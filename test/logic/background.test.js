@@ -659,6 +659,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     vm.runInContext(`var idle_hold_until = 0, MY_TAB_ID = 5, IS_CONTENT_SCRIPT = true;
         const chrome = {runtime: {sendMessage: async () => answer}};
         function set_idle_reason(t) { idle = t; } function bgTrace() {}
+        ${declSrc(psrc, 'IDLE_HOLD_MS')}
+        ${declSrc(psrc, 'hold_idle_reason')}
         const err_line = (code, vars) => code + ': ' + (vars ? vars.detail : '');
         ${declSrc(psrc, 'debugger_refused')}
         ${declSrc(psrc, 'do_debugger_click')}
@@ -3052,7 +3054,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
         const log = {sent: null, reason: null};
         const c = vm.createContext({current_pgn: () => pgn, set_idle_reason: (t) => { log.reason = t; }, i18n: (k, d) => d, Date, idle_hold_until: 0,
             chrome: {runtime: {sendMessage: (m) => { log.sent = m; }}}});
-        vm.runInContext(pj.slice(pa, pj.indexOf('\n}\n', pa) + 3), c);
+        vm.runInContext(declSrc(pj, 'IDLE_HOLD_MS') + '\n' + declSrc(pj, 'hold_idle_reason') + '\n' + pj.slice(pa, pj.indexOf('\n}\n', pa) + 3), c);
         log.ret = c.review_game();
         log.hold = c.idle_hold_until - Date.now();
         return log;

@@ -5346,6 +5346,12 @@ function set_idle_reason(text) {
     el.hidden = !idle_reason_text;
 }
 const clear_idle_reason = () => set_idle_reason('');
+// Show a reason and keep it up a while: the next engine frame would otherwise clear it at once.
+const IDLE_HOLD_MS = 10000;
+function hold_idle_reason(text, ms = IDLE_HOLD_MS) {
+    set_idle_reason(text);
+    idle_hold_until = Date.now() + ms;
+}
 let last_best_move_line = null; // the readout (or its builder) without the tablebase suffix, so it can be re-rendered
 
 // the tablebase answer arrives after the readout is drawn, so re-render with the verdict appended
@@ -5535,8 +5541,7 @@ function current_pgn() {
 function review_game() {
     const pgn = current_pgn();
     if (!pgn) {
-        set_idle_reason(i18n('panel.review_nothing', 'No moves to review yet.'));
-        idle_hold_until = Date.now() + 10000;   // or the next engine frame clears it at once
+        hold_idle_reason(i18n('panel.review_nothing', 'No moves to review yet.'));
         return true;
     }
     chrome.runtime.sendMessage({openReview: pgn});
@@ -8029,8 +8034,7 @@ function detect_variant_clicked(btn) {
         if (v) return apply_detected_variant(v);
         btn.textContent = '?';
         setTimeout(() => { btn.textContent = '↻'; }, 1200);
-        set_idle_reason(i18n('panel.msg.variant_not_detected', 'No variant found on this page - pick it from the list'));
-        idle_hold_until = Date.now() + 10000;
+        hold_idle_reason(i18n('panel.msg.variant_not_detected', 'No variant found on this page - pick it from the list'));
     });
 }
 
@@ -9378,10 +9382,9 @@ function hz_same_game(prev, mark, strict) {
 function resign_gave_up(reason) {
     resign_refused = true;
     end_game_sent = ''; end_game_key = ''; end_game_last = null;
-    set_idle_reason(reason === 'no-effect'
+    hold_idle_reason(reason === 'no-effect'
         ? i18n('panel.msg.resign_no_effect', 'Auto Resign pressed resign, but the game did not end (a confirm step may still be open), so the game goes on.')
         : i18n('panel.msg.resign_failed', 'Auto Resign could not find the resign button here, so the game goes on.'));
-    idle_hold_until = Date.now() + 10000;
 }
 
 // Sends the click once; returns the action so the caller does not play a move into a resigned game.
@@ -9819,13 +9822,12 @@ function backend_refused(e) {
     bgTrace('backend click refused', {e: String(e)});
     // a clicker that answered with an error is running, so its reason is shown; a 404 is a copy started
     // before /performDrag existed (an update replaces the file, not the running process)
-    set_idle_reason(e && e.backendStatus === 404
+    hold_idle_reason(e && e.backendStatus === 404
         ? i18n('panel.msg.backend_old', 'The running mephisto-clicker.py is an older copy without drag support, so this move used normal clicks. Restart it from this version\'s src/scripts folder.')
         : e && e.backendStatus
         ? i18n('panel.msg.backend_error', 'mephisto-clicker.py answered with an error ({reason}), so moves are using normal clicks for now. Its window shows the details.',
                {reason: e.backendReason})
         : i18n('panel.msg.backend_down', 'Python Backend is not answering on localhost:8080, so moves are using normal clicks. Start mephisto-clicker.py, or switch the setting off.'));
-    idle_hold_until = Date.now() + 10000;
     return {backendFailed: true};
 }
 
@@ -9834,8 +9836,7 @@ function backend_refused(e) {
 function debugger_refused(err) {
     console.warn('Mephisto: Chrome refused the debugger click:', err);
     bgTrace('debugger click refused', {e: String(err)});
-    set_idle_reason(err_line('MPH-E10', {detail: String(err).replace(/^Error: /, '').slice(0, 120)}));
-    idle_hold_until = Date.now() + 10000;
+    hold_idle_reason(err_line('MPH-E10', {detail: String(err).replace(/^Error: /, '').slice(0, 120)}));
     return {clickRefused: String(err)};
 }
 

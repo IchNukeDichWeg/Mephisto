@@ -311,6 +311,8 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc, panelSource} = require('./harness
     const pspan = ['backend_refused', 'debugger_refused', 'dispatch_click_event', 'dispatch_drag_event'].map(n => declSrc(psrc, n)).join('\n') + '\n';
     const pc = vm.createContext({console: {log() {}, warn() {}}, Date, Number, bgTrace() {}, idle: []});
     vm.runInContext(`let idle_hold_until = 0; function set_idle_reason(t) { idle.push(t); }
+        ${declSrc(psrc, 'IDLE_HOLD_MS')}
+        ${declSrc(psrc, 'hold_idle_reason')}
         async function request_backend_click() { throw new TypeError('Failed to fetch'); }
         async function request_debugger_click() { return {viaDebugger: true}; }
         async function resolve_click_tab() { return 1; }

@@ -4306,7 +4306,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const c = vm.createContext({console: {warn: () => {}}, Date, JSON, String, Error, TypeError, idle_hold_until: 0, shown: '',
         bgTrace: () => {}, set_idle_reason: (t) => { c.shown = t; },
         i18n: (k, d, v) => v ? String(d).replace(/\{(\w+)\}/g, (m, n) => (n in v ? v[n] : m)) : d});
-    vm.runInContext(cut('function backend_refused(', 'async function dispatch_click_event(')
+    vm.runInContext(declsOf(s, ['IDLE_HOLD_MS', 'hold_idle_reason']) + '\n' + cut('function backend_refused(', 'async function dispatch_click_event(')
         + cut('async function backend_clicked(', 'async function request_backend_click('), c);
     const res = (status, body) => ({ok: status < 300, status, text: async () => body});
     const refusal = async (r) => { try { await c.backend_clicked(r); return null; } catch (e) { return e; } };
@@ -4338,7 +4338,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         bgTrace: () => {}, set_idle_reason: (t) => { c.shown = t; },
         i18n: (k, d, v) => v ? String(d).replace(/\{(\w+)\}/g, (m, n) => (n in v ? v[n] : m)) : d,
         call_backend: async (url, data) => { c.calls.push([url.replace('http://localhost:8080', ''), data]); return {ok: c.status < 300, status: c.status, text: async () => ''}; }});
-    vm.runInContext(cut('function backend_refused(', 'async function dispatch_click_event(')
+    vm.runInContext(declsOf(s, ['IDLE_HOLD_MS', 'hold_idle_reason']) + '\n' + cut('function backend_refused(', 'async function dispatch_click_event(')
         + cut('async function dispatch_drag_event(', 'function resolve_click_tab(')
         + cut('async function backend_clicked(', 'const CALIBRATION_TARGET_NODES'), c);
     (async () => {
@@ -10237,7 +10237,7 @@ const G1 = (() => {
                 chrome: {runtime: {}, tabs: {query: (q, f) => f(tabs), sendMessage: (id, m, f) => f(answer)}},
                 setTimeout: (f) => st.timers.push(f), set_idle_reason: (t) => { st.reason = t; }, apply_detected_variant: (v) => { st.applied = v; },
                 i18n: (k, d) => loc.de[k] || d});
-            vm.runInContext('var idle_hold_until = 0;\n' + ['request_detect_variant', 'detect_variant_clicked'].map(n => declSrc(psrc, n)).join('\n'), c);
+            vm.runInContext('var idle_hold_until = 0;\n' + ['IDLE_HOLD_MS', 'hold_idle_reason', 'request_detect_variant', 'detect_variant_clicked'].map(n => declSrc(psrc, n)).join('\n'), c);
             const btn = {disabled: false, textContent: '↻'};
             c.detect_variant_clicked(btn);
             return {c, st, btn};
