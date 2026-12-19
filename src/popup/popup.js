@@ -4642,9 +4642,9 @@ function on_new_pos(fen, startFen, moves) {
         opp_spend = null; opp_clock_mark = null; last_our_eval = null; opp_turn_at = 0;
         explorer_out_of_book = false; explorer_data = null; explorer_empty_streak = 0;
         // a new opponent and a new clock: a 15+10 base time must not reach the bullet game after it
-        game_max_clock_s = 0; opp_prep_for = ''; opp_prep_book = null; opp_prep_games = 0;
-        resign_streak = draw_streak = 0; end_game_sent = ''; end_game_key = ''; end_game_last = null;
-        resign_refused = false;
+        game_max_clock_s = 0;
+        reset_opponent_prep();
+        reset_end_game();
         session_note_game(eval_history, eval_history_game, eval_history_side);   // fold into the session totals first
         eval_history = []; eval_seen = []; ply_facts = [];   // the facts too: left behind, they graded the new game
     }
@@ -9240,7 +9240,6 @@ const OPP_PREP_MAX_PLY = 24;        // prep is an opening question; past ply 24 
 let game_max_clock_s = 0;
 let opp_prep_for = '';              // the opponent we already asked about
 let opp_prep_book = null;           // 'placement turn' -> {uci: count} from THEIR games, their colour
-let opp_prep_games = 0;           // never read: kept only for the game-reset line, which still assigns it
 // A failed lookup waits before asking again: retrying on every push re-downloaded a failing archive each
 // move and kept chess.com's 429 going. Short next to a rapid game. Shared with the Player Book.
 const LOOKUP_RETRY_MS = 2 * 60 * 1000;
@@ -9250,6 +9249,12 @@ function lookup_cooling(failed, who) {
 }
 
 function opp_prep_long_enough() { return game_max_clock_s >= OPP_PREP_MIN_CLOCK_S; }
+
+// A new game is a new opponent: forget the last one's book (a failed lookup keeps cooling).
+function reset_opponent_prep() {
+    opp_prep_for = '';
+    opp_prep_book = null;
+}
 
 function maybe_opponent_prep(name) {
     if (!config.opp_prep || !opp_prep_long_enough()) return;
@@ -9460,6 +9465,15 @@ let resign_streak = 0, draw_streak = 0, end_game_sent = '';
 // The position the streaks last counted and its verdict: one turn can be searched several times, and
 // one bad position searched three times resigned (measured: end_game_action(-950) x3 -> null, null, 'resign').
 let end_game_key = '', end_game_last = null;
+
+// A new game: no streaks, nothing sent, and a refusal no longer stands.
+function reset_end_game() {
+    resign_streak = draw_streak = 0;
+    end_game_sent = '';
+    end_game_key = '';
+    end_game_last = null;
+    resign_refused = false;
+}
 
 function auto_resign_cp() {
     const n = parseInt(config.auto_resign_cp);

@@ -13,13 +13,13 @@ const declsOf = (s, names) => names.map(n => declSrc(s, n)).join('\n');
 // opponent prep, the session line, the end-game rules and the player book: several blocks run them together
 const PREP_TO_PLAYER_BOOK = [
     'OPP_PREP_MIN_CLOCK_S', 'OPP_PREP_MAX_PLY', 'game_max_clock_s', 'opp_prep_for',
-    'opp_prep_book', 'opp_prep_games', 'LOOKUP_RETRY_MS', 'opp_prep_failed', 'lookup_cooling',
-    'opp_prep_long_enough', 'maybe_opponent_prep', 'build_moves_book', 'build_opp_prep_book',
+    'opp_prep_book', 'LOOKUP_RETRY_MS', 'opp_prep_failed', 'lookup_cooling',
+    'opp_prep_long_enough', 'reset_opponent_prep', 'maybe_opponent_prep', 'build_moves_book', 'build_opp_prep_book',
     'opp_prep_label', 'SESSION_KEY', 'SESSION_OPEN_MAX', 'session_day', 'session_fresh',
     'session_game_id', 'session_fold', 'session', 'session_my_game', 'session_restore',
     'session_save', 'session_note_move', 'session_note_game', 'session_live_accuracy',
     'session_stats_label', 'END_GAME_STREAK', 'AUTO_DRAW_MIN_FULLMOVE', 'resign_refused',
-    'resign_streak', 'end_game_key', 'auto_resign_cp', 'AUTO_DRAW_CP', 'auto_draw_cp',
+    'resign_streak', 'end_game_key', 'reset_end_game', 'auto_resign_cp', 'AUTO_DRAW_CP', 'auto_draw_cp',
     'TB_NOT_LOST', 'end_game_action', 'game_fullmove', 'hz_game_mark', 'hz_same_game',
     'resign_gave_up', 'maybe_end_game', 'PLAYER_BOOK_MAX_PLY', 'PLAYER_BOOK_MIN', 'player_book',
     'player_book_for', 'player_book_games', 'player_book_failed', 'PLAYER_BOOK_USER_RE',
@@ -458,7 +458,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     vm.runInContext('var config = {variant: "chess"}; var last_eval = {}; var last_pos = {};\n'
         + 'function line_cp_ours(l) { return l.cp; }\nfunction send_to_active_tab() {}\n'
         + pj.slice(pj.indexOf('const CONTEMPT_CP'), pj.indexOf('function humanize_pick(best'))
-        + declsOf(pj, ['END_GAME_STREAK', 'AUTO_DRAW_MIN_FULLMOVE', 'resign_refused', 'resign_streak', 'end_game_key', 'auto_resign_cp',
+        + declsOf(pj, ['END_GAME_STREAK', 'AUTO_DRAW_MIN_FULLMOVE', 'resign_refused', 'resign_streak', 'end_game_key', 'reset_end_game', 'auto_resign_cp',
             'AUTO_DRAW_CP', 'auto_draw_cp', 'TB_NOT_LOST', 'end_game_action', 'game_fullmove', 'hz_game_mark', 'hz_same_game',
             'resign_gave_up', 'maybe_end_game']), c);
     const run = (cfg, scores, fullmove = 40, proved = null) => {
@@ -467,6 +467,10 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
         return scores.map((cp) => c.end_game_action(cp, fullmove, proved));
     };
     eq('off, a lost game is just a lost game', run({}, [-1200, -1200, -1200]), [null, null, null]);
+    vm.runInContext(`resign_streak = 2; draw_streak = 1; end_game_sent = 'resign'; end_game_key = 'k'; end_game_last = 'resign';
+        resign_refused = true; reset_end_game();`, c);
+    eq('a new game clears the streaks, what was sent and a refusal',
+       vm.runInContext('[resign_streak, draw_streak, end_game_sent, end_game_key, end_game_last, resign_refused]', c), [0, 0, '', '', null, false]);
     eq('on, it takes three turns of the same verdict', run({auto_resign: true}, [-1200, -1200, -1200, -1200]),
         [null, null, 'resign', 'resign']);
     eq('...and one good reading starts the count again',
