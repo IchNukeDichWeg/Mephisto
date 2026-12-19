@@ -8470,7 +8470,7 @@ const G1 = (() => {
          var download_progress_text = () => null; var is_remote = () => false; var painted = 0; var schedule_line_paint = () => painted++;
          var engine_net_seen = ''; var update_engine_id = () => {}; var HZ_SHALLOW_DEPTH = 99; var premove_lines = 2; var best = [];
          var flush_line_paint = () => {}; var on_engine_best_move = (b, t, term) => best.push([b, t, term]); var refresh_human_error = () => {};
-         var advice_nps = null; var note_unsupported_variant = () => {}; var bgTrace = () => {}; var decision_retry_fen = null;`);
+         var advice_bench_owed = () => false; var note_unsupported_variant = () => {}; var bgTrace = () => {}; var decision_retry_fen = null;`);
     run(c, `on_engine_response('info depth 12 seldepth 18 multipv 1 score cp 35 wdl 400 500 100 nodes 1000 nps 50000 pv e7e5 g1f3 b8c6')`);
     const l0 = run(c, `last_eval.lines[0]`);
     ok('G1: on_engine_response: Black to move, cp 35 is stored White-relative as -35',

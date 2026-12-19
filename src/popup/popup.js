@@ -1497,7 +1497,7 @@ chrome.runtime.onMessage.addListener((msg) => {
     if (msg.kind === 'vision') return;   // a screen read's model download, shown by snap_position
     // a failed :m2 load never answers its queued gos: start over with a fresh client
     if (msg.clientId === maia2_client()) { if (msg.kind === 'line') maia2_on_line(msg.line); else if (msg.kind === 'error') maia2_dispose(); return; }
-    if (msg.clientId === bench_client()) { bench_sink?.(msg); return; }   // engine-recommendation bench
+    if (msg.clientId === bench_client()) { bench_on_message(msg); return; }   // engine-recommendation bench
     if (msg.clientId !== ENGINE_CLIENT) return;
     // A stop charged during a load is still paid once the net is in, after `readyok`: the load, its
     // 'ready' and `readyok` restart the flush clock so STOP_FLUSH_MS doesn't write the debt off early.
@@ -2792,7 +2792,7 @@ function on_engine_response(message) {
         decide_move(best, threat);
         refresh_human_error(true);   // after the move decision, so display work can never delay a move
         // an engine-advice bench deferred by a running search runs now (POPUP4-4)
-        if (advice_nps && advice_nps.length >= ENGINE_ADVICE_SAMPLES) {
+        if (advice_bench_owed()) {
             setTimeout(() => { if (!search_active) maybe_advise_engine(); }, 0);
         }
     } else if (message.startsWith('info depth')) {
@@ -9674,9 +9674,19 @@ function bench_engine(engine, depth) {
         } catch (e) { finish(null); }
     });
 }
+// a message from the bench client, for the bench running now (if any)
+function bench_on_message(msg) {
+    bench_sink?.(msg);
+}
+
 function send_bench_uci(line) {
     try { chrome.runtime.sendMessage({toOffscreen: true, clientId: bench_client(), cmd: 'uci', line}); }
     catch (e) { /* offscreen gone; the timeout closes the bench */ }
+}
+
+// enough live readings are in, and the advice has not been given yet
+function advice_bench_owed() {
+    return !!(advice_nps && advice_nps.length >= ENGINE_ADVICE_SAMPLES);
 }
 
 function record_advice_nps(nps) {
