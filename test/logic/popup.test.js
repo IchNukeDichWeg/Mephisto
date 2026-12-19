@@ -12,7 +12,7 @@ const HZ_MATCH_NAMES = ['HZ_MATCH_DEFAULT', 'HZ_MAIA_DEFAULT', 'HZ_HUMAN_DROP', 
 const declsOf = (s, names) => names.map(n => declSrc(s, n)).join('\n');
 // opponent prep, the session line, the end-game rules and the player book: several blocks run them together
 const PREP_TO_PLAYER_BOOK = [
-    'OPP_PREP_MIN_CLOCK_S', 'OPP_PREP_MAX_PLY', 'game_max_clock_s', 'opp_prep_for',
+    'OPP_PREP_MIN_CLOCK_S', 'OPP_PREP_MAX_PLY', 'opp_prep_for',
     'opp_prep_book', 'LOOKUP_RETRY_MS', 'opp_prep_failed', 'lookup_cooling',
     'opp_prep_long_enough', 'reset_opponent_prep', 'maybe_opponent_prep', 'build_moves_book', 'build_opp_prep_book',
     'opp_prep_label', 'SESSION_KEY', 'SESSION_OPEN_MAX', 'session_day', 'session_fresh',
@@ -3649,12 +3649,13 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
     const later = () => { T += 3 * 60 * 1000; };
     const cut = (s, from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); return (a < 0 || b < 0) ? '' : s.slice(a, b); };
     // Opponent Prep: the real maybe_opponent_prep, the worker answering from `answers` in order
-    const prep = vm.createContext({Date: {now: () => T}, config: {opp_prep: true}, detected_prefix: 'li', answers: [], asked: 0, built: [],
+    // game_max_clock_s is panel state the part reads as popup.game_max_clock_s: a context global here
+    const prep = vm.createContext({Date: {now: () => T}, config: {opp_prep: true}, detected_prefix: 'li', game_max_clock_s: 900, answers: [], asked: 0, built: [],
         chrome: {runtime: {lastError: undefined, sendMessage: (m, cb) => { prep.asked++; cb(prep.answers.shift()); }}},
         build_opp_prep_book: (n) => prep.built.push(n), update_best_move: () => {}});
     try {
-        vm.runInContext(cut(psrc, 'const OPP_PREP_MIN_CLOCK_S', 'function opp_prep_long_enough()')
-            + cut(psrc, 'function opp_prep_long_enough()', 'function build_moves_book(') + ';game_max_clock_s = 900;', prep);
+        vm.runInContext(declsOf(psrc, ['OPP_PREP_MIN_CLOCK_S', 'OPP_PREP_MAX_PLY', 'opp_prep_for', 'opp_prep_book',
+            'LOOKUP_RETRY_MS', 'opp_prep_failed', 'lookup_cooling', 'opp_prep_long_enough', 'maybe_opponent_prep']), prep);
     } catch (e) { console.log('opp prep slice threw: ' + e.message); }
     const ask = (n) => vm.runInContext(`maybe_opponent_prep(${JSON.stringify(n)})`, prep);
     prep.answers = [{error: 'lichess cooling down'}, {games: [{white: 'Bob'}]}, {games: []}];
@@ -3706,13 +3707,15 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
     // the panel: Opponent Prep and the Player Book, a worker that answers from `answers` in order
     const p = vm.createContext({Date: {now: () => T}, console: {log() {}, warn() {}}, JSON, Object, Map,
         config: {opp_prep: true, player_book: true, player_book_user: 'lichess:Bob', player_book_wins: false},
-        detected_prefix: 'li', answers: [], asked: [], MephistoConfig: {get: () => null, set() {}},
+        detected_prefix: 'li', game_max_clock_s: 900, answers: [], asked: [], MephistoConfig: {get: () => null, set() {}},
         chrome: {runtime: {lastError: undefined, sendMessage: (m, cb) => { p.asked.push(Object.keys(m)[0]); cb(p.answers.shift()); }}},
         build_opp_prep_book() {}, build_moves_book: () => ({book: new Map(), used: 1}), update_best_move() {}});
     try {
-        vm.runInContext(cut(psrc, 'const OPP_PREP_MIN_CLOCK_S', 'function opp_prep_long_enough()')
-            + cut(psrc, 'function opp_prep_long_enough()', 'function build_moves_book(')
-            + cut(psrc, 'const PLAYER_BOOK_MAX_PLY', '// What that player played here') + ';game_max_clock_s = 900;', p);
+        vm.runInContext(declsOf(psrc, ['OPP_PREP_MIN_CLOCK_S', 'OPP_PREP_MAX_PLY', 'opp_prep_for', 'opp_prep_book',
+            'LOOKUP_RETRY_MS', 'opp_prep_failed', 'lookup_cooling', 'opp_prep_long_enough', 'maybe_opponent_prep',
+            'PLAYER_BOOK_MAX_PLY', 'PLAYER_BOOK_MIN', 'player_book', 'player_book_for', 'player_book_games', 'player_book_failed',
+            'PLAYER_BOOK_USER_RE', 'parse_player_book_user', 'PLAYER_BOOK_TTL_MS', 'PLAYER_BOOK_CACHE_KEY', 'PLAYER_BOOK_CACHE_MAX',
+            'player_book_cache_read', 'player_book_cache_write', 'reset_player_book', 'player_book_status', 'maybe_player_book']), p);
     } catch (e) { console.log('SWALLOW-4b panel slice threw: ' + e.message); }
     const n = (k) => p.asked.filter(x => x === k).length;
     try {
@@ -8619,7 +8622,7 @@ const G1 = (() => {
     // ---- small pure helpers -----------------------------------------------------------------------
     {
         const now = 1_000_000;
-        const c = mk({Date: {now: () => now}}, [between('const LOOKUP_RETRY_MS', 'function opp_prep_long_enough'),
+        const c = mk({Date: {now: () => now}}, [declsOf(src, ['LOOKUP_RETRY_MS', 'lookup_cooling']),
             between('const CALIBRATION_TARGET_NODES', 'let nps_samples'), fnSrc('suggested_compute_time')]);
         const lc = [c.lookup_cooling(null, 'a'), c.lookup_cooling({who: 'b', at: now}, 'a'), c.lookup_cooling({who: 'a', at: now - 1000}, 'a'),
                     c.lookup_cooling({who: 'a', at: now - 120000}, 'a'), c.lookup_cooling({who: 'a', at: now - 119999}, 'a')];

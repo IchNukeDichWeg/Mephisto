@@ -25,6 +25,7 @@ const popup = {
     get config() { return config; },
     get detected_prefix() { return detected_prefix; },
     get FOURPC_ENGINES() { return FOURPC_ENGINES; },
+    get game_max_clock_s() { return game_max_clock_s; },
     get i18n() { return i18n; },
     get IS_CONTENT_SCRIPT() { return IS_CONTENT_SCRIPT; },
     get last_eval() { return last_eval; },
@@ -9232,51 +9233,16 @@ function our_turn_now() {
     try { return String(turn === 'w' ? 'white' : 'black') === our_side(); } catch (e) { return false; }
 }
 
-// OPPONENT PREP: what this opponent played here in their own recent public games (people repeat a
-// repertoire). Longer games only: it costs a fetch and a replay of forty games and is useless in bullet.
-// The gate is the longest clock seen this game, which survives joining late.
-const OPP_PREP_MIN_CLOCK_S = 300;   // five minutes: rapid and up
-const OPP_PREP_MAX_PLY = 24;        // prep is an opening question; past ply 24 they are on their own
+const {reset_opponent_prep, maybe_opponent_prep, opp_prep_label} = self.MephistoParts.opponentPrep(popup);
+
+// The longest clock seen this game, which survives joining late: Opponent Prep's gate, and the base
+// time a clock read with no base falls back to.
 let game_max_clock_s = 0;
-let opp_prep_for = '';              // the opponent we already asked about
-let opp_prep_book = null;           // 'placement turn' -> {uci: count} from THEIR games, their colour
 // A failed lookup waits before asking again: retrying on every push re-downloaded a failing archive each
 // move and kept chess.com's 429 going. Short next to a rapid game. Shared with the Player Book.
 const LOOKUP_RETRY_MS = 2 * 60 * 1000;
-let opp_prep_failed = null;         // {who, at}: the last Opponent Prep lookup that failed
 function lookup_cooling(failed, who) {
     return !!failed && failed.who === who && Date.now() - failed.at < LOOKUP_RETRY_MS;
-}
-
-function opp_prep_long_enough() { return game_max_clock_s >= OPP_PREP_MIN_CLOCK_S; }
-
-// A new game is a new opponent: forget the last one's book (a failed lookup keeps cooling).
-function reset_opponent_prep() {
-    opp_prep_for = '';
-    opp_prep_book = null;
-}
-
-function maybe_opponent_prep(name) {
-    if (!config.opp_prep || !opp_prep_long_enough()) return;
-    if (!/^[\w.-]{2,30}$/.test(name) || name === opp_prep_for) return;
-    if (lookup_cooling(opp_prep_failed, name)) return;   // failed under LOOKUP_RETRY_MS ago
-    opp_prep_for = name;
-    opp_prep_book = null;
-    const site = detected_prefix === 'li' ? 'lichess' : detected_prefix === 'cc' ? 'chesscom' : null;
-    if (!site) return;
-    chrome.runtime.sendMessage({oppPrepLookup: {site, username: name}}, (res) => {
-        void chrome.runtime.lastError;
-        // a failed lookup un-latches, or `name === opp_prep_for` refused every retry for the whole game
-        if (!res || res.error || !Array.isArray(res.games)) {
-            if (opp_prep_for === name) opp_prep_for = '';
-            opp_prep_failed = {who: name, at: Date.now()};
-            return;
-        }
-        if (opp_prep_failed?.who === name) opp_prep_failed = null;
-        if (opp_prep_for !== name) return;              // a new opponent while we waited
-        build_opp_prep_book(name, res.games);
-        update_best_move(null);                          // the label can appear without a new search
-    });
 }
 
 // Shared by Opponent Prep (what they play) and the Player Book (what WE play); `winsOnly` keeps a book
@@ -9312,22 +9278,6 @@ function build_moves_book(games, name, {maxPly, winsOnly}) {
         } catch (e) { /* one unparseable game must not cost the other thirty-nine */ }
     }
     return {book, used};
-}
-
-function build_opp_prep_book(name, games) {
-    opp_prep_book = build_moves_book(games, name, {maxPly: OPP_PREP_MAX_PLY, winsOnly: false}).book;
-}
-
-// The readout line. Only on THEIR turn: prep is about what they are about to do.
-function opp_prep_label() {
-    if (!config.opp_prep || !opp_prep_book || !last_eval.fen) return '';
-    const [placement, turn] = last_eval.fen.split(' ');
-    if (((turn === 'w') ? 'white' : 'black') === our_side()) return '';
-    const at = opp_prep_book.get(`${placement} ${turn}`);
-    if (!at) return '';
-    const [uci, n] = Object.entries(at).sort((a, b) => b[1] - a[1])[0];
-    return i18n('panel.msg.opp_prep', '{who} has played {move} here ({n}x)',
-                {who: opp_prep_for, move: notate(last_eval.fen, uci), n});
 }
 
 // SESSION STATS: games, moves and real think time, to check the pacing settings against. Kept in
