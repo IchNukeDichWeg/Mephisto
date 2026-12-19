@@ -3673,6 +3673,7 @@ function simulateMove4PC(move, think = null, sessionGen = undefined) {
     if (!rectOf(m[1]) || !rectOf(m[2])) {
         dropMove({key: 'panel.msg.square_not_found', text: 'Could not find that square on the board. Is it fully visible?'},
             'DROPPED: 4PC move has no on-screen square', {move});
+        if (!fourPCGeometry()) noBoardRepush();   // the board itself is gone for now, not just a square
         return Promise.resolve();
     }
     return (async () => {
@@ -3696,7 +3697,11 @@ function simulateMove4PC(move, think = null, sessionGen = undefined) {
                 }
             }
             const r = rectOf(sq);
-            if (!r) { console.warn(`Mephisto: 4PC square '${sq}' vanished mid-move`); return false; }
+            if (!r) {   // the panel dedupes the unchanged board, so without a new push our turn sat for good
+                bgLogAlways('4PC square vanished mid-move: asking again', {move, sq});
+                noBoardRepush();
+                return false;
+            }
             bgLogAlways('4PC click', {sq, x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2),
                                 size: Math.round(r.width), vh: window.innerHeight});
             await simulateClickSquare(r, 0.8, travel);
@@ -3710,11 +3715,11 @@ function simulateMove4PC(move, think = null, sessionGen = undefined) {
         if (m[3] && !superseded() && await promote4PC(m[3]) === false) return;
         // LANDED = the piece left its square. Unchecked, one lost click left our turn sitting for good: the
         // panel dedupes the unchanged FEN4, and a resume push is what lifts that.
-        if (was === undefined) return;   // no settled read before: nothing to compare
+        // With no settled read before the click, only an empty square says it left.
+        const left = (now) => now !== undefined && (was === undefined ? now === 'null' : now !== was);
         for (const deadline = Date.now() + FOURPC_LAND_MS; Date.now() < deadline; ) {
             await promiseTimeout(100);
-            const now = pieceOn(m[1]);
-            if (now !== undefined && now !== was) { fourPCLandMiss = {key: null, n: 0}; return; }
+            if (left(pieceOn(m[1]))) { fourPCLandMiss = {key: null, n: 0}; return; }
         }
         if (superseded()) return;
         // At most FOURPC_LAND_RETRIES re-pushes for one move on one board: a move the site keeps refusing

@@ -787,7 +787,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     vm.runInContext(`var config = {think_time: 0, think_variance: 0, move_time: 0, move_variance: 0}, moveGen = 1, deferredWhileHidden = false, heldAt = [];
         function dropMove() {} function bgLogAlways() {} async function warmClicker() {} function promiseTimeout() { return Promise.resolve(); }
         function fourPCGeometry() { return {size: 10}; } function fourPCSquareXY(sq) { return {x: sq.charCodeAt(0), y: parseInt(sq.slice(1))}; }
-        function fourPCBoard() { return null; }   // never settled: no landing check in this block
+        var FOURPC_LAND_MS = 60, fourPCLandMiss = {};
+        function fourPCBoard() { return clicks.length > 1 ? {} : {d2: 1}; }   // the piece has left after both clicks
         async function promote4PC() {}
         async function simulateClickSquare(r) { clicks.push(r.x); }
         function moveHeldBack() { asks.push(clicks.length); return heldAt.includes(clicks.length) ? 'hidden' : null; }
