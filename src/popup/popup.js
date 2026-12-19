@@ -8368,8 +8368,7 @@ function watch_config_changes() {
                 // a reply at the old rating must not sit under the new label
                 if (key === 'threat_human' || key === 'threat_human_elo') {
                     last_eval.humanReply = null;
-                    threat_human_cache.clear();
-                    human_inflight.clear();
+                    forget_human_replies();
                     if (config.threat_human && last_eval.fen && last_eval.bestmove) {
                         request_threat_human(last_eval.fen, last_eval.bestmove);
                     } else {
@@ -8921,6 +8920,37 @@ function human_list_pass(ready, fen) {
     }));
 }
 
+// One pass at another rating on the shared client: Maia's whole move -> probability Map, null on a timeout.
+// The rating and width are set before the pass and put back after.
+function human_probs_pass(ready, fen, elo) {
+    return human_in_turn(() => new Promise((resolve) => {
+        const send = (line) => chrome.runtime.sendMessage({toOffscreen: true, clientId: threat_human_id, cmd: 'uci', line});
+        const probs = new Map();
+        const done = (v) => {
+            cleanup();
+            const back = threat_human_elo_loaded ?? threat_human_elo();
+            send(`setoption name SelfElo value ${back}`);
+            send(`setoption name OppoElo value ${back}`);
+            send('setoption name MultiPV value 5');
+            resolve(v);
+        };
+        const timer = setTimeout(() => { done(null); threat_human_lost(ready); }, 15000);
+        const onMsg = (m) => {
+            if (!m || !m.fromOffscreen || m.clientId !== threat_human_id || m.kind !== 'line') return;
+            const info = /info .*maiaprob (\d+) pv ([a-h][1-8][a-h][1-8][qrbn]?)/.exec(m.line || '');
+            if (info) probs.set(info[2], Number(info[1]) / 10000);
+            if (/^bestmove\b/.test(m.line || '')) done(probs);
+        };
+        const cleanup = () => { clearTimeout(timer); chrome.runtime.onMessage.removeListener(onMsg); };
+        chrome.runtime.onMessage.addListener(onMsg);
+        send(`setoption name SelfElo value ${elo}`);
+        send(`setoption name OppoElo value ${elo}`);
+        send('setoption name MultiPV value 256');   // every legal move: the softmax covers them anyway
+        send(`position fen ${fen}`);
+        send('go nodes 1');
+    }));
+}
+
 async function threat_human_ask(fenAfter) {
     const ready = ensure_threat_human();
     await ready;
@@ -8974,6 +9004,17 @@ async function safety_human_ask(fen) {
     return answer || [];
 }
 
+// A rating change: the replies asked at the old one must not be handed out.
+function forget_human_replies() {
+    threat_human_cache.clear();
+    human_inflight.clear();
+}
+
+// The Second Opinion rating changed: its cached choices are read before ensure_threat_human retunes.
+function forget_human_choices() {
+    safety_human_cache.clear();
+}
+
 // Humanize's Maia read at the Play-like rating, on the same client in turn; its rating and width are set
 // before the pass and put back after. Keyed by rating AND fen, or a rating change read the old rating.
 const hz_maia_cache = new Map();   // `${elo}|${fen}` -> Map(uci -> p)
@@ -8995,32 +9036,7 @@ async function humanize_maia_ask(fen) {
     const ready = ensure_threat_human();
     await ready;
     const elo = hz_maia_elo();
-    const answer = await human_in_turn(() => new Promise((resolve) => {
-        const send = (line) => chrome.runtime.sendMessage({toOffscreen: true, clientId: threat_human_id, cmd: 'uci', line});
-        const probs = new Map();
-        const done = (v) => {
-            cleanup();
-            const back = threat_human_elo_loaded ?? threat_human_elo();
-            send(`setoption name SelfElo value ${back}`);
-            send(`setoption name OppoElo value ${back}`);
-            send('setoption name MultiPV value 5');
-            resolve(v);
-        };
-        const timer = setTimeout(() => { done(null); threat_human_lost(ready); }, 15000);
-        const onMsg = (m) => {
-            if (!m || !m.fromOffscreen || m.clientId !== threat_human_id || m.kind !== 'line') return;
-            const info = /info .*maiaprob (\d+) pv ([a-h][1-8][a-h][1-8][qrbn]?)/.exec(m.line || '');
-            if (info) probs.set(info[2], Number(info[1]) / 10000);
-            if (/^bestmove\b/.test(m.line || '')) done(probs);
-        };
-        const cleanup = () => { clearTimeout(timer); chrome.runtime.onMessage.removeListener(onMsg); };
-        chrome.runtime.onMessage.addListener(onMsg);
-        send(`setoption name SelfElo value ${elo}`);
-        send(`setoption name OppoElo value ${elo}`);
-        send('setoption name MultiPV value 256');   // every legal move: the softmax covers them anyway
-        send(`position fen ${fen}`);
-        send('go nodes 1');
-    }));
+    const answer = await human_probs_pass(ready, fen, elo);
     if (answer?.size) {
         if (hz_maia_cache.size >= 64) hz_maia_cache.clear();
         hz_maia_cache.set(`${elo}|${fen}`, answer);
@@ -9205,7 +9221,7 @@ function request_second_opinion(fen, best) {
 function second_opinion_rating_changed() {
     last_eval.secondOpinion = null;
     last_eval.secondOpinionAt = '';
-    safety_human_cache.clear();
+    forget_human_choices();
     if (last_eval.fen && last_eval.bestmove) request_second_opinion(last_eval.fen, last_eval.bestmove);
 }
 

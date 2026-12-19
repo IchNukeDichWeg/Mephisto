@@ -7474,6 +7474,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         }
         function request_threat_human() {} function update_best_move_suffix() {}
         function update_best_move() {} function draw_moves() {} function notate(f, u) { return u; }
+        ${declsOf(psrc, ['forget_human_replies', 'forget_human_choices'])}
         ${psrc.slice(a, b)}
         function settings_changed(key) { ${psrc.slice(ha, hb)} }`, c);
     const turn = () => new Promise(r => setImmediate(r));
@@ -7558,6 +7559,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
                     });
                 }
             }}};
+        ${declSrc(psrc, 'human_probs_pass')}
         ${psrc.slice(a, b)}`, c);
     const settle = async () => { for (let k = 0; k < 20; k++) await new Promise(r => setImmediate(r)); };
     const top = () => { const m = vm.runInContext(`hz_maia_probs('F')`, c); return m ? [...m.keys()][0] : null; };
