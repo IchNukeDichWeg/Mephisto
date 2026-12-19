@@ -12,10 +12,10 @@ const HZ_MATCH_NAMES = ['HZ_MATCH_DEFAULT', 'HZ_MAIA_DEFAULT', 'HZ_HUMAN_DROP', 
 const declsOf = (s, names) => names.map(n => declSrc(s, n)).join('\n');
 // the 4PC lane's own interface, for harnesses that hold its state as context globals
 const FOURPC_IFACE = declsOf(panelSource(), ['reset_fourpc_lane', 'fourpc_forget_last', 'fourpc_board_shown', 'fourpc_remember_engine']);
-// Session Stats, whole (src/popup/session-stats.js)
 // the panel's settings wiring: init_quick_settings and every function it calls that is declared for it
 const QUICK_SETTINGS = ['init_quick_settings', ...[...declSrc(panelSource(), 'init_quick_settings').matchAll(/^    (\w+)\(\);/gm)].map(m => m[1]),
     'on_toggle_changed', 'save_setting', 'reanalyse_position'];
+// Session Stats, whole (src/popup/session-stats.js)
 const SESSION_BLOCK = ['SESSION_KEY', 'SESSION_OPEN_MAX', 'session_day', 'session_fresh', 'session_game_id', 'session_fold', 'session',
     'session_my_game', 'session_restore', 'session_save', 'session_note_move', 'session_note_game', 'session_live_accuracy',
     'session_stats_label'];
@@ -14173,6 +14173,23 @@ const G1 = (() => {
         const live = again(null), held = again('H');
         ok('PART-CALLS-1: Re-analyse drops the old search and the old tablebase answer, then asks for the same position',
            live.log.join() === 'abandon_search,on_new_pos L S m' && held.log.join() === 'abandon_search,on_new_pos H H ' && live.st.tablebase_data === null && live.st.last_eval.fen === '', [live, held]);
+        const wasm = (s) => run(['start_wasm_search'], {config: {engine: 'x', threads: 4}, is_one_pass: () => false, search_threads_set: 1, search_multipv_set: 1, search_active: false},
+            `start_wasm_search(${JSON.stringify({startFen: 'S', our_turn: true, want_multipv: 2, ...s})})`).log.map(l => l.replace(/^send_engine_uci /, '').replace(/^send_wasm_go .*/, 'go')).join('|');
+        const sends = [wasm({fen: 'F', moves: ''}), wasm({fen: 'F', moves: 'e2e4'})];
+        ok('PART-CALLS-1: a WASM search sends the options, then THIS position, then the go',
+           sends.join() === ['position fen F', 'position fen S moves e2e4'].map(p => `abandon_search|flush_engine_options|setoption name Threads value 4|setoption name MultiPV value 2|${p}|go`).join(), sends);
+        const native = run(['start_remote_search'], {config: {}, console: quiet, setTimeout() {}, native_inflight: null, remote_multipv_set: 1, uses_native: () => true, searching_by_depth: () => false,
+            remote_search_limits: () => ({rt: 1000}), remote_result_gate: () => f => f, on_remote_result: 0, on_remote_error: 0, asked: [],
+            request_remote_analysis(fen) { this.asked.push(fen); return new Promise(() => {}); }},
+            `for (const fen of ['A', 'A', 'B']) start_remote_search({fen, startFen: fen, moves: '', want_multipv: 1})`);
+        ok('PART-CALLS-1: a position the native engine is already on is not asked twice, the next one is', native.st.asked.join() === 'A,B' && native.st.native_inflight === 'B', native.st.asked);
+        const held_push = run(['adopt_pushed_position'], {setup_fen: 'H', last_eval: {fen: 'L'}, board: {orientation: () => 'white'}}, `adopt_pushed_position({orient: 'black', dom: 'D'})`);
+        ok('PART-CALLS-1: a page push leaves a set position alone', held_push.log.length === 0 && held_push.st.last_eval.fen === 'L', held_push.log);
+        const auto_on = (fen) => run(['on_toggle_changed'], {config: {}, search_active: true, last_eval: {fen}, our_side: () => 'white', is_remote: () => false, move_owners_off: () => [], keep_alive_wanted: () => false}, `on_toggle_changed('autoplay', true)`)
+            .log.filter(l => /^(send_engine_uci|reanalyse|push_config)/.test(l)).join('|');
+        const autos = [auto_on('x w'), auto_on('x b')];
+        ok('PART-CALLS-1: Autoplay turned on mid-search on our turn stops it for its move; on theirs it searches again',
+           autos.join() === 'send_engine_uci stop|push_config,reanalyse_position|push_config', autos);
         const added = [];
         run(['wire_page_gestures'], {page_listeners_on: false, document: {addEventListener: t => added.push(t)}}, 'wire_page_gestures(); wire_page_gestures()');
         ok('PART-CALLS-1: a reopened panel does not add the page listeners a second time', added.join() === 'pointerdown,keydown,visibilitychange', added);
