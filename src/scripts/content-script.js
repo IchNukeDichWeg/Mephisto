@@ -1253,6 +1253,77 @@ function panelPress(e) {
     return e.button === 0 && !e.ctrlKey;
 }
 
+// The panel's title bar: the brand, a slot for the status line and health dot, and the compact,
+// minimise and close buttons.
+function buildPanelBar() {
+    // the controls are buttons, so Tab and Enter reach them: Materialize's button defaults are reset inline
+    const BAR_BTN = 'display: inline-flex; align-items: center; height: 24px; ' +
+        'background: none; border: 0; margin: 0; color: inherit; font-family: inherit; appearance: none;';
+    const bar = document.createElement('div');
+    bar.style.cssText = 'height: 24px; background: #2d2d2d; color: #ddd; display: flex; ' +
+        'align-items: center; justify-content: space-between; padding: 0 10px; ' +
+        'font: 12px Roboto, sans-serif; cursor: move; user-select: none;';
+    // the brand, then a slot the panel's status line and engine-health dot are moved into (movePanelStatusIntoBar)
+    bar.innerHTML = '<span style="display: flex; align-items: center; gap: 7px; min-width: 0;">' +
+        '<span style="flex: none;">Mephisto</span>' +
+        '<span class="mephisto-bar-slot" style="display: flex; align-items: center; gap: 6px; ' +
+        'min-width: 0; overflow: hidden;"></span>' +
+        '</span>' +
+        '<span style="display: flex; align-items: center; gap: 2px;">' +
+        // the glyph has its own span, so the compact swap keeps the shortcut hint beside it
+        // each button is an inline flex box centring its glyph and the "(V)" hint popup.js appends: as
+        // inline text the hint sat on the bigger glyph's baseline, 2.5 px under the bar's centre
+        // titles and aria-labels: labelPanelBar, below
+        '<button type="button" class="mephisto-overlay-compact" ' +
+        'style="cursor: pointer; padding: 0 6px; font-size: 13px; line-height: 1; ' + BAR_BTN + '">' +
+        '<span class="mephisto-bar-glyph">▣</span></button>' +
+        '<button type="button" class="mephisto-overlay-min" ' +
+        'style="cursor: pointer; padding: 0 6px; font-size: 18px; line-height: 1; ' + BAR_BTN + '">–</button>' +
+        '<button type="button" class="mephisto-overlay-close" ' +
+        'style="cursor: pointer; padding: 0 4px; font-size: 14px; line-height: 1; ' + BAR_BTN + '">✕</button>' +
+        '</span>';
+    labelPanelBar(bar);
+    return bar;
+}
+
+// Status line and engine-health dot are MOVED into the title bar (popup.js still finds them by id
+// through the shadow root). Inline sizes: popup.css's rules do not reach outside the panel body.
+function movePanelStatusIntoBar(bar, panelBody) {
+    const barSlot = bar.querySelector('.mephisto-bar-slot');
+    const barStatus = panelBody.querySelector('#game-detection');
+    const barHealth = panelBody.querySelector('#engine-health');
+    if (barSlot && barStatus) {
+        // margin, height and line-height too: popup.css's #game-detection rule (4 px over, 2 under, an 18 px
+        // line) still reaches it here and lifted the text 2.5 px above the bar's centre
+        barStatus.style.cssText = 'width: auto; height: auto; margin: 0; font: 11px/16px Roboto, sans-serif; ' +
+            'color: #9aa0a6; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;';
+        barSlot.appendChild(barStatus);
+        mirrorStatusTitle(barStatus);
+        panelBody.classList.add('mephisto-bar-host');
+    }
+    if (barSlot && barHealth) {
+        // property by property: an inline `background` would beat the .ok/.down rules, and
+        // refresh_engine_health owns `display`
+        for (const [k, v] of [['position', 'static'], ['top', 'auto'], ['right', 'auto'],
+                              ['flex', 'none'], ['width', '7px'], ['height', '7px']]) {
+            barHealth.style.setProperty(k, v);
+        }
+        barSlot.appendChild(barHealth);
+    }
+}
+
+// The resize grip: rescales the whole panel (aspect-locked: the layout is fixed, the SCALE changes)
+function makeResizeGrip() {
+    const grip = document.createElement('div');
+    grip.className = 'mephisto-overlay-grip';
+    grip.title = uiText('panel.grip.resize', 'Resize');
+    grip.style.cssText = 'position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; ' +
+        'cursor: nwse-resize; z-index: 10; ' +
+        'background: linear-gradient(135deg, transparent 50%, rgba(120,120,120,0.7) 50%); ' +
+        'border-bottom-right-radius: 8px;';
+    return grip;
+}
+
 async function toggleOverlay() {
     if (overlayEl(PANEL_OVERLAY_ID)) return closePanel();
     notePanelState('open');
@@ -1333,33 +1404,7 @@ async function toggleOverlay() {
         'border-radius: 8px; overflow: hidden; background: #f0f0f0; ' +
         'box-shadow: 0 6px 24px rgba(0,0,0,0.45);';
 
-    // buttons, so Tab and Enter reach them: Materialize's button defaults are reset inline
-    const BAR_BTN = 'display: inline-flex; align-items: center; height: 24px; ' +
-        'background: none; border: 0; margin: 0; color: inherit; font-family: inherit; appearance: none;';
-    const bar = document.createElement('div');
-    bar.style.cssText = 'height: 24px; background: #2d2d2d; color: #ddd; display: flex; ' +
-        'align-items: center; justify-content: space-between; padding: 0 10px; ' +
-        'font: 12px Roboto, sans-serif; cursor: move; user-select: none;';
-    // the brand, then a slot the panel's status line and engine-health dot are moved into (below)
-    bar.innerHTML = '<span style="display: flex; align-items: center; gap: 7px; min-width: 0;">' +
-        '<span style="flex: none;">Mephisto</span>' +
-        '<span class="mephisto-bar-slot" style="display: flex; align-items: center; gap: 6px; ' +
-        'min-width: 0; overflow: hidden;"></span>' +
-        '</span>' +
-        '<span style="display: flex; align-items: center; gap: 2px;">' +
-        // the glyph has its own span, so the compact swap keeps the shortcut hint beside it
-        // each button is an inline flex box centring its glyph and the "(V)" hint popup.js appends: as
-        // inline text the hint sat on the bigger glyph's baseline, 2.5 px under the bar's centre
-        // titles and aria-labels: labelPanelBar, below
-        '<button type="button" class="mephisto-overlay-compact" ' +
-        'style="cursor: pointer; padding: 0 6px; font-size: 13px; line-height: 1; ' + BAR_BTN + '">' +
-        '<span class="mephisto-bar-glyph">▣</span></button>' +
-        '<button type="button" class="mephisto-overlay-min" ' +
-        'style="cursor: pointer; padding: 0 6px; font-size: 18px; line-height: 1; ' + BAR_BTN + '">–</button>' +
-        '<button type="button" class="mephisto-overlay-close" ' +
-        'style="cursor: pointer; padding: 0 4px; font-size: 14px; line-height: 1; ' + BAR_BTN + '">✕</button>' +
-        '</span>';
-    labelPanelBar(bar);
+    const bar = buildPanelBar();
 
     // The panel itself, as a plain div in the closed root, not an iframe: a browsing context shows in
     // window.length, which a closed shadow root does not hide.
@@ -1372,29 +1417,7 @@ async function toggleOverlay() {
     panelBody.innerHTML = assets.html;
     frame.appendChild(panelBody);
 
-    // Status line and engine-health dot are MOVED into the title bar (popup.js still finds them by id
-    // through the shadow root). Inline sizes: popup.css's rules do not reach outside the panel body.
-    const barSlot = bar.querySelector('.mephisto-bar-slot');
-    const barStatus = panelBody.querySelector('#game-detection');
-    const barHealth = panelBody.querySelector('#engine-health');
-    if (barSlot && barStatus) {
-        // margin, height and line-height too: popup.css's #game-detection rule (4 px over, 2 under, an 18 px
-        // line) still reaches it here and lifted the text 2.5 px above the bar's centre
-        barStatus.style.cssText = 'width: auto; height: auto; margin: 0; font: 11px/16px Roboto, sans-serif; ' +
-            'color: #9aa0a6; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;';
-        barSlot.appendChild(barStatus);
-        mirrorStatusTitle(barStatus);
-        panelBody.classList.add('mephisto-bar-host');
-    }
-    if (barSlot && barHealth) {
-        // property by property: an inline `background` would beat the .ok/.down rules, and
-        // refresh_engine_health owns `display`
-        for (const [k, v] of [['position', 'static'], ['top', 'auto'], ['right', 'auto'],
-                              ['flex', 'none'], ['width', '7px'], ['height', '7px']]) {
-            barHealth.style.setProperty(k, v);
-        }
-        barSlot.appendChild(barHealth);
-    }
+    movePanelStatusIntoBar(bar, panelBody);
     if (!overlayRoot.querySelector('style[data-mp]')) {
         const style = document.createElement('style'); // scoped to the shadow root; never touches the page
         style.setAttribute('data-mp', '');
@@ -1402,14 +1425,7 @@ async function toggleOverlay() {
         overlayRoot.appendChild(style);
     }
 
-    // resize grip: rescales the whole panel (aspect-locked: the layout is fixed, the SCALE changes)
-    const grip = document.createElement('div');
-    grip.className = 'mephisto-overlay-grip';
-    grip.title = uiText('panel.grip.resize', 'Resize');
-    grip.style.cssText = 'position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; ' +
-        'cursor: nwse-resize; z-index: 10; ' +
-        'background: linear-gradient(135deg, transparent 50%, rgba(120,120,120,0.7) 50%); ' +
-        'border-bottom-right-radius: 8px;';
+    const grip = makeResizeGrip();
 
     wrap.append(bar, frame, grip);
     overlayRoot.appendChild(wrap);

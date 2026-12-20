@@ -4896,7 +4896,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('VIS-I18N-13: the resize grip is named in the panel language', parts['.mephisto-overlay-grip']?.title === de['panel.grip.resize'],
        parts['.mephisto-overlay-grip']?.title);
     ok('VIS-I18N-13: the built grip carries the class labelPanelBar finds, and its text at build time',
-       /grip\.className = 'mephisto-overlay-grip';\s*grip\.title = uiText\('panel\.grip\.resize'/.test(declSrc(cs, 'toggleOverlay')));
+       /grip\.className = 'mephisto-overlay-grip';\s*grip\.title = uiText\('panel\.grip\.resize'/.test(declSrc(cs, 'makeResizeGrip')));
     ok('VIS-PANELFRAME-9: the drag-select hint is looked up, not an English literal',
        /hint\.textContent = uiText\('panel\.drag_hint', /.test(declSrc(cs, 'startDragSelect')));
     // every locale has every key, with the reason slot kept
@@ -4948,7 +4948,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('VIS-OVERLAYS-17: a new status (innerText replaces the text node) updates the tooltip',
        el.title === long && obs.length === 1 && obs[0].el === el && obs[0].o.childList && obs[0].o.characterData && obs[0].o.subtree, el.title);
     ok('CONTENT1-VIS-9: the status moved into the title bar is the one mirrored',
-       /barSlot\.appendChild\(barStatus\);\s*mirrorStatusTitle\(barStatus\);/.test(declSrc(cs, 'toggleOverlay')));
+       /barSlot\.appendChild\(barStatus\);\s*mirrorStatusTitle\(barStatus\);/.test(declSrc(cs, 'movePanelStatusIntoBar')));
 }
 
 // ---- audit 3.1.343 VIS-PANELFRAME-3: a compact panel parked low does not jump up on a page load ----
