@@ -3802,6 +3802,229 @@ function wireModeUi() {
     rvModeSync();
 }
 
+// the PGN box, the game select and every way to load a PGN
+function wirePgnInput() {
+    $('rv_pgn').addEventListener('input', parsePgnBox);
+    // A picked game sets the Game type (not parsePgnBox, which loses the pick). During a run it waits
+    // for the end, or the next Analyse ran on the earlier game's rules.
+    let pickTimer = null;
+    const syncPick = (late) => {
+        pickTimer = null;
+        if (running) { pickTimer = setTimeout(syncPick, 250, true); return; }
+        if (games.length < 2) return;
+        const said = detectVariantFrom(selectedGame());
+        if (!late) note(tr('rv.games_read', '{n} games read.', {n: games.length}) + said);
+        else if (said && $('rv_pgn_status')) $('rv_pgn_status').textContent += said;
+    };
+    $('rv_game_select')?.addEventListener('change', () => { clearTimeout(pickTimer); syncPick(false); });
+    $('rv_file_btn').addEventListener('click', () => $('rv_file').click());
+    // drop a PGN anywhere on the section; a non-file drag is left alone
+    wirePgnDrop(document.querySelector('.big-section'), $('rv_pgn'), (text) => loadPgnText(text));
+    $('rv_file').addEventListener('change', async () => {
+        const f = $('rv_file').files[0];
+        if (f) loadPgnText(await f.text());
+        $('rv_file').value = ''; // the same file again must fire 'change' again
+    });
+    $('rv_clip_btn').addEventListener('click', async () => {
+        try { loadPgnText(await navigator.clipboard.readText()); }
+        catch (e) { note(tr('rv.clipboard_failed', 'Could not read the clipboard. Paste into the box instead.'), true); }
+    });
+    $('rv_sample_btn').addEventListener('click', () => loadPgnText(SAMPLE_PGN));
+    $('rv_clear_btn').addEventListener('click', () => loadPgnText(''));
+    $('rv_fetch_btn').addEventListener('click', async () => {
+        const btn = $('rv_fetch_btn');
+        const site = $('rv_fetch_site')?.value || 'chesscom';
+        btn.disabled = true;
+        note(tr('rv.fetching', 'Fetching from {site}\u2026', {site: site === 'lichess' ? 'lichess.org' : 'chess.com'}));
+        try { loadPgnText(await (site === 'lichess' ? fetchLichess : fetchChesscom)($('rv_user').value)); }
+        catch (e) { note(String(e.message || e), true); }
+        finally { btn.disabled = false; }
+    });
+}
+
+// chess.com's own Game Review: the Ask button, and the raw answer's Copy, Save and ticket buttons
+function wireChesscomReview() {
+    $('rv_ccr_run')?.addEventListener('click', askChesscomReview);
+    $('rv_ccr_copy')?.addEventListener('click', async (e) => {
+        try { await navigator.clipboard.writeText(ccrJson || ''); e.target.textContent = tr('rv.copied', 'Copied ✓'); }
+        catch (err) { e.target.textContent = tr('rv.copy_failed', 'Copy failed'); }
+        setTimeout(() => e.target.textContent = tr('rv.ccr_copy_json', 'Copy JSON'), 1200);
+    });
+    $('rv_ccr_save')?.addEventListener('click', () =>
+        saveBlob(new Blob([ccrJson || ''], {type: 'application/json'}), 'chesscom-review.json'));
+    $('rv_ccr_ticket')?.addEventListener('click', (e) => {
+        const body = `Mephisto chess.com review error:\n${ccrLastError || '(no message)'}\n`
+            + (ccrLastDetail ? `Detail: ${ccrLastDetail}\n` : '') + `\nWhat I did:\n`;
+        navigator.clipboard.writeText(body).catch(() => {});
+        e.target.textContent = tr('rv.ccr_ticket_copied', 'Copied ✓ - opening ticket');
+        setTimeout(() => { e.target.textContent = tr('rv.ccr_ticket', 'Copy error & open ticket'); }, 1500);
+        window.open('https://github.com/IchNukeDichWeg/Mephisto/issues/new', '_blank', 'noopener');
+    });
+}
+
+// the budget (time or depth, with its presets), Lines, CPU use and the human-move model
+function wireBudget() {
+    $('rv_limit_num')?.addEventListener('input', () => syncLimitUi(true, true));
+    $('rv_limit_num')?.addEventListener('change', () => syncLimitUi(true));
+    $('rv_limit_kind').value = cfg('rv_limit_kind');
+    $('rv_limit_kind').addEventListener('change', () => {
+        setCfg('rv_limit_kind', $('rv_limit_kind').value);
+        // after the box holds this kind's number, or a stored rung showed as Custom
+        syncLimitUi();
+        syncDepthPreset();
+    });
+    // the preset stores nothing of its own: the box stays the single source of truth
+    $('rv_depth_preset')?.addEventListener('change', () => {
+        const v = $('rv_depth_preset').value;
+        if (!v) return;                                   // Custom: leave whatever is there
+        if (cfg('rv_limit_kind') !== 'depth') {
+            $('rv_limit_kind').value = 'depth';
+            setCfg('rv_limit_kind', 'depth');
+        }
+        $('rv_limit_num').value = v;
+        syncLimitUi(true);
+        syncDepthPreset();
+    });
+    $('rv_limit_num')?.addEventListener('change', syncDepthPreset);
+    $('rv_limit_num')?.addEventListener('input', syncDepthPreset);
+    // raise a stored Lines of 1 to the floor of 2 the run uses
+    if (+cfg('rv_multipv') < 2) setCfg('rv_multipv', 2);
+    bindNumber('rv_multipv', 'rv_multipv');
+    wireCpuUse();
+    bindNumber('rv_maia3_elo', 'rv_maia3_elo');
+    bindSteppers();
+    bindHumanUi();
+}
+
+function wireTierSelect(eeRow, sfRow) {
+    // built from EE_TIERS, so a label never claims an unrun budget or an unmeasured match %
+    const tierSel = $('rv_ee_tier');
+    if (tierSel) {
+        tierSel.innerHTML = Object.entries(EE_TIERS).map(([k, t]) => {
+            const bits = [t.movetime ? `${t.movetime / 1000}s a move` : `depth ${t.depth}`];
+            if (t.rating) bits.push(`~${t.rating} Elo`);
+            if (t.match != null) bits.push(`${t.match.toFixed(1)}% match to ${t.matchOf}`);
+            return `<option value="${k}">${t.label} - ${bits.join(', ')}</option>`;
+        }).join('');
+        tierSel.value = cfg('rv_ee_tier') || 'card';
+        tierSel.addEventListener('change', () => { setCfg('rv_ee_tier', tierSel.value); eeRow.sync(); sfRow.sync(); });
+    }
+}
+
+// the report's on/off options
+function wireReportOptions() {
+    for (const key of ['rv_book', 'rv_human_report', 'rv_strength', 'rv_explain']) {
+        const el = $(key);
+        if (!el) continue;
+        el.checked = !!cfg(key);
+        el.addEventListener('change', () => setCfg(key, el.checked));
+    }
+}
+
+function wireEngineSelect() {
+    // the native hosts are probed below and answer later: render now, again when they land
+    updateEngineOptions();
+    // again, now that the select has options: the first sync dropped the fairy display rule
+    rvModeSync();
+    $('rv_engine').addEventListener('change', () => setCfg('rv_engine', $('rv_engine').value));
+}
+
+// which native engine hosts answer; the engine select is drawn again once they all have
+function probeNativeHosts() {
+    const ids = ENGINES.filter(e => e.kind === 'native').map(e => e.id);
+    // asked again while any host has not answered yet: a slow first start is not remembered as missing
+    if (!nativeAvailable || ids.some(id => typeof nativeAvailable[id] !== 'boolean')) {
+        Promise.all(ids.map(id => nativeHostAvailable(id))).then(oks => {
+            nativeAvailable = {};
+            ids.forEach((id, i) => { nativeAvailable[id] = oks[i]; });
+            updateEngineOptions();
+        });
+    } else {
+        updateEngineOptions();
+    }
+}
+
+// Analyse, Stop, and what a finished report can be exported, copied or sent as
+function wireRunButtons() {
+    // a new run ends Retry first, but only a run that starts (no game = the report stays)
+    $('rv_run').addEventListener('click', () => { if (games.length) endRetry(false); onRun(); });
+    $('rv_run_all')?.addEventListener('click', () => { if (games.length) endRetry(false); onRun(true); });
+    $('rv_stop').addEventListener('click', () => {
+        cancel = true;
+        // An unbounded search never returns on its own: interrupt it on EVERY engine of the pool, or N-1
+        // keep searching after "Stopped.".
+        for (const e of (activeEngines.length ? activeEngines : [activeEngine])) try { e?.stopSearch?.(); } catch (err) { /* already gone */ }
+        note(stoppingNote());
+    });
+    $('rv_export').addEventListener('click', () => exportHtml($('rv_export')));
+    $('rv_pgn_copy')?.addEventListener('click', copyPgn);
+    $('rv_pgn_save')?.addEventListener('click', savePgn);
+    $('rv_card_copy')?.addEventListener('click', copyCard);
+    $('rv_card_save')?.addEventListener('click', saveCard);
+    $('rv_li_import')?.addEventListener('click', () => sendToLichess('import', $('rv_li_import')));
+    $('rv_li_study_btn')?.addEventListener('click', () => sendToLichess('study', $('rv_li_study_btn')));
+}
+
+// Fit Humanize from this game
+function wireFit() {
+    // Asks which player with two buttons named after the game's players; it writes a real change to the
+    // panel, so it says what it measured and from how many moves. A native prompt took a typed 1 or 2
+    // (" 2" or a name did nothing), and the result rewrote this button's label, which doubled its width
+    // and re-wrapped the Run row: the result goes to a status line under the row instead (the PGN one
+    // is a screen above, out of sight from here).
+    let fitFor = null;   // the report the chooser was opened for
+    const fitPick = (show) => { $('rv_fit_pick')?.classList.toggle('hidden', !show); if (!show) fitFor = null; };
+    const fitSay = (t, bad) => { statusLine('rv_fit_status', t, bad); $('rv_fit_status')?.classList.toggle('hidden', !t); };
+    $('rv_fit').addEventListener('click', () => {
+        if (!report || !report.moves) return;
+        const tags = report.game?.tags || {};
+        const side = (c, name) => { const s = tr('color.' + c, c === 'white' ? 'White' : 'Black'); return name ? `${name} (${s})` : s; };
+        $('rv_fit_w').textContent = side('white', tags.White);
+        $('rv_fit_b').textContent = side('black', tags.Black);
+        fitFor = report;
+        fitSay('');
+        fitPick(true);
+    });
+    const fitTo = (colour) => {
+        const r = fitFor;
+        fitPick(false);
+        if (!r || r !== report || !r.moves) return;   // a new run replaced the report the buttons name
+        const fit = fitHumanize(r.moves, colour);
+        if (!fit) return fitSay(tr('rv.fit_none', 'No gradeable moves'), true);
+        for (const [k, v] of Object.entries(fit.pct)) MephistoConfig.set(`humanize_${k}`, String(v));
+        // Play-like matching and a target accuracy both override these shares, so without this the fit
+        // changed nothing. The pair is the Error Model "Custom mix".
+        setCfg('humanize_target_acc', 0);
+        setCfg('humanize_match', false);
+        fitSay(tr('rv.fit_done', 'Fitted from {n} moves - Play-like matching off', {n: fit.n}));
+    };
+    $('rv_fit_w')?.addEventListener('click', () => fitTo('w'));
+    $('rv_fit_b')?.addEventListener('click', () => fitTo('b'));
+    $('rv_fit_cancel')?.addEventListener('click', () => fitPick(false));
+}
+
+// the report board's and the 4-player board's move buttons, Flip and the keys
+function wireBoardNav() {
+    $('rv4_first')?.addEventListener('click', () => show4pcPly(0));
+    $('rv4_prev')?.addEventListener('click', () => show4pcPly(fourpcPly - 1));
+    $('rv4_next')?.addEventListener('click', () => show4pcPly(fourpcPly + 1));
+    $('rv4_last')?.addEventListener('click', () => show4pcPly((fourpcReport?.frames.length || 1) - 1));
+    $('rv_first').addEventListener('click', () => showPly(0));
+    $('rv_prev').addEventListener('click', () => showPly(cursor - 1));
+    $('rv_next').addEventListener('click', () => showPly(cursor + 1));
+    $('rv_last').addEventListener('click', () => showPly(report ? report.positions.length - 1 : 0));
+    $('rv_prev_mistake')?.addEventListener('click', () => stepMistake(-1));
+    $('rv_next_mistake')?.addEventListener('click', () => stepMistake(1));
+    $('rv_flip').addEventListener('click', () => {
+        flipped = !flipped;
+        board?.orientation(flipped ? 'black' : 'white');
+        // renderRetry does not redraw the name strips
+        if (retry) { renderPlayers(); renderRetry(); } else showPly(cursor);
+    });
+    document.removeEventListener('keydown', onKey); // re-injected page: never bind twice
+    document.addEventListener('keydown', onKey);
+}
+
 class ReviewPage {
     async onInit(isCurrent = () => true) {
         await MephistoConfig.ready;
@@ -3811,210 +4034,29 @@ class ReviewPage {
         M.Tooltip.init(document.querySelectorAll('.tooltipped'), {enterDelay: 1000});
         watchToc();
 
-        $('rv_pgn').addEventListener('input', parsePgnBox);
-        // A picked game sets the Game type (not parsePgnBox, which loses the pick). During a run it waits
-        // for the end, or the next Analyse ran on the earlier game's rules.
-        let pickTimer = null;
-        const syncPick = (late) => {
-            pickTimer = null;
-            if (running) { pickTimer = setTimeout(syncPick, 250, true); return; }
-            if (games.length < 2) return;
-            const said = detectVariantFrom(selectedGame());
-            if (!late) note(tr('rv.games_read', '{n} games read.', {n: games.length}) + said);
-            else if (said && $('rv_pgn_status')) $('rv_pgn_status').textContent += said;
-        };
-        $('rv_game_select')?.addEventListener('change', () => { clearTimeout(pickTimer); syncPick(false); });
-        $('rv_file_btn').addEventListener('click', () => $('rv_file').click());
+        wirePgnInput();
 
         // ---- chess.com's classifier, their Stockfish and their human-move model, on this machine ----
         // nothing downloads until asked (ee-host.js)
         const eeRow = wireEeRow(), sfRow = wireSfRow(), charmRow = wireCharmRow();
 
-        $('rv4_first')?.addEventListener('click', () => show4pcPly(0));
-        $('rv4_prev')?.addEventListener('click', () => show4pcPly(fourpcPly - 1));
-        $('rv4_next')?.addEventListener('click', () => show4pcPly(fourpcPly + 1));
-        $('rv4_last')?.addEventListener('click', () => show4pcPly((fourpcReport?.frames.length || 1) - 1));
-
         $('rv_ee_run')?.addEventListener('click', () => runEeReview(eeRow.sync, charmRow.sync));
+        wireChesscomReview();
 
-        $('rv_ccr_run')?.addEventListener('click', askChesscomReview);
-        $('rv_ccr_copy')?.addEventListener('click', async (e) => {
-            try { await navigator.clipboard.writeText(ccrJson || ''); e.target.textContent = tr('rv.copied', 'Copied ✓'); }
-            catch (err) { e.target.textContent = tr('rv.copy_failed', 'Copy failed'); }
-            setTimeout(() => e.target.textContent = tr('rv.ccr_copy_json', 'Copy JSON'), 1200);
-        });
-        $('rv_ccr_save')?.addEventListener('click', () =>
-            saveBlob(new Blob([ccrJson || ''], {type: 'application/json'}), 'chesscom-review.json'));
-        $('rv_ccr_ticket')?.addEventListener('click', (e) => {
-            const body = `Mephisto chess.com review error:\n${ccrLastError || '(no message)'}\n`
-                + (ccrLastDetail ? `Detail: ${ccrLastDetail}\n` : '') + `\nWhat I did:\n`;
-            navigator.clipboard.writeText(body).catch(() => {});
-            e.target.textContent = tr('rv.ccr_ticket_copied', 'Copied ✓ - opening ticket');
-            setTimeout(() => { e.target.textContent = tr('rv.ccr_ticket', 'Copy error & open ticket'); }, 1500);
-            window.open('https://github.com/IchNukeDichWeg/Mephisto/issues/new', '_blank', 'noopener');
-        });
-        // drop a PGN anywhere on the section; a non-file drag is left alone
-        wirePgnDrop(document.querySelector('.big-section'), $('rv_pgn'), (text) => loadPgnText(text));
-        $('rv_file').addEventListener('change', async () => {
-            const f = $('rv_file').files[0];
-            if (f) loadPgnText(await f.text());
-            $('rv_file').value = ''; // the same file again must fire 'change' again
-        });
-        $('rv_clip_btn').addEventListener('click', async () => {
-            try { loadPgnText(await navigator.clipboard.readText()); }
-            catch (e) { note(tr('rv.clipboard_failed', 'Could not read the clipboard. Paste into the box instead.'), true); }
-        });
-        $('rv_sample_btn').addEventListener('click', () => loadPgnText(SAMPLE_PGN));
-        $('rv_clear_btn').addEventListener('click', () => loadPgnText(''));
-        $('rv_fetch_btn').addEventListener('click', async () => {
-            const btn = $('rv_fetch_btn');
-            const site = $('rv_fetch_site')?.value || 'chesscom';
-            btn.disabled = true;
-            note(tr('rv.fetching', 'Fetching from {site}\u2026', {site: site === 'lichess' ? 'lichess.org' : 'chess.com'}));
-            try { loadPgnText(await (site === 'lichess' ? fetchLichess : fetchChesscom)($('rv_user').value)); }
-            catch (e) { note(String(e.message || e), true); }
-            finally { btn.disabled = false; }
-        });
-
-        $('rv_limit_num')?.addEventListener('input', () => syncLimitUi(true, true));
-        $('rv_limit_num')?.addEventListener('change', () => syncLimitUi(true));
-        $('rv_limit_kind').value = cfg('rv_limit_kind');
-        $('rv_limit_kind').addEventListener('change', () => {
-            setCfg('rv_limit_kind', $('rv_limit_kind').value);
-            // after the box holds this kind's number, or a stored rung showed as Custom
-            syncLimitUi();
-            syncDepthPreset();
-        });
-        // the preset stores nothing of its own: the box stays the single source of truth
-        $('rv_depth_preset')?.addEventListener('change', () => {
-            const v = $('rv_depth_preset').value;
-            if (!v) return;                                   // Custom: leave whatever is there
-            if (cfg('rv_limit_kind') !== 'depth') {
-                $('rv_limit_kind').value = 'depth';
-                setCfg('rv_limit_kind', 'depth');
-            }
-            $('rv_limit_num').value = v;
-            syncLimitUi(true);
-            syncDepthPreset();
-        });
-        $('rv_limit_num')?.addEventListener('change', syncDepthPreset);
-        $('rv_limit_num')?.addEventListener('input', syncDepthPreset);
-        // raise a stored Lines of 1 to the floor of 2 the run uses
-        if (+cfg('rv_multipv') < 2) setCfg('rv_multipv', 2);
-        bindNumber('rv_multipv', 'rv_multipv');
-        wireCpuUse();
-        bindNumber('rv_maia3_elo', 'rv_maia3_elo');
-        bindSteppers();
-        bindHumanUi();
-
+        wireBudget();
         wireModeUi();
-
-        // built from EE_TIERS, so a label never claims an unrun budget or an unmeasured match %
-        const tierSel = $('rv_ee_tier');
-        if (tierSel) {
-            tierSel.innerHTML = Object.entries(EE_TIERS).map(([k, t]) => {
-                const bits = [t.movetime ? `${t.movetime / 1000}s a move` : `depth ${t.depth}`];
-                if (t.rating) bits.push(`~${t.rating} Elo`);
-                if (t.match != null) bits.push(`${t.match.toFixed(1)}% match to ${t.matchOf}`);
-                return `<option value="${k}">${t.label} - ${bits.join(', ')}</option>`;
-            }).join('');
-            tierSel.value = cfg('rv_ee_tier') || 'card';
-            tierSel.addEventListener('change', () => { setCfg('rv_ee_tier', tierSel.value); eeRow.sync(); sfRow.sync(); });
-        }
-
-        for (const key of ['rv_book', 'rv_human_report', 'rv_strength', 'rv_explain']) {
-            const el = $(key);
-            if (!el) continue;
-            el.checked = !!cfg(key);
-            el.addEventListener('change', () => setCfg(key, el.checked));
-        }
-
-        // the native hosts are probed below and answer later: render now, again when they land
-        updateEngineOptions();
-        // again, now that the select has options: the first sync dropped the fairy display rule
-        rvModeSync();
-        $('rv_engine').addEventListener('change', () => setCfg('rv_engine', $('rv_engine').value));
+        wireTierSelect(eeRow, sfRow);
+        wireReportOptions();
+        wireEngineSelect();
         syncLimitUi();
         // ...and the preset: synced on an empty box, a stored Deep (24) showed as Custom
         syncDepthPreset();
         SettingsPage.prototype.wireAdvanced.call(null);
-        const ids = ENGINES.filter(e => e.kind === 'native').map(e => e.id);
-        // asked again while any host has not answered yet: a slow first start is not remembered as missing
-        if (!nativeAvailable || ids.some(id => typeof nativeAvailable[id] !== 'boolean')) {
-            Promise.all(ids.map(id => nativeHostAvailable(id))).then(oks => {
-                nativeAvailable = {};
-                ids.forEach((id, i) => { nativeAvailable[id] = oks[i]; });
-                updateEngineOptions();
-            });
-        } else {
-            updateEngineOptions();
-        }
+        probeNativeHosts();
 
-        // a new run ends Retry first, but only a run that starts (no game = the report stays)
-        $('rv_run').addEventListener('click', () => { if (games.length) endRetry(false); onRun(); });
-        $('rv_run_all')?.addEventListener('click', () => { if (games.length) endRetry(false); onRun(true); });
-        $('rv_stop').addEventListener('click', () => {
-            cancel = true;
-            // An unbounded search never returns on its own: interrupt it on EVERY engine of the pool, or N-1
-            // keep searching after "Stopped.".
-            for (const e of (activeEngines.length ? activeEngines : [activeEngine])) try { e?.stopSearch?.(); } catch (err) { /* already gone */ }
-            note(stoppingNote());
-        });
-        $('rv_export').addEventListener('click', () => exportHtml($('rv_export')));
-        $('rv_pgn_copy')?.addEventListener('click', copyPgn);
-        $('rv_pgn_save')?.addEventListener('click', savePgn);
-        $('rv_card_copy')?.addEventListener('click', copyCard);
-        $('rv_card_save')?.addEventListener('click', saveCard);
-        $('rv_li_import')?.addEventListener('click', () => sendToLichess('import', $('rv_li_import')));
-        $('rv_li_study_btn')?.addEventListener('click', () => sendToLichess('study', $('rv_li_study_btn')));
-        // Asks which player with two buttons named after the game's players; it writes a real change to the
-        // panel, so it says what it measured and from how many moves. A native prompt took a typed 1 or 2
-        // (" 2" or a name did nothing), and the result rewrote this button's label, which doubled its width
-        // and re-wrapped the Run row: the result goes to a status line under the row instead (the PGN one
-        // is a screen above, out of sight from here).
-        let fitFor = null;   // the report the chooser was opened for
-        const fitPick = (show) => { $('rv_fit_pick')?.classList.toggle('hidden', !show); if (!show) fitFor = null; };
-        const fitSay = (t, bad) => { statusLine('rv_fit_status', t, bad); $('rv_fit_status')?.classList.toggle('hidden', !t); };
-        $('rv_fit').addEventListener('click', () => {
-            if (!report || !report.moves) return;
-            const tags = report.game?.tags || {};
-            const side = (c, name) => { const s = tr('color.' + c, c === 'white' ? 'White' : 'Black'); return name ? `${name} (${s})` : s; };
-            $('rv_fit_w').textContent = side('white', tags.White);
-            $('rv_fit_b').textContent = side('black', tags.Black);
-            fitFor = report;
-            fitSay('');
-            fitPick(true);
-        });
-        const fitTo = (colour) => {
-            const r = fitFor;
-            fitPick(false);
-            if (!r || r !== report || !r.moves) return;   // a new run replaced the report the buttons name
-            const fit = fitHumanize(r.moves, colour);
-            if (!fit) return fitSay(tr('rv.fit_none', 'No gradeable moves'), true);
-            for (const [k, v] of Object.entries(fit.pct)) MephistoConfig.set(`humanize_${k}`, String(v));
-            // Play-like matching and a target accuracy both override these shares, so without this the fit
-            // changed nothing. The pair is the Error Model "Custom mix".
-            setCfg('humanize_target_acc', 0);
-            setCfg('humanize_match', false);
-            fitSay(tr('rv.fit_done', 'Fitted from {n} moves - Play-like matching off', {n: fit.n}));
-        };
-        $('rv_fit_w')?.addEventListener('click', () => fitTo('w'));
-        $('rv_fit_b')?.addEventListener('click', () => fitTo('b'));
-        $('rv_fit_cancel')?.addEventListener('click', () => fitPick(false));
-        $('rv_first').addEventListener('click', () => showPly(0));
-        $('rv_prev').addEventListener('click', () => showPly(cursor - 1));
-        $('rv_next').addEventListener('click', () => showPly(cursor + 1));
-        $('rv_last').addEventListener('click', () => showPly(report ? report.positions.length - 1 : 0));
-        $('rv_prev_mistake')?.addEventListener('click', () => stepMistake(-1));
-        $('rv_next_mistake')?.addEventListener('click', () => stepMistake(1));
-        $('rv_flip').addEventListener('click', () => {
-            flipped = !flipped;
-            board?.orientation(flipped ? 'black' : 'white');
-            // renderRetry does not redraw the name strips
-            if (retry) { renderPlayers(); renderRetry(); } else showPly(cursor);
-        });
-        document.removeEventListener('keydown', onKey); // re-injected page: never bind twice
-        document.addEventListener('keydown', onKey);
+        wireRunButtons();
+        wireFit();
+        wireBoardNav();
 
         // pagehide, not beforeunload: it also fires on discard and browser navigation
         window.removeEventListener('pagehide', stopOnUnload);

@@ -980,7 +980,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const fnOf = (name) => declSrc(rj, name) + '\n';
-    const is = rj.indexOf('        updateEngineOptions();\n', rj.indexOf('class ReviewPage {')), ie = rj.indexOf('        syncLimitUi();', is);
     // a select that behaves like the real one: a value it has no option for leaves it on ''
     const sel = {opts: [], _v: '', listeners: 0, innerHTML: '', classList: {toggle() {}}, addEventListener() { sel.listeners++; },
         get options() { return sel.opts; }, get value() { return sel._v; }, set value(v) { sel._v = sel.opts.some(o => o.value === v) ? v : ''; }};
@@ -993,7 +992,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         $: (id) => (id === 'rv_engine' ? sel : null), document: {querySelectorAll: () => []},
         RV_FAIRY_ONLY: ['crazyhouse', '3check'], RV_FAIRY_ENGINE: 'fairy-stockfish-14-nnue', syncLimitUi() {}, syncBudgetFor4pc() {}, nativeHostAvailable: async () => true});
     vm.runInContext(fnOf('rvChessVariant') + fnOf('updateEngineOptions')
-        + declSrc(rj, 'rvModeSync') + '\nrvModeSync();\n' + rj.slice(is, ie), c);
+        + declSrc(rj, 'rvModeSync') + '\nrvModeSync();\n' + declSrc(rj, 'wireEngineSelect') + '\nwireEngineSelect();\n', c);
     ok('REVIEW-4: with crazyhouse saved, a fresh page shows Fairy-Stockfish in Review with', sel.value === 'fairy-stockfish-14-nnue', sel.value);
     ok('...and the stored engine is not overwritten', store.rv_engine === 'sf19-native' && !writes.includes('rv_engine'), [store.rv_engine, writes]);
     vm.runInContext("nativeAvailable = {'sf19-native': true}; updateEngineOptions();", c);   // the host probe lands
@@ -1416,15 +1415,16 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         cfg: (k) => store[k], setCfg: (k, v) => { store[k] = v; }, updateEngineOptions() {}, DEPTH_DEFAULT: 20, TIME_DEFAULT_MS_UI: 500,
         PER_KIND_KEY: {depth: 'rv_limit_depth', time: 'rv_limit_time'}, storedFor: (k) => store[k === 'depth' ? 'rv_limit_depth' : 'rv_limit_time']});
     vm.runInContext(fn('syncDepthPreset') + fn('syncLimitUi'), c);
-    const h = rj.indexOf("        $('rv_limit_kind').addEventListener('change', () => {"), he = rj.indexOf('\n        });\n', h) + 12;
-    vm.runInContext(rj.slice(h, he), c);
+    const bud = declSrc(rj, 'wireBudget');
+    const h = bud.indexOf("    $('rv_limit_kind').addEventListener('change', () => {"), he = bud.indexOf('\n    });\n', h) + 8;
+    vm.runInContext(bud.slice(h, he), c);
     els.rv_limit_kind.value = 'depth';
     handlers.change[0]();
     ok('REVIEWA-7: switching Time to Depth shows the stored depth 24 as its rung, not Custom',
        els.rv_limit_num.value === '24' && els.rv_depth_preset.value === '24', [els.rv_limit_num.value, els.rv_depth_preset.value]);
     // page open: the preset is synced after syncLimitUi has filled the box, not before
     const init = rj.slice(rj.indexOf('class ReviewPage {'));
-    const fill = init.indexOf("        $('rv_engine').addEventListener('change', () => setCfg('rv_engine', $('rv_engine').value));\n        syncLimitUi();\n");
+    const fill = init.indexOf("        wireEngineSelect();\n        syncLimitUi();\n");
     const presetCalls = [...init.matchAll(/^ {8}syncDepthPreset\(\);$/gm)].map(m => m.index);
     ok('REVIEWA-7: on page open the preset is synced only after the box is filled',
        fill > 0 && presetCalls.length >= 1 && presetCalls.every(i => i > fill), [fill, presetCalls]);
@@ -2746,7 +2746,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const fn = (name) => declSrc(rv, name) + '\n';
-    const a = rv.indexOf("$('rv_flip').addEventListener('click', () => {"), b = rv.indexOf('\n        });', a) + 12;
+    const a = rv.indexOf("$('rv_flip').addEventListener('click', () => {"), b = rv.indexOf('\n    });', a) + 8;
     const handler = rv.slice(a, b);
     const els = {};
     const c = vm.createContext({console, String, retried: 0, plied: 0,
@@ -2770,7 +2770,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const nl = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/nl.json', 'utf8'));
-    const a = rv.indexOf('        let fitFor = null;'), b = rv.indexOf('\n', rv.indexOf("$('rv_fit_cancel')", a)) + 1;
     const run = (fit) => {
         const els = {};
         const c = vm.createContext({String, Object, console,
@@ -2778,7 +2777,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             fitHumanize: () => fit, MephistoConfig: {set() {}}, setCfg() {}, report: null,
             $: (id) => (els[id] = els[id] || {id, textContent: id === 'rv_fit' ? nl['rv.fit_humanize'] : '', on: {},
                 classList: {toggle() {}, add() {}}, addEventListener(ev, f) { this.on[ev] = f; }})});
-        vm.runInContext(['tr', 'awayStatus', 'statusLine'].map(n => declSrc(rv, n)).join('\n') + '\nreport = {moves: [], game: {tags: {}}};\n' + rv.slice(a, b), c);
+        vm.runInContext(['tr', 'awayStatus', 'statusLine'].map(n => declSrc(rv, n)).join('\n') + '\nreport = {moves: [], game: {tags: {}}};\n' + declSrc(rv, 'wireFit') + '\nwireFit();\n', c);
         els.rv_fit.on.click();
         els.rv_fit_w.on.click();
         return [els.rv_fit_status.textContent, els.rv_fit.textContent];
@@ -4447,9 +4446,9 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('OFFSCREEN-RARE-5: Review greys nothing out and keeps the saved native engine while a host has not answered',
        JSON.stringify(slow) === '[0,"sf-native",0]', slow);
     ok('OFFSCREEN-RARE-5: ...and still greys out a host that answered "not installed"', JSON.stringify(gone) === '[["sf-native"],1]', gone);
-    const initSrc = rj.slice(rj.indexOf("SettingsPage.prototype.wireAdvanced.call(null);"), rj.indexOf("// a new run ends Retry first"));
+    const probeSrc = declSrc(rj, 'probeNativeHosts'), initSrc = rj.slice(rj.indexOf('class ReviewPage {'));
     ok('OFFSCREEN-RARE-5: ...and Review asks again on its next visit while any host has no verdict',
-       /typeof nativeAvailable\[id\] !== 'boolean'/.test(initSrc), initSrc.slice(0, 200));
+       /typeof nativeAvailable\[id\] !== 'boolean'/.test(probeSrc) && /\n {8}probeNativeHosts\(\);\n/.test(initSrc), probeSrc.slice(0, 200));
 
     // Analysis: a select option is marked "(not installed)" only on a false
     const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
@@ -6131,7 +6130,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const fnOf = (name) => declSrc(rj, name) + '\n';
-    const is = rj.indexOf('        updateEngineOptions();\n', rj.indexOf('class ReviewPage {')), ie = rj.indexOf('        syncLimitUi();', is);
     // like the real select: assigning a value picks a matching option even when it is disabled
     const sel = {opts: [], _v: '', classList: {toggle() {}}, addEventListener() {},
         get options() { return sel.opts; }, get value() { return sel._v; }, set value(v) { sel._v = sel.opts.some(o => o.value === v) ? v : ''; }};
@@ -6143,7 +6141,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         nativeAvailable: null, esc: (s) => s, tr: (k, d) => d, cfg: (k) => store[k], setCfg: (k, v) => { store[k] = v; },
         $: (id) => (id === 'rv_engine' ? sel : null), document: {querySelectorAll: () => []},
         RV_FAIRY_ONLY: ['crazyhouse', '3check'], RV_FAIRY_ENGINE: 'fairy-stockfish-14-nnue', syncLimitUi() {}, syncBudgetFor4pc() {}});
-    vm.runInContext(fnOf('rvChessVariant') + fnOf('updateEngineOptions') + declSrc(rj, 'rvModeSync') + '\nrvModeSync();\n' + rj.slice(is, ie), c);
+    vm.runInContext(fnOf('rvChessVariant') + fnOf('updateEngineOptions') + declSrc(rj, 'rvModeSync') + '\nrvModeSync();\n' + declSrc(rj, 'wireEngineSelect') + '\nwireEngineSelect();\n', c);
     vm.runInContext("nativeAvailable = {'sf19-native': false}; updateEngineOptions();", c);   // the probe finds the host gone
     ok('REVIEW2-RARE-9: the probe replaces a stored engine whose host is gone while crazyhouse shows Fairy-Stockfish',
        store.rv_engine === 'sf18' && sel.value === 'fairy-stockfish-14-nnue', [store.rv_engine, sel.value]);
@@ -6252,8 +6250,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
         const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
         const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
-        const a = rv.indexOf("        $('rv_fit').addEventListener('click', () => {");
-        const from = rv.lastIndexOf('\n', rv.lastIndexOf('let fitFor', a)) + 1, to = rv.indexOf('\n', rv.indexOf("$('rv_fit_cancel')", a)) + 1;
         const els = {}, fits = [], prompted = [];
         const c = vm.createContext({String, Object, console,
             MephistoI18n: {t: (k, d, v) => String(k in de ? de[k] : d).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? v[x] : m))},
@@ -6263,7 +6259,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
                 classList: {toggle(k, on) { if (k === 'hidden') els[id].hidden = !!on; }, add(k) { if (k === 'hidden') els[id].hidden = true; }},
                 addEventListener(ev, f) { this.on[ev] = f; }})});
         vm.runInContext(['tr', 'awayStatus', 'statusLine'].map(n => declSrc(rv, n)).join('\n') + '\nvar report = {moves: [1], game: {tags: {White: "Anna", Black: "Ben"}}};\n'
-            + rv.slice(from, to), c);
+            + declSrc(rv, 'wireFit') + '\nwireFit();\n', c);
         els.rv_fit.textContent = 'Humanize an Spieler anpassen';
         els.rv_fit.on.click();
         const opened = {shown: !els.rv_fit_pick.hidden, w: els.rv_fit_w.textContent, b: els.rv_fit_b.textContent};
