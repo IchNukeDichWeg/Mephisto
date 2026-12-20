@@ -1543,7 +1543,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const has = rj.includes('const awayStatus = {};') && /\nfunction restoreStatusLines\(/.test(rj);
     if (!has) return ok('L45: Review keeps the status lines of a run that ended on another options page', false);
     const fn = (name) => declSrc(rj, name) + '\n';
-    const handler = (head) => { const a = rj.indexOf(head); return rj.slice(a, rj.indexOf('\n        });\n', a) + 12); };
     const el = (hidden) => { const s = new Set(hidden ? ['hidden'] : []);
         return {value: '', textContent: '', disabled: false, scrollIntoView() {}, addEventListener(ev, f) { this.click = f; },
                 classList: {add: (k) => s.add(k), remove: (k) => s.delete(k), toggle: (k, on) => (on ? s.add(k) : s.delete(k)), contains: (k) => s.has(k)}}; };
@@ -1592,7 +1591,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const handler = (head) => { const a = rj.indexOf(head); return rj.slice(a, rj.indexOf('\n        });\n', a) + 12); };
     // the revisit's status-line replay
     const el = (id) => ({id, value: '', textContent: id === 'rv_ccr_run' ? 'Ask chess.com' : '', disabled: false, scrollIntoView() {},
         addEventListener(ev, f) { this.click = f; }, classList: {add() {}, remove() {}, toggle() {}, contains: () => false}});
@@ -3048,8 +3046,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const fn = (name) => declSrc(rj, name) + '\n';
-    const handler = (head) => { const a = rj.indexOf(head); if (a < 0) throw new Error('slice ' + head); return rj.slice(a, rj.indexOf('\n        });\n', a) + 12); };
-    const cut = (a, b) => { const i = rj.indexOf(a), j = rj.indexOf(b, i); if (i < 0 || j < 0) throw new Error('slice ' + a); return rj.slice(i, j); };
     const libChess = fs.existsSync(ROOT + '/lib/chess.js') ? ROOT + '/lib/chess.js' : ROOT + '/../tree/lib/chess.js';
     const mk = () => ({value: '', disabled: false, innerHTML: '', textContent: '', scrollIntoView() {},
         classList: {add() {}, remove() {}, toggle() {}, contains: () => false}, addEventListener(ev, f) { this.click = f; }});
@@ -5191,7 +5187,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     } catch (e) { fails++; console.log('FAIL VIS-A11Y-11 gate threw: ' + (e && e.stack || e)); }
     try {
         // the real Run handler: the button is already off when the gate opens, and back on after a decline
-        const handler = (head) => { const a = rj.indexOf(head); return rj.slice(a, rj.indexOf('\n        });\n', a) + 12); };
         const el = (id) => ({id, value: '', textContent: '', disabled: false, scrollIntoView() {}, focused: false, focus() { this.focused = true; },
             addEventListener(ev, f) { this.click = f; }, classList: {add() {}, remove() {}, toggle() {}, contains: () => false}});
         const d = {}; const dom = new Proxy(d, {get: (o, k) => (o[k] = o[k] || el(k))});
@@ -6084,7 +6079,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
            {prose: rep && rep.prose, status: els.rv_pgn_status.textContent});
 
         // 3. the classifier button: a verdict that lands after Stop is not rendered beside "Stopped."
-        const handler = (head) => { const a = rj.indexOf(head); return rj.slice(a, rj.indexOf('\n        });\n', a) + 12); };
         const dom = {};
         let rendered = 0;
         const e = vm.createContext({console: {warn() {}}, JSON, Math, String, Promise, Error, $: (id) => (dom[id] = dom[id] || Object.assign(el(), {addEventListener(ev, f) { this.click = f; }})),
@@ -6205,7 +6199,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     try {
         const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-        const grab = (head) => { const a = rj.indexOf(head); return rj.slice(a, rj.indexOf('\n        });\n', a) + 12); };
         const el = () => ({disabled: false, value: '', textContent: '', focus() {}, classList: {add() {}, remove() {}, toggle() {}}, scrollIntoView() {}});
         const dom = {};
         let sent = 0, consents = 0, starts = 0, reads = 0;

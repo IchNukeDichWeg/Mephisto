@@ -4719,7 +4719,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     // the real click handler, by its registration statement; `away()` drops the Review DOM mid-run
-    const handler = (head) => { const a = rj.indexOf(head); return a < 0 ? '' : rj.slice(a, rj.indexOf('\n        });\n', a) + 12); };
     const fn = (head) => declSrc(rj, headName(head)) + '\n';
     const el = () => ({value: '', textContent: '', disabled: false, classList: {add() {}, remove() {}, toggle() {}},
                        scrollIntoView() {}, addEventListener(ev, f) { this.click = f; }});
