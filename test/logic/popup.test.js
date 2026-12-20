@@ -4739,7 +4739,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const said = [];
     const ee = await run(fn('const tr =') + clickWiring(rj, 'rv_ee_run'),
         ['rv_ee_run', 'rv_run', 'rv_stop'], (away) => ({
-            games: [{tags: {}}], eeSay: (t, bad) => said.push([t, !!bad]), eeCached: async () => ({}), eeSync() {}, charmSync() {},
+            games: [{tags: {}}], eeSay: (t, bad) => said.push([t, !!bad]), eeCached: async () => ({}), eeSync() {}, charmSync() {}, eeRow: {sync() {}}, charmRow: {sync() {}},
             selectedGame: () => ({tags: {}}), eeTier: () => ({movetime: 1000, build: 'x', label: 'Card'}),
             sfCached: async () => ({}), buildPositions: () => ({positions: [], moves: []}),
             sfSearch: async () => away(), EE_MULTIPV: 2, EE_DEPTH: 10,

@@ -3610,6 +3610,131 @@ async function askChesscomReview() {
     ccrPane(ccrJson, true, true);
 }
 
+// The classifier's row, wired once per visit: what it found and said starts over with each page.
+function wireEeRow() {
+let eeFound = '';
+let eeSweptSaid = false;    // said once per visit, or a later Remove's own line is overwritten
+const eeSync = async () => {
+    const have = await eeCached();
+    const get = $('rv_ee_get'), run = $('rv_ee_run'), forget = $('rv_ee_forget'), upd = $('rv_ee_update');
+    if (!get || !run) return;
+    get.classList.toggle('hidden', !!have);
+    forget?.classList.toggle('hidden', !have);
+    upd?.classList.toggle('hidden', !have);
+    if (upd) upd.textContent = eeFound ? tr('rv.ee_update_to', 'Update to v{v}', {v: eeFound}) : tr('rv.ee_check_update', 'Check for update');
+    run.disabled = !have;
+    if (have) eeSay(tr('rv.ee_ready', 'Engine ready ({mb} MB, v{v}, kept on this machine).', {mb: mb(have.bytes), v: eeInstalled})
+        + (eeFound ? tr('rv.ee_available', ' v{v} is available.', {v: eeFound}) : ''));
+    else if (eeSwept() && !eeSweptSaid && (eeSweptSaid = true)) eeSay(tr('rv.ee_swept', 'chess.com\u2019s classifier now needs v{v} or newer, so v{old} was removed. Download it again.',
+        {v: eeInstalled, old: eeSwept()}));
+    return have;
+};
+const eeReady = eeVersion().then(v => { eeInstalled = v; return eeSync(); });
+$('rv_ee_update')?.addEventListener('click', async () => {
+    const btn = $('rv_ee_update'), forget = $('rv_ee_forget');
+    btn.disabled = true;
+    try {
+        if (!eeFound) {
+            eeSay(tr('rv.ee_asking', 'Asking chess.com for a newer build\u2026'));
+            const latest = await eeCheckUpdate(eeInstalled);
+            if (!eeNewer(eeInstalled, latest)) { eeFound = ''; eeSay(tr('rv.ee_newest', 'v{v} is the newest build chess.com is serving.', {v: eeInstalled})); return; }
+            eeFound = latest;
+            await eeSync();
+            return;
+        }
+        const target = eeFound;
+        // Remove mid-download: the update must not install the new engine anyway
+        if (forget) forget.disabled = true;
+        await eeUpdate(target, (got, total) =>
+            eeSay(total ? tr('rv.ee_updating_of', 'Updating to v{v}\u2026 {got} MB of {total} MB', {v: target, got: mb(got), total: mb(total)})
+                : tr('rv.ee_updating', 'Updating\u2026 {got} MB', {got: mb(got)})));
+        eeInstalled = target;
+        eeFound = '';
+        await eeSync();
+    } catch (e) {
+        eeSay(tr('rv.ee_update_failed', 'Could not update: {e}', {e: MephistoI18n.errMsg(e)}), true);
+    } finally { btn.disabled = false; if (forget) forget.disabled = false; }
+});
+wireDownload('rv_ee_get', eeSay, async () => {
+    eeSay(tr('rv.ee_downloading', 'Downloading chess.com\u2019s explanation engine\u2026'));
+    await eeDownload((got, total) => eeSay(downloading(got, total)));
+}, eeSync);
+$('rv_ee_forget')?.addEventListener('click', async () => {
+    await eeForget();
+    eeSay(tr('rv.ee_removed', 'Engine removed. Download it again whenever you want this mode.'));
+    await eeSync();
+});
+    return {sync: eeSync, ready: eeReady};
+}
+
+// chess.com's Stockfish row, wired once per visit
+function wireSfRow() {
+// A tier change fires this unawaited, and reading the cached 69 MB SF 16.1 pair is far slower
+// than SF 18 Lite's, so an older call could land last and name the other build: only the
+// newest call paints the row.
+let sfSyncSeq = 0;
+const sfSync = async () => {
+    const seq = ++sfSyncSeq;
+    const build = sfBuildNow();
+    const have = await sfCached(build);
+    if (seq !== sfSyncSeq) return have;
+    const get = $('rv_sf_get');
+    if (get) get.textContent = tr('rv.sf_download', 'Download {name} ({size})', {name: sfNiceName(build), size: sfSize(build)});
+    get?.classList.toggle('hidden', !!have);
+    $('rv_sf_forget')?.classList.toggle('hidden', !have);
+    sfSay(have
+        ? tr('rv.sf_ready', 'chess.com\u2019s {name} ready ({mb} MB) - the review now uses their engine as well as their classifier.', {name: sfNiceName(build), mb: mb(have.bytes)})
+        : sfBuildNow() === SF16_BUILD
+            ? tr('rv.sf_required', '{name} is required for this budget: it IS chess.com\u2019s Game Review engine, and ours at the same seconds would be a different engine.', {name: sfNiceName(build)})
+            : tr('rv.sf_optional', 'Optional. Without it the classifier is fed our {engine}, which differs from theirs by a few moves a game.', {engine: eeEngineLabel()}));
+    return have;
+};
+sfSync();
+wireDownload('rv_sf_get', sfSay, async () => {
+    const build = sfBuildNow();
+    sfSay(tr('rv.sf_downloading', 'Downloading chess.com\u2019s {name}\u2026', {name: sfNiceName(build)}));
+    await sfDownload((got, total) => sfSay(downloading(got, total)), build);
+}, sfSync);
+$('rv_sf_forget')?.addEventListener('click', async () => {
+    await sfForget(sfBuildNow());
+    sfSay(tr('rv.sf_removed', 'Removed. The review will search with our own engine again.'));
+    await sfSync();
+});
+    return {sync: sfSync};
+}
+
+// chess.com's human-move model row, wired once per visit: opt-in like their engines, used by the classifier
+// for Tricky
+function wireCharmRow() {
+const charmSync = async () => {
+    const have = await charmCached();
+    $('rv_charm_get')?.classList.toggle('hidden', !!have);
+    $('rv_charm_forget')?.classList.toggle('hidden', !have);
+    charmSay(have
+        ? tr('rv.charm_ready', 'Model ready ({mb} MB, kept on this machine): chess.com\u2019s classifier can grade Tricky.', {mb: mb(have.bytes)})
+        : tr('rv.charm_optional', 'Optional. Without it chess.com\u2019s classifier grades no move Tricky.'));
+    return have;
+};
+const charmReady = charmSync();
+$('rv_charm_get')?.addEventListener('click', async () => {
+    const btn = $('rv_charm_get');
+    btn.disabled = true;
+    try {
+        charmSay(tr('rv.charm_downloading', 'Downloading chess.com\u2019s human-move model\u2026 {mb} MB', {mb: mb(0)}));
+        await charmDownload((got) => charmSay(tr('rv.charm_downloading', 'Downloading chess.com\u2019s human-move model\u2026 {mb} MB', {mb: mb(got)})));
+        await charmSync();
+    } catch (e) {
+        charmSay(tr('rv.charm_failed', 'Could not download the model: {error}', {error: MephistoI18n.errMsg(e)}), true);
+    } finally { btn.disabled = false; }
+});
+$('rv_charm_forget')?.addEventListener('click', async () => {
+    await charmForget();
+    await charmSync();
+    charmSay(tr('rv.charm_removed', 'Model removed. Tricky is not graded until you download it again.'));
+});
+    return {sync: charmSync, ready: charmReady};
+}
+
 class ReviewPage {
     async onInit(isCurrent = () => true) {
         await MephistoConfig.ready;
@@ -3634,126 +3759,16 @@ class ReviewPage {
         $('rv_game_select')?.addEventListener('change', () => { clearTimeout(pickTimer); syncPick(false); });
         $('rv_file_btn').addEventListener('click', () => $('rv_file').click());
 
-        // ---- chess.com's classifier, locally -----------------------------------------------
+        // ---- chess.com's classifier, their Stockfish and their human-move model, on this machine ----
         // nothing downloads until asked (ee-host.js)
-        let eeFound = '';
-        let eeSweptSaid = false;    // said once per visit, or a later Remove's own line is overwritten
-        const eeSync = async () => {
-            const have = await eeCached();
-            const get = $('rv_ee_get'), run = $('rv_ee_run'), forget = $('rv_ee_forget'), upd = $('rv_ee_update');
-            if (!get || !run) return;
-            get.classList.toggle('hidden', !!have);
-            forget?.classList.toggle('hidden', !have);
-            upd?.classList.toggle('hidden', !have);
-            if (upd) upd.textContent = eeFound ? tr('rv.ee_update_to', 'Update to v{v}', {v: eeFound}) : tr('rv.ee_check_update', 'Check for update');
-            run.disabled = !have;
-            if (have) eeSay(tr('rv.ee_ready', 'Engine ready ({mb} MB, v{v}, kept on this machine).', {mb: mb(have.bytes), v: eeInstalled})
-                + (eeFound ? tr('rv.ee_available', ' v{v} is available.', {v: eeFound}) : ''));
-            else if (eeSwept() && !eeSweptSaid && (eeSweptSaid = true)) eeSay(tr('rv.ee_swept', 'chess.com\u2019s classifier now needs v{v} or newer, so v{old} was removed. Download it again.',
-                {v: eeInstalled, old: eeSwept()}));
-            return have;
-        };
-        const eeReady = eeVersion().then(v => { eeInstalled = v; return eeSync(); });
-        $('rv_ee_update')?.addEventListener('click', async () => {
-            const btn = $('rv_ee_update'), forget = $('rv_ee_forget');
-            btn.disabled = true;
-            try {
-                if (!eeFound) {
-                    eeSay(tr('rv.ee_asking', 'Asking chess.com for a newer build\u2026'));
-                    const latest = await eeCheckUpdate(eeInstalled);
-                    if (!eeNewer(eeInstalled, latest)) { eeFound = ''; eeSay(tr('rv.ee_newest', 'v{v} is the newest build chess.com is serving.', {v: eeInstalled})); return; }
-                    eeFound = latest;
-                    await eeSync();
-                    return;
-                }
-                const target = eeFound;
-                // Remove mid-download: the update must not install the new engine anyway
-                if (forget) forget.disabled = true;
-                await eeUpdate(target, (got, total) =>
-                    eeSay(total ? tr('rv.ee_updating_of', 'Updating to v{v}\u2026 {got} MB of {total} MB', {v: target, got: mb(got), total: mb(total)})
-                        : tr('rv.ee_updating', 'Updating\u2026 {got} MB', {got: mb(got)})));
-                eeInstalled = target;
-                eeFound = '';
-                await eeSync();
-            } catch (e) {
-                eeSay(tr('rv.ee_update_failed', 'Could not update: {e}', {e: MephistoI18n.errMsg(e)}), true);
-            } finally { btn.disabled = false; if (forget) forget.disabled = false; }
-        });
-        wireDownload('rv_ee_get', eeSay, async () => {
-            eeSay(tr('rv.ee_downloading', 'Downloading chess.com\u2019s explanation engine\u2026'));
-            await eeDownload((got, total) => eeSay(downloading(got, total)));
-        }, eeSync);
-        $('rv_ee_forget')?.addEventListener('click', async () => {
-            await eeForget();
-            eeSay(tr('rv.ee_removed', 'Engine removed. Download it again whenever you want this mode.'));
-            await eeSync();
-        });
-        // A tier change fires this unawaited, and reading the cached 69 MB SF 16.1 pair is far slower
-        // than SF 18 Lite's, so an older call could land last and name the other build: only the
-        // newest call paints the row.
-        let sfSyncSeq = 0;
-        const sfSync = async () => {
-            const seq = ++sfSyncSeq;
-            const build = sfBuildNow();
-            const have = await sfCached(build);
-            if (seq !== sfSyncSeq) return have;
-            const get = $('rv_sf_get');
-            if (get) get.textContent = tr('rv.sf_download', 'Download {name} ({size})', {name: sfNiceName(build), size: sfSize(build)});
-            get?.classList.toggle('hidden', !!have);
-            $('rv_sf_forget')?.classList.toggle('hidden', !have);
-            sfSay(have
-                ? tr('rv.sf_ready', 'chess.com\u2019s {name} ready ({mb} MB) - the review now uses their engine as well as their classifier.', {name: sfNiceName(build), mb: mb(have.bytes)})
-                : sfBuildNow() === SF16_BUILD
-                    ? tr('rv.sf_required', '{name} is required for this budget: it IS chess.com\u2019s Game Review engine, and ours at the same seconds would be a different engine.', {name: sfNiceName(build)})
-                    : tr('rv.sf_optional', 'Optional. Without it the classifier is fed our {engine}, which differs from theirs by a few moves a game.', {engine: eeEngineLabel()}));
-            return have;
-        };
-        sfSync();
-        wireDownload('rv_sf_get', sfSay, async () => {
-            const build = sfBuildNow();
-            sfSay(tr('rv.sf_downloading', 'Downloading chess.com\u2019s {name}\u2026', {name: sfNiceName(build)}));
-            await sfDownload((got, total) => sfSay(downloading(got, total)), build);
-        }, sfSync);
-        $('rv_sf_forget')?.addEventListener('click', async () => {
-            await sfForget(sfBuildNow());
-            sfSay(tr('rv.sf_removed', 'Removed. The review will search with our own engine again.'));
-            await sfSync();
-        });
-
-        // chess.com's human-move model: opt-in like their engines, used by the classifier for Tricky
-        const charmSync = async () => {
-            const have = await charmCached();
-            $('rv_charm_get')?.classList.toggle('hidden', !!have);
-            $('rv_charm_forget')?.classList.toggle('hidden', !have);
-            charmSay(have
-                ? tr('rv.charm_ready', 'Model ready ({mb} MB, kept on this machine): chess.com\u2019s classifier can grade Tricky.', {mb: mb(have.bytes)})
-                : tr('rv.charm_optional', 'Optional. Without it chess.com\u2019s classifier grades no move Tricky.'));
-            return have;
-        };
-        const charmReady = charmSync();
-        $('rv_charm_get')?.addEventListener('click', async () => {
-            const btn = $('rv_charm_get');
-            btn.disabled = true;
-            try {
-                charmSay(tr('rv.charm_downloading', 'Downloading chess.com\u2019s human-move model\u2026 {mb} MB', {mb: mb(0)}));
-                await charmDownload((got) => charmSay(tr('rv.charm_downloading', 'Downloading chess.com\u2019s human-move model\u2026 {mb} MB', {mb: mb(got)})));
-                await charmSync();
-            } catch (e) {
-                charmSay(tr('rv.charm_failed', 'Could not download the model: {error}', {error: MephistoI18n.errMsg(e)}), true);
-            } finally { btn.disabled = false; }
-        });
-        $('rv_charm_forget')?.addEventListener('click', async () => {
-            await charmForget();
-            await charmSync();
-            charmSay(tr('rv.charm_removed', 'Model removed. Tricky is not graded until you download it again.'));
-        });
+        const eeRow = wireEeRow(), sfRow = wireSfRow(), charmRow = wireCharmRow();
 
         $('rv4_first')?.addEventListener('click', () => show4pcPly(0));
         $('rv4_prev')?.addEventListener('click', () => show4pcPly(fourpcPly - 1));
         $('rv4_next')?.addEventListener('click', () => show4pcPly(fourpcPly + 1));
         $('rv4_last')?.addEventListener('click', () => show4pcPly((fourpcReport?.frames.length || 1) - 1));
 
-        $('rv_ee_run')?.addEventListener('click', () => runEeReview(eeSync, charmSync));
+        $('rv_ee_run')?.addEventListener('click', () => runEeReview(eeRow.sync, charmRow.sync));
 
         $('rv_ccr_run')?.addEventListener('click', askChesscomReview);
         $('rv_ccr_copy')?.addEventListener('click', async (e) => {
@@ -3898,7 +3913,7 @@ class ReviewPage {
                 return `<option value="${k}">${t.label} - ${bits.join(', ')}</option>`;
             }).join('');
             tierSel.value = cfg('rv_ee_tier') || 'card';
-            tierSel.addEventListener('change', () => { setCfg('rv_ee_tier', tierSel.value); eeSync(); sfSync(); });
+            tierSel.addEventListener('change', () => { setCfg('rv_ee_tier', tierSel.value); eeRow.sync(); sfRow.sync(); });
         }
 
         for (const key of ['rv_book', 'rv_human_report', 'rv_strength', 'rv_explain']) {
@@ -4039,10 +4054,10 @@ class ReviewPage {
         }
         const eeSaid = awayStatus.rv_ee_status;
         if (!running && eeSaid?.text && eeSaid.report === report)
-            eeReady.finally(() => { if (!running) statusLine('rv_ee_status', eeSaid.text, eeSaid.bad); });
+            eeRow.ready.finally(() => { if (!running) statusLine('rv_ee_status', eeSaid.text, eeSaid.bad); });
         // the model's warning or failed download, said while away, over this visit's idle line
         const charmSaid = awayStatus.rv_charm_status;
-        if (charmSaid?.bad) charmReady.finally(() => statusLine('rv_charm_status', charmSaid.text, true));
+        if (charmSaid?.bad) charmRow.ready.finally(() => statusLine('rv_charm_status', charmSaid.text, true));
         // ...and a chess.com review still out: this button would send a second game
         const ccrBtn = $('rv_ccr_run');
         if (ccrInFlight && ccrBtn) { ccrBtn.disabled = true; ccrBtn.textContent = tr('rv.ccr_asking', 'Asking\u2026'); }

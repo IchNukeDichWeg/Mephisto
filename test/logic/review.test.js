@@ -1562,7 +1562,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     let dom = fresh();
     const c = vm.createContext({console: {warn() {}}, JSON, Math, String, Promise, $: (id) => (dom && dom[id]) || null,
         renderBatch() {}, progress() {}, renderReport() {}, games: [{tags: {}}], gameText: () => '1. e4 *', selectedGame: () => ({tags: {}}),
-        eeCached: async () => ({}), eeSync() {}, charmSync() {}, eeTier: () => ({movetime: 1000, build: 'x', label: 'Card'}), sfCached: async () => ({}),
+        eeCached: async () => ({}), eeSync() {}, charmSync() {}, eeRow: {sync() {}}, charmRow: {sync() {}}, eeTier: () => ({movetime: 1000, build: 'x', label: 'Card'}), sfCached: async () => ({}),
         buildPositions: () => ({positions: [], moves: []}), sfSearch: async () => { dom = null; }, EE_MULTIPV: 2, EE_DEPTH: 10,
         cfg: () => false, lookupOpening: async () => ({}), assemble: () => ({}), sfNiceName: () => 'SF', SF16_BUILD: 'y',
         eeRun: async () => ({}), eeCommands: () => [], eeElo: () => null, applyEeVerdict() {}, charmCached: async () => null, eeEngineLabel: () => '', eeInstalled: 1, disposeRig() {}, settleStopNote() {},
@@ -1578,7 +1578,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     dom = fresh(); await ccr();      // back, then chess.com answers on another options page
     // the revisit: a fresh Review page, this visit's eeSync writes its idle line, then the real replay
     dom = fresh();
-    vm.runInContext('var eeReady = Promise.resolve().then(() => eeSay("Engine ready (v1, kept on this machine)."));\n(() => {\n'
+    vm.runInContext('eeRow.ready = Promise.resolve().then(() => eeSay("Engine ready (v1, kept on this machine)."));\n(() => {\n'
         + rj.slice(ra, rb) + '})()', c);
     await new Promise(r => setTimeout(r, 0));
     ok('L45: the classifier\'s "Classified by" line is back on the revisit, over this visit\'s "Engine ready"',
@@ -1609,7 +1609,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     let dom = fresh(), answer;
     const c = vm.createContext({console: {warn() {}}, JSON, Math, String, Promise, $: (id) => dom[id],
         games: [{}], gameText: () => '1. e4 *', ccrConsent: async () => true, buildCcrGame: () => ({}), renderBatch() {},
-        MephistoI18n: {errText: (k) => k, t: (k, d, v) => String(d).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? v[x] : m))}, eeReady: Promise.resolve(), CCR_TIER_SENT: 'Standard',
+        MephistoI18n: {errText: (k) => k, t: (k, d, v) => String(d).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? v[x] : m))}, eeRow: {ready: Promise.resolve()}, CCR_TIER_SENT: 'Standard',
         chrome: {runtime: {sendMessage: () => new Promise(r => { answer = r; })}}});
     vm.runInContext('var running = false, report = null, batchReports = null, ccrJson = "", ccrLastError = "", ccrLastDetail = "";\n'
         + (rj.includes('let ccrInFlight') ? 'let ccrInFlight = false;\n' : '')
@@ -3080,7 +3080,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             + 'const esc = (s) => String(s); function markGameRules() {} const detectVariantFrom = () => ""; function note() {}'
             + 'const cfg = () => false; function progress() {} const startRig = pending; function disposeRig() {} function settleStopNote() {}'
             + 'function renderReport() {} function renderBatch() {} function render4pc() {} function run4pcReview() {}'
-            + 'function eeSay() {} const eeCached = async () => ({}); function eeSync() {} function charmSync() {} const eeTier = () => ({movetime: 1000, build: "x", label: "Card"});'
+            + 'function eeSay() {} const eeCached = async () => ({}); function eeSync() {} function charmSync() {} const eeRow = {sync: () => eeSync()}, charmRow = {sync: () => charmSync()}; const eeTier = () => ({movetime: 1000, build: "x", label: "Card"});'
             + 'const sfCached = pending;\n'
             + fn('tr') + fn('parsePgnBox') + fn('syncRunAll') + fn('selectedGame')
             + ['batchInputText', 'runInputText', 'onRun'].map(n => declSrc(rj, n)).join('\n') + '\n'
@@ -4674,7 +4674,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        /const charm = await charmCached\(\);\s*const verdict = await eeRun\(assets, eeCommands\(\{[\s\S]*?charm: charm\?\.model \|\| null,\s*\}\), \{isCancelled: \(\) => cancel\}\);/.test(rj)
        && /if \(verdict\.charmUnused\) charmSay\(tr\('rv\.charm_unused'[^\n]*\n\s*else if \(charm\) charmSync\(\);/.test(rj));
     ok('CHARM: a model warning or failed download said while the page was away comes back on the revisit',
-       /const charmReady = charmSync\(\);/.test(rj) && /const charmSaid = awayStatus\.rv_charm_status;\s*if \(charmSaid\?\.bad\) charmReady\.finally\(\(\) => statusLine\('rv_charm_status', charmSaid\.text, true\)\);/.test(rj));
+       /const charmReady = charmSync\(\);/.test(rj) && /return \{sync: charmSync, ready: charmReady\};/.test(rj)
+       && /const charmSaid = awayStatus\.rv_charm_status;\s*if \(charmSaid\?\.bad\) charmRow\.ready\.finally\(\(\) => statusLine\('rv_charm_status', charmSaid\.text, true\)\);/.test(rj));
     const keys = ['rv.charm', 'rv.tip.charm', 'rv.charm_get', 'rv.charm_forget', 'rv.charm_ready', 'rv.charm_optional', 'rv.charm_downloading', 'rv.charm_failed', 'rv.charm_removed', 'rv.charm_unused'];
     const locs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => [f, JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8'))]);
     const en = Object.fromEntries(locs)['en.json'];
@@ -6099,7 +6100,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         let rendered = 0;
         const e = vm.createContext({console: {warn() {}}, JSON, Math, String, Promise, Error, $: (id) => (dom[id] = dom[id] || Object.assign(el(), {addEventListener(ev, f) { this.click = f; }})),
             renderBatch() {}, progress() {}, renderReport() { rendered++; }, games: [{tags: {}}], gameText: () => '1. e4 *', selectedGame: () => ({tags: {}}),
-            eeCached: async () => ({}), charmCached: async () => null, eeSync() {}, charmSync() {}, eeTier: () => ({movetime: 1000, build: 'x', label: 'Card'}), sfCached: async () => ({}),
+            eeCached: async () => ({}), charmCached: async () => null, eeSync() {}, charmSync() {}, eeRow: {sync() {}}, charmRow: {sync() {}}, eeTier: () => ({movetime: 1000, build: 'x', label: 'Card'}), sfCached: async () => ({}),
             buildPositions: () => ({positions: [], moves: []}), sfSearch: async () => {}, EE_MULTIPV: 2, EE_DEPTH: 10,
             cfg: () => false, lookupOpening: async () => ({}), assemble: () => ({}), sfNiceName: () => 'SF', SF16_BUILD: 'y',
             eeCommands: () => [], eeElo: () => null, applyEeVerdict() {}, eeEngineLabel: () => '', eeInstalled: 1, disposeRig() {}});
@@ -6195,7 +6196,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             $: (id) => (dom[id] = dom[id] || Object.assign(el(), {addEventListener(ev, f) { this.click = f; }})),
             progress() {}, renderReport() {}, renderBatch() {}, games: [{tags: {}}], gameText: () => '', selectedGame: () => ({tags: {}}),
             eeCached: () => { reads++; return new Promise(res => pending.push(res)); },
-            eeSync() {}, charmSync() {}, eeTier: () => ({movetime: 1000, build: 'sf16', label: 'Card'}), SF16_BUILD: 'sf16',
+            eeSync() {}, charmSync() {}, eeRow: {sync() {}}, charmRow: {sync() {}}, eeTier: () => ({movetime: 1000, build: 'sf16', label: 'Card'}), SF16_BUILD: 'sf16',
             sfCached: async () => { searches++; return null; }, cfg: () => false, eeInstalled: 1, disposeRig() {}});
         vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, lastNote = null, runInputText = "", runInputPick = "0";\n'
             + ['tr', 'awayStatus', 'statusLine', 'stoppingNote', 'stoppedNote', 'settleStopNote', 'note'].map(n => declSrc(rj, n)).join('\n') + '\n\n'
@@ -6229,7 +6230,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             games: [{tags: {}}], gameText: () => '1. e4 e5', selectedGame: () => ({tags: {}}), cfg: () => false,
             ccrConsent: async () => { consents++; return true; }, buildCcrGame: () => ({}), ccrPane() {},
             chrome: {runtime: {sendMessage: async () => { sent++; return {error: 'x'}; }}}, MephistoI18n: {errText: (c) => c, t: (k, d, v) => String(d).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? v[x] : m))},
-            startRig: async () => { starts++; return null; }, eeCached: async () => { reads++; return null; }, eeSync() {}, charmSync() {}, progress() {}});
+            startRig: async () => { starts++; return null; }, eeCached: async () => { reads++; return null; }, eeSync() {}, charmSync() {}, eeRow: {sync() {}}, charmRow: {sync() {}}, progress() {}});
         vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, lastNote = null,'
             + ' runInputText = "", runInputPick = "0", is4pcGame = false, ccrLastError = "", ccrLastDetail = "", CCR_TIER_SENT = "t";\n'
             + ['tr', 'awayStatus', 'stoppingNote', 'stoppedNote', 'settleStopNote', 'note', 'onRun'].map(n => declSrc(rj, n)).join('\n') + '\n\n'
