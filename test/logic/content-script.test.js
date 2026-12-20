@@ -668,6 +668,25 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('simulateMove: the invalid-move, drop, taketaketake underpromotion (refuseUnplayable) and no-board refusals all resolve false', (body.match(/return Promise\.resolve\(false\);/g) || []).length === 2 && /if \(refuseUnplayable\(move, isDrop\)\) return Promise\.resolve\(false\);/.test(body)
        && (declSrc(s, 'refuseUnplayable').match(/return true;/g) || []).length === 3 && !/return Promise\.resolve\(\);/.test(body));
 }
+// ---- the click geometry: a square's rectangle reads back as the same square, both ways round ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const c = vm.createContext({Math, String, DOMRect: function (x, y, w, h) { Object.assign(this, {x, y, width: w, height: h}); }});
+    vm.runInContext(['squareIndex8', 'squareRect', 'squareUnder', 'FITTS_REF_ID', 'fittsScale'].map(n => declSrc(s, n)).join('\n')
+        + '\nthis.rect = squareRect; this.under = squareUnder; this.fitts = fittsScale;', c);
+    const board = {x: 100, y: 50, width: 800};
+    const squares = [...'abcdefgh'].flatMap(f => [1, 2, 3, 4, 5, 6, 7, 8].map(r => f + r));
+    const bad = ['white', 'black'].flatMap(o => squares.filter(sq => c.under(board, o, c.rect(board, o, sq)) !== sq).map(sq => o + ' ' + sq));
+    ok('CLICK-GEOM: every square\'s click rectangle reads back as that square, from White and from Black', bad.length === 0, bad.slice(0, 5));
+    const e4 = c.rect(board, 'white', 'e4'), e4b = c.rect(board, 'black', 'e4');
+    ok('CLICK-GEOM: e4 is the fifth file and fourth rank from White, mirrored from Black',
+       e4.x === 500 && e4.y === 450 && e4.width === 100 && e4b.x === 400 && e4b.y === 350, [e4, e4b]);
+    ok('CLICK-GEOM: a point off the board reads OFF-BOARD', c.under(board, 'white', {x: 50, y: 60, width: 10, height: 10}) === 'OFF-BOARD');
+    ok('CLICK-GEOM: Fitts scales a three-square move to 1, clamps a one-square move at 0.6 and a corner-to-corner one at 1.6',
+       c.fitts(board, 'white', 'e2', 'e5') === 1 && c.fitts(board, 'white', 'e2', 'e3') === 0.6 && c.fitts(board, 'white', 'a1', 'h8') === 1.6 && c.fitts(null, 'white', 'e2', 'e4') === 1,
+       [c.fitts(board, 'white', 'e2', 'e5'), c.fitts(board, 'white', 'e2', 'e3'), c.fitts(board, 'white', 'a1', 'h8')]);
+}
 // ---- audit 3.1.328 CLICK-3: the 4PC lane obeys Autoplay off and a hidden tab after its think ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
