@@ -1561,7 +1561,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const i = gj.indexOf('    bindViewSelect(viewId, elems, read, write, onShow) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', i) + 7);
-    const a = gj.indexOf('        let last_target = 90;'), b = gj.indexOf('\n            });\n', a) + 16;
+    const a = gj.indexOf('    bindHumanizeModel(humanize_match, humanize_target) {'), b = gj.indexOf('\n    }\n', a) + 6;
     const wiring = a < 0 ? '' : gj.slice(a, b);
     const fe = (v) => { const ls = []; const o = {missing: false, v, getValue: () => o.v, setValue: (x) => { o.v = x; ls.forEach(f => f()); }, registerChangeListener: (f) => ls.push(f)}; return o; };
     // match, target as stored (target a string, as a number input's FormElement returns it)
@@ -1571,7 +1571,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const document = {getElementById: (id) => id === 'humanize_model_view' ? sel
             : {classList: {toggle: (c, on) => { hidden[id] = on; }}}};
         const c = vm.createContext({document, humanize_match, humanize_target, Number, String});
-        vm.runInContext(`const page = {${body}}; (function () { ${wiring} }).call(page);`, c);
+        vm.runInContext(`const page = {${body}, ${wiring}}; page.bindHumanizeModel(humanize_match, humanize_target);`, c);
         const out = [{sel: sel.value, m: humanize_match.v, t: humanize_target.v, hid: {...hidden}}];
         for (const p of picks) { sel.value = p; sel.ev.change(); out.push({sel: sel.value, m: humanize_match.v, t: humanize_target.v, hid: {...hidden}}); }
         return out;

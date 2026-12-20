@@ -106,16 +106,90 @@ function updater_buttons(s) {
     };
 }
 
+// the variant has no row here (the panel sets it): read for Playstyle, reset when Fairy-only
+const stored_variant = () => { try { return JSON.parse(MephistoConfig.get('variant')) || 'chess'; } catch (e) { return 'chess'; } };
+
+// ---- the Analysis Limit slider: one slider in plies, seconds or nodes; position 61 is No Limit. KEEP IN
+// STEP WITH popup.js's analysis_limit_value (the ladder compares both on every position and mode).
+const ANALYSIS_LIMIT_MAX = 61;
+const analysis_limit_value = (mode, pos) => {
+    // only a missing or non-numeric value is No Limit; a stored 0 clamps to 1 like the thumb
+    const n = pos == null || pos === '' ? NaN : Number(pos);
+    const p = Math.max(1, Math.min(ANALYSIS_LIMIT_MAX, Math.round(Number.isNaN(n) ? ANALYSIS_LIMIT_MAX : n)));
+    if (p >= ANALYSIS_LIMIT_MAX) return null;                   // infinite
+    if (mode === 'depth') return p;
+    if (mode === 'nodes') return Math.round(1e6 * Math.pow(1000, (p - 1) / 59));
+    return p * 1000;
+};
+// nodes as 1.0M / 47M / 1.0B (MephistoI18n.nodes, the analysis readouts' format): two digits
+// on a log slider, and a steady width
+const analysis_limit_label = (mode, pos) => {
+    const v = analysis_limit_value(mode, pos);
+    if (v == null) return MephistoI18n.t('set.no_limit', 'No Limit');
+    if (mode === 'depth') return MephistoI18n.t('set.limit_depth_at', 'Depth {n}', {n: v});
+    if (mode === 'time') return `${v / 1000}s`;
+    return MephistoI18n.nodes(v);
+};
+// The readout's slot is as wide as the widest label of every mode in the active language, so the
+// slider's edge stays still while dragged and across modes. The CSS 92px fits "1.0B nodes" but not
+// ru "Без ограничения" or pt "Profundidade 60" (~117px): the track jumped at those stops.
+let analysis_limit_fitted = null;   // the language the readout was fitted in; initAnalysisLimit clears it per visit
+const fit_analysis_limit = (out) => {
+    if (analysis_limit_fitted === MephistoI18n.lang) return;
+    // a laid-out copy, so the font and its fallbacks (Cyrillic, CJK, Devanagari) are the readout's own.
+    // In <body> because the row may sit in a collapsed Advanced block, where nothing has a width.
+    const probe = out.cloneNode(false);
+    probe.style.cssText = 'position: absolute; visibility: hidden; min-width: 0; white-space: nowrap';
+    document.body.appendChild(probe);
+    let w = 0;
+    for (const mode of ['depth', 'time', 'nodes']) {
+        for (let p = 1; p <= ANALYSIS_LIMIT_MAX; p++) {
+            probe.textContent = analysis_limit_label(mode, p);
+            w = Math.max(w, probe.getBoundingClientRect().width);
+        }
+    }
+    probe.remove();
+    if (w > 0) { out.style.minWidth = `${Math.ceil(w)}px`; analysis_limit_fitted = MephistoI18n.lang; }   // else the CSS floor stays
+};
+
+// The profile's storage line. usageDetails is Chrome-only: without it the IndexedDB parenthesis is dropped
+function show_storage_use() {
+    const storEl = document.getElementById('storage_row');
+    if (storEl && navigator.storage?.estimate) {
+        navigator.storage.estimate().then(est => {
+            // the shared byte format (decimal SI, the language's mark and unit words), spaces non-breaking:
+            // ja wrapped "619 | KB" across lines
+            const fmt = (b) => MephistoI18n.bytes(b).replace(/ /g, '\u00a0');
+            const idb = est.usageDetails?.indexedDB;
+            storEl.textContent = MephistoI18n.t('set.storage',
+                'Storage: {used} used{idb} of {quota} available to this browser profile.', {
+                    used: fmt(est.usage || 0),
+                    idb: idb > 1e6 ? ` (${MephistoI18n.t('set.storage_idb', '{size} of it in IndexedDB: puzzles, opening book, Game Review engines', {size: fmt(idb)})})` : '',
+                    quota: fmt(est.quota || 0),
+                });
+        }).catch(() => {});
+    }
+}
+
+// a range row shows its value beside the slider
+function bind_range_readouts(ranges) {
+    for (const range of ranges) {
+        range.registerChangeListener(() => {
+            // `.set-val`, not `.value`: M.Range injects its own <span class="value"> in the thumb
+            const out = range.elem.closest?.('.set-row')?.querySelector('.set-val');
+            if (out) out.innerText = range.getValue();
+        });
+    }
+}
+
 class GeneralSettings extends SettingsPage {
     init() {
         fill_bot_games();   // before Materialize snapshots the options
         hide_hidden_options(M.FormSelect.init(document.querySelectorAll('select'), {}));
         M.Range.init(document.querySelectorAll('input[type=range]'), {});
         const engine_select = this.registerFormElement('engine', 'Engine:', 'select', 'stockfish-19-nnue');
-        // the variant has no row here (the panel sets it): read for Playstyle, reset when Fairy-only
-        const stored_variant = () => { try { return JSON.parse(MephistoConfig.get('variant')) || 'chess'; } catch (e) { return 'chess'; } };
         this.registerFormElement('fourpc_mode', 'Four-player Mode:', 'select', 'auto');
-        const elo_input = this.registerFormElement('elo', 'Elo:', 'input', 0);
+        this.registerFormElement('elo', 'Elo:', 'input', 0);
         this.registerFormElement('rodent_personality', 'Rodent Personality:', 'select', '---');
         this.registerFormElement('move_notation', 'Move Notation:', 'select', 'san');
         const arrow_labels = this.registerFormElement('arrow_labels', 'Evals on Arrows:', 'checkbox', false);
@@ -141,58 +215,7 @@ class GeneralSettings extends SettingsPage {
             {off: [false, false], panel: [true, false], board: [false, true], both: [true, true]});
         this.registerFormElement('streamer_alert', 'Opponent Streaming Notice:', 'checkbox', false);
         const search_mode_select = this.registerFormElement('search_mode', 'Search Budget:', 'select', 'time');
-        // One slider in plies, seconds or nodes; position 61 is No Limit. KEEP IN STEP WITH popup.js's
-        // analysis_limit_value (the ladder compares both on every position and mode).
-        const analysis_limit_mode_select = this.registerFormElement('analysis_limit_mode', 'Analysis Limit:', 'select', 'time');
-        const analysis_limit_range = this.registerFormElement('analysis_limit', 'Limit Amount:', 'range', 61);
-        const ANALYSIS_LIMIT_MAX = 61;
-        const analysis_limit_value = (mode, pos) => {
-            // only a missing or non-numeric value is No Limit; a stored 0 clamps to 1 like the thumb
-            const n = pos == null || pos === '' ? NaN : Number(pos);
-            const p = Math.max(1, Math.min(ANALYSIS_LIMIT_MAX, Math.round(Number.isNaN(n) ? ANALYSIS_LIMIT_MAX : n)));
-            if (p >= ANALYSIS_LIMIT_MAX) return null;                   // infinite
-            if (mode === 'depth') return p;
-            if (mode === 'nodes') return Math.round(1e6 * Math.pow(1000, (p - 1) / 59));
-            return p * 1000;
-        };
-        // nodes as 1.0M / 47M / 1.0B (MephistoI18n.nodes, the analysis readouts' format): two digits
-        // on a log slider, and a steady width
-        const analysis_limit_label = (mode, pos) => {
-            const v = analysis_limit_value(mode, pos);
-            if (v == null) return MephistoI18n.t('set.no_limit', 'No Limit');
-            if (mode === 'depth') return MephistoI18n.t('set.limit_depth_at', 'Depth {n}', {n: v});
-            if (mode === 'time') return `${v / 1000}s`;
-            return MephistoI18n.nodes(v);
-        };
-        // The readout's slot is as wide as the widest label of every mode in the active language, so the
-        // slider's edge stays still while dragged and across modes. The CSS 92px fits "1.0B nodes" but not
-        // ru "Без ограничения" or pt "Profundidade 60" (~117px): the track jumped at those stops.
-        let analysis_limit_fitted = null;
-        const fit_analysis_limit = (out) => {
-            if (analysis_limit_fitted === MephistoI18n.lang) return;
-            // a laid-out copy, so the font and its fallbacks (Cyrillic, CJK, Devanagari) are the readout's own.
-            // In <body> because the row may sit in a collapsed Advanced block, where nothing has a width.
-            const probe = out.cloneNode(false);
-            probe.style.cssText = 'position: absolute; visibility: hidden; min-width: 0; white-space: nowrap';
-            document.body.appendChild(probe);
-            let w = 0;
-            for (const mode of ['depth', 'time', 'nodes']) {
-                for (let p = 1; p <= ANALYSIS_LIMIT_MAX; p++) {
-                    probe.textContent = analysis_limit_label(mode, p);
-                    w = Math.max(w, probe.getBoundingClientRect().width);
-                }
-            }
-            probe.remove();
-            if (w > 0) { out.style.minWidth = `${Math.ceil(w)}px`; analysis_limit_fitted = MephistoI18n.lang; }   // else the CSS floor stays
-        };
-        const sync_analysis_limit = () => {
-            const out = document.getElementById('analysis_limit_range')?.closest('.set-row')?.querySelector('.set-val');
-            if (!out) return;
-            fit_analysis_limit(out);
-            out.innerText = analysis_limit_label(analysis_limit_mode_select.getValue(), analysis_limit_range.getValue());
-        };
-        document.getElementById('analysis_limit_range')?.addEventListener('input', sync_analysis_limit);
-        follow([analysis_limit_mode_select, analysis_limit_range], sync_analysis_limit);
+        this.initAnalysisLimit();
         this.registerFormElement('compute_time', 'Search Time (ms):', 'input', 300);
         this.registerFormElement('compute_depth', 'Search Depth:', 'input', 16);
         // only the stepper the budget names is shown; the other keeps its value
@@ -210,23 +233,7 @@ class GeneralSettings extends SettingsPage {
         threads_range.registerChangeListener(limitsWarn);
         memory_range.registerChangeListener(limitsWarn);
         setTimeout(limitsWarn, 300);   // once the stored values have been pulled into the form
-
-        // usageDetails is Chrome-only: without it the IndexedDB parenthesis is dropped
-        const storEl = document.getElementById('storage_row');
-        if (storEl && navigator.storage?.estimate) {
-            navigator.storage.estimate().then(est => {
-                // the shared byte format (decimal SI, the language's mark and unit words), spaces non-breaking:
-                // ja wrapped "619 | KB" across lines
-                const fmt = (b) => MephistoI18n.bytes(b).replace(/ /g, '\u00a0');
-                const idb = est.usageDetails?.indexedDB;
-                storEl.textContent = MephistoI18n.t('set.storage',
-                    'Storage: {used} used{idb} of {quota} available to this browser profile.', {
-                        used: fmt(est.usage || 0),
-                        idb: idb > 1e6 ? ` (${MephistoI18n.t('set.storage_idb', '{size} of it in IndexedDB: puzzles, opening book, Game Review engines', {size: fmt(idb)})})` : '',
-                        quota: fmt(est.quota || 0),
-                    });
-            }).catch(() => {});
-        }
+        show_storage_use();
         const computer_evaluation = this.registerFormElement('computer_evaluation', 'Show Computer Evaluation:', 'checkbox', true);
         const threat_analysis = this.registerFormElement('threat_analysis', 'Show Threat Analysis', 'checkbox', false);
         // Playing with a Net: Off / Quiet / Live over the switch and its mode (kept while off)
@@ -319,21 +326,7 @@ class GeneralSettings extends SettingsPage {
         this.registerFormElement('humanize_tc_scale', 'Scale Errors to the Clock:', 'checkbox', false);
         this.registerFormElement('humanize_maia', 'Human-Like Mistakes:', 'checkbox', true);
         const humanize_match = this.registerFormElement('humanize_match', 'Err Like Your Rating:', 'checkbox', true);
-        // Error Model in humanize_pick's order: a target over 0, then the rating, else the custom mix.
-        // Target starts at 90: targets of 85 to 95 landed within about a point in the simulation.
-        let last_target = 90;
-        this.bindViewSelect('humanize_model_view', [humanize_match, humanize_target],
-            () => (Number(humanize_target.getValue()) > 0 ? 'target' : humanize_match.getValue() ? 'rating' : 'custom'),
-            (v) => {
-                const t = Number(humanize_target.getValue());
-                if (t > 0) last_target = t;
-                humanize_target.setValue(String(v === 'target' ? last_target : 0));
-                humanize_match.setValue(v !== 'custom');
-            },
-            (v) => {
-                document.getElementById('humanize_target_row')?.classList.toggle('hidden', v !== 'target');
-                document.getElementById('humanize_custom_block')?.classList.toggle('hidden', v !== 'custom');
-            });
+        this.bindHumanizeModel(humanize_match, humanize_target);
         this.registerFormElement('humanize_think_tc', 'Think Like Your Time Control:', 'checkbox', false);
         const clock_mode = this.registerFormElement('clock_mode', 'Clock Mode:', 'checkbox', false);
         const mirror_mode = this.registerFormElement('mirror_mode', 'Mirror Time:', 'checkbox', false);
@@ -379,13 +372,46 @@ class GeneralSettings extends SettingsPage {
         this.registerFormElement('move_time', 'Simulated Move Time (ms):', 'input', 400);
         this.registerFormElement('drag_moves', 'Drag Pieces:', 'checkbox', false);
         this.registerFormElement('direct_moves', 'Direct Moves:', 'checkbox', false);
-        for (const range of [multipv_range, threads_range, memory_range]) {
-            range.registerChangeListener(() => {
-                // `.set-val`, not `.value`: M.Range injects its own <span class="value"> in the thumb
-                const out = range.elem.closest?.('.set-row')?.querySelector('.set-val');
-                if (out) out.innerText = range.getValue();
+        bind_range_readouts([multipv_range, threads_range, memory_range]);
+        this.initEngineRules(engine_select, search_mode_select, sync_budget_rows);
+    }
+
+    // the Analysis Limit rows: the mode, the slider and its readout
+    initAnalysisLimit() {
+        analysis_limit_fitted = null;   // a visit builds a new readout, which the fit has not seen
+        const analysis_limit_mode_select = this.registerFormElement('analysis_limit_mode', 'Analysis Limit:', 'select', 'time');
+        const analysis_limit_range = this.registerFormElement('analysis_limit', 'Limit Amount:', 'range', 61);
+        const sync_analysis_limit = () => {
+            const out = document.getElementById('analysis_limit_range')?.closest('.set-row')?.querySelector('.set-val');
+            if (!out) return;
+            fit_analysis_limit(out);
+            out.innerText = analysis_limit_label(analysis_limit_mode_select.getValue(), analysis_limit_range.getValue());
+        };
+        document.getElementById('analysis_limit_range')?.addEventListener('input', sync_analysis_limit);
+        follow([analysis_limit_mode_select, analysis_limit_range], sync_analysis_limit);
+    }
+
+    // Error Model in humanize_pick's order: a target over 0, then the rating, else the custom mix.
+    // Target starts at 90: targets of 85 to 95 landed within about a point in the simulation.
+    bindHumanizeModel(humanize_match, humanize_target) {
+        let last_target = 90;
+        this.bindViewSelect('humanize_model_view', [humanize_match, humanize_target],
+            () => (Number(humanize_target.getValue()) > 0 ? 'target' : humanize_match.getValue() ? 'rating' : 'custom'),
+            (v) => {
+                const t = Number(humanize_target.getValue());
+                if (t > 0) last_target = t;
+                humanize_target.setValue(String(v === 'target' ? last_target : 0));
+                humanize_match.setValue(v !== 'custom');
+            },
+            (v) => {
+                document.getElementById('humanize_target_row')?.classList.toggle('hidden', v !== 'target');
+                document.getElementById('humanize_custom_block')?.classList.toggle('hidden', v !== 'custom');
             });
-        }
+    }
+
+    // What the engine choice decides on this page: the budget kind stockfish.online forces, the Elo,
+    // Rodent and four-player rows, a Fairy-only variant reset, and the Playstyle row.
+    initEngineRules(engine_select, search_mode_select, sync_budget_rows) {
         // Playstyle needs scored lines chess.js can replay. FULL mirror of playstyle_applies() in popup.js.
         const NO_STYLE = ['cloud-chessapi', 'cloud-stockfish-online', 'cloud-chesscom',
                           'remote', 'tetrarch-native'];

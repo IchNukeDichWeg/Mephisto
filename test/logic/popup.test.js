@@ -7634,7 +7634,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const cut = (src, a, b) => { const i = src.indexOf(a); return i < 0 ? '' : src.slice(i, src.indexOf(b, i) + b.length); };
     const bind = cut(gj, '    bindViewSelect(viewId, elems, read, write, onShow) {', '\n    }\n');
     const reg = cut(sp, '    serializeValue(formElement) {', '\n    }\n') + ',\n' + cut(sp, '    registerFormElement(name, description, type, defaultValue) {', '\n    }\n');
-    const wiring = cut(gj, '        let last_target = 90;', '\n            });\n');
+    const wiring = cut(gj, '    bindHumanizeModel(humanize_match, humanize_target) {', '\n    }\n');
     const mk = (props) => { const ls = {}; return Object.assign({min: '', max: '', step: '', value: '',
         addEventListener(t, f) { (ls[t] = ls[t] || []).push(f); }, dispatchEvent(ev) { (ls[ev.type] || []).forEach(f => f(ev)); }}, props); };
     const run = () => {
@@ -7648,10 +7648,10 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const c = vm.createContext({document, console, Number, String, JSON, Math,
             Event: class { constructor(t) { this.type = t; } },
             MephistoConfig: {set: (k, v) => stored.push([k, v])}});
-        vm.runInContext(`${fsrc}\nvar page = {populating: false, formElements: [], ${reg}, ${bind}};
+        vm.runInContext(`${fsrc}\nvar page = {populating: false, formElements: [], ${reg}, ${bind}, ${wiring}};
             (function () { const humanize_target = this.registerFormElement('humanize_target_acc', 'T:', 'input', 0);
               const humanize_match = this.registerFormElement('humanize_match', 'M:', 'checkbox', true);
-              ${wiring} }).call(page);`, c);
+              this.bindHumanizeModel(humanize_match, humanize_target); }).call(page);`, c);
         const t = els.humanize_target_acc_input;
         const type = (v) => { t.value = v; t.dispatchEvent({type: 'input'}); };
         const snap = () => ({sel: els.humanize_model_view.value, rowHidden: hidden.humanize_target_row, last: stored.filter(s => s[0] === 'humanize_target_acc').map(s => s[1])});
