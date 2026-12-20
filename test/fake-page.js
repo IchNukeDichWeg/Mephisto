@@ -11,7 +11,7 @@ class El {
     constructor(tag, attrs, page) {
         this.tag = tag; this.tagName = tag.toUpperCase(); this.attrs = attrs; this.page = page; this.L = {}; this.options = []; this.children = [];
         this.checked = 'checked' in attrs; this.disabled = 'disabled' in attrs; this.hidden = 'hidden' in attrs;
-        this.id = attrs.id || ''; this.value = attrs.value ?? ''; this.textContent = ''; this.innerHTML = ''; this.innerText = ''; this.style = {}; this.files = [];
+        this.id = attrs.id || ''; this.value = attrs.value ?? ''; this.textContent = ''; this.html = ''; this.innerText = ''; this.style = Object.defineProperties({}, {setProperty: {value(k, v) { this[k] = v; }}, getPropertyValue: {value(k) { return this[k] ?? ''; }}, removeProperty: {value(k) { delete this[k]; }}}); this.files = [];
         this.parentElement = sink;
         for (const k of ['min', 'max', 'step', 'type', 'href', 'title', 'placeholder']) this[k] = attrs[k] ?? '';
         this.dataset = Object.fromEntries(Object.entries(attrs).filter(([k]) => k.startsWith('data-')).map(([k, v]) => [k.slice(5).replace(/-(\w)/g, (m, c) => c.toUpperCase()), v]));
@@ -19,17 +19,22 @@ class El {
         this.classList = {toggle: (c, on) => ((on ?? !cls.has(c)) ? (cls.add(c), true) : (cls.delete(c), false)), add: (...c) => c.forEach(x => cls.add(x)),
             remove: (...c) => c.forEach(x => cls.delete(x)), contains: c => cls.has(c)};
     }
+    // markup written into an element becomes its children (and joins the page's element list, so its ids are found)
+    get innerHTML() { return this.html; }
+    set innerHTML(v) { this.html = String(v); this.children = []; parseInto(this, this.html, this.page); }
     get className() { return [...this.classes].join(' '); }
     set className(v) { this.classes.clear(); String(v).split(/\s+/).filter(Boolean).forEach(c => this.classes.add(c)); }
     get firstChild() { return this.children[0] || null; }
     get selectedOptions() { return this.options.filter(o => o.value === this.value); }
-    insertBefore(e) { e.parentElement = this; this.children.unshift(e); return e; }
-    appendChild(e) { e.parentElement = this; this.children.push(e); return e; }
+    // a node has one parent: adding it somewhere takes it out of where it was, as in the DOM
+    detach() { const p = this.parentElement; if (p instanceof El) p.children = p.children.filter(c => c !== this); }
+    insertBefore(e) { if (e instanceof El) e.detach(); e.parentElement = this; this.children.unshift(e); return e; }
+    appendChild(e) { if (e instanceof El) e.detach(); e.parentElement = this; this.children.push(e); return e; }
     add(o) { this.options.push(o); this.appendChild(o); if (o.selected || this.options.length === 1) this.value = o.value; }
     append(...es) { es.forEach(e => typeof e === 'object' && this.appendChild(e)); }
     prepend(...es) { es.forEach(e => typeof e === 'object' && this.insertBefore(e)); }
     replaceChildren(...es) { this.children = []; this.append(...es); }
-    remove() {}
+    remove() { this.detach(); this.parentElement = sink; }
     cloneNode() { return new El(this.tag, {...this.attrs}, this.page); }
     setAttribute(k, v) { this.attrs[k] = String(v); }
     getAttribute(k) { return this.attrs[k] ?? null; }
@@ -51,11 +56,9 @@ class El {
     focus() {} blur() {} click() { this.dispatchEvent({type: 'click'}); } select() {} scrollIntoView() {} showModal() {} close() {}
 }
 
-// The page: every tag of `html` as an El, getElementById, and the selectors `extra` teaches beyond the
-// built-in .class, [attr], tag and tag[type=x] forms. `extra` maps a selector to a test on an El.
-function fakePage(html, extra = {}) {
-    const P = {all: [], byId: {}, L: {}};
-    const root = new El('body', {}, P), stack = [root];
+// the elements of `html`, appended under `root` with their nesting, and listed in P.all / P.byId
+function parseInto(root, html, P) {
+    const stack = [root];
     const VOID = new Set(['input', 'br', 'img', 'meta', 'link', 'hr', 'source', 'col', 'wbr']);
     let select = null;
     for (const [, close, tag, rest, selfClose] of html.replace(/<!--[\s\S]*?-->/g, '').matchAll(/<(\/?)(\w+)((?:\s+[\w-]+(?:="[^"]*")?)*)\s*(\/?)>/g)) {
@@ -68,6 +71,14 @@ function fakePage(html, extra = {}) {
         if (tag === 'select') select = e;
         if (tag === 'option' && select) { select.options.push(e); if (select.options.length === 1 || 'selected' in attrs) select.value = e.value; }
     }
+}
+
+// The page: every tag of `html` as an El, getElementById, and the selectors `extra` teaches beyond the
+// built-in .class, [attr], tag and tag[type=x] forms. `extra` maps a selector to a test on an El.
+function fakePage(html, extra = {}) {
+    const P = {all: [], byId: {}, L: {}};
+    const root = new El('body', {}, P);
+    parseInto(root, html, P);
     // CSS selectors: lists (a, b), descendant and child (>) combinators, and compounds of tag, #id,
     // .class and [attr], [attr=v], [attr^=v]; anything else throws
     const compound = (c) => {

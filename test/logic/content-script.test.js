@@ -4988,6 +4988,36 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     })().catch(e => { fails++; console.log('FAIL VIS-PANELFRAME-3 checks threw: ' + (e && e.stack || e)); });
 }
 
+// ---- the panel frame's builders, run on a fake DOM: the title bar, the status line moved into it, the grip ----
+// toggleOverlay's own runs stop before the build, so these are the only runs of that code.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const {fakePage} = require('../fake-page');
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const P = fakePage('');
+    const c = vm.createContext({document: P.doc, self: {}, MutationObserver: function () { return {observe() {}}; }, String});
+    vm.runInContext(['BAR_LABELS', 'uiText', 'labelPanelBar', 'mirrorStatusTitle', 'buildPanelBar', 'movePanelStatusIntoBar', 'makeResizeGrip']
+        .map(n => declSrc(cs, n)).join('\n') + '\nthis.build = buildPanelBar; this.move = movePanelStatusIntoBar; this.grip = makeResizeGrip;', c);
+    const bar = c.build();
+    const btns = ['mephisto-overlay-compact', 'mephisto-overlay-min', 'mephisto-overlay-close'].map(k => bar.querySelector('.' + k));
+    ok('OVERLAY-BUILD: the bar holds the slot and the three buttons, each labelled for a screen reader',
+       !!bar.querySelector('.mephisto-bar-slot') && btns.every(b => b && b.tag === 'button' && b.getAttribute('aria-label') && b.title), btns.map(b => b && b.title));
+    const body = P.doc.createElement('div');
+    body.innerHTML = '<div id="game-detection">Live game</div><span id="engine-health"></span>';
+    c.move(bar, body);
+    const slot = bar.querySelector('.mephisto-bar-slot');
+    const health = slot.querySelector('#engine-health');
+    ok('OVERLAY-BUILD: the status line and the health dot move into the bar slot, and the body is marked as their host',
+       !!slot.querySelector('#game-detection') && !!health && !body.querySelector('#game-detection') && body.classes.has('mephisto-bar-host'));
+    ok('...the dot is set property by property (7 px, static), never with an inline background',
+       !!health && health.style.width === '7px' && health.style.position === 'static' && !('background' in health.style), health && health.style);
+    const lone = P.doc.createElement('div');
+    c.move(bar, lone);
+    ok('...and a panel without them leaves the body unmarked', !lone.classes.has('mephisto-bar-host'));
+    const grip = c.grip();
+    ok('OVERLAY-BUILD: the grip is the corner handle with its translated title', grip.className === 'mephisto-overlay-grip' && grip.title === 'Resize' && /nwse-resize/.test(grip.style.cssText));
+}
+
 // ---- audit 3.1.343 VIS-PANELFRAME-6: the grip can enlarge a panel on the window's right edge ----
 // The width followed the mouse's x only, so a grip on the right edge (Dock Right, the fresh-install
 // spot) in a maximized window could only shrink the panel: the mouse cannot go further right.
