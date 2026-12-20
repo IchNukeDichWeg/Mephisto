@@ -5666,11 +5666,12 @@ function armThinkDrift(thinkMs, board) {
     return () => clearTimeout(timer);
 }
 
-function simulateMove(move, deselect, think = null, sessionGen = undefined, direct = false) {
-    const isDrop = DROP_RE.test(move ?? '');
+// The moves autoplay cannot play here, said and logged: not a move at all, a drop off lichess, an
+// underpromotion on taketaketake. true = refused.
+function refuseUnplayable(move, isDrop) {
     if (!isDrop && !UCI_RE.test(move ?? '')) {
         console.warn(`Mephisto: refusing to play invalid move '${move}'`); // e.g. '(none)'
-        return Promise.resolve(false);
+        return true;
     }
     // false, not undefined, on every refusal: simulateMoveVerified skips its verify, retries and
     // give-up re-push only on `=== false` (a refused drop was re-asked every few seconds)
@@ -5678,15 +5679,67 @@ function simulateMove(move, deselect, think = null, sessionGen = undefined, dire
         dropMove({key: 'panel.msg.drop_lichess_only', vars: {move},
             text: 'The best move is a drop ({move}). Autoplay places pocket pieces on lichess only: play it yourself.'},
             'DROPPED: a drop on a site without pocket support', {move, site});
-        return Promise.resolve(false);
+        return true;
     }
     // An UNDERPROMOTION taketaketake cannot take from us: there is no DOM picker to click and it
     // queens, so it is handed back like a drop on a site without pockets, not played as a queen.
     if (site === 'taketaketake' && /^[a-h][1-8][a-h][1-8][rbn]$/.test(move)) {
         dropMove({key: 'panel.msg.promo_by_hand', text: 'Promotion to {piece}: pick the piece on the board yourself.',
             vars: {piece: move[4]}}, 'DROPPED: an underpromotion on taketaketake', {move});
-        return Promise.resolve(false);
+        return true;
     }
+    return false;
+}
+
+// A square's rectangle as clicked: `bounds` is the board's clickable rectangle, `coords` a square like 'e4'.
+function squareRect(bounds, orientation, coords) {
+    const squareSide = bounds.width / 8;
+    const [xIdx, yIdx] = squareIndex8(coords, orientation !== 'white');
+    return new DOMRect(bounds.x + xIdx * squareSide, bounds.y + yIdx * squareSide, squareSide, squareSide);
+}
+
+// ...and back: the square under a rectangle's centre, or 'OFF-BOARD'. The aim log reads every click
+// back through it, so a click that does not read as the move points at the coordinates.
+function squareUnder(bounds, orientation, rect) {
+    const s = bounds.width / 8;
+    const col = Math.floor((rect.x + rect.width / 2 - bounds.x) / s);
+    const row = Math.floor((rect.y + rect.height / 2 - bounds.y) / s);
+    if (col < 0 || col > 7 || row < 0 || row > 7) return 'OFF-BOARD';
+    return (orientation === 'white')
+        ? String.fromCharCode(97 + col) + (8 - row)
+        : String.fromCharCode(104 - col) + (row + 1);
+}
+
+// Fitts's law, MT = a + b*log2(D/W + 1), used only as a RATIO against a three-square reference
+// move (a and b are per-person and unmeasured). So Move Time is the time of that reference move:
+// short moves come in under it, long ones over (before, a 57px and an 894px move took the same
+// time within 8%, which is not a hand). Clamped both ways so the setting stays recognisable.
+const FITTS_REF_ID = 2, FITTS_MIN = 0.6, FITTS_MAX = 1.6;   // log2(3 + 1): a three-square move, the reference
+function fittsScale(bounds, orientation, fromSq, toSq) {
+    try {
+        const a = squareRect(bounds, orientation, fromSq), b2 = squareRect(bounds, orientation, toSq);
+        const d = Math.hypot((b2.x - a.x), (b2.y - a.y));
+        const w = Math.max(1, bounds.width / 8);
+        const id = Math.log2(Math.max(d, 0) / w + 1);
+        return Math.max(FITTS_MIN, Math.min(FITTS_MAX, id / FITTS_REF_ID));
+    } catch (e) { return 1; }   // no geometry -> the setting behaves exactly as it always did
+}
+
+// The think before a move: an explicit per-move think (Humanize / Clock Mode, from the panel) overrides
+// the configured delay; without one the variance defaults to the time itself, as the panel's fresh_timing does.
+function plannedThinkMs(think) {
+    if (think != null) return think;
+    return config.think_time + Math.random() * (config.think_variance ?? config.think_time);
+}
+
+// the Move Time budget before Fitts's scaling
+function plannedMoveMs() {
+    return config.move_time + Math.random() * (config.move_variance ?? config.move_time);
+}
+
+function simulateMove(move, deselect, think = null, sessionGen = undefined, direct = false) {
+    const isDrop = DROP_RE.test(move ?? '');
+    if (refuseUnplayable(move, isDrop)) return Promise.resolve(false);
     let boardBounds = clickableBoardBounds();
     if (!boardBounds) {
         console.warn('Mephisto: no board to click on');
@@ -5708,20 +5761,7 @@ function simulateMove(move, deselect, think = null, sessionGen = undefined, dire
     }
 
     function getBoundsFromCoords(coords) {
-        const squareSide = boardBounds.width / 8;
-        const [xIdx, yIdx] = squareIndex8(coords, orientation !== 'white');
-        return new DOMRect(boardBounds.x + xIdx * squareSide, boardBounds.y + yIdx * squareSide, squareSide, squareSide);
-    }
-
-    function getThinkTime() {
-        // an explicit per-move think (Humanize / Clock Mode, from the panel) overrides the configured delay
-        if (think != null) return think;
-        // without one the variance defaults to the time itself, as the panel's fresh_timing does
-        return config.think_time + Math.random() * (config.think_variance ?? config.think_time);
-    }
-
-    function getMoveTime() {
-        return config.move_time + Math.random() * (config.move_variance ?? config.move_time);
+        return squareRect(boardBounds, orientation, coords);
     }
 
     // The last checks before anything reaches the page, for the clicks and for a direct move alike.
@@ -5765,15 +5805,7 @@ function simulateMove(move, deselect, think = null, sessionGen = undefined, dire
         // Record the intent through the SAME rect and orientation the clicks use, so `aimed` is what
         // the pixels mean; if it does not read back as the move, the coordinates are at fault.
         try {
-            const backRead = (rect) => {
-                const s = boardBounds.width / 8;
-                const col = Math.floor((rect.x + rect.width / 2 - boardBounds.x) / s);
-                const row = Math.floor((rect.y + rect.height / 2 - boardBounds.y) / s);
-                if (col < 0 || col > 7 || row < 0 || row > 7) return 'OFF-BOARD';
-                return (orientation === 'white')
-                    ? String.fromCharCode(97 + col) + (8 - row)
-                    : String.fromCharCode(104 - col) + (row + 1);
-            };
+            const backRead = (rect) => squareUnder(boardBounds, orientation, rect);
             lastAimed = isDrop ? `${move}->pocket ${backRead(getBoundsFromCoords(move.substring(2, 4)))} (${orientation})`
                       : `${move}->${backRead(getBoundsFromCoords(move.substring(0, 2)))}`
                       + `${backRead(getBoundsFromCoords(move.substring(2, 4)))}`
@@ -5862,22 +5894,6 @@ function simulateMove(move, deselect, think = null, sessionGen = undefined, dire
         if (dueEnd > 0) await promiseTimeout(dueEnd);
     }
 
-    // Fitts's law, MT = a + b*log2(D/W + 1), used only as a RATIO against a three-square reference
-    // move (a and b are per-person and unmeasured). So Move Time is the time of that reference move:
-    // short moves come in under it, long ones over (before, a 57px and an 894px move took the same
-    // time within 8%, which is not a hand). Clamped both ways so the setting stays recognisable.
-    const FITTS_REF_ID = 2;          // log2(3 + 1): a three-square move, the reference
-    const FITTS_MIN = 0.6, FITTS_MAX = 1.6;
-    function fittsScale(fromSq, toSq) {
-        try {
-            const a = getBoundsFromCoords(fromSq), b2 = getBoundsFromCoords(toSq);
-            const d = Math.hypot((b2.x - a.x), (b2.y - a.y));
-            const w = Math.max(1, boardBounds.width / 8);
-            const id = Math.log2(Math.max(d, 0) / w + 1);
-            return Math.max(FITTS_MIN, Math.min(FITTS_MAX, id / FITTS_REF_ID));
-        } catch (e) { return 1; }   // no geometry -> the setting behaves exactly as it always did
-    }
-
     async function waitOutHistoryView() {
         const until = Date.now() + HISTORY_HOLD_MS;
         while (chesscomViewingHistory() && Date.now() < until) {
@@ -5897,7 +5913,7 @@ function simulateMove(move, deselect, think = null, sessionGen = undefined, dire
     }
 
     async function performSimulatedMoveSequence() {
-        await waitOutThink(getThinkTime());
+        await waitOutThink(plannedThinkMs(think));
         await waitOutHistoryView();
         // Direct Moves: no cursor travel and no promotion picker, so Move Time does not apply. Unconfirmed
         // (no socket yet, no answer in time) falls through to the clicks; a late echo then shows as a board
@@ -5921,7 +5937,7 @@ function simulateMove(move, deselect, think = null, sessionGen = undefined, dire
                 return false;
             }
         }
-        const total = getMoveTime() * (isDrop ? 1 : fittsScale(move.substring(0, 2), move.substring(2, 4)));
+        const total = plannedMoveMs() * (isDrop ? 1 : fittsScale(boardBounds, orientation, move.substring(0, 2), move.substring(2, 4)));
         // The Fitts-scaled move_time is the click budget: piece 25% + target 75%, or with a promotion
         // 20% + 55% + picker 25%. false = nothing landed: no picker, nothing to verify.
         if (move[4]) {

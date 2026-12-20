@@ -2213,7 +2213,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        run('lichess', 1) && !run('lichess', 0) && !run('chesscom', 1));
     ok('...and the move path drags from the pocket with the drag floor, keeps Fitts out of it, and lets a verified drop through',
        /const pocket = pocketPieceBounds\(move\[0\]\);[\s\S]{0,700}const dragMs = Math\.max\(approachMs \+ travelMs, DRAG_MIN_MS\);\s*await simulateDragSquares\(pocket, getBoundsFromCoords\(move\.substring\(2, 4\)\)/.test(csrc)
-       && /getMoveTime\(\) \* \(isDrop \? 1 : fittsScale/.test(csrc) && /if \(!DROP_RE\.test\(move \?\? ''\) && !UCI_RE\.test\(move \?\? ''\)\) \{\s*return simulateMove\(move, deselect\);/.test(csrc)); }
+       && /plannedMoveMs\(\) \* \(isDrop \? 1 : fittsScale/.test(csrc) && /if \(!DROP_RE\.test\(move \?\? ''\) && !UCI_RE\.test\(move \?\? ''\)\) \{\s*return simulateMove\(move, deselect\);/.test(csrc)); }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource();
     ok('picking the 4-player engine by hand remembers the engine it replaced, so the switch back restores it',
        /fourpc_follow_load\(\);\s*fourpc_remember_engine\(eng\);\s*stop_current_engine\(\);/.test(declSrc(psrc, 'wire_engine_menu'))

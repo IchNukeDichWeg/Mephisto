@@ -657,7 +657,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('stepped back: history', run('/game/live/1', 2) === true);
     ok('no selection yet, or not a game page: not history', run('/game/live/1', null) === false && run('/analysis', 2) === false);
     ok('the wait is bounded and comes before the clicks',
-       /await waitOutThink\(getThinkTime\(\)\);\s*await waitOutHistoryView\(\);/.test(src) && /Date\.now\(\) \+ HISTORY_HOLD_MS/.test(src));
+       /await waitOutThink\(plannedThinkMs\(think\)\);\s*await waitOutHistoryView\(\);/.test(src) && /Date\.now\(\) \+ HISTORY_HOLD_MS/.test(src));
 }
 // ---- audit 3.1.328 CLICK-4: a refused move resolves false so the verify chain stops ----
 {
@@ -665,7 +665,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const a = s.indexOf('function simulateMove(move, deselect'), b = s.indexOf('const orientation = getOrientation();', a);
     const body = s.slice(a, b);
-    ok('simulateMove: the invalid-move, drop, taketaketake underpromotion and no-board refusals all resolve false', (body.match(/return Promise\.resolve\(false\);/g) || []).length === 4 && !/return Promise\.resolve\(\);/.test(body));
+    ok('simulateMove: the invalid-move, drop, taketaketake underpromotion (refuseUnplayable) and no-board refusals all resolve false', (body.match(/return Promise\.resolve\(false\);/g) || []).length === 2 && /if \(refuseUnplayable\(move, isDrop\)\) return Promise\.resolve\(false\);/.test(body)
+       && (declSrc(s, 'refuseUnplayable').match(/return true;/g) || []).length === 3 && !/return Promise\.resolve\(\);/.test(body));
 }
 // ---- audit 3.1.328 CLICK-3: the 4PC lane obeys Autoplay off and a hidden tab after its think ----
 {
@@ -1401,7 +1402,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         var config = {think_time: 0, think_variance: 0, move_time: 0, move_variance: 0, drag_moves: false};
         var document = {querySelector: () => sel};
         const DROP_RE = /^[A-Z]@/, UCI_RE = /^[a-h][1-8][a-h][1-8][qrbnk]?$/, DRAG_MIN_MS = 250, POCKET_ROLE = {};
-        const FITTS_REF_ID = 2;
         function promiseTimeout(ms) { return new Promise(r => setTimeout(r, ms)); }
         function thinkWait(ms) { return promiseTimeout(ms).then(() => false); }
         function armThinkDrift() { return () => {}; }   // THINK DRIFT: no cursor here
@@ -1422,7 +1422,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         }
         ${half.replace('let halfClicked', 'var halfClicked').replace('let fromClickInFlight', 'var fromClickInFlight')}
         ${declSrc(s, 'squareIndex8') + '\n'}
-        ${declSrc(s, 'simulateMove') + '\n'}
+        ${['refuseUnplayable', 'squareRect', 'squareUnder', 'FITTS_REF_ID', 'fittsScale', 'plannedThinkMs', 'plannedMoveMs', 'simulateMove'].map(n => declSrc(s, n)).join('\n') + '\n'}
         ${declSrc(s, 'repushAsResume') + '\n'}
         ${declSrc(s, 'simulateMoveVerified')}`, c);
     (async () => {
@@ -2608,7 +2608,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         var config = null, moving = false, moveTiming = null, deferredWhileHidden = false, resumePush = false;
         var document = {querySelector: () => null};
         const DROP_RE = /^[A-Z]@/, UCI_RE = /^[a-h][1-8][a-h][1-8][qrbnk]?$/, DRAG_MIN_MS = 250, POCKET_ROLE = {};
-        const FITTS_REF_ID = 2;
         function applyHideOpponent() {} function syncUserArrowWatch() {} function maybeCheckStreamer() {}
         function startPositionObserver() {} function schedulePush() {}
         function promiseTimeout(ms) { return new Promise(r => setTimeout(r, Math.min(ms, 5))); }
@@ -2628,7 +2627,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ${half.replace('let halfClicked', 'var halfClicked').replace('let fromClickInFlight', 'var fromClickInFlight')}
         ${declSrc(s, 'repushAsResume') + '\n'}
         ${declSrc(s, 'squareIndex8') + '\n'}
-        ${declSrc(s, 'simulateMove') + '\n'}`, c);
+        ${['refuseUnplayable', 'squareRect', 'squareUnder', 'FITTS_REF_ID', 'fittsScale', 'plannedThinkMs', 'plannedMoveMs', 'simulateMove'].map(n => declSrc(s, n)).join('\n') + '\n'}`, c);
     const play = async (setting, paced) => {
         c.inputs.length = 0;
         vm.runInContext('onPushConfig', c)({pushConfig: true, config: {drag_moves: true, think_time: 0, think_variance: 0, move_time: setting, move_variance: setting}});
@@ -3682,7 +3681,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('...a push during a move wakes the think, and the woken think re-asks the click guard and sleeps on when the board still matches',
        /if \(moving\) \{\s*if \(wakeThink\) wakeThink\(\);/.test(csrc)
        && /while \(await thinkWait\(until - Date\.now\(\)\)\) \{\s*if \(superseded\(\)\) return(?: cancelDrift\(\))?;[^\n]*\n\s*if \(!is4PC\(\) && pendingForPush && !boardStillMatchesAnalysis\(pendingForPush\)\) return(?: cancelDrift\(\))?;/.test(csrc)
-       && /async function performSimulatedMoveSequence\(\) \{\s*await waitOutThink\(getThinkTime\(\)\);/.test(csrc));
+       && /async function performSimulatedMoveSequence\(\) \{\s*await waitOutThink\(plannedThinkMs\(think\)\);/.test(csrc));
 }
 // ==== END THINK WAKES ON A MOVED BOARD ====
 
@@ -4542,7 +4541,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         var self = {MephistoPanel: {suspend() {}}}, suspended = 0;
         var document = {querySelector: () => null};
         const DROP_RE = /^[A-Z]@/, UCI_RE = /^[a-h][1-8][a-h][1-8][qrbnk]?$/, DRAG_MIN_MS = 250, POCKET_ROLE = {};
-        const FITTS_REF_ID = 2, PANEL_OVERLAY_ID = 'p', RESTORE_BADGE_ID = 'r';
+        const PANEL_OVERLAY_ID = 'p', RESTORE_BADGE_ID = 'r';
         function overlayEl() { return null; } function clearPageDraws() {} function schedulePush() {}
         function promiseTimeout(ms) { return new Promise(r => setTimeout(r, Math.min(ms, 5))); }
         function notePanelState() {} function applyHideOpponent() {}
@@ -4562,7 +4561,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         async function simulateClickSquare() { inputs.push('click'); }
         async function simulateDragSquares() { inputs.push('drag'); }
         ${half.replace('let halfClicked', 'var halfClicked').replace('let fromClickInFlight', 'var fromClickInFlight')}
-        ${['beginMoving', 'endMoving', 'removeOverlay', 'closePanel', 'squareIndex8', 'simulateMove'].map(n => declSrc(s, n)).join('\n')}`, c);
+        ${['beginMoving', 'endMoving', 'removeOverlay', 'closePanel', 'squareIndex8', 'refuseUnplayable', 'squareRect', 'squareUnder', 'FITTS_REF_ID', 'fittsScale', 'plannedThinkMs', 'plannedMoveMs', 'simulateMove'].map(n => declSrc(s, n)).join('\n')}`, c);
     const play = async (close) => {
         c.inputs.length = 0; c.closeInThink = close;
         const gen = vm.runInContext('beginMoving(0)', c);
@@ -6127,7 +6126,7 @@ function panelDragRig(opts = {}) {
             const DROP_RE = /^[PNBRQ]@[a-h][1-8]$/, UCI_RE = /^[a-h][1-8][a-h][1-8][qrbn]?$/;
             function dropMove(r) { said.push(r.key + ':' + (r.vars && r.vars.piece)); }
             function clickableBoardBounds() { reached++; return null; } function noBoardRepush() {}
-            ${declSrc(s, 'simulateMove')}`, c);
+            ${['refuseUnplayable', 'squareRect', 'squareUnder', 'FITTS_REF_ID', 'fittsScale', 'plannedThinkMs', 'plannedMoveMs', 'simulateMove'].map(n => declSrc(s, n)).join('\n')}`, c);
         return vm.runInContext(`simulateMove('${move}', false)`, c).then(v => ({v, said: c.said, reached: c.reached}));
     };
     // a site that queened by itself: the promotion square read back after the move landed
