@@ -1,0 +1,140 @@
+// A fake page built from an options page's real HTML, for the checks that run a page's real wiring
+// (review-wiring, settings-wiring). One element per tag of the markup, with its attributes, options and
+// listeners; dispatchEvent runs them. Anything the wiring touches beyond that (styles, layout,
+// Materialize) is a sink that accepts it. A selector the fake does not know throws, so a new query in
+// the wiring is learned here on purpose instead of matching nothing.
+
+// a value every property, call and construction of which is itself; `then` is undefined, so awaiting it ends
+const sink = new Proxy(function () {}, {get: (t, k) => (k === Symbol.toPrimitive ? () => '' : k === 'then' ? undefined : sink), apply: () => sink, construct: () => sink});
+
+class El {
+    constructor(tag, attrs, page) {
+        this.tag = tag; this.tagName = tag.toUpperCase(); this.attrs = attrs; this.page = page; this.L = {}; this.options = []; this.children = [];
+        this.checked = 'checked' in attrs; this.disabled = 'disabled' in attrs; this.hidden = 'hidden' in attrs;
+        this.id = attrs.id || ''; this.value = attrs.value ?? ''; this.textContent = ''; this.innerHTML = ''; this.innerText = ''; this.style = {}; this.files = [];
+        this.parentElement = sink;
+        for (const k of ['min', 'max', 'step', 'type', 'href', 'title', 'placeholder']) this[k] = attrs[k] ?? '';
+        this.dataset = Object.fromEntries(Object.entries(attrs).filter(([k]) => k.startsWith('data-')).map(([k, v]) => [k.slice(5).replace(/-(\w)/g, (m, c) => c.toUpperCase()), v]));
+        const cls = this.classes = new Set((attrs.class || '').split(/\s+/).filter(Boolean));
+        this.classList = {toggle: (c, on) => ((on ?? !cls.has(c)) ? (cls.add(c), true) : (cls.delete(c), false)), add: (...c) => c.forEach(x => cls.add(x)),
+            remove: (...c) => c.forEach(x => cls.delete(x)), contains: c => cls.has(c)};
+    }
+    get className() { return [...this.classes].join(' '); }
+    set className(v) { this.classes.clear(); String(v).split(/\s+/).filter(Boolean).forEach(c => this.classes.add(c)); }
+    get firstChild() { return this.children[0] || null; }
+    get selectedOptions() { return this.options.filter(o => o.value === this.value); }
+    insertBefore(e) { e.parentElement = this; this.children.unshift(e); return e; }
+    appendChild(e) { e.parentElement = this; this.children.push(e); return e; }
+    add(o) { this.options.push(o); this.appendChild(o); if (o.selected || this.options.length === 1) this.value = o.value; }
+    append(...es) { es.forEach(e => typeof e === 'object' && this.appendChild(e)); }
+    prepend(...es) { es.forEach(e => typeof e === 'object' && this.insertBefore(e)); }
+    replaceChildren(...es) { this.children = []; this.append(...es); }
+    remove() {}
+    cloneNode() { return new El(this.tag, {...this.attrs}, this.page); }
+    setAttribute(k, v) { this.attrs[k] = String(v); }
+    getAttribute(k) { return this.attrs[k] ?? null; }
+    hasAttribute(k) { return k in this.attrs; }
+    removeAttribute(k) { delete this.attrs[k]; }
+    toggleAttribute(k, on) { if (on ?? !(k in this.attrs)) this.attrs[k] = ''; else delete this.attrs[k]; }
+    addEventListener(t, f) { (this.L[t] ||= []).push(f); }
+    removeEventListener(t, f) { this.L[t] = (this.L[t] || []).filter(g => g !== f); }
+    dispatchEvent(ev) { for (const f of [...(this.L[ev.type] || [])]) f.call(this, Object.assign({target: this, currentTarget: this, preventDefault() {}, stopPropagation() {}}, ev)); return true; }
+    // laid out as 7 px per character of text, so a fit to the widest label measures something
+    getBoundingClientRect() { const width = 7 * String(this.textContent).length; return {width, height: 16, top: 0, left: 0, right: width, bottom: 16}; }
+    // the markup's nesting is kept, so a lookup inside an element and closest() see the real tree
+    descendants() { return this.children.flatMap(c => c instanceof El ? [c, ...c.descendants()] : []); }
+    // `:scope > x` is a child of this element; any other selector is matched against every descendant
+    scoped(q) { const m = q.match(/^:scope\s*>\s*(.+)$/); return m ? this.children.filter(c => c instanceof El && this.page.match(m[1])(c)) : this.descendants().filter(this.page.match(q)); }
+    querySelector(q) { return this.scoped(q)[0] ?? null; }
+    querySelectorAll(q) { return this.scoped(q); }
+    closest(q) { const m = this.page.match(q); for (let e = this; e instanceof El; e = e.parentElement) if (m(e)) return e; return null; }
+    focus() {} blur() {} click() { this.dispatchEvent({type: 'click'}); } select() {} scrollIntoView() {} showModal() {} close() {}
+}
+
+// The page: every tag of `html` as an El, getElementById, and the selectors `extra` teaches beyond the
+// built-in .class, [attr], tag and tag[type=x] forms. `extra` maps a selector to a test on an El.
+function fakePage(html, extra = {}) {
+    const P = {all: [], byId: {}, L: {}};
+    const root = new El('body', {}, P), stack = [root];
+    const VOID = new Set(['input', 'br', 'img', 'meta', 'link', 'hr', 'source', 'col', 'wbr']);
+    let select = null;
+    for (const [, close, tag, rest, selfClose] of html.replace(/<!--[\s\S]*?-->/g, '').matchAll(/<(\/?)(\w+)((?:\s+[\w-]+(?:="[^"]*")?)*)\s*(\/?)>/g)) {
+        if (close) { const at = stack.map(e => e.tag).lastIndexOf(tag); if (at > 0) stack.length = at; continue; }
+        const attrs = Object.fromEntries([...rest.matchAll(/([\w-]+)(?:="([^"]*)")?/g)].map(([, k, v]) => [k, v ?? '']));
+        const e = new El(tag, attrs, P); P.all.push(e);
+        stack[stack.length - 1].appendChild(e);
+        if (!VOID.has(tag) && !selfClose) stack.push(e);
+        if (attrs.id) P.byId[attrs.id] = e;
+        if (tag === 'select') select = e;
+        if (tag === 'option' && select) { select.options.push(e); if (select.options.length === 1 || 'selected' in attrs) select.value = e.value; }
+    }
+    // CSS selectors: lists (a, b), descendant and child (>) combinators, and compounds of tag, #id,
+    // .class and [attr], [attr=v], [attr^=v]; anything else throws
+    const compound = (c) => {
+        const parts = c.match(/^([a-z][\w-]*|\*)?((?:#[\w-]+|\.[\w-]+|\[[\w-]+(?:[\^]?=(?:"[^"]*"|[^\]]*))?\])*)$/);
+        if (!parts) throw new Error('the fake page has no selector ' + c);
+        const tests = [];
+        if (parts[1] && parts[1] !== '*') tests.push(e => e.tag === parts[1]);
+        for (const [t] of parts[2].matchAll(/#[\w-]+|\.[\w-]+|\[[^\]]+\]/g)) {
+            if (t[0] === '#') tests.push(e => e.id === t.slice(1));
+            else if (t[0] === '.') tests.push(e => e.classes.has(t.slice(1)));
+            else {
+                const [, k, op, raw] = t.match(/^\[([\w-]+)(?:([\^]?=)(.*))?\]$/);
+                const v = raw?.replace(/^"|"$/g, '');
+                tests.push(op === '=' ? e => e.attrs[k] === v : op === '^=' ? e => (e.attrs[k] ?? '').startsWith(v) : e => k in e.attrs);
+            }
+        }
+        return e => tests.every(f => f(e));
+    };
+    const chain = (q) => {
+        const toks = q.trim().replace(/\s*>\s*/g, ' > ').split(/\s+/);
+        if (toks[0] === ':scope') throw new Error('the fake page has no selector ' + q);
+        const steps = [];
+        for (let i = toks.length - 1; i >= 0; i--) {
+            if (toks[i] === '>') continue;
+            steps.push({m: compound(toks[i]), child: toks[i + 1] === '>'});
+        }
+        // steps[0] is the element itself; each later step is a parent (child) or any ancestor (descendant)
+        return (e) => {
+            if (!steps[0].m(e)) return false;
+            let at = e;
+            for (let s = 1; s < steps.length; s++) {
+                let p = at.parentElement;
+                if (steps[s - 1].child) { if (!(p instanceof El) || !steps[s].m(p)) return false; at = p; continue; }
+                while (p instanceof El && !steps[s].m(p)) p = p.parentElement;
+                if (!(p instanceof El)) return false;
+                at = p;
+            }
+            return true;
+        };
+    };
+    const match = P.match = (q) => {
+        if (q in extra) return extra[q];
+        const alts = q.split(',').map(chain);
+        return e => alts.some(f => f(e));
+    };
+    P.doc = {L: P.L, body: root, documentElement: new El('html', {}, P), activeElement: null,
+        getElementById: id => P.byId[id] ?? null, querySelectorAll: q => P.all.filter(match(q)), querySelector: q => P.all.find(match(q)) ?? null,
+        addEventListener(t, f) { (P.L[t] ||= []).push(f); }, removeEventListener(t, f) { P.L[t] = (P.L[t] || []).filter(g => g !== f); },
+        createElement: tag => new El(tag, {}, P), createTextNode: text => ({nodeType: 3, textContent: text})};
+    return P;
+}
+
+// a window whose listeners are counted
+function fakeWindow(extra = {}) {
+    return Object.assign({L: {}, addEventListener(t, f) { (this.L[t] ||= []).push(f); }, removeEventListener(t, f) { this.L[t] = (this.L[t] || []).filter(g => g !== f); },
+        open() {}, scrollTo() {}, innerWidth: 1280, innerHeight: 800}, extra);
+}
+
+// every element with an id that has listeners, as {id: 'type:count ...'}: a dropped or doubled wiring call changes it
+const listenerMap = (P) => Object.fromEntries(P.all.filter(e => e.id && Object.values(e.L).some(l => l.length))
+    .map(e => [e.id, Object.entries(e.L).filter(([, l]) => l.length).map(([t, l]) => t + ':' + l.length).join(' ')]));
+
+// the module's imports as names, and its body with them taken out and define() renamed, for a vm run
+function moduleBody(src) {
+    const imports = [...src.matchAll(/^import \{([^}]+)\} from "[^"]+";$/gm)].flatMap(m => m[1].split(',').map(s => s.trim()));
+    const body = src.replace(/^import \{[^}]+\} from "[^"]+";$/gm, '').replace(/^define\(\{/m, '__define({');
+    return {imports, body};
+}
+
+module.exports = {sink, El, fakePage, fakeWindow, listenerMap, moduleBody};

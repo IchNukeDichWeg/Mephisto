@@ -3,69 +3,20 @@
 // markup, leaves buttons dead with every other check green (they run the named functions alone).
 // Run alone with: node test/logic/review-wiring.test.js
 const {fs, vm, ROOT} = require('./harness');
+const {sink, fakePage, fakeWindow, listenerMap, moduleBody} = require('../fake-page');
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
 const same = (name, got, want) => ok(name, JSON.stringify(got) === JSON.stringify(want), got);
 const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
 const src = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
 
-// ---- the fake page: one element per tag of review.html, with its attributes, options and listeners ----
-// Anything the wiring touches beyond that (styles, children, Materialize) is a sink that accepts it.
-const sink = new Proxy(function () {}, {get: (t, k) => (k === Symbol.toPrimitive ? () => '' : k === 'then' ? undefined : sink), apply: () => sink, construct: () => sink});
-class El {
-    constructor(tag, attrs) {
-        this.tag = tag; this.attrs = attrs; this.L = {}; this.options = []; this.children = []; this.checked = false; this.disabled = 'disabled' in attrs;
-        this.id = attrs.id || ''; this.value = attrs.value ?? ''; this.textContent = ''; this.innerHTML = ''; this.style = {}; this.files = []; this.parentElement = sink;
-        for (const k of ['min', 'max', 'step', 'type']) this[k] = attrs[k] ?? '';
-        this.dataset = Object.fromEntries(Object.entries(attrs).filter(([k]) => k.startsWith('data-')).map(([k, v]) => [k.slice(5).replace(/-(\w)/g, (m, c) => c.toUpperCase()), v]));
-        const cls = this.classes = new Set((attrs.class || '').split(/\s+/).filter(Boolean));
-        this.classList = {toggle: (c, on) => ((on ?? !cls.has(c)) ? cls.add(c) : cls.delete(c)), add: (...c) => c.forEach(x => cls.add(x)), remove: (...c) => c.forEach(x => cls.delete(x)), contains: c => cls.has(c)};
-    }
-    get firstChild() { return this.children[0] || null; }
-    insertBefore(e) { e.parentElement = this; this.children.unshift(e); }
-    appendChild(e) { e.parentElement = this; this.children.push(e); }
-    setAttribute(k, v) { this.attrs[k] = String(v); }
-    getAttribute(k) { return this.attrs[k] ?? null; }
-    hasAttribute(k) { return k in this.attrs; }
-    removeAttribute(k) { delete this.attrs[k]; }
-    addEventListener(t, f) { (this.L[t] ||= []).push(f); }
-    removeEventListener(t, f) { this.L[t] = (this.L[t] || []).filter(g => g !== f); }
-    dispatchEvent() {}
-    querySelector() { return null; }
-    querySelectorAll() { return []; }
-    closest() { return null; }
-    focus() {}
-    scrollIntoView() {}
-}
-function page() {
-    const all = [], byId = {};
-    let select = null;
-    for (const [, tag, rest] of html.matchAll(/<(\w+)((?:\s+[\w-]+(?:="[^"]*")?)*)\s*\/?>/g)) {
-        const attrs = Object.fromEntries([...rest.matchAll(/([\w-]+)(?:="([^"]*)")?/g)].map(([, k, v]) => [k, v ?? '']));
-        const e = new El(tag, attrs); all.push(e);
-        if (attrs.id) byId[attrs.id] = e;
-        if (tag === 'select') select = e;
-        if (tag === 'option' && select) { select.options.push(e); if (select.options.length === 1 || 'selected' in attrs) select.value = e.value; }
-    }
-    // the selectors onInit's wiring asks for; any other one is a new query this fake has to learn
-    const match = (q) => {
-        if (/^\.[\w-]+$/.test(q)) return e => e.classes.has(q.slice(1));
-        if (/^\[[\w-]+\]$/.test(q)) return e => q.slice(1, -1) in e.attrs;
-        if (q === '#toc a[href^="#rv-"]') return e => e.tag === 'a' && (e.attrs.href || '').startsWith('#rv-');
-        throw new Error('the fake page has no selector ' + q);
-    };
-    const doc = {L: {}, getElementById: id => byId[id] ?? null, querySelectorAll: q => all.filter(match(q)), querySelector: q => all.find(match(q)) ?? null,
-        addEventListener(t, f) { (this.L[t] ||= []).push(f); }, removeEventListener(t, f) { this.L[t] = (this.L[t] || []).filter(g => g !== f); },
-        createElement: tag => new El(tag, {})};
-    return {all, byId, doc};
-}
+// the page: review.html as a fake DOM (test/fake-page.js), plus the contents list's links watchToc reads
+const TOC = {'#toc a[href^="#rv-"]': e => e.tag === 'a' && (e.attrs.href || '').startsWith('#rv-')};
 
 // ---- the page script in a context: its imports become stubs, define() keeps the page object ----
-const imports = [...src.matchAll(/^import \{([^}]+)\} from "[^"]+";$/gm)].flatMap(m => m[1].split(',').map(s => s.trim()));
-const body = src.replace(/^import \{[^}]+\} from "[^"]+";$/gm, '').replace(/^define\(\{/m, '__define({');
+const {imports, body} = moduleBody(src);
 const store = {rv_limit_kind: 'time', rv_limit_time: 2500, rv_multipv: 3, rv_engine: 'stockfish-17-lite', rv_variant: 'chess', rv_mode: 'own', rv_ee_tier: 'card', rv_human: 'maia', rv_maia_band: 1500, rv_maia3_elo: 1500};
 function boot() {
-    const P = page(), win = {L: {}, addEventListener(t, f) { (this.L[t] ||= []).push(f); }, removeEventListener(t, f) { this.L[t] = (this.L[t] || []).filter(g => g !== f); },
-        mephistoApplyLanguage: async () => {}, open() {}};
+    const P = fakePage(html, TOC), win = fakeWindow({mephistoApplyLanguage: async () => {}});
     const advanced = [], seen = {observed: 0, tooltips: 0, storage: []};
     const stubs = {
         wirePgnDrop: (zone, box) => { P.dropZone = !!zone && !!box; }, refreshLimitWarnings() {},
@@ -88,14 +39,13 @@ function boot() {
         + '\n' + body + '\n})();', c, {filename: 'review.js'});
     return {P, win, c, advanced, asked, seen};
 }
-const wired = (P) => Object.fromEntries(P.all.filter(e => e.id && Object.values(e.L).some(l => l.length)).map(e => [e.id, Object.entries(e.L).filter(([, l]) => l.length).map(([t, l]) => t + ':' + l.length).join(' ')]));
 
 (async () => {
     const B = boot();
     let threw = null;
     try { await B.c.__page.onInit(); } catch (e) { threw = e.stack || String(e); }
     ok('REVIEW-WIRE: onInit runs to the end on the real review.html', threw === null, threw);
-    const map = wired(B.P);
+    const map = listenerMap(B.P);
     // Every control of the page is wired by onInit, but these: the consent dialog's two buttons are bound
     // when it opens (ccrConsent), and the fetch site, user name, Lichess study id and budget box are only read.
     const READ_ONLY = ['rv_ccr_accept', 'rv_ccr_decline', 'rv_fetch_site', 'rv_li_study', 'rv_limit_value', 'rv_user'];
@@ -124,10 +74,10 @@ const wired = (P) => Object.fromEntries(P.all.filter(e => e.id && Object.values(
     same('REVIEW-WIRE: the page asks every native engine host whether it is installed', [natives.length > 0, B.asked.slice().sort()], [true, natives.slice().sort()]);
 
     // A revisit re-runs onInit on a fresh page while the module lives on: the page-level hooks are not doubled.
-    const doc2 = page();
+    const doc2 = fakePage(html, TOC);
     B.P.all.splice(0, B.P.all.length, ...doc2.all); Object.keys(B.P.byId).forEach(k => delete B.P.byId[k]); Object.assign(B.P.byId, doc2.byId);
     let threw2 = null;
     try { await B.c.__page.onInit(); } catch (e) { threw2 = e.stack || String(e); }
     same('REVIEW-WIRE: a revisit wires the new page the same way, and the document and window hooks stay single',
-        [threw2, JSON.stringify(wired(B.P)) === JSON.stringify(map), (B.P.doc.L.keydown || []).length, (B.win.L.pagehide || []).length, (B.win.L.hashchange || []).length], [null, true, 1, 1, 1]);
+        [threw2, JSON.stringify(listenerMap(B.P)) === JSON.stringify(map), (B.P.doc.L.keydown || []).length, (B.win.L.pagehide || []).length, (B.win.L.hashchange || []).length], [null, true, 1, 1, 1]);
 })().catch(e => { fails++; console.log('FAIL REVIEW-WIRE threw: ' + (e && e.stack || e)); });
