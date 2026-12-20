@@ -3416,6 +3416,28 @@ function bindHumanUi() {
     sync();
 }
 
+// ---- the Review page's three download rows: chess.com's classifier, their Stockfish, their human-move model ----
+const eeSay = (t, bad) => statusLine('rv_ee_status', t, bad);
+const mb = (bytes) => (bytes / 1048576).toFixed(1);
+const downloading = (got, total) => (total ? tr('rv.dl_of', 'Downloading\u2026 {got} MB of {total} MB', {got: mb(got), total: mb(total)})
+    : tr('rv.dl_mb', 'Downloading\u2026 {got} MB', {got: mb(got)}));
+const sfSay = (t, bad) => statusLine('rv_sf_status', t, bad);
+// the row follows the TIER: the post-game card needs SF 18 Lite, the Game Review budgets SF 16.1 Lite
+const sfBuildNow = () => eeTier(cfg('rv_ee_tier')).build;
+const sfNiceName = (b) => b === SF16_BUILD ? 'Stockfish 16.1' : 'Stockfish 18 Lite';
+const sfSize = (b) => b === SF16_BUILD ? '69 MB' : '7.3 MB';   // as the button's own markup and tooltip say
+const charmSay = (t, bad) => statusLine('rv_charm_status', t, bad);
+// a Download button: off while `load` runs, then `sync`; a failure goes on its status line
+const wireDownload = (id, say, load, sync) => $(id)?.addEventListener('click', async () => {
+    const btn = $(id);
+    btn.disabled = true;
+    try {
+        await load();
+        await sync();
+    } catch (e) { say(tr('rv.dl_failed', 'Could not download it: {e}', {e: e.message || e}), true); }
+    finally { btn.disabled = false; }
+});
+
 class ReviewPage {
     async onInit(isCurrent = () => true) {
         await MephistoConfig.ready;
@@ -3442,10 +3464,6 @@ class ReviewPage {
 
         // ---- chess.com's classifier, locally -----------------------------------------------
         // nothing downloads until asked (ee-host.js)
-        const eeSay = (t, bad) => statusLine('rv_ee_status', t, bad);
-        const mb = (bytes) => (bytes / 1048576).toFixed(1);
-        const downloading = (got, total) => (total ? tr('rv.dl_of', 'Downloading\u2026 {got} MB of {total} MB', {got: mb(got), total: mb(total)})
-            : tr('rv.dl_mb', 'Downloading\u2026 {got} MB', {got: mb(got)}));
         let eeFound = '';
         let eeSweptSaid = false;    // said once per visit, or a later Remove's own line is overwritten
         const eeSync = async () => {
@@ -3489,16 +3507,6 @@ class ReviewPage {
                 eeSay(tr('rv.ee_update_failed', 'Could not update: {e}', {e: MephistoI18n.errMsg(e)}), true);
             } finally { btn.disabled = false; if (forget) forget.disabled = false; }
         });
-        // a Download button: off while `load` runs, then `sync`; a failure goes on its status line
-        const wireDownload = (id, say, load, sync) => $(id)?.addEventListener('click', async () => {
-            const btn = $(id);
-            btn.disabled = true;
-            try {
-                await load();
-                await sync();
-            } catch (e) { say(tr('rv.dl_failed', 'Could not download it: {e}', {e: e.message || e}), true); }
-            finally { btn.disabled = false; }
-        });
         wireDownload('rv_ee_get', eeSay, async () => {
             eeSay(tr('rv.ee_downloading', 'Downloading chess.com\u2019s explanation engine\u2026'));
             await eeDownload((got, total) => eeSay(downloading(got, total)));
@@ -3508,11 +3516,6 @@ class ReviewPage {
             eeSay(tr('rv.ee_removed', 'Engine removed. Download it again whenever you want this mode.'));
             await eeSync();
         });
-        const sfSay = (t, bad) => statusLine('rv_sf_status', t, bad);
-        // the row follows the TIER: the post-game card needs SF 18 Lite, the Game Review budgets SF 16.1 Lite
-        const sfBuildNow = () => eeTier(cfg('rv_ee_tier')).build;
-        const sfNiceName = (b) => b === SF16_BUILD ? 'Stockfish 16.1' : 'Stockfish 18 Lite';
-        const sfSize = (b) => b === SF16_BUILD ? '69 MB' : '7.3 MB';   // as the button's own markup and tooltip say
         // A tier change fires this unawaited, and reading the cached 69 MB SF 16.1 pair is far slower
         // than SF 18 Lite's, so an older call could land last and name the other build: only the
         // newest call paints the row.
@@ -3546,7 +3549,6 @@ class ReviewPage {
         });
 
         // chess.com's human-move model: opt-in like their engines, used by the classifier for Tricky
-        const charmSay = (t, bad) => statusLine('rv_charm_status', t, bad);
         const charmSync = async () => {
             const have = await charmCached();
             $('rv_charm_get')?.classList.toggle('hidden', !!have);

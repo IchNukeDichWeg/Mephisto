@@ -1570,7 +1570,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         chrome: {runtime: {sendMessage: async () => { dom = null; return {frames: ['AAA', 'BBB'], closeCode: 1000}; }}}});
     vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, ccrJson = "", ccrLastError = "", ccrLastDetail = "";\n'
         + ['tr', 'awayStatus', 'statusLine', 'ccrPaneAway', 'ccrPane'].map(n => declSrc(rj, n)).join('\n') + '\n\n'
-        + rj.match(/^ {8}const eeSay = [^\n]*$/m)[0] + '\n'
+        + declSrc(rj, 'eeSay') + '\n'
         + handler("$('rv_ee_run')?.addEventListener('click', async () => {")
         + handler("$('rv_ccr_run')?.addEventListener('click', async () => {"), c);
     const ee = dom.rv_ee_run.click, ccr = dom.rv_ccr_run.click;
@@ -6106,7 +6106,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, lastNote = null;\n'
             + 'var eeRun = async () => { cancel = true; return {}; };\n'   // Stop lands as the verdict comes back
             + ['tr', 'awayStatus', 'statusLine', 'stoppingNote', 'stoppedNote', 'settleStopNote', 'note'].map(n => declSrc(rj, n)).join('\n') + '\n\n'
-            + rj.match(/^ {8}const eeSay = [^\n]*$/m)[0] + '\n'
+            + declSrc(rj, 'eeSay') + '\n'
             + handler("$('rv_ee_run')?.addEventListener('click', async () => {"), e);
         await dom.rv_ee_run.click();
         ok('REVIEW2-RARE-3: the classifier run stopped by Stop renders no report and says Stopped, not "Classified by"',
@@ -6200,7 +6200,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             sfCached: async () => { searches++; return null; }, cfg: () => false, eeInstalled: 1, disposeRig() {}});
         vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, lastNote = null, runInputText = "", runInputPick = "0";\n'
             + ['tr', 'awayStatus', 'statusLine', 'stoppingNote', 'stoppedNote', 'settleStopNote', 'note'].map(n => declSrc(rj, n)).join('\n') + '\n\n'
-            + rj.match(/^ {8}const eeSay = [^\n]*$/m)[0] + '\n' + handlerSrc, e);
+            + declSrc(rj, 'eeSay') + '\n' + handlerSrc, e);
         const first = dom.rv_ee_run.click();
         const second = dom.rv_ee_run.click();       // the double-click's second click, while the wasm is still being read
         const blockedRun = vm.runInContext('running', e) === true && dom.rv_run.disabled === true;
@@ -6234,7 +6234,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, lastNote = null,'
             + ' runInputText = "", runInputPick = "0", is4pcGame = false, ccrLastError = "", ccrLastDetail = "", CCR_TIER_SENT = "t";\n'
             + ['tr', 'awayStatus', 'stoppingNote', 'stoppedNote', 'settleStopNote', 'note', 'onRun'].map(n => declSrc(rj, n)).join('\n') + '\n\n'
-            + rj.match(/^ {8}const eeSay = [^\n]*$/m)[0] + '\n'
+            + declSrc(rj, 'eeSay') + '\n'
             + grab("$('rv_ccr_run')?.addEventListener('click', async () => {") + '\n'
             + grab("$('rv_ee_run')?.addEventListener('click', async () => {"), e);
         e.report = prior;
