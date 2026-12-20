@@ -1,6 +1,6 @@
 // Logic checks: the panel (src/popup).
 // Run alone with: node test/logic/popup.test.js
-const {fs, vm, ROOT, eq, suiteSource, declSrc, panelFiles, panelSource} = require('./harness');
+const {fs, vm, ROOT, eq, suiteSource, declSrc, clickWiring, panelFiles, panelSource} = require('./harness');
 // The humanize guard, time-control and match helpers in popup.js, by name: several vm checks below run them.
 const HZ_GUARD_NAMES = ['HZ_PIECE', 'HZ_HANG_MIN', 'HZ_NATURAL_HANG', 'HZ_WIN_CP', 'HZ_WIN_KEEP', 'HZ_PUNISH_CP', 'HZ_PUNISH_BLATANT_CP', 'HZ_PUNISH_KEEP',
     'HZ_LONG_MATE', 'HZ_LONG_MATE_SKIP', 'HZ_LONG_MATE_KEEP_CP', 'hz_swap', 'hz_exposure', 'hz_loss', 'hz_hangs', 'hz_win_floor', 'hz_punish_keep', 'hz_mate_in',
@@ -4737,9 +4737,9 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 
     // chess.com's classifier: the run ends while another options page is open
     const said = [];
-    const ee = await run(fn('const tr =') + handler("$('rv_ee_run')?.addEventListener('click', async () => {"),
+    const ee = await run(fn('const tr =') + clickWiring(rj, 'rv_ee_run'),
         ['rv_ee_run', 'rv_run', 'rv_stop'], (away) => ({
-            games: [{tags: {}}], eeSay: (t, bad) => said.push([t, !!bad]), eeCached: async () => ({}), eeSync() {},
+            games: [{tags: {}}], eeSay: (t, bad) => said.push([t, !!bad]), eeCached: async () => ({}), eeSync() {}, charmSync() {},
             selectedGame: () => ({tags: {}}), eeTier: () => ({movetime: 1000, build: 'x', label: 'Card'}),
             sfCached: async () => ({}), buildPositions: () => ({positions: [], moves: []}),
             sfSearch: async () => away(), EE_MULTIPV: 2, EE_DEPTH: 10,
@@ -4750,7 +4750,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        !ee.thrown && said.length > 0 && /^Classified by/.test(said[said.length - 1][0]) && !said.some(s => s[1]), said);
 
     // chess.com Game Review online: the answer lands while another options page is open
-    const ccr = await run(handler("$('rv_ccr_run')?.addEventListener('click', async () => {") + fn('function renderCcrReport(')
+    const ccr = await run(clickWiring(rj, 'rv_ccr_run') + fn('function renderCcrReport(')
                           + (declsOf(rj, ['tr', 'awayStatus', 'statusLine', 'ccrPaneAway', 'ccrPane']) + '\n'),
         ['rv_ccr_run', 'rv_game_select', 'rv_ccr_out', 'rv_ccr_status', 'rv_ccr_strength', 'rv_ccr_copy',
          'rv_ccr_save', 'rv_ccr_ticket', 'rv_pgn', 'rv-report', 'rv_export', 'rv_fit'], (away) => ({

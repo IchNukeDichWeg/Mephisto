@@ -44,4 +44,14 @@ function declSrc(src, name) {
     throw new Error(`declSrc: no run of lines from ${name} parses`);
 }
 
-module.exports = {panelFiles, panelSource, declSrc};
+// A page button's real click wiring once its handler is a named function: the button's one registration
+// line (any indentation) and the declaration of the function that line calls, as one text to run.
+function clickWiring(src, id) {
+    const lines = src.split('\n').filter(l => l.includes(`$('${id}')`) && l.includes(".addEventListener('click', "));
+    if (lines.length !== 1) throw new Error(`clickWiring: ${id} is wired ${lines.length} times`);
+    const m = lines[0].match(/addEventListener\('click', (?:\(\) => )?([\w$]+)/);
+    if (!m) throw new Error(`clickWiring: ${id} does not call a named function`);
+    return declSrc(src, m[1]) + '\n' + lines[0].trim() + '\n';
+}
+
+module.exports = {panelFiles, panelSource, declSrc, clickWiring};

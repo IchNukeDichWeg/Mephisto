@@ -3438,6 +3438,178 @@ const wireDownload = (id, say, load, sync) => $(id)?.addEventListener('click', a
     finally { btn.disabled = false; }
 });
 
+// Run on the classifier's row: chess.com's classifier on this machine, its positions searched by their
+// Stockfish when it is downloaded, else by ours at their settings
+async function runEeReview(eeSync, charmSync) {
+    if (running) return;
+    if (ccrInFlight) return eeSay(tr('rv.ccr_wait', 'A chess.com review is still on its way. Wait for its answer first.'), true);
+    if (!games.length) return eeSay(tr('rv.paste_pgn', 'Paste a PGN first.'), true);
+    // Claimed BEFORE the engine read: eeCached reads the 28.7 MB wasm from IndexedDB, and a second
+    // click (or Analyse game) in that window passed the `running` check and started a second run.
+    running = true; cancel = false;
+    $('rv_ee_run').disabled = true; $('rv_run').disabled = true;
+    let assets = null;
+    try { assets = await eeCached(); } finally {
+        if (!assets) { running = false; $('rv_ee_run').disabled = false; if ($('rv_run')) $('rv_run').disabled = false; }
+    }
+    if (!assets) { eeSay(tr('rv.ee_need_engine', 'Download the engine first.'), true); return eeSync(); }
+    runInputText = $('rv_pgn')?.value || ''; runInputPick = $('rv_game_select')?.value || '0';
+    $('rv_stop').disabled = false;
+    let rig = null;
+    try {
+        const game = selectedGame();
+        // Their downloaded Stockfish makes every classifier input theirs (engine, depth, lines); without
+        // it our closest build searches, and the status says so.
+        const tier = eeTier(cfg('rv_ee_tier'));
+        const budget = tier.movetime ? tr('rv.ee_budget_s', '{s}s a position', {s: tier.movetime / 1000}) : tr('rv.ee_budget_depth', 'depth {n}', {n: tier.depth});
+        const sf = await sfCached(tier.build);
+        let built;
+        if (sf) {
+            eeSay(tr('rv.ee_searching_theirs', 'Searching with chess.com\u2019s own Stockfish ({budget}, {n} lines)\u2026', {budget, n: EE_MULTIPV}));
+            const {positions, moves} = buildPositions(game);
+            // without `cancel`, Stop was inert here (up to `go depth 26` per position on four engines)
+            await sfSearch(sf, positions, {isCancelled: () => cancel,
+                                           workers: Math.max(1, Math.min(4, +cfg('rv_workers') || 1, +cfg('rv_threads') || 1)),
+                                           depth: tier.depth || EE_DEPTH, movetime: tier.movetime,
+                multipv: EE_MULTIPV,
+                uciMoves: moves.map(m => m.uci),
+                onProgress: (frac, i, n) => progress(frac * 0.9, tr('rv.p_position', 'position {i} of {n}', {i, n}))});
+            // a cancelled sfSearch resolves like a finished one: fed on, it rendered a fake complete report
+            if (cancel) throw new Error('stopped');
+            const book = cfg('rv_book') ? await lookupOpening(positions) : {name: null, plies: 0};
+            built = assemble(game, positions, moves, book, {variant: 'chess', multipv: EE_MULTIPV,
+                limitKind: tier.movetime ? 'movetime' : 'depth',
+                limitValue: tier.movetime || tier.depth,
+                engineName: `chess.com's ${sfNiceName(tier.build)}`});
+        } else if (tier.build === SF16_BUILD) {
+            // the Game Review tiers ARE their engine at a fixed depth; ours at that depth is unmeasured
+            eeSay(tr('rv.ee_needs_sf16', '{tier} needs chess.com\u2019s Stockfish 16.1: press Download Stockfish 16.1 first.', {tier: tier.label}), true);
+            return;
+        } else {
+            eeSay(tr('rv.ee_searching_ours', 'Searching at chess.com\u2019s settings (depth 10, 2 lines, 1 thread)\u2026'));
+            rig = await startRig({depth: EE_DEPTH, multipv: EE_MULTIPV, threads: EE_THREADS, engineId: EE_ENGINE});
+            built = await runReview(game, rig, (frac, what) => progress(frac * 0.9, what));
+        }
+        progress(0.92, tr('rv.p_classifier', 'asking chess.com\u2019s classifier'));
+        const charm = await charmCached();
+        const verdict = await eeRun(assets, eeCommands({
+            positions: built.positions, moves: built.moves,
+            whiteElo: eeElo(game.tags, 'w'), blackElo: eeElo(game.tags, 'b'),
+            result: game.tags?.Result || '*',
+            userColor: 'white',
+            charm: charm?.model || null,
+        }), {isCancelled: () => cancel});
+        // as after sfSearch: a Stop is a stop, not a classified report beside "Stopped."
+        if (cancel) throw new Error('stopped');
+        applyEeVerdict(built, verdict);
+
+        built.pgnText = gameText(game);
+        batchReports = null;
+        report = built;
+        renderReport();
+        renderBatch();
+        progress(1, tr('rv.p_done', 'done'));
+        eeSay(sf ? tr('rv.ee_by_theirs', 'Classified by their engine and their classifier, v{v}.', {v: eeInstalled})
+            : tr('rv.ee_by_ours', 'Classified by their classifier, our engine ({engine}), v{v}.', {engine: eeEngineLabel(), v: eeInstalled}));   // the game's sentence renders in the header
+        // an older engine's warning stays until a run that used the model clears it
+        if (verdict.charmUnused) charmSay(tr('rv.charm_unused', 'Tricky was not graded: v{v} of the explanation engine could not use this model. Check for update.', {v: eeInstalled}), true);
+        else if (charm) charmSync();
+        // optional: ended on another options page, there is no report to scroll to
+        $('rv-report')?.scrollIntoView({behavior: 'smooth', block: 'start'});
+    } catch (e) {
+        eeSay(cancel ? stoppedNote() : String(e.message || e), !cancel);
+        progress(0, '');
+        $('rv_progress_wrap')?.classList.add('hidden');
+    } finally {
+        disposeRig(rig);
+        running = false; cancel = false;
+        settleStopNote();
+        if ($('rv_ee_run')) $('rv_ee_run').disabled = false;
+        if ($('rv_run')) $('rv_run').disabled = false;
+        if ($('rv_stop')) $('rv_stop').disabled = true;
+    }
+}
+
+// ---- chess.com review: sends EXACTLY the game the engine run would analyse ----
+async function askChesscomReview() {
+    const btn = $('rv_ccr_run');
+    const sel = +($('rv_game_select')?.value || 0);
+    const pgn = (games.length ? gameText(games[sel] || games[0]) : '')
+        || ($('rv_pgn')?.value || '');
+    // errors show the ticket button; the line is found by id (the answer can land on another page)
+    const say = (t, bad, detail) => {
+        statusLine('rv_ccr_status', t, bad);
+        ccrLastError = bad ? t : '';
+        ccrLastDetail = bad ? (detail || '') : '';
+        $('rv_ccr_ticket')?.classList.toggle('hidden', !bad);
+    };
+    if (!pgn.trim()) return say(tr('rv.ccr_no_game', 'Load a game first - paste a PGN or fetch one above.'), true);
+    // the run's end sets its own report: a review landing mid-run was shown, then silently replaced,
+    // and it had spent one of the account's limited daily reviews
+    if (running) return say(tr('rv.ccr_busy', 'An analysis is running. Wait for it to end or press Stop, then ask chess.com.'), false);
+    // off before the gate, not after: a second press while it counts down would open a second one
+    btn.disabled = true;
+    if (!(await ccrConsent())) {
+        btn.disabled = false;
+        btn.focus?.();   // the dialog's own focus return found the button still off
+        return say(tr('rv.ccr_cancelled', 'Cancelled - accept the caution to run a chess.com review.'), false);
+    }
+    const was = btn.textContent;
+    btn.textContent = tr('rv.ccr_asking', 'Asking\u2026');
+    // a constant, so it cannot vanish in the round trip like a select on a closed page
+    const tier = CCR_TIER_SENT;
+    say(tr('rv.ccr_sent', 'Sent to chess.com ({tier}). The game leaves this machine now; waiting on their answer\u2026', {tier}));
+    ccrPane(null, false, false);
+    const game = buildCcrGame(pgn);
+    if (game.error) { btn.disabled = false; btn.textContent = was; return say(game.error, true); }
+    let res;
+    ccrInFlight = true;
+    try {
+        res = await chrome.runtime.sendMessage({chesscomAnalyze: {game}});
+    } catch (e) { res = {error: String(e.message || e)}; }
+    ccrInFlight = false;
+    // by id: the user may be on a new Review page, whose button the revisit turned off
+    const btnNow = $('rv_ccr_run');
+    if (btnNow) { btnNow.disabled = false; btnNow.textContent = was; }
+    if (!res || res.error) {
+        // a coded failure shows its translated line; the raw text goes to the console and the ticket
+        if (res) console.warn('Mephisto chess.com review:', res.error);
+        say(res ? (res.code ? MephistoI18n.errText(res.code) : res.error) : MephistoI18n.errText('MPH-R03'),
+            true, res?.error);
+        if (res?.sentB64) { ccrJson = JSON.stringify(res, null, 2); ccrPane(ccrJson, false, true); } return; }
+    // v2 answers in protobuf frames, dumped as base64; a clean close with no frames = Origin/auth
+    const n = res.frames?.length || 0;
+    ccrJson = JSON.stringify(res, null, 2);
+    const review = res.decoded && res.decoded.review;
+    if (review?.moves?.length) {
+        // the readable text pane only if the PGN cannot be replayed
+        const built = buildCcrReport(review, pgn);
+        if (built) {
+            // one game's report: an earlier batch's table must not stay under it
+            batchReports = null;
+            report = built;
+            renderBatch();
+            renderCcrReport(tier);
+            $('rv-report')?.scrollIntoView({behavior: 'smooth', block: 'start'});
+            ccrPane(null, true, true);
+        } else {
+            ccrPane(renderCcrReview(review, pgn), true, true);
+        }
+        const rt = review.ratings && review.ratings.white != null
+            ? tr('rv.ccr_rating', ', ~{w}/{b} rating', {w: review.ratings.white, b: review.ratings.black}) : '';
+        say(tr('rv.ccr_done', 'Reviewed by chess.com via your logged-in tab{rating}. The board below is playable; Save for the raw protobuf.', {rating: rt}));
+        return;
+    }
+    if (!n) {
+        say(MephistoI18n.errText(res.closeCode === 1008 ? 'MPH-R02' : 'MPH-R03'), true,
+            `socket closed with code ${res.closeCode}${res.closeReason ? ', ' + res.closeReason : ''}`);
+    } else {
+        say(tr('rv.ccr_frames', 'Ran in your chess.com tab; protobuf frames back: {n}{closed}. Base64 below - save it.',
+            {n, closed: res.closeCode ? tr('rv.ccr_closed', ' (closed {code})', {code: res.closeCode}) : ''}));
+    }
+    ccrPane(ccrJson, true, true);
+}
+
 class ReviewPage {
     async onInit(isCurrent = () => true) {
         await MephistoConfig.ready;
@@ -3581,175 +3753,9 @@ class ReviewPage {
         $('rv4_next')?.addEventListener('click', () => show4pcPly(fourpcPly + 1));
         $('rv4_last')?.addEventListener('click', () => show4pcPly((fourpcReport?.frames.length || 1) - 1));
 
-        $('rv_ee_run')?.addEventListener('click', async () => {
-            if (running) return;
-            if (ccrInFlight) return eeSay(tr('rv.ccr_wait', 'A chess.com review is still on its way. Wait for its answer first.'), true);
-            if (!games.length) return eeSay(tr('rv.paste_pgn', 'Paste a PGN first.'), true);
-            // Claimed BEFORE the engine read: eeCached reads the 28.7 MB wasm from IndexedDB, and a second
-            // click (or Analyse game) in that window passed the `running` check and started a second run.
-            running = true; cancel = false;
-            $('rv_ee_run').disabled = true; $('rv_run').disabled = true;
-            let assets = null;
-            try { assets = await eeCached(); } finally {
-                if (!assets) { running = false; $('rv_ee_run').disabled = false; if ($('rv_run')) $('rv_run').disabled = false; }
-            }
-            if (!assets) { eeSay(tr('rv.ee_need_engine', 'Download the engine first.'), true); return eeSync(); }
-            runInputText = $('rv_pgn')?.value || ''; runInputPick = $('rv_game_select')?.value || '0';
-            $('rv_stop').disabled = false;
-            let rig = null;
-            try {
-                const game = selectedGame();
-                // Their downloaded Stockfish makes every classifier input theirs (engine, depth, lines); without
-                // it our closest build searches, and the status says so.
-                const tier = eeTier(cfg('rv_ee_tier'));
-                const budget = tier.movetime ? tr('rv.ee_budget_s', '{s}s a position', {s: tier.movetime / 1000}) : tr('rv.ee_budget_depth', 'depth {n}', {n: tier.depth});
-                const sf = await sfCached(tier.build);
-                let built;
-                if (sf) {
-                    eeSay(tr('rv.ee_searching_theirs', 'Searching with chess.com\u2019s own Stockfish ({budget}, {n} lines)\u2026', {budget, n: EE_MULTIPV}));
-                    const {positions, moves} = buildPositions(game);
-                    // without `cancel`, Stop was inert here (up to `go depth 26` per position on four engines)
-                    await sfSearch(sf, positions, {isCancelled: () => cancel,
-                                                   workers: Math.max(1, Math.min(4, +cfg('rv_workers') || 1, +cfg('rv_threads') || 1)),
-                                                   depth: tier.depth || EE_DEPTH, movetime: tier.movetime,
-                        multipv: EE_MULTIPV,
-                        uciMoves: moves.map(m => m.uci),
-                        onProgress: (frac, i, n) => progress(frac * 0.9, tr('rv.p_position', 'position {i} of {n}', {i, n}))});
-                    // a cancelled sfSearch resolves like a finished one: fed on, it rendered a fake complete report
-                    if (cancel) throw new Error('stopped');
-                    const book = cfg('rv_book') ? await lookupOpening(positions) : {name: null, plies: 0};
-                    built = assemble(game, positions, moves, book, {variant: 'chess', multipv: EE_MULTIPV,
-                        limitKind: tier.movetime ? 'movetime' : 'depth',
-                        limitValue: tier.movetime || tier.depth,
-                        engineName: `chess.com's ${sfNiceName(tier.build)}`});
-                } else if (tier.build === SF16_BUILD) {
-                    // the Game Review tiers ARE their engine at a fixed depth; ours at that depth is unmeasured
-                    eeSay(tr('rv.ee_needs_sf16', '{tier} needs chess.com\u2019s Stockfish 16.1: press Download Stockfish 16.1 first.', {tier: tier.label}), true);
-                    return;
-                } else {
-                    eeSay(tr('rv.ee_searching_ours', 'Searching at chess.com\u2019s settings (depth 10, 2 lines, 1 thread)\u2026'));
-                    rig = await startRig({depth: EE_DEPTH, multipv: EE_MULTIPV, threads: EE_THREADS, engineId: EE_ENGINE});
-                    built = await runReview(game, rig, (frac, what) => progress(frac * 0.9, what));
-                }
-                progress(0.92, tr('rv.p_classifier', 'asking chess.com\u2019s classifier'));
-                const charm = await charmCached();
-                const verdict = await eeRun(assets, eeCommands({
-                    positions: built.positions, moves: built.moves,
-                    whiteElo: eeElo(game.tags, 'w'), blackElo: eeElo(game.tags, 'b'),
-                    result: game.tags?.Result || '*',
-                    userColor: 'white',
-                    charm: charm?.model || null,
-                }), {isCancelled: () => cancel});
-                // as after sfSearch: a Stop is a stop, not a classified report beside "Stopped."
-                if (cancel) throw new Error('stopped');
-                applyEeVerdict(built, verdict);
+        $('rv_ee_run')?.addEventListener('click', () => runEeReview(eeSync, charmSync));
 
-                built.pgnText = gameText(game);
-                batchReports = null;
-                report = built;
-                renderReport();
-                renderBatch();
-                progress(1, tr('rv.p_done', 'done'));
-                eeSay(sf ? tr('rv.ee_by_theirs', 'Classified by their engine and their classifier, v{v}.', {v: eeInstalled})
-                    : tr('rv.ee_by_ours', 'Classified by their classifier, our engine ({engine}), v{v}.', {engine: eeEngineLabel(), v: eeInstalled}));   // the game's sentence renders in the header
-                // an older engine's warning stays until a run that used the model clears it
-                if (verdict.charmUnused) charmSay(tr('rv.charm_unused', 'Tricky was not graded: v{v} of the explanation engine could not use this model. Check for update.', {v: eeInstalled}), true);
-                else if (charm) charmSync();
-                // optional: ended on another options page, there is no report to scroll to
-                $('rv-report')?.scrollIntoView({behavior: 'smooth', block: 'start'});
-            } catch (e) {
-                eeSay(cancel ? stoppedNote() : String(e.message || e), !cancel);
-                progress(0, '');
-                $('rv_progress_wrap')?.classList.add('hidden');
-            } finally {
-                disposeRig(rig);
-                running = false; cancel = false;
-                settleStopNote();
-                if ($('rv_ee_run')) $('rv_ee_run').disabled = false;
-                if ($('rv_run')) $('rv_run').disabled = false;
-                if ($('rv_stop')) $('rv_stop').disabled = true;
-            }
-        });
-
-        // ---- chess.com review: sends EXACTLY the game the engine run would analyse ----
-        $('rv_ccr_run')?.addEventListener('click', async () => {
-            const btn = $('rv_ccr_run');
-            const sel = +($('rv_game_select')?.value || 0);
-            const pgn = (games.length ? gameText(games[sel] || games[0]) : '')
-                || ($('rv_pgn')?.value || '');
-            // errors show the ticket button; the line is found by id (the answer can land on another page)
-            const say = (t, bad, detail) => {
-                statusLine('rv_ccr_status', t, bad);
-                ccrLastError = bad ? t : '';
-                ccrLastDetail = bad ? (detail || '') : '';
-                $('rv_ccr_ticket')?.classList.toggle('hidden', !bad);
-            };
-            if (!pgn.trim()) return say(tr('rv.ccr_no_game', 'Load a game first - paste a PGN or fetch one above.'), true);
-            // the run's end sets its own report: a review landing mid-run was shown, then silently replaced,
-            // and it had spent one of the account's limited daily reviews
-            if (running) return say(tr('rv.ccr_busy', 'An analysis is running. Wait for it to end or press Stop, then ask chess.com.'), false);
-            // off before the gate, not after: a second press while it counts down would open a second one
-            btn.disabled = true;
-            if (!(await ccrConsent())) {
-                btn.disabled = false;
-                btn.focus?.();   // the dialog's own focus return found the button still off
-                return say(tr('rv.ccr_cancelled', 'Cancelled - accept the caution to run a chess.com review.'), false);
-            }
-            const was = btn.textContent;
-            btn.textContent = tr('rv.ccr_asking', 'Asking\u2026');
-            // a constant, so it cannot vanish in the round trip like a select on a closed page
-            const tier = CCR_TIER_SENT;
-            say(tr('rv.ccr_sent', 'Sent to chess.com ({tier}). The game leaves this machine now; waiting on their answer\u2026', {tier}));
-            ccrPane(null, false, false);
-            const game = buildCcrGame(pgn);
-            if (game.error) { btn.disabled = false; btn.textContent = was; return say(game.error, true); }
-            let res;
-            ccrInFlight = true;
-            try {
-                res = await chrome.runtime.sendMessage({chesscomAnalyze: {game}});
-            } catch (e) { res = {error: String(e.message || e)}; }
-            ccrInFlight = false;
-            // by id: the user may be on a new Review page, whose button the revisit turned off
-            const btnNow = $('rv_ccr_run');
-            if (btnNow) { btnNow.disabled = false; btnNow.textContent = was; }
-            if (!res || res.error) {
-                // a coded failure shows its translated line; the raw text goes to the console and the ticket
-                if (res) console.warn('Mephisto chess.com review:', res.error);
-                say(res ? (res.code ? MephistoI18n.errText(res.code) : res.error) : MephistoI18n.errText('MPH-R03'),
-                    true, res?.error);
-                if (res?.sentB64) { ccrJson = JSON.stringify(res, null, 2); ccrPane(ccrJson, false, true); } return; }
-            // v2 answers in protobuf frames, dumped as base64; a clean close with no frames = Origin/auth
-            const n = res.frames?.length || 0;
-            ccrJson = JSON.stringify(res, null, 2);
-            const review = res.decoded && res.decoded.review;
-            if (review?.moves?.length) {
-                // the readable text pane only if the PGN cannot be replayed
-                const built = buildCcrReport(review, pgn);
-                if (built) {
-                    // one game's report: an earlier batch's table must not stay under it
-                    batchReports = null;
-                    report = built;
-                    renderBatch();
-                    renderCcrReport(tier);
-                    $('rv-report')?.scrollIntoView({behavior: 'smooth', block: 'start'});
-                    ccrPane(null, true, true);
-                } else {
-                    ccrPane(renderCcrReview(review, pgn), true, true);
-                }
-                const rt = review.ratings && review.ratings.white != null
-                    ? tr('rv.ccr_rating', ', ~{w}/{b} rating', {w: review.ratings.white, b: review.ratings.black}) : '';
-                say(tr('rv.ccr_done', 'Reviewed by chess.com via your logged-in tab{rating}. The board below is playable; Save for the raw protobuf.', {rating: rt}));
-                return;
-            }
-            if (!n) {
-                say(MephistoI18n.errText(res.closeCode === 1008 ? 'MPH-R02' : 'MPH-R03'), true,
-                    `socket closed with code ${res.closeCode}${res.closeReason ? ', ' + res.closeReason : ''}`);
-            } else {
-                say(tr('rv.ccr_frames', 'Ran in your chess.com tab; protobuf frames back: {n}{closed}. Base64 below - save it.',
-                    {n, closed: res.closeCode ? tr('rv.ccr_closed', ' (closed {code})', {code: res.closeCode}) : ''}));
-            }
-            ccrPane(ccrJson, true, true);
-        });
+        $('rv_ccr_run')?.addEventListener('click', askChesscomReview);
         $('rv_ccr_copy')?.addEventListener('click', async (e) => {
             try { await navigator.clipboard.writeText(ccrJson || ''); e.target.textContent = tr('rv.copied', 'Copied ✓'); }
             catch (err) { e.target.textContent = tr('rv.copy_failed', 'Copy failed'); }

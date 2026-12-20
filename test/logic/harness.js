@@ -46,6 +46,6 @@ function eq(name, got, want) {
 const suiteSource = (shardFile) => fs.readFileSync(__filename, 'utf8') + '\n' + fs.readFileSync(shardFile, 'utf8');
 
 // popup.js and the panel files split out of it, as one text (see test/panel-source.js)
-const {panelFiles, panelSource, declSrc} = require('../panel-source');
+const {panelFiles, panelSource, declSrc, clickWiring} = require('../panel-source');
 
-module.exports = {fs, vm, ROOT, eq, suiteSource, declSrc, panelFiles, panelSource};
+module.exports = {fs, vm, ROOT, eq, suiteSource, declSrc, clickWiring, panelFiles, panelSource};

@@ -1,6 +1,6 @@
 // Logic checks: Game Review and classify-core.js.
 // Run alone with: node test/logic/review.test.js
-const {fs, vm, ROOT, eq, suiteSource, declSrc, panelSource} = require('./harness');
+const {fs, vm, ROOT, eq, suiteSource, declSrc, clickWiring, panelSource} = require('./harness');
 
 // ---- Game Review move classification, executed against the real core -------------------------
 // The published chess.com scheme (user call 2026-08-15): Brilliant, Great, Book, Best, Excellent,
@@ -1562,7 +1562,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     let dom = fresh();
     const c = vm.createContext({console: {warn() {}}, JSON, Math, String, Promise, $: (id) => (dom && dom[id]) || null,
         renderBatch() {}, progress() {}, renderReport() {}, games: [{tags: {}}], gameText: () => '1. e4 *', selectedGame: () => ({tags: {}}),
-        eeCached: async () => ({}), eeSync() {}, eeTier: () => ({movetime: 1000, build: 'x', label: 'Card'}), sfCached: async () => ({}),
+        eeCached: async () => ({}), eeSync() {}, charmSync() {}, eeTier: () => ({movetime: 1000, build: 'x', label: 'Card'}), sfCached: async () => ({}),
         buildPositions: () => ({positions: [], moves: []}), sfSearch: async () => { dom = null; }, EE_MULTIPV: 2, EE_DEPTH: 10,
         cfg: () => false, lookupOpening: async () => ({}), assemble: () => ({}), sfNiceName: () => 'SF', SF16_BUILD: 'y',
         eeRun: async () => ({}), eeCommands: () => [], eeElo: () => null, applyEeVerdict() {}, charmCached: async () => null, eeEngineLabel: () => '', eeInstalled: 1, disposeRig() {}, settleStopNote() {},
@@ -1571,8 +1571,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, ccrJson = "", ccrLastError = "", ccrLastDetail = "";\n'
         + ['tr', 'awayStatus', 'statusLine', 'ccrPaneAway', 'ccrPane'].map(n => declSrc(rj, n)).join('\n') + '\n\n'
         + declSrc(rj, 'eeSay') + '\n'
-        + handler("$('rv_ee_run')?.addEventListener('click', async () => {")
-        + handler("$('rv_ccr_run')?.addEventListener('click', async () => {"), c);
+        + clickWiring(rj, 'rv_ee_run')
+        + clickWiring(rj, 'rv_ccr_run'), c);
     const ee = dom.rv_ee_run.click, ccr = dom.rv_ccr_run.click;
     await ee();                      // the classifier finishes on another options page
     dom = fresh(); await ccr();      // back, then chess.com answers on another options page
@@ -1614,7 +1614,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     vm.runInContext('var running = false, report = null, batchReports = null, ccrJson = "", ccrLastError = "", ccrLastDetail = "";\n'
         + (rj.includes('let ccrInFlight') ? 'let ccrInFlight = false;\n' : '')
         + ['tr', 'awayStatus', 'statusLine', 'ccrPaneAway', 'ccrPane'].map(n => declSrc(rj, n)).join('\n') + '\n\n'
-        + handler("$('rv_ccr_run')?.addEventListener('click', async () => {"), c);
+        + clickWiring(rj, 'rv_ccr_run'), c);
     const done = dom.rv_ccr_run.click();
     await new Promise(r => setTimeout(r, 0));
     // another options page, then back to Review while chess.com has not answered
@@ -3080,12 +3080,12 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             + 'const esc = (s) => String(s); function markGameRules() {} const detectVariantFrom = () => ""; function note() {}'
             + 'const cfg = () => false; function progress() {} const startRig = pending; function disposeRig() {} function settleStopNote() {}'
             + 'function renderReport() {} function renderBatch() {} function render4pc() {} function run4pcReview() {}'
-            + 'function eeSay() {} const eeCached = async () => ({}); function eeSync() {} const eeTier = () => ({movetime: 1000, build: "x", label: "Card"});'
+            + 'function eeSay() {} const eeCached = async () => ({}); function eeSync() {} function charmSync() {} const eeTier = () => ({movetime: 1000, build: "x", label: "Card"});'
             + 'const sfCached = pending;\n'
             + fn('tr') + fn('parsePgnBox') + fn('syncRunAll') + fn('selectedGame')
             + ['batchInputText', 'runInputText', 'onRun'].map(n => declSrc(rj, n)).join('\n') + '\n'
             + 'function revisit() {\n' + cut('        const said = lastNote;', "        // ...and the classifier's and chess.com's lines") + '}\n'
-            + handler("$('rv_ee_run')?.addEventListener('click', async () => {"), c);
+            + clickWiring(rj, 'rv_ee_run'), c);
         vm.runInContext('$("rv_pgn")', c).value = pgn;
         vm.runInContext('parsePgnBox()', c);
         vm.runInContext('$("rv_game_select")', c).value = pick;
@@ -5213,7 +5213,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             chrome: {runtime: {sendMessage: async () => ({})}}});
         vm.runInContext('var running = false, report = null, batchReports = null, ccrJson = "", ccrLastError = "", ccrLastDetail = "";\nlet ccrInFlight = false;\n'
             + ['tr', 'awayStatus', 'statusLine', 'ccrPaneAway', 'ccrPane'].map(n => declSrc(rj, n)).join('\n') + '\n\n'
-            + handler("$('rv_ccr_run')?.addEventListener('click', async () => {"), c);
+            + clickWiring(rj, 'rv_ccr_run'), c);
         await dom.rv_ccr_run.click();
         ok('REVIEW1-RARE-5: the Run button is off before the gate opens, so a second press cannot start a second countdown',
            offAtGate === true, offAtGate);
@@ -6099,7 +6099,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         let rendered = 0;
         const e = vm.createContext({console: {warn() {}}, JSON, Math, String, Promise, Error, $: (id) => (dom[id] = dom[id] || Object.assign(el(), {addEventListener(ev, f) { this.click = f; }})),
             renderBatch() {}, progress() {}, renderReport() { rendered++; }, games: [{tags: {}}], gameText: () => '1. e4 *', selectedGame: () => ({tags: {}}),
-            eeCached: async () => ({}), charmCached: async () => null, eeSync() {}, eeTier: () => ({movetime: 1000, build: 'x', label: 'Card'}), sfCached: async () => ({}),
+            eeCached: async () => ({}), charmCached: async () => null, eeSync() {}, charmSync() {}, eeTier: () => ({movetime: 1000, build: 'x', label: 'Card'}), sfCached: async () => ({}),
             buildPositions: () => ({positions: [], moves: []}), sfSearch: async () => {}, EE_MULTIPV: 2, EE_DEPTH: 10,
             cfg: () => false, lookupOpening: async () => ({}), assemble: () => ({}), sfNiceName: () => 'SF', SF16_BUILD: 'y',
             eeCommands: () => [], eeElo: () => null, applyEeVerdict() {}, eeEngineLabel: () => '', eeInstalled: 1, disposeRig() {}});
@@ -6107,7 +6107,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             + 'var eeRun = async () => { cancel = true; return {}; };\n'   // Stop lands as the verdict comes back
             + ['tr', 'awayStatus', 'statusLine', 'stoppingNote', 'stoppedNote', 'settleStopNote', 'note'].map(n => declSrc(rj, n)).join('\n') + '\n\n'
             + declSrc(rj, 'eeSay') + '\n'
-            + handler("$('rv_ee_run')?.addEventListener('click', async () => {"), e);
+            + clickWiring(rj, 'rv_ee_run'), e);
         await dom.rv_ee_run.click();
         ok('REVIEW2-RARE-3: the classifier run stopped by Stop renders no report and says Stopped, not "Classified by"',
            rendered === 0 && vm.runInContext('report', e) === null && dom.rv_ee_status.textContent === 'Stopped.',
@@ -6186,8 +6186,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     try {
         const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-        const head = "$('rv_ee_run')?.addEventListener('click', async () => {";
-        const a = rj.indexOf(head), handlerSrc = rj.slice(a, rj.indexOf('\n        });\n', a) + 12);
+        const handlerSrc = clickWiring(rj, 'rv_ee_run');
         const el = () => ({disabled: false, value: '', textContent: '', classList: {add() {}, remove() {}, toggle() {}}, scrollIntoView() {}});
         const dom = {};
         let reads = 0, searches = 0, assets = {bytes: 1};
@@ -6196,7 +6195,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             $: (id) => (dom[id] = dom[id] || Object.assign(el(), {addEventListener(ev, f) { this.click = f; }})),
             progress() {}, renderReport() {}, renderBatch() {}, games: [{tags: {}}], gameText: () => '', selectedGame: () => ({tags: {}}),
             eeCached: () => { reads++; return new Promise(res => pending.push(res)); },
-            eeSync() {}, eeTier: () => ({movetime: 1000, build: 'sf16', label: 'Card'}), SF16_BUILD: 'sf16',
+            eeSync() {}, charmSync() {}, eeTier: () => ({movetime: 1000, build: 'sf16', label: 'Card'}), SF16_BUILD: 'sf16',
             sfCached: async () => { searches++; return null; }, cfg: () => false, eeInstalled: 1, disposeRig() {}});
         vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, lastNote = null, runInputText = "", runInputPick = "0";\n'
             + ['tr', 'awayStatus', 'statusLine', 'stoppingNote', 'stoppedNote', 'settleStopNote', 'note'].map(n => declSrc(rj, n)).join('\n') + '\n\n'
@@ -6230,13 +6229,13 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             games: [{tags: {}}], gameText: () => '1. e4 e5', selectedGame: () => ({tags: {}}), cfg: () => false,
             ccrConsent: async () => { consents++; return true; }, buildCcrGame: () => ({}), ccrPane() {},
             chrome: {runtime: {sendMessage: async () => { sent++; return {error: 'x'}; }}}, MephistoI18n: {errText: (c) => c, t: (k, d, v) => String(d).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? v[x] : m))},
-            startRig: async () => { starts++; return null; }, eeCached: async () => { reads++; return null; }, eeSync() {}, progress() {}});
+            startRig: async () => { starts++; return null; }, eeCached: async () => { reads++; return null; }, eeSync() {}, charmSync() {}, progress() {}});
         vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, lastNote = null,'
             + ' runInputText = "", runInputPick = "0", is4pcGame = false, ccrLastError = "", ccrLastDetail = "", CCR_TIER_SENT = "t";\n'
             + ['tr', 'awayStatus', 'stoppingNote', 'stoppedNote', 'settleStopNote', 'note', 'onRun'].map(n => declSrc(rj, n)).join('\n') + '\n\n'
             + declSrc(rj, 'eeSay') + '\n'
-            + grab("$('rv_ccr_run')?.addEventListener('click', async () => {") + '\n'
-            + grab("$('rv_ee_run')?.addEventListener('click', async () => {"), e);
+            + clickWiring(rj, 'rv_ccr_run') + '\n'
+            + clickWiring(rj, 'rv_ee_run'), e);
         e.report = prior;
         vm.runInContext('running = true; report = globalThis.report;', e);
         await dom.rv_ccr_run.click();
