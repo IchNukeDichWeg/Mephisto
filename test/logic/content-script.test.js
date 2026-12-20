@@ -3982,8 +3982,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const want = cols.map(col => vm.runInContext(`arrow_badge_ink('${col}')`, c));
     ok('VIS-PANELBOARD-8: the page overlay picks the same digit colour as the panel board', JSON.stringify(got) === JSON.stringify(want), {got, want});
     ok('VIS-PANELBOARD-8: ...dark on amber and green, white on blue', got[2] === '#000' && got[1] === '#000' && got[0] === '#fff', got);
-    const hint = declSrc(s, 'drawHintArrows');
-    ok('VIS-PANELBOARD-8: ...and drawHintArrows draws the digit in it',
+    const hint = declSrc(s, 'hintItemSvg');
+    ok('VIS-PANELBOARD-8: ...and drawHintArrows draws the digit in it (hintItemSvg)',
        /ink = hintBadgeInk\(color\)/.test(hint) && /font-weight="700" fill="\$\{ink\}"[\s\S]{0,80}\$\{arrow\.rank\}/.test(hint));
 }
 // ---- audit 3.1.343 VIS-PANELBOARD-4 / SHOT-LIVE-12 / VIS-CSS-24: the page overlay drew a label on its own shaft ----
@@ -4002,7 +4002,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             squareCenter: (q) => [(q.charCodeAt(0) - 97) * 50 + 25, (8 - Number(q[1])) * 50 + 25]}; }
         function boardSvg() { return {set innerHTML(v) { out = v; }}; } function getOverlayRoot() { return {appendChild() {}}; }
         ${declSrc(s, 'hintBadgeInk')}
-        ${declSrc(s, 'drawHintArrows')}`, c);
+        ${['hintArrowItems', 'stackHintMarks', 'hintItemSvg', 'drawHintArrows'].map(n => declSrc(s, n)).join('\n')}`, c);
     const draw = (move, label) => { vm.runInContext(`lastHintKey = null; drawHintArrows([{move: '${move}', width: 0.25, color: '#0a5bd3', rank: 1, label: '${label}'}])`, c); return c.out; };
     const ty = (h, txt) => Number(new RegExp(`<text[^>]*y="([-\\d.]+)"[^>]*>${txt.replace(/[+.]/g, '\\$&')}<`).exec(h)?.[1]);
     const up = draw('e2e4', '70%');
@@ -5274,7 +5274,7 @@ function panelDragRig(opts = {}) {
         boardGeometry: () => ({bounds: {left: 0, top: 0, width: 800, height: 800}, square: 100,
             squareCenter: (sq) => [(sq.charCodeAt(0) - 97 + 0.5) * 100, (8 - +sq[1] + 0.5) * 100]}),
         boardSvg: () => ({}), getOverlayRoot: () => ({appendChild: (svg) => drawn.push(svg.innerHTML)})});
-    vm.runInContext(['DROP_RE', 'HINT_LABEL_Y', 'hintLabelRows', 'hintBadgeInk', 'drawHintArrows'].map(n => declSrc(csrc, n)).join('\n') + '\nvar userArrowItems = [];', c);
+    vm.runInContext(['DROP_RE', 'HINT_LABEL_Y', 'hintLabelRows', 'hintBadgeInk', 'hintArrowItems', 'stackHintMarks', 'hintItemSvg', 'drawHintArrows'].map(n => declSrc(csrc, n)).join('\n') + '\nvar userArrowItems = [];', c);
     const draw = (arrows) => { drawn.length = 0; c.lastHintKey = null; c.drawHintArrows(arrows, null); return drawn[0] || ''; };
     let svg = draw([{move: 'N@d5', width: 0.2, color: '#15781b', rank: 1, label: '+1.20'}]);
     ok('VIS-OVERLAYS-9: a crazyhouse drop is drawn as a ring on its square with the piece letter',
@@ -5301,7 +5301,7 @@ function panelDragRig(opts = {}) {
         boardGeometry: () => ({bounds: {left: 0, top: 0, width: 800, height: 800}, square: 100,
             squareCenter: (sq) => [(sq.charCodeAt(0) - 97 + 0.5) * 100, (8 - +sq[1] + 0.5) * 100]}),
         boardSvg: () => ({}), getOverlayRoot: () => ({appendChild: (svg) => drawn.push(svg.innerHTML)})});
-    vm.runInContext(['DROP_RE', 'HINT_LABEL_Y', 'hintLabelRows', 'hintBadgeInk', 'drawHintArrows'].map(n => declSrc(csrc, n)).join('\n') + '\nvar userArrowItems = [];', c);
+    vm.runInContext(['DROP_RE', 'HINT_LABEL_Y', 'hintLabelRows', 'hintBadgeInk', 'hintArrowItems', 'stackHintMarks', 'hintItemSvg', 'drawHintArrows'].map(n => declSrc(csrc, n)).join('\n') + '\nvar userArrowItems = [];', c);
     // the order draw_moves pushes them in: walk plies, a forced ply, the tablebase pick, lines 1-2, an extra
     c.drawHintArrows([
         {move: 'd7d5', width: 0.1, color: '#walk1', rank: 2, label: '', under: true},
@@ -5335,7 +5335,7 @@ function panelDragRig(opts = {}) {
         boardGeometry: () => ({bounds: {left: 0, top: 0, width: 800, height: 800}, square: 100,
             squareCenter: (sq) => [(sq.charCodeAt(0) - 97 + 0.5) * 100, (8 - +sq[1] + 0.5) * 100]}),
         boardSvg: (id) => ({id}), getOverlayRoot: () => ({appendChild: (svg) => { drawn[svg.id] = svg.innerHTML; }})});
-    vm.runInContext(['DROP_RE', 'HINT_LABEL_Y', 'hintLabelRows', 'hintBadgeInk', 'drawHintArrows', 'drawUserArrows'].map(n => declSrc(csrc, n)).join('\n') +
+    vm.runInContext(['DROP_RE', 'HINT_LABEL_Y', 'hintLabelRows', 'hintBadgeInk', 'hintArrowItems', 'stackHintMarks', 'hintItemSvg', 'drawHintArrows', 'drawUserArrows'].map(n => declSrc(csrc, n)).join('\n') +
         '\nvar userArrowItems = [];', c);
     const texts = (svg) => [...svg.matchAll(/<text x="([\d.]+)" y="([\d.]+)"[^>]*>([^<]*)<\/text>/g)].map(m => [m[3], +m[1], +m[2]]);
     // e5 is at (450, 350): Nxe5 is line 1, dxe5 line 2. Both shafts climb into e5, so the discs go

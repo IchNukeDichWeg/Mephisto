@@ -12721,7 +12721,7 @@ const G1 = (() => {
     ok('POPUP5-VIS-11: the panel board escapes the label, keeping its "<"', />&lt;1%<\/text>/.test(svg), svg);
     const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const hc = vm.createContext({});
-    const hint = cs.slice(cs.indexOf('function drawHintArrows('));
+    const hint = declSrc(cs, 'hintItemSvg');
     const line = /const safe = text\.replace\(.*$/m.exec(hint)?.[0];
     const safe = line ? vm.runInContext(`(() => { const text = String('<1%'); ${line} return safe; })()`, hc) : null;
     ok('POPUP5-VIS-11: ...and so does the page overlay', safe === '&lt;1%', safe);
