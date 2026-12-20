@@ -83,10 +83,7 @@ function makeCtx(rnd, override) {
     run(decls('clock_budget_ms', 'clock_move_budget_ms'));
     run(decls('CLOCK_PACE_SHARE', 'CLOCK_PACE_FLOOR_MS', 'clock_pace_timing'));
     run(decls('time_trouble_at', 'in_time_trouble'));
-    run('function hz_travel_think(h) { let think = 0;\n'
-        + slice('let travel = 0;\n            try { const tm = fresh_timing();', 'console.log(`Humanize think:') + '\nreturn think; }');
-    run('function hz_pacing_tail(think, kind) { let source = \'Humanize\';\n'
-        + slice('const budget = clock_budget_ms();', '    return {move, think: Math.round(think), source,') + '\nreturn {think, source}; }');
+    run(decls('hz_less_travel', 'hz_pace_think'));   // humanize_pick's travel subtraction and pacing tail
     return ctx;
 }
 
@@ -107,9 +104,9 @@ function play(ctx, rnd, base, inc, len, thinkTc) {
         if (thinkTc && kind !== 'instant') {
             const x = ctx.humanize_tc_inputs('');
             const z = ctx.hz_think_z(prev, x.tc); prev = z;
-            t = ctx.hz_travel_think(ctx.hz_think_cap(ctx.hz_think_ms(x.tc, x.phase, x.frac, x.est, k < 8 ? 'normal' : kind, ctx.Math.random, 0, z), x.left));
+            t = ctx.hz_less_travel(ctx.hz_think_cap(ctx.hz_think_ms(x.tc, x.phase, x.frac, x.est, k < 8 ? 'normal' : kind, ctx.Math.random, 0, z), x.left));
         }
-        t = ctx.hz_pacing_tail(t, kind).think;
+        t = ctx.hz_pace_think(t, kind, ctx.fen).think;
         const tm = ctx.fresh_timing();
         const travel = tm.move_time + rnd() * tm.move_variance;
         const u = rnd() || 1e-9, v = rnd();

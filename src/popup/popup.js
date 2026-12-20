@@ -6475,20 +6475,11 @@ function hz_note_played(move) {
     if (l) last_our_eval = line_cp_ours(l);
 }
 
-// overridden: a book or tablebase move will be played anyway; the roll still runs so the error is
-// owed, and no label comes back for a move not played.
-function humanize_pick(best, overridden = false) {
-    const fen = last_eval.fen;
-    const lines = (last_eval.lines || []).filter(l => l && l.move && l.pv);
-    const bestLine = lines.find(l => l.move === best) || lines[0];
-    const bestCp = bestLine ? line_cp_ours(bestLine) : 0;
-
-    let category = 'top engine'; // which slice of the move mix the pick came from (for the countdown)
-    // reflex moves first: the recapture or only legal move, instantly
-    const lastOpp = last_eval.lastMove; // opponent's move that produced this position (lan)
-    // only a true recapture: their move captured (halfmove 0) and we take back on that square; a piece
-    // that merely moved in to attack is not a reflex. Any pawn move also zeroes the clock, so a pawn that
-    // moved straight (it never captures) is ruled out: after 1.e4 d5, exd5 was an instant reflex.
+// The reflexes: the only legal move, or a true recapture. Only a true one: their move captured (halfmove 0)
+// and we take back on that square; a piece that merely moved in to attack is not a reflex. Any pawn move
+// also zeroes the clock, so a pawn that moved straight (it never captures) is ruled out: after 1.e4 d5,
+// exd5 was an instant reflex. lastOpp is the opponent's move that produced this position (lan).
+function hz_reflex(fen, best, lastOpp) {
     const halfmove = parseInt(String(fen).split(' ')[4]);   // NaN for an unreadable fen: no false reflex
     let forced = false, pawnPush = false;
     try {
@@ -6498,186 +6489,172 @@ function humanize_pick(best, overridden = false) {
         pawnPush = !!lastOpp && lastOpp[0] === lastOpp[2] && (!!lastOpp[4] || board.get(lastOpp.slice(2, 4))?.type === 'p');
     } catch (e) { /* variant fen chess.js can't parse */ }
     const recapture = lastOpp && halfmove === 0 && !pawnPush && best.slice(2, 4) === lastOpp.slice(2, 4);
+    return {forced, recapture};
+}
 
-    // WHAT to play (only Humanize deviates). The swing is read before last_our_eval moves on: the
-    // punish guard and the think need it.
-    const swing = (last_our_eval != null) ? bestCp - last_our_eval : 0;
-    let move = best;
-    const firstMove = !(recapture || forced) && first_move(fen);
-    if (config.humanize && !recapture && !forced && !firstMove && lines.length >= 2 && bestLine) {
-        const playable = (m) => premove_reply_playable(fen, m); // moves OUR piece + legal here
-        const loss = (l) => bestCp - line_cp_ours(l);
-        let rates = humanize_rates_now(fen, true); // the mix, scaled to the clock when that is on
-        // Maia at the Play-like rating, asked at search start; null until it answers
-        const probs = hz_maia_probs(fen);
-        const opening = in_opening(fen);
-        const alts = lines.filter(l => l !== bestLine && line_cp_ours(l) > -90000   // never move INTO mate
-                                       && hz_opening_ok(opening, probs, l.move));  // nor off the repertoire
-        const maiaWhich = !!probs && humanize_flag('humanize_maia', HZ_MAIA_DEFAULT);
-        const guards = humanize_flag('humanize_guards', true);
-        // the guards; lazy: the exchange walk only runs for moves a roll wants to play
-        let bestX;
-        const bestExposure = () => (bestX !== undefined) ? bestX : (bestX = hz_exposure(Chess, config.variant, fen, best));
-        const hangs = (l) => !hz_natural_hang(probs, l.move) && hz_hangs(Chess, config.variant, fen, l.move, bestExposure());
-        const winning = guards && bestCp >= HZ_WIN_CP && bestCp < 90000;
-        const winFloor = guards ? hz_win_floor(bestCp) : -Infinity;
-        const safe = (l) => !guards || (line_cp_ours(l) >= winFloor && !hangs(l));
-        // after a gift the engine's move takes, a deviation must still take something
-        const punishKeep = () => {
-            const bx = guards && swing >= HZ_PUNISH_CP ? bestExposure() : null;
-            return guards ? hz_punish_keep(swing, !!bx && bx.gain > 0 && bx.gain > bx.risk) : 1;
-        };
-        const takes = (l) => { const x = hz_exposure(Chess, config.variant, fen, l.move); return !!x && x.gain > x.risk; };
-        const mate = hz_mate_in(bestCp);
-        const simplifyHold = guards && hz_simplify_hold(bestCp, () => hz_simplifies(Chess, config.variant, fen, best), Math.random());
-        if (simplifyHold) console.log(`Humanize: winning, and ${best} trades pieces off: kept`);
-        // the roll made at search start, so the countdown matches what is played
-        const r = (humanize_roll != null) ? humanize_roll.r : Math.random() * 100;
-        // A policy net already plays at a rating and scores every line alike, so the target would
-        // humanize twice and pick uniformly: it stands down there.
-        const run = (humanize_target() && !ONE_PASS_ENGINES.includes(config.engine)) ? humanize_game_run() : null;
-        let cand = null;
-        if (mate !== null) {
-            // Our own mate: a long one is sometimes traded for a line that still wins clearly (owner's
-            // call), only when the roll would have left the engine's move anyway.
-            if (guards && mate >= HZ_LONG_MATE && category_for_roll(r, rates) !== 'top'
-                && Math.random() < HZ_LONG_MATE_SKIP) {
-                const pool = alts.filter(l => line_cp_ours(l) >= HZ_LONG_MATE_KEEP_CP && !hangs(l));
-                cand = pool[Math.floor(Math.random() * pool.length)] || null;
-                if (cand) category = 'still winning';
-            }
-        } else if (run) {
-            // TARGET ACCURACY (the roll is not used). The guards win over the target (owner's call): a
-            // target that throws a won game is the unnatural pattern the issue reports.
-            const decided = Math.abs(bestCp) >= 600;
-            const maxLoss = winning ? Math.min(humanize_max_loss(rates, decided), humanize_thresholds().inaccuracy)
-                                    : humanize_max_loss(rates, decided);
-            const all = [bestLine, ...alts].map(l => ({move: l.move, cp: line_cp_ours(l), line: l}));
-            const human = (c) => !maiaWhich || (probs.get(c.move) || 0) >= HZ_MAIA_MIN;   // B1
-            const pick = humanize_target_pick(all.filter(c => c.line === bestLine || (safe(c.line) && human(c))),
-                                              bestCp, run, humanize_target(), maxLoss);
-            if (pick && pick.move !== best) {
-                cand = pick;
-                category = HUMANIZE_LABEL[humanize_band_of(bestCp - pick.cp)];
-            } else if (guards) {
-                // would the target have played something the guards took away?
-                const free = humanize_target_pick(all, bestCp, run, humanize_target(),
-                                                  humanize_max_loss(rates, decided));
-                if (free && free.move !== best && !safe(free.line)) category = 'guard held';
-            }
-        } else if (humanize_flag('humanize_match', HZ_MATCH_DEFAULT) && is_one_pass() && !maiaWhich) {
-            // A policy net with no Maia probabilities has nothing to draw from: every line is drop 0,
-            // so the pick would be uniform. Its own move is the humanized one.
-            console.log(`Humanize match: ${config.engine} has no move probabilities here, played ${best}`);
-        } else if (humanize_flag('humanize_match', HZ_MATCH_DEFAULT)) {
-            // ERR LIKE YOUR RATING: quality drawn from the Play-like rating's spread (scaled to the clock
-            // when read); the guards still decide, nothing past the blunder threshold.
-            const elo = config.maia3_elo;
-            const x = humanize_tc_inputs(fen);
-            const m = (cls) => (x ? hz_tc_mult(cls, x.tc, x.frac, x.phase, elo) : 1);
-            const base = hz_match_shares(elo, {inaccuracy: m('inaccuracy'), mistake: m('mistake'), blunder: m('blunder')});
-            const mark = hz_game_mark(fen);
-            if (!hz_same_game(hz_match_state, mark, false)) hz_match_state = {debt: null, ...mark};   // a new game
-            const shares = hz_match_with_debt(base, hz_match_state.debt);
-            const keep = punishKeep();
-            const wpBest = win_percent(bestCp);
-            const dropOf = (l) => Math.max(0, wpBest - win_percent(line_cp_ours(l)));   // win% given up
-            const cap = humanize_thresholds().blunder;
-            // while winning no mistake or blunder: the 60% floor alone let an 11% win drop through
-            const tooBig = (l) => winning && hz_drop_class(dropOf(l)) >= 3;
-            const allowed = alts.filter(l => loss(l) <= cap && safe(l) && !tooBig(l) && (keep === 1 || takes(l)));
-            const cands = [bestLine, ...allowed].map(l => ({move: l.move, drop: dropOf(l), line: l}));
-            const typeOf = hz_type_classifier(Chess, config.variant, fen);
-            const shallow = last_eval.shallow;
-            const res = (!simplifyHold && Math.random() < keep) ? hz_match_pick(cands, shares, r / 100, Math.random, maiaWhich ? probs : null,
-                                                               typeOf, hz_type_mix(elo), (u) => hz_hidden_of(shallow, u))
-                                               : {cand: null, rolled: 0, played: 0};
-            // a book or tablebase move is played: the rolled error stays owed
-            if (overridden) { res.cand = null; res.played = 0; }
-            hz_match_state = {debt: hz_match_settle(hz_match_state.debt, base, res.played), ...mark};
-            if (res.cand && res.cand.move !== best) {
-                cand = res.cand;
-                category = HZ_MATCH_LABEL[res.played];
-            } else if (guards && res.rolled > 1 && res.played < res.rolled && alts.some(l => !allowed.includes(l)
-                       && hz_drop_class(dropOf(l)) === res.rolled)) {
-                category = 'guard held';
-            }
-            console.log(`Humanize match ${elo}: rolled ${HZ_MATCH_LABEL[res.rolled]} (${(shares[res.rolled] * 100).toFixed(1)}%), `
-                + (overridden ? 'a book or tablebase move is played, the error is owed'
-                   : cand ? `played ${cand.move} at -${cand.drop.toFixed(1)}% win` : `played ${best}`));
-        } else {
-            // The mix: a random alternative in the rolled (lo, hi] cp band; nothing past the blunder
-            // band (a hanging queen, not a human error).
-            const bands = humanize_band_bounds();
-            const cat = category_for_roll(r, rates);
-            const keep = punishKeep();
-            // no blunder in a decided game, no mistake or blunder while winning
-            const barred = (cat === 'blunder' && Math.abs(bestCp) >= 600)
-                || (winning && (cat === 'mistake' || cat === 'blunder'));
-            if (cat !== 'top' && !barred && !simplifyHold && Math.random() < keep) {
-                const pool = alts.filter(l => loss(l) > bands[cat][0] && loss(l) <= bands[cat][1]);
-                const ok = pool.filter(l => safe(l) && (keep === 1 || takes(l)));
-                const row = hz_type_mix(config.maia3_elo)[['inaccuracy', 'mistake', 'blunder'].indexOf(cat)];
-                cand = maiaWhich ? hz_maia_weighted(ok, probs)
-                     : (row && ok.length) ? hz_type_pick(ok, row, hz_type_classifier(Chess, config.variant, fen), Math.random, false)   // no debt here to repay a skipped error
-                     : (ok[Math.floor(Math.random() * ok.length)] || null);
-                if (maiaWhich && ok.length) console.log(`Humanize: Maia-weighted ${cat} from ${ok.length}: `
-                    + (cand ? `${cand.move} (${((probs.get(cand.move) || 0) * 100).toFixed(1)}%)` : 'none at 1%+, best move kept'));
-                if (cand) category = HUMANIZE_LABEL[cat];
-                else if (pool.length && guards) category = 'guard held';
-            } else if (cat !== 'top' && guards && (barred || keep < 1 || simplifyHold)) {
-                category = 'guard held';
-            }
+// WHAT to play instead of the engine's move, when Humanize deviates: {move, category}. The move comes back
+// unchanged with 'top engine', or with 'guard held' when a guard kept it. category is the slice of the move
+// mix the pick came from (for the countdown).
+function humanize_deviation(best, bestLine, bestCp, lines, fen, swing, overridden) {
+    let move = best, category = 'top engine';
+    const playable = (m) => premove_reply_playable(fen, m); // moves OUR piece + legal here
+    const loss = (l) => bestCp - line_cp_ours(l);
+    let rates = humanize_rates_now(fen, true); // the mix, scaled to the clock when that is on
+    // Maia at the Play-like rating, asked at search start; null until it answers
+    const probs = hz_maia_probs(fen);
+    const opening = in_opening(fen);
+    const alts = lines.filter(l => l !== bestLine && line_cp_ours(l) > -90000   // never move INTO mate
+                                   && hz_opening_ok(opening, probs, l.move));  // nor off the repertoire
+    const maiaWhich = !!probs && humanize_flag('humanize_maia', HZ_MAIA_DEFAULT);
+    const guards = humanize_flag('humanize_guards', true);
+    // the guards; lazy: the exchange walk only runs for moves a roll wants to play
+    let bestX;
+    const bestExposure = () => (bestX !== undefined) ? bestX : (bestX = hz_exposure(Chess, config.variant, fen, best));
+    const hangs = (l) => !hz_natural_hang(probs, l.move) && hz_hangs(Chess, config.variant, fen, l.move, bestExposure());
+    const winning = guards && bestCp >= HZ_WIN_CP && bestCp < 90000;
+    const winFloor = guards ? hz_win_floor(bestCp) : -Infinity;
+    const safe = (l) => !guards || (line_cp_ours(l) >= winFloor && !hangs(l));
+    // after a gift the engine's move takes, a deviation must still take something
+    const punishKeep = () => {
+        const bx = guards && swing >= HZ_PUNISH_CP ? bestExposure() : null;
+        return guards ? hz_punish_keep(swing, !!bx && bx.gain > 0 && bx.gain > bx.risk) : 1;
+    };
+    const takes = (l) => { const x = hz_exposure(Chess, config.variant, fen, l.move); return !!x && x.gain > x.risk; };
+    const mate = hz_mate_in(bestCp);
+    const simplifyHold = guards && hz_simplify_hold(bestCp, () => hz_simplifies(Chess, config.variant, fen, best), Math.random());
+    if (simplifyHold) console.log(`Humanize: winning, and ${best} trades pieces off: kept`);
+    // the roll made at search start, so the countdown matches what is played
+    const r = (humanize_roll != null) ? humanize_roll.r : Math.random() * 100;
+    // A policy net already plays at a rating and scores every line alike, so the target would
+    // humanize twice and pick uniformly: it stands down there.
+    const run = (humanize_target() && !ONE_PASS_ENGINES.includes(config.engine)) ? humanize_game_run() : null;
+    let cand = null;
+    if (mate !== null) {
+        // Our own mate: a long one is sometimes traded for a line that still wins clearly (owner's
+        // call), only when the roll would have left the engine's move anyway.
+        if (guards && mate >= HZ_LONG_MATE && category_for_roll(r, rates) !== 'top'
+            && Math.random() < HZ_LONG_MATE_SKIP) {
+            const pool = alts.filter(l => line_cp_ours(l) >= HZ_LONG_MATE_KEEP_CP && !hangs(l));
+            cand = pool[Math.floor(Math.random() * pool.length)] || null;
+            if (cand) category = 'still winning';
         }
-        if (overridden) { cand = null; category = 'top engine'; }   // the book/tablebase move is played instead
-        if (cand && playable(cand.move)) move = cand.move;
-        else if (category !== 'guard held') category = 'top engine'; // top slice / pool empty / not playable
-        if (category === 'guard held') console.log(`Humanize: a guard kept ${best} (deviation would hang material, throw a win, skip a punish or a winning trade)`);
-    }
-
-    // HOW LONG to think
-    const second = lines.find(l => l !== bestLine);
-    // a policy net's gap is always 0 and made every level move a long think: NaN is neither close
-    // nor obvious, so its kind falls through to 'normal' (a swing can still make it long)
-    const gap = !second ? Infinity : lines_share_one_eval(lines) ? NaN : bestCp - line_cp_ours(second);
-    last_our_eval = bestCp;   // until on_engine_best_move knows the move played (hz_note_played)
-
-    let kind;
-    const reelOff = !(recapture || forced) && in_opening(fen);
-    if (recapture || forced || firstMove) kind = 'instant';
-    else if (reelOff) kind = 'quick';                      // before 'long': the start position reads as tense
-    else if (gap < 35 && Math.abs(bestCp) < 150) kind = 'long';   // tense: close choices, level game
-    else if (swing < -120) kind = 'long';                          // something went wrong -- "sit up"
-    else if (gap > 250) kind = 'quick';                            // obvious move
-    else kind = 'normal';
-
-    const r = Math.random();
-    let think = {instant: r * 150, quick: 250 + r * 500,
-                 normal: 600 + r * 1400, long: 2000 + r * 4500}[kind];
-    if (config.human_times) think = lognormal_ms(HUMAN_TIME_MEAN[kind]);
-    // Think Like People at This Time Control, less the cursor travel that follows: a person's clock
-    // time includes moving the piece.
-    if (kind !== 'instant' && humanize_flag('humanize_think_tc', false)) {
+    } else if (run) {
+        // TARGET ACCURACY (the roll is not used). The guards win over the target (owner's call): a
+        // target that throws a won game is the unnatural pattern the issue reports.
+        const decided = Math.abs(bestCp) >= 600;
+        const maxLoss = winning ? Math.min(humanize_max_loss(rates, decided), humanize_thresholds().inaccuracy)
+                                : humanize_max_loss(rates, decided);
+        const all = [bestLine, ...alts].map(l => ({move: l.move, cp: line_cp_ours(l), line: l}));
+        const human = (c) => !maiaWhich || (probs.get(c.move) || 0) >= HZ_MAIA_MIN;   // B1
+        const pick = humanize_target_pick(all.filter(c => c.line === bestLine || (safe(c.line) && human(c))),
+                                          bestCp, run, humanize_target(), maxLoss);
+        if (pick && pick.move !== best) {
+            cand = pick;
+            category = HUMANIZE_LABEL[humanize_band_of(bestCp - pick.cp)];
+        } else if (guards) {
+            // would the target have played something the guards took away?
+            const free = humanize_target_pick(all, bestCp, run, humanize_target(),
+                                              humanize_max_loss(rates, decided));
+            if (free && free.move !== best && !safe(free.line)) category = 'guard held';
+        }
+    } else if (humanize_flag('humanize_match', HZ_MATCH_DEFAULT) && is_one_pass() && !maiaWhich) {
+        // A policy net with no Maia probabilities has nothing to draw from: every line is drop 0,
+        // so the pick would be uniform. Its own move is the humanized one.
+        console.log(`Humanize match: ${config.engine} has no move probabilities here, played ${best}`);
+    } else if (humanize_flag('humanize_match', HZ_MATCH_DEFAULT)) {
+        // ERR LIKE YOUR RATING: quality drawn from the Play-like rating's spread (scaled to the clock
+        // when read); the guards still decide, nothing past the blunder threshold.
+        const elo = config.maia3_elo;
         const x = humanize_tc_inputs(fen);
-        const played = lines.find(l => l.move === move);
-        const cls = played ? hz_drop_class(Math.max(0, win_percent(bestCp) - win_percent(line_cp_ours(played)))) : 0;
+        const m = (cls) => (x ? hz_tc_mult(cls, x.tc, x.frac, x.phase, elo) : 1);
+        const base = hz_match_shares(elo, {inaccuracy: m('inaccuracy'), mistake: m('mistake'), blunder: m('blunder')});
         const mark = hz_game_mark(fen);
-        const prev = hz_same_game(hz_think_rhythm, mark, true) ? hz_think_rhythm.z : null;   // a new game starts fresh
-        const z = x ? hz_think_z(prev, x.tc) : null;
-        if (x) hz_think_rhythm = {z, ...mark};
-        const h = x ? hz_think_cap(hz_think_ms(x.tc, x.phase, x.frac, x.est, reelOff ? 'normal' : kind, Math.random, cls, z), x.left) : null;
-        if (h != null) {
-            let travel = 0;
-            try { const tm = fresh_timing(); travel = (Number(tm.move_time) || 0) + (Number(tm.move_variance) || 0) / 2; } catch (e) { /* no timing */ }
-            think = Math.max(0, h - travel);
-            console.log(`Humanize think: ${x.tc}, phase ${x.phase}, ${Math.round(x.frac * 100)}% clock, ${reelOff ? 'opening' : kind}, ${['good', '2-5%', 'inaccuracy', 'mistake', 'blunder'][cls]} move: ${Math.round(h)} ms`);
+        if (!hz_same_game(hz_match_state, mark, false)) hz_match_state = {debt: null, ...mark};   // a new game
+        const shares = hz_match_with_debt(base, hz_match_state.debt);
+        const keep = punishKeep();
+        const wpBest = win_percent(bestCp);
+        const dropOf = (l) => Math.max(0, wpBest - win_percent(line_cp_ours(l)));   // win% given up
+        const cap = humanize_thresholds().blunder;
+        // while winning no mistake or blunder: the 60% floor alone let an 11% win drop through
+        const tooBig = (l) => winning && hz_drop_class(dropOf(l)) >= 3;
+        const allowed = alts.filter(l => loss(l) <= cap && safe(l) && !tooBig(l) && (keep === 1 || takes(l)));
+        const cands = [bestLine, ...allowed].map(l => ({move: l.move, drop: dropOf(l), line: l}));
+        const typeOf = hz_type_classifier(Chess, config.variant, fen);
+        const shallow = last_eval.shallow;
+        const res = (!simplifyHold && Math.random() < keep) ? hz_match_pick(cands, shares, r / 100, Math.random, maiaWhich ? probs : null,
+                                                           typeOf, hz_type_mix(elo), (u) => hz_hidden_of(shallow, u))
+                                           : {cand: null, rolled: 0, played: 0};
+        // a book or tablebase move is played: the rolled error stays owed
+        if (overridden) { res.cand = null; res.played = 0; }
+        hz_match_state = {debt: hz_match_settle(hz_match_state.debt, base, res.played), ...mark};
+        if (res.cand && res.cand.move !== best) {
+            cand = res.cand;
+            category = HZ_MATCH_LABEL[res.played];
+        } else if (guards && res.rolled > 1 && res.played < res.rolled && alts.some(l => !allowed.includes(l)
+                   && hz_drop_class(dropOf(l)) === res.rolled)) {
+            category = 'guard held';
+        }
+        console.log(`Humanize match ${elo}: rolled ${HZ_MATCH_LABEL[res.rolled]} (${(shares[res.rolled] * 100).toFixed(1)}%), `
+            + (overridden ? 'a book or tablebase move is played, the error is owed'
+               : cand ? `played ${cand.move} at -${cand.drop.toFixed(1)}% win` : `played ${best}`));
+    } else {
+        // The mix: a random alternative in the rolled (lo, hi] cp band; nothing past the blunder
+        // band (a hanging queen, not a human error).
+        const bands = humanize_band_bounds();
+        const cat = category_for_roll(r, rates);
+        const keep = punishKeep();
+        // no blunder in a decided game, no mistake or blunder while winning
+        const barred = (cat === 'blunder' && Math.abs(bestCp) >= 600)
+            || (winning && (cat === 'mistake' || cat === 'blunder'));
+        if (cat !== 'top' && !barred && !simplifyHold && Math.random() < keep) {
+            const pool = alts.filter(l => loss(l) > bands[cat][0] && loss(l) <= bands[cat][1]);
+            const ok = pool.filter(l => safe(l) && (keep === 1 || takes(l)));
+            const row = hz_type_mix(config.maia3_elo)[['inaccuracy', 'mistake', 'blunder'].indexOf(cat)];
+            cand = maiaWhich ? hz_maia_weighted(ok, probs)
+                 : (row && ok.length) ? hz_type_pick(ok, row, hz_type_classifier(Chess, config.variant, fen), Math.random, false)   // no debt here to repay a skipped error
+                 : (ok[Math.floor(Math.random() * ok.length)] || null);
+            if (maiaWhich && ok.length) console.log(`Humanize: Maia-weighted ${cat} from ${ok.length}: `
+                + (cand ? `${cand.move} (${((probs.get(cand.move) || 0) * 100).toFixed(1)}%)` : 'none at 1%+, best move kept'));
+            if (cand) category = HUMANIZE_LABEL[cat];
+            else if (pool.length && guards) category = 'guard held';
+        } else if (cat !== 'top' && guards && (barred || keep < 1 || simplifyHold)) {
+            category = 'guard held';
         }
     }
-    if (kind !== 'instant') think *= complexity_k();
+    if (overridden) { cand = null; category = 'top engine'; }   // the book/tablebase move is played instead
+    if (cand && playable(cand.move)) move = cand.move;
+    else if (category !== 'guard held') category = 'top engine'; // top slice / pool empty / not playable
+    if (category === 'guard held') console.log(`Humanize: a guard kept ${best} (deviation would hang material, throw a win, skip a punish or a winning trade)`);
+    return {move, category};
+}
 
-    // Clock pacing: Mirror Time spends their last spend x the ratio (30% less when behind), else the
-    // Clock Mode budget; reflexes stay instant. `source` names who decided, for the countdown.
-    if (recapture || forced) category = 'instant response';
+// Think Like People at This Time Control: the capped draw less the cursor travel, in ms, or null without a
+// clock to read.
+function hz_tc_think(fen, kind, reelOff, lines, move, bestCp) {
+    const x = humanize_tc_inputs(fen);
+    const played = lines.find(l => l.move === move);
+    const cls = played ? hz_drop_class(Math.max(0, win_percent(bestCp) - win_percent(line_cp_ours(played)))) : 0;
+    const mark = hz_game_mark(fen);
+    const prev = hz_same_game(hz_think_rhythm, mark, true) ? hz_think_rhythm.z : null;   // a new game starts fresh
+    const z = x ? hz_think_z(prev, x.tc) : null;
+    if (x) hz_think_rhythm = {z, ...mark};
+    const h = x ? hz_think_cap(hz_think_ms(x.tc, x.phase, x.frac, x.est, reelOff ? 'normal' : kind, Math.random, cls, z), x.left) : null;
+    if (h == null) return null;
+    const think = hz_less_travel(h);
+    console.log(`Humanize think: ${x.tc}, phase ${x.phase}, ${Math.round(x.frac * 100)}% clock, ${reelOff ? 'opening' : kind}, ${['good', '2-5%', 'inaccuracy', 'mistake', 'blunder'][cls]} move: ${Math.round(h)} ms`);
+    return think;
+}
+
+// A person's clock time includes moving the piece: the cursor travel that follows comes off the think.
+function hz_less_travel(h) {
+    let travel = 0;
+    try { const tm = fresh_timing(); travel = (Number(tm.move_time) || 0) + (Number(tm.move_variance) || 0) / 2; } catch (e) { /* no timing */ }
+    return Math.max(0, h - travel);
+}
+
+// Clock pacing: Mirror Time spends their last spend x the ratio (30% less when behind), else the
+// Clock Mode budget; reflexes stay instant. `source` names who decided, for the countdown.
+function hz_pace_think(think, kind, fen) {
     let source = (kind === 'instant') ? 'Reflex' : 'Humanize';
     const budget = clock_budget_ms();
     if (budget != null) {
@@ -6704,6 +6681,61 @@ function humanize_pick(best, overridden = false) {
     // Time trouble outranks every pacing mode: this think is the move's own override, and without it
     // Humanize kept up to 6.5 s at 10 s left (~17 s with Human Move Times).
     if (in_time_trouble()) think = 0;
+    return {think, source};
+}
+
+// overridden: a book or tablebase move will be played anyway; the roll still runs so the error is
+// owed, and no label comes back for a move not played.
+function humanize_pick(best, overridden = false) {
+    const fen = last_eval.fen;
+    const lines = (last_eval.lines || []).filter(l => l && l.move && l.pv);
+    const bestLine = lines.find(l => l.move === best) || lines[0];
+    const bestCp = bestLine ? line_cp_ours(bestLine) : 0;
+
+    let category = 'top engine'; // which slice of the move mix the pick came from (for the countdown)
+    // reflex moves first: the recapture or only legal move, instantly
+    const lastOpp = last_eval.lastMove; // opponent's move that produced this position (lan)
+    const {forced, recapture} = hz_reflex(fen, best, lastOpp);
+
+    // WHAT to play (only Humanize deviates). The swing is read before last_our_eval moves on: the
+    // punish guard and the think need it.
+    const swing = (last_our_eval != null) ? bestCp - last_our_eval : 0;
+    let move = best;
+    const firstMove = !(recapture || forced) && first_move(fen);
+    if (config.humanize && !recapture && !forced && !firstMove && lines.length >= 2 && bestLine) {
+        ({move, category} = humanize_deviation(best, bestLine, bestCp, lines, fen, swing, overridden));
+    }
+
+    // HOW LONG to think
+    const second = lines.find(l => l !== bestLine);
+    // a policy net's gap is always 0 and made every level move a long think: NaN is neither close
+    // nor obvious, so its kind falls through to 'normal' (a swing can still make it long)
+    const gap = !second ? Infinity : lines_share_one_eval(lines) ? NaN : bestCp - line_cp_ours(second);
+    last_our_eval = bestCp;   // until on_engine_best_move knows the move played (hz_note_played)
+
+    let kind;
+    const reelOff = !(recapture || forced) && in_opening(fen);
+    if (recapture || forced || firstMove) kind = 'instant';
+    else if (reelOff) kind = 'quick';                      // before 'long': the start position reads as tense
+    else if (gap < 35 && Math.abs(bestCp) < 150) kind = 'long';   // tense: close choices, level game
+    else if (swing < -120) kind = 'long';                          // something went wrong -- "sit up"
+    else if (gap > 250) kind = 'quick';                            // obvious move
+    else kind = 'normal';
+
+    const r = Math.random();
+    let think = {instant: r * 150, quick: 250 + r * 500,
+                 normal: 600 + r * 1400, long: 2000 + r * 4500}[kind];
+    if (config.human_times) think = lognormal_ms(HUMAN_TIME_MEAN[kind]);
+    // Think Like People at This Time Control, less the cursor travel that follows
+    if (kind !== 'instant' && humanize_flag('humanize_think_tc', false)) {
+        const t = hz_tc_think(fen, kind, reelOff, lines, move, bestCp);
+        if (t != null) think = t;
+    }
+    if (kind !== 'instant') think *= complexity_k();
+
+    if (recapture || forced) category = 'instant response';
+    let source;
+    ({think, source} = hz_pace_think(think, kind, fen));
     return {move, think: Math.round(think), source, category: config.humanize ? category : null};
 }
 

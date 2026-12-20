@@ -144,19 +144,14 @@ vm.runInContext(decls('HUMAN_TIME_SIGMA', 'HUMAN_TIME_MAX_K', 'HUMAN_TIME_CLAMPE
 
 // The cursor travel is subtracted from the think inside humanize_pick ("a person's clock time
 // includes moving the piece"), which is a second road to exactly 0 ms and had to come from source
-// rather than be re-derived here. `h` is the capped draw.
-vm.runInContext('function hz_travel_think(h) { let think = 0;\n'
-    + slice(POPUP, 'let travel = 0;\n            try { const tm = fresh_timing();', 'console.log(`Humanize think:')
-    + '\nreturn think; }', ctx);
-// The pacing tail of humanize_pick verbatim: the Clock Mode budget cap, the DUPLICATE rails
-// (T < 20 -> 250, T < 8 -> 0) and the time-trouble zero. think and kind are its two live inputs.
+// rather than be re-derived here: the real hz_less_travel. `h` is the capped draw.
+// The pacing tail of humanize_pick is the real hz_pace_think: the Clock Mode budget cap, the DUPLICATE
+// rails (T < 20 -> 250, T < 8 -> 0) and the time-trouble zero. think and kind are its two live inputs.
 // The flag guard reads the move number off the position: every think here is set at fullmove
 // ORACLE_FULLMOVE, a middlegame move (the guard's reserve is the moves still to play from there).
 const ORACLE_FULLMOVE = 25;
 ctx.fen = `8/8/8/8/8/8/8/8 w - - 0 ${ORACLE_FULLMOVE}`;
-vm.runInContext('function hz_pacing_tail(think, kind) { let source = \'Humanize\';\n'
-    + slice(POPUP, 'const budget = clock_budget_ms();', '    return {move, think: Math.round(think), source,')
-    + '\nreturn {think, source}; }', ctx);
+vm.runInContext(decls('hz_less_travel', 'hz_pace_think'), ctx);
 
 // const declarations do not become properties of the vm's global object, so the study's own tables
 // have to be read out of its lexical scope. They are what the draw is compared against.
@@ -202,7 +197,7 @@ function drawCell(base, inc, frac, cls = null) {
         const r = ctx.hz_think_ms(x.tc, x.phase, x.frac, x.est, kind, ctx.Math.random, cls, z);
         raw.push(r);
         const h = ctx.hz_think_cap(r, x.left);
-        out.push(Math.round(ctx.hz_pacing_tail(ctx.hz_travel_think(h), kind).think));  // popup.js rounds at the return
+        out.push(Math.round(ctx.hz_pace_think(ctx.hz_less_travel(h), kind, ctx.fen).think));  // popup.js rounds at the return
     }
     // Feeding the rail an unreachable think reports the rail itself, so the plateau's top comes from
     // hz_clock_rail rather than from a second copy of HZ_CLOCK_SHARE_MAX living here. hz_rail_cap
@@ -331,7 +326,7 @@ function walkGame(base, inc) {
         prev = z;
         const r = ctx.hz_think_ms(x.tc, x.phase, x.frac, x.est, kind, ctx.Math.random, null, z);
         raw.push(r);
-        out.push(Math.round(ctx.hz_pacing_tail(ctx.hz_travel_think(ctx.hz_think_cap(r, x.left)), kind).think));
+        out.push(Math.round(ctx.hz_pace_think(ctx.hz_less_travel(ctx.hz_think_cap(r, x.left)), kind, ctx.fen).think));
     }
     PHASE = 'm';
     return {raw, out};
