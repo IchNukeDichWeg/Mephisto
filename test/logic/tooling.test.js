@@ -1551,7 +1551,9 @@ print(json.dumps([fast, slow, a == b, a[0]]))`;
 // FLAG GUARD (3.1.342): whole games against an instant opponent, on the REAL think chain (test/flag-oracle.mjs
 // at 500 games a row). Since the oracle's lag was refit from WebSocket timings (08.12.2026) the guard's case
 // is 75-move 60+0 games: 75 moves at 30+0 cannot fit in 30 s at the measured floor whatever the guard does.
-{
+// Asynchronous: a synchronous run held this shard's event loop for up to 120 s, and on a busy machine the
+// other blocks' child processes (the G8 Python run) were cut off and failed with it.
+(async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     let src = fs.readFileSync(ROOT + '/test/flag-oracle.mjs', 'utf8');
     const rootLine = 'const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));';
@@ -1560,7 +1562,8 @@ print(json.dumps([fast, slow, a == b, a[0]]))`;
         .replace(/if \(process\.argv\[1\][\s\S]*$/, `const off = s => s.replace(/const HZ_GUARD_SHARE = [^;]+;/, 'const HZ_GUARD_SHARE = Infinity;');
 const pick = rows => Object.fromEntries(rows.map(r => [(r.thinkTc ? 'T' : 'H') + r.tc, r.flag]));
 console.log(JSON.stringify({on: pick(run(null, 'on', 60)), on75: pick(run(null, 'on', 75)), off75: pick(run(off, 'off', 75)), people: pick(run(null, 'on'))}));`);
-    const r = require('child_process').spawnSync(process.execPath, ['--input-type=module'], {input: src, encoding: 'utf8', timeout: 120000});
+    const r = await new Promise(res => require('child_process').execFile(process.execPath, ['--input-type=module'], {encoding: 'utf8', timeout: 120000},
+        (e, stdout, stderr) => res({status: e ? e.code : 0, stdout, stderr})).stdin.end(src));
     let d = null; try { d = JSON.parse((r.stdout || '').trim().split('\n').pop()); } catch (e) { /* reported below */ }
     ok('FLAGORACLE: the oracle runs to the end', r.status === 0 && d, (r.stderr || '').slice(0, 300));
     if (d) {
@@ -1574,7 +1577,7 @@ console.log(JSON.stringify({on: pick(run(null, 'on', 60)), on75: pick(run(null, 
            ['60+0', '60+1', '180+0'].every(t => d.people['H' + t] === 0 && d.people['T' + t] === 0)
            && d.people['H30+0'] < 0.03 && d.people['T30+0'] < 0.03, d.people);
     }
-}
+})();
 // ---- PANEL-LOAD-1: the panel's files load in the manifest's order and boot the panel's entry point ----
 // popup.js is split into several classic files, each its own IIFE handing its names on through `self`.
 // A file that reads another before that one has loaded throws at load, in every page; this runs the
