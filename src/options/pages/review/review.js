@@ -65,7 +65,7 @@ function rvChessVariant() {
 // A finished report keeps its own rules, whatever the dropdown says now.
 function reportVariant() { return report?.opts?.variant || 'chess'; }
 
-// Set by init() (it closes over the DOM wiring); parsePgnBox calls it when a PGN decides the type.
+// Set to rvModeSync by wireModeUi once the page is wired; parsePgnBox calls it when a PGN decides the type.
 let syncGameTypeUi = () => {};
 
 // Full home and pawn ranks, castling rights, a non-standard back rank. Tight on purpose: a
@@ -3735,6 +3735,73 @@ $('rv_charm_forget')?.addEventListener('click', async () => {
     return {sync: charmSync, ready: charmReady};
 }
 
+// which of the three reviews is on screen, and what the Game type allows of it
+function rvModeSync() {
+    const variant = String(cfg('rv_variant') || 'chess');
+    // Non-chess types force 'own' on SCREEN, never saved: saving lost the user's classifier after one
+    // variant paste. No run reads rv_mode; each mode has its own button.
+    let m = cfg('rv_mode') || 'own';
+    if (variant !== 'chess') m = 'own';
+    const sel = $('rv_mode');
+    if (sel) {
+        if (sel.value !== m) sel.value = m;
+        for (const opt of sel.options) opt.disabled = variant !== 'chess' && opt.value !== 'own';
+    }
+    const vsel = $('rv_variant');
+    if (vsel && vsel.value !== variant) vsel.value = variant;
+    // On Chess the Game type row sits in Advanced (a paste sets it); any other type puts it above the
+    // mode select it constrains, so the greyed-out modes have their reason in sight.
+    const vrow = $('rv_variant_row');
+    const home = variant === 'chess' ? $('review_adv') : $('rv_variant_slot');
+    if (vrow && home && typeof home.insertBefore === 'function' && vrow.parentElement !== home)
+        home.insertBefore(vrow, home.firstChild);
+    const wsel = $('rv_variant_which');
+    if (wsel) {
+        wsel.classList.toggle('hidden', variant !== 'variant');
+        const w = String(cfg('rv_variant_which') || 'crazyhouse');
+        if (wsel.value !== w) wsel.value = w;
+    }
+    // Fairy variants SHOW Fairy-Stockfish, never saved: saving made every later standard review run on
+    // it. startRig swaps for the run itself.
+    const esel = $('rv_engine');
+    if (esel) {
+        const shown = RV_FAIRY_ONLY.includes(rvChessVariant()) ? RV_FAIRY_ENGINE : String(cfg('rv_engine'));
+        if (esel.value !== shown) esel.value = shown;
+    }
+    const fourPc = variant === '4pc';
+    $('rv_4pc_note')?.classList.toggle('hidden', !fourPc);
+    syncBudgetFor4pc(fourPc);   // the Budget row says what a 4-player run searches
+    if (!fourPc) $('rv-4pc')?.classList.add('hidden');
+    // Run stays enabled and visible for 4pc (its row is in the `own` block, and m is 'own' for every
+    // non-chess type). Stop, Export and Fit also serve the local classifier; Analyse game is `own` only.
+    document.querySelectorAll('.rv-mode').forEach(el =>
+        el.classList.toggle('hidden', !el.dataset.mode.split(' ').includes(m)));
+    $('rv_run')?.classList.toggle('hidden', m !== 'own');
+    if (typeof syncRunAll === 'function') syncRunAll();
+    // Settings that cannot affect the selected review stand down: data-chess-only rows for non-chess
+    // types, and in 4pc everything but data-4pc rows (the Budget row).
+    document.querySelectorAll('[data-for]').forEach(el =>
+        el.classList.toggle('hidden', fourPc ? !el.hasAttribute('data-4pc')
+            : (!el.dataset.for.split(' ').includes(m)
+               || (el.hasAttribute('data-chess-only') && variant !== 'chess'))));
+}
+
+// the review mode and Game type selects
+function wireModeUi() {
+    $('rv_mode')?.addEventListener('change', () => { setCfg('rv_mode', $('rv_mode').value); rvModeSync(); });
+    $('rv_variant')?.addEventListener('change', () => {
+        setCfg('rv_variant', $('rv_variant').value);
+        note('');
+        rvModeSync();
+    });
+    $('rv_variant_which')?.addEventListener('change', () => {
+        setCfg('rv_variant_which', $('rv_variant_which').value);
+        rvModeSync();
+    });
+    syncGameTypeUi = rvModeSync;   // parsePgnBox re-syncs through this when a PGN decides the type
+    rvModeSync();
+}
+
 class ReviewPage {
     async onInit(isCurrent = () => true) {
         await MephistoConfig.ready;
@@ -3840,68 +3907,7 @@ class ReviewPage {
         bindSteppers();
         bindHumanUi();
 
-        // which of the three reviews is on screen
-        const rvModeSync = () => {
-            const variant = String(cfg('rv_variant') || 'chess');
-            // Non-chess types force 'own' on SCREEN, never saved: saving lost the user's classifier after one
-            // variant paste. No run reads rv_mode; each mode has its own button.
-            let m = cfg('rv_mode') || 'own';
-            if (variant !== 'chess') m = 'own';
-            const sel = $('rv_mode');
-            if (sel) {
-                if (sel.value !== m) sel.value = m;
-                for (const opt of sel.options) opt.disabled = variant !== 'chess' && opt.value !== 'own';
-            }
-            const vsel = $('rv_variant');
-            if (vsel && vsel.value !== variant) vsel.value = variant;
-            // On Chess the Game type row sits in Advanced (a paste sets it); any other type puts it above the
-            // mode select it constrains, so the greyed-out modes have their reason in sight.
-            const vrow = $('rv_variant_row');
-            const home = variant === 'chess' ? $('review_adv') : $('rv_variant_slot');
-            if (vrow && home && typeof home.insertBefore === 'function' && vrow.parentElement !== home)
-                home.insertBefore(vrow, home.firstChild);
-            const wsel = $('rv_variant_which');
-            if (wsel) {
-                wsel.classList.toggle('hidden', variant !== 'variant');
-                const w = String(cfg('rv_variant_which') || 'crazyhouse');
-                if (wsel.value !== w) wsel.value = w;
-            }
-            // Fairy variants SHOW Fairy-Stockfish, never saved: saving made every later standard review run on
-            // it. startRig swaps for the run itself.
-            const esel = $('rv_engine');
-            if (esel) {
-                const shown = RV_FAIRY_ONLY.includes(rvChessVariant()) ? RV_FAIRY_ENGINE : String(cfg('rv_engine'));
-                if (esel.value !== shown) esel.value = shown;
-            }
-            const fourPc = variant === '4pc';
-            $('rv_4pc_note')?.classList.toggle('hidden', !fourPc);
-            syncBudgetFor4pc(fourPc);   // the Budget row says what a 4-player run searches
-            if (!fourPc) $('rv-4pc')?.classList.add('hidden');
-            // Run stays enabled and visible for 4pc (its row is in the `own` block, and m is 'own' for every
-            // non-chess type). Stop, Export and Fit also serve the local classifier; Analyse game is `own` only.
-            document.querySelectorAll('.rv-mode').forEach(el =>
-                el.classList.toggle('hidden', !el.dataset.mode.split(' ').includes(m)));
-            $('rv_run')?.classList.toggle('hidden', m !== 'own');
-            if (typeof syncRunAll === 'function') syncRunAll();
-            // Settings that cannot affect the selected review stand down: data-chess-only rows for non-chess
-            // types, and in 4pc everything but data-4pc rows (the Budget row).
-            document.querySelectorAll('[data-for]').forEach(el =>
-                el.classList.toggle('hidden', fourPc ? !el.hasAttribute('data-4pc')
-                    : (!el.dataset.for.split(' ').includes(m)
-                       || (el.hasAttribute('data-chess-only') && variant !== 'chess'))));
-        };
-        $('rv_mode')?.addEventListener('change', () => { setCfg('rv_mode', $('rv_mode').value); rvModeSync(); });
-        $('rv_variant')?.addEventListener('change', () => {
-            setCfg('rv_variant', $('rv_variant').value);
-            note('');
-            rvModeSync();
-        });
-        $('rv_variant_which')?.addEventListener('change', () => {
-            setCfg('rv_variant_which', $('rv_variant_which').value);
-            rvModeSync();
-        });
-        syncGameTypeUi = rvModeSync;   // parsePgnBox re-syncs through this when a PGN decides the type
-        rvModeSync();
+        wireModeUi();
 
         // built from EE_TIERS, so a label never claims an unrun budget or an unmeasured match %
         const tierSel = $('rv_ee_tier');

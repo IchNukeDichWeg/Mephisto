@@ -811,10 +811,9 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const a = rv.indexOf('const rvModeSync = () => {'), b = rv.indexOf('const fourPc = variant === \'4pc\';', a);
-    const body = rv.slice(a, b);
-    const m = /const esel = \$\('rv_engine'\);[\s\S]*?\n            \}\n/.exec(body);
-    ok('rvModeSync never writes rv_engine', !/setCfg\('rv_engine'/.test(body), body.length);
+    const body = declSrc(rv, 'rvModeSync');
+    const m = /const esel = \$\('rv_engine'\);[\s\S]*?\n    \}\n/.exec(body);
+    ok('rvModeSync never writes rv_engine', /const fourPc = variant === '4pc';/.test(body) && !/setCfg\('rv_engine'/.test(body), body.length);
     if (m) {
         const sel = {value: 'stockfish-native'};
         let variant = 'crazyhouse';
@@ -981,8 +980,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const fnOf = (name) => declSrc(rj, name) + '\n';
-    const ms = rj.indexOf('        const rvModeSync = () => {'), me = rj.indexOf('\n        };\n', ms) + 11;
-    const is = rj.indexOf('        updateEngineOptions();\n', me), ie = rj.indexOf('        syncLimitUi();', is);
+    const is = rj.indexOf('        updateEngineOptions();\n', rj.indexOf('class ReviewPage {')), ie = rj.indexOf('        syncLimitUi();', is);
     // a select that behaves like the real one: a value it has no option for leaves it on ''
     const sel = {opts: [], _v: '', listeners: 0, innerHTML: '', classList: {toggle() {}}, addEventListener() { sel.listeners++; },
         get options() { return sel.opts; }, get value() { return sel._v; }, set value(v) { sel._v = sel.opts.some(o => o.value === v) ? v : ''; }};
@@ -995,7 +993,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         $: (id) => (id === 'rv_engine' ? sel : null), document: {querySelectorAll: () => []},
         RV_FAIRY_ONLY: ['crazyhouse', '3check'], RV_FAIRY_ENGINE: 'fairy-stockfish-14-nnue', syncLimitUi() {}, syncBudgetFor4pc() {}, nativeHostAvailable: async () => true});
     vm.runInContext(fnOf('rvChessVariant') + fnOf('updateEngineOptions')
-        + rj.slice(ms, me) + '\n        rvModeSync();\n' + rj.slice(is, ie), c);
+        + declSrc(rj, 'rvModeSync') + '\nrvModeSync();\n' + rj.slice(is, ie), c);
     ok('REVIEW-4: with crazyhouse saved, a fresh page shows Fairy-Stockfish in Review with', sel.value === 'fairy-stockfish-14-nnue', sel.value);
     ok('...and the stored engine is not overwritten', store.rv_engine === 'sf19-native' && !writes.includes('rv_engine'), [store.rv_engine, writes]);
     vm.runInContext("nativeAvailable = {'sf19-native': true}; updateEngineOptions();", c);   // the host probe lands
@@ -1230,11 +1228,10 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const shown = (id) => { const e = $(id); return !!e && !e.classList.contains('hidden')
         && blocks.every(b => !(b.at <= e.at && e.at < b.end) || !b.classList.contains('hidden')); };
     const store = {rv_variant: '4pc', rv_mode: 'own', rv_engine: 'sf19'};
-    const ms = rj.indexOf('        const rvModeSync = () => {'), me = rj.indexOf('\n        };\n', ms) + 11;
     const c = vm.createContext({String, cfg: (k) => store[k], setCfg: (k, v) => { store[k] = v; }, $,
         document: {querySelectorAll: (q) => q === '.rv-mode' ? blocks.filter(b => b.dataset.mode) : blocks.filter(b => b.dataset.for)},
         RV_FAIRY_ONLY: [], RV_FAIRY_ENGINE: 'fairy', rvChessVariant: () => 'chess', syncBudgetFor4pc() {}});
-    vm.runInContext(rj.slice(ms, me) + '\n        rvModeSync();\n', c);
+    vm.runInContext(declSrc(rj, 'rvModeSync') + '\nrvModeSync();\n', c);
     ok('REVIEWA-1: 4-player shows the Analyse and Stop buttons', shown('rv_run') && shown('rv_stop'), [shown('rv_run'), shown('rv_stop')]);
     ok('REVIEWA-1: ...and the Budget row run4pcReview reads its movetime from', shown('rv_limit_kind') && shown('rv_limit_num'));
     ok('REVIEWA-1: ...but not the two-player settings (engine, CPU use, human model)',
@@ -1274,11 +1271,10 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const shown = (id) => { const e = $(id); return !!e && !e.classList.contains('hidden')
         && blocks.every(b => !(b.at <= e.at && e.at < b.end) || !b.classList.contains('hidden')); };
     const store = {rv_variant: 'chess', rv_mode: 'local', rv_engine: 'sf19'};
-    const ms = rj.indexOf('        const rvModeSync = () => {'), me = rj.indexOf('\n        };\n', ms) + 11;
     const c = vm.createContext({String, cfg: (k) => store[k], setCfg: (k, v) => { store[k] = v; }, $,
         document: {querySelectorAll: (q) => q === '.rv-mode' ? blocks.filter(b => b.dataset.mode) : blocks.filter(b => b.dataset.for)},
         RV_FAIRY_ONLY: [], RV_FAIRY_ENGINE: 'fairy', rvChessVariant: () => 'chess', syncBudgetFor4pc() {}});
-    vm.runInContext(rj.slice(ms, me) + '\n        rvModeSync();\n', c);
+    vm.runInContext(declSrc(rj, 'rvModeSync') + '\nrvModeSync();\n', c);
     ok('REVIEWA-2: Review with the classifier shows Stop beside its own run button', shown('rv_stop') && shown('rv_ee_run'), [shown('rv_stop'), shown('rv_ee_run')]);
     ok('REVIEWA-2: ...but not Analyse game, which starts a different review', !shown('rv_run'));
     ok('REVIEWA-2: ...and Export and Fit, which the classifier report enables, are reachable', shown('rv_export') && shown('rv_fit'));
@@ -1464,11 +1460,10 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const shown = (id) => { const e = $(id); return !!e && !e.classList.contains('hidden')
         && blocks.every(b => !(b.at <= e.at && e.at < b.end) || !b.classList.contains('hidden')); };
     const store = {rv_variant: 'chess960', rv_mode: 'local', rv_engine: 'sf19'};
-    const ms = rj.indexOf('        const rvModeSync = () => {'), me = rj.indexOf('\n        };\n', ms) + 11;
     const c = vm.createContext({String, cfg: (k) => store[k], setCfg: (k, v) => { store[k] = v; }, $,
         document: {querySelectorAll: (q) => q === '.rv-mode' ? blocks.filter(b => b.dataset.mode) : blocks.filter(b => b.dataset.for)},
         RV_FAIRY_ONLY: [], RV_FAIRY_ENGINE: 'fairy', rvChessVariant: () => 'chess', syncBudgetFor4pc() {}});
-    vm.runInContext(rj.slice(ms, me) + '\n        rvModeSync();\n', c);
+    vm.runInContext(declSrc(rj, 'rvModeSync') + '\nrvModeSync();\n', c);
     ok('REVIEWA-8: a Chess960 game shows Mephisto\'s engine (the classifier is chess-only)',
        $('rv_mode').value === 'own' && shown('rv_run') && !shown('rv_ee_run'), [$('rv_mode').value, shown('rv_run'), shown('rv_ee_run')]);
     ok('REVIEWA-8: ...without overwriting the saved choice', store.rv_mode === 'local', store.rv_mode);
@@ -4032,7 +4027,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('REVIEW-ADV: the block is the Settings pages\' own, wired by their code', /<div class="set-adv" data-adv="review">/.test(html)
        && /import \{SettingsPage\} from "\.\.\/\.\.\/util\/SettingsPage\.js";/.test(rj) && /SettingsPage\.prototype\.wireAdvanced\.call\(null\);/.test(rj));
     // the real rvModeSync moves the Game type row: Advanced on Chess, on the page for any other type
-    const ms = rj.indexOf('        const rvModeSync = () => {'), me = rj.indexOf('\n        };\n', ms) + 11;
     const mk = (id) => ({id, kids: [], parentElement: null, classList: {toggle() {}, add() {}}, firstChild: null,
         insertBefore(el) { if (el.parentElement) el.parentElement.kids = el.parentElement.kids.filter(k => k !== el); this.kids.unshift(el); el.parentElement = this; }});
     const els = {rv_variant_row: mk('row'), review_adv: mk('adv'), rv_variant_slot: mk('slot')};
@@ -4040,7 +4034,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const store = {rv_variant: 'chess960', rv_mode: 'own', rv_engine: 'x'};
     const c = vm.createContext({String, cfg: (k) => store[k], setCfg() {}, $: (id) => els[id] || null, document: {querySelectorAll: () => []},
         RV_FAIRY_ONLY: [], RV_FAIRY_ENGINE: 'f', rvChessVariant: () => 'chess', syncBudgetFor4pc() {}});
-    vm.runInContext(rj.slice(ms, me) + '\n        rvModeSync();\n', c);
+    vm.runInContext(declSrc(rj, 'rvModeSync') + '\nrvModeSync();\n', c);
     const on960 = els.rv_variant_row.parentElement.id;
     store.rv_variant = 'chess'; vm.runInContext('rvModeSync()', c);
     ok('REVIEW-ADV: Chess960 puts the Game type row on the page, back on Chess it returns to Advanced',
@@ -6137,8 +6131,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const fnOf = (name) => declSrc(rj, name) + '\n';
-    const ms = rj.indexOf('        const rvModeSync = () => {'), me = rj.indexOf('\n        };\n', ms) + 11;
-    const is = rj.indexOf('        updateEngineOptions();\n', me), ie = rj.indexOf('        syncLimitUi();', is);
+    const is = rj.indexOf('        updateEngineOptions();\n', rj.indexOf('class ReviewPage {')), ie = rj.indexOf('        syncLimitUi();', is);
     // like the real select: assigning a value picks a matching option even when it is disabled
     const sel = {opts: [], _v: '', classList: {toggle() {}}, addEventListener() {},
         get options() { return sel.opts; }, get value() { return sel._v; }, set value(v) { sel._v = sel.opts.some(o => o.value === v) ? v : ''; }};
@@ -6150,7 +6143,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         nativeAvailable: null, esc: (s) => s, tr: (k, d) => d, cfg: (k) => store[k], setCfg: (k, v) => { store[k] = v; },
         $: (id) => (id === 'rv_engine' ? sel : null), document: {querySelectorAll: () => []},
         RV_FAIRY_ONLY: ['crazyhouse', '3check'], RV_FAIRY_ENGINE: 'fairy-stockfish-14-nnue', syncLimitUi() {}, syncBudgetFor4pc() {}});
-    vm.runInContext(fnOf('rvChessVariant') + fnOf('updateEngineOptions') + rj.slice(ms, me) + '\n        rvModeSync();\n' + rj.slice(is, ie), c);
+    vm.runInContext(fnOf('rvChessVariant') + fnOf('updateEngineOptions') + declSrc(rj, 'rvModeSync') + '\nrvModeSync();\n' + rj.slice(is, ie), c);
     vm.runInContext("nativeAvailable = {'sf19-native': false}; updateEngineOptions();", c);   // the probe finds the host gone
     ok('REVIEW2-RARE-9: the probe replaces a stored engine whose host is gone while crazyhouse shows Fairy-Stockfish',
        store.rv_engine === 'sf18' && sel.value === 'fairy-stockfish-14-nnue', [store.rv_engine, sel.value]);
