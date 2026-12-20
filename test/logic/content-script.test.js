@@ -1768,7 +1768,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const src = declSrc(cs, 'handleExtensionMessage');
+    const src = declSrc(cs, 'handleExtensionMessage'), helpers = ['answerPositionPoll', 'playAutomove', 'adoptPanelConfig', 'setPanelStyle'].map(n => declSrc(cs, n)).join('\n');
     // the real handler, every free name it reaches resolved through one scope: explicit state below,
     // any other non-global name a no-op that returns a settled promise (the click simulators chain .catch/.finally)
     const vars = {moving: false, movingSince: 0, movingSpeculative: false, config: null, location: {pathname: '/game/1', href: ''},
@@ -1779,7 +1779,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         get: (t, k) => (k in t) ? t[k] : (k === Symbol.unscopables ? undefined : () => Promise.resolve()),
         set: (t, k, v) => { t[k] = v; return true; }});
     let handle = null;
-    try { handle = new Function('scope', 'with (scope) { return (' + src + '); }')(scope); } catch (e) { console.log('     ' + e.message); }
+    try { handle = new Function('scope', 'with (scope) { ' + helpers + '\nreturn (' + src + '); }')(scope); } catch (e) { console.log('     ' + e.message); }
     const panel = {autoplay: true, background_play: true, move_time: 400, move_variance: 400, think_time: 0, think_variance: 0};
     try {
         handle({pushConfig: true, config: panel}, null, () => {});   // send_to_active_tab in-page: same object, same realm
@@ -2617,9 +2617,10 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const half = ['halfClicked', 'fromClickInFlight', 'leftSelected', 'HISTORY_HOLD_MS', 'chesscomViewingHistory'].map(n => declSrc(s, n)).join('\n') + '\n';
-    // the real pushConfig branch of handle(), and the real line that applies one move's timing
-    const pa = s.indexOf('} else if (response.pushConfig) {'), pb = s.indexOf('} else if (response.drawHint) {', pa);
-    const pushBody = s.slice(s.indexOf('{', pa) + 1, pb);
+    // the real pushConfig handling, and the real line that applies one move's timing
+    // the branch hands the message to adoptPanelConfig: the real function, called the same way
+    const pushBody = /\} else if \(response\.pushConfig\) \{\n\s*adoptPanelConfig\(response\);\n\s*\} else if/.test(s)
+        ? declSrc(s, 'adoptPanelConfig') + '\nadoptPanelConfig(response);' : 'throw new Error("pushConfig branch changed");';
     const timingLine = (s.match(/^\s*moveTiming = response\.timing \|\| null;\n\s*if \(moveTiming\) Object\.assign\(config, moveTiming\);$/m) || [''])[0];
     const c = vm.createContext({console: {log() {}, warn() {}}, setTimeout, Promise, Date, Math, inputs: [], dragMs: [],
         DOMRect: function (x, y, w, h) { Object.assign(this, {x, y, width: w, height: h}); }});
@@ -2655,7 +2656,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         return c.inputs.join(',');
     };
     (async () => {
-        ok('CONTENT2-1 (3.1.335): the slices were found', !!timingLine && pa > 0 && pb > pa, [!!timingLine, pa, pb]);
+        ok('CONTENT2-1 (3.1.335): the slices were found', !!timingLine && !pushBody.startsWith('throw'), [!!timingLine, pushBody.slice(0, 40)]);
         const plenty = await play(300, 300), budget = await play(300, 233), trouble = await play(300, 200), low = await play(200, 200);
         ok('CONTENT2-1 (3.1.335): Move Time 300 with Drag Pieces on drags with clock to spare', plenty === 'drag', plenty);
         ok('CONTENT2-1 (3.1.335): ...and still drags when the clock paces this move to 233 ms', budget === 'drag', budget);
@@ -4279,8 +4280,9 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const pa = s.indexOf('} else if (response.pushConfig) {'), pb = s.indexOf('} else if (response.drawHint) {', pa);
-    const pushBody = s.slice(s.indexOf('{', pa) + 1, pb);
+    // the branch hands the message to adoptPanelConfig: the real function, called the same way
+    const pushBody = /\} else if \(response\.pushConfig\) \{\n\s*adoptPanelConfig\(response\);\n\s*\} else if/.test(s)
+        ? declSrc(s, 'adoptPanelConfig') + '\nadoptPanelConfig(response);' : 'throw new Error("pushConfig branch changed");';
     const timing = (s.match(/^\s*moveTiming = response\.timing \|\| null;\n\s*if \(moveTiming\) Object\.assign\(config, moveTiming\);$/m) || [''])[0];
     const c = vm.createContext({});
     vm.runInContext(`var config = null, moving = false, moveTiming = null, lastPushKey = null, lastDisplayKey = null, deferredWhileHidden = false, resumePush = false;
@@ -4409,9 +4411,9 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('CONTENT1-VIS-10: one wider than the window stops at the left edge', apply(mk(300, 1100)) === '0px');
     ok('CONTENT1-VIS-10: a panel that fits, one mid-drag or minimized, and a right-anchored one are left alone',
        apply(mk(100, 454)) === '100px' && apply(mk(1200, 454, {pe: 'none'})) === '1200px' && apply(mk(0, 454, {right: '0px'})) === '0px');
-    // the panelStyle branch of the message handler, real source
-    const a = cs.indexOf('} else if (response.panelStyle) {'), e = cs.indexOf('} else if (response.panelStyleRead) {', a);
-    const branch = cs.slice(cs.indexOf('{', a) + 1, e);
+    // the panelStyle branch of the message handler: it hands the style to setPanelStyle, real source
+    const branch = /\} else if \(response\.panelStyle\) \{\n\s*setPanelStyle\(response\.panelStyle\);\n\s*\} else if/.test(cs)
+        ? declSrc(cs, 'setPanelStyle') + '\nsetPanelStyle(response.panelStyle);' : 'throw new Error("panelStyle branch changed");';
     const dock = (from, to) => {
         c.panelDock = from;
         const w = mk(0, 454, {right: '0px'});
@@ -6466,7 +6468,7 @@ function panelDragRig(opts = {}) {
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const src = declSrc(cs, 'handleExtensionMessage');
+    const src = declSrc(cs, 'handleExtensionMessage'), helpers = ['answerPositionPoll', 'playAutomove', 'adoptPanelConfig', 'setPanelStyle'].map(n => declSrc(cs, n)).join('\n');
     const route = (msg) => {
         const calls = [];
         const vars = {moving: false, movingSince: 0, movingSpeculative: false, config: {autoplay: true, background_play: true},
@@ -6478,7 +6480,7 @@ function panelDragRig(opts = {}) {
         const scope = new Proxy(vars, {has: (t, k) => (k in t) || !(k in globalThis),
             get: (t, k) => (k in t) ? t[k] : (k === Symbol.unscopables ? undefined : () => Promise.resolve()),
             set: (t, k, v) => { t[k] = v; return true; }});
-        const handle = new Function('scope', 'with (scope) { return (' + src + '); }')(scope);
+        const handle = new Function('scope', 'with (scope) { ' + helpers + '\nreturn (' + src + '); }')(scope);
         handle({automove: true, ...msg}, null, () => {});
         return calls;
     };
@@ -6537,14 +6539,14 @@ function panelDragRig(opts = {}) {
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const src = declSrc(cs, 'handleExtensionMessage');
+    const src = declSrc(cs, 'handleExtensionMessage'), helpers = ['answerPositionPoll', 'playAutomove', 'adoptPanelConfig', 'setPanelStyle'].map(n => declSrc(cs, n)).join('\n');
     const run = (deferred, bg) => {
         const vars = {moving: false, moveTiming: null, deferredWhileHidden: deferred, resumePush: false, lastPushKey: 'k', lastDisplayKey: 'k',
             config: null, pushes: 0, schedulePush() { vars.pushes++; }, console: {log() {}, warn() {}}};
         const scope = new Proxy(vars, {has: (t, k) => (k in t) || !(k in globalThis),
             get: (t, k) => (k in t) ? t[k] : (k === Symbol.unscopables ? undefined : () => undefined),
             set: (t, k, v) => { t[k] = v; return true; }});
-        new Function('scope', 'with (scope) { return (' + src + '); }')(scope)({pushConfig: true, config: {background_play: bg, move_time: 100}}, null, () => {});
+        new Function('scope', 'with (scope) { ' + helpers + '\nreturn (' + src + '); }')(scope)({pushConfig: true, config: {background_play: bg, move_time: 100}}, null, () => {});
         return {deferred: vars.deferredWhileHidden, resume: vars.resumePush, pushes: vars.pushes};
     };
     const on = run(true, true), off = run(true, false), none = run(false, true);

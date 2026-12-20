@@ -179,6 +179,159 @@ const bootContentScript = () => {
 if (document.readyState === 'complete') setTimeout(bootContentScript, 0);
 else window.addEventListener('load', bootContentScript);
 
+// A panel poll for the position. ALWAYS answered, so the popup's in-flight poll guard clears; while
+// moving or unconfigured the DOM is transient, so the answer is 'no' and the next push or poll picks it up.
+function answerPositionPoll() {
+    let res = 'no', orient;
+    if (!moving && config) {
+        res = tryScrapePosition();
+        orient = getOrientation();
+    }
+    try {
+        sendToPanel({ dom: res, orient, mine: playerColor(), clocks: scrapeClocks(), fenresponse: true,
+                      puzzlePage: isPuzzlePage(), fourPCPage: is4PC(),
+                      oppRating: config?.engine === 'maia2' ? opponentRating() : null });
+    } catch (e) { /* orphaned content script */ }
+}
+
+// An automove from the panel: the checks a move must pass at arrival, then the clicks, by the message's shape.
+function playAutomove(response) {
+    // Manual Mode moves (your keypress) are allowed with Autoplay off. Ungated trace for 4PC.
+    const alog = response.fourpc ? bgLogAlways : bgLog;
+    alog('automove received', {move: response.move, pv: response.pv, premoves: response.premoves,
+        autoplay: config.autoplay, background_play: config.background_play, moving,
+        visible: document.visibilityState, focused: document.hasFocus()});
+    // the content script's own config copy can disagree with the panel's: trace only
+    if (!config.autoplay && !response.manual) { alog('DROPPED: autoplay is off'); return; }
+    // Don't click while the tab is backgrounded (an easy anomaly to flag): hold the move and
+    // re-push when the tab is active again. Opt out with background_play. DevTools on the tab
+    // counts as inactive.
+    if (!config.background_play && !tabActive()) {
+        alog('DEFERRED: tab inactive and Background Play is off');
+        deferredWhileHidden = true;
+        return;
+    }
+    // The board must still be the analysed position, or the move is dropped and the board
+    // re-scraped. 4PC skips this 8x8 comparison: its lane re-analyses whatever is on the board.
+    // pendingForPush is kept for the second check after the think delay.
+    pendingForPush = response.forPush || null;
+    pendingManual = !!response.manual;
+    // An earlier attempt at this promotion left the site's picker open (its piece click was lost: a
+    // debugger click that timed out, measured on chess.com puzzles). The board then shows the pawn on the
+    // last rank, so the check below dropped every retry and the puzzle stalled for good. Only the piece
+    // is chosen now.
+    if (!response.fourpc && !response.pv && !response.premoves && openPickerFor(response.move, response.forPush)) {
+        alog('PROMOTION: the picker is still open, choosing the piece only', {move: response.move});
+        lastAimed = `${response.move}->PICKER ONLY (left open by an earlier attempt)`;
+        const gen = beginMoving(0, false);
+        simulatePromotionClicks(response.move[4])
+            .then(() => new Promise(r => setTimeout(r, PICKER_RECHECK_MS)))
+            .then(() => {
+                // the click did not take: ask again, as a resume so the popup's dedupe lets it through
+                if (openPickerFor(response.move, response.forPush)) repushAsResume();
+            })
+            .catch(e => {
+                console.warn('Mephisto: promotion pick failed:', e);
+                // a click Chrome refuses is asked again only slowly; the panel shows the reason
+                if (!e?.clickRefused) repushAsResume(); else repushAfterRefusal();
+            })
+            .finally(() => endMoving(gen));
+        return;
+    }
+    if (!response.fourpc && !boardStillMatchesAnalysis(response.forPush)) {
+        dropMove({key: 'panel.msg.board_moved_on', text: 'The board moved on while it was thinking: re-analysing.'},
+            'DROPPED: board no longer matches the analysed position');
+        mismatchAborts++;
+        console.warn(`Mephisto: board changed since the analysed position -- move dropped, re-scraping (${mismatchAborts} so far)`);
+        // a resume, so the popup's own dedupe does not swallow the (often identical) re-push
+        repushAsResume(pushWhenSettled);
+        return;
+    }
+    // the think/move timing the popup read fresh for this move, so slider changes apply at once
+    moveTiming = response.timing || null;
+    if (moveTiming) Object.assign(config, moveTiming);
+    const gen = beginMoving(response.think, response.verify === false);
+    // A rejected click escapes the sync try below: re-push as a resume, as the mismatch abort does.
+    const failed = (e) => {
+        console.warn('Mephisto: automove failed:', e);
+        // a click Chrome refuses is asked again only slowly; the panel shows the reason
+        if (e?.clickRefused) { repushAfterRefusal(); return; }
+        repushAsResume();
+    };
+    try {
+        // Dispatch on the SHAPE of the message, never on our own config copy: the two copies can
+        // disagree, and the wrong reader then silently skipped the move.
+        if (response.fourpc && !is4PCGame()) {
+            dropMove({key: 'panel.msg.fourpc_not_playable',
+                text: 'This four-player board is not playable: open a game or the analysis board.'},
+                'DROPPED: 4PC move outside a game url', {path: location.pathname});
+            endMoving();
+        } else if (response.fourpc) {
+            // first, on an explicit flag: 4PC must never be reached by shape inference
+            simulateMove4PC(response.move, response.think ?? null, gen).catch(failed).finally(() => endMoving(gen));
+        } else if (response.pv?.length === 1 && response.verify) {
+            // Puzzle Mode's one move on our turn: verified like any move (retries, then a resume re-push,
+            // which also lifts the panel's "already moved from this position"). Unverified, one lost click
+            // left the puzzle sitting for good whenever the move came from the engine.
+            simulateMoveVerified(response.pv[0], response.deselect, true, null, 2, null, gen)
+                .catch(failed).finally(() => endMoving(gen));
+        } else if (response.pv) {
+            simulatePvMoves(response.pv, gen).catch(failed).finally(() => endMoving(gen));
+        } else if (response.premoves) {
+            simulatePremoveSequence(response.premoves, gen).catch(failed).finally(() => endMoving(gen));
+        } else if (response.move) {
+            simulateMoveVerified(response.move, response.deselect, response.verify, response.think ?? null,
+                                 2, null, gen)
+                .catch(failed).finally(() => endMoving(gen));
+        } else {
+            endMoving();
+            console.warn('Mephisto: automove with no move to play -- ignored');
+        }
+    } catch (e) {
+        endMoving(); // a sync throw (e.g. board vanished) must not leave `moving` stuck true
+        console.warn('Mephisto: automove failed:', e);
+    }
+}
+
+// The panel's settings arrive (on open, and after every change).
+function adoptPanelConfig(response) {
+    // A COPY: in-page, `response.config` IS the panel's own object, and the automove's
+    // Object.assign(config, response.timing) would write one move's timing into the panel's settings.
+    config = {...response.config};
+    // the Move Time setting; config.move_time is overwritten per automove with the paced value
+    config.move_time_setting = config.move_time;
+    // A push during a move (a quick setting, an adopted Maia rating) carries the raw settings: the
+    // clicks still to come keep this move's paced timing, or a scramble's capped travel went back
+    // to the full Move Time.
+    if (moving && moveTiming) Object.assign(config, moveTiming);
+    applyHideOpponent(!!config.hide_opponent); // follows the setting on every config push
+    syncUserArrowWatch();                      // Evals on Your Arrows, likewise
+    maybeCheckStreamer();   // opt-in; one lookup per opponent, skipped entirely when off
+    // config in hand = we can scrape; sync the panel now, not on the next mutation or poll
+    startPositionObserver();
+    lastPushKey = lastDisplayKey = null; // config may change how we scrape (variant) -> never dedupe across configs
+    // A move held because the tab was away is released by switching Background Play on as well: only a
+    // return to the tab released it, so a tab left hidden sat on its turn. A resume, past the panel's dedupe.
+    if (deferredWhileHidden && config.background_play) { deferredWhileHidden = false; resumePush = true; }
+    schedulePush();
+}
+
+// the panel's own Opacity / Dock rows, stored per site (see saveOverlayBox)
+function setPanelStyle(st) {
+    if (Number.isFinite(st.opacity)) panelOpacity = Math.max(40, Math.min(100, st.opacity));
+    const wasDock = panelDock;
+    if (['free', 'left', 'right'].includes(st.dock)) panelDock = st.dock;
+    const wrap = overlayEl(PANEL_OVERLAY_ID);
+    // Right to Free kept the dock's `right: 0`, so the "free" panel went on following the right
+    // edge on every window resize (until a drag, or a reload, which restores it by its left).
+    if (wrap && panelDock === 'free' && wasDock !== 'free') {
+        wrap.style.left = `${Math.round(wrap.getBoundingClientRect().left)}px`;
+        wrap.style.right = 'auto';
+    }
+    applyPanelStyle();
+    if (wrap) saveOverlayBox(wrap);
+}
+
 function handleExtensionMessage(response, sender, sendResponse) {
     if (response.toggleOverlay) return void toggleOverlay();
     // sent to every tab when the user switches to toolbar-popup mode
@@ -202,21 +355,7 @@ function handleExtensionMessage(response, sender, sendResponse) {
         sendResponse({site: site || '', path: location.pathname, content});
         return;
     }
-    if (response.queryfen) {
-        // ALWAYS answer, so the popup's in-flight poll guard clears; while moving or unconfigured the
-        // DOM is transient, so answer 'no' and let the next push or poll pick up the position.
-        let res = 'no', orient;
-        if (!moving && config) {
-            res = tryScrapePosition();
-            orient = getOrientation();
-        }
-        try {
-            sendToPanel({ dom: res, orient, mine: playerColor(), clocks: scrapeClocks(), fenresponse: true,
-                          puzzlePage: isPuzzlePage(), fourPCPage: is4PC(),
-                          oppRating: config?.engine === 'maia2' ? opponentRating() : null });
-        } catch (e) { /* orphaned content script */ }
-        return;
-    }
+    if (response.queryfen) return void answerPositionPoll();
     if (moving) {
         // Break a stale latch here rather than on a timer that may be throttled, but only once this
         // move's own budget has elapsed, so a long humanize think is never cut off.
@@ -236,121 +375,9 @@ function handleExtensionMessage(response, sender, sendResponse) {
         // Anything else (arrows, eval bar) falls through: the guard only stops overlapping click sessions.
     }
     if (response.automove) {
-        // Manual Mode moves (your keypress) are allowed with Autoplay off. Ungated trace for 4PC.
-        const alog = response.fourpc ? bgLogAlways : bgLog;
-        alog('automove received', {move: response.move, pv: response.pv, premoves: response.premoves,
-            autoplay: config.autoplay, background_play: config.background_play, moving,
-            visible: document.visibilityState, focused: document.hasFocus()});
-        // the content script's own config copy can disagree with the panel's: trace only
-        if (!config.autoplay && !response.manual) { alog('DROPPED: autoplay is off'); return; }
-        // Don't click while the tab is backgrounded (an easy anomaly to flag): hold the move and
-        // re-push when the tab is active again. Opt out with background_play. DevTools on the tab
-        // counts as inactive.
-        if (!config.background_play && !tabActive()) {
-            alog('DEFERRED: tab inactive and Background Play is off');
-            deferredWhileHidden = true;
-            return;
-        }
-        // The board must still be the analysed position, or the move is dropped and the board
-        // re-scraped. 4PC skips this 8x8 comparison: its lane re-analyses whatever is on the board.
-        // pendingForPush is kept for the second check after the think delay.
-        pendingForPush = response.forPush || null;
-        pendingManual = !!response.manual;
-        // An earlier attempt at this promotion left the site's picker open (its piece click was lost: a
-        // debugger click that timed out, measured on chess.com puzzles). The board then shows the pawn on the
-        // last rank, so the check below dropped every retry and the puzzle stalled for good. Only the piece
-        // is chosen now.
-        if (!response.fourpc && !response.pv && !response.premoves && openPickerFor(response.move, response.forPush)) {
-            alog('PROMOTION: the picker is still open, choosing the piece only', {move: response.move});
-            lastAimed = `${response.move}->PICKER ONLY (left open by an earlier attempt)`;
-            const gen = beginMoving(0, false);
-            simulatePromotionClicks(response.move[4])
-                .then(() => new Promise(r => setTimeout(r, PICKER_RECHECK_MS)))
-                .then(() => {
-                    // the click did not take: ask again, as a resume so the popup's dedupe lets it through
-                    if (openPickerFor(response.move, response.forPush)) repushAsResume();
-                })
-                .catch(e => {
-                    console.warn('Mephisto: promotion pick failed:', e);
-                    // a click Chrome refuses is asked again only slowly; the panel shows the reason
-                    if (!e?.clickRefused) repushAsResume(); else repushAfterRefusal();
-                })
-                .finally(() => endMoving(gen));
-            return;
-        }
-        if (!response.fourpc && !boardStillMatchesAnalysis(response.forPush)) {
-            dropMove({key: 'panel.msg.board_moved_on', text: 'The board moved on while it was thinking: re-analysing.'},
-                'DROPPED: board no longer matches the analysed position');
-            mismatchAborts++;
-            console.warn(`Mephisto: board changed since the analysed position -- move dropped, re-scraping (${mismatchAborts} so far)`);
-            // a resume, so the popup's own dedupe does not swallow the (often identical) re-push
-            repushAsResume(pushWhenSettled);
-            return;
-        }
-        // the think/move timing the popup read fresh for this move, so slider changes apply at once
-        moveTiming = response.timing || null;
-        if (moveTiming) Object.assign(config, moveTiming);
-        const gen = beginMoving(response.think, response.verify === false);
-        // A rejected click escapes the sync try below: re-push as a resume, as the mismatch abort does.
-        const failed = (e) => {
-            console.warn('Mephisto: automove failed:', e);
-            // a click Chrome refuses is asked again only slowly; the panel shows the reason
-            if (e?.clickRefused) { repushAfterRefusal(); return; }
-            repushAsResume();
-        };
-        try {
-            // Dispatch on the SHAPE of the message, never on our own config copy: the two copies can
-            // disagree, and the wrong reader then silently skipped the move.
-            if (response.fourpc && !is4PCGame()) {
-                dropMove({key: 'panel.msg.fourpc_not_playable',
-                    text: 'This four-player board is not playable: open a game or the analysis board.'},
-                    'DROPPED: 4PC move outside a game url', {path: location.pathname});
-                endMoving();
-            } else if (response.fourpc) {
-                // first, on an explicit flag: 4PC must never be reached by shape inference
-                simulateMove4PC(response.move, response.think ?? null, gen).catch(failed).finally(() => endMoving(gen));
-            } else if (response.pv?.length === 1 && response.verify) {
-                // Puzzle Mode's one move on our turn: verified like any move (retries, then a resume re-push,
-                // which also lifts the panel's "already moved from this position"). Unverified, one lost click
-                // left the puzzle sitting for good whenever the move came from the engine.
-                simulateMoveVerified(response.pv[0], response.deselect, true, null, 2, null, gen)
-                    .catch(failed).finally(() => endMoving(gen));
-            } else if (response.pv) {
-                simulatePvMoves(response.pv, gen).catch(failed).finally(() => endMoving(gen));
-            } else if (response.premoves) {
-                simulatePremoveSequence(response.premoves, gen).catch(failed).finally(() => endMoving(gen));
-            } else if (response.move) {
-                simulateMoveVerified(response.move, response.deselect, response.verify, response.think ?? null,
-                                     2, null, gen)
-                    .catch(failed).finally(() => endMoving(gen));
-            } else {
-                endMoving();
-                console.warn('Mephisto: automove with no move to play -- ignored');
-            }
-        } catch (e) {
-            endMoving(); // a sync throw (e.g. board vanished) must not leave `moving` stuck true
-            console.warn('Mephisto: automove failed:', e);
-        }
+        playAutomove(response);
     } else if (response.pushConfig) {
-        // A COPY: in-page, `response.config` IS the panel's own object, and the automove's
-        // Object.assign(config, response.timing) would write one move's timing into the panel's settings.
-        config = {...response.config};
-        // the Move Time setting; config.move_time is overwritten per automove with the paced value
-        config.move_time_setting = config.move_time;
-        // A push during a move (a quick setting, an adopted Maia rating) carries the raw settings: the
-        // clicks still to come keep this move's paced timing, or a scramble's capped travel went back
-        // to the full Move Time.
-        if (moving && moveTiming) Object.assign(config, moveTiming);
-        applyHideOpponent(!!config.hide_opponent); // follows the setting on every config push
-        syncUserArrowWatch();                      // Evals on Your Arrows, likewise
-        maybeCheckStreamer();   // opt-in; one lookup per opponent, skipped entirely when off
-        // config in hand = we can scrape; sync the panel now, not on the next mutation or poll
-        startPositionObserver();
-        lastPushKey = lastDisplayKey = null; // config may change how we scrape (variant) -> never dedupe across configs
-        // A move held because the tab was away is released by switching Background Play on as well: only a
-        // return to the tab released it, so a tab left hidden sat on its turn. A resume, past the panel's dedupe.
-        if (deferredWhileHidden && config.background_play) { deferredWhileHidden = false; resumePush = true; }
-        schedulePush();
+        adoptPanelConfig(response);
     } else if (response.drawHint) {
         scheduleOverlayDraw('hint', response);
     } else if (response.clearHint) {
@@ -366,22 +393,9 @@ function handleExtensionMessage(response, sender, sendResponse) {
         clearMoveClass();
         overlayFollow('moveClass', null);
     } else if (response.panelStyle) {
-        // the panel's own Opacity / Dock rows, stored per site (see saveOverlayBox)
-        const st = response.panelStyle;
-        if (Number.isFinite(st.opacity)) panelOpacity = Math.max(40, Math.min(100, st.opacity));
-        const wasDock = panelDock;
-        if (['free', 'left', 'right'].includes(st.dock)) panelDock = st.dock;
-        const wrap = overlayEl(PANEL_OVERLAY_ID);
-        // Right to Free kept the dock's `right: 0`, so the "free" panel went on following the right
-        // edge on every window resize (until a drag, or a reload, which restores it by its left).
-        if (wrap && panelDock === 'free' && wasDock !== 'free') {
-            wrap.style.left = `${Math.round(wrap.getBoundingClientRect().left)}px`;
-            wrap.style.right = 'auto';
-        }
-        applyPanelStyle();
-        if (wrap) saveOverlayBox(wrap);
+        setPanelStyle(response.panelStyle);
     } else if (response.panelStyleRead) {
-        // ...and the panel asks for them when it opens, since they do not live in its config.
+        // the panel asks for its Opacity / Dock rows when it opens, since they do not live in its config
         return {opacity: panelOpacity, dock: panelDock};
     } else if (response.drawEvalBar) {
         scheduleOverlayDraw('evalbar', response);
