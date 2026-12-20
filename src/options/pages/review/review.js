@@ -4025,6 +4025,55 @@ function wireBoardNav() {
     document.addEventListener('keydown', onKey);
 }
 
+// Coming back to this page after visiting another one: the module survived, the DOM did not.
+function restoreReport() {
+    const said = lastNote;   // before parsePgnBox writes "N games read." over it
+    if (report) {
+        $('rv_pgn').value = (batchReports?.length && batchInputText) || report.pgnText || '';
+        parsePgnBox();
+        renderReport();
+        renderBatch();
+    }
+    // ...and the 4-player report: the old board object pointed at the replaced page's element
+    board4pc = null;
+    if (!running && !report && fourpcReport && String(cfg('rv_variant')) === '4pc') {
+        $('rv_pgn').value = fourpcText;
+        parsePgnBox();
+        render4pc();
+    }
+    // ...and what a run that ended while away said
+    if (!running && said?.text && said.report === report) note(said.text, said.bad);
+    // ...and a run the module is still driving. review.html ships rv_stop disabled.
+    if (running) {
+        $('rv_run').disabled = true;
+        if ($('rv_run_all')) $('rv_run_all').disabled = true;
+        $('rv_stop').disabled = false;
+        // ...with the box and game the run started from
+        $('rv_pgn').value = runInputText;
+        parsePgnBox(runInputPick);
+    }
+}
+
+// ...and the download rows' and chess.com's status lines, said while the page was away
+function restoreStatusLines(eeReady, charmReady) {
+    // The classifier's and chess.com's lines. The classifier's waits for this visit's eeSync (eeReady).
+    const ccrSaid = awayStatus.rv_ccr_status, ccrSaidPane = ccrPaneAway;
+    if (ccrSaid?.text && ccrSaid.report === report) {
+        statusLine('rv_ccr_status', ccrSaid.text, ccrSaid.bad);
+        $('rv_ccr_ticket')?.classList.toggle('hidden', !ccrSaid.bad);
+        if (ccrSaidPane) ccrPane(...ccrSaidPane);
+    }
+    const eeSaid = awayStatus.rv_ee_status;
+    if (!running && eeSaid?.text && eeSaid.report === report)
+        eeReady.finally(() => { if (!running) statusLine('rv_ee_status', eeSaid.text, eeSaid.bad); });
+    // the model's warning or failed download, said while away, over this visit's idle line
+    const charmSaid = awayStatus.rv_charm_status;
+    if (charmSaid?.bad) charmReady.finally(() => statusLine('rv_charm_status', charmSaid.text, true));
+    // ...and a chess.com review still out: this button would send a second game
+    const ccrBtn = $('rv_ccr_run');
+    if (ccrInFlight && ccrBtn) { ccrBtn.disabled = true; ccrBtn.textContent = tr('rv.ccr_asking', 'Asking\u2026'); }
+}
+
 class ReviewPage {
     async onInit(isCurrent = () => true) {
         await MephistoConfig.ready;
@@ -4049,7 +4098,7 @@ class ReviewPage {
         wireReportOptions();
         wireEngineSelect();
         syncLimitUi();
-        // ...and the preset: synced on an empty box, a stored Deep (24) showed as Custom
+        // the preset after syncLimitUi has filled the box: synced on an empty box, a stored Deep (24) showed as Custom
         syncDepthPreset();
         SettingsPage.prototype.wireAdvanced.call(null);
         probeNativeHosts();
@@ -4067,48 +4116,8 @@ class ReviewPage {
         // the panel's Review Game; it waits on storage, so it lands after the restore below
         takePanelGame(isCurrent);
 
-        // Coming back to this page after visiting another one: the module survived, the DOM did not.
-        const said = lastNote;   // before parsePgnBox writes "N games read." over it
-        if (report) {
-            $('rv_pgn').value = (batchReports?.length && batchInputText) || report.pgnText || '';
-            parsePgnBox();
-            renderReport();
-            renderBatch();
-        }
-        // ...and the 4-player report: the old board object pointed at the replaced page's element
-        board4pc = null;
-        if (!running && !report && fourpcReport && String(cfg('rv_variant')) === '4pc') {
-            $('rv_pgn').value = fourpcText;
-            parsePgnBox();
-            render4pc();
-        }
-        // ...and what a run that ended while away said
-        if (!running && said?.text && said.report === report) note(said.text, said.bad);
-        // ...and a run the module is still driving. review.html ships rv_stop disabled.
-        if (running) {
-            $('rv_run').disabled = true;
-            if ($('rv_run_all')) $('rv_run_all').disabled = true;
-            $('rv_stop').disabled = false;
-            // ...with the box and game the run started from
-            $('rv_pgn').value = runInputText;
-            parsePgnBox(runInputPick);
-        }
-        // ...and the classifier's and chess.com's lines. The classifier's waits for this visit's eeSync.
-        const ccrSaid = awayStatus.rv_ccr_status, ccrSaidPane = ccrPaneAway;
-        if (ccrSaid?.text && ccrSaid.report === report) {
-            statusLine('rv_ccr_status', ccrSaid.text, ccrSaid.bad);
-            $('rv_ccr_ticket')?.classList.toggle('hidden', !ccrSaid.bad);
-            if (ccrSaidPane) ccrPane(...ccrSaidPane);
-        }
-        const eeSaid = awayStatus.rv_ee_status;
-        if (!running && eeSaid?.text && eeSaid.report === report)
-            eeRow.ready.finally(() => { if (!running) statusLine('rv_ee_status', eeSaid.text, eeSaid.bad); });
-        // the model's warning or failed download, said while away, over this visit's idle line
-        const charmSaid = awayStatus.rv_charm_status;
-        if (charmSaid?.bad) charmRow.ready.finally(() => statusLine('rv_charm_status', charmSaid.text, true));
-        // ...and a chess.com review still out: this button would send a second game
-        const ccrBtn = $('rv_ccr_run');
-        if (ccrInFlight && ccrBtn) { ccrBtn.disabled = true; ccrBtn.textContent = tr('rv.ccr_asking', 'Asking\u2026'); }
+        restoreReport();
+        restoreStatusLines(eeRow.ready, charmRow.ready);
     }
 }
 

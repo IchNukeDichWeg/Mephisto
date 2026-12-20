@@ -478,8 +478,8 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc, clickWiring, panelSource} = requi
     // be stopped. Pinned from the source (onInit needs the whole page).
     console.log('\nreview page revisited mid-run:');
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const init = ['ReviewPage', 'takePanelGame'].map(n => declSrc(rj, n)).join('\n');
-    const okR = /if \(running\) \{\s*\$\('rv_run'\)\.disabled = true;\s*if \(\$\('rv_run_all'\)\) \$\('rv_run_all'\)\.disabled = true;\s*\$\('rv_stop'\)\.disabled = false;/.test(init);
+    const init = ['ReviewPage', 'restoreReport'].map(n => declSrc(rj, n)).join('\n');
+    const okR = /\n {8}restoreReport\(\);\n {8}restoreStatusLines\(eeRow\.ready, charmRow\.ready\);\n/.test(init) && /if \(running\) \{\s*\$\('rv_run'\)\.disabled = true;\s*if \(\$\('rv_run_all'\)\) \$\('rv_run_all'\)\.disabled = true;\s*\$\('rv_stop'\)\.disabled = false;/.test(init);
     if (!okR) fails++;
     console.log(`${okR ? 'ok  ' : 'FAIL'} onInit re-enables Stop and disables Analyse while a run is live`);
 }
@@ -1366,7 +1366,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const fn = (name) => declSrc(rj, name) + '\n';
-    const ra = rj.indexOf('        // Coming back to this page after visiting another one'), rb = rj.indexOf('        // ...and a run the module is still driving.', ra);
     // the real onRun, note and renderReport; once the first game starts another options page is on screen ($ finds nothing),
     // then the real revisit block of init() on a re-injected Review page
     const run = async (batch, runReview) => {
@@ -1384,10 +1383,10 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         try { await vm.runInContext(`onRun(${batch})`, c); } catch (e) { threw = e; }
         dom = {};   // back on the Review page (drawing the report itself is not under test here)
         vm.runInContext('renderReport = function () {};', c);
-        vm.runInContext('(() => {\n' + rj.slice(ra, rb) + '})()', c);
+        vm.runInContext(declSrc(rj, 'restoreReport') + '\nrestoreReport();\n', c);
         const status = dom.rv_pgn_status?.textContent || '', bad = !!dom.rv_pgn_status?.classList.bad;
         dom = {};   // and once more
-        vm.runInContext('(() => {\n' + rj.slice(ra, rb) + '})()', c);
+        vm.runInContext(declSrc(rj, 'restoreReport') + '\nrestoreReport();\n', c);
         return {status, bad, threw, again: dom.rv_pgn_status?.textContent || ''};
     };
     let r = await run(true, async (g) => { if (g.id === 2) throw new Error('the engine stopped answering after 180s'); return {moves: []}; });
@@ -1476,7 +1475,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const fn = (name) => declSrc(rj, name) + '\n';
-    const ra = rj.indexOf('        // Coming back to this page after visiting another one'), rb = rj.indexOf('        // ...and a run the module is still driving.', ra);
     let dom = {};
     const el = (id) => (dom[id] = dom[id] || {id, value: '', textContent: '', disabled: false, classList: {add() {}, remove() {}, toggle() {}}, scrollIntoView() {}});
     const store = {rv_variant: '4pc', rv_limit_kind: 'time', rv_limit_value: 500};
@@ -1492,12 +1490,12 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     vm.runInContext('board4pc = {stale: true};', c);
     // another options page, then back: a fresh Review DOM and the real revisit block
     dom = {}; c.drawn.length = 0;
-    vm.runInContext('(() => {\n' + rj.slice(ra, rb) + '})()', c);
+    vm.runInContext(declSrc(rj, 'restoreReport') + '\nrestoreReport();\n', c);
     ok('REVIEWA-9: the 4-player report is drawn again on the revisit, with its PGN4 back in the box',
        c.drawn.length === 1 && /Variant "Teams"/.test(c.drawn[0].box || ''), c.drawn);
     ok('REVIEWA-9: ...on a new board, not the one bound to the replaced page', c.drawn[0] && c.drawn[0].board === null, c.drawn[0]);
     store.rv_variant = 'chess'; dom = {}; c.drawn.length = 0;
-    vm.runInContext('(() => {\n' + rj.slice(ra, rb) + '})()', c);
+    vm.runInContext(declSrc(rj, 'restoreReport') + '\nrestoreReport();\n', c);
     ok('REVIEWA-9: not when the Game type has moved on to Chess', c.drawn.length === 0);
 })().catch(e => { fails++; console.log('FAIL REVIEWA-9 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 follow-up L25: in 4-player the Budget row shows the time the review really searches ----
@@ -1542,11 +1540,10 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const has = rj.includes('const awayStatus = {};') && rj.includes("        // ...and the classifier's and chess.com's lines");
+    const has = rj.includes('const awayStatus = {};') && /\nfunction restoreStatusLines\(/.test(rj);
     if (!has) return ok('L45: Review keeps the status lines of a run that ended on another options page', false);
     const fn = (name) => declSrc(rj, name) + '\n';
     const handler = (head) => { const a = rj.indexOf(head); return rj.slice(a, rj.indexOf('\n        });\n', a) + 12); };
-    const ra = rj.indexOf("        // ...and the classifier's and chess.com's lines"), rb = rj.indexOf('\n    }\n}\n', ra) + 1;
     const el = (hidden) => { const s = new Set(hidden ? ['hidden'] : []);
         return {value: '', textContent: '', disabled: false, scrollIntoView() {}, addEventListener(ev, f) { this.click = f; },
                 classList: {add: (k) => s.add(k), remove: (k) => s.delete(k), toggle: (k, on) => (on ? s.add(k) : s.delete(k)), contains: (k) => s.has(k)}}; };
@@ -1573,8 +1570,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     dom = fresh(); await ccr();      // back, then chess.com answers on another options page
     // the revisit: a fresh Review page, this visit's eeSync writes its idle line, then the real replay
     dom = fresh();
-    vm.runInContext('eeRow.ready = Promise.resolve().then(() => eeSay("Engine ready (v1, kept on this machine)."));\n(() => {\n'
-        + rj.slice(ra, rb) + '})()', c);
+    vm.runInContext('eeRow.ready = Promise.resolve().then(() => eeSay("Engine ready (v1, kept on this machine)."));\n'
+        + declSrc(rj, 'restoreStatusLines') + '\nrestoreStatusLines(eeRow.ready, charmRow.ready);\n', c);
     await new Promise(r => setTimeout(r, 0));
     ok('L45: the classifier\'s "Classified by" line is back on the revisit, over this visit\'s "Engine ready"',
        /^Classified by/.test(dom.rv_ee_status.textContent), dom.rv_ee_status.textContent);
@@ -1586,7 +1583,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        && dom.rv_ccr_ticket.classList.contains('hidden'));
     // shown once: the next revisit has nothing to replay
     dom = fresh();
-    vm.runInContext('(() => {\n' + rj.slice(ra, rb) + '})()', c);
+    vm.runInContext(declSrc(rj, 'restoreStatusLines') + '\nrestoreStatusLines(eeRow.ready, charmRow.ready);\n', c);
     await new Promise(r => setTimeout(r, 0));
     ok('L45: ...once: the next revisit does not replay them', !dom.rv_ccr_status.textContent && !dom.rv_ee_status.textContent,
        [dom.rv_ccr_status.textContent, dom.rv_ee_status.textContent]);
@@ -1596,15 +1593,14 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const handler = (head) => { const a = rj.indexOf(head); return rj.slice(a, rj.indexOf('\n        });\n', a) + 12); };
-    // the end of onInit's revisit block, from the status-line replay to the closing brace
-    const ra = rj.indexOf("        // ...and the classifier's and chess.com's lines"), rb = rj.indexOf('\n    }\n}\n', ra) + 1;
+    // the revisit's status-line replay
     const el = (id) => ({id, value: '', textContent: id === 'rv_ccr_run' ? 'Ask chess.com' : '', disabled: false, scrollIntoView() {},
         addEventListener(ev, f) { this.click = f; }, classList: {add() {}, remove() {}, toggle() {}, contains: () => false}});
     const fresh = () => { const d = {}; return new Proxy(d, {get: (o, k) => (o[k] = o[k] || el(k))}); };
     let dom = fresh(), answer;
     const c = vm.createContext({console: {warn() {}}, JSON, Math, String, Promise, $: (id) => dom[id],
         games: [{}], gameText: () => '1. e4 *', ccrConsent: async () => true, buildCcrGame: () => ({}), renderBatch() {},
-        MephistoI18n: {errText: (k) => k, t: (k, d, v) => String(d).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? v[x] : m))}, eeRow: {ready: Promise.resolve()}, CCR_TIER_SENT: 'Standard',
+        MephistoI18n: {errText: (k) => k, t: (k, d, v) => String(d).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? v[x] : m))}, eeRow: {ready: Promise.resolve()}, charmRow: {ready: Promise.resolve()}, CCR_TIER_SENT: 'Standard',
         chrome: {runtime: {sendMessage: () => new Promise(r => { answer = r; })}}});
     vm.runInContext('var running = false, report = null, batchReports = null, ccrJson = "", ccrLastError = "", ccrLastDetail = "";\n'
         + (rj.includes('let ccrInFlight') ? 'let ccrInFlight = false;\n' : '')
@@ -1614,7 +1610,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     await new Promise(r => setTimeout(r, 0));
     // another options page, then back to Review while chess.com has not answered
     dom = fresh();
-    vm.runInContext('(() => {\n' + rj.slice(ra, rb) + '})()', c);
+    vm.runInContext(declSrc(rj, 'restoreStatusLines') + '\nrestoreStatusLines(eeRow.ready, charmRow.ready);\n', c);
     ok('L54: a Review page revisited while a chess.com review is out shows its button disabled',
        dom.rv_ccr_run.disabled === true, dom.rv_ccr_run.disabled);
     answer({frames: ['AAA'], closeCode: 1000});
@@ -1623,7 +1619,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        dom.rv_ccr_run.disabled === false && dom.rv_ccr_run.textContent === 'Ask chess.com', [dom.rv_ccr_run.disabled, dom.rv_ccr_run.textContent]);
     // the next revisit has no review out
     dom = fresh();
-    vm.runInContext('(() => {\n' + rj.slice(ra, rb) + '})()', c);
+    vm.runInContext(declSrc(rj, 'restoreStatusLines') + '\nrestoreStatusLines(eeRow.ready, charmRow.ready);\n', c);
     ok('L54: ...and a later revisit leaves it enabled', dom.rv_ccr_run.disabled === false);
 })().catch(e => { fails++; console.log('FAIL L54 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 follow-up L52: Game Review's 4-player note points at the README, names no installer, and is translated ----
@@ -3078,7 +3074,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             + 'const sfCached = pending;\n'
             + fn('tr') + fn('parsePgnBox') + fn('syncRunAll') + fn('selectedGame')
             + ['batchInputText', 'runInputText', 'onRun'].map(n => declSrc(rj, n)).join('\n') + '\n'
-            + 'function revisit() {\n' + cut('        const said = lastNote;', "        // ...and the classifier's and chess.com's lines") + '}\n'
+            + fn('restoreReport') + 'function revisit() { restoreReport(); }\n'
             + clickWiring(rj, 'rv_ee_run'), c);
         vm.runInContext('$("rv_pgn")', c).value = pgn;
         vm.runInContext('parsePgnBox()', c);
@@ -4668,7 +4664,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        && /if \(verdict\.charmUnused\) charmSay\(tr\('rv\.charm_unused'[^\n]*\n\s*else if \(charm\) charmSync\(\);/.test(rj));
     ok('CHARM: a model warning or failed download said while the page was away comes back on the revisit',
        /const charmReady = charmSync\(\);/.test(rj) && /return \{sync: charmSync, ready: charmReady\};/.test(rj)
-       && /const charmSaid = awayStatus\.rv_charm_status;\s*if \(charmSaid\?\.bad\) charmRow\.ready\.finally\(\(\) => statusLine\('rv_charm_status', charmSaid\.text, true\)\);/.test(rj));
+       && /const charmSaid = awayStatus\.rv_charm_status;\s*if \(charmSaid\?\.bad\) charmReady\.finally\(\(\) => statusLine\('rv_charm_status', charmSaid\.text, true\)\);/.test(rj));
     const keys = ['rv.charm', 'rv.tip.charm', 'rv.charm_get', 'rv.charm_forget', 'rv.charm_ready', 'rv.charm_optional', 'rv.charm_downloading', 'rv.charm_failed', 'rv.charm_removed', 'rv.charm_unused'];
     const locs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => [f, JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8'))]);
     const en = Object.fromEntries(locs)['en.json'];
