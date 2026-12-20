@@ -182,6 +182,187 @@ function bind_range_readouts(ranges) {
     }
 }
 
+// ---- the Local Tablebases download ----
+// DOWNLOAD THE TABLES into the picked folder. The server's index gives each file's exact SIZE,
+// so "already there" means complete. 3-4-5 is 0.9 GB, six-man 149 GB; DTZ alone answers nothing
+// (every probe reads WDL first), so "DTZ only" is the second half of a WDL download.
+const TB_BASE = 'https://tablebase.lichess.ovh/tables/standard';
+const TB_DIRS = {
+    '345': {wdl: '3-4-5-wdl', dtz: '3-4-5-dtz'},
+    '6': {wdl: '6-wdl', dtz: '6-dtz'},
+};
+const tbChosenDirs = () => {
+    const men = $('tb_download_men')?.value || '345';
+    const kind = $('tb_download_kind')?.value || 'both';
+    const mens = men === 'both' ? ['345', '6'] : [men];
+    const kinds = kind === 'both' ? ['wdl', 'dtz'] : [kind];
+    return mens.flatMap(m => kinds.map(k => TB_DIRS[m][k]));
+};
+// Four at a time is polite to the host. Each worker holds its whole file in memory and a six-man
+// file is up to ~2 GB (3-4-5 ~30 MB): four of those kill the tab, so two with a `6-*` dir.
+const tbParallel = (dirs) => dirs.some(d => d.startsWith('6-')) ? 2 : 4;
+// Skipped (complete) files leave the total, or a nearly-done resume reads "300/900 MB, ETA 41m"
+// with 40 MB left. No rate yet with bytes left: no ETA.
+const tbEta = (bytes, skippedBytes, totalBytes, elapsed) => {
+    const mb = bytes / 1e6;
+    const totalMb = Math.max(0, totalBytes - skippedBytes) / 1e6;
+    const rate = elapsed > 0 ? mb / elapsed : 0;
+    const left = Math.max(0, totalMb - mb);
+    return {mb, totalMb, rate, eta: rate > 0 ? left / rate : (left > 0 ? null : 0)};
+};
+// Floored: rounded, 289 of 290 files read "100%" while the last (often the largest) still loads.
+const tbPct = (finished, total) => total > 0 ? Math.floor(finished * 100 / total) : 0;
+// a stopwatch, m:ss and h:mm:ss from an hour, as review.js etaText writes it: "497m12s" for a
+// six-man set (149 GB, hours) was hard to read and spelled minutes with the metre's symbol
+const clockTime = (secs) => {
+    const s = Math.max(0, Math.floor(secs)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+    const ss = String(s % 60).padStart(2, '0');
+    return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+};
+// `KRBvKR.rtbw   07-Dec-2013 02:14   739600`
+const tbParseIndex = (html) => [...html.matchAll(/href="(K[^"]+\.(?:rtbw|rtbz))"[^<]*<\/a>\s+\S+\s+\S+\s+(\d+)/g)]
+    .map(m => ({name: m[1], size: +m[2]}));
+
+// the Download button's text and state, looked up by id each time, so a re-init mid-run still shows and stops it
+const tbBtn = (text, disabled) => {
+    const b = $('tb_download');
+    if (!b) return;
+    if (text !== undefined) b.textContent = text;
+    if (disabled !== undefined) b.disabled = disabled;
+};
+// The Download button's run, start to finish; a press while one runs is its Stop. ONE RUN AT A TIME,
+// each with its OWN stop flag: a shared one let Stop-then-Download revive the old workers. The run is
+// claimed before the first await (no double start).
+async function downloadTablebases(say, notifyWorker) {
+    const t = (k, d, v) => MephistoI18n.t(k, d, v);
+    const live = tbDownload.run;
+    if (live) {
+        // still in the permission checks below: the second half of a double-click, not a Stop
+        if (live.started && !live.stop) {
+            live.stop = true;
+            live.abort.abort();
+            tbBtn(t('set.tb_download', 'Download tables'), true);
+        }
+        return;
+    }
+    const run = tbDownload.run = {stop: false, started: false, abort: new AbortController(), report: null};
+    const askHost = () => {
+        try { return chrome.permissions.request({origins: ['https://tablebase.lichess.ovh/*']}).catch(() => false); }
+        catch (e) { return Promise.resolve(false); }
+    };
+    // ASKED BEFORE THE FIRST AWAIT: chrome.permissions.request needs the click's activation (~5 s),
+    // which the folder's write prompt below outlasts for anyone who reads it (MPH-T04 though all allowed).
+    // The price: a user who then refuses the folder's write prompt (MPH-T03) has already been asked
+    // for the host. With no folder known (sync() saw none) it is not asked: that run ends on "Choose
+    // a folder first", and a folder chosen elsewhere since (a stale flag) is asked for late, as before.
+    const hostAsk = tbDownload.folder === false ? null : askHost();
+    try {   // FINALLY: an escape must not leave the run claimed and the button on "Stop"
+        const dirs = tbChosenDirs();
+        const handle = await self.MephistoTbStore.getHandle().catch(() => null);
+        if (!handle) { say(t('set.tb_choose_first', 'Choose a folder first: that is where the tables go.'), true); return; }
+        let perm = 'denied';
+        try { perm = await handle.requestPermission({mode: 'readwrite'}); } catch (e) { /* */ }
+        if (perm !== 'granted') { say(MephistoI18n.errText('MPH-T03'), true); return; }
+        const host = await (hostAsk || askHost());
+        if (!host) { say(MephistoI18n.errText('MPH-T04'), true); return; }
+        run.started = true;
+        tbBtn(t('set.tb_stop', 'Stop'));
+        say(t('set.tb_reading_list', 'Reading the file list…'));
+        const wanted = [];
+        for (const dir of dirs) {
+            let html = '';
+            try { html = await fetch(`${TB_BASE}/${dir}/`).then(r => r.ok ? r.text() : ''); } catch (e) { /* */ }
+            const files = tbParseIndex(html);
+            if (!files.length) { console.warn('Mephisto tablebase: no file list for', dir); say(MephistoI18n.errText('MPH-T05'), true); return; }
+            for (const f of files) wanted.push({...f, dir});
+        }
+        // the whole set's real size, an upper bound (complete files are skipped later)
+        const wantGb = wanted.reduce((a, f) => a + f.size, 0) / 1e9;
+        if (!run.stop && wantGb > 10 && !confirm(t('set.tb_confirm_big', '{dirs}: {files} files, about {gb} GB in all (files already complete are skipped). Continue?',
+                                                   {dirs: dirs.join(', '), files: num(wanted.length), gb: num(wantGb)}))) {
+            say(t('set.tb_cancelled', 'Cancelled: the set is about {gb} GB in all.', {gb: num(wantGb)}));
+            return;
+        }
+
+        // ALREADY THERE means the right size too: a half file answers wrongly, worse than missing
+        let done = 0, skipped = 0, bytes = 0, failed = 0, skippedBytes = 0, quota = false;
+        const t0 = Date.now();
+        const total = wanted.length;
+        const totalBytes = wanted.reduce((a, f) => a + f.size, 0);
+        const report = () => {
+            const elapsed = (Date.now() - t0) / 1000;
+            const {mb, totalMb, rate, eta} = tbEta(bytes, skippedBytes, totalBytes, elapsed);
+            const pct = tbPct(done + skipped, total);
+            say(t('set.tb_progress', '{pct}%  {files}/{total} files  {mb}/{totalMb} MB  {rate} MB/s  elapsed {elapsed}  ETA {eta}',
+                {pct, files: num(done + skipped), total: num(total), mb: num(mb), totalMb: num(totalMb), rate: num(rate, 1),
+                 elapsed: clockTime(elapsed), eta: eta === null ? '--' : clockTime(eta)})
+                + (failed ? '  ' + t('set.tb_progress_failed', '({n} failed)', {n: num(failed)}) : ''));
+        };
+        const queue = wanted.slice();
+        const worker = async () => {
+            while (!run.stop) {
+                const f = queue.shift();
+                if (!f) return;
+                try {
+                    const existing = await handle.getFileHandle(f.name).then(h => h.getFile()).catch(() => null);
+                    if (existing && existing.size === f.size) { skipped++; skippedBytes += f.size; report(); continue; }
+                } catch (e) { /* not there -- fetch it */ }
+                let res;
+                // a fetch cut by Stop is not a failed file
+                try { res = await fetch(`${TB_BASE}/${f.dir}/${f.name}`, {signal: run.abort.signal}); } catch (e) { if (!run.stop) failed++; continue; }
+                if (!res.ok) { failed++; continue; }
+                // a full disk, a revoked handle or a cut body fails this file, not the run
+                let buf, tmp;
+                try {
+                    buf = await res.arrayBuffer();
+                    // written as `.part` and renamed once complete, so a half file never looks like a table
+                    tmp = await handle.getFileHandle(`${f.name}.part`, {create: true});
+                    const w = await tmp.createWritable();
+                    await w.write(buf);
+                    await w.close();
+                } catch (e) {
+                    if (run.stop && e && e.name === 'AbortError') continue;   // body cut by Stop
+                    failed++;
+                    if (e && e.name === 'QuotaExceededError') {
+                        run.stop = true;   // out of space stops the whole run
+                        quota = true;
+                        say(MephistoI18n.errText('MPH-T06'), true);
+                    }
+                    continue;
+                }
+                try {
+                    if (tmp.move) await tmp.move(f.name);
+                    else {
+                        const dest = await handle.getFileHandle(f.name, {create: true});
+                        const dw = await dest.createWritable();
+                        await dw.write(buf);
+                        await dw.close();
+                        await handle.removeEntry(`${f.name}.part`).catch(() => {});
+                    }
+                } catch (e) { failed++; continue; }
+                done++;
+                bytes += buf.byteLength;
+                report();
+            }
+        };
+        run.report = report;
+        report();
+        await Promise.all(Array.from({length: tbParallel(dirs)}, worker));
+        const stopped = run.stop;
+        run.report = null;
+        tbBtn(t('set.tb_download', 'Download tables'));
+        const tally = {done: num(done), mb: num(bytes / 1e6), skipped: num(skipped), failed: num(failed)};
+        say(`${quota ? MephistoI18n.errText('MPH-T06') : stopped ? t('set.tb_stopped', 'Stopped.') : t('set.tb_done', 'Done.')} `
+            + (failed ? t('set.tb_summary_failed', '{done} downloaded ({mb} MB), {skipped} already there, {failed} failed. Press Check to verify.', tally)
+                      : t('set.tb_summary', '{done} downloaded ({mb} MB), {skipped} already there. Press Check to verify.', tally)),
+            failed > 0);
+        notifyWorker();
+    } finally {
+        tbDownload.run = null;      // only now: this run's workers have all returned
+        tbBtn(t('set.tb_download', 'Download tables'), false);
+    }
+}
+
 class GeneralSettings extends SettingsPage {
     init() {
         fill_bot_games();   // before Materialize snapshots the options
@@ -604,183 +785,7 @@ class GeneralSettings extends SettingsPage {
                 say(tablesLine(res.tables, res.men, res.route === 'browser') + (res.route === 'browser' ? bigNote(res.men) : ''));
             });
         });
-        // DOWNLOAD THE TABLES into the picked folder. The server's index gives each file's exact SIZE,
-        // so "already there" means complete. 3-4-5 is 0.9 GB, six-man 149 GB; DTZ alone answers nothing
-        // (every probe reads WDL first), so "DTZ only" is the second half of a WDL download.
-        const TB_BASE = 'https://tablebase.lichess.ovh/tables/standard';
-        const TB_DIRS = {
-            '345': {wdl: '3-4-5-wdl', dtz: '3-4-5-dtz'},
-            '6': {wdl: '6-wdl', dtz: '6-dtz'},
-        };
-        const tbChosenDirs = () => {
-            const men = $('tb_download_men')?.value || '345';
-            const kind = $('tb_download_kind')?.value || 'both';
-            const mens = men === 'both' ? ['345', '6'] : [men];
-            const kinds = kind === 'both' ? ['wdl', 'dtz'] : [kind];
-            return mens.flatMap(m => kinds.map(k => TB_DIRS[m][k]));
-        };
-        // Four at a time is polite to the host. Each worker holds its whole file in memory and a six-man
-        // file is up to ~2 GB (3-4-5 ~30 MB): four of those kill the tab, so two with a `6-*` dir.
-        const tbParallel = (dirs) => dirs.some(d => d.startsWith('6-')) ? 2 : 4;
-        // Skipped (complete) files leave the total, or a nearly-done resume reads "300/900 MB, ETA 41m"
-        // with 40 MB left. No rate yet with bytes left: no ETA.
-        const tbEta = (bytes, skippedBytes, totalBytes, elapsed) => {
-            const mb = bytes / 1e6;
-            const totalMb = Math.max(0, totalBytes - skippedBytes) / 1e6;
-            const rate = elapsed > 0 ? mb / elapsed : 0;
-            const left = Math.max(0, totalMb - mb);
-            return {mb, totalMb, rate, eta: rate > 0 ? left / rate : (left > 0 ? null : 0)};
-        };
-        // Floored: rounded, 289 of 290 files read "100%" while the last (often the largest) still loads.
-        const tbPct = (finished, total) => total > 0 ? Math.floor(finished * 100 / total) : 0;
-        // a stopwatch, m:ss and h:mm:ss from an hour, as review.js etaText writes it: "497m12s" for a
-        // six-man set (149 GB, hours) was hard to read and spelled minutes with the metre's symbol
-        const clockTime = (secs) => {
-            const s = Math.max(0, Math.floor(secs)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
-            const ss = String(s % 60).padStart(2, '0');
-            return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
-        };
-        // `KRBvKR.rtbw   07-Dec-2013 02:14   739600`
-        const tbParseIndex = (html) => [...html.matchAll(/href="(K[^"]+\.(?:rtbw|rtbz))"[^<]*<\/a>\s+\S+\s+\S+\s+(\d+)/g)]
-            .map(m => ({name: m[1], size: +m[2]}));
-
-        // ONE RUN AT A TIME, each with its OWN stop flag: a shared one let Stop-then-Download revive the
-        // old workers. The run is claimed before the first await (no double start) and the button is
-        // looked up by id each time, so a re-init mid-run still shows and stops it.
-        const tbBtn = (text, disabled) => {
-            const b = $('tb_download');
-            if (!b) return;
-            if (text !== undefined) b.textContent = text;
-            if (disabled !== undefined) b.disabled = disabled;
-        };
-        $('tb_download')?.addEventListener('click', async () => {
-            const live = tbDownload.run;
-            if (live) {
-                // still in the permission checks below: the second half of a double-click, not a Stop
-                if (live.started && !live.stop) {
-                    live.stop = true;
-                    live.abort.abort();
-                    tbBtn(t('set.tb_download', 'Download tables'), true);
-                }
-                return;
-            }
-            const run = tbDownload.run = {stop: false, started: false, abort: new AbortController(), report: null};
-            const askHost = () => {
-                try { return chrome.permissions.request({origins: ['https://tablebase.lichess.ovh/*']}).catch(() => false); }
-                catch (e) { return Promise.resolve(false); }
-            };
-            // ASKED BEFORE THE FIRST AWAIT: chrome.permissions.request needs the click's activation (~5 s),
-            // which the folder's write prompt below outlasts for anyone who reads it (MPH-T04 though all allowed).
-            // The price: a user who then refuses the folder's write prompt (MPH-T03) has already been asked
-            // for the host. With no folder known (sync() saw none) it is not asked: that run ends on "Choose
-            // a folder first", and a folder chosen elsewhere since (a stale flag) is asked for late, as before.
-            const hostAsk = tbDownload.folder === false ? null : askHost();
-            try {   // FINALLY: an escape must not leave the run claimed and the button on "Stop"
-                const dirs = tbChosenDirs();
-                const handle = await self.MephistoTbStore.getHandle().catch(() => null);
-                if (!handle) { say(t('set.tb_choose_first', 'Choose a folder first: that is where the tables go.'), true); return; }
-                let perm = 'denied';
-                try { perm = await handle.requestPermission({mode: 'readwrite'}); } catch (e) { /* */ }
-                if (perm !== 'granted') { say(MephistoI18n.errText('MPH-T03'), true); return; }
-                const host = await (hostAsk || askHost());
-                if (!host) { say(MephistoI18n.errText('MPH-T04'), true); return; }
-                run.started = true;
-                tbBtn(t('set.tb_stop', 'Stop'));
-                say(t('set.tb_reading_list', 'Reading the file list…'));
-                const wanted = [];
-                for (const dir of dirs) {
-                    let html = '';
-                    try { html = await fetch(`${TB_BASE}/${dir}/`).then(r => r.ok ? r.text() : ''); } catch (e) { /* */ }
-                    const files = tbParseIndex(html);
-                    if (!files.length) { console.warn('Mephisto tablebase: no file list for', dir); say(MephistoI18n.errText('MPH-T05'), true); return; }
-                    for (const f of files) wanted.push({...f, dir});
-                }
-                // the whole set's real size, an upper bound (complete files are skipped later)
-                const wantGb = wanted.reduce((a, f) => a + f.size, 0) / 1e9;
-                if (!run.stop && wantGb > 10 && !confirm(t('set.tb_confirm_big', '{dirs}: {files} files, about {gb} GB in all (files already complete are skipped). Continue?',
-                                                           {dirs: dirs.join(', '), files: num(wanted.length), gb: num(wantGb)}))) {
-                    say(t('set.tb_cancelled', 'Cancelled: the set is about {gb} GB in all.', {gb: num(wantGb)}));
-                    return;
-                }
-
-                // ALREADY THERE means the right size too: a half file answers wrongly, worse than missing
-                let done = 0, skipped = 0, bytes = 0, failed = 0, skippedBytes = 0, quota = false;
-                const t0 = Date.now();
-                const total = wanted.length;
-                const totalBytes = wanted.reduce((a, f) => a + f.size, 0);
-                const report = () => {
-                    const elapsed = (Date.now() - t0) / 1000;
-                    const {mb, totalMb, rate, eta} = tbEta(bytes, skippedBytes, totalBytes, elapsed);
-                    const pct = tbPct(done + skipped, total);
-                    say(t('set.tb_progress', '{pct}%  {files}/{total} files  {mb}/{totalMb} MB  {rate} MB/s  elapsed {elapsed}  ETA {eta}',
-                        {pct, files: num(done + skipped), total: num(total), mb: num(mb), totalMb: num(totalMb), rate: num(rate, 1),
-                         elapsed: clockTime(elapsed), eta: eta === null ? '--' : clockTime(eta)})
-                        + (failed ? '  ' + t('set.tb_progress_failed', '({n} failed)', {n: num(failed)}) : ''));
-                };
-                const queue = wanted.slice();
-                const worker = async () => {
-                    while (!run.stop) {
-                        const f = queue.shift();
-                        if (!f) return;
-                        try {
-                            const existing = await handle.getFileHandle(f.name).then(h => h.getFile()).catch(() => null);
-                            if (existing && existing.size === f.size) { skipped++; skippedBytes += f.size; report(); continue; }
-                        } catch (e) { /* not there -- fetch it */ }
-                        let res;
-                        // a fetch cut by Stop is not a failed file
-                        try { res = await fetch(`${TB_BASE}/${f.dir}/${f.name}`, {signal: run.abort.signal}); } catch (e) { if (!run.stop) failed++; continue; }
-                        if (!res.ok) { failed++; continue; }
-                        // a full disk, a revoked handle or a cut body fails this file, not the run
-                        let buf, tmp;
-                        try {
-                            buf = await res.arrayBuffer();
-                            // written as `.part` and renamed once complete, so a half file never looks like a table
-                            tmp = await handle.getFileHandle(`${f.name}.part`, {create: true});
-                            const w = await tmp.createWritable();
-                            await w.write(buf);
-                            await w.close();
-                        } catch (e) {
-                            if (run.stop && e && e.name === 'AbortError') continue;   // body cut by Stop
-                            failed++;
-                            if (e && e.name === 'QuotaExceededError') {
-                                run.stop = true;   // out of space stops the whole run
-                                quota = true;
-                                say(MephistoI18n.errText('MPH-T06'), true);
-                            }
-                            continue;
-                        }
-                        try {
-                            if (tmp.move) await tmp.move(f.name);
-                            else {
-                                const dest = await handle.getFileHandle(f.name, {create: true});
-                                const dw = await dest.createWritable();
-                                await dw.write(buf);
-                                await dw.close();
-                                await handle.removeEntry(`${f.name}.part`).catch(() => {});
-                            }
-                        } catch (e) { failed++; continue; }
-                        done++;
-                        bytes += buf.byteLength;
-                        report();
-                    }
-                };
-                run.report = report;
-                report();
-                await Promise.all(Array.from({length: tbParallel(dirs)}, worker));
-                const stopped = run.stop;
-                run.report = null;
-                tbBtn(t('set.tb_download', 'Download tables'));
-                const tally = {done: num(done), mb: num(bytes / 1e6), skipped: num(skipped), failed: num(failed)};
-                say(`${quota ? MephistoI18n.errText('MPH-T06') : stopped ? t('set.tb_stopped', 'Stopped.') : t('set.tb_done', 'Done.')} `
-                    + (failed ? t('set.tb_summary_failed', '{done} downloaded ({mb} MB), {skipped} already there, {failed} failed. Press Check to verify.', tally)
-                              : t('set.tb_summary', '{done} downloaded ({mb} MB), {skipped} already there. Press Check to verify.', tally)),
-                    failed > 0);
-                notifyWorker();
-            } finally {
-                tbDownload.run = null;      // only now: this run's workers have all returned
-                tbBtn(t('set.tb_download', 'Download tables'), false);
-            }
-        });
+        $('tb_download')?.addEventListener('click', () => downloadTablebases(say, notifyWorker));
         if (tbDownload.run?.started) tbBtn(tbDownload.run.stop ? t('set.tb_download', 'Download tables') : t('set.tb_stop', 'Stop'), !!tbDownload.run.stop);
 
         sync();
