@@ -865,7 +865,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 }
 
 
-// ---- strokeFunc, executed: EVERY listed line gets an arrow ------------------------------------
+// ---- line_stroke, executed: EVERY listed line gets an arrow ------------------------------------
 // The panel colour-matches each eval row to its own arrow, so a row the board omits points at
 // nothing. A line far behind the best used to return 0 and vanish (reported 2026-09-14: three rows
 // listed, two arrows drawn). It must now come back at MIN_STROKE -- thin, but drawn.
@@ -873,17 +873,11 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     console.log('\nstroke widths:');
     const ok = (name, cond, extra) => { if (cond) console.log('ok   ' + name);
         else { fails++; console.log('FAIL ' + name + (extra ? ' -- ' + extra : '')); } };
-    const ss = src.indexOf('    function strokeFunc(line) {');
-    const se = src.indexOf('\n    }', src.indexOf('return Math.min(MAX_STROKE, Math.max(MIN_STROKE, stroke))', ss)) + 6;
-    if (ss < 0 || se < 6) { fails++; console.log('FAIL could not slice strokeFunc'); }
-    else {
+    {
         const fctx = vm.createContext({});
-        // strokeFunc closes over `turn` and `last_eval`; line 0 is the best move it compares against.
-        const width = (turn, lines, i) => {
-            vm.runInContext(`var turn = ${JSON.stringify(turn)}; var last_eval = {lines: ${JSON.stringify(lines)}};`, fctx);
-            vm.runInContext(src.slice(ss, se), fctx);
-            return vm.runInContext(`strokeFunc(last_eval.lines[${i}])`, fctx);
-        };
+        vm.runInContext(declSrc(src, 'line_stroke'), fctx);
+        // line 0 is the best move each line is compared against; `turn` is the side to move
+        const width = (turn, lines, i) => fctx.line_stroke(lines[i], lines[0], turn);
         // The reported position: best +2.10, then +0.94, then -7.32 (a 9.42 drop -- the old cutoff was 4).
         const reported = [{move: 'f3f1', score: 210}, {move: 'd3f1', score: 94}, {move: 'g1f2', score: -732}];
         const best = width('w', reported, 0), mid = width('w', reported, 1), lost = width('w', reported, 2);
@@ -7136,8 +7130,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const mine = vm.runInContext(`forced_chain('7k/6p1/7p/8/8/8/5PPP/R5K1 w - - 0 1', 'a1a8 h8h7 g1f1', 3)`, c);
     ok('POPUP2-1 (3.1.337): on our own turn the chain is unchanged (ply 0 ours from the pv, their forced reply theirs)',
        mine.length >= 2 && mine[0].ours === true && mine[1].ours === false && mine[1].forced === true, mine);
-    // draw_moves: the side comes from the FEN vs our_side(), and the colour ramp from the step, not from ply parity
-    const d = psrc.indexOf('if (config.forced_lines) {'), dm = psrc.slice(d, psrc.indexOf('const tb_pick = tablebase_pick(last_eval.fen);', d));
+    // draw_moves' chain: the side comes from the FEN vs our_side(), and the colour ramp from the step, not from ply parity
+    const dm = ['forced_chain_steps', 'draw_forced_chain'].map(n => declSrc(psrc, n)).join('\n');
     ok('POPUP2-1 (3.1.337): draw_moves passes whose turn it is into the chain and colours each ply by step.ours',
        /const usFirst = String\(last_eval\.fen \|\| ''\)\.split\(' '\)\[1\] !== \(our_side\(\) === 'white' \? 'b' : 'w'\);/.test(dm)
        && /forced_chain\(last_eval\.fen, last_eval\.lines\[0\]\?\.pv, config\.forced_lines \+ 1, usFirst\)/.test(dm)
@@ -12458,13 +12452,9 @@ const G1 = (() => {
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const s = panelSource();
-    const ss = s.indexOf('    function strokeFunc(line) {');
-    const se = s.indexOf('\n    }', s.indexOf('return Math.min(MAX_STROKE, Math.max(MIN_STROKE, stroke))', ss)) + 6;
-    const width = (turn, lines, i) => {
-        const c = vm.createContext({});
-        vm.runInContext(`var turn = ${JSON.stringify(turn)}; var last_eval = {lines: ${JSON.stringify(lines)}};\n${s.slice(ss, se)}`, c);
-        return vm.runInContext(`strokeFunc(last_eval.lines[${i}])`, c);
-    };
+    const c = vm.createContext({});
+    vm.runInContext(declSrc(s, 'line_stroke'), c);
+    const width = (turn, lines, i) => c.line_stroke(lines[i], lines[0], turn);
     // the parser stores only `mate` (white-relative) for a mate score; white is +5, a sound +4.5 second, a move that gets mated
     const win = [{move: 'a1a2', score: 500}, {move: 'b1b2', score: 450}, {move: 'c1c2', mate: -2}];
     ok('POPUP4-RARE-3: +5 for white, a line that walks into mate gets the thinnest arrow (was 0.2125, wider than any sound second)',
@@ -12494,6 +12484,7 @@ const G1 = (() => {
         function human_error_shown() { return null; } function draw_refutation() {} function draw_last_move_class() {} function push_hint_arrows() {}
         function draw_move(move, color, overlay, width, rank, label, side, slot) { drawn.push({move, color, rank, label, slot}); }
         ${['contrast_hex', 'arrow_badge_ink', 'arrow_badge_svg'].map(n => declSrc(s, n)).join('\n')}
+        ${['line_stroke', 'forced_chain_steps', 'draw_pv_walk', 'draw_forced_chain', 'draw_tablebase_pick'].map(n => declSrc(s, n)).join('\n')}
         ${declSrc(s, 'draw_moves')}`, c);
     vm.runInContext('draw_moves()', c);
     const lines = c.drawn.filter(d => /^c\d$/.test(d.color));
@@ -12751,6 +12742,7 @@ const G1 = (() => {
         function line_color(i) { return 'c' + i; } function arrow_label(l) { return String(l.score); } function user_color(k, d) { return d; }
         function human_error_shown() { return null; } function draw_refutation() {} function draw_last_move_class() {} function push_hint_arrows() {}
         function draw_move(move, color, overlay, width, rank, label, side, slot) { drawn.push({move, rank, label, slot}); }
+        ${['line_stroke', 'forced_chain_steps', 'draw_pv_walk', 'draw_forced_chain', 'draw_tablebase_pick'].map(n => declSrc(s, n)).join('\n')}
         ${declSrc(s, 'draw_moves')}`, d);
     vm.runInContext('draw_moves()', d);
     const at = (m) => d.drawn.find(x => x.move === m);
@@ -13693,11 +13685,44 @@ const G1 = (() => {
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const psrc = panelSource();
-    const dm = declSrc(psrc, 'draw_moves');
+    const dm = ['draw_pv_walk', 'draw_forced_chain', 'draw_tablebase_pick', 'draw_moves'].map(n => declSrc(psrc, n)).join('\n');
     const pushes = [...dm.matchAll(/hint_arrows\.push\(\{move: ([\w.\[\]]+)[^\n]*\}\)/g)].map(m => [m[1], /under: true/.test(m[0])]);
     const under = pushes.filter(p => p[1]).map(p => p[0]);
-    ok('VIS-OVERLAYS-8: draw_moves flags the walk, forced-line and tablebase arrows (and nothing else) as under',
+    ok('VIS-OVERLAYS-8: draw_moves and its helpers flag the walk, forced-line and tablebase arrows (and nothing else) as under',
        JSON.stringify(under) === JSON.stringify(['step.uci', 'step.uci', 'tb_arrow']) && pushes.length >= 6, pushes);
+    // the helpers are read in draw order above; draw_moves must call them in that order, before the engine lines
+    const body = declSrc(psrc, 'draw_moves'), at = (n) => body.indexOf(n + '(');
+    ok('VIS-OVERLAYS-8: ...and draw_moves calls the walk, the chain and the tablebase pick in that order, before the lines',
+       at('draw_pv_walk') > 0 && at('draw_pv_walk') < at('draw_forced_chain') && at('draw_forced_chain') < at('draw_tablebase_pick')
+       && at('draw_tablebase_pick') < body.indexOf('const line_arrows = []'), [at('draw_pv_walk'), at('draw_forced_chain'), at('draw_tablebase_pick')]);
+}
+// ---- the tablebase pick hides the engine line that agrees with it, and gives its arrow back to draw_moves ----
+// draw_tablebase_pick returns the arrow it drew; dropping that return drew the agreeing line under the TB arrow.
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = panelSource();
+    const run = (show) => {
+        const c = vm.createContext({drawn: []});
+        vm.runInContext(`var turn = 'w', last_draw_trace = null, forced_chain_key = null, forced_chain_memo = [], pv_walk_key = null, pv_walk_memo = [];
+            var config = {multiple_lines: 2, arrow_rank: true, help_mode: false};
+            var last_eval = {fen: '8/8/8/8/8/8/8/8 w', activeLines: 2, lines: [{move: 'e2e4', score: 120}, {move: 'd2d4', score: 80}]};
+            var tablebase_data = {dtm: 7}; const TB_COLOR = 'tb';
+            const PANEL_ROOT = {getElementById: () => ({})};
+            function puzzle_pick() { return null; } function bgTrace() {} function clear_annotations() {} function snap_region() { return null; }
+            function tablebase_pick() { return 'e2e4'; } function tb_show_tb() { return ${show}; } function tb_show_engine() { return true; }
+            function arrow_pov_sign() { return 1; }
+            function line_color(i) { return 'c' + i; } function arrow_label(l) { return String(l.score); } function user_color(k, d) { return d; }
+            function human_error_shown() { return null; } function draw_refutation() {} function draw_last_move_class() {} function push_hint_arrows() {}
+            function draw_move(move, color, overlay, width, rank, label) { drawn.push({move, color, label}); }
+            ${['line_stroke', 'forced_chain_steps', 'draw_pv_walk', 'draw_forced_chain', 'draw_tablebase_pick', 'draw_moves'].map(n => declSrc(s, n)).join('\n')}
+            draw_moves();`, c);
+        return c.drawn;
+    };
+    const on = run(true), off = run(false);
+    ok('TB-PICK: the tablebase arrow is drawn with its mate label, and the engine line on the same move is not',
+       on.filter(d => d.move === 'e2e4').length === 1 && on.find(d => d.move === 'e2e4')?.color === 'tb' && on.find(d => d.move === 'e2e4')?.label === '#4'
+       && on.some(d => d.move === 'd2d4'), on);
+    ok('TB-PICK: ...with the tablebase arrow off (Engine only), line 1 is drawn as an engine line', off.some(d => d.move === 'e2e4' && d.color === 'c0') && !off.some(d => d.color === 'tb'), off);
 }
 // ---- audit 3.1.343 VIS-FORMATS-16: the site eval bar's number fits its 28 px at 100 pawns and up ----
 {

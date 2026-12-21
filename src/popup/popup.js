@@ -8517,6 +8517,99 @@ function draw_last_move_class() {
         </svg>`);
 }
 
+// Every listed line gets an arrow (user call 14.09.2026; each row is colour-matched to one); width
+// carries the judgement, best thickest. `top_line` is line 1, `side` the side to move ('w'/'b').
+function line_stroke(line, top_line, side) {
+    const MATE_SCORE = 20;
+    const WINNING_THRESHOLD = 4;
+    const MAX_STROKE = 0.225, MIN_STROKE = 0.075;
+    const STROKE_SHIM = 0.0125;
+
+    const sign = (side === 'w') ? 1 : -1;
+    const top_score = sign * top_line.score / 100;
+    const score = sign * line.score / 100;
+    // A mate line carries only `mate` (white-relative), so its score is NaN and the sign says who
+    // mates: a line walking into mate was drawn near-best width in a winning position.
+    const top_mates = isNaN(top_score) && sign * top_line.mate > 0;
+    if (top_line.move === line.move) return MAX_STROKE + 2 * STROKE_SHIM;
+    if (top_mates || top_score >= WINNING_THRESHOLD) { // winning
+        if (isNaN(score)) return sign * line.mate > 0 ? MAX_STROKE - STROKE_SHIM : MIN_STROKE; // our mate, or theirs
+        if (score < WINNING_THRESHOLD) return MIN_STROKE; // throwing the win away
+        const delta = (top_mates ? MATE_SCORE : top_score) - score;
+        if (delta <= 0) return MAX_STROKE - 2 * STROKE_SHIM;
+        return Math.min(MAX_STROKE, Math.max(MIN_STROKE, MAX_STROKE - 2 * STROKE_SHIM - delta / 150));
+    }
+    const delta = top_score - score;
+    if (isNaN(delta) || delta >= WINNING_THRESHOLD) return MIN_STROKE; // too losing, mated, or being mated anyway
+    const stroke = MAX_STROKE - delta / 15;
+    return Math.min(MAX_STROKE, Math.max(MIN_STROKE, stroke))
+}
+
+// The forced continuation of line 1 ([] when Forced Lines is off). Memoized on its inputs: six
+// legal-move generations per info frame on the click thread is the cost that made 3s timeouts.
+function forced_chain_steps() {
+    if (!config.forced_lines) return [];
+    const pvKey = pv_moves(last_eval.lines[0]?.pv).slice(0, config.forced_lines + 1).join(' ');
+    // our_side() can change for the same FEN (Flip board), so it is in the key
+    const usFirst = String(last_eval.fen || '').split(' ')[1] !== (our_side() === 'white' ? 'b' : 'w');
+    const key = `${last_eval.fen}|${pvKey}|${config.forced_lines}|${usFirst}`;
+    if (key !== forced_chain_key) {
+        forced_chain_key = key;
+        forced_chain_memo = forced_chain(last_eval.fen, last_eval.lines[0]?.pv, config.forced_lines + 1, usFirst);
+    }
+    return forced_chain_memo;
+}
+
+// The whole PV (pv_walk): grey, thin, numbered, drawn first; plies the forced chain draws and ply 0
+// are skipped. Memoized like the chain; page arrows go on `hint_arrows` in Help Mode.
+function draw_pv_walk(chain, hint_arrows) {
+    if (!config.pv_walk || !last_eval.lines[0]) return;
+    const limit = Math.max(1, Math.min(50, config.pv_walk_limit || 5));
+    const wpv = pv_moves(last_eval.lines[0].pv).slice(0, limit).join(' ');
+    const wkey = `${last_eval.fen}|${wpv}|${limit}`;
+    if (wkey !== pv_walk_key) {
+        pv_walk_key = wkey;
+        pv_walk_memo = pv_walk_moves(last_eval.fen, last_eval.lines[0].pv, limit);
+    }
+    const skip = Math.max(1, chain.length);
+    const wcol = user_color('arrow_color_pv_walk', PV_WALK_COLOR);
+    for (const step of pv_walk_memo) {
+        if (step.ply < skip) continue;
+        draw_move(step.uci, wcol, PANEL_ROOT.getElementById('move-annotations'), 0.10, step.ply + 1, '', arrow_side(step.ply));
+        if (config.help_mode) hint_arrows.push({move: step.uci, width: 0.10, color: wcol, rank: step.ply + 1, label: '', under: true});
+    }
+}
+
+// The forced continuation, last ply first, in each side's colour ramp.
+function draw_forced_chain(chain, hint_arrows, page_arrows) {
+    for (let i = chain.length - 1; i >= 1; i--) {   // ply 0 is the panel's own line arrow
+        const step = chain[i];
+        // Every ply is certain (ours we choose, theirs the rules do). Whose it is comes from the walk,
+        // not parity; each side's ramp advances on its own moves.
+        const ramp = forced_ramp(step.ours);
+        const color = ramp[Math.min(Math.floor((step.ply - 1) / 2), ramp.length - 1)];
+        draw_move(step.uci, color, PANEL_ROOT.getElementById('move-annotations'), 0.12, 0, '', arrow_side(step.ply));
+        if (page_arrows) hint_arrows.push({move: step.uci, width: 0.12, color, rank: 0, label: '', under: true});
+    }
+}
+
+// The tablebase pick, the move autoplay makes: widest, its own colour, labelled with the mate count
+// (or TB); an agreeing engine line is not drawn under it. The arrow drawn, or null.
+function draw_tablebase_pick(take_slot, hint_arrows, page_arrows) {
+    const tb_pick = tablebase_pick(last_eval.fen);
+    const tb_arrow = (tb_pick && tb_show_tb()) ? tb_pick : null;
+    if (!tb_arrow) return null;
+    // dtm is the side to move's (negative: mated), signed into the Arrow Evals From view
+    const tb_mate = tablebase_data?.dtm
+        ? Math.sign(tablebase_data.dtm) * Math.ceil(Math.abs(tablebase_data.dtm) / 2) * (turn === 'b' ? -1 : 1) : 0;
+    const tb_label = tb_mate ? `#${arrow_pov_sign(turn) * tb_mate}` : 'TB';
+    const tb_col = user_color('arrow_color_tb', TB_COLOR);
+    draw_move(tb_arrow, tb_col, PANEL_ROOT.getElementById('move-annotations'), 0.25, 0, tb_label, turn,
+              take_slot(tb_arrow, 0, tb_label));
+    if (page_arrows) hint_arrows.push({move: tb_arrow, width: 0.25, color: tb_col, rank: 0, label: tb_label, under: true});
+    return tb_arrow;
+}
+
 function draw_moves() {
     // A known puzzle solution is the only arrow (a database hit skips the search), in Help Mode too.
     const solution = puzzle_pick(last_eval.fen);
@@ -8539,81 +8632,15 @@ function draw_moves() {
     }
     if (last_eval.lines[0] == null) return;
 
-    // Every listed line gets an arrow (user call 14.09.2026; each row is colour-matched to one); width
-    // carries the judgement, best thickest.
-    function strokeFunc(line) {
-        const MATE_SCORE = 20;
-        const WINNING_THRESHOLD = 4;
-        const MAX_STROKE = 0.225, MIN_STROKE = 0.075;
-        const STROKE_SHIM = 0.0125;
-
-        const sign = (turn === 'w') ? 1 : -1;
-        const top_line = last_eval.lines[0];
-        const top_score = sign * top_line.score / 100;
-        const score = sign * line.score / 100;
-        // A mate line carries only `mate` (white-relative), so its score is NaN and the sign says who
-        // mates: a line walking into mate was drawn near-best width in a winning position.
-        const top_mates = isNaN(top_score) && sign * top_line.mate > 0;
-        if (top_line.move === line.move) return MAX_STROKE + 2 * STROKE_SHIM;
-        if (top_mates || top_score >= WINNING_THRESHOLD) { // winning
-            if (isNaN(score)) return sign * line.mate > 0 ? MAX_STROKE - STROKE_SHIM : MIN_STROKE; // our mate, or theirs
-            if (score < WINNING_THRESHOLD) return MIN_STROKE; // throwing the win away
-            const delta = (top_mates ? MATE_SCORE : top_score) - score;
-            if (delta <= 0) return MAX_STROKE - 2 * STROKE_SHIM;
-            return Math.min(MAX_STROKE, Math.max(MIN_STROKE, MAX_STROKE - 2 * STROKE_SHIM - delta / 150));
-        }
-        const delta = top_score - score;
-        if (isNaN(delta) || delta >= WINNING_THRESHOLD) return MIN_STROKE; // too losing, mated, or being mated anyway
-        const stroke = MAX_STROKE - delta / 15;
-        return Math.min(MAX_STROKE, Math.max(MIN_STROKE, stroke))
-    }
-
     clear_annotations();
     // Mirrored onto the site's board in Help Mode, or onto a read screen region. `under`: drawn there
     // before the engine lines, in push order, as this panel stacks them (walk, chain, tablebase pick).
     const hint_arrows = [];
     const page_arrows = config.help_mode || !!snap_region();
-    // The forced continuation, drawn first so the live arrows sit on top. Memoized on its inputs: six
-    // legal-move generations per info frame on the click thread is the cost that made 3s timeouts.
-    let chain = [];
-    if (config.forced_lines) {
-        const pvKey = pv_moves(last_eval.lines[0]?.pv).slice(0, config.forced_lines + 1).join(' ');
-        // our_side() can change for the same FEN (Flip board), so it is in the key
-        const usFirst = String(last_eval.fen || '').split(' ')[1] !== (our_side() === 'white' ? 'b' : 'w');
-        const key = `${last_eval.fen}|${pvKey}|${config.forced_lines}|${usFirst}`;
-        if (key !== forced_chain_key) {
-            forced_chain_key = key;
-            forced_chain_memo = forced_chain(last_eval.fen, last_eval.lines[0]?.pv, config.forced_lines + 1, usFirst);
-        }
-        chain = forced_chain_memo;
-    }
-    // The whole PV (pv_walk): grey, thin, numbered, drawn first; plies the forced chain draws and ply 0
-    // are skipped. Memoized like the chain.
-    if (config.pv_walk && last_eval.lines[0]) {
-        const limit = Math.max(1, Math.min(50, config.pv_walk_limit || 5));
-        const wpv = pv_moves(last_eval.lines[0].pv).slice(0, limit).join(' ');
-        const wkey = `${last_eval.fen}|${wpv}|${limit}`;
-        if (wkey !== pv_walk_key) {
-            pv_walk_key = wkey;
-            pv_walk_memo = pv_walk_moves(last_eval.fen, last_eval.lines[0].pv, limit);
-        }
-        const skip = Math.max(1, chain.length);
-        const wcol = user_color('arrow_color_pv_walk', PV_WALK_COLOR);
-        for (const step of pv_walk_memo) {
-            if (step.ply < skip) continue;
-            draw_move(step.uci, wcol, PANEL_ROOT.getElementById('move-annotations'), 0.10, step.ply + 1, '', arrow_side(step.ply));
-            if (config.help_mode) hint_arrows.push({move: step.uci, width: 0.10, color: wcol, rank: step.ply + 1, label: '', under: true});
-        }
-    }
-    for (let i = chain.length - 1; i >= 1; i--) {   // ply 0 is the panel's own line arrow
-        const step = chain[i];
-        // Every ply is certain (ours we choose, theirs the rules do). Whose it is comes from the walk,
-        // not parity; each side's ramp advances on its own moves.
-        const ramp = forced_ramp(step.ours);
-        const color = ramp[Math.min(Math.floor((step.ply - 1) / 2), ramp.length - 1)];
-        draw_move(step.uci, color, PANEL_ROOT.getElementById('move-annotations'), 0.12, 0, '', arrow_side(step.ply));
-        if (page_arrows) hint_arrows.push({move: step.uci, width: 0.12, color, rank: 0, label: '', under: true});
-    }
+    // the PV walk and the forced continuation are drawn first, so the live arrows sit on top
+    const chain = forced_chain_steps();
+    draw_pv_walk(chain, hint_arrows);
+    draw_forced_chain(chain, hint_arrows, page_arrows);
     // Badge and label sit at the arrow's head, so arrows sharing a target (exd5 / Nxd5) overprinted
     // them: each later labelled arrow on a square takes the next slot (arrow_badge_svg staggers it).
     const slots = new Map();
@@ -8623,20 +8650,7 @@ function draw_moves() {
         slots.set(to, k + 1);
         return k;
     };
-    // The tablebase pick, the move autoplay makes: widest, its own colour, labelled with the mate count
-    // (or TB); an agreeing engine line is not drawn under it.
-    const tb_pick = tablebase_pick(last_eval.fen);
-    const tb_arrow = (tb_pick && tb_show_tb()) ? tb_pick : null;
-    if (tb_arrow) {
-        // dtm is the side to move's (negative: mated), signed into the Arrow Evals From view
-        const tb_mate = tablebase_data?.dtm
-            ? Math.sign(tablebase_data.dtm) * Math.ceil(Math.abs(tablebase_data.dtm) / 2) * (turn === 'b' ? -1 : 1) : 0;
-        const tb_label = tb_mate ? `#${arrow_pov_sign(turn) * tb_mate}` : 'TB';
-        const tb_col = user_color('arrow_color_tb', TB_COLOR);
-        draw_move(tb_arrow, tb_col, PANEL_ROOT.getElementById('move-annotations'), 0.25, 0, tb_label, turn,
-                  take_slot(tb_arrow, 0, tb_label));
-        if (page_arrows) hint_arrows.push({move: tb_arrow, width: 0.25, color: tb_col, rank: 0, label: tb_label, under: true});
-    }
+    const tb_arrow = draw_tablebase_pick(take_slot, hint_arrows, page_arrows);
 
     // As many arrows as you asked to see, not as the engine searched (Humanize put six on a board set to one).
     const line_arrows = [];   // best first: slots and the page's list; drawn last to first below
@@ -8648,7 +8662,7 @@ function draw_moves() {
         if (tb_arrow && last_eval.lines[i].move === tb_arrow) continue;
 
         const arrow_color = line_color(i);
-        const stroke_width = strokeFunc(last_eval.lines[i]);
+        const stroke_width = line_stroke(last_eval.lines[i], last_eval.lines[0], turn);
         const rank = config.arrow_rank ? (i + 1) : 0;
         const label = arrow_label(last_eval.lines[i]);
         line_arrows.push([last_eval.lines[i].move, arrow_color, stroke_width, rank, label,
