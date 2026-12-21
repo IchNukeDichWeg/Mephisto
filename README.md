@@ -213,9 +213,10 @@ The game you are playing gets there in one click: **Review Game** on the panel's
   position a Miss. Mephisto also has its own rule for chess.com's **Tricky** (!?), but it is switched
   off. The rule marks a Good move or an Inaccuracy that sacrifices material or threatens a fork or mate that the
   engine's own move does not. It never marks a retreat or a recapture, and when the human model ran, it skips that
-  model's first choice. On 150 lichess games, chess.com's own classifier with their human-move model marked 2 of
-  9,819 moves Tricky. The rule marked 80, and neither of chess.com's 2 was among them. Until there are enough
-  labelled games to fit a rule, Tricky comes only from chess.com's classifier (below). Each player card also splits
+  model's first choice. On 2,460 lichess games, chess.com's own classifier with their human-move model marked 28 of
+  176,216 moves Tricky, about one per 88 games. The rule marked 1,369 and caught 14 of the 28. For 12 of the 28 it
+  finds no sacrifice, fork or mate threat at all: there their human model makes the call. So Tricky comes only from
+  chess.com's classifier (below). Each player card also splits
   accuracy into opening, middlegame and endgame, at the phase lines the eval graph draws.
 - **Key moments** under the eval graph: the five biggest swings of the game, click one to jump there. **‹ Mistake**
   and **Mistake ›** under the board (or Shift+arrows) step through the inaccuracies and worse; when you fetched the

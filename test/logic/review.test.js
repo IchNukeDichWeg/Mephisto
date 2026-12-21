@@ -4554,10 +4554,10 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('TRICKY-OWN: the board replay is asked for only on a Good or Inaccuracy grade', asked === 0, asked);
     asked = 0;
     const offGrades = [g(3, {threats: T(['sacrifice'])}, off.MephistoClassify), g(7, {threats: T(['fork'])}, off.MephistoClassify)];
-    ok('TRICKY-OWN: shipped OFF (rejected: 0 of chess.com\'s 2 Tricky found, 0 precision held out), and off it costs no replay',
+    ok('TRICKY-OWN: shipped OFF (rejected: 4.7% precision held out against chess.com\'s 28 Tricky), and off it costs no replay',
        off.MephistoClassify.TRICKY === false && offGrades.join() === 'good,inaccuracy' && asked === 0, [offGrades, asked]);
     ok('TRICKY-OWN: the switch carries its measurement (labels, split, held-out precision and recall)',
-       /\/\/ OFF: REJECTED against chess\.com's own labels \(17\.12\.2026\)[\s\S]*?75\/75[\s\S]*?Precision 0, recall 0\.[\s\S]*?\nconst TRICKY = false;/.test(cc));
+       /\/\/ OFF: REJECTED against chess\.com's own labels \(21\.12\.2026\)[\s\S]*?28 of 176,216 plies Tricky over 2,460 lichess games[\s\S]*?two halves by id hash[\s\S]*?held-out half \(precision 4\.7%, recall 29%\)[\s\S]*?\nconst TRICKY = false;/.test(cc));
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const pj = panelSource();
     ok('TRICKY-OWN: the Review feeds the played and the engine move\'s threats and the human model\'s rank',

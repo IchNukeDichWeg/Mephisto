@@ -155,14 +155,14 @@ function onlyLegalMove(Chess, variant, fen, lines, multipv) {
 // simple recapture. Here: the grade after the rating scale is Good or Inaccuracy, threatsOf() finds a
 // kind of threat in the move that the engine's first move lacks, it is no retreat and no recapture,
 // and, where the caller ran a human model, that model's first choice was another move.
-// OFF: REJECTED against chess.com's own labels (17.12.2026). Their engine 1.130.70 with their Charm
-// model graded 2 of 9,819 plies Tricky over 150 lichess games (a pawn fork ...d4 we grade Best, and
-// ...Qxd3, a capture with no threat kind found here). Switched on, with no human model and book moves
-// excluded, this rule marked 80 (52 sacrifices, 18 mate threats, 9 forks, 1 both), none of the two.
-// Games split by parity, 75/75: the best of five variants on the tuning half (forks only: 0 hits,
-// 4 false) scored 0 hits, 5 false, 1 missed on the held-out half; the rule as written 0 hits,
-// 32 false. Precision 0, recall 0. At 2 labels per 150 games a real fit needs ~1,500 labelled games;
-// until then chess.com's classifier with their model is the one source of Tricky.
+// OFF: REJECTED against chess.com's own labels (21.12.2026). Their engine 1.130.70 with their Charm
+// model graded 28 of 176,216 plies Tricky over 2,460 lichess games (1 per 88 games, mostly rated
+// 1500-1999). 27 of the 28 get Good or Inaccuracy here (the other a Miss), so the grade gate holds, but
+// threatsOf() finds no threat kind in 12 of them (Qg4, Bb4, Qc3 ...): their human model makes the call.
+// Games split in two halves by id hash: the best of five variants on the tuning half (forks only) scored
+// 4 hits, 81 false, 10 missed on the held-out half (precision 4.7%, recall 29%); the rule as written 9 hits,
+// 650 false (precision 1.4%, about one false Tricky every 2 games). Until a human model ranks the move (humanRank),
+// chess.com's classifier with their model is the one source of Tricky.
 const TRICKY = false;
 
 // `threats` is a thunk -> {played, best} (threatsOf for the played and the engine's move), or null with
