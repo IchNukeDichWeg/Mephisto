@@ -14160,7 +14160,8 @@ const G1 = (() => {
     const psrc = panelSource();
     const newPos = declSrc(psrc, 'on_new_pos'), watch = declsOf(psrc, WATCH_FNS), boot = declSrc(psrc, 'initPanel');
     ok('PART-CALLS-1: a new game resets Opponent Prep and the end-game rules',
-       /if \(ply_count < prev_ply_count && ply_count <= 4\) reset_for_new_game\(\);/.test(newPos)
+       /if \(ply_count < prev_ply_count && ply_count <= 4\) reset_for_new_game\(\);/.test(declSrc(psrc, 'forget_previous_position'))
+       && /const ply_count = forget_previous_position\(fen, startFen, moves\);/.test(newPos)
        && /game_max_clock_s = 0;\s*reset_opponent_prep\(\);\s*reset_end_game\(\);/.test(declSrc(psrc, 'reset_for_new_game')));
     ok('PART-CALLS-1: a new position warms the clicks, paints, and starts the countdown on our turn',
        /\n    warm_click_path\(\);/.test(newPos) && /\n    paint_new_position\(fen\);/.test(newPos)
@@ -14169,7 +14170,8 @@ const G1 = (() => {
        /restore_held_turn\(\);\s*return;/.test(newPos) && /defer_for_puzzle_database\(\{fen, startFen, moves\}, deferred_here\);\s*return;/.test(newPos));
     const SEARCH = '{fen, startFen, moves, our_turn, movetime, depth_ceiling, want_multipv}';
     ok('PART-CALLS-1: both search lanes get the whole search, and each starts it',
-       newPos.includes(`} else if (is_remote()) {\n        start_remote_search(${SEARCH});`) && newPos.includes(`        start_wasm_search(${SEARCH});`)
+       newPos.includes(`    start_position_search(${SEARCH}, puzzle_have);`)
+       && declSrc(psrc, 'start_position_search').includes('} else if (is_remote()) {\n        start_remote_search(job);') && declSrc(psrc, 'start_position_search').includes('        start_wasm_search(job);')
        && /remote_search_limits\(search\);/.test(declSrc(psrc, 'start_remote_search')) && /\n    send_analysis\(\);/.test(declSrc(psrc, 'start_remote_search'))
        && /\n    send_wasm_go\(search\);\s*search_active = true;\s*if \(is_one_pass\(\)\) one_pass_owed\+\+;/.test(declSrc(psrc, 'start_wasm_search')));
     ok('PART-CALLS-1: a panel reopen resets the four-player lane', /PANEL_BOOTED = true;\s*reset_fourpc_lane\(\);/.test(boot));

@@ -4805,25 +4805,8 @@ function on_new_pos(fen, startFen, moves) {
     console.log("on_new_pos", fen, startFen, moves);
     paint_new_position(fen);   // FIRST: the small board visibly lagged the page when painted after the work below
     opp_alert_on_new_pos(fen);
-    last_pos = {startFen: startFen || null, moves: moves || ''}; // Copy PGN reads this
-    clear_next_move_eta();
-    humanize_roll = null;
-    if (config.help_mode) request_clear_hint(); // position changed; last hint is stale
-    // ...and so is the engine set kept for the book re-send, or an early book answer re-sent the old arrows
-    engine_hint_arrows = [];
-    // where they just captured, which makes our next move a recapture (a move list has no capture flag)
-    last_capture_square = last_capture_from(startFen || fen, moves || '');
-    premove_tracker = {fen: fen, startFen: startFen || fen, moves: moves || '', lines: {}}; // certifications belong to exactly one position
-    // NEW GAME without a page reload (SPA rematches): per-game pacing, book, resign and history state
-    // must not carry over. A DROP in plies to <= 4 is a restart; a mid-game mis-scrape can't trip it.
-    const ply_count = moves ? moves.trim().split(/\s+/).filter(Boolean).length : 0;
-    if (ply_count < prev_ply_count && ply_count <= 4) reset_for_new_game();
-    // fire the book lookup NOW so the answer has the whole search to arrive; never awaited
-    request_explorer(fen);
-    request_own_book(fen);
-    maybe_player_book();
-    request_tablebase(fen);
-    request_puzzle_solution(fen);
+    const ply_count = forget_previous_position(fen, startFen, moves);
+    request_position_lookups(fen);
     bgTrace('on_new_pos', {turn, autoplay: config.autoplay, puzzle: config.puzzle_mode,
         known: !!puzzle_pick(fen), fen: fen.split(' ')[0].slice(0, 46)});
     prev_ply_count = ply_count;
@@ -4858,23 +4841,7 @@ function on_new_pos(fen, startFen, moves) {
         defer_for_puzzle_database({fen, startFen, moves}, deferred_here);
         return;
     }
-    if (puzzle_have) {
-        // THE MOVE IS ALREADY DECIDED: nothing is searched (Help Mode shows the database answer too).
-        // No "display only" search for the score: its unplayable latch swallowed the NEXT position's move.
-        abandon_search();
-    } else if (config.puzzle_mode && (!our_turn || puzzle_in_line(fen))) {
-        // their turn, or inside the held line: nothing to decide, so nothing is searched
-        abandon_search();
-        if (puzzle_in_line(fen)) draw_eval_bar_unevaluated();
-    } else if (is_remote()) {
-        start_remote_search({fen, startFen, moves, our_turn, movetime, depth_ceiling, want_multipv});
-    } else if (wasm_engine_loading) {
-        // a search sent now only queues behind the load and comes back as a zero-node bestmove;
-        // initialize_engine drives this position once the preamble is in
-        wasm_search_held = true;
-    } else {
-        start_wasm_search({fen, startFen, moves, our_turn, movetime, depth_ceiling, want_multipv});
-    }
+    start_position_search({fen, startFen, moves, our_turn, movetime, depth_ceiling, want_multipv}, puzzle_have);
 
     if (config.simon_says_mode && ((turn === 'w') ? 'white' : 'black') !== our_side()) {
         draw_moves();
@@ -4885,8 +4852,64 @@ function on_new_pos(fen, startFen, moves) {
     // set together with last_eval, and only here, so the move reference describes the position reasoned on
     analysed_push_key = pushKeyForThisPosition;
     refresh_user_arrows();   // drawn arrows are re-rated for the board they now sit on
-    // no search ran for a known solution, so the arrow is drawn from here. Both pieces of state are
-    // traced: a position the line has passed leaves `known` true and the Map entry empty.
+    show_known_puzzle_move(fen, puzzle_known);
+}
+
+// The old position's per-move state goes: the PGN source, the countdown, the Humanize roll, the page
+// hint, the hint arrows, the recapture square and the premove certifications. A drop in plies starts a
+// new game. Returns this position's ply count.
+function forget_previous_position(fen, startFen, moves) {
+    last_pos = {startFen: startFen || null, moves: moves || ''}; // Copy PGN reads this
+    clear_next_move_eta();
+    humanize_roll = null;
+    if (config.help_mode) request_clear_hint(); // position changed; last hint is stale
+    // ...and so is the engine set kept for the book re-send, or an early book answer re-sent the old arrows
+    engine_hint_arrows = [];
+    // where they just captured, which makes our next move a recapture (a move list has no capture flag)
+    last_capture_square = last_capture_from(startFen || fen, moves || '');
+    premove_tracker = {fen: fen, startFen: startFen || fen, moves: moves || '', lines: {}}; // certifications belong to exactly one position
+    // NEW GAME without a page reload (SPA rematches): per-game pacing, book, resign and history state
+    // must not carry over. A DROP in plies to <= 4 is a restart; a mid-game mis-scrape can't trip it.
+    const ply_count = moves ? moves.trim().split(/\s+/).filter(Boolean).length : 0;
+    if (ply_count < prev_ply_count && ply_count <= 4) reset_for_new_game();
+    return ply_count;
+}
+
+// fire the book lookup NOW so the answer has the whole search to arrive; never awaited
+function request_position_lookups(fen) {
+    request_explorer(fen);
+    request_own_book(fen);
+    maybe_player_book();
+    request_tablebase(fen);
+    request_puzzle_solution(fen);
+}
+
+// One position's search, or the reason there is none: a known puzzle answer, their turn in Puzzle Mode,
+// or a WASM engine still loading (it drives the position itself once ready).
+function start_position_search(job, puzzle_have) {
+    const {fen, our_turn} = job;
+    if (puzzle_have) {
+        // THE MOVE IS ALREADY DECIDED: nothing is searched (Help Mode shows the database answer too).
+        // No "display only" search for the score: its unplayable latch swallowed the NEXT position's move.
+        abandon_search();
+    } else if (config.puzzle_mode && (!our_turn || puzzle_in_line(fen))) {
+        // their turn, or inside the held line: nothing to decide, so nothing is searched
+        abandon_search();
+        if (puzzle_in_line(fen)) draw_eval_bar_unevaluated();
+    } else if (is_remote()) {
+        start_remote_search(job);
+    } else if (wasm_engine_loading) {
+        // a search sent now only queues behind the load and comes back as a zero-node bestmove;
+        // initialize_engine drives this position once the preamble is in
+        wasm_search_held = true;
+    } else {
+        start_wasm_search(job);
+    }
+}
+
+// No search ran for a known solution, so the arrow is drawn from here. Both pieces of state are
+// traced: a position the line has passed leaves `known` true and the Map entry empty.
+function show_known_puzzle_move(fen, puzzle_known) {
     const pick = puzzle_pick(fen);
     bgTrace('puzzle arrow', {pick: pick || null, known: puzzle_known,
         haveSolutions: !!puzzle_solutions, entries: puzzle_solutions ? puzzle_solutions.size : 0,

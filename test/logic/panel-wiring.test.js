@@ -457,7 +457,7 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
         // these four read last_eval or the key, so they must run after both moved on
         for (const n of ['refresh_user_arrows', 'show_puzzle_answer', 'maybe_play_puzzle_move']) st[n] = (...a) => st.log.push([n, ...a, 'on', st.last_eval.fen, st.analysed_push_key].join(' '));
         for (const n of ['start_wasm_search', 'start_remote_search']) st[n] = o => st.log.push(`${n} ${JSON.stringify(o)} at ${st.search_start}`);
-        world(['on_new_pos'], st).on_new_pos('F', over.start === undefined ? 'S' : over.start, moves); return st; };
+        world(['on_new_pos', 'forget_previous_position', 'request_position_lookups', 'start_position_search', 'show_known_puzzle_move'], st).on_new_pos('F', over.start === undefined ? 'S' : over.start, moves); return st; };
     const ASK = ['request_explorer F', 'request_own_book F', 'maybe_player_book', 'request_tablebase F', 'request_puzzle_solution F'], SHOWN = ['clear_idle_reason', 'warm_click_path', 'update_turn_badge F', 'paint_new_position F', 'opp_alert_on_new_pos F', 'clear_next_move_eta'];
     const args = (our, w = 2) => JSON.stringify({fen: 'F', startFen: 'S', moves: 'e2e4 e7e5', our_turn: our, movetime: our ? 300 : 900, depth_ceiling: 5, want_multipv: w});
     const A = go();
