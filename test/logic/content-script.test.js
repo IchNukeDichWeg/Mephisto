@@ -801,7 +801,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const fnText = declSrc(s, 'simulateMove4PC') + '\n';
+    const fnText = declSrc(s, 'SQ4') + '\n' + declSrc(s, 'simulateMove4PC') + '\n';
     const c = vm.createContext({console: {warn() {}}, Math, RegExp, Promise, clicks: [], asks: [],
         window: {innerHeight: 800}, DOMRect: function (x, y, w, h) { Object.assign(this, {x, y, width: w, height: h, left: x, top: y}); }});
     vm.runInContext(`var config = {think_time: 0, think_variance: 0, move_time: 0, move_variance: 0}, moveGen = 1, deferredWhileHidden = false, heldAt = [];
@@ -841,6 +841,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             function fourPCBoard() { return board; } async function promote4PC() { return ${picked} ? undefined : false; } function moveHeldBack() { return null; }
             function repushAsResume() { repushes++; }
             var nclick = 0; async function simulateClickSquare() { if (++nclick === 2 && ${lands}) board = {d4: board.d2}; }   // the to-click lands it
+            ${declSrc(s, 'SQ4')}
             ${declSrc(s, 'simulateMove4PC')}`, c);
         for (let i = 0; i < times; i++) { vm.runInContext('nclick = 0; board = {d2: {seat: "r", type: "P"}}', c); await vm.runInContext(`simulateMove4PC('${move}', 0, 1)`, c); }
         return c.repushes;
@@ -4002,7 +4003,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             squareCenter: (q) => [(q.charCodeAt(0) - 97) * 50 + 25, (8 - Number(q[1])) * 50 + 25]}; }
         function boardSvg() { return {set innerHTML(v) { out = v; }}; } function getOverlayRoot() { return {appendChild() {}}; }
         ${declSrc(s, 'hintBadgeInk')}
-        ${['hintArrowItems', 'stackHintMarks', 'hintItemSvg', 'drawHintArrows'].map(n => declSrc(s, n)).join('\n')}`, c);
+        ${['SQ4', 'hintArrowItems', 'stackHintMarks', 'hintItemSvg', 'drawHintArrows'].map(n => declSrc(s, n)).join('\n')}`, c);
     const draw = (move, label) => { vm.runInContext(`lastHintKey = null; drawHintArrows([{move: '${move}', width: 0.25, color: '#0a5bd3', rank: 1, label: '${label}'}])`, c); return c.out; };
     const ty = (h, txt) => Number(new RegExp(`<text[^>]*y="([-\\d.]+)"[^>]*>${txt.replace(/[+.]/g, '\\$&')}<`).exec(h)?.[1]);
     const up = draw('e2e4', '70%');
@@ -5274,7 +5275,7 @@ function panelDragRig(opts = {}) {
         boardGeometry: () => ({bounds: {left: 0, top: 0, width: 800, height: 800}, square: 100,
             squareCenter: (sq) => [(sq.charCodeAt(0) - 97 + 0.5) * 100, (8 - +sq[1] + 0.5) * 100]}),
         boardSvg: () => ({}), getOverlayRoot: () => ({appendChild: (svg) => drawn.push(svg.innerHTML)})});
-    vm.runInContext(['DROP_RE', 'HINT_LABEL_Y', 'hintLabelRows', 'hintBadgeInk', 'hintArrowItems', 'stackHintMarks', 'hintItemSvg', 'drawHintArrows'].map(n => declSrc(csrc, n)).join('\n') + '\nvar userArrowItems = [];', c);
+    vm.runInContext(['DROP_RE', 'HINT_LABEL_Y', 'hintLabelRows', 'hintBadgeInk', 'SQ4', 'hintArrowItems', 'stackHintMarks', 'hintItemSvg', 'drawHintArrows'].map(n => declSrc(csrc, n)).join('\n') + '\nvar userArrowItems = [];', c);
     const draw = (arrows) => { drawn.length = 0; c.lastHintKey = null; c.drawHintArrows(arrows, null); return drawn[0] || ''; };
     let svg = draw([{move: 'N@d5', width: 0.2, color: '#15781b', rank: 1, label: '+1.20'}]);
     ok('VIS-OVERLAYS-9: a crazyhouse drop is drawn as a ring on its square with the piece letter',
@@ -5301,7 +5302,7 @@ function panelDragRig(opts = {}) {
         boardGeometry: () => ({bounds: {left: 0, top: 0, width: 800, height: 800}, square: 100,
             squareCenter: (sq) => [(sq.charCodeAt(0) - 97 + 0.5) * 100, (8 - +sq[1] + 0.5) * 100]}),
         boardSvg: () => ({}), getOverlayRoot: () => ({appendChild: (svg) => drawn.push(svg.innerHTML)})});
-    vm.runInContext(['DROP_RE', 'HINT_LABEL_Y', 'hintLabelRows', 'hintBadgeInk', 'hintArrowItems', 'stackHintMarks', 'hintItemSvg', 'drawHintArrows'].map(n => declSrc(csrc, n)).join('\n') + '\nvar userArrowItems = [];', c);
+    vm.runInContext(['DROP_RE', 'HINT_LABEL_Y', 'hintLabelRows', 'hintBadgeInk', 'SQ4', 'hintArrowItems', 'stackHintMarks', 'hintItemSvg', 'drawHintArrows'].map(n => declSrc(csrc, n)).join('\n') + '\nvar userArrowItems = [];', c);
     // the order draw_moves pushes them in: walk plies, a forced ply, the tablebase pick, lines 1-2, an extra
     c.drawHintArrows([
         {move: 'd7d5', width: 0.1, color: '#walk1', rank: 2, label: '', under: true},
@@ -5335,7 +5336,7 @@ function panelDragRig(opts = {}) {
         boardGeometry: () => ({bounds: {left: 0, top: 0, width: 800, height: 800}, square: 100,
             squareCenter: (sq) => [(sq.charCodeAt(0) - 97 + 0.5) * 100, (8 - +sq[1] + 0.5) * 100]}),
         boardSvg: (id) => ({id}), getOverlayRoot: () => ({appendChild: (svg) => { drawn[svg.id] = svg.innerHTML; }})});
-    vm.runInContext(['DROP_RE', 'HINT_LABEL_Y', 'hintLabelRows', 'hintBadgeInk', 'hintArrowItems', 'stackHintMarks', 'hintItemSvg', 'drawHintArrows', 'drawUserArrows'].map(n => declSrc(csrc, n)).join('\n') +
+    vm.runInContext(['DROP_RE', 'HINT_LABEL_Y', 'hintLabelRows', 'hintBadgeInk', 'SQ4', 'hintArrowItems', 'stackHintMarks', 'hintItemSvg', 'drawHintArrows', 'drawUserArrows'].map(n => declSrc(csrc, n)).join('\n') +
         '\nvar userArrowItems = [];', c);
     const texts = (svg) => [...svg.matchAll(/<text x="([\d.]+)" y="([\d.]+)"[^>]*>([^<]*)<\/text>/g)].map(m => [m[3], +m[1], +m[2]]);
     // e5 is at (450, 350): Nxe5 is line 1, dxe5 line 2. Both shafts climb into e5, so the discs go

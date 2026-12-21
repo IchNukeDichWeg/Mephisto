@@ -543,6 +543,8 @@ function sendToPanel(msg) {
 
 // `k` is antichess, where a pawn may promote to a king; no other variant's engine prints one.
 const UCI_RE = /^[a-h][1-8][a-h][1-8][qrbnk]?$/;
+// a four-player square, a1 to n14 (one letter, rank 1-14), as regex source: a 4PC square is 2 OR 3 characters
+const SQ4 = '[a-n](?:1[0-4]|[1-9])';
 const PANEL_OVERLAY_ID = 'mephisto-overlay';
 const RESTORE_BADGE_ID = 'mephisto-restore-badge';
 const COMPACT_H = 280;     // compact's ceiling: status/move/score, up to 3 lines and the pinned quick
@@ -1672,7 +1674,6 @@ function hintBadgeInk(fill) {
 
 // The arrows as drawn: each with its squares, the side its marks go on, and its label text, in drawing order.
 function hintArrowItems(arrows, fourpc, isDrop, squareCenter) {
-    const SQ4 = '[a-n](?:1[0-4]|[1-9])';
     // The stacking of the panel: the arrows it draws under the engine lines (PV walk, forced line,
     // tablebase pick; flagged `under`) first, in their own order, then the rest bottom-up, as the best
     // line comes first and must end on top. A plain reverse put the walk's numbered discs over line 1.
@@ -1768,7 +1769,6 @@ function hintItemSvg({arrow, from, to, side, text, disc, row}, discs, {bounds, s
 function drawHintArrows(arrows, region) {
     // four-player moves (`m8l8`) need their own pattern and geometry; everything after is shared
     const fourpc = is4PC();
-    const SQ4 = '[a-n](?:1[0-4]|[1-9])';
     const moveRe = fourpc ? new RegExp(`^${SQ4}${SQ4}[qrbnQRBN]?$`) : UCI_RE;
     // a crazyhouse drop (`N@d5`) has no from-square: it gets a ring and its piece letter, as the panel
     // draws it; filtered out with the moves, the best line of a drop showed nothing on the site's board
@@ -1926,7 +1926,7 @@ function clearMoveClass() {
 function drawMoveClass(msg) {
     const sq = String(msg?.square || '');
     const fourpc = is4PC();
-    const ok = fourpc ? /^[a-n](?:1[0-4]|[1-9])$/.test(sq) : /^[a-h][1-8]$/.test(sq);
+    const ok = fourpc ? new RegExp(`^${SQ4}$`).test(sq) : /^[a-h][1-8]$/.test(sq);
     if (!ok || !msg.glyph) return clearMoveClass();
     const key = `${sq}|${msg.glyph}|${msg.color}|${boardPlace()}`;
     if (key === lastMoveClassKey && overlayEl(MOVECLASS_OVERLAY_ID)) return;
@@ -3701,10 +3701,9 @@ async function promote4PC(piece) {
 
 // Play a 4PC move: simulateMove is 8x8 to its bones, so only the square->rect step differs here.
 function simulateMove4PC(move, think = null, sessionGen = undefined) {
-    const SQ = '[a-n](?:1[0-4]|[1-9])';
     // a superseded session clicks nothing more, checked at every click boundary
     const superseded = () => sessionGen !== undefined && sessionGen !== moveGen;
-    const m = new RegExp(`^(${SQ})(${SQ})([qrbnQRBN]?)$`).exec(move ?? '');
+    const m = new RegExp(`^(${SQ4})(${SQ4})([qrbnQRBN]?)$`).exec(move ?? '');
     if (!m) {
         dropMove({key: 'panel.msg.move_not_understood', text: 'The engine returned a move this board does not understand.'},
             'DROPPED: invalid 4PC move', {move});
