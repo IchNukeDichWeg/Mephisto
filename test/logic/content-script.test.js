@@ -331,7 +331,7 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc, panelSource} = require('./harness
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const psrc = panelSource();
-    const fnText = declSrc(psrc, 'watch_config_changes') + '\n';
+    const fnText = ['watch_config_changes', 'mark_config_resync', 'on_config_storage_changed', 'apply_live_config_key', 'apply_engine_strength_key'].map(n => declSrc(psrc, n)).join('\n') + '\n';
     const c = vm.createContext({n: 0, chrome: {storage: {onChanged: {addListener() { c.n++; }}}}});
     vm.runInContext('var config_watch_on = false;' + fnText + 'watch_config_changes(); watch_config_changes();', c);
     ok('the config listener goes on once however often the panel opens', c.n === 1, c.n);

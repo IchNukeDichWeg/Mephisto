@@ -10,6 +10,8 @@ const HZ_MATCH_NAMES = ['HZ_MATCH_DEFAULT', 'HZ_MAIA_DEFAULT', 'HZ_HUMAN_DROP', 
     'HZ_TYPES', 'hz_type_mix', 'hz_type_classifier', 'HZ_SHALLOW_DEPTH', 'hz_hidden_of', 'HZ_TYPE_STRICT', 'hz_type_pick', 'hz_match_pick', 'HZ_DEBT_PAY',
     'hz_match_with_debt', 'hz_match_settle'];
 const declsOf = (s, names) => names.map(n => declSrc(s, n)).join('\n');
+// the open panel's Settings-page listener and the functions it calls
+const WATCH_FNS = ['watch_config_changes', 'mark_config_resync', 'on_config_storage_changed', 'apply_live_config_key', 'apply_engine_strength_key'];
 // the 4PC lane's own interface, for harnesses that hold its state as context globals
 const FOURPC_IFACE = declsOf(panelSource(), ['reset_fourpc_lane', 'fourpc_forget_last', 'fourpc_board_shown', 'fourpc_remember_engine']);
 // the panel's settings wiring: init_quick_settings and every function it calls that is declared for it
@@ -1503,7 +1505,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 {
     const ok = (name, cond) => { if (cond) console.log('ok   ' + name); else { fails++; console.log('FAIL ' + name); } };
     const psrc = panelSource();
-    const w = psrc.slice(psrc.indexOf('function watch_config_changes()'), psrc.indexOf('function watch_config_changes()') + 12000);
+    const w = declsOf(psrc, WATCH_FNS);
     const br = (k) => { const i = w.indexOf(`if (key === '${k}'`); return i < 0 ? '' : w.slice(i, w.indexOf('resync();', i)); };
     const elo = br('elo'), m2 = w.slice(w.indexOf("if ((key === 'maia2_self_elo'"), w.indexOf("if ((key === 'maia2_self_elo'") + 600);
     { const c = vm.createContext({PANEL_BOOTED: true, reloads: 0, pending: [], clearTimeout: () => { c.pending.length = 0; }, setTimeout: (f) => c.pending.push(f), panel_reload: () => c.reloads++});
@@ -3218,7 +3220,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         function panel_reload() {} function reload_after_reset() {} function request_clear_hint() {} function abandon_search() {}
         function sync_quick_settings() {} function keep_alive() {} function keep_alive_wanted() { return false; }
         function push_config() { pushed++; } function request_fen() { asked++; } function on_new_pos() {}
-        ${(declSrc(s, 'fourpc_forget_last') + '\n' + declSrc(s, 'watch_config_changes') + '\n')}
+        ${(declSrc(s, 'fourpc_forget_last') + '\n' + declsOf(s, WATCH_FNS) + '\n')}
         watch_config_changes();`, c);
     const change = (key, v) => {
         vm.runInContext(`fourpc_last = 'FEN4'`, c);
@@ -3478,7 +3480,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
         function panel_reload() {} function reload_after_reset() {} function request_clear_hint() {} function abandon_search() {}
         function sync_quick_settings() {} function keep_alive() {} function keep_alive_wanted() { return false; }
         function push_config() {} function request_fen() {} function on_new_pos() {}
-        ${(declSrc(s, 'fourpc_forget_last') + '\n' + declSrc(s, 'watch_config_changes') + '\n')}
+        ${(declSrc(s, 'fourpc_forget_last') + '\n' + declsOf(s, WATCH_FNS) + '\n')}
         watch_config_changes();`, c);
     c.listener({manual_mode: {newValue: 'false', oldValue: 'true'}}, 'local');
     ok('X1-5: Manual Mode switched off on the Settings page clears the 4PC dedupe', vm.runInContext('fourpc_last', c) === '', vm.runInContext('fourpc_last', c));
@@ -4200,7 +4202,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         // the wiring: the panel stepper (any engine) and the Settings-page listener (multiple_lines and humanize)
         const st = declSrc(psrc, 'wire_engine_options');
         ok('...the panel Lines stepper calls it on every engine', /if \(key === 'multiple_lines'\) search_again_at_new_width\(\);/.test(st), null);
-        const ls = (declsOf(psrc, ['watch_config_changes']) + '\n');
+        const ls = (declsOf(psrc, WATCH_FNS) + '\n');
         ok('OPT-2: a Settings-page Multi Lines, Humanize or Playstyle change calls it in the open panel',
            /if \(key === 'multiple_lines' \|\| key === 'humanize' \|\| key === 'playstyle'\) search_again_at_new_width\(\);/.test(ls), null);
     })().catch(e => { fails++; console.log('FAIL ENGINEA-3 checks threw: ' + (e && e.stack || e)); });
@@ -4274,7 +4276,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const psrc = panelSource();
     const keys = psrc.slice(psrc.indexOf('const LIVE_CONFIG_KEYS'), psrc.indexOf('\n];\n', psrc.indexOf('const LIVE_CONFIG_KEYS')) + 4);
-    const wfn = declSrc(psrc, 'watch_config_changes') + '\n';
+    const wfn = declsOf(psrc, WATCH_FNS) + '\n';
     // the real storage listener, driven with one Settings-page change at a time
     const c = vm.createContext({console: {log() {}, warn() {}}, asked: []});
     vm.runInContext(`var config = {tablebase: false, explorer: false, book_play: false}, PANEL_BOOTED = true, config_watch_on = false, listener = null;
@@ -11187,7 +11189,7 @@ const G1 = (() => {
             function update_tb_show_row() {} function draw_moves() {} function update_best_move() {} function update_evaluation() {}
             function sync_quick_settings() {} function keep_alive() {} function keep_alive_wanted() {} function push_config() {}
             function request_fen() {} function on_new_pos() {}
-            ${keys} ${declSrc(psrc, 'watch_config_changes')}
+            ${keys} ${declsOf(psrc, WATCH_FNS)}
             watch_config_changes();`, d);
         vm.runInContext('listener', d)({puzzle_mode: {newValue: 'true', oldValue: 'false'}}, 'local');
         st = vm.runInContext('[explorer_data, explorer_error]', d);
@@ -11241,7 +11243,7 @@ const G1 = (() => {
             function draw_moves() {} function update_best_move() {} function update_evaluation() {}
             function sync_quick_settings() {} function keep_alive() {} function keep_alive_wanted() {} function push_config() {}
             function request_fen() {} function on_new_pos() {}
-            ${keys} ${declSrc(s, 'watch_config_changes')}
+            ${keys} ${declsOf(s, WATCH_FNS)}
             watch_config_changes();`, d);
         vm.runInContext('listener', d)({move_notation: {newValue: '"uci"', oldValue: '"san"'}}, 'local');
         got = d.drawn.slice();
@@ -13724,6 +13726,37 @@ const G1 = (() => {
        && on.some(d => d.move === 'd2d4'), on);
     ok('TB-PICK: ...with the tablebase arrow off (Engine only), line 1 is drawn as an engine line', off.some(d => d.move === 'e2e4' && d.color === 'c0') && !off.some(d => d.color === 'tb'), off);
 }
+// ---- a Settings-page strength change reaches the running engine: stop, set the option, ask for the position ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = panelSource();
+    const keys = psrc.slice(psrc.indexOf('const LIVE_CONFIG_KEYS'), psrc.indexOf('\n];\n', psrc.indexOf('const LIVE_CONFIG_KEYS')) + 4);
+    const run = (engine, key, value) => {
+        const c = vm.createContext({console: {log() {}, warn() {}}, log: []});
+        vm.runInContext(`var config = {engine: ${JSON.stringify(engine)}, elo: 0, maia3_elo: 1500, maia2_self_elo: 1500}, PANEL_BOOTED = true, config_watch_on = false, listener = null;
+            var last_eval = {fen: 'F'}, resync_after_config_change = false, setup_fen = null, fen_request_inflight = true, search_maia2_elos_set = 'x';
+            const ARROW_COLOR_KEYS = []; const chrome = {storage: {onChanged: {addListener: (f) => { listener = f; }}}};
+            const NO_ELO_ENGINES = ['maia3', 'maia2']; const ELO_RANGE = {}; const RODENT_ENGINES = [];
+            const PANEL_ROOT = {getElementById: () => null};
+            function is_remote() { return false; } function engine_elo() { return config.elo; } function sync_elo_slider() {}
+            function abandon_search() { log.push('abandon'); } function send_engine_uci(s) { log.push(s); }
+            function sync_quick_settings() {} function keep_alive() {} function keep_alive_wanted() {} function push_config() { log.push('push'); }
+            function request_fen() { log.push('request_fen'); } function on_new_pos() { log.push('on_new_pos'); }
+            ${keys} ${declsOf(psrc, WATCH_FNS)} watch_config_changes();`, c);
+        vm.runInContext('listener', c)({[key]: {newValue: JSON.stringify(value), oldValue: 'null'}}, 'local');
+        return {log: c.log, fen: vm.runInContext('last_eval.fen', c), inflight: vm.runInContext('fen_request_inflight', c), maiaSet: vm.runInContext('search_maia2_elos_set', c)};
+    };
+    const elo = run('stockfish-19-nnue', 'elo', 1800);
+    ok('LIVE-STRENGTH: an Elo cap set on the Settings page stops the search, caps the engine, pushes and asks for the position',
+       JSON.stringify(elo.log) === JSON.stringify(['abandon', 'setoption name UCI_LimitStrength value true', 'setoption name UCI_Elo value 1800', 'push', 'request_fen'])
+       && elo.fen === '' && elo.inflight === false, elo);
+    const maia = run('maia3', 'maia3_elo', 1900);
+    ok('LIVE-STRENGTH: ...a Maia-3 rating sets both sides\' Elo, re-sends the turn\'s ratings, and asks for the position',
+       JSON.stringify(maia.log) === JSON.stringify(['abandon', 'setoption name SelfElo value 1900', 'setoption name OppoElo value 1900', 'push', 'request_fen'])
+       && maia.maiaSet === null && maia.fen === '', maia);
+    const none = run('maia3', 'elo', 1800);
+    ok('LIVE-STRENGTH: ...an Elo cap on an engine without one changes nothing in the engine', !none.log.includes('abandon') && none.log.join() === 'push', none);
+}
 // ---- audit 3.1.343 VIS-FORMATS-16: the site eval bar's number fits its 28 px at 100 pawns and up ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
@@ -14093,7 +14126,7 @@ const G1 = (() => {
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const psrc = panelSource();
-    const newPos = declSrc(psrc, 'on_new_pos'), watch = declSrc(psrc, 'watch_config_changes'), boot = declSrc(psrc, 'initPanel');
+    const newPos = declSrc(psrc, 'on_new_pos'), watch = declsOf(psrc, WATCH_FNS), boot = declSrc(psrc, 'initPanel');
     ok('PART-CALLS-1: a new game resets Opponent Prep and the end-game rules',
        /if \(ply_count < prev_ply_count && ply_count <= 4\) reset_for_new_game\(\);/.test(newPos)
        && /game_max_clock_s = 0;\s*reset_opponent_prep\(\);\s*reset_end_game\(\);/.test(declSrc(psrc, 'reset_for_new_game')));

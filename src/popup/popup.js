@@ -8203,154 +8203,169 @@ function watch_config_changes() {
     if (config_watch_on) return;
     config_watch_on = true;
     try {
-        chrome.storage.onChanged.addListener((changes, area) => {
-            if (area !== 'local' || !PANEL_BOOTED) return;
-            // the look is built once at open: rebuild for an Appearance change
-            if (['pieces', 'board', 'coordinates', 'theme'].some(k => k in changes
-                    && changes[k].newValue !== changes[k].oldValue)) {
-                return panel_reload();
-            }
-            let touched = false;
-            // the position is asked for again after the loop (see resync_after_config_change)
-            const resync = () => { last_eval.fen = ''; resync_after_config_change = true; };
-            for (const key of LIVE_CONFIG_KEYS) {
-                if (!(key in changes)) continue;
-                // Hotkeys: only the hints redraw. Before the parse: a reset removes the key and
-                // JSON.parse(undefined) would throw.
-                if (key === 'hotkeys') { annotate_hotkey_labels(); continue; }
-                if (changes[key].newValue === undefined) { reload_after_reset(); continue; }
-                let value;
-                try { value = JSON.parse(changes[key].newValue); } catch (e) { continue; }
-                if (value === undefined || value === config[key]) continue;
-                config[key] = value;
-                touched = true;
-                // clamped as at boot
-                if (key === 'forced_lines') config.forced_lines = Math.max(0, Math.min(5, parseInt(value) || 0));
-                if (key === 'user_arrow_replies') config.user_arrow_replies = Math.max(0, Math.min(5, parseInt(value) || 0));
-                if (key === 'arrow_eval_side') { config.arrow_eval_side = arrow_eval_side_of(value); draw_moves(); }
-                if (key === 'user_arrow_evals' || key === 'user_arrow_replies' || key === 'arrow_eval_side') {
-                    if (key === 'user_arrow_evals' && !value) ua_dispose();
-                    redraw_user_arrows();
-                }
-                if (key === 'compute_time') config.compute_time = clamp_compute_time(value);   // as at boot
-                if (key === 'grind_delay') config.grind_delay = Math.max(0, Math.min(600, Number(value) || 0));   // as at boot
-                if (key === 'pv_walk_limit') config.pv_walk_limit = Math.max(1, Math.min(50, parseInt(value) || 5));
-                if (key === 'help_mode' && !value) request_clear_hint();
-                if (key === 'class_on_board' && !value) send_to_active_tab({clearMoveClass: true});
-                // one overlay message carries the bar, graph and strip: redraw it from the last reading
-                if (key === 'eval_bar' || key === 'eval_history' || key === 'live_stats') redraw_eval_overlay();
-                if (key === 'variant') update_playstyle_row();
-                // the searched width, as the panel's own Lines stepper does
-                if (key === 'multiple_lines' || key === 'humanize' || key === 'playstyle') search_again_at_new_width();
-                // refute and game_log read the graded history too
-                if (['live_stats', 'live_classify', 'class_on_board', 'opp_alert', 'refute', 'game_log']
-                    .includes(key)) ensure_classifier();
-                if (key === 'tablebase') { tablebase_data = null; update_tb_show_row(); }
-                // look the position up now: on_new_pos's dedupe skips the re-pushed FEN
-                if (key === 'tablebase' && last_eval.fen) request_tablebase(last_eval.fen);
-                if (key === 'explorer_db') explorer_data = null;
-                // Puzzle Mode stops the lookups: the last answer kept the box on '…' for good
-                if (key === 'puzzle_mode') { explorer_data = null; explorer_error = null; explorer_error_kind = null; }
-                if (key === 'explorer' || key === 'book_play' || key === 'explorer_db' || key === 'puzzle_mode') {
-                    explorer_out_of_book = false; explorer_empty_streak = 0;   // the latch is per game
-                    render_explorer();
-                    own_book = null;
-                    if (last_eval.fen) { request_explorer(last_eval.fen); request_own_book(last_eval.fen); }
-                }
-                // not while the 14x14 board owns the shared #board host: the 8x8 render painted the last
-                // two-player position over it until the next 4-player move (it has neither overlay)
-                if ((key === 'material_balance' || key === 'square_heatmap') && !fourpc_board_shown()) { try { board.resize(); } catch (e) { /* */ } }
-                // display-only: repaint now; with Autoplay off there may be no next frame
-                if (key === 'tablebase' || key === 'tablebase_show') { draw_moves(); update_evaluation(last_eval_string); }
-                if (key === 'refute' || key === 'second_opinion' || key === 'human_error') {
-                    draw_moves(); update_best_move(null);
-                }
-                // the book rows and the move strip redraw only on the next answer or move otherwise
-                if (key === 'move_notation') { render_explorer(); render_panel_line(); }
-                // a different player or filter is a different book
-                if (key === 'player_book' || key === 'player_book_user' || key === 'player_book_wins') {
-                    reset_player_book();
-                    maybe_player_book();
-                    update_best_move(null);
-                }
-                // UCI_Elo was only sent at init. Stop first: a setoption under `go infinite` wedges
-                // the WASM engine's command thread for good.
-                if (key === 'elo') sync_elo_slider();
-                if (key === 'elo' && !NO_ELO_ENGINES.includes(config.engine)) {
-                    abandon_search();
-                    const cap = config.elo > 0 && config.elo <= (ELO_RANGE[config.engine] || [1320, 3190])[1];
-                    if (is_remote()) {
-                        request_remote_configure(cap ? {UCI_LimitStrength: true, UCI_Elo: engine_elo()}
-                                                     : {UCI_LimitStrength: false}).then(note_remote_elo).catch(() => {});
-                    } else {
-                        send_engine_uci(`setoption name UCI_LimitStrength value ${cap}`);
-                        if (cap) send_engine_uci(`setoption name UCI_Elo value ${engine_elo()}`);
-                    }
-                    resync();
-                }
-                if (key === 'maia3_elo') {
-                    config.maia2_self_elo = config.maia3_elo;
-                    const sl = PANEL_ROOT.getElementById('qs_maia3_elo'), lbl = PANEL_ROOT.getElementById('qs_maia3_val');
-                    if (sl) { sl.value = String(config.maia3_elo); paint_range(sl); }
-                    if (lbl) lbl.textContent = config.maia3_elo;
-                    if (config.engine === 'maia3' || config.engine === 'maia2') {
-                        abandon_search();
-                        send_engine_uci(`setoption name SelfElo value ${config.maia3_elo}`);
-                        if (config.engine === 'maia3') send_engine_uci(`setoption name OppoElo value ${config.maia3_elo}`);
-                        search_maia2_elos_set = null;   // re-sent for the turn by the next search (MAIA-1)
-                        resync();
-                    }
-                }
-                if ((key === 'maia2_self_elo' || key === 'maia2_oppo_elo') && config.engine === 'maia2') {
-                    abandon_search();
-                    send_engine_uci(`setoption name ${key === 'maia2_self_elo' ? 'SelfElo' : 'OppoElo'} value ${config[key]}`);
-                    search_maia2_elos_set = null;   // re-sent for the turn by the next search (MAIA-1)
-                    resync();
-                }
-                if (key === 'rodent_personality' && RODENT_ENGINES.includes(config.engine)) {
-                    config.rodent_personality = value || '---';
-                    request_remote_configure({'Personality': config.rodent_personality}).catch(() => {});
-                    abandon_search();
-                    resync();
-                }
-                // a reply at the old rating must not sit under the new label
-                if (key === 'threat_human' || key === 'threat_human_elo') {
-                    last_eval.humanReply = null;
-                    forget_human_replies();
-                    if (config.threat_human && last_eval.fen && last_eval.bestmove) {
-                        request_threat_human(last_eval.fen, last_eval.bestmove);
-                    } else {
-                        update_best_move_suffix();
-                    }
-                    if (key === 'threat_human_elo') second_opinion_rating_changed();
-                }
-                if (key === 'language') load_language(value).then(apply_language);
-                // 4PC: the mode travels beside the FEN4, so the re-scraped board was skipped as unchanged
-                if (key === 'fourpc_mode' || key === 'help_mode' || key === 'autoplay' || key === 'manual_mode') fourpc_forget_last();
-                // these change the go mode, budget or width: restart under the new setting
-                if (['help_mode', 'autoplay', 'clock_mode', 'mirror_mode', 'manual_mode', 'human_error',
-                     'analysis_limit', 'analysis_limit_mode'].includes(key)) {
-                    abandon_search();
-                    resync();
-                }
-            }
-            if (!touched) return;
-            sync_quick_settings();
-            keep_alive(keep_alive_wanted(), false); // resume-only: no gesture here
-            push_config();
-            // The search was abandoned, so ask the page for its position now, as Re-detect does
-            // (push_config alone does not always get a re-push; replaying the held one was stale).
-            if (resync_after_config_change) {
-                resync_after_config_change = false;
-                fen_request_inflight = false;
-                // a held position is the panel's to re-drive, as the silent-engine revive does
-                if (setup_fen) on_new_pos(setup_fen, setup_fen, '');
-                else request_fen();
-            }
-        });
+        chrome.storage.onChanged.addListener(on_config_storage_changed);
     } catch (e) { /* no chrome.storage: options changes need a panel reload */ }
 }
 
+// The position is asked for again once the changed keys are applied (see resync_after_config_change).
+function mark_config_resync() { last_eval.fen = ''; resync_after_config_change = true; }
+
+// A Settings-page change reaching the open panel: each live key is applied, then the config is pushed
+// and, when a key restarted the search, the position asked for again.
+function on_config_storage_changed(changes, area) {
+    if (area !== 'local' || !PANEL_BOOTED) return;
+    // the look is built once at open: rebuild for an Appearance change
+    if (['pieces', 'board', 'coordinates', 'theme'].some(k => k in changes
+            && changes[k].newValue !== changes[k].oldValue)) {
+        return panel_reload();
+    }
+    let touched = false;
+    for (const key of LIVE_CONFIG_KEYS) {
+        if (!(key in changes)) continue;
+        // Hotkeys: only the hints redraw. Before the parse: a reset removes the key and
+        // JSON.parse(undefined) would throw.
+        if (key === 'hotkeys') { annotate_hotkey_labels(); continue; }
+        if (changes[key].newValue === undefined) { reload_after_reset(); continue; }
+        let value;
+        try { value = JSON.parse(changes[key].newValue); } catch (e) { continue; }
+        if (value === undefined || value === config[key]) continue;
+        config[key] = value;
+        touched = true;
+        apply_live_config_key(key, value);
+    }
+    if (!touched) return;
+    sync_quick_settings();
+    keep_alive(keep_alive_wanted(), false); // resume-only: no gesture here
+    push_config();
+    // The search was abandoned, so ask the page for its position now, as Re-detect does
+    // (push_config alone does not always get a re-push; replaying the held one was stale).
+    if (resync_after_config_change) {
+        resync_after_config_change = false;
+        fen_request_inflight = false;
+        // a held position is the panel's to re-drive, as the silent-engine revive does
+        if (setup_fen) on_new_pos(setup_fen, setup_fen, '');
+        else request_fen();
+    }
+}
+
+// What one changed live key does to the open panel; config[key] already holds the new value.
+function apply_live_config_key(key, value) {
+    // clamped as at boot
+    if (key === 'forced_lines') config.forced_lines = Math.max(0, Math.min(5, parseInt(value) || 0));
+    if (key === 'user_arrow_replies') config.user_arrow_replies = Math.max(0, Math.min(5, parseInt(value) || 0));
+    if (key === 'arrow_eval_side') { config.arrow_eval_side = arrow_eval_side_of(value); draw_moves(); }
+    if (key === 'user_arrow_evals' || key === 'user_arrow_replies' || key === 'arrow_eval_side') {
+        if (key === 'user_arrow_evals' && !value) ua_dispose();
+        redraw_user_arrows();
+    }
+    if (key === 'compute_time') config.compute_time = clamp_compute_time(value);   // as at boot
+    if (key === 'grind_delay') config.grind_delay = Math.max(0, Math.min(600, Number(value) || 0));   // as at boot
+    if (key === 'pv_walk_limit') config.pv_walk_limit = Math.max(1, Math.min(50, parseInt(value) || 5));
+    if (key === 'help_mode' && !value) request_clear_hint();
+    if (key === 'class_on_board' && !value) send_to_active_tab({clearMoveClass: true});
+    // one overlay message carries the bar, graph and strip: redraw it from the last reading
+    if (key === 'eval_bar' || key === 'eval_history' || key === 'live_stats') redraw_eval_overlay();
+    if (key === 'variant') update_playstyle_row();
+    // the searched width, as the panel's own Lines stepper does
+    if (key === 'multiple_lines' || key === 'humanize' || key === 'playstyle') search_again_at_new_width();
+    // refute and game_log read the graded history too
+    if (['live_stats', 'live_classify', 'class_on_board', 'opp_alert', 'refute', 'game_log']
+        .includes(key)) ensure_classifier();
+    if (key === 'tablebase') { tablebase_data = null; update_tb_show_row(); }
+    // look the position up now: on_new_pos's dedupe skips the re-pushed FEN
+    if (key === 'tablebase' && last_eval.fen) request_tablebase(last_eval.fen);
+    if (key === 'explorer_db') explorer_data = null;
+    // Puzzle Mode stops the lookups: the last answer kept the box on '…' for good
+    if (key === 'puzzle_mode') { explorer_data = null; explorer_error = null; explorer_error_kind = null; }
+    if (key === 'explorer' || key === 'book_play' || key === 'explorer_db' || key === 'puzzle_mode') {
+        explorer_out_of_book = false; explorer_empty_streak = 0;   // the latch is per game
+        render_explorer();
+        own_book = null;
+        if (last_eval.fen) { request_explorer(last_eval.fen); request_own_book(last_eval.fen); }
+    }
+    // not while the 14x14 board owns the shared #board host: the 8x8 render painted the last
+    // two-player position over it until the next 4-player move (it has neither overlay)
+    if ((key === 'material_balance' || key === 'square_heatmap') && !fourpc_board_shown()) { try { board.resize(); } catch (e) { /* */ } }
+    // display-only: repaint now; with Autoplay off there may be no next frame
+    if (key === 'tablebase' || key === 'tablebase_show') { draw_moves(); update_evaluation(last_eval_string); }
+    if (key === 'refute' || key === 'second_opinion' || key === 'human_error') {
+        draw_moves(); update_best_move(null);
+    }
+    // the book rows and the move strip redraw only on the next answer or move otherwise
+    if (key === 'move_notation') { render_explorer(); render_panel_line(); }
+    // a different player or filter is a different book
+    if (key === 'player_book' || key === 'player_book_user' || key === 'player_book_wins') {
+        reset_player_book();
+        maybe_player_book();
+        update_best_move(null);
+    }
+    apply_engine_strength_key(key, value);
+    // a reply at the old rating must not sit under the new label
+    if (key === 'threat_human' || key === 'threat_human_elo') {
+        last_eval.humanReply = null;
+        forget_human_replies();
+        if (config.threat_human && last_eval.fen && last_eval.bestmove) {
+            request_threat_human(last_eval.fen, last_eval.bestmove);
+        } else {
+            update_best_move_suffix();
+        }
+        if (key === 'threat_human_elo') second_opinion_rating_changed();
+    }
+    if (key === 'language') load_language(value).then(apply_language);
+    // 4PC: the mode travels beside the FEN4, so the re-scraped board was skipped as unchanged
+    if (key === 'fourpc_mode' || key === 'help_mode' || key === 'autoplay' || key === 'manual_mode') fourpc_forget_last();
+    // these change the go mode, budget or width: restart under the new setting
+    if (['help_mode', 'autoplay', 'clock_mode', 'mirror_mode', 'manual_mode', 'human_error',
+         'analysis_limit', 'analysis_limit_mode'].includes(key)) {
+        abandon_search();
+        mark_config_resync();
+    }
+}
+
+// The strength keys (Elo cap, Maia ratings, Rodent personality) reach the running engine: stop first,
+// then set the option and search again.
+function apply_engine_strength_key(key, value) {
+    // UCI_Elo was only sent at init. Stop first: a setoption under `go infinite` wedges
+    // the WASM engine's command thread for good.
+    if (key === 'elo') sync_elo_slider();
+    if (key === 'elo' && !NO_ELO_ENGINES.includes(config.engine)) {
+        abandon_search();
+        const cap = config.elo > 0 && config.elo <= (ELO_RANGE[config.engine] || [1320, 3190])[1];
+        if (is_remote()) {
+            request_remote_configure(cap ? {UCI_LimitStrength: true, UCI_Elo: engine_elo()}
+                                         : {UCI_LimitStrength: false}).then(note_remote_elo).catch(() => {});
+        } else {
+            send_engine_uci(`setoption name UCI_LimitStrength value ${cap}`);
+            if (cap) send_engine_uci(`setoption name UCI_Elo value ${engine_elo()}`);
+        }
+        mark_config_resync();
+    }
+    if (key === 'maia3_elo') {
+        config.maia2_self_elo = config.maia3_elo;
+        const sl = PANEL_ROOT.getElementById('qs_maia3_elo'), lbl = PANEL_ROOT.getElementById('qs_maia3_val');
+        if (sl) { sl.value = String(config.maia3_elo); paint_range(sl); }
+        if (lbl) lbl.textContent = config.maia3_elo;
+        if (config.engine === 'maia3' || config.engine === 'maia2') {
+            abandon_search();
+            send_engine_uci(`setoption name SelfElo value ${config.maia3_elo}`);
+            if (config.engine === 'maia3') send_engine_uci(`setoption name OppoElo value ${config.maia3_elo}`);
+            search_maia2_elos_set = null;   // re-sent for the turn by the next search (MAIA-1)
+            mark_config_resync();
+        }
+    }
+    if ((key === 'maia2_self_elo' || key === 'maia2_oppo_elo') && config.engine === 'maia2') {
+        abandon_search();
+        send_engine_uci(`setoption name ${key === 'maia2_self_elo' ? 'SelfElo' : 'OppoElo'} value ${config[key]}`);
+        search_maia2_elos_set = null;   // re-sent for the turn by the next search (MAIA-1)
+        mark_config_resync();
+    }
+    if (key === 'rodent_personality' && RODENT_ENGINES.includes(config.engine)) {
+        config.rodent_personality = value || '---';
+        request_remote_configure({'Personality': config.rodent_personality}).catch(() => {});
+        abandon_search();
+        mark_config_resync();
+    }
+}
 // The Tablebase Display row shows with the Tablebase feature.
 function update_tb_show_row() {
     const row = PANEL_ROOT?.getElementById?.('qs_tb_show_row');
