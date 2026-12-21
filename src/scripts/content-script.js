@@ -3156,6 +3156,64 @@ function puzzleLineFits(fen, moves) {
     } catch (e) { return false; }
 }
 
+// Every reading that might be the solution (TCN and SAN are decoded here); only one that replays
+// legally survives, so offering several costs nothing.
+function puzzleSolutionReadings(f) {
+    const lineStrs = [f.line, ...(Array.isArray(f.alts) ? f.alts : [])].filter(Boolean);
+    if (!lineStrs.length && f.raw && typeof f.raw.value === 'string') {
+        lineStrs.push(...[puzzleTcnToUci(f.raw.value.trim()), puzzleSanToUci(f.fen, f.raw.value)].filter(Boolean));
+    }
+    return lineStrs;
+}
+
+// Candidate starting positions: the stated FEN, or (lichess) positions derived from the game's
+// moves, where the puzzle starts by convention; the one the whole line replays from is kept.
+function puzzleStartCandidates(f) {
+    const cands = [];
+    if (typeof f.fen === 'string' && f.fen.trim()) {
+        const parts = f.fen.trim().split(/\s+/);
+        cands.push(parts.length >= 4 ? f.fen.trim()
+                 : `${parts[0]} ${parts[1] || 'w'} ${parts[2] || '-'} ${parts[3] || '-'} 0 1`);
+    }
+    if (typeof f.pgn === 'string' && f.pgn.trim()) {
+        const san = f.pgn.trim().split(/\s+/).filter(Boolean);
+        // measured on lichess /training: the position after the FULL move list, solution[0] the
+        // solver's move; the payload's ply is offered too
+        const cuts = [san.length];
+        if (Number.isInteger(f.ply) && f.ply >= 0 && f.ply <= san.length) { cuts.push(f.ply, f.ply + 1); }
+        for (const cut of cuts) {
+            if (cut > san.length) continue;
+            try {
+                const c = new Chess('chess');
+                if (san.slice(0, cut).every(m => puzzleTryMove(c, m))) cands.push(c.fen());
+            } catch (e) { /* not a game we can replay */ }
+        }
+    }
+    return cands;
+}
+
+// The first (position, reading) pair legal all the way through: {start, moves}, both null when none is.
+function puzzleFirstFit(cands, lineStrs) {
+    for (const cand of cands) {
+        for (const s of lineStrs) {
+            const mv = String(s).split(/\s+/).filter(Boolean);
+            if (mv.length && puzzleLineFits(cand, mv)) return {start: cand, moves: mv};
+        }
+    }
+    return {start: null, moves: null};
+}
+
+// One verified line under its position, most recent last; true when the position was new.
+function storePuzzleCapture(fen, line, f, rating) {
+    if (!line.length) return false;
+    const key = puzzleCaptureKey(fen);
+    const fresh = !puzzleCaptures.has(key);
+    // delete first: Map.set keeps an existing key's first slot, so the cap would evict it first
+    puzzleCaptures.delete(key);
+    puzzleCaptures.set(key, {line: line.join(' '), id: f.id || null, where: f.where || null, rating});
+    return fresh;
+}
+
 function acceptPuzzleCaptures(found) {
     // Opt-in: a tab loaded before the setting went off still has a probe. Before config arrives the
     // intent is unknown, so nothing is dropped on that account.
@@ -3165,12 +3223,7 @@ function acceptPuzzleCaptures(found) {
     for (const f of found) {
         if (!f) continue;
         puzzleSeen++;
-        // Every reading that might be the solution (TCN and SAN are decoded here); only one that
-        // replays legally survives, so offering several costs nothing.
-        const lineStrs = [f.line, ...(Array.isArray(f.alts) ? f.alts : [])].filter(Boolean);
-        if (!lineStrs.length && f.raw && typeof f.raw.value === 'string') {
-            lineStrs.push(...[puzzleTcnToUci(f.raw.value.trim()), puzzleSanToUci(f.fen, f.raw.value)].filter(Boolean));
-        }
+        const lineStrs = puzzleSolutionReadings(f);
         if (!lineStrs.length) {
             if (f.raw) {
                 unknown++;
@@ -3187,39 +3240,8 @@ function acceptPuzzleCaptures(found) {
             continue;
         }
 
-        // Candidate starting positions: the stated FEN, or (lichess) positions derived from the game's
-        // moves, where the puzzle starts by convention; the one the whole line replays from is kept.
-        const cands = [];
-        let moves = null;
-        if (typeof f.fen === 'string' && f.fen.trim()) {
-            const parts = f.fen.trim().split(/\s+/);
-            cands.push(parts.length >= 4 ? f.fen.trim()
-                     : `${parts[0]} ${parts[1] || 'w'} ${parts[2] || '-'} ${parts[3] || '-'} 0 1`);
-        }
-        if (typeof f.pgn === 'string' && f.pgn.trim()) {
-            const san = f.pgn.trim().split(/\s+/).filter(Boolean);
-            // measured on lichess /training: the position after the FULL move list, solution[0] the
-            // solver's move; the payload's ply is offered too
-            const cuts = [san.length];
-            if (Number.isInteger(f.ply) && f.ply >= 0 && f.ply <= san.length) { cuts.push(f.ply, f.ply + 1); }
-            for (const cut of cuts) {
-                if (cut > san.length) continue;
-                try {
-                    const c = new Chess('chess');
-                    if (san.slice(0, cut).every(m => puzzleTryMove(c, m))) cands.push(c.fen());
-                } catch (e) { /* not a game we can replay */ }
-            }
-        }
-
-        // the first (position, reading) pair legal all the way through wins
-        let start = null;
-        for (const cand of cands) {
-            for (const s of lineStrs) {
-                const mv = String(s).split(/\s+/).filter(Boolean);
-                if (mv.length && puzzleLineFits(cand, mv)) { start = cand; moves = mv; break; }
-            }
-            if (start) break;
-        }
+        const cands = puzzleStartCandidates(f);
+        const {start, moves} = puzzleFirstFit(cands, lineStrs);
         if (!start || !moves) {
             // decoded but does not replay from any offered position: the pairing or convention is wrong
             puzzleRejected++;
@@ -3237,14 +3259,7 @@ function acceptPuzzleCaptures(found) {
         // Both readings are stored under their own positions and the board picks; the pre-setup one
         // has the opponent to move, so nothing is played from it.
         const rating = (typeof f.rating === 'number' && f.rating > 0) ? f.rating : null;
-        const store = (fen, line) => {
-            if (!line.length) return;
-            const key = puzzleCaptureKey(fen);
-            if (!puzzleCaptures.has(key)) kept++;
-            // delete first: Map.set keeps an existing key's first slot, so the cap would evict it first
-            puzzleCaptures.delete(key);
-            puzzleCaptures.set(key, {line: line.join(' '), id: f.id || null, where: f.where || null, rating});
-        };
+        const store = (fen, line) => { if (storePuzzleCapture(fen, line, f, rating)) kept++; };
         store(start, moves);
         if (moves.length >= 2) {
             try {

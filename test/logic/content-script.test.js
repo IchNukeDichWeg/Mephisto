@@ -1961,6 +1961,31 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('PUZPROBE-1: a TCN solution still decodes as before',
        (d.puzzleCaptureFor('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1') || {}).line === 'e2e4 e7e5', d.puzzleCaptureDebug());
 }
+// ---- puzzle capture helpers: the start positions offered, the legal pairing, and the lichess ply cut ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const i = cs.indexOf('const puzzleCaptures = new Map();'), j = cs.indexOf('\n});\n', cs.indexOf('self.puzzleCaptureDebug')) + 5;
+    const c = vm.createContext({console: {log() {}}}); c.self = c;
+    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    vm.runInContext('var config = null;\n' + cs.slice(i, j).replace(/^let puzSid = null;$/m, 'var puzSid = null;'), c);
+    const fen = '6k1/5pp1/7p/8/8/8/5PPP/R2R2K1 w - - 0 1';
+    // the first reading is not legal from the position, the second is: the legal one wins
+    const fit = c.puzzleFirstFit([fen], ['e2e4', 'd1d8 g8h7']), none = c.puzzleFirstFit([fen], ['e2e4']);
+    ok('PUZ-HELPERS: the first reading that replays legally is kept, an illegal one never is',
+       fit.start === fen && fit.moves.join(' ') === 'd1d8 g8h7' && none.start === null && none.moves === null, {fit, none});
+    // a short FEN is padded; a game's moves give the position after the full list, then after ply and ply+1
+    const short = c.puzzleStartCandidates({fen: '6k1/8/8/8/8/8/8/6K1 b'});
+    const game = c.puzzleStartCandidates({pgn: 'e4 e5 Nf3', ply: 1}).map(f => f.split(' ').slice(0, 2).join(' '));
+    ok('PUZ-HELPERS: a short FEN is padded, and a game offers the full list, ply and ply+1 in that order',
+       short.length === 1 && short[0] === '6k1/8/8/8/8/8/8/6K1 b - - 0 1'
+       && JSON.stringify(game) === JSON.stringify(['rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b', 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b', 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w']), {short, game});
+    // a solution that only fits after the payload's ply (not after the full list) is still stored, under that position
+    c.acceptPuzzleCaptures([{pgn: 'e4 e5 Nf3', ply: 1, line: 'e7e5 g1f3', id: 'p1'}]);
+    const afterE4 = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1';
+    ok('PUZ-HELPERS: a lichess line that replays only from the ply cut is stored for that position',
+       (c.puzzleCaptureFor(afterE4) || {}).line === 'e7e5 g1f3' && c.puzzleCaptureDebug().rejected === 0, c.puzzleCaptureDebug());
+}
 // ---- audit 3.1.331 PUZPROBE-2: a fetch-caught puzzle body is scanned once and filed under 'fetch' ----
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
