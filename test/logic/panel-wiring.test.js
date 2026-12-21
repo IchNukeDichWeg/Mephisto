@@ -569,10 +569,14 @@ part('BOOT', async () => {
     same('BOOT: a message with an answer keeps the line open for it; a failure is an answer too', [await say(() => Promise.resolve('V')), await say(() => Promise.reject(new Error('bad'))), await say(() => undefined), await say(() => 'plain')], [[true, ['V']], [true, [{error: 'bad'}]], [null, []], [null, []]]);
 });
 {
-    const read = (stored = {}) => world(['read_config', 'ARROW_COLOR_KEYS', 'PLAYSTYLE_STYLES', 'ANALYSIS_LIMIT_MODES', 'clamp_compute_time'], {log: [], read_arrow_opacity: () => 80, arrow_eval_side_of: v => v, MephistoConfig: {get: k => stored[k] ?? null, liveEngine: e => e, defaultThreads: () => 4, theme: () => 'dark'}}).read_config();
+    const read = (stored = {}) => world(['read_config', 'ARROW_COLOR_KEYS', 'PLAYSTYLE_STYLES', 'ANALYSIS_LIMIT_MODES', 'clamp_compute_time'], {log: [], read_arrow_opacity: () => 80, arrow_eval_side_of: v => v, MephistoConfig: {get: k => stored[k] ?? null, liveEngine: e => e, defaultThreads: () => 4, theme: () => 'dark', ARROW_PALETTES: ['default', 'colorblind', 'custom']}}).read_config();
     const key = new Function(declSrc(src, 'ARROW_COLOR_KEYS') + '; return ARROW_COLOR_KEYS')()[0], col = v => read(v === undefined ? {} : {[key]: v})[key];
     same('CONFIG: an arrow colour is read; a missing or damaged one is the default', [col('"#112233"'), col(), col('{bad')], ['#112233', '', '']);
     const eng = v => read({engine: v}).engine; same('CONFIG: an engine that is gone, or not a name at all, is the default one', [eng('"maia3"'), eng('"lc0"'), eng('5'), read().engine], ['maia3', 'stockfish-19-nnue', 'stockfish-19-nnue', 'stockfish-19-nnue']);
+    const pick = (k, vals) => vals.map(v => read(v === undefined ? {} : {[k]: v})[k]);
+    same('CONFIG: a named choice is kept; unset, unknown, empty or damaged is its default', [pick('arrow_palette', ['"colorblind"', undefined, '"neon"', '', '{bad']), pick('playstyle', ['"quiet"', '"bogus"', '7']), pick('analysis_limit_mode', ['"nodes"', '"bogus"', 'null'])],
+         [['colorblind', 'default', 'default', 'default', 'default'], ['quiet', 'balanced', 'balanced'], ['nodes', 'time', 'time']]);
+    same('CONFIG: a count is clamped, and unset or 0 is its default', [pick('pv_walk_limit', ['99', '0', undefined, '-3']), pick('premove_plies', ['9', '0'])], [[50, 5, 5, 1], [5, 2]]);
     const c = read({memory: '"256"', variant: '7', multiple_lines: '3'}); same('CONFIG: a number stored as text counts; a name stored as a number is the default', [c.memory, c.variant, c.multiple_lines, read().memory], [256, 'chess', 3, 512]);
 }
 // ahead of the harness's own summary, once every async check is done

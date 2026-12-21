@@ -278,7 +278,7 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc, panelFiles, panelSource} = requir
     const psrc = panelSource();
     ok('Opponent\'s rating Same/Theirs switches the entry between Maia-3 and Maia-2 with an engine reload; Maia-2\'s own side is the Play-like rating',
        /const want = b\.dataset\.v === '1' \? 'maia2' : 'maia3';\s*if \(want === config\.engine\) return;\s*stop_current_engine\(\);[^\n]*\n\s*save_setting\('engine', want\);\s*panel_reload\(\);/.test(psrc)
-       && /maia2_self_elo: JSON\.parse\(MephistoConfig\.get\('maia3_elo'\)\) \|\| 1500,/.test(psrc));
+       && /maia2_self_elo: stored\('maia3_elo'\) \|\| 1500,/.test(psrc));
     // the opponent's rating: read off the page only for Maia-2, rounded into the net's range
     const sent = [], saved = {}, c = vm.createContext({config: {engine: 'maia2', maia2_oppo_elo: 1500}, PANEL_ROOT: null, last_eval: {fen: 'x'},
         MephistoConfig: {set: (k, v) => { saved[k] = v; }}, send_engine_uci: (l) => sent.push(l), abandon_search() {}, push_config() {},
@@ -4017,7 +4017,7 @@ const G7 = (() => {
        JSON.stringify(got) === JSON.stringify([['#0a5bd3', '#bf0000'], ['#0072b2', '#bf0000'], ['#123456', '#bf0000'], ['#0a5bd3', '#bf0000']]), got);
     ok('SIMP-PAL: the forced ramps follow the palette too, and an open panel picks a new palette up live',
        /const base = palette_color\(ours \? 'arrow_color_forced_ours' : 'arrow_color_forced_theirs'\);/.test(psrc)
-       && /\.\.\.ARROW_COLOR_KEYS, 'arrow_palette',/.test(psrc) && /arrow_palette: \(\(\) => \{/.test(psrc));
+       && /\.\.\.ARROW_COLOR_KEYS, 'arrow_palette',/.test(psrc) && /arrow_palette: choice\('arrow_palette', MephistoConfig\.ARROW_PALETTES \|\| \[\], 'default'\),/.test(psrc));
     const ah = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.html', 'utf8');
     const aj = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.js', 'utf8');
     const blk = ah.slice(ah.indexOf('<div id="arrow_custom_block"'), ah.indexOf('<div class="set-adv" data-adv="arrow_colours">'));

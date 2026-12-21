@@ -1402,7 +1402,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        && /hideRow\('rodent_personality_section', !RODENT\.includes\(engine_select\.getValue\(\)\)\)/.test(gj));
     ok('the setting defaults to the engine\'s own default',
        /registerFormElement\('rodent_personality', [^)]*'select', '---'\)/.test(gj)
-       && /rodent_personality: JSON\.parse\(MephistoConfig\.get\('rodent_personality'\)\) \|\| '---'/.test(pj));
+       && /rodent_personality: stored\('rodent_personality'\) \|\| '---'/.test(pj));
     ok('a change on the settings page reaches an open panel',
        /'rodent_personality',/.test(pj) && /key === 'rodent_personality' && RODENT_ENGINES\.includes/.test(pj));
 
@@ -1731,7 +1731,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('...and Grind Mode stands down for an offered rematch', /if \(config\.accept_rematch && rematchOffer\(\)\) \{ grindSeenFollowUp = false; return; \}[^\n]*\n\s*const btn = grindNewGameButton\(\);/.test(cs)
        && /grindCancel\('the opponent offered a rematch'\);/.test(rm));
     ok('...off by default in the panel and on the Settings page',
-       /\.\.\.Object\.fromEntries\(\[[^\]]*'accept_rematch'[^\]]*\]\.map\(k => \[k, JSON\.parse\(MephistoConfig\.get\(k\)\) \|\| false\]\)\)/.test(psrc)
+       /\.\.\.Object\.fromEntries\(\[[^\]]*'accept_rematch'[^\]]*\]\.map\(k => \[k, stored\(k\) \|\| false\]\)\)/.test(psrc)
        && /registerFormElement\('accept_rematch', 'Accept Rematch:', 'checkbox', false\)/.test(fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8'))); }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const msrc = fs.readFileSync(ROOT + '/src/offscreen/maia.js', 'utf8');
@@ -1804,7 +1804,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('PGN reader: castling written with zeros and "1. ... e5" both load', z === 'e4 e5 Nf3 Nc6 Bc4 Bc5 O-O Nf6 d3 O-O-O' && d === 'e5 Nf3', {z, d}); }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     ok('Bot Move Delay keeps a value of 0 instead of falling back to the default',
-       ['bot_trick_delay'].every(k => new RegExp(k + ": JSON\\.parse\\(MephistoConfig\\.get\\('" + k + "'\\)\\) \\?\\? ").test(psrc))); }
+       ['bot_trick_delay'].every(k => new RegExp(k + ": stored\\('" + k + "'\\) \\?\\? ").test(psrc))); }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const ah = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.html', 'utf8');
     const themes = eval(psrc.match(/const BOARD_THEMES = (\[[^\]]*\]);/)[1]);
@@ -5618,7 +5618,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const live = psrc.slice(psrc.indexOf('const LIVE_CONFIG_KEYS'), psrc.indexOf('];', psrc.indexOf('const LIVE_CONFIG_KEYS')));
     ok('SIMP-VAR: no variance setting is read, registered or shown: not in the panel config, its live keys, the quick row or the settings page',
-       !/MephistoConfig\.get\('(think|move)_variance'\)|num\('(think|move)_variance'/.test(psrc) && !/(think|move)_variance/.test(live)
+       !/MephistoConfig\.get\('(think|move)_variance'\)|stored\('(think|move)_variance'|num\('(think|move)_variance'/.test(psrc) && !/(think|move)_variance/.test(live)
        && !/qs_move_var/.test(psrc + ph) && !/(think|move)_variance/.test(gh + gj)
        && /<span (?:id="[^"]+" )?data-i18n="panel\.move_time_ms" data-i18n-tip="panel\.tip\.move_time"/.test(ph));
     ok('SIMP-VAR: the content script draws up to the time itself when a config carries no variance',
@@ -9089,7 +9089,7 @@ const G1 = (() => {
     ok('Suggest a Human Error is OFF by default (page and panel), has its settings row, and applies live to an open panel',
        /registerFormElement\('human_error', '[^']+:', 'checkbox', false\)/.test(gj) && /id="human_error_checkbox"/.test(gh)
        && /data-i18n-tip="set\.tip\.human_error"/.test(gh) && /data-i18n="set\.human_error"/.test(gh)
-       && /\.\.\.Object\.fromEntries\(\[[^\]]*'human_error'[^\]]*\]\.map\(k => \[k, JSON\.parse\(MephistoConfig\.get\(k\)\) \|\| false\]\)\)/.test(psrc) && /'human_error'/.test(live));
+       && /\.\.\.Object\.fromEntries\(\[[^\]]*'human_error'[^\]]*\]\.map\(k => \[k, stored\(k\) \|\| false\]\)\)/.test(psrc) && /'human_error'/.test(live));
     ok('...its arrow colour is a real family: in ARROW_COLOR_KEYS, with a picker and a default on the Appearance page',
        /ARROW_COLOR_KEYS = \[[^\]]*'arrow_color_human_error'/.test(psrc) && /id="arrow_color_human_error_picker"/.test(ah)
        && /\['arrow_color_human_error', '#a0522d'\]/.test(aj) && /HUMAN_ERROR_COLOR = '#a0522d'/.test(psrc));
@@ -9181,7 +9181,7 @@ const G1 = (() => {
     ok('OFF by default (page and panel), replies 0, both rows on the page, both live in an open panel',
        /registerFormElement\('user_arrow_evals', '[^']+:', 'checkbox', false\)/.test(gj) && /registerFormElement\('user_arrow_replies', '[^']+:', 'input', 0\)/.test(gj)
        && /id="user_arrow_evals_checkbox"/.test(gh) && /id="user_arrow_replies_input"/.test(gh)
-       && /\.\.\.Object\.fromEntries\(\[[^\]]*'user_arrow_evals'[^\]]*\]\.map\(k => \[k, JSON\.parse\(MephistoConfig\.get\(k\)\) \|\| false\]\)\)/.test(psrc)
+       && /\.\.\.Object\.fromEntries\(\[[^\]]*'user_arrow_evals'[^\]]*\]\.map\(k => \[k, stored\(k\) \|\| false\]\)\)/.test(psrc)
        && /'user_arrow_evals'/.test(live) && /'user_arrow_replies'/.test(live));
     ok('...its own engine client (<tab>:ua, never the main search) is freed with the tab and with the panel',
        /ua_id = popup\.ENGINE_CLIENT \+ ':ua'/.test(psrc) && /for \(const sub of \[[^\]]*':ua'[^\]]*\]\) \{\s*chrome\.runtime\.sendMessage\(\{toOffscreen: true, clientId: String\(tabId\) \+ sub, cmd: 'dispose'\}/.test(bg) && /try \{ close_user_arrows\(\); \}/.test(psrc)
@@ -9238,7 +9238,7 @@ const G1 = (() => {
     ok('...wired: White by default (page and panel), its select with the three values, live in an open panel, and the drawn-arrow label uses it',
        /registerFormElement\('arrow_eval_side', '[^']+:', 'select', 'white'\)/.test(gj)
        && /<select name="arrow_eval_side" id="arrow_eval_side_select">[\s\S]*?value="white"[\s\S]*?value="mine"[\s\S]*?value="mover"[\s\S]*?<\/select>/.test(gh)
-       && /arrow_eval_side: arrow_eval_side_of\(JSON\.parse\(MephistoConfig\.get\('arrow_eval_side'\)\)\),/.test(psrc) && /'arrow_eval_side'/.test(live)
+       && /arrow_eval_side: arrow_eval_side_of\(stored\('arrow_eval_side'\)\),/.test(psrc) && /'arrow_eval_side'/.test(live)
        && /label = ua_label\(arrow_pov\(hit\.white, fen\.split\(' '\)\[1\]\)\)/.test(psrc));
     const keys = ['set.arrow_eval_side', 'set.tip.arrow_eval_side', 'set.arrow_eval_side.white', 'set.arrow_eval_side.mine', 'set.arrow_eval_side.mover'];
     const dir = ROOT + '/src/i18n/locales/', files = fs.readdirSync(dir);
@@ -9465,7 +9465,7 @@ const G1 = (() => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = panelSource();
     const line = (src.match(/^\s*analysis_limit: .*$/m) || [''])[0].trim();
-    ok('LIMIT-ZERO: the panel config defaults analysis_limit with ?? (a stored 0 stays 0), not ||', line === "analysis_limit: JSON.parse(MephistoConfig.get('analysis_limit')) ?? 61,", line);
+    ok('LIMIT-ZERO: the panel config defaults analysis_limit with ?? (a stored 0 stays 0), not ||', line === "analysis_limit: stored('analysis_limit') ?? 61,", line);
 }
 // ---- ONELINE-FIT: a button row's label gives way instead of pushing the button out of the column ----
 {
@@ -9877,12 +9877,12 @@ const G1 = (() => {
     const psrc = panelSource();
     try {
         const ip = declSrc(psrc, 'read_config');
-        // the real default-backed block of the config literal, run on a stubbed store
+        // the real default-backed block of the config literal, run on a stubbed store (`stored` is read_config's own reader)
         const from = ip.indexOf('...Object.fromEntries(Object.entries({');
         const block = ip.slice(from, ip.indexOf('\n        })),', from) + '\n        })),'.length);
         const read = (stored) => {
             const c = vm.createContext({JSON, Number, Object, STORE: stored});
-            return vm.runInContext(`var MephistoConfig = {get: (k) => (k in STORE) ? STORE[k] : null}; ({${block}})`, c);
+            return vm.runInContext(`var MephistoConfig = {get: (k) => (k in STORE) ? STORE[k] : null}; var stored = (k) => JSON.parse(MephistoConfig.get(k)); ({${block}})`, c);
         };
         let cfg = read({pieces: '1', board: 'true', language: '5', multiple_lines: '"oops"', variant: '{}'});
         ok('POPUP1-RARE-6: a numeric "pieces" from an import falls back to the default set',

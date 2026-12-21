@@ -411,86 +411,78 @@ function wire_pick_blur(root) {
 
 // The panel's config from the settings store: removed engines migrated to the default, defaults filled in.
 function read_config() {
-    const computeTime = JSON.parse(MephistoConfig.get('compute_time'));
-    const analysisLimitMode = (() => { try { return JSON.parse(MephistoConfig.get('analysis_limit_mode')); }
-                                       catch (e) { return null; } })();
+    const stored = (k) => JSON.parse(MephistoConfig.get(k));
+    // a count kept within [lo, hi]; unset or 0 is `d`
+    const bounded = (k, lo, hi, d) => Math.max(lo, Math.min(hi, stored(k) || d));
+    // one of `allowed`; unset, unknown or unreadable is `d`
+    const choice = (k, allowed, d) => {
+        try {
+            const v = JSON.parse(MephistoConfig.get(k) || JSON.stringify(d));
+            return allowed.includes(v) ? v : d;
+        } catch (e) { return d; }
+    };
+    const computeTime = stored('compute_time');
     // engines dropped in this version: migrate stale selections to the default
     const REMOVED_ENGINES = ['stockfish-6', 'stockfish-16-nnue-40', 'stockfish-16-nnue-7', 'lc0', 'stockfish-17-nnue-79'];
-    let storedEngine = JSON.parse(MephistoConfig.get('engine'));
+    let storedEngine = stored('engine');
     // a non-string (a hand-edited import) would reach every engine-id comparison as-is
     if (typeof storedEngine !== 'string' || REMOVED_ENGINES.includes(storedEngine)) storedEngine = null;
     return {
         engine: MephistoConfig.liveEngine(storedEngine) || 'stockfish-19-nnue',
         // 4PC mode override: 'auto' reads chess.com's mode chip; the mode changes the rules, so a wrong read needs a manual fix.
-        fourpc_mode: JSON.parse(MephistoConfig.get('fourpc_mode')) || 'auto',
-        elo: JSON.parse(MephistoConfig.get('elo')) || 0, // strength cap; 0 = full strength (no UCI_LimitStrength)
-        tablebase_show: JSON.parse(MephistoConfig.get('tablebase_show')) || 'both', // both | tablebase | engine (display only)
-        refute: JSON.parse(MephistoConfig.get('refute')) || false,   // draw the punishing line after a bad move
-        game_log: JSON.parse(MephistoConfig.get('game_log')) || false, // write evals into the copied PGN
-        second_opinion: JSON.parse(MephistoConfig.get('second_opinion')) || false, // a human net beside the engine
-        human_error: JSON.parse(MephistoConfig.get('human_error')) || false, // one plausible human error, shown and never played
-        opp_prep: JSON.parse(MephistoConfig.get('opp_prep')) || false, // their own recent games, long games only
-        player_book: JSON.parse(MephistoConfig.get('player_book')) || false,
+        fourpc_mode: stored('fourpc_mode') || 'auto',
+        elo: stored('elo') || 0, // strength cap; 0 = full strength (no UCI_LimitStrength)
+        tablebase_show: stored('tablebase_show') || 'both', // both | tablebase | engine (display only)
         player_book_user: JSON.parse(MephistoConfig.get('player_book_user') || '""'),
         // wins only, on by default: a book of every game holds the openings they lost with
-        player_book_wins: (JSON.parse(MephistoConfig.get('player_book_wins')) !== false),
-        rodent_personality: JSON.parse(MephistoConfig.get('rodent_personality')) || '---', // '---' = Rodent's own default
-        maia_level: JSON.parse(MephistoConfig.get('maia_level')) || '1500', // which Maia net (rating band) when engine=maia
-        maia3_elo: JSON.parse(MephistoConfig.get('maia3_elo')) || 1500, // Maia-3 target Elo (600-2600, live input, not a reload)
+        player_book_wins: (stored('player_book_wins') !== false),
+        rodent_personality: stored('rodent_personality') || '---', // '---' = Rodent's own default
+        maia_level: stored('maia_level') || '1500', // which Maia net (rating band) when engine=maia
+        maia3_elo: stored('maia3_elo') || 1500, // Maia-3 target Elo (600-2600, live input, not a reload)
         // Maia-2 takes both players' ratings; ours is the one Play-like rating (maia3_elo).
-        maia2_self_elo: JSON.parse(MephistoConfig.get('maia3_elo')) || 1500,
+        maia2_self_elo: stored('maia3_elo') || 1500,
         compute_time: (computeTime != null) ? clamp_compute_time(computeTime) : 300,
         // Time or depth, both kept as separate keys: a depth is reproducible on any machine, a ms budget is not.
-        search_mode: (JSON.parse(MephistoConfig.get('search_mode')) === 'depth') ? 'depth' : 'time',
+        search_mode: (stored('search_mode') === 'depth') ? 'depth' : 'time',
         grind_delay: Math.max(0, Math.min(600, JSON.parse(MephistoConfig.get('grind_delay') ?? '5') ?? 5)),
-        move_notation: (JSON.parse(MephistoConfig.get('move_notation')) === 'uci') ? 'uci' : 'san',
+        move_notation: (stored('move_notation') === 'uci') ? 'uci' : 'san',
         // drawn unconditionally before it became a setting, so ON by default
-        arrow_rank: (JSON.parse(MephistoConfig.get('arrow_rank')) !== false),
-        user_arrow_replies: Math.max(0, Math.min(5, JSON.parse(MephistoConfig.get('user_arrow_replies')) || 0)),
-        arrow_eval_side: arrow_eval_side_of(JSON.parse(MephistoConfig.get('arrow_eval_side'))),
+        arrow_rank: (stored('arrow_rank') !== false),
+        user_arrow_replies: bounded('user_arrow_replies', 0, 5, 0),
+        arrow_eval_side: arrow_eval_side_of(stored('arrow_eval_side')),
         // plies of a FORCED continuation drawn ahead; past 5 the arrows stop being readable
-        forced_lines: Math.max(0, Math.min(5, JSON.parse(MephistoConfig.get('forced_lines')) || 0)),
+        forced_lines: bounded('forced_lines', 0, 5, 0),
         // the whole PV, grey and numbered (a revisable suggestion, not certainty); past 50 plies it is just ink
-        pv_walk_limit: Math.max(1, Math.min(50, JSON.parse(MephistoConfig.get('pv_walk_limit')) || 5)),
-        arrow_palette: (() => {
-            try {
-                const v = JSON.parse(MephistoConfig.get('arrow_palette') || '"default"');
-                return (MephistoConfig.ARROW_PALETTES || []).includes(v) ? v : 'default';
-            } catch (e) { return 'default'; }
-        })(),
+        pv_walk_limit: bounded('pv_walk_limit', 1, 50, 5),
+        arrow_palette: choice('arrow_palette', MephistoConfig.ARROW_PALETTES || [], 'default'),
         // user arrow colours: raw '#rrggbb', validated at use (user_color) so a bad value falls back
         ...Object.fromEntries(ARROW_COLOR_KEYS.map(k => {
-            let v = ''; try { v = JSON.parse(MephistoConfig.get(k)) || ''; } catch (e) { /* junk -> default */ }
+            let v = ''; try { v = stored(k) || ''; } catch (e) { /* junk -> default */ }
             return [k, v];
         })),
         // forced premove chain depth (1 = single premoves); certification depth is PREMOVE_CERT_DEPTH
-        premove_plies: Math.max(1, Math.min(5, JSON.parse(MephistoConfig.get('premove_plies')) || 2)),
+        premove_plies: bounded('premove_plies', 1, 5, 2),
         // percentage 1..100; values <= 1 are the old 0..1 fraction (exactly 1 stays full opacity), see read_arrow_opacity
         arrow_opacity: read_arrow_opacity(),
         live_classify_which: (() => {
             try {
-                const v = JSON.parse(MephistoConfig.get('live_classify_which'));
+                const v = stored('live_classify_which');
                 return Array.isArray(v) ? v : null;
             } catch (e) { return null; }
         })(),
-        threads: JSON.parse(MephistoConfig.get('threads')) || MephistoConfig.defaultThreads(),
-        think_time: JSON.parse(MephistoConfig.get('think_time')) ?? 0,
-        move_time: JSON.parse(MephistoConfig.get('move_time')) ?? 400, // ms of cursor travel to the target square (M2)
-        mirror_ratio: JSON.parse(MephistoConfig.get('mirror_ratio')) || 90, // % of the opponent's spend
-        time_trouble_at: JSON.parse(MephistoConfig.get('time_trouble_at')) || 30, // seconds
-        computer_evaluation: JSON.parse(MephistoConfig.get('computer_evaluation')) ?? true,
-        bot_trick_delay: JSON.parse(MephistoConfig.get('bot_trick_delay')) ?? 500,
-        autoplay: JSON.parse(MephistoConfig.get('autoplay')) ?? false,
+        threads: stored('threads') || MephistoConfig.defaultThreads(),
+        think_time: stored('think_time') ?? 0,
+        move_time: stored('move_time') ?? 400, // ms of cursor travel to the target square (M2)
+        mirror_ratio: stored('mirror_ratio') || 90, // % of the opponent's spend
+        time_trouble_at: stored('time_trouble_at') || 30, // seconds
+        computer_evaluation: stored('computer_evaluation') ?? true,
+        bot_trick_delay: stored('bot_trick_delay') ?? 500,
+        autoplay: stored('autoplay') ?? false,
         // budget of the open-ended search (Autoplay off / Help / Manual / ponder); 61 = infinite
-        analysis_limit_mode: ANALYSIS_LIMIT_MODES.includes(analysisLimitMode) ? analysisLimitMode : 'time',
-        analysis_limit: JSON.parse(MephistoConfig.get('analysis_limit')) ?? 61,
+        analysis_limit_mode: choice('analysis_limit_mode', ANALYSIS_LIMIT_MODES, 'time'),
+        analysis_limit: stored('analysis_limit') ?? 61,
         explorer_db: JSON.parse(MephistoConfig.get('explorer_db') || '"masters"'),
-        playstyle: (() => {
-            try {
-                const v = JSON.parse(MephistoConfig.get('playstyle') || '"balanced"');
-                return PLAYSTYLE_STYLES.includes(v) ? v : 'balanced';
-            } catch (e) { return 'balanced'; }
-        })(),
+        playstyle: choice('playstyle', PLAYSTYLE_STYLES, 'balanced'),
         theme: MephistoConfig.theme(),
         // The stored value, or this default when it is unset, falsy or of another type. Import checks only
         // that a value is JSON, so a hand-edited "pieces": 1 reached `config.pieces.split` below as a number
@@ -500,7 +492,7 @@ function read_config() {
             auto_resign_cp: 900, safety_net_mode: 'quiet', safety_net_drop: 10, bot_trick_game: 'auto',
             bot_trick_pgn: '', threat_human_elo: 1500, language: 'en', pieces: 'wikipedia.svg', board: 'brown',
         }).map(([k, d]) => {
-            const v = JSON.parse(MephistoConfig.get(k));
+            const v = stored(k);
             if (typeof d === 'number') return [k, Number(v) || d];
             return [k, (v && typeof v === 'string') ? v : d];
         })),
@@ -546,7 +538,7 @@ function read_config() {
             'direct_moves',
             // off: only move while the game tab is focused and visible
             'background_play',
-        ].map(k => [k, JSON.parse(MephistoConfig.get(k)) || false])),
+        ].map(k => [k, stored(k) || false])),
     };
 }
 
