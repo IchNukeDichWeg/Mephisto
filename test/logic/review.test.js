@@ -708,7 +708,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const onRunSrc = declSrc(rv, 'tr') + '\n' + declSrc(rv, 'onRun');
+    const onRunSrc = declSrc(rv, 'tr') + '\n' + declSrc(rv, 'onRun') + '\n' + declSrc(rv, 'addCoachProse') + '\n' + declSrc(rv, 'noteRunEnd');
     const el = () => ({disabled: false, value: '', classList: {add() {}, remove() {}}, scrollIntoView() {}});
     const run = (bad) => {
         const c = vm.createContext({notes: [], rendered: 0, String, Error, console,
@@ -748,7 +748,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const onRunSrc = declSrc(rv, 'tr') + '\n' + declSrc(rv, 'onRun');
+    const onRunSrc = declSrc(rv, 'tr') + '\n' + declSrc(rv, 'onRun') + '\n' + declSrc(rv, 'addCoachProse') + '\n' + declSrc(rv, 'noteRunEnd');
     const hidden = new Set();
     const c = vm.createContext({String, $: (id) => ({classList: {add: (k) => hidden.add(id)}}), cfg: () => 'chess', note() {}, ran4: 0});
     vm.runInContext('var running = false, cancel = false, ccrInFlight = false, is4pcGame = true, batchReports = [1], report = {old: 1}; var games = [{}];\n'
@@ -911,7 +911,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             note: (t, err) => { c.notes.push([t, !!err]); }, progress() {}, renderReport() {}, renderBatch() {}, disposeRig() {}, settleStopNote() {}, gameText: () => '',
             run4pcReview() {}, selectedGame: () => c.games[0], notes: [], ...extra});
         vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, batchInputText = "", is4pcGame = false;\n'
-            + fn('tr') + fn('onRun') + (withRunReview ? '\n' + fn('runReview') : ''), c);
+            + fn('tr') + fn('onRun') + fn('addCoachProse') + fn('noteRunEnd') + (withRunReview ? '\n' + fn('runReview') : ''), c);
         return c;
     };
     (async () => {
@@ -949,7 +949,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const onRunSrc = declSrc(rj, 'tr') + '\n' + declSrc(rj, 'onRun') + '\n';
+    const onRunSrc = declSrc(rj, 'tr') + '\n' + declSrc(rj, 'onRun') + '\n' + declSrc(rj, 'addCoachProse') + '\n' + declSrc(rj, 'noteRunEnd') + '\n';
     const run = (batch, runReview) => {
         const els = {};
         const c = vm.createContext({console, Promise, Error, String, notes: [], seenDuringRun: null,
@@ -1004,7 +1004,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const onRunSrc = declSrc(rj, 'tr') + '\n' + declSrc(rj, 'onRun') + '\n';
+    const onRunSrc = declSrc(rj, 'tr') + '\n' + declSrc(rj, 'onRun') + '\n' + declSrc(rj, 'addCoachProse') + '\n' + declSrc(rj, 'noteRunEnd') + '\n';
     const els = {};
     const c = vm.createContext({console, Promise, Error, String, seen: null,
         $: (id) => (els[id] = els[id] || {disabled: false, value: '', classList: {add() {}, remove() {}}}),
@@ -1152,7 +1152,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const fn = (name) => declSrc(rj, name) + '\n';
     const el = () => ({disabled: false, value: '', classList: {add() {}, remove() {}, toggle() {}}, scrollIntoView() {}});
     // the REAL onRun, one game, Explain on and the explanation engine downloaded
-    const run = async (variant) => {
+    const run = async (variant, assets = {}) => {
         const els = {}, asked = [];
         const c = vm.createContext({console, Promise, setTimeout, Error, String, Object, Math,
             $: (id) => (els[id] = els[id] || el()), cfg: (k) => ({rv_explain: true, rv_variant: 'chess'}[k]),
@@ -1160,10 +1160,10 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             games: [{tags: {}}], selectedGame: () => ({tags: {}}),
             startRig: async () => ({opts: {variant}}),
             runReview: async () => ({positions: [], moves: [], opts: {variant}}),
-            eeCached: async () => ({}), eeCommands: () => [], eeElo: () => 1500,
+            eeCached: async () => assets, eeCommands: () => [], eeElo: () => 1500,
             eeRun: async () => { asked.push(variant); return {}; }, applyEeProse: (b) => { b.prose = {ok: true}; }});
         vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, batchInputText = "", is4pcGame = false;\n'
-            + fn('tr') + fn('onRun'), c);
+            + fn('tr') + fn('onRun') + fn('addCoachProse') + fn('noteRunEnd'), c);
         await c.onRun();
         const report = vm.runInContext('report', c);
         return {asked: asked.length, prose: report ? report.prose || null : 'no report'};
@@ -1173,6 +1173,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('REVIEWB-6: a standard game still gets chess.com\'s commentary', res.chess.asked === 1 && res.chess.prose?.ok === true, res);
     ok('...a Chess960, crazyhouse or atomic game is never handed to the standard-chess coach',
        ['fischerandom', 'crazyhouse', 'atomic'].every(v => res[v].asked === 0 && res[v].prose === null), res);
+    const nodl = await run('chess', null);
+    ok('...an engine that is not downloaded asks nothing and says so in the report', nodl.asked === 0 && /not downloaded/.test(nodl.prose?.error || ''), nodl);
     const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
     const row = /<div class="set-row"([^>]*)>\s*<div class="set-lbl">\s*<span[^>]*\s+data-tooltip="Adds chess\.com's coach commentary/.exec(html);
     ok('...and its settings row stands down for other game types and shows only in the own-engine review, the one run that reads it (3.1.333 REVIEW-14)',
@@ -1343,7 +1345,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('REVIEWA-5: runReview carries the stop onto the built report',
        /built\.strength = await strengthPass\(positions, moves, sprog, humanFailed \? \{\.\.\.rig, human: null\} : rig\);[\s\S]{0,300}?if \(sprog\.stopped\) built\.strengthStopped = true;/.test(rj));
     // the real onRun: single game and the last game of a batch end with a note that says so
-    const onRunSrc = declSrc(rj, 'tr') + '\n' + declSrc(rj, 'onRun') + '\n';
+    const onRunSrc = declSrc(rj, 'tr') + '\n' + declSrc(rj, 'onRun') + '\n' + declSrc(rj, 'addCoachProse') + '\n' + declSrc(rj, 'noteRunEnd') + '\n';
     const run = (batch) => {
         const els = {};
         const c = vm.createContext({console, Promise, Error, String, notes: [],
@@ -1378,7 +1380,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             renderCcrReport() {}, runReview: (g) => { dom = null; return runReview(g); }, parsePgnBox: () => c.note(`${batch ? 3 : 1} games read.`)});
         vm.runInContext('var running = false, cancel = false, ccrInFlight = false, is4pcGame = false, batchInputText = "", report = null, batchReports = null;\n'
             + 'var games = [{id: 1}, {id: 2}, {id: 3}], lastNote = null, fourpcReport = null, board4pc = null;\n' + fn('note')
-            + fn('renderReport') + fn('tr') + fn('onRun'), c);
+            + fn('renderReport') + fn('tr') + fn('onRun') + fn('addCoachProse') + fn('noteRunEnd'), c);
         let threw = null;
         try { await vm.runInContext(`onRun(${batch})`, c); } catch (e) { threw = e; }
         dom = {};   // back on the Review page (drawing the report itself is not under test here)
@@ -1652,7 +1654,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             runReview: async (g, rig) => { seen.push(rig.opts.variant); return {positions: [], moves: [], opts: rig.opts}; }});
         vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, batchInputText = "", games = [];\n'
             + ['RV_FAIRY_ONLY', 'RV_FAIRY_ENGINE', 'RV_PGN_VARIANTS', 'RV_PGN4_VARIANTS', 'is4pcGame', 'rvChessVariant', 'reportVariant', 'syncGameTypeUi', 'looks960', 'variantLabel', 'detectVariantFrom', 'markGameRules'].map(n => declSrc(rj, n)).join('\n') + '\n'
-            + fn('selectedGame') + fn('tr') + fn('onRun')
+            + fn('selectedGame') + fn('tr') + fn('onRun') + fn('addCoachProse') + fn('noteRunEnd')
             + 'var startRig = async (o, rules) => { starts.push(rules || null); return {opts: {variant: o ? "chess" : (rules || rvChessVariant())}}; };', c);
         c.starts = starts;
         c.games = tags.map(t => ({tags: t ? {Variant: t} : {}, moves: []}));
@@ -2717,7 +2719,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             + `var games = ${JSON.stringify(games)}, is4pcGame = ${is4pc}, report = {old: 1};\n`
             + 'var retry = {ply: 5}, retryEngine = {dispose() { disposed++; }};\n'
             + 'function showPly(n) { return n; }\n'
-            + fn('tr') + fn('endRetry') + '\n' + fn('onRun') + '\n' + handlers, c);
+            + fn('tr') + fn('endRetry') + '\n' + fn('onRun') + fn('addCoachProse') + fn('noteRunEnd') + '\n' + handlers, c);
         return c;
     };
     ok('REVIEW2-2 (3.1.335): both Analyse handlers were found', (handlers.match(/addEventListener/g) || []).length === 2, handlers);
@@ -2937,7 +2939,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             runReview: async (g, rig) => { seen.push(rig.opts.variant); return {positions: [], moves: [], opts: rig.opts}; }});
         vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, batchInputText = "", games = [];\n'
             + ['RV_FAIRY_ONLY', 'RV_FAIRY_ENGINE', 'RV_PGN_VARIANTS', 'RV_PGN4_VARIANTS', 'is4pcGame', 'rvChessVariant', 'reportVariant', 'syncGameTypeUi', 'looks960', 'variantLabel', 'detectVariantFrom', 'markGameRules'].map(n => declSrc(rj, n)).join('\n') + '\n'
-            + fn('selectedGame') + fn('tr') + fn('onRun')
+            + fn('selectedGame') + fn('tr') + fn('onRun') + fn('addCoachProse') + fn('noteRunEnd')
             + 'var startRig = async (o, rules) => ({opts: {variant: o ? "chess" : (rules || rvChessVariant())}});', c);
         c.syncGameTypeUi = () => { syncs++; };
         vm.runInContext('syncGameTypeUi = this.syncGameTypeUi;', c);
@@ -6071,7 +6073,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, batchInputText = "", is4pcGame = false, lastNote = null;\n'
             + 'var eeRun = (a, cmds, o) => { cancel = true; note(stoppingNote()); '   // Stop pressed while the coach runs
             + 'return (o && o.isCancelled && o.isCancelled()) ? Promise.reject(new Error("stopped")) : Promise.resolve({}); };\n'
-            + fn('tr') + fn('stoppingNote') + fn('stoppedNote') + fn('settleStopNote') + fn('note') + fn('onRun'), r);
+            + fn('tr') + fn('stoppingNote') + fn('stoppedNote') + fn('settleStopNote') + fn('note') + fn('onRun') + fn('addCoachProse') + fn('noteRunEnd'), r);
         await r.onRun();
         const rep = vm.runInContext('report', r);
         ok('REVIEW2-RARE-3: a Stop during the coach keeps the finished analysis without the commentary, and says so',

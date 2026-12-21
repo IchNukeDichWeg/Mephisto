@@ -2893,6 +2893,40 @@ function selectedGame() {
 
 // The box as a batch found it: each report keeps only its own game, so a revisit showed one of 40.
 let batchInputText = '';
+
+// Chess.com's coach's words for one reviewed game (applyEeProse), when Explain is on. Standard chess only:
+// eeCommands sets UCI_Variant chess, so a variant game came back about another game or as a 180 s timeout.
+async function addCoachProse(built, game, rig, onProgress) {
+    if (!cfg('rv_explain') || cancel || (rig?.opts?.variant || 'chess') !== 'chess') return;
+    const assets = await eeCached();
+    if (!assets) {
+        built.prose = {error: tr('rv.ee_not_downloaded', 'the explanation engine is not downloaded - set Review with to chess.com\u2019s classifier and download it there')};
+        return;
+    }
+    onProgress(tr('rv.p_coach', 'asking chess.com\u2019s coach'));
+    // A Stop here keeps the finished analysis and says the commentary was stopped
+    // ("No commentary: Stopped."); it used to wait out the coach and show it all beside "Stopped.".
+    try {
+        applyEeProse(built, await eeRun(assets, eeCommands({
+            positions: built.positions, moves: built.moves,
+            whiteElo: eeElo(game.tags, 'w'), blackElo: eeElo(game.tags, 'b'),
+            result: game.tags?.Result || '*', userColor: 'white',
+        }), {isCancelled: () => cancel}));
+    } catch (e) { built.prose = {error: cancel ? stoppedNote() : String(e.message || e)}; }
+}
+
+// The line under a finished run: an engine failure, skipped games, a Stop, or a strength estimate cut short.
+function noteRunEnd(done, skipped, n, engineFailure) {
+    const skips = skipped.join('; ');
+    if (engineFailure) note(tr('rv.end_engine_failed', 'The engine failed in {what} - stopped after {done} of {n} games.', {what: engineFailure, done: done.length, n})
+                            + (skipped.length ? tr('rv.end_skipped_before', ' Skipped before that: {list}', {list: skips}) : ''), true);
+    else if (skipped.length) note(tr('rv.end_skipped', 'Skipped {k} of {n}: {list}', {k: skipped.length, n, list: skips})
+                             + (done.length + skipped.length < n ? tr('rv.end_then_stopped', ' - then stopped.') : ''), true);
+    else if (done.length < n) note(tr('rv.end_stopped_after', 'Stopped after {done} of {n} games.', {done: done.length, n})
+        + (done[done.length - 1].strengthStopped ? tr('rv.end_last_no_strength', ' The last one has no strength estimate: it was stopped before it finished.') : ''));
+    else if (done[done.length - 1].strengthStopped) note(tr('rv.end_strength_stopped', 'Stopped: the strength estimate did not finish, so this report has none.'));
+}
+
 // The box and pick the running job started from: onRun drops `report`, so a mid-run revisit had
 // an empty box (Analyse game re-ran a list nobody could see). Read only while `running`.
 let runInputText = '', runInputPick = '0';
@@ -2960,24 +2994,7 @@ async function onRun(all = false) {
                 throw e;
             }
             built.pgnText = gameText(list[g]);
-            // ...and, if asked, their coach's words (applyEeProse). Standard chess only: eeCommands sets
-            // UCI_Variant chess, so a variant game came back about another game or as a 180 s timeout.
-            if (cfg('rv_explain') && !cancel && (rig?.opts?.variant || 'chess') === 'chess') {
-                const assets = await eeCached();
-                if (!assets) built.prose = {error: tr('rv.ee_not_downloaded', 'the explanation engine is not downloaded - set Review with to chess.com\u2019s classifier and download it there')};
-                else {
-                    progress(base + span * 0.97, label + tr('rv.p_coach', 'asking chess.com\u2019s coach'));
-                    // A Stop here keeps the finished analysis and says the commentary was stopped
-                    // ("No commentary: Stopped."); it used to wait out the coach and show it all beside "Stopped.".
-                    try {
-                        applyEeProse(built, await eeRun(assets, eeCommands({
-                            positions: built.positions, moves: built.moves,
-                            whiteElo: eeElo(list[g].tags, 'w'), blackElo: eeElo(list[g].tags, 'b'),
-                            result: list[g].tags?.Result || '*', userColor: 'white',
-                        }), {isCancelled: () => cancel}));
-                    } catch (e) { built.prose = {error: cancel ? stoppedNote() : String(e.message || e)}; }
-                }
-            }
+            await addCoachProse(built, list[g], rig, (what) => progress(base + span * 0.97, label + what));
             done.push(built);
         }
         if (!done.length) throw new Error(skipped.length ? tr('rv.none_reviewed', 'No game could be reviewed: {list}', {list: skipped.join('; ')}) : 'stopped');
@@ -2987,14 +3004,7 @@ async function onRun(all = false) {
         renderReport();
         renderBatch();
         progress(1, batch ? tr('rv.p_games_done', '{n} games analysed', {n: done.length}) : tr('rv.p_done', 'done'));
-        const n = list.length, skips = skipped.join('; ');
-        if (engineFailure) note(tr('rv.end_engine_failed', 'The engine failed in {what} - stopped after {done} of {n} games.', {what: engineFailure, done: done.length, n})
-                                + (skipped.length ? tr('rv.end_skipped_before', ' Skipped before that: {list}', {list: skips}) : ''), true);
-        else if (skipped.length) note(tr('rv.end_skipped', 'Skipped {k} of {n}: {list}', {k: skipped.length, n, list: skips})
-                                 + (done.length + skipped.length < n ? tr('rv.end_then_stopped', ' - then stopped.') : ''), true);
-        else if (done.length < n) note(tr('rv.end_stopped_after', 'Stopped after {done} of {n} games.', {done: done.length, n})
-            + (done[done.length - 1].strengthStopped ? tr('rv.end_last_no_strength', ' The last one has no strength estimate: it was stopped before it finished.') : ''));
-        else if (done[done.length - 1].strengthStopped) note(tr('rv.end_strength_stopped', 'Stopped: the strength estimate did not finish, so this report has none.'));
+        noteRunEnd(done, skipped, list.length, engineFailure);
         $('rv-report')?.scrollIntoView({behavior: 'smooth', block: 'start'});
     } catch (e) {
         if (cancel) note(stoppedNote());
