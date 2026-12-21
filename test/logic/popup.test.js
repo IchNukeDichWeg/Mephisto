@@ -420,7 +420,8 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     // nothing after), and the depth-0 frame it sends in a position that is already over, both used to
     // reach pv.split and throw. Raising the line count made the first one common.
     ok('a frame carrying no line is dropped rather than parsed',
-       /if \(!lineInfo\.pv \|\| !lineInfo\.rawScore\) return;/.test(pj));
+       /if \(!lineInfo\.pv \|\| !lineInfo\.rawScore\) return null;/.test(declSrc(pj, 'parse_info_line'))
+       && /const lineInfo = parse_info_line\(message, turn\);\s*if \(!lineInfo\) return;/.test(declSrc(pj, 'on_engine_response')));
     ok('what is drawn is what you asked to see, not what was searched',
        /const shown = Math\.max\(1, parseInt\(config\.multiple_lines\) \|\| 1\);\n\s*for \(let i = 0; i < Math\.min\(last_eval\.activeLines, shown\); i\+\+\)/.test(pj));
     ok('...on the 14x14 board too', !/effective_multipv\(\)\)\n?\s*\.map\(\(mv, i\)/.test(pj)
@@ -6631,9 +6632,10 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('POPUP4-4 (3.1.335): once idle the bench runs once and the advice is shown',
            vm.runInContext('benched', c) === 1 && vm.runInContext('shown && shown.candidateNps', c) === 900000);
         // the WASM bestmove branch is where that retry comes from
-        const bm = psrc.slice(psrc.indexOf("} else if (message.startsWith('bestmove')) {\n        search_active = false;"));
+        const bm = declSrc(psrc, 'on_search_bestmove');
         ok('POPUP4-4 (3.1.335): the bestmove branch retries a deferred bench once the panel is idle',
-           /refresh_human_error\(true\);[^]{0,900}?maybe_advise_engine\(\)/.test(bm.slice(0, 1400)));
+           /refresh_human_error\(true\);[^]{0,900}?maybe_advise_engine\(\)/.test(bm)
+           && /\} else if \(message\.startsWith\('bestmove'\)\) \{\s*on_search_bestmove\(message\);/.test(declSrc(psrc, 'on_engine_response')));
     })().catch(e => { fails++; console.log('FAIL POPUP4-4 threw ' + e.message); });
 })();
 // ---- POPUP4-5: session totals add up across panels open at once ----
@@ -8471,7 +8473,7 @@ const G1 = (() => {
 // ---- G1: on_engine_response parses an info line into last_eval (white-relative score, wdl, pv) ----
 {
     const {ok, make, run} = G1;
-    const c = make(['on_engine_response', 'decide_move', 'request_automove'],
+    const c = make(['on_engine_response', 'on_search_bestmove', 'parse_info_line', 'store_engine_line', 'track_premove_line', 'decide_move', 'request_automove'],
         `var turn = 'b'; var config = {premove: false, multiple_lines: 2}; var last_eval = {fen: 'F', activeLines: 0, lines: [], shallow: null};
          var pending_stops = 0, stop_charged_at = 0, last_info_at = 0, revive_attempts = 3, is_calculating = false, prog = 0, search_active = true, one_pass_owed = 1;
          var download_progress_text = () => null; var is_remote = () => false; var painted = 0; var schedule_line_paint = () => painted++;
@@ -8494,6 +8496,33 @@ const G1 = (() => {
         JSON.stringify(run(c, `best`)) === '[["e7e5","g1f3",true]]' && run(c, `search_active + ',' + one_pass_owed`) === 'false,0');
     run(c, `on_engine_response('info string NNUE evaluation using nn-1c0000000000.nnue enabled')`);
     ok('G1: on_engine_response: the net named in an info string is recorded', run(c, `engine_net_seen`) === 'nn-1c0000000000.nnue');
+}
+
+// ---- G1: a WASM info line feeds the premove tracker (certification depths, the full pv, line 1's hooks) ----
+{
+    const {ok, make, run} = G1;
+    const c = make(['on_engine_response', 'parse_info_line', 'store_engine_line', 'track_premove_line', 'pv_moves'],
+        `var turn = 'w'; var config = {premove: true, multiple_lines: 3}; var last_eval = {fen: 'F', activeLines: 0, lines: [], shallow: null};
+         var pending_stops = 0, stop_charged_at = 0, last_info_at = 0, revive_attempts = 0, is_calculating = false, prog = 0;
+         var download_progress_text = () => null; var is_remote = () => false; var schedule_line_paint = () => {};
+         var engine_net_seen = ''; var update_engine_id = () => {}; var HZ_SHALLOW_DEPTH = 99; var premove_lines = 2;
+         var premove_tracker = {lines: []}; var premove_cert_prev = () => 11; var premove_cert_last = () => 12;
+         var forced = [], kicked = []; var maybe_premove_forced_reply = (l) => forced.push(l.latest); var maia2_kick = (l) => kicked.push(l.latest);
+         var note_unsupported_variant = () => {};`);
+    run(c, `on_engine_response('info depth 11 multipv 1 score cp 20 pv e2e4 e7e5 g1f3')`);
+    run(c, `on_engine_response('info depth 12 multipv 1 score cp 25 pv e2e4 c7c5 g1f3')`);
+    const l0 = run(c, `premove_tracker.lines[0]`) || {};
+    ok('PREMOVE-TRACK: line 1 keeps both certification pairs, the newest pair and the full pv',
+        l0.dPrev === 'e2e4 e7e5' && l0.dLast === 'e2e4 c7c5' && l0.latest === 'e2e4 c7c5' && l0.pred === 'e2e4'
+        && l0.reply === 'c7c5' && l0.depth === 12 && l0.pvFull?.join(' ') === 'e2e4 c7c5 g1f3', l0);
+    ok('PREMOVE-TRACK: each line-1 frame asks the forced-reply check and the Maia kick',
+        run(c, `forced.join() + '|' + kicked.join()`) === 'e2e4 e7e5,e2e4 c7c5|e2e4 e7e5,e2e4 c7c5', run(c, `forced.join() + '|' + kicked.join()`));
+    run(c, `on_engine_response('info depth 12 multipv 2 score cp 5 pv d2d4 d7d5'); on_engine_response('info depth 12 multipv 3 score cp 1 pv c2c4 e7e5')`);
+    ok('PREMOVE-TRACK: line 2 is tracked without the line-1 hooks; a line past premove_lines is not tracked',
+        run(c, `premove_tracker.lines[1]?.dLast + '|' + String(premove_tracker.lines[2]) + '|' + forced.length + kicked.length`) === 'd2d4 d7d5|undefined|22');
+    run(c, `config.premove = false; on_engine_response('info depth 12 multipv 1 score cp 30 pv g1f3 g8f6')`);
+    ok('PREMOVE-TRACK: with Premove off nothing is tracked, yet the line is still stored',
+        run(c, `premove_tracker.lines[0]?.latest + '|' + last_eval.lines[0].move`) === 'e2e4 c7c5|g1f3');
 }
 
 {
@@ -9119,7 +9148,7 @@ const G1 = (() => {
         if (at > top) users.add(/function ([\w$]+)/.exec(psrc.slice(at + 1, at + 80))[1]);
         else users.add('<top level>');
     }
-    const USERS = '<top level>,draw_moves,human_error_compute,human_error_hidden_of,human_error_label,human_error_shown,hz_human_error_pick,on_engine_response,on_native_info,paint_lines,readout_extras,refresh_human_error,request_humanize_maia';
+    const USERS = '<top level>,draw_moves,human_error_compute,human_error_hidden_of,human_error_label,human_error_shown,hz_human_error_pick,on_engine_response,on_native_info,on_search_bestmove,paint_lines,readout_extras,refresh_human_error,request_humanize_maia';
     ok('...the only code that touches it is the chooser, its panel half (and its state), the repaint hooks, the arrow and the label',
        [...users].sort().join() === USERS, [...users].sort().join());
     ok('...the bestmove hooks run AFTER the move decision, never before it',
@@ -9220,7 +9249,10 @@ const G1 = (() => {
     ok('...mates keep their sign: #3 White mates, #-3 Black mates, on either side\'s turn',
        lbl('w', {mate: 3}) === '#3' && lbl('b', {mate: -3}) === '#-3' && lbl('b', {mate: 3}) === '#3', [lbl('b', {mate: -3}), lbl('b', {mate: 3})]);
     ok('...the score really is stored White-relative (the one flip at parse time this label relies on)',
-       /lineInfo\[scoreType\] = \(turn === 'w' \? 1 : -1\) \* scoreNumber;/.test(psrc));
+       (() => { const pc = vm.createContext({}); vm.runInContext(declSrc(psrc, 'parse_info_line'), pc);
+           const at = (side, sc) => vm.runInContext(`parse_info_line('info depth 9 multipv 1 score ${sc} pv e2e4', '${side}')`, pc);
+           return at('w', 'cp 35').score === 35 && at('b', 'cp 35').score === -35 && at('b', 'mate 2').mate === -2; })()
+       && /parse_info_line\(message, turn\)/.test(declSrc(psrc, 'on_engine_response')));
 
     // ---- Arrow Evals From: white | mine | mover, one switch for the engine's arrows and yours
     const at = (mode, t, me, line) => vm.runInContext(`config.arrow_eval_side = ${JSON.stringify(mode)}; turn = ${JSON.stringify(t)}; side = ${JSON.stringify(me)}; arrow_label(${JSON.stringify(line)})`, c);
@@ -14169,7 +14201,7 @@ const G1 = (() => {
     ok('PART-CALLS-1: the engine router hands the bench client its messages',
        /if \(msg\.clientId === bench_client\(\)\) \{ bench_on_message\(msg\); return; \}/.test(psrc));
     ok('PART-CALLS-1: a bestmove runs a deferred engine-advice bench once idle',
-       /if \(advice_bench_owed\(\)\) \{\s*setTimeout\(\(\) => \{ if \(!search_active\) maybe_advise_engine\(\); \}, 0\);/.test(declSrc(psrc, 'on_engine_response')));
+       /if \(advice_bench_owed\(\)\) \{\s*setTimeout\(\(\) => \{ if \(!search_active\) maybe_advise_engine\(\); \}, 0\);/.test(declSrc(psrc, 'on_search_bestmove')));
     ok('PART-CALLS-1: closing the panel frees the Maia client and the arrow engine',
        /try \{ abandon_search\(\); \} catch \(e\) \{ \/\* ignore \*\/ \}\s*try \{ dispose_threat_human\(\); \} catch \(e\) \{ \/\* ignore \*\/ \}\s*try \{ close_user_arrows\(\); \}/.test(psrc));
     const init = declSrc(psrc, 'initPanel'), handler = declSrc(psrc, 'on_panel_message'), adopt = declSrc(psrc, 'adopt_pushed_position');

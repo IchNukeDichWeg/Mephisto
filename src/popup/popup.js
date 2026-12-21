@@ -2953,70 +2953,90 @@ function on_engine_response(message) {
     if (message.includes('lowerbound') || message.includes('upperbound') || message.includes('currmove')) {
         return;
     } else if (message.startsWith('bestmove')) {
-        search_active = false;
-        one_pass_owed = 0;
-        const [, best, , threat] = message.split(' ');
-        flush_line_paint();   // the move decision sees every line painted
-        decide_move(best, threat);
-        refresh_human_error(true);   // after the move decision, so display work can never delay a move
-        // an engine-advice bench deferred by a running search runs now (POPUP4-4)
-        if (advice_bench_owed()) {
-            setTimeout(() => { if (!search_active) maybe_advise_engine(); }, 0);
-        }
+        on_search_bestmove(message);
     } else if (message.startsWith('info depth')) {
-        const lineInfo = {};
-        const tokens = message.split(' ').slice(1);
-        for (let i = 0; i < tokens.length; i++) {
-            const token = tokens[i];
-            if (token === 'score') {
-                lineInfo.rawScore = `${tokens[i + 1]} ${tokens[i + 2]}`;
-                i += 2;
-            } else if (token === 'wdl') {
-                // permille from the side to move; normalized to [white, draw, black]
-                const w = parseInt(tokens[i + 1]), d = parseInt(tokens[i + 2]), l = parseInt(tokens[i + 3]);
-                lineInfo.wdl = (turn === 'w') ? [w, d, l] : [l, d, w];
-                i += 3;
-            } else if (token === 'pv') {
-                lineInfo.move = tokens[i + 1];
-                lineInfo[token] = tokens.slice(i + 1).join(' ');
-                break;
-            } else {
-                const num = parseInt(tokens[i + 1]);
-                lineInfo[token] = isNaN(num) ? tokens[i + 1] : num;
-                i++;
-            }
-        }
-
-        // A frame with no line (depth 0 at a finished position, an empty MultiPV placeholder) is not a line.
-        if (!lineInfo.pv || !lineInfo.rawScore) return;
-        const scoreNumber = Number(lineInfo.rawScore.substring(lineInfo.rawScore.indexOf(' ') + 1));
-        const scoreType = lineInfo.rawScore.includes('cp') ? 'score' : 'mate';
-        lineInfo[scoreType] = (turn === 'w' ? 1 : -1) * scoreNumber;
-
-        const pvIdx = (lineInfo.multipv - 1) || 0;
-        // premove: track each line's reply stability across the certification depths
-        if (config.premove && lineInfo.pv && pvIdx < premove_lines && Number.isInteger(lineInfo.depth)) {
-            const [pred, reply] = lineInfo.pv.split(' ');
-            const line = premove_tracker.lines[pvIdx] || (premove_tracker.lines[pvIdx] = {});
-            line.pvFull = pv_moves(lineInfo.pv);   // for the deep premove chain
-            if (lineInfo.depth === premove_cert_prev()) line.dPrev = `${pred} ${reply}`;
-            if (lineInfo.depth === premove_cert_last()) line.dLast = `${pred} ${reply}`;
-            Object.assign(line, {latest: `${pred} ${reply}`, pred, reply, depth: lineInfo.depth});
-            if (pvIdx === 0) maybe_premove_forced_reply(line);
-            if (pvIdx === 0) maia2_kick(line); // Maia lines have no reply; ask the net for ours
-        }
-        // every line's shallow-depth score, for Humanize's hidden errors
-        if (lineInfo.depth === HZ_SHALLOW_DEPTH && last_eval.shallow && lineInfo.move) last_eval.shallow.set(lineInfo.move, line_cp_ours(lineInfo));
-        last_eval.activeLines = Math.max(last_eval.activeLines, lineInfo.multipv);
-        if (pvIdx === 0) last_eval.lines = new Array(config.multiple_lines);
-        last_eval.lines[pvIdx] = lineInfo;
-        schedule_line_paint();
+        // A frame with no line is not a line: no paint and no progress tick.
+        const lineInfo = parse_info_line(message, turn);
+        if (!lineInfo) return;
+        store_engine_line(lineInfo);
     }
 
     if (is_calculating) {
         prog++;
         PANEL_ROOT.getElementById('progBar')?.setAttribute('value', `${Math.round(100 * (1 - Math.exp(-prog / 30)))}`);
     }
+}
+
+// The search's answer: it ends the search, and the move decision sees every line painted.
+function on_search_bestmove(message) {
+    search_active = false;
+    one_pass_owed = 0;
+    const [, best, , threat] = message.split(' ');
+    flush_line_paint();
+    decide_move(best, threat);
+    refresh_human_error(true);   // after the move decision, so display work can never delay a move
+    // an engine-advice bench deferred by a running search runs now (POPUP4-4)
+    if (advice_bench_owed()) {
+        setTimeout(() => { if (!search_active) maybe_advise_engine(); }, 0);
+    }
+}
+
+// One `info depth` frame as a line: UCI fields by name, the score White-relative (`side` is the side to
+// move) and wdl as [white, draw, black]. Null for a frame with no line (depth 0 at a finished position,
+// an empty MultiPV placeholder).
+function parse_info_line(message, side) {
+    const lineInfo = {};
+    const tokens = message.split(' ').slice(1);
+    for (let i = 0; i < tokens.length; i++) {
+        const token = tokens[i];
+        if (token === 'score') {
+            lineInfo.rawScore = `${tokens[i + 1]} ${tokens[i + 2]}`;
+            i += 2;
+        } else if (token === 'wdl') {
+            // permille from the side to move; normalized to [white, draw, black]
+            const w = parseInt(tokens[i + 1]), d = parseInt(tokens[i + 2]), l = parseInt(tokens[i + 3]);
+            lineInfo.wdl = (side === 'w') ? [w, d, l] : [l, d, w];
+            i += 3;
+        } else if (token === 'pv') {
+            lineInfo.move = tokens[i + 1];
+            lineInfo[token] = tokens.slice(i + 1).join(' ');
+            break;
+        } else {
+            const num = parseInt(tokens[i + 1]);
+            lineInfo[token] = isNaN(num) ? tokens[i + 1] : num;
+            i++;
+        }
+    }
+    if (!lineInfo.pv || !lineInfo.rawScore) return null;
+    const scoreNumber = Number(lineInfo.rawScore.substring(lineInfo.rawScore.indexOf(' ') + 1));
+    const scoreType = lineInfo.rawScore.includes('cp') ? 'score' : 'mate';
+    lineInfo[scoreType] = (side === 'w' ? 1 : -1) * scoreNumber;
+    return lineInfo;
+}
+
+// A parsed line joins last_eval (line 1 starts a new set) and is painted on the next frame.
+function store_engine_line(lineInfo) {
+    const pvIdx = (lineInfo.multipv - 1) || 0;
+    track_premove_line(lineInfo, pvIdx);
+    // every line's shallow-depth score, for Humanize's hidden errors
+    if (lineInfo.depth === HZ_SHALLOW_DEPTH && last_eval.shallow && lineInfo.move) last_eval.shallow.set(lineInfo.move, line_cp_ours(lineInfo));
+    last_eval.activeLines = Math.max(last_eval.activeLines, lineInfo.multipv);
+    if (pvIdx === 0) last_eval.lines = new Array(config.multiple_lines);
+    last_eval.lines[pvIdx] = lineInfo;
+    schedule_line_paint();
+}
+
+// premove: track each line's reply stability across the certification depths
+function track_premove_line(lineInfo, pvIdx) {
+    if (!(config.premove && lineInfo.pv && pvIdx < premove_lines && Number.isInteger(lineInfo.depth))) return;
+    const [pred, reply] = lineInfo.pv.split(' ');
+    const line = premove_tracker.lines[pvIdx] || (premove_tracker.lines[pvIdx] = {});
+    line.pvFull = pv_moves(lineInfo.pv);   // for the deep premove chain
+    if (lineInfo.depth === premove_cert_prev()) line.dPrev = `${pred} ${reply}`;
+    if (lineInfo.depth === premove_cert_last()) line.dLast = `${pred} ${reply}`;
+    Object.assign(line, {latest: `${pred} ${reply}`, pred, reply, depth: lineInfo.depth});
+    if (pvIdx === 0) maybe_premove_forced_reply(line);
+    if (pvIdx === 0) maia2_kick(line); // Maia lines have no reply; ask the net for ours
 }
 
 let last_crosscheck_warn = 0;
