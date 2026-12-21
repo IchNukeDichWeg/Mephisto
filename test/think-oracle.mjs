@@ -151,7 +151,7 @@ vm.runInContext(decls('HUMAN_TIME_SIGMA', 'HUMAN_TIME_MAX_K', 'HUMAN_TIME_CLAMPE
 // ORACLE_FULLMOVE, a middlegame move (the guard's reserve is the moves still to play from there).
 const ORACLE_FULLMOVE = 25;
 ctx.fen = `8/8/8/8/8/8/8/8 w - - 0 ${ORACLE_FULLMOVE}`;
-vm.runInContext(decls('hz_less_travel', 'hz_pace_think'), ctx);
+vm.runInContext(decls('cursor_travel_ms', 'hz_less_travel', 'hz_pace_think'), ctx);
 
 // const declarations do not become properties of the vm's global object, so the study's own tables
 // have to be read out of its lexical scope. They are what the draw is compared against.

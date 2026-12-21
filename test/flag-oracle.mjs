@@ -83,7 +83,7 @@ function makeCtx(rnd, override) {
     run(decls('clock_budget_ms', 'clock_move_budget_ms'));
     run(decls('CLOCK_PACE_SHARE', 'CLOCK_PACE_FLOOR_MS', 'clock_pace_timing'));
     run(decls('time_trouble_at', 'in_time_trouble'));
-    run(decls('hz_less_travel', 'hz_pace_think'));   // humanize_pick's travel subtraction and pacing tail
+    run(decls('cursor_travel_ms', 'hz_less_travel', 'hz_pace_think'));   // humanize_pick's travel subtraction and pacing tail
     return ctx;
 }
 

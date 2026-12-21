@@ -1928,7 +1928,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const i = psrc.indexOf('function set_move_countdown('), head = psrc.slice(i, psrc.indexOf('clearInterval(eta_timer);', i));
     const c = vm.createContext({});
-    vm.runInContext(`var eta_target, eta_source, eta_category; function fresh_timing() { return {move_time: 400, move_variance: 400}; } ${head} }`, c);
+    vm.runInContext(`var eta_target, eta_source, eta_category; function fresh_timing() { return {move_time: 400, move_variance: 400}; } ${declSrc(psrc, 'cursor_travel_ms')}\n${head} }`, c);
     vm.runInContext('set_move_countdown(10000, "Clock Mode")', c);
     ok('the move countdown runs to when the move lands: the click time plus the average cursor travel (400 + 400/2 ms)', c.eta_target === 10600, c.eta_target); }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
@@ -3176,7 +3176,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         function clock_budget_ms() { return null; } function hz_clock_rail(t) { return t; } function in_time_trouble() { return false; }
         function hz_match_pick(cands) { return {cand: cands[1], rolled: 3, played: 3}; }
         ${fnS('lines_share_one_eval')}function game_fullmove() { return parseInt(String(last_eval.fen).split(' ')[5]) || 0; }
-        ${s.includes('function hz_same_game(') ? fnS('hz_game_mark') + fnS('hz_same_game') : ''}${['hz_reflex', 'humanize_deviation', 'hz_tc_think', 'hz_less_travel', 'hz_pace_think', 'humanize_pick'].map(fnS).join('')}`, c);
+        ${s.includes('function hz_same_game(') ? fnS('hz_game_mark') + fnS('hz_same_game') : ''}${['hz_reflex', 'humanize_deviation', 'hz_tc_think', 'cursor_travel_ms', 'hz_less_travel', 'hz_pace_think', 'humanize_pick'].map(fnS).join('')}`, c);
     const run = (decided) => { vm.runInContext('hz_match_state = null', c); const p = vm.runInContext(`humanize_pick('g1f3', ${decided})`, c); return {p, debt: vm.runInContext('hz_match_state.debt', c)}; };
     const free = run(false), book = run(true);
     ok('PLAY-1 control: with no book move the rolled mistake is played and paid', free.p.move === 'a2a3' && free.p.category === 'mistake' && free.debt[3] < 0, [free.p.move, free.p.category, free.debt]);
@@ -4476,7 +4476,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         var swings = []; function hz_punish_keep(swing) { swings.push(swing); return 1; }
         ${has ? declSrc(s, 'hz_turn') + '\n' + fnS('hz_turn_begin') : 'function hz_turn_begin() {}'}
         ${fnS('lines_share_one_eval')}function game_fullmove() { return parseInt(String(last_eval.fen).split(' ')[5]) || 0; }
-        ${s.includes('function hz_same_game(') ? fnS('hz_game_mark') + fnS('hz_same_game') : ''}${['hz_reflex', 'humanize_deviation', 'hz_tc_think', 'hz_less_travel', 'hz_pace_think', 'humanize_pick'].map(fnS).join('')}`, c);
+        ${s.includes('function hz_same_game(') ? fnS('hz_game_mark') + fnS('hz_same_game') : ''}${['hz_reflex', 'humanize_deviation', 'hz_tc_think', 'cursor_travel_ms', 'hz_less_travel', 'hz_pace_think', 'humanize_pick'].map(fnS).join('')}`, c);
     // the opponent just hung their queen: we were at -300 after our move, the best line now reads +30
     vm.runInContext(`last_our_eval = -300; hz_turn_begin(); humanize_pick('c4f7')`, c);
     const once = vm.runInContext('JSON.stringify(hz_match_state.debt)', c);
@@ -4542,7 +4542,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         var swings = []; function hz_punish_keep(swing) { swings.push(swing); return 1; }
         ${has ? fnS('hz_note_played') : 'function hz_note_played() {}'}
         ${fnS('lines_share_one_eval')}function game_fullmove() { return parseInt(String(last_eval.fen).split(' ')[5]) || 0; }
-        ${s.includes('function hz_same_game(') ? fnS('hz_game_mark') + fnS('hz_same_game') : ''}${['hz_reflex', 'humanize_deviation', 'hz_tc_think', 'hz_less_travel', 'hz_pace_think', 'humanize_pick'].map(fnS).join('')}`, c);
+        ${s.includes('function hz_same_game(') ? fnS('hz_game_mark') + fnS('hz_same_game') : ''}${['hz_reflex', 'humanize_deviation', 'hz_tc_think', 'cursor_travel_ms', 'hz_less_travel', 'hz_pace_think', 'humanize_pick'].map(fnS).join('')}`, c);
     // our move: Humanize plays the rolled mistake c3d1 (-150) over c4f7 (+30)
     vm.runInContext(`last_our_eval = 0; var p = humanize_pick('c4f7'); hz_note_played(p.move)`, c);
     const played = vm.runInContext('p.move', c), after = vm.runInContext('last_our_eval', c);
@@ -11822,7 +11822,7 @@ const G1 = (() => {
     const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
     const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
     const el = {textContent: ''};
-    const c = make(['=eta_timer', '=ETA_LABEL_KEY', 'eta_label', '=HUMANIZE_LABEL', '=fmt_num', 'set_move_countdown'],
+    const c = make(['=eta_timer', '=ETA_LABEL_KEY', 'eta_label', '=HUMANIZE_LABEL', '=fmt_num', 'cursor_travel_ms', 'set_move_countdown'],
         fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8') + `
         MephistoI18n.setFallback(EN); MephistoI18n.setStrings('de', DE);
         var i18n = (k, d, v) => MephistoI18n.t(k, d, v);
@@ -11862,7 +11862,7 @@ const G1 = (() => {
         function first_move() { return false; } function in_opening() { return false; }
         function humanize_flag(k, d) { return d; } function humanize_tc_inputs() { return null; }
         function clock_budget_ms() { return null; } function hz_clock_rail(t) { return t; } function in_time_trouble() { return false; }
-        ${fnS('lines_share_one_eval')}${declSrc(s, 'COMPLEXITY_STEPS')}\n${declSrc(s, 'COMPLEXITY_OBVIOUS_K')}\n${fnS('complexity_k')}${['hz_reflex', 'humanize_deviation', 'hz_tc_think', 'hz_less_travel', 'hz_pace_think', 'humanize_pick'].map(fnS).join('')}`, c);
+        ${fnS('lines_share_one_eval')}${declSrc(s, 'COMPLEXITY_STEPS')}\n${declSrc(s, 'COMPLEXITY_OBVIOUS_K')}\n${fnS('complexity_k')}${['hz_reflex', 'humanize_deviation', 'hz_tc_think', 'cursor_travel_ms', 'hz_less_travel', 'hz_pace_think', 'humanize_pick'].map(fnS).join('')}`, c);
     const fen = 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 14';
     const maia = [{move: 'f1b5', pv: 'f1b5', score: 10, maiaprob: 6200}, {move: 'h2h3', pv: 'h2h3', score: 10, maiaprob: 300}];
     const sf = [{move: 'f1b5', pv: 'f1b5 a7a6', score: 10}, {move: 'f1c4', pv: 'f1c4 g8f6', score: 5}];
@@ -11925,7 +11925,7 @@ const G1 = (() => {
         function first_move() { return false; } function in_opening() { return false; } function complexity_k() { return 1; }
         function humanize_flag(k, d) { return d; } function humanize_tc_inputs() { return null; }
         function clock_budget_ms() { return null; } function hz_clock_rail(t) { return t; } function in_time_trouble() { return false; }
-        ${fnS('lines_share_one_eval')}${['hz_reflex', 'humanize_deviation', 'hz_tc_think', 'hz_less_travel', 'hz_pace_think', 'humanize_pick'].map(fnS).join('')}`, c);
+        ${fnS('lines_share_one_eval')}${['hz_reflex', 'humanize_deviation', 'hz_tc_think', 'cursor_travel_ms', 'hz_less_travel', 'hz_pace_think', 'humanize_pick'].map(fnS).join('')}`, c);
     const pick = (fen, lastMove, best, side) => {
         c.turn = side;
         c.last_eval = {fen, lastMove, lines: [{move: best, pv: best, score: 0}, {move: 'a2a3', pv: 'a2a3', score: -200}]};
@@ -11975,7 +11975,7 @@ const G1 = (() => {
         function hz_think_ms() { return 1000; } function hz_think_cap(h) { return h; } function fresh_timing() { return {}; }
         function lognormal_ms() { return 500; } function lines_share_one_eval() { return false; }   // a score engine (POPUP3)
         ${fnS('game_board')}${fnS('game_fullmove')}${fnS('hz_game_mark')}${fnS('hz_same_game')}
-        ${['hz_reflex', 'humanize_deviation', 'hz_tc_think', 'hz_less_travel', 'hz_pace_think', 'humanize_pick'].map(fnS).join('')}`, c);
+        ${['hz_reflex', 'humanize_deviation', 'hz_tc_think', 'cursor_travel_ms', 'hz_less_travel', 'hz_pace_think', 'humanize_pick'].map(fnS).join('')}`, c);
     // a pieces-only scrape: the FEN ends "0 1" and no move list rides along, every move
     const pick = (placement, side = 'w') => {
         vm.runInContext(`last_eval = {fen: ${JSON.stringify(placement + ' ' + side + ' - - 0 1')},
@@ -12009,7 +12009,7 @@ const G1 = (() => {
             PANEL_ROOT: {getElementById: () => el}, fresh_timing: () => ({}), EN: loc('en'), DICT: dict});
         // the real i18n.js: its num() writes the countdown's decimal (fmt_num), so a stub would hide a wrong separator
         vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8') + `\nMephistoI18n.setFallback(EN); MephistoI18n.setStrings(${JSON.stringify(lang)}, DICT);`, c);
-        vm.runInContext(`${declSrc(s, 'i18n')}\n${fnS('fmt_num')}${fnS('eta_timer')}${fnS('ETA_LABEL_KEY')}${fnS('eta_label')}${fnS('set_move_countdown')}
+        vm.runInContext(`${declSrc(s, 'i18n')}\n${fnS('fmt_num')}${fnS('eta_timer')}${fnS('ETA_LABEL_KEY')}${fnS('eta_label')}${fnS('cursor_travel_ms')}${fnS('set_move_countdown')}
             set_move_countdown(${target}, ${JSON.stringify(source)}, ${JSON.stringify(category)});`, c);
         return el.textContent;
     };
@@ -12025,7 +12025,7 @@ const G1 = (() => {
         const c = vm.createContext({Date: {now: () => 1000}, Intl, Number, String, clearInterval() {}, setInterval(f) { tickFn = f; return 1; },
             PANEL_ROOT: {getElementById: () => el}, fresh_timing: () => ({}), EN: en, DE: deD});
         vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8') + '\nMephistoI18n.setFallback(EN);', c);
-        vm.runInContext(`${declSrc(s, 'i18n')}\n${fnS('fmt_num')}${fnS('eta_timer')}${fnS('ETA_LABEL_KEY')}${fnS('eta_label')}${fnS('set_move_countdown')}
+        vm.runInContext(`${declSrc(s, 'i18n')}\n${fnS('fmt_num')}${fnS('eta_timer')}${fnS('ETA_LABEL_KEY')}${fnS('eta_label')}${fnS('cursor_travel_ms')}${fnS('set_move_countdown')}
             set_move_countdown(2500, 'Clock Mode', null);`, c);
         vm.runInContext("MephistoI18n.setStrings('de', DE);", c); tickFn && tickFn();
         ok('...and a language that loads mid-countdown reaches the number too (the first live German countdown read "0.7 s")', el.textContent === 'Spielt in 1,5 s (Uhr-Modus)', el.textContent);

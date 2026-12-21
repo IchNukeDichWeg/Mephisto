@@ -6645,11 +6645,14 @@ function hz_tc_think(fen, kind, reelOff, lines, move, bestCp) {
     return think;
 }
 
+// The average cursor travel of the next move, in ms: Move Time plus half its variance, 0 without timing.
+function cursor_travel_ms() {
+    try { const t = fresh_timing(); return (Number(t.move_time) || 0) + (Number(t.move_variance) || 0) / 2; } catch (e) { return 0; }
+}
+
 // A person's clock time includes moving the piece: the cursor travel that follows comes off the think.
 function hz_less_travel(h) {
-    let travel = 0;
-    try { const tm = fresh_timing(); travel = (Number(tm.move_time) || 0) + (Number(tm.move_variance) || 0) / 2; } catch (e) { /* no timing */ }
-    return Math.max(0, h - travel);
+    return Math.max(0, h - cursor_travel_ms());
 }
 
 // Clock pacing: Mirror Time spends their last spend x the ratio (30% less when behind), else the
@@ -6757,10 +6760,8 @@ function eta_label(text) {
 // full intended time, updated when the move is picked to add the humanize slice.
 function set_move_countdown(target, source, category = null) {
     // The move lands after the cursor travels: "Playing now" showed 0.4-1.1 s early (median 0.55 s),
-    // so add the average travel.
-    let travel = 0;
-    try { const t = fresh_timing(); travel = (Number(t.move_time) || 0) + (Number(t.move_variance) || 0) / 2; } catch (e) { /* no timing: count to the click */ }
-    eta_target = target + travel; eta_source = source; eta_category = category;
+    // so add the average travel (none without timing: count to the click).
+    eta_target = target + cursor_travel_ms(); eta_source = source; eta_category = category;
     clearInterval(eta_timer);
     const tick = () => {
         const el = PANEL_ROOT.getElementById('next-move');
