@@ -456,6 +456,10 @@ const PGN_VARIANTS = {
     'chess': 'chess', '3check': '3check', 'from position': 'chess',
 };
 
+// The [Variant] tag of the game that LOADS, the first in the text: searched for in the whole text, a tag on
+// a later game of the same file switched the first one to the wrong rules.
+const variantTag = (text) => (/\[\s*Variant\s/.test(text) ? Core.parsePgn(text)[0]?.tags.Variant?.trim() : '') || '';
+
 // A variant change is a rules change: the engine is reloaded (UCI_Variant / UCI_Chess960), and one
 // that cannot play the variant is switched to one that can -- Fairy answers an unknown variant by
 // staying on the previous one.
@@ -465,8 +469,8 @@ function onVariantChange(quiet) {
     const notes = [];
     // A GAME IN THE BOX TAGGED WITH ITS OWN VARIANT DECIDES THE RULES (loadFromInput switches straight
     // back to it), so it is settled before the engine swaps. An unknown tag loads as standard.
-    const tag = /\[Variant\s+"([^"]+)"\]/.exec($('an_pgn')?.value || '')?.[1];
-    const forced = tag ? (PGN_VARIANTS[tag.trim().toLowerCase()] || 'chess') : null;
+    const tag = variantTag($('an_pgn')?.value || '');
+    const forced = tag ? (PGN_VARIANTS[tag.toLowerCase()] || 'chess') : null;
     if (forced && forced !== v) {
         notes.push(tr('an.tag_forces_variant', 'The game in the box is tagged [Variant "{tag}"], so it is analysed as {variant}; clear the box to analyse {picked}.',
                       {tag, variant: variantName(forced), picked: variantName(v)}));
@@ -571,13 +575,13 @@ function loadFromInput() {
     let loaded;
     try {
         // a [Variant] tag decides the rules BEFORE anything is replayed
-        const tagged = /\[Variant\s+"([^"]+)"\]/.exec(text);
-        if (tagged) {
-            const known = PGN_VARIANTS[tagged[1].trim().toLowerCase()];
+        const tag = variantTag(text);
+        if (tag) {
+            const known = PGN_VARIANTS[tag.toLowerCase()];
             // an unknown tag (the panel's Duck, Seirawan, ...) loads as standard, not the board's variant
             const v = known || 'chess';
             if (!known) warn = tr('an.variant_unknown', 'Variant "{tag}" is not one this board can play -- loading as standard.',
-                                  {tag: tagged[1]});
+                                  {tag});
             if (v !== anVariant()) {
                 // replayed under the tag's rules FIRST: switching first swapped the engine and analysed
                 // the OLD game under the new rules, and a game that then failed to load left it so
