@@ -5692,7 +5692,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             var document = {hidden: false}, PANEL_ROOT = {getElementById: () => null}, board = {position() {}};
             var chrome = {runtime: {sendMessage: async () => { during(); return {placement: ${JSON.stringify(screen)}}; }}};
             var resolve_click_tab = async () => 1, follow_infer_ply = () => null, is_legal_position = () => true, flip_fen_turn = (f) => f,
-                rotate_fen_180 = (f) => f, stash_setup_state = () => {}, update_turn_badge = () => {}, update_snap_follow_button = () => {},
+                rotate_fen_180 = (f) => f, stash_setup_state = () => {}, panel_line_reset = () => {}, update_turn_badge = () => {}, update_snap_follow_button = () => {},
                 on_new_pos = (f) => { shown.push(f); }, setup_fen_msg = (m) => { msg = m; }, err_line = (x) => x;`
             + ['snap_follow_gen', 'snap_following', 'snap_follow_stop', 'snap_follow_start'].map(fn).join('\n') + '\n' + psrc.slice(a, b), c);
     } catch (e) { err = e.message; }
@@ -14309,3 +14309,43 @@ const G1 = (() => {
         ok('BUG-05 (3.1.347): before the first engine line the previous position\'s score is not repainted under this verdict', r.row === 'old' && !r.log.includes('moves'), r);
     } catch (e) { ok('BUG-05 (3.1.347): harness ran', false, String(e.stack || e)); }
 }
+
+// ---- audit 3.1.347 BUG-06: the turn switch and Follow Screen start the panel's move line at the new position ----
+(async () => {
+    const {ok, make, run} = G1;
+    try {
+        const psrc = panelSource(), at = psrc.indexOf('    flipTurn: () => {'), flip = psrc.slice(at, psrc.indexOf('\n    },\n', at) + 7);
+        const W = 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3';
+        const mk = () => {
+            const c = make(['=panel_line', '=panel_line_base', '=panel_line_idx', 'panel_line_reset', 'panel_line_push', 'panel_line_goto', 'pv_walk_back', 'pv_walk_forward',
+                'pv_moves', 'flip_fen_turn', '=setup_carry', 'stash_setup_state', '=snap_last_error', '=snap_unexplained', '=SNAP_RESEED_AFTER', '=snap_fails',
+                '=SNAP_FAILS_TO_STOP', 'snap_follow_tick', 'follow_infer_ply', 'apply_castling_rights'], `
+                var config = {variant: 'chess'}, setup_fen = null, snap_crop = null, setup_view = null, snap_flipped = false, turn = 'w', prev_ply_count = 0, turn_override = null;
+                var last_eval = {fen: '', lines: []}, PV = '', read = '', snap_follow_busy = false, snap_follow_timer = 7, explorer_out_of_book, explorer_data, explorer_empty_streak;
+                var PANEL_ROOT = {getElementById: () => null}, board = {position() {}}, document = {hidden: false};
+                var chrome = {runtime: {sendMessage: async () => ({placement: read})}}, resolve_click_tab = async () => 1;
+                var render_panel_line = () => {}, snap_follow_stop = () => {}, show_setup_fen = () => {}, setup_fen_msg = () => {}, i18n = (k, d) => d, err_line = (x) => x;
+                var abandon_search = () => {}, update_turn_badge = () => {}, set_turn_switch = () => {}, is_legal_position = () => true, push_config = () => {};
+                var on_new_pos = (fen) => { last_eval = {fen, lines: [{pv: PV, move: PV.split(' ')[0]}]}; };`);
+            run(c, `var P = {${flip}};`);
+            return c;
+        };
+        let c = mk();
+        run(c, `PV = 'f1b5 a7a6'; setup_fen = ${JSON.stringify(W)}; panel_line_reset(setup_fen); on_new_pos(setup_fen); pv_walk_forward();
+                panel_line_goto(-1); PV = 'g8f6 b1c3'; P.flipTurn();`);
+        const flipped = run(c, `[setup_fen, panel_line.length, panel_line_base, setup_carry?.fen]`);
+        ok('BUG-06 (3.1.347): the turn switch on a held position starts the move line at the flipped position, and keeps it for a reload',
+            flipped[0].includes(' b ') && flipped[1] === 0 && flipped[2] === flipped[0] && flipped[3] === flipped[0], flipped);
+        const fwd = run(c, `[pv_walk_forward(), panel_line.length, panel_line[0]?.uci]`);
+        ok('BUG-06 (3.1.347): ...the forward key plays the new side\'s best move', fwd.join() === 'true,1,g8f6', fwd);
+        const back = run(c, `[pv_walk_back(), setup_fen]`);
+        ok('BUG-06 (3.1.347): ...and the back key returns to the flipped side to move', back[0] === true && back[1] === flipped[0], back);
+        c = mk();
+        run(c, `PV = 'f1b5'; setup_fen = ${JSON.stringify(W)}; snap_crop = {x: 1}; panel_line_reset(setup_fen); on_new_pos(setup_fen); PV = 'a7a6';
+                read = 'r1bqkbnr/pppp1ppp/2n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R';`);
+        await run(c, `snap_follow_tick()`);
+        const followed = run(c, `[setup_fen, panel_line_base, pv_walk_forward(), panel_line[0]?.uci]`);
+        ok('BUG-06 (3.1.347): a move read by Follow Screen moves the line\'s start with it, so the forward key works',
+            followed[0].startsWith('r1bqkbnr/pppp1ppp/2n5/1B2p3/') && run(c, `panel_line_base`) === followed[1] && followed[1] === followed[0] && followed[2] === true && followed[3] === 'a7a6', followed);
+    } catch (e) { ok('BUG-06 (3.1.347): harness ran', false, String(e.stack || e)); }
+})();

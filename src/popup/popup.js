@@ -4367,6 +4367,7 @@ async function snap_follow_tick() {
         if (!is_legal_position(fen)) return;
         setup_fen = fen;
         stash_setup_state();
+        panel_line_reset(fen);   // the line starts here: a stale base left the forward key dead
         const input = PANEL_ROOT.getElementById('setup_fen_input');
         if (input) input.value = fen;
         last_eval.fen = '';
@@ -9860,6 +9861,8 @@ self.MephistoPanel = {
             const flipped = flip_fen_turn(setup_fen);
             if (!is_legal_position(flipped)) return; // handing the move over would be illegal
             setup_fen = flipped;
+            stash_setup_state();
+            panel_line_reset(flipped);   // the old line's moves were made with the other side to move
             const input = PANEL_ROOT.getElementById('setup_fen_input');
             if (input) input.value = flipped;
             turn = flipped.split(' ')[1];
