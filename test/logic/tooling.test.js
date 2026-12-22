@@ -1616,7 +1616,9 @@ print(json.dumps([fast, slow, a == b, a[0]]))`;
     src = src.replace(rootLine, 'const ROOT = ' + JSON.stringify(ROOT) + ';').replace(/GAMES = 4000,/, 'GAMES = 500,')
         .replace(/if \(process\.argv\[1\][\s\S]*$/, `const off = s => s.replace(/const HZ_GUARD_SHARE = [^;]+;/, 'const HZ_GUARD_SHARE = Infinity;');
 const pick = rows => Object.fromEntries(rows.map(r => [(r.thinkTc ? 'T' : 'H') + r.tc, r.flag]));
-console.log(JSON.stringify({on: pick(run(null, 'on', 60)), on75: pick(run(null, 'on', 75)), off75: pick(run(off, 'off', 75)), people: pick(run(null, 'on'))}));`);
+// only the cells asserted on below: all 40 took most of this shard's time
+console.log(JSON.stringify({on: pick(run(null, 'on', 60, ['H30+0', 'T30+0'])), on75: pick(run(null, 'on', 75, ['H60+0', 'T60+0'])),
+    off75: pick(run(off, 'off', 75, ['H60+0'])), people: pick(run(null, 'on', null, ['30+0', '60+0', '60+1', '180+0'].flatMap(t => ['H' + t, 'T' + t])))}));`);
     const r = await new Promise(res => require('child_process').execFile(process.execPath, ['--input-type=module'], {encoding: 'utf8', timeout: 120000},
         (e, stdout, stderr) => res({status: e ? e.code : 0, stdout, stderr})).stdin.end(src));
     let d = null; try { d = JSON.parse((r.stdout || '').trim().split('\n').pop()); } catch (e) { /* reported below */ }

@@ -126,9 +126,12 @@ const drawLen = (q, rnd) => {
 };
 
 const CASES = [['15+0', 15, 0, 60], ['30+0', 30, 0, 60], ['60+0', 60, 0, 60], ['60+1', 60, 1, '60+1'], ['180+0', 180, 0, 180]];
-export function run(override, label, fixedLen = null) {
+// `only`: the cells to play ('H30+0' for Humanize, 'T30+0' for Think Like Your Time Control), default all.
+// Every cell has its own seeded generator, so playing fewer changes nothing in the others.
+export function run(override, label, fixedLen = null, only = null) {
     const rows = [];
     for (const thinkTc of [false, true]) for (const [name, base, inc, lk] of CASES) {
+        if (only && !only.includes((thinkTc ? 'T' : 'H') + name)) continue;
         const rnd = rngFrom(SEED), ctx = makeCtx(rnd, override);
         let flags = 0, th = 0, sp = 0;
         for (let g = 0; g < GAMES; g++) {
