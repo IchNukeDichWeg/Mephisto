@@ -123,6 +123,9 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
     same('WIRE-ENGOPT: a typed number stays inside the box\'s own range, and the box shows what was stored',
         [typed('qs_threads', '99', 'threads'), typed('qs_threads', '-3', 'threads'), typed('qs_lines', '50', 'multiple_lines'), typed('qs_lines', '-2', 'multiple_lines')],
         [['6', 6, 6, 6], ['1', 1, 1, 1], ['20', 20, 20, 20], ['1', 1, 1, 1]]);
+    const far = panel({engine: 'remote'}); far.set('qs_threads', '16');
+    const over = far.st.config.threads; far.set('qs_threads', '99');
+    same('WIRE-ENGOPT: the Remote Engine may have more cores than this computer: up to 24 threads are kept', [over, far.st.config.threads], [16, 24]);
     const R = panel({}, {remote: true});
     same('WIRE-ENGOPT: a native host gets both in one configure and is not restarted here', act(R, 'qs_threads', '5', 'threads').slice(3), ['queue_engine_option Threads 5', 'configure {"Threads":5,"Hash":64}']);
 }

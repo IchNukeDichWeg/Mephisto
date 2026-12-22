@@ -1403,8 +1403,10 @@ function wire_engine_options() {
         if (!elem) continue;
         elem.value = config[key];
         elem.addEventListener('change', () => {
-            // min/max do not stop typing: 99 threads was stored and sent
-            const value = Math.max(Number(elem.min) || 1, Math.min(Number(elem.max) || Infinity, parse(elem.value)));
+            // min/max do not stop typing: 99 threads was stored and sent. The box's maximum is this computer's
+            // cores, and the Remote Engine may run on a bigger one: there the limit is the one in Settings.
+            const most = id === 'qs_threads' && config.engine === 'remote' ? 24 : Number(elem.max) || Infinity;
+            const value = Math.max(Number(elem.min) || 1, Math.min(most, parse(elem.value)));
             elem.value = String(value);
             config[key] = value;
             save_setting(key, value);
