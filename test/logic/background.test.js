@@ -1693,6 +1693,59 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        review([[...five]]).moves[0].mateIn === -1 && d.ccrWalk(Uint8Array.from(vf(1, 2 ** 53 - 1)))[0].v === 2 ** 53 - 1,
        review([[...five]]).moves[0].mateIn);
 }
+// ---- chess.com review: every field of the request and of the answer sits where chess.com has it ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const block = (name) => b.slice(b.indexOf(`// >>> CCR_${name}_BEGIN`), b.indexOf(`// <<< CCR_${name}_END`));
+    const d = new Function(block('PROTO') + block('DECODE') + '; return {ccrEncodeGameReview, ccrSquare, ccrWalk, ccrDecodeFrames};')();
+    // a message as [field, value] pairs in wire order; `s` names the fields that are messages or text
+    const read = (bytes, s) => d.ccrWalk(bytes).map(({f, v}) => [f, s[f] === 'text' ? new TextDecoder().decode(v) : s[f] ? read(v, s[f]) : v]);
+    const player = {2: {}, 3: {1: 'text'}, 4: 'text'};
+    const request = {1: {1: {1: {2: {1: {5: {}}, 2: {}}, 3: {1: player, 2: {1: {}}, 6: {1: 'text'}}}, 3: {}}}, 2: {3: {}}, 4: {}, 5: {3: {}}, 6: {}, 7: {1: 'text', 2: 'text'}};
+    const sent = (g) => read(Uint8Array.from(d.ccrEncodeGameReview(g)), request);
+    const sq = d.ccrSquare;
+    // an invented game: a plain move, White castling short, a promotion to a knight and one to a queen
+    const game = {white: {name: 'WhiteTester', elo: 1612, uuid: 'uuid-w'}, black: {name: 'BlackTester', elo: 987}, tier: 3, tcMs: 180000, reqUuid: 'req-1', gameId: 77, winner: 2, ts: 1700000000, ns: 5,
+        moves: [{from: sq('e2'), to: sq('e4'), clockMs: 179000}, {from: sq('e1'), to: sq('g1'), castle: {rookFrom: sq('h1'), rookTo: sq('f1')}, clockMs: 178500}, {from: sq('b7'), to: sq('a8'), promo: 1}, {from: sq('h2'), to: sq('h1'), promo: 4, clockMs: 300}]};
+    const got = sent(game), at = (tree, ...path) => path.reduce((x, f) => x.find(e => e[0] === f)[1], tree);
+    const one = at(got, 1, 1, 1), meta = at(one, 3);
+    ok('CCR-FIELDS: squares count from a1 = 1 to h8 = 64, along the rank first', [sq('a1'), sq('b1'), sq('h1'), sq('a2'), sq('h8')].join() === '1,2,8,9,64');
+    ok('CCR-FIELDS: a move carries from, to and its clock; a promotion its piece, castling the king and the rook',
+       JSON.stringify(one.filter(e => e[0] === 2).map(e => e[1])) === JSON.stringify([
+           [[1, [[1, 13], [2, 29]]], [2, [[2, 179000]]]],
+           [[1, [[1, 5], [2, 7], [5, [[1, 5], [2, 7], [3, 8], [4, 6]]]]], [2, [[2, 178500]]]],
+           [[1, [[1, 50], [2, 57], [3, 1]]], [2, [[2, 0]]]],
+           [[1, [[1, 16], [2, 8], [3, 4]]], [2, [[2, 300]]]]]), one);
+    ok('CCR-FIELDS: White is player 1 and Black player 2, each with the own rating and name; then the clock, the game and its winner',
+       JSON.stringify(meta) === JSON.stringify([[1, [[1, 1], [2, [[1, 1612]]], [3, [[1, 'uuid-w']]], [4, 'WhiteTester']]], [1, [[1, 2], [2, [[1, 987]]], [4, 'BlackTester']]],
+           [2, [[1, [[1, 180000]]]]], [6, [[1, 'req-1'], [2, 77], [4, 2]]], [10, 0]]), meta);
+    ok('CCR-FIELDS: around the game: the strength tier, the time, the coach and the language',
+       JSON.stringify(got.slice(1)) === JSON.stringify([[2, [[3, [[1, 3]]]]], [3, 10], [4, [[1, 1]]], [5, [[1, 1], [2, 2], [3, [[1, 1700000000], [2, 5]]]]], [6, [[4, 5], [5, 1]]], [7, [[1, 'Generic_coach'], [2, 'en-US']]]]), got.slice(1));
+    ok('CCR-FIELDS: the tier stays within 1 to 4, and is 2 when none is set', [undefined, -3, 1, 4, 9].map(tier => at(sent({...game, tier}), 2, 3, 1)).join() === '2,1,1,4,4');
+
+    // an invented answer with every field the page shows, and a neighbour beside each that must not be taken for it
+    const vi = (n) => { const o = []; while (n > 127) { o.push((n % 128) | 128); n = Math.floor(n / 128); } o.push(n); return o; };
+    const vf = (f, n) => [...vi(f * 8), ...vi(n)], mf = (f, ...parts) => { const p = parts.flat(); return [...vi(f * 8 + 2), ...vi(p.length), ...p]; };
+    const sf = (f, text) => mf(f, [...Buffer.from(text)]), fl = (f, x) => { const u = Buffer.alloc(4); u.writeFloatLE(x); return [...vi(f * 8 + 5), ...u]; };
+    const ply = (from, to, klass, score, text) => mf(3, vf(1, 99), mf(2, mf(1, vf(1, from), vf(2, to)), vf(2, 77), vf(3, klass), mf(4, mf(1, score), vf(3, 55)), mf(5, mf(1, sf(1, text)))));
+    const answer = Uint8Array.from([...mf(1, fl(1, 0.5)), ...mf(2, mf(2,
+        mf(2, mf(3, fl(1, 91.5), fl(2, 64.25)), mf(5, mf(1, vf(1, 11), vf(4, 1850)), mf(2, vf(1, 22), vf(4, 1100)), sf(3, 'White was in control'))),
+        mf(3, sf(1, 'A quick win'), ply(13, 29, 5, vf(1, 60), 'A book move'), ply(50, 57, 9, vf(2, 2), 'Promotes with mate to come')),
+        mf(6, sf(1, 'Italian Game'), sf(2, 'nope'), sf(3, 'C50'))))]);
+    const r = d.ccrDecodeFrames([answer]), rv = r.review;
+    ok('CCR-FIELDS: accuracy and rating come back to the side they belong to', JSON.stringify([rv.accuracy, rv.ratings]) === '[{"white":91.5,"black":64.25},{"white":1850,"black":1100}]', [rv.accuracy, rv.ratings]);
+    ok('CCR-FIELDS: every move has its squares, class, score and comment', JSON.stringify(rv.moves) === JSON.stringify([
+        {from: 'e2', to: 'e4', classification: 5, commentary: 'A book move', cp: 30, mateIn: null}, {from: 'b7', to: 'a8', classification: 9, commentary: 'Promotes with mate to come', cp: null, mateIn: 2}]), rv.moves);
+    ok('CCR-FIELDS: ...and the opening, the two lines of text and the progress', JSON.stringify([rv.opening, rv.summaryLine, rv.headline, r.progress]) === '[{"name":"Italian Game","eco":"C50"},"White was in control","A quick win",0.5]', rv);
+
+    // two reviews asked for at once, the first one failing
+    const log = [], c = vm.createContext({log, Promise, chesscomAnalyzeOne: async (n) => { log.push('start ' + n); await new Promise(res => setTimeout(res, 5)); log.push('end ' + n); if (n === 1) throw new Error('one failed'); return 'review ' + n; }});
+    vm.runInContext(decls(b, ['ccrChain', 'chesscomAnalyze']), c);
+    const both = await Promise.all([1, 2, 3].map(n => vm.runInContext(`chesscomAnalyze(${n})`, c).catch(e => e.message)));
+    ok('CCR-FIELDS: reviews run one after the other, also past one that failed, and each caller gets its own',
+       log.join() === 'start 1,end 1,start 2,end 2,start 3,end 3' && both.join() === 'one failed,review 2,review 3', {log, both});
+})().catch(e => { fails++; console.log('FAIL CCR-FIELDS checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 SYZYGY-1: the local tablebase answer counts the halfmove clock (a 50-move save is blessed-loss, not loss) ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
@@ -2205,6 +2258,25 @@ print(r['category'], r['moves'][0]['uci'] if r['moves'] else '-', ','.join(sorte
     const desync = await run('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', `board.game.move('d5')`);
     ok('BOTGAMES-1: a move made on the board mid-replay stops the replay, no line move lands after it',
        desync.r.ok && JSON.stringify(desync.hist) === JSON.stringify(['e4', 'd5']), desync.hist);
+    // a mating line belongs to one colour: played from the other seat it mates the user
+    const seat = (n, winner) => { vm.runInContext(`setBoard('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'); board.game.getPlayingAs = () => ${n};`, c);
+        const r = vm.runInContext(`botFunc({what: 'mate', moves: [], winner: ${JSON.stringify(winner)}, delay: 0})`, c); return `${r.ok} ${r.why || ''} ${r.side}`; };
+    const seats = [seat(1, 'white'), seat(2, 'white'), seat(1, 'black'), seat(2, 'black'), seat(2, null)];
+    ok('BOT-GUARD: a line that wins for the other colour is refused, with our colour in the answer; a drawn line fits both',
+       seats.slice(1, 3).join() === 'false wrong-colour black,false wrong-colour white' && [0, 3, 4].every(i => !/wrong-colour/.test(seats[i])), seats);
+    // the guard in front of the injection, real botExploit: a live game on the same site has the same board element
+    const g = vm.createContext({stored: 'true', ran: [], chrome: {}});
+    g.chrome = {storage: {local: {get: async () => g.stored === null ? {} : {bot_tricks: g.stored}}}, scripting: {executeScript: async (o) => { g.ran.push(o); return [{result: {ok: true, did: 'x'}}]; }}};
+    vm.runInContext(decls(bsrc, ['BOT_PAGE_RE', 'botExploit']), g);
+    const guard = async (url, stored = 'true') => { g.stored = stored; g.ran.length = 0; g.tab = url === null ? undefined : {id: 5, url};
+        const r = await vm.runInContext(`botExploit(tab, {what: 'draw'})`, g); return `${r.ok} ${r.why || ''} ${g.ran.length}`; };
+    const bot = 'https://www.chess.com/play/computer', elsewhere = [];
+    for (const url of ['https://www.chess.com/game/live/123', 'https://www.chess.com/play/online/new', 'https://www.chess.com/play/computers', 'https://example.com/?x=https://www.chess.com/play/computer', '', null]) elsewhere.push(await guard(url));
+    ok('BOT-GUARD: a live game, any other page or no tab is refused, and nothing is run in it', elsewhere.every(x => x === 'false not-computer-page 0'), elsewhere);
+    const off = [await guard(bot, null), await guard(bot, 'false')];
+    ok('BOT-GUARD: with the setting off, or never set, the computer page is refused too', off.every(x => x === 'false not-enabled 0'), off);
+    const on = [await guard(bot), await guard(bot + '?bot=x'), await guard(bot + '/komodo')];
+    ok('BOT-GUARD: on the computer page with the setting on the trick runs in that tab', on.every(x => x === 'true  1') && g.ran[0].target.tabId === 5 && g.ran[0].world === 'MAIN', on);
 })().catch(e => { fails++; console.log('FAIL BOTGAMES-1 check threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.332 BACKGROUND-1: one review ply without a commentary field costs one empty string, not the whole review ----
 {
