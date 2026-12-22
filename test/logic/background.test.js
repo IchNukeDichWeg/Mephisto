@@ -2401,6 +2401,47 @@ print(r['category'], r['moves'][0]['uci'] if r['moves'] else '-', ','.join(sorte
     store = {panelTabs: {}}; panel('open', 11); listeners.changed.forEach(f => { try { f({ui_mode: {newValue: 'popup'}}, 'local'); } catch (e) {} }); await settle();
     ok('...switching to toolbar-popup mode clears every tab, even one whose open was still in flight', JSON.stringify(store.panelTabs) === '{}', store.panelTabs);
 })().catch(e => { fails++; console.log('FAIL BACKGROUND-2 check threw: ' + (e && e.stack || e)); });
+// ---- a tablebase probe reads each position once, and what it keeps is always the position on the board ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const c = vm.createContext({console: {log() {}, warn() {}}});
+    c.self = c;
+    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/syzygy.js', 'utf8'), c);
+    const calls = {board: 0, moves: 0, move: 0};
+    for (const k of Object.keys(calls)) { const real = c.Chess.prototype[k]; c.Chess.prototype[k] = function (...a) { calls[k]++; return real.apply(this, a); }; }
+    // Stand-in tables that look at the board they are handed, as the real ones do, and against a board of their
+    // own when `check` is on. DTZ tables hold one side to move, so White's positions are searched one move deeper.
+    let check = false, stale = null, looked = 0;
+    const look = (b) => {
+        if (!check) return;
+        looked++;
+        const fresh = new c.Chess('chess', b.c.fen()), men = fresh.board().flat().filter(Boolean);
+        const at = (p) => 'abcdefgh'.indexOf(p.square[0]) + 8 * (p.square[1] - 1);
+        const same = b.fen() === fresh.fen() && b.turnWhite() === (fresh.turn() === 'w') && b.menCount() === men.length
+            && b.epSquare() === (fresh.fen().split(' ')[3] !== '-') && b.isCheckmate() === fresh.isCheckmate()
+            && b.allMoves().map(m => m.lan).join() === fresh.moves({verbose: true}).map(m => m.lan).join()
+            && [...'pnbrqk'].every((t, i) => [true, false].every(w => b.squaresOf(i + 1, w).join()
+                === men.filter(p => p.type === t && p.color === (w ? 'w' : 'b')).map(at).join()));
+        if (!same) stale = stale || [b.fen(), fresh.fen()];
+    };
+    const probe = (fen) => {
+        const tb = new c.MephistoSyzygy.Tablebase(c.Chess);
+        tb.wdl = new Proxy({}, {get: () => ({probeWdlTable: (b) => { look(b); return b.turnWhite() ? 2 : -2; }})});
+        tb.dtz = new Proxy({}, {get: () => ({probeDtzTable: (b) => { look(b); return b.turnWhite() ? [0, -1] : [4, 1]; }})});
+        return tb.probeResponse(fen);
+    };
+    const r = probe('8/8/8/3k4/8/8/4R3/4K3 w - - 0 1');
+    const nodes = calls.move + 1;   // the root and every position a move led to
+    ok('a KRvK probe copies the board and lists the moves at most once per position it visits',
+       r.moves.length > 10 && nodes > 30 && calls.board <= nodes && calls.moves <= nodes, {...calls, nodes});
+    check = true;
+    // quiet, a promotion with captures, en passant, and a side in check
+    for (const fen of ['8/8/8/3k4/8/8/4R3/4K3 w - - 0 1', '1n6/P7/8/8/8/2k5/8/K7 w - - 3 40', '8/8/8/3pP3/8/1k6/8/4K3 w - d6 0 1', '8/8/8/8/3pP3/1k6/8/4K3 b - e3 0 1', '4k3/8/8/8/8/8/4q3/R3K3 w - - 9 50']) {
+        try { probe(fen); } catch (e) { stale = stale || [fen, e.message]; }
+    }
+    ok('...and a table is always shown the position on the board, after every move and take-back', !stale && looked > 100, stale || looked);
+}
 // ---- audit 3.1.332 SYZYGY-1: a checkmating move is a loss at any halfmove clock, so mate in 1 at halfmove 99 ranks first ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };

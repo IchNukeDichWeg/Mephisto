@@ -76,42 +76,36 @@ class ShimBoard {
     constructor(ChessCtor, fen) {
         this.c = new ChessCtor();
         this.c.load(fen);
+        this.stack = [];
+        this.at = {};   // what was read from the CURRENT position: a probe asks for each of these many times
     }
-    fen() { return this.c.fen(); }
-    turnWhite() { return this.c.fen().split(' ')[1] === 'w'; }
-    epSquare() { return this.c.fen().split(' ')[3] !== '-'; }
-    castlingRights() { return this.c.fen().split(' ')[2] !== '-'; }
-    halfmoveClock() { return parseInt(this.c.fen().split(' ')[4], 10) || 0; }
-    isCheckmate() { return this.c.isCheckmate(); }
-    push(mv) { this.c.move(mv); }
-    pop() { this.c.undo(); }
-    // ascending square indices (a1=0 .. h8=63) of one piece type of one color
+    fen() { return this.at.fen ??= this.c.fen(); }
+    field(i) { return (this.at.fields ??= this.fen().split(' '))[i]; }
+    turnWhite() { return this.field(1) === 'w'; }
+    epSquare() { return this.field(3) !== '-'; }
+    castlingRights() { return this.field(2) !== '-'; }
+    halfmoveClock() { return parseInt(this.field(4), 10) || 0; }
+    isCheckmate() { return this.at.mate ??= this.c.isCheckmate(); }
+    // only these two move the board, so nothing kept in `at` can go stale
+    push(mv) { this.c.move(mv); this.stack.push(this.at); this.at = {}; }
+    pop() { this.c.undo(); this.at = this.stack.pop(); }
+    // every man as {type, color, sq}, in the board's reading order (a8 first)
+    men() {
+        return this.at.men ??= this.c.board().flatMap((row, r) => row.flatMap((p, f) =>
+            p ? [{type: p.type, color: p.color, sq: (7 - r) * 8 + f}] : []));
+    }
+    // square indices (a1=0 .. h8=63) of one piece type of one color, in men() order
     squaresOf(pieceType, white) {
         const want = PT_LETTER[pieceType], color = white ? 'w' : 'b';
-        const out = [];
-        const rows = this.c.board();
-        for (let r = 0; r < 8; r++) {
-            for (let f = 0; f < 8; f++) {
-                const p = rows[r][f];
-                if (p && p.type === want && p.color === color) out.push((7 - r) * 8 + f);
-            }
-        }
-        return out;
+        return this.men().filter(p => p.type === want && p.color === color).map(p => p.sq);
     }
-    menCount() {
-        let n = 0;
-        for (const row of this.c.board()) for (const p of row) if (p) n++;
-        return n;
-    }
+    menCount() { return this.men().length; }
     // occupied_co[turn] & ~pawns -- truthy iff the mover has ANY non-pawn piece (incl. the king)
     moverHasNonPawn() {
         const me = this.turnWhite() ? 'w' : 'b';
-        for (const row of this.c.board()) {
-            for (const p of row) if (p && p.color === me && p.type !== 'p') return true;
-        }
-        return false;
+        return this.men().some(p => p.color === me && p.type !== 'p');
     }
-    allMoves() { return this.c.moves({verbose: true}); }
+    allMoves() { return this.at.moves ??= this.c.moves({verbose: true}); }   // shared: callers only read it
     nonEpCaptures() { return this.allMoves().filter(m => m.flags.includes('c') && !m.flags.includes('e')); }
     epMoves() { return this.allMoves().filter(m => m.flags.includes('e')); }
     pawnQuiet() { return this.allMoves().filter(m => m.piece === 'p' && !m.flags.includes('c') && !m.flags.includes('e')); }
