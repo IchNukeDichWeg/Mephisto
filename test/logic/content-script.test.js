@@ -600,7 +600,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const c = {UCI_RE: /^[a-h][1-8][a-h][1-8]/, DROP_RE: /^[A-Z]@/, leftSelected: () => false, console: {warn() {}},
             isPuzzlePage: () => puzzle, getMoveContainer: () => undefined,
             getMoveRecords: records, tryScrapePosition: () => boards[Math.min(i, boards.length - 1)],
-            simulateMove: async () => { clicks++; i++; return true; }, promiseTimeout: () => new Promise(r => setTimeout(r, 1)), reportQueenedUnderpromotion() {},
+            simulateMove: async () => { clicks++; i++; return true; }, promiseTimeout: () => new Promise(r => setTimeout(r, 1)), reportQueenedUnderpromotion() {}, noteMissedMove() {},
             lastPushKey: 1, lastDisplayKey: 1, resumePush: false, schedulePush() { c.pushed = true; }, Date, setTimeout};
         await vm.runInNewContext(body + ';simulateMoveVerified("e2e4", false, true, null)', c);
         return {clicks, pushed: !!c.pushed};
@@ -1465,6 +1465,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ${declSrc(s, 'squareIndex8') + '\n'}
         ${['refuseUnplayable', 'squareRect', 'squareUnder', 'FITTS_REF_ID', 'fittsScale', 'plannedThinkMs', 'plannedMoveMs', 'simulateMove'].map(n => declSrc(s, n)).join('\n') + '\n'}
         ${declSrc(s, 'repushAsResume') + '\n'}
+        function noteMissedMove() {}
         ${declSrc(s, 'simulateMoveVerified')}`, c);
     (async () => {
         // the blind premove e2e4 (session 1) is superseded during its 120 ms from-click by the real e2e4 (session 2)

@@ -438,6 +438,7 @@ self.MephistoContent = {
         // the squares the last move's clicks aimed at: a wrong answer and misplaced clicks need
         // opposite fixes. Here, not in the trace, because bgLog is quiet while the tab is focused.
         lastAimed ? `lastAimed=${lastAimed}` : null,
+        missedMoves.n ? `missed=${missedMoves.n} (last ${missedMoves.last})` : null,
         // asked vs drawn: the gap is the coalescing
         `overlay=${overlayDraws}/${overlayMsgs} drawn/asked`,
         `scrape=${scrapeCount} avg ${scrapeCount ? (scrapeMs / scrapeCount).toFixed(1) : 0}ms`,
@@ -5730,6 +5731,31 @@ function clickableBoardBounds() {
 // The last move's intent: the move asked for and the squares the clicks aimed at. Disagreeing = a
 // coordinate fault; agreeing with a different board = an upstream fault. Diagnostics only.
 let lastAimed = null;
+// Tries that were played and never showed in the move list, and what the page has on the two squares
+// afterwards. A piece still on its square: the site did not take the move. A piece on the target: the site
+// took it and its server did not confirm. A Trap Door report (22.12.2026) could not tell these apart,
+// because the trace is quiet while the tab is focused.
+const missedMoves = {n: 0, last: null};
+function noteMissedMove(move) {
+    missedMoves.n++;
+    try {
+        const bounds = clickableBoardBounds();
+        // lichess leaves a hidden drag placeholder on the square a piece was dragged from
+        const pieces = Array.from(getPieces()).filter(p => !p.classList.contains('ghost')).map(p => p.getBoundingClientRect());
+        const on = (sq) => {
+            const r = squareRect(bounds, getOrientation(), sq), x = r.x + r.width / 2, y = r.y + r.height / 2;
+            // by rectangle: a hit test cannot see lichess's pieces (pointer-events: none). `top` is what a
+            // click there reaches, so a cover shows. No pieces at all = a canvas board.
+            const held = !pieces.length ? 'unread'
+                       : pieces.some(p => p.left <= x && x < p.right && p.top <= y && y < p.bottom) ? 'piece' : 'empty';
+            const top = document.elementFromPoint(x, y);
+            const cls = String(top?.getAttribute('class') || '').trim().split(/\s+/)[0];
+            return `${sq} ${held} (top ${top ? top.tagName.toLowerCase() + (cls && '.' + cls) : 'none'})`;
+        };
+        // a drop (N@d5) has no from-square
+        missedMoves.last = `${move}: ${String(move).match(/[a-h][1-8]/g).map(on).join(', ')}`;
+    } catch (e) { missedMoves.last = `${move}: board not readable`; }
+}
 // the reference for the move in flight, so the check repeats at the moment the clicks happen
 let pendingForPush = null;
 let pendingManual = false;   // this move was asked for by hand, so Autoplay being off does not stop it
@@ -6208,6 +6234,7 @@ async function simulateMoveVerified(move, deselect, verify, think = null, retrie
         await promiseTimeout(50);
         if (landed()) { reportQueenedUnderpromotion(move); return; } // a move was played -> success
     }
+    noteMissedMove(move);
     if (retries > 0) {
         console.warn(`Mephisto: move '${move}' did not register, retrying (${retries} left)`);
         // think=0: the think already happened on the first attempt
