@@ -1891,7 +1891,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const fn = declSrc(psrc, 'on_remote_error') + '\nfunction retry_search_later() {}\n';
     // the real registry and the panel's real err_* helpers, so the line shown is the coded one
-    const helpers = ['err_line', 'err_code_line', 'err_fail', 'native_error_detail'].map(n => declSrc(psrc, n)).join('\n');
+    const helpers = ['esc_html', 'err_line', 'err_code_line', 'err_fail', 'native_error_detail'].map(n => declSrc(psrc, n)).join('\n');
     const run = (err, native) => { const c = vm.createContext({console: {error() {}, warn() {}}, TypeError, String, Object, Error, RegExp}); c.self = c; c.err = err;
         vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
         vm.runInContext(`var shown; function update_best_move(t) { shown = t; } function toggle_calculating() {} function uses_native() { return ${native}; } function uses_cloud() { return false; } function i18n(k, d) { return d; } ${helpers} ${fn}; on_remote_error(err)`, c); return c.shown; };
@@ -2171,7 +2171,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const log = [], c = vm.createContext({TypeError, String, console: {warn: (...x) => log.push('warn ' + x.join(' ')), error: (...x) => log.push('error ' + x.join(' '))}});
     vm.runInContext(`var native = false; function uses_native() { return native; } function uses_cloud() { return false; }
         function i18n(k, d) { return d; } function err_line(code) { return code; } function err_code_line() { return null; }
-        function native_error_detail(e) { return String(e); }
+        function native_error_detail(e) { return String(e); } function esc_html(t) { return t; }
         function update_best_move() {} function toggle_calculating() {} ${on_remote_error_src}`, c);
     vm.runInContext(`on_remote_error(new TypeError('Failed to fetch')); native = true;
         on_remote_error(new Error('Stockfish 19 (native) native host unavailable (Specified native messaging host not found.)'));
@@ -3775,7 +3775,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const s = panelSource();
-    const fn = (declSrc(s, 'on_new_pos_4pc') + '\n');
+    const fn = (declSrc(s, 'esc_html') + '\n' + declSrc(s, 'on_new_pos_4pc') + '\n');
     const drain = (declSrc(s, 'fourpc_drain') + '\n');
     const c = vm.createContext({console: {log() {}, warn() {}}, Promise, Number, Math, sent: []});
     vm.runInContext(`var config = {autoplay: true, help_mode: false, manual_mode: false, compute_time: 300, multiple_lines: 1};
@@ -4149,7 +4149,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         function uses_native() { return false; } function uses_cloud() { return false; }
         function update_best_move(t) { shown.push(t); } function toggle_calculating() {} function remote_engine_options() { return {}; }
         ${psrc.slice(e1, e2)} ${fn('async function call_backend(')} ${fn('async function parse_backend_json(')}
-        ${fn('async function request_remote_analysis(')} ${fn('function on_remote_error(')}`, c);
+        ${fn('async function request_remote_analysis(')} ${fn('function on_remote_error(')} ${declSrc(psrc, 'esc_html')} ${declSrc(psrc, 'native_error_detail')}`, c);
     const ask = async (status, body) => {
         c.answer = {ok: status >= 200 && status < 300, status, url: 'http://localhost:9090/analyse', text: JSON.stringify(body)};
         c.shown.length = 0;
@@ -4842,7 +4842,7 @@ print(json.dumps(r))`;
        && /^Tetrarch did not start/.test(detail(long)) && /ImportError: numpy too old$/.test(detail(long)), detail(long));
     ok('L35: a short reason is shown whole', detail(new Error('engine switched')) === 'engine switched');
     ok('L35: the 4PC failure shows MPH-E05 with that detail, not a bare "Engine error"',
-       /: err_line\('MPH-E05', \{detail: native_error_detail\(e\)\}\)\);/.test(cut('function on_new_pos_4pc(', '\nfunction native_host_missing('))
+       /: err_line\('MPH-E05', \{detail: esc_html\(native_error_detail\(e\)\)\}\)\);/.test(cut('function on_new_pos_4pc(', '\nfunction native_host_missing('))
        && !/i18n\('panel\.engine_error', 'Engine error'\)/.test(cut('function on_new_pos_4pc(', '\nfunction native_host_missing(')));
 })();
 // ---- audit 3.1.330 follow-up L51: the self-test's "host out of date" names the per-OS update step, not an installer Windows lacks ----
@@ -5739,7 +5739,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const s = panelSource();
-    const fn = (declSrc(s, 'on_new_pos_4pc') + '\n');
+    const fn = (declSrc(s, 'esc_html') + '\n' + declSrc(s, 'on_new_pos_4pc') + '\n');
     const drain = (declSrc(s, 'fourpc_drain') + '\n');
     const c = vm.createContext({console: {log() {}, warn() {}}, Promise, Number, Math, String, sent: [], calc: [], searches: 0});
     vm.runInContext(`var config = {autoplay: true, help_mode: false, manual_mode: false, compute_time: 300, multiple_lines: 1};
@@ -10649,7 +10649,7 @@ const G1 = (() => {
             function request_remote_configure() { return Promise.resolve(); } function toggle_calculating() {} function format_nps() { return ''; }
             function pawns_text(cp) { return String(cp); }
             function native_send(cmd, args, onInfo) { onInfo(frame); return new Promise(() => {}); }
-            ${['fourpc_seat_name', 'fourpc_mate_text', 'on_new_pos_4pc'].map(n => declSrc(psrc, n)).join('\n')}`, c);
+            ${['esc_html', 'fourpc_seat_name', 'fourpc_mate_text', 'on_new_pos_4pc'].map(n => declSrc(psrc, n)).join('\n')}`, c);
         // Tetrarch's mate is from the mover's team; `turn` is the FEN4's first letter
         const paint = (seat, mode, turn, mate) => {
             c.shown.length = 0; c.frame = {mate, depth: 9}; vm.runInContext(`fourpc_last = ''; fourpc_busy = false;`, c);
@@ -12309,7 +12309,7 @@ const G1 = (() => {
         PANEL_ROOT: {getElementById: (id) => id === 'alt-lines' ? panel : null},
         i18n: (k, d) => k === 'panel.col_eval' ? 'Bewertung' : d, alt_eval_style: () => '', line_color: () => '#000000'});
     const pawnsAt = psrc.indexOf('const pawns_text = ');   // POPUP1's signed eval format
-    vm.runInContext(psrc.slice(pawnsAt, psrc.indexOf('\n', pawnsAt) + 1) + declSrc(psrc, 'render_alt_lines_4pc'), c);
+    vm.runInContext(psrc.slice(pawnsAt, psrc.indexOf('\n', pawnsAt) + 1) + declSrc(psrc, 'esc_html') + '\n' + declSrc(psrc, 'render_alt_lines_4pc'), c);
     const lines = [{move: 'd2d4', pv: ['d2d4', 'e13e12'], score: 40}, {move: 'e2e4', pv: ['e2e4'], score: 20}, {move: 'c2c3', score: -10}];
     vm.runInContext('render_alt_lines_4pc', c)(lines, 1);
     const heads = (panel.innerHTML.match(/<div class="alt-head">/g) || []).length;
@@ -12341,6 +12341,7 @@ const G1 = (() => {
         function request_automove_4pc() {}
         ${declSrc(s, 'fourpc_seat_name')}
         ${declSrc(s, 'fourpc_drain')}
+        ${declSrc(s, 'esc_html')}
         ${declSrc(s, 'on_new_pos_4pc')}`, c);
     (async () => {
         try {
@@ -12380,6 +12381,7 @@ const G1 = (() => {
         function request_automove_4pc() {}
         ${declSrc(s, 'fourpc_seat_name')}
         ${declSrc(s, 'fourpc_drain')}
+        ${declSrc(s, 'esc_html')}
         ${declSrc(s, 'on_new_pos_4pc')}`, c);
     (async () => {
         try {
@@ -12614,6 +12616,7 @@ const G1 = (() => {
         const c = vm.createContext({set, i18n: (k, d, v) => String(L[k] ?? d).replace(/\{(\w+)\}/g, (m, x) => (v && x in v) ? String(v[x]) : m)});
         vm.runInContext(`var config = {safety_net: true}, last_eval = {fen: 'F'};
             function our_turn_now() { return true; } function safety_net_showing() { return set; } function notate(f, u) { return u.toUpperCase(); }
+            ${declSrc(s, 'esc_html')}
             ${declSrc(s, 'safety_net_label')}`, c);
         return vm.runInContext('safety_net_label()', c);
     };
@@ -13027,7 +13030,7 @@ const G1 = (() => {
         var config = {engine: 'cloud'}; function native_port_name() { return want; } function retry_search_later() {}
         function uses_native() { return false; } function uses_cloud() { return true; } function cloud_fen_after() { return null; }
         function update_best_move(t) { shown.push(t); } function toggle_calculating() {}
-        ${['i18n', 'err_line', 'err_code_line', 'err_fail', 'native_error_detail', 'native_host_missing', 'native_bg', 'on_remote_error', 'request_remote_analysis'].map(n => declSrc(psrc, n)).join('\n')}`, c);
+        ${['i18n', 'esc_html', 'err_line', 'err_code_line', 'err_fail', 'native_error_detail', 'native_host_missing', 'native_bg', 'on_remote_error', 'request_remote_analysis'].map(n => declSrc(psrc, n)).join('\n')}`, c);
     const pend = () => new Promise((resolve) => { const id = c.native_pending.size + 1; c.native_pending.set(id, {resolve, reject: resolve}); });
     const show = (err) => { c.shown.length = 0; c.on_remote_error(err); return c.shown[0]; };
     const frame = (k) => `MPH-E05: ${de['panel.msg.engine_error'].replace('{detail}', de[k])}`;
@@ -14028,7 +14031,7 @@ const G1 = (() => {
         remote_retry: {fen: null, n: 0, timer: null}, is_remote: () => true, bgTrace() {},
         search_same_position: () => asked.push([c.last_eval.fen, Date.now()]),
         uses_native: () => true, uses_cloud: () => false, update_best_move() {}, toggle_calculating() {},
-        err_line: () => '', err_code_line: () => '', native_error_detail: () => '', set_idle_reason() {},
+        err_line: () => '', err_code_line: () => '', native_error_detail: () => '', esc_html: (t) => t, set_idle_reason() {},
         note_remote_elo() {}, on_engine_response: () => 'answered', i18n: (k, d) => d});
     vm.runInContext(['retry_search_later', 'on_remote_error', 'on_remote_result'].map(n => declSrc(psrc, n)).join('\n'), c);
     const waitFor = async (cond) => { for (let i = 0; i < 100 && !cond(); i++) await new Promise(r => setTimeout(r, 20)); };
@@ -14075,7 +14078,7 @@ const G1 = (() => {
         function update_best_move(t) { shown.push(t); } function err_line(code) { return code; }
         function request_automove() {} function on_engine_best_move() { if (sendFirst) request_automove.asks = (request_automove.asks || 0) + 1; if (throwIt) throw new TypeError("Cannot read properties of undefined (reading 'pv')"); }
         function search_same_position() { searched++; }
-        ${['decision_retry_fen', 'decide_move'].map(n => declSrc(psrc, n)).join('\n')}`, c);
+        ${['esc_html', 'decision_retry_fen', 'decide_move'].map(n => declSrc(psrc, n)).join('\n')}`, c);
     vm.runInContext(`decide_move('e2e4', 'e7e5')`, c); (timers.shift() || (() => {}))();
     ok('DECIDE-GUARD-1: a decision that throws asks for the same position again (the turn sat unplayed)', c.searched === 1, c.searched);
     vm.runInContext(`decide_move('e2e4', 'e7e5')`, c);
@@ -14349,3 +14352,63 @@ const G1 = (() => {
             followed[0].startsWith('r1bqkbnr/pppp1ppp/2n5/1B2p3/') && run(c, `panel_line_base`) === followed[1] && followed[1] === followed[0] && followed[2] === true && followed[3] === 'a7a6', followed);
     } catch (e) { ok('BUG-06 (3.1.347): harness ran', false, String(e.stack || e)); }
 })();
+// ---- audit 3.1.347 GAP-20: the readout is HTML, so the words of an engine, a host or a server are escaped in it ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = panelSource(), de = (n) => declSrc(s, n);
+    const world = (extra) => {
+        const c = vm.createContext({console: {log() {}, warn() {}, error() {}}, shown: [], Map, Math, Promise, Error, TypeError, String, Number, RegExp, Object, Date, setTimeout: () => 0, extra});
+        c.self = c;
+        vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
+        c.MephistoI18n.setFallback(JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8')));
+        delete c.i18n;
+        vm.runInContext(`function update_best_move(t) { shown.push(typeof t === 'function' ? t() : t); } function toggle_calculating() {} function bgTrace() {}
+            ${['i18n', 'esc_html', 'err_line', 'err_code_line', 'err_fail', 'native_error_detail', 'native_host_missing'].map(de).join('\n')}`, c);
+        return c;
+    };
+    const RAW = 'line 4, in <module> | <img src=x onerror=alert(1)> & more', ESC = /in &lt;module&gt; \| &lt;img src=x onerror=alert\(1\)&gt; &amp; more/;
+    const good = (t) => ESC.test(t) && !/<|&amp;lt;/.test(t);
+    const c = world();
+    vm.runInContext(`var config = {engine: 'x'}, engine_restarting = false, engine_restarts = 0, engine_ready = true, last_eval = {fen: 'P'}, PANEL_BOOTED = true;
+        function uses_native() { return true; } function uses_cloud() { return false; } function retry_search_later() {} function search_same_position() {}
+        function request_automove() {} function on_engine_best_move() { throw new Error(raw); } var raw = '';
+        ${['on_remote_error', 'decision_retry_fen', 'decide_move', 'parse_backend_json'].map(de).join('\n')}
+        ${de('on_engine_error')}`, c);
+    c.raw = RAW;
+    c.on_remote_error(new Error('Native engine: ' + RAW));
+    ok('GAP-20 (3.1.347): a native host\'s error is shown as it was sent, not read as HTML', good(c.shown[0]), c.shown[0]);
+    const srv = await c.parse_backend_json({ok: true, status: 200, url: 'u', text: async () => JSON.stringify({error: RAW})}).catch(e => e);
+    c.on_remote_error(srv);
+    ok('GAP-20 (3.1.347): ...and so is the answer of a program on the Remote Engine port, inside one MPH-E05 frame',
+       good(c.shown[1]) && c.shown[1].match(/MPH-E05/g).length === 1 && /remote-engine\.py: /.test(c.shown[1]), c.shown[1]);
+    c.on_engine_error(RAW);
+    ok('GAP-20 (3.1.347): ...and the text of an engine that failed to load', good(c.shown[2]), c.shown[2]);
+    // the Safety Net names engine moves in the same readout; notate passes text it cannot read through
+    vm.runInContext(`config.safety_net = true; function our_turn_now() { return true; } function safety_net_showing() { return net; } function notate(f, u) { return u; } var net;
+        ${de('safety_net_label')}`, c);
+    const label = (net) => { c.net = net; return c.safety_net_label(); };
+    const nets = [label({moves: ['<b>x</b>'], likelyThrows: true, likely: '<i>y</i>'}), label({moves: ['<b>x</b>', 'e2e4']})];
+    ok('GAP-20 (3.1.347): ...and the moves the Safety Net names', nets.every(t => /&lt;b&gt;x&lt;\/b&gt;/.test(t) && !/</.test(t)) && /&lt;i&gt;y/.test(nets[0]), nets);
+    c.decide_move('e2e4');
+    ok('GAP-20 (3.1.347): ...and of a throw in the move decision', good(c.shown[3]), c.shown[3]);
+    // the 4-player lane: the failed search, the best move, the line list
+    const f = world(), panel = {style: {}, innerHTML: ''};
+    f.panel = panel; f.reply = null;
+    vm.runInContext(`var config = {autoplay: false, help_mode: false, compute_time: 300, multiple_lines: 3};
+        var fourpc_last = '', fourpc_busy = false, fourpc_pending = null, board4pc = null, FOURPC_GRACE_MS = 15000;
+        ${FOURPC_IFACE}
+        var PANEL_ROOT = {getElementById: (id) => id === 'alt-lines' ? panel : null};
+        function clear_idle_reason() {} function show_4pc_board() {} function set_detection_status() {} function is_fourpc_engine() { return true; }
+        function update_evaluation() {} function request_remote_configure() { return Promise.resolve(); } function format_nps() { return ''; }
+        function update_eval_bar_4pc() {} function request_draw_hint() {} function request_clear_hint() {} function request_console_log() {}
+        function request_automove_4pc() {} function fourpc_arrow_specs() { return []; } function line_color() { return 'red'; } function pawns_text(n) { return String(n); }
+        function native_send() { return reply instanceof Error ? Promise.reject(reply) : Promise.resolve(reply); }
+        ${['fourpc_seat_name', 'fourpc_drain', 'render_alt_lines_4pc', 'on_new_pos_4pc'].map(de).join('\n')}`, f);
+    const push = async (n, reply) => { f.shown.length = 0; f.reply = reply; f.on_new_pos_4pc(`R:teams:R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-${n}-x`); for (let i = 0; i < 4; i++) await new Promise(res => setTimeout(res, 0)); return f.shown[f.shown.length - 1]; };
+    f.err = null; vm.runInContext('var mk = (m) => new Error(m);', f);
+    const lost = await push(1, f.mk(RAW));
+    ok('GAP-20 (3.1.347): a Tetrarch error is shown as it was sent', good(lost), lost);
+    const best = await push(2, {bestmove: '<b>h2h3</b>', lines: [{move: 'h2h3', pv: ['<b>h2h3</b>', '<i>a</i>'], score: 1}, {pv: ['d2d4'], score: 0}]});
+    ok('GAP-20 (3.1.347): ...and so are its best move and its lines', /&lt;b&gt;h2h3&lt;\/b&gt;/.test(best) && !/<b>/.test(best)
+       && /<span class="alt-moves">&lt;b&gt;h2h3&lt;\/b&gt;<\/span> <span class="alt-cont">&lt;i&gt;a&lt;\/i&gt;<\/span>/.test(panel.innerHTML), [best, panel.innerHTML]);
+})().catch(e => { fails++; console.log('FAIL GAP-20 (3.1.347) threw: ' + (e && e.stack || e)); });

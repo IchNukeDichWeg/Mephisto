@@ -6,7 +6,7 @@ self.MephistoParts.fourPlayer = function (popup) {
 const {FOURPC_ENGINES, IS_CONTENT_SCRIPT, FOURPC_FALLBACK_ENGINE, send_to_active_tab, fresh_timing, line_color,
     pawns_text, i18n, request_clear_hint, clear_idle_reason, set_detection_status, update_best_move,
     request_remote_configure, update_evaluation, toggle_calculating, native_send, format_nps, request_draw_hint,
-    request_console_log, native_host_missing, err_line, native_error_detail} = popup;
+    request_console_log, native_host_missing, err_line, native_error_detail, esc_html} = popup;
 
 // FOUR-PLAYER BYPASS LANE: 14x14, four seats, FEN4; chess.js cannot represent it, so no parse,
 // legality check, premove, arrows, eval bar or panel board. Entered only for a 4PC payload AND a
@@ -125,8 +125,8 @@ function render_alt_lines_4pc(lines, flip) {
         if (!moves.length) continue;
         const evalTxt = ('mate' in line) ? `#${flip * line.mate}`
                                          : pawns_text(flip * (line.score || 0));
-        const head = moves[0];
-        const cont = moves.slice(1, 7).join(' ');
+        const head = esc_html(moves[0]);   // engine text, for innerHTML
+        const cont = esc_html(moves.slice(1, 7).join(' '));
         rows.push(`<div class="alt-line"><span class="alt-eval" style="--line:${line_color(i)}">${evalTxt}</span> ` +
             `<span class="alt-moves">${head}</span>` +
             (cont ? ` <span class="alt-cont">${cont}</span>` : '') + `</div>`);
@@ -253,7 +253,7 @@ function on_new_pos_4pc(payload) {
         }
     };
     const show_best = (move) => update_best_move(() => i18n('panel.msg.fourpc_to_play', '{seat} to play, best move is {move}',
-        {seat: seatName, move}));
+        {seat: seatName, move: esc_html(move)}));   // the readout is HTML
     toggle_calculating(true);
     // A hung Tetrarch never answered, and fourpc_busy then queued every later position for good: past its
     // time plus FOURPC_GRACE_MS the search fails like any other (busy and the dedupe released, asked again).
@@ -308,7 +308,7 @@ function on_new_pos_4pc(payload) {
             // to do; anything else carries the host's own reason.
             update_best_move(native_host_missing(e)
                 ? err_line('MPH-E07')
-                : err_line('MPH-E05', {detail: native_error_detail(e)}));
+                : err_line('MPH-E05', {detail: esc_html(native_error_detail(e))}));
             console.warn('Mephisto: 4PC analyse failed', e);
         });
 }

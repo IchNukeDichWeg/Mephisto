@@ -213,7 +213,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
                && /say\(oops\(e, t\('set\.upd_folder_failed', 'Could not use that folder'\), false\)\)/.test(g); })());
     // ---- the panel: a coded engine message (a model download, MPH-N..) is shown as its registry line ----
     const psrc = panelSource();
-    const helpers = ['err_line', 'err_code_line', 'err_fail'].map(n => declSrc(psrc, n)).join('\n');
+    const helpers = ['esc_html', 'err_line', 'err_code_line', 'err_fail'].map(n => declSrc(psrc, n)).join('\n');
     const onErr = decls(psrc, ['on_engine_error']);
     const pc = vm.createContext({console: {error() {}, warn() {}, log() {}}, String, Object, Error, RegExp, TypeError}); pc.self = pc;
     vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), pc);

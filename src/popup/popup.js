@@ -29,6 +29,7 @@ const popup = {
     get detected_prefix() { return detected_prefix; },
     get ENGINE_CLIENT() { return ENGINE_CLIENT; },
     get err_line() { return err_line; },
+    get esc_html() { return esc_html; },
     get eval_history() { return eval_history; },
     get eval_history_game() { return eval_history_game; },
     get fmt_num() { return fmt_num; },
@@ -1980,7 +1981,7 @@ function decide_move(best, threat) {
         bgTrace('move decision threw', {e: String(e?.stack || e).slice(0, 300)});
         if (request_automove.asks !== sent) return;   // the move went out: no error line over it, no retry
         toggle_calculating(false);
-        update_best_move(err_line('MPH-E05', {detail: String(e?.message || e).slice(0, 120)}));
+        update_best_move(err_line('MPH-E05', {detail: esc_html(String(e?.message || e).slice(0, 120))}));
         const fen = last_eval.fen;
         if (!fen || decision_retry_fen === fen) return;
         decision_retry_fen = fen;
@@ -2071,7 +2072,7 @@ function on_engine_error(message) {
     if (engine_restarting) return;
     // A crash (restartable, the regex below) or a failed LOAD: say either. A coded message shows its
     // registry line; anything else 120 characters of detail.
-    update_best_move(err_code_line(String(message)) || err_line('MPH-E05', {detail: String(message).slice(0, 120)}));
+    update_best_move(err_code_line(String(message)) || err_line('MPH-E05', {detail: esc_html(String(message).slice(0, 120))}));
     if (!/RuntimeError|Aborted|worker sent an error/.test(String(message))) {
         engine_ready = false; // a failed load is not a warm engine
         toggle_calculating(false); // nothing is coming
@@ -8916,15 +8917,16 @@ function safety_net_label() {
     // a warning that names your own likely move as the danger is actionable; a bare list is homework.
     // Whole-sentence keys, not a prefix glued to the plain ones: each language sets its own case and
     // punctuation (the glued form read 'drops it - Only one move holds').
-    const vars = {likely: set.likelyThrows ? notate(last_eval.fen, set.likely) : ''};
+    const named = (u) => esc_html(notate(last_eval.fen, u));   // the readout is HTML
+    const vars = {likely: set.likelyThrows ? named(set.likely) : ''};
     if (set.moves.length === 1) {
-        vars.move = notate(last_eval.fen, set.moves[0]);
+        vars.move = named(set.moves[0]);
         return set.likelyThrows
             ? i18n('panel.msg.net_likely_throws_only', 'Your likely {likely} drops it. Only one move holds: {move}', vars)
             : i18n('panel.msg.net_only_one', 'Only one move holds: {move}', vars);
     }
     vars.n = set.moves.length;
-    vars.moves = set.moves.map(u => notate(last_eval.fen, u)).join(', ');
+    vars.moves = set.moves.map(named).join(', ');
     return set.likelyThrows
         ? i18n('panel.msg.net_likely_throws_holds', 'Your likely {likely} drops it. {n} moves hold: {moves}', vars)
         : i18n('panel.msg.net_holds', '{n} moves hold: {moves}', vars);
@@ -9763,9 +9765,10 @@ function on_remote_error(err) {
     const expected = unreachable || err?.code === 'MPH-E01' || /native host unavailable/.test(String(err?.message || ''));
     (expected ? console.warn : console.error)('Mephisto:', err?.message || err);
     // An uncoded failure (a native host's own error frame) still gets the translated frame, as the 4PC lane
-    // does; only the host's words inside it stay as they came.
+    // does; only the host's words inside it stay as they came. Escaped, as the readout is HTML: `<module>`
+    // in a Python traceback vanished. An MPH-E05 carries such words too, so err_code_line may not print it.
     update_best_move(unreachable ? err_line('MPH-E02')
-        : (err_code_line(err) || err_line('MPH-E05', {detail: native_error_detail(err)})));
+        : ((err?.code !== 'MPH-E05' && err_code_line(err)) || err_line('MPH-E05', {detail: esc_html(native_error_detail(err))})));
     toggle_calculating(false);
     // A failure that cannot pass on a second ask (no host installed, a variant the host has no board for,
     // a position the cloud cannot be given) is not retried: each retry re-runs the whole new-position path.
