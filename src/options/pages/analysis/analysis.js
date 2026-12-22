@@ -255,13 +255,8 @@ class AnalysisPage extends SettingsPage {
         $('an_prev')?.addEventListener('click', () => go(cursor - 1));
         $('an_next')?.addEventListener('click', () => go(cursor + 1));
         $('an_last')?.addEventListener('click', () => go(positions.length - 1));
-        // renderPockets too: render() does not draw the pocket strips. The eval bar turns with the board
-        // here, not in renderEval, so it also turns mid-match, where render() returns before the bar.
-        $('an_flip')?.addEventListener('click', () => {
-            flipped = !flipped;
-            $('an_evalfill')?.parentElement?.classList.toggle('an-bar-flip', flipped);
-            buildBoard(); render(); renderPockets();
-        });
+        // renderPockets too: render() does not draw the pocket strips
+        $('an_flip')?.addEventListener('click', () => { flipped = !flipped; buildBoard(); render(); renderPockets(); });
         $('an_copy_fen')?.addEventListener('click', () => copyOut(fullFen(positions[cursor]), 'FEN'));
         $('an_copy_pgn')?.addEventListener('click', () => copyOut(pgnText(), 'PGN'));
         $('an_export')?.addEventListener('click', (e) => exportPosition(e.currentTarget));
@@ -1458,6 +1453,9 @@ function watchBoardSize() {
 function buildBoard() {
     const host = $('an_board');
     if (!host) return;
+    // The eval bar turns with the board HERE: `flipped` outlives a page change and the page's HTML does not,
+    // and mid-match render() returns before the bar.
+    $('an_evalfill')?.parentElement?.classList.toggle('an-bar-flip', flipped);
     host.innerHTML = '';
     let set = 'wikipedia', ext = 'svg';
     try {

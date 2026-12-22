@@ -2716,17 +2716,29 @@ globalThis.largeBoardTable = () => {
     const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
     const css = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     const a = aj.indexOf("$('an_flip')?.addEventListener('click', "), handler = aj.slice(a, aj.indexOf('});', a) + 3);
-    const cls = new Set();
-    const bar = {classList: {toggle: (k, on) => (on ? cls.add(k) : cls.delete(k))}};
-    const els = {an_evalfill: {parentElement: bar}, an_flip: {listeners: {}, addEventListener(t, f) { this.listeners[t] = f; }}};
-    let rendered = 0;
-    const c = vm.createContext({$: id => els[id] || null, flipped: false, buildBoard() {}, render() { rendered++; }, renderPockets() {}});
-    vm.runInContext(handler, c);
+    // one visit's DOM: the page's HTML is injected again, without the class, each time the page is opened
+    const visit = () => {
+        const cls = new Set();
+        const bar = {classList: {toggle: (k, on) => (on ? cls.add(k) : cls.delete(k))}};
+        return {cls, an_evalfill: {parentElement: bar}, an_board: {dataset: {}, innerHTML: ''},
+                an_flip: {listeners: {}, addEventListener(t, f) { this.listeners[t] = f; }}};
+    };
+    let els = visit(), rendered = 0, shown = null;
+    const c = vm.createContext({$: id => els[id] || null, flipped: false, board: null, positions: [], cursor: 0, render() { rendered++; },
+        renderPockets() {}, wireDropClicks() {}, playMove() {}, panelPromotes() {}, legalTargets() {}, MephistoConfig: {get: () => null},
+        MephistoBoard: (host, o) => { shown = o.orientation; return {}; }});
+    vm.runInContext(declSrc(aj, 'buildBoard') + '\n' + handler, c);
     els.an_flip.listeners.click();
-    const once = [c.flipped, cls.has('an-bar-flip')];
+    const once = [c.flipped, els.cls.has('an-bar-flip'), shown];
     els.an_flip.listeners.click();
     ok('SHOT-ANALYSIS-16: Flip marks the eval bar flipped, and a second Flip unmarks it',
-       once[0] === true && once[1] === true && c.flipped === false && !cls.has('an-bar-flip') && rendered === 2, { once, now: [c.flipped, [...cls]] });
+       JSON.stringify(once) === '[true,true,"black"]' && c.flipped === false && !els.cls.has('an-bar-flip') && rendered === 2, { once, now: [c.flipped, [...els.cls]] });
+    // `flipped` outlives the page: the board came back with Black at the bottom beside an unturned bar
+    els.an_flip.listeners.click();
+    els = visit();
+    vm.runInContext('buildBoard()', c);
+    ok('...a flipped board that is left and opened again comes back with its bar flipped too',
+       shown === 'black' && els.cls.has('an-bar-flip'), {shown, bar: [...els.cls]});
     ok('...a flipped bar fills from the top and moves the number to the other end',
        /\.an-bar-flip \.an-bar-fill \{ bottom: auto; top: 0; \}/.test(css)
        && /\.an-bar-flip \.an-bar-num \{ bottom: auto; top: 4px; \}/.test(css)
