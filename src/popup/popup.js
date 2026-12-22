@@ -5586,11 +5586,11 @@ function readout_extras() {
 }
 
 // line1: the readout HTML, or a builder of it; a builder is re-run on a language change (apply_language).
+// null keeps the readout and repaints its extras: a label whose answer landed after the last engine line.
 function update_best_move(line1) {
-    if (line1 != null) {
-        last_best_move_line = line1;
-        PANEL_ROOT.getElementById('chess_line_1').innerHTML = readout_text(line1) + readout_extras();
-    }
+    if (line1 == null) return update_best_move_suffix();
+    last_best_move_line = line1;
+    PANEL_ROOT.getElementById('chess_line_1').innerHTML = readout_text(line1) + readout_extras();
 }
 
 // --- Why nothing is happening: one sentence in the panel, since silence drew three "autoplay is
@@ -8333,6 +8333,8 @@ function apply_live_config_key(key, value) {
     if (key === 'tablebase' || key === 'tablebase_show') { draw_moves(); update_evaluation(last_eval_string); }
     if (key === 'refute' || key === 'second_opinion' || key === 'human_error') {
         draw_moves(); update_best_move(null);
+        // switched on after the search ended: nothing else asks about the position on screen
+        if (key === 'second_opinion' && last_eval.bestmove) request_second_opinion(last_eval.fen, last_eval.bestmove);
     }
     // the book rows and the move strip redraw only on the next answer or move otherwise
     if (key === 'move_notation') { render_explorer(); render_panel_line(); }

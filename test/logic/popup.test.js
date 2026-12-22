@@ -14228,3 +14228,42 @@ const G1 = (() => {
     ok('PART-CALLS-1: reset_fourpc_lane clears the dedupe, the busy flag, the queued push and the board',
        JSON.stringify(st) === '["",false,null,null]', st);
 }
+
+// ---- audit 3.1.347 BUG-04: a label whose answer lands after the last engine line reaches the readout ----
+(async () => {
+    const {ok, make, run} = G1;
+    try {
+        const line = {innerHTML: ''};
+        const c = make(['=last_best_move_line', 'update_best_move', 'update_best_move_suffix', 'readout_extras', 'apply_live_config_key'], `
+            var config = {second_opinion: true, variant: 'chess', human_error: false}, PANEL_ROOT = {getElementById: () => line};
+            var last_eval = {fen: 'F', bestmove: 'e2e4', lines: [{move: 'e2e4'}]}, asked = 0, LIST = [{uci: 'd2d4', prob: 0.4}], prep = '';
+            var readout_text = (x) => (typeof x === 'function' ? x() : x), none = () => '';
+            var puzzle_label = none, move_confidence_label = none, human_reply_label = none, human_error_label = none, player_book_label = none,
+                safety_net_label = none, session_stats_label = none, opp_prep_label = () => prep;
+            var threat_human_elo = () => 1500, forget_human_choices = () => {}, notate = (f, m) => m, i18n = (k, d, v) => String(d).replace(/\\{(\\w+)\\}/g, (m, x) => (v && x in v ? v[x] : m));
+            var safety_human_choices = async () => { asked++; return LIST; }, draw_moves = () => {}, apply_engine_strength_key = () => {};
+            var update_line_height = () => {}, abandon_search = () => {}, ensure_classifier = () => {}, mark_config_resync = () => {};`, {line});
+        c.MephistoParts = {};
+        run(c, fs.readFileSync(ROOT + '/src/popup/second-opinion.js', 'utf8'));
+        run(c, `var {request_second_opinion, second_opinion_rating_changed, second_opinion_label} = MephistoParts.secondOpinion(self);`);
+        run(c, `update_best_move(() => 'Best move is e4')`);
+        const before = line.innerHTML;
+        run(c, `request_second_opinion('F', 'e2e4')`);
+        await new Promise(r => setTimeout(r, 0));
+        ok('BUG-04 (3.1.347): a late Second Opinion is added to the painted readout', before === 'Best move is e4'
+            && /^Best move is e4<span class="line1-extra">.*d2d4/.test(line.innerHTML), [before, line.innerHTML]);
+        run(c, `prep = 'they play c5 here'; update_best_move(null)`);
+        ok('BUG-04 (3.1.347): ...as is the label of any lookup that repaints with null (opponent preparation, player book)',
+            /^Best move is e4<span.*they play c5 here/.test(line.innerHTML), line.innerHTML);
+        // switched on once the search is over: asked for, and shown
+        run(c, `prep = ''; last_eval = {fen: 'F', bestmove: 'e2e4', lines: [{move: 'e2e4'}]}; asked = 0; config.second_opinion = false; update_best_move(null)`);
+        const off = line.innerHTML;
+        run(c, `config.second_opinion = true; apply_live_config_key('second_opinion', true)`);
+        await new Promise(r => setTimeout(r, 0));
+        ok('BUG-04 (3.1.347): Second Opinion switched on after the search asks about the position on screen',
+            off === 'Best move is e4' && c.asked === 1 && /d2d4/.test(line.innerHTML), [off, c.asked, line.innerHTML]);
+        run(c, `config.second_opinion = false; apply_live_config_key('second_opinion', false)`);
+        await new Promise(r => setTimeout(r, 0));
+        ok('BUG-04 (3.1.347): ...and switched off it asks nothing', c.asked === 1, c.asked);
+    } catch (e) { ok('BUG-04 (3.1.347): harness ran', false, String(e.stack || e)); }
+})();
