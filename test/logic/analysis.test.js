@@ -2592,6 +2592,13 @@ globalThis.largeBoardTable = () => {
        j([asks(W7, 'a7', 'a8'), asks(W7, 'd7', 'c8'), asks(B2, 'a2', 'b1')]) === j(['w', 'w', 'b'])
        && j([asks(W7, 'a7', 'b8'), asks(W7, 'd7', 'e8'), asks(B2, 'a2', 'c1'), asks(B2, 'a7', 'a8'), asks(W7, 'h1', 'h2')]) === j([null, null, null, null, null]),
        [asks(W7, 'a7', 'a8'), asks(W7, 'a7', 'b8'), asks(B2, 'a2', 'c1')]);
+    const dots = (fen, sq) => [...new Set(R(`positions = [{fen: '${fen}'}]; cursor = 0; legalTargets('${sq}')`))].sort().join();
+    c.variant = 'fischerandom';
+    const G1 = '1r4kr/pppppppp/8/8/8/8/PPPPPPPP/1R4KR w KQkq - 0 1';
+    ok('Chess960: a king that can castle marks its rook, also from g1 where O-O leaves it on its own square',
+       /\bh1\b/.test(dots(G1, 'g1')) && /\bb1\b/.test(dots(G1, 'g1')) && dots(F1, 'f1') === 'b1,c1,e1,g1,h1', [dots(G1, 'g1'), dots(F1, 'f1')]);
+    ok('...a rook that may not castle is not marked, nor any rook in standard chess',
+       dots(F1.replace('KQkq', '-'), 'f1') === 'e1,g1' && (c.variant = 'chess', dots(E1, 'e1')) === 'c1,d1,f1,g1', [dots(E1, 'e1')]);
     c.variant = 'crazyhouse';
     const ext = (parent, mv) => R(`nodeExtras(${j(parent)}, ${j(mv)})`);
     ok('G6: analysis: nodeExtras (crazyhouse): a capture pockets the piece, a captured promoted piece goes back as a pawn',

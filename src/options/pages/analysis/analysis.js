@@ -1366,7 +1366,10 @@ function panelPromotes(from, to) {
 
 function legalTargets(from) {
     try {
-        return newChess(positions[cursor].fen).moves({square: from, verbose: true}).map(m => m.to);
+        // a Chess960 castle is shown on its rook too (its `lan`): from g1 the king castles onto its own square
+        // and from f1 onto the square of Kg1, so without the rook nothing on the board said O-O was there
+        return newChess(positions[cursor].fen).moves({square: from, verbose: true})
+            .flatMap(m => /[kq]/.test(m.flags) && m.lan.slice(2) !== m.to ? [m.to, m.lan.slice(2)] : m.to);
     } catch (e) { return []; }
 }
 
