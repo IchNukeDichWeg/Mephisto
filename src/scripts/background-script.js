@@ -1861,7 +1861,7 @@ function cdpAttach(tabId) {
   return p;
 }
 chrome.debugger.onDetach?.addListener((src) => {
-  if (src.tabId) { attaching.delete(src.tabId); attached.delete(src.tabId); cdpInputTabs.delete(src.tabId); lastPos.delete(src.tabId); puzzleNetTabs.delete(src.tabId); moveStalled.delete(src.tabId); }
+  if (src.tabId) { attaching.delete(src.tabId); attached.delete(src.tabId); cdpInputTabs.delete(src.tabId); lastPos.delete(src.tabId); puzzleNetTabs.delete(src.tabId); moveStalled.delete(src.tabId); lastDrawn.delete(src.tabId); }
 });
 
 // Puzzle payloads over the debugger: chess.com's Puzzle Rush takes its own fetch before the page probe
@@ -1871,8 +1871,9 @@ const puzzleNetTabs = new Set();          // tabs we have enabled the Network do
 const PUZZLE_BODY_URL = /\/(callback\/tactics|puzzles?|tactics|training|storm|racer)\b|challenge\/puzzles|puzzle/i;
 const PUZZLE_BODY_MAX = 4e6;
 // Diagnostics only (self.puzzleNetDebug()): tells "off", "nothing sent" and "forwarded" apart.
-const puzzleNet = {matched: 0, forwarded: 0, urls: []};
-self.puzzleNetDebug = () => ({tabs: [...puzzleNetTabs], ...puzzleNet, urls: puzzleNet.urls.slice(-6)});
+const puzzleNet = {matched: 0, forwarded: 0, urls: []};   // urls: the last few matched
+const PUZZLE_URLS_KEPT = 6;
+self.puzzleNetDebug = () => ({tabs: [...puzzleNetTabs], ...puzzleNet});
 
 // Both toggles, read fresh: values are JSON strings in this store, and "false" is a truthy string.
 async function puzzleNetWanted() {
@@ -2008,6 +2009,7 @@ function puzzleNetDetach(tabId) {
   attached.delete(tabId);
   cdpInputTabs.delete(tabId);
   lastPos.delete(tabId);
+  lastDrawn.delete(tabId);
   try { chrome.debugger.detach({tabId}, () => void chrome.runtime.lastError); } catch { /* gone */ }
 }
 
@@ -2072,6 +2074,7 @@ chrome.debugger.onEvent?.addListener((src, method, params) => {
     if (!/json/i.test(mime) || !PUZZLE_BODY_URL.test(url)) return;
     puzzleNet.matched++;
     puzzleNet.urls.push(url.replace(/^https?:\/\/[^/]+/, '').slice(0, 80));
+    if (puzzleNet.urls.length > PUZZLE_URLS_KEPT) puzzleNet.urls.shift();
     // the body is fetchable only briefly: ask now, not at loadingFinished
     setTimeout(() => {
       chrome.debugger.sendCommand({tabId: src.tabId}, 'Network.getResponseBody',
@@ -2303,7 +2306,10 @@ function ensureNative(name) {
   const peers = () => popupPortsByName[name] || new Set();
   np.onMessage.addListener(frame => {
     nativeFramesIn++;
-    nativeFramesRecent.push(Date.now());
+    // trimmed here too: an open port keeps this worker alive, and only Copy Diagnostics emptied the list
+    const at = Date.now();
+    while (nativeFramesRecent.length && at - nativeFramesRecent[0] >= 1000) nativeFramesRecent.shift();
+    nativeFramesRecent.push(at);
     nativeTrace('<- host', name, frame);
     const owner = (frame && frame.id != null) ? nativeRequestOwner.get(frame.id) : null;
     if (owner) {

@@ -455,7 +455,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const fn = (name) => declSrc(b, name) + '\n';
     const cmds = [], detached = [];
-    const c = vm.createContext({puzzleNetTabs: new Set([7, 8]), attached: new Set([7, 8]), attaching: new Map(), cdpInputTabs: new Set([8]), lastPos: new Map(),
+    const c = vm.createContext({puzzleNetTabs: new Set([7, 8]), attached: new Set([7, 8]), attaching: new Map(), cdpInputTabs: new Set([8]), lastPos: new Map(), lastDrawn: new Map(),
         chrome: {runtime: {}, debugger: {sendCommand: (t, m) => cmds.push([t.tabId, m]), detach: (t) => detached.push(t.tabId)}}});
     vm.runInContext(fn('puzzleNetStop') + fn('puzzleNetDetach'), c);
     vm.runInContext('puzzleNetStop(7); puzzleNetStop(8)', c);
@@ -1620,7 +1620,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const att = decls(b, ['attaching', 'cdpAttach']);
     const fnD = (name) => declSrc(b, name) + '\n';
     const timers = [], attaches = [];
-    const c = vm.createContext({Promise, Error, setTimeout: (f, ms) => timers.push({f, ms}), puzzleNetTabs: new Set(), cdpInputTabs: new Set(), lastPos: new Map(),
+    const c = vm.createContext({Promise, Error, setTimeout: (f, ms) => timers.push({f, ms}), puzzleNetTabs: new Set(), cdpInputTabs: new Set(), lastPos: new Map(), lastDrawn: new Map(),
         chrome: {runtime: {lastError: null}, debugger: {attach: (t, v, cb) => { attaches.push(t.tabId); cb(); }, detach() {}}}});
     vm.runInContext('const attached = new Set(), ATTACH_SETTLE_MS = 450;\n' + att + fnD('puzzleNetDetach'), c);
     const tick = () => new Promise(r => setImmediate(r));
@@ -2675,7 +2675,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
     const api = new Function('chrome', 'setTimeout', 'clearTimeout',
         'let cdpPending = 0, cdpHung = 0, cdpCalls = 0, cdpTotalMs = 0, cdpWorstMs = 0;'
         + 'const CDP_HUNG_MS = 1e9; const puzzleNetTabs = new Set();' + region
-        + 'return {cdpClick, cdpHover, puzzleNetDetach, lastPos, attached};')(chromeStub, quiet, clearTimeout);
+        + 'return {cdpClick, cdpHover, puzzleNetDetach, lastPos, lastDrawn, attached};')(chromeStub, quiet, clearTimeout);
     const keep = setInterval(() => {}, 1000);
     const rect = {x: 300, y: 300, w: 400, h: 400};
     // start a long drift and resolve once it has sent `n` hovers: counted, not timed
@@ -2697,6 +2697,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
            st.attaches === 1 && !api.attached.has(9), st.attaches);
         ok('BACKGROUND2-2 (3.1.337): ...sends no hover after the detach', st.sent.slice(at1).every(t => t !== 'mouseMoved'), st.sent.slice(at1).length);
         ok('BACKGROUND2-2 (3.1.337): ...and leaves no cursor behind on the detached tab', !api.lastPos.has(9), api.lastPos.get(9));
+        ok('GROWTH: the last drawn point of a tab goes with its attachment (a closed tab detaches too)', !api.lastDrawn.has(9), api.lastDrawn.get(9));
         // the next real click still attaches and plays
         st.sent.length = 0;
         await api.cdpClick(9, 500, 500, 200);
@@ -2710,6 +2711,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
         await d.run;
         ok('BACKGROUND2-2 (3.1.337): a drift cut by puzzleNetDetach does not attach the debugger again',
            st.attaches === 2 && !api.attached.has(9), st.attaches);
+        ok('GROWTH: ...and with our own detach, which fires no event', !api.lastDrawn.has(9), api.lastDrawn.get(9));
         ok('BACKGROUND2-2 (3.1.337): ...and sends no hover after it', st.sent.slice(at2).every(t => t !== 'mouseMoved'), st.sent.slice(at2).length);
     } catch (e) { fails++; console.log('FAIL BACKGROUND2-2 (3.1.337): drift harness threw: ' + (e && e.stack || e)); }
     finally { clearInterval(keep); }
@@ -3717,6 +3719,26 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
     const alone = await worker({de}).ask('de');
     ok('I18N-SEND: English missing costs the fallback only', alone.en === null && Object.keys(alone.strings).length === Object.keys(de).length);
 })().catch(e => { fails++; console.log('FAIL I18N-SEND checks threw: ' + (e && e.stack || e)); });
+// ---- lists that only grew: the frame times of a native engine, the matched puzzle addresses ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    let T = 1e12, emit;
+    const c = vm.createContext({NATIVE_HOSTS: {'sf-native': {app: 'com.x.sf', label: 'Stockfish'}}, nativePorts: {}, popupPortsByName: {}, nativeRequestOwner: new Map(),
+        nativeFramesIn: 0, nativeFramesRecent: [], nativeFramesOut: 0, nativeTrace() {}, Date: {now: () => T},
+        chrome: {runtime: {connectNative: () => ({onMessage: {addListener(f) { emit = f; }}, onDisconnect: {addListener() {}}})}}});
+    vm.runInContext(declSrc(b, 'ensureNative') + "\nensureNative('sf-native');", c);
+    for (let i = 0; i < 10000; i++) { emit({id: 1, info: {depth: 1}}); T += 20; }
+    ok('GROWTH: 10,000 native frames over 200 s leave the last second of them, and all are counted', c.nativeFramesRecent.length === 50 && c.nativeFramesIn === 10000, [c.nativeFramesRecent.length, c.nativeFramesIn]);
+    let hear;
+    const p = vm.createContext({self: {}, puzzleNetTabs: new Set([7]), setTimeout() {}, chrome: {debugger: {onEvent: {addListener(f) { hear = f; }}}}});
+    const from = b.indexOf('chrome.debugger.onEvent?.addListener(');
+    vm.runInContext(b.slice(b.indexOf('const PUZZLE_BODY_URL ='), b.indexOf('// Both toggles, read fresh')) + b.slice(from, b.indexOf('\n});\n', from) + 5), p);
+    for (let i = 0; i < 40; i++) hear({tabId: 7}, 'Network.responseReceived', {requestId: 'r' + i, response: {url: 'https://lichess.org/training/' + i, mimeType: 'application/json'}});
+    const seen = p.self.puzzleNetDebug();
+    ok('GROWTH: of the matched puzzle addresses the last six are kept, and all are counted',
+       vm.runInContext('puzzleNet.urls.length', p) === 6 && seen.matched === 40 && seen.urls.at(0) === '/training/34' && seen.urls.at(-1) === '/training/39', seen);
+}
 // ---- CONTENT3-VIS-4 (3.1.343): the worker tells the content script to make its panel click-through only once the reach is over ----
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
