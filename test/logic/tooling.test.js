@@ -151,6 +151,16 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        && first[0][1] > 1 && again.every(r => r[1] === 0), [first.map(r => r[1]), again.map(r => r[1])]);
     ok('declSrc: a changed text is read afresh, and stack traces keep their depth', /throw `/.test(other[0]) && other[1] > 0 && Error.stackTraceLimit === depth, [other, Error.stackTraceLimit]);
 }
+// ---- a busy machine does not fail the suite: the limits only end a hang (audit 3.1.347) ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const {CHILD_LIMIT_MS} = require('./harness'), cp = require('child_process');
+    const slow = ['-e', 'setTimeout(() => console.log("done"), 300)'], opts = {encoding: 'utf8', timeout: 20};
+    const out = [await new Promise(res => cp.execFile(process.execPath, slow, opts, (e, stdout) => res(stdout))), cp.spawnSync(process.execPath, slow, opts).stdout];
+    ok('a child process that outlives a check\'s short limit is still read to its end', out.join() === 'done\n,done\n', out);
+    const shard = +(/^const SHARD_LIMIT_S = (\d+);/m.exec(fs.readFileSync(ROOT + '/test_popup_logic.js', 'utf8')) || [])[1];
+    ok('the runner gives a shard longer than any one child process may take', shard * 1000 >= 2 * CHILD_LIMIT_MS && CHILD_LIMIT_MS >= 300000, [shard, CHILD_LIMIT_MS]);
+})().catch(e => { fails++; console.log('FAIL the limit checks threw: ' + (e && e.stack || e)); });
 // ---- NATIVE-6 (audit 3.1.329): the Windows recipe gives the native Fairy its nets ----
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };

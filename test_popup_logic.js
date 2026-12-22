@@ -13,8 +13,13 @@ const path = require('path');
 
 const USAGE = 'usage: node test_popup_logic.js [name-filter] [--jobs N] [--timeout SECONDS] [--times] [--list]';
 
+// Wall-clock seconds for one whole shard. A busy machine must not fail the suite: a shard of 33 s of work
+// took 90 s at a load of 50, and its children have 300 s each (CHILD_LIMIT_MS in test/logic/harness.js).
+// A block that only waits for ever does not need this limit: the harness reports it at once.
+const SHARD_LIMIT_S = 600;
+
 function parseArgs(argv) {
-    const opts = {filter: '', jobs: os.availableParallelism(), timeout: 120, times: false, list: false};
+    const opts = {filter: '', jobs: os.availableParallelism(), timeout: SHARD_LIMIT_S, times: false, list: false};
     for (let i = 0; i < argv.length; i++) {
         const a = argv[i];
         const value = () => {

@@ -23,6 +23,17 @@ vm.createContext = (o) => {
     return createContext(o);
 };
 
+// The limit a check gives a child process is there to end a hang, not to measure it. Dozens of them run at
+// once, on a machine that may be busy with other work (at a load of 65 one took 29 s of its 60), so a
+// shorter limit is raised to this. The runner's own limit per shard is twice it.
+const CHILD_LIMIT_MS = 300000;
+const children = require('child_process');
+for (const name of ['execFile', 'execFileSync', 'spawnSync']) {
+    const start = children[name];
+    children[name] = (...args) => start(...args.map(a =>
+        a && typeof a === 'object' && !Array.isArray(a) && a.timeout ? {...a, timeout: Math.max(a.timeout, CHILD_LIMIT_MS)} : a));
+}
+
 // Derived from this file's location, never hardcoded: the suite runs against whichever tree holds it.
 const ROOT = path.resolve(__dirname, '..', '..');
 
@@ -95,4 +106,4 @@ const suiteSource = (shardFile) => fs.readFileSync(__filename, 'utf8') + '\n' + 
 // popup.js and the panel files split out of it, as one text (see test/panel-source.js)
 const {panelFiles, panelSource, declSrc, clickWiring} = require('../panel-source');
 
-module.exports = {fs, vm, ROOT, eq, suiteSource, declSrc, clickWiring, panelFiles, panelSource};
+module.exports = {fs, vm, ROOT, eq, suiteSource, declSrc, clickWiring, panelFiles, panelSource, CHILD_LIMIT_MS};
