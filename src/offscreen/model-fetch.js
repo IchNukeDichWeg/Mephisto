@@ -2,7 +2,7 @@
 // they live on versioned assets releases (engines-v1, models-v1, tools/release). Order: the bundled
 // file, its git .partN split, the cache, then one download from the release engine-assets.json names.
 // Every byte not from the package is SHA-256 checked against that manifest. A tag changes only with
-// its bytes, so the cache never needs invalidating.
+// its bytes, so a cached file is never out of date; one a newer file replaced is removed (dropReplaced).
 export const MODEL_CACHE = 'mephisto-nets-v1';   // the name the Stockfish net cache always used
 const MODEL_REPO = 'IchNukeDichWeg/Mephisto';
 const MANIFEST_URL = '/src/offscreen/engine-assets.json';
@@ -84,6 +84,29 @@ async function download(urls, entry, file, onNote) {
     return out.buffer;
 }
 
+// A net replaced by a newer file or tag is never asked for again, yet its ~98 MB stayed cached for ever.
+// Careful on purpose, a wrong delete costs a full download: only a release URL of ours, only a file the
+// manifest does not name, and only when the manifest has files of the same release and type at that tag
+// or a newer one (so nothing goes on an empty manifest, or after a step back to an older version).
+async function dropReplaced(cache) {
+    const current = new Set(), newest = {};
+    const kindOf = (tag, file) => {
+        const t = /^([a-z]+)-v(\d+)$/.exec(tag), ext = /\.(nnue|onnx)$/.exec(file);
+        return t && ext && {kind: `${t[1]} ${ext[1]}`, n: +t[2]};
+    };
+    for (const [file, {tag}] of Object.entries((await manifest)?.files || {})) {
+        current.add(releaseUrl(tag, file));
+        const k = kindOf(tag, file);
+        if (k) newest[k.kind] = Math.max(newest[k.kind] ?? 0, k.n);
+    }
+    for (const {url} of await cache.keys()) {
+        const [tag, file] = url.split('/').slice(-2);
+        if (current.has(url) || releaseUrl(tag, file) !== url) continue;
+        const k = kindOf(tag, file);
+        if (k && newest[k.kind] >= k.n) await cache.delete(url);
+    }
+}
+
 // ONE FETCH PER FILE AT A TIME (two first-use loads pulled 184 MB for a 92 MB net). A joiner hears
 // the progress too. All of them get the SAME buffer (a copy per engine was 98.5 MB each): it is
 // READ-ONLY, so a consumer may copy out of it but never write to it or transfer it.
@@ -136,6 +159,8 @@ async function fetchModelOnce(dir, file, onNote) {
     if (!await matches(buf, entry)) {
         throw coded('MPH-N03', `${file} failed its SHA-256 check against the engine manifest - not used, not kept`);
     }
+    // before the put, so a nearly full disk has room for the new file
+    if (cache) await dropReplaced(cache).catch(() => {});
     let kept = false;
     try { if (cache) { await cache.put(url, new Response(buf)); kept = true; } } catch (e) { /* storage full: still usable now */ }
     onNote?.(`${file} downloaded (${(buf.byteLength / 1e6).toFixed(1)} MB), ${kept ? 'kept for next time' : 'not cached (storage unavailable or full)'}`);

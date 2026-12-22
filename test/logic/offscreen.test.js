@@ -1096,6 +1096,47 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
            {r1, r2, deletes, downloads});
     }
 })().catch(e => { fails++; console.log('FAIL MODELFETCH-1 block threw: ' + (e && e.stack || e)); });
+// ---- audit 3.1.347 GAP-25: a net the manifest replaced leaves the cache with the next download; nothing else does ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const good = Buffer.from('the new net. '.repeat(40)), REL = 'https://github.com/IchNukeDichWeg/Mephisto/releases/download/';
+    const entry = (tag) => ({size: good.length, sha256: require('crypto').createHash('sha256').update(good).digest('hex'), tag});
+    const files = {'nn-new.nnue': entry('engines-v2'), 'nn-same.nnue': entry('engines-v2'), 'maia.onnx': entry('models-v1')};
+    const cached = ['engines-v2/nn-same.nnue', 'models-v1/maia.onnx',   // named by the manifest
+        'engines-v1/nn-old.nnue', 'engines-v1/nn-same.nnue',            // replaced: by another file, by a newer tag
+        'engines-v3/nn-later.nnue',                                     // a newer version's file, after a step back
+        'books-v1/nn-old.nnue', 'engines-v1/notes.json', 'engines-v1/old.onnx'].map(u => REL + u).concat('https://example.org/engines-v1/nn-old.nnue');
+    const load = async (over = {}) => {
+        const store = new Map(cached.map(u => [u, good])), seen = [];
+        const c = vm.createContext({crypto: globalThis.crypto, Response, console, setTimeout, clearTimeout, AbortController,
+            fetch: async (u) => {
+                if (u === '/src/offscreen/engine-assets.json') return new Response(over.manifest ?? JSON.stringify({files}));
+                if (u.startsWith('/')) throw new TypeError('Failed to fetch');   // not bundled
+                return new Response(over.body ?? good);
+            },
+            caches: {open: async () => ({
+                match: async (u) => store.has(u) ? new Response(store.get(u)) : undefined,
+                put: async (u, r) => { seen.push(store.has(REL + 'engines-v1/nn-old.nnue')); store.set(u, Buffer.from(await r.arrayBuffer())); },
+                delete: async (u) => store.delete(u),
+                keys: async () => { if (over.keysThrow) throw new Error('UnknownError'); return [...store.keys()].map(url => ({url})); },
+            })}});
+        vm.runInContext(fs.readFileSync(ROOT + '/src/offscreen/model-fetch.js', 'utf8').replace(/^export /gm, ''), c);
+        const got = await vm.runInContext('fetchModel', c)('/lib/engine/t', over.file || 'nn-new.nnue').then(b => Buffer.from(b).equals(good), e => String(e));
+        return {got, seen, gone: cached.filter(u => !store.has(u)).map(u => u.replace(REL, '')), kept: store.has(REL + 'engines-v2/nn-new.nnue')};
+    };
+    let r = await load();
+    ok('GAP-25: a new net downloads and is cached, and the two files it replaced leave the cache', r.got === true && r.kept
+        && r.gone.join() === 'engines-v1/nn-old.nnue,engines-v1/nn-same.nnue', r);
+    ok('...before the new one is stored, so a full disk has room for it', r.seen.join() === 'false', r.seen);
+    r = await load({file: 'nn-same.nnue'});
+    ok('...a load served from the cache removes nothing', r.got === true && r.gone.length === 0, r);
+    r = await load({manifest: 'not json'});
+    ok('...nor does an unreadable manifest', /MPH-N04/.test(r.got) && r.gone.length === 0, r);
+    r = await load({body: Buffer.from('x'.repeat(good.length))});
+    ok('...nor a download that is refused', /MPH-N03/.test(r.got) && r.gone.length === 0, r);
+    r = await load({keysThrow: true});
+    ok('...and a cache that cannot be listed still keeps the new net', r.got === true && r.kept && r.gone.length === 0, r);
+})().catch(e => { fails++; console.log('FAIL GAP-25 block threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.335 MAIA-1: a Maia-1 / Leela go answers the position it encoded, not one set while its pass ran ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
