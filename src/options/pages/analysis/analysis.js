@@ -1523,8 +1523,8 @@ function render() {
 // A FINISHED POSITION SAYS SO. An engine answers mate or stalemate with no lines (its pv-less
 // `score mate 0` never reaches a line), so the rules decide. chess.js's mate and stalemate count ONLY
 // WHERE "NO MOVES" MEANS MATE OR DRAW (crazyhouse once no drop helps either); each variant's own end,
-// which chess.js does not know, comes first. Atomic gets only its exploded king: chess.js calls a check
-// that a capture beside the enemy king answers a mate. Any other finished search is "game over".
+// which chess.js does not know, comes first. Atomic asks kingCanExplode() too: chess.js leaves out the
+// capture beside the enemy king that answers any check. Any other finished search is "game over".
 const GAME_OVER_BY_RULES = ['chess', 'fischerandom', '3check', 'kingofthehill', 'racingkings', 'horde', 'crazyhouse'];
 const HILL = ['d4', 'd5', 'e4', 'e5'];
 const ALL_SQUARES = [...'abcdefgh'].flatMap(f => [1, 2, 3, 4, 5, 6, 7, 8].map(r => f + r));
@@ -1548,6 +1548,15 @@ function variantEnd(c, pos, v) {
     }
     return null;
 }
+// Atomic: can `side` blow up the other king now, by taking a man beside it? Its own king may not take, nor
+// stand in the blast.
+function kingCanExplode(c, side) {
+    const them = side === 'w' ? 'b' : 'w', men = c.board().flat().filter(Boolean);
+    const king = (color) => men.find(m => m.type === 'k' && m.color === color)?.square;
+    const beside = (a, b) => !!a && !!b && Math.abs(a.charCodeAt(0) - b.charCodeAt(0)) < 2 && Math.abs(a[1] - b[1]) < 2;
+    return men.some(m => m.color === them && m.type !== 'k' && beside(m.square, king(them)) && !beside(m.square, king(side))
+        && c.isAttacked(m.square, side));
+}
 function gameOverAt(pos) {
     const v = anVariant();
     if (!GAME_OVER_BY_RULES.includes(v) && v !== 'atomic' && v !== 'antichess') return null;
@@ -1558,7 +1567,7 @@ function gameOverAt(pos) {
             const cp = r === 0 ? 0 : (r > 0) === (pos.turn === 'w') ? Core.MATE_CP : -Core.MATE_CP;
             return {word: tr('an.game_over', 'game over'), cp};
         }
-        if (!GAME_OVER_BY_RULES.includes(v)) return null;
+        if (!GAME_OVER_BY_RULES.includes(v) && (v !== 'atomic' || kingCanExplode(c, pos.turn))) return null;
         // a crazyhouse "mate" or "stalemate" that a drop answers is neither
         const held = v === 'crazyhouse' ? [...new Set(pos.holdings?.[pos.turn] || '')] : [];
         const noDrop = () => !held.some(p => ALL_SQUARES.some(sq => playDrop(newChess(pos.fen), `${p.toUpperCase()}@${sq}`)));

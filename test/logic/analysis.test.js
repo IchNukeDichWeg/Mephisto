@@ -3601,7 +3601,7 @@ globalThis.largeBoardTable = () => {
     Object.assign(c, {$: id => els[id] || null, esc: String, cfg: () => 0, anVariant: () => 'chess',
         Core: {MATE_CP: 100000, isMateScore: cp => Math.abs(cp) > 90000, clamp: (v, a, b) => Math.max(a, Math.min(b, v))}});
     vm.runInContext(decls(an, 'tr', 'newChess', 'playDrop', 'legalHere')
-        + decls(an, 'GAME_OVER_BY_RULES', 'HILL', 'ALL_SQUARES', 'variantEnd', 'gameOverAt')
+        + decls(an, 'GAME_OVER_BY_RULES', 'HILL', 'ALL_SQUARES', 'variantEnd', 'kingCanExplode', 'gameOverAt')
         + (an.includes('function evalBarText(') ? declSrc(an, 'evalBarText') + '\n' : '') + declSrc(an, 'renderEval'), c);
     const START = {fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', turn: 'w'};
     const bar = (cp, pos = START) => {
@@ -3619,6 +3619,14 @@ globalThis.largeBoardTable = () => {
        JSON.stringify(mates) === JSON.stringify([['#3', false], ['#-2', true]]), mates);
     const fool = bar(undefined, {fen: 'rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3', turn: 'w'});
     ok('ANALYSIS-VIS-3: ...and a checkmate already on the board reads its result (0-1), not "-M0"', fool[0] === '0-1', fool);
+    // Atomic: chess.js lists no capture beside the enemy king, which answers any check
+    c.anVariant = () => 'atomic';
+    const atomic = (fen) => c.gameOverAt({fen, turn: fen.split(' ')[1]});
+    ok('Atomic: a mate and a stalemate are said', atomic('R6k/6pp/8/8/8/8/8/4K3 b - - 0 1')?.word === 'Checkmate' && atomic('7k/5Q2/8/8/8/8/8/4K3 b - - 0 1')?.cp === 0,
+       [atomic('R6k/6pp/8/8/8/8/8/4K3 b - - 0 1'), atomic('7k/5Q2/8/8/8/8/8/4K3 b - - 0 1')]);
+    // the rook on f3 takes f2 and White's king is gone; with the pawn on e2 it cannot reach it; the king itself may not take
+    ok('...a mate that a capture beside the other king answers is none', atomic('R5rk/5Npp/8/8/8/8/5P2/4Kr2 b - - 0 1') === null
+       && atomic('R6k/5Npp/8/8/8/8/3P4/2K5 b - - 0 1')?.word === 'Checkmate', [atomic('R5rk/5Npp/8/8/8/8/5P2/4Kr2 b - - 0 1'), atomic('R6k/5Npp/8/8/8/8/3P4/2K5 b - - 0 1')]);
 }
 // ---- SHOT-ANALYSIS-8 / VIS-FORMATS-11: the analysis rows, the match and the large board write a score as Game Review does ----
 {
