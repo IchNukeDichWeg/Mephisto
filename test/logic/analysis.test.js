@@ -487,6 +487,12 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const onLarge = did.length;
     large = null; key('ArrowLeft');
     ok('on shogi/xiangqi the keys do nothing; on chess they still step', onLarge === 0 && did.join() === 'go2', did);
+    // Alt+Left (Cmd+Left on a Mac) is Back: the page swallowed it and stepped the board instead of leaving
+    did.length = 0;
+    let stopped = 0;
+    for (const mod of ['altKey', 'metaKey', 'ctrlKey'])
+        for (const k of ['ArrowLeft', 'ArrowRight', ' ']) c.onKey({key: k, [mod]: true, target: {tagName: 'BODY'}, preventDefault() { stopped++; }});
+    ok('an arrow or Space with Alt, Cmd or Ctrl is left to the browser', did.length === 0 && stopped === 0, [did, stopped]);
 }
 // ---- audit 3.1.329 ANALYSIS-1: a crazyhouse PGN's [FEN] tag keeps its pockets when it is read back ----
 {

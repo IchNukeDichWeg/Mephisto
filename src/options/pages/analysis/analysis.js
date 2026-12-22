@@ -337,6 +337,8 @@ function applyGame(initial) {
 function onKey(e) {
     if (!$('an_board') || /input|textarea|select/i.test(e.target?.tagName || '')) return;
     if (largeGame()) return;   // the chess board is only HIDDEN under shogi/xiangqi
+    // Alt/Cmd+arrow is the browser's Back/Forward: stepping the board and preventDefault blocked it (as in Review)
+    if (e.altKey || e.metaKey || e.ctrlKey) return;
     if (e.key === 'ArrowLeft') { go(cursor - 1); e.preventDefault(); }
     else if (e.key === 'ArrowRight') { go(cursor + 1); e.preventDefault(); }
     // Space plays the engine's first choice, read off the rendered row (legal HERE); with no move to
