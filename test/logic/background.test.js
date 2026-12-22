@@ -1728,19 +1728,18 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const block = (name) => b.slice(b.indexOf(`// >>> CCR_${name}_BEGIN`), b.indexOf(`// <<< CCR_${name}_END`));
-    const d = new Function(block('PROTO') + block('DECODE') + '; return {ccrEncodeGameReview, ccrSquare, ccrWalk, ccrDecodeFrames};')();
+    const d = new Function(block('PROTO') + block('DECODE') + '; return {ccrEncodeGameReview, ccrWalk, ccrDecodeFrames};')();
+    const sq = (s) => 'abcdefgh'.indexOf(s[0]) + 1 + 8 * (s[1] - 1);   // a1 = 1 to h8 = 64
     // a message as [field, value] pairs in wire order; `s` names the fields that are messages or text
     const read = (bytes, s) => d.ccrWalk(bytes).map(({f, v}) => [f, s[f] === 'text' ? new TextDecoder().decode(v) : s[f] ? read(v, s[f]) : v]);
     const player = {2: {}, 3: {1: 'text'}, 4: 'text'};
     const request = {1: {1: {1: {2: {1: {5: {}}, 2: {}}, 3: {1: player, 2: {1: {}}, 6: {1: 'text'}}}, 3: {}}}, 2: {3: {}}, 4: {}, 5: {3: {}}, 6: {}, 7: {1: 'text', 2: 'text'}};
     const sent = (g) => read(Uint8Array.from(d.ccrEncodeGameReview(g)), request);
-    const sq = d.ccrSquare;
     // an invented game: a plain move, White castling short, a promotion to a knight and one to a queen
     const game = {white: {name: 'WhiteTester', elo: 1612, uuid: 'uuid-w'}, black: {name: 'BlackTester', elo: 987}, tier: 3, tcMs: 180000, reqUuid: 'req-1', gameId: 77, winner: 2, ts: 1700000000, ns: 5,
         moves: [{from: sq('e2'), to: sq('e4'), clockMs: 179000}, {from: sq('e1'), to: sq('g1'), castle: {rookFrom: sq('h1'), rookTo: sq('f1')}, clockMs: 178500}, {from: sq('b7'), to: sq('a8'), promo: 1}, {from: sq('h2'), to: sq('h1'), promo: 4, clockMs: 300}]};
     const got = sent(game), at = (tree, ...path) => path.reduce((x, f) => x.find(e => e[0] === f)[1], tree);
     const one = at(got, 1, 1, 1), meta = at(one, 3);
-    ok('CCR-FIELDS: squares count from a1 = 1 to h8 = 64, along the rank first', [sq('a1'), sq('b1'), sq('h1'), sq('a2'), sq('h8')].join() === '1,2,8,9,64');
     ok('CCR-FIELDS: a move carries from, to and its clock; a promotion its piece, castling the king and the rook',
        JSON.stringify(one.filter(e => e[0] === 2).map(e => e[1])) === JSON.stringify([
            [[1, [[1, 13], [2, 29]]], [2, [[2, 179000]]]],

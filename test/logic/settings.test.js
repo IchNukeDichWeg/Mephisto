@@ -1047,7 +1047,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
-    const body = ['TB_BASE', 'TB_DIRS', 'tbChosenDirs', 'groupDigits', 'fmtNum', 'tbParseIndex', 'tbBtn', 'downloadTablebases'].map(n => declSrc(gj, n)).join('\n');
+    const body = ['TB_BASE', 'TB_DIRS', 'tbChosenDirs', 'groupDigits', 'fmtNum', 'tbParseIndex', 'tbBtn', 'TB_WAITS', 'TB_STALL_MS', 'tbSleep', 'tbGet', 'downloadTablebases'].map(n => declSrc(gj, n)).join('\n');
     const asked = async (men, kind) => {
         const said = [], els = {tb_download_men: {value: men}, tb_download_kind: {value: kind}, tb_download: {}};
         const t = (k, d, v) => `[${k}] ` + d.replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? String(v[x]) : m));
