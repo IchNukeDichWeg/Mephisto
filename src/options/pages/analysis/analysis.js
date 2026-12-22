@@ -1444,7 +1444,9 @@ function wireDropClicks(host) {
         const at = hit(e);
         // an occupied square falls through to normal click handling
         if (!at || at.occupied) return;
-        playMove(null, at.sq, null, armedDrop);
+        // a drop that was played ends this click: the board's own handler would pick up the piece just dropped,
+        // and the next click, on the opponent's piece, was spent on letting it go
+        if (playMove(null, at.sq, null, armedDrop)) e.stopPropagation();
     }, true);
 }
 

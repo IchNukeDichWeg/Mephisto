@@ -3445,7 +3445,7 @@ globalThis.largeBoardTable = () => {
     const listeners = {};
     const host = {querySelector: () => null, getBoundingClientRect: () => ({left: 0, top: 0, width: 400, height: 400}),
                   addEventListener: (type, f, capture) => { listeners[type] = {f, capture}; }};
-    const at = (sq) => ({clientX: 25 + 50 * (sq.charCodeAt(0) - 97), clientY: 25 + 50 * (8 - Number(sq[1]))});
+    const at = (sq) => ({clientX: 25 + 50 * (sq.charCodeAt(0) - 97), clientY: 25 + 50 * (8 - Number(sq[1])), stopPropagation() {}});
     const played = [];
     const c = vm.createContext({host, played, occupied: new Set(['c1', 'e1', 'e8'])});
     vm.runInContext(`var flipped = false, positions = [{fen: 'zh'}], cursor = 0; const anVariant = () => 'crazyhouse';
@@ -3474,6 +3474,44 @@ globalThis.largeBoardTable = () => {
     ok('ANALYSIS-RARE-10: ...an armed knight clicked straight onto an empty square still drops (N@f3)',
        JSON.stringify(c.played) === '["n@f3"]', c.played);
     ok('ANALYSIS-RARE-10: ...both listeners run in the capture phase, ahead of the board\'s own', listeners.pointerdown?.capture === true && listeners.click?.capture === true);
+}
+// ---- a pocket piece dropped by a click is not picked up again by that same click (the real board and handler) ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const el = (tag) => ({tag, style: {}, classList: [], children: [], on: {}, className: '',
+        appendChild(x) { this.children.push(x); return x; }, addEventListener(t, f) { this.on[t] = f; }, remove() {}});
+    const host = el('div'); host.clientWidth = 400;
+    host.querySelector = () => null; host.getBoundingClientRect = () => ({left: 0, top: 0, width: 400, height: 400});
+    Object.defineProperty(host, 'innerHTML', {set() { host.children = []; }});
+    Object.defineProperty(host, 'firstChild', {get() { return host.children[0]; }});
+    const c = vm.createContext({console, Math, host, requestAnimationFrame() {}, window: {addEventListener() {}, removeEventListener() {}},
+        document: {createElement: el, body: el('body')}});
+    c.self = c;
+    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/panel-board.js', 'utf8'), c);
+    vm.runInContext(`let nodeSeq = 0, treeNode = null, positions = [], cursor = 0, match = null, flipped = false, board = null;
+        const anVariant = () => 'crazyhouse'; function renderMoves() {} function renderPockets() {}
+        ${decls(aj, 'newChess', 'mkNode', 'relinkLine', 'uciOfMove', 'playDrop', 'nodeExtras', 'playMove', 'legalTargets', 'armedDrop', 'armDrop', 'wireDropClicks')}
+        function go() { board.position(positions[cursor].fen); }
+        wireDropClicks(host);
+        board = self.MephistoBoard(host, {position: 'start', onMove: playMove, legalTargets});
+        treeNode = mkNode(newChess().fen(), 'w', null, null, null, {holdings: {w: 'n', b: ''}}); relinkLine(); go();`, c);
+    // a click as the browser runs it: the target is fixed at the press, the host's capture listener comes first
+    const click = (sq) => {
+        const f = 'abcdefgh'.indexOf(sq[0]), row = 8 - +sq[1], target = host.children[0].children[row].children[f];
+        let stopped = false;
+        const ev = {clientX: 25 + 50 * f, clientY: 25 + 50 * row, stopPropagation() { stopped = true; }};
+        host.on.click(ev);
+        if (!stopped) target.on.click(ev);
+    };
+    vm.runInContext(`armDrop('n')`, c);
+    click('f3');
+    const line = () => vm.runInContext(`positions.map(n => n.san).filter(Boolean).join(' ')`, c);
+    const dropped = line();
+    click('e7'); click('e5');
+    ok('after N@f3 the next two clicks play Black\'s e5 (the first one only let go of the dropped knight)',
+       dropped === 'N@f3' && line() === 'N@f3 e5', [dropped, line()]);
 }
 // ---- SHOT-ANALYSIS-14: mid-match the columns, the rating chart and the WDL line stop describing the analysis position ----
 (async () => {
