@@ -559,12 +559,15 @@ const EXPLORER_DB = {
 const explorerCache = new Map(); // `${db}|${fen}` -> response; the fallback poll rescrapes the same
 const EXPLORER_CACHE_MAX = 300;  // position constantly, so without this every rescan is a request
 
-// A genuinely new install only ('update' is a reload or upgrade): arm the calibration offer, and
-// follow the system theme (the theme migration reads "no theme" as an old Light install).
+// A genuinely new install only ('update' is a reload or upgrade): arm the calibration offer,
+// follow the system theme (the theme migration reads "no theme" as an old Light install), and start
+// in the browser's language when it ships. English is the default, so it is not stored.
 chrome.runtime.onInstalled.addListener((details) => {
   if (details.reason !== 'install') return;
   chrome.storage.local.set({calibrate_pending: 'true'}).catch(() => {});
   chrome.storage.local.set({theme: '"system"'}).catch(() => {});
+  const lang = MephistoI18n.pickLanguage(navigator.languages);
+  if (lang !== MephistoI18n.DEFAULT_LANG) chrome.storage.local.set({language: JSON.stringify(lang)}).catch(() => {});
 });
 
 // Update check against GitHub's newest release. Cached 12h in storage: the unauthenticated API allows

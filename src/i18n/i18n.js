@@ -24,6 +24,16 @@ const LANGUAGES = [
 const DEFAULT_LANG = 'en';
 const LANG_CODES = LANGUAGES.map(l => l.code);
 
+// The first of the browser's preferred languages (`navigator.languages`) that ships: 'de-CH' -> 'de'.
+// zh-TW gets the one Chinese that ships, which its reader follows more easily than English.
+function pickLanguage(langs) {
+    for (const l of langs || []) {
+        const code = String(l).toLowerCase().split(/[-_]/)[0];
+        if (LANG_CODES.includes(code)) return code;
+    }
+    return DEFAULT_LANG;
+}
+
 let strings = {};          // the active locale
 let fallback = {};         // English, always
 let current = DEFAULT_LANG;
@@ -262,7 +272,7 @@ function nodes(count) {
 }
 
 root.MephistoI18n = {
-    LANGUAGES, LANG_CODES, DEFAULT_LANG,
+    LANGUAGES, LANG_CODES, DEFAULT_LANG, pickLanguage,
     t, apply, use, setStrings, setFallback, fetchLocale, format, num, bytes,
     ERRORS, errText, errMsg, fail, nativeSetup, nativeUpdate, nodes,
     get lang() { return current; },

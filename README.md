@@ -662,7 +662,8 @@ Any other UCI engine that lists `trapdoor` under its `UCI_Variant` option works 
 ## Languages
 
 **Settings → Appearance → Language**, applied immediately without a reload. English, Deutsch, Español, Français,
-Português, Italiano, Nederlands, Polski, Türkçe, Русский, 中文, हिन्दी, 日本語, 한국어, each listed in its own language.
+Português, Italiano, Nederlands, Polski, Türkçe, Русский, 中文, हिन्दी, 日本語, 한국어, each listed in its own language. A new
+install starts in your browser's language if it is one of these, and in English if not.
 
 This is deliberately **not** Chrome's `chrome.i18n`, which follows the browser's UI locale with no way to override it.
 There is one flat JSON per language under `src/i18n/locales/`, with English underneath as the fallback. Every string on

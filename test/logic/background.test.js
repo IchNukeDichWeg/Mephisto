@@ -4104,3 +4104,28 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
     } catch (e) { fails++; console.log('FAIL CONTENT3-VIS-4 click path threw: ' + (e && e.stack || e)); }
     finally { clearInterval(keep); }
 })();
+
+// ---- a new install starts in the browser's language ----
+(() => {
+    const ok = (n, c, got) => { if (!c) fails++; console.log((c ? 'ok   ' : 'FAIL ') + n + (c ? '' : '  got ' + JSON.stringify(got))); };
+    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const at = bg.indexOf('chrome.runtime.onInstalled.addListener((details) => {');
+    const listener = bg.slice(at, bg.indexOf('\n});\n', at) + 5);
+    const run = (reason, languages) => {
+        const c = vm.createContext({console, navigator: {languages}, stored: {},
+            chrome: {runtime: {onInstalled: {addListener: (f) => { c.fire = f; }}},
+                     storage: {local: {set: (o) => { Object.assign(c.stored, o); return Promise.resolve(); }}}}});
+        vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
+        vm.runInContext(listener, c);
+        c.fire({reason});
+        return c.stored;
+    };
+    const lang = (languages) => run('install', languages).language;
+    ok('a new install with a Swiss German browser starts in German', lang(['de-CH', 'en']) === '"de"', lang(['de-CH', 'en']));
+    ok('...the first preferred language that ships wins', lang(['sv-SE', 'pt-BR', 'en']) === '"pt"', lang(['sv-SE', 'pt-BR', 'en']));
+    ok('...an English reader with German second stays in English', lang(['en-US', 'de']) === undefined, lang(['en-US', 'de']));
+    ok('...a language that does not ship, or none at all, stays English', lang(['sv-SE']) === undefined && lang([]) === undefined && lang(undefined) === undefined);
+    const upd = run('update', ['de-CH']);
+    ok('...and an update changes nothing', Object.keys(upd).length === 0, upd);
+    ok('...the theme and the calibration offer are still set', run('install', ['de']).theme === '"system"' && run('install', ['de']).calibrate_pending === 'true');
+})();
