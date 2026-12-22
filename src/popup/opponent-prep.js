@@ -16,6 +16,10 @@ let opp_prep_book = null;           // 'placement turn' -> {uci: count} from THE
 
 let opp_prep_failed = null;         // {who, at}: the last Opponent Prep lookup that failed
 
+// Standard chess only, as the Player Book: Atomic, Three-check, KotH and Antichess share the start position,
+// so their first moves were looked up in the opponent's standard games.
+function opp_prep_other_rules() { return !!popup.config.variant && popup.config.variant !== 'chess'; }
+
 function opp_prep_long_enough() { return popup.game_max_clock_s >= OPP_PREP_MIN_CLOCK_S; }
 
 // A new game is a new opponent: forget the last one's book (a failed lookup keeps cooling).
@@ -25,7 +29,7 @@ function reset_opponent_prep() {
 }
 
 function maybe_opponent_prep(name) {
-    if (!popup.config.opp_prep || !opp_prep_long_enough()) return;
+    if (!popup.config.opp_prep || opp_prep_other_rules() || !opp_prep_long_enough()) return;
     if (!/^[\w.-]{2,30}$/.test(name) || name === opp_prep_for) return;
     if (lookup_cooling(opp_prep_failed, name)) return;   // failed under LOOKUP_RETRY_MS ago
     opp_prep_for = name;
@@ -53,7 +57,7 @@ function build_opp_prep_book(name, games) {
 
 // The readout line. Only on THEIR turn: prep is about what they are about to do.
 function opp_prep_label() {
-    if (!popup.config.opp_prep || !opp_prep_book || !popup.last_eval.fen) return '';
+    if (!popup.config.opp_prep || opp_prep_other_rules() || !opp_prep_book || !popup.last_eval.fen) return '';
     const [placement, turn] = popup.last_eval.fen.split(' ');
     if (((turn === 'w') ? 'white' : 'black') === our_side()) return '';
     const at = opp_prep_book.get(`${placement} ${turn}`);

@@ -25,7 +25,7 @@ const SESSION_BLOCK = ['SESSION_KEY', 'SESSION_OPEN_MAX', 'session_day', 'sessio
 const PREP_TO_PLAYER_BOOK = [
     'OPP_PREP_MIN_CLOCK_S', 'OPP_PREP_MAX_PLY', 'opp_prep_for',
     'opp_prep_book', 'LOOKUP_RETRY_MS', 'opp_prep_failed', 'lookup_cooling',
-    'opp_prep_long_enough', 'reset_opponent_prep', 'maybe_opponent_prep', 'build_moves_book', 'build_opp_prep_book',
+    'opp_prep_other_rules', 'opp_prep_long_enough', 'reset_opponent_prep', 'maybe_opponent_prep', 'build_moves_book', 'build_opp_prep_book',
     'opp_prep_label', 'SESSION_KEY', 'SESSION_OPEN_MAX', 'session_day', 'session_fresh',
     'session_game_id', 'session_fold', 'session', 'session_my_game', 'session_restore',
     'session_save', 'session_note_move', 'session_note_game', 'session_live_accuracy',
@@ -3667,7 +3667,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
         build_opp_prep_book: (n) => prep.built.push(n), update_best_move: () => {}});
     try {
         vm.runInContext(declsOf(psrc, ['OPP_PREP_MIN_CLOCK_S', 'OPP_PREP_MAX_PLY', 'opp_prep_for', 'opp_prep_book',
-            'LOOKUP_RETRY_MS', 'opp_prep_failed', 'lookup_cooling', 'opp_prep_long_enough', 'maybe_opponent_prep']), prep);
+            'LOOKUP_RETRY_MS', 'opp_prep_failed', 'lookup_cooling', 'opp_prep_other_rules', 'opp_prep_long_enough', 'maybe_opponent_prep']), prep);
     } catch (e) { console.log('opp prep slice threw: ' + e.message); }
     const ask = (n) => vm.runInContext(`maybe_opponent_prep(${JSON.stringify(n)})`, prep);
     prep.answers = [{error: 'lichess cooling down'}, {games: [{white: 'Bob'}]}, {games: []}];
@@ -3724,7 +3724,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
         build_opp_prep_book() {}, build_moves_book: () => ({book: new Map(), used: 1}), update_best_move() {}});
     try {
         vm.runInContext(declsOf(psrc, ['OPP_PREP_MIN_CLOCK_S', 'OPP_PREP_MAX_PLY', 'opp_prep_for', 'opp_prep_book',
-            'LOOKUP_RETRY_MS', 'opp_prep_failed', 'lookup_cooling', 'opp_prep_long_enough', 'maybe_opponent_prep',
+            'LOOKUP_RETRY_MS', 'opp_prep_failed', 'lookup_cooling', 'opp_prep_other_rules', 'opp_prep_long_enough', 'maybe_opponent_prep',
             'PLAYER_BOOK_MAX_PLY', 'PLAYER_BOOK_MIN', 'player_book', 'player_book_for', 'player_book_games', 'player_book_failed',
             'PLAYER_BOOK_USER_RE', 'parse_player_book_user', 'PLAYER_BOOK_TTL_MS', 'PLAYER_BOOK_CACHE_KEY', 'PLAYER_BOOK_CACHE_MAX',
             'player_book_cache_read', 'player_book_cache_write', 'reset_player_book', 'player_book_status', 'maybe_player_book']), p);
@@ -4575,6 +4575,18 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('PLAYA-3: the Player Book plays its move in standard chess', at('chess') === 'e2e4' && at(undefined) === 'e2e4', [at('chess'), at(undefined)]);
     ok('...and nothing in Atomic, Three-check, King of the Hill, Antichess or Chess960, whose first positions share the key',
        ['atomic', '3check', 'kingofthehill', 'antichess', 'fischerandom'].every(v => at(v) === null));
+    // Opponent Prep reads the same kind of book, on their turn
+    const AFTER_E4 = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b';
+    const prep = (variant) => {
+        c.config = {opp_prep: true, variant}; c.last_eval = {fen: AFTER_E4 + ' KQkq - 0 1'}; c.game_max_clock_s = 600; c.asked = 0;
+        c.i18n = (k, d, v) => `${v.move} ${v.n}x`; c.chrome.runtime.sendMessage = () => { c.asked++; };
+        const label = vm.runInContext(`opp_prep_for = 'them'; opp_prep_book = new Map([[${JSON.stringify(AFTER_E4)}, {e7e5: 2}]]); opp_prep_label()`, c);
+        vm.runInContext(`opp_prep_for = ''; maybe_opponent_prep('them')`, c);
+        return `${label}|${c.asked}`;
+    };
+    ok('BUG-11 (3.1.347): Opponent Prep looks up and shows their games in standard chess', prep('chess') === 'e7e5 2x|1' && prep(undefined) === 'e7e5 2x|1', [prep('chess'), prep(undefined)]);
+    ok('BUG-11 (3.1.347): ...and in a variant shows nothing and downloads nothing',
+       ['atomic', '3check', 'kingofthehill', 'antichess', 'fischerandom'].every(v => prep(v) === '|0'), prep('atomic'));
 
     // the worker side: which archive games reach the book
     const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
