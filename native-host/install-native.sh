@@ -135,7 +135,16 @@ if [ "$browsers" -eq 0 ]; then
 fi
 mkdir -p "$RUNTIME_DIR/engines"
 
-pin_shebang() { local f="$1" tmp; tmp="$(mktemp)"; { printf '#!%s\n' "$PYBIN"; tail -n +2 "$f"; } > "$tmp"; cat "$tmp" > "$f"; rm -f "$tmp"; }
+# The kernel cuts a shebang at the first space, so a python under "My Projects/venv" gave hosts that could
+# not start. Such a path goes through /bin/sh instead, with the two lines pip writes for the same case:
+# sh reads them as `exec python host args`, Python as a string.
+shebang() { # $1 = absolute python path; prints the first line(s) of a host script pinned to it
+  case "$1" in
+    *[[:space:]]*) printf "#!/bin/sh\n'''exec' \"%s\" \"\$0\" \"\$@\"\n' '''\n" "$(printf '%s' "$1" | sed 's/[\\"$`]/\\&/g')" ;;
+    *) printf '#!%s\n' "$1" ;;
+  esac
+}
+pin_shebang() { local f="$1" tmp; tmp="$(mktemp)"; { shebang "$PYBIN"; tail -n +2 "$f"; } > "$tmp"; cat "$tmp" > "$f"; rm -f "$tmp"; }
 
 # Merges, never replaces: an unpacked id comes from the folder path, so the same extension loaded
 # from two folders (or an unpacked copy beside a store build) has two ids, and a run for the second
@@ -251,7 +260,7 @@ if [ -f "$TETRARCH_DIR/uci.py" ]; then
   # sys.executable, not `command -v`: a pyenv shim is a script and cannot be a shebang interpreter.
   TT_PY="$("${PYBIN_ANY:-$PYBIN}" -c 'import sys; print(sys.executable)' 2>/dev/null || true)"
   [ -n "$TT_PY" ] && [ -x "$TT_PY" ] || TT_PY="${PYBIN_ANY:-$PYBIN}"
-  { printf '#!%s\n' "$TT_PY"; tail -n +2 "$TT_HOST"; } > "$TT_HOST.tmp"
+  { shebang "$TT_PY"; tail -n +2 "$TT_HOST"; } > "$TT_HOST.tmp"
   mv "$TT_HOST.tmp" "$TT_HOST"; chmod +x "$TT_HOST"
   printf '%s\n' "$TETRARCH_DIR" > "$RUNTIME_DIR/tetrarch-path"
   TT_MANIFEST="$(sed -e "s|__HOST_PATH__|$TT_HOST|" -e "s|__EXTENSION_ID__|$EXT_ID|" \

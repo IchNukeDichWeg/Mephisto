@@ -328,6 +328,41 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
            head && head === inner && head === rd, [head, inner, rd]);
     }
 }
+// ---- audit 3.1.347 GAP-23: a host pinned to a python under a folder with a space can start ----
+// (the installer's own functions and its Tetrarch lines, run by the stock bash in a temporary folder; the installer itself is not run)
+{
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const p = ROOT + '/native-host/install-native.sh', os = require('os'), path = require('path');
+    const run = (cmd, args, env) => require('child_process').spawnSync(cmd, args, {encoding: 'utf8', timeout: 30000, env: {...process.env, ...env}});
+    const real = process.platform === 'win32' ? '' : (run('python3', ['-c', 'import sys; print(sys.executable)']).stdout || '').trim();
+    if (!fs.existsSync(p) || !real) console.log('ok   GAP-23: skipped (no install-native.sh or no python3 here)');
+    else {
+        const sh = fs.readFileSync(p, 'utf8');
+        const fns = (sh.match(/^shebang\(\) \{[\s\S]*?^\}\n/m) || [''])[0] + sh.match(/^pin_shebang\(\) .*\n/m)[0];
+        const tt = sh.slice(sh.indexOf('  TT_PY="$('), sh.indexOf("  printf '%s\\n' \"$TETRARCH_DIR\""));
+        const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'mephisto-shebang-')));
+        const body = "import json, sys\nprint(json.dumps([sys.executable, sys.argv]))\n";
+        try {
+            for (const dir of ['plain', 'My Projects', 'a "b" $HOME `c']) {
+                const bin = path.join(tmp, dir), py = path.join(bin, 'bin/python3');
+                // a virtual environment, not a link: a framework python reports the path behind a link as its own
+                const venv = run(real, ['-m', 'venv', '--without-pip', bin]);
+                if (!fs.existsSync(py)) { console.log(`ok   GAP-23: "${dir}" skipped (python3 makes no virtual environment here: ${String(venv.stderr).slice(-80)})`); continue; }
+                for (const [what, script] of [['pin_shebang', 'pin_shebang "$TT_HOST"; chmod +x "$TT_HOST"'], ['the Tetrarch lines', tt]]) {
+                    const host = path.join(bin, 'x host.py');
+                    fs.writeFileSync(host, '#!/usr/bin/env python3\n' + body);
+                    const r = run('/bin/bash', ['-c', 'set -euo pipefail\n' + fns + script], {HOME: tmp, PYBIN: py, PYBIN_ANY: py, TT_HOST: host});
+                    if (dir === 'plain') ok(`GAP-23: ${what}: a path with no space keeps its one-line shebang, byte for byte`,
+                        fs.readFileSync(host, 'utf8') === `#!${py}\n` + body, r.stderr || fs.readFileSync(host, 'utf8'));
+                    const s = run(host, ['chrome-extension://x/', 'two words']);
+                    let out = null; try { out = JSON.parse(s.stdout); } catch (e) { /* did not start */ }
+                    ok(`GAP-23: ${what}: a host pinned to a python in "${dir}" starts under it, with its own path and arguments`,
+                       JSON.stringify(out) === JSON.stringify([py, [host, 'chrome-extension://x/', 'two words']]), [r.stderr, s.error?.code, s.stderr, out]);
+                }
+            }
+        } finally { fs.rmSync(tmp, {recursive: true, force: true}); }
+    }
+}
 // ---- audit 3.1.330 follow-up L30: the native host's tbprobe answers a WDL-only folder's verdict instead of "missing table" ----
 // (runs the host's own do_tbprobe over a stand-in KRvK set: WDL present, every DTZ lookup missing, as python-chess raises it)
 (async () => {
