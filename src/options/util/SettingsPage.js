@@ -22,6 +22,7 @@ export class SettingsPage {
     // not wire anything, so every listener is added after the awaits.
     async onInit(isCurrent = () => true) {
         this.formElements = [];   // require.js caches the page object: one instance per visit
+        this.handDrawn = [];      // see changedRows
 
         // reading before the cache is ready gave stale values, which the next change wrote back
         await MephistoConfig.ready;
@@ -117,6 +118,29 @@ export class SettingsPage {
         }
     }
 
+    // Names of things the user supplied (a token, a folder): Restore Defaults keeps them, and they get no Reset.
+    get supplied() { return []; }
+
+    // THE ROWS THAT DIFFER FROM THEIR DEFAULTS, each with what puts it back (null: nothing here does). A row
+    // of one select over several settings puts all of them back. `handDrawn` holds a function per control that
+    // is no FormElement, answering [{el, reset}] for what it changed. A FormElement's `inert()` says that its
+    // value does nothing now (the number kept behind a stepper on Off): not a change.
+    changedRows(ROWS) {
+        const rows = new Map();
+        const add = (el, reset) => {
+            const row = el?.closest(ROWS);
+            if (row) rows.set(row, reset ? [...(rows.get(row) || []), reset] : rows.get(row) || null);
+        };
+        for (const f of this.formElements) {
+            const stored = f.missing || f.inert?.() ? null : MephistoConfig.get(f.name);
+            let value = f.default;
+            if (stored) try { value = JSON.parse(stored); } catch { /* unreadable shows the default */ }
+            if (JSON.stringify(value) !== JSON.stringify(f.default)) add(f.elem, this.supplied.includes(f.name) ? null : () => f.setValue(f.default));
+        }
+        for (const changed of this.handDrawn) for (const {el, reset} of changed()) add(el, reset);
+        return rows;
+    }
+
     // A SEARCH BOX OVER THE ROWS. A row matches on its label AND its tooltip; a section whose heading
     // matches keeps all its rows. Sections with no surviving row fold away, and so do their entries in
     // the side contents (#toc); a search with no hit at all says so (#settings_filter_none).
@@ -126,10 +150,46 @@ export class SettingsPage {
         // the words a person reads: an icon ligature's text ("info") is left out
         const words = (el) => [...el.childNodes].map(n => n.nodeType === 3 ? n.nodeValue
             : (n.nodeType === 1 && !n.classList.contains('material-icons')) ? words(n) : '').join('');
-        const ROWS = '.set-row, .set-key';
+        // one setting each; .set-mix is the Humanize table, a row as a whole
+        const ROWS = '.set-row, .set-key, .set-mix';
         let mo = null;
+        // "Changed only": the rows that differ from their defaults, with a Reset each. A row put back stays in
+        // view until the switch goes off, so the page does not move under the pointer.
+        const only = document.getElementById('settings_changed');
+        const kept = new Set(), resetButtons = new Map();
+        const keyOf = r => r.dataset.keep || r;   // a row its page draws again (a hotkey) goes by name
+        const isOnly = () => only?.getAttribute('aria-pressed') === 'true';
+        const seen = r => !r.classList.contains('filter-hidden') && offered(r);
+        const offered = r => !r.closest?.('.hidden') && r.style?.display !== 'none';   // another setting hides it: it does nothing now
+        const markChanged = () => {
+            if (!only) return;
+            const rows = this.changedRows(ROWS);
+            only.textContent = MephistoI18n.t('set.changed_only', 'Changed only ({n})', {n: [...rows.keys()].filter(offered).length});
+            if (!isOnly()) { rows.clear(); kept.clear(); }
+            // a button that stays keeps its element, and so the keyboard focus on it
+            for (const [row, b] of resetButtons) if (!rows.get(row)) { b.remove(); resetButtons.delete(row); }
+            for (const [row, resets] of rows) {
+                kept.add(keyOf(row));
+                if (!resets) continue;
+                let b = resetButtons.get(row);
+                if (!b) {
+                    b = document.createElement('button');
+                    b.type = 'button';
+                    b.className = 'set-btn set-reset';
+                    b.textContent = MephistoI18n.t('set.reset_one', 'Reset');
+                    b.addEventListener('click', () => {   // the click then bubbles to `changed` below
+                        const all = [...resetButtons].filter(([r]) => seen(r)).map(([, x]) => x), next = all[all.indexOf(b) + 1] || only;
+                        b._resets.forEach(f => f());
+                        next.focus({preventScroll: true});
+                    });
+                    resetButtons.set(row, b);
+                    (row.querySelector('.set-mix-reset') || row).appendChild(b);
+                }
+                b._resets = resets;
+            }
+        };
         const apply = () => {
-            const q = box.value.trim().toLowerCase();
+            const q = box.value.trim().toLowerCase(), changedOnly = isOnly(), active = !!q || changedOnly;
             const headHit = new Set();
             if (q) for (const sec of document.querySelectorAll('.set-sec')) {
                 const h = sec.querySelector('.set-h');
@@ -140,34 +200,36 @@ export class SettingsPage {
                 const hay = (words(row) + ' ' +
                     [...row.querySelectorAll('[data-tooltip]')].map(el => el.getAttribute('data-tooltip')).join(' '))
                     .toLowerCase();
-                row.classList.toggle('filter-hidden', !!q && !hay.includes(q) && !headHit.has(row.closest('.set-sec')));
+                row.classList.toggle('filter-hidden', (!!q && !hay.includes(q) && !headHit.has(row.closest('.set-sec')))
+                    || (changedOnly && !kept.has(keyOf(row))));
             }
             // A block another setting keeps hidden (Appearance's custom arrow colours, shown only under
             // Palette = Custom) answers through that setting's row and a hint: its own rows cannot be seen,
             // and "threat" found nothing on a page that has a Threat colour.
             for (const block of document.querySelectorAll('[data-filter-via]')) {
-                const hit = !!q && block.classList.contains('hidden')
+                const hit = !!q && !changedOnly && block.classList.contains('hidden')
                     && [...block.querySelectorAll(ROWS)].some(r => !r.classList.contains('filter-hidden'));
                 if (hit) document.getElementById(block.getAttribute('data-filter-via'))?.classList.toggle('filter-hidden', false);
                 const hint = document.getElementById(block.getAttribute('data-filter-hint'));
                 if (hint) hint.hidden = !hit;
             }
             // a match only counts where it can be seen, or a hidden row holds its section open bare
-            const seen = r => !r.classList.contains('filter-hidden') && !r.closest?.('.hidden') && r.style?.display !== 'none';
             for (const adv of document.querySelectorAll('.set-adv')) {
-                const hit = !!q && [...adv.querySelectorAll(ROWS)].some(seen);
+                const hit = active && [...adv.querySelectorAll(ROWS)].some(seen);
                 adv.classList.toggle('set-adv-match', hit);
-                adv.classList.toggle('filter-hidden', !!q && !hit);
+                adv.classList.toggle('filter-hidden', active && !hit);
                 adv._render?.();
             }
             // one that never held rows is left alone
             for (const sec of document.querySelectorAll('.set-sec')) {
                 const rows = [...sec.querySelectorAll(ROWS)];
-                if (rows.length) sec.classList.toggle('filter-hidden', !!q && !rows.some(seen));
+                if (rows.length) sec.classList.toggle('filter-hidden', active && !rows.some(seen));
             }
             // a miss left the box over a blank page, and the contents linked to the folded sections
             const none = document.getElementById('settings_filter_none');
-            if (none) none.hidden = !q || [...document.querySelectorAll(ROWS)].some(r => seen(r) && !r.closest?.('.filter-hidden'));
+            if (none && only) none.textContent = q || !changedOnly ? MephistoI18n.t('set.filter_none', 'No setting on this page matches this search.')
+                : MephistoI18n.t('set.changed_none', 'Every setting shown on this page is at its default.');
+            if (none) none.hidden = !active || [...document.querySelectorAll(ROWS)].some(r => seen(r) && !r.closest?.('.filter-hidden'));
             for (const a of document.getElementById('toc')?.querySelectorAll?.('a[href^="#"]') || []) {
                 const sec = document.getElementById(a.getAttribute('href').slice(1));
                 (a.closest('li') || a).classList.toggle('filter-hidden', !!sec?.classList.contains('filter-hidden'));
@@ -175,12 +237,22 @@ export class SettingsPage {
             mo?.takeRecords(); // the folds just written are this filter's own, not the page's
         };
         box.addEventListener('input', apply);
+        const changed = () => { markChanged(); if (isOnly()) apply(); };
+        only?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            only.setAttribute('aria-pressed', String(!isOnly()));
+            markChanged();
+            apply();
+        });
+        // whatever a person does to a control ends in one of these, after its own handlers ran
+        for (const type of ['input', 'change', 'click', 'keyup']) if (only) box.closest('.big-section')?.addEventListener(type, (e) => { if (e.target !== box) changed(); });
+        this.refreshChanged = changed;
         // The folds are a snapshot: a row the page later un-hides re-runs the filter while it is in use.
         // The observer outlives a route change, so a box that left the page disconnects it.
         if (typeof MutationObserver === 'function') {
             mo = new MutationObserver((records) => {
                 if (box.isConnected === false) { mo.disconnect(); return; }
-                if (!box.value.trim()) return;
+                if (!box.value.trim() && !isOnly()) return;
                 if (records.some(r => r.target.matches?.(ROWS) || r.target.querySelector?.(ROWS))) apply();
             });
             mo.observe(document.getElementById('content') || document.body,
@@ -210,6 +282,7 @@ export class SettingsPage {
         } finally {
             this.populating = false;
         }
+        this.refreshChanged?.();
     }
 
     // The ONE place a form value becomes the stored JSON string (invalid JSON throws in the panel at

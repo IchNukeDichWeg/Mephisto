@@ -24,6 +24,8 @@ class El {
     set innerHTML(v) { this.html = String(v); this.children = []; parseInto(this, this.html, this.page); }
     get className() { return [...this.classes].join(' '); }
     set className(v) { this.classes.clear(); String(v).split(/\s+/).filter(Boolean).forEach(c => this.classes.add(c)); }
+    get nodeType() { return 1; }
+    get childNodes() { return [{nodeType: 3, nodeValue: String(this.textContent)}, ...this.children]; }
     get firstChild() { return this.children[0] || null; }
     get selectedOptions() { return this.options.filter(o => o.value === this.value); }
     // a node has one parent: adding it somewhere takes it out of where it was, as in the DOM
@@ -52,6 +54,7 @@ class El {
     scoped(q) { const m = q.match(/^:scope\s*>\s*(.+)$/); return m ? this.children.filter(c => c instanceof El && this.page.match(m[1])(c)) : this.descendants().filter(this.page.match(q)); }
     querySelector(q) { return this.scoped(q)[0] ?? null; }
     querySelectorAll(q) { return this.scoped(q); }
+    contains(o) { return o === this || this.descendants().includes(o); }
     closest(q) { const m = this.page.match(q); for (let e = this; e instanceof El; e = e.parentElement) if (m(e)) return e; return null; }
     focus() {} blur() {} click() { this.dispatchEvent({type: 'click'}); } select() {} scrollIntoView() {} showModal() {} close() {}
 }

@@ -7764,6 +7764,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const bind = cut(gj, '    bindViewSelect(viewId, elems, read, write, onShow) {', '\n    }\n');
     const reg = cut(sp, '    serializeValue(formElement) {', '\n    }\n') + ',\n' + cut(sp, '    registerFormElement(name, description, type, defaultValue) {', '\n    }\n');
     const wiring = cut(gj, '    bindHumanizeModel(humanize_match, humanize_target) {', '\n    }\n');
+    const show = cut(gj, 'function showInSelect(sel) {', '\n}\n');
     const mk = (props) => { const ls = {}; return Object.assign({min: '', max: '', step: '', value: '',
         addEventListener(t, f) { (ls[t] = ls[t] || []).push(f); }, dispatchEvent(ev) { (ls[ev.type] || []).forEach(f => f(ev)); }}, props); };
     const run = () => {
@@ -7777,7 +7778,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const c = vm.createContext({document, console, Number, String, JSON, Math,
             Event: class { constructor(t) { this.type = t; } },
             MephistoConfig: {set: (k, v) => stored.push([k, v])}});
-        vm.runInContext(`${fsrc}\nvar page = {populating: false, formElements: [], ${reg}, ${bind}, ${wiring}};
+        vm.runInContext(`${fsrc}\n${show}\nvar page = {populating: false, formElements: [], ${reg}, ${bind}, ${wiring}};
             (function () { const humanize_target = this.registerFormElement('humanize_target_acc', 'T:', 'input', 0);
               const humanize_match = this.registerFormElement('humanize_match', 'M:', 'checkbox', true);
               this.bindHumanizeModel(humanize_match, humanize_target); }).call(page);`, c);

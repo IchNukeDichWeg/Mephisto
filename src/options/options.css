@@ -705,7 +705,12 @@ textarea.drop-ready { border-color: var(--mp-on) !important; box-shadow: 0 0 0 2
 html.dark .limit-warn { color: #d8a628; }
 
 /* the settings filter, its glyph inside the box */
-.set-filter { position: relative; margin: 20px 0 18px; max-width: 420px; }
+.set-filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 20px 0 18px; }
+.set-filter { position: relative; flex: 1 1 220px; max-width: 420px; }
+.set-filter-bar .set-btn { flex: none; }
+#settings_changed[aria-pressed="true"] { border-color: var(--mp-on); color: var(--mp-on); }
+.set-reset { flex: none; }
+@media (max-width: 600px) { .set-row:has(> .set-reset) { flex-wrap: wrap; justify-content: flex-end; row-gap: 6px; } }
 .set-filter .material-icons {
     position: absolute;
     left: 8px;

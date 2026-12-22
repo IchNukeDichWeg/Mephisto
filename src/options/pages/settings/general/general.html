@@ -2,11 +2,15 @@
     <div class="col s12 m9 xl9">
         <div id="form_container" class="big-section">
 
-            <div class="set-filter">
-                <i class="material-icons">search</i>
-                <input id="settings_filter" class="browser-default" type="search" data-i18n-ph="set.filter_ph"
-                       placeholder="Search these settings…" data-i18n-aria="set.filter_ph" aria-label="Search these settings…"
-                       spellcheck="false" autocomplete="off">
+            <div class="set-filter-bar">
+                <div class="set-filter">
+                    <i class="material-icons">search</i>
+                    <input id="settings_filter" class="browser-default" type="search" data-i18n-ph="set.filter_ph"
+                           placeholder="Search these settings…" data-i18n-aria="set.filter_ph" aria-label="Search these settings…"
+                           spellcheck="false" autocomplete="off">
+                </div>
+                <button id="settings_changed" type="button" class="set-btn" aria-pressed="false" data-i18n-title="set.tip.changed_only"
+                        title="Shows only the settings that differ from their defaults, each with a Reset.">Changed only</button>
             </div>
             <p id="settings_filter_none" class="set-note" hidden data-i18n="set.filter_none">No setting on this page matches this search.</p>
             <section id="engine" class="set-sec scrollspy">
@@ -1757,7 +1761,7 @@
                             <tr class="set-mix-total">
                                 <td data-i18n="set.total">Total</td>
                                 <td id="humanize_mix_total"></td>
-                                <td></td>
+                                <td class="set-mix-reset"></td>
                                 <td class="set-readout" id="humanize_mix_summary"></td>
                             </tr>
                         </tbody>

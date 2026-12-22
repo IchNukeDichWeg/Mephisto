@@ -38,6 +38,12 @@ function storedNumber(key, fallback) {
 function follow(elems, fn) { for (const e of elems) e.registerChangeListener(fn); fn(); }
 const $ = (id) => document.getElementById(id);
 const hideRow = (id, hide) => $(id)?.classList.toggle('hidden', hide);
+// Materialize's own text input over a select set by code (as in FormElement.setValue)
+function showInSelect(sel) {
+    const wrap = sel.parentElement;
+    const shown = wrap?.classList.contains('select-wrapper') ? wrap.querySelector('input.select-dropdown') : null;
+    if (shown) shown.value = sel.selectedOptions[0]?.innerText || '';
+}
 const showRow = (id, on) => { if ($(id)) $(id).style.display = on ? '' : 'none'; };
 
 // A visible count, grouped like the panel's NPS readout (popup.js group_digits): 3456789 -> "3'456'789".
@@ -493,6 +499,8 @@ class GeneralSettings extends SettingsPage {
             {off: [false, false], panel: [true, false], board: [false, true], both: [true, true]});
         this.registerFormElement('streamer_alert', 'Opponent Streaming Notice:', 'checkbox', false);
         const search_mode_select = this.registerFormElement('search_mode', 'Search Budget:', 'select', 'time');
+        // the engine chose Depth there, not the user
+        search_mode_select.inert = () => MephistoConfig.DEPTH_ONLY_ENGINES.includes(document.getElementById('engine_select')?.value);
         this.initAnalysisLimit();
         this.registerFormElement('compute_time', 'Search Time (ms):', 'input', 300);
         this.registerFormElement('compute_depth', 'Search Depth:', 'input', 16);
@@ -517,6 +525,7 @@ class GeneralSettings extends SettingsPage {
         // Playing with a Net: Off / Quiet / Live over the switch and its mode (kept while off)
         const safety_net = this.registerFormElement('safety_net', 'Playing with a Net:', 'checkbox', false);
         const safety_net_mode = this.registerFormElement('safety_net_mode', 'Net Mode:', 'select', 'quiet');
+        safety_net_mode.inert = () => !safety_net.getValue();
         this.registerFormElement('safety_net_drop', 'Net Tolerance (win% drop):', 'input', 10);
         this.bindViewSelect('safety_net_view', [safety_net, safety_net_mode],
             () => (!safety_net.getValue() ? 'off' : safety_net_mode.getValue() === 'live' ? 'live' : 'quiet'),
@@ -812,6 +821,11 @@ class GeneralSettings extends SettingsPage {
             paint();
             if (had) host.querySelector(`[data-k="${k}"]`)?.focus();
         });
+        this.handDrawn.push(() => shown.length === ORDER.length ? [] : [{el: host, reset: () => {
+            shown = ORDER.slice();
+            MephistoConfig.set('live_classify_which', JSON.stringify(shown));
+            paint();
+        }}]);
         const syncRow = () => { row.style.display = (toggle?.checked || onBoard?.checked) ? '' : 'none'; };
         toggle?.addEventListener('change', syncRow);
         onBoard?.addEventListener('change', syncRow);
@@ -902,6 +916,7 @@ class GeneralSettings extends SettingsPage {
     // with no option of its own shows the first option with the same `a` (an inert `b` reads Off).
     bindPairSelect(viewId, a, b, values) {
         const keys = Object.keys(values);
+        b.inert = () => !keys.some(k => values[k][0] === a.getValue() && values[k][1] === b.getValue());
         this.bindViewSelect(viewId, [a, b],
             () => keys.find(k => values[k][0] === a.getValue() && values[k][1] === b.getValue())
                 ?? keys.find(k => values[k][0] === a.getValue()),
@@ -925,10 +940,7 @@ class GeneralSettings extends SettingsPage {
             const want = read() ?? sel.value;
             if (sel.value !== want) {
                 sel.value = want;
-                // Materialize's own input over the select (as in FormElement.setValue)
-                const wrap = sel.parentElement;
-                const shown = wrap?.classList.contains('select-wrapper') ? wrap.querySelector('input.select-dropdown') : null;
-                if (shown) shown.value = sel.selectedOptions[0]?.innerText || '';
+                showInSelect(sel);
             }
             onShow?.(want);
         };
@@ -943,6 +955,7 @@ class GeneralSettings extends SettingsPage {
     bindOffStepper(toggle, number, viewId) {
         const view = document.getElementById(viewId);
         if (!view || toggle.missing || number.missing) return;
+        number.inert = () => !toggle.getValue();
         const unit = view.closest('.set-ctl')?.querySelector('.set-unit');
         const lo = Number(number.elem.min) || 1;
         const hi = number.elem.max !== '' ? Number(number.elem.max) : Infinity;
@@ -1161,6 +1174,7 @@ class GeneralSettings extends SettingsPage {
             for (const action of ORDER) {
                 const row = document.createElement('div');
                 row.className = 'set-key';
+                row.dataset.keep = 'hotkey:' + action;
                 const label = document.createElement('span');
                 label.textContent = LABELS[action];
                 const btn = smallBtn((capturing === action) ? t('set.hk_press', 'press a key…') : pretty(bindings[action]),
@@ -1228,6 +1242,11 @@ class GeneralSettings extends SettingsPage {
                 {n: cleared}) : '');
             render();
         });
+        // no Reset per key: a default another key took meanwhile would clash (Reset Hotkeys to Defaults sorts that out)
+        this.handDrawn.push(() => [
+            ...[...container.children].filter((row, i) => bindings[ORDER[i]] !== MephistoConfig.canonHotkey(MephistoConfig.HOTKEY_DEFAULTS[ORDER[i]])
+                || customs[MephistoConfig.HOTKEY_CUSTOM.indexOf(ORDER[i])]?.setting),
+            ...(macroBox?.children || [])].map(el => ({el, reset: null})));
         // called by pullConfigValues: a stale editor state would be saved back over an Import
         this.refreshHotkeys = () => {
             bindings = MephistoConfig.hotkeys();
@@ -1237,7 +1256,7 @@ class GeneralSettings extends SettingsPage {
             render();
         };
         // later: settings registered after initHotkeys() belong in the custom pickers too
-        queueMicrotask(render);
+        queueMicrotask(() => { render(); this.refreshChanged?.(); });
     }
 
     pullConfigValues() {
@@ -1245,10 +1264,12 @@ class GeneralSettings extends SettingsPage {
         this.refreshHotkeys?.();
     }
 
+    // the token and the folder are not defaults: Import keeps both too
+    get supplied() { return ['lichess_token', 'tb_path']; }
+
     // Restore Defaults also clears what the page draws by hand, then reloads to redraw it all
     onResetConfigValues() {
-        // the token and the folder are not defaults: Import keeps both too
-        this.clearConfigValues(['lichess_token', 'tb_path']);
+        this.clearConfigValues(this.supplied);
         for (const k of ['humanize_top', 'humanize_second', 'humanize_third', 'humanize_fourth', 'humanize_inaccuracy',
             'humanize_mistake', 'humanize_blunder', 'humanize_cp_second', 'humanize_cp_third', 'humanize_cp_fourth',
             'humanize_cp_inaccuracy', 'humanize_cp_mistake', 'humanize_cp_blunder',
@@ -1275,8 +1296,14 @@ class GeneralSettings extends SettingsPage {
         chrome.storage.local.get('ui_mode', ({ui_mode}) => {
             sel.value = ui_mode || 'floating';
             try { M.FormSelect.init(sel); } catch (e) { /* a browser-default select needs nothing */ }
+            this.refreshChanged?.();
         });
         sel.addEventListener('change', () => chrome.storage.local.set({ui_mode: sel.value}));
+        this.handDrawn.push(() => sel.value === 'floating' ? [] : [{el: sel, reset: () => {
+            sel.value = 'floating';
+            showInSelect(sel);
+            sel.dispatchEvent(new Event('change'));
+        }}]);
     }
 
     // Humanize move mix: seven number fields, NOT FormElements. No auto-rescaling: the Total shows what
@@ -1305,6 +1332,7 @@ class GeneralSettings extends SettingsPage {
             set(r, storedNumber(r.key, r.dflt), false); // opening the page writes nothing
             r.num.addEventListener('change', () => set(r, r.num.value));
         });
+        this.handDrawn.push(() => rows.filter(r => +r.num.value !== r.dflt).map(r => ({el: r.num, reset: () => set(r, r.dflt)})));
     }
 
     // The whole mix's accuracy, weighted by share and normalized by the ACTUAL sum, not 100: the popup
@@ -1352,6 +1380,7 @@ class GeneralSettings extends SettingsPage {
             set(r, storedNumber(r.key, r.dflt), false);
             r.num.addEventListener('change', () => set(r, r.num.value));
         });
+        this.handDrawn.push(() => rows.filter(r => +r.num.value !== r.dflt).map(r => ({el: r.num, reset: () => set(r, r.dflt)})));
         // the top move gives up nothing, but reads in the same "acc · drop" form as the rows under it
         const top = document.getElementById('humanize_top_readout');
         if (top) top.textContent = readoutText(0);

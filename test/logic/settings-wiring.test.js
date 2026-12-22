@@ -18,7 +18,7 @@ function boot(stored = {}) {
     const win = fakeWindow({mephistoApplyLanguage: async () => {}});
     const warned = [];
     const store = {...stored};
-    const chrome = {storage: {local: {get: async () => ({...store}), set: async (o) => Object.assign(store, o), remove: async (k) => { delete store[k]; }},
+    const chrome = {storage: {local: {get: async (k, cb) => (cb?.({...store}), {...store}), set: async (o) => Object.assign(store, o), remove: async (k) => { delete store[k]; }},
         onChanged: {addListener() {}}}, runtime: {getURL: (p) => p, sendMessage: async () => ({}), onMessage: {addListener() {}}, getManifest: () => ({version: '3.1.346'})}};
     const c = vm.createContext({console: {log() {}, warn: (...a) => warned.push(a.join(' ')), error: (...a) => warned.push(a.join(' '))},
         Promise, Math, JSON, String, Number, Object, Array, Set, Map, Error, Symbol, Date, RegExp, isFinite, parseInt, parseFloat, URL, Intl,
@@ -31,7 +31,7 @@ function boot(stored = {}) {
         queueMicrotask: (f) => Promise.resolve().then(f),
         // the stores and the updater: every method answers nothing, as on a profile that never used them
         MephistoTbStore: idle, MephistoBooks: idle, MephistoUpdater: idle, PuzzleDB: idle,
-        confirm: () => false, alert() {}, MutationObserver: function () { return {observe() {}, disconnect() {}}; },
+        confirm: () => false, alert() {}, MutationObserver: function () { return {observe() {}, disconnect() {}, takeRecords() { return []; }}; },
         __define: d => { c.__page = d.page; }});
     c.self = c; c.globalThis = c;
     for (const f of ['src/scripts/config-store.js', 'src/i18n/i18n.js', 'src/scripts/bot-games.js'])
@@ -60,7 +60,8 @@ function boot(stored = {}) {
     same('SETTINGS-WIRE: every registerFormElement in the source runs, once', B.c.__page.formElements.map(f => f.name).sort(), names.sort());
     // the listeners each control gets, pinned: a dropped binding or a doubled one changes this map
     same('SETTINGS-WIRE: the listeners per control', map, {
-        settings_filter: 'input:1', engine_select: 'change:2', rodent_personality_select: 'change:1', elo_input: 'change:1 input:1', threads_range: 'input:3',
+        // "Changed only" listens where every control's events pass
+        form_container: 'input:1 change:1 click:1 keyup:1', settings_filter: 'input:1', settings_changed: 'click:1', engine_select: 'change:2', rodent_personality_select: 'change:1', elo_input: 'change:1 input:1', threads_range: 'input:3',
         multiple_lines_range: 'input:2', search_mode_select: 'change:2', compute_time_input: 'change:1 input:1', compute_depth_input: 'change:1 input:1',
         ponder_checkbox: 'change:1', memory_range: 'input:3', fourpc_mode_select: 'change:1', analysis_limit_mode_select: 'change:2', analysis_limit_range: 'input:3',
         ui_mode_select: 'change:1', panel_detail_view: 'change:1', threat_analysis_checkbox: 'change:2', threat_human_checkbox: 'change:3', threat_view: 'change:1',
@@ -151,3 +152,79 @@ function boot(stored = {}) {
     const playRow = (P) => P.byId.playstyle_select.closest('.set-row').classes.has('hidden');
     same('SETTINGS-WIRE: Playstyle shows for Stockfish and hides for stockfish.online', [playRow(B.P), playRow(E.P)], [false, true]);
 })().catch(e => { fails++; console.log('FAIL SETTINGS-WIRE threw: ' + (e && e.stack || e)); });
+
+// ---- IDEA-12: "Changed only" shows the rows that differ from their defaults, with a Reset each ----
+(async () => {
+    const page = async (stored) => {
+        const B = boot(Object.fromEntries(Object.entries(stored).map(([k, v]) => [k, typeof v === 'string' && k === 'ui_mode' ? v : JSON.stringify(v)])));
+        await B.c.__page.onInit(); await new Promise(r => setImmediate(r));
+        const pg = B.c.__page, $ = (id) => B.P.byId[id], root = B.P.doc.body;
+        const kids = (e) => e.children.flatMap(c => (c.classes ? [c, ...kids(c)] : []));
+        B.P.doc.querySelectorAll = (q) => kids(root).filter(B.P.match(q));   // rows a script built (hotkeys) included
+        const ids = (r) => r.id || kids(r).map(x => x.id).find(Boolean) || kids(r).find(x => x.tag === 'span')?.textContent;
+        const inView = (e) => { for (let n = e; n !== sink; n = n.parentElement) if (n.classes.has('filter-hidden') || n.classes.has('hidden') || n.style.display === 'none') return false; return true; };
+        const shown = () => kids(root).filter(e => ['set-row', 'set-key', 'set-mix'].some(k => e.classes.has(k)) && inView(e)).map(ids);
+        // an event as a person makes it: on the control first, then up the tree
+        const fire = (el, type) => { let stop = false; for (let n = el; n !== sink && !stop; n = n.parentElement) for (const f of [...(n.L[type] || [])]) f.call(n, {type, target: el, stopPropagation() { stop = true; }, preventDefault() {}}); };
+        const buttons = () => kids(root).filter(e => e.classes.has('set-reset'));
+        const kept = (k) => (k in B.store ? JSON.parse(B.store[k]) : 'unset');
+        return {B, pg, $, shown, fire, buttons, kept, label: () => $('settings_changed').textContent, press: () => fire($('settings_changed'), 'click'),
+            resetIn: (id) => buttons().find(b => { for (let n = b; n !== sink; n = n.parentElement) if (ids(n) === id || kids(n).some(x => x.id === id) && (n.classes.has('set-row') || n.classes.has('set-mix'))) return true; return false; })};
+    };
+    const f = await page({});
+    same('IDEA-12: a fresh profile has nothing changed', [f.pg.changedRows('.set-row, .set-key, .set-mix').size, f.label()], [0, 'Changed only (0)']);
+    f.press();
+    same('IDEA-12: ...the switch then leaves no row, and says why', [f.shown(), f.$('settings_filter_none').hidden, f.$('settings_filter_none').textContent], [[], false, 'Every setting shown on this page is at its default.']);
+    f.press();
+    ok('IDEA-12: ...and off again every row is back', f.shown().length > 60 && f.$('settings_filter_none').hidden === true, f.shown().length);
+
+    // changed: a slider, one half of a combined select, a chip row, the Humanize mix, a hotkey, a macro and Panel Style; at its default though stored: Ponder
+    const p = await page({multiple_lines: 3, ponder: false, threat_analysis: true, live_classify: true, live_classify_which: ['blunder'], humanize_match: false, humanize_target_acc: 0,
+        humanize_top: 40, humanize_cp_second: 77, hotkeys: {autoplay: '7'}, hotkey_macros: [{key: '8', steps: ['autoplay']}], lichess_token: 'lip_x', grind_max_games: 9});
+    const before = p.shown().length;
+    ok('IDEA-12: the switch off, no Reset is drawn', p.buttons().length === 0 && before > 60, p.buttons().length);
+    p.press();
+    const rows = p.shown();
+    same('IDEA-12: on, the changed rows and no others: a combined select, the chips, the Humanize table, one hotkey, a macro', [rows, p.label()],
+        [['multiple_lines_range', 'threat_row', 'live_classify_row', 'live_classify_which_row', 'lichess_token_input', 'humanize_model_row', 'humanize-mix', 'Toggle Autoplay', 'Macro 1'], 'Changed only (9)']);
+    same('IDEA-12: a changed setting whose row another setting hides (a Grind limit with Grind Mode off) is neither shown nor counted', [p.pg.changedRows('.set-row, .set-key, .set-mix').size, rows.includes('grind_max_games_row')], [10, false]);
+    same('IDEA-12: a Reset on each, but not on what the user supplied (the token) nor on a key', [p.buttons().length, !!p.resetIn('lichess_token_input'), !!p.resetIn('threat_row')], [7, false, true]);
+    p.$('settings_filter').value = 'threat'; p.fire(p.$('settings_filter'), 'input');
+    ok('IDEA-12: the search box narrows the changed rows', p.shown().includes('threat_row') && !p.shown().includes('multiple_lines_range') && !p.shown().includes('Macro 1'), p.shown());
+    p.$('settings_filter').value = ''; p.fire(p.$('settings_filter'), 'input');
+
+    const lines = p.resetIn('multiple_lines_range'), mix = p.resetIn('humanize-mix');
+    p.fire(lines, 'click');
+    same('IDEA-12: Reset stores the default, takes its button away and leaves the row in view', [p.kept('multiple_lines'), p.buttons().includes(lines), p.shown().includes('multiple_lines_range'), p.label()], [1, false, true, 'Changed only (8)']);
+    ok('IDEA-12: ...and the other buttons are the same elements, so the keyboard focus on one stays', p.buttons().includes(mix));
+    p.fire(p.resetIn('threat_row'), 'click');
+    same('IDEA-12: Reset on a combined select puts back what it stands for', [p.kept('threat_analysis'), p.$('threat_view').value], [false, 'off']);
+    p.fire(mix, 'click');
+    same('IDEA-12: Reset on the Humanize table puts back every changed share and threshold', [p.kept('humanize_top'), p.kept('humanize_cp_second'), +p.$('humanize_top_mixnum').value], [50, 40, 50]);
+    p.fire(p.resetIn('live_classify_which_row'), 'click');
+    ok('IDEA-12: Reset on the verdict chips shows them all again', p.kept('live_classify_which').length === 12, p.kept('live_classify_which'));
+    p.$('ponder_checkbox').checked = true; p.fire(p.$('ponder_checkbox'), 'change');
+    ok('IDEA-12: a setting changed while the switch is on joins the list', p.shown().length === 10 && !!p.resetIn('ponder_checkbox'), p.shown());
+    // painting the chips again takes nothing with it, and focus goes on to a Reset that can be seen
+    p.fire(p.$('live_classify_which').children[0], 'click'); const chips = p.resetIn('live_classify_which_row');
+    p.fire(p.$('live_classify_which').children[1], 'click');
+    ok('IDEA-12: the chips keep their Reset when one is clicked again', !!chips && p.resetIn('live_classify_which_row') === chips);
+    p.fire(p.resetIn('ponder_checkbox'), 'click'); p.fire(p.resetIn('humanize_model_row'), 'click'); p.fire(chips, 'click');
+    p.$('ponder_checkbox').checked = true; p.fire(p.$('ponder_checkbox'), 'change');
+    p.press(); p.press();
+    same('IDEA-12: switched off and on, only what is still changed is left', p.shown().sort(), ['Macro 1', 'Toggle Autoplay', 'lichess_token_input', 'live_classify_row', 'ponder_checkbox'].sort());
+
+    const off = await page({auto_resign: false, auto_resign_cp: 500, time_trouble: false, time_trouble_at: 40, safety_net: false, safety_net_mode: 'live', pv_walk: false, pv_walk_limit: 9,
+        engine: 'cloud-stockfish-online', search_mode: 'depth'});
+    same('IDEA-12: a number kept behind Off, or the Depth an engine forces, is no change', [...off.pg.changedRows('.set-row, .set-key, .set-mix').keys()].map(r => r.id || r.querySelector('select')?.id), ['engine_select']);
+    const h = await page({threat_analysis: true, grind_max_games: 3}); h.press();
+    const went = []; for (const b of [...h.buttons(), h.$('settings_changed')]) b.focus = () => went.push(b.id || 'a Reset');
+    h.fire(h.resetIn('threat_row'), 'click');
+    same('IDEA-12: after a Reset the focus skips the Reset of a row that is hidden', [went, h.kept('grind_max_games')], [['settings_changed'], 3]);
+    const u = await page({ui_mode: 'popup'}); u.press();
+    ok('IDEA-12: Panel Style (a raw key) is listed too', u.shown().includes('ui_mode_select'), u.shown());
+    u.fire(u.resetIn('ui_mode_select'), 'click');
+    ok('IDEA-12: ...and its Reset stores the floating panel', u.B.store.ui_mode === 'floating', u.B.store.ui_mode);
+    const ap = read('src/options/pages/settings/appearance/appearance.html');
+    ok('IDEA-12: Appearance has the switch too, and keeps the language off the Reset buttons', /id="settings_changed"/.test(ap) && /get supplied\(\) \{ return \['language'\]; \}/.test(read('src/options/pages/settings/appearance/appearance.js')));
+})().catch(e => { fails++; console.log('FAIL IDEA-12 threw: ' + e.stack); });

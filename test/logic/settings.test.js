@@ -160,7 +160,7 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc, panelFiles, panelSource} = requir
             hotkeyPretty: (k, t, sep = '+') => k.split(/\+(?=.)/).map(p => p === ' ' ? t('key.space', 'Space') : (p.length === 1 ? p.toUpperCase() : p)).join(sep)},
         document: {getElementById: (id) => els[id] || (els[id] = el()), createElement: el,
                    addEventListener(t, f) { if (t === 'keydown') hc.keydown.push(f); }}});
-    vm.runInContext('class Base { formElements = [{name: "background_play", desc: "Background Play:", type: "checkbox", default: false, elem: {}},'
+    vm.runInContext('class Base { handDrawn = []; formElements = [{name: "background_play", desc: "Background Play:", type: "checkbox", default: false, elem: {}},'
                     + ' {name: "humanize_guards", desc: "Guards:", type: "checkbox", default: true, elem: {}},'
                     + ' {name: "move_time", desc: "Move Time:", type: "input", default: 400, elem: {}}]; pullConfigValues() {} }\n'
                     + 'class Page extends Base {\n' + gj.slice(g0, g1) + '}\n'
@@ -437,7 +437,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const puzzle_capture = fe(st[0]), puzzle_capture_cdp = fe(st[1]);
         const sel = {value: '', ev: {}, parentElement: null, selectedOptions: [], addEventListener(t, f) { this.ev[t] = f; }};
         const c = vm.createContext({document: {getElementById: () => sel}, puzzle_capture, puzzle_capture_cdp});
-        vm.runInContext(`const page = {${body}}; (function () { ${wiring} }).call(page);`, c);
+        vm.runInContext(`${declSrc(gj, 'showInSelect')}\nconst page = {${body}}; (function () { ${wiring} }).call(page);`, c);
         const snap = () => [sel.value, puzzle_capture.v, puzzle_capture_cdp.v];
         const out = [snap()];
         for (const p of steps) { sel.value = p; sel.ev.change(); out.push(snap()); }
@@ -503,7 +503,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     vm.runInContext('page = {formElements: [{name: "autoplay"}, {name: "lichess_token"}, {name: "tb_path"}, {name: "threads"}],\n' + sp.slice(a, b).trim() + '\n};', c);
     c.page.clearConfigValues(['lichess_token', 'tb_path']);
     ok('the kept names survive, the rest are cleared', removed.join() === 'autoplay,threads', removed);
-    ok('General\'s reset keeps exactly the two names Import keeps', /onResetConfigValues\(\) \{[\s\S]{0,500}?this\.clearConfigValues\(\['lichess_token', 'tb_path'\]\);/.test(g));
+    ok('General\'s reset keeps exactly the two names Import keeps', /onResetConfigValues\(\) \{[\s\S]{0,500}?this\.clearConfigValues\(this\.supplied\);/.test(g) && /get supplied\(\) \{ return \['lichess_token', 'tb_path'\]; \}/.test(g));
 }
 // ---- OPT-10: settings rows show their own tooltip ----
 // OPT-10: every settings row's tooltip key exists in every locale and matches its row (the Threads,
@@ -1799,7 +1799,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('SIMP-ADV: the button carries aria-expanded and the body is hidden while closed',
        /btn\.setAttribute\('aria-expanded', String\(shown\)\)/.test(fn) && /body\.hidden = !shown/.test(fn));
     ok('SIMP-ADV: the filter opens a block that holds a match and folds one that holds none',
-       /adv\.classList\.toggle\('set-adv-match', hit\)/.test(sp) && /adv\.classList\.toggle\('filter-hidden', !!q && !hit\)/.test(sp));
+       /adv\.classList\.toggle\('set-adv-match', hit\)/.test(sp) && /adv\.classList\.toggle\('filter-hidden', active && !hit\)/.test(sp));
     // every block in the markup: a closed button that names its body, translated label
     const blocks = [...gh.matchAll(/<div class="set-adv" data-adv="(\w+)">\s*<button type="button" class="set-adv-btn" aria-expanded="false" aria-controls="(\w+)">[^\n]*data-i18n="set\.advanced"[^\n]*\n\s*<div class="set-adv-body" id="(\w+)" hidden>/g)];
     ok('SIMP-ADV: every Advanced block starts closed, its button names its body', blocks.length >= 1 && blocks.length === (gh.match(/class="set-adv"/g) || []).length && blocks.every(m => m[2] === m[3]), blocks.map(m => m[1]));
@@ -1907,7 +1907,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const document = {getElementById: (id) => id === 'humanize_model_view' ? sel
             : {classList: {toggle: (c, on) => { hidden[id] = on; }}}};
         const c = vm.createContext({document, humanize_match, humanize_target, Number, String});
-        vm.runInContext(`const page = {${body}, ${wiring}}; page.bindHumanizeModel(humanize_match, humanize_target);`, c);
+        vm.runInContext(`${declSrc(gj, 'showInSelect')}\nconst page = {${body}, ${wiring}}; page.bindHumanizeModel(humanize_match, humanize_target);`, c);
         const out = [{sel: sel.value, m: humanize_match.v, t: humanize_target.v, hid: {...hidden}}];
         for (const p of picks) { sel.value = p; sel.ev.change(); out.push({sel: sel.value, m: humanize_match.v, t: humanize_target.v, hid: {...hidden}}); }
         return out;
@@ -1947,7 +1947,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const clock_mode = fe(c0), mirror_mode = fe(m0);
         const sel = {value: '', ev: {}, parentElement: null, selectedOptions: [], addEventListener(t, f) { this.ev[t] = f; }};
         const c = vm.createContext({document: {getElementById: () => sel}, clock_mode, mirror_mode});
-        vm.runInContext(`const page = {${body}}; (function () { ${wiring} }).call(page);`, c);
+        vm.runInContext(`${declSrc(gj, 'showInSelect')}\nconst page = {${body}}; (function () { ${wiring} }).call(page);`, c);
         const out = [[sel.value, clock_mode.v, mirror_mode.v]];
         for (const p of picks) { sel.value = p; sel.ev.change(); out.push([sel.value, clock_mode.v, mirror_mode.v]); }
         return out;
@@ -1983,7 +1983,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const sel = {value: '', ev: {}, parentElement: null, selectedOptions: [], addEventListener(t, f) { this.ev[t] = f; }};
         const document = {getElementById: (id) => id === 'moves_view' ? sel : {classList: {toggle: (c, on) => { premoveHidden = on; }}}};
         const c = vm.createContext({document, autoplay, help_mode, manual_mode, simon_says_mode});
-        vm.runInContext(`const page = {${body}}; (function () { ${wiring} }).call(page);`, c);
+        vm.runInContext(`${declSrc(gj, 'showInSelect')}\nconst page = {${body}}; (function () { ${wiring} }).call(page);`, c);
         const snap = () => [sel.value, autoplay.v, help_mode.v, manual_mode.v, simon_says_mode.v, premoveHidden];
         const out = [snap()];
         for (const p of picks) { sel.value = p; sel.ev.change(); out.push(snap()); }
@@ -2074,7 +2074,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const run = (a0, b0, pick) => {
         const a = fe(a0), b = fe(b0), sel = {value: '', ev: {}, parentElement: null, selectedOptions: [], addEventListener(t, f) { this.ev[t] = f; }};
         const c = vm.createContext({document: {getElementById: () => sel}, a, b, VALUES});
-        vm.runInContext(`({${body}}).bindPairSelect('x', a, b, VALUES)`, c);
+        vm.runInContext(`${declSrc(gj, 'showInSelect')}\n({${body}}).bindPairSelect('x', a, b, VALUES)`, c);
         const shown = sel.value;
         if (pick) { sel.value = pick; sel.ev.change(); }
         return {shown, a: a.v, b: b.v, after: sel.value};
@@ -2873,7 +2873,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     node(['set-row', 'hidden'], selfHidden, 'Skill threat level');
     let listener;
     const box = { value: '', addEventListener: (e, f) => { listener = f; } };
-    const document = { getElementById: () => box, querySelectorAll: (sel) => root.querySelectorAll(sel) };
+    const document = { getElementById: (id) => (id === 'settings_filter' ? box : null), querySelectorAll: (sel) => root.querySelectorAll(sel) };
     const obj = vm.runInNewContext('({' + body + '})', { document });
     obj.wireFilter();
     box.value = 'threat'; listener();
@@ -2945,7 +2945,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             hotkeyPretty: (k, t, sep = '+') => k.split(/\+(?=.)/).map(p => p === ' ' ? t('key.space', 'Space') : (p.length === 1 ? p.toUpperCase() : p)).join(sep)},
         document: {getElementById: (id) => els[id] || (els[id] = el()), createElement: el,
                    addEventListener(t, f) { if (t === 'keydown') hc.keydown.push(f); }}});
-    vm.runInContext('class Base { formElements = []; pullConfigValues() {} }\nclass Page extends Base {\n' + gj.slice(g0, g1) + '}\n'
+    vm.runInContext('class Base { handDrawn = []; formElements = []; pullConfigValues() {} }\nclass Page extends Base {\n' + gj.slice(g0, g1) + '}\n'
                     + 'var page = new Page(); page.initHotkeys();', hc);
     await Promise.resolve();                                        // initHotkeys renders in a microtask
     // the button rows of the first init: ORDER starts manual_play, manual_mode, autoplay
@@ -3672,7 +3672,7 @@ const G7 = (() => {
         c.self = c;
         const body = generalSrc.replace(/^import .*$/mg, '');
         vm.runInContext('var __mod; const define = (m) => { __mod = m; }; const refreshLimitWarnings = () => {};'
-            + ' class SettingsPage { constructor() { this.formElements = []; } pullConfigValues() {} };\n' + body, c);
+            + ' class SettingsPage { constructor() { this.formElements = []; this.handDrawn = []; } pullConfigValues() {} };\n' + body, c);
         return {c, page: vm.runInContext('__mod.page', c), mod: vm.runInContext('__mod', c)};
     };
     // a slice of general.js between two exact anchors (the start anchor included)
@@ -4407,7 +4407,7 @@ const G7 = (() => {
         const [computer_evaluation, material_balance, square_heatmap, move_reason] = st.map(fe);
         const sel = {value: '', ev: {}, parentElement: null, selectedOptions: [], addEventListener(t, f) { this.ev[t] = f; }};
         const c = vm.createContext({document: {getElementById: () => sel}, computer_evaluation, material_balance, square_heatmap, move_reason});
-        vm.runInContext(`${top}\nconst page = {${body}}; (function () { ${wiring} }).call(page);`, c);
+        vm.runInContext(`${declSrc(gj, 'showInSelect')}\n${top}\nconst page = {${body}}; (function () { ${wiring} }).call(page);`, c);
         const snap = () => [sel.value, ...[computer_evaluation, material_balance, square_heatmap, move_reason].map(e => e.v)];
         const out = [snap()];
         for (const p of picks) { sel.value = p; sel.ev.change(); out.push(snap()); }
@@ -4441,7 +4441,7 @@ const G7 = (() => {
         const threat_analysis = fe(st[0]), threat_human = fe(st[1]);
         const sel = {value: '', ev: {}, parentElement: null, selectedOptions: [], addEventListener(t, f) { this.ev[t] = f; }};
         const c = vm.createContext({document: {getElementById: () => sel}, threat_analysis, threat_human});
-        vm.runInContext(`const page = {${body}}; (function () { ${wiring} }).call(page);`, c);
+        vm.runInContext(`${declSrc(gj, 'showInSelect')}\nconst page = {${body}}; (function () { ${wiring} }).call(page);`, c);
         const snap = () => [sel.value, threat_analysis.v, threat_human.v];
         const out = [snap()];
         for (const p of picks) { sel.value = p; sel.ev.change(); out.push(snap()); }
@@ -4476,7 +4476,7 @@ const G7 = (() => {
         let dropHidden = null;
         const sel = {value: '', ev: {}, parentElement: null, selectedOptions: [], addEventListener(t, f) { this.ev[t] = f; }};
         const c = vm.createContext({document: {getElementById: (id) => id === 'safety_net_view' ? sel : {classList: {toggle: (cl, on) => { dropHidden = on; }}}}, safety_net, safety_net_mode});
-        vm.runInContext(`const page = {${body}}; (function () { ${wiring} }).call(page);`, c);
+        vm.runInContext(`${declSrc(gj, 'showInSelect')}\nconst page = {${body}}; (function () { ${wiring} }).call(page);`, c);
         const snap = () => [sel.value, safety_net.v, safety_net_mode.v, dropHidden];
         const out = [snap()];
         for (const p of picks) { sel.value = p; sel.ev.change(); out.push(snap()); }
@@ -4513,7 +4513,7 @@ const G7 = (() => {
         let dbHidden = null;
         const sel = {value: '', ev: {}, parentElement: null, selectedOptions: [], addEventListener(t, f) { this.ev[t] = f; }};
         const c = vm.createContext({document: {getElementById: (id) => id === 'opening_book_view' ? sel : {classList: {toggle: (cl, on) => { dbHidden = on; }}}}, explorer, book_play});
-        vm.runInContext(`const page = {${body}}; (function () { ${wiring} }).call(page);`, c);
+        vm.runInContext(`${declSrc(gj, 'showInSelect')}\nconst page = {${body}}; (function () { ${wiring} }).call(page);`, c);
         const snap = () => [sel.value, explorer.v, book_play.v, dbHidden];
         const out = [snap()];
         for (const p of steps) {
@@ -5475,7 +5475,7 @@ const HK = (() => {
                 hotkeys: () => JSON.parse(store.hotkeys || '{"manual_play":" "}'), hotkeyMacros: () => JSON.parse(store.hotkey_macros || '[]'),
                 hotkeyString: (e) => e.key, hotkeyOwner: () => null,
                 hotkeyPretty: realHotkeyPretty(opts.navigator)}});
-        vm.runInContext('class Page { formElements = [];\n' + methods + '}\nvar page = new Page(); page.initHotkeys(); page.initClassifyChips();', c);
+        vm.runInContext('class Page { handDrawn = []; formElements = [];\n' + methods + '}\nvar page = new Page(); page.initHotkeys(); page.initClassifyChips();', c);
         const key = (k, extra) => { let prevented = false;
             doc.keydown.forEach(f => f(Object.assign({key: k, preventDefault() { prevented = true; }, stopPropagation() {}}, extra)));
             return prevented; };
