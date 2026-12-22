@@ -117,16 +117,18 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             nested: `// ---- the wait ----\n{\n    (async () => { ${never} })();\n}`,
             named: `// ---- the wait ----\nconst go = async () => { ${never} };\ngo().then(() => eq('after', 1, 1));`,
             looped: `// ---- the wait ----\n[1].forEach(async () => { ${never} });`,
+            'then-looped': `// ---- the wait ----\n[1].forEach(() => new Promise(() => {}).then(() => eq('after', 1, 1)));`,
+            helper: `// ---- the wait ----\nconst run = (f) => f();\nrun(async () => { ${never} });`,
             chained: `// ---- the wait ----\nPromise.resolve()\n    .then(() => new Promise(() => {}));`,
         };
-        const at = {plain: 3, caught: 3, nested: 4, named: 4, looped: 3, chained: 4};
+        const at = {plain: 3, caught: 3, nested: 4, named: 4, looped: 3, 'then-looped': 3, helper: 4, chained: 4};
         for (const [name, body] of Object.entries(shapes)) {
             const r = await run(name, body);
             ok(`a block that never finishes (${name}) is one failure with its file, line and heading`, r.code === 1 && r.lines.at(-1) === '1 FAILED'
                && r.lines.filter(l => l.startsWith('FAIL')).length === 1
                && r.lines.some(l => l.startsWith(`FAIL the block at ${name}.test.js:${at[name]} did not finish`)) && r.lines.includes('       under "the wait"'), r);
         }
-        const fine = await run('fine', `(async () => {\n    const silent = async () => { ${never} };\n    silent();\n    new Promise(() => {});\n    await 1;\n    eq('end', 1, 1);\n})().catch(() => {});\nnew Promise(() => {});`);
+        const fine = await run('fine', `(async () => {\n    const silent = async () => { ${never} };\n    silent();\n    const settle = (p) => p.then(() => {});\n    settle(new Promise(() => {}));\n    await 1;\n    eq('end', 1, 1);\n})().catch(() => {});\nnew Promise(() => {});`);
         ok('...a stand-in left silent on purpose inside a block that ends is no failure', fine.code === 0 && fine.lines.join() === 'ok   end,all passed', fine);
     } finally { fs.rmSync(dir, {recursive: true, force: true}); }
 })().catch(e => { fails++; console.log('FAIL the open-block checks threw: ' + (e && e.stack || e)); });

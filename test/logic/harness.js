@@ -32,6 +32,7 @@ for (const name of ['execFile', 'execFileSync', 'spawnSync']) {
     const start = children[name];
     children[name] = (...args) => start(...args.map(a =>
         a && typeof a === 'object' && !Array.isArray(a) && a.timeout ? {...a, timeout: Math.max(a.timeout, CHILD_LIMIT_MS)} : a));
+    children[name][util.promisify.custom] = start[util.promisify.custom];
 }
 
 // Derived from this file's location, never hardcoded: the suite runs against whichever tree holds it.
@@ -43,30 +44,34 @@ globalThis.fails = 0;
 
 // A block that waits on a promise nobody settles just stops: node exits once nothing is pending, so the
 // block's remaining checks never print and the shard would still say "all passed". Every block the shard
-// starts from its top level is therefore remembered, in whatever shape it is written: the call of an async
-// function, or a .then/.catch/.finally on one. What a block makes inside itself (a stand-in that is silent
-// on purpose) is not looked at, and neither is a bare `new Promise`.
+// starts while it loads is therefore remembered, in whatever shape it is written: the call of an async
+// function, or a .then/.catch/.finally on one, also from a loop callback or a plain helper. What an async
+// block makes inside itself (a stand-in that is silent on purpose) is not looked at, and neither is a bare
+// `new Promise`. Not seen: a block that a timer starts later (sections() in test/fake-world.js covers those).
 const blocks = new Map();   // promise -> {line, parent}
 {
-    const shard = require.main?.filename;
+    const shard = require.main?.filename, asyncStarts = new Set();
     const stop = v8.promiseHooks.onInit((promise, parent) => {
         const {stackTraceLimit, prepareStackTrace} = Error, trace = {};
-        Error.stackTraceLimit = 8;
+        Error.stackTraceLimit = 30;
         Error.prepareStackTrace = (e, frames) => frames;
         Error.captureStackTrace(trace);
         const frames = trace.stack.slice(1);
         Error.stackTraceLimit = stackTraceLimit;
         Error.prepareStackTrace = prepareStackTrace;
+        if (frames.some(f => f.isEval())) return;   // the code under test, compiled by new Function
         // the engine's own frames (then, catch, forEach ...) have no file
-        const [first, second, third] = frames.filter(f => f.getFileName()), file = (f) => f?.getFileName() ?? '';
-        const isTop = (f, caller) => file(f) === shard && /^node:internal\/modules\//.test(file(caller));
-        // the promise of an async function: its own frame, then the call
-        const called = frames[0] === first && file(first) === shard && isTop(second, third);
-        if (!called && !isTop(first, second) || frames[0].getFunctionName() === 'Promise') return;
-        // inside an async function every `await` makes one more promise, which has a parent; its own has none
-        if (called && parent) return;
+        const calls = frames.filter(f => f.getFileName());
+        const top = calls.findIndex(f => /^node:internal\/modules\//.test(f.getFileName())) - 1;
+        if (top < 0 || calls.slice(0, top + 1).some(f => f.getFileName() !== shard) || frames[0].getFunctionName() === 'Promise') return;
+        // The promise of an async function is made at that function's first character; one that an `await`
+        // makes inside it has a parent.
+        const startOf = (f) => `${f.getEnclosingLineNumber()}:${f.getEnclosingColumnNumber()}`;
+        const called = frames[0] === calls[0] && !parent && startOf(calls[0]) === `${calls[0].getLineNumber()}:${calls[0].getColumnNumber()}`;
+        if (called) asyncStarts.add(startOf(calls[0]));
+        if (calls.slice(called ? 1 : 0, top).some(f => asyncStarts.has(startOf(f)))) return;   // made inside a block that is itself remembered
         // `(async () => {` is named by the line it starts on, a named function by the line that calls it
-        const at = called && first.getFunctionName() ? second : first;
+        const at = called && calls[0].getFunctionName() ? calls[1] : calls[0];
         blocks.set(promise, {line: at.getLineNumber(), parent});
     });
     process.nextTick(stop);   // runs when the shard's top level is through
