@@ -528,10 +528,10 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
     if (typeof msg.openReview !== 'string' || msg.openReview.length > 200000) return;
     // A double-click or a hotkey fired twice sent the game twice: two tabs raced for the one parked PGN,
     // so one opened empty or both ran a full review. The same game again inside REVIEW_REPEAT_MS opens
-    // no second tab.
-    const now = Date.now();
-    if (msg.openReview === lastReviewAsk.pgn && now - lastReviewAsk.at < REVIEW_REPEAT_MS) return;
-    lastReviewAsk = {pgn: msg.openReview, at: now};
+    // no second tab. Compared without its comments: the evaluation of the last move changes while the engine thinks.
+    const now = Date.now(), game = msg.openReview.replace(/\{[^}]*\}/g, '');
+    if (game === lastReviewAsk.pgn && now - lastReviewAsk.at < REVIEW_REPEAT_MS) return;
+    lastReviewAsk = {pgn: game, at: now};
     chrome.storage.local.set({mephisto_review_pgn: {pgn: msg.openReview, at: Date.now()}}, () =>
       chrome.tabs.create({url: chrome.runtime.getURL('src/options/options.html#review')}));
     return;

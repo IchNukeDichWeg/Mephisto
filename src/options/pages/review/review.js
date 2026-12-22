@@ -304,6 +304,15 @@ async function runReview(game, rig, onProgress) {
     const {positions, moves} = replayed;
     fillThinkTime(moves, incrementFromTimeControl(game.tags.TimeControl));
 
+    // The PGN's own evaluations stand in for the search. A position that gets a line of its own from the
+    // engine stops being `carried`; the others have a score and no line.
+    const carried = cfg('rv_pgn_evals') && (opts.variant || 'chess') === 'chess' ? Core.carriedEvals(game.moves) : null;
+    if (carried) carried.forEach((e, i) => {
+        moves[i].sparse = true;
+        const p = positions[i + 1];
+        if (e && !p.over) Object.assign(p, {lines: [{cp: e.cp, mate: null, pv: []}], depth: e.depth, carried: true});
+    });
+
     // The opening table is standard chess; variant and 960 FENs would hit it and grade moves Book.
     // Looked up first: the book plies size the strength sweep below.
     const book = cfg('rv_book') && (opts.variant || 'chess') === 'chess'
@@ -320,13 +329,22 @@ async function runReview(game, rig, onProgress) {
     // The sweep reads nothing the engine pass writes, so it runs beside it, on the human engine once that is
     // free. Only at a depth budget: a timed search that shares its cores with it could reach a lower depth.
     const beside = sweepMax > 0 && opts.limitKind === 'depth';
-    let total = positions.length + (rig.human ? moves.length : 0) + sweepMax;
+    // What the engine is asked: every position, or with carried evaluations those they do not settle.
+    const unsettled = () => {
+        assemble(game, positions, moves, book, opts);   // for its grades only; the report is assembled again at the end
+        return Core.recheckPlies(moves, positions);
+    };
+    const recheck = carried ? unsettled() : [];
+    let queue = positions.map((p, i) => i).filter(i => !positions[i].carried || recheck.includes(i));
+    let toSearch = queue.length;
+    let total = toSearch + (rig.human ? moves.length : 0) + sweepMax;
     let done = 0, searched = 0;   // `searched`: the engine pass's share of `done`
     // Side by side, the slower one ends the run, so the bar and the ETA are its. Counted together, the hundreds
     // of steps of a quick sweep would fill the bar while a deep search still had most of its positions to go.
     let top = 0;   // never back: an unscored position can add moves to the sweep after it was counted
-    const share = () => (top = Math.max(top, !beside ? done / total : Math.min(searched / positions.length,
-        total > positions.length ? (done - searched) / (total - positions.length) : 1)));
+    let more = !!carried;   // another round may follow, so the bar keeps a tenth back
+    const share = () => (top = Math.max(top, (more ? 0.9 : 1) * (!beside ? done / total : Math.min(searched / toSearch,
+        total > toSearch ? (done - searched) / (total - toSearch) : 1))));
     const tick = (what) => { done++; onProgress(share(), what); };
 
     // The passes are independent (both read `positions` only) on separate engines, so they overlap:
@@ -338,16 +356,17 @@ async function runReview(game, rig, onProgress) {
     let nextPos = 0;
     // One worker failed, so the pass has: the others take no further position.
     let poolFailed = false;
-    const enginePass = (async () => {
+    const searchQueue = async () => {
+        nextPos = 0;
         const worker = async (e) => {
             for (;;) {
                 if (poolFailed) return;
-                const i = nextPos++;
-                if (i >= positions.length) return;
+                if (nextPos >= queue.length) return;
+                const i = queue[nextPos++];
                 if (cancel) throw new Error('stopped');
                 const p = positions[i];
                 // say something before the first search returns, or a long budget sits on "starting the engine"
-                onProgress(share(), tr('rv.p_position', 'position {i} of {n}', {i: searched + 1, n: positions.length}));
+                onProgress(share(), tr('rv.p_position', 'position {i} of {n}', {i: searched + 1, n: toSearch}));
                 // Every position from an empty hash, or grades depend on timing (depth 12, one 44-move game:
                 // 54.6 / 56.6 / 54.6%). Depth 16, 4 x SF18, M5 Pro, 25.11.2026: 14.0 / 14.0 / 14.3 s with 24 plies
                 // graded differently -> 14.3 / 14.8 / 15.1 s (+5%), identical. A native newGame is a no-op.
@@ -356,8 +375,9 @@ async function runReview(game, rig, onProgress) {
                 catch (err) { poolFailed = true; throw err; }
                 p.lines = r.lines;
                 p.depth = r.depth;
+                p.carried = false;
                 searched++;
-                tick(tr('rv.p_position', 'position {i} of {n}', {i: searched, n: positions.length}));
+                tick(tr('rv.p_position', 'position {i} of {n}', {i: searched, n: toSearch}));
             }
         };
         // One consumer per worker: Promise.all abandons the rest, and each disposed worker would log an
@@ -366,6 +386,18 @@ async function runReview(game, rig, onProgress) {
         const firstFailure = Promise.all(runningWorkers);
         runningWorkers.forEach(p => p.catch(() => {}));
         await firstFailure;
+    };
+    // A searched score beside a carried one can make the move next to it look bad: that one is asked too,
+    // until no claim rests on a carried score. Each round searches positions no earlier one did, so it ends.
+    const enginePass = (async () => {
+        await searchQueue();
+        while (carried && (queue = unsettled()).length) {
+            toSearch += queue.length;
+            total += queue.length;
+            await searchQueue();
+        }
+        more = false;
+        if (carried) onProgress(share(), tr('rv.p_position', 'position {i} of {n}', {i: searched, n: toSearch}));
     })();
 
     // Set when the engine pass fails or stops: the human pass's catch must then not replace the status
@@ -424,6 +456,10 @@ async function runReview(game, rig, onProgress) {
 
         // After assemble: it sets the book and forced-move flags the estimate skips.
         const built = assemble(game, positions, moves, book, opts);
+        if (carried) {
+            const depths = carried.map(e => e?.depth).filter(Boolean);
+            built.carried = {searched, of: positions.length, min: Math.min(...depths), max: Math.max(...depths), known: depths.length > 0};
+        }
         built.strength = await strengthPass(positions, moves, sprog, lent(), early);
         // a Stop inside the sweep is not "no estimate"
         if (sprog.stopped) built.strengthStopped = true;
@@ -1190,7 +1226,8 @@ function renderReport() {
     document.querySelector('.rv-graph-wrap')?.classList.remove('hidden');
     $('rv_export').disabled = false;
     // Fit reads cp losses; a report with none would write a 100%-best mix into the panel
-    $('rv_fit').disabled = !report.moves.some(m => m.cpLoss != null);
+    // ...and one from the PGN's evaluations does not know which moves were the engine's first
+    $('rv_fit').disabled = !!report.carried || !report.moves.some(m => m.cpLoss != null);
     renderHeader();
     renderCards();
     // the chips first: they share the graph's column, and renderGraph sizes its viewBox to what is left
@@ -1265,6 +1302,9 @@ function renderHeader() {
         const name = report.opts.engineName || (eng ? eng.label : report.engineId);
         const pool = report.opts.workers > 1 ? tr('rv.hdr_engines', ', {n} engines', {n: report.opts.workers}) : '';
         bits.push(`${esc(name)}, ${esc(budget)}, ${esc(report.opts.multipv === 1 ? tr('rv.hdr_line_one', '1 line') : tr('rv.hdr_lines', '{n} lines', {n: report.opts.multipv}))}${esc(pool)}`);
+        const c = report.carried;
+        if (c) bits.push(esc(tr('rv.hdr_carried', 'evaluations from the PGN{depth}, the engine searched {n} of {of} positions',
+            {depth: c.known ? ` (${tr('rv.hdr_depth', 'depth {n}', {n: c.min === c.max ? c.min : `${c.min}-${c.max}`})})` : '', n: c.searched, of: c.of})));
     }
     // the classifier's verdict on the game sits under the names, not in the scrolling status
     const summary = report.ee?.summary || report.ccrSummary || report.prose?.summary || '';
@@ -2877,12 +2917,12 @@ async function fetchChesscom(user, missing = []) {
     return out.slice(0, 40).join('\n\n');
 }
 
-// Lichess's public export answers PGN with [%clk]. Standard chess only (perfType): the board,
+// Lichess's public export answers PGN with [%clk], and [%eval] in a game somebody had analysed there. Standard chess only (perfType): the board,
 // openings and phases are standard.
 async function fetchLichess(user) {
     const clean = String(user || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
     if (!clean) throw new Error('Type a lichess username first.');
-    const r = await fetch(`https://lichess.org/api/games/user/${clean}?max=40&clocks=true`
+    const r = await fetch(`https://lichess.org/api/games/user/${clean}?max=40&clocks=true&evals=true`
                           + '&perfType=ultraBullet,bullet,blitz,rapid,classical,correspondence',
                           {headers: {Accept: 'application/x-chess-pgn'}});
     if (r.status === 404) throw new Error(`No lichess player called "${clean}".`);
@@ -2958,6 +2998,10 @@ function selectedGame() {
 // eeCommands sets UCI_Variant chess, so a variant game came back about another game or as a 180 s timeout.
 async function addCoachProse(built, game, rig, onProgress) {
     if (!cfg('rv_explain') || cancel || (rig?.opts?.variant || 'chess') !== 'chess') return;
+    if (built.carried) {   // it reads lines, and most positions here have a score only
+        built.prose = {error: tr('rv.ee_needs_full', 'the scores came from the PGN, and the coach needs a full search')};
+        return;
+    }
     const assets = await eeCached();
     if (!assets) {
         built.prose = {error: tr('rv.ee_not_downloaded', 'the explanation engine is not downloaded - set Review with to chess.com\u2019s classifier and download it there')};
@@ -3997,7 +4041,7 @@ function wireTierSelect(eeRow, sfRow) {
 
 // the report's on/off options
 function wireReportOptions() {
-    for (const key of ['rv_book', 'rv_human_report', 'rv_strength', 'rv_explain']) {
+    for (const key of ['rv_book', 'rv_pgn_evals', 'rv_human_report', 'rv_strength', 'rv_explain']) {
         const el = $(key);
         if (!el) continue;
         el.checked = !!cfg(key);

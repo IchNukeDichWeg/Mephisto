@@ -687,8 +687,13 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        /games 2 · moves 4 · 1\.0s avg · 70% accuracy/.test(s2.session_stats_label()), s2.session_stats_label());
     ok('only on-turn moves are counted, so a blind premove cannot drag the average',
         /if \(verify && session_counted_fen !== last_eval\.fen\) \{\s*session_counted_fen = last_eval\.fen;\s*session_note_move\(/.test(pj));
-    ok('...and switching Session Stats on records the history its accuracy needs',
-        /!config\.eval_history && !config\.session_stats && !classifier_wanted\(\)/.test(pj));
+    {
+        const c = vm.createContext({config: {}, premove_tracker: {startFen: '', moves: 'e2e4 e7e5'}, eval_history_game: '', eval_history_side: 'w', our_side: () => 'w', turn: 'w', tablebase_data: null,
+            CLASSIFY_MIN_DEPTH: 10, last_eval: {fen: 'x', lines: [{move: 'g1f3', score: 30, depth: 18}]}});
+        vm.runInContext('var eval_history = [], eval_seen = [], ply_facts = [];' + declSrc(pj, 'record_eval_history') + declSrc(pj, 'game_log_comment') + 'record_eval_history(0.53);', c);
+        ok('...and the history is recorded with every feature off: Session Stats, a target accuracy and Review Game can all be asked for later',
+            c.eval_history.length === 3 && c.eval_seen.join() === 'false,false,true' && c.game_log_comment(2) === '{[%eval 0.30] [%depth 18]}', [c.eval_history, c.game_log_comment(2)]);
+    }
 }
 
 // ---- the self-test names the features that are quietly doing nothing ------------------------------
@@ -1070,8 +1075,6 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        /humanize_target_pick\(all\.filter\(c => c\.line === bestLine \|\| \(safe\(c\.line\) && human\(c\)\)\),\s*bestCp, run, humanize_target\(\), maxLoss\)/.test(psrc)
        && /category_for_roll\(r, humanize_rates_now\(fen\)\)/.test(psrc)
        && /const rates = humanize_rates\(\);\s*if \(!humanize_flag\('humanize_tc_scale', false\)\) return rates;/.test(psrc) && !/humanize_mix|humanize_steer/.test(psrc));
-    ok('the eval history records while a target is set (the controller reads it)',
-       /!\(config\.humanize && humanize_target\(\)\)\)/.test(psrc));
 
     // ---- settings rows + every new key in all 14 locales
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');

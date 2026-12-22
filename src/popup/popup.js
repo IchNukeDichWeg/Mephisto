@@ -5835,7 +5835,7 @@ function pgn_provenance_tags() {
 
 // The game so far, as PGN from history()'s SAN (chess.js has no pgn()). Null when there is nothing
 // to copy or the variant is one chess.js can't replay (see CHESSJS_VARIANTS).
-function current_pgn() {
+function current_pgn(evals = config.game_log) {
     const {startFen, moves} = last_pos;
     if (!moves) return null;
     let san;
@@ -5861,7 +5861,7 @@ function current_pgn() {
         body += san[i] + ' ';
         // The panel's live eval after each measured ply, as `{[%eval 0.31] [%depth 22]}` (lichess and
         // chess.com read it). Filler plies get no comment.
-        if (config.game_log) {
+        if (evals) {
             const c = game_log_comment(i + 1);
             if (c) body += c + ' ';
         }
@@ -5874,7 +5874,7 @@ function current_pgn() {
 // Copy PGN's PGN into Game Review: the worker opens the tab, as the panel cannot open an extension
 // page (see openOptions). A game Copy PGN refuses is refused here too.
 function review_game() {
-    const pgn = current_pgn();
+    const pgn = current_pgn(true);   // with the evaluations, whatever Evals In Copied PGN says: Game Review can use them
     if (!pgn) {
         hold_idle_reason(i18n('panel.review_nothing', 'No moves to review yet.'));
         return true;
@@ -7829,11 +7829,9 @@ function game_phases(startFen, movesStr) {
 }
 
 function record_eval_history(frac) {
-    // Recorded for every reader: the graph, Live Stats, session accuracy, the classifier's features and
-    // the target accuracy all read this array; gating it on one toggle left the others broken.
-    if ((!config.eval_history && !config.session_stats && !classifier_wanted()
-         && !(config.humanize && humanize_target()))
-        || typeof frac !== 'number') return;
+    // Recorded whatever is switched on: the graph, Live Stats, session accuracy, the classifier's features and
+    // the target accuracy all read this array, and Review Game sends it along at the end of any game.
+    if (typeof frac !== 'number') return;
     // premove_tracker holds the current startFen + move list (on_new_pos always sets it)
     const startFen = premove_tracker.startFen || '';
     if (eval_history_game !== startFen) { eval_history_game = startFen; eval_history = []; eval_seen = []; ply_facts = []; }

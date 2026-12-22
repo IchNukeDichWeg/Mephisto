@@ -62,7 +62,7 @@ const putPage = (P, next = {all: [], byId: {}}) => { P.all.splice(0, P.all.lengt
         rv_pgn: 'input:1', rv_file_btn: 'click:1', rv_file: 'change:1', rv_clip_btn: 'click:1', rv_sample_btn: 'click:1', rv_clear_btn: 'click:1', rv_fetch_btn: 'click:1',
         rv_game_select: 'change:1', rv_mode: 'change:1', rv_depth_preset: 'change:1', rv_explain: 'change:1', rv_variant: 'change:1', rv_variant_which: 'change:1',
         rv_engine: 'change:1', rv_limit_kind: 'change:1', rv_limit_num: 'input:2 change:2', rv_multipv: 'change:1', rv_cpu: 'change:1', rv_human: 'change:1', rv_maia_band: 'change:1',
-        rv_maia3_elo: 'change:1', rv_human_report: 'change:1', rv_strength: 'change:1', rv_book: 'change:1', rv_run: 'click:1', rv_run_all: 'click:1', rv_stop: 'click:1',
+        rv_maia3_elo: 'change:1', rv_human_report: 'change:1', rv_strength: 'change:1', rv_book: 'change:1', rv_pgn_evals: 'change:1', rv_run: 'click:1', rv_run_all: 'click:1', rv_stop: 'click:1',
         rv_export: 'click:1', rv_fit: 'click:1', rv_fit_w: 'click:1', rv_fit_b: 'click:1', rv_fit_cancel: 'click:1', rv_ccr_run: 'click:1', rv_ccr_copy: 'click:1', rv_ccr_save: 'click:1',
         rv_ccr_ticket: 'click:1', rv_ee_tier: 'change:1', rv_ee_get: 'click:1', rv_ee_run: 'click:1', rv_ee_update: 'click:1', rv_ee_forget: 'click:1', rv_sf_get: 'click:1',
         rv_sf_forget: 'click:1', rv_charm_get: 'click:1', rv_charm_forget: 'click:1', rv_first: 'click:1', rv_prev: 'click:1', rv_next: 'click:1', rv_last: 'click:1',
@@ -108,7 +108,7 @@ const putPage = (P, next = {all: [], byId: {}}) => { P.all.splice(0, P.all.lengt
 // before the page allows the next one: `cancel` is reset then, and a sweep still going would carry on.
 const hash = (text) => { let h = 2166136261; for (const ch of text) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0; return h; };
 // rules.think(id, n, fen): ms before the nth answer of engine `id` (0 = at once, Infinity = never, 'crash' =
-// the instance dies); rules.load(id): the same for the load; rules.blank(id, fen): bestmove with no line
+// the instance dies); rules.cp(fen): its first line's score, White-relative; rules.load(id): the same for the load; rules.blank(id, fen): bestmove with no line
 function engineHost(rules) {
     const H = {clients: new Map(), log: [], late: [], hung: 0, rules}, heard = new Set(), counts = {}, legal = new Map();
     const say = (key, m) => { if (H.clients.has(key)) for (const f of [...heard]) f({fromOffscreen: true, clientId: key, ...m}); };
@@ -119,7 +119,7 @@ function engineHost(rules) {
         e.busy = false;
         const human = /^maia/.test(e.engine), dial = human ? e.opt.SelfElo || e.level : '';
         const best = movesOf(e.fen).map(u => [u, hash(e.fen + u + dial)]).sort((a, b) => b[1] - a[1]).slice(0, +e.opt.MultiPV);
-        if (!H.rules.blank?.(e.id, e.fen)) best.forEach(([u, h], i) => say(key, {kind: 'line', line: `info depth ${depth} multipv ${i + 1} score cp ${Math.round(h / 2 ** 32 * 300) - 100}`
+        if (!H.rules.blank?.(e.id, e.fen)) best.forEach(([u, h], i) => say(key, {kind: 'line', line: `info depth ${depth} multipv ${i + 1} score cp ${H.rules.cp ? (H.rules.cp(e.fen) - 40 * i) * (/ w /.test(e.fen) ? 1 : -1) : Math.round(h / 2 ** 32 * 300) - 100}`
             + `${human ? ` maiaprob ${Math.round(h / 2 ** 32 * 10000 / best.length)}` : ''} pv ${u}`}));
         say(key, {kind: 'line', line: `bestmove ${best[0]?.[0] || '(none)'}`});
     };
@@ -286,3 +286,52 @@ const CLEAN = {live: [], late: [], after: []};
     same('REVIEW-SWEEP: a batch: both games have their estimate, and the model is back at the run\'s rating and width between them',
         [reports.map(r => r.strength.moves.length), dialAt('SelfElo'), dialAt('OppoElo'), dialAt('MultiPV'), await both.leftovers()], [[15, 14], '1500', '1500', '5', CLEAN]);
 })().catch(e => { fails++; console.log('FAIL REVIEW-SWEEP threw: ' + (e && e.stack || e)); });
+
+// ---- IDEA-03: a review from the evaluations the PGN carries; the engine is asked for what they leave open ----
+(async () => {
+    const Core = boot().c.MephistoReviewCore;
+    same('IDEA-03: evalToCp: pawns, a mate either way, and nothing for what it cannot read',
+        ['0.31', '-1.5', '0', '#3', '#-3', '#0', '', null, 'x', '1.2.3'].map(Core.evalToCp), [31, -150, 0, Core.MATE_CP - 3, 3 - Core.MATE_CP, null, null, null, null, null]);
+    const back = Core.parsePgn('1. e4 {[%eval 0.31] [%depth 22]} e5 {[%eval #-3]} 2. Nf3 *')[0].moves;
+    same('IDEA-03: the panel\'s own comment is read back, depth included', back.map(m => [m.eval, m.evalDepth ?? null]), [['0.31', 22], ['#-3', null], [null, null]]);
+
+    const SAN = GAME.split('\n\n')[1].split(' ').filter(t => !/^\d+\.$|^\*$/.test(t));
+    const pgn = (evals) => '[White "a"]\n[Black "b"]\n\n' + SAN.map((san, i) => `${i % 2 ? '' : `${i / 2 + 1}. `}${san}${evals[i] ? ` {${evals[i]}}` : ''}`).join(' ') + ' *';
+    // level until 5. Nxf7, which drops five pawns; the engine agrees with the PGN unless `cp` says otherwise
+    const LOST = 8, level = (n, depth = 20) => SAN.map((s, i) => `[%eval ${i < LOST ? '0.20' : '-5.00'}] [%depth ${n[i] ?? depth}]`);
+    const run = async (evals, settings = {}, cp = {}) => {
+        const R = await reviewRun({rv_human: '', rv_strength: false, rv_pgn_evals: true, ...settings}, {});
+        const plyOf = (fen) => { const f = fen.split(' '); return (+f[5] - 1) * 2 + (f[1] === 'b' ? 1 : 0); };
+        const asked = [];
+        R.H.rules.cp = (fen) => { const p = plyOf(fen); return cp[p] ?? (p <= LOST ? 20 : -500); };
+        R.H.rules.think = (id, n, fen) => { asked.push(plyOf(fen)); return 0; };
+        R.id.rv_pgn.value = pgn(evals); R.id.rv_pgn.dispatchEvent({type: 'input'});
+        R.start(); await R.end();
+        return Object.assign(R, {asked: asked.sort((a, b) => a - b), r: R.G('report'), bars: R.bar.map(t => +/^(\d+)%/.exec(t)[1])});
+    };
+    const full = await run(level({}), {rv_pgn_evals: false}), quick = await run(level({}));
+    same('IDEA-03: switched off, every position is searched', full.asked.length, 21);
+    same('IDEA-03: on, only the start (no comment carries it) and both ends of the bad move and of a brilliant one are', [quick.asked, quick.r.carried], [[0, 4, 5, 8, 9], {searched: 5, of: 21, min: 20, max: 20, known: true}]);
+    const bad = (R) => R.r.moves.map((m, i) => (Core.STOP_CLASSES.includes(m.klass) ? `${i} ${m.klass} ${m.best}` : '')).filter(Boolean);
+    ok('IDEA-03: ...and the bad move, its better move and the accuracy are the full search\'s', bad(quick).length === 1 && bad(quick)[0].startsWith('8 blunder ') && bad(quick).join() === bad(full).join()
+        && JSON.stringify(quick.r.accuracy) === JSON.stringify(full.r.accuracy), [bad(quick), bad(full), quick.r.accuracy, full.r.accuracy]);
+    ok('IDEA-03: every move is graded', quick.r.moves.every(m => m.klass), quick.r.moves.map(m => m.klass));
+    ok('IDEA-03: no engine-match rate from five searched positions, and no Humanize fit; a full search has both',
+        ['w', 'b'].every(c => quick.r.indicators[c].top1 === null && quick.r.indicators[c].realN === 0 && full.r.indicators[c].top1 !== null) && quick.id.rv_fit.disabled === true && full.id.rv_fit.disabled === false, quick.r.indicators.w);
+    ok('IDEA-03: the header says where the numbers come from', /evaluations from the PGN \(depth 20\), the engine searched 5 of 21 positions/.test(quick.id.rv_header.innerHTML) && !/from the PGN/.test(full.id.rv_header.innerHTML), quick.id.rv_header.innerHTML);
+    ok('IDEA-03: the bar never steps back and ends full', quick.bars.every((p, i, a) => !i || p >= a[i - 1]) && quick.bars[quick.bars.length - 1] === 100, quick.bar);
+    const second = await run(level({}), {}, {8: 900});
+    same('IDEA-03: an engine score that makes the move before look bad has that one asked too', second.asked, [0, 4, 5, 7, 8, 9]);
+    ok('IDEA-03: ...and the bar keeps room for that round: under 100% until the last position is back', second.bars.pop() === 100 && Math.max(...second.bars.slice(0, -1)) <= 90, second.bar);
+    same('IDEA-03: match rates say how many moves they are over, and too few give no verdict', [quick.r.indicators.w.rated, Core.estimate([], quick.r.indicators.w).confidence,
+        Core.evidence({moves: 80, rated: 20, top1: 0.5}, {}).find(e => e.key === 'top1').text, Core.evidence({moves: 80, rated: 3, top1: 0.5}, {}).some(e => e.key === 'top1')],
+        [0, 'none', 'Raw match rate 50% over all 20 moves.', false]);
+    const coach = await run(level({}), {rv_explain: true});
+    ok('IDEA-03: the coach reads lines, so it is not asked and the report says why', /the coach needs a full search/.test(coach.r.prose?.error), coach.r.prose);
+    same('IDEA-03: two evaluations of unlike depth are both asked, and one under depth 10 is no evaluation', [(await run(level({14: 28}))).asked, (await run(level({14: 6}))).asked], [[0, 4, 5, 8, 9, 14, 15, 16], [0, 4, 5, 8, 9, 15]]);
+    const holes = level({}); holes[3] = holes[12] = holes[17] = '';
+    const gap = level({}); gap[12] = '';
+    same('IDEA-03: a gap is searched; with more than one move in ten bare the whole game is', [(await run(gap)).asked, (await run(holes)).asked.length, (await run(holes)).r.carried ?? null], [[0, 4, 5, 8, 9, 13], 21, null]);
+    const lila = level({}).map(e => e.replace(/ \[%depth \d+]/, ''));
+    ok('IDEA-03: lichess writes no depth: used all the same, and none is claimed', /from the PGN, the engine searched 5 of 21/.test((await run(lila)).id.rv_header.innerHTML));
+})().catch(e => { fails++; console.log('FAIL IDEA-03 threw: ' + (e && e.stack || e)); });

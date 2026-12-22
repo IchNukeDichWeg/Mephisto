@@ -113,6 +113,8 @@ function applyComment(move, body) {
     if (emt) move.emt = clockToSeconds(emt[1]);
     const ev = /\[%eval\s+(#?-?[\d.]+)]/.exec(body);
     if (ev) move.eval = ev[1];
+    const depth = /\[%depth\s+(\d+)]/.exec(body);   // ours (popup.js game_log_comment); lichess writes none
+    if (depth) move.evalDepth = +depth[1];
     const text = body.replace(/\[%[^\]]*]/g, '').trim();
     if (text) move.comment = (move.comment ? move.comment + ' ' : '') + text;
 }
@@ -314,14 +316,15 @@ function phaseAccuracy(moves, color, phases) {
 function indicators(moves, color, multipv, phases, tags) {
     const mine = moves.filter(m => m.color === color);
     // every move the engine had an opinion on: a move outside its top N is not its first choice
-    const rated = mine.filter(m => m.best != null);
+    // `sparse`: a review from the PGN's evaluations searched its bad moves only, so no match rate stands on it
+    const rated = mine.filter(m => m.best != null && !m.sparse);
     // where being right is a CHOICE: no book, forced, recapture, repetition, or decided (90/10)
     // position. Left in, a Berlin draw by repetition read High.
     const real = rated.filter(m => !m.isBook && !m.onlyMove && !m.isRecapture && !m.isRepeat
                                    && !(m.winBefore >= 90 || m.winBefore <= 10));
     const sharp = real.filter(m => m.complexity != null && m.complexity >= 100);
     const timed = mine.filter(m => Number.isFinite(m.seconds));
-    const gapped = timed.filter(m => m.complexityWin != null);
+    const gapped = timed.filter(m => m.complexityWin != null && !m.sparse);
     const secs = timed.map(m => m.seconds);
     const fastCut = secs.length ? Math.max(1, median(secs) / 3) : 0;
     // the cut comes from every timed move, but only real choices count: a premoved opening is fast
@@ -350,6 +353,7 @@ function indicators(moves, color, multipv, phases, tags) {
 
     return {
         moves: mine.length,
+        rated: rated.length,   // of those, the ones the engine searched: every match rate is over these
         acpl: cpls.length ? Math.round(mean(cpls)) : null,
         // the median too: one blunder moves the mean a long way
         mcpl: cpls.length ? Math.round(median(cpls)) : null,
@@ -377,7 +381,7 @@ function indicators(moves, color, multipv, phases, tags) {
         maiaN: maia.length,
         maiaTop1: rate(maia, m => m.maiaRank === 1),
         maiaTop3: rate(maia, m => m.maiaRank <= 3),
-        engineNotHuman: maia.length
+        engineNotHuman: maia.length && !maia.some(m => m.sparse)
             ? maia.filter(m => m.rank === 1 && m.maiaRank > 3 && !m.isBook && !m.onlyMove).length
             : null,
     };
@@ -426,27 +430,29 @@ function evidence(ind, opts) {
     // every banded line needs the estimate's sample: its own floors (4-8) let an 8-11 move side read
     // Strong. acpl has no band and stays.
     const enough = ind.moves >= MIN_MOVES;
+    // ...and every match rate needs it of the moves the engine searched
+    const rated = ind.rated ?? ind.moves, matched = enough && rated >= MIN_MOVES;
 
-    if (ind.realTop1 != null && ind.realN >= 8 && enough) {
+    if (ind.realTop1 != null && ind.realN >= 8 && matched) {
         add('real', band(ind.realTop1, 0.9, 0.8, 0.65),
             `Played the engine's first choice on ${pct(ind.realTop1)} of ${ind.realN} moves that were a real choice.`,
             'Book moves, forced moves and recaptures are excluded, which is what makes this different '
             + 'from the raw match rate. Strong club players land around 45-60% here; grandmasters 60-70%.');
     }
-    if (ind.top1 != null && enough) {
+    if (ind.top1 != null && matched) {
         add('top1', band(ind.top1, 0.92, 0.85, 0.75),
-            `Raw match rate ${pct(ind.top1)} over all ${ind.moves} moves`
+            `Raw match rate ${pct(ind.top1)} over all ${rated} moves`
             + (ind.top3 != null ? `, and ${pct(ind.top3)} in the engine's top three.` : '.'),
             'Shown for completeness. It counts openings and forced sequences, so it flatters everyone '
             + 'and flatters short games most.');
     }
-    if (ind.sharpTop1 != null && ind.sharpN >= 4 && enough) {
+    if (ind.sharpTop1 != null && ind.sharpN >= 4 && matched) {
         add('sharp', band(ind.sharpTop1, 0.85, 0.7, 0.55),
             `Found the engine's move in ${pct(ind.sharpTop1)} of ${ind.sharpN} positions where it was at least a pawn better than the second-best.`,
             'This is the number that separates a strong player from a strong engine: these are the '
             + 'positions where a human is expected to slip.');
     }
-    if (ind.streak >= 6 && enough) {
+    if (ind.streak >= 6 && matched) {
         add('streak', band(ind.streak, 18, 12, 8),
             `A run of ${ind.streak} consecutive engine-first-choice moves, out of book and out of forced lines.`,
             'Long unbroken runs happen in one-sided or forcing positions. They are still the shape '
@@ -454,7 +460,7 @@ function evidence(ind, opts) {
     }
     for (const key of ['middlegame', 'endgame']) {
         const p = ind.byPhase?.[key];
-        if (!enough || !p || p.n < 8 || p.top1 == null) continue;
+        if (!matched || !p || p.n < 8 || p.top1 == null) continue;
         add(`phase-${key}`, band(p.top1, 0.88, 0.78, 0.65),
             `${key === 'middlegame' ? 'Middlegame' : 'Endgame'} match rate ${pct(p.top1)} over ${p.n} moves.`,
             key === 'middlegame'
@@ -481,7 +487,7 @@ function evidence(ind, opts) {
             'A human thinks longer when the position is sharper, which shows up as a positive number. '
             + 'Around zero means the clock was spent without reference to the board.');
     }
-    if (ind.fastTop1 != null && ind.fastN >= 4 && enough) {
+    if (ind.fastTop1 != null && ind.fastN >= 4 && matched) {
         add('fast', band(ind.fastTop1, 0.9, 0.8, 0.65),
             `Of the ${ind.fastN} quickest moves, ${pct(ind.fastTop1)} were the engine's first choice.`,
             'Fast and right together is normal in forced positions and unusual outside them.');
@@ -520,6 +526,10 @@ function estimate(evidenceLines, ind) {
     if (!ind || ind.moves < MIN_MOVES) {
         return {level: 'normal', confidence: 'none', score: 0,
                 text: `Only ${ind ? ind.moves : 0} move${ind && ind.moves === 1 ? '' : 's'}. That is too few for any of this to mean anything.`};
+    }
+    if (ind.rated < MIN_MOVES) {   // scores from the PGN: "nothing stands out" would rest on no match rate at all
+        return {level: 'normal', confidence: 'none', score: 0,
+                text: `The engine searched only ${ind.rated} of these moves. That is too few for any of this to mean anything.`};
     }
     let got = 0, max = 0;
     for (const e of evidenceLines) {
@@ -566,6 +576,45 @@ function pgnEval(cp) {
         return n > 0 ? (cp > 0 ? '#' : '#-') + n : null;
     }
     return (cp / 100).toFixed(2);
+}
+
+// ---- the evaluations a PGN already carries (our panel, our own export, a game analysed on lichess).
+// Each is of the position AFTER its move and White-relative, as pgnEval writes it.
+function evalToCp(text) {
+    const m = /^(#?)(-?)(\d+(?:\.\d+)?)$/.exec(String(text ?? ''));
+    if (!m || (m[1] && !+m[3])) return null;   // "#0" does not say who mated
+    const v = m[1] ? MATE_CP - +m[3] : Math.round(+m[3] * 100);
+    return m[2] ? -v : v;
+}
+
+// The live grading's own limits (popup.js CLASSIFY_MIN_DEPTH, CLASSIFY_DEPTH_SLACK): under depth 10 a number
+// is noise, and two that lie more than 4 plies apart charge the mover for the engine changing its mind.
+const EVAL_MIN_DEPTH = 10, EVAL_DEPTH_SLACK = 4;
+// With fewer than this a review from them is a patchwork of two engines: the game gets the normal search.
+const EVAL_SHARE = 0.9;
+// one {cp, depth} (null = none usable) per move, or null when too few moves carry one
+function carriedEvals(moves) {
+    const out = moves.map(m => {
+        const cp = m.evalDepth != null && m.evalDepth < EVAL_MIN_DEPTH ? null : evalToCp(m.eval);
+        return cp == null ? null : {cp, depth: m.evalDepth || null};
+    });
+    return out.length && out.filter(Boolean).length >= EVAL_SHARE * out.length ? out : null;
+}
+
+// Which positions still need the engine once the moves are graded from carried evaluations: both ends of a
+// move whose grade is a claim (it was bad, it was brilliant) and of one judged by two unlike depths.
+const RECHECK_CLASSES = ['inaccuracy', 'mistake', 'miss', 'blunder', 'tricky', 'brilliant'];
+function recheckPlies(moves, positions) {
+    const out = new Set();
+    for (const m of moves) {
+        const a = positions[m.ply], b = positions[m.ply + 1];
+        const unlike = a.carried && b.carried && a.depth && b.depth && Math.abs(a.depth - b.depth) > EVAL_DEPTH_SLACK
+            && !(isMateScore(a.lines[0].cp) || isMateScore(b.lines[0].cp));
+        if (m.isBook || !(unlike || RECHECK_CLASSES.includes(m.klass))) continue;
+        if (a.carried) out.add(m.ply);
+        if (b.carried) out.add(m.ply + 1);
+    }
+    return [...out].sort((x, y) => x - y);
 }
 
 function pgnClock(sec) {
@@ -826,6 +875,7 @@ root.MephistoReviewCore = {
     accuracyFor, phaseAccuracy, indicators, evidence, estimate, parseInfo, clamp,
     whiteSwings, turningPoint, keyMoments, mistakeStops, stepToStop, reviewSide, bookExit, STOP_CLASSES,
     RETRY_CLASSES, gradeAttempt, moverRating, prevLoss,
+    evalToCp, carriedEvals, recheckPlies,
     NAG_FOR_CLASS, annotatedPgn, plyMove, lichessStudyId, lichessRequest, lichessResultUrl, lichessFailure,
     liftPromoted, markPromoted,
 };

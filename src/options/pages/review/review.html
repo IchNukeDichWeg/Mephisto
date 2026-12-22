@@ -365,6 +365,21 @@
                                 </label>
                             </div>
                         </div>
+
+                        <div class="set-row" data-for="own" data-chess-only>
+                            <div class="set-lbl">
+                                <span data-i18n="rv.pgn_evals" data-i18n-tip="rv.tip.pgn_evals" class="tooltipped" data-position="right"
+                                      data-tooltip="When nearly every move of the PGN carries an evaluation, use those numbers and search only the positions they leave open: the bad moves and the gaps. Review Game sends the panel&#39;s evaluations along, and a game analysed on lichess has them too. Much faster, but good moves get fewer grades (no Great, and Best can read Excellent), and Fit Humanize and the engine-match numbers need a full search.">
+                                    Use evaluations in the PGN <i class="material-icons info-tooltip" aria-hidden="true">info</i>
+                                </span>
+                            </div>
+                            <div class="set-ctl">
+                                <input id="rv_pgn_evals" type="checkbox" class="set-cb">
+                                <label for="rv_pgn_evals" class="set-tgl">
+                                    <span data-i18n="ui.on" class="set-on">On</span><span data-i18n="ui.off" class="set-off">Off</span>
+                                </label>
+                            </div>
+                        </div>
                     </div>
                 </div>
 

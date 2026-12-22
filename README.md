@@ -210,6 +210,14 @@ The game you are playing gets there in one click: **Review Game** on the panel's
   several native engines still vary). A **Preset** picks the depth: Quick 12, Standard 16 or
   Deep 18 (a 44-move game took about 5s, 30s and 70s with two engines). chess.com's Game Review searches at depth 22; set that as a
   custom budget when you want the two accuracy numbers to come from the same search, and expect a much longer wait.
+- **Use evaluations in the PGN** (off by default) - Review Game sends the panel's own evaluations along, and a game
+  that somebody analysed on Lichess has them too. When at least nine moves in ten carry one, the review takes those
+  numbers and searches only the bad moves, the claimed brilliant ones and the gaps. In a test on six games (two with
+  the panel's evaluations, four from Lichess) at depth 14 that took 1.5-7 s, against 7-11 s for the full search.
+  Measured against a depth-20 review, both found 49 of the 55 mistakes, misses and blunders; the full search called
+  5 other moves that, the PGN's evaluations 2. With inaccuracies counted in, they found 76 and the full search 80 of 95.
+  There is no Great, some Best moves read Excellent, and the engine-match numbers, Fit Humanize and the written
+  explanations need the full search. The report says where its numbers come from.
 - **Accuracy** on Lichess's formula: the same evals give Lichess's number, within its rounding. **Move quality** uses Lichess's win% curve with a wider ceiling (past +10 or with a mate on the board) and the same bands the panel judges live moves by, scaled by the
   mover's rating from the PGN, as chess.com's own classifier does: a loss counts x0.73 at 800 and x1.41 at 3000, and a
   game without ratings is graded as before. The panel has no rating to go by, so on a rated game a review can grade a

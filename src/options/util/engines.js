@@ -88,6 +88,7 @@ const CFG_DEFAULTS = {
     rv_maia_band: '1500',
     rv_maia3_elo: 1500,
     rv_book: true,
+    rv_pgn_evals: false,     // take the PGN's own evaluations, and search only what they leave open
     rv_human_report: false,
     rv_strength: false,      // the maximum-likelihood rating estimate; a pass per rating band
     rv_explain: false,       // chess.com's coach prose over OUR review -- their words, our numbers

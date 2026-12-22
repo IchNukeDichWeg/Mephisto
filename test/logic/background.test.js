@@ -3451,7 +3451,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
     // the panel: the PGN Copy PGN writes, or a line saying there is nothing to review
     const panel = (pgn) => {
         const log = {sent: null, reason: null};
-        const c = vm.createContext({current_pgn: () => pgn, set_idle_reason: (t) => { log.reason = t; }, i18n: (k, d) => d, Date, idle_hold_until: 0,
+        const c = vm.createContext({current_pgn: (evals) => { log.evals = evals; return pgn; }, set_idle_reason: (t) => { log.reason = t; }, i18n: (k, d) => d, Date, idle_hold_until: 0,
             chrome: {runtime: {sendMessage: (m) => { log.sent = m; }}}});
         vm.runInContext(declSrc(pj, 'IDLE_HOLD_MS') + '\n' + declSrc(pj, 'hold_idle_reason') + '\n' + pj.slice(pa, pj.indexOf('\n}\n', pa) + 3), c);
         log.ret = c.review_game();
@@ -3459,7 +3459,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
         return log;
     };
     const pg = panel('[Variant "chess"]\n\n1. e4 *'), none = panel(null);
-    ok('REVIEW-GAME: the panel sends the game it would copy', pg.sent?.openReview === '[Variant "chess"]\n\n1. e4 *' && !pg.reason, pg);
+    ok('REVIEW-GAME: the panel sends the game it would copy, always with its evaluations', pg.evals === true && pg.sent?.openReview === '[Variant "chess"]\n\n1. e4 *' && !pg.reason, pg);
     ok('REVIEW-GAME: with no moves it sends nothing and says so, held against the next engine frame',
        !none.sent && /No moves to review/.test(none.reason || '') && none.hold > 0, none);
     ok('REVIEW-GAME: the hotkey reaches it, and the settings page lists it',
@@ -3721,7 +3721,8 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
                     runtime: {getURL: (p) => 'chrome-extension://x/' + p}};
     const send = new Function('chrome', 'Date', decls(bg, ['REVIEW_REPEAT_MS', 'lastReviewAsk'])
         + 'return (msg) => {' + bg.slice(ba, bg.indexOf('\n  }\n', ba) + 4) + '};')(chrome, {now: () => clock.t});
-    send({openReview: '1. e4 e5'}); clock.t += 300; send({openReview: '1. e4 e5'});
+    // the engine went a depth deeper between the two
+    send({openReview: '1. e4 {[%eval 0.30] [%depth 18]} e5'}); clock.t += 300; send({openReview: '1. e4 {[%eval 0.31] [%depth 19]} e5'});
     ok('BACKGROUND1-RARE-7: the same game sent twice 300 ms apart opens ONE Review tab', urls.length === 1, urls.length);
     send({openReview: '1. d4 d5'});
     ok('BACKGROUND1-RARE-7: ...a different game still opens its own tab', urls.length === 2, urls.length);
