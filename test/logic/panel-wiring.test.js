@@ -361,7 +361,7 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
         remote_search_limits: () => ({rt: 1000}), remote_result_gate: () => f => f, on_remote_result: 0, on_remote_error: 0, asked: [],
         request_remote_analysis(fen) { this.asked.push(fen); return new Promise(() => {}); }},
         `for (const fen of ['A', 'A', 'B']) start_remote_search({fen, startFen: fen, moves: '', want_multipv: 1})`);
-    ok('PLAY: a position the native engine is already on is not asked twice, the next one is', native.st.asked.join() === 'A,B' && native.st.native_inflight === 'B', native.st.asked);
+    ok('PLAY: a position the native engine is already on is not asked twice, the next one is', native.st.asked.join() === 'A,B' && native.st.native_inflight.posKey === 'B', native.st.asked);
     const held_push = run(['adopt_pushed_position'], {setup_fen: 'H', last_eval: {fen: 'L'}, board: {orientation: () => 'white'}}, `adopt_pushed_position({orient: 'black', dom: 'D'})`);
     ok('PLAY: a page push leaves a set position alone', held_push.log.length === 0 && held_push.st.last_eval.fen === 'L', held_push.log);
     const auto_on = (fen) => run(['on_toggle_changed'], {config: {}, search_active: true, last_eval: {fen}, our_side: () => 'white', is_remote: () => false, move_owners_off: () => [], keep_alive_wanted: () => false}, `on_toggle_changed('autoplay', true)`)
@@ -438,6 +438,11 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
     same('REMOTE: the host gets the position, or the start and its moves, with the time and the limits', [remote().st.log, remote({}, {moves: 'e2e4'}).st.log, remote({depth: true}).st.log, remote({depth: true, limits: {limit_depth: 30, limit_nodes: 5}}).st.log], [['ask ["F",1000,null,null,null]'], ['ask ["S",1000,"e2e4",null,null]'], ['ask ["F",1000,null,18,null]'], ['ask ["F",1000,null,30,5]']]);
     const W = remote(); W.timers[0][0](); const lost = [W.timers[0][1], W.st.native_inflight, W.st.log.at(-1)]; const G = remote(); G.st.native_inflight = 'other'; G.timers[0][0]();
     same('REMOTE: a search the host never answers is released and asked again 6 s past its time; a newer one is left alone', [lost, G.st.native_inflight, G.st.log.length, remote({limits: {rt: 60001}}).timers.length, remote({native: false}).timers.length, remote({native: false}).st.native_inflight], [[7000, null, 'retry_search_later no answer'], 'other', 1, 0, 0, null]);
+    part('REMOTE back', async () => { const answers = [], B = remote({state: {request_remote_analysis: () => new Promise(r => answers.push(r))}});
+        for (const fen of ['B', 'F']) B.f({fen, moves: '', want_multipv: 1});   // F, then B, then F again
+        const slot = B.st.native_inflight, live = () => B.st.native_inflight === slot && !B.st.log.some(l => /^retry/.test(l));
+        B.timers[0][0](); const timer = live(); answers[0](); await new Promise(r => setImmediate(r)); const late = live(); B.timers[2][0]();
+        same('REMOTE: back on a position, the first look\'s timer and late answer leave the second search alone; its own timer still releases it', [answers.length, timer, late, B.st.native_inflight, B.st.log.at(-1)], [3, true, true, null, 'retry_search_later no answer']); });
     const M = remote({}, {want_multipv: 3}); same('REMOTE: the line count is configured when it changes, without waiting', [M.st.log[0], M.st.remote_multipv_set, remote().st.log.length], ['configure {"MultiPV":3}', 3, 1]);
     part('REMOTE', async () => { const tick = () => new Promise(r => setImmediate(r)), A = remote({answer: Promise.resolve('R')}), E = remote({answer: Promise.reject(new Error('x'))}), C = remote({configure: Promise.reject(new Error('x'))}, {want_multipv: 3}); await tick();
         same('REMOTE: an answer or an error is handled and frees the position; a failed line count is sent again', [A.st.log.at(-1), A.st.native_inflight, E.st.log.at(-1), E.st.native_inflight, C.st.remote_multipv_set], ['result R', null, 'error x', null, null]); });

@@ -250,7 +250,8 @@ let remote_gen = 0;
 const NATIVE_MAX_RT = 8000;
 // Chrome cuts the worker's fetch at 30 s; 25 s leaves room to overshoot. The worker relay times out at 28 s (MPH-E09).
 const REMOTE_HTTP_MAX_RT = 25000;
-// Position a native analyse is out for: the host can't cancel, so one request per position.
+// The native analyse that is out, {posKey}: the host can't cancel, so one request per position. An object
+// per search, so a search can tell its own slot from a later one's for the same position.
 let native_inflight = null;
 // Has a native host answered this session? A never-run installer looks like a selected engine (health check).
 let native_alive = false;
@@ -5070,18 +5071,20 @@ function start_remote_search(search) {
     const {rt, limit_depth, limit_nodes} = remote_search_limits(search);
     const posKey = moves ? `${startFen}|${moves}` : fen;
     const send_analysis = () => {
-        if (uses_native() && native_inflight === posKey) {
+        if (uses_native() && native_inflight?.posKey === posKey) {
             console.log('Mephisto: already analysing this position -- not issuing a second search');
             return;
         }
         const fresh = remote_result_gate(); // drop this result if the position moves on first
         // cleared however the promise settles, so a later push for this position can still search
-        const settle = () => { if (native_inflight === posKey) native_inflight = null; };
+        const mine = {posKey};
+        const settle = () => { if (native_inflight === mine) native_inflight = null; };
         if (uses_native()) {
-            native_inflight = posKey;
+            native_inflight = mine;
             if (rt <= 60000) {
                 setTimeout(() => {
-                    if (native_inflight !== posKey) return;
+                    // by search, not by position: back on this position, the first look's timer cut the second's search
+                    if (native_inflight !== mine) return;
                     console.warn('Mephisto: the engine never answered this search -- releasing ' +
                                  'it and asking again');
                     native_inflight = null;
