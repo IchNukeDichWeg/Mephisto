@@ -1010,6 +1010,34 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok(`TB-RETRY: ...and at once after ${how === 'check' ? 'Settings, Check' : 'the folder changed in Settings'}`, /^win .*tbprobe$/.test(got), got);
     }
 })().catch(e => { fails++; console.log('FAIL TB-RETRY checks threw: ' + (e && e.stack || e)); });
+// ---- a local tablebase answer still asks lichess for what the files lack, and every text about it says so ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const asked = async (fen, dtz) => {
+        const sent = [];
+        const local = {category: 'win', dtz, moves: [{uci: 'a2a3', category: 'loss', dtz: dtz == null ? null : -dtz}]};
+        const c = vm.createContext({console: {log() {}, warn() {}}, AbortSignal, AbortController, setTimeout, clearTimeout,
+            tbBrowserNeedsAllow: false, tablebaseBrowserLocal: async () => local, tablebaseLocal: async () => null,
+            lichess_blocked: async () => false, lichess_note_response: () => false, fetch: async (u) => { sent.push(u); return {ok: false, status: 404}; }});
+        vm.runInContext(decls(bg, ['TABLEBASE_HOST', 'TABLEBASE_PATHS', 'tablebaseCache', 'TABLEBASE_CACHE_MAX', 'tbMergeOnlineDtm', 'tablebaseLookup', 'cacheAdd']) + '\nthis.ask = tablebaseLookup;', c);
+        await c.ask({fen, variant: 'chess'});
+        return sent.length;
+    };
+    const FIVE = '8/8/8/8/8/k7/8/KQ2n1n1 w - - 0 1', SIX = '8/8/8/8/8/k7/8/KQ1rn1n1 w - - 0 1';
+    const got = [await asked(FIVE, 5), await asked(SIX, 5), await asked(SIX, null)];
+    ok('TB-ONLINE: a position the local files answer still goes to lichess at 5 men or fewer, and above that only without DTZ', got.join() === '1,0,1', got);
+    // every language names lichess for the lookup AND for this request; the old texts promised that nothing left the machine
+    const bad = [];
+    for (const f of fs.readdirSync(ROOT + '/src/i18n/locales')) {
+        const loc = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8'));
+        for (const k of ['set.tip.tb_local', 'set.tip.with_7_or_fewer_pieces', 'panel.tip.with_7_or_fewer_pieces']) {
+            if ((loc[k].match(/lichess/g) || []).length < 2 || !/5/.test(loc[k])) bad.push(f + ' ' + k);
+        }
+        if (!/DTZ/.test(loc['set.tip.with_7_or_fewer_pieces'])) bad.push(f + ' DTZ');
+    }
+    ok('TB-ONLINE: ...and the three tablebase tooltips say so in every language', bad.length === 0, bad);
+})();
 // ---- audit 3.1.330 CONTEXT-3: a chosen tablebase folder the worker cannot read is named, not skipped in silence ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };

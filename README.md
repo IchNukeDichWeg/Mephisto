@@ -322,9 +322,11 @@ software did not change, the measurement did.
 - **Opponent prep** - what *this* opponent has played in the position, from their recent public games. The extension's
   worker makes the lookup, so your game tab never carries a request about the person you are playing.
 - **Endgame tablebase** (off by default) - at 7 pieces or fewer the position is solved, so it outranks engine and book.
-  Point it at your own Syzygy files and it answers off disk, offline. **Download tables** fetches them from lichess into
-  that folder: **3-4-5 men (0.9 GB), 6 men (149 GB) or both**, as **WDL, DTZ or both** (WDL says won/drawn/lost; DTZ
-  converts a win and is most of the size, and DTZ only works beside the WDL files). A stopped download resumes. The lichess lookup is the fallback.
+  Point it at your own Syzygy files and it answers off disk, also offline. Positions with 5 pieces or fewer are still
+  sent to lichess when it can be reached, because Syzygy files hold no mate distance, and so are bigger ones your files
+  hold without DTZ. **Download tables** fetches them from lichess into that folder: **3-4-5 men (0.9 GB), 6 men (149 GB)
+  or both**, as **WDL, DTZ or both** (WDL says won/drawn/lost; DTZ converts a win and is most of the size, and DTZ only
+  works beside the WDL files). A stopped download resumes. The lichess lookup is the fallback.
 - **Tablebase Display** - **Both** (default) draws the tablebase move as an amber arrow beside the engine's lines and
   prints both readings (`Score: 2.31 at depth 24 / Tablebase: winning, DTZ 27`). **Tablebase only** and **Engine only**
   show one. Display only: the tablebase move is proved and the engine's is not, so it is always the move played.

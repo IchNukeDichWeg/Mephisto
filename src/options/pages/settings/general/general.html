@@ -996,15 +996,17 @@
                               data-tooltip="With 7 or fewer pieces left the position is SOLVED, and Mephisto
                                             asks a Syzygy tablebase for the perfect move instead of trusting
                                             the search. It outranks the engine and the opening book. With a
-                                            local tablebase configured below, the answer comes off YOUR files
-                                            and nothing leaves the machine: a picked folder answers up to 5
-                                            pieces in the browser, the Host Path up to 7 through the native
-                                            host. Any other position (more pieces than your files cover, or
-                                            castling still possible) asks lichess's online tablebase. OFF by
-                                            default: the online lookup sends the position to a third party,
-                                            and the tables themselves are hundreds of gigabytes, so they can't
-                                            be bundled. The lookup never delays a move -- if the answer is
-                                            late, the engine's move is played."><i class="material-icons info-tooltip" aria-hidden="true">info</i></span>
+                                            local tablebase configured below, the answer comes off YOUR files:
+                                            a picked folder answers up to 5 pieces in the browser, the Host
+                                            Path up to 7 through the native host. Positions with 5 pieces or
+                                            fewer are still sent to lichess for the mate distance, and so are
+                                            bigger ones your files hold without DTZ. Any other position (more
+                                            pieces than your files cover, or castling still possible) asks
+                                            lichess's online tablebase. OFF by default: the online lookup
+                                            sends the position to a third party, and the tables themselves are
+                                            hundreds of gigabytes, so they can't be bundled. The lookup never
+                                            delays a move -- if the answer is late, the engine's move is
+                                            played."><i class="material-icons info-tooltip" aria-hidden="true">info</i></span>
                     </div>
                     <div class="set-ctl">
                         <input id="tablebase_checkbox" type="checkbox" class="set-cb">
@@ -1124,22 +1126,20 @@
                 <div class="set-row">
                     <div class="set-lbl">
                         <span data-i18n="set.local_tablebases" data-i18n-tip="set.tip.tb_local" class="tooltipped" data-position="right"
-                              data-tooltip="Choose the folder holding your Syzygy files (.rtbw/.rtbz) and the Endgame
-                                            Tablebase answers from YOUR files instead of the network -- decoded right
-                                            in the browser, nothing installed, nothing copied, nothing about the
-                                            position leaves this computer, works offline. Only the folder's location
-                                            is remembered; the browser may ask once per session to re-allow reading
-                                            it. A position your set does not cover, or one with castling rights,
-                                            falls back to the online lookup automatically. Check lists what the
-                                            folder holds. Download tables fetches them straight into
-                                            that folder from lichess's own server: choose how many
-                                            men (3-4-5 is 0.9 GB, the six-man set is 149 GB) and
-                                            which tables -- WDL says whether a position is won, drawn
-                                            or lost; DTZ is what converts a win under the 50-move
-                                            rule and is most of the size. WDL alone works; DTZ
-                                            needs the WDL files beside it. A
-                                            file already there with the right size is skipped, so a
-                                            stopped download resumes.">
+                              data-tooltip="Choose the folder holding your Syzygy files (.rtbw/.rtbz) and Tablebase
+                                            answers from YOUR files first -- decoded right in the browser, nothing
+                                            installed, nothing copied, works offline. Positions with 5 pieces or
+                                            fewer are still sent to lichess when it can be reached, because these
+                                            files hold no mate distance. Only the folder's location is remembered;
+                                            the browser may ask once per session to re-allow reading it. A position
+                                            your set does not cover, or one with castling rights, falls back to the
+                                            online lookup automatically. Check lists what the folder holds. Download
+                                            tables fetches them straight into that folder from lichess's own server:
+                                            choose how many men (3-4-5 is 0.9 GB, the six-man set is 149 GB) and
+                                            which tables -- WDL says whether a position is won, drawn or lost; DTZ is
+                                            what converts a win under the 50-move rule and is most of the size. WDL
+                                            alone works; DTZ needs the WDL files beside it. A file already there with
+                                            the right size is skipped, so a stopped download resumes.">
                             Local Tablebases <i class="material-icons info-tooltip" aria-hidden="true">info</i>
                         </span>
                     </div>
