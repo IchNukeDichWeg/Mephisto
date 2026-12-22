@@ -4114,7 +4114,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const src_ANALYSIS_LIMIT_MAX = declsOf(psrc, ['ANALYSIS_LIMIT_MAX', 'ANALYSIS_LIMIT_MODES', 'analysis_limit_value']) + '\n';
     const consts = (psrc.match(/const (NATIVE_MAX_RT|REMOTE_HTTP_MAX_RT) = \d+;/g) || []).join(' ');
     const c = vm.createContext({});
-    vm.runInContext(`var config = {}, tt = false, depth_ceiling = null; const NATIVE_ENGINES = ['sf18-native'], CLOUD_ENGINES = ['cloud-chessapi'];
+    vm.runInContext(`var config = {}, tt = false, depth_ceiling = null; const NATIVE_ENGINES = ['sf18-native'], TRAPDOOR_ENGINES = ['trapdoor-native'], CLOUD_ENGINES = ['cloud-chessapi'];
         function uses_native() { return NATIVE_ENGINES.includes(config.engine); }
         function uses_cloud() { return CLOUD_ENGINES.includes(config.engine); }
         function searching_by_depth() { return config.search_mode === 'depth' && config.compute_depth > 0; }
@@ -4188,7 +4188,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const i = psrc.indexOf('function search_again_at_new_width('), fn = i < 0 ? '' : (declSrc(psrc, 'search_again_at_new_width') + '\n');
     const c = vm.createContext({log: []});
     vm.runInContext(`var config = {engine: 'sf18-native'}, PANEL_BOOTED = true, last_eval = {fen: 'P'}, remote_multipv_set = 1, release = null;
-        const NATIVE_ENGINES = ['sf18-native'], CLOUD_ENGINES = ['cloud-chessapi'];
+        const NATIVE_ENGINES = ['sf18-native'], TRAPDOOR_ENGINES = ['trapdoor-native'], CLOUD_ENGINES = ['cloud-chessapi'];
         function uses_native() { return NATIVE_ENGINES.includes(config.engine); } function uses_cloud() { return CLOUD_ENGINES.includes(config.engine); }
         function is_remote() { return config.engine === 'remote' || uses_native() || uses_cloud(); }
         function effective_multipv() { return 5; }

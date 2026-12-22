@@ -395,17 +395,20 @@ const decls = (...names) => names.map(n => declSrc(an, n)).join('\n') + '\n';
 d = tempfile.mkdtemp(); eng = os.path.join(d, 'eng')
 open(eng, 'w').write('#!' + sys.executable + '''
 import sys, threading
-stop = threading.Event(); pos = ''; log = open(__file__ + '.log', 'a')
+stop = threading.Event(); pos = ''; wide = 1; log = open(__file__ + '.log', 'a')
 def say(s): print(s, flush=True)
 def go(ms):
     say('info string noise'); say('info string the best pv so far, score pending'); say('info depth 1 score pv'); say('info depth one score cp 1 pv a2a3'); say('info depth 1 score cp 30 nodes 9 pv e2e4 e7e5')
     stop.wait(ms / 1000); stop.clear()
-    say('info depth 2 multipv 1 score mate 3 nodes 20 nps 5 pv d2d4'); say('info string score cp 9 pv a2a3'); say('bestmove d2d4')
+    say('info depth 2 multipv 1 score mate 3 nodes 20 nps 5 pv d2d4')
+    for k in range(2, wide + 1): say(f'info depth 2 multipv {k} score cp {-10 * k} nodes 20 nps 5 pv a2a{k + 1} a7a6')
+    say('info string score cp 9 pv a2a3'); say('bestmove d2d4')
 for line in sys.stdin:
     c = line.split(); print(line.strip(), file=log, flush=True)
     if c[0] == 'uci':
         say('option name Threads type spin default 1 min 1 max 8'); say('option name EvalFile type string default <empty>'); say('option name Hash type spin default 1 min 1 max 8')
-        say('option name UCI_Variant type combo default VARIANT var VARIANT'); say('uciok')
+        say('option name UCI_Variant type combo default VARIANT var VARIANT'); LINES and say('option name MultiPV type spin default 1 min 1 max 5'); say('uciok')
+    elif c[0] == 'setoption' and c[2] == 'MultiPV': wide = int(c[-1])
     elif c[0] == 'setoption' and c[-1] == '7': sys.exit(4)
     elif c[0] == 'setoption' and c[2] == 'EvalFile' and 'missing' in line: say('info string error EvalFile cannot open')
     elif c[0] == 'isready': say('readyok')
@@ -417,7 +420,7 @@ for line in sys.stdin:
         if 'mated' in pos: say('bestmove 0000')
         elif 'crash' in pos: sys.stderr.write('out of memory'); sys.stderr.flush(); sys.exit(3)
         else: stop.clear(); threading.Thread(target=go, args=(int(c[2]),)).start()
-'''.replace('VARIANT', sys.argv[2]))
+'''.replace('VARIANT', sys.argv[2]).replace('LINES', sys.argv[4]))
 os.chmod(eng, 0o755)
 shutil.copy(sys.argv[1], os.path.join(d, 'trapdoor-host.py')); open(os.path.join(d, 'trapdoor-path'), 'w').write(eng + '\\n')
 if sys.argv[3]: open(os.path.join(d, 'trapdoor-net'), 'w').write(sys.argv[3] + '\\n')
@@ -444,12 +447,15 @@ if out['configure'].get('ok'):
     tx(id=8, cmd='analyse', fen='mated w - - 0 1', time=50); out['mated'] = answer(8)
     tx(id=9, cmd='analyse', fen='crash w - - 0 1', time=50); out['crash'] = answer(9)
     tx(id=10, cmd='analyse', fen='x w - - 0 1', time=50); out['again'] = answer(10)
+    # the line count travels with the search, and two tabs ask for different ones
+    for i, n in ((20, 3), (21, 3), (22, 1), (23, 20), (24, None)):
+        tx(id=i, cmd='analyse', fen='x b - - 0 1', time=1, **({'multipv': n} if n else {})); out[f'w{i}'] = answer(i)
 p.stdin.close(); out['exit'] = p.wait(10)
 out['log'] = open(eng + '.log').read().split('\\n'); shutil.rmtree(d, ignore_errors=True)
 print(json.dumps(out))`;
-    const host = (variant, net) => new Promise(res => execFile('python3', ['-I', '-B', '-c', run, ROOT + '/native-host/trapdoor-host.py', variant, net], {encoding: 'utf8', timeout: 120000},
+    const host = (variant, net, lines = 'False') => new Promise(res => execFile('python3', ['-I', '-B', '-c', run, ROOT + '/native-host/trapdoor-host.py', variant, net, lines], {encoding: 'utf8', timeout: 120000},
         (e, out, err) => { if (e && e.code === 'ENOENT') return res(null); try { res(JSON.parse(out)); } catch (x) { res({log: [], failed: (err || '').slice(-400)}); } }));
-    const [h, plain, noNet] = await Promise.all([host('trapdoor', ''), host('chess', ''), host('trapdoor', '/missing.nnue')]);
+    const [h, multi, plain, noNet] = await Promise.all([host('trapdoor', ''), host('trapdoor', '', 'True'), host('chess', ''), host('trapdoor', '/missing.nnue')]);
     if (!h) { console.log('ok   Trap Door host: skipped (no python3 here)'); return; }
     ok('the host answers a ping without starting the engine', h.ping?.ok === true && h.ping.protocol === 2 && h.started === false, h.failed || h.ping);
     ok('the engine gets the variant and only the options it declares', h.configure?.ok === true && h.log.includes('setoption name UCI_Variant value trapdoor')
@@ -466,6 +472,10 @@ print(json.dumps(out))`;
     ok('a finished game has no line', h.mated?.done === true && h.mated.lines.length === 0, h.mated);
     ok('an engine that dies is reported with its own words, and the next request starts it again with its options',
        /out of memory/.test(h.crash?.error || '') && h.again?.done === true && h.log.filter(l => l === 'setoption name Threads value 2').length === 3, [h.crash, h.again]);
+    ok('an engine without MultiPV gives its one line whatever is asked', h.w23?.done === true && h.w23.lines.length === 1, h.w23);
+    eq('each search brings its own line count, held to the engine\'s own maximum', [20, 21, 22, 23, 24].map(i => multi['w' + i]?.lines?.length), [3, 3, 1, 5, 5]);
+    eq('...every line numbered, in order, scored from White\'s side', multi.w20?.lines?.map(l => [l.multipv, l.move, l.mate ?? l.score]), [[1, 'd2d4', -3], [2, 'a2a3', 20], [3, 'a2a4', 30]]);
+    eq('...and the engine hears only a change (it was started three times)', multi.log.filter(l => /MultiPV/.test(l)).map(l => l.split(' ').pop()), ['3', '3', '3', '1', '5']);
     ok('the host ends with its port', h.exit === 0, h.exit);
     ok('an engine that does not know the variant is refused', /does not list trapdoor/.test(plain.configure?.error || ''), plain.configure || plain.failed);
     ok('...and so is one whose network does not load', /EvalFile cannot open/.test(noNet.configure?.error || ''), noNet.configure || noNet.failed);

@@ -5087,15 +5087,17 @@ function remote_search_limits({our_turn, movetime, depth_ceiling, want_multipv})
     // pure analysis and pondering get a long budget that the next position cuts short
     const open_ended = config.help_mode || !config.autoplay || config.manual_mode
                        || (config.ponder && !our_turn);
-    // MULTIPV NEEDS A SEARCH THAT ENDS: native hosts emit lines 2..k only just before bestmove, so on
+    // MULTIPV NEEDS A SEARCH THAT ENDS: the python-chess hosts emit lines 2..k only just before bestmove, so on
     // the hour-long rail Multi Lines showed one row (verified: time=3600000 gave no multipv tag in 15 s).
     // An Analysis Limit replaces the rail; nodes/depth still travel with a time ceiling.
+    // The Trap Door host streams every line at every depth.
+    const lines_at_end = uses_native() && want_multipv > 1 && !TRAPDOOR_ENGINES.includes(config.engine);
     const limit = open_ended ? analysis_limit_value(config.analysis_limit_mode, config.analysis_limit) : null;
     const limit_depth = (limit != null && config.analysis_limit_mode === 'depth') ? limit : null;
     const limit_nodes = (limit != null && config.analysis_limit_mode === 'nodes') ? limit : null;
     // the HTTP Remote Engine cannot stream, so it never rides the hour-long rail
     const http_remote = config.engine === 'remote';
-    let rt = (open_ended && !http_remote && !(uses_native() && want_multipv > 1)) ? 3600000 : movetime;
+    let rt = (open_ended && !http_remote && !lines_at_end) ? 3600000 : movetime;
     if (limit != null) rt = (config.analysis_limit_mode === 'time') ? limit : Math.max(rt, 60000);
     // A NATIVE SEARCH CANNOT BE CALLED BACK (UCI `stop` is a no-op there): an hour-long orphan kept
     // the host busy into the next game, so it is capped. A typed limit is honoured up to a minute.
@@ -5103,7 +5105,7 @@ function remote_search_limits({our_turn, movetime, depth_ceiling, want_multipv})
     // Chrome ends a service worker whose fetch response takes over 30 s
     if (http_remote) rt = Math.min(rt, REMOTE_HTTP_MAX_RT);
     // DEPTH MODE: the depth is the budget and the time only the ceiling; else Depth 25 searched 300 ms
-    const move_budget = !open_ended || http_remote || (uses_native() && want_multipv > 1);
+    const move_budget = !open_ended || http_remote || lines_at_end;
     if (move_budget && limit == null && searching_by_depth() && !in_time_trouble() && !uses_cloud()) {
         rt = Math.min(depth_ceiling ?? Infinity, http_remote ? REMOTE_HTTP_MAX_RT : NATIVE_MAX_RT);
     }

@@ -63,7 +63,7 @@ def send_message(obj):
 START_LIMIT_S = 60    # silence allowed at start and after an option; the engine is killed at the limit
 SEARCH_GRACE_S = 30   # ...and past a search's own time
 _proc = None
-_declared = set()     # option names the engine lists
+_declared = {}        # the options the engine lists: name -> a spin's (min, max), None for the others
 _options = {}         # what the page set, sent again to an engine that had to be relaunched
 _tail = collections.deque(maxlen=10)   # its last stderr lines
 _tail_reader = None
@@ -122,6 +122,8 @@ def _sync():
 
 def _set(name, value):
     if name in _declared:
+        if _declared[name] and isinstance(value, int):    # Humanize asks for 20 lines, an engine may have fewer
+            value = min(max(value, _declared[name][0]), _declared[name][1])
         _send(f"setoption name {name} value {('true' if value else 'false') if isinstance(value, bool) else value}")
 
 def _start_engine():
@@ -141,7 +143,8 @@ def _start_engine():
     def option(line):
         m = re.match(r'option name (.+?) type (\S+)(.*)', line)
         if m:
-            _declared.add(m[1])
+            spin = re.search(r'min (-?\d+) max (-?\d+)', m[3]) if m[2] == 'spin' else None
+            _declared[m[1]] = (int(spin[1]), int(spin[2])) if spin else None
             if m[1] == 'UCI_Variant':
                 variants.extend(re.findall(r'(?:var|default) (\S+)', m[3]))
     _declared.clear()
@@ -211,6 +214,10 @@ def do_analyse(data, mid):
     number = data['_number']
     if number != _newest:
         return {'superseded': True}     # a newer position arrived while this one waited
+    # the line count comes with the search: tabs share this engine, and each has its own
+    width = data.get('multipv')
+    if isinstance(width, int) and width > 0 and width != _options.get('MultiPV'):
+        do_configure({'options': {'MultiPV': width}})
     _start_engine()
     fen = ' '.join(str(data.get('fen') or '').split())
     ms = max(1, int(data.get('time') or 1000))

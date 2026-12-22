@@ -618,7 +618,8 @@ switches to it by itself, and back to your engine when you leave; without an ins
 board tints the ring and counts down, and Help Mode, Autoplay and the eval bar work as in the other variants. On chess.com's analysis board it follows
 the move you step to. In a sideline it reads the position off the pieces, so it does not see an en passant there.
 
-You see several lines only if the engine supports `MultiPV`.
+**Multiple lines** work here too, in the panel and on the Analysis page, if the engine lists the `MultiPV` option. An
+engine without it shows one line.
 
 ---
 
