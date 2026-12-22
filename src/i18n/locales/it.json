@@ -1299,6 +1299,8 @@
   "rv.games_read": "{n} partite lette.",
   "rv.clipboard_failed": "Impossibile leggere gli appunti. Incolla invece nella casella.",
   "rv.fetching": "Recupero da {site}…",
+  "rv.fetch_no_answer": "chess.com non ha risposto. Controlla la connessione e riprova.",
+  "rv.fetch_month_missing": "Mancano le partite di {month}: chess.com non le ha inviate. Recuperale di nuovo tra un minuto.",
   "rv.host_missing": " - host non installato",
   "rv.4pc_replaying": "Ripercorro la partita con il motore Tetrarch…",
   "rv.4pc_plies": "{n} semimosse",

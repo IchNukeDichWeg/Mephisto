@@ -2802,24 +2802,34 @@ async function saveCard() {
 // Public archive API, no key. An extension page is free of the page CORS rules, and chess.com never
 // sees the request beside a live game.
 
-async function fetchChesscom(user) {
+// `missing` is filled with the months ("12.2026") that could not be read while the other one could.
+async function fetchChesscom(user, missing = []) {
     const clean = String(user || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
     if (!clean) throw new Error('Type a chess.com username first.');
-    const arch = await fetch(`https://api.chess.com/pub/player/${clean}/games/archives`)
-        .then(r => r.ok ? r.json() : Promise.reject(new Error(
-            r.status === 404 ? `No chess.com player called "${clean}".`
+    const read = async (url) => {
+        let r;
+        try {
+            // a minute, body included: a bullet player's month is megabytes
+            r = await fetch(url, {signal: AbortSignal.timeout(60000)});
+            if (r.ok) return await r.json();
+        } catch (e) { throw new Error(tr('rv.fetch_no_answer', 'chess.com did not answer. Check your connection and try again.')); }
+        throw new Error(r.status === 404 && url.endsWith('/archives') ? `No chess.com player called "${clean}".`
             : r.status === 429 ? 'chess.com is rate-limiting; wait a minute and try again.'
-            : `chess.com answered ${r.status}`)));
+            : `chess.com answered ${r.status}`);
+    };
+    const arch = await read(`https://api.chess.com/pub/player/${clean}/games/archives`);
     const urls = (arch.archives || []).slice(-2).reverse(); // this month and last
     if (!urls.length) throw new Error(`No public games found for "${clean}".`);
     const out = [];
+    let failed = null;
     for (const u of urls) {
-        const month = await fetch(u).then(r => r.ok ? r.json() : null).catch(() => null);
+        // a failed month is not an empty one: the newest games would be gone without a word
+        const month = await read(u).catch(e => { failed = failed || e; missing.push(u.split('/').slice(-2).reverse().join('.')); return null; });
         // a month runs oldest first: newest first here, or the 40 cap cut this month's newest
         for (const g of [...(month?.games || [])].reverse()) if (g.pgn) out.push(g.pgn);
         if (out.length >= 40) break;
     }
-    if (!out.length) throw new Error(`No games with a PGN in "${clean}"'s last two months.`);
+    if (!out.length) throw failed || new Error(`No games with a PGN in "${clean}"'s last two months.`);
     return out.slice(0, 40).join('\n\n');
 }
 
@@ -3860,7 +3870,13 @@ function wirePgnInput() {
         const site = $('rv_fetch_site')?.value || 'chesscom';
         btn.disabled = true;
         note(tr('rv.fetching', 'Fetching from {site}\u2026', {site: site === 'lichess' ? 'lichess.org' : 'chess.com'}));
-        try { loadPgnText(await (site === 'lichess' ? fetchLichess : fetchChesscom)($('rv_user').value)); }
+        const missing = [];
+        try {
+            loadPgnText(await (site === 'lichess' ? fetchLichess : fetchChesscom)($('rv_user').value, missing));
+            // after the "N games read." line, and only on a page that took the list
+            if (missing.length && $('rv_pgn_status')) note(`${$('rv_pgn_status').textContent} ${tr('rv.fetch_month_missing',
+                'The games of {month} are missing: chess.com did not send them. Fetch again in a minute.', {month: missing[0]})}`, true);
+        }
         catch (e) { note(String(e.message || e), true); }
         finally { btn.disabled = false; }
     });

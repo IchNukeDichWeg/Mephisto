@@ -1299,6 +1299,8 @@
   "rv.games_read": "已读取 {n} 局。",
   "rv.clipboard_failed": "无法读取剪贴板。请直接粘贴到输入框。",
   "rv.fetching": "正在从 {site} 获取…",
+  "rv.fetch_no_answer": "chess.com 没有响应。请检查网络连接后重试。",
+  "rv.fetch_month_missing": "缺少 {month} 的对局：chess.com 没有返回。请一分钟后重新获取。",
   "rv.host_missing": " - 未安装主机程序",
   "rv.4pc_replaying": "正在用 Tetrarch 引擎重放棋局…",
   "rv.4pc_plies": "{n} 个半回合",

@@ -1299,6 +1299,8 @@
   "rv.games_read": "{n} खेल पढ़े गए।",
   "rv.clipboard_failed": "क्लिपबोर्ड नहीं पढ़ा जा सका। इसके बजाय बॉक्स में चिपकाएँ।",
   "rv.fetching": "{site} से लाया जा रहा है…",
+  "rv.fetch_no_answer": "chess.com ने जवाब नहीं दिया। अपना कनेक्शन जाँचें और फिर कोशिश करें।",
+  "rv.fetch_month_missing": "{month} के खेल गायब हैं: chess.com ने उन्हें नहीं भेजा। एक मिनट बाद फिर से लाएँ।",
   "rv.host_missing": " - होस्ट इंस्टॉल नहीं है",
   "rv.4pc_replaying": "Tetrarch इंजन से खेल दोहराया जा रहा है…",
   "rv.4pc_plies": "{n} अर्ध-चालें",

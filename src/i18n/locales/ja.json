@@ -1299,6 +1299,8 @@
   "rv.games_read": "{n} 局を読み込みました。",
   "rv.clipboard_failed": "クリップボードを読み取れませんでした。代わりに入力欄に貼り付けてください。",
   "rv.fetching": "{site} から取得中…",
+  "rv.fetch_no_answer": "chess.com から応答がありません。接続を確認して、もう一度お試しください。",
+  "rv.fetch_month_missing": "{month} の対局がありません。chess.com から送られてきませんでした。1 分後にもう一度取得してください。",
   "rv.host_missing": " - ホスト未インストール",
   "rv.4pc_replaying": "Tetrarch エンジンで対局を再生中…",
   "rv.4pc_plies": "{n} プライ",

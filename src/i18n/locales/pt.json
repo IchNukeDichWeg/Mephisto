@@ -1299,6 +1299,8 @@
   "rv.games_read": "{n} partidas lidas.",
   "rv.clipboard_failed": "Não foi possível ler a área de transferência. Cole na caixa.",
   "rv.fetching": "Buscando em {site}…",
+  "rv.fetch_no_answer": "O chess.com não respondeu. Verifique sua conexão e tente de novo.",
+  "rv.fetch_month_missing": "Faltam as partidas de {month}: o chess.com não as enviou. Busque de novo em um minuto.",
   "rv.host_missing": " - host não instalado",
   "rv.4pc_replaying": "Reproduzindo a partida com o motor Tetrarch…",
   "rv.4pc_plies": "{n} meios-lances",

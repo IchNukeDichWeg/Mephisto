@@ -1299,6 +1299,8 @@
   "rv.games_read": "{n} games read.",
   "rv.clipboard_failed": "Could not read the clipboard. Paste into the box instead.",
   "rv.fetching": "Fetching from {site}…",
+  "rv.fetch_no_answer": "chess.com did not answer. Check your connection and try again.",
+  "rv.fetch_month_missing": "The games of {month} are missing: chess.com did not send them. Fetch again in a minute.",
   "rv.host_missing": " - host not installed",
   "rv.4pc_replaying": "Replaying the game with the Tetrarch engine…",
   "rv.4pc_plies": "{n} plies",

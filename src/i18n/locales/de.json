@@ -1299,6 +1299,8 @@
   "rv.games_read": "{n} Partien gelesen.",
   "rv.clipboard_failed": "Die Zwischenablage konnte nicht gelesen werden. Füge stattdessen in das Feld ein.",
   "rv.fetching": "Wird von {site} geladen…",
+  "rv.fetch_no_answer": "chess.com hat nicht geantwortet. Prüfe deine Verbindung und versuche es noch einmal.",
+  "rv.fetch_month_missing": "Die Partien aus {month} fehlen: chess.com hat sie nicht gesendet. Hole sie in einer Minute noch einmal.",
   "rv.host_missing": " - Host nicht installiert",
   "rv.4pc_replaying": "Partie wird mit der Tetrarch-Engine nachgespielt…",
   "rv.4pc_plies": "{n} Halbzüge",

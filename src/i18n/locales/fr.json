@@ -1299,6 +1299,8 @@
   "rv.games_read": "{n} parties lues.",
   "rv.clipboard_failed": "Impossible de lire le presse-papiers. Collez plutôt dans la zone.",
   "rv.fetching": "Récupération depuis {site}…",
+  "rv.fetch_no_answer": "chess.com n'a pas répondu. Vérifiez votre connexion et réessayez.",
+  "rv.fetch_month_missing": "Les parties de {month} manquent : chess.com ne les a pas envoyées. Récupérez-les à nouveau dans une minute.",
   "rv.host_missing": " - hôte non installé",
   "rv.4pc_replaying": "Rejeu de la partie avec le moteur Tetrarch…",
   "rv.4pc_plies": "{n} demi-coups",

@@ -1299,6 +1299,8 @@
   "rv.games_read": "{n} oyun okundu.",
   "rv.clipboard_failed": "Pano okunamadı. Bunun yerine kutuya yapıştırın.",
   "rv.fetching": "{site} üzerinden alınıyor…",
+  "rv.fetch_no_answer": "chess.com yanıt vermedi. Bağlantınızı kontrol edip yeniden deneyin.",
+  "rv.fetch_month_missing": "{month} oyunları eksik: chess.com onları göndermedi. Bir dakika sonra yeniden alın.",
   "rv.host_missing": " - host kurulu değil",
   "rv.4pc_replaying": "Oyun Tetrarch motoruyla yeniden oynatılıyor…",
   "rv.4pc_plies": "{n} yarım hamle",

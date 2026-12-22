@@ -1299,6 +1299,8 @@
   "rv.games_read": "{n} partijen gelezen.",
   "rv.clipboard_failed": "Kon het klembord niet lezen. Plak in plaats daarvan in het vak.",
   "rv.fetching": "Ophalen van {site}…",
+  "rv.fetch_no_answer": "chess.com heeft niet geantwoord. Controleer je verbinding en probeer het opnieuw.",
+  "rv.fetch_month_missing": "De partijen van {month} ontbreken: chess.com heeft ze niet gestuurd. Haal ze over een minuut opnieuw op.",
   "rv.host_missing": " - host niet geïnstalleerd",
   "rv.4pc_replaying": "Partij wordt nagespeeld met de Tetrarch-engine…",
   "rv.4pc_plies": "{n} halve zetten",

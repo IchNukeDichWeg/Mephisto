@@ -1299,6 +1299,8 @@
   "rv.games_read": "Wczytane partie: {n}.",
   "rv.clipboard_failed": "Nie udało się odczytać schowka. Wklej tekst do pola.",
   "rv.fetching": "Pobieranie z {site}…",
+  "rv.fetch_no_answer": "chess.com nie odpowiedział. Sprawdź połączenie i spróbuj ponownie.",
+  "rv.fetch_month_missing": "Brakuje partii z {month}: chess.com ich nie przysłał. Pobierz je ponownie za minutę.",
   "rv.host_missing": " - host niezainstalowany",
   "rv.4pc_replaying": "Odtwarzanie partii silnikiem Tetrarch…",
   "rv.4pc_plies": "półruchy: {n}",

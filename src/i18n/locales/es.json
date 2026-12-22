@@ -1299,6 +1299,8 @@
   "rv.games_read": "{n} partidas leídas.",
   "rv.clipboard_failed": "No se pudo leer el portapapeles. Pega en el cuadro en su lugar.",
   "rv.fetching": "Obteniendo de {site}…",
+  "rv.fetch_no_answer": "chess.com no respondió. Comprueba tu conexión e inténtalo de nuevo.",
+  "rv.fetch_month_missing": "Faltan las partidas de {month}: chess.com no las envió. Vuelve a obtenerlas en un minuto.",
   "rv.host_missing": " - host no instalado",
   "rv.4pc_replaying": "Reproduciendo la partida con el motor Tetrarch…",
   "rv.4pc_plies": "{n} medias jugadas",

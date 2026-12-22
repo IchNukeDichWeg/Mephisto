@@ -76,6 +76,19 @@ function boot() {
     const natives = vm.runInContext('self.MephistoEngines.ENGINES.filter(e => e.kind === "native").map(e => e.id)', B.c);
     same('REVIEW-WIRE: the page asks every native engine host whether it is installed', [natives.length > 0, B.asked.slice().sort()], [true, natives.slice().sort()]);
 
+    // Fetch games with this month refused: the older games load, and the line under them names what is missing
+    const {byId} = B.P;
+    B.c.AbortSignal = AbortSignal;
+    B.c.fetch = async (u) => (/archives$/.test(u) ? {ok: true, json: async () => ({archives: ['https://x/games/2026/11', 'https://x/games/2026/12']})}
+        : /2026\/12$/.test(u) ? {ok: false, status: 429} : {ok: true, json: async () => ({games: [{pgn: '[White "a"]\n\n1. e4 e5 *'}]})});
+    byId.rv_user.value = 'someone';
+    byId.rv_fetch_btn.click();
+    for (let i = 0; i < 10; i++) await new Promise(r => setImmediate(r));
+    same('REVIEW-WIRE: a fetch that lost a month keeps the "games read" line and adds the warning, in red',
+        [/e4 e5/.test(byId.rv_pgn.value), byId.rv_pgn_status.textContent, byId.rv_pgn_status.classes.has('rv-bad'), byId.rv_fetch_btn.disabled],
+        [true, '1 game read - {n} moves. The games of {month} are missing: chess.com did not send them. Fetch again in a minute.', true, false]);
+    byId.rv_clear_btn.click();
+
     // A revisit re-runs onInit on a fresh page while the module lives on: the page-level hooks are not doubled.
     const doc2 = fakePage(html, TOC);
     B.P.all.splice(0, B.P.all.length, ...doc2.all); Object.keys(B.P.byId).forEach(k => delete B.P.byId[k]); Object.assign(B.P.byId, doc2.byId);

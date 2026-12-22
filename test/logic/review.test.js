@@ -636,7 +636,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const fetchSrc = declSrc(src, 'fetchChesscom');
-    const fn = vm.runInNewContext('(' + fetchSrc + ')', {
+    const fn = vm.runInNewContext('(' + fetchSrc + ')', {AbortSignal,
         fetch: async (u) => ({ok: true, json: async () => /archives$/.test(u) ? {archives: ['m9', 'm10']}
             : u === 'm10' ? {games: [{pgn: 'new1'}, {pgn: 'new2'}]}
             : {games: Array.from({length: 45}, (_, i) => ({pgn: 'old' + i}))}})});
@@ -645,6 +645,33 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('this month leads, newest first, then last month from its end, capped at 40',
            list.length === 40 && list[0] === 'new2' && list[1] === 'new1' && list[2] === 'old44', list.slice(0, 3));
     }).catch(e => ok('fetchChesscom ran', false, String(e)));
+    // a month that fails is not an empty month
+    (async () => {
+        const run = async (answers) => {
+            const signals = [], missing = [];
+            const f = vm.runInNewContext('(' + fetchSrc + ')', {AbortSignal, tr: (k, d) => d, fetch: async (u, o) => {
+                signals.push(!!(o && o.signal));
+                const a = /archives$/.test(u) ? {archives: ['https://x/games/2026/11', 'https://x/games/2026/12']} : answers[u.slice(-7)];
+                if (a instanceof Error) throw a;
+                return typeof a === 'number' ? {ok: false, status: a} : {ok: true, json: async () => a};
+            }});
+            try { return {pgn: await f('someone', missing), missing, signals}; } catch (e) { return {err: e.message, signals}; }
+        };
+        const nov = {games: [{pgn: 'nov'}]}, dec = {games: [{pgn: 'dec'}]}, none = {games: []};
+        let r = await run({'2026/12': 429, '2026/11': nov});
+        ok('IMPORT-MONTH: this month refused, last month listed: the missing month is named', r.pgn === 'nov' && r.missing.join() === '12.2026', r);
+        r = await run({'2026/12': dec, '2026/11': new Error('offline')});
+        ok('IMPORT-MONTH: ...and so is an older month that failed', r.pgn === 'dec' && r.missing.join() === '11.2026', r);
+        r = await run({'2026/12': 429, '2026/11': 429});
+        ok('IMPORT-MONTH: both months refused says so, not that there are no games', /rate-limiting/.test(r.err), r);
+        r = await run({'2026/12': new Error('timed out'), '2026/11': none});
+        ok('IMPORT-MONTH: a month without an answer beside an empty one is said too', /did not answer/.test(r.err), r);
+        r = await run({'2026/12': none, '2026/11': none});
+        ok('IMPORT-MONTH: two months that are really empty still read as no games', /^No games with a PGN/.test(r.err), r);
+        r = await run({'2026/12': dec, '2026/11': nov});
+        ok('IMPORT-MONTH: nothing failed: nothing is named, and every request has a time limit',
+           r.pgn === 'dec\n\nnov' && r.missing.length === 0 && r.signals.length === 3 && r.signals.every(Boolean), r);
+    })().catch(e => { fails++; console.log('FAIL IMPORT-MONTH threw: ' + (e && e.stack || e)); });
 }
 // ---- OPT-12: a new run hides every section of the old report ----
 {
@@ -4025,7 +4052,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const fn = (name) => declSrc(rj, name) + '\n';
-    const c = vm.createContext({Math, Promise, Error, String});
+    const c = vm.createContext({Math, Promise, Error, String, AbortSignal});
     vm.runInContext(fn('evalLabel') + fn('fetchChesscom'), c);
     const labels = [-4, -5, 0, 4, 37, -37, -250].map(x => c.evalLabel(x));
     ok('REVIEW-COSMETIC: -4, -5 and 0 read 0.0, other scores keep their sign', JSON.stringify(labels) === JSON.stringify(['0.0', '0.0', '0.0', '0.0', '0.4', '-0.4', '-2.5']), labels);

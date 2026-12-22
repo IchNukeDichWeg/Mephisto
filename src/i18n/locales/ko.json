@@ -1299,6 +1299,8 @@
   "rv.games_read": "대국 {n}개 읽음.",
   "rv.clipboard_failed": "클립보드를 읽을 수 없습니다. 대신 상자에 붙여 넣으세요.",
   "rv.fetching": "{site}에서 가져오는 중…",
+  "rv.fetch_no_answer": "chess.com이 응답하지 않았습니다. 연결을 확인하고 다시 시도하세요.",
+  "rv.fetch_month_missing": "{month} 대국이 빠져 있습니다. chess.com이 보내지 않았습니다. 1분 뒤에 다시 가져오세요.",
   "rv.host_missing": " - 호스트 미설치",
   "rv.4pc_replaying": "Tetrarch 엔진으로 대국 재생 중…",
   "rv.4pc_plies": "{n} 플라이",
