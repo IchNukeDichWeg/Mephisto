@@ -674,6 +674,24 @@ function wire_page_gestures() {
     }
 }
 
+// The piece images as data: URIs from the worker, or null (worker gone, no such set).
+async function load_pieces(set) {
+    const [pieceSet, pieceExt] = set.split('.');
+    try {
+        return (await chrome.runtime.sendMessage({getPieces: true, pieceSet, pieceExt}))?.pieces || null;
+    } catch (e) { return null; }
+}
+
+// Asked for while the content script still waits for the panel's assets: initPanel starts the engine only
+// once the board has its pieces, so asked for there they held it up by one more worker round-trip.
+let pieces_loading = null;   // {set, p}, used up by the next board build
+function preload_pieces() {
+    return MephistoConfig.init().then(() => {
+        const set = read_config().pieces;
+        pieces_loading = {set, p: load_pieces(set)};
+    }).catch(() => { /* build_panel_board asks itself */ });
+}
+
 async function build_panel_board() {
     const boardEl = PANEL_ROOT.getElementById('board');
     // clear any stale theme first: an unknown value left the squares unthemed
@@ -682,10 +700,10 @@ async function build_panel_board() {
     const [pieceSet, ext] = config.pieces.split('.');
     // In-page, pieces MUST be data: URIs: an extension URL in Resource Timing identifies the extension.
     if (PANEL_ROOT !== document) {
-        try {
-            const r = await chrome.runtime.sendMessage({getPieces: true, pieceSet, pieceExt: ext});
-            if (r?.pieces) PANEL_ASSETS = {pieces: r.pieces};
-        } catch (e) { /* fall back to the path below */ }
+        const early = pieces_loading?.set === config.pieces ? pieces_loading.p : null;
+        pieces_loading = null;
+        const pieces = await early || await load_pieces(config.pieces);
+        if (pieces) PANEL_ASSETS = {pieces};
     }
     board = MephistoBoard('board', {
         root: PANEL_ROOT, // in-page the board element is inside the shadow root, not `document`
@@ -9806,6 +9824,7 @@ async function call_backend(url, data) {
 self.MephistoPanel = {
     initPanel,
     preloadLanguage: () => preload_language(),
+    preloadPieces: () => preload_pieces(),
     isBooted: () => PANEL_BOOTED,
     // the drag-select overlay (content-script) hands back a crop in image pixels; re-run the
     // recognise path with board detection skipped

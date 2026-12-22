@@ -856,7 +856,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const c = vm.createContext({panelAssetCache: null, TEXTURED_THEMES: ['wood', 'marble', 'newspaper'],
         PANEL_CSS: ['src/popup/popup.css', 'lib/chessboard/chessboard.min.css', 'lib/materialize/materialize.min.css'],
         text: async (p) => fs.readFileSync(ROOT + '/' + p, 'utf8'), inlineCssUrls: async (css) => css});
-    vm.runInContext(decls(bsrc, ['buildPanelAssets']), c);
+    vm.runInContext(decls(bsrc, ['buildPanelAssets', 'loadPanelAssets']), c);
     (async () => {
         const css = ((await vm.runInContext('buildPanelAssets(null)', c)).css || '').replace(/\/\*[\s\S]*?\*\//g, '');
         const hostRules = [...css.matchAll(/(^|[},])\s*([^{}]*:host[^{}]*)\{/g)].map(m => m[2].trim());
@@ -3641,13 +3641,44 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
     const bsrc = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const c = vm.createContext({panelAssetCache: null, TEXTURED_THEMES: ['wood', 'marble', 'newspaper'], PANEL_CSS: [],
         text: async (p) => fs.readFileSync(ROOT + '/' + p, 'utf8'), inlineCssUrls: async (css) => css});
-    vm.runInContext(decls(bsrc, ['buildPanelAssets']), c);
+    vm.runInContext(decls(bsrc, ['buildPanelAssets', 'loadPanelAssets']), c);
     vm.runInContext('buildPanelAssets(null)', c).then((a) => {
         ok('CONTENT1-VIS-17: the panel markup carries no <script> (theme-early.js is the toolbar popup\'s own)',
            /theme-early\.js/.test(fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8'))
            && a.html.includes('id="config"') && !/<script/i.test(a.html), a.html.slice(0, 120));
     }).catch(e => { fails++; console.log('FAIL CONTENT1-VIS-17 asset check threw: ' + (e && e.stack || e)); });
 }
+// ---- the panel's assets: one build for the warm-up and the click that overlaps it, and a failed one is not kept ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const bsrc = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const w = {reads: 0, fail: null};
+    const c = vm.createContext({panelAssetCache: null, TEXTURED_THEMES: ['wood', 'marble', 'newspaper'], PANEL_CSS: ['a.css'],
+        text: async (p) => {
+            if (p.endsWith('.html')) w.reads++;
+            await new Promise(r => setTimeout(r, 2));
+            if (w.fail === 'throw') throw new Error('Failed to fetch');
+            return w.fail === 'empty' ? '' : p.endsWith('.html') ? '<html><body>PANEL</body></html>' : 'css';
+        }, inlineCssUrls: async (css, keep) => `${css} ${keep}`});
+    vm.runInContext(bsrc.slice(bsrc.search(/\n(async )?function buildPanelAssets\(/), bsrc.indexOf('const TEXTURED_THEMES')), c);
+    const open = (theme) => { c.theme = theme; return vm.runInContext('buildPanelAssets(theme)', c).then(a => a.css, e => e.message); };
+    const both = await Promise.all([open('blue'), open(null)]), later = await open('green');
+    ok('ASSETS: a click during the warm-up build shares it, and later opens read nothing', w.reads === 1 && both.join() === 'css null,css null' && later === 'css null', [w.reads, both, later]);
+    const mixed = await Promise.all([open('wood'), open('marble')]);
+    ok('ASSETS: ...another board texture is its own build, each caller gets its own', w.reads === 3 && mixed.join() === 'css wood,css marble', [w.reads, mixed]);
+    for (const fail of ['throw', 'empty']) {
+        w.fail = fail; w.reads = 0;
+        const bad = await Promise.all([open('newspaper'), open('newspaper')]);
+        w.fail = null;
+        const good = await open('newspaper');
+        ok(`ASSETS: a build that ${fail === 'throw' ? 'failed' : 'came back empty'} is forgotten, the next open builds again`, w.reads === 2 && good === 'css newspaper' && bad[0] === bad[1], [w.reads, bad, good]);
+        c.panelAssetCache = null;
+    }
+    const toB64 = new Function(declSrc(bsrc, 'toB64') + '; return toB64;')();
+    const sizes = [0, 1, 0x7fff, 0x8000, 0x8001, 200001];
+    ok('ASSETS: toB64 encodes every size as Buffer does, over its 32 KB steps',
+       sizes.every(n => { const u = Uint8Array.from({length: n}, (_, i) => (i * 31 + (i >> 8)) & 255); return toB64(u) === Buffer.from(u).toString('base64'); }));
+})().catch(e => { fails++; console.log('FAIL ASSETS checks threw: ' + (e && e.stack || e)); });
 // ---- CONTENT3-VIS-4 (3.1.343): the worker tells the content script to make its panel click-through only once the reach is over ----
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };

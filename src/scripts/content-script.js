@@ -1369,6 +1369,7 @@ async function toggleOverlay() {
     // The saved language's table rides beside the assets, so the panel paints translated (see below).
     let langReady = null;
     try { langReady = self.MephistoPanel?.preloadLanguage?.(); } catch (e) { /* English then */ }
+    try { self.MephistoPanel?.preloadPieces?.(); } catch (e) { /* the panel asks for them itself */ }
     let assets;
     try {
         // only the chosen board theme's texture is inlined (784 KB of the old payload was the other two)

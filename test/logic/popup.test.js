@@ -13767,7 +13767,7 @@ const G1 = (() => {
     const m = /\n    (if \(config\.language && [^\n]*\{\n\s*MephistoI18n\.apply\(PANEL_ROOT\);\n\s*\})/.exec(init);
     const pieces = init.indexOf('await build_panel_board();');
     ok('CONTENT1-VIS-17: initPanel applies a loaded table before the getPieces wait', !!m && pieces > 0 && init.indexOf(m[1]) < pieces
-       && /await chrome\.runtime\.sendMessage\(\{getPieces: true/.test(declSrc(src, 'build_panel_board')));
+       && /await load_pieces\(/.test(declSrc(src, 'build_panel_board')));
     const early = (language, inMemory) => {
         const node = {dataset: {i18n: 'panel.tab_play'}, childNodes: [{nodeType: 3, textContent: 'Play'}], firstElementChild: null};
         const root = {querySelectorAll: (s) => (s === '[data-i18n]' ? [node] : [])};

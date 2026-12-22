@@ -4700,7 +4700,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         class El { constructor() { this.style = {}; this.isConnected = true; } remove() {} appendChild() {} }
         const c = vm.createContext({console: {warn() {}}, Date, setTimeout, clearTimeout, Promise, Error,
             document: {createElement: () => new El()}, MephistoConfig: {get: () => 'null'},
-            self: {MephistoPanel: {preloadLanguage: () => { log.push('lang asked');
+            self: {MephistoPanel: {preloadPieces: () => { log.push('pieces asked'); return new Promise(() => {}); },
+                preloadLanguage: () => { log.push('lang asked');
                 return langMs == null ? new Promise(() => {}) : new Promise(r => setTimeout(() => { log.push('lang in'); r(); }, langMs)); }}},
             chrome: {runtime: {sendMessage: (m) => { if (m.getPanelAssets) { log.push('assets asked'); return Promise.resolve({html: '<div></div>'}); } }}},
             overlayEl: () => null, notePanelState() {}, getOverlayRoot: () => new El(), bgLogAlways() {}, loadSiteValues: async () => {},
@@ -4711,9 +4712,9 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     };
     (async () => {
         const slow = await run(15), hung = await run(null);
-        ok('CONTENT1-VIS-17: the locale is asked for before the assets, and the panel is built only once it is in',
-           slow === 'lang asked,assets asked,lang in,build', slow);
-        ok('CONTENT1-VIS-17: a locale that never answers costs the cap, never the panel', hung === 'lang asked,assets asked,build', hung);
+        ok('CONTENT1-VIS-17: the locale and the pieces are asked for before the assets, and the panel is built once the locale is in',
+           slow === 'lang asked,pieces asked,assets asked,lang in,build', slow);
+        ok('CONTENT1-VIS-17: a locale that never answers costs the cap, never the panel', hung === 'lang asked,pieces asked,assets asked,build', hung);
     })().catch(e => { fails++; console.log('FAIL CONTENT1-VIS-17 checks threw: ' + (e && e.stack || e)); });
 }
 

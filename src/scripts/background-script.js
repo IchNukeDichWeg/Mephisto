@@ -518,7 +518,7 @@ const PANEL_CSS = [
 ];
 const PIECES = ['wP', 'wN', 'wB', 'wR', 'wQ', 'wK', 'bP', 'bN', 'bB', 'bR', 'bQ', 'bK'];
 const MIME = {svg: 'image/svg+xml', png: 'image/png', gif: 'image/gif', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp'};
-let panelAssetCache = null; // {html, css} -- theme-independent parts
+let panelAssetCache = null; // {board: the texture inlined or null, p: Promise of {html, css}}
 
 // Opening explorer: the documented host, then the older name; either can be edge-blocked.
 const EXPLORER_HOSTS = ['https://explorer.lichess.org', 'https://explorer.lichess.ovh'];
@@ -1120,7 +1120,8 @@ function ccrDecodeFrames(rawFrames) {
 
 function toB64(u8) {
   let bin = '';
-  for (let i = 0; i < u8.length; i++) bin += String.fromCharCode(u8[i]);
+  // 32 KB at a time: every byte is an argument of the call, and a whole texture is past the engine's limit
+  for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
   return btoa(bin);
 }
 function b64ToU8(b64) {
@@ -1423,9 +1424,19 @@ async function dataUri(path, mime) {
 
 // Only the texture of `board` (the theme about to be used) is inlined: all three were 784 KB of a
 // 973 KB payload, parsed on EVERY open.
-async function buildPanelAssets(board) {
+// The PROMISE is kept, not only its result: the click that wakes the worker finds the warm-up build still
+// running, and built everything a second time. A failed or empty build is forgotten, so the next open tries again.
+function buildPanelAssets(board) {
   const want = TEXTURED_THEMES.includes(board) ? board : null;
-  if (panelAssetCache && panelAssetCache.board === want) return panelAssetCache.assets;
+  if (panelAssetCache?.board === want) return panelAssetCache.p;
+  const p = loadPanelAssets(want);
+  panelAssetCache = {board: want, p};
+  const forget = () => { if (panelAssetCache?.p === p) panelAssetCache = null; };
+  p.then(({html}) => { if (!html) forget(); }, forget);
+  return p;
+}
+
+async function loadPanelAssets(want) {
   const rawHtml = await text('src/popup/popup.html');
   // body markup only -- the scripts in <head> already run as content scripts. The popup's early theme
   // tag at the top of <body> goes too: in-page it would never run, and its src would point at the site.
@@ -1441,8 +1452,7 @@ async function buildPanelAssets(board) {
            .replace(/:root,\s*:host\b/g, ':host > *');
   // url() assets as bytes: a path would resolve against the SITE, an extension URL leaks our id.
   css = await inlineCssUrls(css, want);
-  panelAssetCache = {board: want, assets: {html: body, css}};
-  return panelAssetCache.assets;
+  return {html: body, css};
 }
 
 const TEXTURED_THEMES = ['wood', 'marble', 'newspaper'];
