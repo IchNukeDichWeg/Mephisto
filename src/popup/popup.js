@@ -6876,20 +6876,35 @@ function estimated_move_total_ms(fen) {
     return (hz != null) ? {ms: hz, source: 'Humanize'} : null;
 }
 
+// Does a replay kept from an earlier call still hold: the same game, and `list` only added moves to it?
+function replay_holds(kept, key, list) {
+    return !!kept && kept.key === key && kept.list.length <= list.length && kept.list.every((u, i) => u === list[i]);
+}
+
+// The game's board after `list`, kept so that a new position plays only its own move: the whole game was
+// replayed for every position, several times over, before its search was sent. {board, last move}; the board
+// is shared, so callers only read it. Throws, as chess.js does, at a move it refuses.
+let kept_game = null;
+function game_replay(startFen, list) {
+    const key = `${config.variant}|${startFen}`;
+    if (!replay_holds(kept_game, key, list)) kept_game = {key, board: new Chess(config.variant, startFen), list: [], last: null};
+    const r = kept_game;
+    for (const uci of list.slice(r.list.length)) {
+        r.last = r.board.move({from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4]});
+        r.list.push(uci);   // after the move: a refused one leaves the replay at the last good position
+    }
+    return r;
+}
+
 // The square the last move captured on, or null; the list is just squares, so replay it.
 function last_capture_from(startFen, movesStr) {
     const list = String(movesStr || '').trim().split(/\s+/).filter(Boolean);
     if (!list.length) return null;
     try {
-        const c = new Chess(config.variant, startFen);
-        let last = null;
-        for (const uci of list) {
-            last = c.move({from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4]});
-            if (!last) return null;                 // a list we cannot replay tells us nothing
-        }
-        return last?.captured ? last.to : null;
+        const {last} = game_replay(startFen, list);
+        return last.captured ? last.to : null;
     } catch (e) {
-        return null;
+        return null;                                // a list we cannot replay tells us nothing
     }
 }
 
@@ -7747,26 +7762,32 @@ function phase_metrics(c) {
 }
 
 let phase_cache = {key: null, value: {mid: null, end: null}};
+let kept_phases = null;   // {key, c, list, next, mid, end}: only the added moves are replayed and measured
 
 // {mid, end} as ply indices into the eval history, either possibly null.
 function game_phases(startFen, movesStr) {
     const key = `${startFen}|${movesStr}`;
     if (phase_cache.key === key) return phase_cache.value;
-    const out = {mid: null, end: null};
+    let out;
     try {
-        const c = new Chess(config.variant, startFen || undefined);
         const moves = (movesStr || '').trim().split(/\s+/).filter(Boolean);
-        for (let i = 0; i <= moves.length; i++) {
+        const game = `${config.variant}|${startFen}`;
+        const r = replay_holds(kept_phases, game, moves) ? kept_phases
+            : {key: game, c: new Chess(config.variant, startFen || undefined), list: [], next: 0, mid: null, end: null};
+        kept_phases = null;   // a move chess.js refuses throws below: a half-measured replay is not kept
+        for (let i = r.next; i <= moves.length; i++) {
             const m = moves[i - 1];   // none before the first position
-            if (m) c.move({from: m.slice(0, 2), to: m.slice(2, 4), promotion: m[4]});
-            const {majorsMinors, backrankSparse, mixedness} = phase_metrics(c);
-            if (out.mid === null
+            if (m) r.c.move({from: m.slice(0, 2), to: m.slice(2, 4), promotion: m[4]});
+            const {majorsMinors, backrankSparse, mixedness} = phase_metrics(r.c);
+            if (r.mid === null
                 && (majorsMinors <= PHASE_MIDGAME_PIECES || backrankSparse
                     || mixedness > PHASE_MIXEDNESS_THRESHOLD)) {
-                out.mid = i;
+                r.mid = i;
             }
-            if (out.mid !== null && out.end === null && majorsMinors <= PHASE_ENDGAME_PIECES) out.end = i;
+            if (r.mid !== null && r.end === null && majorsMinors <= PHASE_ENDGAME_PIECES) r.end = i;
         }
+        kept_phases = Object.assign(r, {list: moves, next: moves.length + 1});
+        out = {mid: r.mid, end: r.end};   // a copy: the next line's verdict is for this length of the game only
         if (out.mid !== null && out.end !== null && !(out.mid < out.end)) out.mid = null;
     } catch (e) {
         return {mid: null, end: null}; // variant fen chess.js can't replay
@@ -9055,8 +9076,13 @@ const {reset_end_game, resign_gave_up, maybe_end_game} = self.MephistoParts.endG
 function game_fullmove() {
     let fromBoard = 0;
     try {
-        const board = game_board();
-        if (board) fromBoard = parseInt(String(board.fen()).split(' ')[5]) || 0;
+        const start = last_pos.startFen || last_eval.fen;
+        if (start && last_eval.fen) {
+            const {board} = game_replay(start, String(last_pos.moves || '').trim().split(/\s+/).filter(Boolean));
+            // THIS position or no vote, as in game_board (which builds a board its caller may play on)
+            const key = (f) => String(f).split(' ').slice(0, 4).join(' ');
+            if (key(board.fen()) === key(last_eval.fen)) fromBoard = parseInt(board.fen().split(' ')[5]) || 0;
+        }
     } catch (e) { /* a position the replay cannot reproduce simply does not vote */ }
     const fromFen = parseInt(String(last_eval.fen).split(' ')[5]) || 0;
     const plies = String(last_pos.moves || '').trim().split(/\s+/).filter(Boolean).length;

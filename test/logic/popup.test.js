@@ -31,7 +31,7 @@ const PREP_TO_PLAYER_BOOK = [
     'session_save', 'session_note_move', 'session_note_game', 'session_live_accuracy',
     'session_stats_label', 'END_GAME_STREAK', 'AUTO_DRAW_MIN_FULLMOVE', 'resign_refused',
     'resign_streak', 'end_game_key', 'reset_end_game', 'auto_resign_cp', 'AUTO_DRAW_CP', 'auto_draw_cp',
-    'TB_NOT_LOST', 'end_game_action', 'game_fullmove', 'hz_game_mark', 'hz_same_game',
+    'TB_NOT_LOST', 'end_game_action', 'replay_holds', 'kept_game', 'game_replay', 'game_fullmove', 'hz_game_mark', 'hz_same_game',
     'resign_gave_up', 'maybe_end_game', 'PLAYER_BOOK_MAX_PLY', 'PLAYER_BOOK_MIN', 'player_book',
     'player_book_for', 'player_book_games', 'player_book_failed', 'PLAYER_BOOK_USER_RE',
     'parse_player_book_user', 'PLAYER_BOOK_TTL_MS', 'PLAYER_BOOK_CACHE_KEY',
@@ -471,7 +471,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
         + 'function line_cp_ours(l) { return l.cp; }\nfunction send_to_active_tab() {}\n'
         + pj.slice(pj.indexOf('const CONTEMPT_CP'), pj.indexOf('function humanize_pick(best'))
         + declsOf(pj, ['END_GAME_STREAK', 'AUTO_DRAW_MIN_FULLMOVE', 'resign_refused', 'resign_streak', 'end_game_key', 'reset_end_game', 'auto_resign_cp',
-            'AUTO_DRAW_CP', 'auto_draw_cp', 'TB_NOT_LOST', 'end_game_action', 'game_fullmove', 'hz_game_mark', 'hz_same_game',
+            'AUTO_DRAW_CP', 'auto_draw_cp', 'TB_NOT_LOST', 'end_game_action', 'replay_holds', 'kept_game', 'game_replay', 'game_fullmove', 'hz_game_mark', 'hz_same_game',
             'resign_gave_up', 'maybe_end_game']), c);
     const run = (cfg, scores, fullmove = 40, proved = null) => {
         c.config = cfg;
@@ -8821,7 +8821,7 @@ const G1 = (() => {
 
     // ---- game phases (lichess's Divider) ---------------------------------------------------------
     {
-        const c = mk({config: {variant: 'chess'}}, [between('const PHASE_MIXEDNESS_THRESHOLD', 'function record_eval_history')]);
+        const c = mk({config: {variant: 'chess'}}, [fnSrc('replay_holds'), between('const PHASE_MIXEDNESS_THRESHOLD', 'function record_eval_history')]);
         const rs = [[1, 0, 1], [6, 0, 2], [5, 0, 2], [4, 1, 1], [3, 2, 2], [2, 3, 0], [1, 3, 0], [2, 4, 0], [2, 4, 1], [1, 5, 0], [7, 0, 4]]
             .map(a => c.phase_region_score(...a));
         ok('G2: phase_region_score: spot values of the Divider table', JSON.stringify(rs) === JSON.stringify([2, 0, 3, 5, 7, 4, 0, 4, 0, 0, 0]), rs);
@@ -8840,7 +8840,7 @@ const G1 = (() => {
     // ---- notation and the board ------------------------------------------------------------------
     {
         const c = mk({config: {variant: 'chess', move_notation: 'san'}}, [fnSrc('pv_moves'), fnSrc('pv_text'), fnSrc('uci_to_san'),
-            fnSrc('safe_deselect_square'), fnSrc('last_capture_from')]);
+            fnSrc('safe_deselect_square'), fnSrc('replay_holds'), 'let kept_game = null;', fnSrc('game_replay'), fnSrc('last_capture_from')]);
         const start = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
         const pv = [c.pv_text(start, 'e2e4 e7e5 g1f3'), c.pv_text(start, ['e2e4', 'e2e4', 'g1f3']), c.pv_text(start, ''),
                     c.pv_text('garbage', 'e2e4 e7e5'), c.pv_text(start, ['e2e4', 'e7e5'])];
@@ -9459,6 +9459,70 @@ const G1 = (() => {
     ok('SIMP-STYLE: the panel select re-searches when the style moves the width; the settings mirror no longer reads Multi Lines',
        /const width = effective_multipv\(\);[\s\S]*?if \(effective_multipv\(\) !== width\) search_again_at_new_width\(\);/.test(sh)
        && !/multipv_range\.registerChangeListener\(sync_playstyle_row\)/.test(gj) && !/multipv_range\.getValue\(\)\) \|\| 1\) >= 2/.test(gj));
+}
+// ---- a new position replays only its own move, and what is kept answers as a replay from the start does ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = panelSource();
+    const c = vm.createContext({console: {log() {}}}); c.self = c;
+    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    vm.runInContext('var config = {variant: "chess"}, last_pos = {}, last_eval = {};' + psrc.slice(psrc.indexOf('const PHASE_MIXEDNESS_THRESHOLD'), psrc.indexOf('function record_eval_history'))
+        + declsOf(psrc, ['replay_holds', 'kept_game', 'game_replay', 'last_capture_from', 'game_fullmove']) + 'function forget() { kept_game = kept_phases = null; phase_cache = {key: null}; }', c);
+    let played = 0, seed = 11;
+    const real = c.Chess.prototype.move;
+    c.Chess.prototype.move = function (...a) { played++; return real.apply(this, a); };
+    const rnd = (n) => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return Math.floor(seed / 4294967296 * n); };
+    const random_game = (variant, start, plies) => {
+        const g = new c.Chess(variant, start), out = {variant, start, list: [], fens: [g.fen()]};
+        for (let i = 0; i < plies; i++) {
+            const m = g.moves({verbose: true}), takes = m.filter(x => x.captured);
+            if (!m.length) break;
+            const x = takes.length && rnd(2) ? takes[rnd(takes.length)] : m[rnd(m.length)];
+            g.move({from: x.from, to: x.to, promotion: x.promotion});
+            out.list.push(x.from + x.to + (x.promotion || '')); out.fens.push(g.fen());
+        }
+        return out;
+    };
+    const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+    const ask = (g, moves, fen) => {
+        c.config.variant = g.variant; c.last_pos = {startFen: g.start, moves}; c.last_eval = {fen};
+        return JSON.stringify([c.last_capture_from(g.start, moves), c.game_fullmove(), c.game_phases(g.start, moves)]);
+    };
+    const long = random_game('chess', START, 61);
+    ask(long, long.list.slice(0, 60).join(' '), long.fens[60]);
+    played = 0;
+    ask(long, long.list.join(' '), long.fens[61]);
+    ok('after a 60-ply game the next position plays 2 moves (one per kept replay), not the game three times over', long.list.length === 61 && played === 2, played);
+    const e4 = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1';
+    const from = (start) => JSON.parse(ask({variant: 'chess', start}, 'e2e4', e4))[1];
+    ok('the same moves from another start are another game', from(START) === 1 && from(START.replace('0 1', '0 40')) === 40 && from(START) === 1);
+    const upto = (n) => long.list.slice(0, n).join(' ');
+    ask(long, upto(40), long.fens[40]);
+    ask(long, upto(42) + ' zz', long.fens[42]);   // two good moves, then one chess.js refuses
+    const after = ask(long, upto(43), long.fens[43]);
+    c.forget();
+    ok('a refused list spoils nothing for the good one after it', after === ask(long, upto(43), long.fens[43]) && JSON.parse(after)[2].mid !== null, after);
+    // forwards, take-backs, jumps, another game, lists chess.js refuses: each answer against one with nothing kept
+    const games = [long, random_game('chess', 'r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R b KQkq - 0 17', 30), random_game('fischerandom', '1rk3r1/pppppppp/8/8/8/8/PPPPPPPP/1RK3R1 w KQkq - 0 1', 30),
+                   random_game('atomic', START, 30), random_game('antichess', START.replace('KQkq', '-'), 30)];
+    let wrong = null, asked = 0, captures = 0, g = long, n = 0;
+    for (let i = 0; i < 160 && !wrong; i++) {
+        const how = rnd(12);
+        if (how === 0) { g = games[rnd(games.length)]; n = rnd(4); }
+        else if (how === 1) n = Math.max(0, n - 1 - rnd(2));
+        else if (how === 2) n = rnd(g.list.length + 1);
+        else n = Math.min(g.list.length, n + 1);
+        const list = g.list.slice(0, n);
+        if (how === 3 && n) list[rnd(n)] = ['e2e9', 'zz', 'N@e4', 'a1a1'][rnd(4)];
+        const moves = list.join(' '), kept = ask(g, moves, g.fens[n]);
+        const held = vm.runInContext('[kept_game, kept_phases, phase_cache]', c);
+        c.forget();
+        const cold = ask(g, moves, g.fens[n]);
+        c.held = held; vm.runInContext('[kept_game, kept_phases, phase_cache] = held;', c);   // back to what the panel would hold
+        asked++; captures += /^\["/.test(cold);
+        if (kept !== cold) wrong = [g.variant, moves, kept, cold];
+    }
+    ok(`...and over ${asked} positions of five games it gives the same capture square, move number and phases`, !wrong && asked === 160 && captures > 20, wrong || captures);
 }
 // ---- REVIEW-GREAT: the panel's classify_history passes the recapture flag, so taking back is never Great ----
 {
@@ -12113,7 +12177,7 @@ const G1 = (() => {
         var priors = []; function hz_think_z(prev) { priors.push(prev); return 0.7; }
         function hz_think_ms() { return 1000; } function hz_think_cap(h) { return h; } function fresh_timing() { return {}; }
         function lognormal_ms() { return 500; } function lines_share_one_eval() { return false; }   // a score engine (POPUP3)
-        ${fnS('game_board')}${fnS('game_fullmove')}${fnS('hz_game_mark')}${fnS('hz_same_game')}
+        ${fnS('game_board')}${fnS('replay_holds')}${fnS('kept_game')}${fnS('game_replay')}${fnS('game_fullmove')}${fnS('hz_game_mark')}${fnS('hz_same_game')}
         ${['hz_reflex', 'humanize_deviation', 'hz_tc_think', 'cursor_travel_ms', 'hz_less_travel', 'hz_pace_think', 'humanize_pick'].map(fnS).join('')}`, c);
     // a pieces-only scrape: the FEN ends "0 1" and no move list rides along, every move
     const pick = (placement, side = 'w') => {
