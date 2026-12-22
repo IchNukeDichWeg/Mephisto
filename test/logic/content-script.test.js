@@ -261,7 +261,7 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc, panelSource} = require('./harness
     ok('the ChessBase board rectangle starts at the first square (origin + frame), and says the board takes drags only (measured live: x0 34, y0 94, frame 20)',
        g && g.x === 55 && g.y === 179 && g.size === 656 && g.dragOnly === true, g);
     ok('...a ChessBase move is dragged, and Puzzle Mode aims through the board geometry rather than a board element',
-       /const mustDrag = site === 'chessbase' && !!cbGeometry\(\)\?\.dragOnly;/.test(csrc)
+       /const mustDrag = \(site === 'chessbase' && !!cbGeometry\(\)\?\.dragOnly\)/.test(csrc)
        && /function simulatePvMoves\(pv, sessionGen = undefined\) \{[\s\S]{0,600}?if \(!clickableBoardBounds\(\)\)/.test(csrc)); }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     // Auto-Next on lichess Training: Continue after the end, View the solution after a wrong move, nothing mid-puzzle or on Storm
@@ -712,7 +712,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const a = s.indexOf('const click = async (sq, travel) => {'), b = s.indexOf('await simulateClickSquare(r, 0.8, travel);', a);
+    const a = s.indexOf('const click = async (sq, travel, to = null) => {'), b = s.indexOf('simulateClickSquare(r, 0.8, travel)', a);
     const body = s.slice(a, b);
     ok('4PC click: asks moveHeldBack before clicking and defers a hidden tab', /const held = moveHeldBack\(\);/.test(body) && /deferredWhileHidden = true/.test(body));
 }

@@ -3879,7 +3879,8 @@ function simulateMove4PC(move, think = null, sessionGen = undefined) {
         const total = config.move_time + Math.random() * (config.move_variance ?? config.move_time);
         // held back before the FROM-click only: once the piece is picked up, the pair is finished
         let pickedUp = false;
-        const click = async (sq, travel) => {
+        // `to`: carried there with the button down, one gesture instead of two clicks
+        const click = async (sq, travel, to = null) => {
             if (superseded()) {
                 bgLogAlways('4PC move superseded: click abandoned', {move, sq, sessionGen, moveGen});
                 return false;
@@ -3893,22 +3894,27 @@ function simulateMove4PC(move, think = null, sessionGen = undefined) {
                     return false;
                 }
             }
-            const r = rectOf(sq);
-            if (!r) {   // the panel dedupes the unchanged board, so without a new push our turn sat for good
+            const r = rectOf(sq), dest = to && rectOf(to);
+            if (!r || (to && !dest)) {   // the panel dedupes the unchanged board, so without a new push our turn sat for good
                 bgLogAlways('4PC square vanished mid-move: asking again', {move, sq});
                 noBoardRepush();
                 return false;
             }
             bgLogAlways('4PC click', {sq, x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2),
                                 size: Math.round(r.width), vh: window.innerHeight});
-            await simulateClickSquare(r, 0.8, travel);
+            await (dest ? simulateDragSquares(r, dest, 0.8, travel) : simulateClickSquare(r, 0.8, travel));
             pickedUp = true;
             return true;
         };
         const pieceOn = (sq) => { const g = fourPCGeometry(); const b = g && fourPCBoard(g); return b ? JSON.stringify(b[sq] || null) : undefined; };
         const was = pieceOn(m[1]);
-        if (await click(m[1], total * 0.25) === false) return;
-        if (await click(m[2], total * 0.75) === false) return;
+        // a capture is dragged, as on the 8x8 variants boards (variantsPieceOn): it is the same board
+        if (![undefined, 'null'].includes(pieceOn(m[2]))) {
+            if (await click(m[1], Math.max(total, DRAG_MIN_MS), m[2]) === false) return;
+        } else {
+            if (await click(m[1], total * 0.25) === false) return;
+            if (await click(m[2], total * 0.75) === false) return;
+        }
         if (m[3] && !superseded() && await promote4PC(m[3]) === false) return;
         // LANDED = the piece left its square. Unchecked, one lost click left our turn sitting for good: the
         // panel dedupes the unchanged FEN4, and a resume push is what lifts that.
@@ -5960,6 +5966,21 @@ function squareUnder(bounds, orientation, rect) {
 // move (a and b are per-person and unmeasured). So Move Time is the time of that reference move:
 // short moves come in under it, long ones over (before, a 57px and an 894px move took the same
 // time within 8%, which is not a hand). Clamped both ways so the setting stays recognisable.
+// Does a piece stand on this square of a chess.com variants board? A move onto one is dragged. The page has
+// a "Shift is held" flag that only the key's release clears, and a release that goes elsewhere (a macOS
+// screenshot) leaves it set. From then on a click on an enemy piece selects that piece instead of taking it,
+// so every capture fails while quiet moves land; a drag takes it either way (both run on chess.com's own
+// board code, 22.12.2026: flag set, two clicks 0 of 1, drag 1 of 1; reported live over two games).
+// Read from the style, not the rectangle: a piece still sliding in already stands there for the page.
+function variantsPieceOn(sq, orientation) {
+    const size = (getBoard()?.getBoundingClientRect().width || 0) / 8, [col, row] = squareIndex8(sq, orientation !== 'white');
+    return !!size && Array.from(document.querySelectorAll('.piece')).some(p => {
+        const m = /translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec(p.getAttribute('style') || '');
+        return m && p.getAttribute('data-invisible') == null
+            && Math.round(m[1] / size) === col && Math.round(m[2] / size) === row;
+    });
+}
+
 const FITTS_REF_ID = 2, FITTS_MIN = 0.6, FITTS_MAX = 1.6;   // log2(3 + 1): a three-square move, the reference
 function fittsScale(bounds, orientation, fromSq, toSq) {
     try {
@@ -6077,9 +6098,8 @@ function simulateMove(move, deselect, think = null, sessionGen = undefined, dire
         // Two clicks, piece then target, each a real cursor path: the wall clock IS approachMs +
         // travelMs (the caller splits move_time 25% / 75%). Or a DRAG: opt-in (Drag Pieces, off by
         // default). A drag never snaps (user call 09.08.2026): below DRAG_MIN_MS the opt-in toggle falls
-        // back to clicks, and a forced drag is floored to DRAG_MIN_MS. chess.com's variants boards were
-        // forced too, for captures; their page now plays every move by two clicks (22.12.2026, on its own
-        // board code: quiet moves, captures, castling, promotions, premoves onto an own piece).
+        // back to clicks, and a forced drag is floored to DRAG_MIN_MS. A capture on chess.com's variants
+        // boards is forced too, see variantsPieceOn; every other move there is two clicks.
         const started = Date.now();
         if (isDrop) {
             // measured now, like the board: the pocket sits beside it and moves with it
@@ -6101,7 +6121,8 @@ function simulateMove(move, deselect, think = null, sessionGen = undefined, dire
         // Gated on the SETTING: a randomized total would flip drags and clicks move by move, and the
         // clock-paced config.move_time turned a game to clicks as the clock ran down. ChessBase must
         // drag too (singleClickDisabled: two clicks select and do nothing), per cbGeometry().dragOnly.
-        const mustDrag = site === 'chessbase' && !!cbGeometry()?.dragOnly;
+        const mustDrag = (site === 'chessbase' && !!cbGeometry()?.dragOnly)
+            || (isChesscomVariants() && variantsPieceOn(move.substring(2, 4), orientation));
         if (mustDrag || (config.drag_moves && (config.move_time_setting ?? config.move_time) >= DRAG_MIN_MS)) {
             // floored for the toggle too: the clock can pace this move under DRAG_MIN_MS
             const dragMs = Math.max(approachMs + travelMs, DRAG_MIN_MS);
