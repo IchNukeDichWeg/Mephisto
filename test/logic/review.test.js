@@ -693,7 +693,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const src = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     ok('the rating is stamped on the report and read back from it',
        /opts\.humanLevel = level;/.test(src) && /humanLevel: opts\.humanLevel,/.test(src) && /const band = report\.humanLevel \?\? /.test(src));
-    ok('re-entry redraws the batch table', /parsePgnBox\(\);\s*renderReport\(\);\s*renderBatch\(\);\s*\}/.test(src));
+    ok('re-entry redraws the batch table', /parsePgnBox\(\); \}\s*renderReport\(\);\s*renderBatch\(\);\s*\}/.test(src));
 }
 // ---- audit 3.1.328 REVIEW-1: the HTML export leaves hidden sections out ----
 {
@@ -879,17 +879,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('no hard-coded engine name left in the classifier strings, and EE_ENGINE has a label to read',
        !/'[^']*\(Stockfish 18 Small\)'|fed our Stockfish 18 Small/.test(rv) && /our engine \(\{engine\}\), v\{v\}\.', \{engine: eeEngineLabel\(\)/.test(rv) && !!label, [ee, label]);
 }
-// ---- audit 3.1.328 REVIEW-15: revisiting after a batch restores the whole input ----
-{
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const run = declSrc(rv, 'onRun');
-    ok('a batch run keeps the box text it started from', /if \(batch\) batchInputText = \$\('rv_pgn'\)\?\.value \|\| '';/.test(run));
-    const line = /\$\('rv_pgn'\)\.value = (\(batchReports\?\.length && batchInputText\) \|\| report\.pgnText \|\| '');/.exec(rv)?.[1];
-    const pick = (batchReports, batchInputText, report) => vm.runInNewContext(line, {batchReports, batchInputText, report});
-    ok('re-entry refills the batch input after a batch, the one game otherwise',
-       !!line && pick([{}, {}], 'g1\n\ng2', {pgnText: 'g2'}) === 'g1\n\ng2' && pick(null, 'g1\n\ng2', {pgnText: 'g3'}) === 'g3', line);
-}
 // ---- audit 3.1.328 REVIEW-16: a lichess "From Position" game is reviewable ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
@@ -910,7 +899,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             $: (id) => (els[id] = els[id] || el()), cfg: (k) => ({rv_explain: false, rv_variant: 'chess', rv_book: false}[k]),
             note: (t, err) => { c.notes.push([t, !!err]); }, progress() {}, renderReport() {}, renderBatch() {}, disposeRig() {}, settleStopNote() {}, gameText: () => '',
             run4pcReview() {}, selectedGame: () => c.games[0], notes: [], ...extra});
-        vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, batchInputText = "", is4pcGame = false;\n'
+        vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, is4pcGame = false;\n'
             + fn('tr') + fn('onRun') + fn('addCoachProse') + fn('noteRunEnd') + (withRunReview ? '\n' + fn('runReview') : ''), c);
         return c;
     };
@@ -959,7 +948,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             selectedGame: () => ({id: 'B'}), runReview: async (g) => { c.seenDuringRun = {report: vm.runInContext('report', c), exp: els.rv_export.disabled}; return runReview(g); }});
         els.rv_export = {disabled: false, classList: {add() {}, remove() {}}};   // game A's report is on screen: Export is live
         els.rv_fit = {disabled: false, classList: {add() {}, remove() {}}};
-        vm.runInContext('var running = false, cancel = false, ccrInFlight = false, is4pcGame = false, batchInputText = "", report = {game: "A", pgnText: "A"}, batchReports = [{game: "A"}];\n'
+        vm.runInContext('var running = false, cancel = false, ccrInFlight = false, is4pcGame = false, report = {game: "A", pgnText: "A"}, batchReports = [{game: "A"}];\n'
             + 'var games = [{id: 1}, {id: 2}];\n' + onRunSrc, c);
         return vm.runInContext(`onRun(${batch})`, c).then(() => ({c, els}));
     };
@@ -1012,7 +1001,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         run4pcReview: () => { c.seen = {report: vm.runInContext('report', c), exp: els.rv_export.disabled, fit: els.rv_fit.disabled}; }});
     els.rv_export = {disabled: false, classList: {add() {}, remove() {}}};   // a two-player report is on screen: Export is live
     els.rv_fit = {disabled: false, classList: {add() {}, remove() {}}};
-    vm.runInContext('var running = false, cancel = false, ccrInFlight = false, is4pcGame = true, batchInputText = "", report = {game: "A"}, batchReports = null;\n'
+    vm.runInContext('var running = false, cancel = false, ccrInFlight = false, is4pcGame = true, report = {game: "A"}, batchReports = null;\n'
         + 'var games = [{id: 1}];\n' + onRunSrc, c);
     vm.runInContext('onRun()', c).then(() => {
         ok('X1-4: a four-player run starts with no report and Export and Fit off (a click there did nothing)',
@@ -1162,7 +1151,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             runReview: async () => ({positions: [], moves: [], opts: {variant}}),
             eeCached: async () => assets, eeCommands: () => [], eeElo: () => 1500,
             eeRun: async () => { asked.push(variant); return {}; }, applyEeProse: (b) => { b.prose = {ok: true}; }});
-        vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, batchInputText = "", is4pcGame = false;\n'
+        vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, is4pcGame = false;\n'
             + fn('tr') + fn('onRun') + fn('addCoachProse') + fn('noteRunEnd'), c);
         await c.onRun();
         const report = vm.runInContext('report', c);
@@ -1354,7 +1343,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             progress() {}, renderReport() {}, renderBatch() {}, disposeRig() {}, settleStopNote() {}, gameText: () => 'B', run4pcReview() {}, startRig: async () => ({}),
             selectedGame: () => ({id: 'B'}),
             runReview: async (g) => { if (g.id === 2 || !batch) { vm.runInContext('cancel = true', c); return {strengthStopped: true}; } return {}; }});
-        vm.runInContext('var running = false, cancel = false, ccrInFlight = false, is4pcGame = false, batchInputText = "", report = null, batchReports = null;\n'
+        vm.runInContext('var running = false, cancel = false, ccrInFlight = false, is4pcGame = false, report = null, batchReports = null;\n'
             + 'var games = [{id: 1}, {id: 2}];\n' + onRunSrc, c);
         return vm.runInContext(`onRun(${batch})`, c).then(() => c.notes.filter(Boolean));
     };
@@ -1378,8 +1367,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             cfg: (k) => (k === 'rv_variant' ? 'chess' : false), progress() {}, renderBatch() {}, disposeRig() {}, settleStopNote() {},
             gameText: (g) => 'pgn' + g.id, run4pcReview() {}, startRig: async () => ({}), selectedGame: () => ({id: 1}), eeCached: async () => null,
             renderCcrReport() {}, runReview: (g) => { dom = null; return runReview(g); }, parsePgnBox: () => c.note(`${batch ? 3 : 1} games read.`)});
-        vm.runInContext('var running = false, cancel = false, ccrInFlight = false, is4pcGame = false, batchInputText = "", report = null, batchReports = null;\n'
-            + 'var games = [{id: 1}, {id: 2}, {id: 3}], lastNote = null, fourpcReport = null, board4pc = null;\n' + fn('note')
+        vm.runInContext('var running = false, cancel = false, ccrInFlight = false, is4pcGame = false, report = null, batchReports = null;\n'
+            + 'var games = [{id: 1}, {id: 2}, {id: 3}], lastNote = null, fourpcReport = null, board4pc = null, boxText = "", boxPick = "0";\n' + fn('note')
             + fn('renderReport') + fn('tr') + fn('onRun') + fn('addCoachProse') + fn('noteRunEnd'), c);
         let threw = null;
         try { await vm.runInContext(`onRun(${batch})`, c); } catch (e) { threw = e; }
@@ -1484,8 +1473,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         self: {Mephisto4PC: {runReview: async () => ({frames: [{}, {}, {}]}), disconnect() {}}},
         drawn: [], render4pc: () => { c.drawn.push({box: dom.rv_pgn?.value, board: vm.runInContext('typeof board4pc === "undefined" ? null : board4pc', c)}); },
         parsePgnBox() {}, renderReport() {}, renderBatch() {}});
-    vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, batchInputText = "", lastNote = null;\n'
-        + 'var fourpcReport = null, fourpcPly = 0, fourpcText = "", board4pc = null;\n' + fn('tr') + fn('run4pcReview'), c);
+    vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, lastNote = null;\n'
+        + 'var fourpcReport = null, fourpcPly = 0, fourpcText = "", board4pc = null, boxText = "", boxPick = "0";\n' + fn('tr') + fn('run4pcReview'), c);
     // the real 4-player run, then the board it drew with is left behind on the old page
     el('rv_pgn').value = '[Variant "Teams"]\n1. h2-h3 .. ';
     await c.run4pcReview();
@@ -1652,7 +1641,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             disposeRig: (r) => { if (r) disposed.push(r.opts.variant); }, settleStopNote() {},
             eeCached: async () => null,
             runReview: async (g, rig) => { seen.push(rig.opts.variant); return {positions: [], moves: [], opts: rig.opts}; }});
-        vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, batchInputText = "", games = [];\n'
+        vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, games = [];\n'
             + ['RV_FAIRY_ONLY', 'RV_FAIRY_ENGINE', 'RV_PGN_VARIANTS', 'RV_PGN4_VARIANTS', 'is4pcGame', 'rvChessVariant', 'reportVariant', 'syncGameTypeUi', 'looks960', 'variantLabel', 'detectVariantFrom', 'markGameRules'].map(n => declSrc(rj, n)).join('\n') + '\n'
             + fn('selectedGame') + fn('tr') + fn('onRun') + fn('addCoachProse') + fn('noteRunEnd')
             + 'var startRig = async (o, rules) => { starts.push(rules || null); return {opts: {variant: o ? "chess" : (rules || rvChessVariant())}}; };', c);
@@ -1684,7 +1673,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('REVIEW-GAMETYPE: an untagged standard game under a Chess960 Game type switches back to Chess', r.seen.join() === 'chess' && r.store.rv_variant === 'chess', [r.seen, r.store.rv_variant]);
     r = await run([''], false, 'variant');
     ok('REVIEW-GAMETYPE: ...while an untagged game under a Fairy variant keeps that variant', r.seen.join() === 'crazyhouse', r.seen);
-    ok('REVIEW-1: ...and the list wires that pick to the detection', /const said = detectVariantFrom\(selectedGame\(\)\);[\s\S]{0,300}\$\('rv_game_select'\)\?\.addEventListener\('change', \(\) => \{ clearTimeout\(pickTimer\); syncPick\(false\); \}\);/.test(rj));
+    ok('REVIEW-1: ...and the list wires that pick to the detection', /const said = detectVariantFrom\(selectedGame\(\)\);[\s\S]{0,300}\$\('rv_game_select'\)\?\.addEventListener\('change', \(\) => \{ boxPick = \$\('rv_game_select'\)\.value; clearTimeout\(pickTimer\); syncPick\(false\); \}\);/.test(rj));
     ok('REVIEW-1: the real startRig takes a game\'s own rules ahead of the dropdown', /const variant = override \? 'chess' : \(rules \|\| rvChessVariant\(\)\);/.test(rj));
     ok('REVIEW-1: parsePgnBox marks every game\'s rules', /games = text\.trim\(\) \? Core\.parsePgn\(text\) : \[\];\s*markGameRules\(games\);/.test(rj));
 })().catch(e => { fails++; console.log('FAIL REVIEW-1 checks threw: ' + (e && e.stack || e)); });
@@ -2937,7 +2926,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             note() {}, progress() {}, renderReport() {}, renderBatch() {}, gameText: () => '', run4pcReview() { seen.push('4pc'); },
             disposeRig() {}, settleStopNote() {}, eeCached: async () => null,
             runReview: async (g, rig) => { seen.push(rig.opts.variant); return {positions: [], moves: [], opts: rig.opts}; }});
-        vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, batchInputText = "", games = [];\n'
+        vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, games = [];\n'
             + ['RV_FAIRY_ONLY', 'RV_FAIRY_ENGINE', 'RV_PGN_VARIANTS', 'RV_PGN4_VARIANTS', 'is4pcGame', 'rvChessVariant', 'reportVariant', 'syncGameTypeUi', 'looks960', 'variantLabel', 'detectVariantFrom', 'markGameRules'].map(n => declSrc(rj, n)).join('\n') + '\n'
             + fn('selectedGame') + fn('tr') + fn('onRun') + fn('addCoachProse') + fn('noteRunEnd')
             + 'var startRig = async (o, rules) => ({opts: {variant: o ? "chess" : (rules || rvChessVariant())}});', c);
@@ -3065,13 +3054,13 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             + ' lastNote = null, board4pc = null, fourpcReport = null, fourpcText = "";'
             + 'const mk = ' + mk.toString().replace(/^\(\) => /, '() => ') + ';'
             + 'const $ = (id) => els[id] || (els[id] = mk());'
-            + 'const esc = (s) => String(s); function markGameRules() {} const detectVariantFrom = () => ""; function note() {}'
+            + 'const esc = (s) => String(s); function markGameRules() {} let detectVariantFrom = () => ""; function note() {}'
             + 'const cfg = () => false; function progress() {} const startRig = pending; function disposeRig() {} function settleStopNote() {}'
             + 'function renderReport() {} function renderBatch() {} function render4pc() {} function run4pcReview() {}'
             + 'function eeSay() {} const eeCached = async () => ({}); function eeSync() {} function charmSync() {} const eeRow = {sync: () => eeSync()}, charmRow = {sync: () => charmSync()}; const eeTier = () => ({movetime: 1000, build: "x", label: "Card"});'
             + 'const sfCached = pending;\n'
-            + fn('tr') + fn('parsePgnBox') + fn('syncRunAll') + fn('selectedGame')
-            + ['batchInputText', 'runInputText', 'onRun'].map(n => declSrc(rj, n)).join('\n') + '\n'
+            + fn('tr') + fn('boxText') + fn('parsePgnBox') + fn('syncRunAll') + fn('selectedGame')
+            + ['runInputText', 'onRun'].map(n => declSrc(rj, n)).join('\n') + '\n'
             + fn('restoreReport') + 'function revisit() { restoreReport(); }\n'
             + clickWiring(rj, 'rv_ee_run'), c);
         vm.runInContext('$("rv_pgn")', c).value = pgn;
@@ -3110,11 +3099,40 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('REVIEW2-2 (3.1.337): a classifier run revisited mid-run shows its own game, not the previous report\'s',
        live2 === true && seen2[0] === two && seen2[1] === 2 && seen2[2] === 'I', [live2, seen2]);
 
-    // no run: the restore is the old one (nothing written into the box)
-    c = page(three, '0');
+    // BUG-07 (3.1.347): with nothing running the box comes back as it was left. It used to come back empty with
+    // no report, and with one game of the list after a single run.
+    const picked = '[$("rv_pgn").value, games.length, $("rv_game_select").value, (selectedGame() || {tags: {}}).tags.White]';
+    const visit = (held) => {
+        const p = page(three, '0');
+        vm.runInContext('$("rv_game_select").value = boxPick = "1"', p);   // the change listener's own line
+        if (held) vm.runInContext(held, p);
+        p.els = {};
+        vm.runInContext('revisit()', p);
+        return vm.runInContext(picked, p);
+    };
+    const kept = JSON.stringify([three, 3, '1', 'C']);
+    let v = visit('');
+    ok('BUG-07 (3.1.347): a list not yet analysed is still in the box after another page, with its pick', JSON.stringify(v) === kept, v);
+    v = visit('report = {pgnText: ' + JSON.stringify(g('C', 'D')) + '}');
+    ok('BUG-07 (3.1.347): ...and after a single run of one of its games', JSON.stringify(v) === kept, v);
+    v = visit('report = {pgnText: ' + JSON.stringify(g('E', 'F')) + '}; batchReports = [report, report, report]');
+    ok('BUG-07 (3.1.347): ...and after a batch run', JSON.stringify(v) === kept, v);
+    c = page('', '0');
+    vm.runInContext('report = {pgnText: ' + JSON.stringify(g('Only', 'One')) + '}', c);
     c.els = {};
     vm.runInContext('revisit()', c);
-    ok('REVIEW2-2 (3.1.337): with no run and no report the revisit leaves the box alone', c.els.rv_pgn === undefined || c.els.rv_pgn.value === '');
+    v = vm.runInContext(picked, c);
+    ok('BUG-07 (3.1.347): an emptied box still gets the report\'s own game', v[1] === 1 && v[3] === 'Only', v);
+    // a pick made during a run is synced when the run ends, by then perhaps on another page
+    const away = vm.runInNewContext(`const $ = () => null; let games = ['A', 'B', 'C'], boxPick = '2'; ${fn('selectedGame')} selectedGame()`);
+    ok('BUG-07 (3.1.347): off the page the picked game is the one left behind, not the first', away === 'C', away);
+    let detected = 0;
+    c = page(three, '0');
+    c.count = () => { detected++; };
+    vm.runInContext('detectVariantFrom = () => { count(); return ""; }', c);
+    c.els = {};
+    vm.runInContext('revisit()', c);
+    ok('BUG-07 (3.1.347): putting the box back does not set the Game type again', detected === 0 && c.els.rv_pgn.value === three, detected);
   } catch (e) { fails++; console.log('FAIL REVIEW2-2 (3.1.337): the block threw  (got ' + JSON.stringify(String(e)) + ')'); }
 })();
 // ---- audit 3.1.337 REVIEW2-3: the exported report's "Generated" date is the local day, not UTC's ----
@@ -5996,7 +6014,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
         vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
         vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
-        vm.runInContext(`const Core = self.MephistoReviewCore; let games = [];
+        vm.runInContext(`const Core = self.MephistoReviewCore; let games = [], boxText = '', boxPick = '0';
             const els = {};
             const $ = (id) => els[id] || (els[id] = {value: '', innerHTML: '', classList: {add() {}, remove() {}, toggle() {}, contains: () => false}});
             const esc = (s) => String(s); function markGameRules() {} function note() {} function syncRunAll() {}
@@ -6016,7 +6034,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     try {
         const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
         const c = vm.createContext({});
-        vm.runInContext(`let games = ['kept'], report = null, lastNote = null;
+        vm.runInContext(`let games = ['kept'], report = null, lastNote = null, boxText = '', boxPick = '0';
             const Core = {parsePgn: () => [], formatDate: String};
             const $ = () => null;   // another options page is up: no review element exists
             const esc = String, tr = (k, d) => d, detectVariantFrom = () => '', selectedGame = () => games[0];
@@ -6070,7 +6088,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             startRig: async () => ({opts: {variant: 'chess'}}),
             runReview: async () => ({positions: [], moves: [], opts: {variant: 'chess'}}),
             eeCached: async () => ({}), eeCommands: () => [], eeElo: () => 1500, applyEeProse: (b) => { b.prose = {ok: true}; }});
-        vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, batchInputText = "", is4pcGame = false, lastNote = null;\n'
+        vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, is4pcGame = false, lastNote = null;\n'
             + 'var eeRun = (a, cmds, o) => { cancel = true; note(stoppingNote()); '   // Stop pressed while the coach runs
             + 'return (o && o.isCancelled && o.isCancelled()) ? Promise.reject(new Error("stopped")) : Promise.resolve({}); };\n'
             + fn('tr') + fn('stoppingNote') + fn('stoppedNote') + fn('settleStopNote') + fn('note') + fn('onRun') + fn('addCoachProse') + fn('noteRunEnd'), r);

@@ -2849,8 +2849,13 @@ function loadPgnText(text) {
     parsePgnBox();
 }
 
+// The PGN box and its picked game as last left. The module outlives the page's DOM; a report keeps only
+// its own game, so a revisit showed one of 40, and with no report an empty box.
+let boxText = '', boxPick = '0';
+
 // `pick`: the game index to re-select after the rebuild (the input listener's Event is ignored).
-function parsePgnBox(pick) {
+// `restoring`: the same text is put back, so the Game type stands: it may have been set by hand since.
+function parsePgnBox(pick, restoring) {
     const text = $('rv_pgn')?.value || '';
     games = text.trim() ? Core.parsePgn(text) : [];
     markGameRules(games);
@@ -2874,7 +2879,9 @@ function parsePgnBox(pick) {
     else note((games.length === 1
             ? tr('rv.one_game_read', '1 game read - {n} moves.', {n: Math.ceil(games[0].moves.length / 2)})
             : tr('rv.games_read', '{n} games read.', {n: games.length}))
-        + detectVariantFrom(selectedGame()));
+        + (restoring ? '' : detectVariantFrom(selectedGame())));
+    boxText = text;
+    boxPick = games.length > 1 ? sel.value || '0' : '0';
     syncRunAll();
 }
 
@@ -2887,12 +2894,11 @@ function syncRunAll() {
 
 function selectedGame() {
     if (!games.length) return null;
-    const i = games.length > 1 ? +($('rv_game_select')?.value || 0) : 0;
+    // off the page (a pick made during a run is synced after it) the pick left behind counts
+    const sel = $('rv_game_select');
+    const i = games.length > 1 ? +(sel ? sel.value || 0 : boxPick) : 0;
     return games[i] || games[0];
 }
-
-// The box as a batch found it: each report keeps only its own game, so a revisit showed one of 40.
-let batchInputText = '';
 
 // Chess.com's coach's words for one reviewed game (applyEeProse), when Explain is on. Standard chess only:
 // eeCommands sets UCI_Variant chess, so a variant game came back about another game or as a 180 s timeout.
@@ -2950,7 +2956,6 @@ async function onRun(all = false) {
     if (is4pcGame || String(cfg('rv_variant')) === '4pc') return run4pcReview();
     const batch = all === true && games.length > 1;
     const list = batch ? games : [selectedGame()];
-    if (batch) batchInputText = $('rv_pgn')?.value || '';
     running = true;
     cancel = false;
     $('rv_run').disabled = true;
@@ -3826,7 +3831,7 @@ function wirePgnInput() {
         if (!late) note(tr('rv.games_read', '{n} games read.', {n: games.length}) + said);
         else if (said && $('rv_pgn_status')) $('rv_pgn_status').textContent += said;
     };
-    $('rv_game_select')?.addEventListener('change', () => { clearTimeout(pickTimer); syncPick(false); });
+    $('rv_game_select')?.addEventListener('change', () => { boxPick = $('rv_game_select').value; clearTimeout(pickTimer); syncPick(false); });
     $('rv_file_btn').addEventListener('click', () => $('rv_file').click());
     // drop a PGN anywhere on the section; a non-file drag is left alone
     wirePgnDrop(document.querySelector('.big-section'), $('rv_pgn'), (text) => loadPgnText(text));
@@ -4038,17 +4043,18 @@ function wireBoardNav() {
 // Coming back to this page after visiting another one: the module survived, the DOM did not.
 function restoreReport() {
     const said = lastNote;   // before parsePgnBox writes "N games read." over it
+    // the box as it was left; one that was emptied still gets the report's own game below
+    const left = !running && !!boxText;
+    if (left) { $('rv_pgn').value = boxText; parsePgnBox(boxPick, true); }
     if (report) {
-        $('rv_pgn').value = (batchReports?.length && batchInputText) || report.pgnText || '';
-        parsePgnBox();
+        if (!left) { $('rv_pgn').value = report.pgnText || ''; parsePgnBox(); }
         renderReport();
         renderBatch();
     }
     // ...and the 4-player report: the old board object pointed at the replaced page's element
     board4pc = null;
     if (!running && !report && fourpcReport && String(cfg('rv_variant')) === '4pc') {
-        $('rv_pgn').value = fourpcText;
-        parsePgnBox();
+        if (!left) { $('rv_pgn').value = fourpcText; parsePgnBox(); }
         render4pc();
     }
     // ...and what a run that ended while away said
