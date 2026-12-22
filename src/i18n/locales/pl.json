@@ -1313,6 +1313,7 @@
   "rv.ccr_cancelled": "Anulowano - zaakceptuj ostrzeżenie, aby uruchomić analizę chess.com.",
   "rv.ccr_busy": "Trwa analiza. Poczekaj, aż się skończy, albo naciśnij Zatrzymaj, a potem zapytaj chess.com.",
   "rv.ccr_wait": "Analiza chess.com jest jeszcze w drodze. Najpierw poczekaj na odpowiedź.",
+  "rv.ccr_custom_start": "Ta partia ma własną pozycję początkową, której nie można wysłać do chess.com, więc nic nie wysłano. Przeanalizuj ją silnikiem Mephisto.",
   "rv.ccr_asking": "Wysyłanie zapytania…",
   "rv.ccr_sent": "Wysłano do chess.com ({tier}). Partia opuszcza teraz ten komputer; czekam na odpowiedź…",
   "rv.ccr_rating": ", ranking ~{w}/{b}",

@@ -1313,6 +1313,7 @@
   "rv.ccr_cancelled": "Annullato - accetta l'avviso per avviare un'analisi chess.com.",
   "rv.ccr_busy": "È in corso un'analisi. Attendi che finisca o premi Ferma, poi chiedi a chess.com.",
   "rv.ccr_wait": "Un'analisi chess.com è ancora in arrivo. Attendi prima la sua risposta.",
+  "rv.ccr_custom_start": "Questa partita ha una posizione iniziale propria, che non può essere inviata a chess.com, quindi non è stato inviato nulla. Analizzala invece con il motore di Mephisto.",
   "rv.ccr_asking": "Richiesta in corso…",
   "rv.ccr_sent": "Inviato a chess.com ({tier}). La partita lascia ora questo computer; in attesa della risposta…",
   "rv.ccr_rating": ", punteggio ~{w}/{b}",

@@ -1313,6 +1313,7 @@
   "rv.ccr_cancelled": "Geannuleerd - accepteer de waarschuwing om een chess.com-analyse te starten.",
   "rv.ccr_busy": "Er loopt een analyse. Wacht tot die klaar is of druk op Stop, en vraag het daarna aan chess.com.",
   "rv.ccr_wait": "Een chess.com-analyse is nog onderweg. Wacht eerst op het antwoord.",
+  "rv.ccr_custom_start": "Deze partij heeft een eigen beginstelling, die niet naar chess.com kan worden gestuurd. Er is niets verstuurd. Analyseer de partij in plaats daarvan met de engine van Mephisto.",
   "rv.ccr_asking": "Bezig met vragen…",
   "rv.ccr_sent": "Naar chess.com verzonden ({tier}). De partij verlaat nu deze computer; wachten op hun antwoord…",
   "rv.ccr_rating": ", ratinggetal ~{w}/{b}",

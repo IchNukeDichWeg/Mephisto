@@ -1313,6 +1313,7 @@
   "rv.ccr_cancelled": "Cancelled - accept the caution to run a chess.com review.",
   "rv.ccr_busy": "An analysis is running. Wait for it to end or press Stop, then ask chess.com.",
   "rv.ccr_wait": "A chess.com review is still on its way. Wait for its answer first.",
+  "rv.ccr_custom_start": "This game has its own start position, which cannot be sent to chess.com, so nothing was sent. Review it with Mephisto’s engine instead.",
   "rv.ccr_asking": "Asking…",
   "rv.ccr_sent": "Sent to chess.com ({tier}). The game leaves this machine now; waiting on their answer…",
   "rv.ccr_rating": ", ~{w}/{b} rating",

@@ -3029,7 +3029,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     vm.runInContext(fs.readFileSync(libChess, 'utf8'), c);
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
     vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
-    vm.runInContext('const Core = self.MephistoReviewCore; const CCR_TIER = {Standard: 2}; const CCR_TIER_SENT = "Standard";\n' + fn('tryMove') + fn('buildCcrGame'), c);
+    vm.runInContext('const Core = self.MephistoReviewCore; const CCR_TIER = {Standard: 2}; const CCR_TIER_SENT = "Standard";\n' + fn('tr') + fn('tryMove') + fn('buildCcrGame'), c);
     const call = (pgn) => { c.pgn = pgn; try { return vm.runInContext('buildCcrGame(pgn)', c); } catch (e) { return {thrown: String(e)}; } };
     const bad = call('[SetUp "1"]\n[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR"]\n\n1... e5 *');
     ok('REVIEW2-1 (3.1.337): a board-only [FEN] gives an error the handler can show, not a TypeError',
@@ -3038,8 +3038,30 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('REVIEW2-1 (3.1.337): a normal game still builds its four moves', good && !good.error && !good.thrown && good.moves.length === 4,
        good && (good.error || good.thrown || good.moves.length));
     const fen = call('[SetUp "1"]\n[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]\n\n1... e5 *');
-    ok('REVIEW2-1 (3.1.337): a full [FEN] still replays from its position', fen && !fen.error && !fen.thrown && fen.moves.length === 1,
-       fen && (fen.error || fen.thrown));
+    // the request carries moves and no start position, so theirs would review these moves from the normal one
+    ok('CCR-FEN: a game with its own start position is refused with a reason, not sent as bare moves', fen && !fen.thrown && !fen.moves && /own start position/.test(fen.error), fen);
+    const ending = call('[SetUp "1"]\n[FEN "4k3/4p3/8/8/8/8/4P3/4K3 w - - 0 1"]\n\n1. e4 e5 *');
+    ok('CCR-FEN: ...an ending whose moves would also replay from the normal start too', ending && !ending.moves && /own start position/.test(ending.error), ending);
+    const noCastle = call('[SetUp "1"]\n[FEN "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1"]\n\n1. e4 *');
+    ok('CCR-FEN: ...and the normal pieces without the castling rights', noCastle && !noCastle.moves && !!noCastle.error, noCastle);
+    const written = ['rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 3 7']
+        .map(f => call(`[SetUp "1"]\n[FEN "${f}"]\n\n1. e4 e5 *`));
+    ok('CCR-FEN: the normal start written out as a [FEN] still builds, whatever its move counters', written.every(g => g && g.moves && g.moves.length === 2), written);
+    // the REAL askChesscomReview on such a game: nothing leaves, and the line never says that it did
+    (async () => {
+        const els = {}, said = [], sent = [];
+        Object.assign(c, {$: (id) => (els[id] = els[id] || {value: '0', textContent: 'Ask chess.com', disabled: false, classList: {toggle() {}, remove() {}}, scrollIntoView() {}}),
+            games: [{}], gameText: () => '[SetUp "1"]\n[FEN "4k3/4p3/8/8/8/8/4P3/4K3 w - - 0 1"]\n\n1. e4 e5 *', running: false, ccrConsent: async () => true,
+            statusLine: (id, t, bad) => said.push([t, !!bad]), ccrPane() {}, chrome: {runtime: {sendMessage: async (m) => { sent.push(m); return {error: 'x'}; }}},
+            MephistoI18n: {errText: (k) => k, t: (k, d, v) => String(d).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? v[x] : m))}});
+        vm.runInContext('var ccrInFlight = false, ccrLastError = "", ccrLastDetail = "", ccrJson = "";\n' + fn('askChesscomReview'), c);
+        await c.askChesscomReview();
+        ok('CCR-FEN: pressing Ask sends nothing, says only why, and gives the button back',
+           sent.length === 0 && said.length === 1 && said[0][1] && /own start position/.test(said[0][0]) && !els.rv_ccr_run.disabled && els.rv_ccr_run.textContent === 'Ask chess.com', [sent.length, said]);
+        c.gameText = () => '1. e4 e5 *';
+        await c.askChesscomReview();
+        ok('CCR-FEN: ...and a normal game is still sent', sent.length === 1 && sent[0].chesscomAnalyze.game.moves.length === 2, sent.length);
+    })().catch(e => { fails++; console.log('FAIL CCR-FEN threw: ' + (e && e.stack || e)); });
 }
 // ---- audit 3.1.337 REVIEW2-2: a Review page revisited mid-run shows the box and pick the run started from ----
 (async () => {
@@ -3810,9 +3832,9 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         [[{from: 13, to: 29, clockMs: 179500}, {from: 53, to: 37, clockMs: 0}], {from: 5, to: 7, clockMs: 0, castle: {rookFrom: 8, rookTo: 6}},
          {from: 61, to: 63, clockMs: 0, castle: {rookFrom: 64, rookTo: 62}}, {elo: 1500, name: 'W'}, {elo: 0, name: 'B'}, 180000, 12345, 2, 2, 10, 'Botez_coach', 'U']);
     eq('G4: buildCcrGame reports a bad FEN, an illegal move and an empty box as errors, and encodes an underpromotion',
-        [E(`buildCcrGame('[FEN "8/8/8/8/8/8/8/8"]\\n\\n1. e4')`), E(`buildCcrGame('1. e4 e4')`), E(`buildCcrGame('')`), E(`buildCcrGame('[FEN "4k3/P7/8/8/8/8/8/4K3 w - - 0 1"]\\n\\n1. a8=N').moves`)],
+        [E(`buildCcrGame('[FEN "8/8/8/8/8/8/8/8"]\\n\\n1. e4')`), E(`buildCcrGame('1. e4 e4')`), E(`buildCcrGame('')`), E(`buildCcrGame('1. h4 g5 2. hxg5 h6 3. gxh6 a6 4. h7 a5 5. hxg8=N').moves.pop()`)],
         [{error: 'could not read the start position ([FEN] tag) - is it a full FEN?'}, {error: 'could not replay "e4" - is this legal, standard chess?'},
-         {error: 'no game in that text'}, [{from: 49, to: 57, clockMs: 0, promo: 1}]]);
+         {error: 'no game in that text'}, {from: 56, to: 63, clockMs: 0, promo: 1}]);
     eq('G4: applyEeVerdict replaces classes, per-move accuracy, counts, CAPS and the book name with theirs',
         E(`(() => { const b = {moves: [{klass: 'good', color: 'w'}, {klass: 'good', color: 'b'}, {klass: 'best', color: 'w'}], book: {name: 'x', plies: 2}};
             applyEeVerdict(b, {positions: [{}, {classificationName: 'greatFind', caps2: 90, playedMove: {speech: {impersonal: 'imp'}}}, {classificationName: 'zzz'}],

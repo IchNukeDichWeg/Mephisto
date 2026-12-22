@@ -1313,6 +1313,7 @@
   "rv.ccr_cancelled": "已取消 - 接受提示后才能运行 chess.com 复盘。",
   "rv.ccr_busy": "分析正在运行。请等它结束或按停止，然后再询问 chess.com。",
   "rv.ccr_wait": "chess.com 复盘仍在进行中。请先等待它的结果。",
+  "rv.ccr_custom_start": "这局棋有自己的起始局面，无法发送给 chess.com，因此没有发送任何内容。请改用 Mephisto 引擎复盘。",
   "rv.ccr_asking": "请求中…",
   "rv.ccr_sent": "已发送至 chess.com ({tier})。棋局现在离开本机；正在等待其回复…",
   "rv.ccr_rating": "，等级分约 {w}/{b}",

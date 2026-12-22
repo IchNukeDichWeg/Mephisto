@@ -1313,6 +1313,7 @@
   "rv.ccr_cancelled": "İptal edildi - chess.com analizi için uyarıyı kabul edin.",
   "rv.ccr_busy": "Bir analiz çalışıyor. Bitmesini bekleyin ya da Durdur'a basın, sonra chess.com'a sorun.",
   "rv.ccr_wait": "Bir chess.com analizi hâlâ yolda. Önce yanıtını bekleyin.",
+  "rv.ccr_custom_start": "Bu oyunun kendine özgü bir başlangıç konumu var ve bu konum chess.com'a gönderilemez, bu yüzden hiçbir şey gönderilmedi. Oyunu bunun yerine Mephisto motoruyla analiz edin.",
   "rv.ccr_asking": "Soruluyor…",
   "rv.ccr_sent": "chess.com'a gönderildi ({tier}). Oyun şimdi bu bilgisayardan çıkıyor; yanıt bekleniyor…",
   "rv.ccr_rating": ", puan ~{w}/{b}",

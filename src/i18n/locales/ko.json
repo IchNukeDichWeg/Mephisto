@@ -1313,6 +1313,7 @@
   "rv.ccr_cancelled": "취소됨 - chess.com 분석을 실행하려면 주의 사항에 동의하세요.",
   "rv.ccr_busy": "분석이 실행 중입니다. 끝날 때까지 기다리거나 중지를 누른 다음 chess.com에 요청하세요.",
   "rv.ccr_wait": "chess.com 분석이 아직 오는 중입니다. 먼저 답을 기다리세요.",
+  "rv.ccr_custom_start": "이 대국은 자체 시작 위치에서 시작하며, 그 위치는 chess.com에 보낼 수 없어 아무것도 보내지 않았습니다. 대신 Mephisto 엔진으로 분석하세요.",
   "rv.ccr_asking": "요청 중…",
   "rv.ccr_sent": "chess.com에 전송됨 ({tier}). 대국이 이제 이 컴퓨터를 떠납니다. 응답 대기 중…",
   "rv.ccr_rating": ", 레이팅 ~{w}/{b}",

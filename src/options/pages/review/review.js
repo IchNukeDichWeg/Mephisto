@@ -3212,6 +3212,10 @@ function buildCcrGame(pgnText) {
     try { chess = new Chess('chess', parsed.startFen || undefined); } catch (e) {
         return {error: 'could not read the start position ([FEN] tag) - is it a full FEN?'};
     }
+    // The request has no field for a start position, so theirs would replay these moves from the normal one:
+    // a wrong review, and one of the account's daily few. The normal FEN written out is fine, whatever its counters.
+    if (parsed.startFen && parsed.startFen.trim().split(/\s+/).slice(0, 4).join(' ') !== 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -')
+        return {error: tr('rv.ccr_custom_start', 'This game has its own start position, which cannot be sent to chess.com, so nothing was sent. Review it with Mephisto\u2019s engine instead.')};
     const moves = [];
     for (const rec of parsed.moves) {
         const san = typeof rec === 'string' ? rec : rec.san;
@@ -3573,14 +3577,15 @@ async function askChesscomReview() {
         btn.focus?.();   // the dialog's own focus return found the button still off
         return say(tr('rv.ccr_cancelled', 'Cancelled - accept the caution to run a chess.com review.'), false);
     }
+    ccrPane(null, false, false);
+    // built before the line that says the game has left: a refused one goes nowhere
+    const game = buildCcrGame(pgn);
+    if (game.error) { btn.disabled = false; return say(game.error, true); }
     const was = btn.textContent;
     btn.textContent = tr('rv.ccr_asking', 'Asking\u2026');
     // a constant, so it cannot vanish in the round trip like a select on a closed page
     const tier = CCR_TIER_SENT;
     say(tr('rv.ccr_sent', 'Sent to chess.com ({tier}). The game leaves this machine now; waiting on their answer\u2026', {tier}));
-    ccrPane(null, false, false);
-    const game = buildCcrGame(pgn);
-    if (game.error) { btn.disabled = false; btn.textContent = was; return say(game.error, true); }
     let res;
     ccrInFlight = true;
     try {
