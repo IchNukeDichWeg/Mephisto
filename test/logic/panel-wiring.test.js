@@ -115,6 +115,10 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
         [[5, 5, 5, 'queue_engine_option Threads 5', 'abandon_search', 'search_same_position'], [256, 256, 256, 'queue_engine_option Hash 256', 'abandon_search', 'search_same_position']]);
     same('WIRE-ENGOPT: Multi Lines is stored and searched at the new width', act(W, 'qs_lines', '3', 'multiple_lines'), [3, 3, 3, 'search_again_at_new_width']);
     same('WIRE-ENGOPT: an empty box falls back to a working value', [act(W, 'qs_threads', '', 'threads')[0], act(W, 'qs_memory', '', 'memory')[0], act(W, 'qs_lines', '', 'multiple_lines')[0]], [4, 512, 1]);
+    const typed = (id, v, key) => { const a = act(W, id, v, key); return [W.el(id).value, ...a.slice(0, 3)]; };
+    same('WIRE-ENGOPT: a typed number stays inside the box\'s own range, and the box shows what was stored',
+        [typed('qs_threads', '99', 'threads'), typed('qs_threads', '-3', 'threads'), typed('qs_lines', '50', 'multiple_lines'), typed('qs_lines', '-2', 'multiple_lines')],
+        [['6', 6, 6, 6], ['1', 1, 1, 1], ['20', 20, 20, 20], ['1', 1, 1, 1]]);
     const R = panel({}, {remote: true});
     same('WIRE-ENGOPT: a native host gets both in one configure and is not restarted here', act(R, 'qs_threads', '5', 'threads').slice(3), ['queue_engine_option Threads 5', 'configure {"Threads":5,"Hash":64}']);
 }

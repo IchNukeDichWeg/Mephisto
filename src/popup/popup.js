@@ -1408,7 +1408,9 @@ function wire_engine_options() {
         if (!elem) continue;
         elem.value = config[key];
         elem.addEventListener('change', () => {
-            const value = parse(elem.value);
+            // min/max do not stop typing: 99 threads was stored and sent
+            const value = Math.max(Number(elem.min) || 1, Math.min(Number(elem.max) || Infinity, parse(elem.value)));
+            elem.value = String(value);
             config[key] = value;
             save_setting(key, value);
             if (key === 'threads') queue_engine_option('Threads', value);
