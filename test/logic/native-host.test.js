@@ -363,6 +363,95 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         } finally { fs.rmSync(tmp, {recursive: true, force: true}); }
     }
 }
+// ---- audit 3.1.347 GAP-13: the native host's do_analyse, the real file with a stand-in engine that records what it is asked ----
+(async () => {
+const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const py = `import importlib.util, json, os, shutil, sys, tempfile, threading, time, types
+try:
+    import chess, chess.engine
+except Exception:
+    print('NOCHESS'); sys.exit(0)
+d = tempfile.mkdtemp(prefix='mephisto-analyse-')
+out = {}
+try:
+    p = os.path.join(d, 'x-host.py')                  # the host reads x.path beside itself, and logs there
+    shutil.copy(sys.argv[1], p)
+    open(os.path.join(d, 'x.path'), 'w').write(p)
+    sys.argv = [p]
+    spec = importlib.util.spec_from_file_location('host', p)
+    h = importlib.util.module_from_spec(spec); spec.loader.exec_module(h)
+    E4, start = chess.Move.from_uci('e2e4'), chess.STARTING_FEN
+    white = lambda s: chess.engine.PovScore(s, chess.WHITE)
+    class Analysis:
+        def __init__(s, slow, info):
+            s.slow, s.stopped, s.multipv = slow, threading.Event(), [info]
+        def __enter__(s): return s
+        def __exit__(s, *a): pass
+        def stop(s): s.stopped.set()
+        def __iter__(s):
+            yield s.multipv[0]
+            if s.slow: s.stopped.wait(3)
+        def wait(s): return types.SimpleNamespace(move=s.multipv[0]['pv'][0])
+    class Engine:
+        def __init__(s):
+            s.calls, s.slow = [], False
+            s.options = chess.engine.UciOptionMap(); s.options['MultiPV'] = types.SimpleNamespace(min=1, max=5)
+            s.info = {'pv': [E4], 'score': white(chess.engine.Cp(10)), 'depth': 7}
+        def analysis(s, board, limit, multipv):
+            a = Analysis(s.slow, s.info); s.calls.append((board, limit, multipv, a)); return a
+    e, sent = Engine(), []
+    h.get_engine, h.send_message = (lambda: e), sent.append
+    def ask(mid=1, **m):
+        n = len(e.calls)
+        try: r = h.do_analyse({'fen': start, 'time': 100, **m}, mid)
+        except Exception as x: r = {'error': str(x) or type(x).__name__}
+        return r, (e.calls[-1] if len(e.calls) > n else None)
+    r, c = ask(mid=4, multipv=3)
+    out['plain'] = [r['bestmove'], 'superseded' in r, c[2], c[1].time, list(sent)]
+    out['clamped'] = ask(multipv=20)[1][2]
+    out['limits'] = [[c[1].depth, c[1].nodes, c[1].time] for c in (ask(depth=9)[1], ask(nodes=500, depth=9)[1])]
+    r, c = ask(fen='8/8/8/8/8/8/8/8 w - - 0 1'); out['no_kings'] = [r.get('error'), c is None]
+    r, c = ask(fen='rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq e3 0 1')
+    out['ep'] = [r.get('error'), c is not None and c[0].ep_square is None]
+    r, c = ask(moves='e2e4 e7e5'); out['moves'] = c and c[0].fen()
+    r, c = ask(moves='e2e5'); out['illegal'] = [bool(r.get('error')), c is None]
+    out['c960'] = [ask()[1][0].chess960]
+    for opts in ({'UCI_Variant': 'fischerandom'}, {'UCI_Chess960': True}):
+        h.engine_options.update(opts); out['c960'].append(ask()[1][0].chess960)
+        for k in opts: del h.engine_options[k]
+    # Black to move gives mate: the score arrives from Black's side
+    e.info = {'pv': [chess.Move.from_uci('d8h4')], 'score': chess.engine.PovScore(chess.engine.Mate(1), chess.BLACK), 'depth': 3}
+    out['mate'] = ask(fen='rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq - 0 2')[0]['lines'][0].get('mate')
+    e.info = {'pv': [E4], 'score': white(chess.engine.Cp(10)), 'depth': 7}
+    # a second request while the first still searches
+    e.slow, first = True, {}
+    t = threading.Thread(target=lambda: first.update(ask(mid=5, time=5000)[0])); t.start()
+    end = time.time() + 10
+    while h.current_analysis is None and time.time() < end: time.sleep(0.005)
+    running = e.calls[-1][3]; e.slow = False
+    second = ask(mid=6)[0]; t.join(10)
+    out['newer'] = [running.stopped.is_set(), first.get('superseded'), second.get('superseded'), second.get('bestmove')]
+finally:
+    shutil.rmtree(d, ignore_errors=True)
+print(json.dumps(out))`;
+    const r = await new Promise(res => require('child_process').execFile('python3', ['-I', '-B', '-c', py, ROOT + '/native-host/uci-native-host.py'],
+        {encoding: 'utf8', timeout: 60000}, (e, stdout, stderr) => res({gone: e?.code === 'ENOENT', stdout, stderr})));
+    if (r.gone || r.stdout.trim() === 'NOCHESS') return console.log('ok   GAP-13: skipped (no python3 with python-chess here)');
+    let o = null; try { o = JSON.parse(r.stdout); } catch (e) { return ok('GAP-13: the host check ran', false, r.stderr.slice(-400)); }
+    const is = (name, got, want) => ok('GAP-13: ' + name, JSON.stringify(got) === JSON.stringify(want), got);
+    const [best, over, width, time, sent] = o.plain;
+    is('a search answers its move, with the width and time of the request', [best, over, width, time], ['e2e4', false, 3, 0.1]);
+    is('...and streams each depth under the request\'s own id', sent.map(m => [m.id, m.info?.depth, m.info?.score]), [[4, 7, 10]]);
+    is('more lines than the engine allows are cut to its maximum', o.clamped, 5);
+    is('a depth or node limit reaches the engine, with the time as its ceiling', o.limits, [[9, null, 0.1], [null, 500, 0.1]]);
+    is('a board with no kings is refused and never reaches the engine', o.no_kings, ['illegal position', true]);
+    is('an en-passant square no pawn could have left is dropped, and the position is searched', o.ep, [null, true]);
+    is('the moves of the request are played on the board', o.moves, 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2');
+    is('...and an illegal one is an error, not sent to the engine', o.illegal, [true, true]);
+    is('Chess960 is searched as Chess960, by variant or by option', o.c960, [false, true, true]);
+    is('a mate for Black is negative', o.mate, -1);
+    is('a newer request stops the running search, which says superseded; the newer answer does not', o.newer, [true, true, null, 'e2e4']);
+})().catch(e => { fails++; console.log('FAIL GAP-13 threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 follow-up L30: the native host's tbprobe answers a WDL-only folder's verdict instead of "missing table" ----
 // (runs the host's own do_tbprobe over a stand-in KRvK set: WDL present, every DTZ lookup missing, as python-chess raises it)
 (async () => {
@@ -394,18 +483,31 @@ for tb in (TB(None), TB(None, wdl=False), TB(lambda b: 9 if not b.move_stack els
     r = ns['do_tbprobe']({'fen': F, 'path': '/x'})
     out.append({'error': r.get('error'), 'category': r.get('category'), 'dtz': r.get('dtz'),
                 'moves': [[m['uci'], m['category'], m['dtz']] for m in r.get('moves', [])]})
+# a pawn beside the rook, so a zeroing move exists; the other moves keep the shorter distance
+def order(fen, zeroing, other):
+    ns['_tb_open'] = lambda p: TB(lambda b: (zeroing if b.halfmove_clock == 0 else other))
+    r = ns['do_tbprobe']({'fen': fen, 'path': '/x'})
+    return [m['zeroing'] for m in r['moves']]
+out.append({'winning': order('7k/8/8/8/8/8/R6P/K7 w - - 0 1', -30, -5), 'losing': order('7k/p7/8/8/8/8/6R1/K7 b - - 0 1', 30, 5),
+            'castling': ns['do_tbprobe']({'fen': '7k/8/8/8/8/8/8/R3K3 w Q - 0 1', 'path': '/x'})})
 print(json.dumps(out))`;
     const r = await pyRun(['-I', '-B', '-c', py, ROOT + '/native-host/uci-native-host.py'], {encoding: 'utf8'});
     if (r.error || (r.stdout || '').trim() === 'NOCHESS') console.log('ok   L30: skipped (no python3 with python-chess here)');
     else {
         let res = null; try { res = JSON.parse(r.stdout); } catch (e) { console.log('L30 python said: ' + (r.stderr || '').slice(-300)); res = []; }
-        const [wdlOnly, noWdl, full] = res;
+        const [wdlOnly, noWdl, full, more] = res;
         ok('L30: a folder with the KRvK .rtbw and no .rtbz answers the verdict locally (it said "missing table" and went online)',
            wdlOnly && !wdlOnly.error && wdlOnly.category === 'win' && wdlOnly.dtz === null, wdlOnly);
         ok('L30: ...and every move keeps its verdict, with no distance',
            wdlOnly?.moves?.length > 0 && wdlOnly.moves.every(m => m[2] === null) && wdlOnly.moves.some(m => m[1] === 'loss'), wdlOnly && wdlOnly.moves);
         ok('L30: a missing WDL table still fails the probe (no verdict to give)', noWdl && /missing table/.test(noWdl.error || ''), noWdl);
         ok('L30: a full set still ranks by dtz (the shortest win first)', full && !full.error && full.moves?.[0]?.[0] === 'a2a3' && full.dtz === 9, full?.moves?.slice(0, 3));
+        // the lichess order: a capture or pawn move restarts the count, so its larger distance is still progress
+        ok('GAP-13: a winning side\'s pawn moves come before its other moves whatever the distance, a losing side\'s come after',
+           more && [true, false].every(z => more.winning.includes(z) && more.losing.includes(z))
+           && more.winning.lastIndexOf(true) < more.winning.indexOf(false) && more.losing.lastIndexOf(false) < more.losing.indexOf(true), more);
+        ok('GAP-13: a position with castling rights is refused, not answered as if it had none',
+           /castling/.test(more?.castling?.error || '') && !more.castling.moves, more?.castling);
     }
 })();
 // ---- audit 3.1.330 follow-up L36: a Tetrarch that dies mid-game is reported with its own stderr, not a bare "stopped responding" ----
