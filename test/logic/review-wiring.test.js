@@ -66,7 +66,7 @@ const putPage = (P, next = {all: [], byId: {}}) => { P.all.splice(0, P.all.lengt
         rv_export: 'click:1', rv_fit: 'click:1', rv_fit_w: 'click:1', rv_fit_b: 'click:1', rv_fit_cancel: 'click:1', rv_ccr_run: 'click:1', rv_ccr_copy: 'click:1', rv_ccr_save: 'click:1',
         rv_ccr_ticket: 'click:1', rv_ee_tier: 'change:1', rv_ee_get: 'click:1', rv_ee_run: 'click:1', rv_ee_update: 'click:1', rv_ee_forget: 'click:1', rv_sf_get: 'click:1',
         rv_sf_forget: 'click:1', rv_charm_get: 'click:1', rv_charm_forget: 'click:1', rv_first: 'click:1', rv_prev: 'click:1', rv_next: 'click:1', rv_last: 'click:1',
-        rv_prev_mistake: 'click:1', rv_next_mistake: 'click:1', rv_flip: 'click:1', rv_pgn_copy: 'click:1', rv_pgn_save: 'click:1', rv_card_copy: 'click:1', rv_card_save: 'click:1',
+        rv_prev_mistake: 'click:1', rv_next_mistake: 'click:1', rv_findable: 'click:1', rv_flip: 'click:1', rv_pgn_copy: 'click:1', rv_pgn_save: 'click:1', rv_card_copy: 'click:1', rv_card_save: 'click:1',
         rv_li_import: 'click:1', rv_li_study_btn: 'click:1', rv4_first: 'click:1', rv4_prev: 'click:1', rv4_next: 'click:1', rv4_last: 'click:1'});
     same('REVIEW-WIRE: the drop zone, the Advanced folds, the keys and the page-leave hooks are wired once',
         [B.P.dropZone, B.advanced.length, (B.P.doc.L.keydown || []).length, (B.win.L.pagehide || []).length, (B.win.L.hashchange || []).length], [true, 1, 1, 1, 1]);
@@ -286,6 +286,29 @@ const CLEAN = {live: [], late: [], after: []};
     same('REVIEW-SWEEP: a batch: both games have their estimate, and the model is back at the run\'s rating and width between them',
         [reports.map(r => r.strength.moves.length), dialAt('SelfElo'), dialAt('OppoElo'), dialAt('MultiPV'), await both.leftovers()], [[15, 14], '1500', '1500', '5', CLEAN]);
 })().catch(e => { fails++; console.log('FAIL REVIEW-SWEEP threw: ' + (e && e.stack || e)); });
+
+// ---- IDEA-08: the tag in the move detail and the Findable only switch, on a real run with a strength estimate ----
+(async () => {
+    const R = await reviewRun({}, {});
+    const tagged = '[White "a"]\n[Black "b"]\n[WhiteElo "1500"]\n[BlackElo "1500"]\n' + GAME.replace(/^(\[.*\]\n)*/, '');
+    R.id.rv_pgn.value = tagged; R.id.rv_pgn.dispatchEvent({type: 'input'});
+    R.start(); await R.end();
+    const r = R.G('report'), of = (k) => r.moves.filter(m => m.reach?.kind === k);
+    ok('IDEA-08: a rated game with the estimate has tags, on Mistakes, Misses and Blunders only', of('slip').length + of('hard').length > 0
+        && r.moves.every(m => !m.reach || ['mistake', 'miss', 'blunder'].includes(m.klass)), r.moves.map(m => [m.klass, m.reach?.kind]));
+    const html = () => R.id.rv_move_detail.innerHTML, btn = R.id.rv_findable, moves = r.moves;
+    ok('IDEA-08: the switch shows with such a report and starts off', !btn.classList.contains('hidden') && btn.getAttribute('aria-pressed') === 'false');
+    const big = moves.filter(m => ['mistake', 'miss', 'blunder'].includes(m.klass)), stops = () => { R.id.rv_first.click(); const out = []; for (let i = 0; i < 30 && !R.id.rv_next_mistake.disabled; i++) { R.id.rv_next_mistake.click(); out.push(moves.findIndex(m => html().includes(`<b>${Math.floor(m.ply / 2) + 1}${m.color === 'w' ? '.' : '...'} ${m.san}</b>`))); } return out; };
+    // the fake model's picks are random: pin one of each kind
+    moves.forEach(m => { delete m.reach; }); big[0].reach = {kind: 'slip', at: 1500, move: r.positions[big[0].ply].lines[0].pv[0]}; if (big[1]) big[1].reach = {kind: 'hard', at: 1500, up: 2100};
+    const every = stops(); btn.click(); const only = stops();
+    same('IDEA-08: on, the mistake buttons stop at the findable ones only', [every.length > 1, only, btn.getAttribute('aria-pressed')], [true, [big[0].ply], 'true']);
+    ok('IDEA-08: the move detail says Findable at 1500 and names the move in the tip', /class="rv-reach rv-reach-slip" title="The human model at 1500 plays [^"]+ here, a good move\."[^>]*>Findable at 1500</.test(html()), html());
+    R.id.rv_first.click(); for (let i = 0; i <= big[1].ply; i++) R.id.rv_next.click();
+    ok('IDEA-08: ...and Hard at 1500 with the ratings it was asked at', /rv-reach-hard" title="The human model finds no good move here, from 1500 up to 2100\.">Hard at 1500</.test(html()), html());
+    big[0].reach = {kind: 'hard', at: 1500, up: 2100}; R.id.rv_first.click();
+    ok('IDEA-08: a report with nothing findable hides the switch and ignores it, or its mistake buttons would be dead', btn.classList.contains('hidden') && stops().length === every.length);
+})().catch(e => { fails++; console.log('FAIL IDEA-08 threw: ' + (e && e.stack || e)); });
 
 // ---- IDEA-03: a review from the evaluations the PGN carries; the engine is asked for what they leave open ----
 (async () => {

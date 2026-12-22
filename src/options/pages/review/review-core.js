@@ -819,8 +819,9 @@ function keyMoments(moves, n = 5) {
 
 // The plies the previous / next mistake buttons stop at: Inaccuracy or worse, one side or both.
 const STOP_CLASSES = ['inaccuracy', 'mistake', 'blunder', 'miss'];
-function mistakeStops(moves, side) {
-    return moves.filter(m => STOP_CLASSES.includes(m.klass) && (!side || m.color === side)).map(m => m.ply);
+function mistakeStops(moves, side, findable = false) {
+    return moves.filter(m => STOP_CLASSES.includes(m.klass) && (!side || m.color === side)
+                             && (!findable || m.reach?.kind === 'slip')).map(m => m.ply);
 }
 
 // The position to jump to from `cursor`, dir +1/-1: a stop at ply p is shown at p + 1. null if none.
@@ -851,6 +852,35 @@ function prevLoss(moves, ply) {
     return p && p.winBefore != null && p.winAfter != null ? Math.max(0, p.winBefore - p.winAfter) : 0;
 }
 
+// WAS THE BETTER MOVE IN THE PLAYER'S REACH? Read off the strength sweep, which asked the human model for its
+// first choice at every rating. 'slip': at the player's own rating it picks a good move; 'hard': it does not, up
+// to 600 points higher. Those are nearly all: of 100 mistakes by 1000-2000 players 41 were slips and 46 beyond,
+// so the few in between get no word (null), as does a rating the model has no band for.
+const REACH_STEP = 600, GOOD_WITHIN = 5;   // win% behind the engine's first move that still is a good move
+function reachOf({top, lines, color, rating, bands, played = null}) {
+    if (!top || !rating || !lines?.[0]?.pv?.length) return null;
+    const sign = color === 'w' ? 1 : -1, first = winPercent(lines[0].cp * sign);
+    const listed = lines.filter(l => l.pv?.length), close = listed.filter(l => first - winPercent(l.cp * sign) <= GOOD_WITHIN);
+    const good = close.map(l => l.pv[0]).filter(u => u !== played);   // graded a mistake from the position after it
+    const near = (r) => { const b = bands.reduce((a, x) => (Math.abs(x - r) < Math.abs(a - r) ? x : a)); return Math.abs(b - r) <= 100 ? b : null; };
+    const at = near(rating), up = at == null ? null : near(at + REACH_STEP);
+    if (at == null || !top[at]) return null;
+    if (good.includes(top[at].uci)) return {kind: 'slip', at, move: top[at].uci};
+    // every listed line is good: a move past the list may be too, so "finds none" would be a guess
+    if (close.length === listed.length) return null;
+    if (up == null || bands.some(b => b > at && b <= up && good.includes(top[b]?.uci))) return null;
+    return {kind: 'hard', at, up};
+}
+
+// the tag on each Mistake, Miss and Blunder the strength sweep can speak about
+function markReach({strength, moves, positions, game}) {
+    for (const r of strength?.moves || []) {
+        const m = moves[r.ply];
+        if (m && RETRY_CLASSES.includes(m.klass)) m.reach = reachOf({top: r.top, lines: positions[m.ply].lines, color: m.color, played: m.uci,
+            rating: moverRating(game.tags, m.color), bands: strength.bands});
+    }
+}
+
 // RETRY: grade an attempt from the position before a mistake on the game's own scale. An attempt that
 // is one of the stored lines is graded off it, anything else off `afterCp`. null = not gradable.
 const RETRY_CLASSES = ['mistake', 'blunder', 'miss'];
@@ -873,7 +903,7 @@ root.MephistoReviewCore = {
     parsePgn, clockToSeconds, formatDate, gamePhases, phaseOf, LEVELS,
     toWhiteCp, isMateScore, winPercent, moveAccuracy, classify, lossScale, sacrificesMaterial, threatsOf, onlyLegalMove, CLASS_ORDER, MATE_CP,
     accuracyFor, phaseAccuracy, indicators, evidence, estimate, parseInfo, clamp,
-    whiteSwings, turningPoint, keyMoments, mistakeStops, stepToStop, reviewSide, bookExit, STOP_CLASSES,
+    whiteSwings, turningPoint, keyMoments, mistakeStops, stepToStop, reviewSide, bookExit, STOP_CLASSES, reachOf, markReach,
     RETRY_CLASSES, gradeAttempt, moverRating, prevLoss,
     evalToCp, carriedEvals, recheckPlies,
     NAG_FOR_CLASS, annotatedPgn, plyMove, lichessStudyId, lichessRequest, lichessResultUrl, lichessFailure,

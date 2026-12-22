@@ -3662,6 +3662,28 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         [R.turningPoint(R.whiteSwings(ms)).ply, R.keyMoments(ms, 2).map(k => [k.ply, k.turning]), R.keyMoments(ms, 1).map(k => [k.ply, k.turning])],
         [4, [[1, false], [4, true]], [[4, true]]]);
     eq('G4: a quiet game has no turning point and no key moment', [R.turningPoint(R.whiteSwings([mv(0, 'w', 50, 45)])), R.keyMoments([mv(0, 'w', 50, 45)])], [null, []]);
+    // IDEA-08: was the better move in the player's reach? Bands as the sweep has them; +5/+4.9 pawns are both good moves, +1 is not
+    {
+        const bands = ['1100', '1300', '1500', '1700', '1900', '2100'].map(Number), all = (o) => Object.fromEntries(bands.map(b => [b, {uci: o[b] || 'a2a3', prob: 0.4}]));
+        const lines = [{cp: 100, pv: ['e2e4']}, {cp: 80, pv: ['d2d4']}, {cp: -100, pv: ['a2a3']}];
+        const at = (o, x = {}) => R.reachOf({top: all(o), lines, color: 'w', rating: 1480, bands, ...x});
+        eq('IDEA-08: a good move at the own rating is a slip, the second line counts when it is as good', [at({1500: 'e2e4'}), at({1500: 'd2d4'})],
+            [{kind: 'slip', at: 1500, move: 'e2e4'}, {kind: 'slip', at: 1500, move: 'd2d4'}]);
+        eq('IDEA-08: none up to 600 points higher is hard, also when only a lower rating finds it', [at({}), at({1300: 'e2e4'})], [{kind: 'hard', at: 1500, up: 2100}, {kind: 'hard', at: 1500, up: 2100}]);
+        eq('IDEA-08: found in between: no word, and none without a rating, a sweep, a scored line or a band near enough',
+            [at({1900: 'e2e4'}), at({}, {rating: null}), at({}, {top: null}), at({}, {lines: [{cp: 10, pv: []}]}), at({1100: 'e2e4'}, {rating: 800}), at({}, {rating: 1900})], [null, null, null, null, null, null]);
+        eq('IDEA-08: a strong player still gets the slip, which needs no higher band', at({1900: 'e2e4'}, {rating: 1900}).kind, 'slip');
+        eq('IDEA-08: the move that was played is never the good one, and with every listed line good a move past the list may be too',
+            [at({1500: 'e2e4'}, {played: 'e2e4'}).kind, at({}, {lines: lines.slice(0, 2)}), at({1500: 'd2d4'}, {lines: lines.slice(0, 2)}).kind], ['hard', null, 'slip']);
+        eq('IDEA-08: Maia 1 has no 2100: the tag names the 2200 it asked', at({}, {bands: [1500, 1900, 2200], top: Object.fromEntries([1500, 1900, 2200].map(b => [b, {uci: 'a2a3'}]))}), {kind: 'hard', at: 1500, up: 2200});
+        eq('IDEA-08: Black: the scores count from the mover\'s side', at({1500: 'a2a3'}, {color: 'b', lines: lines.map(l => ({...l, cp: -l.cp}))}).kind, 'hard');
+        const mv = (ply, klass) => ({ply, klass, color: ply % 2 ? 'b' : 'w'}), moves = [mv(0, 'blunder'), mv(1, 'mistake'), mv(2, 'inaccuracy'), mv(3, 'miss'), mv(4, 'best')];
+        R.markReach({moves, positions: moves.map(() => ({lines})), game: {tags: {WhiteElo: '1500'}},
+            strength: {bands, moves: moves.map(m => ({ply: m.ply, top: all({1500: m.ply === 0 ? 'e2e4' : ''})}))}});
+        eq('IDEA-08: only the big mistakes of a rated player are tagged', moves.map(m => m.reach?.kind ?? null), ['slip', null, null, null, null]);
+        eq('IDEA-08: Findable only leaves the slips', [R.mistakeStops(moves), R.mistakeStops(moves, null, true)], [[0, 1, 2, 3], [0]]);
+        R.markReach({moves, strength: null});
+    }
     eq('G4: mistakeStops and stepToStop walk Inaccuracy-or-worse moves, shown after the move',
         [R.mistakeStops(ms), R.mistakeStops(ms, 'b'), R.stepToStop([1, 3, 4], 0, 1), R.stepToStop([1, 3, 4], 4, 1), R.stepToStop([1, 3, 4], 4, -1), R.stepToStop([1, 3, 4], 2, -1), R.stepToStop([1, 3, 4], 5, 1)],
         [[1, 3, 4], [1, 3], 2, 5, 2, null, null]);

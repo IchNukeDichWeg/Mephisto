@@ -463,6 +463,7 @@ async function runReview(game, rig, onProgress) {
         built.strength = await strengthPass(positions, moves, sprog, lent(), early);
         // a Stop inside the sweep is not "no estimate"
         if (sprog.stopped) built.strengthStopped = true;
+        if (built.strength) Core.markReach(built);
         return built;
     } catch (e) {
         // The sweep ends before the run does: the caller resets `cancel` and allows the next run, and a sweep
@@ -476,6 +477,12 @@ async function runReview(game, rig, onProgress) {
         throw e;
     }
 }
+
+// the tag Core.markReach puts on a mistake, in words
+const reachLabel = (m) => (m.reach.kind === 'slip' ? tr('rv.reach_slip', 'Findable at {band}', {band: m.reach.at}) : tr('rv.reach_hard', 'Hard at {band}', {band: m.reach.at}));
+const reachTip = (m) => (m.reach.kind === 'slip'
+    ? tr('rv.tip.reach_slip', 'The human model at {band} plays {move} here, a good move.', {band: m.reach.at, move: uciToSan(report.positions[m.ply].fen, m.reach.move)})
+    : tr('rv.tip.reach_hard', 'The human model finds no good move here, from {band} up to {up}.', {band: m.reach.at, up: m.reach.up}));
 
 // ---- strength estimate ------------------------------------------------------------------------
 // Which rating best explains this game: a maximum-likelihood fit of the human model's move
@@ -1368,7 +1375,7 @@ function renderTurning() {
         const kl = shownClass(k.m);
         const tip = tr('rv.key_tip', '{move} {grade}: White {a}% to {b}%',
             {move: moveLabel(k.m), grade: shownLabel(kl), a: Math.round(k.wBefore), b: Math.round(k.wAfter)})
-            + (k.turning ? tr('rv.key_turned', ' - the game turned here') : '');
+            + (k.turning ? tr('rv.key_turned', ' - the game turned here') : '') + (k.m.reach ? `. ${reachLabel(k.m)}` : '');
         const chip = `<button type="button" class="rv-key rv-c-${kl}${k.turning ? ' rv-key-turn' : ''}" data-ply="${k.ply}" title="${esc(tip)}">`
             + `${classIcon(kl)}<b>${esc(moveLabel(k.m))}</b>`
             + `<span class="rv-key-sw">${Math.round(k.wBefore)}\u2192${Math.round(k.wAfter)}%</span></button>`;
@@ -1383,15 +1390,23 @@ function renderTurning() {
 function mistakeSide() {
     return report?.game ? Core.reviewSide(report.game.tags, $('rv_user')?.value) : null;
 }
+// Findable only: the two buttons stop where the human model at the player's rating finds a good move
+let findableOnly = false;
+const findable = () => Core.mistakeStops(report?.moves || [], mistakeSide(), true);
+const mistakePlies = () => (findableOnly && findable().length ? findable() : Core.mistakeStops(report?.moves || [], mistakeSide()));
 function stepMistake(dir) {
     if (!report) return;
-    const to = Core.stepToStop(Core.mistakeStops(report.moves, mistakeSide()), cursor, dir);
+    const to = Core.stepToStop(mistakePlies(), cursor, dir);
     if (to != null) showPly(to);
 }
 function syncMistakeNav() {
     const prev = $('rv_prev_mistake'), next = $('rv_next_mistake');
     if (!prev || !next) return;
-    const stops = report ? Core.mistakeStops(report.moves, mistakeSide()) : [];
+    const stops = mistakePlies(), only = $('rv_findable');
+    if (only) {
+        only.classList.toggle('hidden', !findable().length);   // no estimate, or none to stop at
+        only.setAttribute('aria-pressed', String(findableOnly));
+    }
     prev.disabled = Core.stepToStop(stops, cursor, -1) == null;
     next.disabled = Core.stepToStop(stops, cursor, 1) == null;
 }
@@ -2424,6 +2439,7 @@ function renderDetail(pos, played) {
         else if (played.best) bits.push(esc(tr('rv.d_engine_played', 'engine played {move}', {move: uciToSan(report.positions[played.ply].fen, played.best)})));
         if (played.seconds != null) bits.push(esc(tr('rv.d_spent', '{s}s spent', {s: played.seconds.toFixed(1)})));
         if (played === Core.bookExit(report.moves, report.book)) bits.push(esc(tr('rv.d_book_exit', 'the first move out of the opening book')));
+        if (played.reach) bits.push(`<span class="rv-reach rv-reach-${played.reach.kind}" title="${esc(reachTip(played))}">${esc(reachLabel(played))}</span>`);
         if (played.maiaMove) {
             bits.push(esc(played.maiaMatch
                 ? tr('rv.d_human_this', 'the human model expected this')
@@ -4143,6 +4159,7 @@ function wireBoardNav() {
     $('rv_last').addEventListener('click', () => showPly(report ? report.positions.length - 1 : 0));
     $('rv_prev_mistake')?.addEventListener('click', () => stepMistake(-1));
     $('rv_next_mistake')?.addEventListener('click', () => stepMistake(1));
+    $('rv_findable')?.addEventListener('click', () => { findableOnly = !findableOnly; syncMistakeNav(); });
     $('rv_flip').addEventListener('click', () => {
         flipped = !flipped;
         board?.orientation(flipped ? 'black' : 'white');

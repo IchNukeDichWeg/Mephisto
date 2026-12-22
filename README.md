@@ -244,6 +244,10 @@ The game you are playing gets there in one click: **Review Game** on the panel's
   with inaccuracies and worse in their colour.
 - **Human model** (optional) reports where your move sat in Maia's ranking. **Strength estimate** (optional) finds
   which rating best explains the moves played. It estimates strength; it is not a fair-play measurement.
+  In a game with ratings in its PGN it also tags mistakes, misses and blunders. **Findable at 1500** means the human
+  model at that rating plays a good move there. **Hard at 1500** means it finds none, up to about 600 points higher.
+  **Findable only** under the board then makes the mistake buttons stop at the first kind. Of 100 such mistakes by
+  players rated 1000 to 2000, 41 were findable and 46 hard; the rest get no tag.
 - **Explain the moves** (optional) - chess.com's explanation engine writes a sentence per move and a line about the
   game, over this review: their words, our numbers. It needs the same offline download as the classifier below. Where
   their grade of a move differs from ours, the report keeps both.

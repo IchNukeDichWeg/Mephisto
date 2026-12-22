@@ -649,3 +649,8 @@ html.dark .rv-h3 { background: #2f7d41; }
 @media (min-width: 1101px) {
     #rv-analysis .set-ctl:not(.rv-oneline):not(.rv-budget):not(:has(> .set-btn)):not(:has(> .set-ta)) { flex-basis: 290px; }
 }
+
+/* a mistake the player's level finds, or does not */
+.rv-reach { cursor: help; text-decoration: underline dotted; text-underline-offset: 3px; }
+.rv-reach-slip { color: var(--mp-on); }
+#rv_findable[aria-pressed="true"] { border-color: var(--mp-on); color: var(--mp-on); }
