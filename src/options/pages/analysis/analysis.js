@@ -861,8 +861,7 @@ function engineOpts() {
 
 // CHESS960 RUNS ON WASM: the native hosts build a non-960 python-chess board that drops 960
 // castling rights. Resolved per build, not saved: back on standard chess the stored pick returns.
-const NATIVE_960_WASM = {'sf19-native': 'stockfish-19-nnue', 'sf18-native': 'stockfish-18-nnue',
-                         'sf11-native': 'stockfish-11-hce', 'fairy-native': 'fairy-stockfish-14-nnue'};
+const NATIVE_960_WASM = {'fairy-native': 'fairy-stockfish-14-nnue'};   // every other one: Stockfish 19
 function engineFor(id) {
     if (!id || anVariant() !== 'fischerandom' || ENGINES.find(e => e.id === id)?.kind !== 'native') return id;
     return NATIVE_960_WASM[id] || 'stockfish-19-nnue';
