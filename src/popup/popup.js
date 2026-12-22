@@ -7882,6 +7882,27 @@ function tb_held_the_result(before, after) {
     return -TB_RESULT_VALUE[after] >= TB_RESULT_VALUE[before];
 }
 
+// The game's replay behind classify_history, kept while the move list only grows. Per ply: the position, its
+// side, whether the move was the only one, whether its target was taken, the move, and the sacrifice test once
+// asked for. None of it depends on an eval, yet it was all done again for every eval that landed, in one paint.
+let kept_plies = null;
+function class_replay(startFen, moves) {
+    const variant = config.variant || 'chess', key = `${variant}|${startFen}`;
+    if (!replay_holds(kept_plies, key, moves)) {
+        const board = new Chess(variant, startFen || undefined);
+        kept_plies = {key, board, list: [], plies: [], fens: [board.fen()]};
+    }
+    const r = kept_plies, b = r.board;
+    for (const uci of moves.slice(r.list.length)) {
+        const ply = {white: b.turn() === 'w', onlyMove: b.moves().length === 1, taken: !!b.get(uci.slice(2, 4))};
+        ply.mv = b.move({from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4]});
+        r.plies.push(ply);   // all three after the move: a refused one throws and leaves them in step
+        r.fens.push(b.fen());
+        r.list.push(uci);
+    }
+    return r;
+}
+
 function classify_history() {
     const C = self.MephistoClassify;
     if (!C) { ensure_classifier(); return []; }
@@ -7896,12 +7917,9 @@ function classify_history() {
     move_class_key = key;
     move_classes = [];
     try {
-        const board = new Chess(config.variant || 'chess', startFen || undefined);
+        const {fens, plies} = class_replay(startFen, moves);
         // A ply's facts count only for the position they were taken in (placement + side to move):
         // a previous game's readings graded 1.d4 from 1.e4's numbers.
-        const fens = [board.fen()];
-        { const b = new Chess(config.variant || 'chess', startFen || undefined);
-          for (const u of moves) { if (!b.move({from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4]})) break; fens.push(b.fen()); } }
         const factsAt = (ply) => {
             const f = ply_facts[ply];
             return f && fens[ply] && String(f.fen).split(' ', 2).join(' ') === fens[ply].split(' ', 2).join(' ') ? f : null;
@@ -7909,8 +7927,10 @@ function classify_history() {
         let prev = null;   // the previous ply's chess.js move, for the recapture test Great needs
         for (let i = 0; i < moves.length; i++) {
             const uci = moves[i];
-            const fen = board.fen();
-            const white = board.turn() === 'w';   // not i % 2: a set-up position can start with Black
+            const at_ply = plies[i], fen = fens[i];
+            // Forced is a fact about the board: the panel's line array often holds one line
+            // mid-iteration (a whole game graded Forced).
+            const {white, onlyMove} = at_ply;   // white: not i % 2, a set-up position can start with Black
             // win% is stored white-relative; inputs are from the mover's side. The reference reading
             // where there is one, else the latest.
             const wpAt = (ply) => {
@@ -7938,16 +7958,13 @@ function classify_history() {
                 rank = at >= 0 ? at + 1 : null;
                 secondWin = facts.lines.length > 1 ? C.winPercent(facts.lines[1].score * sign) : null;
             }
-            // Forced is a fact about the board: the panel's line array often holds one line
-            // mid-iteration (a whole game graded Forced).
-            const onlyMove = board.moves().length === 1;
             // the sacrifice replay is expensive: only where it could matter
             const sacrifice = (winBefore != null && winAfter != null && !onlyMove
                                && winAfter >= 50 && winBefore < 90 && Math.max(0, winBefore - winAfter) < 2)
-                ? C.sacrificesMaterial(Chess, config.variant || 'chess', fen, uci) : false;
+                ? (at_ply.sacrifice ??= C.sacrificesMaterial(Chess, config.variant || 'chess', fen, uci)) : false;
             move_classes[i] = (winBefore == null || winAfter == null || !comparable) ? null
                 : C.classify({winBefore, winAfter, rank, onlyMove, isBook: false, secondWin, sacrifice,
-                              isRecapture: !!(prev && prev.captured && prev.to === uci.slice(2, 4) && board.get(uci.slice(2, 4))),
+                              isRecapture: !!(prev && prev.captured && prev.to === uci.slice(2, 4) && at_ply.taken),
                               // Tricky (classify-core.js, TRICKY): no human model here, so threats alone
                               threats: () => {
                                   const best = facts && facts.fen === fen ? facts.lines[0]?.move : null;
@@ -7972,9 +7989,7 @@ function classify_history() {
                     + `${move_classes[i]} (win% ${winBefore.toFixed(1)} -> ${winAfter.toFixed(1)}`
                     + `${rank ? `, rank ${rank}` : ''}${onlyMove ? ', forced' : ''}${sacrifice ? ', sacrifice' : ''})`);
             }
-            const mv = board.move({from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4]});
-            if (!mv) break;   // the move list and the start position disagree: grade no further
-            prev = mv;
+            prev = at_ply.mv;
         }
     } catch (e) {
         // a variant chess.js cannot replay: no classes this game

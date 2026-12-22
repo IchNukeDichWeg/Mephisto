@@ -1558,7 +1558,6 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('live stats: Black moving first owns ply 0 (its blunder is Black\'s, White has no moves)',
        blackFirst.black.moves === 1 && blackFirst.black.blunder === 1 && blackFirst.white.moves === 0 && blackFirst.black.accuracy < 50, blackFirst.black);
     ok('live stats: a normal game is unchanged (White owns ply 0)', whiteFirst.white.moves === 1 && whiteFirst.white.blunder === 1, whiteFirst.white);
-    ok('classify_history reads the mover from the board, not the ply parity', /const white = board\.turn\(\) === 'w';/.test(psrc));
 }
 {
     const ok = (name, cond) => { if (cond) console.log('ok   ' + name); else { fails++; console.log('FAIL ' + name); } };
@@ -2063,7 +2062,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('...and every scrape the panel reads carries it', (csrc.match(/sendToPanel\(\{ dom: res, orient[^\n]*mine: playerColor\(\)/g) || []).length === 3 && /page_side = \(response\.mine === 'white'/.test(psrc)); }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource();
     // a blunder into a mate in one is graded even though the engine reached the mate at depth 245 in one frame
-    const fnSrc = (declSrc(psrc, 'classify_history') + '\n');
+    const fnSrc = ['replay_holds', 'kept_plies', 'class_replay', 'classify_history'].map(n => declSrc(psrc, n) + '\n').join('');
     const c = vm.createContext({console: {log() {}}}); c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8') + ';' + fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
     vm.runInContext(`var config = {variant: 'chess'}, premove_tracker = {startFen: '', moves: 'f2f3 e7e5 g2g4'}, move_class_key = '', move_classes = [], last_logged_class = [];
@@ -6613,7 +6612,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const psrc = panelSource();
     const libPath = fs.existsSync(ROOT + '/lib/chess.js') ? ROOT + '/lib/chess.js' : ROOT + '/../tree/lib/chess.js';
     const history_src = declsOf(psrc, ['record_eval_history', 'eval_seen', 'ply_facts', 'last_logged_class', 'CLASSIFY_MIN_DEPTH', 'move_classes', 'move_class_key',
-        'classifier_asked', 'classifier_wanted', 'ensure_classifier', 'TB_RESULT_VALUE', 'TB_OVERRIDABLE', 'tb_held_the_result', 'classify_history']) + '\n';
+        'classifier_asked', 'classifier_wanted', 'ensure_classifier', 'TB_RESULT_VALUE', 'TB_OVERRIDABLE', 'tb_held_the_result', 'replay_holds', 'kept_plies', 'class_replay', 'classify_history']) + '\n';
     const c = vm.createContext({console: {log() {}}}); c.self = c;
     vm.runInContext(fs.readFileSync(libPath, 'utf8') + ';' + fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
     vm.runInContext(`var config = {variant: 'chess', live_classify: true}, premove_tracker = {startFen: '', moves: ''},
@@ -6660,7 +6659,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const psrc = panelSource();
     const libPath = fs.existsSync(ROOT + '/lib/chess.js') ? ROOT + '/lib/chess.js' : ROOT + '/../tree/lib/chess.js';
     const history_src = declsOf(psrc, ['record_eval_history', 'eval_seen', 'ply_facts', 'last_logged_class', 'CLASSIFY_MIN_DEPTH', 'move_classes', 'move_class_key',
-        'classifier_asked', 'classifier_wanted', 'ensure_classifier', 'TB_RESULT_VALUE', 'TB_OVERRIDABLE', 'tb_held_the_result', 'classify_history']) + '\n';
+        'classifier_asked', 'classifier_wanted', 'ensure_classifier', 'TB_RESULT_VALUE', 'TB_OVERRIDABLE', 'tb_held_the_result', 'replay_holds', 'kept_plies', 'class_replay', 'classify_history']) + '\n';
     const c = vm.createContext({console: {log() {}}}); c.self = c;
     vm.runInContext(fs.readFileSync(libPath, 'utf8') + ';' + fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
     vm.runInContext(`var config = {variant: 'chess', live_classify: true}, premove_tracker = {startFen: '', moves: ''},
@@ -9528,7 +9527,7 @@ const G1 = (() => {
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const psrc = panelSource();
-    const fnSrc = (declSrc(psrc, 'classify_history') + '\n');
+    const fnSrc = ['replay_holds', 'kept_plies', 'class_replay', 'classify_history'].map(n => declSrc(psrc, n) + '\n').join('');
     const run = (moves, last) => {
         const c = vm.createContext({console: {log() {}}}); c.self = c;
         vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8') + ';' + fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
@@ -9547,6 +9546,74 @@ const G1 = (() => {
     const quiet = run('e2e4 d7d5 b1c3 g8f6', 'g8f6');
     ok('REVIEW-GREAT: the panel grades Qxd5 (taking the pawn back) Best, while the same numbers on a quiet only-move read Great',
        recap[3] === 'best' && quiet[3] === 'great', [recap[3], quiet[3]]);
+}
+// ---- the classifier keeps the game's replay: a new eval lists no moves again, and the grades are a fresh replay's ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = panelSource();
+    const c = vm.createContext({}); c.self = c;
+    c.console = {log: (l) => c.said.push(l)}; c.said = [];
+    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8') + ';' + fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
+    vm.runInContext(`var config = {variant: 'chess'}, premove_tracker = {}, eval_history = []; function ensure_classifier() {}
+        ${declsOf(psrc, ['eval_seen', 'ply_facts', 'last_logged_class', 'CLASSIFY_MIN_DEPTH', 'move_classes', 'move_class_key', 'TB_RESULT_VALUE', 'TB_OVERRIDABLE',
+            'tb_held_the_result', 'replay_holds', 'kept_plies', 'class_replay', 'classify_history'])}
+        function grade(startFen, moves, evals, seen, facts, cold) {
+            premove_tracker = {startFen, moves}; eval_history = evals; eval_seen = seen; ply_facts = facts;
+            const held = kept_plies;
+            if (cold) kept_plies = null;
+            move_class_key = ''; last_logged_class = []; said.length = 0;
+            const got = JSON.stringify([classify_history(), said]);
+            if (cold) kept_plies = held;
+            return got;
+        }`, c);
+    let listed = 0, seed = 5;
+    const real = c.Chess.prototype.moves;
+    c.Chess.prototype.moves = function (...a) { listed++; return real.apply(this, a); };
+    const rnd = (n) => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return Math.floor(seed / 4294967296 * n); };
+    const make = (start, plies) => {
+        const g = new c.Chess('chess', start || undefined), out = {start, list: [], fens: [g.fen()], evals: [], facts: []};
+        for (let i = 0; i <= plies; i++) {
+            const m = g.moves({verbose: true}), takes = m.filter(x => x.captured);
+            if (!m.length) break;
+            const x = takes.length && rnd(2) ? takes[rnd(takes.length)] : m[rnd(m.length)], uci = x.from + x.to + (x.promotion || '');
+            const frac = 0.5 + (rnd(30) - 15) / (i % 4 ? 300 : 60), other = m[rnd(m.length)];
+            out.evals.push(frac);
+            out.facts.push({fen: g.fen(), depth: 12, ref: {frac, depth: 12}, tb: null, lines: [{move: rnd(2) ? uci : other.from + other.to, score: 10}, {move: 'a2a3', score: rnd(600) - 300}]});
+            if (i === plies) break;
+            g.move({from: x.from, to: x.to, promotion: x.promotion}); out.list.push(uci); out.fens.push(g.fen());
+        }
+        return out;
+    };
+    const at = (g, n, list = g.list.slice(0, n)) => [g.start, list.join(' '), g.evals.slice(0, n + 1), g.evals.slice(0, n + 1).map(() => true), g.facts.slice(0, n + 1)];
+    const long = make('', 40);
+    c.grade(...at(long, 40), false);
+    const next = at(long, 40);
+    next[2][40] = 0.9;   // a later reading of the newest position: it grades, the board has not moved
+    listed = 0;
+    // the sacrifice test may now be asked for the last move, which this reading made gradeable: never the 40 plies again
+    c.grade(...next, false);
+    ok('a new eval at ply 40 does not list the moves of the 40 positions again', long.list.length === 40 && listed <= 8, listed);
+    // forwards, take-backs, jumps, a game that starts with Black, lists chess.js refuses: grades and log lines
+    // against the same call with nothing kept
+    const games = [long, make('r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R b KQkq - 0 17', 24), make('6k1/5ppp/8/8/8/8/5PPP/3RR1K1 w - - 0 1', 24)];
+    let wrong = null, graded = 0, refused = 0, g = long, n = 0;
+    for (let i = 0; i < 90 && !wrong; i++) {
+        const how = rnd(12);
+        if (how === 0) { g = games[rnd(games.length)]; n = rnd(4); }
+        else if (how === 1) n = Math.max(0, n - 1 - rnd(2));
+        else if (how === 2) n = rnd(g.list.length + 1);
+        else n = Math.min(g.list.length, n + 1);
+        const list = g.list.slice(0, n);
+        if (how === 3 && n) { list[rnd(n)] = ['e2e9', 'zz', 'N@e4'][rnd(3)]; refused++; }
+        const kept = c.grade(...at(g, n, list), false), cold = c.grade(...at(g, n, list), true);
+        graded += JSON.parse(cold)[0].filter(Boolean).length;
+        if (kept !== cold) wrong = [list.join(' '), kept, cold];
+    }
+    ok(`...and over 90 positions of three games the grades and their log lines are those of a fresh replay`, !wrong && graded > 300 && refused > 2, wrong || [graded, refused]);
+    // Black moves first and hangs the game: the drop is Black's own
+    const b = games[1], [start, , ...rest] = at(b, 1), facts = rest[2];
+    facts[0] = {...facts[0], ref: {frac: 0.5, depth: 12}}; facts[1] = {...facts[1], ref: {frac: 0.95, depth: 12}};
+    ok('classify_history reads the mover from the board, not the ply parity', JSON.parse(c.grade(start, b.list[0], [0.5, 0.95], [true, true], facts, false))[0][0] === 'blunder');
 }
 // ---- REVIEW-RETRY: replay a Mistake, Miss or Blunder from the position before it ----
 {
