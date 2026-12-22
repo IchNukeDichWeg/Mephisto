@@ -161,6 +161,53 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const shard = +(/^const SHARD_LIMIT_S = (\d+);/m.exec(fs.readFileSync(ROOT + '/test_popup_logic.js', 'utf8')) || [])[1];
     ok('the runner gives a shard longer than any one child process may take', shard * 1000 >= 2 * CHILD_LIMIT_MS && CHILD_LIMIT_MS >= 300000, [shard, CHILD_LIMIT_MS]);
 })().catch(e => { fails++; console.log('FAIL the limit checks threw: ' + (e && e.stack || e)); });
+// ---- every name the source uses is declared somewhere it can see (audit 3.1.347, test/undeclared.js) ----
+// Planted in every kind of place a file runs in, so the scan is known to see each of them.
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // [what, file, the function the line goes into (its first line), the line, what must be reported; null = nothing]
+    const PLANTS = [
+        ['an undeclared call in a settings page', 'src/options/pages/settings/general/general.js', 'function groupDigits(n) {', 'planted(1);', 'planted (options.html)'],
+        ['...an assignment is no declaration', 'src/options/pages/review/review.js', 'function cfg(key) {', 'planted = key;', 'planted (options.html)'],
+        ['...in a script the options pages share', 'src/options/util/engines.js', 'function makeEngine(id, opts, clientId) {', 'planted(id);', 'planted (options.html)'],
+        ['...in the panel', 'src/popup/popup.js', 'function health_state() {', 'planted();', 'planted (content script)'],
+        ['...in a part of the panel', 'src/popup/playstyle.js', 'self.MephistoParts.playstyle = function (popup) {', 'const f = () => planted;', 'planted (content script)'],
+        ['...in the content script', 'src/scripts/content-script.js', 'function scrapeStorming() {', 'planted();', 'planted (content script)'],
+        ['...in the offscreen page', 'src/offscreen/offscreen.js', null, 'const f = () => planted();', 'planted (offscreen.html)'],
+        ['...in a module the offscreen page imports late', 'src/offscreen/maia3.js', null, 'export const f = () => planted();', 'planted (offscreen.html)'],
+        ['a page API in the service worker', 'src/scripts/background-script.js', 'function mark(what) {', 'document.title = what;', 'document (service worker)'],
+        ['a worker name in a function sent to the page', 'src/scripts/background-script.js', 'func: (req) => {', 'mark(req);', 'mark (sent to the page)'],
+        ['chrome in a script of the page\'s own world', 'src/scripts/mv-probe.js', null, 'const f = () => chrome.runtime;', 'chrome (page world)'],
+        ['chrome in the sandboxed page', 'src/options/ee-sandbox.js', null, 'const f = () => chrome.runtime;', 'chrome (ee-sandbox.html)'],
+        ['an import the other file does not export', 'src/options/pages/about/about.js', null, 'import {planted} from "../../util/limits.js";', 'planted (not exported by src/options/util/limits.js)'],
+        ['an everyday window name', 'src/popup/popup.js', 'function health_state() {', 'log(name);', 'name (content script)'],
+        ['a name asked for with typeof first is fine', 'src/popup/popup.js', 'function health_state() {', "if (typeof planted === 'function') planted();", null],
+        ['...parameters, patterns, var and catch are declarations', 'src/popup/popup.js', 'function health_state() {',
+            'for (const {a, b: [c = a]} of []) try { v = c; } catch (e) { var v = e; } l: for (;;) break l; ((x, ...y) => ({x, y, z: 1}).z)();', null],
+        ['a file nothing loads', 'src/popup/planted.js', null, '', '- (no page, worker or content script known here loads this file)'],
+    ];
+    const script = `
+        const {scan, tree, parser} = require(${JSON.stringify(ROOT + '/test/undeclared.js')}), acorn = parser(), t = tree();
+        const out = [scan(acorn, t)];
+        for (const [, file, into, line] of ${JSON.stringify(PLANTS)}) {
+            const isNew = !t.files.includes(file), lines = isNew ? [] : t.read(file).split('\\n');
+            const at = into === null ? 0 : lines.findIndex(l => l.includes(into)) + 1;
+            if (into !== null && !at) throw new Error(file + ' has no line with ' + into);
+            lines.splice(at, 0, line);
+            out.push({line: at + 1, found: scan(acorn, {files: isNew ? [...t.files, file] : t.files, read: f => f === file ? lines.join('\\n') : t.read(f)})});
+        }
+        console.log(JSON.stringify(out));`;
+    const r = await new Promise(res => require('child_process').execFile(process.execPath, ['--expose-internals', '-e', script], {encoding: 'utf8', timeout: 300000, maxBuffer: 1e8},
+        (e, stdout, stderr) => res({code: e ? e.code : 0, stdout, stderr})));
+    let out = null; try { out = JSON.parse(r.stdout); } catch { /* reported below */ }
+    ok('UNDECLARED: the scan ran', out, r.stderr.slice(-600));
+    if (!out) return;
+    ok('UNDECLARED: every name in src/ is declared in every place its file is loaded (a browser API used for the first time goes into the lists of test/undeclared.js)', out[0].length === 0, out[0]);
+    PLANTS.forEach(([what, file, , , want], i) => {
+        const {line, found} = out[i + 1], fresh = found.filter(f => !out[0].includes(f));
+        ok(`UNDECLARED: planted, ${what}`, want === null ? fresh.length === 0 : fresh.includes(`${file}:${line} ${want}`), fresh.slice(0, 5));
+    });
+})().catch(e => { fails++; console.log('FAIL UNDECLARED checks threw: ' + (e && e.stack || e)); });
 // ---- NATIVE-6 (audit 3.1.329): the Windows recipe gives the native Fairy its nets ----
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
