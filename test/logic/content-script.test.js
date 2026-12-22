@@ -2105,7 +2105,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     c.self = c;
     vm.runInContext(pb, c);
     let accept = false; const log = [];
-    // as analysis.js panelPromotes: any white pawn move to the last rank asks for a piece, legal or not
+    // a page that asks for any white pawn move to the last rank, legal or not
     c.MephistoBoard(host, {position: '7k/4P3/8/8/8/8/8/4K3 w - - 0 1',
         onMove: (f, t, p) => { log.push(f + t + (p || '')); return accept; },
         needsPromotion: (f, t) => f === 'e7' && t[1] === '8' ? 'w' : null,

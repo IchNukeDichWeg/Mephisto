@@ -2546,6 +2546,13 @@ globalThis.largeBoardTable = () => {
     ok('...castling in standard chess stays e1g1 / e1c1 / e8g8 / e8c8',
        br(E1, 'e1g1', 'e1c1') === j(['O-O e1g1,O-O-O e1c1', 'O-O-O', '2KR3R'])
        && br(E1.replace(' w ', ' b '), 'e8g8', 'e8c8') === j(['O-O e8g8,O-O-O e8c8', 'O-O-O', '2kr3r']), [br(E1, 'e1g1', 'e1c1'), br(E1.replace(' w ', ' b '), 'e8g8', 'e8c8')]);
+    vm.runInContext(decls(an, 'legalTargets', 'panelPromotes'), c);
+    const asks = (fen, from, to) => R(`positions = [{fen: '${fen}'}]; cursor = 0; panelPromotes('${from}', '${to}')`);
+    const W7 = '2n4k/P2P4/8/8/8/8/p7/1N5K w - - 0 1', B2 = W7.replace(' w ', ' b ');
+    ok('BUG-25 (3.1.347): the promotion picker opens for a legal promotion only, not for a7 to an empty b8',
+       j([asks(W7, 'a7', 'a8'), asks(W7, 'd7', 'c8'), asks(B2, 'a2', 'b1')]) === j(['w', 'w', 'b'])
+       && j([asks(W7, 'a7', 'b8'), asks(W7, 'd7', 'e8'), asks(B2, 'a2', 'c1'), asks(B2, 'a7', 'a8'), asks(W7, 'h1', 'h2')]) === j([null, null, null, null, null]),
+       [asks(W7, 'a7', 'a8'), asks(W7, 'a7', 'b8'), asks(B2, 'a2', 'c1')]);
     c.variant = 'crazyhouse';
     const ext = (parent, mv) => R(`nodeExtras(${j(parent)}, ${j(mv)})`);
     ok('G6: analysis: nodeExtras (crazyhouse): a capture pockets the piece, a captured promoted piece goes back as a pawn',

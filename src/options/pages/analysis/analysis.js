@@ -1358,6 +1358,8 @@ function panelPromotes(from, to) {
         const c = newChess(positions[cursor].fen);
         const piece = c.get(from);
         if (!piece || piece.type !== 'p') return null;
+        // the board asks before it tries the move: a7 to an empty b8 opened the picker for a move that cannot be
+        if (!legalTargets(from).includes(to)) return null;
         return (piece.color === 'w' && to[1] === '8') || (piece.color === 'b' && to[1] === '1') ? piece.color : null;
     } catch (e) { return null; }
 }
