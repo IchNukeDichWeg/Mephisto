@@ -104,6 +104,8 @@ async function downloadPair(base, name, jsKey, wasmKey, onProgress) {
     const jsRes = await fetch(base + '.js');
     if (!jsRes.ok) throw new Error(`${name}.js: HTTP ${jsRes.status}`);
     const js = await jsRes.text();
+    // A login, proxy or bot-check page answers 200 too: stored as the engine, it replaced a working one.
+    if (!js.trim() || /^\s*</.test(js)) throw new Error(`${name}.js: not the engine file (a login or proxy page?)`);
     const res = await fetch(base + '.wasm');
     if (!res.ok) throw new Error(`${name}.wasm: HTTP ${res.status}`);
     const total = Number(res.headers.get('content-length')) || 0;
@@ -118,6 +120,8 @@ async function downloadPair(base, name, jsKey, wasmKey, onProgress) {
         say(got, total);
     }
     const wasm = await new Blob(chunks).arrayBuffer();
+    if (String(new Uint8Array(wasm.slice(0, 4))) !== '0,97,115,109')   // '\0asm'
+        throw new Error(`${name}.wasm: not the engine file (a login or proxy page?)`);
     await eeIdb('readwrite', s => s.put(js, jsKey));
     await eeIdb('readwrite', s => s.put(wasm, wasmKey));
     return pack(js, wasm);

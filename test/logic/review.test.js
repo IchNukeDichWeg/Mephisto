@@ -2008,7 +2008,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         return {ee, store};
     };
     const body = (ver) => { let sent = false; return {ok: true, headers: {get: () => String(ver.length)},
-        body: {getReader: () => ({read: async () => sent ? {done: true} : (sent = true, {done: false, value: new TextEncoder().encode(ver)})})}}; };
+        body: {getReader: () => ({read: async () => sent ? {done: true} : (sent = true, {done: false, value: new TextEncoder().encode('\0asm' + ver)})})}}; };
     const verOf = (url) => url.match(/explanation-engine\/([\d.]+)\//)[1];
     const dec = (b) => b ? new TextDecoder().decode(b) : null;
     const wait = (ms) => new Promise(r => setTimeout(r, ms));
@@ -2034,7 +2034,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         await get;
         ok('EEHOST-1: ...the failed update reports its error', res === 'failed: Failed to fetch', res);
         ok('EEHOST-1: a Download pressed mid-update stores the INSTALLED build under its own keys, never the newer bytes',
-           store.get('js:1.130.70') === 'JS of 1.130.70' && dec(store.get('wasm:1.130.70')) === '1.130.70' && !store.has('js:1.131.0'),
+           store.get('js:1.130.70') === 'JS of 1.130.70' && dec(store.get('wasm:1.130.70')) === '\0asm1.130.70' && !store.has('js:1.131.0'),
            [store.get('js:1.130.70'), dec(store.get('wasm:1.130.70')), [...store.keys()]]);
         ok('EEHOST-1: ...and the installed version still reads 1.130.70', await ee.eeVersion() === '1.130.70' && store.get('installed-version') === '1.130.70');
     }
@@ -2053,10 +2053,20 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         await upd;
         const after = await ee.eeCached();
         ok('EEHOST-1: during a successful update the old engine is served; after it, the new one under its own keys',
-           mid && mid.js === 'JS of 1.130.70' && after && after.js === 'JS of 1.131.0' && dec(after.wasm) === '1.131.0',
+           mid && mid.js === 'JS of 1.130.70' && after && after.js === 'JS of 1.131.0' && dec(after.wasm) === '\0asm1.131.0',
            [mid && mid.js, after && after.js]);
         ok('EEHOST-1: ...the version is stamped and the old blobs are gone',
            store.get('installed-version') === '1.131.0' && !store.has('js:1.130.70') && !store.has('wasm:1.130.70'), [...store.keys()]);
+    }
+    // audit 3.1.347 GAP-02: a login or proxy page answers 200 too; stored as the engine it replaced the working one
+    for (const [what, js, wasm] of [['the .js is a web page', '\n<!doctype html><title>Just a moment...</title>', '\0asm1'], ['the .js is empty', ' ', '\0asm1'],
+                                    ['the .wasm is a web page', 'JS', '<!doctype html>'], ['the .wasm is empty', 'JS', '']]) {
+        const {ee, store} = load(async (url) => url.endsWith('.js') ? {ok: true, text: async () => js}
+            : {ok: true, headers: {get: () => null}, body: new Response(wasm).body || new Blob([]).stream()});
+        await ee.eeVersion();
+        const res = await ee.eeUpdate('1.131.0', () => {}).then(() => 'updated', e => e.message);
+        ok(`GAP-02 (3.1.347): an update is refused when ${what}, and the installed engine stays`, /not the engine file/.test(res) && await ee.eeVersion() === '1.130.70'
+           && [...store.keys()].sort().join() === 'installed-version,js:1.130.70,wasm:1.130.70' && store.get('js:1.130.70') === 'JS of 1.130.70', [res, [...store.keys()]]);
     }
     ok('EEHOST-1: Remove engine is disabled while the update downloads, and re-enabled after',
        /if \(forget\) forget\.disabled = true;\s*await eeUpdate\(target,/.test(rsrc)
@@ -2557,7 +2567,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             if (url.endsWith('.js')) return {ok: true, text: async () => `JS of ${v}`};
             let sent = false;
             return {ok: true, headers: {get: () => String(v.length)},
-                body: {getReader: () => ({read: async () => sent ? {done: true} : (sent = true, {done: false, value: new TextEncoder().encode(v)})})}};
+                body: {getReader: () => ({read: async () => sent ? {done: true} : (sent = true, {done: false, value: new TextEncoder().encode('\0asm' + v)})})}};
         }, Blob, setTimeout, Promise, Number, Math, String, Error, TextEncoder});
         c.self = c;
         const ee = vm.runInContext(src.replace(/^export \{[^}]*\};?\s*$/m, '') + '\n({eeVersion, eeUpdate, eeCached, eeDownload})', c);
