@@ -3558,6 +3558,10 @@ function request_tablebase(fen) {
         // The engine answered first: rewrite the readout and redraw with the tablebase move (a move
         // already played stays played; this repairs the announcement).
         const pick = tablebase_pick(fen);
+        // With no engine line yet, the next one paints the verdict and the arrow (and the row still holds
+        // the previous position's score). After the last line nothing else would.
+        const searched = last_eval.fen === fen && !!last_eval.lines?.[0];
+        if (searched && last_eval_string != null) update_evaluation(last_eval_string);
         if (pick && last_eval.fen === fen && last_eval.bestmove && last_eval.bestmove !== pick
             && move_possible_here(fen, pick)) {
             last_eval.bestmove = pick;
@@ -3568,6 +3572,8 @@ function request_tablebase(fen) {
             return;
         }
         update_best_move_suffix();
+        // the TB arrow; not draw_moves() alone, which wipes the threat arrow and ignores Hand & Brain
+        if (searched) redraw_after_flip();
     });
 }
 
@@ -9156,6 +9162,7 @@ function draw_threat() {
 // A flip re-renders only the squares. The arrow layers were drawn in screen coordinates for the old
 // orientation (get_coord), and the bar and WDL read from the bottom player's side: with no engine frame
 // coming (search done, a one-pass net) a site flip on the same position left them on mirrored squares.
+// Also run when a tablebase answer lands after the last frame.
 function redraw_after_flip() {
     const bar = PANEL_ROOT.getElementById('eval-bar-white');
     if (bar?.style.height) set_eval_bar_fill(bar, parseFloat(bar.style.height) / 100);

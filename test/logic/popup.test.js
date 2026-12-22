@@ -14267,3 +14267,45 @@ const G1 = (() => {
         ok('BUG-04 (3.1.347): ...and switched off it asks nothing', c.asked === 1, c.asked);
     } catch (e) { ok('BUG-04 (3.1.347): harness ran', false, String(e.stack || e)); }
 })();
+
+// ---- audit 3.1.347 BUG-05: a tablebase answer after the last engine line repaints the evaluation row and the arrows ----
+{
+    const {ok, make, run} = G1;
+    try {
+        const FEN = '8/8/8/4k3/8/8/4P3/4K3 w - - 0 1';
+        const answer = (setup, uci = 'e2e4') => {
+            const el = {evaluation: {innerHTML: 'old'}, 'move-annotations': {querySelector: () => null}}, log = [];
+            let cb = null;
+            const c = make(['=TABLEBASE_MAX_MEN', '=tablebase_wanted', '=tablebase_data', '=last_eval_string', 'piece_count', 'request_tablebase', 'update_evaluation',
+                'redraw_after_flip', 'draw_threat'], `
+                var config = {tablebase: true, computer_evaluation: true, variant: 'chess', threat_analysis: true, simon_says_mode: false}, turn = 'w';
+                var last_eval = {fen: ${JSON.stringify(FEN)}, bestmove: 'e2e4', threat: 'e5e4', lines: [{move: 'e2e4'}]};
+                var PANEL_ROOT = {getElementById: (id) => el[id] || null}, document = {hidden: false};
+                var tablebase_enabled = () => true, tablebase_max_men = () => 7, tb_show_tb = () => true, tb_show_engine = () => true;
+                var tablebase_label = () => (tablebase_data ? 'TB win' : ''), tablebase_pick = () => tablebase_data?.moves[0].uci || null;
+                var readout_text = (x) => x, move_possible_here = () => true, to_play_best = (s, m) => m, notate = (f, m) => m;
+                var update_best_move = () => log.push('readout'), update_best_move_suffix = () => log.push('suffix'), render_move_reason = () => {};
+                var clear_annotations = () => log.push('clear'), draw_moves = () => log.push('moves'), draw_move = () => log.push('threat'), arrow_side = () => '',
+                    user_color = () => '', draw_human_reply = () => {}, draw_safety_net = () => {}, draw_book_moves = () => {}, draw_last_move_class = () => {},
+                    set_eval_bar_fill = () => {}, render_wdl = () => {}, redraw_user_arrows = () => {}, refresh_user_arrows = () => {}, draw_opp_prep = () => {};
+                var clear_book_annotations = () => null;`,
+                {el, log, chrome: {runtime: {sendMessage: (m, f) => { cb = f; }}}});
+            run(c, `last_eval_string = 'Score: 0.31 at depth 24'; ${setup}`);
+            run(c, `request_tablebase(${JSON.stringify(FEN)})`);
+            log.length = 0;
+            cb({category: 'win', dtz: 1, moves: [{uci}]});
+            return {row: el.evaluation.innerHTML, log};
+        };
+        let r = answer('');
+        ok('BUG-05 (3.1.347): the verdict joins the evaluation row when the answer lands after the search', r.row === 'Score: 0.31 at depth 24 / TB win', r);
+        ok('BUG-05 (3.1.347): ...the arrows are redrawn, the threat arrow after the wipe', r.log.indexOf('moves') > r.log.indexOf('clear') && r.log.includes('moves') && r.log.lastIndexOf('threat') > r.log.lastIndexOf('clear'), r.log);
+        r = answer('', 'e1f2');
+        ok('BUG-05 (3.1.347): a pick that differs from the engine\'s move updates the row too', r.row === 'Score: 0.31 at depth 24 / TB win' && r.log.includes('readout') && r.log.includes('moves'), r);
+        r = answer('tb_show_engine = () => false;');
+        ok('BUG-05 (3.1.347): "Tablebase only" replaces the engine\'s score', r.row === 'TB win', r);
+        r = answer('config.simon_says_mode = true;');
+        ok('BUG-05 (3.1.347): Hand & Brain gets no move arrows from it', r.row === 'Score: 0.31 at depth 24 / TB win' && !r.log.includes('moves'), r);
+        r = answer('last_eval.lines = [undefined]; last_eval.bestmove = undefined;');
+        ok('BUG-05 (3.1.347): before the first engine line the previous position\'s score is not repainted under this verdict', r.row === 'old' && !r.log.includes('moves'), r);
+    } catch (e) { ok('BUG-05 (3.1.347): harness ran', false, String(e.stack || e)); }
+}
