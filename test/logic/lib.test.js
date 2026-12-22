@@ -60,6 +60,48 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
     ok('PUZZLEDB-2: with two king-side rooks the outermost (h1) is the castling rook', k.startsWith('8/3k4/8/8/8/8/5R2/5RK1 b'), k);
     ok('PUZZLEDB-2: the standard start position still offers both castles once cleared', JSON.stringify(castles('r3k2r/8/8/8/8/8/8/R3K2R w KQkq')) === '["O-O","O-O-O"]', castles('r3k2r/8/8/8/8/8/8/R3K2R w KQkq'));
 }
+// ---- chess.js names a whole move list from ONE legal list, and every name stays what the full list gives ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const c = vm.createContext({}); c.self = c;
+    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    const real = c.Chess.prototype._moves;
+    let lists = 0;
+    c.Chess.prototype._moves = function (o) { lists++; return real.call(this, o); };
+    const count = (f) => { lists = 0; f(); return lists; };
+    const start = new c.Chess('chess');
+    ok('moves({verbose: true}) makes the legal list once, not once per move', count(() => start.moves({verbose: true})) === 1, count(() => start.moves({verbose: true})));
+    ok('...and twice for one square, whose names need the whole position', count(() => start.moves({verbose: true, square: 'b1'})) === 2, count(() => start.moves({verbose: true, square: 'b1'})));
+    c.Chess.prototype._moves = real;
+    // Nbd2 is accepted although bxc5 is forced; both knight moves are illegal then, so neither makes the other ambiguous
+    const anti = new c.Chess('antichess', '4k3/8/8/2p5/1P6/5N2/8/1N2K3 w - - 0 1');
+    ok('Antichess: a forced capture by a pawn keeps the knights out of each other\'s names', anti.move('Nbd2').san === 'Nd2' && anti.undo().san === 'Nd2');
+    // The oracle: every name against the one made from a full legal list of its own, over seeded random games
+    let seed = 7, names = 0, positions = 0, bad = null;
+    const rnd = (n) => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return Math.floor(seed / 4294967296 * n); };
+    const STARTS = {
+        chess: [undefined, 'n1n1k3/1P1P1P2/8/3N1N2/1N3N2/8/1p1p4/2B1K3 w - - 0 1', '8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1', 'r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1'],
+        fischerandom: ['rkbbqnnr/pppppppp/8/8/8/8/PPPPPPPP/RKBBQNNR w HAha - 0 1', '1rk3r1/pppppppp/8/8/8/8/PPPPPPPP/1RK3R1 w KQkq - 0 1'],
+        antichess: [undefined, '8/PPP4k/8/8/8/8/4Kppp/8 w - - 0 1'], atomic: [undefined], crazyhouse: [undefined],
+        horde: [undefined], kingofthehill: [undefined], '3check': [undefined], racingkings: [undefined],
+    };
+    for (const [variant, fens] of Object.entries(STARTS)) for (const fen of fens) {
+        const g = new c.Chess(variant, fen);
+        const own = (m) => g._moveToSan(m, g._moves());
+        for (let ply = 0; ply < 30 && !bad; ply++) {
+            const ugly = g._moves(), want = ugly.map(own), got = g.moves({verbose: true});
+            positions++; names += want.length;
+            if (!want.length) break;
+            const at = rnd(want.length), sq = got[at].from;
+            if (got.map(m => m.san).join() !== want.join()) bad = [variant, g.fen(), 'moves'];
+            else if (g.moves({verbose: true, square: sq}).map(m => m.san).join() !== g._moves({square: sq}).map(own).join()) bad = [variant, g.fen(), 'square ' + sq];
+            else if (g.move({from: sq, to: got[at].to, promotion: got[at].promotion}).san !== want[at] || g.undo().san !== want[at]) bad = [variant, g.fen(), 'move and undo ' + want[at]];
+            else g.move(want[at]);
+        }
+        if (!bad && g.history({verbose: true}).map(m => m.san).join() !== g.history().join()) bad = [variant, g.fen(), 'history'];
+    }
+    ok(`every move name in ${positions} positions of nine variants is the full list's (moves, one square, move, undo, history)`, !bad && positions > 250 && names > 5000, bad || [positions, names]);
+}
 // ---- Atomic: an explosion that takes a castling rook or the king takes the castling right with it ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
