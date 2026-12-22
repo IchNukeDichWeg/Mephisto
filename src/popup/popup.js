@@ -9740,7 +9740,7 @@ async function request_remote_configure(options) {
 }
 
 // Variants python-chess has no board for: the native host answered "unsupported variant" and Autoplay
-// stopped. The built-in Fairy-Stockfish plays all four. Value = the dropdown's label key.
+// stopped. The built-in Fairy-Stockfish plays all but duck. Value = the dropdown's label key.
 const NATIVE_BOARDLESS_VARIANTS = {duck: 'panel.duck', minihouse: 'panel.minihouse',
                                    seirawan: 'panel.seirawan_s_chess', chaturanga: 'panel.chaturanga'};
 

@@ -132,10 +132,10 @@ real `UCI_Elo` range.
 ### Variants
 
 **Chess960** works on every mainline Stockfish. Fairy-Stockfish adds all of Lichess's variants (Crazyhouse, King of the
-Hill, Three-Check, Antichess, Atomic, Horde, Racing Kings) plus Chess.com's **Duck, Minihouse, Seirawan and
-Chaturanga**. The ↻ button beside the variant selector detects the variant and switches engine for you. The bundled
-chess.js can't replay the last four, so the panel says so rather than analysing the wrong position, and this Fairy
-build has no Duck at all (see the [roadmap](#roadmap)).
+Hill, Three-Check, Antichess, Atomic, Horde, Racing Kings) plus Chess.com's **Minihouse, Seirawan and Chaturanga**. The
+↻ button beside the variant selector detects the variant and switches engine for you. The bundled chess.js can't replay
+the last three, so the panel says so rather than analysing the wrong position. Duck is in the variant list, but no
+bundled engine can play it (see the [roadmap](#roadmap)).
 
 ---
 
@@ -458,7 +458,7 @@ and an **engine health dot** shows whether a native host answered.
 
 | Site | Analysis | Autoplay | Premove | Puzzles | Online | Variants |
 |---|:---:|:---:|:---:|:---:|:---:|---|
-| **Chess.com** | ✅ | ✅ incl. Play Bots | ✅ | ✅ Rated · Rush · Learning + page-read solutions | ✅ | 3-Check, KotH, Crazyhouse, Antichess, Atomic, Horde, Racing Kings, **Duck, Minihouse, Seirawan, Chaturanga** + Chess960, **4-player** |
+| **Chess.com** | ✅ | ✅ incl. Play Bots | ✅ | ✅ Rated · Rush · Learning + page-read solutions | ✅ | 3-Check, KotH, Crazyhouse, Antichess, Atomic, Horde, Racing Kings, **Minihouse, Seirawan, Chaturanga** + Chess960, **4-player** |
 | **Lichess** | ✅ | ✅ incl. AI & From Position | ✅ | ✅ Training · Storm · Racer · Streak | ✅ live & correspondence | All Lichess variants + Chess960 |
 | **TakeTakeTake** | ✅ | ✅ bot games | ✅ | - | ✅ Lichess-backed | - |
 | **BlitzTactics** | ✅ | ✅ | - | ✅ puzzle streams | - | - |
@@ -710,7 +710,7 @@ open ticket** prepares. A code is never reused: a retired one stays retired.
 | `MPH-E05` | An engine failed to load or run for a reason with no code of its own. The panel shows the first 120 characters; the console has all of it. | Reload the page; if it repeats, report the code with the console line. |
 | `MPH-E06` | The online (cloud) engine did not answer: offline, rate-limited, or it refused the position. | Check your connection, or pick another engine. |
 | `MPH-E07` | Tetrarch (four-player chess) is not installed. | Follow the [Four-player chess](#four-player-chess) setup. |
-| `MPH-E08` | The native Fairy-Stockfish was asked for Duck, Minihouse, Seirawan or Chaturanga. Its host builds positions with python-chess, which has no board for those four. | Pick the built-in Fairy-Stockfish for these variants. |
+| `MPH-E08` | The native Fairy-Stockfish was asked for Duck, Minihouse, Seirawan or Chaturanga. Its host builds positions with python-chess, which has no board for those four. | Pick the built-in Fairy-Stockfish for Minihouse, Seirawan and Chaturanga. No bundled engine plays Duck. |
 | `MPH-E09` | `remote-engine.py` (or `mephisto-clicker.py`) took more than 28 seconds to answer, so the request was dropped before Chrome's 30-second limit could stop the extension's background worker. | Check that program's window for errors, or restart it. |
 | `MPH-E10` | Chrome refused to attach its debugger to the game tab, so Autoplay could not click (Chrome's reason is in the brackets). Usually another extension's frame in the page (a password manager, a writing assistant) or a browser policy. The move is not retried on that position. | Play the move yourself, or try with other extensions switched off. |
 
@@ -818,8 +818,8 @@ No schedule; things get added whenever I feel like it. **Shipped work lives in t
 - [ ] **Four-player chess, the rest of it** - no real game has been seen past an elimination, so that path is pinned by
   synthetic positions. Chaturaji, 4P Giveaway and Self Partnering are untouched. On Windows it is built and
   symbol-checked but never run.
-- [ ] **Duck Chess autoplay** - blocked on the engine: this Fairy build declares 84 variants and duck is not one, so it
-  needs a rebuild.
+- [ ] **Duck Chess autoplay** - blocked on the engine: Fairy-Stockfish needs a rebuild with a longer move list. This one
+  holds about 1,000 moves, and duck positions often have more.
 - [ ] **Better board reading from the screen** - unusual piece sets, low resolution, boards at an angle. That means
   retraining the model.
 - [ ] **A speed and polish pass on the panel**, **shrinking the footprint further** (the client side is nearly

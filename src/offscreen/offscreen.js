@@ -311,6 +311,8 @@ async function loadEngine(clientId, engineName, variant, maiaLevel, elos) {
             if (engineName.startsWith('fairy-')) {
                 // Fairy silently ignores an unknown UCI_Variant and analyses standard chess instead
                 // (this build declares 84 variants, duck is not one), so ask its handshake and tell the panel.
+                // Declaring duck is not enough: this build's move list holds about 1,000 moves, duck positions
+                // often have more, and the engine then crashes. It needs a rebuild with a longer list.
                 engine.uci('uci');
                 const declared = await new Promise((resolve) => {
                     const found = [];
