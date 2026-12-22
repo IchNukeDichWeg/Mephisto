@@ -1026,6 +1026,9 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1': ['c7c5', 'e7e5'],
         'rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2': ['g1f3'],
         'rnbqkbnr/ppp1p1pp/8/3pPp2/8/8/PPPP1PPP/RNBQKBNR w KQkq f6 0 3': ['e5f6'],
+        // one position reached at two move counts, as a tool that keys by the full FEN writes it
+        'rnbqkb1r/pppppppp/5n2/8/8/5N2/PPPPPPPP/RNBQKB1R w KQkq - 2 2': [{uci: 'd2d4', weight: 3}, 'g2g3'],
+        'rnbqkb1r/pppppppp/5n2/8/8/5N2/PPPPPPPP/RNBQKB1R w KQkq - 6 4': ['c2c4', 'g2g3'],
     };
     const board = new c.Chess();
     const after = (...sans) => { const g = new c.Chess(); sans.forEach(s => g.move(s)); return g.fen(); };
@@ -1037,6 +1040,9 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('ANALYSISB-4: ...and after 1.e4 c5 too', show(after('e4', 'c5')) === '<g1f3>', show(after('e4', 'c5')));
         ok('ANALYSISB-4: an en-passant square a pawn CAN take still keys the position (1.e4 d5 2.e5 f5: exf6 e.p.)',
            show(after('e4', 'd5', 'e5', 'f5')) === '<e5f6>', show(after('e4', 'd5', 'e5', 'f5')));
+        ok('a position a JSON book lists twice, at two move counts, keeps the moves of both and adds their weights',
+           show(after('Nf3', 'Nf6')) === '<d2d4><g2g3><c2c4>' && vm.runInContext(`bookMoves.entries.get(keyOf('${after('Nf3', 'Nf6')}')).map(m => m.weight).join()`, c) === '3,2,1',
+           show(after('Nf3', 'Nf6')));
         ok('ANALYSISB-4: the key drops an en-passant square no pawn can take and keeps one it can (board and book keys alike)',
            /^[^ ]+ b KQkq -$/.test(c.keyOf(after('e4'))) && /f6$/.test(c.keyOf(after('e4', 'd5', 'e5', 'f5'))), c.keyOf(after('e4')));
     })();

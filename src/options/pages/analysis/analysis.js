@@ -2285,12 +2285,20 @@ async function onBookFile(e) {
         }
         const text = await file.text();
         const entries = new Map();
+        const add = (k, uci, weight) => {
+            const list = entries.get(k) || [];
+            const hit = list.find(x => x.uci === uci);
+            if (hit) hit.weight += weight; else list.push({uci, weight});
+            entries.set(k, list);
+        };
         let skipped = 0;
         if (/\.json$/i.test(file.name)) {
             // {fen: ["e2e4", ...]} or {fen: [{uci, weight}]}
             for (const [fen, moves] of Object.entries(JSON.parse(text))) {
-                entries.set(keyOf(fen), (Array.isArray(moves) ? moves : []).map(m =>
-                    typeof m === 'string' ? {uci: m, weight: 1} : {uci: m.uci, weight: +m.weight || 1}));
+                // full FENs that differ in their move counters only are one position: the last one replaced the others
+                for (const m of Array.isArray(moves) ? moves : []) {
+                    if (typeof m === 'string') add(keyOf(fen), m, 1); else add(keyOf(fen), m.uci, +m.weight || 1);
+                }
             }
         } else {
             // a PGN book: every game walked, every position counted
@@ -2307,11 +2315,7 @@ async function onBookFile(e) {
                     let mv = null;
                     try { mv = c.move(san); } catch (e) { /* the game ends here */ }
                     if (!mv) break;
-                    const uci = mv.from + mv.to + (mv.promotion || '');
-                    const list = entries.get(k) || [];
-                    const hit = list.find(x => x.uci === uci);
-                    if (hit) hit.weight++; else list.push({uci, weight: 1});
-                    entries.set(k, list);
+                    add(k, mv.from + mv.to + (mv.promotion || ''), 1);
                     read++;
                 }
                 if (!read) skipped++;
