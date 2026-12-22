@@ -128,16 +128,21 @@ function scan(acorn, {read, files}) {
             const assigned = new Set(LIBRARY[file]), injected = [], imports = [], self = new Set(['self', 'window', 'globalThis']);
             walk(ast, (n) => {
                 // self.X = ... makes X a name of the whole page, also as root.X in (function (root) {...})(self)
-                if (n.type === 'CallExpression' && n.callee.type === 'FunctionExpression') {
-                    n.arguments.forEach((a, i) => walk(a, (x) => { if (x.name === 'self' && n.callee.params[i]) self.add(n.callee.params[i].name); }));
-                }
+                if (n.type === 'CallExpression' && n.callee.type === 'FunctionExpression') n.arguments.forEach((a, i) => {
+                    // (self), or (typeof self !== 'undefined' ? self : this)
+                    if ((a.type === 'ConditionalExpression' ? a.consequent : a).name === 'self' && n.callee.params[i]) self.add(n.callee.params[i].name);
+                });
                 const to = n.type === 'AssignmentExpression' && n.left.type === 'MemberExpression' && !n.left.computed && n.left;
                 if (to && self.has(to.object.name)) assigned.add(to.property.name);
                 if (n.type === 'ImportDeclaration' || n.type === 'ImportExpression') imports.push(n);
                 // executeScript({func}) sends that function's text to a page: this file's names do not go with it
                 if (n.type === 'CallExpression' && n.callee.property?.name === 'executeScript') {
                     let func = property(n.arguments[0], 'func');
-                    if (func?.type === 'Identifier') func = ast.body.find(d => d.type === 'FunctionDeclaration' && d.id.name === func.name);
+                    if (func?.type === 'Identifier') {
+                        const {name} = func;
+                        func = ast.body.flatMap(d => d.type === 'VariableDeclaration' ? d.declarations.map(v => v.id.name === name && v.init)
+                            : d.type === 'FunctionDeclaration' && d.id.name === name && d).find(Boolean);
+                    }
                     if (func) injected.push({func, main: property(n.arguments[0], 'world')?.value === 'MAIN'});
                 }
             });
@@ -149,7 +154,7 @@ function scan(acorn, {read, files}) {
     const exportsOf = (file) => new Set(parse(file, true).ast.body.flatMap(n => n.type === 'ExportDefaultDeclaration' ? ['default']
         : n.type !== 'ExportNamedDeclaration' ? [] : n.declaration ? [...declared([n.declaration])] : n.specifiers.map(x => x.exported.name)));
 
-    const seen = new Set(), found = [];
+    const seen = new Set(), found = [], sent = [];
     // where: what the finding says; has: the browser's names there; scripts: classic, sharing one scope;
     // modules: with one scope each, over the scripts'
     function check({where, has, scripts, modules = []}) {
@@ -172,6 +177,7 @@ function scan(acorn, {read, files}) {
                 if (!base.has(name) && !KNOWN[`${file} ${name} (${where})`]) found.push(`${file}:${line} ${name} (${where})`);
             }
             parse(file, module).imports.forEach(n => follow(file, n));
+            sent.push(...parse(file, module).injected.map(i => ({...i, file})));
         };
         scripts.filter(f => f.startsWith('src/')).forEach(f => uses(f, false));
         for (let m; (m = queue.shift());) if (!graph.has(m)) {
@@ -189,16 +195,12 @@ function scan(acorn, {read, files}) {
         const main = c.world === 'MAIN';
         check({where: main ? 'page world' : 'content script', has: main ? PAGE : [...PAGE, ...EXTENSION], scripts: c.js});
     }
-    // the service worker, what it imports, the probes it registers and the functions it sends to a page
+    // the service worker, what it imports, and the probes it registers
     const worker = manifest.background.service_worker, source = read(worker);
     const quoted = (list) => [...list.matchAll(/'\/?([^']+\.js)'/g)].map(m => m[1]);
     check({where: 'service worker', has: [...WORKER, ...EXTENSION],
         scripts: [...[...source.matchAll(/^importScripts\(([^)]*)\)/gm)].flatMap(m => quoted(m[1])), worker]});
     for (const m of source.matchAll(/js: \[([^\]]*)\], world: 'MAIN'/g)) check({where: 'page world', has: PAGE, scripts: quoted(m[1])});
-    const page = new Set([...LANGUAGE, ...EVERYWHERE, ...PAGE]);
-    for (const {func, main} of parse(worker, false).injected) for (const {name, line} of free(func)) {
-        if (!(main ? page : beside).has(name)) found.push(`${worker}:${line} ${name} (${main ? 'sent to the page' : 'sent to the content script'})`);
-    }
     // the extension's own pages; the options page also loads the module of each of its pages by name
     const html = ['src/popup/popup.html', 'src/offscreen/offscreen.html', manifest.options_ui.page, ...manifest.sandbox.pages];
     for (const file of html) {
@@ -208,6 +210,11 @@ function scan(acorn, {read, files}) {
             scripts: tags.filter(t => !t.module).map(t => t.file),
             modules: [...tags.filter(t => t.module).map(t => t.file), ...(file === manifest.options_ui.page
                 ? files.filter(f => /^src\/options\/pages\/.*?([^/]+)\/\1\.js$/.test(f)) : [])]});
+    }
+    // the functions sent to a tab see that tab's names, not those of the file they are written in
+    const page = new Set([...LANGUAGE, ...EVERYWHERE, ...PAGE]);
+    for (const {func, main, file} of sent) for (const {name, line} of free(func)) {
+        if (!(main ? page : beside).has(name)) found.push(`${file}:${line} ${name} (${main ? 'sent to the page' : 'sent to the content script'})`);
     }
     for (const f of files) if (!seen.has(f)) found.push(`${f}:1 - (no page, worker or content script known here loads this file)`);
     return [...new Set(found)];

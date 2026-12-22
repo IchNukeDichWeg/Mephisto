@@ -179,6 +179,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ['...in a module the offscreen page imports late', 'src/offscreen/maia3.js', null, 'export const f = () => planted();', 'planted (offscreen.html)'],
         ['a page API in the service worker', 'src/scripts/background-script.js', 'function mark(what) {', 'document.title = what;', 'document (service worker)'],
         ['a worker name in a function sent to the page', 'src/scripts/background-script.js', 'func: (req) => {', 'mark(req);', 'mark (sent to the page)'],
+        ['...also as a named arrow function', 'src/scripts/background-script.js', null, "const planted = () => mark(document.title); chrome.scripting.executeScript({target: {}, func: planted});", 'mark (sent to the content script)'],
+        ['...and from another file than the worker', 'src/popup/popup.js', 'function health_state() {', "chrome.scripting.executeScript({target: {}, world: 'MAIN', func: () => last_eval});", 'last_eval (sent to the page)'],
         ['chrome in a script of the page\'s own world', 'src/scripts/mv-probe.js', null, 'const f = () => chrome.runtime;', 'chrome (page world)'],
         ['chrome in the sandboxed page', 'src/options/ee-sandbox.js', null, 'const f = () => chrome.runtime;', 'chrome (ee-sandbox.html)'],
         ['an import the other file does not export', 'src/options/pages/about/about.js', null, 'import {planted} from "../../util/limits.js";', 'planted (not exported by src/options/util/limits.js)'],
