@@ -3947,13 +3947,19 @@ function endMoving(gen) {
 
 // ASK THE PANEL, AND KEEP ASKING. The panel is a sibling content script (runtime messaging cannot
 // reach it) and is often built after us; without config every scrape yields 'no' silently.
+// With no panel in this page the ask is a runtime message, and every site's every page sent the worker 25
+// of them. The first always goes out: popup.html opened as a tab answers it when a page reloads. The rest
+// go out only where one can be answered later, in toolbar-popup mode; any panel that starts pushes its
+// settings itself. The mode is read at each try, so a change of Panel Style counts at once.
 const CONFIG_RETRY_MS = 400;
 const CONFIG_RETRY_MAX = 25;   // ~10s, then stop: this tab has no panel, which is normal and fine
 let configTries = 0;
 
 function pullConfig() {
     if (config) return;                       // answered: pushConfig set it
-    sendToPanel({pullConfig: true});
+    if (configTries === 0 || self.MephistoPanel?.isBooted?.() || MephistoConfig.get('ui_mode') === 'popup') {
+        sendToPanel({pullConfig: true});
+    }
     if (++configTries >= CONFIG_RETRY_MAX) return;
     setTimeout(pullConfig, CONFIG_RETRY_MS);
 }
