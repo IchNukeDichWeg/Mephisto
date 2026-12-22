@@ -212,6 +212,8 @@ const tbEta = (bytes, skippedBytes, totalBytes, elapsed) => {
 };
 // Floored: rounded, 289 of 290 files read "100%" while the last (often the largest) still loads.
 const tbPct = (finished, total) => total > 0 ? Math.floor(finished * 100 / total) : 0;
+// the counts in the download's lines, grouped as everywhere on this page; `d` decimals for the rate
+const fmtNum = (x, d = 0) => d ? MephistoI18n.num(x, d) : groupDigits(x);
 // a stopwatch, m:ss and h:mm:ss from an hour, as review.js etaText writes it: "497m12s" for a
 // six-man set (149 GB, hours) was hard to read and spelled minutes with the metre's symbol
 const clockTime = (secs) => {
@@ -279,8 +281,8 @@ async function downloadTablebases(say, notifyWorker) {
         // the whole set's real size, an upper bound (complete files are skipped later)
         const wantGb = wanted.reduce((a, f) => a + f.size, 0) / 1e9;
         if (!run.stop && wantGb > 10 && !confirm(t('set.tb_confirm_big', '{dirs}: {files} files, about {gb} GB in all (files already complete are skipped). Continue?',
-                                                   {dirs: dirs.join(', '), files: num(wanted.length), gb: num(wantGb)}))) {
-            say(t('set.tb_cancelled', 'Cancelled: the set is about {gb} GB in all.', {gb: num(wantGb)}));
+                                                   {dirs: dirs.join(', '), files: fmtNum(wanted.length), gb: fmtNum(wantGb)}))) {
+            say(t('set.tb_cancelled', 'Cancelled: the set is about {gb} GB in all.', {gb: fmtNum(wantGb)}));
             return;
         }
 
@@ -294,9 +296,9 @@ async function downloadTablebases(say, notifyWorker) {
             const {mb, totalMb, rate, eta} = tbEta(bytes, skippedBytes, totalBytes, elapsed);
             const pct = tbPct(done + skipped, total);
             say(t('set.tb_progress', '{pct}%  {files}/{total} files  {mb}/{totalMb} MB  {rate} MB/s  elapsed {elapsed}  ETA {eta}',
-                {pct, files: num(done + skipped), total: num(total), mb: num(mb), totalMb: num(totalMb), rate: num(rate, 1),
+                {pct, files: fmtNum(done + skipped), total: fmtNum(total), mb: fmtNum(mb), totalMb: fmtNum(totalMb), rate: fmtNum(rate, 1),
                  elapsed: clockTime(elapsed), eta: eta === null ? '--' : clockTime(eta)})
-                + (failed ? '  ' + t('set.tb_progress_failed', '({n} failed)', {n: num(failed)}) : ''));
+                + (failed ? '  ' + t('set.tb_progress_failed', '({n} failed)', {n: fmtNum(failed)}) : ''));
         };
         const queue = wanted.slice();
         const worker = async () => {
@@ -351,12 +353,19 @@ async function downloadTablebases(say, notifyWorker) {
         const stopped = run.stop;
         run.report = null;
         tbBtn(t('set.tb_download', 'Download tables'));
-        const tally = {done: num(done), mb: num(bytes / 1e6), skipped: num(skipped), failed: num(failed)};
+        const tally = {done: fmtNum(done), mb: fmtNum(bytes / 1e6), skipped: fmtNum(skipped), failed: fmtNum(failed)};
         say(`${quota ? MephistoI18n.errText('MPH-T06') : stopped ? t('set.tb_stopped', 'Stopped.') : t('set.tb_done', 'Done.')} `
             + (failed ? t('set.tb_summary_failed', '{done} downloaded ({mb} MB), {skipped} already there, {failed} failed. Press Check to verify.', tally)
                       : t('set.tb_summary', '{done} downloaded ({mb} MB), {skipped} already there. Press Check to verify.', tally)),
             failed > 0);
         notifyWorker();
+    } catch (e) {
+        // nobody awaits the click, so an escape left "Reading the file list…" standing for good
+        console.warn('Mephisto tablebase: the download stopped', e);
+        run.stop = true;
+        run.abort.abort();
+        run.report = null;
+        say(MephistoI18n.errText('MPH-T07', {detail: String(e?.message || e)}), true);
     } finally {
         tbDownload.run = null;      // only now: this run's workers have all returned
         tbBtn(t('set.tb_download', 'Download tables'), false);

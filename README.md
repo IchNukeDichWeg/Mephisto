@@ -689,7 +689,7 @@ open ticket** prepares. A code is never reused: a retired one stays retired.
 | `MPH-T04` | The permission to reach `tablebase.lichess.ovh` was refused. | Press **Download tables** again and allow it. |
 | `MPH-T05` | The server's file list could not be read. | Check your connection and try again. |
 | `MPH-T06` | The disk filled up; the run stopped instead of failing every remaining file. | Free space or pick the smaller 3-4-5 set. |
-| `MPH-T07` | **Check** could not use the folder; the reason is in the brackets. | Choose the folder again; for a native-host reason re-run `native-host/install-native.sh`. |
+| `MPH-T07` | **Check** or **Download tables** could not use the folder; the reason is in the brackets. | Choose the folder again; for a native-host reason re-run `native-host/install-native.sh`. |
 
 ### Engines (panel)
 

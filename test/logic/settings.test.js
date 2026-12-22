@@ -754,7 +754,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     // the download's helpers and run, and its wiring in initTablebaseFolder
     const wire = (gj.match(/^ {8}\$\('tb_download'\)\?\.addEventListener\('click', \(\) => downloadTablebases\(say, notifyWorker\)\);\n {8}if \(tbDownload\.run\?\.started\)[^\n]*$/m) || [''])[0]
-    const body = wire && ['TB_BASE', 'TB_DIRS', 'tbChosenDirs', 'tbParallel', 'tbEta', 'tbPct', 'clockTime', 'tbParseIndex', 'tbBtn', 'downloadTablebases'].map(n => declSrc(gj, n)).join('\n') + '\n' + wire;
+    const body = wire && ['TB_BASE', 'TB_DIRS', 'tbChosenDirs', 'tbParallel', 'tbEta', 'tbPct', 'groupDigits', 'fmtNum', 'clockTime', 'tbParseIndex', 'tbBtn', 'downloadTablebases'].map(n => declSrc(gj, n)).join('\n') + '\n' + wire;
     const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     // the real download handler over a 12-file 3-4-5 WDL listing, a folder in memory and a fetch that
     // honours its abort signal; `live` counts the file fetches in flight at once
@@ -786,7 +786,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         };
         const ctx = {$: mk, say: (t, bad) => log.push((bad ? '[BAD] ' : '') + t), notifyWorker() {}, fetch: fetchFn, confirm: () => true,
             console: {warn() {}, log() {}}, AbortController, self: {MephistoTbStore: {getHandle: async () => handle}},
-            t: (k, d, v) => d.replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? String(v[x]) : m)), num: (x, d = 0) => x.toFixed(d), chrome: {permissions: {request: async () => true}}, MephistoI18n: {errText: (c) => `ERR ${c}`}, tbDownload: {run: null}};
+            t: (k, d, v) => d.replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? String(v[x]) : m)), chrome: {permissions: {request: async () => true}}, MephistoI18n: {errText: (c) => `ERR ${c}`, num: (x, d = 0) => x.toFixed(d)}, tbDownload: {run: null}};
         ctx.MephistoI18n.t = ctx.t;   // downloadTablebases translates through MephistoI18n.t
         new Function(...Object.keys(ctx), body)(...Object.values(ctx));
         const btn = els.tb_download;
@@ -829,7 +829,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     // the download's helpers and run, and its wiring in initTablebaseFolder
     const wire = (gj.match(/^ {8}\$\('tb_download'\)\?\.addEventListener\('click', \(\) => downloadTablebases\(say, notifyWorker\)\);\n {8}if \(tbDownload\.run\?\.started\)[^\n]*$/m) || [''])[0]
-    const body = wire && ['TB_BASE', 'TB_DIRS', 'tbChosenDirs', 'tbParallel', 'tbEta', 'tbPct', 'clockTime', 'tbParseIndex', 'tbBtn', 'downloadTablebases'].map(n => declSrc(gj, n)).join('\n') + '\n' + wire;
+    const body = wire && ['TB_BASE', 'TB_DIRS', 'tbChosenDirs', 'tbParallel', 'tbEta', 'tbPct', 'groupDigits', 'fmtNum', 'clockTime', 'tbParseIndex', 'tbBtn', 'downloadTablebases'].map(n => declSrc(gj, n)).join('\n') + '\n' + wire;
     if (!body) { ok('GENERAL-3: the download handler slices out of general.js', false); return; }
     const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     // the real download handler over 12 files; the folder fills up on the 3rd write
@@ -859,7 +859,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     };
     const ctx = {$: mk, say: (t, bad) => log.push((bad ? '[BAD] ' : '') + t), notifyWorker() {}, fetch: fetchFn, confirm: () => true,
         console: {warn() {}, log() {}}, AbortController, self: {MephistoTbStore: {getHandle: async () => handle}},
-        t: (k, d, v) => d.replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? String(v[x]) : m)), num: (x, d = 0) => x.toFixed(d), chrome: {permissions: {request: async () => true}}, MephistoI18n: {errText: (c) => `ERR ${c}`}, tbDownload: {run: null}};
+        t: (k, d, v) => d.replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? String(v[x]) : m)), chrome: {permissions: {request: async () => true}}, MephistoI18n: {errText: (c) => `ERR ${c}`, num: (x, d = 0) => x.toFixed(d)}, tbDownload: {run: null}};
     ctx.MephistoI18n.t = ctx.t;   // downloadTablebases translates through MephistoI18n.t
     new Function(...Object.keys(ctx), body)(...Object.values(ctx));
     await els.tb_download.handlers.click();
@@ -1828,7 +1828,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     {
         // the download's helpers and run, and its wiring in initTablebaseFolder
         const wire = (gj.match(/^ {8}\$\('tb_download'\)\?\.addEventListener\('click', \(\) => downloadTablebases\(say, notifyWorker\)\);\n {8}if \(tbDownload\.run\?\.started\)[^\n]*$/m) || [''])[0]
-        const body = wire && ['TB_BASE', 'TB_DIRS', 'tbChosenDirs', 'tbParallel', 'tbEta', 'tbPct', 'clockTime', 'tbParseIndex', 'tbBtn', 'downloadTablebases'].map(n => declSrc(gj, n)).join('\n') + '\n' + wire;
+        const body = wire && ['TB_BASE', 'TB_DIRS', 'tbChosenDirs', 'tbParallel', 'tbEta', 'tbPct', 'groupDigits', 'fmtNum', 'clockTime', 'tbParseIndex', 'tbBtn', 'downloadTablebases'].map(n => declSrc(gj, n)).join('\n') + '\n' + wire;
         if (!body) { ok('GENERAL-1: the download handler slices out of general.js', false); return; }
         const files = {}, st = {fetches: 0}, log = [];
         let els = {};
@@ -1860,7 +1860,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             mk('tb_download_men').value = '345'; mk('tb_download_kind').value = 'wdl';
             const ctx = {$: mk, say: (t) => log.push(t), notifyWorker() {}, fetch: fetchFn, confirm: () => true,
                 console: {warn() {}, log() {}}, AbortController, self: {MephistoTbStore: {getHandle: async () => handle}},
-                t: (k, d, v) => d.replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? String(v[x]) : m)), num: (x, d = 0) => x.toFixed(d), chrome: {permissions: {request: async () => true}}, MephistoI18n: {errText: (c) => `ERR ${c}`}, tbDownload};
+                t: (k, d, v) => d.replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? String(v[x]) : m)), chrome: {permissions: {request: async () => true}}, MephistoI18n: {errText: (c) => `ERR ${c}`, num: (x, d = 0) => x.toFixed(d)}, tbDownload};
             ctx.MephistoI18n.t = ctx.t;   // downloadTablebases translates through MephistoI18n.t
             new Function(...Object.keys(ctx), body)(...Object.values(ctx));
             return els.tb_download;
@@ -4956,7 +4956,7 @@ const G7 = (() => {
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     // the download's helpers and run, and its wiring in initTablebaseFolder
     const wire = (gj.match(/^ {8}\$\('tb_download'\)\?\.addEventListener\('click', \(\) => downloadTablebases\(say, notifyWorker\)\);\n {8}if \(tbDownload\.run\?\.started\)[^\n]*$/m) || [''])[0]
-    const body = wire && ['TB_BASE', 'TB_DIRS', 'tbChosenDirs', 'tbParallel', 'tbEta', 'tbPct', 'clockTime', 'tbParseIndex', 'tbBtn', 'downloadTablebases'].map(n => declSrc(gj, n)).join('\n') + '\n' + wire;
+    const body = wire && ['TB_BASE', 'TB_DIRS', 'tbChosenDirs', 'tbParallel', 'tbEta', 'tbPct', 'groupDigits', 'fmtNum', 'clockTime', 'tbParseIndex', 'tbBtn', 'downloadTablebases'].map(n => declSrc(gj, n)).join('\n') + '\n' + wire;
     const env = (request) => {
         const order = [], log = [], els = {};
         const mk = (id) => (els[id] = els[id] || {id, textContent: '', value: '', disabled: false, handlers: {}, addEventListener(ev, fn) { this.handlers[ev] = fn; }});
@@ -4965,7 +4965,7 @@ const G7 = (() => {
             fetch: async () => ({ok: true, text: async () => ''}), console: {warn() {}, log() {}}, AbortController,
             self: {MephistoTbStore: {getHandle: async () => { order.push('getHandle'); return handle; }}},
             chrome: {permissions: {request: (o) => { order.push('host request'); return request(o); }}},
-            t: (k, d) => d, num: (x) => String(x), MephistoI18n: {errText: (c) => `ERR ${c}`}, tbDownload: {run: null}};
+            t: (k, d) => d, MephistoI18n: {num: (x) => String(x), errText: (c) => `ERR ${c}`}, tbDownload: {run: null}};
         ctx.MephistoI18n.t = ctx.t;   // downloadTablebases translates through MephistoI18n.t
         new Function(...Object.keys(ctx), body)(...Object.values(ctx));
         return {order, log, click: () => els.tb_download.handlers.click()};
@@ -4993,7 +4993,7 @@ const G7 = (() => {
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     // the download's helpers and run, and its wiring in initTablebaseFolder
     const wire = (gj.match(/^ {8}\$\('tb_download'\)\?\.addEventListener\('click', \(\) => downloadTablebases\(say, notifyWorker\)\);\n {8}if \(tbDownload\.run\?\.started\)[^\n]*$/m) || [''])[0]
-    const body = wire && ['TB_BASE', 'TB_DIRS', 'tbChosenDirs', 'tbParallel', 'tbEta', 'tbPct', 'clockTime', 'tbParseIndex', 'tbBtn', 'downloadTablebases'].map(n => declSrc(gj, n)).join('\n') + '\n' + wire;
+    const body = wire && ['TB_BASE', 'TB_DIRS', 'tbChosenDirs', 'tbParallel', 'tbEta', 'tbPct', 'groupDigits', 'fmtNum', 'clockTime', 'tbParseIndex', 'tbBtn', 'downloadTablebases'].map(n => declSrc(gj, n)).join('\n') + '\n' + wire;
     const env = (folder, handle) => {
         const order = [], log = [], els = {};
         const mk = (id) => (els[id] = els[id] || {id, textContent: '', value: '', disabled: false, handlers: {}, addEventListener(ev, fn) { this.handlers[ev] = fn; }});
@@ -5001,7 +5001,7 @@ const G7 = (() => {
             fetch: async () => ({ok: true, text: async () => ''}), console: {warn() {}, log() {}}, AbortController,
             self: {MephistoTbStore: {getHandle: async () => { order.push('getHandle'); return handle; }}},
             chrome: {permissions: {request: async () => { order.push('host request'); return true; }}},
-            t: (k, d) => d, num: (x) => String(x), MephistoI18n: {errText: (c) => `ERR ${c}`}, tbDownload: {run: null, folder}};
+            t: (k, d) => d, MephistoI18n: {num: (x) => String(x), errText: (c) => `ERR ${c}`}, tbDownload: {run: null, folder}};
         ctx.MephistoI18n.t = ctx.t;   // downloadTablebases translates through MephistoI18n.t
         new Function(...Object.keys(ctx), body)(...Object.values(ctx));
         return {order, log, click: () => els.tb_download.handlers.click()};
@@ -6191,3 +6191,38 @@ const HK = (() => {
         ok('TRICKY-MIGRATE: an unreadable storage read sets no marker', (c.MephistoConfig.get('__tricky_badge') ?? null) === null);
     })().catch(e => { fails++; console.log('FAIL TRICKY-MIGRATE threw: ' + (e && e.stack || e)); });
 }
+// ---- audit 3.1.347 BUG-01: Download tables used a `num` that general.js never declared ----
+// The checks above handed the run its own `num`, so they passed while the button died on "Reading the file list...".
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    // the whole module's top level, so an undeclared name stays undeclared; only the browser is stubbed
+    const run = async (kind, over = {}) => {
+        const log = [], els = {}, asked = [];
+        const c = vm.createContext({console: {warn() {}, log() {}}, AbortController, define() {}, Math, Date, String, Promise,
+            document: {getElementById: (id) => (els[id] = els[id] || {id, value: '', textContent: '', disabled: false})},
+            chrome: {permissions: {request: async () => true}}, confirm: (q) => { asked.push(q); return false; },
+            fetch: async () => ({ok: true, text: async () => Array.from({length: 1200}, (_, i) =>
+                `<a href="K${i}vK.rtbw">K${i}vK.rtbw</a>   07-Dec-2013 02:14   ${kind === 'big' ? 1e9 : 100}`).join('\n')}),
+            MephistoTbStore: {getHandle: async () => ({requestPermission: async () => 'granted',
+                getFileHandle: async () => ({getFile: async () => ({size: 100})})})},
+            MephistoI18n: {errText: (k, v) => `ERR ${k} ${v?.detail || ''}`, num: (x, d = 0) => x.toFixed(d),
+                t: (k, d, v) => d.replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? String(v[x]) : m))}, ...over});
+        c.self = c; c.window = c;
+        vm.runInContext(['$', 'groupDigits', 'TB_BASE', 'TB_DIRS', 'tbChosenDirs', 'tbParallel', 'tbEta', 'tbPct', 'clockTime', 'tbParseIndex',
+            'tbDownload', 'tbBtn', 'downloadTablebases'].map(n => declSrc(gj, n)).join('\n')
+            + (/^const fmtNum = .*$/m.exec(gj)?.[0] || ''), c);
+        els.tb_download_men = {value: '345'}; els.tb_download_kind = {value: 'wdl'};
+        let threw = null;
+        try { await vm.runInContext('downloadTablebases', c)((t, bad) => log.push((bad ? '[BAD] ' : '') + t), () => {}); } catch (e) { threw = String(e); }
+        return {last: log[log.length - 1], threw, asked, button: els.tb_download?.textContent, claimed: vm.runInContext('tbDownload.run', c)};
+    };
+    let r = await run('there');
+    ok('BUG-01 (3.1.347): Download tables runs to its summary on the names general.js declares, counts grouped',
+       !r.threw && /^Done\. 0 downloaded \(0 MB\), 1'200 already there/.test(r.last), r);
+    r = await run('big');
+    ok('BUG-01 (3.1.347): ...and asks before a set over 10 GB', !r.threw && r.asked.length === 1 && /1'200 files, about 1'200 GB/.test(r.asked[0]) && /^Cancelled/.test(r.last), r);
+    r = await run('big', {confirm: () => { throw new Error('no dialogs here'); }});
+    ok('BUG-01 (3.1.347): an unexpected failure ends on an error line, not on "Reading the file list", with the button back',
+       !r.threw && /^\[BAD\] ERR MPH-T07 no dialogs here/.test(r.last) && r.claimed === null && r.button === 'Download tables', r);
+})().catch(e => { fails++; console.log('FAIL BUG-01 (3.1.347) threw: ' + (e && e.stack || e)); });
