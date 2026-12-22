@@ -2018,48 +2018,33 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        locs.length === 14 && locs.every(l => l['set.moves'] && l['set.tip.moves'] && l['panel.autoplay'] && l['panel.help_mode'] && l['panel.manual_mode'] && l['set.hand_brain_mode']
            && !('set.tip.instead_of_autoplaying_all_analysi' in l) && !('set.tip.mephisto_plays_as_the_brain' in l)));
 }
-// ---- SIMP-AFTER: one After the Game select over Grind Mode and Accept Rematch ----
+// ---- GRIND-ROWS: Grind Mode and Accept Rematch are two switches of their own ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
-    const i = gj.indexOf('    bindPairSelect(viewId, a, b, values) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', gj.indexOf('    bindViewSelect(viewId', i)) + 7).replace('\n    }\n', '\n    },\n');
-    const a = gj.indexOf("        const grind_mode = this.registerFormElement('grind_mode',"), b = gj.indexOf('        });\n', gj.indexOf('        follow([grind_mode, autoplay]', a)) + 12;
-    const wiring = a < 0 ? '' : ['$', 'hideRow', 'follow'].map(n => declSrc(gj, n)).join('\n') + '\n' + gj.slice(a, b);
-    const fe = (v) => { const ls = []; const o = {missing: false, v, getValue: () => o.v, setValue: (x) => { o.v = x; ls.forEach(f => f()); }, registerChangeListener: (f) => ls.push(f)}; return o; };
-    const run = (st, steps = []) => {
-        const autoplay = fe(st[0]), keys = {grind_mode: fe(st[1]), accept_rematch: fe(st[2]), grind_delay: fe(5)};
-        const hidden = {};
-        const sel = {value: '', ev: {}, parentElement: null, selectedOptions: [], addEventListener(t, f) { this.ev[t] = f; }};
-        const document = {getElementById: (id) => id === 'after_game_view' ? sel : {classList: {toggle: (c, on) => { hidden[id] = on; }}}};
-        const c = vm.createContext({document, autoplay, keys});
-        vm.runInContext(`const page = {${body}, registerFormElement: (k) => keys[k]}; (function () { ${wiring} }).call(page);`, c);
-        const snap = () => [sel.value, keys.grind_mode.v, keys.accept_rematch.v, hidden.after_game_row, hidden.grind_delay_row];
-        const out = [snap()];
-        for (const s of steps) {
-            if (s === 'autoplay_off') autoplay.setValue(false);
-            else if (s === 'autoplay_on') autoplay.setValue(true);
-            else { sel.value = s; sel.ev.change(); }
-            out.push(snap());
-        }
+    const a = gj.indexOf("        const grind_mode = this.registerFormElement('grind_mode',"), b = gj.indexOf('\n', gj.indexOf('        follow([grind_mode]', a)) + 1;
+    const wiring = a < 0 || b <= a ? '' : ['$', 'hideRow', 'follow'].map(n => declSrc(gj, n)).join('\n') + '\n' + gj.slice(a, b);
+    const fe = (v) => { const ls = []; const o = {v, getValue: () => o.v, setValue: (x) => { o.v = x; ls.forEach(f => f()); }, registerChangeListener: (f) => ls.push(f)}; return o; };
+    const run = (grind) => {
+        const keys = {grind_mode: fe(grind), accept_rematch: fe(false), grind_delay: fe(5)}, hidden = {};
+        const c = vm.createContext({keys, document: {getElementById: (id) => ({classList: {toggle: (cl, on) => { hidden[id] = on; }}})}});
+        vm.runInContext(`(function () { ${wiring} }).call({registerFormElement: (k) => keys[k]});`, c);
+        const out = [{...hidden}];
+        for (const v of [!grind, grind]) { keys.grind_mode.setValue(v); out.push({...hidden}); }
         return out;
     };
-    const F = false, T = true;
-    const shown = [[T, F, F], [T, F, T], [T, T, T], [T, T, F]].map(s => run(s)[0][0]);
-    ok('SIMP-AFTER: the select shows the stored pair: Stop, Accept rematches, Rematch else a new game, New game',
-       shown.join() === 'stop,rematch,both,new', shown);
-    const st = run([T, F, F], ['new', 'both', 'rematch', 'stop', 'new', 'autoplay_off', 'autoplay_on']);
-    ok('SIMP-AFTER: picking writes both keys; the row shows with Autoplay and the delay only when a new game would start',
-       JSON.stringify(st) === JSON.stringify([['stop', F, F, F, T], ['new', T, F, F, F], ['both', T, T, F, F], ['rematch', F, T, F, T],
-           ['stop', F, F, F, T], ['new', T, F, F, F], ['new', T, F, T, T], ['new', T, F, F, F]]), st);
-    ok('SIMP-AFTER: one row holds the two hidden switches (named for the custom-hotkey picker) and the select; the delay row stays; the old rows are gone',
-       /<div class="set-row" id="after_game_row">[\s\S]*?<input id="grind_mode_checkbox" type="checkbox" hidden title="Grind Mode" data-i18n-title="set\.grind_mode">\s*<input id="accept_rematch_checkbox" type="checkbox" hidden title="Accept Rematch" data-i18n-title="set\.accept_rematch">\s*<select id="after_game_view">/.test(gh)
-       && ['grind_mode', 'accept_rematch'].every(k => (gh.match(new RegExp(`id="${k}_checkbox"`, 'g')) || []).length === 1)
-       && /<div class="set-row" id="grind_delay_row">/.test(gh));
+    const st = [run(false), run(true)];
+    ok('GRIND-ROWS: the delay shows only while Grind Mode is on, and no other row is hidden by it',
+       JSON.stringify(st) === JSON.stringify([[true, false, true], [false, true, false]].map(r => r.map(h => ({grind_delay_row: h})))), st);
+    const row = (k) => new RegExp(`<div class="set-row set-toggle" id="${k}_row">(?:(?!<div class="set-row)[\\s\\S])*?data-i18n-tip="set\\.tip\\.${k}"(?:(?!<div class="set-row)[\\s\\S])*?<span data-i18n="set\\.${k}">(?:(?!<div class="set-row)[\\s\\S])*?<input id="${k}_checkbox" type="checkbox" class="set-cb">`).exec(gh)?.index ?? -1;
+    const at = [row('grind_mode'), gh.indexOf('<div class="set-row" id="grind_delay_row">'), row('accept_rematch')];
+    ok('GRIND-ROWS: Grind Mode, its delay under it, then Accept Rematch: visible switches with their own names and tips, and no After the Game select',
+       at[0] > 0 && at[0] < at[1] && at[1] < at[2] && !gh.includes('after_game'), at);
     const locs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')));
-    ok('SIMP-AFTER: label, tip and four options in all 14 locales; the two per-row tips are gone',
-       locs.length === 14 && locs.every(l => ['set.after_game', 'set.tip.after_game', 'set.after_game.stop', 'set.after_game.rematch', 'set.after_game.both', 'set.after_game.new'].every(k => l[k])
-           && !('set.tip.grind_mode' in l) && !('set.tip.accept_rematch' in l)));
+    ok('GRIND-ROWS: both names and tips in all 14 locales, translated, and no After the Game text left',
+       locs.length === 14 && locs.every(l => ['set.grind_mode', 'set.tip.grind_mode', 'set.accept_rematch', 'set.tip.accept_rematch'].every(k => l[k]) && !Object.keys(l).some(k => k.includes('after_game')))
+       && ['set.tip.grind_mode', 'set.tip.accept_rematch'].every(k => new Set(locs.map(l => l[k])).size === 14));
 }
 // ---- SIMP-ADV2: the niche switches of Automated play, Timing and Humanize sit behind Advanced ----
 {
@@ -2069,13 +2054,13 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const i = gh.indexOf(`<section id="${sec}"`), j = gh.indexOf('</section>', i), b = gh.indexOf(`<div class="set-adv-body" id="${sec}_adv" hidden>`, i), m = gh.indexOf(marker, i);
         return (gh.split(marker).length - 1) !== 1 ? 'count' : m < 0 || m > j ? 'outside' : b > 0 && b < m ? 'advanced' : 'normal';
     };
-    const want = {autoplay: ['id="grind_delay_row"', 'id="background_play_checkbox"', 'id="python_autoplay_backend_checkbox"', 'id="bot_trick_delay_row"', 'id="bot_trick_pgn_row"'],
+    const want = {autoplay: ['id="background_play_checkbox"', 'id="python_autoplay_backend_checkbox"', 'id="bot_trick_delay_row"', 'id="bot_trick_pgn_row"'],
                   timing: ['id="drag_moves_checkbox"'], humanize: ['id="humanize_guards_checkbox"', 'id="humanize_maia_checkbox"']};
     const got = Object.entries(want).flatMap(([sec, ms]) => ms.map(m => [sec, m, where(sec, m)]));
-    ok('SIMP-ADV2: guards, Human-Like Mistakes, drag, background play, the python backend, grind delay, bot delay and bot PGN are in their section\'s Advanced block',
+    ok('SIMP-ADV2: guards, Human-Like Mistakes, drag, background play, the python backend, bot delay and bot PGN are in their section\'s Advanced block',
        got.every(g => g[2] === 'advanced'), got.filter(g => g[2] !== 'advanced'));
     ok('SIMP-ADV2: ...while the choices people make every game stay out of it',
-       [['autoplay', 'id="moves_view"'], ['autoplay', 'id="after_game_view"'], ['autoplay', 'id="bot_trick_game_row"'], ['timing', 'id="clock_pacing_view"'],
+       [['autoplay', 'id="moves_view"'], ['autoplay', 'id="grind_mode_checkbox"'], ['autoplay', 'id="grind_delay_row"'], ['autoplay', 'id="accept_rematch_checkbox"'], ['autoplay', 'id="bot_trick_game_row"'], ['timing', 'id="clock_pacing_view"'],
         ['timing', 'id="think_time_input"'], ['humanize', 'id="humanize_model_view"'], ['humanize', 'id="humanize_think_tc_checkbox"']].every(([s, m]) => where(s, m) === 'normal'));
 }
 // ---- SIMP-SEL: one select over two switches writes the two existing keys (view only) ----
@@ -3209,8 +3194,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const E = (tag, cls, attrs, ...kids) => new El(tag, cls, attrs, kids);
     const tip = (t) => E('span', 'tooltipped', {'data-tooltip': t}, E('i', 'material-icons info-tooltip', {}, 'info'));
     const row = (label, t, cls = '') => E('div', 'set-row ' + cls, {}, E('div', 'set-lbl', {}, E('span', '', {}, label), ...(t ? [tip(t)] : [])));
-    // General's Autoplay section: After the Game sits outside the Advanced block and its tooltip names
-    // the Grind Delay; Grind Delay sits inside it, hidden while After the Game = Stop.
+    // A made-up section (its rows are the page as it was at 3.1.337): one row outside the Advanced block
+    // whose tooltip names the Grind Delay, and the Grind Delay inside it, hidden by the page.
     const afterGame = row('After the Game', 'What happens after the game. A new game starts after the Grind Delay.');
     const grindDelay = row('Grind Delay (s)', 'Seconds before the next game.', 'hidden');
     const advBody = E('div', 'set-adv-body', {}, grindDelay, row('Autoplay Speed', 'How fast it moves.'));
@@ -3233,7 +3218,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('SETTINGSPAGE-1 (3.1.337): "grind delay" with Grind Delay hidden keeps Autoplay (tooltip hit) and folds its Advanced block',
        !auto.cls.has('filter-hidden') && adv.cls.has('filter-hidden') && !afterGame.cls.has('filter-hidden'), {sec: [...auto.cls], adv: [...adv.cls]});
     ok('SETTINGSPAGE-1 (3.1.337): the filter\'s own folds do not re-trigger it (settles in at most one extra round)', r1 <= 1, r1);
-    // After the Game -> New game: sync_grind_row takes `hidden` off the row
+    // the page takes `hidden` off the row
     grindDelay.classList.toggle('hidden', false);
     const r2 = flush();
     ok('SETTINGSPAGE-1 (3.1.337): once the page un-hides Grind Delay, its Advanced block unfolds and opens on the match',

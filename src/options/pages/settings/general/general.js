@@ -546,16 +546,12 @@ class GeneralSettings extends SettingsPage {
             {off: [false, false], arrow: [true, false], human: [true, true]});
         const simon_says_mode = this.registerFormElement('simon_says_mode', '"Hand and Brain" Mode:', 'checkbox', false);
         const autoplay = this.registerFormElement('autoplay', 'Autoplay:', 'checkbox', false);
-        // After the Game acts only with Autoplay (grindTick/rematchTick); the delay only when a new game starts
+        // Two switches, not one select: merged as "After the Game" on 24.11.2026, Grind Mode read as removed.
+        // Both act only while Autoplay plays (grindTick/rematchTick) but show without it, to be found.
         const grind_mode = this.registerFormElement('grind_mode', 'Grind Mode:', 'checkbox', false);
         this.registerFormElement('grind_delay', 'Grind Delay (s):', 'input', 5);
-        const accept_rematch = this.registerFormElement('accept_rematch', 'Accept Rematch:', 'checkbox', false);
-        this.bindPairSelect('after_game_view', grind_mode, accept_rematch,
-            {stop: [false, false], rematch: [false, true], both: [true, true], new: [true, false]});
-        follow([grind_mode, autoplay], () => {
-            hideRow('after_game_row', !autoplay.getValue());
-            hideRow('grind_delay_row', !(autoplay.getValue() && grind_mode.getValue()));
-        });
+        this.registerFormElement('accept_rematch', 'Accept Rematch:', 'checkbox', false);
+        follow([grind_mode], () => hideRow('grind_delay_row', !grind_mode.getValue()));
         this.registerFormElement('premove', 'Premove:', 'checkbox', false);
         this.registerFormElement('ponder', 'Pondering:', 'checkbox', false);
         this.registerFormElement('tablebase', 'Endgame Tablebase:', 'checkbox', false);
