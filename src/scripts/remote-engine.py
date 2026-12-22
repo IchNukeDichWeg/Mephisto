@@ -11,6 +11,8 @@
 # and Premove itself with every search: -o for those lasts only until it connects.
 
 import argparse
+import asyncio
+import concurrent.futures
 import json
 import sys
 import threading
@@ -117,7 +119,29 @@ def take_options(keys):
     return refused
 
 
+# As in uci-native-host.py: a search still running this long past its own time budget is HUNG (the engine
+# stopped answering, even `stop`). It held engine_lock, so every later request waited behind it until this
+# script was restarted. The process is killed, the search answers an error, the next request relaunches.
+HUNG_SEARCH_GRACE_S = 10
+# python-chess's own 10 s limit on STARTING a search (no readyok, or the last search ignores `stop`). It
+# comes before the timer, and left alone every later request then failed at once. Two types before Python 3.11.
+START_TIMEOUTS = (asyncio.TimeoutError, concurrent.futures.TimeoutError)
+killed_engine = None     # marked, as a closed process's exit may never be reported
+
+
+def kill_hung(hung):
+    global killed_engine
+    print('the engine stopped answering - closing it')
+    killed_engine = hung
+    try:
+        hung.close()   # thread-safe, does not wait; the search then ends with an error
+    except Exception:
+        pass
+
+
 def engine_dead():
+    if engine is killed_engine:
+        return True
     try:
         return engine.protocol.returncode.done()
     except Exception:
@@ -361,6 +385,10 @@ def analyse():
             multipv = max(multipv, opt.min) if opt.min is not None else multipv
 
         terminal = not any(board.legal_moves) # authoritative game-over signal
+        searching = engine
+        watchdog = threading.Timer(time_ms / 1000 + HUNG_SEARCH_GRACE_S, kill_hung, args=(searching,))
+        watchdog.daemon = True
+        watchdog.start()
         try:
             with engine.analysis(board, time_limit, multipv=multipv) as analysis:
                 with request_lock:
@@ -385,8 +413,15 @@ def analyse():
             if changed:
                 out['refused_options'] = [key for (key, value) in sent if key in refused_keys]
             return out
-        except chess.engine.EngineTerminatedError:
+        except Exception as ex:
+            if isinstance(ex, START_TIMEOUTS):
+                kill_hung(searching)
+            # a killed engine ends the search with whatever python-chess was waiting on
+            if searching is not killed_engine and not isinstance(ex, chess.engine.EngineTerminatedError):
+                raise
             return {'error': 'the engine process stopped on this position - it starts again on the next request'}, 503
+        finally:
+            watchdog.cancel()
 
 
 @app.route('/configure', methods=['POST'])

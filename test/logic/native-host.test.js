@@ -1385,3 +1385,60 @@ print(json.dumps(out))`;
     ok('BUG-02 (3.1.347): an engine silent at start is reported and started again', /did not start/.test(o.uci?.[0]?.error || '') && o.uci?.[1]?.bestmove === 'h2h3', o.uci);
     ok('BUG-02 (3.1.347): ...as is one silent after its options', /stopped during configure/.test(o.isready?.[0]?.error || '') && o.isready?.[1]?.bestmove === 'h2h3', o.isready);
 })().catch(e => { fails++; console.log('FAIL BUG-02 (3.1.347) threw: ' + (e && e.stack || e)); });
+// ---- audit 3.1.347 BUG-03: remote-engine.py kills an engine that hangs mid-search, as uci-native-host.py does ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    // the hangs: silent from `go`, silent after some info lines, streaming info for good, never answering `isready`,
+    // and streaming on while a newer search supersedes it (python-chess's start limit, scaled down, ends the last two)
+    const py = `import json, os, sys, tempfile, threading, time, importlib.util
+try:
+    import flask, chess.engine
+except ImportError:
+    print('null'); sys.exit(0)
+ENG = '''import os, sys, time
+flag = sys.argv[0] + '.hang'
+for l in sys.stdin:
+    l = l.strip()
+    if l == "uci": print("id name stand-in\\\\noption name Hash type spin default 1 min 1 max 50\\\\nuciok", flush=True)
+    elif l == "isready":
+        if os.path.exists(flag) and open(flag).read() == 'unready': os.remove(flag); time.sleep(600)
+        print("readyok", flush=True)
+    elif l.startswith("go"):
+        if os.path.exists(flag):
+            kind = open(flag).read(); os.remove(flag)
+            if kind != 'silent': print("info depth 1 score cp 10 pv e2e4", flush=True)
+            while kind in ('chatty', 'superseded'): print("info depth 2 score cp 10 pv e2e4", flush=True); time.sleep(0.05)
+            time.sleep(600)
+        print("info depth 1 score cp 10 pv e2e4\\\\nbestmove e2e4", flush=True)
+    elif l == "quit": break
+'''
+kind = sys.argv[2]; src = sys.argv[1]
+d = tempfile.mkdtemp(); eng = os.path.join(d, 'eng.py'); open(eng, 'w').write('#!' + sys.executable + '\\n' + ENG); os.chmod(eng, 0o755)
+open(eng + '.hang', 'w').write(kind)
+sys.argv = ['remote-engine.py', eng]
+spec = importlib.util.spec_from_file_location('re_b03', src); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+m.HUNG_SEARCH_GRACE_S = 1
+m.engine = chess.engine.SimpleEngine.popen_uci(eng); m.engine.timeout = 1.0
+c = m.app.test_client(); out = {}
+c.post('/configure', json={'Hash': 7})
+if kind == 'superseded':
+    threading.Thread(target=lambda: c.post('/analyse', json={'fen': chess.STARTING_FEN, 'time': 20000}), daemon=True).start(); time.sleep(1)
+def ask(name):
+    r = c.post('/analyse', json={'fen': chess.STARTING_FEN, 'time': 200}); out[name] = [r.status_code, r.get_json()]
+for name in ('a', 'b'):
+    t = threading.Thread(target=ask, args=(name,), daemon=True); t.start(); t.join(15)
+    if t.is_alive(): break
+out['hash'] = m.engine.protocol.config.get('Hash')
+print(json.dumps(out), flush=True); os._exit(0)`;
+    const run = (kind) => new Promise(res => require('child_process').execFile('python3', ['-E', '-B', '-c', py, ROOT + '/src/scripts/remote-engine.py', kind],
+        {encoding: 'utf8', timeout: 60000, cwd: require('os').tmpdir()}, (e, stdout, stderr) => {
+            try { res(JSON.parse(String(stdout).trim().split('\n').pop())); } catch (x) { res({stderr: (stderr || String(e)).slice(-300)}); }
+        }));
+    await Promise.all([['silent', 'an engine silent from its `go`'], ['midway', 'one that falls silent after an info line'], ['chatty', 'one that streams on past its time'],
+        ['unready', 'one that never answers isready'], ['superseded', 'one that ignores the stop of a newer search']].map(async ([kind, what]) => {
+        const o = await run(kind);
+        if (o === null) return console.log('ok   BUG-03 (3.1.347): skipped (no python3 with flask + python-chess here)');
+        ok(`BUG-03 (3.1.347): ${what} is killed, the search answers the 503 error`, o.a?.[0] === 503 && /stopped on this position/.test(o.a?.[1]?.error || ''), o);
+        ok('BUG-03 (3.1.347): ...and the next request is answered by a relaunched engine with its options', o.b?.[0] === 200 && o.b?.[1]?.bestmove === 'e2e4' && o.hash === 7, o);
+    }));
+})().catch(e => { fails++; console.log('FAIL BUG-03 (3.1.347) threw: ' + (e && e.stack || e)); });
