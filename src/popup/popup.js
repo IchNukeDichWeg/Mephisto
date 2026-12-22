@@ -9521,6 +9521,9 @@ function stop_current_engine() {
         native_bg_port = null;
         native_bg_port_name = null;
     }
+    // Forgotten, not rejected: Chrome tells the side that disconnects nothing, so a 4-player search still out
+    // ran into its timeout and wrote "no answer from the engine" over whatever the panel showed by then.
+    native_pending.clear();
     engine_ready = false;
     last_init_fp = null; // never let a warm-reuse fingerprint match across an engine change
 }

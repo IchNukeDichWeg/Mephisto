@@ -4771,7 +4771,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     else {
         const sent = [];
         const c = vm.createContext({chrome: {runtime: {sendMessage: (m) => sent.push(m.clientId + ' ' + m.cmd)}}, clearInterval() {}, clearTimeout() {}});
-        vm.runInContext(`var PANEL_BOOTED = false, ENGINE_CLIENT = 'toolbar', fen_poll_timer = null, maia2 = null, native_bg_port = null,
+        vm.runInContext(`var PANEL_BOOTED = false, ENGINE_CLIENT = 'toolbar', fen_poll_timer = null, maia2 = null, native_bg_port = null, native_pending = new Map(),
             native_bg_port_name = null, engine_ready = false, last_init_fp = null, engine_hint_arrows = [], user_arrows = [], ua_last_sent = '',
             setup_fen = null, snap_crop = null, setup_view = null, turn_override = null, turn_detected_prev = null, turn_detected_board = null, panel_rebuild_pending = false,
             puzzle_move_timer = null, puzzle_retry_timer = null, puzzle_defer_timer = null, puzzle_deferred = null, snap_gen = 0;
@@ -5798,6 +5798,26 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('FOURPC-TIMEOUT-1: the 4PC analyse passes its movetime plus the grace as the timeout',
        /native_send\('analyse', \{fen4, time: fourpcTime\}, \(info\) => \{[\s\S]{0,400}?\}, fourpcTime \+ FOURPC_GRACE_MS\)/.test(s));
 })().catch(e => { fails++; console.log('FAIL FOURPC-TIMEOUT-1 threw: ' + (e && e.stack || e)); });
+// ---- a stopped engine's request is forgotten: its timeout wrote an error over the next panel's readout ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const s = panelSource(), timers = [], posted = [], settled = [];
+    let closed = 0;
+    const c = vm.createContext({console, setTimeout: (f, ms) => { timers.push({f, ms}); },
+        chrome: {runtime: {sendMessage() {}, connect: () => ({onMessage: {addListener() {}}, onDisconnect: {addListener() {}},   // like Chrome: our own disconnect fires nothing here
+            postMessage: (m) => posted.push(m.cmd), disconnect() { closed++; }})}}});
+    vm.runInContext(`var native_seq = 0, native_bg_port = null, native_bg_port_name = null, engine_ready = true, last_init_fp = 'x', ENGINE_CLIENT = '7';
+        const native_pending = new Map(); function native_port_name() { return 'tetrarch-native'; } function abandon_search() {} function maia2_dispose() {}
+        ${['native_send', 'native_bg', 'stop_current_engine'].map(n => declSrc(s, n)).join('\n')}`, c);
+    const ask = (name) => c.native_send('analyse', {fen4: name}, null, 41000).then(() => settled.push(name + ' answered'), e => settled.push(name + ' ' + e.message));
+    const flush = () => new Promise(r => setImmediate(r));
+    ask('old'); c.stop_current_engine(); await flush();
+    ok('NATIVE-STOP: stopping the engine closes its port and forgets its request, without an error', closed === 1 && vm.runInContext('native_pending.size', c) === 0 && settled.length === 0, {closed, settled});
+    ask('new'); timers[0].f(); await flush();
+    ok('NATIVE-STOP: ...so its timeout says nothing while the next search runs', settled.length === 0 && posted.length === 2, settled);
+    timers[1].f(); await flush();
+    ok('NATIVE-STOP: ...and the next search still has its own timeout', settled.length === 1 && /^new no answer/.test(settled[0]), settled);
+})().catch(e => { fails++; console.log('FAIL NATIVE-STOP threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.332 POPUP3-2: the opponent alert stays silent when the classifier grades the move outside the alert classes ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
