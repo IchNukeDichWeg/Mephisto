@@ -426,6 +426,7 @@ self.MephistoContent = {
         `observer=${positionObserver ? 'on' : 'off'}`,
         `board=${(() => { try { return getBoard() ? 'found' : 'not found'; } catch (e) { return 'threw'; } })()}`,
         `moving=${moving ? 'yes' : 'no'}`,
+        clockStatus(),
         // "off" vs "on but nothing captured" (the site changed its payload)
         `puzzleProbe=${puzSid ? 'connected' : 'never announced'}`,
         `puzzleCaptures=${puzzleCaptures.size} seen=${puzzleSeen} unread=${puzzleUnread} rejected=${puzzleRejected}`,
@@ -3851,6 +3852,36 @@ function parseClockText(txt) {
     return h * 3600 + parseInt(m[2]) * 60 + parseFloat(m[3].replace(',', '.'));
 }
 
+// chess.com put a build hash on its button classes on 18.12.2026 (see CC_PRIMARY). Were the clock's next,
+// Clock Mode, Mirror Time and the flag guard would all stop without a word, so a hashed clock class counts
+// too. Only after every exact one failed, and only when the element's whole text is a clock ("2:41", "9.5";
+// a bare "10" may be anything) and no other one in that player's box says something else.
+function chesscomHashedClock(container) {
+    const box = document.querySelector(container);
+    if (!box) return null;
+    for (const cls of ['clock-component', 'move-time-content', 'move-time-time']) {
+        const texts = new Set([...box.querySelectorAll(`[class*="${cls}"]`)].map(el => (el.textContent || '').trim())
+            .filter(t => /[:.,]/.test(t) && parseClockText(t) != null));
+        if (texts.size) return texts.size === 1 ? [...texts][0] : null;
+    }
+    return null;
+}
+
+function timeControlText() {
+    return document.querySelector(site === 'lichess' ? '.game__meta .setup'
+        : '.time-control-component, .game-time-control')?.textContent || '';
+}
+
+// Copy Diagnostics: a timed game whose clocks cannot be read (a renamed class) looks like an untimed one
+// everywhere else, so the page's time control text is named beside it.
+function clockStatus() {
+    try {
+        const c = scrapeClocks();
+        return c ? `clocks=${c.mine ?? '?'}/${c.theirs ?? '?'}`
+            : `clocks=none (time control text: ${tcBaseSeconds(timeControlText()) != null ? 'yes' : 'no'})`;
+    } catch (e) { return 'clocks=threw'; }
+}
+
 function scrapeClocks() {
     if (site === 'taketaketake') { // exact server clocks (ms) from the probe, no DOM parsing
         const st = ttQuery();
@@ -3866,10 +3897,12 @@ function scrapeClocks() {
     if (site === 'lichess') {
         mineTxt = document.querySelector('.rclock-bottom .time')?.textContent;
         theirsTxt = document.querySelector('.rclock-top .time')?.textContent;
-        tcText = document.querySelector('.game__meta .setup')?.textContent || '';
+        tcText = timeControlText();
     } else if (isChesscomVariants()) {
-        mineTxt = document.querySelector('.playerbox-bottom .clock-component')?.textContent;
-        theirsTxt = document.querySelector('.playerbox-top .clock-component')?.textContent;
+        mineTxt = document.querySelector('.playerbox-bottom .clock-component')?.textContent
+            || chesscomHashedClock('.playerbox-bottom');
+        theirsTxt = document.querySelector('.playerbox-top .clock-component')?.textContent
+            || chesscomHashedClock('.playerbox-top');
     } else if (site === 'chesscom') {
         // live games use `.clock-component`; Play Bots reuses `.move-time` as the running clock
         const clockIn = (container) => {
@@ -3880,10 +3913,12 @@ function scrapeClocks() {
             return el ? el.textContent : null;
         };
         mineTxt = clockIn('.board-layout-bottom') || clockIn('#board-layout-player-bottom')
-            || document.querySelector('.clock-bottom')?.textContent;
+            || document.querySelector('.clock-bottom')?.textContent
+            || chesscomHashedClock('.board-layout-bottom') || chesscomHashedClock('#board-layout-player-bottom');
         theirsTxt = clockIn('.board-layout-top') || clockIn('#board-layout-player-top')
-            || document.querySelector('.clock-top')?.textContent;
-        tcText = document.querySelector('.time-control-component, .game-time-control')?.textContent || '';
+            || document.querySelector('.clock-top')?.textContent
+            || chesscomHashedClock('.board-layout-top') || chesscomHashedClock('#board-layout-player-top');
+        tcText = timeControlText();
     }
     if (boardFlippedFromSide()) [mineTxt, theirsTxt] = [theirsTxt, mineTxt];
     const mine = parseClockText(mineTxt), theirs = parseClockText(theirsTxt);
