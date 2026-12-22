@@ -145,6 +145,15 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        !/beside Mephisto's parent folder/.test(readme) && (readme.match(/beside the Mephisto folder \(in the same parent folder\)/g) || []).length === 2
        && !/beside this repo's parent folder/.test(ps1) && /beside the Mephisto folder \(in the same parent\s+folder\)/.test(ps1));
 }
+// ---- the README names settings by the labels the pages show ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const labels = new Set(Object.values(JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'))));
+    const named = [...fs.readFileSync(ROOT + '/README.md', 'utf8').replace(/\s+/g, ' ').matchAll(/Settings → ([^|.,;:)*]+)/g)]
+        .flatMap(m => m[1].split('→').map(x => x.trim()));
+    const wrong = named.filter(x => !labels.has(x));
+    ok('README-LABELS: every "Settings → X" in the README is a label of the English pages', named.length > 10 && wrong.length === 0, [named.length, wrong]);
+}
 // ---- audit 3.1.330 follow-up L44: the README's tablebase download line says DTZ needs WDL ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };

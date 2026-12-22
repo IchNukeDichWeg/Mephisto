@@ -360,8 +360,8 @@ Humanize makes the engine play like a person at a chosen rating instead of alway
 - **Error model** - how a move that is not the engine's best gets picked: **Like your rating** (the default),
   **Target accuracy** or a **Custom mix**.
 - **Custom mix** - seven shares set how often it plays the top move, a 2nd/3rd/4th line, an inaccuracy, a mistake or a
-  blunder, with per-category centipawn thresholds (defaults on Lichess's own 110 / 230 / 377cp boundaries) and a live
-  [Lichess accuracy](https://lichess.org/page/accuracy) estimate. Nothing past the blunder threshold is played, and
+  blunder, with per-category centipawn thresholds and a live [Lichess accuracy](https://lichess.org/page/accuracy)
+  estimate. The defaults 110 / 230 / 377cp are win% drops of 10, 20 and 30 from an equal position. Nothing past the blunder threshold is played, and
   blunders never fire in a decided game.
 - **Play like rating** - the one rating used by Maia and by the options below.
 - **Like your rating** - replaces the move mix with what players of that rating actually do, drawn from their measured
@@ -609,10 +609,10 @@ English. Engine names, themes and chess notation are left alone on purpose.
 
 ## Settings reference
 
-Right-click the toolbar icon → **Options**, or use the gear in the panel. Quick Settings in the panel is a subset
-writing to the same storage, and everything applies to the next move without a reload. **Every setting explains itself
-in a tooltip on that page, in all fourteen languages.** That is where the reference lives; it cannot go stale the way a
-copy here would.
+Right-click the toolbar icon → **Options**, or use the gear in the panel. Most of Quick Settings in the panel is also on
+that page and writes to the same storage; Eval Bar, Eval History, Variant, Tablebase Display and the Maia opponent's
+rating are only in the panel. Everything applies to the next move without a reload. **Every setting explains itself in a
+tooltip, in all fourteen languages.** That is where the reference lives; it cannot go stale the way a copy here would.
 
 Five are worth knowing before you go looking:
 
@@ -641,7 +641,7 @@ open ticket** prepares. A code is never reused: a retired one stays retired.
 | `MPH-U01` | The folder you picked has no `manifest.json`, so it is not an unpacked extension. | Pick the folder you loaded in `chrome://extensions` with **Load unpacked**. |
 | `MPH-U02` | The folder holds a different extension, not Mephisto. | Pick the folder you loaded in `chrome://extensions` with **Load unpacked**. Nothing is written to a folder that fails this check. |
 | `MPH-U03` | Install was pressed while Automatic Updates is switched off. | Switch it on under Settings → Updates. |
-| `MPH-U04` | Chrome withholds the extension's access to the release hosts (its site access is restricted in `chrome://extensions`). | Set Mephisto's site access back to *On all sites* in `chrome://extensions`. |
+| `MPH-U04` | Chrome withholds the extension's access to the release hosts (its site access is restricted in `chrome://extensions`). | Switch automatic updates off and on again to ask for it, or set Mephisto's site access back to *On all sites* in `chrome://extensions`. |
 | `MPH-U05` | No extension folder is saved, or Chrome stopped allowing writes to it (it can lapse across restarts). | Press **Choose Extension Folder** and allow access. |
 | `MPH-U06` | GitHub, or the extension's own release lookup, did not answer, or the download broke off or was silent for 30 s. | Check your connection and try again. Updating by hand still works. |
 | `MPH-U07` | The newest release has no update archive attached. | Download the full zip from the Releases page. |
@@ -678,7 +678,7 @@ open ticket** prepares. A code is never reused: a retired one stays retired.
 | `MPH-S04` | Chrome refused to write a setting, usually because the disk is full (the browser's own message is in the console). The page shows the new value, but the old one comes back after a restart. | Free some space, then make the change again. |
 | `MPH-S05` | Chrome could not read the stored settings. Mephisto runs on defaults, saves no change over the real ones, and refuses Export, Import and Restore Defaults. It reads again on the next change and then shows your settings by itself; Game Review and Analysis keep what is on screen until you reload. | Reload the page. If it stays, restart the browser. |
 
-### Opening book (Settings → Own Book)
+### Opening book (Settings → Own Opening Book)
 
 | Code | What happened | What to do |
 |---|---|---|
