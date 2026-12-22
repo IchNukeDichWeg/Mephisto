@@ -7135,8 +7135,9 @@ function safety_net_set() {
     if (!lines.length) return null;
     if (lines.length < 2) {
         // The searched width counts, not only the shown one (activeLines = the widest multipv reported):
-        // mid-iteration, hold the last full verdict for this position rather than flicker.
-        if (Math.max(Number(config.multiple_lines) || 1, last_eval.activeLines || 1) > 1) {
+        // mid-iteration, hold the last full verdict for this position rather than flicker. With one legal move
+        // a search of 20 lines reports one, so the width asked for counts too.
+        if (Math.max(effective_multipv(), last_eval.activeLines || 1) > 1) {
             if (net_last_full && net_last_full.fen === last_eval.fen) return net_last_full.set;
             return {forced: true, moves: [lines[0].move], total: 1};
         }

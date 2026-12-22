@@ -1536,7 +1536,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const psrc = panelSource();
     const fnS = (n) => declSrc(psrc, n) + '\n';
     const c = vm.createContext({});
-    vm.runInContext('var config = {safety_net: true, multiple_lines: 3, safety_net_drop: 10}; var turn = "w"; var net_last_full = null; var last_eval = {};'
+    vm.runInContext('var config = {safety_net: true, multiple_lines: 3, safety_net_drop: 10}; var turn = "w"; var net_last_full = null; var last_eval = {}; var effective_multipv = () => config.multiple_lines;'
         + fnS('win_percent') + fnS('line_cp_ours') + fnS('safety_net_set'), c);
     c.last_eval = {fen: 'F', lines: [{move: 'a1a2', score: 50}, {move: 'b1b2', mate: -3}, {move: 'c1c2', mate: -2}]};
     const set = vm.runInContext('safety_net_set()', c);
@@ -6498,7 +6498,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const psrc = panelSource();
     const fnS = (n) => declSrc(psrc, n) + '\n';
-    const c = vm.createContext({config: {safety_net: true, multiple_lines: 1}, last_eval: {}, turn: 'w', Math, Number});
+    const c = vm.createContext({config: {safety_net: true, multiple_lines: 1}, last_eval: {}, turn: 'w', Math, Number, width: 1});
+    vm.runInContext('var effective_multipv = () => width;', c);
     vm.runInContext('var net_last_full = null;' + fnS('win_percent') + fnS('line_cp_ours') + fnS('safety_net_set'), c);
     // depth N: both searched lines landed -> a full verdict
     c.last_eval = {fen: 'F', activeLines: 2, lines: [{move: 'e2e4', score: 30}, {move: 'd2d4', score: 25}]};
@@ -6514,6 +6515,12 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     c.last_eval = {fen: 'G', activeLines: 1, lines: [{move: 'e2e4', score: 31}]};
     const one = vm.runInContext('safety_net_set()', c);
     ok('POPUP3-4 (3.1.335): a one-line search at Multi Lines 1 still reads "needs more than one line"', one && one.needMoreLines === true, one);
+    // one legal move: a wide search reports one line too, and the move is forced
+    c.width = 20;
+    const only = vm.runInContext('safety_net_set()', c);
+    c.width = 1;
+    ok('BUG-15 (3.1.347): one line out of a 20-line search is a forced move, not "needs more than one line"',
+       only && only.forced === true && !only.needMoreLines, only);
     // and a cached verdict from another position is never reused
     c.last_eval = {fen: 'H', activeLines: 2, lines: [{move: 'e2e4', score: 31}]};
     c.net_last_full = {fen: 'F', set: full};
