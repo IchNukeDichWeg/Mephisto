@@ -11371,6 +11371,43 @@ const G1 = (() => {
     ok('POPUP1-RARE-1 (3.1.343): a stale park and the old untagged global stash are ignored', r.stale === false && r.oldFormat === false, r);
 })();
 
+// ---- the stale-answer guard, the puzzle's side rule and the premove match, each on the real functions ----
+{
+    const {ok, make, run} = G1;
+    // leaving a position: a request answered late, a bestmove still to be flushed, the one-request-per-position slot
+    let c = make(['abandon_search', 'remote_result_gate'],
+        `var pending_stops = 0, search_active = true, stop_charged_at = 0, remote_gen = 0, native_inflight = 'F', sent = [], got = [];
+         var send_engine_uci = (l) => sent.push(l);`);
+    run(c, `const late = remote_result_gate()((v) => got.push(v)); late('in time'); abandon_search(); late('too late');`);
+    ok('a native or remote answer that arrives after the panel left the position is dropped', run(c, 'got.join()') === 'in time', run(c, 'got.join()'));
+    ok('...the running search is stopped and its flushed bestmove is owed, once', run(c, '[pending_stops, search_active, stop_charged_at > 0, sent.join()].join()') === '1,false,true,stop',
+       run(c, '[pending_stops, search_active, stop_charged_at > 0, sent.join()].join()'));
+    ok('...and going back to that position may ask the host again', run(c, 'native_inflight') === null, run(c, 'native_inflight'));
+    run(c, 'abandon_search()');
+    ok('...a stop with no search running is owed nothing', run(c, 'pending_stops') === 1, run(c, 'pending_stops'));
+
+    // a captured line can lead with THEIR move: the solver's colour says whose move each one is
+    c = make(['puzzle_key', 'puzzle_expand'], `var config = {variant: 'chess'}, side = 'black', our_side = () => side;`);
+    const F = '6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1';
+    const line = (side, moves) => run(c, `side = ${JSON.stringify(side)}; [...puzzle_expand(${JSON.stringify(F)}, ${JSON.stringify(moves)}).values()].map(m => m || '-').join(' ')`);
+    ok('puzzle_expand: as Black, a line that starts with White\'s move gives only Black\'s, and the position it ends on belongs to the puzzle',
+       line('black', 'h2h3 h7h6 d1d8') === '- h7h6 - -', line('black', 'h2h3 h7h6 d1d8'));
+    ok('puzzle_expand: as White, the same line gives White\'s moves', line('white', 'h2h3 h7h6 d1d8') === 'h2h3 - d1d8 -', line('white', 'h2h3 h7h6 d1d8'));
+    ok('puzzle_expand: with the side unknown the first move is ours', line(null, 'h2h3 h7h6 d1d8') === 'h2h3 - d1d8 -', line(null, 'h2h3 h7h6 d1d8'));
+
+    // the reply prepared for a predicted move: only for that position, and only if the site does not hold it already
+    c = make(['premove_instant_reply'], `var config = {variant: 'chess', premove: true, autoplay: true}, last_eval = {fen: 'A'}, premove_lines = 1, premove_tracker;
+        var premove_yields_to_book = () => false, our_side = () => 'white', premove_certified = () => true;`);
+    const instant = (over) => run(c, `premove_tracker = Object.assign({fen: 'A', moves: 'a b', premoved: false, lines: [{pred: 'e7e5', reply: 'g1f3'}]}, ${JSON.stringify(over)}); premove_instant_reply('x w', 'a b e7e5')`);
+    ok('premove_instant_reply: the certified reply to the predicted move is played at once', instant({}) === 'g1f3', instant({}));
+    ok('...not when the site already holds it as a premove', instant({premoved: true}) === null, instant({premoved: true}));
+    ok('...and not from the lines of another position', instant({fen: 'OLD'}) === null, instant({fen: 'OLD'}));
+
+    c = make(['=PREMOVE_CERT_DEPTH', 'premove_cert_last', 'premove_cert_prev', 'premove_certified'], `var config = {variant: 'chess'}, premove_tracker = {fen: '', lines: {}};`);
+    const certified = (latest) => run(c, `premove_certified({pred: 'e7e5', reply: 'g1f3', depth: 15, dPrev: 'e7e5 g1f3', dLast: 'e7e5 g1f3', latest: '${latest}'})`);
+    ok('premove_certified: a pair the newest line dropped is no longer certain', certified('e7e5 g1f3') === true && certified('c7c5 g1f3') === false, [certified('e7e5 g1f3'), certified('c7c5 g1f3')]);
+}
+
 // Audit 3.1.343 POPUP2-RARE-2: a puzzle-DB answer that lands late (a cold worker) for a position the board has
 // left was still shown and played: it aborted the current position's search and wrote the old answer. It now
 // counts only when the position on the board (deferred or searched) is that one or further down its line.
