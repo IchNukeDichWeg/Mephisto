@@ -100,7 +100,11 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
         [M.el('qs_move').value, ...['450', 'abc', '-5'].map(v => { M.set('qs_move', v); return [M.st.config.move_time, M.stored('move_time'), M.pushed.move_time]; })], [200, [450, 450, 450], [0, 0, 0], [0, 0, 0]]);
     const L = panel(); const lim = v => { L.set('qs_search', v); const k = L.st.config.search_mode === 'depth' ? 'compute_depth' : 'compute_time'; return [L.el('qs_search').value, L.st.config[k], L.stored(k), L.pushed[k]]; };
     const first = [L.el('qs_search').value, L.el('qs_search').min, L.el('qs_search').max];
-    same('WIRE-LIMIT: the search box opens on the time, and is clamped, shown, stored and pushed', [first, lim('999999'), lim('3'), lim('')], [[300, 50, 30000], [30000, 30000, 30000, 30000], [50, 50, 50, 50], [50, 50, 50, 50]]);
+    same('WIRE-LIMIT: the search box opens on the time; a long one is kept, a short one raised to 50 ms, and each is shown, stored and pushed', [first, lim('999999'), lim('3'), lim('')], [[300, 50, ''], [999999, 999999, 999999, 999999], [50, 50, 50, 50], [50, 50, 50, 50]]);
+    const long = [1, -1].map(d => { const S = panel({compute_time: 60000}); S.root.querySelectorAll('.qs-step').find(b => b.dataset.for === 'qs_search' && b.dataset.d === String(d)).click(); return [String(S.el('qs_search').value), S.stored('compute_time')]; });
+    same('WIRE-LIMIT: + and - step on from a saved time over 30 s instead of cutting it', long, [['60025', 60025], ['59975', 59975]]);
+    const limits = (file, id) => { const t = new RegExp(`<input[^>]*id="${id}"[^>]*>`).exec(fs.readFileSync(ROOT + file, 'utf8'))[0]; return ['min', 'max'].map(a => new RegExp(`\\b${a}="(\\d+)"`).exec(t)?.[1] ?? null); };
+    same('WIRE-LIMIT: the panel and Settings allow the same times', [limits('/src/popup/popup.html', 'qs_search'), limits('/src/options/pages/settings/general/general.html', 'compute_time_input')], [['50', null], ['50', null]]);
     L.set('qs_search_mode', 'depth');
     same('WIRE-LIMIT: switching to Depth stores it, pushes it and gives the box the depth and its bounds', [L.st.config.search_mode, L.stored('search_mode'), L.pushed.search_mode, L.el('qs_search').value, L.el('qs_search').max, lim('99')],
         ['depth', 'depth', 'depth', 15, 60, [60, 60, 60, 60]]);

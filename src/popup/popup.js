@@ -2700,9 +2700,10 @@ function analysis_go_args() {
     return `movetime ${v}`;
 }
 
-// the shared stepper's range and step per mode (25 is a nudge in ms, nonsense in plies)
+// the shared stepper's range and step per mode (25 is a nudge in ms, nonsense in plies). Time has no upper
+// end, as in Settings: a 30 s one cut a longer saved time to 30 s on the first + or -.
 const SEARCH_BOUNDS = {
-    time:  {key: 'compute_time',  min: 50, max: 30000, step: 25},
+    time:  {key: 'compute_time',  min: 50, max: Infinity, step: 25},
     depth: {key: 'compute_depth', min: 1,  max: 60,    step: 1},
 };
 
@@ -2712,7 +2713,7 @@ function apply_search_mode_ui() {
     if (!box) return;
     const b = SEARCH_BOUNDS[config.search_mode] || SEARCH_BOUNDS.time;
     if (sel) sel.value = config.search_mode;
-    box.min = b.min; box.max = b.max; box.step = b.step;
+    box.min = b.min; box.max = Number.isFinite(b.max) ? b.max : ''; box.step = b.step;
     box.value = config[b.key];
 }
 
