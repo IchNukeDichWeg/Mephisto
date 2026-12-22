@@ -687,11 +687,12 @@ open ticket** prepares. A code is never reused: a retired one stays retired.
 |---|---|---|
 | `MPH-T01` | The chosen folder holds no Syzygy `.rtbw` files. | Pick the folder that contains them. |
 | `MPH-T02` | Chrome dropped the folder grant for this session. | Press **Re-allow**. |
-| `MPH-T03` | Write access to the folder was refused when starting a download. | Press **Download tables** again and allow it. |
+| `MPH-T03` | Write access to the folder was refused when starting a download, or withdrawn while it ran. | Press **Download tables** again and allow it. |
 | `MPH-T04` | The permission to reach `tablebase.lichess.ovh` was refused. | Press **Download tables** again and allow it. |
 | `MPH-T05` | The server's file list could not be read. | Check your connection and try again. |
 | `MPH-T06` | The disk filled up; the run stopped instead of failing every remaining file. | Free space or pick the smaller 3-4-5 set. |
 | `MPH-T07` | **Check** or **Download tables** could not use the folder; the reason is in the brackets. | Choose the folder again; for a native-host reason re-run `native-host/install-native.sh`. |
+| `MPH-T08` | The connection dropped, or the server kept answering with an error, and about ten minutes of waiting and trying again brought no table. A shorter drop only pauses the download. | Check your connection and press **Download tables** again; it goes on where it ended. |
 
 ### Engines (panel)
 

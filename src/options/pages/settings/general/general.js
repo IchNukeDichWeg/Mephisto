@@ -225,6 +225,36 @@ const clockTime = (secs) => {
 const tbParseIndex = (html) => [...html.matchAll(/href="(K[^"]+\.(?:rtbw|rtbz))"[^<]*<\/a>\s+\S+\s+\S+\s+(\d+)/g)]
     .map(m => ({name: m[1], size: +m[2]}));
 
+// The pauses, in seconds, after a try the network or the server spoiled: ten minutes in all, as long as a
+// router takes to come back at night. As many tries for one file, and as many pauses with no table in
+// between, end it.
+const TB_WAITS = [5, 15, 30, 60, 60, 60, 120, 120, 120];
+const TB_STALL_MS = 30000;   // nothing heard for this long is a lost connection, as in updater.js
+const tbSleep = (ms, stop) => new Promise((resolve) => {
+    const done = () => { clearTimeout(timer); stop.removeEventListener('abort', done); resolve(); };
+    const timer = setTimeout(done, ms);
+    stop.addEventListener('abort', done);
+});
+// fetch(url), then take(res, heard): cut by the run's stop signal and by TB_STALL_MS of silence (a half-open
+// connection never settles by itself). take() calls heard() for every piece, so a slow download is not cut.
+async function tbGet(url, stop, take) {
+    const ctl = new AbortController(), cut = () => ctl.abort();
+    let timer;
+    const heard = () => { clearTimeout(timer); timer = setTimeout(cut, TB_STALL_MS); };
+    if (stop.aborted) cut();
+    stop.addEventListener('abort', cut);
+    heard();
+    try {
+        const res = await fetch(url, {signal: ctl.signal});
+        heard();
+        return await take(res, heard);
+    } finally {
+        clearTimeout(timer);
+        stop.removeEventListener('abort', cut);
+        ctl.abort();   // an answer not read to the end (an error page, a wrong size) stops here
+    }
+}
+
 // the Download button's text and state, looked up by id each time, so a re-init mid-run still shows and stops it
 const tbBtn = (text, disabled) => {
     const b = $('tb_download');
@@ -273,7 +303,8 @@ async function downloadTablebases(say, notifyWorker) {
         const wanted = [];
         for (const dir of dirs) {
             let html = '';
-            try { html = await fetch(`${TB_BASE}/${dir}/`).then(r => r.ok ? r.text() : ''); } catch (e) { /* */ }
+            try { html = await tbGet(`${TB_BASE}/${dir}/`, run.abort.signal, r => r.ok ? r.text() : ''); } catch (e) { /* */ }
+            if (run.stop) break;
             const files = tbParseIndex(html);
             if (!files.length) { console.warn('Mephisto tablebase: no file list for', dir); say(MephistoI18n.errText('MPH-T05'), true); return; }
             for (const f of files) wanted.push({...f, dir});
@@ -287,7 +318,9 @@ async function downloadTablebases(say, notifyWorker) {
         }
 
         // ALREADY THERE means the right size too: a half file answers wrongly, worse than missing
-        let done = 0, skipped = 0, bytes = 0, failed = 0, skippedBytes = 0, quota = false;
+        let done = 0, skipped = 0, bytes = 0, failed = 0, skippedBytes = 0;
+        let broke = '';   // the code of what ended the run early
+        let pauses = 0, pauseUntil = 0;   // pauses since the last table that came in; shared by the workers
         const t0 = Date.now();
         const total = wanted.length;
         const totalBytes = wanted.reduce((a, f) => a + f.size, 0);
@@ -298,40 +331,90 @@ async function downloadTablebases(say, notifyWorker) {
             say(t('set.tb_progress', '{pct}%  {files}/{total} files  {mb}/{totalMb} MB  {rate} MB/s  elapsed {elapsed}  ETA {eta}',
                 {pct, files: fmtNum(done + skipped), total: fmtNum(total), mb: fmtNum(mb), totalMb: fmtNum(totalMb), rate: fmtNum(rate, 1),
                  elapsed: clockTime(elapsed), eta: eta === null ? '--' : clockTime(eta)})
-                + (failed ? '  ' + t('set.tb_progress_failed', '({n} failed)', {n: fmtNum(failed)}) : ''));
+                + (failed ? '  ' + t('set.tb_progress_failed', '({n} failed)', {n: fmtNum(failed)}) : '')
+                + (Date.now() < pauseUntil ? '  ' + t('set.tb_waiting', 'No answer from the server, next try in {n} s', {n: Math.ceil((pauseUntil - Date.now()) / 1000)}) : ''));
         };
         const queue = wanted.slice();
+        // The network or the server spoiled this try, not the file: back to the end of the queue, and every
+        // worker waits. Without the wait one short drop used up the whole queue in milliseconds.
+        const again = (f, after = 0) => {
+            const now = Date.now();
+            if (now >= pauseUntil) {   // workers cut by one drop share its pause
+                if (pauses >= TB_WAITS.length) {
+                    broke = 'MPH-T08';
+                    failed += queue.length + 1;
+                    queue.length = 0;
+                    return;
+                }
+                pauseUntil = now + 1000 * TB_WAITS[pauses++];
+            }
+            pauseUntil = Math.max(pauseUntil, now + 1000 * Math.min(after, 600));
+            f.tries = (f.tries || 0) + 1;
+            if (broke || f.tries > TB_WAITS.length) failed++;
+            else queue.push(f);
+        };
+        // The folder refused a write: no other try helps. A full disk or withdrawn access ends the run, for
+        // every other worker too, instead of failing each file that is left.
+        const refused = (e) => {
+            failed++;
+            const code = {QuotaExceededError: 'MPH-T06', NotAllowedError: 'MPH-T03'}[e?.name];
+            if (!code) return;
+            broke = code;
+            run.stop = true;
+            run.abort.abort();
+            say(MephistoI18n.errText(code), true);
+        };
         const worker = async () => {
             while (!run.stop) {
+                if (queue.length && Date.now() < pauseUntil) {
+                    report();
+                    await tbSleep(Math.min(1000, pauseUntil - Date.now()), run.abort.signal);
+                    continue;
+                }
                 const f = queue.shift();
                 if (!f) return;
                 try {
                     const existing = await handle.getFileHandle(f.name).then(h => h.getFile()).catch(() => null);
                     if (existing && existing.size === f.size) { skipped++; skippedBytes += f.size; report(); continue; }
                 } catch (e) { /* not there -- fetch it */ }
-                let res;
-                // a fetch cut by Stop is not a failed file
-                try { res = await fetch(`${TB_BASE}/${f.dir}/${f.name}`, {signal: run.abort.signal}); } catch (e) { if (!run.stop) failed++; continue; }
-                if (!res.ok) { failed++; continue; }
-                // a full disk, a revoked handle or a cut body fails this file, not the run
-                let buf, tmp;
+                let buf = null, status = 0, after = 0;
                 try {
-                    buf = await res.arrayBuffer();
+                    await tbGet(`${TB_BASE}/${f.dir}/${f.name}`, run.abort.signal, async (res, heard) => {
+                        status = res.status;
+                        if (!res.ok) { after = Number(res.headers.get('retry-after')) || 0; return; }
+                        const table = new Uint8Array(f.size), reader = res.body.getReader();
+                        let got = 0;
+                        for (let part; !(part = await reader.read()).done; got += part.value.byteLength) {
+                            heard();
+                            if (got + part.value.byteLength > f.size) return;
+                            table.set(part.value, got);
+                        }
+                        if (got === f.size) buf = table;
+                    });
+                } catch (e) {
+                    if (run.stop) return;                                   // cut by Stop: not a failed file
+                    if (e?.name === 'RangeError') failed++;                 // no memory for a table this large
+                    else again(f);
+                    continue;
+                }
+                if (!buf) {
+                    if (run.stop) return;
+                    // 429, 408 and 5xx pass; any other error answer is the file's own
+                    if (status === 429 || status === 408 || status >= 500) again(f, after);
+                    // A whole answer of another size (a login page, a cut table) must not get a table's name.
+                    // Asked for three times at most: a six-man table is up to 2 GB.
+                    else if (status === 200 && (f.wrong = (f.wrong || 0) + 1) < 3) again(f);
+                    else failed++;
+                    continue;
+                }
+                let tmp;
+                try {
                     // written as `.part` and renamed once complete, so a half file never looks like a table
                     tmp = await handle.getFileHandle(`${f.name}.part`, {create: true});
                     const w = await tmp.createWritable();
                     await w.write(buf);
                     await w.close();
-                } catch (e) {
-                    if (run.stop && e && e.name === 'AbortError') continue;   // body cut by Stop
-                    failed++;
-                    if (e && e.name === 'QuotaExceededError') {
-                        run.stop = true;   // out of space stops the whole run
-                        quota = true;
-                        say(MephistoI18n.errText('MPH-T06'), true);
-                    }
-                    continue;
-                }
+                } catch (e) { refused(e); continue; }
                 try {
                     if (tmp.move) await tmp.move(f.name);
                     else {
@@ -341,8 +424,9 @@ async function downloadTablebases(say, notifyWorker) {
                         await dw.close();
                         await handle.removeEntry(`${f.name}.part`).catch(() => {});
                     }
-                } catch (e) { failed++; continue; }
+                } catch (e) { refused(e); continue; }
                 done++;
+                pauses = 0;
                 bytes += buf.byteLength;
                 report();
             }
@@ -354,7 +438,7 @@ async function downloadTablebases(say, notifyWorker) {
         run.report = null;
         tbBtn(t('set.tb_download', 'Download tables'));
         const tally = {done: fmtNum(done), mb: fmtNum(bytes / 1e6), skipped: fmtNum(skipped), failed: fmtNum(failed)};
-        say(`${quota ? MephistoI18n.errText('MPH-T06') : stopped ? t('set.tb_stopped', 'Stopped.') : t('set.tb_done', 'Done.')} `
+        say(`${broke ? MephistoI18n.errText(broke) : stopped ? t('set.tb_stopped', 'Stopped.') : t('set.tb_done', 'Done.')} `
             + (failed ? t('set.tb_summary_failed', '{done} downloaded ({mb} MB), {skipped} already there, {failed} failed. Press Check to verify.', tally)
                       : t('set.tb_summary', '{done} downloaded ({mb} MB), {skipped} already there. Press Check to verify.', tally)),
             failed > 0);

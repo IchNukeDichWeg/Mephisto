@@ -958,7 +958,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     // the download's helpers and run, and its wiring in initTablebaseFolder
     const wire = (gj.match(/^ {8}\$\('tb_download'\)\?\.addEventListener\('click', \(\) => downloadTablebases\(say, notifyWorker\)\);\n {8}if \(tbDownload\.run\?\.started\)[^\n]*$/m) || [''])[0]
-    const body = wire && ['TB_BASE', 'TB_DIRS', 'tbChosenDirs', 'tbParallel', 'tbEta', 'tbPct', 'groupDigits', 'fmtNum', 'clockTime', 'tbParseIndex', 'tbBtn', 'downloadTablebases'].map(n => declSrc(gj, n)).join('\n') + '\n' + wire;
+    const body = wire && ['TB_BASE', 'TB_DIRS', 'tbChosenDirs', 'tbParallel', 'tbEta', 'tbPct', 'groupDigits', 'fmtNum', 'clockTime', 'tbParseIndex', 'TB_WAITS', 'TB_STALL_MS', 'tbSleep', 'tbGet', 'tbBtn', 'downloadTablebases'].map(n => declSrc(gj, n)).join('\n') + '\n' + wire;
     const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     // the real download handler over a 12-file 3-4-5 WDL listing, a folder in memory and a fetch that
     // honours its abort signal; `live` counts the file fetches in flight at once
@@ -986,7 +986,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
                     opt.signal?.addEventListener('abort', () => { clearTimeout(t); const e = new Error('aborted'); e.name = 'AbortError'; rej(e); });
                 });
             } finally { st.live--; }
-            return {ok: true, arrayBuffer: async () => new ArrayBuffer(100)};
+            return new Response(new Uint8Array(100));
         };
         const ctx = {$: mk, say: (t, bad) => log.push((bad ? '[BAD] ' : '') + t), notifyWorker() {}, fetch: fetchFn, confirm: () => true,
             console: {warn() {}, log() {}}, AbortController, self: {MephistoTbStore: {getHandle: async () => handle}},
@@ -1033,7 +1033,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     // the download's helpers and run, and its wiring in initTablebaseFolder
     const wire = (gj.match(/^ {8}\$\('tb_download'\)\?\.addEventListener\('click', \(\) => downloadTablebases\(say, notifyWorker\)\);\n {8}if \(tbDownload\.run\?\.started\)[^\n]*$/m) || [''])[0]
-    const body = wire && ['TB_BASE', 'TB_DIRS', 'tbChosenDirs', 'tbParallel', 'tbEta', 'tbPct', 'groupDigits', 'fmtNum', 'clockTime', 'tbParseIndex', 'tbBtn', 'downloadTablebases'].map(n => declSrc(gj, n)).join('\n') + '\n' + wire;
+    const body = wire && ['TB_BASE', 'TB_DIRS', 'tbChosenDirs', 'tbParallel', 'tbEta', 'tbPct', 'groupDigits', 'fmtNum', 'clockTime', 'tbParseIndex', 'TB_WAITS', 'TB_STALL_MS', 'tbSleep', 'tbGet', 'tbBtn', 'downloadTablebases'].map(n => declSrc(gj, n)).join('\n') + '\n' + wire;
     if (!body) { ok('GENERAL-3: the download handler slices out of general.js', false); return; }
     const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     // the real download handler over 12 files; the folder fills up on the 3rd write
@@ -1059,7 +1059,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const fetchFn = async (url) => {
         if (url.endsWith('/')) return {ok: true, text: async () => listing};
         await sleep(10);
-        return {ok: true, arrayBuffer: async () => new ArrayBuffer(100)};
+        return new Response(new Uint8Array(100));
     };
     const ctx = {$: mk, say: (t, bad) => log.push((bad ? '[BAD] ' : '') + t), notifyWorker() {}, fetch: fetchFn, confirm: () => true,
         console: {warn() {}, log() {}}, AbortController, self: {MephistoTbStore: {getHandle: async () => handle}},
@@ -1072,6 +1072,81 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('GENERAL-3: out of space, the line left on screen is MPH-T06 (marked bad), with the counts after it', /^\[BAD\] ERR MPH-T06 \d+ downloaded/.test(last) && /failed\. Press Check to verify\.$/.test(last), last);
     ok('GENERAL-3: ...not the "Stopped." summary a pressed Stop gives', !/Stopped\./.test(last), last);
 })();
+// ---- audit 3.1.347 GAP-03: a tablebase download outlives a dropped connection ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const {fakeClock} = require('../fake-world');
+    // what the source may not have yet is left out, so these checks also run against an older one
+    const NAMES = ['TB_BASE', 'TB_DIRS', 'tbChosenDirs', 'tbParallel', 'tbEta', 'tbPct', 'groupDigits', 'fmtNum', 'clockTime', 'tbParseIndex', 'TB_WAITS', 'TB_STALL_MS', 'tbSleep', 'tbGet', 'tbBtn', 'downloadTablebases'];
+    const body = NAMES.map(n => { try { return declSrc(gj, n); } catch (e) { return ''; } }).join('\n') + '\nreturn () => downloadTablebases(say, () => {});';
+    const named = (name) => Object.assign(new Error(name), {name});
+    // the real download over 40 files of 100 bytes on a clock of its own. A request takes 100 ms; serve(name, at, n)
+    // may answer it otherwise: a status, 'drop', 'silent' (nothing after the first byte), 'slow', or a body size
+    const run = ({serve = () => 200, write = () => {}, files = 40, retryAfter, list} = {}) => {
+        const clock = fakeClock(), log = [], disk = {}, reqs = {}, sent = [], els = {tb_download_men: {value: '345'}, tb_download_kind: {value: 'wdl'}};
+        const wait = (ms, signal) => new Promise((res, rej) => { const cut = () => rej(named('AbortError')); if (signal?.aborted) return cut();
+            clock.setTimeout(res, ms); signal?.addEventListener('abort', cut); });
+        const fetch = async (url, {signal} = {}) => {
+            if (url.endsWith('/')) { await wait(list || 1, signal); return {ok: true, text: async () => Array.from({length: files}, (_, i) => `<a href="K${i}vK.rtbw">K${i}vK.rtbw</a>   07-Dec-2013 02:14   100`).join('\n')}; }
+            const name = url.split('/').pop(), n = reqs[name] = (reqs[name] || 0) + 1; sent.push(clock.at());
+            const how = serve(name, clock.at(), n);
+            if (how === 'drop') throw new TypeError('Failed to fetch');
+            await wait(100, signal);
+            const status = how >= 400 ? how : 200, size = typeof how === 'number' && how < 200 ? how : 100, left = how === 'slow' || how === 'silent' ? Array(5).fill(20) : [size];
+            return {ok: status === 200, status, headers: {get: k => k === 'retry-after' && retryAfter ? String(retryAfter) : null}, arrayBuffer: async () => new ArrayBuffer(size),
+                body: {getReader: () => ({read: async () => { if (how === 'silent' && left.length < 5) await wait(1e12, signal); if (how === 'slow') await wait(20000, signal);
+                    return left.length ? {done: false, value: new Uint8Array(left.pop())} : {done: true}; }})}};
+        };
+        const handle = {requestPermission: async () => 'granted', getFileHandle: async (name, o) => {
+            if (!(name in disk) && !o?.create) throw named('NotFoundError');
+            return {getFile: async () => ({size: disk[name]}), createWritable: async () => ({write: async (b) => { write(name, clock.at()); disk[name] = b.byteLength; }, close: async () => {}}),
+                move: async (to) => { disk[to] = disk[name]; delete disk[name]; }}; }};
+        const env = {$: id => els[id] ||= {}, say: (x, bad) => log.push((bad ? '[BAD] ' : '') + x), fetch, confirm: () => true, console: {warn() {}}, AbortController, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout,
+            Date: {now: clock.now}, self: {MephistoTbStore: {getHandle: async () => handle}}, chrome: {permissions: {request: async () => true}}, tbDownload: {run: null},
+            MephistoI18n: {errText: c => `ERR ${c}`, num: (x, d = 0) => x.toFixed(d), t: (k, d, v) => d.replace(/\{(\w+)\}/g, (m, x) => v && x in v ? String(v[x]) : m)}};
+        const click = new Function(...Object.keys(env), body)(...Object.values(env));
+        const whole = () => Object.entries(disk).filter(([k, v]) => k.endsWith('.rtbw') && v === 100).length, wrong = () => Object.entries(disk).filter(([k, v]) => k.endsWith('.rtbw') && v !== 100).length;
+        return {clock, log, disk, reqs, sent, click, whole, wrong, last: () => log.at(-1), tally: () => (/(\d+) downloaded.*?(\d+) already there(?:, (\d+) failed)?/.exec(log.at(-1)) || []).slice(1).map(x => +x || 0)};
+    };
+    const all = async (o) => { const r = run(o); const p = r.click(); await r.clock.run(); await p; return r; };
+
+    // the connection is away for a minute, half a second into the run
+    let r = await all({serve: (n, at) => at > 500 && at < 60500 ? 'drop' : 200});
+    ok('GAP-03: a minute without a connection fails no file: the run waits and brings them all', r.whole() === 40 && /^Done\. 40 downloaded/.test(r.last()) && r.tally().join() === '40,0,0', [r.whole(), r.last()]);
+    ok('GAP-03: ...it says what it waits for, and asks a handful of times, not once per file', r.log.some(l => /next try in 5 s$/.test(l)) && r.sent.filter(at => at > 500 && at < 60500).length <= 16, r.sent.filter(at => at > 500 && at < 60500));
+    r = await all({serve: (n, at) => at > 500 && at < 2000 ? 429 : 200, retryAfter: 40});
+    ok('GAP-03: a 429 is waited out for as long as the server asks (Retry-After)', r.whole() === 40 && r.sent.every(at => at < 700 || at > 40000), r.sent);
+    // a server that stays away
+    r = await all({serve: (n, at) => at > 500 ? 503 : 200});
+    const asked = r.sent.filter(at => at > 500).length, [got, there, lost] = r.tally();
+    ok('GAP-03: a server that stays down ends the run after a bounded number of tries, on MPH-T08, and every file is counted once', /^\[BAD\] ERR MPH-T08 /.test(r.last()) && asked <= 40
+       && got === r.whole() && got + there + lost === 40 && r.clock.at() < 15 * 60000, [r.last(), asked, r.clock.at()]);
+    // one bad file among good ones
+    r = await all({serve: (n) => n === 'K7vK.rtbw' ? 404 : 200});
+    ok('GAP-03: a 404 fails at once and holds nobody up', r.reqs['K7vK.rtbw'] === 1 && r.tally().join() === '39,0,1' && r.clock.at() < 60000, [r.last(), r.reqs['K7vK.rtbw']]);
+    r = await all({serve: (n) => n === 'K7vK.rtbw' ? 500 : 200});
+    ok('GAP-03: a file the server always fails on is given up after a bounded number of tries, the others are in', r.reqs['K7vK.rtbw'] === 10 && r.whole() === 39 && r.tally().join() === '39,0,1', [r.last(), r.reqs['K7vK.rtbw']]);
+    r = await all({serve: (n) => n === 'K7vK.rtbw' ? 60 : n === 'K8vK.rtbw' ? 120 : 200});
+    ok('GAP-03: a whole answer of the wrong size never gets a table\'s name, and is asked for three times', r.wrong() === 0 && r.reqs['K7vK.rtbw'] === 3 && r.reqs['K8vK.rtbw'] === 3 && r.tally().join() === '38,0,2', [r.wrong(), r.reqs, r.last()]);
+    r = await all({serve: (n, at, k) => n === 'K7vK.rtbw' && k === 1 ? 'silent' : n === 'K8vK.rtbw' ? 'slow' : 200});
+    ok('GAP-03: a connection that goes quiet is given up after 30 s and tried again; a slow one is not cut', r.whole() === 40 && r.reqs['K7vK.rtbw'] === 2 && r.reqs['K8vK.rtbw'] === 1, [r.last(), r.reqs['K7vK.rtbw'], r.reqs['K8vK.rtbw']]);
+    // Stop
+    r = run({serve: (n, at) => at > 500 ? 'drop' : 200});
+    let p = r.click(); await r.clock.run(3000);
+    let at = r.clock.at(), left = r.clock.left().length; r.click(); await p;
+    ok('GAP-03: Stop ends workers that wait at once, with no timer left and nothing counted as failed', left > 0 && r.clock.at() === at && r.clock.left().length === 0 && /^Stopped\. /.test(r.last()) && r.tally()[2] === 0, [r.last(), left, r.clock.left()]);
+    r = run({list: 60000}); p = r.click(); await r.clock.run(1000); r.click();
+    await Promise.race([p, new Promise(x => setTimeout(x, 200))]);
+    ok('GAP-03: Stop works while the file list is being read, and is not reported as a failed list', /^Stopped\. /.test(r.last()) && !r.sent.length, r.last());
+    // the folder's own refusals are not the network's
+    r = await all({write: (n, t) => { if (t > 500) throw named('QuotaExceededError'); }, serve: (n) => n === 'K13vK.rtbw' ? 503 : 200});
+    ok('GAP-03: a full disk ends the run at once, with other workers waiting, and is not tried again', /^\[BAD\] ERR MPH-T06 /.test(r.last()) && r.clock.at() < 7000 && r.sent.length < 40, [r.last(), r.clock.at(), r.sent.length]);
+    r = await all({write: () => { throw named('NotAllowedError'); }});
+    ok('GAP-03: withdrawn write access ends the run on MPH-T03 instead of downloading every file for nothing', /^\[BAD\] ERR MPH-T03 /.test(r.last()) && r.sent.length <= 4 && r.whole() === 0, [r.last(), r.sent.length]);
+    r = await all({write: (n) => { if (n.startsWith('K7vK')) throw named('InvalidStateError'); }});
+    ok('GAP-03: any other failed write costs that one file and no second download', r.reqs['K7vK.rtbw'] === 1 && r.tally().join() === '39,0,1' && r.clock.at() < 60000, [r.last(), r.reqs['K7vK.rtbw']]);
+})().catch(e => { fails++; console.log('FAIL GAP-03 threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 APPEARANCE-1: the colour-blind palette gives every arrow family its own colour ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
@@ -2047,7 +2122,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     {
         // the download's helpers and run, and its wiring in initTablebaseFolder
         const wire = (gj.match(/^ {8}\$\('tb_download'\)\?\.addEventListener\('click', \(\) => downloadTablebases\(say, notifyWorker\)\);\n {8}if \(tbDownload\.run\?\.started\)[^\n]*$/m) || [''])[0]
-        const body = wire && ['TB_BASE', 'TB_DIRS', 'tbChosenDirs', 'tbParallel', 'tbEta', 'tbPct', 'groupDigits', 'fmtNum', 'clockTime', 'tbParseIndex', 'tbBtn', 'downloadTablebases'].map(n => declSrc(gj, n)).join('\n') + '\n' + wire;
+        const body = wire && ['TB_BASE', 'TB_DIRS', 'tbChosenDirs', 'tbParallel', 'tbEta', 'tbPct', 'groupDigits', 'fmtNum', 'clockTime', 'tbParseIndex', 'TB_WAITS', 'TB_STALL_MS', 'tbSleep', 'tbGet', 'tbBtn', 'downloadTablebases'].map(n => declSrc(gj, n)).join('\n') + '\n' + wire;
         if (!body) { ok('GENERAL-1: the download handler slices out of general.js', false); return; }
         const files = {}, st = {fetches: 0}, log = [];
         let els = {};
@@ -2071,7 +2146,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
                 const t = setTimeout(res, 30);
                 opt.signal?.addEventListener('abort', () => { clearTimeout(t); const e = new Error('aborted'); e.name = 'AbortError'; rej(e); });
             });
-            return {ok: true, arrayBuffer: async () => new ArrayBuffer(100)};
+            return new Response(new Uint8Array(100));
         };
         const tbDownload = {run: null};   // module scope: the same object on every init
         const init = () => {
@@ -5179,7 +5254,7 @@ const G7 = (() => {
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     // the download's helpers and run, and its wiring in initTablebaseFolder
     const wire = (gj.match(/^ {8}\$\('tb_download'\)\?\.addEventListener\('click', \(\) => downloadTablebases\(say, notifyWorker\)\);\n {8}if \(tbDownload\.run\?\.started\)[^\n]*$/m) || [''])[0]
-    const body = wire && ['TB_BASE', 'TB_DIRS', 'tbChosenDirs', 'tbParallel', 'tbEta', 'tbPct', 'groupDigits', 'fmtNum', 'clockTime', 'tbParseIndex', 'tbBtn', 'downloadTablebases'].map(n => declSrc(gj, n)).join('\n') + '\n' + wire;
+    const body = wire && ['TB_BASE', 'TB_DIRS', 'tbChosenDirs', 'tbParallel', 'tbEta', 'tbPct', 'groupDigits', 'fmtNum', 'clockTime', 'tbParseIndex', 'TB_WAITS', 'TB_STALL_MS', 'tbSleep', 'tbGet', 'tbBtn', 'downloadTablebases'].map(n => declSrc(gj, n)).join('\n') + '\n' + wire;
     const env = (request) => {
         const order = [], log = [], els = {};
         const mk = (id) => (els[id] = els[id] || {id, textContent: '', value: '', disabled: false, handlers: {}, addEventListener(ev, fn) { this.handlers[ev] = fn; }});
@@ -5216,7 +5291,7 @@ const G7 = (() => {
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     // the download's helpers and run, and its wiring in initTablebaseFolder
     const wire = (gj.match(/^ {8}\$\('tb_download'\)\?\.addEventListener\('click', \(\) => downloadTablebases\(say, notifyWorker\)\);\n {8}if \(tbDownload\.run\?\.started\)[^\n]*$/m) || [''])[0]
-    const body = wire && ['TB_BASE', 'TB_DIRS', 'tbChosenDirs', 'tbParallel', 'tbEta', 'tbPct', 'groupDigits', 'fmtNum', 'clockTime', 'tbParseIndex', 'tbBtn', 'downloadTablebases'].map(n => declSrc(gj, n)).join('\n') + '\n' + wire;
+    const body = wire && ['TB_BASE', 'TB_DIRS', 'tbChosenDirs', 'tbParallel', 'tbEta', 'tbPct', 'groupDigits', 'fmtNum', 'clockTime', 'tbParseIndex', 'TB_WAITS', 'TB_STALL_MS', 'tbSleep', 'tbGet', 'tbBtn', 'downloadTablebases'].map(n => declSrc(gj, n)).join('\n') + '\n' + wire;
     const env = (folder, handle) => {
         const order = [], log = [], els = {};
         const mk = (id) => (els[id] = els[id] || {id, textContent: '', value: '', disabled: false, handlers: {}, addEventListener(ev, fn) { this.handlers[ev] = fn; }});
@@ -6422,7 +6497,7 @@ const HK = (() => {
     // the whole module's top level, so an undeclared name stays undeclared; only the browser is stubbed
     const run = async (kind, over = {}) => {
         const log = [], els = {}, asked = [];
-        const c = vm.createContext({console: {warn() {}, log() {}}, AbortController, define() {}, Math, Date, String, Promise,
+        const c = vm.createContext({console: {warn() {}, log() {}}, AbortController, setTimeout, clearTimeout, define() {}, Math, Date, String, Promise,
             document: {getElementById: (id) => (els[id] = els[id] || {id, value: '', textContent: '', disabled: false})},
             chrome: {permissions: {request: async () => true}}, confirm: (q) => { asked.push(q); return false; },
             fetch: async () => ({ok: true, text: async () => Array.from({length: 1200}, (_, i) =>
@@ -6433,7 +6508,7 @@ const HK = (() => {
                 t: (k, d, v) => d.replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? String(v[x]) : m))}, ...over});
         c.self = c; c.window = c;
         vm.runInContext(['$', 'groupDigits', 'TB_BASE', 'TB_DIRS', 'tbChosenDirs', 'tbParallel', 'tbEta', 'tbPct', 'clockTime', 'tbParseIndex',
-            'tbDownload', 'tbBtn', 'downloadTablebases'].map(n => declSrc(gj, n)).join('\n')
+            'TB_WAITS', 'TB_STALL_MS', 'tbSleep', 'tbGet', 'tbDownload', 'tbBtn', 'downloadTablebases'].map(n => declSrc(gj, n)).join('\n')
             + (/^const fmtNum = .*$/m.exec(gj)?.[0] || ''), c);
         els.tb_download_men = {value: '345'}; els.tb_download_kind = {value: 'wdl'};
         let threw = null;

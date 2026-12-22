@@ -167,6 +167,7 @@ const ERRORS = Object.freeze(Object.fromEntries([
     ['MPH-T05', 'err.T05', 'Could not read the file list from the tablebase server. Check your internet connection and try again.'],
     ['MPH-T06', 'err.T06', 'Out of space in that folder, so the download stopped. Free some room or choose a smaller set.'],
     ['MPH-T07', 'err.T07', 'The tablebase folder cannot be used ({detail}). Choose the folder again.'],
+    ['MPH-T08', 'err.T08', 'The tablebase server has not answered for some time, so the download ended early. Check your internet connection and press Download tables again: the tables already there are kept.'],
 
     ['MPH-E01', ON_WINDOWS ? 'err.E01_win' : 'err.E01', ON_WINDOWS
         ? 'The native engine host is not installed or not running. Set it up once with the README\'s Windows steps, then reload this page.'
