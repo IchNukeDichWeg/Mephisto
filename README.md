@@ -604,7 +604,7 @@ This is deliberately **not** Chrome's `chrome.i18n`, which follows the browser's
 There is one flat JSON per language under `src/i18n/locales/`, with English underneath as the fallback. Every string on
 the panel and settings pages is translated, long tooltips included. On the Game Review page, some parts of the report are
 still English in every language: most of the text under the fair-play indicators, the strength estimate, the clock
-section and the batch tables, and the errors when a game cannot be imported. Engine names, themes and chess notation
+section and the batch tables, and most errors when a game cannot be imported. Engine names, themes and chess notation
 are left alone on purpose.
 
 ---
@@ -612,9 +612,10 @@ are left alone on purpose.
 ## Settings reference
 
 Right-click the toolbar icon → **Options**, or use the gear in the panel. Most of Quick Settings in the panel is also on
-that page and writes to the same storage; Eval Bar, Eval History, Variant, Tablebase Display and the Maia opponent's
-rating are only in the panel. Everything applies to the next move without a reload. **Every setting explains itself in a
-tooltip, in all fourteen languages.** That is where the reference lives; it cannot go stale the way a copy here would.
+that page and writes to the same storage; Eval Bar, Eval History, Variant, Tablebase Display, Panel Opacity, Dock and
+the Maia opponent's rating are only in the panel. Everything applies to the next move without a reload. **Every setting
+explains itself in a tooltip, in all fourteen languages.** That is where the reference lives; it cannot go stale the way
+a copy here would.
 
 Five are worth knowing before you go looking:
 
