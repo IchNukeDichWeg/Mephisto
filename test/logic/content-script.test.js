@@ -4703,7 +4703,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             self: {MephistoPanel: {preloadPieces: () => { log.push('pieces asked'); return new Promise(() => {}); },
                 preloadLanguage: () => { log.push('lang asked');
                 return langMs == null ? new Promise(() => {}) : new Promise(r => setTimeout(() => { log.push('lang in'); r(); }, langMs)); }}},
-            chrome: {runtime: {sendMessage: (m) => { if (m.getPanelAssets) { log.push('assets asked'); return Promise.resolve({html: '<div></div>'}); } }}},
+            chrome: {runtime: {sendMessage: (m) => { if (m.getPanelAssets) { log.push(Number.isFinite(m.getPanelAssets.askedAt) ? 'assets asked' : 'assets asked, no time'); return Promise.resolve({html: '<div></div>'}); } }}},
             overlayEl: () => null, notePanelState() {}, getOverlayRoot: () => new El(), bgLogAlways() {}, loadSiteValues: async () => {},
             defaultPanelTop: () => 4, readOverlayBox: () => { log.push('build'); throw STOP; }});
         vm.runInContext('const PANEL_OVERLAY_ID = "p"; const LANG_WAIT_MS = 40; let overlayOpenGen = 0;\n' + declSrc(cs, 'uiText') + '\n' + declSrc(cs, 'toggleOverlay'), c);

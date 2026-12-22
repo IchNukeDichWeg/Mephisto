@@ -1376,7 +1376,7 @@ async function toggleOverlay() {
         let boardTheme = null;
         try { boardTheme = JSON.parse(MephistoConfig.get('board')) || null; } catch (e) { /* unset */ }
         assets = await Promise.race([
-            chrome.runtime.sendMessage({getPanelAssets: {board: boardTheme}}),
+            chrome.runtime.sendMessage({getPanelAssets: {board: boardTheme, askedAt: assetsAsked}}),
             new Promise((_, rej) => setTimeout(() => rej(new Error('timed out after 20s')), 20000)),
         ]);
     } catch (e) {

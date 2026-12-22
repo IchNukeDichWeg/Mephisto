@@ -3320,18 +3320,69 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     let store = {mephisto_startup: []};
-    const chrome = {storage: {local: {get: async (k) => ({[k]: store[k]}), set: async (o) => { Object.assign(store, o); }}},
+    const chrome = {storage: {local: {get: async (ks) => Object.fromEntries([ks].flat().map(k => [k, store[k]])), set: async (o) => { Object.assign(store, o); }}},
         runtime: {id: 'x', getManifest: () => ({version: '1', name: 'M'})}, permissions: {getAll: async () => ({origins: []})}};
     const c = vm.createContext({chrome, WORKER_T0: Date.UTC(2026, 11, 17, 18, 2, 11), startupMarks: ['ready +40ms'], mark() {},
         navigator: {userAgent: 'Chrome/152.0', platform: 'Mac'}, nativePorts: {}, traceRing: [{t: '18:02:11.123', body: 'x | y', n: 1}],
         checkBundledAssets: async () => ({ok: true}), offscreenStat: async () => 'ok', workerLoadLine: () => ''});
-    vm.runInContext(decls(b, ['STARTUP_KEEP', 'saveStartup', 'storedJson', 'buildDiagnostics']) + 'this.saveStartup = saveStartup; this.buildDiagnostics = buildDiagnostics;', c);
+    vm.runInContext(decls(b, ['STARTUP_KEEP', 'STARTUP_KEEP_BROWSER', 'browserStarted', 'startupSaved', 'startupSaves', 'saveStartup', 'storedJson', 'buildDiagnostics']) + 'this.saveStartup = saveStartup; this.buildDiagnostics = buildDiagnostics;', c);
     await c.saveStartup();
     ok('BACKGROUND1-RARE-8: a cold start is stored with its DD.MM day and UTC clock time', store.mephisto_startup[0] === '17.12 18:02:11  ready +40ms', store.mephisto_startup);
     const rep = (await c.buildDiagnostics({})).report;
     ok('BACKGROUND1-RARE-8: the report labels the cold-start and trace times as UTC',
        /--- worker cold starts, UTC/.test(rep) && /--- last 1 trace lines, UTC ---/.test(rep) && rep.includes('17.12 18:02:11'), rep.split('\n').slice(-6));
 })().catch(e => { fails++; console.log('FAIL BACKGROUND1-RARE-8 checks threw: ' + (e && e.stack || e)); });
+
+// ==== the record of a browser restart is still there after a few minutes of browsing, with the panel's wait in it ====
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const store = {};
+    let T = Date.UTC(2026, 11, 17, 18, 0, 0);
+    class Clock extends Date { constructor(...a) { super(...(a.length ? a : [T])); } static now() { return T; } }
+    // one life of the REAL worker over the shared storage; `hang` is an offscreen create that never ends
+    const life = async ({hang = false} = {}) => {
+        const w = {writes: 0}, anyEv = () => ({addListener() {}, removeListener() {}, hasListener: () => false});
+        const auto = () => new Proxy(function () {}, {get: (t, p) => p === 'then' ? undefined : (/^on[A-Z]/.test(p) ? anyEv() : auto()), apply: () => undefined});
+        const part = (o) => new Proxy(o, {get: (t, p) => p in t ? t[p] : (/^on[A-Z]/.test(p) ? anyEv() : auto())});
+        const local = {get: async (ks, cb) => { await null; const o = Object.fromEntries([ks].flat().filter(k => k in store).map(k => [k, JSON.parse(JSON.stringify(store[k]))])); cb?.(o); return o; },
+                       set: async (o) => { w.writes++; Object.assign(store, JSON.parse(JSON.stringify(o))); }, remove() {}};
+        const chrome = part({storage: {local, session: {get: async () => ({}), set: async () => {}}, onChanged: anyEv()},
+            tabs: part({query: (o, cb) => cb && cb([]), sendMessage() {}}), offscreen: {createDocument: () => hang ? new Promise(() => {}) : Promise.resolve(), hasDocument: async () => false},
+            permissions: {getAll: async () => ({origins: []})},
+            runtime: part({id: 'x', lastError: undefined, getURL: (p) => p, getManifest: () => ({version: '1', name: 'M'}), getContexts: async () => [], sendMessage() {},
+                onMessage: {addListener: (f) => { w.hear = f; }}, onStartup: {addListener: (f) => { w.browserStart = f; }}})});
+        const c = vm.createContext({chrome, console: {log() {}, warn() {}, error() {}}, setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {}, Date: Clock,
+            Promise, URL, TextDecoder, TextEncoder, self: {}, navigator: {userAgent: '', platform: ''}, importScripts() {}, AbortController,
+            fetch: async () => ({ok: true, text: async () => '<body>x</body>', arrayBuffer: async () => new ArrayBuffer(1)})});
+        c.globalThis = c;
+        vm.runInContext(b, c, {filename: 'background-script.js'});
+        w.idle = async () => { for (let i = 0; i < 30; i++) await new Promise(r => setImmediate(r)); };
+        w.open = (askedAt) => new Promise(res => w.hear({getPanelAssets: {board: null, askedAt}}, {tab: {id: 1}}, res));
+        w.report = async () => (await c.buildDiagnostics({})).report;
+        return w;
+    };
+    const boot = await life();
+    boot.browserStart?.();
+    T += 40; await boot.open(T - 3440); await boot.idle();   // asked 3.4 s before the worker ran its first line
+    const kept = (store.mephisto_startup_browser || [])[0] || '';
+    ok('STARTUP: the restart record holds how long the page waited for the worker, and every step to the answer',
+       /^17\.12 18:00:00 /.test(kept) && kept.includes('  panel-asked -3400ms') && ['panel-assets', 'offscreen', 'ready', 'panel-heard', 'panel-answered'].every(k => new RegExp(`  ${k} \\+40?ms`).test(kept)), kept);
+    ok('STARTUP: ...as one line of each list, however often it was written again', store.mephisto_startup_browser?.length === 1 && store.mephisto_startup.length === 1 && store.mephisto_startup[0] === kept, store);
+    T += 1000; await boot.open(T); await boot.idle();
+    ok('STARTUP: ...a second open in the same life changes nothing', store.mephisto_startup_browser?.[0] === kept);
+    let last;
+    for (let i = 0; i < 6; i++) { T += 60000; last = await life(); await last.idle(); }
+    ok('STARTUP: six ordinary wakes later the restart record is still in place, and the other list holds five', store.mephisto_startup_browser?.join() === kept && store.mephisto_startup.length === 5
+       && !store.mephisto_startup.includes(kept), store);
+    ok('STARTUP: ...an ordinary wake writes at most twice', last.writes <= 2, last.writes);
+    const report = await last.report(), at = report.indexOf('--- browser starts, UTC');
+    ok('STARTUP: Copy Diagnostics prints both lists', at > report.indexOf('--- worker cold starts, UTC') && report.slice(at).split('\n')[1] === kept, report.split('\n').slice(-12));
+    T += 60000; const hung = await life({hang: true}); hung.browserStart?.(); await hung.idle();
+    ok('STARTUP: a restart whose engine document never comes up is on record all the same', store.mephisto_startup_browser?.length === 2 && !/ready/.test(store.mephisto_startup_browser[1]), store.mephisto_startup_browser);
+    for (let i = 0; i < 3; i++) { T += 60000; const w = await life(); w.browserStart?.(); await w.idle(); }
+    ok('STARTUP: three restarts are kept', store.mephisto_startup_browser?.length === 3 && !store.mephisto_startup_browser.includes(kept), store.mephisto_startup_browser);
+})().catch(e => { fails++; console.log('FAIL STARTUP checks threw: ' + (e && e.stack || e)); });
 
 // ==== BACKGROUND1-RARE-6: a provider error inside a 200 answer is not cached as an answer ====
 (async () => {

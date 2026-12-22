@@ -806,7 +806,7 @@ No schedule; things get added whenever I feel like it. **Shipped work lives in t
   1239ms, and fewer engine threads made it *worse*, so the cost is the page thread. Overlay redraws are now coalesced
   to one per animation frame (v3.1.302); **the confirming saturated-machine run is still owed**.
 - [ ] **The pause after a browser restart** - unresponsive for several seconds, then it recovers. Never explained; the
-  worker's cold-start timings are recorded now.
+  worker's cold-start timings are recorded now, and Copy Diagnostics lists the last three browser starts on their own.
 - [ ] **Four-player chess, the rest of it** - no real game has been seen past an elimination, so that path is pinned by
   synthetic positions. Chaturaji, 4P Giveaway and Self Partnering are untouched. On Windows it is built and
   symbol-checked but never run.

@@ -1,8 +1,12 @@
 // STARTUP TIMING, persisted (not traced): a cold start's ring dies with its worker, these marks reach
-// the next Copy Diagnostics. `+0ms` excludes Chrome waking and parsing this script.
+// the next Copy Diagnostics. `+0ms` excludes Chrome waking and parsing this script; a panel open that woke
+// the worker shows that part, as a `panel-asked` below zero (the page's clock, see notePanelOpen).
 const WORKER_T0 = Date.now();
 const startupMarks = [];
-function mark(what) { startupMarks.push(`${what} +${Date.now() - WORKER_T0}ms`); }
+function mark(what, at = Date.now()) {
+  const ms = at - WORKER_T0;
+  startupMarks.push(`${what} ${ms < 0 ? '' : '+'}${ms}ms`);
+}
 
 // The puzzle DB and the book live in the EXTENSION's IndexedDB, which only this worker can reach for
 // the panel (the panel's isolated world sees the SITE's). Same files the options page imports with.
@@ -24,9 +28,15 @@ try {
     if (chrome.runtime.lastError) return;
     let theme = null;
     try { theme = JSON.parse(board); } catch { /* not JSON: build the default */ }
-    buildPanelAssets(theme).then(() => mark('panel-assets')).catch(() => {});
+    buildPanelAssets(theme).then(() => {
+      mark('panel-assets');
+      if (startupSaved) saveStartup();   // the record was written without it
+    }).catch(() => {});
   });
 } catch { /* no storage here -- the on-demand path still builds them */ }
+
+// The browser itself started: its record is kept apart, and written now too, in case a later step hangs.
+chrome.runtime.onStartup?.addListener(() => { browserStarted = true; saveStartup(); });
 
 // CLOUD EVALUATION: THE POSITION LEAVES THIS MACHINE (the only code that sends one anywhere). In the
 // worker because a page CSP (lichess) can block the panel's fetch; both providers answer ACAO *.
@@ -189,7 +199,11 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
   if (msg.ensureOffscreen) { ensureOffscreen().then(() => sendResponse({ok: true})); return true; }
   // Panel assets are shipped as bytes, so the page never sees a chrome-extension:// URL (Resource
   // Timing, issue #35 §3.4).
-  if (msg.getPanelAssets) return reply(buildPanelAssets(msg.getPanelAssets?.board));
+  if (msg.getPanelAssets) {
+    const built = buildPanelAssets(msg.getPanelAssets.board);
+    notePanelOpen(msg.getPanelAssets.askedAt, built);
+    return reply(built);
+  }
   // Every lookup about the game or the opponent is fetched HERE, never from the page's isolated
   // world, so the game tab's network log never carries it.
   if (msg.explorerLookup) return reply(explorerLookup(msg.explorerLookup));
@@ -589,17 +603,41 @@ const REVIEW_REPEAT_MS = 2000;
 let lastReviewAsk = {pgn: null, at: 0};
 
 const STARTUP_KEEP = 5;   // enough to tell a one-off from a pattern
+// Restarts of the browser have their own list: any page load after 30 s of quiet is a cold start, so five
+// of those pushed the restart out before anybody pressed Copy Diagnostics.
+const STARTUP_KEEP_BROWSER = 3;
+let browserStarted = false;   // chrome.runtime.onStartup reached this worker
+let startupSaved = null;      // this worker's record as stored: a later mark replaces it
+let startupSaves = Promise.resolve();   // one read-modify-write at a time
 
-async function saveStartup() {
-  mark('ready');
-  try {
-    const {mephisto_startup: prev = []} = await chrome.storage.local.get('mephisto_startup');
+function saveStartup() {
+  startupSaves = startupSaves.then(async () => {
     // UTC, as the trace lines (local time would tell the reader the user's zone; the report says UTC),
     // and DD.MM: the five kept can span days
     const iso = new Date(WORKER_T0).toISOString();
     const rec = `${iso.slice(8, 10)}.${iso.slice(5, 7)} ${iso.slice(11, 19)}  ${startupMarks.join('  ')}`;
-    await chrome.storage.local.set({mephisto_startup: [...prev, rec].slice(-STARTUP_KEEP)});
-  } catch { /* storage full or the worker died first -- never break startup for a measurement */ }
+    const lists = {mephisto_startup: STARTUP_KEEP};
+    if (browserStarted) lists.mephisto_startup_browser = STARTUP_KEEP_BROWSER;
+    const stored = await chrome.storage.local.get(Object.keys(lists)), out = {};
+    for (const [key, keep] of Object.entries(lists)) {
+      out[key] = [...(stored[key] || []).filter(r => r !== startupSaved), rec].slice(-keep);
+    }
+    await chrome.storage.local.set(out);
+    startupSaved = rec;
+  }).catch(() => { /* storage full or the worker died first -- never break startup for a measurement */ });
+  return startupSaves;
+}
+
+// The first panel opened in this worker's life: when the page asked (its Date.now(), the same clock),
+// when the worker heard it, and when the answer left.
+let panelOpenNoted = false;
+function notePanelOpen(askedAt, built) {
+  if (panelOpenNoted) return;
+  panelOpenNoted = true;
+  if (Number.isFinite(askedAt)) mark('panel-asked', askedAt);
+  mark('panel-heard');
+  const done = (what) => () => { mark(what); saveStartup(); };
+  built.then(done('panel-answered'), done('panel-failed'));
 }
 
 // Diagnostics: the recent traces, a few minutes of real play (small enough to paste).
@@ -634,7 +672,8 @@ async function buildDiagnostics(ctx = {}) {
   const m = chrome.runtime.getManifest();
   const assets = await checkBundledAssets();
   const perm = await chrome.permissions.getAll().catch(() => ({origins: []}));
-  const {mephisto_startup: starts = []} = await chrome.storage.local.get('mephisto_startup').catch(() => ({}));
+  const {mephisto_startup: starts = [], mephisto_startup_browser: browserStarts = []} =
+    await chrome.storage.local.get(['mephisto_startup', 'mephisto_startup_browser']).catch(() => ({}));
   const hasToken = !!(await storedJson('lichess_token', '').catch(() => ''));   // only whether it is set
   const field = (k) => ctx[k] ? `${k.padEnd(9)} ${ctx[k]}` : null;   // "engine    <value>"
   const lines = [
@@ -656,6 +695,9 @@ async function buildDiagnostics(ctx = {}) {
     '',
     '--- worker cold starts, UTC (most recent last) ---',
     ...(starts.length ? starts : ['(none recorded)']),
+    '',
+    '--- browser starts, UTC (most recent last; panel-asked below 0 = the wait for Chrome to start the worker) ---',
+    ...(browserStarts.length ? browserStarts : ['(none recorded)']),
     '',
     `--- last ${traceRing.length} trace lines, UTC ---`,
     ...traceRing.map(l => `${l.t} ${l.body}` + (l.n > 1 ? `  (x${l.n}, last shown)` : '')),
@@ -2150,7 +2192,7 @@ async function ensureOffscreen() {
   return offscreenCreating;
 }
 // Every cold start pays for this, so it is worth knowing what it costs before assuming it is free.
-ensureOffscreen().then(() => mark('offscreen')).finally(saveStartup);
+ensureOffscreen().then(() => mark('offscreen')).finally(() => { mark('ready'); saveStartup(); });
 
 // UI mode: 'floating' (default, the in-page overlay) or 'popup' (the toolbar bubble, no page
 // footprint). A set popup makes the icon open the bubble; cleared, onClicked fires and toggles the overlay.
