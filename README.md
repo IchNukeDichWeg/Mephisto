@@ -14,14 +14,15 @@
 ChessBase Tactics.** Mephisto reads the position off the page and runs **Stockfish** (NNUE), **Fairy-Stockfish**, the
 human-trained **Maia** nets or **Elite Leela** entirely in your browser, with no server and no account. It draws the best
 move on the board or plays it for you with human timing, and it reviews finished games offline or through
-**chess.com's own Game Review**.
+**chess.com's own Game Review**. It also has a **[Trap Door Chess analysis board](#trap-door-chess)** for chess.com's
+variant with the shrinking board.
 
 Click the toolbar icon for a floating panel that stays open while you play.
 
 <img src="docs/analysis-lines.png" alt="Analysis with five candidate lines drawn on the board" width="82%">
 
 [Fair play](#fair-play---read-this-first) · [Install](#install) · [Engines](#engines) · [Features](#features) ·
-[Sites](#supported-sites) · [Settings](#settings-reference) · [Error codes](#error-codes) · [Footprint](#page-footprint) · [Roadmap](#roadmap)
+[Sites](#supported-sites) · [Trap Door Chess](#trap-door-chess) · [Settings](#settings-reference) · [Error codes](#error-codes) · [Footprint](#page-footprint) · [Roadmap](#roadmap)
 
 ---
 
@@ -601,16 +602,40 @@ installs numpy into MSYS2's Python, not that one.
 
 ## Trap Door Chess
 
-Chess.com's **Trap Door Chess** starts as standard chess. After Black's move 12 the outer ring of the board drops, with
-every piece on it. A king that falls loses. Play goes on on the 36 squares in the middle.
+Mephisto is an **analysis board for Trap Door Chess** (also written Trapdoor Chess), the chess.com variant where the
+board shrinks. With a Trap Door engine it shows the best move, the evaluation and several lines, on its own Analysis page
+and on chess.com.
 
-On the Analysis page, pick **Trap Door** as the variant. The board tints the ring that will fall and counts the moves
-until it does. You can analyse games and run engine matches. **Play against the engine** lets you play a game yourself,
-in this variant and in the others. The board, the rules and the countdown work without an engine.
-
-<img src="docs/trap-door.png" alt="Trap Door Chess on the Analysis page, with the falling ring tinted and four engine lines" width="75%">
+<img src="docs/trap-door.png" alt="Trap Door Chess analysis board in Mephisto: the outer ring that will drop is tinted, with the best moves and evaluation of a Trap Door engine" width="75%">
 
 *Trap Door on the Analysis page: the tinted ring drops after Black's move 12.*
+
+### Trap Door Chess rules
+
+- It starts as standard chess on the full 8x8 board.
+- Right after Black's move 12, the outer ring drops: the a- and h-files and ranks 1 and 8, with every piece on them.
+- A king on the ring falls and that side loses. If both kings fall, the game is a draw.
+- Play goes on on the 36 squares in the middle, b2 to g7. White now promotes on rank 7 and Black on rank 2.
+- After the drop, checkmate counts on the small board. Stalemate is a draw.
+
+### Analyse a Trap Door game
+
+On the Analysis page, pick **Trap Door** as the variant. The board tints the ring that will fall and counts the moves
+until it does. You can load a game, step through it and run engine matches. **Play against the engine** lets you play a
+game yourself, in this variant and in the others. The board, the rules and the countdown work without an engine.
+
+### Best move on chess.com's Trap Door page
+
+In the panel, the engine is **Trap Door engine (local)**. On a Trap Door page of chess.com (`/variants/trap-door`) the
+panel switches to it by itself, and back to your engine when you leave; without an installed engine it shows `MPH-E01`
+there. Its board tints the ring and counts down, and Help Mode, Autoplay and the eval bar work as in the other variants.
+On chess.com's analysis board it follows the move you step to. In a sideline it reads the position off the pieces, so it
+does not see an en passant there. The [fair play](#fair-play---read-this-first) rules apply here too.
+
+**Multiple lines** work here too, in the panel and on the Analysis page, if the engine lists the `MultiPV` option. An
+engine without it shows one line.
+
+### Set up a Trap Door Chess engine
 
 No engine for it is bundled, and Stockfish and Fairy-Stockfish do not know the variant. You need a UCI engine that lists
 `trapdoor` under its `UCI_Variant` option. On macOS and Linux, register it with the native-host installer. Leave out
@@ -619,14 +644,6 @@ No engine for it is bundled, and Stockfish and Fairy-Stockfish do not know the v
 ```bash
 native-host/install-native.sh --ext-id YOUR_EXTENSION_ID --trapdoor /path/to/engine --trapdoor-net /path/to/network.nnue
 ```
-
-In the panel, the engine is **Trap Door engine (local)**. On a Trap Door page of chess.com (`/variants/trap-door`) the panel
-switches to it by itself, and back to your engine when you leave; without an installed engine it shows `MPH-E01` there. Its
-board tints the ring and counts down, and Help Mode, Autoplay and the eval bar work as in the other variants. On chess.com's analysis board it follows
-the move you step to. In a sideline it reads the position off the pieces, so it does not see an en passant there.
-
-**Multiple lines** work here too, in the panel and on the Analysis page, if the engine lists the `MultiPV` option. An
-engine without it shows one line.
 
 ---
 
