@@ -1326,3 +1326,62 @@ print(json.dumps(out))`;
        o.options?.Hash === '64' && o.options?.Threads === 99 && o.options?.MultiPV === 3 && !('Nope' in (o.options || {})) && !('SyzygyPath' in (o.options || {})), o.options);
     ok('G5: panel_owned names the -o keys the panel replaces, as typed', JSON.stringify(o.owned) === '["hash","UCI_Elo"]', o.owned);
 })().catch(e => { fails++; console.log('FAIL G5: remote-engine checks threw: ' + (e && e.stack || e)); });
+// ---- audit 3.1.347 BUG-02: a Tetrarch that stops answering is killed at the limit, and the next request relaunches it ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/native-host/tetrarch-host.py', 'utf8');
+    const grace = +(/^SEARCH_GRACE_S = (\d+)$/m.exec(src)?.[1] || 0);
+    const panel = +(/const FOURPC_GRACE_MS = (\d+);/.exec(panelSource())?.[1] || 0);
+    ok('BUG-02 (3.1.347): the host gives a search up before the panel does', grace > 0 && grace * 1000 < panel, [grace, panel]);
+    // The real host, its limits scaled down, over a uci.py that goes silent on the command named in `hang` until
+    // that file is gone. A reader thread with a deadline: the unfixed host never answers.
+    const run = `import json, os, re, shutil, struct, subprocess, sys, tempfile, threading, time
+out = {}
+def case(hang, msgs):
+    d = tempfile.mkdtemp(); repo = os.path.join(d, 'Tetrarch'); os.mkdir(repo)
+    open(os.path.join(repo, 'hang'), 'w').write(hang)
+    open(os.path.join(repo, 'uci.py'), 'w').write('''import os, sys, time
+for raw in sys.stdin:
+    t = raw.split()
+    if not t: continue
+    if os.path.exists('hang') and open('hang').read() == t[0]:
+        os.remove('hang'); time.sleep(600)
+    if t[0] == 'uci': print('uciok')
+    elif t[0] == 'isready': print('readyok')
+    elif t[0] == 'go': print('bestmove h2h3')
+    sys.stdout.flush()
+''')
+    src = open(sys.argv[1], encoding='utf-8').read()
+    src = re.sub(r'(?m)^START_LIMIT_S = .*$', 'START_LIMIT_S = 4', re.sub(r'(?m)^SEARCH_GRACE_S = .*$', 'SEARCH_GRACE_S = 1', src))
+    open(os.path.join(d, 'tetrarch-host.py'), 'w', encoding='utf-8').write(src); open(os.path.join(d, 'tetrarch-path'), 'w').write(repo + '\\n')
+    env = dict(os.environ); env.pop('TETRARCH_DIR', None)
+    p = subprocess.Popen([sys.executable, '-I', os.path.join(d, 'tetrarch-host.py')], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env)
+    got = {}
+    def read():
+        while True:
+            h = p.stdout.read(4)
+            if len(h) < 4: return
+            m = json.loads(p.stdout.read(struct.unpack('<I', h)[0]))
+            if 'info' not in m: got[m['id']] = m
+    threading.Thread(target=read, daemon=True).start()
+    for i, m in enumerate(msgs, 1):
+        b = json.dumps({**m, 'id': i}).encode(); p.stdin.write(struct.pack('<I', len(b)) + b); p.stdin.flush()
+        end = time.time() + 25
+        while i not in got and time.time() < end: time.sleep(0.02)
+        if i not in got: break
+    p.kill(); p.wait(10); shutil.rmtree(d, ignore_errors=True)
+    out[hang] = [got.get(i) for i in range(1, len(msgs) + 1)]
+go = {'cmd': 'analyse', 'fen4': 'K', 'time': 100}
+cases = [('go', [go, go]), ('uci', [go, go]), ('isready', [{'cmd': 'configure', 'options': {'Mode': 'ffa'}}, go])]
+ts = [threading.Thread(target=case, args=c) for c in cases]
+[t.start() for t in ts]; [t.join() for t in ts]
+print(json.dumps(out))`;
+    const r = await new Promise(res => require('child_process').execFile('python3', ['-I', '-B', '-c', run, ROOT + '/native-host/tetrarch-host.py'],
+        {encoding: 'utf8', timeout: 90000}, (e, stdout, stderr) => res({missing: e && e.code === 'ENOENT', stdout, stderr})));
+    if (r.missing) return console.log('ok   BUG-02 (3.1.347): skipped (no python3 here)');
+    let o = {}; try { o = JSON.parse(r.stdout); } catch (e) { o = {stderr: (r.stderr || '').slice(-300)}; }
+    ok('BUG-02 (3.1.347): a search that never answers ends in an error', /stopped responding/.test(o.go?.[0]?.error || ''), o);
+    ok('BUG-02 (3.1.347): ...and the next position is searched on a relaunched engine', o.go?.[1]?.bestmove === 'h2h3', o.go);
+    ok('BUG-02 (3.1.347): an engine silent at start is reported and started again', /did not start/.test(o.uci?.[0]?.error || '') && o.uci?.[1]?.bestmove === 'h2h3', o.uci);
+    ok('BUG-02 (3.1.347): ...as is one silent after its options', /stopped during configure/.test(o.isready?.[0]?.error || '') && o.isready?.[1]?.bestmove === 'h2h3', o.isready);
+})().catch(e => { fails++; console.log('FAIL BUG-02 (3.1.347) threw: ' + (e && e.stack || e)); });

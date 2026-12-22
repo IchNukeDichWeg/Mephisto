@@ -14,8 +14,8 @@ const {FOURPC_ENGINES, IS_CONTENT_SCRIPT, FOURPC_FALLBACK_ENGINE, send_to_active
 let board4pc = null;           // the 14x14 renderer, non-null only while it OWNS the #board host
 let fourpc_last = '';          // last FEN4 we analysed, to skip re-analysing an unchanged board
 let fourpc_busy = false;       // one search at a time: Tetrarch is single-threaded and ignores `stop`
-// Past its movetime, a 4PC search with no answer is given up (a hung engine). 40 s: a cold Tetrarch start
-// can wait 30 s for uciok before the search even begins.
+// Past its movetime, a 4PC search with no answer is given up (a hung engine). 40 s: past the
+// host's own limit (SEARCH_GRACE_S, 30 s), so its error arrives first and its worker is free again.
 const FOURPC_GRACE_MS = 40000;
 let fourpc_pending = null;     // newest position that arrived while a search was in flight
 

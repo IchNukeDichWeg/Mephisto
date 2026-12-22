@@ -123,6 +123,13 @@ def _stderr_why():
         _stderr_drain.join(2)
     return ' | '.join(l.strip() for l in list(_stderr_tail) if l.strip())[-600:]
 
+# An engine silent this long at start or after setoption is hung. Long on purpose: the engine is killed
+# at the limit, and a first start on a slow disk (Python, numpy, the net) must be allowed to finish.
+START_LIMIT_S = 120
+# How long past its movetime a search may stay silent. Below the panel's own 40 s (FOURPC_GRACE_MS), so
+# the panel gets this host's error and its next request finds the worker free.
+SEARCH_GRACE_S = 30
+
 def _start_engine():
     """Launch `python3 uci.py` with cwd = the repo root. The engine resolves its Net
     option from its own folder (nets/bundle.txt), so the cwd does not decide which net loads."""
@@ -149,14 +156,13 @@ def _start_engine():
     _stderr_drain.start()
     try:
         _send('uci')
-        up = _read_until(lambda l: l.strip() == 'uciok', timeout=30)
+        up = _read_until(lambda l: l.strip() == 'uciok', timeout=START_LIMIT_S)
     except OSError:
         up = None
     why = _stderr_why() if up is None else ''   # stdout closed: a dying engine is reaped first
-    if up is None and _proc.poll() is None:
-        _dbg("no uciok within 30 s; carrying on")   # merely slow: not a dead engine
-    elif up is None:
+    if up is None:
         why = why or 'no output'
+        _discard_engine('no uciok')
         _dbg(f"engine did not start under {python}: {why}")
         raise RuntimeError(f"Tetrarch did not start under {python}: {why}")
     # A RELAUNCH (crash, kill) starts from the engine's defaults, while _OPTIONS still holds what the
@@ -188,22 +194,28 @@ def _send(line):
     _proc.stdin.write(line + '\n')
     _proc.stdin.flush()
 
-def _read_until(pred, timeout=600, on_line=None):
-    """Read engine lines until `pred(line)`. Returns the matching line, or None if
-    the engine died. `on_line` sees every line first (that is how info streams)."""
-    deadline = datetime.datetime.now().timestamp() + timeout
-    while True:
-        if _proc.poll() is not None:
-            return None
-        line = _proc.stdout.readline()
-        if line == '':
-            return None
-        if on_line:
-            on_line(line.rstrip('\n'))
-        if pred(line):
-            return line.rstrip('\n')
-        if datetime.datetime.now().timestamp() > deadline:
-            return None
+def _read_until(pred, timeout, on_line=None):
+    """Read engine lines until `pred(line)`. Returns the matching line, or None if the engine died or
+    was killed for passing `timeout` seconds. `on_line` sees every line first (that is how info
+    streams). The limit is a timer that kills the process: readline() blocks, so a check between
+    lines never ran for an engine that went silent, and the one engine worker waited for good."""
+    proc = _proc
+    watchdog = threading.Timer(timeout, proc.kill)
+    watchdog.daemon = True
+    watchdog.start()
+    try:
+        while True:
+            if proc.poll() is not None:
+                return None
+            line = proc.stdout.readline()
+            if line == '':
+                return None
+            if on_line:
+                on_line(line.rstrip('\n'))
+            if pred(line):
+                return line.rstrip('\n')
+    finally:
+        watchdog.cancel()
 
 # --- UCI info -> the frame shape the panel already consumes ----------------- #
 def parse_info(line):
@@ -260,18 +272,15 @@ def do_configure(data):
                 _OPTIONS[key] = value
                 _send(f"setoption name {key} value {_uci_value(value)}")
             _send('isready')
-            ready = _read_until(lambda l: l.strip() == 'readyok', timeout=30)
+            ready = _read_until(lambda l: l.strip() == 'readyok', timeout=START_LIMIT_S)
         except OSError:
             ready = None   # the pipe broke: the engine is gone
         if ready is None:
             # An engine that died here is reported, with its own words, not answered {'ok': True} as if
-            # its options were set; the next analyse relaunches it and re-sends every option. One
-            # merely slow to answer isready carries on, as at startup.
+            # its options were set; the next analyse relaunches it and re-sends every option.
             why = _stderr_why()
-            if _proc.poll() is not None:
-                _dbg(f"engine died during configure: {why or 'no output'}")
-                raise RuntimeError('Tetrarch stopped during configure' + (f': {why}' if why else ''))
-            _dbg("no readyok within 30 s after configure; carrying on")
+            _discard_engine(f"no readyok after configure: {why or 'no output'}")
+            raise RuntimeError('Tetrarch stopped during configure' + (f': {why}' if why else ''))
         return {'ok': True}
 
 _request_lock = threading.Lock()
@@ -336,9 +345,10 @@ def do_analyse(data, mid):
         _send(f"go movetime {ms}")
         # This host never sends `stop`, so a search ends with its own bestmove. Give it the move
         # budget plus a generous margin rather than a fixed timeout: a slow machine must not have
-        # its answer declared missing while the engine is still working on it.
+        # its answer declared missing while the engine is still working on it. Past it the engine is
+        # killed, or a search that never answers held every later position and configure behind it.
         bm = _read_until(lambda l: l.startswith('bestmove') or engine_error,
-                         timeout=ms / 1000.0 + 60, on_line=on_line)
+                         timeout=ms / 1000.0 + SEARCH_GRACE_S, on_line=on_line)
         if engine_error:
             _discard_engine(engine_error[0])
             raise RuntimeError(f'Tetrarch: {engine_error[0]}')
