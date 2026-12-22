@@ -2006,6 +2006,12 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const afterE4 = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1';
     ok('PUZ-HELPERS: a lichess line that replays only from the ply cut is stored for that position',
        (c.puzzleCaptureFor(afterE4) || {}).line === 'e7e5 g1f3' && c.puzzleCaptureDebug().rejected === 0, c.puzzleCaptureDebug());
+    // Storm and chess.com rated: the payload's position is the one BEFORE the opponent's setup move, so the
+    // rest of the line belongs to the position after it, which is the one the board shows
+    c.acceptPuzzleCaptures([{fen: '6k1/5ppp/8/8/8/8/5PPP/3R2K1 b - - 0 1', line: 'h7h6 d1d8 g8h7', id: 's1'}]);
+    ok('PUZ-HELPERS: after the setup move the rest of the line is stored for the position on the board',
+       (c.puzzleCaptureFor('6k1/5pp1/7p/8/8/8/5PPP/3R2K1 w - - 0 2') || {}).line === 'd1d8 g8h7'
+       && (c.puzzleCaptureFor('6k1/5ppp/8/8/8/8/5PPP/3R2K1 b - - 0 1') || {}).line === 'h7h6 d1d8 g8h7', c.puzzleCaptureDebug());
 }
 // ---- audit 3.1.331 PUZPROBE-2: a fetch-caught puzzle body is scanned once and filed under 'fetch' ----
 (async () => {
@@ -2038,6 +2044,60 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const b = await run(true);
     ok('PUZPROBE-2: ...and a body the page reads with res.json() is still emitted once', b.wheres.length === 1 && b.parsed === 1, b);
 })().catch(e => { fails++; console.log('FAIL PUZPROBE-2 checks threw: ' + (e && e.stack || e)); });
+// ---- audit 3.1.347 GAP-12: puz-probe.js wraps the page's own fetch, Response, WebSocket and XHR: the page notices nothing, and each source is read ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const pz = fs.readFileSync(ROOT + '/src/scripts/puz-probe.js', 'utf8');
+    const data = {puzzles: [{id: 'ZZ', fen: 'r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR w KQkq - 2 3', line: 'f3f7'}]}, body = JSON.stringify(data);
+    const boot = () => {
+        const ls = {}, ev = [], scripts = [], seen = {};
+        const doc = {addEventListener: (t, f) => (ls[t] = ls[t] || []).push(f), querySelectorAll: () => scripts,
+            dispatchEvent: (e) => { ev.push(e); for (const f of ls[e.type] || []) f(e); return true; }};
+        // Node's REAL Response, whose body can be read only once, behind a prototype of its own for the probe to patch
+        class Resp extends Response {}
+        for (const k of ['json', 'text']) Resp.prototype[k] = function () { return Response.prototype[k].call(this); };
+        Resp.prototype.clone = function () { return Object.setPrototypeOf(Response.prototype.clone.call(this), Resp.prototype); };
+        class WS { constructor(url) { this.url = url; this.ls = []; } addEventListener(t, f) { if (t === 'message') this.ls.push(f); } }
+        Object.assign(WS, {CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3});
+        class XHR { addEventListener(t, f) { if (t === 'load') this.load = f; } open(...a) { this.opened = a; return 'opened'; } }
+        const w = vm.createContext({document: doc, CustomEvent: function (t, o) { this.type = t; this.detail = o && o.detail; },
+            MutationObserver: class { constructor(f) { seen.nodes = f; } observe() {} }, setInterval: () => 0, clearInterval() {},
+            XMLHttpRequest: XHR, WebSocket: WS, Response: Resp,
+            fetch: async (...a) => { seen.fetched = a; return new Resp(body, {headers: {'content-type': 'application/json'}}); }});
+        w.window = w; w.addEventListener = () => {};
+        vm.runInContext(pz, w);
+        const sid = JSON.parse(ev[0].detail).s;
+        const where = async () => { for (let i = 0; i < 20; i++) await new Promise(r => setImmediate(r));
+            return ev.filter(e => e.type === sid + 'p').flatMap(e => JSON.parse(e.detail).found.map(f => f.where)).join(); };
+        return {w, Resp, WS, scripts, seen, where, fire: (t) => doc.dispatchEvent({type: t})};
+    };
+    const reads = async (f) => { try { return JSON.stringify(await f()); } catch (e) { return 'threw ' + e.message; } };
+    let p = boot(), got = await reads(async () => (await p.w.fetch('/x', {method: 'POST'})).json());
+    ok('GAP-12: the page still reads its own fetch answer, and its arguments arrive', got === body && JSON.stringify(p.seen.fetched) === '["/x",{"method":"POST"}]', [got, p.seen.fetched]);
+    p = boot(); got = await reads(() => new p.Resp(body).json());
+    ok('GAP-12: res.json() hands the page its data, and a body the probe did not fetch is read there', got === body && await p.where() === 'res.json', got);
+    p = boot(); got = await reads(() => new p.Resp(body).text());
+    ok('GAP-12: ...and res.text() too', got === JSON.stringify(body) && await p.where() === 'res.text', got);
+    p = boot(); got = await reads(() => new p.Resp('not json').json());
+    ok('GAP-12: ...and an answer that is not JSON fails for the page as it always did', /^threw .*JSON/.test(got), got);
+    p = boot(); const ws = new p.w.WebSocket('wss://x');
+    ws.ls.forEach(f => { f({data: new ArrayBuffer(4)}); f({data: body}); });
+    ok('GAP-12: a text frame of a socket is read, and the page gets its own socket', await p.where() === 'ws' && ws instanceof p.WS && ws instanceof p.w.WebSocket && ws.url === 'wss://x', await p.where());
+    ok('GAP-12: ...with WebSocket.OPEN and the other states still there',
+       ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED'].map(k => p.w.WebSocket[k]).join() === '0,1,2,3', p.w.WebSocket.OPEN);
+    class PageSocket extends p.w.WebSocket { hello() { return 'hi'; } }
+    ok('GAP-12: ...and a page\'s own subclass of WebSocket keeps its methods', await reads(() => new PageSocket('wss://y').hello()) === '"hi"');
+    for (const [what, x] of [['text', {responseText: body}], ['json', {responseType: 'json', response: data}]]) {
+        p = boot(); const q = new p.w.XMLHttpRequest(), ret = q.open('GET', '/x');
+        Object.assign(q, x); q.load?.call(q);
+        ok(`GAP-12: an XHR with a ${what} body is read, and open() works as before`, await p.where() === 'xhr' && ret === 'opened' && q.opened.join() === 'GET,/x', [await p.where(), ret]);
+    }
+    p = boot(); let peeked = false;
+    p.seen.nodes([{addedNodes: [{tagName: 'SCRIPT', type: 'text/javascript', get textContent() { peeked = true; return ''; }}, {tagName: 'SCRIPT', type: 'application/json', textContent: body}]}]);
+    ok('GAP-12: a JSON script of the page is read as it is added, a program is left alone', await p.where() === 'page' && !peeked, [await p.where(), peeked]);
+    p = boot(); p.scripts.push({tagName: 'SCRIPT', type: 'application/json', textContent: body}); p.fire('DOMContentLoaded');
+    ok('GAP-12: ...and one that got its text later is read when the page is ready', await p.where() === 'page', await p.where());
+})().catch(e => { fails++; console.log('FAIL GAP-12 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 PANELBOARD-1: a new position on the panel board drops the old selection and its dots ----
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
@@ -6326,6 +6386,15 @@ function panelDragRig(opts = {}) {
     li.ask(9, 'g1f3');
     ok('DIRECT-1: the same move again is sent (a retry of the one in flight)', li.sent.filter(x => x[1].includes('g1f3')).length === 2, li.sent);
     game.ls[0]({data: '{"t":"move","d":{"uci":"g1f3","ply":13}}'});
+    // the wrapped send serves every socket of the page: each frame must leave on the socket it was sent on
+    li.sent.length = 0; lobby.send('a'); game.send('b');
+    ok('DIRECT-1: the page\'s other sockets still send their own frames, before and after a game is adopted',
+       JSON.stringify(li.sent) === JSON.stringify([[lobby.url, 'a'], [game.url, 'b']])
+       && (() => { const early = boot('lichess.org'); try { new early.WebSocket('wss://socket1.lichess.org/socket/v5').send('x'); } catch (e) { return false; } return early.sent.length === 1; })(), li.sent);
+    game.readyState = 3; li.sent.length = 0;
+    ok('DIRECT-1: a closed game socket gets no move, the clicks play it',
+       JSON.stringify(li.ask(10, 'd2d4')) === JSON.stringify([{id: 10, ok: false, why: 'no-socket'}]) && li.sent.length === 0, li.sent);
+    game.readyState = 1;
     ok('DIRECT-1: a malformed request (not a move) is not sent', li.ask(6, 'e2e9').length === 0 && !li.sent.some(x => x[1].includes('e2e9')), li.sent);
     // chess.com: the board's own game.move
     let fen = 'start', calls = [];
