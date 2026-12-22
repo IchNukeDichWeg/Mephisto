@@ -108,6 +108,20 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     else { fails++; console.log(`FAIL rules certification (forced=${forcedOk}, shallow=${forcedShallow}, wrong=${wrongPred})`); }
 }
 
+// The only-move question is asked once per position: every info line of line 1 comes through here.
+{
+    const real = ctx.Chess.prototype.moves;
+    let asked = 0;
+    ctx.Chess.prototype.moves = function (...a) { asked++; return real.apply(this, a); };
+    const at = (fen, pred) => { asked = 0; ctx.fen_under_test = fen; vm.runInContext('premove_tracker = {fen: fen_under_test, lines: {}};', ctx);
+        return Array.from({length: 20}, (_, depth) => premove_certified({pred, reply: 'g2f2', depth, dPrev: 'x', dLast: 'x', latest: 'y'})).lastIndexOf(false) + ' ' + asked; };
+    // the last depth that does not certify, then the number of move lists made for the 20 lines
+    eq('PREMOVE: 20 lines of one position list its legal moves once, and only a forced prediction certifies early; a new position asks again',
+       [at('7k/8/8/8/8/8/6q1/7K w - - 0 1', 'h1g2'), at('7k/8/8/8/8/8/8/7K w - - 0 1', 'h1g2'), at('7k/8/8/8/8/8/6q1/7K w - - 0 1', 'h1g2')], ['12 1', '19 1', '12 1']);
+    ctx.Chess.prototype.moves = real;
+    vm.runInContext("premove_tracker = {fen: '', lines: {}};", ctx);
+}
+
 // MAIA SECOND INFERENCE: a line whose reply came from asking the net again certifies at depth 1
 // (there is no depth window at one node) -- but only WITH a reply. The flag alone must never
 

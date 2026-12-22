@@ -3170,14 +3170,15 @@ function premove_certified(line) {
     // The opponent's ONLY legal move is a rules fact, so the pair needn't be stable, but our reply is a
     // judgement and must reach the first checkpoint. Not in Crazyhouse (chess.js lists no drops).
     if (line.pred && premove_tracker.fen && config.variant !== 'crazyhouse') {
-        try {
-            const c = new Chess(config.variant, premove_tracker.fen);
-            const legal = c.moves({verbose: true});
-            if (legal.length === 1) {
-                const only = `${legal[0].from}${legal[0].to}${legal[0].promotion || ''}`;
-                if (only === line.pred) return line.depth >= premove_cert_prev();
-            }
-        } catch (e) { /* unparseable variant: the depth window decides */ }
+        // asked once per position (each has its own premove_tracker): this runs on every info line
+        if (premove_tracker.only === undefined) {
+            premove_tracker.only = null;
+            try {
+                const legal = new Chess(config.variant, premove_tracker.fen).moves({verbose: true});
+                if (legal.length === 1) premove_tracker.only = `${legal[0].from}${legal[0].to}${legal[0].promotion || ''}`;
+            } catch (e) { /* unparseable variant: the depth window decides */ }
+        }
+        if (premove_tracker.only === line.pred) return line.depth >= premove_cert_prev();
     }
     return line.depth >= premove_cert_last()
         && !!line.dPrev && line.dPrev === line.dLast && line.dPrev === line.latest;
