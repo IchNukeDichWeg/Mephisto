@@ -487,6 +487,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     vm.runInContext("p = e.once(m => /^bestmove/.test(m.line), 180000, m => /^info/.test(m.line))", c).then(() => { state = 'done'; }, () => { state = 'failed'; });
     for (let i = 0; i < 5; i++) c.e.listeners.forEach(f => f({kind: 'line', line: 'info depth ' + (20 + i)}));
     ok('each info line re-arms the timer, so only the newest one is live', timers.length === 6 && timers.filter(t => t.live).length === 1, timers.map(t => t.live));
+    c.e.listeners.forEach(f => f({kind: 'line', line: 'bestmove e2e4'}));
+    ok('...and the bestmove ends the wait with no timer left', timers.every(t => !t.live) && c.e.listeners.length === 0, [timers.map(t => t.live), c.e.listeners.length]);
     const src = en.slice(en.indexOf('this.listeners.push(collect);'), en.indexOf('this.send(`position fen ${fen}`);'));
     ok('analyse passes an info-line alive predicate to its bestmove wait', /searchTimeout\(\),\s*m => m\.kind === 'line' && \/\^info\\b\/\.test\(m\.line\)\)/.test(src), src);
 }
@@ -2550,10 +2552,10 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        /disposed/.test(String(err && err.message)) && disposes === 1, [String(err && err.message), disposes]);
 
     // native: a refused configure closes the host port
-    const nat = makeEngine('sf19-native', opts, 'analysis');
+    const nat = makeEngine('sf-native', opts, 'analysis');
     let nerr = null;
     try { await nat.start(); } catch (e) { nerr = e; }
-    const np = ports.filter(p => p.name === 'sf19-native');
+    const np = ports.filter(p => p.name === 'sf-native');
     ok('ENGINES-1 (3.1.335): a native start whose configure is refused throws and disconnects its port',
        nerr && /configure refused/.test(nerr.message) && np.length === 1 && !np[0].open && nat.port === null,
        [nerr && nerr.message, np.map(p => p.open)]);

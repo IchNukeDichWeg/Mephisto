@@ -98,6 +98,38 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('NATIVE-1: the suite sets a non-zero exit code and prints a summary when anything failed',
        /process\.on\('beforeExit', \(\) => \{[\s\S]{0,120}?FAILED[\s\S]{0,80}?process\.exitCode = fails \? 1 : 0;/.test(self));
 }
+// ---- a block that never finishes fails its shard, whatever way it is written (audit 3.1.347) ----
+// Its checks after the endless wait print nothing, so the missing lines alone show nowhere.
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const path = require('path'), dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'mephisto-open-'));
+    const run = (name, body) => {
+        const file = path.join(dir, name + '.test.js');
+        fs.writeFileSync(file, `const {eq} = require(${JSON.stringify(path.join(ROOT, 'test', 'logic', 'harness.js'))});\n${body}`);
+        return new Promise(res => require('child_process').execFile(process.execPath, [file], {encoding: 'utf8', timeout: 300000},
+            (e, stdout, stderr) => res({code: e ? e.code : 0, lines: stdout.trim().split('\n'), stderr})));
+    };
+    try {
+        const never = 'await new Promise(() => {});';
+        const shapes = {
+            plain: `// ---- the wait ----\n(async () => {\n    eq('before', 1, 1);\n    ${never}\n    eq('after', 1, 1);\n})();`,
+            caught: `// ---- the wait ----\n(async () => {\n    ${never}\n})().catch(e => { fails++; });`,
+            nested: `// ---- the wait ----\n{\n    (async () => { ${never} })();\n}`,
+            named: `// ---- the wait ----\nconst go = async () => { ${never} };\ngo().then(() => eq('after', 1, 1));`,
+            looped: `// ---- the wait ----\n[1].forEach(async () => { ${never} });`,
+            chained: `// ---- the wait ----\nPromise.resolve()\n    .then(() => new Promise(() => {}));`,
+        };
+        const at = {plain: 3, caught: 3, nested: 4, named: 4, looped: 3, chained: 4};
+        for (const [name, body] of Object.entries(shapes)) {
+            const r = await run(name, body);
+            ok(`a block that never finishes (${name}) is one failure with its file, line and heading`, r.code === 1 && r.lines.at(-1) === '1 FAILED'
+               && r.lines.filter(l => l.startsWith('FAIL')).length === 1
+               && r.lines.some(l => l.startsWith(`FAIL the block at ${name}.test.js:${at[name]} did not finish`)) && r.lines.includes('       under "the wait"'), r);
+        }
+        const fine = await run('fine', `(async () => {\n    const silent = async () => { ${never} };\n    silent();\n    new Promise(() => {});\n    await 1;\n    eq('end', 1, 1);\n})().catch(() => {});\nnew Promise(() => {});`);
+        ok('...a stand-in left silent on purpose inside a block that ends is no failure', fine.code === 0 && fine.lines.join() === 'ok   end,all passed', fine);
+    } finally { fs.rmSync(dir, {recursive: true, force: true}); }
+})().catch(e => { fails++; console.log('FAIL the open-block checks threw: ' + (e && e.stack || e)); });
 // ---- NATIVE-6 (audit 3.1.329): the Windows recipe gives the native Fairy its nets ----
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
