@@ -219,13 +219,34 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc, panelSource} = require('./harness
     const c = vm.createContext({});
     vm.runInContext(`var store = {}, reloads = 0, config = {engine: 'stockfish-19-nnue'}, PANEL_BOOTED = true;   // only an open panel is rebuilt (POPUP3-3)
         const FAIRY_ENGINES = ['fairy-stockfish-14-nnue', 'fairy-native'];
-        const MephistoConfig = {set: (k, v) => { store[k] = v; if (k === 'engine') config.engine = JSON.parse(v); }, get: (k) => store[k] ?? null};
+        const MephistoConfig = {set: (k, v) => { store[k] = v; if (k === 'engine') config.engine = JSON.parse(v); }, get: (k) => store[k] ?? null, applyEngineBudgetRule() {}};
         function panel_reload() { reloads++; } async function preferred_fairy_engine() { return 'fairy-stockfish-14-nnue'; }
         ${pfn('needs_fairy_engine')} ${declSrc(psrc, 'apply_detected_variant')}`, c);
     vm.runInContext(`var out = []; (async () => { await apply_detected_variant('atomic'); out.push(config.engine); await apply_detected_variant('chess'); out.push(config.engine, JSON.parse(store.variant)); })()`, c);
     setTimeout(() => { const out = vm.runInContext('out', c);
         ok('choosing a variant loads the variant engine, and going back to standard chess restores the engine that was loaded',
            JSON.stringify(out) === JSON.stringify(['fairy-stockfish-14-nnue', 'stockfish-19-nnue', 'chess']), out); }, 20);
+    // the same switch from a depth-only cloud engine, on the real config store: its forced Depth goes with it
+    (async () => {
+        const kept = {__cfg_migrated: '1', engine: '"cloud-stockfish-online"', search_mode: '"time"'};
+        const w = {console, location: {protocol: 'chrome-extension:'}, navigator: {}, localStorage: {getItem: () => null, setItem() {}, removeItem() {}, length: 0, key: () => null},
+            chrome: {storage: {local: {get: async () => ({...kept}), set: async () => {}, remove: async () => {}}, onChanged: {addListener() {}}}}};
+        w.self = w; vm.createContext(w);
+        vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8'), w);
+        await w.MephistoConfig.init();
+        const C = w.MephistoConfig, now = () => [JSON.parse(C.get('engine')), JSON.parse(C.get('search_mode'))].join(' ');
+        C.applyEngineBudgetRule('cloud-stockfish-online');   // as picking it in the menu does
+        const seen = [now()];
+        vm.runInContext(`var config = {}, PANEL_BOOTED = false; const FAIRY_ENGINES = ['fairy-stockfish-14-nnue', 'fairy-native'];
+            async function preferred_fairy_engine() { return 'fairy-stockfish-14-nnue'; }
+            ${pfn('needs_fairy_engine')} ${declSrc(psrc, 'apply_detected_variant')}`, w);
+        for (const v of ['atomic', 'chess']) {
+            w.config.engine = JSON.parse(C.get('engine'));   // the panel reads its settings again on every rebuild
+            await w.apply_detected_variant(v); seen.push(now());
+        }
+        ok('leaving the depth-only cloud engine for a variant page puts Search Time back, and returning to it sets Depth again',
+           JSON.stringify(seen) === JSON.stringify(['cloud-stockfish-online depth', 'fairy-stockfish-14-nnue time', 'cloud-stockfish-online depth']), seen);
+    })().catch(e => ok('the variant budget check ran', false, String(e && e.stack || e)));
     ok('the Variant select goes through the same path as Detect', /on_settled_change\(elem, \(\) => apply_detected_variant\(elem\.value\)\);/.test(psrc));
     ok('a drop the page cannot play is said on screen, not only in the console (on our turn: CONTENT3-VIS-1)', /if \(\/\^\[PNBRQ\]@\/i\.test\(best\) && .*\) \{\s*set_idle_reason\(/.test(psrc));
 }

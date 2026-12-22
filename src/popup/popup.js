@@ -8085,12 +8085,15 @@ async function apply_detected_variant(v) {
     if (needs_fairy_engine(v) && !FAIRY_ENGINES.includes(config.engine)) {
         // remember the engine, so the next standard game gets it back
         MephistoConfig.set('variant_prev_engine', JSON.stringify(config.engine));
-        MephistoConfig.set('engine', JSON.stringify(await preferred_fairy_engine()));
+        const fairy = await preferred_fairy_engine();
+        MephistoConfig.set('engine', JSON.stringify(fairy));
+        MephistoConfig.applyEngineBudgetRule(fairy);   // as the Engine menu: a depth-only engine's Depth goes with it
     } else if (!needs_fairy_engine(v) && FAIRY_ENGINES.includes(config.engine)) {
         let prev = null;
         try { prev = JSON.parse(MephistoConfig.get('variant_prev_engine')); } catch (e) { /* never set */ }
         if (prev) {
             MephistoConfig.set('engine', JSON.stringify(prev));
+            MephistoConfig.applyEngineBudgetRule(prev);
             MephistoConfig.set('variant_prev_engine', JSON.stringify(''));
         }
     }

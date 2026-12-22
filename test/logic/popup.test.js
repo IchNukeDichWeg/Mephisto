@@ -5344,7 +5344,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const st = {}, reopened = [];
         const c = vm.createContext({console: {log() {}}, setTimeout, JSON, IS_CONTENT_SCRIPT: true,
             config: {variant: 'chess', engine: 'stockfish-19-nnue'}, FAIRY_ENGINES: ['fairy-stockfish-14-nnue', 'fairy-native'],
-            MephistoConfig: {set: (k, v) => { st[k] = v; }, get: () => null}, native_host_available: async () => false,
+            MephistoConfig: {set: (k, v) => { st[k] = v; }, get: () => null, applyEngineBudgetRule() {}}, native_host_available: async () => false,
             request_detect_variant: (cb) => cb('crazyhouse', 'https://www.chess.com/variants/crazyhouse/game/1', true),
             abandon_search() {}, stash_setup_state() {}, panel_rebuild_pending: false,   // panel_reload's POPUP1-2 stash
             PANEL_BOOTED: true, self: {MephistoContent: {reopenPanel: () => reopened.push(1)}}});
