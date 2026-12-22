@@ -3,7 +3,7 @@
 <div align="center">
 
 ![Version](https://img.shields.io/badge/version-3.1.348-3fb950)
-![Engines](https://img.shields.io/badge/engines-11-58a6ff)
+![Engines](https://img.shields.io/badge/engines-12-58a6ff)
 ![Sites](https://img.shields.io/badge/sites-5-8b949e)
 ![Languages](https://img.shields.io/badge/languages-14-f0883e)
 ![Source](https://img.shields.io/badge/source-MIT-green)
@@ -56,8 +56,8 @@ works. New here:
   toggle any on/off setting.
 - **Beyond the engine** - Opening Explorer, endgame tablebase, puzzle database.
 - **On screen** - eval bar, eval history graph, screen reading, screenshot-to-FEN, a playable panel board.
-- **Coverage** - chess.com variants, four-player chess, TakeTakeTake, Chess960, **Shogi and Xiangqi** on the Analysis
-  page, fourteen languages.
+- **Coverage** - chess.com variants, four-player chess, **[Trap Door Chess](#trap-door-chess)** (with your own engine),
+  TakeTakeTake, Chess960, **Shogi and Xiangqi** on the Analysis page, fourteen languages.
 - **Under the hood** - a zero-iframe panel with no page-visible extension URLs, and settings export/import.
 
 ---
@@ -137,6 +137,9 @@ Hill, Three-Check, Antichess, Atomic, Horde, Racing Kings) plus Chess.com's **Mi
 ↻ button beside the variant selector detects the variant and switches engine for you. The bundled chess.js can't replay
 the last three, so the panel says so rather than analysing the wrong position. Duck is in the variant list, but no
 bundled engine can play it (see the [roadmap](#roadmap)).
+
+**[Trap Door Chess](#trap-door-chess)** and **[four-player chess](#four-player-chess)** have their own engines and their
+own sections below.
 
 ---
 
@@ -603,7 +606,11 @@ every piece on it. A king that falls loses. Play goes on on the 36 squares in th
 
 On the Analysis page, pick **Trap Door** as the variant. The board tints the ring that will fall and counts the moves
 until it does. You can analyse games and run engine matches. **Play against the engine** lets you play a game yourself,
-in this variant and in the others.
+in this variant and in the others. The board, the rules and the countdown work without an engine.
+
+<img src="docs/trap-door.png" alt="Trap Door Chess on the Analysis page, with the falling ring tinted and four engine lines" width="75%">
+
+*Trap Door on the Analysis page: the tinted ring drops after Black's move 12.*
 
 No engine for it is bundled, and Stockfish and Fairy-Stockfish do not know the variant. You need a UCI engine that lists
 `trapdoor` under its `UCI_Variant` option. On macOS and Linux, register it with the native-host installer. Leave out
@@ -847,6 +854,9 @@ No schedule; things get added whenever I feel like it. **Shipped work lives in t
 - [ ] **Four-player chess, the rest of it** - no real game has been seen past an elimination, so that path is pinned by
   synthetic positions. Chaturaji, 4P Giveaway and Self Partnering are untouched. On Windows it is built and
   symbol-checked but never run.
+- [ ] **Trap Door Chess, a move that never landed** - in one live game, Autoplay's d7-d5 never reached the board, retries
+  included. The cause is unknown: every move lands on chess.com's analysis board. Copy Diagnostics now records such a
+  move under `missed=`, so include that line in a report.
 - [ ] **Duck Chess autoplay** - blocked on the engine: Fairy-Stockfish needs a rebuild with a longer move list. This one
   holds about 1,000 moves, and duck positions often have more.
 - [ ] **Better board reading from the screen** - unusual piece sets, low resolution, boards at an angle. That means
