@@ -216,6 +216,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
   }
   if (msg.tbChanged) {   // the options page changed the tablebase folder
     tbBrowserReset();
+    tbHostReset();
     tablebaseCache.clear();
     sendResponse({ok: true});
     return false;
@@ -822,8 +823,19 @@ async function tablebaseBrowserLocal(fen) {
 // A tb_path folder probed by the native UCI host (python-chess, one sendNativeMessage per probe).
 // Standard chess only; EVERY local failure falls through to lichess unchanged.
 const TB_HOST_APPS = ['com.sf_native.host', 'com.fairy_native.host'];
-let tbHostApp;              // undefined = not probed yet; null = none installed (this SW lifetime)
-const tbMenByFolder = {};   // folder -> largest piece count installed: skip doomed probes
+// A look that found no host, no folder (a drive not mounted yet) or too few pieces is final only this
+// long: kept for the worker's life it sent every later endgame online. Not on every probe either, each
+// look starts a native process.
+const TB_RETRY_MS = 60000;
+let tbHostApp;              // the host that answered; undefined = none found yet
+let tbHostMissedAt = 0;     // when the last look found none
+const tbMenByFolder = {};   // folder -> {men: largest piece count installed, at}: skip doomed probes
+
+function tbHostReset() {
+  tbHostApp = undefined;
+  tbHostMissedAt = 0;
+  for (const folder of Object.keys(tbMenByFolder)) delete tbMenByFolder[folder];
+}
 
 function tbNative(app, msg) {
   return new Promise((resolve) => {
@@ -841,11 +853,13 @@ async function tbLocalFolder() {
 }
 
 async function tbHost() {
-  if (tbHostApp !== undefined) return tbHostApp;
+  if (tbHostApp) return tbHostApp;
+  if (Date.now() - tbHostMissedAt < TB_RETRY_MS) return null;
   for (const app of TB_HOST_APPS) {
     if ((await tbNative(app, {cmd: 'ping'})).ok) return (tbHostApp = app);
   }
-  return (tbHostApp = null);
+  tbHostMissedAt = Date.now();
+  return null;
 }
 
 async function tablebaseLocal(fen) {
@@ -857,11 +871,14 @@ async function tablebaseLocal(fen) {
   if (men > 7) return null;
   const app = await tbHost();
   if (!app) return null;
-  if (tbMenByFolder[folder] === undefined) {
+  let known = tbMenByFolder[folder];
+  if (!known || (men > known.men && Date.now() - known.at >= TB_RETRY_MS)) {
     const info = await tbNative(app, {cmd: 'tbinfo', path: folder});
-    tbMenByFolder[folder] = info?.men ? Math.max(0, ...Object.keys(info.men).map(Number)) : 0;
+    // a failed look keeps the count an earlier one found
+    known = tbMenByFolder[folder] = {at: Date.now(),
+      men: info?.men ? Math.max(0, ...Object.keys(info.men).map(Number)) : known?.men ?? 0};
   }
-  if (men > tbMenByFolder[folder]) return null;
+  if (men > known.men) return null;
   const r = await tbNative(app, {cmd: 'tbprobe', fen, path: folder});
   if (!r || r.error || !r.category) {
     console.warn('Mephisto: local tablebase probe fell back online -', r?.error || 'no answer');
@@ -916,8 +933,7 @@ async function tbInfoForSettings() {
   }
   const folder = await tbLocalFolder();
   if (!folder) return perm === 'missing' ? {error: 'no folder chosen'} : {error: 'no folder set'};
-  tbHostApp = undefined;                 // a just-installed host should be found NOW, not next SW life
-  delete tbMenByFolder[folder];
+  tbHostReset();                         // a just-installed host should be found NOW, not a minute later
   const app = await tbHost();
   if (!app) return {error: 'no native engine host installed - ' + MephistoI18n.nativeSetup()};
   const r = await tbNative(app, {cmd: 'tbinfo', path: folder});

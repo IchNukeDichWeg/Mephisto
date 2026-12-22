@@ -970,6 +970,46 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('ANALYSISB-2: the folder status names the 6-7 man limit (in every status line that says in-browser)',
        (gj.match(/bigNote\(/g) || []).length === 2 && !!en['set.tb_big_online']);
 }
+// ---- a look at the local tablebase folder that failed (drive not mounted, no host yet) is made again a minute later ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const world = () => {
+        const w = {T: 1e12, host: true, info: {error: 'folder not found'}, asked: []};
+        const runtime = {lastError: null, sendNativeMessage: (app, m, cb) => {
+            w.asked.push(m.cmd);
+            runtime.lastError = w.host ? null : {message: 'Specified native messaging host not found.'};
+            cb(!w.host ? undefined : m.cmd === 'ping' ? {ok: true} : m.cmd === 'tbinfo' ? w.info : {category: 'win', dtz: 3, moves: []});
+            runtime.lastError = null;
+        }};
+        const c = vm.createContext({console: {warn() {}}, Date: {now: () => w.T}, chrome: {runtime}, storedJson: async () => '/Volumes/tables',
+            tbBrowserReset() {}, tablebaseCache: new Map(), MephistoTbStore: {permission: async () => 'missing'}, MephistoI18n: {}});
+        const changed = bg.slice(bg.indexOf('  if (msg.tbChanged) {'), bg.indexOf('\n  }\n', bg.indexOf('  if (msg.tbChanged) {')) + 5);
+        vm.runInContext(bg.slice(bg.indexOf('const TB_HOST_APPS = '), bg.indexOf('// Borrow lichess\'s Gaviota')) + declSrc(bg, 'tbInfoForSettings')
+            + '\nfunction changed(msg, sendResponse) {' + changed + '}', c);
+        w.probe = async (fen) => { w.asked.length = 0; const r = await c.tablebaseLocal(fen); return `${r?.category || r} ${w.asked.join()}`; };
+        w.check = () => c.tbInfoForSettings();
+        w.changed = () => c.changed({tbChanged: true}, () => {});
+        return w;
+    };
+    const F3 = '8/8/8/8/8/8/R7/K6k w - - 0 1', F5 = '8/8/8/8/8/6pp/R7/K6k w - - 0 1';
+    const d = world(), drive = [await d.probe(F3)];
+    d.info = {men: {3: 5, 4: 30}}; drive.push(await d.probe(F3)); d.T += 61000; drive.push(await d.probe(F3), await d.probe(F3));
+    ok('TB-RETRY: a drive mounted after the first lookup is found a minute later, with no native start in between',
+       drive.join('|') === 'null ping,tbinfo|null |win tbinfo,tbprobe|win tbprobe', drive);
+    const more = [await d.probe(F5)]; d.info = {men: {5: 100}}; d.T += 61000; more.push(await d.probe(F5));
+    d.info = {error: 'folder not found'}; d.T += 61000; more.push(await d.probe('8/8/8/8/8/5ppp/R7/K6k w - - 0 1'), await d.probe(F5));
+    ok('TB-RETRY: ...tables with more pieces added later are found too, and a failed look keeps the count known before',
+       more.join('|') === 'null |win tbinfo,tbprobe|null tbinfo|win tbprobe', more);
+    const h = world(); h.host = false; h.info = {men: {3: 5}};
+    const host = [await h.probe(F3)]; h.host = true; host.push(await h.probe(F3)); h.T += 61000; host.push(await h.probe(F3));
+    ok('TB-RETRY: a native host installed after the first lookup is found a minute later', host.join('|') === 'null ping,ping|null |win ping,tbinfo,tbprobe', host);
+    for (const how of ['check', 'changed']) {
+        const w = world(); await w.probe(F3); w.info = {men: {3: 5}}; await w[how]();
+        const got = await w.probe(F3);
+        ok(`TB-RETRY: ...and at once after ${how === 'check' ? 'Settings, Check' : 'the folder changed in Settings'}`, /^win .*tbprobe$/.test(got), got);
+    }
+})().catch(e => { fails++; console.log('FAIL TB-RETRY checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 CONTEXT-3: a chosen tablebase folder the worker cannot read is named, not skipped in silence ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
