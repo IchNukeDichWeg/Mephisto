@@ -593,6 +593,7 @@
   "set.arrow_color_bad": "Okların kullanabileceği bir renk değil. # ve altı onaltılık basamak yazın, örneğin #1e90ff, ya da varsayılan renk için boş bırakın.",
   "set.tip.arrow_palette": "Okların hangi renkleri taşıdığı. Varsayılan, birlikte gelen settir. Renk körlüğüne uygun, yaygın renk körlüğü türlerinde ayırt edilebilir kalması için seçilmiş Okabe-Ito paletidir; birlikte gelen renkler çizgileri kırmızıya karşı yeşille ayırır, tam da karışan çift budur. Özel, her ok ailesinin rengini seçmeni sağlar ve başka bir palete geçip döndüğünde seçimlerin korunur.",
   "nav.analysis": "Analiz",
+  "nav.load_failed": "Bu sayfa yüklenmedi. Sekmeyi yenile; işe yaramazsa Mephisto'yu chrome://extensions sayfasında yeniden yükle.",
   "an.board": "Tahta",
   "an.pgn": "PGN veya FEN",
   "an.load_btn": "Yükle",

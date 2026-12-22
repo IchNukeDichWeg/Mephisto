@@ -52,7 +52,9 @@ async function requirecss(path) {
 async function requirehtml(path) {
     const body = document.createElement('div');
     body.id = `${path}-body`;
-    body.innerHTML = await fetch(`${path}.html`).then(response => response.text());
+    const response = await fetch(`${path}.html`);
+    if (!response.ok) throw new Error(`${path}.html answered ${response.status}`);   // not a page to show
+    body.innerHTML = await response.text();
     body.className = 'page-body';
     return body;
 }

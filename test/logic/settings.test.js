@@ -589,7 +589,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
                 for (const k in o) { ch[k] = {oldValue: disk[k], newValue: o[k]}; disk[k] = o[k]; }
                 for (const k of gone) { ch[k] = {oldValue: disk[k]}; delete disk[k]; }
                 setImmediate(() => heard.forEach(f => f(ch, 'local'))); };
-            const c = {console: {log() {}, warn() {}}, location: {protocol, reload: () => st.reloads = (st.reloads || 0) + 1}, navigator: {},
+            const c = {console: {log() {}, warn() {}, error() {}}, location: {protocol, reload: () => st.reloads = (st.reloads || 0) + 1}, navigator: {},
                 localStorage: {getItem: k => ls.get(k) ?? null, setItem: (k, v) => ls.set(k, String(v)), removeItem: k => ls.delete(k),
                     get length() { return ls.size; }, key: i => [...ls.keys()][i]},
                 chrome: {storage: {onChanged: {addListener: f => heard.push(f)}, local: {
@@ -604,7 +604,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     };
     const REAL = {...DONE, engine: '"maia3"', elo: '2100', autoplay: 'false', hotkeys: '{"panic":"q"}'};
     const STALE = {engine: '"stockfish-11-hce"', elo: '1500', autoplay: 'true', theme: '"dark"'};
-    const escaped = [], note = (e) => escaped.push(String(e));
+    const escaped = [], note = (e) => { if (/No space left/.test(e)) escaped.push(String(e)); else { fails++; console.log('FAIL an unhandled rejection: ' + (e?.stack || e)); } };
     process.on('unhandledRejection', note);
     (async () => {
         // (a) the report's case: the options page's first read fails, its localStorage mirror is old
@@ -705,19 +705,20 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         }
 
         // ---- the real options.js shell on the real store ----
-        const shell = async (hash, pg) => {
+        const shell = async (hash, pg, load) => {
             const c = pg.c, on = {}, calls = [], cls = {add() {}, remove() {}, toggle() {}}, li = {tagName: 'LI', classList: cls, parentElement: {id: 'nav-mobile'}};
-            const navs = Object.fromEntries(['settings/general', 'review'].map(p => [p, {id: p, tagName: 'A', hash: '#' + p, classList: cls, parentElement: li, addEventListener() {}}]));
+            const navs = Object.fromEntries(['settings/general', 'review'].map(p => [p, {id: p, tagName: 'A', hash: '#' + p, classList: cls, parentElement: li, addEventListener(t, f) { this.click = () => f({target: this}); }}]));
+            const content = {appendChild() {}, replaceChildren(p) { content.shown = p; }};
             const span = {textContent: ''}, x = {addEventListener(t, f) { this.click = f; }}, notice = {hidden: true, querySelector: q => q === 'span' ? span : x};
             Object.assign(c, {setTimeout: () => 0, clearTimeout() {}, requestAnimationFrame: () => 0, history: {replaceState() {}}, M: {Sidenav: {init() {}}, ScrollSpy: {init: () => []}, Tooltip: {init() {}}},
                 MephistoI18n: {use: async () => {}, apply() {}, lang: 'en', t: (k, d) => d, errText: k => k}, addEventListener() {},
-                document: {addEventListener: (t, f) => (on[t] ||= []).push(f), documentElement: {classList: cls}, querySelectorAll: () => [], getElementsByClassName: () => [],
-                    querySelector: () => ({appendChild() {}}), getElementById: id => navs[id] || {options_notice: notice, title: {}, header: {scrollIntoView() {}}}[id] || null},
+                document: {addEventListener: (t, f) => (on[t] ||= []).push(f), documentElement: {classList: cls}, querySelectorAll: q => q === '#nav-mobile a.menu-item' ? Object.values(navs) : [], getElementsByClassName: () => [],
+                    createElement: () => ({dataset: {}, style: {}, setAttribute(k, v) { this[k] = v; }}), querySelector: () => content, getElementById: id => navs[id] || {options_notice: notice, title: {}, header: {scrollIntoView() {}}}[id] || null},
                 require: async (path, type = 'js') => type !== 'js' ? {innerHTML: ''} : {title: path, page: {onInit() { calls.push([path.split('/')[1], c.MephistoConfig.get('elo')]); }}}});
-            c.location.hash = hash; c.window = c;
+            c.location.hash = hash; c.window = c; if (load) c.require = load(c.require);
             vm.runInContext(osrc, c);
             on.DOMContentLoaded.forEach(f => f()); await idle();
-            return {calls, notice, span, x};
+            return {calls, notice, span, x, content, navs};
         };
         P = profile({...REAL}); a = P.page({badReads: 1, mirror: STALE});
         let S = await shell('#settings/general', a);
@@ -733,6 +734,19 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const quiet = S.notice.hidden; a.C.set('elo', '5'); await idle();
         const said = [S.notice.hidden, S.span.textContent]; S.x.click();
         ok('GAP-21: a full disk is said on the options page until dismissed', quiet && said.join() === 'false,MPH-S04' && S.notice.hidden, said);
+        // audit 3.1.347 GAP-24: a page file that does not load
+        for (const type of ['html', 'js']) {
+            let down = true;
+            S = await shell('#settings/general', P.page(), (real) => async (path, t = 'js') => { if (down && t === type) throw new Error('gone'); return real(path, t); });
+            const p = S.content.shown;
+            ok(`GAP-24 (3.1.347): a page whose .${type} does not load says so in its place`, S.calls.length === 0 && p?.role === 'alert' && /did not load/.test(p.textContent) && p.dataset.i18n === 'nav.load_failed', p);
+            down = false; S.navs['settings/general'].click(); await idle();
+            ok('GAP-24 (3.1.347): ...and a click on its nav entry tries again', S.calls.length === 1, S.calls);
+            // the failure of a page already left must not replace the one on screen
+            let fail; S = await shell('#review', P.page(), (real) => async (path, t = 'js') => { if (/review/.test(path)) await new Promise((r, j) => { fail = j; }); return real(path, t); });
+            S.navs['settings/general'].click(); await idle(); fail(new Error('late')); await idle();
+            ok('GAP-24 (3.1.347): ...a late failure of a page already left touches nothing', S.calls.length === 1 && !S.content.shown, S.calls);
+        }
     })().catch(e => { fails++; console.log('FAIL GAP-21 threw: ' + (e && e.stack || e)); }).finally(() => process.off('unhandledRejection', note));
 }
 // ---- X1-3: disposing a native engine settles the analyse in flight (rejects, as the WASM engine does) ----
@@ -1435,7 +1449,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             document: {visibilityState: vis, addEventListener: (e, f) => { ls[e] = f; }, removeEventListener: (e, f) => { if (ls[e] === f) delete ls[e]; }},
             chrome: {storage: {onChanged: {addListener: (f) => { c.fire = f; }}}}});
         c.ls = ls;
-        vm.runInContext('var injectPage = (p) => pages.push(p);\n' + declSrc(o, 'KEEP_PAGES') + '\n' + o.slice(oa, ob + 8), c);
+        vm.runInContext('var openPage = (p) => pages.push(p);\n' + declSrc(o, 'KEEP_PAGES') + '\n' + o.slice(oa, ob + 8), c);
         return c;
     };
     const front = tab('visible'); front.fire({mephisto_autostart_update: {newValue: 1}}, 'local');
@@ -4132,7 +4146,7 @@ const G7 = (() => {
     const made = [];
     const c = vm.createContext({Promise, Error, Object,
         document: {createElement: (t) => { const e = {tag: t, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }}; made.push(e); return e; }, body: {appendChild() {}}},
-        fetch: async (url) => ({text: async () => '<p>' + url + '</p>'})});
+        fetch: async (url) => ({ok: true, text: async () => '<p>' + url + '</p>'})});
     vm.runInContext(code + '\nthis.require = require;', c);
     const css = await c.require('pages/about/about', 'css');
     ok('G7: require(path, "css") builds a page stylesheet link',
@@ -4140,6 +4154,9 @@ const G7 = (() => {
     const html = await c.require('pages/about/about', 'html');
     ok('G7: require(path, "html") fetches the page markup into a page-body div',
        html.tag === 'div' && html.id === 'pages/about/about-body' && html.className === 'page-body' && html.innerHTML === '<p>pages/about/about.html</p>', html);
+    c.fetch = async () => ({ok: false, status: 404, text: async () => 'Not found'});
+    const refused = await c.require('pages/about/about', 'html').then(() => null, e => e.message);
+    ok('GAP-24 (3.1.347): an error answer is a failed load, not the page\'s content', /about\.html answered 404/.test(refused || ''), refused);
     ok('G7: require with an unknown type answers undefined', (await c.require('x', 'png')) === undefined);
     c.require('pages/x/x');
     const s = made.at(-1);

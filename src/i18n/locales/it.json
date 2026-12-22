@@ -593,6 +593,7 @@
   "set.arrow_color_bad": "Non è un colore utilizzabile per le frecce. Scrivi # e sei cifre esadecimali, per esempio #1e90ff, oppure lascia vuoto per il colore predefinito.",
   "set.tip.arrow_palette": "Quali colori portano le frecce. Predefinita è il set incluso. Adatta ai daltonici è la palette Okabe-Ito, scelta per restare distinguibile con le forme comuni di daltonismo; i colori inclusi separano le linee con rosso contro verde, proprio la coppia che si confonde. Personalizzata ti fa scegliere il colore di ogni famiglia di frecce, e le tue scelte restano se passi a un'altra palette e torni.",
   "nav.analysis": "Analisi",
+  "nav.load_failed": "Questa pagina non si è caricata. Ricarica la scheda; se non basta, ricarica Mephisto in chrome://extensions.",
   "an.board": "Scacchiera",
   "an.pgn": "PGN o FEN",
   "an.load_btn": "Carica",

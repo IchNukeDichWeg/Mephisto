@@ -593,6 +593,7 @@
   "set.arrow_color_bad": "这不是箭头可用的颜色。请输入 # 加六位十六进制数字，例如 #1e90ff，或留空以使用默认颜色。",
   "set.tip.arrow_palette": "箭头使用哪套颜色。默认是自带的配色。色盲友好是 Okabe-Ito 配色，选它是为了在常见的色盲类型下仍能分辨；自带配色用红与绿区分走法，而这正是会混在一起的一对颜色。自定义让你为每类箭头选颜色，切换到别的配色再切回来时，你选的颜色仍会保留。",
   "nav.analysis": "分析",
+  "nav.load_failed": "此页面未能加载。请刷新标签页；如果仍不行，请在 chrome://extensions 中重新加载 Mephisto。",
   "an.board": "棋盘",
   "an.pgn": "PGN 或 FEN",
   "an.load_btn": "载入",

@@ -132,6 +132,18 @@ function boot(stored = {}) {
     A.P.all.splice(0, A.P.all.length, ...fresh.all); Object.keys(A.P.byId).forEach(k => delete A.P.byId[k]); Object.assign(A.P.byId, fresh.byId);
     await A.c.__page.onInit();
     same('SETTINGS-WIRE: a revisit fits the new page\'s readout too', /^\d+px$/.test(readout(A.P, 'analysis_limit_range').style.minWidth || ''), true);
+    // Choose Folder on a full disk: the save rejects, and the click seemed to do nothing (audit 3.1.347 GAP-24)
+    const F = boot();
+    F.c.MephistoTbStore = {permission: async () => 'missing', getHandle: async () => null, saveHandle: async () => { throw new Error('QuotaExceededError'); }};
+    F.win.showDirectoryPicker = async () => ({});
+    let escaped = null; const note = (e) => { escaped = String(e); };
+    process.on('unhandledRejection', note);
+    await F.c.__page.onInit(); await new Promise(r => setImmediate(r));
+    const line = F.P.byId.tb_path_status;
+    for (const f of F.P.byId.tb_choose.L.click) f({});
+    await new Promise(r => setTimeout(r, 5));
+    process.off('unhandledRejection', note);
+    same('SETTINGS-WIRE: a tablebase folder that cannot be saved is said in red', [escaped, /^MPH-T07: .*QuotaExceededError/.test(line.textContent), line.style.color], [null, true, 'var(--mp-bad)']);
     // the slider readouts bind_range_readouts keeps, and the Playstyle row an engine without scored lines hides
     const T = boot({threads: '"3"', memory: '"256"'});
     await T.c.__page.onInit();

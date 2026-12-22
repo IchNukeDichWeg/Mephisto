@@ -93,7 +93,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const pagePath = e.target.hash.substring(1);
         // the page already loading or shown: no hash change, so no leave hook would run first
         if (pagePath === loadingPath) return;
-        injectPage(pagePath);
+        openPage(pagePath);
     }
 
     function updateActiveTab(elem) {
@@ -158,7 +158,7 @@ document.addEventListener('DOMContentLoaded', function () {
             if (!KEEP_PAGES.includes(pagePath)) MephistoConfig.recovered.then(() => {
                 if (!isCurrent()) return;
                 applyTheme();
-                injectPage(pagePath);
+                openPage(pagePath);
             });
         } else if (noticeCode === 'MPH-S05') showNotice(null);
         pageModule.page?.onInit(isCurrent);
@@ -170,6 +170,24 @@ document.addEventListener('DOMContentLoaded', function () {
 
         paintRanges();
         setTimeout(paintRanges, 150); // some range values are set just after onInit
+    }
+
+    // Every load goes through here: a file that did not load (an update swapped the folder under an open tab)
+    // left a page without working controls and the reason only in the console.
+    function openPage(pagePath) {
+        const load = injectPage(pagePath), gen = navGen;   // its number: it runs to its first await at once
+        load.catch((e) => {
+            console.error('Mephisto: the page did not load:', e);
+            if (gen !== navGen) return;
+            loadingPath = null;   // so a click on its nav entry tries again
+            const p = document.createElement('p');
+            p.setAttribute('role', 'alert');
+            p.style.color = 'var(--mp-bad)';
+            p.dataset.i18n = 'nav.load_failed';
+            p.textContent = MephistoI18n.t('nav.load_failed',
+                'This page did not load. Reload the tab; if that does not help, reload Mephisto in chrome://extensions.');
+            contentElem.replaceChildren(p);
+        });
     }
 
     function paintRange(r) {
@@ -202,10 +220,10 @@ document.addEventListener('DOMContentLoaded', function () {
 
     window.addEventListener('hashchange', () => {
         const pagePath = location.hash.substring(1) || DEFAULT_PAGE;
-        if (pagePath !== loadingPath) injectPage(pagePath);
+        if (pagePath !== loadingPath) openPage(pagePath);
     });
 
-    injectPage(location.hash.substring(1) || DEFAULT_PAGE);
+    openPage(location.hash.substring(1) || DEFAULT_PAGE);
 
     // the panel's "click to install" with this page open: the tab that becomes visible (now or within
     // 3 s) goes to Settings > General, which takes the update flag. Not from KEEP_PAGES; the worker opens
@@ -213,7 +231,7 @@ document.addEventListener('DOMContentLoaded', function () {
     chrome.storage.onChanged.addListener((ch, area) => {
         if (area !== 'local' || !(ch.mephisto_autostart_update?.newValue || ch.mephisto_focus_updates?.newValue)) return;
         if (KEEP_PAGES.includes(loadingPath)) return;
-        const go = () => injectPage(DEFAULT_PAGE);
+        const go = () => openPage(DEFAULT_PAGE);
         if (document.visibilityState === 'visible') return go();
         const seen = () => {
             if (document.visibilityState !== 'visible') return;

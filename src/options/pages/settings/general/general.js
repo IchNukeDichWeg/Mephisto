@@ -766,7 +766,11 @@ class GeneralSettings extends SettingsPage {
             let handle = null;
             try { handle = await window.showDirectoryPicker({mode: 'read'}); } catch (e) { /* cancelled */ }
             if (!handle) return;
-            await self.MephistoTbStore.saveHandle(handle);
+            // a full disk refuses it, and the click seemed to do nothing
+            try { await self.MephistoTbStore.saveHandle(handle); } catch (e) {
+                say(MephistoI18n.errText('MPH-T07', {detail: String(e?.message || e)}), true);
+                return;
+            }
             await changed();
         });
         $('tb_allow')?.addEventListener('click', async () => {

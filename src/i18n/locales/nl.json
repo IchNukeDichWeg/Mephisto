@@ -593,6 +593,7 @@
   "set.arrow_color_bad": "Geen kleur die de pijlen kunnen gebruiken. Typ # en zes hexadecimale cijfers, zoals #1e90ff, of laat het leeg voor de standaardkleur.",
   "set.tip.arrow_palette": "Welke kleuren de pijlen dragen. Standaard is de meegeleverde set. Geschikt voor kleurenblinden is het Okabe-Ito-palet, gekozen om bij de gangbare vormen van kleurenblindheid te onderscheiden te blijven; de meegeleverde kleuren scheiden lijnen met rood tegen groen, precies het paar dat samenvalt. Aangepast laat je de kleur van elke pijlfamilie kiezen, en je keuzes blijven bewaard als je naar een ander palet en terug wisselt.",
   "nav.analysis": "Analyse",
+  "nav.load_failed": "Deze pagina is niet geladen. Laad het tabblad opnieuw; helpt dat niet, laad Mephisto dan opnieuw in chrome://extensions.",
   "an.board": "Bord",
   "an.pgn": "PGN of FEN",
   "an.load_btn": "Laden",
