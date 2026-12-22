@@ -1043,6 +1043,27 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('GENERAL-2: a double-click downloads the set once (12 fetches for 12 files) and ends "Done."', e.st.fetches === 12 && /^Done\. 12 downloaded/.test(last(e)), [e.st.fetches, last(e)]);
     }
 })();
+// ---- the six-man download says, before it starts, that the browser cannot read that set ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const body = ['TB_BASE', 'TB_DIRS', 'tbChosenDirs', 'groupDigits', 'fmtNum', 'tbParseIndex', 'tbBtn', 'downloadTablebases'].map(n => declSrc(gj, n)).join('\n');
+    const asked = async (men, kind) => {
+        const said = [], els = {tb_download_men: {value: men}, tb_download_kind: {value: kind}, tb_download: {}};
+        const t = (k, d, v) => `[${k}] ` + d.replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? String(v[x]) : m));
+        const ctx = {$: (id) => els[id], AbortController, console: {warn() {}, log() {}}, chrome: {permissions: {request: async () => true}},
+            confirm: (q) => { said.push(q); return false; }, tbDownload: {run: null},
+            self: {MephistoTbStore: {getHandle: async () => ({requestPermission: async () => 'granted'})}},
+            fetch: async () => ({ok: true, text: async () => '<a href="KQvK.rtbw">KQvK.rtbw</a>   07-Dec-2013 02:14   20000000000'}),
+            MephistoI18n: {t, errText: (c) => c, num: (x, d = 0) => x.toFixed(d)}};
+        await new Function(...Object.keys(ctx), body + '\nreturn downloadTablebases(() => {}, () => {});')(...Object.values(ctx));
+        return said;
+    };
+    const six = await asked('6', 'wdl'), both = await asked('both', 'dtz'), small = await asked('345', 'both');
+    const note = (q) => q.length === 1 && q[0].startsWith('[set.tb_big_online] ') && q[0].includes('[set.tb_confirm_big] ');
+    ok('TB-SIX: the question before a download with six-man tables starts with the browser\'s limit', note(six) && note(both), [six, both]);
+    ok('TB-SIX: ...a 3-4-5 download asks about the size alone', small.length === 1 && small[0].startsWith('[set.tb_confirm_big] '), small);
+})();
 // ---- audit 3.1.331 GENERAL-3: a tablebase download that runs out of space ends on MPH-T06, not a plain "Stopped." ----
 (async () => {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };

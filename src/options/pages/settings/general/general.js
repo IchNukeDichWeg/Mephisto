@@ -311,7 +311,11 @@ async function downloadTablebases(say, notifyWorker) {
         }
         // the whole set's real size, an upper bound (complete files are skipped later)
         const wantGb = wanted.reduce((a, f) => a + f.size, 0) / 1e9;
-        if (!run.stop && wantGb > 10 && !confirm(t('set.tb_confirm_big', '{dirs}: {files} files, about {gb} GB in all (files already complete are skipped). Continue?',
+        // said before the hours of download: only a native host reads a six-man set (TB_JS_MAX_MEN)
+        const bigNote = dirs.some(d => d.startsWith('6-'))
+            ? t('set.tb_big_online', '6- and 7-man tables are too large to read in the browser: those positions use the native host path below, or the online lookup.') + '\n\n'
+            : '';
+        if (!run.stop && wantGb > 10 && !confirm(bigNote + t('set.tb_confirm_big', '{dirs}: {files} files, about {gb} GB in all (files already complete are skipped). Continue?',
                                                    {dirs: dirs.join(', '), files: fmtNum(wanted.length), gb: fmtNum(wantGb)}))) {
             say(t('set.tb_cancelled', 'Cancelled: the set is about {gb} GB in all.', {gb: fmtNum(wantGb)}));
             return;
