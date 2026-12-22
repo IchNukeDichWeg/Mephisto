@@ -3456,6 +3456,11 @@ const wireDownload = (id, say, load, sync) => $(id)?.addEventListener('click', a
 // Run on the classifier's row: chess.com's classifier on this machine, its positions searched by their
 // Stockfish when it is downloaded, else by ours at their settings
 async function runEeReview(eeSync, charmSync) {
+    // on whichever visit of the page is open; restoreReport turns Analyse all off for a run it finds going
+    const idleButtons = () => {
+        for (const id of ['rv_ee_run', 'rv_run', 'rv_run_all']) if ($(id)) $(id).disabled = false;
+        if ($('rv_stop')) $('rv_stop').disabled = true;
+    };
     if (running) return;
     if (ccrInFlight) return eeSay(tr('rv.ccr_wait', 'A chess.com review is still on its way. Wait for its answer first.'), true);
     if (!games.length) return eeSay(tr('rv.paste_pgn', 'Paste a PGN first.'), true);
@@ -3463,13 +3468,14 @@ async function runEeReview(eeSync, charmSync) {
     // click (or Analyse game) in that window passed the `running` check and started a second run.
     running = true; cancel = false;
     $('rv_ee_run').disabled = true; $('rv_run').disabled = true;
+    // Read before the wait too: the page can be left during it, and the run goes on without its elements.
+    runInputText = $('rv_pgn')?.value || ''; runInputPick = $('rv_game_select')?.value || '0';
     let assets = null;
     try { assets = await eeCached(); } finally {
-        if (!assets) { running = false; $('rv_ee_run').disabled = false; if ($('rv_run')) $('rv_run').disabled = false; }
+        if (!assets) { running = false; idleButtons(); }
     }
     if (!assets) { eeSay(tr('rv.ee_need_engine', 'Download the engine first.'), true); return eeSync(); }
-    runInputText = $('rv_pgn')?.value || ''; runInputPick = $('rv_game_select')?.value || '0';
-    $('rv_stop').disabled = false;
+    if ($('rv_stop')) $('rv_stop').disabled = false;
     let rig = null;
     try {
         const game = selectedGame();
@@ -3539,9 +3545,7 @@ async function runEeReview(eeSync, charmSync) {
         disposeRig(rig);
         running = false; cancel = false;
         settleStopNote();
-        if ($('rv_ee_run')) $('rv_ee_run').disabled = false;
-        if ($('rv_run')) $('rv_run').disabled = false;
-        if ($('rv_stop')) $('rv_stop').disabled = true;
+        idleButtons();
     }
 }
 

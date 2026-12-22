@@ -6204,7 +6204,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         let reads = 0, searches = 0, assets = {bytes: 1};
         const pending = [], release = () => pending.splice(0).forEach(res => res(assets));   // every read in flight
         const e = vm.createContext({console: {warn() {}}, JSON, Math, String, Promise, Error,
-            $: (id) => (dom[id] = dom[id] || Object.assign(el(), {addEventListener(ev, f) { this.click = f; }})),
+            away: false, $: (id) => e.away ? null : (dom[id] = dom[id] || Object.assign(el(), {addEventListener(ev, f) { this.click = f; }})),
             progress() {}, renderReport() {}, renderBatch() {}, games: [{tags: {}}], gameText: () => '', selectedGame: () => ({tags: {}}),
             eeCached: () => { reads++; return new Promise(res => pending.push(res)); },
             eeSync() {}, charmSync() {}, eeRow: {sync() {}}, charmRow: {sync() {}}, eeTier: () => ({movetime: 1000, build: 'sf16', label: 'Card'}), SF16_BUILD: 'sf16',
@@ -6222,6 +6222,19 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const none = dom.rv_ee_run.click(); release(); await none;
         ok('REVIEW2-RARE-2: ...and with no engine downloaded the claim is given back',
            vm.runInContext('running', e) === false && dom.rv_run.disabled === false, {running: vm.runInContext('running', e), run: dom.rv_run.disabled});
+        // audit 3.1.347 BUG-22: the page is left during that read; it threw and `running` stayed true until a reload
+        for (const [what, have] of [['the run goes on without the page', {bytes: 1}], ['with no engine it gives the claim back', null]]) {
+            assets = have; searches = 0; e.away = false; dom.rv_pgn = Object.assign(el(), {value: '1. e4 e5'});
+            const left = dom.rv_ee_run.click(); e.away = true; release();
+            const threw = await left.then(() => null, x => x.message);
+            ok(`BUG-22 (3.1.347): Game Review left during the engine read: ${what}`, threw === null && vm.runInContext('running', e) === false
+               && searches === (have ? 1 : 0) && vm.runInContext('runInputText', e) === '1. e4 e5', [threw, vm.runInContext('running', e), searches, vm.runInContext('runInputText', e)]);
+            // ...and opened again before it ends: restoreReport (the real rule) turned these three off or on for the run
+            e.away = false; for (const id of ['rv_run', 'rv_run_all', 'rv_stop']) e.$(id).disabled = id !== 'rv_stop';
+            const again = dom.rv_ee_run.click(); release(); await again;
+            ok(`BUG-22 (3.1.347): ...and on a page opened again (${have ? 'run' : 'no engine'}) Analyse game, Analyse all and Run are back, Stop is off`,
+               !dom.rv_run.disabled && !dom.rv_run_all.disabled && !dom.rv_ee_run.disabled && dom.rv_stop.disabled === true, ['rv_run', 'rv_run_all', 'rv_ee_run', 'rv_stop'].map(id => dom[id].disabled));
+        }
     } catch (err) { fails++; console.log('FAIL REVIEW2-RARE-2 threw: ' + (err && err.stack || err)); }
 })();
 // ---- audit 3.1.343 REVIEW2-RARE-4: an engine run and a chess.com review never overwrite each other's report ----
