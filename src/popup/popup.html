@@ -215,7 +215,7 @@
     <div class="qs-row qs-toggle">
         <input id="qs_livestats" type="checkbox" class="qs-cb">
         <label for="qs_livestats" data-i18n="panel.live_stats" data-i18n-tip="panel.tip.live_stats" class="qs-label tooltipped" data-position="left"
-              data-tooltip="Live game grades on a strip under the eval history: a running accuracy for both sides, and each notable move named with the classifier's own verdict -- Brilliant, Miss, Blunder and the rest, worst first, in the verdict's colour. The same classifier Game Review uses, so the strip and the review afterwards agree.">Live Stats</label>
+              data-tooltip="Live game grades on a strip under the eval history: a running accuracy for both sides, and each notable move named with the classifier's own verdict, worst first, in the verdict's colour.">Live Stats</label>
     </div>
 </div>
 </div>
@@ -346,7 +346,7 @@
     </div>
 <div class="qs-row qs-nums">
         <select id="qs_search_mode" class="browser-default qs-label qs-inline-select tooltipped"
-                data-position="left" data-i18n-tip="panel.tip.search_budget" data-tooltip="How the search is budgeted. Time is what the clock allows; a Depth is reproducible -- the same depth is the same answer on any machine, where a millisecond budget is a different search on every one. Each keeps its own number.">
+                data-position="left" data-i18n-tip="panel.tip.search_budget" data-tooltip="How the search is budgeted. Time is what the clock allows; a Depth is reproducible -- the same depth is the same answer on any machine. Each keeps its own number.">
             <option value="time" data-i18n="set.search_time_ms">Search Time (ms)</option>
             <option value="depth" data-i18n="set.search_depth">Search Depth</option>
         </select>
@@ -373,7 +373,7 @@
     </div>
     <div class="qs-row" id="qs_tb_show_row">
         <span id="qs_tb_show_lbl" data-i18n="set.tb_show" data-i18n-tip="set.tip.tb_show" class="qs-label tooltipped" data-position="left"
-              data-tooltip="At 7 pieces or fewer the engine and the tablebase both answer, and they answer different kinds of question - one searches, the other knows. This is who gets the screen. Both draws the tablebase move in its own amber arrow beside the engine's numbered lines and prints both readings on the evaluation line. Tablebase only leaves the solved move alone on the board. Engine only keeps the arrows and the score the engine's. It changes the DISPLAY only: the tablebase move is proved and the engine's is not, so it is still the move that gets played, and the readout still names it.">Tablebase Display</span>
+              data-tooltip="At 7 pieces or fewer the engine and the tablebase both answer, and they answer different kinds of question - one searches, the other knows. This is who gets the screen. BOTH draws the tablebase move as its own amber arrow beside the engine's numbered lines and prints both readings on the evaluation line. TABLEBASE ONLY leaves the solved move alone on the board. ENGINE ONLY keeps the arrows and the score the engine's. Display only: the tablebase move is proved and the engine's is not, so it is still the move that gets played, and the readout still names it.">Tablebase Display</span>
         <select id="qs_tb_show" aria-labelledby="qs_tb_show_lbl" class="browser-default">
             <option data-i18n="set.tb_show_both" value="both">Both</option>
             <option data-i18n="set.tb_show_tb" value="tablebase">Tablebase only</option>

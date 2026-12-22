@@ -459,7 +459,7 @@ function read_config() {
         })),
         // forced premove chain depth (1 = single premoves); certification depth is PREMOVE_CERT_DEPTH
         premove_plies: bounded('premove_plies', 1, 5, 2),
-        // percentage 1..100; values <= 1 are the old 0..1 fraction (exactly 1 stays full opacity), see read_arrow_opacity
+        // percentage 1..100; values under 1 are the old 0..1 fraction (1 is 1%), see read_arrow_opacity
         arrow_opacity: read_arrow_opacity(),
         live_classify_which: (() => {
             try {
@@ -514,7 +514,7 @@ function read_config() {
             // the HUMAN's likely reply beside the engine's (Maia, standard chess only)
             'threat_human',
             'safety_net', 'bot_tricks', 'simon_says_mode', 'premove',
-            // Pondering: full-thread search on the opponent's turn; off, that search is capped to 1 thread
+            // Pondering: full-thread search on the opponent's turn; off, that search gets at most 2 threads
             'ponder',
             'tablebase',
             'refute',           // draw the punishing line after a bad move

@@ -2401,6 +2401,26 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('POPUP1-1 (3.1.333): panel.tip.move_time names the mouse and the think pause, not a search inside the time',
        /mouse/.test(en['panel.tip.move_time']) && /Simulated Think Time/.test(en['panel.tip.move_time']) && !/search happens inside/.test(en['panel.tip.move_time']));
     ok('POPUP1-1 (3.1.333): the popup.html fallback matches en.json', html.includes('data-tooltip="' + en['panel.tip.move_time'] + '">Move Time')); }
+// ---- every page's English fallback is the en.json text: one that is edited alone shows old facts when no locale loads ----
+{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
+    const CHARS = {quot: '"', '#39': "'", lt: '<', gt: '>', nbsp: '\u00a0', times: '\u00d7', lsaquo: '\u2039', rsaquo: '\u203a', hellip: '\u2026', minus: '\u2212', amp: '&'};
+    const plain = (s) => s.replace(/&(#?\w+);/g, (m, x) => CHARS[x] ?? m).replace(/\s+/g, ' ').trim();
+    const walk = (d) => fs.readdirSync(d, {withFileTypes: true}).flatMap(e => e.isDirectory() ? walk(d + '/' + e.name) : /\.html$/.test(e.name) ? [d + '/' + e.name] : []);
+    const ATTRS = {'data-i18n-tip': 'data-tooltip', 'data-i18n-title': 'title', 'data-i18n-ph': 'placeholder', 'data-i18n-aria': 'aria-label'};
+    const off = [];
+    let seen = 0;
+    for (const file of walk(ROOT + '/src')) {
+        const html = fs.readFileSync(file, 'utf8');
+        for (const m of html.matchAll(/<[a-z][a-z0-9]*\b(?:[^>"]|"[^"]*")*>/gi)) {
+            const attr = (n) => (new RegExp('\\s' + n + '="([^"]*)"').exec(m[0]) || [])[1];
+            const check = (key, text) => { if (key) { seen++; if (plain(text ?? '') !== plain(en[key] ?? '')) off.push([file.slice(file.lastIndexOf('/') + 1), key]); } };
+            for (const [k, v] of Object.entries(ATTRS)) check(attr(k), attr(v));
+            check(attr('data-i18n'), /^[^<]*/.exec(html.slice(m.index + m[0].length))[0]);
+        }
+    }
+    ok('HTML-ENGLISH: every translated label and tooltip in the html says what en.json says', seen > 800 && off.length === 0, [seen, off]);
+}
 // ---- audit 3.1.333 CONFIGSTORE-1: every hotkey label has a hk.<action> key, and the readers use it ----
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const cs = fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8');

@@ -400,7 +400,7 @@
                 <div class="set-row">
                     <div class="set-lbl">
                         <span data-i18n-tip="set.tip.live_stats" class="tooltipped" data-position="right"
-                              data-tooltip="Accuracy as it happens, on a strip under the eval history: a running accuracy for both sides and the tally of best moves, inaccuracies, mistakes and blunders. Judged by the same win% bands Game Review uses."><span data-i18n="set.live_stats">Live Stats</span></span>
+                              data-tooltip="Live game grades on a strip under the eval history: a running accuracy for both sides, and each notable move named with the classifier's own verdict -- Brilliant, Miss, Blunder and the rest, worst first, in the verdict's colour. The same classifier Game Review uses, so the strip and the review afterwards agree."><span data-i18n="set.live_stats">Live Stats</span></span>
                     </div>
                     <div class="set-ctl">
                         <input id="live_stats_checkbox" type="checkbox" class="set-cb">
@@ -631,7 +631,7 @@
                 <div class="set-row" id="arrow_eval_side_row">
                     <div class="set-lbl">
                         <span data-i18n-tip="set.tip.arrow_eval_side" class="tooltipped" data-position="right"
-                              data-tooltip="Whose side the numbers on arrows are written from, for the engine&#39;s arrows (panel and Help Mode) and the ones you draw alike. White: + is good for White, like the panel score. Your side: + is good for you (on an analysis board, the side at the bottom). Side to move: + is good for whoever plays the arrow&#39;s move. A mate reads #3 for the side it favours and #-3 against it."><span data-i18n="set.arrow_eval_side">Arrow Evals From</span></span>
+                              data-tooltip="Whose side the numbers on arrows are written from, for the engine's arrows (panel and Help Mode) and the ones you draw alike. White: + is good for White, like the panel score. Your side: + is good for you (on an analysis board, the side at the bottom). Side to move: + is good for whoever plays the arrow's move. A mate reads #3 when it is for that side and #-3 when it is against it."><span data-i18n="set.arrow_eval_side">Arrow Evals From</span></span>
                     </div>
                     <div class="set-ctl">
                         <select name="arrow_eval_side" id="arrow_eval_side_select">
@@ -729,7 +729,7 @@
                 </div>
 
                 <div class="set-row" id="bot_trick_game_row">
-                    <div class="set-lbl"><span data-i18n-tip="set.tip.bot_trick_game" class="tooltipped" data-position="right" data-tooltip="Which game to hand the bot. Every line here ends the game -- a checkmate, or a draw the client claims itself -- because a game that ended in resignation would stop with the bot still to move and it would then answer for real. Auto picks one that wins for whichever colour you were dealt. The panel's own dropdown sets the same thing."><span data-i18n="set.bot_trick_game">Bot Game</span></span></div>
+                    <div class="set-lbl"><span data-i18n-tip="set.tip.bot_trick_game" class="tooltipped" data-position="right" data-tooltip="Which game to hand the bot. Every line here ends the game - a checkmate, or a draw the client claims itself - because a game that ended in resignation would stop with the bot still to move and it would then answer for real. Auto picks one that wins for whichever colour you were dealt. The panel's own dropdown sets the same thing."><span data-i18n="set.bot_trick_game">Bot Game</span></span></div>
                     <div class="set-ctl">
                         <select name="bot_trick_game" id="bot_trick_game_select"></select>
                     </div>
@@ -975,7 +975,7 @@
                     </div>
                     <div class="set-ctl">
                         <select name="playstyle" id="playstyle_select">
-                            <option data-i18n="set.style_balanced" value="balanced">Balanced</option>
+                            <option data-i18n="set.style_balanced" value="balanced">Balanced (engine's pick)</option>
                             <option data-i18n="set.style_attacking" value="attacking">Attacking</option>
                             <option data-i18n="set.style_quiet" value="quiet">Quiet</option>
                             <option data-i18n="set.style_greedy" value="greedy">Greedy</option>
@@ -1270,8 +1270,8 @@
                         </span>
                     </div>
                     <div class="set-ctl">
-                        <input id="puzzle_capture_checkbox" type="checkbox" hidden title="Read Solutions From The Page" data-i18n-title="set.puzzle_capture">
-                        <input id="puzzle_capture_cdp_checkbox" type="checkbox" hidden title="Use The Debugger To Catch Solutions" data-i18n-title="set.puzzle_capture_cdp">
+                        <input id="puzzle_capture_checkbox" type="checkbox" hidden title="Read solutions from the page" data-i18n-title="set.puzzle_capture">
+                        <input id="puzzle_capture_cdp_checkbox" type="checkbox" hidden title="Use the debugger to catch solutions" data-i18n-title="set.puzzle_capture_cdp">
                         <select id="puzzle_source_view">
                             <option value="off" data-i18n="set.puzzle_source.off">Engine and database</option>
                             <option value="page" data-i18n="set.puzzle_source.page">Read from the page</option>

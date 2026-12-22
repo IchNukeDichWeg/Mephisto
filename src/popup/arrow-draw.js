@@ -5,7 +5,7 @@ self.MephistoParts.arrowDraw = function (popup) {
 
 const {our_side, pawns_text, IS_CONTENT_SCRIPT, arrow_badge_ink} = popup;
 
-// See the config note: values <= 1 are the pre-3.1.229 fraction, everything else is a percentage.
+// See the config note: values under 1 are the pre-3.1.229 fraction, everything else is a percentage.
 function read_arrow_opacity() {
     const raw = JSON.parse(MephistoConfig.get('arrow_opacity'));
     if (!Number.isFinite(raw) || raw <= 0) return 75;
