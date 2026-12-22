@@ -361,8 +361,8 @@ Humanize makes the engine play like a person at a chosen rating instead of alway
   **Target accuracy** or a **Custom mix**.
 - **Custom mix** - seven shares set how often it plays the top move, a 2nd/3rd/4th line, an inaccuracy, a mistake or a
   blunder, with per-category centipawn thresholds and a live [Lichess accuracy](https://lichess.org/page/accuracy)
-  estimate. The defaults 110 / 230 / 377cp are win% drops of 10, 20 and 30 from an equal position. Nothing past the blunder threshold is played, and
-  blunders never fire in a decided game.
+  estimate. The defaults 110 / 230 / 377cp are win% drops of 10, 20 and 30 from an equal position. Nothing past the
+  blunder threshold is played, and blunders never fire in a decided game.
 - **Play like rating** - the one rating used by Maia and by the options below.
 - **Like your rating** - replaces the move mix with what players of that rating actually do, drawn from their measured
   spread.
@@ -602,8 +602,10 @@ Português, Italiano, Nederlands, Polski, Türkçe, Русский, 中文, ह�
 
 This is deliberately **not** Chrome's `chrome.i18n`, which follows the browser's UI locale with no way to override it.
 There is one flat JSON per language under `src/i18n/locales/`, with English underneath as the fallback. Every string on
-the panel and settings pages is translated, long tooltips included; a few status lines on the Game Review page are still
-English. Engine names, themes and chess notation are left alone on purpose.
+the panel and settings pages is translated, long tooltips included. On the Game Review page, some parts of the report are
+still English in every language: most of the text under the fair-play indicators, the strength estimate, the clock
+section and the batch tables, and the errors when a game cannot be imported. Engine names, themes and chess notation
+are left alone on purpose.
 
 ---
 
