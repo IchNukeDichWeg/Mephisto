@@ -170,6 +170,27 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc, clickWiring, panelSource} = requi
             if (got === want) console.log('ok   forced: ' + name);
             else { fails++; console.log(`FAIL forced: ${name} (got ${got}, want ${want})`); }
         }
+        // Black's moves: 1. f3 e5 2. g4 Qh4#, the lines White-relative as every engine answers them. Every
+        // game above has White to move, where a lost sign does not show; for Black it makes a good move a blunder.
+        const L = (cp, uci) => ({cp, mate: null, pv: [uci]});
+        actx.foolLines = [[L(20, 'e2e4'), L(15, 'd2d4')], [L(-60, 'e7e5'), L(-20, 'd7d5'), L(-10, 'g8f6')],
+                          [L(-45, 'g1h3'), L(-90, 'd2d3')], [L(-99999, 'd8h4'), L(-150, 'd7d5')], []];
+        const fool = vm.runInContext(`(() => {
+            const b = new Chess('chess'), at = (i) => ({fen: b.fen(), turn: b.turn(), lines: foolLines[i], depth: 10});
+            const positions = [at(0)], moves = [];
+            ['f2f3', 'e7e5', 'g2g4', 'd8h4'].forEach((uci, i) => {
+                moves.push({uci, color: b.turn(), ply: i, san: b.move({from: uci.slice(0, 2), to: uci.slice(2, 4)}).san});
+                positions.push(at(i + 1));
+            });
+            positions[4].over = 'mate';
+            return assemble({tags: {}}, positions, moves, {plies: 0}, {variant: 'chess', multipv: 3});
+        })()`, actx);
+        const [, e5, g4, qh4] = fool.moves;
+        eq('assemble: BLACK: evals, loss and engine rank of 1...e5 are Black\'s own', [e5.evalBefore, e5.evalAfter, e5.cpLoss, e5.rank], [60, 45, 15, 1]);
+        eq('assemble: BLACK: ...its win % is over 50, and the second choice lies between level and the best',
+            [e5.winBefore > 50, e5.secondWin > 50, e5.secondWin < e5.winBefore], [true, true, true]);
+        eq('assemble: BLACK: the mating move is graded a good one, White\'s 2. g4 before it is the blunder', [qh4.klass, qh4.evalAfter, g4.klass], ['best', 100000, 'blunder']);
+        eq('assemble: BLACK: the last point of the graph is won for Black', fool.positions[4].lines[0].cp, -100000);
     }
 }
 
@@ -2240,6 +2261,17 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('a failed band start still costs only the estimate', r === null, r);
         ok('...and the band engine it made is disposed', made.length === 1 && made[0].disposed === 1,
            made.map(e => [e.id, e.disposed]));
+        // A net with a dial is set to each band, both players' ratings, before that band's moves are asked: without
+        // it every band is the same model and "plays like" compares it with itself.
+        const dial = {}, seen = [];
+        const human = {send(line) { const m = /^setoption name (\w+) value (\d+)$/.exec(line); if (m) dial[m[1]] = +m[2]; },
+            analyse: async () => { seen.push(`${dial.SelfElo}/${dial.OppoElo}/${dial.MultiPV}`); return {lines: [{pv: ['e2e4'], prob: 0.5}]}; }};
+        c.ratingSteps = () => [1100, 1500, 1900]; c.strengthForSide = () => null;
+        await c.strengthPass(positions, moves, {plan() {}, tick() {}}, {opts: {variant: 'chess', humanKind: 'maia3', humanLevel: 1700, strength: true}, human});
+        ok('SWEEP-DIAL: each band asks all ten moves at its own rating for both players, with every legal move listed',
+           seen.join() === [1100, 1500, 1900].flatMap(b => Array(10).fill(`${b}/${b}/64`)).join(), seen);
+        ok('SWEEP-DIAL: ...and the engine goes back at the rating and width of the human pass',
+           dial.SelfElo === 1700 && dial.OppoElo === 1700 && dial.MultiPV === 5, dial);
     })().catch(e => { fails++; console.log('FAIL REVIEW-2 check threw: ' + e); });
 }
 // audit 3.1.332 REVIEWCORE-1: black's move number written with the Unicode ellipsis ("1… e5",
@@ -3921,12 +3953,29 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('G6: engines: toResult orders by multipv and stores white-relative cp, mate, pv and depth',
        res.lines.length === 2 && res.lines[0].cp === -30 && res.lines[0].mate === null && res.lines[0].pv.join() === 'e2e4,e7e5'
        && res.lines[1].mate === -3 && res.lines[1].cp === Core.toWhiteCp(undefined, -3, 'b') && res.depth === 10 && res.nodes === 1500, res.lines);
+    const acc2 = {slots: new Map(), depth: 0, nodes: 0};   // the second line is heard first, then both deepen
+    for (const l of ['depth 10 multipv 2 score cp 5 pv d2d4', 'depth 10 multipv 1 score cp 30 pv e2e4', 'depth 11 multipv 1 score cp 41 pv c2c4', 'depth 11 multipv 2 score cp 9 pv e2e4'])
+        d.absorb(acc2, 'info ' + l);
+    ok('G6: engines: a deeper line replaces the slot\'s older one, and the lines come out best first whatever order they were heard in',
+       JSON.stringify(d.toResult(acc2.slots, 'w', 11, 0).lines.map(l => [l.pv[0], l.cp, l.depth])) === '[["c2c4",41,11],["e2e4",9,11]]', d.toResult(acc2.slots, 'w', 11, 0).lines);
     const N = new E.NativeEngine('sf-native', {});
     const l1 = N.toLine({mate: 3, pv: ['e2e4'], depth: 5}, 'w'), l2 = N.toLine({mate: -2, pv: ['a2a3']}, 'w'),
           l3 = N.toLine({score: 25, wdl: [100, 200, 700], pv: ['d2d4'], depth: 9}, 'b'), l4 = N.toLine({pv: []}, 'w');
     ok('G6: engines: NativeEngine.toLine: mate scores at MATE_CP minus the distance, wdl folded to side to move, missing fields default',
        l1.cp === Core.MATE_CP - 3 && l2.cp === -(Core.MATE_CP - 2) && l2.depth === 0 && l3.cp === 25 && l3.wdl.join() === '700,200,100'
        && l4.cp === 0 && l4.wdl === null && l4.mate === null && N.toLine({wdl: [1, 2, 3]}, 'w').wdl.join() === '1,2,3');
+    // the request of one position: a dropped depth sends every position to the ten-minute cap
+    c.setTimeout = () => 0;   // the request's backstop, not wanted here
+    const wire = (opts) => {
+        const e = new E.NativeEngine('sf-native', opts), sent = [];
+        e.port = {postMessage: (m) => sent.push(m), disconnect() {}};
+        e.analyse('8/8/8/8/8/8/8/K6k w - - 0 1', 'w').catch(() => {});
+        e.dispose();
+        return sent.map(m => [m.cmd, m.depth ?? null, m.time]);
+    };
+    ok('G6: engines: a native search at a depth budget is asked for that depth, with the ten minutes only as a cap; a time budget sends its time',
+       JSON.stringify([wire({limitKind: 'depth', limitValue: 14}), wire({limitKind: 'time', limitValue: 700})])
+       === JSON.stringify([[['analyse', 14, E.NATIVE_DEPTH_CAP_MS]], [['analyse', null, 700]]]), wire({limitKind: 'depth', limitValue: 14}));
     const fb = E.makeEngine('no-such-engine', {}), nat = E.makeEngine('sf-native', {}), hum = E.makeEngine('maia2', {});
     ok('G6: engines: makeEngine: an unknown id falls back to Stockfish 19 Small (with a warning), a native id is a NativeEngine, a human net a WasmEngine',
        fb instanceof E.WasmEngine && fb.name === 'stockfish-19-small-nnue' && warned.length === 1 && nat instanceof E.NativeEngine
