@@ -1844,8 +1844,7 @@ async function cdpClick(tabId, x, y, travelMs = 0, through = null) {
   await cdpDispatch(target, {...press, type: 'mouseReleased'});
 }
 
-// Press at the origin, travel with the button DOWN, release at the destination: chess.com's variants
-// board takes a CAPTURE only as a drag.
+// Press at the origin, travel with the button DOWN, release at the destination.
 async function cdpDrag(tabId, x1, y1, x2, y2, travelMs = 0, through = null) {
   if (!tabId) throw new Error('no tabId');
   cdpInputTabs.add(tabId);

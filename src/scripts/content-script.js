@@ -6050,9 +6050,10 @@ function simulateMove(move, deselect, think = null, sessionGen = undefined, dire
         }
         // Two clicks, piece then target, each a real cursor path: the wall clock IS approachMs +
         // travelMs (the caller splits move_time 25% / 75%). Or a DRAG: opt-in (Drag Pieces, off by
-        // default), but forced on chess.com's variants boards, which play a CAPTURE only when the piece
-        // is carried onto its target. A drag never snaps (user call 09.08.2026): below DRAG_MIN_MS
-        // the opt-in toggle falls back to clicks, and a forced drag is floored to DRAG_MIN_MS.
+        // default). A drag never snaps (user call 09.08.2026): below DRAG_MIN_MS the opt-in toggle falls
+        // back to clicks, and a forced drag is floored to DRAG_MIN_MS. chess.com's variants boards were
+        // forced too, for captures; their page now plays every move by two clicks (22.12.2026, on its own
+        // board code: quiet moves, captures, castling, promotions, premoves onto an own piece).
         const started = Date.now();
         if (isDrop) {
             // measured now, like the board: the pocket sits beside it and moves with it
@@ -6074,7 +6075,7 @@ function simulateMove(move, deselect, think = null, sessionGen = undefined, dire
         // Gated on the SETTING: a randomized total would flip drags and clicks move by move, and the
         // clock-paced config.move_time turned a game to clicks as the clock ran down. ChessBase must
         // drag too (singleClickDisabled: two clicks select and do nothing), per cbGeometry().dragOnly.
-        const mustDrag = isChesscomVariants() || (site === 'chessbase' && !!cbGeometry()?.dragOnly);
+        const mustDrag = site === 'chessbase' && !!cbGeometry()?.dragOnly;
         if (mustDrag || (config.drag_moves && (config.move_time_setting ?? config.move_time) >= DRAG_MIN_MS)) {
             // floored for the toggle too: the clock can pace this move under DRAG_MIN_MS
             const dragMs = Math.max(approachMs + travelMs, DRAG_MIN_MS);
@@ -6323,7 +6324,7 @@ const CURSOR_PATH_MIN_MS = 200;
 const cursorPathFor = (total, slice) =>
     (Number.isFinite(total) && total < CURSOR_PATH_MIN_MS) ? CURSOR_SNAP_MS : slice;
 // A drag below this is not played as a drag (user call 09.08.2026): an optional toggle falls back to
-// clicks, a forced drag (chess.com variants) is floored, since a snapped drag dropped captures silently.
+// clicks, a forced drag (a drag-only ChessBase board) is floored: a snapped drag dropped captures silently.
 const DRAG_MIN_MS = 250;
 // The promotion picker click always gets a real path and at least this long, over Move Time if need
 // be (user call 09.08.2026); only the picker leg is floored.

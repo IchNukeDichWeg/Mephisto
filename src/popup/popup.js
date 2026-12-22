@@ -874,7 +874,7 @@ function on_panel_message(response, sender) {
             .then(id => id && chrome.runtime.sendMessage({cdpHover: true, tabId: id, legs: response.legs, rect: response.rect}))
             .catch(() => {});
     } else if (response.drag) {
-        // press-carry-release: chess.com's variants board only accepts a capture as a drag
+        // press-carry-release: Drag Pieces, a pocket drop, or a board that takes drags only
         return dispatch_drag_event(response.x1, response.y1, response.x2, response.y2,
                                    sender?.tab?.id, response.travelMs, response.backend, response.through);
     }
