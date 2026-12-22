@@ -60,6 +60,22 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
     ok('PUZZLEDB-2: with two king-side rooks the outermost (h1) is the castling rook', k.startsWith('8/3k4/8/8/8/8/5R2/5RK1 b'), k);
     ok('PUZZLEDB-2: the standard start position still offers both castles once cleared', JSON.stringify(castles('r3k2r/8/8/8/8/8/8/R3K2R w KQkq')) === '["O-O","O-O-O"]', castles('r3k2r/8/8/8/8/8/8/R3K2R w KQkq'));
 }
+// ---- Atomic: an explosion that takes a castling rook or the king takes the castling right with it ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const c = vm.createContext({}); c.self = c;
+    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    // ...Bxb2 blows up the a1 rook: O-O-O stayed legal, and listing the moves put the rook back on a1
+    const g = new c.Chess('atomic', 'rnbqk2r/pppp1ppp/4pn2/8/Q1P3P1/b4N2/PP1PPP1P/R3KB1R b KQkq - 0 4'), before = g.fen();
+    g.move('Bxb2');
+    const after = g.fen(), castles = g.moves().filter(m => m.startsWith('O-'));
+    ok('Atomic: with the a1 rook blown up White keeps only the king side, and O-O-O is not offered', after.endsWith(' w Kkq - 0 5') && castles.length === 0, [after, castles]);
+    ok('Atomic: ...listing the moves leaves the board as it was, and a take-back brings the right back', g.fen() === after && !!g.undo() && g.fen() === before, g.fen());
+    const k = new c.Chess('atomic', 'rnbqkbnr/pppp1ppp/8/6N1/8/8/PPPPPPPP/RNBQKB1R w KQkq - 0 4');
+    k.move('Nxf7');
+    let listed = null; try { listed = k.moves().filter(m => m.startsWith('O-')).length; } catch (e) { listed = e.message; }
+    ok('Atomic: with the king blown up the moves can still be listed, without a castling', listed === 0 && / b KQ - /.test(k.fen()), [listed, k.fen()]);
+}
 // ---- audit 3.1.331 PUZZLEDB-3: an import or Remove whose transaction aborts (disk full, forced close) rejects instead of hanging ----
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
