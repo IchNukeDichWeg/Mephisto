@@ -2747,6 +2747,16 @@ function chesscomGameOver() {
     return RESULT_IN_TEXT.test(knownMoveContainer()?.textContent || '');
 }
 
+// Has the game on this chess.com page ended? On the variants boards the modal and the move list say nothing
+// (the modal sits hidden in the page from the start). Their panel draws its replay controls and the final
+// standings only once the game is no longer live (read in chess.com's own code, 22.12.2026), whatever ended it:
+// a resignation, the clock, a draw, a mate.
+function ccGameEnded() {
+    if (!isChesscomVariants()) return chesscomGameOver();
+    return /\/game\/\d+/.test(location.pathname)
+        && !!document.querySelector('[class*="moves-controls-row"], [class*="gameover-standings"]');
+}
+
 // `moves`: the caller's own getMoveRecords() result, when it has one
 function scrapePositionFen(moves = getMoveRecords()) {
     let res = '';
@@ -3891,6 +3901,7 @@ function simulateMove4PC(move, think = null, sessionGen = undefined) {
                 if (held) {
                     bgLogAlways('4PC move held back after the think', {move, sq, held});
                     if (held === 'hidden') deferredWhileHidden = true;   // resumeIfDeferred re-issues it
+                    if (held === 'over') { sayGameOver(); recheckOverLater(); }
                     return false;
                 }
             }
@@ -5800,9 +5811,14 @@ function recheckOverLater(n = 0, key = lastPushKey) {
         overRecheckTimer = null;
         // a new position (the game went on, a new game) was pushed the normal way: nothing is owed
         if (moving || lastPushKey !== key) return;
-        if (!chesscomGameOver()) { repushAsResume(); return; }
+        if (!ccGameEnded()) { repushAsResume(); return; }
         if (n + 1 < OVER_RECHECKS) recheckOverLater(n + 1, key);
     }, OVER_RECHECK_MS);
+}
+
+// the panel would go on saying it plays now
+function sayGameOver() {
+    dropMove({key: 'panel.msg.variant_over', text: 'Game over'}, 'HELD: the game on this page is over');
 }
 
 // Asked again just before the clicks: Autoplay or the tab can change during a long think.
@@ -5810,8 +5826,8 @@ function moveHeldBack() {
     if (!config.autoplay && !pendingManual) return 'autoplay';
     if (!config.background_play && !tabActive()) return 'hidden';
     // a FINISHED chess.com game is review: Autoplay must not click into it (a move asked by hand still goes)
-    if (!pendingManual && site === 'chesscom' && !isChesscomVariants() && CC_GAME_PATH.test(location.pathname)
-        && chesscomGameOver()) return 'over';
+    if (!pendingManual && site === 'chesscom' && (isChesscomVariants() || CC_GAME_PATH.test(location.pathname))
+        && ccGameEnded()) return 'over';
     return null;
 }
 
@@ -5950,6 +5966,21 @@ function squareRect(bounds, orientation, coords) {
     return new DOMRect(bounds.x + xIdx * squareSide, bounds.y + yIdx * squareSide, squareSide, squareSide);
 }
 
+// Does a piece stand on this square of a chess.com variants board? A move onto one is dragged. The page has
+// a "Shift is held" flag that only the key's release clears, and a release that goes elsewhere (a macOS
+// screenshot) leaves it set. From then on a click on an enemy piece selects that piece instead of taking it,
+// so every capture fails while quiet moves land; a drag takes it either way (both run on chess.com's own
+// board code, 22.12.2026: flag set, two clicks 0 of 1, drag 1 of 1; reported live over two games).
+// Read from the style, not the rectangle: a piece still sliding in already stands there for the page.
+function variantsPieceOn(sq, orientation) {
+    const size = (getBoard()?.getBoundingClientRect().width || 0) / 8, [col, row] = squareIndex8(sq, orientation !== 'white');
+    return !!size && Array.from(document.querySelectorAll('.piece')).some(p => {
+        const m = /translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec(p.getAttribute('style') || '');
+        return m && p.getAttribute('data-invisible') == null
+            && Math.round(m[1] / size) === col && Math.round(m[2] / size) === row;
+    });
+}
+
 // ...and back: the square under a rectangle's centre, or 'OFF-BOARD'. The aim log reads every click
 // back through it, so a click that does not read as the move points at the coordinates.
 function squareUnder(bounds, orientation, rect) {
@@ -5966,21 +5997,6 @@ function squareUnder(bounds, orientation, rect) {
 // move (a and b are per-person and unmeasured). So Move Time is the time of that reference move:
 // short moves come in under it, long ones over (before, a 57px and an 894px move took the same
 // time within 8%, which is not a hand). Clamped both ways so the setting stays recognisable.
-// Does a piece stand on this square of a chess.com variants board? A move onto one is dragged. The page has
-// a "Shift is held" flag that only the key's release clears, and a release that goes elsewhere (a macOS
-// screenshot) leaves it set. From then on a click on an enemy piece selects that piece instead of taking it,
-// so every capture fails while quiet moves land; a drag takes it either way (both run on chess.com's own
-// board code, 22.12.2026: flag set, two clicks 0 of 1, drag 1 of 1; reported live over two games).
-// Read from the style, not the rectangle: a piece still sliding in already stands there for the page.
-function variantsPieceOn(sq, orientation) {
-    const size = (getBoard()?.getBoundingClientRect().width || 0) / 8, [col, row] = squareIndex8(sq, orientation !== 'white');
-    return !!size && Array.from(document.querySelectorAll('.piece')).some(p => {
-        const m = /translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec(p.getAttribute('style') || '');
-        return m && p.getAttribute('data-invisible') == null
-            && Math.round(m[1] / size) === col && Math.round(m[2] / size) === row;
-    });
-}
-
 const FITTS_REF_ID = 2, FITTS_MIN = 0.6, FITTS_MAX = 1.6;   // log2(3 + 1): a three-square move, the reference
 function fittsScale(bounds, orientation, fromSq, toSq) {
     try {
@@ -6060,7 +6076,7 @@ function simulateMove(move, deselect, think = null, sessionGen = undefined, dire
             bgLog('DROPPED after the think', {move, held});
             lastAimed = `${move}->NOT CLICKED (${held === 'hidden' ? 'tab went inactive' : held === 'over' ? 'the game is over' : 'Autoplay switched off'} during the think)`;
             if (held === 'hidden') deferredWhileHidden = true;   // resumeIfDeferred re-issues it on return
-            if (held === 'over') recheckOverLater();
+            if (held === 'over') { sayGameOver(); recheckOverLater(); }
             return false;
         }
         return true;

@@ -1283,7 +1283,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const span = ['RESULT_IN_TEXT', 'chesscomGameOver', 'moveHeldBack'].map(n => declSrc(s, n)).join('\n') + '\n';
+    const span = ['RESULT_IN_TEXT', 'chesscomGameOver', 'ccGameEnded', 'moveHeldBack'].map(n => declSrc(s, n)).join('\n') + '\n';
     let modal = false;
     const c = vm.createContext({site: 'chesscom', location: {pathname: '/game/live/123'}, CC_GAME_PATH: /^\/(game|play)(\/|$)/,
         isChesscomVariants: () => false, tabActive: () => true, listText: ' 1. e4 e5 2. Nf3 ',
@@ -1303,7 +1303,16 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     c.location.pathname = '/analysis/game/live/123';
     ok('SCRAPEA-1: only a /game or /play page is gated', held() === null, held());
     c.location.pathname = '/game/live/123'; c.isChesscomVariants = () => true;
-    ok('SCRAPEA-1: ...not the variants boards', held() === null, held());
+    ok('SCRAPEA-1: ...not the variants boards, whose modal sits in the page from the start', held() === null, held());
+    // chess.com's variants panel once the game is no longer live: replay controls, final standings
+    const ended = {}; c.document.querySelector = sel => Object.keys(ended).some(k => sel.includes(`"${k}"`)) || /game-over-modal/.test(sel) ? {} : null;
+    const variants = (path, ...shown) => { for (const k in ended) delete ended[k]; for (const k of shown) ended[k] = 1; c.location.pathname = path; return held(); };
+    ok('RESIGN-1: a variants game that ended (a resignation too) holds the Autoplay click, by either sign',
+       variants('/variants/trap-door/game/12345', 'moves-controls-row') === 'over' && variants('/variants/4-player-chess/game/12345', 'gameover-standings') === 'over');
+    ok('RESIGN-1: ...a live one plays on, a move asked for by hand still goes', variants('/variants/trap-door/game/12345') === null
+       && (variants('/variants/trap-door/game/12345', 'moves-controls-row'), held(true)) === null);
+    ok('RESIGN-1: ...and the analysis board, which always shows the controls, is not a finished game', variants('/variants/trap-door/analysis', 'moves-controls-row') === null);
+    c.location.pathname = '/game/live/123';
     c.isChesscomVariants = () => false; c.site = 'lichess';
     ok('SCRAPEA-1: ...nor another site', held() === null, held());
     ok('SCRAPEA-1: the not-clicked trace names a finished game', /held === 'over' \? 'the game is over'/.test(s));
@@ -6734,8 +6743,8 @@ function panelDragRig(opts = {}) {
     const timers = [];
     const c = vm.createContext({setTimeout: (f, ms) => { timers.push({f, ms}); return timers.length; }, clearTimeout() {}, pushes: 0, over: true});
     vm.runInContext(`var moving = false, lastPushKey = 'k', lastDisplayKey = 'k', resumePush = false;
-        function schedulePush() { pushes++; lastPushKey = 'pushed'; } function chesscomGameOver() { return over; }
-        ${['repushAsResume', 'OVER_RECHECK_MS', 'OVER_RECHECKS', 'overRecheckTimer', 'recheckOverLater'].map(n => declSrc(src, n)).join('\n')}`, c);
+        function schedulePush() { pushes++; lastPushKey = 'pushed'; } function chesscomGameOver() { return over; } function isChesscomVariants() { return false; }
+        ${['ccGameEnded', 'repushAsResume', 'OVER_RECHECK_MS', 'OVER_RECHECKS', 'overRecheckTimer', 'recheckOverLater'].map(n => declSrc(src, n)).join('\n')}`, c);
     vm.runInContext('recheckOverLater()', c);
     for (let i = 0; i < 3; i++) timers.shift().f();
     ok('OVER-RECHECK-1: while the game reads as over nothing is pushed, and it keeps looking', c.pushes === 0 && timers.length === 1, [c.pushes, timers.length]);
@@ -6749,7 +6758,7 @@ function panelDragRig(opts = {}) {
     timers.length = 0; vm.runInContext(`lastPushKey = 'k'; recheckOverLater(); lastPushKey = 'next game'`, c); c.over = false; timers.shift().f();
     ok('OVER-RECHECK-1: ...and a position pushed the normal way meanwhile (a new game) owes nothing', c.pushes === 0, c.pushes);
     ok('OVER-RECHECK-1: the after-think "over" drop starts it',
-       /if \(held === 'hidden'\) deferredWhileHidden = true;[^\n]*\n\s*if \(held === 'over'\) recheckOverLater\(\);/.test(src));
+       /if \(held === 'hidden'\) deferredWhileHidden = true;[^\n]*\n\s*if \(held === 'over'\) \{ sayGameOver\(\); recheckOverLater\(\); \}/.test(src));
 }
 // ---- the 8x8 variants boards without their coordinate labels: which side is at the bottom, and the squares ----
 {
