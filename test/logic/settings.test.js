@@ -1525,12 +1525,11 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        err && /native host unavailable/.test(err.message) && last.got[0]?.cmd === 'configure' && last.got[1]?.cmd === 'analyse', [err && err.message, last.got.map(m => m.cmd)]);
 })().catch(e => { fails++; console.log('FAIL ENGINES-3 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 UPDATER-5: the panel's click to install reaches an options tab already open, and a stale flag never installs ----
+// (that the worker arms it with the click's time: background.test.js, WORKER)
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const g = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const ga = g.indexOf('const AUTOSTART_MS'), gb = g.indexOf('render().then(autostart);', ga);
-    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
-    ok('UPDATER-5: the worker arms the autostart with the click\'s time', /if \(msg\.openUpdates \|\| msg\.startUpdate\) \{[\s\S]{0,200}: \{mephisto_autostart_update: Date\.now\(\)\}/.test(bg));
     if (ga < 0 || gb < 0) return ok('UPDATER-5: Settings > General has a time-bounded autostart', false);
     // the page's autostart over a shared chrome.storage.local and a Web Locks stand-in that serialises
     const store = {};

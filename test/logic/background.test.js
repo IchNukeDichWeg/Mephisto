@@ -258,14 +258,106 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     })();
     ok('Read Position and Bot Tricks both go through it', /tabOfAsker\(msg, sender\)\.then\(tab => botExploit/.test(w) && /const tab = await tabOfAsker\(msg, sender\);\s*if \(!tab \|\| tab\.id == null\)/.test(w));
 }
-// ---- audit 3.1.328 SYS-2: toolbar-popup mode never reopens a floating panel ----
-{
+// ---- the real worker, whole: what its messages and tab events do (audits 3.1.328 SYS-2, SYS-3, PAGE-1, 3.1.331 UPDATER-5) ----
+// These were matched as text, which passes just as well when a `return` above the matched lines keeps them from
+// ever running (audit 3.1.347). Here the file and all it imports run on a chrome stand-in with storage, tabs and a
+// debugger, on a clock of its own, and each check reads the answer or what the worker did.
+(async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
-    ok('panelWasOpen answers false in popup mode, and switching to it clears panelTabs',
-       /if \(msg\.panelWasOpen\) \{\s*chrome\.storage\.local\.get\('ui_mode', \(\{ui_mode\}\) => \{\s*if \(ui_mode === 'popup'\) return sendResponse\(\{open: false\}\);/.test(b)
-       && /editPanelTabs\(\(\) => \(\{\}\)\);/.test(b));
-}
+    const same = (name, got, want) => ok(name, JSON.stringify(got) === JSON.stringify(want), got);
+    const {fakeClock} = require('../fake-world');
+    const read = (f) => fs.readFileSync(ROOT + '/' + f.replace(/^\//, ''), 'utf8');
+    async function worker({local = {}, tabs = []} = {}) {
+        const clock = fakeClock(), heard = {}, did = [], store = {local: {...local}, session: {}};
+        const event = (name) => ({addListener: (f) => (heard[name] ||= []).push(f), removeListener() {}, hasListener: () => false});
+        const fire = (name, ...a) => (heard[name] || []).forEach(f => f(...a));
+        // answers to the callback and as a promise, like chrome's own
+        const answer = (v, cb) => { const p = Promise.resolve(v); if (cb) p.then(cb); return p; };
+        const area = (name) => ({
+            get: (k, cb) => answer(Object.fromEntries((k === null ? Object.keys(store[name]) : [k].flat()).filter(x => x in store[name]).map(x => [x, structuredClone(store[name][x])])), cb),
+            set: (o, cb) => { Object.assign(store[name], structuredClone(o)); return answer(undefined, cb); },
+            remove: (k, cb) => { [k].flat().forEach(x => delete store[name][x]); return answer(undefined, cb); }});
+        const rest = (known, name) => new Proxy(known, {get: (t, k) => k in t ? t[k] : /^on[A-Z]/.test(k) ? (t[k] = event(name + '.' + k)) : undefined});
+        const chrome = {
+            runtime: rest({id: 'ext', lastError: undefined, getURL: (f) => 'chrome-extension://ext/' + f, getManifest: () => ({version: '0'}), getContexts: async () => [], sendMessage: async () => {}}, 'runtime'),
+            tabs: rest({query: (q, cb) => answer(tabs, cb), get: async (id) => tabs.find(t => t.id === id), create: async (o) => { did.push('open ' + o.url); return {id: 99}; },
+                update: async () => {}, sendMessage: (id, m, cb) => answer(undefined, cb)}, 'tabs'),
+            storage: {local: area('local'), session: area('session'), onChanged: event('changed')},
+            debugger: rest({getTargets: (cb) => answer([], cb), attach: (t, v, cb) => { did.push('attach ' + t.tabId); answer(undefined, cb); }, detach: (t, cb) => { did.push('detach ' + t.tabId); answer(undefined, cb); },
+                sendCommand: (t, m, o, cb) => { did.push(`${m} ${t.tabId}`); return answer(m === 'Network.getResponseBody' ? {body: '{"puzzles":1}', base64Encoded: false} : {}, cb); }}, 'debugger'),
+            scripting: {getRegisteredContentScripts: async () => [], registerContentScripts: async () => {}, unregisterContentScripts: async () => {}, updateContentScripts: async () => {},
+                // the two reads of a delivery: the content script's channel id, then the page's own world
+                executeScript: async (o) => { if (o.world === 'MAIN') did.push(`page ${o.target.tabId} ${o.args.join(' ')}`); return [{result: 'sid', documentId: 'doc'}]; }},
+            action: rest({setPopup() {}}, 'action'), offscreen: {createDocument: async () => {}, closeDocument: async () => {}}, windows: {update: async () => {}},
+        };
+        const c = vm.createContext({chrome, console: {log() {}, warn() {}, error() {}, debug() {}, info() {}}, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout, setInterval: () => 0, clearInterval() {},
+            URL, TextDecoder, TextEncoder, AbortController, AbortSignal, navigator: {userAgent: ''}, fetch: async () => { throw new Error('no net'); }, structuredClone});
+        c.self = c;
+        c.importScripts = (...files) => files.forEach(f => vm.runInContext(read(f), c, {filename: f}));
+        vm.runInContext(read('src/scripts/background-script.js'), c, {filename: 'background-script.js'});
+        await clock.run(20000);
+        did.length = 0;
+        return {store, did, fire, clock,
+            // the reply, or 'no answer' when the worker neither replies nor promises to
+            async ask(msg, tab = 5) {
+                let got = 'no answer';
+                fire('runtime.onMessage', msg, {id: 'ext', tab: {id: tab}, documentId: 'd' + tab}, (r) => { got = r; });
+                await clock.run(2000);
+                return got;
+            },
+            async set(key, value) { store.local[key] = value; fire('changed', {[key]: {newValue: value}}, 'local'); await clock.run(2000); },
+        };
+    }
+
+    {
+        const w = await worker();
+        await w.ask({panelState: 'open'}, 5);
+        same('WORKER: a tab whose panel was open is told so after a page load, another tab is not',
+            [await w.ask({panelWasOpen: true}, 5), await w.ask({panelWasOpen: true}, 6)], [{open: true}, {open: false}]);
+        w.store.local.ui_mode = 'popup';   // a tab that missed the switch still has its entry
+        same('WORKER: ...in toolbar-popup mode the answer is no, even with the entry there', [await w.ask({panelWasOpen: true}, 5), w.store.session.panelTabs], [{open: false}, {5: 1}]);
+        await w.set('ui_mode', 'popup');
+        same('WORKER: ...and the switch to toolbar-popup mode clears the entries', w.store.session.panelTabs, {});
+    }
+    {
+        const w = await worker(), before = Date.now();
+        const open = [await w.ask({openUpdates: true}), w.store.local.mephisto_focus_updates, 'mephisto_autostart_update' in w.store.local, w.did.splice(0)];
+        same('WORKER: "what is new" opens Settings on the Updates section and arms no install', open, [{ok: true}, true, false, ['open chrome-extension://ext/src/options/options.html#settings/general']]);
+        const start = [await w.ask({startUpdate: true}), w.did.splice(0)], at = w.store.local.mephisto_autostart_update;
+        ok('WORKER: "Update" opens Settings and arms the install with the time of the click', JSON.stringify(start) === '[{"ok":true},["open chrome-extension://ext/src/options/options.html#settings/general"]]'
+            && at >= before && at <= Date.now(), [start, at]);
+    }
+    {
+        const storm = {id: 7, url: 'https://lichess.org/storm'}, on = {puzzle_mode: 'true', puzzle_capture: 'true', puzzle_capture_cdp: 'true'};
+        const load = async (w, tab) => { w.fire('tabs.onUpdated', tab.id, {status: 'complete'}, tab); await w.clock.run(2000); return w.did.splice(0); };
+        const body = async (w, url) => { w.fire('debugger.onEvent', {tabId: 7}, 'Network.responseReceived', {requestId: 'r', response: {url, mimeType: 'application/json'}}); await w.clock.run(2000); return w.did.splice(0); };
+        const w = await worker({local: on, tabs: [storm]});
+        same('WORKER: a puzzle page that loads with the capture on is attached and its network watched', await load(w, storm), ['attach 7', 'Network.enable 7']);
+        same('WORKER: ...a puzzle answer it fetches is handed to the page on the panel\'s channel, another answer is not',
+            [await body(w, 'https://lichess.org/api/storm/puzzles'), await body(w, 'https://lichess.org/api/timeline')], [['Network.getResponseBody 7', 'page 7 sidc {"puzzles":1}'], []]);
+        same('WORKER: ...a game page is left alone', await load(w, {id: 8, url: 'https://lichess.org/abcdefgh'}), []);
+        for (const key of Object.keys(on)) {
+            const v = await worker({local: on, tabs: [storm]});
+            await load(v, storm);
+            await v.set(key, 'false');
+            const off = v.did.splice(0);
+            await v.set(key, 'true');
+            same(`WORKER: ...${key} switched off lets go of the open tab, and back on takes it again`, [off, v.did.splice(0)], [['detach 7'], ['attach 7', 'Network.enable 7']]);
+        }
+        const r = await worker({local: on, tabs: [storm]});
+        await load(r, storm); r.store.local.puzzle_capture = 'false';
+        same('WORKER: ...and so does a reload after a switch the worker did not hear', await load(r, storm), ['detach 7']);
+    }
+    {
+        const tab = {id: 7, url: 'https://lichess.org/storm'}, w = await worker({local: {puzzle_mode: 'true', puzzle_capture: 'true', puzzle_capture_cdp: 'true'}, tabs: [tab]});
+        same('WORKER: the click warm-up attaches once and answers', [await w.ask({cdpWarm: true}, 7), await w.ask({cdpWarm: true}, 7), w.did.splice(0)], [{ok: true}, {ok: true}, ['attach 7']]);
+        w.fire('tabs.onUpdated', 7, {status: 'complete'}, tab); await w.clock.run(2000); w.did.length = 0;
+        await w.set('puzzle_capture', 'false');
+        same('WORKER: ...and marks the tab as Autoplay\'s, so the end of the capture keeps it attached', w.did.splice(0), ['Network.disable 7']);
+        w.fire('debugger.onDetach', {tabId: 7}); await w.set('puzzle_capture', 'true'); await w.set('puzzle_capture', 'false');
+        same('WORKER: ...until the debugger is detached', w.did.splice(0), ['attach 7', 'Network.enable 7', 'detach 7']);
+    }
+})().catch(e => { fails++; console.log('FAIL WORKER checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.328 SYS-3 / PAGE-5: switching the debugger capture off stops it on open tabs ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
@@ -276,9 +368,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     vm.runInContext(stop, c);
     vm.runInContext('puzzleNetStop(7)', c);
     ok('puzzleNetStop on a tab Autoplay clicked in: Network off and the tab out of the set, debugger kept', c.puzzleNetTabs.size === 0 && JSON.stringify(cmds) === '[[7,"Network.disable"]]', cmds);
-    ok('a change to any of the three keys stops watched tabs when capture is no longer wanted; a reload does too',
-       /changes\.puzzle_mode \|\| changes\.puzzle_capture \|\| changes\.puzzle_capture_cdp\)\) \{\s*puzzleNetWanted\(\)\.then\(want => \{\s*if \(!want\) for \(const id of \[\.\.\.puzzleNetTabs\]\) puzzleNetStop\(id\);/.test(b)
-       && /if \(!\(await puzzleNetWanted\(\)\)\) \{ if \(puzzleNetTabs\.has\(tabId\)\) puzzleNetStop\(tabId\); return; \}/.test(b));
 }
 // ---- audit 3.1.328 SYS-6: the chess.com archive cut keeps the newest games ----
 {
@@ -463,10 +552,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('PAGE-1: a tab Autoplay clicked in keeps its attachment with Network off', c.attached.has(8) && JSON.stringify(cmds) === '[[8,"Network.disable"]]' && c.puzzleNetTabs.size === 0, cmds);
     const click = b.slice(b.indexOf('function cdpClick('), b.indexOf('function cdpClick(') + 300);
     const drag = b.slice(b.indexOf('function cdpDrag('), b.indexOf('function cdpDrag(') + 300);
-    ok('PAGE-1: cdpClick, cdpDrag and cdpWarm mark the tab as used by Autoplay; a detach clears the mark',
-       /cdpInputTabs\.add\(tabId\)/.test(click) && /cdpInputTabs\.add\(tabId\)/.test(drag)
-       && /if \(msg\.cdpWarm\) \{[\s\S]{0,600}?cdpInputTabs\.add\(tabId\);\s*cdpAttach\(tabId\)/.test(b)
-       && /onDetach\?\.addListener\(\(src\) => \{\s*if \(src\.tabId\) \{[^\n]*cdpInputTabs\.delete\(src\.tabId\)/.test(b));
+    ok('PAGE-1: cdpClick and cdpDrag mark the tab as used by Autoplay (the warm-up and the detach: see WORKER)',
+       /cdpInputTabs\.add\(tabId\)/.test(click) && /cdpInputTabs\.add\(tabId\)/.test(drag));
 }
 // ---- audit 3.1.329 SYS-4: a puzzle tab already in the set still gets Network.enable ----
 {
