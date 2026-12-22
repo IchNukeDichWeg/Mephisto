@@ -935,12 +935,12 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         atob: (x) => Buffer.from(x, 'base64').toString('binary'),
         getComputedStyle: (p) => ({backgroundImage: sprite(p.light ? '#f8f8f8' : '#202020')}),
         getBoard: () => ({getBoundingClientRect: () => ({width: 8 * SQ, height: 8 * SQ})}),
-        isChesscomVariants: () => true, startPosKey: () => 'k', writeStartPos: (k, v) => c.written.push([k, v.position]),
+        isChesscomVariants: () => true, getMoveRecords: () => [], location: {pathname: '/variants/chess960/game/1'}, startPosKey: () => 'k', writeStartPos: (k, v) => c.written.push([k, v.position]),
         scrapePositionPuz: () => { throw new Error('the main-site reader was used'); },
-        document: {querySelectorAll: (sel) => pieces.filter(p => !(/:not\(\[data-dead\]\)/.test(sel) && p.attrs['data-dead'] !== undefined))}});
+        document: {querySelector: () => null, querySelectorAll: (sel) => sel === 'svg' ? [] : pieces.filter(p => !(/:not\(\[data-dead\]\)/.test(sel) && p.attrs['data-dead'] !== undefined))}});
     try {
         vm.runInContext(declSrc(s, 'DEFAULT_POSITION') + declSrc(s, 'CC_VARIANTS_COLORS') + fn('variants960Board')
-            + fn('getChesscomVariantsOrientation') + fn('spriteLightness') + cut('let seen960Start = null;', 'function readStartPos(url) {')
+            + ['getChesscomVariantsOrientation', 'variantsSide', 'variantsMen', 'variantsSideFromList', 'variantsSideByHeight', 'variantsPliesShown', 'labelGeometry', 'spriteLightness'].map(fn).join('') + cut('let seen960Start = null;', 'function readStartPos(url) {')
             + ';this.seen = () => seen960Start;', c);
     } catch (e) { console.log('slice threw: ' + e.message); }
     // a variants 960 start: pieces positioned only by transform, per-game colour codes, plus a captured
@@ -6749,4 +6749,50 @@ function panelDragRig(opts = {}) {
     ok('OVER-RECHECK-1: ...and a position pushed the normal way meanwhile (a new game) owes nothing', c.pushes === 0, c.pushes);
     ok('OVER-RECHECK-1: the after-think "over" drop starts it',
        /if \(held === 'hidden'\) deferredWhileHidden = true;[^\n]*\n\s*if \(held === 'over'\) recheckOverLater\(\);/.test(src));
+}
+// ---- the 8x8 variants boards without their coordinate labels: which side is at the bottom, and the squares ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const lib = {}; lib.self = lib; vm.createContext(lib); vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), lib);
+    const Chess = vm.runInContext('Chess', lib), S = 90, pageWorld = require('../fake-world').fakeWorld(fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8'));
+    const rect = (x, y, w) => ({left: x, top: y, width: w, height: w, right: x + w, bottom: y + w});
+    const mk = () => {
+        const w = {sans: [], fen: new Chess().fen(), black: false, labels: false, at: null, slide: 0};
+        const node = (attrs, text = '') => ({textContent: text, getAttribute: n => attrs[n] ?? null, hasAttribute: n => n in attrs, getBoundingClientRect: () => rect(0, 0, 8 * S)});
+        const men = () => { const out = []; w.fen.split(' ')[0].split('/').forEach((rank, y) => { let x = 0; for (const ch of rank) { if (/\d/.test(ch)) { x += +ch; continue; }
+            const [X, Y] = w.black ? [7 - x, 7 - y] : [x, y]; x++; out.push(node({'data-piece': ch.toUpperCase(), 'data-color': ch < 'a' ? '5' : '6', style: `transform: translate(${X * S + w.slide}px, ${Y * S}px)`})); } }); return out; };
+        const coords = {getAttribute: () => 'Coordinates-component', parentElement: node({}), querySelectorAll: () => !w.labels ? [] : [...'12345678'].flatMap((_, i) => [node({x: '0.02', y: String(i + .2)}, String(w.black ? i + 1 : 8 - i)), node({x: String(i + .85), y: '7.95'}, 'abcdefgh'[w.black ? 7 - i : i])])};
+        const st = {site: 'chesscom', location: {pathname: '/variants/king-of-the-hill/game/1'}, Chess, getBoard: () => node({}), getMoveRecords: () => w.sans.map(s => ({textContent: s})),
+            document: {querySelector: q => q === '.moves-atMoveOfTotal' && w.at != null ? {textContent: `${w.at}/${w.sans.length}`} : null, querySelectorAll: q => q === 'svg' ? [coords] : men()}};
+        return Object.assign(w, pageWorld.world(['CC_VARIANTS_COLORS', 'FOURPC_FILES', 'detectChesscomVariant', 'labelGeometry', 'variantsGeometry', 'variantsPliesShown', 'variantsReplayMemo', 'variantsReplay', 'variantsSide', 'getChesscomVariantsOrientation', 'variantsMen', 'variantsSideFromList', 'variantsSideByHeight'], st));
+    };
+    const play = (w, sans, plies = sans.length) => { const c = new Chess('kingofthehill'); sans.slice(0, plies).forEach(m => c.move(m)); return Object.assign(w, {sans, fen: c.fen()}); };
+    const side = (w) => [false, true].map(b => { w.black = b; return w.getChesscomVariantsOrientation(); }), BOTH = ['white', 'black'];
+    ok('variants board: the side at the bottom, from the first move on, without labels', String(side(mk())) === String(BOTH) && String(side(play(mk(), ['e4', 'e5', 'Nf3']))) === String(BOTH));
+    // White's king and pawn end up in Black's camp, Black's king and bishop in White's: their heights say the opposite
+    const CROSSED = 'b4 e5 f4 exf4 Nc3 Ke7 Kf2 Ke6 h4 Qxh4+ Rxh4 Kf5 Rxf4+ Kxf4 Nf3 Kf5 Kg3 Bxb4 Kh4 Bxc3 Kh5 Bxa1 d4 Ke4 Qd2 a6 Qh6 Nxh6 Bd2 Ng8 a3 c6 d5 b5 dxc6 Nxc6 Bc1 Bb7 c3 Bxc3 Nd2+ Ke3 a4 Kf2 axb5 Kg1 bxc6 dxc6 Nf3+ Kxf1 g3 Kxe2 Nd2 Ke1 Kg5 Bxd2+ Bxd2+ Kd1 Kg4 a5 Kg5 Kxd2 g4 Kd1 Kh5 Ke1 g5 Rb8 Kh4 Bc8 Kh5 Bb7 Kh4 Nh6 Kh5 Rhc8 gxh6 g5 Kxg5 Kd1 Kf6 Ba6 Kg7 Kc2 Kxf7 Be2'.split(' ');
+    const far = play(mk(), CROSSED); far.black = true;
+    ok('...the heights alone read a crossed endgame upside down (the control)', far.variantsSideByHeight() === 'white');
+    ok('...the move list reads it right, both ways round', String(side(far)) === String(BOTH), side(far));
+    const step = play(mk(), CROSSED, CROSSED.length - 2); step.at = CROSSED.length - 2; ok('...also when an analysis board shows an earlier move', String(side(step)) === String(BOTH));
+    const shown = Object.assign(play(mk(), CROSSED), {labels: true, sans: ['Zz9']}); ok('...and where the page shows its labels, they decide', String(side(shown)) === String(BOTH), side(shown));
+    {
+        const w = mk(), seen = [], see = () => seen.push(w.getChesscomVariantsOrientation()); see();
+        w.sans = ['Zz9']; w.fen = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w'; see();        // a list chess.js cannot replay
+        w.slide = 30; w.black = true; see(); w.slide = 0; see();                                        // a flip read half-way
+        w.black = false; w.fen = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b'; see();          // a flip and a move between two readings
+        w.fen = '8/8/3K4/6p1/8/6P1/3k4/8 b'; see();
+        ok('...a list that does not replay keeps the last side, turned by most of the pieces, never from a board in motion', String(seen) === 'white,white,white,black,white,white', seen);
+    }
+    const g = play(mk(), ['e4']), a = g.variantsGeometry(); g.black = true; const b = g.variantsGeometry();
+    ok('...and the squares follow from it', a?.fileAt[0] + a?.rankAt[0] === 'a8' && a.fileAt[7] + a.rankAt[7] === 'h1' && a.size === S && b?.fileAt[0] + b?.rankAt[0] === 'h1', [a, b]);
+
+    // chess.com mirrors the 2x2 promotion picker near the bottom edge: rook and knight on top
+    const picker = (pos, named = true) => {
+        const kids = Object.entries(pos).map(([p, [x, y]]) => ({getAttribute: n => (named && n === 'data-piece' ? p : null), querySelector: () => null, getBoundingClientRect: () => ({...rect(x * S, y * S, S), p})}));
+        const f = pageWorld.world(['FOURPC_PROMO_ORDER', 'findTheBoardPromoPicker', 'getPromotionSelection'], {document: {querySelectorAll: () => [{children: kids, getBoundingClientRect: () => rect(0, 0, 2 * S)}]}, site: 'chesscom', isChesscomVariants: () => true, variantsGeometry: () => ({size: S, rect: rect(0, 0, 8 * S)})});
+        return [...'qbrn'].map(p => f.getPromotionSelection(p).getBoundingClientRect().p).join(''); };
+    const UP = {Q: [0, 0], R: [0, 1], B: [1, 0], N: [1, 1]}, LOW = {Q: [0, 1], R: [0, 0], B: [1, 1], N: [1, 0]}, picks = [picker(UP), picker(LOW), picker(UP, false)];
+    ok('PROMO: a piece is picked by its name in the mirrored picker too, and by its place where it has none', String(picks) === 'QBRN,QBRN,QBRN', picks);
+    ok('...every made-up page names real functions', pageWorld.typos().length === 0, pageWorld.typos());
 }

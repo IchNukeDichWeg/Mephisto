@@ -2435,10 +2435,19 @@ function isGeometricVariantsBoard() {
     return CC_GEOMETRIC_VARIANTS.includes(slug);
 }
 
-// The 8x8 twin of fourPCGeometry; null when the labels are not an 8x8 board's (4PC has its own).
+// The 8x8 twin of fourPCGeometry (4PC has its own). Without labels (coordinates are a chess.com setting,
+// off for guests, 22.12.2026) the board box and the orientation say the same.
 function variantsGeometry() {
     const geo = labelGeometry(8);
-    return (typeof geo === 'object' && geo.rect.width) ? geo : null;
+    if (typeof geo === 'object') return geo.rect.width ? geo : null;
+    const rect = getBoard()?.getBoundingClientRect();
+    if (!rect?.width) return null;
+    const black = getChesscomVariantsOrientation() === 'black', fileAt = {}, rankAt = {};
+    for (let i = 0; i < 8; i++) {
+        fileAt[i] = 'abcdefgh'[black ? 7 - i : i];
+        rankAt[i] = black ? i + 1 : 8 - i;
+    }
+    return {rankAxis: 'y', fileAxis: 'x', rankAt, fileAt, size: rect.width / 8, rect};
 }
 
 // piece elements -> {square: 'K'|'k'|...}, board squares only.
@@ -2533,6 +2542,29 @@ function scrapePositionVariantsFen() {
     if (kings < 2) return undefined;
     // castling '-': a bought back rank says nothing about rights
     return `${variantsPlacement(board)} ${variantsTurn()} - - 0 1`;
+}
+
+// chess.com's viewed position on an analysis board, as plies from the start ("38/40" -> 38); null = no counter
+function variantsPliesShown() {
+    const m = /^(\d+)\s*\/\s*\d+$/.exec((document.querySelector('.moves-atMoveOfTotal')?.textContent || '').trim());
+    return m ? parseInt(m[1], 10) : null;
+}
+
+// The position a variants move list leads to, as a chess.js board; null for a list that does not replay
+// (a sideline in it, a custom start, a rule set chess.js does not have). One entry: polls repeat the list.
+let variantsReplayMemo = {key: null, chess: null};
+function variantsReplay(moves) {
+    const variant = detectChesscomVariant(), sans = moves.map(c => c.textContent.trim());
+    const key = `${variant}|${sans.join(' ')}`;
+    if (variantsReplayMemo.key !== key) {
+        let chess = null;
+        try {
+            chess = new Chess(variant || 'chess');
+            for (const san of sans) if (!chess.move(san)) throw Error(san);
+        } catch (e) { chess = null; }
+        variantsReplayMemo = {key, chess};
+    }
+    return variantsReplayMemo.chess;
 }
 
 // Mismatch guard: by the time a move comes back the board may have moved on (a reply, a takeback, a
@@ -2933,10 +2965,62 @@ function getOrientation() {
     return (orientedBlack) ? 'black' : 'white';
 }
 
-// The chess.com variants board has no labels or flip class: it is White-oriented when White's pieces
-// sit LOWER (larger translateY). Two-player boards say the colour outright (data-color 5/6, measured);
-// otherwise the lighter-filled sprite is White, 'white' when it cannot tell.
+// The chess.com variants board has no flip class. Its labels say it, while coordinates are shown; else the
+// move list does: the position it leads to fits the pieces one way round only. A list that does not replay (a
+// sideline, a shuffled start) keeps the last answer, turned when more pieces stand on the opposite squares of
+// the last reading than on its own. Before any answer the pieces' heights decide, below, which alone read an
+// endgame with the kings across upside down.
+let variantsSide = {path: null, side: null, men: []};
 function getChesscomVariantsOrientation() {
+    const geo = labelGeometry(8);
+    if (typeof geo === 'object') return geo.rankAt[0] === 1 ? 'black' : 'white';
+    const men = variantsMen();
+    if (!men.length) return variantsSideByHeight();   // a board with colour codes of its own
+    const known = variantsSide.path === location.pathname ? variantsSide.side : null;
+    if (men.some(m => m.moving)) return known || variantsSideByHeight();   // mid-slide, or mid-flip: not a reading
+    const at = ({col, row, piece}) => `${col}${row}${piece}`, last = new Set(variantsSide.men);
+    const stood = men.filter(m => last.has(at(m))).length;
+    const turned = men.filter(({col, row, piece}) => last.has(at({col: 7 - col, row: 7 - row, piece}))).length;
+    let side = variantsSideFromList(men);
+    if (!side && known) side = turned > stood ? (known === 'white' ? 'black' : 'white') : known;
+    if (!side) return variantsSideByHeight();
+    variantsSide = {path: location.pathname, side, men: men.map(at)};
+    return side;
+}
+// the two sides' pieces on the board: {col, row} from the top left, `piece` as a FEN letter, `moving` between squares
+function variantsMen() {
+    const size = (getBoard()?.getBoundingClientRect?.().width || 0) / 8, men = [];
+    for (const p of (size ? document.querySelectorAll('.piece') : [])) {
+        const m = /translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec(p.getAttribute('style') || '');
+        const colour = CC_VARIANTS_COLORS[p.getAttribute('data-color')], type = p.getAttribute('data-piece');
+        if (!m || !colour || !type || p.getAttribute('data-dead') != null) continue;
+        const x = parseFloat(m[1]) / size, y = parseFloat(m[2]) / size, col = Math.round(x), row = Math.round(y);
+        if (col < 0 || col > 7 || row < 0 || row > 7) continue;   // the bank
+        men.push({col, row, piece: colour === 'w' ? type.toUpperCase() : type.toLowerCase(),
+                  moving: Math.abs(x - col) > .1 || Math.abs(y - row) > .1});
+    }
+    return men;
+}
+function variantsSideFromList(men) {
+    let moves = getMoveRecords();
+    const at = variantsPliesShown();
+    if (at != null) moves = moves.slice(0, at);
+    if (!moves.length) return variantsSideByHeight();   // nobody has crossed the board yet
+    const chess = variantsReplay(moves);
+    if (!chess) return null;
+    const placed = new Map(), total = chess.fen().split(' ')[0].split('/').slice(0, 8);   // no pockets
+    total.forEach((rank, row) => {
+        let col = 0;
+        for (const ch of rank.replace(/\[.*|~/g, '')) { if (/\d/.test(ch)) col += +ch; else placed.set(`${col++}${row}`, ch); }
+    });
+    const fits = (black) => men.length === placed.size
+        && men.every(({col, row, piece}) => placed.get(black ? `${7 - col}${7 - row}` : `${col}${row}`) === piece);
+    const white = fits(false), black = fits(true);
+    return white === black ? null : white ? 'white' : 'black';
+}
+// White-oriented when White's pieces sit LOWER (larger translateY). Two-player boards say the colour outright
+// (data-color 5/6, measured); otherwise the lighter-filled sprite is White, 'white' when it cannot tell.
+function variantsSideByHeight() {
     const pieces = [...document.querySelectorAll('.piece.BasePiece-component:not([data-dead])')];
     const yOf = (p) => parseFloat((/,\s*(-?\d+(?:\.\d+)?)px/.exec(p.getAttribute('style')) || [0, 0])[1]);
     const avg = a => a.reduce((x, y) => x + y, 0) / a.length;
@@ -3669,7 +3753,9 @@ const FOURPC_PROMO_ORDER = ['q', 'b', 'r', 'n'];
 const FOURPC_PROMO_WAIT_MS = 1800;
 
 // The promotion picker on chess.com's TheBoard, found by shape: a 2x2 grid of four similar children
-// over the board. Shared by the 4PC lane and the 8x8 variants boards.
+// over the board. Shared by the 4PC lane and the 8x8 variants boards. `kids` are the four rects by piece:
+// near the bottom edge the grid is mirrored, rook and knight on top (measured 22.12.2026), so the pieces'
+// own data-piece decides, and the place only where a picker does not name them.
 function findTheBoardPromoPicker(geo) {
     if (!geo) return null;
     const sq = geo.size;
@@ -3691,7 +3777,13 @@ function findTheBoardPromoPicker(geo) {
         const lefts = [...new Set(kids.map(k => Math.round(k.r.left)))];
         if (tops.length !== 2 || lefts.length !== 2) continue;
         kids.sort((a, b) => (a.r.top - b.r.top) || (a.r.left - b.r.left));
-        return {el, kids: kids.map(k => k.r)};
+        const named = {};
+        for (const {c, r: at} of kids) {
+            const p = c.getAttribute?.('data-piece') || c.querySelector?.('[data-piece]')?.getAttribute('data-piece');
+            if (p) named[p.toLowerCase()] = at;
+        }
+        const byName = FOURPC_PROMO_ORDER.map(p => named[p]);
+        return {el, kids: byName.every(Boolean) ? byName : kids.map(k => k.r)};
     }
     return null;
 }
@@ -4630,7 +4722,7 @@ function getPromotionSelection(promotion) {
         const found = findTheBoardPromoPicker(variantsGeometry());
         if (!found) return undefined;
         const idx = FOURPC_PROMO_ORDER.indexOf(String(promotion || '').toLowerCase());
-        // the four pieces in screen order (the raw children also hold the dismiss control)
+        // the four pieces (the raw children also hold the dismiss control)
         const r = found.kids[idx];
         return r ? {getBoundingClientRect: () => r} : undefined;
     }
