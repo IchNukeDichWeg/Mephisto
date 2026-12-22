@@ -580,12 +580,13 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         '__variance_folded', '__arrow_palette', '__arrow_palette2', '__contempt_fighter', '__theme', '__tricky_badge'].map(k => [k, '1']));
     // one profile's storage and the pages open on it: every call is answered in its own later task, in order,
     // and each write is reported to all pages. A page's reads fail while badReads > 0, its writes while badWrites
+    // ('set': a full disk, which still takes a removal)
     const profile = (disk) => {
         const heard = [];
         const page = ({badReads = 0, badWrites = false, mirror = {}, protocol = 'chrome-extension:'} = {}) => {
             const st = {badReads, badWrites, reads: 0, written: [], told: []}, ls = new Map(Object.entries(mirror));
             const later = (f) => new Promise((res, rej) => setImmediate(() => { try { res(f()); } catch (e) { rej(e); } }));
-            const change = (o, gone) => { if (st.badWrites) throw new Error('No space left'); const ch = {};
+            const change = (o, gone) => { if (st.badWrites && !(st.badWrites === 'set' && gone.length)) throw new Error('No space left'); const ch = {};
                 for (const k in o) { ch[k] = {oldValue: disk[k], newValue: o[k]}; disk[k] = o[k]; }
                 for (const k of gone) { ch[k] = {oldValue: disk[k]}; delete disk[k]; }
                 setImmediate(() => heard.forEach(f => f(ch, 'local'))); };
@@ -662,6 +663,15 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
            && a.st.told.join() === 'MPH-S04,MPH-S04' && escaped.length === 0 && P.disk.elo === '2100', [kept, a.st.told, escaped]);
         a.st.badWrites = false;
         ok('GAP-21: ...and once there is room the same change goes through', await a.C.set('elo', '900') === true && P.disk.elo === '900');
+        // an update that folds old settings into new ones, on a full disk: the old value goes only once the new one is in
+        const {__theme, __contempt_fighter, __variance_folded, ...UNFOLDED} = DONE, OLD = {...UNFOLDED, dark_mode: 'true', contempt: 'true', think_time: '1000', think_variance: '1000'};
+        P = profile({...OLD}); a = P.page({badWrites: 'set'});
+        await a.C.ready; await idle();
+        ok('GAP-21: a migration the disk refuses leaves the old settings in storage, and this session still follows them', JSON.stringify(P.disk) === JSON.stringify(OLD)
+           && a.C.theme() === 'dark' && a.C.get('playstyle') === '"fighter"', P.disk);
+        a = P.page(); await a.C.ready; await idle();
+        ok('GAP-21: ...and the next load with room migrates them and drops the old keys', P.disk.theme === '"dark"' && P.disk.playstyle === '"fighter"' && P.disk.think_time === '1000'
+           && !['dark_mode', 'contempt', 'think_variance'].some(k => k in P.disk), P.disk);
 
         // ---- the real SettingsPage on the real store ----
         const form = (pg, over = {}) => {
@@ -697,6 +707,9 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         a = P.page(); f = form(a); await a.C.ready; f.page.init(); a.st.badWrites = true;
         await f.page.onImportConfigValues({text: async () => JSON.stringify({elo: '3'})}); await idle();
         ok('GAP-21: an Import the disk refuses says so, and neither reports success nor reloads', f.alerts.join() === 'MPH-S04' && !a.st.reloads && P.disk.elo === '1111', f.alerts);
+        P = profile({...REAL}); a = P.page({badWrites: 'set'}); f = form(a); await a.C.ready; f.page.init();
+        await f.page.onImportConfigValues({text: async () => JSON.stringify({elo: '3'})}); await idle();
+        ok('GAP-21: ...and what the file does not name is still there, not set back to its default', f.alerts.join() === 'MPH-S04' && JSON.stringify(P.disk) === JSON.stringify(REAL), P.disk);
         // Restore Defaults
         for (const bad of [9, 1]) {
             P = profile({...REAL}); a = P.page({badReads: bad}); f = form(a); await a.C.ready;

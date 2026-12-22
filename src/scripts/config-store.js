@@ -56,9 +56,11 @@
 
     // A migration's values and its flag in ONE storage write: another context loading at the
     // same moment sees all or nothing (a fold seen without its flag would fold twice).
-    const commit = (write) => {
+    // The keys it retires go only once that write is in: on a full disk a removal still works, and the old
+    // value was lost with no new one. Kept, the next load migrates it.
+    const commit = (write, retired = []) => {
         Object.assign(CACHE, write);
-        store('set', write);
+        store('set', write).then((ok) => { if (ok) for (const k of retired) if (k in CACHE) api.remove(k); });
         for (const [k, v] of Object.entries(write)) lsSet(k, v);
     };
 
@@ -142,8 +144,7 @@
                 if (!(base in CACHE) && !(vari in CACHE)) continue;
                 write[base] = JSON.stringify(Math.round((num(base, d0) + num(vari, d1) / 2) / 1.5));
             }
-            commit(write);
-            for (const k of ['think_variance', 'move_variance']) if (k in CACHE) api.remove(k);
+            commit(write, ['think_variance', 'move_variance']);
         }
     }
 
@@ -179,8 +180,7 @@
             if (cached('contempt', false) === true && (!style || style === 'balanced')) write.playstyle = JSON.stringify('fighter');
             const custom = unassignCustom('contempt');
             if (custom) write.hotkey_custom = custom;
-            commit(write);
-            for (const k of ['contempt', 'contempt_cp']) if (k in CACHE) api.remove(k);
+            commit(write, ['contempt', 'contempt_cp']);
         }
     }
 
@@ -195,8 +195,7 @@
             }
             const custom = unassignCustom('dark_mode');
             if (custom) write.hotkey_custom = custom;
-            commit(write);
-            if ('dark_mode' in CACHE) api.remove('dark_mode');
+            commit(write, ['dark_mode']);
         }
     }
 

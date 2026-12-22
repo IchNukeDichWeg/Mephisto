@@ -303,14 +303,14 @@ export class SettingsPage {
             if (!MephistoConfig.unread || await MephistoConfig.init()) have = await chrome.storage.local.get(null);
         } catch (e) { /* unreadable: said below */ }
         if (!have) { alert(MephistoI18n.errText('MPH-S05')); return; }
-        const writes = [];
-        for (const [k, v] of Object.entries(have)) {
-            if (typeof v === 'string' && !(k in obj) && !MACHINE_KEYS.includes(k)) writes.push(MephistoConfig.remove(k));
-        }
-        // through MephistoConfig: its sync cache updates now, not on an onChanged pullConfigValues races
-        for (const [k, v] of Object.entries(obj)) writes.push(MephistoConfig.set(k, v));
+        const went = async (writes) => !(await Promise.all(writes)).includes(false);
+        // through MephistoConfig: its sync cache updates now, not on an onChanged pullConfigValues races.
+        // The removals come second: a full disk refuses the values but not those, and what the file does
+        // not name was gone with nothing imported.
         // the reload below would show the old values under an "Imported" message
-        if ((await Promise.all(writes)).includes(false)) { alert(MephistoI18n.errText('MPH-S04')); return; }
+        if (!await went(Object.entries(obj).map(([k, v]) => MephistoConfig.set(k, v)))
+            || !await went(Object.entries(have).filter(([k, v]) => typeof v === 'string' && !(k in obj) && !MACHINE_KEYS.includes(k))
+                .map(([k]) => MephistoConfig.remove(k)))) { alert(MephistoI18n.errText('MPH-S04')); return; }
         this.pullConfigValues();
         alert(MephistoI18n.t('set.imported_n', 'Imported {n} settings. Open panels pick them up on their next move; reload the game tab to apply an engine change now.',
             {n: Object.keys(obj).filter(k => !k.startsWith('__')).length}));
