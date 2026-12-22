@@ -119,6 +119,26 @@ function editPanelTabs(edit) {
   })).catch(() => {});
 }
 
+// The parsed locale tables, kept so that only the first open reads the files. A failed read is not kept.
+const localeTables = new Map();   // lang -> Promise of its table, or of null
+function localeTable(lang) {
+  if (!localeTables.has(lang)) {
+    localeTables.set(lang, MephistoI18n.fetchLocale(lang).catch(() => null).then((table) => {
+      if (!table) localeTables.delete(lang);
+      return table;
+    }));
+  }
+  return localeTables.get(lang);
+}
+
+// The panel's language, with English for the keys it lacks only: the whole English table was another
+// 150 KB on every open, and a complete translation uses none of it. All of English when the language is unreadable.
+async function panelStrings(lang) {
+  if (lang === MephistoI18n.DEFAULT_LANG) return {strings: await localeTable(lang), en: null};
+  const [strings, en] = await Promise.all([localeTable(lang), localeTable(MephistoI18n.DEFAULT_LANG)]);
+  return {strings, en: strings && en ? Object.fromEntries(Object.entries(en).filter(([k]) => strings[k] == null)) : en};
+}
+
 // A setting as stored (a JSON string), parsed; `d` when it is unset or corrupt. A storage error rejects.
 async function storedJson(key, d) {
   const v = (await chrome.storage.local.get(key))[key];
@@ -292,16 +312,8 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
       .then(rec => ({solution: rec?.s || null, rating: rec?.r ?? null})));
   }
   if (msg.puzzleDbCount) return reply(PuzzleDB.count(msg.puzzleDbCount?.site).then(count => ({count})));
-  // The panel cannot fetch extension URLs (web_accessible_resources is empty); English rides along.
-  if (msg.i18nStrings) {
-    const lang = msg.i18nStrings.lang;
-    return reply(Promise.all([
-      MephistoI18n.fetchLocale(lang).catch(() => null),
-      lang === MephistoI18n.DEFAULT_LANG
-        ? Promise.resolve(null)
-        : MephistoI18n.fetchLocale(MephistoI18n.DEFAULT_LANG).catch(() => null),
-    ]).then(([strings, en]) => ({strings, en})));
-  }
+  // The panel cannot fetch extension URLs (web_accessible_resources is empty).
+  if (msg.i18nStrings) return reply(panelStrings(msg.i18nStrings.lang));
   if (msg.cloudAnalyse) {
     (async () => {
       const {engine, fen, depth, thinkMs} = msg.cloudAnalyse;

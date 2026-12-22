@@ -3679,6 +3679,44 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
     ok('ASSETS: toB64 encodes every size as Buffer does, over its 32 KB steps',
        sizes.every(n => { const u = Uint8Array.from({length: n}, (_, i) => (i * 31 + (i >> 8)) & 255); return toB64(u) === Buffer.from(u).toString('base64'); }));
 })().catch(e => { fails++; console.log('FAIL ASSETS checks threw: ' + (e && e.stack || e)); });
+// ---- a translated panel gets English for the keys its language lacks, not the whole English table ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const bsrc = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8'), isrc = fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8');
+    const locale = (lang) => JSON.parse(fs.readFileSync(ROOT + `/src/i18n/locales/${lang}.json`, 'utf8'));
+    const en = locale('en'), gone = 'panel.tab_play';
+    // the REAL worker listener, over the real i18n.js; `files` answers the locale reads
+    const worker = (files) => {
+        const w = {reads: []};
+        const chrome = {runtime: {getURL: (p) => p, id: 'x', onMessage: {addListener: (f) => { w.hear = f; }}}};
+        const c = vm.createContext({chrome, console: {log() {}, warn() {}}, Promise, Map, Object, JSON,
+            fetch: async (url) => { const lang = /locales\/(\w+)\.json/.exec(url)[1]; w.reads.push(lang); const t = files[lang]; return {ok: !!t, json: async () => JSON.parse(JSON.stringify(t))}; }});
+        c.self = c;
+        vm.runInContext(isrc, c);
+        const at = bsrc.indexOf('chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {');
+        vm.runInContext(bsrc.slice(bsrc.indexOf('function editPanelTabs('), bsrc.indexOf('\n});\n', at) + 5), c);
+        w.ask = (lang) => new Promise((res) => w.hear({i18nStrings: {lang}}, {}, res)).then(r => JSON.parse(JSON.stringify(r)));
+        return w;
+    };
+    // what the panel shows: load_language's two setters, then every key looked up
+    const shown = (lang, r) => { const c = vm.createContext({}); c.self = c; vm.runInContext(isrc, c);
+        c.MephistoI18n.setFallback(r.en || r.strings); c.MephistoI18n.setStrings(lang, r.strings || r.en); return (k) => c.MephistoI18n.t(k, 'MISSING'); };
+    const de = locale('de'); delete de[gone];
+    const w = worker({de, en}), r = await w.ask('de'), show = shown('de', r);
+    ok('I18N-SEND: a language that lacks one key gets exactly that key in English', JSON.stringify(r.en) === JSON.stringify({[gone]: en[gone]}), Object.keys(r.en || {}).length);
+    ok('I18N-SEND: ...the panel shows it in English and every other key in its language',
+       show(gone) === en[gone] && Object.keys(en).every(k => show(k) === (k === gone ? en[k] : de[k])));
+    await w.ask('de'); await w.ask('en');
+    ok('I18N-SEND: later opens read no file again', w.reads.sort().join() === 'de,en', w.reads);
+    const full = await worker({de: locale('de'), en}).ask('de'), english = await w.ask('en');
+    ok('I18N-SEND: a complete translation gets no English at all, an English panel its one table', JSON.stringify(full.en) === '{}' && english.en === null && english.strings[gone] === en[gone]);
+    const files = {en}, bad = worker(files), none = await bad.ask('de');
+    ok('I18N-SEND: a language that cannot be read gets all of English, so nothing shows as a raw key', none.strings === null && shown('de', none)(gone) === en[gone]);
+    files.de = de;
+    ok('I18N-SEND: ...and it is read again at the next open', (await bad.ask('de')).strings?.['panel.tab_play'] === undefined && bad.reads.join() === 'de,en,de', bad.reads);
+    const alone = await worker({de}).ask('de');
+    ok('I18N-SEND: English missing costs the fallback only', alone.en === null && Object.keys(alone.strings).length === Object.keys(de).length);
+})().catch(e => { fails++; console.log('FAIL I18N-SEND checks threw: ' + (e && e.stack || e)); });
 // ---- CONTENT3-VIS-4 (3.1.343): the worker tells the content script to make its panel click-through only once the reach is over ----
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
