@@ -809,6 +809,8 @@
   "an.err_too_many": "Trop de pièces pour une position d'échecs.",
   "an.err_pawn_rank": "Un pion ne peut pas se trouver sur la première ou la dernière rangée.",
   "an.book_no_entries": "ce .bin n'a aucune entrée lisible",
+  "an.book_no_games": "il ne contient aucune partie lisible d'échecs standard, et un livre ne sert ici que pour les échecs standard",
+  "an.book_skipped": "Parties ignorées (autre variante ou illisibles) : {n}.",
   "an.tb_maybe_win": "Tables de finales : gagnant, ou nulle par la règle des 50 coups",
   "an.tb_maybe_loss": "Tables de finales : perdant, ou nulle par la règle des 50 coups",
   "an.out_of_book": "hors du livre",

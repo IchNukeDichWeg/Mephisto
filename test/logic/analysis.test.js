@@ -1029,6 +1029,45 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
            /^[^ ]+ b KQkq -$/.test(c.keyOf(after('e4'))) && /f6$/.test(c.keyOf(after('e4', 'd5', 'e5', 'f5'))), c.keyOf(after('e4')));
     })();
 }
+// ---- 3.1.347 BUG-23: one bad game does not cost a PGN book the good ones, and only standard chess counts ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const said = [];
+    const c = vm.createContext({console, $: () => null, status: (t, k) => said.push([t, k])});
+    c.self = c;
+    for (const f of ['/lib/chess.js', '/src/scripts/classify-core.js', '/src/options/pages/review/review-core.js']) vm.runInContext(fs.readFileSync(ROOT + f, 'utf8'), c);
+    vm.runInContext('const Core = self.MephistoReviewCore; var bookMoves = null;\n'
+        + decls(an, 'tr', 'countText', 'PGN_VARIANTS', 'onBookFile', 'keyOf', 'polyglotPositions') + 'function renderBook() {}', c);
+    // -> [the status line, its kind, every book move in the file's order]
+    const load = async (...games) => {
+        said.length = 0; vm.runInContext('bookMoves = null', c);
+        await c.onBookFile({target: {files: [{name: 'b.pgn', text: async () => games.join('\n\n')}], value: 'x'}});
+        return [...(said[0] || []), vm.runInContext('bookMoves && [...bookMoves.entries.values()].flat().map(m => m.uci).join()', c)];
+    };
+    const GOOD = '[Event "good"]\n\n1. e4 e5 *', ANTI = '[Event "anti"]\n[Variant "Antichess"]\n\n1. e3 b5 *';
+    const fen = (f) => `[Event "bad"]\n[SetUp "1"]\n[FEN "${f}"]\n\n1. Kd2 *`;
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    let r = await load(GOOD);
+    ok('BUG-23: a good PGN book loads with no word about skipped games', same(r, ['Book loaded: b.pgn, 2 positions.', null, 'e2e4,e7e5']), r);
+    for (const [what, f] of [['a board-only FEN', '4k3/8/8/8/8/8/8/4K3'], ['a FEN that is just a word', 'nonsense']]) {
+        r = await load(fen(f), GOOD);
+        ok(`BUG-23: ${what} skips that game and says so; the good one loads`,
+           same(r, ['Book loaded: b.pgn, 2 positions. Games skipped (another variant, or not readable): 1.', null, 'e2e4,e7e5']), r);
+    }
+    r = await load(ANTI, GOOD, ANTI.replace('Antichess', 'Crazyhouse'), ANTI.replace('Antichess', 'Chess960'), ANTI.replace('Antichess', 'Duck'));
+    ok('BUG-23: games of another variant, known or not, add no move to the standard book', /, 2 positions\. .*: 4\.$/.test(r[0]) && r[2] === 'e2e4,e7e5', r);
+    r = await load(...['Standard', 'From Position', 'chess'].map(v => ANTI.replace('Antichess', v)));
+    ok('BUG-23: ...while the tags that mean standard chess do', same(r, ['Book loaded: b.pgn, 2 positions.', null, 'e2e3,b7b5']), r);
+    r = await load(GOOD.replace('e5', 'e5 2. Ke4 Nc6'));
+    ok('BUG-23: ...and a game with an illegal move keeps the moves before it', same(r, ['Book loaded: b.pgn, 2 positions.', null, 'e2e4,e7e5']), r);
+    await load(GOOD);
+    vm.runInContext('var kept = bookMoves', c); said.length = 0;
+    await c.onBookFile({target: {files: [{name: 'v.pgn', text: async () => ANTI}], value: 'x'}});
+    ok('BUG-23: a file of variant games only is refused with the reason, and the book loaded before stays',
+       same(said, [['Could not read that book: it has no readable standard chess game, and a book here is for standard chess only', 'err']])
+       && vm.runInContext('bookMoves === kept', c), said);
+})().catch(e => { fails++; console.log('FAIL BUG-23 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 ANALYSISB-5: the Analysis book is standard chess only ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };

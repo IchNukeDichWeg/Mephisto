@@ -809,6 +809,8 @@
   "an.err_too_many": "Too many pieces for a chess position.",
   "an.err_pawn_rank": "A pawn cannot stand on the first or last rank.",
   "an.book_no_entries": "that .bin has no readable entries",
+  "an.book_no_games": "it has no readable standard chess game, and a book here is for standard chess only",
+  "an.book_skipped": "Games skipped (another variant, or not readable): {n}.",
   "an.tb_maybe_win": "Tablebase: winning, or drawn by the 50-move rule",
   "an.tb_maybe_loss": "Tablebase: losing, or drawn by the 50-move rule",
   "an.out_of_book": "out of book",

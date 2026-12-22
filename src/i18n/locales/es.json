@@ -809,6 +809,8 @@
   "an.err_too_many": "Demasiadas piezas para una posición de ajedrez.",
   "an.err_pawn_rank": "Un peón no puede estar en la primera ni en la última fila.",
   "an.book_no_entries": "ese .bin no tiene entradas legibles",
+  "an.book_no_games": "no contiene ninguna partida legible de ajedrez estándar, y aquí un libro solo sirve para el ajedrez estándar",
+  "an.book_skipped": "Partidas omitidas (otra variante o ilegibles): {n}.",
   "an.tb_maybe_win": "Tablas de finales: ganando, o tablas por la regla de las 50 jugadas",
   "an.tb_maybe_loss": "Tablas de finales: perdiendo, o tablas por la regla de las 50 jugadas",
   "an.out_of_book": "fuera del libro",

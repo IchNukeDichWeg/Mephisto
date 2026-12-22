@@ -809,6 +809,8 @@
   "an.err_too_many": "Za dużo bierek jak na pozycję szachową.",
   "an.err_pawn_rank": "Pion nie może stać na pierwszej ani ostatniej linii.",
   "an.book_no_entries": "ten plik .bin nie ma czytelnych wpisów",
+  "an.book_no_games": "nie ma w niej żadnej czytelnej partii szachów standardowych, a książka działa tu tylko dla szachów standardowych",
+  "an.book_skipped": "Pominięte partie (inny wariant lub nieczytelne): {n}.",
   "an.tb_maybe_win": "Tablice końcówek: wygrywa albo remis z reguły 50 posunięć",
   "an.tb_maybe_loss": "Tablice końcówek: przegrywa albo remis z reguły 50 posunięć",
   "an.out_of_book": "poza książką",

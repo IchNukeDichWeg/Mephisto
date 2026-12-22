@@ -2276,6 +2276,7 @@ async function onBookFile(e) {
         }
         const text = await file.text();
         const entries = new Map();
+        let skipped = 0;
         if (/\.json$/i.test(file.name)) {
             // {fen: ["e2e4", ...]} or {fen: [{uci, weight}]}
             for (const [fen, moves] of Object.entries(JSON.parse(text))) {
@@ -2285,8 +2286,12 @@ async function onBookFile(e) {
         } else {
             // a PGN book: every game walked, every position counted
             for (const game of Core.parsePgn(text)) {
-                const c = new Chess('chess', game.startFen || undefined);   // books are standard chess
-                for (const rec of game.moves) {
+                // books are standard chess: an Antichess game's moves were offered as chess theory
+                const variant = game.tags.Variant ? PGN_VARIANTS[game.tags.Variant.trim().toLowerCase()] : 'chess';
+                // chess.js throws on some broken [FEN] tags: that skips the game, not the book
+                let c = null, read = 0;
+                try { if (variant === 'chess') c = new Chess('chess', game.startFen || undefined); } catch (e) { /* skipped */ }
+                for (const rec of c ? game.moves : []) {
                     const san = typeof rec === 'string' ? rec : rec.san;
                     const k = keyOf(c.fen());
                     // chess.js THROWS on an illegal move: it ends that game, not the book
@@ -2298,11 +2303,15 @@ async function onBookFile(e) {
                     const hit = list.find(x => x.uci === uci);
                     if (hit) hit.weight++; else list.push({uci, weight: 1});
                     entries.set(k, list);
+                    read++;
                 }
+                if (!read) skipped++;
             }
+            if (!entries.size) throw new Error(tr('an.book_no_games', 'it has no readable standard chess game, and a book here is for standard chess only'));
         }
         bookMoves = {name: file.name, entries};
-        status(tr('an.book_loaded', 'Book loaded: {name}, {count} positions.', {name: file.name, count: countText(entries.size)}));
+        status(tr('an.book_loaded', 'Book loaded: {name}, {count} positions.', {name: file.name, count: countText(entries.size)})
+            + (skipped ? ' ' + tr('an.book_skipped', 'Games skipped (another variant, or not readable): {n}.', {n: countText(skipped)}) : ''));
         renderBook();
     } catch (err) {
         status(tr('an.book_failed', 'Could not read that book: {err}', {err: err.message || err}), 'err');

@@ -809,6 +809,8 @@
   "an.err_too_many": "Peças demais para uma posição de xadrez.",
   "an.err_pawn_rank": "Um peão não pode ficar na primeira nem na última fileira.",
   "an.book_no_entries": "esse .bin não tem entradas legíveis",
+  "an.book_no_games": "não tem nenhuma partida legível de xadrez padrão, e aqui um livro serve só para o xadrez padrão",
+  "an.book_skipped": "Partidas ignoradas (outra variante ou ilegíveis): {n}.",
   "an.tb_maybe_win": "Tablebase: ganhando, ou empate pela regra das 50 jogadas",
   "an.tb_maybe_loss": "Tablebase: perdendo, ou empate pela regra das 50 jogadas",
   "an.out_of_book": "fora do livro",

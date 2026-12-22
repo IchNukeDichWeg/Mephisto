@@ -809,6 +809,8 @@
   "an.err_too_many": "棋子数量超出国际象棋局面的上限。",
   "an.err_pawn_rank": "兵不能位于第一横排或最后一横排。",
   "an.book_no_entries": "该 .bin 没有可读取的条目",
+  "an.book_no_games": "其中没有可读取的标准国际象棋对局，而这里的开局库只用于标准国际象棋",
+  "an.book_skipped": "已跳过的对局（其他变体或无法读取）：{n}。",
   "an.tb_maybe_win": "残局库:胜势，或因五十步规则成和",
   "an.tb_maybe_loss": "残局库:败势，或因五十步规则成和",
   "an.out_of_book": "已出开局库",

@@ -809,6 +809,8 @@
   "an.err_too_many": "Te veel stukken voor een schaakstelling.",
   "an.err_pawn_rank": "Een pion kan niet op de eerste of laatste rij staan.",
   "an.book_no_entries": "die .bin heeft geen leesbare items",
+  "an.book_no_games": "er staat geen leesbare partij standaardschaak in, en een boek is hier alleen voor standaardschaak",
+  "an.book_skipped": "Overgeslagen partijen (andere variant of niet leesbaar): {n}.",
   "an.tb_maybe_win": "Tablebase: winnend, of remise door de 50-zettenregel",
   "an.tb_maybe_loss": "Tablebase: verliezend, of remise door de 50-zettenregel",
   "an.out_of_book": "buiten het boek",

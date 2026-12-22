@@ -809,6 +809,8 @@
   "an.err_too_many": "Zu viele Figuren für eine Schachstellung.",
   "an.err_pawn_rank": "Ein Bauer kann nicht auf der ersten oder letzten Reihe stehen.",
   "an.book_no_entries": "diese .bin enthält keine lesbaren Einträge",
+  "an.book_no_games": "es enthält keine lesbare Partie im Standardschach, und ein Buch gilt hier nur für Standardschach",
+  "an.book_skipped": "Übersprungene Partien (andere Variante oder nicht lesbar): {n}.",
   "an.tb_maybe_win": "Endspieldatenbank: gewinnt, oder Remis durch die 50-Züge-Regel",
   "an.tb_maybe_loss": "Endspieldatenbank: verliert, oder Remis durch die 50-Züge-Regel",
   "an.out_of_book": "nicht im Buch",

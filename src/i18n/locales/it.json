@@ -809,6 +809,8 @@
   "an.err_too_many": "Troppi pezzi per una posizione di scacchi.",
   "an.err_pawn_rank": "Un pedone non può stare sulla prima o sull'ultima traversa.",
   "an.book_no_entries": "quel .bin non ha voci leggibili",
+  "an.book_no_games": "non contiene partite leggibili di scacchi standard, e qui un libro vale solo per gli scacchi standard",
+  "an.book_skipped": "Partite saltate (altra variante o non leggibili): {n}.",
   "an.tb_maybe_win": "Tablebase: vince, o patta per la regola delle 50 mosse",
   "an.tb_maybe_loss": "Tablebase: perde, o patta per la regola delle 50 mosse",
   "an.out_of_book": "fuori dal libro",

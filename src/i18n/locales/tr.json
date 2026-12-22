@@ -809,6 +809,8 @@
   "an.err_too_many": "Bir satranç konumu için çok fazla taş var.",
   "an.err_pawn_rank": "Piyon ilk veya son yatayda duramaz.",
   "an.book_no_entries": "bu .bin dosyasında okunabilir kayıt yok",
+  "an.book_no_games": "içinde okunabilir standart satranç oyunu yok ve burada kitap yalnızca standart satranç içindir",
+  "an.book_skipped": "Atlanan oyunlar (başka varyant veya okunamıyor): {n}.",
   "an.tb_maybe_win": "Tablebase: kazanıyor ya da 50 hamle kuralıyla berabere",
   "an.tb_maybe_loss": "Tablebase: kaybediyor ya da 50 hamle kuralıyla berabere",
   "an.out_of_book": "kitap dışı",
