@@ -114,9 +114,6 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
        S.normalizeTablename('KPPvKR') === S.normalizeTablename('KRvKPP'), [S.normalizeTablename('KPPvKR'), S.normalizeTablename('KRvKPP')]);
     ok('G5: isTablename takes only normalized names up to 7 men, never KvK',
        S.isTablename('KQvK') && S.isTablename('KRPvKR') && !S.isTablename('KvKQ') && !S.isTablename('KvK') && !S.isTablename('KQQQQQQvK') && !S.isTablename('KQvk'));
-    const deps = S.tableDependencies('KRPvK');
-    ok('G5: tableDependencies holds the root, its promotions and its captures, never KvK',
-       deps[0] === 'KRPvK' && deps.includes('KQRvK') && deps.includes('KRvK') && deps.includes('KPvK') && deps.includes('KQvK') && !deps.includes('KvK') && new Set(deps).size === deps.length, deps);
     ok('G5: halfmoveCategory turns a win past the 50-move edge into a cursed win and a loss into a blessed loss',
        S.halfmoveCategory('win', 60, 50) === 'cursed-win' && S.halfmoveCategory('loss', -60, 50) === 'blessed-loss' && S.halfmoveCategory('draw', 0, 99) === 'draw');
     ok('G5: halfmoveCategory leaves the verdict at clock 0, inside the edge, with no dtz, and on a mate',

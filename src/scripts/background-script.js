@@ -1020,8 +1020,6 @@ function ccrVf(f, n) { return [...ccrTag(f, 0), ...ccrVarint(n)]; }
 function ccrBf(f, b) { return [...ccrTag(f, 2), ...ccrVarint(b.length), ...b]; }
 function ccrSf(f, str) { return ccrBf(f, [...new TextEncoder().encode(str)]); }
 function ccrMf(f, arr) { return ccrBf(f, arr); }
-// algebraic square -> chess.com's 1-based index: a1=1, b1=2, ... h8=64
-function ccrSquare(alg) { return (alg.charCodeAt(0) - 96) + (Number(alg[1]) - 1) * 8; }
 
 function ccrEncodeGameReview(g) {
   // A promotion adds f3 = n1 b2 r3 q4 (b bracketed, the rest captured); castling adds

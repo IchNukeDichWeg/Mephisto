@@ -269,7 +269,6 @@
             },
             orientation(o) { if (o === undefined) return orientation; orientation = o; render(); },
             resize() { render(); },
-            clearSelection() { if (selected) { selected = null; render(); } },
         };
     }
 

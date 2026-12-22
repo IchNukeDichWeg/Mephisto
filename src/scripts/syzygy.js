@@ -63,29 +63,6 @@ function normalizeTablename(name, mirror = false) {
     return (mirror !== swap) ? b + 'v' + w : w + 'v' + b;
 }
 
-// The tables a probe recurses into (captures, promotions), root included: ~10-80 names to load.
-function tableDependencies(target) {
-    const closed = new Set(['KvK']);
-    const out = [];
-    const stack = [normalizeTablename(target)];
-    while (stack.length) {
-        const name = stack.pop();
-        if (closed.has(name) || name.length <= 2) continue;
-        closed.add(name);
-        out.push(name);
-        const [w, b] = name.split('v');
-        for (const p of 'QRBNP') {
-            if (p !== 'P') {
-                if (w.includes('P')) stack.push(normalizeTablename(w.replace('P', p) + 'v' + b));
-                if (b.includes('P')) stack.push(normalizeTablename(w + 'v' + b.replace('P', p)));
-            }
-            if (w.includes(p) && w.length > 1) stack.push(normalizeTablename(w.replace(p, '') + 'v' + b));
-            if (b.includes(p) && b.length > 1) stack.push(normalizeTablename(w + 'v' + b.replace(p, '')));
-        }
-    }
-    return out;
-}
-
 function isTablename(name) {
     return name.length <= TBPIECES + 1 && /^[KQRBNP]+v[KQRBNP]+$/.test(name)
         && normalizeTablename(name) === name
@@ -1041,6 +1018,6 @@ function sortMovesLikeLichess(moves) {
     return moves;
 }
 
-self.MephistoSyzygy = {Tablebase, DtzAbsentError, isTablename, normalizeTablename, tableDependencies, sortMovesLikeLichess, halfmoveCategory};
+self.MephistoSyzygy = {Tablebase, DtzAbsentError, isTablename, normalizeTablename, sortMovesLikeLichess, halfmoveCategory};
 
 })();

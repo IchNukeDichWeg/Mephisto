@@ -705,7 +705,6 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        of({lines: 1, needsLines: [], playerBook: null, tablebase: {men: 5, inRange: true, answered: false}})['Tablebase'], false);
     const detail = c.feature_rows({lines: 1, needsLines: ['complexity_clock', 'playstyle'], playerBook: null, tablebase: null})[0].detail;
     ok('the row says WHICH feature is waiting on a line it has not got', /complexity_clock \+ playstyle/.test(detail), detail);
-    ok('the diagnostics button reports them too', /return rows\.concat\(feature_rows\(st\)\);/.test(pj));
     ok('...and so does the one-tap self-test', /const feats = feature_rows\(health_state\(\)\)\.filter\(r => r\.ok !== null\);/.test(pj));
     // ...where it can still be read. The detection line is repainted on every engine frame, so the
     // result used to be correct and invisible during a live game.
@@ -6050,7 +6049,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const pj = panelSource();
     const c = {console}; c.self = c; vm.createContext(c);
     vm.runInContext('var TABLEBASE_MAX_MEN = 7;\n'
-        + (declsOf(pj, ['feature_rows', 'health_rows']) + '\n'), c);
+        + (declsOf(pj, ['feature_rows']) + '\n'), c);
     const d = (pb) => c.feature_rows({lines: 1, needsLines: [], playerBook: pb, tablebase: null}).find(r => r.label === 'Player book').detail;
     ok('POPUP3-7 (3.1.333): empty box says no player named', /no player named/.test(d({who: null, raw: '', valid: false})));
     ok('POPUP3-7 (3.1.333): a bad name says it is not valid', /"a b" is not a valid username/.test(d({who: null, raw: 'a b', valid: false})));
@@ -8902,17 +8901,6 @@ const G1 = (() => {
         ok('G2: hz_seeded: one string always draws the same sequence, another a different one, all in [0,1)',
             JSON.stringify(xs) === JSON.stringify(ys) && JSON.stringify(xs) !== JSON.stringify(zs)
             && xs.concat(zs).every(v => v >= 0 && v < 1), xs);
-    }
-    {
-        const c = mk({native_setup_hint: () => 'HINT', TABLEBASE_MAX_MEN: 7}, [fnSrc('feature_rows'), fnSrc('health_rows')]);
-        const rows = c.health_rows(undefined);
-        ok('G2: health_rows: an empty state reports every row, the native host as not applicable',
-            JSON.stringify(rows.map(r => [r.label, r.ok])) === JSON.stringify([['Site recognised', false], ['Board found', false],
-                ['Position read', false], ['Settings received', false], ['Engine loaded', false], ['Native host', null],
-                ['Engine lines', null], ['Player book', null], ['Tablebase', null]]), rows);
-        const r2 = c.health_rows({site: 'lichess', board: true, fen: 'F', config: true, engine: true, engineName: 'sf', usesNative: true, nativeUp: false});
-        ok('G2: health_rows: a native engine whose host is down names the setup step',
-            r2[0].detail === 'lichess' && r2[4].detail === 'sf' && r2[5].ok === false && r2[5].detail === 'the host is not answering -- HINT', r2);
     }
     {
         const c = mk({config: {}, paced_move_target_ms: () => null, humanize_presearch_ms: () => null}, [fnSrc('estimated_move_total_ms')]);

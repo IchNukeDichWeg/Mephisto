@@ -75,25 +75,6 @@ function castleFor(uci, fen) {
     return to && /^[Kk]$/.test(pieceAt(fen, uci.slice(0, 2))) ? to : uci;
 }
 
-// The whole file as a Map; bufferLookup below is the form for a big book.
-function readBook(buffer) {
-    const view = new DataView(buffer);
-    const entries = new Map();   // key (string, base 16) -> [{uci, weight}]
-    const count = Math.floor(buffer.byteLength / 16);
-    for (let i = 0; i < count; i++) {
-        const o = i * 16;
-        const key = view.getBigUint64(o).toString(16);
-        if (!entries.has(key)) entries.set(key, []);
-        entries.get(key).push({uci: decodeMove(view.getUint16(o + 8)), weight: view.getUint16(o + 10)});
-    }
-    return entries;
-}
-
-function lookup(entries, fen) {
-    if (!entries) return [];
-    return (entries.get(polyglotKey(fen).toString(16)) || []).map(e => ({...e, uci: castleFor(e.uci, fen)}));
-}
-
 // A LOOKUP WITHOUT A PARSE: binary search on the sorted raw bytes, so a 200MB book stored as-is in
 // IndexedDB answers in O(log n) (the service worker's panel book).
 function bufferLookup(buffer, fen) {
@@ -119,4 +100,4 @@ function bufferLookup(buffer, fen) {
 }
 
 // A classic script: the service worker can only importScripts, and the options pages read the same global.
-self.MephistoPolyglot = {polyglotKey, decodeMove, readBook, lookup, bufferLookup};
+self.MephistoPolyglot = {polyglotKey, decodeMove, bufferLookup};

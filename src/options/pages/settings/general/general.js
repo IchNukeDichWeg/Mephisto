@@ -691,8 +691,7 @@ class GeneralSettings extends SettingsPage {
     // Rodent and four-player rows, a Fairy-only variant reset, and the Playstyle row.
     initEngineRules(engine_select, search_mode_select, sync_budget_rows) {
         // Playstyle needs scored lines chess.js can replay. FULL mirror of playstyle_applies() in popup.js.
-        const NO_STYLE = ['cloud-chessapi', 'cloud-stockfish-online', 'cloud-chesscom',
-                          'remote', 'tetrarch-native'];
+        const NO_STYLE = ['cloud-chessapi', 'cloud-stockfish-online', 'remote', 'tetrarch-native'];
         const sync_playstyle_row = () => {
             const applies = !NO_STYLE.includes(engine_select.getValue())
                 && ['chess', 'fischerandom'].includes(stored_variant());
@@ -1616,7 +1615,6 @@ class GeneralSettings extends SettingsPage {
     // page writes the same IndexedDB the service worker reads.
     initPuzzleDb() {
         const btn = document.getElementById('puzzle_db_btn');
-        const clearBtn = document.getElementById('puzzle_db_clear_btn');
         const file = document.getElementById('puzzle_db_file');
         const status = document.getElementById('puzzle_db_status');
         if (!btn || !file || !status) return; // stale cached page html

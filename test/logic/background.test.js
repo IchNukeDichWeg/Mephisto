@@ -3012,7 +3012,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
                  storage: {session: {get: async () => ({}), set: async () => {}}}}});
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8') + '\n' + ['cloudEnvelope', 'isNewer', 'traceLineBody', 'lichess_blocked', 'lichess_note_response', 'splitPgnGames', 'capMap', 'askerTabId', 'tabOfAsker', 'archiveGamesLookup']
         .map(fn).join('\n') + decls(bg, ['CLOUD_PROVIDERS']) + 'var LICHESS_COOLDOWN_MS = 60000, lichess_blocked_until = 0, lichessBlockRead = null;\n'
-        + decls(bg, ['ccrVarint', 'ccrTag', 'ccrVf', 'ccrBf', 'ccrSf', 'ccrMf', 'ccrSquare', 'ccrEncodeGameReview'])
+        + decls(bg, ['ccrVarint', 'ccrTag', 'ccrVf', 'ccrBf', 'ccrSf', 'ccrMf', 'ccrEncodeGameReview'])
         + decls(bg, ['ccrWalk', 'ccrSub', 'ccrSubs', 'ccrNum', 'ccrStr', 'ccrAlg', 'ccrZig', 'ccrSigned', 'ccrIsMsg', 'ccrText', 'ccrDecodeReview', 'ccrDecodeFrames'])
         + '\nthis.versionParts = MephistoUpdater._vparts; this.CP = CLOUD_PROVIDERS; this.zig = ccrZig; this.signed = ccrSigned; this.alg = ccrAlg; this.blockedUntil = () => lichess_blocked_until;', c);
     const env = c.cloudEnvelope(['e2e4', 'e7e5'], null, 35, 15, 'b');
@@ -3070,8 +3070,8 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
     ok('G5: tabOfAsker resolves the named tab only for our own page', (await c.tabOfAsker({tabId: 3}, own))?.id === 3 && (await c.tabOfAsker({tabId: 3}, {id: 'other', url: own.url})) === undefined);
     ok('G5: chess.com zigzag scores, signed mates and square numbers decode',
        c.zig(109) === -55 && c.zig(110) === 55 && c.zig(null) === null && c.signed(0xffffffff) === -1 && c.signed(3) === 3 && c.alg(1) === 'a1' && c.alg(64) === 'h8' && c.alg(0) === null);
-    ok('G5: chess.com square indices are 1-based from a1, and a varint over 127 takes two bytes',
-       c.ccrSquare('a1') === 1 && c.ccrSquare('h8') === 64 && c.ccrSquare('e2') === 13 && JSON.stringify(c.ccrVarint(300)) === '[172,2]' && JSON.stringify(c.ccrVarint(5)) === '[5]');
+    ok('G5: a varint over 127 takes two bytes',
+       JSON.stringify(c.ccrVarint(300)) === '[172,2]' && JSON.stringify(c.ccrVarint(5)) === '[5]');
     ok('G5: ccrWalk reads a ten-byte varint as a negative number', c.ccrWalk(new Uint8Array([8, 255, 255, 255, 255, 255, 255, 255, 255, 255, 1]))[0].v === -1);
     const cache = new Map();
     let calls = 0, answer = '';

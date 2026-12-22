@@ -253,8 +253,6 @@ const REMOTE_HTTP_MAX_RT = 25000;
 // The native analyse that is out, {posKey}: the host can't cancel, so one request per position. An object
 // per search, so a search can tell its own slot from a later one's for the same position.
 let native_inflight = null;
-// Has a native host answered this session? A never-run installer looks like a selected engine (health check).
-let native_alive = false;
 // One-pass gos not yet answered: without it, a fast A, B, C sequence took B's answer as C's (ENG-7).
 let one_pass_owed = 0;
 let search_active = false; // a go awaits its bestmove (is_calculating flips on the first info line)
@@ -329,9 +327,6 @@ const ELO_RANGE = {
     'stockfish-18-nnue': [1320, 3190],
     'stockfish-11-hce': [1350, 2850],
     'fairy-stockfish-14-nnue': [500, 2850],
-    'sf-dev-native': [1320, 3190],
-    'sf18-native': [1320, 3190],
-    'sf11-native': [1350, 2850],
     'fairy-native': [500, 2850],
     // Rodent: 2800 = unweakened; LimitStrength starts ON, so turning the cap off must be SENT.
     'rodent-native': [800, 2800],
@@ -7015,14 +7010,6 @@ function health_state() {
     const fen = last_eval?.fen || null;
     const men = fen ? piece_count(fen) : null;
     return {
-        site: (typeof site !== 'undefined' && site) || null,
-        board: !!last_eval?.fen,
-        fen,
-        config: !!config,
-        engine: !!engine || uses_native() || is_remote(),
-        engineName: config?.engine || null,
-        usesNative: uses_native(),
-        nativeUp: native_alive,
         lines: effective_multipv(),
         needsLines: [...MULTIPV_FLOOR_MODES.filter(k => config?.[k]), ...(config && style_needs_lines() ? ['playstyle'] : [])],
         playerBook: config?.player_book
@@ -7059,23 +7046,6 @@ function feature_rows(st) {
             : tb.answered ? 'this position is solved'
             : 'no answer for this position yet', 'panel.selftest.tablebase');
     return rows;
-}
-
-// HEALTH CHECK for "it did nothing": rows, not a string, so it is testable without a panel. `ok: null`
-// = not applicable (a native host is no fault on a WASM engine).
-function health_rows(state) {
-    const st = state || {};
-    const rows = [];
-    const row = (label, ok, detail) => rows.push({label, ok, detail});
-    row('Site recognised', !!st.site, st.site || 'this page is not one of the supported sites');
-    row('Board found', !!st.board, st.board ? '' : 'the page has no board the scraper recognises');
-    row('Position read', !!st.fen, st.fen ? '' : 'nothing has been scraped yet');
-    row('Settings received', !!st.config, st.config ? '' : 'the page script never got its settings');
-    row('Engine loaded', !!st.engine, st.engineName || 'no engine has answered yet');
-    row('Native host', st.usesNative ? !!st.nativeUp : null,
-        st.usesNative ? (st.nativeUp ? st.engineName : 'the host is not answering -- ' + native_setup_hint())
-                      : 'not needed for this engine');
-    return rows.concat(feature_rows(st));
 }
 
 // `startFen` says who made ply 0 (Black in a set-up position or puzzle with Black to move). `seen` is
@@ -9679,7 +9649,6 @@ function native_send(cmd, data, onInfo, timeoutMs) {
 // A streamed per-depth native update: refreshes the display and feeds premove_tracker like the WASM
 // `info depth` parser. Late frames from a superseded search are ignored.
 function on_native_info(info, fen) {
-    native_alive = true;                     // it spoke, whatever else happens to this frame
     if (premove_tracker.fen !== fen) return; // stale: position already moved on
     const pvIdx = (info.multipv || 1) - 1;
     // Premove certification for every native engine, as the WASM parser.

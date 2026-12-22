@@ -17,9 +17,9 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
     const kingFen = 'r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1';
     const rookFen = '4k3/8/8/8/8/8/8/4R1K1 w - - 0 1';   // Re1-h1 is a rook move
     const kingBuf = book(kingFen, [enc('e1', 'h1'), enc('e1', 'a1')]), rookBuf = book(rookFen, [enc('e1', 'h1')]);
-    ok('a king on e1 taking its rook is castling, from the bytes and from the parsed book',
-       P.bufferLookup(kingBuf, kingFen).map(e => e.uci).join() === 'e1g1,e1c1' && P.lookup(P.readBook(kingBuf), kingFen).map(e => e.uci).join() === 'e1g1,e1c1');
-    ok('a rook going e1 to h1 stays Rh1, not Rg1', P.bufferLookup(rookBuf, rookFen)[0].uci === 'e1h1' && P.lookup(P.readBook(rookBuf), rookFen)[0].uci === 'e1h1',
+    ok('a king on e1 taking its rook is castling',
+       P.bufferLookup(kingBuf, kingFen).map(e => e.uci).join() === 'e1g1,e1c1');
+    ok('a rook going e1 to h1 stays Rh1, not Rg1', P.bufferLookup(rookBuf, rookFen)[0].uci === 'e1h1',
        P.bufferLookup(rookBuf, rookFen));
 }
 // ---- audit 3.1.331 PUZZLEDB-1: a chess.com daily row whose SAN ends in the game result is imported, not dropped ----
@@ -593,18 +593,14 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         .map(([f, m, w]) => [P.polyglotKey(f), m, w]).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
     const buf = new ArrayBuffer(16 * raw.length), v = new DataView(buf);
     raw.forEach(([k, m, w], i) => { v.setBigUint64(i * 16, k); v.setUint16(i * 16 + 8, m); v.setUint16(i * 16 + 10, w); });
-    const book = P.readBook(buf);
     const pick = (l) => l.map(e => `${e.uci}:${e.weight}`).join(' ');
-    ok('G6: polyglot: readBook keys a Map by hex key, one list per position',
-       book.size === 3 && pick(book.get(key(START)).sort((a, b) => b.weight - a.weight)) === 'e2e4:10 d2d4:5', [book.size]);
-    ok('G6: polyglot: lookup and bufferLookup give the same moves for every position, king castling translated',
-       [START, CASTLE, ROOK].every(f => JSON.stringify(P.lookup(book, f).slice().sort((a, b) => a.uci < b.uci ? -1 : 1))
-           === JSON.stringify(P.bufferLookup(buf, f).slice().sort((a, b) => a.uci < b.uci ? -1 : 1)))
+    ok('G6: polyglot: bufferLookup gives each position its own moves, king castling translated',
+       pick(P.bufferLookup(buf, START).sort((a, b) => b.weight - a.weight)) === 'e2e4:10 d2d4:5'
        && pick(P.bufferLookup(buf, CASTLE).sort((a, b) => b.weight - a.weight)) === 'e1g1:3 e1c1:2' && pick(P.bufferLookup(buf, ROOK)) === 'e1h1:7',
        [pick(P.bufferLookup(buf, CASTLE)), pick(P.bufferLookup(buf, ROOK))]);
-    ok('G6: polyglot: a position the book lacks, an empty buffer and no book at all answer []',
+    ok('G6: polyglot: a position the book lacks and an empty buffer answer []',
        P.bufferLookup(buf, '8/8/8/8/8/8/8/K6k w - - 0 1').length === 0 && P.bufferLookup(new ArrayBuffer(0), START).length === 0
-       && P.bufferLookup(new ArrayBuffer(15), START).length === 0 && P.lookup(null, START).length === 0);
+       && P.bufferLookup(new ArrayBuffer(15), START).length === 0);
 }
 
 // ---- G8: the native hosts' pure helpers, lifted with ast and run on real python-chess objects ----

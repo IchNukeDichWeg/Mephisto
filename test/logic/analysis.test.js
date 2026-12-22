@@ -458,7 +458,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('Chess960: every native engine resolves to a WASM build that exists, WASM picks are kept',
        ids.filter(x => x.kind === 'native').every(x => wasm.has(c.engineFor(x.id))) && c.engineFor('fairy-native') === 'fairy-stockfish-14-nnue' && c.engineFor('stockfish-19-nnue') === 'stockfish-19-nnue');
     v = 'chess';
-    ok('standard chess keeps the native pick, and nothing is saved', c.engineFor('sf19-native') === 'sf19-native' && !/setCfg\('an_engine', NATIVE_960_WASM|setCfg\('an_engine', engineFor/.test(an));
+    ok('standard chess keeps the native pick, and nothing is saved', c.engineFor('sf-native') === 'sf-native' && !/setCfg\('an_engine', NATIVE_960_WASM|setCfg\('an_engine', engineFor/.test(an));
     ok('both builders resolve through engineFor', /makeEngine\(engineFor\(id\)/.test(an) && /startEngine\(cfg\('an_engine'\)/.test(an) && /startEngine\(cfg\('an_engine2'\)/.test(an));
 }
 // ---- audit 3.1.328 ANALYSIS-6: a failed tablebase lookup is asked again ----
@@ -558,7 +558,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const c = vm.createContext({el, conf, loadLine: ['Position loaded.']});
     vm.runInContext(`const $ = (id) => (id === 'an_status' ? el : null);
         const cfg = (k) => conf[k]; const setCfg = (k, v) => { conf[k] = v; }; const anVariant = () => conf.an_variant;
-        const ENGINES = [{id: 'sf18-native', label: 'Stockfish 18 (native)', kind: 'native'}, {id: 'stockfish-18-nnue', label: 'Stockfish 18', kind: 'wasm'},
+        const ENGINES = [{id: 'sf-native', label: 'Stockfish (native)', kind: 'native'}, {id: 'stockfish-19-nnue', label: 'Stockfish 19', kind: 'wasm'}, {id: 'stockfish-18-nnue', label: 'Stockfish 18', kind: 'wasm'},
                          {id: 'fairy-stockfish-14-nnue', label: 'Fairy-Stockfish', kind: 'wasm'}];
         const FAIRY_ONLY = ['crazyhouse']; const FAIRY_ENGINE = 'fairy-stockfish-14-nnue';
         const AN_VARIANTS = [['crazyhouse', 'Crazyhouse']];
@@ -568,16 +568,16 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ${decls(an, 'NATIVE_960_WASM', 'engineFor')}
         ${decls(an, 'tr', 'variantName', 'engineLabel', 'setPick')}
         ${decls(an, 'variantTag', 'onVariantChange', 'refuseFairyOnly', 'swapNote')}`, c);
-    Object.assign(conf, {an_variant: 'fischerandom', an_engine: 'sf18-native', an_engine2: ''});
+    Object.assign(conf, {an_variant: 'fischerandom', an_engine: 'sf-native', an_engine2: ''});
     c.onVariantChange(false);
     ok('ANALYSIS-3: native engine + Chess960: the swap note is on the status line after the reload, with the load line after it',
-       el.textContent === 'Stockfish 18 (native) cannot castle in Chess960; using Stockfish 18 here. Position loaded.' && el.className === 'an-status', [el.textContent, el.className]);
+       el.textContent === 'Stockfish (native) cannot castle in Chess960; using Stockfish 19 here. Position loaded.' && el.className === 'an-status', [el.textContent, el.className]);
     Object.assign(conf, {an_variant: 'crazyhouse', an_engine: 'stockfish-18-nnue'});
     c.loadLine = ['illegal move in the PGN: Qxx9', 'err'];
     c.onVariantChange(false);
     ok('...a Fairy switch note too, and a load error keeps its error colour',
        /^Engine switched to Fairy-Stockfish: only it plays Crazyhouse\. illegal move/.test(el.textContent) && el.className === 'an-status an-err', [el.textContent, el.className]);
-    Object.assign(conf, {an_variant: 'chess', an_engine: 'sf18-native'});
+    Object.assign(conf, {an_variant: 'chess', an_engine: 'sf-native'});
     c.loadLine = [''];
     c.onVariantChange(false);
     ok('...no swap, no note: the load line stands alone', el.textContent === '' && el.className === 'an-status', [el.textContent, el.className]);
@@ -659,7 +659,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const c = vm.createContext({el, conf, loadLine: ['Loaded 12 moves.']});
     vm.runInContext(`const $ = (id) => (id === 'an_status' ? el : null);
         const cfg = (k) => conf[k]; const setCfg = (k, v) => { conf[k] = v; }; const anVariant = () => conf.an_variant;
-        const ENGINES = [{id: 'sf18-native', label: 'Stockfish 18 (native)', kind: 'native'}, {id: 'stockfish-18-nnue', label: 'Stockfish 18', kind: 'wasm'},
+        const ENGINES = [{id: 'sf-native', label: 'Stockfish (native)', kind: 'native'}, {id: 'stockfish-19-nnue', label: 'Stockfish 19', kind: 'wasm'}, {id: 'stockfish-18-nnue', label: 'Stockfish 18', kind: 'wasm'},
                          {id: 'fairy-stockfish-14-nnue', label: 'Fairy-Stockfish', kind: 'wasm'}];
         const FAIRY_ONLY = ['crazyhouse']; const FAIRY_ENGINE = 'fairy-stockfish-14-nnue';
         const AN_VARIANTS = [['crazyhouse', 'Crazyhouse']];
@@ -669,10 +669,10 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ${decls(an, 'NATIVE_960_WASM', 'engineFor')}
         ${decls(an, 'tr', 'variantName', 'engineLabel', 'setPick')}
         ${decls(an, 'variantTag', 'onVariantChange', 'refuseFairyOnly', 'swapNote')}`, c);
-    Object.assign(conf, {an_variant: 'fischerandom', an_engine: 'sf18-native', an_engine2: ''});
+    Object.assign(conf, {an_variant: 'fischerandom', an_engine: 'sf-native', an_engine2: ''});
     c.onVariantChange(true);
     ok('X1-1: a quiet change to Chess960 (PGN tag) with a native engine still shows the swap note before the load line',
-       el.textContent === 'Stockfish 18 (native) cannot castle in Chess960; using Stockfish 18 here. Loaded 12 moves.', el.textContent);
+       el.textContent === 'Stockfish (native) cannot castle in Chess960; using Stockfish 19 here. Loaded 12 moves.', el.textContent);
     Object.assign(conf, {an_variant: 'crazyhouse', an_engine: 'stockfish-18-nnue'});
     c.onVariantChange(true);
     ok('...a quiet Fairy switch stays quiet (the Engine select itself shows Fairy-Stockfish)',
@@ -903,7 +903,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         vm.runInContext(`const Core = self.MephistoReviewCore; let nodeSeq = 0, treeRoot = null, treeNode = null, cursor = 0;
             const $ = (id) => (id === 'an_pgn' ? box : id === 'an_status' ? el : null);
             const cfg = (k) => conf[k]; const setCfg = (k, v) => { conf[k] = v; }; const anVariant = () => conf.an_variant;
-            const ENGINES = [{id: 'sf18-native', label: 'Stockfish 18 (native)', kind: 'native'}, {id: 'stockfish-18-nnue', label: 'Stockfish 18', kind: 'wasm'},
+            const ENGINES = [{id: 'sf-native', label: 'Stockfish (native)', kind: 'native'}, {id: 'stockfish-19-nnue', label: 'Stockfish 19', kind: 'wasm'}, {id: 'stockfish-18-nnue', label: 'Stockfish 18', kind: 'wasm'},
                              {id: 'fairy-stockfish-14-nnue', label: 'Fairy-Stockfish', kind: 'wasm'}];
             const FAIRY_ONLY = ['crazyhouse', '3check']; const FAIRY_ENGINE = 'fairy-stockfish-14-nnue';
             const evalCache = new Map(), evalCache2 = new Map(), humanCache = new Map(), bandCache = new Map();
@@ -928,12 +928,12 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             // a lichess game in the box, Crazyhouse picked: the tag keeps Standard
             zh: pick('crazyhouse', 'stockfish-18-nnue', '[Variant "Standard"]\n\n1. e4 e5 2. Nf3 *'),
             // REGRESS-1: native engine, a Crazyhouse game in the box, Chess960 picked
-            c960: pick('fischerandom', 'sf18-native', '[Variant "Crazyhouse"]\n\n1. e4 e5 2. Nf3 *'),
+            c960: pick('fischerandom', 'sf-native', '[Variant "Crazyhouse"]\n\n1. e4 e5 2. Nf3 *'),
             // the tag is on the SECOND game of the box; the first is the one that loads
             second: pick('chess', 'stockfish-18-nnue', '[Event "a"]\n\n1. e4 e5 2. Nf3 *\n\n[Event "b"]\n[Variant "Antichess"]\n\n1. e3 b5 *'),
             secondPicked: pick('chess', 'stockfish-18-nnue', '[Event "a"]\n[Variant "Crazyhouse"]\n\n1. e4 e5 *\n\n[Event "b"]\n[Variant "Standard"]\n\n1. e3 *'),
             // no tag: the pick stands and its notes are given as before
-            plain: pick('fischerandom', 'sf18-native', '1. e4 e5 2. Nf3 *'),
+            plain: pick('fischerandom', 'sf-native', '1. e4 e5 2. Nf3 *'),
         };
     } catch (e) { res = {err: String(e.message || e)}; }
     ok('ANALYSISA-3: Crazyhouse picked over a Standard-tagged game: the engine is not switched to Fairy and no note names crazyhouse',
@@ -946,7 +946,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        res?.second?.variant === 'chess' && res.second.engine === 'stockfish-18-nnue' && res.second.status === 'Loaded 2 moves.'
        && res?.secondPicked?.variant === 'crazyhouse', [res?.second, res?.secondPicked]);
     ok('...an untagged game keeps the pick and its Chess960 swap note',
-       res?.plain?.variant === 'fischerandom' && res.plain.status === 'Stockfish 18 (native) cannot castle in Chess960; using Stockfish 18 here. Loaded 2 moves.', res?.plain);
+       res?.plain?.variant === 'fischerandom' && res.plain.status === 'Stockfish (native) cannot castle in Chess960; using Stockfish 19 here. Loaded 2 moves.', res?.plain);
 }
 // ---- audit 3.1.330 ANALYSISA-4: picking a native engine on a Chess960 board says it runs the WASM build ----
 {
@@ -959,7 +959,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         vm.runInContext(`const $ = (id) => ({addEventListener: (ev, f) => { handlers[id] = f; }});
             const cfg = (k) => conf[k]; const anVariant = () => conf.an_variant;
             function status(t, k) { said.push([t, k]); } function reloadEngine() { reloads++; }
-            const ENGINES = [{id: 'sf18-native', label: 'Stockfish 18 (native)', kind: 'native'}, {id: 'stockfish-18-nnue', label: 'Stockfish 18', kind: 'wasm'}];
+            const ENGINES = [{id: 'sf-native', label: 'Stockfish (native)', kind: 'native'}, {id: 'stockfish-19-nnue', label: 'Stockfish 19', kind: 'wasm'}, {id: 'stockfish-18-nnue', label: 'Stockfish 18', kind: 'wasm'}];
             ${decls(aj, 'NATIVE_960_WASM', 'engineFor')}
             ${decls(aj, 'tr', 'variantName', 'engineLabel', 'setPick')}
             ${aj.includes('function swapNote(') ? decls(aj, 'swapNote') : ''}
@@ -968,10 +968,10 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             ${aj.includes('const picked = ') ? decls(aj, 'pulling', 'picked') : ''}
             ${cut("$('an_engine_select')?.addEventListener('change', ", "$('an_game_select')")}`, c);
         const pick = (variant, engine) => { c.said.length = 0; Object.assign(c.conf, {an_variant: variant, an_engine: engine}); c.handlers.an_engine_select(); return c.said.slice(); };
-        res = {c960: pick('fischerandom', 'sf18-native'), std: pick('chess', 'sf18-native'), wasm: pick('fischerandom', 'stockfish-18-nnue'), reloads: c.reloads};
+        res = {c960: pick('fischerandom', 'sf-native'), std: pick('chess', 'sf-native'), wasm: pick('fischerandom', 'stockfish-18-nnue'), reloads: c.reloads};
     } catch (e) { res = {err: String(e.message || e)}; }
     ok('ANALYSISA-4: native Stockfish picked on Chess960: the status line names the WASM build that runs',
-       JSON.stringify(res?.c960) === JSON.stringify([['Stockfish 18 (native) cannot castle in Chess960; using Stockfish 18 here.', null]]), res);
+       JSON.stringify(res?.c960) === JSON.stringify([['Stockfish (native) cannot castle in Chess960; using Stockfish 19 here.', null]]), res);
     ok('...on standard chess, or a WASM pick on Chess960, nothing is said; every pick still reloads the engine',
        res?.std?.length === 0 && res.wasm?.length === 0 && res.reloads === 3, res);
 }
@@ -991,9 +991,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     vm.runInContext(fs.readFileSync(ROOT + '/lib/polyglot-random.js', 'utf8'), c);
     vm.runInContext(fs.readFileSync(ROOT + '/src/options/util/polyglot.js', 'utf8'), c);
     const P = c.MephistoPolyglot;
-    let parsed = 0;
-    const realRead = P.readBook;
-    P.readBook = (b) => { parsed++; return realRead(b); };
     // a real sorted book: two moves from the start, one after 1.e4
     const enc = (u) => ((u.charCodeAt(1) - 49) << 9) | ((u.charCodeAt(0) - 97) << 6) | ((u.charCodeAt(3) - 49) << 3) | (u.charCodeAt(2) - 97);
     const rows = [[START, 'e2e4', 30], [START, 'd2d4', 10], [AFTER_E4, 'e7e5', 7]]
@@ -1004,8 +1001,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         + decls(an, 'tr', 'countText', 'onBookFile', 'keyOf', 'polyglotPositions', 'setLineRows', 'renderBook'), c); } catch (e) { console.log('slice threw: ' + e.message); }
     (async () => {
         try { await c.onBookFile({target: {files: [{name: 'big.bin', arrayBuffer: async () => buf}], value: 'x'}}); } catch (e) { c.said = 'threw ' + e.message; }
-        ok('ANALYSISB-3: loading a .bin does not expand it entry by entry into a Map', parsed === 0, parsed);
-        ok('ANALYSISB-3: ...the status still counts distinct positions (2, from 3 entries)', /big\.bin, 2 positions/.test(c.said || ''), c.said);
+        ok('ANALYSISB-3: the status counts distinct positions (2, from 3 entries)', /big\.bin, 2 positions/.test(c.said || ''), c.said);
         ok('ANALYSISB-3: ...and the start position shows its two book moves, heaviest first',
            /^<e2e4 75%><d2d4 25%>$/.test(els.an_book_lines?.innerHTML || ''), els.an_book_lines?.innerHTML);
         c.positions = [{fen: AFTER_E4}];
