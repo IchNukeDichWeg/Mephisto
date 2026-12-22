@@ -130,6 +130,27 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('...a stand-in left silent on purpose inside a block that ends is no failure', fine.code === 0 && fine.lines.join() === 'ok   end,all passed', fine);
     } finally { fs.rmSync(dir, {recursive: true, force: true}); }
 })().catch(e => { fails++; console.log('FAIL the open-block checks threw: ' + (e && e.stack || e)); });
+// ---- declSrc finds a declaration once per source text, and says the same the second time (audit 3.1.347) ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = `// a text of this check's own\nfunction one(a,\n    b) {\n    return \`}\n}\`;\n}\nconst two = 1\n    + 2;\nclass Three {\n}\nasync function twice() {}\nlet twice = 2;\n`;
+    const Script = vm.Script, depth = Error.stackTraceLimit;
+    let parses = 0;
+    vm.Script = class extends Script { constructor(...a) { parses++; super(...a); } };
+    const cut = (text, name) => { const n = parses; let got; try { got = declSrc(text, name); } catch (e) { got = e.message; } return [got, parses - n]; };
+    let first, again, other;
+    try {
+        first = ['one', 'two', 'Three', 'twice', 'none'].map(n => cut(src, n));
+        again = ['one', 'two', 'Three', 'twice', 'none'].map(n => cut(src, n));
+        other = cut(src.replace('return', 'throw'), 'one');
+    } finally { vm.Script = Script; }
+    ok('declSrc: the shortest whole declaration, over a template literal and an operator line; an unknown or doubled name is an error',
+       JSON.stringify(first.map(r => r[0])) === JSON.stringify(['function one(a,\n    b) {\n    return `}\n}`;\n}', 'const two = 1\n    + 2;', 'class Three {\n}',
+           'declSrc: twice is declared 2 times', 'declSrc: none is declared 0 times']), first);
+    ok('declSrc: asked again it answers the same and parses nothing', JSON.stringify(again.map(r => r[0])) === JSON.stringify(first.map(r => r[0]))
+       && first[0][1] > 1 && again.every(r => r[1] === 0), [first.map(r => r[1]), again.map(r => r[1])]);
+    ok('declSrc: a changed text is read afresh, and stack traces keep their depth', /throw `/.test(other[0]) && other[1] > 0 && Error.stackTraceLimit === depth, [other, Error.stackTraceLimit]);
+}
 // ---- NATIVE-6 (audit 3.1.329): the Windows recipe gives the native Fairy its nets ----
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };

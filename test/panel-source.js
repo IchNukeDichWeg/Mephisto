@@ -22,11 +22,29 @@ function panelSource(root = ROOT) {
 // there that parses on its own and is not continued on the next line (`.x`, `? :`, operators), so
 // a template literal, a column-0 comment or a multi-line parameter list cannot cut it short. Throws
 // unless the name is declared exactly once and some run parses.
+//
+// Each source text is indexed once and each slice kept: the shards ask for the same names hundreds of
+// times, and finding them again was most of the popup shard's time.
+const DECL = /^\s*(?:async\s+)?(?:function\*?\s+([\w$]+)\s*\(|(?:const|let|var)\s+([\w$]+)\s*=|class\s+([\w$]+))/;
+const SOURCES_KEPT = 32;
+const sources = new Map();   // source text -> {lines, at: name -> its declaration lines, cut: name -> slice}
+function indexed(src) {
+    let s = sources.get(src);
+    if (s) return s;
+    s = {lines: src.split('\n'), at: new Map(), cut: new Map()};
+    s.lines.forEach((l, i) => {
+        const m = DECL.exec(l), name = m && (m[1] || m[2] || m[3]);
+        if (name) s.at.set(name, [...(s.at.get(name) || []), i]);
+    });
+    if (sources.size >= SOURCES_KEPT) sources.delete(sources.keys().next().value);
+    sources.set(src, s);
+    return s;
+}
+
 function declSrc(src, name) {
-    const lines = src.split('\n');
-    const esc = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const re = new RegExp(`^\\s*(?:async\\s+)?(?:function\\*?\\s+${esc}\\s*\\(|(?:const|let|var)\\s+${esc}\\s*=|class\\s+${esc}(?![\\w$]))`);
-    const hits = lines.flatMap((l, i) => re.test(l) ? [i] : []);
+    const {lines, at, cut} = indexed(src);
+    if (cut.has(name)) return cut.get(name);
+    const hits = at.get(name) || [];
     if (hits.length !== 1) throw new Error(`declSrc: ${name} is declared ${hits.length} times`);
     const i = hits[0];
     const continues = (j) => {
@@ -34,13 +52,20 @@ function declSrc(src, name) {
         while (k < lines.length && (!lines[k].trim() || /^\s*\/\//.test(lines[k]))) k++;
         return k < lines.length && /^\s*(\.[^.]|\?|:|&&|\|\||\+|-|\*|\/(?!\/)|,|=>)/.test(lines[k]);
     };
-    for (let j = i; j < lines.length; j++) {
-        const t = lines[j].trim();
-        if (!t || t.startsWith('//') || continues(j)) continue;
-        const text = lines.slice(i, j + 1).join('\n');
-        // inside an async function, so a nested declaration's `await` parses too
-        try { new vm.Script(`(async function () {\n${text}\n})`); return text; } catch { /* not whole yet */ }
-    }
+    // most trial parses fail, and the stack trace of each cost as much as the parse
+    const {stackTraceLimit} = Error;
+    Error.stackTraceLimit = 0;
+    try {
+        for (let j = i; j < lines.length; j++) {
+            const t = lines[j].trim();
+            if (!t || t.startsWith('//') || continues(j)) continue;
+            const text = lines.slice(i, j + 1).join('\n');
+            // inside an async function, so a nested declaration's `await` parses too
+            try { new vm.Script(`(async function () {\n${text}\n})`); } catch { continue; /* not whole yet */ }
+            cut.set(name, text);
+            return text;
+        }
+    } finally { Error.stackTraceLimit = stackTraceLimit; }
     throw new Error(`declSrc: no run of lines from ${name} parses`);
 }
 
