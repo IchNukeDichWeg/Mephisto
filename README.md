@@ -57,7 +57,7 @@ works. New here:
   toggle any on/off setting.
 - **Beyond the engine** - Opening Explorer, endgame tablebase, puzzle database.
 - **On screen** - eval bar, eval history graph, screen reading, screenshot-to-FEN, a playable panel board.
-- **Coverage** - chess.com variants, four-player chess, **[Trap Door Chess](#trap-door-chess)** (with your own engine),
+- **Coverage** - chess.com variants, four-player chess, **[Trap Door Chess](#trap-door-chess)** (engine installed separately),
   TakeTakeTake, Chess960, **Shogi and Xiangqi** on the Analysis page, fourteen languages.
 - **Under the hood** - a zero-iframe panel with no page-visible extension URLs, and settings export/import.
 
@@ -118,7 +118,7 @@ the one exception, and it is opt-in.
 | **Maia** | Plays like a person of the rating you set in **Play like** (600-2600, changed live; Maia-3, a transformer conditioned on the rating). **Use opponent's rating** switches to Maia-2, which also takes the opponent's rating (read off the page on Lichess, or typed in), so a 1200 facing a 2000 plays differently from a 1200 facing a 1200. A saved Maia-1 or Maia-2 pick moves across at its rating. Maia-1's per-band nets are still in the Analysis page's **Compare nets**. |
 | **Elite Leela** | A Leela net trained on the **Lichess Elite Database** (human games at 2200+). One forward pass: policy for the move, its own WDL head for the score. |
 | **Tetrarch (4-player)** | Four-player chess only; see [four-player chess](#four-player-chess). One-time install. |
-| **Trap Door engine (local)** | Your own engine for Trap Door Chess only; see [Trap Door Chess](#trap-door-chess). |
+| **Trap Door engine (local)** | Trap Door Chess only, for example [TrapDoorEngine](https://github.com/IchNukeDichWeg/trapdoor-chess); see [Trap Door Chess](#trap-door-chess). |
 | **Remote / native** | A real engine binary outside the browser; see [full-power engines](#full-power-native-engines-optional). |
 | **Rodent IV (native)** | A character engine with 36 personalities (Tal, Petrosian, Pawnsacker...) picked in Settings. Build once with `native-host/build-rodent.sh`, then run the installer. |
 | **Stockfish 18 / 17.1 (online)** | Server-side Stockfish over HTTPS for a machine that cannot run one locally. **The position leaves your machine on every move** (one line only), so a local engine is faster and private. |
@@ -463,7 +463,7 @@ and an **engine health dot** shows whether a native host answered.
 
 | Site | Analysis | Autoplay | Premove | Puzzles | Online | Variants |
 |---|:---:|:---:|:---:|:---:|:---:|---|
-| **Chess.com** | ✅ | ✅ incl. Play Bots | ✅ | ✅ Rated · Rush · Learning + page-read solutions | ✅ | 3-Check, KotH, Crazyhouse, Antichess, Atomic, Horde, Racing Kings, **Minihouse, Seirawan, Chaturanga** + Chess960, **4-player**, **Trap Door** (own engine needed) |
+| **Chess.com** | ✅ | ✅ incl. Play Bots | ✅ | ✅ Rated · Rush · Learning + page-read solutions | ✅ | 3-Check, KotH, Crazyhouse, Antichess, Atomic, Horde, Racing Kings, **Minihouse, Seirawan, Chaturanga** + Chess960, **4-player**, **Trap Door** (engine installed separately) |
 | **Lichess** | ✅ | ✅ incl. AI & From Position | ✅ | ✅ Training · Storm · Racer · Streak | ✅ live & correspondence | All Lichess variants + Chess960 |
 | **TakeTakeTake** | ✅ | ✅ bot games | ✅ | - | ✅ Lichess-backed | - |
 | **BlitzTactics** | ✅ | ✅ | - | ✅ puzzle streams | - | - |
@@ -637,13 +637,25 @@ engine without it shows one line.
 
 ### Set up a Trap Door Chess engine
 
-No engine for it is bundled, and Stockfish and Fairy-Stockfish do not know the variant. You need a UCI engine that lists
-`trapdoor` under its `UCI_Variant` option. On macOS and Linux, register it with the native-host installer. Leave out
-`--trapdoor-net` if the engine has no network file:
+Stockfish and Fairy-Stockfish do not know the variant, and no engine for it is bundled.
+**[TrapDoorEngine](https://github.com/IchNukeDichWeg/trapdoor-chess)** plays it: a free, open-source UCI engine with its
+neural network built in.
+
+- **macOS:** download `trapdoor-1.0-macos.tar.gz` from its
+  [releases](https://github.com/IchNukeDichWeg/trapdoor-chess/releases) and unpack it. It runs on Apple Silicon and on
+  Intel Macs with AVX2, from macOS 11. The file is not notarized, so unlock it once with
+  `xattr -d com.apple.quarantine /path/to/trapdoor`.
+- **Linux:** clone the repository and run `make release`, which gives `build/trapdoor`. Nobody has tried this yet.
+- **Windows:** there is no build.
+
+Then register it with the native-host installer:
 
 ```bash
-native-host/install-native.sh --ext-id YOUR_EXTENSION_ID --trapdoor /path/to/engine --trapdoor-net /path/to/network.nnue
+native-host/install-native.sh --ext-id YOUR_EXTENSION_ID --trapdoor /path/to/trapdoor
 ```
+
+Any other UCI engine that lists `trapdoor` under its `UCI_Variant` option works too. If its network is a separate file, add
+`--trapdoor-net /path/to/network.nnue`.
 
 ---
 
