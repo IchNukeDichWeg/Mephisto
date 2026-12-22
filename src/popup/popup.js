@@ -8316,6 +8316,26 @@ function watch_config_store(unread) {
 // The position is asked for again once the changed keys are applied (see resync_after_config_change).
 function mark_config_resync() { last_eval.fen = ''; resync_after_config_change = true; }
 
+// Settings that change only what the panel shows (and every arrow_* one). With the search over there may be
+// no next engine frame to show them: an arrow opacity, or a Safety Net switched off, stayed as drawn.
+const DISPLAY_KEYS = ['forced_lines', 'pv_walk', 'pv_walk_limit', 'threat_analysis', 'safety_net', 'safety_net_mode', 'safety_net_drop',
+    'live_classify', 'class_on_board', 'live_classify_which', 'move_reason', 'move_notation', 'session_stats', 'opp_prep'];
+const DISPLAY_REPAINT_MS = 50;   // one repaint per batch: a colour dragged in Settings sends an event per step
+let display_repaint_timer = null;
+function schedule_display_repaint() {
+    if (display_repaint_timer == null) display_repaint_timer = setTimeout(repaint_display, DISPLAY_REPAINT_MS);
+}
+// Draws the answer on screen again. It asks and searches nothing.
+function repaint_display() {
+    display_repaint_timer = null;
+    if (!PANEL_BOOTED || !last_eval.fen || fourpc_board_shown()) return;
+    // on their turn Hand & Brain shows the arrows of the move just made; nothing could draw those again
+    if (!config.simon_says_mode || our_turn_now()) redraw_after_flip();
+    if (last_eval.lines?.[0]) render_alt_lines();   // its chips carry the line colours
+    update_best_move_suffix();
+    render_move_reason(last_eval.bestmove || last_eval.lines?.[0]?.move);   // bestmove is set on our turn only
+}
+
 // A Settings-page change reaching the open panel: each live key is applied, then the config is pushed
 // and, when a key restarted the search, the position asked for again.
 function on_config_storage_changed(changes, area) {
@@ -8338,6 +8358,7 @@ function on_config_storage_changed(changes, area) {
         config[key] = value;
         touched = true;
         apply_live_config_key(key, value);
+        if (key.startsWith('arrow_') || DISPLAY_KEYS.includes(key)) schedule_display_repaint();
     }
     if (!touched) return;
     sync_quick_settings();
@@ -8359,7 +8380,7 @@ function apply_live_config_key(key, value) {
     // clamped as at boot
     if (key === 'forced_lines') config.forced_lines = Math.max(0, Math.min(5, parseInt(value) || 0));
     if (key === 'user_arrow_replies') config.user_arrow_replies = Math.max(0, Math.min(5, parseInt(value) || 0));
-    if (key === 'arrow_eval_side') { config.arrow_eval_side = arrow_eval_side_of(value); draw_moves(); }
+    if (key === 'arrow_eval_side') config.arrow_eval_side = arrow_eval_side_of(value);
     if (key === 'user_arrow_evals' || key === 'user_arrow_replies' || key === 'arrow_eval_side') {
         if (key === 'user_arrow_evals' && !value) ua_dispose();
         redraw_user_arrows();
@@ -8394,6 +8415,11 @@ function apply_live_config_key(key, value) {
     if ((key === 'material_balance' || key === 'square_heatmap') && !fourpc_board_shown()) { try { board.resize(); } catch (e) { /* */ } }
     // display-only: repaint now; with Autoplay off there may be no next frame
     if (key === 'tablebase' || key === 'tablebase_show') { draw_moves(); update_evaluation(last_eval_string); }
+    // update_evaluation writes only while the row is on, so switching it off empties it here
+    if (key === 'computer_evaluation') {
+        if (value) update_evaluation(last_eval_string);
+        else PANEL_ROOT.getElementById('evaluation')?.replaceChildren();
+    }
     if (key === 'refute' || key === 'second_opinion' || key === 'human_error') {
         draw_moves(); update_best_move(null);
         // switched on after the search ended: nothing else asks about the position on screen
@@ -9227,7 +9253,7 @@ function draw_threat() {
 // A flip re-renders only the squares. The arrow layers were drawn in screen coordinates for the old
 // orientation (get_coord), and the bar and WDL read from the bottom player's side: with no engine frame
 // coming (search done, a one-pass net) a site flip on the same position left them on mirrored squares.
-// Also run when a tablebase answer lands after the last frame.
+// Also run when a tablebase answer or a display setting lands after the last frame.
 function redraw_after_flip() {
     const bar = PANEL_ROOT.getElementById('eval-bar-white');
     if (bar?.style.height) set_eval_bar_fill(bar, parseFloat(bar.style.height) / 100);

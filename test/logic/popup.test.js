@@ -11,7 +11,7 @@ const HZ_MATCH_NAMES = ['HZ_MATCH_DEFAULT', 'HZ_MAIA_DEFAULT', 'HZ_HUMAN_DROP', 
     'hz_match_with_debt', 'hz_match_settle'];
 const declsOf = (s, names) => names.map(n => declSrc(s, n)).join('\n');
 // the open panel's Settings-page listener and the functions it calls
-const WATCH_FNS = ['watch_config_changes', 'mark_config_resync', 'on_config_storage_changed', 'apply_live_config_key', 'apply_engine_strength_key'];
+const WATCH_FNS = ['watch_config_changes', 'mark_config_resync', 'DISPLAY_KEYS', 'on_config_storage_changed', 'apply_live_config_key', 'apply_engine_strength_key'];
 // the 4PC lane's own interface, for harnesses that hold its state as context globals
 const FOURPC_IFACE = declsOf(panelSource(), ['reset_fourpc_lane', 'fourpc_forget_last', 'fourpc_board_shown', 'fourpc_remember_engine']);
 // the panel's settings wiring: init_quick_settings and every function it calls that is declared for it
@@ -11398,7 +11398,7 @@ const G1 = (() => {
             function render_explorer() { drawn.push('book'); } function render_panel_line() { drawn.push('strip'); }
             function draw_moves() {} function update_best_move() {} function update_evaluation() {}
             function sync_quick_settings() {} function keep_alive() {} function keep_alive_wanted() {} function push_config() {}
-            function request_fen() {} function on_new_pos() {}
+            function request_fen() {} function on_new_pos() {} function schedule_display_repaint() {}
             ${keys} ${declsOf(s, WATCH_FNS)}
             watch_config_changes();`, d);
         vm.runInContext('listener', d)({move_notation: {newValue: '"uci"', oldValue: '"san"'}}, 'local');
@@ -13935,6 +13935,52 @@ const G1 = (() => {
        on.filter(d => d.move === 'e2e4').length === 1 && on.find(d => d.move === 'e2e4')?.color === 'tb' && on.find(d => d.move === 'e2e4')?.label === '#4'
        && on.some(d => d.move === 'd2d4'), on);
     ok('TB-PICK: ...with the tablebase arrow off (Engine only), line 1 is drawn as an engine line', off.some(d => d.move === 'e2e4' && d.color === 'c0') && !off.some(d => d.color === 'tb'), off);
+}
+// ---- audit 3.1.347 BUG-09: a display setting changed in Settings repaints a panel whose search has ended ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const psrc = panelSource();
+    const live = (() => { const a = psrc.indexOf('const LIVE_CONFIG_KEYS'); return psrc.slice(a, psrc.indexOf('\n];\n', a) + 4); })();
+    // changes: a list of storage events; the paint runs when the timers are fired after all of them
+    const run = (events, setup = '') => {
+        const timers = [], log = [], row = {text: 'Score: 0.31', replaceChildren() { this.text = ''; }};
+        const c = vm.createContext({console: {log() {}, warn() {}}, log, row, setTimeout: (f) => timers.push(f), clearTimeout() {}});
+        const spies = ['redraw_after_flip', 'render_alt_lines', 'update_best_move_suffix', 'render_move_reason', 'draw_moves', 'update_evaluation', 'abandon_search', 'request_fen', 'on_new_pos', 'search_same_position',
+            'search_again_at_new_width', 'request_automove', 'autoplay_best_move', 'push_config', 'ensure_classifier', 'redraw_user_arrows', 'send_to_active_tab', 'render_explorer', 'render_panel_line', 'sync_quick_settings', 'keep_alive', 'keep_alive_wanted'];
+        vm.runInContext(`var config = {computer_evaluation: true, autoplay: true}, PANEL_BOOTED = true, config_watch_on = false, listener = null, resync_after_config_change = false, setup_fen = null;
+            var last_eval = {fen: 'F', bestmove: 'e2e4', lines: [{move: 'e2e4'}]}, last_eval_string = 'S', fourpc = false, fourpc_board_shown = () => fourpc, arrow_eval_side_of = (x) => x, ours = true, our_turn_now = () => ours;
+            var chrome = {storage: {onChanged: {addListener: (f) => { listener = f; }}}}, PANEL_ROOT = {getElementById: (id) => (id === 'evaluation' ? row : null)};
+            ${spies.map(n => `function ${n}(...a) { log.push([${JSON.stringify(n)}, ...a].join(' ')); }`).join('\n')}
+            ${declSrc(psrc, 'ARROW_COLOR_KEYS')}\n${live}
+            ${declsOf(psrc, [...WATCH_FNS, 'DISPLAY_REPAINT_MS', 'display_repaint_timer', 'schedule_display_repaint', 'repaint_display'])}
+            watch_config_changes();`, c);
+        const fire = vm.runInContext('listener', c);
+        for (const ev of events) fire(Object.fromEntries(Object.entries(ev).map(([k, v]) => [k, {newValue: JSON.stringify(v)}])), 'local');
+        const before = log.filter(l => l === 'redraw_after_flip').length;
+        vm.runInContext(setup, c);
+        timers.forEach(f => f());
+        return {log, row: row.text, before, paints: log.filter(l => l === 'redraw_after_flip').length, live: vm.runInContext('LIVE_CONFIG_KEYS', c)};
+    };
+    try {
+        const SHOWN = ['forced_lines', 'pv_walk', 'pv_walk_limit', 'threat_analysis', 'safety_net', 'safety_net_mode', 'safety_net_drop', 'live_classify', 'class_on_board', 'live_classify_which', 'move_reason', 'move_notation', 'session_stats', 'opp_prep'];
+        const keys = [...SHOWN, ...run([]).live.filter(k => k.startsWith('arrow_'))];
+        const bad = keys.filter(k => { const r = run([{[k]: 2}]); return r.paints !== 1 || !r.log.includes('render_alt_lines') || !r.log.includes('update_best_move_suffix') || !r.log.includes('render_move_reason e2e4'); });
+        ok('BUG-09 (3.1.347): every display setting repaints the arrows, the lines, the readout and the reason once', keys.length > 30 && bad.length === 0, [keys.length, bad]);
+        const searched = keys.filter(k => run([{[k]: 2}]).log.some(l => /^(abandon|request|on_new_pos|search|autoplay)/.test(l)));
+        ok('BUG-09 (3.1.347): ...and none of them searches, asks for the position or plays a move', searched.length === 0, searched);
+        const drag = run([1, 2, 3, 4].map(n => ({arrow_color_line1: '#00000' + n})).concat({arrow_opacity: 40, arrow_rank: true}));
+        ok('BUG-09 (3.1.347): a dragged colour and two more keys are one repaint, after the events', drag.before === 0 && drag.paints === 1, [drag.before, drag.paints]);
+        const none = ['last_eval.fen = ""', 'PANEL_BOOTED = false', 'fourpc = true'].map(s => run([{arrow_opacity: 40}], s).paints);
+        ok('BUG-09 (3.1.347): nothing is drawn without a position, on a closed panel or over the 4-player board', none.join() === '0,0,0', none);
+        const theirs = run([{move_reason: true}], 'last_eval.bestmove = undefined').log;
+        ok('BUG-09 (3.1.347): on their turn the reason is for line 1', theirs.includes('render_move_reason e2e4'), theirs);
+        const brain = ['true', 'false'].map(o => run([{arrow_opacity: 40}], `config.simon_says_mode = true; ours = ${o}`));
+        ok('BUG-09 (3.1.347): Hand & Brain keeps the arrows of the move just made on their turn', brain.map(r => r.paints).join() === '1,0' && brain[1].log.includes('update_best_move_suffix'), brain.map(r => r.log));
+        const other = run([{premove_plies: 3}]);
+        ok('BUG-09 (3.1.347): a setting that is not about the display repaints nothing', other.paints === 0 && other.log.includes('push_config'), other.log);
+        const off = run([{computer_evaluation: false}]), on = run([{computer_evaluation: false}, {computer_evaluation: true}]);
+        ok('BUG-09 (3.1.347): Computer Evaluation off empties its row, and on writes it again', off.row === '' && !off.log.includes('update_evaluation S') && on.log.includes('update_evaluation S'), [off.row, on.log]);
+    } catch (e) { ok('BUG-09 (3.1.347): harness ran', false, String(e.stack || e)); }
 }
 // ---- a Settings-page strength change reaches the running engine: stop, set the option, ask for the position ----
 {
