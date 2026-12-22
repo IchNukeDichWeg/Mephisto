@@ -10072,11 +10072,16 @@ const G1 = (() => {
             + declSrc(psrc, 'set_eval_bar_fill') + '\n' + declSrc(psrc, 'redraw_after_flip'), c);
         c.redraw_after_flip();
         ok('VIS-PANELBOARD-1: ...the arrows are cleared, then every layer is drawn again in the new orientation',
-           calls.join(',') === 'wdl:true,clear,moves,threat,human,net,book', calls);
+           calls.join(',') === 'wdl:true,clear,moves,net,book', calls);
         ok('VIS-PANELBOARD-1: ...and the eval bar keeps its fill but grows from the new bottom side',
            bar.style.height === '80%' && bar.style.top === '0' && bar.style.bottom === 'auto', bar.style);
         calls.length = 0;
-        vm.runInContext(`config.simon_says_mode = true; config.threat_analysis = false; last_eval.lines = [];`, c);
+        vm.runInContext(`config.simon_says_mode = true; last_eval.lines = [];`, c);
+        c.redraw_after_flip();
+        ok('VIS-PANELBOARD-1: ...Hand & Brain, where draw_moves is skipped, still gets the threat and the human reply',
+           calls.join(',') === 'clear,threat,human,net,book', calls);
+        calls.length = 0;
+        vm.runInContext(`config.threat_analysis = false;`, c);
         c.redraw_after_flip();
         ok('VIS-PANELBOARD-1: ...Simon Says still hides the engine arrows, and no line leaves the WDL alone',
            calls.join(',') === 'clear,net,book', calls);
@@ -13852,6 +13857,36 @@ const G1 = (() => {
        at('draw_pv_walk') > 0 && at('draw_pv_walk') < at('draw_forced_chain') && at('draw_forced_chain') < at('draw_tablebase_pick')
        && at('draw_tablebase_pick') < body.indexOf('const line_arrows = []'), [at('draw_pv_walk'), at('draw_forced_chain'), at('draw_tablebase_pick')]);
 }
+// ---- audit 3.1.347 BUG-16: the threat and human-reply arrows outlive the second draw of a frame with several lines ----
+{
+    const {ok, make, run} = G1;
+    try {
+        const panel = (lines, simon = false) => {
+            const layer = {'move-annotations': [], 'response-annotations': []};
+            const c = make(['=engine_hint_arrows', '=last_draw_trace', '=forced_chain_key', '=pv_walk_key', 'line_stroke', 'forced_chain_steps', 'draw_pv_walk',
+                'draw_forced_chain', 'draw_tablebase_pick', 'draw_moves', 'draw_threat', 'draw_human_reply', 'redraw_after_flip', 'on_engine_best_move', 'paint_lines'], `
+                var config = {multiple_lines: ${lines}, threat_analysis: true, threat_human: true, simon_says_mode: ${simon}, variant: 'chess'}, turn = 'w', last_pos = {}, instant_reply_fen = null, net_retry_fen = null;
+                var last_eval = {fen: '8/8/8/8/8/8/8/8 w', activeLines: ${lines}, lines: [{move: 'e2e4', score: 30, pv: 'e2e4 e7e5'}, {move: 'd2d4', score: 25, pv: 'd2d4 d7d5'}].slice(0, ${lines})};
+                var PANEL_ROOT = {getElementById: (id) => layer[id] || null}, board = {position: () => ({e2: 'wP'})}, our_side = () => 'white';
+                var clear_annotations = () => { for (const k in layer) layer[k].length = 0; }, draw_move = (m, col, host) => host.push(m);
+                var none = () => null, draw_last_move_class = none, draw_refutation = none, human_error_shown = none, puzzle_pick = none, tablebase_pick = none, variant_result = none, snap_region = none, push_hint_arrows = none;
+                var tb_show_tb = () => false, tb_show_engine = () => true, line_color = () => '#000', arrow_label = () => '', user_color = (k, d) => d, arrow_side = () => 'b', bgTrace = none;
+                var is_remote = () => false, is_one_pass = () => false, move_possible_here = () => true, to_play_best = none, esc_html = (x) => x, notate = (f, m) => m, i18n = (k, d) => d, request_console_log = none;
+                var update_best_move = none, update_best_move_suffix = none, request_second_opinion = none, request_safety_net_human = none, render_move_reason = none, on_engine_evaluation = none;
+                var request_threat_human = () => { last_eval.humanReply = {uci: 'g8f6'}; };
+                var draw_safety_net = none, note_engine_healthy = none, toggle_calculating = none, render_alt_lines = none, refresh_human_error = none, render_wdl = none, set_eval_bar_fill = none, draw_book_moves = none;`, {layer});
+            layer['move-annotations'].querySelector = () => null;
+            return {c, now: () => `${layer['move-annotations'].join()}|${layer['response-annotations'].join()}`};
+        };
+        const painted = (lines, simon) => { const p = panel(lines, simon); run(p.c, 'paint_lines()'); const frame = p.now(); run(p.c, 'redraw_after_flip()'); return [frame, p.now()]; };
+        const one = painted(1), two = painted(2), hb = painted(2, true);
+        ok('BUG-16 (3.1.347): one line: the threat and the human reply are drawn once, after a flip too', one.every(x => x === 'e2e4|e7e5,g8f6'), one);
+        ok('BUG-16 (3.1.347): two lines keep both arrows after the frame is painted, and after a flip', two.every(x => x === 'd2d4,e2e4|e7e5,g8f6'), two);
+        ok('BUG-16 (3.1.347): Hand & Brain still gets the threat and no engine arrow', hb.every(x => x === '|e7e5,g8f6'), hb);
+        const p = panel(2, true); run(p.c, `last_eval.threat = 'e7e5'; draw_moves()`);
+        ok('BUG-16 (3.1.347): ...and its reveal of the move just made has the engine lines alone, as before', p.now() === 'd2d4,e2e4|', p.now());
+    } catch (e) { ok('BUG-16 (3.1.347): harness ran', false, String(e.stack || e)); }
+}
 // ---- audit 3.1.347 BUG-17: Hand & Brain names the piece of a known puzzle answer, not the move ----
 {
     const {ok, make, run} = G1;
@@ -14441,7 +14476,7 @@ const G1 = (() => {
         };
         let r = answer('');
         ok('BUG-05 (3.1.347): the verdict joins the evaluation row when the answer lands after the search', r.row === 'Score: 0.31 at depth 24 / TB win', r);
-        ok('BUG-05 (3.1.347): ...the arrows are redrawn, the threat arrow after the wipe', r.log.indexOf('moves') > r.log.indexOf('clear') && r.log.includes('moves') && r.log.lastIndexOf('threat') > r.log.lastIndexOf('clear'), r.log);
+        ok('BUG-05 (3.1.347): ...the arrows are redrawn after the wipe', r.log.includes('clear') && r.log.lastIndexOf('moves') > r.log.lastIndexOf('clear'), r.log);
         r = answer('', 'e1f2');
         ok('BUG-05 (3.1.347): a pick that differs from the engine\'s move updates the row too', r.row === 'Score: 0.31 at depth 24 / TB win' && r.log.includes('readout') && r.log.includes('moves'), r);
         r = answer('tb_show_engine = () => false;');

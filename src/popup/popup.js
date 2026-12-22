@@ -2260,10 +2260,6 @@ function on_engine_best_move(best, threat, isTerminal=false) {
 
     if (!config.simon_says_mode) {
         draw_moves();
-        if (config.threat_analysis) {
-            draw_threat();
-            draw_human_reply();
-        }
         draw_safety_net();
     }
 
@@ -8814,6 +8810,12 @@ function draw_moves() {
     }
     draw_refutation(hint_arrows, page_arrows);
     draw_last_move_class();   // on top of the arrows: it grades a move already made
+    // Their layer went with the wipe above, so they are drawn here: the second draw of a frame with several
+    // lines left the panel without them. Hand & Brain draws them itself, and its reveal of the last move has none.
+    if (config.threat_analysis && !config.simon_says_mode) {
+        draw_threat();
+        draw_human_reply();
+    }
 
     if (page_arrows) {
         if (config.threat_analysis && last_eval.threat && last_eval.threat !== '(none)') {
@@ -9237,7 +9239,7 @@ function redraw_after_flip() {
     // The last-move class badge is painted only at the end of draw_moves. Simon Says skips draw_moves here (the
     // reveal that drew its badge read the old position's line), so a showing badge would be wiped for good.
     if (had_badge && !overlay.querySelector('.move-class-badge')) draw_last_move_class();
-    if (config.threat_analysis) {
+    if (config.simon_says_mode && config.threat_analysis) {   // else draw_moves drew them
         draw_threat();
         draw_human_reply();
     }
