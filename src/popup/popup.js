@@ -3589,10 +3589,12 @@ function request_tablebase(fen) {
         if (pick && last_eval.fen === fen && last_eval.bestmove && last_eval.bestmove !== pick
             && move_possible_here(fen, pick)) {
             last_eval.bestmove = pick;
+            last_eval.threat = last_eval.humanReply = null;   // both answered the engine's move
             const side = turn;
             update_best_move(() => to_play_best(side, notate(fen, pick)));
             render_move_reason(pick);
             draw_moves();
+            request_threat_human(fen, pick);
             return;
         }
         update_best_move_suffix();

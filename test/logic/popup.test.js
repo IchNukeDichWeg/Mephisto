@@ -14684,18 +14684,21 @@ const G1 = (() => {
                 var clear_annotations = () => log.push('clear'), draw_moves = () => log.push('moves'), draw_move = () => log.push('threat'), arrow_side = () => '',
                     user_color = () => '', draw_human_reply = () => {}, draw_safety_net = () => {}, draw_book_moves = () => {}, draw_last_move_class = () => {},
                     set_eval_bar_fill = () => {}, render_wdl = () => {}, redraw_user_arrows = () => {}, refresh_user_arrows = () => {}, draw_opp_prep = () => {};
-                var clear_book_annotations = () => null;`,
+                var clear_book_annotations = () => null, request_threat_human = (f, m) => log.push('ask reply to ' + m);`,
                 {el, log, chrome: {runtime: {sendMessage: (m, f) => { cb = f; }}}});
             run(c, `last_eval_string = 'Score: 0.31 at depth 24'; ${setup}`);
             run(c, `request_tablebase(${JSON.stringify(FEN)})`);
             log.length = 0;
             cb({category: 'win', dtz: 1, moves: [{uci}]});
-            return {row: el.evaluation.innerHTML, log};
+            return {row: el.evaluation.innerHTML, log, shown: run(c, '[last_eval.bestmove, last_eval.threat, last_eval.humanReply]')};
         };
         let r = answer('');
         ok('BUG-05 (3.1.347): the verdict joins the evaluation row when the answer lands after the search', r.row === 'Score: 0.31 at depth 24 / TB win', r);
         ok('BUG-05 (3.1.347): ...the arrows are redrawn after the wipe', r.log.includes('clear') && r.log.lastIndexOf('moves') > r.log.lastIndexOf('clear'), r.log);
-        r = answer('', 'e1f2');
+        ok('BUG-05 (3.1.347): the same move keeps the threat', r.shown[1] === 'e5e4', r.shown);
+        r = answer("last_eval.humanReply = {uci: 'e5e4'};", 'e1f2');
+        ok('BUG-05 (3.1.347): another move drops the threat and the human reply to the engine\'s move, and asks for the reply to its own',
+            JSON.stringify(r.shown) === '["e1f2",null,null]' && r.log.includes('ask reply to e1f2'), [r.shown, r.log]);
         ok('BUG-05 (3.1.347): a pick that differs from the engine\'s move updates the row too', r.row === 'Score: 0.31 at depth 24 / TB win' && r.log.includes('readout') && r.log.includes('moves'), r);
         r = answer('tb_show_engine = () => false;');
         ok('BUG-05 (3.1.347): "Tablebase only" replaces the engine\'s score', r.row === 'TB win', r);
