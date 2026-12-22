@@ -1169,6 +1169,71 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('MAIA-1 (3.1.335): ...and it emits the line count that was set when it started', firstPvs.join() === 'e2e4', firstPvs);
     })().catch(e => { fails++; console.log('FAIL MAIA-1 (3.1.335) checks threw: ' + (e && e.stack || e)); });
 }
+// ---- audit 3.1.347 GAP-14: Maia-2 and Maia-3 play a whole move as BLACK, whose board the nets see mirrored; a failed Maia-1 pass still answers ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const files = 'abcdefgh', all = [];
+    for (let a = 0; a < 64; a++) for (let b = 0; b < 64; b++) all.push(files[a % 8] + (a / 8 + 1 | 0) + files[b % 8] + (b / 8 + 1 | 0));
+    const lichess = JSON.parse(fs.readFileSync(ROOT + '/lib/engine/maia/lc0_policy_index.json', 'utf8'));
+    // the real file with a stand-in net that wants d2d3 on the board it sees, which is d7d6 for Black
+    const play = async (file, make, fen, run) => {
+        const lines = []; let planes = null;
+        const c = vm.createContext({console: {log() {}}, performance: {now: () => 0}, Promise, TextDecoder, Float32Array, Float64Array, BigInt64Array, BigInt, Math, readyEnv: async () => {},
+            fetchModel: async (d, f) => new TextEncoder().encode(f === 'lc0_policy_index.json' ? JSON.stringify(lichess) : f.endsWith('.json') ? JSON.stringify({moves: all, elo_dict: {}}) : 'x'),
+            ort: {Tensor: function (t, d) { if (t === 'float32') planes = d; }, InferenceSession: {create: async () => ({run})}}});
+        c.self = c;
+        vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+        vm.runInContext(fs.readFileSync(ROOT + '/src/offscreen/' + file, 'utf8').replace(/^import [^\n]*\n/gm, '').replace(/^export /gm, '')
+            .replace("import('/src/offscreen/maia3.js')", 'Promise.reject(new Error("not an opening"))'), c);
+        const e = await vm.runInContext(make, c)(l => lines.push(l));
+        e.uci('position fen ' + fen); e.uci('go');
+        for (let i = 0; i < 300 && !lines.some(l => l.startsWith('bestmove')); i++) await new Promise(r => setTimeout(r, 0));
+        return {lines: lines.filter(l => !/^info string mephisto/.test(l)), planes};
+    };
+    const wants = (uci, n) => { const l = new Float32Array(n); l[all.indexOf(uci)] = 9; return {data: l}; };
+    // Black to move at move 12; White has castled, Black still may on both sides
+    const FEN = 'r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/2N2N2/PPPP1PPP/R1BQ1RK1 b kq - 5 12';
+    let r = await play('maia2.js', 'l => createMaia2Engine(l, 1500, 1500)', FEN, async () => ({logits_maia: wants('d2d3', 4096), logits_value: {data: [0.5]}}));
+    ok('GAP-14: Maia-2 as Black answers on the real board, not on the mirrored one', r.lines.at(-1) === 'bestmove d7d6' && / pv d7d6$/.test(r.lines.at(-2)), r.lines);
+    ok('GAP-14: ...a position its value head calls won for the side to move has a positive score', / score cp 191 /.test(r.lines.at(-2)), r.lines.at(-2));
+    const on = [13, 14, 15, 16].map(n => r.planes.slice(n * 64, (n + 1) * 64).reduce((a, b) => a + b, 0));
+    ok('GAP-14: ...and Black\'s castling rights are "ours" to the net, White\'s none "theirs"', on.join() === '64,64,0,0', on);
+    r = await play('maia3.js', 'l => createMaia3Engine(l, 1500)', FEN, async () => ({move_logits: wants('d2d3', 4352), value_logits: {data: [0, 0, 3]}}));
+    ok('GAP-14: Maia-3 as Black reads each move\'s score at its mirrored place', r.lines.at(-1) === 'bestmove d7d6' && / score cp [1-9]\d* .* pv d7d6$/.test(r.lines.at(-2)), r.lines);
+    r = await play('maia.js', 'l => createMaiaEngine(1500, l)', FEN, async () => { throw new Error('out of memory'); });
+    ok('GAP-14: a failed Maia-1 pass says why and still sends a bestmove, or the panel would wait for good',
+       r.lines.join('|') === 'info string maia error Error: out of memory|bestmove (none)', r.lines);
+})().catch(e => { fails++; console.log('FAIL GAP-14 Maia checks threw: ' + (e && e.stack || e)); });
+// ---- audit 3.1.347 GAP-14: what the loader tells each engine: Fairy its variant and that variant's net, Stockfish one net per slot, Maia-2 both ratings ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8').replace(/await import\(/g, 'await __imp(');
+    const load = async (init) => {
+        const said = []; let listener, ready;
+        const answered = new Promise(res => { ready = res; });
+        const engine = () => { const e = {getRecommendedNnue: i => ['big.nnue', 'small.nnue'][i], setNnueBuffer: (b, slot) => said.push(`net ${slot} ${Buffer.from(b)}`),
+            uci: l => { said.push(l); if (l === 'uci') setImmediate(() => { e.listen('option name UCI_Variant type combo default chess var chess var crazyhouse var atomic'); e.listen('uciok'); }); }}; return e; };
+        const c = vm.createContext({console: {log() {}}, Date, setInterval: () => 0, setTimeout: () => 0, clearTimeout() {}, window: {close() {}},
+            __imp: async p => /model-fetch/.test(p) ? {fetchModel: async (dir, f) => Uint8Array.from(Buffer.from(`${dir}/${f}`)).buffer}
+                : /maia2/.test(p) ? {createMaia2Engine: async (l, self, oppo) => { said.push(`maia2 ${self} v ${oppo}`); return {uci() {}}; }} : {default: async () => engine()},
+            chrome: {runtime: {sendMessage: m => { if (m.kind === 'ready' || m.kind === 'error') ready(m.kind); }, onMessage: {addListener: f => { listener = f; }}}}});
+        vm.runInContext(src, c);
+        listener({toOffscreen: true, clientId: '1', cmd: 'init', ...init}, {}, () => {});
+        said.push(await Promise.race([answered, new Promise(r => setTimeout(() => r('no answer'), 5000))]));
+        return said;
+    };
+    const F = '/lib/engine/fairy-stockfish-14/nnue';
+    for (const [variant, net] of [['crazyhouse', 'crazyhouse-8ebf84784ad2.nnue'], ['atomic', 'atomic-2cf13ff256cc.nnue'], ['chess', 'nn-46832cfbead3.nnue']]) {
+        const s = await load({engine: 'fairy-stockfish-14-nnue', variant});
+        ok(`GAP-14: Fairy is told to play ${variant} and gets the ${variant} net`,
+           JSON.stringify(s) === JSON.stringify(['uci', `setoption name UCI_Variant value ${variant}`, `net 0 ${F}/${net}`, 'ready']), s);
+    }
+    const sf = await load({engine: 'stockfish-18-nnue', variant: 'chess'});
+    ok('GAP-14: a Stockfish with two nets gets the first in slot 0 and the second in slot 1',
+       sf.join('|') === 'net 0 /lib/engine/stockfish-18/big.nnue|net 1 /lib/engine/stockfish-18/small.nnue|ready', sf);
+    const m2 = await load({engine: 'maia2', elos: [1300, 1900]});
+    ok('GAP-14: Maia-2 starts with your rating first and the opponent\'s second', m2.join('|') === 'maia2 1300 v 1900|ready', m2);
+})().catch(e => { fails++; console.log('FAIL GAP-14 loader checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.335 OFFSCREEN-1: a disposed client's load whose net download then fails is freed, not parked ----
 (async () => {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
@@ -1455,6 +1520,9 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const bs = M.encode([M.parseFen('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1')]);
     ok('G6: maia: pieces are encoded from the mover\'s side: a white e2 pawn is "ours" for White, a black e7 pawn is "ours" (rank-flipped) for Black',
        w[0 * 64 + 12] === 1 && w[6 * 64 + 52] === 1 && bs[0 * 64 + 12] === 1 && bs[6 * 64 + 12] === 0 && bs[6 * 64 + 52] === 1);
+    const past = M.encode([M.parseFen('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1'), M.parseFen(START)]), H1 = 13 * 64;
+    ok('G6: maia: the positions before it are encoded for the side to move NOW: for Black, White\'s earlier e2 pawn is "theirs"',
+       past[H1 + 0 * 64 + 12] === 1 && past[H1 + 6 * 64 + 52] === 1 && past[6 * 64 + 28 + 8] === 1 && past[6 * 64 + 52] === 0);
     const rep = M.encode([{...M.parseFen(START), rep: true}, M.parseFen(START)]);
     ok('G6: maia: a repeated position fills its slot\'s repetition plane (12) and only that slot\'s',
        all(Array.from(rep.slice(12 * 64, 13 * 64)), 1) && all(Array.from(rep.slice(13 * 64 + 12 * 64, 13 * 64 + 13 * 64)), 0));

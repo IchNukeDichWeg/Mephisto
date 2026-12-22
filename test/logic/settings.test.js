@@ -588,6 +588,30 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('X1-3: NativeEngine.dispose rejects the analyse it was waiting on ("engine disposed"), instead of leaving it pending forever',
        got === 'rejected: engine disposed', got);
 })().catch(e => { fails++; console.log('FAIL X1-3 check threw: ' + (e && e.stack || e)); });
+// ---- audit 3.1.347 GAP-14: a WASM Stockfish on an options page is switched to Chess960 for a Chess960 game, and only then ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const sentTo = async (name, variant) => {
+        const sent = []; let hear;
+        const c = vm.createContext({console, setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {},
+            chrome: {runtime: {connect: () => ({postMessage() {}, disconnect() {}}), onMessage: {addListener: f => { hear = f; }, removeListener() {}},
+                sendMessage: async (m) => {
+                    if (m.cmd === 'uci') sent.push(m.line);
+                    const back = m.cmd === 'init' ? {kind: 'ready'} : m.line === 'isready' ? {kind: 'line', line: 'readyok'} : null;
+                    if (back) setImmediate(() => hear({fromOffscreen: true, clientId: m.clientId, ...back}));
+                }}}});
+        c.self = c; c.MephistoReviewCore = {MATE_CP: 100000};
+        vm.runInContext(fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8'), c);
+        const e = new c.MephistoEngines.WasmEngine(name, {variant, threads: 1, hash: 16, multipv: 1});
+        await e.start(); e.dispose();
+        return sent;
+    };
+    const on = 'setoption name UCI_Chess960 value true', at = async (...a) => (await sentTo(...a)).includes(on);
+    const s = await sentTo('stockfish-19-nnue', 'fischerandom');
+    ok('GAP-14: a Chess960 game switches UCI_Chess960 on, before the engine is asked anything', s.includes(on) && s.indexOf(on) < s.indexOf('isready'), s);
+    ok('GAP-14: ...a standard game does not, nor does Fairy, which gets the variant itself',
+       !await at('stockfish-19-nnue', 'chess') && !await at('fairy-stockfish-14-nnue', 'fischerandom'));
+})().catch(e => { fails++; console.log('FAIL GAP-14 Chess960 check threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 REVIEWA-3 / REGRESS-3: Stop on a native-engine review stops, it does not re-search ----
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
