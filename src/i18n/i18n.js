@@ -155,6 +155,8 @@ const ERRORS = Object.freeze(Object.fromEntries([
     ['MPH-S01', 'err.S01', 'That file is not valid JSON. Pick a file made with Export Settings.'],
     ['MPH-S02', 'err.S02', 'That does not look like a Mephisto settings file. Pick a file made with Export Settings.'],
     ['MPH-S03', 'err.S03', 'The value of "{key}" is not valid, so nothing was imported. Export the settings again from a working install.'],
+    ['MPH-S04', 'err.S04', 'The settings could not be saved, usually because the disk is full. Free some space and make the change again, or the old value comes back.'],
+    ['MPH-S05', 'err.S05', 'Your saved settings could not be read, so you may be seeing defaults, and changes are not saved. Nothing that was stored has changed. Reload the page to try again.'],
 
     ['MPH-B01', 'err.B01', 'That is not a usable Polyglot book. Pick a .bin file in the Polyglot format.'],
 

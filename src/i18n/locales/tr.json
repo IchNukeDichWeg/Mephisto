@@ -1492,6 +1492,8 @@
   "err.S01": "Bu dosya geçerli bir JSON değil. «Ayarları dışa aktar» ile oluşturulmuş bir dosya seç.",
   "err.S02": "Bu bir Mephisto ayar dosyasına benzemiyor. «Ayarları dışa aktar» ile oluşturulmuş bir dosya seç.",
   "err.S03": "«{key}» değeri geçersiz, bu yüzden hiçbir şey içe aktarılmadı. Ayarları çalışan bir kurulumdan yeniden dışa aktar.",
+  "err.S04": "Ayarlar kaydedilemedi; bunun nedeni genellikle diskin dolu olmasıdır. Biraz yer aç ve değişikliği yeniden yap, yoksa eski değer geri gelir.",
+  "err.S05": "Kayıtlı ayarların okunamadı; varsayılan değerleri görüyor olabilirsin ve değişiklikler kaydedilmiyor. Kayıtlı olanlar değişmedi. Yeniden denemek için sayfayı yenile.",
   "err.B01": "Bu kullanılabilir bir Polyglot kitabı değil. Polyglot biçiminde bir .bin dosyası seç.",
   "err.T01": "O klasörde Syzygy bitiş tablosu dosyası (.rtbw) yok. Onları içeren klasörü seç.",
   "err.T02": "Bitiş tabloları klasörüne erişim süresi doldu. «Re-allow»a bas.",

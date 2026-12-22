@@ -672,6 +672,8 @@ open ticket** prepares. A code is never reused: a retired one stays retired.
 | `MPH-S01` | The file is not valid JSON. | Pick a file made with **Export Settings**. |
 | `MPH-S02` | The file is JSON but not a settings export (it must be an object of JSON strings). | Pick a file made with **Export Settings**. |
 | `MPH-S03` | One value inside is not valid JSON, so nothing was imported. The code line names the setting. | Export again from a working install, or delete that entry from the file. |
+| `MPH-S04` | Chrome refused to write a setting, usually because the disk is full (the browser's own message is in the console). The page shows the new value, but the old one comes back after a restart. | Free some space, then make the change again. |
+| `MPH-S05` | Chrome could not read the stored settings. Mephisto runs on defaults, saves no change over the real ones, and refuses Export, Import and Restore Defaults. It reads again on the next change and then shows your settings by itself; Game Review and Analysis keep what is on screen until you reload. | Reload the page. If it stays, restart the browser. |
 
 ### Opening book (Settings → Own Book)
 

@@ -1492,6 +1492,8 @@
   "err.S01": "Ce fichier n'est pas un JSON valide. Choisissez un fichier créé avec « Exporter les paramètres ».",
   "err.S02": "Cela ne ressemble pas à un fichier de paramètres Mephisto. Choisissez un fichier créé avec « Exporter les paramètres ».",
   "err.S03": "La valeur de « {key} » n'est pas valide, rien n'a donc été importé. Exportez à nouveau les paramètres depuis une installation qui fonctionne.",
+  "err.S04": "Les paramètres n'ont pas pu être enregistrés, le plus souvent parce que le disque est plein. Libérez de l'espace et refaites la modification, sinon l'ancienne valeur reviendra.",
+  "err.S05": "Vos paramètres enregistrés n'ont pas pu être lus : vous voyez peut-être les valeurs par défaut, et les modifications ne sont pas enregistrées. Ce qui était enregistré n'a pas changé. Rechargez la page pour réessayer.",
   "err.B01": "Ce n'est pas un livre Polyglot utilisable. Choisissez un fichier .bin au format Polyglot.",
   "err.T01": "Ce dossier ne contient aucun fichier de tables de finales Syzygy (.rtbw). Choisissez le dossier qui les contient.",
   "err.T02": "L'accès au dossier des tables de finales a expiré. Appuyez sur « Re-allow ».",

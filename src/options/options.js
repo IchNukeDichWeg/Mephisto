@@ -19,6 +19,18 @@ async function applyLanguage(lang) {
 }
 window.mephistoApplyLanguage = applyLanguage;
 
+// ONE NOTICE over every page, up until it is dismissed: a coded message about the settings store. In a
+// long page the row just changed is on screen, not the top, so the CSS keeps it in view.
+let noticeCode = null;
+function showNotice(code) {
+    noticeCode = code;
+    const el = document.getElementById('options_notice');
+    if (!el) return;
+    el.hidden = !code;
+    if (code) el.querySelector('span').textContent = MephistoI18n.errText(code);
+}
+MephistoConfig.onUnsaved = showNotice;
+
 // The tab and history name the page in the UI language: the static <title> was an English "Mephisto
 // Options" on every page. Read from #title, which injectPage and a language change both fill.
 // textContent, not innerText: the header's CSS case must not reach the tab.
@@ -63,7 +75,8 @@ function fixTocAtBottom() {
 
 document.addEventListener('DOMContentLoaded', function () {
     applyTheme();
-    MephistoConfig.ready.then(() => applyLanguage()).catch(() => { /* English stays */ });
+    MephistoConfig.ready.then(() => applyLanguage()).then(() => showNotice(noticeCode)).catch(() => { /* English stays */ });
+    document.getElementById('options_notice')?.querySelector('button').addEventListener('click', () => showNotice(null));
     let activeScrollspies;
 
     M.Sidenav.init(document.querySelectorAll('.sidenav'), {});
@@ -98,6 +111,9 @@ document.addEventListener('DOMContentLoaded', function () {
     // A load is superseded, not queued: overlapping loads wired listeners twice or ran one page's init
     // on another's DOM. Only the newest load touches the page after an await (onInit gets the test too).
     let navGen = 0;
+    // never rebuilt or left from code: that threw the review on screen away (KEEP_OPTIONS_PAGES in
+    // background-script.js names them too)
+    const KEEP_PAGES = ['review', 'analysis'];
     let loadingPath = null;   // the page the newest load is for: the hashchange router below skips it
 
     async function injectPage(pagePath) {
@@ -131,7 +147,20 @@ document.addEventListener('DOMContentLoaded', function () {
         }
 
         const pageModule = await require(componentPath);
+        await MephistoConfig.ready;
+        // asked once more before the page is built on defaults; it still opens when that fails too
+        const unread = MephistoConfig.unread && !await MephistoConfig.init();
         if (!isCurrent()) return;
+        if (unread) {
+            showNotice('MPH-S05');
+            // built again with the real values, but not over a review or an analysis on screen: there the
+            // notice asks for the reload
+            if (!KEEP_PAGES.includes(pagePath)) MephistoConfig.recovered.then(() => {
+                if (!isCurrent()) return;
+                applyTheme();
+                injectPage(pagePath);
+            });
+        } else if (noticeCode === 'MPH-S05') showNotice(null);
         pageModule.page?.onInit(isCurrent);
 
         const titleKey = navEntry.dataset?.i18n;
@@ -179,10 +208,8 @@ document.addEventListener('DOMContentLoaded', function () {
     injectPage(location.hash.substring(1) || DEFAULT_PAGE);
 
     // the panel's "click to install" with this page open: the tab that becomes visible (now or within
-    // 3 s) goes to Settings > General, which takes the update flag. Not from Review or Analysis: the
-    // switch threw the review on screen away; the worker opens Settings in another tab instead
-    // (KEEP_OPTIONS_PAGES in background-script.js).
-    const KEEP_PAGES = ['review', 'analysis'];
+    // 3 s) goes to Settings > General, which takes the update flag. Not from KEEP_PAGES; the worker opens
+    // Settings in another tab instead.
     chrome.storage.onChanged.addListener((ch, area) => {
         if (area !== 'local' || !(ch.mephisto_autostart_update?.newValue || ch.mephisto_focus_updates?.newValue)) return;
         if (KEEP_PAGES.includes(loadingPath)) return;

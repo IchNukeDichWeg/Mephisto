@@ -1492,6 +1492,8 @@
   "err.S01": "Das ist keine gültige JSON-Datei. Wähle eine mit „Einstellungen exportieren“ erstellte Datei.",
   "err.S02": "Das sieht nicht nach einer Mephisto-Einstellungsdatei aus. Wähle eine mit „Einstellungen exportieren“ erstellte Datei.",
   "err.S03": "Der Wert von „{key}“ ist ungültig, daher wurde nichts importiert. Exportiere die Einstellungen erneut aus einer funktionierenden Installation.",
+  "err.S04": "Die Einstellungen konnten nicht gespeichert werden, meist weil die Festplatte voll ist. Schaffe etwas Platz und nimm die Änderung noch einmal vor, sonst kommt der alte Wert zurück.",
+  "err.S05": "Deine gespeicherten Einstellungen konnten nicht gelesen werden. Du siehst daher vielleicht Standardwerte, und Änderungen werden nicht gespeichert. Am Gespeicherten hat sich nichts geändert. Lade die Seite neu, um es noch einmal zu versuchen.",
   "err.B01": "Das ist kein verwendbares Polyglot-Buch. Wähle eine .bin-Datei im Polyglot-Format.",
   "err.T01": "In diesem Ordner liegen keine Syzygy-Tablebase-Dateien (.rtbw). Wähle den Ordner, der sie enthält.",
   "err.T02": "Der Zugriff auf den Tablebase-Ordner ist abgelaufen. Klicke auf „Re-allow“.",

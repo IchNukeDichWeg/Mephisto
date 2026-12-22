@@ -76,6 +76,18 @@ header .container, main .container, footer .container, nav .container {
 
 #content { min-height: calc(100vh - 171px); }
 
+/* options.js showNotice: sticky, so a setting changed far down the page shows it too */
+#options_notice {
+    position: sticky; top: 0; z-index: 5;
+    display: flex; align-items: flex-start; gap: 12px;
+    padding: 10px 12px 10px 30px;
+    background: var(--mp-raised); border-bottom: 1px solid var(--mp-line);
+    color: var(--mp-bad);
+}
+#options_notice[hidden] { display: none; }
+#options_notice span { flex: 1; }
+#options_notice button { border: 0; background: none; color: var(--mp-dim); font-size: 18px; line-height: 1.2; cursor: pointer; }
+
 .big-section { padding-bottom: 2rem !important; background: transparent !important; box-shadow: none !important; }
 .hidden { display: none !important; }
 

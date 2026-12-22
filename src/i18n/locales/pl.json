@@ -1492,6 +1492,8 @@
   "err.S01": "Ten plik nie jest poprawnym JSON-em. Wybierz plik utworzony przez „Eksportuj ustawienia”.",
   "err.S02": "To nie wygląda na plik ustawień Mephisto. Wybierz plik utworzony przez „Eksportuj ustawienia”.",
   "err.S03": "Wartość „{key}” jest nieprawidłowa, więc nic nie zaimportowano. Wyeksportuj ustawienia ponownie z działającej instalacji.",
+  "err.S04": "Nie udało się zapisać ustawień, zwykle dlatego, że dysk jest pełny. Zwolnij trochę miejsca i wprowadź zmianę jeszcze raz, w przeciwnym razie wróci stara wartość.",
+  "err.S05": "Nie udało się odczytać zapisanych ustawień, więc możesz widzieć wartości domyślne, a zmiany nie są zapisywane. To, co było zapisane, się nie zmieniło. Odśwież stronę, aby spróbować ponownie.",
   "err.B01": "To nie jest użyteczna książka Polyglot. Wybierz plik .bin w formacie Polyglot.",
   "err.T01": "W tym folderze nie ma plików tablic końcówek Syzygy (.rtbw). Wybierz folder, który je zawiera.",
   "err.T02": "Dostęp do folderu z tablicami końcówek wygasł. Naciśnij „Re-allow”.",

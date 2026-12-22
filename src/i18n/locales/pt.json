@@ -1492,6 +1492,8 @@
   "err.S01": "Esse ficheiro não é um JSON válido. Escolhe um ficheiro criado com «Exportar definições».",
   "err.S02": "Isso não parece um ficheiro de definições do Mephisto. Escolhe um ficheiro criado com «Exportar definições».",
   "err.S03": "O valor de «{key}» não é válido, por isso nada foi importado. Exporta as definições de novo a partir de uma instalação que funcione.",
+  "err.S04": "Não foi possível guardar as definições, normalmente porque o disco está cheio. Liberta algum espaço e faz a alteração outra vez, senão o valor antigo volta.",
+  "err.S05": "Não foi possível ler as tuas definições guardadas, por isso podes estar a ver os valores predefinidos e as alterações não são guardadas. O que estava guardado não mudou. Recarrega a página para tentar de novo.",
   "err.B01": "Esse não é um livro Polyglot utilizável. Escolhe um ficheiro .bin no formato Polyglot.",
   "err.T01": "Essa pasta não contém ficheiros de tabelas de finais Syzygy (.rtbw). Escolhe a pasta que os contém.",
   "err.T02": "O acesso à pasta das tabelas de finais expirou. Carrega em «Re-allow».",

@@ -569,6 +569,172 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('SYS-5: with chrome.storage unreadable the localStorage fallback still answers', bad.c.MephistoConfig.get('search_mode') === '"time"');
     })();
 }
+// ---- audit 3.1.347 GAP-21: a failed settings read or write is never taken for the truth ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const csrc = fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8');
+    const spsrc = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8').replace(/^import .*$/m, '').replace('export class', 'class');
+    const osrc = fs.readFileSync(ROOT + '/src/options/options.js', 'utf8').replace(/^import .*$/m, '');
+    const idle = async () => { for (let i = 0; i < 12; i++) await new Promise(r => setImmediate(r)); };
+    const DONE = Object.fromEntries(['__cfg_migrated', '__maia_merged', '__match_default', '__pv_keys_hotkeys', '__clock_pace_retired',
+        '__variance_folded', '__arrow_palette', '__arrow_palette2', '__contempt_fighter', '__theme', '__tricky_badge'].map(k => [k, '1']));
+    // one profile's storage and the pages open on it: every call is answered in its own later task, in order,
+    // and each write is reported to all pages. A page's reads fail while badReads > 0, its writes while badWrites
+    const profile = (disk) => {
+        const heard = [];
+        const page = ({badReads = 0, badWrites = false, mirror = {}, protocol = 'chrome-extension:'} = {}) => {
+            const st = {badReads, badWrites, reads: 0, written: [], told: []}, ls = new Map(Object.entries(mirror));
+            const later = (f) => new Promise((res, rej) => setImmediate(() => { try { res(f()); } catch (e) { rej(e); } }));
+            const change = (o, gone) => { if (st.badWrites) throw new Error('No space left'); const ch = {};
+                for (const k in o) { ch[k] = {oldValue: disk[k], newValue: o[k]}; disk[k] = o[k]; }
+                for (const k of gone) { ch[k] = {oldValue: disk[k]}; delete disk[k]; }
+                setImmediate(() => heard.forEach(f => f(ch, 'local'))); };
+            const c = {console: {log() {}, warn() {}}, location: {protocol, reload: () => st.reloads = (st.reloads || 0) + 1}, navigator: {},
+                localStorage: {getItem: k => ls.get(k) ?? null, setItem: (k, v) => ls.set(k, String(v)), removeItem: k => ls.delete(k),
+                    get length() { return ls.size; }, key: i => [...ls.keys()][i]},
+                chrome: {storage: {onChanged: {addListener: f => heard.push(f)}, local: {
+                    get: () => { st.reads++; return later(() => { if (st.badReads > 0) { st.badReads--; throw new Error('IO error'); } return {...disk}; }); },
+                    set: (o) => { st.written.push(...Object.keys(o)); return later(() => change(o, [])); },
+                    remove: (k) => { st.written.push('-' + k); return later(() => change({}, [k])); }}}}};
+            c.self = c; vm.createContext(c); vm.runInContext(csrc, c);
+            c.MephistoConfig.onUnsaved = (code) => st.told.push(code);
+            return {c, C: c.MephistoConfig, st, ls};
+        };
+        return {disk, page};
+    };
+    const REAL = {...DONE, engine: '"maia3"', elo: '2100', autoplay: 'false', hotkeys: '{"panic":"q"}'};
+    const STALE = {engine: '"stockfish-11-hce"', elo: '1500', autoplay: 'true', theme: '"dark"'};
+    const escaped = [], note = (e) => escaped.push(String(e));
+    process.on('unhandledRejection', note);
+    (async () => {
+        // (a) the report's case: the options page's first read fails, its localStorage mirror is old
+        let P = profile({...REAL}), a = P.page({badReads: 1, mirror: STALE});
+        const first = await a.C.init();
+        ok('GAP-21: a failed read does not hold the page up, and writes nothing over the real settings', first === false && a.C.unread === true
+           && a.st.written.length === 0 && JSON.stringify(P.disk) === JSON.stringify(REAL), [first, a.st.written]);
+        a.C.get('elo'); await idle();
+        ok('GAP-21: the next get() reads storage again, and the real settings are back', a.C.unread === false && a.C.get('elo') === '2100'
+           && a.C.get('engine') === '"maia3"' && a.C.get('theme') === null && a.st.reads === 2 && JSON.stringify(P.disk) === JSON.stringify(REAL), [a.C.get('elo'), a.st]);
+        // (b) an old install: no migration may be marked done on a read that failed; they run once it works
+        P = profile({__cfg_migrated: '1', engine: '"maia"', maia_level: '"1300"'}); a = P.page({badReads: 1, protocol: 'https:'});
+        await a.C.ready;
+        const early = a.st.written.slice();
+        await a.C.init(); await idle();
+        ok('GAP-21: no one-time migration is spent on a failed read; each runs on the read that works', early.length === 0
+           && P.disk.engine === '"maia3"' && P.disk.maia3_elo === '1300' && P.disk.__maia_merged === '1', [early, P.disk]);
+        // (c) what a page writes from values it could not read is refused, a whole map (the hotkeys) included
+        P = profile({...REAL}); a = P.page({badReads: 1, mirror: STALE});
+        await a.C.ready;
+        const took = await Promise.all([a.C.set('rv_limit_value', '1000'), a.C.set('hotkeys', '{"panic":"x"}'), a.C.remove('elo')]);
+        await idle();
+        ok('GAP-21: while unread no set() or remove() reaches storage, each says so (MPH-S05) and starts the next read', took.every(x => x === false)
+           && a.st.written.length === 0 && a.st.told.join() === 'MPH-S05,MPH-S05,MPH-S05' && a.C.get('hotkeys') === '{"panic":"q"}' && a.C.get('elo') === '2100', [took, a.st]);
+        // (d) two pages: the other one's changes and removals reach a page whose read failed, older answers lose
+        P = profile({...REAL}); a = P.page({badReads: 1, mirror: STALE}); const b = P.page();
+        await a.C.ready; await b.C.ready;
+        b.C.set('elo', '2200'); b.C.remove('autoplay');
+        await idle();
+        ok('GAP-21: a change made in another page starts the next read, and both pages agree', a.C.unread === false && a.st.reads === 2
+           && a.C.get('elo') === '2200' && a.C.get('autoplay') === null && b.C.get('elo') === '2200' && P.disk.elo === '2200' && !('autoplay' in P.disk), [a.C.get('elo'), a.st]);
+        // a change reported while a read is under way is newer than what that read brings
+        const heard = []; let answer;
+        const c = vm.createContext({console, location: {protocol: 'https:'}, navigator: {}, chrome: {storage: {onChanged: {addListener: f => heard.push(f)},
+            local: {get: () => new Promise(r => { answer = r; }), set: async () => {}, remove: async () => {}}}}});
+        c.self = c; vm.runInContext(csrc, c);
+        heard[0]({elo: {newValue: '9'}, autoplay: {oldValue: 'true'}}, 'local');
+        answer({...DONE, elo: '1', autoplay: 'true', theme: '"dark"'}); await c.MephistoConfig.ready;
+        ok('GAP-21: ...a value set or removed during a read is not put back by its older answer', c.MephistoConfig.get('elo') === '9'
+           && c.MephistoConfig.get('autoplay') === null && c.MephistoConfig.get('theme') === '"dark"', [c.MephistoConfig.get('elo'), c.MephistoConfig.get('autoplay')]);
+        // (e) a first run after the update that moved the settings: only the copied keys are written
+        P = profile({elo: '2100'}); a = P.page({mirror: {...STALE, 'mephisto.cache': 'x'}});
+        await a.C.ready; await idle();
+        ok('GAP-21: the localStorage migration writes the keys storage lacks, and no other', P.disk.elo === '2100' && P.disk.engine === STALE.engine
+           && !a.st.written.includes('elo') && !('mephisto.cache' in P.disk), a.st.written);
+        // (f) a full disk
+        P = profile({...REAL}); a = P.page();
+        await a.C.ready; a.st.badWrites = true;
+        const kept = [await a.C.set('elo', '900'), await a.C.remove('autoplay')];
+        await idle();
+        ok('GAP-21: a write or removal the disk refuses is told (MPH-S04) and never escapes as an unhandled rejection', kept.join() === 'false,false'
+           && a.st.told.join() === 'MPH-S04,MPH-S04' && escaped.length === 0 && P.disk.elo === '2100', [kept, a.st.told, escaped]);
+        a.st.badWrites = false;
+        ok('GAP-21: ...and once there is room the same change goes through', await a.C.set('elo', '900') === true && P.disk.elo === '900');
+
+        // ---- the real SettingsPage on the real store ----
+        const form = (pg, over = {}) => {
+            const c = pg.c, alerts = [], els = {};
+            Object.assign(c, {alert: m => alerts.push(m), confirm: () => true, MephistoI18n: {errText: k => k, t: (k, d) => d, apply() {}}, window: c,
+                Blob: function (p) { this.text = p.join(''); }, URL: {createObjectURL: (b) => { c.exported = b.text; return 'u'; }, revokeObjectURL() {}},
+                document: {activeElement: null, createElement: () => ({click() {}}), getElementById: id => els[id] ||= {on: {}, addEventListener(t, f) { this.on[t] = f; }}},
+                FormElement: class { constructor(name, d, type, dflt) { Object.assign(this, {name, default: dflt, valueType: 'number', elem: {type: 'text'}}); }
+                    registerChangeListener(f) { this.changed = f; } getValue() { return this.v; } setValue(v) { this.v = v; }}, ...over});
+            vm.runInContext(spsrc + `; class P extends SettingsPage { init() { this.elo = this.registerFormElement('elo', '', 'input', 0); } decorateTooltips() {} wireAdvanced() {} wireFilter() {} }; var page = new P();`, c);
+            return {page: vm.runInContext('page', c), alerts, els};
+        };
+        // the race: the read failed, and the user changes a setting before anything else asked storage again
+        P = profile({...REAL}); a = P.page({badReads: 1, mirror: STALE});
+        let f = form(a);
+        await a.C.ready; f.page.init();
+        f.page.elo.v = '1750'; f.page.elo.changed(); await idle();
+        ok('GAP-21: a setting the user changes after a failed read is saved once storage answers, alone', P.disk.elo === '1750' && a.C.get('elo') === '1750'
+           && a.st.written.join() === 'elo' && P.disk.engine === '"maia3"' && P.disk.hotkeys === REAL.hotkeys && !a.st.told.length, [P.disk.elo, a.st]);
+        a = P.page({badReads: 9}); f = form(a); await a.C.ready; f.page.init();
+        f.page.elo.v = '1'; f.page.elo.changed(); await idle();
+        ok('GAP-21: ...and when storage still does not answer the change is refused aloud, not lost in silence', P.disk.elo === '1750' && a.st.told.includes('MPH-S05'), a.st);
+        // Export and Import after a failed read
+        a = P.page({badReads: 2, mirror: STALE}); f = form(a); await a.C.ready;
+        await f.page.onExportConfigValues();
+        const none = [a.c.exported, f.alerts.join()];
+        await f.page.onExportConfigValues();
+        ok('GAP-21: Export after a failed read saves no file; the next one holds the real settings, not the mirror', none[0] === undefined && none[1] === 'MPH-S05'
+           && JSON.parse(a.c.exported).engine === '"maia3"' && JSON.parse(a.c.exported).elo === '1750', [none, a.c.exported]);
+        a = P.page({badReads: 1, mirror: STALE}); f = form(a); await a.C.ready; f.page.init();
+        await f.page.onImportConfigValues({text: async () => JSON.stringify({elo: '1111', hotkeys: '{"panic":"p"}'})}); await idle();
+        ok('GAP-21: Import after a failed read reads first, then restores in full', P.disk.elo === '1111' && P.disk.hotkeys === '{"panic":"p"}' && !('engine' in P.disk) && a.st.reloads === 1, P.disk);
+        a = P.page(); f = form(a); await a.C.ready; f.page.init(); a.st.badWrites = true;
+        await f.page.onImportConfigValues({text: async () => JSON.stringify({elo: '3'})}); await idle();
+        ok('GAP-21: an Import the disk refuses says so, and neither reports success nor reloads', f.alerts.join() === 'MPH-S04' && !a.st.reloads && P.disk.elo === '1111', f.alerts);
+        // Restore Defaults
+        for (const bad of [9, 1]) {
+            P = profile({...REAL}); a = P.page({badReads: bad}); f = form(a); await a.C.ready;
+            a.c.mephistoApplyLanguage = null; f.page.init();
+            const click = await (async () => { const pending = f.page.onInit(); await pending; a.st.badReads = bad === 9 ? 9 : 0; return f.els.reset_btn.on.click; })();
+            await click(); await idle();
+            ok(`GAP-21: Restore Defaults ${bad === 9 ? 'with storage unreadable is refused as MPH-S05 and removes nothing' : 'after a failed read reads first, then resets'}`,
+               bad === 9 ? P.disk.elo === '2100' && f.alerts.join() === 'MPH-S05' : !('elo' in P.disk) && !f.alerts.length, [P.disk.elo, f.alerts]);
+        }
+
+        // ---- the real options.js shell on the real store ----
+        const shell = async (hash, pg) => {
+            const c = pg.c, on = {}, calls = [], cls = {add() {}, remove() {}, toggle() {}}, li = {tagName: 'LI', classList: cls, parentElement: {id: 'nav-mobile'}};
+            const navs = Object.fromEntries(['settings/general', 'review'].map(p => [p, {id: p, tagName: 'A', hash: '#' + p, classList: cls, parentElement: li, addEventListener() {}}]));
+            const span = {textContent: ''}, x = {addEventListener(t, f) { this.click = f; }}, notice = {hidden: true, querySelector: q => q === 'span' ? span : x};
+            Object.assign(c, {setTimeout: () => 0, clearTimeout() {}, requestAnimationFrame: () => 0, history: {replaceState() {}}, M: {Sidenav: {init() {}}, ScrollSpy: {init: () => []}, Tooltip: {init() {}}},
+                MephistoI18n: {use: async () => {}, apply() {}, lang: 'en', t: (k, d) => d, errText: k => k}, addEventListener() {},
+                document: {addEventListener: (t, f) => (on[t] ||= []).push(f), documentElement: {classList: cls}, querySelectorAll: () => [], getElementsByClassName: () => [],
+                    querySelector: () => ({appendChild() {}}), getElementById: id => navs[id] || {options_notice: notice, title: {}, header: {scrollIntoView() {}}}[id] || null},
+                require: async (path, type = 'js') => type !== 'js' ? {innerHTML: ''} : {title: path, page: {onInit() { calls.push([path.split('/')[1], c.MephistoConfig.get('elo')]); }}}});
+            c.location.hash = hash; c.window = c;
+            vm.runInContext(osrc, c);
+            on.DOMContentLoaded.forEach(f => f()); await idle();
+            return {calls, notice, span, x};
+        };
+        P = profile({...REAL}); a = P.page({badReads: 1, mirror: STALE});
+        let S = await shell('#settings/general', a);
+        ok('GAP-21: the options page asks storage once more before it builds a page: one failed read is never seen', JSON.stringify(S.calls) === '[["settings","2100"]]' && S.notice.hidden, S.calls);
+        a = P.page({badReads: 2, mirror: STALE}); S = await shell('#settings/general', a);
+        ok('GAP-21: a page opened on defaults is built again with the real settings as soon as they can be read, and the notice goes',
+           JSON.stringify(S.calls) === '[["settings","1500"],["settings","2100"]]' && S.notice.hidden, S.calls);
+        a = P.page({badReads: 9, mirror: STALE}); S = await shell('#settings/general', a);
+        ok('GAP-21: with storage down the page still opens, under MPH-S05', S.calls.length === 1 && !S.notice.hidden && S.span.textContent === 'MPH-S05', [S.calls, S.span]);
+        a = P.page({badReads: 2, mirror: STALE}); S = await shell('#review', a);
+        ok('GAP-21: a Game Review on screen is not thrown away for it: the notice stays and asks for the reload', S.calls.length === 1 && a.C.unread === false && !S.notice.hidden, S.calls);
+        a = P.page(); S = await shell('#settings/general', a); a.st.badWrites = true;
+        const quiet = S.notice.hidden; a.C.set('elo', '5'); await idle();
+        const said = [S.notice.hidden, S.span.textContent]; S.x.click();
+        ok('GAP-21: a full disk is said on the options page until dismissed', quiet && said.join() === 'false,MPH-S04' && S.notice.hidden, said);
+    })().catch(e => { fails++; console.log('FAIL GAP-21 threw: ' + (e && e.stack || e)); }).finally(() => process.off('unhandledRejection', note));
+}
 // ---- X1-3: disposing a native engine settles the analyse in flight (rejects, as the WASM engine does) ----
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
@@ -1851,7 +2017,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ph = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
     const pj = panelSource();
     ok('SIMP-VARIANT: the panel still auto-applies a stated variant and has its own Variant select and Detect button',
-       /id="qs_variant"/.test(ph) && /id="qs_variant_detect"/.test(ph) && /\n    maybe_autodetect_variant\(\);/.test(pj)
+       /id="qs_variant"/.test(ph) && /id="qs_variant_detect"/.test(ph) && /\n    (if \(!unread\) )?maybe_autodetect_variant\(\);/.test(pj)
        && /on_settled_change\(elem, \(\) => apply_detected_variant\(elem\.value\)\);/.test(pj));
     ok('SIMP-VARIANT: the settings page has no Variant row, reads the stored variant for Playstyle, and still resets a Fairy-only one on an engine change (never while populating)',
        !/variant_select"/.test(gh) && !/variant_select/.test(gj) && /\['chess', 'fischerandom'\]\.includes\(stored_variant\(\)\);/.test(gj)
@@ -3634,8 +3800,9 @@ const G7 = (() => {
        Object.keys(out).sort().join() === 'elo,theme', Object.keys(out));
     ok('G7: ...pretty-printed JSON, downloaded as mephisto-settings.json, and the object URL is released',
        blobs[0].type === 'application/json' && blobs[0].text.includes('\n  "elo": "1800"') && p.log.includes('click mephisto-settings.json') && revoked.join() === 'blob:0', p.log);
-    await run(async () => { throw new Error('no storage'); });
-    ok('G7: a storage read that fails still exports (an empty object)', blobs[1] && blobs[1].text === '{}', blobs[1] && blobs[1].text);
+    const unread = await run(async () => { throw new Error('no storage'); });
+    ok('GAP-21 (3.1.347): Export with storage unreadable says MPH-S05 and saves no file (it saved {}, which an import takes for all defaults)',
+       blobs.length === 1 && unread.alerts.join() === 'ERR MPH-S05', [blobs.length, unread.alerts]);
 })();
 (async () => {
     const {ok, page} = G7;
@@ -3678,8 +3845,8 @@ const G7 = (() => {
         await p.page.onImportConfigValues({text: async () => '{"elo": "1"}'});
         return p;
     })();
-    ok('G7: a storage read that fails during Import still applies the file (nothing to clear), and no location means no reload',
-       noRead.sets.length === 1 && noRead.removes.length === 0 && noRead.alerts.length === 1, noRead.sets);
+    ok('GAP-21 (3.1.347): Import with storage unreadable is refused as MPH-S05 and writes nothing: what to put back to default is unknown',
+       noRead.sets.length === 0 && noRead.removes.length === 0 && noRead.alerts.join() === 'ERR MPH-S05', [noRead.sets, noRead.alerts]);
 })();
 
 // ---- G7: general.js, module scope ----

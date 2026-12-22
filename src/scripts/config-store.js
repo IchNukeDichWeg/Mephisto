@@ -2,10 +2,13 @@
 // readable from every context), filled once by init() and kept live by onChanged. Values are the JSON
 // strings localStorage held: get()==getItem, set(k, jsonString)==setItem. Synchronous readers must
 // await `MephistoConfig.ready`, or they read an empty cache and can push stale values back.
+// A FAILED READ (`unread`) resolves `ready` all the same: the page runs on its defaults, nothing is
+// written, and the next get, set, change event or init() reads again (`recovered` resolves then).
 (function () {
     const CACHE = {};
-    let ready = false;
-    let initP = null;   // the one in-flight/finished load, see init()
+    let initP = null;   // the one in-flight/finished load, see init(); null again after a failed read
+    let unread = false; // the last read failed: what get() answers is a default or the stale mirror
+    let recover;        // resolves api.recovered
     // Once storage was read, a key missing from CACHE does not exist: the localStorage mirror misses
     // removals made from a content script.
     let loaded = false;
@@ -19,8 +22,8 @@
     function lsRemove(key) { if (!EXT_PAGE) return; try { localStorage.removeItem(key); } catch { /* */ } }
 
     // ---- the one-time migrations, oldest first ----
-    // Each runs once per install: it checks its own flag and writes it with its values. The ones that read
-    // `loaded` skip an unreadable storage, so a failed read is not taken for an empty install.
+    // Each runs once per install: it checks its own flag and writes it with its values. None runs on an
+    // unreadable storage, so a failed read is not taken for an empty install.
 
     // A stored value, or `d` when it is unset or corrupt.
     const cached = (k, d) => { try { return JSON.parse(CACHE[k] ?? JSON.stringify(d)); } catch { return d; } };
@@ -34,11 +37,28 @@
         if (!Array.isArray(custom) || !custom.some(c => c && c.setting === setting)) return null;
         return JSON.stringify(custom.map(c => (c && c.setting === setting) ? {setting: ''} : c));
     };
+    // One storage write; false when it did not go through. A full disk REJECTS, which a try/catch around the
+    // call never saw: the page showed the new value and the old one was back after a restart. An orphaned
+    // panel's call throws, and the panel says that itself (stop_if_orphaned).
+    const store = (op, arg) => {
+        let p;
+        try { p = chrome.storage.local[op](arg); } catch { return Promise.resolve(false); }
+        return Promise.resolve(p).then(() => true, (e) => unsaved('MPH-S04', e));
+    };
+    const unsaved = (code, e) => {
+        console.warn(`Mephisto: settings not saved (${code})`, e || 'they could not be read');
+        try { api.onUnsaved?.(code); } catch { /* the page's own notice failed */ }
+        return false;
+    };
+    // While unread no write goes out: pages save values derived from what they read (Review stores its limits
+    // as it opens), and those would replace the real settings with defaults.
+    const refuse = () => { api.init(); return Promise.resolve(unsaved('MPH-S05')); };
+
     // A migration's values and its flag in ONE storage write: another context loading at the
     // same moment sees all or nothing (a fold seen without its flag would fold twice).
     const commit = (write) => {
         Object.assign(CACHE, write);
-        try { chrome.storage.local.set(write); } catch { /* cache still set */ }
+        store('set', write);
         for (const [k, v] of Object.entries(write)) lsSet(k, v);
     };
 
@@ -109,10 +129,10 @@
 
     // THE VARIANCES ARE FOLDED INTO THEIR TIMES (owner call): a move draws a time plus up to that
     // time again, so base + variance/2 = 1.5 * new keeps the average. Absent keys are their
-    // defaults (think 0 +0, move 400 +400). Skipped when storage was unreadable.
+    // defaults (think 0 +0, move 400 +400).
     // Corrupt storage (a throw): the times stay as stored.
     function foldVariances() {
-        if (loaded && !CACHE.__variance_folded) {
+        if (!CACHE.__variance_folded) {
             const num = (k, d) => {
                 const v = Number(cached(k, null) ?? d);
                 return Number.isFinite(v) && v >= 0 ? v : d;
@@ -132,7 +152,7 @@
     // __arrow_palette2 re-checks installs the first version filed as Custom.
     // Corrupt storage (a throw): the default palette.
     function detectArrowPalette() {
-        if (loaded && !CACHE.__arrow_palette2) {
+        if (!CACHE.__arrow_palette2) {
             const write = {__arrow_palette: '1', __arrow_palette2: '1'};
             const CB = api.ARROW_COLORBLIND, keys = Object.keys(CB);
             const OLD15 = {...CB, arrow_color_forced_theirs: '#8c8c8c', arrow_color_tb: '#e69f00', arrow_color_refute: '#d55e00'};
@@ -153,7 +173,7 @@
     // Fighter; another named style wins. Both keys go, and a custom toggle on it is unassigned.
     // Corrupt storage (a throw): the style stays as stored.
     function contemptToFighter() {
-        if (loaded && !CACHE.__contempt_fighter) {
+        if (!CACHE.__contempt_fighter) {
             const write = {__contempt_fighter: '1'};
             const style = cached('playstyle', 'balanced');
             if (cached('contempt', false) === true && (!style || style === 'balanced')) write.playstyle = JSON.stringify('fighter');
@@ -168,7 +188,7 @@
     // install showed). A fresh install's System comes from onInstalled. A custom toggle goes.
     // Corrupt storage (a throw): System until the next load.
     function darkModeToTheme() {
-        if (loaded && !CACHE.__theme) {
+        if (!CACHE.__theme) {
             const write = {__theme: '1'};
             if (!('theme' in CACHE)) {
                 write.theme = JSON.stringify(cached('dark_mode', false) === true ? 'dark' : 'light');
@@ -185,7 +205,7 @@
     // an empty one (every badge off) asked for none.
     // Corrupt storage (a throw): the readers' default: every class.
     function addTrickyBadge() {
-        if (loaded && !CACHE.__tricky_badge) {
+        if (!CACHE.__tricky_badge) {
             const write = {__tricky_badge: '1'};
             const which = cached('live_classify_which', null);
             if (Array.isArray(which) && which.length && !which.includes('tricky')) write.live_classify_which = JSON.stringify([...which, 'tricky']);
@@ -199,21 +219,30 @@
     const api = {
         // the stored JSON string, or null when absent (localStorage.getItem's contract)
         get(key) {
-            if (key in CACHE) return CACHE[key];
+            if (key in CACHE) return CACHE[key] ?? null;   // undefined: removed before the load was in
             if (loaded) return null;
+            if (unread) api.init();   // reads storage again; this answer cannot wait for it
             return lsGet(key); // extension origin only; null in the isolated world
         },
+        // set() and remove() resolve to false when storage did not take it (see onUnsaved)
         set(key, val) {
+            if (unread) return refuse();
             const s = String(val);
             CACHE[key] = s;
-            try { chrome.storage.local.set({[key]: s}); } catch { /* SW asleep is fine, cache still set */ }
             lsSet(key, s);
+            return store('set', {[key]: s});
         },
         remove(key) {
-            delete CACHE[key];
-            try { chrome.storage.local.remove(key); } catch { /* */ }
+            if (unread) return refuse();
+            if (loaded) delete CACHE[key]; else CACHE[key] = undefined;
             lsRemove(key);
+            return store('remove', key);
         },
+        // The last read failed. A user's own change waits for init() and is then saved alone; a page built
+        // meanwhile rebuilds itself on `recovered`.
+        get unread() { return unread; },
+        recovered: new Promise(r => { recover = r; }),
+        onUnsaved: null,   // the page's notice: called with MPH-S04 (not written) or MPH-S05 (unread, so refused)
         // HALF the cores (user call 09.08.2026: the page renders on the same box), clamped to the
         // sliders' 1..24; 4 where hardwareConcurrency is undefined.
         defaultThreads() {
@@ -409,32 +438,41 @@
             return restored;
         },
 
-        // Load storage into the cache and run the one-time migrations. ONE LOAD for every caller: a
-        // second one would write an older snapshot over the first one's migrations.
+        // Load storage into the cache and run the one-time migrations; resolves to whether storage was read.
+        // ONE LOAD for every caller: a second one would write an older snapshot over the first one's
+        // migrations. Only a failed one is followed by another.
         init() {
-            return initP || (initP = api.loadOnce());
+            return initP || (initP = api.loadOnce().then((read) => { if (!read) initP = null; return read; }));
         },
         async loadOnce() {
-            if (ready) return;
-            let all = {}, read = false;
-            try { all = await chrome.storage.local.get(null); read = true; } catch { /* unreadable -> empty */ }
+            let all;
+            try { all = await chrome.storage.local.get(null); } catch (e) {
+                console.warn('Mephisto: the settings could not be read', e);
+                unread = true;
+                return false;
+            }
             if (!all.__cfg_migrated && EXT_PAGE) {
+                const old = {__cfg_migrated: '1'};
                 try {
                     for (let i = 0; i < localStorage.length; i++) {
                         const k = localStorage.key(i);
                         // config keys only -- skip the content-script's page caches (mephisto.*)
-                        if (k && !k.startsWith('mephisto.') && !(k in all)) all[k] = localStorage.getItem(k);
+                        if (k && !k.startsWith('mephisto.') && !(k in all)) old[k] = localStorage.getItem(k);
                     }
                 } catch { /* no localStorage here */ }
-                all.__cfg_migrated = '1';
-                try { await chrome.storage.local.set(all); } catch { /* */ }
+                Object.assign(all, old);
+                await store('set', old);   // the copied keys only: a snapshot of the rest may be old by now
             }
-            Object.assign(CACHE, all);
-            loaded = read;   // only once CACHE holds what was read: the migration above awaits
+            // what was set, removed or reported changed while this read was under way is newer than it
+            for (const k in all) if (!(k in CACHE)) CACHE[k] = all[k];
+            for (const k in CACHE) if (CACHE[k] === undefined) delete CACHE[k];
+            loaded = true;   // only once CACHE holds what was read: the migration above awaits
+            unread = false;
             for (const migrate of MIGRATIONS) {
                 try { migrate(); } catch { /* corrupt storage: each migration's comment says what decides then */ }
             }
-            ready = true;
+            recover();
+            return true;
         },
     };
 
@@ -442,9 +480,10 @@
         chrome.storage.onChanged.addListener((changes, area) => {
             if (area !== 'local') return;
             for (const k in changes) {
-                if ('newValue' in changes[k]) CACHE[k] = changes[k].newValue;
+                if ('newValue' in changes[k] || !loaded) CACHE[k] = changes[k].newValue;
                 else delete CACHE[k];
             }
+            if (unread) api.init();
         });
     } catch { /* chrome.storage unavailable -> get() falls back to localStorage */ }
 

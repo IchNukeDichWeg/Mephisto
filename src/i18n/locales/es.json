@@ -1492,6 +1492,8 @@
   "err.S01": "Ese archivo no es un JSON válido. Elige un archivo creado con «Exportar ajustes».",
   "err.S02": "Eso no parece un archivo de ajustes de Mephisto. Elige un archivo creado con «Exportar ajustes».",
   "err.S03": "El valor de «{key}» no es válido, así que no se importó nada. Vuelve a exportar los ajustes desde una instalación que funcione.",
+  "err.S04": "No se pudieron guardar los ajustes, normalmente porque el disco está lleno. Libera algo de espacio y vuelve a hacer el cambio, o volverá el valor anterior.",
+  "err.S05": "No se pudieron leer tus ajustes guardados, así que quizá veas los valores predeterminados y los cambios no se guardan. Lo que estaba guardado no ha cambiado. Recarga la página para volver a intentarlo.",
   "err.B01": "Ese no es un libro Polyglot utilizable. Elige un archivo .bin en formato Polyglot.",
   "err.T01": "Esa carpeta no contiene archivos de tablas de finales Syzygy (.rtbw). Elige la carpeta que los contiene.",
   "err.T02": "El acceso a la carpeta de tablas de finales ha caducado. Pulsa «Re-allow».",

@@ -31,10 +31,13 @@ export class SettingsPage {
 
         // asked first, like Import of an empty file: one misclick beside Export wiped every setting,
         // hotkey, macro and the Humanize mix, with no undo
-        document.getElementById('reset_btn')?.addEventListener('click', () => {
-            if (confirm([this.longJobWarning(), MephistoI18n.t('set.restore_confirm',
+        document.getElementById('reset_btn')?.addEventListener('click', async () => {
+            if (!confirm([this.longJobWarning(), MephistoI18n.t('set.restore_confirm',
                 'Put every setting on this page back to its default? This cannot be undone. Use Export Settings first to keep a copy.')]
-                .filter(Boolean).join('\n\n'))) this.onResetConfigValues();
+                .filter(Boolean).join('\n\n'))) return;
+            // an unread store refuses the removals, and the reload after them would hide that
+            if (MephistoConfig.unread && !await MephistoConfig.init()) return alert(MephistoI18n.errText('MPH-S05'));
+            this.onResetConfigValues();
         });
 
         const importFile = document.getElementById('import_file');
@@ -228,7 +231,10 @@ export class SettingsPage {
             // a number field mid-edit passes through '' (the default): saving it pushed a target
             // accuracy of 0 (= off). Leaving the field saves the default then.
             if (formElement.elem?.type === 'number' && formElement.elem.value === '' && document.activeElement === formElement.elem) return;
-            MephistoConfig.set(formElement.name, this.serializeValue(formElement));
+            const value = this.serializeValue(formElement);
+            const save = () => MephistoConfig.set(formElement.name, value);
+            // after a failed read this one change waits for the next read; the page is rebuilt with the rest
+            if (MephistoConfig.unread) MephistoConfig.init().then(save); else save();
         });
         this.formElements.push(formElement);
         return formElement;
@@ -249,7 +255,8 @@ export class SettingsPage {
     // round-trip byte-for-byte through import.
     async onExportConfigValues() {
         let all;
-        try { all = await chrome.storage.local.get(null); } catch (e) { all = {}; }
+        // a file holding {} looked like a backup, and importing it put everything back to its default
+        try { all = await chrome.storage.local.get(null); } catch (e) { alert(MephistoI18n.errText('MPH-S05')); return; }
         // every setting is a JSON string; the worker's bookkeeping is not, and import refuses it
         for (const [k, v] of Object.entries(all)) if (typeof v !== 'string') delete all[k];
         for (const k of MACHINE_KEYS) delete all[k];
@@ -289,14 +296,21 @@ export class SettingsPage {
             'This file holds no settings. Importing it puts every setting back to its default. Continue?'))) return;
         const busy = this.longJobWarning();
         if (busy && !confirm(busy + '\n\n' + MephistoI18n.t('set.import_anyway', 'Import the settings file anyway?'))) return;
-        // IMPORT RESTORES, IT DOES NOT MERGE: a default is not stored, so unnamed settings go back to default
-        let have = {};
-        try { have = await chrome.storage.local.get(null); } catch (e) { /* nothing to clear */ }
+        // IMPORT RESTORES, IT DOES NOT MERGE: a default is not stored, so unnamed settings go back to default.
+        // Unread, there is no telling which those are, and the store takes no write.
+        let have = null;
+        try {
+            if (!MephistoConfig.unread || await MephistoConfig.init()) have = await chrome.storage.local.get(null);
+        } catch (e) { /* unreadable: said below */ }
+        if (!have) { alert(MephistoI18n.errText('MPH-S05')); return; }
+        const writes = [];
         for (const [k, v] of Object.entries(have)) {
-            if (typeof v === 'string' && !(k in obj) && !MACHINE_KEYS.includes(k)) MephistoConfig.remove(k);
+            if (typeof v === 'string' && !(k in obj) && !MACHINE_KEYS.includes(k)) writes.push(MephistoConfig.remove(k));
         }
         // through MephistoConfig: its sync cache updates now, not on an onChanged pullConfigValues races
-        for (const [k, v] of Object.entries(obj)) MephistoConfig.set(k, v);
+        for (const [k, v] of Object.entries(obj)) writes.push(MephistoConfig.set(k, v));
+        // the reload below would show the old values under an "Imported" message
+        if ((await Promise.all(writes)).includes(false)) { alert(MephistoI18n.errText('MPH-S04')); return; }
         this.pullConfigValues();
         alert(MephistoI18n.t('set.imported_n', 'Imported {n} settings. Open panels pick them up on their next move; reload the game tab to apply an engine change now.',
             {n: Object.keys(obj).filter(k => !k.startsWith('__')).length}));

@@ -1492,6 +1492,8 @@
   "err.S01": "Quel file non è un JSON valido. Scegli un file creato con «Esporta le impostazioni».",
   "err.S02": "Non sembra un file di impostazioni di Mephisto. Scegli un file creato con «Esporta le impostazioni».",
   "err.S03": "Il valore di «{key}» non è valido, quindi non è stato importato nulla. Esporta di nuovo le impostazioni da un'installazione funzionante.",
+  "err.S04": "Non è stato possibile salvare le impostazioni, di solito perché il disco è pieno. Libera un po' di spazio e ripeti la modifica, altrimenti torna il valore precedente.",
+  "err.S05": "Non è stato possibile leggere le impostazioni salvate: potresti vedere i valori predefiniti e le modifiche non vengono salvate. Ciò che era salvato non è cambiato. Ricarica la pagina per riprovare.",
   "err.B01": "Questo non è un libro Polyglot utilizzabile. Scegli un file .bin in formato Polyglot.",
   "err.T01": "Quella cartella non contiene file di tabelle di finale Syzygy (.rtbw). Scegli la cartella che li contiene.",
   "err.T02": "L'accesso alla cartella delle tabelle di finale è scaduto. Premi «Re-allow».",

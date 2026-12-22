@@ -573,6 +573,7 @@ async function initPanel(root, tabId) {
     last_best_move_line = null;
     last_eval_string = null;   // same for the evaluation row: a mode change must not paint the old panel's score
     await MephistoConfig.init(); // load config from chrome.storage.local into the sync cache first
+    const unread = MephistoConfig.unread;   // the read failed: this panel opens on the defaults
     config = read_config();
     // Here, not at boot: the config hand-off lands after boot, and nothing else would ask for it.
     ensure_classifier();
@@ -593,7 +594,8 @@ async function initPanel(root, tabId) {
     push_config();
     session_restore();   // today's totals, now that the config store is loaded
     init_quick_settings();
-    maybe_autodetect_variant(); // variant game page -> auto-apply the variant (+ Fairy) once
+    // variant game page -> auto-apply the variant (+ Fairy) once: not spent on a panel that cannot store it
+    if (!unread) maybe_autodetect_variant();
 
     await build_panel_board();
     fen_cache = new LRU(100);
@@ -626,6 +628,7 @@ async function initPanel(root, tabId) {
     // Update check: the worker caches 12h; silent unless a newer release exists.
     check_for_update();
     watch_config_changes();
+    watch_config_store(unread);
     // a reload (Engine/Variant/Elo) rebuilds this script: bring back a set position
     restore_setup_state();
 
@@ -1183,7 +1186,9 @@ function init_quick_settings() {
 }
 
 function save_setting(key, value) {
-    MephistoConfig.set(key, JSON.stringify(value));
+    const save = () => MephistoConfig.set(key, JSON.stringify(value));
+    // after a failed read this one change waits for the next read (the panel is then rebuilt, see initPanel)
+    if (MephistoConfig.unread) MephistoConfig.init().then(save); else save();
 }
 
 // Re-analyse under a changed setting; a held position gets no page scrape, so search it again here
@@ -8284,6 +8289,21 @@ function watch_config_changes() {
     try {
         chrome.storage.onChanged.addListener(on_config_storage_changed);
     } catch (e) { /* no chrome.storage: options changes need a panel reload */ }
+}
+
+// The store's own trouble, once per panel and message: bookkeeping is written on every move, and each
+// failure would hold the line below the board. After a failed read the panel is rebuilt on the real settings.
+const store_told = new Set();
+function watch_config_store(unread) {
+    const tell = (code) => {
+        if (store_told.has(code)) return;
+        store_told.add(code);
+        hold_idle_reason(err_line(code));
+    };
+    MephistoConfig.onUnsaved = tell;
+    if (!unread) return;
+    tell('MPH-S05');
+    MephistoConfig.recovered.then(reload_after_reset);
 }
 
 // The position is asked for again once the changed keys are applied (see resync_after_config_change).

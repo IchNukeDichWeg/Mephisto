@@ -1492,6 +1492,8 @@
   "err.S01": "Dat bestand is geen geldige JSON. Kies een bestand dat met 'Instellingen exporteren' is gemaakt.",
   "err.S02": "Dit lijkt geen instellingenbestand van Mephisto. Kies een bestand dat met 'Instellingen exporteren' is gemaakt.",
   "err.S03": "De waarde van '{key}' is ongeldig, dus er is niets geïmporteerd. Exporteer de instellingen opnieuw vanuit een werkende installatie.",
+  "err.S04": "De instellingen konden niet worden opgeslagen, meestal omdat de schijf vol is. Maak wat ruimte vrij en doe de wijziging opnieuw, anders komt de oude waarde terug.",
+  "err.S05": "Je opgeslagen instellingen konden niet worden gelezen. Je ziet dus misschien standaardwaarden en wijzigingen worden niet opgeslagen. Wat was opgeslagen is niet veranderd. Laad de pagina opnieuw om het nog eens te proberen.",
   "err.B01": "Dat is geen bruikbaar Polyglot-boek. Kies een .bin-bestand in het Polyglot-formaat.",
   "err.T01": "Die map bevat geen Syzygy-tablebasebestanden (.rtbw). Kies de map waarin ze staan.",
   "err.T02": "De toegang tot de tablebasemap is verlopen. Klik op 'Re-allow'.",
