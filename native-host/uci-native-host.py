@@ -11,7 +11,7 @@
 # Threads/Hash: the host opens with a full-power DEFAULT (all CPU cores, 2048 MB) so it's strong
 # even before the extension configures it -- but the extension's Threads/Hash sliders DO override
 # these (a native engine isn't sandboxed, so the sliders control it just like the WASM engines).
-import sys, os, glob, struct, json, threading, traceback, datetime
+import sys, os, glob, struct, json, threading, traceback, datetime, asyncio, concurrent.futures
 
 _DIR = os.path.dirname(os.path.abspath(__file__))
 _SLUG = os.path.basename(os.path.abspath(sys.argv[0] if sys.argv else __file__))
@@ -204,6 +204,8 @@ def _set_if_declared(key, value):
     try:
         if key in engine.options:
             engine.configure({key: value})
+    except _START_TIMEOUTS:
+        _kill_hung(engine, f"the engine did not take {key}")   # as in _apply_option
     except Exception as e:
         _dbg(f"couldn't set {key}={value}: {e}")
 
@@ -214,10 +216,18 @@ _killed_engine = None
 # `stop`): it held engine_lock, so every later search and configure from every tab queued behind it until
 # the page was reloaded. The process is killed, the search answers an error, the next request relaunches.
 HUNG_SEARCH_GRACE_S = 10
+# How long an engine may take to START a search (python-chess's timeout; past it readyok never came, or the
+# last search ignores `stop`). Left running after that, every later search failed at once, so it is killed
+# too. A fresh process gets longer: loading a big net or Hash from a slow disk is not a hang, and killed at
+# 10 s it would be relaunched into the same wait on every search.
+START_LIMIT_S = 10
+FIRST_START_LIMIT_S = 60
+# two types before Python 3.11
+_START_TIMEOUTS = (asyncio.TimeoutError, concurrent.futures.TimeoutError)
 
-def _kill_hung(eng, budget_s):
+def _kill_hung(eng, why):
     global _killed_engine
-    _dbg(f"search still running {budget_s + HUNG_SEARCH_GRACE_S:.0f}s after a {budget_s:.1f}s budget: killing the engine")
+    _dbg(f"{why}: killing the engine")
     _killed_engine = eng
     try:
         eng.close()   # thread-safe, does not wait; the search then ends with an error (measured: test-hung-engine.py)
@@ -266,6 +276,7 @@ def get_engine():
                 import subprocess
                 popen_args['creationflags'] = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
             engine = chess.engine.SimpleEngine.popen_uci(_ENGINE_PATH, **popen_args)
+            engine.timeout = FIRST_START_LIMIT_S   # until its first search has started (_run_analysis)
             # full-power default; the extension's configure (Threads/Hash sliders) overrides this. A
             # relaunch starts at the panel's values instead: the full 2048 MB Hash first would be the
             # very allocation that got the last process killed under memory pressure.
@@ -403,18 +414,23 @@ def do_analyse(data, mid):
         terminal = not any(board.legal_moves)  # game-over is a property of the POSITION
         in_check = board.is_check()            # terminal + in_check = checkmate, not stalemate
         budget_s = data['time'] / 1000
-        watchdog = threading.Timer(budget_s + HUNG_SEARCH_GRACE_S, _kill_hung, args=(eng, budget_s))
+        watchdog = threading.Timer(budget_s + HUNG_SEARCH_GRACE_S, _kill_hung,
+                                   args=(eng, f"search still running {HUNG_SEARCH_GRACE_S}s past its {budget_s:.1f}s budget"))
         watchdog.daemon = True
-        watchdog.start()
         try:
-            return _run_analysis(eng, board, limit, multipv, mid, request_id, terminal, in_check)
+            return _run_analysis(eng, board, limit, multipv, mid, request_id, terminal, in_check, watchdog)
+        except _START_TIMEOUTS:
+            _kill_hung(eng, "the engine did not start the search")
+            raise
         finally:
             watchdog.cancel()
 
-def _run_analysis(eng, board, limit, multipv, mid, request_id, terminal, in_check):
-    # do_analyse's search, on its own so the hung-search watchdog wraps it whole
+def _run_analysis(eng, board, limit, multipv, mid, request_id, terminal, in_check, watchdog):
+    # do_analyse's search. The watchdog runs from the moment it has started; before that eng.timeout holds.
     global current_analysis
     with eng.analysis(board, limit, multipv=multipv) as analysis:
+        watchdog.start()
+        eng.timeout = START_LIMIT_S
         with request_lock:
             current_analysis = analysis
         bestmove = None
@@ -483,6 +499,8 @@ def do_configure(data):
 
 def _apply_option(key, value):
     # One option onto the running engine; also what a relaunch re-applies.
+    if engine is _killed_engine:
+        return   # killed by an earlier option of the same configure: the relaunch applies this one too
     if key == 'UCI_Variant':
         _apply_variant_net(value if value != 'chess' else None)
     if key.lower() in MANAGED_OPTIONS:
@@ -506,6 +524,9 @@ def _apply_option(key, value):
             value = clamped
     try:
         engine.configure({key: value})
+    except _START_TIMEOUTS:
+        # the last search ignores `stop`; the relaunch gets this value from engine_options
+        _kill_hung(engine, f"the engine did not take {key}")
     except Exception as e:
         _dbg(f"configure {key}={value} failed: {e}")
 
@@ -652,6 +673,7 @@ def main():
             break  # Chrome closed the port
         threading.Thread(target=handle, args=(msg,), daemon=True).start()
     try:
+        engine.timeout = START_LIMIT_S   # quit() waits as long as this for a hung engine
         engine.quit()
     except Exception:
         pass

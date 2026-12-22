@@ -691,7 +691,7 @@ shutil.rmtree(d, ignore_errors=True)
 # _apply_option: managed and undeclared options are skipped, UCI_Variant also switches the net
 spin = types.SimpleNamespace(type='spin', min=0, max=20)
 sent, nets = [], []
-ns = lift(UCI, {'_apply_option'}, {'engine': types.SimpleNamespace(options={'Skill Level': spin, 'Threads': types.SimpleNamespace(type='spin', min=1, max=8), 'UCI_Variant': spin},
+ns = lift(UCI, {'_apply_option'}, {'_killed_engine': None, '_START_TIMEOUTS': (TimeoutError,), 'engine': types.SimpleNamespace(options={'Skill Level': spin, 'Threads': types.SimpleNamespace(type='spin', min=1, max=8), 'UCI_Variant': spin},
                                                                     configure=lambda o: sent.append(list(o.items())[0])),
                                    'MANAGED_OPTIONS': ['uci_variant', 'multipv'], '_apply_variant_net': nets.append, '_dbg': lambda m: None})
 for k, v in (('UCI_Variant', 'chess'), ('UCI_Variant', 'atomic'), ('MultiPV', 3), ('Nope', 1), ('Skill Level', -4), ('Threads', True)):

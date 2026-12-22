@@ -122,11 +122,11 @@ for plat in ('win32', 'darwin', 'linux'):
     class SE:
         @staticmethod
         def popen_uci(path, **kw):
-            seen.append(kw); return object()
+            seen.append(kw); return types.SimpleNamespace()
     chess = types.SimpleNamespace(engine=types.SimpleNamespace(SimpleEngine=SE))
     subprocess.CREATE_NO_WINDOW = 0x08000000   # absent off Windows; the host reads it with getattr
     ns = {'engine': None, '_engine_dead': lambda e: False, '_engine_init_lock': threading.Lock(), '_dbg': lambda m: None,
-          'chess': chess, '_ENGINE_PATH': 'sf.exe', 'engine_options': {}, 'FULL_THREADS': 1, 'FULL_HASH_MB': 16,
+          'chess': chess, '_ENGINE_PATH': 'sf.exe', 'engine_options': {}, 'FULL_THREADS': 1, 'FULL_HASH_MB': 16, 'FIRST_START_LIMIT_S': 60,
           '_set_if_declared': lambda k, v: None, '_apply_variant_net': lambda v: None, '_apply_option': lambda k, v: None,
           'sys': types.SimpleNamespace(platform=plat), 'os': __import__('os')}
     exec(compile(ast.Module(body=body, type_ignores=[]), sys.argv[1], 'exec'), ns)
@@ -162,7 +162,7 @@ def configure(d):
     sent.append([k, v])
 spin = lambda lo, hi: types.SimpleNamespace(type='spin', min=lo, max=hi)
 opts = {'UCI_Elo': spin(1350, 2850), 'Hash': spin(1, 1024), 'UCI_LimitStrength': types.SimpleNamespace(type='check', min=None, max=None)}
-ns = {'engine': types.SimpleNamespace(options=opts, configure=configure), 'MANAGED_OPTIONS': ['uci_chess960', 'uci_variant', 'multipv', 'ponder'],
+ns = {'engine': types.SimpleNamespace(options=opts, configure=configure), '_killed_engine': None, '_START_TIMEOUTS': (TimeoutError,), 'MANAGED_OPTIONS': ['uci_chess960', 'uci_variant', 'multipv', 'ponder'],
       '_apply_variant_net': lambda v: None, '_dbg': lambda m: None}
 exec(compile(ast.Module(body=body, type_ignores=[]), sys.argv[1], 'exec'), ns)
 for k, v in (('UCI_LimitStrength', True), ('UCI_Elo', 3000), ('UCI_Elo', 1320), ('UCI_Elo', 2000), ('Hash', 4096), ('Hash', 64)):
@@ -230,7 +230,7 @@ class SE:
 ns = {'engine': None, '_engine_dead': lambda e: False, '_engine_init_lock': threading.Lock(), 'engine_lock': threading.Lock(),
       'request_lock': threading.Lock(), 'current_analysis': None, 'configure_cut': None, '_dbg': lambda m: None,
       'chess': types.SimpleNamespace(engine=types.SimpleNamespace(SimpleEngine=SE)), '_ENGINE_PATH': 'sf', 'engine_options': {},
-      'FULL_THREADS': 18, 'FULL_HASH_MB': 2048, 'sys': types.SimpleNamespace(platform='darwin'), 'os': __import__('os'),
+      'FULL_THREADS': 18, 'FULL_HASH_MB': 2048, 'FIRST_START_LIMIT_S': 60, 'sys': types.SimpleNamespace(platform='darwin'), 'os': __import__('os'),
       '_set_if_declared': lambda k, v: log.append(['open-set', k, v]), '_apply_variant_net': lambda v: None,
       '_apply_option': lambda k, v: log.append(['set', k, v])}
 exec(compile(ast.Module(body=body, type_ignores=[]), sys.argv[1], 'exec'), ns)
@@ -1389,7 +1389,8 @@ print(json.dumps(out))`;
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // the hangs: silent from `go`, silent after some info lines, streaming info for good, never answering `isready`,
-    // and streaming on while a newer search supersedes it (python-chess's start limit, scaled down, ends the last two)
+    // and streaming on while a newer search supersedes it (these two never start a search: the start limits, scaled
+    // down). And one only slow to its first readyok, which must be waited for.
     const py = `import json, os, sys, tempfile, threading, time, importlib.util
 try:
     import flask, chess.engine
@@ -1397,17 +1398,19 @@ except ImportError:
     print('null'); sys.exit(0)
 ENG = '''import os, sys, time
 flag = sys.argv[0] + '.hang'
+slow = os.path.exists(flag) and open(flag).read() == 'slow'
 for l in sys.stdin:
     l = l.strip()
-    if l == "uci": print("id name stand-in\\\\noption name Hash type spin default 1 min 1 max 50\\\\nuciok", flush=True)
+    if l == "isready" and slow: slow = False; time.sleep(3)
+    if l == "uci": print("id name stand-in\\\\noption name Hash type spin default 1 min 1 max 50\\\\noption name Threads type spin default 1 min 1 max 9\\\\nuciok", flush=True)
     elif l == "isready":
         if os.path.exists(flag) and open(flag).read() == 'unready': os.remove(flag); time.sleep(600)
         print("readyok", flush=True)
     elif l.startswith("go"):
-        if os.path.exists(flag):
+        if os.path.exists(flag) and open(flag).read() != 'slow':
             kind = open(flag).read(); os.remove(flag)
             if kind != 'silent': print("info depth 1 score cp 10 pv e2e4", flush=True)
-            while kind in ('chatty', 'superseded'): print("info depth 2 score cp 10 pv e2e4", flush=True); time.sleep(0.05)
+            while kind in ('chatty', 'superseded', 'configure'): print("info depth 2 score cp 10 pv e2e4", flush=True); time.sleep(0.05)
             time.sleep(600)
         print("info depth 1 score cp 10 pv e2e4\\\\nbestmove e2e4", flush=True)
     elif l == "quit": break
@@ -1417,28 +1420,50 @@ d = tempfile.mkdtemp(); eng = os.path.join(d, 'eng.py'); open(eng, 'w').write('#
 open(eng + '.hang', 'w').write(kind)
 sys.argv = ['remote-engine.py', eng]
 spec = importlib.util.spec_from_file_location('re_b03', src); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
-m.HUNG_SEARCH_GRACE_S = 1
-m.engine = chess.engine.SimpleEngine.popen_uci(eng); m.engine.timeout = 1.0
+m.HUNG_SEARCH_GRACE_S = 1; m.START_LIMIT_S = 1; m.FIRST_START_LIMIT_S = 5
+m.engine = m.start_engine(eng); first = m.engine
 c = m.app.test_client(); out = {}
 c.post('/configure', json={'Hash': 7})
-if kind == 'superseded':
+if kind in ('superseded', 'configure'):
     threading.Thread(target=lambda: c.post('/analyse', json={'fen': chess.STARTING_FEN, 'time': 20000}), daemon=True).start(); time.sleep(1)
 def ask(name):
-    r = c.post('/analyse', json={'fen': chess.STARTING_FEN, 'time': 200}); out[name] = [r.status_code, r.get_json()]
+    r = c.post('/analyse', json={'fen': chess.STARTING_FEN, 'time': 200, **({'options': {'Hash': 9, 'Threads': 3, 'Foo': 1}} if kind == 'configure' and name == 'a' else {})}); out[name] = [r.status_code, r.get_json()]
 for name in ('a', 'b'):
     t = threading.Thread(target=ask, args=(name,), daemon=True); t.start(); t.join(15)
     if t.is_alive(): break
-out['hash'] = m.engine.protocol.config.get('Hash')
+out['kept'] = m.engine is first
+out['hash'] = m.engine.protocol.config.get('Hash'); out['threads'] = m.engine.protocol.config.get('Threads')
 print(json.dumps(out), flush=True); os._exit(0)`;
     const run = (kind) => new Promise(res => require('child_process').execFile('python3', ['-E', '-B', '-c', py, ROOT + '/src/scripts/remote-engine.py', kind],
         {encoding: 'utf8', timeout: 60000, cwd: require('os').tmpdir()}, (e, stdout, stderr) => {
             try { res(JSON.parse(String(stdout).trim().split('\n').pop())); } catch (x) { res({stderr: (stderr || String(e)).slice(-300)}); }
         }));
     await Promise.all([['silent', 'an engine silent from its `go`'], ['midway', 'one that falls silent after an info line'], ['chatty', 'one that streams on past its time'],
-        ['unready', 'one that never answers isready'], ['superseded', 'one that ignores the stop of a newer search']].map(async ([kind, what]) => {
+        ['unready', 'one that never answers isready'], ['superseded', 'one that ignores the stop of a newer search'],
+        ['slow', 'an engine only slow to its first readyok'], ['configure', 'one that ignores the stop of a settings change']].map(async ([kind, what]) => {
         const o = await run(kind);
         if (o === null) return console.log('ok   BUG-03 (3.1.347): skipped (no python3 with flask + python-chess here)');
+        if (kind === 'slow') return ok(`BUG-03 (3.1.347): ${what} is waited for and kept`,
+            o.a?.[1]?.bestmove === 'e2e4' && o.b?.[1]?.bestmove === 'e2e4' && o.kept === true, o);
+        if (kind === 'configure') return ok(`BUG-03 (3.1.347): ${what} is killed, and the search that brought it runs on a relaunched engine with the new options`,
+            o.a?.[1]?.bestmove === 'e2e4' && o.b?.[1]?.bestmove === 'e2e4' && o.kept === false && o.hash === 9 && o.threads === 3
+            && JSON.stringify(o.a[1].refused_options) === '["Foo"]', o);
         ok(`BUG-03 (3.1.347): ${what} is killed, the search answers the 503 error`, o.a?.[0] === 503 && /stopped on this position/.test(o.a?.[1]?.error || ''), o);
         ok('BUG-03 (3.1.347): ...and the next request is answered by a relaunched engine with its options', o.b?.[0] === 200 && o.b?.[1]?.bestmove === 'e2e4' && o.hash === 7, o);
     }));
 })().catch(e => { fails++; console.log('FAIL BUG-03 (3.1.347) threw: ' + (e && e.stack || e)); });
+// ---- audit 3.1.347 follow-up: the two-player native host kills an engine that never starts a search ----
+// (the release script runs the same file; here so that every suite run does)
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const r = await new Promise(res => require('child_process').execFile('python3', ['-B', ROOT + '/native-host/test-hung-engine.py'],
+        {encoding: 'utf8', timeout: 90000}, (e, stdout, stderr) => res({e, out: String(stdout), err: String(stderr)})));
+    if (r.e?.code === 'ENOENT' || /^SKIP/.test(r.out)) return console.log('ok   HUNG-START: skipped (no python3 with python-chess here)');
+    const lines = r.out.split('\n');
+    for (const [hang, what] of [['go', 'an engine silent from its `go`'], ['isready', 'one that never answers `isready`'], ['stop', 'one that ignores the stop of a newer search'],
+        ['configure', 'one that ignores the stop of a settings change'],
+        ['variant', 'one that ignores the stop of a variant change with its own net']])
+        ok(`HUNG-START: ${what} is killed, and the next search runs on a relaunched one`,
+           lines.filter(l => l.startsWith(`ok   [${hang}]`)).length === 2, r.out.slice(-600) + r.err.slice(-300));
+    ok('HUNG-START: an engine only slow to its first readyok is waited for and kept', lines.filter(l => l.startsWith('ok   [slow]')).length === 2, r.out.slice(-600));
+})().catch(e => { fails++; console.log('FAIL HUNG-START threw: ' + (e && e.stack || e)); });

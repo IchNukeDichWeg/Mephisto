@@ -99,6 +99,11 @@ def set_option(key, value):
                 value = clamped
     try:
         engine.configure({key: value})
+    except START_TIMEOUTS:
+        # the last search ignores `stop`; a fresh process has no search to wait for, so this ends
+        kill_hung(engine)
+        relaunch_if_dead()
+        return set_option(key, value)
     except Exception as ex:
         print(f"couldn't set {key} = {value}: {ex}")
         return False
@@ -123,8 +128,12 @@ def take_options(keys):
 # stopped answering, even `stop`). It held engine_lock, so every later request waited behind it until this
 # script was restarted. The process is killed, the search answers an error, the next request relaunches.
 HUNG_SEARCH_GRACE_S = 10
-# python-chess's own 10 s limit on STARTING a search (no readyok, or the last search ignores `stop`). It
-# comes before the timer, and left alone every later request then failed at once. Two types before Python 3.11.
+# How long an engine may take to START a search (python-chess's timeout; past it readyok never came, or the
+# last search ignores `stop`), as in uci-native-host.py. A fresh process gets longer: loading a big net or
+# Hash from a slow disk is not a hang, and killed at 10 s it would be relaunched into the same wait each time.
+START_LIMIT_S = 10
+FIRST_START_LIMIT_S = 60
+# two types before Python 3.11
 START_TIMEOUTS = (asyncio.TimeoutError, concurrent.futures.TimeoutError)
 killed_engine = None     # marked, as a closed process's exit may never be reported
 
@@ -148,6 +157,12 @@ def engine_dead():
         return False
 
 
+def open_engine(path):
+    opened = chess.engine.SimpleEngine.popen_uci(path)
+    opened.timeout = FIRST_START_LIMIT_S   # until its first search has started (analyse)
+    return opened
+
+
 def relaunch_if_dead():
     # A dead engine is started again with every option the old one took; otherwise every later
     # request answered 500 until this script was restarted.
@@ -160,7 +175,7 @@ def relaunch_if_dead():
     except Exception:
         pass
     try:
-        engine = chess.engine.SimpleEngine.popen_uci(args.executable)
+        engine = open_engine(args.executable)
     except Exception as ex:
         raise chess.engine.EngineTerminatedError(f"couldn't start the engine again: {ex}")
     for (key, value) in list(engine_options.items()):
@@ -388,9 +403,10 @@ def analyse():
         searching = engine
         watchdog = threading.Timer(time_ms / 1000 + HUNG_SEARCH_GRACE_S, kill_hung, args=(searching,))
         watchdog.daemon = True
-        watchdog.start()
         try:
             with engine.analysis(board, time_limit, multipv=multipv) as analysis:
+                watchdog.start()   # it has started; before that engine.timeout holds
+                searching.timeout = START_LIMIT_S
                 with request_lock:
                     current_analysis = analysis
                 try:
@@ -480,7 +496,7 @@ def on_unexpected_error(e):
 
 def start_engine(path):
     try:
-        return chess.engine.SimpleEngine.popen_uci(path)
+        return open_engine(path)
     except FileNotFoundError:
         sys.exit(f"Couldn't find an engine at: {path}\n"
                  f"Check the path is right - tip: drag the engine file into the terminal to paste its full path.")
@@ -522,4 +538,5 @@ if __name__ == '__main__':
         raise
     finally:
         if engine is not None:
+            engine.timeout = START_LIMIT_S   # quit() waits as long as this for a hung engine
             engine.quit()
