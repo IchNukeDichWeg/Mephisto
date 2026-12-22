@@ -1961,8 +1961,8 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
         'forget_human_replies', 'forget_human_choices', 'hz_maia_cache', 'hz_think_rhythm', 'hz_match_state', 'hz_maia_probs', 'request_humanize_maia',
         'humanize_maia_ask', 'hz_maia_elo']);
     const c = vm.createContext({setTimeout, clearTimeout, Promise, Number});
-    vm.runInContext(`var listeners = [], lastPos = '', threat_human_id = 'hr', threat_human_cache = new Map(), safety_human_cache = new Map();
-        async function ensure_threat_human() {}
+    vm.runInContext(`var listeners = [], lastPos = '', threat_human_id = 'hr', threat_human_ready = Promise.resolve(), threat_human_cache = new Map(), safety_human_cache = new Map();
+        function ensure_threat_human() { return threat_human_ready; }
         const moveFor = {A: 'a2a3', B: 'b2b3'};
         const chrome = {runtime: {onMessage: {addListener: (f) => listeners.push(f), removeListener: (f) => { listeners = listeners.filter(x => x !== f); }},
             sendMessage: (m) => { if (m.line.startsWith('position fen ')) lastPos = m.line.slice(13);
@@ -5880,6 +5880,86 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
                res.every(([, n]) => n === 2) && sent.filter(m => m.ensureOffscreen).length === 6, res);
         } catch (e) { ok('OFFSCREEN-1: ran', false, e.message); }
     })(); }
+// ---- the small engines after a panel rebuild: a question whose client was disposed must not hold up, or answer for, the next one ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const {fakeClock} = require('../fake-world');
+    // the whole part file against a host that loads in 50 ms and answers a go in 300 ms; like offscreen.js, a
+    // disposed client never speaks again, and the next one has the same id
+    const rig = (file, part, popup) => {
+        const clock = fakeClock(), sent = [], hosts = {}; let listeners = [];
+        const say = (clientId, m) => { for (const f of [...listeners]) f({fromOffscreen: true, clientId, ...m}); };
+        const c = vm.createContext({console, URL, Date: {now: clock.now}, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout,
+            chrome: {runtime: {onMessage: {addListener: (f) => listeners.push(f), removeListener: (f) => { listeners = listeners.filter(x => x !== f); }},
+                sendMessage: (m) => {
+                    if (m.ensureOffscreen) return new Promise(r => clock.setTimeout(r, 10));
+                    sent.push({at: clock.at(), id: m.clientId, what: m.line || m.cmd});
+                    if (m.cmd === 'dispose') delete hosts[m.clientId];
+                    if (m.cmd === 'init') { const h = hosts[m.clientId] = {}; clock.setTimeout(() => { if (hosts[m.clientId] === h) say(m.clientId, {kind: 'ready'}); }, 50); }
+                    const h = hosts[m.clientId]; if (!h || !m.line) return Promise.resolve();
+                    if (m.line.startsWith('position fen ')) h.fen = m.line.slice(13);
+                    if (m.line.startsWith('go')) { const mv = h.fen.split(' ')[1] === 'w' ? 'a2a3' : 'a7a6';
+                        clock.setTimeout(() => { if (hosts[m.clientId] === h) for (const l of [`info depth 1 multipv 1 score cp 30 maiaprob 5000 pv ${mv}`, `bestmove ${mv}`]) say(m.clientId, {kind: 'line', line: l}); }, 300); }
+                    return Promise.resolve(); }}}});
+        c.self = c; c.MephistoParts = {}; c.popup = {ENGINE_CLIENT: '7', ...popup};
+        vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+        vm.runInContext(fs.readFileSync(ROOT + '/src/popup/' + file, 'utf8'), c);
+        return {clock, sent, P: c.MephistoParts[part](c.popup), popup: c.popup};
+    };
+    const W = '8/8/8/8/8/8/8/K6k w - - 0 1', B = '8/8/8/8/8/8/8/K6k b - - 0 1';
+    const human = () => rig('maia-client.js', 'maiaClient', {config: {threat_human_elo: 1500}});
+    const note = (r, log, name, p) => { p.then(v => log.push([name, v?.uci ?? v?.[0]?.uci ?? null, r.clock.at()]), e => log.push([name, e.message, r.clock.at()])); };
+    {
+        const r = human(), log = [];
+        note(r, log, 'old reply', r.P.threat_human_reply(W)); note(r, log, 'old choices', r.P.safety_human_choices(W));
+        await r.clock.run(200);   // the first pass is out, the second waits its turn
+        const before = r.sent.length;
+        r.P.dispose_threat_human(); note(r, log, 'new reply', r.P.threat_human_reply(B));
+        await r.clock.run(1000);
+        const from = r.sent.slice(before).map(s => s.what);
+        ok('CLIENT-GONE: after a rebuild the next Maia question is asked at once and gets its own answer (it waited 15 s)',
+           log.length === 3 && log.find(l => l[0] === 'new reply')?.[1] === 'a7a6' && log.find(l => l[0] === 'new reply')[2] <= 600 && log.filter(l => l[0] !== 'new reply').every(l => l[1] === null), log);
+        ok('CLIENT-GONE: ...and neither old question is put to the new client', from.join() === ['dispose', 'init', 'setoption name MultiPV value 5', 'position fen ' + B, 'go nodes 1'].join(), from);
+    }
+    {
+        const r = human(), log = [], ready = r.P.ensure_threat_human(); await r.clock.run(100);
+        r.P.human_probs_pass(ready, W, 900).then(v => log.push(v)); await r.clock.run(100);
+        const before = r.sent.length; r.P.dispose_threat_human(); r.P.ensure_threat_human(); await r.clock.run(20000);
+        const after = r.sent.slice(before).map(s => s.what);
+        ok('CLIENT-GONE: a cancelled probability pass sends the next client none of its closing lines', log.length === 1 && log[0] === null && after.join() === 'dispose,init,setoption name MultiPV value 5', {log, after});
+    }
+    {
+        const r = human(); r.P.threat_human_reply(W).catch(() => {}); r.P.dispose_threat_human(); await r.clock.run(1000);
+        ok('CLIENT-GONE: a panel closed before the host document is up loads no net', !r.sent.some(s => s.what === 'init'), r.sent);
+    }
+    {
+        const r = human(), log = []; note(r, log, 'old', r.P.threat_human_reply(W)); await r.clock.run(30);   // still loading
+        r.P.dispose_threat_human(); note(r, log, 'new', r.P.threat_human_reply(B)); await r.clock.run(1000);
+        ok('CLIENT-GONE: a load cut short does not take the next client\'s ready for its own', r.sent.map(s => s.what).join() === ['init', 'dispose', 'init', 'setoption name MultiPV value 5', 'position fen ' + B, 'go nodes 1'].join()
+           && log.length === 2 && log[0].slice(0, 2).join() === 'old,disposed' && log[1][1] === 'a7a6', {log, sent: r.sent});
+    }
+    const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+    const arrows = async (closeAt) => {
+        const labels = [], r = rig('user-arrows.js', 'userArrows', {config: {user_arrow_evals: true, user_arrow_replies: 0, variant: 'chess'}, last_eval: {fen: START},
+            pawns_text: (cp) => String(cp), arrow_pov: (w) => w, send_to_active_tab: (m) => labels.push([r.clock.at(), m.items.map(i => i.move + ' ' + i.label).join()])});
+        r.P.set_user_arrows(['e2e4']); await r.clock.run(closeAt);
+        r.P.close_user_arrows(); labels.length = 0; r.P.set_user_arrows(['d2d4']);
+        await r.clock.run(1000);
+        return labels.at(-1);
+    };
+    for (const [when, at] of [['the host document starts', 5], ['the arrow engine loads', 30], ['it searches', 200]]) {
+        const last = await arrows(at);
+        ok(`CLIENT-GONE: a panel rebuilt while ${when} gets its arrow eval at once (it showed "…" for 8 to 60 s)`, /^d2d4 -?30$/.test(last?.[1]) && last[0] <= at + 400, last);
+    }
+    {
+        const r = rig('user-arrows.js', 'userArrows', {config: {user_arrow_evals: true, user_arrow_replies: 0, variant: 'chess'}, last_eval: {fen: START}, pawns_text: String, arrow_pov: (w) => w, send_to_active_tab() {}});
+        const inits = () => r.sent.filter(s => s.what === 'init').length;
+        r.P.set_user_arrows(['e2e4', 'd2d4']); await r.clock.run(200);
+        r.popup.config.user_arrow_evals = false; r.P.ua_dispose(); r.P.redraw_user_arrows(); await r.clock.run(1000);
+        const off = inits(); r.popup.config.user_arrow_evals = true; r.P.redraw_user_arrows(); await r.clock.run(100);
+        ok('CLIENT-GONE: switching the arrow evals off does not start the engine again for the arrow still waiting; switching them on does, with no failed label', off === 1 && inits() === 2, [off, inits()]);
+    }
+})().catch(e => { fails++; console.log('FAIL CLIENT-GONE threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.332 MAIA-1: Maia-2's SelfElo is the rating of the side to move, so the opponent's turn swaps the pair ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
@@ -7573,7 +7653,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     vm.runInContext(`var config = {humanize: true, human_error: false, variant: 'chess', maia3_elo: 1500}, last_eval = {fen: ''};
         var threat_human_id = 'x:hr', threat_human_elo_loaded = 1500, passes = 0, net_elo = 1500, listeners = [];
         function threat_human_elo() { return 1500; } function humanize_flag() { return true; } var HZ_MAIA_DEFAULT = true;
-        function ensure_threat_human() { return Promise.resolve(); } function threat_human_lost() {}
+        var threat_human_ready = Promise.resolve(); function ensure_threat_human() { return threat_human_ready; } function threat_human_lost() {}
         function refresh_human_error() {}
         function setTimeout() { return 0; } function clearTimeout() {}   // the 15 s give-up timer never fires here
         const inflight = new Map();

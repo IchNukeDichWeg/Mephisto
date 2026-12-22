@@ -44,6 +44,7 @@ function ensure_threat_human() {
     if (!threat_human_id) threat_human_id = popup.ENGINE_CLIENT + ':hr';
     threat_human_ready = (async () => {
         await chrome.runtime.sendMessage({ensureOffscreen: true});
+        if (threat_human_ready !== mine) throw new Error('disposed');   // or it loads a net for no panel
         const ready = new Promise((resolve, reject) => {
             // 60 s of silence, not 60 s in total: the model is a 92 MB download on first use
             const arm = () => setTimeout(() => { cleanup(); reject(new Error('maia load timed out')); }, 60000);
@@ -60,6 +61,7 @@ function ensure_threat_human() {
         chrome.runtime.sendMessage({toOffscreen: true, clientId: threat_human_id, cmd: 'init',
                                     engine: 'maia3', maiaLevel: elo});
         await ready;
+        if (threat_human_ready !== mine) throw new Error('disposed');   // that 'ready' was the next client's
         // five lines: the safety net reads Maia's ordering off this client (the probabilities are a
         // softmax over all legal moves, so no number changes)
         chrome.runtime.sendMessage({toOffscreen: true, clientId: threat_human_id, cmd: 'uci',
@@ -78,6 +80,7 @@ function ensure_threat_human() {
 
 function dispose_threat_human() {
     if (!threat_human_id) return;
+    human_cancel?.();
     try { chrome.runtime.sendMessage({toOffscreen: true, clientId: threat_human_id, cmd: 'dispose'}); }
     catch (e) { /* the offscreen doc is already gone */ }
     threat_human_id = null;
@@ -115,6 +118,9 @@ async function threat_human_reply(fenAfter) {
 // One client, one question at a time: Human Reply and the Safety Net each took the next bestmove,
 // so the first answer resolved both.
 let human_serial = Promise.resolve();
+// Ends the pass in flight when its client is disposed: its answer can never come, and the next panel's
+// first question waited out its 15 s. Nothing more is sent: the client id is the next panel's too.
+let human_cancel = null;
 function human_in_turn(ask) {
     const p = human_serial.then(ask, ask);
     human_serial = p.catch(() => {});
@@ -124,6 +130,7 @@ function human_in_turn(ask) {
 // One pass on the shared client: Maia's [{uci, prob}] indexed by multipv (0 = its top move), null on a timeout.
 function human_list_pass(ready, fen) {
     return human_in_turn(() => new Promise((resolve) => {
+        if (threat_human_ready !== ready) return resolve(null);   // its client went while it queued
         const timer = setTimeout(() => { cleanup(); threat_human_lost(ready); resolve(null); }, 15000);
         const list = [];
         const onMsg = (m) => {
@@ -132,7 +139,8 @@ function human_list_pass(ready, fen) {
             if (info) list[Number(info[1]) - 1] = {uci: info[3], prob: Number(info[2]) / 10000};
             if (/^bestmove\b/.test(m.line || '')) { cleanup(); resolve(list); }
         };
-        const cleanup = () => { clearTimeout(timer); chrome.runtime.onMessage.removeListener(onMsg); };
+        const cleanup = () => { clearTimeout(timer); human_cancel = null; chrome.runtime.onMessage.removeListener(onMsg); };
+        human_cancel = () => { cleanup(); resolve(null); };
         chrome.runtime.onMessage.addListener(onMsg);
         chrome.runtime.sendMessage({toOffscreen: true, clientId: threat_human_id, cmd: 'uci', line: `position fen ${fen}`});
         chrome.runtime.sendMessage({toOffscreen: true, clientId: threat_human_id, cmd: 'uci', line: 'go nodes 1'});
@@ -143,6 +151,7 @@ function human_list_pass(ready, fen) {
 // The rating and width are set before the pass and put back after.
 function human_probs_pass(ready, fen, elo) {
     return human_in_turn(() => new Promise((resolve) => {
+        if (threat_human_ready !== ready) return resolve(null);   // its client went while it queued
         const send = (line) => chrome.runtime.sendMessage({toOffscreen: true, clientId: threat_human_id, cmd: 'uci', line});
         const probs = new Map();
         const done = (v) => {
@@ -160,7 +169,8 @@ function human_probs_pass(ready, fen, elo) {
             if (info) probs.set(info[2], Number(info[1]) / 10000);
             if (/^bestmove\b/.test(m.line || '')) done(probs);
         };
-        const cleanup = () => { clearTimeout(timer); chrome.runtime.onMessage.removeListener(onMsg); };
+        const cleanup = () => { clearTimeout(timer); human_cancel = null; chrome.runtime.onMessage.removeListener(onMsg); };
+        human_cancel = () => { cleanup(); resolve(null); };
         chrome.runtime.onMessage.addListener(onMsg);
         send(`setoption name SelfElo value ${elo}`);
         send(`setoption name OppoElo value ${elo}`);

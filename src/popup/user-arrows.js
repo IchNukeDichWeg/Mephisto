@@ -16,6 +16,7 @@ let user_arrows = [];            // ['e2e4', ...] as drawn on the site's board, 
 let ua_id = null, ua_ready = null;
 const ua_cache = new Map();      // `${fenAfter}|${replies}` -> {white: {cp}|{mate}, replies: [{uci, white}]}
 let ua_serial = Promise.resolve();
+let ua_cancel = null;            // ends the load or the question in flight when the engine is disposed
 const ua_pending = new Set();   // keys queued and not answered yet: an arrow is asked about once
 // A failed question shows UA_FAILED_LABEL for this long (an immediate re-ask looped on a failed load);
 // a timeout also drops the client so the next question builds a new one.
@@ -66,6 +67,7 @@ function ua_engine() {
     ua_id = popup.ENGINE_CLIENT + ':ua';
     ua_ready = (async () => {
         await chrome.runtime.sendMessage({ensureOffscreen: true});
+        if (ua_ready !== mine) throw new Error('disposed');
         await new Promise((resolve, reject) => {
             const timer = setTimeout(() => { cleanup(); reject(new Error('arrow engine load timed out')); }, 60000);
             const onMsg = (m) => {
@@ -73,7 +75,8 @@ function ua_engine() {
                 if (m.kind === 'ready') { cleanup(); resolve(); }
                 if (m.kind === 'error') { cleanup(); reject(new Error(m.error)); }
             };
-            const cleanup = () => { clearTimeout(timer); chrome.runtime.onMessage.removeListener(onMsg); };
+            const cleanup = () => { clearTimeout(timer); ua_cancel = null; chrome.runtime.onMessage.removeListener(onMsg); };
+            ua_cancel = () => { cleanup(); reject(new Error('disposed')); };
             chrome.runtime.onMessage.addListener(onMsg);
             chrome.runtime.sendMessage({toOffscreen: true, clientId: ua_id, cmd: 'init', engine: UA_ENGINE, variant: 'chess'});
         });
@@ -88,6 +91,7 @@ function ua_engine() {
 
 function ua_dispose() {
     if (!ua_id) return;
+    ua_cancel?.();   // its answer can never come, and the next question waited out its timer
     try { chrome.runtime.sendMessage({toOffscreen: true, clientId: ua_id, cmd: 'dispose'}); } catch (e) { /* gone */ }
     ua_id = null; ua_ready = null;
 }
@@ -99,7 +103,7 @@ function ua_ask(after, replies, wanted) {
     ua_pending.add(key);
     const p = ua_serial.then(async () => {
         if (ua_cache.has(key) || !wanted()) return;
-        try { await ua_engine(); } catch (e) { ua_failed.set(key, Date.now()); return; }
+        try { await ua_engine(); } catch (e) { if (e.message !== 'disposed') ua_failed.set(key, Date.now()); return; }
         const res = await new Promise((resolve) => {
             const lines = [];
             const send = (line) => chrome.runtime.sendMessage({toOffscreen: true, clientId: ua_id, cmd: 'uci', line});
@@ -110,12 +114,14 @@ function ua_ask(after, replies, wanted) {
                 if (info) lines[info.k - 1] = info;
                 if (/^bestmove\b/.test(m.line || '')) { cleanup(); resolve(ua_result(lines, after.sideAfter)); }
             };
-            const cleanup = () => { clearTimeout(timer); chrome.runtime.onMessage.removeListener(onMsg); };
+            const cleanup = () => { clearTimeout(timer); ua_cancel = null; chrome.runtime.onMessage.removeListener(onMsg); };
+            ua_cancel = () => { cleanup(); resolve(undefined); };
             chrome.runtime.onMessage.addListener(onMsg);
             send(`setoption name MultiPV value ${Math.max(1, replies)}`);
             send(`position fen ${after.fenAfter}`);
             send(`go movetime ${UA_MOVETIME_MS}`);
         });
+        if (res === undefined) return;   // cancelled: not a failure, and the client is not ours to drop
         if (res) {
             if (ua_cache.size >= 200) { ua_cache.clear(); ua_failed.clear(); }
             ua_cache.set(key, res);
@@ -150,7 +156,7 @@ function refresh_user_arrows() {
             const hit = ua_cache.get(`${after.fenAfter}|${replies}`);
             if (hit) { label = ua_label(arrow_pov(hit.white, fen.split(' ')[1])); reply = replies && newest ? hit.replies.slice(0, replies).map(r => r.uci) : []; }
             else if (Date.now() - (ua_failed.get(`${after.fenAfter}|${replies}`) || 0) < UA_RETRY_MS) label = UA_FAILED_LABEL;
-            else ua_ask(after, replies, () => popup.last_eval.fen === fen && user_arrows.includes(arrow))
+            else ua_ask(after, replies, () => popup.config.user_arrow_evals && popup.last_eval.fen === fen && user_arrows.includes(arrow))
                 .then(() => { if (popup.last_eval.fen === fen) refresh_user_arrows(); }).catch(() => {});
         }
         items.push({move: arrow, label, replies: reply});
