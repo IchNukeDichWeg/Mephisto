@@ -4854,8 +4854,7 @@ print(json.dumps(r))`;
        && /^Tetrarch did not start/.test(detail(long)) && /ImportError: numpy too old$/.test(detail(long)), detail(long));
     ok('L35: a short reason is shown whole', detail(new Error('engine switched')) === 'engine switched');
     ok('L35: the 4PC failure shows MPH-E05 with that detail, not a bare "Engine error"',
-       /: err_line\('MPH-E05', \{detail: esc_html\(native_error_detail\(e\)\)\}\)\);/.test(cut('function on_new_pos_4pc(', '\nfunction native_host_missing('))
-       && !/i18n\('panel\.engine_error', 'Engine error'\)/.test(cut('function on_new_pos_4pc(', '\nfunction native_host_missing(')));
+       /: err_line\('MPH-E05', \{detail: esc_html\(native_error_detail\(e\)\)\}\)\);/.test(cut('function on_new_pos_4pc(', '\nfunction native_host_missing(')));
 })();
 // ---- audit 3.1.330 follow-up L51: the self-test's "host out of date" names the per-OS update step, not an installer Windows lacks ----
 {

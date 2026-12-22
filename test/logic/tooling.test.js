@@ -154,6 +154,20 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const wrong = named.filter(x => !labels.has(x));
     ok('README-LABELS: every "Settings → X" in the README is a label of the English pages', named.length > 10 && wrong.length === 0, [named.length, wrong]);
 }
+// ---- no locale key outlives the code that used it (four did, in 14 files) ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const walk = (d) => fs.readdirSync(d, {withFileTypes: true}).flatMap(e => e.isDirectory()
+        ? (e.name === 'locales' ? [] : walk(d + '/' + e.name)) : /\.(js|html)$/.test(e.name) ? [d + '/' + e.name] : []);
+    const src = walk(ROOT + '/src').map(f => fs.readFileSync(f, 'utf8')).join('\n');
+    const literal = new Set(src.match(/\w+(?:\.\w+)+/g));
+    // built at run time: 'hk.' + action, `set.verdict.${k}` and the like. A family counts only while src builds it.
+    const FAMILIES = ['hk.', 'set.verdict.', 'rv.class.', 'rv.phase.', 'panel.live.', 'panel.why.', 'panel.msg.variant_reason.'];
+    const built = FAMILIES.filter(f => src.includes("'" + f + "' +") || src.includes('`' + f + '${'));
+    const dead = Object.keys(JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8')))
+        .filter(k => !literal.has(k) && !built.some(f => k.startsWith(f)));
+    ok('DEAD-KEYS: every locale key is used in src, by name or as part of a family built at run time', built.length === FAMILIES.length && dead.length === 0, [built, dead]);
+}
 // ---- audit 3.1.330 follow-up L44: the README's tablebase download line says DTZ needs WDL ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
