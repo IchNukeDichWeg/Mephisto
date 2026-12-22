@@ -840,10 +840,10 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const a = rv.indexOf('    let engineFailed = false;'), b = rv.indexOf('    // After assemble: it sets', a);
-    const block = rv.slice(a, b);
+    // runReview from the engine pass's end to its own
+    const whole = declSrc(rv, 'runReview'), block = whole.slice(whole.indexOf('    let engineFailed = false;'), whole.lastIndexOf('}'));
     let rejectHuman;
-    const c = vm.createContext({notes: [], cancel: false, moves: [{uci: 'e2e4'}, {uci: 'e7e5'}], positions: [{fen: 'a', turn: 'w'}, {fen: 'b', turn: 'b'}],
+    const c = vm.createContext({notes: [], tr: (k, d) => d, total: 0, beside: false, sweepMax: 0, cancel: false, moves: [{uci: 'e2e4'}, {uci: 'e7e5'}], positions: [{fen: 'a', turn: 'w'}, {fen: 'b', turn: 'b'}],
         note: (t) => c.notes.push(t), Promise, Error,
         rig: {human: {analyse: () => new Promise((_, rej) => { rejectHuman = rej; })}},
         enginePass: Promise.reject(new Error('the engine stopped answering after 180s'))});
@@ -1371,7 +1371,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const sc = vm.createContext({Math, Number, String, cfg: (k) => (k === 'rv_human' ? 'maia3' : k === 'rv_strength' ? true : 1500),
         takesRating: () => true, ratingSteps: () => [1100, 1500, 1900], ratingFor: () => 1500, MAIA_BANDS: [],
         STRENGTH_MULTIPV: 64, strengthBands: () => [1100, 1500, 1900], strengthUsable: (m) => !!m.uci, Core: {gamePhases: () => []}, strengthForSide: () => null, makeEngine() { throw new Error('no'); }});
-    vm.runInContext('var cancel = false;' + fn('STRENGTH_MIN_MOVES') + fn('strengthKind') + fn('tr') + fn('strengthPass'), sc);
+    vm.runInContext('var cancel = false;' + fn('STRENGTH_MIN_MOVES') + fn('strengthKind') + fn('tr') + fn('strengthPass') + fn('strengthSweep'), sc);
     const prog = {plan() {}, tick() {}};
     const res = await sc.strengthPass(positions, moves, prog, {opts: {variant: 'chess'}, human});
     ok('REVIEWA-5: a Stop inside the strength sweep is marked as a stop, not "no estimate"', res === null && prog.stopped === true, [res, prog.stopped]);
@@ -1380,7 +1380,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     await sc.strengthPass(positions, moves, prog2, {opts: {variant: 'chess'}, human});
     ok('REVIEWA-5: ...and a sweep that ran to the end is not', !prog2.stopped && asked > -100 + 20, asked);
     ok('REVIEWA-5: runReview carries the stop onto the built report',
-       /built\.strength = await strengthPass\(positions, moves, sprog, humanFailed \? \{\.\.\.rig, human: null\} : rig\);[\s\S]{0,300}?if \(sprog\.stopped\) built\.strengthStopped = true;/.test(rj));
+       /built\.strength = await strengthPass\(positions, moves, sprog, lent\(\), early\);[\s\S]{0,300}?if \(sprog\.stopped\) built\.strengthStopped = true;/.test(rj));
     // the real onRun: single game and the last game of a batch end with a note that says so
     const onRunSrc = declSrc(rj, 'tr') + '\n' + declSrc(rj, 'onRun') + '\n' + declSrc(rj, 'addCoachProse') + '\n' + declSrc(rj, 'noteRunEnd') + '\n';
     const run = (batch) => {
@@ -2241,7 +2241,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const strengthSrc = ['tr', 'STRENGTH_MULTIPV', 'strengthModel', 'humanJudgedBy', 'strengthBands', 'strengthUsable', 'STRENGTH_MIN_MOVES', 'strengthKind', 'strengthPass'].map(n => declSrc(src, n)).join('\n');
+    const strengthSrc = ['tr', 'STRENGTH_MULTIPV', 'strengthModel', 'humanJudgedBy', 'strengthBands', 'strengthUsable', 'STRENGTH_MIN_MOVES', 'strengthKind', 'strengthPass', 'strengthSweep'].map(n => declSrc(src, n)).join('\n');
     ok('the strength pass is found', /function strengthPass\(/.test(strengthSrc));
     const made = [];
     const c = {console, cancel: false, MAIA_BANDS: [1100, 1200, 1300], takesRating: k => k === 'maia3',
@@ -2711,7 +2711,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         strengthBands: (k) => (k === 'maia3' ? [1100, 1500, 1900] : ['1100', '1500', '1900']),
         strengthUsable: (m) => !!m.uci, Core: {gamePhases: () => []}, strengthForSide: () => ({best: 1}), strengthModel: (k) => k,
         makeEngine(kind, o) { made.push([kind, o.maiaLevel]); return {start: async () => {}, send() {}, dispose() {}, analyse: async () => ({lines: [{pv: ['e2e4'], prob: 0.5}]})}; }});
-    vm.runInContext('var cancel = false;' + fn('STRENGTH_MIN_MOVES') + fn('strengthKind') + fn('tr') + fn('strengthPass'), sc);
+    vm.runInContext('var cancel = false;' + fn('STRENGTH_MIN_MOVES') + fn('strengthKind') + fn('tr') + fn('strengthPass') + fn('strengthSweep'), sc);
     const rig = {opts: {variant: 'chess', humanKind: 'maia', humanLevel: '1500'}, human};
     ok('REVIEW1-2 (3.1.335): strengthKind is the model the run started, not the dial now', sc.strengthKind(rig) === 'maia', sc.strengthKind(rig));
     const res = await sc.strengthPass(positions, moves, {plan() {}, tick() {}}, rig);
@@ -3042,7 +3042,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             strengthUsable: (m) => !!m.uci, Core: {gamePhases: () => []}, strengthForSide: () => ({best: 1}), strengthModel: (k) => k,
             makeEngine() { const e = {disposed: false, start: async () => {}, send() {}, dispose() { e.disposed = true; },
                 analyse: async () => { asked++; throw new Error('engine did not answer in time'); }}; made.push(e); return e; }});
-        vm.runInContext('var cancel = false;' + fn('STRENGTH_MIN_MOVES') + fn('strengthKind') + fn('tr') + fn('strengthPass'), sc);
+        vm.runInContext('var cancel = false;' + fn('STRENGTH_MIN_MOVES') + fn('strengthKind') + fn('tr') + fn('strengthPass') + fn('strengthSweep'), sc);
         const res = await sc.strengthPass(positions, moves, {plan() {}, tick() {}},
             {opts: {variant: 'chess', humanKind: kind, humanLevel: 1500}, human: kind === 'maia3' ? dead : null});
         return {res, asked, made};

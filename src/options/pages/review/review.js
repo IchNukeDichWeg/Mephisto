@@ -314,12 +314,20 @@ async function runReview(game, rig, onProgress) {
     // counts the legal moves now as assemble does later), and 0 where the sweep cannot run: a phantom
     // 21 x 15 for a 15-ply game held the bar at 31/346 = 9% with a 10x ETA until it jumped to done.
     const sweepKind = strengthKind(rig);
-    const sweepMoves = sweepKind ? moves.filter(m => m.uci && m.ply >= book.plies
-        && !Core.onlyLegalMove(Chess, 'chess', positions[m.ply].fen, null, 0)).length : 0;
-    const sweepMax = sweepKind && sweepMoves >= STRENGTH_MIN_MOVES ? strengthBands(sweepKind).length * sweepMoves : 0;
+    const sweepPicks = sweepKind ? moves.filter(m => m.uci && m.ply >= book.plies
+        && !Core.onlyLegalMove(Chess, 'chess', positions[m.ply].fen, null, 0)) : [];
+    const sweepMax = sweepKind && sweepPicks.length >= STRENGTH_MIN_MOVES ? strengthBands(sweepKind).length * sweepPicks.length : 0;
+    // The sweep reads nothing the engine pass writes, so it runs beside it, on the human engine once that is
+    // free. Only at a depth budget: a timed search that shares its cores with it could reach a lower depth.
+    const beside = sweepMax > 0 && opts.limitKind === 'depth';
     let total = positions.length + (rig.human ? moves.length : 0) + sweepMax;
-    let done = 0;
-    const tick = (what) => { done++; onProgress(done / total, what); };
+    let done = 0, searched = 0;   // `searched`: the engine pass's share of `done`
+    // Side by side, the slower one ends the run, so the bar and the ETA are its. Counted together, the hundreds
+    // of steps of a quick sweep would fill the bar while a deep search still had most of its positions to go.
+    let top = 0;   // never back: an unscored position can add moves to the sweep after it was counted
+    const share = () => (top = Math.max(top, !beside ? done / total : Math.min(searched / positions.length,
+        total > positions.length ? (done - searched) / (total - positions.length) : 1)));
+    const tick = (what) => { done++; onProgress(share(), what); };
 
     // The passes are independent (both read `positions` only) on separate engines, so they overlap:
     // 25 positions at 400 ms, Maia 1500, one thread: 25.4 s serial -> 12.8 s, identical reports.
@@ -331,7 +339,6 @@ async function runReview(game, rig, onProgress) {
     // One worker failed, so the pass has: the others take no further position.
     let poolFailed = false;
     const enginePass = (async () => {
-        let searched = 0;
         const worker = async (e) => {
             for (;;) {
                 if (poolFailed) return;
@@ -340,7 +347,7 @@ async function runReview(game, rig, onProgress) {
                 if (cancel) throw new Error('stopped');
                 const p = positions[i];
                 // say something before the first search returns, or a long budget sits on "starting the engine"
-                onProgress(done / total, tr('rv.p_position', 'position {i} of {n}', {i: searched + 1, n: positions.length}));
+                onProgress(share(), tr('rv.p_position', 'position {i} of {n}', {i: searched + 1, n: positions.length}));
                 // Every position from an empty hash, or grades depend on timing (depth 12, one 44-move game:
                 // 54.6 / 56.6 / 54.6%). Depth 16, 4 x SF18, M5 Pro, 25.11.2026: 14.0 / 14.0 / 14.3 s with 24 plies
                 // graded differently -> 14.3 / 14.8 / 15.1 s (+5%), identical. A native newGame is a no-op.
@@ -394,24 +401,44 @@ async function runReview(game, rig, onProgress) {
         }
     })();
 
-    // The engine pass owns the verdict; the human pass is awaited so a half-filled `moves` never
-    // reaches assemble.
-    await Promise.all([enginePass.catch(e => { engineFailed = true; throw e; }), humanPass]);
-    // A Stop during the last positions is still a stop: cut-short lines must not grade the last moves
-    // of a report shown as finished.
-    if (cancel) throw new Error('stopped');
-
-    // After assemble: it sets the book and forced-move flags the estimate skips.
-    const built = assemble(game, positions, moves, book, opts);
+    let swept = 0;
     const sprog = {
         plan: (n) => { total += n - sweepMax; },
-        tick: (what) => { done++; onProgress(done / total, what); },
+        tick: (what) => { swept++; tick(what); },
     };
     // A failed human engine is not lent: a silent one cost 30 s per band per move (21 x 40 x 30 s ~ 7 h).
-    built.strength = await strengthPass(positions, moves, sprog, humanFailed ? {...rig, human: null} : rig);
-    // a Stop inside the sweep is not "no estimate"
-    if (sprog.stopped) built.strengthStopped = true;
-    return built;
+    const lent = () => (humanFailed ? {...rig, human: null} : rig);
+    const early = beside ? {picks: sweepPicks, rec: humanPass
+        .then(() => (cancel || engineFailed ? null : strengthSweep(positions, sweepPicks, strengthBands(sweepKind), sprog, lent())))
+        .catch(() => null)
+        // the moves it will never ask leave the total, as the human pass's do
+        .then(rec => { if (!rec) total -= sweepMax - swept; return rec; })} : null;
+
+    // The engine pass owns the verdict; the human pass is awaited so a half-filled `moves` never
+    // reaches assemble.
+    try {
+        await Promise.all([enginePass.catch(e => { engineFailed = true; throw e; }), humanPass]);
+        // A Stop during the last positions is still a stop: cut-short lines must not grade the last moves
+        // of a report shown as finished.
+        if (cancel) throw new Error('stopped');
+
+        // After assemble: it sets the book and forced-move flags the estimate skips.
+        const built = assemble(game, positions, moves, book, opts);
+        built.strength = await strengthPass(positions, moves, sprog, lent(), early);
+        // a Stop inside the sweep is not "no estimate"
+        if (sprog.stopped) built.strengthStopped = true;
+        return built;
+    } catch (e) {
+        // The sweep ends before the run does: the caller resets `cancel` and allows the next run, and a sweep
+        // still going would take that for a go-ahead. Disposed, not waited out: a silent engine has 180 s. The
+        // caller disposes the whole rig after any error but a failed replay, so the human engine is not missed.
+        if (early) {
+            sprog.dead = true;
+            for (const engine of new Set([sprog.engine, rig.human])) try { engine?.dispose(); } catch (e2) { /* already gone */ }
+            await early.rec;
+        }
+        throw e;
+    }
 }
 
 // ---- strength estimate ------------------------------------------------------------------------
@@ -453,15 +480,38 @@ function strengthKind(rig) {
     return ((rig?.opts?.strength ?? cfg('rv_strength')) && kind) ? kind : null;
 }
 
-async function strengthPass(positions, moves, prog, rig) {
+// `early` is the sweep runReview started beside the engine pass: {picks, rec: a promise of its records}.
+async function strengthPass(positions, moves, prog, rig, early = null) {
     const kind = strengthKind(rig);
     if (!kind) return null;
-    const usable = moves.map((m, i) => ({m, i})).filter(({m}) => strengthUsable(m));
+    const usable = moves.filter(m => strengthUsable(m));
     if (usable.length < STRENGTH_MIN_MOVES) return null;
     const bands = strengthBands(kind);
     prog.plan(bands.length * usable.length);   // so the bar keeps climbing instead of restarting
     // One record per usable move; every read-out below is arithmetic over it, no second pass.
-    const rec = usable.map(({m, i}) => ({
+    let rec = early ? await early.rec : [];
+    // assemble() sets no flags on a move whose position came back unscored, so a book or forced one is usable
+    // after all: the early sweep, which knew better, did not ask it.
+    const left = early ? usable.filter(m => !early.picks.includes(m)) : usable;
+    if (rec && left.length) {
+        const more = await strengthSweep(positions, left, bands, prog, rig);
+        rec = more && [...rec, ...more].sort((a, b) => a.ply - b.ply);
+    }
+    if (!rec) return null;
+
+    const phases = Core.gamePhases(positions.map(p => p.fen));
+    const w = strengthForSide(rec, 'w', bands, phases);
+    const b = strengthForSide(rec, 'b', bands, phases);
+    if (!w && !b) return null;
+    // moves and bands ride along so any two ratings can be compared without the engine
+    return {kind: strengthModel(kind), asked: kind, bands: bands.map(Number), phases, moves: rec, w, b};
+}
+
+// Every one of `usable` asked at every band: one record per move, or null when it was stopped or an engine
+// failed. `prog.engine` is the engine at work, for a caller that has to end the sweep (`prog.dead`).
+async function strengthSweep(positions, usable, bands, prog, rig) {
+    const kind = strengthKind(rig);
+    const rec = usable.map(m => ({
         ply: m.ply, color: m.color === 'w' ? 'w' : 'b', san: m.san, uci: m.uci,
         prob: {}, top: {}, rank: {},   // per band: played-move prob; its own {uci, prob}; played move's rank (null if unlisted)
     }));
@@ -474,19 +524,19 @@ async function strengthPass(positions, moves, prog, rig) {
             // Borrow the human pass's engine (finished by now) and sweep its dial: no second net load, which
             // was most of the wait and all of the extra memory.
             if (rig?.human) {
-                shared = rig.human;
+                shared = prog.engine = rig.human;
                 borrowed = true;
                 shared.send(`setoption name MultiPV value ${STRENGTH_MULTIPV}`);
             } else {
-                shared = makeEngine(kind, sweepOpts(bands[0]), 'review-strength');
+                shared = prog.engine = makeEngine(kind, sweepOpts(bands[0]), 'review-strength');
                 await shared.start();
             }
         }
         for (const band of bands) {
-            if (cancel) { prog.stopped = true; return null; }
+            if (cancel || prog.dead) { prog.stopped = true; return null; }
             let e = shared;
             if (!e) {
-                e = makeEngine('maia', sweepOpts(band), `review-strength-${band}`);
+                e = prog.engine = makeEngine('maia', sweepOpts(band), `review-strength-${band}`);
                 // a failed start disposes here, or its 15 s lease ping outlives the run
                 try { await e.start(); } catch (err) { try { e.dispose(); } catch (e2) { /* */ } throw err; }
             } else {
@@ -494,13 +544,13 @@ async function strengthPass(positions, moves, prog, rig) {
                 e.send(`setoption name OppoElo value ${band}`);
             }
             for (let k = 0; k < usable.length; k++) {
-                if (cancel) { if (!shared) e.dispose?.(); prog.stopped = true; return null; }
-                const {m, i} = usable[k];
+                if (cancel || prog.dead) { if (!shared) e.dispose?.(); prog.stopped = true; return null; }
+                const m = usable[k];
                 prog.tick(tr('rv.p_rating', 'rating {band}: move {i} of {n}', {band, i: k + 1, n: usable.length}));
                 // The first failure ends the sweep: an analyse rejects only after its full silence timeout (30 s,
                 // 180 s at a depth budget), which would be paid per band per move.
                 let lines;
-                try { lines = (await e.analyse(positions[i].fen, positions[i].turn)).lines || []; }
+                try { lines = (await e.analyse(positions[m.ply].fen, positions[m.ply].turn)).lines || []; }
                 catch (err) { if (!shared) { try { e.dispose?.(); } catch (e2) { /* */ } } throw err; }
                 rec[k].prob[band] = lines.find(l => l.pv?.[0] === m.uci)?.prob ?? 0;
                 const top = lines.reduce((a, l) => ((l.prob ?? 0) > (a?.prob ?? -1) ? l : a), null);
@@ -514,22 +564,16 @@ async function strengthPass(positions, moves, prog, rig) {
     } catch (e) {
         return null;   // the estimate is an extra; it never costs the report
     } finally {
-        if (borrowed) {
+        if (borrowed && !prog.dead) {   // a dead one is disposed: nothing to hand back
             // hand the engine back as the human pass runs it: a batch reuses the rig
             shared.send('setoption name MultiPV value 5');
             // the run's own rating, not the dial now
             const back = rig?.opts?.humanLevel ?? ratingFor(cfg('rv_human'), cfg('rv_maia3_elo'));
             shared.send(`setoption name SelfElo value ${back}`);
             shared.send(`setoption name OppoElo value ${back}`);
-        } else { shared?.dispose?.(); }
+        } else if (!borrowed) { shared?.dispose?.(); }
     }
-
-    const phases = Core.gamePhases(positions.map(p => p.fen));
-    const w = strengthForSide(rec, 'w', bands, phases);
-    const b = strengthForSide(rec, 'b', bands, phases);
-    if (!w && !b) return null;
-    // moves and bands ride along so any two ratings can be compared without the engine
-    return {kind: strengthModel(kind), asked: kind, bands: bands.map(Number), phases, moves: rec, w, b};
+    return rec;
 }
 
 // A maximum-likelihood rating over a SET of decisions: the band least surprised by the played moves.

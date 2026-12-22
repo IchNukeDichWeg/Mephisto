@@ -15,7 +15,9 @@ const TOC = {'#toc a[href^="#rv-"]': e => e.tag === 'a' && (e.attrs.href || '').
 // ---- the page script in a context: its imports become stubs, define() keeps the page object ----
 const {imports, body} = moduleBody(src);
 const store = {rv_limit_kind: 'time', rv_limit_time: 2500, rv_multipv: 3, rv_engine: 'stockfish-17-lite', rv_variant: 'chess', rv_mode: 'own', rv_ee_tier: 'card', rv_human: 'maia', rv_maia_band: 1500, rv_maia3_elo: 1500};
-function boot() {
+// `more`: further context names over the stubs, and `more.store` over the stored settings
+function boot(more = {}) {
+    const kept = more.store || store;
     const P = fakePage(html, TOC), win = fakeWindow({mephistoApplyLanguage: async () => {}});
     const advanced = [], seen = {observed: 0, tooltips: 0, delays: [], storage: []};
     const stubs = {
@@ -26,8 +28,8 @@ function boot() {
     const c = vm.createContext({console, Promise, Math, JSON, String, Number, Object, Array, Set, Map, Error, Symbol, isFinite, parseInt, parseFloat, URL, Blob: function () {},
         setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {}, document: P.doc, window: win, navigator: {hardwareConcurrency: 8, clipboard: sink},
         M: {Tooltip: {init(els, o) { seen.tooltips++; seen.delays.push(o && o.enterDelay); }}}, MutationObserver: function () { return {observe() { seen.observed++; }}; }, MephistoI18n: {t: (k, d) => d, errMsg: e => String(e), errText: k => k},
-        MephistoConfig: {ready: Promise.resolve(), get: k => (k in store ? JSON.stringify(store[k]) : null), set: (k, v) => { store[k] = JSON.parse(v); }},
-        chrome: {storage: {local: {get: async (k) => { seen.storage.push(k); return {}; }}}, runtime: {sendMessage: async () => ({})}}, __stubs: stubs, __define: d => { c.__page = d.page; }});
+        MephistoConfig: {ready: Promise.resolve(), get: k => (k in kept ? JSON.stringify(kept[k]) : null), set: (k, v) => { kept[k] = JSON.parse(v); }},
+        chrome: {storage: {local: {get: async (k) => { seen.storage.push(k); return {}; }}}, runtime: {sendMessage: async () => ({})}}, __stubs: stubs, __define: d => { c.__page = d.page; }, ...more});
     c.self = c; c.globalThis = c;
     for (const f of ['lib/chess.js', 'src/scripts/classify-core.js', 'src/options/pages/review/review-core.js', 'src/options/util/engines.js'])
         vm.runInContext(fs.readFileSync(ROOT + '/' + f, 'utf8'), c, {filename: f});
@@ -39,6 +41,9 @@ function boot() {
         + '\n' + body + '\n})();', c, {filename: 'review.js'});
     return {P, win, c, advanced, asked, seen};
 }
+
+// the page's elements are replaced, as a route change does: by a fresh page, or by none of this one's
+const putPage = (P, next = {all: [], byId: {}}) => { P.all.splice(0, P.all.length, ...next.all); Object.keys(P.byId).forEach(k => delete P.byId[k]); Object.assign(P.byId, next.byId); };
 
 (async () => {
     const B = boot();
@@ -91,9 +96,193 @@ function boot() {
 
     // A revisit re-runs onInit on a fresh page while the module lives on: the page-level hooks are not doubled.
     const doc2 = fakePage(html, TOC);
-    B.P.all.splice(0, B.P.all.length, ...doc2.all); Object.keys(B.P.byId).forEach(k => delete B.P.byId[k]); Object.assign(B.P.byId, doc2.byId);
+    putPage(B.P, doc2);
     let threw2 = null;
     try { await B.c.__page.onInit(); } catch (e) { threw2 = e.stack || String(e); }
     same('REVIEW-WIRE: a revisit wires the new page the same way, and the document and window hooks stay single',
         [threw2, JSON.stringify(listenerMap(B.P)) === JSON.stringify(map), (B.P.doc.L.keydown || []).length, (B.win.L.pagehide || []).length, (B.win.L.hashchange || []).length], [null, true, 1, 1, 1]);
 })().catch(e => { fails++; console.log('FAIL REVIEW-WIRE threw: ' + (e && e.stack || e)); });
+
+// ---- whole runs: the real page, the real WasmEngine, and a stand-in for the offscreen document's engines ----
+// The strength sweep runs beside the engine pass. Whatever ends a run must end both and free every engine
+// before the page allows the next one: `cancel` is reset then, and a sweep still going would carry on.
+const hash = (text) => { let h = 2166136261; for (const ch of text) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0; return h; };
+// rules.think(id, n, fen): ms before the nth answer of engine `id` (0 = at once, Infinity = never, 'crash' =
+// the instance dies); rules.load(id): the same for the load; rules.blank(id, fen): bestmove with no line
+function engineHost(rules) {
+    const H = {clients: new Map(), log: [], late: [], hung: 0, rules}, heard = new Set(), counts = {}, legal = new Map();
+    const say = (key, m) => { if (H.clients.has(key)) for (const f of [...heard]) f({fromOffscreen: true, clientId: key, ...m}); };
+    const after = (ms, f) => { if (ms === Infinity) H.hung++; else if (ms) setTimeout(f, ms); else setImmediate(f); };
+    const movesOf = (fen) => { if (!legal.has(fen)) legal.set(fen, new H.Chess('chess', fen).moves({verbose: true}).map(m => m.from + m.to + (m.promotion || ''))); return legal.get(fen); };
+    const answer = (key, e, depth) => {
+        if (!e.busy) return;
+        e.busy = false;
+        const human = /^maia/.test(e.engine), dial = human ? e.opt.SelfElo || e.level : '';
+        const best = movesOf(e.fen).map(u => [u, hash(e.fen + u + dial)]).sort((a, b) => b[1] - a[1]).slice(0, +e.opt.MultiPV);
+        if (!H.rules.blank?.(e.id, e.fen)) best.forEach(([u, h], i) => say(key, {kind: 'line', line: `info depth ${depth} multipv ${i + 1} score cp ${Math.round(h / 2 ** 32 * 300) - 100}`
+            + `${human ? ` maiaprob ${Math.round(h / 2 ** 32 * 10000 / best.length)}` : ''} pv ${u}`}));
+        say(key, {kind: 'line', line: `bestmove ${best[0]?.[0] || '(none)'}`});
+    };
+    H.runtime = {getURL: p => p, connect: () => ({postMessage() {}, disconnect() {}}),
+        onMessage: {addListener: f => heard.add(f), removeListener: f => heard.delete(f)},
+        sendMessage: async (m) => {
+            if (!m.toOffscreen || m.cmd === 'ping') return {};
+            const key = m.clientId, id = key.split('@')[0], line = m.line || '';
+            H.log.push(`${id} ${line || m.cmd}`);
+            if (m.cmd === 'init') { H.clients.set(key, {id, opt: {}, engine: m.engine, level: m.maiaLevel}); after(H.rules.load?.(id) ?? 0, () => say(key, {kind: 'ready'})); return; }
+            if (m.cmd === 'dispose') { H.clients.delete(key); return; }
+            const e = H.clients.get(key);
+            if (!e) { H.late.push(`${id} ${line}`); return; }   // the real host would queue or respawn for it
+            const set = /^setoption name (.+?) value (.+)$/.exec(line);
+            if (set) e.opt[set[1]] = set[2];
+            else if (line === 'isready') after(0, () => say(key, {kind: 'line', line: 'readyok'}));
+            else if (line.startsWith('position fen ')) e.fen = line.slice(13);
+            else if (line === 'stop') answer(key, e, 2);
+            else if (line.startsWith('go')) {
+                e.busy = true;
+                const ms = H.rules.think?.(id, counts[id] = (counts[id] || 0) + 1, e.fen) ?? 0;
+                if (ms === 'crash') after(0, () => say(key, {kind: 'error', error: 'RuntimeError: unreachable'}));
+                else after(ms, () => answer(key, e, 12));
+            }
+        }};
+    return H;
+}
+const isSearch = (id) => /^review(-\d+)?$/.test(id);
+// three plies of theory, 4. Kxf2 is the one legal move, 20 plies
+const GAME = '[White "a"]\n[Black "b"]\n\n1. e4 e5 2. Nf3 Qf6 3. Nxe5 Qxf2+ 4. Kxf2 c5 5. Nxf7 Nc6 6. g3 Rb8 7. Bh3 d6 8. Nd8 Bd7 9. c3 b5 10. Ne6 Ra8 *';
+const OPENINGS = fs.readFileSync(ROOT + '/src/options/pages/review/openings.json', 'utf8');
+const tickMs = (ms) => new Promise(r => setTimeout(r, ms));
+async function reviewRun(settings, rules) {
+    const H = engineHost(rules);
+    const B = boot({store: {rv_engine: 'stockfish-18-nnue', rv_limit_kind: 'depth', rv_limit_value: 12, rv_limit_depth: 12, rv_limit_time: 500, rv_threads: 2, rv_workers: 2, rv_multipv: 3,
+                            rv_human: 'maia2', rv_maia_band: '1500', rv_maia3_elo: 1500, rv_strength: true, rv_book: true, rv_variant: 'chess', rv_mode: 'own', ...settings},
+        // the engines' silence timeouts (30 s and up) never fire here: a check that needs one would hang, not pass
+        setTimeout: (f, ms) => (ms < 1000 ? setTimeout(f, ms) : 0), clearTimeout, location: {hash: '#review'}, addEventListener() {}, removeEventListener() {},
+        getComputedStyle: () => sink, requestAnimationFrame: () => 0, ResizeObserver: function () { return sink; }, innerHeight: 800, innerWidth: 1280, MephistoBoard: sink,
+        MephistoI18n: {t: (k, d, v) => String(d).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? v[x] : m)), errMsg: e => String(e), errText: k => k},
+        fetch: async () => ({ok: true, json: async () => JSON.parse(OPENINGS)}),
+        chrome: {storage: {local: {get: async () => ({})}}, runtime: H.runtime}});
+    H.Chess = vm.runInContext('Chess', B.c);
+    const G = (name) => vm.runInContext(name, B.c);
+    await B.c.__page.onInit();
+    const R = {B, H, G, id: B.P.byId, bar: [], running: () => G('running')};
+    R.watchBar = () => { let t = ''; Object.defineProperty(R.id.rv_progress_text, 'textContent', {get: () => t, set: (v) => { t = v; if (v) R.bar.push(v); }}); };
+    R.watchBar();
+    R.id.rv_pgn.value = GAME; R.id.rv_pgn.dispatchEvent({type: 'input'});
+    R.start = () => R.id.rv_run.click();
+    R.until = async (what, f) => { for (let t = Date.now(); !f();) { if (Date.now() - t > 20000) throw new Error(`waited 20 s for ${what}`); await tickMs(1); } };
+    R.end = () => R.until('the end of the run', () => !R.running());
+    R.sweeping = () => H.log.filter(l => /^review-strength|^review-human setoption name MultiPV value 64/.test(l)).length > 0;
+    // what a run must leave behind: no engine, no word to a disposed one, and nothing that starts later
+    R.leftovers = async () => { const at = H.log.length, live = [...H.clients.values()].map(e => e.id); await tickMs(40); return {live, late: H.late.slice(), after: H.log.slice(at)}; };
+    R.result = () => { const r = G('report'); return JSON.stringify(r && [r.moves, r.positions, r.accuracy, r.counts, r.indicators, r.strength], (k, v) => (typeof v === 'function' ? undefined : v)); };
+    return R;
+}
+const CLEAN = {live: [], late: [], after: []};
+
+(async () => {
+    const whole = async (settings, rules) => { const R = await reviewRun(settings, rules); R.start(); await R.end(); return R; };
+    const pct = (R) => R.bar.map(t => +/^(\d+)%/.exec(t)[1]);
+    const slowSearch = (ms) => (id) => (isSearch(id) ? ms : 0);
+    // the report: the same whichever pass ends first, and the same as with the sweep after the search (a time budget)
+    for (const kind of ['maia2', 'maia']) {
+        const serial = await whole({rv_human: kind, rv_limit_kind: 'time', rv_limit_value: 500}, {});
+        const quick = await whole({rv_human: kind}, {think: (id) => (isSearch(id) ? 0 : 1)});
+        const slow = await whole({rv_human: kind}, {think: slowSearch(12)});
+        const lastSearch = (R) => R.H.log.map(l => isSearch(l.split(' ')[0]) && / go /.test(l)).lastIndexOf(true);
+        const firstSweep = (R) => R.H.log.findIndex(l => /^review-strength|^review-human setoption name MultiPV value 64/.test(l));
+        ok(`REVIEW-SWEEP: ${kind}: at a depth budget the estimate starts while positions are still searched`, firstSweep(slow) > 0 && firstSweep(slow) < lastSearch(slow), [firstSweep(slow), lastSearch(slow)]);
+        ok(`REVIEW-SWEEP: ${kind}: ...at a time budget only after the last one, or it would cost depth`, firstSweep(serial) > lastSearch(serial), [firstSweep(serial), lastSearch(serial)]);
+        const s = slow.G('report').strength;
+        ok(`REVIEW-SWEEP: ${kind}: the report is the same in every order, estimate included`, s && s.moves.length === 15 && serial.result() === quick.result() && serial.result() === slow.result(), s && s.moves.length);
+        same(`REVIEW-SWEEP: ${kind}: a finished run leaves no engine behind`, [await slow.leftovers(), await serial.leftovers()], [CLEAN, CLEAN]);
+    }
+    // a position that came back unscored: assemble() leaves its move without book and forced flags
+    for (const [what, blank] of [['theory', / 0 2$/], ['a forced move', / 0 4$/]]) {
+        const rules = () => ({blank: (id, fen) => isSearch(id) && blank.test(fen), think: slowSearch(4)});
+        const serial = await whole({rv_limit_kind: 'time', rv_limit_value: 500}, rules()), beside = await whole({}, rules());
+        ok(`REVIEW-SWEEP: an unscored position in ${what}: the same moves count, in the same report`,
+           beside.G('report').strength.moves.length > 15 && serial.result() === beside.result(), [serial, beside].map(R => R.G('report').strength.moves.length));
+        const p = pct(await whole({}, {...rules(), think: slowSearch(12)}));   // the added moves are asked after a full bar
+        ok(`REVIEW-SWEEP: ...and the bar does not step back for them (${what})`, p.every((x, i) => !i || x >= p[i - 1]) && p[p.length - 1] === 100, p.slice(-30));
+    }
+
+    // the bar: the slower pass sets it, it never steps back, and it ends at 100%
+    const steady = (R) => pct(R).every((p, i, a) => !i || p >= a[i - 1]);
+    const lag = await whole({}, {think: slowSearch(12)});
+    const ahead = lag.bar.map(t => /^(\d+)% - position (\d+) of (\d+)/.exec(t)).filter(Boolean).filter(m => +m[1] > 100 * m[2] / m[3] + 1);
+    ok('REVIEW-SWEEP: with the sweep long done, the bar stands where the search is', steady(lag) && !ahead.length && pct(lag).pop() === 100, [steady(lag), ahead.map(m => m[0])]);
+    const behind = await whole({}, {think: (id) => (isSearch(id) ? 0 : 1)});
+    ok('REVIEW-SWEEP: ...with the search done first, the bar follows the sweep to 100%', steady(behind) && pct(behind).filter(p => p > 40 && p < 95).length > 20 && pct(behind).pop() === 100, pct(behind).slice(-5));
+    const lost = await whole({}, {think: (id, n) => (isSearch(id) ? 8 : id === 'review-human' && n === 60 ? 'crash' : 0)});
+    ok('REVIEW-SWEEP: a human model that dies in the sweep costs the estimate alone, and the bar still reaches the end with the search',
+       lost.G('report').strength === null && lost.G('report').moves.every(m => m.klass) && !lost.id.rv_pgn_status.classes.has('rv-bad')
+       && steady(lost) && lost.bar.some(t => /^100% - position 21 of 21/.test(t)), lost.bar.slice(-3));
+
+    // ends in the overlap: Stop and a dead search engine, with a human model that works, never answers, or never loads
+    const ends = {stop: (R) => R.id.rv_stop.click(), 'an engine crash': (R) => { R.H.rules.think = (id) => (isSearch(id) ? 'crash' : Infinity); }};
+    const models = {'maia2 at work': ['maia2', {}], 'maia2 gone silent': ['maia2', {think: (id, n) => (id === 'review-human' && n > 25 ? Infinity : 0)}],
+                    'maia 1 at work': ['maia', {}], 'maia 1 gone silent': ['maia', {think: (id) => (/strength/.test(id) ? Infinity : 0)}], 'maia 1 still loading': ['maia', {load: (id) => (/strength/.test(id) ? Infinity : 0)}]};
+    for (const [how, end] of Object.entries(ends)) for (const [model, [kind, rules]] of Object.entries(models)) {
+        const R = await reviewRun({rv_human: kind}, {...rules, think: (id, n) => (isSearch(id) ? 25 : rules.think?.(id, n) ?? 1)});
+        R.start();
+        await R.until('the sweep', R.sweeping);
+        if (/silent|loading/.test(model)) await R.until('the human model to hang', () => R.H.hung);
+        end(R);
+        const inits = () => R.H.log.filter(l => l === 'review init').length;
+        R.start();   // a second press while the first run is ending
+        const second = inits(), still = R.running();
+        await R.end();
+        const note = R.id.rv_pgn_status.textContent;
+        same(`REVIEW-SWEEP: ${how}, ${model}: both passes end at once, every engine is freed, nothing goes on`,
+            [still, second, note.replace(/ \(.*/, ''), R.G('report'), R.id.rv_run.disabled, R.id.rv_stop.disabled, await R.leftovers()],
+            [true, 1, how === 'stop' ? 'Stopped.' : 'The engine crashed', null, false, true, CLEAN]);
+        if (model !== 'maia2 at work' && model !== 'maia 1 at work') continue;
+        R.H.rules = {};
+        R.start(); await R.end();
+        ok(`REVIEW-SWEEP: ...and the next run gives the whole report`, R.G('report')?.strength?.moves.length === 15 && inits() === 2, R.id.rv_pgn_status.textContent);
+    }
+    // an error while the report is built, the sweep still going on an engine of its own
+    const broken = await reviewRun({rv_human: 'maia'}, {think: (id) => (isSearch(id) ? 0 : 3)});
+    broken.B.c.MephistoReviewCore.accuracyFor = () => { throw new Error('planted'); };
+    broken.start(); await broken.end();
+    same('REVIEW-SWEEP: an error in building the report ends the sweep too', [broken.sweeping(), broken.id.rv_pgn_status.textContent, await broken.leftovers()], [true, 'planted', CLEAN]);
+    // Stop once the search is done: the report stands, without its estimate, as before
+    const tail = await reviewRun({}, {think: (id) => (isSearch(id) ? 0 : 3)});
+    tail.start();
+    await tail.until('the search to end', () => tail.bar.some(t => /position 21 of 21/.test(t)));
+    await tail.until('the sweep', tail.sweeping);
+    tail.id.rv_stop.click();
+    await tail.end();
+    same('REVIEW-SWEEP: Stop after the search keeps the report and says the estimate is missing',
+        [tail.G('report').moves.length, tail.G('report').strength, /strength estimate did not finish/.test(tail.id.rv_pgn_status.textContent), await tail.leftovers()], [20, null, true, CLEAN]);
+
+    // the page is left in the overlap and opened again
+    for (const then of ['goes on', 'is stopped', 'closes']) {
+        const R = await reviewRun({}, {think: (id) => (isSearch(id) ? 40 : 1)});
+        R.start();
+        await R.until('the sweep', R.sweeping);
+        putPage(R.B.P);
+        await tickMs(20);
+        if (then === 'closes') { for (const f of R.B.win.L.pagehide) f(); await R.end(); same('REVIEW-SWEEP: the tab closes in the overlap: every engine is freed', await R.leftovers(), CLEAN); continue; }
+        putPage(R.B.P, fakePage(html, TOC));
+        await R.B.c.__page.onInit();
+        const buttons = [R.running(), R.id.rv_run.disabled, R.id.rv_stop.disabled];
+        if (then === 'is stopped') R.id.rv_stop.click();
+        await R.end();
+        same(`REVIEW-SWEEP: a page left and opened again in the overlap finds the run, which then ${then}`,
+            [buttons, R.G('report')?.strength?.moves.length ?? null, R.id.rv_run.disabled, R.id.rv_stop.disabled, await R.leftovers()],
+            [[true, true, false], then === 'goes on' ? 15 : null, false, true, CLEAN]);
+    }
+
+    // Analyse all: the second game gets the human model back as the first one had it
+    const both = await reviewRun({}, {think: slowSearch(3)});
+    both.id.rv_pgn.value = `${GAME}\n\n${GAME.replace('10. Ne6 Ra8', '10. a3')}`; both.id.rv_pgn.dispatchEvent({type: 'input'});
+    both.id.rv_run_all.click();
+    await both.end();
+    const reports = both.G('batchReports'), human = both.H.log.filter(l => l.startsWith('review-human '));
+    const secondGame = human.lastIndexOf('review-human ucinewgame');
+    const dialAt = (name) => human.slice(0, secondGame).filter(l => l.includes(`name ${name} `)).pop().split(' ').pop();
+    same('REVIEW-SWEEP: a batch: both games have their estimate, and the model is back at the run\'s rating and width between them',
+        [reports.map(r => r.strength.moves.length), dialAt('SelfElo'), dialAt('OppoElo'), dialAt('MultiPV'), await both.leftovers()], [[15, 14], '1500', '1500', '5', CLEAN]);
+})().catch(e => { fails++; console.log('FAIL REVIEW-SWEEP threw: ' + (e && e.stack || e)); });
