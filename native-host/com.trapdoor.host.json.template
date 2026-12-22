@@ -1,0 +1,9 @@
+{
+  "name": "com.trapdoor.host",
+  "description": "Trap Door Chess engine bridge for the Mephisto extension (native messaging)",
+  "path": "__HOST_PATH__",
+  "type": "stdio",
+  "allowed_origins": [
+    "chrome-extension://__EXTENSION_ID__/"
+  ]
+}

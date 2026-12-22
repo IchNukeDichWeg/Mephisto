@@ -1949,7 +1949,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     ok('a standard-only engine never keeps a variant: at boot, and when it is selected',
        /if \(NO_CHESS960_ENGINES\.includes\(config\.engine\) && config\.variant !== 'chess'\) \{\s*config\.variant = 'chess';/.test(psrc)
-       && (/NO_CHESS960_ENGINES\.includes\(eng\)\) save_setting\('variant', 'chess'\);/.test(psrc) || /const keeps960 = !FAIRY_ENGINES\.includes\(eng\) && !NO_CHESS960_ENGINES\.includes\(eng\);/.test(psrc))); }
+       && (/NO_CHESS960_ENGINES\.includes\(eng\) \|\| config\.variant === 'trapdoor'\) save_setting\('variant', 'chess'\);/.test(psrc) || /const keeps960 = !FAIRY_ENGINES\.includes\(eng\) && !NO_CHESS960_ENGINES\.includes\(eng\);/.test(psrc))); }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const osrc = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8');
     ok('an open panel keeps its engine lease between moves',
@@ -2196,7 +2196,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const init = psrc.slice(psrc.indexOf('async function initPanel('), psrc.indexOf('await MephistoConfig.init();'));
     const onp = psrc.slice(psrc.indexOf('function on_new_pos('), psrc.indexOf('if (puzzle_db_enabled() && !puzzle_have', psrc.indexOf('function on_new_pos(')));
     ok('a detected variant holds the search until the panel reopens on the right engine, and the reopen releases it',
-       /variant_switch_pending = true;\s*abandon_search\(\);\s*(\/\/[^\n]*\s*)*setTimeout\(\(\) => apply_detected_variant\(v\)\.catch\(/.test(psrc)
+       /variant_switch_pending = true;\s*variant_switch_to = v;\s*abandon_search\(\);\s*(\/\/[^\n]*\s*)*variant_switch_timer = setTimeout\(\(\) => apply_detected_variant\(v\)\.catch\(/.test(psrc)
        && /if \(variant_switch_pending\) \{ abandon_search\(\); return; \}/.test(onp) && /variant_switch_pending = false;/.test(init)); }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource();
     // no search is sent into a WASM engine that is still loading; initialize_engine drives it after the preamble
@@ -2227,7 +2227,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource();
     ok('picking the 4-player engine by hand remembers the engine it replaced, so the switch back restores it',
        /fourpc_follow_load\(\);\s*fourpc_remember_engine\(eng\);\s*stop_current_engine\(\);/.test(declSrc(psrc, 'wire_engine_menu'))
-       && /if \(FOURPC_ENGINES\.includes\(next\) && !FOURPC_ENGINES\.includes\(popup\.config\.engine\) && !fourpc_prev_engine\) \{\s*fourpc_prev_engine = popup\.config\.engine;\s*fourpc_follow_save\(\);\s*\}/.test(declSrc(psrc, 'fourpc_remember_engine'))); }
+       && /if \(FOURPC_ENGINES\.includes\(next\) && !FOURPC_ENGINES\.includes\(popup\.config\.engine\) && !fourpc_prev_engine\) \{\s*fourpc_prev_engine = popup\.engine_to_return_to\(\);\s*fourpc_follow_save\(\);\s*\}/.test(declSrc(psrc, 'fourpc_remember_engine'))); }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource();
     // the Humanize guards: run the real block against the real chess.js
     const hzGuards = declsOf(psrc, HZ_GUARD_NAMES);
@@ -2958,7 +2958,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = panelSource();
-    const src_maybe_autodetect_variant = declsOf(src, ['maybe_autodetect_variant']) + '\n';
+    const src_maybe_autodetect_variant = declsOf(src, ['maybe_autodetect_variant', 'switch_variant', 'engine_plays_variant', 'TRAPDOOR_ENGINES', 'FOURPC_ENGINES']) + '\n';
     const run = (inPage) => {
         const store = new Map(), applied = [];
         const c = vm.createContext({IS_CONTENT_SCRIPT: inPage, autodetected_urls: new Set(), config: {variant: 'chess', engine: 'stockfish'},
@@ -5371,7 +5371,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             request_detect_variant: (cb) => cb('crazyhouse', 'https://www.chess.com/variants/crazyhouse/game/1', true),
             abandon_search() {}, stash_setup_state() {}, panel_rebuild_pending: false,   // panel_reload's POPUP1-2 stash
             PANEL_BOOTED: true, self: {MephistoContent: {reopenPanel: () => reopened.push(1)}}});
-        vm.runInContext(sl('function needs_fairy_engine(', 'function native_host_available(')
+        vm.runInContext(fnSrc('TRAPDOOR_ENGINES') + fnSrc('FOURPC_ENGINES') + sl('function needs_fairy_engine(', 'function native_host_available(')
             + sl('async function preferred_fairy_engine()', 'const LIVE_CONFIG_KEYS') + fnSrc('panel_reload'), c);
         vm.runInContext('maybe_autodetect_variant()', c);
         await new Promise(r => setTimeout(r, 100));
@@ -5406,7 +5406,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const sel = {value: 'stockfish-19-nnue', dispatchEvent: () => { changes.push(sel.value); c.config.engine = sel.value; }};
     const c = vm.createContext({Event: function () {}, console: {log() {}}, setTimeout: (f) => f(), config: {engine: 'stockfish-19-nnue'},
         IS_CONTENT_SCRIPT: true, FOURPC_ENGINES: ['tetrarch-native'], FOURPC_FALLBACK_ENGINE: 'stockfish-18', PANEL_ROOT: {getElementById: () => sel}});
-    c.is_fourpc_engine = () => c.FOURPC_ENGINES.includes(c.config.engine);
+    c.is_fourpc_engine = () => c.FOURPC_ENGINES.includes(c.config.engine); c.engine_to_return_to = () => c.config.engine;
     vm.runInContext(psrc.slice(a, b), c);
     const poll = (on) => { vm.runInContext(`sync_fourpc_engine_to_page(${on})`, c); return c.config.engine; };
     ok('POPUP3-4: control: a 4-player page switches the panel onto Tetrarch', poll(true) === 'tetrarch-native');
@@ -6825,7 +6825,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
                       querySelectorAll: (s) => s === '[data-i18n-html]' ? [line] : []};
         const c = vm.createContext({navigator: {platform: 'MacIntel'}, PANEL_ROOT: root, readout_extras: () => '',
             sync_elo_slider() {}, annotate_hotkey_labels() {}, repaint_turn_switch() {}, update_snap_follow_button() {}, set_turn_switch() {}, repaint_setup_fen_msg() {},
-            paint_idle_detection() {}, paint_relay_status() {}, show_maia2_oppo_source() {}, rebuild_bot_row() {}, update_evaluation() {}, last_eval_string: null, sync_bot_row() {}, set_panel_lang() {}, paint_memory_label() {}});   // the status line has its own check (audit 3.1.337 POPUPHTML-1)
+            paint_trap_ring() {}, paint_idle_detection() {}, paint_relay_status() {}, show_maia2_oppo_source() {}, rebuild_bot_row() {}, update_evaluation() {}, last_eval_string: null, sync_bot_row() {}, set_panel_lang() {}, paint_memory_label() {}});   // the status line has its own check (audit 3.1.337 POPUPHTML-1)
         c.self = c;
         vm.runInContext(isrc, c);
         c.MephistoI18n.setFallback(en); c.MephistoI18n.setStrings('de', de);
@@ -6883,7 +6883,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
                       querySelectorAll: (s) => s === '[data-i18n]' ? [side, follow].filter(n => n.dataset.i18n) : []};
         const c = vm.createContext({navigator: {platform: 'MacIntel'}, PANEL_ROOT: root, PANEL_TIP_HOST: root,
             sync_elo_slider() {}, annotate_hotkey_labels() {}, update_best_move_suffix() {}, update_best_move() {}, init_tooltips() {}, update_evaluation() {}, last_eval_string: null,
-            paint_idle_detection() {}, paint_relay_status() {}, show_maia2_oppo_source() {}, rebuild_bot_row() {}, sync_bot_row() {}, set_panel_lang() {}, paint_memory_label() {},   // the status line has its own check (audit 3.1.337 POPUPHTML-1)
+            paint_trap_ring() {}, paint_idle_detection() {}, paint_relay_status() {}, show_maia2_oppo_source() {}, rebuild_bot_row() {}, sync_bot_row() {}, set_panel_lang() {}, paint_memory_label() {},   // the status line has its own check (audit 3.1.337 POPUPHTML-1)
             repaint_setup_fen_msg() {}, snap_crop: {x: 1}, snap_following: () => true});
         c.self = c;
         vm.runInContext(isrc, c);
@@ -7176,7 +7176,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
                       querySelectorAll: (s) => s === '[data-i18n-html]' ? [line] : []};
         const c = vm.createContext({PANEL_ROOT: root, PANEL_TIP_HOST: root, last_best_move_line: painted,
             sync_elo_slider() {}, annotate_hotkey_labels() {}, repaint_turn_switch() {}, update_snap_follow_button() {}, repaint_setup_fen_msg() {},
-            paint_idle_detection() {}, paint_relay_status() {}, show_maia2_oppo_source() {}, rebuild_bot_row() {}, sync_bot_row() {}, init_tooltips() {}, set_panel_lang() {}, paint_memory_label() {}, readout_extras: () => '', update_evaluation() {}, last_eval_string: null,
+            paint_trap_ring() {}, paint_idle_detection() {}, paint_relay_status() {}, show_maia2_oppo_source() {}, rebuild_bot_row() {}, sync_bot_row() {}, init_tooltips() {}, set_panel_lang() {}, paint_memory_label() {}, readout_extras: () => '', update_evaluation() {}, last_eval_string: null,
             readout_text: (x) => typeof x === 'function' ? x() : x});
         c.self = c;
         vm.runInContext(isrc, c);
@@ -7562,7 +7562,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             c.config = {engine: JSON.parse(store.engine)};
             const sel = {value: c.config.engine, dispatchEvent: () => { store.engine = JSON.stringify(sel.value); c.config.engine = sel.value; c.reloaded = true; }};
             c.PANEL_ROOT = {getElementById: () => sel};
-            c.is_fourpc_engine = () => c.FOURPC_ENGINES.includes(c.config.engine);
+            c.is_fourpc_engine = () => c.FOURPC_ENGINES.includes(c.config.engine); c.engine_to_return_to = () => c.config.engine;
             vm.runInContext(psrc.slice(a, b) + '\n' + declSrc(psrc, 'fourpc_remember_engine'), c);
             return {c, poll: (on) => { vm.runInContext(`sync_fourpc_engine_to_page(${on})`, c); return c.config.engine; }};
         };
@@ -14493,10 +14493,10 @@ const G1 = (() => {
     const c = vm.createContext({console: {log() {}, warn() {}}, setTimeout: (f) => f(), Promise, searched: 0, IS_CONTENT_SCRIPT: true, PANEL_BOOTED: true});
     vm.runInContext(`var config = {variant: 'chess', engine: 'stockfish'}, variant_switch_pending = false; const autodetected_urls = new Set();
         function request_detect_variant(cb) { cb('crazyhouse', 'https://x/variants/crazyhouse/game/1', true); }
-        function needs_fairy_engine() { return true; } const FAIRY_ENGINES = ['fairy']; function abandon_search() {}
+        const engine_plays_variant = () => false, FOURPC_ENGINES = []; function abandon_search() {}
         function apply_detected_variant() { return Promise.reject(new Error('no fairy engine available')); }
         function search_same_position() { searched++; }
-        ${declSrc(psrc, 'maybe_autodetect_variant')}`, c);
+        ${declSrc(psrc, 'maybe_autodetect_variant')} ${declSrc(psrc, 'switch_variant')}`, c);
     vm.runInContext('maybe_autodetect_variant()', c);
     await new Promise(r => setImmediate(r));
     ok('VARIANT-SWITCH-FAIL-1: a switch that fails drops the hold and searches the position again (it held every search for good)',

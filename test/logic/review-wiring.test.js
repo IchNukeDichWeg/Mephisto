@@ -78,7 +78,7 @@ const putPage = (P, next = {all: [], byId: {}}) => { P.all.splice(0, P.all.lengt
     // the page rebuilds what applyLanguage built, so its own delay is the one a user waits: it was 1 s here, 250 ms elsewhere
     const shell = /M\.Tooltip\.init\([^;]*?\{enterDelay: (\d+)\}\)/.exec(fs.readFileSync(ROOT + '/src/options/options.js', 'utf8'));
     same('REVIEW-WIRE: its tooltips open as fast as on every other options page', B.seen.delays, [Number(shell && shell[1])]);
-    const natives = vm.runInContext('self.MephistoEngines.ENGINES.filter(e => e.kind === "native").map(e => e.id)', B.c);
+    const natives = vm.runInContext('self.MephistoEngines.ENGINES.filter(e => e.kind === "native" && !e.only).map(e => e.id)', B.c);
     same('REVIEW-WIRE: the page asks every native engine host whether it is installed', [natives.length > 0, B.asked.slice().sort()], [true, natives.slice().sort()]);
 
     // Fetch games with this month refused: the older games load, and the line under them names what is missing

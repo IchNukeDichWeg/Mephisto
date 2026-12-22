@@ -299,7 +299,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         + ';this.playUci = playUci; this.arrow = arrow;', c);
     c.playUci('N@f3'); c.playUci('e7e8q');
     ok('a drop goes to playMove as a drop, a normal line as squares',
-       JSON.stringify(calls[0]) === '[null,"f3",null,"N"]' && JSON.stringify(calls[1]) === '["e7","e8","q"]', calls);
+       JSON.stringify(calls.map(a => a.slice(0, 4))) === '[[null,"f3",null,"N"],["e7","e8","q",null]]', calls);
     const svg = c.arrow('N@f3', '#111', 0.1, 0.8, 2);
     ok('a drop draws a ring on the target (f3 = 5.5, 5.5) with its rank', /<circle cx="5.5" cy="5.5" r="0.36"/.test(svg) && />2<\/text>/.test(svg), svg);
     ok('a normal move still draws an arrow with its badge', /<polygon/.test(c.arrow('e2e4', '#111', 0.1, 0.8, 1)) && />1<\/text>/.test(c.arrow('e2e4', '#111', 0.1, 0.8, 1)));
@@ -560,7 +560,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const cfg = (k) => conf[k]; const setCfg = (k, v) => { conf[k] = v; }; const anVariant = () => conf.an_variant;
         const ENGINES = [{id: 'sf-native', label: 'Stockfish (native)', kind: 'native'}, {id: 'stockfish-19-nnue', label: 'Stockfish 19', kind: 'wasm'}, {id: 'stockfish-18-nnue', label: 'Stockfish 18', kind: 'wasm'},
                          {id: 'fairy-stockfish-14-nnue', label: 'Fairy-Stockfish', kind: 'wasm'}];
-        const FAIRY_ONLY = ['crazyhouse']; const FAIRY_ENGINE = 'fairy-stockfish-14-nnue';
+        const FAIRY_ONLY = ['crazyhouse']; const TRAPDOOR_ENGINE = 'trapdoor-native'; const FAIRY_ENGINE = 'fairy-stockfish-14-nnue';
         const AN_VARIANTS = [['crazyhouse', 'Crazyhouse']];
         function syncBandRow() {} function reloadEngine() {} function reloadEngine2() {} let human = null;
         function loadFromInput() { status(...loadLine); }
@@ -661,7 +661,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const cfg = (k) => conf[k]; const setCfg = (k, v) => { conf[k] = v; }; const anVariant = () => conf.an_variant;
         const ENGINES = [{id: 'sf-native', label: 'Stockfish (native)', kind: 'native'}, {id: 'stockfish-19-nnue', label: 'Stockfish 19', kind: 'wasm'}, {id: 'stockfish-18-nnue', label: 'Stockfish 18', kind: 'wasm'},
                          {id: 'fairy-stockfish-14-nnue', label: 'Fairy-Stockfish', kind: 'wasm'}];
-        const FAIRY_ONLY = ['crazyhouse']; const FAIRY_ENGINE = 'fairy-stockfish-14-nnue';
+        const FAIRY_ONLY = ['crazyhouse']; const TRAPDOOR_ENGINE = 'trapdoor-native'; const FAIRY_ENGINE = 'fairy-stockfish-14-nnue';
         const AN_VARIANTS = [['crazyhouse', 'Crazyhouse']];
         function syncBandRow() {} function reloadEngine() {} function reloadEngine2() {} let human = null;
         function loadFromInput() { status(...loadLine); }
@@ -905,7 +905,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             const cfg = (k) => conf[k]; const setCfg = (k, v) => { conf[k] = v; }; const anVariant = () => conf.an_variant;
             const ENGINES = [{id: 'sf-native', label: 'Stockfish (native)', kind: 'native'}, {id: 'stockfish-19-nnue', label: 'Stockfish 19', kind: 'wasm'}, {id: 'stockfish-18-nnue', label: 'Stockfish 18', kind: 'wasm'},
                              {id: 'fairy-stockfish-14-nnue', label: 'Fairy-Stockfish', kind: 'wasm'}];
-            const FAIRY_ONLY = ['crazyhouse', '3check']; const FAIRY_ENGINE = 'fairy-stockfish-14-nnue';
+            const FAIRY_ONLY = ['crazyhouse', '3check']; const TRAPDOOR_ENGINE = 'trapdoor-native'; const FAIRY_ENGINE = 'fairy-stockfish-14-nnue';
             const evalCache = new Map(), evalCache2 = new Map(), humanCache = new Map(), bandCache = new Map();
             function relinkLine() {} function buildBoard() {} function renderMoves() {} function renderPockets() {} function go() {}
             function syncBandRow() {} function reloadEngine() {} function reloadEngine2() {} let human = null;
@@ -963,7 +963,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             ${decls(aj, 'NATIVE_960_WASM', 'engineFor')}
             ${decls(aj, 'tr', 'variantName', 'engineLabel', 'setPick')}
             ${aj.includes('function swapNote(') ? decls(aj, 'swapNote') : ''}
-            const FAIRY_ENGINE = 'fairy-stockfish-14-nnue', FAIRY_ONLY = ['crazyhouse'];
+            const TRAPDOOR_ENGINE = 'trapdoor-native'; const FAIRY_ENGINE = 'fairy-stockfish-14-nnue', FAIRY_ONLY = ['crazyhouse'];
             ${aj.includes('function refuseFairyOnly(') ? decls(aj, 'refuseFairyOnly') : ''}
             ${aj.includes('const picked = ') ? decls(aj, 'pulling', 'picked') : ''}
             ${cut("$('an_engine_select')?.addEventListener('change', ", "$('an_game_select')")}`, c);
@@ -1133,6 +1133,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ${fn('async function buildHuman(')}
         ${fn('async function reloadHuman()')}
         ${fn('async function humanFor(')}
+        function renderRing() {}
         ${fn('function render()')}`, c);
     (async () => {
         const settle = async () => { for (let i = 0; i < 50; i++) await null; };
@@ -1272,6 +1273,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             ${decls(aj, 'mkNode')}
             ${decls(aj, 'tr', 'variantName', 'engineLabel', 'setPick')}
             ${decls(aj, 'variantTag', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}
+            let playing = '';
             ${decls(aj, 'playMove')}
             ${decls(aj, 'legalHere', 'scoreText', 'engineRowsHtml')}`, c);
         const drop = (fen, piece, sq) => { c.box.value = fen; vm.runInContext('loadFromInput()', c);
@@ -1507,7 +1509,7 @@ globalThis.largeBoardTable = () => {
         ENGINES: [{id: 'stockfish-18-nnue', label: 'Stockfish 18'}, {id: 'fairy-stockfish-14-nnue', label: 'Fairy-Stockfish 14'}],
         $: (id) => sels[id] || null});
     try {
-        vm.runInContext(decls(aj, 'tr', 'AN_VARIANTS', 'FAIRY_ONLY', 'FAIRY_ENGINE', 'anVariant', 'variantName', 'engineLabel', 'setPick') + decls(aj, 'cfg', 'setCfg')
+        vm.runInContext(decls(aj, 'tr', 'AN_VARIANTS', 'FAIRY_ONLY', 'FAIRY_ENGINE', 'TRAPDOOR_ENGINE', 'anVariant', 'variantName', 'engineLabel', 'setPick') + decls(aj, 'cfg', 'setCfg')
             + declSrc(aj, 'refuseFairyOnly') + '\n', c);
     } catch (e) { console.log('ANALYSIS-1 slice threw: ' + e.message); }
     const set = (k, v) => { store[k] = JSON.stringify(v); };
@@ -1619,7 +1621,7 @@ globalThis.largeBoardTable = () => {
 (async () => {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
-    const body = decls(aj, 'tr', 'setMeta', 'engine2Unavailable', 'analyseNow');
+    const body = "let playing = '';\n" + decls(aj, 'tr', 'setMeta', 'engine2Unavailable', 'analyseNow');
     const els = {}, $ = (id) => (els[id] = els[id] || {id, textContent: '', innerHTML: '', dataset: {}, classList: {toggle() {}}});
     const calls = [];
     let release2 = null;
@@ -1698,7 +1700,7 @@ globalThis.largeBoardTable = () => {
         renderExtras: () => calls.push('extras'), renderEval: () => calls.push('eval'), renderEngineLines: () => calls.push('lines'),
         renderEngine2Lines() {}, renderHumanLines: () => calls.push('human'), renderArrows: () => calls.push('arrows'),
         renderBook: () => calls.push('book'), highlightMove() {}});
-    vm.runInContext('var match = {running: true, fen: "MATCH"};\n' + fn('function render() {'), c);
+    vm.runInContext('var match = {running: true, fen: "MATCH"}; function renderRing() {}\n' + fn('function render() {'), c);
     vm.runInContext('render()', c);
     const during = calls.splice(0);
     ok('ANALYSIS-3 (3.1.335): mid-match render() (Flip, resize, band change) puts the match position back on the board', during.includes('position MATCH') && !during.includes('position ANALYSIS'), during);
@@ -1733,7 +1735,7 @@ globalThis.largeBoardTable = () => {
             humanCacheKey: (f) => f, renderEval() {}, renderEngineLines() {}, renderEngine2Lines() {}, renderArrows() {},
             humanFor: () => Promise.reject(new Error('maia3 weights missing')), render() {}, renderBands() {}, renderBook() {},
             liveSearch: null, liveSearch2: null, searchTimer: null});
-        vm.runInContext(fn('async function analyseNow(gen) {') + '\n' + extra, pc);
+        vm.runInContext("let playing = '';\n" + fn('async function analyseNow(gen) {') + '\n' + extra, pc);
         $('an_human_lines').innerHTML = '<span class="an-lval">thinking…</span>';
         await vm.runInContext('analyseNow(0)', pc);
         await settle();
@@ -2059,7 +2061,7 @@ globalThis.largeBoardTable = () => {
     const store = {an_time: 5, an_limit_kind: 'time', an_depth: 20, an_engine2: ''};
     const c = vm.createContext({Math, String, Promise, Error, $, store, fake, timers,
         setTimeout: (f) => { timers.push(f); return timers.length; }, clearTimeout: () => {}});
-    vm.runInContext(`let pageGen = 0, match = null, cursor = 0, liveSearch = null, liveSearch2 = null, searchTimer = null;
+    vm.runInContext(`let pageGen = 0, match = null, cursor = 0, liveSearch = null, liveSearch2 = null, searchTimer = null, playing = '';
         const positions = [{fen: 'p0', turn: 'w'}, {fen: 'p1', turn: 'b'}];
         const cfg = (k) => store[k], CFG = {an_depth: 20}, AN_DEPTH_MAX = 99, AN_INFINITE = 61;
         const largeGame = () => false, ensureEngine = async () => fake, ensureEngine2 = async () => null, status = () => {}, engineFen = (p) => p.fen;
@@ -2577,6 +2579,7 @@ globalThis.largeBoardTable = () => {
     // Chess960: O-O from f1 also lands on g1, so by from+to it was the same move as Kg1 and followed that branch
     c.variant = 'fischerandom';
     vm.runInContext(`let nodeSeq = 0, treeNode = null, positions = [], cursor = 0;
+        let playing = '';
         ${decls(an, 'mkNode', 'relinkLine', 'playUci', 'playMove', 'pgnText', 'fullFen', 'AN_VARIANTS', 'moveUci', 'sanOf', 'pvText', 'legalHere')}
         function renderMoves() {} function renderPockets() {} function armDrop() {} function go() {}
         // from \`fen\`, each move played from the start: what the start node's children are, and where the last one led
@@ -3410,6 +3413,7 @@ globalThis.largeBoardTable = () => {
         ${fn('let cmpNode')}
         ${fn('async function compareNets()')}
         ${fn('function renderCmp(')}
+        function renderRing() {}
         ${fn('function render()')}`, c);
     vm.runInContext(`positions = Array.from({length: 12}, (_, k) => ({ply: k, fen: 'f' + k, turn: 'w'})); cursor = 5;`, c);
     await vm.runInContext('compareNets()', c);
@@ -3488,6 +3492,7 @@ globalThis.largeBoardTable = () => {
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/panel-board.js', 'utf8'), c);
     vm.runInContext(`let nodeSeq = 0, treeNode = null, positions = [], cursor = 0, match = null, flipped = false, board = null;
         const anVariant = () => 'crazyhouse'; function renderMoves() {} function renderPockets() {}
+        let playing = '';
         ${decls(aj, 'newChess', 'mkNode', 'relinkLine', 'uciOfMove', 'playDrop', 'nodeExtras', 'playMove', 'legalTargets', 'armedDrop', 'armDrop', 'wireDropClicks')}
         function go() { board.position(positions[cursor].fen); }
         wireDropClicks(host);
@@ -3535,7 +3540,7 @@ globalThis.largeBoardTable = () => {
     let calls = 0;
     c.matchOutcome = () => (calls++ === 0 ? null : (seen = c.snap(), {result: '1/2-1/2', reason: 'stopped'}));
     vm.runInContext('let match = null, analyseChain = Promise.resolve();\n' + decls(aj, 'tr', 'setMeta')
-        + (aj.includes('function matchColumns(') ? declSrc(aj, 'matchColumns') + '\n' : '') + declSrc(aj, 'runMatch'), c);
+        + (aj.includes('function matchColumns(') ? declSrc(aj, 'matchColumns') + '\n' : '') + 'function renderRing() {}\n' + declSrc(aj, 'newChess') + '\n' + declSrc(aj, 'runMatch'), c);
     await vm.runInContext('runMatch()', c);
     ok('SHOT-ANALYSIS-14: mid-match every line column says the match is running, no stale playable row',
        !!seen && seen.lines.every(h => /engine match running/.test(h) && !/data-uci/.test(h)), seen);

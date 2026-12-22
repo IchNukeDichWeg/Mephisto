@@ -1454,7 +1454,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('ENGINES-2: our own Stop (and a dispose after it) reports nothing', held.errors.length === 0, held);
     // the page half: analyseNow shows the failure the way a failed start does
     const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
-    const body = ['tr', 'setMeta', 'engine2Unavailable', 'analyseNow'].map(n => declSrc(aj, n)).join('\n') + '\nconst esc = String;';
+    const body = "let playing = '';\n" + ['tr', 'setMeta', 'engine2Unavailable', 'analyseNow'].map(n => declSrc(aj, n)).join('\n') + '\nconst esc = String;';
     const els = {}, $ = (id) => (els[id] = els[id] || {id, textContent: '', innerHTML: '', dataset: {}, classList: {toggle() {}}});
     const st = [];
     const fake = (msg) => ({startInfinite: (fen, turn, onUpdate, o) => { Promise.resolve().then(() => o.onError?.(new Error(msg))); return {stop: () => Promise.resolve()}; }});
@@ -2145,10 +2145,10 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const pj = panelSource();
     ok('SIMP-VARIANT: the panel still auto-applies a stated variant and has its own Variant select and Detect button',
        /id="qs_variant"/.test(ph) && /id="qs_variant_detect"/.test(ph) && /\n    (if \(!unread\) )?maybe_autodetect_variant\(\);/.test(pj)
-       && /on_settled_change\(elem, \(\) => apply_detected_variant\(elem\.value\)\);/.test(pj));
+       && /on_settled_change\(elem, \(\) => \{ .*apply_detected_variant\(elem\.value\); \}\);/.test(pj));
     ok('SIMP-VARIANT: the settings page has no Variant row, reads the stored variant for Playstyle, and still resets a Fairy-only one on an engine change (never while populating)',
        !/variant_select"/.test(gh) && !/variant_select/.test(gj) && /\['chess', 'fischerandom'\]\.includes\(stored_variant\(\)\);/.test(gj)
-       && /if \(!this\.populating && !\['fairy-stockfish-14-nnue', 'fairy-native'\]\.includes\(engine_select\.getValue\(\)\)\n\s+&& !\['chess', 'fischerandom'\]\.includes\(stored_variant\(\)\)\) \{\n\s+MephistoConfig\.set\('variant', JSON\.stringify\('chess'\)\);/.test(gj));
+       && /if \(!this\.populating && variant !== had\) MephistoConfig\.set\('variant', JSON\.stringify\(variant\)\);/.test(gj));
 }
 // ---- audit 3.1.332 GENERAL-1: a tablebase download / puzzle import survives a re-init of the General page ----
 (async () => {

@@ -189,7 +189,7 @@ function answerPositionPoll() {
     }
     try {
         sendToPanel({ dom: res, orient, mine: playerColor(), clocks: scrapeClocks(), fenresponse: true,
-                      puzzlePage: isPuzzlePage(), fourPCPage: is4PC(),
+                      puzzlePage: isPuzzlePage(), fourPCPage: is4PC(), trapDoorPage: site ? isTrapDoor() : null,
                       oppRating: config?.engine === 'maia2' ? opponentRating() : null });
     } catch (e) { /* orphaned content script */ }
 }
@@ -2371,6 +2371,11 @@ function isChesscomVariants() {
     return site === 'chesscom' && /\/variants\//.test(location.pathname);
 }
 
+// Trap Door Chess (/variants/trap-door): the same 8x8 board and move list as the other variants
+function isTrapDoor() {
+    return site === 'chesscom' && /^\/variants\/trap-door(\/|$)/.test(location.pathname);
+}
+
 function detectVariant() {
     if (site === 'lichess') return detectLichessVariant();
     if (site === 'chesscom') return detectChesscomVariant();
@@ -2412,6 +2417,7 @@ function detectChesscomVariant() {
         'chaturanga': 'chaturanga', 'standard': 'chess',
         // Setup Chess buys its back rank, then plays ordinary chess (read geometrically: CC_GEOMETRIC_VARIANTS)
         'setup-chess': 'chess',
+        'trap-door': 'trapdoor',
     };
     // compared without dashes ('kingofthehill', 'chess-960'); own keys only, never Object.prototype's
     const bare = (x) => x.replace(/-/g, '');
@@ -2567,6 +2573,31 @@ function variantsReplay(moves) {
     return variantsReplayMemo.chess;
 }
 
+// Trap Door on the analysis board: the FEN of what is shown when the list cannot give it (a sideline, whose
+// moves sit in the list in brackets, or a start of your own). The move number decides when the ring drops, so
+// without the page's "19.B" there is no position. En passant is not on the page. '' = the list is right.
+const TRAPDOOR_LIST_WAIT_MS = 400;   // the list repaints before the board: a mismatch must stand this long
+let trapDoorMismatch = {key: null, since: 0};
+function trapDoorShownFen(moves) {
+    const listed = variantsReplay(moves), geo = variantsGeometry(), board = geo && variantsBoard(geo);
+    if (!board) return undefined;   // mid-slide
+    const placement = variantsPlacement(board);
+    if (listed?.fen().split(' ')[0] === placement) return '';
+    const now = Date.now(), key = `${placement}|${moves.length}`;
+    if (trapDoorMismatch.key !== key) trapDoorMismatch = {key, since: now};
+    if (now - trapDoorMismatch.since < TRAPDOOR_LIST_WAIT_MS) {
+        schedulePush();
+        return undefined;
+    }
+    const m = /^(\d+)\s*\.\s*([WB])/i.exec((document.querySelector('.moves-curr-nr')?.textContent || '').trim());
+    if (!m) return undefined;
+    const black = m[2].toUpperCase() === 'B';
+    const home = (sq, pc) => board[sq] === pc;
+    const rights = [['K', 'e1', 'K', 'h1', 'R'], ['Q', 'e1', 'K', 'a1', 'R'], ['k', 'e8', 'k', 'h8', 'r'], ['q', 'e8', 'k', 'a8', 'r']]
+        .filter(([, ks, k, rs, r]) => home(ks, k) && home(rs, r)).map(([flag]) => flag).join('');
+    return `${placement} ${black ? 'w' : 'b'} ${rights || '-'} - 0 ${parseInt(m[1], 10) + (black ? 1 : 0)}`;
+}
+
 // Mismatch guard: by the time a move comes back the board may have moved on (a reply, a takeback, a
 // torn read), and a correct answer to a stale board plays like a blunder. One extra scrape, compared
 // on the same key the push used; an unreadable scrape ('no') counts as a mismatch.
@@ -2691,7 +2722,15 @@ function scrapePosition() {
                 || (site !== 'lichess' && seen960Start) || DEFAULT_POSITION;
             res = startPos + '&*****';
         }
-        const moves = getMoveRecords();
+        let moves = getMoveRecords();
+        if (isTrapDoor() && /\/analysis(\/|$)/.test(location.pathname)) {
+            // the analysis board keeps the whole list while you step back: read up to the shown move
+            const at = variantsPliesShown();
+            if (at != null) moves = moves.slice(0, at);
+            const geoFen = trapDoorShownFen(moves);
+            if (geoFen == null) return 'no';
+            if (geoFen) return '***ccgeo***' + geoFen;
+        }
         if (moves?.length) res += scrapePositionFen(moves);
     }
 

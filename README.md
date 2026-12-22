@@ -117,6 +117,7 @@ the one exception, and it is opt-in.
 | **Maia** | Plays like a person of the rating you set in **Play like** (600-2600, changed live; Maia-3, a transformer conditioned on the rating). **Use opponent's rating** switches to Maia-2, which also takes the opponent's rating (read off the page on Lichess, or typed in), so a 1200 facing a 2000 plays differently from a 1200 facing a 1200. A saved Maia-1 or Maia-2 pick moves across at its rating. Maia-1's per-band nets are still in the Analysis page's **Compare nets**. |
 | **Elite Leela** | A Leela net trained on the **Lichess Elite Database** (human games at 2200+). One forward pass: policy for the move, its own WDL head for the score. |
 | **Tetrarch (4-player)** | Four-player chess only; see [four-player chess](#four-player-chess). One-time install. |
+| **Trap Door engine (local)** | Your own engine for Trap Door Chess only; see [Trap Door Chess](#trap-door-chess). |
 | **Remote / native** | A real engine binary outside the browser; see [full-power engines](#full-power-native-engines-optional). |
 | **Rodent IV (native)** | A character engine with 36 personalities (Tal, Petrosian, Pawnsacker...) picked in Settings. Build once with `native-host/build-rodent.sh`, then run the installer. |
 | **Stockfish 18 / 17.1 (online)** | Server-side Stockfish over HTTPS for a machine that cannot run one locally. **The position leaves your machine on every move** (one line only), so a local engine is faster and private. |
@@ -458,7 +459,7 @@ and an **engine health dot** shows whether a native host answered.
 
 | Site | Analysis | Autoplay | Premove | Puzzles | Online | Variants |
 |---|:---:|:---:|:---:|:---:|:---:|---|
-| **Chess.com** | ✅ | ✅ incl. Play Bots | ✅ | ✅ Rated · Rush · Learning + page-read solutions | ✅ | 3-Check, KotH, Crazyhouse, Antichess, Atomic, Horde, Racing Kings, **Minihouse, Seirawan, Chaturanga** + Chess960, **4-player** |
+| **Chess.com** | ✅ | ✅ incl. Play Bots | ✅ | ✅ Rated · Rush · Learning + page-read solutions | ✅ | 3-Check, KotH, Crazyhouse, Antichess, Atomic, Horde, Racing Kings, **Minihouse, Seirawan, Chaturanga** + Chess960, **4-player**, **Trap Door** (own engine needed) |
 | **Lichess** | ✅ | ✅ incl. AI & From Position | ✅ | ✅ Training · Storm · Racer · Streak | ✅ live & correspondence | All Lichess variants + Chess960 |
 | **TakeTakeTake** | ✅ | ✅ bot games | ✅ | - | ✅ Lichess-backed | - |
 | **BlitzTactics** | ✅ | ✅ | - | ✅ puzzle streams | - | - |
@@ -592,6 +593,32 @@ installs numpy into MSYS2's Python, not that one.
 > misbehaves, [please open an issue](https://github.com/IchNukeDichWeg/Mephisto/issues/new/choose) - see
 > [Contributing](#contributing) for the four stages worth reporting. **WSL** works today, since it's the Linux path.
 </details>
+
+---
+
+## Trap Door Chess
+
+Chess.com's **Trap Door Chess** starts as standard chess. After Black's move 12 the outer ring of the board drops, with
+every piece on it. A king that falls loses. Play goes on on the 36 squares in the middle.
+
+On the Analysis page, pick **Trap Door** as the variant. The board tints the ring that will fall and counts the moves
+until it does. You can analyse games and run engine matches. **Play against the engine** lets you play a game yourself,
+in this variant and in the others.
+
+No engine for it is bundled, and Stockfish and Fairy-Stockfish do not know the variant. You need a UCI engine that lists
+`trapdoor` under its `UCI_Variant` option. On macOS and Linux, register it with the native-host installer. Leave out
+`--trapdoor-net` if the engine has no network file:
+
+```bash
+native-host/install-native.sh --ext-id YOUR_EXTENSION_ID --trapdoor /path/to/engine --trapdoor-net /path/to/network.nnue
+```
+
+In the panel, the engine is **Trap Door engine (local)**. On a Trap Door page of chess.com (`/variants/trap-door`) the panel
+switches to it by itself, and back to your engine when you leave; without an installed engine it shows `MPH-E01` there. Its
+board tints the ring and counts down, and Help Mode, Autoplay and the eval bar work as in the other variants. On chess.com's analysis board it follows
+the move you step to. In a sideline it reads the position off the pieces, so it does not see an en passant there.
+
+You see several lines only if the engine supports `MultiPV`.
 
 ---
 

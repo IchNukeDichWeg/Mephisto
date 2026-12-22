@@ -3390,7 +3390,7 @@ function updateEngineOptions() {
     // greyed out and Analyse failed to start it. Write only when the stored one has become unavailable.
     const stored = String(cfg('rv_engine'));
     const shown = sel.value || stored;   // the select starts empty
-    sel.innerHTML = ENGINES.map(e => {
+    sel.innerHTML = ENGINES.filter(e => !e.only).map(e => {
         // only a host that ANSWERED "not here": a slow start is no verdict, and greying it out here
         // overwrote the saved engine below
         const missing = e.kind === 'native' && nativeAvailable?.[e.id] === false;
@@ -4015,7 +4015,7 @@ function wireEngineSelect() {
 
 // which native engine hosts answer; the engine select is drawn again once they all have
 function probeNativeHosts() {
-    const ids = ENGINES.filter(e => e.kind === 'native').map(e => e.id);
+    const ids = ENGINES.filter(e => e.kind === 'native' && !e.only).map(e => e.id);
     // asked again while any host has not answered yet: a slow first start is not remembered as missing
     if (!nativeAvailable || ids.some(id => typeof nativeAvailable[id] !== 'boolean')) {
         Promise.all(ids.map(id => nativeHostAvailable(id))).then(oks => {

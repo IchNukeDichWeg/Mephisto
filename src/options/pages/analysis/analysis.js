@@ -62,6 +62,9 @@ let positions = [];      // the current line: [{fen, turn, san, uci, ...node}], 
 let cursor = 0;
 let treeRoot = null;     // the start node; every node is {fen, turn, san, uci, parent, children[]}
 let treeNode = null;     // the node on screen == positions[cursor]
+// 'w' or 'b' while the user plays that side against the engine, '' for analysis. Never stored: a page
+// that opened in the middle of a game nobody remembers would look like a page without an engine.
+let playing = '';
 let nodeSeq = 0;         // ids for the move-list markup
 
 // Which rules the board plays by; every Chess() is built through newChess so the variant reaches all
@@ -72,10 +75,13 @@ const AN_VARIANTS = [
     ['crazyhouse', 'Crazyhouse', 'panel.crazyhouse'], ['3check', 'Three-check', 'panel.three_check'],
     ['kingofthehill', 'King of the Hill', 'panel.king_of_the_hill'], ['antichess', 'Antichess', 'panel.antichess'],
     ['atomic', 'Atomic', 'panel.atomic'], ['horde', 'Horde', 'panel.horde'], ['racingkings', 'Racing Kings', 'panel.racing_kings'],
+    ['trapdoor', 'Trap Door', 'an.trap_door'],
 ];
 // the variants only Fairy-Stockfish can analyse; chess + 960 run on any mainline SF (UCI_Chess960)
 const FAIRY_ONLY = ['crazyhouse', '3check', 'kingofthehill', 'antichess', 'atomic', 'horde', 'racingkings'];
 const FAIRY_ENGINE = 'fairy-stockfish-14-nnue';
+// Trap Door Chess has rules of its own (lib/trapdoor.js) and an engine of its own, which plays nothing else
+const TRAPDOOR_ENGINE = 'trapdoor-native';
 function anVariant() { return String(cfg('an_variant') || 'chess'); }
 const variantName = (id) => {
     const v = AN_VARIANTS.find(x => x[0] === id);
@@ -110,7 +116,9 @@ function liftHoldings(fen) {
                        b: (held[1].match(/[a-z]/g) || []).join('')},
             promoted, fen: fen.replace(/\[[a-zA-Z]*\]/, '')};
 }
-function newChess(fen, v = anVariant()) { return fen === undefined ? new Chess(v) : new Chess(v, fen); }
+function newChess(fen, v = anVariant()) {
+    return fen === undefined ? new Chess(v) : new Chess(v, fen);
+}
 
 // crazyhouse only: pockets and promoted squares live on the node (a captured PROMOTED piece is
 // pocketed as a pawn). `??` for promoted: '' after capturing the last one is a value.
@@ -208,6 +216,7 @@ class AnalysisPage extends SettingsPage {
         }));
         $('an_game_select')?.addEventListener('change', picked(() => applyGame()));
         $('an_variant_select')?.addEventListener('change', picked(() => onVariantChange()));
+        $('an_play_select')?.addEventListener('change', (e) => setPlaying(e.target.value));
         $('an_engine2_select')?.addEventListener('change', picked(() => {
             const refused = refuseFairyOnly('an_engine2', '');
             reloadEngine2();
@@ -352,6 +361,7 @@ function onKey(e) {
 }
 
 function topEngineUci() {
+    if (playing) return '';   // the hidden rows are the position before
     return $('an_engine_lines')?.querySelector('.an-lrow[data-uci]')?.dataset.uci || '';
 }
 
@@ -454,6 +464,7 @@ const PGN_VARIANTS = {
     'atomic': 'atomic', 'horde': 'horde', 'racing kings': 'racingkings', 'racingkings': 'racingkings',
     // the panel's own Copy PGN writes its config ids; lichess's custom-start games are standard
     'chess': 'chess', '3check': '3check', 'from position': 'chess',
+    'trap door': 'trapdoor', 'trapdoor': 'trapdoor', 'trap door chess': 'trapdoor',
 };
 
 // The [Variant] tag of the game that LOADS, the first in the text: searched for in the whole text, a tag on
@@ -483,6 +494,14 @@ function onVariantChange(quiet) {
             if (!quiet) notes.push(tr('an.switched_to_fairy', 'Engine switched to Fairy-Stockfish: only it plays {variant}.', {variant: variantName(v)}));
         }
         if (cfg('an_engine2') && cfg('an_engine2') !== FAIRY_ENGINE) setPick('an_engine2', '');
+    } else {
+        // Trap Door and its engine come and go together
+        const td = v === 'trapdoor', wrong = (id) => !!id && (id === TRAPDOOR_ENGINE) !== td;
+        if (wrong(cfg('an_engine'))) {
+            setPick('an_engine', td ? TRAPDOOR_ENGINE : CFG.an_engine);
+            if (!quiet) notes.push(tr('an.switched_engine', 'Engine switched to {engine} for {variant}.', {engine: engineLabel(cfg('an_engine')), variant: variantName(v)}));
+        }
+        if (wrong(cfg('an_engine2'))) setPick('an_engine2', '');
     }
     // the Chess960 swap note even on a quiet change: the Engine select still shows the native engine
     for (const k of ['an_engine', 'an_engine2']) {
@@ -507,6 +526,11 @@ function onVariantChange(quiet) {
 // `fallback` and the note returned; '' when the pick stands.
 function refuseFairyOnly(key, fallback) {
     const v = anVariant(), id = cfg(key);
+    if (id && (id === TRAPDOOR_ENGINE) !== (v === 'trapdoor')) {
+        setPick(key, !fallback ? '' : v === 'trapdoor' ? TRAPDOOR_ENGINE : FAIRY_ONLY.includes(v) ? fallback : CFG.an_engine);
+        return tr('an.trapdoor_pick', 'Trap Door Chess and its engine go together: {engine} does not play {variant}.',
+            {variant: variantName(v), engine: engineLabel(id)});
+    }
     if (!id || id === FAIRY_ENGINE || !FAIRY_ONLY.includes(v)) return '';
     setPick(key, fallback);
     // "(WASM)": the native Fairy host is refused here too
@@ -620,7 +644,7 @@ function checkStartPos(c, placement, v = anVariant()) {
         }
         if (/[Pp]/.test(ranks[0] + ranks[7])) throw new Error(tr('an.err_pawn_rank', 'A pawn cannot stand on the first or last rank.'));
     }
-    if (v !== 'antichess' && v !== 'atomic' && c._isKingAttacked(c.turn() === 'w' ? 'b' : 'w')) {
+    if (v !== 'antichess' && v !== 'atomic' && !c.fallen?.() && c._isKingAttacked(c.turn() === 'w' ? 'b' : 'w')) {
         // the large board says this key after "Not a Xiangqi FEN:", so it is lower-case; here it opens the line
         const why = tr('an.err_king_en_prise', 'the side not to move is in check, so this position cannot happen -- check whose turn it is');
         throw new Error(why.charAt(0).toUpperCase() + why.slice(1));
@@ -853,7 +877,7 @@ function engineOpts() {
         // both transports stream through startInfinite; these are only the analyse() fallback
         limitKind: 'depth',
         limitValue: 22,
-        multipv: Math.max(1, +cfg('an_lines')),
+        multipv: playing ? 1 : Math.max(1, +cfg('an_lines')),   // more lines cost an opponent strength
         threads: Math.max(1, +cfg('an_threads')),
         hash: Math.max(16, +cfg('an_hash')),
     };
@@ -1024,6 +1048,7 @@ function teardown() {
     if (human) { try { human.dispose?.(); } catch (e) { /* */ } human = null; humanKey = null; }
     boardResizeObs?.disconnect();
     boardResizeObs = null;
+    playing = '';
 }
 
 // Returns a promise: the next search must not start until this one has really finished, or its
@@ -1076,6 +1101,7 @@ async function analyseNow(gen) {
     const at = cursor;
     const pos = positions[at];
     if (!pos) return;
+    if (playing && !engineToMove(pos)) return stopSearch();
     setMeta($('an_engine_meta'), tr('an.thinking', 'thinking…'));
     // a column whose engine failed stops claiming a search (col: 'engine' | 'engine2')
     const notRunning = (col) => {
@@ -1094,6 +1120,7 @@ async function analyseNow(gen) {
     if (!e) return;                      // the page was left while it loaded; it has been disposed
     // the POSITION, not just the index: the same cursor can mean a different board a moment later
     if (cursor !== at || positions[at]?.fen !== pos.fen) return;
+    if (playing) return engineReplies(e, pos);
     const secs = +cfg('an_time');
     // depth mode caps the go command itself; the meta reports the depth actually searched
     const wantDepth = String(cfg('an_limit_kind')) === 'depth'
@@ -1158,6 +1185,66 @@ async function analyseNow(gen) {
         .catch((err) => { if (gen === pageGen && cursor === at) humanUnavailable(pos, err); });
     renderBands(pos);
     renderBook();
+}
+
+// PLAYING AGAINST THE ENGINE: it searches on its own turn only and its best move is played on the board,
+// so nothing here gives the user a hint (the columns, the bar and the arrows are hidden, `an-playing`).
+// Stepping back and moving there starts a new variation, which is how a move is taken back.
+function setPlaying(side) {
+    playing = side === 'w' || side === 'b' ? side : '';
+    if ($('an_play_select')) $('an_play_select').value = playing;
+    $('an-board')?.classList.toggle('an-playing', !!playing);
+    if (playing) { flipped = playing === 'b'; buildBoard(); }
+    else status(tr('an.idle', 'Set up a position, or just start playing on the board.'));
+    reloadEngine();   // one line while playing, and go(cursor) lets the engine move if it is its turn
+}
+
+// How the game on the board has ended by here, or null: the line is replayed, because a repetition is
+// not in the position. Other variants say what the position itself shows, then count the same position by
+// everything it consists of (pockets and checks are not in the FEN). Crazyhouse has no 50-move rule.
+function playedOutcome(pos) {
+    if (MATCH_VARIANTS.includes(anVariant())) {
+        const c = newChess(positions[0].fen);
+        for (const p of positions.slice(1, positions.indexOf(pos) + 1)) c.move(p.san);
+        return matchOutcome(c, 0);
+    }
+    const over = gameOverAt(pos);
+    if (over) return {result: over.cp === 0 ? '1/2-1/2' : over.cp > 0 ? '1-0' : '0-1', reason: over.word};
+    const same = (p) => JSON.stringify([p.fen.split(' ').slice(0, 4), p.holdings, p.promoted, p.checksLeft]);
+    if (positions.slice(0, positions.indexOf(pos) + 1).filter(p => same(p) === same(pos)).length > 2) return {result: '1/2-1/2', reason: 'threefold repetition'};
+    if (anVariant() !== 'crazyhouse' && +pos.fen.split(' ')[4] >= 100) return {result: '1/2-1/2', reason: '50-move rule'};
+    return null;
+}
+
+// False when the user is to move, the game is over, or an answer is already on the board (stepping through).
+function engineToMove(pos) {
+    const end = playedOutcome(pos);
+    if (end) status(`${end.result}  ${matchReasonText(end)}`);
+    else if (pos.turn === playing) status(tr('an.play_yours', 'Your move.'));
+    else if (pos.children.length) status(tr('an.play_stepping', 'Go to one of your own moves to play on from there.'));
+    else return true;
+    return false;
+}
+
+const PLAY_DEFAULT_S = 2;   // per move, when the search time is the infinite notch
+function engineReplies(e, pos) {
+    status(tr('an.play_thinking', '{engine} is thinking…', {engine: engineLabel(engineFor(cfg('an_engine')))}));
+    const depth = String(cfg('an_limit_kind')) === 'depth', secs = +cfg('an_time');
+    e.opts.limitKind = depth ? 'depth' : 'time';
+    e.opts.limitValue = depth ? Math.max(1, Math.min(AN_DEPTH_MAX, +cfg('an_depth') || CFG.an_depth))
+        : 1000 * (secs > 0 && secs < AN_INFINITE ? secs : PLAY_DEFAULT_S);
+    let stopped = false;
+    const run = e.analyse(engineFen(pos), pos.turn);
+    const search = {stop: () => { stopped = true; e.stopSearch(); return run.then(() => {}, () => {}); }};
+    liveSearch = search;
+    run.then((res) => {
+        if (stopped) return;
+        liveSearch = null;
+        const uci = (res.lines || []).map(l => l.pv?.[0]).find(u => legalHere(pos.fen, u));
+        if (!playing || positions[cursor] !== pos) return;
+        if (uci) playUci(uci, true);
+        else status(tr('an.play_no_move', '{engine} gave no move.', {engine: engineLabel(engineFor(cfg('an_engine')))}), 'err');
+    }, (err) => { if (!stopped && positions[cursor] === pos) status(String(err.message || err), 'err'); });
 }
 
 // A column's meta line. `state` ('search' | 'done' | '') is what the budget timer reads: the words
@@ -1318,16 +1405,18 @@ function renderCmp(pos, cols) {
 }
 
 // An engine line's first move, which in crazyhouse can be a drop (N@f3).
-function playUci(uci) {
+function playUci(uci, byEngine) {
     const drop = /^([pnbrq])@([a-h][1-8])/i.exec(uci);
-    return drop ? playMove(null, drop[2], null, drop[1]) : playMove(uci.slice(0, 2), uci.slice(2, 4), uci[4]);
+    return drop ? playMove(null, drop[2], null, drop[1], byEngine) : playMove(uci.slice(0, 2), uci.slice(2, 4), uci[4], null, byEngine);
 }
 
 // A move on the board BRANCHES: an existing child is followed, anything else becomes a new
 // variation. `drop` is a crazyhouse pocket piece, played by SAN (this chess.js's only drop syntax).
-function playMove(from, to, promotion, drop) {
+// `byEngine`: true for the engine's own move; in a game against it nobody else moves its side.
+function playMove(from, to, promotion, drop, byEngine) {
     const pos = positions[cursor];
     if (!pos || match?.running) return false;
+    if (playing && byEngine !== true && pos.turn !== playing) return false;
     let mv, fenAfter, turnAfter;
     try {
         const c = newChess(pos.fen);
@@ -1363,11 +1452,9 @@ function playMove(from, to, promotion, drop) {
 function panelPromotes(from, to) {
     try {
         const c = newChess(positions[cursor].fen);
-        const piece = c.get(from);
-        if (!piece || piece.type !== 'p') return null;
-        // the board asks before it tries the move: a7 to an empty b8 opened the picker for a move that cannot be
-        if (!legalTargets(from).includes(to)) return null;
-        return (piece.color === 'w' && to[1] === '8') || (piece.color === 'b' && to[1] === '1') ? piece.color : null;
+        // The board asks before it tries the move: a7 to an empty b8 opened the picker for a move that cannot be.
+        // The rules say which move promotes: in Trap Door the last rank is the seventh once the ring is gone.
+        return c.moves({square: from, verbose: true}).find(m => m.to === to && m.piece === 'p' && m.promotion)?.color ?? null;
     } catch (e) { return null; }
 }
 
@@ -1491,19 +1578,35 @@ function buildBoard() {
     });
 }
 
+// Trap Door: the ring that will fall is tinted, and dark once it has; the line above the board counts down.
+function renderRing(fen) {
+    const ring = $('an_ring'), line = $('an_trap');
+    if (!ring && !line) return;
+    let c = null;
+    if (anVariant() === 'trapdoor') { try { c = newChess(fen); } catch (e) { /* no countdown for an unreadable fen */ } }
+    ring?.classList.toggle('hidden', !c);
+    ring?.classList.toggle('an-ring-gone', !!c?.dropped);
+    if (line) {
+        line.textContent = !c ? '' : c.dropped ? tr('an.trap_gone', 'The outer ring has dropped.')
+            : tr('an.trap_countdown', 'The outer ring drops after Black\'s move 12. Moves left: White {w}, Black {b}.',
+                 {w: Math.floor(c.countdown / 2), b: Math.ceil(c.countdown / 2)});
+    }
+}
+
 function render() {
     // not under shogi/xiangqi (late callers would redraw the hidden board); mid-match only the
     // match's own position is drawn
     if (largeGame()) return;
     if (match?.running) {
         if (!board) buildBoard();
-        if (match.fen) board?.position(match.fen);
+        if (match.fen) { board?.position(match.fen); renderRing(match.fen); }
         return;
     }
     const pos = positions[cursor];
     if (!pos) return;
     if (!board) buildBoard();
     board?.position(pos.fen);
+    renderRing(pos.fen);
     renderExtras(pos);
     const ev = evalCache.get(pos.fen);
     const hum = humanCache.get(humanCacheKey(pos.fen));
@@ -1525,7 +1628,7 @@ function render() {
 // WHERE "NO MOVES" MEANS MATE OR DRAW (crazyhouse once no drop helps either); each variant's own end,
 // which chess.js does not know, comes first. Atomic asks kingCanExplode() too: chess.js leaves out the
 // capture beside the enemy king that answers any check. Any other finished search is "game over".
-const GAME_OVER_BY_RULES = ['chess', 'fischerandom', '3check', 'kingofthehill', 'racingkings', 'horde', 'crazyhouse'];
+const GAME_OVER_BY_RULES = ['chess', 'fischerandom', '3check', 'kingofthehill', 'racingkings', 'horde', 'crazyhouse', 'trapdoor'];
 const HILL = ['d4', 'd5', 'e4', 'e5'];
 const ALL_SQUARES = [...'abcdefgh'].flatMap(f => [1, 2, 3, 4, 5, 6, 7, 8].map(r => f + r));
 // A variant's own end: 1 the side to move has won, -1 lost, 0 drawn, null not over by that rule.
@@ -1533,6 +1636,7 @@ function variantEnd(c, pos, v) {
     const t = pos.turn, them = t === 'w' ? 'b' : 'w';
     const men = () => c.board().flat().filter(Boolean);
     const king = (color) => men().find(m => m.type === 'k' && m.color === color)?.square;
+    if (v === 'trapdoor') return {'': null, both: 0, [t]: -1, [them]: 1}[c.fallen()];
     if (v === 'kingofthehill') return HILL.includes(king(them)) ? -1 : null;
     if (v === '3check') return pos.checksLeft?.[them] === 0 ? -1 : null;
     if (v === 'atomic') return king(t) ? null : -1;
@@ -2492,8 +2596,8 @@ function scrollListTo(cell) {
 // ENGINE VS ENGINE on this board, colours alternating. The page's own analysis stands down meanwhile
 // (go/playMove/analyseNow check `match`): it would compete for the players' cores. Each side has its
 // own client id or port, so the same engine against itself is two engines with two hash tables.
-// Standard chess and Chess960 only: chess.js knows no variant's own ending.
-const MATCH_VARIANTS = ['chess', 'fischerandom'];
+// Standard chess, Chess960 and Trap Door only: chess.js knows no other variant's own ending.
+const MATCH_VARIANTS = ['chess', 'fischerandom', 'trapdoor'];
 // a game still going after 200 moves is adjudicated a draw
 const MATCH_MAX_PLIES = 400;
 const MATCH_HASH = 32;       // MB per side: two engines, and a depth/ms budget that never fills more
@@ -2505,8 +2609,11 @@ function matchRefusal(a, b, variant, engines) {
     const kind = (id) => engines.find(e => e.id === id)?.kind;
     if (!kind(a) || !kind(b)) return tr('an.match_pick', 'Pick an engine for both sides.');
     if (!MATCH_VARIANTS.includes(variant)) {
-        return tr('an.match_variant', 'A match needs to know when a game is over, and this page can only tell that for standard chess and Chess960.');
+        return tr('an.match_variant', 'A match needs to know when a game is over, and this page can only tell that for standard chess, Chess960 and Trap Door.');
     }
+    const only = (id) => engines.find(e => e.id === id)?.only;
+    if ([a, b].some(id => variant === 'trapdoor' ? only(id) !== variant : only(id)))
+        return tr('an.match_trapdoor', 'A Trap Door match needs the Trap Door engine on both sides, and that engine plays nothing else.');
     if (variant === 'fischerandom' && (kind(a) === 'native' || kind(b) === 'native'))
         return tr('an.match_960_native', 'The native hosts are set up for standard chess only; use WASM engines for Chess960.');
     return null;
@@ -2515,6 +2622,9 @@ function matchRefusal(a, b, variant, engines) {
 // How the game stands after `plies` moves, or null. Checkmate first: a mate on the hundredth quiet
 // ply is not a fifty-move draw.
 function matchOutcome(c, plies) {
+    // Trap Door: a king that fell decides first, before the mate it may have given
+    const fell = c.fallen?.();
+    if (fell) return {result: fell === 'both' ? '1/2-1/2' : fell === 'w' ? '0-1' : '1-0', reason: fell === 'both' ? 'both kings fell' : 'the king fell'};
     if (c.isCheckmate()) return {result: c.turn() === 'w' ? '0-1' : '1-0', reason: 'checkmate'};
     if (c.isStalemate()) return {result: '1/2-1/2', reason: 'stalemate'};
     if (c.isInsufficientMaterial()) return {result: '1/2-1/2', reason: 'insufficient material'};
@@ -2558,7 +2668,7 @@ function matchPgn(g, names, event, variant, standardFen) {
                   ['White', names[g.white]], ['Black', names[g.white === 'A' ? 'B' : 'A']], ['Result', g.result]];
     // ALWAYS tagged: an untagged game loads under whatever variant the page shows by then, so a
     // standard game Loaded after a switch to atomic or antichess failed as an illegal move
-    tags.push(['Variant', variant === 'fischerandom' ? 'Chess960' : 'Standard']);
+    tags.push(['Variant', {fischerandom: 'Chess960', trapdoor: 'Trap Door'}[variant] || 'Standard']);
     if (g.startFen !== standardFen) tags.push(['SetUp', '1'], ['FEN', g.startFen]);
     const [, side, , , , full] = g.startFen.split(' ');
     let num = +full || 1, white = side !== 'b';
@@ -2581,6 +2691,7 @@ const MATCH_REASONS = {
     'insufficient material': ['an.mr_material', 'insufficient material'],
     'threefold repetition': ['an.mr_threefold', 'threefold repetition'], '50-move rule': ['an.mr_fifty', '50-move rule'],
     'stopped': ['an.mr_stopped', 'stopped'],
+    'the king fell': ['an.mr_king_fell', 'the king fell'], 'both kings fell': ['an.mr_kings_fell', 'both kings fell'],
 };
 function matchReasonText(g) {
     if (g.noMove) return tr('an.mr_no_move', '{engine} gave no legal move ({uci})', g.noMove);
@@ -2608,6 +2719,9 @@ function syncMatchUi() {
     }
     const stop = $('an_match_stop');
     if (stop) stop.disabled = !running;
+    // a match shows what its engines say; a game against the engine goes on after it
+    if ($('an_play_select')) $('an_play_select').disabled = running;
+    $('an-board')?.classList.toggle('an-playing', !!playing && !running);
 }
 
 function matchEvent(m) {
@@ -2683,7 +2797,7 @@ async function runMatch() {
     if (valueField) valueField.value = String(value);
     const n = Core.clamp(Math.floor(+$('an_match_games')?.value || 1), 1, 100);
     // the rules are captured once: a variant switched mid-match must not change the games still to come
-    const rules = (fen) => fen === undefined ? new Chess(variant) : new Chess(variant, fen);
+    const rules = (fen) => newChess(fen, variant);
     const standardFen = rules().fen();
     const startFen = $('an_match_from')?.value === 'current' ? (positions[cursor]?.fen || standardFen) : standardFen;
     if (matchOutcome(rules(startFen), 0)) {
@@ -2717,6 +2831,7 @@ async function runMatch() {
             const c = rules(startFen);
             match.fen = startFen;
             board?.position(startFen);
+            renderRing(startFen);
             renderMatch();
             while (!match.stopped) {
                 const end = matchOutcome(c, g.sans.length);
@@ -2736,6 +2851,7 @@ async function runMatch() {
                 g.sans.push(mv.san);
                 match.fen = c.fen();
                 board?.position(match.fen);
+                renderRing(match.fen);
                 renderEval({fen: fenBefore, turn}, res);
                 const cp = res.lines[0].cp;
                 const line = tr('an.match_move', 'Game {game}/{games} - move {move}: {engine} played {san}',

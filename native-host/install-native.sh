@@ -5,7 +5,7 @@
 # full-strength engines (all CPU cores, real RAM). It registers a Chrome native-messaging host so
 # the browser AUTO-LAUNCHES a local Stockfish -- there is NO server to run.
 #
-#   ./install-native.sh --ext-id <EXTENSION_ID> [--stockfish /path] [--fairy /path] [--tetrarch /path] [--no-fairy-nets]
+#   ./install-native.sh --ext-id <EXTENSION_ID> [--stockfish /path] [--fairy /path] [--tetrarch /path] [--trapdoor /path [--trapdoor-net /path]] [--no-fairy-nets]
 #
 # --ext-id : your Mephisto extension ID from chrome://extensions (Developer mode on). An unpacked
 #            extension's id comes from its folder path: a reload keeps it, loading it from another
@@ -21,20 +21,25 @@
 # --tetrarch : path to a Tetrarch checkout, for four-player chess (see the README). Looked for
 #            beside the Mephisto folder (in the same parent folder) if omitted, and skipped if not found.
 #
+# --trapdoor : a UCI engine binary that plays chess.com's Trap Door Chess (it lists `trapdoor` under
+#            its UCI_Variant option), for the panel and the Analysis page. --trapdoor-net: its network file, if it has one.
+#
 # Requires python3 with python-chess for the Stockfish/Fairy hosts:  python3 -m pip install chess
-# (Tetrarch needs neither -- it speaks raw UCI over a pipe.)
+# (Tetrarch and the Trap Door engine need neither -- they speak raw UCI over a pipe.)
 set -euo pipefail
 ORIG_PWD="$PWD"   # where the user stands: their relative --stockfish/--fairy/--tetrarch paths are relative to THIS
 cd "$(dirname "$0")"
 SRC_DIR="$(pwd)"
 
-EXT_ID=""; SF_BIN=""; FAIRY_BIN=""; TETRARCH_DIR=""; FETCH_NETS=1   # set -u: must exist before the flag can skip it
+EXT_ID=""; SF_BIN=""; FAIRY_BIN=""; TETRARCH_DIR=""; TRAP_BIN=""; TRAP_NET=""; FETCH_NETS=1   # set -u: must exist before the flag can skip it
 while [ $# -gt 0 ]; do
   case "$1" in
     --ext-id) EXT_ID="$2"; shift 2 ;;
     --stockfish) SF_BIN="$2"; shift 2 ;;
     --fairy) FAIRY_BIN="$2"; shift 2 ;;
     --tetrarch) TETRARCH_DIR="$2"; shift 2 ;;
+    --trapdoor) TRAP_BIN="$2"; shift 2 ;;
+    --trapdoor-net) TRAP_NET="$2"; shift 2 ;;
     --no-fairy-nets) FETCH_NETS=0; shift ;;
     *) echo "unknown arg: $1"; exit 1 ;;
   esac
@@ -50,6 +55,7 @@ from_orig() {
   esac
 }
 SF_BIN="$(from_orig "$SF_BIN")"; FAIRY_BIN="$(from_orig "$FAIRY_BIN")"; TETRARCH_DIR="$(from_orig "$TETRARCH_DIR")"
+TRAP_BIN="$(from_orig "$TRAP_BIN")"; TRAP_NET="$(from_orig "$TRAP_NET")"
 [ -n "$EXT_ID" ] || { echo "!! --ext-id is required (copy it from chrome://extensions)"; exit 1; }
 
 # a python3 that can import chess (Chrome launches hosts with a minimal PATH -> pin an absolute one)
@@ -275,9 +281,48 @@ else
   echo "-- skipping tetrarch (no uci.py at $TETRARCH_DIR; pass --tetrarch /path -- see the README)"
 fi
 
+# --- a Trap Door Chess engine (optional) ----------------------------------------------------
+# Copied into the runtime dir with its network, for the reason given at RUNTIME_DIR. A run without the
+# flag keeps the copy of an earlier run and refreshes its host, as the auto-detected engines do.
+TRAP_RUN="$RUNTIME_DIR/engines/trapdoor-native.bin"; TRAP_ON=""
+trap_copy() { [ "$1" -ef "$2" ] || { cp "$1" "$2.tmp" && mv -f "$2.tmp" "$2"; }; }   # the copy itself may be the source
+trap_net() {
+  trap_copy "$1" "$RUNTIME_DIR/engines/trapdoor-native.nnue"
+  printf '%s\n' "$RUNTIME_DIR/engines/trapdoor-native.nnue" > "$RUNTIME_DIR/trapdoor-net"
+}
+if [ -n "$TRAP_BIN" ]; then
+  if [ ! -f "$TRAP_BIN" ] || [ ! -x "$TRAP_BIN" ]; then echo "-- skipping trapdoor ($TRAP_BIN is not a program: pass the engine binary)"
+  elif [ -n "$TRAP_NET" ] && [ ! -f "$TRAP_NET" ]; then echo "-- skipping trapdoor (no network file at $TRAP_NET)"
+  else
+    TRAP_ON=1
+    trap_copy "$TRAP_BIN" "$TRAP_RUN"; chmod +x "$TRAP_RUN"
+    printf '%s\n' "$TRAP_RUN" > "$RUNTIME_DIR/trapdoor-path"
+    if [ -n "$TRAP_NET" ]; then trap_net "$TRAP_NET"; else rm -f "$RUNTIME_DIR/trapdoor-net"; fi
+  fi
+elif [ -x "$TRAP_RUN" ]; then
+  TRAP_ON=1   # --trapdoor-net alone gives the engine of an earlier run another network
+  if [ -n "$TRAP_NET" ] && [ -f "$TRAP_NET" ]; then trap_net "$TRAP_NET"
+  elif [ -n "$TRAP_NET" ]; then echo "-- trapdoor keeps its network (no file at $TRAP_NET)"; fi
+elif [ -n "$TRAP_NET" ]; then echo "-- skipping trapdoor (--trapdoor-net needs --trapdoor /path the first time)"; fi
+if [ -n "$TRAP_ON" ]; then
+  TRAP_HOST="$RUNTIME_DIR/trapdoor-host.py"
+  TRAP_PY="$("${PYBIN_ANY:-$PYBIN}" -c 'import sys; print(sys.executable)' 2>/dev/null || true)"
+  [ -n "$TRAP_PY" ] && [ -x "$TRAP_PY" ] || TRAP_PY="${PYBIN_ANY:-$PYBIN}"
+  { shebang "$TRAP_PY"; tail -n +2 "$SRC_DIR/trapdoor-host.py"; } > "$TRAP_HOST.tmp"
+  mv "$TRAP_HOST.tmp" "$TRAP_HOST"; chmod +x "$TRAP_HOST"
+  TRAP_MANIFEST="$(sed -e "s|__HOST_PATH__|$TRAP_HOST|" -e "s|__EXTENSION_ID__|$EXT_ID|" \
+                       "$SRC_DIR/com.trapdoor.host.json.template")"
+  for d in "${DIRS[@]}"; do
+    parent="$(dirname "$d")"; [ -d "$parent" ] || continue; mkdir -p "$d"
+    write_manifest "$d/com.trapdoor.host.json" "$TRAP_MANIFEST"
+  done
+  echo "-> enabled Trap Door Chess"
+  installed=$((installed + 1))
+fi
+
 xattr -cr "$RUNTIME_DIR" 2>/dev/null || true  # strip web-download quarantine (macOS) so Chrome can launch
 
-[ "$installed" -gt 0 ] || { echo "!! nothing enabled -- install stockfish/fairy-stockfish, or pass --stockfish/--fairy/--tetrarch"; exit 1; }
+[ "$installed" -gt 0 ] || { echo "!! nothing enabled -- install stockfish/fairy-stockfish, or pass --stockfish/--fairy/--tetrarch/--trapdoor"; exit 1; }
 if [ -n "$KEPT_ORIGINS" ]; then
   echo "-- also still allowed, registered by an earlier run: $KEPT_ORIGINS"
   echo "   (to drop an id, delete the com.*.host.json files in NativeMessagingHosts and re-run)"

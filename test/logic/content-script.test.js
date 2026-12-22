@@ -221,7 +221,7 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc, panelSource} = require('./harness
         const FAIRY_ENGINES = ['fairy-stockfish-14-nnue', 'fairy-native'];
         const MephistoConfig = {set: (k, v) => { store[k] = v; if (k === 'engine') config.engine = JSON.parse(v); }, get: (k) => store[k] ?? null, applyEngineBudgetRule() {}};
         function panel_reload() { reloads++; } async function preferred_fairy_engine() { return 'fairy-stockfish-14-nnue'; }
-        ${pfn('needs_fairy_engine')} ${declSrc(psrc, 'apply_detected_variant')}`, c);
+        ${['TRAPDOOR_ENGINES', 'FOURPC_ENGINES', 'FOURPC_FALLBACK_ENGINE', 'needs_fairy_engine', 'engine_plays_variant', 'variant_prev_engine', 'stored_engine', 'remember_variant_engine', 'apply_detected_variant'].map(pfn).join('')}`, c);
     vm.runInContext(`var out = []; (async () => { await apply_detected_variant('atomic'); out.push(config.engine); await apply_detected_variant('chess'); out.push(config.engine, JSON.parse(store.variant)); })()`, c);
     setTimeout(() => { const out = vm.runInContext('out', c);
         ok('choosing a variant loads the variant engine, and going back to standard chess restores the engine that was loaded',
@@ -239,7 +239,7 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc, panelSource} = require('./harness
         const seen = [now()];
         vm.runInContext(`var config = {}, PANEL_BOOTED = false; const FAIRY_ENGINES = ['fairy-stockfish-14-nnue', 'fairy-native'];
             async function preferred_fairy_engine() { return 'fairy-stockfish-14-nnue'; }
-            ${pfn('needs_fairy_engine')} ${declSrc(psrc, 'apply_detected_variant')}`, w);
+            ${['TRAPDOOR_ENGINES', 'FOURPC_ENGINES', 'FOURPC_FALLBACK_ENGINE', 'needs_fairy_engine', 'engine_plays_variant', 'variant_prev_engine', 'stored_engine', 'remember_variant_engine', 'apply_detected_variant'].map(pfn).join('')}`, w);
         for (const v of ['atomic', 'chess']) {
             w.config.engine = JSON.parse(C.get('engine'));   // the panel reads its settings again on every rebuild
             await w.apply_detected_variant(v); seen.push(now());
@@ -247,7 +247,7 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc, panelSource} = require('./harness
         ok('leaving the depth-only cloud engine for a variant page puts Search Time back, and returning to it sets Depth again',
            JSON.stringify(seen) === JSON.stringify(['cloud-stockfish-online depth', 'fairy-stockfish-14-nnue time', 'cloud-stockfish-online depth']), seen);
     })().catch(e => ok('the variant budget check ran', false, String(e && e.stack || e)));
-    ok('the Variant select goes through the same path as Detect', /on_settled_change\(elem, \(\) => apply_detected_variant\(elem\.value\)\);/.test(psrc));
+    ok('the Variant select goes through the same path as Detect', /on_settled_change\(elem, \(\) => \{ .*apply_detected_variant\(elem\.value\); \}\);/.test(psrc));
     ok('a drop the page cannot play is said on screen, not only in the console (on our turn: CONTENT3-VIS-1)', /if \(\/\^\[PNBRQ\]@\/i\.test\(best\) && .*\) \{\s*set_idle_reason\(/.test(psrc));
 }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
@@ -1082,7 +1082,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const cut = (from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); return (a < 0 || b < 0) ? '' : s.slice(a, b); };
     const lru = fs.readFileSync(ROOT + '/lib/lru.min.js', 'utf8');
     // the real var-scrape 960 branch, run as one scrape
-    const branch = cut("if (config.variant === 'fischerandom') {", "\n        const moves = getMoveRecords();");
+    const branch = cut("if (config.variant === 'fischerandom') {", "\n        let moves = getMoveRecords();");
     const board = (back) => {
         let out = 'b*****';
         for (const F of 'hgfedcba') for (const r of [8, 7, 2, 1]) {
@@ -1122,7 +1122,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const cut = (from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); return (a < 0 || b < 0) ? '' : s.slice(a, b); };
     const lru = fs.readFileSync(ROOT + '/lib/lru.min.js', 'utf8');
     // the real var-scrape 960 branch, run as one scrape
-    const branch = cut("if (config.variant === 'fischerandom') {", "\n        const moves = getMoveRecords();");
+    const branch = cut("if (config.variant === 'fischerandom') {", "\n        let moves = getMoveRecords();");
     // a chess.com scrape (h-file first) of the start `back`, with an optional [from, to] already moved
     const board = (back, mv) => {
         let out = 'b*****';
@@ -1168,7 +1168,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const cut = (from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); return (a < 0 || b < 0) ? '' : s.slice(a, b); };
     const lru = fs.readFileSync(ROOT + '/lib/lru.min.js', 'utf8');
     // the real var-scrape 960 branch, run as one scrape
-    const branch = cut("if (config.variant === 'fischerandom') {", "\n        const moves = getMoveRecords();");
+    const branch = cut("if (config.variant === 'fischerandom') {", "\n        let moves = getMoveRecords();");
     const board = (back) => {
         let out = 'b*****';
         for (const F of 'hgfedcba') for (const r of [8, 7, 2, 1]) {
@@ -1314,7 +1314,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const cut = (from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); return (a < 0 || b < 0) ? '' : s.slice(a, b); };
     const lru = fs.readFileSync(ROOT + '/lib/lru.min.js', 'utf8');
-    const branch = cut("if (config.variant === 'fischerandom') {", "\n        const moves = getMoveRecords();");
+    const branch = cut("if (config.variant === 'fischerandom') {", "\n        let moves = getMoveRecords();");
     // a chess.com scrape (h-file first) of the start `back`, edited by {square: piece | null}
     const board = (back, edits = {}) => {
         const b = {};
@@ -1379,7 +1379,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const cut = (from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); return (a < 0 || b < 0) ? '' : s.slice(a, b); };
     const lru = fs.readFileSync(ROOT + '/lib/lru.min.js', 'utf8');
-    const branch = cut("if (config.variant === 'fischerandom') {", "\n        const moves = getMoveRecords();");
+    const branch = cut("if (config.variant === 'fischerandom') {", "\n        let moves = getMoveRecords();");
     const board = (back, edits = {}) => {
         const b = {};
         for (let f = 0; f < 8; f++) {

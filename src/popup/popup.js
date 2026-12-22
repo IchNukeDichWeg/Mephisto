@@ -55,7 +55,7 @@ const popup = {
     get tablebase_data() { return tablebase_data; },
     get threat_human_elo() { return threat_human_elo; },
     get turn() { return turn; },
-    arrow_badge_ink, build_moves_book, draw_moves, format_nps, fresh_timing, game_fullmove, hold_idle_reason,
+    arrow_badge_ink, build_moves_book, draw_moves, engine_to_return_to, format_nps, fresh_timing, game_fullmove, hold_idle_reason,
     line_color, line_cp_ours, live_stats, lookup_cooling, native_error_detail, native_host_missing, native_send,
     notate, our_side, push_config, request_clear_hint, request_console_log, request_draw_hint,
     request_remote_configure, resolve_click_tab, send_to_active_tab, set_detection_status, set_idle_reason,
@@ -284,7 +284,7 @@ const NO_CHESS960_ENGINES = [...ONE_PASS_ENGINES];
 // Must match UPDATE_REPO in background-script.js; the ladder asserts they agree.
 const UPDATE_REPO_SLUG = 'IchNukeDichWeg/Mephisto';
 // No UCI_Elo: the cap field is hidden. Maia's strength is its net, Tetrarch speaks 4PC, cloud engines take FEN+depth only.
-const NO_ELO_ENGINES = [...ONE_PASS_ENGINES, 'tetrarch-native', 'cloud-chessapi', 'cloud-stockfish-online'];
+const NO_ELO_ENGINES = [...ONE_PASS_ENGINES, 'tetrarch-native', 'trapdoor-native', 'cloud-chessapi', 'cloud-stockfish-online'];
 // The net that actually answered (blank until the engine says so), shown beside the engine asked for.
 let engine_net_seen = '';
 // The engine as the Engine dropdown names it ("SF 19 Small WASM"), or its stored key when no option matches.
@@ -303,7 +303,7 @@ function update_engine_id() {
 }
 
 // Native-messaging engines; port name == engine value (see NATIVE_HOSTS).
-const NATIVE_ENGINES = ['sf-native', 'fairy-native', 'rodent-native', 'tetrarch-native'];
+const NATIVE_ENGINES = ['sf-native', 'fairy-native', 'rodent-native', 'tetrarch-native', 'trapdoor-native'];
 // Rodent IV `Personality` styles; '---' = engine default. Keep in step with RODENT in general.js (the ladder pins it).
 const RODENT_ENGINES = ['rodent-native'];
 // Cloud Stockfish over HTTPS: the position LEAVES this machine. Remote path; the worker fetches (CLOUD_PROVIDERS).
@@ -314,11 +314,13 @@ const FOURPC_ENGINES = ['tetrarch-native'];
 const FOURPC_FALLBACK_ENGINE = 'stockfish-18-nnue';
 // native engines that ARE full Fairy-Stockfish -> offer the whole variant list, like the WASM Fairy
 const FAIRY_ENGINES = ['fairy-stockfish-14-nnue', 'fairy-native'];
+// Trap Door Chess: an engine of its own, which plays nothing else. Its rules are lib/trapdoor.js.
+const TRAPDOOR_ENGINES = ['trapdoor-native'];
 
 // Variants chess.js can replay. `new Chess(<unknown>)` silently gives the standard start, so the others
 // (Duck, Minihouse, Seirawan, Chaturanga) would be analysed wrong; set_detection_status says so.
 const CHESSJS_VARIANTS = ['chess', 'fischerandom', 'crazyhouse', 'kingofthehill', '3check',
-                          'antichess', 'atomic', 'horde', 'racingkings'];
+                          'antichess', 'atomic', 'horde', 'racingkings', 'trapdoor'];
 
 // UCI_Elo [min, max] from each engine's source (Stockfish ignores out-of-range values).
 const ELO_RANGE = {
@@ -576,6 +578,11 @@ async function initPanel(root, tabId) {
     if (NO_CHESS960_ENGINES.includes(config.engine) && config.variant !== 'chess') {
         config.variant = 'chess';
         MephistoConfig.set('variant', JSON.stringify('chess'));
+    }
+    // Trap Door Chess and its engine go together (the Settings page and a backup can store one alone)
+    if (TRAPDOOR_ENGINES.includes(config.engine) !== (config.variant === 'trapdoor')) {
+        config.variant = TRAPDOOR_ENGINES.includes(config.engine) ? 'trapdoor' : 'chess';
+        MephistoConfig.set('variant', JSON.stringify(config.variant));
     }
     apply_theme();   // Light / Dark / System (set in Appearance)
     watch_system_theme();
@@ -835,6 +842,7 @@ function on_panel_message(response, sender) {
         fen_request_inflight = false;
         sync_puzzle_mode_to_page(response.puzzlePage);
         sync_fourpc_engine_to_page(response.fourPCPage);
+        sync_trapdoor_to_page(response.trapDoorPage, response.fourPCPage);
         clearTimeout(fen_request_timer);
         note_page_clocks(response.clocks);
         // Maia-2: the page's rating wins over the box, not stored (see set_maia2_oppo)
@@ -1438,8 +1446,12 @@ function wire_engine_menu() {
         const eng = elem.value;
         // only Fairy plays fairy variants; mainline Stockfish keeps Chess960 (UCI_Chess960), standard-only engines drop it
         // (NO_CHESS960_ENGINES): left selected under one, Chess960 had its Variant row hidden and no way to change it
-        if (NO_CHESS960_ENGINES.includes(eng)) save_setting('variant', 'chess');
+        own_variant_pick(TRAPDOOR_ENGINES.includes(eng));
+        if (TRAPDOOR_ENGINES.includes(eng)) { remember_variant_engine(); save_setting('variant', 'trapdoor'); }
+        else if (NO_CHESS960_ENGINES.includes(eng) || config.variant === 'trapdoor') save_setting('variant', 'chess');
         else if (!FAIRY_ENGINES.includes(eng) && !['chess', 'fischerandom'].includes(config.variant)) save_setting('variant', 'chess');
+        // your own choice of a standard engine ends what a variant page remembered (4-player pages hand theirs back)
+        if (![...FAIRY_ENGINES, ...TRAPDOOR_ENGINES, ...FOURPC_ENGINES].includes(eng)) MephistoConfig.set('variant_prev_engine', JSON.stringify(''));
         // Picking Tetrarch by hand remembers the engine it replaced, so leaving 4PC goes back to it
         // (not the fallback). Kept across the reload in-page, in storage for the toolbar popup.
         fourpc_follow_load();
@@ -1458,7 +1470,7 @@ function wire_variant_menu() {
     if (!elem) return;
     elem.value = config.variant;
     // a hand-picked variant also moves to a Fairy engine when needed, as Detect does
-    on_settled_change(elem, () => apply_detected_variant(elem.value));
+    on_settled_change(elem, () => { own_variant_pick(elem.value === 'trapdoor'); apply_detected_variant(elem.value); });
 }
 
 // One Maia entry, one rating: "Play like" is Maia-3's live rating; "Use opponent's rating" switches to
@@ -1584,7 +1596,7 @@ function show_engine_rows() {
         if (isMaia || NO_CHESS960_ENGINES.includes(config.engine) || FOURPC_ENGINES.includes(config.engine)) {
             variantRow.style.display = 'none';
         } else {
-            const fairy = FAIRY_ENGINES.includes(config.engine);
+            const fairy = FAIRY_ENGINES.includes(config.engine) || TRAPDOOR_ENGINES.includes(config.engine);
             variantRow.style.display = '';
             PANEL_ROOT.querySelectorAll('#qs_variant option').forEach(o => {
                 o.hidden = !fairy && !['chess', 'fischerandom'].includes(o.value);
@@ -8038,6 +8050,24 @@ function request_clear_eval_bar() {
 function update_turn_badge(fen) {
     const t = (typeof fen === 'string') ? fen.split(' ')[1] : null;
     if (t === 'w' || t === 'b') set_turn_switch(t);
+    paint_trap_ring(fen);
+}
+
+// Trap Door Chess: the ring that will fall is tinted on the panel's board, with the moves left in the line
+// under it; once it has dropped it is dark. Painted with every position the turn switch follows.
+let trap_ring_fen = '';
+function paint_trap_ring(fen = trap_ring_fen) {
+    trap_ring_fen = fen;
+    let c = null;
+    if (config.variant === 'trapdoor' && fen) { try { c = new Chess('trapdoor', fen); } catch (e) { /* unreadable: no ring */ } }
+    const boardEl = PANEL_ROOT.getElementById('board'), line = PANEL_ROOT.getElementById('trap-line');
+    boardEl?.classList.toggle('trap-ring', !!c);
+    boardEl?.classList.toggle('trap-gone', !!c?.dropped);
+    if (!line) return;
+    line.hidden = !c;
+    line.textContent = !c ? '' : c.dropped ? i18n('an.trap_gone', 'The outer ring has dropped.')
+        : i18n('an.trap_countdown', 'The outer ring drops after Black\'s move 12. Moves left: White {w}, Black {b}.',
+               {w: Math.floor(c.countdown / 2), b: Math.ceil(c.countdown / 2)});
 }
 
 function set_turn_switch(turn) {
@@ -8056,6 +8086,7 @@ function set_turn_switch(turn) {
 function repaint_turn_switch() {
     const el = PANEL_ROOT.getElementById('qs_turn_switch');
     if (el) set_turn_switch(el.classList.contains('black') ? 'b' : 'w');
+    paint_trap_ring();
 }
 
 // ask the content script for the page's variant; cb(variant | null, href, stated)
@@ -8091,7 +8122,11 @@ function detect_variant_clicked(btn) {
 
 // Chess960 is not Fairy-only: mainline Stockfish plays it via UCI_Chess960.
 function needs_fairy_engine(v) {
-    return v && v !== 'chess' && v !== 'fischerandom';
+    return v && v !== 'chess' && v !== 'fischerandom' && v !== 'trapdoor';
+}
+function engine_plays_variant(engine, v) {
+    if (v === 'trapdoor' || TRAPDOOR_ENGINES.includes(engine)) return v === 'trapdoor' && TRAPDOOR_ENGINES.includes(engine);
+    return !needs_fairy_engine(v) || FAIRY_ENGINES.includes(engine);
 }
 
 function native_host_available(portName) {
@@ -8127,23 +8162,45 @@ async function preferred_fairy_engine() {
     return (await native_host_available('fairy-native')) ? 'fairy-native' : 'fairy-stockfish-14-nnue';
 }
 
-// Set a detected variant AND switch to Fairy when it needs one, or it was analysed as standard chess.
+// The engine a standard game had before a variant took its own, '' when none is kept.
+function variant_prev_engine() {
+    try { return JSON.parse(MephistoConfig.get('variant_prev_engine')) || ''; } catch (e) { return ''; }   // never set
+}
+// The engine in storage, which another tab may have changed since this panel read it.
+function stored_engine() {
+    try { return JSON.parse(MephistoConfig.get('engine')) || config.engine; } catch (e) { return config.engine; }
+}
+// What the 4-player lane goes back to: never the Trap Door engine, which plays nothing outside its own pages.
+function engine_to_return_to() {
+    if (!TRAPDOOR_ENGINES.includes(config.engine)) return config.engine;
+    const now = stored_engine();
+    return variant_prev_engine() || (TRAPDOOR_ENGINES.includes(now) ? FOURPC_FALLBACK_ENGINE : now);
+}
+// An engine that a variant (or a 4-player page) brought must not replace the one it is standing in for.
+function remember_variant_engine() {
+    if (TRAPDOOR_ENGINES.includes(config.engine) || FOURPC_ENGINES.includes(config.engine)
+        || (FAIRY_ENGINES.includes(config.engine) && variant_prev_engine())) return;
+    MephistoConfig.set('variant_prev_engine', JSON.stringify(config.engine));
+}
+
+// Set a detected variant AND switch to the engine that plays it, or it was analysed as standard chess.
 async function apply_detected_variant(v) {
     MephistoConfig.set('variant', JSON.stringify(v));
-    if (needs_fairy_engine(v) && !FAIRY_ENGINES.includes(config.engine)) {
-        // remember the engine, so the next standard game gets it back
-        MephistoConfig.set('variant_prev_engine', JSON.stringify(config.engine));
-        const fairy = await preferred_fairy_engine();
-        MephistoConfig.set('engine', JSON.stringify(fairy));
-        MephistoConfig.applyEngineBudgetRule(fairy);   // as the Engine menu: a depth-only engine's Depth goes with it
-    } else if (!needs_fairy_engine(v) && FAIRY_ENGINES.includes(config.engine)) {
-        let prev = null;
-        try { prev = JSON.parse(MephistoConfig.get('variant_prev_engine')); } catch (e) { /* never set */ }
-        if (prev) {
-            MephistoConfig.set('engine', JSON.stringify(prev));
-            MephistoConfig.applyEngineBudgetRule(prev);
-            MephistoConfig.set('variant_prev_engine', JSON.stringify(''));
+    let next = '';
+    if (v === 'trapdoor' || needs_fairy_engine(v)) {
+        if (!engine_plays_variant(config.engine, v)) {
+            remember_variant_engine();
+            next = v === 'trapdoor' ? TRAPDOOR_ENGINES[0] : await preferred_fairy_engine();
         }
+    } else if ([...FAIRY_ENGINES, ...TRAPDOOR_ENGINES].includes(config.engine)
+               && [...FAIRY_ENGINES, ...TRAPDOOR_ENGINES].includes(stored_engine())) {   // else another tab gave it back
+        next = variant_prev_engine();
+        if (!next && TRAPDOOR_ENGINES.includes(config.engine)) next = FOURPC_FALLBACK_ENGINE;
+        if (next) MephistoConfig.set('variant_prev_engine', JSON.stringify(''));
+    }
+    if (next) {
+        MephistoConfig.set('engine', JSON.stringify(next));
+        MephistoConfig.applyEngineBudgetRule(next);   // as the Engine menu: a depth-only engine's Depth goes with it
     }
     // Only an open panel is rebuilt: in-page the reload opens a closed panel (Panic brought it back).
     if (PANEL_BOOTED) panel_reload();
@@ -8156,7 +8213,12 @@ function maybe_autodetect_variant() {
         if (!v || !href) return;
         // only where the page states its variant (chess.com /variants/ URLs, a lichess game header)
         if (!stated && !/\/variants\//.test(href)) return;
-        if (config.variant === v && (!needs_fairy_engine(v) || FAIRY_ENGINES.includes(config.engine))) return;
+        if (config.variant === v && engine_plays_variant(config.engine, v)) return;
+        // Off a 4-player page that lane puts your engine back and reloads: the reload asks again. A switch begun
+        // here would be cut off by it, with this address already spent.
+        if (FOURPC_ENGINES.includes(config.engine)) return;
+        // Trap Door asks your choice, not the address: another tab may have stored another engine meanwhile
+        if (v === 'trapdoor') { if (!trapdoor_choice()) switch_variant(v); return; }
         // In-page the guard is a Set (the isolated world shares the page's sessionStorage); the toolbar
         // popup reloads itself, so it uses its own sessionStorage.
         if (IS_CONTENT_SCRIPT) {
@@ -8167,21 +8229,53 @@ function maybe_autodetect_variant() {
             try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, '1'); } catch (e) { /* */ }
         }
         console.log('Mephisto: auto-detected variant', v, '-> applying (was', config.variant + '/' + config.engine + ')');
-        // After start-up (rebuilding inside the async init tore the board out); a fixed 500 ms, as init
-        // has no "done" signal. No search on the old rules meanwhile (an illegal check in Racing Kings).
-        variant_switch_pending = true;
-        abandon_search();
-        // A switch that throws (no engine to pick) reloaded nothing, and the flag then held every search
-        // for good: it is dropped and the position searched on the rules in force.
-        setTimeout(() => apply_detected_variant(v).catch((e) => {
-            console.warn('Mephisto: the variant switch failed:', e);
-            variant_switch_pending = false;
-            if (PANEL_BOOTED) search_same_position();
-        }), 500);
+        switch_variant(v);
     });
 }
-let variant_switch_pending = false;
+// After start-up (rebuilding inside the async init tore the board out); a fixed 500 ms, as init
+// has no "done" signal. No search on the old rules meanwhile (an illegal check in Racing Kings).
+function switch_variant(v) {
+    variant_switch_pending = true;
+    variant_switch_to = v;
+    abandon_search();
+    // A switch that throws (no engine to pick) reloaded nothing, and the flag then held every search
+    // for good: it is dropped and the position searched on the rules in force.
+    variant_switch_timer = setTimeout(() => apply_detected_variant(v).catch((e) => {
+        console.warn('Mephisto: the variant switch failed:', e);
+        variant_switch_pending = false;
+        if (PANEL_BOOTED) search_same_position();
+    }), 500);
+}
+let variant_switch_pending = false, variant_switch_to = '', variant_switch_timer = 0;
 const autodetected_urls = new Set();
+
+// Trap Door Chess follows the page as 4-player chess does: its engine plays nothing else, so leaving the
+// Trap Door pages gives the engine from before back, whoever chose it. An engine you pick on such a page
+// stays until you leave them.
+function sync_trapdoor_to_page(on_page, fourpc_page) {
+    if (on_page === false && trapdoor_choice()) trapdoor_choice(true);   // the next visit is followed again
+    if (on_page == null || fourpc_page || variant_switch_pending || setup_fen || MephistoConfig.unread) return;   // a 4-player page has a switch of its own
+    if (on_page) { if (config.variant !== 'trapdoor') maybe_autodetect_variant(); return; }
+    if (config.variant !== 'trapdoor') return;
+    console.log('Mephisto: left the Trap Door pages');
+    switch_variant('chess');
+}
+// Did you turn Trap Door off yourself? Asked without an argument, else told whether the pick is Trap Door;
+// only a pick away from it counts. Per tab, and in storage for the toolbar popup, a new page on every open.
+let trapdoor_off = false;
+function trapdoor_choice(picked) {
+    if (!IS_CONTENT_SCRIPT) trapdoor_off = stored_flag('trapdoor_off');
+    if (picked === undefined || (!picked && ![config.variant, variant_switch_to].includes('trapdoor'))) return trapdoor_off;
+    trapdoor_off = !picked;
+    if (!IS_CONTENT_SCRIPT) set_stored_flag('trapdoor_off', trapdoor_off);
+    return trapdoor_off;
+}
+// The Engine and Variant menus: your pick also ends a switch that is still waiting for its 500 ms.
+function own_variant_pick(is_trapdoor) {
+    clearTimeout(variant_switch_timer);
+    trapdoor_choice(is_trapdoor);
+    variant_switch_to = '';
+}
 
 // Options-page changes reaching a live panel: `config` is a snapshot pushed to the content script, so
 // without this a changed setting (Background Play, Tablebase, Search Time) reached neither. Only

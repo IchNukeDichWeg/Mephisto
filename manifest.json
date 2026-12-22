@@ -46,6 +46,7 @@
       "js": [
         "lib/lru.min.js",
         "lib/chess.js",
+        "lib/trapdoor.js",
         "src/scripts/config-store.js",
         "src/i18n/i18n.js",
         "src/scripts/panel-board.js",

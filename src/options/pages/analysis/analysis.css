@@ -93,6 +93,15 @@ html.dark .an-status.an-err { color: #f07a7a; }
 .an-boardrow .an-nav { grid-column: 3; grid-row: 2; margin-top: 0; }
 .an-board-wrap { position: relative; width: 100%; aspect-ratio: 1; }
 .an-board { width: 100%; height: 100%; }
+/* Trap Door Chess: the outer ring of squares, tinted while it stands and dark once it has dropped */
+.an-ring { position: absolute; inset: 0; pointer-events: none; background: rgba(176, 58, 46, .22);
+           clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0,
+                              12.5% 12.5%, 87.5% 12.5%, 87.5% 87.5%, 12.5% 87.5%, 12.5% 12.5%); }
+.an-ring.an-ring-gone { background: #14181c; }
+/* playing against the engine: nothing on the page may give a hint */
+.an-playing .an-cols, .an-playing .an-bands, .an-playing .an-book, .an-playing .an-wdl, .an-playing .an-arrows, .an-playing #an_tb,
+.an-playing #an_cmp_out { display: none !important; }
+.an-playing .an-bar-eval { visibility: hidden; }
 /* chessboard.js draws each coordinate in the other square's colour, 2.2:1, and opacity .8 made it 1.9:1.
    Both shades are AA (4.5:1) on their own square: #7a5230 4.97:1 on #f0d9b5, #33210f 4.88:1 on #b58863.
    Light text on the dark squares tops out at 3.15:1 (white), so both read dark. */

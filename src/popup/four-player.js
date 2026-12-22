@@ -63,7 +63,7 @@ function sync_fourpc_engine_to_page(onFourPCPage) {
             fourpc_follow_save();
             return;
         }
-        fourpc_prev_engine = popup.config.engine;            // remember what to restore
+        fourpc_prev_engine = popup.engine_to_return_to();            // remember what to restore
         fourpc_follow_save();
         sel.value = FOURPC_ENGINES[0];
         fourpc_switch_pending = true;
@@ -332,7 +332,7 @@ function fourpc_board_shown() {
 // Picking a 4PC engine by hand remembers the engine it replaced, once.
 function fourpc_remember_engine(next) {
     if (FOURPC_ENGINES.includes(next) && !FOURPC_ENGINES.includes(popup.config.engine) && !fourpc_prev_engine) {
-        fourpc_prev_engine = popup.config.engine;
+        fourpc_prev_engine = popup.engine_to_return_to();
         fourpc_follow_save();
     }
 }

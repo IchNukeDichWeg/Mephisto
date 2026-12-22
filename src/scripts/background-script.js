@@ -2271,6 +2271,8 @@ const NATIVE_HOSTS = {
   'rodent-native': {app: 'com.rodent_native.host', label: 'Rodent IV (native)'},
   // four-player chess -- setup per OS is in the README's four-player section
   'tetrarch-native': {app: 'com.tetrarch.host', label: 'Tetrarch (4-player)'},
+  // Trap Door Chess (native-host/trapdoor-host.py)
+  'trapdoor-native': {app: 'com.trapdoor.host', label: 'Trap Door engine (native)'},
 };
 // Which hosts answered a ping lately: each panel open, so each new lichess game, started up to four Python
 // processes only to fill its engine list. Only an answer is kept, and every real check (the health dot, the

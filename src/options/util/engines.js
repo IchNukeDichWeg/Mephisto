@@ -22,6 +22,8 @@ const ENGINES = [
     {id: 'fairy-stockfish-14-nnue', label: 'Fairy-Stockfish 14 (WASM)', kind: 'wasm'},
     {id: 'fairy-native', label: 'Fairy-Stockfish (native)', kind: 'native'},
     {id: 'rodent-native', label: 'Rodent IV (native)', kind: 'native'},
+    // `only`: it knows the rules of one variant and no chess, so Game Review does not offer it
+    {id: 'trapdoor-native', label: 'Trap Door engine (native)', kind: 'native', only: 'trapdoor'},
 ];
 
 // The Maia-1 nets that ACTUALLY SHIP (lib/engine/maia): a band with no net fails to load, and the
@@ -449,8 +451,11 @@ class NativeEngine {
         // THE VARIANT GOES TO THE HOST: told 'chess', Fairy refuses a Crazyhouse FEN and searches
         // Antichess as standard chess. Other hosts cannot play a variant at all.
         const variant = this.opts.variant || 'chess';
-        if (variant !== 'chess' && !NATIVE_VARIANT_ENGINES.includes(this.name)) {
-            const label = ENGINES.find(e => e.id === this.name)?.label || this.name;
+        const spec = ENGINES.find(e => e.id === this.name);
+        if (spec?.only ? spec.only !== variant : variant !== 'chess' && !NATIVE_VARIANT_ENGINES.includes(this.name)) {
+            const label = spec?.label || this.name;
+            if (spec?.only) throw new Error(self.MephistoI18n?.t?.('native.one_variant', '{engine} plays Trap Door Chess only.', {engine: label})
+                || `${label} plays Trap Door Chess only.`);
             throw new Error(self.MephistoI18n?.t?.('native.chess_only', '{engine} plays standard chess only; pick Fairy-Stockfish for {variant}', {engine: label, variant})
                 || `${label} plays standard chess only; pick Fairy-Stockfish for ${variant}`);
         }

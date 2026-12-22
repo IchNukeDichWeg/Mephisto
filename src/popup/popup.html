@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="/lib/materialize/materialize.min.css">
     <script src="/lib/lru.min.js"></script>
     <script src="/lib/chess.js"></script>
+    <script src="/lib/trapdoor.js"></script>
     <script src="/src/scripts/panel-board.js"></script>
     <script src="/src/scripts/config-store.js"></script>
     <!-- MUST match the manifest's content-script list: the toolbar popup only gets what is listed HERE. -->
@@ -127,6 +128,7 @@
             <option value="maia2" hidden data-i18n="panel.engine_opt.maia2">Maia (rating vs opponent)</option>
             <option value="elite-leela" data-i18n="panel.engine_opt.elite_leela">Elite Leela (human 2200+)</option>
             <option value="tetrarch-native" data-i18n="panel.engine_opt.tetrarch">Tetrarch (4-player)</option>
+            <option value="trapdoor-native" data-i18n="panel.engine_opt.trapdoor">Trap Door engine (local)</option>
             <option value="cloud-chessapi" data-i18n="panel.engine_opt.cloud_chessapi">SF 18 (online)</option>
             <option value="cloud-stockfish-online" data-i18n="panel.engine_opt.cloud_sfonline">SF 17.1 (online)</option>
             <option value="remote">Remote Engine</option>
@@ -278,6 +280,7 @@
                 <option data-i18n="panel.minihouse" value="minihouse">Minihouse</option>
                 <option data-i18n="panel.seirawan_s_chess" value="seirawan">Seirawan (S-Chess)</option>
                 <option data-i18n="panel.chaturanga" value="chaturanga">Chaturanga</option>
+                <option data-i18n="an.trap_door" value="trapdoor">Trap Door</option>
             </select>
             <button id="qs_variant_detect" data-i18n-aria="panel.tip.variant_detect" aria-label="Detect the variant from the current game"
                 class="tooltipped" data-position="left" data-i18n-tip="panel.tip.variant_detect" data-tooltip="Detect the variant from the current game">&#8635;</button>
@@ -445,6 +448,7 @@
 <div id="evaluation"></div>
 <div id="wdl" style="display: none"></div>
 <div id="material" hidden></div>
+<div id="trap-line" hidden></div>
 <div id="alt-lines" style="display: none"></div>
 <div id="book-lines" style="display: none"></div>
 <div id="panel-line" hidden></div>
