@@ -157,6 +157,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
     });
     return true;
   }
+  if (msg.nativeHostsSeen) return reply(nativeHostsSeen());
   // For the Python click backend: a page cannot read its own zoom reliably.
   if (msg.getZoom) {
     try { chrome.tabs.getZoom(sender.tab?.id, (z) => sendResponse(chrome.runtime.lastError ? 1 : (z || 1))); }
@@ -2184,11 +2185,25 @@ const NATIVE_HOSTS = {
   // four-player chess -- setup per OS is in the README's four-player section
   'tetrarch-native': {app: 'com.tetrarch.host', label: 'Tetrarch (4-player)'},
 };
+// Which hosts answered a ping lately: each panel open, so each new lichess game, started up to four Python
+// processes only to fill its engine list. Only an answer is kept, and every real check (the health dot, the
+// self-test, Settings) renews or drops it, so a host installed since is found by the next open. In
+// storage.session because the worker is evicted when idle, one key per host as they answer at once.
+const NATIVE_SEEN_MS = 10 * 60 * 1000;
+const nativeSeenKey = (name) => 'nativeSeen:' + name.split('#')[0];
+function noteNativeSeen(name, answered) {
+  const key = nativeSeenKey(name), s = chrome.storage.session;
+  (answered ? s.set({[key]: Date.now()}) : s.remove(key)).catch(() => {});
+}
+async function nativeHostsSeen(now = Date.now()) {
+  const names = Object.keys(NATIVE_HOSTS), at = await chrome.storage.session.get(names.map(nativeSeenKey));
+  return names.filter(n => now - at[nativeSeenKey(n)] < NATIVE_SEEN_MS);
+}
 const nativePorts = {};              // port name -> native stdio Port
 const popupPortsByName = {};         // port name -> Set of popup Ports
 // ONE host serves every tab, and each panel numbers its requests from 1, so broadcast replies reached
 // the wrong board. Each request gets an id unique to this worker; the reply is renumbered back.
-// outer id -> {port, innerId, at, budget}
+// outer id -> {port, innerId, at, budget, ping}
 const nativeRequestOwner = new Map();
 let nativeSeq = 0;
 // A request the host never answers leaks its entry (the `owners=` gauge): swept by AGE at insertion
@@ -2256,6 +2271,7 @@ function ensureNative(name) {
     if (owner) {
       // `info` is one of many; anything else is the terminal reply and spends the id
       if (!frame.info) nativeRequestOwner.delete(frame.id);
+      if (owner.ping) noteNativeSeen(name, true);
       // renumber back to what the asking panel called it -- it knows nothing of our numbering
       try { nativeFramesOut++; owner.port.postMessage({...frame, id: owner.innerId}); } catch { nativeRequestOwner.delete(frame.id); }
       return;
@@ -2268,6 +2284,7 @@ function ensureNative(name) {
   np.onDisconnect.addListener(() => {
     const err = chrome.runtime.lastError;
     delete nativePorts[name];
+    noteNativeSeen(name, false);
     console.warn(`[uci] ${name} native host DISCONNECTED`, err ? err.message : '(no error given)');
     const why = `${label} native host unavailable` + (err ? ` (${err.message})` : '') +
       ` - ${MephistoI18n.nativeSetup()}.`;   // the setup step for this OS
@@ -2286,7 +2303,11 @@ chrome.runtime.onConnect.addListener(port => {
   (popupPortsByName[name] = popupPortsByName[name] || new Set()).add(port);
   port.onDisconnect.addListener(() => {
     popupPortsByName[name].delete(port);
-    for (const [id, o] of nativeRequestOwner) { if (o.port === port) nativeRequestOwner.delete(id); }
+    for (const [id, o] of nativeRequestOwner) {
+      if (o.port !== port) continue;
+      nativeRequestOwner.delete(id);
+      if (o.ping) noteNativeSeen(name, false);   // the asker gave up on it
+    }
     // the last user gone: shut the host down so a lingering search stops burning every core
     if (popupPortsByName[name].size === 0 && nativePorts[name]) {
       try { nativePorts[name].disconnect(); } catch { /* already gone */ }
@@ -2301,7 +2322,7 @@ chrome.runtime.onConnect.addListener(port => {
       if (req && req.id != null) {
         const outer = ++nativeSeq;
         sweepNativeOwners();   // the map is only ever about to grow here
-        nativeRequestOwner.set(outer, {port, innerId: req.id, at: Date.now(), budget: Math.max(0, +req.time || 0)});
+        nativeRequestOwner.set(outer, {port, innerId: req.id, at: Date.now(), budget: Math.max(0, +req.time || 0), ping: req.cmd === 'ping'});
         out = {...req, id: outer};
       }
       nativeTrace('-> host', name, {...out, innerId: req && req.id});

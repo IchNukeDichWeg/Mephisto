@@ -1001,8 +1001,12 @@ function show_selected_name(sel) {
 async function hide_unavailable_natives() {
     const sel = PANEL_ROOT.getElementById('qs_engine');
     if (!sel) return;
+    // a host that answered in the last minutes is not started again just for this list (see nativeHostsSeen)
+    let seen = null;
+    try { seen = await chrome.runtime.sendMessage({nativeHostsSeen: true}); } catch (e) { /* no worker: probe them all */ }
     // A cold worker can miss the 1 s probe after an extension reload: retry a failure once.
     const probe = async (eng) => {
+        if (Array.isArray(seen) && seen.includes(eng)) return true;
         if (await native_host_available(eng)) return true;   // port name == engine value here
         await new Promise(r => setTimeout(r, 1000));
         return native_host_available(eng);

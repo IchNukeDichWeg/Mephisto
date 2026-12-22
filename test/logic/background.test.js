@@ -363,6 +363,64 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('an options-page native engine configures full strength, standard castling and no personality',
        /UCI_Variant: variant, UCI_Chess960: false, UCI_LimitStrength: false, Personality: '---',/.test(en));
 }
+// ---- the engine list asks each native host once in 10 minutes, not on every panel open ----
+(async () => {
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const {fakeClock} = require('../fake-world');
+    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8'), ps = panelSource(), clock = fakeClock();
+    const a = bg.indexOf('function ensureNative(name) {'), b = bg.indexOf('\n});\n', bg.indexOf('chrome.runtime.onConnect.addListener(port => {', a)) + 4;
+    const ev = () => { const fs = []; return {addListener: f => fs.push(f), fire: (...x) => { for (const f of [...fs]) f(...x); }}; };
+    const store = {}, host = {'com.sf_native.host': 'up', 'com.fairy_native.host': 'up', 'com.rodent_native.host': 'missing', 'com.tetrarch.host': 'missing'};
+    let started = []; const live = new Set();
+    // the worker, on the real relay code; the globals of an evicted worker are gone, storage.session is not
+    let connect;
+    const boot = () => {
+        connect = ev();
+        const w = vm.createContext({nativeSeq: 0, nativeFramesIn: 0, nativeFramesRecent: [], nativeFramesOut: 0, sweepNativeOwners() {}, nativeTrace() {}, console: {log() {}, warn() {}}, Date: {now: clock.now},
+            nativePorts: {}, popupPortsByName: {}, nativeRequestOwner: new Map(), MephistoI18n: {nativeSetup: () => 'setup'},
+            chrome: {storage: {session: {get: async (ks) => Object.fromEntries(ks.filter(k => k in store).map(k => [k, store[k]])), set: async (o) => { Object.assign(store, o); }, remove: async (k) => { delete store[k]; }}},
+                runtime: {lastError: null, onConnect: connect, connectNative: (app) => { started.push(app.split('.')[1]);
+                    const h = {onMessage: ev(), onDisconnect: ev(), disconnect() { live.delete(h); }, postMessage(m) {
+                        clock.setTimeout(() => { if (!live.has(h) || host[app] === 'silent') return;
+                            if (host[app] === 'missing') { live.delete(h); h.onDisconnect.fire(); } else h.onMessage.fire({id: m.id, ok: true, protocol: 2}); }, 60); }};
+                    live.add(h); return h; }}}});
+        vm.runInContext(['NATIVE_HOSTS', 'NATIVE_SEEN_MS', 'nativeSeenKey', 'noteNativeSeen', 'nativeHostsSeen'].map(n => { try { return declSrc(bg, n); } catch (e) { return ''; } }).join('\n') + '\n' + bg.slice(a, b), w);
+        return w;
+    };
+    let worker = boot();
+    const port = (name, url) => { const page = {onMessage: ev(), onDisconnect: ev()}, w = {name, sender: {url}, onMessage: ev(), onDisconnect: ev(), postMessage: m => page.onMessage.fire(m)};
+        connect.fire(w); return Object.assign(page, {postMessage: m => w.onMessage.fire(m), disconnect: () => w.onDisconnect.fire()}); };
+    const engines = ['sf-native', 'fairy-native', 'rodent-native', 'tetrarch-native'];
+    const open = async () => {   // one panel open: the real list filter and the real probe
+        started = []; const options = engines.map(value => ({value, hidden: false}));
+        const c = vm.createContext({console: {log() {}}, setTimeout: clock.setTimeout, NATIVE_ENGINES: engines, config: {engine: 'stockfish-19-nnue'}, PANEL_ROOT: {getElementById: () => ({options})},
+            chrome: {runtime: {connect: ({name}) => port(name, 'https://lichess.org/abc'), sendMessage: async (m) => m.nativeHostsSeen ? worker.nativeHostsSeen() : undefined}}});
+        vm.runInContext(['hide_unavailable_natives', 'native_host_available', 'native_host_probe'].map(n => declSrc(ps, n)).join('\n'), c);
+        c.probe = () => c.native_host_probe('sf-native');
+        c.hide_unavailable_natives(); await clock.run(5000);
+        return {started: started.filter((x, i) => started.indexOf(x) === i).sort().join(), shown: options.filter(o => !o.hidden).map(o => o.value).join(), c};
+    };
+    const first = await open(), second = await open();
+    ok('NATIVE-SEEN: the first open asks every host and lists the two that answer', first.started === 'fairy_native,rodent_native,sf_native,tetrarch' && first.shown === 'sf-native,fairy-native', first.started + ' | ' + first.shown);
+    ok('NATIVE-SEEN: the next one starts neither of them again and lists the same; the missing ones are asked again', second.started === 'rodent_native,tetrarch' && second.shown === first.shown, second.started + ' | ' + second.shown);
+    worker = boot(); host['com.rodent_native.host'] = 'up';
+    const third = await open();
+    ok('NATIVE-SEEN: it outlives the worker, and a host installed meanwhile is in the list on the next open', third.started === 'rodent_native,tetrarch' && third.shown === 'sf-native,fairy-native,rodent-native', third.started + ' | ' + third.shown);
+    host['com.sf_native.host'] = 'missing'; started = [];
+    const gone = third.c.probe(); await clock.run(2000);
+    ok('NATIVE-SEEN: the health dot and the self-test still ask the host itself', started.join() === 'sf_native' && await gone === false, started);
+    const fourth = await open();
+    ok('NATIVE-SEEN: ...and their failure takes the host off the list on the next open', fourth.shown === 'fairy-native,rodent-native' && /sf_native/.test(fourth.started), fourth.started + ' | ' + fourth.shown);
+    host['com.sf_native.host'] = 'up';
+    const settings = port('sf-native', 'chrome-extension://id/src/options/options.html'); settings.postMessage({id: -1, cmd: 'ping'}); await clock.run(100); settings.disconnect();
+    const fifth = await open();
+    ok('NATIVE-SEEN: a check in Settings counts for the panel', !/sf_native/.test(fifth.started) && fifth.shown === 'sf-native,fairy-native,rodent-native', fifth.started + ' | ' + fifth.shown);
+    host['com.fairy_native.host'] = 'silent';
+    const hung = third.c.native_host_probe('fairy-native'); await clock.run(2000); await hung;
+    ok('NATIVE-SEEN: a host that says nothing within the second is forgotten too', (await open()).shown === 'sf-native,rodent-native', store);
+    await clock.run(10 * 60 * 1000);
+    ok('NATIVE-SEEN: after 10 minutes every host is asked again', (await open()).started === 'fairy_native,rodent_native,sf_native,tetrarch', started);
+})().catch(e => { fails++; console.log('FAIL NATIVE-SEEN threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.329 REVIEW-1 + ANALYSIS-7: two native engines on one options page get two host processes ----
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
