@@ -1783,7 +1783,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
       ok('with the panel closed they press nothing', pressedWith(false, false) === '', pressedWith(false, false));
       ok('a panel closed during the wait calls the press off', pressedWith(true, false) === '', pressedWith(true, false)); }
     ok('closing the panel (toolbar, panic key or popup mode) is recorded, so it stays closed', (csrc.match(/notePanelState\('closed'\)/g) || []).length === 1
-       && /function closePanel\(\) \{[^}]*?\n    removeOverlay\(\);\s*notePanelState\('closed'\);/.test(csrc)
+       && /function closePanel\(\) \{[^}]*?\n    removeOverlay\(\);\s*endDragSelect\?\.\(\);[^\n]*\n\s*notePanelState\('closed'\);/.test(csrc)
        && /if \(overlayEl\(PANEL_OVERLAY_ID\)\) return closePanel\(\);/.test(csrc)
        && /response\.closeOverlay\) return void closePanel\(\);/.test(csrc) && /closePanel: \(\) => closePanel\(\),/.test(csrc));
     ok('the X in the title bar takes the same path: the count above passed while it only removed the panel',

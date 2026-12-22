@@ -471,6 +471,7 @@ function closePanel() {
     moveGen++;
     endMoving();
     removeOverlay();
+    endDragSelect?.();   // Panic with "Drag a box" up left its layer over the page, taking every click
     notePanelState('closed');
     // The blur is our one <style> in the page and no draw clears it: after Panic it stayed, and with
     // the observer gone a board flip left it on the wrong player. Not in removeOverlay, or a rebuild
@@ -705,6 +706,7 @@ function readOverlayBox() {
 // Drag a box around the board when auto-detection misses. The capture is in device pixels, so the
 // CSS-pixel rect is scaled by devicePixelRatio.
 let dragVeil = null;   // in the closed root with the other overlays, and with no name
+let endDragSelect = null;   // takes the veil down, while it is up
 function startDragSelect() {
     if (dragVeil) return;
     const veil = document.createElement('div');
@@ -722,10 +724,11 @@ function startDragSelect() {
 
     let sx = 0, sy = 0, dragging = false;
     const done = () => {
-        veil.remove(); dragVeil = null; document.removeEventListener('keydown', onKey, true);
+        veil.remove(); dragVeil = null; endDragSelect = null; document.removeEventListener('keydown', onKey, true);
         // removeOverlay leaves the host to this tear-down while the veil is up; none of our ids left = unused
         if (overlayRoot && !overlayRoot.querySelector('[id]')) { overlayHost?.remove(); overlayHost = null; overlayRoot = null; }
     };
+    endDragSelect = done;
     function onKey(e) { if (e.key === 'Escape') { e.preventDefault(); done(); } }
     document.addEventListener('keydown', onKey, true);
     veil.addEventListener('mousedown', (e) => {

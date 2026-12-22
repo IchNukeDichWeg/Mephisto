@@ -2606,8 +2606,10 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     // the real getOverlayRoot + startDragSelect, on a tiny fake DOM
-    const code = 'let overlayHost = null, overlayRoot = null, dragVeil = null;\n' + ['uiText', 'getOverlayRoot', 'startDragSelect'].map(n => declSrc(csrc, n) + '\n').join('')
-        + ';globalThis.start = startDragSelect; globalThis.st = () => ({host: overlayHost, root: overlayRoot, veil: dragVeil});'
+    const code = 'let overlayHost = null, overlayRoot = null, dragVeil = null, endDragSelect = null, moveGen = 0;\n'
+        + 'function endMoving() {} function notePanelState() {} function applyHideOpponent() {} function removeOverlay() { closeWhileVeil(); }\n'
+        + ['uiText', 'getOverlayRoot', 'startDragSelect', 'closePanel'].map(n => declSrc(csrc, n) + '\n').join('')
+        + ';globalThis.start = startDragSelect; globalThis.close = closePanel; globalThis.st = () => ({host: overlayHost, root: overlayRoot, veil: dragVeil});'
         + 'globalThis.closeWhileVeil = () => { if (!dragVeil) { overlayHost?.remove(); overlayHost = null; overlayRoot = null; } };';
     class El {
         constructor(tag) { this.tagName = tag; this.children = []; this.parent = null; this.style = {cssText: ''}; this.id = ''; this.ls = {}; }
@@ -2620,7 +2622,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     }
     const body = new El('BODY');
     const docLs = {};
-    const c = {document: {body, createElement: (t) => new El(t.toUpperCase()), addEventListener: (t, f) => { docLs[t] = f; }, removeEventListener: () => {}},
+    const c = {document: {body, createElement: (t) => new El(t.toUpperCase()), addEventListener: (t, f) => { docLs[t] = f; }, removeEventListener: (t, f) => { if (docLs[t] === f) c.unheard = t; }},
                window: {devicePixelRatio: 1}, self: {}, console: {warn: () => {}}, isTextEntry: () => false};
     vm.createContext(c);
     let built = true;
@@ -2631,6 +2633,13 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('CONTENT1-4 (3.1.335): the host stays while the veil is up', body.children.length === 1 && !!c.st().veil);
         docLs.keydown({key: 'Escape', preventDefault() {}});
         ok('CONTENT1-4 (3.1.335): ...and the veil\'s own tear-down then removes the empty host', body.children.length === 0 && c.st().host === null && c.st().root === null, body.children.length);
+        // audit 3.1.347 BUG-19: the panic key and the X take the veil with them (it stayed and took every click)
+        c.start(); c.unheard = null; c.close();
+        ok('BUG-19 (3.1.347): closing the panel with "Drag a box" up removes the veil, its host and its Esc listener',
+           body.children.length === 0 && !c.st().veil && c.st().host === null && c.unheard === 'keydown', [body.children.length, !!c.st().veil, c.unheard]);
+        c.start();
+        ok('BUG-19 (3.1.347): ...and "Drag a box" works again after it', body.children.length === 1 && !!c.st().veil);
+        docLs.keydown({key: 'Escape', preventDefault() {}});
         // an overlay still in the root (the open panel) keeps the host when the veil ends
         c.start();
         const panel = new El('DIV'); panel.id = 'mephisto-overlay'; c.st().root.appendChild(panel);
@@ -4563,6 +4572,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         function oppBox(s) { return s; } function bgLog() {} function removeOverlay() {}
         let moveGen = 0; function endMoving() {}
         function notePanelState(s) { notes.push(s); }
+        let endDragSelect = null;
         ${['hideOppSelector', 'applyHideOpponent', 'closePanel'].map(n => declSrc(cs, n)).join('\n')}`, c);
     vm.runInContext('applyHideOpponent(true)', c);
     const before = head.kids.length;
@@ -4608,6 +4618,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         async function simulateClickSquare() { inputs.push('click'); }
         async function simulateDragSquares() { inputs.push('drag'); }
         ${half.replace('let halfClicked', 'var halfClicked').replace('let fromClickInFlight', 'var fromClickInFlight')}
+        let endDragSelect = null;
         ${['beginMoving', 'endMoving', 'removeOverlay', 'closePanel', 'squareIndex8', 'refuseUnplayable', 'squareRect', 'squareUnder', 'FITTS_REF_ID', 'fittsScale', 'plannedThinkMs', 'plannedMoveMs', 'simulateMove'].map(n => declSrc(s, n)).join('\n')}`, c);
     const play = async (close) => {
         c.inputs.length = 0; c.closeInThink = close;
