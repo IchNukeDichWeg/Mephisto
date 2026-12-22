@@ -13891,20 +13891,23 @@ const G1 = (() => {
 {
     const {ok, make, run} = G1;
     try {
-        const show = (mode, turn, uci = 'f3e5') => {
+        const show = (mode, turn, uci = 'f3e5', before = '') => {
             const said = [], drawn = [], sent = [];
             const c = make(['=last_puzzle_answer', '=engine_hint_arrows', '=last_draw_trace', 'show_puzzle_answer', 'draw_moves', 'our_turn_now'], `
-                var config = {simon_says_mode: false, help_mode: false}, turn = ${JSON.stringify(turn)}, last_eval = {fen: 'F', lines: []};
+                var config = {simon_says_mode: false, help_mode: false}, turn = ${JSON.stringify(turn)}, last_eval = {fen: 'F ' + turn, lines: []};
                 var puzzle_from_page = false, puzzle_rating = null, puzzle_solutions = null, PANEL_ROOT = {getElementById: () => null};
                 var board = {position: () => ({f3: 'wN', d8: 'bQ'})}, our_side = () => 'white', puzzle_key = (f) => f, puzzle_pick = () => ${JSON.stringify(uci)};
                 var i18n = (k, d, v) => k + '=' + String(d).replace('{move}', v?.move), notate = (f, m) => m, line_color = () => '#000', bgTrace = () => {};
                 var toggle_calculating = () => {}, update_evaluation = () => {}, draw_eval_bar_unevaluated = () => {}, render_wdl = () => {}, clear_annotations = () => { drawn.length = 0; };
                 var update_best_move = (t) => said.push(t()), draw_move = (m) => drawn.push(m), push_hint_arrows = () => sent.push(engine_hint_arrows.map(a => a.move).join());`, {said, drawn, sent});
-            run(c, `config.${mode} = true; draw_move('old'); show_puzzle_answer(${JSON.stringify(uci)}); draw_moves();`);
+            run(c, `config.${mode} = true; ${before}; show_puzzle_answer(${JSON.stringify(uci)}); draw_moves();`);
             return [said.join(), drawn.join(), sent.join()].join('|');
         };
         ok('BUG-17 (3.1.347): Hand & Brain names the piece of a known puzzle solution and draws no arrow', show('simon_says_mode', 'w') === 'piece.knight=Knight||', show('simon_says_mode', 'w'));
         ok('BUG-17 (3.1.347): ...and says nothing about the reply on their turn', show('simon_says_mode', 'b', 'd8d1') === '||', show('simon_says_mode', 'b', 'd8d1'));
+        // on_new_pos draws once with the new turn and the position before it
+        const reveal = show('simon_says_mode', 'b', 'd8d1', "last_eval.fen = 'E w'; draw_moves(); last_eval.fen = 'F b'");
+        ok('BUG-17 (3.1.347): ...but shows the answer once the move is made, and their reply\'s answer leaves it', reveal === '|d8d1|', reveal);
         ok('BUG-17 (3.1.347): Help Mode still shows the whole move, here and on the page', show('help_mode', 'w') === 'panel.msg.puzzle_solution=Puzzle solution: f3e5|f3e5|f3e5', show('help_mode', 'w'));
     } catch (e) { ok('BUG-17 (3.1.347): harness ran', false, String(e.stack || e)); }
 }

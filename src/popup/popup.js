@@ -8763,8 +8763,10 @@ function draw_moves() {
             help: !!config.help_mode, fen: String(last_eval.fen || '').split(' ')[0]});
     }
     if (solution) {
+        // Hand & Brain: the arrow is the whole answer, the readout names the piece. Once the move is made (`turn`
+        // is past this position) it is shown, as an engine move is, and the reply's own answer leaves it standing.
+        if (config.simon_says_mode && String(last_eval.fen).split(' ')[1] === turn) return;
         clear_annotations();
-        if (config.simon_says_mode) return;   // the arrow is the whole answer; the readout names the piece
         draw_move(solution, line_color(0), PANEL_ROOT.getElementById('move-annotations'), 0.25);
         if (config.help_mode) {
             engine_hint_arrows = [{move: solution, width: 0.25, color: line_color(0)}];
