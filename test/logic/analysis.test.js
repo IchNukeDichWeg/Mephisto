@@ -311,11 +311,16 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
     const run = (last, human) => vm.runInNewContext(decls(src, 'bandsFor') + '; bandsFor({fen: "A"})',
-        {lastBands: last, cfg: () => human});
+        {lastBands: last, cfg: () => human, anVariant: () => variant});
+    let variant = 'chess';
     const mine = {pos: {fen: 'A'}, kind: 'maia'};
     ok('same position, same model: the chart goes in', run(mine, 'maia') === mine);
     ok('another position, or another model, or none: it stays out',
        run({pos: {fen: 'B'}, kind: 'maia'}, 'maia') === null && run(mine, '') === null && run(null, 'maia') === null);
+    // Crazyhouse, Atomic, ... start from chess's own FEN, and lastBands is still the chess sweep of it
+    variant = 'crazyhouse';
+    ok('...and a variant position with the same FEN as the chess one swept before', run(mine, 'maia') === null);
+    variant = 'chess';
     ok('the export reads that, for the picture and the table',
        /const bands = bandsFor\(pos\);/.test(src) && /\$\{bands \? \$\('an_bands_wrap'\)/.test(src) && /exportBandTable\(bands\)/.test(src));
 }

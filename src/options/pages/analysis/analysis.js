@@ -768,6 +768,8 @@ function exportBandTable(bands) {
 
 // the chart only if it was swept for this position, by the model now chosen
 function bandsFor(pos) {
+    // a variant's start position has standard chess's FEN: its export carried the human model's chess numbers
+    if (anVariant() !== 'chess') return null;
     // an empty chart (a finished position) exports no heading over a table with no columns
     return lastBands?.pos?.fen === pos.fen && lastBands.kind === cfg('an_human') && lastBands.series?.length !== 0 ? lastBands : null;
 }
