@@ -2516,6 +2516,36 @@ globalThis.largeBoardTable = () => {
     ok('G6: analysis: uciOfMove: a drop is its SAN without check marks, a move is from+to+promotion',
        R(`uciOfMove({san: 'N@f3+'})`) === 'N@f3' && R(`uciOfMove({from: 'e7', to: 'e8', promotion: 'q', san: 'e8=Q+'})`) === 'e7e8q'
        && R(`uciOfMove({from: 'g1', to: 'f3', san: 'Nf3'})`) === 'g1f3');
+    // Chess960: O-O from f1 also lands on g1, so by from+to it was the same move as Kg1 and followed that branch
+    c.variant = 'fischerandom';
+    vm.runInContext(`let nodeSeq = 0, treeNode = null, positions = [], cursor = 0;
+        ${decls(an, 'mkNode', 'relinkLine', 'playUci', 'playMove', 'pgnText', 'fullFen', 'AN_VARIANTS', 'moveUci', 'sanOf', 'pvText', 'legalHere')}
+        function renderMoves() {} function renderPockets() {} function armDrop() {} function go() {}
+        // from \`fen\`, each move played from the start: what the start node's children are, and where the last one led
+        function branches(fen, ...ucis) {
+            const g = newChess(fen), root = mkNode(g.fen(), g.turn(), null, null, null);
+            for (const u of ucis) { treeNode = root; relinkLine(); playUci(u); }
+            return [root.children.map(n => n.san + ' ' + n.uci).join(), treeNode.san, treeNode.fen.split(' ')[0].split('/')[treeNode.turn === 'b' ? 7 : 0]];
+        }`, c);
+    const F1 = '1r3k1r/pppppppp/8/8/8/8/PPPPPPPP/1R3K1R w KQkq - 0 1', B1 = 'rk5r/pppppppp/8/8/8/8/PPPPPPPP/RK5R w KQkq - 0 1';
+    const br = (fen, ...u) => j(R(`branches('${fen}', ${u.map(x => `'${x}'`).join()})`));
+    ok('BUG-21 (3.1.347): Chess960 O-O after Kg1 from f1 is a second variation, and the other way round',
+       br(F1, 'f1g1', 'f1h1') === j(['Kg1 f1g1,O-O f1h1', 'O-O', '1R3RK1']) && br(F1, 'f1h1', 'f1g1') === j(['O-O f1h1,Kg1 f1g1', 'Kg1', '1R4KR']),
+       [br(F1, 'f1g1', 'f1h1'), br(F1, 'f1h1', 'f1g1')]);
+    ok('BUG-21 (3.1.347): ...and O-O-O after Kc1 from b1, for White and for Black',
+       br(B1, 'b1c1', 'b1a1') === j(['Kc1 b1c1,O-O-O b1a1', 'O-O-O', '2KR3R'])
+       && br(B1.replace(' w ', ' b '), 'b8c8', 'b8a8') === j(['Kc8 b8c8,O-O-O b8a8', 'O-O-O', '2kr3r']),
+       [br(B1, 'b1c1', 'b1a1'), br(B1.replace(' w ', ' b '), 'b8c8', 'b8a8')]);
+    ok('...a king dropped on its castled square and one dropped on the rook are the same O-O, one branch',
+       br(B1, 'b1g1', 'b1h1') === j(['O-O b1h1', 'O-O', 'R4RK1']), br(B1, 'b1g1', 'b1h1'));
+    ok('...the engine\'s own king-takes-rook line reads O-O and is legal, and the line copies as PGN with it',
+       R(`sanOf('${F1}', 'f1h1')`) === 'O-O' && R(`legalHere('${F1}', 'f1h1')`) === true && R(`pvText('${F1}', ['f1h1', 'f8b8', 'g1h1'], 4)`) === 'O-O-O Kh1'
+       && R(`branches('${F1}', 'f1h1'); pgnText()`) === `[Variant "Chess960"]\n[SetUp "1"]\n[FEN "${F1}"]\n\n1. O-O`, R('pgnText()'));
+    c.variant = 'chess';
+    const E1 = 'r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w KQkq - 0 1';
+    ok('...castling in standard chess stays e1g1 / e1c1 / e8g8 / e8c8',
+       br(E1, 'e1g1', 'e1c1') === j(['O-O e1g1,O-O-O e1c1', 'O-O-O', '2KR3R'])
+       && br(E1.replace(' w ', ' b '), 'e8g8', 'e8c8') === j(['O-O e8g8,O-O-O e8c8', 'O-O-O', '2kr3r']), [br(E1, 'e1g1', 'e1c1'), br(E1.replace(' w ', ' b '), 'e8g8', 'e8c8')]);
     c.variant = 'crazyhouse';
     const ext = (parent, mv) => R(`nodeExtras(${j(parent)}, ${j(mv)})`);
     ok('G6: analysis: nodeExtras (crazyhouse): a capture pockets the piece, a captured promoted piece goes back as a pawn',

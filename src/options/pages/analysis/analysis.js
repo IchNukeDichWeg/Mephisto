@@ -621,9 +621,12 @@ function checkStartPos(c, placement, v = anVariant()) {
     }
 }
 
-// a drop's identity is its SAN ('P@e5'); a normal move's is from+to+promotion
+// a drop's identity is its SAN ('P@e5'); a normal move's is from+to+promotion. A castle takes chess.js's
+// `lan`: king takes rook in Chess960 (f1h1), or O-O from f1 was the same move as Kg1 and followed its branch;
+// e1g1 everywhere else.
 function uciOfMove(mv) {
     return mv.san?.includes('@') ? mv.san.replace(/[+#]$/, '')
+         : /[kq]/.test(mv.flags || '') ? mv.lan
          : mv.from + mv.to + (mv.promotion || '');
 }
 
