@@ -15,15 +15,15 @@
                 <div class="set-row">
                     <div class="set-lbl">
                         <span data-i18n="panel.engine" data-i18n-tip="set.tip.mephisto_communicates_with_a_chess" class="tooltipped" data-position="right"
-                              data-tooltip="Which engine evaluates positions. WASM engines run inside this browser;
-                                            the local ones need their native host installed; Remote Engine needs
+                              data-tooltip="Which engine evaluates positions. WASM engines run inside this browser; the
+                                            local ones need their native host installed; Remote Engine needs
                                             remote-engine.py (in &quot;src/scripts&quot;) running. The two Cloud entries
-                                            are a real Stockfish on somebody else's server: they need nothing
-                                            installed, which is the point on a machine that cannot run a strong
-                                            engine, but THE POSITION LEAVES YOUR MACHINE on every move. A local
-                                            engine is both faster and private, so cloud is a fallback, not an
-                                            upgrade. Cloud searches by depth (12 by default, capped at 18 on
-                                            chess-api.com and 15 on stockfish.online) and returns one line.">
+                                            are a real Stockfish on somebody else's server: they need nothing installed,
+                                            which is the point on a machine that cannot run a strong engine, but THE
+                                            POSITION LEAVES YOUR MACHINE on every move. A local engine is both faster
+                                            and private, so cloud is a fallback, not an upgrade. chess-api.com follows
+                                            Search Time or Search Depth (depth 18 at most), stockfish.online only Search
+                                            Depth (15 at most); both return one line.">
                             Engine <i class="material-icons info-tooltip" aria-hidden="true">info</i>
                         </span>
                     </div>
@@ -814,10 +814,11 @@
                               data-tooltip="When OFF (default), moves only fire while this tab is focused and visible --
                                             a human doesn't play while tabbed away, so this avoids a 'moved in the
                                             background' anomaly. A move that comes due while you're away is re-issued
-                                            when you return. Turn ON to keep autoplay/premove running when the tab is
-                                            hidden or unfocused. Note that keeping a hidden tab running requires
-                                            marking it as playing audio (Chrome throttles silent background tabs), so
-                                            the tab shows a speaker icon while this is on."><i class="material-icons info-tooltip" aria-hidden="true">info</i></span>
+                                            when you return. The clicks that start the next game or puzzle wait too.
+                                            Turn ON to keep autoplay/premove running when the tab is hidden or
+                                            unfocused. Note that keeping a hidden tab running requires marking it as
+                                            playing audio (Chrome throttles silent background tabs), so the tab shows a
+                                            speaker icon while this is on."><i class="material-icons info-tooltip" aria-hidden="true">info</i></span>
                     </div>
                     <div class="set-ctl">
                         <input id="background_play_checkbox" type="checkbox" class="set-cb">
