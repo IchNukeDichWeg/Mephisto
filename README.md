@@ -346,6 +346,8 @@ software did not change, the measurement did.
 - **Grind Mode** / **Accept Rematch** - with Autoplay on, Grind Mode starts the next game when one ends, after the Grind
   Delay, and Accept Rematch takes the opponent's rematch offer after a one-to-three-second pause (lichess only so far;
   your own offer is never touched). With both on, a rematch offered before the delay runs out wins. Closing the panel stops both.
+  Grind Mode can also stop by itself: after a number of games in a row, after a number of games a day, or when nobody has
+  touched the mouse or keyboard for some minutes. All three are off (0) until you set them, and they hold a rematch too.
 - **Complexity Clock** - thinks longer when the top two lines are within 15cp (1.6x) and shorter when one move is 250cp
   clear (0.6x). **Human Move Times** draws the think from a log-normal shape instead of a flat band: most moves are
   quick, a few take several times the median, none takes zero.
@@ -862,8 +864,6 @@ No schedule; things get added whenever I feel like it. **Shipped work lives in t
 
 - [ ] **Turn your own blunders into puzzles** - the review finds them and Puzzle Mode serves them; the bridge is missing.
 - [ ] **A command palette** - one key and a search box over the actions the hotkey system already names.
-- [ ] **Grind Mode, the rest of it** - stop after N games or a losing streak, respect a daily limit, pick the time
-  control, and know whether you are still at the keyboard.
 - [ ] **Talking Mode - why this move and not that one.** A running explanation of the live board instead of a number and
   an arrow, once the search settles. Three layers that each stand on their own: the facts from our own engine (where the
   best line and the move you are looking at part, and what the refutation wins); chess.com's explanation engine run live

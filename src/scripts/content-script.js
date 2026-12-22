@@ -5208,7 +5208,66 @@ function doGameAction(kind) {
     });
 }
 
+// GRIND LIMITS: so many games in a run, so many a day, and nobody at the computer (each 0 = off). Extension
+// storage, so every site and tab counts together; an object, which Export leaves out of the settings file.
+const GRIND_GAMES_KEY = 'grind_games';
+const GRIND_RUN_GAP_MS = 6 * 3600 * 1000;   // a longer break starts a new run
+const GRIND_HELD_MS = 5000;                 // a held run looks again: a limit raised, a new day, you are back
+let grindWasOff = false;                    // switched off and on again: a new run
+let grindCounted = false;                   // this page's finished game is in the count
+let grindLiveSince = Date.now();            // when the game on this page began: the page load, or the last end box going away
+let grindSawLive = false;                   // a game was seen running here
+let grindRunHeld = 0;                       // the run this page was held at: a new run in another tab does not release it
+let grindHeldWhy = null;                    // the hold last logged: a night of re-checks is one log line
+let grindCounting = Promise.resolve();
+const grindLimited = () => !!(config.grind_max_games || config.grind_max_day || config.grind_idle_min);
+async function grindGames() {
+    const g = (await chrome.storage.local.get(GRIND_GAMES_KEY))[GRIND_GAMES_KEY] || {}, day = new Date().toDateString();
+    return {run: 0, at: 0, full: 0, ids: [], ...g, day, today: g.day === day ? g.today : 0};
+}
+// Counts the finished game on this page once, a reload of its page included. A run is counted only under its
+// limit, so a limit set in the middle of an evening starts at 0. A full run (`full`: since when) ends with a
+// game that began after it was full, one you started: a game another tab was still playing is part of it.
+function grindCountGame() {
+    const id = (site === 'lichess' ? /^\/(\w{8})/ : /\/(\d{5,})/).exec(location.pathname)?.[1] || null;
+    const fresh = grindWasOff, counted = grindCounted || (id === null && !grindSawLive), since = grindLiveSince;
+    grindCounted = true;
+    grindWasOff = false;
+    if (fresh) grindRunHeld = 0;
+    grindCounting = grindCounting.then(async () => {
+        const g = await grindGames(), max = config.grind_max_games, seen = counted || g.ids.includes(id);
+        if (seen && !fresh) return;
+        if (g.run < max) g.full = 0;   // the limit was raised: the same run goes on
+        if (fresh || !max || (g.full && since > g.full) || Date.now() - g.at > GRIND_RUN_GAP_MS) g.run = g.full = 0;
+        if (!seen) { g.today++; if (max) g.run++; if (id) g.ids = [...g.ids, id].slice(-20); }
+        if (max && g.run >= max) g.full ||= Date.now();
+        await chrome.storage.local.set({[GRIND_GAMES_KEY]: {...g, at: Date.now()}});
+    }).catch(() => { /* extension reloaded: nothing is counted, nothing is started */ });
+}
+// Which limit keeps the next game from starting: {why: 'run' | 'day' | 'away', n}, or null.
+async function grindHeldBy() {
+    try {
+        await grindCounting;
+        const {grind_max_games: max, grind_max_day: maxDay, grind_idle_min: idle} = config, g = await grindGames();
+        if (maxDay && g.today >= maxDay) return {why: 'day', n: g.today};
+        if (max && Math.max(g.run, grindRunHeld) >= max) {
+            grindRunHeld = Math.max(g.run, grindRunHeld);
+            return {why: 'run', n: grindRunHeld};
+        }
+        if (!idle) return null;
+        const {state} = await chrome.runtime.sendMessage({idleSeconds: idle * 60});
+        return state === 'active' ? null : {why: 'away'};
+    } catch (e) { return {why: 'away'}; }   // unread: a limit that was asked for holds
+}
+// `ms`: how long the panel keeps saying so, until the next look
+function grindSayHeld(held, ms) {
+    if (held.why !== grindHeldWhy) bgLogAlways('grind: the next game is held', held);
+    grindHeldWhy = held.why;
+    try { sendToPanel({grindHeld: {...held, ms}}); } catch (e) { /* panel not booted */ }
+}
+
 function grindTick() {
+    if (config && !config.grind_mode) grindWasOff = true;
     const stop = (!panelRunning() || !GRIND_SITES[site] || !config || !config.grind_mode || !config.autoplay) ? 'mode off'
         // the countdown starts over, in full, when you are back
         : heldWhileAway() ? 'the tab is inactive and Background Play is off'
@@ -5217,20 +5276,39 @@ function grindTick() {
     if (stop) {
         grindCancel(stop);
         grindSeenFollowUp = false;
+        if (!GRIND_SITES[site]?.box()) {   // a game is running
+            if (grindCounted) grindLiveSince = Date.now();
+            if (grindHeldWhy) sendToPanel({grindHeld: {}});   // what it said is over
+            grindSawLive = true;
+            grindCounted = false;
+            grindHeldWhy = null;
+            grindRunHeld = 0;
+        }
         return;
     }
     if (grindSeenFollowUp) return;    // already counting down for THIS game
     grindSeenFollowUp = true;
+    grindCountGame();
     // the delay is the window in which you can stop the next game (close the panel or tab, leave, switch off)
     const wait = Math.max(0, Math.min(600, Number(config.grind_delay) || 0)) * 1000;
     console.debug(`Mephisto: grind -- next game in ${wait / 1000}s`);
-    grindTimer = setTimeout(() => {
+    const mine = grindTimer = setTimeout(async () => {
+        let held = null;
+        if (grindLimited()) {
+            held = await grindHeldBy();
+            if (grindTimer !== mine) return;   // called off while we asked
+        }
         grindTimer = null;
         if (!panelRunning() || !config.grind_mode || !config.autoplay) return;   // switched off while we waited
         if (heldWhileAway()) { grindSeenFollowUp = false; return; }   // tabbed away while we waited
         // The opponent asked first: that is the next game. Re-armed, because an offer withdrawn before
         // Accept Rematch's pause ran out left grind waiting on a box nobody would click.
         if (config.accept_rematch && rematchOffer()) { grindSeenFollowUp = false; return; }
+        if (held) {
+            grindSayHeld(held, wait + 2 * GRIND_HELD_MS);
+            setTimeout(() => { if (!grindTimer) grindSeenFollowUp = false; }, GRIND_HELD_MS);
+            return;
+        }
         const btn = grindNewGameButton();
         grindRearmLater();
         if (!btn) return console.debug('Mephisto: grind found nothing to click');
@@ -5268,12 +5346,19 @@ function rematchTick() {
     }
     if (rematchTimer || !rematchOffer()) return;
     const [lo, hi] = REMATCH_PAUSE_MS;
-    rematchTimer = setTimeout(() => {
+    const mine = rematchTimer = setTimeout(async () => {
+        // a rematch is a next game too: Grind Mode's limits hold it
+        let held = null;
+        if (config?.grind_mode && grindLimited()) {
+            held = await grindHeldBy();
+            if (rematchTimer !== mine) return;
+        }
         rematchTimer = null;
         if (!panelRunning() || !config.accept_rematch || !config.autoplay) return;   // switched off while we waited
         if (heldWhileAway()) return;                               // tabbed away: the next poll re-arms
         const btn = rematchOffer();
         if (!btn) return;                                          // withdrawn while we waited
+        if (held) { grindSayHeld(held, 2 * GRIND_HELD_MS); return; }
         grindCancel('the opponent offered a rematch');
         bgLogAlways('rematch: accepting the opponent\'s offer', {site});
         const r = btn.getBoundingClientRect();

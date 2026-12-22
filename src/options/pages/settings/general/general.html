@@ -710,6 +710,48 @@
                     </div>
                 </div>
 
+                <div class="set-row" id="grind_max_games_row">
+                    <div class="set-lbl">
+                        <span data-i18n="set.grind_max_games" data-i18n-tip="set.tip.grind_max_games" class="tooltipped" data-position="right"
+                              data-tooltip="Grind Mode starts no more games after this many in a row. Start a game yourself, or switch Grind Mode off and on, and a new run begins. The count also starts over when six hours pass between two games. 0 = no limit.">Stop After (games) <i class="material-icons info-tooltip" aria-hidden="true">info</i></span>
+                    </div>
+                    <div class="set-ctl">
+                        <span class="set-step">
+                            <button type="button" class="set-step-btn" data-step="-1">&minus;</button>
+                            <input id="grind_max_games_input" type="number" min="0" max="999" step="1">
+                            <button type="button" class="set-step-btn" data-step="1">+</button>
+                        </span>
+                    </div>
+                </div>
+
+                <div class="set-row" id="grind_max_day_row">
+                    <div class="set-lbl">
+                        <span data-i18n="set.grind_max_day" data-i18n-tip="set.tip.grind_max_day" class="tooltipped" data-position="right"
+                              data-tooltip="Grind Mode starts no more games once this many have ended today, on every site and in every tab together. Only games that end while Grind Mode is on count. 0 = no limit.">Games a Day <i class="material-icons info-tooltip" aria-hidden="true">info</i></span>
+                    </div>
+                    <div class="set-ctl">
+                        <span class="set-step">
+                            <button type="button" class="set-step-btn" data-step="-1">&minus;</button>
+                            <input id="grind_max_day_input" type="number" min="0" max="999" step="1">
+                            <button type="button" class="set-step-btn" data-step="1">+</button>
+                        </span>
+                    </div>
+                </div>
+
+                <div class="set-row" id="grind_idle_min_row">
+                    <div class="set-lbl">
+                        <span data-i18n="set.grind_idle_min" data-i18n-tip="set.tip.grind_idle_min" class="tooltipped" data-position="right"
+                              data-tooltip="Grind Mode waits when nobody has touched the mouse or keyboard for this many minutes, or when the screen is locked. It goes on when you are back. Mephisto's own clicks do not count as you, except with the Python mouse backend, which moves the real mouse. 0 = off.">Stop When Away (min) <i class="material-icons info-tooltip" aria-hidden="true">info</i></span>
+                    </div>
+                    <div class="set-ctl">
+                        <span class="set-step">
+                            <button type="button" class="set-step-btn" data-step="-1">&minus;</button>
+                            <input id="grind_idle_min_input" type="number" min="0" max="240" step="1">
+                            <button type="button" class="set-step-btn" data-step="1">+</button>
+                        </span>
+                    </div>
+                </div>
+
                 <div class="set-row set-toggle" id="accept_rematch_row">
                     <div class="set-lbl">
                         <span data-i18n-tip="set.tip.accept_rematch" class="tooltipped" data-position="right"

@@ -1732,7 +1732,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('Puzzle Mode follows the page only from the visible tab', /if \(typeof document !== 'undefined' && document\.hidden\) return;\s*if \(!onPuzzlePage\) set_stored_flag\('puzzle_follow_done', false\);[^\n]*\n\s*if \(onPuzzlePage === !!config\.puzzle_mode\)/.test(psrc)); }
 { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } }; const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const live = psrc.slice(psrc.indexOf('const LIVE_CONFIG_KEYS = ['), psrc.indexOf('];', psrc.indexOf('const LIVE_CONFIG_KEYS = [')));
-    const missing = ['grind_mode', 'grind_delay', 'accept_rematch', 'streamer_alert', 'puzzle_capture', 'puzzle_capture_cdp'].filter(k => !live.includes(`'${k}'`));
+    const missing = ['grind_mode', 'grind_delay', 'grind_max_games', 'grind_max_day', 'grind_idle_min', 'accept_rematch', 'streamer_alert', 'puzzle_capture', 'puzzle_capture_cdp'].filter(k => !live.includes(`'${k}'`));
     ok('Grind Mode, its delay, Accept Rematch, the streaming notice and page-solution capture reach an open panel from the Settings page', missing.length === 0, missing);
     const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const rm = cs.slice(cs.indexOf('// --- ACCEPT A REMATCH'), cs.indexOf('setInterval(rematchTick, GRIND_POLL_MS);'));
@@ -1743,7 +1743,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        && !/chesscom/.test(rm.slice(rm.indexOf('const REMATCH_SITES'))));
     ok('...the fallback click fires only while the offer still glows (a second click on an accepted rematch would be an offer of ours)',
        /if \(document\.contains\(btn\) && btn\.classList\.contains\('glowing'\)\) try \{ btn\.click\(\); \}/.test(rm));
-    ok('...and Grind Mode stands down for an offered rematch', /if \(config\.accept_rematch && rematchOffer\(\)\) \{ grindSeenFollowUp = false; return; \}[^\n]*\n\s*const btn = grindNewGameButton\(\);/.test(cs)
+    ok('...and Grind Mode stands down for an offered rematch', /if \(config\.accept_rematch && rematchOffer\(\)\) \{ grindSeenFollowUp = false; return; \}[^\n]*\n\s*if \(held\) \{[^}]*\}, GRIND_HELD_MS\);\s*return;\s*\}\s*const btn = grindNewGameButton\(\);/.test(cs)
        && /grindCancel\('the opponent offered a rematch'\);/.test(rm));
     ok('...off by default in the panel and on the Settings page',
        /\.\.\.Object\.fromEntries\(\[[^\]]*'accept_rematch'[^\]]*\]\.map\(k => \[k, stored\(k\) \|\| false\]\)\)/.test(psrc)
@@ -1778,7 +1778,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
           var puzzleNextClickedAt = 0, puzzleNextRepressed = 0, PUZZLE_NEXT_REARM_MS = 6000, PUZZLE_NEXT_REPRESSES = 2;
           const puzzleNextLatched = (b) => b === puzzleNextClicked && (Date.now() - puzzleNextClickedAt < PUZZLE_NEXT_REARM_MS || puzzleNextRepressed >= PUZZLE_NEXT_REPRESSES);`
           + cut('function panelRunning() {', 'function schedulePush() {') + cut('function grindTick() {', 'setInterval(grindTick') + cut('function rematchTick() {', 'setInterval(rematchTick')
-          + 'function useBackend() { return false; } function grindRearmLater() {}\n' + cut('function trustedPress(', 'function grindClick('), c);
+          + 'function useBackend() { return false; } function grindRearmLater() {} function grindCountGame() {} function grindLimited() { return false; } var grindWasOff = false;\n' + cut('function trustedPress(', 'function grindClick('), c);
       const pressedWith = (atStart, atFire) => {
           c.panel = atStart; c.pressed = []; c.timers = [];
           vm.runInContext(`grindSeenFollowUp = false; puzzleNextClicked = puzzleNextTimer = grindTimer = rematchTimer = null;

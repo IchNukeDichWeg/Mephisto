@@ -444,6 +444,10 @@ function read_config() {
         // Time or depth, both kept as separate keys: a depth is reproducible on any machine, a ms budget is not.
         search_mode: (stored('search_mode') === 'depth') ? 'depth' : 'time',
         grind_delay: Math.max(0, Math.min(600, JSON.parse(MephistoConfig.get('grind_delay') ?? '5') ?? 5)),
+        // Grind Mode's limits, 0 = off
+        grind_max_games: bounded('grind_max_games', 0, 999, 0),
+        grind_max_day: bounded('grind_max_day', 0, 999, 0),
+        grind_idle_min: bounded('grind_idle_min', 0, 240, 0),
         move_notation: (stored('move_notation') === 'uci') ? 'uci' : 'san',
         // drawn unconditionally before it became a setting, so ON by default
         arrow_rank: (stored('arrow_rank') !== false),
@@ -827,6 +831,7 @@ function on_panel_message(response, sender) {
     if (MY_TAB_ID && sender.tab && sender.tab.id !== MY_TAB_ID) return;
     if (response.moveDropped) { show_move_dropped(response.moveDropped); return; }
     if (response.gameActionFailed) { resign_gave_up(response.reason); return; }
+    if (response.grindHeld) { say_grind_held(response.grindHeld); return; }
     // the arrows drawn on the site's board changed (see user-arrows.js)
     if (Array.isArray(response.userArrows)) {
         set_user_arrows(response.userArrows);
@@ -887,6 +892,14 @@ function show_move_dropped(dropped) {
     const why = move_dropped_text(dropped);
     set_idle_reason(why);
     if (why) idle_hold_until = Math.max(idle_hold_until, Date.now() + MOVE_DROPPED_HOLD_MS);
+}
+
+// Grind Mode did not start the next game: which of its limits holds it.
+function say_grind_held({why, n, ms}) {
+    if (!why) { idle_hold_until = 0; clear_idle_reason(); return; }   // a game runs again
+    hold_idle_reason(why === 'run' ? i18n('panel.msg.grind_held_run', 'Grind Mode stopped after {n} games. Start a game yourself to begin a new run.', {n})
+        : why === 'day' ? i18n('panel.msg.grind_held_day', 'Grind Mode stopped: {n} games today, that is your limit.', {n})
+        : i18n('panel.msg.grind_held_away', 'Grind Mode waits: nobody is at the computer.'), ms);
 }
 
 // The page's clocks from one push; undefined when the page shows none.
@@ -8286,7 +8299,7 @@ const LIVE_CONFIG_KEYS = [
     'language',
     'autoplay', 'premove', 'ponder', 'tablebase', 'background_play', 'hide_opponent',
     // content-script-only, read from the pushed snapshot
-    'grind_mode', 'grind_delay', 'accept_rematch', 'streamer_alert', 'puzzle_capture', 'puzzle_capture_cdp',
+    'grind_mode', 'grind_delay', 'grind_max_games', 'grind_max_day', 'grind_idle_min', 'accept_rematch', 'streamer_alert', 'puzzle_capture', 'puzzle_capture_cdp',
     'python_autoplay_backend', 'direct_moves',
     'explorer', 'book_play', 'explorer_db', 'help_mode', 'humanize', 'clock_mode', 'mirror_mode',
     'manual_mode', 'eval_bar', 'eval_history', 'live_stats', 'puzzle_mode', 'simon_says_mode', 'threat_analysis',
@@ -8494,6 +8507,8 @@ function apply_live_config_key(key, value) {
     }
     if (key === 'compute_time') config.compute_time = clamp_compute_time(value);   // as at boot
     if (key === 'grind_delay') config.grind_delay = Math.max(0, Math.min(600, Number(value) || 0));   // as at boot
+    if (key === 'grind_max_games' || key === 'grind_max_day') config[key] = Math.max(0, Math.min(999, parseInt(value) || 0));
+    if (key === 'grind_idle_min') config.grind_idle_min = Math.max(0, Math.min(240, parseInt(value) || 0));
     if (key === 'pv_walk_limit') config.pv_walk_limit = Math.max(1, Math.min(50, parseInt(value) || 5));
     if (key === 'help_mode' && !value) request_clear_hint();
     if (key === 'class_on_board' && !value) send_to_active_tab({clearMoveClass: true});

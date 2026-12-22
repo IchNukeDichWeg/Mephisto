@@ -550,8 +550,11 @@ class GeneralSettings extends SettingsPage {
         // Both act only while Autoplay plays (grindTick/rematchTick) but show without it, to be found.
         const grind_mode = this.registerFormElement('grind_mode', 'Grind Mode:', 'checkbox', false);
         this.registerFormElement('grind_delay', 'Grind Delay (s):', 'input', 5);
+        this.registerFormElement('grind_max_games', 'Stop After (games):', 'input', 0);
+        this.registerFormElement('grind_max_day', 'Games a Day:', 'input', 0);
+        this.registerFormElement('grind_idle_min', 'Stop When Away (min):', 'input', 0);
         this.registerFormElement('accept_rematch', 'Accept Rematch:', 'checkbox', false);
-        follow([grind_mode], () => hideRow('grind_delay_row', !grind_mode.getValue()));
+        follow([grind_mode], () => ['grind_delay_row', 'grind_max_games_row', 'grind_max_day_row', 'grind_idle_min_row'].forEach(id => hideRow(id, !grind_mode.getValue())));
         this.registerFormElement('premove', 'Premove:', 'checkbox', false);
         this.registerFormElement('ponder', 'Pondering:', 'checkbox', false);
         this.registerFormElement('tablebase', 'Endgame Tablebase:', 'checkbox', false);

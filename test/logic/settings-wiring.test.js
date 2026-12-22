@@ -73,7 +73,7 @@ function boot(stored = {}) {
         material_balance_checkbox: 'change:2', square_heatmap_checkbox: 'change:2', move_reason_checkbox: 'change:2', live_classify_which: 'click:1',
         game_log_checkbox: 'change:1', arrow_eval_side_select: 'change:1', user_arrow_replies_input: 'change:1 input:2', autoplay_checkbox: 'change:2',
         help_mode_checkbox: 'change:2', manual_mode_checkbox: 'change:2', simon_says_mode_checkbox: 'change:2', moves_view: 'change:1', grind_mode_checkbox: 'change:2',
-        grind_delay_input: 'change:1 input:1', accept_rematch_checkbox: 'change:1', premove_checkbox: 'change:1', bot_tricks_checkbox: 'change:2',
+        grind_delay_input: 'change:1 input:1', grind_max_games_input: 'change:1 input:1', grind_max_day_input: 'change:1 input:1', grind_idle_min_input: 'change:1 input:1', accept_rematch_checkbox: 'change:1', premove_checkbox: 'change:1', bot_tricks_checkbox: 'change:2',
         bot_trick_game_select: 'change:1', auto_resign_checkbox: 'change:2', auto_resign_cp_input: 'change:1 input:2', auto_resign_view: 'input:1 change:1',
         auto_draw_checkbox: 'change:1', premove_plies_input: 'change:1 input:1', background_play_checkbox: 'change:1',
         python_autoplay_backend_checkbox: 'change:1', bot_trick_delay_input: 'change:1 input:1', bot_trick_pgn_input: 'input:1', explorer_checkbox: 'change:3',
@@ -103,7 +103,7 @@ function boot(stored = {}) {
         const k = e.tag + '.' + [...e.classes].join('.') + ' ' + Object.entries(e.L).filter(([, l]) => l.length).map(([t, l]) => t + ':' + l.length).join(' ');
         anon[k] = (anon[k] || 0) + 1;
     }
-    same('SETTINGS-WIRE: the listeners of the controls with no id', Object.fromEntries(Object.entries(anon).sort()), {'button.set-adv-btn click:1': 9, 'button.set-step-btn click:1': 33, 'button.set-step-btn click:2': 3});
+    same('SETTINGS-WIRE: the listeners of the controls with no id', Object.fromEntries(Object.entries(anon).sort()), {'button.set-adv-btn click:1': 9, 'button.set-step-btn click:1': 39, 'button.set-step-btn click:2': 3});
     same('SETTINGS-WIRE: the storage line says what this profile uses', B.P.byId.storage_row.textContent.startsWith('Storage: 2.5'), true);
     same('SETTINGS-WIRE: the page-level hooks: the hotkey recorder\'s keydown, once', [Object.keys(B.P.L).map(k => k + ':' + B.P.L[k].length), Object.keys(B.win.L)], [['keydown:1'], []]);
 

@@ -2823,7 +2823,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ${declSrc(s, 'grindCancel') + '\n'}
         ${declSrc(s, 'panelRunning') + '\n'}
         ${declSrc(s, 'heldWhileAway') + '\n'}
-        function grindRearmLater() {}
+        function grindRearmLater() {} function grindCountGame() {} function grindLimited() { return false; } var grindWasOff = false;
             ${declSrc(s, 'grindTick') + '\n'}
         ${declSrc(s, 'rematchTick') + '\n'}
         ${['PUZZLE_NEXT_REARM_MS', 'PUZZLE_NEXT_REPRESSES', 'puzzleNextLatched', 'maybeAdvancePuzzle'].map(n => declSrc(s, n)).join('\n') + '\n'}
@@ -3232,7 +3232,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             ${declSrc(s, 'grindCancel') + '\n'}
             ${declSrc(s, 'panelRunning') + '\n'}
             ${declSrc(s, 'heldWhileAway') + '\n'}
-            function grindRearmLater() {}
+            function grindRearmLater() {} function grindCountGame() {} function grindLimited() { return false; } var grindWasOff = false;
             ${declSrc(s, 'grindTick') + '\n'}
             ${declSrc(s, 'rematchTick') + '\n'}`, c);
         return {c, timers, fire: (i) => { const f = timers[i]; timers[i] = null; f && f(); }};
@@ -6805,4 +6805,108 @@ function panelDragRig(opts = {}) {
     const UP = {Q: [0, 0], R: [0, 1], B: [1, 0], N: [1, 1]}, LOW = {Q: [0, 1], R: [0, 0], B: [1, 1], N: [1, 0]}, picks = [picker(UP), picker(LOW), picker(UP, false)];
     ok('PROMO: a piece is picked by its name in the mirrored picker too, and by its place where it has none', String(picks) === 'QBRN,QBRN,QBRN', picks);
     ok('...every made-up page names real functions', pageWorld.typos().length === 0, pageWorld.typos());
+}
+// ---- IDEA-17: Grind Mode stops by itself: games in a run, games a day, nobody at the computer ----
+{
+    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+    const src = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const store = {};                                       // one browser: every page shares it
+    const clock = {now: new Date(2026, 11, 20, 12, 0).getTime()};
+    const page = (config, {site = 'lichess', path = '/abcd1234', idle = 'active', offer = false} = {}) => {
+        const st = {timers: [], clicks: [], held: [], logs: [], asked: [], over: true, idle, offer};
+        const c = vm.createContext({console: {debug() {}}, Math, Number, Promise, JSON, location: {pathname: path}, st, site,
+            Date: class extends Date { constructor(...a) { super(...(a.length ? a : [clock.now])); } static now() { return clock.now; } },
+            setTimeout: (f) => st.timers.push(f), clearTimeout: (id) => { st.timers[id - 1] = null; },
+            chrome: {storage: {local: {get: async (k) => (k in store ? {[k]: JSON.parse(store[k])} : {}), set: async (o) => { for (const k in o) store[k] = JSON.stringify(o[k]); }}},
+                     runtime: {sendMessage: async (m) => { st.asked.push(m); return {state: st.idle}; }}},
+            panelRunning: () => true, heldWhileAway: () => false, rematchOffer: () => (st.offer ? st.btn : null), bgLogAlways: (m, d) => st.logs.push(d?.why),
+            grindNewGameButton: () => ({textContent: 'New'}), grindClick: () => st.clicks.push('grind'), grindRearmLater() {}, clickLandsOn: () => true,
+            trustedPress: () => st.clicks.push('rematch'), sendToPanel: (m) => { if (m.grindHeld) st.held.push(m.grindHeld); }});
+        st.btn = {getBoundingClientRect: () => ({left: 0, top: 0, width: 9, height: 9})};
+        vm.runInContext(`var grindTimer = null, grindSeenFollowUp = false, rematchTimer = null, REMATCH_PAUSE_MS = [0, 0];
+            var config = ${JSON.stringify({grind_mode: true, autoplay: true, grind_delay: 0, grind_max_games: 0, grind_max_day: 0, grind_idle_min: 0, ...config})};
+            const GRIND_SITES = {lichess: {box: () => (st.over ? {} : null)}, chesscom: {box: () => (st.over ? {} : null)}};
+            ${['GRIND_GAMES_KEY', 'GRIND_RUN_GAP_MS', 'GRIND_HELD_MS', 'grindWasOff', 'grindCounted', 'grindLiveSince', 'grindSawLive', 'grindRunHeld', 'grindHeldWhy', 'grindCounting', 'grindLimited', 'grindGames', 'grindCountGame',
+                'grindHeldBy', 'grindSayHeld', 'grindCancel', 'grindTick', 'rematchTick'].map(n => declSrc(src, n)).join('\n')}`, c);
+        const settle = () => new Promise(r => setImmediate(r));
+        // one poll, then everything it put on the clock (a held run's re-arm included)
+        const poll = async (what = 'grindTick') => { vm.runInContext(what + '()', c); await settle(); for (const f of st.timers.splice(0)) if (f) { f(); await settle(); } for (const f of st.timers.splice(0)) if (f) { f(); await settle(); } };
+        return {st, c, poll};
+    };
+    const games = () => JSON.parse(store.grind_games || 'null');
+    // games one after another, each on a page of its own (lichess loads one per game)
+    const run = async (n, config, first, opts = {}) => {
+        const started = [];
+        for (let i = 0; i < n; i++) { const p = page(config, {...opts, path: '/' + first + String(i).padStart(4, '0')}); await p.poll(); started.push(p.st.clicks.length); clock.now += 600000; }
+        return started.join('');
+    };
+    (async () => {
+        ok('IDEA-17: no limit set: every finished game starts the next one, and nothing is asked of the worker', await run(4, {}, 'aaaa') === '1111');
+        ok('IDEA-17: ...they still count for the day, not for a run', games().today === 4 && games().run === 0, games());
+        ok('IDEA-17: Stop After 3 starts two more games after the first and holds after the third', await run(3, {grind_max_games: 3}, 'bbbb') === '110', games());
+        const p = page({grind_max_games: 3}, {path: '/bbbb0002'});
+        await p.poll(); await p.poll(); await p.poll();
+        ok('IDEA-17: a reload of the held game, and the re-checks on it, count nothing and start nothing',
+           p.st.clicks.length === 0 && games().run === 3 && games().today === 7, [p.st.clicks, games()]);
+        ok('IDEA-17: the panel is told which limit, each look; the log once', p.st.held.length === 3 && p.st.held[0].why === 'run' && p.st.held[0].n === 3 && p.st.logs.length === 1, [p.st.held, p.st.logs]);
+        // a game another tab was still playing when the run filled up belongs to it; one that began later is yours
+        const late = page({grind_max_games: 3}, {path: '/bbbb0009'}); vm.runInContext(`grindLiveSince = ${games().full - 1}`, late.c);
+        await late.poll(); await p.poll(); await late.poll();
+        ok('IDEA-17: a second tab whose game ends after the run is full is held too, and neither releases the other', late.st.clicks.length + p.st.clicks.length === 0 && games().run === 4 && late.st.held.length === 2, [late.st, games()]);
+        clock.now += 60000;
+        const other = page({grind_max_games: 3}, {path: '/cccc0000'});
+        await other.poll(); await p.poll(); await late.poll();
+        ok('IDEA-17: a game you started yourself begins a new run, there only: the held tabs stay held',
+           other.st.clicks.length === 1 && games().run === 1 && games().today === 9 && late.st.clicks.length + p.st.clicks.length === 0, [other.st.clicks, p.st.clicks, games()]);
+        await page({grind_max_games: 3}, {path: '/aaaa0002'}).poll();
+        ok('IDEA-17: an older finished game opened again is not counted again', games().run === 1 && games().today === 9, games());
+        await run(2, {grind_max_games: 9}, 'kkkk');
+        ok('IDEA-17: a limit lowered under the count holds at once instead of beginning a new run', await run(1, {grind_max_games: 2}, 'llll') === '0' && games().run === 4, games());
+        await run(1, {grind_max_games: 9}, 'mmmm');
+        ok('IDEA-17: ...and raised again the same run goes on', games().run === 5, games());
+        await run(1, {grind_max_games: 5}, 'nnnn');
+        const raised = page({grind_max_games: 1}, {path: '/nnnn0000'});
+        await raised.poll(); const before = raised.st.clicks.length; vm.runInContext('config.grind_max_games = 9', raised.c); await raised.poll();
+        ok('IDEA-17: a limit raised while it holds lets the next game start', before === 0 && raised.st.clicks.length === 1, [before, raised.st.clicks]);
+        await run(1, {grind_max_games: 2}, 'dddd');
+        const off = page({grind_max_games: 2, grind_mode: false}, {path: '/dddd0000'});
+        await off.poll(); vm.runInContext('config.grind_mode = true', off.c); await off.poll();
+        ok('IDEA-17: Grind Mode off and on again begins a new run on the finished game, without counting it twice', off.st.clicks.length === 1 && games().run === 0 && games().today === 15, games());
+        await run(1, {grind_max_games: 5}, 'eeee'); clock.now += 7 * 3600000;
+        await run(1, {grind_max_games: 5}, 'ffff');
+        ok('IDEA-17: a break of more than six hours begins a new run', games().run === 1, games());
+        clock.now = new Date(2026, 11, 21, 23, 0).getTime();
+        ok('IDEA-17: Games a Day starts at 0 on a new day and holds at the limit', await run(2, {grind_max_day: 2}, 'gggg') === '10', games());
+        const d = page({grind_max_day: 2}, {path: '/gggg0001'}); await d.poll();
+        clock.now = new Date(2026, 11, 22, 0, 5).getTime(); await d.poll();
+        ok('IDEA-17: ...and the held run goes on after midnight', d.st.held.map(h => h.why).join() === 'day' && d.st.clicks.length === 1, [d.st.held, d.st.clicks]);
+        const cc = page({grind_max_games: 2}, {site: 'chesscom', path: '/play/computer'}), was = games().today;
+        await cc.poll(); const loaded = games().today; cc.st.over = false; await cc.poll(); cc.st.over = true; clock.now += 7 * 3600000; await cc.poll(); cc.st.over = false; await cc.poll(); cc.st.over = true; await cc.poll(); await cc.poll();
+        ok('IDEA-17: a page with no game id counts a game it saw running, by the end box coming and going, and a reload not', loaded === was && cc.st.clicks.length === 2 && cc.st.held.filter(h => h.why).length === 2 && games().run === 2, [loaded, was, cc.st.clicks, cc.st.held, games()]);
+        const a = page({grind_idle_min: 10}, {idle: 'idle', path: '/hhhh0000'});
+        await a.poll(); a.st.idle = 'locked'; await a.poll(); const waited = a.st.clicks.length; a.st.idle = 'active'; await a.poll();
+        ok('IDEA-17: nobody at the computer, or a locked screen, holds the next game; it goes on when you are back',
+           waited === 0 && a.st.held.map(h => h.why).join() === 'away,away' && a.st.clicks.length === 1 && a.st.asked[0].idleSeconds === 600, [waited, a.st]);
+        // called off while the worker is being asked: the late answer starts nothing
+        const slow = page({grind_idle_min: 10}, {path: '/oooo0000'}); let answer;
+        slow.c.chrome.runtime.sendMessage = () => new Promise(r => { answer = r; });
+        await slow.poll(); vm.runInContext("grindCancel('the opponent offered a rematch')", slow.c); answer({state: 'active'}); await new Promise(r => setImmediate(r));
+        ok('IDEA-17: a countdown called off while the limits are read starts nothing', slow.st.clicks.length === 0 && typeof answer === 'function', slow.st.clicks);
+        const dead = page({grind_idle_min: 10}, {path: '/pppp0000'}); dead.c.chrome.runtime.sendMessage = async () => { throw new Error('no worker'); };
+        await dead.poll();
+        ok('IDEA-17: a limit that cannot be read holds', dead.st.clicks.length === 0 && dead.st.held.length === 1, dead.st);
+        // the count is written before the limit is read, however slow the storage is
+        const lag = page({grind_max_games: 1}, {path: '/qqqq0000'}), set = lag.c.chrome.storage.local.set; let write;
+        clock.now += 7 * 3600000; lag.c.chrome.storage.local.set = (o) => new Promise(r => { write = () => set(o).then(r); });
+        await lag.poll(); const early = lag.st.clicks.length; write(); for (let i = 0; i < 5; i++) await new Promise(r => setImmediate(r));
+        ok('IDEA-17: the limit is read after this game is counted', early === 0 && lag.st.clicks.length === 0 && lag.st.held.length === 1, lag.st);
+        lag.st.over = false; await lag.poll();
+        ok('IDEA-17: a game running again takes the message back', lag.st.held.length === 2 && !lag.st.held[1].why, lag.st.held);
+        const r = page({grind_max_games: 1, accept_rematch: true}, {offer: true, path: '/iiii0000'});
+        await r.poll(); await r.poll('rematchTick');
+        ok('IDEA-17: a limit holds a rematch too', r.st.clicks.length === 0 && r.st.held.length === 1, r.st);
+        const r2 = page({grind_max_games: 1, grind_mode: false, accept_rematch: true}, {offer: true, path: '/jjjj0000'});
+        await r2.poll('rematchTick');
+        ok('IDEA-17: ...only with Grind Mode on: Accept Rematch alone has no limit', r2.st.clicks.join() === 'rematch', r2.st);
+    })().catch(e => { fails++; console.log('FAIL IDEA-17: ' + e.stack); });
 }

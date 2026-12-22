@@ -463,6 +463,11 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
                                 timedOut: e?.name === 'TimeoutError', ms: BACKEND_TIMEOUT_MS}));
     return true;
   }
+  // Is somebody at the computer? Grind Mode asks before it starts a game; 15 s is the least Chrome takes.
+  if (msg.idleSeconds) {
+    chrome.idle.queryState(Math.max(15, msg.idleSeconds), state => sendResponse({state}));
+    return true;
+  }
   // Trusted clicks: chrome.debugger is unavailable to a content script. Tab rules: askerTabId.
   if (msg.cdpClick) {
     const tabId = askerTabId(msg, sender);

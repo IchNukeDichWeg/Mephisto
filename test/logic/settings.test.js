@@ -1780,7 +1780,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const gjs = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const ghtml = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     // pv_walk_limit_row left this list when PV Arrows and its length became one "0 = off" stepper (SIMP-OFF)
-    for (const id of ['grind_delay_row', 'user_arrow_replies_row', 'mirror_ratio_row', 'arrow_eval_side_row']) {
+    for (const id of ['user_arrow_replies_row', 'mirror_ratio_row', 'arrow_eval_side_row']) {
         const row = new RegExp(`<div class="set-row" id="${id}">`).test(ghtml);
         const synced = new RegExp(`getElementById\\('${id}'\\)\\?\\.classList\\.toggle\\('hidden'|hideRow\\('${id}'`).test(gjs);
         if (row && synced) console.log('ok   ROWS-1: ' + id + ' has an id and is hidden with its parent');
@@ -2027,7 +2027,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const wiring = a < 0 || b <= a ? '' : ['$', 'hideRow', 'follow'].map(n => declSrc(gj, n)).join('\n') + '\n' + gj.slice(a, b);
     const fe = (v) => { const ls = []; const o = {v, getValue: () => o.v, setValue: (x) => { o.v = x; ls.forEach(f => f()); }, registerChangeListener: (f) => ls.push(f)}; return o; };
     const run = (grind) => {
-        const keys = {grind_mode: fe(grind), accept_rematch: fe(false), grind_delay: fe(5)}, hidden = {};
+        const keys = {grind_mode: fe(grind), accept_rematch: fe(false), grind_delay: fe(5), grind_max_games: fe(0), grind_max_day: fe(0), grind_idle_min: fe(0)}, hidden = {};
         const c = vm.createContext({keys, document: {getElementById: (id) => ({classList: {toggle: (cl, on) => { hidden[id] = on; }}})}});
         vm.runInContext(`(function () { ${wiring} }).call({registerFormElement: (k) => keys[k]});`, c);
         const out = [{...hidden}];
@@ -2035,8 +2035,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         return out;
     };
     const st = [run(false), run(true)];
-    ok('GRIND-ROWS: the delay shows only while Grind Mode is on, and no other row is hidden by it',
-       JSON.stringify(st) === JSON.stringify([[true, false, true], [false, true, false]].map(r => r.map(h => ({grind_delay_row: h})))), st);
+    ok('GRIND-ROWS: the delay and the three limits show only while Grind Mode is on, and no other row is hidden by it',
+       JSON.stringify(st) === JSON.stringify([[true, false, true], [false, true, false]].map(r => r.map(h => ({grind_delay_row: h, grind_max_games_row: h, grind_max_day_row: h, grind_idle_min_row: h})))), st);
     const row = (k) => new RegExp(`<div class="set-row set-toggle" id="${k}_row">(?:(?!<div class="set-row)[\\s\\S])*?data-i18n-tip="set\\.tip\\.${k}"(?:(?!<div class="set-row)[\\s\\S])*?<span data-i18n="set\\.${k}">(?:(?!<div class="set-row)[\\s\\S])*?<input id="${k}_checkbox" type="checkbox" class="set-cb">`).exec(gh)?.index ?? -1;
     const at = [row('grind_mode'), gh.indexOf('<div class="set-row" id="grind_delay_row">'), row('accept_rematch')];
     ok('GRIND-ROWS: Grind Mode, its delay under it, then Accept Rematch: visible switches with their own names and tips, and no After the Game select',
