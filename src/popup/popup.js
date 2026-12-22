@@ -4778,7 +4778,14 @@ function show_puzzle_answer(uci) {
     } catch (e) { last_puzzle_answer = `${uci} (context unavailable)`; }
     toggle_calculating(false);
     const fen = last_eval.fen;   // builders (re-run on a language change) must not read a later position
-    update_best_move(() => i18n('panel.msg.puzzle_solution', 'Puzzle solution: {move}', {move: notate(fen, uci)}));
+    if (config.simon_says_mode) {
+        // Hand & Brain names the piece, on our turn only, as on_engine_best_move does
+        const piece = {P: 'Pawn', R: 'Rook', N: 'Knight', B: 'Bishop', Q: 'Queen', K: 'King'}[
+            our_turn_now() ? board.position()[uci.slice(0, 2)]?.[1] : ''];
+        update_best_move(() => piece ? i18n(`piece.${piece.toLowerCase()}`, piece) : '');
+    } else {
+        update_best_move(() => i18n('panel.msg.puzzle_solution', 'Puzzle solution: {move}', {move: notate(fen, uci)}));
+    }
     // nothing searched this position: say there is no score (the line above says where the move came from)
     update_evaluation(() => i18n('panel.msg.no_eval', 'No evaluation - the answer was known'));
     last_eval.lines = [];        // no stale line to redraw
@@ -8735,6 +8742,7 @@ function draw_moves() {
     }
     if (solution) {
         clear_annotations();
+        if (config.simon_says_mode) return;   // the arrow is the whole answer; the readout names the piece
         draw_move(solution, line_color(0), PANEL_ROOT.getElementById('move-annotations'), 0.25);
         if (config.help_mode) {
             engine_hint_arrows = [{move: solution, width: 0.25, color: line_color(0)}];
