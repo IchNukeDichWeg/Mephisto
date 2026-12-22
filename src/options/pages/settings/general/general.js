@@ -1450,6 +1450,10 @@ class GeneralSettings extends SettingsPage {
             running = false;
             buttons.forEach(b => b.disabled = false);
         };
+        // What was done to the folder, for the panel. The files are already written, so a failed write here
+        // (a full disk) must not read as "nothing was changed" and skip the reload.
+        const noteDone = (notes) => chrome.storage.local.set(notes)
+            .catch(e => console.warn('Mephisto updater: the note about the new version was not saved:', e));
         const runInstall = () => act(async () => {
             const res = await MephistoUpdater.install(say);
             if (res.already && res.reload) {
@@ -1460,11 +1464,11 @@ class GeneralSettings extends SettingsPage {
                 return false;
             }
             // the panel shows what changed once, then clears the note
-            await chrome.storage.local.set({mephisto_whats_new: {
+            await noteDone({mephisto_whats_new: {
                 version: res.installed, headline: res.headline || '', at: Date.now(),
             }});
             // a durable record of what is on disk: getManifest() reports the OLD version until reload
-            await chrome.storage.local.set({mephisto_installed_version: res.installed});
+            await noteDone({mephisto_installed_version: res.installed});
             const kept = res.backedUp ? ' ' + t('set.upd_kept', 'You can roll back to v{version} from this page if it misbehaves.', {version: res.from}) : '';
             say(t('set.upd_installed', 'Installed v{version} over v{from} - {files} files.', {version: res.installed, from: res.from, files: res.files})
                 + kept + ' ' + reloading());
@@ -1475,7 +1479,7 @@ class GeneralSettings extends SettingsPage {
         rollbackBtn?.addEventListener('click', () => act(async () => {
             const res = await MephistoUpdater.rollback(say);
             // or the panel would never offer the release rolled back from again
-            await chrome.storage.local.set({mephisto_installed_version: res.version});
+            await noteDone({mephisto_installed_version: res.version});
             say((res.removed
                 ? t('set.upd_rolled_back_removed', 'Rolled back to v{version} - {files} files restored, {removed} removed.', {version: res.version, files: res.files, removed: res.removed})
                 : t('set.upd_rolled_back', 'Rolled back to v{version} - {files} files restored.', {version: res.version, files: res.files}))
@@ -1485,8 +1489,8 @@ class GeneralSettings extends SettingsPage {
 
         resumeBtn?.addEventListener('click', () => act(async () => {
             const res = await MephistoUpdater.finishStaged(say);
-            await chrome.storage.local.set({mephisto_whats_new: {version: res.installed, headline: res.headline || '', at: Date.now()},
-                                            mephisto_installed_version: res.installed});
+            await noteDone({mephisto_whats_new: {version: res.installed, headline: res.headline || '', at: Date.now()},
+                            mephisto_installed_version: res.installed});
             say(t('set.upd_finished', 'Finished the update to v{version} - {files} files.', {version: res.installed, files: res.files}) + ' ' + reloading());
             return true;
         }, t('set.upd_finish_failed', 'Could not finish the update, and nothing was changed')));

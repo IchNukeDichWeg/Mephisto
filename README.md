@@ -640,7 +640,7 @@ open ticket** prepares. A code is never reused: a retired one stays retired.
 | `MPH-U03` | Install was pressed while Automatic Updates is switched off. | Switch it on under Settings → Updates. |
 | `MPH-U04` | Chrome withholds the extension's access to the release hosts (its site access is restricted in `chrome://extensions`). | Set Mephisto's site access back to *On all sites* in `chrome://extensions`. |
 | `MPH-U05` | No extension folder is saved, or Chrome stopped allowing writes to it (it can lapse across restarts). | Press **Choose Extension Folder** and allow access. |
-| `MPH-U06` | GitHub, or the extension's own release lookup, did not answer. | Check your connection and try again. Updating by hand still works. |
+| `MPH-U06` | GitHub, or the extension's own release lookup, did not answer, or the download broke off or was silent for 30 s. | Check your connection and try again. Updating by hand still works. |
 | `MPH-U07` | The newest release has no update archive attached. | Download the full zip from the Releases page. |
 | `MPH-U08` | GitHub answered the download with an HTTP error (the status is in the console). | Wait a minute and try again. |
 | `MPH-U09` | The download is the full archive (it holds `lib/engine`), not the ~7 MB update one. It is refused before anything is written. | Update by hand with the full zip. |

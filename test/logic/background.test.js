@@ -966,7 +966,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const load = (root) => {
         const idbReq = (val) => { const q = {}; setTimeout(() => { q.result = val; q.onsuccess && q.onsuccess(); }); return q; };
         const indexedDB = {open: () => idbReq({transaction: () => ({objectStore: () => ({get: () => idbReq(root), put: () => idbReq(), delete: () => idbReq()})}), close() {}})};
-        const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Blob, Response, Set, JSON, Promise, setTimeout, indexedDB,
+        const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Blob, Response, Set, JSON, Promise, setTimeout, clearTimeout, AbortController, indexedDB,
             chrome: {runtime: {getManifest: () => ({name: 'Mephisto Chess Extension', version: ((r) => { try { return JSON.parse(new TextDecoder().decode(r.kids.get('manifest.json').bytes)).version; } catch (e) { return '1.0.0'; } })(root)}), sendMessage: (m, cb) => cb({latest: '9.9.9', newer: false})},
                      permissions: {contains: async () => true}, storage: {local: {get: async () => ({auto_update: true}), set: async () => {}}}}});
         c.self = c;
@@ -1050,11 +1050,11 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     };
     const put = async (root, path, text) => { const parts = path.split('/'), n = parts.pop(); let d = root; for (const p of parts) d = await d.getDirectoryHandle(p, {create: true}); const w = await (await d.getFileHandle(n, {create: true})).createWritable(); await w.write(enc(text)); await w.close(); };
     const get = async (root, path) => { try { const parts = path.split('/'), n = parts.pop(); let d = root; for (const p of parts) d = await d.getDirectoryHandle(p); return dec(new Uint8Array(await (await (await d.getFileHandle(n)).getFile()).arrayBuffer())); } catch (e) { return null; } };
-    const load = (root, rel, zip) => {
+    const load = (root, rel, zip, over = {}) => {
         const idbReq = (val) => { const q = {}; setTimeout(() => { q.result = val; q.onsuccess && q.onsuccess(); }); return q; };
         const indexedDB = {open: () => idbReq({transaction: () => ({objectStore: () => ({get: () => idbReq(root), put: () => idbReq(), delete: () => idbReq()})}), close() {}})};
-        const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Blob, Response, Set, JSON, Promise, setTimeout, indexedDB, DecompressionStream,
-            fetch: async () => ({ok: true, status: 200, headers: {get: () => String(zip.byteLength)}, arrayBuffer: async () => zip}),
+        const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Blob, Response, Set, JSON, Promise, AbortController, indexedDB, DecompressionStream,
+            setTimeout: over.setTimeout || setTimeout, clearTimeout: over.clearTimeout || clearTimeout, fetch: over.fetch || (async () => ({ok: true, status: 200, headers: {get: () => String(zip.byteLength)}, body: new Blob([zip]).stream()})),
             chrome: {runtime: {getManifest: () => ({name: 'Mephisto Chess Extension', version: ((r) => { try { return JSON.parse(new TextDecoder().decode(r.kids.get('manifest.json').bytes)).version; } catch (e) { return '1.0.0'; } })(root)}), sendMessage: (m, cb) => cb(rel || {latest: '9.9.9', newer: false})},
                      permissions: {contains: async () => true}, storage: {local: {get: async () => ({auto_update: true}), set: async () => {}}}}});
         c.self = c;
@@ -1103,6 +1103,41 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        (await get(r, '.mephisto-backup/3.1.330/src/a.js')) === 'OLD', await get(r, '.mephisto-backup/3.1.330/src/a.js'));
     await U.rollback();
     ok('SYSB-2: ...so Roll Back still restores the old code', (await get(r, 'src/a.js')) === 'OLD');
+    // audit 3.1.347 GAP-04: a download that never comes, breaks off or goes silent ends with a code; nothing is written
+    const old = async () => { const d = mkdir(); await put(d, 'manifest.json', man('3.1.330')); await put(d, GLUE, 'g1\n'); await put(d, 'src/a.js', 'OLD'); return d; };
+    const rel = {latest: V, newer: true, asset: 'https://example.invalid/u.zip'}, bytes = new Uint8Array(zip);
+    // the 30 s limits are held here and fired by hand; one chunk of the archive per read, then `after`
+    const net = async (after, {silent = false, big = 0} = {}) => {
+        const d = await old(), limits = new Set(); let armed = 0, read = 0;
+        const over = {
+            setTimeout: (f, ms) => { if (ms !== 30000) return setTimeout(f, ms); armed++; const t = {f}; limits.add(t); return t; },
+            clearTimeout: (t) => { limits.delete(t); },
+            fetch: (u, {signal} = {}) => {
+                const cut = () => new Promise((_, no) => signal?.addEventListener('abort', () => no(new Error('aborted'))));
+                if (silent) return cut();
+                if (after === 'offline') return Promise.reject(new TypeError('Failed to fetch'));
+                return Promise.resolve({ok: true, status: 200, headers: {get: () => null}, arrayBuffer: () => cut(), body: {getReader: () => ({read: async () => {
+                    if (big) return {done: false, value: {byteLength: big}};
+                    if (read < (after === 'end' ? bytes.length : 200)) return {done: false, value: bytes.slice(read, read += 100)};
+                    if (after === 'end') return {done: true};
+                    if (after === 'broken') throw new TypeError('network error');
+                    return cut();
+                }})}});
+            }};
+        const p = caught(load(d, rel, zip, over).install());
+        for (let i = 0; i < 40 && !(limits.size && (silent || read >= 200)); i++) await new Promise(res => setTimeout(res, 5));
+        if (after !== 'end') { await new Promise(res => setTimeout(res, 20)); for (const t of [...limits]) t.f(); }
+        const e = await Promise.race([p, new Promise(res => setTimeout(() => res({code: 'still waiting'}), 3000))]);
+        return {code: e && (e.code || e.message), a: await get(d, 'src/a.js'), staged: d.kids.has('.mephisto-staging'), armed, left: limits.size};
+    };
+    const same = (r) => r.a === 'OLD' && !r.staged && r.left === 0;
+    const offline = await net('offline'), broken = await net('broken'), mute = await net('', {silent: true}), stalled = await net('silence'), slow = await net('end'), huge = await net('', {big: 1e12});
+    ok('GAP-04 (3.1.347): an update with no connection says so with a code, not "Failed to fetch"', offline.code === 'MPH-U06' && same(offline), offline);
+    ok('GAP-04 (3.1.347): ...and so does a download that breaks off', broken.code === 'MPH-U06' && same(broken), broken);
+    ok('GAP-04 (3.1.347): a connection silent for 30 s ends the update, before the answer and in the middle of it',
+       mute.code === 'MPH-U06' && same(mute) && stalled.code === 'MPH-U06' && same(stalled), [mute, stalled]);
+    ok('GAP-04 (3.1.347): the answer and every chunk start the 30 s again, so a slow download is not cut', slow.code === null && slow.a === 'B' && slow.left === 0 && slow.armed === 2 + Math.ceil(bytes.length / 100), slow);
+    ok('GAP-04 (3.1.347): a body past the size limit is refused while it arrives', huge.code === 'MPH-U09' && same(huge), huge);
 })().catch(e => { fails++; console.log('FAIL SYSB-2 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 NATIVEB-2: an update checks the glue FILES are on disk, not only the stamped glue id ----
 (async () => {
@@ -1126,8 +1161,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const load = (root, rel, zip) => {
         const idbReq = (val) => { const q = {}; setTimeout(() => { q.result = val; q.onsuccess && q.onsuccess(); }); return q; };
         const indexedDB = {open: () => idbReq({transaction: () => ({objectStore: () => ({get: () => idbReq(root), put: () => idbReq(), delete: () => idbReq()})}), close() {}})};
-        const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Blob, Response, Set, JSON, Promise, setTimeout, indexedDB, DecompressionStream,
-            fetch: async () => ({ok: true, status: 200, headers: {get: () => String(zip.byteLength)}, arrayBuffer: async () => zip}),
+        const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Blob, Response, Set, JSON, Promise, setTimeout, clearTimeout, AbortController, indexedDB, DecompressionStream,
+            fetch: async () => ({ok: true, status: 200, headers: {get: () => String(zip.byteLength)}, body: new Blob([zip]).stream()}),
             chrome: {runtime: {getManifest: () => ({name: 'Mephisto Chess Extension', version: ((r) => { try { return JSON.parse(new TextDecoder().decode(r.kids.get('manifest.json').bytes)).version; } catch (e) { return '1.0.0'; } })(root)}), sendMessage: (m, cb) => cb(rel || {latest: '9.9.9', newer: false})},
                      permissions: {contains: async () => true}, storage: {local: {get: async () => ({auto_update: true}), set: async () => {}}}}});
         c.self = c;
@@ -1333,7 +1368,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const load = (root) => {
         const idbReq = (val) => { const q = {}; setTimeout(() => { q.result = val; q.onsuccess && q.onsuccess(); }); return q; };
         const indexedDB = {open: () => idbReq({transaction: () => ({objectStore: () => ({get: () => idbReq(root), put: () => idbReq(), delete: () => idbReq()})}), close() {}})};
-        const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Set, JSON, Promise, setTimeout, indexedDB,
+        const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Set, JSON, Promise, setTimeout, clearTimeout, AbortController, indexedDB,
             chrome: {runtime: {getManifest: () => ({name: 'Mephisto Chess Extension', version: ((r) => { try { return JSON.parse(new TextDecoder().decode(r.kids.get('manifest.json').bytes)).version; } catch (e) { return '1.0.0'; } })(root)}), sendMessage: (m, cb) => cb({latest: '3.1.330', newer: false})},
                      permissions: {contains: async () => true}, storage: {local: {get: async () => ({auto_update: true}), set: async () => {}}}}});
         c.self = c;
@@ -1399,7 +1434,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const load = (root) => {
         const idbReq = (val) => { const q = {}; setTimeout(() => { q.result = val; q.onsuccess && q.onsuccess(); }); return q; };
         const indexedDB = {open: () => idbReq({transaction: () => ({objectStore: () => ({get: () => idbReq(root), put: () => idbReq(), delete: () => idbReq()})}), close() {}})};
-        const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Set, JSON, Promise, setTimeout, indexedDB,
+        const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Set, JSON, Promise, setTimeout, clearTimeout, AbortController, indexedDB,
             chrome: {runtime: {getManifest: () => ({name: 'Mephisto Chess Extension', version: '1.0.0'}), sendMessage: (m, cb) => cb({latest: '3.1.330', newer: false})},
                      permissions: {contains: async () => true}, storage: {local: {get: async () => ({auto_update: true}), set: async () => {}}}}});
         c.self = c;
@@ -1672,8 +1707,8 @@ print(r['category'], r['moves'][0]['uci'] if r['moves'] else '-', ','.join(sorte
         const idbReq = (val) => { const q = {}; setTimeout(() => { q.result = val; q.onsuccess && q.onsuccess(); }); return q; };
         const indexedDB = {open: () => idbReq({transaction: () => ({objectStore: () => ({get: () => idbReq(root), put: () => idbReq(), delete: () => idbReq()})}), close() {}})};
         const buf = release(latest);
-        const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Blob, Response, Set, JSON, Promise, setTimeout, indexedDB,
-            fetch: async () => ({ok: true, headers: {get: () => String(buf.byteLength)}, arrayBuffer: async () => buf}),
+        const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Blob, Response, Set, JSON, Promise, setTimeout, clearTimeout, AbortController, indexedDB,
+            fetch: async () => ({ok: true, headers: {get: () => String(buf.byteLength)}, body: new Blob([buf]).stream()}),
             chrome: {runtime: {getManifest: () => Object.assign({name: NAME, version: running}, key ? {key} : {}),
                                sendMessage: (m, cb) => cb({latest, newer: isNewer(latest, running), asset: 'https://example.invalid/u.zip'})},
                      permissions: {contains: async () => true},
@@ -1758,8 +1793,8 @@ print(r['category'], r['moves'][0]['uci'] if r['moves'] else '-', ','.join(sorte
         const idbReq = (val) => { const q = {}; setTimeout(() => { q.result = val; q.onsuccess && q.onsuccess(); }); return q; };
         const indexedDB = {open: () => idbReq({transaction: () => ({objectStore: () => ({get: () => idbReq(root), put: () => idbReq(), delete: () => idbReq()})}), close() {}})};
         const buf = release(latest);
-        const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Blob, Response, Set, JSON, Promise, setTimeout, indexedDB,
-            fetch: async () => ({ok: true, headers: {get: () => String(buf.byteLength)}, arrayBuffer: async () => buf}),
+        const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Blob, Response, Set, JSON, Promise, setTimeout, clearTimeout, AbortController, indexedDB,
+            fetch: async () => ({ok: true, headers: {get: () => String(buf.byteLength)}, body: new Blob([buf]).stream()}),
             chrome: {runtime: {getManifest: () => Object.assign({name: NAME, version: running}, key ? {key} : {}),
                                sendMessage: (m, cb) => cb({latest, newer: isNewer(latest, running), asset: 'https://example.invalid/u.zip'})},
                      permissions: {contains: async () => true},
@@ -1830,8 +1865,8 @@ print(r['category'], r['moves'][0]['uci'] if r['moves'] else '-', ','.join(sorte
         const idbReq = (val) => { const q = {}; setTimeout(() => { q.result = val; q.onsuccess && q.onsuccess(); }); return q; };
         const indexedDB = {open: () => idbReq({transaction: () => ({objectStore: () => ({get: () => idbReq(root), put: () => idbReq(), delete: () => idbReq()})}), close() {}})};
         const buf = release(latest, extra);
-        const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Blob, Response, Set, JSON, Promise, setTimeout, indexedDB,
-            fetch: async () => ({ok: true, headers: {get: () => String(buf.byteLength)}, arrayBuffer: async () => buf}),
+        const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Blob, Response, Set, JSON, Promise, setTimeout, clearTimeout, AbortController, indexedDB,
+            fetch: async () => ({ok: true, headers: {get: () => String(buf.byteLength)}, body: new Blob([buf]).stream()}),
             chrome: {runtime: {getManifest: () => Object.assign({name: NAME, version: running}, key ? {key} : {}),
                                sendMessage: (m, cb) => cb({latest, newer: isNewer(latest, running), asset: 'https://example.invalid/u.zip'})},
                      permissions: {contains: async () => true},
@@ -1910,8 +1945,8 @@ print(r['category'], r['moves'][0]['uci'] if r['moves'] else '-', ','.join(sorte
         const idbReq = (val) => { const q = {}; setTimeout(() => { q.result = val; q.onsuccess && q.onsuccess(); }); return q; };
         const indexedDB = {open: () => idbReq({transaction: () => ({objectStore: () => ({get: () => idbReq(root), put: () => idbReq(), delete: () => idbReq()})}), close() {}})};
         const buf = release(latest, extra);
-        const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Blob, Response, Set, JSON, Promise, setTimeout, indexedDB,
-            fetch: async () => ({ok: true, headers: {get: () => String(buf.byteLength)}, arrayBuffer: async () => buf}),
+        const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Blob, Response, Set, JSON, Promise, setTimeout, clearTimeout, AbortController, indexedDB,
+            fetch: async () => ({ok: true, headers: {get: () => String(buf.byteLength)}, body: new Blob([buf]).stream()}),
             chrome: {runtime: {getManifest: () => Object.assign({name: NAME, version: running}, key ? {key} : {}),
                                sendMessage: (m, cb) => cb({latest, newer: isNewer(latest, running), asset: 'https://example.invalid/u.zip'})},
                      permissions: {contains: async () => true},
@@ -1986,8 +2021,8 @@ print(r['category'], r['moves'][0]['uci'] if r['moves'] else '-', ','.join(sorte
         const idbReq = (val) => { const q = {}; setTimeout(() => { q.result = val; q.onsuccess && q.onsuccess(); }); return q; };
         const indexedDB = {open: () => idbReq({transaction: () => ({objectStore: () => ({get: () => idbReq(root), put: () => idbReq(), delete: () => idbReq()})}), close() {}})};
         const buf = release(latest, extra);
-        const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Blob, Response, Set, JSON, Promise, setTimeout, indexedDB,
-            fetch: async () => ({ok: true, headers: {get: () => String(buf.byteLength)}, arrayBuffer: async () => buf}),
+        const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Blob, Response, Set, JSON, Promise, setTimeout, clearTimeout, AbortController, indexedDB,
+            fetch: async () => ({ok: true, headers: {get: () => String(buf.byteLength)}, body: new Blob([buf]).stream()}),
             chrome: {runtime: {getManifest: () => Object.assign({name: NAME, version: running}, key ? {key} : {}),
                                sendMessage: (m, cb) => cb({latest, newer: isNewer(latest, running), asset: 'https://example.invalid/u.zip'})},
                      permissions: {contains: async () => true},
@@ -2249,10 +2284,10 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
         const idbReq = (val) => { const q = {}; setTimeout(() => { q.result = val; q.onsuccess && q.onsuccess(); }); return q; };
         const indexedDB = {open: () => idbReq({transaction: () => ({objectStore: () => ({get: () => idbReq(stored), put: () => idbReq(), delete: () => idbReq()})}), close() {}})};
         const buf = release('3.1.333');
-        const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Blob, Response, Set, JSON, Promise, setTimeout, indexedDB,
+        const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Blob, Response, Set, JSON, Promise, setTimeout, clearTimeout, AbortController, indexedDB,
             fetch: async (u) => {
                 if (/^ext:\//.test(u)) { const k = served.kids.get(u.slice(5)); if (!k || k.kind !== 'file') throw new TypeError('Failed to fetch'); const t = dec(k.bytes); return {ok: true, text: async () => t}; }
-                return {ok: true, headers: {get: () => String(buf.byteLength)}, arrayBuffer: async () => buf}; },
+                return {ok: true, headers: {get: () => String(buf.byteLength)}, body: new Blob([buf]).stream()}; },
             chrome: {runtime: {getManifest: () => ({name: NAME, version: '3.1.332'}), getURL: (p) => 'ext:/' + p,
                                sendMessage: (m, cb) => cb({latest: '3.1.333', newer: true, asset: 'https://example.invalid/u.zip'})},
                      permissions: {contains: async () => true},
@@ -2396,7 +2431,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
         const idbReq = (val) => { const q = {}; setTimeout(() => { q.result = val; q.onsuccess && q.onsuccess(); }); return q; };
         const indexedDB = {open: () => idbReq({transaction: () => ({objectStore: () => ({get: () => idbReq(stored), put: () => idbReq(), delete: () => idbReq()})}), close() {}})};
         let probes = 0;
-        const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Blob, Response, Set, JSON, Promise, setTimeout, indexedDB,
+        const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Blob, Response, Set, JSON, Promise, setTimeout, clearTimeout, AbortController, indexedDB,
             fetch: async (u) => { probes++; const k = served.kids.get(String(u).slice(6)); if (!k || k.kind !== 'file') throw new TypeError('Failed to fetch'); const t = dec(k.bytes); return {ok: true, text: async () => t}; },
             chrome: {runtime: {getManifest: () => ({name: NAME, version: running}), getURL: (p) => 'probe:' + p},
                      permissions: {contains: async () => true},
@@ -2603,7 +2638,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
     const load = (root, running) => {
         const idbReq = (val) => { const q = {}; setTimeout(() => { q.result = val; q.onsuccess && q.onsuccess(); }); return q; };
         const indexedDB = {open: () => idbReq({transaction: () => ({objectStore: () => ({get: () => idbReq(root), put: () => idbReq(), delete: () => idbReq()})}), close() {}})};
-        const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Blob, Response, Set, JSON, Promise, setTimeout, indexedDB,
+        const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Blob, Response, Set, JSON, Promise, setTimeout, clearTimeout, AbortController, indexedDB,
             chrome: {runtime: {getManifest: () => ({name: 'Mephisto Chess Extension', version: running}), sendMessage: (m, cb) => cb({latest: '9.9.9', newer: false})},
                      permissions: {contains: async () => true}, storage: {local: {get: async () => ({auto_update: true}), set: async () => {}}}}});
         c.self = c;

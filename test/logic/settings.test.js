@@ -1266,17 +1266,32 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const g = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const a = g.indexOf("rollbackBtn?.addEventListener('click', () => act(async () => {"), b = g.indexOf('\n        }, ', a);
+    let noteDone = ''; try { noteDone = declSrc(g, 'noteDone') + '\n'; } catch (e) { /* the disk-full check below reports it */ }
     if (a < 0 || b < 0) return ok('UPDATER-7: the Roll Back handler is where the check expects it', false);
     const store = {mephisto_installed_version: '3.1.332'}, reloads = [];
     const c = vm.createContext({store, reloads, buttons: [], say() {}, oops: () => '', failed: async () => {}, t: (k, d) => d, reloading: () => '',
         setTimeout: (f) => f(), MephistoUpdater: {rollback: async () => ({version: '3.1.331', files: 5, removed: 0})},
         chrome: {runtime: {reload: () => reloads.push(Object.assign({}, store))}, storage: {local: {set: async (o) => { Object.assign(store, o); }}}}});
-    vm.runInContext('var running = false, navigator = {}; var rollbackBtn = {addEventListener: (ev, f) => { rollbackBtn.click = f; }};\n' + declSrc(g, 'act') + '\n' + g.slice(a, g.indexOf('\n', b + 1)), c);
+    vm.runInContext('var running = false, navigator = {}; var rollbackBtn = {addEventListener: (ev, f) => { rollbackBtn.click = f; }};\n' + declSrc(g, 'act') + '\n' + noteDone + g.slice(a, g.indexOf('\n', b + 1)), c);
     // not awaited: an action that reloads holds act() (and its update lock) until the page goes away
     c.rollbackBtn.click();
     for (let i = 0; i < 20; i++) await Promise.resolve();
     ok('UPDATER-7: after Roll Back to v3.1.331 the installed-version record says v3.1.331, written before the reload',
        store.mephisto_installed_version === '3.1.331' && reloads.length === 1 && reloads[0].mephisto_installed_version === '3.1.331', [store, reloads]);
+    // audit 3.1.347 GAP-04: the files are written, then the note is not (a full disk): still done, still reloaded
+    const btn = (id) => { const o = {addEventListener: (ev, f) => { o.click = f; }}; return o; };
+    for (const [what, name, head] of [['Install', 'install', 'const runInstall = () => act('], ['Roll Back', 'rollback', "rollbackBtn?.addEventListener('click', () => act("],
+                                      ['Finish Interrupted Update', 'finishStaged', "resumeBtn?.addEventListener('click', () => act("]]) {
+        const said = [], went = [], i = g.indexOf(head), j = g.indexOf('\n', g.indexOf('\n        }, ', i) + 1);
+        const d = vm.createContext({console: {warn() {}}, buttons: [], say: (x) => said.push(x), oops: (e, f) => f, failed: async (l) => said.push('FAILED ' + l), t: (k, x) => x, reloading: () => '',
+            setTimeout: (f) => f(), Date, rollbackBtn: btn(), resumeBtn: btn(), MephistoUpdater: {[name]: async () => ({version: '3.1.348', installed: '3.1.348', from: '3.1.347', files: 5})},
+            chrome: {runtime: {reload: () => went.push(1)}, storage: {local: {set: async () => { throw new Error('No space left on device'); }}}}});
+        vm.runInContext('var running = false, navigator = {};\n' + declSrc(g, 'act') + '\n' + noteDone + g.slice(i, j).replace(/^const /, 'var '), d);
+        (name === 'install' ? d.runInstall : name === 'rollback' ? d.rollbackBtn.click : d.resumeBtn.click)();
+        for (let k = 0; k < 30; k++) await Promise.resolve();
+        ok(`GAP-04 (3.1.347): ${what} is reported as done and reloads when only the note about it cannot be saved`,
+           went.length === 1 && said.length >= 1 && !said.some(x => /^FAILED/.test(x)), [went.length, said]);
+    }
     // the panel suppresses its update notice only on equality with the release: with the record rewritten it offers v3.1.332 again
     const p = panelSource();
     ok('UPDATER-7: ...which is the record the panel compares with the newest release', /got\?\.mephisto_installed_version === res\.latest\) return;/.test(p));

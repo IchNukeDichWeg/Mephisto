@@ -492,6 +492,38 @@ const MephistoUpdater = (function () {
         return new TextEncoder().encode(JSON.stringify({key: installed.key, ...m}, null, 2) + '\n');
     }
 
+    // A download that hears nothing for this long is aborted, as in offscreen/model-fetch.js: a half-open
+    // connection never settles, and this one holds the update lock. Restarted by the answer and by
+    // every chunk, so a slow download is never cut.
+    const STALL_MS = 30000;
+    async function download(url) {
+        const ctl = new AbortController();
+        const lost = (e) => fail('MPH-U06', null, ctl.signal.aborted
+            ? `the update download heard nothing for ${STALL_MS / 1000} s` : `the update download broke off: ${e?.message || e}`);
+        const tooBig = () => fail('MPH-U09', null, 'far too big to be the update archive');
+        let timer;
+        const arm = () => { clearTimeout(timer); timer = setTimeout(() => ctl.abort(), STALL_MS); };
+        arm();
+        try {
+            const res = await fetch(url, {credentials: 'omit', signal: ctl.signal}).catch(e => { throw lost(e); });
+            arm();
+            if (!res.ok) throw fail('MPH-U08', {status: res.status});
+            if (+res.headers.get('content-length') > MAX_ZIP) throw tooBig();
+            const chunks = [], reader = res.body.getReader();
+            for (let got = 0;;) {
+                const {done, value} = await reader.read().catch(e => { throw lost(e); });
+                if (done) break;
+                arm();
+                if ((got += value.byteLength) > MAX_ZIP) throw tooBig();
+                chunks.push(value);
+            }
+            return await new Blob(chunks).arrayBuffer();
+        } finally {
+            clearTimeout(timer);
+            ctl.abort();   // a refused answer's body is not downloaded to the end; after a full read it does nothing
+        }
+    }
+
     async function install(onStatus = () => {}) {
         if (!(await enabled())) throw fail('MPH-U03');
         if (!(await hasPermission())) throw fail('MPH-U04');
@@ -515,11 +547,7 @@ const MephistoUpdater = (function () {
         if (!rel.asset) throw fail('MPH-U07', null, `release v${rel.latest} has no update archive`);
 
         onStatus(t('set.upd_downloading', 'Downloading v{version}…', {version: rel.latest}));
-        const res = await fetch(rel.asset, {credentials: 'omit'});
-        if (!res.ok) throw fail('MPH-U08', {status: res.status});
-        if (+res.headers.get('content-length') > MAX_ZIP) throw fail('MPH-U09', null, 'far too big to be the update archive');
-        const buf = await res.arrayBuffer();
-        if (buf.byteLength > MAX_ZIP) throw fail('MPH-U09', null, 'far too big to be the update archive');
+        const buf = await download(rel.asset);
 
         onStatus(t('set.upd_reading_archive', 'Reading the archive…'));
         const files = await readUpdateArchive(buf, rel.latest);
