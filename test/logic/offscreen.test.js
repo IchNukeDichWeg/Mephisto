@@ -623,11 +623,13 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             put: async (u, r) => { store.set(u, Buffer.from(await r.arrayBuffer())); }, delete: async (u) => store.delete(u)})}});
     vm.runInContext(fs.readFileSync(ROOT + '/src/offscreen/model-fetch.js', 'utf8').replace(/^export /gm, ''), mctx);
     const fetchModel = vm.runInContext('fetchModel', mctx);
+    vm.runInContext('var slices = 0; { const real = ArrayBuffer.prototype.slice; ArrayBuffer.prototype.slice = function (...a) { slices++; return real.apply(this, a); }; }', mctx);
     const na = [], nb = [];
     const [a, b] = await Promise.all([fetchModel('/lib/engine/maia3', 'm3.onnx', m => na.push(m)), fetchModel('/lib/engine/maia3', 'm3.onnx', m => nb.push(m))]);
     const dl = requested.filter(u => u.startsWith('https:'));
     ok('ENGINEB-4: two loads of the same model at once download it once', dl.length === 1, dl);
-    ok('...both get the right bytes, each in a buffer of its own', Buffer.from(a).equals(good) && Buffer.from(b).equals(good) && a !== b);
+    ok('...both get the right bytes, in one shared buffer', Buffer.from(a).equals(good) && a === b);
+    ok('...and nothing copied the net on the way, while the cached copy is right too', mctx.slices === 0 && [...store.values()].some(v => v.equals(good)), mctx.slices);
     ok('...and both callers see the download progress', nb.some(m => /^mephisto-download m3\.onnx/.test(m)) && na.some(m => /^mephisto-download m3\.onnx/.test(m)), [na, nb]);
     const r1 = await Promise.allSettled([fetchModel('/lib/engine/maia3', 'gone.onnx'), fetchModel('/lib/engine/maia3', 'gone.onnx')]);
     ok('...a failed download fails both waiters', r1.every(r => r.status === 'rejected' && /MPH-N01/.test(String(r.reason))), r1.map(r => r.status));

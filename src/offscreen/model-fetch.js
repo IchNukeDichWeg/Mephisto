@@ -85,11 +85,12 @@ async function download(urls, entry, file, onNote) {
 }
 
 // ONE FETCH PER FILE AT A TIME (two first-use loads pulled 184 MB for a 92 MB net). A joiner hears
-// the progress too, and gets its own copy of the bytes.
+// the progress too. All of them get the SAME buffer (a copy per engine was 98.5 MB each): it is
+// READ-ONLY, so a consumer may copy out of it but never write to it or transfer it.
 const inflight = new Map();   // `${dir}/${file}` -> {promise, notes: Set of onNote}
 export function fetchModel(dir, file, onNote) {
     const key = `${dir}/${file}`;
-    let run = inflight.get(key), joined = !!run;
+    let run = inflight.get(key);
     if (!run) {
         const notes = new Set();
         const fanOut = (m) => { for (const f of notes) { try { f(m); } catch (e) { /* one listener's fault */ } } };
@@ -97,7 +98,7 @@ export function fetchModel(dir, file, onNote) {
         inflight.set(key, run);
     }
     if (onNote) run.notes.add(onNote);
-    return joined ? run.promise.then(buf => buf.slice(0)) : run.promise;
+    return run.promise;
 }
 
 async function fetchModelOnce(dir, file, onNote) {
@@ -136,7 +137,7 @@ async function fetchModelOnce(dir, file, onNote) {
         throw coded('MPH-N03', `${file} failed its SHA-256 check against the engine manifest - not used, not kept`);
     }
     let kept = false;
-    try { if (cache) { await cache.put(url, new Response(buf.slice(0))); kept = true; } } catch (e) { /* storage full: still usable now */ }
+    try { if (cache) { await cache.put(url, new Response(buf)); kept = true; } } catch (e) { /* storage full: still usable now */ }
     onNote?.(`${file} downloaded (${(buf.byteLength / 1e6).toFixed(1)} MB), ${kept ? 'kept for next time' : 'not cached (storage unavailable or full)'}`);
     return buf;
 }
