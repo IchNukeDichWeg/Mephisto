@@ -600,7 +600,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             c.MephistoConfig.onUnsaved = (code) => st.told.push(code);
             return {c, C: c.MephistoConfig, st, ls};
         };
-        return {disk, page};
+        return {disk, page, heard};
     };
     const REAL = {...DONE, engine: '"maia3"', elo: '2100', autoplay: 'false', hotkeys: '{"panic":"q"}'};
     const STALE = {engine: '"stockfish-11-hce"', elo: '1500', autoplay: 'true', theme: '"dark"'};
@@ -650,6 +650,9 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         await a.C.ready; await idle();
         ok('GAP-21: the localStorage migration writes the keys storage lacks, and no other', P.disk.elo === '2100' && P.disk.engine === STALE.engine
            && !a.st.written.includes('elo') && !('mephisto.cache' in P.disk), a.st.written);
+        // chrome reports the changes of every storage area here; only `local` holds settings
+        for (const area of ['session', 'sync', 'managed']) for (const f of P.heard) f({elo: {newValue: '1'}, engine: {oldValue: '"x"'}}, area);
+        ok('GAP-11: a change in another storage area is not taken for a setting', a.C.get('elo') === '2100' && a.C.get('engine') === STALE.engine, [a.C.get('elo'), a.C.get('engine')]);
         // (f) a full disk
         P = profile({...REAL}); a = P.page();
         await a.C.ready; a.st.badWrites = true;

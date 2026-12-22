@@ -1205,7 +1205,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const old = async () => { const d = mkdir(); await put(d, 'manifest.json', man('3.1.330')); await put(d, GLUE, 'g1\n'); await put(d, 'src/a.js', 'OLD'); return d; };
     const rel = {latest: V, newer: true, asset: 'https://example.invalid/u.zip'}, bytes = new Uint8Array(zip);
     // the 30 s limits are held here and fired by hand; one chunk of the archive per read, then `after`
-    const net = async (after, {silent = false, big = 0} = {}) => {
+    const net = async (after, {silent = false, big = 0, declared = null} = {}) => {
         const d = await old(), limits = new Set(); let armed = 0, read = 0;
         const over = {
             setTimeout: (f, ms) => { if (ms !== 30000) return setTimeout(f, ms); armed++; const t = {f}; limits.add(t); return t; },
@@ -1214,8 +1214,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
                 const cut = () => new Promise((_, no) => signal?.addEventListener('abort', () => no(new Error('aborted'))));
                 if (silent) return cut();
                 if (after === 'offline') return Promise.reject(new TypeError('Failed to fetch'));
-                return Promise.resolve({ok: true, status: 200, headers: {get: () => null}, arrayBuffer: () => cut(), body: {getReader: () => ({read: async () => {
-                    if (big) return {done: false, value: {byteLength: big}};
+                return Promise.resolve({ok: true, status: 200, headers: {get: () => declared}, arrayBuffer: () => cut(), body: {getReader: () => ({read: async () => {
+                    if (big) return read++ < 500 ? {done: false, value: {byteLength: big}} : {done: true};   // ends, or a lost limit would read for ever
                     if (read < (after === 'end' ? bytes.length : 200)) return {done: false, value: bytes.slice(read, read += 100)};
                     if (after === 'end') return {done: true};
                     if (after === 'broken') throw new TypeError('network error');
@@ -1226,7 +1226,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         for (let i = 0; i < 40 && !(limits.size && (silent || read >= 200)); i++) await new Promise(res => setTimeout(res, 5));
         if (after !== 'end') { await new Promise(res => setTimeout(res, 20)); for (const t of [...limits]) t.f(); }
         const e = await Promise.race([p, new Promise(res => setTimeout(() => res({code: 'still waiting'}), 3000))]);
-        return {code: e && (e.code || e.message), a: await get(d, 'src/a.js'), staged: d.kids.has('.mephisto-staging'), armed, left: limits.size};
+        return {code: e && (e.code || e.message), a: await get(d, 'src/a.js'), staged: d.kids.has('.mephisto-staging'), armed, read, left: limits.size};
     };
     const same = (r) => r.a === 'OLD' && !r.staged && r.left === 0;
     const offline = await net('offline'), broken = await net('broken'), mute = await net('', {silent: true}), stalled = await net('silence'), slow = await net('end'), huge = await net('', {big: 1e12});
@@ -1236,6 +1236,8 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        mute.code === 'MPH-U06' && same(mute) && stalled.code === 'MPH-U06' && same(stalled), [mute, stalled]);
     ok('GAP-04 (3.1.347): the answer and every chunk start the 30 s again, so a slow download is not cut', slow.code === null && slow.a === 'B' && slow.left === 0 && slow.armed === 2 + Math.ceil(bytes.length / 100), slow);
     ok('GAP-04 (3.1.347): a body past the size limit is refused while it arrives', huge.code === 'MPH-U09' && same(huge), huge);
+    const [over, under] = [await net('end', {declared: String(64 * 1024 * 1024 + 1)}), await net('end', {declared: String(64 * 1024 * 1024)})];
+    ok('GAP-11 (3.1.347): an archive announced over 64 MB is refused before any of it is read, one of 64 MB is not', over.code === 'MPH-U09' && over.read === 0 && same(over) && under.code === null, [over, under]);
 })().catch(e => { fails++; console.log('FAIL SYSB-2 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 NATIVEB-2: an update checks the glue FILES are on disk, not only the stamped glue id ----
 (async () => {
@@ -2052,6 +2054,33 @@ print(r['category'], r['moves'][0]['uci'] if r['moves'] else '-', ','.join(sorte
     ok('UPDATER-3: Roll Back then restores the clean old build: old lib/ under the old manifest, the new file removed',
        back.ok && await ver(r) === '3.1.331' && await get(r, 'lib/chess.js') === 'lib/chess.js 3.1.331' && await get(r, 'src/popup/popup.js') === 'src/popup/popup.js 3.1.331'
        && await get(r, 'src/scripts/new.js') === null, [back.e && back.e.message, await get(r, 'lib/chess.js'), await get(r, 'src/scripts/new.js')]);
+    // audit 3.1.347 GAP-11: every file of the folder and what it holds, the backup's own files included
+    const tree = async (d, at = '') => (await Promise.all([...d.kids].map(async ([n, k]) => k.kind === 'directory' ? tree(k, at + n + '/') : [[at + n, dec(k.bytes)]]))).flat().sort();
+    const up = {running: '3.1.331', latest: '3.1.332', extra: ['src/scripts/new.js']}, now = {running: '3.1.332', latest: '3.1.332'};
+    const half = await base('3.1.331', {key: 'PINNED'});
+    const put332 = await caught(load(half, {...up, key: 'PINNED'}).install());
+    ok('GAP-11: an update keeps the key of the installed manifest (the extension id hangs on it) when the archive has none',
+       put332.ok && await get(half, 'manifest.json') === JSON.stringify({key: 'PINNED', name: NAME, version: '3.1.332'}, null, 2) + '\n', [put332.e && put332.e.message, await get(half, 'manifest.json')]);
+    // the write grant lapsed: refused, then given again
+    half.queryPermission = async () => 'prompt'; half.requestPermission = async () => 'denied';
+    let before = await tree(half);
+    const denied = await caught(load(half, now).rollback());
+    ok('GAP-11: Roll Back without the write grant asks for it, and a refusal is MPH-U05 with nothing changed', denied.e && denied.e.code === 'MPH-U05'
+       && JSON.stringify(await tree(half)) === JSON.stringify(before), denied.e && denied.e.message);
+    half.requestPermission = async (o) => o && o.mode === 'readwrite' ? 'granted' : 'denied';
+    // the last file of the backup is gone, so a restore that does not look ahead has written the others by then
+    const saved = JSON.parse(await get(half, '.mephisto-backup/manifest.json')).saved, gone = saved.at(-1).split('/'), leaf = gone.pop();
+    let at = await (await half.getDirectoryHandle('.mephisto-backup')).getDirectoryHandle('3.1.331');
+    for (const p of gone) at = await at.getDirectoryHandle(p);
+    const file = at.kids.get(leaf); at.kids.delete(leaf);
+    before = await tree(half);
+    const lacking = await caught(load(half, now).rollback());
+    ok('GAP-11: Roll Back with one saved file missing from the backup is MPH-U13 and changes no file, so two builds never mix',
+       saved.length > 3 && lacking.e && lacking.e.code === 'MPH-U13' && JSON.stringify(await tree(half)) === JSON.stringify(before), [saved, lacking.ok || lacking.e.message]);
+    at.kids.set(leaf, file);
+    const whole = await caught(load(half, now).rollback());
+    ok('GAP-11: ...and with the file back the same Roll Back restores the old build, its key included', whole.ok && await get(half, 'lib/chess.js') === 'lib/chess.js 3.1.331'
+       && await get(half, 'manifest.json') === man('3.1.331', {key: 'PINNED'}) && await get(half, 'src/scripts/new.js') === null, whole.e && whole.e.message);
 })().catch(e => { fails++; console.log('FAIL UPDATER-3 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 UPDATER-4: Install over an update written but not yet reloaded only reloads it ----
 (async () => {
@@ -2891,12 +2920,14 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
     const enc = (s) => new TextEncoder().encode(s);
     const zipOf = (entries) => {
         const parts = [], cds = []; let off = 0;
-        for (const [name, text] of entries) {
-            const n = enc(name), d = enc(text), lh = new DataView(new ArrayBuffer(30));
-            lh.setUint32(0, 0x04034b50, true); lh.setUint32(18, d.length, true); lh.setUint32(22, d.length, true); lh.setUint16(26, n.length, true);
+        // `usize`: the file is deflated and the directory says this size; `extra`: bytes of extra field in the local header only
+        for (const [name, text, {usize, extra = 0} = {}] of entries) {
+            const n = enc(name), d = usize === undefined ? enc(text) : new Uint8Array(require('zlib').deflateRawSync(text)), lh = new DataView(new ArrayBuffer(30)), size = usize ?? d.length;
+            lh.setUint32(0, 0x04034b50, true); lh.setUint32(18, d.length, true); lh.setUint32(22, size, true); lh.setUint16(26, n.length, true); lh.setUint16(28, extra, true);
             const cd = new DataView(new ArrayBuffer(46));
-            cd.setUint32(0, 0x02014b50, true); cd.setUint32(20, d.length, true); cd.setUint32(24, d.length, true); cd.setUint16(28, n.length, true); cd.setUint32(42, off, true);
-            parts.push(new Uint8Array(lh.buffer), n, d); cds.push(new Uint8Array(cd.buffer), n); off += 30 + n.length + d.length;
+            cd.setUint16(10, usize === undefined ? 0 : 8, true);
+            cd.setUint32(0, 0x02014b50, true); cd.setUint32(20, d.length, true); cd.setUint32(24, size, true); cd.setUint16(28, n.length, true); cd.setUint32(42, off, true);
+            parts.push(new Uint8Array(lh.buffer), n, new Uint8Array(extra).fill(88), d); cds.push(new Uint8Array(cd.buffer), n); off += 30 + n.length + extra + d.length;
         }
         const cdLen = cds.reduce((a, b) => a + b.length, 0), end = new DataView(new ArrayBuffer(22));
         end.setUint32(0, 0x06054b50, true); end.setUint16(8, entries.length, true); end.setUint16(10, entries.length, true); end.setUint32(12, cdLen, true); end.setUint32(16, off, true);
@@ -2905,7 +2936,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
         return out.buffer;
     };
     const upSrc = fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8');
-    const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Blob, Response, Set, JSON, Promise,
+    const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Blob, Response, DecompressionStream, Set, JSON, Promise,
         chrome: {runtime: {getManifest: () => ({name: 'Mephisto', version: '1.0.0'})}, storage: {local: {get: async () => ({}), set: async () => {}}}}});
     c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
@@ -2929,6 +2960,12 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
        (await bad(withPart())) === 'MPH-U11' && (await bad(withPart([[P + 'src/popup/part.js', 'x']]))) === null, await bad(withPart()));
     ok('G5: readUpdateArchive refuses a version mismatch (MPH-U11) and a manifest that is not JSON (MPH-U10)',
        (await bad(need, '2.0.1')) === 'MPH-U11' && (await bad([[P + 'manifest.json', '{'], ...need.slice(1)])) === 'MPH-U10');
+    const other = await thrown(() => U._readUpdateArchive(zipOf([[P + 'manifest.json', '{"version": "1.9.0"}'], ...need.slice(1)]), '2.0.0'));
+    ok('GAP-11: an archive in the right folder whose manifest is of another version is refused (MPH-U11)', other && other.code === 'MPH-U11' && /says v1\.9\.0/.test(other.message + other.detail), other && other.message);
+    const last = async (...e) => { const f = await U._readUpdateArchive(zipOf([...need, [P + 'src/x.js', ...e]]), '2.0.0'); return new TextDecoder().decode(f.at(-1).bytes); };
+    ok('GAP-11: a deflated file is inflated, and one that comes out at another size than the archive says is refused (MPH-U10)', await last('hello', {usize: 5}) === 'hello'
+       && (await thrown(() => last('hello', {usize: 6})))?.code === 'MPH-U10' && (await thrown(() => last('hello', {usize: 4})))?.code === 'MPH-U10');
+    ok('GAP-11: a local header with an extra field the directory does not have does not shift the file', await last('hello', {extra: 9}) === 'hello' && await last('hello', {extra: 9, usize: 5}) === 'hello', await last('hello', {extra: 9}));
     const key = U._carryKey(enc(JSON.stringify({name: 'M', version: '2.0.0'})), {key: 'K'});
     ok('G5: carryKey writes the installed key in front of the archive manifest',
        key && new TextDecoder().decode(key) === JSON.stringify({key: 'K', name: 'M', version: '2.0.0'}, null, 2) + '\n');

@@ -607,6 +607,12 @@ print(json.dumps(out))`;
         ok('L18: a wrong method answers 405 as JSON and keeps its Allow header', na[0] === 405 && /json/.test(na[1]) && /^405 /.test(na[2]?.error || '') && /POST/.test(na[3]), got);
     }
 })();
+// ---- audit 3.1.347 GAP-11: the two local servers answer this computer only (they start engines and move the mouse) ----
+for (const f of ['remote-engine.py', 'mephisto-clicker.py']) {
+    const runs = fs.readFileSync(ROOT + '/src/scripts/' + f, 'utf8').split('\n').filter(l => /^\s*app\.run\(/.test(l));
+    const good = runs.length > 0 && runs.every(l => /[(,]\s*host='127\.0\.0\.1'\s*[,)]/.test(l));
+    if (good) console.log(`ok   GAP-11: ${f} listens on 127.0.0.1 only`); else { fails++; console.log(`FAIL GAP-11: ${f} listens on 127.0.0.1 only  (got ${JSON.stringify(runs)})`); }
+}
 // ---- audit 3.1.330 follow-up L19: remote-engine.py says the extension only calls 9090 (help, startup, port in use) ----
 {
 const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
