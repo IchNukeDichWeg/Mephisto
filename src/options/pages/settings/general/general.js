@@ -787,7 +787,7 @@ class GeneralSettings extends SettingsPage {
             if (Array.isArray(raw)) shown = raw;
         } catch (e) { /* all verdicts */ }
         const LABEL = {brilliant: 'Brilliant', great: 'Great', best: 'Best', excellent: 'Excellent', good: 'Good', book: 'Book',
-                       forced: 'Forced', inaccuracy: 'Inaccuracy', mistake: 'Mistake', miss: 'Miss', blunder: 'Blunder'};
+                       forced: 'Forced', tricky: 'Tricky', inaccuracy: 'Inaccuracy', mistake: 'Mistake', miss: 'Miss', blunder: 'Blunder'};
         // the chip names the verdict, not its stored key ("inaccuracy" in every language); aria-pressed
         // carries on/off for a screen reader, which the border and dot brightness do not
         const paint = () => {

@@ -4157,6 +4157,26 @@ const G7 = (() => {
     ok('G7: a stored value that is not a list reads as all verdicts on', (els2.live_classify_which.innerHTML.match(/set-chip on/g) || []).length === 12);
 }
 {
+    // every verdict has a name in every language: a class added without its keys showed "set.verdict.tricky"
+    const {ok, el, general} = G7;
+    const load = (l) => JSON.parse(fs.readFileSync(ROOT + `/src/i18n/locales/${l}.json`, 'utf8'));
+    const en = load('en'), K = vm.createContext({});
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8') + '\nthis.out = MephistoClassify;', Object.assign(K, {self: K}));
+    const raw = [], lacking = [];
+    for (const l of fs.readdirSync(ROOT + '/src/i18n/locales').map(f => f.slice(0, -5))) {
+        const loc = load(l), els = {live_classify_which: el(), live_classify_which_row: el()};
+        general({getElementById: (id) => els[id] || null}, {MephistoConfig: {get: () => null, set() {}},
+            MephistoI18n: Object.assign({}, G7.i18n, {t: (k, d) => loc[k] ?? en[k] ?? d ?? k})}).page.initClassifyChips();
+        const names = [...els.live_classify_which.innerHTML.matchAll(/<\/i>([^<]*)<\/button>/g)].map(m => m[1]);
+        if (names.length !== K.out.CLASS_ORDER.length || names.some(x => !x || /^set\.|^undefined$/.test(x))) raw.push([l, names]);
+        const want = K.out.CLASS_ORDER.flatMap(k => ['set.verdict.' + k, 'rv.class.' + k])
+            .concat(K.out.CLASS_NOTABLE.flatMap(k => [`panel.live.${k}_one`, `panel.live.${k}_many`]));
+        lacking.push(...want.filter(k => !loc[k]).map(k => `${l} ${k}`));
+    }
+    ok('VERDICT-NAMES: every verdict chip shows a name, never its key, in every language', raw.length === 0, raw);
+    ok('VERDICT-NAMES: ...and each language names every class in Settings, the review and the live strip', lacking.length === 0, lacking);
+}
+{
     const {ok, el, general} = G7;
     const sel = el({value: ''});
     const writes = [];
