@@ -77,7 +77,7 @@ window.addEventListener('focus', advanceOnReturn);
 
 // our own tab id, so the popup iframe messages just this tab instead of the globally-active one
 try {
-    chrome.runtime.sendMessage({getTabId: true}, r => {
+    chrome.runtime.sendMessage({getTabId: true, askedAt: Date.now()}, r => {   // the time is for the startup record
         if (!chrome.runtime.lastError) mephistoTabId = r?.tabId ?? null;
     });
 } catch (e) { /* extension context not ready; popup falls back to active-tab messaging */ }

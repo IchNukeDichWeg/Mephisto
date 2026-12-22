@@ -1,6 +1,7 @@
 // STARTUP TIMING, persisted (not traced): a cold start's ring dies with its worker, these marks reach
-// the next Copy Diagnostics. `+0ms` excludes Chrome waking and parsing this script; a panel open that woke
-// the worker shows that part, as a `panel-asked` below zero (the page's clock, see notePanelOpen).
+// the next Copy Diagnostics. `+0ms` excludes Chrome waking and parsing this script: a page whose message
+// waited for that shows it, as a `page-asked` below zero (the page's own Date.now(), the same clock). A
+// toolbar click wakes the worker before any page hears of it, so its wait is not visible here.
 const WORKER_T0 = Date.now();
 const startupMarks = [];
 function mark(what, at = Date.now()) {
@@ -30,7 +31,7 @@ try {
     try { theme = JSON.parse(board); } catch { /* not JSON: build the default */ }
     buildPanelAssets(theme).then(() => {
       mark('panel-assets');
-      if (startupSaved) saveStartup();   // the record was written without it
+      if (startupAsked) saveStartup();   // the record was written without it
     }).catch(() => {});
   });
 } catch { /* no storage here -- the on-demand path still builds them */ }
@@ -167,7 +168,8 @@ function askerTabId(msg, sender) {
 chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
   // Most handlers answer with an async result, or {error} when it rejects.
   const reply = (p) => { p.then(sendResponse).catch(e => sendResponse({error: String(e)})); return true; };
-  if (msg.getTabId) {
+  if (msg.getTabId) {   // the first message of every page
+    if (!pageAskNoted && Number.isFinite(msg.askedAt)) { pageAskNoted = true; mark('page-asked', msg.askedAt); }
     sendResponse({tabId: sender.tab?.id});
   }
   // Which tabs have the panel open, so a full page load (every lichess rematch) can put it back.
@@ -607,10 +609,12 @@ const STARTUP_KEEP = 5;   // enough to tell a one-off from a pattern
 // of those pushed the restart out before anybody pressed Copy Diagnostics.
 const STARTUP_KEEP_BROWSER = 3;
 let browserStarted = false;   // chrome.runtime.onStartup reached this worker
+let startupAsked = false;     // a save has begun: a mark from now on needs another
 let startupSaved = null;      // this worker's record as stored: a later mark replaces it
 let startupSaves = Promise.resolve();   // one read-modify-write at a time
 
 function saveStartup() {
+  startupAsked = true;
   startupSaves = startupSaves.then(async () => {
     // UTC, as the trace lines (local time would tell the reader the user's zone; the report says UTC),
     // and DD.MM: the five kept can span days
@@ -628,8 +632,10 @@ function saveStartup() {
   return startupSaves;
 }
 
-// The first panel opened in this worker's life: when the page asked (its Date.now(), the same clock),
-// when the worker heard it, and when the answer left.
+let pageAskNoted = false;   // the first page that spoke to this worker is in the record
+
+// The first panel opened in this worker's life: when the page asked, when the worker heard it, and when
+// the answer left.
 let panelOpenNoted = false;
 function notePanelOpen(askedAt, built) {
   if (panelOpenNoted) return;
@@ -696,7 +702,7 @@ async function buildDiagnostics(ctx = {}) {
     '--- worker cold starts, UTC (most recent last) ---',
     ...(starts.length ? starts : ['(none recorded)']),
     '',
-    '--- browser starts, UTC (most recent last; panel-asked below 0 = the wait for Chrome to start the worker) ---',
+    '--- browser starts, UTC (most recent last; page-asked below 0 = a page waited that long for Chrome to start the worker) ---',
     ...(browserStarts.length ? browserStarts : ['(none recorded)']),
     '',
     `--- last ${traceRing.length} trace lines, UTC ---`,
