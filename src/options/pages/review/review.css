@@ -515,6 +515,11 @@ html.dark .rv-ev-strong  { color: #e06060; }
 .rv-pr-side { flex: 1 1 260px; min-width: 0; }
 .rv-pr-text { font-size: 13.5px; line-height: 1.55; }
 .rv-pr-text .rv-btns { margin: 10px 0; }
+.rv-hist-h { margin: 18px 0 0; font-size: 14px; font-weight: 600; }
+#rv_history { overflow-x: auto; }   /* five columns are wider than a phone-size column */
+#rv_history th.n { text-align: right; }
+#rv_history > .rv-sub { margin-top: 6px; }
+#rv_history td .rv-sub { margin: 0; }
 
 /* the only row with three controls: sized for itself, or the fixed control column (options.css)
    crushed the number box to a digit and a half (measured at 1400px) */

@@ -24,6 +24,7 @@ function gameRecord(report, side, now = Date.now()) {
     return {
         id: gameId(report, side), at: now, side, white: game.tags.White || '?', black: game.tags.Black || '?', date: game.tags.Date || '',
         result: game.result || '*', opening: report.book?.name || null, accuracy: report.accuracy?.[side] ?? null, moves: moves.filter(m => m.color === side).length,
+        carried: !!report.carried,   // scored from the PGN's own evaluations, whatever depth those had
         engineId: report.engineId, opts: {limitKind: opts.limitKind, limitValue: opts.limitValue, threads: opts.threads, hash: opts.hash},
         mistakes: moves.filter(m => m.color === side && Core.RETRY_CLASSES.includes(m.klass) && positions[m.ply]?.lines?.[0]?.pv?.length).map(m => {
             const prev = moves[m.ply - 1], {num, white} = Core.plyMove(first, m.ply);
@@ -59,6 +60,27 @@ function practiceQueue(games, now = Date.now(), all = false) {
 
 const markTried = (m, solved, now = Date.now()) => Object.assign(m, {streak: solved ? m.streak + 1 : 0, tried: m.tried + 1, last: now});
 
+// Months and openings with fewer games than this say more about chance than about the player.
+const HISTORY_MIN = 10;
+
+// The kept games in numbers: per month, and per opening family and side, each row {key, side, games, score, accuracy,
+// mistakes} with score and accuracy in percent and mistakes per game (null = too little to average). Every game counts
+// for the score. Accuracy and mistakes depend on the engine and its budget, so they come from the largest group reviewed
+// the same way: {used, of}.
+function history(games) {
+    const by = (list, key) => { const m = new Map(); for (const g of list) { const k = key(g); if (k) m.set(k, [...(m.get(k) || []), g]); } return [...m]; };
+    const latest = (l) => l.reduce((a, g) => Math.max(a, g.at), 0);
+    const used = new Set(by(games, g => JSON.stringify([g.engineId, g.opts.limitKind, g.opts.limitValue, !!g.carried])).map(([, l]) => l)
+        .sort((a, b) => b.length - a.length || latest(b) - latest(a))[0]);
+    const mean = (xs, least = 1) => (xs.length >= least ? xs.reduce((a, x) => a + x, 0) / xs.length : null);
+    const row = (key, l, side = null) => { const same = l.filter(g => used.has(g) && g.accuracy != null); return {key, side, games: l.length, accuracy: mean(same.map(g => g.accuracy), HISTORY_MIN), mistakes: mean(same.map(g => g.mistakes.length), HISTORY_MIN),
+        score: mean(l.map(g => ({'1/2-1/2': 50, '1-0': g.side === 'w' ? 100 : 0, '0-1': g.side === 'b' ? 100 : 0})[g.result]).filter(x => x != null))}; };
+    const enough = ([, l]) => l.length >= HISTORY_MIN;
+    return {used: used.size, of: games.length,
+        months: by(games, g => /^\d{4}\.\d\d/.exec(g.date)?.[0]).filter(enough).sort().map(([k, l]) => row(k.split('.').reverse().join('.'), l)),
+        openings: by(games, g => g.opening && g.side + g.opening.replace(/^[A-E]\d\d /, '').split(/[:,]/)[0]).filter(enough).sort((a, b) => b[1].length - a[1].length).map(([k, l]) => row(k.slice(1), l, k[0]))};
+}
+
 // ---- the database -------------------------------------------------------------------------------
 function open() {
     return new Promise((resolve, reject) => {
@@ -91,5 +113,5 @@ const mark = (id, {ply}, solved) => change(id, (game) => {
     return m && (markTried(m, solved), game);
 });
 
-root.MephistoReviewStore = {mySide, gameRecord, keepProgress, practiceQueue, markTried, dueAt, games, clear, keep, mark};
+root.MephistoReviewStore = {mySide, gameRecord, keepProgress, practiceQueue, markTried, dueAt, history, HISTORY_MIN, games, clear, keep, mark};
 })(self);

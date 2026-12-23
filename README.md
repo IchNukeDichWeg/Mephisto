@@ -245,6 +245,9 @@ The game you are playing gets there in one click: **Review Game** on the panel's
   comes back the next time you practise. Only standard chess is kept, and only reviews by
   Mephisto's own engines, not those by chess.com's classifier. The games stay on this computer, one button deletes them
   all, and the switch turns the keeping off.
+- **My history**, below it, shows your score, accuracy and mistakes per game by month, and by opening for each side. A
+  row needs at least 10 games. Accuracy and mistakes depend on how deep the engine looked, so they come only from the
+  largest group of games reviewed with the same engine and search limit, and the note says how many that is.
 - **Eval graph**, **openings named offline** with their ECO code and the move that left theory (from a bundled copy
   of [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings), CC0) and **think time** from the
   `[%clk]` comments: a strip under the graph shows the seconds each move took (the TimeControl increment added back),
@@ -908,7 +911,6 @@ No schedule; things get added whenever I feel like it. **Shipped work lives in t
   your own API key, rewording the facts only).
 - [ ] **Drill mode** - the puzzle database, the explorer's statistics and Maia at a rating band, pointed at a
   repertoire.
-- [ ] **Your history across games** - accuracy over time, and which openings actually lose.
 
 **Known problems.**
 

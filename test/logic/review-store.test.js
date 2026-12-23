@@ -29,6 +29,7 @@ const SANS = ['e4', 'd5', 'exd5', 'Qxd5', 'Nc3', 'Qe5+'], KL = ['book', 'inaccur
     const g = Store.gameRecord(report(SANS, KL), 'b', 1000);
     same('STORE: a game keeps its facts and the one side\'s accuracy', [g.at, g.side, g.white, g.black, g.date, g.result, g.opening, g.accuracy, g.moves, g.engineId, g.opts],
         [1000, 'b', 'Ann', 'bob', '2026.12.01', '1-0', 'Scandinavian', 62, 3, 'sf', {limitKind: 'depth', limitValue: 14, threads: 2, hash: 64}]);
+    same('STORE: ...and whether the scores came with the PGN', [g.carried, Store.gameRecord({...report(SANS, KL), carried: {searched: 1}}, 'b').carried], [false, true]);
     const Core = c.MephistoReviewCore, wanted = SANS.map((s, i) => i).filter(i => i % 2 && Core.RETRY_CLASSES.includes(KL[i]));
     same('STORE: ...and the mistakes Retry would offer, of that side only', [wanted.length > 1, g.mistakes.map(m => m.ply)], [true, wanted]);
     const m = g.mistakes.find(x => x.ply === 3);
@@ -53,6 +54,22 @@ const SANS = ['e4', 'd5', 'exd5', 'Qxd5', 'Nc3', 'Qe5+'], KL = ['book', 'inaccur
     for (let i = 0; i < 7; i++) { Store.markTried(t, true, now); steps.push((Store.dueAt(t) - now) / DAY); }
     Store.markTried(t, false, now);
     same('STORE: solved in a row it rests 1, 3, 7, 21, then 60 days; one failure brings it back at once', [steps, t.streak, t.tried, Store.dueAt(t) - now], [[1, 3, 7, 21, 60, 60, 60], 0, 8, 0]);
+
+    // history
+    const kept = (n, over = {}) => Array.from({length: n}, (x, i) => ({id: `${JSON.stringify(over)}${i}`, at: 1, side: 'w', date: '2026.11.03', result: '1-0', opening: 'C00 French Defense: Knight Variation', accuracy: 80, engineId: 'sf', opts: {limitKind: 'depth', limitValue: 14}, mistakes: [1, 2], ...over}));
+    const other = {opts: {limitKind: 'depth', limitValue: 30}, accuracy: 10};
+    const H = Store.history([...kept(6), ...kept(6, {result: '1/2-1/2', accuracy: 70, opening: 'C02 French Defense, Advance', mistakes: []}), ...kept(10, {side: 'b', date: '2026.02.??', opening: null, result: '*', accuracy: null}),
+        ...kept(9, {date: '2025.12.31', opening: 'B01 Scandinavian Defense', side: 'b', result: '0-1'}), ...kept(1, {date: '', opening: 'B01 Scandinavian Defense: x', side: 'b', result: '1-0'}), ...kept(20, other)]);
+    same('STORE: history takes accuracy from the largest group of one engine and budget, and says of how many', [H.used, H.of], [32, 52]);
+    same('STORE: ...months in order of time, from 10 games on; an unfinished game has no score, a game of another depth has one', H.months,
+        [{key: '02.2026', side: null, games: 10, accuracy: null, mistakes: null, score: null}, {key: '11.2026', side: null, games: 32, accuracy: 75, mistakes: 1, score: 90.625}]);
+    same('STORE: ...openings by family and side, the most played first, the score from the player\'s side', H.openings,
+        [{key: 'French Defense', side: 'w', games: 32, accuracy: 75, mistakes: 1, score: 90.625}, {key: 'Scandinavian Defense', side: 'b', games: 10, accuracy: 80, mistakes: 2, score: 90}]);
+    same('STORE: ...of two equal groups the one reviewed last counts', Store.history([...kept(10), ...kept(10, {...other, at: 5})]).months.map(m => m.accuracy), [10]);
+    const later = Store.history([...kept(20), ...kept(12, {...other, date: '2026.12.01'}), ...kept(5, {date: '2026.12.02'})]).months;
+    same('STORE: ...a month reviewed at another depth keeps its row and score, without an accuracy from too few games', later.map(m => [m.key, m.games, m.score, m.accuracy]), [['11.2026', 20, 100, 80], ['12.2026', 17, 100, null]]);
+    same('STORE: ...games scored from the PGN\'s own evaluations are a group of their own', Store.history([...kept(10), ...kept(9, {carried: true})]).used, 10);
+    same('STORE: ...an empty store is an empty history', Store.history([]), {used: 0, of: 0, months: [], openings: []});
 
     // the database
     await Store.keep(report(SANS, KL), 'b');

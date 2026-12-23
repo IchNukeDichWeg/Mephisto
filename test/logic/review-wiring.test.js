@@ -500,6 +500,14 @@ const CLEAN = {live: [], late: [], after: []};
     same('PRACTICE: after the last one it closes with the result', [P.rv_practice.classes.has('hidden'), P.rv_keep_status.textContent], [true, 'Done. Solved: 0 of 0. Games kept: 1. Mistakes: 1, to practise now: 1.']);
     delete R.H.rules.blank; store.delete('p'); store.set(row.id, row);
 
+    for (let i = 0; i < 12; i++) store.set('h' + i, {...row, id: 'h' + i, date: `2026.${i < 2 ? '10' : '11'}.0${i % 9 + 1}`, opening: 'B00 <b>Odd</b> Defense', mistakes: []});
+    P.rv_practise.click(); await settle(); press('rv_pr_stop'); await settle();
+    const rowsOf = (html) => [...html.matchAll(/<tr>(.*?)<\/tr>/g)].map(m => m[1].replace(/<\/(td|th)>/g, '|').replace(/<[^>]*>/g, ' ').replace(/ +/g, ' ').trim());
+    const acc = row.accuracy.toFixed(1);
+    same('PRACTICE: the history stands below: months and openings of 10 games or more, names escaped', rowsOf(P.rv_history.innerHTML),
+        ['Month| Games| Score %| Accuracy %| Mistakes per game|', `11.2026| 10| -| ${acc}| 0.0|`, 'Opening| Games| Score %| Accuracy %| Mistakes per game|', `&lt;b&gt;Odd&lt;/b&gt; Defense as Black | 12| -| ${acc}| 0.0|`]);
+    for (let i = 0; i < 12; i++) store.delete('h' + i);
+
     // due: the solved one rests, the failed one and the new ones come first
     P.rv_practise.click(); await settle();
     same('PRACTICE: next time the failed one comes first and the solved one rests', [boards[boards.length - 1].fen, P.rv_pr_text.innerHTML.includes(`1 of ${all - 1}`)], [m2.fen, true]);
@@ -513,6 +521,7 @@ const CLEAN = {live: [], late: [], after: []};
     same('PRACTICE: Delete asks first', [asked.length, kept().length], [1, 1]);
     extra.yes = true;
     P.rv_keep_clear.click(); await settle();
+    same('PRACTICE: ...the history with them', P.rv_history.innerHTML, '');
     same('PRACTICE: ...and then removes every game', [kept().length, P.rv_keep_status.textContent, P.rv_practise.disabled], [0, 'No game kept yet.', true]);
 
     const crazy = await reviewRun({...quiet, rv_me: 'b'}, {}, extra);
