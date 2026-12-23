@@ -4384,7 +4384,8 @@ function trapdoor_follow_from(held, seen) {
 // Which single legal move turns `prevFen` into the read placement? Returns the full fen after it (turn,
 // ep, castling, counters derived), or null: no legal move = a mid-animation frame or a misread, skipped
 // (the next read is ~500 ms away). Trying both sides lets the White-to-move seed of a capture correct itself.
-function follow_infer_ply(prevFen, placement) {
+// `fits`: what counts as the read placement (see follow_misread).
+function follow_infer_ply(prevFen, placement, fits = (after) => after === placement) {
     if (!prevFen) return null;
     const from_side = (fen) => {
         try {
@@ -4392,7 +4393,7 @@ function follow_infer_ply(prevFen, placement) {
             const hits = [];
             for (const san of chess.moves()) {
                 chess.move(san);
-                if (chess.fen().split(' ')[0] === placement) hits.push(chess.fen());
+                if (fits(chess.fen().split(' ')[0])) hits.push(chess.fen());
                 chess.undo();
                 if (hits.length > 1) return null; // ambiguous
             }
@@ -4405,6 +4406,19 @@ function follow_infer_ply(prevFen, placement) {
     const with_rights = apply_castling_rights(prevFen);
     return with_rights === prevFen ? null : (from_side(with_rights) || from_side(flip_fen_turn(with_rights)));
 }
+
+// One man read as another kind (a pawn on a lit square as a bishop): true when `read` is the board `after` the move
+// except for that, and the man is the one that moved. Any other odd square may be a mistake in the held position, and
+// an empty square or one of the other side is a man on its way. Neither is settled here.
+function follow_misread(held, after, read) {
+    const [was, now, seen] = [held, after, read].map(pl => pl.replace(/\d/g, d => '.'.repeat(d)).replace(/\//g, ''));
+    const off = [...now].map((_, i) => i).filter(i => now[i] !== seen[i]);
+    const [at] = off, side = (p) => (!p || p === '.' ? '' : p < 'a' ? 'w' : 'b');
+    return off.length === 1 && now[at] !== was[at] && !!side(now[at]) && side(now[at]) === side(seen[at]);
+}
+// The read taken as a misreading, and the placement it stands for: the same picture says nothing new. It ends with the
+// next move, so a wrong guess cannot last.
+let snap_misread = null;   // {read, held}
 
 let snap_last_error = null;    // dedupe the read-failure warning
 let snap_unexplained = 0;      // consecutive reads no single legal move explains
@@ -4441,12 +4455,20 @@ async function snap_follow_tick() {
         }
         const prev = (setup_fen || '').split(' ');
         if (setup_fen && placement === prev[0]) return; // unchanged: don't restart the search
+        if (snap_misread && snap_misread.held === prev[0] && snap_misread.read === placement) return;
         // Trap Door Chess, but no board could be measured (something lies over it): after the drop such a read is wrong
         if (res.trapdoor === null && Number(prev[5]) > 12) return;
         // Infer WHICH ply was played: confirms the read (one misread square would put the colour out of
         // phase for good) and derives turn, ep, castling and counters, correcting a wrong starting colour.
         const from = trapdoor_follow_from(setup_fen, res.trapdoor);
         let fen = follow_infer_ply(from, placement);
+        if (!fen) {
+            fen = follow_infer_ply(from, placement, (after) => follow_misread(prev[0], after, placement));
+            if (fen) {
+                snap_misread = {read: placement, held: fen.split(' ')[0]};
+                placement = snap_misread.held;
+            }
+        }
         if (fen) {
             // the counter on the screen knows the move number better than the count from a guessed start
             if (res.trapdoor?.movesLeft != null) {

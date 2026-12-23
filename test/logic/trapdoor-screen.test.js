@@ -196,13 +196,13 @@ const reader = (() => {
     eq('...a side in check is the one to move', [checked.split(' ')[1], checked.split(' ')[5]], ['b', '13']);
 
     // Follow Screen from a wrong number through the drop
-    const a = src.indexOf('let snap_last_error = null;'), b = src.indexOf('\n}\n', src.indexOf('async function snap_follow_tick()')) + 3;
+    const a = src.indexOf('// One man read as another kind'), b = src.indexOf('\n}\n', src.indexOf('async function snap_follow_tick()')) + 3;
     vm.runInContext(`var setup_fen = null, snap_crop = {x: 1}, snap_follow_timer = 7, snap_follow_busy = false, snap_flipped = false, turn = 'w', last_eval = {fen: ''}, shown = [], msg = '', answer = null;
         var document = {hidden: false}, PANEL_ROOT = {getElementById: () => null}, board = {position() {}}, chrome = {runtime: {sendMessage: async () => answer}};
         var resolve_click_tab = async () => 1, stash_setup_state = () => {}, panel_line_reset = () => {}, update_turn_badge = () => {}, on_new_pos = (f) => { shown.push(f); },
             setup_fen_msg = (m) => { msg = m; }, err_line = (x) => x, snap_follow_stop = () => {};\n` + src.slice(a, b), c);
     const follow = async (from, seen, to, held) => {
-        c.setup_fen = held || at(from).fen; c.msg = ''; vm.runInContext('snap_unexplained = 0', c);
+        c.setup_fen = held || at(from).fen; c.msg = ''; vm.runInContext('snap_misread = null; snap_unexplained = 0', c);
         const out = [];
         for (let i = from + 1; i <= to; i++) { c.answer = {placement: at(i).placement, trapdoor: seen(i)}; await c.snap_follow_tick(); out.push(c.setup_fen); }
         return out;
@@ -214,8 +214,16 @@ const reader = (() => {
         eq('...from a number that is too low, when the screen shows no box', same(await follow(16, noBox, 28, renumber(at(16).fen, 5)), 16, false), []);
         eq('...and from one that is too high', same(await follow(16, noBox, 28, renumber(at(16).fen, 11)), 16, false), []);
         eq('...a box that can be read puts a wrong number right', (await follow(16, says, 17, renumber(at(16).fen, 3)))[0].split(' ')[5], '9');
-        const mis = async (held, reads, trap) => { c.setup_fen = held; c.msg = ''; vm.runInContext('snap_unexplained = 0', c); const out = [];
+        // a pawn on a lit square read as a bishop
+        const swap = (placement, sq, man) => { const l = cells(placement); l[sq] = man; return packed(l); }, d4 = 35, P28 = at(28).placement;
+        const mis = async (held, reads, trap) => { c.setup_fen = held; c.msg = ''; vm.runInContext('snap_misread = null; snap_unexplained = 0', c); const out = [];
             for (const p of reads) { c.answer = {placement: p, trapdoor: trap}; await c.snap_follow_tick(); out.push(c.setup_fen); } return out; };
+        const got = await mis(at(27).fen, Array(6).fill(swap(P28, d4, 'b')).concat(P28), says(28));
+        eq('screen: the man that moved, read as another kind, is what the legal move says, for as long as it stays that way', [got, c.msg], [Array(7).fill(at(28).fen), '']);
+        eq('...a man still on its way is waited for, and one of the other side is no misreading', [(await mis(at(27).fen, [swap(P28, d4, '.')], says(28)))[0], (await mis(at(27).fen, [swap(P28, d4, 'P')], says(28)))[0]], [at(27).fen, at(27).fen]);
+        // the held position is the wrong one: b7 was read as a rook at first. Its next right read must win
+        const b7 = 9, bad = at(27).fen.replace(at(27).placement, swap(at(27).placement, b7, 'n'));
+        eq('...a mistake in the held position is not defended: the board on the screen is taken after four reads', (await mis(bad, Array(4).fill(P28), says(28))).map(f => f.split(' ')[0]), [...Array(3).fill(bad.split(' ')[0]), P28]);
         // something lies over the board after the drop: no board was measured, so nothing is believed
         eq('...after the drop, a read without a measured board changes nothing', (await mis(at(27).fen, Array(5).fill('8/8/3k4/8/8/3K4/8/8'), null)).every(f => f === at(27).fen), true);
         eq("...and Black's 12th move, still in the box, keeps its number", c.trapdoor_follow_from(at(23).fen, {dropped: false, movesLeft: 0}).split(' ')[5], '12');

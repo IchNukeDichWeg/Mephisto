@@ -5707,7 +5707,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const psrc = panelSource();
     const fn = (name) => declSrc(psrc, name) + '\n';
-    const a = psrc.indexOf('let snap_last_error = null;'), b = psrc.indexOf('\n}\n', psrc.indexOf('async function snap_follow_tick()')) + 3;
+    const a = psrc.indexOf('// One man read as another kind'), b = psrc.indexOf('\n}\n', psrc.indexOf('async function snap_follow_tick()')) + 3;
     const screen = 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R';
     const held = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2';
     const c = vm.createContext({config: {variant: 'chess'}, console: {log: console.log, warn() {}}, i18n: (k, d) => d, setTimeout: () => 99, clearTimeout: () => {}});
@@ -14730,7 +14730,7 @@ const G1 = (() => {
         const mk = () => {
             const c = make(['=panel_line', '=panel_line_base', '=panel_line_idx', 'panel_line_reset', 'panel_line_push', 'panel_line_goto', 'pv_walk_back', 'pv_walk_forward',
                 'pv_moves', 'flip_fen_turn', '=setup_carry', 'stash_setup_state', '=snap_last_error', '=snap_unexplained', '=SNAP_RESEED_AFTER', '=snap_fails',
-                '=SNAP_FAILS_TO_STOP', 'snap_follow_tick', 'trapdoor_follow_from', 'follow_infer_ply', 'apply_castling_rights'], `
+                '=SNAP_FAILS_TO_STOP', '=snap_misread', 'snap_follow_tick', 'follow_misread', 'trapdoor_follow_from', 'follow_infer_ply', 'apply_castling_rights'], `
                 var config = {variant: 'chess'}, setup_fen = null, snap_crop = null, setup_view = null, snap_flipped = false, turn = 'w', prev_ply_count = 0, turn_override = null;
                 var last_eval = {fen: '', lines: []}, PV = '', read = '', snap_follow_busy = false, snap_follow_timer = 7, explorer_out_of_book, explorer_data, explorer_empty_streak;
                 var PANEL_ROOT = {getElementById: () => null}, board = {position() {}}, document = {hidden: false};
