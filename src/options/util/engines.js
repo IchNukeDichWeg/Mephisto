@@ -92,6 +92,8 @@ const CFG_DEFAULTS = {
     rv_human_report: false,
     rv_strength: false,      // the maximum-likelihood rating estimate; a pass per rating band
     rv_explain: false,       // chess.com's coach prose over OUR review -- their words, our numbers
+    rv_keep: true,           // keep the player's own reviewed games on this computer, to practise their mistakes
+    rv_me: '',               // the player's names on the sites: whose moves those are
 
     rv_mode: 'own',          // which of the three reviews the page shows: own | local | online
     rv_ee_tier: 'card',      // chess.com classifier search budget: card | fast | standard | deep | max

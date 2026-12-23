@@ -151,4 +151,25 @@ function moduleBody(src) {
     return {imports, body};
 }
 
-module.exports = {sink, El, fakePage, fakeWindow, listenerMap, moduleBody};
+// The part of IndexedDB the stores use: get, getAll, put and clear on one keyPath, each request answered later, and a
+// transaction that completes once none is left. Values are cloned in and out, as the real one does.
+function fakeIndexedDB() {
+    const dbs = {}, clone = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
+    const open = (name) => {
+        const fresh = !dbs[name], stores = dbs[name] ||= {}, rq = {};
+        rq.result = {close() {}, createObjectStore(s, {keyPath}) { stores[s] = {keyPath, rows: new Map()}; }, transaction(s) {
+            const tx = {}, {keyPath, rows} = stores[s];
+            let open = 0;
+            const done = () => setImmediate(() => { if (!open) tx.oncomplete?.(); });
+            const ask = (f) => { const r = {}; open++; setImmediate(() => { r.result = f(); open--; r.onsuccess?.(); done(); }); return r; };
+            tx.objectStore = () => ({get: k => ask(() => clone(rows.get(k))), getAll: () => ask(() => [...rows.values()].map(clone)),
+                put: (v) => { const c = clone(v); return ask(() => { rows.set(c[keyPath], c); return c[keyPath]; }); }, clear: () => ask(() => rows.clear())});
+            return tx;
+        }};
+        setImmediate(() => { if (fresh) rq.onupgradeneeded?.(); rq.onsuccess?.(); });
+        return rq;
+    };
+    return {open, data: (name, store) => dbs[name]?.[store]?.rows || new Map()};
+}
+
+module.exports = {fakeIndexedDB, sink, El, fakePage, fakeWindow, listenerMap, moduleBody};

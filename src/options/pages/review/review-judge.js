@@ -34,7 +34,7 @@ function knownScore(q, uci, chess) {
 }
 
 // One per board that asks. Its engine starts on the first move that needs a search and is reused until stop().
-function createJudge() {
+function createJudge(client = 'review-retry') {
     let engine = null, started = null;   // `started`: a second move waits for the same start
     let seq = 0;   // a stale search's answer (Try again, Back, a new run) is dropped by this
 
@@ -54,7 +54,7 @@ function createJudge() {
             if (!engine) {
                 engine = makeEngine(q.engineId, {variant: 'chess', multipv: 1,
                     limitKind: bounded ? o.limitKind : 'depth', limitValue: bounded ? o.limitValue : 16,
-                    threads: Math.max(1, +o.threads || 1), hash: Math.max(16, +o.hash || 64)}, 'review-retry');
+                    threads: Math.max(1, +o.threads || 1), hash: Math.max(16, +o.hash || 64)}, client);
                 started = engine.start();
             }
             await started;

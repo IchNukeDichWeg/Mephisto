@@ -1500,6 +1500,22 @@ function retryMove(from, to, promotion) {
     return true;
 }
 
+// What an attempt came to, in parts. `m`: the mistake {fen, color, uci, winAfter}; `label`: the numbered attempt.
+function attemptBits(m, attempt, label) {
+    const g = attempt.grade, w = m.color === 'w';
+    if (attempt.pending) return [`<b>${esc(label)}</b>`, esc(tr('rv.retry_checking', 'the engine is checking it\u2026'))];
+    if (!g) return [`<b>${esc(label)}</b>`, `<span class="rv-c-ungraded"><span class="rv-klass">${esc(shownLabel(UNGRADED))}</span></span>`,
+                    esc(tr('rv.retry_no_score', 'the engine gave no score for it'))];
+    const n = Math.round(g.winAfter);
+    const bits = [`<span class="rv-c-${g.klass}"><span class="rv-klass">${shownLabel(g.klass)}</span></span> <b>${esc(label)}</b>`,
+                  esc(w ? tr('rv.retry_win_w', 'White\'s win chance {n}%', {n}) : tr('rv.retry_win_b', 'Black\'s win chance {n}%', {n}))];
+    if (attempt.uci === m.uci) bits.push(esc(tr('rv.retry_game_move', 'the move from the game')));
+    else if (m.winAfter != null) bits.push(esc(tr('rv.retry_game_left', 'the game move left {n}%', {n: Math.round(m.winAfter)})));
+    if (g.rank === 1) bits.push(esc(tr('rv.retry_first', 'the engine\'s first choice')));
+    else if (g.best) bits.push(esc(tr('rv.retry_engine_played', 'the engine played {move}', {move: uciToSan(m.fen, g.best, 'chess')})));
+    return bits;
+}
+
 // Translated, unlike the rest of the report's prose: the heading and buttons on this one line are,
 // and an English sentence between translated buttons reads as two languages in one line.
 function renderRetry() {
@@ -1521,30 +1537,14 @@ function renderRetry() {
     } else {
         // numbered from the start FEN: a game set up at move 30 must not label the attempt "1."
         const label = moveLabel({ply: m.ply, san: attempt.san});
-        const g = attempt.grade;
-        const bits = [];
-        if (attempt.pending) bits.push(`<b>${esc(label)}</b>`, esc(tr('rv.retry_checking', 'the engine is checking it\u2026')));
-        else if (!g) bits.push(`<b>${esc(label)}</b>`, `<span class="rv-c-ungraded"><span class="rv-klass">${esc(shownLabel(UNGRADED))}</span></span>`,
-                               esc(tr('rv.retry_no_score', 'the engine gave no score for it')));
-        else {
-            const n = Math.round(g.winAfter);
-            bits.push(`<span class="rv-c-${g.klass}"><span class="rv-klass">${shownLabel(g.klass)}</span></span> <b>${esc(label)}</b>`);
-            bits.push(esc(w ? tr('rv.retry_win_w', 'White\'s win chance {n}%', {n}) : tr('rv.retry_win_b', 'Black\'s win chance {n}%', {n})));
-            if (attempt.uci === m.uci) bits.push(esc(tr('rv.retry_game_move', 'the move from the game')));
-            else if (m.winAfter != null) bits.push(esc(tr('rv.retry_game_left', 'the game move left {n}%', {n: Math.round(m.winAfter)})));
-            if (g.rank === 1) bits.push(esc(tr('rv.retry_first', 'the engine\'s first choice')));
-            else if (g.best) bits.push(esc(tr('rv.retry_engine_played', 'the engine played {move}', {move: uciToSan(retry.fen, g.best)})));
-        }
-        html += bits.join(' · ') + ` ${btn('rv_retry_again', 'rv.try_again', 'Try again')} ${btn('rv_retry_back', 'rv.back_to_game', 'Back to the game')}`;
+        html += attemptBits({...m, fen: retry.fen}, attempt, label).join(' · ') + ` ${btn('rv_retry_again', 'rv.try_again', 'Try again')} ${btn('rv_retry_back', 'rv.back_to_game', 'Back to the game')}`;
     }
     if (el) el.innerHTML = html;
     $('rv_retry_again')?.addEventListener('click', retryAgain);
     $('rv_retry_back')?.addEventListener('click', () => showPly(retry.ply + 1));
     // the engine's lines are the answer: shown once the attempt is graded, not before
     const reveal = attempt && !attempt.pending;
-    $('rv_lines').innerHTML = !reveal ? '' : (before.lines || []).slice(0, report.opts.multipv).map(l =>
-        `<div class="rv-line"><span class="rv-score">${esc(scoreText(l.cp))}</span>
-            ${pvSpan(retry.fen, l.pv)}</div>`).join('');
+    $('rv_lines').innerHTML = !reveal ? '' : (before.lines || []).slice(0, report.opts.multipv).map(l => lineHtml(retry.fen, l)).join('');
     drawArrows({lines: reveal && attempt.grade?.best ? [before.lines[0]] : []},
                attempt ? {uci: attempt.uci, klass: attempt.grade?.klass || null} : null);
     renderEvalBar(reveal && attempt.grade ? {lines: [{cp: attempt.grade.cp}]} : before);
@@ -2114,32 +2114,38 @@ function renderBatch() {
 // The renderer sizes its squares from the host when it draws, so a board drawn in a wide window stayed
 // that wide after the window narrowed (644px at 1000px, over the section menu). Redraw it, and the
 // arrows measured from it, when its wrapper changes width. One observer per wrapper: the page is rebuilt.
-function watchBoardSize() {
-    const wrap = document.querySelector('.rv-board-wrap');
+function watchBoardSize(wrap = document.querySelector('.rv-board-wrap'), redraw = redrawBoard) {
     if (!wrap || wrap.__rvResize || typeof ResizeObserver === 'undefined') return;
     let last = Math.round(wrap.getBoundingClientRect().width);
     wrap.__rvResize = new ResizeObserver(() => {
         const w = Math.round(wrap.getBoundingClientRect().width);
-        if (!w || Math.abs(w - last) < 3 || !board || !report) return;
+        if (!w || Math.abs(w - last) < 3 || !redraw()) return;
         last = w;
-        board.resize();
-        if (retry) renderRetry();
-        else drawArrows(report.positions[cursor], cursor > 0 ? report.moves[cursor - 1] : null);
     });
     wrap.__rvResize.observe(wrap);
+}
+function redrawBoard() {
+    if (!board || !report) return false;
+    board.resize();
+    if (retry) renderRetry();
+    else drawArrows(report.positions[cursor], cursor > 0 ? report.moves[cursor - 1] : null);
+    return true;
 }
 
 function ensureBoard(playable = false) {
     const host = $('rv_board');
     if (!host) return;
     watchBoardSize();
+    board = makeBoard(host, flipped, playable ? {onMove: retryMove, needsPromotion: retryPromotes, legalTargets: retryTargets} : {});
+}
+function makeBoard(host, turned, handlers) {
     const [set, ext] = String(cfg('pieces') || 'wikipedia.svg').split('.');
-    board = MephistoBoard(host, {
+    return MephistoBoard(host, {
         position: 'start',
         pieceTheme: `/res/chesspieces/${set}/{piece}.${ext}`,
         showNotation: true,
-        orientation: flipped ? 'black' : 'white',
-        ...(playable ? {onMove: retryMove, needsPromotion: retryPromotes, legalTargets: retryTargets} : {}),
+        orientation: turned ? 'black' : 'white',
+        ...handlers,
     });
 }
 
@@ -2225,11 +2231,12 @@ function renderEvalBar(pos) {
 }
 
 // The played move in its class colour plus the engine's lines, best drawn last on top.
-function drawArrows(pos, played) {
-    const svg = $('rv_arrows');
+// `view`: another board than the report's, the practice one: {svg, host, count, turned}.
+function drawArrows(pos, played, view = {svg: $('rv_arrows'), host: $('rv_board'), count: report?.opts.multipv, turned: flipped}) {
+    const {svg, turned} = view;
     if (!svg) return;
     // the renderer floors the square size and adds a 2px border: measure the board element itself
-    const inner = $('rv_board')?.querySelector('.board-b72b1');
+    const inner = view.host?.querySelector('.board-b72b1');
     const sqPx = (inner?.clientWidth || 0) / 8;
     if (inner?.clientWidth) {
         // Against the wrapper, not offsetTop: on a revisit before the stylesheet applies, offsetTop came
@@ -2242,10 +2249,10 @@ function drawArrows(pos, played) {
     }
     const specs = [];
     // thinning and fading down the list, so #1 reads as the recommendation
-    (pos.lines || []).slice(0, report.opts.multipv).forEach((l, i) => {
+    (pos.lines || []).slice(0, view.count).forEach((l, i) => {
         if (!l.pv?.[0]) return;
         specs.push({
-            uci: l.pv[0],
+            uci: l.pv[0], turned,
             color: ENGINE_ARROW,
             width: Math.max(0.085, 0.15 - i * 0.022),
             opacity: Math.max(0.3, 0.82 - i * 0.15),
@@ -2255,7 +2262,7 @@ function drawArrows(pos, played) {
     // the played move last, on top: it is the thing being judged
     if (played) {
         specs.push({
-            uci: played.uci,
+            uci: played.uci, turned,
             color: CLASS_COLOUR[played.klass] || CLASS_COLOUR.good,
             width: 0.17,
             opacity: 0.95,
@@ -2263,7 +2270,7 @@ function drawArrows(pos, played) {
         });
     }
     let html = specs.map(arrow).filter(Boolean).join('');
-    const sq = played?.klass ? squareXY(played.uci.slice(2, 4)) : null;
+    const sq = played?.klass ? squareXY(played.uci.slice(2, 4), turned) : null;
     const badge = sq ? {x: sq.x + 0.32, y: sq.y - 0.32, r: 0.20} : null;
     // the engine's rank sits ON its arrow, the badge above
     html += specs.filter(s => s.rank).map(s => rankTag(s, badge, sqPx)).join('');
@@ -2278,9 +2285,9 @@ const ENGINE_ARROW = '#2f7d41';
 const RANK_MIN_PX = 10;
 
 // A square's centre in board coordinates (0..8), as the board is turned.
-function squareXY(t) {
+function squareXY(t, turned = flipped) {
     const f = t.charCodeAt(0) - 97, r = +t[1];
-    return flipped ? {x: 7.5 - f, y: r - 0.5} : {x: f + 0.5, y: 8.5 - r};
+    return turned ? {x: 7.5 - f, y: r - 0.5} : {x: f + 0.5, y: 8.5 - r};
 }
 
 // The engine's rank at its arrow's END, beside the head: colinear lines up one file stay apart.
@@ -2293,7 +2300,7 @@ function squareXY(t) {
 function rankTag(spec, badge, sqPx) {
     const m = /^([a-h][1-8])([a-h][1-8])/.exec(spec.uci || '');
     if (!m) return '';
-    const a = squareXY(m[1]), b = squareXY(m[2]);
+    const a = squareXY(m[1], spec.turned), b = squareXY(m[2], spec.turned);
     const dx = b.x - a.x, dy = b.y - a.y;
     const len = Math.hypot(dx, dy) || 1;
     const at = (side) => [b.x - dx / len * 0.24 - side * dy / len * 0.26, b.y - dy / len * 0.24 + side * dx / len * 0.26];
@@ -2382,7 +2389,7 @@ function classIcon(klass) {
 function arrow(spec) {
     const m = /^([a-h][1-8])([a-h][1-8])/.exec(spec.uci || '');
     if (!m) return '';
-    const a = squareXY(m[1]), b = squareXY(m[2]);
+    const a = squareXY(m[1], spec.turned), b = squareXY(m[2], spec.turned);
     const dx = b.x - a.x, dy = b.y - a.y;
     const len = Math.hypot(dx, dy);
     if (!len) return '';
@@ -2452,16 +2459,21 @@ function renderDetail(pos, played) {
 
 // An engine line, cut with an ellipsis where its column ends (about six moves of twelve in the 290px
 // move column): the full line is its tooltip.
-function pvSpan(fen, pv) {
-    const san = esc(pvToSan(fen, pv).join(' '));
+// one engine line: its score and its moves
+function lineHtml(fen, l, variant) {
+    return `<div class="rv-line"><span class="rv-score">${esc(scoreText(l.cp))}</span>
+            ${pvSpan(fen, l.pv, variant)}</div>`;
+}
+
+function pvSpan(fen, pv, variant) {
+    const san = esc(pvToSan(fen, pv, variant).join(' '));
     return `<span class="rv-pv" title="${san}">${san}</span>`;
 }
 
 // UCI -> SAN under the rendered report's rules; an illegal pv tail stops rather than throws. A drop
 // is its own SAN; a 960 king-takes-own-rook is O-O or O-O-O by the rook's side.
-function pvToSan(fen, pv) {
+function pvToSan(fen, pv, variant = reportVariant()) {
     const out = [];
-    const variant = reportVariant();
     try {
         const chess = new Chess(variant, fen);
         for (const uci of (pv || []).slice(0, 12)) {
@@ -2478,8 +2490,8 @@ function pvToSan(fen, pv) {
     return out;
 }
 
-function uciToSan(fen, uci) {
-    return pvToSan(fen, [uci])[0] || uci;
+function uciToSan(fen, uci, variant) {
+    return pvToSan(fen, [uci], variant)[0] || uci;
 }
 
 // ---- export -----------------------------------------------------------------------------------
@@ -3038,6 +3050,36 @@ function noteRunEnd(done, skipped, n, engineFailure) {
     else if (done[done.length - 1].strengthStopped) note(tr('rv.end_strength_stopped', 'Stopped: the strength estimate did not finish, so this report has none.'));
 }
 
+// ---- the player's own games, kept (review-store.js) and practised (review-practice.js) ------------
+const practice = self.MephistoReviewPractice.createPractice({$, esc, tr, makeBoard, watchBoardSize, drawArrows, attemptBits, lineHtml: (fen, l) => lineHtml(fen, l, 'chess')});
+const myNames = () => String(cfg('rv_me') || '').split(/[\s,;]+/).filter(Boolean);
+
+// After each game our own engines reviewed: standard chess only, and only when the names say which side was the player's.
+async function keepGame(built) {
+    const Store = self.MephistoReviewStore;
+    if (!cfg('rv_keep') || (built.opts.variant || 'chess') !== 'chess') return;
+    const {tags} = built.game, side = Store.mySide(tags, myNames());
+    if (!side) return practice.refresh(tr('rv.keep_not_mine', 'Not kept: your usernames do not tell which side of {white} - {black} was yours. ', {white: tags.White || '?', black: tags.Black || '?'}));
+    // a full disk must not cost the review
+    try { await Store.keep(built, side); practice.refresh(); } catch (e) { practice.failed(e); }
+}
+
+function wirePractice() {
+    const names = $('rv_me'), keep = $('rv_keep');
+    names.value = cfg('rv_me') || '';
+    names.addEventListener('change', () => setCfg('rv_me', names.value.trim()));
+    keep.checked = !!cfg('rv_keep');
+    keep.addEventListener('change', () => setCfg('rv_keep', keep.checked));
+    $('rv_practise').addEventListener('click', () => practice.start());
+    $('rv_keep_clear').addEventListener('click', async () => {
+        if (!confirm(tr('rv.keep_clear_ask', 'Delete every kept game and your practice results? This cannot be undone.'))) return;
+        practice.stop();
+        try { await self.MephistoReviewStore.clear(); await practice.refresh(); } catch (e) { practice.failed(e); }
+    });
+    practice.stop();   // a board drawn into the page before this one
+    practice.refresh();
+}
+
 // The box and pick the running job started from: onRun drops `report`, so a mid-run revisit had
 // an empty box (Analyse game re-ran a list nobody could see). Read only while `running`.
 let runInputText = '', runInputPick = '0';
@@ -3053,6 +3095,7 @@ async function onRun(all = false) {
     // so the old one goes first, before the four-player branch too.
     for (const id of ['rv-report', 'rv-indicators', 'rv-human', 'rv-strength', 'rv-batch']) $(id)?.classList.add('hidden');
     report = null; batchReports = null;   // nothing left for Export, Share or the arrow keys
+    practice.stop();   // its searches would take the review's cores
     runInputText = $('rv_pgn')?.value || ''; runInputPick = $('rv_game_select')?.value || '0';
     if ($('rv_export')) $('rv_export').disabled = true;
     if ($('rv_fit')) $('rv_fit').disabled = true;
@@ -3106,6 +3149,7 @@ async function onRun(all = false) {
             built.pgnText = gameText(list[g]);
             await addCoachProse(built, list[g], rig, (what) => progress(base + span * 0.97, label + what));
             done.push(built);
+            await keepGame(built);
         }
         if (!done.length) throw new Error(skipped.length ? tr('rv.none_reviewed', 'No game could be reviewed: {list}', {list: skipped.join('; ')}) : 'stopped');
         batchReports = batch ? done : null;
@@ -3968,6 +4012,8 @@ function wirePgnInput() {
         const missing = [];
         try {
             loadPgnText(await (site === 'lichess' ? fetchLichess : fetchChesscom)($('rv_user').value, missing));
+            // the first name fetched is taken for the player's own; the box below My mistakes has the last word
+            if (!myNames().length && $('rv_me')) { $('rv_me').value = $('rv_user').value.trim(); setCfg('rv_me', $('rv_me').value); }
             // after the "N games read." line, and only on a page that took the list
             if (missing.length && $('rv_pgn_status')) note(`${$('rv_pgn_status').textContent} ${tr('rv.fetch_month_missing',
                 'The games of {month} are missing: chess.com did not send them. Fetch again in a minute.', {month: missing[0]})}`, true);
@@ -4243,6 +4289,7 @@ class ReviewPage {
         wireRunButtons();
         wireFit();
         wireBoardNav();
+        wirePractice();
 
         // pagehide, not beforeunload: it also fires on discard and browser navigation
         window.removeEventListener('pagehide', stopOnUnload);
@@ -4275,12 +4322,15 @@ async function takePanelGame(isCurrent) {
 // review's full hash) otherwise lived on, lease kept alive, until the user came back to Review.
 // A run is not stopped here: it is meant to go on while the user looks at another page.
 function leaveRetryOnRoute() {
-    if (!location.hash.startsWith('#review')) endRetry(false);
+    if (location.hash.startsWith('#review')) return;
+    endRetry(false);
+    practice.stop();
 }
 
 function stopOnUnload() {
     cancel = true;
-    endRetry(false);   // a Retry search is an engine too
+    endRetry(false);   // a Retry or practice search is an engine too
+    practice.stop();
     // the whole pool, or a closed tab orphans workers 1..N-1
     for (const e of (activeEngines.length ? activeEngines : [activeEngine])) try { e?.dispose(); } catch (err) { /* already gone */ }
     activeEngine = null;

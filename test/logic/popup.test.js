@@ -6932,7 +6932,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         + 'const esc = (s) => String(s); const tr = (k, d) => d; const shownLabel = (k) => k; const scoreText = String;'
         + 'const pvToSan = () => []; const uciToSan = (f, u) => u; const drawArrows = () => {}; const renderEvalBar = () => {};'
         + 'var report = null, retry = null;'
-        + fnOf(rj, 'function moveLabel(m) {') + fnOf(rj, 'function renderRetry() {'), c);
+        + fnOf(rj, 'function moveLabel(m) {') + fnOf(rj, 'function attemptBits(m, attempt, label) {') + fnOf(rj, 'function lineHtml(fen, l, variant) {') + fnOf(rj, 'function renderRetry() {'), c);
     const label = (fen, m) => {
         vm.runInContext('report = ' + JSON.stringify({opts: {multipv: 1}, positions: [{fen, lines: []}, {fen, lines: []}]}) + ';'
             + 'retry = ' + JSON.stringify({ply: m.ply, fen, m, attempt: {san: 'Nc3', uci: 'b1c3', pending: true}}) + '; renderRetry();', c);
@@ -9677,7 +9677,7 @@ const G1 = (() => {
         + 'const makeEngine = (id, opts, client) => { const e = {id, opts, client, disposed: false, start: async () => {}, '
         + '  analyse: async (f, t) => { e.asked = [f, t]; return {lines: [{cp: 120, pv: []}]}; }, dispose() { e.disposed = true; }}; engines.push(e); return e; };'
         + 'let retry = null; self.MephistoEngines = {makeEngine, LIMIT_INFINITE};' + fs.readFileSync(ROOT + '/src/options/pages/review/review-judge.js', 'utf8') + 'const retryJudge = self.MephistoReviewJudge.createJudge();'
-        + ['canRetry(', 'retryBoard(', 'retryTargets(', 'retryPromotes(', 'startRetry(', 'paintRetry(', 'endRetry(', 'retryAgain(', 'tryMove(', 'retryQuestion(', 'retryMove(', 'pvSpan(', 'renderRetry(', 'pvSpan(']
+        + ['canRetry(', 'retryBoard(', 'retryTargets(', 'retryPromotes(', 'startRetry(', 'paintRetry(', 'endRetry(', 'retryAgain(', 'tryMove(', 'retryQuestion(', 'retryMove(', 'pvSpan(', 'attemptBits(', 'lineHtml(', 'renderRetry(']
             .map(h => fn('function ' + h)).join('\n'), c);
     const MATE = C.MATE_CP;
     c.report = {opts: {variant: 'chess', multipv: 2, limitKind: 'depth', limitValue: 12, threads: 2, hash: 64}, engineId: 'stockfish-18-nnue',

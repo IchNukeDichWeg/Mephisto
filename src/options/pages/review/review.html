@@ -628,6 +628,55 @@
                 <div id="rv_batch_games" class="rv-batch-games"></div>
             </section>
 
+            <section id="rv-practice" class="set-sec scrollspy">
+                <h3 data-i18n="rv.practice_h" class="set-h">My mistakes</h3>
+                <div class="set-row">
+                    <div class="set-lbl">
+                        <span data-i18n="rv.keep" data-i18n-tip="rv.tip.keep" class="tooltipped" data-position="right"
+                              data-tooltip="Every game of yours that you review here is kept on this computer, with your mistakes
+                                            in it, so that you can practise them later. Nothing is sent anywhere. Standard chess
+                                            only, and only games where one of your names below is a player. Reviews by
+                                            chess.com's classifier are not kept.">
+                            Keep my reviewed games <i class="material-icons info-tooltip" aria-hidden="true">info</i>
+                        </span>
+                    </div>
+                    <div class="set-ctl">
+                        <input id="rv_keep" type="checkbox" class="set-cb">
+                        <label for="rv_keep" class="set-tgl">
+                            <span data-i18n="ui.on" class="set-on">On</span><span data-i18n="ui.off" class="set-off">Off</span>
+                        </label>
+                    </div>
+                </div>
+                <div class="set-row">
+                    <div class="set-lbl">
+                        <span data-i18n="rv.me" data-i18n-tip="rv.tip.me" class="tooltipped" data-position="right"
+                              data-tooltip="Your usernames on lichess and chess.com, separated by a comma. They tell which side of a
+                                            game was yours. The first username you fetch games for is filled in here.">
+                            My usernames <i class="material-icons info-tooltip" aria-hidden="true">info</i>
+                        </span>
+                    </div>
+                    <div class="set-ctl">
+                        <input id="rv_me" class="rv-input rv-me browser-default" type="text" spellcheck="false" autocomplete="off"
+                               data-i18n-ph="rv.me_ph" placeholder="name1, name2">
+                    </div>
+                </div>
+                <div class="rv-btns">
+                    <button id="rv_practise" class="set-btn set-btn-go" type="button" disabled data-i18n="rv.practise">Practise my mistakes</button>
+                    <button id="rv_keep_clear" class="set-btn" type="button" disabled data-i18n="rv.keep_clear">Delete kept games</button>
+                </div>
+                <div id="rv_keep_status" class="rv-status"></div>
+                <div id="rv_practice" class="rv-pr hidden">
+                    <div class="rv-board-wrap rv-pr-board">
+                        <div id="rv_pr_board" class="rv-board"></div>
+                        <svg id="rv_pr_arrows" class="rv-arrows" viewBox="0 0 8 8" preserveAspectRatio="none"></svg>
+                    </div>
+                    <div class="rv-pr-side">
+                        <div id="rv_pr_text" class="rv-pr-text"></div>
+                        <div id="rv_pr_lines" class="rv-lines"></div>
+                    </div>
+                </div>
+            </section>
+
             <section id="rv-human" class="set-sec scrollspy hidden">
                 <h3 data-i18n="rv.human_likeness" class="set-h">Human likeness</h3>
                 <div id="rv_human_note" class="rv-status"></div>
@@ -693,6 +742,7 @@
             <li><a href="#rv-analysis" data-i18n="rv.analysis">Analysis</a></li>
             <li class="hidden"><a href="#rv-report" data-i18n="rv.report">Report</a></li>
             <li class="hidden"><a href="#rv-batch" data-i18n="rv.across_games">Across games</a></li>
+            <li><a href="#rv-practice" data-i18n="rv.practice_h">My mistakes</a></li>
             <li class="hidden"><a href="#rv-human" data-i18n="rv.human_likeness">Human likeness</a></li>
             <li class="hidden"><a href="#rv-strength" data-i18n="rv.strength_h">Strength estimate</a></li>
             <li class="hidden"><a href="#rv-4pc" data-i18n="rv.4pc_h">4-player review</a></li>

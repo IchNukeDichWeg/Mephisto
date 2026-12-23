@@ -238,6 +238,13 @@ The game you are playing gets there in one click: **Review Game** on the panel's
   one move and lets you play your own. It is graded the same way as the game's moves: from the stored engine line
   when your move is one of them, otherwise from one search of the position after it, on the review's budget. The
   engine's lines stay hidden until you have moved.
+- **My mistakes** keeps your own games as you review them, so you can practise what went wrong. Put your usernames in
+  the box and it knows which side was yours; only that side's mistakes, misses and blunders are kept. **Practise my
+  mistakes** shows the position before each one and you play a better move, graded as in Retry. Good or better counts
+  as solved, on the first try only. A mistake you solve comes back after 1, 3, 7, 21 and then 60 days; one you miss
+  comes back the next time you practise. Only standard chess is kept, and only reviews by
+  Mephisto's own engines, not those by chess.com's classifier. The games stay on this computer, one button deletes them
+  all, and the switch turns the keeping off.
 - **Eval graph**, **openings named offline** with their ECO code and the move that left theory (from a bundled copy
   of [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings), CC0) and **think time** from the
   `[%clk]` comments: a strip under the graph shows the seconds each move took (the TimeControl increment added back),

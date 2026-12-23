@@ -508,6 +508,14 @@ html.dark .rv-ev-strong  { color: #e06060; }
 .rv-profile .n { padding-left: 10px; }
 .rv-profile .rv-c-mistake, .rv-profile .rv-c-best { color: var(--rv-t); font-weight: 600; }
 
+/* practice: a board of its own beside what it says; below each other when the column is narrow */
+.rv-me { width: 220px; }
+.rv-pr { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 12px; }
+.rv-pr-board { flex: 0 1 440px; width: auto; min-width: min(260px, 100%); align-self: flex-start; }
+.rv-pr-side { flex: 1 1 260px; min-width: 0; }
+.rv-pr-text { font-size: 13.5px; line-height: 1.55; }
+.rv-pr-text .rv-btns { margin: 10px 0; }
+
 /* the only row with three controls: sized for itself, or the fixed control column (options.css)
    crushed the number box to a digit and a half (measured at 1400px) */
 .rv-budget { flex-wrap: nowrap; }

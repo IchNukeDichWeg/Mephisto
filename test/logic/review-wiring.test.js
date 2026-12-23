@@ -31,7 +31,7 @@ function boot(more = {}) {
         MephistoConfig: {ready: Promise.resolve(), get: k => (k in kept ? JSON.stringify(kept[k]) : null), set: (k, v) => { kept[k] = JSON.parse(v); }},
         chrome: {storage: {local: {get: async (k) => { seen.storage.push(k); return {}; }}}, runtime: {sendMessage: async () => ({})}}, __stubs: stubs, __define: d => { c.__page = d.page; }, ...more});
     c.self = c; c.globalThis = c;
-    for (const f of ['lib/chess.js', 'lib/lru.min.js', 'src/scripts/classify-core.js', 'src/popup/parts.js', 'src/popup/chess-utils.js', 'src/popup/humanize-core.js', 'src/options/pages/review/review-core.js', 'src/options/util/engines.js', 'src/options/pages/review/review-judge.js'])
+    for (const f of ['lib/chess.js', 'lib/lru.min.js', 'src/scripts/classify-core.js', 'src/popup/parts.js', 'src/popup/chess-utils.js', 'src/popup/humanize-core.js', 'src/options/pages/review/review-core.js', 'src/options/util/engines.js', 'src/options/pages/review/review-judge.js', 'src/options/pages/review/review-store.js', 'src/options/pages/review/review-practice.js'])
         vm.runInContext(fs.readFileSync(ROOT + '/' + f, 'utf8'), c, {filename: f});
     // the native host probe asks through this; counted, and answered "not installed"
     const asked = [];
@@ -67,7 +67,8 @@ const putPage = (P, next = {all: [], byId: {}}) => { P.all.splice(0, P.all.lengt
         rv_ccr_ticket: 'click:1', rv_ee_tier: 'change:1', rv_ee_get: 'click:1', rv_ee_run: 'click:1', rv_ee_update: 'click:1', rv_ee_forget: 'click:1', rv_sf_get: 'click:1',
         rv_sf_forget: 'click:1', rv_charm_get: 'click:1', rv_charm_forget: 'click:1', rv_first: 'click:1', rv_prev: 'click:1', rv_next: 'click:1', rv_last: 'click:1',
         rv_prev_mistake: 'click:1', rv_next_mistake: 'click:1', rv_findable: 'click:1', rv_flip: 'click:1', rv_pgn_copy: 'click:1', rv_pgn_save: 'click:1', rv_card_copy: 'click:1', rv_card_save: 'click:1',
-        rv_li_import: 'click:1', rv_li_study_btn: 'click:1', rv4_first: 'click:1', rv4_prev: 'click:1', rv4_next: 'click:1', rv4_last: 'click:1'});
+        rv_li_import: 'click:1', rv_li_study_btn: 'click:1',
+        rv_keep: 'change:1', rv_me: 'change:1', rv_practise: 'click:1', rv_keep_clear: 'click:1', rv4_first: 'click:1', rv4_prev: 'click:1', rv4_next: 'click:1', rv4_last: 'click:1'});
     same('REVIEW-WIRE: the drop zone, the Advanced folds, the keys and the page-leave hooks are wired once',
         [B.P.dropZone, B.advanced.length, (B.P.doc.L.keydown || []).length, (B.win.L.pagehide || []).length, (B.win.L.hashchange || []).length], [true, 1, 1, 1, 1]);
     // the calls that wire no listener: the tooltips, the contents list's watcher, the budget box filled
@@ -92,6 +93,10 @@ const putPage = (P, next = {all: [], byId: {}}) => { P.all.splice(0, P.all.lengt
     same('REVIEW-WIRE: a fetch that lost a month keeps the "games read" line and adds the warning, in red',
         [/e4 e5/.test(byId.rv_pgn.value), byId.rv_pgn_status.textContent, byId.rv_pgn_status.classes.has('rv-bad'), byId.rv_fetch_btn.disabled],
         [true, '1 game read - {n} moves. The games of {month} are missing: chess.com did not send them. Fetch again in a minute.', true, false]);
+    same('REVIEW-WIRE: the first name fetched fills My usernames, and is stored', [byId.rv_me.value, store.rv_me], ['someone', 'someone']);
+    byId.rv_user.value = 'opponent'; byId.rv_fetch_btn.click();
+    for (let i = 0; i < 10; i++) await new Promise(r => setImmediate(r));
+    same('REVIEW-WIRE: ...a later one does not replace it', [byId.rv_me.value, store.rv_me], ['someone', 'someone']);
     byId.rv_clear_btn.click();
 
     // A revisit re-runs onInit on a fresh page while the module lives on: the page-level hooks are not doubled.
@@ -152,7 +157,7 @@ const isSearch = (id) => /^review(-\d+)?$/.test(id);
 const GAME = '[White "a"]\n[Black "b"]\n\n1. e4 e5 2. Nf3 Qf6 3. Nxe5 Qxf2+ 4. Kxf2 c5 5. Nxf7 Nc6 6. g3 Rb8 7. Bh3 d6 8. Nd8 Bd7 9. c3 b5 10. Ne6 Ra8 *';
 const OPENINGS = fs.readFileSync(ROOT + '/src/options/pages/review/openings.json', 'utf8');
 const tickMs = (ms) => new Promise(r => setTimeout(r, ms));
-async function reviewRun(settings, rules) {
+async function reviewRun(settings, rules, extra = {}) {
     const H = engineHost(rules);
     const B = boot({store: {rv_engine: 'stockfish-18-nnue', rv_limit_kind: 'depth', rv_limit_value: 12, rv_limit_depth: 12, rv_limit_time: 500, rv_threads: 2, rv_workers: 2, rv_multipv: 3,
                             rv_human: 'maia2', rv_maia_band: '1500', rv_maia3_elo: 1500, rv_strength: true, rv_book: true, rv_variant: 'chess', rv_mode: 'own', ...settings},
@@ -161,7 +166,7 @@ async function reviewRun(settings, rules) {
         getComputedStyle: () => sink, requestAnimationFrame: () => 0, ResizeObserver: function () { return sink; }, innerHeight: 800, innerWidth: 1280, MephistoBoard: sink,
         MephistoI18n: {t: (k, d, v) => String(d).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? v[x] : m)), errMsg: e => String(e), errText: k => k},
         fetch: async () => ({ok: true, json: async () => JSON.parse(OPENINGS)}),
-        chrome: {storage: {local: {get: async () => ({})}}, runtime: H.runtime}});
+        chrome: {storage: {local: {get: async () => ({})}}, runtime: H.runtime}, ...extra});
     H.Chess = vm.runInContext('Chess', B.c);
     const G = (name) => vm.runInContext(name, B.c);
     await B.c.__page.onInit();
@@ -408,3 +413,115 @@ const CLEAN = {live: [], late: [], after: []};
     const chain = ['/lib/chess.js', '/lib/lru.min.js', '/src/popup/parts.js', '/src/popup/chess-utils.js', '/src/popup/humanize-core.js'].map(at);
     ok('IDEA-09: options.html loads the rating tables, in the order they need', chain.every((n, i) => n >= 0 && (!i || n > chain[i - 1])), chain);
 })().catch(e => { fails++; console.log('FAIL IDEA-09 threw: ' + (e && e.stack || e)); });
+
+// ---- My mistakes: a real run keeps the player's games, and the practice plays them back ----
+(async () => {
+    const {fakeIndexedDB} = require('../fake-page');
+    const idb = fakeIndexedDB(), boards = [];
+    const MephistoBoard = (host, opts) => { const b = {host, opts, fen: null, position(f) { b.fen = f; }, resize() {}, destroy() {}}; boards.push(b); return b; };
+    const asked = [], extra = {indexedDB: idb, MephistoBoard, confirm: (q) => { asked.push(q); return extra.yes; }, yes: true};
+    const settle = () => tickMs(20);
+    const kept = () => [...idb.data('mephisto-reviews', 'games').values()];
+    const quiet = {rv_strength: false, rv_human: '', rv_workers: 1};
+
+    const none = await reviewRun(quiet, {}, extra);
+    none.start(); await none.end(); await settle();
+    same('PRACTICE: without a username that plays in the game nothing is kept, and the section says so', [kept().length, none.id.rv_keep_status.textContent, none.id.rv_practise.disabled],
+        [0, 'Not kept: your usernames do not tell which side of a - b was yours. No game kept yet.', true]);
+    none.id.rv_me.value = ' x, B '; none.id.rv_me.dispatchEvent({type: 'change'});
+    none.id.rv_keep.checked = false; none.id.rv_keep.dispatchEvent({type: 'change'});
+    none.start(); await none.end(); await settle();
+    same('PRACTICE: ...nor with the switch off', kept().length, 0);
+    none.id.rv_keep.checked = true; none.id.rv_keep.dispatchEvent({type: 'change'});
+    none.start(); await none.end(); await settle();
+    const rep = none.G('report'), Core = none.G('self.MephistoReviewCore');
+    const mine = rep.moves.filter(m => m.color === 'b' && Core.RETRY_CLASSES.includes(m.klass)).map(m => m.ply);
+    same('PRACTICE: the game of one of the names is kept, with that side\'s mistakes only', [mine.length > 2, kept().map(g => [g.side, g.mistakes.map(m => m.ply)])], [true, [['b', mine]]]);
+    none.start(); await none.end(); await settle();
+    same('PRACTICE: ...reviewed again it stays one game', kept().length, 1);
+
+    // practise them: the board shows the position before the mistake, from the player's side
+    const R = none, P = R.id, all = mine.length;
+    P.rv_practise.click(); await settle();
+    const b1 = boards[boards.length - 1], m1 = kept()[0].mistakes[0];
+    same('PRACTICE: the first mistake is on its own board, turned to the player, and the answer is not given away',
+        [b1.host.id, b1.opts.orientation, b1.fen, P.rv_practice.classes.has('hidden'), P.rv_pr_lines.innerHTML, P.rv_pr_arrows.innerHTML, P.rv_pr_text.innerHTML.includes(`1 of ${all}`), P.rv_pr_text.innerHTML.includes(m1.san)],
+        ['rv_pr_board', 'black', m1.fen, false, '', '', true, true]);
+    const best = m1.lines[0].pv[0], searches = R.H.log.filter(l => / go /.test(l)).length;
+    same('PRACTICE: an illegal move is refused', b1.opts.onMove('a1', 'a1'), false);
+    same('PRACTICE: the engine\'s first move solves it without a search', [b1.opts.onMove(best.slice(0, 2), best.slice(2, 4), best[4]), R.H.log.filter(l => / go /.test(l)).length - searches], [true, 0]);
+    await settle();
+    same('PRACTICE: ...it is written down, and the lines and arrows appear', [kept()[0].mistakes[0].streak, kept()[0].mistakes[0].tried, /rv-line/.test(P.rv_pr_lines.innerHTML), /polygon/.test(P.rv_pr_arrows.innerHTML)], [1, 1, true, true]);
+    const head = /points="([\d.]+),([\d.]+) /.exec(P.rv_pr_arrows.innerHTML), to = [best.charCodeAt(2) - 97, +best[3]];
+    same('PRACTICE: ...its arrow ends on the move\'s square as this board is turned, while the report\'s is not', [+head[1], +head[2], R.G('flipped')], [7.5 - to[0], to[1] - 0.5, false]);
+
+    // the page's buttons are drawn into the text, so they are pressed through their listeners
+    const press = (id) => { const el = P[id] || R.B.P.doc.getElementById(id); el.click(); };
+    press('rv_pr_next');
+    const m2 = kept()[0].mistakes[1];
+    same('PRACTICE: Next shows the second one', boards[boards.length - 1].fen, m2.fen);
+    // the move from the game: known score, no search, not solved; a second try does not make it so
+    boards[boards.length - 1].opts.onMove(m2.uci.slice(0, 2), m2.uci.slice(2, 4), m2.uci[4]);
+    await settle();
+    press('rv_pr_again');
+    boards[boards.length - 1].opts.onMove(m2.lines[0].pv[0].slice(0, 2), m2.lines[0].pv[0].slice(2, 4), m2.lines[0].pv[0][4]);
+    await settle();
+    same('PRACTICE: the first try counts, not the second', [kept()[0].mistakes[1].streak, kept()[0].mistakes[1].tried], [0, 1]);
+    press('rv_pr_next');
+    // a move no stored line knows takes a search; leaving meanwhile frees the engine and writes nothing
+    const m3 = kept()[0].mistakes[2], known = m3.lines.map(l => l.pv[0]).concat(m3.uci);
+    const other = new R.H.Chess('chess', m3.fen).moves({verbose: true}).map(x => x.from + x.to + (x.promotion || '')).find(u => !known.includes(u));
+    R.H.rules.think = () => 30;
+    boards[boards.length - 1].opts.onMove(other.slice(0, 2), other.slice(2, 4), other[4]);
+    await R.until('the practice search', () => R.H.log.some(l => /^review-practice go/.test(l)));
+    same('PRACTICE: a new move is searched, and meanwhile the answer stays hidden', [P.rv_pr_lines.innerHTML, /checking/.test(P.rv_pr_text.innerHTML)], ['', true]);
+    R.B.c.location.hash = '#analysis';
+    R.B.win.L.hashchange.forEach(f => f({type: 'hashchange'}));
+    await tickMs(60);
+    same('PRACTICE: leaving the page ends the search, frees the engine and counts nothing', [[...R.H.clients.keys()].length, kept()[0].mistakes[2].tried, P.rv_practice.classes.has('hidden')], [0, 0, true]);
+    R.B.c.location.hash = '#review';
+    P.rv_practise.click(); await settle();
+    const open = !P.rv_practice.classes.has('hidden');
+    R.start(); const closed = P.rv_practice.classes.has('hidden'); await R.end(); await settle();
+    same('PRACTICE: a new review closes it: two searches would share the cores', [open, closed], [true, true]);
+
+    // a search without a score, and a mistake whose own score is not known
+    const row = kept()[0], store = idb.data('mephisto-reviews', 'games');
+    store.set('p', {...row, id: 'p', side: 'w', mistakes: [{...m1, fen: '7k/P7/8/8/8/8/8/K1R5 w - - 0 1', uci: 'a1b1', after: null, lines: [{cp: 900, pv: ['a7a8q']}]}]}); store.delete(row.id);
+    P.rv_practise.click(); await settle();
+    const bp = boards[boards.length - 1];
+    same('PRACTICE: a pawn on its last step asks for the piece, any other move does not', [bp.opts.needsPromotion('a7', 'a8'), bp.opts.needsPromotion('c1', 'c8'), bp.opts.legalTargets('a7')], ['w', null, ['a8', 'a8', 'a8', 'a8']]);
+    R.H.rules.think = () => 0; R.H.rules.blank = () => true;
+    bp.opts.onMove('a1', 'b1');
+    await R.until('the unscored answer', () => /no score/.test(P.rv_pr_text.innerHTML));
+    await settle();
+    same('PRACTICE: a move the engine gives no score for does not count as a try, and the game\'s move without a score is searched', [store.get('p').mistakes[0].tried, R.H.log.filter(l => /^review-practice go/.test(l)).length], [0, 2]);
+    press('rv_pr_next'); await settle();
+    same('PRACTICE: after the last one it closes with the result', [P.rv_practice.classes.has('hidden'), P.rv_keep_status.textContent], [true, 'Done. Solved: 0 of 0. Games kept: 1. Mistakes: 1, to practise now: 1.']);
+    delete R.H.rules.blank; store.delete('p'); store.set(row.id, row);
+
+    // due: the solved one rests, the failed one and the new ones come first
+    P.rv_practise.click(); await settle();
+    same('PRACTICE: next time the failed one comes first and the solved one rests', [boards[boards.length - 1].fen, P.rv_pr_text.innerHTML.includes(`1 of ${all - 1}`)], [m2.fen, true]);
+    press('rv_pr_give'); await settle();
+    same('PRACTICE: showing the answer counts as not solved', [kept()[0].mistakes[1].streak, kept()[0].mistakes[1].tried, /rv-line/.test(P.rv_pr_lines.innerHTML)], [0, 2, true]);
+    press('rv_pr_stop'); await settle();
+    same('PRACTICE: Stop closes it', [P.rv_practice.classes.has('hidden'), P.rv_keep_status.textContent], [true, `Games kept: 1. Mistakes: ${all}, to practise now: ${all - 1}.`]);
+
+    extra.yes = R.B.c.yes = false;
+    P.rv_keep_clear.click(); await settle();
+    same('PRACTICE: Delete asks first', [asked.length, kept().length], [1, 1]);
+    extra.yes = true;
+    P.rv_keep_clear.click(); await settle();
+    same('PRACTICE: ...and then removes every game', [kept().length, P.rv_keep_status.textContent, P.rv_practise.disabled], [0, 'No game kept yet.', true]);
+
+    const crazy = await reviewRun({...quiet, rv_me: 'b'}, {}, extra);
+    crazy.id.rv_pgn.value = GAME.replace('\n\n', '\n[Variant "Crazyhouse"]\n\n'); crazy.id.rv_pgn.dispatchEvent({type: 'input'});
+    crazy.start(); await crazy.end(); await settle();
+    same('PRACTICE: a variant game is not kept', [kept().length, crazy.G('report')?.opts.variant], [0, 'crazyhouse']);
+    // a database that refuses must not cost the review
+    const broken = await reviewRun({...quiet, rv_me: 'b'}, {}, {...extra, indexedDB: {open() { throw new Error('no disk'); }}});
+    broken.start(); await broken.end(); await settle();
+    same('PRACTICE: a store that fails says so and the report stands', [broken.G('report').moves.length, broken.id.rv_keep_status.textContent, broken.id.rv_keep_status.classes.has('rv-bad'), broken.id.rv_pgn_status.classes.has('rv-bad')],
+        [20, 'The kept games could not be read or saved: no disk', true, false]);
+})().catch(e => { fails++; console.log('FAIL PRACTICE threw: ' + (e && e.stack || e)); });
