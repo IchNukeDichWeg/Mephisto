@@ -384,7 +384,7 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc, panelSource} = require('./harness
     const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const fnText = declSrc(csrc, 'simulateMoveVerified') + '\n' + declSrc(csrc, 'repushAsResume') + '\n';
     const c = vm.createContext({console: {warn() {}}, setTimeout});
-    vm.runInContext(`var DROP_RE = /@/, UCI_RE = /^[a-h][1-8][a-h][1-8][qrbnk]?$/, polls = 0, clicks = 0, lastPushKey = 'k', lastDisplayKey = 'k', resumePush = false, answer;
+    vm.runInContext(`var DROP_RE = /@/, UCI_RE = /^[a-h][1-8][a-h][1-8][qrbnk]?$/, polls = 0, clicks = 0, lastPushKey = 'k', lastDisplayKey = 'k', resumePush = false, config = {}, answer;
         function getMoveRecords() { return []; } function isPuzzlePage() { return false; } async function promiseTimeout() { polls++; } function schedulePush() {} function leftSelected() { return null; }
         async function simulateMove() { clicks++; return answer; } function reportQueenedUnderpromotion() {}` + fnText, c);
     (async () => {
@@ -597,7 +597,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const body = declSrc(src, 'simulateMoveVerified') + '\n' + declSrc(src, 'repushAsResume');
     const run = async (boards, records = () => undefined, puzzle = false) => {
         let clicks = 0, i = 0;
-        const c = {UCI_RE: /^[a-h][1-8][a-h][1-8]/, DROP_RE: /^[A-Z]@/, leftSelected: () => false, console: {warn() {}},
+        const c = {UCI_RE: /^[a-h][1-8][a-h][1-8]/, DROP_RE: /^[A-Z]@/, leftSelected: () => false, console: {warn() {}}, config: {},
             isPuzzlePage: () => puzzle, getMoveContainer: () => undefined,
             getMoveRecords: records, tryScrapePosition: () => boards[Math.min(i, boards.length - 1)],
             simulateMove: async () => { clicks++; i++; return true; }, promiseTimeout: () => new Promise(r => setTimeout(r, 1)), reportQueenedUnderpromotion() {}, noteMissedMove() {},
@@ -6798,12 +6798,13 @@ function panelDragRig(opts = {}) {
     ok('...and the squares follow from it', a?.fileAt[0] + a?.rankAt[0] === 'a8' && a.fileAt[7] + a.rankAt[7] === 'h1' && a.size === S && b?.fileAt[0] + b?.rankAt[0] === 'h1', [a, b]);
 
     // chess.com mirrors the 2x2 promotion picker near the bottom edge: rook and knight on top
-    const picker = (pos, named = true) => {
+    const picker = (pos, named = true, inOptions = false) => {
         const kids = Object.entries(pos).map(([p, [x, y]]) => ({getAttribute: n => (named && n === 'data-piece' ? p : null), querySelector: () => null, getBoundingClientRect: () => ({...rect(x * S, y * S, S), p})}));
-        const f = pageWorld.world(['FOURPC_PROMO_ORDER', 'findTheBoardPromoPicker', 'getPromotionSelection'], {document: {querySelectorAll: () => [{children: kids, getBoundingClientRect: () => rect(0, 0, 2 * S)}]}, site: 'chesscom', isChesscomVariants: () => true, variantsGeometry: () => ({size: S, rect: rect(0, 0, 8 * S)})});
-        return [...'qbrn'].map(p => f.getPromotionSelection(p).getBoundingClientRect().p).join(''); };
+        const f = pageWorld.world(['FOURPC_PROMO_ORDER', 'findTheBoardPromoPicker', 'getPromotionSelection'], {document: {querySelector: q => inOptions && kids.find(k => q === `.TheBoard-options [data-piece="${k.getAttribute('data-piece')}"]`) || null, querySelectorAll: () => [{children: kids, getBoundingClientRect: () => rect(0, 0, 2 * S)}]}, site: 'chesscom', isChesscomVariants: () => true, variantsGeometry: () => ({size: S, rect: rect(0, 0, 8 * S)})});
+        return [...'qbrn'].map(p => f.getPromotionSelection(p)?.getBoundingClientRect().p ?? '-').join(''); };
     const UP = {Q: [0, 0], R: [0, 1], B: [1, 0], N: [1, 1]}, LOW = {Q: [0, 1], R: [0, 0], B: [1, 1], N: [1, 0]}, picks = [picker(UP), picker(LOW), picker(UP, false)];
     ok('PROMO: a piece is picked by its name in the mirrored picker too, and by its place where it has none', String(picks) === 'QBRN,QBRN,QBRN', picks);
+    ok('...also in a picker of two, which Trap Door shows when only those can move on', picker({Q: [0, 0], R: [0, 1]}, true, true) === 'Q-R-' && picker(LOW, true, true) === 'QBRN');
     ok('...every made-up page names real functions', pageWorld.typos().length === 0, pageWorld.typos());
 }
 // ---- IDEA-17: Grind Mode stops by itself: games in a run, games a day, nobody at the computer ----

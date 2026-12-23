@@ -173,10 +173,15 @@ def parse_info(line, white):
     except (ValueError, IndexError):    # not such a line after all: an error here would leave the search running
         return None
 
+# A pawn left on the new last rank by the drop promotes where it stands, and the new piece moves in the same
+# turn. The engine writes both parts (c7c7qc7c5); the pages take one move, the pawn going to c5 as a queen (c7c5q).
+def _page_move(m):
+    return re.sub(r'^([a-h][1-8])\1([qrbn])\1([a-h][1-8])$', r'\1\3\2', m)
+
 def _info(t, white):
     if t[:1] != ['info'] or t[1:2] == ['string'] or 'pv' not in t or 'score' not in t:
         return None
-    out = {'pv': t[t.index('pv') + 1:]}
+    out = {'pv': [_page_move(m) for m in t[t.index('pv') + 1:]]}
     head = t[:t.index('pv')]
     for key in ('depth', 'seldepth', 'nodes', 'nps', 'multipv', 'hashfull', 'time'):
         if key in head:
@@ -249,7 +254,7 @@ def do_analyse(data, mid):
             _searching = False
     if best is None:
         raise _gone('stopped during the search')
-    move = (best.split() + [''])[1]
+    move = _page_move((best.split() + [''])[1])
     found = [lines[k] for k in sorted(lines)]
     legal = bool(re.match(r'[a-h][1-8]', move))
     if not found and legal:

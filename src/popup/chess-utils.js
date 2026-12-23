@@ -29,7 +29,7 @@ const VARIANT_REASONS = {
     both_kings_eighth_rank: 'both kings reached the eighth rank', king_eighth_rank: 'king reached the eighth rank',
     king_centre: 'king reached the centre', horde_gone: 'the horde is gone', all_pieces_given_away: 'all pieces given away',
     no_moves_left: 'no moves left', three_checks: 'three checks delivered',
-    king_fell: 'the king fell', both_kings_fell: 'both kings fell',
+    king_fell: 'the king fell', both_kings_fell: 'both kings fell', king_captured: 'the king was captured',
 };
 // A finished variant game: chess.js knows only standard checkmate, so each variant's own win condition is
 // read off the board (an atomic king gone, antichess pieces/moves gone, racing kings on rank 8, a king on
@@ -52,7 +52,8 @@ function variant_result(fen, variant, startFen = null, moves = '') {
         const wk = kingSq('w'), bk = kingSq('b');
         if (variant === 'trapdoor') {
             const fell = board.fallen();
-            return !fell ? null : fell === 'both' ? {winner: null, reason: 'both_kings_fell'} : {winner: fell === 'w' ? 'b' : 'w', reason: 'king_fell'};
+            if (!fell || fell === 'both') return fell ? {winner: null, reason: 'both_kings_fell'} : null;
+            return {winner: fell === 'w' ? 'b' : 'w', reason: board.kingTaken() ? 'king_captured' : 'king_fell'};
         }
         if (variant === 'atomic') {
             if (!bk) return {winner: 'w', reason: 'black_king_destroyed'};

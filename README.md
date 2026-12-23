@@ -630,6 +630,8 @@ and on chess.com.
 - Right after Black's move 12, the outer ring drops: the a- and h-files and ranks 1 and 8, with every piece on them.
 - A king on the ring falls and that side loses. If both kings fall, the game is a draw.
 - Play goes on on the 36 squares in the middle, b2 to g7. White now promotes on rank 7 and Black on rank 2.
+- A pawn that is already on that rank when the ring drops can promote where it stands, on any later turn. The new piece
+  then has to move in the same turn, so you can only pick one that has a move. It may even take the king, which wins.
 - After the drop, checkmate counts on the small board. Stalemate is a draw.
 
 ### Analyse a Trap Door game
@@ -637,6 +639,9 @@ and on chess.com.
 On the Analysis page, pick **Trap Door** as the variant. The board tints the ring that will fall and counts the moves
 until it does. You can load a game, step through it and run engine matches. **Play against the engine** lets you play a
 game yourself, in this variant and in the others. The board, the rules and the countdown work without an engine.
+
+To promote a pawn where it stands, move it straight to the square the new piece goes to, then pick the piece. The move
+list shows both parts, for example `c7=Q,Qc5`.
 
 ### Best move on chess.com's Trap Door page
 
@@ -667,6 +672,9 @@ Then register it with the native-host installer:
 ```bash
 native-host/install-native.sh --ext-id YOUR_EXTENSION_ID --trapdoor /path/to/trapdoor
 ```
+
+Version 1.0 does not know that a pawn can promote where it stands. It never plays that move and does not see it coming
+from the other side.
 
 Any other UCI engine that lists `trapdoor` under its `UCI_Variant` option works too. If its network is a separate file, add
 `--trapdoor-net /path/to/network.nnue`.

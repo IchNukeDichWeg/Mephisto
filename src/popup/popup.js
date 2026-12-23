@@ -3245,6 +3245,8 @@ function premove_reply_playable(fen, uci) {
 // (forced, or bound to it): the site cancels an illegal premove, so it can't fire in a wrong position.
 function premove_is_safe(fen, pred, reply) {
     const [from, to, promotion] = [reply.slice(0, 2), reply.slice(2, 4), reply[4]];
+    // Trap Door: a promotion where the pawn stands takes four clicks, which no premove is
+    if (config.variant === 'trapdoor' && TrapDoorChess.inPlace(reply)) return false;
     // never in Crazyhouse: this chess.js lists no drops, so a blocking drop was never tried
     if (config.variant === 'crazyhouse') return false;
     // the reply must be legal in the position it was meant for (one for another position passed as "bound")
@@ -4955,6 +4957,7 @@ function request_position_lookups(fen) {
 // or a WASM engine still loading (it drives the position itself once ready).
 function start_position_search(job, puzzle_have) {
     const {fen, our_turn} = job;
+    if (config.variant === 'trapdoor') job = {...job, ...since_last_promotion(job)};
     if (puzzle_have) {
         // THE MOVE IS ALREADY DECIDED: nothing is searched (Help Mode shows the database answer too).
         // No "display only" search for the score: its unplayable latch swallowed the NEXT position's move.
@@ -4972,6 +4975,17 @@ function start_position_search(job, puzzle_have) {
     } else {
         start_wasm_search(job);
     }
+}
+
+// Trap Door: a game with a pawn promoted where it stood goes to the engine from the position after it. No
+// repetition reaches back over a promotion, and an engine without that rule (TrapDoorEngine 1.0) refuses the
+// move and with it the position, for the rest of the game.
+function since_last_promotion({startFen, moves}) {
+    const list = (moves || '').trim().split(/\s+/), at = list.findLastIndex(m => TrapDoorChess.inPlace(m));
+    if (at < 0) return {};
+    const c = new Chess('trapdoor', startFen);
+    list.slice(0, at + 1).forEach(m => c.move(m));
+    return {startFen: c.fen(), moves: list.slice(at + 1).join(' ')};
 }
 
 // No search ran for a known solution, so the arrow is drawn from here. Both pieces of state are
@@ -5331,7 +5345,10 @@ function parse_position_from_response(txt) {
             const chess = new Chess(config.variant, startFen);
             const sans = txt.split('*****').slice(0, -1);
             let moves = '';
-            for (const san of sans) moves += chess.move(san).lan + ' ';
+            for (const san of sans) {
+                const made = chess.move(san);
+                if (!made.half) moves += made.lan + ' ';   // Trap Door: `c7=Q` waits for the queen's move
+            }
             turn = chess.turn();
             record = {fen: chess.fen(), startFen: chess.startFen(), moves: moves.trim()};
         }

@@ -2579,9 +2579,10 @@ function variantsReplay(moves) {
 // without the page's "19.B" there is no position. En passant is not on the page. '' = the list is right.
 const TRAPDOOR_LIST_WAIT_MS = 400;   // the list repaints before the board: a mismatch must stand this long
 let trapDoorMismatch = {key: null, since: 0};
-function trapDoorShownFen(moves) {
+function trapDoorShownFen(moves, half = null) {
     const listed = variantsReplay(moves), geo = variantsGeometry(), board = geo && variantsBoard(geo);
     if (!board) return undefined;   // mid-slide
+    if (half) board[half.from] = half.from[1] === '7' ? 'P' : 'p';   // the position before the turn
     const placement = variantsPlacement(board);
     if (listed?.fen().split(' ')[0] === placement) return '';
     const now = Date.now(), key = `${placement}|${moves.length}`;
@@ -2590,13 +2591,50 @@ function trapDoorShownFen(moves) {
         schedulePush();
         return undefined;
     }
-    const m = /^(\d+)\s*\.\s*([WB])/i.exec((document.querySelector('.moves-curr-nr')?.textContent || '').trim());
-    if (!m) return undefined;
-    const black = m[2].toUpperCase() === 'B';
+    const nr = trapDoorMoveNr();
+    // half a turn in a sideline, whose brackets hide the entry: no position until the turn is done
+    if (!nr || (!half && trapDoorSameSideAgain())) return undefined;
+    // the side that is NOT to move: the one that made the last move, except half-way through its turn
+    const black = nr.black !== !!half;
     const home = (sq, pc) => board[sq] === pc;
     const rights = [['K', 'e1', 'K', 'h1', 'R'], ['Q', 'e1', 'K', 'a1', 'R'], ['k', 'e8', 'k', 'h8', 'r'], ['q', 'e8', 'k', 'a8', 'r']]
         .filter(([, ks, k, rs, r]) => home(ks, k) && home(rs, r)).map(([flag]) => flag).join('');
-    return `${placement} ${black ? 'w' : 'b'} ${rights || '-'} - 0 ${parseInt(m[1], 10) + (black ? 1 : 0)}`;
+    return `${placement} ${black ? 'w' : 'b'} ${rights || '-'} - 0 ${nr.number + (black && !half ? 1 : 0)}`;
+}
+
+// the analysis board keeps the whole list while you step back: read up to the shown move
+function trapDoorShownMoves() {
+    const moves = getMoveRecords(), at = /\/analysis(\/|$)/.test(location.pathname) ? variantsPliesShown() : null;
+    return at != null ? moves?.slice(0, at) : moves;
+}
+
+// the page's own readout of the last move made: "13.W" is White's 13th
+function trapDoorMoveNr() {
+    const m = /^(\d+)\s*\.\s*([WB])/i.exec((document.querySelector('.moves-curr-nr')?.textContent || '').trim());
+    return m && {number: parseInt(m[1], 10), black: m[2].toUpperCase() === 'B'};
+}
+
+// Trap Door: a pawn that the drop left on the last rank promotes where it stands, and the new piece then moves in
+// the same turn (measured on the board, 23.12.2026). The list has two entries for that. {from, promotion} while the
+// first is the last entry. `d7=Q` is also how a pawn from d6 is written, so the list is replayed; where it does not
+// replay, the side the page says is to move decides: after half a turn it is still the side of the last entry.
+function trapDoorHalfTurn(moves = getMoveRecords()) {
+    const last = isTrapDoor() && /^([b-g][27])=([QRBN])/.exec(moves?.[moves.length - 1]?.textContent.trim() || '');
+    if (!last) return null;
+    const listed = variantsReplay(moves);
+    return (listed ? listed.halfTurn : trapDoorSameSideAgain()) ? {from: last[1], promotion: last[2].toLowerCase()} : null;
+}
+// does the page say that the side of the last entry is to move again?
+function trapDoorSameSideAgain() {
+    const nr = trapDoorMoveNr(), next = /^(white|black)/i.exec((document.querySelector('.next-to-move-item')?.textContent || '').trim());
+    return !!(nr && next) && nr.black === (next[1].toLowerCase() === 'black');
+}
+
+// ...the half turn that is ours to finish, and the move it was begun for
+let trapDoorBegun = null;
+function ourTrapDoorHalfTurn(orientation) {
+    const half = trapDoorHalfTurn(trapDoorShownMoves());
+    return half && (half.from[1] === '7') === (orientation === 'white') ? half : null;
 }
 
 // Mismatch guard: by the time a move comes back the board may have moved on (a reply, a takeback, a
@@ -2724,11 +2762,13 @@ function scrapePosition() {
             res = startPos + '&*****';
         }
         let moves = getMoveRecords();
-        if (isTrapDoor() && /\/analysis(\/|$)/.test(location.pathname)) {
-            // the analysis board keeps the whole list while you step back: read up to the shown move
-            const at = variantsPliesShown();
-            if (at != null) moves = moves.slice(0, at);
-            const geoFen = trapDoorShownFen(moves);
+        const onAnalysis = isTrapDoor() && /\/analysis(\/|$)/.test(location.pathname);
+        if (onAnalysis) moves = trapDoorShownMoves();
+        // `c7=Q` with the queen still to move is half a turn: the position is the one before it
+        const half = isTrapDoor() ? trapDoorHalfTurn(moves) : null;
+        if (half) moves = moves.slice(0, -1);
+        if (onAnalysis) {
+            const geoFen = trapDoorShownFen(moves, half);
             if (geoFen == null) return 'no';
             if (geoFen) return '***ccgeo***' + geoFen;
         }
@@ -4776,6 +4816,9 @@ function getPromotionSelection(promotion) {
     let promotions;
     // the variants board has no `.promotion-piece`; its picker is four-player chess's
     if (isChesscomVariants()) {
+        // by name first: Trap Door offers only the pieces that can move on, so there can be two
+        const named = document.querySelector(`.TheBoard-options [data-piece="${String(promotion || '').toUpperCase()}"]`);
+        if (named) return named;
         const found = findTheBoardPromoPicker(variantsGeometry());
         if (!found) return undefined;
         const idx = FOURPC_PROMO_ORDER.indexOf(String(promotion || '').toLowerCase());
@@ -6066,6 +6109,16 @@ function variantsPieceOn(sq, orientation) {
     });
 }
 
+// Is the piece on this square of a chess.com variants board selected? The page marks its square then, and the
+// squares it can go to. The squares of the last move are marked as well, so the targets have to be there too.
+function variantsSelected(sq, orientation) {
+    const board = getBoard()?.getBoundingClientRect(), {x, y, width} = squareRect(board, orientation, sq);
+    const covers = (r) => r.left < x + width / 2 && r.right > x + width / 2 && r.top < y + width / 2 && r.bottom > y + width / 2;
+    const squares = [...document.querySelectorAll('.TheBoard-squares .square')];
+    return squares.some(el => el.getAttribute('data-legal') != null)
+        && squares.some(el => el.getAttribute('data-highlight') != null && covers(el.getBoundingClientRect()));
+}
+
 // ...and back: the square under a rectangle's centre, or 'OFF-BOARD'. The aim log reads every click
 // back through it, so a click that does not read as the move points at the coordinates.
 function squareUnder(bounds, orientation, rect) {
@@ -6309,6 +6362,7 @@ function simulateMove(move, deselect, think = null, sessionGen = undefined, dire
         const total = plannedMoveMs() * (isDrop ? 1 : fittsScale(boardBounds, orientation, move.substring(0, 2), move.substring(2, 4)));
         // The Fitts-scaled move_time is the click budget: piece 25% + target 75%, or with a promotion
         // 20% + 55% + picker 25%. false = nothing landed: no picker, nothing to verify.
+        if (config.variant === 'trapdoor' && (TrapDoorChess.inPlace(move) || ourTrapDoorHalfTurn(orientation))) return performPromotionInPlace(total);
         if (move[4]) {
             if (await performSimulatedMoveClicks(total * 0.20, total * 0.55, total) === false) return false;
             if (superseded()) return false;   // the picker may be the newer session's
@@ -6316,6 +6370,49 @@ function simulateMove(move, deselect, think = null, sessionGen = undefined, dire
         } else {
             return performSimulatedMoveClicks(total * 0.25, total * 0.75, total);
         }
+    }
+
+    // Trap Door, c7c5q: the pawn on c7 becomes a queen there, and the queen goes to c5. The pawn is clicked twice, the
+    // picker once, and the page then has the queen selected already (measured 23.12.2026): one more click on it would
+    // let go of it, so only the target is clicked. A capture is dragged, see variantsPieceOn. With the first half on
+    // the board already, only the second is played: a retry, or an answer that changed in between, which goes where
+    // the turn was begun for. false = nothing landed.
+    async function performPromotionInPlace(total) {
+        await warmClicker();
+        if (!stillPlayable()) return false;
+        const standing = ourTrapDoorHalfTurn(orientation);
+        const goesOn = (m) => TrapDoorChess.inPlace(m) && (!standing || (m.startsWith(standing.from) && m[4] === standing.promotion));
+        const plan = [move, trapDoorBegun].find(goesOn);
+        if (!plan) {
+            dropMove({key: 'panel.msg.trap_finish_turn', text: 'Your new piece on {square} has to move now: play it yourself.', vars: {square: standing.from}},
+                'DROPPED: a promotion stands half-way', {move, standing});
+            lastAimed = `${move}->NOT CLICKED (${standing.from}=${standing.promotion} is already on the board)`;
+            return false;
+        }
+        const from = plan.slice(0, 2), to = plan.slice(2, 4), promotion = plan[4], clickFrom = () => simulateClickSquare(getBoundsFromCoords(from), 0.8, cursorPathFor(total, total * 0.15));
+        lastAimed = `${move}->${from}=${promotion}, then ${to} (${orientation})`;
+        if (!standing) {
+            trapDoorBegun = plan;
+            // the second click opens the picker; the first does if the pawn was selected already
+            for (let click = 0; click < 2 && !getPromotionSelection(promotion); click++) {
+                await clickFrom();
+                await promiseTimeout(60 + Math.random() * 60);
+                if (superseded()) return false;
+            }
+            await simulatePromotionClicks(promotion, total * 0.25);
+            for (const deadline = Date.now() + 1500; !trapDoorHalfTurn(); await promiseTimeout(40)) {
+                if (Date.now() > deadline || superseded()) return;   // the caller sees that nothing was played
+            }
+            await promiseTimeout(60 + Math.random() * 60);
+            if (superseded()) return false;
+        }
+        if (variantsPieceOn(to, orientation)) {
+            await simulateDragSquares(getBoundsFromCoords(from), getBoundsFromCoords(to), 0.8, Math.max(total * 0.45, DRAG_MIN_MS));
+            return;
+        }
+        if (!variantsSelected(from, orientation)) await clickFrom();
+        if (superseded()) return false;
+        await simulateClickSquare(getBoundsFromCoords(to), 0.8, cursorPathFor(total, total * 0.45));
     }
 
     return performSimulatedMoveSequence();
@@ -6343,7 +6440,12 @@ async function simulateMoveVerified(move, deselect, verify, think = null, retrie
     // puzzle move read as failed and cost a 1.5 s retry and a false "board moved on".
     const recs = getMoveRecords();
     const noList = recs === undefined || (!recs.length && isPuzzlePage() && !getMoveContainer());
-    const progress = () => noList ? tryScrapePosition() : (getMoveRecords()?.length ?? 0);
+    const listed = () => {
+        const now = getMoveRecords();
+        // a promotion on the spot with the new piece still to move is no move yet
+        return (now?.length ?? 0) - (config.variant === 'trapdoor' && trapDoorHalfTurn(now) ? 1 : 0);
+    };
+    const progress = () => noList ? tryScrapePosition() : listed();
     const landed = () => { const now = progress(); return noList ? now !== 'no' && now !== before : now > before; };
     if (before === null) before = progress();
     // dropped or superseded = nothing clicked, nothing to verify (waiting kept `moving` set up to 4.5 s)

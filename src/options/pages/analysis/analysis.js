@@ -585,6 +585,7 @@ function loadFromInput() {
             let mv = null;
             try { mv = san.includes('@') ? playDrop(c, san) : c.move(san); } catch (e) { /* illegal here */ }
             if (!mv) throw new Error(tr('an.err_illegal_move', 'Illegal move in the PGN: {san}', {san}));
+            if (mv.half) continue;   // Trap Door: `c7=Q` is played by the queen's move after it
             const child = mkNode(c.fen(), c.turn(), mv.san, uciOfMove(mv), at, nodeExtras(at, mv, v));
             at.children.push(child);
             at = child;
@@ -2624,7 +2625,7 @@ function matchRefusal(a, b, variant, engines) {
 function matchOutcome(c, plies) {
     // Trap Door: a king that fell decides first, before the mate it may have given
     const fell = c.fallen?.();
-    if (fell) return {result: fell === 'both' ? '1/2-1/2' : fell === 'w' ? '0-1' : '1-0', reason: fell === 'both' ? 'both kings fell' : 'the king fell'};
+    if (fell) return {result: fell === 'both' ? '1/2-1/2' : fell === 'w' ? '0-1' : '1-0', reason: fell === 'both' ? 'both kings fell' : c.kingTaken() ? 'the king was captured' : 'the king fell'};
     if (c.isCheckmate()) return {result: c.turn() === 'w' ? '0-1' : '1-0', reason: 'checkmate'};
     if (c.isStalemate()) return {result: '1/2-1/2', reason: 'stalemate'};
     if (c.isInsufficientMaterial()) return {result: '1/2-1/2', reason: 'insufficient material'};
@@ -2692,6 +2693,7 @@ const MATCH_REASONS = {
     'threefold repetition': ['an.mr_threefold', 'threefold repetition'], '50-move rule': ['an.mr_fifty', '50-move rule'],
     'stopped': ['an.mr_stopped', 'stopped'],
     'the king fell': ['an.mr_king_fell', 'the king fell'], 'both kings fell': ['an.mr_kings_fell', 'both kings fell'],
+    'the king was captured': ['an.mr_king_captured', 'the king was captured'],
 };
 function matchReasonText(g) {
     if (g.noMove) return tr('an.mr_no_move', '{engine} gave no legal move ({uci})', g.noMove);

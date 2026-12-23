@@ -529,6 +529,22 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('ANALYSIS-1: the PGN branch lifts the [Nq] pocket out of the [FEN] tag onto the root, and a drop spends it',
        JSON.stringify(res) === JSON.stringify({root: {w: 'n', b: 'q'}, afterDrop: {w: '', b: 'q'},
            fen: 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 1', fenBox: {w: 'n', b: 'q'}}), res);
+    // Trap Door: a promotion on the spot is one move, written with a comma by this page and as two entries by chess.com
+    const trap = (moves) => { try {
+        const w = vm.createContext(Object.assign({}, {console, box: {value: `[Variant "Trap Door"]\n[SetUp "1"]\n[FEN "8/2P5/4k3/8/8/3K4/8/8 b - - 0 12"]\n\n${moves} *`}})); w.self = w;
+        for (const f of ['/lib/chess.js', '/lib/trapdoor.js', '/src/scripts/classify-core.js', '/src/options/pages/review/review-core.js']) vm.runInContext(fs.readFileSync(ROOT + f, 'utf8'), w);
+        vm.runInContext(TRAP_PAGE, w); vm.runInContext('loadFromInput()', w);
+        const out = []; for (let n = vm.runInContext('treeRoot', w)?.children[0]; n; n = n.children[0]) out.push(`${n.san} ${n.uci}`); return out;
+    } catch (e) { return String(e.message || e); } };
+    const TRAP_PAGE = `const Core = self.MephistoReviewCore; let nodeSeq = 0, treeRoot = null, treeNode = null, cursor = 0;
+        const anVariant = () => 'trapdoor'; const $ = (id) => (id === 'an_pgn' ? box : null); function status() {}
+        const evalCache = new Map(), evalCache2 = new Map(), humanCache = new Map(), bandCache = new Map();
+        function relinkLine() {} function buildBoard() {} function renderMoves() {} function renderPockets() {} function go() {}
+        function setCfg() {} function onVariantChange() {}
+        ${decls(aj, 'PGN_VARIANTS', 'threeCheckCounts', 'liftHoldings', 'newChess', 'mkNode', 'tr', 'variantName', 'engineLabel', 'setPick', 'variantTag', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}`;
+    const both = [trap('12... Ke5 13. c7=Q,Qc5 Ke6'), trap('12... Ke5 13. c7=Q+ Qc5+ Ke6')];
+    ok('Trap Door: a promotion on the spot loads from a PGN as one move, in one part or two',
+       both.every(b => JSON.stringify(b) === JSON.stringify(['Ke5 e6e5', 'c7=Q,Qc5+ c7c5q', 'Ke6 e5e6'])), both);
 }
 // ---- audit 3.1.329 ANALYSIS-2: an Antichess or Horde win is not read as "Stalemate" ----
 {

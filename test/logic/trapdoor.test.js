@@ -15,7 +15,7 @@ const decls = (...names) => names.map(n => declSrc(an, n)).join('\n') + '\n';
     const Chess = vm.runInContext('Chess', page), T = function (fen) { return new Chess('trapdoor', fen); };
     const state = (c) => {
         const f = c.fallen();
-        const st = f ? (f === 'both' ? 'Kings exploded' : 'King exploded') : c.isCheckmate() ? 'Checkmate' : c.isStalemate() ? 'Stalemate'
+        const st = f ? (f === 'both' ? 'Kings exploded' : c.kingTaken() ? 'King captured' : 'King exploded') : c.isCheckmate() ? 'Checkmate' : c.isStalemate() ? 'Stalemate'
             : c.isThreefoldRepetition() ? 'Threefold repetition' : +c.fen().split(' ')[4] >= 100 ? '50-move rule' : null;
         const legal = c.moves({verbose: true}).map(m => [m.lan, m.san]).sort((a, b) => (a[0] < b[0] ? -1 : 1));
         return [c.fen(), legal, c.inCheck(), c.countdown, st, c.isInsufficientMaterial(), c.isThreefoldRepetition()];
@@ -34,7 +34,7 @@ const decls = (...names) => names.map(n => declSrc(an, n)).join('\n') + '\n';
             }
         });
         ok(`Trap Door rules: ${positions} positions of ${games.length} recorded games agree`, positions > 1500 && !bad.length, bad.slice(0, 3));
-        ok('...and they cover the board after the drop and fallen kings', dropped > 300 && ends.has('King exploded') && ends.has('Kings exploded'), [dropped, [...ends]]);
+        ok('...and they cover the board after the drop, fallen kings and a taken one', dropped > 300 && ends.has('King exploded') && ends.has('Kings exploded') && ends.has('King captured'), [dropped, [...ends]]);
     }
     // ---- the rules named one by one, so that a failure says which ----
     {
@@ -48,9 +48,24 @@ const decls = (...names) => names.map(n => declSrc(an, n)).join('\n') + '\n';
         const over = at('8/3k4/8/8/8/8/8/3K4 b - - 0 12', 'Kd6');
         ok('...and the game is over: no move, no mate, no check', !over.moves().length && !over.isCheckmate() && !over.isStalemate() && !over.inCheck());
         const p = new T('8/2P1k3/3P4/8/8/3K4/8/8 w - - 0 13');
-        ok('after the drop a pawn promotes on the seventh rank, and one that already stands there stays',
+        ok('after the drop a pawn promotes on the seventh rank, and no piece moves in the turn that promotes one already there',
            p.moves({square: 'd6', verbose: true}).filter(m => m.to === 'd7').map(m => m.promotion).sort().join('') === 'bnqr'
-           && p.moves({square: 'c7'}).length === 0, p.moves());
+           && p.moves({square: 'c7', verbose: true}).every(m => m.promotion && page.TrapDoorChess.inPlace(m.lan)) && p.moves().includes('Kc4+'), p.moves());
+        const spot = '8/2P5/4k3/8/8/3K4/8/8 w - - 7 13', sp = new T(spot), on = (fen, sq) => new T(fen).moves({square: sq, verbose: true});
+        eq('one already there promotes on the spot and the new piece moves on in the same turn', [at(spot, 'c7b5n').fen(), at(spot, 'c7=N,Nb5').fen(), at(spot, {from: 'c7', to: 'b5', promotion: 'n'}).history()],
+           ['8/8/4k3/1N6/8/3K4/8/8 b - - 1 13', '8/8/4k3/1N6/8/3K4/8/8 b - - 1 13', ['c7=N,Nb5']]);
+        ok('...it is a choice: the king can move instead, and the pawn promotes on a later turn', at(spot, 'Ke3', 'Kd5', 'c7=R,Rc2').get('c2')?.type === 'r');
+        const with_ = (fen) => [...new Set(on(fen, 'c7').map(m => m.promotion))].sort().join('');
+        eq('...only into a piece that has a legal move of its own: two of the four help against this check, none against that one', [with_('8/2P5/8/8/1k6/8/1K4r1/8 w - - 0 13'), with_('8/2P5/8/8/1k6/8/3K2r1/8 w - - 0 13')], ['qr', '']);
+        const took = at('8/2P5/3k4/8/8/3K4/8/8 w - - 0 13', 'c7d6q');
+        ok('...the new piece may take the king, which ends the game', took.fallen() === 'b' && took.kingTaken() && took.history()[0] === 'c7=Q,Qxd6#' && took.isGameOver() && !took.isDraw(), [took.fen(), took.history()]);
+        ok('...and a king on the falling ring was not taken', !at('8/3k4/8/8/8/8/8/3K4 b - - 0 12', 'Kd6').kingTaken());
+        // chess.com lists the two parts one by one
+        const first = sp.move('c7=Q'), half = [first.half, sp.halfTurn, sp.fen(), sp.turn(), sp.history().length], other = ['Kd4', 'c7b5n', 'c7c5r'].map(m => { try { sp.move(m); return 'played'; } catch (e) { return 'refused'; } }).join(' ');
+        sp.move('Qc5'); eq('...the page\'s two entries are one move; between them the position is the old one and nothing else may move', [half, other, sp.halfTurn, sp.fen(), sp.history()], [[true, true, spot, 'w', 0], 'refused refused refused', false, '8/8/4k3/2Q5/8/3K4/8/8 b - - 1 13', ['c7=Q,Qc5']]);
+        ok('...undone as one', (sp.undo(), sp.fen() === spot && !sp.halfTurn));
+        ok('...and the same text from the sixth rank is a whole move', !at('8/8/3P2k1/8/8/3K4/8/8 w - - 0 13', 'd7=Q').halfTurn);
+        eq('...told apart by the squares', ['c7c5q', 'c2c5n', 'c6c7q', 'c7c8q', 'c7c5', 'c3c2q', 'c2c1q', 'c7c7q', ''].map(u => page.TrapDoorChess.inPlace(u)), [true, true, false, false, false, false, false, true, false]);
         ok('...before it, on the eighth', new T('8/3P1k2/8/8/8/3K4/8/8 w - - 0 5').moves({square: 'd7', verbose: true}).every(m => m.to === 'd8' && m.promotion));
         ok('no piece can go to the fallen ring', new T('8/3k4/8/8/3Q4/3K4/8/8 w - - 0 13').moves({verbose: true}).every(m => /[b-g][2-7]/.test(m.to)));
         const illegal = (fen) => { try { new T(fen); return false; } catch (e) { return true; } };
@@ -96,7 +111,7 @@ const decls = (...names) => names.map(n => declSrc(an, n)).join('\n') + '\n';
     const pageWorld = fakeWorld(csrc), panelWorld = fakeWorld(psrc);
     {
         const READ = ['CC_VARIANTS_COLORS', 'FOURPC_FILES', 'CC_GEOMETRIC_VARIANTS', 'isTrapDoor', 'isChesscomVariants', 'is4PC', 'isGeometricVariantsBoard', 'detectChesscomVariant', 'variantsGeometry', 'variantsBoard', 'variantsPlacement', 'variantsPliesShown', 'variantsReplayMemo', 'variantsReplay',
-            'TRAPDOOR_LIST_WAIT_MS', 'trapDoorMismatch', 'trapDoorShownFen', 'scrapePosition', 'scrapePositionFen', 'getMoveRecords', 'labelGeometry', 'variantsSide', 'getChesscomVariantsOrientation', 'variantsMen', 'variantsSideFromList', 'variantsSideByHeight'];
+            'TRAPDOOR_LIST_WAIT_MS', 'trapDoorMismatch', 'trapDoorShownFen', 'trapDoorHalfTurn', 'trapDoorMoveNr', 'trapDoorShownMoves', 'trapDoorSameSideAgain', 'trapDoorBegun', 'ourTrapDoorHalfTurn', 'scrapePosition', 'scrapePositionFen', 'getMoveRecords', 'labelGeometry', 'variantsSide', 'getChesscomVariantsOrientation', 'variantsMen', 'variantsSideFromList', 'variantsSideByHeight'];
         const mk = (at = '/variants/trap-door/game/1') => {
             const w = {sans: [], fen: new T().fen(), black: false, labels: false, at: null, nr: '', slide: 0, S: 90};
             const node = (attrs, text = '') => ({textContent: text, getAttribute: n => attrs[n] ?? null, hasAttribute: n => n in attrs, getBoundingClientRect: () => ({left: 0, top: 0, width: 8 * w.S, height: 8 * w.S})});
@@ -105,7 +120,7 @@ const decls = (...names) => names.map(n => declSrc(an, n)).join('\n') + '\n';
                 out.push(node({'data-piece': ch.toUpperCase(), 'data-color': ch < 'a' ? '5' : '6', style: `transform: translate(${X * w.S + w.slide}px, ${Y * w.S}px)`})); } });
                 out.push(node({'data-piece': 'x', 'data-color': '7', 'data-dead': '', style: 'transform: translate(0px, 0px)'}), node({'data-piece': 'N', 'data-color': '5', style: `transform: translate(${-2 * w.S}px, 0px)`})); return out; };
             const coords = {getAttribute: () => 'Coordinates-component', parentElement: null, querySelectorAll: () => !w.labels ? [] : [...'12345678'].flatMap((_, i) => [node({x: '0.02', y: String(i + .2)}, String(w.black ? i + 1 : 8 - i)), node({x: String(i + .85), y: '7.95'}, 'abcdefgh'[w.black ? 7 - i : i])])};
-            const one = {'.TheBoard-squares': node({}), '.moves-moves-list': {}, get '.moves-atMoveOfTotal'() { return w.at == null ? null : {textContent: `${w.at}/${w.sans.length}`}; }, get '.moves-curr-nr'() { return {textContent: w.nr}; }};
+            const one = {'.TheBoard-squares': node({}), '.moves-moves-list': {}, get '.moves-atMoveOfTotal'() { return w.at == null ? null : {textContent: `${w.at}/${w.sans.length}`}; }, get '.moves-curr-nr'() { return {textContent: w.nr}; }, get '.next-to-move-item'() { return w.next ? {textContent: ` ${w.next} `} : null; }};
             w.st = {site: 'chesscom', location: {pathname: at}, config: {variant: 'trapdoor'}, Chess, Date: {now: () => w.now ?? 0}, hasSanText: c => !!c.textContent.trim(), getBoard: () => one['.TheBoard-squares'], getSelectedMoveRecord: () => null,
                 document: {querySelector: q => one[q] ?? null, querySelectorAll: q => q === 'svg' ? [coords] : /moves-table-cell/.test(q) ? w.sans.map(s => ({textContent: s})) : men()}};
             Object.assign(w, pageWorld.world(READ, w.st)); return w;
@@ -145,9 +160,61 @@ const decls = (...names) => names.map(n => declSrc(an, n)).join('\n') + '\n';
         const first = a.scrapePosition(); a.now = 1500;
         eq('a sideline is read off the pieces, once it stands: side, castling and the move number that decides the drop',
            [first, a.scrapePosition(), (a.nr = '11.B', a.scrapePosition())], ['no', '***ccgeo***r3k2r/pppq1ppp/8/8/8/8/PPPQNPPP/R3K2R b KQkq - 0 11', '***ccgeo***r3k2r/pppq1ppp/8/8/8/8/PPPQNPPP/R3K2R w KQkq - 0 12']);
+        {
+            // a promotion on the spot, half-way: the list ends in `c7=Q`, the queen stands on c7 and White is still to move
+            const RUSH = 'd3 c6 e4 f6 c3 c5 e5 Kf7 d4 Qb6 exf6 Kg6 Kd2 c4 f3 a6 fxg7 Kf5 f4 Qb3 Ke3 Kf6 axb3 Kf7'.split(' ');
+            const live = run(mk(), RUSH), before = live.scrapePosition(), lead = live.fen; live.sans = [...RUSH, 'g7=Q+']; live.fen = lead.replace('/1p1ppkP1/', '/1p1ppkQ1/');
+            eq('half a turn reads as the position before it, in a game', [live.scrapePosition() === before, live.trapDoorHalfTurn(), live.scrapePosition().endsWith('axb3*****Kf7*****')], [true, {from: 'g7', promotion: 'q'}, true]);
+            const done = new T(); [...RUSH, 'g7=Q', 'Qf6'].forEach(m => done.move(m)); Object.assign(live, {sans: [...RUSH, 'g7=Q+', 'Qf6+'], fen: done.fen()});
+            ok('...and the whole turn as both entries', live.scrapePosition() === before + 'g7=Q+*****Qf6+*****' && !live.trapDoorHalfTurn(), live.scrapePosition());
+            // on the analysis board from a start of your own the list does not replay: the page's readouts say it
+            const own = Object.assign(mk('/variants/trap-door/analysis'), {labels: true}), look = (fen, sans, nr, next) => { Object.assign(own, {fen, sans, nr, next, at: sans.length, now: (own.now ?? 0) + 1000}); own.scrapePosition(); own.now += 500; return [own.scrapePosition(), !!own.trapDoorHalfTurn()]; };
+            eq('...also from a start of your own, for both sides', [look('8/2P5/8/4k3/8/3K4/8/8 w', ['Ke5'], '12.B', "White's move"), look('8/2Q5/8/4k3/8/3K4/8/8 w', ['Ke5', 'c7=Q+'], '13.W', "White's move"), look('8/8/8/4k3/8/3K4/2q5/8 b', ['Kd3', 'c2=Q+'], '14.B', "Black's move")],
+               [['***ccgeo***8/2P5/8/4k3/8/3K4/8/8 w - - 0 13', false], ['***ccgeo***8/2P5/8/4k3/8/3K4/8/8 w - - 0 13', true], ['***ccgeo***8/8/8/4k3/8/3K4/2p5/8 b - - 0 14', true]]);
+            eq('...where an ordinary promotion with the same text is a whole move', look('8/2Q5/8/4k3/8/3K4/8/8 b', ['Ke5', 'c7=Q+'], '13.W', "Black's move"), ['***ccgeo***8/2Q5/8/4k3/8/3K4/8/8 b - - 0 13', false]);
+        }
+        {
+            const own = Object.assign(mk('/variants/trap-door/analysis'), {labels: true, fen: '8/2Q5/8/4k3/8/3K4/8/8 w', sans: ['Ke5', '(13.', 'c7=Q+', ')'], at: 3, nr: '13.W', next: "White's move", now: 1000});
+            own.scrapePosition(); own.now = 2000; own.sans = ['Ke5', 'c7=Q+', '(13.', 'c7=Q+', ')']; own.scrapePosition(); own.now = 3000;
+            ok('half a turn in a sideline gives no position, not a wrong side to move', own.scrapePosition() === 'no', own.scrapePosition());
+            Object.assign(own, {sans: ['Ke5', 'c7=Q+', 'Qc5'], at: 2}); const ours = [own.ourTrapDoorHalfTurn('white'), own.ourTrapDoorHalfTurn('black')]; own.at = 1;
+            eq('...the half turn to finish is the shown one, and only our own', [...ours, own.ourTrapDoorHalfTurn('white')], [{from: 'c7', promotion: 'q'}, null, null]);
+        }
         a.black = true; ok('...also turned around, although its list does not replay', a.scrapePosition() === '***ccgeo***r3k2r/pppq1ppp/8/8/8/8/PPPQNPPP/R3K2R w KQkq - 0 12', a.scrapePosition());
         a.nr = ''; ok('...without the page\'s move number there is no position', a.scrapePosition() === 'no'); a.nr = '11.B'; a.slide = 40; ok('...nor while a piece slides', a.scrapePosition() === 'no');
         ok('the height rule really fails on the crossed board (the control)', heightAlone[0] !== 'white' || heightAlone[1] !== 'black', heightAlone);
+    }
+    // ---- Autoplay's clicks for a promotion on the spot, on a made-up board that answers as chess.com's was measured
+    // on 23.12.2026: two clicks open the picker, and the new piece is then selected already ----
+    {
+        const play = async (fen, move, o = {}) => {
+            const from = (o.begun ?? move).slice(0, 2), acts = [], g = new T(fen), p = {half: o.half ? {from, promotion: o.half} : null, sel: false, picker: false, clicks: o.selected ? 1 : 0};
+            const done = (to) => { if (!p.half) return; g.move({from, to, promotion: p.half.promotion}); p.half = null; };
+            const cells = () => Array.from({length: g.history().length * 2 + (p.half ? 1 : 0)}, () => ({}));
+            const square = (r) => r.sq ?? r, st = {config: {variant: 'trapdoor', move_time: 200}, site: 'chesscom', Chess, TrapDoorChess: page.TrapDoorChess, trapDoorBegun: o.begun ?? null, ourTrapDoorHalfTurn: () => p.half && !o.theirs ? {...p.half} : null, UCI_RE: /^[a-h][1-8][a-h][1-8][qrbnk]?$/, DROP_RE: /@/, DRAG_MIN_MS: 1, moveGen: 1, pendingForPush: null, lastAimed: null, Math, Date, console: {warn() {}},
+                refuseUnplayable: () => false, clickableBoardBounds: () => ({x: 0, y: 0, width: 720}), getOrientation: () => 'white', squareRect: (b, side, sq) => ({sq}), is4PC: () => false, moveHeldBack: () => null, plannedThinkMs: () => 0, plannedMoveMs: () => 200, fittsScale: () => 1, isPuzzlePage: () => false,
+                thinkWait: async () => false, armThinkDrift: () => () => {}, warmClicker: async () => {}, chesscomViewingHistory: () => false, directMoveWanted: () => false, cursorPathFor: () => 0, promiseTimeout: () => new Promise(r => setImmediate(r)), isTrapDoor: () => true, isChesscomVariants: () => true,
+                getMoveRecords: cells, trapDoorHalfTurn: () => p.half && {...p.half}, getPromotionSelection: () => p.picker || undefined, variantsSelected: () => p.sel, variantsPieceOn: (sq) => !!g.get(sq),
+                simulateClickSquare: async (r) => { const s = square(r); acts.push(s); if (acts.length === o.stop) st.moveGen = 2; if (s === from && !p.half) { if (++p.clicks % 2 === 0 && !o.stuck) p.picker = true; } else if (s === from) p.sel = !p.sel; else if (p.half && p.sel && !g.get(s) && !(o.lost && o.lost-- > 0)) done(s); },
+                simulatePromotionClicks: async (piece) => { if (!p.picker) return; acts.push('=' + piece); if (acts.length === o.stop) st.moveGen = 2; Object.assign(p, {picker: false, half: {from, promotion: piece}, sel: !o.letGo}); },
+                simulateDragSquares: async (a, b) => { acts.push(`${square(a)}>${square(b)}`); done(square(b)); }};
+            const {simulateMoveVerified} = pageWorld.world(['simulateMove', 'simulateMoveVerified'], st);
+            const clock = Date.now, t0 = clock(); st.Date = {now: () => st.t = (st.t ?? t0) + 40};
+            await simulateMoveVerified(move, null, true, 0, 1, null, 1); o.saw = st.trapDoorBegun; return [acts.join(' '), g.history().join(), st.log.filter(l => /noteMissedMove|repushAsResume/.test(l)).length];
+        };
+        const S = '8/2P5/4k3/8/8/3K4/8/8 w - - 0 13';
+        eq('a promotion on the spot: the pawn twice, the picker, then only the target, as the queen is selected already', await play(S, 'c7c5q'), ['c7 c7 =q c5', 'c7=Q,Qc5', 0]);
+        eq('...a capture and the king are dragged', [await play('8/2P5/4k3/8/2r5/3K4/8/8 w - - 0 13', 'c7c4q'), await play('8/2P5/3k4/8/8/3K4/8/8 w - - 0 13', 'c7d6q')], [['c7 c7 =q c7>c4', 'c7=Q,Qxc4+', 0], ['c7 c7 =q c7>d6', 'c7=Q,Qxd6#', 0]]);
+        eq('...a pawn that was selected already is clicked once', await play(S, 'c7c5q', {selected: true}), ['c7 =q c5', 'c7=Q,Qc5', 0]);
+        eq('...a new piece that is not selected is clicked first', await play(S, 'c7c5q', {letGo: true}), ['c7 c7 =q c7 c5', 'c7=Q,Qc5', 0]);
+        eq('...half a turn is not taken for a move: the retry plays the second half alone', await play(S, 'c7c5q', {lost: 1}), ['c7 c7 =q c5 c5', 'c7=Q,Qc5', 1]);
+        eq('...so does a move sent again later', await play(S, 'c7c5q', {half: 'q'}), ['c7 c5', 'c7=Q,Qc5', 0]);
+        eq('...with another piece on the board already, nothing is clicked', await play(S, 'c7c5q', {half: 'n'}), ['', '', 0]);
+        const seen = {lost: 9}; await play(S, 'c7c5q', seen); eq('...the move that began it is kept for that', seen.saw, 'c7c5q');
+        eq('...an answer that changed half-way: the turn goes where it was begun for', [await play(S, 'd3d2', {half: 'q', begun: 'c7c5q'}), await play(S, 'c7b5n', {half: 'q', begun: 'c7c5q'}), await play(S, 'd3d2', {half: 'n', begun: 'c7c5q'})], [['c7 c5', 'c7=Q,Qc5', 0], ['c7 c5', 'c7=Q,Qc5', 0], ['', '', 0]]);
+        eq('...and the other side\'s half turn does not hold back a queued move', (await play(S, 'd3d2', {half: 'q', theirs: true}))[0].startsWith('d3 d2'), true);
+        eq('...a newer move session stops it between any two clicks', [await play(S, 'c7c5q', {stop: 1}), await play(S, 'c7c5q', {stop: 2}), await play(S, 'c7c5q', {stop: 3}), await play(S, 'c7c5q', {stop: 4, letGo: true}), await play('8/2P5/3k4/8/8/3K4/8/8 w - - 0 13', 'c7d6q', {stop: 3})].map(x => x[0]), ['c7', 'c7 c7', 'c7 c7 =q', 'c7 c7 =q c7', 'c7 c7 =q']);
+        eq('...a picker that never opens is a missed move', await play(S, 'c7c5q', {stuck: true}), ['c7 c7 c7 c7', '', 3]);
     }
     // ---- the panel: variant and engine follow the page together, beside the 4-player lane's own switch ----
     {
@@ -232,6 +299,24 @@ const decls = (...names) => names.map(n => declSrc(an, n)).join('\n') + '\n';
         const after = (fen, m) => { const c = new T(fen); c.move(m); return variant_result(c.fen(), 'trapdoor'); };
         eq('a fallen king is the result', [after('8/3k4/8/8/8/8/8/3K4 b - - 0 12', 'Kd6'), after('8/4k3/8/8/8/8/3K4/8 b - - 0 12', 'Ke8'), after('8/4k3/8/8/8/8/8/3K4 b - - 0 12', 'Ke8'), variant_result(START, 'trapdoor')],
            [{winner: 'b', reason: 'king_fell'}, {winner: 'w', reason: 'king_fell'}, {winner: null, reason: 'both_kings_fell'}, null]);
+        eq('...and so is a king taken by a pawn that promoted on the spot', [after('8/2P5/3k4/8/8/3K4/8/8 w - - 0 13', 'c7d6q'), after('8/8/8/8/8/3k4/2p5/1K6 b - - 0 12', 'Kd4'), after('8/8/8/4k3/8/3K4/2p5/8 b - - 0 13', 'c2d3q')], [{winner: 'w', reason: 'king_captured'}, {winner: 'b', reason: 'king_fell'}, {winner: 'b', reason: 'king_captured'}]);
+        // the panel's reader, and what goes to the engine: TrapDoorEngine 1.0 refuses such a move among the moves
+        const TrapDoorChess = page.TrapDoorChess, rd = {config: {variant: 'trapdoor'}, Chess, TrapDoorChess, turn: 'w', fen_cache: new Map(), our_side: () => 'white'};
+        const {parse_position_from_response, since_last_promotion, premove_is_safe} = panelWorld.world(['parse_position_from_response', 'since_last_promotion', 'premove_is_safe'], rd);
+        const RUSH = 'd3 c6 e4 f6 c3 c5 e5 Kf7 d4 Qb6 exf6 Kg6 Kd2 c4 f3 a6 fxg7 Kf5 f4 Qb3 Ke3 Kf6 axb3 Kf7'.split(' '), text = (...more) => '***ccvar***' + [...RUSH, ...more].map(m => m + '*****').join('');
+        const whole = parse_position_from_response(text('g7=Q+', 'Qf6+', 'Kxf6', 'Kd2')), plainGame = parse_position_from_response(text());
+        eq('the panel reads the two entries as one move', [whole.fen, whole.moves.split(' ').slice(24)], ['8/1p1pp3/5k2/8/2pP1P2/1PP5/1P1K2P1/8 b - - 1 14', ['g7f6q', 'f7f6', 'e3d2']]);
+        eq('...and gives the engine the position after it, a game without one as it was', [since_last_promotion(whole), since_last_promotion(plainGame)],
+           [{startFen: '8/1p1ppk2/5Q2/8/2pP1P2/1PP1K3/1P4P1/8 b - - 1 13', moves: 'f7f6 e3d2'}, {}]);
+        eq('...after the last one, when there are two', since_last_promotion({startFen: '8/2P2P2/4k3/8/8/3K4/8/8 w - - 0 13', moves: 'c7b5n e6d5 f7f3r d5e5 d3e3'}), {startFen: '8/8/8/1N1k4/8/3K1R2/8/8 b - - 1 14', moves: 'd5e5 d3e3'});
+        // the only answer to a forced move, so any other reply here would be safe to queue
+        rd.our_side = () => 'white'; const FORCED = '8/1PK1N3/6n1/4k3/3Q4/1Pn1B3/5B2/8 b - - 2 29';
+        eq('...never as a premove', [premove_is_safe(FORCED, 'e5e6', 'b7c6q'), premove_is_safe(FORCED, 'e5e6', 'd4b4')], [false, true]);
+        {
+            const sent = [], st = {config: {variant: 'trapdoor'}, Chess, TrapDoorChess, wasm_engine_loading: false, is_remote: () => true, start_remote_search: j => sent.push(j)}, {start_position_search} = panelWorld.world(['start_position_search', 'since_last_promotion'], st);
+            start_position_search({...whole, our_turn: true, extra: 1}); st.config.variant = 'chess'; const std = {fen: 'F', startFen: 'S', moves: 'c7c5q', our_turn: true}; start_position_search(std);
+            eq('...and the search is really sent that way', [sent[0].startFen.split(' ')[0], sent[0].moves, sent[0].fen === whole.fen, sent[0].extra, sent[1] === std], ['8/1p1ppk2/5Q2/8/2pP1P2/1PP1K3/1P4P1/8', 'f7f6 e3d2', true, 1, true]);
+        }
     }
     {
         // the Settings page's Engine menu: the engine sets the variant with it
@@ -282,8 +367,8 @@ const decls = (...names) => names.map(n => declSrc(an, n)).join('\n') + '\n';
         conf.an_variant = 'trapdoor';
         const outcome = (fen, m) => { c.t = new T(fen); c.t.move(m); return R('matchOutcome(t, 0)'); };
         eq('a match ends when a king falls',
-           [outcome('8/3k4/8/8/8/8/8/3K4 b - - 0 12', 'Kd6'), outcome('8/4k3/8/8/8/8/3K4/8 b - - 0 12', 'Ke8'), outcome('8/4k3/8/8/8/8/8/3K4 b - - 0 12', 'Ke8')],
-           [{result: '0-1', reason: 'the king fell'}, {result: '1-0', reason: 'the king fell'}, {result: '1/2-1/2', reason: 'both kings fell'}]);
+           [outcome('8/3k4/8/8/8/8/8/3K4 b - - 0 12', 'Kd6'), outcome('8/4k3/8/8/8/8/3K4/8 b - - 0 12', 'Ke8'), outcome('8/4k3/8/8/8/8/8/3K4 b - - 0 12', 'Ke8'), outcome('8/2P5/3k4/8/8/3K4/8/8 w - - 0 13', 'c7d6q')],
+           [{result: '0-1', reason: 'the king fell'}, {result: '1-0', reason: 'the king fell'}, {result: '1/2-1/2', reason: 'both kings fell'}, {result: '1-0', reason: 'the king was captured'}]);
         const refuse = (v, a, b) => !!R(`matchRefusal(${JSON.stringify(a)}, ${JSON.stringify(b)}, ${JSON.stringify(v)}, ENGINES)`);
         eq('a Trap Door match needs its engine on both sides, and no other match takes it',
            [refuse('trapdoor', 'trapdoor-native', 'trapdoor-native'), refuse('trapdoor', 'trapdoor-native', 'stockfish-18-nnue'), refuse('chess', 'trapdoor-native', 'stockfish-18-nnue'), refuse('chess', 'stockfish-18-nnue', 'stockfish-18-nnue')],
@@ -418,6 +503,7 @@ for line in sys.stdin:
     elif c[0] == 'stop': stop.set()
     elif c[0] == 'go':
         if 'mated' in pos: say('bestmove 0000')
+        elif 'spot' in pos: say('info depth 3 score cp 40 pv c7c7qc7c5 e6e5 c5b4 e2e2ne2f4'); say('bestmove c7c7qc7c5 ponder e6e5')
         elif 'crash' in pos: sys.stderr.write('out of memory'); sys.stderr.flush(); sys.exit(3)
         else: stop.clear(); threading.Thread(target=go, args=(int(c[2]),)).start()
 '''.replace('VARIANT', sys.argv[2]).replace('LINES', sys.argv[4]))
@@ -447,6 +533,7 @@ if out['configure'].get('ok'):
     tx(id=8, cmd='analyse', fen='mated w - - 0 1', time=50); out['mated'] = answer(8)
     tx(id=9, cmd='analyse', fen='crash w - - 0 1', time=50); out['crash'] = answer(9)
     tx(id=10, cmd='analyse', fen='x w - - 0 1', time=50); out['again'] = answer(10)
+    tx(id=12, cmd='analyse', fen='spot w - - 0 13', time=50); out['spot'] = answer(12)
     # the line count travels with the search, and two tabs ask for different ones
     for i, n in ((20, 3), (21, 3), (22, 1), (23, 20), (24, None)):
         tx(id=i, cmd='analyse', fen='x b - - 0 1', time=1, **({'multipv': n} if n else {})); out[f'w{i}'] = answer(i)
@@ -465,6 +552,7 @@ print(json.dumps(out))`;
     ok('the panel\'s game goes on as its start and moves, scored from White\'s side after them, with its node limit',
        h.log.includes('position fen x w - - 0 1 moves e2e4 e7e5 g1f3') && h.game?.lines?.[0].mate === -3 && h.log.includes('go movetime 50 nodes 900'), h.game);
     eq('...and the answer names the move to play, in the panel\'s fields', [h.game?.bestmove, h.game?.threat, h.game?.lines?.[0].move, h.game?.lines?.[0].rawScore, h.info?.info.move], ['d2d4', '(none)', 'd2d4', 'mate 3', 'e2e4']);
+    eq('a promotion on the spot, which the engine writes in two parts, reaches the pages as one move', [h.spot?.bestmove, h.spot?.threat, h.spot?.lines?.[0].pv], ['c7c5q', 'e6e5', ['c7c5q', 'e6e5', 'c5b4', 'e2f4n']]);
     ok('...none in a finished game', h.mated?.bestmove === '(none)' && h.mated?.threat === '(none)', h.mated);
     ok('a setting that ends the engine is not sent to the next one', !!h.fatal?.error && h.healed?.ok === true, [h.fatal, h.healed]);
     ok('a refused position is an error, not a search of the one before', /bad FEN/.test(h.bad?.error || '') && h.log[h.log.indexOf('position fen bad w - - 0 1') + 2]?.startsWith('position'), h.bad);
