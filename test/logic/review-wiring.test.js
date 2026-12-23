@@ -31,7 +31,7 @@ function boot(more = {}) {
         MephistoConfig: {ready: Promise.resolve(), get: k => (k in kept ? JSON.stringify(kept[k]) : null), set: (k, v) => { kept[k] = JSON.parse(v); }},
         chrome: {storage: {local: {get: async (k) => { seen.storage.push(k); return {}; }}}, runtime: {sendMessage: async () => ({})}}, __stubs: stubs, __define: d => { c.__page = d.page; }, ...more});
     c.self = c; c.globalThis = c;
-    for (const f of ['lib/chess.js', 'lib/lru.min.js', 'src/scripts/classify-core.js', 'src/popup/parts.js', 'src/popup/chess-utils.js', 'src/popup/humanize-core.js', 'src/options/pages/review/review-core.js', 'src/options/util/engines.js'])
+    for (const f of ['lib/chess.js', 'lib/lru.min.js', 'src/scripts/classify-core.js', 'src/popup/parts.js', 'src/popup/chess-utils.js', 'src/popup/humanize-core.js', 'src/options/pages/review/review-core.js', 'src/options/util/engines.js', 'src/options/pages/review/review-judge.js'])
         vm.runInContext(fs.readFileSync(ROOT + '/' + f, 'utf8'), c, {filename: f});
     // the native host probe asks through this; counted, and answered "not installed"
     const asked = [];

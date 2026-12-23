@@ -1412,12 +1412,10 @@ function syncMistakeNav() {
 }
 
 // ---- retry a mistake -----------------------------------------------------------------------------
-// From a Mistake, Miss or Blunder the board goes back and takes a move, graded by Core.gradeAttempt
-// off the stored line, else one search at the review's budget, so "Best" means the same as in the
-// move list. Nothing is revealed before the move; any navigation leaves it.
+// From a Mistake, Miss or Blunder the board goes back and takes a move, which review-judge.js grades.
+// Nothing is revealed before the move; any navigation leaves it.
 let retry = null;        // {ply, m, fen, attempt: null | {uci, san, fenAfter, grade, pending}}
-let retryEngine = null;  // started on the first attempt that needs a search, reused until Retry ends
-let retrySeq = 0;        // a stale search's answer (Try again, Back, a new run) is dropped by this
+const retryJudge = self.MephistoReviewJudge.createJudge();
 
 function canRetry(m) {
     return !!(m && report && !report.ccr && reportVariant() === 'chess'
@@ -1460,10 +1458,7 @@ function paintRetry() {
 }
 
 function endRetry(rebuild = true) {
-    if (!retry && !retryEngine) return;
-    retrySeq++;
-    try { retryEngine?.dispose(); } catch (e) { /* already gone */ }
-    retryEngine = null;
+    retryJudge.stop();
     const was = retry;
     retry = null;
     if (was && rebuild) ensureBoard();
@@ -1472,10 +1467,18 @@ function endRetry(rebuild = true) {
 function retryAgain() {
     if (!retry) return;
     // a search still out is abandoned, not awaited: its engine goes and the next attempt starts one
-    if (retry.attempt?.pending) { retrySeq++; try { retryEngine?.dispose(); } catch (e) { /* */ } retryEngine = null; }
+    if (retry.attempt?.pending) retryJudge.stop();
     retry.attempt = null;
     board?.position(retry.fen);
     renderRetry();
+}
+
+// What the move is judged against, off the open report.
+function retryQuestion() {
+    const {ply, m, fen} = retry, prev = report.moves[ply - 1];
+    return {fen, color: m.color, lines: report.positions[ply].lines, uci: m.uci, after: report.positions[ply + 1]?.lines?.[0]?.cp,
+        rating: Core.moverRating(report.game?.tags, m.color), prevLost: Core.prevLoss(report.moves, ply),
+        prevCapture: prev?.captured ? prev.to : null, engineId: report.engineId, opts: report.opts};
 }
 
 function retryMove(from, to, promotion) {
@@ -1483,56 +1486,17 @@ function retryMove(from, to, promotion) {
     const chess = retryBoard();
     const mv = chess && tryMove(chess, {from, to, promotion: promotion || 'q'});
     if (!mv) return false;
-    const m = retry.m, before = report.positions[retry.ply];
-    const uci = mv.lan || (mv.from + mv.to + (mv.promotion || ''));
-    const prev = report.moves[retry.ply - 1];
-    const attempt = retry.attempt = {uci, san: mv.san, fenAfter: chess.fen(), grade: null, pending: false};
-    const grade = (afterCp) => {
-        const sign = m.color === 'w' ? 1 : -1;
-        const lines = before.lines, idx = lines.findIndex(l => l.pv?.[0] === uci);
-        const cp = idx >= 0 ? lines[idx].cp : afterCp;
-        const winBefore = Core.winPercent(lines[0].cp * sign), winAfter = cp == null ? null : Core.winPercent(cp * sign);
-        // the brilliant test replays an exchange: asked only when it can change the answer
-        const rating = Core.moverRating(report.game?.tags, m.color);
-        const lostScaled = winAfter == null ? null : Math.max(0, winBefore - winAfter) * Core.lossScale(rating);
-        const sacrifice = winAfter != null && winBefore - lostScaled >= 50 && winBefore < 90 && lostScaled < 2
-            ? Core.sacrificesMaterial(Chess, 'chess', retry.fen, uci) : false;
-        return Core.gradeAttempt({lines, color: m.color, uci, afterCp, sacrifice, rating, prevLost: Core.prevLoss(report.moves, retry.ply),
-            isRecapture: !!(mv.captured && prev?.captured && prev.to === mv.to)});
-    };
+    const {grade, later} = retryJudge.judge(retryQuestion(), mv, chess);
+    const attempt = retry.attempt = {uci: mv.lan || (mv.from + mv.to + (mv.promotion || '')), san: mv.san, fenAfter: chess.fen(),
+        grade: grade || null, pending: !!later};
     board?.position(attempt.fenAfter);
-    // where the score is already known: one of the stored lines, the game's own move, a finished game
-    let known = before.lines.some(l => l.pv?.[0] === uci) ? null : undefined;
-    if (known === undefined && uci === m.uci) known = report.positions[retry.ply + 1]?.lines?.[0]?.cp;
-    if (known === undefined && chess.isCheckmate()) known = m.color === 'w' ? Core.MATE_CP : -Core.MATE_CP;
-    else if (known === undefined && chess.isGameOver()) known = 0;
-    if (known !== undefined) { attempt.grade = grade(known); renderRetry(); return true; }
-    attempt.pending = true;
     renderRetry();
-    const seq = ++retrySeq;
-    (async () => {
-        let cp = null;
-        try {
-            const o = report.opts || {};
-            // an unbounded review (`go infinite`) has no budget to reuse: one search gets depth 16
-            const bounded = o.limitKind === 'depth' || (o.limitValue && o.limitValue < LIMIT_INFINITE);
-            if (!retryEngine) {
-                retryEngine = makeEngine(report.engineId, {variant: 'chess', multipv: 1,
-                    limitKind: bounded ? o.limitKind : 'depth', limitValue: bounded ? o.limitValue : 16,
-                    threads: Math.max(1, +o.threads || 1), hash: Math.max(16, +o.hash || 64)}, 'review-retry');
-                await retryEngine.start();
-            }
-            if (seq !== retrySeq) return;
-            cp = (await retryEngine.analyse(attempt.fenAfter, chess.turn()))?.lines?.[0]?.cp ?? null;
-        } catch (e) {
-            cp = null;
-            if (seq === retrySeq) { try { retryEngine?.dispose(); } catch (e2) { /* */ } retryEngine = null; }
-        }
-        if (seq !== retrySeq || retry?.attempt !== attempt) return;
+    later?.then(g => {
+        if (g === undefined || retry?.attempt !== attempt) return;
         attempt.pending = false;
-        attempt.grade = cp == null ? null : grade(cp);
+        attempt.grade = g;
         renderRetry();
-    })();
+    });
     return true;
 }
 

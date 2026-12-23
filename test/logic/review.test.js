@@ -150,7 +150,7 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc, clickWiring, panelSource} = requi
         {   // Game Review hands the classifier the opponent's last loss, found by ply
             const pl = vm.runInContext(`[Core.prevLoss([{ply: 4, winBefore: 60, winAfter: 48}, {ply: 5, winBefore: 52, winAfter: 51}], 5),
                 Core.prevLoss([{ply: 4, winBefore: 60, winAfter: 48}], 4), Core.prevLoss([{ply: 4, winBefore: null, winAfter: 40}], 5)]`, actx);
-            if (JSON.stringify(pl) === '[12,0,0]' && /prevLost: Core\.prevLoss\(moves, m\.ply\)/.test(rj) && /prevLost: Core\.prevLoss\(report\.moves, retry\.ply\)/.test(rj))
+            if (JSON.stringify(pl) === '[12,0,0]' && /prevLost: Core\.prevLoss\(moves, m\.ply\)/.test(rj) && /prevLost: Core\.prevLoss\(report\.moves, ply\)/.test(rj))
                 console.log('ok   assemble: MISS: the opponent\'s last loss reaches the classifier in the review and in Retry');
             else { fails++; console.log(`FAIL assemble: MISS: the opponent's last loss reaches the classifier (got ${JSON.stringify(pl)})`); }
         }
@@ -2773,9 +2773,9 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             $: (id) => (els[id] = els[id] || {id, disabled: false, value: '', classList: {add() {}, remove() {}}, on: {},
                 addEventListener(ev, f) { this.on[ev] = f; }})});
         c.els = els;
-        vm.runInContext('var running = false, cancel = false, ccrInFlight = false, batchReports = null, retrySeq = 0;\n'
+        vm.runInContext('var running = false, cancel = false, ccrInFlight = false, batchReports = null;\n'
             + `var games = ${JSON.stringify(games)}, is4pcGame = ${is4pc}, report = {old: 1};\n`
-            + 'var retry = {ply: 5}, retryEngine = {dispose() { disposed++; }};\n'
+            + 'var retry = {ply: 5}, retryJudge = {stop() { disposed++; }};\n'
             + 'function showPly(n) { return n; }\n'
             + fn('tr') + fn('endRetry') + '\n' + fn('onRun') + fn('addCoachProse') + fn('noteRunEnd') + '\n' + handlers, c);
         return c;
@@ -2791,7 +2791,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const d = mk([{}], true);
         d.els[id].on.click();
         ok(`REVIEW2-2 (3.1.335): ${id} that starts a run still ends the Retry first`,
-           vm.runInContext('retry === null && retryEngine === null && report === null', d) && d.disposed === 1 && d.ran4 === 1 && d.rebuilt === 0,
+           vm.runInContext('retry === null && report === null', d) && d.disposed === 1 && d.ran4 === 1 && d.rebuilt === 0,
            [vm.runInContext('retry', d), d.disposed, d.ran4]);
     }
 }
@@ -5567,23 +5567,23 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     try {
         const els = {};
         const c = vm.createContext({String, Math, $: (id) => els[id] || null, location: {hash: '#analysis'}});
-        vm.runInContext('let disposed = 0, rebuilt = 0; const ensureBoard = () => { rebuilt++; }; const tr = (k, d) => d; const esc = String;'
+        vm.runInContext('let disposed = 0, rebuilt = 0; const retryJudge = {stop() { disposed++; }}; const ensureBoard = () => { rebuilt++; }; const tr = (k, d) => d; const esc = String;'
             + 'const UNGRADED = "ungraded"; const shownLabel = (k) => k; const scoreText = String; const pvSpan = () => ""; const moveLabel = (m) => m.san;'
             + 'const uciToSan = () => ""; const drawArrows = () => {}; const renderEvalBar = () => {}; const showPly = () => {};\n'
-            + ['retry', 'retryEngine', 'retrySeq', 'endRetry', 'renderRetry', 'leaveRetryOnRoute'].map(n => declSrc(rj, n)).join('\n')
+            + ['retry', 'endRetry', 'renderRetry', 'leaveRetryOnRoute'].map(n => declSrc(rj, n)).join('\n')
             + '\nconst arm = () => { retry = {ply: 0, fen: "x", m: {color: "w", san: "e4", uci: "e2e4"}, attempt: {san: "d4", uci: "d2d4", pending: false, grade: {klass: "good", winAfter: 50, rank: 2}}};'
-            + ' retryEngine = {dispose() { disposed++; }}; report = {opts: {multipv: 1}, positions: [{lines: []}]}; };\nvar report = null;', c);
+            + ' report = {opts: {multipv: 1}, positions: [{lines: []}]}; };\nvar report = null;', c);
         let threw = null;
         try { vm.runInContext('arm(); renderRetry();', c); } catch (e) { threw = String(e); }
         ok('REVIEW1-RARE-1: a Retry search answering on another options page does not throw on the missing #rv_lines', !threw, threw);
         ok('REVIEW1-RARE-1: ...and it ends Retry and disposes its engine, without rebuilding a board that is not there',
-           vm.runInContext('retry === null && retryEngine === null && disposed === 1 && rebuilt === 0', c), vm.runInContext('[!!retry, !!retryEngine, disposed, rebuilt]', c));
+           vm.runInContext('retry === null && disposed === 1 && rebuilt === 0', c), vm.runInContext('[!!retry, disposed, rebuilt]', c));
         vm.runInContext('arm(); disposed = 0; location.hash = "#review"; leaveRetryOnRoute();', c);
         const stay = vm.runInContext('[!!retry, disposed]', c);
         vm.runInContext('location.hash = "#settings/general"; leaveRetryOnRoute();', c);
-        const left = vm.runInContext('[!!retry, !!retryEngine, disposed]', c);
+        const left = vm.runInContext('[!!retry, disposed]', c);
         ok('REVIEW1-RARE-1: a route change away from Review ends an idle Retry and frees its engine; staying on Review keeps it',
-           JSON.stringify(stay) === '[true,0]' && JSON.stringify(left) === '[false,false,1]', {stay, left});
+           JSON.stringify(stay) === '[true,0]' && JSON.stringify(left) === '[false,1]', {stay, left});
         ok('REVIEW1-RARE-1: onInit binds the route listener once per injection, like pagehide',
            /removeEventListener\('hashchange', leaveRetryOnRoute\);\s*window\.addEventListener\('hashchange', leaveRetryOnRoute\)/.test(rj));
     } catch (e) { fails++; console.log('FAIL REVIEW1-RARE-1 threw: ' + (e && e.stack || e)); }

@@ -9676,8 +9676,8 @@ const G1 = (() => {
         + 'const document = {querySelectorAll: () => [], querySelector: () => null};'
         + 'const makeEngine = (id, opts, client) => { const e = {id, opts, client, disposed: false, start: async () => {}, '
         + '  analyse: async (f, t) => { e.asked = [f, t]; return {lines: [{cp: 120, pv: []}]}; }, dispose() { e.disposed = true; }}; engines.push(e); return e; };'
-        + 'let retry = null; let retryEngine = null; let retrySeq = 0;'
-        + ['canRetry(', 'retryBoard(', 'retryTargets(', 'retryPromotes(', 'startRetry(', 'paintRetry(', 'endRetry(', 'retryAgain(', 'tryMove(', 'retryMove(', 'pvSpan(', 'renderRetry(', 'pvSpan(']
+        + 'let retry = null; self.MephistoEngines = {makeEngine, LIMIT_INFINITE};' + fs.readFileSync(ROOT + '/src/options/pages/review/review-judge.js', 'utf8') + 'const retryJudge = self.MephistoReviewJudge.createJudge();'
+        + ['canRetry(', 'retryBoard(', 'retryTargets(', 'retryPromotes(', 'startRetry(', 'paintRetry(', 'endRetry(', 'retryAgain(', 'tryMove(', 'retryQuestion(', 'retryMove(', 'pvSpan(', 'renderRetry(', 'pvSpan(']
             .map(h => fn('function ' + h)).join('\n'), c);
     const MATE = C.MATE_CP;
     c.report = {opts: {variant: 'chess', multipv: 2, limitKind: 'depth', limitValue: 12, threads: 2, hash: 64}, engineId: 'stockfish-18-nnue',
@@ -9693,6 +9693,14 @@ const G1 = (() => {
        && run('arrows[0].lines.length') === 0 && run('arrows[1]') === null && els.rv_lines.innerHTML === '' && /Find a better move than <b>Qxe5\+/.test(els.rv_move_detail.innerHTML));
     ok('REVIEW-RETRY: only legal moves of the side to move; a promotion is asked only for a legal one',
        run('retryMove("h5", "h8")') === false && run('retryTargets("e1").length') === 3 && run('retryTargets("e8").length') === 0 && run('retryPromotes("h2", "h1")') === null);
+    {   // what the judge is asked: the opponent's last move and loss are read off the ply before
+        Object.assign(c.report.moves[5], {captured: 'n', to: 'c3', winBefore: 60, winAfter: 40}); c.report.game = {tags: {WhiteElo: '2000', BlackElo: '800'}};
+        const {lines, opts, ...q} = JSON.parse(run('JSON.stringify(retryQuestion())'));
+        ok('REVIEW-RETRY: the question carries the position, the game\'s move and its score, the mover\'s rating, and what the opponent just did',
+           JSON.stringify(q) === JSON.stringify({fen, color: 'w', uci: 'h5e5', after: -400, rating: 2000, prevLost: 20, prevCapture: 'c3', engineId: 'stockfish-18-nnue'}) && lines.length === 2 && opts.limitValue === 12, q);
+        Object.assign(c.report.moves[5], {captured: undefined, to: undefined, winBefore: undefined, winAfter: undefined}); delete c.report.game;
+        ok('REVIEW-RETRY: ...and no capture square when the opponent did not capture', run('retryQuestion().prevCapture') === null);
+    }
     run('retryMove("b1", "c3")');
     ok('REVIEW-RETRY: a stored line grades at once, then the lines and the best-move arrow show',
        run('retry.attempt.grade.rank') === 2 && run('retry.attempt.grade.cp') === 150 && !run('retry.attempt.pending') && engines.length === 0
