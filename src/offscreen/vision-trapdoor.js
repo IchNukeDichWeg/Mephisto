@@ -130,23 +130,45 @@ export function fitBoard(img, box, known = false) {
     return inner && asRead(inner.x - inner.s, inner.y - inner.s, inner.s);
 }
 
-/** The lit squares (the last move), as indices 0 (top left) to 63. */
+// Red marks a check, a premove or the ring that is about to fall, not a move that was played.
+const isRed = ([r, g, b]) => r > g + 35 && r > b + 25;
+
+/** The lit squares (the last move, and a man the player has picked up), as indices 0 (top left) to 63. Red ones count
+ *  only when there are no others. */
 export function litSquares(img, {x, y, s, dropped, colours}) {
-    const out = [];
+    const red = [], other = [];
     for (let i = 0; i < 64; i++) {
         const f = i & 7, r = i >> 3;
         if (dropped && ringSquare(f, r)) continue;
-        if (corners(img, x, y, s, f, r).filter(c => c && distance(c, colours[(f + r) & 1]) > LIT).length >= 3) out.push(i);
+        const lit = corners(img, x, y, s, f, r).filter(c => c && distance(c, colours[(f + r) & 1]) > LIT);
+        if (lit.length >= 3) (lit.filter(isRed).length >= 2 ? red : other).push(i);
     }
-    return out;
+    return other.length ? other : red;
 }
 
-/** The side whose piece stands on the lit squares made the last move: 'w', 'b', or null when they do not say.
+// Can this man get from one square to the other, on an empty board, whichever way up it is?
+function reaches(man, from, to) {
+    const df = Math.abs((from & 7) - (to & 7)), dr = Math.abs((from >> 3) - (to >> 3)), line = !df || !dr, diagonal = df === dr;
+    switch (man.toLowerCase()) {
+        case 'p': return df <= 1 && dr >= 1 && dr <= 2 - df;
+        case 'n': return df * dr === 2;
+        case 'b': return diagonal;
+        case 'r': return line;
+        case 'q': return line || diagonal;
+        default: return df <= 1 && dr <= 1 || (!dr && df === 2);   // the king, also when he castles
+    }
+}
+
+/** The side that made the last move, by the men on the lit squares: 'w', 'b', or null when they do not say. A man
+ *  the player has picked up is lit too; then the one that can have come from an empty lit square moved.
  *  `pieces`: 64 letters, '' for an empty square. */
 export function lastMover(lit, pieces) {
     if (lit.length > 4) return null;   // more than a move and a premove: arrows, a theme, a wrong fit
-    const sides = new Set(lit.map(i => pieces[i]).filter(Boolean).map(p => (p === p.toUpperCase() ? 'w' : 'b')));
-    return sides.size === 1 ? [...sides][0] : null;
+    const sides = (squares) => [...new Set(squares.map(i => (pieces[i] < 'a' ? 'w' : 'b')))];
+    const men = lit.filter(i => pieces[i]), left = lit.filter(i => !pieces[i]);
+    let by = sides(men);
+    if (by.length === 2) by = sides(men.filter(i => left.some(from => reaches(pieces[i], from, i))));
+    return by.length === 1 ? by[0] : null;
 }
 
 /** Is a read position upside down? Only the pawns are asked: they cannot go back, so White's stand low and Black's
@@ -166,17 +188,23 @@ export function sidesTurned(ranks) {
 }
 
 // ---- the box beside the board: "Board shrinks! 12 moves left", in the last turn "Next move" ----
-// Places and sizes are shares of the board's side, measured on two window sizes: the number is 0.030 high, its middle
-// at 0.547 from the top, all other writing there at most 0.017 high.
-const COUNTER = {left: -0.105, right: -0.006, top: 0.505, bottom: 0.605};
+// The box has its own size on the screen (the picture in it 48 px), whatever the board's: found by its purple trap door picture. All places
+// below are shares of that picture's width, from its bottom edge and its middle. They came out the same on
+// chess.com's page in two window sizes and in a video of it: the number from 0.48 to 1.03, "Next move" from 0.58 to
+// 1.27, "moves left" from 1.18 to 1.36.
+const BOX_ROOM = 0.3;    // the picture lies at most this far left of the board, as a share of the board's side
 const DIGIT = 12;        // a digit is compared as 12 x 12 cells, as high as the field and centred
 
-// Bright writing (white, or red in the last three turns), not the purple trap door picture.
+const isPurple = (r, g, b) => b > 150 && b > r + 40 && b > g + 60;
+// Bright writing (white, or red in the last three turns), not the purple picture.
 const isInk = (r, g, b) => Math.max(r, g, b) > 150 && !(b > r && b > g + 60);
 
-function inkBlobs(img, x0, y0, x1, y1) {
+// The connected marks of one colour in a part of the picture.
+function blobs(img, is, x0, y0, x1, y1) {
+    [x0, x1] = [x0, x1].map(v => Math.max(0, Math.min(img.width, Math.round(v))));
+    [y0, y1] = [y0, y1].map(v => Math.max(0, Math.min(img.height, Math.round(v))));
     const w = x1 - x0, h = y1 - y0, seen = new Uint8Array(w * h), out = [];
-    const ink = (i, j) => { const at = ((y0 + j) * img.width + x0 + i) * 4; return isInk(img.data[at], img.data[at + 1], img.data[at + 2]); };
+    const ink = (i, j) => { const at = ((y0 + j) * img.width + x0 + i) * 4; return is(img.data[at], img.data[at + 1], img.data[at + 2]); };
     for (let k = 0; k < w * h; k++) {
         if (seen[k] || !ink(k % w, (k / w) | 0)) continue;
         const stack = [k], b = {x0: w, y0: h, x1: 0, y1: 0};
@@ -238,39 +266,79 @@ function whichDigit(cells) {
     return scored[0][0] > 0.75 && scored[0][0] - scored[1][0] > 0.05 ? scored[0][1] : null;
 }
 
-/** The number in the box beside the board, as ink blobs from left to right. */
-export function counterBlobs(img, {x, y, s}) {
-    const B = 8 * s, at = (v, max) => Math.max(0, Math.min(max, Math.round(v)));
-    const high = (b) => (b.y1 - b.y0) / B, wide = (b) => (b.x1 - b.x0) / B, mid = (b) => ((b.y0 + b.y1) / 2 - y) / B;
-    return inkBlobs(img, at(x + COUNTER.left * B, img.width), at(y + COUNTER.top * B, img.height),
-                    at(x + COUNTER.right * B, img.width), at(y + COUNTER.bottom * B, img.height))
-        .filter(b => high(b) > 0.025 && high(b) < 0.036 && wide(b) < 0.036 && Math.abs(mid(b) - 0.547) < 0.012)
-        .sort((a, b) => a.x0 - b.x0);
+/** The purple picture in the box beside the board: {mid, bottom, w}, or null. */
+export function trapPicture(img, {x, y, s}) {
+    const B = 8 * s, found = blobs(img, isPurple, x - BOX_ROOM * B, y, x - 1, y + B)
+        .map(b => ({mid: (b.x0 + b.x1) / 2, bottom: b.y1, w: b.x1 - b.x0, shape: (b.y1 - b.y0) / (b.x1 - b.x0)}))
+        .filter(b => b.w > 0.02 * B && b.w < 0.2 * B && b.shape > 0.6 && b.shape < 0.88);
+    return found.sort((a, b) => b.w - a.w)[0] || null;
+}
+
+/** The number below the picture, as ink blobs from left to right. */
+export function counterBlobs(img, {mid, bottom, w}) {
+    return blobs(img, isInk, mid - 0.75 * w, bottom + 0.3 * w, mid + 0.75 * w, bottom + 1.5 * w).filter(b => {
+        const high = (b.y1 - b.y0) / w, wide = (b.x1 - b.x0) / w, at = ((b.y0 + b.y1) / 2 - bottom) / w;
+        return high > 0.44 && high < 0.67 && wide < 0.67 && Math.abs(at - 0.755) < 0.12;
+    }).sort((a, b) => a.x0 - b.x0);
 }
 
 // "Next move", two lines of red writing where the number was. By its extent, not by its letters: they run together
-// in a small picture.
-function saysNextMove(img, {x, y, s}) {
-    const B = 8 * s, red = {n: 0, x0: Infinity, x1: 0, y0: Infinity, y1: 0};
-    for (let j = Math.max(0, Math.round(y + 0.515 * B)); j < Math.min(img.height, y + 0.6 * B); j++) {
-        for (let i = Math.max(0, Math.round(x - 0.095 * B)); i < Math.min(img.width, x - 0.013 * B); i++) {
-            const at = (j * img.width + i) * 4, r = img.data[at];
-            if (r < 140 || r < img.data[at + 1] + 60 || r < img.data[at + 2] + 40) continue;
+// in a small picture. Measured 1.12 to 1.19 wide, 0.69 to 0.73 high, 0.42 full; a red number with "moves left" below
+// it is 0.85 high.
+function saysNextMove(img, {mid, bottom, w}) {
+    const isRedInk = (r, g, b) => r >= 140 && r >= g + 60 && r >= b + 40;
+    const [x0, x1] = [-0.75, 0.75].map(v => Math.max(0, Math.min(img.width, Math.round(mid + v * w))));
+    const [y0, y1] = [0.35, 1.5].map(v => Math.max(0, Math.min(img.height, Math.round(bottom + v * w))));
+    const red = {n: 0, x0: Infinity, x1: 0, y0: Infinity, y1: 0};
+    for (let j = y0; j < y1; j++) {
+        for (let i = x0; i < x1; i++) {
+            const at = (j * img.width + i) * 4;
+            if (!isRedInk(img.data[at], img.data[at + 1], img.data[at + 2])) continue;
             red.n++;
             red.x0 = Math.min(red.x0, i); red.x1 = Math.max(red.x1, i + 1); red.y0 = Math.min(red.y0, j); red.y1 = Math.max(red.y1, j + 1);
         }
     }
-    const w = (red.x1 - red.x0) / B, h = (red.y1 - red.y0) / B, full = red.n / ((red.x1 - red.x0) * (red.y1 - red.y0));
-    // measured: 0.062-0.066 wide, 0.039-0.040 high, 0.42 full; a red number with "moves left" is 0.048 high, 0.2 full
-    return w > 0.055 && w < 0.072 && h > 0.033 && h < 0.0445 && full > 0.3 && full < 0.7;
+    const wide = (red.x1 - red.x0) / w, high = (red.y1 - red.y0) / w, full = red.n / ((red.x1 - red.x0) * (red.y1 - red.y0));
+    return wide > 1 && wide < 1.31 && high > 0.6 && high < 0.79 && full > 0.3 && full < 0.7;
 }
 
-/** White's moves until the ring drops, as the box counts them: 12 to 1, 0 for "Next move", null = not readable. */
+/** The number in the box beside the board: 12 to 1, 0 for "Next move" (Black's 12th is next), null when there is no
+ *  such box or its number is not clear. What it means for the move number: popup.js, trapdoor_read_fen. */
 export function movesLeft(img, board) {
-    const digits = counterBlobs(img, board);
-    if (!digits.length) return saysNextMove(img, board) ? 0 : null;
+    const picture = trapPicture(img, board);
+    if (!picture) return null;
+    const digits = counterBlobs(img, picture);
+    if (!digits.length) return saysNextMove(img, picture) ? 0 : null;
+    if (digits.length > 2) return null;
     const read = digits.map(b => whichDigit(digitCells(img, b)));
-    if (digits.length > 2 || read.includes(null)) return null;
-    const n = Number(read.join(''));
+    const n = read.includes(null) ? 0 : Number(read.join(''));
     return n >= 1 && n <= 12 ? n : null;
+}
+
+/** The side of every man by its brightness: 64 times 'w', 'b' or '' (no man, or it does not say). The model is close to
+ *  undecided on this board's grey pawns, and noise turned them white; the middle of a man measured 96 to 115 for Black
+ *  and 174 to 227 for White. Nothing is fixed here: both sides are measured on the picture, by what most of their men
+ *  look like. `img`: the board alone, `pieces`: 64 letters, '' for an empty square. */
+export function menSides(img, pieces) {
+    const s = img.width / 8, median = (v) => v.sort((a, b) => a - b)[v.length >> 1];
+    const bright = pieces.map((man, i) => {
+        if (!man) return null;
+        const v = [];
+        for (let y = Math.round(((i >> 3) + 0.35) * s); y < ((i >> 3) + 0.8) * s; y++) {
+            for (let x = Math.round(((i & 7) + 0.35) * s); x < ((i & 7) + 0.65) * s; x++) {
+                const at = (y * img.width + x) * 4;
+                v.push((img.data[at] + img.data[at + 1] + img.data[at + 2]) / 3);
+            }
+        }
+        return median(v);
+    });
+    let [white, black] = [true, false].map(w => median(bright.filter((v, i) => v !== null && (pieces[i] < 'a') === w)));
+    // few men, and most of one side misread: the kings, which the model does not mix up
+    if (!(white - black > 40)) [white, black] = ['K', 'k'].map(king => bright[pieces.indexOf(king)]);
+    if (!(white - black > 40)) return pieces.map(() => '');
+    return bright.map(v => {
+        if (v === null) return '';
+        const [toWhite, toBlack] = [Math.abs(v - white), Math.abs(v - black)];
+        return toWhite * 2 < toBlack ? 'w' : toBlack * 2 < toWhite ? 'b' : '';
+    });
 }

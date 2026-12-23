@@ -19,7 +19,7 @@ const LIGHT = [222, 222, 228], DARK = [48, 48, 52], LIT_LIGHT = [118, 200, 235],
 const cells = (placement) => [...placement.replace(/\d/g, d => '.'.repeat(d)).replace(/\//g, '')];
 const packed = (list) => Array.from({length: 8}, (_, r) => list.slice(8 * r, 8 * r + 8).join('').replace(/\.+/g, g => g.length)).join('/');
 const turned = (placement) => packed(cells(placement).reverse());
-function picture({placement, gone = false, lit = [], count = null, x = 170, y = 80, s = 88, w = 1000, h = 900}) {
+function picture({placement, gone = false, lit = [], count = null, box = 44, red = [], x = 170, y = 80, s = 88, w = 1000, h = 900}) {
     const img = {data: new Uint8ClampedArray(4 * w * h), width: w, height: h};
     let n = 1;
     const noise = (a) => { n = Math.imul(n, 1103515245) + 12345 | 0; return ((n >>> 16) % (2 * a + 1)) - a; };
@@ -38,22 +38,26 @@ function picture({placement, gone = false, lit = [], count = null, x = 170, y = 
         const f = i & 7, r = i >> 3;
         if (gone && (f === 0 || f === 7 || r === 0 || r === 7)) return;
         const dark = (f + r) & 1, X = x + f * s, Y = y + r * s;
-        rect(X, Y, X + s, Y + s, lit.includes(i) ? (dark ? LIT_DARK : LIT_LIGHT) : dark ? DARK : LIGHT, 7);
+        rect(X, Y, X + s, Y + s, red.includes(i) ? (dark ? [112, 8, 14] : [230, 150, 165]) : lit.includes(i) ? (dark ? LIT_DARK : LIT_LIGHT) : dark ? DARK : LIGHT, 7);
         // a man: its kind is told by the green of its middle, which the stand-in model below reads
         if (p !== '.') rect(X + 0.22 * s, Y + 0.16 * s, X + 0.78 * s, Y + 0.88 * s, p < 'a' ? [240, 20 * (SYMS.indexOf(p) + 1), 200] : [90, 20 * (SYMS.indexOf(p) + 1), 60]);
     });
     if (count != null) {
-        const B = 8 * s, red = count <= 3, ink = red ? [235, 60, 80] : [250, 250, 250], mid = x - 0.055 * B;
-        rect(x - 0.105 * B, y + 0.38 * B, x - 0.006 * B, y + 0.6 * B, [40, 36, 40]);
-        const words = (yy, width) => { for (let k = 0; k < 9; k++) rect(mid - width * B / 2 + k * width * B / 9, y + yy * B, mid - width * B / 2 + (k + 0.62) * width * B / 9, y + (yy + 0.014) * B, ink); };
-        if (count === 0) { words(0.536, 0.063); words(0.561, 0.063); }   // "Next" / "move"
+        // the box keeps its own size (`box`: the width of its purple picture), whatever the board's
+        const red = count <= 3, ink = red ? [235, 60, 80] : [250, 250, 250], mid = x - box, bottom = y + 4 * s;
+        rect(mid - 0.95 * box, bottom - 1.4 * box, mid + 0.95 * box, bottom + 1.7 * box, [40, 36, 40]);
+        rect(mid - box / 2, bottom - 0.73 * box, mid + box / 2, bottom, [125, 100, 235]);
+        rect(mid - 0.36 * box, bottom - 0.6 * box, mid + 0.36 * box, bottom - 0.2 * box, [35, 50, 105]);
+        const words = (from, to, width) => { for (let k = 0; k < 9; k++) rect(mid + (k / 9 - 0.5) * width * box, bottom + from * box, mid + ((k + 0.62) / 9 - 0.5) * width * box, bottom + to * box, ink); };
+        words(-1.2, -1.05, 1.5);                                         // "Board shrinks!"
+        if (count === 0) { words(0.58, 0.85, 1); words(1.03, 1.27, 1.14); }   // "Next" / "move"
         else {
-            const cell = 0.030 * B / 12, all = [...String(count)];
+            const cell = 0.55 * box / 12, all = [...String(count)];
             all.forEach((d, k) => [...DIGITS[d]].forEach((v, i) => {
-                const left = mid + (k - (all.length - 1) / 2) * cell * 10 - 6 * cell, top = y + 0.547 * B - 6 * cell;
+                const left = mid + (k - (all.length - 1) / 2) * cell * 10 - 6 * cell, top = bottom + 0.755 * box - 6 * cell;
                 if (+v > 4) rect(left + (i % 12) * cell, top + ((i / 12) | 0) * cell, left + (i % 12 + 1) * cell, top + (((i / 12) | 0) + 1) * cell, ink);
             }));
-            words(0.571, 0.066);                                         // "moves left"
+            words(1.18, 1.35, 1.2);                                      // "moves left"
         }
     }
     return img;
@@ -84,15 +88,20 @@ const at = (ply) => { const {fen, lit} = plies[ply], f = fen.split(' '); return 
     eq('screen: the man on the lit squares made the last move; two sides, none or too many say nothing',
        [T.lastMover(at(11).lit, men(at(11).placement)), T.lastMover(at(12).lit, men(at(12).placement)), T.lastMover([0, 63], men(at(0).placement)), T.lastMover([], men(at(0).placement)), T.lastMover([48, 49, 50, 51, 52], men(at(0).placement))],
        ['w', 'b', null, null, null]);
+    // Black has picked up the rook on h8 after White's king went e1-d2; then a knight, where either could have moved
+    eq('...a man the player has picked up is lit too: the one that can have come from the empty lit square moved',
+       [T.lastMover([60, 51, 7], men('r2k3r/8/8/8/8/8/3K4/8')), T.lastMover([35, 44, 5], men('5b2/8/8/8/8/4B3/8/8')), T.lastMover([36, 44, 4], men('4r3/8/8/8/8/4R3/8/8'))], ['w', 'w', null]);
+    const flash = picture({...at(11), red: [...Array(64).keys()].filter(i => i % 8 === 0 || i % 8 === 7 || i < 8 || i > 55), w: 500, h: 460, x: 90, y: 45, s: 44});
+    eq('...red squares, the ring that flashes, a check or a premove, are not the last move', Array.from(T.litSquares(flash, T.fitBoard(flash, {x: 91, y: 44, w: 350, h: 353}))).sort(), [...at(11).lit].sort());
     const sides = plies.map((_, i) => at(i).placement);
     ok('screen: which way up is told by the pawns, in every position of the line and turned round', sides.every(p => T.sidesTurned(p.split('/')) === false && T.sidesTurned(turned(p).split('/')) === true));
     eq('...and one that could be either says so', [T.sidesTurned('8/3k4/8/2p2P2/8/8/3K4/8'.split('/')), T.sidesTurned('8/3k4/8/8/8/8/3K4/8'.split('/'))], [null, null]);
 }
 {
-    const read = (count, s) => { const o = {placement: '8/8/8/8/8/8/8/8', count, s, x: Math.round(1.4 * s), y: 20, w: Math.round(10 * s), h: Math.round(8 * s) + 40}; return T.movesLeft(picture(o), o); };
+    const read = (count, s, box) => { const o = {placement: '8/8/8/8/8/8/8/8', count, s, box, x: Math.round(2.2 * s), y: 20, w: Math.round(11 * s), h: Math.round(8 * s) + 40}; return T.movesLeft(picture(o), o); };
     const all = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
-    eq('screen: the box beside the board, 12 moves left down to "Next move", in a large and a small window', [all.map(n => read(n, 96)), all.map(n => read(n, 60))], [all, all]);
-    eq('...no box, no number', read(null, 88), null);
+    eq('screen: the box beside the board, 12 moves left down to "Next move", large or small beside its board', [all.map(n => read(n, 96, 48)), all.map(n => read(n, 60, 48)), all.map(n => read(n, 53, 34))], [all, all, all]);
+    eq('...no box, no number', read(null, 88, 48), null);
 }
 
 // ---- the whole read: vision.js with stand-in models and a canvas of our own ----
@@ -175,6 +184,30 @@ const reader = (() => {
     ok('screen: every capture the panel asks for names the variant, and the worker hands it on', (popup.match(/captureAndRecognize: [^\n]*/g) || []).length >= 3
        && popup.match(/captureAndRecognize: [^\n]*/g).every(l => l.match(/\{[^{}]*\b(?:crop|fresh)\b[^{}]*\}/g).every(o => /\bvariant\b/.test(o))) && /variant: msg\.captureAndRecognize\.variant/.test(bg));
 })().catch(e => { fails++; console.log('FAIL screen: reads threw: ' + (e && e.stack || e)); });
+
+// ---- the side of a man is measured, the model is close to undecided on the grey pawns ----
+(() => {
+    const W = 256, img = {width: W, height: W, data: new Uint8ClampedArray(W * W * 4)}, men = {3: 'k', 10: 'p', 13: 'p', 21: 'n', 44: 'P', 45: 'N', 53: 'P', 60: 'K'};
+    const draw = (white, black) => { for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
+        const f = x >> 5, r = y >> 5, man = men[r * 8 + f], inMan = man && x % 32 > 8 && x % 32 < 23 && y % 32 > 6;
+        const v = inMan ? (man < 'a' ? white : black) + (x * 7 + y * 13) % 9 : (f + r) & 1 ? 50 : 228, at = (y * W + x) * 4;
+        img.data[at] = img.data[at + 1] = img.data[at + 2] = v; img.data[at + 3] = 255; } };
+    const model = Array.from({length: 64}, (_, i) => men[i] || ''), truth = model.map(m => (!m ? '' : m < 'a' ? 'w' : 'b')), flipped = model.slice(); flipped[10] = 'P'; flipped[45] = 'n';
+    draw(200, 105);
+    eq('screen: a man read in the other colour is known by its brightness, on light and dark squares', Array.from(T.menSides(img, flipped)), truth);
+    draw(128, 105);
+    eq('...men that look alike say nothing', Array.from(T.menSides(img, flipped)).filter(Boolean), []);
+    draw(200, 105);
+    eq('...nor does a board with men of one side only', Array.from(T.menSides(img, model.map(m => (m && m < 'a' ? m : '')))).filter(Boolean), []);
+    const few = model.map(m => (/[kK]/.test(m) ? m : m === 'p' ? 'P' : ''));
+    eq('...with few men, most of them misread, the kings say what each side looks like', Array.from(T.menSides(img, few)), model.map(m => (m === 'k' || m === 'p' ? 'b' : m === 'K' ? 'w' : '')));
+    const vsrc = fs.readFileSync(ROOT + '/src/offscreen/vision.js', 'utf8'), c = vm.createContext({});
+    vm.runInContext(['SYMS', 'EMPTY', 'squareProbs', 'colourMen'].map(n => declSrc(vsrc, n)).join('\n'), c);
+    const logits = new Float32Array(26); logits[0] = 3; logits[6] = 2.9; logits[7] = 1; logits[13 + 1] = 3; logits[13 + 0] = 2;   // P just before p; N
+    const squares = [{square: 'a8', piece: 'P', prob: 0.4, alt: 'p', altProb: 0.38}, {square: 'b8', piece: 'N', prob: 0.5, alt: 'P', altProb: 0.2}];
+    c.colourMen(squares, ['b', 'w'], logits);
+    eq('...it becomes the likeliest man of the measured colour, and the first reading is one click away', squares.map(q => q.piece + '/' + q.alt), ['p/P', 'N/P']);
+})();
 
 // ---- the panel: the move number, the side to move, following through the drop ----
 {

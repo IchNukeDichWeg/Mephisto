@@ -2,7 +2,7 @@
 // (512x512) -> board mask -> tightest box; crop to 256x256 -> position model -> [64,13] logits ->
 // argmax per square. A caller-supplied crop (drag-to-select or a follow tick) skips the detector.
 import { fetchModel } from '/src/offscreen/model-fetch.js';
-import { fitBoard, lastMover, litSquares, movesLeft, sidesTurned } from '/src/offscreen/vision-trapdoor.js';
+import { fitBoard, lastMover, litSquares, menSides, movesLeft, sidesTurned } from '/src/offscreen/vision-trapdoor.js';
 import * as ort from '/lib/ort/ort.wasm.bundle.min.mjs';
 import '/src/offscreen/ort-env.js';
 
@@ -345,6 +345,7 @@ async function readBoard(bitmap, box, trap = null) {
             });
         }
     }
+    if (trap) colourMen(squares, menSides(c.getContext('2d', {willReadFrequently: true}).getImageData(0, 0, BOARD_SIZE, BOARD_SIZE), squares.map(sq => sq.piece)), logits);
     const {fixed, unresolved} = repairPlacement(squares, !trap?.gone);
     const allLow = squares.filter(sq => sq.prob < LOW_CONFIDENCE_MAX);
     const low = allLow.slice().sort((a, b) => a.prob - b.prob).slice(0, LOW_CONFIDENCE_REPORT);
@@ -360,6 +361,18 @@ async function readBoard(bitmap, box, trap = null) {
     // upsideDown is reported, not applied: the panel owns the flip (it also rotates its arrows)
     lastRead = {placement, pieces: squares.map(sq => sq.piece), low, fixed, unresolved, lowCount: allLow.length, upsideDown: looksUpsideDown(placement)};
     return lastRead;
+}
+
+// A man of the other colour than measured becomes the likeliest man of the measured one; the first reading stays as
+// the one-click alternative.
+function colourMen(squares, sides, logits) {
+    for (const [i, side] of sides.entries()) {
+        const sq = squares[i];
+        if (!side || (sq.piece < 'a' ? 'w' : 'b') === side) continue;
+        const own = SYMS.map((_, k) => k).filter(k => (SYMS[k] < 'a' ? 'w' : 'b') === side);
+        const best = own.reduce((a, b) => (logits[i * 13 + b] > logits[i * 13 + a] ? b : a)), prob = squareProbs(logits, i * 13)[best];
+        Object.assign(sq, {alt: sq.piece, altProb: sq.prob, piece: SYMS[best], prob});
+    }
 }
 
 const onRing = (f, r) => f === 0 || f === 7 || r === 0 || r === 7;
@@ -384,8 +397,8 @@ function measureTrapDoor(bitmap, box, known) {
     const fit = fitBoard(small, {x: (box.x - from.x) * k, y: (box.y - from.y) * k, w: box.w * k, h: box.h * k}, known);
     if (!fit) return null;
     const lit = litSquares(small, fit), s = fit.s / k, x = from.x + fit.x / k, y = from.y + fit.y / k;
-    // the counter is small writing: read at full size, from the board's left edge
-    const cx = Math.round(x - s), cy = Math.round(y + 4 * s), cw = Math.round(s), ch = Math.round(s);
+    // the box with the count is small writing: that strip is read at full size
+    const cw = Math.round(2.4 * s), ch = Math.round(8 * s), cx = Math.round(x) - cw, cy = Math.round(y);
     const left = fit.dropped ? null
         : movesLeft(draw(bitmap, cw, ch, cx, cy, cw, ch).getContext('2d', {willReadFrequently: true}).getImageData(0, 0, cw, ch), {x: x - cx, y: y - cy, s});
     return {box: {x, y, w: 8 * s, h: 8 * s}, gone: fit.dropped, colours: fit.colours, lit, left};
