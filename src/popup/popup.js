@@ -4322,7 +4322,8 @@ function snap_follow_stop() {
 
 function snap_follow_start() {
     if (snap_following() || !snap_crop) return;
-    snap_unexplained = 0;
+    snap_unexplained = snap_recount = snap_premove_ticks = 0;
+    snap_line_clear();      // moves seen before following was off say nothing about now
     snap_fails = 0;
     // chained, not setInterval: a fixed 250 ms clock hit the quota and dropped ticks, running behind a video
     const gen = ++snap_follow_gen;
@@ -4346,18 +4347,18 @@ function snap_follow_toggle() {
 
 // Trap Door Chess: a picture does not show the move number, and the ring hangs on it. From what vision.js says
 // (dropped, movesLeft, mover; null each when not seen) the FEN of a read placement. `held`: the FEN it follows on, ''
-// for none. The counter beside chess.com's board falls with White's move: 12 before move 1, 0 = Black's 12th is next.
-function trapdoor_read_fen(placement, seen, held = '') {
+// for none. `black`: Black is at the bottom of the screen. chess.com's counter hangs on that (its own code, 23.12.2026):
+// 13 - move number, and one less when White is at the bottom and Black to move; 0 = "Next move", Black's 12th.
+function trapdoor_read_fen(placement, seen, held = '', black = false) {
     const {dropped, movesLeft, mover} = seen || {}, was = held.split(' ');
     if (Number(was[5]) > 12 && dropped === false) was.length = 0;   // the ring is back: another game
     const at = (turn) => {
-        const last = turn === 'w' ? 12 : 11;   // 12 moves left and Black to move does not exist
-        let full = movesLeft != null ? 12 - Math.min(movesLeft, last) + (turn === 'w' ? 1 : 0)
+        let full = movesLeft === 0 ? 12 : movesLeft != null ? Math.max(1, 13 - movesLeft - (turn === 'b' && !black ? 1 : 0))
             : Number(was[5]) || trapdoor_least_move(placement, turn);
         full = dropped ? Math.max(13, full) : dropped === false ? Math.min(12, full) : full;
         return `${placement} ${turn} ${dropped ? '-' : 'KQkq'} - 0 ${full}`;   // the rights whose king and rook are not at home fall away
     };
-    const turn = movesLeft === 12 ? 'w' : movesLeft === 0 ? 'b' : mover ? (mover === 'w' ? 'b' : 'w') : was[1] || 'w';
+    const turn = movesLeft === 12 && !black ? 'w' : movesLeft === 0 ? 'b' : mover ? (mover === 'w' ? 'b' : 'w') : was[1] || 'w';
     // the side that just moved cannot stand in check: then the other one is to move
     for (const t of [turn, turn === 'w' ? 'b' : 'w']) {
         try { const c = new Chess('trapdoor', at(t)); if (!c._isKingAttacked(t === 'w' ? 'b' : 'w')) return c.fen(); } catch (e) { /* no such position */ }
@@ -4384,8 +4385,8 @@ function trapdoor_follow_from(held, seen) {
 // Which single legal move turns `prevFen` into the read placement? Returns the full fen after it (turn,
 // ep, castling, counters derived), or null: no legal move = a mid-animation frame or a misread, skipped
 // (the next read is ~500 ms away). Trying both sides lets the White-to-move seed of a capture correct itself.
-// `fits`: what counts as the read placement (see follow_misread).
-function follow_infer_ply(prevFen, placement, fits = (after) => after === placement) {
+// `fits`: what counts as the read placement (see follow_misread). `own`: only the side to move may have moved.
+function follow_infer_ply(prevFen, placement, fits = (after) => after === placement, own = false) {
     if (!prevFen) return null;
     const from_side = (fen) => {
         try {
@@ -4400,11 +4401,59 @@ function follow_infer_ply(prevFen, placement, fits = (after) => after === placem
             return (hits.length === 1) ? hits[0] : null;
         } catch (e) { return null; }
     };
-    const hit = from_side(prevFen) || from_side(flip_fen_turn(prevFen));
+    const from_either = (fen) => from_side(fen) || (own ? null : from_side(flip_fen_turn(fen)));
+    const hit = from_either(prevFen);
     if (hit) return hit;
     // a read is seeded without castling rights, so retry with the rights the home squares allow
     const with_rights = apply_castling_rights(prevFen);
-    return with_rights === prevFen ? null : (from_side(with_rights) || from_side(flip_fen_turn(with_rights)));
+    return with_rights === prevFen ? null : from_either(with_rights);
+}
+
+// 64 letters, '.' for an empty square
+const fen_cells = (placement) => placement.replace(/\d/g, d => '.'.repeat(d)).replace(/\//g, '');
+const cells_placement = (cells) => cells.join('').replace(/.{8}(?=.)/g, '$&/').replace(/\.+/g, dots => dots.length);
+
+// Two plies in one picture (a premove goes out the moment the other side has moved): {fen, before} or null.
+function follow_infer_two(prevFen, placement) {
+    const was = fen_cells(prevFen.split(' ')[0]), now = fen_cells(placement), hits = [];
+    try {
+        const chess = new Chess(config.variant, prevFen);
+        for (const san of chess.moves()) {
+            chess.move(san);
+            const before = chess.fen(), mid = fen_cells(before.split(' ')[0]);
+            chess.undo();
+            // the man still stands where this move left, or more is different than one reply changes (castling: 4)
+            if ([...mid].some((p, i) => p === '.' && was[i] !== '.' && now[i] === was[i])) continue;
+            const off = [...mid].filter((p, i) => p !== now[i] && now[i] !== '.').length;
+            if (off > 2) continue;
+            const fen = follow_infer_ply(before, placement, undefined, true);
+            if (fen) hits.push({fen, before});
+        }
+    } catch (e) { return null; }
+    return new Set(hits.map(h => h.fen)).size === 1 ? hits[0] : null;
+}
+
+// The held position, with the move to the side that then made it
+const ply_before = (held, fen) => (fen.split(' ')[1] === held.split(' ')[1] ? flip_fen_turn(held) : held);
+
+// What happened between the held position and the read one: {fen, before} (before '' = the side to move is a guess
+// from here), {premove: true}, or null. `before`: the FEN one move back when the held one was reached by a move seen
+// here. Then the side to move is known, and a move of the other side is a premove: chess.com and lichess show it on
+// the board before it is played. `seen`: the positions followed so far, placement -> {fen, before}.
+function follow_explain(held, before, placement, seen) {
+    if (!before) {
+        const fen = follow_infer_ply(held, placement);
+        if (!fen) return seen.get(placement) || null;
+        return {fen, before: ply_before(held, fen)};
+    }
+    const own = (from) => follow_infer_ply(from, placement, undefined, true);
+    let fen = own(held);
+    if (fen) return {fen, before: held};
+    if (seen.has(placement)) return seen.get(placement);   // taken back, never dropped, or stepped through
+    const two = follow_infer_two(held, placement);
+    if (two) return two;
+    if ((fen = own(before))) return {fen, before};   // the man was still sliding when it was read
+    return own(flip_fen_turn(held)) ? {premove: true} : null;
 }
 
 // One man read as another kind (a pawn on a lit square as a bishop): true when `read` is the board `after` the move
@@ -4420,6 +4469,65 @@ function follow_misread(held, after, read) {
 // next move, so a wrong guess cannot last.
 let snap_misread = null;   // {read, held}
 
+// The move that led to the held position, when it was seen here (see follow_explain): {at, before}, both FENs.
+let snap_line = null;
+const snap_before = () => (snap_line && snap_line.at === setup_fen ? snap_line.before : '');
+const snap_seen = new Map();   // the positions of that line (see follow_explain)
+let snap_own = '';             // the FEN the screen gave last: any other one was set by the user, and is not corrected
+// A shown premove is waited out. Without an end, a side to move that was wrong after all would stop following for good.
+const SNAP_PREMOVE_MAX = 40;   // ~20 s
+let snap_premove_ticks = 0;
+// After such an end the side to move is a guess for the rest of the line, so a move of either side is taken as played.
+let snap_either = false;
+
+// Men that read as another man, or as none, while nothing arrived anywhere: no move does that. The pointer rests on
+// one, one is being dragged, a caption lies over them. square -> {read, held}. Such a read is let through after
+// SNAP_ODD_MAX ticks, because the held position may be the wrong one.
+const snap_odd = new Map(), SNAP_ODD_MAX = 20;
+let snap_odd_ticks = 0;
+function snap_odd_clear() { snap_odd.clear(); snap_odd_ticks = 0; }
+function snap_line_clear() { snap_line = null; snap_either = false; snap_seen.clear(); snap_odd_clear(); }
+// The read with the held men put back where the same odd man is read again.
+function snap_odd_mended(held, placement) {
+    const was = fen_cells(held), now = [...fen_cells(placement)];
+    for (const [i, odd] of snap_odd) {
+        if (now[i] === odd.read && was[i] === odd.held) now[i] = odd.held;
+        else snap_odd.delete(i);
+    }
+    return cells_placement(now);
+}
+// True when the read differs from the held position only by such men; they are noted.
+function snap_odd_note(held, placement) {
+    const was = fen_cells(held), now = fen_cells(placement), off = [...now].map((_, i) => i).filter(i => now[i] !== was[i]);
+    if (!off.length || off.some(i => was[i] === '.')) return false;
+    for (const i of off) snap_odd.set(i, {read: now[i], held: was[i]});
+    return true;
+}
+
+// The FEN after a move, its number as the box on the screen says. One too low is the box that has not counted the move
+// yet (it follows a moment after the board): trapdoor_recount settles that.
+function trapdoor_renumbered(fen, seen) {
+    if (config.variant !== 'trapdoor' || seen?.movesLeft == null) return fen;
+    const f = fen.split(' '), mover = f[1] === 'w' ? 'b' : 'w', full = Number(f[5]);
+    const says = Number(trapdoor_read_fen(f[0], {...seen, mover}, '', snap_flipped).split(' ')[5]);
+    return says === full || says === full - 1 ? fen : [...f.slice(0, 5), says].join(' ');
+}
+
+// While the board stands still the box puts the held number right, and the lit squares a guessed side to move, once
+// they said the same for this many ticks.
+const SNAP_RECOUNT_AFTER = 3;
+let snap_recount = 0;
+function trapdoor_recount(seen) {
+    const f = setup_fen.split(' '), known = !!snap_before();
+    if (config.variant !== 'trapdoor' || !seen || setup_fen !== snap_own || (seen.movesLeft == null && (known || !seen.mover))) return null;
+    const mover = known ? (f[1] === 'w' ? 'b' : 'w') : seen.mover;
+    if (known && seen.mover !== mover) return null;   // a man held over its square: the box has not counted that yet
+    const says = trapdoor_read_fen(f[0], {...seen, mover}, setup_fen, snap_flipped).split(' ');
+    if ((says[1] === f[1] && says[5] === f[5]) || (known && says[1] !== f[1])) { snap_recount = 0; return null; }
+    if (++snap_recount < SNAP_RECOUNT_AFTER) return null;
+    return says[1] === f[1] ? [...f.slice(0, 5), says[5]].join(' ') : says.join(' ');
+}
+
 let snap_last_error = null;    // dedupe the read-failure warning
 let snap_unexplained = 0;      // consecutive reads no single legal move explains
 const SNAP_RESEED_AFTER = 4;   // ~2s at the 500ms quota cadence (8 was calibrated for a 250ms loop)
@@ -4427,6 +4535,68 @@ const SNAP_RESEED_AFTER = 4;   // ~2s at the 500ms quota cadence (8 was calibrat
 // worker; the message then fails once) ended following for good mid-game.
 const SNAP_FAILS_TO_STOP = 5;
 let snap_fails = 0;
+
+// The position a changed read stands for: {fen, before}, or null to keep the held one.
+function snap_next(placement, seen, prev) {
+    // Infer WHICH ply was played: confirms the read (one misread square would put the colour out of
+    // phase for good) and derives turn, ep, castling and counters, correcting a wrong starting colour.
+    if (setup_fen !== snap_own) snap_line_clear();
+    const from = trapdoor_follow_from(setup_fen, seen), before = snap_before();
+    const mended = snap_odd.size ? snap_odd_mended(prev[0], placement) : placement;
+    const odd = mended !== placement;
+    let next = follow_explain(from, before, placement, snap_seen) || (odd && mended !== prev[0] ? follow_explain(from, before, mended, snap_seen) : null);
+    if (!next) {
+        const fen = follow_infer_ply(from, placement, (after) => follow_misread(prev[0], after, placement), !!before);
+        if (fen) {
+            snap_misread = {read: placement, held: fen.split(' ')[0]};
+            next = {fen, before: ply_before(from, fen)};
+        }
+    }
+    if (next) {
+        snap_unexplained = 0;
+        if (!odd) snap_odd_clear();
+        if (next.premove) {
+            if (!snap_either && ++snap_premove_ticks < SNAP_PREMOVE_MAX) return null;
+            snap_either = true;
+            const fen = follow_infer_ply(from, odd && !follow_infer_ply(from, placement) ? mended : placement);
+            next = {fen, before: ''};
+        }
+        return {...next, fen: trapdoor_renumbered(next.fen, seen)};
+    }
+    // only a line seen here is worth more than the screen, and the ring that falls takes men without a move
+    const dropping = seen?.dropped && Number(prev[5]) <= 12;
+    if (before && !dropping && snap_odd_note(prev[0], placement) && ++snap_odd_ticks < SNAP_ODD_MAX) return null;
+    // Nothing legal explains the read: usually a mid-animation frame, but a jump of several plies
+    // would never be explained and following would stop dead. After a short run take it as read.
+    if (snap_odd_ticks < SNAP_ODD_MAX && ++snap_unexplained < SNAP_RESEED_AFTER) return null;
+    snap_unexplained = 0;
+    snap_line_clear();
+    let fen = config.variant === 'trapdoor' ? trapdoor_read_fen(placement, seen, setup_fen, snap_flipped)
+        : `${placement} ${prev[1] || 'w'} - - 0 1`;
+    if (!is_legal_position(fen)) fen = flip_fen_turn(fen);
+    console.warn('Mephisto: could not explain the board as one move -- re-seeding from what is on screen');
+    setup_fen_msg(i18n('panel.fen.reseeded', 'Re-seeded · check the side to move'));
+    return {fen, before: ''};
+}
+
+function snap_adopt(fen, before) {
+    setup_fen = snap_own = fen;
+    snap_premove_ticks = 0;
+    snap_line = before ? {at: fen, before} : null;
+    if (before) {
+        const from = before.split(' ')[0];
+        if (!snap_seen.has(from)) snap_seen.set(from, {fen: before, before: ''});
+        snap_seen.set(fen.split(' ')[0], {fen, before});
+    }
+    snap_recount = 0;
+    stash_setup_state();
+    panel_line_reset(fen);   // the line starts here: a stale base left the forward key dead
+    const input = PANEL_ROOT.getElementById('setup_fen_input');
+    if (input) input.value = fen;
+    last_eval.fen = '';
+    try { turn = fen.split(' ')[1] || 'w'; board.position(fen); update_turn_badge(fen); } catch (e) { /* */ }
+    on_new_pos(fen, fen, '');
+}
 
 async function snap_follow_tick() {
     if (snap_follow_busy || !snap_crop) return;   // a slow read must not stack up behind itself
@@ -4454,48 +4624,19 @@ async function snap_follow_tick() {
             if (rot) placement = rot;
         }
         const prev = (setup_fen || '').split(' ');
-        if (setup_fen && placement === prev[0]) return; // unchanged: don't restart the search
+        if (placement === prev[0]) {   // unchanged: don't restart the search, unless the count on the screen says otherwise
+            snap_odd_clear();
+            snap_premove_ticks = 0;
+            const fen = trapdoor_recount(res.trapdoor);
+            if (fen && is_legal_position(fen)) snap_adopt(fen, snap_before());
+            return;
+        }
+        snap_recount = 0;
         if (snap_misread && snap_misread.held === prev[0] && snap_misread.read === placement) return;
         // Trap Door Chess, but no board could be measured (something lies over it): after the drop such a read is wrong
         if (res.trapdoor === null && Number(prev[5]) > 12) return;
-        // Infer WHICH ply was played: confirms the read (one misread square would put the colour out of
-        // phase for good) and derives turn, ep, castling and counters, correcting a wrong starting colour.
-        const from = trapdoor_follow_from(setup_fen, res.trapdoor);
-        let fen = follow_infer_ply(from, placement);
-        if (!fen) {
-            fen = follow_infer_ply(from, placement, (after) => follow_misread(prev[0], after, placement));
-            if (fen) {
-                snap_misread = {read: placement, held: fen.split(' ')[0]};
-                placement = snap_misread.held;
-            }
-        }
-        if (fen) {
-            // the counter on the screen knows the move number better than the count from a guessed start
-            if (res.trapdoor?.movesLeft != null) {
-                const f = fen.split(' '), mover = f[1] === 'w' ? 'b' : 'w';
-                fen = [...f.slice(0, 5), trapdoor_read_fen(placement, {...res.trapdoor, mover}).split(' ')[5]].join(' ');
-            }
-            snap_unexplained = 0;
-        } else {
-            // Nothing legal explains the read: usually a mid-animation frame, but a jump of several plies
-            // would never be explained and following would stop dead. After a short run take it as read.
-            if (++snap_unexplained < SNAP_RESEED_AFTER) return;
-            snap_unexplained = 0;
-            fen = config.variant === 'trapdoor' ? trapdoor_read_fen(placement, res.trapdoor, setup_fen)
-                : `${placement} ${prev[1] || 'w'} - - 0 1`;
-            if (!is_legal_position(fen)) fen = flip_fen_turn(fen);
-            console.warn('Mephisto: could not explain the board as one move -- re-seeding from what is on screen');
-            setup_fen_msg(i18n('panel.fen.reseeded', 'Re-seeded · check the side to move'));
-        }
-        if (!is_legal_position(fen)) return;
-        setup_fen = fen;
-        stash_setup_state();
-        panel_line_reset(fen);   // the line starts here: a stale base left the forward key dead
-        const input = PANEL_ROOT.getElementById('setup_fen_input');
-        if (input) input.value = fen;
-        last_eval.fen = '';
-        try { turn = fen.split(' ')[1] || 'w'; board.position(fen); update_turn_badge(fen); } catch (e) { /* */ }
-        on_new_pos(fen, fen, '');
+        const next = snap_next(placement, res.trapdoor, prev);
+        if (next && is_legal_position(next.fen)) snap_adopt(next.fen, next.before);
     } catch (e) {
         // tab gone or recogniser down: stop rather than spin, after a short run (one may be a worker restart)
         if (++snap_fails < SNAP_FAILS_TO_STOP) return console.warn('Mephisto: screen read threw, trying again:', e);
@@ -4694,13 +4835,15 @@ async function snap_position(crop) {
         placement = rotate_fen_180(`${placement} w - - 0 1`).split(' ')[0];
         auto_flipped = true;
     }
-    const fen = variant === 'trapdoor' ? trapdoor_read_fen(placement, res.trapdoor) : `${placement} w - - 0 1`;
+    const fen = variant === 'trapdoor' ? trapdoor_read_fen(placement, res.trapdoor, '', auto_flipped) : `${placement} w - - 0 1`;
     if (!is_legal_position(fen)) {
         setup_fen_msg(i18n('panel.fen.illegal_read', 'Read a position that is not legal - try dragging a box around the board'));
         request_drag_select();
         return;
     }
     setup_fen = fen;
+    snap_own = fen;
+    snap_line_clear();
     snap_crop = res.box || crop || null; // WHERE it was read from
     stash_setup_state();
     update_snap_follow_button();

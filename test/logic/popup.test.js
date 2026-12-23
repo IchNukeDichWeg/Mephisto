@@ -5133,6 +5133,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
                 panel_line_reset = () => {}, abandon_search = () => {}, on_new_pos = () => {}, is_legal_position = () => true,
                 resolve_click_tab = async () => 1, err_line = (k) => k, err_code_line = () => '', download_progress_text = () => '',
                 render_unsure = (low) => { chips = low; };
+            function snap_line_clear() {}
             ` + fn('rotate_fen_180') + fn('rotate_square_180') + fn('snap_position'), c);
         const image = vm.runInContext(`rotate_fen_180(${JSON.stringify(real + ' w - - 0 1')}).split(' ')[0]`, c);
         c.chrome = {runtime: {onMessage: {addListener() {}, removeListener() {}},
@@ -5720,7 +5721,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
             var resolve_click_tab = async () => 1, follow_infer_ply = () => null, trapdoor_follow_from = (f) => f, is_legal_position = () => true, flip_fen_turn = (f) => f,
                 rotate_fen_180 = (f) => f, stash_setup_state = () => {}, panel_line_reset = () => {}, update_turn_badge = () => {}, update_snap_follow_button = () => {},
                 on_new_pos = (f) => { shown.push(f); }, setup_fen_msg = (m) => { msg = m; }, err_line = (x) => x;`
-            + ['snap_follow_gen', 'snap_following', 'snap_follow_stop', 'snap_follow_start'].map(fn).join('\n') + '\n' + psrc.slice(a, b), c);
+            + ['fen_cells', 'cells_placement', 'follow_infer_two', 'ply_before', 'follow_explain', 'snap_follow_gen', 'snap_following', 'snap_follow_stop', 'snap_follow_start'].map(fn).join('\n') + '\n' + psrc.slice(a, b), c);
     } catch (e) { err = e.message; }
     const run = async (code) => { if (err) return err; try { return await vm.runInContext(code, c); } catch (e) { return 'threw: ' + e.message; } };
     const arm = `setup_fen = ${JSON.stringify(held)}; snap_crop = {x: 1}; snap_follow_timer = 7; shown = []; msg = ''; snap_unexplained = 3;`;
@@ -7327,6 +7328,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
                 request_clear_hint = () => {}, push_config = () => {}, request_fen = () => {};
             var chrome = {runtime: {onMessage: {addListener() {}, removeListener() {}},
                 sendMessage: () => new Promise(r => reads.push(r))}};
+            function snap_line_clear() {}
             ` + fn('snap_position') + fn('clear_setup_fen') + susp + '\n' + recheck, c);
         return c;
     };
@@ -11648,6 +11650,7 @@ const G1 = (() => {
     try {
         vm.runInContext(`var snap_crop = {x: 1}, snap_unexplained = 0, SNAP_QUOTA_MS = 500, reads = [], release = [];
             function update_snap_follow_button() {} function setup_fen_msg() {}
+            function snap_line_clear() {}
             function snap_follow_tick() { reads.push(1); return new Promise((r) => release.push(r)); }
             ${['snap_follow_timer', 'snap_follow_gen', 'snap_following', 'snap_follow_stop', 'snap_follow_start'].map(n => declSrc(psrc, n)).join('\n')}`, c);
     } catch (e) { err = e.message; }
@@ -14730,7 +14733,8 @@ const G1 = (() => {
         const mk = () => {
             const c = make(['=panel_line', '=panel_line_base', '=panel_line_idx', 'panel_line_reset', 'panel_line_push', 'panel_line_goto', 'pv_walk_back', 'pv_walk_forward',
                 'pv_moves', 'flip_fen_turn', '=setup_carry', 'stash_setup_state', '=snap_last_error', '=snap_unexplained', '=SNAP_RESEED_AFTER', '=snap_fails',
-                '=SNAP_FAILS_TO_STOP', '=snap_misread', 'snap_follow_tick', 'follow_misread', 'trapdoor_follow_from', 'follow_infer_ply', 'apply_castling_rights'], `
+                '=SNAP_FAILS_TO_STOP', '=snap_misread', '=snap_line', '=snap_before', '=snap_seen', '=snap_own', '=SNAP_PREMOVE_MAX', '=snap_premove_ticks', '=snap_either', '=snap_odd', '=snap_odd_ticks', '=snap_recount', 'snap_odd_clear', 'snap_line_clear', '=ply_before', 'snap_odd_mended', 'snap_odd_note', 'trapdoor_renumbered', 'trapdoor_recount',
+                'snap_next', 'snap_adopt', 'snap_follow_tick', '=fen_cells', '=cells_placement', 'follow_infer_two', 'follow_explain', 'follow_misread', 'trapdoor_follow_from', 'follow_infer_ply', 'apply_castling_rights'], `
                 var config = {variant: 'chess'}, setup_fen = null, snap_crop = null, setup_view = null, snap_flipped = false, turn = 'w', prev_ply_count = 0, turn_override = null;
                 var last_eval = {fen: '', lines: []}, PV = '', read = '', snap_follow_busy = false, snap_follow_timer = 7, explorer_out_of_book, explorer_data, explorer_empty_streak;
                 var PANEL_ROOT = {getElementById: () => null}, board = {position() {}}, document = {hidden: false};

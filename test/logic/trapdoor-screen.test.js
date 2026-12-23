@@ -213,13 +213,16 @@ const reader = (() => {
 {
     const src = panelSource(), fn = (...names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
     const c = vm.createContext({console: {log: console.log, warn() {}}, Chess, i18n: (k, d) => d, config: {variant: 'trapdoor'}});
-    vm.runInContext(fn('trapdoor_read_fen', 'trapdoor_least_move', 'trapdoor_follow_from', 'flip_fen_turn', 'apply_castling_rights', 'follow_infer_ply', 'is_legal_position', 'rotate_fen_180'), c);
+    vm.runInContext(fn('trapdoor_read_fen', 'trapdoor_least_move', 'trapdoor_follow_from', 'flip_fen_turn', 'apply_castling_rights', 'follow_infer_ply', 'fen_cells', 'cells_placement', 'follow_infer_two', 'ply_before', 'follow_explain', 'is_legal_position', 'rotate_fen_180'), c);
     const short = (fen) => { const f = fen.split(' '); return [f[0], f[1], f[2], f[5]].join(' '); };
     // the read of every ply: what the picture says of it
     const says = (i) => { const p = at(i); return {dropped: p.gone, movesLeft: p.count, mover: i ? (i % 2 ? 'w' : 'b') : null}; };
     const wrong = plies.map((_, i) => i).filter(i => { const want = at(i).fen.split(' '), got = c.trapdoor_read_fen(at(i).placement, says(i)).split(' ');
         return got[0] !== want[0] || got[1] !== want[1] || (at(i).gone ? got[5] !== '13' : got[5] !== want[5]); });
     eq('screen: the panel gives every read its side to move and its move number', wrong, []);
+    const fromBlack = (i) => ({...says(i), movesLeft: at(i).gone ? null : i === 23 ? 0 : 12 - (i >> 1)});
+    eq('...also with Black at the bottom, where the box counts one later on Black\'s turn', plies.map((_, i) => i).filter(i => { const want = at(i).fen.split(' '), got = c.trapdoor_read_fen(at(i).placement, fromBlack(i), '', true).split(' ');
+        return got[1] !== want[1] || (at(i).gone ? got[5] !== '13' : got[5] !== want[5]); }), []);
     eq('...castling is possible before the drop with king and rook at home, never after it', [short(c.trapdoor_read_fen(at(0).placement, says(0))), short(c.trapdoor_read_fen(at(9).placement, says(9))).split(' ')[2], c.trapdoor_read_fen(at(25).placement, says(25)).split(' ')[2]],
        [short(at(0).fen), 'KQ', '-']);
     const blind = c.trapdoor_read_fen(at(9).placement, {dropped: false, movesLeft: null, mover: 'w'});
@@ -235,7 +238,7 @@ const reader = (() => {
         var resolve_click_tab = async () => 1, stash_setup_state = () => {}, panel_line_reset = () => {}, update_turn_badge = () => {}, on_new_pos = (f) => { shown.push(f); },
             setup_fen_msg = (m) => { msg = m; }, err_line = (x) => x, snap_follow_stop = () => {};\n` + src.slice(a, b), c);
     const follow = async (from, seen, to, held) => {
-        c.setup_fen = held || at(from).fen; c.msg = ''; vm.runInContext('snap_misread = null; snap_unexplained = 0', c);
+        c.setup_fen = held || at(from).fen; c.msg = ''; vm.runInContext('snap_misread = null; snap_unexplained = snap_recount = snap_premove_ticks = 0; snap_line_clear()', c);
         const out = [];
         for (let i = from + 1; i <= to; i++) { c.answer = {placement: at(i).placement, trapdoor: seen(i)}; await c.snap_follow_tick(); out.push(c.setup_fen); }
         return out;
@@ -247,9 +250,14 @@ const reader = (() => {
         eq('...from a number that is too low, when the screen shows no box', same(await follow(16, noBox, 28, renumber(at(16).fen, 5)), 16, false), []);
         eq('...and from one that is too high', same(await follow(16, noBox, 28, renumber(at(16).fen, 11)), 16, false), []);
         eq('...a box that can be read puts a wrong number right', (await follow(16, says, 17, renumber(at(16).fen, 3)))[0].split(' ')[5], '9');
+        c.snap_flipped = true;
+        const back = []; c.setup_fen = renumber(at(16).fen, 3);
+        for (let i = 17; i <= 24; i++) { c.answer = {placement: turned(at(i).placement), trapdoor: fromBlack(i)}; await c.snap_follow_tick(); back.push(c.setup_fen); }
+        c.snap_flipped = false;
+        eq('...and from the side of Black', same(back, 16), []);
         // a pawn on a lit square read as a bishop
         const swap = (placement, sq, man) => { const l = cells(placement); l[sq] = man; return packed(l); }, d4 = 35, P28 = at(28).placement;
-        const mis = async (held, reads, trap) => { c.setup_fen = held; c.msg = ''; vm.runInContext('snap_misread = null; snap_unexplained = 0', c); const out = [];
+        const mis = async (held, reads, trap) => { c.setup_fen = held; c.msg = ''; vm.runInContext('snap_misread = null; snap_unexplained = snap_recount = snap_premove_ticks = 0; snap_line_clear()', c); const out = [];
             for (const p of reads) { c.answer = {placement: p, trapdoor: trap}; await c.snap_follow_tick(); out.push(c.setup_fen); } return out; };
         const got = await mis(at(27).fen, Array(6).fill(swap(P28, d4, 'b')).concat(P28), says(28));
         eq('screen: the man that moved, read as another kind, is what the legal move says, for as long as it stays that way', [got, c.msg], [Array(7).fill(at(28).fen), '']);
@@ -257,6 +265,63 @@ const reader = (() => {
         // the held position is the wrong one: b7 was read as a rook at first. Its next right read must win
         const b7 = 9, bad = at(27).fen.replace(at(27).placement, swap(at(27).placement, b7, 'n'));
         eq('...a mistake in the held position is not defended: the board on the screen is taken after four reads', (await mis(bad, Array(4).fill(P28), says(28))).map(f => f.split(' ')[0]), [...Array(3).fill(bad.split(' ')[0]), P28]);
+        // what a real video showed: a premove, a box that counts late, the pointer on a man, a man still sliding
+        const tick = async (placement, trap = null) => { c.answer = {placement, trapdoor: trap}; await c.snap_follow_tick(); const f = c.setup_fen.split(' '); return [f[0], f[1], +f[5]].join(' '); };
+        const fresh = (fen) => { c.setup_fen = fen; c.msg = ''; vm.runInContext('snap_misread = null; snap_unexplained = snap_recount = snap_premove_ticks = 0; snap_line_clear(); snap_own = setup_fen', c); };
+        const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR', E4 = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR', E5 = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR';
+        const D5 = 'rnbqkbnr/ppp2ppp/8/3pp3/4P3/8/PPPP1PPP/RNBQKBNR', NF3 = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R', BOTH = 'rnbqkbnr/ppp2ppp/8/3pp3/4P3/5N2/PPPP1PPP/RNBQKB1R';
+        for (const variant of ['trapdoor', 'chess']) {
+            c.config.variant = variant; fresh(START + ' w KQkq - 0 1');
+            await tick(E4); await tick(E5);
+            const waits = []; for (let i = 0; i < 6; i++) waits.push(await tick(D5));
+            eq(`screen: a premove on the board (${variant}) is not a move that was played`, [...new Set(waits)], [E5 + ' w 2']);
+            eq('...and when it goes out together with the answer, both plies are taken', await tick(BOTH), BOTH + ' w 3');
+            fresh(START + ' w KQkq - 0 1'); await tick(E4); await tick(E5); await tick(NF3);
+            eq('...a move that is taken back is taken back here too', [await tick(E5), await tick(NF3)], [E5 + ' w 2', NF3 + ' b 2']);
+            const back3 = []; for (const x of [E4, START, E5, NF3]) back3.push(await tick(x));
+            eq('...stepping back through the game and on again keeps the line', back3, [E4 + ' b 1', START + ' w 1', E5 + ' w 2', NF3 + ' b 2']);
+            // Bc4 read while the bishop passes e2
+            const slide = NF3.replace('PPPP1PPP/RNBQKB1R', 'PPPPBPPP/RNBQK2R'), there = slide.replace('4P3', '2B1P3').replace('PPPPBPPP', 'PPPP1PPP'), NC6 = BOTH.replace('rnbqkbnr/ppp2ppp/8/3pp3', 'r1bqkbnr/pppp1ppp/2n5/4p3');
+            await tick(NC6); const NC = (p) => p.replace('rnbqkbnr/pppp1ppp/8', 'r1bqkbnr/pppp1ppp/2n5');
+            eq('...a man read on its way is put where it ends up, with the same side to move', [await tick(NC(slide)), await tick(NC(there))], [NC(slide) + ' b 3', NC(there) + ' b 3']);
+            // held with the wrong side to move, and Black's queen read on her way: the side comes right with that move
+            const Q = 'rnbqkbnr/ppp1pppp/8/3p4/4P3/5N2/PPPP1PPP/RNBQKB1R'; fresh(Q + ' w KQkq - 0 2');
+            eq('...also when the side to move was guessed wrong', [await tick(Q.replace('rnbqkbnr/ppp1pppp', 'rnb1kbnr/pppqpppp')), await tick(Q.replace('rnbqkbnr/ppp1pppp/8', 'rnb1kbnr/ppp1pppp/3q4'))], ['rnb1kbnr/pppqpppp/8/3p4/4P3/5N2/PPPP1PPP/RNBQKB1R w 3', 'rnb1kbnr/ppp1pppp/3q4/3p4/4P3/5N2/PPPP1PPP/RNBQKB1R w 3']);
+            // a jump that looks like a premove, and stays: Black's knight is out, and nothing else changed
+            fresh(START + ' w KQkq - 0 1'); await tick(E4); await tick(E5); const jump = E5.replace('rnbqkbnr/pppp1ppp/8', 'r1bqkbnr/pppp1ppp/2n5'), long = [];
+            for (let i = 0; i < 40; i++) long.push((await tick(jump)).split(' ')[0]);
+            eq('...what looks like a premove is taken after 20 seconds', [long[38], long[39]], [E5, jump]);
+            // White's d4 is shown for longer than that, then Nc6 comes and it goes out: every later move is seen as it is played
+            fresh(START + ' w KQkq - 0 1'); await tick(E4); await tick(E5); await tick(NF3);
+            const D4 = 'rnbqkbnr/pppp1ppp/8/4p3/3PP3/5N2/PPP2PPP/RNBQKB1R', afterwards = [];
+            for (let i = 0; i < 45; i++) await tick(D4);
+            const game = ['r1bqkbnr/pppp1ppp/2n5/4p3/3PP3/5N2/PPP2PPP/RNBQKB1R', 'r1bqkbnr/pppp1ppp/2n5/8/3pP3/5N2/PPP2PPP/RNBQKB1R', 'r1bqkbnr/pppp1ppp/2n5/8/3NP3/8/PPP2PPP/RNBQKB1R', 'r1bqkb1r/pppp1ppp/2n2n2/8/3NP3/8/PPP2PPP/RNBQKB1R'];
+            for (const x of game) afterwards.push(await tick(x));
+            eq('...and a premove that lasted longer does not leave the wrong side to move', afterwards.map(f => f.split(' ').slice(0, 2).join(' ')).slice(1), [game[1] + ' w', game[2] + ' b', game[3] + ' w']);
+            // the pointer rests on b8: the knight reads white, then as nothing; the game goes on under it
+            fresh(START + ' w KQkq - 0 1'); await tick(E4); await tick(E5); c.msg = '';
+            const odd = (p, man) => swap(p, 1, man), under = []; for (let i = 0; i < 12; i++) under.push(await tick(odd(E5, 'N')));
+            eq('...a man that changes where it stands is no move', [[...new Set(under)], await tick(odd(NF3, 'N')), c.msg], [[E5 + ' w 2'], NF3 + ' b 2', '']);
+            fresh(START + ' w KQkq - 0 1'); await tick(E4);
+            const lifted = []; for (let i = 0; i < 19; i++) lifted.push(await tick(odd(E4, '.')));
+            eq('...nor one that is lifted, and its move is still seen', [[...new Set(lifted)], await tick(E4.replace('rnbqkbnr/pppppppp/8', 'r1bqkbnr/pppppppp/2n5'))], [[E4 + ' b 1'], E4.replace('rnbqkbnr/pppppppp/8', 'r1bqkbnr/pppppppp/2n5') + ' w 2']);
+            fresh(START + ' w KQkq - 0 1'); await tick(E4);
+            for (let i = 0; i < 20; i++) lifted.push(await tick(odd(E4, 'b')));
+            eq('...but a screen that keeps saying so is believed in the end', lifted.slice(-2).map(f => f.split(' ')[0]), [E4, odd(E4, 'b')]);
+        }
+        c.config.variant = 'trapdoor'; fresh(START + ' w KQkq - 0 1');
+        const count = (movesLeft, mover) => ({dropped: false, movesLeft, mover});
+        eq('screen: a box that counts late does not hold the number back', [await tick(E4, count(12, 'w')), await tick(E5, count(12, 'b')), await tick(E5, count(11, 'b'))], [E4 + ' b 1', E5 + ' w 2', E5 + ' w 2']);
+        fresh(START + ' w KQkq - 0 1'); await tick(E4, count(12, 'w')); await tick(E5, count(12, null));
+        eq('...also when the player holds the man over its square for seconds', [await tick(E5, count(12, null)), await tick(E5, count(12, null)), await tick(E5, count(12, null)), await tick(E5, count(12, null))].pop(), E5 + ' w 2');
+        fresh(E5 + ' w KQkq - 0 6');
+        eq('...a wrong number is put right while the board stands still, after three reads', [await tick(E5, count(11, 'b')), await tick(E5, count(11, 'b')), await tick(E5, count(11, 'b'))], [E5 + ' w 6', E5 + ' w 6', E5 + ' w 2']);
+        fresh(E5 + ' b KQkq - 0 2');
+        eq('...and so is a guessed side to move', [await tick(E5, count(11, 'b')), await tick(E5, count(11, 'b')), await tick(E5, count(11, 'b'))], [E5 + ' b 2', E5 + ' b 2', E5 + ' w 2']);
+        fresh(E5 + ' w KQkq - 0 2'); c.setup_fen = E5 + ' b KQkq - 0 2';
+        eq('...but not what the user set by hand', [await tick(E5, count(11, 'b')), await tick(E5, count(11, 'b')), await tick(E5, count(11, 'b')), await tick(E5, count(11, 'b'))].pop(), E5 + ' b 2');
+        fresh(START + ' w KQkq - 0 1'); await tick(E4);
+        eq('...nor one that a move showed', [await tick(E4, count(null, 'b')), await tick(E4, count(null, 'b')), await tick(E4, count(null, 'b')), await tick(E4, count(null, 'b'))].pop(), E4 + ' b 1');
         // something lies over the board after the drop: no board was measured, so nothing is believed
         eq('...after the drop, a read without a measured board changes nothing', (await mis(at(27).fen, Array(5).fill('8/8/3k4/8/8/3K4/8/8'), null)).every(f => f === at(27).fen), true);
         eq("...and Black's 12th move, still in the box, keeps its number", c.trapdoor_follow_from(at(23).fen, {dropped: false, movesLeft: 0}).split(' ')[5], '12');
@@ -287,13 +352,15 @@ const reader = (() => {
         explorer_out_of_book, explorer_data, explorer_empty_streak, turn, setup_view, snap_flipped, PANEL_BOOTED = true, snap_gen = 0, ENGINE_CLIENT = 'x', PANEL_ROOT = {getElementById: () => null},
         board = {orientation(v) { views.push(v); }}, setup_fen_msg = () => {}, request_drag_select = () => {}, stash_setup_state = () => {}, update_snap_follow_button = () => {}, panel_line_reset = () => {},
         abandon_search = () => {}, on_new_pos = () => {}, resolve_click_tab = async () => 1, err_line = (k) => k, err_code_line = () => '', download_progress_text = () => '', render_unsure = () => {};
+        var cleared = 0; function snap_line_clear() { cleared++; }
         ` + ['rotate_fen_180', 'rotate_square_180', 'is_legal_position', 'trapdoor_least_move', 'trapdoor_read_fen', 'snap_position'].map(n => declSrc(src, n)).join('\n'), c);
     const asked = [], press = async (answer) => { c.chrome = {runtime: {onMessage: {addListener() {}, removeListener() {}}, sendMessage: async (m) => { asked.push(m.captureAndRecognize.variant); return {low: [], unresolved: [], ...answer}; }}};
         await vm.runInContext('snap_position({x: 0, y: 0, w: 8, h: 8})', c); return [c.setup_fen.split(' ').slice(0, 2).join(' '), c.setup_fen.split(' ')[5], c.turn, c.setup_view, c.snap_flipped, views.at(-1)]; };
     const p = at(11), q = at(26);
     eq('screen: the camera button holds the read with its side and number, and the board stays as it was seen', await press({placement: p.placement, upsideDown: false, trapdoor: {dropped: false, movesLeft: 6, mover: 'w'}}),
        [p.fen.split(' ').slice(0, 2).join(' '), '6', 'b', 'white', false, 'white']);
-    eq('...from the side of Black', await press({placement: turned(p.placement), upsideDown: true, trapdoor: {dropped: false, movesLeft: 6, mover: 'w'}}), [p.fen.split(' ').slice(0, 2).join(' '), '6', 'b', 'black', true, 'black']);
+    eq('...from the side of Black', await press({placement: turned(p.placement), upsideDown: true, trapdoor: {dropped: false, movesLeft: 7, mover: 'w'}}), [p.fen.split(' ').slice(0, 2).join(' '), '6', 'b', 'black', true, 'black']);
     eq('...and when the pawns cannot say, the side of the read before is kept', await press({placement: turned(q.placement), upsideDown: null, trapdoor: {dropped: true, movesLeft: null, mover: 'b'}}), [q.fen.split(' ').slice(0, 2).join(' '), '13', 'w', 'black', true, 'black']);
     eq('...the reader is told the variant', asked, Array(3).fill('trapdoor'));
+    eq('...and each read starts a new line, for following', [c.cleared, c.snap_own === c.setup_fen], [3, true]);
 })().catch(e => { fails++; console.log('FAIL screen: the camera button threw: ' + (e && e.stack || e)); });
