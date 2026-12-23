@@ -867,7 +867,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         + fn('async function snap_position(', '\n    // The recogniser reports placement only') + '\n}\n';
     const sent = async (inPage) => {
         const wrap = {style: {opacity: '1'}}, out = [];
-        const pc = vm.createContext({console, Promise, Date, Math, String, setImmediate, ENGINE_CLIENT: '7', PANEL_BOOTED: true, snap_gen: 0,
+        const pc = vm.createContext({config: {variant: 'chess'}, console, Promise, Date, Math, String, setImmediate, ENGINE_CLIENT: '7', PANEL_BOOTED: true, snap_gen: 0,
             PANEL_ROOT: {getElementById: (id) => id === 'mephisto-overlay' ? (inPage ? wrap : null) : id === 'setup-fen-row' ? {style: {}} : null},
             requestAnimationFrame: (f) => setImmediate(f), setup_fen_msg() {}, err_line: (x) => x, err_code_line: () => null,
             request_drag_select() {}, resolve_click_tab: async () => 7,

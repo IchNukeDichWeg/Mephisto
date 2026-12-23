@@ -226,6 +226,8 @@
   "panel.fen.panel_board": "Panel tahtasında oynanıyor - sayfayı yeniden izlemek için «Yeniden algıla»",
   "panel.fen.stopped_following": "İzleme durduruldu",
   "panel.fen.reseeded": "Yeniden ayarlandı · sıranın kimde olduğunu kontrol et",
+  "panel.trap_fewer": "Halka düşene kadar bir hamle eksik",
+  "panel.trap_more": "Halka düşene kadar bir hamle fazla",
   "panel.fen.follow_failed": "İzleme durduruldu (yakalama başarısız)",
   "panel.fen.reading": "Tahta ekrandan okunuyor…",
   "panel.fen.illegal_read": "Okunan konum kurallara uygun değil - tahtanın çevresine bir kutu çizmeyi dene",

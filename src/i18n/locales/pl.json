@@ -226,6 +226,8 @@
   "panel.fen.panel_board": "Gra na szachownicy panelu - „Wykryj ponownie”, aby znów śledzić stronę",
   "panel.fen.stopped_following": "Śledzenie zatrzymane",
   "panel.fen.reseeded": "Ustawiono na nowo · sprawdź, kto jest przy ruchu",
+  "panel.trap_fewer": "Jeden ruch mniej do opadnięcia pierścienia",
+  "panel.trap_more": "Jeden ruch więcej do opadnięcia pierścienia",
   "panel.fen.follow_failed": "Śledzenie zatrzymane (przechwytywanie nie powiodło się)",
   "panel.fen.reading": "Odczytywanie szachownicy z ekranu…",
   "panel.fen.illegal_read": "Odczytana pozycja jest nieprawidłowa - spróbuj zaznaczyć ramkę wokół szachownicy",

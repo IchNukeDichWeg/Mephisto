@@ -3834,7 +3834,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         + fn('function download_progress_text(', '\n}\n') + '\n}\n'
         + fn('async function snap_position(', '\n    // The recogniser reports placement only') + '\n}\n';
     const wrap = {style: {opacity: '0.9'}}, msgs = [], listeners = new Set(), seen = {};
-    const c = vm.createContext({console, Promise, Date, Math, String, setImmediate, ENGINE_CLIENT: '7', PANEL_BOOTED: true, snap_gen: 0,
+    const c = vm.createContext({config: {variant: 'chess'}, console, Promise, Date, Math, String, setImmediate, ENGINE_CLIENT: '7', PANEL_BOOTED: true, snap_gen: 0,
         PANEL_ROOT: {getElementById: (id) => id === 'mephisto-overlay' ? wrap : id === 'setup-fen-row' ? {style: {}} : null},
         requestAnimationFrame: (f) => setImmediate(f),
         setup_fen_msg: (t) => msgs.push(t), i18n: (k, d, v) => d.replace(/\{(\w+)\}/g, (_, x) => v[x]), fmt_num: (x, d) => x.toFixed(d),
@@ -4821,7 +4821,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         + fn('async function snap_position(', '\n    // The recogniser reports placement only') + '\n}\n';
     const read = async (inPage) => {
         const wrap = {style: {opacity: '1'}}, sent = [];
-        const c = vm.createContext({console, Promise, Date, Math, String, setImmediate, ENGINE_CLIENT: 'toolbar', PANEL_BOOTED: true, snap_gen: 0,
+        const c = vm.createContext({config: {variant: 'chess'}, console, Promise, Date, Math, String, setImmediate, ENGINE_CLIENT: 'toolbar', PANEL_BOOTED: true, snap_gen: 0,
             PANEL_ROOT: {getElementById: (id) => id === 'mephisto-overlay' ? (inPage ? wrap : null) : id === 'setup-fen-row' ? {style: {}} : null},
             requestAnimationFrame: (f) => setImmediate(f), setup_fen_msg() {}, err_line: (code) => code, err_code_line: () => null,
             request_drag_select() {}, resolve_click_tab: async () => 7,
@@ -5119,7 +5119,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const psrc = panelSource();
     const fn = (name) => { try { return declSrc(psrc, name) + '\n'; } catch (e) { return ''; } };
-    const c = vm.createContext({console, Promise, String, Number, Math, Date}); c.self = c;
+    const c = vm.createContext({config: {variant: 'chess'}, console, Promise, String, Number, Math, Date}); c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
     // 1.e4 e5 2.Nf3 imaged from Black's side: in the image the white knight on f3 sits at c6
     const real = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R';
@@ -5710,14 +5710,14 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const a = psrc.indexOf('let snap_last_error = null;'), b = psrc.indexOf('\n}\n', psrc.indexOf('async function snap_follow_tick()')) + 3;
     const screen = 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R';
     const held = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2';
-    const c = vm.createContext({console: {log: console.log, warn() {}}, i18n: (k, d) => d, setTimeout: () => 99, clearTimeout: () => {}});
+    const c = vm.createContext({config: {variant: 'chess'}, console: {log: console.log, warn() {}}, i18n: (k, d) => d, setTimeout: () => 99, clearTimeout: () => {}});
     let err = null;
     try {
         vm.runInContext(`var setup_fen = null, snap_crop = null, snap_follow_timer = null, snap_follow_busy = false, snap_flipped = false, turn = 'w',
                 last_eval = {fen: ''}, shown = [], msg = '', during = () => {};
             var document = {hidden: false}, PANEL_ROOT = {getElementById: () => null}, board = {position() {}};
             var chrome = {runtime: {sendMessage: async () => { during(); return {placement: ${JSON.stringify(screen)}}; }}};
-            var resolve_click_tab = async () => 1, follow_infer_ply = () => null, is_legal_position = () => true, flip_fen_turn = (f) => f,
+            var resolve_click_tab = async () => 1, follow_infer_ply = () => null, trapdoor_follow_from = (f) => f, is_legal_position = () => true, flip_fen_turn = (f) => f,
                 rotate_fen_180 = (f) => f, stash_setup_state = () => {}, panel_line_reset = () => {}, update_turn_badge = () => {}, update_snap_follow_button = () => {},
                 on_new_pos = (f) => { shown.push(f); }, setup_fen_msg = (m) => { msg = m; }, err_line = (x) => x;`
             + ['snap_follow_gen', 'snap_following', 'snap_follow_stop', 'snap_follow_start'].map(fn).join('\n') + '\n' + psrc.slice(a, b), c);
@@ -7309,7 +7309,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const P1 = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR', P2 = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR';
     const make = () => {
         const reads = [], stash = [], pos = [];
-        const c = vm.createContext({console: {log() {}, warn() {}}, Promise, String, Math, Date, clearInterval() {}, clearTimeout() {}});
+        const c = vm.createContext({config: {variant: 'chess'}, console: {log() {}, warn() {}}, Promise, String, Math, Date, clearInterval() {}, clearTimeout() {}});
         c.self = c; c.reads = reads; c.stash = stash; c.pos = pos;
         const susp = sl('    suspend: () => {', '    // King-switch tap').replace(/^    suspend: /, 'var suspend = ').replace(/},\s*$/, '};');
         const recheck = fn('redetect_position') + 'var recheck = redetect_position;';
@@ -14730,7 +14730,7 @@ const G1 = (() => {
         const mk = () => {
             const c = make(['=panel_line', '=panel_line_base', '=panel_line_idx', 'panel_line_reset', 'panel_line_push', 'panel_line_goto', 'pv_walk_back', 'pv_walk_forward',
                 'pv_moves', 'flip_fen_turn', '=setup_carry', 'stash_setup_state', '=snap_last_error', '=snap_unexplained', '=SNAP_RESEED_AFTER', '=snap_fails',
-                '=SNAP_FAILS_TO_STOP', 'snap_follow_tick', 'follow_infer_ply', 'apply_castling_rights'], `
+                '=SNAP_FAILS_TO_STOP', 'snap_follow_tick', 'trapdoor_follow_from', 'follow_infer_ply', 'apply_castling_rights'], `
                 var config = {variant: 'chess'}, setup_fen = null, snap_crop = null, setup_view = null, snap_flipped = false, turn = 'w', prev_ply_count = 0, turn_override = null;
                 var last_eval = {fen: '', lines: []}, PV = '', read = '', snap_follow_busy = false, snap_follow_timer = 7, explorer_out_of_book, explorer_data, explorer_empty_streak;
                 var PANEL_ROOT = {getElementById: () => null}, board = {position() {}}, document = {hidden: false};

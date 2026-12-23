@@ -226,6 +226,8 @@
   "panel.fen.panel_board": "正在面板棋盘上下棋 - 点「重新识别」可再次跟随页面",
   "panel.fen.stopped_following": "已停止跟随",
   "panel.fen.reseeded": "已重新设定 · 请确认该谁走子",
+  "panel.trap_fewer": "距外圈掉落减少一步",
+  "panel.trap_more": "距外圈掉落增加一步",
   "panel.fen.follow_failed": "已停止跟随（截屏失败）",
   "panel.fen.reading": "正在从屏幕读取棋盘…",
   "panel.fen.illegal_read": "读到的局面不合规则 - 试着框选棋盘范围",

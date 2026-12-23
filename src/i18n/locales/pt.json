@@ -226,6 +226,8 @@
   "panel.fen.panel_board": "A jogar no tabuleiro do painel - «Detetar de novo» para voltar a seguir a página",
   "panel.fen.stopped_following": "Seguimento parado",
   "panel.fen.reseeded": "Reiniciado · verifica de quem é a vez",
+  "panel.trap_fewer": "Um lance a menos até o anel cair",
+  "panel.trap_more": "Um lance a mais até o anel cair",
   "panel.fen.follow_failed": "Seguimento parado (a captura falhou)",
   "panel.fen.reading": "A ler o tabuleiro do ecrã…",
   "panel.fen.illegal_read": "A posição lida não é legal - tenta desenhar uma caixa à volta do tabuleiro",

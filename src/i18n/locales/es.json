@@ -226,6 +226,8 @@
   "panel.fen.panel_board": "Jugando en el tablero del panel - «Volver a detectar» para seguir la página",
   "panel.fen.stopped_following": "Seguimiento detenido",
   "panel.fen.reseeded": "Reiniciado · comprueba a quién le toca",
+  "panel.trap_fewer": "Una jugada menos hasta que caiga el anillo",
+  "panel.trap_more": "Una jugada más hasta que caiga el anillo",
   "panel.fen.follow_failed": "Seguimiento detenido (falló la captura)",
   "panel.fen.reading": "Leyendo el tablero de la pantalla…",
   "panel.fen.illegal_read": "La posición leída no es legal - prueba a dibujar un recuadro alrededor del tablero",

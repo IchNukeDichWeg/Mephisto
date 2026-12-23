@@ -226,6 +226,8 @@
   "panel.fen.panel_board": "Jeu sur l'échiquier du panneau - « Redétecter » pour suivre à nouveau la page",
   "panel.fen.stopped_following": "Suivi arrêté",
   "panel.fen.reseeded": "Réamorcé · vérifiez le trait",
+  "panel.trap_fewer": "Un coup de moins avant la chute de l'anneau",
+  "panel.trap_more": "Un coup de plus avant la chute de l'anneau",
   "panel.fen.follow_failed": "Suivi arrêté (échec de la capture)",
   "panel.fen.reading": "Lecture de l'échiquier à l'écran…",
   "panel.fen.illegal_read": "La position lue n'est pas légale - essayez de tracer un cadre autour de l'échiquier",

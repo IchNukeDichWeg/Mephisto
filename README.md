@@ -670,6 +670,12 @@ there. Its board tints the ring and counts down, and Help Mode, Autoplay and the
 On chess.com's analysis board it follows the move you step to. In a sideline it reads the position off the pieces, so it
 does not see an en passant there. The [fair play](#fair-play---read-this-first) rules apply here too.
 
+**On any other site**, a video for example, set the panel's variant to **Trap Door** and press the camera button. It reads
+the 8x8 board and also the 6x6 board after the drop, and **Follow screen** goes on through the drop. If chess.com's
+"moves left" box is in the picture, the move number comes from it. If not, the number is a guess: set it with the
+**−** and **+** buttons under the board. The side to move comes from the highlighted last move, so check it when the
+board shows none. This was tested with chess.com's own Trap Door board only.
+
 **Multiple lines** work here too, in the panel and on the Analysis page, if the engine lists the `MultiPV` option. An
 engine without it shows one line.
 

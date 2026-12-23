@@ -4344,6 +4344,43 @@ function snap_follow_toggle() {
     else snap_follow_start();
 }
 
+// Trap Door Chess: a picture does not show the move number, and the ring hangs on it. From what vision.js says
+// (dropped, movesLeft, mover; null each when not seen) the FEN of a read placement. `held`: the FEN it follows on, ''
+// for none. The counter beside chess.com's board falls with White's move: 12 before move 1, 0 = Black's 12th is next.
+function trapdoor_read_fen(placement, seen, held = '') {
+    const {dropped, movesLeft, mover} = seen || {}, was = held.split(' ');
+    if (Number(was[5]) > 12 && dropped === false) was.length = 0;   // the ring is back: another game
+    const at = (turn) => {
+        const last = turn === 'w' ? 12 : 11;   // 12 moves left and Black to move does not exist
+        let full = movesLeft != null ? 12 - Math.min(movesLeft, last) + (turn === 'w' ? 1 : 0)
+            : Number(was[5]) || trapdoor_least_move(placement, turn);
+        full = dropped ? Math.max(13, full) : dropped === false ? Math.min(12, full) : full;
+        return `${placement} ${turn} ${dropped ? '-' : 'KQkq'} - 0 ${full}`;   // the rights whose king and rook are not at home fall away
+    };
+    const turn = movesLeft === 12 ? 'w' : movesLeft === 0 ? 'b' : mover ? (mover === 'w' ? 'b' : 'w') : was[1] || 'w';
+    // the side that just moved cannot stand in check: then the other one is to move
+    for (const t of [turn, turn === 'w' ? 'b' : 'w']) {
+        try { const c = new Chess('trapdoor', at(t)); if (!c._isKingAttacked(t === 'w' ? 'b' : 'w')) return c.fen(); } catch (e) { /* no such position */ }
+    }
+    return at(turn);
+}
+// The lowest move number a placement can have: every man off its first square has moved at least once.
+function trapdoor_least_move(placement, turn) {
+    const cells = placement.replace(/\d/g, d => '.'.repeat(d)).replace(/\//g, ''), start = 'rnbqkbnrpppppppp' + '.'.repeat(32) + 'PPPPPPPPRNBQKBNR';
+    const moved = (white) => [...cells].filter((p, i) => /[a-z]/i.test(p) && (p < 'a') === white && p !== start[i]).length;
+    return Math.min(12, Math.max(moved(true) + (turn === 'w' ? 1 : 0), moved(false) + 1, 1));
+}
+// The FEN a followed read is one move away from: the held one, its number put right when the picture says that the
+// ring dropped earlier or later than was counted.
+function trapdoor_follow_from(held, seen) {
+    const f = held.split(' '), full = Number(f[5]);
+    if (config.variant !== 'trapdoor' || !seen || f.length < 6) return held;
+    if (seen.dropped && full < 12) return [f[0], 'b', f[2], f[3], f[4], 12].join(' ');
+    if (seen.dropped && full === 12) return [f[0], 'b', ...f.slice(2)].join(' ');
+    if (!seen.dropped && seen.movesLeft !== 0 && full >= 12 && f[1] === 'b') return [...f.slice(0, 5), 11].join(' ');
+    return held;
+}
+
 // Which single legal move turns `prevFen` into the read placement? Returns the full fen after it (turn,
 // ep, castling, counters derived), or null: no legal move = a mid-animation frame or a misread, skipped
 // (the next read is ~500 ms away). Trying both sides lets the White-to-move seed of a capture correct itself.
@@ -4382,7 +4419,7 @@ async function snap_follow_tick() {
     if (document.hidden) return;                  // nothing of ours on screen to read
     snap_follow_busy = true;
     try {
-        const res = await chrome.runtime.sendMessage({captureAndRecognize: {crop: snap_crop}, tabId: await resolve_click_tab()});
+        const res = await chrome.runtime.sendMessage({captureAndRecognize: {crop: snap_crop, variant: config.variant}, tabId: await resolve_click_tab()});
         // a cancel during the ~0.5 s read wins (it re-seeded over the live game the user chose)
         if (snap_follow_timer === null || !snap_crop || !setup_fen) return;
         if (res?.error) {
@@ -4404,17 +4441,26 @@ async function snap_follow_tick() {
         }
         const prev = (setup_fen || '').split(' ');
         if (setup_fen && placement === prev[0]) return; // unchanged: don't restart the search
+        // Trap Door Chess, but no board could be measured (something lies over it): after the drop such a read is wrong
+        if (res.trapdoor === null && Number(prev[5]) > 12) return;
         // Infer WHICH ply was played: confirms the read (one misread square would put the colour out of
         // phase for good) and derives turn, ep, castling and counters, correcting a wrong starting colour.
-        let fen = follow_infer_ply(setup_fen, placement);
+        const from = trapdoor_follow_from(setup_fen, res.trapdoor);
+        let fen = follow_infer_ply(from, placement);
         if (fen) {
+            // the counter on the screen knows the move number better than the count from a guessed start
+            if (res.trapdoor?.movesLeft != null) {
+                const f = fen.split(' '), mover = f[1] === 'w' ? 'b' : 'w';
+                fen = [...f.slice(0, 5), trapdoor_read_fen(placement, {...res.trapdoor, mover}).split(' ')[5]].join(' ');
+            }
             snap_unexplained = 0;
         } else {
             // Nothing legal explains the read: usually a mid-animation frame, but a jump of several plies
             // would never be explained and following would stop dead. After a short run take it as read.
             if (++snap_unexplained < SNAP_RESEED_AFTER) return;
             snap_unexplained = 0;
-            fen = `${placement} ${prev[1] || 'w'} - - 0 1`;
+            fen = config.variant === 'trapdoor' ? trapdoor_read_fen(placement, res.trapdoor, setup_fen)
+                : `${placement} ${prev[1] || 'w'} - - 0 1`;
             if (!is_legal_position(fen)) fen = flip_fen_turn(fen);
             console.warn('Mephisto: could not explain the board as one move -- re-seeding from what is on screen');
             setup_fen_msg(i18n('panel.fen.reseeded', 'Re-seeded · check the side to move'));
@@ -4587,6 +4633,7 @@ async function snap_position(crop) {
     // recogniser's download progress ('vision', under the asking tab's id)
     const token = `snap-${Date.now()}-${Math.random()}`;
     let tab_id = null, show = null;
+    const variant = config.variant;
     const on_snap_msg = (m) => {
         if (!m) return;
         if (m.snapCaptured === token) show?.();
@@ -4599,10 +4646,10 @@ async function snap_position(crop) {
     try {
         tab_id = await resolve_click_tab();
         res = crop
-            ? await chrome.runtime.sendMessage({captureAndRecognize: {crop}, tabId: tab_id})
+            ? await chrome.runtime.sendMessage({captureAndRecognize: {crop, variant}, tabId: tab_id})
             // no `notify` without a hidden panel (the toolbar popup's would go to the game tab); `fresh`
             // re-detects rather than reusing a cached box, which a moved board turned into the same wrong read
-            : await with_panel_hidden(async (s) => { show = s; return chrome.runtime.sendMessage({captureAndRecognize: s ? {notify: token, fresh: true} : {fresh: true}, tabId: tab_id}); });
+            : await with_panel_hidden(async (s) => { show = s; return chrome.runtime.sendMessage({captureAndRecognize: s ? {notify: token, fresh: true, variant} : {fresh: true, variant}, tabId: tab_id}); });
     } catch (e) {
         setup_fen_msg(err_line('MPH-V02', {detail: e}));
         return;
@@ -4619,12 +4666,13 @@ async function snap_position(crop) {
     }
     // The recogniser reports placement only: assume White to move, no castling rights (both correctable).
     // It flags upsideDown when the board's coordinates, or failing that lopsided rules, say so.
+    // In Trap Door Chess it can answer "cannot say" (null): the side of the read before is kept then.
     let placement = res.placement, auto_flipped = false;
-    if (res.upsideDown) {
+    if (res.upsideDown ?? (variant === 'trapdoor' && !!setup_fen && !!snap_crop && snap_flipped)) {
         placement = rotate_fen_180(`${placement} w - - 0 1`).split(' ')[0];
         auto_flipped = true;
     }
-    const fen = `${placement} w - - 0 1`;
+    const fen = variant === 'trapdoor' ? trapdoor_read_fen(placement, res.trapdoor) : `${placement} w - - 0 1`;
     if (!is_legal_position(fen)) {
         setup_fen_msg(i18n('panel.fen.illegal_read', 'Read a position that is not legal - try dragging a box around the board'));
         request_drag_select();
@@ -4647,8 +4695,9 @@ async function snap_position(crop) {
     opp_spend = opp_clock_mark = last_our_eval = null; opp_turn_at = 0;
     explorer_out_of_book = false; explorer_data = null; explorer_empty_streak = 0;
     abandon_search();
-    turn = 'w';
-    setup_view = auto_flipped ? 'black' : null; // an auto-flip knows which way up it is
+    turn = fen.split(' ')[1];
+    // an auto-flip knows which way up it is; so does a read with Black to move, or the turn would decide
+    setup_view = auto_flipped ? 'black' : turn === 'b' ? 'white' : null;
     snap_flipped = auto_flipped;                // and so does its follow loop
     board.orientation(auto_flipped ? 'black' : 'white');
     on_new_pos(fen, fen, '');
@@ -8098,6 +8147,24 @@ function paint_trap_ring(fen = trap_ring_fen) {
     line.textContent = !c ? '' : c.dropped ? i18n('an.trap_gone', 'The outer ring has dropped.')
         : i18n('an.trap_countdown', 'The outer ring drops after Black\'s move 12. Moves left: White {w}, Black {b}.',
                {w: Math.floor(c.countdown / 2), b: Math.ceil(c.countdown / 2)});
+    // A position you set or read from the screen may carry a wrong move number: two buttons put it right.
+    if (c && !c.dropped && setup_fen && fen === setup_fen) line.append(...[-1, 1].map(by => trap_count_button(c, by)));
+}
+function trap_count_button(c, by) {
+    const f = c.fen().split(' '), full = Number(f[5]) - by, btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'trap-count';
+    btn.textContent = by < 0 ? '−' : '+';
+    btn.title = by < 0 ? i18n('panel.trap_fewer', 'One move fewer until the ring drops') : i18n('panel.trap_more', 'One move more until the ring drops');
+    btn.setAttribute('aria-label', btn.title);
+    const next = [...f.slice(0, 5), full].join(' ');
+    btn.disabled = full < 1 || full > 12 || !is_legal_position(next);
+    btn.addEventListener('click', () => {
+        const input = PANEL_ROOT.getElementById('setup_fen_input');
+        if (input) input.value = next;
+        apply_setup_fen(true);
+    });
+    return btn;
 }
 
 function set_turn_switch(turn) {

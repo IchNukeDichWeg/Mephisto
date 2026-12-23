@@ -226,6 +226,8 @@
   "panel.fen.panel_board": "Gioco sulla scacchiera del pannello - «Rileva di nuovo» per tornare a seguire la pagina",
   "panel.fen.stopped_following": "Inseguimento interrotto",
   "panel.fen.reseeded": "Reimpostato · controlla a chi tocca",
+  "panel.trap_fewer": "Una mossa in meno prima che cada l'anello",
+  "panel.trap_more": "Una mossa in più prima che cada l'anello",
   "panel.fen.follow_failed": "Inseguimento interrotto (cattura fallita)",
   "panel.fen.reading": "Lettura della scacchiera dallo schermo…",
   "panel.fen.illegal_read": "La posizione letta non è legale - prova a tracciare un riquadro attorno alla scacchiera",

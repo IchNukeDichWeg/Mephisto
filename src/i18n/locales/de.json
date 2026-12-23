@@ -226,6 +226,8 @@
   "panel.fen.panel_board": "Spiel auf dem Panel-Brett - „Neu erkennen“, um der Seite wieder zu folgen",
   "panel.fen.stopped_following": "Verfolgung beendet",
   "panel.fen.reseeded": "Neu gesetzt · Zugrecht prüfen",
+  "panel.trap_fewer": "Ein Zug weniger, bis der Ring fällt",
+  "panel.trap_more": "Ein Zug mehr, bis der Ring fällt",
   "panel.fen.follow_failed": "Verfolgung beendet (Aufnahme fehlgeschlagen)",
   "panel.fen.reading": "Brett wird vom Bildschirm gelesen…",
   "panel.fen.illegal_read": "Gelesene Stellung ist nicht regelkonform - ziehe einen Rahmen um das Brett",

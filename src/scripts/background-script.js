@@ -435,6 +435,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
       // clientId: the cached board box is per panel, or same-sized windows shared one crop
       const res = await chrome.runtime.sendMessage({recognizeBoard: {
           dataUri, crop: msg.captureAndRecognize.crop, fresh: msg.captureAndRecognize.fresh === true,
+          variant: msg.captureAndRecognize.variant,
           clientId: String(tab.id)}});
       // Split: the encoder and the model need different fixes. Bytes, not base64 characters.
       snapCaptureMs = tCap; snapRecogniseMs = Date.now() - t1;

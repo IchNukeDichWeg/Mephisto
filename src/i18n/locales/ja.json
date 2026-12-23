@@ -226,6 +226,8 @@
   "panel.fen.panel_board": "パネルの盤で対局中 - ページ追従に戻すには「再検出」",
   "panel.fen.stopped_following": "追従を停止しました",
   "panel.fen.reseeded": "再設定しました · 手番を確認してください",
+  "panel.trap_fewer": "リングが落ちるまでの手数を1つ減らす",
+  "panel.trap_more": "リングが落ちるまでの手数を1つ増やす",
   "panel.fen.follow_failed": "追従を停止しました（画面取得に失敗）",
   "panel.fen.reading": "画面から盤を読み取っています…",
   "panel.fen.illegal_read": "読み取った局面が成立しません - 盤を枠で囲んでみてください",

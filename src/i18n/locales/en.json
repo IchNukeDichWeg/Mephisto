@@ -315,6 +315,8 @@
   "panel.fen.panel_board": "Playing on the panel board - Re-detect to follow the page again",
   "panel.fen.stopped_following": "Stopped following",
   "panel.fen.reseeded": "Re-seeded · check the side to move",
+  "panel.trap_fewer": "One move fewer until the ring drops",
+  "panel.trap_more": "One move more until the ring drops",
   "panel.fen.follow_failed": "Stopped following (the capture failed)",
   "panel.fen.reading": "Reading the board from the screen…",
   "panel.fen.illegal_read": "Read a position that is not legal - try dragging a box around the board",

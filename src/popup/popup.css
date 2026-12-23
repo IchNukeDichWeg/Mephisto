@@ -1174,6 +1174,9 @@ body.mephisto-dark #game-detection.unsupported { color: #ff7a70; }
 #trap-line { width: 378px; margin: 4px 0 0 0; white-space: normal; font: 12px/16px -apple-system, 'Roboto', system-ui, sans-serif;
              color: var(--mp-mute); text-align: center; }
 #trap-line[hidden], body.mephisto-compact #trap-line { display: none; }
+#trap-line .trap-count { width: 20px; height: 16px; margin: 0 0 0 4px; padding: 0; border: 1px solid currentColor; border-radius: 4px;
+                         background: none; color: inherit; font: inherit; line-height: 14px; cursor: pointer; vertical-align: top; }
+#trap-line .trap-count:disabled { opacity: 0.35; cursor: default; }
 #next-move { font: 13px/20px -apple-system, 'Roboto', system-ui, sans-serif !important;
              color: var(--mp-dim) !important; height: 20px; margin: 4px 0 0 0; }
 #move-reason { color: var(--mp-mute) !important;

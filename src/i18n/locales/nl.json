@@ -226,6 +226,8 @@
   "panel.fen.panel_board": "Spelen op het paneelbord - «Opnieuw detecteren» om de pagina weer te volgen",
   "panel.fen.stopped_following": "Volgen gestopt",
   "panel.fen.reseeded": "Opnieuw ingesteld · controleer wie aan zet is",
+  "panel.trap_fewer": "Eén zet minder tot de ring valt",
+  "panel.trap_more": "Eén zet meer tot de ring valt",
   "panel.fen.follow_failed": "Volgen gestopt (opname mislukt)",
   "panel.fen.reading": "Het bord wordt van het scherm gelezen…",
   "panel.fen.illegal_read": "De gelezen stelling is niet legaal - probeer een kader om het bord te slepen",

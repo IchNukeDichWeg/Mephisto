@@ -2,6 +2,7 @@
 // (512x512) -> board mask -> tightest box; crop to 256x256 -> position model -> [64,13] logits ->
 // argmax per square. A caller-supplied crop (drag-to-select or a follow tick) skips the detector.
 import { fetchModel } from '/src/offscreen/model-fetch.js';
+import { fitBoard, lastMover, litSquares, movesLeft, sidesTurned } from '/src/offscreen/vision-trapdoor.js';
 import * as ort from '/lib/ort/ort.wasm.bundle.min.mjs';
 import '/src/offscreen/ort-env.js';
 
@@ -108,7 +109,8 @@ function cropHash(canvas) {
 // unknown here. Each square flips at most once, so two kings cannot trade places forever; a violation
 // no runner-up resolves is left for chess.js validation downstream to reject. The rule text is a fixed
 // English grammar the panel translates by pattern (popup.js vision_rule_text): change both together.
-function placementViolations(squares) {
+// `needKings` false: a missing king is no violation (Trap Door Chess, where a king falls with the ring).
+function placementViolations(squares, needKings = true) {
     const bySym = {};
     for (const sq of squares) if (sq.piece) (bySym[sq.piece] ||= []).push(sq);
     const v = [];
@@ -116,7 +118,7 @@ function placementViolations(squares) {
         const kings = bySym[K] || [], pawns = bySym[P] || [];
         // excess = how many squares away from legal the rule is (3 kings: 2), what repairPlacement scores
         if (kings.length > 1) v.push({rule: `${kings.length === 2 ? 'two' : kings.length} ${side} kings`, offenders: kings, excess: kings.length - 1});
-        if (kings.length === 0) v.push({rule: `no ${side} king`, missing: K, excess: 1});
+        if (needKings && kings.length === 0) v.push({rule: `no ${side} king`, missing: K, excess: 1});
         if (pawns.length > 8) v.push({rule: `${pawns.length} ${side} pawns`, offenders: pawns, excess: pawns.length - 8});
         const backRank = pawns.filter(sq => sq.square[1] === '1' || sq.square[1] === '8');
         if (backRank.length) v.push({rule: `${side} pawn on the back rank`, offenders: backRank, excess: backRank.length});
@@ -126,7 +128,7 @@ function placementViolations(squares) {
     return v;
 }
 
-function repairPlacement(squares) {
+function repairPlacement(squares, needKings) {
     const fixed = [];
     const flipped = new Set();
     const flip = (sq) => {
@@ -139,9 +141,9 @@ function repairPlacement(squares) {
     // rule count (two misread pawns stay '9 pawns' + '17 pieces'), on 30,000 boards with 1-3 misreads:
     // 1,484 more recovered, none fewer, 739 squares of excess left instead of 15,934.
     const excess = (vs) => vs.reduce((t, v) => t + v.excess, 0);
-    const countAfter = (cand) => { flip(cand); const n = excess(placementViolations(squares)); flip(cand); return n; };
+    const countAfter = (cand) => { flip(cand); const n = excess(placementViolations(squares, needKings)); flip(cand); return n; };
     for (let pass = 0; pass < 64; pass++) {           // bounded: each pass flips a new square and lowers the excess
-        const violations = placementViolations(squares);
+        const violations = placementViolations(squares, needKings);
         if (!violations.length) break;
         const now = excess(violations);
         let best = null;
@@ -164,7 +166,7 @@ function repairPlacement(squares) {
         fixed.push({square: best.cand.square, from: best.cand.alt, to: best.cand.piece, rule: best.rule});
         flipped.add(best.cand.square);                 // re-check from scratch: a flip may have changed other counts
     }
-    return {fixed, unresolved: placementViolations(squares).map(v => v.rule)};
+    return {fixed, unresolved: placementViolations(squares, needKings).map(v => v.rule)};
 }
 
 // THE BOARD'S OWN CORNER LABELS. Both big sites put a rank digit and a file letter in the bottom
@@ -311,8 +313,11 @@ function placementOf(squares) {
         .map(sq => sq.piece || '1').join('').replace(/1+/g, (gap) => gap.length)).join('/');
 }
 
-async function readBoard(bitmap, box) {
+// `trap` (Trap Door Chess): the ring that has dropped is painted over as empty squares, the board the model knows, and
+// nothing it still sees there counts.
+async function readBoard(bitmap, box, trap = null) {
     const c = draw(bitmap, BOARD_SIZE, BOARD_SIZE, box.x, box.y, box.w, box.h);
+    if (trap?.gone) paintRing(c, trap.colours);
     const hash = cropHash(c);
     if (lastRead && hash === lastCropHash) { readHits++; return {...lastRead, cached: true}; }
     const out = await posSession.run({[posSession.inputNames[0]]: toTensor(c)});
@@ -323,6 +328,10 @@ async function readBoard(bitmap, box) {
     const squares = [];
     for (let r = 0; r < 8; r++) {
         for (let f = 0; f < 8; f++) {
+            if (trap?.gone && onRing(f, r)) {
+                squares.push({square: String.fromCharCode(97 + f) + (8 - r), piece: '', prob: 1, alt: null, altProb: 0});
+                continue;
+            }
             const base = (r * 8 + f) * 13;
             // a stable sort: on a tie the lower class index wins, for the best and the runner-up alike
             const [best, second] = [...Array(13).keys()].sort((a, b) => logits[base + b] - logits[base + a]);
@@ -336,7 +345,7 @@ async function readBoard(bitmap, box) {
             });
         }
     }
-    const {fixed, unresolved} = repairPlacement(squares);
+    const {fixed, unresolved} = repairPlacement(squares, !trap?.gone);
     const allLow = squares.filter(sq => sq.prob < LOW_CONFIDENCE_MAX);
     const low = allLow.slice().sort((a, b) => a.prob - b.prob).slice(0, LOW_CONFIDENCE_REPORT);
     // A repaired square joins the unsure list, tagged, so the same one-click UI is an undo. One already
@@ -349,8 +358,37 @@ async function readBoard(bitmap, box) {
     const placement = placementOf(squares);
     lastCropHash = hash;
     // upsideDown is reported, not applied: the panel owns the flip (it also rotates its arrows)
-    lastRead = {placement, low, fixed, unresolved, lowCount: allLow.length, upsideDown: looksUpsideDown(placement)};
+    lastRead = {placement, pieces: squares.map(sq => sq.piece), low, fixed, unresolved, lowCount: allLow.length, upsideDown: looksUpsideDown(placement)};
     return lastRead;
+}
+
+const onRing = (f, r) => f === 0 || f === 7 || r === 0 || r === 7;
+function paintRing(canvas, colours) {
+    const ctx = canvas.getContext('2d', {willReadFrequently: true}), s = canvas.width / 8;
+    for (let i = 0; i < 64; i++) {
+        const f = i & 7, r = i >> 3;
+        if (!onRing(f, r)) continue;
+        ctx.fillStyle = `rgb(${colours[(f + r) & 1].map(Math.round).join(',')})`;
+        ctx.fillRect(f * s, r * s, s, s);
+    }
+}
+
+// Trap Door Chess: the board inside `box` measured on its squares, see vision-trapdoor.js, with
+// `box` the whole 8x8 board also when only 6x6 of it is left. null when there is no checkerboard.
+const FIT_BOARD = 360;   // the marked board is measured at about this many pixels
+function measureTrapDoor(bitmap, box, known) {
+    const k = Math.min(1, FIT_BOARD / Math.max(box.w, box.h)), room = 0.3;
+    const from = {x: box.x - room * box.w, y: box.y - room * box.h};
+    const [w, h] = [box.w, box.h].map(v => Math.round((1 + 2 * room) * v * k));
+    const small = draw(bitmap, w, h, from.x, from.y, w / k, h / k).getContext('2d', {willReadFrequently: true}).getImageData(0, 0, w, h);
+    const fit = fitBoard(small, {x: (box.x - from.x) * k, y: (box.y - from.y) * k, w: box.w * k, h: box.h * k}, known);
+    if (!fit) return null;
+    const lit = litSquares(small, fit), s = fit.s / k, x = from.x + fit.x / k, y = from.y + fit.y / k;
+    // the counter is small writing: read at full size, from the board's left edge
+    const cx = Math.round(x - s), cy = Math.round(y + 4 * s), cw = Math.round(s), ch = Math.round(s);
+    const left = fit.dropped ? null
+        : movesLeft(draw(bitmap, cw, ch, cx, cy, cw, ch).getContext('2d', {willReadFrequently: true}).getImageData(0, 0, cw, ch), {x: x - cx, y: y - cy, s});
+    return {box: {x, y, w: 8 * s, h: 8 * s}, gone: fit.dropped, colours: fit.colours, lit, left};
 }
 
 // The last detected box is reused while the image keeps its shape (no current caller reaches this: a
@@ -379,11 +417,13 @@ function uriHash(s) {
 
 // dataUri: the captured tab; crop (optional): a rect in image pixels. fresh: a Read Position press,
 // which never takes the cached box (a board moved one file over passes every legality check).
-export async function recognize({dataUri, crop, clientId, fresh}, onNote) {
+// variant 'trapdoor': the answer also has trapdoor: {dropped, movesLeft, mover}, null when the board could not be measured.
+export async function recognize({dataUri, crop, clientId, fresh, variant}, onNote) {
     if (onNote) readNotes.add(onNote);
     try { await ready(); } finally { if (onNote) readNotes.delete(onNote); }
     const t0 = performance.now();
-    if (!crop && lastResult && uriHash(dataUri) === lastUriHash) {
+    const frame = !crop && `${uriHash(dataUri)}:${variant || ''}`;   // read as another variant, it is another answer
+    if (frame && lastResult && frame === lastUriHash) {
         uriHits++;
         return {...lastResult, timing: {decodeMs: 0, detectMs: 0, readMs: 0, cachedBox: true,
                                         cachedRead: true, cachedFrame: true, uriHits,
@@ -401,11 +441,13 @@ export async function recognize({dataUri, crop, clientId, fresh}, onNote) {
     }
     if (!box) return {error: 'no board found'};
     const tBefore = performance.now();
-    let read = await readBoard(bitmap, box);
+    const trap = variant === 'trapdoor' ? measureTrapDoor(bitmap, box, !!crop) : null;
+    if (trap) box = trap.box;
+    let read = await readBoard(bitmap, box, trap);
     let tRead = performance.now();
     // A stale cached box reads as no kings or almost no pieces: re-detect once, keep the better read.
     // Not the confidences: the int8 model is under 0.9 on every square of an exact read (lowCount=64).
-    if (cached && staleRead(read)) {
+    if (cached && !trap && staleRead(read)) {
         boxMisses++;
         const redetected = await detectBoard(bitmap);
         if (redetected) {
@@ -417,12 +459,15 @@ export async function recognize({dataUri, crop, clientId, fresh}, onNote) {
     }
     // The board's own labels outrank the pieces, but only on a DETECTED box: a loose drag's corners can
     // hold a rating's '8' from the player bar (half a square of slack on a 640 px board flipped it).
-    const labelled = crop ? null : cornerLabelVerdict(bitmap, box);
-    const upsideDown = labelled ? (labelled === 'black') : read.upsideDown;
+    // In Trap Door Chess the pawns come first, and "cannot say" (null) is an answer the panel wants to know.
+    const turned = trap && sidesTurned(read.placement.split('/'));
+    const labelled = crop || trap?.gone || (trap && turned !== null) ? null : cornerLabelVerdict(bitmap, box);
+    const upsideDown = labelled ? (labelled === 'black') : trap ? turned : read.upsideDown;
     const answer = {
         placement: read.placement, low: read.low, lowCount: read.lowCount,
         unresolved: read.unresolved, upsideDown,
-        orientationFrom: labelled ? 'labels' : (read.upsideDown ? 'pieces' : 'none'), box,
+        orientationFrom: labelled ? 'labels' : (upsideDown ? 'pieces' : 'none'), box,
+        ...(variant === 'trapdoor' ? {trapdoor: trap && {dropped: trap.gone, movesLeft: trap.left, mover: lastMover(trap.lit, read.pieces)}} : {}),
         imageW: bitmap.width, imageH: bitmap.height,
         timing: {
             decodeMs: Math.round(tDecode - t0),
@@ -436,6 +481,6 @@ export async function recognize({dataUri, crop, clientId, fresh}, onNote) {
         },
     };
     // remembered for the next frame: only a full read is worth repeating from cache
-    if (!crop) { lastUriHash = uriHash(dataUri); lastResult = {...answer}; delete lastResult.timing; }
+    if (!crop) { lastUriHash = frame; lastResult = {...answer}; delete lastResult.timing; }
     return answer;
 }
