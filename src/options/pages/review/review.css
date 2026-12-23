@@ -501,6 +501,12 @@ html.dark .rv-ev-strong  { color: #e06060; }
 }
 .rv-table td.n { text-align: right; font-variant-numeric: tabular-nums; }
 .rv-table td b { color: var(--rv-t, var(--mp-text)); }
+.rv-profile { margin-top: 10px; }
+.rv-profile caption { padding-bottom: 4px; text-align: left; font-size: 13px; font-weight: 600; }
+.rv-profile th, .rv-profile td { padding: 4px 0; }
+.rv-profile th { letter-spacing: 0; text-transform: none; }
+.rv-profile .n { padding-left: 10px; }
+.rv-profile .rv-c-mistake, .rv-profile .rv-c-best { color: var(--rv-t); font-weight: 600; }
 
 /* the only row with three controls: sized for itself, or the fixed control column (options.css)
    crushed the number box to a digit and a half (measured at 1400px) */

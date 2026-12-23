@@ -2058,6 +2058,30 @@ function renderHumanReport() {
 
 // ---- the batch summary --------------------------------------------------------------------------
 // One game cannot answer a fair-play question; the same player's numbers across games can.
+// One side of a reviewed game for Core.errorProfile, or null: only a rated game of standard chess with a clock has a norm.
+// An unrated game has ratings in its tags all the same; only its Event says what it is.
+function profileGame(r, color) {
+    const t = r.game.tags, tc = /^(\d+)(?:\+(\d+))?$/.exec(String(t.TimeControl || '').trim());
+    const elo = parseInt(color === 'w' ? t.WhiteElo : t.BlackElo, 10);
+    if (!tc || !(+tc[1] > 0) || !(elo > 0) || !/^(|standard|chess|from position)$/i.test(String(t.Variant || '').trim())
+        || /\b(casual|unrated)\b/i.test(t.Event || '')) return null;
+    return {moves: r.moves.filter(m => m.color === color), elo, base: +tc[1], inc: +(tc[2] || 0), phases: r.phases};
+}
+
+// The player's mistakes and blunders beside those usual at that rating. '' without enough moves to compare.
+function profileHtml(games, of) {
+    const rows = games.length ? Core.errorProfile(games, self.MephistoParts.humanize) : [];
+    if (!rows.length) return '';
+    const elo = Math.round(games.reduce((a, g) => a + g.elo, 0) / games.length), rate = (x, n) => (100 * x / n).toFixed(1);
+    const label = {all: tr('rv.prof_all', 'Whole game'), lowclock: tr('rv.prof_low', 'Under 10% of the clock')};
+    const word = {more: tr('rv.prof_more', 'more than usual'), fewer: tr('rv.prof_fewer', 'fewer than usual'), same: tr('rv.prof_same', 'about usual')};
+    return `<table class="rv-table rv-profile"><caption>${esc(tr('rv.prof_title', 'Mistakes and blunders per 100 moves'))}${games.length < of ? ` (${esc(tr('rv.prof_games', '{n} of {of} games', {n: games.length, of}))})` : ''}</caption><thead><tr>
+        <th></th><th class="n">${esc(tr('rv.prof_player', 'Player'))}</th><th class="n">${esc(tr('rv.prof_usual', 'Usual at {elo}', {elo}))}</th></tr></thead><tbody>`
+        + rows.map(r => `<tr><td>${esc(label[r.key] || phaseLabel(r.key))}<div class="rv-sub ${{more: 'rv-c-mistake', fewer: 'rv-c-best', same: ''}[r.verdict]}">${esc(word[r.verdict])}</div></td><td class="n">${rate(r.errors, r.n)}</td>
+            <td class="n">${rate(r.expected, r.n)}</td></tr>`).join('')
+        + `</tbody></table><div class="rv-sub">${esc(tr('rv.prof_note', 'Usual means lichess players with this rating at this speed. A chess.com rating is a different scale, so read it as a rough guide there. A gap that chance can explain counts as about usual.'))}</div>`;
+}
+
 function renderBatch() {
     const sec = $('rv-batch');
     if (!sec) return;
@@ -2069,11 +2093,13 @@ function renderBatch() {
     for (const r of batchReports) {
         for (const c of ['w', 'b']) {
             const key = (c === 'w' ? r.game.tags.White : r.game.tags.Black) || '?';
-            const p = players.get(key) || {name: key, games: 0, moves: [], perGame: [], accs: []};
+            const p = players.get(key) || {name: key, games: 0, moves: [], perGame: [], accs: [], profile: []};
             p.games++;
             const mine = r.moves.filter(m => m.color === c);
             p.moves.push(...mine);
             p.perGame.push(mine);
+            const forProfile = profileGame(r, c);
+            if (forProfile && key !== '?') p.profile.push(forProfile);   // '?' is everybody without a name
             if (r.accuracy[c] != null) p.accs.push(r.accuracy[c]);
             players.set(key, p);
         }
@@ -2100,6 +2126,7 @@ function renderBatch() {
             <span>${p.ind.sharpTop1 == null ? ' - ' : Math.round(p.ind.sharpTop1 * 100) + '%'}</span></div>
           ${p.ind.acpl == null ? '' : `<div class="rv-kv"><span>${esc(tr('rv.card_acpl', 'Avg. centipawn loss'))}</span><span>${p.ind.acpl}</span></div>`}
         </div>
+        ${profileHtml(p.profile, p.games)}
         <div class="rv-ev" style="margin-top:10px">
           <span class="rv-ev-flag rv-ev-${p.est.level}">${esc(p.est.level)}</span>${esc(p.est.text)}
         </div>

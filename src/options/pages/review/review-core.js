@@ -881,6 +881,42 @@ function markReach({strength, moves, positions, game}) {
     }
 }
 
+// A PLAYER'S MISTAKES AND BLUNDERS NEXT TO THOSE OF LICHESS PLAYERS WITH THE SAME RATING, over a batch. `games`: one
+// {moves: that player's, elo, base and inc in seconds, phases} per game; `hz`: humanize-core.js,
+// whose tables hold what 39,027 lichess games gave by rating, time control, clock left and phase.
+// PROFILE_PHASE puts those tables on this page's scale: over 384 sides of 192 rated games nobody had picked (rated
+// 1500 to 2100, depth 12, December 2026) the count was 1.00, 1.37 and 0.83 times the tables' in the three phases, and
+// within 0.05 of that on either half of the players. Unscaled, 2 of the 16 players were called worse than usual in the middlegame.
+// Errors come in runs, so their count spreads wider than a Poisson one: PROFILE_SPREAD fits the 95% band of the error
+// rate measured per player (+-133% over 1 game, 42% over 10, 21% over 40). On top of that noise a gap has to pass
+// PROFILE_MARGIN, as the search depth and the rating pool (chess.com, lichess) shift the count too.
+const PROFILE_PHASE = {opening: 1, middlegame: 1.37, endgame: 0.83};
+const PROFILE_SPREAD = 1.7, PROFILE_MARGIN = {all: 0.15, part: 0.3}, PROFILE_MIN = 5, LOW_CLOCK = 0.1;
+const PROFILE_ROWS = ['all', 'opening', 'middlegame', 'endgame', 'lowclock'];
+function errorProfile(games, hz) {
+    const sum = Object.fromEntries(PROFILE_ROWS.map(k => [k, {key: k, n: 0, errors: 0, expected: 0}]));
+    for (const g of games) {
+        const tc = hz.hz_tc_class(g.base, g.inc);
+        let clock = g.base;   // before this player's next move; null: the PGN does not say
+        for (const m of g.moves) {
+            const left = clock != null ? clock / g.base : null;
+            clock = m.clk ?? null;
+            if (m.winBefore == null || m.winAfter == null) continue;
+            const phase = phaseOf(m.ply, g.phases || {});
+            const mult = Object.fromEntries(['inaccuracy', 'mistake', 'blunder'].map(c => [c, hz.hz_tc_mult(c, tc, left, phase[0], g.elo)]));
+            const share = hz.hz_match_shares(g.elo, mult), hit = hz.hz_drop_class(m.winBefore - m.winAfter) >= 3 ? 1 : 0;
+            for (const k of ['all', phase, ...(left != null && left < LOW_CLOCK ? ['lowclock'] : [])]) {
+                sum[k].n++; sum[k].errors += hit; sum[k].expected += (share[3] + share[4]) * PROFILE_PHASE[phase];
+            }
+        }
+    }
+    return PROFILE_ROWS.map(k => sum[k]).filter(r => r.expected >= PROFILE_MIN).map(r => {
+        const ratio = r.errors / r.expected, noise = 1.96 * Math.sqrt(PROFILE_SPREAD / r.expected);
+        const limit = noise + (r.key === 'all' ? PROFILE_MARGIN.all : PROFILE_MARGIN.part);
+        return {...r, ratio, noise, verdict: ratio > 1 + limit ? 'more' : ratio < 1 - limit ? 'fewer' : 'same'};
+    });
+}
+
 // RETRY: grade an attempt from the position before a mistake on the game's own scale. An attempt that
 // is one of the stored lines is graded off it, anything else off `afterCp`. null = not gradable.
 const RETRY_CLASSES = ['mistake', 'blunder', 'miss'];
@@ -903,7 +939,7 @@ root.MephistoReviewCore = {
     parsePgn, clockToSeconds, formatDate, gamePhases, phaseOf, LEVELS,
     toWhiteCp, isMateScore, winPercent, moveAccuracy, classify, lossScale, sacrificesMaterial, threatsOf, onlyLegalMove, CLASS_ORDER, MATE_CP,
     accuracyFor, phaseAccuracy, indicators, evidence, estimate, parseInfo, clamp,
-    whiteSwings, turningPoint, keyMoments, mistakeStops, stepToStop, reviewSide, bookExit, STOP_CLASSES, reachOf, markReach,
+    whiteSwings, turningPoint, keyMoments, mistakeStops, stepToStop, reviewSide, bookExit, STOP_CLASSES, reachOf, markReach, errorProfile,
     RETRY_CLASSES, gradeAttempt, moverRating, prevLoss,
     evalToCp, carriedEvals, recheckPlies,
     NAG_FOR_CLASS, annotatedPgn, plyMove, lichessStudyId, lichessRequest, lichessResultUrl, lichessFailure,

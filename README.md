@@ -253,6 +253,15 @@ The game you are playing gets there in one click: **Review Game** on the panel's
   their grade of a move differs from ours, the report keeps both.
 - **Fair-play indicators** - engine-match rate over real choices, sharp positions, longest streak, accuracy uniformity,
   whether long thinks went to hard positions. **Measurements, never a verdict.**
+- **Mistakes next to your rating** - after **Analyse all games**, each player's card shows their mistakes and blunders
+  per 100 moves next to the usual number for lichess players with that rating at that speed: for the whole game, for the
+  opening, middlegame and endgame, and for moves with under 10% of the clock left. It says "more than usual" only when
+  chance does not explain the gap. Over 40 games that takes about a third more errors in the whole game, and half to
+  four fifths more in a single phase. The usual numbers come from 39,027 lichess games
+  and were adjusted on 192 games by players rated 1500 to 2100, so outside that range they are less certain. It needs
+  rated games of standard chess with a time control, and a chess.com rating is a different scale. An error here is a
+  move that loses 10 points of win chance or more at any rating, while the grades in the move list get stricter as the
+  rating rises, so the two counts can differ.
 - **Analyse all games** in a file in one pass, **export** the report as one file, or **share** it as an annotated PGN,
   a 1200x630 share card, or an import to lichess (which publishes the game and asks first). An anonymous lichess import
   drops every glyph, eval and comment (measured), so use **Add to my study** (a token with the `study:write` scope) to
@@ -691,7 +700,7 @@ This is deliberately **not** Chrome's `chrome.i18n`, which follows the browser's
 There is one flat JSON per language under `src/i18n/locales/`, with English underneath as the fallback. Every string on
 the panel and settings pages is translated, long tooltips included. On the Game Review page, some parts of the report are
 still English in every language: most of the text under the fair-play indicators, the strength estimate, the clock
-section and the batch tables, and most errors when a game cannot be imported. Engine names, themes and chess notation
+section and most of the batch tables, and most errors when a game cannot be imported. Engine names, themes and chess notation
 are left alone on purpose.
 
 ---

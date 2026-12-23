@@ -31,7 +31,7 @@ function boot(more = {}) {
         MephistoConfig: {ready: Promise.resolve(), get: k => (k in kept ? JSON.stringify(kept[k]) : null), set: (k, v) => { kept[k] = JSON.parse(v); }},
         chrome: {storage: {local: {get: async (k) => { seen.storage.push(k); return {}; }}}, runtime: {sendMessage: async () => ({})}}, __stubs: stubs, __define: d => { c.__page = d.page; }, ...more});
     c.self = c; c.globalThis = c;
-    for (const f of ['lib/chess.js', 'src/scripts/classify-core.js', 'src/options/pages/review/review-core.js', 'src/options/util/engines.js'])
+    for (const f of ['lib/chess.js', 'lib/lru.min.js', 'src/scripts/classify-core.js', 'src/popup/parts.js', 'src/popup/chess-utils.js', 'src/popup/humanize-core.js', 'src/options/pages/review/review-core.js', 'src/options/util/engines.js'])
         vm.runInContext(fs.readFileSync(ROOT + '/' + f, 'utf8'), c, {filename: f});
     // the native host probe asks through this; counted, and answered "not installed"
     const asked = [];
@@ -358,3 +358,53 @@ const CLEAN = {live: [], late: [], after: []};
     const lila = level({}).map(e => e.replace(/ \[%depth \d+]/, ''));
     ok('IDEA-03: lichess writes no depth: used all the same, and none is claimed', /from the PGN, the engine searched 5 of 21/.test((await run(lila)).id.rv_header.innerHTML));
 })().catch(e => { fails++; console.log('FAIL IDEA-03 threw: ' + (e && e.stack || e)); });
+
+// ---- IDEA-09: a batch puts each player's mistakes and blunders beside the usual number at that rating ----
+(async () => {
+    const {c} = boot(), Core = c.MephistoReviewCore, hz = c.MephistoParts.humanize, PH = {mid: 20, end: 60};
+    // 80 plies of one player's moves, of which `every`-th (counted over all games) loses 25 points of win chance
+    const games = (n, rate, o = {}) => { let owed = 0; return Array.from({length: n}, () => ({elo: 1800, base: 600, inc: 0, phases: PH, ...o,
+        moves: Array.from({length: 40}, (_, i) => { const ply = i * 2, ph = Core.phaseOf(ply, PH); owed += rate(ph, i); const hit = owed >= 1; if (hit) owed--; return {ply, clk: o.clk ? o.clk(i) : 500, winBefore: 60, winAfter: hit ? 35 : 59}; })})); };
+    const row = (gs, key) => Core.errorProfile(gs, hz).find(r => r.key === key);
+    const flat = row(games(40, () => 0), 'all'), usual = Object.fromEntries(['opening', 'middlegame', 'endgame'].map(k => { const r = row(games(40, () => 0), k); return [k, r.expected / r.n]; }));
+    ok('IDEA-09: the usual share is a real one, highest in the middlegame', usual.middlegame > usual.endgame && usual.endgame > 0.03 && usual.middlegame < 0.25 && flat.n === 1600, usual);
+    const verdicts = (gs) => Core.errorProfile(gs, hz).map(r => `${r.key} ${r.verdict}`).join(', '), near = row(games(40, p => usual[p]), 'all');
+    ok('IDEA-09: as many errors as usual give a ratio of 1', Math.abs(near.ratio - 1) < 0.03 && near.verdict === 'same', near);
+    same('IDEA-09: twice as many are more, a third are fewer, and 25% more is about usual', [2, 1 / 3, 1.25].map(x => row(games(40, p => x * usual[p]), 'all').verdict), ['more', 'fewer', 'same']);
+    same('IDEA-09: only the bad phase is named', verdicts(games(40, p => (p === 'endgame' ? 2.5 : 1) * usual[p])).includes('opening same, middlegame same, endgame more'), true);
+    same('IDEA-09: chance explains the same gap over four games, and one game says nothing', [row(games(4, p => 1.5 * usual[p]), 'all').verdict, verdicts(games(1, p => 2 * usual[p]))], ['same', '']);
+    const low = row(games(10, () => 0.1, {clk: i => (i < 20 ? 300 : 50)}), 'lowclock');
+    same('IDEA-09: low clock counts the moves BEGUN under a tenth of the time, and needs a clock', [low.n, row(games(10, () => 0.1, {clk: () => null}), 'lowclock') ?? null, row(games(10, () => 0.1, {clk: i => (i % 2 ? 50 : null)}), 'lowclock').n], [190, null, 190]);
+    const share = (ph, left) => { const s = hz.hz_match_shares(1800, Object.fromEntries(['inaccuracy', 'mistake', 'blunder'].map(c => [c, hz.hz_tc_mult(c, 'rapid', left, ph[0], 1800)]))); return s[3] + s[4]; };
+    same('IDEA-09: the usual share is the one Humanize plays by, brought to this page\'s scale per phase', ['middlegame', 'endgame'].map(k => (usual[k] / share(k, 500 / 600)).toFixed(2)), ['1.37', '0.83']);
+    same('IDEA-09: a move without an evaluation is left out', [Core.errorProfile(games(40, () => 1).map(g => ({...g, moves: g.moves.map(m => ({...m, winAfter: null}))})), hz)], [[]]);
+    // errors just around the bands: a mistake starts where the tables' does
+    ok('IDEA-09: an inaccuracy is not counted', row(games(40, () => 1).map(g => ({...g, moves: g.moves.map(m => ({...m, winAfter: 53}))})), 'all').errors === 0);
+
+    // the page: the Analyse all button, two rated games, the table in both cards
+    const B = await reviewRun({rv_human: '', rv_strength: false}, {}), text = GAME.split('\n\n')[1];
+    const pgn = (tags) => [1, 2].map(i => `[White "a"]\n[Black "b"]\n${tags}\n${i === 1 ? text : text.replace('10. Ne6 Ra8', '10. a3')}`).join('\n\n');
+    const batch = async (tags) => { B.id.rv_pgn.value = pgn(tags); B.id.rv_pgn.dispatchEvent({type: 'input'}); B.id.rv_run_all.click(); await B.end(); return B.id.rv_batch_players.innerHTML; };
+    const RATED = '[WhiteElo "1500"]\n[BlackElo "1700"]\n[TimeControl "300+3"]\n';
+    // two short games cannot fill a row: the least number of expected errors is what keeps them out
+    ok('IDEA-09: two short games are too few for a table', !(await batch(RATED)).includes('rv-profile'));
+    B.B.c.fill = (r) => { if (r.moves.length > 100) return; r.moves.forEach(m => { m.winBefore = 60; m.winAfter = m.color === 'w' ? 35 : 59; }); r.moves = Array.from({length: 12}, () => r.moves).flat(); };
+    // coming back to the page draws the batch again
+    const shown = async (change = '') => { vm.runInContext(`for (const r of batchReports) { fill(r); ${change} }`, B.B.c); B.id.rv_batch_players.innerHTML = ''; await B.B.c.__page.onInit(); return B.id.rv_batch_players.innerHTML; };
+    const both = await shown(), table = (h) => (h.match(/<table class="rv-table rv-profile">[^]*?<\/table>/g) || []);
+    ok('IDEA-09: with enough moves both cards have one, each at its own rating', table(both).length === 2 && /Usual at 1500</.test(table(both)[0]) && /Usual at 1700</.test(table(both)[1]), table(both));
+    ok('IDEA-09: ...the player who errs on every move has more than usual, the other fewer', /Whole game<div class="rv-sub rv-c-mistake">more than usual<\/div><\/td><td class="n">100\.0</.test(table(both)[0]) && /Whole game<div class="rv-sub rv-c-best">fewer than usual<\/div><\/td><td class="n">0\.0</.test(table(both)[1]), table(both));
+    ok('IDEA-09: ...and says whose numbers they are', /lichess players with this rating at this speed\. A chess\.com rating is a different scale/.test(both));
+    const none = [];
+    for (const [i, change] of [`r.game.tags.TimeControl = '1/86400'`, `delete r.game.tags.WhiteElo; r.game.tags.BlackElo = '?'`, `r.game.tags.Variant = 'Atomic'`, `delete r.game.tags.TimeControl`, `r.game.tags.TimeControl = '0+1'`, `r.game.tags.Event = 'Casual Blitz game'`, `delete r.game.tags.Event; r.game.tags.White = r.game.tags.Black = '?'`, `Object.assign(r.game.tags, {White: 'a', Black: 'b'})`].entries())
+        none.push(table(await shown((i ? `Object.assign(r.game.tags, {WhiteElo: '1500', BlackElo: '1700', TimeControl: '300+3'}); delete r.game.tags.Variant; ` : '') + change)).length);
+    same('IDEA-09: no table for a daily game, a game without ratings, a casual game, players without a name, a variant, or a PGN without a time control or with no starting time',
+        none, [0, 0, 0, 0, 0, 0, 0, 2]);
+    ok('IDEA-09: the title says when the table covers only some of the games', !/of 2 games/.test(await shown()));
+    vm.runInContext(`delete batchReports[0].game.tags.TimeControl`, B.B.c); await B.B.c.__page.onInit();
+    ok('IDEA-09: ...as 1 of 2', /per 100 moves \(1 of 2 games\)<\/caption>/.test(B.id.rv_batch_players.innerHTML), table(B.id.rv_batch_players.innerHTML));
+    // the page loads the tables before the code that reads them
+    const order = [...fs.readFileSync(ROOT + '/src/options/options.html', 'utf8').matchAll(/<script src="([^"]+)"/g)].map(m => m[1]), at = (f) => order.indexOf(f);
+    const chain = ['/lib/chess.js', '/lib/lru.min.js', '/src/popup/parts.js', '/src/popup/chess-utils.js', '/src/popup/humanize-core.js'].map(at);
+    ok('IDEA-09: options.html loads the rating tables, in the order they need', chain.every((n, i) => n >= 0 && (!i || n > chain[i - 1])), chain);
+})().catch(e => { fails++; console.log('FAIL IDEA-09 threw: ' + (e && e.stack || e)); });
