@@ -213,7 +213,7 @@ const reader = (() => {
 {
     const src = panelSource(), fn = (...names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
     const c = vm.createContext({console: {log: console.log, warn() {}}, Chess, i18n: (k, d) => d, config: {variant: 'trapdoor'}});
-    vm.runInContext(fn('trapdoor_read_fen', 'trapdoor_least_move', 'trapdoor_follow_from', 'flip_fen_turn', 'apply_castling_rights', 'follow_infer_ply', 'fen_cells', 'cells_placement', 'follow_infer_two', 'ply_before', 'follow_explain', 'is_legal_position', 'rotate_fen_180'), c);
+    vm.runInContext(fn('trapdoor_read_fen', 'trapdoor_least_move', 'trapdoor_follow_from', 'flip_fen_turn', 'apply_castling_rights', 'follow_infer_ply', 'fen_cells', 'cells_placement', 'follow_infer_two', 'ply_before', 'follow_explain', 'trapdoor_possible', 'is_legal_position', 'rotate_fen_180'), c);
     const short = (fen) => { const f = fen.split(' '); return [f[0], f[1], f[2], f[5]].join(' '); };
     // the read of every ply: what the picture says of it
     const says = (i) => { const p = at(i); return {dropped: p.gone, movesLeft: p.count, mover: i ? (i % 2 ? 'w' : 'b') : null}; };
@@ -306,8 +306,9 @@ const reader = (() => {
             const lifted = []; for (let i = 0; i < 19; i++) lifted.push(await tick(odd(E4, '.')));
             eq('...nor one that is lifted, and its move is still seen', [[...new Set(lifted)], await tick(E4.replace('rnbqkbnr/pppppppp/8', 'r1bqkbnr/pppppppp/2n5'))], [[E4 + ' b 1'], E4.replace('rnbqkbnr/pppppppp/8', 'r1bqkbnr/pppppppp/2n5') + ' w 2']);
             fresh(START + ' w KQkq - 0 1'); await tick(E4);
-            for (let i = 0; i < 20; i++) lifted.push(await tick(odd(E4, 'b')));
-            eq('...but a screen that keeps saying so is believed in the end', lifted.slice(-2).map(f => f.split(' ')[0]), [E4, odd(E4, 'b')]);
+            const man = variant === 'chess' ? 'b' : '.';   // three bishops beside eight pawns: a Trap Door engine refuses that
+            for (let i = 0; i < 20; i++) lifted.push(await tick(odd(E4, man)));
+            eq('...but a screen that keeps saying so is believed in the end', lifted.slice(-2).map(f => f.split(' ')[0]), [E4, odd(E4, man)]);
         }
         c.config.variant = 'trapdoor'; fresh(START + ' w KQkq - 0 1');
         const count = (movesLeft, mover) => ({dropped: false, movesLeft, mover});
@@ -325,6 +326,19 @@ const reader = (() => {
         // something lies over the board after the drop: no board was measured, so nothing is believed
         eq('...after the drop, a read without a measured board changes nothing', (await mis(at(27).fen, Array(5).fill('8/8/3k4/8/8/3K4/8/8'), null)).every(f => f === at(27).fen), true);
         eq("...and Black's 12th move, still in the box, keeps its number", c.trapdoor_follow_from(at(23).fen, {dropped: false, movesLeft: 0}).split(' ')[5], '12');
+        // an impossible board is never held: the engine answers it with an error (24.12.2026)
+        const legal = (fen) => vm.runInContext('is_legal_position', c)(fen), K = '4k3/8/8/8/8/8/8/4K3';
+        eq('screen: what a Trap Door engine refuses is not legal here either', ['P3k3/8/8/8/8/8/8/4K3 w', '4k3/8/8/8/8/8/8/p3K3 w', '4k3/pppppppp/p7/8/8/8/8/4K3 w', 'qq2k3/pppppppp/8/8/8/8/8/4K3 w', '4k3/8/8/8/8/N7/PPPPPPPP/NN2K3 w', '4k3/8/8/8/8/8/8/4K2R b', '4k3/8/8/8/8/8/4R3/4K3 w', '8/3k4/8/8/3R4/8/3K4/8 w']
+            .map((f, i) => legal(f + ' - - 0 ' + (i === 7 ? 13 : 5))), [false, false, false, false, false, true, false, false]);
+        eq('...promoted men, a side in check and a king that fell are', [K + ' w', 'qqqqkqqq/8/8/8/8/8/8/4K3 b', '4k3/8/8/8/8/8/4R3/4K3 b'].map(f => legal(f + ' - - 0 5')).concat(legal('8/3k4/8/8/3R4/8/8/8 b - - 0 13'), plies.every((_, i) => legal(at(i).fen))), [true, true, true, true, true]);
+        const pawns8 = swap(E5, 3, 'P');   // a white pawn read on d8
+        for (const variant of ['trapdoor', 'chess']) {
+            c.config.variant = variant; fresh(START + ' w KQkq - 0 1'); await tick(E4); await tick(E5); c.shown.length = 0;
+            const covered = []; for (let i = 0; i < 45; i++) covered.push(await tick(pawns8));
+            eq(`screen: following keeps the position when the screen reads as an impossible board (${variant}), and says so`, [[...new Set(covered)], c.shown.length, /not legal/.test(c.msg)], [[E5 + ' w 2'], 0, true]);
+            eq('...the line goes on when the board is seen again', [await tick(E5), c.msg, await tick(E4), await tick(E5), await tick(NF3)], [E5 + ' w 2', 'Following the screen', E4 + ' b 1', E5 + ' w 2', NF3 + ' b 2']);
+        }
+        c.config.variant = 'trapdoor';
         // standard chess keeps its own rules
         c.config.variant = 'chess'; c.setup_fen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1'; c.answer = {placement: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR'}; await c.snap_follow_tick();
         eq('screen: standard chess is followed as before', c.setup_fen.split(' ').slice(0, 2).join(' '), 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b');
@@ -336,7 +350,7 @@ const reader = (() => {
     const line = {hidden: true, kids: [], set textContent(v) { this.text = v; this.kids = []; }, get textContent() { return this.text; }, append(...k) { this.kids.push(...k); }};
     const ui = vm.createContext({Chess, config: {variant: 'trapdoor'}, setup_fen: '', trap_ring_fen: '', i18n: (k, d, v) => d.replace(/\{(\w+)\}/g, (_, n) => v[n]), document: {createElement: el},
         PANEL_ROOT: {getElementById: id => ({board: {classList: {toggle() {}}}, 'trap-line': line, setup_fen_input: box})[id] || null}, apply_setup_fen: (keep) => applied.push([box.value, keep])});
-    vm.runInContext(fn('paint_trap_ring', 'trap_count_button', 'is_legal_position'), ui);
+    vm.runInContext(fn('paint_trap_ring', 'trap_count_button', 'trapdoor_possible', 'is_legal_position'), ui);
     const paint = (fen, held = true) => { ui.setup_fen = held ? fen : ''; ui.trap_ring_fen = ''; ui.paint_trap_ring(fen); return line.kids.map(k => !k.disabled); };
     const first = at(0).fen, last = at(23).fen;
     eq('screen: a position you set has two buttons for the moves left, one from the page and one that dropped have none', [paint(first), paint(last), paint(at(9).fen), paint(at(9).fen, false), paint(at(25).fen), paint('8/3k4/8/8/8/3K4/8/8 b - - 0 12')],
@@ -350,10 +364,10 @@ const reader = (() => {
     const src = panelSource(), views = [], c = vm.createContext({console, Chess, i18n: (k, d) => d, views});
     vm.runInContext(`var config = {variant: 'trapdoor'}, setup_fen = '', snap_crop = null, last_eval = {}, prev_ply_count, opp_spend, opp_clock_mark, last_our_eval, opp_turn_at,
         explorer_out_of_book, explorer_data, explorer_empty_streak, turn, setup_view, snap_flipped, PANEL_BOOTED = true, snap_gen = 0, ENGINE_CLIENT = 'x', PANEL_ROOT = {getElementById: () => null},
-        board = {orientation(v) { views.push(v); }}, setup_fen_msg = () => {}, request_drag_select = () => {}, stash_setup_state = () => {}, update_snap_follow_button = () => {}, panel_line_reset = () => {},
+        board = {orientation(v) { views.push(v); }}, setup_fen_msg = () => {}, request_drag_select = () => { drags++; }, stash_setup_state = () => {}, update_snap_follow_button = () => {}, panel_line_reset = () => {},
         abandon_search = () => {}, on_new_pos = () => {}, resolve_click_tab = async () => 1, err_line = (k) => k, err_code_line = () => '', download_progress_text = () => '', render_unsure = () => {};
-        var cleared = 0; function snap_line_clear() { cleared++; }
-        ` + ['rotate_fen_180', 'rotate_square_180', 'is_legal_position', 'trapdoor_least_move', 'trapdoor_read_fen', 'snap_position'].map(n => declSrc(src, n)).join('\n'), c);
+        var snap_impossible = true, drags = 0, cleared = 0; function snap_line_clear() { cleared++; }
+        ` + ['rotate_fen_180', 'rotate_square_180', 'trapdoor_possible', 'is_legal_position', 'trapdoor_least_move', 'trapdoor_read_fen', 'snap_position'].map(n => declSrc(src, n)).join('\n'), c);
     const asked = [], press = async (answer) => { c.chrome = {runtime: {onMessage: {addListener() {}, removeListener() {}}, sendMessage: async (m) => { asked.push(m.captureAndRecognize.variant); return {low: [], unresolved: [], ...answer}; }}};
         await vm.runInContext('snap_position({x: 0, y: 0, w: 8, h: 8})', c); return [c.setup_fen.split(' ').slice(0, 2).join(' '), c.setup_fen.split(' ')[5], c.turn, c.setup_view, c.snap_flipped, views.at(-1)]; };
     const p = at(11), q = at(26);
@@ -362,5 +376,7 @@ const reader = (() => {
     eq('...from the side of Black', await press({placement: turned(p.placement), upsideDown: true, trapdoor: {dropped: false, movesLeft: 7, mover: 'w'}}), [p.fen.split(' ').slice(0, 2).join(' '), '6', 'b', 'black', true, 'black']);
     eq('...and when the pawns cannot say, the side of the read before is kept', await press({placement: turned(q.placement), upsideDown: null, trapdoor: {dropped: true, movesLeft: null, mover: 'b'}}), [q.fen.split(' ').slice(0, 2).join(' '), '13', 'w', 'black', true, 'black']);
     eq('...the reader is told the variant', asked, Array(3).fill('trapdoor'));
-    eq('...and each read starts a new line, for following', [c.cleared, c.snap_own === c.setup_fen], [3, true]);
+    eq('...and each read starts a new line, for following, which leaves the message with the squares to fix alone', [c.cleared, c.snap_own === c.setup_fen, c.snap_impossible], [3, true, false]);
+    const kept = c.setup_fen; await press({placement: 'P' + p.placement.slice(1), upsideDown: false, trapdoor: {dropped: false, movesLeft: 6, mover: 'w'}});
+    eq('...an impossible read is not held, and a box can be dragged instead', [c.setup_fen === kept, c.drags], [true, 1]);
 })().catch(e => { fails++; console.log('FAIL screen: the camera button threw: ' + (e && e.stack || e)); });

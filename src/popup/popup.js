@@ -3131,6 +3131,18 @@ function move_dropped_text(reason) {
     return i18n(reason.key, reason.text || '', vars);
 }
 
+// What a Trap Door engine refuses, besides the kings and the ring (lib/trapdoor.js throws on those): a pawn on rank 1 or
+// 8, more men than promotions can make, a king that can be taken. A misread screen gives such boards (24.12.2026).
+function trapdoor_possible(fen, chess) {
+    const placement = fen.split(' ')[0], ranks = placement.split('/');
+    if (/p/i.test(ranks[0] + ranks[7])) return false;
+    for (const men of [placement.replace(/[^A-Z]/g, ''), placement.replace(/[^a-z]/g, '').toUpperCase()]) {
+        const over = (man, home) => Math.max(0, men.split(man).length - 1 - home);
+        if (over('P', 0) + over('Q', 1) + over('R', 2) + over('B', 2) + over('N', 2) > 8) return false;
+    }
+    return !chess._isKingAttacked(chess.turn() === 'w' ? 'b' : 'w');
+}
+
 function is_legal_position(fen) {
     let chess;
     try {
@@ -3161,6 +3173,7 @@ function is_legal_position(fen) {
             return false; // pawns cannot stand on the back ranks
         }
     }
+    if (config.variant === 'trapdoor' && !trapdoor_possible(fen, chess)) return false;
     // A castling right with no king or rook behind it is a corrupt FEN: the WASM Stockfish never answers it.
     // Standard chess only (in 960 the rook is not on a corner).
     if (config.variant === 'chess') {
@@ -4323,6 +4336,7 @@ function snap_follow_stop() {
 function snap_follow_start() {
     if (snap_following() || !snap_crop) return;
     snap_unexplained = snap_recount = snap_premove_ticks = 0;
+    snap_impossible = false;
     snap_line_clear();      // moves seen before following was off say nothing about now
     snap_fails = 0;
     // chained, not setInterval: a fixed 250 ms clock hit the quota and dropped ticks, running behind a video
@@ -4536,6 +4550,15 @@ const SNAP_RESEED_AFTER = 4;   // ~2s at the 500ms quota cadence (8 was calibrat
 const SNAP_FAILS_TO_STOP = 5;
 let snap_fails = 0;
 
+// Said once while the screen gives impossible boards, and taken back with the next read that fits.
+let snap_impossible = false;
+function snap_say_impossible(on) {
+    if (on === snap_impossible) return;
+    snap_impossible = on;
+    setup_fen_msg(on ? i18n('panel.fen.illegal_read', 'Read a position that is not legal - try dragging a box around the board')
+        : i18n('panel.fen.following', 'Following the screen'));
+}
+
 // The position a changed read stands for: {fen, before}, or null to keep the held one.
 function snap_next(placement, seen, prev) {
     // Infer WHICH ply was played: confirms the read (one misread square would put the colour out of
@@ -4570,16 +4593,20 @@ function snap_next(placement, seen, prev) {
     // would never be explained and following would stop dead. After a short run take it as read.
     if (snap_odd_ticks < SNAP_ODD_MAX && ++snap_unexplained < SNAP_RESEED_AFTER) return null;
     snap_unexplained = 0;
-    snap_line_clear();
     let fen = config.variant === 'trapdoor' ? trapdoor_read_fen(placement, seen, setup_fen, snap_flipped)
         : `${placement} ${prev[1] || 'w'} - - 0 1`;
     if (!is_legal_position(fen)) fen = flip_fen_turn(fen);
+    // An impossible board is a misread (a menu, an advert or an arrow lies over it): the held position and its line stay.
+    if (!is_legal_position(fen)) { snap_odd_clear(); snap_say_impossible(true); return null; }
+    snap_say_impossible(false);
+    snap_line_clear();
     console.warn('Mephisto: could not explain the board as one move -- re-seeding from what is on screen');
     setup_fen_msg(i18n('panel.fen.reseeded', 'Re-seeded · check the side to move'));
     return {fen, before: ''};
 }
 
 function snap_adopt(fen, before) {
+    snap_say_impossible(false);
     setup_fen = snap_own = fen;
     snap_premove_ticks = 0;
     snap_line = before ? {at: fen, before} : null;
@@ -4626,6 +4653,7 @@ async function snap_follow_tick() {
         const prev = (setup_fen || '').split(' ');
         if (placement === prev[0]) {   // unchanged: don't restart the search, unless the count on the screen says otherwise
             snap_odd_clear();
+            snap_say_impossible(false);
             snap_premove_ticks = 0;
             const fen = trapdoor_recount(res.trapdoor);
             if (fen && is_legal_position(fen)) snap_adopt(fen, snap_before());
@@ -4844,6 +4872,7 @@ async function snap_position(crop) {
     setup_fen = fen;
     snap_own = fen;
     snap_line_clear();
+    snap_impossible = false;   // or a following loop would write over the squares to fix, shown below
     snap_crop = res.box || crop || null; // WHERE it was read from
     stash_setup_state();
     update_snap_follow_button();
