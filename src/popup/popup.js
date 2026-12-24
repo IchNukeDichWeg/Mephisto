@@ -4340,7 +4340,7 @@ function snap_follow_stop() {
 function snap_follow_start() {
     if (snap_following() || !snap_crop) return;
     snap_unexplained = snap_recount = snap_premove_ticks = 0;
-    snap_impossible = false;
+    snap_impossible = snap_reseeded = false;
     snap_line_clear();      // moves seen before following was off say nothing about now
     snap_fails = 0;
     // chained, not setInterval: a fixed 250 ms clock hit the quota and dropped ticks, running behind a video
@@ -4556,10 +4556,12 @@ let snap_fails = 0;
 
 // Said once while the screen gives impossible boards, and taken back with the next read that fits.
 let snap_impossible = false;
+let snap_reseeded = false;   // the side to move is a guess, and the panel says so until a move settles it
 function snap_say_impossible(on) {
     if (on === snap_impossible) return;
     snap_impossible = on;
     setup_fen_msg(on ? i18n('panel.fen.illegal_read', 'Read a position that is not legal - try dragging a box around the board')
+        : snap_reseeded ? i18n('panel.fen.reseeded', 'Re-seeded · check the side to move')
         : i18n('panel.fen.following', 'Following the screen'));
 }
 
@@ -4627,11 +4629,16 @@ function snap_next(placement, seen, prev, turned = null) {
     snap_line_clear();
     console.warn('Mephisto: could not explain the board as one move -- re-seeding from what is on screen');
     setup_fen_msg(i18n('panel.fen.reseeded', 'Re-seeded · check the side to move'));
+    snap_reseeded = true;
     return {fen, before: ''};
 }
 
 function snap_adopt(fen, before) {
     snap_say_impossible(false);
+    if (before && snap_reseeded) {
+        snap_reseeded = false;
+        setup_fen_msg(i18n('panel.fen.following', 'Following the screen'));
+    }
     setup_fen = snap_own = fen;
     snap_premove_ticks = 0;
     snap_line = before ? {at: fen, before} : null;
@@ -4895,7 +4902,7 @@ async function snap_position(crop) {
     setup_fen = fen;
     snap_own = fen;
     snap_line_clear();
-    snap_impossible = false;   // or a following loop would write over the squares to fix, shown below
+    snap_impossible = snap_reseeded = false;   // or a following loop would write over the squares to fix, shown below
     snap_crop = res.box || crop || null; // WHERE it was read from
     stash_setup_state();
     update_snap_follow_button();

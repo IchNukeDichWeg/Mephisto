@@ -280,7 +280,10 @@ const reader = (() => {
             const early = []; for (let k = 0; k < 3; k++) early.push(await tick(0, 'black', true) === at(28).fen);
             await tick(0, 'black', true);
             eq('screen: the next game with Black at the bottom turns the board round, after the wait for a new position', [early, short(c.setup_fen), c.snap_flipped, [...c.sides]], [[true, true, true], short(at(0).fen), true, ['black']]);
-            const on = []; for (let i = 1; i <= 26; i++) on.push(await tick(i, 'black', true));
+            const said = [c.msg]; await tick(0, 'black', true); said.push(c.msg);
+            for (let k = 0; k < 4; k++) { c.answer = {placement: 'KK6/8/8/8/8/8/8/7k', bottom: null, trapdoor: null}; await c.snap_follow_tick(); } said.push(c.msg.slice(0, 10)); await tick(0, 'black', true); said.push(c.msg);
+            const on = []; for (let i = 1; i <= 26; i++) { on.push(await tick(i, 'black', true)); if (i === 1) said.push(c.msg); }
+            eq('...the panel asks to check the side to move until the first move settles it, also after a menu that lay over the board', said, ['Re-seeded · check the side to move', 'Re-seeded · check the side to move', 'Read a pos', 'Re-seeded · check the side to move', 'Following the screen']);
             eq('...and it is followed from there through the drop', same(on, 0), []);
             const held = c.setup_fen; for (let k = 0; k < 24; k++) await tick(26, 'white', false);
             eq('...the same position from the other side is only turned round', [c.setup_fen === held, c.snap_flipped, [...c.sides]], [true, false, ['black', 'white']]);
