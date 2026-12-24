@@ -4985,7 +4985,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     try {
         const susp = sl('    suspend: () => {', '    // King-switch tap').replace(/^    suspend: /, 'var suspend = ').replace(/},\s*$/, '};');
         vm.runInContext(`var MephistoConfig = {set: (k, v) => { store[k] = v; }, get: (k) => store[k]};
-            var setup_fen = null, snap_crop = null, setup_view = null, snap_flipped = false, PANEL_BOOTED = true, fen_poll_timer = null,
+            var setup_fen = null, snap_crop = null, setup_view = null, snap_flipped = false, snap_side_set = false, PANEL_BOOTED = true, fen_poll_timer = null,
                 puzzle_move_timer = null, puzzle_retry_timer = null, puzzle_defer_timer = null, puzzle_deferred = null, puzzle_last_sent = {key: null, at: 0}, snap_gen = 0;
             var user_arrows = [], ua_last_sent = '', engine_hint_arrows = [], turn_override = null, turn_detected_prev = null, turn_detected_board = null;
             var abandon_search = () => {}, dispose_threat_human = () => {}, ua_dispose = () => {}, snap_follow_stop = () => {}, stop_current_engine = () => {};
@@ -5126,7 +5126,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     let chips = null, err = null;
     try {
         vm.runInContext(`var config = {variant: 'chess'}, setup_fen = '', snap_crop = null, last_eval = {}, prev_ply_count, opp_spend, opp_clock_mark,
-            last_our_eval, opp_turn_at, explorer_out_of_book, explorer_data, explorer_empty_streak, turn, setup_view, snap_flipped;
+            last_our_eval, opp_turn_at, explorer_out_of_book, explorer_data, explorer_empty_streak, turn, setup_view, snap_flipped, snap_side_set;
             var PANEL_BOOTED = true, snap_gen = 0;
             var ENGINE_CLIENT = 'x', PANEL_ROOT = {getElementById: () => null}, board = {orientation() {}}, chips = null;
             var setup_fen_msg = () => {}, request_drag_select = () => {}, stash_setup_state = () => {}, update_snap_follow_button = () => {},
@@ -5270,19 +5270,20 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     let err = null;
     try {
         vm.runInContext(`const SETUP_STASH_KEY = 'setup_stash'; var setup_carry = null, IS_CONTENT_SCRIPT = true;
-            var setup_fen = ${JSON.stringify(f2)}, snap_crop = null, setup_view = null, snap_flipped = false, turn = 'w', last_eval = {}, prev_ply_count,
+            var setup_fen = ${JSON.stringify(f2)}, snap_crop = null, setup_view = null, snap_flipped = true, snap_side_set = true, turn = 'w', last_eval = {}, prev_ply_count,
                 explorer_out_of_book, explorer_data, explorer_empty_streak, panel_line_idx = 1, shown = null;
             var panel_line_base = ${JSON.stringify(base)}, panel_line = [{fen: ${JSON.stringify(f1)}}, {fen: ${JSON.stringify(f2)}}];
             var PANEL_ROOT = {getElementById: () => null}, board = {position() {}, orientation() {}};
             var setup_fen_msg = () => {}, abandon_search = () => {}, update_turn_badge = () => {}, render_panel_line = () => {},
                 update_snap_follow_button = () => {}, is_legal_position = () => true, on_new_pos = (f) => { shown = f; }, snap_follow_stop = () => {};`
             + ['stash_setup_state', 'restore_setup_state', 'panel_line_goto', 'show_setup_fen'].map(fn).join('\n'), c);
-        vm.runInContext('stash_setup_state(); panel_line_goto(0); setup_fen = null; shown = null; restore_setup_state();', c);
+        vm.runInContext('stash_setup_state(); panel_line_goto(0); setup_fen = null; shown = null; snap_flipped = snap_side_set = false; restore_setup_state();', c);
     } catch (e) { err = e.message; }
     const back = err ? err : vm.runInContext('[setup_fen, shown]', c);
     ok('POPUP2-6: a rebuild after walking back one move restores the walked-to position, not the line\'s tip',
        !err && back[0] === f1 && back[1] === f1, back);
     if (!err) vm.runInContext('panel_line_goto(-1); setup_fen = null; restore_setup_state();', c);
+    ok('...a board the user turned by hand comes back turned, and stays the user\'s', !err && vm.runInContext('snap_flipped && snap_side_set', c) === true);
     ok('POPUP2-6: ...and walking to the line\'s start stashes that too', !err && vm.runInContext('setup_fen', c) === base, err || vm.runInContext('setup_fen', c));
 }
 // ---- audit 3.1.331 POPUP3-1: a puzzle move waiting out its pre-move pause is not played after Close/Panic or a toggle change ----
@@ -5714,7 +5715,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const c = vm.createContext({config: {variant: 'chess'}, console: {log: console.log, warn() {}}, i18n: (k, d) => d, setTimeout: () => 99, clearTimeout: () => {}});
     let err = null;
     try {
-        vm.runInContext(`var setup_fen = null, snap_crop = null, snap_follow_timer = null, snap_follow_busy = false, snap_flipped = false, turn = 'w',
+        vm.runInContext(`var setup_fen = null, snap_crop = null, snap_follow_timer = null, snap_follow_busy = false, snap_flipped = false, snap_side_set = false, turn = 'w',
                 last_eval = {fen: ''}, shown = [], msg = '', during = () => {};
             var document = {hidden: false}, PANEL_ROOT = {getElementById: () => null}, board = {position() {}};
             var chrome = {runtime: {sendMessage: async () => { during(); return {placement: ${JSON.stringify(screen)}}; }}};
@@ -7314,7 +7315,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         c.self = c; c.reads = reads; c.stash = stash; c.pos = pos;
         const susp = sl('    suspend: () => {', '    // King-switch tap').replace(/^    suspend: /, 'var suspend = ').replace(/},\s*$/, '};');
         const recheck = fn('redetect_position') + 'var recheck = redetect_position;';
-        vm.runInContext(`var config = {variant: 'chess', help_mode: false}, setup_fen = null, snap_crop = null, setup_view = null, snap_flipped = false,
+        vm.runInContext(`var config = {variant: 'chess', help_mode: false}, setup_fen = null, snap_crop = null, setup_view = null, snap_flipped = false, snap_side_set = false,
                 PANEL_BOOTED = true, snap_gen = 0, fen_poll_timer = null, puzzle_move_timer = null, puzzle_retry_timer = null, puzzle_defer_timer = null, puzzle_deferred = null,
                 puzzle_last_sent = {key: null, at: 0}, panel_rebuild_pending = false, user_arrows = [], ua_last_sent = '', engine_hint_arrows = [],
                 turn_override = null, turn_detected_prev = null, turn_detected_board = null, last_eval = {}, prev_ply_count = 0, opp_spend, opp_clock_mark, last_our_eval,
@@ -10524,7 +10525,7 @@ const G1 = (() => {
         vm.runInContext(['setup_fen_msg_builder', 'setup_fen_msg', 'repaint_setup_fen_msg', 'apply_language'].map(n => declSrc(psrc, n)).join('\n')
             + '\nfunction set_panel_lang() {} function paint_memory_label() {}'   // SHOT-PANEL-15 has its own check
             // the held position arrives as the in-page carry (POPUP2: one carry per tab, no global stash)
-            + '\nvar setup_fen = null, snap_crop = null, setup_view = null, snap_flipped = false, turn = "w", IS_CONTENT_SCRIPT = true;\n'
+            + '\nvar setup_fen = null, snap_crop = null, setup_view = null, snap_flipped = false, snap_side_set = false, turn = "w", IS_CONTENT_SCRIPT = true;\n'
             + `var setup_carry = {fen: '${fen}', view: 'white'};\n` + declSrc(psrc, 'restore_setup_state'), c);
         c.restore_setup_state();
         ok('POPUP1-RARE-5: on open (no table yet) the restore line is the English default', msg.textContent === en['panel.fen.restored'], msg.textContent);
@@ -11331,7 +11332,7 @@ const G1 = (() => {
         c.MephistoConfig = {get: (k) => store[k] ?? null, set: (k, v) => { store[k] = v; }, remove: (k) => { delete store[k]; }};
         c.chrome = {storage: {local: {get: async () => ({})}}};
         vm.runInContext(`var IS_CONTENT_SCRIPT = ${inPage}, MY_TAB_ID = ${tab}, setup_carry = null, setup_fen = null, snap_crop = null, setup_view = null,
-                snap_flipped = false, turn = 'w', panel_rebuild_pending = false, shown = null;
+                snap_flipped = false, snap_side_set = false, turn = 'w', panel_rebuild_pending = false, shown = null;
             var board = {position() {}, orientation() {}}, location = {reload: () => reloads.push(1)}, self = {};
             var is_legal_position = () => true, show_setup_fen = () => {}, setup_fen_msg = () => {}, update_snap_follow_button = () => {},
                 update_turn_badge = () => {}, i18n = (k, d) => d, on_new_pos = (f) => { shown = f; };
@@ -14734,8 +14735,8 @@ const G1 = (() => {
             const c = make(['=panel_line', '=panel_line_base', '=panel_line_idx', 'panel_line_reset', 'panel_line_push', 'panel_line_goto', 'pv_walk_back', 'pv_walk_forward',
                 'pv_moves', 'flip_fen_turn', '=setup_carry', 'stash_setup_state', '=snap_last_error', '=snap_unexplained', '=SNAP_RESEED_AFTER', '=snap_fails',
                 '=SNAP_FAILS_TO_STOP', '=snap_misread', '=snap_line', '=snap_before', '=snap_seen', '=snap_own', '=SNAP_PREMOVE_MAX', '=snap_premove_ticks', '=snap_either', '=snap_odd', '=snap_odd_ticks', '=snap_recount', 'snap_odd_clear', 'snap_line_clear', '=ply_before', 'snap_odd_mended', 'snap_odd_note', 'trapdoor_renumbered', 'trapdoor_recount',
-                '=snap_impossible', 'snap_say_impossible', 'snap_next', 'snap_adopt', 'snap_follow_tick', '=fen_cells', '=cells_placement', 'follow_infer_two', 'follow_explain', 'follow_misread', 'trapdoor_follow_from', 'follow_infer_ply', 'apply_castling_rights'], `
-                var config = {variant: 'chess'}, setup_fen = null, snap_crop = null, setup_view = null, snap_flipped = false, turn = 'w', prev_ply_count = 0, turn_override = null;
+                '=snap_impossible', 'snap_say_impossible', 'rotate_fen_180', 'snap_turned', 'snap_next', 'snap_adopt', 'snap_follow_tick', '=fen_cells', '=cells_placement', 'follow_infer_two', 'follow_explain', 'follow_misread', 'trapdoor_follow_from', 'follow_infer_ply', 'apply_castling_rights'], `
+                var config = {variant: 'chess'}, setup_fen = null, snap_crop = null, setup_view = null, snap_flipped = false, snap_side_set = false, turn = 'w', prev_ply_count = 0, turn_override = null;
                 var last_eval = {fen: '', lines: []}, PV = '', read = '', snap_follow_busy = false, snap_follow_timer = 7, explorer_out_of_book, explorer_data, explorer_empty_streak;
                 var PANEL_ROOT = {getElementById: () => null}, board = {position() {}}, document = {hidden: false};
                 var chrome = {runtime: {sendMessage: async () => ({placement: read})}}, resolve_click_tab = async () => 1;

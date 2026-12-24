@@ -19,7 +19,9 @@ const LIGHT = [222, 222, 228], DARK = [48, 48, 52], LIT_LIGHT = [118, 200, 235],
 const cells = (placement) => [...placement.replace(/\d/g, d => '.'.repeat(d)).replace(/\//g, '')];
 const packed = (list) => Array.from({length: 8}, (_, r) => list.slice(8 * r, 8 * r + 8).join('').replace(/\.+/g, g => g.length)).join('/');
 const turned = (placement) => packed(cells(placement).reverse());
-function picture({placement, gone = false, lit = [], count = null, box = 44, red = [], paint = null, x = 170, y = 80, s = 88, w = 1000, h = 900}) {
+const RANK = {1: '00100 00100 00100 00100 00100 00100 00100', 2: '11111 00001 00001 11111 10000 10000 11111', 3: '11111 00001 00001 01111 00001 00001 11111', 4: '01110 11010 10010 10010 11111 00010 00010',
+    5: '11111 10000 10000 11111 00001 00001 11111', 6: '11111 10000 10000 11111 10001 10001 11111', 7: '11111 00001 00001 00001 00001 00001 00001', 8: '11111 10001 10001 11111 10001 10001 11111'};
+function picture({placement, gone = false, lit = [], count = null, box = 44, red = [], paint = null, ranks = null, x = 170, y = 80, s = 88, w = 1000, h = 900}) {
     const img = {data: new Uint8ClampedArray(4 * w * h), width: w, height: h};
     let n = 1;
     const noise = (a) => { n = Math.imul(n, 1103515245) + 12345 | 0; return ((n >>> 16) % (2 * a + 1)) - a; };
@@ -41,6 +43,11 @@ function picture({placement, gone = false, lit = [], count = null, box = 44, red
         rect(X, Y, X + s, Y + s, paint ? paint(i, dark, lit.includes(i)) : red.includes(i) ? (dark ? [112, 8, 14] : [230, 150, 165]) : lit.includes(i) ? (dark ? LIT_DARK : LIT_LIGHT) : dark ? DARK : LIGHT, 7);
         // a man: its kind is told by the green of its middle, which the stand-in model below reads
         if (p !== '.') rect(X + 0.22 * s, Y + 0.16 * s, X + 0.78 * s, Y + 0.88 * s, p < 'a' ? [240, 20 * (SYMS.indexOf(p) + 1), 200] : [90, 20 * (SYMS.indexOf(p) + 1), 60]);
+    });
+    // the rank numbers in the corners of the left file: 8 or 1 at the top, `ranks` is the side at the bottom
+    if (ranks) for (let r = gone ? 1 : 0; r < (gone ? 7 : 8); r++) [...RANK[ranks === 'white' ? 8 - r : r + 1].replace(/ /g, '')].forEach((v, i) => {
+        const X = x + (gone ? s : 0) + 0.05 * s + 3 * (i % 5), Y = y + r * s + 0.05 * s + 3 * ((i / 5) | 0);
+        if (+v) rect(X, Y, X + 3, Y + 3, (r + (gone ? 1 : 0)) & 1 ? LIGHT : DARK);
     });
     if (count != null) {
         // the box keeps its own size (`box`: the width of its purple picture), whatever the board's
@@ -160,7 +167,7 @@ const reader = (() => {
         shot.ghost = ghost;
         shot.img = picture(opts);
         shot.found = opts.gone ? {x: 170 + 88, y: 80 + 88, w: 528, h: 528} : {x: 170, y: 80, w: 704, h: 704};
-        const r = await c.recognize({dataUri: String(n++).repeat(64), crop, clientId: '1', fresh: true, variant});
+        const r = await c.recognize({dataUri: String.fromCharCode(65 + n++).repeat(64), crop, clientId: '1', fresh: true, variant});
         return {...JSON.parse(JSON.stringify(r)), seen: shot.seen};
     };
 })();
@@ -180,6 +187,17 @@ const reader = (() => {
     eq('...Black at the bottom is seen, by the pawns', [black.upsideDown, black.orientationFrom, black.placement], [true, 'pieces', turned(inside(at(25).placement))]);
     const either = await reader({placement: '8/3k4/8/2p2P2/8/8/3K4/8', gone: true});
     eq('...and "cannot say" stays that', [either.upsideDown, either.orientationFrom], [null, 'none']);
+
+    const king = '8/3k4/8/2p2P2/8/8/3K4/8', sides = [];
+    for (const opts of [{ranks: 'white'}, {ranks: 'black'}, {ranks: 'white', gone: true}, {ranks: 'black', gone: true}]) { const k = await reader({placement: king, ...opts}), f = await reader({placement: king, ...opts}, {crop: k.box}); sides.push([k.bottom, k.upsideDown, k.orientationFrom, f.bottom].join(' ')); }
+    eq('...unless the rank numbers are on the board: they say it before and after the drop, also for a followed read', sides, ['white false labels white', 'black true labels black', 'white false labels white', 'black true labels black']);
+    const against = await reader({...at(25), ranks: 'black'});
+    eq('...and they count for more than the pawns', [against.bottom, b.bottom, black.bottom, either.bottom], ['black', 'white', 'black', null]);
+
+    // the other variants: by the men, and only with most of them on the board
+    const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR', men = [];
+    for (const placement of [START, turned(START), '1k4K1/1RBN4/8/8/8/8/1rbn4/8']) { const seen = await reader({placement}, {variant: 'chess', crop: {x: 170, y: 80, w: 704, h: 704}}); men.push([seen.placement === placement, seen.bottom]); }
+    eq('...in ordinary chess the men say it in the opening, and nothing in an endgame', men, [[true, 'white'], [true, 'black'], [true, null]]);
 
     // a king that fell with the ring is not made up from the next best guess
     const fallen = await reader({placement: '8/3k4/8/8/4Q3/8/8/8', gone: true});
@@ -240,7 +258,7 @@ const reader = (() => {
     // Follow Screen from a wrong number through the drop
     const a = src.indexOf('// One man read as another kind'), b = src.indexOf('\n}\n', src.indexOf('async function snap_follow_tick()')) + 3;
     vm.runInContext(`var setup_fen = null, snap_crop = {x: 1}, snap_follow_timer = 7, snap_follow_busy = false, snap_flipped = false, turn = 'w', last_eval = {fen: ''}, shown = [], msg = '', answer = null;
-        var document = {hidden: false}, PANEL_ROOT = {getElementById: () => null}, board = {position() {}}, chrome = {runtime: {sendMessage: async () => answer}};
+        var document = {hidden: false}, PANEL_ROOT = {getElementById: () => null}, sides = [], snap_side_set = false, setup_view = null, board = {position() {}, orientation(v) { sides.push(v); }}, chrome = {runtime: {sendMessage: async () => answer}};
         var resolve_click_tab = async () => 1, stash_setup_state = () => {}, panel_line_reset = () => {}, update_turn_badge = () => {}, on_new_pos = (f) => { shown.push(f); },
             setup_fen_msg = (m) => { msg = m; }, err_line = (x) => x, snap_follow_stop = () => {};\n` + src.slice(a, b), c);
     const follow = async (from, seen, to, held) => {
@@ -255,6 +273,40 @@ const reader = (() => {
         const noBox = (i) => ({...says(i), movesLeft: null}), renumber = (fen, n) => [...fen.split(' ').slice(0, 5), n].join(' ');
         eq('...from a number that is too low, when the screen shows no box', same(await follow(16, noBox, 28, renumber(at(16).fen, 5)), 16, false), []);
         eq('...and from one that is too high', same(await follow(16, noBox, 28, renumber(at(16).fen, 11)), 16, false), []);
+        // the next game is played from the other side, or the board is turned round: the screen says so
+        {
+            c.snap_flipped = false; c.setup_fen = at(28).fen; vm.runInContext('snap_side_set = false; snap_misread = null; snap_unexplained = 0; snap_line_clear(); snap_own = setup_fen', c); c.sides.length = 0;
+            const tick = async (i, bottom, black) => { c.answer = {placement: black ? turned(at(i).placement) : at(i).placement, bottom, trapdoor: black ? fromBlack(i) : says(i)}; await c.snap_follow_tick(); return c.setup_fen; };
+            const early = []; for (let k = 0; k < 3; k++) early.push(await tick(0, 'black', true) === at(28).fen);
+            await tick(0, 'black', true);
+            eq('screen: the next game with Black at the bottom turns the board round, after the wait for a new position', [early, short(c.setup_fen), c.snap_flipped, [...c.sides]], [[true, true, true], short(at(0).fen), true, ['black']]);
+            const on = []; for (let i = 1; i <= 26; i++) on.push(await tick(i, 'black', true));
+            eq('...and it is followed from there through the drop', same(on, 0), []);
+            const held = c.setup_fen; for (let k = 0; k < 24; k++) await tick(26, 'white', false);
+            eq('...the same position from the other side is only turned round', [c.setup_fen === held, c.snap_flipped, [...c.sides]], [true, false, ['black', 'white']]);
+            const far = cells(held.split(' ')[0]), from = far.indexOf('n'); far[far.findIndex((p, i) => p === '.' && i > 40 && i % 8 % 7 && (i >> 3) % 7)] = 'n'; far[from] = '.';
+            c.answer = {placement: packed(far), bottom: 'white', trapdoor: says(26)}; await c.snap_follow_tick();
+            eq('...one odd read after that is waited for, as ever', c.setup_fen === held, true);
+            eq('...and goes on, the side to move known', same([await tick(27, 'white', false)], 26), []);
+            // men gone, none arrived, and the board turned round: not held back for good
+            const line = c.setup_fen, fewer = cells(line.split(' ')[0]); fewer[fewer.indexOf('p')] = '.';
+            for (let k = 0; k < 30 && !c.snap_flipped; k++) { c.answer = {placement: turned(packed(fewer)), bottom: 'black', trapdoor: says(27)}; await c.snap_follow_tick(); }
+            eq('...also with a man less on it', [c.snap_flipped, c.setup_fen.split(' ')[0]], [true, packed(fewer)]);
+            // back to the line for the checks below
+            c.setup_fen = line; c.snap_flipped = false; c.sides.length = 2; vm.runInContext('snap_misread = null; snap_unexplained = 0; snap_line_clear(); snap_own = setup_fen', c);
+            for (let k = 0; k < 8; k++) await tick(0, null, true);
+            eq('...a screen that does not say it turns nothing', [c.snap_flipped, c.setup_fen.split(' ')[0]], [false, turned(at(0).placement)]);
+            const kept = c.setup_fen, menu = 'KK6/8/8/8/8/8/8/7k'; for (let k = 0; k < 9; k++) { c.answer = {placement: menu, bottom: 'black', trapdoor: null}; await c.snap_follow_tick(); }
+            eq('...nor does a menu over the board that reads as an impossible one', [c.snap_flipped, c.setup_fen === kept, c.sides.length], [false, true, 2]);
+            vm.runInContext('snap_side_set = true', c); for (let k = 0; k < 8; k++) await tick(2, 'black', true);
+            eq('...nor does one after the user turned the board by hand', [c.snap_flipped, c.setup_fen.split(' ')[0]], [false, turned(at(2).placement)]);
+            vm.runInContext('snap_side_set = false', c);
+            // the same in ordinary chess: a new game from Black's side after an endgame
+            c.config.variant = 'chess'; c.setup_fen = '8/5k2/8/8/8/3R4/3K4/8 b - - 0 60'; c.snap_flipped = false; vm.runInContext('snap_misread = null; snap_unexplained = 0; snap_line_clear(); snap_own = setup_fen', c);
+            const NEW = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR', moved = NEW.replace('/8/8/8/8/PPPPPPPP', '/8/8/4P3/8/PPPP1PPP'), seenAs = async (pl, bottom, times) => { for (let k = 0; k < times; k++) { c.answer = {placement: pl, bottom}; await c.snap_follow_tick(); } return c.setup_fen.split(' ')[0]; };
+            eq('...and in ordinary chess', [await seenAs(turned(NEW), 'black', 4), c.snap_flipped, await seenAs(turned(moved), 'black', 1)], [NEW, true, moved]);
+            c.config.variant = 'trapdoor'; c.snap_flipped = false;
+        }
         eq('...a box that can be read puts a wrong number right', (await follow(16, says, 17, renumber(at(16).fen, 3)))[0].split(' ')[5], '9');
         c.snap_flipped = true;
         const back = []; c.setup_fen = renumber(at(16).fen, 3);

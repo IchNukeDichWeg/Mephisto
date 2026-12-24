@@ -208,12 +208,12 @@ function countHoles(mask, w, h) {
 
 // Ink blobs in one square, as {holes, w, h, cx, cy}. A label is small and against an edge, which keeps
 // a knight's eye or a rook's crenellations from being read as a glyph.
-function labelBlobs(canvas, size) {
+function labelBlobs(canvas, size, rim = 1) {
     const d = canvas.getContext('2d', {willReadFrequently: true}).getImageData(0, 0, size, size).data;
-    // the square's own colour, sampled from a ring just inside its edge (a label never fills that)
+    // the square's own colour, sampled from a ring `rim` px inside its edge (a label never fills that)
     const ring = [];
     for (let k = 0; k < size; k += 2) {
-        for (const [x, y] of [[k, 1], [k, size - 2], [1, k], [size - 2, k]]) {
+        for (const [x, y] of [[k, rim], [k, size - 1 - rim], [rim, k], [size - 1 - rim, k]]) {
             const i = (y * size + x) * 4;
             ring.push([d[i], d[i + 1], d[i + 2]]);
         }
@@ -276,6 +276,29 @@ function cornerLabelVerdict(bitmap, box) {
     } catch (e) { return null; }
 }
 
+// Trap Door Chess: the same from the rank numbers down the left edge, which are there before and after the drop
+// (`gone`: the outer files and ranks are not on the screen any more). 4 and 6 have a hole, 3 and 5 have
+// none: the rows in the middle say 6 5 4 3 from the top with White at the bottom, and 3 4 5 6 with Black there.
+function rankLabelVerdict(bitmap, box, gone) {
+    try {
+        const s = Math.round(Math.min(box.w, box.h) / 8), x = box.x + (gone ? box.w / 8 : 0);
+        if (s < 24) return null;                    // too small to carry a readable label
+        const rows = [2, 3, 4, 5].map(row => [row, draw(bitmap, s, s, x, box.y + row * box.h / 8, s, s)]);
+        // the box can be some pixels off, then a neighbour's colour is on the edge: a second try further inside
+        for (const rim of [1, Math.round(s * 0.07)]) {
+            const holed = [0, 0], plain = [0, 0];
+            for (const [row, square] of rows) {
+                const digit = labelBlobs(square, s, rim).find(b => b.cx < s * 0.25 && b.cy < s * 0.3 && b.h > b.w);
+                if (digit) (digit.holes === 1 ? holed : plain)[row & 1]++;
+            }
+            const says = (even) => holed[even] && plain[1 - even] && !holed[1 - even] && !plain[even];
+            if (says(0)) return 'white';
+            if (says(1)) return 'black';
+        }
+        return null;
+    } catch (e) { return null; }
+}
+
 // The reader assumes White at the bottom. Signal for the other way up: non-pawn pieces sit near their
 // own home ranks (the king's height is false in endgames; a back-rank pawn survives a 180 rotation).
 // A tendency, not a law, so only a lopsided count speaks: a wrong auto-flip is worse than none.
@@ -297,6 +320,11 @@ function orientationScore(placement) {
 
 const rotate180 = (placement) => placement.split('/').reverse()
     .map(r => [...r].reverse().join('')).join('/');
+
+// The side at the bottom by the men alone, null when they do not say. Only with most of them on the board: a followed
+// game is turned round on this, and in an endgame both sides' pieces can stand on the other one's ranks.
+const OPENING_MEN = 24;
+const bottomByMen = (read) => (pieceCount(read) < OPENING_MEN ? null : read.upsideDown ? 'black' : looksUpsideDown(rotate180(read.placement)) ? 'white' : null);
 
 // Returns true when the evidence that the board is upside down is strong enough to act on.
 function looksUpsideDown(placement) {
@@ -472,13 +500,15 @@ export async function recognize({dataUri, crop, clientId, fresh, variant}, onNot
     }
     // The board's own labels outrank the pieces, but only on a DETECTED box: a loose drag's corners can
     // hold a rating's '8' from the player bar (half a square of slack on a 640 px board flipped it).
-    // In Trap Door Chess the pawns come first, and "cannot say" (null) is an answer the panel wants to know.
-    const turned = trap && sidesTurned(read.placement.split('/'));
-    const labelled = crop || trap?.gone || (trap && turned !== null) ? null : cornerLabelVerdict(bitmap, box);
-    const upsideDown = labelled ? (labelled === 'black') : trap ? turned : read.upsideDown;
+    // A Trap Door board is measured inside any box, so its rank numbers always count. Then the pawns, and
+    // "cannot say" (null) is an answer the panel wants to know.
+    const labelled = trap ? rankLabelVerdict(bitmap, box, trap.gone) : crop ? null : cornerLabelVerdict(bitmap, box);
+    const upsideDown = labelled ? (labelled === 'black') : trap ? sidesTurned(read.placement.split('/')) : read.upsideDown;
     const answer = {
         placement: read.placement, low: read.low, lowCount: read.lowCount,
         unresolved: read.unresolved, upsideDown,
+        // which side is at the bottom, null when nothing says so (`upsideDown` false is also "no idea")
+        bottom: labelled || (trap ? (upsideDown === null ? null : upsideDown ? 'black' : 'white') : bottomByMen(read)),
         orientationFrom: labelled ? 'labels' : (upsideDown ? 'pieces' : 'none'), box,
         ...(variant === 'trapdoor' ? {trapdoor: trap && {dropped: trap.gone, movesLeft: trap.left, mover: lastMover(trap.lit, read.pieces)}} : {}),
         imageW: bitmap.width, imageH: bitmap.height,

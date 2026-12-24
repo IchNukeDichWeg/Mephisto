@@ -818,6 +818,7 @@ function flip_setup_position() {
     // The recogniser maps the image's top-left to a8, so both the data and the view turn round.
     setup_view = (setup_view === 'black') ? 'white' : 'black';
     snap_flipped = !snap_flipped;   // and every FOLLOWED read from here on is rotated to match
+    snap_side_set = true;
     if (box) box.value = rotate_fen_180(current);
     apply_setup_fen(true);   // the same board turned round: a follow keeps going
 }
@@ -3542,7 +3543,7 @@ let setup_carry = null;
 let panel_rebuild_pending = false;
 
 function stash_setup_state() {
-    setup_carry = setup_fen ? {fen: setup_fen, crop: snap_crop, view: setup_view, flipped: snap_flipped} : null;
+    setup_carry = setup_fen ? {fen: setup_fen, crop: snap_crop, view: setup_view, flipped: snap_flipped, by_hand: snap_side_set} : null;
 }
 
 // Toolbar popup, right before location.reload: resolves once the write is in, as storage answers in order.
@@ -3569,6 +3570,7 @@ function restore_setup_state() {
         snap_crop = raw.crop || null;
         setup_view = (raw.view === 'white' || raw.view === 'black') ? raw.view : null;
         snap_flipped = !!raw.flipped;
+        snap_side_set = !!raw.by_hand;
         show_setup_fen(setup_fen);
         setup_fen_msg(() => i18n('panel.fen.restored', 'Restored the position you had set - Re-detect to follow the page again'));
         update_snap_follow_button();
@@ -4296,6 +4298,8 @@ let setup_view = null;
 // Follow Screen reads every tick as top-left = a8: this makes a Flip stick by rotating every read
 // (rotating setup_fen alone was undone by the next read).
 let snap_flipped = false;
+// The user turned the read board by hand (Flip board): the screen's own word on it is not taken any more.
+let snap_side_set = false;
 
 // The colour the panel ANSWERS FOR, not the drawn orientation: a held position answers for the side
 // to move; a live game for the page's word (`page_side`), else orientation. Racing Kings is why: lichess
@@ -4559,8 +4563,28 @@ function snap_say_impossible(on) {
         : i18n('panel.fen.following', 'Following the screen'));
 }
 
-// The position a changed read stands for: {fen, before}, or null to keep the held one.
-function snap_next(placement, seen, prev) {
+// The other side is at the bottom of the screen now: the next game from Black's side, or a board turned round. `read`
+// is the placement seen from there. The board turns only with a position that is taken: a menu over it says anything.
+function snap_turned(read, seen, prev) {
+    snap_flipped = !snap_flipped;
+    snap_odd_clear();
+    snap_unexplained = SNAP_RESEED_AFTER;   // it was waited for already
+    snap_odd_ticks = SNAP_ODD_MAX;
+    const next = read === prev[0] ? {fen: setup_fen, before: snap_before()} : snap_next(read, seen, prev);   // the same game, or another
+    snap_unexplained = 0;
+    snap_odd_clear();
+    if (next && is_legal_position(next.fen)) {
+        setup_view = snap_flipped ? 'black' : 'white';
+        board.orientation(setup_view);
+        return next;
+    }
+    snap_flipped = !snap_flipped;
+    return null;
+}
+
+// The position a changed read stands for: {fen, before}, or null to keep the held one. `turned`: the read, rotated,
+// when the screen says that the other side is at the bottom; null when not.
+function snap_next(placement, seen, prev, turned = null) {
     // Infer WHICH ply was played: confirms the read (one misread square would put the colour out of
     // phase for good) and derives turn, ep, castling and counters, correcting a wrong starting colour.
     if (setup_fen !== snap_own) snap_line_clear();
@@ -4593,6 +4617,7 @@ function snap_next(placement, seen, prev) {
     // would never be explained and following would stop dead. After a short run take it as read.
     if (snap_odd_ticks < SNAP_ODD_MAX && ++snap_unexplained < SNAP_RESEED_AFTER) return null;
     snap_unexplained = 0;
+    if (turned) return snap_turned(turned, seen, prev);
     let fen = config.variant === 'trapdoor' ? trapdoor_read_fen(placement, seen, setup_fen, snap_flipped)
         : `${placement} ${prev[1] || 'w'} - - 0 1`;
     if (!is_legal_position(fen)) fen = flip_fen_turn(fen);
@@ -4645,11 +4670,9 @@ async function snap_follow_tick() {
         snap_fails = 0;
         if (!res || !res.placement) return;
         // rotate the READ, so everything below works in the frame the panel holds
-        let placement = res.placement;
-        if (snap_flipped) {
-            const rot = rotate_fen_180(`${placement} w - - 0 1`).split(' ')[0];
-            if (rot) placement = rot;
-        }
+        const rotated = rotate_fen_180(`${res.placement} w - - 0 1`).split(' ')[0] || res.placement;
+        const [placement, other] = snap_flipped ? [rotated, res.placement] : [res.placement, rotated];
+        const turned = !snap_side_set && res.bottom && (res.bottom === 'black') !== snap_flipped ? other : null;
         const prev = (setup_fen || '').split(' ');
         if (placement === prev[0]) {   // unchanged: don't restart the search, unless the count on the screen says otherwise
             snap_odd_clear();
@@ -4663,7 +4686,7 @@ async function snap_follow_tick() {
         if (snap_misread && snap_misread.held === prev[0] && snap_misread.read === placement) return;
         // Trap Door Chess, but no board could be measured (something lies over it): after the drop such a read is wrong
         if (res.trapdoor === null && Number(prev[5]) > 12) return;
-        const next = snap_next(placement, res.trapdoor, prev);
+        const next = snap_next(placement, res.trapdoor, prev, turned);
         if (next && is_legal_position(next.fen)) snap_adopt(next.fen, next.before);
     } catch (e) {
         // tab gone or recogniser down: stop rather than spin, after a short run (one may be a worker restart)
@@ -4893,6 +4916,7 @@ async function snap_position(crop) {
     // an auto-flip knows which way up it is; so does a read with Black to move, or the turn would decide
     setup_view = auto_flipped ? 'black' : turn === 'b' ? 'white' : null;
     snap_flipped = auto_flipped;                // and so does its follow loop
+    snap_side_set = false;
     board.orientation(auto_flipped ? 'black' : 'white');
     on_new_pos(fen, fen, '');
 }
