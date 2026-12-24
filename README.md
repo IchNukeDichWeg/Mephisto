@@ -675,7 +675,8 @@ the 8x8 board and also the 6x6 board after the drop, and **Follow screen** goes 
 "moves left" box is in the picture, the move number comes from it. If not, the number is a guess: set it with the
 **−** and **+** buttons under the board. The side to move comes from the highlighted last move, so check it when the
 board shows none. Turn off a video's subtitles when they cover the board, because the reader takes them for pieces.
-This was tested with chess.com's own Trap Door board only, on screenshots and on two games in a video.
+This was tested with chess.com's own Trap Door board, on screenshots and on two games in a video. Positions drawn in 19 of
+chess.com's other board and piece themes are read as well, except the Newspaper board after the drop.
 
 **Multiple lines** work here too, in the panel and on the Analysis page, if the engine lists the `MultiPV` option. An
 engine without it shows one line.
