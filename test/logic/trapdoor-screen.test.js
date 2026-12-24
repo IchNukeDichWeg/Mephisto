@@ -19,7 +19,7 @@ const LIGHT = [222, 222, 228], DARK = [48, 48, 52], LIT_LIGHT = [118, 200, 235],
 const cells = (placement) => [...placement.replace(/\d/g, d => '.'.repeat(d)).replace(/\//g, '')];
 const packed = (list) => Array.from({length: 8}, (_, r) => list.slice(8 * r, 8 * r + 8).join('').replace(/\.+/g, g => g.length)).join('/');
 const turned = (placement) => packed(cells(placement).reverse());
-function picture({placement, gone = false, lit = [], count = null, box = 44, red = [], x = 170, y = 80, s = 88, w = 1000, h = 900}) {
+function picture({placement, gone = false, lit = [], count = null, box = 44, red = [], paint = null, x = 170, y = 80, s = 88, w = 1000, h = 900}) {
     const img = {data: new Uint8ClampedArray(4 * w * h), width: w, height: h};
     let n = 1;
     const noise = (a) => { n = Math.imul(n, 1103515245) + 12345 | 0; return ((n >>> 16) % (2 * a + 1)) - a; };
@@ -38,7 +38,7 @@ function picture({placement, gone = false, lit = [], count = null, box = 44, red
         const f = i & 7, r = i >> 3;
         if (gone && (f === 0 || f === 7 || r === 0 || r === 7)) return;
         const dark = (f + r) & 1, X = x + f * s, Y = y + r * s;
-        rect(X, Y, X + s, Y + s, red.includes(i) ? (dark ? [112, 8, 14] : [230, 150, 165]) : lit.includes(i) ? (dark ? LIT_DARK : LIT_LIGHT) : dark ? DARK : LIGHT, 7);
+        rect(X, Y, X + s, Y + s, paint ? paint(i, dark, lit.includes(i)) : red.includes(i) ? (dark ? [112, 8, 14] : [230, 150, 165]) : lit.includes(i) ? (dark ? LIT_DARK : LIT_LIGHT) : dark ? DARK : LIGHT, 7);
         // a man: its kind is told by the green of its middle, which the stand-in model below reads
         if (p !== '.') rect(X + 0.22 * s, Y + 0.16 * s, X + 0.78 * s, Y + 0.88 * s, p < 'a' ? [240, 20 * (SYMS.indexOf(p) + 1), 200] : [90, 20 * (SYMS.indexOf(p) + 1), 60]);
     });
@@ -93,6 +93,12 @@ const at = (ply) => { const {fen, lit} = plies[ply], f = fen.split(' '); return 
        [T.lastMover([60, 51, 7], men('r2k3r/8/8/8/8/8/3K4/8')), T.lastMover([35, 44, 5], men('5b2/8/8/8/8/4B3/8/8')), T.lastMover([36, 44, 4], men('4r3/8/8/8/8/4R3/8/8'))], ['w', 'w', null]);
     const flash = picture({...at(11), red: [...Array(64).keys()].filter(i => i % 8 === 0 || i % 8 === 7 || i < 8 || i > 55), w: 500, h: 460, x: 90, y: 45, s: 44});
     eq('...red squares, the ring that flashes, a check or a premove, are not the last move', Array.from(T.litSquares(flash, T.fitBoard(flash, {x: 91, y: 44, w: 350, h: 353}))).sort(), [...at(11).lit].sort());
+    // chess.com's metal board: the grain makes whole squares lighter or darker. Its red board: a yellow light is red too
+    const over = (c, by) => c.map((v, k) => (v + by[k]) / 2), yellow = [255, 255, 51], grain = (i) => (i % 5 === 0 ? 26 : i % 3 === 0 ? -26 : 0);
+    const metal = (i, dark, lit) => { const c = (dark ? [117, 118, 117] : [213, 213, 211]).map(v => v + grain(i)); return lit ? over(c, yellow) : c; };
+    const reds = (i, dark, lit) => { const c = dark ? [186, 85, 70] : [240, 216, 191]; return lit ? over(c, yellow) : c; };
+    const seen = (ply, paint) => { const img = picture({...at(ply), paint, w: 500, h: 460, x: 90, y: 45, s: 44}); return Array.from(T.litSquares(img, T.fitBoard(img, {x: 91, y: 44, w: 350, h: 353}))).sort(); };
+    eq('screen: on a board with grain, and on a red one, the lit squares are the last move too', [[9, 11, 16], [9, 11, 16]].map((l, k) => l.map(p => seen(p, k ? reds : metal))), [0, 1].map(() => [9, 11, 16].map(p => [...at(p).lit].sort())));
     const sides = plies.map((_, i) => at(i).placement);
     ok('screen: which way up is told by the pawns, in every position of the line and turned round', sides.every(p => T.sidesTurned(p.split('/')) === false && T.sidesTurned(turned(p).split('/')) === true));
     eq('...and one that could be either says so', [T.sidesTurned('8/3k4/8/2p2P2/8/8/3K4/8'.split('/')), T.sidesTurned('8/3k4/8/8/8/8/3K4/8'.split('/'))], [null, null]);

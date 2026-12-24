@@ -8,7 +8,7 @@
 const PATCH = 0.09;      // the colour of a square is read this far in from its corners, where no piece reaches
 const FITS = 0.9;        // share of corners that must show their own square colour (the last move lights two squares)
 const CONTRAST = 24;     // the two square colours differ by at least this much (sum over R, G, B)
-const LIT = 36;          // a square this far from its colour is lit up
+const LIT = 36;          // a square whose hue is this far from its own is lit up (lit 61 to 151, unlit up to 15; 19 themes, 24.12.2026)
 
 const ringSquare = (f, r) => f === 0 || f === 7 || r === 0 || r === 7;
 const median = (v) => v.sort((a, b) => a - b)[v.length >> 1] ?? 0;
@@ -130,8 +130,13 @@ export function fitBoard(img, box, known = false) {
     return inner && asRead(inner.x - inner.s, inner.y - inner.s, inner.s);
 }
 
-// Red marks a check, a premove or the ring that is about to fall, not a move that was played.
-const isRed = ([r, g, b]) => r > g + 35 && r > b + 25;
+// How far apart two colours are in hue alone. The grain of a metal, wood or paper board changes the brightness only.
+const hue = ([r, g, b]) => [r - g, b - (r + g) / 2];
+const hueApart = (a, b) => { const [p, q] = [hue(a), hue(b)]; return Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]); };
+
+// Red marks a check, a premove or the ring that is about to fall, not a move that was played. The mark must bring the
+// red: a yellow one on chess.com's red or orange board is red too, but less than the square under it.
+const isRed = ([r, g, b], [r0, g0]) => r > g + 35 && r > b + 25 && r - r0 > g - g0 + 15;
 
 /** The lit squares (the last move, and a man the player has picked up), as indices 0 (top left) to 63. Red ones count
  *  only when there are no others. */
@@ -140,8 +145,9 @@ export function litSquares(img, {x, y, s, dropped, colours}) {
     for (let i = 0; i < 64; i++) {
         const f = i & 7, r = i >> 3;
         if (dropped && ringSquare(f, r)) continue;
-        const lit = corners(img, x, y, s, f, r).filter(c => c && distance(c, colours[(f + r) & 1]) > LIT);
-        if (lit.length >= 3) (lit.filter(isRed).length >= 2 ? red : other).push(i);
+        const own = colours[(f + r) & 1];
+        const lit = corners(img, x, y, s, f, r).filter(c => c && hueApart(c, own) > LIT);
+        if (lit.length >= 3) (lit.filter(c => isRed(c, own)).length >= 2 ? red : other).push(i);
     }
     return other.length ? other : red;
 }
