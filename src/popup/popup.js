@@ -4518,6 +4518,8 @@ function snap_odd_mended(held, placement) {
 function snap_odd_note(held, placement) {
     const was = fen_cells(held), now = fen_cells(placement), off = [...now].map((_, i) => i).filter(i => now[i] !== was[i]);
     if (!off.length || off.some(i => was[i] === '.')) return false;
+    // a man gone from its own square that stands where another one was, and more men gone: quick captures on one square
+    if (off.length > 2 && off.some(i => now[i] !== '.' && off.some(j => now[j] === '.' && was[j] === now[i]))) return false;
     for (const i of off) snap_odd.set(i, {read: now[i], held: was[i]});
     return true;
 }

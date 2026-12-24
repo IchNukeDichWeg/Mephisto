@@ -326,6 +326,9 @@ const reader = (() => {
         // the held position is the wrong one: b7 was read as a rook at first. Its next right read must win
         const b7 = 9, bad = at(27).fen.replace(at(27).placement, swap(at(27).placement, b7, 'n'));
         eq('...a mistake in the held position is not defended: the board on the screen is taken after four reads', (await mis(bad, Array(4).fill(P28), says(28))).map(f => f.split(' ')[0]), [...Array(3).fill(bad.split(' ')[0]), P28]);
+        // Bxd5 Bxd5 Kxd5 between two reads: every changed square had a man on it, yet a king has arrived
+        const CAPS = ['8/3k4/4b3/1p1pKp2/2p2P2/2P2B2/1P3PP1/8 b - - 0 20', '8/4k3/4b3/1p1pKp2/2p2P2/2P2B2/1P3PP1/8', '8/4k3/8/1p1K1p2/2p2P2/2P5/1P3PP1/8'];
+        eq('screen: quick captures on one square are taken as read after the wait for a new position', (await mis(CAPS[0], [CAPS[1], ...Array(4).fill(CAPS[2])], {dropped: true, movesLeft: null, mover: 'w'})).map(f => CAPS.indexOf(f.split(' ')[0])), [1, 1, 1, 1, 2]);
         // what a real video showed: a premove, a box that counts late, the pointer on a man, a man still sliding
         const tick = async (placement, trap = null) => { c.answer = {placement, trapdoor: trap}; await c.snap_follow_tick(); const f = c.setup_fen.split(' '); return [f[0], f[1], +f[5]].join(' '); };
         const fresh = (fen) => { c.setup_fen = fen; c.msg = ''; vm.runInContext('snap_misread = null; snap_unexplained = snap_recount = snap_premove_ticks = 0; snap_line_clear(); snap_own = setup_fen', c); };
