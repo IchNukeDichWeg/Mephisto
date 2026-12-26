@@ -271,6 +271,10 @@ let last_clocks = null;   // {mine, theirs, increment, at} scraped off the page 
 let last_our_eval = null; // our-perspective cp after our previous move (humanize criticality)
 let opp_clock_mark = null; // opponent's clock when their turn started...
 let opp_turn_at = 0;        // ...and the wall-clock time it started, for when the increment is unknown
+// a new game or a set position: nothing measured before it counts
+function forget_opponent_pace() {
+    opp_spend = opp_clock_mark = last_our_eval = null; opp_turn_at = 0;
+}
 let our_turn_at = 0;        // when OUR turn began on this screen: Session Stats measures a move from here
 let clicker_warmed = false; // the click path has been warmed for this panel (see warm_click_path)
 let opp_spend = null;      // ...so their spend on their LAST move = mark - now (Clock Mode mirroring)
@@ -798,12 +802,12 @@ function redetect_position() {
     snap_follow_stop();
     stash_setup_state();
     panel_line_reset('');   // or a key or strip click later jumps back into the old line
-    explorer_out_of_book = false; explorer_data = null; explorer_empty_streak = 0;
+    forget_book();
     const setupRow = PANEL_ROOT.getElementById('setup-fen-row');
     if (setupRow) setupRow.style.display = 'none';
     last_eval.fen = '';   // treat whatever comes back as a brand-new position
     prev_ply_count = 0;   // treat it as a fresh game...
-    opp_spend = opp_clock_mark = last_our_eval = null; opp_turn_at = 0; // ...and clear stale clock/mirror/humanize pacing
+    forget_opponent_pace(); // ...and clear stale clock/mirror/humanize pacing
     abandon_search(); // the stopped search still flushes a bestmove for the discarded position
     fen_request_inflight = false; // don't let an in-flight poll's 500ms guard swallow the re-query
     push_config();        // resets the content-script's push dedupe + triggers an immediate push
@@ -3587,6 +3591,10 @@ function restore_setup_state() {
     }
 }
 let explorer_empty_streak = 0; // consecutive empty lookups; 3 = out of book
+// out of book is said per game, so a new game or position may ask again
+function forget_book() {
+    explorer_out_of_book = false; explorer_data = null; explorer_empty_streak = 0;
+}
 
 // Syzygy tablebase: at <=7 men the position is SOLVED and the hit beats any search. Probed over the
 // network by the service worker (the tables are hundreds of GB). Opt-in: it tells a third party the
@@ -4177,7 +4185,7 @@ function panel_line_goto(idx) {
     show_setup_fen(fen);
     setup_fen_msg(i18n('panel.fen.walking_line', 'Walking the panel line - play a move to continue from here, Re-detect to follow the page'));
     last_eval.fen = ''; prev_ply_count = 0;
-    explorer_out_of_book = false; explorer_data = null; explorer_empty_streak = 0;   // walking back can be in book again
+    forget_book();   // walking back can be in book again
     abandon_search();
     try {
         turn = fen.split(' ')[1] || 'w';
@@ -4280,8 +4288,8 @@ function play_on_panel_board(from, to, promotion) {
     show_setup_fen(next);
     setup_fen_msg(i18n('panel.fen.panel_board', 'Playing on the panel board - Re-detect to follow the page again'));
     last_eval.fen = ''; prev_ply_count = 0;
-    opp_spend = opp_clock_mark = last_our_eval = null; opp_turn_at = 0;
-    explorer_out_of_book = false; explorer_data = null; explorer_empty_streak = 0;
+    forget_opponent_pace();
+    forget_book();
     abandon_search();
     turn = next.split(' ')[1];
     // the header switch is refreshed only on the scrape path
@@ -4918,8 +4926,8 @@ async function snap_position(crop) {
     render_unsure(low, res.unresolved || [], auto_flipped ? i18n('panel.fen.auto_flipped',
         'Read from screen - Black was at the bottom, so the board was turned round. Flip board undoes it.') : '');
     last_eval.fen = ''; prev_ply_count = 0;
-    opp_spend = opp_clock_mark = last_our_eval = null; opp_turn_at = 0;
-    explorer_out_of_book = false; explorer_data = null; explorer_empty_streak = 0;
+    forget_opponent_pace();
+    forget_book();
     abandon_search();
     turn = fen.split(' ')[1];
     // an auto-flip knows which way up it is; so does a read with Black to move, or the turn would decide
@@ -4997,9 +5005,9 @@ function apply_setup_fen(keep_follow = false) {
     setup_fen_msg(i18n('panel.fen.set', 'Set - the panel is no longer following the page'));
     // a brand-new game: no stale pacing/premove/book state (the streak too, hidden from the new-game reset)
     last_eval.fen = ''; prev_ply_count = 0;
-    opp_spend = opp_clock_mark = last_our_eval = null; opp_turn_at = 0;
+    forget_opponent_pace();
     // the streak too: prev_ply_count = 0 above hides this from on_new_pos's new-game reset
-    explorer_out_of_book = false; explorer_data = null; explorer_empty_streak = 0;
+    forget_book();
     abandon_search();
     turn = parsed.split(' ')[1];
     // the view is sticky once chosen (Flip); derived from the turn only when never set
@@ -5307,8 +5315,8 @@ function paint_new_position(fen) {
 
 // Everything that is kept per game and must not reach the next one.
 function reset_for_new_game() {
-    opp_spend = null; opp_clock_mark = null; last_our_eval = null; opp_turn_at = 0;
-    explorer_out_of_book = false; explorer_data = null; explorer_empty_streak = 0;
+    forget_opponent_pace();
+    forget_book();
     // a new opponent and a new clock: a 15+10 base time must not reach the bullet game after it
     game_max_clock_s = 0;
     reset_opponent_prep();

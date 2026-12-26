@@ -2065,11 +2065,11 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        /our_turn_at = Date\.now\(\);/.test(psrc) && /const searched = our_turn_at \? Math\.max\(0, Date\.now\(\) - our_turn_at\) : 0;[\s\S]{0,400}?session_note_move\(Number\.isFinite\(delay\) \? searched \+ delay : \(searched \|\| delay\)\);/.test(psrc)); }
 { const psrc = panelSource();
     // PV walk: two steps forward from the page's own position, then back twice, must land on the position it started from
-    const a = psrc.indexOf('let panel_line = [];'), code = psrc.slice(a, psrc.indexOf('\n}\n', psrc.indexOf('function pv_walk_forward()')) + 3);
+    const a = psrc.indexOf('let panel_line = [];'), code = psrc.slice(a, psrc.indexOf('\n}\n', psrc.indexOf('function pv_walk_forward()')) + 3) + declSrc(psrc, 'forget_book');
     const c = chessWorld({console});
     const START = 'r1bq1rk1/pp2bppp/2n1pn2/2pp4/3P4/2PBPN2/PP1N1PPP/R1BQ1RK1 w - - 0 8';
     vm.runInContext(`var config = {variant: 'chess'}, setup_fen = null, turn = 'w', prev_ply_count = 0, shown = [];
-        var last_eval = {fen: ${JSON.stringify(START)}, lines: [{pv: 'd4c5'}]};
+        var last_eval = {fen: ${JSON.stringify(START)}, lines: [{pv: 'd4c5'}]}, explorer_out_of_book, explorer_data, explorer_empty_streak;
         var PANEL_ROOT = {getElementById: () => null}; var board = {position() {}};
         function i18n(k, d) { return d; } function setup_fen_msg() {} function abandon_search() {} function update_turn_badge() {} function render_panel_line() {}
         function stash_setup_state() {} function snap_follow_stop() {}
@@ -2573,12 +2573,6 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('Re-detect and a set FEN both reset the line',
        /stash_setup_state\(\);\s*panel_line_reset\(''\);/.test(psrc)
        && /setup_fen = parsed;\s*stash_setup_state\(\);\s*panel_line_reset\(parsed\);/.test(psrc));
-}
-// ---- SYS-9: the out-of-book latch ----
-{
-    const psrc = panelSource();
-    const n = (psrc.match(/explorer_out_of_book = false; explorer_data = null; explorer_empty_streak = 0;/g) || []).length;
-    ok('Re-detect and walking the line clear it too', n >= 5 && /panel\.fen\.walking_line[\s\S]{0,200}explorer_out_of_book = false;/.test(psrc), n);
 }
 // ---- SYS-8: holds out longest ----
 {
@@ -4940,7 +4934,7 @@ print(json.dumps(r))`;
                 resolve_click_tab = async () => 1, err_line = (k) => k, err_code_line = () => '', download_progress_text = () => '',
                 render_unsure = (low) => { chips = low; };
             function snap_line_clear() {}
-            ` + fn('rotate_fen_180') + fn('rotate_square_180') + fn('snap_position'), c);
+            ` + ['forget_book', 'forget_opponent_pace', 'rotate_fen_180', 'rotate_square_180', 'snap_position'].map(fn).join(''), c);
         const image = vm.runInContext(`rotate_fen_180(${JSON.stringify(real + ' w - - 0 1')}).split(' ')[0]`, c);
         c.chrome = {runtime: {onMessage: {addListener() {}, removeListener() {}},
             sendMessage: async () => ({placement: image, upsideDown: true, unresolved: [],
@@ -5074,13 +5068,14 @@ print(json.dumps(r))`;
             var PANEL_ROOT = {getElementById: () => null}, board = {position() {}, orientation() {}};
             var setup_fen_msg = () => {}, abandon_search = () => {}, update_turn_badge = () => {}, render_panel_line = () => {},
                 update_snap_follow_button = () => {}, is_legal_position = () => true, on_new_pos = (f) => { shown = f; }, snap_follow_stop = () => {};`
-            + ['stash_setup_state', 'restore_setup_state', 'panel_line_goto', 'show_setup_fen'].map(fn).join('\n'), c);
+            + ['stash_setup_state', 'restore_setup_state', 'panel_line_goto', 'show_setup_fen', 'forget_book'].map(fn).join('\n'), c);
         vm.runInContext('stash_setup_state(); panel_line_goto(0); setup_fen = null; shown = null; snap_flipped = snap_side_set = false; restore_setup_state();', c);
     } catch (e) { err = e.message; }
     const back = err ? err : vm.runInContext('[setup_fen, shown]', c);
     ok('POPUP2-6: a rebuild after walking back one move restores the walked-to position, not the line\'s tip',
        !err && back[0] === f1 && back[1] === f1, back);
-    if (!err) vm.runInContext('panel_line_goto(-1); setup_fen = null; restore_setup_state();', c);
+    if (!err) vm.runInContext('explorer_out_of_book = true; panel_line_goto(-1); setup_fen = null; restore_setup_state();', c);
+    ok('...and walking back asks the book again', !err && c.explorer_out_of_book === false, c.explorer_out_of_book);
     ok('...a board the user turned by hand comes back turned, and stays the user\'s', !err && vm.runInContext('snap_flipped && snap_side_set', c) === true);
     ok('POPUP2-6: ...and walking to the line\'s start stashes that too', !err && vm.runInContext('setup_fen', c) === base, err || vm.runInContext('setup_fen', c));
 }
@@ -5454,7 +5449,7 @@ print(json.dumps(r))`;
             function panel_line_push(san, uci, fen) { panel_line.push({san, uci, fen}); panel_line_idx = panel_line.length - 1; }
             function panel_line_reset(base) { panel_line = []; panel_line_base = base; panel_line_idx = -1; }
             var follow = (fen) => { setup_fen = fen; snap_follow_timer = 7; snap_crop = {x: 1}; };`
-            + ['snap_following', 'snap_follow_stop', 'play_on_panel_board', 'panel_line_goto', 'apply_setup_fen', 'show_setup_fen'].map(fn).join('\n'), c);
+            + ['forget_book', 'forget_opponent_pace', 'snap_following', 'snap_follow_stop', 'play_on_panel_board', 'panel_line_goto', 'apply_setup_fen', 'show_setup_fen'].map(fn).join('\n'), c);
     } catch (e) { err = e.message; }
     const run = (code) => { if (err) return err; try { return vm.runInContext(code, c); } catch (e) { return 'threw: ' + e.message; } };
     ok('POPUP2-1: a move played on the panel board while following stops the follow (it read the paused screen back over it)',
@@ -7066,7 +7061,7 @@ print(json.dumps(r))`;
             var chrome = {runtime: {onMessage: {addListener() {}, removeListener() {}},
                 sendMessage: () => new Promise(r => reads.push(r))}};
             function snap_line_clear() {}
-            ` + fn('snap_position') + fn('clear_setup_fen') + susp + '\n' + recheck, c);
+            ` + ['forget_book', 'forget_opponent_pace', 'snap_position', 'clear_setup_fen'].map(fn).join('') + susp + '\n' + recheck, c);
         return c;
     };
     const turns = async (n = 5) => { for (let i = 0; i < n; i++) await Promise.resolve(); };
@@ -7146,7 +7141,7 @@ print(json.dumps(r))`;
             panel_line_reset = () => {}, abandon_search = () => {}, clear_setup_fen = () => {}, render_explorer = () => {},
             explorer_enabled = () => true, on_new_pos = (f) => request_explorer(f);
         var chrome = {runtime: {lastError: null, sendMessage: (m, cb) => cb({moves: []})}};
-        ` + fn('apply_setup_fen') + fn('request_explorer'), c);
+        ` + ['forget_book', 'forget_opponent_pace', 'apply_setup_fen', 'request_explorer'].map(fn).join(''), c);
     vm.runInContext('apply_setup_fen()', c);
     const st = vm.runInContext('({latched: explorer_out_of_book, streak: explorer_empty_streak, fen: setup_fen})', c);
     ok('POPUP2-4 (3.1.337): a typed FEN after a game that left book does not latch Out of book on its first empty answer',
@@ -14271,7 +14266,7 @@ const G1 = (() => {
         const W = 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3';
         const mk = () => {
             const c = make(['=panel_line', '=panel_line_base', '=panel_line_idx', 'panel_line_reset', 'panel_line_push', 'panel_line_goto', 'pv_walk_back', 'pv_walk_forward',
-                'pv_moves', 'flip_fen_turn', '=setup_carry', 'stash_setup_state', '=snap_last_error', '=snap_unexplained', '=SNAP_RESEED_AFTER', '=snap_fails',
+                'forget_book', 'pv_moves', 'flip_fen_turn', '=setup_carry', 'stash_setup_state', '=snap_last_error', '=snap_unexplained', '=SNAP_RESEED_AFTER', '=snap_fails',
                 '=SNAP_FAILS_TO_STOP', '=snap_misread', '=snap_line', '=snap_before', '=snap_seen', '=snap_own', '=SNAP_PREMOVE_MAX', '=snap_premove_ticks', '=snap_either', '=snap_odd', '=snap_odd_ticks', '=snap_recount', 'snap_odd_clear', 'snap_line_clear', '=ply_before', 'snap_odd_mended', 'snap_odd_note', 'trapdoor_renumbered', 'trapdoor_recount',
                 '=snap_impossible', '=snap_reseeded', 'snap_say_impossible', 'rotate_fen_180', 'snap_turned', 'snap_next', 'snap_adopt', 'snap_follow_tick', '=fen_cells', '=cells_placement', 'follow_infer_two', 'follow_explain', 'follow_misread', 'trapdoor_follow_from', 'follow_infer_ply', 'apply_castling_rights'], `
                 var config = {variant: 'chess'}, setup_fen = null, snap_crop = null, setup_view = null, snap_flipped = false, snap_side_set = false, turn = 'w', prev_ply_count = 0, turn_override = null;

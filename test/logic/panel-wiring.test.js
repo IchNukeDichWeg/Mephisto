@@ -272,7 +272,7 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
 }
 // ---- a new position: the paint, the clicks, the fresh game, the countdown ----
 {
-    const go = (name, state, ...args) => { const st = {log: [], config: {}, ...state}; const r = world([name], st)[name](...args); return {st, log: st.log, r}; };
+    const go = (name, state, ...args) => { const st = {log: [], config: {}, ...state}; const r = world([name, 'forget_book', 'forget_opponent_pace'], st)[name](...args); return {st, log: st.log, r}; };
     const paint = (config, board) => go('paint_new_position', {config, board: board ?? {position(f) { B.push(f); }}}, 'F').log, B = [];
     eq('POS: a new position gives the board back from 4PC, then clears the arrows, the book marks and the page badge', [paint({class_on_board: true}), paint({}), B], [['hide_4pc_board', 'clear_annotations', 'clear_book_annotations', 'send_to_active_tab {"clearMoveClass":true}'], ['hide_4pc_board', 'clear_annotations', 'clear_book_annotations'], ['F', 'F']]);
     eq('POS: a board that is not built yet does not stop the position', go('paint_new_position', {board: null}, 'F').log, ['hide_4pc_board']);
@@ -504,7 +504,7 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
 // ---- Re-detect, the panel board, the first gesture ----
 {
     const row = {style: {display: ''}}, at = (has) => { const st = {log: [], PANEL_ROOT: {getElementById: i => (has && i === 'setup-fen-row' ? row : null)}, snap_gen: 4, setup_fen: 'S', snap_crop: 'c', explorer_out_of_book: true, explorer_data: 'd', explorer_empty_streak: 3, last_eval: {fen: 'L'}, prev_ply_count: 40, opp_spend: 5, opp_clock_mark: 5, last_our_eval: 5, opp_turn_at: 5, fen_request_inflight: true};
-        st.stash_setup_state = () => st.log.push('stash ' + st.setup_fen); st.request_fen = () => st.log.push('request_fen inflight ' + st.fen_request_inflight); world(['redetect_position'], st).redetect_position(); return st; };
+        st.stash_setup_state = () => st.log.push('stash ' + st.setup_fen); st.request_fen = () => st.log.push('request_fen inflight ' + st.fen_request_inflight); world(['redetect_position', 'forget_book', 'forget_opponent_pace'], st).redetect_position(); return st; };
     const R = at(true), {log, PANEL_ROOT, stash_setup_state, request_fen, ...left} = R;
     eq('REDETECT: the set position is dropped for good and the page is asked again at once', [log, row.style.display, at(false).log.at(-1)], [['snap_follow_stop', 'stash null', 'panel_line_reset', 'abandon_search', 'push_config', 'request_fen inflight false'], 'none', 'request_fen inflight false']);
     eq('REDETECT: what comes back is a new position in a new game', left, {snap_gen: 5, setup_fen: null, snap_crop: null, explorer_out_of_book: false, explorer_data: null, explorer_empty_streak: 0, last_eval: {fen: ''}, prev_ply_count: 0, opp_spend: null, opp_clock_mark: null, last_our_eval: null, opp_turn_at: 0, fen_request_inflight: false});
