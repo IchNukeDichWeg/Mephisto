@@ -30,19 +30,18 @@ const SESSION_BLOCK = ['SESSION_KEY', 'SESSION_OPEN_MAX', 'session_day', 'sessio
     'session_stats_label'];
 // opponent prep, the session line, the end-game rules and the player book: several blocks run them together
 const PREP_TO_PLAYER_BOOK = [
-    'OPP_PREP_MIN_CLOCK_S', 'OPP_PREP_MAX_PLY', 'opp_prep_for',
+    'OPP_PREP_MIN_CLOCK_S', 'opp_prep_for',
     'opp_prep_book', 'LOOKUP_RETRY_MS', 'opp_prep_failed', 'lookup_cooling',
-    'opp_prep_other_rules', 'opp_prep_long_enough', 'reset_opponent_prep', 'maybe_opponent_prep', 'build_moves_book', 'build_opp_prep_book',
+    'other_rules', 'opp_prep_long_enough', 'reset_opponent_prep', 'maybe_opponent_prep',
     'opp_prep_label', 'SESSION_KEY', 'SESSION_OPEN_MAX', 'session_day', 'session_fresh',
     'session_game_id', 'session_fold', 'session', 'session_my_game', 'session_restore',
     'session_save', 'session_note_move', 'session_note_game', 'session_live_accuracy',
     'session_stats_label', 'END_GAME_STREAK', 'AUTO_DRAW_MIN_FULLMOVE', 'resign_refused',
     'resign_streak', 'end_game_key', 'reset_end_game', 'auto_resign_cp', 'AUTO_DRAW_CP', 'auto_draw_cp',
     'TB_NOT_LOST', 'end_game_action', 'replay_holds', 'kept_game', 'game_replay', 'game_board', 'game_fullmove', 'hz_game_mark', 'hz_same_game',
-    'resign_gave_up', 'maybe_end_game', 'PLAYER_BOOK_MAX_PLY', 'PLAYER_BOOK_MIN', 'player_book',
+    'resign_gave_up', 'maybe_end_game', 'PLAYER_BOOK_MIN', 'player_book',
     'player_book_for', 'player_book_games', 'player_book_failed', 'PLAYER_BOOK_USER_RE',
-    'parse_player_book_user', 'PLAYER_BOOK_TTL_MS', 'PLAYER_BOOK_CACHE_KEY',
-    'PLAYER_BOOK_CACHE_MAX', 'player_book_cache_read', 'player_book_cache_write',
+    'parse_player_book_user',
     'reset_player_book', 'player_book_status', 'maybe_player_book', 'player_book_at',
     'player_book_pick', 'player_book_label'];
 // the declared name in a head such as 'async function foo(x) {', for declSrc
@@ -571,28 +570,15 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     vm.runInContext('var config = {}; var last_eval = {fen: ""}; var detected_prefix = "li";\n'
         + 'var Math_random = 0; Math.random = () => Math_random;\n'
         + 'function our_side() { return "white"; }\nfunction notate(fen, uci) { return uci; }\n'
-        + 'function update_best_move() {}\nvar FETCHES = 0;\n'
-        + 'var chrome = {runtime: {sendMessage() { FETCHES++; }, lastError: null}};\n'
-        + 'var STORE = {};\n'
-        + 'var MephistoConfig = {get: (k) => (k in STORE) ? STORE[k] : null, set: (k, v) => { STORE[k] = v; }};\n'
+        + 'function update_best_move() {}\nvar SENT = [], ANSWER = null;\n'
+        + 'var chrome = {runtime: {sendMessage(m, cb) { SENT.push(m.playerBookLookup); if (ANSWER) cb(ANSWER); }, lastError: null}};\n'
         + declsOf(pj, PREP_TO_PLAYER_BOOK), c);
     const who = (v, prefix) => { c.config = {player_book_user: v}; c.detected_prefix = prefix; return c.parse_player_book_user(); };
     eq('a bare name means the site you are on', who('magnus', 'li'), {site: 'lichess', name: 'magnus'});
     eq('a prefix says which archive', who('chesscom:hikaru', 'li'), {site: 'chesscom', name: 'hikaru'});
     eq('an empty box is not a player', who('', 'li'), null);
-    const games = [
-        {white: 'me', black: 'x', result: '1-0', san: 'e4 c5 Nf3 d6'},
-        {white: 'me', black: 'y', result: '0-1', san: 'd4 d5 c4 e6'},
-        {white: 'z', black: 'me', result: '0-1', san: 'e4 c5 Nf3 Nc6'},
-    ];
     const START = new c.Chess('chess').fen().split(' ').slice(0, 2).join(' ');
-    const all = c.build_moves_book(games, 'me', {maxPly: 24, winsOnly: false});
-    const wins = c.build_moves_book(games, 'me', {maxPly: 24, winsOnly: true});
-    eq('every game the player is in is used', all.used, 3);
-    eq('...and the book holds THEIR moves, not the opponent\'s', all.book.get(START), {e2e4: 1, d2d4: 1});
-    eq('wins only drops the game they lost', wins.used, 2);
-    eq('...so the opening they lost with is gone', wins.book.get(START), {e2e4: 1});
-    const setBook = (obj) => vm.runInContext(`player_book = new Map(Object.entries(${JSON.stringify(obj)}));`, c);
+    const setBook = (obj) => vm.runInContext(`player_book = ${JSON.stringify(obj)};`, c);
     c.config = {player_book: true, player_book_user: 'me'};
     setBook({[START]: {e2e4: 3, d2d4: 1}});
     const fen = new c.Chess('chess').fen();
@@ -602,30 +588,22 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     setBook({[START]: {e2e4: 1}});
     eq('a move played once is an accident, not a repertoire', pick(0.1), null);
 
-    // THE ARCHIVE IS PULLED ONCE, NOT ONCE PER RELOAD. "One fetch per session" meant a fresh download
-    // on every navigation of a single-page site, for a repertoire that had not moved.
-    const built = {book: new Map([[START, {e2e4: 3}]]), used: 7};
-    c.player_book_cache_write('lichess|me|all', built);
-    const back = c.player_book_cache_read('lichess|me|all');
-    ok('a built book is written down', !!back && back.used === 7 && back.book.get(START).e2e4 === 3);
-    eq('...under its own key, so another player is a miss', c.player_book_cache_read('lichess|you|all'), null);
-    vm.runInContext(`STORE.player_book_cache = JSON.stringify({key: 'lichess|me|all', at: Date.now() - PLAYER_BOOK_TTL_MS - 1, used: 7, book: {}});`, c);
-    eq('...and a week-old book is fetched again', c.player_book_cache_read('lichess|me|all'), null);
-    c.player_book_cache_write('big', {book: new Map([['x', {y: 'z'.repeat(500000)}]]), used: 1});
-    eq('a book too big for the quota is simply not cached', c.player_book_cache_read('big'), null);
-    c.player_book_cache_write('lichess|me|all', built);
-    vm.runInContext('player_book = null; player_book_for = ""; player_book_games = 0; FETCHES = 0;', c);
-    c.config = {player_book: true, player_book_user: 'me', player_book_wins: false};
+    // the worker builds the book and keeps it; the panel asks once and takes it as it comes
+    vm.runInContext('player_book = null; player_book_for = "";', c);
+    c.ANSWER = {book: {[START]: {e2e4: 3}}, used: 7, cached: true};
+    c.config = {player_book: true, player_book_user: 'me', player_book_wins: false, variant: 'atomic'};
     c.maybe_player_book();
-    ok('a cached book loads with no request at all',
-       vm.runInContext('FETCHES', c) === 0 && vm.runInContext('player_book_games', c) === 7);
+    ok('a variant board asks for no book it could not use', c.SENT.length === 0 && vm.runInContext('player_book_for', c) === '', c.SENT);
+    c.config.variant = 'chess';
+    c.maybe_player_book(); c.maybe_player_book();
+    eq('a standard one asks the worker once, for this player and filter', c.SENT, [{site: 'lichess', username: 'me', winsOnly: false}]);
+    eq('...and plays from the book it sends', pick(0.1), 'e2e4');
     eq('the self-test reads the loaded book and its game count', c.player_book_status(), {loaded: true, games: 7});
     c.reset_player_book();
     ok('a changed player or filter forgets the book, so the next position asks again',
        JSON.stringify(c.player_book_status()) === '{"loaded":false,"games":0}' && vm.runInContext('player_book_for', c) === '');
-    vm.runInContext('STORE = {}; player_book = null; player_book_for = ""; FETCHES = 0;', c);
-    c.maybe_player_book();
-    ok('...and an empty cache still asks', vm.runInContext('FETCHES', c) === 1);
+    c.config.player_book_wins = true; c.maybe_player_book();
+    eq('...with the filter in the question', c.SENT.at(-1), {site: 'lichess', username: 'me', winsOnly: true});
     // NEITHER NEW KEY IS A SETTING. The settings export keeps every JSON string in the store, and a
     // file meant to be pasted into an issue must not carry a username, somebody's whole repertoire,
     // or this machine's running totals.
@@ -3444,7 +3422,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
             premove_human_reflex = () => true, request_automove = (m) => sent.push(m), request_double_premove = () => {},
             forced_premove_moves = () => [];`
         + ['premove_yields_to_book', 'premove_instant_reply', 'maybe_premove_forced_reply', 'tablebase_enabled',
-           'piece_count', 'explorer_enabled', 'player_book_at'].map(fn).join('\n'), c);
+           'piece_count', 'explorer_enabled', 'other_rules', 'player_book_at'].map(fn).join('\n'), c);
     // white to reply after black's predicted Kg7: six men on the board
     const before = '6k1/8/8/8/8/8/5PPP/6K1 b - - 0 1', pred = 'g8g7', reply = 'h2h4';
     const set = (cfg, extra = '') => vm.runInContext(`config = Object.assign({premove: true, autoplay: true, variant: 'chess'}, ${JSON.stringify(cfg)});
@@ -3468,7 +3446,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
     ok('...and lets it through once the explorer latched out of book', instant() === reply, instant());
     set({book_play: true}, `explorer_out_of_book = true; own_book = {fen: 'x', moves: [{uci: 'e2e4', weight: 1}]}`);
     ok('PLAYA-2: an imported book that answered with moves holds the reply', instant() === null, instant());
-    set({player_book: true}, `explorer_out_of_book = true; player_book = new Map([[${JSON.stringify(after.split(' ').slice(0, 2).join(' '))}, {h2h3: 3}]])`);
+    set({player_book: true}, `explorer_out_of_book = true; player_book = {${JSON.stringify(after.split(' ').slice(0, 2).join(' '))}: {h2h3: 3}}`);
     ok('PLAYA-2: a Player Book hit for the position after the prediction holds the reply', instant() === null && queued().length === 0);
 }
 // ---- audit 3.1.330 PLAYA-5: explorer castling is stored as the engine writes it ----
@@ -3546,13 +3524,13 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
     // game_max_clock_s is panel state the part reads as popup.game_max_clock_s: a context global here
     const prep = vm.createContext({Date: {now: () => T}, config: {opp_prep: true}, detected_prefix: 'li', game_max_clock_s: 900, answers: [], asked: 0, built: [],
         chrome: {runtime: {lastError: undefined, sendMessage: (m, cb) => { prep.asked++; cb(prep.answers.shift()); }}},
-        build_opp_prep_book: (n) => prep.built.push(n), update_best_move: () => {}});
+        update_best_move: () => prep.built.push(1)});
     try {
-        vm.runInContext(declsOf(psrc, ['OPP_PREP_MIN_CLOCK_S', 'OPP_PREP_MAX_PLY', 'opp_prep_for', 'opp_prep_book',
-            'LOOKUP_RETRY_MS', 'opp_prep_failed', 'lookup_cooling', 'opp_prep_other_rules', 'opp_prep_long_enough', 'maybe_opponent_prep']), prep);
+        vm.runInContext(declsOf(psrc, ['OPP_PREP_MIN_CLOCK_S', 'opp_prep_for', 'opp_prep_book',
+            'LOOKUP_RETRY_MS', 'opp_prep_failed', 'lookup_cooling', 'other_rules', 'opp_prep_long_enough', 'maybe_opponent_prep']), prep);
     } catch (e) { console.log('opp prep slice threw: ' + e.message); }
     const ask = (n) => vm.runInContext(`maybe_opponent_prep(${JSON.stringify(n)})`, prep);
-    prep.answers = [{error: 'lichess cooling down'}, {games: [{white: 'Bob'}]}, {games: []}];
+    prep.answers = [{error: 'lichess cooling down'}, {book: {}, used: 1}, {book: {}, used: 0}];
     try {
         ask('Bob');
         later();
@@ -3563,7 +3541,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
         ok('SWALLOW-4: ...and once answered, the same opponent is not asked again', prep.asked === 2, prep.asked);
         prep.answers = [undefined];
         ask('Eve');
-        prep.answers = [{games: []}];
+        prep.answers = [{book: {}, used: 0}];
         later();
         ask('Eve');
         ok('SWALLOW-4: a worker that never answered (no response) un-latches too', prep.asked === 4, prep.asked);
@@ -3600,15 +3578,14 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
     // the panel: Opponent Prep and the Player Book, a worker that answers from `answers` in order
     const p = vm.createContext({Date: {now: () => T}, console: {log() {}, warn() {}}, JSON, Object, Map,
         config: {opp_prep: true, player_book: true, player_book_user: 'lichess:Bob', player_book_wins: false},
-        detected_prefix: 'li', game_max_clock_s: 900, answers: [], asked: [], MephistoConfig: {get: () => null, set() {}},
+        detected_prefix: 'li', game_max_clock_s: 900, answers: [], asked: [],
         chrome: {runtime: {lastError: undefined, sendMessage: (m, cb) => { p.asked.push(Object.keys(m)[0]); cb(p.answers.shift()); }}},
-        build_opp_prep_book() {}, build_moves_book: () => ({book: new Map(), used: 1}), update_best_move() {}});
+        update_best_move() {}});
     try {
-        vm.runInContext(declsOf(psrc, ['OPP_PREP_MIN_CLOCK_S', 'OPP_PREP_MAX_PLY', 'opp_prep_for', 'opp_prep_book',
-            'LOOKUP_RETRY_MS', 'opp_prep_failed', 'lookup_cooling', 'opp_prep_other_rules', 'opp_prep_long_enough', 'maybe_opponent_prep',
-            'PLAYER_BOOK_MAX_PLY', 'PLAYER_BOOK_MIN', 'player_book', 'player_book_for', 'player_book_games', 'player_book_failed',
-            'PLAYER_BOOK_USER_RE', 'parse_player_book_user', 'PLAYER_BOOK_TTL_MS', 'PLAYER_BOOK_CACHE_KEY', 'PLAYER_BOOK_CACHE_MAX',
-            'player_book_cache_read', 'player_book_cache_write', 'reset_player_book', 'player_book_status', 'maybe_player_book']), p);
+        vm.runInContext(declsOf(psrc, ['OPP_PREP_MIN_CLOCK_S', 'opp_prep_for', 'opp_prep_book',
+            'LOOKUP_RETRY_MS', 'opp_prep_failed', 'lookup_cooling', 'other_rules', 'opp_prep_long_enough', 'maybe_opponent_prep',
+            'PLAYER_BOOK_MIN', 'player_book', 'player_book_for', 'player_book_games', 'player_book_failed',
+            'PLAYER_BOOK_USER_RE', 'parse_player_book_user', 'reset_player_book', 'player_book_status', 'maybe_player_book']), p);
     } catch (e) { console.log('SWALLOW-4b panel slice threw: ' + e.message); }
     const n = (k) => p.asked.filter(x => x === k).length;
     try {
@@ -3618,10 +3595,10 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
         prep('Bob'); T += MIN; prep('Bob');
         ok('SWALLOW-4b: after a failed Opponent Prep lookup, the next pushes within two minutes do not ask again',
            n('oppPrepLookup') === 1, n('oppPrepLookup'));
-        p.answers = [{games: []}];
+        p.answers = [{book: {}, used: 0}];
         prep('Eve');
         ok('SWALLOW-4b: ...another opponent is not held by Bob\'s cooldown', n('oppPrepLookup') === 2, n('oppPrepLookup'));
-        p.answers = [{games: [{white: 'Bob'}]}];
+        p.answers = [{book: {}, used: 1}];
         T += 1.5 * MIN; prep('Bob');
         ok('SWALLOW-4b: ...and after two minutes Bob is asked once more', n('oppPrepLookup') === 3, n('oppPrepLookup'));
         prep('Bob');
@@ -3632,7 +3609,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
         book(); book(); T += MIN; book();
         ok('SWALLOW-4b: a failed Player Book lookup is not repeated on every position for two minutes',
            n('playerBookLookup') === 1, n('playerBookLookup'));
-        p.answers = [{games: [{white: 'Bob'}]}];
+        p.answers = [{book: {}, used: 1}];
         T += 1.5 * MIN; book(); book();
         ok('SWALLOW-4b: ...then asks once more, and an answer latches', n('playerBookLookup') === 2, n('playerBookLookup'));
     } catch (e) { ok('SWALLOW-4b: panel lookups ran', false, e.message); }
@@ -4417,11 +4394,11 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
     vm.runInContext('var config = {}; var last_eval = {fen: ""}; var detected_prefix = "li";\n'
         + 'function our_side() { return "white"; }\nfunction notate(fen, uci) { return uci; }\nfunction update_best_move() {}\n'
-        + 'var chrome = {runtime: {sendMessage() {}, lastError: null}};\nvar MephistoConfig = {get: () => null, set() {}};\n'
+        + 'var chrome = {runtime: {sendMessage() {}, lastError: null}};\n'
         + declsOf(pj, PREP_TO_PLAYER_BOOK), c);
     const fen = new c.Chess('chess').fen();
     const START = fen.split(' ').slice(0, 2).join(' ');
-    vm.runInContext(`player_book = new Map(Object.entries(${JSON.stringify({[START]: {e2e4: 3}})}));`, c);
+    vm.runInContext(`player_book = ${JSON.stringify({[START]: {e2e4: 3}})};`, c);
     const at = (variant) => { c.config = {player_book: true, player_book_user: 'me', variant}; return c.player_book_pick(fen); };
     ok('PLAYA-3: the Player Book plays its move in standard chess', at('chess') === 'e2e4' && at(undefined) === 'e2e4', [at('chess'), at(undefined)]);
     ok('...and nothing in Atomic, Three-check, King of the Hill, Antichess or Chess960, whose first positions share the key',
@@ -4431,7 +4408,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
     const prep = (variant) => {
         c.config = {opp_prep: true, variant}; c.last_eval = {fen: AFTER_E4 + ' KQkq - 0 1'}; c.game_max_clock_s = 600; c.asked = 0;
         c.i18n = (k, d, v) => `${v.move} ${v.n}x`; c.chrome.runtime.sendMessage = () => { c.asked++; };
-        const label = vm.runInContext(`opp_prep_for = 'them'; opp_prep_book = new Map([[${JSON.stringify(AFTER_E4)}, {e7e5: 2}]]); opp_prep_label()`, c);
+        const label = vm.runInContext(`opp_prep_for = 'them'; opp_prep_book = {${JSON.stringify(AFTER_E4)}: {e7e5: 2}}; opp_prep_label()`, c);
         vm.runInContext(`opp_prep_for = ''; maybe_opponent_prep('them')`, c);
         return `${label}|${c.asked}`;
     };

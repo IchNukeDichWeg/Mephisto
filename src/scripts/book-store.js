@@ -6,6 +6,7 @@
     const DB_NAME = 'mephisto-books';
     const STORE = 'books';
     const KEY = 'active';       // one book: loading another replaces it
+    const PLAYER = 'player';    // the last Player Book the worker built, {key, at, book, used}
 
     function openDb() {
         return new Promise((resolve, reject) => {
@@ -79,5 +80,8 @@
     }
     function dropCache() { cached = undefined; }
 
-    self.MephistoBooks = {save, info, remove, probe, dropCache, validate};
+    function playerBook() { return idb('readonly', s => s.get(PLAYER)); }
+    function keepPlayerBook(rec) { return idb('readwrite', s => s.put(rec, PLAYER)); }
+
+    self.MephistoBooks = {playerBook, keepPlayerBook, save, info, remove, probe, dropCache, validate};
 })();

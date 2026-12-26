@@ -578,6 +578,8 @@ const {fs, vm, ROOT, ok, chessWorld, generalSource, offscreenSource} = require('
        JSON.stringify(meta) === '{"name":"b.bin","bytes":32,"entries":2}' && JSON.stringify(info) === JSON.stringify(meta) && mem.get('active').buffer.byteLength === 32, [meta, info]);
     await B.remove();
     ok('G5: after remove there is no book', (await B.info()) === null);
+    await B.keepPlayerBook({key: 'k', at: 1, book: {p: {e2e4: 2}}, used: 1});
+    ok('the Player Book the worker built is kept beside it, and is not taken for a loaded book', (await B.playerBook()).book.p.e2e4 === 2 && (await B.info()) === null);
 
     const tmem = new Map();
     const tidb = {open() { const req = {}; setTimeout(() => {

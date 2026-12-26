@@ -55,9 +55,9 @@ const popup = {
     get tablebase_data() { return tablebase_data; },
     get threat_human_elo() { return threat_human_elo; },
     get turn() { return turn; },
-    arrow_badge_ink, build_moves_book, draw_moves, engine_to_return_to, format_nps, fresh_timing, game_fullmove, hold_idle_reason,
+    arrow_badge_ink, draw_moves, engine_to_return_to, format_nps, fresh_timing, game_fullmove, hold_idle_reason,
     line_color, line_cp_ours, live_stats, lookup_cooling, native_error_detail, native_host_missing, native_send,
-    notate, our_side, push_config, request_clear_hint, request_console_log, request_draw_hint,
+    notate, other_rules, our_side, push_config, request_clear_hint, request_console_log, request_draw_hint,
     request_remote_configure, resolve_click_tab, send_to_active_tab, set_detection_status, set_idle_reason,
     tablebase_category_for_us, toggle_calculating, update_best_move, update_evaluation
 };
@@ -9480,40 +9480,9 @@ function lookup_cooling(failed, who) {
     return !!failed && failed.who === who && Date.now() - failed.at < LOOKUP_RETRY_MS;
 }
 
-// Shared by Opponent Prep (what they play) and the Player Book (what WE play); `winsOnly` keeps a book
-// of your own games from including every opening you lost with.
-function build_moves_book(games, name, {maxPly, winsOnly}) {
-    const book = new Map();
-    let used = 0;
-    const lower = String(name || '').toLowerCase();
-    for (const g of games) {
-        const theirColour = (String(g.white || '').toLowerCase() === lower) ? 'w'
-                          : (String(g.black || '').toLowerCase() === lower) ? 'b' : null;
-        if (!theirColour || !g.san) continue;
-        // A game with no Result tag ('*', an archive that dropped it) is not a win anyone can prove.
-        if (winsOnly && g.result !== (theirColour === 'w' ? '1-0' : '0-1')) continue;
-        try {
-            const chess = new Chess('chess');
-            let ply = 0;
-            for (const san of g.san.split(' ')) {
-                if (ply >= maxPly) break;
-                const before = chess.fen();
-                const mv = chess.move(san);
-                if (!mv) break;                          // an unreadable game stops, it does not throw
-                if (before.split(' ')[1] === theirColour) {
-                    const key = before.split(' ').slice(0, 2).join(' ');
-                    const uci = mv.from + mv.to + (mv.promotion || '');
-                    const at = book.get(key) || {};
-                    at[uci] = (at[uci] || 0) + 1;
-                    book.set(key, at);
-                }
-                ply++;
-            }
-            used++;
-        } catch (e) { /* one unparseable game must not cost the other thirty-nine */ }
-    }
-    return {book, used};
-}
+// The Player Book and Opponent Prep read standard games only: Atomic, Three-check, KotH and Antichess share the start
+// position, so their first moves were looked up in somebody's standard games, and Autoplay played them unvetoed.
+function other_rules() { return !!config.variant && config.variant !== 'chess'; }
 
 const {session_restore, session_note_move, session_note_game, session_stats_label} = self.MephistoParts.sessionStats(popup);
 

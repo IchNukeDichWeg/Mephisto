@@ -1409,26 +1409,40 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
     const bg = workerSource();
     const ps = panelSource();
     const w = vm.createContext({list: null, archiveFetch: async (u) => w.list === 'down' ? {ok: false, status: 503} : {ok: true, json: async () => w.list},
-        lichess_blocked: () => false, lichess_note_response() {}, encodeURIComponent, Promise, Error, Math, Map, Date, String, Array});
-    vm.runInContext(decls(bg, ['capMap', 'OPP_PREP_TTL_MS', 'OPP_PREP_MAX_GAMES', 'OPP_PREP_CACHE_MAX', 'oppPrepCache', 'splitPgnGames']) + decls(bg, ['fetchArchivePgn', 'oppPrepLookup', 'archiveGamesLookup', 'PLAYER_BOOK_MAX_GAMES', 'PLAYER_BOOK_TTL_MS', 'PLAYER_BOOK_CACHE_MAX', 'playerBookCache', 'playerBookLookup']), w);
+        lichess_blocked: () => false, lichess_note_response() {}, encodeURIComponent, Promise, Error, Math, Map, Date, String, Array, setTimeout,
+        kept: null, MephistoBooks: {playerBook: async () => w.kept, keepPlayerBook: async (r) => { w.kept = r; }}});
+    vm.runInContext(decls(bg, ['capMap', 'OPP_PREP_TTL_MS', 'OPP_PREP_MAX_GAMES', 'OPP_PREP_CACHE_MAX', 'oppPrepCache', 'splitPgnGames', 'MOVES_BOOK_MAX_PLY', 'moves_book', 'PLAYER_BOOK_KEEP_MS']) + decls(bg, ['fetchArchivePgn', 'oppPrepLookup', 'archiveGamesLookup', 'PLAYER_BOOK_MAX_GAMES', 'PLAYER_BOOK_TTL_MS', 'PLAYER_BOOK_CACHE_MAX', 'playerBookCache', 'playerBookLookup']), w);
     const ask = (fn, list) => { w.list = list; return vm.runInContext(`${fn}({site: 'chesscom', username: 'Nobody'})`, w); };
-    // the panel's Player Book, answered from `ans`
-    const p = vm.createContext({Date, console: {log() {}, warn() {}}, JSON, Object, Map, config: {player_book: true, player_book_user: 'lichess:Nobody'},
-        detected_prefix: 'li', ans: null, asked: 0, STORE: {}, update_best_move() {}, build_moves_book: () => ({book: new Map(), used: 0}),
-        chrome: {runtime: {lastError: undefined, sendMessage: (m, cb) => { p.asked++; cb(p.ans); }}}});
-    vm.runInContext('var MephistoConfig = {get: (k) => STORE[k] ?? null, set: (k, v) => { STORE[k] = v; }};'
-        + decls(ps, ['LOOKUP_RETRY_MS', 'opp_prep_failed', 'lookup_cooling']) + decls(ps, ['PLAYER_BOOK_MAX_PLY', 'PLAYER_BOOK_MIN', 'player_book', 'player_book_for', 'player_book_games', 'player_book_failed', 'PLAYER_BOOK_USER_RE', 'parse_player_book_user', 'PLAYER_BOOK_TTL_MS', 'PLAYER_BOOK_CACHE_KEY', 'PLAYER_BOOK_CACHE_MAX', 'player_book_cache_read', 'player_book_cache_write', 'maybe_player_book']), p);
+    w.self = w; vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), w);
     (async () => {
         const none = await ask('oppPrepLookup', {archives: []});
-        ok('L8: Opponent Prep answers a player with no public games with an empty list, not an error', Array.isArray(none.games) && none.games.length === 0 && !none.error, none);
+        ok('L8: Opponent Prep answers a player with no public games with an empty book, not an error', JSON.stringify(none) === '{"book":{},"used":0}', none);
         const nb = await ask('playerBookLookup', {archives: []});
-        ok('...and so does the Player Book', Array.isArray(nb.games) && nb.games.length === 0 && !nb.error, nb);
+        ok('...and so does the Player Book, and keeps nothing for a week', JSON.stringify(nb) === '{"book":{},"used":0}' && w.kept === null, [nb, w.kept]);
         const down = await ask('playerBookLookup', 'down');
-        ok('...while an archive list that did not come back is still an error', !!down.error && !down.games, down);
-        p.ans = {games: []};
-        vm.runInContext('maybe_player_book(); maybe_player_book();', p);
-        ok('L8: the panel latches "no games" (asked once) and does not write an empty book to storage for a week',
-           p.asked === 1 && !('player_book_cache' in p.STORE), {asked: p.asked, store: Object.keys(p.STORE)});
+        ok('...while an archive list that did not come back is still an error', !!down.error && !down.book, down);
+
+        // the book itself: their own moves, by position, and what is kept of it
+        const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w';
+        const games = [{white: 'me', black: 'x', result: '1-0', san: 'e4 c5 Nf3 d6'}, {white: 'me', black: 'y', result: '0-1', san: 'd4 d5 c4 e6'},
+            {white: 'z', black: 'me', result: '0-1', san: 'e4 c5 Nf3 Nc6'}, {white: 'me', black: 'q', result: '*', san: 'zz'}];
+        w.games = games;
+        const [all, wins] = await vm.runInContext("Promise.all([moves_book(games, 'Me', false), moves_book(games, 'me', true)])", w);
+        ok('PLAYER BOOK: every readable game of the player is used, and the book holds THEIR moves, not the opponent\'s',
+           all.used === 3 && JSON.stringify(all.book[START]) === '{"e2e4":1,"d2d4":1}' && Object.keys(all.book).length === 5, all);
+        ok('...wins only drops the game they lost, and with it that opening', wins.used === 2 && JSON.stringify(wins.book[START]) === '{"e2e4":1}', wins);
+        w.many = Array(12).fill(games[0]); w.turns = 0;
+        await vm.runInContext("{ const real = setTimeout; var tick = () => { turns++; }; const id = [1, 2]; id.forEach(() => real(tick)); }; moves_book(many, 'me', false)", w);
+        ok('...and other work of the worker gets its turn while it is built', w.turns === 2, w.turns);
+        let asked = 0;
+        w.archiveGamesLookup = async () => { asked++; return {games}; };
+        const look = (who, winsOnly) => vm.runInContext(`playerBookLookup({site: 'lichess', username: '${who}', winsOnly: ${winsOnly}})`, w);
+        const first = await look('Me', false), again = await look('me', false);
+        ok('PLAYER BOOK: built once and kept: the same player and filter costs no request the next time', asked === 1 && !first.cached && again.cached && JSON.stringify(again.book) === JSON.stringify(first.book) && again.used === 3, [asked, again]);
+        await look('me', true); ok('...another filter is another book', asked === 2);
+        await look('you', true); ok('...and so is another player', asked === 3);
+        w.kept.at -= 7 * 24 * 3600 * 1000 + 1;
+        await look('you', true); ok('...and after a week it is fetched again', asked === 4);
     })();
 }
 // ---- L29 (audit 3.1.330 follow-up): a corrupt staging marker is a coded error and is dropped, never a bare SyntaxError ----
@@ -1502,16 +1516,17 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
     const bg = workerSource();
     // `ans` is the status every request gets, or 'net' for a fetch that throws
     const w = vm.createContext({ans: 404, archiveFetch: async () => { if (w.ans === 'net') throw new Error('Failed to fetch'); return {ok: false, status: w.ans, json: async () => ({message: 'x'})}; },
-        lichess_blocked: () => false, lichess_note_response() {}, encodeURIComponent, Promise, Error, Math, Map, Date, String, Array});
-    vm.runInContext(decls(bg, ['capMap', 'OPP_PREP_TTL_MS', 'OPP_PREP_MAX_GAMES', 'OPP_PREP_CACHE_MAX', 'oppPrepCache', 'splitPgnGames']) + decls(bg, ['fetchArchivePgn', 'oppPrepLookup', 'archiveGamesLookup', 'PLAYER_BOOK_MAX_GAMES', 'PLAYER_BOOK_TTL_MS', 'PLAYER_BOOK_CACHE_MAX', 'playerBookCache', 'playerBookLookup']), w);
+        lichess_blocked: () => false, lichess_note_response() {}, encodeURIComponent, Promise, Error, Math, Map, Date, String, Array, setTimeout,
+        kept: null, MephistoBooks: {playerBook: async () => w.kept, keepPlayerBook: async (r) => { w.kept = r; }}});
+    vm.runInContext(decls(bg, ['capMap', 'OPP_PREP_TTL_MS', 'OPP_PREP_MAX_GAMES', 'OPP_PREP_CACHE_MAX', 'oppPrepCache', 'splitPgnGames', 'MOVES_BOOK_MAX_PLY', 'moves_book', 'PLAYER_BOOK_KEEP_MS']) + decls(bg, ['fetchArchivePgn', 'oppPrepLookup', 'archiveGamesLookup', 'PLAYER_BOOK_MAX_GAMES', 'PLAYER_BOOK_TTL_MS', 'PLAYER_BOOK_CACHE_MAX', 'playerBookCache', 'playerBookLookup']), w);
     const ask = (fn, site, ans) => { w.ans = ans; return vm.runInContext(`${fn}({site: '${site}', username: 'NoSuchPlayer'})`, w); };
     (async () => {
         for (const site of ['lichess', 'chesscom']) {
             const prep = await ask('oppPrepLookup', site, 404), book = await ask('playerBookLookup', site, 404);
-            ok(`L48: ${site} answering 404 for the player is an empty game list for Opponent Prep and the Player Book, not an error`,
-               Array.isArray(prep.games) && !prep.games.length && !prep.error && Array.isArray(book.games) && !book.games.length && !book.error, [prep, book]);
+            ok(`L48: ${site} answering 404 for the player is an empty book for Opponent Prep and the Player Book, not an error`,
+               prep.used === 0 && !prep.error && book.used === 0 && !book.error, [prep, book]);
             const down = await ask('playerBookLookup', site, 503), net = await ask('oppPrepLookup', site, 'net');
-            ok(`...while a 503 or a network failure from ${site} is still an error`, !!down.error && !down.games && !!net.error && !net.games, [down, net]);
+            ok(`...while a 503 or a network failure from ${site} is still an error`, !!down.error && !down.book && !!net.error && !net.book, [down, net]);
         }
     })().catch(e => { fails++; console.log('FAIL L48 checks threw: ' + (e && e.stack || e)); });
 }
@@ -3530,10 +3545,11 @@ print(json.dumps([g['do_tbprobe']({'fen': f, 'path': '/'}) for f in sys.argv[2:]
     const run = (reason, languages) => {
         const c = vm.createContext({console, navigator: {languages}, stored: {},
             chrome: {runtime: {onInstalled: {addListener: (f) => { c.fire = f; }}},
-                     storage: {local: {set: (o) => { Object.assign(c.stored, o); return Promise.resolve(); }}}}});
+                     storage: {local: {remove: (k) => { c.removed = k; return Promise.resolve(); }, set: (o) => { Object.assign(c.stored, o); return Promise.resolve(); }}}}});
         vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
         vm.runInContext(listener, c);
         c.fire({reason});
+        run.removed = c.removed;
         return c.stored;
     };
     const lang = (languages) => run('install', languages).language;
@@ -3542,6 +3558,6 @@ print(json.dumps([g['do_tbprobe']({'fen': f, 'path': '/'}) for f in sys.argv[2:]
     ok('...an English reader with German second stays in English', lang(['en-US', 'de']) === undefined, lang(['en-US', 'de']));
     ok('...a language that does not ship, or none at all, stays English', lang(['sv-SE']) === undefined && lang([]) === undefined && lang(undefined) === undefined);
     const upd = run('update', ['de-CH']);
-    ok('...and an update changes nothing', Object.keys(upd).length === 0, upd);
+    ok('...and an update sets nothing; it drops the Player Book that sat among the settings', Object.keys(upd).length === 0 && run.removed === 'player_book_cache', [upd, run.removed]);
     ok('...the theme and the calibration offer are still set', run('install', ['de']).theme === '"system"' && run('install', ['de']).calibrate_pending === 'true');
 })();

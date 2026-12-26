@@ -568,6 +568,7 @@ const EXPLORER_CACHE_MAX = 300;  // position constantly, so without this every r
 // follow the system theme (the theme migration reads "no theme" as an old Light install), and start
 // in the browser's language when it ships. English is the default, so it is not stored.
 chrome.runtime.onInstalled.addListener((details) => {
+  chrome.storage.local.remove('player_book_cache').catch(() => {});   // it sat among the settings; see playerBookLookup
   if (details.reason !== 'install') return;
   chrome.storage.local.set({calibrate_pending: 'true'}).catch(() => {});
   chrome.storage.local.set({theme: '"system"'}).catch(() => {});
@@ -2449,7 +2450,7 @@ function capMap(map, max) {
     while (map.size > max) map.delete(map.keys().next().value);
 }
 
-// Opponent prep: their recent public games as movetext (the panel, which has chess.js, maps them).
+// Opponent prep: their recent public games as movetext, from which moves_book makes the answer.
 const OPP_PREP_TTL_MS = 6 * 60 * 60 * 1000;   // their repertoire does not change during a session
 const OPP_PREP_MAX_GAMES = 40;
 const OPP_PREP_CACHE_MAX = 100;               // ~8 KB an entry (see capMap)
@@ -2462,7 +2463,7 @@ function splitPgnGames(text) {
         const white = /\[White\s+"([^"]*)"/.exec(chunk)?.[1] || '';
         const black = /\[Black\s+"([^"]*)"/.exec(chunk)?.[1] || '';
         if (!white && !black) continue;
-        // standard games from the standard start only: the panel replays them as standard chess
+        // standard games from the standard start only: they are replayed as standard chess
         const variant = /\[Variant\s+"([^"]*)"/.exec(chunk)?.[1];
         if ((variant && !/^standard$/i.test(variant)) || /\[SetUp\s+"1"\]/.test(chunk) || /\[FEN\s+"/.test(chunk)) continue;
         // SAN only: no tags, comments, variations, NAGs or move numbers
@@ -2540,8 +2541,37 @@ async function fetchArchivePgn(site, user, max) {
     return parts.slice(-max).join('\n\n');
 }
 
+// What `name` played in the opening, 'placement turn' -> {uci: count}, their own moves only, and the number of games
+// it came from. Made here, not in the panel: 200 games are about 0.4 s of chess.js (synthetic games, node), and
+// the game page stood still for it. It lets go every few games, so that a click waiting for this worker goes out.
+const MOVES_BOOK_MAX_PLY = 24;   // an opening question; past ply 24 they are on their own
+async function moves_book(games, name, winsOnly) {
+    const book = {}, lower = String(name || '').trim().toLowerCase();
+    let used = 0;
+    for (const [i, g] of games.entries()) {
+        if (i % 5 === 4) await new Promise(r => setTimeout(r));
+        const theirColour = (String(g.white || '').toLowerCase() === lower) ? 'w'
+                          : (String(g.black || '').toLowerCase() === lower) ? 'b' : null;
+        if (!theirColour || !g.san) continue;
+        // A game with no Result tag ('*', an archive that dropped it) is not a win anyone can prove.
+        if (winsOnly && g.result !== (theirColour === 'w' ? '1-0' : '0-1')) continue;
+        try {
+            const chess = new Chess('chess');
+            for (const san of g.san.split(' ').slice(0, MOVES_BOOK_MAX_PLY)) {
+                const key = chess.fen().split(' ', 2).join(' '), mv = chess.move(san);
+                if (mv.color !== theirColour) continue;
+                const at = book[key] ??= {}, uci = mv.from + mv.to + (mv.promotion || '');
+                at[uci] = (at[uci] || 0) + 1;
+            }
+            used++;
+        } catch (e) { /* one unparseable game must not cost the other thirty-nine */ }
+    }
+    return {book, used};
+}
+
 async function oppPrepLookup(req) {
-    return archiveGamesLookup(req, oppPrepCache, OPP_PREP_TTL_MS, OPP_PREP_MAX_GAMES, OPP_PREP_CACHE_MAX);
+    const res = await archiveGamesLookup(req, oppPrepCache, OPP_PREP_TTL_MS, OPP_PREP_MAX_GAMES, OPP_PREP_CACHE_MAX);
+    return res.error ? res : moves_book(res.games, req.username, false);
 }
 
 // Opponent prep and the Player Book: somebody's last `maxGames` public games, cached per site|user.
@@ -2572,8 +2602,20 @@ const PLAYER_BOOK_TTL_MS = 12 * 60 * 60 * 1000;
 const PLAYER_BOOK_CACHE_MAX = 20;                // ~40 KB an entry (200 games), so a tighter cap
 const playerBookCache = new Map();               // site|user -> {at, games}
 
+// The built book is kept for a week beside the .bin book, so a reload or a new page does not pull hundreds of games
+// again. Not in chrome.storage: the config store reads all of that into every tab of the browser (about 110 KB for
+// 200 synthetic games). The key carries the filter: the same games make another book.
+const PLAYER_BOOK_KEEP_MS = 7 * 24 * 60 * 60 * 1000;   // a week: a repertoire change still lands
 async function playerBookLookup(req) {
-    return archiveGamesLookup(req, playerBookCache, PLAYER_BOOK_TTL_MS, PLAYER_BOOK_MAX_GAMES, PLAYER_BOOK_CACHE_MAX);
+    const key = `${req.site}|${String(req.username || '').trim().toLowerCase()}|${req.winsOnly ? 'wins' : 'all'}`;
+    const kept = await MephistoBooks.playerBook().catch(() => null);   // unreadable: simply a miss
+    if (kept?.key === key && Date.now() - kept.at < PLAYER_BOOK_KEEP_MS) return {book: kept.book, used: kept.used, cached: true};
+    const res = await archiveGamesLookup(req, playerBookCache, PLAYER_BOOK_TTL_MS, PLAYER_BOOK_MAX_GAMES, PLAYER_BOOK_CACHE_MAX);
+    if (res.error) return res;
+    const built = await moves_book(res.games, req.username, req.winsOnly);
+    // "no public games" is not kept: a new account's first games land on the next load
+    if (res.games.length) MephistoBooks.keepPlayerBook({key, at: Date.now(), ...built}).catch(() => {});
+    return built;
 }
 
 // chess.com has one list of all its streamers: kept as name -> {live, channel} for every opponent to come.
