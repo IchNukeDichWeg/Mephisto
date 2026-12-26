@@ -1876,8 +1876,6 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        && /NO_CHESS960_ENGINES\.includes\(eng\) \|\| config\.variant === 'trapdoor'\) save_setting\('variant', 'chess'\);/.test(psrc)); }
 { const psrc = panelSource(); const csrc = contentSource();
     const osrc = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8');
-    ok('an open panel keeps its engine lease between moves',
-       /setInterval\(\(\) => \{\s*if \(!PANEL_BOOTED\) return;\s*try \{ chrome\.runtime\.sendMessage\(\{toOffscreen: true, clientId: ENGINE_CLIENT, cmd: 'ping'\}\)/.test(psrc));
     // lines queued while the engine loads are the panel's own stops and gos: an init must NOT drop them,
     // or the bestmoves the panel is waiting to discard never come and it discards the real one instead
     ok('...and a client init keeps the lines queued for it', !/sticky\[clientId\] = \{\};[\s\S]{0,420}delete pending\[clientId\];\s*initEngine\(clientId/.test(osrc)); }
@@ -3767,7 +3765,6 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
 // ---- audit 3.1.330 STUBS-4 = SWALLOW-5: an in-page panel orphaned by an extension reload says so and stops ----
 {
     const s = panelSource();
-    const a = s.indexOf('function extension_context_lost()'), b = s.indexOf('setInterval(stop_if_orphaned', a);
     const run = (isCs, runtime) => {
         const c = vm.createContext({IS_CONTENT_SCRIPT: isCs, chrome: {runtime}, console: {warn() {}}, suspended: 0, idle: '', status: ''});
         c.self = c;
@@ -3776,7 +3773,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
                 function set_idle_reason(t) { if (!t && Date.now() < idle_hold_until) return; idle = t; }
                 function set_detection_status(t) { status = t; }
                 self.MephistoPanel = {suspend() { suspended++; PANEL_BOOTED = false; }};
-                ${a < 0 || b < 0 ? 'function stop_if_orphaned() {}' : s.slice(a, b)}`, c);
+                ${declsOf(s, ['extension_context_lost', 'stop_if_orphaned'])}`, c);
             vm.runInContext('stop_if_orphaned(); stop_if_orphaned(); set_idle_reason("");', c);
             return {suspended: c.suspended, idle: c.idle, status: c.status, booted: vm.runInContext('PANEL_BOOTED', c)};
         } catch (e) { return {err: String(e.message || e)}; }
@@ -4552,14 +4549,15 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
     if (!sus || !stop || !m2) { fails++; console.log('FAIL L12: could not slice suspend / stop_current_engine / maia2_dispose'); }
     else {
         const sent = [];
-        const c = vm.createContext({chrome: {runtime: {sendMessage: (m) => sent.push(m.clientId + ' ' + m.cmd)}}, clearInterval() {}, clearTimeout() {}});
-        vm.runInContext(`var PANEL_BOOTED = false, panel_boot = 0, engine_start = 0, wasm_engine_loading = false, wasm_search_held = false, ENGINE_CLIENT = 'toolbar', fen_poll_timer = null, maia2 = null, native_bg_port = null, native_pending = new Map(),
+        const c = vm.createContext({chrome: {runtime: {sendMessage: (m) => sent.push(m.clientId + ' ' + m.cmd)}}, clearInterval: (t) => cleared.push(t), clearTimeout() {}}), cleared = [];
+        vm.runInContext(`var PANEL_BOOTED = false, panel_boot = 0, engine_start = 0, wasm_engine_loading = false, wasm_search_held = false, ENGINE_CLIENT = 'toolbar', panel_timers = [], maia2 = null, native_bg_port = null, native_pending = new Map(),
             native_bg_port_name = null, engine_hint_arrows = [], user_arrows = [], ua_last_sent = '',
             setup_fen = null, snap_crop = null, setup_view = null, turn_override = null, turn_detected_prev = null, turn_detected_board = null, panel_rebuild_pending = false,
             puzzle_move_timer = null, puzzle_retry_timer = null, puzzle_defer_timer = null, puzzle_deferred = null, snap_gen = 0;
             function abandon_search() {} function dispose_threat_human() {} function ua_dispose() {} function snap_follow_stop() {} function stash_setup_state() {}
             ${stop}\n${m2}\nvar P = {${sus}};`, c);
-        vm.runInContext('P.suspend()', c);
+        vm.runInContext('panel_timers = [7, 8, 9]; P.suspend()', c);
+        ok('L12: a panel closed before it stood stops everything it runs on a clock', cleared.join() === '7,8,9' && vm.runInContext('panel_timers.length', c) === 0, cleared);
         ok('L12: suspend() in a never-booted copy (ENGINE_CLIENT still "toolbar") sends nothing to the offscreen host', sent.length === 0, sent);
         vm.runInContext("PANEL_BOOTED = true; ENGINE_CLIENT = '42'; P.suspend()", c);
         ok('...while a booted panel still disposes its own client and its :m2 on close',
@@ -4722,7 +4720,7 @@ print(json.dumps(r))`;
     try {
         const susp = suspendOf(psrc).replace(/^    suspend: /, 'var suspend = ').replace(/},\s*$/, '};');
         vm.runInContext(`var MephistoConfig = {set: (k, v) => { store[k] = v; }, get: (k) => store[k]};
-            var setup_fen = null, snap_crop = null, setup_view = null, snap_flipped = false, snap_side_set = false, PANEL_BOOTED = true, panel_boot = 0, fen_poll_timer = null,
+            var setup_fen = null, snap_crop = null, setup_view = null, snap_flipped = false, snap_side_set = false, PANEL_BOOTED = true, panel_boot = 0, panel_timers = [],
                 puzzle_move_timer = null, puzzle_retry_timer = null, puzzle_defer_timer = null, puzzle_deferred = null, puzzle_last_sent = {key: null, at: 0}, snap_gen = 0;
             var user_arrows = [], ua_last_sent = '', engine_hint_arrows = [], turn_override = null, turn_detected_prev = null, turn_detected_board = null;
             var abandon_search = () => {}, dispose_threat_human = () => {}, ua_dispose = () => {}, snap_follow_stop = () => {}, stop_current_engine = () => {};
@@ -5067,7 +5065,7 @@ print(json.dumps(r))`;
             bgTrace() {}, our_side: () => 'white', safe_deselect_square: () => null, fresh_timing: () => ({think_time: 0}),
             move_situation: () => null, our_turn_at: 0, session_counted_fen: null, session_note_move() {}, analysed_push_key: 'k',
             send_to_active_tab: (m) => sent.push(m), search_active: false, pending_stops: 0, stop_charged_at: 0, remote_gen: 0,
-            native_inflight: null, send_engine_uci() {}, PANEL_BOOTED: true, snap_gen: 0, fen_poll_timer: null,
+            native_inflight: null, send_engine_uci() {}, PANEL_BOOTED: true, snap_gen: 0, panel_timers: [],
             dispose_threat_human() {}, ua_dispose() {}, user_arrows: [], ua_last_sent: '', engine_hint_arrows: [],
             snap_crop: null, setup_view: null, snap_follow_stop() {}, stash_setup_state() {}, stop_current_engine() {},
             turn_override: null, turn_detected_prev: null, turn_detected_board: null, panel_rebuild_pending: false, panel_boot: 0});
@@ -6884,7 +6882,7 @@ print(json.dumps(r))`;
         }
         const c = vm.createContext({window: {AudioContext: FakeCtx}, clearInterval() {}, clearTimeout() {}, setTimeout() {}});
         vm.runInContext(`var PANEL_BOOTED = true, config = {autoplay: true, background_play: true}, keep_alive_ctx = null,
-            user_has_gestured = false, panel_boot = 0, fen_poll_timer = null, panel_rebuild_pending = false, puzzle_move_timer = null,
+            user_has_gestured = false, panel_boot = 0, panel_timers = [], panel_rebuild_pending = false, puzzle_move_timer = null,
             puzzle_retry_timer = null, puzzle_defer_timer = null, puzzle_deferred = null, puzzle_last_sent = null, user_arrows = [], ua_last_sent = '', engine_hint_arrows = [],
             setup_fen = null, snap_crop = null, setup_view = null, turn_override = null, turn_detected_prev = null, turn_detected_board = null, snap_gen = 0;
             ${fn('function keep_alive_wanted() {')}
@@ -7113,7 +7111,7 @@ print(json.dumps(r))`;
         const susp = suspendOf(psrc).replace(/^    suspend: /, 'var suspend = ').replace(/},\s*$/, '};');
         const recheck = fn('redetect_position') + 'var recheck = redetect_position;';
         vm.runInContext(`var config = {variant: 'chess', help_mode: false}, setup_fen = null, snap_crop = null, setup_view = null, snap_flipped = false, snap_side_set = false,
-                PANEL_BOOTED = true, panel_boot = 0, snap_gen = 0, fen_poll_timer = null, puzzle_move_timer = null, puzzle_retry_timer = null, puzzle_defer_timer = null, puzzle_deferred = null,
+                PANEL_BOOTED = true, panel_boot = 0, snap_gen = 0, panel_timers = [], puzzle_move_timer = null, puzzle_retry_timer = null, puzzle_defer_timer = null, puzzle_deferred = null,
                 puzzle_last_sent = {key: null, at: 0}, panel_rebuild_pending = false, user_arrows = [], ua_last_sent = '', engine_hint_arrows = [],
                 turn_override = null, turn_detected_prev = null, turn_detected_board = null, last_eval = {}, prev_ply_count = 0, opp_spend, opp_clock_mark, last_our_eval,
                 opp_turn_at, explorer_out_of_book, explorer_data, explorer_empty_streak, turn;
@@ -11541,7 +11539,7 @@ const G1 = (() => {
         const susp = suspendOf(s);
         const cleared = [];
         const sc = vm.createContext({clearInterval() {}, clearTimeout: (t) => cleared.push(t)});
-        vm.runInContext(`var PANEL_BOOTED = false, panel_boot = 0, fen_poll_timer = null, panel_rebuild_pending = false, puzzle_move_timer = null,
+        vm.runInContext(`var PANEL_BOOTED = false, panel_boot = 0, panel_timers = [], panel_rebuild_pending = false, puzzle_move_timer = null,
             puzzle_retry_timer = null, puzzle_defer_timer = 'watchdog', puzzle_deferred = {fen: 'x'};
             function keep_alive() {}\nvar P = {${susp}};\nP.suspend();`, sc);
         r.suspend = {cleared: cleared.includes('watchdog'), deferred: vm.runInContext('puzzle_deferred', sc)};
@@ -13560,7 +13558,7 @@ const G1 = (() => {
             bgTrace() {}, our_side: () => 'white', safe_deselect_square: () => null, fresh_timing: () => ({think_time: 0}),
             move_situation: () => null, our_turn_at: 0, session_counted_fen: null, session_note_move() {}, analysed_push_key: 'k',
             send_to_active_tab: (m) => sent.push(m), search_active: false, pending_stops: 0, stop_charged_at: 0, remote_gen: 0,
-            native_inflight: null, send_engine_uci() {}, PANEL_BOOTED: true, snap_gen: 0, fen_poll_timer: null,
+            native_inflight: null, send_engine_uci() {}, PANEL_BOOTED: true, snap_gen: 0, panel_timers: [],
             dispose_threat_human() {}, ua_dispose() {}, user_arrows: [], ua_last_sent: '', engine_hint_arrows: [],
             snap_crop: null, setup_view: null, snap_follow_stop() {}, stash_setup_state() {}, stop_current_engine() {},
             turn_override: null, turn_detected_prev: null, turn_detected_board: null, panel_rebuild_pending: false, panel_boot: 0});

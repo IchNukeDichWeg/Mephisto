@@ -67,7 +67,7 @@ const popup = {
 let MY_TAB_ID = parseInt(new URLSearchParams(location.search).get('tab'), 10) || null;
 let panel_boot = 0;             // counts opens and closes: an initPanel that waited while the panel closed stops there
 // initPanel reruns in the same realm on each reopen: keep the poll to clear it, add listeners only once
-let fen_poll_timer = null, page_listeners_on = false, config_watch_on = false;
+let panel_timers = [], page_listeners_on = false, config_watch_on = false;
 // the fallback poll's period; positions arrive event-driven and this only heals a missed push
 const FEN_POLL_MS = 1000;
 let PANEL_BOOTED = false; // listeners stay inert until THIS tab's panel is opened
@@ -622,13 +622,20 @@ async function initPanel(root, tabId) {
     // FALLBACK poll only: the content-script pushes positions event-driven (MutationObserver);
     // this slow poll just heals a missed push (e.g. a mutation the observer filter skipped).
     request_fen();
-    clearInterval(fen_poll_timer);
-    fen_poll_timer = setInterval(function () {
-        request_fen();
-        sync_bot_row(); // chess.com is an SPA: re-decide the bot row on navigation
-        // Chrome can suspend the AudioContext in a hidden tab without a visibilitychange: re-assert (resume-only)
-        keep_alive(keep_alive_wanted());
-    }, FEN_POLL_MS);
+    // All that runs on a clock, for as long as the panel is open (suspend stops it): this script is in every
+    // lichess and chess.com tab, most of them without a panel.
+    panel_timers.forEach(clearInterval);
+    panel_timers = [
+        setInterval(() => {
+            request_fen();
+            sync_bot_row(); // chess.com is an SPA: re-decide the bot row on navigation
+            // Chrome can suspend the AudioContext in a hidden tab without a visibilitychange: re-assert (resume-only)
+            keep_alive(keep_alive_wanted());
+        }, FEN_POLL_MS),
+        setInterval(() => { stop_if_orphaned(); revive_if_engine_silent(); }, 2000),
+        // a native, Remote or cloud engine has no lease to renew, and each ping wakes the worker
+        ...(WASM_ENGINES.includes(config.engine) ? [setInterval(renew_engine_lease, 15000)] : []),
+    ];
 
     // Update check: the worker caches 12h; silent unless a newer release exists.
     check_for_update();
@@ -1644,11 +1651,10 @@ let maia2 = null; // {level, doneFen, pending: {fen, line, timer}} -- lazily cre
 
 // Renew this panel's lease on the offscreen engine while the panel is open: the host can't see a vanished
 // panel, and with Autoplay's short searches it would drop the engine after five quiet minutes otherwise.
-setInterval(() => {
-    if (!PANEL_BOOTED) return;
+function renew_engine_lease() {
     try { chrome.runtime.sendMessage({toOffscreen: true, clientId: ENGINE_CLIENT, cmd: 'ping'}); }
     catch (e) { /* SW/offscreen gone: let the lease expire */ }
-}, 15000);
+}
 
 function maia2_client() { return ENGINE_CLIENT + ':m2'; }
 
@@ -8514,7 +8520,6 @@ function revive_if_engine_silent() {
     if (setup_fen) { on_new_pos(setup_fen, setup_fen, ''); return; }
     request_fen();
 }
-setInterval(revive_if_engine_silent, 2000);
 
 // An extension reload orphans the in-page panel: every engine line, click and setting write then throws
 // "Extension context invalidated". Close it as the X does and pin the reload line. (The toolbar popup
@@ -8532,7 +8537,6 @@ function stop_if_orphaned() {
     set_idle_reason(why);
     set_detection_status(why);
 }
-setInterval(stop_if_orphaned, 2000);
 
 // A removed key means "back to the default" (Restore Defaults, Import), which only the boot path knows.
 // Removals arrive one event per key: one rebuild after the wait.
@@ -10149,7 +10153,7 @@ self.MephistoPanel = {
     // The stash still carries a position across a same-session REBUILD (Engine or Variant change).
     suspend: () => {
         panel_boot++;
-        clearInterval(fen_poll_timer); fen_poll_timer = null;
+        panel_timers.forEach(clearInterval); panel_timers = [];
         try { keep_alive(false); } catch (e) { /* ignore */ }   // a closed panel moves nothing, so it must not keep the tab audible
         const rebuild = panel_rebuild_pending;   // a panel_reload, not a close
         panel_rebuild_pending = false;
