@@ -2,43 +2,15 @@
 // fake panel built from the real popup.html, and each check reads what was stored, pushed or sent to the engine.
 // Run alone with: node test/logic/panel-wiring.test.js
 const {fs, vm, ROOT, ok, eq, declSrc, panelSource} = require('./harness');
-const {fakeWorld, sections} = require('../fake-world');
+const {fakeWorld, sections} = require('../fake-world'), {fakePage} = require('../fake-page');
 const src = panelSource(), html = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
 const {world, decls, typos} = fakeWorld(src), {part, stuck} = sections();
 
-// ---- the fake panel: one element per tag of popup.html, with its attributes, options and listeners ----
-class El {
-    constructor(attrs, log) {
-        this.attrs = attrs; this.log = log; this.logName = '#' + (attrs.id ?? ''); this.L = {}; this.options = []; this.checked = false; this.hidden = 'hidden' in attrs;
-        this.style = {setProperty(k, v) { this[k] = v; }}; this.value = attrs.value ?? ''; this.textContent = ''; this.title = '';
-        for (const k of ['id', 'min', 'max', 'step', 'type']) this[k] = attrs[k] ?? '';
-        this.dataset = Object.fromEntries(Object.entries(attrs).filter(([k]) => k.startsWith('data-')).map(([k, v]) => [k.slice(5), v]));
-        const cls = new Set((attrs.class || '').split(/\s+/)); this.classes = cls;
-        this.classList = {toggle: (c, on) => (on ? cls.add(c) : cls.delete(c)), add: c => cls.add(c), remove: c => cls.delete(c), contains: c => cls.has(c)};
-    }
-    get selectedIndex() { return this.options.findIndex(o => o.value === this.value); }
-    setAttribute(k, v) { this.attrs[k] = String(v); }
-    getAttribute(k) { return this.attrs[k] ?? null; }
-    addEventListener(t, f) { (this.L[t] ||= []).push(f); }
-    dispatchEvent(e) { this.fire(e.type, e); }
-    fire(t, e = {}) { const ev = {key: '', prevented: false, preventDefault() { this.prevented = true; }, stopped: false, stopPropagation() { this.stopped = true; }, ...e}; for (const f of this.L[t] || []) f(ev); return ev; }
-    click() { this.fire('click'); }
-    focus() { this.log.push('focus ' + this.id); }
-    querySelectorAll(q) { return q === 'button[data-v]' ? this.kids : []; }
-}
+// ---- the fake panel: popup.html as a fake page, which writes down where the focus goes ----
 function fake_root(log) {
-    const all = [], byId = {}; let select = null;
-    for (const [, tag, rest, text] of html.matchAll(/<(\w+)((?:\s+[\w-]+(?:="[^"]*")?)*)\s*\/?>([^<]*)/g)) {
-        const attrs = Object.fromEntries([...rest.matchAll(/([\w-]+)(?:="([^"]*)")?/g)].map(([, k, v]) => [k, v ?? '']));
-        const e = new El(attrs, log); e.tag = tag; e.textContent = e.text = text.trim(); all.push(e);
-        if (attrs.id) byId[attrs.id] = e;
-        if (tag === 'select') select = e;
-        if (tag === 'option') { e.parent = select; select.options.push(e); if (select.options.length === 1 || 'selected' in attrs) select.value = e.value; }
-    }
-    if (byId.qs_maia_opp) byId.qs_maia_opp.kids = all.filter(e => e.tag === 'button' && 'v' in e.dataset);
-    const pick = {'.qs-tab': e => e.classes.has('qs-tab'), '.qs-more-btn': e => e.classes.has('qs-more-btn'), '.qs-step': e => e.classes.has('qs-step'),
-        'input[type=range]': e => e.type === 'range', '#qs_variant option': e => e.parent?.id === 'qs_variant'};
-    return {byId, all, getElementById: i => byId[i] ?? null, querySelectorAll: q => { if (!pick[q]) throw new Error('no fake for ' + q); return all.filter(pick[q]); }};
+    const P = fakePage(html);
+    for (const e of P.all) e.focus = () => log.push('focus ' + e.id);
+    return Object.assign(P, P.doc);
 }
 
 const WIRES = [...declSrc(src, 'init_quick_settings').matchAll(/^    (\w+)\(\);/gm)].map(m => m[1]);
@@ -177,7 +149,7 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
 {
     const P = panel(), sw = P.el('qs_turn_switch'); const n = (f) => { P.log.length = 0; const e = f(); return [P.did(/^flipTurn/).length, !!e?.prevented]; };
     eq('WIRE-TURN: a click, Space and Enter flip the side to move, another key does not', [n(() => sw.click()), n(() => sw.fire('keydown', {key: ' '})), n(() => sw.fire('keydown', {key: 'Enter'})), n(() => sw.fire('keydown', {key: 'a'}))], [[1, false], [1, true], [1, true], [0, false]]);
-    const game = P.el('qs_bot_game'); const opt = new El({value: 'g1'}, P.log); opt.value = 'g1'; opt.text = 'Game one'; game.options.push(opt); P.set('qs_bot_game', 'g1');
+    const game = P.el('qs_bot_game'); const opt = P.root.createElement('option'); opt.value = 'g1'; opt.textContent = 'Game one'; game.add(opt); P.set('qs_bot_game', 'g1');
     eq('WIRE-BOT: the game is stored and named in full', [P.st.config.bot_trick_game, P.stored('bot_trick_game'), game.title], ['g1', 'g1', 'Game one']);
     const pressed = ['qs_bot_play', 'qs_bot_draw', 'qs_variant_detect'].map(i => { P.log.length = 0; P.el(i).click(); return P.log.join(); });
     eq('WIRE-BOT: the two bot buttons and Detect start their own job', pressed, ['run_bot_trick mate', 'run_bot_trick draw', 'detect_variant_clicked #qs_variant_detect']);
@@ -208,7 +180,7 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
     eq('WIRE-MAIA: the rating slider opens on the stored rating, follows the drag, and applies on release', [start, drag, A.st.config.maia3_elo, A.st.config.maia2_self_elo, A.stored('maia3_elo'), A.pushed.maia3_elo, A.did(/^abandon/).length, A.st.last_eval.fen], [['1500', 1500], ['1900', 1500], 1900, 1900, 1900, 1900, 1, '']);
     const B = panel({engine: 'maia2'}).set('qs_maia3_elo', '1900');
     eq('WIRE-MAIA: Maia-3 plays both sides at it, Maia-2 only ours, and the next search sends the pair again', [uci(A), uci(B), A.st.search_maia2_elos_set, B.st.search_maia2_elos_set], [['SelfElo value 1900', 'OppoElo value 1900'], ['SelfElo value 1900'], null, null]);
-    const btn = p => p.el('qs_maia_opp').kids, pressed = e => btn(panel({engine: e})).map(b => b.getAttribute('aria-pressed')).join();
+    const btn = p => p.el('qs_maia_opp').querySelectorAll('button[data-v]'), pressed = e => btn(panel({engine: e})).map(b => b.getAttribute('aria-pressed')).join();
     const press = (e, i) => { const p = panel({engine: e}); p.log.length = 0; btn(p)[i].click(); return [p.log, p.reloaded && JSON.parse(p.reloaded.engine)]; };
     eq('WIRE-MAIA: Same is Maia-3, Theirs is Maia-2; the old net is freed and the choice stored before the reload', [pressed('maia3'), pressed('maia2'), press('maia3', 1), press('maia2', 0), press('maia2', 1)],
         ['true,false', 'false,true', [['stop_current_engine', 'reload'], 'maia2'], [['stop_current_engine', 'reload'], 'maia3'], [[], null]]);
@@ -541,7 +513,7 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
     const live = (setup_fen) => { const st = {log: [], config: {}, snap_gen: 4, setup_fen, PANEL_ROOT: {getElementById: () => row}}; row.style.display = ''; world(['clear_setup_fen'], st).clear_setup_fen(); return [st.log, st.snap_gen, row.style.display]; };
     eq('REDETECT: Clear goes back to the live game the same way; with nothing held it only closes the row and drops a read in flight', [live('S'), live(null)], [[['request_clear_hint', 'setup_fen_msg', 'redetect_position'], 4, ''], [['request_clear_hint'], 5, 'none']]);
 
-    const build = async (over = {}) => { const el = new El({class: 'board keep'}, []), doc = {getElementById: () => el}, root = over.popup ? doc : {getElementById: () => el}, sent = [], st = {log: [], document: doc, PANEL_ROOT: root, PANEL_ASSETS: null, config: {board: 'blue', pieces: 'cburnett.svg', coordinates: true, ...over.config}, chrome: {runtime: {sendMessage: m => { sent.push(m); return over.reply ? over.reply() : Promise.resolve({pieces: 'DATA'}); }}}, play_on_panel_board: 'play', panel_move_promotes: 'promotes', panel_legal_targets: 'targets', panel_board_rendered: 'rendered', MephistoBoard: (id, o) => ({id, ...o, root: o.root === root})};
+    const build = async (over = {}) => { const el = fakePage('<div class="board keep"></div>').all[0], doc = {getElementById: () => el}, root = over.popup ? doc : {getElementById: () => el}, sent = [], st = {log: [], document: doc, PANEL_ROOT: root, PANEL_ASSETS: null, config: {board: 'blue', pieces: 'cburnett.svg', coordinates: true, ...over.config}, chrome: {runtime: {sendMessage: m => { sent.push(m); return over.reply ? over.reply() : Promise.resolve({pieces: 'DATA'}); }}}, play_on_panel_board: 'play', panel_move_promotes: 'promotes', panel_legal_targets: 'targets', panel_board_rendered: 'rendered', MephistoBoard: (id, o) => ({id, ...o, root: o.root === root})};
         el.classList.remove = (...c) => c.forEach(x => el.classes.delete(x)); el.classes.add(over.stale ?? 'green'); st.pieces_loading = over.early ?? null; await world(['load_pieces', 'build_panel_board', 'BOARD_THEMES'], st).build_panel_board(); return {sent, left: st.pieces_loading, board: st.board, cls: [...el.classes].join(' ')}; };
     part('BOARD', async () => {
         const A = await build(), P = await build({popup: true}), common = {id: 'board', root: true, position: 'start'}, rest = {showNotation: true, onMove: 'play', needsPromotion: 'promotes', legalTargets: 'targets', onRender: 'rendered'};

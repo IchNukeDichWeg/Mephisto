@@ -1,6 +1,6 @@
 // A fake page built from an options page's real HTML, for the checks that run a page's real wiring
-// (review-wiring, settings-wiring). One element per tag of the markup, with its attributes, options and
-// listeners; dispatchEvent runs them. Anything the wiring touches beyond that (styles, layout,
+// (review-wiring, settings-wiring, panel-wiring). One element per tag of the markup, with its attributes, text,
+// options and listeners; dispatchEvent runs an element's own, fire() and click() go up the tree. Anything the wiring touches beyond that (styles, layout,
 // Materialize) is a sink that accepts it. A selector the fake does not know throws, so a new query in
 // the wiring is learned here on purpose instead of matching nothing.
 
@@ -21,18 +21,26 @@ class El {
     }
     // markup written into an element becomes its children (and joins the page's element list, so its ids are found)
     get innerHTML() { return this.html; }
-    set innerHTML(v) { this.html = String(v); this.children = []; parseInto(this, this.html, this.page); }
+    set innerHTML(v) { this.html = String(v); this.children = []; this.options = []; parseInto(this, this.html, this.page); }
     get className() { return [...this.classes].join(' '); }
     set className(v) { this.classes.clear(); String(v).split(/\s+/).filter(Boolean).forEach(c => this.classes.add(c)); }
     get nodeType() { return 1; }
     get childNodes() { return [{nodeType: 3, nodeValue: String(this.textContent)}, ...this.children]; }
     get firstChild() { return this.children[0] || null; }
+    get logName() { return '#' + this.id; }   // how a fake world writes this element down
+    get text() { return this.textContent; }
+    get selectedIndex() { return this.options.findIndex(o => o.value === this.value); }
     get selectedOptions() { return this.options.filter(o => o.value === this.value); }
     // a node has one parent: adding it somewhere takes it out of where it was, as in the DOM
     detach() { const p = this.parentElement; if (p instanceof El) p.children = p.children.filter(c => c !== this); }
     insertBefore(e) { if (e instanceof El) e.detach(); e.parentElement = this; this.children.unshift(e); return e; }
-    appendChild(e) { if (e instanceof El) e.detach(); e.parentElement = this; this.children.push(e); return e; }
-    add(o) { this.options.push(o); this.appendChild(o); if (o.selected || this.options.length === 1) this.value = o.value; }
+    appendChild(e) {
+        if (e instanceof El) e.detach();
+        e.parentElement = this; this.children.push(e);
+        if (this.tag === 'select' && e.tag === 'option') { this.options.push(e); if (this.options.length === 1) this.value = e.value; }
+        return e;
+    }
+    add(o) { this.appendChild(o); if (o.selected) this.value = o.value; }
     append(...es) { es.forEach(e => typeof e === 'object' && this.appendChild(e)); }
     prepend(...es) { es.forEach(e => typeof e === 'object' && this.insertBefore(e)); }
     replaceChildren(...es) { this.children = []; this.append(...es); }
@@ -46,6 +54,15 @@ class El {
     addEventListener(t, f) { (this.L[t] ||= []).push(f); }
     removeEventListener(t, f) { this.L[t] = (this.L[t] || []).filter(g => g !== f); }
     dispatchEvent(ev) { for (const f of [...(this.L[ev.type] || [])]) f.call(this, Object.assign({target: this, currentTarget: this, preventDefault() {}, stopPropagation() {}}, ev)); return true; }
+    // an event as a person makes it: on this element first, then up the tree until a listener stops it
+    fire(type, init = {}) {
+        const ev = {key: '', prevented: false, stopped: false, preventDefault() { this.prevented = true; }, stopPropagation() { this.stopped = true; }, ...init};
+        // not enumerable: a log writes the event down, and the page under an element is a circle
+        const set = (k, value) => Object.defineProperty(ev, k, {value, configurable: true});
+        set('type', type); set('target', this);
+        for (let e = this; e instanceof El && !ev.stopped; e = e.parentElement) { set('currentTarget', e); for (const f of [...(e.L[type] || [])]) f.call(e, ev); }
+        return ev;
+    }
     // laid out as 7 px per character of text, so a fit to the widest label measures something
     getBoundingClientRect() { const width = 7 * String(this.textContent).length; return {width, height: 16, top: 0, left: 0, right: width, bottom: 16}; }
     // the markup's nesting is kept, so a lookup inside an element and closest() see the real tree
@@ -56,7 +73,7 @@ class El {
     querySelectorAll(q) { return this.scoped(q); }
     contains(o) { return o === this || this.descendants().includes(o); }
     closest(q) { const m = this.page.match(q); for (let e = this; e instanceof El; e = e.parentElement) if (m(e)) return e; return null; }
-    focus() {} blur() {} click() { this.dispatchEvent({type: 'click'}); } select() {} scrollIntoView() {} showModal() {} close() {}
+    focus() {} blur() {} click() { this.fire('click'); } select() {} scrollIntoView() {} showModal() {} close() {}
 }
 
 // the elements of `html`, appended under `root` with their nesting, and listed in P.all / P.byId
@@ -64,15 +81,15 @@ function parseInto(root, html, P) {
     const stack = [root];
     const VOID = new Set(['input', 'br', 'img', 'meta', 'link', 'hr', 'source', 'col', 'wbr']);
     let select = null;
-    for (const [, close, tag, rest, selfClose] of html.replace(/<!--[\s\S]*?-->/g, '').matchAll(/<(\/?)(\w+)((?:\s+[\w-]+(?:="[^"]*")?)*)\s*(\/?)>/g)) {
+    for (const [, close, tag, rest, selfClose, text] of html.replace(/<!--[\s\S]*?-->/g, '').matchAll(/<(\/?)(\w+)((?:\s+[\w-]+(?:="[^"]*")?)*)\s*(\/?)>([^<]*)/g)) {
         if (close) { const at = stack.map(e => e.tag).lastIndexOf(tag); if (at > 0) stack.length = at; continue; }
         const attrs = Object.fromEntries([...rest.matchAll(/([\w-]+)(?:="([^"]*)")?/g)].map(([, k, v]) => [k, v ?? '']));
-        const e = new El(tag, attrs, P); P.all.push(e);
+        const e = new El(tag, attrs, P); e.textContent = text.trim(); P.all.push(e);
         stack[stack.length - 1].appendChild(e);
         if (!VOID.has(tag) && !selfClose) stack.push(e);
         if (attrs.id) P.byId[attrs.id] = e;
         if (tag === 'select') select = e;
-        if (tag === 'option' && select) { select.options.push(e); if (select.options.length === 1 || 'selected' in attrs) select.value = e.value; }
+        if (tag === 'option' && select) { if (!select.options.includes(e)) select.options.push(e); if (select.options.length === 1 || 'selected' in attrs) select.value = e.value; }
     }
 }
 
