@@ -5316,33 +5316,6 @@ function start_remote_search(search) {
     const {fen, startFen, moves, want_multipv} = search;
     const {rt, limit_depth, limit_nodes} = remote_search_limits(search);
     const posKey = moves ? `${startFen}|${moves}` : fen;
-    const send_analysis = () => {
-        if (uses_native() && native_inflight?.posKey === posKey) {
-            console.log('Mephisto: already analysing this position -- not issuing a second search');
-            return;
-        }
-        const fresh = remote_result_gate(); // drop this result if the position moves on first
-        // cleared however the promise settles, so a later push for this position can still search
-        const mine = {posKey};
-        const settle = () => { if (native_inflight === mine) native_inflight = null; };
-        if (uses_native()) {
-            native_inflight = mine;
-            if (rt <= 60000) {
-                setTimeout(() => {
-                    // by search, not by position: back on this position, the first look's timer cut the second's search
-                    if (native_inflight !== mine) return;
-                    console.warn('Mephisto: the engine never answered this search -- releasing ' +
-                                 'it and asking again');
-                    native_inflight = null;
-                    // the same position's pushes are deduped: nothing else would ask again
-                    retry_search_later('no answer');
-                }, rt + 6000);
-            }
-        }
-        const want_depth = limit_depth || (searching_by_depth() ? config.compute_depth : null);
-        request_remote_analysis(moves ? startFen : fen, rt, moves || null, want_depth, limit_nodes)
-            .then(fresh(on_remote_result)).catch(fresh(on_remote_error)).finally(settle);
-    };
     // MultiPV rides on the analyse request; the configure is for older hosts. FIRE AND FORGET:
     // awaited, one configure that never settled left the panel with no search at all.
     if (want_multipv !== remote_multipv_set) {
@@ -5350,7 +5323,32 @@ function start_remote_search(search) {
         // on failure, forget what we think the host has so the next position re-pushes it
         request_remote_configure({MultiPV: want_multipv}).catch(() => { remote_multipv_set = null; });
     }
-    send_analysis();
+    if (uses_native() && native_inflight?.posKey === posKey) {
+        console.log('Mephisto: already analysing this position -- not issuing a second search');
+        return;
+    }
+    const fresh = remote_result_gate(); // drop this result if the position moves on first
+    // cleared however the promise settles, so a later push for this position can still search
+    const mine = {posKey};
+    let watchdog = null;
+    const settle = () => { clearTimeout(watchdog); if (native_inflight === mine) native_inflight = null; };
+    if (uses_native()) {
+        native_inflight = mine;
+        if (rt <= 60000) {
+            watchdog = setTimeout(() => {
+                // by search, not by position: back on this position, the first look's timer cut the second's search
+                if (native_inflight !== mine) return;
+                console.warn('Mephisto: the engine never answered this search -- releasing ' +
+                             'it and asking again');
+                native_inflight = null;
+                // the same position's pushes are deduped: nothing else would ask again
+                retry_search_later('no answer');
+            }, rt + 6000);
+        }
+    }
+    const want_depth = limit_depth || (searching_by_depth() ? config.compute_depth : null);
+    request_remote_analysis(moves ? startFen : fen, rt, moves || null, want_depth, limit_nodes)
+        .then(fresh(on_remote_result)).catch(fresh(on_remote_error)).finally(settle);
 }
 
 // Analyse a position on the in-browser engine.

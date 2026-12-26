@@ -14172,7 +14172,7 @@ const G1 = (() => {
     ok('PART-CALLS-1: both search lanes get the whole search, and each starts it',
        newPos.includes(`    start_position_search(${SEARCH}, puzzle_have || board_over);`)
        && declSrc(psrc, 'start_position_search').includes('} else if (is_remote()) {\n        start_remote_search(job);') && declSrc(psrc, 'start_position_search').includes('        start_wasm_search(job);')
-       && /remote_search_limits\(search\);/.test(declSrc(psrc, 'start_remote_search')) && /\n    send_analysis\(\);/.test(declSrc(psrc, 'start_remote_search'))
+       && /remote_search_limits\(search\);/.test(declSrc(psrc, 'start_remote_search'))
        && /\n    send_wasm_go\(search\);\s*search_active = true;\s*if \(is_one_pass\(\)\) one_pass_owed\+\+;/.test(declSrc(psrc, 'start_wasm_search')));
     ok('PART-CALLS-1: a panel reopen resets the four-player lane', /PANEL_BOOTED = true;\s*reset_fourpc_lane\(\);/.test(boot));
     ok('PART-CALLS-1: the arrows the page reports are handed to the User Arrows part',
