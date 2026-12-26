@@ -797,27 +797,25 @@ async function updateCheck(force = false) {   // force: the Updates page's butto
 // ONE lichess budget for every lookup: a 429/503 parks them all until the cooldown (Retry-After when
 // sent) ends. A blocked call fails at once, and every caller treats that as "no answer".
 const LICHESS_COOLDOWN_MS = 60_000; // fallback when Retry-After is absent
-// The deadline is mirrored in storage.session: the worker is evicted after ~30 s idle, and a global
+// The block is mirrored in storage.session: the worker is evicted after ~30 s idle, and a global
 // alone forgot a 60 s ban on every cold start, so the next lookup drew another 429.
-let lichess_blocked_until = 0;
-let lichess_blocked_status = 0;   // the 429 or 503 that started it: only a 429 is a rate limit, a 503 is an outage
-let lichessBlockRead = null;   // the stored deadline, read once per worker
+let lichessBlock = {until: 0, status: 0};   // `status` started it: only a 429 is a rate limit, a 503 is an outage
+let lichessBlockRead = null;   // the stored block, read once per worker
 
 async function lichess_blocked() {
-    lichessBlockRead ??= chrome.storage.session.get('lichess_blocked_until').then((o) => {
-        lichess_blocked_until = Math.max(lichess_blocked_until, Number(o?.lichess_blocked_until) || 0);
+    lichessBlockRead ??= chrome.storage.session.get('lichess_block').then((o) => {
+        if (o?.lichess_block?.until > lichessBlock.until) lichessBlock = o.lichess_block;
     }, () => {});
     await lichessBlockRead;
-    return Date.now() < lichess_blocked_until;
+    return Date.now() < lichessBlock.until;
 }
 
 function lichess_note_response(res, label) {   // true if it was a rate limit
     if (!res || (res.status !== 429 && res.status !== 503)) return false;
     const retry = Number(res.headers?.get?.('Retry-After'));
     const ms = Number.isFinite(retry) && retry > 0 ? retry * 1000 : LICHESS_COOLDOWN_MS;
-    lichess_blocked_until = Date.now() + ms;
-    lichess_blocked_status = res.status;
-    chrome.storage.session.set({lichess_blocked_until}).catch(() => {});
+    lichessBlock = {until: Date.now() + ms, status: res.status};
+    chrome.storage.session.set({lichess_block: lichessBlock}).catch(() => {});
     console.warn(`Mephisto: lichess rate-limited (${label}, HTTP ${res.status}) -- ` +
         `pausing all lichess lookups for ${Math.round(ms / 1000)}s`);
     return true;
@@ -1437,7 +1435,7 @@ async function explorerLookup({fen, db}) {
   if (explorerCache.has(key)) return explorerCache.get(key);
   // `kind` is what the panel shows, translated (explorer_note); `error` is the English detail for the console
   // a 503 (lichess down) is no rate limit: the panel shows its status code, like any other failed answer
-  if (await lichess_blocked()) return {error: `HTTP ${lichess_blocked_status} (lichess cooling down)`, kind: lichess_blocked_status === 429 ? 'rate' : 'http'};
+  if (await lichess_blocked()) return {error: `HTTP ${lichessBlock.status} (lichess cooling down)`, kind: lichessBlock.status === 429 ? 'rate' : 'http'};
   // NOT URLSearchParams: its '+' for the FEN's spaces matched nothing, a 200 that reads as "out of book"
   const params = Object.entries({...cfg.params, fen, topGames: '0', recentGames: '0'})
     .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');

@@ -2452,10 +2452,10 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
         chrome: {runtime: {id: 'abcdefghijklmnopabcdefghijklmnop'}, tabs: {get: async (id) => ({id})},
                  storage: {session: {get: async () => ({}), set: async () => {}}}}});
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8') + '\n' + ['cloudEnvelope', 'isNewer', 'traceLineBody', 'lichess_blocked', 'lichess_note_response', 'splitPgnGames', 'capMap', 'askerTabId', 'tabOfAsker', 'archiveGamesLookup']
-        .map(fn).join('\n') + decls(bg, ['CLOUD_PROVIDERS']) + 'var LICHESS_COOLDOWN_MS = 60000, lichess_blocked_until = 0, lichessBlockRead = null;\n'
+        .map(fn).join('\n') + decls(bg, ['CLOUD_PROVIDERS']) + 'var LICHESS_COOLDOWN_MS = 60000, lichessBlock = {until: 0, status: 0}, lichessBlockRead = null;\n'
         + decls(bg, ['ccrVarint', 'ccrTag', 'ccrVf', 'ccrBf', 'ccrSf', 'ccrMf', 'ccrEncodeGameReview'])
         + decls(bg, ['ccrWalk', 'ccrSub', 'ccrSubs', 'ccrNum', 'ccrStr', 'ccrAlg', 'ccrZig', 'ccrSigned', 'ccrIsMsg', 'ccrText', 'ccrDecodeReview', 'ccrDecodeFrames'])
-        + '\nthis.versionParts = MephistoUpdater._vparts; this.CP = CLOUD_PROVIDERS; this.zig = ccrZig; this.signed = ccrSigned; this.alg = ccrAlg; this.blockedUntil = () => lichess_blocked_until;', c);
+        + '\nthis.versionParts = MephistoUpdater._vparts; this.CP = CLOUD_PROVIDERS; this.zig = ccrZig; this.signed = ccrSigned; this.alg = ccrAlg; this.blockedUntil = () => lichessBlock.until;', c);
     const env = c.cloudEnvelope(['e2e4', 'e7e5'], null, 35, 15, 'b');
     ok('G5: cloudEnvelope keeps a white-relative cp and flips the side-to-move rawScore for Black',
        env.bestmove === 'e2e4' && env.threat === 'e7e5' && env.lines[0].score === 35 && env.lines[0].rawScore === 'cp -35' && env.lines[0].depth === 15, env);
@@ -2785,9 +2785,8 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
             const c = vm.createContext({console: {log() {}, warn() {}}, encodeURIComponent, AbortController, setTimeout, clearTimeout, Date, Number, TypeError,
                 lichessAuthHeader: async () => ({}), fetch: async () => respond(),
                 chrome: {storage: {session: {get: async () => ({}), set: async () => {}}}}});   // the cooldown's storage.session mirror
-            vm.runInContext(['EXPLORER_HOSTS', 'EXPLORER_DB', 'explorerCache', 'EXPLORER_CACHE_MAX', 'LICHESS_COOLDOWN_MS', 'lichess_blocked_until',
-                'lichess_blocked_status', 'lichessBlockRead', 'lichess_blocked', 'lichess_note_response', 'cacheAdd', 'explorerLookup'].map(n => declSrc(bg, n)).join('\n')
-                + `\nlichess_blocked_until = ${blocked}; lichess_blocked_status = ${blockedBy};`, c);
+            vm.runInContext(['EXPLORER_HOSTS', 'EXPLORER_DB', 'explorerCache', 'EXPLORER_CACHE_MAX', 'LICHESS_COOLDOWN_MS', 'lichessBlock', 'lichessBlockRead', 'lichess_blocked', 'lichess_note_response', 'cacheAdd', 'explorerLookup'].map(n => declSrc(bg, n)).join('\n')
+                + `\nlichessBlock = {until: ${blocked}, status: ${blockedBy}};`, c);
             return c.explorerLookup({fen: '8/8/8/8/8/8/8/K6k w - - 0 1', db: 'masters'});
         };
         const res = (status) => () => ({status, ok: status === 200, headers: {get: () => null}, json: async () => ({moves: []})});
@@ -2813,8 +2812,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
             const c = vm.createContext({console: {log() {}, warn() {}}, encodeURIComponent, AbortController, setTimeout, clearTimeout, Date, Number, TypeError,
                 lichessAuthHeader: async () => ({}), chrome: {storage: {session: {get: async () => ({}), set: async () => {}}}},
                 fetch: async () => { const s = first ? status : 200; first = false; return {status: s, ok: s === 200, headers: {get: () => null}, json: async () => ({moves: []})}; }});
-            vm.runInContext(['EXPLORER_HOSTS', 'EXPLORER_DB', 'explorerCache', 'EXPLORER_CACHE_MAX', 'LICHESS_COOLDOWN_MS', 'lichess_blocked_until',
-                'lichess_blocked_status', 'lichessBlockRead', 'lichess_blocked', 'lichess_note_response', 'cacheAdd', 'explorerLookup'].map(n => declSrc(bg, n)).join('\n'), c);
+            vm.runInContext(['EXPLORER_HOSTS', 'EXPLORER_DB', 'explorerCache', 'EXPLORER_CACHE_MAX', 'LICHESS_COOLDOWN_MS', 'lichessBlock', 'lichessBlockRead', 'lichess_blocked', 'lichess_note_response', 'cacheAdd', 'explorerLookup'].map(n => declSrc(bg, n)).join('\n'), c);
             const hit = await c.explorerLookup({fen: '8/8/8/8/8/8/8/K6k w - - 0 1', db: 'masters'});
             const parked = await c.explorerLookup({fen: '8/8/8/8/8/8/8/K5k1 w - - 0 1', db: 'masters'});
             return [hit, parked];
@@ -3068,7 +3066,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
     const worker = () => {
         const c = vm.createContext({console: {warn() {}, log() {}}, Date, Number, Math,
             chrome: {storage: {session: {get: async (k) => ({[k]: session[k]}), set: async (o) => { Object.assign(session, o); }}}}});
-        vm.runInContext(decls(bg, ['LICHESS_COOLDOWN_MS', 'lichess_blocked_until', 'lichessBlockRead', 'lichess_blocked', 'lichess_note_response']), c);
+        vm.runInContext(decls(bg, ['LICHESS_COOLDOWN_MS', 'lichessBlock', 'lichessBlockRead', 'lichess_blocked', 'lichess_note_response', 'EXPLORER_DB', 'explorerCache', 'explorerLookup']), c);
         return c;
     };
     const first = worker();
@@ -3076,7 +3074,9 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
     await new Promise(r => setTimeout(r, 0));
     const second = worker();   // the cold start inside the 60 s ban
     ok('BACKGROUND1-RARE-4: a 429 in one worker still blocks lichess in the worker that replaces it', (await second.lichess_blocked()) === true, session);
-    session.lichess_blocked_until = Date.now() - 1;
+    const told = await second.explorerLookup({fen: '8/8/8/8/8/8/8/K6k w - - 0 1', db: 'masters'});
+    ok('BACKGROUND1-RARE-4: ...and the panel is still told of a rate limit, not of "HTTP 0"', told.kind === 'rate' && /^HTTP 429\b/.test(told.error), told);
+    session.lichess_block.until = Date.now() - 1;
     ok('BACKGROUND1-RARE-4: ...and an expired stored deadline blocks nothing', (await worker().lichess_blocked()) === false);
 })().catch(e => { fails++; console.log('FAIL BACKGROUND1-RARE-4 checks threw: ' + (e && e.stack || e)); });
 
