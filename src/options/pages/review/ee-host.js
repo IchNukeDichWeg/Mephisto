@@ -338,7 +338,7 @@ function eeRun(assets, commands, {timeoutMs = 180000, isCancelled = null} = {}) 
 // ONE sandboxed Stockfish working through the shared queue: `take()` yields the next index or -1
 // (Stop and a failed sibling ride on it). `positions` is filled IN PLACE with {lines, depth} in our
 // own transport's shape. With `movetime` the deepest line per slot is kept; with `depth`, that depth.
-function sfSearchOne(assets, positions, take, done, {depth = 10, movetime = 0, multipv = 2, hash = 0, uciMoves = null, timeoutMs = 60000} = {}) {
+function sfSearchOne(assets, positions, take, done, {depth = 10, movetime = 0, multipv = 2, hash = 0, uciMoves = null, timeoutMs = 60000, isCancelled = null} = {}) {
     return new Promise((resolve, reject) => {
         const frame = sandboxFrame(assets, {hashSuffix: SF_HASH_SUFFIX});
         let settled = false;
@@ -347,12 +347,15 @@ function sfSearchOne(assets, positions, take, done, {depth = 10, movetime = 0, m
             if (settled) return;
             settled = true;
             clearTimeout(timer);
+            clearInterval(poll);
             window.removeEventListener('message', onMsg);
             try { frame.contentWindow.postMessage({cmd: 'quit'}, '*'); } catch (e) { /* already gone */ }
             try { frame.remove(); } catch (e) { /* already gone */ }
             err ? reject(err) : resolve(val);
         };
         let timer = setTimeout(() => finish(new Error('Stockfish did not answer')), timeoutMs);
+        // Stop ends the search under way too, as in eeRun: at depth 26 a position takes tens of seconds
+        const poll = isCancelled ? setInterval(() => { if (isCancelled()) finish(new Error('stopped')); }, 200) : null;
         const bump = () => { clearTimeout(timer); timer = setTimeout(() => finish(new Error('Stockfish stopped answering')), timeoutMs); };
         const send = (line) => frame.contentWindow.postMessage({cmd: 'send', line}, '*');
         const onMsg = (ev) => {
@@ -429,8 +432,8 @@ function sfSearch(assets, positions, opts = {}) {
     const {onProgress} = opts;
     let next = 0, finished = 0;
     let aborted = false;
-    // THE ONE CHOKE POINT: Stop and a failed sibling both end the queue here, and each engine leaves
-    // through its own finish() (iframe removed, `quit` posted).
+    // Stop and a failed sibling both end the queue here, and each engine leaves through its own finish()
+    // (iframe removed, `quit` posted).
     const take = () => ((aborted || opts.isCancelled?.() || next >= positions.length) ? -1 : next++);
     const done = () => {
         finished++;
