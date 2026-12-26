@@ -64,6 +64,9 @@ function normalizeTablename(name, mirror = false) {
 }
 
 // The board: chess.js behind a shim. python-chess piece types PAWN=1 .. KING=6; BLACK adds bit 3.
+// Moves are chess.js's own raw ones (_moves, _makeMove, _undoMove): move() and undo() also write a name
+// and FENs for each move, which nobody reads here and which took most of a probe's time.
+const CAPTURE = 2, EP_CAPTURE = 8;   // its flag bits
 const PT_LETTER = [null, 'p', 'n', 'b', 'r', 'q', 'k'];
 
 class ShimBoard {
@@ -79,10 +82,10 @@ class ShimBoard {
     epSquare() { return this.field(3) !== '-'; }
     castlingRights() { return this.field(2) !== '-'; }
     halfmoveClock() { return parseInt(this.field(4), 10) || 0; }
-    isCheckmate() { return this.at.mate ??= this.c.isCheckmate(); }
+    isCheckmate() { return this.at.mate ??= this.c.isCheck() && !this.allMoves().length; }
     // only these two move the board, so nothing kept in `at` can go stale
-    push(mv) { this.c.move(mv); this.stack.push(this.at); this.at = {}; }
-    pop() { this.c.undo(); this.at = this.stack.pop(); }
+    push(mv) { this.c._makeMove(mv); this.stack.push(this.at); this.at = {}; }
+    pop() { this.c._undoMove(); this.at = this.stack.pop(); }
     // every man as {type, color, sq}, in the board's reading order (a8 first)
     men() {
         return this.at.men ??= this.c.board().flatMap((row, r) => row.flatMap((p, f) =>
@@ -94,12 +97,11 @@ class ShimBoard {
         return this.men().filter(p => p.type === want && p.color === color).map(p => p.sq);
     }
     menCount() { return this.men().length; }
-    allMoves() { return this.at.moves ??= this.c.moves({verbose: true}); }   // shared: callers only read it
-    nonEpCaptures() { return this.allMoves().filter(m => m.flags.includes('c') && !m.flags.includes('e')); }
-    epMoves() { return this.allMoves().filter(m => m.flags.includes('e')); }
-    pawnQuiet() { return this.allMoves().filter(m => m.piece === 'p' && !m.flags.includes('c') && !m.flags.includes('e')); }
-    nonPawnQuiet() { return this.allMoves().filter(m => m.piece !== 'p' && !m.flags.includes('c')); }
-    isEp(m) { return m.flags.includes('e'); }
+    allMoves() { return this.at.moves ??= this.c._moves(); }   // shared: callers only read it
+    isEp(m) { return !!(m.flags & EP_CAPTURE); }
+    nonEpCaptures() { return this.allMoves().filter(m => (m.flags & (CAPTURE | EP_CAPTURE)) === CAPTURE); }
+    epMoves() { return this.allMoves().filter(this.isEp); }
+    quiet(pawn) { return this.allMoves().filter(m => (m.piece === 'p') === pawn && !(m.flags & (CAPTURE | EP_CAPTURE))); }
 }
 
 // the board's material as a table name, white first: e.g. "KQvK"
@@ -852,7 +854,7 @@ class Tablebase {
         if (success === 2) return dtzBeforeZeroing(wdl);
 
         if (wdl > 0) {
-            for (const move of board.pawnQuiet()) {
+            for (const move of board.quiet(true)) {
                 board.push(move);
                 let v;
                 try {
@@ -869,7 +871,7 @@ class Tablebase {
 
         if (wdl > 0) {
             let best = 0xffff;
-            for (const move of board.nonPawnQuiet()) {
+            for (const move of board.quiet(false)) {
                 board.push(move);
                 try {
                     const v = -this.probeDtz(board);
@@ -946,9 +948,9 @@ class Tablebase {
         const wdl = this.probeWdl(board);
         const dtz = dtzOrNull(board);
 
-        const moves = [];
-        for (const mv of board.allMoves()) {
-            board.push(mv);
+        const raw = board.allMoves();
+        const moves = board.c.moves({verbose: true}).map((named, i) => {   // the same list in the same order, with names
+            board.push(raw[i]);
             let childWdl, childDtz, mate, stale;
             try {
                 childWdl = this.probeWdl(board);
@@ -958,13 +960,13 @@ class Tablebase {
             } finally {
                 board.pop();
             }
-            const zeroing = mv.flags.includes('c') || mv.flags.includes('e') || mv.piece === 'p';
-            moves.push({
-                uci: mv.lan, san: mv.san,
+            return {
+                uci: named.lan, san: named.san,
                 category: CATEGORY[String(childWdl)] || 'unknown',
-                dtz: childDtz, checkmate: mate, stalemate: stale, zeroing,
-            });
-        }
+                dtz: childDtz, checkmate: mate, stalemate: stale,
+                zeroing: raw[i].piece === 'p' || !!(raw[i].flags & CAPTURE),
+            };
+        });
         return judgeAndRank({category: CATEGORY[String(wdl)] || 'unknown', dtz, moves, source: 'local'}, fen);
     }
 }

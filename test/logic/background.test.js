@@ -1988,8 +1988,13 @@ print(r['category'], r['moves'][0]['uci'] if r['moves'] else '-', ','.join(sorte
 // ---- a tablebase probe reads each position once, and what it keeps is always the position on the board ----
 {
     const c = chessWorld({console: {log() {}, warn() {}}}, ['src/scripts/syzygy.js']);
-    const calls = {board: 0, moves: 0, move: 0};
-    for (const k of Object.keys(calls)) { const real = c.Chess.prototype[k]; c.Chess.prototype[k] = function (...a) { calls[k]++; return real.apply(this, a); }; }
+    // what the probe itself asks of chess.js; making a move also happens inside _moves, to test it for check
+    const calls = {board: 0, moves: 0, _moves: 0, move: 0, undo: 0, _makeMove: 0};
+    let inside = 0;
+    for (const k of Object.keys(calls)) {
+        const real = c.Chess.prototype[k];
+        c.Chess.prototype[k] = function (...a) { if (!inside) calls[k]++; inside++; try { return real.apply(this, a); } finally { inside--; } };
+    }
     // Stand-in tables that look at the board they are handed, as the real ones do, and against a board of their
     // own when `check` is on. DTZ tables hold one side to move, so White's positions are searched one move deeper.
     let check = false, stale = null, looked = 0;
@@ -2000,7 +2005,7 @@ print(r['category'], r['moves'][0]['uci'] if r['moves'] else '-', ','.join(sorte
         const at = (p) => 'abcdefgh'.indexOf(p.square[0]) + 8 * (p.square[1] - 1);
         const same = b.fen() === fresh.fen() && b.turnWhite() === (fresh.turn() === 'w') && b.menCount() === men.length
             && b.epSquare() === (fresh.fen().split(' ')[3] !== '-') && b.isCheckmate() === fresh.isCheckmate()
-            && b.allMoves().map(m => m.lan).join() === fresh.moves({verbose: true}).map(m => m.lan).join()
+            && JSON.stringify(b.allMoves()) === JSON.stringify(fresh._moves())
             && [...'pnbrqk'].every((t, i) => [true, false].every(w => b.squaresOf(i + 1, w).join()
                 === men.filter(p => p.type === t && p.color === (w ? 'w' : 'b')).map(at).join()));
         if (!same) stale = stale || [b.fen(), fresh.fen()];
@@ -2012,9 +2017,10 @@ print(r['category'], r['moves'][0]['uci'] if r['moves'] else '-', ','.join(sorte
         return tb.probeResponse(fen);
     };
     const r = probe('8/8/8/3k4/8/8/4R3/4K3 w - - 0 1');
-    const nodes = calls.move + 1;   // the root and every position a move led to
+    const nodes = calls._makeMove + 1;   // the root and every position a move led to
     ok('a KRvK probe copies the board and lists the moves at most once per position it visits',
-       r.moves.length > 10 && nodes > 30 && calls.board <= nodes && calls.moves <= nodes, {...calls, nodes});
+       r.moves.length > 10 && nodes > 30 && calls.board <= nodes && calls._moves <= nodes, {...calls, nodes});
+    ok('...and only the root moves get their names (SAN and FENs), in one list', calls.moves === 1 && !calls.move && !calls.undo, calls);
     check = true;
     // quiet, a promotion with captures, en passant, and a side in check
     for (const fen of ['8/8/8/3k4/8/8/4R3/4K3 w - - 0 1', '1n6/P7/8/8/8/2k5/8/K7 w - - 3 40', '8/8/8/3pP3/8/1k6/8/4K3 w - d6 0 1', '8/8/8/8/3pP3/1k6/8/4K3 b - e3 0 1', '4k3/8/8/8/8/8/4q3/R3K3 w - - 9 50']) {
