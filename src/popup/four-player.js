@@ -188,7 +188,7 @@ function hide_4pc_board() {
     const ts = popup.PANEL_ROOT.getElementById('qs_turn_switch');
     if (ts) ts.style.display = '';
     request_clear_hint();          // 4PC arrows must not survive onto an 8x8 board
-    try { popup.board.position(popup.board.position()); } catch (e) { /* 8x8 board not built yet */ }
+    try { popup.board.resize(); } catch (e) { /* 8x8 board not built yet */ }
 }
 
 function fourpc_drain() {

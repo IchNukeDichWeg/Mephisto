@@ -2042,6 +2042,12 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
        JSON.stringify(shown()) === '{"sel":[],"dots":[]}', shown());
     sq('e3').on.click();
     ok('...and a click on a stale dot plays no move from the now-empty e2', log.length === 0, log);
+    // the page pushes the same position again and again: nothing is rebuilt unless something on the board differs
+    const FEN = b.position(), rebuilt = (f) => { const was = host.children[0]; f(); return host.children[0] !== was; };
+    const seen = [rebuilt(() => b.position(FEN)), rebuilt(() => { host.clientWidth = 344; b.position(FEN); }), rebuilt(() => b.position(FEN)),
+        rebuilt(() => { sq('e4').on.click(); }), rebuilt(() => b.position(FEN)), rebuilt(() => { sq('d3').on.click(); }), rebuilt(() => b.position(FEN)), rebuilt(() => b.resize()), rebuilt(() => b.position('start'))];
+    ok('BOARD-SAME: the same position is rendered again only after a new size, a played click or resize()',
+        seen.join() === 'false,true,false,true,false,false,true,true,true' && log.join() === 'e4d3', [seen, log]);
 }
 // ---- audit 3.1.331 PANELBOARD-2: a drag after a click leaves no legal-move dots behind ----
 {
@@ -3461,7 +3467,9 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
        host.children[0].children.flatMap(r => r.children).flatMap(s => s.children).some(n => n.className === 'piece-417db' && n.src === 'img/wK.png'));
     const before = renders.length;
     b.position('4k3/8/8/8/8/8/8/4K3 b - - 3 9');
-    ok('G3: an identical placement re-renders with the same pos object (memo hit)', renders.length === before + 1 && renders[renders.length - 1] === renders[before - 1]);
+    ok('G3: an identical placement renders nothing', renders.length === before, renders.length - before);
+    b.resize();
+    ok('G3: a re-render hands onRender the same pos object (memo hit)', renders.length === before + 1 && renders[before] === renders[before - 1]);
     b.position('start');
     ok('G3: a new placement hands onRender a new pos object', renders[renders.length - 1] !== renders[before] && Object.keys(renders[renders.length - 1]).length === 32);
 }

@@ -44,6 +44,8 @@
         let targets = [];                  // legal destinations for `selected`, drawn as dots
         // the open underpromotion picker {from, to, colour, done}, redrawn by every render()
         let promo = null;
+        // what the last render drew, for position(): the same position comes again with every push of the page
+        let drawn = {};
         // the inlined map lacks any piece whose fetch failed: fall back to the theme path
         const pieceUrl = (p) => (pieceMap && pieceMap[p]) || (theme ? theme.replace('{piece}', p) : '');
         const deselect = () => { selected = null; targets = []; };
@@ -247,6 +249,7 @@
                 }
                 board.appendChild(row);
             }
+            drawn = {pos, size, selected, promo};
             host.innerHTML = '';
             host.appendChild(board);
             if (onRender) { try { onRender(pos, board); } catch (e) { /* a decoration never breaks the board */ } }
@@ -264,7 +267,7 @@
                 // one); an identical one keeps them and the old object, so a memo on `pos` still hits.
                 const key = (o) => Object.keys(o).sort().map(k => k + o[k]).join();
                 if (key(next) !== key(pos)) { deselect(); promo = null; pos = next; }
-                render();
+                if (pos !== drawn.pos || selected !== drawn.selected || promo !== drawn.promo || (host?.clientWidth || 350) !== drawn.size) render();
             },
             orientation(o) { if (o === undefined) return orientation; orientation = o; render(); },
             resize() { render(); },

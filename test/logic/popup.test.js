@@ -12156,7 +12156,7 @@ const G1 = (() => {
     ok('VIS-PANELBOARD-10: ...and a Square Control Heatmap change too', run('square_heatmap', true) === 0, run('square_heatmap', true));
     ok('VIS-PANELBOARD-10: ...on the 8x8 board both still repaint at once', run('material_balance', false) === 1 && run('square_heatmap', false) === 1);
     ok('VIS-PANELBOARD-10: ...and leaving 4-player chess repaints the 8x8 board (with the current overlays)',
-       /function hide_4pc_board\(\) \{[\s\S]*?popup\.board\.position\(popup\.board\.position\(\)\);/.test(s));
+       /function hide_4pc_board\(\) \{[\s\S]*?popup\.board\.resize\(\);/.test(s));
 }
 // ---- audit 3.1.343 POPUP4-VIS-10: the overridden Autoplay row showed the custom tip and a native title tooltip at once ----
 {
