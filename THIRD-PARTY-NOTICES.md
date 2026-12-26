@@ -112,11 +112,8 @@ For each entry: **Component — License — Copyright/authors — Source (corres
 - **chess.js** (`lib/chess.js`) — **BSD-2-Clause** — Copyright (c) 2023 Jeff Hlywa
   (jhlywa@gmail.com) — <https://github.com/jhlywa/chess.js>. (License header retained in the file.)
 
-- **chessboard.js** (`lib/chessboard/`) — **MIT** — Copyright (c) 2019 Chris Oakman —
-  <https://github.com/oakmac/chessboardjs>. (Header retained.)
-
-- **jQuery** (`lib/jquery.min.js`) — **MIT** — Copyright (c) OpenJS Foundation and other
-  contributors — <https://jquery.org/license>. (Header retained.)
+- **chessboard.js** (`lib/chessboard/chessboard.min.css`, its style sheet) — **MIT** — Copyright (c) 2019
+  Chris Oakman — <https://github.com/oakmac/chessboardjs>. (Header retained.)
 
 - **Materialize CSS** (`lib/materialize/`) — **MIT** — Copyright 2014-2017 Materialize —
   <https://materializecss.com>. (Header retained.)

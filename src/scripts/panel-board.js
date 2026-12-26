@@ -1,6 +1,5 @@
-// Minimal replacement for the slice of chessboard.js the panel uses. chessboard.js needs jQuery and
-// `document`, so it cannot live in a shadow root; this can, and it emits the same class names
-// (.board-b72b1, .square-55d63, ...) so popup.css and chessboard.css style it unchanged.
+// The board of the panel and the options pages. It works in a shadow root, which chessboard.js could not, and
+// emits that library's class names (.board-b72b1, .square-55d63, ...), so its style sheet still fits.
 // MephistoBoard(elOrId, {position, orientation, pieceTheme, pieceMap, showNotation, root, onMove,
 // needsPromotion, legalTargets, onRender}); onMove returns false to reject.
 (function () {
