@@ -9465,7 +9465,7 @@ const G1 = (() => {
            && /playable \? \{onMove: retryMove, needsPromotion: retryPromotes, legalTargets: retryTargets\}/.test(rj));
         ok('REVIEW-RETRY: the move detail and the key-moment chips carry the Retry button',
            /canRetry\(played\)[\s\S]{0,300}id="rv_retry"/.test(rj) && /\$\('rv_retry'\)\?\.addEventListener\('click', \(\) => startRetry\(played\.ply\)\)/.test(rj)
-           && /class="rv-key-retry/.test(rj) && /\.rv-key-retry'\)\.forEach\(btn => btn\.addEventListener\('click', \(\) => startRetry\(\+btn\.dataset\.ply\)\)\)/.test(rj));
+           && /class="rv-key-retry/.test(rj));
     });
 }
 // ---- DRAWMOVE-1: drawing an arrow logs nothing to the page console and writes well-formed SVG ----

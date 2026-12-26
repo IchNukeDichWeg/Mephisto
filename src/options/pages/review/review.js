@@ -1382,8 +1382,6 @@ function renderTurning() {
         return !canRetry(k.m) ? chip : `<span class="rv-key-g">${chip}<button type="button" class="rv-key-retry rv-c-${kl}" `
             + `data-ply="${k.ply}" title="${esc(tr('rv.tip.retry', 'Go back to the position before this move and play your own'))}">\u21bb</button></span>`;
     }).join('');
-    el.querySelectorAll('.rv-key').forEach(btn => btn.addEventListener('click', () => showPly(+btn.dataset.ply + 1)));
-    el.querySelectorAll('.rv-key-retry').forEach(btn => btn.addEventListener('click', () => startRetry(+btn.dataset.ply)));
 }
 
 // Previous / next Inaccuracy or worse: only the fetched player's moves when the game is theirs.
@@ -1748,16 +1746,7 @@ function renderMoves() {
         rows.push(`<div class="rv-mrow"><div class="rv-mnum">${Core.plyMove(fen, i + 1).num}</div>`
             + moveCell(report.moves[i]) + moveCell(report.moves[i + 1]) + '</div>');
     }
-    const el = $('rv_moves');
-    el.innerHTML = rows.join('');
-    // delegated and bound once: innerHTML replaces the rows, not the container
-    if (!el.dataset.bound) {
-        el.dataset.bound = '1';
-        el.addEventListener('click', (e) => {
-            const cell = e.target.closest('.rv-mcell[data-ply]');
-            if (cell) showPly(+cell.dataset.ply + 1);
-        });
-    }
+    $('rv_moves').innerHTML = rows.join('');
 }
 
 // chess.com's coach grade for a move, when it differs from ours, and only when Explain the moves ran
@@ -1901,16 +1890,6 @@ function renderStrength() {
     $('rv_cmp_a').addEventListener('change', reRun);
     $('rv_cmp_b').addEventListener('change', reRun);
     reRun();
-
-    if (!sec.dataset.plyBound) {
-        sec.dataset.plyBound = '1';
-        sec.addEventListener('click', (e) => {
-            const a = e.target.closest('a[data-ply]');
-            if (!a) return;
-            e.preventDefault();
-            showPly(+a.dataset.ply + 1);
-        });
-    }
 }
 
 // Two ratings side by side where they disagree most. No engine, so instant on every change.
@@ -2011,13 +1990,6 @@ function renderHumanReport() {
     $('rv_human_cards').innerHTML = col('w') + col('b');
     renderHumanChart();
     $('rv_human_note').textContent = humanJudgedBy(report.humanKind, band);
-    $('rv_human_cards').onclick = (e) => {
-        const a = e.target.closest('a[data-ply]');
-        if (!a) return;
-        e.preventDefault();
-        showPly(+a.dataset.ply + 1);
-        $('rv-report').scrollIntoView({behavior: 'smooth', block: 'start'});
-    };
 }
 
 // ---- the batch summary --------------------------------------------------------------------------
@@ -4150,7 +4122,21 @@ function wireFit() {
 }
 
 // the report board's and the 4-player board's move buttons, Flip and the keys
+// Whatever carries a data-ply shows that move. Bound to the containers, whose innerHTML comes and goes.
+function wirePlyLinks() {
+    for (const id of ['rv_turning', 'rv_moves', 'rv-human', 'rv-strength']) $(id).addEventListener('click', (e) => {
+        const at = e.target.closest('[data-ply]');
+        if (!at) return;
+        if (at.classList.contains('rv-key-retry')) return startRetry(+at.dataset.ply);
+        showPly(+at.dataset.ply + 1);
+        if (at.tagName !== 'A') return;
+        e.preventDefault();   // the links stand far below the board
+        document.querySelector('.rv-main').scrollIntoView({behavior: 'smooth', block: 'start'});
+    });
+}
+
 function wireBoardNav() {
+    wirePlyLinks();
     $('rv4_first')?.addEventListener('click', () => show4pcPly(0));
     $('rv4_prev')?.addEventListener('click', () => show4pcPly(fourpcPly - 1));
     $('rv4_next')?.addEventListener('click', () => show4pcPly(fourpcPly + 1));

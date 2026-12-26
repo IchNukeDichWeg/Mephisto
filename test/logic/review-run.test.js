@@ -116,3 +116,17 @@ const GRADE = ['LOSS_CAP', 'assemble', 'countClasses'];
     const four = hidden(); c.is4pcGame = false; c.store.rv_variant = 'chess';
     eq('4-player: no Analyse all, which chess still has', [four, hidden()], [true, false]);
 })().catch(e => ok('4-player games in one box: ' + e.stack, false));
+
+// ---- every chip, cell and link of a move shows it, from its container's one listener
+{
+    const on = {}, seen = [];
+    const c = reviewWorld(['wirePlyLinks'], {$: (id) => ({addEventListener: (ev, f) => { on[id] = f; }}), showPly: (n) => seen.push(['show', n]), startRetry: (n) => seen.push(['retry', n]),
+        document: {querySelector: (q) => ({scrollIntoView: () => seen.push(['scroll', q])})}});
+    vm.runInContext('wirePlyLinks()', c);
+    const click = (id, tagName, cls) => { seen.length = 0; const at = {tagName, dataset: {ply: '6'}, classList: {contains: (k) => k === cls}};
+        on[id]({target: {closest: () => (tagName ? at : null)}, preventDefault: () => seen.push(['stay'])}); return [...seen]; };
+    eq('a move link in Strength or Human likeness shows the move and scrolls up to the board', [click('rv-strength', 'A'), click('rv-human', 'A')],
+        Array(2).fill([['show', 7], ['stay'], ['scroll', '.rv-main']]));
+    eq('a key moment and a move cell show the move and do not scroll', [click('rv_turning', 'BUTTON', 'rv-key'), click('rv_moves', 'DIV', 'rv-mcell')], [[['show', 7]], [['show', 7]]]);
+    eq('the retry arrow of a key moment starts Retry there, and a click beside them does nothing', [click('rv_turning', 'BUTTON', 'rv-key-retry'), click('rv_moves')], [[['retry', 6]], []]);
+}

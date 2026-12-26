@@ -63,10 +63,11 @@ const putPage = (P, next = {all: [], byId: {}}) => { P.all.splice(0, P.all.lengt
         rv_maia3_elo: 'change:1', rv_human_report: 'change:1', rv_strength: 'change:1', rv_book: 'change:1', rv_pgn_evals: 'change:1', rv_run: 'click:1', rv_run_all: 'click:1', rv_stop: 'click:1',
         rv_export: 'click:1', rv_fit: 'click:1', rv_fit_w: 'click:1', rv_fit_b: 'click:1', rv_fit_cancel: 'click:1', rv_ccr_run: 'click:1', rv_ccr_copy: 'click:1', rv_ccr_save: 'click:1',
         rv_ccr_ticket: 'click:1', rv_ee_tier: 'change:1', rv_ee_get: 'click:1', rv_ee_run: 'click:1', rv_ee_update: 'click:1', rv_ee_forget: 'click:1', rv_sf_get: 'click:1',
-        rv_sf_forget: 'click:1', rv_charm_get: 'click:1', rv_charm_forget: 'click:1', rv_first: 'click:1', rv_prev: 'click:1', rv_next: 'click:1', rv_last: 'click:1',
+        rv_sf_forget: 'click:1', rv_charm_get: 'click:1', rv_charm_forget: 'click:1', rv_turning: 'click:1', rv_moves: 'click:1', rv_first: 'click:1', rv_prev: 'click:1', rv_next: 'click:1', rv_last: 'click:1',
         rv_prev_mistake: 'click:1', rv_next_mistake: 'click:1', rv_findable: 'click:1', rv_flip: 'click:1', rv_pgn_copy: 'click:1', rv_pgn_save: 'click:1', rv_card_copy: 'click:1', rv_card_save: 'click:1',
         rv_li_import: 'click:1', rv_li_study_btn: 'click:1',
-        rv_keep: 'change:1', rv_me: 'change:1', rv_practise: 'click:1', rv_keep_clear: 'click:1', rv4_first: 'click:1', rv4_prev: 'click:1', rv4_next: 'click:1', rv4_last: 'click:1'});
+        rv_keep: 'change:1', rv_me: 'change:1', rv_practise: 'click:1', rv_keep_clear: 'click:1',
+        'rv-human': 'click:1', 'rv-strength': 'click:1', rv4_first: 'click:1', rv4_prev: 'click:1', rv4_next: 'click:1', rv4_last: 'click:1'});
     eq('REVIEW-WIRE: the drop zone, the Advanced folds, the keys and the page-leave hooks are wired once',
         [B.P.dropZone, B.advanced.length, (B.P.doc.L.keydown || []).length, (B.win.L.pagehide || []).length, (B.win.L.hashchange || []).length], [true, 1, 1, 1, 1]);
     // the calls that wire no listener: the tooltips, the contents list's watcher, the budget box filled
