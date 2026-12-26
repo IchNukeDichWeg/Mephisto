@@ -2,7 +2,6 @@ let site; // the site that the content-script was loaded on (lichess, chess.com,
 let config; // configuration pulled from popup
 let startPosCache; // cache of non-standard starting positions as puzzle strings (to support chess960)
 let moving = false; // whether the content-script is performing a move
-let mephistoTabId = null; // this tab's id, so the popup iframe talks to ONLY this tab (see below)
 let deferredWhileHidden = false; // an autoplay/premove was held because the tab wasn't focused/visible
 
 // Background-play tracing: quiet while the tab is active. Forwarded to the service worker, whose
@@ -74,13 +73,6 @@ window.addEventListener('focus', resumeIfDeferred);
 const advanceOnReturn = () => { if (tabActive()) try { maybeAdvancePuzzle(); } catch (e) { /* never break the page */ } };
 document.addEventListener('visibilitychange', advanceOnReturn);
 window.addEventListener('focus', advanceOnReturn);
-
-// our own tab id, so the popup iframe messages just this tab instead of the globally-active one
-try {
-    chrome.runtime.sendMessage({getTabId: true, askedAt: Date.now()}, r => {   // the time is for the startup record
-        if (!chrome.runtime.lastError) mephistoTabId = r?.tabId ?? null;
-    });
-} catch (e) { /* extension context not ready; popup falls back to active-tab messaging */ }
 
 // The panel's box and the custom-start cache, per site, in extension storage (not the site's
 // localStorage, which the site can read). Loaded once: the panel build and the start hunt wait for it.
@@ -167,7 +159,7 @@ const bootContentScript = () => {
     determineStartPosition();
     // Reopen the panel if this tab had it open: lichess loads a new page for every game and rematch.
     try {
-        chrome.runtime.sendMessage({panelWasOpen: true}, (r) => {
+        chrome.runtime.sendMessage({panelWasOpen: true, askedAt: Date.now()}, (r) => {   // the time is for the startup record
             if (chrome.runtime.lastError || !r?.open || overlayEl(PANEL_OVERLAY_ID)) return;
             toggleOverlay();
         });
@@ -409,7 +401,6 @@ self.MephistoContent = {
     // Every scrape answers 'no' in silence without config; this separates that from a page with no board.
     status: () => [
         `config=${config ? 'yes' : 'NO -- nothing can be scraped without it'}`,
-        `asks=${configTries}`,
         `site=${site || 'UNSET'}`,
         `observer=${positionObserver ? 'on' : 'off'}`,
         `board=${(() => { try { return getBoard() ? 'found' : 'not found'; } catch (e) { return 'threw'; } })()}`,
@@ -1459,7 +1450,7 @@ async function toggleOverlay() {
     // Boot the panel: popup.js runs in THIS isolated world, so a direct call (a module import would
     // need web_accessible_resources and leak the id via Resource Timing).
     try {
-        self.MephistoPanel.initPanel(overlayRoot, mephistoTabId);
+        self.MephistoPanel.initPanel(overlayRoot, assets.tabId);
         // the markup is in place: from then on the box follows its content
         watchPanelContent(frame);
         resizePanelBox();
@@ -4176,23 +4167,10 @@ function endMoving(gen) {
     schedulePush(); // catch up: board mutations during the automove were suppressed
 }
 
-// ASK THE PANEL, AND KEEP ASKING. The panel is a sibling content script (runtime messaging cannot
-// reach it) and is often built after us; without config every scrape yields 'no' silently.
-// With no panel in this page the ask is a runtime message, and every site's every page sent the worker 25
-// of them. The first always goes out: popup.html opened as a tab answers it when a page reloads. The rest
-// go out only where one can be answered later, in toolbar-popup mode; any panel that starts pushes its
-// settings itself. The mode is read at each try, so a change of Panel Style counts at once.
-const CONFIG_RETRY_MS = 400;
-const CONFIG_RETRY_MAX = 25;   // ~10s, then stop: this tab has no panel, which is normal and fine
-let configTries = 0;
-
+// Asked once, as the page boots: an open toolbar popup answers when its page was reloaded. Any panel that
+// starts later pushes its settings itself.
 function pullConfig() {
-    if (config) return;                       // answered: pushConfig set it
-    if (configTries === 0 || self.MephistoPanel?.isBooted?.() || MephistoConfig.get('ui_mode') === 'popup') {
-        sendToPanel({pullConfig: true});
-    }
-    if (++configTries >= CONFIG_RETRY_MAX) return;
-    setTimeout(pullConfig, CONFIG_RETRY_MS);
+    if (!config) sendToPanel({pullConfig: true});   // else a panel was faster than the page's load event
 }
 
 // Event-driven position pipeline: a MutationObserver pushes a scrape when the DOM changes (polling

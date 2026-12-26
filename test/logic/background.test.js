@@ -3057,7 +3057,7 @@ print(json.dumps([g['do_tbprobe']({'fen': f, 'path': '/'}) for f in sys.argv[2:]
         c.globalThis = c;
         vm.runInContext(b, c, {filename: 'background-script.js'});
         w.idle = async () => { for (let i = 0; i < 30; i++) await new Promise(r => setImmediate(r)); };
-        w.page = (askedAt) => w.hear({getTabId: true, askedAt}, {tab: {id: 1}}, () => {});
+        w.page = (askedAt) => w.hear({panelWasOpen: true, askedAt}, {tab: {id: 1}}, () => {});
         w.open = (askedAt) => new Promise(res => w.hear({getPanelAssets: {board: null, askedAt}}, {tab: {id: 1}}, res));
         w.report = async () => (await c.buildDiagnostics({})).report;
         return w;
@@ -3065,7 +3065,8 @@ print(json.dumps([g['do_tbprobe']({'fen': f, 'path': '/'}) for f in sys.argv[2:]
     const boot = await life();
     boot.browserStart?.();
     boot.page(T - 3400); boot.page(T - 100);   // two restored tabs, the first asked 3.4 s before the worker ran its first line
-    T += 40; await boot.open(T - 10); await boot.idle();
+    T += 40; const answer = await boot.open(T - 10); await boot.idle();
+    eq('STARTUP: the panel hears with its files which tab it is in', [answer.tabId, typeof answer.html], [1, 'string']);
     const kept = (store.mephisto_startup_browser || [])[0] || '';
     ok('STARTUP: the restart record holds how long the page waited for the worker, and every step to the answer',
        /^17\.12 18:00:00 /.test(kept) && kept.includes('  page-asked -3400ms') && !kept.includes('-100ms') && kept.includes('  panel-asked +30ms') && ['offscreen', 'ready', 'panel-heard', 'panel-answered'].every(k => new RegExp(`  ${k} \\+(?:0|40)ms`).test(kept)), kept);

@@ -154,10 +154,6 @@ function askerTabId(msg, sender) {
 chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
   // Most handlers answer with an async result, or {error} when it rejects.
   const reply = (p) => { p.then(sendResponse).catch(e => sendResponse({error: String(e)})); return true; };
-  if (msg.getTabId) {   // the first message of every page
-    if (!pageAskNoted && Number.isFinite(msg.askedAt)) { pageAskNoted = true; mark('page-asked', msg.askedAt); }
-    sendResponse({tabId: sender.tab?.id});
-  }
   // Which tabs have the panel open, so a full page load (every lichess rematch) can put it back.
   if (msg.panelState) {
     const id = sender.tab?.id;
@@ -168,7 +164,8 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
     return;
   }
   // Never in toolbar-popup mode: a tab that missed the closeOverlay broadcast keeps its entry.
-  if (msg.panelWasOpen) {
+  if (msg.panelWasOpen) {   // the first message of every chess page
+    if (!pageAskNoted && Number.isFinite(msg.askedAt)) { pageAskNoted = true; mark('page-asked', msg.askedAt); }
     chrome.storage.local.get('ui_mode', ({ui_mode}) => {
       if (ui_mode === 'popup') return sendResponse({open: false});
       chrome.storage.session.get('panelTabs', ({panelTabs = {}}) => sendResponse({open: !!panelTabs[sender.tab?.id]}));
@@ -191,7 +188,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
     const built = buildPanelAssets(msg.getPanelAssets.board);
     // The panel starts its engine right after this answer: the document loads meanwhile (251 ms measured).
     notePanelOpen(msg.getPanelAssets.askedAt, built, ensureOffscreen());
-    return reply(built);
+    return reply(built.then(assets => ({...assets, tabId: sender.tab?.id})));   // the panel talks to its own tab only
   }
   // Every lookup about the game or the opponent is fetched HERE, never from the page's isolated
   // world, so the game tab's network log never carries it.

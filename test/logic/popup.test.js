@@ -1690,7 +1690,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const bsrc = workerSource();
     ok('the worker remembers which tabs have the panel open, and the page asks at boot and reopens it',
        /if \(msg\.panelState\) \{/.test(bsrc) && /if \(msg\.panelWasOpen\) \{/.test(bsrc)
-       && /sendMessage\(\{panelWasOpen: true\}, \(r\) => \{\s*if \(chrome\.runtime\.lastError \|\| !r\?\.open \|\| overlayEl\(PANEL_OVERLAY_ID\)\) return;\s*toggleOverlay\(\);/.test(csrc));
+       && /sendMessage\(\{panelWasOpen: true, askedAt: Date\.now\(\)\}, \(r\) => \{[^\n]*\s*if \(chrome\.runtime\.lastError \|\| !r\?\.open \|\| overlayEl\(PANEL_OVERLAY_ID\)\) return;\s*toggleOverlay\(\);/.test(csrc));
     { // A CLOSED PANEL PRESSES NOTHING. The real ticks with every setting on: only the panel differs.
       const cut = (from, to) => csrc.slice(csrc.indexOf(from), csrc.indexOf(to));
       const c = vm.createContext({self: {MephistoPanel: {isBooted: () => c.panel}}, console: {debug() {}}, document: {contains: () => true}, bgLogAlways() {}, tabActive: () => true,
