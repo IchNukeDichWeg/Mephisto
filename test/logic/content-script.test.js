@@ -972,7 +972,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
 // ---- audit 3.1.329 X2-2: off lichess a Chess960 start is filed only under a page that names one game ----
 {
     const s = contentSource();
-    const lru = fs.readFileSync(ROOT + '/lib/lru.min.js', 'utf8');
+    const lru = fs.readFileSync(ROOT + '/src/scripts/lru.js', 'utf8');
     const back = 'NRKBBQRN';
     let board = 'b*****';   // a chess.com scrape of a 960 start, h-file first
     for (const F of 'hgfedcba') for (const r of [8, 7, 2, 1]) {
@@ -1007,7 +1007,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
 {
     const s = contentSource();
     const cut = (from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); return (a < 0 || b < 0) ? '' : s.slice(a, b); };
-    const lru = fs.readFileSync(ROOT + '/lib/lru.min.js', 'utf8');
+    const lru = fs.readFileSync(ROOT + '/src/scripts/lru.js', 'utf8');
     // the real var-scrape 960 branch, run as one scrape
     const branch = declSrc(s, 'scrape960Start') + "\nres = scrape960Start() + '&*****';";
     const board = (back) => {
@@ -1046,7 +1046,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
 {
     const s = contentSource();
     const cut = (from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); return (a < 0 || b < 0) ? '' : s.slice(a, b); };
-    const lru = fs.readFileSync(ROOT + '/lib/lru.min.js', 'utf8');
+    const lru = fs.readFileSync(ROOT + '/src/scripts/lru.js', 'utf8');
     // the real var-scrape 960 branch, run as one scrape
     const branch = declSrc(s, 'scrape960Start') + "\nres = scrape960Start() + '&*****';";
     // a chess.com scrape (h-file first) of the start `back`, with an optional [from, to] already moved
@@ -1091,7 +1091,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
 {
     const s = contentSource();
     const cut = (from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); return (a < 0 || b < 0) ? '' : s.slice(a, b); };
-    const lru = fs.readFileSync(ROOT + '/lib/lru.min.js', 'utf8');
+    const lru = fs.readFileSync(ROOT + '/src/scripts/lru.js', 'utf8');
     // the real var-scrape 960 branch, run as one scrape
     const branch = declSrc(s, 'scrape960Start') + "\nres = scrape960Start() + '&*****';";
     const board = (back) => {
@@ -1156,7 +1156,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
 // ---- audit 3.1.330 SCRAPEB-2: move 0 of a lichess From Position game ships the page's stated start ----
 { const csrc = contentSource();
     const c = vm.createContext({Date, site: 'lichess', location: {pathname: '/abcd1234', search: '', href: ''}, siteValues: {cache: []}, saveSiteValue: () => {}});
-    vm.runInContext(fs.readFileSync(ROOT + '/lib/lru.min.js', 'utf8') + ';\n' + declSrc(csrc, 'DEFAULT_POSITION')
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/lru.js', 'utf8') + ';\n' + declSrc(csrc, 'DEFAULT_POSITION')
         + declSrc(csrc, 'fenToPuzString') + '\n' + csrc.slice(csrc.indexOf('function loadStartPosCache()'), csrc.indexOf('\n}\n', csrc.indexOf('function writeStartPos(')) + 3) + ';startPosCache = loadStartPosCache();', c);
     const START = '4k3/8/8/8/8/8/4P3/R3K3 b Q - 3 40';
     const start = vm.runInContext(`fenToPuzString(${JSON.stringify(START)})`, c);
@@ -1244,7 +1244,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
 {
     const s = contentSource();
     const cut = (from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); return (a < 0 || b < 0) ? '' : s.slice(a, b); };
-    const lru = fs.readFileSync(ROOT + '/lib/lru.min.js', 'utf8');
+    const lru = fs.readFileSync(ROOT + '/src/scripts/lru.js', 'utf8');
     const branch = declSrc(s, 'scrape960Start') + "\nres = scrape960Start() + '&*****';";
     // a chess.com scrape (h-file first) of the start `back`, edited by {square: piece | null}
     const board = (back, edits = {}) => {
@@ -1308,7 +1308,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
 {
     const s = contentSource();
     const cut = (from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); return (a < 0 || b < 0) ? '' : s.slice(a, b); };
-    const lru = fs.readFileSync(ROOT + '/lib/lru.min.js', 'utf8');
+    const lru = fs.readFileSync(ROOT + '/src/scripts/lru.js', 'utf8');
     const branch = declSrc(s, 'scrape960Start') + "\nres = scrape960Start() + '&*****';";
     const board = (back, edits = {}) => {
         const b = {};
@@ -4150,7 +4150,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
 // tab's start dropped that start (a chess.com 960 game then replayed from the standard start).
 {
     const s = contentSource();
-    const lru = fs.readFileSync(ROOT + '/lib/lru.min.js', 'utf8');
+    const lru = fs.readFileSync(ROOT + '/src/scripts/lru.js', 'utf8');
     const from = s.indexOf('function mergeStoredStarts(');
     const merge = from < 0 ? '' : s.slice(from, s.indexOf('const DEFAULT_POSITION', from));   // the function and the listener that calls it
     const body = lru + ';\nlet startPosCache;\n' + ['SITE_KEYS', 'SITE_LEGACY', 'siteValues', 'loadSiteValues', 'saveSiteValue', 'DEFAULT_POSITION'].map(n => declSrc(s, n)).join('\n')

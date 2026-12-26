@@ -166,9 +166,9 @@ const runNode = (...args) => new Promise(res => require('child_process').execFil
     let reads = 0;
     try {
         const planted = ['one', 'two'].map(text => { fs.writeFileSync(path.join(dir, 'a.js'), text); return source('a.js', dir); });
-        source('lib/lru.min.js');
+        source('src/scripts/lru.js');
         fs.readFileSync = (...a) => { reads++; return readFileSync(...a); };
-        const own = source('lib/lru.min.js');
+        const own = source('src/scripts/lru.js');
         eq('source: a planted file is read again, a file of this tree is not', [planted, own.length > 0, reads], [['one', 'two'], true, 0]);
     } finally { fs.readFileSync = readFileSync; fs.rmSync(dir, {recursive: true, force: true}); }
 }

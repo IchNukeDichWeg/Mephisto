@@ -2,6 +2,18 @@
 // Run alone with: node test/logic/lib.test.js
 const {fs, vm, ROOT, ok, eq, chessWorld, generalSource, offscreenSource, source} = require('./harness');
 const {python} = require('../python');
+// ---- LRU: the entries used last stay ----
+{
+    const c = vm.createContext({});
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/lru.js', 'utf8') + ';this.LRU = LRU;', c);
+    const l = new c.LRU(3), keys = () => l.toJSON().map(e => e.key).join('');
+    for (const k of ['a', 'b', 'c']) l.set(k, k.toUpperCase());
+    ok('LRU: it is stored newest first, as before', JSON.stringify(l) === '[{"key":"c","value":"C"},{"key":"b","value":"B"},{"key":"a","value":"A"}]', l);
+    const read = l.get('a'); l.set('d', 'D');
+    ok('LRU: over the limit the entry unused for longest goes, and reading counts as use', read === 'A' && keys() === 'dac' && l.get('b') === undefined, keys());
+    l.set('c', 1); l.set('e', undefined);
+    ok('LRU: writing an entry again moves it up and drops none', keys() === 'ecd' && l.get('c') === 1, keys());
+}
 // ---- audit 3.1.328 ANALYSIS-5: Polyglot castling is translated only for a king ----
 {
     const c = {console}; c.self = c; vm.createContext(c);

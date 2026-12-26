@@ -1526,7 +1526,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     // the chess.js cache: same answers, one board per distinct input, a cached FALSE is still a hit
     const psrc = panelSource();
     const c = {console}; c.self = c; vm.createContext(c);
-    vm.runInContext(fs.readFileSync(ROOT + '/lib/lru.min.js', 'utf8') + ';self.LRU = LRU;', c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/lru.js', 'utf8') + ';self.LRU = LRU;', c);
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
     vm.runInContext('var config = {variant: "chess", move_notation: "san"}; var REAL = Chess; var BUILT = 0; Chess = function (v, f) { BUILT++; return new REAL(v, f); };'
         + ['chess_memo', 'chess_memoized', 'move_possible_here'].map(n => declSrc(psrc, n)).join('\n'), c);
@@ -1876,7 +1876,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     // the two cached helpers, executed against the real chess.js: same answers as uncached, and computed once
     const fn = (name) => declSrc(psrc, name) + '\n';
     const c = vm.createContext({console}); c.self = c;
-    vm.runInContext(fs.readFileSync(ROOT + '/lib/lru.min.js', 'utf8') + ';' + fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/lru.js', 'utf8') + ';' + fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
     vm.runInContext(`var config = {variant: 'chess'}, made = 0; const RealChess = Chess; Chess = function (...a) { made++; return new RealChess(...a); };
         const REASON_PIECE_CP = {p: 100, n: 320, b: 330, r: 500, q: 900, k: 0}, REASON_FORK_MIN = 320; const chess_memo = new LRU(512);
         ${fn('chess_memoized')} ${fn('pv_moves')} ${fn('biggest_hanging')} ${fn('biggest_hanging_now')} ${fn('forced_chain')} ${fn('forced_chain_now')}`, c);
@@ -3234,7 +3234,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
     const d0 = csrc.indexOf('const DEFAULT_POSITION ='), dEnd = csrc.indexOf(';', d0) + 1, f0 = csrc.indexOf('function fenToPuzString(fen)');
     const cc = vm.createContext({}); vm.runInContext(csrc.slice(d0, dEnd) + '\n' + (declSrc(csrc, 'fenToPuzString') + '\n'), cc);
     const puz = (fen) => vm.runInContext(`fenToPuzString(${JSON.stringify(fen)})`, cc);
-    const c = chessWorld({console}, ['lib/lru.min.js']);
+    const c = chessWorld({console}, ['src/scripts/lru.js']);
     const a = psrc.indexOf('function apply_page_rights('), p0 = psrc.indexOf('function parse_position_from_response(');
     const i0 = psrc.indexOf('const INITIAL_PLACEMENT =');
     vm.runInContext(`var config = {variant: 'chess'}, fen_cache = new LRU(100), turn = 'w', detected_prefix = null;
@@ -6964,7 +6964,7 @@ print(json.dumps(r))`;
     const fn = (name) => declSrc(psrc, name) + '\n';
     const lib = (f) => { try { return fs.readFileSync(ROOT + '/lib/' + f, 'utf8'); } catch (e) { return fs.readFileSync(ROOT + '/../tree/lib/' + f, 'utf8'); } };
     const c = vm.createContext({console}); c.self = c;
-    vm.runInContext(lib('lru.min.js') + ';' + lib('chess.js'), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/lru.js', 'utf8') + ';' + lib('chess.js'), c);
     vm.runInContext(`var config = {variant: 'chess'}; const chess_memo = new LRU(512);
         ${fn('chess_memoized')} ${fn('pv_moves')} ${fn('forced_chain')} ${fn('forced_chain_now')}`, c);
     // Black (the opponent) to move: Ra1+ leaves White (us) exactly one reply, Kh2; then Black has a free choice.
@@ -7892,7 +7892,7 @@ const G1 = (() => {
     const c = make(['variant_result', 'variant_result_now'], 'var chess_memoized = (k, f) => f();');
     const vr = (fen, v, sf, mv) => JSON.stringify(run(c, `variant_result(${JSON.stringify(fen)}, ${JSON.stringify(v)}, ${JSON.stringify(sf ?? null)}, ${JSON.stringify(mv ?? '')})`));
     {
-        const w = chessWorld({console}, ['lib/lru.min.js', 'src/popup/parts.js', 'src/popup/chess-utils.js']);
+        const w = chessWorld({console}, ['src/scripts/lru.js', 'src/popup/parts.js', 'src/popup/chess-utils.js']);
         const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', ask = (moves, fen) => vm.runInContext(`self.MephistoParts.chess.variant_result('${fen}', '3check', '${START}', '${moves}')`, w);
         let boards = 0;
         vm.runInContext('Chess', w); w.count = () => boards++;
@@ -11339,7 +11339,7 @@ const G1 = (() => {
     let err = null, r = {};
     try {
         const c = vm.createContext({console}); c.self = c;
-        vm.runInContext(fs.readFileSync(ROOT + '/lib/lru.min.js', 'utf8') + ';' + fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+        vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/lru.js', 'utf8') + ';' + fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
         vm.runInContext(`var config = {variant: 'fischerandom', move_reason: true}; const chess_memo = new LRU(512);
             const tablebase_reason = () => '';\n`
             + ['REASON_PIECE_CP', 'REASON_FORK_MIN', 'chess_memoized', 'biggest_hanging', 'biggest_hanging_now', 'move_reason'].map(n => declSrc(s, n)).join('\n'), c);

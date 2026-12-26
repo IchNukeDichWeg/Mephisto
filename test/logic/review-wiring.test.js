@@ -29,7 +29,7 @@ function boot(more = {}) {
         MephistoConfig: {ready: Promise.resolve(), get: k => (k in kept ? JSON.stringify(kept[k]) : null), set: (k, v) => { kept[k] = JSON.parse(v); }},
         chrome: {storage: {local: {get: async (k) => { seen.storage.push(k); return {}; }}}, runtime: {sendMessage: async () => ({})}}, __stubs: stubs, __define: d => { c.__page = d.page; }, ...more});
     c.self = c; c.globalThis = c;
-    for (const f of ['src/scripts/idb-kv.js', 'lib/chess.js', 'lib/lru.min.js', 'src/scripts/classify-core.js', 'src/popup/parts.js', 'src/popup/chess-utils.js', 'src/popup/humanize-core.js', 'src/options/pages/review/review-core.js', 'src/options/util/engines.js', 'src/options/pages/review/review-judge.js', 'src/options/pages/review/review-store.js', 'src/options/pages/review/review-practice.js'])
+    for (const f of ['src/scripts/idb-kv.js', 'lib/chess.js', 'src/scripts/lru.js', 'src/scripts/classify-core.js', 'src/popup/parts.js', 'src/popup/chess-utils.js', 'src/popup/humanize-core.js', 'src/options/pages/review/review-core.js', 'src/options/util/engines.js', 'src/options/pages/review/review-judge.js', 'src/options/pages/review/review-store.js', 'src/options/pages/review/review-practice.js'])
         vm.runInContext(fs.readFileSync(ROOT + '/' + f, 'utf8'), c, {filename: f});
     // the native host probe asks through this; counted, and answered "not installed"
     const asked = [];
@@ -413,7 +413,7 @@ const CLEAN = {live: [], late: [], after: []};
     ok('IDEA-09: ...as 1 of 2', /per 100 moves \(1 of 2 games\)<\/caption>/.test(B.id.rv_batch_players.innerHTML), table(B.id.rv_batch_players.innerHTML));
     // the page loads the tables before the code that reads them
     const order = [...fs.readFileSync(ROOT + '/src/options/options.html', 'utf8').matchAll(/<script src="([^"]+)"/g)].map(m => m[1]), at = (f) => order.indexOf(f);
-    const chain = ['/lib/chess.js', '/lib/lru.min.js', '/src/popup/parts.js', '/src/popup/chess-utils.js', '/src/popup/humanize-core.js'].map(at);
+    const chain = ['/lib/chess.js', '/src/scripts/lru.js', '/src/popup/parts.js', '/src/popup/chess-utils.js', '/src/popup/humanize-core.js'].map(at);
     ok('IDEA-09: options.html loads the rating tables, in the order they need', chain.every((n, i) => n >= 0 && (!i || n > chain[i - 1])), chain);
 })().catch(e => { fails++; console.log('FAIL IDEA-09 threw: ' + (e && e.stack || e)); });
 

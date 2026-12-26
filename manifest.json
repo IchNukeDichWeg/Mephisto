@@ -49,7 +49,7 @@
         "*://tactics.chessbase.com/*"
       ],
       "js": [
-        "lib/lru.min.js",
+        "src/scripts/lru.js",
         "lib/chess.js",
         "lib/trapdoor.js",
         "src/scripts/config-store.js",

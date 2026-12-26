@@ -118,10 +118,6 @@ For each entry: **Component — License — Copyright/authors — Source (corres
 - **Materialize CSS** (`lib/materialize/`) — **MIT** — Copyright 2014-2017 Materialize —
   <https://materializecss.com>. (Header retained.)
 
-- **lru** (`lib/lru.min.js`) — **MIT** — appears to be the `lru` package by Chris O'Hara
-  (<https://github.com/chriso/lru>); attribution inferred from its API because the minified file
-  carries no header. *(Please verify the exact source/license, or add the upstream header.)*
-
 ---
 
 *If any attribution here is incomplete or incorrect, please open an issue. This notice is provided in
