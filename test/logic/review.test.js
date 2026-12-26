@@ -4,7 +4,7 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, declsOf, clickWiring, panelSou
 // onRun's slices: keeping the game is review-store.test.js's business
 const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}}, endRetry = typeof endRetry === "function" ? endRetry : () => {}, retry = typeof retry === "undefined" ? null : retry;\n';
 // how each kind of run begins and ends, for the contexts that start one; the classifier's engine is there
-const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'endRun']) + '\nvar eeHave = true, fillThinkTime = typeof fillThinkTime === "function" ? fillThinkTime : () => {}, incrementFromTimeControl = typeof incrementFromTimeControl === "function" ? incrementFromTimeControl : () => 0, disposeRig = typeof disposeRig === "function" ? disposeRig : () => {};' + KEEP;
+const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'endRun']) + '\nvar eeHave = true, fillThinkTime = typeof fillThinkTime === "function" ? fillThinkTime : () => {}, incrementFromTimeControl = typeof incrementFromTimeControl === "function" ? incrementFromTimeControl : () => 0, disposeRig = typeof disposeRig === "function" ? disposeRig : () => {}, picked4pcText = (box) => box;' + KEEP;
 
 // ---- Game Review move classification, executed against the real core -------------------------
 // The published chess.com scheme (user call 2026-08-15): Brilliant, Great, Book, Best, Excellent,
@@ -4074,7 +4074,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     const cls = (on) => { const s = new Set(on ? ['hidden'] : []); return {toggle: (k, v) => (v ? s.add(k) : s.delete(k)), contains: (k) => s.has(k)}; };
     const els = {rv_run_all: {classList: cls(true)}, rv_run: {classList: cls(false)}};
     const c = vm.createContext({$: (id) => els[id]});
-    vm.runInContext('var games = [];' + fn('syncRunAll'), c);
+    vm.runInContext('var games = [], is4pcGame = false, cfg = () => "chess";' + fn('syncRunAll'), c);
     const look = (n, runHidden) => { vm.runInContext(`games = new Array(${n}).fill({})`, c); els.rv_run.classList.toggle('hidden', runHidden);
                                      vm.runInContext('syncRunAll()', c); return els.rv_run_all.classList.contains('hidden'); };
     const got = [look(1, false), look(3, false), look(3, true)];

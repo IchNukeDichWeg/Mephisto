@@ -763,11 +763,17 @@ async function startRig(override, rules) {
 let fourpcReport = null, fourpcPly = 0;
 let fourpcText = '';   // the PGN4 that report came from, for the PGN box on a revisit
 
+// The picked game as pasted: Tetrarch reads two games as one, and gameText() writes two-player numbers.
+function picked4pcText(box) {
+    const texts = Core.splitGames(box).filter(t => Core.parsePgn(t).length);
+    return texts.length === games.length ? texts[games.indexOf(selectedGame())] || box : box;
+}
+
 async function run4pcReview() {
     const M = self.Mephisto4PC;
     if (!M) return note(tr('rv.4pc_missing', 'The 4-player module did not load.'), true);
-    const text = ($('rv_pgn')?.value || '').trim();
-    if (!text) return note(tr('rv.paste_pgn4', 'Paste a chess.com PGN4 first.'), true);
+    const box = ($('rv_pgn')?.value || '').trim();
+    if (!box) return note(tr('rv.paste_pgn4', 'Paste a chess.com PGN4 first.'), true);
     beginRun();
     // a new run is a new game's report: a failed run B must not leave game A's report under it
     fourpcReport = null; fourpcText = '';
@@ -779,13 +785,13 @@ async function run4pcReview() {
     try {
         // Tetrarch takes a movetime (its depth means something else), so a Depth budget searches the
         // Time budget the row would show.
-        fourpcReport = await M.runReview(text, {
+        fourpcReport = await M.runReview(picked4pcText(box), {
             movetime: Math.max(50, storedFor('time')),
             isCancelled: () => cancel,
             onProgress: (frac, what) => progress(frac, what),
         });
         fourpcPly = fourpcReport.frames.length - 1;
-        fourpcText = text;
+        fourpcText = box;
         render4pc();
         $('rv-4pc')?.scrollIntoView({behavior: 'smooth', block: 'start'});
     } catch (e) {
@@ -2992,11 +2998,11 @@ function parsePgnBox(pick, restoring) {
     syncRunAll();
 }
 
-// shown only with more than one game and only where Analyse game shows
+// shown only with more than one game and only where Analyse game shows; 4-player reviews one game at a time
 function syncRunAll() {
     const all = $('rv_run_all');
     if (!all) return;
-    all.classList.toggle('hidden', games.length < 2 || !!$('rv_run')?.classList.contains('hidden'));
+    all.classList.toggle('hidden', games.length < 2 || is4pcGame || cfg('rv_variant') === '4pc' || !!$('rv_run')?.classList.contains('hidden'));
 }
 
 function selectedGame() {

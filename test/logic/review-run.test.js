@@ -51,7 +51,7 @@ const GRADE = ['LOSS_CAP', 'assemble', 'countClasses'];
             classList: {add(k) { els[id].hidden = true; }, remove() { els[id].hidden = false; }, toggle(k, on) { els[id].hidden = on; }}}); };
         let fail, stopped = 0;
         const wait = () => new Promise((_, no) => { fail = no; });
-        const c = reviewWorld(['runButtons', 'beginRun', 'endRun', 'onRun', 'PER_KIND_KEY', 'storedFor', 'run4pcReview', 'runEeReview', 'restoreReport',
+        const c = reviewWorld(['runButtons', 'beginRun', 'endRun', 'onRun', 'PER_KIND_KEY', 'storedFor', 'picked4pcText', 'run4pcReview', 'runEeReview', 'restoreReport',
             'awayStatus', 'statusLine', 'eeSay', 'lastNote', 'stoppingNote', 'stoppedNote', 'settleStopNote', 'note'], {
             cfg: {rv_limit_kind: 'time', rv_limit_time: 1000}, vars: `var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, is4pcGame = false,
                 retry = {ply: 3}, shown = [], boxText = '', games = [{}], eeHave = ${eeHave}, fourpcReport = null, fourpcText = '', board4pc = null;`,
@@ -97,3 +97,22 @@ const GRADE = ['LOSS_CAP', 'assemble', 'countClasses'];
     eq('a report on chess.com\'s Stockfish has the think times', vm.runInContext('report && report.moves.map(m => m.seconds)', c), [null, null, 12]);
     eq('...and ends without an error', c.said, undefined);
 })().catch(e => ok('a report on chess.com\'s Stockfish: ' + e.stack, false));
+
+// ---- two 4-player games in the box: the picked one is reviewed, alone and as it was pasted
+(async () => {
+    const PGN4 = (red, line) => `[Variant "Teams"]\n[Red "${red}"]\n\n${line}`, A = PGN4('A', '1. h2-h3 .. g13-g12 .. b7-c7 .. m8-l8'), B = PGN4('B', '1. g2-g3 .. h13-h12 .. b8-c8 .. m7-l7');
+    const sent = [], els = {rv_pgn: {value: A + '\n\n' + B + '\n'}, rv_game_select: {value: '1'}};
+    const c = reviewWorld(['selectedGame', 'picked4pcText', 'run4pcReview', 'syncRunAll', 'PER_KIND_KEY', 'storedFor'], {
+        cfg: {rv_variant: '4pc', rv_limit_time: 500}, vars: `var running = false, cancel = false, is4pcGame = true, boxPick = '0', fourpcReport = null, fourpcPly = 0, fourpcText = '', games = [];`,
+        $: (id) => els[id] || null, Mephisto4PC: {runReview: async (t) => { sent.push(t.trim()); return {frames: [{}]}; }, disconnect() {}},
+        beginRun() {}, endRun() {}, note() {}, progress() {}, render4pc() {}});
+    vm.runInContext('games = Core.parsePgn($("rv_pgn").value)', c);
+    await vm.runInContext('run4pcReview()', c);
+    eq('4-player: the picked game is sent, not the whole box', sent, [B]);
+    eq('4-player: ...and the box keeps both for a page opened again', c.fourpcText, (A + '\n\n' + B));
+    const cls = () => { const s = {hidden: false}; return {toggle(k, v) { s[k] = v; }, contains: k => s[k]}; };
+    els.rv_run = {classList: cls()}; els.rv_run_all = {classList: cls()};
+    const hidden = () => { vm.runInContext('syncRunAll()', c); return els.rv_run_all.classList.contains('hidden'); };
+    const four = hidden(); c.is4pcGame = false; c.store.rv_variant = 'chess';
+    eq('4-player: no Analyse all, which chess still has', [four, hidden()], [true, false]);
+})().catch(e => ok('4-player games in one box: ' + e.stack, false));

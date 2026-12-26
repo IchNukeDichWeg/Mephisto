@@ -947,7 +947,7 @@ root.MephistoReviewCore = {
     RETRY_CLASSES, gradeAttempt, moverRating, prevLoss,
     evalToCp, carriedEvals, recheckPlies,
     NAG_FOR_CLASS, annotatedPgn, plyMove, lichessStudyId, lichessRequest, lichessResultUrl, lichessFailure,
-    bracketPocket, liftPromoted, markPromoted,
+    splitGames, bracketPocket, liftPromoted, markPromoted,
 };
 
 })(typeof self !== 'undefined' ? self : globalThis);
