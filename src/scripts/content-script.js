@@ -758,15 +758,15 @@ const HIDE_OPP_SELECTORS = [
     '.player-top .user-username-component', '.player-top .cc-user-username-component',
     '.player-top .player-avatar', '.player-top .user-avatar-component',
     '.board-layout-top .cc-user-username-component', '.board-layout-top .user-avatar-component',
+    '#board-layout-top .user-username-component',
     // lichess -- the top player row beside the board
     '.ruser-top a', '.ruser-top .name',
 ].join(', ');
 
 // Is the opponent streaming? Their name off the top player box; the lookup is a worker-side call.
 const OPP_NAME_SELECTORS = [
-    // chess.com: the top player box, across the layouts it ships
-    '.player-top .user-username-component', '.player-component.player-top .user-username-component',
-    '#board-layout-top .user-username-component', '.board-layout-top .cc-user-username-component',
+    // chess.com: the top player box, across the layouts it ships; HIDE_OPP_SELECTORS blurs each of them
+    '.player-top .user-username-component', '#board-layout-top .user-username-component', '.board-layout-top .cc-user-username-component',
     '#board-layout-player-top .user-username-component',
     // lichess: the top player row beside the board
     '.ruser-top .user-link name', '.ruser-top .user-link', '.ruser-top .name',

@@ -2513,6 +2513,8 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     try { vm.runInContext(code, c); } catch (e) { built = false; console.log('  threw ' + e.message); }
     if (built) {
         c.apply(true);
+        const blurred = c.styleText().split(' {')[0].split(', '), names = vm.runInNewContext(D('OPP_NAME_SELECTORS') + 'OPP_NAME_SELECTORS').filter(x => !x.includes('ruser'));
+        eq('Hide Opponent blurs every chess.com box a name is read from', [names.length > 3, names.filter(x => !blurred.includes(x))], [true, []]);
         ok('CONTENT1-2 (3.1.335): Hide Opponent blurs the top box on an unflipped board', /player-top/.test(c.styleText()) && !/player-bottom/.test(c.styleText()));
         flipped = true; orient = 'black';
         c.push();
