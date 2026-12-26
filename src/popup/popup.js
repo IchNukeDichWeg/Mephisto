@@ -2768,13 +2768,15 @@ function download_progress_text(message) {
         {file: m[1], pct: total ? Math.floor(100 * got / total) : 0, mb: fmt_num(total / 1e6, 1)});
 }
 
-// Paint once per frame, not per line (a mate-in-one sends 245 lines in 50 ms). Lines are still parsed
-// in order on arrival; only drawing waits, and a bestmove flushes it first.
-const LINE_PAINT_MS = 16;
-let line_paint_timer = null, line_paint_fen = null;
+// Paint ten times a second, not per line (a mate-in-one sends 245 lines in 50 ms) and not per screen frame: a number
+// that changes 60 times a second cannot be read. The first lines of a position come at once. Lines are still parsed in
+// order on arrival; only drawing waits, and a bestmove flushes it first, so no move does.
+const LINE_PAINT_MS = 100, FIRST_PAINT_MS = 16;
+let line_paint_timer = null, line_paint_fen = null, painted_fen = null;
 function schedule_line_paint() {
+    if (line_paint_fen !== last_eval.fen) { clearTimeout(line_paint_timer); line_paint_timer = null; }   // the old position's wait
     line_paint_fen = last_eval.fen;
-    if (line_paint_timer == null) line_paint_timer = setTimeout(flush_line_paint, LINE_PAINT_MS);
+    if (line_paint_timer == null) line_paint_timer = setTimeout(flush_line_paint, line_paint_fen === painted_fen ? LINE_PAINT_MS : FIRST_PAINT_MS);
 }
 function flush_line_paint() {
     if (line_paint_timer == null) return;
@@ -2782,6 +2784,7 @@ function flush_line_paint() {
     line_paint_timer = null;
     // the position moved on while this waited
     if (line_paint_fen !== last_eval.fen) return;
+    painted_fen = line_paint_fen;
     paint_lines();
 }
 // The painting half of the `info depth` handler (see schedule_line_paint): every stored line, drawn once.

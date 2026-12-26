@@ -1904,7 +1904,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 { const psrc = panelSource(); const csrc = contentSource();
     // the once-per-frame painter, executed on a fake clock: a burst paints once, a bestmove flushes first, a new position drops the stale paint
     const code = ['LINE_PAINT_MS', 'line_paint_timer', 'schedule_line_paint', 'flush_line_paint'].map(n => declSrc(psrc, n)).join('\n');
-    const timers = []; const c = vm.createContext({setTimeout: (f) => { const t = {f, on: true}; timers.push(t); return t; }, clearTimeout: (t) => { if (t) t.on = false; }});
+    const timers = []; const c = vm.createContext({setTimeout: (f, ms) => { const t = {f, ms, on: true}; timers.push(t); return t; }, clearTimeout: (t) => { if (t) t.on = false; }});
     vm.runInContext(`var last_eval = {fen: 'A', lines: []}, paints = 0; function paint_lines() { paints++; } ${code}`, c);
     const fire = () => { for (const t of timers.splice(0)) if (t.on) { t.on = false; t.f(); } };
     const run = (js) => vm.runInContext(js, c);
@@ -1913,6 +1913,9 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     run('schedule_line_paint(); last_eval.fen = "B"'); fire(); const stale = run('paints');
     ok('245 engine lines in one frame paint once; a bestmove paints what is pending first and only once; a paint for a position that is gone is dropped',
        during === 0 && burst === 1 && flushed === 2 && noDouble === 2 && stale === 2, {during, burst, flushed, noDouble, stale});
+    const wait = (js) => { run(js); return timers.filter(t => t.on).map(t => t.ms).join(); };
+    const waits = [wait('last_eval.fen = "C"; schedule_line_paint(); schedule_line_paint()')]; fire(); waits.push(wait('schedule_line_paint()'), wait('last_eval.fen = "D"; schedule_line_paint()')); fire(); waits.push(wait('schedule_line_paint()'));
+    ok('PAINT: the first lines of a position are painted at once, also while the last one waits, the next ten times a second', waits.join(' ') === '16 100 16 100', waits);
     ok('...and the bestmove branch flushes before deciding the move', /flush_line_paint\(\);[^\n]*\n\s*decide_move\(best, threat\);/.test(psrc)); }
 { const psrc = panelSource(); const csrc = contentSource();
     const man = JSON.parse(fs.readFileSync(ROOT + '/manifest.json', 'utf8'));
