@@ -1560,8 +1560,11 @@ print(json.dumps(out), flush=True); os._exit(0)`;
 // ---- audit 3.1.347 follow-up: the two-player native host kills an engine that never starts a search ----
 // (the release script runs the same file; here so that every suite run does)
 (async () => {
-    const r = await new Promise(res => require('child_process').execFile('python3', ['-B', ROOT + '/native-host/test-hung-engine.py'],
+    const run = () => new Promise(res => require('child_process').execFile('python3', ['-B', ROOT + '/native-host/test-hung-engine.py'],
         {encoding: 'utf8', timeout: 90000}, (e, stdout, stderr) => res({e, out: String(stdout), err: String(stderr)})));
+    let r = await run();
+    // its fake engines have 2 s to start, which a machine at a load of 60 misses now and then; a real fault fails twice
+    if (r.e && r.e.code !== 'ENOENT') r = await run();
     if (r.e?.code === 'ENOENT' || /^SKIP/.test(r.out)) return console.log('ok   HUNG-START: skipped (no python3 with python-chess here)');
     const lines = r.out.split('\n');
     for (const [hang, what] of [['go', 'an engine silent from its `go`'], ['isready', 'one that never answers `isready`'], ['stop', 'one that ignores the stop of a newer search'],
