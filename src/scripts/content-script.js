@@ -641,6 +641,9 @@ self.MephistoPanelTextGuard = (e) => {
 // Opacity and the dock edge are per site, in the same record as the geometry.
 let panelOpacity = 100;     // percent; 100 = as it always was
 let panelDock = 'free';     // free | left | right
+// The width the user chose. A window too short or too narrow for it shows less (resizePanelBox), and it
+// comes back with the room; read off the panel, the cut width was what the next drag stored.
+let panelWantW = 0;
 // the window listeners one open of the panel registers; removeOverlay drops them, or each reopen
 // pinned a dead panel in memory
 let overlayListeners = null;
@@ -649,7 +652,7 @@ let overlayListeners = null;
 let overlayOpenGen = 0;
 function saveOverlayBox(wrap) {
     const r = wrap.getBoundingClientRect();
-    saveSiteValue('box', {left: Math.round(r.left), top: Math.round(r.top), width: Math.round(r.width),
+    saveSiteValue('box', {left: Math.round(r.left), top: Math.round(r.top), width: Math.round(panelWantW),
                           opacity: panelOpacity, dock: panelDock});
 }
 
@@ -659,21 +662,10 @@ function applyPanelStyle() {
     if (!wrap) return;
     // Minimized is opacity 0: written here on any resize, it came back as an unclickable ghost.
     if (!overlayEl(RESTORE_BADGE_ID)) wrap.style.opacity = String(Math.max(40, Math.min(100, panelOpacity)) / 100);
-    // a window made shorter keeps the grip reachable too
+    // a smaller window keeps the panel and its grip in sight too
     const frame = wrap.querySelector('.mephisto-panel-box');
     if (frame) keepPanelInView(wrap, frame);
-    if (panelDock === 'free') {
-        // ...and so does a narrower one: a panel dragged to x 1200 sat wholly outside a window
-        // snapped to 1024 px, the engine and autoplay running out of sight. It slides left until its
-        // right edge is back in (size kept, a wider one stops at 0), under the same rules as the
-        // bottom. A right-anchored one (the fresh-install spot) follows the edge by itself.
-        if (frame && frame.style.pointerEvents !== 'none' && wrap.style.right !== '0px') {
-            const r = wrap.getBoundingClientRect();
-            const vw = panelViewW();
-            if (r.right > vw && r.left > 0) wrap.style.left = `${Math.max(0, Math.round(vw - r.width))}px`;
-        }
-        return;
-    }
+    if (panelDock === 'free') return;
     // `right: 0`, not left = innerWidth - width: innerWidth counts a classic scrollbar, which then
     // covered the resize grip on Windows.
     if (panelDock === 'right') { wrap.style.left = 'auto'; wrap.style.right = '0px'; return; }
@@ -977,7 +969,7 @@ let compactFitH = 0;
 function panelTargetH(wrap, frame) {
     if (panelCompact) return Math.max(compactFitH, compactContentH(frame));   // grow-only, see compactFitH
     let h = panelH();
-    const scale = wrap.offsetWidth / POPUP_W;  // the live scale: the user may have resized the panel
+    const scale = panelWantW / POPUP_W;   // the scale the user chose, not one cut to a small window
     const content = panelContentH(frame);
     const ceiling = Math.floor(Math.max(240, (window.innerHeight - 60) / (scale || 1)));
     if (content > h) h = Math.min(content, Math.max(h, ceiling));
@@ -994,14 +986,14 @@ function resizePanelBox() {
     // The height follows the width, so a width saved in a taller window (or a window made shorter)
     // stood taller than the window: a 681 px panel was 799 px in a 700 px window, its last rows and
     // the only resize grip below the fold. The width is cut to where the box fits, the grip's rule
-    // (340 the floor, 95% of the width the cap). Not saved: the next drag or resize stores it. Not
+    // (340 the floor, 95% of the width the cap), and goes back to panelWantW with the room. Not
     // during a drag, grip resize or minimize, as keepPanelInView.
     if (frame.style.pointerEvents !== 'none') {
-        const fitW = Math.min(Math.max(Math.floor((panelViewH() - 24) / h * POPUP_W), 340),
+        const w = Math.min(panelWantW, Math.max(Math.floor((panelViewH() - 24) / h * POPUP_W), 340),
             Math.round(window.innerWidth * 0.95));
-        if (wrap.offsetWidth > fitW) {
-            scale = fitW / POPUP_W;
-            wrap.style.width = `${fitW}px`;
+        if (wrap.offsetWidth !== w) {
+            scale = w / POPUP_W;
+            wrap.style.width = `${w}px`;
             frame.style.transform = `scale(${scale})`;
         }
     }
@@ -1022,14 +1014,16 @@ function panelViewH() {
 // window, or grown by its content, reopened with its grip out of reach (rig: grip at y 980 of 950).
 // Here, not in readOverlayBox: only now are compact, book and the content height known. It moves the
 // box up and keeps its size. It saves nothing itself, but the next drag, resize or Opacity/Dock change
-// stores the spot it moved to. A box taller than the window goes to the top. Not during a drag, a
-// grip resize, a minimize or a click-through: the frame's pointer-events are 'none' then, and each
-// of those runs it again when it ends.
+// stores the spot it moved to. A box taller than the window goes to the top. The right edge the same
+// way, a wider box stopping at 0: a panel dragged to x 1200 sat wholly outside a window snapped to
+// 1024 px, the engine and autoplay running out of sight. One anchored by `right: 0` follows that edge
+// by itself. Not during a drag, a grip resize, a minimize or a click-through: the frame's
+// pointer-events are 'none' then, and each of those runs it again when it ends.
 function keepPanelInView(wrap, frame) {
     if (frame.style.pointerEvents === 'none') return;
-    const r = wrap.getBoundingClientRect(), vh = panelViewH();
-    if (r.bottom <= vh || r.top <= 0) return;
-    wrap.style.top = `${Math.max(0, Math.round(vh - r.height))}px`;
+    const r = wrap.getBoundingClientRect(), vh = panelViewH(), vw = panelViewW();
+    if (r.bottom > vh && r.top > 0) wrap.style.top = `${Math.max(0, Math.round(vh - r.height))}px`;
+    if (r.right > vw && r.left > 0 && wrap.style.right !== '0px') wrap.style.left = `${Math.max(0, Math.round(vw - r.width))}px`;
 }
 
 // Re-size when the content changes shape: debounced, and only when the height would differ.
@@ -1074,6 +1068,7 @@ function restoreOverlay(wrap, badge) {
     if (frame) frame.style.pointerEvents = 'auto';
     wrap.inert = false;
     if (badge) badge.remove();
+    resizePanelBox();    // the window may have changed size meanwhile
     applyPanelStyle();   // the Opacity setting, not a hard 100%
     if (hadFocus) wrap.querySelector('.mephisto-overlay-min')?.focus();
 }
@@ -1420,7 +1415,7 @@ async function toggleOverlay() {
     // saved geometry wins (drag/resize persists it); fresh installs get the scaled default at top-right,
     // under the site's top bar
     const saved = readOverlayBox();
-    const startW = saved ? saved.width : Math.round(POPUP_W * OVERLAY_SCALE);
+    const startW = panelWantW = saved ? saved.width : Math.round(POPUP_W * OVERLAY_SCALE);
     let scale = startW / POPUP_W;
     const wrap = document.createElement('div');
     wrap.id = PANEL_OVERLAY_ID;
@@ -1500,6 +1495,7 @@ async function toggleOverlay() {
         // the frame's own height, which is panelH() or more: a grown panel lost its bottom rows
         const frameH = parseFloat(frame.style.height) || panelH();
         const w = gripResizeW(resizeAt, e.clientX, e.clientY, frameH);
+        panelWantW = w;
         scale = w / POPUP_W;
         wrap.style.width = `${w}px`;
         wrap.style.height = `${Math.round(24 + frameH * scale)}px`;

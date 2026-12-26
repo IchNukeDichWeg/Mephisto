@@ -472,7 +472,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
 // ---- PAGE-9: a minimized panel stays hidden and restores at its Opacity ----
 {
     const src = contentSource();
-    const body = ['applyPanelStyle', 'restoreOverlay'].map(n => declSrc(src, n)).join('\n');
+    const body = ['applyPanelStyle', 'restoreOverlay'].map(n => declSrc(src, n)).join('\n') + '\nfunction resizePanelBox() {}';
     const wrap = {style: {opacity: '0'}, querySelector: () => null, getBoundingClientRect: () => ({width: 300})};
     let badge = {remove() { badge = null; }};
     const c = {panelOpacity: 60, panelDock: 'free', window: {innerWidth: 1000}, PANEL_OVERLAY_ID: 'p', RESTORE_BADGE_ID: 'b',
@@ -1616,7 +1616,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
 // ---- audit 3.1.330 CLICKB-4: a panel docked Right does not sit under the page's scrollbar ----
 {
     const src = contentSource();
-    const body = declsOf(src, ['panelViewW', 'applyPanelStyle']) + '\n';
+    const body = declSrc(src, 'applyPanelStyle') + '\n';
     const run = (dock) => {
         const wrap = {style: {opacity: '1', left: '12px', right: 'auto'}, querySelector: () => null,
                       getBoundingClientRect: () => ({width: 300, left: 12})};
@@ -3783,11 +3783,11 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
 // ---- PANEL-IN-VIEW: the panel's bottom (and the resize grip) is kept inside the window ----
 {
     const cs = contentSource();
-    const c = {window: {innerHeight: 950}, document: {documentElement: {clientHeight: 950}}};
-    vm.runInNewContext(declSrc(cs, 'panelViewH') + '\n' + declSrc(cs, 'keepPanelInView') + '\nthis.keep = keepPanelInView;', c);
+    const c = {window: {innerWidth: 1500, innerHeight: 950}, document: {documentElement: {clientHeight: 950}}};
+    vm.runInNewContext(declsOf(cs, ['panelViewW', 'panelViewH', 'keepPanelInView']) + '\nthis.keep = keepPanelInView;', c);
     const run = (top, height, pe = 'auto', vh = 950, client = vh) => {
         c.window.innerHeight = vh; c.document.documentElement.clientHeight = client;
-        const wrap = {style: {top: `${top}px`}, getBoundingClientRect: () => ({top, height, bottom: top + height})};
+        const wrap = {style: {top: `${top}px`}, getBoundingClientRect: () => ({top, height, bottom: top + height, left: 0, right: 454})};
         c.keep(wrap, {style: {pointerEvents: pe}});
         return wrap.style.top;
     };
@@ -4007,7 +4007,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
                     querySelector: (s) => s === '#mephisto-panel-body' ? body : null, style: {}};
         };
         const c = vm.createContext({getComputedStyle: (e) => ({position: e.pos, bottom: e.bottom}), POPUP_W: 568,
-            keepPanelInView: () => {}, panelContentH: () => 0, panelH: () => 280, PANEL_OVERLAY_ID: 'x', window: {innerHeight: 1000, innerWidth: 1600},
+            keepPanelInView: () => {}, panelContentH: () => 0, panelH: () => 280, panelWantW: 568 * S, PANEL_OVERLAY_ID: 'x', window: {innerHeight: 1000, innerWidth: 1600},
             document: {documentElement: {clientHeight: 1000}}});   // panelViewH: the width-to-fit rule (CONTENT1-RARE-1)
         vm.runInContext(['COMPACT_H', 'COMPACT_MIN_H', 'compactContentH', 'compactFitH', 'panelCompact', 'panelTargetH', 'resizePanelBox', 'panelViewH', 'setPanelCompact']
             .map(n => declSrc(cs, n)).join('\n') + '\nthis.fitH = () => compactFitH;', c);
@@ -4339,9 +4339,9 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
 {
     const cs = contentSource();
     const c = vm.createContext({panelOpacity: 100, panelDock: 'free', window: {innerWidth: 1024}, PANEL_OVERLAY_ID: 'p', RESTORE_BADGE_ID: 'b',
-        document: {documentElement: {clientWidth: 1024}}, keepPanelInView() {}, saved: 0, saveOverlayBox() { c.saved++; }, wrap: null,
+        document: {documentElement: {clientWidth: 1024}}, panelViewH: () => 700, saved: 0, saveOverlayBox() { c.saved++; }, wrap: null,
         overlayEl: (id) => id === 'p' ? c.wrap : null});
-    vm.runInContext(declsOf(cs, ['panelViewW', 'applyPanelStyle']), c);
+    vm.runInContext(declsOf(cs, ['panelViewW', 'keepPanelInView', 'applyPanelStyle']), c);
     const mk = (left, width, {right = 'auto', pe = 'auto'} = {}) => {
         const wrap = {style: {opacity: '1', left: `${left}px`, right},
             querySelector: () => ({style: {pointerEvents: pe}}),
@@ -4355,6 +4355,9 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     ok('CONTENT1-VIS-10: one wider than the window stops at the left edge', apply(mk(300, 1100)) === '0px');
     ok('CONTENT1-VIS-10: a panel that fits, one mid-drag or minimized, and a right-anchored one are left alone',
        apply(mk(100, 454)) === '100px' && apply(mk(1200, 454, {pe: 'none'})) === '1200px' && apply(mk(0, 454, {right: '0px'})) === '0px');
+    // page zoom: `right: 0` ends at 1024.4 where clientWidth says 1024
+    const zoomed = mk(0, 454, {right: '0px'}); zoomed.getBoundingClientRect = () => ({left: 570.4, right: 1024.4, width: 454});
+    ok('a right-anchored panel stays anchored at a fraction of a pixel past the window', apply(zoomed) === '0px', zoomed.style.left);
     // the panelStyle branch of the message handler: it hands the style to setPanelStyle, real source
     const branch = /\} else if \(response\.panelStyle\) \{\n\s*setPanelStyle\(response\.panelStyle\);\n\s*\} else if/.test(cs)
         ? declSrc(cs, 'setPanelStyle') + '\nsetPanelStyle(response.panelStyle);' : 'throw new Error("panelStyle branch changed");';
@@ -4391,7 +4394,7 @@ const stretched = (box, content, more = {}) => ({...more, box, get scrollHeight(
         c.window.innerHeight = vh; c.document.documentElement.clientHeight = vh; c.window.innerWidth = iw; c.panelCompact = compact;
         const frame = {style: {pointerEvents: pe, transform: `scale(${width / 568})`}, querySelector: () => stretched(frame, content)};
         const wrap = {style: {width: `${width}px`}, get offsetWidth() { return parseFloat(this.style.width); }, querySelector: () => frame};
-        c.wrap = wrap;
+        c.wrap = wrap; c.panelWantW = width;
         vm.runInContext('resizePanelBox()', c);
         return {w: parseFloat(wrap.style.width), h: parseFloat(wrap.style.height), t: frame.style.transform};
     };
@@ -4405,10 +4408,20 @@ const stretched = (box, content, more = {}) => ({...more, box, get scrollHeight(
        run(681, {compact: true}).w === 681 && run(681, {pe: 'none'}).w === 681);
     // The Explorer on, then the end of the book; the same for a notice that is closed.
     const grown = {style: {height: '646px', pointerEvents: 'auto'}, querySelector: () => stretched(grown, c.content)};
-    Object.assign(c, {content: 792, wrap: {style: {width: '454px'}, offsetWidth: 454, querySelector: () => grown}});
+    Object.assign(c, {content: 792, panelWantW: 454, wrap: {style: {width: '454px'}, offsetWidth: 454, querySelector: () => grown}});
     Object.assign(c.window, {innerHeight: 950, innerWidth: 1500}); c.document.documentElement.clientHeight = 950; c.panelCompact = false;
     const heights = [792, 700, 500].map(content => { c.content = content; vm.runInContext('resizePanelBox()', c); return grown.style.height; });
     ok('the box follows its content down as well as up', heights.join() === '792px,700px,646px', heights);
+    // A 681 px panel in an 800 px window: the Explorer opens and closes, the window is short for a moment.
+    const box = {style: {pointerEvents: 'auto'}, querySelector: () => stretched(box, c.content)};
+    const panel = {style: {width: '681px'}, get offsetWidth() { return parseFloat(this.style.width); }, querySelector: () => box};
+    Object.assign(c, {wrap: panel, panelWantW: 681});
+    const widths = [[800, 600], [800, 600, 'book'], [800, 600], [500, 600], [800, 600], [950, 1000], [950, 1000]].map(([vh, content, book = false]) => {
+        c.content = content; c.panelBook = book; c.window.innerHeight = c.document.documentElement.clientHeight = vh;
+        vm.runInContext('resizePanelBox()', c);
+        return panel.offsetWidth;
+    });
+    eq('a width cut to the room comes back with it, in one step', [widths, box.style.transform], [[681, 566, 681, 418, 681, 681, 681], `scale(${681 / 568})`]);
     ok('CONTENT1-RARE-1: a window resize refits the size before the spot',
        /window\.addEventListener\('resize', \(\) => \{ resizePanelBox\(\); applyPanelStyle\(\); \}, \{signal\}\);/.test(cs));
 }
@@ -4623,7 +4636,7 @@ const stretched = (box, content, more = {}) => ({...more, box, get scrollHeight(
     const tick = (frameH, content, {scale = 0.8, compact = false} = {}) => {
         c.panelCompact = compact; c.resizes = 0;
         const frame = {style: {height: `${frameH}px`}, querySelector: () => body}, body = stretched(frame, content, {dataset: {}});
-        c.wrap = {offsetWidth: 568 * scale, querySelector: () => frame};
+        c.wrap = {querySelector: () => frame}; c.panelWantW = 568 * scale;
         vm.runInContext('watchPanelContent(wrap.querySelector())', c);
         c.obsCb(); c.timer();
         return c.resizes;
@@ -4685,7 +4698,7 @@ const stretched = (box, content, more = {}) => ({...more, box, get scrollHeight(
     const cs = contentSource();
     const el = () => ({style: {}, children: [], appendChild(k) { this.children.push(k); }, addEventListener() {}, remove() {}, setAttribute() {}});
     const c = vm.createContext({RESTORE_BADGE_ID: 'b', RESTORE_BADGE_SIZE: 38, RESTORE_BADGE_INSET: 12, root: el(),
-        restoreBadgeSpot: () => 'right: 12px; bottom: 12px;', applyPanelStyle() {}, blurred: 0, badge: null,
+        restoreBadgeSpot: () => 'right: 12px; bottom: 12px;', applyPanelStyle() {}, resized: 0, resizePanelBox() { c.resized++; }, blurred: 0, badge: null,
         keyboardPressable() {},   // the badge's button role (an earlier lane); not what this checks
         badgeLabel: () => 'Restore Mephisto',
         document: {createElement: () => { c.badge = el(); return c.badge; }}});
@@ -4701,6 +4714,7 @@ const stretched = (box, content, more = {}) => ({...more, box, get scrollHeight(
        c.wrap.inert === true && c.blurred === 1, {inert: c.wrap.inert, blurred: c.blurred});
     vm.runInContext('restoreOverlay(wrap, badge)', c);
     ok('VIS-A11Y-4: restore gives the keyboard back', c.wrap.inert === false && c.wrap.style.pointerEvents === 'auto');
+    ok('...and fits the panel to a window that changed size meanwhile', c.resized === 1, c.resized);
     c.blurred = 0;
     vm.runInContext('overlayRoot.activeElement = inFocus; minimizeOverlay(wrap)', Object.assign(c, {inFocus: outside}));
     ok('VIS-A11Y-4: focus elsewhere in the closed root (not the panel) is left alone', c.blurred === 0 && c.wrap.inert === true, c.blurred);
@@ -5040,7 +5054,7 @@ function panelDragRig(opts = {}) {
     btn.slot = new El('mephisto-bar-slot', bar);
     const state = {saved: 0, badge: false, styled: 0, styleChanged: 0};
     const c = {
-        console, POPUP_W: 568, RESTORE_BADGE_ID: 'badge', panelDock: opts.dock || 'free',
+        console, POPUP_W: 568, RESTORE_BADGE_ID: 'badge', panelDock: opts.dock || 'free', panelWantW: opts.width ?? 454,
         wrap, frame, grip, bar, signal: {},
         window: {innerWidth: vw, innerHeight: vh, addEventListener: (t, f) => { (winL[t] = winL[t] || []).push(f); }},
         document: {documentElement: {clientWidth: vw, clientHeight: vh}},
@@ -5109,6 +5123,14 @@ function panelDragRig(opts = {}) {
     const r = panelDragRig({left: 400, top: 100});
     r.down(r.bar, 300 + 400, 110);
     r.move(600, 300);
+    const g = panelDragRig({left: 400, top: 100, width: 454});
+    g.down(g.grip, 850, 630);
+    g.up();
+    const pressed = g.c.panelWantW;
+    g.down(g.grip, 850, 630);
+    g.move(950, 700);
+    g.up();
+    eq('a grip drag sets the width the panel is meant to have, a press alone does not', [pressed, g.c.panelWantW], [454, 554]);
     ok('VIS-PANELFRAME-4: the bar itself still drags', r.rect().left === 300 && r.rect().top === 290, [r.rect().left, r.rect().top]);
 }
 
