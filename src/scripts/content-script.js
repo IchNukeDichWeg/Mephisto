@@ -2558,10 +2558,11 @@ function scrapePositionVariantsFen() {
     return `${variantsPlacement(board)} ${variantsTurn()} - - 0 1`;
 }
 
-// chess.com's viewed position on an analysis board, as plies from the start ("38/40" -> 38); null = no counter
-function variantsPliesShown() {
-    const m = /^(\d+)\s*\/\s*\d+$/.exec((document.querySelector('.moves-atMoveOfTotal')?.textContent || '').trim());
-    return m ? parseInt(m[1], 10) : null;
+// chess.com's viewed position on an analysis board, as plies from the start ("38/40" -> 38); null = no counter,
+// or, with `plies`, one that counts something else
+function variantsPliesShown(plies = null) {
+    const m = /^(\d+)\s*\/\s*(\d+)$/.exec((document.querySelector('.moves-atMoveOfTotal')?.textContent || '').trim());
+    return m && (plies === null || +m[2] === plies) ? +m[1] : null;
 }
 
 // The position a variants move list leads to, as a chess.js board; null for a list that does not replay
@@ -3505,6 +3506,7 @@ let fourPCPrev = null;   // previous board, for the en-passant diff
 let fourPCPrevKey = null, fourPCEp = null;   // ...its identity, and the field that diff produced
 let fourPCTurn = null;   // last KNOWN side to move; sticky across scrapes that saw no move
 let fourPCLastMover = null;   // {seat, lastFilled, key}: the last clean diff's mover, while the table lags
+let fourPCFilled = -1;   // the last scrape's lastFilled: a table that got shorter means a move was taken back
 let fourPCCastleMem = null;   // seat -> {k, short, long}: castling rights only ever DECREASE in a game
 // keyed by path: chess.com is an SPA, and a new game's first scrape diffed against a leftover board
 let fourPCPrevPath = null;
@@ -3769,11 +3771,14 @@ function scrapePosition4PC() {
     const d = fourPCDiff(board, fourPCPrev);
     // only non-empty cells count: unplayed seat cells of the current round are rendered empty
     const cells = [...document.querySelectorAll('.moves-table-cell.moves-move')];
-    let lastFilled = -1;
-    for (let i = 0; i < cells.length; i++) if (cells[i].textContent.trim()) lastFilled = i;
+    const filled = cells.map((c, i) => c.textContent.trim() ? i : -1).filter(i => i >= 0);
+    // stepped back on the analysis board, the list is kept: read up to the shown move
+    const lastFilled = filled[Math.min(variantsPliesShown(filled.length) ?? filled.length, filled.length) - 1] ?? -1;
     // The diff names the mover only on the first scrape of a new board (fourPCPrev advances then), so
     // that mover stands while the board AND the table are unchanged; a table change hands it back.
-    let movedSeat = d?.moved && d.cleanPly ? d.moved.seat : null;
+    // A move taken back looks like a move of the same seat, so there the table alone decides.
+    let movedSeat = d?.moved && d.cleanPly && lastFilled >= fourPCFilled ? d.moved.seat : null;
+    fourPCFilled = lastFilled;
     const boardKey = Object.keys(board).sort().map(k => k + board[k].seat + board[k].type).join();
     if (movedSeat) fourPCLastMover = {seat: movedSeat, lastFilled, key: boardKey};
     else if (fourPCLastMover?.lastFilled === lastFilled && fourPCLastMover.key === boardKey) movedSeat = fourPCLastMover.seat;
