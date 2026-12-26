@@ -1027,11 +1027,12 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
         const runtime = {lastError: null, sendNativeMessage: (app, m, cb) => {
             w.asked.push(m.cmd);
             runtime.lastError = w.host ? null : {message: 'Specified native messaging host not found.'};
-            cb(!w.host ? undefined : m.cmd === 'ping' ? {ok: true} : m.cmd === 'tbinfo' ? w.info : w.answer);
+            cb(!w.host ? undefined : m.cmd === 'tbinfo' ? w.info : w.answer);
             runtime.lastError = null;
         }};
         const c = chessWorld({console: {warn() {}}, Date: {now: () => w.T}, chrome: {runtime}, storedJson: async () => '/Volumes/tables',
-            tbBrowserReset() {}, tablebaseCache: new Map(), MephistoTbStore: {permission: async () => 'missing'}, MephistoI18n: {}}, ['src/scripts/syzygy.js']);
+            tbBrowserReset() {}, tablebaseCache: new Map(), MephistoTbStore: {permission: async () => 'missing'},
+            MephistoI18n: {nativeSetup: () => 'SETUP', nativeUpdate: () => 'UPDATE'}}, ['src/scripts/syzygy.js']);
         const changed = bg.slice(bg.indexOf('  if (msg.tbChanged) {'), bg.indexOf('\n  }\n', bg.indexOf('  if (msg.tbChanged) {')) + 5);
         vm.runInContext(bg.slice(bg.indexOf('const TB_HOST_APPS = '), bg.indexOf('async function tbMergeOnlineDtm(')) + declSrc(bg, 'tbInfoForSettings')
             + '\nfunction changed(msg, sendResponse) {' + changed + '}', c);
@@ -1045,14 +1046,21 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
     const d = world(), drive = [await d.probe(F3)];
     d.info = {men: {3: 5, 4: 30}}; drive.push(await d.probe(F3)); d.T += 61000; drive.push(await d.probe(F3), await d.probe(F3));
     ok('TB-RETRY: a drive mounted after the first lookup is found a minute later, with no native start in between',
-       drive.join('|') === 'null ping,tbinfo|null |win tbinfo,tbprobe|win tbprobe', drive);
+       drive.join('|') === 'null tbinfo|null |win tbinfo,tbprobe|win tbprobe', drive);
     const more = [await d.probe(F5)]; d.info = {men: {5: 100}}; d.T += 61000; more.push(await d.probe(F5));
     d.info = {error: 'folder not found'}; d.T += 61000; more.push(await d.probe('8/8/8/8/8/5ppp/R7/K6k w - - 0 1'), await d.probe(F5));
     ok('TB-RETRY: ...tables with more pieces added later are found too, and a failed look keeps the count known before',
        more.join('|') === 'null |win tbinfo,tbprobe|null tbinfo|win tbprobe', more);
     const h = world(); h.host = false; h.info = {men: {3: 5}};
     const host = [await h.probe(F3)]; h.host = true; host.push(await h.probe(F3)); h.T += 61000; host.push(await h.probe(F3));
-    ok('TB-RETRY: a native host installed after the first lookup is found a minute later', host.join('|') === 'null ping,ping|null |win ping,tbinfo,tbprobe', host);
+    ok('TB-RETRY: a native host installed after the first lookup is found a minute later', host.join('|') === 'null tbinfo,tbinfo|null |win tbinfo,tbprobe', host);
+    const said = [];
+    for (const [host, info] of [[false, {}], [true, {error: 'unknown cmd: tbinfo'}], [true, {error: 'folder not found'}], [true, {men: {3: 5}, tables: 5}]]) {
+        const w = world(); Object.assign(w, {host, info});
+        const r = await w.check(); said.push(r.error || r.tables);
+    }
+    ok('TB-RETRY: Settings, Check tells a missing host, a host too old for tablebases and a wrong folder apart',
+       said.join('|') === 'no native engine host installed - SETUP|the installed native host predates tablebase probing - UPDATE|folder not found|5', said);
     for (const how of ['check', 'changed']) {
         const w = world(); await w.probe(F3); w.info = {men: {3: 5}}; await w[how]();
         const got = await w.probe(F3);

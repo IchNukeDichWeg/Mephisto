@@ -252,7 +252,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
   }
   if (msg.tbChanged) {   // the options page changed the tablebase folder
     tbBrowserReset();
-    tbHostReset();
+    tbHost = null;
     tablebaseCache.clear();
     sendResponse({ok: true});
     return false;
@@ -898,24 +898,16 @@ const TB_HOST_APPS = ['com.sf_native.host', 'com.fairy_native.host'];
 // long: kept for the worker's life it sent every later endgame online. Not on every probe either, each
 // look starts a native process.
 const TB_RETRY_MS = 60000;
-let tbHostApp;              // the host that answered; undefined = none found yet
-let tbHostMissedAt = 0;     // when the last look found none
-const tbMenByFolder = {};   // folder -> {men: largest piece count installed, at}: skip doomed probes
-
-function tbHostReset() {
-  tbHostApp = undefined;
-  tbHostMissedAt = 0;
-  for (const folder of Object.keys(tbMenByFolder)) delete tbMenByFolder[folder];
-}
+let tbHost = null;   // the last look: {app (null = none answered), folder, men (the most pieces its tables hold), at}
 
 function tbNative(app, msg) {
   return new Promise((resolve) => {
     try {
       chrome.runtime.sendNativeMessage(app, msg, (res) => {
-        if (chrome.runtime.lastError) resolve({error: chrome.runtime.lastError.message});
+        if (chrome.runtime.lastError) resolve({error: chrome.runtime.lastError.message, noHost: true});
         else resolve(res || {error: 'empty reply'});
       });
-    } catch (e) { resolve({error: String(e)}); }
+    } catch (e) { resolve({error: String(e), noHost: true}); }
   });
 }
 
@@ -923,30 +915,27 @@ async function tbLocalFolder() {
   return (await storedJson('tb_path', '').catch(() => '')) || null;
 }
 
-async function tbHost() {
-  if (tbHostApp) return tbHostApp;
-  if (Date.now() - tbHostMissedAt < TB_RETRY_MS) return null;
-  for (const app of TB_HOST_APPS) {
-    if ((await tbNative(app, {cmd: 'ping'})).ok) return (tbHostApp = app);
+// What the folder holds. A host that answers at all is the host, also with "folder not found".
+async function tbHostInfo(folder, apps = TB_HOST_APPS) {
+  for (const app of apps) {
+    const info = await tbNative(app, {cmd: 'tbinfo', path: folder});
+    if (!info.noHost) return {app, info};
   }
-  tbHostMissedAt = Date.now();
   return null;
 }
 
 async function tablebaseLocal(fen, men) {
   const folder = await tbLocalFolder();
   if (!folder || men > 7) return null;
-  const app = await tbHost();
-  if (!app) return null;
-  let known = tbMenByFolder[folder];
-  if (!known || (men > known.men && Date.now() - known.at >= TB_RETRY_MS)) {
-    const info = await tbNative(app, {cmd: 'tbinfo', path: folder});
-    // a failed look keeps the count an earlier one found
-    known = tbMenByFolder[folder] = {at: Date.now(),
-      men: info?.men ? Math.max(0, ...Object.keys(info.men).map(Number)) : known?.men ?? 0};
+  let host = tbHost?.folder === folder ? tbHost : null;
+  if (!host || ((!host.app || men > host.men) && Date.now() - host.at >= TB_RETRY_MS)) {
+    const found = await tbHostInfo(folder, host?.app ? [host.app] : TB_HOST_APPS);
+    const counts = found?.info.men && Object.keys(found.info.men).map(Number);
+    // a failed look keeps the host and the count an earlier one found
+    host = tbHost = {folder, at: Date.now(), app: found?.app ?? host?.app ?? null, men: counts ? Math.max(0, ...counts) : host?.men ?? 0};
   }
-  if (men > known.men) return null;
-  const r = await tbNative(app, {cmd: 'tbprobe', fen, path: folder});
+  if (!host.app || men > host.men) return null;
+  const r = await tbNative(host.app, {cmd: 'tbprobe', fen, path: folder});
   if (!r || r.error || !r.category || !Array.isArray(r.moves)) {
     console.warn('Mephisto: local tablebase probe fell back online -', r?.error || 'no answer');
     return null;
@@ -993,14 +982,13 @@ async function tbInfoForSettings() {
   }
   const folder = await tbLocalFolder();
   if (!folder) return perm === 'missing' ? {error: 'no folder chosen'} : {error: 'no folder set'};
-  tbHostReset();                         // a just-installed host should be found NOW, not a minute later
-  const app = await tbHost();
-  if (!app) return {error: 'no native engine host installed - ' + MephistoI18n.nativeSetup()};
-  const r = await tbNative(app, {cmd: 'tbinfo', path: folder});
-  if (r?.error?.startsWith('unknown cmd')) {
+  tbHost = null;                         // a just-installed host should be found NOW, not a minute later
+  const found = await tbHostInfo(folder);
+  if (!found) return {error: 'no native engine host installed - ' + MephistoI18n.nativeSetup()};
+  if (found.info.error?.startsWith('unknown cmd')) {
     return {error: 'the installed native host predates tablebase probing - ' + MephistoI18n.nativeUpdate()};
   }
-  return r;
+  return found.info;
 }
 
 // chess.com's game review v2 (wss://analysis.chess.com/v2/game-review) speaks PROTOBUF. The encoder
