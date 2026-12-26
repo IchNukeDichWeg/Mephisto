@@ -592,7 +592,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
 // ---- PAGE-10: board overlays follow the board with the engine idle ----
 {
     const src = contentSource();
-    const body = declsOf(src, ['LAYERS', 'layersQueued', 'layersFrame', 'overlayMsgs', 'showLayer', 'drawQueuedLayers', 'clearLayer', 'userArrowsWatched', 'boardPlace', 'followPlace', 'followTimer', 'followLayers', 'followTick']) + '\n';
+    const body = declsOf(src, ['LAYERS', 'layersQueued', 'layersFrame', 'overlayMsgs', 'showLayer', 'drawQueuedLayers', 'clearLayer', 'userArrowsWatched', 'readBoard', 'followPlace', 'followTimer', 'followLayers', 'followTick']) + '\n';
     let rect = {left: 10, top: 10, width: 400, height: 400}, tick = null, cleared = 0;
     const log = [];
     const c = {window: {scrollX: 0, scrollY: 0}, Math, clickableBoardBounds: () => rect, getOrientation: () => 'white', is4PC: () => false,
@@ -621,7 +621,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     ok('...and their labels follow the board like the rest', log.join() === 'read,user:e2e4', log);
     c.watch(false); c.clear('userArrows');
     ok('...until it is switched off', tick === null);
-    ok('the badge key carries the place', /`\$\{sq\}\|\$\{msg\.glyph\}\|\$\{msg\.color\}\|\$\{boardPlace\(\)\}`/.test(src));
+    ok('the badge key carries the place', /`\$\{sq\}\|\$\{msg\.glyph\}\|\$\{msg\.color\}\|\$\{board\?\.place\}`/.test(src));
 }
 // ---- PAGE-7: a move waits while a live chess.com board shows history ----
 {
@@ -682,13 +682,13 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
 // ---- audit 3.1.328 CLICK-5: overlays follow the ChessBase canvas board too ----
 {
     const s = contentSource();
-    const fnText = declSrc(s, 'boardPlace') + '\n';
+    const fnText = declSrc(s, 'readBoard') + '\n';
     let label = null;
     const c = vm.createContext({window: {scrollX: 0, scrollY: 0}, Math, getOrientation: () => 'white', is4PC: () => !!label, document: {querySelector: () => label},
         clickableBoardBounds: () => ({left: 10, top: 20, width: 400, height: 400}), getBoard: () => undefined});
     vm.runInContext(fnText, c);
-    ok('boardPlace measures through clickableBoardBounds (ChessBase has no board element)', vm.runInContext('boardPlace()', c) === '10,20,400,400white', vm.runInContext('boardPlace()', c));
-    const turned = (v, x, y) => { label = {textContent: v, getAttribute: (k) => ({x, y})[k]}; return vm.runInContext('boardPlace()', c); };
+    ok('readBoard measures through clickableBoardBounds (ChessBase has no board element)', c.readBoard().place === '10,20,400,400white', c.readBoard());
+    const turned = (v, x, y) => { label = {textContent: v, getAttribute: (k) => ({x, y})[k]}; return c.readBoard().place; };
     ok('a 4PC board that is turned is another place', new Set([turned('14', '0.1', '0.3'), turned('a', '0.1', '0.3'), turned('14', '13.1', '0.3')]).size === 3);
 }
 // ---- audit 3.1.328 SCRAPE-2: a chess.com game with Autoplay on is scraped to the latest move ----
@@ -2879,14 +2879,14 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     // ChessBase: no board element, only the canvas geometry through clickableBoardBounds
     const c = vm.createContext({site: 'chessbase', window: {scrollX: 0, scrollY: 100}, Math, Number,
         getBoard: () => undefined, getOrientation: () => 'white',
-        clickableBoardBounds: () => ({left: 200, top: 50, width: 480, height: 480}),
+        clickableBoardBounds: () => ({left: 200, top: 50, width: 480, height: 480}), is4PC: () => false,
         clearEvalBar: () => { calls.clear++; }, drawEvalHistory: () => { calls.hist++; }, drawLiveStats: () => { calls.stats++; },
         overlayEl: (id) => placed[id] || null,
         getOverlayRoot: () => ({appendChild: (el) => { placed[el.id] = el; }}),
         document: {createElement: mkEl}, requestAnimationFrame: () => {}, setTimeout: () => 0, clearTimeout: () => {},
         EVALBAR_OVERLAY_ID: 'bar', OPP_ALERT_ID: 'opp', BOARD_OVERLAY_Z: 9, oppAlertTimer: null,
         OPP_ALERT_STYLE: {blunder: {key: 'panel.opp_alert.blunder', text: 'Opponent Blunder', bg: '#c0392b'}}, self: {}});
-    vm.runInContext(declSrc(s, 'overlayBox') + '\n' + declSrc(s, 'drawEvalBar') + '\n' + declSrc(s, 'uiText') + '\n' + declSrc(s, 'showOppAlert') + '\n', c);
+    vm.runInContext(declsOf(s, ['overlayBox', 'readBoard', 'drawEvalBar', 'uiText', 'showOppAlert']), c);
     vm.runInContext("drawEvalBar({frac: 0.6, text: '0.4', winningWhite: true, history: [1], stats: {}})", c);
     const bar = placed.bar;
     ok('CONTENT1-1 (3.1.337): drawEvalBar on ChessBase draws the bar instead of clearing it',
@@ -3973,7 +3973,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
         ${declSrc(s, 'DROP_RE')}
         ${declSrc(s, 'HINT_LABEL_Y')} var hintLabelRows = {}, userArrowItems = [];
         let lastHintKey = null, fourPCHintLogKey = null; const HINT_OVERLAY_ID = 'h';
-        function is4PC() { return false; } function boardPlace() { return 'P'; }
+        function is4PC() { return false; } function readBoard() { return {place: 'P'}; } function drawUserArrows() {}
         function overlayEl() { return null; } function clearHintArrow() {} function bgLogAlways() {} function arrowAlpha() { return 0.6; }
         function boardGeometry() { return {bounds: {left: 0, top: 0, width: 400, height: 400}, square: 50,
             squareCenter: (q) => [(q.charCodeAt(0) - 97) * 50 + 25, (8 - Number(q[1])) * 50 + 25]}; }
@@ -4446,7 +4446,7 @@ const stretched = (box, content, more = {}) => ({...more, box, get scrollHeight(
         rect: {left: 100, top: 50, width: 800, height: 800}, clickableBoardBounds: () => c.rect, overlayEl: () => (draws ? {remove() {}} : null),
         boardGeometry: () => ({bounds: c.rect, square: 100, squareCenter: () => [50, 50]}), boardSvg: () => { draws++; return {}; }, getOverlayRoot: () => ({appendChild() {}})});
     vm.runInContext(['SQ4', 'HINT_OVERLAY_ID', 'lastHintKey', 'HINT_LABEL_Y', 'hintLabelRows', 'clearHintArrow', 'arrowAlpha', 'hintBadgeInk', 'hintArrowItems', 'stackHintMarks', 'hintItemSvg',
-        'USER_ARROW_OVERLAY_ID', 'userArrowsWatched', 'boardPlace', 'drawHintArrows', 'drawUserArrows'].map(n => declSrc(contentSource(), n)).join('\n'), c);
+        'USER_ARROW_OVERLAY_ID', 'userArrowsWatched', 'readBoard', 'drawHintArrows', 'drawUserArrows'].map(n => declSrc(contentSource(), n)).join('\n'), c);
     const hint = (region) => { const was = draws; c.drawHintArrows([{move: 'e2e4', color: '#0a5bd3'}], region); return draws - was; };
     const user = () => { const was = draws; c.drawUserArrows([{move: 'e2e4', label: '+1'}]); return draws - was; };
     const got = [hint(), hint()];
@@ -4456,6 +4456,11 @@ const stretched = (box, content, more = {}) => ({...more, box, get scrollHeight(
     const at = {x: 1, y: 2, w: 3, h: 4}; got.push(hint(at)); c.window.scrollY = 500; got.push(hint(at));
     eq('Help Mode: the opacity and a scroll under a fixed board redraw the arrows, a board read off the screen has its own place', got, [1, 0, 1, 1, 0, 1, 0]);
     eq('Evals on Your Arrows: the same', [user(), user(), (c.window.scrollY = 700, user()), user()], [1, 0, 1, 0]);
+    const asked = {rects: 0, sides: 0}, {rect} = c;
+    c.clickableBoardBounds = () => { asked.rects++; return rect; }; c.getOrientation = () => { asked.sides++; return 'white'; };
+    const at2 = {bounds: rect, side: 'white', place: 'Q'};
+    c.drawHintArrows([{move: 'e2e4'}], null, at2); c.drawUserArrows([{move: 'e2e4', label: '+2'}], at2);
+    eq('a board read before the frame is not read again by a draw', asked, {rects: 0, sides: 0});
 }
 
 // ---- audit 3.1.343 VIS-OVERLAYS-10: the board layers step aside for a site popover over the board ----
@@ -5258,7 +5263,7 @@ function panelDragRig(opts = {}) {
     const drawn = [];
     const c = vm.createContext({JSON, Math, Set, RegExp, String, UCI_RE: /^[a-h][1-8][a-h][1-8][qrbnk]?$/,
         HINT_OVERLAY_ID: 'hint', lastHintKey: null, fourPCHintLogKey: null,
-        is4PC: () => false, boardPlace: () => 'P', arrowAlpha: () => '0.75', overlayEl: () => null,
+        is4PC: () => false, drawUserArrows() {}, readBoard: () => ({place: 'P'}), arrowAlpha: () => '0.75', overlayEl: () => null,
         clearHintArrow() {}, bgLogAlways() {}, arrowAlpha: () => 0.8,
         boardGeometry: () => ({bounds: {left: 0, top: 0, width: 800, height: 800}, square: 100,
             squareCenter: (sq) => [(sq.charCodeAt(0) - 97 + 0.5) * 100, (8 - +sq[1] + 0.5) * 100]}),
@@ -5284,7 +5289,7 @@ function panelDragRig(opts = {}) {
     const drawn = [];
     const c = vm.createContext({JSON, Math, Set, RegExp, String, UCI_RE: /^[a-h][1-8][a-h][1-8][qrbnk]?$/,
         HINT_OVERLAY_ID: 'hint', lastHintKey: null, fourPCHintLogKey: null,
-        is4PC: () => false, boardPlace: () => 'P', arrowAlpha: () => '0.75', overlayEl: () => null,
+        is4PC: () => false, drawUserArrows() {}, readBoard: () => ({place: 'P'}), arrowAlpha: () => '0.75', overlayEl: () => null,
         clearHintArrow() {}, bgLogAlways() {}, arrowAlpha: () => 0.8,
         boardGeometry: () => ({bounds: {left: 0, top: 0, width: 800, height: 800}, square: 100,
             squareCenter: (sq) => [(sq.charCodeAt(0) - 97 + 0.5) * 100, (8 - +sq[1] + 0.5) * 100]}),
@@ -5317,7 +5322,7 @@ function panelDragRig(opts = {}) {
     const drawn = {};
     const c = vm.createContext({JSON, Math, Set, RegExp, String, Array, UCI_RE: /^[a-h][1-8][a-h][1-8][qrbnk]?$/,
         HINT_OVERLAY_ID: 'hint', USER_ARROW_OVERLAY_ID: 'user', lastHintKey: null, fourPCHintLogKey: null, userArrowDrawKey: null,
-        is4PC: () => false, boardPlace: () => 'P', arrowAlpha: () => '0.75', overlayEl: () => null,
+        is4PC: () => false, readBoard: () => ({place: 'P'}), arrowAlpha: () => '0.75', overlayEl: () => null,
         clearHintArrow() {}, bgLogAlways() {}, arrowAlpha: () => 0.8,
         boardGeometry: () => ({bounds: {left: 0, top: 0, width: 800, height: 800}, square: 100,
             squareCenter: (sq) => [(sq.charCodeAt(0) - 97 + 0.5) * 100, (8 - +sq[1] + 0.5) * 100]}),
@@ -5517,12 +5522,12 @@ function panelDragRig(opts = {}) {
     };
     let placed = {}, bounds = null;
     const c = vm.createContext({window: {scrollX: 0, scrollY: 0}, Math,
-        getOrientation: () => 'white', clickableBoardBounds: () => bounds,
+        getOrientation: () => 'white', is4PC: () => false, clickableBoardBounds: () => bounds,
         clearEvalBar: () => {}, drawEvalHistory: () => {}, drawLiveStats: () => {},
         overlayEl: (id) => placed[id] || null, getOverlayRoot: () => ({appendChild: (el) => { placed[el.id] = el; }}),
         document: {createElement: mkEl, documentElement: {clientWidth: 1024}},
         EVALBAR_OVERLAY_ID: 'bar', BOARD_OVERLAY_Z: 9});
-    vm.runInContext(declSrc(s, 'overlayBox') + '\n' + declSrc(s, 'drawEvalBar'), c);
+    vm.runInContext(declsOf(s, ['overlayBox', 'readBoard', 'drawEvalBar']), c);
     const leftAt = (b, sx = 0, vw = 1024) => {
         bounds = b; c.window.scrollX = sx; c.document.documentElement.clientWidth = vw;
         vm.runInContext("drawEvalBar({frac: 0.6, text: '0.3', winningWhite: true})", c);
@@ -5600,14 +5605,14 @@ function panelDragRig(opts = {}) {
         const page = {top: 0, bottom: 2000, height: 2000};
         const c = vm.createContext({Math, Number, Date, Array, JSON, String, Object,
             window: {scrollX: 0, scrollY: 0, innerWidth: 500, innerHeight: 900},
-            clickableBoardBounds: () => ({left: 0, top: 113, width: 500, height: 500}), getOrientation: () => 'white',
+            clickableBoardBounds: () => ({left: 0, top: 113, width: 500, height: 500}), getOrientation: () => 'white', is4PC: () => false,
             overlayEl: (id) => placed[id] || null, getOverlayRoot: () => ({appendChild: (el) => { placed[el.id] = el; }}),
             clearEvalBar: () => {}, overlayHost: host,
             document: {createElement: mkEl, documentElement: {clientWidth: 500}, body: {},
                 elementFromPoint: (x, y) => { const hit = site.find(e => e.top <= y && y < e.bottom); return hit ? (hit.el || {getBoundingClientRect: () => hit}) : {getBoundingClientRect: () => page}; }},
             EVALBAR_OVERLAY_ID: 'bar', EVALHIST_OVERLAY_ID: 'hist', LIVESTATS_OVERLAY_ID: 'stats', EVALHIST_H: 96, BOARD_OVERLAY_Z: 1, self: {}});
         try {
-            vm.runInContext('var underBoardCache = null;\n' + ['overlayBox', 'setHtml', 'uiText', 'underBoardTop', 'drawEvalBar', 'drawEvalHistory', 'drawLiveStats'].map(n => declSrc(cs, n)).join('\n'), c);
+            vm.runInContext('var underBoardCache = null;\n' + ['overlayBox', 'setHtml', 'uiText', 'underBoardTop', 'readBoard', 'drawEvalBar', 'drawEvalHistory', 'drawLiveStats'].map(n => declSrc(cs, n)).join('\n'), c);
             const stats = {plies: 4, white: {moves: 2, accuracy: 90, best: 2, counts: {}}, black: {moves: 2, accuracy: 80, best: 2, counts: {}}};
             c.drawEvalBar({frac: 0.5, text: '0.0', winningWhite: true, history: [0.5, 0.5, 0.5, 0.5, 0.5], stats});
         } catch (e) { return {err: e.message}; }

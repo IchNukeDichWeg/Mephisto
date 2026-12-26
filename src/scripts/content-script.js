@@ -1582,11 +1582,11 @@ const squareIndex8 = (coords, flipped) => !flipped
     ? [coords.charCodeAt(0) - 'a'.charCodeAt(0), 8 - parseInt(coords[1])]
     : ['h'.charCodeAt(0) - coords.charCodeAt(0), parseInt(coords[1]) - 1];
 
-// Where the board is and where each square sits on it: a 4PC board (four rotations), ChessBase's
-// canvas, a board the screen reader found in a captured image, or the DOM board. null = no board.
+// Where the board is and where each square sits on it: a 4PC board (four rotations), a board the screen
+// reader found in a captured image (`region`), or the page's (`board`, from readBoard). null = no board.
 let fourPCGeoLogKey = null;    // last '4PC board geometry' trace, so it is sent on change only
 let fourPCHintLogKey = null;   // same for '4PC hint'
-function boardGeometry(fourpc, region) {
+function boardGeometry(fourpc, region, board) {
     let bounds, square, squareCenter;
     if (fourpc) {
         const geo = fourPCGeometry();
@@ -1604,25 +1604,13 @@ function boardGeometry(fourpc, region) {
             return pt ? [pt.x - bounds.left, pt.y - bounds.top] : [0, 0];
         };
     } else {
-        let flipped, readBoard = false;
-        if (site === 'chessbase' && cbGeometry()) {
-            // ChessBase paints on a canvas: its own model carries the rectangle (see cbGeometry)
-            const g = cbGeometry();
-            bounds = {left: g.x, top: g.y, width: g.size, height: g.size};
-            flipped = g.flipped;
-        } else if (region) {
-            const dpr = window.devicePixelRatio || 1;
-            bounds = {left: region.x / dpr, top: region.y / dpr, width: region.w / dpr, height: region.h / dpr};
-            flipped = region.flipped; readBoard = true;
-        } else {
-            const board = getBoard();
-            if (!board) return null;
-            bounds = board.getBoundingClientRect();
-            flipped = getOrientation() !== 'white';
-        }
+        if (!region && !board) return null;
+        const dpr = window.devicePixelRatio || 1;
+        bounds = region ? {left: region.x / dpr, top: region.y / dpr, width: region.w / dpr, height: region.h / dpr} : board.bounds;
+        const flipped = region ? region.flipped : board.side !== 'white';
         square = bounds.width / 8;
-        // a read board uses both edges, so a slightly non-square box still lands the arrows inside it
-        const sqH = readBoard ? bounds.height / 8 : square;
+        // a region uses both edges, so a slightly non-square box still lands the arrows inside it
+        const sqH = region ? bounds.height / 8 : square;
         squareCenter = (coords) => {
             const [xIdx, yIdx] = squareIndex8(coords, flipped);
             return [(xIdx + 0.5) * square, (yIdx + 0.5) * sqH];
@@ -1750,7 +1738,7 @@ function hintItemSvg({arrow, from, to, side, text, disc, row}, discs, {bounds, s
 // arrows: [{move: 'e2e4' (or a drop, 'N@d5'), width: 0..0.25 squares, color, rank, label, under}, ...], best line
 // first among those without `under`.
 // `region`: the board the screen reader follows, {x, y, w, h, flipped} in captured-image (device) pixels.
-function drawHintArrows(arrows, region) {
+function drawHintArrows(arrows, region, board = readBoard()) {
     // four-player moves (`m8l8`) need their own pattern and geometry; everything after is shared
     const fourpc = is4PC();
     const moveRe = fourpc ? new RegExp(`^${SQ4}${SQ4}[qrbnQRBN]?$`) : UCI_RE;
@@ -1759,12 +1747,12 @@ function drawHintArrows(arrows, region) {
     const isDrop = m => !fourpc && DROP_RE.test(m);
     arrows = (arrows || []).filter(a => a && (moveRe.test(a.move ?? '') || isDrop(a.move ?? '')));
     // redrawn on every engine update: skip while nothing the drawing depends on has changed
-    const key = JSON.stringify([arrows, region || boardPlace(), arrowAlpha()]);
+    const key = JSON.stringify([arrows, region || board?.place, arrowAlpha()]);
     if (key === lastHintKey && overlayEl(HINT_OVERLAY_ID)) return;
     clearHintArrow();
     if (!arrows.length) return;
 
-    const geo8 = boardGeometry(fourpc, region);
+    const geo8 = boardGeometry(fourpc, region, board);
     // 4PC only, on change only: the arrows are what a "Help Mode draws nothing" report needs
     if (fourpc) {
         const hintFacts = {arrows: arrows.length, move: arrows[0]?.move, board: !!geo8};
@@ -1795,7 +1783,7 @@ function drawHintArrows(arrows, region) {
     const below = {};
     for (const {to} of items) below[to] = rows[to + 1] ?? (discs[to + -1] ? 1 : 0);
     hintLabelRows = region ? {} : below;
-    if (userArrowItems.length) drawUserArrows(userArrowItems);
+    drawUserArrows(userArrowItems, board);
 }
 
 // Evals on Your Arrows: the arrows the USER draws on the site's board, rated by the panel (USER
@@ -1843,14 +1831,13 @@ function syncUserArrowWatch() {
     followLayers();
 }
 
-function drawUserArrows(items) {
-    userArrowItems = Array.isArray(items) ? items : [];
-    const place = userArrowItems.length ? boardPlace() : null;
-    const key = place ? JSON.stringify([userArrowItems, place, hintLabelRows]) : '';
+function drawUserArrows(items, board = items.length ? readBoard() : null) {
+    userArrowItems = items;
+    const key = items.length && board ? JSON.stringify([items, board.place, hintLabelRows]) : '';
     if (key === userArrowDrawKey && (key === '' || overlayEl(USER_ARROW_OVERLAY_ID))) return;
     userArrowDrawKey = key;
     overlayEl(USER_ARROW_OVERLAY_ID)?.remove();
-    const geo = place ? boardGeometry(false, null) : null;
+    const geo = key && boardGeometry(false, null, board);
     if (!geo) return;
     const {bounds, square, squareCenter} = geo;
     const esc = (t) => String(t).replace(/[<>&"]/g, '');
@@ -1896,15 +1883,15 @@ function clearMoveClass() {
     overlayEl(MOVECLASS_OVERLAY_ID)?.remove();
 }
 
-function drawMoveClass(msg) {
+function drawMoveClass(msg, board = readBoard()) {
     const sq = String(msg?.square || '');
     const fourpc = is4PC();
     const ok = fourpc ? new RegExp(`^${SQ4}$`).test(sq) : /^[a-h][1-8]$/.test(sq);
     if (!ok || !msg.glyph) return clearMoveClass();
-    const key = `${sq}|${msg.glyph}|${msg.color}|${boardPlace()}`;
+    const key = `${sq}|${msg.glyph}|${msg.color}|${board?.place}`;
     if (key === lastMoveClassKey && overlayEl(MOVECLASS_OVERLAY_ID)) return;
     clearMoveClass();
-    const geo = boardGeometry(fourpc, null);
+    const geo = boardGeometry(fourpc, null, board);
     if (!geo) return;
     const {bounds, square, squareCenter} = geo;
     const [cx, cy] = squareCenter(sq);
@@ -1976,11 +1963,11 @@ const EVALHIST_OVERLAY_ID = 'mephisto-evalhist-overlay';
 // frame, newest payload wins (each is an absolute redraw); a hidden tab falls back to a slow timer.
 // Clears are immediate and drop the draw queued behind them.
 const LAYERS = {
-    hint: {draw: (m) => drawHintArrows(m.arrows, m.region),
+    hint: {draw: (m, board) => drawHintArrows(m.arrows, m.region, board),
            clear: () => { clearHintArrow(); drawUserArrows(userArrowItems); }},   // whose labels stood below the hint's
     evalBar: {draw: drawEvalBar, clear: clearEvalBar},
     moveClass: {draw: drawMoveClass, clear: clearMoveClass},
-    userArrows: {draw: (m) => drawUserArrows(m.items), clear: () => drawUserArrows([])},
+    userArrows: {draw: (m, board) => drawUserArrows(m.items, board), clear: () => drawUserArrows([])},
 };
 const layersQueued = {}, layersShown = {};   // kind -> its newest payload
 let layersFrame = null;
@@ -1994,11 +1981,12 @@ function showLayer(kind, payload) {
 }
 function drawQueuedLayers() {
     layersFrame = null;
+    const board = readBoard();   // once, before the first draw: a read after one makes the page lay out again
     for (const kind in layersQueued) {
         overlayDraws++;
         layersShown[kind] = layersQueued[kind];
         delete layersQueued[kind];
-        LAYERS[kind].draw(layersShown[kind]);
+        LAYERS[kind].draw(layersShown[kind], board);
     }
     hideUnderSitePopovers();   // a fresh draw under an open picker must not flash over it
     followLayers();
@@ -2011,24 +1999,23 @@ function clearLayer(kind) {
     followLayers();
 }
 
-// The board's place in the document and the way it is turned, one string: what every layer on it depends on.
+// The page's board: its rectangle in the window, the side at the bottom, and `place`, one string for its place
+// in the document and the way it is turned, which is what every layer on it depends on. null = no board.
 // clickableBoardBounds, not getBoard: ChessBase has no board element. A 4PC board turns four ways, which its
 // first coordinate label tells (getOrientation answers 'white' there).
-function boardPlace() {
+function readBoard() {
     try {
-        const r = clickableBoardBounds();
-        if (!r) return null;
-        const label = is4PC() ? document.querySelector('svg[class*="Coordinates"] text') : null;
-        return [r.left + window.scrollX, r.top + window.scrollY, r.width, r.height].map(Math.round).join()
-            + (label ? [label.textContent, label.getAttribute('x'), label.getAttribute('y')].join() : getOrientation());
+        const bounds = clickableBoardBounds();
+        if (!bounds?.width) return null;
+        const side = getOrientation(), label = is4PC() ? document.querySelector('svg[class*="Coordinates"] text') : null;
+        const place = [bounds.left + window.scrollX, bounds.top + window.scrollY, bounds.width, bounds.height].map(Math.round).join()
+            + (label ? [label.textContent, label.getAttribute('x'), label.getAttribute('y')].join() : side);
+        return {bounds, side, place};
     } catch (e) { return null; }
 }
 // The scroll position counts for the follow timer: the graph and the strip avoid the site's own rows under the
 // board, and only those in the window can be seen (underBoardTop).
-function followPlace() {
-    const place = boardPlace();
-    return place && `${place} ${window.scrollX},${window.scrollY}`;
-}
+const followPlace = (board) => board && `${board.place} ${window.scrollX},${window.scrollY}`;
 // The layers follow the board: placed in document coordinates on an engine message, they stayed
 // put after a resize, a collapsed sidebar or a flip. A timer, not a ResizeObserver (a board that only
 // moved has not resized); runs only while something is drawn, or while the user's arrows are read.
@@ -2038,16 +2025,16 @@ function followLayers() {
         clearInterval(followTimer);
         followTimer = null;
     } else if (!followTimer) {
-        followedPlace = followPlace();
+        followedPlace = followPlace(readBoard());
         followTimer = setInterval(followTick, 400);
     }
 }
 function followTick() {
     if (userArrowsWatched) sendUserArrows();
-    const place = followPlace();
+    const board = readBoard(), place = followPlace(board);
     if (place && place !== followedPlace) {
         followedPlace = place;
-        for (const kind in layersShown) LAYERS[kind].draw(layersShown[kind]);
+        for (const kind in layersShown) LAYERS[kind].draw(layersShown[kind], board);
     }
     hideUnderSitePopovers();
 }
@@ -2121,11 +2108,9 @@ function clearEvalBar() {
 }
 
 // frac = white's share (0..1); text = score magnitude ("1.1" / "M3"); winningWhite places the number.
-function drawEvalBar({frac, text, winningWhite, history, phases, stats, bar: wantBar = true}) {
-    // clickableBoardBounds (viewport pixels), not getBoard: ChessBase has no board element
-    const bounds = clickableBoardBounds();
-    if (!bounds || !bounds.width || typeof frac !== 'number') { clearEvalBar(); return; }
-    const flipped = getOrientation() === 'black';
+function drawEvalBar({frac, text, winningWhite, history, phases, stats, bar: wantBar = true}, board = readBoard()) {
+    if (!board || typeof frac !== 'number') { clearEvalBar(); return; }
+    const bounds = board.bounds, flipped = board.side === 'black';
     const BAR_W = 28, GAP = 8;
 
     // the graph and stats strip come from this same message and are wanted with the bar off too
