@@ -305,12 +305,18 @@ const {python} = require('../python');
     await B.save('big.bin', buf);
     eq('every position of a book of 60\'000 entries has its moves, all of them, and one that is not in it has none', [(await all()), want.map(w => w.length)], [want, [1, 29, 57, 85, 113, 141, 169, 197, 0, 0]]);
     const held = rows.get('active');
-    eq('...its bytes are stored as a Blob, its name and size apart from them', [held instanceof Blob, held.size, await B.info()], [true, buf.byteLength, {name: 'big.bin', bytes: buf.byteLength, entries: 60000}]);
+    eq('...its bytes are stored as a Blob, beside its name and size', [held.blob instanceof Blob, held.blob.size, held.buffer, await B.info()], [true, buf.byteLength, undefined, {name: 'big.bin', bytes: buf.byteLength, entries: 60000}]);
+    // what version 3.1.353 asks of the record: these fields, and the bytes in one ArrayBuffer
+    await B.forOlderVersion(); B.dropCache();
+    const back = rows.get('active');
+    eq('a Roll Back leaves the book in the form the older version plays from, all of it in one record', [[...rows.keys()], back.name, back.bytes, back.entries, 'blob' in back, asked.map(f => P.bufferLookup(back.buffer, f))],
+        [['active'], 'big.bin', buf.byteLength, 60000, false, want]);
+    eq('...which this version still reads', await all(), want);
     // a book an older version saved: one record with the buffer in it
     await B.remove(); B.dropCache();
     rows.set('active', {name: 'old.bin', bytes: buf.byteLength, entries: 60000, buffer: buf});
     eq('a book saved by an older version still answers', await all(), want);
-    eq('...and Settings names it, which stores it in the form of today', [await B.info(), rows.get('active') instanceof Blob], [{name: 'old.bin', bytes: buf.byteLength, entries: 60000}, true]);
+    eq('...and Settings names it, which stores it in the form of today', [await B.info(), rows.get('active').blob instanceof Blob, 'buffer' in rows.get('active')], [{name: 'old.bin', bytes: buf.byteLength, entries: 60000}, true, false]);
     // the stored file is gone under the handle: that lookup fails, the next one opens the book again
     B.dropCache();
     const slice = Blob.prototype.slice; let broken = 1;
@@ -319,7 +325,8 @@ const {python} = require('../python');
     Blob.prototype.slice = slice;
     eq('a slice that cannot be read costs one lookup', [lost, await B.probe(fens[3])], ['NotReadableError', want[3]]);
     await B.remove(); B.dropCache();
-    eq('...and with the book removed there is none', [await B.info(), await B.probe(start)], [null, null]);
+    await B.forOlderVersion();
+    eq('...and with the book removed there is none, for a Roll Back either', [await B.info(), await B.probe(start), rows.size], [null, null, 0]);
 })().catch(e => { fails++; console.log('FAIL the book by slices threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 MAIA-1: Maia-1 / Leela read the castling slot only for a king's castling, not a rook's Re1-c1 ----
 {
@@ -654,7 +661,7 @@ const {python} = require('../python');
     const meta = await B.save('b.bin', book(1n, 2n));
     const info = await B.info();
     ok('G5: save returns the metadata and info reads it back without the buffer',
-       JSON.stringify(meta) === '{"name":"b.bin","bytes":32,"entries":2}' && JSON.stringify(info) === JSON.stringify(meta) && mem.get('active').size === 32, [meta, info]);
+       JSON.stringify(meta) === '{"name":"b.bin","bytes":32,"entries":2}' && JSON.stringify(info) === JSON.stringify(meta) && mem.get('active').blob.size === 32, [meta, info]);
     await B.remove();
     ok('G5: after remove there is no book', (await B.info()) === null);
     await B.keepPlayerBook({key: 'k', at: 1, book: {p: {e2e4: 2}}, used: 1});

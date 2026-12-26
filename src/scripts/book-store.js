@@ -3,11 +3,10 @@
 // slices of it and parses nothing. The panel asks the worker per position.
 // Requires idb-kv.js, /lib/polyglot-random.js and /src/options/util/polyglot.js first.
 (function () {
-    // One book: loading another replaces it. Its bytes are a Blob, which stays on disk: a book can hold 200 MB, and
-    // the worker kept all of it in memory. Its name and size stand apart, so Settings shows them without the bytes.
-    // A book saved by an older version is one record under KEY, {name, bytes, entries, buffer}:
-    // probe() reads that too, and info() rewrites it.
-    const KEY = 'active', META = 'meta';
+    // One book, {name, bytes, entries, blob}: loading another replaces it. A Blob stays on disk: a book can hold
+    // 200 MB, and the worker kept all of it in memory. Versions up to 3.1.353 have `buffer`, the bytes themselves, in
+    // its place: probe() reads that too, info() rewrites it, and forOlderVersion() is the way back.
+    const KEY = 'active';
     const PLAYER = 'player';    // the last Player Book the worker built, {key, at, book, used}
     const idb = idbStore('mephisto-books', 'books');
 
@@ -37,26 +36,33 @@
             throw err;
         }
         const meta = {name, bytes: buffer.byteLength, entries: buffer.byteLength / 16};
-        await idb('readwrite', s => { s.put(new Blob([buffer]), KEY); return s.put(meta, META); });
+        await idb('readwrite', s => s.put({...meta, blob: new Blob([buffer])}, KEY));
         return meta;
     }
 
     async function info() {
-        const meta = await idb('readonly', s => s.get(META));
-        if (meta) return meta;
-        const old = await idb('readonly', s => s.get(KEY));
-        if (!old) return null;
-        const {name, bytes, entries, buffer} = old;
-        return save(name, buffer).catch(() => ({name, bytes, entries}));   // rewritten in today's form, once
+        const rec = await idb('readonly', s => s.get(KEY));
+        if (!rec) return null;
+        const {name, bytes, entries, buffer} = rec;
+        if (buffer) await save(name, buffer).catch(() => {});   // rewritten in today's form, once
+        return {name, bytes, entries};
     }
 
-    function remove() { return idb('readwrite', s => { s.delete(KEY); return s.delete(META); }); }
+    // Before a Roll Back: a version up to 3.1.353 would name the book in Settings and never play from it.
+    async function forOlderVersion() {
+        const {blob, ...meta} = await idb('readonly', s => s.get(KEY)) || {};
+        if (!blob) return;
+        const buffer = await blob.arrayBuffer();
+        await idb('readwrite', s => s.put({...meta, buffer}, KEY));
+    }
+
+    function remove() { return idb('readwrite', s => s.delete(KEY)); }
 
     // The Blob is a handle on the stored bytes, kept for the worker's lifetime. After a FAILED read it is not: the
     // per-move asks keep the worker alive, so one transient error would end book play for the session.
     let cached;         // Promise<Blob|null>
     async function probe(fen) {
-        const mine = cached ||= idb('readonly', s => s.get(KEY)).then(rec => rec?.buffer ? new Blob([rec.buffer]) : rec || null);
+        const mine = cached ||= idb('readonly', s => s.get(KEY)).then(rec => rec ? rec.blob || new Blob([rec.buffer]) : null);
         try {
             const book = await mine;
             return book && self.MephistoPolyglot.bufferLookup(await windowFor(book, self.MephistoPolyglot.polyglotKey(fen)), fen);
@@ -83,5 +89,5 @@
     function playerBook() { return idb('readonly', s => s.get(PLAYER)); }
     function keepPlayerBook(rec) { return idb('readwrite', s => s.put(rec, PLAYER)); }
 
-    self.MephistoBooks = {playerBook, keepPlayerBook, save, info, remove, probe, dropCache, validate};
+    self.MephistoBooks = {playerBook, keepPlayerBook, save, info, forOlderVersion, remove, probe, dropCache, validate};
 })();

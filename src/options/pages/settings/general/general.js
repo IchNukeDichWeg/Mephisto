@@ -1590,6 +1590,7 @@ class GeneralSettings extends SettingsPage {
 
         rollbackBtn?.addEventListener('click', () => act(async () => {
             const res = await MephistoUpdater.rollback(say);
+            await self.MephistoBooks.forOlderVersion().catch(e => console.warn('Mephisto updater: the opening book has to be loaded again:', e));
             // or the panel would never offer the release rolled back from again
             await noteDone({mephisto_installed_version: res.version});
             say((res.removed
