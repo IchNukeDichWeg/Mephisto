@@ -3069,6 +3069,28 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
        fresh.cached === true && fresh.asked === 0, fresh);
 })().catch(e => { fails++; console.log('FAIL BACKGROUND1-RARE-5 checks threw: ' + (e && e.stack || e)); });
 
+// ==== a failed update check backs off, and keeps the release an earlier check found ====
+(async () => {
+    const bg = workerSource();
+    const run = async (respond, force) => {
+        const store = {mephisto_update_check: {at: Date.now() - 13 * 3600e3, result: {latest: '9.9.9', url: 'u'}}};
+        const c = vm.createContext({AbortSignal, Date, String, Array, parseInt, UPDATE_REPO: 'o/r', UPDATE_TTL_MS: 12 * 3600e3, asked: 0,
+            chrome: {runtime: {getManifest: () => ({version: '3.1.330'})}, storage: {local: {get: async () => store, set: async (o) => { Object.assign(store, o); }}}}});
+        c.fetch = async (u) => { c.asked++; return respond(u); };
+        vm.runInContext(source('src/scripts/updater.js') + '\n' + decls(bg, ['isNewer', 'VERSION_TAG', 'updateCheck']), c);
+        const now = await c.updateCheck(force), next = await c.updateCheck();
+        return [now.latest, now.newer, next.latest, next.newer, next.cached, c.asked].join();
+    };
+    const fails3 = [() => { throw new TypeError('Failed to fetch'); }, async () => ({ok: false, status: 403}),
+        async (u) => u.endsWith('/latest') ? {ok: true, json: async () => ({tag_name: 'engines-v2'})} : {ok: false, status: 500}];
+    const got = [];
+    for (const f of fails3) got.push(await run(f, false));
+    ok('UPDATE-KEEP: offline, a refused request and a failed release list keep the update found before, and are not asked again at once',
+       got[0] === '9.9.9,true,9.9.9,true,true,1' && got[1] === got[0] && got[2] === '9.9.9,true,9.9.9,true,true,2', got);
+    const button = await run(fails3[0], true);
+    ok('UPDATE-KEEP: ...while the Updates page button is told that the check failed', button === ',false,9.9.9,true,true,1', button);
+})().catch(e => { fails++; console.log('FAIL UPDATE-KEEP checks threw: ' + (e && e.stack || e)); });
+
 // ==== BACKGROUND1-RARE-4: the lichess cooldown survives a worker restart ====
 (async () => {
     const bg = workerSource();

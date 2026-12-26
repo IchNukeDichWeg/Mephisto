@@ -759,7 +759,7 @@ async function updateCheck(force = false) {   // force: the Updates page's butto
   if (!force && cached && age >= 0 && age < UPDATE_TTL_MS) {
     return {...cached.result, current, newer: isNewer(cached.result.latest, current), cached: true};
   }
-  let result = {latest: null};
+  let result = null;
   try {
     const signal = AbortSignal.timeout(5000);   // one deadline for both requests
     const gh = (path) => fetch(`https://api.github.com/repos/${UPDATE_REPO}/releases${path}`, {
@@ -789,9 +789,13 @@ async function updateCheck(force = false) {   // force: the Updates page's butto
                 size: asset?.size || 0, name: json.name || '',
                 headline: (stop > 0 ? plain.slice(0, stop + 1) : plain).slice(0, 200)};
     }
-  } catch { /* latest:null is cached too, so a broken check backs off for the full TTL */ }
-  await chrome.storage.local.set({mephisto_update_check: {at: Date.now(), result}});
-  return {...result, current, newer: isNewer(result.latest, current), cached: false};
+  } catch { /* offline, or no JSON: a failed check, as below */ }
+  // A failed check backs off for the full TTL too, but it does not forget the release an earlier one
+  // found. Only the page's button (`force`) is told that there was no answer.
+  const known = result || cached?.result || {latest: null};
+  await chrome.storage.local.set({mephisto_update_check: {at: Date.now(), result: known}});
+  const answer = force ? result || {latest: null} : known;
+  return {...answer, current, newer: isNewer(answer.latest, current), cached: false};
 }
 
 // ONE lichess budget for every lookup: a 429/503 parks them all until the cooldown (Retry-After when
