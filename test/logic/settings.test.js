@@ -750,6 +750,29 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     ok('X1-3: NativeEngine.dispose rejects the analyse it was waiting on ("engine disposed"), instead of leaving it pending forever',
        got === 'rejected: engine disposed', got);
 })().catch(e => { fails++; console.log('FAIL X1-3 check threw: ' + (e && e.stack || e)); });
+// ---- a native request takes its time limit with it, however it ends ----
+(async () => {
+    const running = new Set();
+    let frame, gone;
+    const port = {onMessage: {addListener(f) { frame = f; }}, onDisconnect: {addListener(f) { gone = f; }}, postMessage() {}, disconnect() {}};
+    const c = {console, self: {MephistoReviewCore: {MATE_CP: 100000}}, chrome: {runtime: {connect: () => port}},
+               setTimeout: () => { const t = {}; running.add(t); return t; }, clearTimeout: (t) => running.delete(t), setInterval, clearInterval, Promise};
+    vm.createContext(c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8'), c);
+    const left = {};
+    for (const [how, end] of [['answered', () => frame({id: 2, lines: []})], ['refused', () => frame({id: 2, error: 'no'})],
+        ['host gone', () => frame({fatal: 'gone'})], ['disconnected', () => gone()], ['disposed', (e) => e.dispose()]]) {
+        const e = new c.self.MephistoEngines.NativeEngine('sf-native', {multipv: 1, threads: 1, hash: 16, limitKind: 'depth', limitValue: 20});
+        const started = e.start(); frame({id: 1, ok: true}); await started;
+        const run = e.analyse('8/8/8/8/8/8/8/K6k w - - 0 1', 'w').catch(() => {});
+        const during = running.size;
+        end(e); await run;
+        left[how] = [during, running.size];
+        running.clear();
+    }
+    ok('a native request leaves no timer behind: answered, refused, host gone, disconnected, disposed',
+       Object.values(left).every(([during, after]) => during === 1 && after === 0), left);
+})().catch(e => { fails++; console.log('FAIL native timer check threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.347 GAP-14: a WASM Stockfish on an options page is switched to Chess960 for a Chess960 game, and only then ----
 (async () => {
     const sentTo = async (name, variant) => {

@@ -461,8 +461,7 @@ class NativeEngine {
         this.port = chrome.runtime.connect({name: this.name});
         this.port.onMessage.addListener((frame) => {
             if (frame && frame.fatal) {
-                for (const {reject} of this.pending.values()) reject(new Error(frame.fatal));
-                this.pending.clear();
+                this.failAll(new Error(frame.fatal));
                 // THE HOST PROCESS IS GONE, the port is not: the relay launches a fresh, unconfigured
                 // host on our next message, so request() sends the configure again first.
                 if (this.configured) this.reconfigure = true;
@@ -472,7 +471,7 @@ class NativeEngine {
             const p = this.pending.get(frame.id);
             if (!p) return;
             if (frame.info) { p.onInfo?.(frame.info); return; }   // a streamed depth update, not the answer
-            this.pending.delete(frame.id);
+            this.settle(frame.id);
             if (frame.error) p.reject(new Error(frame.error));
             else p.resolve(frame);
         });
@@ -480,8 +479,7 @@ class NativeEngine {
             // the setup step for this OS: Windows has no installer script
             const err = new Error('the native host disconnected -- '
                 + (self.MephistoI18n?.nativeSetup?.() || 'run the native-host installer once (see the README)'));
-            for (const {reject} of this.pending.values()) reject(err);
-            this.pending.clear();
+            this.failAll(err);
             this.port = null;
         });
         // A NEUTRAL ENGINE, said out loud: the host keeps its last configure and Rodent IV boots with
@@ -516,16 +514,25 @@ class NativeEngine {
         return new Promise((resolve, reject) => {
             if (!this.port) return reject(new Error('the native host is not connected'));
             const id = ++this.seq;
-            this.pending.set(id, {resolve, reject, onInfo: extra.onInfo});
             // the host has no cancel: a request it never answers must not hold the whole run
-            setTimeout(() => {
-                if (!this.pending.has(id)) return;
-                this.pending.delete(id);
+            const timer = setTimeout(() => {
+                this.settle(id);
                 reject(new Error('the native host did not answer this position'));
             }, extra.timeoutMs || (this.opts.limitKind === 'depth' ? NATIVE_DEPTH_CAP_MS + 30000
                 : Math.max(30000, (this.opts.limitValue || 300) * 20)));
-            try { this.port.postMessage({id, cmd, ...data}); } catch (e) { this.pending.delete(id); reject(e); }
+            this.pending.set(id, {resolve, reject, onInfo: extra.onInfo, timer});
+            try { this.port.postMessage({id, cmd, ...data}); } catch (e) { this.settle(id); reject(e); }
         });
+    }
+
+    // The timer goes with its request: left running it kept the answer in memory for up to an hour.
+    settle(id) {
+        clearTimeout(this.pending.get(id)?.timer);
+        this.pending.delete(id);
+    }
+
+    failAll(err) {
+        for (const [id, {reject}] of [...this.pending]) { this.settle(id); reject(err); }
     }
 
     // The host's line shape -> the page's. cp is already white-relative (python-chess `.white()`),
@@ -643,10 +650,8 @@ class NativeEngine {
     dispose() {
         try { this.port?.disconnect(); } catch (e) { /* already gone */ }
         this.port = null;
-        // Reject: a port closed from THIS end never fires our onDisconnect, and the backstop timer
-        // returns early once the id has left `pending`, so a cleared map alone hangs every analyse.
-        for (const {reject} of this.pending.values()) { try { reject(new Error('engine disposed')); } catch (e) { /* */ } }
-        this.pending.clear();
+        // a port closed from THIS end never fires our onDisconnect
+        this.failAll(new Error('engine disposed'));
     }
 }
 

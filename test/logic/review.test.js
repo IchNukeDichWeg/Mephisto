@@ -3868,7 +3868,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
        l1.cp === Core.MATE_CP - 3 && l2.cp === -(Core.MATE_CP - 2) && l2.depth === 0 && l3.cp === 25 && l3.wdl.join() === '700,200,100'
        && l4.cp === 0 && l4.wdl === null && l4.mate === null && N.toLine({wdl: [1, 2, 3]}, 'w').wdl.join() === '1,2,3');
     // the request of one position: a dropped depth sends every position to the ten-minute cap
-    c.setTimeout = () => 0;   // the request's backstop, not wanted here
+    c.setTimeout = () => 0; c.clearTimeout = () => {};   // the request's backstop, not wanted here
     const wire = (opts) => {
         const e = new E.NativeEngine('sf-native', opts), sent = [];
         e.port = {postMessage: (m) => sent.push(m), disconnect() {}};
