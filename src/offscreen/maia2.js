@@ -90,12 +90,16 @@ export function openingPly(fen) {
     return counted >= Math.ceil(changed / 2) ? counted : changed;
 }
 
+// A game leaves the opening for good after a few moves, so Maia-3 (92 MB) is let go this long after the last
+// question it answered; a new game loads it again from disk.
+const OPENING_IDLE_MS = 180000;
+
 export async function createMaia2Engine(listen, selfElo, oppoElo) {
     const note = (msg) => listen(`info string ${msg}`);
     await loadVocabulary(note);
     const net = await useNet('/lib/engine/maia2', 'maia2-rapid.onnx', note);
 
-    let opening = null;   // Maia-3's net, loaded the first time an opening position is asked about
+    let opening = null, idle;   // Maia-3's net, loaded the first time an opening position is asked about
     async function openingNet() {
         if (opening) return opening;
         // a failed load is not kept, so the next question tries again
@@ -107,15 +111,22 @@ export async function createMaia2Engine(listen, selfElo, oppoElo) {
         return opening;
     }
 
+    function dropOpening() {
+        clearTimeout(idle);
+        opening?.then(maia3 => maia3.release()).catch(() => {});
+        opening = null;
+    }
+
     return onePassEngine({
         name: 'maia2', listen, elos: [selfElo, oppoElo],
-        release() {
-            net.release();
-            opening?.then(maia3 => maia3.release()).catch(() => {});
-        },
+        release() { net.release(); dropOpening(); },
         async predict(position) {
             const {board, legal, black, selfElo, oppoElo} = position;
-            if (openingPly(board.fen()) < MAIA2_FIRST_PLY) return (await openingNet()).predict(position);
+            if (openingPly(board.fen()) < MAIA2_FIRST_PLY) {
+                clearTimeout(idle);
+                try { return await (await openingNet()).predict(position); }
+                finally { idle = setTimeout(dropOpening, OPENING_IDLE_MS); }
+            }
             const seen = (uci) => (black ? mirrorUci(uci) : uci);
             const view = black ? new self.Chess('chess', mirrorFen(board.fen())) : board;
             const boards = new ort.Tensor('float32', boardTensor(view), [1, MOVE_PLANES, 8, 8]);

@@ -4083,7 +4083,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
     const m2 = offscreenSource('maia2.js')
         .replace("__imp('/src/offscreen/maia3.js')", 'load3()');
     let now = 0;
-    const c = chessWorld({console: {log() {}, warn() {}}, Date: {now: () => now}, TextDecoder, Uint8Array, BigInt64Array, Float64Array, BigInt, Math, Promise});
+    const c = chessWorld({console: {log() {}, warn() {}}, Date: {now: () => now}, setTimeout() {}, clearTimeout() {}, TextDecoder, Uint8Array, BigInt64Array, Float64Array, BigInt, Math, Promise});
     vm.runInContext(`var pending_stops = 0, stop_charged_at = 0, search_active = false, last_info_at = 0, one_pass_owed = 0, passed = [];
         const STOP_FLUSH_MS = 1500; function is_remote() { return false; } function is_one_pass() { return true; }
         function note_unsupported_variant() {} function download_progress_text() { return null; } function update_best_move() {}

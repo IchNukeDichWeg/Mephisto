@@ -311,7 +311,9 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
     for (let a = 0; a < 64; a++) for (let b = 0; b < 64; b++) all.push(files[a % 8] + (a / 8 + 1 | 0) + files[b % 8] + (b / 8 + 1 | 0));
     const table = fs.readFileSync(ROOT + '/lib/engine/maia/lc0_policy_index.json', 'utf8');
     const live = [], runs = [], fetched = []; let running = 0, most = 0, offline = false;
-    const c = chessWorld({console: {log() {}}, setTimeout, TextDecoder, performance,
+    const idle = [];   // the long timers, run by hand
+    const c = chessWorld({console: {log() {}}, TextDecoder, performance, clearTimeout(t) { idle.splice(0, idle.length, ...idle.filter(x => x !== t)); },
+        setTimeout(f) { idle.push(f); return f; },
         fetchModel: async (dir, file, note) => {
             await null;
             if (file === 'lc0_policy_index.json') return new TextEncoder().encode(table);
@@ -372,8 +374,13 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
     const settled = () => new Promise(r => setTimeout(r, 5));
     a.end(); a.end(); b.end(); await settled();
     eq('SESSIONS: a client that ends leaves the net to the others', live, [N3, N2, 'maia-1500.onnx']);
+    for (const f of idle.splice(0)) f();
+    await settled();
+    eq('SESSIONS: Maia-2 lets the opening net go some time after the last opening question', live, [N2, 'maia-1500.onnx']);
+    await two.ask(START);
+    eq('SESSIONS: ...and a new game loads it again', live, [N2, 'maia-1500.onnx', N3]);
     two.end(); await settled();
-    eq('SESSIONS: ...the last one frees it, Maia-2 its opening net too', live, ['maia-1500.onnx']);
+    eq('SESSIONS: ...the last client frees a net, Maia-2 its opening net too', [live, idle.length], [['maia-1500.onnx'], 0]);
     const maia2 = await build(l => m2.createMaia2Engine(l, 1500, 1500));
     offline = true;
     const failed = await maia2.ask(START);
@@ -513,7 +520,7 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
     const m2 = offscreenSource('maia2.js');
     const files = 'abcdefgh', all = [];
     for (let a = 0; a < 64; a++) for (let b = 0; b < 64; b++) all.push(files[a % 8] + (a / 8 + 1 | 0) + files[b % 8] + (b / 8 + 1 | 0));
-    const c = vm.createContext({console: {log() {}}, setTimeout, Promise, TextDecoder, Float32Array, Float64Array, BigInt64Array, BigInt,
+    const c = vm.createContext({console: {log() {}}, setTimeout() {}, clearTimeout() {}, Promise, TextDecoder, Float32Array, Float64Array, BigInt64Array, BigInt,
         fetchModel: async (dir, file) => new TextEncoder().encode(file.endsWith('.json') ? JSON.stringify({moves: all, elo_dict: {}}) : 'x'),
         readyEnv: async () => {},
         ort: {Tensor: function () {}, InferenceSession: {create: async () => ({run: async () => ({logits_maia: {data: new Float32Array(all.length)}, logits_value: {data: [0]}})})}},
@@ -1704,7 +1711,7 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
         return f.boards ? {logits_maia: {data: new Float32Array(all.length)}, logits_value: {data: [(s - o) / 20]}}
                         : {move_logits: {data: new Float32Array(4352)}, value_logits: {data: [0, 0, (s - o) / 100]}};
     }})}};
-    const base = {console: {log() {}}, setTimeout, Promise, TextDecoder, TextEncoder, Float32Array, Float64Array, BigInt64Array, BigInt, performance, ort, readyEnv: async () => {},
+    const base = {console: {log() {}}, setTimeout() {}, clearTimeout() {}, Promise, TextDecoder, TextEncoder, Float32Array, Float64Array, BigInt64Array, BigInt, performance, ort, readyEnv: async () => {},
         fetchModel: async (dir, file) => new TextEncoder().encode(file.endsWith('.json') ? JSON.stringify({moves: all, elo_dict: {}}) : 'x')};
     const c3 = chessWorld({...base});
     vm.runInContext(offscreenSource('maia3.js'), c3);
