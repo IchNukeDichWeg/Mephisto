@@ -3704,17 +3704,18 @@ function fourPCEnPassant(board, prev, carry) {
 
 // Teams or free-for-all decides the rules Tetrarch searches under (promotion rank; FFA since
 // Tetrarch v8). Everything considered is logged, so a misread mode is pinned from one game.
-let fourPCModeCache = null;   // {path, override, mode}
+let fourPCModeCache = null;   // {path, override, mode, chip}
 function fourPCMode() {
     // the user's override (panel: Mode) wins outright: a guess here is a wrong search
     const override = config && config.fourpc_mode;
     if (override === 'teams' || override === 'ffa') return override;
-    // computed once per game (innerText forces a layout, and this runs per scrape); the override is
-    // in the key, so switching back to Auto re-detects
+    // computed once per game (innerText forces a layout, and this runs per scrape), and once more when the
+    // mode chip shows up after that; the override is in the key, so switching back to Auto re-detects
+    const chip = !!document.querySelector('.game-details-type')?.textContent;
     if (fourPCModeCache && fourPCModeCache.path === location.pathname
-        && fourPCModeCache.override === override) return fourPCModeCache.mode;
+        && fourPCModeCache.override === override && (fourPCModeCache.chip || !chip)) return fourPCModeCache.mode;
     const mode = fourPCModeDetect();
-    fourPCModeCache = {path: location.pathname, override, mode};
+    fourPCModeCache = {path: location.pathname, override, mode, chip};
     return mode;
 }
 
