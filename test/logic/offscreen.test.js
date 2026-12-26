@@ -688,20 +688,6 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
     ok('...a failed download fails both waiters', r1.every(r => r.status === 'rejected' && /MPH-N01/.test(String(r.reason))), r1.map(r => r.status));
     const r2 = await fetchModel('/lib/engine/maia3', 'gone.onnx').then(() => 'ok', e => String(e));
     ok('...and is not remembered: the next call downloads again', !/MPH-N01/.test(r2) && requested.filter(u => u.startsWith('https:') && u.endsWith('/gone.onnx')).length === 2, r2);
-
-    // vision.js ready(): two first reads at once build one bbox and one position session
-    const vsrc = fs.readFileSync(ROOT + '/src/offscreen/vision.js', 'utf8').replace(/^import .*$/gm, '').replace(/^export /gm, '');
-    let creates = 0, failOnce = true;
-    const vctx = vm.createContext({console: {log() {}}, readyEnv: async () => {},
-        fetchModel: async (dir, file) => { await new Promise(r => setTimeout(r, 20)); if (file === 'position.onnx' && failOnce) { failOnce = false; throw new Error('MPH-N01: offline'); } return new ArrayBuffer(4); },
-        ort: {InferenceSession: {create: async () => ({n: ++creates})}}});
-    vm.runInContext(vsrc, vctx);
-    const ready = vm.runInContext('ready', vctx);
-    const first = await Promise.allSettled([ready(), ready()]);
-    ok('...a first screen read that fails is reported to both overlapping reads', first.every(r => r.status === 'rejected'), first.map(r => r.status));
-    await Promise.all([ready(), ready()]);
-    ok('...two overlapping reads build one recogniser pair, and a failure is retried without rebuilding what loaded',
-       creates === 2 && vm.runInContext('bboxSession.n === 1 && posSession.n === 2', vctx), creates);
 })().catch(e => { fails++; console.log('FAIL ENGINEB-4 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 CONTEXT-1, superseded by SIMP-VISION: the screen reader runs on a fixed two threads ----
 // Screen Reader Cores is gone, so the offscreen document no longer asks the worker for it.
@@ -727,27 +713,38 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
     ok('SIMP-VISION: the worker has no visionThreads handler; the settings row, its registration and both strings are gone',
        !/visionThreads|vision_threads/.test(bg + gh + gj) && locs.length === 14 && locs.every(l => !('set.vision_threads' in l) && !('set.tip.vision_threads' in l)));
 })().catch(e => { fails++; console.log('FAIL SIMP-VISION checks threw: ' + (e && e.stack || e)); });
-// ---- L9 (audit 3.1.330 follow-up): two reads waiting on the first vision-model download both hear its progress ----
+// ==== THE BOARD READER LOADS EACH MODEL AT ITS FIRST USE, ONCE ====
 (async () => {
-    const vsrc = fs.readFileSync(ROOT + '/src/offscreen/vision.js', 'utf8').replace(/^import .*$/gm, '').replace(/^export /gm, '');
-    const vctx = vm.createContext({console: {log() {}}, performance: {now: () => 0}, readyEnv: async () => {},
-        fetch: async () => { throw new Error('stop after the load'); },
-        fetchModel: async (dir, file, note) => { for (const pct of [10, 60]) { await new Promise(r => setTimeout(r, 15)); note(`mephisto-download ${file} ${pct} 100`); } return new ArrayBuffer(4); },
-        ort: {InferenceSession: {create: async () => ({})}}});
-    vm.runInContext(vsrc, vctx);
-    const recognize = vm.runInContext('recognize', vctx);
+    const got = [], created = []; let offline = false;
+    const c = vm.createContext({console: {log() {}}, performance: {now: () => 0},
+        fetch: async () => ({blob: async () => ({})}), createImageBitmap: async () => ({width: 512, height: 512, close() {}}),
+        fetchModel: async (dir, file, note) => {
+            got.push(file);
+            for (const pct of [10, 60]) { await new Promise(r => setTimeout(r, 5)); note(`mephisto-download ${file} ${pct} 100`); }
+            if (offline) throw new Error('MPH-N01: offline');
+            return new TextEncoder().encode(file);
+        },
+        ort: {Tensor: function () {}, InferenceSession: {create: async (bytes) => {
+            const file = new TextDecoder().decode(bytes);
+            created.push(file);
+            return {inputNames: ['x'], outputNames: ['y'], run: async () => ({y: {data: file === 'bbox.onnx' ? new Float32Array(512 * 512).fill(1) : new Float32Array(64 * 13)}})};
+        }}}});
+    vm.runInContext(offscreenSource('vision.js'), c);
+    c.draw = () => ({getContext: () => ({getImageData: () => ({data: [1]})})});
+    c.toTensor = () => ({});
+    let frame = 0;
+    const read = (options, note) => c.recognize({dataUri: 'data:,' + 'f'.repeat(++frame), fresh: true, ...options}, note).then(r => typeof r.placement, String);
+    const box = {x: 0, y: 0, w: 512, h: 512};
+    eq('VISION MODELS: a read with its box given loads the position model only', [await read({crop: box}), got.splice(0)], ['string', ['position.onnx']]);
+    offline = true;
     const a = [], b = [], later = [];
-    const pa = recognize({dataUri: 'data:,', clientId: '1'}, (m) => a.push(m));
-    await new Promise(r => setTimeout(r, 5));
-    const pb = recognize({dataUri: 'data:,', clientId: '2'}, (m) => b.push(m));
-    await Promise.allSettled([pa, pb]);
-    ok('L9: the read that started the download still hears it after a second tab starts reading',
-       a.filter(m => /bbox\.onnx/.test(m)).length === 2 && a.some(m => /position\.onnx/.test(m)), a);
-    ok('...and the second read hears the rest of it too', b.some(m => /position\.onnx 60/.test(m)), b);
-    await Promise.allSettled([recognize({dataUri: 'data:,', clientId: '3'}, (m) => later.push(m))]);
-    ok('...a read after the load hears nothing, and no listener is kept once its read has its models',
-       later.length === 0 && vm.runInContext('typeof readNotes === "undefined" || readNotes.size === 0', vctx), later);
-})().catch(e => { fails++; console.log('FAIL L9 checks threw: ' + (e && e.stack || e)); });
+    eq('VISION MODELS: a first press that cannot load the finder says so, to both overlapping reads',
+       await Promise.all([read({}, m => a.push(m)), read({}, m => b.push(m))]), Array(2).fill('Error: MPH-N01: offline'));
+    eq('VISION MODELS: ...on one download, which both hear', [got.splice(0), a, b], [['bbox.onnx'], ...Array(2).fill([10, 60].map(p => `mephisto-download bbox.onnx ${p} 100`))]);
+    offline = false;
+    eq('VISION MODELS: ...the next press downloads it again, and only it', [await read({}), got.splice(0)], ['string', ['bbox.onnx']]);
+    eq('VISION MODELS: ...and later reads load nothing and hear nothing', [await read({}, m => later.push(m)), got, later, created], ['string', [], [], ['position.onnx', 'bbox.onnx']]);
+})().catch(e => { fails++; console.log('FAIL VISION MODELS checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 OFFSCREEN-1: a dispose for a client with no engine, or a queued line, re-arms the idle close ----
 (async () => {
     // The whole offscreen host on a simulated clock, one fresh document per case.
@@ -889,7 +886,7 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
 })().catch(e => { fails++; console.log('FAIL OFFSCREEN-3 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 VISION-2: a Read Position press re-detects the board instead of reusing the tab's cached box ----
 (async () => {
-    const vsrc = fs.readFileSync(ROOT + '/src/offscreen/vision.js', 'utf8').replace(/^import .*$/gm, '').replace(/^export /gm, '');
+    const vsrc = offscreenSource('vision.js');
     // the board sits one square further right on every frame; detectBoard finds it, a box read decodes
     // whatever is under the box (a legal, king-bearing placement either way, so staleRead never fires)
     let boardX = 400, detects = 0;
@@ -897,7 +894,7 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
     const vctx = vm.createContext({console: {log() {}}, performance: {now: () => 0},
         fetch: async () => ({blob: async () => ({})}), createImageBitmap: async () => ({width: 1600, height: 1000})});
     vm.runInContext(vsrc, vctx);
-    Object.assign(vctx, {ready: async () => {}, cornerLabelVerdict: () => null,
+    Object.assign(vctx, {cornerLabelVerdict: () => null,
         detectBoard: async () => { detects++; return {x: boardX, y: 100, w: 640, h: 640}; },
         readBoard: async (bm, box) => ({placement: box.x === boardX ? RIGHT : SHIFTED, low: [], unresolved: [], lowCount: 0, upsideDown: false})});
     const recognize = vm.runInContext('recognize', vctx);
@@ -1334,7 +1331,7 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
 })().catch(e => { fails++; console.log('FAIL OFFSCREEN-1 (3.1.335) checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.335 VISION-1: the corner-label verdict only runs on a detected box, never on a drag-select crop ----
 (async () => {
-    const vsrc = fs.readFileSync(ROOT + '/src/offscreen/vision.js', 'utf8').replace(/^import .*$/gm, '').replace(/^export /gm, '');
+    const vsrc = offscreenSource('vision.js');
     const START = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR';
     let labelCalls = 0;
     const vctx = vm.createContext({console: {log() {}}, performance: {now: () => 0},
@@ -1342,8 +1339,7 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
     vm.runInContext(vsrc, vctx);
     // the corners of the box hold a two-hole glyph (a rating's '8' under a loose drag): the label
     // check says 'black'; the pieces read plainly White-at-the-bottom
-    Object.assign(vctx, {ready: async () => {},
-        cornerLabelVerdict: () => { labelCalls++; return 'black'; },
+    Object.assign(vctx, {cornerLabelVerdict: () => { labelCalls++; return 'black'; },
         detectBoard: async () => ({x: 400, y: 100, w: 640, h: 640}),
         readBoard: async () => ({placement: START, low: [], unresolved: [], lowCount: 0, upsideDown: false})});
     const recognize = vm.runInContext('recognize', vctx);
@@ -1369,7 +1365,7 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
 })().catch(e => { fails++; console.log('FAIL VISION-1 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.337 VISION-1: a repaired square that is already in the unsure top 3 keeps its `repaired` tag ----
 (async () => {
-    const vsrc = fs.readFileSync(ROOT + '/src/offscreen/vision.js', 'utf8').replace(/^import .*$/gm, '').replace(/^export /gm, '');
+    const vsrc = offscreenSource('vision.js');
     const vctx = vm.createContext({console: {log() {}}, performance: {now: () => 0}});
     vm.runInContext(vsrc, vctx);
     const SYMS = ['P', 'N', 'B', 'R', 'Q', 'K', 'p', 'n', 'b', 'r', 'q', 'k'];
@@ -1399,7 +1395,7 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
     const logits = makeLogits('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR', {e8: ['K', 'k', 0.55, 0.40]});
     Object.assign(vctx, {draw: () => ({}), cropHash: () => 'h1', toTensor: () => ({})});
     vctx.__logits = logits;
-    vm.runInContext("posSession = {inputNames: ['x'], outputNames: ['y'], run: async () => ({y: {data: __logits}})}; lastRead = null; lastCropHash = null;", vctx);
+    vm.runInContext("useNet = async () => ({inputNames: ['x'], outputNames: ['y'], run: async () => ({y: {data: __logits}})}); lastRead = null;", vctx);
     const readBoard = vm.runInContext('readBoard', vctx);
     const res = await readBoard({width: 256, height: 256}, {x: 0, y: 0, w: 256, h: 256});
     const e8 = res.low.filter(sq => sq.square === 'e8');
@@ -1412,7 +1408,7 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
     const logits2 = makeLogits('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR',
         {e8: ['K', 'k', 0.55, 0.44], a2: ['P', 'p', 0.35, 0.1], b2: ['P', 'p', 0.35, 0.1], c2: ['P', 'p', 0.35, 0.1]});
     vctx.__logits = logits2;
-    vm.runInContext("lastRead = null; lastCropHash = null;", vctx);
+    vm.runInContext("lastRead = null;", vctx);
     vctx.cropHash = () => 'h2';
     const res2 = await readBoard({width: 256, height: 256}, {x: 0, y: 0, w: 256, h: 256});
     const e8b = res2.low.filter(sq => sq.square === 'e8');
@@ -1637,7 +1633,7 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
 }
 // ---- G6: vision.js, the pure board helpers ----
 {
-    const vsrc = fs.readFileSync(ROOT + '/src/offscreen/vision.js', 'utf8').replace(/^import .*$/gm, '').replace(/^export /gm, '');
+    const vsrc = offscreenSource('vision.js');
     const c = vm.createContext({console: {log() {}}, performance: {now: () => 0}});
     vm.runInContext(vsrc, c);
     const V = vm.runInContext(`({countHoles, orientationScore, looksUpsideDown, rotate180, placementOf, squareProbs, uriHash, boxKey,

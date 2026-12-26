@@ -1,7 +1,7 @@
 // Logic checks: Read Position and Follow Screen on Trap Door Chess (vision-trapdoor.js, vision.js, the panel's move
 // number). The pictures are made up here: chess.com's colours and sizes, measured 23.12.2026, no real screenshot.
 // Run alone with: node test/logic/trapdoor-screen.test.js
-const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, workerSource} = require('./harness');
+const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, workerSource, offscreenSource} = require('./harness');
 const {panelSource} = require('../panel-source');
 const bare = (f) => fs.readFileSync(ROOT + f, 'utf8').replace(/^import .*$/gm, '').replace(/^export /gm, '');
 
@@ -156,10 +156,10 @@ const reader = (() => {
         if (shot.ghost != null) { out.fill(0, shot.ghost * 13, shot.ghost * 13 + 13); out[shot.ghost * 13 + 9] = 9; }
         return {o: {data: out}};
     }}};
-    const c = vm.createContext({console: {log() {}, warn() {}}, performance: {now: () => 0}, OffscreenCanvas, readyEnv: async () => {}, fetch: async () => ({blob: async () => null}),
+    const c = vm.createContext({console: {log() {}, warn() {}}, performance: {now: () => 0}, OffscreenCanvas, fetch: async () => ({blob: async () => null}),
         createImageBitmap: async () => shot.img, fetchModel: async (d, f) => [f === 'bbox.onnx' ? 1 : 2],
         ort: {Tensor: class { constructor(t, data) { this.data = data; } }, InferenceSession: {create: async (b) => (b[0] === 1 ? model.bbox : model.position)}}});
-    vm.runInContext(bare('/src/offscreen/vision-trapdoor.js') + '\n' + bare('/src/offscreen/vision.js').replace('const median', 'const medianV'), c);
+    vm.runInContext(offscreenSource('vision.js'), c);
     let n = 0;
     return async (opts, {variant = 'trapdoor', crop, ghost} = {}) => {
         shot.ghost = ghost;

@@ -1,38 +1,18 @@
 // Screenshot -> FEN with the two board-recognition models (lib/engine/vision/README.md): bbox model
 // (512x512) -> board mask -> tightest box; crop to 256x256 -> position model -> [64,13] logits ->
 // argmax per square. A caller-supplied crop (drag-to-select or a follow tick) skips the detector.
-import { fetchModel } from '/src/offscreen/model-fetch.js';
+import { useNet } from '/src/offscreen/nets.js';
 import { fitBoard, lastMover, litSquares, menSides, movesLeft, sidesTurned } from '/src/offscreen/vision-trapdoor.js';
 import * as ort from '/lib/ort/ort.wasm.bundle.min.mjs';
-import '/src/offscreen/ort-env.js';
 
 const SYMS = ['P', 'N', 'B', 'R', 'Q', 'K', 'p', 'n', 'b', 'r', 'q', 'k']; // upstream src/games.py order
 const EMPTY = 12;      // the 13th channel is "empty"
 const BBOX_SIZE = 512; // what the detector was trained at
 const BOARD_SIZE = 256; // 8 tiles x 32px -- the position model asserts this exactly
 
-let bboxSession = null, posSession = null;
-
-// Download progress (~75 MB on first use) goes to every read waiting on the load, so two tabs both hear it.
-const readNotes = new Set();
-async function session(file) {
-    return ort.InferenceSession.create(
-        new Uint8Array(await fetchModel('/lib/engine/vision', file, (m) => {
-            console.log(`[vision] ${m}`);
-            for (const f of readNotes) { try { f(m); } catch (e) { /* one panel's fault */ } }
-        })));
-}
-
-// One promise for every caller, or an overlapping read builds a second pair (~75 MB left in the wasm
-// heap). Reset on failure, so the next read retries whatever did not load.
-let sessionsReady = null;
-function ready() {
-    sessionsReady ??= (async () => {
-        if (!bboxSession) bboxSession = await session('bbox.onnx');
-        if (!posSession) posSession = await session('position.onnx');
-    })().catch(e => { sessionsReady = null; throw e; });
-    return sessionsReady;
-}
+// Each model loads at its first use: a followed board has its box already and never needs the finder. Not
+// released, or the next read would load it again. `note` hears a first download (~75 MB for the two).
+const model = (file, note) => useNet('/lib/engine/vision', file, note);
 
 // plain RGB 0..1 in NCHW: upstream applies no ImageNet mean/std, and adding it degrades accuracy
 function toTensor(canvas) {
@@ -57,10 +37,11 @@ function draw(bitmap, w, h, sx, sy, sw, sh) {
 }
 
 // mask -> the tightest box containing the confident pixels, mapped back to source pixels
-async function detectBoard(bitmap) {
+async function detectBoard(bitmap, note) {
     const t = toTensor(draw(bitmap, BBOX_SIZE, BBOX_SIZE));
-    const out = await bboxSession.run({[bboxSession.inputNames[0]]: t});
-    const mask = out[bboxSession.outputNames[0]].data; // [1,1,512,512] raw logits
+    const net = await model('bbox.onnx', note);
+    const out = await net.run({[net.inputNames[0]]: t});
+    const mask = out[net.outputNames[0]].data; // [1,1,512,512] raw logits
     let x0 = BBOX_SIZE, y0 = BBOX_SIZE, x1 = -1, y1 = -1, hits = 0;
     for (let y = 0; y < BBOX_SIZE; y++) {
         for (let x = 0; x < BBOX_SIZE; x++) {
@@ -344,13 +325,14 @@ function placementOf(squares) {
 
 // `trap` (Trap Door Chess): the ring that has dropped is painted over as empty squares, the board the model knows, and
 // nothing it still sees there counts.
-async function readBoard(bitmap, box, trap = null) {
+async function readBoard(bitmap, box, trap, note) {
     const c = draw(bitmap, BOARD_SIZE, BOARD_SIZE, box.x, box.y, box.w, box.h);
     if (trap?.gone) paintRing(c, trap.colours);
     const key = `${cropHash(c)}:${trap ? 'trap' : ''}`;
     if (lastRead && key === lastCropKey) { readHits++; return {...lastRead, cached: true}; }
-    const out = await posSession.run({[posSession.inputNames[0]]: toTensor(c)});
-    const logits = out[posSession.outputNames[0]].data; // [1,64,13], rank 8 first, file a first
+    const net = await model('position.onnx', note);
+    const out = await net.run({[net.inputNames[0]]: toTensor(c)});
+    const logits = out[net.outputNames[0]].data; // [1,64,13], rank 8 first, file a first
     // the model's certainty and runner-up per square: a misread usually still yields a legal position,
     // and naming the unsure square (with a one-click alternative) turns a warning into a fix
     const sym = (k) => k === EMPTY ? '' : SYMS[k];
@@ -460,9 +442,7 @@ function uriHash(s) {
 // dataUri: the captured tab; crop (optional): a rect in image pixels. fresh: a Read Position press,
 // which never takes the cached box (a board moved one file over passes every legality check).
 // variant 'trapdoor': the answer also has trapdoor: {dropped, movesLeft, mover}, null when the board could not be measured.
-export async function recognize({dataUri, crop, clientId, fresh, variant}, onNote) {
-    if (onNote) readNotes.add(onNote);
-    try { await ready(); } finally { if (onNote) readNotes.delete(onNote); }
+export async function recognize({dataUri, crop, clientId, fresh, variant}, note) {
     const t0 = performance.now();
     const frame = !crop && `${uriHash(dataUri)}:${variant || ''}`;   // read as another variant, it is another answer
     if (frame && lastResult && frame === lastUriHash) {
@@ -472,17 +452,17 @@ export async function recognize({dataUri, crop, clientId, fresh, variant}, onNot
                                         totalMs: Math.round(performance.now() - t0)}};
     }
     const bitmap = await createImageBitmap(await (await fetch(dataUri)).blob());
-    try { return await readPicture(bitmap, {crop, clientId, fresh, variant, frame, t0}); }
+    try { return await readPicture(bitmap, {crop, clientId, fresh, variant, frame, t0, note}); }
     finally { bitmap.close?.(); }   // up to 24 MB, and Follow Screen decodes two a second
 }
 
-async function readPicture(bitmap, {crop, clientId, fresh, variant, frame, t0}) {
+async function readPicture(bitmap, {crop, clientId, fresh, variant, frame, t0, note}) {
     const tDecode = performance.now();
     const key = boxKey(clientId, bitmap.width, bitmap.height);
     const cached = !crop && !fresh && boxCache.has(key);
     let box = cached ? boxCache.get(key) : crop, tDetect = tDecode;
     if (!box) {
-        box = await detectBoard(bitmap);
+        box = await detectBoard(bitmap, note);
         tDetect = performance.now();
         if (box) boxCacheSet(key, box);
     }
@@ -490,7 +470,7 @@ async function readPicture(bitmap, {crop, clientId, fresh, variant, frame, t0}) 
     const tBefore = performance.now();
     const trap = variant === 'trapdoor' ? measureTrapDoor(bitmap, box, !!crop) : null;
     if (trap) box = trap.box;
-    let read = await readBoard(bitmap, box, trap);
+    let read = await readBoard(bitmap, box, trap, note);
     let tRead = performance.now();
     // A stale cached box reads as no kings or almost no pieces: re-detect once, keep the better read.
     // Not the confidences: the int8 model is under 0.9 on every square of an exact read (lowCount=64).

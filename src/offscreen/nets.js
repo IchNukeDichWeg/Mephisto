@@ -5,7 +5,7 @@ import * as ort from '/lib/ort/ort.wasm.bundle.min.mjs';
 import '/src/offscreen/ort-env.js';
 import { fetchModel } from '/src/offscreen/model-fetch.js';
 
-const nets = new Map();   // path -> {session (a promise), users, last (the newest run), notes}
+const nets = new Map();   // path -> {session (a promise), users, last (the newest run), notes (while it loads)}
 
 // `note` hears the download's progress, also when another user started it.
 export async function useNet(dir, file, note) {
@@ -18,10 +18,10 @@ export async function useNet(dir, file, note) {
         net = {session, users: 0, last: session, notes};
         nets.set(path, net);
         // a failed load is not kept, so the next user tries again
-        session.then(() => console.log(`[Mephisto] ${file} loaded`), () => nets.delete(path)).finally(() => notes.clear());
+        session.then(() => console.log(`[Mephisto] ${file} loaded`), () => nets.delete(path)).finally(() => { net.notes = null; });
     }
     net.users++;
-    if (note) net.notes.add(note);
+    if (note) net.notes?.add(note);
     const session = await net.session;
     let held = true;
     return {
