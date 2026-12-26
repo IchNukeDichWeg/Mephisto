@@ -3511,6 +3511,8 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
        raw.length === 1 && raw[0].raw && raw[0].raw.key === 'tcnMoveList' && raw[0].raw.value === 'mC0K' && !raw[0].line, raw);
     const past = [{lastMove: 'g7g6', solution: ['d1d8']}, {solution: ['d1d8'], lastMove: 'g7g6'}, {previousMove: 'mC', tcnMoveList: 'mC0K'}].map(o => boot().feed({p: {fen: FEN, ...o}}));
     eq('the move that led to the position is not taken for its solution', past.map(([f]) => f.line ?? f.raw.value), ['d1d8', 'd1d8', 'mC0K']);
+    const later = boot(), hint = later.feed({p: {fen: FEN, moveHint: 'text of the page'}}), solved = later.feed({p: {fen: FEN, solution: [{from: 'f3', to: 'f7'}]}});
+    ok('a readable solution is still reported after an unreadable field for the same position', hint.length === 1 && solved[0]?.alts[0] === 'f3f7', solved);
     const boosted = boot().feed({puzzle: {fen: FEN, solution: ['f3f7']},
         puzzleStats: {ratings: [{rating: 200, ratingType: 'STANDARD_RATING'}, {rating: 447, ratingType: 'SHADOW_RATING_BOOSTED_1600'}]}});
     ok('G3: a capture with no rating of its own takes the payload\'s boosted rating over the standard one', boosted[0] && boosted[0].rating === 447, boosted);

@@ -200,7 +200,7 @@
     const send = (found, where) => {
         const fresh = [];
         for (const f of found) {
-            const k = (f.fen || f.pgn || '') + '|' + (f.line || '');
+            const k = (f.fen || f.pgn || '') + '|' + (f.line || f.alts?.join() || f.raw?.value || '');
             if (keys.has(k)) continue;
             keys.add(k);
             const rec = {...f, where};
