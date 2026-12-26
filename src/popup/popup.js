@@ -339,11 +339,11 @@ const ELO_RANGE = {
 };
 // Above every ceiling, so it reads as full strength (both slider ends, 0 and this, mean no cap).
 const FULL_STRENGTH_ELO = 3200;
-// Stops: 0 (Off), the range in 50-Elo steps incl. the max, then the "3200+" stop.
 function elo_range(engine) {
     return ELO_RANGE[engine] || [1320, 3190];
 }
 
+// Stops: 0 (Off), the range in 50-Elo steps incl. the max, then the "3200+" stop.
 function elo_stops(engine) {
     const [min, max] = elo_range(engine);
     const stops = [0];
