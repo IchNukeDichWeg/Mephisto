@@ -521,8 +521,8 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
 (async () => {
     // The whole offscreen host on a simulated clock. Load 1 takes 100 ms, load 2 (an engine switch
     // 10 ms later) 300 ms; a `position` sent at 200 ms, after load 1 settled but while load 2 runs.
-    let inits = 0; const got = [], delays = [100, 300, 300];
-    const host = offscreenHost(() => ({default: () => { const n = ++inits; return host.clock.after(delays[n - 1], () => fakeEngine({uci: (l) => got.push([n, l])})); }}));
+    let inits = 0; const got = [], freed = [], delays = [100, 300, 300];
+    const host = offscreenHost(() => ({default: () => { const n = ++inits; return host.clock.after(delays[n - 1], () => fakeEngine({uci: (l) => got.push([n, l]), terminate() { freed.push(n); }})); }}));
     const {advance} = host, msg = (m) => host.msg('5', m);
     msg({cmd: 'init', engine: 'stockfish-11-hce'}); await advance(10);
     msg({cmd: 'init', engine: 'stockfish-18-nnue'}); msg({cmd: 'uci', line: 'isready'});
@@ -531,6 +531,7 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
     await advance(400);
     ok('ENGINEB-1: a line sent while the newer load runs is queued for it, not a third respawned load', inits === 2, inits);
     ok('...and the newer load gets its whole queue in order', got.filter(([n]) => n === 2).map(([, l]) => l).join('|') === 'isready|position startpos|go depth 5', got);
+    ok('...the engine of the superseded load is freed when it arrives, the newer one is not', freed.join() === '1', freed);
 })().catch(e => { fails++; console.log('FAIL ENGINEB-1 offscreen checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 ENGINEB-2: a superseded WASM load says nothing under the client id ----
 (async () => {
