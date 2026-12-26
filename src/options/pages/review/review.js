@@ -306,7 +306,8 @@ async function runReview(game, rig, onProgress) {
 
     // The PGN's own evaluations stand in for the search. A position that gets a line of its own from the
     // engine stops being `carried`; the others have a score and no line.
-    const carried = cfg('rv_pgn_evals') && (opts.variant || 'chess') === 'chess' ? Core.carriedEvals(game.moves) : null;
+    // Not for chess.com's classifier: it reads lines, and its mode does not show this setting.
+    const carried = cfg('rv_pgn_evals') && !rig.forClassifier && (opts.variant || 'chess') === 'chess' ? Core.carriedEvals(game.moves) : null;
     if (carried) carried.forEach((e, i) => {
         moves[i].sparse = true;
         const p = positions[i + 1];
@@ -514,7 +515,7 @@ const STRENGTH_MIN_MOVES = 6;   // fewer usable decisions say nothing at all
 // The human model the strength sweep will ask, or null when no sweep runs for this rig.
 function strengthKind(rig) {
     // classifier mode has no human pass; this reads the setting, so it would start a Maia of its own
-    if (rig?.noStrength) return null;
+    if (rig?.forClassifier) return null;
     // Maia knows one game: no strength estimate for any other rules
     if ((rig?.opts?.variant || 'chess') !== 'chess') return null;
     // the model the RUN started: a dial move mid-run would send SelfElo to a borrowed Maia 1
@@ -753,7 +754,7 @@ async function startRig(override, rules) {
             human = null;
         }
     }
-    return {opts, engine, engines, human, noStrength: !!override};
+    return {opts, engine, engines, human, forClassifier: !!override};
 }
 
 // 4-player review: the host replays the PGN4 with the engine's rules, and the SHARED classifier grades
