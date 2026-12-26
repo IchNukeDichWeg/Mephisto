@@ -17,17 +17,17 @@ const WIRES = [...declSrc(src, 'init_quick_settings').matchAll(/^    (\w+)\(\);/
 const REAL = ['init_quick_settings', ...WIRES, 'on_toggle_changed', 'save_setting', 'change_setting', 'push_config_and_resync', 'HOTKEY_TOGGLES', 'SEARCH_BOUNDS', 'move_owners_off', 'apply_search_mode_ui',
     'ONE_PASS_ENGINES', 'NO_CHESS960_ENGINES', 'NO_ELO_ENGINES', 'FAIRY_ENGINES', 'TRAPDOOR_ENGINES', 'FOURPC_ENGINES', 'TB_SHOW_MODES', 'PLAYSTYLE_STYLES', 'step_number_input', 'paint_range', 'show_selected_name',
     'wire_opacity_slider', 'set_maia2_oppo', 'show_maia2_oppo_source', 'sync_elo_slider', 'paint_elo_slider', 'elo_range', 'elo_stops', 'elo_cap', 'ELO_RANGE', 'FULL_STRENGTH_ELO', 'bot_select_title', 'update_tb_show_row',
-    'on_config_storage_changed', 'ARROW_COLOR_KEYS', 'LIVE_CONFIG_KEYS', 'DISPLAY_KEYS', 'apply_live_config_key', 'apply_engine_strength_key', 'mark_config_resync', 'sync_quick_settings', 'apply_engine_size', 'clamp_compute_time'];
+    'on_config_storage_changed', 'ARROW_COLOR_KEYS', 'LIVE_CONFIG_KEYS', 'DISPLAY_KEYS', 'apply_live_config_key', 'apply_engine_strength_key', 'mark_config_resync', 'sync_quick_settings', 'apply_engine_size', 'clamp_compute_time', 'read_config', 'ANALYSIS_LIMIT_MODES', 'RODENT_ENGINES'];
 const CONFIG = {engine: 'stockfish-19-nnue', variant: 'chess', search_mode: 'time', compute_time: 300, compute_depth: 15, autoplay: false, help_mode: false, manual_mode: false, simon_says_mode: false, threads: 2, memory: 64,
     multiple_lines: 1, move_time: 200, elo: 0, maia3_elo: 1500, maia2_self_elo: 1500, maia2_oppo_elo: 1600, playstyle: 'balanced', fourpc_mode: 'ffa', tablebase_show: 'both', tablebase: true, bot_trick_game: ''};
 function panel(config = {}, more = {}) {
     const log = [], root = fake_root(log), store = {...more.store}, width = {now: 1}, timers = new Map(); let timer = 0;
     const st = {log, config: {...CONFIG, ...config}, PANEL_ROOT: root, navigator: {hardwareConcurrency: 6}, IS_CONTENT_SCRIPT: true, last_eval: {fen: 'P w'}, last_eval_string: 'LINE', setup_fen: null, search_active: false,
         remote_elo_refused: false, maia2_oppo_from_page: false, maia2_oppo_misses: 0, search_maia2_elos_set: 'x', explorer_data: 'old', explorer_error: 'old', explorer_error_kind: 'old', explorer_out_of_book: true, explorer_empty_streak: 3,
-        own_book: 'old', tablebase_data: 'old', i18n: (k, d) => d, self: {MephistoPanel: {flipTurn: () => log.push('flipTurn')}}, setTimeout: f => { timers.set(++timer, f); return timer; }, clearTimeout: i => timers.delete(i), PANEL_BOOTED: true,
+        own_book: 'old', tablebase_data: 'old', i18n: (k, d) => d, self: {MephistoPanel: {flipTurn: () => log.push('flipTurn')}}, setTimeout: f => { timers.set(++timer, f); return timer; }, clearTimeout: i => timers.delete(i), PANEL_BOOTED: true, read_arrow_opacity: () => 80, arrow_eval_side_of: v => v,
         resync_after_config_change: false, on_settled_change: (el, f) => el.addEventListener('change', f), our_side: () => 'white', is_remote: () => !!more.remote, effective_multipv: () => width.now, tb_show: () => st.config.tablebase_show,
         read_panel_style: () => more.style === undefined ? {opacity: 80, dock: 'left'} : more.style, keep_alive_wanted: () => false, request_remote_configure: (o) => { log.push('configure ' + JSON.stringify(o)); return Promise.resolve(); },
-        MephistoConfig: {get: k => store[k] ?? null, set: (k, v) => { store[k] = v; }, defaultThreads: () => 4, applyEngineBudgetRule: e => (e === 'cloud-stockfish-online' ? 'depth' : 'time')},
+        MephistoConfig: {get: k => store[k] ?? null, set: (k, v) => { store[k] = v; }, defaultThreads: () => 4, liveEngine: e => e, theme: () => 'light', ARROW_PALETTES: ['default', 'colorblind', 'custom'], applyEngineBudgetRule: e => (e === 'cloud-stockfish-online' ? 'depth' : 'time')},
         // the page and the reload read the settings at this moment: a value written after them is lost
         push_config: () => { log.push('push'); P.pushed = {...st.config}; }, panel_reload: () => { log.push('reload'); P.reloaded = {...store}; }, stop_current_engine: () => { log.push('stop_current_engine'); P.stopped = {...store}; }, ...more.state};
     const P = {log, root, store, st, width, el: id => root.byId[id], fns: world(REAL, st), pushed: null, reloaded: null,
@@ -144,6 +144,14 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
     eq('WIRE-TOGGLE: ...not on theirs, on a native host, with nothing running or before any position', [run({state: {last_eval: {fen: 'P b'}}}), run({remote: true}), run({state: {search_active: false}}), run({state: {last_eval: {fen: ''}}})].map(r => r[0]), Array(4).fill('abandon_search'));
     eq('WIRE-TOGGLE: ...nor when that search is narrower than Humanize needs: it is asked again', run({state: {search_multipv_set: 1, effective_multipv: () => 20}}), ['abandon_search', '', true]);
     const off = panel({autoplay: true}, {state: {search_active: true}}).set('qs_autoplay', false); ok('WIRE-TOGGLE: ...and not when it is turned off', off.did(/^send_engine_uci/).length === 0 && off.did(/^abandon/).length === 1, off.log);
+}
+// ---- a change on the Settings page is read as the settings are at boot ----
+{
+    const L = panel({premove_plies: 2, grind_max_games: 0, forced_lines: 0, pv_walk_limit: 5, playstyle: 'quiet', rodent_personality: 'X'});
+    L.live({premove_plies: 99, grind_max_games: -4, forced_lines: 12, compute_time: 3, pv_walk_limit: 0, playstyle: 'bogus', rodent_personality: ''});
+    eq('LIVE: a value past its limits is held to them, and an unknown one is the default', ['premove_plies', 'grind_max_games', 'forced_lines', 'compute_time', 'pv_walk_limit', 'playstyle', 'rodent_personality'].map(k => L.st.config[k]), [5, 0, 5, 50, 5, 'balanced', '---']);
+    const known = L.fns.read_config(), live_keys = new Function(declSrc(src, 'ARROW_COLOR_KEYS') + declSrc(src, 'LIVE_CONFIG_KEYS') + '; return LIVE_CONFIG_KEYS')();
+    eq('LIVE: every live setting is one that is read at boot (the hotkeys are read at each key press)', live_keys.filter(k => !(k in known)), ['hotkeys']);
 }
 // ---- the turn switch, the bot row, Detect ----
 {

@@ -23,6 +23,14 @@ const suspendOf = (s) => {
 const {world} = fakeWorld(panelSource()), RULES = chessWorld({}, ['lib/trapdoor.js']);
 // the open panel's Settings-page listener and the functions it calls
 const WATCH_FNS = ['watch_config_changes', 'mark_config_resync', 'DISPLAY_KEYS', 'on_config_storage_changed', 'push_config_and_resync', 'search_same_position', 'apply_live_config_key', 'apply_engine_strength_key'];
+// ...as source; read_config is a stand-in that knows the changed keys only, as they were stored
+const watch_src = (src) => declsOf(src, WATCH_FNS) + `
+    var stored_now = {}, read_config = () => stored_now;
+    on_config_storage_changed = ((real) => (changes, area) => {
+        stored_now = Object.fromEntries(Object.entries(changes).map(([k, c]) => [k, JSON.parse(c.newValue ?? 'null')]));
+        return real(changes, area);
+    })(on_config_storage_changed);
+`;
 // the 4PC lane's own interface, for harnesses that hold its state as context globals
 const FOURPC_IFACE = declsOf(panelSource(), ['reset_fourpc_lane', 'fourpc_forget_last', 'fourpc_board_shown', 'fourpc_remember_engine']);
 // the panel's settings wiring: init_quick_settings and every function it calls that is declared for it
@@ -1463,14 +1471,14 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 }
 {
     const psrc = panelSource();
-    const w = declsOf(psrc, WATCH_FNS);
+    const w = watch_src(psrc);
     const m2 = w.slice(w.indexOf("if ((key === 'maia2_self_elo'"), w.indexOf("if ((key === 'maia2_self_elo'") + 600);
     { const c = vm.createContext({PANEL_BOOTED: true, reloads: 0, pending: [], clearTimeout: () => { c.pending.length = 0; }, setTimeout: (f) => c.pending.push(f), panel_reload: () => c.reloads++});
       vm.runInContext((declsOf(psrc, ['RESET_RELOAD_MS', 'reset_reload_timer', 'reload_after_reset']) + '\n'), c);
       const burst = (n) => { c.reloads = 0; for (let i = 0; i < n; i++) vm.runInContext('reload_after_reset()', c); c.pending.splice(0).forEach(f => f()); return c.reloads; };
       const one = burst(40); c.PANEL_BOOTED = false; const shut = burst(1);
       ok('Restore Defaults reaches an open panel: a removed live key rebuilds it, once for a burst, never a closed one',
-         one === 1 && shut === 0 && w.indexOf('reload_after_reset(); continue;') > 0 && w.indexOf('reload_after_reset(); continue;') < w.indexOf('JSON.parse(changes[key].newValue)')); }
+         one === 1 && shut === 0 && w.indexOf('reload_after_reset(); continue;') > 0 && w.indexOf('reload_after_reset(); continue;') < w.indexOf('read_config())[key]')); }
     ok('a Maia-2 rating from the settings page reaches the open engine, stop sent BEFORE any setoption',
        m2.indexOf('abandon_search()') >= 0 && m2.indexOf('abandon_search()') < m2.indexOf('setoption name'));
 }
@@ -2511,9 +2519,8 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const clamp = vm.runInNewContext('(' + psrc.slice(a, psrc.indexOf('\n', a)) + ')');
     ok('0, nonsense and low values land on the floor; a real value is untouched',
        clamp(0) === 50 && clamp('x') === 50 && clamp(10) === 50 && clamp(300) === 300);
-    ok('boot and the live path both clamp, and the field starts at 50',
+    ok('the setting is read clamped, and the field starts at 50',
        /compute_time: \(computeTime != null\) \? clamp_compute_time\(computeTime\) : 300/.test(psrc)
-       && /if \(key === 'compute_time'\) config\.compute_time = clamp_compute_time\(value\);/.test(psrc)
        && /id="compute_time_input" type="number" min="50"/.test(html));
 }
 // ---- OPT-15: a language change reaches an open panel ----
@@ -2995,7 +3002,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
         function panel_reload() {} function reload_after_reset() {} function request_clear_hint() {} function abandon_search() {}
         function sync_quick_settings() {} function keep_alive() {} function keep_alive_wanted() { return false; }
         function push_config() { pushed++; } function request_fen() { asked++; } function on_new_pos() {}
-        ${(declSrc(s, 'fourpc_forget_last') + '\n' + declsOf(s, WATCH_FNS) + '\n')}
+        ${(declSrc(s, 'fourpc_forget_last') + '\n' + watch_src(s) + '\n')}
         watch_config_changes();`, c);
     const change = (key, v) => {
         vm.runInContext(`fourpc_last = 'FEN4'`, c);
@@ -3242,7 +3249,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
         function panel_reload() {} function reload_after_reset() {} function request_clear_hint() {} function abandon_search() {}
         function sync_quick_settings() {} function keep_alive() {} function keep_alive_wanted() { return false; }
         function push_config() {} function request_fen() {} function on_new_pos() {}
-        ${(declSrc(s, 'fourpc_forget_last') + '\n' + declsOf(s, WATCH_FNS) + '\n')}
+        ${(declSrc(s, 'fourpc_forget_last') + '\n' + watch_src(s) + '\n')}
         watch_config_changes();`, c);
     c.listener({manual_mode: {newValue: 'false', oldValue: 'true'}}, 'local');
     ok('X1-5: Manual Mode switched off on the Settings page clears the 4PC dedupe', vm.runInContext('fourpc_last', c) === '', vm.runInContext('fourpc_last', c));
@@ -3943,7 +3950,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
         ok('...but not if the position moved on meanwhile (that position is already searched at the new width)', !c.log.includes('search'), c.log);
         try { l = run('sf19').join(','); } catch (e) { l = 'threw ' + e.message; }
         ok('...a WASM engine is searched again, which sends it the new width', l === 'abandon,search', l);
-        const ls = (declsOf(psrc, WATCH_FNS) + '\n');
+        const ls = (watch_src(psrc) + '\n');
         ok('OPT-2: a Settings-page Multi Lines, Humanize or Playstyle change calls it in the open panel',
            /if \(key === 'multiple_lines' \|\| key === 'humanize' \|\| key === 'playstyle'\) search_again_at_new_width\(\);/.test(ls), null);
     })().catch(e => { fails++; console.log('FAIL ENGINEA-3 checks threw: ' + (e && e.stack || e)); });
@@ -4006,7 +4013,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
 {
     const psrc = panelSource();
     const keys = psrc.slice(psrc.indexOf('const LIVE_CONFIG_KEYS'), psrc.indexOf('\n];\n', psrc.indexOf('const LIVE_CONFIG_KEYS')) + 4);
-    const wfn = declsOf(psrc, WATCH_FNS) + '\n';
+    const wfn = watch_src(psrc) + '\n';
     // the real storage listener, driven with one Settings-page change at a time
     const c = vm.createContext({console: {log() {}, warn() {}}, asked: []});
     vm.runInContext(`var config = {tablebase: false, explorer: false, book_play: false}, PANEL_BOOTED = true, config_watch_on = false, listener = null;
@@ -11113,7 +11120,7 @@ const G1 = (() => {
             function update_tb_show_row() {} function draw_moves() {} function update_best_move() {} function update_evaluation() {}
             function sync_quick_settings() {} function keep_alive() {} function keep_alive_wanted() {} function push_config() {}
             function request_fen() {} function on_new_pos() {}
-            ${keys} ${declsOf(psrc, WATCH_FNS)}
+            ${keys} ${watch_src(psrc)}
             watch_config_changes();`, d);
         vm.runInContext('listener', d)({puzzle_mode: {newValue: 'true', oldValue: 'false'}}, 'local');
         st = vm.runInContext('[explorer_data, explorer_error]', d);
@@ -11162,7 +11169,7 @@ const G1 = (() => {
             function draw_moves() {} function update_best_move() {} function update_evaluation() {}
             function sync_quick_settings() {} function keep_alive() {} function keep_alive_wanted() {} function push_config() {}
             function request_fen() {} function on_new_pos() {} function schedule_display_repaint() {}
-            ${keys} ${declsOf(s, WATCH_FNS)}
+            ${keys} ${watch_src(s)}
             watch_config_changes();`, d);
         vm.runInContext('listener', d)({move_notation: {newValue: '"uci"', oldValue: '"san"'}}, 'local');
         got = d.drawn.slice();
@@ -13628,7 +13635,8 @@ const G1 = (() => {
             var chrome = {storage: {onChanged: {addListener: (f) => { listener = f; }}}}, PANEL_ROOT = {getElementById: (id) => (id === 'evaluation' ? row : null)};
             ${spies.map(n => `function ${n}(...a) { log.push([${JSON.stringify(n)}, ...a].join(' ')); }`).join('\n')}
             ${declSrc(psrc, 'ARROW_COLOR_KEYS')}\n${live}
-            ${declsOf(psrc, [...WATCH_FNS, 'DISPLAY_REPAINT_MS', 'display_repaint_timer', 'schedule_display_repaint', 'repaint_display'])}
+            ${watch_src(psrc)}
+            ${declsOf(psrc, ['DISPLAY_REPAINT_MS', 'display_repaint_timer', 'schedule_display_repaint', 'repaint_display'])}
             watch_config_changes();`, c);
         const fire = vm.runInContext('listener', c);
         for (const ev of events) fire(Object.fromEntries(Object.entries(ev).map(([k, v]) => [k, {newValue: JSON.stringify(v)}])), 'local');
@@ -13677,7 +13685,7 @@ const G1 = (() => {
             function abandon_search() { log.push('abandon'); } function send_engine_uci(s) { log.push(s); }
             function sync_quick_settings() {} function keep_alive() {} function keep_alive_wanted() {} function push_config() { log.push('push'); }
             function request_fen() { log.push('request_fen'); } function on_new_pos() { log.push('on_new_pos'); }
-            ${keys} ${declsOf(psrc, [...WATCH_FNS, 'elo_range', 'elo_cap', 'elo_options', 'send_elo_options'])} watch_config_changes();`, c);
+            ${keys} ${declsOf(psrc, ['elo_range', 'elo_cap', 'elo_options', 'send_elo_options'])} ${watch_src(psrc)} watch_config_changes();`, c);
         vm.runInContext('listener', c)({[key]: {newValue: JSON.stringify(value), oldValue: 'null'}}, 'local');
         return {log: c.log, fen: vm.runInContext('last_eval.fen', c), maiaSet: vm.runInContext('search_maia2_elos_set', c)};
     };
@@ -14047,7 +14055,7 @@ const G1 = (() => {
 // A part's interface function can be correct and never called: these pin each call site.
 {
     const psrc = panelSource();
-    const newPos = declSrc(psrc, 'on_new_pos'), watch = declsOf(psrc, WATCH_FNS), boot = declSrc(psrc, 'initPanel');
+    const newPos = declSrc(psrc, 'on_new_pos'), watch = watch_src(psrc), boot = declSrc(psrc, 'initPanel');
     ok('PART-CALLS-1: a new game resets Opponent Prep and the end-game rules',
        /if \(ply_count < prev_ply_count && ply_count <= 4\) reset_for_new_game\(\);/.test(declSrc(psrc, 'forget_previous_position'))
        && /const ply_count = forget_previous_position\(fen, startFen, moves\);/.test(newPos)

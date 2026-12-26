@@ -8616,16 +8616,17 @@ function on_config_storage_changed(changes, area) {
             && changes[k].newValue !== changes[k].oldValue)) {
         return panel_reload();
     }
-    let touched = false;
+    let touched = false, fresh = null;
     for (const key of LIVE_CONFIG_KEYS) {
         if (!(key in changes)) continue;
         // Hotkeys: only the hints redraw. Before the parse: a reset removes the key and
         // JSON.parse(undefined) would throw.
         if (key === 'hotkeys') { annotate_hotkey_labels(); continue; }
         if (changes[key].newValue === undefined) { reload_after_reset(); continue; }
+        // read as at boot, with its default and limits (the store took the change in before this listener ran)
         let value;
-        try { value = JSON.parse(changes[key].newValue); } catch (e) { continue; }
-        if (value === undefined || value === config[key]) continue;
+        try { value = (fresh ??= read_config())[key]; } catch (e) { continue; }
+        if (value === config[key]) continue;
         config[key] = value;
         touched = true;
         apply_live_config_key(key, value);
@@ -8648,24 +8649,14 @@ function push_config_and_resync() {
 
 // What one changed setting does to the open panel, wherever it was changed; config[key] already holds the new value.
 function apply_live_config_key(key, value) {
-    // clamped as at boot
-    if (key === 'forced_lines') config.forced_lines = Math.max(0, Math.min(5, parseInt(value) || 0));
-    if (key === 'user_arrow_replies') config.user_arrow_replies = Math.max(0, Math.min(5, parseInt(value) || 0));
-    if (key === 'arrow_eval_side') config.arrow_eval_side = arrow_eval_side_of(value);
     if (key === 'user_arrow_evals' || key === 'user_arrow_replies' || key === 'arrow_eval_side') {
         if (key === 'user_arrow_evals' && !value) ua_dispose();
         redraw_user_arrows();
     }
-    if (key === 'compute_time') config.compute_time = clamp_compute_time(value);   // as at boot
-    if (key === 'grind_delay') config.grind_delay = Math.max(0, Math.min(600, Number(value) || 0));   // as at boot
-    if (key === 'grind_max_games' || key === 'grind_max_day') config[key] = Math.max(0, Math.min(999, parseInt(value) || 0));
-    if (key === 'grind_idle_min') config.grind_idle_min = Math.max(0, Math.min(240, parseInt(value) || 0));
-    if (key === 'pv_walk_limit') config.pv_walk_limit = Math.max(1, Math.min(50, parseInt(value) || 5));
     if (key === 'help_mode' && !value) request_clear_hint();
     if (key === 'class_on_board' && !value) send_to_active_tab({clearMoveClass: true});
     // one overlay message carries the bar, graph and strip: redraw it from the last reading
     if (key === 'eval_bar' || key === 'eval_history' || key === 'live_stats') redraw_eval_overlay();
-    if (key === 'variant') update_playstyle_row();
     // the searched width
     if (key === 'multiple_lines' || key === 'humanize' || key === 'playstyle') search_again_at_new_width();
     if (key === 'threads' || key === 'memory') apply_engine_size();
@@ -8765,7 +8756,6 @@ function apply_engine_strength_key(key, value) {
         mark_config_resync();
     }
     if (key === 'rodent_personality' && RODENT_ENGINES.includes(config.engine)) {
-        config.rodent_personality = value || '---';
         request_remote_configure({'Personality': config.rodent_personality}).catch(() => {});
         abandon_search();
         mark_config_resync();
