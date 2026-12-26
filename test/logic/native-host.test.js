@@ -115,7 +115,7 @@ for plat in ('win32', 'darwin', 'linux'):
             seen.append(kw); return types.SimpleNamespace()
     chess = types.SimpleNamespace(engine=types.SimpleNamespace(SimpleEngine=SE))
     subprocess.CREATE_NO_WINDOW = 0x08000000   # absent off Windows; the host reads it with getattr
-    ns = {'engine': None, '_engine_dead': lambda e: False, '_engine_init_lock': threading.Lock(), 'dbg': lambda m: None,
+    ns = {'engine': None, 'load_chess': lambda: None, '_engine_dead': lambda e: False, '_engine_init_lock': threading.Lock(), 'dbg': lambda m: None,
           'chess': chess, '_ENGINE_PATH': 'sf.exe', 'engine_options': {}, 'FULL_THREADS': 1, 'FULL_HASH_MB': 16, 'FIRST_START_LIMIT_S': 60,
           '_apply_variant_net': lambda v: None, '_apply_option': lambda k, v: None,
           'sys': types.SimpleNamespace(platform=plat), 'os': __import__('os')}
@@ -214,7 +214,7 @@ class SE:
     @staticmethod
     def popen_uci(path, **kw):
         log.append(['open']); return types.SimpleNamespace()
-ns = {'engine': None, '_engine_dead': lambda e: False, '_engine_init_lock': threading.Lock(), 'engine_lock': threading.Lock(),
+ns = {'engine': None, 'load_chess': lambda: None, '_engine_dead': lambda e: False, '_engine_init_lock': threading.Lock(), 'engine_lock': threading.Lock(),
       'request_lock': threading.Lock(), 'current_analysis': None, 'configure_cut': None, 'dbg': lambda m: None,
       'chess': types.SimpleNamespace(engine=types.SimpleNamespace(SimpleEngine=SE)), '_ENGINE_PATH': 'sf', 'engine_options': {},
       'FULL_THREADS': 18, 'FULL_HASH_MB': 2048, 'FIRST_START_LIMIT_S': 60, 'sys': types.SimpleNamespace(platform='darwin'), 'os': __import__('os'),
@@ -385,6 +385,28 @@ print(json.dumps(r))`;
             && Object.values(two).every(m => JSON.stringify(m.allowed_origins) === `["chrome-extension://${B}/","chrome-extension://${A}/"]`), [second, two]);
     } finally { fs.rmSync(d, {recursive: true, force: true}); }
 })().catch(e => { fails++; console.log('FAIL INSTALL threw: ' + (e && e.stack || e)); });
+// ---- a ping is asked for on every open of the panel, so it loads nothing that only a search needs ----
+(async () => {
+    const os = require('os'), path = require('path'), {spawn} = require('child_process');
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'mephisto-ping-'));
+    try {
+        for (const f of fs.readdirSync(ROOT + '/native-host')) if (/\.py$/.test(f)) fs.copyFileSync(ROOT + '/native-host/' + f, path.join(d, f));
+        fs.writeFileSync(path.join(d, 'uci-native.path'), path.join(d, 'uci-native-host.py'));
+        const ping = (...flags) => new Promise(res => {
+            const p = spawn('python3', ['-B', ...flags, path.join(d, 'uci-native-host.py')]), body = Buffer.from('{"id": 1, "cmd": "ping"}'), len = Buffer.alloc(4); len.writeUInt32LE(body.length);
+            let out = '', err = '';
+            p.stdout.on('data', (b) => { out += b.toString('latin1'); p.stdin.end(); }); p.stderr.on('data', (b) => { err += b; });
+            p.on('error', () => res(null)); p.on('close', () => res([out.slice(4), err]));
+            p.stdin.on('error', () => {}); p.stdin.write(Buffer.concat([len, body]));
+        });
+        const bare = await ping('-S'), full = await ping('-X', 'importtime');   // -S: without the installed packages
+        if (!bare) return console.log('ok   PING: skipped (no python3 here)');
+        ok('PING: without python-chess the host ends unanswered (an answer of any kind reads as an installed engine)', bare[0] === '' && /python-chess is missing/.test(bare[1]), bare);
+        if (!full[0]) return console.log('ok   PING: the rest skipped (no python-chess here)');
+        const loaded = full[1].split('\n').map(l => l.split('|')[2]?.trim());
+        ok('PING: a ping loads neither python-chess nor asyncio', /"ok": true/.test(full[0]) && loaded.includes('host_common') && !loaded.some(m => /^(chess|asyncio)\b/.test(m || '')), loaded.filter(m => /chess|asyncio/.test(m || '')));
+    } finally { fs.rmSync(d, {recursive: true, force: true}); }
+})().catch(e => { fails++; console.log('FAIL PING threw: ' + (e && e.stack || e)); });
 // ---- the hosts' log is cut at a host's start once it is over 1 MB, and an ordinary request writes nothing to it ----
 (async () => {
     const os = require('os'), path = require('path'), {spawn} = require('child_process');
@@ -422,7 +444,7 @@ try:
     open(os.path.join(d, 'x.path'), 'w').write(p)
     sys.argv = [p]; sys.path.insert(0, d)
     spec = importlib.util.spec_from_file_location('host', p)
-    h = importlib.util.module_from_spec(spec); spec.loader.exec_module(h)
+    h = importlib.util.module_from_spec(spec); spec.loader.exec_module(h); h.load_chess()
     E4, start = chess.Move.from_uci('e2e4'), chess.STARTING_FEN
     white = lambda s: chess.engine.PovScore(s, chess.WHITE)
     class Analysis:

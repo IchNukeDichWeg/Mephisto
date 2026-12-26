@@ -11,19 +11,36 @@
 # Threads/Hash: the host opens with a full-power DEFAULT (all CPU cores, 2048 MB) so it's strong
 # even before the extension configures it -- but the extension's Threads/Hash sliders DO override
 # these (a native engine isn't sandboxed, so the sliders control it just like the WASM engines).
-import asyncio, concurrent.futures, glob, os, sys, threading, traceback
+import glob, importlib.util, os, sys, threading
 from host_common import NAME, dbg, read_sibling, send_message, serve
 
 # host defaults -- the whole point of running native (change here, in the open, if ever needed)
 FULL_THREADS = os.cpu_count() or 8
 FULL_HASH_MB = 2048
 
-try:
-    import chess.engine, chess.variant
-    from chess.engine import MANAGED_OPTIONS
-except Exception:
-    dbg("IMPORT FAILED:\n" + traceback.format_exc())
-    raise
+# The panel and the settings pages start this host only to ask "are you there?", many times more often than
+# to search, and python-chess was most of that answer's time (91 ms with it, 34 without, M5 Pro). So only
+# the search and tablebase paths import it. Without python-chess the host still ends here, unanswered:
+# any answer to a ping reads as an installed engine.
+if importlib.util.find_spec('chess') is None:
+    dbg(f"python-chess is missing from {sys.executable}")
+    raise SystemExit('python-chess is missing')
+
+def load_chess():
+    global chess, MANAGED_OPTIONS, _START_TIMEOUTS, _ENGINE_KILLING_STATUS
+    import asyncio, concurrent.futures, chess.engine, chess.variant
+    MANAGED_OPTIONS = chess.engine.MANAGED_OPTIONS
+    # a python-chess wait that ran out: two types before Python 3.11
+    _START_TIMEOUTS = (asyncio.TimeoutError, concurrent.futures.TimeoutError)
+    # The board states Stockfish 19 refuses with a CRITICAL ERROR and exit 1 (each one run against it);
+    # the piece budget beyond the starting set is _over_promotion_budget below.
+    # Not here: BAD_CASTLING_RIGHTS and the too-many/impossible-check states (searched without
+    # complaint), and INVALID_EP_SQUARE (repaired in do_analyse instead).
+    _ENGINE_KILLING_STATUS = (chess.STATUS_EMPTY | chess.STATUS_NO_WHITE_KING | chess.STATUS_NO_BLACK_KING
+                              | chess.STATUS_TOO_MANY_KINGS | chess.STATUS_PAWNS_ON_BACKRANK
+                              | chess.STATUS_OPPOSITE_CHECK | chess.STATUS_TOO_MANY_WHITE_PAWNS
+                              | chess.STATUS_TOO_MANY_BLACK_PAWNS | chess.STATUS_TOO_MANY_WHITE_PIECES
+                              | chess.STATUS_TOO_MANY_BLACK_PIECES)
 
 # What to do about a broken setup differs by OS: only macOS and Linux have an installer for this
 # host; on Windows the README's native-engine steps are done by hand.
@@ -150,8 +167,6 @@ HUNG_SEARCH_GRACE_S = 10
 # 10 s it would be relaunched into the same wait on every search.
 START_LIMIT_S = 10
 FIRST_START_LIMIT_S = 60
-# two types before Python 3.11
-_START_TIMEOUTS = (asyncio.TimeoutError, concurrent.futures.TimeoutError)
 
 def _kill_hung(eng, why):
     global _killed_engine
@@ -175,6 +190,7 @@ def get_engine():
     e = engine
     if e is not None and _engine_ready and not _engine_dead(e):
         return e
+    load_chess()
     with _engine_init_lock:
         # A DEAD ENGINE IS RELAUNCHED. Killed by the OS under memory pressure, by the user, or crashed
         # on a position, a cached dead engine would answer "engine event loop dead" until every tab on
@@ -234,16 +250,6 @@ def _apply_variant_net(variant):
         dbg(f"EvalFile -> {hits[0]}")
     else:
         dbg(f"no net for {prefix} in {_NNUE_DIR} -- classical eval ({_setup_hint('nets')})")
-
-# The board states Stockfish 19 refuses with a CRITICAL ERROR and exit 1 (each one run against it);
-# the piece budget beyond the starting set is _over_promotion_budget below.
-# Not here: BAD_CASTLING_RIGHTS and the too-many/impossible-check states (searched without
-# complaint), and INVALID_EP_SQUARE (repaired in do_analyse instead).
-_ENGINE_KILLING_STATUS = (chess.STATUS_EMPTY | chess.STATUS_NO_WHITE_KING | chess.STATUS_NO_BLACK_KING
-                          | chess.STATUS_TOO_MANY_KINGS | chess.STATUS_PAWNS_ON_BACKRANK
-                          | chess.STATUS_OPPOSITE_CHECK | chess.STATUS_TOO_MANY_WHITE_PAWNS
-                          | chess.STATUS_TOO_MANY_BLACK_PAWNS | chess.STATUS_TOO_MANY_WHITE_PIECES
-                          | chess.STATUS_TOO_MANY_BLACK_PIECES)
 
 def _over_promotion_budget(board):
     # Stockfish 19's FEN parser also refuses a side whose pieces beyond the starting set (a 2nd queen,

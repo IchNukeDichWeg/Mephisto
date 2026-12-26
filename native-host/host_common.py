@@ -1,7 +1,8 @@
 # What the native-messaging hosts beside this file share: Chrome's framing on stdin and stdout, the log, the
 # small text files the installer writes, the message loop, and a UCI engine on a pipe.
 # The installer copies it beside the hosts; none of them starts without it.
-import collections, datetime, json, os, queue, struct, subprocess, sys, threading, traceback
+import collections, json, os, queue, struct, sys, threading, time
+# subprocess and traceback are imported where they are used: a ping needs neither (15 ms)
 
 # THE HOSTS' PROTOCOL REVISION. The installer COPIES the hosts out of the extension, so updating the
 # extension never updates the hosts Chrome runs. `ping` reports this number; the panel calls a host
@@ -23,7 +24,7 @@ except OSError:
 def dbg(m):
     try:
         with open(_LOG, 'a') as f:
-            f.write(f"{datetime.datetime.now().isoformat()} pid={os.getpid()} {NAME} {m}\n")
+            f.write(f"{time.strftime('%Y-%m-%dT%H:%M:%S')} pid={os.getpid()} {NAME} {m}\n")
     except Exception:
         pass
 
@@ -95,6 +96,7 @@ def handle(commands, msg):
         else:
             answer = {'error': f'unknown cmd {cmd!r}'}
     except Exception as e:  # never let one bad request kill the host
+        import traceback
         dbg(f"FAIL {cmd}\n{traceback.format_exc()}")
         # Never an empty error: a python-chess timeout has no message, and the pages test the field
         # for truth, so '' would read as a finished search with no move.
@@ -146,6 +148,7 @@ class UciPipe:
 
     def start(self, argv, cwd, limit_s, on_line=None):
         """Launches the engine and says `uci`. False if no `uciok` came."""
+        import subprocess
         # CREATE_NO_WINDOW: without it Windows opens a console in front of the game on every launch.
         flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0) if sys.platform == 'win32' else 0
         self.proc = subprocess.Popen(argv, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
