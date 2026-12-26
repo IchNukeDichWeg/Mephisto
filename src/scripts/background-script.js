@@ -1528,9 +1528,6 @@ const cdpInputTabs = new Set();
 // that document until a navigation or a successful attach.
 const warmRefused = new Map();
 const lastPos = new Map(); // tabId -> {x, y}: where the synthetic cursor was left after the last click
-// The last point cdpMove actually dispatched (jittered, so not the target). A click presses on its OWN
-// path's end, never on this map: two clicks in flight on one tab both write here.
-const lastDrawn = new Map();
 const cdpSleep = (ms) => new Promise(r => setTimeout(r, ms));
 // A mouseMoved is not acked until the page paints, so a hidden or covered tab never answers one
 // (measured, Chrome for Testing 152: no reply in 4 s, while press/release acked in 5-13 ms). A move
@@ -1554,7 +1551,7 @@ function withForce(e) {
 // test/record-cursor.html (28.11.2026, 82 clicks, small: re-fit on a longer one): hold p10/p50/p90
 // 66.7/83.2/100.0 ms (log-sd 0.16), settle 15.6/23.4/81.7 ms (log-sd ~0.95, p99 256 ms).
 const CDP_CLICK_HOLD = true;
-const CDP_PRESS_AT_PATH_END = true;   // press on the path's own last point; see lastDrawn
+const CDP_PRESS_AT_PATH_END = true;   // press on the path's own last point
 const HOLD_MED_MS = 83, HOLD_LOG_SD = 0.16, HOLD_MIN_MS = 50, HOLD_MAX_MS = 160;
 const DWELL_MED_MS = 23, DWELL_LOG_SD = 0.95, DWELL_MIN_MS = 8, DWELL_MAX_MS = 260;
 function logNormalMs(medianMs, logSd, lo, hi) {   // Box-Muller
@@ -1645,13 +1642,13 @@ function bezPoint(u, p0, c1, c2, p3) {
     return v * v * v * p0 + 3 * v * v * u * c1 + 3 * v * u * u * c2 + u * u * u * p3;
 }
 
-// Returns the last point dispatched when the whole path was drawn, `true` when no path was asked for,
-// false when cut short (stalled tab or `expired()`). The caller presses regardless.
+// Returns {at, full}: the last point sent (jittered, so not the target), or the start when none was, and whether
+// the whole path was drawn. It is not when none was asked for, the tab stalled or `expired()` said stop.
 async function cdpMove(target, fromX, fromY, x, y, travelMs, held = false, expired = () => false) {
   // `held`: mid-DRAG, the events must say the button is down or the drop never lands.
   // travelMs 0 = no path at all (a hidden tab): every step is an awaited round trip.
-  if (travelMs <= 0) return true;
-  if (moveStalled.has(target.tabId)) return false;   // this tab is not answering moves: send it none
+  let at = {x: fromX, y: fromY};
+  if (travelMs <= 0 || moveStalled.has(target.tabId)) return {at, full: false};   // a stalled tab is sent none
   const dist = Math.hypot(x - fromX, y - fromY);
   // A floor of ONE step: under load each await waits on a descheduled worker (measured workerMs 1466,
   // 132 of it in chrome.debugger), and one mouseMoved already makes the press not the cursor's first.
@@ -1680,9 +1677,8 @@ async function cdpMove(target, fromX, fromY, x, y, travelMs, held = false, expir
   // dispatch per step turned a 125ms move into 3s.
   const startedAt = Date.now();
   const span = Math.max(travelMs * 0.5, travelMs - stepCostMs());
-  let last = null;   // this path's own last point: lastDrawn is shared by every path on the tab
   for (let i = 1; i <= steps; i++) {
-    if (expired()) return false;
+    if (expired()) return {at, full: false};
     const t = i / steps;
     // Wait for the point, THEN send it, so the last one ends the path where the settle starts (sent
     // first, the press gap measured 46-54 ms against a hand's 23). `span` ends one dispatch early.
@@ -1712,14 +1708,13 @@ async function cdpMove(target, fromX, fromY, x, y, travelMs, held = false, expir
     }
     mx += (Math.random() - 0.5) * 1.5;
     my += (Math.random() - 0.5) * 1.5;
-    last = {x: mx, y: my};
-    if (target && target.tabId) lastDrawn.set(target.tabId, last);
+    at = {x: mx, y: my};
     // A drift passes `retried` so cdpDispatch never attaches the debugger for it; see driftTargets.
     const r = await cdpDispatch(target, held ? {type: 'mouseMoved', x: mx, y: my, button: 'left', buttons: 1}
                                              : {type: 'mouseMoved', x: mx, y: my, button: 'none'}, true, driftTargets.has(target));
-    if (r === 'stalled') return false;   // not rendering: drawing more of the path only queues more
+    if (r === 'stalled') return {at, full: false};   // not rendering: drawing more of the path only queues more
   }
-  return last || true;   // the last step is never skipped, so a drawn path always has its point
+  return {at, full: true};   // the last step is never skipped, so this is the path's end
 }
 
 // THE THINK-TIME DRIFT: legs planned by the content script (planThinkDrift), drawn with cdpMove from
@@ -1752,11 +1747,11 @@ async function cdpHover(tabId, legs, rect) {
     for (const leg of legs.slice(0, 12)) {
       if (gone() || !Number.isFinite(leg?.dx) || !Number.isFinite(leg?.dy)) break;
       const to = {x: clampX(p.x + leg.dx), y: clampY(p.y + leg.dy)};
-      const drawn = await cdpMove(target, p.x, p.y, to.x, to.y, Math.min(2000, Math.max(0, leg.ms || 0)), false, gone);
+      const {at, full} = await cdpMove(target, p.x, p.y, to.x, to.y, Math.min(2000, Math.max(0, leg.ms || 0)), false, gone);
       if (!attached.has(tabId)) break;   // detached: leave no cursor behind for a later click to start from
-      p = lastDrawn.get(tabId) || to;
+      p = at;
       lastPos.set(tabId, p);
-      if (!drawn) break;
+      if (!full) break;
     }
   })();
   hoverRuns.set(tabId, run);
@@ -1815,8 +1810,8 @@ async function cdpClick(tabId, x, y, travelMs = 0, through = null) {
     return;
   }
   const dwell = clickDwellMs(), hold = clickHoldMs();
-  const drawn = await cdpMove(target, from.x, from.y, x, y, carvePath(Math.max(0, travelMs), dwell, hold), false, expired);
-  lastPos.set(tabId, {x, y});
+  const {at, full} = await cdpMove(target, from.x, from.y, x, y, carvePath(Math.max(0, travelMs), dwell, hold), false, expired);
+  lastPos.set(tabId, at);   // also where a click that is given up on leaves the cursor
   stillWanted();   // the path may have been parked on a hidden tab until now
   const armed = pressThrough(tabId, through);   // asked during the settle, not after it
   await cdpSleep(dwell);                    // the hand lands and settles before it presses
@@ -1824,7 +1819,8 @@ async function cdpClick(tabId, x, y, travelMs = 0, through = null) {
   stillWanted();
   // Press where the cursor IS, but only after a full path: one cut short stopped near the
   // PREVIOUS click's square and selected last turn's piece.
-  const end = (CDP_PRESS_AT_PATH_END && drawn && drawn !== true) ? drawn : {x, y};
+  const end = CDP_PRESS_AT_PATH_END && full ? at : {x, y};
+  lastPos.set(tabId, end);
   const press = {...opts, x: end.x, y: end.y};
   await cdpDispatch(target, {...press, type: 'mousePressed'});
   await cdpSleep(hold);
@@ -1893,7 +1889,7 @@ function cdpAttach(tabId) {
   return p;
 }
 chrome.debugger.onDetach?.addListener((src) => {
-  if (src.tabId) { attaching.delete(src.tabId); attached.delete(src.tabId); cdpInputTabs.delete(src.tabId); lastPos.delete(src.tabId); puzzleNetTabs.delete(src.tabId); moveStalled.delete(src.tabId); lastDrawn.delete(src.tabId); }
+  if (src.tabId) { attaching.delete(src.tabId); attached.delete(src.tabId); cdpInputTabs.delete(src.tabId); lastPos.delete(src.tabId); puzzleNetTabs.delete(src.tabId); moveStalled.delete(src.tabId); }
 });
 
 // Puzzle payloads over the debugger: chess.com's Puzzle Rush takes its own fetch before the page probe
@@ -2049,7 +2045,6 @@ function puzzleNetDetach(tabId) {
   attached.delete(tabId);
   cdpInputTabs.delete(tabId);
   lastPos.delete(tabId);
-  lastDrawn.delete(tabId);
   try { chrome.debugger.detach({tabId}, () => void chrome.runtime.lastError); } catch { /* gone */ }
 }
 

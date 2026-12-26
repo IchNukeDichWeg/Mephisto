@@ -1056,7 +1056,7 @@ const runScript = (file, ...args) => new Promise(res => require('child_process')
         cdpDispatch: async (_t, e) => { points.push({t: clock, x: e.x, y: e.y}); },
         cdpSleep: async (ms) => { clock += ms; },
         pacedCalls: 0, pacedTotalMs: 0, stepCostMs: () => 16,
-        moveStalled: new Map(), lastDrawn: new Map(),
+        moveStalled: new Map(),
     });
     vm.runInContext(['pathSteps', 'CDP_SNAP_MS', 'CDP_STEP_JITTER', 'STEP_JITTER', 'STEP_SKIP', 'easeAim', 'bezPoint', 'cdpMove', 'hoverRuns', 'driftTargets', 'stopHover', 'cdpHover']
         .map(n => decl('src/scripts/background-script.js', n)).join('\n'), ctx);

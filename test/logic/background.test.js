@@ -74,18 +74,19 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
     // graceMs: the click's deadline slack. 40 ms for the expiry check; the hover checks take 60 s, since
     // at a load of 30 a 40 ms slack expired the click before the path they test had run
     function rig(hover, ackMs = 60, graceMs = 40, attachMs = 0) {
-        const sent = [], chromeStub = {runtime: {lastError: null}, tabs: {sendMessage: () => new Promise(() => {})}, debugger: {
+        const sent = [], moved = [], chromeStub = {runtime: {lastError: null}, tabs: {sendMessage: () => new Promise(() => {})}, debugger: {
             attach: (t, v, cb) => attachMs ? setTimeout(cb, attachMs) : cb(),
             sendCommand: (t, m, p, cb) => {
                 sent.push(p.type + (p.type === 'mouseMoved' && p.buttons ? '*' : ''));
+                if (p.type === 'mouseMoved') moved.push({x: p.x, y: p.y});
                 if (p.type === 'mouseMoved' && hover === 'never') return;
                 setTimeout(cb, p.type === 'mouseMoved' && hover === 'slow' ? 150 : 0);
             }}};
         const api = new Function('chrome', 'setTimeout', 'clearTimeout',
             'let cdpPending = 0, cdpHung = 0, cdpCalls = 0, cdpTotalMs = 0, cdpWorstMs = 0;'
             + 'const CDP_HUNG_MS = 1e9;' + region.replace('ACKMS', ackMs).replace('GRACEMS', graceMs)
-            + 'return {cdpClick, cdpDrag, cdpAttach, moveStalled, pending: () => cdpPending};')(chromeStub, quiet, clearTimeout);
-        return {sent, ...api};
+            + 'return {cdpClick, cdpDrag, cdpAttach, moveStalled, lastPos, pending: () => cdpPending};')(chromeStub, quiet, clearTimeout);
+        return {sent, moved, ...api};
     }
     // timers are unref'd: a never-answered command legitimately leaves its 1e9 ms "hung" timer behind
     const quiet = (f, ms) => { const t = setTimeout(f, ms); t.unref && t.unref(); return t; };
@@ -125,6 +126,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
     const out3 = await settle(r.cdpClick(6, 100, 100, 100));
     ok('a click that was parked past its deadline is NOT pressed afterwards (no stale click on a board that moved on)',
        out3.startsWith('rejected') && /expired/.test(out3) && !r.sent.includes('mousePressed'), {out3, sent: r.sent});
+    eq('...and the next one starts from where its cursor stopped, not from the square it never reached', r.lastPos.get(6), r.moved.at(-1));
 
     // the panel counts from its ask: a slow attach, or a page that does not answer about its panel, uses the same time up
     const late = [];
@@ -530,7 +532,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
     const b = workerSource();
     const fn = (name) => declSrc(b, name) + '\n';
     const cmds = [], detached = [];
-    const c = vm.createContext({puzzleNetTabs: new Set([7, 8]), attached: new Set([7, 8]), attaching: new Map(), cdpInputTabs: new Set([8]), lastPos: new Map(), lastDrawn: new Map(),
+    const c = vm.createContext({puzzleNetTabs: new Set([7, 8]), attached: new Set([7, 8]), attaching: new Map(), cdpInputTabs: new Set([8]), lastPos: new Map(),
         chrome: {runtime: {}, debugger: {sendCommand: (t, m) => cmds.push([t.tabId, m]), detach: (t) => detached.push(t.tabId)}}});
     vm.runInContext(fn('puzzleNetStop') + fn('puzzleNetDetach'), c);
     vm.runInContext('puzzleNetStop(7); puzzleNetStop(8)', c);
@@ -1600,7 +1602,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
     const att = decls(b, ['attaching', 'cdpAttach']);
     const fnD = (name) => declSrc(b, name) + '\n';
     const timers = [], attaches = [];
-    const c = vm.createContext({Promise, Error, setTimeout: (f, ms) => timers.push({f, ms}), puzzleNetTabs: new Set(), cdpInputTabs: new Set(), lastPos: new Map(), lastDrawn: new Map(),
+    const c = vm.createContext({Promise, Error, setTimeout: (f, ms) => timers.push({f, ms}), puzzleNetTabs: new Set(), cdpInputTabs: new Set(), lastPos: new Map(),
         chrome: {runtime: {lastError: null}, debugger: {attach: (t, v, cb) => { attaches.push(t.tabId); cb(); }, detach() {}}}});
     vm.runInContext('const attached = new Set(), ATTACH_SETTLE_MS = 450;\n' + att + fnD('puzzleNetDetach'), c);
     const tick = () => new Promise(r => setImmediate(r));
@@ -2239,9 +2241,9 @@ print(json.dumps([g['do_tbprobe']({'fen': f, 'path': '/'}) for f in sys.argv[2:]
     });
 }
 (async () => {
-    // CDP_PRESS_AT_PATH_END pressed at lastDrawn even when cdpMove cut the path short. A tab that
-    // stops answering mouseMoved mid-path (hidden, minimised, or a renderer slower than
-    // CDP_MOVE_ACK_MS) leaves lastDrawn on the first waypoint, next to the PREVIOUS click's square,
+    // CDP_PRESS_AT_PATH_END pressed at the last point drawn even when cdpMove cut the path short. A tab
+    // that stops answering mouseMoved mid-path (hidden, minimised, or a renderer slower than
+    // CDP_MOVE_ACK_MS) leaves that on the first waypoint, next to the PREVIOUS click's square,
     // and the press landed there: on autoplay's first click that selects the piece moved last turn.
     // The real click path is run against a fake debugger, as the CDP-move-ack block does.
     const b = workerSource();
@@ -2264,7 +2266,7 @@ print(json.dumps([g['do_tbprobe']({'fen': f, 'path': '/'}) for f in sys.argv[2:]
     const api = new Function('chrome', 'setTimeout', 'clearTimeout',
         'let cdpPending = 0, cdpHung = 0, cdpCalls = 0, cdpTotalMs = 0, cdpWorstMs = 0;'
         + 'const CDP_HUNG_MS = 1e9;' + region
-        + 'return {cdpClick, moveStalled, lastDrawn};')(chromeStub, quiet, clearTimeout);
+        + 'return {cdpClick, moveStalled};')(chromeStub, quiet, clearTimeout);
     const near = (p, x, y) => p && Math.hypot(p.x - x, p.y - y) <= 0.01;
     const presses = () => sent.filter(e => e.type === 'mousePressed' || e.type === 'mouseReleased');
     // the rig's timers are unref'd (a never-answered move leaves its long timers behind), so hold the
@@ -2285,7 +2287,7 @@ print(json.dumps([g['do_tbprobe']({'fen': f, 'path': '/'}) for f in sys.argv[2:]
         ok('BACKGROUND2-1 (3.1.335): a path cut short by an unanswered move presses on the target, not on the stalled waypoint',
            mv2.length === 1 && pr2.length === 2 && pr2.every(p => near(p, 400, 280)), {mv2, pr2});
         ok('BACKGROUND2-1 (3.1.335): ...and the tab is remembered as not answering moves', api.moveStalled.has(7));
-        // 3. moveStalled already holds the tab: cdpMove draws nothing and lastDrawn is an older path's point
+        // 3. moveStalled already holds the tab: cdpMove draws nothing and the cursor is where an older path stopped
         sent.length = 0;
         await api.cdpClick(7, 400, 440, 300);
         const pr3 = presses();
@@ -2356,7 +2358,7 @@ print(json.dumps([g['do_tbprobe']({'fen': f, 'path': '/'}) for f in sys.argv[2:]
 (async () => {
     // Two clicks in flight on one tab (the panel gave up on a slow from-click after 3 s and the
     // to-click went out at once, while the worker's from-click was still inside its own grace).
-    // The press read the per-tab lastDrawn, which every waypoint of EITHER path writes, so the
+    // The press read a per-tab last point, which every waypoint of EITHER path wrote, so the
     // from-click pressed on a waypoint of the to-click's path. Each click must press on the last
     // point of its OWN path. The real click path is run against a fake debugger.
     const b = workerSource();
@@ -2438,7 +2440,7 @@ print(json.dumps([g['do_tbprobe']({'fen': f, 'path': '/'}) for f in sys.argv[2:]
     const api = new Function('chrome', 'setTimeout', 'clearTimeout',
         'let cdpPending = 0, cdpHung = 0, cdpCalls = 0, cdpTotalMs = 0, cdpWorstMs = 0;'
         + 'const CDP_HUNG_MS = 1e9; const puzzleNetTabs = new Set();' + region
-        + 'return {cdpClick, cdpHover, puzzleNetDetach, lastPos, lastDrawn, attached};')(chromeStub, quiet, clearTimeout);
+        + 'return {cdpClick, cdpHover, puzzleNetDetach, lastPos, attached};')(chromeStub, quiet, clearTimeout);
     const keep = setInterval(() => {}, 1000);
     const rect = {x: 300, y: 300, w: 400, h: 400};
     // start a long drift and resolve once it has sent `n` hovers: counted, not timed
@@ -2460,7 +2462,6 @@ print(json.dumps([g['do_tbprobe']({'fen': f, 'path': '/'}) for f in sys.argv[2:]
            st.attaches === 1 && !api.attached.has(9), st.attaches);
         ok('BACKGROUND2-2 (3.1.337): ...sends no hover after the detach', st.sent.slice(at1).every(t => t !== 'mouseMoved'), st.sent.slice(at1).length);
         ok('BACKGROUND2-2 (3.1.337): ...and leaves no cursor behind on the detached tab', !api.lastPos.has(9), api.lastPos.get(9));
-        ok('GROWTH: the last drawn point of a tab goes with its attachment (a closed tab detaches too)', !api.lastDrawn.has(9), api.lastDrawn.get(9));
         // the next real click still attaches and plays
         st.sent.length = 0;
         await api.cdpClick(9, 500, 500, 200);
@@ -2474,7 +2475,6 @@ print(json.dumps([g['do_tbprobe']({'fen': f, 'path': '/'}) for f in sys.argv[2:]
         await d.run;
         ok('BACKGROUND2-2 (3.1.337): a drift cut by puzzleNetDetach does not attach the debugger again',
            st.attaches === 2 && !api.attached.has(9), st.attaches);
-        ok('GROWTH: ...and with our own detach, which fires no event', !api.lastDrawn.has(9), api.lastDrawn.get(9));
         ok('BACKGROUND2-2 (3.1.337): ...and sends no hover after it', st.sent.slice(at2).every(t => t !== 'mouseMoved'), st.sent.slice(at2).length);
     } catch (e) { fails++; console.log('FAIL BACKGROUND2-2 (3.1.337): drift harness threw: ' + (e && e.stack || e)); }
     finally { clearInterval(keep); }
@@ -2776,29 +2776,6 @@ print(json.dumps([g['do_tbprobe']({'fen': f, 'path': '/'}) for f in sys.argv[2:]
        {iDwell, iPress, iHold, iRel});
 })();
 
-// --- CDP-PRESS-AT-PATH-END: the press lands where the cursor is ----------------------------------
-(() => {
-    // Every waypoint carries sub-pixel jitter and the press used the un-jittered nominal target, so
-    // a press always sat a fraction of a pixel off the last mousemove it followed. A hand cannot do
-    // that: it presses where it already is. Drags never had it, because a drag lands a final
-    // mouseMoved on the destination before releasing.
-    const b = workerSource();
-    // audit 3.1.337 BACKGROUND2-1: the point is the path's OWN return value, not the per-tab
-    // lastDrawn, which a second click in flight on the same tab also writes.
-    ok('CDP-PRESS-END: the path reports the point it actually dispatched',
-       /const lastDrawn = new Map\(\)/.test(b)
-       && /last = \{x: mx, y: my\};\s*if \(target && target\.tabId\) lastDrawn\.set\(target\.tabId, last\);/.test(b)
-       && /return last \|\| true;/.test(b));
-    ok('CDP-PRESS-END: the click presses and releases on that point, not on the nominal target',
-       /const end = \(CDP_PRESS_AT_PATH_END && drawn && drawn !== true\) \? drawn : \{x, y\};/.test(b)
-       && /const drawn = await cdpMove\(/.test(b)
-       && /const press = \{\.\.\.opts, x: end\.x, y: end\.y\};/.test(b)
-       && /\{\.\.\.press, type: 'mousePressed'\}/.test(b) && /\{\.\.\.press, type: 'mouseReleased'\}/.test(b));
-    ok('CDP-PRESS-END: a tab whose path never ran falls back to the nominal target',
-       /drawn !== true\) \? drawn : \{x, y\}/.test(b));
-    ok('CDP-PRESS-END: the toggle is a visible in-file constant', /const CDP_PRESS_AT_PATH_END = true;/.test(b));
-})();
-
 // --- CDP-STEP-JITTER: the gap between mousemoves is not a constant --------------------------------
 (() => {
     // A real mousemove stream is a tight grid plus the odd dropped poll (recorded on a real hand,
@@ -2817,7 +2794,7 @@ print(json.dumps([g['do_tbprobe']({'fen': f, 'path': '/'}) for f in sys.argv[2:]
             const c = vm.createContext({Math, Date: {now: () => clock}, console,
                 cdpDispatch: async (_t, ev) => { pts.push({t: clock, x: ev.x}); },
                 cdpSleep: async (ms) => { clock += ms; },
-                stepCostMs: () => 16, moveStalled: new Map(), lastDrawn: new Map()});
+                stepCostMs: () => 16, moveStalled: new Map()});
             vm.runInContext(path.replace('const CDP_STEP_JITTER = true;', `const CDP_STEP_JITTER = ${on};`), c);
             await c.cdpMove({tabId: 1}, 0, 0, 300, 0, 600);
             for (let i = 1; i < pts.length; i++) all.push(pts[i].t - pts[i - 1].t);

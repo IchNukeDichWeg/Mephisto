@@ -21,7 +21,7 @@ import {contentSource, workerSource, declsOf} from './panel-source.js';
 const WORKER = ['CDP_FORCE', 'PRESS_FORCE', 'withForce', 'CDP_CLICK_HOLD', 'CDP_PRESS_AT_PATH_END', 'HOLD_MED_MS', 'DWELL_MED_MS',
     'logNormalMs', 'clickHoldMs', 'clickDwellMs', 'carvePath', 'pacedCalls', 'stepCostMs', 'pathSteps', 'CDP_SNAP_MS',
     'CDP_STEP_JITTER', 'STEP_JITTER', 'STEP_SKIP', 'easeAim', 'bezPoint', 'CDP_CLICK_GRACE_MS', 'cdpDeadline', 'attached', 'cdpInputTabs',
-    'lastPos', 'lastDrawn', 'moveStalled', 'driftTargets', 'hoverRuns', 'cdpMove', 'stopHover', 'cdpHover', 'pressThrough', 'cdpClick'];
+    'lastPos', 'moveStalled', 'driftTargets', 'hoverRuns', 'cdpMove', 'stopHover', 'cdpHover', 'pressThrough', 'cdpClick'];
 const CONTENT = ['FITTS_REF_ID', 'fittsScale', 'THINK_DRIFT', 'DRIFT_MIN_THINK_MS', 'DRIFT_SQ_MED',
     'DRIFT_SPEED_SQ_S', 'DRIFT_REST_MS', 'DRIFT_LEG_MS', 'planThinkDrift'];
 let events = [], clock = 0;
