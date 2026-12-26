@@ -468,13 +468,22 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
        && /Date\.now\(\) - \(loadFailedAt\[clientId\] \|\| 0\) > RELOAD_BACKOFF_MS/.test(osrc)
        && /delete loadFailedAt\[clientId\];\s*startEngine\(clientId, msg\.engine/.test(osrc));
 }
-// ---- audit 3.1.328 ENGINE-2: a disposed net engine is silenced too ----
-{
-    const o = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8');
-    const a = o.indexOf("const emit = (line) =>"), b = o.indexOf("if (superseded()) return abandon(engine);", a);
-    const block = o.slice(a, b);
-    ok('net adapters emit through an epoch-gated callback, all four', /if \(!superseded\(\)\) send\(clientId/.test(block) && (block.match(/\bemit\b/g) || []).length === 5 && !/\(line\) => send\(clientId/.test(block));
-}
+// ==== A NET THAT WAS REPLACED SAYS NOTHING MORE UNDER ITS CLIENT'S ID ====
+(async () => {
+    const src = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8').replace(/await import\(/g, 'await __imp(');
+    const sent = [], nets = []; let listener;
+    const make = (name) => async (...args) => { const listen = args.find(a => typeof a === 'function'); nets.push([name, listen]); return {uci() {}, terminate() {}}; };
+    const c = vm.createContext({console: {log() {}}, Date, setInterval: () => 0, setTimeout: () => 0, clearTimeout() {}, window: {close() {}},
+        __imp: async () => ({createMaiaEngine: make('lc0'), createMaia2Engine: make('maia2'), createMaia3Engine: make('maia3')}),
+        chrome: {runtime: {sendMessage: m => sent.push(m), onMessage: {addListener: f => { listener = f; }}}}});
+    vm.runInContext(src, c);
+    const init = async (engine) => { listener({toOffscreen: true, clientId: '1', cmd: 'init', engine}, {}, () => {}); await new Promise(r => setImmediate(r)); };
+    for (const engine of ['maia', 'maia2', 'maia3', 'elite-leela']) await init(engine);
+    sent.length = 0;
+    for (const [name, listen] of nets) listen(`bestmove from ${name}`);
+    eq('ENGINE-2: of four nets loaded one after the other, only the last one is heard', [nets.map(n => n[0]), sent.map(m => m.line)],
+       [['lc0', 'maia2', 'maia3', 'lc0'], ['bestmove from lc0']]);
+})().catch(e => { fails++; console.log('FAIL ENGINE-2 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.328 SYS-4: an offscreen document with no client arms its idle close at load ----
 {
     const o = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8');

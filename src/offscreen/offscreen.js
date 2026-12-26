@@ -252,81 +252,83 @@ async function initEngine(clientId, engineName, variant, maiaLevel, elos) {
     }
 }
 
+// The nets that play without a search, each behind a UCI adapter driven like any engine.
+const lc0 = async (listen, level, net) => (await import('/src/offscreen/maia.js')).createMaiaEngine(level, listen, net);
+const MAIA_LOADERS = {
+    'maia': (listen, level) => lc0(listen, level || '1500'),
+    'maia2': async (listen, level, elos) => (await import('/src/offscreen/maia2.js')).createMaia2Engine(listen, elos?.[0], elos?.[1]),
+    'maia3': async (listen, level) => (await import('/src/offscreen/maia3.js')).createMaia3Engine(listen, level),
+    // lc0 net trained on Lichess Elite games; verified move-for-move against lc0 at nodes=1
+    'elite-leela': (listen) => lc0(listen, null, {dir: '/lib/engine/elite', file: 'elite-leela.onnx'}),
+};
+
 async function loadEngine(clientId, engineName, variant, maiaLevel, elos) {
     const gen = epoch[clientId];
     // checked after every await, and again immediately before publishing
     const superseded = () => epoch[clientId] !== gen;
-    // a replaced load's progress, handshake and notes must not reach the engine that replaced it
+    // a replaced load's progress, handshake and lines must not reach the engine that replaced it
     const say = (payload) => { if (!superseded()) send(clientId, payload); };
-    const abandon = (engine) => { freeEngine(engine); maybeGoIdle(); };
-    // Maia family: a UCI adapter running one onnxruntime forward pass, driven like any engine.
-    if (['maia', 'maia2', 'maia3', 'elite-leela'].includes(engineName)) {
-        // they emit through this callback, not engine.listen, so the dispose gate is the epoch
-        const emit = (line) => { if (!superseded()) send(clientId, { kind: 'line', line }); };
-        const engine = engineName === 'maia2'
-            ? await (await import('/src/offscreen/maia2.js')).createMaia2Engine(emit, elos?.[0], elos?.[1])
-            : engineName === 'maia3'
-            ? await (await import('/src/offscreen/maia3.js')).createMaia3Engine(emit, maiaLevel)
-            : engineName === 'elite-leela'
-                // lc0 net trained on Lichess Elite games; verified move-for-move against lc0 at nodes=1
-                ? await (await import('/src/offscreen/maia.js')).createMaiaEngine(null, emit, { dir: '/lib/engine/elite', file: 'elite-leela.onnx' })
-                : await (await import('/src/offscreen/maia.js')).createMaiaEngine(maiaLevel || '1500', emit);
-        if (superseded()) return abandon(engine);
-        return publishEngine(clientId, engine);
-    }
-    // a name with no file is a bug upstream: say which engine, not a module-fetch TypeError
-    if (!engineMap[engineName]) return send(clientId, {kind: 'error', error: `no such engine: ${engineName}`});
-    const enginePath = `/lib/engine/${engineMap[engineName]}`;
-    const base = enginePath.substring(0, enginePath.lastIndexOf('/'));
-    const module = await import(enginePath);
-    const engine = await instantiate(module);
-    if (superseded()) return abandon(engine);
-    engine.listen = (line) => say({kind: 'line', line});
-    engine.onError = (e) => say({kind: 'error', error: String(e)});
-    // Not published to clients[] yet: uci arriving mid-load queues, so a 'go' cannot search with no net.
-
-    const note = (m) => say({kind: 'line', line: `info string ${m}`});
-    try {
-        if (engineName.includes('nnue')) {
-            if (engineName.startsWith('fairy-')) {
-                // Fairy silently ignores an unknown UCI_Variant and analyses standard chess instead
-                // (this build declares 84 variants, duck is not one), so ask its handshake and tell the panel.
-                // Declaring duck is not enough: this build's move list holds about 1,000 moves, duck positions
-                // often have more, and the engine then crashes. It needs a rebuild with a longer list.
-                engine.uci('uci');
-                const declared = await new Promise((resolve) => {
-                    const found = [];
-                    const done = setTimeout(() => resolve(found), 3000);
-                    const prev = engine.listen;
-                    engine.listen = (line) => {
-                        prev(line);
-                        const m = /option name UCI_Variant type combo default \S+ (.*)$/.exec(line || '');
-                        if (m) found.push(...m[1].split(/\s+/).filter(w => w && w !== 'var'));
-                        if (/^uciok/.test(line || '')) { clearTimeout(done); engine.listen = prev; resolve(found); }
-                    };
-                });
-                if (superseded()) return abandon(engine);   // and do not start its net download
-                const supported = !declared.length || declared.includes(variant);
-                if (!supported) say({kind: 'line', line: `info string mephisto-unsupported-variant ${variant}`});
-                engine.uci(`setoption name UCI_Variant value ${variant}`);
-                // a refused variant stays on chess, so it gets the chess net; Fairy's nets live in nnue/
-                const net = (supported && variantNnueMap[variant]) || variantNnueMap['chess'];
-                engine.setNnueBuffer(await fetchNnue(`${base}/nnue`, net, note), 0);
-            } else {
-                const nets = [];
-                for (let i = 0; ; i++) { const n = engine.getRecommendedNnue(i); if (!n || nets.includes(n)) break; nets.push(n); }
-                for (const [i, n] of nets.entries()) engine.setNnueBuffer(await fetchNnue(base, n, note), i);
-            }
+    const listen = (line) => say({kind: 'line', line});
+    let engine;
+    if (MAIA_LOADERS[engineName]) {
+        engine = await MAIA_LOADERS[engineName](listen, maiaLevel, elos);
+    } else {
+        // a name with no file is a bug upstream: say which engine, not a module-fetch TypeError
+        if (!engineMap[engineName]) return say({kind: 'error', error: `no such engine: ${engineName}`});
+        const path = `/lib/engine/${engineMap[engineName]}`;
+        engine = await instantiate(await import(path));
+        engine.listen = listen;
+        engine.onError = (e) => say({kind: 'error', error: String(e)});
+        // Not published to clients[] yet: uci arriving mid-load queues, so a 'go' cannot search with no net.
+        try {
+            if (!superseded() && engineName.includes('nnue')) await loadNets(engine, engineName, path.slice(0, path.lastIndexOf('/')), variant, superseded);
+        } catch (e) {
+            // silenced first: the bestmove its stop flushes would pass for an answer
+            engine.listen = engine.onError = () => {};
+            freeEngine(engine);
+            throw e;
         }
-    } catch (e) {
-        // silenced first: the bestmove its stop flushes would pass for an answer
-        engine.listen = () => {}; engine.onError = () => {};
-        freeEngine(engine);
-        maybeGoIdle();
-        throw e;
     }
-    if (superseded()) return abandon(engine);
+    if (superseded()) return freeEngine(engine);
     publishEngine(clientId, engine);
+}
+
+async function loadNets(engine, engineName, dir, variant, superseded) {
+    const note = (m) => engine.listen(`info string ${m}`);
+    if (!engineName.startsWith('fairy-')) {
+        const nets = [];
+        for (let i = 0; ; i++) { const n = engine.getRecommendedNnue(i); if (!n || nets.includes(n)) break; nets.push(n); }
+        for (const [i, n] of nets.entries()) engine.setNnueBuffer(await fetchNnue(dir, n, note), i);
+        return;
+    }
+    // Fairy silently ignores an unknown UCI_Variant and analyses standard chess instead
+    // (this build declares 84 variants, duck is not one), so ask its handshake and tell the panel.
+    // Declaring duck is not enough: this build's move list holds about 1,000 moves, duck positions
+    // often have more, and the engine then crashes. It needs a rebuild with a longer list.
+    const declared = await fairyVariants(engine);
+    if (superseded()) return;   // and do not start its net download
+    const supported = !declared.length || declared.includes(variant);
+    if (!supported) note(`mephisto-unsupported-variant ${variant}`);
+    engine.uci(`setoption name UCI_Variant value ${variant}`);
+    // a refused variant stays on chess, so it gets the chess net; Fairy's nets live in nnue/
+    const net = (supported && variantNnueMap[variant]) || variantNnueMap['chess'];
+    engine.setNnueBuffer(await fetchNnue(`${dir}/nnue`, net, note), 0);
+}
+
+// The variants the build says it has, [] when it says nothing within 3 s.
+function fairyVariants(engine) {
+    return new Promise((resolve) => {
+        const found = [], listen = engine.listen;
+        const done = () => { clearTimeout(timer); engine.listen = listen; resolve(found); };
+        const timer = setTimeout(done, 3000);
+        engine.listen = (line) => {
+            listen(line);
+            const m = /option name UCI_Variant type combo default \S+ (.*)$/.exec(line || '');
+            if (m) found.push(...m[1].split(/\s+/).filter(w => w && w !== 'var'));
+            if (/^uciok/.test(line || '')) done();
+        };
+        engine.uci('uci');
+    });
 }
 
 // Fully loaded: publish and flush everything the panel sent meanwhile, in order.
