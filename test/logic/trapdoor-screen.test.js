@@ -437,7 +437,7 @@ const reader = (() => {
         board = {orientation(v) { views.push(v); }}, setup_fen_msg = () => {}, request_drag_select = () => { drags++; }, snap_follow_stop = () => {}, update_snap_follow_button = () => {}, panel_line_reset = () => {},
         abandon_search = () => {}, on_new_pos = (f) => { turn = f.split(' ')[1]; }, resolve_click_tab = async () => 1, err_line = (k) => k, err_code_line = () => '', download_progress_text = () => '', render_unsure = () => {};
         var snap_impossible = true, drags = 0, cleared = 0; function snap_line_clear() { cleared++; }
-        ` + ['forget_book', 'forget_opponent_pace', 'rotate_fen_180', 'rotate_square_180', 'flip_fen_turn', 'trapdoor_possible', 'is_legal_position', 'trapdoor_least_move', 'trapdoor_read_fen', 'snap_position', 'illegal_read_text', 'hold_read', 'hold_position', 'orient_held_board'].map(n => declSrc(src, n)).join('\n'), c);
+        ` + ['forget_book', 'forget_opponent_pace', 'rotate_fen_180', 'rotate_square_180', 'flip_fen_turn', 'trapdoor_possible', 'is_legal_position', 'trapdoor_least_move', 'fen_cells', 'trapdoor_read_fen', 'snap_position', 'illegal_read_text', 'hold_read', 'hold_position', 'orient_held_board'].map(n => declSrc(src, n)).join('\n'), c);
     const asked = [], press = async (answer) => { c.chrome = {runtime: {onMessage: {addListener() {}, removeListener() {}}, sendMessage: async (m) => { asked.push(m.captureAndRecognize.variant); return {low: [], unresolved: [], ...answer}; }}};
         await vm.runInContext('snap_position({x: 0, y: 0, w: 8, h: 8})', c); return [c.setup_fen.split(' ').slice(0, 2).join(' '), c.setup_fen.split(' ')[5], c.turn, c.setup_view, c.snap_flipped, views.at(-1)]; };
     const p = at(11), q = at(26);

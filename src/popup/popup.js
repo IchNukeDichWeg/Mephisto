@@ -13,7 +13,7 @@ const {HZ_WIN_CP, HZ_PUNISH_CP, HZ_LONG_MATE, HZ_LONG_MATE_SKIP, HZ_LONG_MATE_KE
     HZ_SHALLOW_DEPTH, hz_hidden_of, hz_type_pick, hz_match_pick, hz_match_with_debt, hz_match_settle,
     HZ_ERR_MARK, hz_seeded, hz_human_error_pick, hz_think_z, hz_think_ms, hz_think_cap} = self.MephistoParts.humanize;
 
-const {flip_fen_turn, chess_memoized, VARIANT_REASONS, variant_result, material_balance, square_control,
+const {flip_fen_turn, weighted_pick, chess_memoized, VARIANT_REASONS, variant_result, material_balance, square_control,
     pv_moves, FEN_PLACEMENT_RE, page_published_placement, INITIAL_PLACEMENT, piece_count, puzzle_key,
     pgn_san_tokens, rotate_fen_180, rotate_square_180, expand_placement, apply_page_counters,
     accuracy_from_drop, win_percent} = self.MephistoParts.chess;
@@ -4005,13 +4005,7 @@ function book_pick(fen) {
     // its own weights; an all-zero book plays uniform). The rail's legality check still applies.
     if (own_book && own_book.fen === fen && own_book.moves.length) {
         const pool = own_book.moves.filter(m => m.weight > 0);
-        const total = pool.reduce((s, m) => s + m.weight, 0);
-        if (pool.length && total > 0) {
-            let roll = Math.random() * total;
-            for (const m of pool) { if ((roll -= m.weight) <= 0) return m.uci; }
-            return pool[pool.length - 1].uci;
-        }
-        return own_book.moves[Math.floor(Math.random() * own_book.moves.length)].uci;
+        return (pool.length ? weighted_pick(pool, m => m.weight) : weighted_pick(own_book.moves, () => 1)).uci;
     }
     // the Player Book: under an imported .bin, over the online statistics, with its own toggle
     const mine = player_book_pick(fen);
@@ -4029,10 +4023,7 @@ function book_pick(fen) {
         if (Number.isFinite(best) && best - cp > BOOK_MAX_LOSS) continue; // engine veto
         pool.push({uci: m.uci, games});
     }
-    if (!pool.length) return null;
-    let roll = Math.random() * pool.reduce((s, m) => s + m.games, 0);
-    for (const m of pool) { if ((roll -= m.games) <= 0) return m.uci; }
-    return pool[pool.length - 1].uci;
+    return pool.length ? weighted_pick(pool, m => m.games).uci : null;
 }
 
 // cp per first PV move, from OUR side (line scores are white-relative; as Black the veto kept blunders),
@@ -4308,7 +4299,7 @@ function trapdoor_read_fen(placement, seen, held = '', black = false) {
 }
 // The lowest move number a placement can have: every man off its first square has moved at least once.
 function trapdoor_least_move(placement, turn) {
-    const cells = placement.replace(/\d/g, d => '.'.repeat(d)).replace(/\//g, ''), start = 'rnbqkbnrpppppppp' + '.'.repeat(32) + 'PPPPPPPPRNBQKBNR';
+    const cells = fen_cells(placement), start = 'rnbqkbnrpppppppp' + '.'.repeat(32) + 'PPPPPPPPRNBQKBNR';
     const moved = (white) => [...cells].filter((p, i) => /[a-z]/i.test(p) && (p < 'a') === white && p !== start[i]).length;
     return Math.min(12, Math.max(moved(true) + (turn === 'w' ? 1 : 0), moved(false) + 1, 1));
 }
@@ -4401,7 +4392,7 @@ function follow_explain(held, before, placement, seen) {
 // except for that, and the man is the one that moved. Any other odd square may be a mistake in the held position, and
 // an empty square or one of the other side is a man on its way. Neither is settled here.
 function follow_misread(held, after, read) {
-    const [was, now, seen] = [held, after, read].map(pl => pl.replace(/\d/g, d => '.'.repeat(d)).replace(/\//g, ''));
+    const [was, now, seen] = [held, after, read].map(fen_cells);
     const off = [...now].map((_, i) => i).filter(i => now[i] !== seen[i]);
     const [at] = off, side = (p) => (!p || p === '.' ? '' : p < 'a' ? 'w' : 'b');
     return off.length === 1 && now[at] !== was[at] && !!side(now[at]) && side(now[at]) === side(seen[at]);

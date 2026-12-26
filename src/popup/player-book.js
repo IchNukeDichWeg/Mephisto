@@ -4,6 +4,7 @@
 self.MephistoParts.playerBook = function (popup) {
 
 const {lookup_cooling, update_best_move, other_rules, our_side, i18n, notate} = popup;
+const {weighted_pick} = self.MephistoParts.chess;
 
 // THE PLAYER BOOK: plays the openings of a player YOU name (yourself, or one to borrow from), weighted by
 // how often they played them. No engine veto: second-guessing a repertoire defeats choosing one. Past
@@ -85,11 +86,7 @@ function player_book_at(fen) {
 function player_book_pick(fen) {
     const at = player_book_at(fen);
     if (!at) return null;
-    const entries = Object.entries(at);
-    const total = entries.reduce((sum, [, n]) => sum + n, 0);
-    let roll = Math.random() * total;
-    for (const [uci, n] of entries) if ((roll -= n) <= 0) return uci;
-    return entries[entries.length - 1][0];
+    return weighted_pick(Object.entries(at), ([, n]) => n)[0];
 }
 
 function player_book_label() {

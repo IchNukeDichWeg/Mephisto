@@ -277,7 +277,14 @@ function win_percent(cp) {
     return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
 }
 
-self.MephistoParts.chess = {flip_fen_turn, chess_memoized, VARIANT_REASONS, variant_result,
+// one of the items at random, as often as its weight says (a book plays the common move more often)
+function weighted_pick(items, weight) {
+    let roll = Math.random() * items.reduce((sum, item) => sum + weight(item), 0);
+    for (const item of items) if ((roll -= weight(item)) <= 0) return item;
+    return items[items.length - 1];
+}
+
+self.MephistoParts.chess = {flip_fen_turn, weighted_pick, chess_memoized, VARIANT_REASONS, variant_result,
     material_balance, square_control, pv_moves, FEN_PLACEMENT_RE, page_published_placement, INITIAL_PLACEMENT,
     piece_count, puzzle_key, pgn_san_tokens, rotate_fen_180, rotate_square_180, expand_placement,
     apply_page_counters, accuracy_from_drop, win_percent};

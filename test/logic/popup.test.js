@@ -46,7 +46,7 @@ const PREP_TO_PLAYER_BOOK = [
     'player_book_for', 'player_book_games', 'player_book_failed', 'PLAYER_BOOK_USER_RE',
     'parse_player_book_user',
     'reset_player_book', 'player_book_status', 'maybe_player_book', 'player_book_at',
-    'player_book_pick', 'player_book_label'];
+    'player_book_pick', 'player_book_label', 'weighted_pick'];
 // the declared name in a head such as 'async function foo(x) {', for declSrc
 const headName = (h) => h.match(/(?:function\*?\s+|(?:const|let|var|class)\s+)(\w+)/)[1];
 
@@ -3416,7 +3416,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
         config: {book_play: true}, explorer_wanted: null, explorer_data: null, explorer_error: null, explorer_empty_streak: 0,
         render_explorer: () => {}, own_book: null, BOOK_MIN_GAMES: 20, BOOK_MAX_LOSS: 40, player_book_pick: () => null, Math,
         chrome: {runtime: {lastError: null, sendMessage: (m, cb) => cb(answer)}}});
-    vm.runInContext(fn('request_explorer') + fn('book_pick'), c);
+    vm.runInContext(fn('request_explorer') + fn('weighted_pick') + fn('book_pick'), c);
     // the engine's own lines (as engine_line_scores reports them): O-O is its best move
     c.engine_line_scores = () => ({e1g1: 30, d2d3: 20});
     answer = {moves: [{uci: 'e1h1', san: 'O-O', white: 500, draws: 300, black: 200},
@@ -8304,7 +8304,7 @@ const G1 = (() => {
 {
     const {ok, make, run} = G1;
     let roll = 0;
-    const c = make(['=BOOK_MIN_GAMES', '=BOOK_MAX_LOSS', 'book_pick'],
+    const c = make(['=BOOK_MIN_GAMES', '=BOOK_MAX_LOSS', 'weighted_pick', 'book_pick'],
         `var config = {book_play: true, player_book: false}; var own_book = null; var explorer_data = null; var mine = null;
          var player_book_pick = () => mine; var engine_line_scores = () => evals; var evals = {};`,
         {Math: Object.assign(Object.create(Math), {random: () => roll})});
