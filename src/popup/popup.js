@@ -5093,8 +5093,9 @@ function show_board_result(fen) {
 function on_new_pos(fen, startFen, moves, push_key = null) {
     instant_reply_fen = null;
     held_eval_line = null;   // a reading held for the previous position
-    // before the repaint and the annotation clear: a misread must leave the panel exactly as it was
-    if (puzzle_misread(fen)) {
+    // before the repaint and the annotation clear: a misread must leave the panel exactly as it was.
+    // A position set by hand is no read of the page, and no later poll would bring it again.
+    if (!setup_fen && puzzle_misread(fen)) {
         bgTrace('puzzle misread -- ignoring this poll', {fen: String(fen).split(' ')[0]});
         restore_held_turn();
         return;   // analysed_push_key stays: we are still on the old position
