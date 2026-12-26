@@ -282,7 +282,7 @@ function fillThinkTime(moves, incrementSec) {
     const prev = {w: null, b: null};
     for (const m of moves) {
         const before = prev[m.color];
-        if (m.clk != null) prev[m.color] = m.clk;
+        prev[m.color] = m.clk;   // none = the next move is unknown too, or it would show the time of two moves
         if (m.emt != null) { m.seconds = m.emt; continue; }
         if (m.clk == null) { m.seconds = null; continue; }
         m.seconds = (before == null) ? null : Math.max(0, before - m.clk + (incrementSec || 0));
@@ -290,8 +290,9 @@ function fillThinkTime(moves, incrementSec) {
 }
 
 function incrementFromTimeControl(tc) {
-    const m = /^(\d+)(?:\+(\d+))?/.exec(String(tc || ''));
-    return m && m[2] ? +m[2] : 0;
+    // "180+2", or the first period of "40/5400+30:1800+30"
+    const m = /^(?:\d+\/)?\d+\+(\d+)/.exec(String(tc || ''));
+    return m ? +m[1] : 0;
 }
 
 // `rig` is ALREADY started: a batch reuses it for every game, which is most of its saving.

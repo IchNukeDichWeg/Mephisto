@@ -580,13 +580,17 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
     vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
     vm.runInContext('const Core = self.MephistoReviewCore; const RV_FAIRY_ONLY = [];\n'
-        + ['buildPositions', 'tryMove', 'fillThinkTime'].map(n => declSrc(rj, n)).join('\n'), c);
+        + ['buildPositions', 'tryMove', 'fillThinkTime', 'incrementFromTimeControl'].map(n => declSrc(rj, n)).join('\n'), c);
     const secs = (pgn) => vm.runInContext(`(() => { const {moves} = buildPositions(Core.parsePgn(${JSON.stringify(pgn)})[0]);
         fillThinkTime(moves, 0); return moves.map(m => [m.clk, m.seconds]); })()`, c);
     const emt = secs('1. e4 {[%emt 0:00:05]} e5 {[%emt 0:00:03]} 2. Nf3 {[%emt 0:00:12]} *');
     const clk = secs('1. e4 {[%clk 0:03:00]} e5 {[%clk 0:03:00]} 2. Nf3 {[%clk 0:02:50]} *');
     eq('[%emt] is the think time itself, never a clock', emt, [[null, 5], [null, 3], [null, 12]]);
     eq('[%clk] keeps its meaning: the clock left, differenced per side', clk, [[180, null], [180, null], [170, 10]]);
+    eq('a move without a clock leaves the next one unknown, not with the time of both',
+        secs('1. e4 {[%clk 0:01:40]} e5 2. Nf3 Nc6 3. Bb5 {[%clk 0:01:20]} a6 4. Ba4 {[%clk 0:01:15]} *').filter((m, i) => i % 2 === 0).map(m => m[1]), [null, null, null, 5]);
+    eq('the increment of a TimeControl tag, also of the first of several periods',
+        ['180+2', '600', '40/5400+30:1800+30', '40/7200:3600', '1/86400', '?', undefined].map(c.incrementFromTimeControl), [2, 0, 30, 0, 0, 0, 0]);
 }
 {
     // three-check: Fairy wants "W+B" checks-left after the en-passant square; "+W+B" there shifted the move counters (start = mate in 6)
@@ -3682,9 +3686,9 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     eq('G4: threeCheckCounts reads the X-FEN checks-left and the lichess checks-given counters',
         E(`[threeCheckCounts('${START.replace(' 0 1', '')} 3+2 0 1'), threeCheckCounts('${START} +1+0'), threeCheckCounts('8/8 w - - 0 1')]`),
         [{left: {w: 3, b: 2}, fen: START}, {left: {w: 2, b: 3}, fen: START}, {left: {w: 3, b: 3}, fen: '8/8 w - - 0 1'}]);
-    eq('G4: fillThinkTime subtracts clocks per side, adds the increment, prefers [%emt] and skips a side\'s first move',
+    eq('G4: fillThinkTime subtracts clocks per side, adds the increment, prefers [%emt], and leaves a side\'s first move and the move after a gap open',
         E(`(() => { const ms = [{color:'w', clk: 60}, {color:'b', clk: 60}, {color:'w', clk: 55}, {color:'b', clk: 61, emt: 2}, {color:'w', clk: null}, {color:'b', clk: 50}, {color:'w', clk: 50}];
-            fillThinkTime(ms, 2); return ms.map(m => m.seconds); })()`), [null, null, 7, 2, null, 13, 7]);
+            fillThinkTime(ms, 2); return ms.map(m => m.seconds); })()`), [null, null, 7, 2, null, 13, null]);
     eq('G4: incrementFromTimeControl reads the +N of base+increment, 0 otherwise',
         E(`[incrementFromTimeControl('180+2'), incrementFromTimeControl('600'), incrementFromTimeControl(''), incrementFromTimeControl(null), incrementFromTimeControl('-'), incrementFromTimeControl('1/86400')]`),
         [2, 0, 0, 0, 0, 0]);
