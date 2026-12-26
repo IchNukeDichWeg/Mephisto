@@ -220,7 +220,7 @@ const {python} = require('../python');
 (async () => {
     // IndexedDB mock in Chrome's order: the request succeeds first, then the transaction commits or aborts
     const committed = new Map(); let abortNext = false;
-    const c = vm.createContext({setTimeout, indexedDB: {open() { const req = {}; setTimeout(() => {
+    const c = vm.createContext({setTimeout, Blob, indexedDB: {open() { const req = {}; setTimeout(() => {
         req.result = {close() {}, transaction() { const tx = {}, pending = new Map();
             const finish = () => setTimeout(() => {
                 if (abortNext) { abortNext = false; tx.error = Object.assign(new Error('disk full'), {name: 'QuotaExceededError'}); tx.onabort && tx.onabort(); }
@@ -259,7 +259,7 @@ const {python} = require('../python');
             return tx; }};
         req.onsuccess(); }); return req; }}});
     c.self = c;
-    c.MephistoPolyglot = {bufferLookup: () => [{uci: 'e2e4', weight: 1}]};
+    c.Blob = Blob; c.MephistoPolyglot = {polyglotKey: () => 0n, bufferLookup: () => [{uci: 'e2e4', weight: 1}]};
     vm.runInContext(source('src/scripts/idb-kv.js') + source('src/scripts/book-store.js'), c);
     const B = c.MephistoBooks;
     const book = new ArrayBuffer(32); new DataView(book).setBigUint64(16, 5n);
@@ -271,6 +271,44 @@ const {python} = require('../python');
        res[0] === 'error UnknownError' && res[1] === 'e2e4' && res[2] === 'e2e4', res);
     ok('STORES-4: ...a good read is still cached (one IndexedDB read for the retried and later probes)', gets === 2, gets);
 })();
+// ---- the book is read a slice at a time and answers as if it were all in memory ----
+(async () => {
+    const rows = new Map(), indexedDB = {open: () => { const rq = {}; setTimeout(() => { rq.result = {close() {}, transaction: () => { const tx = {}; setTimeout(() => tx.oncomplete());
+        tx.objectStore = () => ({put: (v, k) => (rows.set(k, v), {result: k}), get: (k) => ({result: rows.get(k)}), delete: (k) => (rows.delete(k), {})}); return tx; }}; rq.onsuccess(); }); return rq; }};
+    const c = {console, indexedDB, Blob}; c.self = c; vm.createContext(c);
+    vm.runInContext(['lib/polyglot-random.js', 'src/options/util/polyglot.js', 'src/scripts/idb-kv.js', 'src/scripts/book-store.js'].map(f => source(f)).join('\n'), c);
+    const B = c.MephistoBooks, P = c.MephistoPolyglot, start = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+    // 60,000 entries: eight positions with 1 to 197 moves each, among keys no position has. The longest run stands in the
+    // middle of the file, so the first key the search reads is one of its own
+    const fens = [0, 1, 2, 3, 4, 5, 6, 7].map(i => start.replace('PPPPPPPP', 'PPPPPPPP'.slice(0, i) + (i ? '1' : '') + 'PPPPPPPP'.slice(i ? i + 1 : 0)));
+    const at = fens.map(f => P.polyglotKey(f)), keys = at.flatMap((k, i) => Array(1 + 28 * i).fill(k));
+    const X = at[7], below = 30000 - 98 - keys.filter(k => k < X).length;
+    for (let i = 0; i < below; i++) keys.push(X * BigInt(i) / 30000n);
+    for (let i = 1n; keys.length < 60000; i++) keys.push(X + ((1n << 64n) - 1n - X) * i / 30000n);
+    keys.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    const buf = new ArrayBuffer(keys.length * 16), v = new DataView(buf);
+    keys.forEach((k, i) => { v.setBigUint64(i * 16, k); v.setUint16(i * 16 + 8, i & 0xfff); v.setUint16(i * 16 + 10, i & 0xffff); });
+    const asked = [...fens, start.replace(' w ', ' b '), '8/8/8/8/8/8/8/K6k w - - 0 1'];
+    const want = asked.map(f => P.bufferLookup(buf, f)), all = async () => { const out = []; for (const f of asked) out.push(await B.probe(f)); return out; };
+    await B.save('big.bin', buf);
+    eq('every position of a book of 60\'000 entries has its moves, all of them, and one that is not in it has none', [(await all()), want.map(w => w.length)], [want, [1, 29, 57, 85, 113, 141, 169, 197, 0, 0]]);
+    const held = rows.get('active');
+    eq('...its bytes are stored as a Blob, its name and size apart from them', [held instanceof Blob, held.size, await B.info()], [true, buf.byteLength, {name: 'big.bin', bytes: buf.byteLength, entries: 60000}]);
+    // a book an older version saved: one record with the buffer in it
+    await B.remove(); B.dropCache();
+    rows.set('active', {name: 'old.bin', bytes: buf.byteLength, entries: 60000, buffer: buf});
+    eq('a book saved by an older version still answers', await all(), want);
+    eq('...and Settings names it, which stores it in the form of today', [await B.info(), rows.get('active') instanceof Blob], [{name: 'old.bin', bytes: buf.byteLength, entries: 60000}, true]);
+    // the stored file is gone under the handle: that lookup fails, the next one opens the book again
+    B.dropCache();
+    const slice = Blob.prototype.slice; let broken = 1;
+    Blob.prototype.slice = function (...a) { if (broken-- > 0) throw new Error('NotReadableError'); return slice.apply(this, a); };
+    const lost = await B.probe(fens[3]).then(() => 'answered', e => e.message);
+    Blob.prototype.slice = slice;
+    eq('a slice that cannot be read costs one lookup', [lost, await B.probe(fens[3])], ['NotReadableError', want[3]]);
+    await B.remove(); B.dropCache();
+    eq('...and with the book removed there is none', [await B.info(), await B.probe(start)], [null, null]);
+})().catch(e => { fails++; console.log('FAIL the book by slices threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 MAIA-1: Maia-1 / Leela read the castling slot only for a king's castling, not a rook's Re1-c1 ----
 {
     // the real maia.js, imports stubbed; the "net" puts all its policy on ONE lc0 slot
@@ -576,7 +614,7 @@ const {python} = require('../python');
             delete(k) { mem.delete(k); return {result: undefined}; }});
             setTimeout(() => tx.oncomplete && tx.oncomplete()); return tx; }};
         req.onsuccess(); }); return req; }};
-    const bc = vm.createContext({setTimeout, indexedDB: idb});
+    const bc = vm.createContext({setTimeout, indexedDB: idb, Blob});
     bc.self = bc;
     vm.runInContext(source('src/scripts/idb-kv.js') + source('src/scripts/book-store.js'), bc);
     const B = bc.MephistoBooks;
@@ -590,7 +628,7 @@ const {python} = require('../python');
     const meta = await B.save('b.bin', book(1n, 2n));
     const info = await B.info();
     ok('G5: save returns the metadata and info reads it back without the buffer',
-       JSON.stringify(meta) === '{"name":"b.bin","bytes":32,"entries":2}' && JSON.stringify(info) === JSON.stringify(meta) && mem.get('active').buffer.byteLength === 32, [meta, info]);
+       JSON.stringify(meta) === '{"name":"b.bin","bytes":32,"entries":2}' && JSON.stringify(info) === JSON.stringify(meta) && mem.get('active').size === 32, [meta, info]);
     await B.remove();
     ok('G5: after remove there is no book', (await B.info()) === null);
     await B.keepPlayerBook({key: 'k', at: 1, book: {p: {e2e4: 2}}, used: 1});
