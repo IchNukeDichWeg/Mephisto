@@ -730,7 +730,8 @@ are left alone on purpose. `node tools/i18n.mjs` adds, renames and deletes texts
 
 Right-click the toolbar icon → **Options**, or use the gear in the panel. Most of Quick Settings in the panel is also on
 that page and writes to the same storage; Eval Bar, Eval History, Variant, Tablebase Display, Panel Opacity, Dock and
-the Maia opponent's rating are only in the panel. Everything applies to the next move without a reload. **Every setting
+the Maia opponent's rating are only in the panel. Everything but the engine applies to the next move without
+a reload; for a new engine, close the panel in an open game tab and open it again. **Every setting
 explains itself in a tooltip, in all fourteen languages.** That is where the reference lives; it cannot go stale the way
 a copy here would.
 

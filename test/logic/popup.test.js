@@ -1792,11 +1792,6 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
         ok('...and the refusal is the coded one, naming the setting (MPH-S03)', /^MPH-S03: .*"elo"/.test(b.text), b.text);
     })(); }
 { const psrc = panelSource(); const csrc = contentSource();
-    // Lines moved into search_again_at_new_width, which re-searches on every engine (audit 3.1.330 ENGINEA-3)
-    ok('changing Lines, Threads or Memory in the panel restarts the search so it applies now, stop first',
-       /if \(!is_remote\(\) && \(key === 'threads' \|\| key === 'memory'\)\) \{\s*abandon_search\(\);\s*search_same_position\(\);/.test(psrc)
-       && /function search_again_at_new_width\(\) \{\s*abandon_search\(\);\s*if \(!is_remote\(\)\) \{ queue_engine_option\('MultiPV', effective_multipv\(\)\); search_same_position\(\); return; \}/.test(psrc)); }
-{ const psrc = panelSource(); const csrc = contentSource();
     const pf = (name) => declSrc(psrc, name) + '\n';
     const c = vm.createContext({});
     vm.runInContext(`var config = {engine: 'stockfish-19-nnue', elo: 0}; const FULL_STRENGTH_ELO = 3200, ELO_RANGE = {'stockfish-19-nnue': [1320, 3190], 'old': [1350, 2850]}; ${pf('elo_stops')} ${pf('engine_elo')}`, c);

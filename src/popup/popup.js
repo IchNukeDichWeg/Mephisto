@@ -1438,21 +1438,31 @@ function wire_engine_options() {
             elem.value = String(value);
             config[key] = value;
             save_setting(key, value);
-            if (key === 'threads') queue_engine_option('Threads', value);
-            if (key === 'memory') queue_engine_option('Hash', value); // flush_engine_options clamps for WASM
-            if (key === 'multiple_lines') search_again_at_new_width();
-            if (is_remote() && (key === 'threads' || key === 'memory')) {
-                // a native host stops the search to apply them; on_remote_result re-searches (ENG-4)
-                request_remote_configure({Threads: config.threads, Hash: config.memory}).catch(() => {});
-            }
-            // queued options go out at the next `go`, and `go infinite` has none: restart on the same position
-            if (!is_remote() && (key === 'threads' || key === 'memory')) {
-                abandon_search();
-                search_same_position();
-            }
+            if (key === 'multiple_lines') search_again_at_new_width(); else apply_engine_size();
             push_config();
         });
     }
+}
+
+// New Threads or Memory reach the running engine once the value rests: a slider dragged in Settings sends an
+// event per step, and each one costs the engine its hash table.
+const ENGINE_SIZE_MS = 300;
+let engine_size_timer = null;
+function apply_engine_size() {
+    clearTimeout(engine_size_timer);
+    engine_size_timer = setTimeout(() => {
+        if (!PANEL_BOOTED) return;
+        if (is_remote()) {
+            // a native host stops the search to apply them; on_remote_result re-searches (ENG-4)
+            request_remote_configure({Threads: config.threads, Hash: config.memory}).catch(() => {});
+            return;
+        }
+        queue_engine_option('Threads', config.threads);
+        queue_engine_option('Hash', config.memory);   // flush_engine_options clamps for WASM
+        // queued options go out at the next `go`, and `go infinite` has none: restart on the same position
+        abandon_search();
+        search_same_position();
+    }, ENGINE_SIZE_MS);
 }
 
 // Engine settings that genuinely need a full re-init: reload the panel, it re-reads storage.
@@ -8612,8 +8622,8 @@ function own_variant_pick(is_trapdoor) {
 }
 
 // Options-page changes reaching a live panel: `config` is a snapshot pushed to the content script, so
-// without this a changed setting (Background Play, Tablebase, Search Time) reached neither. Only
-// settings safe mid-session; engine, variant, threads and memory take the reload path.
+// without this a changed setting (Background Play, Tablebase, Search Time) reached neither. Not `engine`
+// and `variant`: every tab shares the storage, and one panel's own switch would reload all the others.
 const LIVE_CONFIG_KEYS = [
     'language',
     'autoplay', 'premove', 'ponder', 'tablebase', 'background_play', 'hide_opponent',
@@ -8638,7 +8648,7 @@ const LIVE_CONFIG_KEYS = [
     'premove_plies', 'move_time', 'move_reason',
     'material_balance', 'square_heatmap',
     ...ARROW_COLOR_KEYS, 'arrow_palette',
-    'think_time', 'elo', 'opp_alert', 'theme',
+    'think_time', 'elo', 'threads', 'memory', 'opp_alert', 'theme',
     'verbose_log', 'fourpc_mode', 'puzzle_auto_next',
     'drag_moves',
     // only the hints: the listener reads the bindings fresh on every keypress
@@ -8837,6 +8847,7 @@ function apply_live_config_key(key, value) {
     if (key === 'variant') update_playstyle_row();
     // the searched width, as the panel's own Lines stepper does
     if (key === 'multiple_lines' || key === 'humanize' || key === 'playstyle') search_again_at_new_width();
+    if (key === 'threads' || key === 'memory') apply_engine_size();
     // refute and game_log read the graded history too
     if (['live_stats', 'live_classify', 'class_on_board', 'opp_alert', 'refute', 'game_log']
         .includes(key)) ensure_classifier();
@@ -8964,9 +8975,11 @@ function sync_quick_settings() {
     // a stale row let stepping Multi Lines jump more than one line or undo the change
     for (const [id, v] of [['qs_playstyle', config.playstyle || 'balanced'], ['qs_tb_show', tb_show()],
                            ['qs_fourpc_mode', config.fourpc_mode || 'auto'], ['qs_lines', config.multiple_lines],
-                           ['qs_maia2_oppo', config.maia2_oppo_elo]]) {
+                           ['qs_maia2_oppo', config.maia2_oppo_elo], ['qs_threads', config.threads], ['qs_memory', config.memory]]) {
         const el = PANEL_ROOT.getElementById(id);
-        if (el && v != null && String(el.value) !== String(v)) el.value = v;
+        if (!el || v == null || String(el.value) === String(v)) continue;
+        el.value = v;
+        if (id === 'qs_memory') { paint_range(el); paint_memory_label(); }
     }
     apply_search_mode_ui();
     mark_autoplay_overridden();

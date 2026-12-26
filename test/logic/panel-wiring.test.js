@@ -44,21 +44,26 @@ function fake_root(log) {
 const WIRES = [...declSrc(src, 'init_quick_settings').matchAll(/^    (\w+)\(\);/gm)].map(m => m[1]);
 const REAL = ['init_quick_settings', ...WIRES, 'on_toggle_changed', 'save_setting', 'reanalyse_position', 'HOTKEY_TOGGLES', 'SEARCH_BOUNDS', 'move_owners_off', 'apply_search_mode_ui',
     'ONE_PASS_ENGINES', 'NO_CHESS960_ENGINES', 'NO_ELO_ENGINES', 'FAIRY_ENGINES', 'TRAPDOOR_ENGINES', 'FOURPC_ENGINES', 'TB_SHOW_MODES', 'PLAYSTYLE_STYLES', 'step_number_input', 'paint_range', 'show_selected_name',
-    'wire_opacity_slider', 'set_maia2_oppo', 'show_maia2_oppo_source', 'sync_elo_slider', 'paint_elo_slider', 'elo_stops', 'ELO_RANGE', 'FULL_STRENGTH_ELO', 'bot_select_title', 'update_tb_show_row'];
+    'wire_opacity_slider', 'set_maia2_oppo', 'show_maia2_oppo_source', 'sync_elo_slider', 'paint_elo_slider', 'elo_stops', 'ELO_RANGE', 'FULL_STRENGTH_ELO', 'bot_select_title', 'update_tb_show_row',
+    'on_config_storage_changed', 'ARROW_COLOR_KEYS', 'LIVE_CONFIG_KEYS', 'DISPLAY_KEYS', 'apply_live_config_key', 'apply_engine_strength_key', 'mark_config_resync', 'sync_quick_settings', 'apply_engine_size'];
 const CONFIG = {engine: 'stockfish-19-nnue', variant: 'chess', search_mode: 'time', compute_time: 300, compute_depth: 15, autoplay: false, help_mode: false, manual_mode: false, simon_says_mode: false, threads: 2, memory: 64,
     multiple_lines: 1, move_time: 200, elo: 0, maia3_elo: 1500, maia2_self_elo: 1500, maia2_oppo_elo: 1600, playstyle: 'balanced', fourpc_mode: 'ffa', tablebase_show: 'both', tablebase: true, bot_trick_game: ''};
 function panel(config = {}, more = {}) {
-    const log = [], root = fake_root(log), store = {...more.store}, width = {now: 1};
+    const log = [], root = fake_root(log), store = {...more.store}, width = {now: 1}, timers = new Map(); let timer = 0;
     const st = {log, config: {...CONFIG, ...config}, PANEL_ROOT: root, navigator: {hardwareConcurrency: 6}, IS_CONTENT_SCRIPT: true, last_eval: {fen: 'P w'}, last_eval_string: 'LINE', setup_fen: null, search_active: false,
         remote_elo_refused: false, maia2_oppo_from_page: false, maia2_oppo_misses: 0, search_maia2_elos_set: 'x', explorer_data: 'old', explorer_error: 'old', explorer_error_kind: 'old', explorer_out_of_book: true, explorer_empty_streak: 3,
-        own_book: 'old', tablebase_data: 'old', i18n: (k, d) => d, self: {MephistoPanel: {flipTurn: () => log.push('flipTurn')}}, setTimeout: () => 0, clearTimeout() {},
-        on_settled_change: (el, f) => el.addEventListener('change', f), our_side: () => 'white', is_remote: () => !!more.remote, effective_multipv: () => width.now, tb_show: () => st.config.tablebase_show,
+        own_book: 'old', tablebase_data: 'old', i18n: (k, d) => d, self: {MephistoPanel: {flipTurn: () => log.push('flipTurn')}}, setTimeout: f => { timers.set(++timer, f); return timer; }, clearTimeout: i => timers.delete(i), PANEL_BOOTED: true,
+        resync_after_config_change: false, fen_request_inflight: false, on_settled_change: (el, f) => el.addEventListener('change', f), our_side: () => 'white', is_remote: () => !!more.remote, effective_multipv: () => width.now, tb_show: () => st.config.tablebase_show,
         read_panel_style: () => more.style === undefined ? {opacity: 80, dock: 'left'} : more.style, keep_alive_wanted: () => false, request_remote_configure: (o) => { log.push('configure ' + JSON.stringify(o)); return Promise.resolve(); },
         MephistoConfig: {get: k => store[k] ?? null, set: (k, v) => { store[k] = v; }, defaultThreads: () => 4, applyEngineBudgetRule: e => (e === 'cloud-stockfish-online' ? 'depth' : 'time')},
         // the page and the reload read the settings at this moment: a value written after them is lost
         push_config: () => { log.push('push'); P.pushed = {...st.config}; }, panel_reload: () => { log.push('reload'); P.reloaded = {...store}; }, stop_current_engine: () => { log.push('stop_current_engine'); P.stopped = {...store}; }, ...more.state};
     const P = {log, root, store, st, width, el: id => root.byId[id], fns: world(REAL, st), pushed: null, reloaded: null,
         set(id, value, type = 'change') { log.length = 0; P.pushed = P.reloaded = null; const e = root.byId[id]; if (typeof value === 'boolean') e.checked = value; else if (value != null) e.value = String(value); e.fire(type); return P; },
+        // what waits on a timer happens now
+        rest() { const due = [...timers.values()]; timers.clear(); due.forEach(f => f()); return P; },
+        // the same settings changed on the Settings page: one storage event each
+        live(changes) { log.length = 0; P.pushed = P.reloaded = null; for (const [k, v] of Object.entries(changes)) { store[k] = JSON.stringify(v); P.fns.on_config_storage_changed({[k]: {newValue: store[k]}}, 'local'); } return P; },
         stored: k => (k in store ? JSON.parse(store[k]) : undefined), did: (re) => log.filter(l => re.test(l))};
     if (more.before) more.before(P);
     P.fns.init_quick_settings();
@@ -111,10 +116,10 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
 // ---- Threads, Memory, Multi Lines ----
 {
     const W = panel(), start = ['qs_threads', 'qs_memory', 'qs_lines'].map(i => W.el(i).value);
-    const act = (p, id, v, key) => { p.set(id, v); return [p.st.config[key], p.stored(key), p.pushed?.[key], ...p.did(/^(queue|configure|abandon|search)/)]; };
+    const act = (p, id, v, key) => { p.set(id, v).rest(); return [p.st.config[key], p.stored(key), p.pushed?.[key], ...p.did(/^(queue|configure|abandon|search)/)]; };
     eq('WIRE-ENGOPT: the boxes open on the stored values', start, [2, 64, 1]);
     eq('WIRE-ENGOPT: a WASM engine gets Threads and Memory queued and the search restarted', [act(W, 'qs_threads', '5', 'threads'), act(W, 'qs_memory', '256', 'memory')],
-        [[5, 5, 5, 'queue_engine_option Threads 5', 'abandon_search', 'search_same_position'], [256, 256, 256, 'queue_engine_option Hash 256', 'abandon_search', 'search_same_position']]);
+        [[5, 5, 5, 'queue_engine_option Threads 5', 'queue_engine_option Hash 64', 'abandon_search', 'search_same_position'], [256, 256, 256, 'queue_engine_option Threads 5', 'queue_engine_option Hash 256', 'abandon_search', 'search_same_position']]);
     eq('WIRE-ENGOPT: Multi Lines is stored and searched at the new width', act(W, 'qs_lines', '3', 'multiple_lines'), [3, 3, 3, 'search_again_at_new_width']);
     eq('WIRE-ENGOPT: an empty box falls back to a working value', [act(W, 'qs_threads', '', 'threads')[0], act(W, 'qs_memory', '', 'memory')[0], act(W, 'qs_lines', '', 'multiple_lines')[0]], [4, 512, 1]);
     const typed = (id, v, key) => { const a = act(W, id, v, key); return [W.el(id).value, ...a.slice(0, 3)]; };
@@ -125,7 +130,14 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
     const over = far.st.config.threads; far.set('qs_threads', '99');
     eq('WIRE-ENGOPT: the Remote Engine may have more cores than this computer: up to 24 threads are kept', [over, far.st.config.threads], [16, 24]);
     const R = panel({}, {remote: true});
-    eq('WIRE-ENGOPT: a native host gets both in one configure and is not restarted here', act(R, 'qs_threads', '5', 'threads').slice(3), ['queue_engine_option Threads 5', 'configure {"Threads":5,"Hash":64}']);
+    eq('WIRE-ENGOPT: a native host gets both in one configure and is not restarted here', act(R, 'qs_threads', '5', 'threads').slice(3), ['configure {"Threads":5,"Hash":64}']);
+    // the same two from the Settings page
+    const sent = p => p.did(/^(queue|configure|abandon|search)/), S = panel().live({threads: 3, memory: 96}); S.live({memory: 128}); const early = sent(S), one = sent(S.rest());
+    eq('WIRE-ENGOPT: Threads and Memory changed in Settings reach the engine of an open panel once, after the last step', [early, one, S.st.config.threads, S.st.config.memory, S.pushed.memory],
+        [[], ['queue_engine_option Threads 3', 'queue_engine_option Hash 128', 'abandon_search', 'search_same_position'], 3, 128, 128]);
+    eq('WIRE-ENGOPT: ...and the panel\'s own boxes and slider show them', [S.el('qs_threads').value, S.el('qs_memory').value, S.did(/^paint_memory/).length, S.el('qs_memory').style['--fill']], [3, 128, 1, '2.3622047244094486%']);
+    eq('WIRE-ENGOPT: ...a native host is configured, and a closed panel\'s engine is left alone', [sent(panel({}, {remote: true}).live({threads: 3}).rest()), (() => { const p = panel().live({threads: 3}); p.st.PANEL_BOOTED = false; return sent(p.rest()); })()], [['configure {"Threads":3,"Hash":64}'], []]);
+
 }
 // ---- the toggles ----
 {
