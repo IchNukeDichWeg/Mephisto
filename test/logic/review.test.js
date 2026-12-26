@@ -889,9 +889,13 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 // ---- audit 3.1.328 REVIEW-13: a chess.com online review clears an earlier batch ----
 {
     const rv = reviewSource();
-    const a = rv.indexOf('const built = buildCcrReport(review, pgn);'), b = rv.indexOf('renderCcrReport($(\'rv_ccr_strength\').value);', a);
-    ok('the online path drops batchReports and re-renders the batch section before drawing',
-       /batchReports = null;\s*report = built;\s*renderBatch\(\);/.test(rv.slice(a, b)), rv.slice(a, b));
+    const last = 'renderCcrReport(tier);', a = rv.indexOf('const built = buildCcrReport(review, pgn);'), b = rv.indexOf(last, a);
+    if (a < 0 || b < 0) throw new Error('REVIEW-13: the online path moved');
+    const calls = [];
+    new Function('calls', `let batchReports = ['old'], report = 'old'; const review = {}, pgn = '', tier = 'T', buildCcrReport = () => 'new';
+        const renderBatch = () => calls.push(['batch', batchReports, report]), renderCcrReport = (t) => calls.push(['report', t, report]);
+        ${rv.slice(a, b + last.length)} }`)(calls);
+    eq('the online path drops batchReports and re-renders the batch section before drawing', calls, [['batch', null, 'new'], ['report', 'T', 'new']]);
 }
 // ---- audit 3.1.328 REVIEW-14: the classifier fallback names the engine that searched ----
 {
