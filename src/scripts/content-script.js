@@ -2649,7 +2649,7 @@ let mismatchAborts = 0; // a rising count means the board is outrunning us
 
 // `forPush` is the scrape the PANEL computed this move from. Our own last push differs when the panel
 // declined one (a puzzle misread), which played a previous puzzle's answer into the next (measured 3x).
-// Absent (a pasted FEN, the panel's own board), lastPushKey is the reference. 4PC never reaches here.
+// Absent (a pasted FEN, the panel's own board, or in four-player), lastPushKey is the reference.
 function boardStillMatchesAnalysis(forPush) {
     const reference = forPush || lastPushKey;
     if (!reference) return true; // nothing analysed yet -- nothing to contradict
@@ -3940,8 +3940,15 @@ function simulateMove4PC(move, think = null, sessionGen = undefined) {
                 bgLogAlways('4PC move superseded: click abandoned', {move, sq, sessionGen, moveGen});
                 return false;
             }
-            // Autoplay switched off, or the tab left, during the think
             if (!pickedUp) {
+                // the board again: a move you played yourself during the think starts no new search here
+                if (!boardStillMatchesAnalysis(null)) {
+                    dropMove({key: 'panel.msg.board_moved_on', text: 'The board moved on while it was thinking: re-analysing.'},
+                        'DROPPED: 4PC board moved on during the think delay', {move, sq});
+                    repushAsResume(pushWhenSettled);
+                    return false;
+                }
+                // Autoplay switched off, or the tab left
                 const held = moveHeldBack();
                 if (held) {
                     bgLogAlways('4PC move held back after the think', {move, sq, held});

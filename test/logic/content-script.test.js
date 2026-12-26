@@ -793,6 +793,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
         var FOURPC_LAND_MS = 60, fourPCLandMiss = {};
         function fourPCBoard() { return clicks.length > 1 ? {} : {d2: 1}; }   // the piece has left after both clicks
         async function promote4PC() {}
+        function boardStillMatchesAnalysis() { return true; }
         async function simulateClickSquare(r) { clicks.push(r.x); }
         function moveHeldBack() { asks.push(clicks.length); return heldAt.includes(clicks.length) ? 'hidden' : null; }
         ${fnText}`, c);
@@ -821,7 +822,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
             function dropMove() {} function bgLogAlways() {} async function warmClicker() {} function promiseTimeout(ms) { return new Promise(r => setTimeout(r, 1)); }
             function fourPCGeometry() { return {size: 10}; } function fourPCSquareXY(sq) { return {x: sq.charCodeAt(0), y: parseInt(sq.slice(1))}; }
             function fourPCBoard() { return board; } async function promote4PC() { return ${picked} ? undefined : false; } function moveHeldBack() { return null; }
-            function repushAsResume() { repushes++; }
+            function boardStillMatchesAnalysis() { return true; } function repushAsResume() { repushes++; }
             var nclick = 0; async function simulateClickSquare() { if (++nclick === 2 && ${lands}) board = {d4: board.d2}; }   // the to-click lands it
             ${declSrc(s, 'SQ4')}
             ${declSrc(s, 'simulateMove4PC')}`, c);
