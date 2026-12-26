@@ -1789,7 +1789,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
 // ---- audit 3.1.331 CONTENT1-3: the Live Stats strip names mistakes and inaccuracies before the classifier has graded anything ----
 {
     const cs = contentSource();
-    const src = declSrc(cs, 'overlayBox') + '\n' + declSrc(cs, 'uiText') + '\n' + declSrc(cs, 'drawLiveStats');
+    const src = declsOf(cs, ['overlayBox', 'setHtml', 'uiText', 'drawLiveStats']);
     const box = {style: {}, innerHTML: ''};
     const strip = (cls, white, black) => {
         const c = vm.createContext({LIVESTATS_OVERLAY_ID: 'x', EVALHIST_OVERLAY_ID: 'y', EVALHIST_H: 96, BOARD_OVERLAY_Z: 1,
@@ -4137,7 +4137,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
         document: {createElement: () => box}});
     c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
-    vm.runInContext(declSrc(cs, 'overlayBox') + '\n' + declSrc(cs, 'uiText') + '\n' + declSrc(cs, 'drawLiveStats'), c);
+    vm.runInContext(declsOf(cs, ['overlayBox', 'setHtml', 'uiText', 'drawLiveStats']), c);
     const side = (counts) => ({moves: 10, accuracy: 80, best: 8, inaccuracy: 0, mistake: 0, blunder: 0, counts});
     c.drawLiveStats({plies: 20, white: side({tricky: 2, good: 5}), black: side({tricky: 1, blunder: 1})}, {left: 0, top: 0, width: 400, height: 400});
     const text = box.innerHTML.replace(/<[^>]+>/g, '');
@@ -5369,7 +5369,7 @@ function panelDragRig(opts = {}) {
             document: {createElement: () => box}});
         c.self = Object.assign(i18n(table), {MephistoClassify: {CLASS_NOTABLE: NOTABLE}});
         const side = (o) => Object.assign({moves: 10, accuracy: 71, best: 7, inaccuracy: 0, mistake: 0, blunder: 0, counts: {}}, o);
-        vm.runInContext(declSrc(cs, 'overlayBox') + '\n' + declSrc(cs, 'uiText') + '\n' + declSrc(cs, 'drawLiveStats'), c);
+        vm.runInContext(declsOf(cs, ['overlayBox', 'setHtml', 'uiText', 'drawLiveStats']), c);
         c.drawLiveStats({plies: 20, white: side(white), black: side(black)}, {left: 0, top: 0, width: 400, height: 400});
         return box.innerHTML.replace(/<[^>]+>/g, '');
     };
@@ -5391,7 +5391,7 @@ function panelDragRig(opts = {}) {
         const c = vm.createContext({EVALHIST_OVERLAY_ID: 'y', EVALHIST_H: 96, BOARD_OVERLAY_Z: 1, Math, Number,
             window: {scrollX: 0, scrollY: 0}, overlayEl: () => box, getOverlayRoot: () => ({appendChild() {}}),
             document: {createElement: () => box}, self: i18n(table)});
-        vm.runInContext(declSrc(cs, 'overlayBox') + '\n' + declSrc(cs, 'uiText') + '\n' + declSrc(cs, 'drawEvalHistory'), c);
+        vm.runInContext(declsOf(cs, ['overlayBox', 'setHtml', 'uiText', 'drawEvalHistory']), c);
         c.drawEvalHistory(Array.from({length: 60}, () => 0.5), {left: 0, top: 0, width: 400, height: 400}, false, {mid: 20, end: 40});
         return (box.innerHTML.match(/<text[^>]*>([^<]*)<\/text>/g) || []).map(t => t.replace(/<[^>]+>/g, ''));
     };
@@ -5439,7 +5439,7 @@ function panelDragRig(opts = {}) {
     const sc = vm.createContext({LIVESTATS_OVERLAY_ID: 'x', EVALHIST_OVERLAY_ID: 'y', EVALHIST_H: 96, BOARD_OVERLAY_Z: 1,
         window: {scrollX: 0, scrollY: 0}, overlayEl: (id) => id === 'x' ? box : null, getOverlayRoot: () => ({appendChild() {}}),
         document: {createElement: () => box}, self: {MephistoClassify: MC}});
-    vm.runInContext(declSrc(cs, 'overlayBox') + '\n' + declSrc(cs, 'uiText') + '\n' + declSrc(cs, 'drawLiveStats'), sc);
+    vm.runInContext(declsOf(cs, ['overlayBox', 'setHtml', 'uiText', 'drawLiveStats']), sc);
     const counts = Object.fromEntries(MC.CLASS_NOTABLE.map(k => [k, 1]));
     const side = (o) => Object.assign({moves: 10, accuracy: 71, best: 7, inaccuracy: 0, mistake: 0, blunder: 0}, o);
     // three named per side, so 7 classes (Tricky since lane 11) take two draws: three each, then the rest
@@ -5463,7 +5463,7 @@ function panelDragRig(opts = {}) {
     const gc = vm.createContext({EVALHIST_OVERLAY_ID: 'y', EVALHIST_H: 96, BOARD_OVERLAY_Z: 1, Math, Number,
         window: {scrollX: 0, scrollY: 0}, overlayEl: () => gbox, getOverlayRoot: () => ({appendChild() {}}),
         document: {createElement: () => gbox}, self: {}});
-    vm.runInContext(declSrc(cs, 'overlayBox') + '\n' + declSrc(cs, 'uiText') + '\n' + declSrc(cs, 'drawEvalHistory'), gc);
+    vm.runInContext(declsOf(cs, ['overlayBox', 'setHtml', 'uiText', 'drawEvalHistory']), gc);
     gc.drawEvalHistory(Array.from({length: 60}, () => 0.5), {left: 0, top: 0, width: 400, height: 400}, false, {mid: 20, end: 40});
     const gBg = (gbox.style.cssText || '').match(/background: (#[0-9a-f]{6})/i)?.[1] || '#262421';
     const fills = [...gbox.innerHTML.matchAll(/<text[^>]*fill="(#[0-9a-f]{6})"/gi)].map(m => m[1]);
@@ -5511,7 +5511,7 @@ function panelDragRig(opts = {}) {
     const c = vm.createContext({LIVESTATS_OVERLAY_ID: 'x', EVALHIST_OVERLAY_ID: 'y', EVALHIST_H: 96, BOARD_OVERLAY_Z: 1,
         window: {scrollX: 0, scrollY: 0}, overlayEl: (id) => id === 'x' ? box : null, getOverlayRoot: () => ({appendChild() {}}),
         document: {createElement: () => box}, self: {}});   // no MephistoClassify: the tab of a toolbar popup
-    vm.runInContext(declSrc(cs, 'overlayBox') + '\n' + declSrc(cs, 'uiText') + '\n' + declSrc(cs, 'drawLiveStats'), c);
+    vm.runInContext(declsOf(cs, ['overlayBox', 'setHtml', 'uiText', 'drawLiveStats']), c);
     const side = (o) => Object.assign({moves: 10, accuracy: 71, best: 9, inaccuracy: 0, mistake: 0, blunder: 0, counts: {}}, o);
     c.drawLiveStats({plies: 20, notable: MC.CLASS_NOTABLE, colors: MC.CLASS_COLOR,
                      white: side({counts: {best: 9, miss: 1}}), black: side({counts: {best: 8, brilliant: 2}})},
@@ -5536,7 +5536,7 @@ function panelDragRig(opts = {}) {
             document: {createElement: () => box}});
         c.self = Object.assign(i18n(table), {MephistoClassify: {CLASS_NOTABLE: ['blunder', 'miss', 'mistake', 'inaccuracy', 'brilliant', 'great']}});
         const side = (o) => Object.assign({moves: 10, accuracy: 71, best: 7, inaccuracy: 0, mistake: 0, blunder: 0, counts: {}}, o);
-        vm.runInContext(declSrc(cs, 'overlayBox') + '\n' + declSrc(cs, 'uiText') + '\n' + declSrc(cs, 'drawLiveStats'), c);
+        vm.runInContext(declsOf(cs, ['overlayBox', 'setHtml', 'uiText', 'drawLiveStats']), c);
         c.drawLiveStats({plies: 1, white: side(white), black: side(black)}, {left: 0, top: 0, width: 400, height: 400});
         return box.innerHTML.replace(/<[^>]+>/g, '');
     };
@@ -5570,7 +5570,7 @@ function panelDragRig(opts = {}) {
                 elementFromPoint: (x, y) => { const hit = site.find(e => e.top <= y && y < e.bottom); return hit ? (hit.el || {getBoundingClientRect: () => hit}) : {getBoundingClientRect: () => page}; }},
             EVALBAR_OVERLAY_ID: 'bar', EVALHIST_OVERLAY_ID: 'hist', LIVESTATS_OVERLAY_ID: 'stats', EVALHIST_H: 96, BOARD_OVERLAY_Z: 1, self: {}});
         try {
-            vm.runInContext('var underBoardCache = null;\n' + ['overlayBox', 'uiText', 'underBoardTop', 'drawEvalBar', 'drawEvalHistory', 'drawLiveStats'].map(n => declSrc(cs, n)).join('\n'), c);
+            vm.runInContext('var underBoardCache = null;\n' + ['overlayBox', 'setHtml', 'uiText', 'underBoardTop', 'drawEvalBar', 'drawEvalHistory', 'drawLiveStats'].map(n => declSrc(cs, n)).join('\n'), c);
             const stats = {plies: 4, white: {moves: 2, accuracy: 90, best: 2, counts: {}}, black: {moves: 2, accuracy: 80, best: 2, counts: {}}};
             c.drawEvalBar({frac: 0.5, text: '0.0', winningWhite: true, history: [0.5, 0.5, 0.5, 0.5, 0.5], stats});
         } catch (e) { return {err: e.message}; }
@@ -5598,7 +5598,7 @@ function panelDragRig(opts = {}) {
     const c = vm.createContext({EVALHIST_OVERLAY_ID: 'y', EVALHIST_H: 96, BOARD_OVERLAY_Z: 1, Math, Number,
         window: {scrollX: 0, scrollY: 0}, overlayEl: () => box, getOverlayRoot: () => ({appendChild() {}}),
         document: {createElement: () => box}, self: {}});
-    vm.runInContext(declSrc(cs, 'overlayBox') + '\n' + declSrc(cs, 'uiText') + '\n' + declSrc(cs, 'drawEvalHistory'), c);
+    vm.runInContext(declsOf(cs, ['overlayBox', 'setHtml', 'uiText', 'drawEvalHistory']), c);
     // 41 plies over 400 px: the endgame began at ply 39, 10 px from the right edge
     c.drawEvalHistory(Array.from({length: 41}, () => 0.6), {left: 0, top: 0, width: 400, height: 400}, false, {mid: 10, end: 39});
     const xs = [...box.innerHTML.matchAll(/<text x="([\d.]+)"/g)].map(m => +m[1]);
@@ -5607,6 +5607,24 @@ function panelDragRig(opts = {}) {
     const edge = [...box.innerHTML.matchAll(/<line x1="([\d.]+)"[^>]*x2="([\d.]+)"/g)].filter(m => +m[1] >= 399.5);
     ok('CONTENT1-VIS-16 (3.1.343): no half-clipped current-ply line on the right edge',
        edge.length === 0, edge.map(m => m[0]));
+}
+
+// ---- a repeated frame writes the graph and the stats strip once ----
+{
+    let writes = 0;
+    const el = () => ({style: {}, set innerHTML(v) { writes++; }}), boxes = {g: el(), s: el()};
+    const c = vm.createContext({EVALHIST_OVERLAY_ID: 'g', LIVESTATS_OVERLAY_ID: 's', EVALHIST_H: 96, window: {scrollX: 0, scrollY: 0}, overlayEl: (id) => boxes[id], self: {}});
+    vm.runInContext(declsOf(contentSource(), ['overlayBox', 'setHtml', 'uiText', 'drawEvalHistory', 'drawLiveStats']), c);
+    const side = {moves: 5, accuracy: 90, counts: {}}, at = {left: 0, top: 0, width: 400, height: 400};
+    const frame = (history, accuracy) => {
+        writes = 0;
+        c.drawEvalHistory(history, at, false, {});
+        c.drawLiveStats({plies: 10, white: {...side, accuracy}, black: side}, at);
+        return writes;
+    };
+    const got = [frame([0.5, 0.6], 90), frame([0.5, 0.6], 90), frame([0.5, 0.7], 90), frame([0.5, 0.7], 91)];
+    delete boxes.g; boxes.g = el();   // the graph was taken off and made again
+    eq('the graph and the strip are written when their text changes, and into a new box', [...got, frame([0.5, 0.7], 91)], [2, 0, 1, 1, 1]);
 }
 
 // ---- audit 3.1.343 VIS-OVERLAYS-12: the eval graph names the phase a from-position game started in ----
@@ -5620,7 +5638,7 @@ function panelDragRig(opts = {}) {
         const c = vm.createContext({EVALHIST_OVERLAY_ID: 'y', EVALHIST_H: 96, BOARD_OVERLAY_Z: 1, Math, Number,
             window: {scrollX: 0, scrollY: 0}, overlayEl: () => box, getOverlayRoot: () => ({appendChild() {}}),
             document: {createElement: () => box}, self: {}});
-        vm.runInContext(declSrc(cs, 'overlayBox') + '\n' + declSrc(cs, 'uiText') + '\n' + declSrc(cs, 'drawEvalHistory'), c);
+        vm.runInContext(declsOf(cs, ['overlayBox', 'setHtml', 'uiText', 'drawEvalHistory']), c);
         c.drawEvalHistory(Array.from({length: 30}, () => 0.5), {left: 0, top: 0, width: 400, height: 400}, false, phases);
         return (box.innerHTML.match(/<text[^>]*>([^<]*)<\/text>/g) || []).map(t => t.replace(/<[^>]+>/g, '')).join(',');
     };

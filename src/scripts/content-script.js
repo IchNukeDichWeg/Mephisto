@@ -2121,6 +2121,12 @@ function overlayBox(id, css, init) {
     return box;
 }
 
+// An engine frame often repeats the text before it, and equal innerHTML still builds every node again. The
+// text is kept on the box: innerHTML reads back in the browser's own spelling.
+function setHtml(box, html) {
+    if (box.written !== html) box.innerHTML = box.written = html;
+}
+
 function clearEvalBar() {
     overlayEl(LIVESTATS_OVERLAY_ID)?.remove();
     overlayEl(EVALHIST_OVERLAY_ID)?.remove();
@@ -2283,8 +2289,8 @@ function drawLiveStats(stats, bounds, top) {
         return `<span><b style="color:#fff">${name}</b> ${acc}` +
                `<span> \u00b7 ${detail}</span></span>`;
     };
-    box.innerHTML = side(uiText('panel.live.white', 'White'), stats.white) +
-                    side(uiText('panel.live.black', 'Black'), stats.black);
+    setHtml(box, side(uiText('panel.live.white', 'White'), stats.white) +
+                 side(uiText('panel.live.black', 'Black'), stats.black));
 }
 
 // The eval graph under the board, shaped like lichess's: the area between the curve and the midline
@@ -2346,7 +2352,7 @@ function drawEvalHistory(history, bounds, flipped, phases, top) {
         marks.push(label(x, text));
     }
 
-    box.innerHTML =
+    setHtml(box,
         `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" ` +
         `xmlns="http://www.w3.org/2000/svg">` +
         // userSpaceOnUse: the default objectBoundingBox maps the stop onto the path's own box, not the midline
@@ -2364,7 +2370,7 @@ function drawEvalHistory(history, bounds, flipped, phases, top) {
         // no current-ply marker: the history ends at the current ply, so it always sat on the right
         // edge, half clipped, a 0.5 px sliver saying no more than where the curve ends
         marks.join('') +
-        `</svg>`;
+        `</svg>`);
 }
 
 // chess.com variants (/variants/<slug>/game/<id>): a React "TheBoard" with its own markup throughout.
