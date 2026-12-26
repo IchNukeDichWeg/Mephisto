@@ -24,6 +24,11 @@ const UA_RETRY_MS = 30000;
 // a neutral "no eval": '?' next to your own arrow read as the chess mistake glyph (HZ_ERR_MARK)
 const UA_FAILED_LABEL = '–';
 const ua_failed = new Map();     // same key -> when it failed
+let ua_retry_timer = null;       // draws again once the failed label's time is over: nothing else would
+// The offscreen document closes a client that has been silent for 5 minutes, and nobody hears of it: an idle
+// engine is dropped here first, so the next arrow loads it again.
+const UA_IDLE_MS = 60000;
+let ua_idle_timer = null;
 let ua_last_sent = '';
 
 // A drawn arrow -> its legal move and the position after, or null. A pawn to the last rank is the
@@ -90,10 +95,20 @@ function ua_engine() {
 }
 
 function ua_dispose() {
+    clearTimeout(ua_idle_timer);
     if (!ua_id) return;
     ua_cancel?.();   // its answer can never come, and the next question waited out its timer
     try { chrome.runtime.sendMessage({toOffscreen: true, clientId: ua_id, cmd: 'dispose'}); } catch (e) { /* gone */ }
     ua_id = null; ua_ready = null;
+}
+
+// The label goes up for UA_RETRY_MS, then the arrow is asked about once more; failing again, it stays.
+function ua_note_failure(key) {
+    if (!ua_failed.has(key)) {
+        clearTimeout(ua_retry_timer);
+        ua_retry_timer = setTimeout(refresh_user_arrows, UA_RETRY_MS);
+    }
+    ua_failed.set(key, Date.now());
 }
 
 // One question at a time; one nobody wants any more is skipped when its turn comes.
@@ -103,7 +118,8 @@ function ua_ask(after, replies, wanted) {
     ua_pending.add(key);
     const p = ua_serial.then(async () => {
         if (ua_cache.has(key) || !wanted()) return;
-        try { await ua_engine(); } catch (e) { if (e.message !== 'disposed') ua_failed.set(key, Date.now()); return; }
+        clearTimeout(ua_idle_timer);
+        try { await ua_engine(); } catch (e) { if (e.message !== 'disposed') ua_note_failure(key); return; }
         const res = await new Promise((resolve) => {
             const lines = [];
             const send = (line) => chrome.runtime.sendMessage({toOffscreen: true, clientId: ua_id, cmd: 'uci', line});
@@ -126,8 +142,9 @@ function ua_ask(after, replies, wanted) {
             if (ua_cache.size >= 200) { ua_cache.clear(); ua_failed.clear(); }
             ua_cache.set(key, res);
             ua_failed.delete(key);
+            ua_idle_timer = setTimeout(ua_dispose, UA_IDLE_MS);
         } else {
-            ua_failed.set(key, Date.now());
+            ua_note_failure(key);
             ua_dispose();
         }
     });
@@ -181,6 +198,7 @@ function redraw_user_arrows() {
 
 // The panel closes: drop the arrow engine and forget the arrows.
 function close_user_arrows() {
+    clearTimeout(ua_retry_timer);
     ua_dispose();
     user_arrows = [];
     ua_last_sent = '';

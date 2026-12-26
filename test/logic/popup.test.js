@@ -2564,12 +2564,12 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 // ---- SYS-4: arrow evals recover from a dead engine ----
 {
     const psrc = panelSource();
-    const ua_ask_src = declSrc(psrc, 'ua_ask') + '\n';
+    const ua_ask_src = declsOf(psrc, ['ua_note_failure', 'ua_ask']) + '\n';
     const c = vm.createContext({setTimeout, clearTimeout});
     vm.runInContext(`const UA_TIMEOUT_MS = 1, UA_MOVETIME_MS = 1; var ua_id = 'x', ua_ready = 1, ua_serial = Promise.resolve(), disposed = 0, fail = null;
         const ua_pending = new Set(), ua_cache = new Map(), ua_failed = new Map();
         const ua_engine = async () => { if (fail) throw fail; }; const ua_dispose = () => { disposed++; ua_id = null; ua_ready = null; };
-        const ua_parse_info = () => null, ua_result = () => ({});
+        const ua_parse_info = () => null, ua_result = () => ({}), refresh_user_arrows = () => {}, UA_RETRY_MS = 1; let ua_idle_timer = null, ua_retry_timer = null;
         const chrome = {runtime: {sendMessage() {}, onMessage: {addListener() {}, removeListener() {}}}};` + ua_ask_src, c);
     (async () => {
         await vm.runInContext(`ua_ask({fenAfter: 'P'}, 0, () => true)`, c);
@@ -5709,7 +5709,7 @@ print(json.dumps(r))`;
                     sent.push({at: clock.at(), id: m.clientId, what: m.line || m.cmd});
                     if (m.cmd === 'dispose') delete hosts[m.clientId];
                     if (m.cmd === 'init') { const h = hosts[m.clientId] = {}; clock.setTimeout(() => { if (hosts[m.clientId] === h) say(m.clientId, {kind: 'ready'}); }, 50); }
-                    const h = hosts[m.clientId]; if (!h || !m.line) return Promise.resolve();
+                    const h = hosts[m.clientId]; if (!h || !m.line || c.deaf) return Promise.resolve();
                     if (m.line.startsWith('position fen ')) h.fen = m.line.slice(13);
                     if (m.line.startsWith('go')) { const mv = h.fen.split(' ')[1] === 'w' ? 'a2a3' : 'a7a6';
                         clock.setTimeout(() => { if (hosts[m.clientId] === h) for (const l of [`info depth 1 multipv 1 score cp 30 maiaprob 5000 pv ${mv}`, `bestmove ${mv}`]) say(m.clientId, {kind: 'line', line: l}); }, 300); }
@@ -5717,7 +5717,7 @@ print(json.dumps(r))`;
         c.self = c; c.MephistoParts = {}; c.popup = {ENGINE_CLIENT: '7', ...popup};
         vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
         vm.runInContext(fs.readFileSync(ROOT + '/src/popup/' + file, 'utf8'), c);
-        return {clock, sent, P: c.MephistoParts[part](c.popup), popup: c.popup};
+        return {clock, sent, world: c, P: c.MephistoParts[part](c.popup), popup: c.popup};
     };
     const W = '8/8/8/8/8/8/8/K6k w - - 0 1', B = '8/8/8/8/8/8/8/K6k b - - 0 1';
     const human = () => rig('maia-client.js', 'maiaClient', {config: {threat_human_elo: 1500}});
@@ -5771,6 +5771,24 @@ print(json.dumps(r))`;
         r.popup.config.user_arrow_evals = false; r.P.ua_dispose(); r.P.redraw_user_arrows(); await r.clock.run(1000);
         const off = inits(); r.popup.config.user_arrow_evals = true; r.P.redraw_user_arrows(); await r.clock.run(100);
         ok('CLIENT-GONE: switching the arrow evals off does not start the engine again for the arrow still waiting; switching them on does, with no failed label', off === 1 && inits() === 2, [off, inits()]);
+    }
+    {
+        const labels = [], r = rig('user-arrows.js', 'userArrows', {config: {user_arrow_evals: true, user_arrow_replies: 0, variant: 'chess'}, last_eval: {fen: START}, pawns_text: String, arrow_pov: (w) => w,
+            send_to_active_tab: (m) => labels.push(m.items.map(i => i.label).join())});
+        const count = (what) => r.sent.filter(s => s.what === what).length;
+        r.P.set_user_arrows(['e2e4']); await r.clock.run(50000); const early = count('dispose');
+        r.P.set_user_arrows(['d2d4']); await r.clock.run(50000); const busy = count('dispose');
+        await r.clock.run(20000); const idle = count('dispose'); r.P.set_user_arrows(['c2c4']); await r.clock.run(1000);
+        ok('ARROWS: the arrow engine is dropped after a quiet minute, and the next arrow loads it again', [early, busy, idle, count('init')].join() === '0,0,1,2' && /^-?30$/.test(labels.at(-1)), [early, busy, idle, count('init'), labels]);
+        // it stops answering: the dash, then one more try 30 s later, with nothing on the board changing
+        r.world.deaf = true; r.P.set_user_arrows(['b2b4']); await r.clock.run(9000); const dash = labels.at(-1);
+        r.world.deaf = false; await r.clock.run(31000);
+        ok('ARROWS: a failed eval is asked for once more when its time is over', dash === '\u2013' && /^-?30$/.test(labels.at(-1)), labels);
+        r.world.deaf = true; r.P.set_user_arrows(['a2a4']); await r.clock.run(200000);
+        const go = r.sent.filter(s => /^go/.test(s.what)).length; await r.clock.run(200000);
+        ok('ARROWS: ...once, not for ever', labels.at(-1) === '\u2013' && r.sent.filter(s => /^go/.test(s.what)).length === go && go === 7, [go, labels]);
+        r.P.set_user_arrows(['h2h4']); await r.clock.run(9000); r.P.close_user_arrows(); const shut = [r.sent.length, labels.length].join(); await r.clock.run(100000);
+        ok('ARROWS: a closed panel asks and draws nothing more', [r.sent.length, labels.length].join() === shut, [shut, r.sent.length, labels.length]);
     }
 })().catch(e => { fails++; console.log('FAIL CLIENT-GONE threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.332 MAIA-1: Maia-2's SelfElo is the rating of the side to move, so the opponent's turn swaps the pair ----
