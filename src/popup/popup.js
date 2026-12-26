@@ -634,7 +634,7 @@ async function initPanel(root, tabId) {
     check_for_update();
     watch_config_changes();
     watch_config_store(unread);
-    // a reload (Engine/Variant/Elo) rebuilds this script: bring back a set position
+    // a reload (Engine/Variant) rebuilds this script: bring back a set position
     restore_setup_state();
 
     wire_panel_buttons();
@@ -1139,8 +1139,8 @@ function step_number_input(input, dir) {
     return input.value;
 }
 
-// A range, and a closed select on Windows/Linux, fires 'change' on every arrow key. The Elo, Engine and
-// Variant changes rebuild the panel, which takes the focus away: the next arrow went to the site (lichess
+// A closed select on Windows/Linux fires 'change' on every arrow key. The Engine and Variant changes
+// rebuild the panel, which takes the focus away: the next arrow went to the site (lichess
 // steps its move list), and each Engine step cold-loaded another engine. A pointer pick, Enter/Space or a
 // change made in code applies at once; arrow or type-ahead steps apply once the keys rest
 // SETTLE_KEY_MS, or when the control loses focus.
@@ -1586,15 +1586,14 @@ function wire_variant_detect() {
     }
 }
 
-// Elo slider: index-mapped onto the engine's UCI_Elo stops (0 = Off); a change reloads to re-init.
+// Elo slider: index-mapped onto the engine's UCI_Elo stops (0 = Off). A stored step reaches the running
+// engine as one from the Settings page does (apply_engine_strength_key).
 function wire_elo_slider() {
     const eloSlider = PANEL_ROOT.getElementById('qs_elo');
     if (eloSlider && PANEL_ROOT.getElementById('qs_elo_val')) {
         sync_elo_slider();
         eloSlider.addEventListener('input', paint_elo_slider);
-        // saved on every step (it only takes effect at the reload); the reload waits for the keys to settle
         eloSlider.addEventListener('change', () => save_setting('elo', elo_stops(config.engine)[+eloSlider.value]));
-        on_settled_change(eloSlider, panel_reload);
     }
 }
 

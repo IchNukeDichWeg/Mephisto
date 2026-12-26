@@ -10328,7 +10328,7 @@ const G1 = (() => {
         ok('POPUP1-VIS-4: a tab that no longer exists keeps Play', build().open() === 'qsp_play|qsp_play');
     } catch (e) { fails++; console.log('FAIL POPUP1-VIS-4 threw: ' + (e && e.stack || e)); }
 }
-// ---- audit 3.1.343 POPUP1-RARE-4: arrow keys on the Elo slider or the Engine/Variant select rebuild the panel once, not per step ----
+// ---- audit 3.1.343 POPUP1-RARE-4: arrow keys on the Engine/Variant select rebuild the panel once, not per step ----
 {
     const pj = panelSource();
     try {
@@ -10380,8 +10380,6 @@ const G1 = (() => {
             fire('change');
             ok('RARE-4: a change made in code (the 4PC engine switch) applies at once', n() === 1, n());
         }
-        const elo = declSrc(pj, 'wire_elo_slider');
-        ok('RARE-4: the Elo slider saves each step and settles its reload', /addEventListener\('change', \(\) => save_setting\('elo'/.test(elo) && /on_settled_change\(eloSlider, panel_reload\)/.test(elo) && !/panel_reload\(\); \}\);/.test(elo), elo);
         const sel = ['wire_engine_menu', 'wire_variant_menu'].map(n => declSrc(pj, n));
         ok('RARE-4: the Engine and Variant selects apply through the same settle', sel.every(f => /on_settled_change\(elem, \(\) => /.test(f) && !/elem\.addEventListener\('change'/.test(f)));
     } catch (e) { fails++; console.log('FAIL RARE-4 threw: ' + (e && e.stack || e)); }

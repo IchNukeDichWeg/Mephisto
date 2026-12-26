@@ -194,7 +194,7 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
     const lbl = v => { E.set('qs_elo', v, 'input'); return E.el('qs_elo_val').textContent; };
     ok('WIRE-ELO: the slider opens on the stop nearest the stored Elo', Math.abs(at - 1500) <= 25 && el.max === String(stops.length - 1), [at, el.max]);
     eq('WIRE-ELO: the label follows the drag and nothing is stored yet', [lbl(0), lbl(3), lbl(stops.length - 1), E.stored('elo')], ['Off / Full strength', stops[3], `${stops[stops.length - 2]}+ / Full strength`, undefined]);
-    E.set('qs_elo', 3); eq('WIRE-ELO: on release the Elo is stored before the reload', JSON.parse(E.reloaded.elo), stops[3]);
+    E.set('qs_elo', 3); eq('WIRE-ELO: on release the Elo is stored, and the panel is not built again for it', [E.stored('elo'), E.reloaded ?? null], [stops[3], null]);
     const M = panel(), painted = M.did(/^paint_memory_label/).length; M.set('qs_memory', '128', 'input');
     eq('WIRE-RANGE: the Memory label is painted at the start and while dragging', [painted, M.did(/^paint_memory_label/).length], [1, 1]);
     const R = panel({memory: 2064}), fill = R.el('qs_memory').style['--fill']; R.set('qs_memory', '32', 'input');
