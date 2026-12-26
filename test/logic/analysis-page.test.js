@@ -29,6 +29,7 @@ async function visit(conf = {}, {hold = () => false} = {}) {
         async analyse(fen) {
             this.say('ask');
             if (/match/.test(this.client)) return new Promise(r => { this.answer = r; });
+            if (hold('pass ' + this.id)) await new Promise(r => { this.pass = r; });
             const ms = new w.Chess('chess', fen).moves({verbose: true});
             return {lines: ms.slice(0, this.opts.multipv).map(m => ({pv: [m.from + m.to], prob: 1 / ms.length, cp: 0})), depth: 1};
         }
@@ -201,6 +202,33 @@ const fenOf = (line) => line.replace(/^.*? search /, '');
            [tuned('{"hash":256}'), tuned('{"wdl":true}')]);
         eq('win/draw/loss off only hides it', await change('an_wdl_checkbox', false), []);
         eq('less memory builds them again: a WASM memory never shrinks', (await change('an_hash_input', 16)).filter(l => / load/.test(l)).length, 2);
+    }
+    // ---- a game against the engine: the hidden columns work for nobody ----
+    {
+        const p = await visit({an_human: 'maia3', an_engine2: 'fairy-stockfish-14-nnue'}, {hold: (id) => id === 'pass maia3'});
+        await p.settle();
+        const net = p.built.find(e => e.id === 'maia3'), asks = (log) => log.filter(l => /maia3 ask/.test(l)).length;
+        const chart = () => p.$('an_bands_meta').textContent;
+        net.pass(); await p.since();
+        const during = chart();
+        p.pick('an_play_select', 'b');
+        for (let i = 0; i < 5; i++) { net.pass(); await p.settle(); }
+        eq('playing the engine frees the second one and ends the chart after the band it is at; the column\'s own question is the last',
+           [during, chart(), asks(await p.since()), p.built.find(e => e.client === 'analysis-b').disposed], ['2/21', '2/21', 1, true]);
+        p.pick('an_play_select', '');
+        await p.settle();
+        net.pass();
+        const after = await p.since();
+        eq('...the first analysis after the game has both again', [after.filter(l => /fairy.* search/.test(l)).length, chart()], [1, '2/21']);
+    }
+    {
+        const p = await visit({an_human: 'maia'});
+        p.w.drop('1. e4 e5');
+        await p.since();
+        p.pick('an_play_select', 'b');
+        await p.since();
+        await p.tick(5000);
+        eq('...and the chart of the next move, still waiting for its turn, is not swept during the game', (await p.since()).filter(l => /maia/.test(l)), []);
     }
     // ---- a match owns the page: what works on the analysis position is locked until it ends ----
     {

@@ -910,7 +910,8 @@ function retuneEngines() {
         evalCache.clear(); evalCache2.clear();
         const want = engineOpts();
         if (engine && !await retune(engine, want)) { engine.dispose(); engine = null; }
-        if (engine2 && !await retune(engine2, want)) { engine2.dispose(); engine2 = null; }
+        // a game against the engine frees the second one; the first analysis after it builds it again
+        if (engine2 && (playing || !await retune(engine2, want))) { engine2.dispose(); engine2 = null; }
     };
     analyseChain = analyseChain.then(tune, tune);
     go(cursor);
@@ -1222,6 +1223,11 @@ function setPlaying(side) {
     $('an-board')?.classList.toggle('an-playing', !!playing);
     if (playing) { flipped = playing === 'b'; buildBoard(); }
     else status(tr('an.idle', 'Set up a position, or just start playing on the board.'));
+    if (playing) {
+        // the rating chart and the second engine (retuneEngines) are hidden for the game, and work for nobody
+        bandRun++;
+        clearTimeout(prefetchTimer);
+    }
     retuneEngines();   // one line while playing, and go(cursor) lets the engine move if it is its turn
 }
 
