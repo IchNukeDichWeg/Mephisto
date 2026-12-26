@@ -4410,7 +4410,8 @@ function noBoardRepush() {
     const key = lastPushKey;
     if (noBoardRetry.key !== key) noBoardRetry = {key, n: 0};
     if (noBoardRetry.n >= NO_BOARD_RETRY_MS.length) return;
-    setTimeout(() => { if (!moving) repushAsResume(); }, NO_BOARD_RETRY_MS[noBoardRetry.n++]);
+    // as after a refusal: a board that moved on has been pushed by itself, and a resume would search it twice
+    setTimeout(() => { if (!moving && (key === null || lastPushKey === key)) repushAsResume(); }, NO_BOARD_RETRY_MS[noBoardRetry.n++]);
 }
 
 function dropMove(reason, ...trace) {
