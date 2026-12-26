@@ -3887,11 +3887,14 @@ const G7 = (() => {
     const S = optionsShell();
     let flips = 0;
     const box = {click: () => { flips++; }};
-    const at = (over, has = box) => ({target: {closest: (s) => (s === '.set-row > .set-lbl' ? {parentElement: {querySelector: () => has}} : s === 'a, button' ? over : null)}});
+    // over: the selector of what lies under the pointer inside the name
+    const at = (over, has = box) => ({target: {closest: (s) => (s === '.set-row > .set-lbl' ? {parentElement: {querySelector: () => has}} : s.split(', ').includes(over) ? {} : null)}});
     S.fire(S.heard.doc, 'click', at(null));
     ok('SWITCH: a click on the name of a row with a switch flips it', flips === 1, flips);
-    S.fire(S.heard.doc, 'click', at({})); S.fire(S.heard.doc, 'click', at(null, null)); S.fire(S.heard.doc, 'click', {target: {closest: () => null}});
+    S.fire(S.heard.doc, 'click', at('a')); S.fire(S.heard.doc, 'click', at(null, null)); S.fire(S.heard.doc, 'click', {target: {closest: () => null}});
     ok('SWITCH: ...not one on a link in the name, in a row without a switch, or elsewhere', flips === 1, flips);
+    S.fire(S.heard.doc, 'click', at('.set-tip')); S.fire(S.heard.doc, 'click', at('.info-tooltip'));
+    ok('SWITCH: ...nor one on the info icon, which only shows its tip', flips === 1, flips);
 }
 // ---- G7: options.js, dragdrop.js ----
 {

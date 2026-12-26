@@ -193,9 +193,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
     navEntries.forEach(a => a.addEventListener('click', onClick));
 
-    // a click on a switch's name flips it: its label is only the switch
+    // a click on a switch's name flips it: its label is only the switch. One on the info icon only asks for help.
     document.addEventListener('click', (e) => {
-        if (e.target.closest('a, button')) return;
+        if (e.target.closest('a, button, .set-tip, .info-tooltip')) return;
         e.target.closest('.set-row > .set-lbl')?.parentElement.querySelector(':scope > .set-ctl > .set-cb')?.click();
     });
 
