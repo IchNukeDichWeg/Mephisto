@@ -123,7 +123,11 @@ def get_engine():
     if sys.platform == 'win32':
         import subprocess
         popen_args['creationflags'] = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
-    engine = chess.engine.SimpleEngine.popen_uci(_ENGINE_PATH, **popen_args)
+    try:
+        engine = chess.engine.SimpleEngine.popen_uci(_ENGINE_PATH, **popen_args)
+    except Exception:
+        _asked.clear()   # no engine has them, so the same configure again must try to open one, not answer ok
+        raise
     engine.timeout = FIRST_START_LIMIT_S   # until its first search has started (_run_analysis)
     # The panel's values from the start, never the defaults first: four review workers would open at the
     # default Hash each, and a relaunch would repeat the allocation that got the last process killed.
@@ -221,7 +225,8 @@ def _run_analysis(eng, board, limit, multipv, data, terminal, in_check, watchdog
                 bestmove = analysis.wait().move
     return uci_engine.format_lines(analysis.multipv, terminal, bestmove, in_check)
 
-# Every option as it was last asked for, those that still wait for the worker included. Reader thread only.
+# Every option as it was last asked for, those that still wait for the worker included. Only the reader thread
+# adds to it; the worker empties it when the engine does not open.
 _asked = {}
 
 def _width(data):
@@ -238,7 +243,7 @@ def _on_arrival(msg):
     # carried. One that does cuts the search before it, or a new Threads would wait that search out;
     # the panel then searches the position again.
     options = msg.get('options') or {}
-    if all(k in _asked and _asked[k] == v for k, v in options.items()):
+    if options.items() <= _asked.items():
         return {'ok': True}
     _asked.update(options)
     _searches.cut()

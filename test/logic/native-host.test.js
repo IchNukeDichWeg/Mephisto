@@ -417,6 +417,12 @@ for line in sys.stdin:
             const lives = async (id) => { const n = got.length; return !!await until(() => got.slice(n + 3).some(m => m.id === id && m.info)) && !got.some(m => m.id === id && !m.info); };
             const brief = (m) => m && [!!m.superseded, m.done === true, m.error];
             const is = (what, have, want) => ok(`STOP: ${name}: ${what}`, JSON.stringify(have) === JSON.stringify(want), have);
+            if (host[0] === 'u') {
+                const eng = path.join(d, 'uci.py'), hash = async (id) => { send({id, cmd: 'configure', options: {Hash: 7}}); const m = await answer(id); return [m?.ok, !!m?.error]; };
+                send({id: 30, cmd: 'ping'}); await answer(30); fs.renameSync(eng, eng + '.off');   // it looks for the file at its start
+                const off = [await hash(31), await hash(32)]; fs.renameSync(eng + '.off', eng);
+                is('the same configure again after the engine did not open fails again, and opens it once it can', [...off, await hash(33)], [[undefined, true], [undefined, true], [true, false]]);
+            }
             search(1, 60000); await running(1);
             send({id: 2, cmd: 'stop', search: 99});
             is('a stop for another search changes nothing', [(await answer(2))?.ok, await lives(1)], [true, true]);
