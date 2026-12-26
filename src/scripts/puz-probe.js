@@ -104,7 +104,7 @@
         for (const [k, v] of Object.entries(node)) {
             if (isRating(k, v)) rating = v;
             if (typeof v === 'string' && FEN_RE.test(v.trim())) fen = fen || v.trim();
-            else if (!line && !alts) {
+            else if (!line && !alts && !/last|prev/i.test(k)) {   // the move that led here is not the solution
                 line = asLine(v);
                 if (!line) {
                     const objs = objLineCandidates(v);
