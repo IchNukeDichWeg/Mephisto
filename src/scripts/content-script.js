@@ -3837,7 +3837,6 @@ function fourPCOurSeat(geo = fourPCGeometry()) {
 // board is generated); if nothing matches, nothing is clicked and the piece is left to you.
 // Confirmed for every seat in real games (2026-08-07): the picker is NOT rotated with the board.
 const FOURPC_PROMO_ORDER = ['q', 'b', 'r', 'n'];
-const FOURPC_PROMO_WAIT_MS = 1800;
 
 // The promotion picker on chess.com's TheBoard, found by shape: a 2x2 grid of four similar children
 // over the board. Shared by the 4PC lane and the 8x8 variants boards. `kids` are the four rects by piece:
@@ -3875,29 +3874,6 @@ function findTheBoardPromoPicker(geo) {
     return null;
 }
 
-async function promote4PC(piece) {
-    const want = String(piece || '').toLowerCase();
-    const idx = FOURPC_PROMO_ORDER.indexOf(want);
-    if (idx < 0) return;
-    // poll against a REAL deadline: a hidden tab clamps timers to one a second
-    const deadline = Date.now() + FOURPC_PROMO_WAIT_MS;
-    let found = null;
-    while (!found && Date.now() < deadline) {
-        found = findTheBoardPromoPicker(fourPCGeometry());
-        if (!found) await promiseTimeout(120);
-    }
-    if (!found) {
-        dropMove({key: 'panel.msg.promo_by_hand', text: 'Promotion to {piece}: pick the piece on the board yourself.',
-            vars: {piece: want}},
-            'PROMOTION: no picker matched the expected shape', {piece: want});
-        return false;   // left to you: the landing check must not click over your pick
-    }
-    const r = found.kids[idx];
-    bgLogAlways('4PC promotion', {piece: want, idx,
-        x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2)});
-    await simulateClickSquare(r, 0.8, 220);
-}
-
 // Play a 4PC move: simulateMove is 8x8 to its bones, so only the square->rect step differs here.
 function simulateMove4PC(move, think = null, sessionGen = undefined) {
     // a superseded session clicks nothing more, checked at every click boundary
@@ -3922,8 +3898,8 @@ function simulateMove4PC(move, think = null, sessionGen = undefined) {
     }
     return (async () => {
         await warmClicker();
-        await promiseTimeout(think != null ? think : config.think_time + Math.random() * (config.think_variance ?? config.think_time));
-        const total = config.move_time + Math.random() * (config.move_variance ?? config.move_time);
+        await promiseTimeout(plannedThinkMs(think));
+        const total = plannedMoveMs();
         // held back before the FROM-click only: once the piece is picked up, the pair is finished
         let pickedUp = false;
         // `to`: carried there with the button down, one gesture instead of two clicks
@@ -3939,11 +3915,9 @@ function simulateMove4PC(move, think = null, sessionGen = undefined) {
                     return false;
                 }
                 // Autoplay switched off, or the tab left
-                const held = moveHeldBack();
+                const held = heldBackNow();
                 if (held) {
                     bgLogAlways('4PC move held back after the think', {move, sq, held});
-                    if (held === 'hidden') deferredWhileHidden = true;   // resumeIfDeferred re-issues it
-                    if (held === 'over') { sayGameOver(); recheckOverLater(); }
                     return false;
                 }
             }
@@ -3968,7 +3942,15 @@ function simulateMove4PC(move, think = null, sessionGen = undefined) {
             if (await click(m[1], total * 0.25) === false) return;
             if (await click(m[2], total * 0.75) === false) return;
         }
-        if (m[3] && !superseded() && await promote4PC(m[3]) === false) return;
+        if (m[3] && !superseded()) {
+            bgLogAlways('4PC promotion', {move});
+            if (await simulatePromotionClicks(m[3], 220) === false) {
+                // left to you: the landing check must not click over your pick
+                dropMove({key: 'panel.msg.promo_by_hand', text: 'Promotion to {piece}: pick the piece on the board yourself.',
+                    vars: {piece: m[3].toLowerCase()}}, 'PROMOTION: no picker matched the expected shape', {move});
+                return;
+            }
+        }
         // LANDED = the piece left its square. Unchecked, one lost click left our turn sitting for good: the
         // panel dedupes the unchanged FEN4, and a resume push is what lifts that.
         // With no settled read before the click, only an empty square says it left.
@@ -4819,14 +4801,14 @@ function getPromotionSelection(promotion) {
     let promotions;
     // the variants board has no `.promotion-piece`; its picker is four-player chess's
     if (isChesscomVariants()) {
-        // by name first: Trap Door offers only the pieces that can move on, so there can be two
-        const named = document.querySelector(`.TheBoard-options [data-piece="${String(promotion || '').toUpperCase()}"]`);
+        const fourPlayer = is4PC();
+        // by name first: Trap Door offers only the pieces that can move on, so there can be two. Not measured on a
+        // four-player board, so there the picker's shape decides.
+        const named = !fourPlayer && document.querySelector(`.TheBoard-options [data-piece="${String(promotion || '').toUpperCase()}"]`);
         if (named) return named;
-        const found = findTheBoardPromoPicker(variantsGeometry());
-        if (!found) return undefined;
-        const idx = FOURPC_PROMO_ORDER.indexOf(String(promotion || '').toLowerCase());
-        // the four pieces (the raw children also hold the dismiss control)
-        const r = found.kids[idx];
+        const found = findTheBoardPromoPicker(fourPlayer ? fourPCGeometry() : variantsGeometry());
+        // one of the four pieces (the raw children also hold the dismiss control)
+        const r = found?.kids[FOURPC_PROMO_ORDER.indexOf(String(promotion || '').toLowerCase())];
         return r ? {getBoundingClientRect: () => r} : undefined;
     }
     if (site === 'chesscom') {
@@ -5950,6 +5932,14 @@ function recheckOverLater(n = 0, key = lastPushKey) {
     }, OVER_RECHECK_MS);
 }
 
+// moveHeldBack, with what follows from its answer
+function heldBackNow() {
+    const held = moveHeldBack();
+    if (held === 'hidden') deferredWhileHidden = true;   // resumeIfDeferred re-issues it on return
+    if (held === 'over') { sayGameOver(); recheckOverLater(); }
+    return held;
+}
+
 // the panel would go on saying it plays now
 function sayGameOver() {
     dropMove({key: 'panel.msg.variant_over', text: 'Game over'}, 'HELD: the game on this page is over');
@@ -6211,12 +6201,10 @@ function simulateMove(move, deselect, think = null, sessionGen = undefined, dire
             lastAimed = `${move}->NOT CLICKED (board moved on during the think)`;
             return false;
         }
-        const held = moveHeldBack();
+        const held = heldBackNow();
         if (held) {
             bgLog('DROPPED after the think', {move, held});
             lastAimed = `${move}->NOT CLICKED (${held === 'hidden' ? 'tab went inactive' : held === 'over' ? 'the game is over' : 'Autoplay switched off'} during the think)`;
-            if (held === 'hidden') deferredWhileHidden = true;   // resumeIfDeferred re-issues it on return
-            if (held === 'over') { sayGameOver(); recheckOverLater(); }
             return false;
         }
         return true;
@@ -6559,16 +6547,19 @@ function squareOccupied(sq) {
     return now ? !!now[sq] : null;
 }
 
+// false = the picker never came
 async function simulatePromotionClicks(promotion, travelMs = 250) {
     // taketaketake has no DOM picker (canvas app; it auto-queens)
     if (site === 'taketaketake') return;
     // The picker renders a frame or two AFTER the to-click, so poll up to ~1.5 s (one look left the
     // pawn stuck with the dialog open). ON SCREEN, not merely in the DOM: BlitzTactics mounts a 0x0
     // picker at page load, and its sizeless queen sent the click to the page's top-left corner.
+    // A four-player board shows it later, and is looked at less often: each look measures the page.
+    const [waitMs, everyMs] = is4PC() ? [1800, 120] : [1500, 40];
     const onScreen = (el) => { const r = el?.getBoundingClientRect?.(); return r && r.width > 0 && r.height > 0 ? el : undefined; };
     let promotionChoice = onScreen(getPromotionSelection(promotion));
-    for (const deadline = Date.now() + 1500; !promotionChoice && Date.now() < deadline; ) {
-        await promiseTimeout(40);
+    for (const deadline = Date.now() + waitMs; !promotionChoice && Date.now() < deadline; ) {
+        await promiseTimeout(everyMs);
         promotionChoice = onScreen(getPromotionSelection(promotion));
     }
     if (promotionChoice) {
@@ -6580,5 +6571,6 @@ async function simulatePromotionClicks(promotion, travelMs = 250) {
         if (due > 0) await promiseTimeout(due);
     } else {
         console.warn('Mephisto: promotion picker never appeared; move may need a retry');
+        return false;
     }
 }

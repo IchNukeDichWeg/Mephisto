@@ -291,7 +291,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
 { const csrc = contentSource();
     // a promotion choice is clicked only once it is on screen (BlitzTactics mounts its picker at 0x0)
     const fnText = declSrc(csrc, 'simulatePromotionClicks') + '\n';
-    const clicks = [], c = vm.createContext({site: 'blitztactics', PROMO_MIN_MS: 0, console: {warn() {}}});
+    const clicks = [], c = vm.createContext({site: 'blitztactics', PROMO_MIN_MS: 0, is4PC: () => false, console: {warn() {}}});
     let polls = 0;
     c.getPromotionSelection = () => ({getBoundingClientRect: () => (++polls < 4 ? {x: 0, y: 0, width: 0, height: 0} : {x: 575, y: 57, width: 80, height: 80})});
     // A fake clock that moves only when the loop waits: the poll continues in a microtask that runs after the
@@ -363,7 +363,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     ok('Autoplay switched off during the think stops it', held({ap: false}) === 'autoplay');
     ok('...but not a move asked for by hand', held({ap: false, manual: true}) === null);
     ok('tabbing away holds it, unless Background Play is on', held({ap: true, active: false}) === 'hidden' && held({ap: true, active: false, bg: true}) === null);
-    ok('the click guard asks, after the board check', /boardStillMatchesAnalysis\(pendingForPush\)\) \{\s*dropMovedOn\([\s\S]{0,300}const held = moveHeldBack\(\);/.test(csrc));
+    ok('the click guard asks, after the board check', /boardStillMatchesAnalysis\(pendingForPush\)\) \{\s*dropMovedOn\([\s\S]{0,300}const held = heldBackNow\(\);/.test(csrc));
 }
 // ---- PAGE-16: a move that clicked nothing has nothing to verify ------------------------------
 {
@@ -399,7 +399,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
         document: {querySelectorAll: () => pieces, querySelector: () => null}});
     vm.runInContext(span.replace(/\n\s*\/\/[^\n]*/g, ''), c);
     ok('chess.com: the queen is found by her class in any picker order', vm.runInContext("getPromotionSelection('q')", c)?.k === 'wq', vm.runInContext("getPromotionSelection('q')", c)?.k);
-    ok('chess.com variants: the piece comes from the sorted list, not the picker\'s raw children', /const r = found\.kids\[idx\];/.test(csrc) && !/found\.el\.children\[idx\]/.test(csrc));
+    ok('chess.com variants: the piece comes from the sorted list, not the picker\'s raw children', /const r = found\?\.kids\[FOURPC_PROMO_ORDER\.indexOf\(/.test(csrc) && !/found\.el\.children\[idx\]/.test(csrc));
 }
 // ---- PAGE-17: a half-click's selection ---------------------------------------------------------
 {
@@ -679,7 +679,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     const s = contentSource();
     const a = s.indexOf('const click = async (sq, travel, to = null) => {'), b = s.indexOf('simulateClickSquare(r, 0.8, travel)', a);
     const body = s.slice(a, b);
-    ok('4PC click: asks moveHeldBack before clicking and defers a hidden tab', /const held = moveHeldBack\(\);/.test(body) && /deferredWhileHidden = true/.test(body));
+    ok('4PC click: asks whether the move is held back before clicking', /const held = heldBackNow\(\);/.test(body));
 }
 // ---- audit 3.1.328 CLICK-2: the half-click is recorded when the from-click lands ----
 {
@@ -779,7 +779,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
 // ---- audit 3.1.329 CLICK-3: a 4PC move held back is held before the from-click only ----
 {
     const s = contentSource();
-    const fnText = declSrc(s, 'SQ4') + '\n' + declSrc(s, 'simulateMove4PC') + '\n';
+    const fnText = ['SQ4', 'heldBackNow', 'plannedThinkMs', 'plannedMoveMs', 'simulateMove4PC'].map(n => declSrc(s, n)).join('\n') + '\n';
     const c = vm.createContext({console: {warn() {}}, Math, RegExp, Promise, clicks: [], asks: [],
         window: {innerHeight: 800}, DOMRect: function (x, y, w, h) { Object.assign(this, {x, y, width: w, height: h, left: x, top: y}); }});
     vm.runInContext(`var config = {think_time: 0, think_variance: 0, move_time: 0, move_variance: 0}, moveGen = 1, deferredWhileHidden = false, heldAt = [];
@@ -787,7 +787,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
         function fourPCGeometry() { return {size: 10}; } function fourPCSquareXY(sq) { return {x: sq.charCodeAt(0), y: parseInt(sq.slice(1))}; }
         var FOURPC_LAND_MS = 60, fourPCLandMiss = {};
         function fourPCBoard() { return clicks.length > 1 ? {} : {d2: 1}; }   // the piece has left after both clicks
-        async function promote4PC() {}
+        async function simulatePromotionClicks() {}
         function boardStillMatchesAnalysis() { return true; }
         async function simulateClickSquare(r) { clicks.push(r.x); }
         function moveHeldBack() { asks.push(clicks.length); return heldAt.includes(clicks.length) ? 'hidden' : null; }
@@ -816,11 +816,10 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
             var FOURPC_LAND_MS = 60, FOURPC_LAND_RETRIES = 2, fourPCLandMiss = {key: null, n: 0}, lastPushKey = 'k';   // scaled down from 2 s
             function dropMove() {} function bgLogAlways() {} async function warmClicker() {} function promiseTimeout(ms) { return new Promise(r => setTimeout(r, 1)); }
             function fourPCGeometry() { return {size: 10}; } function fourPCSquareXY(sq) { return {x: sq.charCodeAt(0), y: parseInt(sq.slice(1))}; }
-            function fourPCBoard() { return board; } async function promote4PC() { return ${picked} ? undefined : false; } function moveHeldBack() { return null; }
+            function fourPCBoard() { return board; } async function simulatePromotionClicks() { return ${picked} ? undefined : false; } function heldBackNow() { return null; }
             function boardStillMatchesAnalysis() { return true; } function repushAsResume() { repushes++; }
             var nclick = 0; async function simulateClickSquare() { if (++nclick === 2 && ${lands}) board = {d4: board.d2}; }   // the to-click lands it
-            ${declSrc(s, 'SQ4')}
-            ${declSrc(s, 'simulateMove4PC')}`, c);
+            ${['SQ4', 'plannedThinkMs', 'plannedMoveMs', 'simulateMove4PC'].map(n => declSrc(s, n)).join('\n')}`, c);
         for (let i = 0; i < times; i++) { vm.runInContext('nclick = 0; board = {d2: {seat: "r", type: "P"}}', c); await vm.runInContext(`simulateMove4PC('${move}', 0, 1)`, c); }
         return c.repushes;
     };
@@ -1402,7 +1401,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
         function clickableBoardBounds() { return {x: 0, y: 0, width: 800, height: 800}; }
         function getOrientation() { return 'white'; }
         function is4PC() { return false; } function boardStillMatchesAnalysis() { return true; }
-        function moveHeldBack() { return null; } function chesscomViewingHistory() { return false; }
+        function heldBackNow() { return null; } function chesscomViewingHistory() { return false; }
         function isChesscomVariants() { return false; } function cbGeometry() { return null; }
         function cursorPathFor() { return 0; } function dropMove() {} function reportQueenedUnderpromotion() {}
         // a square name back from the click's rectangle (white at the bottom, 100 px squares)
@@ -2643,7 +2642,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
         function clickableBoardBounds() { return {x: 0, y: 0, width: 800, height: 800}; }
         function getOrientation() { return 'white'; }
         function is4PC() { return false; } function boardStillMatchesAnalysis() { return true; }
-        function moveHeldBack() { return null; } function chesscomViewingHistory() { return false; }
+        function heldBackNow() { return null; } function chesscomViewingHistory() { return false; }
         function isChesscomVariants() { return false; } function cbGeometry() { return null; }
         function cursorPathFor() { return 0; } function dropMove() {} function bgLog() {}
         async function simulateClickSquare() { inputs.push('click'); }
@@ -4520,7 +4519,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
         function clickableBoardBounds() { return {x: 0, y: 0, width: 800, height: 800}; }
         function getOrientation() { return 'white'; }
         function is4PC() { return false; } function boardStillMatchesAnalysis() { return true; }
-        function moveHeldBack() { return null; }
+        function heldBackNow() { return null; }
         function isChesscomVariants() { return false; } function cbGeometry() { return null; }
         function cursorPathFor() { return 0; } function dropMove() {} function bgLog() {} function repushAsResume() {}
         async function simulateClickSquare() { inputs.push('click'); }

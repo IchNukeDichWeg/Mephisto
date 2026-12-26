@@ -5436,8 +5436,9 @@ print(json.dumps(r))`;
        !/MephistoConfig\.get\('(think|move)_variance'\)|stored\('(think|move)_variance'|num\('(think|move)_variance'/.test(psrc) && !/(think|move)_variance/.test(live)
        && !/qs_move_var/.test(psrc + ph) && !/(think|move)_variance/.test(gh + gj)
        && /<span (?:id="[^"]+" )?data-i18n="panel\.move_time_ms" data-i18n-tip="panel\.tip\.move_time"/.test(ph));
-    ok('SIMP-VAR: the content script draws up to the time itself when a config carries no variance',
-       (csrc.match(/config\??\.think_variance \?\? config\??\.think_time/g) || []).length === 3 && (csrc.match(/config\??\.move_variance \?\? config\??\.move_time/g) || []).length === 3);
+    { const c = vm.createContext({Math: Object.assign(Object.create(Math), {random: () => 0.5}), config: {think_time: 1000, move_time: 400}});
+      vm.runInContext(declsOf(csrc, ['plannedThinkMs', 'plannedMoveMs']), c);
+      eq('SIMP-VAR: the content script draws up to the time itself when a config carries no variance', [c.plannedThinkMs(), c.plannedMoveMs()], [1500, 600]); }
 }
 // ---- audit 3.1.332 POPUP2-1: a panel-board move, a line-strip walk or a typed FEN ends Follow Screen ----
 {
