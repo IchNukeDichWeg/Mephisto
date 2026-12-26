@@ -106,8 +106,8 @@ function threeCheckCounts(fen) {
 }
 // chess.js keeps no crazyhouse pockets and misreads the "~" promoted mark (Q~), so both are lifted
 // out of a FEN here and tracked on the node. The FEN box and a PGN's [FEN] tag both come through.
-function liftHoldings(fen) {
-    const lifted = Core.liftPromoted(fen);
+function liftHoldings(fen, v) {
+    const lifted = Core.liftPromoted(v === 'crazyhouse' ? Core.bracketPocket(fen) : fen);
     const promoted = lifted.promoted.join(',');
     fen = lifted.fen;
     const held = /\[([a-zA-Z]*)\]/.exec(fen);
@@ -556,7 +556,7 @@ function loadFromInput() {
     // the page changes here, so a failed load leaves the old tree whole.
     const read = (v) => {
         if (/^[rnbqkpRNBQKP1-8/~]+(\[[a-zA-Z]*\])?\s+[wb]\s/.test(text)) {
-            let {holdings, promoted, fen: fenText} = liftHoldings(text);
+            let {holdings, promoted, fen: fenText} = liftHoldings(text, v);
             const parts = fenText.split(/\s+/);
             // chess.js does NOT reliably throw on junk
             if ((parts[0] || '').split('/').length !== 8 || parts.length < 4) {
@@ -572,7 +572,7 @@ function loadFromInput() {
         const game = Core.parsePgn(text)[0];
         if (!game) throw new Error(tr('an.err_no_game', 'No game found in that text.'));
         let start = game.startFen || undefined, checksLeft = {w: 3, b: 3}, holdings = {w: '', b: ''}, promoted = '';
-        if (start) ({holdings, promoted, fen: start} = liftHoldings(start));
+        if (start) ({holdings, promoted, fen: start} = liftHoldings(start, v));
         if (start && v === '3check') ({left: checksLeft, fen: start} = threeCheckCounts(start));
         const c = newChess(start, v);
         if (start) checkStartPos(c, start.split(/\s+/)[0], v);

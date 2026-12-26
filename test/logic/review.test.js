@@ -1043,6 +1043,10 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
         const fen = 'r1bqkbnr/pppp1ppp/2n1p3/3Q~4/8/8/PPPP1PPP/RNB1KBNR[Nn] b KQkq - 0 1';
         const loaded = efens(`[Variant "Crazyhouse"]\n[SetUp "1"]\n[FEN "${fen}"]\n\n1... exd5 2. N@c3 *`);
         res = {promo, loaded};
+        const slash = (pocket, moves) => efens(`[Variant "Crazyhouse"]\n[SetUp "1"]\n[FEN "r1bqkbnr/pppp1ppp/2n5/3p4/8/8/PPPP1PPP/RNB1KBNR/${pocket} w KQkq - 0 2"]\n\n${moves} *`);
+        eq('a start FEN with its pocket as a ninth field fills the pocket, and an empty one is an empty pocket', [slash('Nn', '2. N@c3'), slash('', '2. d4')[0]],
+            [['r1bqkbnr/pppp1ppp/2n5/3p4/8/8/PPPP1PPP/RNB1KBNR[Nn] w KQkq - 0 2', 'r1bqkbnr/pppp1ppp/2n5/3p4/8/2N5/PPPP1PPP/RNB1KBNR[n] b KQkq - 1 2'],
+             'r1bqkbnr/pppp1ppp/2n5/3p4/8/8/PPPP1PPP/RNB1KBNR[] w KQkq - 0 2']);
     } catch (e) { res = {err: String(e.message || e)}; }
     ok('REVIEWB-1: after b7xa8=Q the review sends the engine Fairy\'s own FEN, the promoted queen marked, and the mark follows the queen',
        JSON.stringify(res?.promo) === JSON.stringify(['r6k/1P6/8/8/8/8/8/K7[] w - - 0 1', 'Q~6k/8/8/8/8/8/8/K7[R] b - - 0 1',

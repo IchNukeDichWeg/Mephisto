@@ -176,7 +176,7 @@ function buildPositions(game, variant = 'chess') {
     let promoted = [];
     if (startFen && variant === 'crazyhouse') {
         // lift a "Q~" promoted mark: chess.js reads "~" as a placement character and shifts the rank
-        ({promoted, fen: startFen} = Core.liftPromoted(startFen));
+        ({promoted, fen: startFen} = Core.liftPromoted(Core.bracketPocket(startFen)));
         const held = /\[([a-zA-Z]*)\]/.exec(startFen);
         if (held) {
             hold = {w: (held[1].match(/[A-Z]/g) || []).join('').toLowerCase(),

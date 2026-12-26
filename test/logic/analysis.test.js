@@ -682,6 +682,9 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
         const fenRes = {status: c.st[0]?.[0], fen: fr?.fen, promoted: fr?.promoted, holdings: fr?.holdings};
         const pr = load(`[Variant "Crazyhouse"]\n[SetUp "1"]\n[FEN "${fen}"]\n\n1... exd5 *`);
         res = {fenRes, pgnRoot: pr?.promoted, afterCapture: pr?.children[0]?.holdings};
+        const slash = fen.replace('[Nn]', '/Nn'), root = (n) => [n?.fen, n?.promoted, n?.holdings];
+        eq('a FEN with its pocket as a ninth field loads like the bracket form, in the box and in a PGN tag',
+            [root(load(slash)), root(load(`[Variant "Crazyhouse"]\n[SetUp "1"]\n[FEN "${slash}"]\n\n1... exd5 *`))], [root(fr), root(fr)]);
     } catch (e) { res = {err: String(e.message || e)}; }
     ok('X1-2: the FEN box takes a crazyhouse FEN with "Q~": loaded as a position, the mark lifted onto the node, the placement intact',
        JSON.stringify(res?.fenRes) === JSON.stringify({status: 'Position loaded.', fen: 'r1bqkbnr/pppp1ppp/2n1p3/3Q4/8/8/PPPP1PPP/RNB1KBNR b KQkq - 0 1',

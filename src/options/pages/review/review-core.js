@@ -756,6 +756,10 @@ function parseInfo(line) {
 // ---- crazyhouse promoted pieces. Fairy and lichess write "Q~"; this chess.js would read the "~" as
 // placement, so the pages track promoted SQUARES. Without the mark Fairy pockets a captured promoted
 // queen as a queen (Fairy-Stockfish 14.0.1: [Nnp] with it, [Nqn] without). Analysis and Review share these.
+// The pocket as a ninth field ("RNBQKBNR/Nn", also empty) -> the bracket form. chess.js accepts nine
+// fields and drops the pocket without a word.
+const bracketPocket = (fen) => fen.replace(/^((?:[^/\s]+\/){7}[^/\s[]+)\/([a-zA-Z]*)(?=\s|$)/, '$1[$2]');
+
 function liftPromoted(fen) {
     const placement = /^\S+/.exec(fen)?.[0] || '';
     if (!placement.includes('~')) return {promoted: [], fen};
@@ -943,7 +947,7 @@ root.MephistoReviewCore = {
     RETRY_CLASSES, gradeAttempt, moverRating, prevLoss,
     evalToCp, carriedEvals, recheckPlies,
     NAG_FOR_CLASS, annotatedPgn, plyMove, lichessStudyId, lichessRequest, lichessResultUrl, lichessFailure,
-    liftPromoted, markPromoted,
+    bracketPocket, liftPromoted, markPromoted,
 };
 
 })(typeof self !== 'undefined' ? self : globalThis);
