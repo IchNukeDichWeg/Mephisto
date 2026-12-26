@@ -101,9 +101,9 @@ document.addEventListener('DOMContentLoaded', function () {
     // a hash with no nav entry falls back to this one, not a blank page
     const DEFAULT_PAGE = 'settings/general';
 
-    // A load is superseded, not queued: overlapping loads wired listeners twice or ran one page's init
-    // on another's DOM. Only the newest load touches the page after an await (onInit gets the test too).
-    let navGen = 0;
+    // One visit to one page. The next load ends it: a load still under way stops at its next await, so two
+    // never build on one DOM, and the page left frees what it started (its onInit gets the signal).
+    let visit = new AbortController();
     // never rebuilt or left from code: that threw the review on screen away (KEEP_OPTIONS_PAGES in
     // background-script.js names them too)
     const KEEP_PAGES = ['review', 'analysis'];
@@ -116,7 +116,8 @@ document.addEventListener('DOMContentLoaded', function () {
             history.replaceState(null, '', '#' + DEFAULT_PAGE);
             return injectPage(DEFAULT_PAGE);
         }
-        const gen = ++navGen, isCurrent = () => gen === navGen;
+        visit.abort();
+        const {signal} = visit = new AbortController();
         loadingPath = pagePath;
         location.hash = navEntry.hash;
         for (const a of navEntries) a.removeAttribute('aria-current');
@@ -124,9 +125,13 @@ document.addEventListener('DOMContentLoaded', function () {
         const componentPath = `pages/${pagePath}/${pagePath.substring(pagePath.lastIndexOf('/') + 1)}`;
 
         const pageBody = await require(componentPath, 'html');
-        if (!isCurrent()) return;
+        if (signal.aborted) return;
         contentElem.innerHTML = pageBody.innerHTML;
-        activeScrollspies?.forEach(scrollspy => scrollspy.destroy());
+        // Materialize would keep the page left alive: in its list of dressed selects, in the tooltips on
+        // <body>, and in the scroll listener that only the first ScrollSpy, destroyed last, takes away
+        M.Dropdown._dropdowns.length = 0;
+        document.querySelectorAll('.material-tooltip').forEach(t => t.remove());
+        activeScrollspies?.reverse().forEach(scrollspy => scrollspy.destroy());
         activeScrollspies = M.ScrollSpy.init(document.querySelectorAll('.scrollspy'), {});
         headElem.scrollIntoView(true);
         tocPinned = null; tocOverride = false;
@@ -137,7 +142,7 @@ document.addEventListener('DOMContentLoaded', function () {
             pageStylesheet.disabled = false;
         } else {
             const pageStyle = await require(componentPath, 'css');
-            if (!isCurrent()) return;
+            if (signal.aborted) return;
             stylesheetsElem.appendChild(pageStyle);
         }
 
@@ -145,18 +150,18 @@ document.addEventListener('DOMContentLoaded', function () {
         await MephistoConfig.ready;
         // asked once more before the page is built on defaults; it still opens when that fails too
         const unread = MephistoConfig.unread && !await MephistoConfig.init();
-        if (!isCurrent()) return;
+        if (signal.aborted) return;
         if (unread) {
             showNotice('MPH-S05');
             // built again with the real values, but not over a review or an analysis on screen: there the
             // notice asks for the reload
             if (!KEEP_PAGES.includes(pagePath)) MephistoConfig.recovered.then(() => {
-                if (!isCurrent()) return;
+                if (signal.aborted) return;
                 applyTheme();
                 openPage(pagePath);
             });
         } else if (noticeCode === 'MPH-S05') showNotice(null);
-        pageModule.page?.onInit(isCurrent);
+        pageModule.page?.onInit(signal);
 
         titleElem.dataset.i18n = navEntry.dataset.i18n;
         titleElem.innerText = MephistoI18n.t(titleElem.dataset.i18n, pageModule.title);
@@ -169,10 +174,10 @@ document.addEventListener('DOMContentLoaded', function () {
     // Every load goes through here: a file that did not load (an update swapped the folder under an open tab)
     // left a page without working controls and the reason only in the console.
     function openPage(pagePath) {
-        const load = injectPage(pagePath), gen = navGen;   // its number: it runs to its first await at once
+        const load = injectPage(pagePath), {signal} = visit;   // this load's own: it ran to its first await
         load.catch((e) => {
             console.error('Mephisto: the page did not load:', e);
-            if (gen !== navGen) return;
+            if (signal.aborted) return;
             loadingPath = null;   // so a click on its nav entry tries again
             const p = document.createElement('p');
             p.setAttribute('role', 'alert');

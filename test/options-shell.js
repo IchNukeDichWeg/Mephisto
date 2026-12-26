@@ -33,7 +33,7 @@ function optionsShell({hash = '#settings/general', hold = [], world = {}, doc = 
     const given = {...c};
     Object.assign(c, {console, setTimeout, clearTimeout, Promise, JSON, Array, requestAnimationFrame: () => 0, location: loc,
         history: {replaceState: (s, t, u) => { url = u; }},
-        M: {ScrollSpy: {init: () => []}, Tooltip: {init() {}}},
+        M: {ScrollSpy: {init: () => []}, Dropdown: {_dropdowns: []}, Tooltip: {init() {}}},
         MephistoConfig: {get: () => null, ready: Promise.resolve(), themeIsDark: () => false},
         chrome: {storage: {onChanged: {addListener() {}}}},
         MephistoI18n: {use: async () => {}, apply() {}, lang: 'en', t: (k, en) => en, errText: k => k},

@@ -1809,8 +1809,8 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        && /pawn/.test(why('P3k3/8/8/8/8/8/8/4K3 w - - 0 1')) && /^Too many/.test(why('qqqqkqqq/qqqqqqqq/qq6/8/8/8/8/4K3 w - - 0 1'))); }
 { const psrc = panelSource(); const csrc = contentSource();
     const g = generalSource();
-    ok('a hotkey that already belongs to another action or macro is refused, and leaving the page ends a capture',
-       /if \(owner && owner !== capturing\) \{\s*say\(/.test(g) && /addEventListener\?\.\('hashchange', \(\) => \{ capturing = null; \}\);/.test(g)); }
+    ok('a hotkey that already belongs to another action or macro is refused',
+       /if \(owner && owner !== capturing\) \{\s*say\(/.test(g)); }
 { const psrc = panelSource(); const csrc = contentSource();
     ok('Help Mode arrows are redrawn when the board moves, resizes or flips', /const key = JSON\.stringify\(\[arrows, region \|\| null, where\]\);/.test(csrc) && /where = \[Math\.round\(r\.left\), Math\.round\(r\.top\), Math\.round\(r\.width\), getOrientation\(\)\];/.test(csrc)); }
 { const psrc = panelSource(); const csrc = contentSource();

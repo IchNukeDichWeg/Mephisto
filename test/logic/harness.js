@@ -20,6 +20,7 @@ vm.createContext = (o) => {
     // A panel part split out of popup.js reads popup.js's state as `popup.NAME` (see the `popup` object
     // there). A slice under test has its state as the context's globals, so `popup` is the context.
     if (!('popup' in o)) o.popup = o;
+    if (!('AbortController' in o)) o.AbortController = AbortController;   // every page and worker has it
     return createContext(o);
 };
 
@@ -137,7 +138,7 @@ function fakeChrome({storage = {}, session = {}, onMessage = () => undefined} = 
     const event = () => {
         const heard = new Set();
         return {addListener: f => { heard.add(f); }, removeListener: f => { heard.delete(f); }, hasListener: f => heard.has(f),
-            fire: (...a) => { for (const f of heard) f(...a); }};
+            fire: (...a) => { for (const f of heard) f(...a); }, count: () => heard.size};
     };
     const reply = async (v, cb) => { v = await v; cb?.(v); return v; };
     const onChanged = event(), copy = (v) => JSON.parse(JSON.stringify(v));

@@ -280,15 +280,8 @@ class AnalysisPage extends SettingsPage {
             v.max = String(depth ? AN_DEPTH_MAX : MATCH_MAX_MS);
             v.value = depth ? '8' : '500';
         });
-        document.addEventListener('keydown', onKey);
-        // the page loader has no onLeave hook: leaving the route is the teardown signal
-        const onRoute = () => {
-            if (location.hash.startsWith('#analysis')) return;
-            teardown();
-            document.removeEventListener('keydown', onKey);
-            window.removeEventListener('hashchange', onRoute);
-        };
-        window.addEventListener('hashchange', onRoute);
+        document.addEventListener('keydown', onKey, {signal: this.visit});
+        this.visit.addEventListener('abort', teardown);
         syncBandRow();
         syncTimeUi();
         // what the pull's events used to settle, settled once before the first search: a Fairy-only

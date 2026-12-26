@@ -4197,11 +4197,12 @@ function restoreStatusLines(eeReady, charmReady) {
 }
 
 class ReviewPage {
-    async onInit(isCurrent = () => true) {
+    // `visit` ends when options.js opens another page
+    async onInit(visit = new AbortController().signal) {
         await MephistoConfig.ready;
         await window.mephistoApplyLanguage?.();
         // a newer page load took over while this one waited
-        if (!isCurrent()) return;
+        if (visit.aborted) return;
         M.Tooltip.init(document.querySelectorAll('.tooltipped'), {enterDelay: 250});   // as on every options page
         watchToc();
 
@@ -4230,11 +4231,10 @@ class ReviewPage {
         // pagehide, not beforeunload: it also fires on discard and browser navigation
         window.removeEventListener('pagehide', stopOnUnload);
         window.addEventListener('pagehide', stopOnUnload);
-        window.removeEventListener('hashchange', leaveRetryOnRoute);
-        window.addEventListener('hashchange', leaveRetryOnRoute);
+        visit.addEventListener('abort', leaveRetry);
 
         // the panel's Review Game; it waits on storage, so it lands after the restore below
-        takePanelGame(isCurrent);
+        takePanelGame(visit);
 
         restoreReport();
         restoreStatusLines(eeRow.ready, charmRow.ready);
@@ -4243,10 +4243,10 @@ class ReviewPage {
 
 // The panel's Review Game (background-script.js openReview), taken once so a reload does not rerun
 // it; older than a minute = nobody waiting. A game the current mode cannot run stays loaded.
-async function takePanelGame(isCurrent) {
+async function takePanelGame(visit) {
     let got;
     try { got = (await chrome.storage.local.get('mephisto_review_pgn')).mephisto_review_pgn; } catch (e) { return; }
-    if (!got || !isCurrent()) return;
+    if (!got || visit.aborted) return;
     await chrome.storage.local.remove('mephisto_review_pgn');
     if (running || typeof got.pgn !== 'string' || !(Date.now() - got.at < 60000)) return;
     loadPgnText(got.pgn);
@@ -4254,11 +4254,9 @@ async function takePanelGame(isCurrent) {
     if (games.length === 1 && run && !run.disabled && !run.classList.contains('hidden')) run.click();
 }
 
-// The page loader has no onLeave hook, so leaving the route is the signal: a Retry engine (the
-// review's full hash) otherwise lived on, lease kept alive, until the user came back to Review.
-// A run is not stopped here: it is meant to go on while the user looks at another page.
-function leaveRetryOnRoute() {
-    if (location.hash.startsWith('#review')) return;
+// On leaving the page: a Retry engine (the review's full hash) otherwise lived on, lease kept alive, until
+// the user came back to Review. A run is not stopped here: it is meant to go on meanwhile.
+function leaveRetry() {
     endRetry(false);
     practice.stop();
 }

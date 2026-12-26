@@ -36,13 +36,14 @@ function boot(stored = {}) {
     const {body} = moduleBody(generalSource());
     vm.runInContext(`(() => { 'use strict';\nconst refreshLimitWarnings = () => {};\n${strip(read('src/options/util/FormElement.js'))}\n${strip(read('src/options/util/SettingsPage.js'))}\n${body}\n})();`,
         c, {filename: 'general.js'});
-    return {P, win, c, warned, store};
+    return {P, win, c, chrome, warned, store};
 }
 
 (async () => {
     const B = boot();
     let threw = null;
-    try { await B.c.__page.onInit(); } catch (e) { threw = e.stack || String(e); }
+    const visit = new AbortController();
+    try { await B.c.__page.onInit(visit.signal); } catch (e) { threw = e.stack || String(e); }
     ok('SETTINGS-WIRE: onInit runs to the end on the real general.html', threw === null, threw);
     eq('SETTINGS-WIRE: every registered setting finds its control, and nothing warns', B.warned, []);
     await new Promise(r => setImmediate(r));   // the tablebase row's first sync and the other async reads
@@ -104,6 +105,9 @@ function boot(stored = {}) {
     eq('SETTINGS-WIRE: the listeners of the controls with no id', Object.fromEntries(Object.entries(anon).sort()), {'button.set-adv-btn click:1': 9, 'button.set-step-btn click:1': 39, 'button.set-step-btn click:2': 3});
     eq('SETTINGS-WIRE: the storage line says what this profile uses', B.P.byId.storage_row.textContent.startsWith('Storage: 2.5'), true);
     eq('SETTINGS-WIRE: the page-level hooks: the hotkey recorder\'s keydown, once', [Object.keys(B.P.L).map(k => k + ':' + B.P.L[k].length), Object.keys(B.win.L)], [['keydown:1'], []]);
+    const heard = () => [B.P.L.keydown.length, B.chrome.storage.onChanged.count()], before = heard();
+    visit.abort();
+    eq('SETTINGS-WIRE: ...leaving the page takes them and its storage listener away (the store keeps its own)', [before, heard()], [[1, 2], [0, 1]]);
 
     // The rows the engine decides, through the real cascade: the stored engine is pulled into its select,
     // whose change runs initEngineRules (stockfish.online takes only a depth and has no Elo).

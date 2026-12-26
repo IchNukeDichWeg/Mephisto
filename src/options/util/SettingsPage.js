@@ -18,9 +18,10 @@ export class SettingsPage {
         throw new Error("init() must be implemented!");
     }
 
-    // `isCurrent`: options.js's test that this is still the newest page load. A superseded load must
-    // not wire anything, so every listener is added after the awaits.
-    async onInit(isCurrent = () => true) {
+    // `visit`: ends when options.js opens another page. A load it ended while it waited wires nothing, and
+    // what outlives the page's markup (a listener on the document, an observer) goes with it.
+    async onInit(visit = new AbortController().signal) {
+        this.visit = visit;
         this.formElements = [];   // require.js caches the page object: one instance per visit
         this.handDrawn = [];      // see changedRows
 
@@ -28,7 +29,7 @@ export class SettingsPage {
         await MephistoConfig.ready;
         // translate first: Materialize snapshots select options and tooltip text at init
         await window.mephistoApplyLanguage?.();
-        if (!isCurrent()) return;
+        if (visit.aborted) return;
 
         // asked first, like Import of an empty file: one misclick beside Export wiped every setting,
         // hotkey, macro and the Humanize mix, with no undo
@@ -248,15 +249,14 @@ export class SettingsPage {
         for (const type of ['input', 'change', 'click', 'keyup']) if (only) box.closest('.big-section')?.addEventListener(type, (e) => { if (e.target !== box) changed(); });
         this.refreshChanged = changed;
         // The folds are a snapshot: a row the page later un-hides re-runs the filter while it is in use.
-        // The observer outlives a route change, so a box that left the page disconnects it.
         if (typeof MutationObserver === 'function') {
             mo = new MutationObserver((records) => {
-                if (box.isConnected === false) { mo.disconnect(); return; }
                 if (!box.value.trim() && !isOnly()) return;
                 if (records.some(r => r.target.matches?.(ROWS) || r.target.querySelector?.(ROWS))) apply();
             });
             mo.observe(document.getElementById('content') || document.body,
                 {subtree: true, attributes: true, attributeFilter: ['class', 'style']});
+            this.visit.addEventListener('abort', () => mo.disconnect());
         }
     }
 

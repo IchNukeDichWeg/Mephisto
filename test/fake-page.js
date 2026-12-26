@@ -129,7 +129,7 @@ function fakePage(html, extra = {}) {
     };
     P.doc = {L: P.L, body: root, documentElement: new El('html', {}, P), activeElement: null,
         getElementById: id => P.byId[id] ?? null, querySelectorAll: q => P.all.filter(match(q)), querySelector: q => P.all.find(match(q)) ?? null,
-        addEventListener(t, f) { (P.L[t] ||= []).push(f); }, removeEventListener(t, f) { P.L[t] = (P.L[t] || []).filter(g => g !== f); },
+        addEventListener(t, f, o) { (P.L[t] ||= []).push(f); o?.signal?.addEventListener('abort', () => P.doc.removeEventListener(t, f)); }, removeEventListener(t, f) { P.L[t] = (P.L[t] || []).filter(g => g !== f); },
         createElement: tag => new El(tag, {}, P), createTextNode: text => ({nodeType: 3, textContent: text})};
     return P;
 }

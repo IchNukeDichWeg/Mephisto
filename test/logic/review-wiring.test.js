@@ -69,7 +69,7 @@ const putPage = (P, next = {all: [], byId: {}}) => { P.all.splice(0, P.all.lengt
         rv_keep: 'change:1', rv_me: 'change:1', rv_practise: 'click:1', rv_keep_clear: 'click:1',
         'rv-human': 'click:1', 'rv-strength': 'click:1', rv4_first: 'click:1', rv4_prev: 'click:1', rv4_next: 'click:1', rv4_last: 'click:1'});
     eq('REVIEW-WIRE: the drop zone, the Advanced folds, the keys and the page-leave hooks are wired once',
-        [B.P.dropZone, B.advanced.length, (B.P.doc.L.keydown || []).length, (B.win.L.pagehide || []).length, (B.win.L.hashchange || []).length], [true, 1, 1, 1, 1]);
+        [B.P.dropZone, B.advanced.length, (B.P.doc.L.keydown || []).length, (B.win.L.pagehide || []).length], [true, 1, 1, 1]);
     // the calls that wire no listener: the tooltips, the contents list's watcher, the budget box filled
     // from the stored time, and the panel's Review Game asked for
     await new Promise(r => setImmediate(r));
@@ -104,7 +104,7 @@ const putPage = (P, next = {all: [], byId: {}}) => { P.all.splice(0, P.all.lengt
     let threw2 = null;
     try { await B.c.__page.onInit(); } catch (e) { threw2 = e.stack || String(e); }
     eq('REVIEW-WIRE: a revisit wires the new page the same way, and the document and window hooks stay single',
-        [threw2, JSON.stringify(listenerMap(B.P)) === JSON.stringify(map), (B.P.doc.L.keydown || []).length, (B.win.L.pagehide || []).length, (B.win.L.hashchange || []).length], [null, true, 1, 1, 1]);
+        [threw2, JSON.stringify(listenerMap(B.P)) === JSON.stringify(map), (B.P.doc.L.keydown || []).length, (B.win.L.pagehide || []).length], [null, true, 1, 1]);
 
     const preset = async (depth) => { const D = boot({store: {...store, rv_limit_kind: 'depth', rv_limit_depth: depth}}); await D.c.__page.onInit(); return [D.P.byId.rv_limit_num.value, D.P.byId.rv_depth_preset.value]; };
     eq('REVIEW-WIRE: on page open a stored depth of 18 shows its preset, and 20 shows Custom', [await preset(18), await preset(20)], [['18', '18'], ['20', '']]);
@@ -171,8 +171,9 @@ async function reviewRun(settings, rules, extra = {}) {
         chrome: {storage: {local: {get: async () => ({})}}, runtime: H.runtime}, ...extra});
     H.Chess = vm.runInContext('Chess', B.c);
     const G = (name) => vm.runInContext(name, B.c);
-    await B.c.__page.onInit();
-    const R = {B, H, G, id: B.P.byId, bar: [], running: () => G('running')};
+    const visit = new AbortController();
+    await B.c.__page.onInit(visit.signal);
+    const R = {B, H, G, visit, id: B.P.byId, bar: [], running: () => G('running')};
     R.watchBar = () => { let t = ''; Object.defineProperty(R.id.rv_progress_text, 'textContent', {get: () => t, set: (v) => { t = v; if (v) R.bar.push(v); }}); };
     R.watchBar();
     R.id.rv_pgn.value = GAME; R.id.rv_pgn.dispatchEvent({type: 'input'});
@@ -480,11 +481,9 @@ const CLEAN = {live: [], late: [], after: []};
     boards[boards.length - 1].opts.onMove(other.slice(0, 2), other.slice(2, 4), other[4]);
     await R.until('the practice search', () => R.H.log.some(l => /^review-practice go/.test(l)));
     eq('PRACTICE: a new move is searched, and meanwhile the answer stays hidden', [P.rv_pr_lines.innerHTML, /checking/.test(P.rv_pr_text.innerHTML)], ['', true]);
-    R.B.c.location.hash = '#analysis';
-    R.B.win.L.hashchange.forEach(f => f({type: 'hashchange'}));
+    R.visit.abort();
     await tickMs(60);
     eq('PRACTICE: leaving the page ends the search, frees the engine and counts nothing', [[...R.H.clients.keys()].length, kept()[0].mistakes[2].tried, P.rv_practice.classes.has('hidden')], [0, 0, true]);
-    R.B.c.location.hash = '#review';
     P.rv_practise.click(); await settle();
     const open = !P.rv_practice.classes.has('hidden');
     R.start(); const closed = P.rv_practice.classes.has('hidden'); await R.end(); await settle();

@@ -2869,7 +2869,7 @@ print(json.dumps([g['do_tbprobe']({'fen': f, 'path': '/'}) for f in sys.argv[2:]
             loadPgnText(t) { log.loaded = t; c.games = Array(games).fill({}); },
             chrome: fakeChrome({storage: store})});
         vm.runInContext(rj.slice(ra, rj.indexOf('\n}\n', ra) + 3), c);
-        await c.takePanelGame(() => current);
+        await c.takePanelGame(current ? new AbortController().signal : AbortSignal.abort());
         log.left = 'mephisto_review_pgn' in store;
         return log;
     };

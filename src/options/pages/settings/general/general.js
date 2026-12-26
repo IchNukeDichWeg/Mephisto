@@ -707,7 +707,9 @@ class GeneralSettings extends SettingsPage {
             document.getElementById('playstyle_select')?.closest('.set-row')
                 ?.classList.toggle('hidden', !applies);
         };
-        try { chrome.storage.onChanged.addListener((ch, area) => { if (area === 'local' && ch.variant) sync_playstyle_row(); }); } catch (e) { /* no storage events here */ }
+        const on_variant = (ch, area) => { if (area === 'local' && ch.variant) sync_playstyle_row(); };
+        chrome.storage.onChanged.addListener(on_variant);
+        this.visit.addEventListener('abort', () => chrome.storage.onChanged.removeListener(on_variant));
         sync_playstyle_row();
         engine_select.registerChangeListener(() => {
             // stockfish.online takes only a depth: the budget (and its select) moves to Depth and back
@@ -1016,8 +1018,6 @@ class GeneralSettings extends SettingsPage {
     // Hotkeys (config.hotkeys; defaults and labels in config-store.js) and macros (config.hotkey_macros).
     // Clicking a key captures the next keydown: Esc or Tab cancels, Backspace/Delete clears.
     initHotkeys() {
-        // the previous init's document listener stays, and a forced re-init fires no hashchange
-        this.endHotkeyCapture?.();
         const container = document.getElementById('hotkey_rows');
         const resetBtn = document.getElementById('hotkey_reset_btn');
         if (!container || !resetBtn) return; // stale cached page html
@@ -1033,7 +1033,6 @@ class GeneralSettings extends SettingsPage {
         let bindings = MephistoConfig.hotkeys();
         // the action being rebound, or 'macro:<index>' (hotkeyOwner's format)
         let capturing = null;
-        this.endHotkeyCapture = () => { capturing = null; };
 
         // Macros: one key, a sequence of actions picked from ORDER only, so a macro cannot hold a macro
         const macroBox = document.getElementById('hotkey_macros');
@@ -1189,8 +1188,6 @@ class GeneralSettings extends SettingsPage {
             const next = inside && want.map(id => id && findHk(id)).find(Boolean);
             if (next) next.focus();
         };
-        // the listener below outlives this page: a capture left open rebound the next key pressed anywhere
-        document.defaultView?.addEventListener?.('hashchange', () => { capturing = null; });
         document.addEventListener('keydown', (e) => {
             if (!capturing) return;
             // Tab ends the capture and still moves focus (not prevented): bound, it swallowed Tab on every
@@ -1225,7 +1222,7 @@ class GeneralSettings extends SettingsPage {
             capturing = null;
             say('');
             render();
-        }, true);
+        }, {capture: true, signal: this.visit});   // left on, a capture still open rebound the next key pressed on any page
         // Reset restores the ACTION keys only. A macro keeps its steps but loses a key a restored default
         // claims, and the page says so: keeping both would leave the macro silently dead.
         resetBtn.addEventListener('click', () => {

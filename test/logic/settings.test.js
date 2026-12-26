@@ -1219,9 +1219,9 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
                 querySelectorAll: () => []}});
         c.window = c;
         vm.runInContext(spsrc + '; class P extends SettingsPage { init() { this.built = (this.built || 0) + 1; } pullConfigValues() {} }; var page = new P();', c);
-        await c.page.onInit(() => false);
+        await c.page.onInit(AbortSignal.abort());
         const stale = {wired: wired.length, built: c.page.built || 0};
-        await c.page.onInit(() => true);
+        await c.page.onInit(new AbortController().signal);
         ok('OPTIONSFRAMEWORK-1: SettingsPage.onInit superseded while it waited wires no Reset/Export/Import listener and runs no init()',
            stale.wired === 0 && stale.built === 0, stale);
         ok('...the current load still wires all four and builds the page once', wired.length === 4 && c.page.built === 1, {wired, built: c.page.built});
@@ -2070,6 +2070,21 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
            && !p2.puzzle_db_btn.disabled && !p2.puzzle_db_clear_btn.disabled, [p2.puzzle_db_status.textContent, p2.puzzle_db_btn.disabled]);
     }
 })();
+// ---- leaving a page ends its visit: what it left behind (listeners, observers, engines) goes with it ----
+(async () => {
+    const visits = [], drops = [{}, {}], order = [];
+    const spies = () => ['a', 'b', 'c'].map(k => ({destroy: () => order.push(k)}));
+    const S = optionsShell({world: {M: {ScrollSpy: {init: spies}, Dropdown: {_dropdowns: drops}, Tooltip: {init() {}}}},
+        onInit: (p, [visit]) => { visits.push(visit); visit.addEventListener('abort', () => order.push(`${p} left, on screen ${S.content.innerHTML}`)); return p; }});
+    await S.settle();
+    drops.push({}, {});
+    S.click('about'); await S.settle();
+    eq('VISIT: a page is told it was left while its own markup still stands', order[0], 'settings/general left, on screen html:settings/general');
+    eq('VISIT: ...the first scroll watcher goes last, as only it takes the shared listener away', order.slice(1), ['c', 'b', 'a']);
+    eq('VISIT: ...and Materialize forgets the selects of the page', drops.length, 0);
+    S.click('analysis'); await S.settle(); S.traverse('#about'); await S.settle();
+    eq('VISIT: of all visits only the page on screen is still running', visits.map(v => v.aborted), [true, true, true, false]);
+})();
 // ---- audit 3.1.332 OPTIONSFRAMEWORK-1 / -2: a click on the nav entry of the page shown, and a modifier-click ----
 (async () => {
     const S = optionsShell({hash: '#analysis'});
@@ -2262,7 +2277,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     // the REAL rebind capture listener from general.js, run against an AltGr press
     const gj = generalSource();
     const a = gj.indexOf("document.addEventListener('keydown', (e) => {\n            if (!capturing) return;");
-    const b = gj.indexOf('}, true);', a);
+    const b = gj.indexOf('}, {capture: true, signal: this.visit});', a);
     ok('GENERALJS-1 (3.1.335): capture listener found', a > 0 && b > a, [a, b]);
     if (!(a > 0 && b > a)) return;
     const body = gj.slice(gj.indexOf('(e) => {', a), b + 1);
@@ -2627,15 +2642,15 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
             hotkeyString: (e) => e.key, hotkeyOwner: () => null,
             hotkeyPretty: (k, t, sep = '+') => k.split(/\+(?=.)/).map(p => p === ' ' ? t('key.space', 'Space') : (p.length === 1 ? p.toUpperCase() : p)).join(sep)},
         document: {getElementById: (id) => els[id] || (els[id] = el()), createElement: el,
-                   addEventListener(t, f) { if (t === 'keydown') hc.keydown.push(f); }}});
+                   addEventListener(t, f, {signal}) { if (t === 'keydown') { hc.keydown.push(f); signal.addEventListener('abort', () => hc.keydown.splice(hc.keydown.indexOf(f), 1)); } }}});
     vm.runInContext('class Base { handDrawn = []; formElements = []; pullConfigValues() {} }\nclass Page extends Base {\n' + HOTKEY_METHODS.map(generalMethod).join('\n') + '\n}\n'
-                    + 'var page = new Page(); page.initHotkeys();', hc);
+                    + 'var visit = new AbortController(), page = new Page(); page.visit = visit.signal; page.initHotkeys();', hc);
     await Promise.resolve();                                        // initHotkeys renders in a microtask
     // the button rows of the first init: ORDER starts manual_play, manual_mode, autoplay
     els.hotkey_rows.kids[2].kids[1].on.click();                     // capture Autoplay
     // the update flag lands: options.js injects fresh markup and re-runs init on the cached page
     els = {};
-    vm.runInContext('page.initHotkeys();', hc);
+    vm.runInContext('visit.abort(); page.visit = new AbortController().signal; page.initHotkeys();', hc);
     await Promise.resolve();
     const press = (key) => { let swallowed = false; for (const f of hc.keydown) f({key, preventDefault() { swallowed = true; }, stopPropagation() {}}); return swallowed; };
     const n = saves.length;
@@ -2888,6 +2903,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
         querySelectorAll: s => content.querySelectorAll(s), body: content};
     const c = vm.createContext({document, MutationObserver: MO, console});
     vm.runInContext('var page = {' + advFn.trim() + ',\n' + filterFn.trim() + '};', c);
+    const visit = new AbortController(); c.page.visit = visit.signal;
     c.page.wireAdvanced(); c.page.wireFilter();
     flush();
     const type = (q) => { box.value = q; box.ls.input(); return flush(); };
@@ -2920,11 +2936,10 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     grindDelay.classList.toggle('hidden', false); flush();
     ok('SETTINGSPAGE-1 (3.1.337): with the box empty a page change runs no filter pass', runs.length === 0 && !adv.cls.has('filter-hidden'), runs);
     document.querySelectorAll = realQSA;
-    // a route change leaves #content in place: a box that left the page disconnects its observer
-    type('opacity'); box.isConnected = false;
-    lonely.classList.toggle('hidden', true); flush();
+    // a route change leaves #content in place: the end of the visit disconnects the observer
+    visit.abort();
     const mine = observers.filter(o => o.opts && o.opts.attributeFilter && o.root === content);
-    ok('SETTINGSPAGE-1 (3.1.337): the filter observes #content, and a detached box disconnects it on the next change',
+    ok('SETTINGSPAGE-1 (3.1.337): the filter observes #content, and leaving the page disconnects it',
        mine.length === 1 && mine[0].live === false, mine.map(o => o.live));
 }
 // ---- SETTINGSPAGE-2 (3.1.337): an older backup that still carries this machine's own keys does not overwrite them ----
@@ -5919,7 +5934,7 @@ const HK = (() => {
     let frames = [];
     const flush = () => { const f = frames; frames = []; f.forEach(cb => cb()); };
     const S = optionsShell({
-        world: {innerHeight: 1000, requestAnimationFrame: (cb) => frames.push(cb), M: {ScrollSpy: {init: () => [], _visibleElements: []}, Tooltip: {init() {}}}},
+        world: {innerHeight: 1000, requestAnimationFrame: (cb) => frames.push(cb), M: {ScrollSpy: {init: () => [], _visibleElements: []}, Dropdown: {_dropdowns: []}, Tooltip: {init() {}}}},
         doc: {scrollingElement: root, querySelectorAll: (s) => s === '.scrollspy' ? secs : [],
             querySelector: (s) => s === 'head' ? {appendChild() {}} : links[/a\[href="#([\w-]+)"\]/.exec(s)?.[1]] || {innerHTML: ''}}});
     await S.settle();   // the page load resets the nav state

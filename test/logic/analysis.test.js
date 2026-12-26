@@ -2841,7 +2841,7 @@ globalThis.largeBoardTable = () => {
         $: el, CFG: {}, FAIRY_ENGINE: 'fairy-stockfish-14-nnue', positions: [], cursor: 0, flipped: false, pageGen: 0,
         document: {getElementById: el, querySelectorAll: () => [], addEventListener() {}},
         window: {addEventListener() {}}, location: {hash: '#analysis'},
-        setTimeout: () => 0, requestAnimationFrame: () => 0,
+        setTimeout: () => 0, requestAnimationFrame: () => 0, teardown() {}, visit: new AbortController().signal,
         fillSelects() {}, wirePgnDrop() {}, watchBoardSize() {}, syncBandRow() {}, syncTimeUi() {},
         pasteFromClipboard() {}, onBookFile() {}, onKey() {}, refreshLimitWarnings() {}, renderBook() {},
         refuseFairyOnly: (k) => k === 'an_engine' ? 'Only Fairy plays it.' : '', swapNote: () => '', cfg: () => '', status: (t) => said.push(t),
@@ -2860,7 +2860,7 @@ globalThis.largeBoardTable = () => {
             }
             ${aj.includes('const picked = ') ? decls(aj, 'pulling', 'picked') : ''}
             ${declSrc(aj, 'AnalysisPage')}
-            var page = new AnalysisPage();`, c);
+            var page = new AnalysisPage(); page.visit = visit;`, c);
         vm.runInContext('page.init(); page.pullConfigValues();', c);
     } catch (e) { err = String(e.message || e); }
     const afterPull = {...n};
@@ -2940,16 +2940,16 @@ globalThis.largeBoardTable = () => {
 {
     const aj = analysisSource();
     const run = (leave) => {
-        const n = {applyGame: 0}, timers = [];
+        const n = {applyGame: 0}, timers = [], visit = new AbortController();
         const el = (id) => ({id, value: '', classList: {toggle() {}}, addEventListener() {}});
         const c = vm.createContext({
             $: el, CFG: {}, FAIRY_ENGINE: 'fairy-stockfish-14-nnue', positions: [], cursor: 0, flipped: false,
             document: {getElementById: el, querySelectorAll: () => [], addEventListener() {}, removeEventListener() {}},
-            window: {addEventListener() {}, removeEventListener() {}}, location: {hash: '#analysis'},
+            visit: visit.signal,
             setTimeout: (f) => { timers.push(f); return timers.length; }, requestAnimationFrame: () => 0,
             fillSelects() {}, wirePgnDrop() {}, watchBoardSize() {}, syncBandRow() {}, syncTimeUi() {},
             pasteFromClipboard() {}, onBookFile() {}, onKey() {}, refreshLimitWarnings() {}, renderBook() {},
-            refuseFairyOnly: () => '', swapNote: () => '', cfg: () => '', status() {}, loadStart() {}, teardown() {},
+            refuseFairyOnly: () => '', swapNote: () => '', cfg: () => '', status() {}, loadStart() {}, teardown: () => { c.left(); },
             applyGame: () => { n.applyGame++; },
         });
         let err = null;
@@ -2958,8 +2958,9 @@ globalThis.largeBoardTable = () => {
                 class SettingsPage { registerFormElement() {} }
                 ${decls(aj, 'pulling', 'picked')}
                 ${declSrc(aj, 'AnalysisPage')}
-                new AnalysisPage().init();`, c);
-            if (leave) vm.runInContext('pageGen++', c);   // teardown() on a route change
+                var left = () => { pageGen++; };   // as teardown() does
+                const page = new AnalysisPage(); page.visit = visit; page.init();`, c);
+            if (leave) visit.abort();
             for (const f of timers) f();
         } catch (e) { err = String(e.message || e); }
         return err || n.applyGame;
