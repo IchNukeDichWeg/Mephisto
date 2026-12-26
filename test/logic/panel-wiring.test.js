@@ -19,7 +19,7 @@ const REAL = ['init_quick_settings', ...WIRES, 'on_toggle_changed', 'save_settin
     'wire_opacity_slider', 'set_maia2_oppo', 'show_maia2_oppo_source', 'sync_elo_slider', 'paint_elo_slider', 'elo_range', 'elo_stops', 'elo_cap', 'ELO_RANGE', 'FULL_STRENGTH_ELO', 'bot_select_title', 'update_tb_show_row',
     'on_config_storage_changed', 'ARROW_COLOR_KEYS', 'LIVE_CONFIG_KEYS', 'DISPLAY_KEYS', 'apply_live_config_key', 'apply_engine_strength_key', 'mark_config_resync', 'sync_quick_settings', 'apply_engine_size', 'clamp_compute_time', 'read_config', 'ANALYSIS_LIMIT_MODES', 'RODENT_ENGINES'];
 const CONFIG = {engine: 'stockfish-19-nnue', variant: 'chess', search_mode: 'time', compute_time: 300, compute_depth: 15, autoplay: false, help_mode: false, manual_mode: false, simon_says_mode: false, threads: 2, memory: 64,
-    multiple_lines: 1, move_time: 200, elo: 0, maia3_elo: 1500, maia2_self_elo: 1500, maia2_oppo_elo: 1600, playstyle: 'balanced', fourpc_mode: 'ffa', tablebase_show: 'both', tablebase: true, bot_trick_game: ''};
+    multiple_lines: 1, move_time: 200, elo: 0, maia3_elo: 1500, maia2_oppo_elo: 1600, playstyle: 'balanced', fourpc_mode: 'ffa', tablebase_show: 'both', tablebase: true, bot_trick_game: ''};
 function panel(config = {}, more = {}) {
     const log = [], root = fake_root(log), store = {...more.store}, width = {now: 1}, timers = new Map(); let timer = 0;
     const st = {log, config: {...CONFIG, ...config}, PANEL_ROOT: root, navigator: {hardwareConcurrency: 6}, IS_CONTENT_SCRIPT: true, last_eval: {fen: 'P w'}, last_eval_string: 'LINE', setup_fen: null, search_active: false,
@@ -185,7 +185,7 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
 {
     const uci = p => p.did(/^send_engine_uci/).map(l => l.replace('send_engine_uci setoption name ', ''));
     const A = panel({engine: 'maia3'}), sl = A.el('qs_maia3_elo'), start = [sl.value, A.el('qs_maia3_val').textContent]; A.set('qs_maia3_elo', '1900', 'input'); const drag = [A.el('qs_maia3_val').textContent, A.st.config.maia3_elo]; A.set('qs_maia3_elo', '1900');
-    eq('WIRE-MAIA: the rating slider opens on the stored rating, follows the drag, and applies on release', [start, drag, A.st.config.maia3_elo, A.st.config.maia2_self_elo, A.stored('maia3_elo'), A.pushed.maia3_elo, A.did(/^abandon/).length, A.st.last_eval.fen], [['1500', 1500], ['1900', 1500], 1900, 1900, 1900, 1900, 1, '']);
+    eq('WIRE-MAIA: the rating slider opens on the stored rating, follows the drag, and applies on release', [start, drag, A.st.config.maia3_elo, A.stored('maia3_elo'), A.pushed.maia3_elo, A.did(/^abandon/).length, A.st.last_eval.fen], [['1500', 1500], ['1900', 1500], 1900, 1900, 1900, 1, '']);
     const B = panel({engine: 'maia2'}).set('qs_maia3_elo', '1900');
     eq('WIRE-MAIA: Maia-3 plays both sides at it, Maia-2 only ours, and the next search sends the pair again', [uci(A), uci(B), A.st.search_maia2_elos_set, B.st.search_maia2_elos_set], [['SelfElo value 1900', 'OppoElo value 1900'], ['SelfElo value 1900'], null, null]);
     const btn = p => p.el('qs_maia_opp').querySelectorAll('button[data-v]'), pressed = e => btn(panel({engine: e})).map(b => b.getAttribute('aria-pressed')).join();

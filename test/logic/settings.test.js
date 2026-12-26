@@ -267,9 +267,8 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
        /id="qs_maia3_row"/.test(ph) && /id="qs_maia_opp_row"/.test(ph) && /id="qs_maia2_oppo_row"/.test(ph)
        && !/id="qs_maia_row"/.test(ph) && !/id="qs_maia2_row"/.test(ph));
     const psrc = panelSource();
-    ok('Opponent\'s rating Same/Theirs switches the entry between Maia-3 and Maia-2 with an engine reload; Maia-2\'s own side is the Play-like rating',
-       /const want = b\.dataset\.v === '1' \? 'maia2' : 'maia3';\s*if \(want === config\.engine\) return;\s*stop_current_engine\(\);[^\n]*\n\s*save_setting\('engine', want\);\s*panel_reload\(\);/.test(psrc)
-       && /maia2_self_elo: stored\('maia3_elo'\) \|\| 1500,/.test(psrc));
+    ok('Opponent\'s rating Same/Theirs switches the entry between Maia-3 and Maia-2 with an engine reload',
+       /const want = b\.dataset\.v === '1' \? 'maia2' : 'maia3';\s*if \(want === config\.engine\) return;\s*stop_current_engine\(\);[^\n]*\n\s*save_setting\('engine', want\);\s*panel_reload\(\);/.test(psrc));
     // the opponent's rating: read off the page only for Maia-2, rounded into the net's range
     const sent = [], saved = {}, c = vm.createContext({config: {engine: 'maia2', maia2_oppo_elo: 1500}, PANEL_ROOT: null, last_eval: {fen: 'x'},
         MephistoConfig: {set: (k, v) => { saved[k] = v; }}, send_engine_uci: (l) => sent.push(l), abandon_search() {}, push_config() {},
@@ -288,7 +287,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     const gj = generalSource();
     ok('Play Like Rating is a settings row on the maia3_elo key, live in an open panel',
        /id="maia3_elo_input"/.test(gh) && /registerFormElement\('maia3_elo', 'Play Like Rating:', 'input', 1500\)/.test(gj)
-       && /'maia2_self_elo', 'maia2_oppo_elo', 'maia3_elo',/.test(psrc)); }
+       && /'maia2_oppo_elo', 'maia3_elo',/.test(psrc)); }
 {
     // ---- ERROR CODES: the registry in i18n.js, its 14 locales, the README, and where each code is wired ----
     const i18nSrc = fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8');

@@ -787,7 +787,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const sent = [], c = chessWorld({setTimeout: () => 0, clearTimeout() {}, one_pass: false,
         chrome: {runtime: {sendMessage: (m) => sent.push(m.cmd === 'uci' ? m.line : [m.cmd, m.maiaLevel, m.elos].flat().join(' ').trim())}}});
     vm.runInContext(`var ENGINE_CLIENT = '7', maia2 = null, premove_tracker = {}, is_one_pass = () => one_pass,
-        config = {premove: true, autoplay: true, variant: 'chess', engine: 'maia3', maia3_elo: 1500, maia_level: '1500', maia2_self_elo: 1700, maia2_oppo_elo: 1600};
+        config = {premove: true, autoplay: true, variant: 'chess', engine: 'maia3', maia3_elo: 1500, maia_level: '1500', maia2_oppo_elo: 1600};
         ${declsOf(pj, ['maia2_client', 'maia2_dispose', 'maia2_kick'])}
         function ask(n, change) { Object.assign(config, change); premove_tracker = {fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 ' + n}; maia2_kick({pred: 'e7e5'}); }`, c);
     const ask = (n, change) => { sent.length = 0; c.ask(n, change); return sent.map(l => l.split(' ').filter(w => !/^(fen|setoption|name|value)$/.test(w)).slice(0, 4).join(' ')); };
@@ -799,7 +799,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     eq('a new rating is an option for the loaded net, no reload', ask(2, {maia3_elo: 1900}), ['SelfElo 1900', 'OppoElo 1900', ...reply()]);
     eq('...sent once', ask(3), reply());
     c.maia2_dispose();
-    eq('...with Maia-2 both ratings', [ask(4, {engine: 'maia2'}), ask(5, {maia2_oppo_elo: 1650})], [['init 1700 1700 1600', ...reply()], ['SelfElo 1700', 'OppoElo 1650', ...reply()]]);
+    eq('...with Maia-2 both ratings', [ask(4, {engine: 'maia2', maia3_elo: 1700}), ask(5, {maia2_oppo_elo: 1650})], [['init 1700 1700 1600', ...reply()], ['SelfElo 1700', 'OppoElo 1650', ...reply()]]);
     c.maia2_dispose(); ask(6, {engine: 'maia'});
     eq('...a Maia-1 band is another net', ask(7, {maia_level: '1900'}), ['dispose', 'init 1900', ...reply()]);
 }
@@ -1472,7 +1472,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 {
     const psrc = panelSource();
     const w = watch_src(psrc);
-    const m2 = w.slice(w.indexOf("if ((key === 'maia2_self_elo'"), w.indexOf("if ((key === 'maia2_self_elo'") + 600);
+    const m2 = w.slice(w.indexOf("if (key === 'maia2_oppo_elo'"), w.indexOf("if (key === 'maia2_oppo_elo'") + 600);
     { const c = vm.createContext({PANEL_BOOTED: true, reloads: 0, pending: [], clearTimeout: () => { c.pending.length = 0; }, setTimeout: (f) => c.pending.push(f), panel_reload: () => c.reloads++});
       vm.runInContext((declsOf(psrc, ['RESET_RELOAD_MS', 'reset_reload_timer', 'reload_after_reset']) + '\n'), c);
       const burst = (n) => { c.reloads = 0; for (let i = 0; i < n; i++) vm.runInContext('reload_after_reset()', c); c.pending.splice(0).forEach(f => f()); return c.reloads; };
@@ -4692,7 +4692,7 @@ print(json.dumps(r))`;
     d.chrome = {runtime: {sendMessage: (m) => { if (m.cmd === 'uci') uci.push(m.line); return Promise.resolve(); }}};
     try {
         const refetch = sl('    if (!setup_fen) last_eval.fen = \'\';', '    push_config();  // resets');
-        vm.runInContext(`var config = {engine: 'stockfish-18-nnue', variant: 'chess', memory: 64, threads: 1, elo: 0, premove: false, maia_level: '1500', skill_level: 40, rodent_personality: '---', maia3_elo: 1500, maia2_self_elo: 1500, maia2_oppo_elo: 1500};
+        vm.runInContext(`var config = {engine: 'stockfish-18-nnue', variant: 'chess', memory: 64, threads: 1, elo: 0, premove: false, maia_level: '1500', skill_level: 40, rodent_personality: '---', maia3_elo: 1500, maia2_oppo_elo: 1500};
             var engine, last_init_engine = null;
             var pending_stops = 0, one_pass_owed = 0, search_active = false, stop_charged_at = 0, remote_gen = 0, native_inflight = null;
             var search_threads_set = null, search_multipv_set = null, remote_multipv_set = null, engine_loading_since = 0, last_go = '', engine_net_seen = '';
@@ -5751,7 +5751,7 @@ print(json.dumps(r))`;
     const psrc = panelSource();
     const fnSrc = (head) => declSrc(psrc, headName(head)) + '\n';
     const sent = [];
-    const c = vm.createContext({config: {engine: 'maia2', maia2_self_elo: 1500, maia2_oppo_elo: 1900},
+    const c = vm.createContext({config: {engine: 'maia2', maia3_elo: 1500, maia2_oppo_elo: 1900},
         search_multipv_set: 1, search_maia2_elos_set: null, one_pass_owed: 0, search_active: false,
         wasm_hash_mb: () => 64, search_hash_set: 64, is_one_pass: () => true, send_wasm_go() {},
         send_engine_uci: (l) => sent.push(l), MephistoConfig: {set() {}}, PANEL_ROOT: null,
@@ -13722,7 +13722,7 @@ const G1 = (() => {
     const keys = psrc.slice(psrc.indexOf('const LIVE_CONFIG_KEYS'), psrc.indexOf('\n];\n', psrc.indexOf('const LIVE_CONFIG_KEYS')) + 4);
     const run = (engine, key, value) => {
         const c = vm.createContext({console: {log() {}, warn() {}}, log: []});
-        vm.runInContext(`var config = {engine: ${JSON.stringify(engine)}, elo: 0, maia3_elo: 1500, maia2_self_elo: 1500}, PANEL_BOOTED = true, config_watch_on = false, listener = null;
+        vm.runInContext(`var config = {engine: ${JSON.stringify(engine)}, elo: 0, maia3_elo: 1500}, PANEL_BOOTED = true, config_watch_on = false, listener = null;
             var last_eval = {fen: 'F'}, resync_after_config_change = false, setup_fen = null, search_maia2_elos_set = 'x';
             const ARROW_COLOR_KEYS = []; const chrome = {storage: {onChanged: {addListener: (f) => { listener = f; }}}};
             const NO_ELO_ENGINES = ['maia3', 'maia2']; const ELO_RANGE = {}; const RODENT_ENGINES = [];

@@ -443,9 +443,7 @@ function read_config() {
         player_book_wins: (stored('player_book_wins') !== false),
         rodent_personality: stored('rodent_personality') || '---', // '---' = Rodent's own default
         maia_level: stored('maia_level') || '1500', // which Maia net (rating band) when engine=maia
-        maia3_elo: stored('maia3_elo') || 1500, // Maia-3 target Elo (600-2600, live input, not a reload)
-        // Maia-2 takes both players' ratings; ours is the one Play-like rating (maia3_elo).
-        maia2_self_elo: stored('maia3_elo') || 1500,
+        maia3_elo: stored('maia3_elo') || 1500, // Play like: Maia-3's rating and Maia-2's own side (600-2600, live, not a reload)
         compute_time: (computeTime != null) ? clamp_compute_time(computeTime) : 300,
         // Time or depth, both kept as separate keys: a depth is reproducible on any machine, a ms budget is not.
         search_mode: (stored('search_mode') === 'depth') ? 'depth' : 'time',
@@ -1688,7 +1686,7 @@ function maia2_kick(line) {
     if (!fen || !line || !line.pred || line.reply) return;
     // Maia-2 and Maia-3 take both ratings as options; a Maia-1 band is another net file, so another client.
     const elos = config.engine === 'maia3' ? [config.maia3_elo, config.maia3_elo]
-        : config.engine === 'maia2' ? [config.maia2_self_elo, config.maia2_oppo_elo] : null;
+        : config.engine === 'maia2' ? [config.maia3_elo, config.maia2_oppo_elo] : null;
     const level = elos ? elos.join('/') : config.maia_level;
     if (maia2 && maia2.level !== level && !elos) maia2_dispose();
     if (maia2 && maia2.doneFen === fen) return;          // one inference per position
@@ -1763,7 +1761,7 @@ async function ensure_offscreen_engine(engineName, mine) {
     chrome.runtime.sendMessage({toOffscreen: true, clientId: ENGINE_CLIENT, cmd: 'init',
                                 engine: engineName, variant: config.variant,
                                 maiaLevel: engineName === 'maia3' ? config.maia3_elo : config.maia_level,
-                                elos: [config.maia2_self_elo, config.maia2_oppo_elo]});
+                                elos: [config.maia3_elo, config.maia2_oppo_elo]});
     return true;
 }
 
@@ -8457,7 +8455,7 @@ const LIVE_CONFIG_KEYS = [
     'auto_resign', 'auto_resign_cp', 'auto_draw', 'session_stats',
     'refute', 'second_opinion', 'human_error', 'opp_prep', 'game_log',
     'mirror_ratio', 'time_trouble', 'time_trouble_at',
-    'maia2_self_elo', 'maia2_oppo_elo', 'maia3_elo', 'rodent_personality',
+    'maia2_oppo_elo', 'maia3_elo', 'rodent_personality',
     'analysis_limit', 'analysis_limit_mode',
     'arrow_opacity', 'arrow_rank', 'arrow_labels', 'arrow_eval_side', 'user_arrow_evals', 'user_arrow_replies', 'move_notation', 'forced_lines', 'pv_walk', 'pv_walk_limit',
     'premove_plies', 'move_time', 'move_reason',
@@ -8727,7 +8725,6 @@ function apply_engine_strength_key(key, value) {
         mark_config_resync();
     }
     if (key === 'maia3_elo') {
-        config.maia2_self_elo = config.maia3_elo;
         const sl = PANEL_ROOT.getElementById('qs_maia3_elo'), lbl = PANEL_ROOT.getElementById('qs_maia3_val');
         if (sl) { sl.value = String(config.maia3_elo); paint_range(sl); }
         if (lbl) lbl.textContent = config.maia3_elo;
@@ -8740,9 +8737,9 @@ function apply_engine_strength_key(key, value) {
             mark_config_resync();
         }
     }
-    if ((key === 'maia2_self_elo' || key === 'maia2_oppo_elo') && config.engine === 'maia2') {
+    if (key === 'maia2_oppo_elo' && config.engine === 'maia2') {
         abandon_search();
-        send_engine_uci(`setoption name ${key === 'maia2_self_elo' ? 'SelfElo' : 'OppoElo'} value ${config[key]}`);
+        send_engine_uci(`setoption name OppoElo value ${config.maia2_oppo_elo}`);
         search_maia2_elos_set = null;   // re-sent for the turn by the next search (MAIA-1)
         mark_config_resync();
     }
@@ -8799,8 +8796,8 @@ function mark_autoplay_overridden() {
 
 // Maia-2's [SelfElo, OppoElo]: SelfElo is the mover's, so the opponent's turn swaps them.
 function maia2_turn_elos(our_turn) {
-    return our_turn ? [config.maia2_self_elo, config.maia2_oppo_elo]
-                    : [config.maia2_oppo_elo, config.maia2_self_elo];
+    return our_turn ? [config.maia3_elo, config.maia2_oppo_elo]
+                    : [config.maia2_oppo_elo, config.maia3_elo];
 }
 
 // Whether the opponent box shows the page's rating (true) or your own number, said under the box:
