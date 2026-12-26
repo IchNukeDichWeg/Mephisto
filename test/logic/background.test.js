@@ -175,16 +175,6 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
     ok('a drag that fails after the press sends a release (at the origin) before rejecting',
        out5.startsWith('rejected') && sent5.join() === 'mousePressed,mouseMoved,mouseReleased', {out5, sent5});
 })().catch(e => { fails++; console.log('FAIL cdp hidden-tab check threw: ' + (e && e.stack || e)); });
-{
-    const u = fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8');
-    const inst = declSrc(u, 'install').trimStart();
-    const stagedLoop = inst.indexOf('await writeFile(staging, f.path, f.bytes);'), marker = inst.indexOf('await writeFile(staging, STAGED_MARKER');
-    ok('updater: the staging marker is written after every staged file and before the backup',
-       stagedLoop > 0 && marker > stagedLoop && marker < inst.indexOf('backupCurrent('));
-    ok('updater: finishing and "interrupted update" both require the marker, and install exactly the files it lists',
-       /pendingInstall\(\) \{[\s\S]{0,300}readFileAt\(staging, STAGED_MARKER\)/.test(u)
-       && /finishStaged\([\s\S]{0,500}readFileAt\(staging, STAGED_MARKER\)[\s\S]{0,700}const \{version, paths, from: wentOver\} = parseJson\(raw\)/.test(u));
-}
 (async () => {
     // ---- the updater: the REAL verifyFolder / zip reader ----
     const {mkdir, put, man} = rig;
@@ -1235,10 +1225,6 @@ function relay(extra = {}, src = '') {
         const r = folder({now: '3.1.332', glueNow: 'g1', to: '3.1.331', from: '3.1.330'}), U = updater({stored: r});
         ok('SYSB-1: a hand install with the same glue is caught by the recorded versions', (await U.rollbackInfo()) === null && (await U.pendingInstall()) === null);
     }
-    ok('SYSB-1: install() records the version it installs over (marker `from`, backup `to`)',
-       /JSON\.stringify\(\{version: rel\.latest, from: installed\.version, paths:/.test(upSrc) && /backupCurrent\(dir, installed\.version, files\.map\(f => f\.path\), onStatus, rel\.latest\)/.test(upSrc)
-       && /backupCurrent\(dir, version, paths, onStatus, to\) \{[\s\S]{0,150}?\{version, to, saved: \[\], added: \[\],/.test(upSrc)
-       && /JSON\.stringify\(\{\.\.\.m, to, saved, added\}/.test(upSrc));
 })().catch(e => { fails++; console.log('FAIL SYSB-1 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 SYSB-2: a staged update with a missing file is dropped, so Install downloads again (and keeps the good backup) ----
 (async () => {
@@ -1921,6 +1907,66 @@ print(json.dumps(g['do_tbprobe']({'fen': sys.argv[2], 'path': '/'})))`;
     ok('GAP-11: ...and with the file back the same Roll Back restores the old build, its key included', whole.ok && get(half, 'lib/chess.js') === 'lib/chess.js 3.1.331'
        && get(half, 'manifest.json') === man('3.1.331', {key: 'PINNED'}) && get(half, 'src/scripts/new.js') === null, whole.e && whole.e.message);
 })().catch(e => { fails++; console.log('FAIL UPDATER-3 checks threw: ' + (e && e.stack || e)); });
+// ---- an update writes only what the release changes, and stays recoverable wherever it is cut off ----
+(async () => {
+    const {CODE, GLUE, dec, at, get, put, man, folder, zipOf, caught, updater} = rig;
+    const tree = (d, path = '') => [...d.kids].flatMap(([n, k]) => k.kids ? tree(k, path + n + '/') : [[path + n, dec(k.bytes)]]).sort();
+    // 3.1.331 -> 3.1.332 changes one of three files, adds one and leaves one it never heard of; the glue is the same
+    const [same1, same2, changed] = CODE, [V1, V2] = ['3.1.331', '3.1.332'];
+    const start = () => { const r = folder(V1); put(r, 'src/mine.txt', 'kept'); return r; };
+    const archive = zipOf([[same1, `${same1} ${V1}`], [same2, `${same2} ${V1}`], [changed, 'new'], ['src/added.js', 'added'], ['manifest.json', man(V2)], [GLUE, 'g1\n']]
+        .map(([p, text]) => [`Mephisto-${V2}/${p}`, text]));
+    const was = JSON.stringify(tree(start())), wanted = start();
+    for (const [p, text] of [[changed, 'new'], ['src/added.js', 'added'], ['manifest.json', man(V2)]]) put(wanted, p, text);
+    // the files created or opened for writing, in order; from number `cut` on, none can be: the browser was closed
+    const run = async (r, call, cut = Infinity) => {
+        const wrote = [], hook = (d, path) => {
+            for (const [n, k] of d.kids) if (k.kids) hook(k, path + n + '/');
+            if (d.hooked) return;
+            d.hooked = true;
+            for (const what of ['getFileHandle', 'getDirectoryHandle']) {
+                const real = d[what];
+                d[what] = async (name, o) => {
+                    if (what === 'getFileHandle' && o?.create && d.run) { if (d.run.wrote.push(path + name) > d.run.cut) throw new Error('closed'); }
+                    const k = await real(name, o);
+                    if (k.kids) { hook(k, path + name + '/'); k.run = d.run; }
+                    return k;
+                };
+            }
+        };
+        hook(r, '');
+        const set = (d) => { d.run = {wrote, cut}; for (const k of d.kids.values()) if (k.kids) set(k); };
+        set(r);
+        const res = await caught(updater({stored: r, running: V1, latest: V2, archive})[call]());
+        return {res, raw: wrote, wrote: wrote.filter(p => !/folder-probe/.test(p))};
+    };
+    let r = start();
+    const full = await run(r, 'install');
+    const touched = (dir) => full.wrote.filter(p => p.startsWith(dir)).map(p => p.slice(dir.length)).sort();
+    eq('an update stages the files the release changes or adds, manifest.json and the glue id; the unchanged ones are not written at all',
+       touched('.mephisto-staging/'), ['.mephisto-staged.json', GLUE, changed, 'manifest.json', 'src/added.js'].sort());
+    eq('...it backs up those that were there, and puts the same list in place', [touched(`.mephisto-backup/${V1}/`), full.wrote.filter(p => !p.startsWith('.')).sort()],
+       [[GLUE, changed, 'manifest.json'].sort(), [GLUE, changed, 'manifest.json', 'src/added.js'].sort()]);
+    // staged, then the marker that makes a staging complete, then backed up and its list, then put in place, manifest.json last
+    const kind = (p) => p === '.mephisto-staging/.mephisto-staged.json' ? 'marker' : p === '.mephisto-backup/manifest.json' ? 'list' : p.startsWith('.mephisto-staging') ? 'stage' : p.startsWith('.mephisto-backup') ? 'back up' : p === 'manifest.json' ? 'manifest' : 'place';
+    eq('...in this order', full.wrote.map(kind).filter((k, i, all) => k !== all[i - 1]), ['stage', 'marker', 'back up', 'list', 'place', 'manifest']);
+    // an update cut off is finishable from the marker on, and both records name the two versions
+    const upTo = async (k) => { const r = start(); await run(r, 'install', full.raw.findIndex(p => !/folder-probe/.test(p) && kind(p) === k)); return r; };
+    const offers = async (k) => (await updater({stored: await upTo(k), running: V1, latest: V2}).pendingInstall())?.version;
+    eq('Finish is offered once the staging is complete, not before', [await offers('stage'), await offers('marker'), await offers('back up'), await offers('manifest')], [undefined, undefined, V2, V2]);
+    r = await upTo('place');
+    const staged = JSON.parse(get(r, '.mephisto-staging/.mephisto-staged.json')), kept = JSON.parse(get(r, '.mephisto-backup/manifest.json'));
+    eq('the marker and the backup name the version gone over and the one installed', [staged.version, staged.from, kept.version, kept.to], [V2, V1, V1, V2]);
+    const states = [];
+    for (let cut = 0; cut < full.raw.length; cut++) {
+        r = start();
+        const first = await run(r, 'install', cut), again = await run(r, 'install');
+        const files = JSON.stringify(tree(r).filter(([p]) => !p.startsWith('.'))), back = await run(r, 'rollback');
+        states.push(!first.res.e ? 'was not cut' : again.res.e ? 'Install: ' + again.res.e.message : files !== JSON.stringify(tree(wanted)) ? 'Install left another folder'
+            : back.res.e ? 'Roll Back: ' + back.res.e.message : JSON.stringify(tree(r)) !== was ? 'Roll Back left another folder' : 'good');
+    }
+    eq('cut off at any file it writes, Install then brings the whole new version and Roll Back the whole old one', [full.raw.length > 12, [...new Set(states)]], [true, ['good']]);
+})().catch(e => { fails++; console.log('FAIL the cut-off updates threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 UPDATER-4: Install over an update written but not yet reloaded only reloads it ----
 (async () => {
     const {get, folder, caught, updater} = rig;

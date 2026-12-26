@@ -486,6 +486,18 @@ const MephistoUpdater = (function () {
         await w.close();
     }
 
+    // What this release changes: 4 to 86 of some 390 files, counted over 30 releases, and each one in the list is
+    // written three times (staged, backed up, put in place). manifest.json and the glue id stay in it, changed or not: they
+    // say what a staging and a backup were made for (stagingStale, backupStale).
+    async function changedFiles(dir, files) {
+        const out = [];
+        for (const f of files) {
+            const now = f.path === 'manifest.json' || f.path === GLUE ? null : await readFileAt(dir, f.path);
+            if (!now || now.length !== f.bytes.length || now.some((b, i) => b !== f.bytes[i])) out.push(f);
+        }
+        return out;
+    }
+
     // An INSTALLED manifest "key" pins the id; the published archive has none, so carry it across.
     function carryKey(archiveManifestBytes, installed) {
         const m = parseJson(archiveManifestBytes);
@@ -568,18 +580,19 @@ const MephistoUpdater = (function () {
         const mf = files.find(f => f.path === 'manifest.json');
         const keyed = carryKey(mf.bytes, installed);
         if (keyed) mf.bytes = keyed;
+        const changed = await changedFiles(dir, files);
 
         // 1. STAGE.
-        onStatus(t('set.upd_staging_files', 'Staging {files} files…', {files: files.length}));
+        onStatus(t('set.upd_staging_files', 'Staging {files} files…', {files: changed.length}));
         await removeEntry(dir, STAGING);
         const staging = await dir.getDirectoryHandle(STAGING, {create: true});
         let n = 0;
-        for (const f of files) {
+        for (const f of changed) {
             await writeFile(staging, f.path, f.bytes);
-            if (++n % 40 === 0 || n === files.length) onStatus(t('set.upd_staging', 'Staging… {n}/{total}', {n, total: files.length}));
+            if (++n % 40 === 0 || n === changed.length) onStatus(t('set.upd_staging', 'Staging… {n}/{total}', {n, total: changed.length}));
         }
         await writeFile(staging, STAGED_MARKER, new TextEncoder().encode(
-            JSON.stringify({version: rel.latest, from: installed.version, paths: files.map(f => f.path)})));
+            JSON.stringify({version: rel.latest, from: installed.version, paths: changed.map(f => f.path)})));
 
         // 2. BACK UP. A valid backup of the version the folder still names is KEPT (whichever update
         // made it) and extended: after a cut-off run the folder may be half written.
@@ -588,13 +601,13 @@ const MephistoUpdater = (function () {
         const keep = prev && prev.version === installed.version && Array.isArray(prev.saved)
             && !(await backupStale(dir, await dir.getDirectoryHandle(BACKUP), prev));
         const bk = keep
-            ? await extendBackup(dir, prev, files.map(f => f.path), rel.latest)
-            : await backupCurrent(dir, installed.version, files.map(f => f.path), onStatus, rel.latest);
+            ? await extendBackup(dir, prev, changed.map(f => f.path), rel.latest)
+            : await backupCurrent(dir, installed.version, changed.map(f => f.path), onStatus, rel.latest);
 
         // 3. PUT IN PLACE, from memory (same bytes as staging, half the I/O).
-        await putInPlace(dir, files, onStatus);
+        await putInPlace(dir, changed, onStatus);
         await removeEntry(dir, STAGING);
-        return {installed: rel.latest, from: installed.version, files: files.length,
+        return {installed: rel.latest, from: installed.version, files: changed.length,
                 backedUp: bk.saved, added: bk.added, headline: rel.headline || ''};
     }
 

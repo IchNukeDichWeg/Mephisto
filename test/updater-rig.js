@@ -113,4 +113,4 @@ function updater({stored, served = stored, running, key, latest, more, archive, 
     return {...vm.runInContext('MephistoUpdater', c), I: c.MephistoI18n, probes: () => probes};
 }
 
-module.exports = {NAME, GLUE, enc, dec, mkdir, at, get, put, versionOf, zipOf, man, folder, release, caught, updater};
+module.exports = {NAME, GLUE, CODE, enc, dec, mkdir, at, get, put, versionOf, zipOf, man, folder, release, caught, updater};
