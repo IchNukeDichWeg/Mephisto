@@ -3434,30 +3434,6 @@ print(json.dumps([g['do_tbprobe']({'fen': f, 'path': '/'}) for f in sys.argv[2:]
        rvPerf && perf.slice().sort().join() === rvPerf.split(',').sort().join(), {perf, rvPerf});
 })().catch(e => { fails++; console.log('FAIL BACKGROUND2-RARE-5 checks threw: ' + (e && e.stack || e)); });
 
-// ==== STORES-RARE-3: one updater writer at a time across pages (Web Locks) ====
-(async () => {
-    // Node's own navigator.locks is the real Web Locks API. Two pages = two loads of the updater.
-    let held = [], asked = 0;
-    const release = () => { held.splice(0).forEach(r => r({auto_update: false})); };
-    // the first run's opening read is held: that run owns the lock until it is let go
-    const load = () => rig.updater({globals: {navigator}, local: {get: () => { asked++; return new Promise(r => held.push(r)); }}});
-    const pageA = load(), pageB = load();
-    // a run that waits on the held read reads HUNG, never silently passes
-    const code = (p) => Promise.race([p.then(() => 'resolved', e => (e && e.code) || String(e)), new Promise(r => setTimeout(() => r('HUNG'), 3000))]);
-    const first = code(pageA.install());
-    await new Promise(r => setTimeout(r, 20));
-    const [second, back, finish] = await Promise.all([code(pageB.install()), code(pageB.rollback()), code(pageB.finishStaged())]);
-    ok('STORES-RARE-3: a second Install while one runs in another page is refused with MPH-U20', second === 'MPH-U20', second);
-    ok('STORES-RARE-3: ...and so are Roll Back and Finish', back === 'MPH-U20' && finish === 'MPH-U20', [back, finish]);
-    ok('STORES-RARE-3: ...without a single read of their own (nothing was touched)', asked === 1, asked);
-    release();
-    ok('STORES-RARE-3: the first run goes on to its own end', await first === 'MPH-U03', await first);
-    const again = code(pageB.install());
-    await new Promise(r => setTimeout(r, 20));
-    release();
-    ok('STORES-RARE-3: once it is done, the next Install runs', await again === 'MPH-U03' && asked === 2, [await again, asked]);
-})().catch(e => { fails++; console.log('FAIL STORES-RARE-3 checks threw: ' + (e && e.stack || e)); });
-
 // ---- audit 3.1.343 CONTENT1-VIS-17 (review): the popup's early theme tag stays out of the in-page markup ----
 {
     const bsrc = workerSource();

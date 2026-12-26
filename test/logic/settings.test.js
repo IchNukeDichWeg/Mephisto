@@ -5491,7 +5491,8 @@ const HK = (() => {
         const MephistoUpdater = {enabled: async () => true, hasPermission: async () => true, savedFolder: async () => ({name: 'mephisto'}),
             rollbackInfo: async () => null, pendingInstall: async () => null, isReady: async () => false, folder: async () => null,
             check: async () => ({latest: '3.1.344', newer: true, asset: true, size: 7.1e6}),
-            install: () => { starts.push(1); return new Promise(r => finish.push(r)); }};
+            install: () => { starts.push(1); return new Promise(r => finish.push(r)); },
+            rollback: () => starts.push('rollback'), finishStaged: () => starts.push('finish')};
         const {page} = general({getElementById: (id) => els[id] || null}, {MephistoI18n: i18n, MephistoUpdater, navigator: {locks},
             chrome: {runtime: {getManifest: () => ({version: '3.1.343'}), reload() {}},
                      storage: {local: {get: async () => ({}), remove: async () => {}, set: async () => {}}}}});
@@ -5506,11 +5507,13 @@ const HK = (() => {
     b.update_install_btn.fire('click');
     await flush();
     const busy = b.update_status.textContent;
+    b.update_rollback_btn.fire('click'); b.update_resume_btn.fire('click');
+    await flush();
     finish.forEach(r => r({installed: '3.1.344', from: '3.1.343', files: 3}));
     await flush();
     b.update_install_btn.fire('click');   // A is about to reload the extension: the lock is still held
     await flush();
-    ok('GENERALJS-RARE-4: a second Install in the same page or in another options tab starts no second install, even after the first one wrote',
+    ok('GENERALJS-RARE-4: a second Install in the same page, or Install, Roll Back or Finish in another options tab, starts nothing, even after the first one wrote',
        samePage === 1 && starts.length === 1 && /^Another Mephisto tab is already updating/.test(busy)
        && /^Another Mephisto tab/.test(b.update_status.textContent) && !b.update_install_btn.disabled,
        [samePage, starts.length, busy, b.update_status.textContent]);
