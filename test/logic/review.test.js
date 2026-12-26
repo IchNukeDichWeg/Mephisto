@@ -1967,14 +1967,14 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
             const op = (fn) => { const r = {}; later(() => { try { r.result = fn(); r.onsuccess && r.onsuccess(); later(() => tx.oncomplete && tx.oncomplete()); } catch (e) { r.error = e; tx.error = e; r.onerror && r.onerror(); tx.onerror && tx.onerror(); } }); return r; };
             return {get: k => op(() => store.get(k)), put: (v, k) => op(() => { store.set(k, v); }), delete: k => op(() => { store.delete(k); })};
         }}; return tx; }}; rq.onsuccess(); }); return rq; }};
-        const c = vm.createContext({indexedDB, fetch: fetchImpl, Blob, setTimeout, Promise, Number, Math, String, Error, TextEncoder});
+        const c = vm.createContext({indexedDB, fetch: fetchImpl, Blob, setTimeout, clearTimeout, AbortController, AbortSignal, Promise, Number, Math, String, Error, TextEncoder});
         c.self = c;
         const ee = vm.runInContext(src.replace(/^export \{[^}]*\};?\s*$/m, '') + '\n({eeVersion, eeUpdate, eeCached, eeDownload, eeForget})', c);
         store.set('js:1.130.70', 'JS of 1.130.70'); store.set('wasm:1.130.70', new TextEncoder().encode('1.130.70').buffer);
         store.set('installed-version', '1.130.70');
         return {ee, store};
     };
-    const body = (ver) => { let sent = false; return {ok: true, headers: {get: () => String(ver.length)},
+    const body = (ver) => { let sent = false; return {ok: true, headers: {get: () => null},
         body: {getReader: () => ({read: async () => sent ? {done: true} : (sent = true, {done: false, value: new TextEncoder().encode('\0asm' + ver)})})}}; };
     const verOf = (url) => url.match(/explanation-engine\/([\d.]+)\//)[1];
     const dec = (b) => b ? new TextDecoder().decode(b) : null;
@@ -2530,9 +2530,9 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
             const v = url.match(/explanation-engine\/([\d.]+)\//)[1];
             if (url.endsWith('.js')) return {ok: true, text: async () => `JS of ${v}`};
             let sent = false;
-            return {ok: true, headers: {get: () => String(v.length)},
+            return {ok: true, headers: {get: () => null},
                 body: {getReader: () => ({read: async () => sent ? {done: true} : (sent = true, {done: false, value: new TextEncoder().encode('\0asm' + v)})})}};
-        }, Blob, setTimeout, Promise, Number, Math, String, Error, TextEncoder});
+        }, Blob, setTimeout, clearTimeout, AbortController, AbortSignal, Promise, Number, Math, String, Error, TextEncoder});
         c.self = c;
         const ee = vm.runInContext(src.replace(/^export \{[^}]*\};?\s*$/m, '') + '\n({eeVersion, eeUpdate, eeCached, eeDownload})', c);
         store.set('js:1.130.70', 'JS of 1.130.70'); store.set('wasm:1.130.70', new TextEncoder().encode('1.130.70').buffer);
@@ -3214,7 +3214,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
             return {get: k => op(() => store.get(k)), put: (v, k) => op(() => { store.set(k, v); }), delete: k => op(() => { store.delete(k); }),
                     getAllKeys: () => op(() => [...store.keys()])};
         }}; return tx; }}; rq.onsuccess(); }); return rq; }};
-        const c = vm.createContext({indexedDB, fetch: async () => { throw new Error('no network in this test'); }, Blob, setTimeout, Promise, Number, Math, String, Error, TextEncoder});
+        const c = vm.createContext({indexedDB, fetch: async () => { throw new Error('no network in this test'); }, Blob, setTimeout, clearTimeout, AbortController, AbortSignal, Promise, Number, Math, String, Error, TextEncoder});
         c.self = c;
         const ee = vm.runInContext(src.replace(/^export \{[^}]*\};?\s*$/m, '') + '\n({eeVersion, eeCached})', c);
         return {ee, store};
@@ -4590,7 +4590,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
             if (m.cmd === 'boot') emit({type: 'booted'});
             if (m.cmd === 'send' && m.line === 'fetch analysis') { engineSays.forEach(line => emit({type: 'line', line})); emit({type: 'line', line: 'json {"whiteElo":1500,"positions":[]}'}); } }};
         return frame; }, body: {appendChild(f) { later(() => f.onload()); }}};
-    const c = vm.createContext({indexedDB, fetch: fetchImpl, Blob, setTimeout, clearTimeout, setInterval, clearInterval, Promise, Number, Math, String, Error, Uint8Array, JSON, TextDecoder,
+    const c = vm.createContext({indexedDB, fetch: fetchImpl, Blob, AbortController, setTimeout, clearTimeout, setInterval, clearInterval, Promise, Number, Math, String, Error, Uint8Array, JSON, TextDecoder,
         document, window: win, chrome: {runtime: {getURL: (p) => 'chrome-extension://x/' + p}}});
     c.self = c;
     const ee = vm.runInContext(src.replace(/^export \{[^}]*\};?\s*$/m, '') + '\n({eeCommands, eeRun, charmCached, charmDownload, charmForget, CHARM_URL, CHARM_KEY})', c);
@@ -4608,16 +4608,16 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
         // a 200 that is not the model (a challenge page) or a stream cut short of its length is not stored
         serve = async () => body([new Uint8Array([60, 33, 68, 79, 67])]);
         const html = await ee.charmDownload(() => {}).then(() => 'stored', e => e.message);
-        serve = async () => { const r = body([bytes.slice(0, 5)]); r.headers = {get: () => '7'}; return r; };
+        serve = async () => { const r = body([bytes.slice(0, 5)]); r.headers = {get: (h) => (h === 'content-length' ? '7' : null)}; return r; };
         const cut = await ee.charmDownload(() => {}).then(() => 'stored', e => e.message);
         ok('CHARM: a page that is not the model, or a cut download, is refused and nothing is cached',
-           html === 'topaz_jackdaw.bin.q8mix: not a Charm model' && cut === html && store.size === 0, {html, cut});
+           html === 'topaz_jackdaw.bin.q8mix: not a Charm model' && cut === 'topaz_jackdaw.bin.q8mix: only 5 of 7 bytes came' && store.size === 0, {html, cut});
         fetched.length = 1;
         serve = async () => body([bytes.slice(0, 3), bytes.slice(3)]);
         const seen = [];
         const got = await ee.charmDownload((n) => seen.push(n));
-        ok('CHARM: fetched with the browser\'s own request (the URL alone, no headers or options added)',
-           fetched.length === 2 && fetched.every(a => a.length === 1 && a[0] === ee.CHARM_URL), fetched);
+        ok('CHARM: fetched with the browser\'s own request (no headers or credentials added, only the signal of the time limit)',
+           fetched.length === 2 && fetched.every(a => a[0] === ee.CHARM_URL && Object.keys(a[1]).join() === 'signal'), fetched);
         ok('CHARM: progress counts the bytes as they arrive, and the model is stored under charm:m-topaz-jackdaw',
            JSON.stringify(seen) === '[3,7]' && got.bytes === 7 && store.has('charm:m-topaz-jackdaw') && [...store.keys()].length === 1, {seen, keys: [...store.keys()]});
         const cached = await ee.charmCached();
@@ -4690,7 +4690,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
             return {get: k => op(() => store.get(k)), put: (v, k) => op(() => { store.set(k, v); }), delete: k => op(() => { store.delete(k); }),
                     getAllKeys: () => op(() => [...store.keys()])};
         }}; return tx; }}; rq.onsuccess(); }); return rq; }};
-        const c = vm.createContext({indexedDB, fetch: async () => { throw new Error('no network'); }, Blob, setTimeout, Promise, Number, Math, String, Error, TextEncoder});
+        const c = vm.createContext({indexedDB, fetch: async () => { throw new Error('no network'); }, Blob, setTimeout, clearTimeout, AbortController, AbortSignal, Promise, Number, Math, String, Error, TextEncoder});
         c.self = c;
         return vm.runInContext(src0.replace(/^export \{[^}]*\};?\s*$/m, '') + '\n({eeVersion, eeSwept, EE_VERSION})', c);
     };

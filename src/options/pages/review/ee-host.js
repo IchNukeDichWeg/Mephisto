@@ -98,28 +98,45 @@ async function forgetPair(kj, kw) {
     } catch (e) { /* nothing cached */ }
 }
 
-// reported in bytes as it arrives: 28.7 MB with no progress looks like a hang
+// A file's bytes, reported as they arrive: 28.7 MB with no progress looks like a hang. A connection that
+// goes silent never ends by itself, and the button would stay off until the page is loaded again.
+const EE_STALL_MS = 30000;
+async function fetchBytes(url, name, onProgress) {
+    const ctl = new AbortController();
+    let timer = null;
+    const alive = () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => ctl.abort(new Error(`${name}: the server stopped answering`)), EE_STALL_MS);
+    };
+    alive();
+    try {
+        const res = await fetch(url, {signal: ctl.signal});
+        if (!res.ok) throw new Error(`${name}: HTTP ${res.status}`);
+        // a compressed body's length is not the file's
+        const total = res.headers.get('content-encoding') ? 0 : Number(res.headers.get('content-length')) || 0;
+        const chunks = [];
+        let got = 0;
+        const reader = res.body.getReader();
+        for (;;) {
+            const {done, value} = await reader.read();
+            if (done) break;
+            alive();
+            chunks.push(value);
+            got += value.length;
+            try { onProgress(got, total); } catch (e) { /* caller's problem */ }
+        }
+        if (total && got !== total) throw new Error(`${name}: only ${got} of ${total} bytes came`);
+        return await new Blob(chunks).arrayBuffer();
+    } finally { clearTimeout(timer); }
+}
+
 async function downloadPair(base, name, jsKey, wasmKey, onProgress) {
-    const say = (n, total) => { try { onProgress(n, total); } catch (e) { /* caller's problem */ } };
-    const jsRes = await fetch(base + '.js');
+    const jsRes = await fetch(base + '.js', {signal: AbortSignal.timeout(2 * EE_STALL_MS)});
     if (!jsRes.ok) throw new Error(`${name}.js: HTTP ${jsRes.status}`);
     const js = await jsRes.text();
     // A login, proxy or bot-check page answers 200 too: stored as the engine, it replaced a working one.
     if (!js.trim() || /^\s*</.test(js)) throw new Error(`${name}.js: not the engine file (a login or proxy page?)`);
-    const res = await fetch(base + '.wasm');
-    if (!res.ok) throw new Error(`${name}.wasm: HTTP ${res.status}`);
-    const total = Number(res.headers.get('content-length')) || 0;
-    const chunks = [];
-    let got = 0;
-    const reader = res.body.getReader();
-    for (;;) {
-        const {done, value} = await reader.read();
-        if (done) break;
-        chunks.push(value);
-        got += value.length;
-        say(got, total);
-    }
-    const wasm = await new Blob(chunks).arrayBuffer();
+    const wasm = await fetchBytes(base + '.wasm', `${name}.wasm`, onProgress);
     if (String(new Uint8Array(wasm.slice(0, 4))) !== '0,97,115,109')   // '\0asm'
         throw new Error(`${name}.wasm: not the engine file (a login or proxy page?)`);
     await eeIdb('readwrite', s => s.put(js, jsKey));
@@ -250,25 +267,10 @@ async function charmCached() {
     } catch (e) { return null; }
 }
 
-// streamed like the engine: served brotli-compressed with no content-length, so the bytes so far
 async function charmDownload(onProgress) {
-    const res = await fetch(CHARM_URL);
-    if (!res.ok) throw new Error(`topaz_jackdaw.bin.q8mix: HTTP ${res.status}`);
-    const total = Number(res.headers.get('content-length')) || 0;
-    const chunks = [];
-    let got = 0;
-    const reader = res.body.getReader();
-    for (;;) {
-        const {done, value} = await reader.read();
-        if (done) break;
-        chunks.push(value);
-        got += value.length;
-        try { onProgress(got, total); } catch (e) { /* caller's problem */ }
-    }
-    const model = await new Blob(chunks).arrayBuffer();
-    // the file opens with a "json" header (its layout); a challenge page or a cut stream is not stored as the model
-    const magic = new TextDecoder().decode(new Uint8Array(model, 0, Math.min(4, model.byteLength)));
-    if (magic !== 'json' || (total && got !== total)) throw new Error('topaz_jackdaw.bin.q8mix: not a Charm model');
+    const model = await fetchBytes(CHARM_URL, 'topaz_jackdaw.bin.q8mix', onProgress);
+    // the file opens with a "json" header (its layout); a challenge page is not stored as the model
+    if (new TextDecoder().decode(model.slice(0, 4)) !== 'json') throw new Error('topaz_jackdaw.bin.q8mix: not a Charm model');
     await eeIdb('readwrite', s => s.put(model, kCharm()));
     return {model, bytes: model.byteLength};
 }

@@ -37,3 +37,25 @@ const within = (p, ms) => Promise.race([p, new Promise(r => setTimeout(r, ms, 's
     eq('Stockfish of chess.com: Stop ends the position under way', await within(run, 5000), 'stopped');
     ok('Stockfish of chess.com: ...and every sandbox and listener is gone', !w.live.size && !w.heard.size, [w.live.size, w.heard.size]);
 })();
+
+// ---- the downloads: a server that goes silent ends one, and a file cut short is not stored
+(async () => {
+    const wasm = new Uint8Array([0, 97, 115, 109, 1, 2, 3, 4]);
+    // the server sends `parts`, then ends, or with `hang` says nothing more until the request is given up
+    const download = async (parts, headers = {}, hang = false) => {
+        const puts = [];
+        const w = eeWorld({setTimeout: (f, ms) => setTimeout(f, ms >= 30000 ? 40 : ms), Uint8Array,
+            fetch: async (url, {signal}) => {
+                let i = 0;
+                return {ok: true, status: 200, headers: {get: (h) => headers[h] || null}, text: async () => 'the js', body: {getReader: () => ({read: () => i < parts.length
+                    ? Promise.resolve({done: false, value: parts[i++]}) : !hang ? Promise.resolve({done: true}) : new Promise((_, no) => signal.addEventListener('abort', () => no(signal.reason)))})}};
+            },
+            indexedDB: {open() { const rq = {}; setTimeout(() => { rq.result = {close() {}, transaction() { const tx = {objectStore: () => ({put: (v, k) => { puts.push(k); setTimeout(() => tx.oncomplete(), 0); return {}; }})}; return tx; }}; rq.onsuccess(); }, 0); return rq; }}});
+        return [await within(settle(w.ee.sfDownload(() => {}, 'sf')), 1000), puts.length];
+    };
+    eq('download: a whole engine is stored', await download([wasm.slice(0, 5), wasm.slice(5)], {'content-length': '8'}), ['done', 2]);
+    eq('download: a server that never begins ends it', await download([], {}, true), ['sf.wasm: the server stopped answering', 0]);
+    eq('download: a server that goes silent ends it', await download([wasm.slice(0, 5)], {'content-length': '8'}, true), ['sf.wasm: the server stopped answering', 0]);
+    eq('download: an engine cut short is refused', await download([wasm.slice(0, 5)], {'content-length': '8'}), ['sf.wasm: only 5 of 8 bytes came', 0]);
+    eq('download: the length of a compressed body is not the file\'s', await download([wasm], {'content-length': '5', 'content-encoding': 'br'}), ['done', 2]);
+})();
