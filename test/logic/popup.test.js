@@ -1636,7 +1636,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
         const i = psrc.indexOf('function on_engine_response(message) {');
         const head = psrc.slice(i, psrc.indexOf('\n    last_info_at = Date.now();', i) + 1);
         const c3 = vm.createContext({console: {log() {}, warn() {}}, Date});
-        vm.runInContext(`var pending_stops = 2, stop_charged_at = Date.now() - 5000, search_active = true, last_info_at = 0, passed = [];
+        vm.runInContext(`var config = {}, pending_stops = 2, stop_charged_at = Date.now() - 5000, search_active = true, last_info_at = 0, passed = [];
             const STOP_FLUSH_MS = 1500; function is_remote() { return false; } function is_one_pass() { return false; } function note_unsupported_variant() {}
             function download_progress_text() { return null; } function update_best_move() {}
             ${head} passed.push(message); }`, c3);
@@ -2422,7 +2422,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const i = psrc.indexOf('function on_engine_response(message) {');
     const head = psrc.slice(i, psrc.indexOf('\n    last_info_at = Date.now();', i) + 1);
     const c = vm.createContext({console: {log() {}, warn() {}}});
-    vm.runInContext(`var pending_stops = 0, stop_charged_at = 0, search_active = false, last_info_at = 0, one_pass_owed = 0, passed = [];
+    vm.runInContext(`var config = {}, pending_stops = 0, stop_charged_at = 0, search_active = false, last_info_at = 0, one_pass_owed = 0, passed = [];
         const STOP_FLUSH_MS = 1500; function is_remote() { return false; } function is_one_pass() { return true; }
         function note_unsupported_variant() {} function download_progress_text() { return null; } function update_best_move() {}
         ${head} passed.push(message); }
@@ -3027,7 +3027,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const run = (frames, opts) => {
         let now = 0;
         const c = vm.createContext({console: {log() {}, warn() {}}, Date: {now: () => now}, setNow: (t) => { now = t; }});
-        vm.runInContext(`var pending_stops = 0, stop_charged_at = 0, search_active = false, last_info_at = 0, one_pass_owed = 0, passed = [];
+        vm.runInContext(`var config = {}, pending_stops = 0, stop_charged_at = 0, search_active = false, last_info_at = 0, one_pass_owed = 0, passed = [];
             var engine_loading_since = 0, listener = null; const ENGINE_LOAD_GRACE_MS = 60000;
             const STOP_FLUSH_MS = 1500, PANEL_BOOTED = true, ENGINE_CLIENT = '7';
             function maia2_client() { return '7:m2'; } function bench_client() { return '7:bn'; }
@@ -3968,7 +3968,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
         .replace("__imp('/src/offscreen/maia3.js')", 'load3()');
     let now = 0;
     const c = chessWorld({console: {log() {}, warn() {}}, Date: {now: () => now}, setTimeout() {}, clearTimeout() {}, TextDecoder, Uint8Array, BigInt64Array, Float64Array, BigInt, Math, Promise});
-    vm.runInContext(`var pending_stops = 0, stop_charged_at = 0, search_active = false, last_info_at = 0, one_pass_owed = 0, passed = [];
+    vm.runInContext(`var config = {}, pending_stops = 0, stop_charged_at = 0, search_active = false, last_info_at = 0, one_pass_owed = 0, passed = [];
         const STOP_FLUSH_MS = 1500; function is_remote() { return false; } function is_one_pass() { return true; }
         function note_unsupported_variant() {} function download_progress_text() { return null; } function update_best_move() {}
         ${head} passed.push(message); }
@@ -9131,7 +9131,7 @@ const G1 = (() => {
     const head = psrc.slice(i, psrc.indexOf('\n    last_info_at = Date.now();', i) + 1);
     const run = (onePass) => {
         const c = vm.createContext({console: {log() {}, warn() {}}, Date});
-        vm.runInContext(`var pending_stops = 0, stop_charged_at = 0, search_active = false, last_info_at = 0, one_pass_owed = 0, passed = [];
+        vm.runInContext(`var config = {}, pending_stops = 0, stop_charged_at = 0, search_active = false, last_info_at = 0, one_pass_owed = 0, passed = [];
             const STOP_FLUSH_MS = 1500; function is_remote() { return false; } function is_one_pass() { return ${onePass}; }
             function note_unsupported_variant() {} function download_progress_text() { return null; } function update_best_move() {}
             ${head} passed.push(message); }

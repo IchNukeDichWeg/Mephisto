@@ -2140,10 +2140,10 @@ function piece_of_move(uci) {
 
 function on_engine_best_move(best, threat, isTerminal=false) {
     if (is_remote()) last_eval.activeLines = last_eval.lines.length;
-    // the search is over: what was held back as shallow is now the final word
-    if (isTerminal) flush_held_eval();
-
-    console.log('EVALUATION:', JSON.parse(JSON.stringify(last_eval)));
+    if (isTerminal) {
+        flush_held_eval();   // the search is over: what was held back as shallow is now the final word
+        console.log('EVALUATION:', JSON.stringify(last_eval));   // as text: the console keeps every object it is given
+    }
     const toplay_side = (turn === 'w') ? 'white' : 'black';
     // a won variant ends the analysis (the engine knows no exploded king or third check)
     const vres = variant_result(last_eval.fen, config.variant, last_pos.startFen, last_pos.moves);
@@ -2888,7 +2888,7 @@ function paint_lines() {
 
 // The HTTP Remote Engine and the native engines share one request/response shape and the remote branch.
 function on_engine_response(message) {
-    console.log('on_engine_response', message);
+    if (config.verbose_log) console.log('on_engine_response', message);
     if (typeof message === 'string' && message.startsWith('info string mephisto-unsupported-variant')) {
         return note_unsupported_variant(message.split(' ').pop());
     }
