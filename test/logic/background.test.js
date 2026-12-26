@@ -913,7 +913,7 @@ function relay(extra = {}, src = '') {
 {
     const bsrc = workerSource();
     const c = vm.createContext({panelAssetCache: null, TEXTURED_THEMES: ['wood', 'marble', 'newspaper'],
-        PANEL_CSS: ['src/theme.css', 'src/popup/popup.css', 'lib/chessboard/chessboard.min.css', 'lib/materialize/materialize.min.css'],
+        PANEL_CSS: ['src/theme.css', 'src/ui/base.css', 'src/popup/popup.css', 'lib/chessboard/chessboard.min.css'],
         text: async (p) => fs.readFileSync(ROOT + '/' + p, 'utf8'), inlineCssUrls: async (css) => css});
     vm.runInContext(decls(bsrc, ['buildPanelAssets', 'loadPanelAssets']), c);
     (async () => {

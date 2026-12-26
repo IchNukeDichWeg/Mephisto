@@ -1128,9 +1128,8 @@ function labelPanelBar(scope = overlayEl(PANEL_OVERLAY_ID)) {
     if (grip) grip.title = uiText('panel.grip.resize', 'Resize');
 }
 
-// Keyboard focus ring for the bar buttons and the badge: Materialize's button:focus sets outline none
-// (and a teal background, which the buttons' inline background beats). The hover tint needs !important
-// for the same reason, the other way round: their inline background:none beat a plain :hover rule.
+// Keyboard focus ring for the bar buttons and the badge: light blue, as the panel's green is weak on the dark
+// bar. The hover tint needs !important: the buttons' inline background:none beats a plain :hover rule.
 const BAR_FOCUS_CSS = '\n.mephisto-overlay-compact:focus-visible, .mephisto-overlay-min:focus-visible, ' +
     '.mephisto-overlay-close:focus-visible { outline: 2px solid #8ab4f8; outline-offset: -2px; border-radius: 4px; }\n' +
     `#${RESTORE_BADGE_ID}:focus-visible { outline: 2px solid #8ab4f8; outline-offset: 2px; }\n` +
@@ -1255,7 +1254,7 @@ function panelPress(e) {
 // The panel's title bar: the brand, a slot for the status line and health dot, and the compact,
 // minimise and close buttons.
 function buildPanelBar() {
-    // the controls are buttons, so Tab and Enter reach them: Materialize's button defaults are reset inline
+    // the controls are buttons, so Tab and Enter reach them, drawn as plain glyphs
     const BAR_BTN = 'display: inline-flex; align-items: center; height: 24px; ' +
         'background: none; border: 0; margin: 0; color: inherit; font-family: inherit; appearance: none;';
     const bar = document.createElement('div');

@@ -1,0 +1,58 @@
+/* PLAIN CONTROLS for the options pages, the panel and the toolbar popup: a start that is the same in all
+   three, so a page's own sheet only says what differs. Colours and sizes: theme.css. */
+*, *::before, *::after { box-sizing: border-box; }   /* stated on each: inherited, the panel would take the SITE's */
+[hidden] { display: none; }
+body { margin: 0; }
+a { color: var(--mp-on); text-decoration: none; }
+b { font-weight: 600; }
+button, input, select, textarea { margin: 0; font: inherit; color: inherit; letter-spacing: inherit; }
+button { background: none; border: 0; cursor: pointer; }
+/* an empty box must not read as filled in */
+input::placeholder, textarea::placeholder { color: var(--mp-mute); opacity: 1; }
+
+/* one focus ring; -2px in the places that clip it */
+:focus { outline: none; }
+:focus-visible { outline: 2px solid var(--mp-on); outline-offset: 2px; }
+
+/* SLIDER: green up to the thumb. The share left of it is per value, so `--fill` comes from controls.js. */
+input[type=range] {
+    appearance: none;
+    height: 6px;
+    padding: 0;
+    border: 0;
+    border-radius: 3px;
+    background: linear-gradient(to right, var(--mp-on) var(--fill, 0%), var(--mp-ctl) var(--fill, 0%));
+    cursor: pointer;
+}
+input[type=range]::-webkit-slider-runnable-track { height: 6px; background: none; }
+input[type=range]::-webkit-slider-thumb {
+    appearance: none;
+    margin-top: -5px;
+    width: 16px;
+    height: 16px;
+    border: 2px solid var(--mp-bg);
+    border-radius: 50%;
+    background: var(--mp-on);
+}
+
+/* TOOLTIP (controls.js). In the page its text would wrap and align as the panel does: both stated. */
+.mp-tip {
+    position: fixed;
+    z-index: 2147483647;
+    max-width: min(380px, calc(100vw - 8px));
+    padding: 8px 10px;
+    border-radius: 4px;
+    border: 1px solid #50545b;   /* its edge on a dark page */
+    background: #2b2e33;         /* the same in both themes: in the panel it sits outside the themed box */
+    color: #fff;
+    font: 13px/1.45 -apple-system, "Segoe UI", Roboto, system-ui, sans-serif;
+    text-align: left;
+    white-space: normal;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, .3);
+    pointer-events: none;
+    visibility: hidden;
+    opacity: 0;
+    transition: opacity .12s, visibility .12s;
+}
+.mp-tip.on { visibility: visible; opacity: 1; transition-delay: .15s; }
+@media (prefers-reduced-motion: reduce) { .mp-tip { transition: none; } }

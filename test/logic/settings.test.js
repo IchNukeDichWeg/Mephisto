@@ -4665,9 +4665,8 @@ const G7 = (() => {
 // ---- SHOT-GEN-LIGHT-12 (3.1.343): the settings search box has a readable placeholder and a translated accessible name ----
 {
     // materialize's ::placeholder #d1d1d1 measured 1.5:1 on the white page (rig), and the box had no other label
-    const css = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8');
     ok('SHOT-GEN-LIGHT-12: the placeholder uses the page\'s muted text colour',
-       /\ninput::placeholder, textarea::placeholder \{ color: var\(--mp-mute\); opacity: 1; \}/.test(css));
+       /\ninput::placeholder, textarea::placeholder \{ color: var\(--mp-mute\); opacity: 1; \}/.test(fs.readFileSync(ROOT + '/src/ui/base.css', 'utf8')));
     const boxes = ['general', 'appearance'].map(p => (fs.readFileSync(ROOT + `/src/options/pages/settings/${p}/${p}.html`, 'utf8').match(/<input id="settings_filter"[^>]*>/) || [''])[0]);
     ok('SHOT-GEN-LIGHT-12: both search boxes carry an aria-label tied to the locale key',
        boxes.every(b => /aria-label="[^"]+"/.test(b) && /data-i18n-aria="set\.filter_ph"/.test(b)), boxes);
@@ -5746,27 +5745,13 @@ const HK = (() => {
     ok('SHOT-SMALLPAGES-10: the Custom arrow palette\'s last row keeps its hairline above Advanced',
        /^1px solid /.test(custom.decl['border-bottom'] || ''), custom.decl);
 }
-// ---- audit 3.1.343 VIS-A11Y-5: a clicked options-page button keeps its own background ----
-// Materialize's global `button:focus{background-color:#2ab7a9}` is (0,1,1) and beat these (0,1,0) class
-// backgrounds, so a clicked stepper, Advanced fold, Key-moment chip or hand piece stayed solid teal until
-// focus moved on. Each class restates its background under :focus, before any :hover/:active background.
+// ---- VIS-A11Y-5: Materialize loses to every rule of ours, whatever the selectors ----
+// Its button:focus painted a clicked stepper, fold or chip teal until the focus moved on, and its own look had
+// to be undone rule by rule. In a cascade layer it is beaten by any rule outside one.
 {
-    const parse = (file) => [...fs.readFileSync(ROOT + file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)]
-        .map((m, i) => ({i, sels: m[1].split(',').map(s => s.trim()), decl: Object.fromEntries(
-            m[2].split(';').map(d => d.split(':')).filter(p => p.length > 1).map(([k, ...v]) => [k.trim(), v.join(':').trim()]))}));
-    const bg = (r) => r.decl.background ?? r.decl['background-color'];
-    const mat = fs.readFileSync(ROOT + '/lib/materialize/materialize.min.css', 'utf8');
-    ok('VIS-A11Y-5: Materialize still paints every focused button teal (the rule these guard against)', /(^|[},])button:focus\{[^}]*background-color:#2ab7a9/.test(mat));
-    for (const [file, cls] of [['/src/options/options.css', '.set-step-btn'], ['/src/options/options.css', '.set-adv-btn'],
-                               ['/src/options/options.css', '.set-chip'], ['/src/options/pages/review/review.css', '.rv-key'],
-                               ['/src/options/pages/review/review.css', '.rv-key-retry'], ['/src/options/pages/analysis/analysis.css', '.an-lg-handpc']]) {
-        const rules = parse(file);
-        const base = rules.filter(r => r.sels.includes(cls) && bg(r) !== undefined).pop();
-        const focus = rules.filter(r => r.sels.includes(cls + ':focus') && bg(r) !== undefined).pop();
-        const later = rules.filter(r => r.sels.some(s => s === cls + ':hover' || s === cls + ':active') && bg(r) !== undefined);
-        ok(`VIS-A11Y-5: ${cls}:focus keeps the ${cls} background, ahead of its hover/active`,
-           !!base && !!focus && bg(focus) === bg(base) && later.every(r => r.i > focus.i), [base && bg(base), focus && bg(focus)]);
-    }
+    const html = fs.readFileSync(ROOT + '/src/options/options.html', 'utf8');
+    const names = html.match(/materialize[\w.-]*\.css[^\n]*/g) || [];
+    ok('VIS-A11Y-5: the options pages load Materialize\'s sheet once, in a layer', names.length === 1 && /^materialize\.min\.css"\) layer\(materialize\);<\/style>/.test(names[0]), names);
 }
 // ---- audit 3.1.343 SHOT-GEN-LIGHT-10: a clipped select label shows in full on hover ----
 // The select's text box ends a long label in an ellipsis (the cloud engines lost "position leaves your
@@ -5884,23 +5869,6 @@ const HK = (() => {
         decl(HOV, 'background-color') === 'transparent' && beats(HOV, 'html.dark .select-dropdown.dropdown-content li:hover') && spec(HOV).join() !== spec('html.dark .select-dropdown.dropdown-content li:hover').join(),
         decl(HOV, 'background-color'));
     ok('SHOT-GEN-DARK-7: ...and it shows the default cursor, not the pointer', decl('.select-dropdown.dropdown-content li.disabled', 'cursor') === 'default');
-}
-// ---- audit 3.1.343 SHOT-GEN-DARK-20 / SHOT-SMALLPAGES-5 / VIS-CSS-4: placeholders read --mp-mute ----
-// materialize's ::placeholder #d1d1d1 is 1.5:1 on white and nearly --mp-text on the dark page, so an empty
-// settings filter, hex field, PGN box or panel FEN box looked filled in. Both stylesheets now set --mp-mute
-// with a selector that outranks materialize's bare ::placeholder (popup.html loads materialize AFTER popup.css).
-{
-    const parse = (file) => [...fs.readFileSync(ROOT + file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m => ({sels: m[1].split(',').map(s => s.trim()), body: m[2]}));
-    const elems = (sel) => (sel.replace(/::?[\w-]+/g, '').match(/(?:^|[\s>+~])[a-z]+/gi) || []).length;
-    for (const file of ['/src/options/options.css', '/src/popup/popup.css']) {
-        const rules = parse(file);
-        for (const tag of ['input', 'textarea']) {
-            const r = rules.filter(x => x.sels.includes(tag + '::placeholder')).pop();
-            const c = r && /(?:^|;)\s*color:\s*([^;]+)/.exec(r.body)?.[1].trim();
-            ok(`VIS-CSS-4: ${file.split('/').pop()} gives ${tag} placeholders --mp-mute, outranking materialize's bare ::placeholder`,
-                c === 'var(--mp-mute)' && elems(tag + '::placeholder') > 0, c);
-        }
-    }
 }
 // ---- audit 3.1.343 SHOT-SMALLPAGES-19: the options tab names the page in the UI language ----
 // the static <title> read an English "Mephisto Options" on every page and in every language

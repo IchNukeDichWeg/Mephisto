@@ -187,7 +187,7 @@ function contrast(a, b) {
     return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
 function themedPanelCss() {
-    const bg = sources.workerSource(), css = ['theme.css', 'popup/popup.css'].map(f => fs.readFileSync(ROOT + '/src/' + f, 'utf8')).join('\n');
+    const bg = sources.workerSource(), css = ['theme.css', 'ui/base.css', 'popup/popup.css'].map(f => fs.readFileSync(ROOT + '/src/' + f, 'utf8')).join('\n');
     return new Function('css', bg.slice(bg.indexOf('css = css.replace(/\\bbody\\.mephisto-/g'), bg.indexOf('css = await inlineCssUrls')) + '; return css;')(css);
 }
 

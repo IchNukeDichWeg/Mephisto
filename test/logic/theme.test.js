@@ -1,9 +1,10 @@
 // Logic checks: the colours and text sizes (src/theme.css).
 // Run alone with: node test/logic/theme.test.js
-const {fs, vm, ROOT, ok, eq, theme, contrast, themedPanelCss, declSrc, reviewSource, analysisSource} = require('./harness');
+const {fs, vm, ROOT, ok, eq, theme, contrast, themedPanelCss, declSrc, workerSource, reviewSource, analysisSource} = require('./harness');
 
 const read = (p) => fs.readFileSync(ROOT + '/' + p, 'utf8');
 const plain = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
+const panelCssList = /const PANEL_CSS = \[([^\]]*)\]/.exec(workerSource())?.[1] || 'materialize';
 const css = plain(read('src/theme.css')), {light, dark} = theme();
 
 // ---- contrast: text 4.5:1, the edge of a control 3:1, on the page and on the raised columns ----
@@ -32,7 +33,8 @@ ok('each theme states its scheme, so scrollbars and select lists follow it', /:r
     eq('...and no file asks for one that is not there', [...used].filter(n => !has.has(n)), []);
     for (const [page, own] of [['src/options/options.html', 'options.css'], ['src/popup/popup.html', 'popup.css']]) {
         const links = [...read(page).matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map(m => m[1]);
-        ok(`${page} loads it before ${own}`, links.includes('/src/theme.css') && links.indexOf('/src/theme.css') < links.indexOf(own), links);
+        const at = ['/src/theme.css', '/src/ui/base.css', own].map(l => links.indexOf(l));
+        ok(`${page} loads the colours, the plain controls, then ${own}`, at[0] >= 0 && at[1] > at[0] && at[2] > at[1], links);
     }
 }
 // ---- the panel in a page: the worker moves the selectors into the shadow root ----
@@ -42,6 +44,18 @@ ok('each theme states its scheme, so scrollbars and select lists follow it', /:r
        /:host > \*\s*\{[^}]*--mp-bg:\s*#ffffff[^}]*color-scheme: light;/.test(shadow)
        && /#mephisto-panel-body\.mephisto-dark\s*\{[^}]*--mp-bg:\s*#16171b[^}]*color-scheme: dark;/.test(shadow)
        && !/:host(?!\s*>)/.test(shadow));
+}
+// ---- the plain controls (src/ui/base.css) ----
+{
+    const base = plain(read('src/ui/base.css')), shadow = plain(themedPanelCss()), sheets = ['src/options/options.css', 'src/popup/popup.css'];
+    ok('every element of the panel states its own box sizing: a site\'s `* {box-sizing: content-box}` stops at the root, an inherited one does not',
+       /(^|\})\s*\*, \*::before, \*::after \{ box-sizing: border-box; \}/.test(shadow));
+    ok('one ring for the keyboard focus, for every control', /:focus-visible \{ outline: 2px solid var\(--mp-on\); outline-offset: 2px; \}/.test(base));
+    const off = sheets.concat('src/options/pages/review/review.css', 'src/options/pages/analysis/analysis.css').flatMap(f =>
+        [...plain(read(f)).matchAll(/([^{}]+:focus(?:-visible)?[^{}]*)\{([^{}]*outline:\s*(?:none|0)\b[^{}]*)\}/g)].filter(m => !/border-color|box-shadow/.test(m[2])).map(m => m[1].trim()));
+    eq('...and no sheet takes it away without another sign (a toggle in the panel rings its whole row)', off, ['#quick-settings .qs-cb:focus-visible']);
+    const popup = read('src/popup/popup.html');
+    ok('the panel uses nothing of Materialize', !/materialize|waves-|class="[^"]*(?<![\w-])btn\b/.test(popup) && !/materialize/.test(panelCssList));
 }
 // ---- an exported file follows the reader's system ----
 (async () => {

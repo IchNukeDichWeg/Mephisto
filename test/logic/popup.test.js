@@ -1785,10 +1785,6 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('a hotkey that already belongs to another action or macro is refused',
        /if \(owner && owner !== capturing\) \{\s*say\(/.test(g)); }
 { const psrc = panelSource(); const csrc = contentSource();
-    const ocss = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8'), pcss = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
-    ok('keyboard focus is drawn on the options pages and the panel controls that had none',
-       /main input:focus-visible,[\s\S]{0,200}outline: 2px solid var\(--mp-on\) !important;/.test(ocss) && /#quick-settings \.qs-tab:focus-visible,/.test(pcss)); }
-{ const psrc = panelSource(); const csrc = contentSource();
     ok('an Appearance change (pieces, board, coordinates, theme) rebuilds an open panel', /if \(\['pieces', 'board', 'coordinates', 'theme'\]\.some\(k => k in changes[\s\S]{0,90}\{\s*return panel_reload\(\);/.test(psrc)); }
 { const psrc = panelSource(); const csrc = contentSource();
     const r = reviewSource();
@@ -5880,7 +5876,7 @@ print(json.dumps(r))`;
     // #qs_search_mode carries browser-default too; every browser-default select rule must lose to the
     // inline rule or not match it at all
     const boxy = rs.filter(r => r !== inline && r.sels.some(s => /select\.browser-default/.test(s) && !/(:hover|::|option)/.test(s)));
-    ok('CSS-2 (3.1.335): the browser-default select rules are found (light, dark, dark focus)', boxy.length >= 3, boxy.length);
+    ok('CSS-2 (3.1.335): the browser-default select rules are found (light, dark)', boxy.length >= 2, boxy.length);
     for (const r of boxy) {
         const s = r.sels.find(x => /select\.browser-default/.test(x));
         const excluded = /:not\(\.qs-inline-select\)/.test(s);
@@ -7650,12 +7646,10 @@ print(json.dumps(r))`;
         while ((m = re.exec(css))) out.push({ sels: m[1].trim().replace(/^@[^{]*$/, '').split(',').map(s => s.trim()), body: m[2], at: m.index }); return out; };
     const gt = (x, y, later) => (x[0] - y[0] || x[1] - y[1] || x[2] - y[2] || (later ? 1 : -1)) > 0;
     const rs = rules(fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8'));
-    // Materialize loads after popup.css and sets .btn-flat { color: #343434 } on the element, so each
-    // button needs its own colour rule that outranks (0,1,0); an inherited body colour does not count.
-    const btnFlat = spec('.btn-flat');
+    // a browser's own button colour is black in either theme, so each button needs a colour rule of its own
     for (const id of ['#setup_fen_flip', '#snap_follow']) {
         const r = rs.find(x => x.sels.includes(id) && /(^|;|\s)color:\s*var\(--mp-(dim|text)\)/.test(x.body));
-        ok(`CSS-1 (3.1.337): ${id} has a theme-token colour that beats Materialize's .btn-flat #343434`, !!r && gt(spec(id), btnFlat, true), r && r.body.trim());
+        ok(`CSS-1 (3.1.337): ${id} has a theme-token colour of its own`, !!r, r && r.body.trim());
     }
     const plain = rs.find(x => x.sels.includes('#snap_follow') && /color:/.test(x.body));
     const fol = rs.find(x => x.sels.includes('#snap_follow.following'));
@@ -7678,50 +7672,6 @@ print(json.dumps(r))`;
     if (!hide) return;
     const missing = layers.filter(l => !hide.sels.includes('body.mephisto-compact ' + l));
     ok('CSS-2 (3.1.337): compact hides every arrow layer, Explorer book arrows included', missing.length === 0, missing);
-})();
-(() => {
-    // Specificity per Selectors 4 (same helper as the 3.1.335 CSS checks).
-    const spec = (sel) => {
-        let a = 0, b = 0, c = 0, i = 0;
-        const arg = () => { let d = 1, s = ++i; while (d) { i++; if (sel[i] === '(') d++; else if (sel[i] === ')') d--; } const t = sel.slice(s, i); i++; return t; };
-        const max = (list) => list.split(',').map(spec).reduce((m, x) => (x[0] - m[0] || x[1] - m[1] || x[2] - m[2]) > 0 ? x : m, [0, 0, 0]);
-        while (i < sel.length) {
-            const ch = sel[i];
-            if (ch === '#') { a++; i++; while (/[\w-]/.test(sel[i] || '')) i++; }
-            else if (ch === '.') { b++; i++; while (/[\w-]/.test(sel[i] || '')) i++; }
-            else if (ch === '[') { b++; while (sel[i] !== ']') i++; i++; }
-            else if (ch === ':' && sel[i + 1] === ':') { c++; i += 2; while (/[\w-]/.test(sel[i] || '')) i++; }
-            else if (ch === ':') { i++; let n = ''; while (/[\w-]/.test(sel[i] || '')) n += sel[i++];
-                if (sel[i] === '(') { const t = arg(); if (/^(is|not|has|matches)$/.test(n)) { const m = max(t); a += m[0]; b += m[1]; c += m[2]; } else if (n !== 'where') b++; }
-                else b++; }
-            else if (/[a-zA-Z]/.test(ch)) { c++; while (/[\w-]/.test(sel[i] || '')) i++; }
-            else i++;
-        }
-        return [a, b, c];
-    };
-    const rules = (css) => { css = css.replace(/\/\*[\s\S]*?\*\//g, ''); const out = []; const re = /([^{}]+)\{([^{}]*)\}/g; let m;
-        while ((m = re.exec(css))) out.push({ sels: m[1].trim().replace(/^@[^{]*$/, '').split(',').map(s => s.trim()), body: m[2], at: m.index }); return out; };
-    const gt = (x, y, later) => (x[0] - y[0] || x[1] - y[1] || x[2] - y[2] || (later ? 1 : -1)) > 0;
-    const rs = rules(fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8'));
-    const ring = rs.find(r => r.sels.includes('#quick-settings input[type="range"]:focus-visible') && /outline:\s*1px solid/.test(r.body));
-    ok('CSS-3 (3.1.337): the slider focus ring rule is found', !!ring);
-    if (!ring) return;
-    const rsp = spec('#quick-settings input[type="range"]:focus-visible');
-    // The sliders are input.browser-default[type=range]; in dark mode body carries .mephisto-dark.
-    // A focus rule that matches them (no :not([type=range])) and removes the outline must not outrank the ring.
-    const killers = [];
-    for (const r of rs) {
-        if (r === ring || !/outline:\s*(none|0)\b/.test(r.body)) continue;
-        for (const s of r.sels) {
-            if (!/#quick-settings/.test(s) || !/:focus/.test(s) || !/\binput\b/.test(s)) continue;
-            if (/:not\(\[type=["']?range["']?\]\)/.test(s) || /type=["']?(number|text)/.test(s)) continue;
-            if (gt(spec(s), rsp, r.at > ring.at)) killers.push(s);
-        }
-    }
-    ok('CSS-3 (3.1.337): no focus rule matching the sliders removes their ring (dark mode included)', killers.length === 0, killers);
-    const dark = rs.find(r => r.sels.some(s => /^body\.mephisto-dark #quick-settings input\.browser-default.*:focus$/.test(s)));
-    ok('CSS-3 (3.1.337): number fields still get the accent border on focus in dark mode',
-       !!dark && /border-color:\s*var\(--mp-on\)/.test(dark.body), dark && dark.sels);
 })();
 // G1 harness: slices the REAL top-level functions/declarations of popup.js by name into a fresh
 // context with the real chess.js, so every check below runs the shipped code, not a retyped copy.
@@ -9515,15 +9465,6 @@ const G1 = (() => {
         ok('...a roomy clock leaves the paced search alone', vm.runInContext(`hz_search_ms(850, ${JSON.stringify(at(5))}, ${cap(300, 5)})`, c) === 850);
     } catch (e) { fails++; console.log('FAIL PACE-GUARD threw: ' + (e && e.message || e)); }
 }
-// ---- ROW-FOCUS: the panel's bottom button row shows a keyboard focus ring ----
-{
-    const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
-    // Materialize's button:focus sets outline none and the row sets box-shadow none: Tab showed nothing
-    const m = css.match(/((?:#[a-z]+:focus-visible,\s*)+#[a-z]+:focus-visible)\s*\{\s*outline: 1px solid var\(--mp-on\);\s*outline-offset: 2px;\s*\}/g) || [];
-    const ids = m.flatMap(r => (r.match(/#([a-z]+):focus-visible/g) || []).map(x => x.slice(1, -14)));
-    const row = ['config', 'recheck', 'selftest', 'setupfen', 'snapfen', 'analyze', 'copyfen', 'copypgn'];
-    ok('ROW-FOCUS: every button of the bottom row has the 1px accent focus ring', row.every(id => ids.includes(id)), ids);
-}
 // ---- BOARD-RESULT: a mated or stalemated board says so at once (Puzzle Mode searches nothing on their turn) ----
 {
     const s = panelSource();
@@ -9999,7 +9940,7 @@ const G1 = (() => {
         const after = rule('#snap_follow::after');
         ok('POPUP2-VIS-11: the reserve is drawn as a zero-height, invisible line', /content:\s*attr\(data-alt\)/.test(after) && /height:\s*0/.test(after) && /visibility:\s*hidden/.test(after), after);
         const btns = rule('#setup_fen_flip, #snap_follow');
-        ok('POPUP2-VIS-11: the two buttons drop Materialize\'s uppercase 14px', /text-transform:\s*none/.test(btns) && /font-size:\s*12px/.test(btns), btns);
+        ok('POPUP2-VIS-11: the two buttons keep to the panel\'s small text', /font-size:\s*12px/.test(btns), btns);
         ok('POPUP2-VIS-11: the following state is colour only, not a wider bold label', !/font-weight/.test(rule('#snap_follow.following')));
         ok('POPUP2-VIS-11: the FEN box keeps a usable minimum width', /min-width:\s*120px/.test(rule('#setup_fen_input')), rule('#setup_fen_input'));
     } catch (e) { fails++; console.log('FAIL POPUP2-VIS-11 threw: ' + (e && e.stack || e)); }
@@ -13037,16 +12978,11 @@ const G1 = (() => {
 }
 
 {
-    // SHOT-PANEL-13 / VIS-A11Y-6: the field selects (Engine, Variant, Bot game...) had no panel focus ring,
-    // so the light theme fell back to Materialize's #c9f3ef select:focus outline (about 1.2:1). A toggle's
-    // ring sat on its 6px status dot (a 10px square, lost on a checked row's green); it is on the row now.
+    // A toggle's ring sat on its 6px status dot (a 10px square, lost on a checked row's green); it is on the row.
     try {
         const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
         const rules = []; const re = /([^{}]+)\{([^{}]*)\}/g; let m;
         while ((m = re.exec(css))) rules.push({sels: m[1].split(',').map(s => s.trim()), body: m[2]});
-        const ring = rules.find(r => r.sels.includes('#quick-settings .qs-tab:focus-visible') && /outline:\s*1px solid var\(--mp-on\)/.test(r.body));
-        ok('SHOT-PANEL-13: every field select gets the panel focus ring, not only the inline search select',
-           !!ring && ring.sels.includes('#quick-settings select.browser-default:not(.qs-inline-select):focus-visible') && ring.sels.includes('#quick-settings select.qs-inline-select:focus-visible'), ring && ring.sels);
         const row = rules.find(r => r.sels.some(s => /^#quick-settings \.qs-row\.qs-toggle:has\(\.qs-cb:focus-visible\)$/.test(s)));
         ok('VIS-A11Y-6: a focused toggle rings its whole row', !!row && /outline:\s*2px solid var\(--mp-on\)/.test(row.body), row && row.body.trim());
         const dot = rules.filter(r => r.sels.includes('#quick-settings .qs-cb:focus-visible'));

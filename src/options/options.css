@@ -1,6 +1,5 @@
 /* The shell AND the shared settings UI: options.js DISABLES the previous page's stylesheet on every
-   route change, so anything General and Appearance share sits here. Loads after materialize, so it
-   wins on source order; the !importants are where materialize is more specific. Colours: src/theme.css. */
+   route change, so anything General and Appearance share sits here. Colours: src/theme.css. */
 
 body {
     background-color: var(--mp-bg);
@@ -300,7 +299,7 @@ label.set-tgl:hover { background: var(--mp-hair); }
     color: var(--mp-text) !important;
 }
 .set-cb:checked + label.set-tgl::before { background: var(--mp-on); }
-.set-cb:focus-visible + label.set-tgl { outline: 2px solid var(--mp-on); outline-offset: 1px; }
+.set-cb:focus-visible + label.set-tgl { outline: 2px solid var(--mp-on); outline-offset: 2px; }
 
 /* one word per state; both strings stay in the DOM so both i18n keys keep applying */
 label.set-tgl .set-on  { display: none; }
@@ -324,7 +323,7 @@ label.set-tgl .set-off { display: inline; }
     box-sizing: border-box;
 }
 .set-ctl input[type=number]:focus,
-.set-mix input[type=number]:focus { border-color: var(--mp-on) !important; outline: none; }
+.set-mix input[type=number]:focus { border-color: var(--mp-on) !important; }
 
 input.set-secret,
 input.set-path {
@@ -338,7 +337,7 @@ input.set-path {
     font: 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
     letter-spacing: .08em;
 }
-input.set-secret:focus, input.set-path:focus { outline: none; border-color: var(--mp-on); }
+input.set-secret:focus, input.set-path:focus { border-color: var(--mp-on); }
 
 /* stepper: [-] value [+], the buttons exactly as tall as the field */
 /* flex-end: in the control column the stepper grows to the free width, and packed left its [+] ended
@@ -368,10 +367,6 @@ input.set-secret:focus, input.set-path:focus { outline: none; border-color: var(
     place-items: center;
     padding: 0;
 }
-/* Materialize's global button:focus (0,1,1) beats these (0,1,0) backgrounds and painted a clicked button
-   solid teal #2ab7a9 until focus moved on (--mp-dim text on it: 1.3:1 dark). Before :hover / :active, so
-   those still win. */
-.set-step-btn:focus { background: var(--mp-bg); }
 .set-step-btn:hover { background: var(--mp-hair); color: var(--mp-text); }
 .set-step-btn:active { background: var(--mp-on-soft); border-color: var(--mp-on); }
 
@@ -560,46 +555,6 @@ html.dark input:not([type]), html.dark input[type=text], html.dark input[type=nu
 html.dark textarea.materialize-textarea, html.dark .select-wrapper input.select-dropdown {
     color: var(--mp-text);
 }
-/* an empty box must not read as filled in; both names outrank materialize's bare ::placeholder */
-input::placeholder, textarea::placeholder { color: var(--mp-mute); opacity: 1; }
-
-/* Slider: green up to the thumb. Materialize paints the ELEMENT (its ::track is transparent), so the
-   element background is painted from `--fill` (options.js); accent-color loses to its thumb rule. */
-input[type=range] {
-    -webkit-appearance: none;
-    appearance: none;
-    border: none !important;
-    height: 5px;
-    border-radius: 3px;
-    background: linear-gradient(to right,
-        var(--mp-on) 0%, var(--mp-on) var(--fill, 0%),
-        var(--mp-ctl) var(--fill, 0%), var(--mp-ctl) 100%) !important;
-}
-input[type=range]::-webkit-slider-runnable-track {
-    background: transparent !important;
-    border: none !important;
-    height: 5px !important;
-}
-input[type=range]::-moz-range-track { background: transparent !important; border: none !important; }
-input[type=range]::-webkit-slider-thumb {
-    -webkit-appearance: none;
-    appearance: none;
-    width: 14px;
-    height: 14px;
-    border-radius: 50%;
-    background: var(--mp-on);
-    border: 2px solid var(--mp-bg);
-    margin-top: -5px;
-    cursor: pointer;
-}
-input[type=range]::-moz-range-thumb {
-    width: 14px;
-    height: 14px;
-    border: 2px solid var(--mp-bg);
-    background: var(--mp-on);
-    cursor: pointer;
-}
-
 /* ONE CONTROL LOOK for the settings rows and the plain controls of Game Review and Analysis.
    !important: Materialize's bare `input[type=number] { height: 3rem }` wins otherwise. */
 .rv-input, .rv-select,
@@ -617,7 +572,6 @@ input[type=range]::-moz-range-thumb {
 .rv-select, .set-ctl select.browser-default { padding-right: 22px; }
 .rv-input:focus, .rv-select:focus,
 .set-ctl input[type=text]:focus, .set-ctl select.browser-default:focus {
-    outline: none;
     border-color: var(--mp-on);
 }
 /* the multi-line inputs hold notation, so monospace */
@@ -633,7 +587,7 @@ input[type=range]::-moz-range-thumb {
     font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
     resize: vertical;
 }
-.rv-pgn:focus, .set-ta:focus { outline: none; border-color: var(--mp-on); }
+.rv-pgn:focus, .set-ta:focus { border-color: var(--mp-on); }
 /* .set-ctl's flex:0 0 auto would size a 100%-wide textarea to nothing */
 .set-row .set-ctl:has(> .set-ta) { flex: 1 1 auto; min-width: 0; }
 
@@ -670,7 +624,7 @@ textarea.drop-ready { border-color: var(--mp-on) !important; box-shadow: 0 0 0 2
     color: var(--mp-text);
     font-size: 13px;
 }
-.set-filter input:focus { border-color: var(--mp-on) !important; outline: none; box-shadow: none !important; }
+.set-filter input:focus { border-color: var(--mp-on) !important; box-shadow: none !important; }
 .filter-hidden { display: none !important; }
 
 /* ADVANCED, one per section (SettingsPage.wireAdvanced): a quiet disclosure, not an action */
@@ -690,9 +644,7 @@ textarea.drop-ready { border-color: var(--mp-on) !important; box-shadow: 0 0 0 2
     text-align: left;
     cursor: pointer;
 }
-.set-adv-btn:focus { background: none; }   /* Materialize's button:focus teal, see .set-step-btn:focus */
 .set-adv-btn:hover { color: var(--mp-text); }
-.set-adv-btn:focus-visible { outline: 2px solid var(--mp-on); outline-offset: 2px; }
 .set-adv-btn .material-icons { font-size: 18px; transition: transform .15s; }
 .set-adv-btn[aria-expanded="true"] .material-icons { transform: rotate(90deg); }
 .set-adv-body { padding-left: 14px; border-left: 2px solid var(--mp-hair); margin-bottom: 6px; }
@@ -729,22 +681,10 @@ textarea.drop-ready { border-color: var(--mp-on) !important; box-shadow: 0 0 0 2
 .set-chip { border: 1px solid var(--mp-ctl); background: var(--mp-raised); color: var(--mp-mute);
             border-radius: 999px; padding: 3px 10px; font: 12px/1.4 -apple-system, Roboto, system-ui, sans-serif;
             cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
-.set-chip:focus { background: var(--mp-raised); }   /* Materialize's button:focus teal, see .set-step-btn:focus */
 .set-chip i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; opacity: .35; }
 .set-chip.on { color: var(--mp-text); border-color: var(--mp-on); }
 .set-chip.on i { opacity: 1; }
 
-/* keyboard focus: Materialize resets the outline and nothing put one back */
-a.menu-item:focus-visible,
-.set-btn:focus-visible,
-main button:focus-visible,
-main select:focus-visible,
-main textarea:focus-visible,
-main input:focus-visible,
-.table-of-contents a:focus-visible {
-    outline: 2px solid var(--mp-on) !important;
-    outline-offset: 2px;
-}
 #nav-mobile a:focus-visible { outline-offset: -2px; }   /* the sidebar clips a ring outside the entry */
 
 /* Local Tablebases' five controls wrap rather than squeeze the label to zero width */

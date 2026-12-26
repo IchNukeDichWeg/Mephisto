@@ -300,11 +300,9 @@ html, body {
 #config, #recheck, #selftest, #setupfen, #snapfen, #analyze, #copyfen, #copypgn {
     position: absolute;
     bottom: 5px;
+    width: 42px;
     min-width: 0;
     padding: 0;
-}
-#config, #recheck, #selftest, #setupfen, #snapfen, #analyze {
-    width: 42px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -516,9 +514,6 @@ body.mephisto-dark #quick-settings .turn-switch.black .turn-thumb {
     border: 0;
     border-radius: 50%;
     background: var(--mp-mute);
-    opacity: 1;          /* Materialize zeroes this for its lever switch */
-    position: static;
-    pointer-events: auto;
     cursor: pointer;
     transition: background .09s;
 }
@@ -528,7 +523,6 @@ body.mephisto-dark #quick-settings .turn-switch.black .turn-thumb {
     display: block;
     font-size: 13px;
     margin-bottom: 1px;
-    /* the toggle labels are real <label> elements, and Materialize paints those #9e9e9e */
     color: var(--mp-text);
 }
 
@@ -680,44 +674,14 @@ body.mephisto-dark #quick-settings .turn-switch.black .turn-thumb {
     display: block;
 }
 
-/* Slider: green fill to the thumb, flat remainder. accent-color can't do two tones, so the element
-   background is painted from `--fill` (0-100%), which init_quick_settings sets while dragging. */
+/* the slider is base.css's; above 6px the bottom margin stretches the 6px row gap it collapses into (measured) */
 #quick-settings input[type=range].browser-default {
-    -webkit-appearance: none;
-    appearance: none;
     height: 6px;
-    /* the bottom margin collapses into the 6px row gap; above 6 it stretched that gap to 8px (measured) */
     margin: 10px 0 6px;
     padding: 0;
-    border: none;
-    border-radius: 2px;
-    background: linear-gradient(to right,
-        var(--mp-on) 0%, var(--mp-on) var(--fill, 0%),
-        var(--mp-ctl) var(--fill, 0%), var(--mp-ctl) 100%);
-    cursor: pointer;
-}
-#quick-settings input[type=range].browser-default::-webkit-slider-runnable-track {
-    background: transparent;
-    border: none;
-    height: 6px;
-}
-#quick-settings input[type=range].browser-default::-webkit-slider-thumb {
-    -webkit-appearance: none;
-    appearance: none;
-    width: 14px;
-    height: 14px;
-    border-radius: 50%;
-    background: var(--mp-on);
-    border: 2px solid var(--mp-bg);
-    margin-top: -4px;
-    cursor: pointer;
-}
-#quick-settings input[type=range].browser-default::-moz-range-track {
-    background: transparent; border: none; height: 6px;
-}
-#quick-settings input[type=range].browser-default::-moz-range-thumb {
-    width: 14px; height: 14px; border-radius: 50%;
-    background: var(--mp-on); border: 2px solid var(--mp-bg); cursor: pointer;
+    border: 0;
+    border-radius: 3px;
+    background: linear-gradient(to right, var(--mp-on) var(--fill, 0%), var(--mp-ctl) var(--fill, 0%));
 }
 
 /* Second line of the move readout (tablebase verdict, confidence gap), so the move is never clipped. */
@@ -754,20 +718,13 @@ body.mephisto-dark .line1-extra .human-error { color: var(--he-dark, inherit); }
 }
 #panel-line::-webkit-scrollbar { display: none; }
 #panel-line[hidden] { display: none; }
-/* the moves are buttons for the keyboard: drawn as the plain text they were (Materialize styles a button) */
+/* the moves are buttons for the keyboard, drawn as plain text */
 #panel-line .pl-move {
-    appearance: none;
-    font: inherit;
     line-height: normal;   /* a button is a box: the row's 20px made the current-move highlight taller than the text's */
-    color: inherit;
-    background: none;
-    border: 0;
-    margin: 0;
-    cursor: pointer;
     padding: 0 3px;
     border-radius: 2px;
 }
-#panel-line .pl-move:focus-visible { outline: 1px solid var(--mp-on); outline-offset: 0; }
+#panel-line .pl-move:focus-visible { outline-offset: -2px; }   /* the strip clips a ring outside it */
 #panel-line .pl-move:hover { background: rgba(0, 0, 0, 0.08); }
 #panel-line .pl-current { background: #0b7285; color: #fff; }
 /* the green ring all but vanished on the teal current move, which is where focus sits after a jump:
@@ -795,12 +752,6 @@ body.mephisto-dark #quick-settings #qs_variant_detect {
     color: #fff;
 }
 body.mephisto-dark #quick-settings #qs_variant_detect:hover { background: #202127; }
-/* :not([type=range]) here too, or this outline:none outranks the slider focus ring below */
-body.mephisto-dark #quick-settings select.browser-default:not(.qs-inline-select):focus,
-body.mephisto-dark #quick-settings input.browser-default:not([type=range]):focus {
-    border-color: var(--mp-on); /* accent on focus */
-    outline: none;
-}
 /* dark, slim scrollbar for the settings panel (default is a bright light bar) */
 body.mephisto-dark #quick-settings .qs-panels::-webkit-scrollbar {
     width: 8px;
@@ -880,12 +831,6 @@ body.mephisto-dark #alt-lines::-webkit-scrollbar-thumb { background: #34353d; bo
     border: 1px solid var(--mp-line);
     border-radius: 4px;
 }
-#setup_fen_input:focus {
-    outline: none;
-    border-color: var(--mp-on);
-}
-input::placeholder, textarea::placeholder { color: var(--mp-mute); opacity: 1; }
-
 /* Each least-sure square is a chip: click it for the model's second choice; dimmed when there is none. */
 .mephisto-fix-chip {
     display: inline-block;
@@ -896,14 +841,8 @@ input::placeholder, textarea::placeholder { color: var(--mp-mute); opacity: 1; }
     background: var(--mp-hair);
     color: var(--mp-text);
     cursor: pointer;
-    /* a live chip is a button: keep the label's text, not Materialize's button face */
-    appearance: none;
-    font: inherit;
-    line-height: inherit;
 }
 .mephisto-fix-chip:hover { border-color: var(--mp-on); }
-button.mephisto-fix-chip:focus { background: var(--mp-hair); }   /* over Materialize's teal button:focus */
-button.mephisto-fix-chip:focus-visible { outline: 1px solid var(--mp-on); outline-offset: 1px; }
 .mephisto-fix-chip-dead { cursor: default; opacity: 0.65; }
 .mephisto-fix-chip-dead:hover { border-color: var(--mp-line); }
 
@@ -913,10 +852,9 @@ button.mephisto-fix-chip:focus-visible { outline: 1px solid var(--mp-on); outlin
     height: 26px;        /* the FEN box's height, on its line */
     line-height: 26px;
     padding: 0 8px;
-    color: var(--mp-dim);   /* the id beats Materialize's .btn-flat #343434 (1.5:1 on the dark panel) */
-    /* Materialize's uppercase 14px left the FEN box ~30px in German and pushed Follow off the line in Russian */
+    border-radius: 3px;
+    color: var(--mp-dim);
     font-size: 12px;
-    text-transform: none;
 }
 /* The button is as wide as the wider of its two labels (data-alt holds the other one), so pressing
    Follow / Stop neither moves the FEN box nor wraps the row in one state only (French did). */
@@ -1068,31 +1006,22 @@ body.mephisto-dark #quick-settings #qs_bot_draw:hover,
 body.mephisto-dark #quick-settings .qs-oneline > button:hover { background: #363740; }
 body.mephisto-dark #game-detection.unsupported { color: #ff7a70; }
 
-/* Button row: flat and outlined, not Materialize's teal .btn, so it never outshouts the move. */
+/* Button row: flat and outlined, so it never outshouts the move. */
 #config, #recheck, #selftest, #setupfen, #snapfen, #analyze, #copyfen, #copypgn {
-    background: var(--mp-bg) !important;
-    color: var(--mp-dim) !important;
-    border: 1px solid var(--mp-line);
+    background: var(--mp-bg);
+    color: var(--mp-dim);
+    border: 1px solid var(--mp-ctl);
     border-radius: 3px;
-    box-shadow: none !important;
     height: 28px;        /* ONE height (and baseline) for the whole row */
     line-height: 26px;
     transition: background .09s, color .09s;
 }
 #config:hover, #recheck:hover, #selftest:hover, #setupfen:hover, #snapfen:hover,
 #analyze:hover, #copyfen:hover, #copypgn:hover {
-    background: var(--mp-hair) !important;
-    color: var(--mp-text) !important;
+    background: var(--mp-hair);
+    color: var(--mp-text);
 }
-/* keyboard focus ring, as the quick settings': Materialize's button:focus sets outline none and the
-   row's box-shadow none removes its focus shadow, so Tab across this row showed nothing */
-#config:focus-visible, #recheck:focus-visible, #selftest:focus-visible, #setupfen:focus-visible,
-#snapfen:focus-visible, #analyze:focus-visible, #copyfen:focus-visible, #copypgn:focus-visible {
-    outline: 1px solid var(--mp-on);
-    outline-offset: 2px;
-}
-/* Sized by id on purpose: Materialize's later `.btn i {font-size: 1.3rem}` would size the glyphs
-   against the host page's root font-size. */
+/* the glyphs sit on the button's text size, not the page's */
 #copyfen .mp-label, #copypgn .mp-label {
     font-size: 11px;
     line-height: 26px;
@@ -1254,18 +1183,6 @@ body.mephisto-dark #game-detection.unsupported { color: #ff7a70; }
     font-family: -apple-system, 'Roboto', system-ui, sans-serif !important;
 }
 
-/* keyboard focus ring. The field selects are listed too: in the light theme the only other rule left
-   for them was Materialize's #c9f3ef select:focus outline, about 1.2:1 on the white field (dark mode
-   swaps it for its accent border, which outranks this). */
-#quick-settings .qs-tab:focus-visible,
-#quick-settings select.browser-default:not(.qs-inline-select):focus-visible,
-#quick-settings select.qs-inline-select:focus-visible,
-#quick-settings input[type="range"]:focus-visible,
-#quick-settings input[type="number"]:focus-visible,
-#quick-settings button:focus-visible {
-    outline: 1px solid var(--mp-on);
-    outline-offset: 2px;
-}
 /* The tabs span the column edge to edge and #quick-settings clips overflow, so a ring 2px outside
    lost Play's left side and Engine's right side; drawn inside the tab it shows all four. */
 #quick-settings .qs-tab:focus-visible { outline-offset: -2px; }
