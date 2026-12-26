@@ -592,10 +592,10 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
 // ---- PAGE-10: board overlays follow the board with the engine idle ----
 {
     const src = contentSource();
-    const body = ['overlayPlaced', 'overlayFollowTimer', 'boardPlace', 'overlayFollow'].map(n => declSrc(src, n)).join('\n') + '\n';
+    const body = ['overlayPlaced', 'overlayFollowTimer', 'boardPlace', 'followPlace', 'overlayFollow'].map(n => declSrc(src, n)).join('\n') + '\n';
     let rect = {left: 10, top: 10, width: 400, height: 400}, tick = null, cleared = 0;
     const log = [];
-    const c = {window: {scrollX: 0, scrollY: 0}, Math, clickableBoardBounds: () => rect, getOrientation: () => 'white',
+    const c = {window: {scrollX: 0, scrollY: 0}, Math, clickableBoardBounds: () => rect, getOrientation: () => 'white', is4PC: () => false,
         setInterval: (f) => { tick = f; return 1; }, clearInterval: () => { cleared++; tick = null; },
         drawHintArrows: (a, r) => log.push('hint:' + a), drawEvalBar: () => log.push('bar'), drawMoveClass: () => log.push('class'),
         hideUnderSitePopovers: () => {}};
@@ -607,6 +607,8 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     ok('a moved board redraws what is on it', log.join() === 'hint:A,bar', log);
     tick();
     ok('...once', log.length === 2, log);
+    c.window.scrollY = 200; rect = {...rect, top: rect.top - 200}; tick();
+    ok('a scroll places them again: the rows under the board that the graph avoids came into the window', log.length === 4, log);
     c.follow('hint', null); c.follow('bar', null);
     ok('with nothing drawn, the timer stops', cleared === 1 && tick === null, cleared);
     ok('the badge key carries the place, and closing the panel forgets all three',
@@ -673,11 +675,13 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
 {
     const s = contentSource();
     const fnText = declSrc(s, 'boardPlace') + '\n';
-    const c = vm.createContext({window: {scrollX: 0, scrollY: 0}, Math, getOrientation: () => 'white',
+    let label = null;
+    const c = vm.createContext({window: {scrollX: 0, scrollY: 0}, Math, getOrientation: () => 'white', is4PC: () => !!label, document: {querySelector: () => label},
         clickableBoardBounds: () => ({left: 10, top: 20, width: 400, height: 400}), getBoard: () => undefined});
     vm.runInContext(fnText, c);
     ok('boardPlace measures through clickableBoardBounds (ChessBase has no board element)', vm.runInContext('boardPlace()', c) === '10,20,400,400white', vm.runInContext('boardPlace()', c));
-    ok('the hint key measures the same way', /const r = region \? null : clickableBoardBounds\(\);/.test(s));
+    const turned = (v, x, y) => { label = {textContent: v, getAttribute: (k) => ({x, y})[k]}; return vm.runInContext('boardPlace()', c); };
+    ok('a 4PC board that is turned is another place', new Set([turned('14', '0.1', '0.3'), turned('a', '0.1', '0.3'), turned('14', '13.1', '0.3')]).size === 3);
 }
 // ---- audit 3.1.328 SCRAPE-2: a chess.com game with Autoplay on is scraped to the latest move ----
 {
@@ -3963,7 +3967,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
         ${declSrc(s, 'DROP_RE')}
         ${declSrc(s, 'HINT_LABEL_Y')} var hintLabelRows = {}, userArrowItems = [];
         let lastHintKey = null, fourPCHintLogKey = null; const HINT_OVERLAY_ID = 'h';
-        function is4PC() { return false; } function clickableBoardBounds() { return null; } function getOrientation() { return 'white'; }
+        function is4PC() { return false; } function boardPlace() { return 'P'; }
         function overlayEl() { return null; } function clearHintArrow() {} function bgLogAlways() {} function arrowAlpha() { return 0.6; }
         function boardGeometry() { return {bounds: {left: 0, top: 0, width: 400, height: 400}, square: 50,
             squareCenter: (q) => [(q.charCodeAt(0) - 97) * 50 + 25, (8 - Number(q[1])) * 50 + 25]}; }
@@ -4427,6 +4431,25 @@ const stretched = (box, content, more = {}) => ({...more, box, get scrollHeight(
     eq('a width cut to the room comes back with it, in one step', [widths, box.style.transform], [[681, 566, 681, 418, 681, 681, 681], `scale(${681 / 568})`]);
     ok('CONTENT1-RARE-1: a window resize refits the size before the spot',
        /window\.addEventListener\('resize', \(\) => \{ resizePanelBox\(\); applyPanelStyle\(\); \}, \{signal\}\);/.test(cs));
+}
+
+// ---- the arrow layers are drawn again when something they show has changed, and only then ----
+{
+    let draws = 0;
+    const c = vm.createContext({window: {scrollX: 0, scrollY: 0}, is4PC: () => false, UCI_RE: /./, DROP_RE: /@/, config: {arrow_opacity: 75}, getOrientation: () => 'white',
+        rect: {left: 100, top: 50, width: 800, height: 800}, clickableBoardBounds: () => c.rect, overlayEl: () => (draws ? {remove() {}} : null),
+        boardGeometry: () => ({bounds: c.rect, square: 100, squareCenter: () => [50, 50]}), boardSvg: () => { draws++; return {}; }, getOverlayRoot: () => ({appendChild() {}})});
+    vm.runInContext(['SQ4', 'HINT_OVERLAY_ID', 'lastHintKey', 'HINT_LABEL_Y', 'hintLabelRows', 'clearHintArrow', 'arrowAlpha', 'hintBadgeInk', 'hintArrowItems', 'stackHintMarks', 'hintItemSvg',
+        'USER_ARROW_OVERLAY_ID', 'userArrowTimer', 'boardPlace', 'drawHintArrows', 'drawUserArrows'].map(n => declSrc(contentSource(), n)).join('\n'), c);
+    const hint = (region) => { const was = draws; c.drawHintArrows([{move: 'e2e4', color: '#0a5bd3'}], region); return draws - was; };
+    const user = () => { const was = draws; c.drawUserArrows([{move: 'e2e4', label: '+1'}]); return draws - was; };
+    const got = [hint(), hint()];
+    c.config.arrow_opacity = 20; got.push(hint());
+    // a board that is fixed in the window: its rectangle stays, its place in the document does not
+    c.window.scrollY = 300; got.push(hint(), hint());
+    const at = {x: 1, y: 2, w: 3, h: 4}; got.push(hint(at)); c.window.scrollY = 500; got.push(hint(at));
+    eq('Help Mode: the opacity and a scroll under a fixed board redraw the arrows, a board read off the screen has its own place', got, [1, 0, 1, 1, 0, 1, 0]);
+    eq('Evals on Your Arrows: the same', [user(), user(), (c.window.scrollY = 700, user()), user()], [1, 0, 1, 0]);
 }
 
 // ---- audit 3.1.343 VIS-OVERLAYS-10: the board layers step aside for a site popover over the board ----
@@ -5224,7 +5247,7 @@ function panelDragRig(opts = {}) {
     const drawn = [];
     const c = vm.createContext({JSON, Math, Set, RegExp, String, UCI_RE: /^[a-h][1-8][a-h][1-8][qrbnk]?$/,
         HINT_OVERLAY_ID: 'hint', lastHintKey: null, fourPCHintLogKey: null,
-        is4PC: () => false, clickableBoardBounds: () => null, getOrientation: () => 'white', overlayEl: () => null,
+        is4PC: () => false, boardPlace: () => 'P', arrowAlpha: () => '0.75', overlayEl: () => null,
         clearHintArrow() {}, bgLogAlways() {}, arrowAlpha: () => 0.8,
         boardGeometry: () => ({bounds: {left: 0, top: 0, width: 800, height: 800}, square: 100,
             squareCenter: (sq) => [(sq.charCodeAt(0) - 97 + 0.5) * 100, (8 - +sq[1] + 0.5) * 100]}),
@@ -5250,7 +5273,7 @@ function panelDragRig(opts = {}) {
     const drawn = [];
     const c = vm.createContext({JSON, Math, Set, RegExp, String, UCI_RE: /^[a-h][1-8][a-h][1-8][qrbnk]?$/,
         HINT_OVERLAY_ID: 'hint', lastHintKey: null, fourPCHintLogKey: null,
-        is4PC: () => false, clickableBoardBounds: () => null, getOrientation: () => 'white', overlayEl: () => null,
+        is4PC: () => false, boardPlace: () => 'P', arrowAlpha: () => '0.75', overlayEl: () => null,
         clearHintArrow() {}, bgLogAlways() {}, arrowAlpha: () => 0.8,
         boardGeometry: () => ({bounds: {left: 0, top: 0, width: 800, height: 800}, square: 100,
             squareCenter: (sq) => [(sq.charCodeAt(0) - 97 + 0.5) * 100, (8 - +sq[1] + 0.5) * 100]}),
@@ -5283,7 +5306,7 @@ function panelDragRig(opts = {}) {
     const drawn = {};
     const c = vm.createContext({JSON, Math, Set, RegExp, String, Array, UCI_RE: /^[a-h][1-8][a-h][1-8][qrbnk]?$/,
         HINT_OVERLAY_ID: 'hint', USER_ARROW_OVERLAY_ID: 'user', lastHintKey: null, fourPCHintLogKey: null, userArrowDrawKey: null,
-        is4PC: () => false, clickableBoardBounds: () => null, getOrientation: () => 'white', overlayEl: () => null,
+        is4PC: () => false, boardPlace: () => 'P', arrowAlpha: () => '0.75', overlayEl: () => null,
         clearHintArrow() {}, bgLogAlways() {}, arrowAlpha: () => 0.8,
         boardGeometry: () => ({bounds: {left: 0, top: 0, width: 800, height: 800}, square: 100,
             squareCenter: (sq) => [(sq.charCodeAt(0) - 97 + 0.5) * 100, (8 - +sq[1] + 0.5) * 100]}),

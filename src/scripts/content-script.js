@@ -1770,13 +1770,8 @@ function drawHintArrows(arrows, region) {
     // draws it; filtered out with the moves, the best line of a drop showed nothing on the site's board
     const isDrop = m => !fourpc && DROP_RE.test(m);
     arrows = (arrows || []).filter(a => a && (moveRe.test(a.move ?? '') || isDrop(a.move ?? '')));
-    // redrawn on every engine update: skip while the arrows AND the board's place are unchanged
-    let where = null;
-    try {
-        const r = region ? null : clickableBoardBounds();
-        if (r) where = [Math.round(r.left), Math.round(r.top), Math.round(r.width), getOrientation()];
-    } catch (e) { /* no board to measure: the arrows alone decide */ }
-    const key = JSON.stringify([arrows, region || null, where]);
+    // redrawn on every engine update: skip while nothing the drawing depends on has changed
+    const key = JSON.stringify([arrows, region || boardPlace(), arrowAlpha()]);
     if (key === lastHintKey && overlayEl(HINT_OVERLAY_ID)) return;
     clearHintArrow();
     if (!arrows.length) return;
@@ -1868,12 +1863,12 @@ function syncUserArrowWatch() {
 
 function drawUserArrows(items) {
     userArrowItems = Array.isArray(items) ? items : [];
-    const geo = userArrowItems.length ? boardGeometry(false, null) : null;
-    const key = geo ? JSON.stringify([userArrowItems, Math.round(geo.bounds.left), Math.round(geo.bounds.top),
-                                      Math.round(geo.bounds.width), getOrientation(), hintLabelRows]) : '';
+    const place = userArrowItems.length ? boardPlace() : null;
+    const key = place ? JSON.stringify([userArrowItems, place, hintLabelRows]) : '';
     if (key === userArrowDrawKey && (key === '' || overlayEl(USER_ARROW_OVERLAY_ID))) return;
     userArrowDrawKey = key;
     overlayEl(USER_ARROW_OVERLAY_ID)?.remove();
+    const geo = place ? boardGeometry(false, null) : null;
     if (!geo) return;
     const {bounds, square, squareCenter} = geo;
     const esc = (t) => String(t).replace(/[<>&"]/g, '');
@@ -2022,13 +2017,23 @@ function flushOverlayDraws() {
 // moved has not resized); runs only while something is drawn.
 const overlayPlaced = {hint: null, bar: null, moveClass: null};
 let overlayFollowTimer = null, overlayFollowPlace = null;
-// clickableBoardBounds, not getBoard: ChessBase has no board element
+// The board's place in the document and the way it is turned, one string: what every layer on it depends on.
+// clickableBoardBounds, not getBoard: ChessBase has no board element. A 4PC board turns four ways, which its
+// first coordinate label tells (getOrientation answers 'white' there).
 function boardPlace() {
     try {
         const r = clickableBoardBounds();
         if (!r) return null;
-        return [r.left + window.scrollX, r.top + window.scrollY, r.width, r.height].map(Math.round).join() + getOrientation();
+        const label = is4PC() ? document.querySelector('svg[class*="Coordinates"] text') : null;
+        return [r.left + window.scrollX, r.top + window.scrollY, r.width, r.height].map(Math.round).join()
+            + (label ? [label.textContent, label.getAttribute('x'), label.getAttribute('y')].join() : getOrientation());
     } catch (e) { return null; }
+}
+// The scroll position counts for the follow timer: the graph and the strip avoid the site's own rows under the
+// board, and only those in the window can be seen (underBoardTop).
+function followPlace() {
+    const place = boardPlace();
+    return place && `${place} ${window.scrollX},${window.scrollY}`;
 }
 function overlayFollow(kind, payload) {
     overlayPlaced[kind] = payload;
@@ -2039,10 +2044,10 @@ function overlayFollow(kind, payload) {
         return;
     }
     if (overlayFollowTimer) return;
-    overlayFollowPlace = boardPlace();
+    overlayFollowPlace = followPlace();
     overlayFollowTimer = setInterval(() => {
         hideUnderSitePopovers();
-        const place = boardPlace();
+        const place = followPlace();
         if (!place || place === overlayFollowPlace) return;
         overlayFollowPlace = place;
         const {hint, bar, moveClass} = overlayPlaced;

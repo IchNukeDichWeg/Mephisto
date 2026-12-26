@@ -1785,8 +1785,6 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('a hotkey that already belongs to another action or macro is refused',
        /if \(owner && owner !== capturing\) \{\s*say\(/.test(g)); }
 { const psrc = panelSource(); const csrc = contentSource();
-    ok('Help Mode arrows are redrawn when the board moves, resizes or flips', /const key = JSON\.stringify\(\[arrows, region \|\| null, where\]\);/.test(csrc) && /where = \[Math\.round\(r\.left\), Math\.round\(r\.top\), Math\.round\(r\.width\), getOrientation\(\)\];/.test(csrc)); }
-{ const psrc = panelSource(); const csrc = contentSource();
     const ocss = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8'), pcss = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
     ok('keyboard focus is drawn on the options pages and the panel controls that had none',
        /main input:focus-visible,[\s\S]{0,200}outline: 2px solid var\(--mp-on\) !important;/.test(ocss) && /#quick-settings \.qs-tab:focus-visible,/.test(pcss)); }
