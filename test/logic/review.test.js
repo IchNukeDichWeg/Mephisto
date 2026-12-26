@@ -1,6 +1,6 @@
 // Logic checks: Game Review and classify-core.js.
 // Run alone with: node test/logic/review.test.js
-const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, declsOf, clickWiring, panelSource, reviewSource, analysisSource, source} = require('./harness');
+const {fs, vm, ROOT, ok, theme, contrast, chessWorld, eq, declSrc, declsOf, clickWiring, panelSource, reviewSource, analysisSource, source} = require('./harness');
 // ee-host.js with the store helper its page loads first
 const EE_HOST = source('src/scripts/idb-kv.js') + source('src/options/pages/review/ee-host.js');
 // onRun's slices: keeping the game is review-store.test.js's business
@@ -4335,13 +4335,6 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     // since SHOT-REVIEW (lane 6) the axis goes through fmtThink, m:ss min, so it agrees with "Longest think"
     ok('VIS-FORMATS-12: the think-time axis writes minutes as "min", not "m"', /fmtThink\(top\)/.test(svg) && / min`/.test(declSrc(rj, 'fmtThink')) && !/\+ 'm'/.test(svg));
 })();
-// ---- COLOR-SCHEME (export): options.css states light on :root, so the exported file's dark block states dark ----
-{
-    const rv = reviewSource();
-    const css = vm.runInNewContext(declSrc(rv, 'EXPORT_RESET') + '\nEXPORT_RESET');
-    const i = css.indexOf('@media (prefers-color-scheme: dark)'), root = i < 0 ? '' : css.slice(css.indexOf(':root {', i), css.indexOf('}', css.indexOf(':root {', i)));
-    ok('COLOR-SCHEME: an exported report opened in a dark system paints its scrollbars and controls dark', /color-scheme: dark;/.test(root), root);
-}
 // ---- audit 3.1.343 OFFSCREEN-RARE-3: a WASM engine that crashes after its start fails fast, not after its silence timeout ----
 // the host forwards an abort / out-of-memory as {kind:'error'} and keeps the dead instance; no waiter read that
 // frame, so Review sat out 180 s and then blamed silence, and the Analysis column froze on its last depth
@@ -4795,20 +4788,15 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
 // ---- audit 3.1.343 SHOT-REVIEW-10: the player-colour dots and the title badge read in both themes ----
 {
     const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
-    const opt = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8');
     const rsrc = reviewSource();
-    const lum = (h) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255)
-        .map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
-    const ratio = (a, b) => { const x = lum(a), y = lum(b); return +((Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)).toFixed(2); };
     const rule = (src, sel) => { const i = src.indexOf('\n' + sel + ' {'); return i < 0 ? '' : src.slice(i, src.indexOf('}', i)); };
     const colour = (src, sel) => (/(?:^|[;{\s])color:\s*(#[0-9a-f]{6})/.exec(rule(src, sel)) || [])[1] || '#ffffff';
-    const theme = (block, name) => (new RegExp(`--${name}:\\s*(#[0-9a-f]{6})`).exec(block) || [])[1];
-    const lightRoot = rule(opt, ':root'), darkRoot = rule(opt, 'html.dark');
+    const {light, dark} = theme();
     const tL = colour(css, '.rv-player .rv-p-title'), tD = colour(css, 'html.dark .rv-player .rv-p-title');
     ok('SHOT-REVIEW-10: the title badge is 4.5:1 or more on the light page and the dark one',
-       ratio(tL, theme(lightRoot, 'mp-bg')) >= 4.5 && ratio(tD, theme(darkRoot, 'mp-bg')) >= 4.5, [tL, tD]);
+       contrast(tL, light.bg) >= 4.5 && contrast(tD, dark.bg) >= 4.5, [tL, tD]);
     const ring = (/border:\s*1px solid var\(--([\w-]+)\)/.exec(rule(css, '.rv-player .rv-p-dot')) || [])[1];
-    const rings = [ratio(theme(lightRoot, ring) || '#ffffff', theme(lightRoot, 'mp-bg')), ratio(theme(darkRoot, ring) || '#16171b', theme(darkRoot, 'mp-bg'))];
+    const rings = [light, dark].map(t => contrast(t[ring.replace('mp-', '')], t.bg));
     ok('SHOT-REVIEW-10: ...the dots\' ring is 3:1 or more on both pages (the white and black fills are not)', rings.every(r => r >= 3), [ring, rings]);
     ok('SHOT-REVIEW-10: ...and the exported dark block keeps the gold', /\.rv-player \.rv-p-title \{ color: #c9a227; \}/.test(declSrc(rsrc, 'EXPORT_RESET'))); }
 // ---- audit 3.1.343 SHOT-REVIEW-16: the board nav row wraps instead of squeezing its labels ----
@@ -5809,18 +5797,11 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
         ok('REVIEW2-VIS-3: ...and under German the missing-engine note reads German', /^Kein Kommentar: die Erklär-Engine ist nicht heruntergeladen/.test(said), said);
     } catch (e) { fails++; console.log('FAIL REVIEW2-VIS-3 follow-up threw: ' + (e && e.stack || e)); }
 }
-// ---- audit 3.1.343 SHOT-REVIEW-14: the exported report's dark palette and its graph/clock scale ----
+// ---- audit 3.1.343 SHOT-REVIEW-14: the exported report's graph/clock scale ----
 {
     const rj = reviewSource();
-    const oc = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8');
     try {
-        const tokens = (css) => Object.fromEntries([...css.matchAll(/(--mp-[\w-]+):\s*(#[0-9a-f]{3,8})/gi)].map(m => [m[1], m[2].toLowerCase()]));
-        const page = tokens(/html\.dark\s*\{([^}]*)\}/.exec(oc)[1]);
         const reset = vm.runInContext(declSrc(rj, 'EXPORT_RESET') + '; EXPORT_RESET', vm.createContext({}));
-        const file = tokens(/prefers-color-scheme:\s*dark\)\s*\{\s*:root\s*\{([^}]*)\}/.exec(reset)[1]);
-        const off = Object.keys(page).filter(k => file[k] !== page[k]).map(k => `${k} ${file[k]} vs ${page[k]}`);
-        ok('SHOT-REVIEW-14: every dark token of the exported file matches options.css html.dark (--mp-mute was the 3.6:1 #6b7079)',
-           Object.keys(page).length >= 10 && !off.length, off);
         // the file's graph and clock: redrawn on a fixed canvas and laid out at the column's width with
         // the viewBox's height, so they scale evenly; the page's own pixel box under preserveAspectRatio="none" stretched them
         const ex = declSrc(rj, 'exportDocument');

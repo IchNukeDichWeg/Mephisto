@@ -173,4 +173,22 @@ function fakeChrome({storage = {}, session = {}, onMessage = () => undefined} = 
     };
 }
 
-module.exports = {fs, vm, ROOT, ok, eq, skip, suiteSource, chessWorld, fakeChrome, CHILD_LIMIT_MS, ...sources};
+// The colours of src/theme.css by theme and short name ({light: {bg, text ...}, dark: ...}), the contrast of two of
+// them, and the panel's own stylesheets as the worker rewrites them for a page's shadow root.
+function theme() {
+    const css = fs.readFileSync(ROOT + '/src/theme.css', 'utf8');
+    const read = (at) => Object.fromEntries([...css.slice(at, css.indexOf('}', at)).matchAll(/--mp-([\w-]+):\s*(#[0-9a-f]{6})/g)].map(m => [m[1], m[2]]));
+    return {light: read(css.indexOf(':root, :host {')), dark: read(css.indexOf('html.dark, '))};
+}
+function contrast(a, b) {
+    const lum = (h) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255)
+        .map(c => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((s, c, i) => s + c * [0.2126, 0.7152, 0.0722][i], 0);
+    const [x, y] = [lum(a), lum(b)];
+    return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+function themedPanelCss() {
+    const bg = sources.workerSource(), css = ['theme.css', 'popup/popup.css'].map(f => fs.readFileSync(ROOT + '/src/' + f, 'utf8')).join('\n');
+    return new Function('css', bg.slice(bg.indexOf('css = css.replace(/\\bbody\\.mephisto-/g'), bg.indexOf('css = await inlineCssUrls')) + '; return css;')(css);
+}
+
+module.exports = {fs, vm, ROOT, ok, theme, contrast, themedPanelCss, eq, skip, suiteSource, chessWorld, fakeChrome, CHILD_LIMIT_MS, ...sources};

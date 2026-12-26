@@ -13,38 +13,8 @@ html.toolbar-popup #copyfen .mp-label, html.toolbar-popup #copypgn .mp-label,
 html.toolbar-popup #quick-settings .qs-note { font-size: 13px; }
 html.toolbar-popup #quick-settings .qs-toggle .qs-hk { font-size: 13px !important; }
 
-/* Panel palette: monochrome except green, "on / acting for you". :host as well as :root, because
-   the in-page panel lives in a shadow root where :root matches nothing. */
-:root, :host {
-    --mp-bg:      #ffffff;
-    --mp-hair:    #f0f1f2;
-    --mp-line:    #cfd2d5;
-    --mp-text:    #14171a;
-    --mp-dim:     #4a5058;
-    --mp-mute:    #676d75;   /* 5.2:1 on white; #8b9198 was 3.2:1, under the 4.5:1 text needs */
-    --mp-on:      #2f7d41;
-    --mp-on-soft: #e4f2e7;
-    --mp-track:   #ccd0d5; /* slider remainder -- must read against --mp-bg on its own */
-    /* stated, not inherited: in the page the panel would take the SITE's scheme, and the UA parts
-       (scrollbars, select lists, spin buttons) must follow the panel theme instead */
-    color-scheme: light;
-}
-/* the toolbar popup's own scrollbar is the root's: the theme class sits on body, so ask through :has */
-:root:has(> body.mephisto-dark),
 body.mephisto-dark {
-    color-scheme: dark;
-}
-body.mephisto-dark {
-    --mp-bg:      #16171b;
-    --mp-hair:    #232629;
-    --mp-line:    #34353d;
-    --mp-text:    #e8eaec;
-    --mp-dim:     #b7bbc0;
-    --mp-mute:    #8a909a;   /* 5.5:1 on the dark panel; #6b7079 was 3.6:1 */
-    --mp-on:      #3f9d54;
-    --mp-on-soft: #16311e;
-    --mp-track:   #464a54; /* --mp-line (#34353d) was a near-invisible shade on #16171b */
-    background-color: #16171b;
+    background-color: var(--mp-bg);
     color: #fff; /* stark: pure white in dark mode (user: "no grey") */
 }
 
@@ -53,7 +23,7 @@ html, body {
     height: 646px; /* fits the taller left column: board + score/WDL + alt-lines, the button row
                       below it (the status line lives in the title bar) */
     overflow: hidden;
-    background-color: rgb(240, 240, 240);
+    background-color: var(--mp-bg);
     color: #000; /* stark: pure black in light mode (user: "no grey") */
     font: 20px 'Roboto', sans-serif;
     line-height: 35px;
@@ -268,7 +238,7 @@ html, body {
     font-weight: 600;
     letter-spacing: .04em;
     text-transform: uppercase;
-    color: #6b6f76;
+    color: var(--mp-mute);
     overflow: hidden;
     text-overflow: ellipsis;
 }
@@ -306,7 +276,7 @@ html, body {
     font-weight: 600;
     letter-spacing: .04em;
     text-transform: uppercase;
-    color: var(--mp-mute);   /* 4.6:1 on the #f0f0f0 panel; #6b6f76 was 4.4:1 */
+    color: var(--mp-mute);
 }
 
 /* One line that ends in "…" (show_detection puts the whole text in the title): a native Self-test result
@@ -356,13 +326,8 @@ html, body {
     right: 0;
     width: 190px;
     box-sizing: border-box;
-    background: #e7e7e7;
-    /* the page's #676d75 is 5.2:1 on white but 4.22:1 on this grey (tabs, More, the engine id) */
-    --mp-mute: #5d636b;   /* 4.9:1 here */
-    /* the off-toggle outline: --mp-line (#cfd2d5) is 1.23:1 on this grey, so the off buttons barely
-       read as buttons; this is 3.18:1, over the 3:1 a control boundary needs */
-    --qs-toggle-line: #7b8187;
-    border-left: 1px solid #d0d0d0;
+    background: var(--mp-raised);
+    border-left: 1px solid var(--mp-line);
     font: 13px 'Roboto', sans-serif;
     line-height: normal;
     text-align: left;
@@ -527,7 +492,7 @@ body.mephisto-dark #quick-settings .turn-switch.black .turn-thumb {
     height: 28px;
     margin-bottom: 4px;
     padding: 0 9px;
-    border: 1px solid var(--qs-toggle-line);
+    border: 1px solid var(--mp-ctl);
     border-radius: 4px;
     background: var(--mp-bg);
     cursor: pointer;
@@ -641,7 +606,7 @@ body.mephisto-dark #quick-settings .turn-switch.black .turn-thumb {
     line-height: 1;
     background: #fff;
     color: #000;
-    border: 1px solid #ccc;
+    border: 1px solid var(--mp-ctl);
     border-radius: 3px;
     cursor: pointer;
 }
@@ -687,7 +652,7 @@ body.mephisto-dark #quick-settings .turn-switch.black .turn-thumb {
     line-height: 1;
     background: #fff;
     color: #000;
-    border: 1px solid #cfcfcf;
+    border: 1px solid var(--mp-ctl);
     border-radius: 4px;
     cursor: pointer;
 }
@@ -707,7 +672,7 @@ body.mephisto-dark #quick-settings .turn-switch.black .turn-thumb {
     font-size: 13px;
     background: #fff;
     color: #000;
-    border: 1px solid #ccc;
+    border: 1px solid var(--mp-ctl);
     border-radius: 3px;
     padding: 0 4px;
     margin: 0;
@@ -728,7 +693,7 @@ body.mephisto-dark #quick-settings .turn-switch.black .turn-thumb {
     border-radius: 2px;
     background: linear-gradient(to right,
         var(--mp-on) 0%, var(--mp-on) var(--fill, 0%),
-        var(--mp-track) var(--fill, 0%), var(--mp-track) 100%);
+        var(--mp-ctl) var(--fill, 0%), var(--mp-ctl) 100%);
     cursor: pointer;
 }
 #quick-settings input[type=range].browser-default::-webkit-slider-runnable-track {
@@ -817,17 +782,9 @@ body.mephisto-dark #panel-line .pl-current { background: #4dd0e1; color: #10201f
 body.mephisto-dark #snap_follow.following { color: #4dd0e1; }
 
 /* Dark mode (Appearance settings -> class `mephisto-dark` on body) */
-body.mephisto-dark #alt-lines .alt-head { color: #9aa0a6; }
-body.mephisto-dark #book-lines .bk-head { color: #9aa0a6; }
 body.mephisto-dark #alt-lines .alt-eval { color: #fff; }
 body.mephisto-dark #game-detection {
     color: #fff;
-}
-body.mephisto-dark #quick-settings {
-    background: #202127;
-    --mp-mute: #8a909a;   /* the dark value again: the light override above sits on this element */
-    --qs-toggle-line: #6e727b;   /* 3.33:1 on #202127; --mp-line (#34353d) is 1.32:1 */
-    border-left-color: #2e2f36;
 }
 /* :not([type=range]) and :not(.qs-inline-select): both are painted on the element (a gradient track,
    a drawn caret), and this more specific background would wipe them. */
@@ -836,7 +793,6 @@ body.mephisto-dark #quick-settings input.browser-default:not([type=range]),
 body.mephisto-dark #quick-settings #qs_variant_detect {
     background: #16171b;
     color: #fff;
-    border-color: #34353d;
 }
 body.mephisto-dark #quick-settings #qs_variant_detect:hover { background: #202127; }
 /* :not([type=range]) here too, or this outline:none outranks the slider focus ring below */
@@ -928,8 +884,6 @@ body.mephisto-dark #alt-lines::-webkit-scrollbar-thumb { background: #34353d; bo
     outline: none;
     border-color: var(--mp-on);
 }
-/* materialize's ::placeholder #d1d1d1 is 1.5:1 on white and nearly the typed-text colour in dark mode, so
-   "Paste a FEN" read as a typed value; materialize loads after this file, so the selector must outrank it */
 input::placeholder, textarea::placeholder { color: var(--mp-mute); opacity: 1; }
 
 /* Each least-sure square is a chip: click it for the model's second choice; dimmed when there is none. */
@@ -1002,7 +956,6 @@ body.mephisto-compact {
 /* The toolbar popup window is sized from html, which kept its 646px, so a compact popup stayed full
    height with a light html band under the 280px body (dark theme paints only body). */
 html.toolbar-popup:has(> body.mephisto-compact) { height: 280px; }
-html.toolbar-popup:has(> body.mephisto-dark) { background-color: #16171b; }
 body.mephisto-compact #board,
 body.mephisto-compact #eval-bar,
 body.mephisto-compact #wdl,
@@ -1109,7 +1062,7 @@ body.mephisto-dark #notice-close:hover, body.mephisto-dark #notice-close:focus-v
 body.mephisto-dark #idle-reason { color: #e8c76a; background: rgba(232, 199, 106, 0.12); }
 body.mephisto-dark #quick-settings #qs_bot_play,
 body.mephisto-dark #quick-settings #qs_bot_draw,
-body.mephisto-dark #quick-settings .qs-oneline > button { background: #2a2b31; color: #e6e6e6; border-color: #43444d; }
+body.mephisto-dark #quick-settings .qs-oneline > button { background: #2a2b31; color: #e6e6e6; }
 body.mephisto-dark #quick-settings #qs_bot_play:hover,
 body.mephisto-dark #quick-settings #qs_bot_draw:hover,
 body.mephisto-dark #quick-settings .qs-oneline > button:hover { background: #363740; }

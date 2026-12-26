@@ -1,0 +1,49 @@
+/* THE COLOURS AND TEXT SIZES of the options pages, the panel, the popup and the exported files. One list:
+   three copies had drifted apart. :host as well as :root, because the in-page panel lives in a shadow
+   root, where :root matches nothing. Contrast is on --mp-bg / on --mp-raised. */
+:root, :host {
+    --mp-bg:      #ffffff;   /* the page, the board column */
+    --mp-raised:  #f7f8f9;   /* sidebar, control column, title bar, dialogs */
+    --mp-hair:    #eceef0;   /* the row under the mouse, the line between two rows */
+    --mp-line:    #dcdfe3;   /* dividers only: 1.3:1 is too weak for the edge of a control */
+    --mp-ctl:     #7b8187;   /* every control's edge, a switch that is off, a slider's empty part, info icons: 3.9:1 */
+    --mp-text:    #14171a;
+    --mp-dim:     #4a5058;   /* text on a control */
+    --mp-mute:    #5d636b;   /* 6.1:1 / 5.7:1 */
+    --mp-on:      #2f7d41;   /* on, chosen, focused, links: 5.1:1 */
+    --mp-on-soft: #e4f2e7;   /* behind a chosen thing; text on it is --mp-text */
+    --mp-go:      #2f7d41;   /* the one main button of a block */
+    --mp-go-text: #ffffff;
+    --mp-warn:    #8a6408;   /* 5.4:1 */
+    --mp-bad:     #c0392b;   /* 5.4:1 */
+
+    --fs-xs: 11px;
+    --fs-s: 12px;
+    --fs-m: 13px;       /* controls, notes */
+    --fs-row: 14px;     /* a row's name, running text */
+    --fs-sec: 16px;     /* a section's heading */
+    --fs-title: 20px;   /* the page's title */
+    --fs-num: 26px;     /* one number that is the answer */
+
+    /* stated, not inherited: in the page the panel would take the SITE's scheme, and the browser's own parts
+       (scrollbars, select lists, spin buttons) must follow our theme */
+    color-scheme: light;
+}
+/* the options pages carry the class on <html>, the panel on <body>; the popup's own scrollbar is its root's */
+html.dark, :root:has(> body.mephisto-dark), body.mephisto-dark {
+    --mp-bg:      #16171b;
+    --mp-raised:  #1c1e22;
+    --mp-hair:    #26282d;
+    --mp-line:    #34353d;
+    --mp-ctl:     #6e727b;   /* 3.7:1 / 3.5:1 */
+    --mp-text:    #e8eaec;
+    --mp-dim:     #b7bbc0;
+    --mp-mute:    #9299a3;   /* 6.3:1 / 5.8:1 */
+    --mp-on:      #3f9d54;   /* 5.3:1 */
+    --mp-on-soft: #16311e;
+    --mp-go:      #3f9d54;
+    --mp-go-text: #0d1a11;   /* 5.3:1 on the button; white was 3.4:1 */
+    --mp-warn:    #d8a628;
+    --mp-bad:     #ef6b62;   /* 5.9:1 */
+    color-scheme: dark;
+}

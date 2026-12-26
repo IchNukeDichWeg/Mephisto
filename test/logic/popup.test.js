@@ -1,6 +1,6 @@
 // Logic checks: the panel (src/popup).
 // Run alone with: node test/logic/popup.test.js
-const {fs, vm, ROOT, ok, skip, chessWorld, eq, declSrc, clickWiring, panelFiles, panelSource, source, contentSource, workerSource, reviewSource, analysisSource, generalSource, declsOf, CONTENT_FILES, WORKER_FILES, REVIEW_FILES, ANALYSIS_FILES, GENERAL_FILES, offscreenSource} = require('./harness');
+const {fs, vm, ROOT, ok, theme, contrast, skip, chessWorld, eq, declSrc, clickWiring, panelFiles, panelSource, source, contentSource, workerSource, reviewSource, analysisSource, generalSource, declsOf, CONTENT_FILES, WORKER_FILES, REVIEW_FILES, ANALYSIS_FILES, GENERAL_FILES, offscreenSource} = require('./harness');
 const {python} = require('../python');
 const {fakeWorld} = require('../fake-world');
 // The humanize guard, time-control and match helpers in popup.js, by name: several vm checks below run them.
@@ -1804,15 +1804,6 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('a Remote Engine that is not running says so, coded; any other error is shown in its own words inside MPH-E05',
        /^MPH-E02: .*localhost:9090/.test(run(new TypeError('Failed to fetch'), false)) && run(new Error('boom'), false) === 'MPH-E05: Engine error - boom'
        && run(new TypeError('x'), true) === 'MPH-E05: Engine error - x' && run(new Error('Native engine: bad option'), true) === 'MPH-E05: Engine error - bad option'); }
-{ const psrc = panelSource(); const csrc = contentSource();
-    const lum = (h) => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(v => v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
-    const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
-    const bad = [];
-    for (const f of ['/src/popup/popup.css', '/src/options/options.css']) { const css = fs.readFileSync(ROOT + f, 'utf8');
-        const mutes = [...css.matchAll(/--mp-mute:\s*(#[0-9a-f]{6})/g)].map(m => m[1]);
-        // the first two are the theme roots; a later one is a local override on another background (QS-MUTE checks those)
-        if (mutes.length < 2 || ratio(mutes[0], '#ffffff') < 4.5 || ratio(mutes[1], '#16171b') < 4.5) bad.push(f + ' ' + mutes.join(',')); }
-    ok('the muted text colour meets 4.5:1 on its background in both themes, in the panel and on the options pages', bad.length === 0, bad); }
 { const psrc = panelSource(); const csrc = contentSource();
     const rh = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8'), rc = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
     ok('Game Review: the study URL field is styled like its neighbours and "Review with" is as wide as its text',
@@ -9573,20 +9564,6 @@ const G1 = (() => {
         ok('...and a finished board skips the puzzle-database wait', /puzzle_db_enabled\(\) && !puzzle_have && !board_over/.test(onp));
     } catch (e) { fails++; console.log('FAIL BOARD-RESULT checks threw: ' + (e && e.stack || e)); }
 }
-// ---- QS-MUTE: the muted grey reads as text on the quick-settings sidebar, not only on white (was 4.22:1) ----
-{
-    const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
-    const lum = (h) => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255)
-        .map(x => x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
-    const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
-    const block = (sel) => { const i = css.indexOf(sel + ' {'); return i < 0 ? '' : css.slice(i, css.indexOf('}', i)); };
-    const pick = (b, prop) => (b.match(new RegExp(`${prop}:\\s*(#[0-9a-f]{6})`, 'i')) || [])[1];
-    const L = block('#quick-settings'), D = block('body.mephisto-dark #quick-settings');
-    const lr = ratio(pick(L, '--mp-mute') || '#ffffff', pick(L, 'background') || '#ffffff');
-    const dr = ratio(pick(D, '--mp-mute') || '#000000', pick(D, 'background') || '#000000');
-    ok('QS-MUTE: light sidebar grey is 4.5:1 or more on its own background', lr >= 4.5, lr.toFixed(2));
-    ok('...and the dark sidebar keeps a 4.5:1 grey (the light override sits on the same element)', dr >= 4.5, dr.toFixed(2));
-}
 // ---- HZ-INC: the increment pays for a think; under 20 s Humanize no longer moves instantly in 60+1 ----
 {
     const s = panelSource();
@@ -12089,18 +12066,10 @@ const G1 = (() => {
 {
     const psrc = panelSource();
     const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
-    const lum = h => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(x => x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
-        return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
     // an opacity on the hint blends its colour into the background first
     const blend = (fg, bg, a) => '#' + [1, 3, 5].map(i => Math.round(parseInt(fg.slice(i, i + 2), 16) * a + parseInt(bg.slice(i, i + 2), 16) * (1 - a)).toString(16).padStart(2, '0')).join('');
-    const ratio = (fg, bg) => { const [d, l] = [lum(fg), lum(bg)].sort((x, y) => x - y); return (l + 0.05) / (d + 0.05); };
-    const cssVar = (block, name) => new RegExp(`--${name}:\\s*(#[0-9a-f]{6})`).exec(block)[1];
-    const rootBlock = css.slice(css.indexOf(':root, :host {'), css.indexOf('body.mephisto-dark {'));
-    const darkBlock = css.slice(css.indexOf('body.mephisto-dark {'), css.indexOf('html, body {'));
-    const qsLight = /#quick-settings \{[^}]*--mp-mute:\s*(#[0-9a-f]{6})/.exec(css)[1];
-    const qsDark = /body\.mephisto-dark #quick-settings \{[^}]*--mp-mute:\s*(#[0-9a-f]{6})/.exec(css)[1];
-    const pal = {light: {bg: cssVar(rootBlock, 'mp-bg'), hair: cssVar(rootBlock, 'mp-hair'), soft: cssVar(rootBlock, 'mp-on-soft'), dim: cssVar(rootBlock, 'mp-dim'), text: cssVar(rootBlock, 'mp-text'), mute: qsLight},
-                 dark: {bg: cssVar(darkBlock, 'mp-bg'), hair: cssVar(darkBlock, 'mp-hair'), soft: cssVar(darkBlock, 'mp-on-soft'), dim: cssVar(darkBlock, 'mp-dim'), text: cssVar(darkBlock, 'mp-text'), mute: qsDark}};
+    const ratio = contrast;
+    const pal = theme();
     // the hint's colour per row state, as the stylesheet resolves it (the label's colour when no hint rule sets one)
     const hintRule = sel => { const m = new RegExp(sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\{([^}]*)\\}').exec(css); return m && (/color:\s*var\(--mp-(\w+)\)/.exec(m[1]) || [])[1]; };
     const unchecked = hintRule('#quick-settings .qs-toggle .qs-label .qs-hk') || 'dim';
@@ -12110,7 +12079,7 @@ const G1 = (() => {
     const rows = [];
     for (const th of ['light', 'dark']) {
         const p = pal[th];
-        for (const [state, key, bg] of [['unchecked', unchecked, p.bg], ['hovered', unchecked, p.hair], ['checked', checked, p.soft]])
+        for (const [state, key, bg] of [['unchecked', unchecked, p.bg], ['hovered', unchecked, p.hair], ['checked', checked, p['on-soft']]])
             rows.push([th, state, +ratio(blend(p[key], bg, op), bg).toFixed(2)]);
     }
     ok('SHOT-PANEL-12: every quick-settings hotkey hint is at least 4.5:1 on its row in both themes (opacity 0.5 left 2.4:1 light, 3.2:1 dark)',
@@ -13359,33 +13328,13 @@ const G1 = (() => {
            (psrc.match(/\{name: custom_hotkey_name\(c\)/g) || []).length === 3 && !/\{name: c\.label/.test(psrc));
     } catch (e) { fails++; console.log('FAIL GENERALJS-VIS-14 threw: ' + (e && e.stack || e)); }
 }
-// ---- COLOR-SCHEME: the UA parts (scrollbars, select lists, spin buttons) follow the chosen theme ----
+// ---- CTL-OUTLINE: every control draws its edge in the colour that is strong enough for one ----
 {
-    const ocss = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8'), pcss = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
-    const rule = (css, sel) => { const i = css.indexOf(sel + ' {'); return i < 0 ? '' : css.slice(i, css.indexOf('}', i)); };
-    ok('COLOR-SCHEME: the options pages state light, and dark under html.dark (classic scrollbars stayed light on a dark page)',
-       /color-scheme: light;/.test(rule(ocss, ':root')) && /color-scheme: dark;/.test(rule(ocss, 'html.dark')));
-    ok('...the panel states light, and dark under body.mephisto-dark, also for the toolbar popup\'s root',
-       /color-scheme: light;/.test(rule(pcss, ':root, :host')) && /:root:has\(> body\.mephisto-dark\),\s*body\.mephisto-dark \{\s*color-scheme: dark;/.test(pcss));
-    // the in-page panel gets popup.css rewritten onto its container: the dark rule must survive that
-    const bg = workerSource();
-    const rw = bg.slice(bg.indexOf("css = css.replace(/\\bbody\\.mephisto-/g"), bg.indexOf('css = await inlineCssUrls'));
-    const shadow = new Function('css', rw + '; return css;')(pcss);
-    ok('...and in the page, after the selectors are rehomed onto the panel container',
-       /#mephisto-panel-body\.mephisto-dark \{\s*color-scheme: dark;/.test(shadow) && /:host > \* \{[^}]*color-scheme: light;/.test(shadow)); }
-// ---- CTL-OUTLINE: a control's outline on the dark options pages meets the 3:1 non-text minimum ----
-{
-    const lum = (h) => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(v => v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
-    const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
     const ocss = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8');
-    const dark = ocss.slice(ocss.indexOf('html.dark {'), ocss.indexOf('}', ocss.indexOf('html.dark {')));
-    const v = (n) => (dark.match(new RegExp(`--mp-${n}:\\s*(#[0-9a-f]{6})`)) || [])[1] || '#000000', bg = v('bg');
-    ok('CTL-OUTLINE: the dark control outline and slider track are 3:1 on the page (--mp-line was 1.5:1)', ratio(v('ctl'), bg) >= 3 && ratio(v('track'), bg) >= 3, [v('ctl'), v('track'), bg]);
     const rule = (css, sel) => { const i = css.indexOf('\n' + sel + ' {'); return i < 0 ? '' : css.slice(i, css.indexOf('}', i)); };
     const ctl = ['label.set-tgl', 'button.set-btn', '.set-step-btn', 'select.set-mini-select', '.set-chip'].map(s => rule(ocss, s));
-    ok('...and the toggles, buttons, steppers and selects draw it', ctl.every(r => /border: 1px solid var\(--mp-ctl\)/.test(r)), ctl.map(r => r.slice(0, 40)));
-    const ex = reviewSource();
-    ok('...an exported report\'s dark palette carries the same two', /--mp-track: #62656e; --mp-ctl: #62656e;/.test(ex)); }
+    ok('CTL-OUTLINE: the toggles, buttons, steppers and selects draw --mp-ctl (3:1, theme.test.js)', ctl.every(r => /border: 1px solid var\(--mp-ctl\)/.test(r)), ctl.map(r => r.slice(0, 40)));
+}
 // ---- PROSE-NAV / SHOT-SMALLPAGES-18: About / Disclaimers / Getting Started keep their section nav beside the
 // text, and start at the title's left edge like every settings page (offset-m1 / offset-xl1 put them 100px right) ----
 {

@@ -1,38 +1,6 @@
 /* The shell AND the shared settings UI: options.js DISABLES the previous page's stylesheet on every
    route change, so anything General and Appearance share sits here. Loads after materialize, so it
-   wins on source order; the !importants are where materialize is more specific. */
-
-:root {
-    --mp-bg:      #ffffff;
-    --mp-raised:  #f7f8f9;
-    --mp-hair:    #eceef0;
-    --mp-line:    #dcdfe3;
-    --mp-ctl:     #dcdfe3;   /* a control's outline: in dark it is the only edge of a field on the page colour */
-    --mp-text:    #14171a;
-    --mp-dim:     #4a5058;
-    --mp-mute:    #676d75;   /* 5.2:1 on white; #8b9198 was 3.2:1, under the 4.5:1 text needs */
-    --mp-on:      #2f7d41;
-    --mp-on-soft: #e4f2e7;
-    --mp-track:   #d6d9dd;
-    --mp-bad:     #c0392b;   /* error text: 5.4:1 on white */
-    /* the scheme the UA paints its own parts in: scrollbars, select lists, spin and clear buttons */
-    color-scheme: light;
-}
-html.dark {
-    color-scheme: dark;
-    --mp-bg:      #16171b;
-    --mp-raised:  #1c1e22;
-    --mp-hair:    #26282d;
-    --mp-line:    #34353d;
-    --mp-ctl:     #62656e;   /* 3.1:1, the non-text minimum; --mp-line (1.5:1) left fields and Off toggles near invisible */
-    --mp-text:    #e8eaec;
-    --mp-dim:     #b7bbc0;
-    --mp-mute:    #8a909a;   /* 5.5:1 on the dark panel; #6b7079 was 3.6:1 */
-    --mp-on:      #3f9d54;
-    --mp-on-soft: #16311e;
-    --mp-track:   #62656e;   /* the slider remainder, 3.1:1 too; #3a3a42 was 1.6:1 */
-    --mp-bad:     #ef6b62;   /* 5.9:1 on the dark page; the light #c0392b was 3.3:1 here */
-}
+   wins on source order; the !importants are where materialize is more specific. Colours: src/theme.css. */
 
 body {
     background-color: var(--mp-bg);
@@ -42,8 +10,6 @@ body {
     font-family: -apple-system, "Segoe UI", system-ui, sans-serif;
     -webkit-font-smoothing: antialiased;
 }
-/* links in the accent green in BOTH themes: light mode kept materialize's #039be5, 3.0:1 on white and
-   the only cyan on the page; --mp-on is 5.1:1 there (5.3:1 on the dark page) */
 a { color: var(--mp-on); }
 
 /* the 210px sidebar in BOTH places: the nav's width and the content's inset */
@@ -514,7 +480,6 @@ table.set-mix input[type=number] { width: 70px; }
 tr.set-mix-total td { border-bottom: 0; font-weight: 600; padding-top: 8px; }
 #humanize_mix_total { font-size: 14px; font-weight: 600; }
 #humanize_mix_total.ok  { color: var(--mp-on); }
-/* #c25b5b was 4.2:1 in both themes; 14px at 600 is not large text, so AA wants 4.5:1 (--mp-bad: 5.4:1 light, 5.9:1 dark) */
 #humanize_mix_total.off { color: var(--mp-bad); }
 
 /* hotkeys: two columns, one line each */
@@ -574,8 +539,6 @@ tr.set-mix-total td { border-bottom: 0; font-weight: 600; padding-top: 8px; }
 .set-macro-steps > button:hover { border-color: var(--mp-on); color: var(--mp-on); }
 
 /* Dark mode: the leftovers materialize paints directly */
-html.dark, html.dark body { background-color: var(--mp-bg); color: var(--mp-text); }
-html.dark h1, html.dark h2, html.dark h3, html.dark h4, html.dark h5, html.dark h6 { color: var(--mp-text); }
 html.dark .dropdown-content { background-color: var(--mp-raised); }
 html.dark .dropdown-content li > a, html.dark .dropdown-content li > span { color: var(--mp-text); }
 html.dark .dropdown-content li.selected { background-color: var(--mp-on-soft); }
@@ -597,10 +560,7 @@ html.dark input:not([type]), html.dark input[type=text], html.dark input[type=nu
 html.dark textarea.materialize-textarea, html.dark .select-wrapper input.select-dropdown {
     color: var(--mp-text);
 }
-/* Placeholders (settings filter, hex fields, Review and Analysis PGN boxes): materialize's #d1d1d1 is 1.5:1
-   on white, and on the dark page it is nearly the typed-text colour, so an empty field looked filled in.
-   --mp-mute is 5.2:1 light / 5.5:1 dark and clearly dimmer than --mp-text. input/textarea outranks
-   materialize's bare ::placeholder and ::-webkit-input-placeholder. */
+/* an empty box must not read as filled in; both names outrank materialize's bare ::placeholder */
 input::placeholder, textarea::placeholder { color: var(--mp-mute); opacity: 1; }
 
 /* Slider: green up to the thumb. Materialize paints the ELEMENT (its ::track is transparent), so the
@@ -613,7 +573,7 @@ input[type=range] {
     border-radius: 3px;
     background: linear-gradient(to right,
         var(--mp-on) 0%, var(--mp-on) var(--fill, 0%),
-        var(--mp-track) var(--fill, 0%), var(--mp-track) 100%) !important;
+        var(--mp-ctl) var(--fill, 0%), var(--mp-ctl) 100%) !important;
 }
 input[type=range]::-webkit-slider-runnable-track {
     background: transparent !important;
@@ -674,23 +634,13 @@ input[type=range]::-moz-range-thumb {
     resize: vertical;
 }
 .rv-pgn:focus, .set-ta:focus { outline: none; border-color: var(--mp-on); }
-/* Materialize's #d1d1d1 placeholder is 1.5:1 on the light page and 11.7:1 on the dark one, where an
-   empty box read as filled. The dim tone at .85 / .7 is 5.4:1 / 5.2:1 (AA wants 4.5:1) and stays well
-   below typed text (18:1 / 14.9:1). */
-::placeholder { color: var(--mp-dim); opacity: .85; }
-html.dark ::placeholder { opacity: .7; }
-/* Materialize's #d1d1d1 placeholder is as bright as typed text on the dark field (the PGN box looked
-   pre-filled) and 1.5:1 on white; the muted grey reads as a hint in both themes */
-main ::placeholder { color: var(--mp-mute); opacity: 1; }
 /* .set-ctl's flex:0 0 auto would size a 100%-wide textarea to nothing */
 .set-row .set-ctl:has(> .set-ta) { flex: 1 1 auto; min-width: 0; }
 
 textarea.drop-ready { border-color: var(--mp-on) !important; box-shadow: 0 0 0 2px var(--mp-on-soft, rgba(63, 164, 91, .25)) !important; }
 
-/* #b8860b was 3.3:1 on white, #8a6408 is 5.4:1 */
-.limit-warn { margin: 6px 0 0; font-size: 12.5px; color: #8a6408; }
+.limit-warn { margin: 6px 0 0; font-size: 12.5px; color: var(--mp-warn); }
 .limit-warn:empty { margin: 0; }
-html.dark .limit-warn { color: #d8a628; }
 
 /* the settings filter, its glyph inside the box */
 .set-filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 20px 0 18px; }
@@ -721,8 +671,6 @@ html.dark .limit-warn { color: #d8a628; }
     font-size: 13px;
 }
 .set-filter input:focus { border-color: var(--mp-on) !important; outline: none; box-shadow: none !important; }
-/* materialize's #d1d1d1 was 1.5:1 on white, and this text is the box's only visible label */
-.set-filter input::placeholder { color: var(--mp-mute); opacity: 1; }
 .filter-hidden { display: none !important; }
 
 /* ADVANCED, one per section (SettingsPage.wireAdvanced): a quiet disclosure, not an action */

@@ -2462,7 +2462,7 @@ function uciToSan(fen, uci, variant) {
 // 954px graph column at a 1440px window draws it at 1.19x, the 11px labels at 13px.
 const EXPORT_GRAPH = {w: 800, h: 220}, EXPORT_CLOCK = {w: 800, h: 56};
 
-const EXPORT_CSS = ['/src/options/options.css', '/src/options/pages/review/review.css',
+const EXPORT_CSS = ['/src/theme.css', '/src/options/options.css', '/src/options/pages/review/review.css',
                     '/lib/chessboard/chessboard.min.css'];
 
 // options.css styles the whole options shell; undo its sidebar assumptions here, not in that sheet.
@@ -2491,14 +2491,8 @@ const EXPORT_RESET = `
   .rv-summary #rv_graph { flex: 0 0 auto; min-height: 0; }
   .rv-summary #rv_graph svg, .rv-clock svg { position: static; height: auto; }
   .rv-clock { flex: 0 0 auto; height: auto; }
-  /* the page follows a toggle; a file follows whoever opens it; these match options.css's html.dark */
+  /* the page follows a toggle; a file follows whoever opens it (exportDocument adds theme.css's dark colours) */
   @media (prefers-color-scheme: dark) {
-    :root {
-      --mp-bg: #16171b; --mp-raised: #1c1e22; --mp-hair: #26282d; --mp-line: #34353d;
-      --mp-text: #e8eaec; --mp-dim: #b7bbc0; --mp-mute: #8a909a; --mp-on: #3f9d54;
-      --mp-on-soft: #16311e; --mp-track: #62656e; --mp-ctl: #62656e; --mp-bad: #ef6b62;
-      color-scheme: dark;   /* options.css states light on :root; the UA parts follow the file's theme */
-    }
     /* --rv-t too: the light text shades from review.css would stay dark on the dark page */
     .rv-c-brilliant { --rv-c: #26c2b8; --rv-t: #26c2b8; } .rv-c-great { --rv-c: #7aa9cf; --rv-t: #7aa9cf; }
     .rv-c-miss { --rv-c: #e08585; --rv-t: #e08585; } .rv-c-best { --rv-c: #4bb265; --rv-t: #4bb265; }
@@ -2597,7 +2591,8 @@ async function exportDocument() {
     wrap.querySelectorAll('.rv-nav, .rv-share, .tooltipped .info-tooltip, #rv_graph_cursor, #rv_clock_cursor, #rv_move_detail')
         .forEach(el => el.remove());
 
-    const css = (await Promise.all(EXPORT_CSS.map(inlineText))).join('\n') + EXPORT_RESET;
+    const [theme, ...sheets] = await Promise.all(EXPORT_CSS.map(inlineText));
+    const css = [theme, `@media (prefers-color-scheme: dark) { :root ${/^html\.dark\b[^{]*(\{[^}]*\})/m.exec(theme)?.[1] ?? '{}'} }`, ...sheets].join('\n') + EXPORT_RESET;
     // the board's pieces are extension URLs, which mean nothing outside this browser
     const seen = new Map();
     for (const img of wrap.querySelectorAll('img[src]')) {

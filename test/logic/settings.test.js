@@ -1,6 +1,6 @@
 // Logic checks: the options pages, config store and locales.
 // Run alone with: node test/logic/settings.test.js
-const {fs, vm, ROOT, ok, eq, declSrc, methodSrc, panelFiles, panelSource, source, contentSource, workerSource, reviewSource, analysisSource, generalSource, WORKER_FILES} = require('./harness');
+const {fs, vm, ROOT, ok, eq, declSrc, methodSrc, panelFiles, panelSource, source, contentSource, workerSource, reviewSource, analysisSource, generalSource, WORKER_FILES, theme, contrast} = require('./harness');
 const {optionsShell} = require('../options-shell');
 // one method of the General page's class, or of the class every settings page extends
 const generalMethod = (name) => methodSrc(generalSource(), 'GeneralSettings', name);
@@ -218,8 +218,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     const fn = declSrc(psrc, 'request_remote_analysis');
     ok('the native analyse call declares everything it uses (nodes is a parameter; ourTurn is absent)',
        /request_remote_analysis\(fen, time, moves = null, depth = null, nodes = null\)/.test(fn) && !/\bourTurn\b/.test(fn));
-    const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
-    ok('the panel palette is declared on :host too, so it exists inside the shadow root', /:root, :host \{\s*--mp-bg:/.test(css));
+
 }
 {
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
@@ -4660,15 +4659,15 @@ const G7 = (() => {
     const loc = (f) => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8'))['set.arrow_color_bad'];
     const en = loc('en.json'), others = fs.readdirSync(ROOT + '/src/i18n/locales').filter(f => f !== 'en.json').map(loc);
     ok('SHOT-SMALLPAGES-8: the flag shows as a red border, and its reason is translated in all 14 locales',
-       /\.set-color-hex\[aria-invalid="true"\] \{ border-color: #c25b5b !important; \}/.test(css)
+       /\.set-color-hex\[aria-invalid="true"\] \{ border-color: var\(--mp-bad\) !important; \}/.test(css)
        && !!en && others.length === 13 && others.every(v => v && v !== en));
 }
 // ---- SHOT-GEN-LIGHT-12 (3.1.343): the settings search box has a readable placeholder and a translated accessible name ----
 {
     // materialize's ::placeholder #d1d1d1 measured 1.5:1 on the white page (rig), and the box had no other label
     const css = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8');
-    ok('SHOT-GEN-LIGHT-12: the placeholder uses the page\'s muted text colour (5.2:1 light, 5.5:1 dark)',
-       /\.set-filter input::placeholder \{ color: var\(--mp-mute\); opacity: 1; \}/.test(css));
+    ok('SHOT-GEN-LIGHT-12: the placeholder uses the page\'s muted text colour',
+       /\ninput::placeholder, textarea::placeholder \{ color: var\(--mp-mute\); opacity: 1; \}/.test(css));
     const boxes = ['general', 'appearance'].map(p => (fs.readFileSync(ROOT + `/src/options/pages/settings/${p}/${p}.html`, 'utf8').match(/<input id="settings_filter"[^>]*>/) || [''])[0]);
     ok('SHOT-GEN-LIGHT-12: both search boxes carry an aria-label tied to the locale key',
        boxes.every(b => /aria-label="[^"]+"/.test(b) && /data-i18n-aria="set\.filter_ph"/.test(b)), boxes);
@@ -4751,19 +4750,6 @@ const G7 = (() => {
     // the off Humanize mix total used a fixed #c25b5b (4.2:1 in both themes)
     const css = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8');
     const gj = generalSource();
-    const block = (sel) => { const i = css.indexOf(sel + ' {'); return i < 0 ? '' : css.slice(i, css.indexOf('}', i)); };
-    const v = (b, name) => (new RegExp(`--${name}:\\s*(#[0-9a-f]{6})`, 'i').exec(b) || [])[1];
-    const lum = (h) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255)
-        .map(c => c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
-        .reduce((s, c, i) => s + c * [0.2126, 0.7152, 0.0722][i], 0);
-    const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
-    const got = {};
-    for (const [theme, sel] of [['light', ':root'], ['dark', 'html.dark']]) {
-        const b = block(sel), bad = v(b, 'mp-bad');
-        got[theme] = bad ? Math.min(ratio(bad, v(b, 'mp-bg')), ratio(bad, v(b, 'mp-raised'))).toFixed(2) : null;
-    }
-    ok('SHOT-GEN-DARK-8: --mp-bad is defined per theme and reads at 4.5:1 or more on the page and raised backgrounds',
-       got.light >= 4.5 && got.dark >= 4.5, got);
     ok('SHOT-GEN-DARK-8: the error status lines and the off mix total both use --mp-bad',
        /el\.style\.color = bad \? 'var\(--mp-bad\)'/.test(gj) && /#humanize_mix_total\.off\s*\{\s*color:\s*var\(--mp-bad\)/.test(css));
 }
@@ -5858,13 +5844,6 @@ const HK = (() => {
     const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m => ({sels: m[1].split(',').map(s => s.trim()), body: m[2]}));
     const linkColor = rules.filter(r => r.sels.includes('a')).map(r => /(?:^|;)\s*color:\s*([^;]+)/.exec(r.body)?.[1].trim()).filter(Boolean).pop();
     ok('SHOT-SMALLPAGES-12: a plain link takes --mp-on in every theme, not only under html.dark', linkColor === 'var(--mp-on)', linkColor);
-    const theme = (sel) => Object.fromEntries([...(rules.find(r => r.sels.includes(sel))?.body || '').matchAll(/(--mp-[\w-]+):\s*(#[0-9a-f]{6})/gi)].map(m => [m[1], m[2]]));
-    const lum = (h) => [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16) / 255).map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((s, v, i) => s + v * [.2126, .7152, .0722][i], 0);
-    const cr = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
-    for (const sel of [':root', 'html.dark']) {
-        const t = theme(sel), c = t['--mp-on'] && t['--mp-bg'] ? cr(t['--mp-on'], t['--mp-bg']) : 0;
-        ok(`VIS-CSS-8: ...and that green reads at 4.5:1 or better on the ${sel} page colour`, c >= 4.5, c.toFixed(2));
-    }
 }
 // ---- audit 3.1.343 SHOT-GEN-DARK-6: dark mode shows the hovered and the arrow-key row of a select list ----
 // Materialize paints both 8% black, 1.03:1 on --mp-raised, so no row lit up in dark mode, and its focus
@@ -5874,13 +5853,11 @@ const HK = (() => {
     const css = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m => ({sels: m[1].split(',').map(s => s.trim()), body: m[2]}));
     const decl = (sel, prop) => rules.filter(r => r.sels.includes(sel)).map(r => new RegExp(`(?:^|;)\\s*${prop}:\\s*([^;]+)`).exec(r.body)?.[1].trim()).filter(Boolean).pop();
-    const dark = Object.fromEntries([...(rules.find(r => r.sels.includes('html.dark'))?.body || '').matchAll(/(--mp-[\w-]+):\s*(#[0-9a-f]{6})/gi)].map(m => [m[1], m[2]]));
+    const {dark} = theme();
     const res = (v) => (/^var\((--mp-[\w-]+)\)$/.exec(v || '') || [])[1];
-    const lum = (h) => [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16) / 255).map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((s, v, i) => s + v * [.2126, .7152, .0722][i], 0);
-    const cr = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
     const D = 'html.dark ', HOV = '.select-dropdown.dropdown-content li:hover', KEY = 'body.keyboard-focused .select-dropdown.dropdown-content li:focus';
     for (const [what, sel] of [['hovered', D + HOV], ['arrow-key', D + KEY]]) {
-        const v = res(decl(sel, 'background-color')), c = v && dark[v] ? cr(dark[v], dark['--mp-raised']) : 0;
+        const v = res(decl(sel, 'background-color')), c = v ? contrast(dark[v.slice(5)], dark.raised) : 0;
         ok(`SHOT-GEN-DARK-6: the ${what} row stands out from the dark list (1.3:1 or more, was 1.03:1)`, c >= 1.3, [v, c.toFixed(2)]);
     }
     ok('SHOT-GEN-DARK-6: ...the chosen row keeps its green while hovered or focused',
@@ -5915,11 +5892,7 @@ const HK = (() => {
 {
     const parse = (file) => [...fs.readFileSync(ROOT + file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m => ({sels: m[1].split(',').map(s => s.trim()), body: m[2]}));
     const elems = (sel) => (sel.replace(/::?[\w-]+/g, '').match(/(?:^|[\s>+~])[a-z]+/gi) || []).length;
-    // the FIRST rule naming the selector that sets --mp-bg (popup.css has an earlier color-scheme-only one)
-    const theme = (rules, sel) => Object.fromEntries([...(rules.find(r => r.sels.includes(sel) && /--mp-bg:/.test(r.body))?.body || '').matchAll(/(--mp-[\w-]+):\s*(#[0-9a-f]{6})/gi)].map(m => [m[1], m[2]]));
-    const lum = (h) => [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16) / 255).map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((s, v, i) => s + v * [.2126, .7152, .0722][i], 0);
-    const cr = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
-    for (const [file, dark] of [['/src/options/options.css', 'html.dark'], ['/src/popup/popup.css', 'body.mephisto-dark']]) {
+    for (const file of ['/src/options/options.css', '/src/popup/popup.css']) {
         const rules = parse(file);
         for (const tag of ['input', 'textarea']) {
             const r = rules.filter(x => x.sels.includes(tag + '::placeholder')).pop();
@@ -5927,11 +5900,6 @@ const HK = (() => {
             ok(`VIS-CSS-4: ${file.split('/').pop()} gives ${tag} placeholders --mp-mute, outranking materialize's bare ::placeholder`,
                 c === 'var(--mp-mute)' && elems(tag + '::placeholder') > 0, c);
         }
-        const L = theme(rules, ':root'), D = theme(rules, dark);
-        const [lc, dc] = [cr(L['--mp-mute'] || '#000000', L['--mp-bg'] || '#000000'), cr(D['--mp-mute'] || '#000000', D['--mp-bg'] || '#000000')];
-        ok(`SHOT-SMALLPAGES-5: ...${file.split('/').pop()} placeholders read 4.5:1 or better in both themes (was 1.5:1 light)`, lc >= 4.5 && dc >= 4.5, [lc.toFixed(2), dc.toFixed(2)]);
-        const gap = D['--mp-text'] && D['--mp-mute'] ? cr(D['--mp-text'], D['--mp-mute']) : 0;
-        ok(`SHOT-GEN-DARK-20: ...and in dark mode stay clearly dimmer than typed text (2:1 or more, #d1d1d1 was 1.3:1)`, gap >= 2, gap.toFixed(2));
     }
 }
 // ---- audit 3.1.343 SHOT-SMALLPAGES-19: the options tab names the page in the UI language ----

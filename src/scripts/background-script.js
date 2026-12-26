@@ -519,6 +519,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
 
 // Panel assets, fetched extension-side and inlined (no page-visible extension URLs)
 const PANEL_CSS = [
+  'src/theme.css',
   'src/popup/popup.css',
   'lib/chessboard/chessboard.min.css',
   'lib/materialize/materialize.min.css',

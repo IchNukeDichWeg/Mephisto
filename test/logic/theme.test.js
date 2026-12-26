@@ -1,0 +1,56 @@
+// Logic checks: the colours and text sizes (src/theme.css).
+// Run alone with: node test/logic/theme.test.js
+const {fs, vm, ROOT, ok, eq, theme, contrast, themedPanelCss, declSrc, reviewSource, analysisSource} = require('./harness');
+
+const read = (p) => fs.readFileSync(ROOT + '/' + p, 'utf8');
+const plain = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
+const css = plain(read('src/theme.css')), {light, dark} = theme();
+
+// ---- contrast: text 4.5:1, the edge of a control 3:1, on the page and on the raised columns ----
+for (const [name, t] of Object.entries({light, dark})) {
+    for (const [what, min] of [['text', 7], ['dim', 7], ['mute', 4.5], ['on', 4.5], ['warn', 4.5], ['bad', 4.5], ['ctl', 3]]) {
+        const got = ['bg', 'raised'].map(b => +contrast(t[what], t[b]).toFixed(2));
+        ok(`${name}: --mp-${what} is ${min}:1 or more on the page and on a raised column`, got.every(r => r >= min), got);
+    }
+    const on = {go: contrast(t['go-text'], t.go), soft: contrast(t.text, t['on-soft']), hair: contrast(t.mute, t.hair)};
+    ok(`${name}: the main button's text, text on a chosen thing and grey text on the row under the mouse are 4.5:1 or more`,
+       Object.values(on).every(r => r >= 4.5), on);
+    ok(`${name}: grey text stays clearly weaker than text (2:1), so an empty box does not read as filled in`, contrast(t.text, t.mute) >= 2);
+}
+eq('both themes name the same colours', Object.keys(dark).sort(), Object.keys(light).sort());
+ok('each theme states its scheme, so scrollbars and select lists follow it', /:root, :host \{[^}]*color-scheme: light;/.test(css)
+   && /html\.dark, :root:has\(> body\.mephisto-dark\), body\.mephisto-dark \{[^}]*color-scheme: dark;/.test(css));
+
+// ---- one list: nobody else sets one of these names, and everything that is drawn starts from it ----
+{
+    const walk = (d) => fs.readdirSync(ROOT + '/' + d, {withFileTypes: true}).flatMap(e => e.isDirectory() ? walk(`${d}/${e.name}`) : [`${d}/${e.name}`]);
+    const files = walk('src').filter(f => /\.(css|js|html)$/.test(f) && f !== 'src/theme.css');
+    const names = new RegExp(`--mp-(?:${Object.keys(light).join('|')})\\s*:`);
+    eq('no other file sets one of the colours', files.filter(f => names.test(plain(read(f)))), []);
+    const used = new Set(files.flatMap(f => [...plain(read(f)).matchAll(/var\((--(?:mp|fs)-[\w-]+)\)/g)].map(m => m[1])));
+    const has = new Set([...css.matchAll(/(--[\w-]+):/g)].map(m => m[1]));
+    eq('...and no file asks for one that is not there', [...used].filter(n => !has.has(n)), []);
+    for (const [page, own] of [['src/options/options.html', 'options.css'], ['src/popup/popup.html', 'popup.css']]) {
+        const links = [...read(page).matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map(m => m[1]);
+        ok(`${page} loads it before ${own}`, links.includes('/src/theme.css') && links.indexOf('/src/theme.css') < links.indexOf(own), links);
+    }
+}
+// ---- the panel in a page: the worker moves the selectors into the shadow root ----
+{
+    const shadow = plain(themedPanelCss());
+    ok('in the page both themes land on the panel, and the host element itself is not styled',
+       /:host > \*\s*\{[^}]*--mp-bg:\s*#ffffff[^}]*color-scheme: light;/.test(shadow)
+       && /#mephisto-panel-body\.mephisto-dark\s*\{[^}]*--mp-bg:\s*#16171b[^}]*color-scheme: dark;/.test(shadow)
+       && !/:host(?!\s*>)/.test(shadow));
+}
+// ---- an exported file follows the reader's system ----
+(async () => {
+    const rs = reviewSource();
+    ok('both exports start from it', /EXPORT_CSS = \['\/src\/theme\.css', /.test(rs) && /AN_EXPORT_CSS = \['\/src\/theme\.css', /.test(analysisSource()));
+    const m = /const \[theme, \.\.\.sheets\][\s\S]*?EXPORT_RESET;\n/.exec(rs);
+    const out = await vm.runInNewContext(`(async () => { ${m ? m[0] : 'const css = ""'}; return css; })()`,
+        {EXPORT_CSS: ['src/theme.css', 'x'], EXPORT_RESET: '', inlineText: async (p) => (p === 'x' ? '.x {}' : read(p))});
+    const block = /@media \(prefers-color-scheme: dark\) \{ :root \{([^}]*)\} \}/.exec(out)?.[1] || '';
+    ok('an exported report takes the dark colours from it in a dark system, scrollbars too',
+       /--mp-bg:\s*#16171b/.test(block) && /--mp-ctl:\s*#6e727b/.test(block) && /color-scheme: dark;/.test(block), block.slice(0, 120));
+})();

@@ -58,7 +58,7 @@ html.dark .rv-status.rv-bad { color: #e06060; }   /* #d15050 was 4.2:1 on the da
 .rv-progress {
     height: 6px;
     border-radius: 3px;
-    background: var(--mp-track);
+    background: var(--mp-ctl);
     overflow: hidden;
 }
 .rv-progress > div {
@@ -534,7 +534,7 @@ html.dark .rv-ev-strong  { color: #e06060; }
 .ccr-modal::backdrop { background: rgba(0, 0, 0, 0.55); }
 .ccr-modal-box { background: var(--mp-raised, #1c1e20); color: var(--mp-text); border: 1px solid var(--mp-hair); border-radius: 10px; max-width: 440px; margin: 16px; padding: 20px 22px; box-shadow: 0 12px 44px rgba(0, 0, 0, 0.5); }
 /* #e0a53f was 2.1:1 on the light box, #9a5d00 is 5.0:1; dark mode takes html.dark h4 (var(--mp-text)) */
-.ccr-modal-box h4 { margin: 0 0 10px; color: #9a5d00; font-size: 16px; font-weight: 700; }
+.ccr-modal-box h4 { margin: 0 0 10px; color: var(--mp-warn); font-size: 16px; font-weight: 700; }
 .ccr-modal-box p { margin: 0 0 16px; font-size: 13.5px; line-height: 1.55; }
 .ccr-modal-btns { display: flex; gap: 10px; justify-content: flex-end; }
 .ccr-modal-btns .set-btn[disabled] { opacity: 0.45; cursor: not-allowed; }
