@@ -1,6 +1,8 @@
 // Logic checks: the content scripts (content-script.js, panel-board.js, bot-games.js).
 // Run alone with: node test/logic/content-script.test.js
 const {fs, vm, ROOT, ok, chessWorld, fakeChrome, eq, declSrc, declsOf, panelSource, contentSource, workerSource} = require('./harness');
+// what isPuzzlePage reads
+const PUZZLE_ROUTES = ['LI_PUZZLE_ROUTE', 'CC_PUZZLE_ROUTE'];
 // the hotkey listener with what it needs
 const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown'];
 
@@ -169,7 +171,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     const csrc = contentSource();
     const fnSrc = (name) => declSrc(csrc, name) + '\n';
     const at = (href) => { const u = new URL(href); const c = vm.createContext({URLSearchParams, location: {search: u.search, pathname: u.pathname}, site: 'chesscom'});
-        vm.runInContext(fnSrc('chesscomUrlFenTurn') + fnSrc('isPuzzlePage'), c); return [vm.runInContext('chesscomUrlFenTurn()', c), vm.runInContext('isPuzzlePage()', c)]; };
+        vm.runInContext(fnSrc('chesscomUrlFenTurn') + PUZZLE_ROUTES.map(fnSrc).join('') + fnSrc('isPuzzlePage'), c); return [vm.runInContext('chesscomUrlFenTurn()', c), vm.runInContext('isPuzzlePage()', c)]; };
     const b = at('https://www.chess.com/analysis?fen=r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R%20b%20KQkq%20-%203%203&tab=analysis');
     const none = at('https://www.chess.com/play/computer'), daily = at('https://www.chess.com/daily'), dg = at('https://www.chess.com/game/daily/123');
     ok('chess.com ?fen= with Black to move reads b; no fen reads null; /daily is a puzzle page and a daily GAME is not',
@@ -186,7 +188,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
         const nodes = [mk('e4', '/?'), mk('e5', '/?WG'), mk('1...c5', '/?UE'), mk('Nf3', '/?WG)8')];
         const tree = {querySelectorAll: () => nodes, querySelector: () => nodes.find(n => n.p === active) || null};
         const c = vm.createContext({document: {querySelector: () => tree}, location: {pathname}, site: 'lichess'});
-        vm.runInContext(fnSrc('isPuzzlePage') + fnSrc('hasSanText') + fnSrc('lichessTreePath'), c);
+        vm.runInContext(PUZZLE_ROUTES.map(fnSrc).join('') + fnSrc('isPuzzlePage') + fnSrc('hasSanText') + fnSrc('lichessTreePath'), c);
         const r = vm.runInContext('lichessTreePath()', c); return r && r.map(n => n.textContent).join(' ');
     };
     ok('lichess analysis: the moves scraped are the path to the active node (mainline, sideline, root), never document order',
@@ -456,7 +458,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
 {
     const src = contentSource();
     const a = src.indexOf('function onProbeAnnounce(e)');
-    const body = src.slice(a, src.indexOf('const puzzleCaptures = new Map();'));
+    const body = declsOf(src, PUZZLE_ROUTES) + '\n' + src.slice(a, src.indexOf('const puzzleCaptures = new Map();'));
     const run = (hostname, stored, detail) => {
         const added = [], fired = [];
         const document = {addEventListener: (n, f) => added.push([n, f]), dispatchEvent: (ev) => fired.push(ev.type)};
@@ -772,7 +774,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
         const c = vm.createContext({location: {hostname: host, pathname: '/training'}, JSON, puzSid: null, config: null, schedulePush() {}, acceptPuzzleCaptures() {},
             CustomEvent: function (n) { this.type = n; }, chrome: {storage: {local: {get: (k, cb) => cb({puzzle_capture: 'true'})}}},
             document: {addEventListener: (n) => listening.push(n), dispatchEvent: (e) => sent.push(e.type)}});
-        vm.runInContext(cs.slice(a, b), c);
+        vm.runInContext(declsOf(cs, PUZZLE_ROUTES) + '\n' + cs.slice(a, b), c);
         for (const t of ['puz', 'tt', 'cb']) vm.runInContext(`onProbeAnnounce({detail: JSON.stringify({t: '${t}', s: 'x${t}'})})`, c);
         return {listening, sent};
     };
@@ -1204,7 +1206,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
 }
 // ---- audit 3.1.330 SCRAPEB-3: ChessBase Tactics is a puzzle page, so Puzzle Mode (and Auto-Next) stays on there ----
 { const csrc = contentSource();
-    const fnText = declSrc(csrc, 'isPuzzlePage') + '\n';
+    const fnText = declsOf(csrc, [...PUZZLE_ROUTES, 'isPuzzlePage']);
     const isPuz = (site, pathname) => { const x = vm.createContext({site, location: {pathname}}); vm.runInContext(fnText, x); return vm.runInContext('isPuzzlePage()', x); };
     ok('SCRAPEB-3: tactics.chessbase.com is a puzzle page, like BlitzTactics', isPuz('chessbase', '/') === true && isPuz('blitztactics', '/') === true, isPuz('chessbase', '/'));
     ok('SCRAPEB-3: game pages still are not', isPuz('lichess', '/abcd1234') === false && isPuz('chesscom', '/game/live/1') === false && isPuz('taketaketake', '/') === false);
@@ -1453,11 +1455,11 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
             schedulePush() {}, acceptPuzzleCaptures() {}, CustomEvent: function (n) { this.type = n; },
             chrome: {storage: {local: {get: (k, cb) => cb({puzzle_capture: 'true'})}}},
             document: {addEventListener: (n, f) => listening.push([n, f]), dispatchEvent: (e) => sent.push(e.type)}});
-        vm.runInContext(cs.slice(a, b), c);
+        vm.runInContext(declsOf(cs, PUZZLE_ROUTES) + '\n' + cs.slice(a, b), c);
         for (const [n, f] of listening.slice()) if (n === 'm9') f({detail: JSON.stringify({t: 'puz', s: 'zz'})});
         return sent.includes('zzr');
     };
-    const fnText = declSrc(cs, 'isPuzzlePage') + '\n';
+    const fnText = declsOf(cs, [...PUZZLE_ROUTES, 'isPuzzlePage']);
     const isPuz = (url) => { const u = new URL(url); const c = vm.createContext({site: /lichess/.test(u.host) ? 'lichess' : 'chesscom', location: {pathname: u.pathname}}); vm.runInContext(fnText, c); return vm.runInContext('isPuzzlePage()', c); };
     const games = ['https://lichess.org/abcdEFGH', 'https://lichess.org/', 'https://lichess.org/tv', 'https://lichess.org/analysis',
         'https://www.chess.com/game/live/123456789', 'https://www.chess.com/game/daily/123', 'https://www.chess.com/play/online'];
@@ -3067,7 +3069,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
         const nodes = [mk('e4', '/?'), mk('e5', '/?WG'), mk('1...c5', '/?UE'), mk('Nf3', '/?WG)8')];
         const tree = {querySelectorAll: () => nodes, querySelector: () => null};
         const c = vm.createContext({document: {querySelector: () => tree}, location: {pathname}, site: 'lichess'});
-        vm.runInContext(fnSrc('isPuzzlePage') + fnSrc('hasSanText') + fnSrc('lichessTreePath'), c);
+        vm.runInContext(PUZZLE_ROUTES.map(fnSrc).join('') + fnSrc('isPuzzlePage') + fnSrc('hasSanText') + fnSrc('lichessTreePath'), c);
         const r = vm.runInContext('lichessTreePath()', c); return r && r.map(n => n.textContent).join(' ');
     };
     const got = ['/study/abcd1234/efgh5678', '/broadcast/some-event/round-1/AbCdEfGh', '/analysis', '/analysis/standard'].map(run);
@@ -3624,7 +3626,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
             document: {querySelector: (s) => s === '.game__meta' ? meta : (s === 'a[href*="/variant/"]' && meta ? meta.link : null)}});
         if (meta) meta.querySelector = (s) => meta.link;
         vm.runInContext(['isChesscomVariants', 'detectVariant', 'detectLichessVariant', 'variantIsStated', 'detectChesscomVariant',
-            'isPuzzlePage', 'is4PC', 'is4PCGame'].map(fn).join('\n'), c);
+            ...PUZZLE_ROUTES, 'isPuzzlePage', 'is4PC', 'is4PCGame'].map(fn).join('\n'), c);
         return c;
     };
     ok('G3: chess.com variants slugs map to engine keys, a dashed spelling of a dashless key also reads, unknown is null',
@@ -6211,7 +6213,7 @@ function panelDragRig(opts = {}) {
     vm.runInContext(`var site = 'lichess', config = {direct_moves: true}, mvSid = 'mq';
         ${declSrc(s, 'UCI_RE')}
         function bgLog() {} function isChesscomVariants() { return false; }
-        ${['directMoveWaits', 'directMoveId', 'DIRECT_MOVE_WAIT_MS', 'CC_DIRECT_ROUTES', 'directMoveWanted', 'directMove'].map(n => declSrc(s, n).replace(/^(let|const) /, 'var ')).join('\n')}`, c);
+        ${['directMoveWaits', 'directMoveId', 'DIRECT_MOVE_WAIT_MS', 'CC_PUZZLE_ROUTE', 'CC_COMPUTER_ROUTE', 'directMoveWanted', 'directMove'].map(n => declSrc(s, n).replace(/^(let|const) /, 'var ')).join('\n')}`, c);
     const want = (m) => vm.runInContext(`directMoveWanted(${JSON.stringify(m)})`, c);
     ok('DIRECT-2: a plain move and a promotion are wanted on lichess', want('e2e4') && want('a7a8q'));
     ok('DIRECT-2: a drop and an antichess king promotion are not (the probe would not take them)', !want('P@e4') && !want('a7a8k'));
@@ -6221,7 +6223,8 @@ function panelDragRig(opts = {}) {
     ok('DIRECT-2: no probe announced, nothing is wanted', !want('e2e4'));
     vm.runInContext(`mvSid = 'mq'; site = 'chesscom'`, c);
     const ccAt = (path) => { c.location.pathname = path; return want('e2e4'); };
-    ok('DIRECT-2: chess.com: against the computer and on puzzle pages', ccAt('/play/computer') && ccAt('/puzzles/rated') && ccAt('/daily-chess-puzzle'));
+    ok('DIRECT-2: chess.com: against the computer and on puzzle pages', ccAt('/play/computer') && ccAt('/puzzles/rated') && ccAt('/daily-chess-puzzle')
+       && ccAt('/daily') && ccAt('/daily/2026-11-04'));
     ok('DIRECT-2: chess.com: never in a live or daily game, where a direct move is untested',
        !ccAt('/game/live/123456') && !ccAt('/play/online') && !ccAt('/game/daily/99') && !ccAt('/game/123456'));
     c.location.pathname = '/play/computer';
@@ -6279,7 +6282,7 @@ function panelDragRig(opts = {}) {
             // the DOM drops a second identical (type, listener) pair
             document: {addEventListener: (n, f) => { if (!listening.some(([n2, f2]) => n2 === n && f2 === f)) listening.push([n, f]); },
                        dispatchEvent: (e) => sent.push(e.type)}});
-        vm.runInContext(cs.slice(a, b), c);
+        vm.runInContext(declsOf(cs, PUZZLE_ROUTES) + '\n' + cs.slice(a, b), c);
         const m9 = listening.filter(([n]) => n === 'm9');
         for (const [, f] of m9) { f({detail: JSON.stringify({t: 'puz', s: 'zz'})}); f({detail: JSON.stringify({t: 'mv', s: 'yy'})}); }
         return {m9: m9.length, replied: sent.includes('zzr'), mv: vm.runInContext('mvSid', c),

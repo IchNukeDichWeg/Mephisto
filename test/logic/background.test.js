@@ -562,7 +562,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
     };
     // Chrome match pattern -> RegExp: scheme *, exact host, path glob.
     const toRe = (p) => { const m = p.match(/^\*:\/\/([^/]+)(\/.*)$/); return new RegExp('^https?://' + m[1].replace(/\./g, '\\.') + m[2].replace(/[.?+]/g, '\\$&').replace(/\*/g, '.*') + '$'); };
-    const isPuzSrc = decls(cs, ['isPuzzlePage']);
+    const isPuzSrc = decls(cs, ['LI_PUZZLE_ROUTE', 'CC_PUZZLE_ROUTE', 'isPuzzlePage']);
     const isPuz = (url) => { const u = new URL(url); const c = vm.createContext({site: /lichess/.test(u.host) ? 'lichess' : 'chesscom', location: {pathname: u.pathname}}); vm.runInContext(isPuzSrc, c); return vm.runInContext('isPuzzlePage()', c); };
     const urls = ['https://lichess.org/training', 'https://lichess.org/training/mateIn2', 'https://lichess.org/storm', 'https://lichess.org/racer/abcd',
         'https://lichess.org/streak', 'https://www.chess.com/puzzles/rated', 'https://www.chess.com/puzzles/rush', 'https://chess.com/puzzles',
@@ -634,7 +634,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
     const c = vm.createContext({URL});
     try { vm.runInContext(probe + ';this.page = PUZZLE_PAGE_URL; this.M = PUZ_PROBE_MATCHES;', c); } catch (err) { console.log('slice threw: ' + err.message); }
     const toRe = (p) => { const m = p.match(/^\*:\/\/([^/]+)(\/.*)$/); return new RegExp('^https?://' + m[1].replace(/\./g, '\\.') + m[2].replace(/[.?+]/g, '\\$&').replace(/\*/g, '.*') + '$'); };
-    const isPuzSrc = decls(cs, ['isPuzzlePage']);
+    const isPuzSrc = decls(cs, ['LI_PUZZLE_ROUTE', 'CC_PUZZLE_ROUTE', 'isPuzzlePage']);
     const isPuz = (url) => { const u = new URL(url); const x = vm.createContext({site: /lichess/.test(u.host) ? 'lichess' : 'chesscom', location: {pathname: u.pathname}}); vm.runInContext(isPuzSrc, x); return vm.runInContext('isPuzzlePage()', x); };
     const urls = ['https://lichess.org/training', 'https://lichess.org/training/mateIn2', 'https://lichess.org/storm', 'https://lichess.org/racer/abcd',
         'https://lichess.org/streak', 'https://lichess.org/streak?x=1', 'https://www.chess.com/puzzles/rated', 'https://www.chess.com/puzzles/rush', 'https://chess.com/puzzles',

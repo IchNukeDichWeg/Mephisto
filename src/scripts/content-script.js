@@ -2864,11 +2864,12 @@ const PUZ_ORIGIN_STALE_MS = 3000;
 
 // A puzzle page, from the URL (a lichess puzzle has a real move list, so the scrape cannot tell).
 // Rush, Storm, Racer and Streak count: they are puzzles under a clock.
+const LI_PUZZLE_ROUTE = /^\/(training|storm|racer|streak)(\/|$)/;
+// /daily is the Daily Puzzle (/daily-chess-puzzle redirects there); daily GAMES live under /game/daily
+const CC_PUZZLE_ROUTE = /^\/(puzzles|lessons\/practice|daily|daily-chess-puzzle)(\/|$)/;
 function isPuzzlePage() {
-    const path = location.pathname;
-    if (site === 'lichess') return /^\/(training|storm|racer|streak)(\/|$)/.test(path);
-    // /daily is the Daily Puzzle (/daily-chess-puzzle redirects there); daily GAMES live under /game/daily
-    if (site === 'chesscom') return /^\/(puzzles|lessons\/practice|daily|daily-chess-puzzle)(\/|$)/.test(path);
+    if (site === 'lichess') return LI_PUZZLE_ROUTE.test(location.pathname);
+    if (site === 'chesscom') return CC_PUZZLE_ROUTE.test(location.pathname);
     if (site === 'blitztactics') return true; // the whole site is puzzles
     // tactics.chessbase.com too: Auto-Next's Solve button answers only to Puzzle Mode
     return site === 'chessbase';
@@ -3198,10 +3199,8 @@ function onProbeAnnounce(e) {
 
 // Listen only where a probe can exist, only for that host's probe type, and for `puz` only on a
 // puzzle route of the URL loaded: anything else made one synthetic announce an install check (the
-// `puz` reply goes to a name the caller chooses). The routes are isPuzzlePage()'s, which cannot run
-// here (`site` is set at load); a test pins the two.
-const PUZ_ROUTE_AT_LOAD = /(^|\.)lichess\.org$/.test(location.hostname)
-    ? /^\/(training|storm|racer|streak)(\/|$)/ : /^\/(puzzles|lessons\/practice|daily|daily-chess-puzzle)(\/|$)/;
+// `puz` reply goes to a name the caller chooses). isPuzzlePage() cannot run here: `site` is set at load.
+const PUZ_ROUTE_AT_LOAD = /(^|\.)lichess\.org$/.test(location.hostname) ? LI_PUZZLE_ROUTE : CC_PUZZLE_ROUTE;
 // On lichess and chess.com each probe's type is added as its listener goes on, so a page announcing on
 // m9 is answered only by the probe that setting turned on (a `puz` reply on a game page was an install check).
 const PROBE_TYPES = /(^|\.)taketaketake\.com$/.test(location.hostname) ? ['tt']
@@ -3244,12 +3243,12 @@ const DIRECT_PENDING_RETRY_MS = 5500;
 // chess.com: the board's game.move is confirmed by the board's own FEN only, which cannot tell whether a LIVE
 // game's server got the move (a board that shows our move while the server never saw it loses on time).
 // So only where that was tested, against the computer, and on puzzle pages, which the page checks itself.
-const CC_DIRECT_ROUTES = /^\/(play\/computer|puzzles|daily-chess-puzzle|lessons\/practice)(\/|$)/;
+const CC_COMPUTER_ROUTE = /^\/play\/computer(\/|$)/;
 function directMoveWanted(move) {
     // an antichess king promotion (k) is not a move the probe takes
     return !!(config?.direct_moves && mvSid && UCI_RE.test(move ?? '') && move[4] !== 'k'
               && (site === 'lichess' || (site === 'chesscom' && !isChesscomVariants()
-                                         && CC_DIRECT_ROUTES.test(location.pathname || ''))));
+                                         && (CC_COMPUTER_ROUTE.test(location.pathname) || CC_PUZZLE_ROUTE.test(location.pathname)))));
 }
 function directMove(move) {
     if (!directMoveWanted(move)) return Promise.resolve(null);
