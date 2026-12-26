@@ -2850,7 +2850,7 @@ function chesscomSquareOf(el) {
     return m ? String.fromCharCode('a'.charCodeAt(0) + parseInt(m[1]) - 1) + m[2] : null;
 }
 
-// the last ACCEPTED chess.com piece-only scrape, for the torn-read guard in scrapePositionPuz
+// the last ACCEPTED chess.com piece-only scrape, for the torn-read guard in scrapePuzChesscom
 let lastPuzPlacement = '';
 let lastPuzHighlight = '';
 let puzTearKey = '';
@@ -2879,102 +2879,108 @@ function isPuzzlePage() {
 
 function scrapePositionPuz() {
     if (isAnimating() && !animationStalled()) throw Error("Board is animating. Can't scrape.");
-    let res = '';
-    const occupied = new Set(); // squares holding a piece, for the torn-read guard below
-    if (site === 'chesscom') {
-        for (const piece of getPieces()) {
-            let [colorTypeClass, coordsClass] = [piece.classList[1], piece.classList[2]];
-            if (!coordsClass.includes('square')) [colorTypeClass, coordsClass] = [coordsClass, colorTypeClass];
-            const [color, type] = colorTypeClass;
-            const coordsStr = coordsClass.split('-')[1];
-            const coords = String.fromCharCode('a'.charCodeAt(0) + parseInt(coordsStr[0]) - 1) + coordsStr[1];
-            occupied.add(coords);
-            res += `${color}-${type}-${coords}*****`;
-        }
-        // A chess.com puzzle ships pieces only, so the last move (the two highlighted squares) goes
-        // along for the popup to derive an en-passant right. No highlights = no ep right.
-        const placement = res; // pieces only, before any lm- suffix -- the torn-read comparison key
-        let highlightKey = '';
-        try {
-            const [from, to] = getLastMoveHighlights().map(chesscomSquareOf);
-            if (from && to) {
-                highlightKey = `${from}${to}`;
-                // Torn-read guard 1: chess.com paints the highlight overlay and the pieces separately.
-                // getLastMoveHighlights names whichever end holds a piece `to`, so in a torn QUIET move
-                // the origin reads as `to`. Every real move moves a piece: a changed highlight pair over
-                // an unchanged placement is a tear, retried up to PUZ_TEAR_RETRIES, then accepted.
-                const tearKey = `${placement}|${highlightKey}`;
-                if (lastPuzPlacement && placement === lastPuzPlacement && highlightKey !== lastPuzHighlight) {
-                    puzTearCount = (puzTearKey === tearKey) ? puzTearCount + 1 : 1;
-                    puzTearKey = tearKey;
-                    if (puzTearCount <= PUZ_TEAR_RETRIES) throw Error('Board mid-update (highlight moved but no piece did).');
-                } else {
-                    puzTearKey = ''; puzTearCount = 0;
-                }
-                // Torn-read guard 2: the highlight already names the opponent's reply while the moved
-                // piece is still on its origin, a legal position that never existed (the "didn't wait
-                // for the opponent and blundered" bug). Only `from` occupied proves it: requiring `to`
-                // too would reject a settled castle highlighted by the rook's squares forever.
-                if (occupied.has(from)) {
-                    if (puzOriginKey !== tearKey) { puzOriginKey = tearKey; puzOriginSince = Date.now(); }
-                    // stale: pieces only (the highlight stays the baseline, so guard 1 does not see it "move")
-                    if (Date.now() - puzOriginSince < PUZ_ORIGIN_STALE_MS) throw Error('Board mid-update (piece still on the last move\'s origin square).');
-                } else {
-                    puzOriginKey = '';
-                    if (occupied.has(to)) res += `lm-${from}${to}*****`;
-                }
-            }
-        } catch (e) {
-            if (/mid-update/.test(e.message)) throw e; // torn read: must NOT be scraped at all
-            /* no readable last move: pieces only */
-        }
-        // only an accepted read updates the baseline
-        lastPuzPlacement = placement;
-        lastPuzHighlight = highlightKey;
-    } else {
-        const pieceMap = {pawn: 'p', rook: 'r', knight: 'n', bishop: 'b', queen: 'q', king: 'k'};
-        const colorMap = {white: 'w', black: 'b'};
-        // one layout read per scrape: every piece is a square wide
-        const squarePx = getBoard().getBoundingClientRect().width / 8;
-        const sqName = (file, rank) => (getOrientation() === 'black')
-            ? String.fromCharCode('h'.charCodeAt(0) - file + 1) + rank
-            : String.fromCharCode('a'.charCodeAt(0) + file - 1) + (9 - rank);
-        // a translate(x, y) in squares, 1-based
-        const cellOf = (t) => t.substring(t.indexOf('(') + 1, t.length - 1).replaceAll('px', '').replace(' ', '')
-            .split(',').map(num => Number(num) / squarePx + 1);
-        for (const piece of getPieces()) {
-            if (piece.classList[0] === 'ghost') continue; // the drag placeholder
-            const transform = piece.classList.contains('dragging')
-                ? document.querySelector('.ghost')?.style.transform ?? piece.style.transform
-                : piece.style.transform;
-            const xyCoords = cellOf(transform);
-            // fractional = mid-animation, which chessground no longer tags `.anim`: scraping now
-            // emits a corrupt partial position ("8/8/8/8/8/8/8/NB1QBN1R")
-            const file = Math.round(xyCoords[0]);
-            const rank = Math.round(xyCoords[1]);
-            if ((Math.abs(xyCoords[0] - file) > 0.1 || Math.abs(xyCoords[1] - rank) > 0.1)
-                    && !animationStalled()) {
-                throw Error("Board is animating. Can't scrape.");
-            }
-            const coords = sqName(file, rank);
-            occupied.add(coords);
-            res += `${colorMap[piece.classList[0]]}-${pieceMap[piece.classList[1]]}-${coords}*****`;
-        }
-        // The last move, as on chess.com, for an en-passant right (Storm/Racer/BlitzTactics have no
-        // move list); only with the destination occupied and the origin empty.
-        if (site === 'lichess' || site === 'blitztactics') {
-            try {
-                const sqOf = el => {
-                    const [x, y] = cellOf(el?.style?.transform || '').map(Math.round);
-                    if (!(x >= 1 && x <= 8 && y >= 1 && y <= 8)) return null;
-                    return sqName(x, y);
-                };
-                const [from, to] = getLastMoveHighlights().map(sqOf);
-                if (from && to && occupied.has(to) && !occupied.has(from)) res += `lm-${from}${to}*****`;
-            } catch (e) { /* no readable last move: pieces only */ }
-        }
-    }
+    const res = (site === 'chesscom') ? scrapePuzChesscom() : scrapePuzGround();
     return (res) ? getTurn() + '*****' + res : null;
+}
+
+// chess.com's board: each piece names its kind and its square in its classes
+function scrapePuzChesscom() {
+    let res = '';
+    const occupied = new Set(); // squares holding a piece, for the torn-read guards below
+    for (const piece of getPieces()) {
+        const kind = [...piece.classList].find(c => /^[wb][pnbrqk]$/.test(c)), coords = chesscomSquareOf(piece);
+        if (!kind || !coords) throw Error('A piece without a kind or a square.');   // half-mounted
+        occupied.add(coords);
+        res += `${kind[0]}-${kind[1]}-${coords}*****`;
+    }
+    // A chess.com puzzle ships pieces only, so the last move (the two highlighted squares) goes
+    // along for the popup to derive an en-passant right. No highlights = no ep right.
+    const placement = res; // pieces only, before any lm- suffix -- the torn-read comparison key
+    let highlightKey = '';
+    try {
+        const [from, to] = getLastMoveHighlights().map(chesscomSquareOf);
+        if (from && to) {
+            highlightKey = `${from}${to}`;
+            // Torn-read guard 1: chess.com paints the highlight overlay and the pieces separately.
+            // getLastMoveHighlights names whichever end holds a piece `to`, so in a torn QUIET move
+            // the origin reads as `to`. Every real move moves a piece: a changed highlight pair over
+            // an unchanged placement is a tear, retried up to PUZ_TEAR_RETRIES, then accepted.
+            const tearKey = `${placement}|${highlightKey}`;
+            if (lastPuzPlacement && placement === lastPuzPlacement && highlightKey !== lastPuzHighlight) {
+                puzTearCount = (puzTearKey === tearKey) ? puzTearCount + 1 : 1;
+                puzTearKey = tearKey;
+                if (puzTearCount <= PUZ_TEAR_RETRIES) throw Error('Board mid-update (highlight moved but no piece did).');
+            } else {
+                puzTearKey = ''; puzTearCount = 0;
+            }
+            // Torn-read guard 2: the highlight already names the opponent's reply while the moved
+            // piece is still on its origin, a legal position that never existed (the "didn't wait
+            // for the opponent and blundered" bug). Only `from` occupied proves it: requiring `to`
+            // too would reject a settled castle highlighted by the rook's squares forever.
+            if (occupied.has(from)) {
+                if (puzOriginKey !== tearKey) { puzOriginKey = tearKey; puzOriginSince = Date.now(); }
+                // stale: pieces only (the highlight stays the baseline, so guard 1 does not see it "move")
+                if (Date.now() - puzOriginSince < PUZ_ORIGIN_STALE_MS) throw Error('Board mid-update (piece still on the last move\'s origin square).');
+            } else {
+                puzOriginKey = '';
+                if (occupied.has(to)) res += `lm-${from}${to}*****`;
+            }
+        }
+    } catch (e) {
+        if (/mid-update/.test(e.message)) throw e; // torn read: must NOT be scraped at all
+        /* no readable last move: pieces only */
+    }
+    // only an accepted read updates the baseline
+    lastPuzPlacement = placement;
+    lastPuzHighlight = highlightKey;
+    return res;
+}
+
+// chessground (lichess, BlitzTactics): the kind in the classes, the square in the transform
+function scrapePuzGround() {
+    let res = '';
+    const occupied = new Set();
+    const pieceMap = {pawn: 'p', rook: 'r', knight: 'n', bishop: 'b', queen: 'q', king: 'k'};
+    const colorMap = {white: 'w', black: 'b'};
+    // one layout read per scrape: every piece is a square wide
+    const squarePx = getBoard().getBoundingClientRect().width / 8;
+    const black = getOrientation() === 'black';
+    const sqName = (file, rank) => black
+        ? String.fromCharCode('h'.charCodeAt(0) - file + 1) + rank
+        : String.fromCharCode('a'.charCodeAt(0) + file - 1) + (9 - rank);
+    // a translate(x, y) in squares, 1-based
+    const cellOf = (t) => t.substring(t.indexOf('(') + 1, t.length - 1).replaceAll('px', '').replace(' ', '')
+        .split(',').map(num => Number(num) / squarePx + 1);
+    for (const piece of getPieces()) {
+        if (piece.classList[0] === 'ghost') continue; // the drag placeholder
+        const transform = piece.classList.contains('dragging')
+            ? document.querySelector('.ghost')?.style.transform ?? piece.style.transform
+            : piece.style.transform;
+        const xyCoords = cellOf(transform);
+        // fractional = mid-animation, which chessground no longer tags `.anim`: scraping now
+        // emits a corrupt partial position ("8/8/8/8/8/8/8/NB1QBN1R")
+        const file = Math.round(xyCoords[0]);
+        const rank = Math.round(xyCoords[1]);
+        if ((Math.abs(xyCoords[0] - file) > 0.1 || Math.abs(xyCoords[1] - rank) > 0.1)
+                && !animationStalled()) {
+            throw Error("Board is animating. Can't scrape.");
+        }
+        const coords = sqName(file, rank);
+        occupied.add(coords);
+        res += `${colorMap[piece.classList[0]]}-${pieceMap[piece.classList[1]]}-${coords}*****`;
+    }
+    // The last move, as on chess.com, for an en-passant right (Storm/Racer/BlitzTactics have no
+    // move list); only with the destination occupied and the origin empty.
+    try {
+        const sqOf = el => {
+            const [x, y] = cellOf(el?.style?.transform || '').map(Math.round);
+            if (!(x >= 1 && x <= 8 && y >= 1 && y <= 8)) return null;
+            return sqName(x, y);
+        };
+        const [from, to] = getLastMoveHighlights().map(sqOf);
+        if (from && to && occupied.has(to) && !occupied.has(from)) res += `lm-${from}${to}*****`;
+    } catch (e) { /* no readable last move: pieces only */ }
+    return res;
 }
 
 // Is this chess.com board drawn from Black's side? The `flipped` class, else the pieces: a low rank
@@ -4783,9 +4789,8 @@ function getPieces() {
     if (site === 'taketaketake') return []; // no DOM pieces
     if (site === 'chesscom') {
         // scoped to the board: a second mini-board (a next-puzzle preview) would merge into one position
-        const board = getBoard();
-        return (board?.querySelectorAll?.('.piece')?.length ? board.querySelectorAll('.piece')
-                                                            : document.querySelectorAll('.piece'));
+        const own = getBoard()?.querySelectorAll?.('.piece');
+        return own?.length ? own : document.querySelectorAll('.piece');
     }
     const pieceSelector = {lichess: '.main-board piece', blitztactics: '.board-area piece'}[site];
     return Array.from(document.querySelectorAll(pieceSelector)).filter(piece => !!piece.classList[1]);
