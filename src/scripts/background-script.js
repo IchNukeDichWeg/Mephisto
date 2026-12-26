@@ -1888,8 +1888,12 @@ function cdpAttach(tabId) {
   p.then(settled, settled);
   return p;
 }
+// Everything kept per attached tab goes with the attachment, whoever ended it.
+function forgetCdpTab(tabId) {
+  for (const kept of [attaching, attached, cdpInputTabs, lastPos, moveStalled, puzzleNetTabs]) kept.delete(tabId);
+}
 chrome.debugger.onDetach?.addListener((src) => {
-  if (src.tabId) { attaching.delete(src.tabId); attached.delete(src.tabId); cdpInputTabs.delete(src.tabId); lastPos.delete(src.tabId); puzzleNetTabs.delete(src.tabId); moveStalled.delete(src.tabId); }
+  if (src.tabId) forgetCdpTab(src.tabId);
 });
 
 // Puzzle payloads over the debugger: chess.com's Puzzle Rush takes its own fetch before the page probe
@@ -2040,11 +2044,7 @@ function puzzleNetStop(tabId) {
 }
 
 function puzzleNetDetach(tabId) {
-  puzzleNetTabs.delete(tabId);
-  attaching.delete(tabId);   // our own detach fires no onDetach: a later attach must not reuse it
-  attached.delete(tabId);
-  cdpInputTabs.delete(tabId);
-  lastPos.delete(tabId);
+  forgetCdpTab(tabId);   // our own detach fires no onDetach
   try { chrome.debugger.detach({tabId}, () => void chrome.runtime.lastError); } catch { /* gone */ }
 }
 

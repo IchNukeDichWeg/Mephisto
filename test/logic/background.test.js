@@ -165,9 +165,6 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
     await new Promise(r2 => setTimeout(r2, 30));
     ok('a drag that fails after the press sends a release (at the origin) before rejecting',
        out5.startsWith('rejected') && sent5.join() === 'mousePressed,mouseMoved,mouseReleased', {out5, sent5});
-
-    ok('the unanswered-move bookkeeping is cleared when the debugger detaches',
-       /moveStalled\.delete\(src\.tabId\)/.test(b.slice(b.indexOf('chrome.debugger.onDetach?.addListener'), b.indexOf('chrome.debugger.onDetach?.addListener') + 300)));
 })().catch(e => { fails++; console.log('FAIL cdp hidden-tab check threw: ' + (e && e.stack || e)); });
 {
     const u = fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8');
@@ -532,11 +529,12 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
     const b = workerSource();
     const fn = (name) => declSrc(b, name) + '\n';
     const cmds = [], detached = [];
-    const c = vm.createContext({puzzleNetTabs: new Set([7, 8]), attached: new Set([7, 8]), attaching: new Map(), cdpInputTabs: new Set([8]), lastPos: new Map(),
+    const c = vm.createContext({puzzleNetTabs: new Set([7, 8]), attached: new Set([7, 8]), attaching: new Map(), cdpInputTabs: new Set([8]), lastPos: new Map(), moveStalled: new Set([7]),
         chrome: {runtime: {}, debugger: {sendCommand: (t, m) => cmds.push([t.tabId, m]), detach: (t) => detached.push(t.tabId)}}});
-    vm.runInContext(fn('puzzleNetStop') + fn('puzzleNetDetach'), c);
+    vm.runInContext(fn('puzzleNetStop') + fn('forgetCdpTab') + fn('puzzleNetDetach'), c);
     vm.runInContext('puzzleNetStop(7); puzzleNetStop(8)', c);
     ok('PAGE-1: a tab only the capture attached is detached when the capture stops', detached.join() === '7' && !c.attached.has(7), detached);
+    ok('PAGE-1: ...and is no longer taken for one that answers no cursor moves', !c.moveStalled.has(7));
     ok('PAGE-1: a tab Autoplay clicked in keeps its attachment with Network off', c.attached.has(8) && JSON.stringify(cmds) === '[[8,"Network.disable"]]' && c.puzzleNetTabs.size === 0, cmds);
     const click = b.slice(b.indexOf('function cdpClick('), b.indexOf('function cdpClick(') + 300);
     const drag = b.slice(b.indexOf('function cdpDrag('), b.indexOf('function cdpDrag(') + 300);
@@ -1602,9 +1600,9 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
     const att = decls(b, ['attaching', 'cdpAttach']);
     const fnD = (name) => declSrc(b, name) + '\n';
     const timers = [], attaches = [];
-    const c = vm.createContext({Promise, Error, setTimeout: (f, ms) => timers.push({f, ms}), puzzleNetTabs: new Set(), cdpInputTabs: new Set(), lastPos: new Map(),
+    const c = vm.createContext({Promise, Error, setTimeout: (f, ms) => timers.push({f, ms}), puzzleNetTabs: new Set(), cdpInputTabs: new Set(), lastPos: new Map(), moveStalled: new Set(),
         chrome: {runtime: {lastError: null}, debugger: {attach: (t, v, cb) => { attaches.push(t.tabId); cb(); }, detach() {}}}});
-    vm.runInContext('const attached = new Set(), ATTACH_SETTLE_MS = 450;\n' + att + fnD('puzzleNetDetach'), c);
+    vm.runInContext('const attached = new Set(), ATTACH_SETTLE_MS = 450;\n' + att + fnD('forgetCdpTab') + fnD('puzzleNetDetach'), c);
     const tick = () => new Promise(r => setImmediate(r));
     const done = [];
     vm.runInContext('cdpAttach(7)', c).then(() => done.push('first'));            // puzzleNetEnable on page load
