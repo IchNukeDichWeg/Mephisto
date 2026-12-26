@@ -8327,6 +8327,37 @@ const G1 = (() => {
         run(c, `premove_tracker.lines[0]?.latest + '|' + last_eval.lines[0].move`) === 'e2e4 c7c5|g1f3');
 }
 
+// ---- a native engine's streamed line feeds the same tracker and Humanize's shallow scores ----
+{
+    const {ok, make, run} = G1;
+    const c = make(['on_native_info', 'store_engine_line', 'track_premove_line', 'pv_moves'],
+        `var turn = 'w'; var config = {premove: true, multiple_lines: 3}; var last_eval = {fen: 'F', activeLines: 0, lines: [], shallow: new Map()};
+         var is_calculating = false, HZ_SHALLOW_DEPTH = 6, premove_lines = 2, line_cp_ours = (l) => l.score;
+         var premove_tracker = {fen: 'F', lines: []}, premove_cert_prev = () => 11, premove_cert_last = () => 12;
+         var forced = [], maybe_premove_forced_reply = (l) => forced.push(l.latest), maia2_kick = () => {};
+         var none = () => {}, schedule_line_paint = none, render_alt_lines = none, refresh_human_error = none, draw_moves = none, on_engine_evaluation = none, on_engine_best_move = none;
+         var info = (depth, multipv, pv, more) => on_native_info({depth, multipv, score: 10 * multipv, move: pv.split(' ')[0], pv: pv.split(' '), ...more}, 'F');`);
+    run(c, `info(6, 1, 'd2d4 d7d5'); info(11, 1, 'e2e4 e7e5 g1f3'); info(12, 1, 'e2e4 c7c5 g1f3')`);
+    const l0 = run(c, `premove_tracker.lines[0]`) || {};
+    ok('PREMOVE-TRACK, native: line 1 keeps both certification pairs, the newest pair and the full pv',
+        l0.dPrev === 'e2e4 e7e5' && l0.dLast === 'e2e4 c7c5' && l0.latest === 'e2e4 c7c5' && l0.pred === 'e2e4'
+        && l0.reply === 'c7c5' && l0.depth === 12 && l0.pvFull?.join(' ') === 'e2e4 c7c5 g1f3', l0);
+    ok('PREMOVE-TRACK, native: each line-1 frame asks the forced-reply check', run(c, `forced.join()`) === 'd2d4 d7d5,e2e4 e7e5,e2e4 c7c5', run(c, `forced.join()`));
+    run(c, `info(12, 1, 'a2a3 a7a6', {bound: true}); info(6, 2, 'h2h3 h7h6', {bound: true}); info(6, 2, 'c2c4 e7e5')`);
+    ok('PREMOVE-TRACK, native: a fail-low or fail-high frame certifies nothing and is no shallow score',
+        run(c, `premove_tracker.lines[0].dLast + '|' + forced.length + '|' + [...last_eval.shallow].join(';')`) === 'e2e4 c7c5|3|d2d4,10;c2c4,20',
+        run(c, `premove_tracker.lines[0].dLast + '|' + forced.length + '|' + [...last_eval.shallow].join(';')`));
+    run(c, `info(12, 2, 'd2d4 d7d5'); info(12, 3, 'c2c4 e7e5'); info(12, 1, 'e2e4')`);
+    ok('PREMOVE-TRACK, native: line 2 is tracked, a line past premove_lines is not, and a pv of one move has no reply',
+        run(c, `[premove_tracker.lines[1].dLast, premove_tracker.lines[2], premove_tracker.lines[0].reply].join('|')`) === 'd2d4 d7d5||'
+        && run(c, `last_eval.activeLines + ',' + last_eval.lines.map(l => l.move).join()`) === '3,e2e4,d2d4,c2c4', run(c, `last_eval`));
+    run(c, `on_native_info({depth: 12, multipv: 1, score: 9, move: 'g1f3', pv: ['g1f3', 'g8f6']}, 'OLD')`);
+    run(c, `config.premove = false; on_native_info({depth: 12, score: 9, move: 'b1c3', pv: ['b1c3', 'g8f6']}, 'F')`);
+    ok('PREMOVE-TRACK, native: a frame of an older position is dropped; with Premove off the line is still stored, and with no multipv it is line 1',
+        run(c, `premove_tracker.lines[0].pred + '|' + last_eval.lines[0].move + '|' + last_eval.activeLines`) === 'e2e4|b1c3|3',
+        run(c, `premove_tracker.lines[0].pred + '|' + last_eval.lines[0].move + '|' + last_eval.activeLines`));
+}
+
 {
     // Characterization checks for the second half of popup.js (copy_text to the end): each one runs
     // the real function, sliced out of the source, against real inputs, so the refactor of that half
