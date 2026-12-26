@@ -410,5 +410,5 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     maybeGoIdle();
 });
 
-// a document nobody uses closes too (the worker creates one on wake to time its cold start)
+// a document nobody uses closes too (a panel with a native engine opens one and starts nothing in it)
 maybeGoIdle();

@@ -22,20 +22,6 @@ mark('i18n');
 importScripts('/src/scripts/updater.js');
 mark('updater');
 
-// Warm the panel assets (inlined on first use, lost with every evicted worker) with the SAVED theme.
-// Nothing awaits it and every failure is swallowed.
-try {
-  chrome.storage.local.get('board', ({board}) => {
-    if (chrome.runtime.lastError) return;
-    let theme = null;
-    try { theme = JSON.parse(board); } catch { /* not JSON: build the default */ }
-    buildPanelAssets(theme).then(() => {
-      mark('panel-assets');
-      if (startupAsked) saveStartup();   // the record was written without it
-    }).catch(() => {});
-  });
-} catch { /* no storage here -- the on-demand path still builds them */ }
-
 // The browser itself started: its record is kept apart, and written now too, in case a later step hangs.
 chrome.runtime.onStartup?.addListener(() => { browserStarted = true; saveStartup(); });
 
@@ -203,7 +189,8 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
   // Timing, issue #35 §3.4).
   if (msg.getPanelAssets) {
     const built = buildPanelAssets(msg.getPanelAssets.board);
-    notePanelOpen(msg.getPanelAssets.askedAt, built);
+    // The panel starts its engine right after this answer: the document loads meanwhile (251 ms measured).
+    notePanelOpen(msg.getPanelAssets.askedAt, built, ensureOffscreen());
     return reply(built);
   }
   // Every lookup about the game or the opponent is fetched HERE, never from the page's isolated
@@ -618,12 +605,10 @@ const STARTUP_KEEP = 5;   // enough to tell a one-off from a pattern
 // of those pushed the restart out before anybody pressed Copy Diagnostics.
 const STARTUP_KEEP_BROWSER = 3;
 let browserStarted = false;   // chrome.runtime.onStartup reached this worker
-let startupAsked = false;     // a save has begun: a mark from now on needs another
 let startupSaved = null;      // this worker's record as stored: a later mark replaces it
 let startupSaves = Promise.resolve();   // one read-modify-write at a time
 
 function saveStartup() {
-  startupAsked = true;
   startupSaves = startupSaves.then(async () => {
     // UTC, as the trace lines (local time would tell the reader the user's zone; the report says UTC),
     // and DD.MM: the five kept can span days
@@ -643,16 +628,17 @@ function saveStartup() {
 
 let pageAskNoted = false;   // the first page that spoke to this worker is in the record
 
-// The first panel opened in this worker's life: when the page asked, when the worker heard it, and when
-// the answer left.
+// The first panel opened in this worker's life: when the page asked, when the worker heard it, when the
+// answer left and when the engine document was up.
 let panelOpenNoted = false;
-function notePanelOpen(askedAt, built) {
+function notePanelOpen(askedAt, built, engineHost) {
   if (panelOpenNoted) return;
   panelOpenNoted = true;
   if (Number.isFinite(askedAt)) mark('panel-asked', askedAt);
   mark('panel-heard');
   const done = (what) => () => { mark(what); saveStartup(); };
   built.then(done('panel-answered'), done('panel-failed'));
+  engineHost.then(done('offscreen'));
 }
 
 // Diagnostics: the recent traces, a few minutes of real play (small enough to paste).
@@ -1462,8 +1448,8 @@ async function dataUri(path, mime) {
 
 // Only the texture of `board` (the theme about to be used) is inlined: all three were 784 KB of a
 // 973 KB payload, parsed on EVERY open.
-// The PROMISE is kept, not only its result: the click that wakes the worker finds the warm-up build still
-// running, and built everything a second time. A failed or empty build is forgotten, so the next open tries again.
+// The PROMISE is kept, not only its result, so two opens at once share one build. A failed or empty build is
+// forgotten, so the next open tries again.
 function buildPanelAssets(board) {
   const want = TEXTURED_THEMES.includes(board) ? board : null;
   if (panelAssetCache?.board === want) return panelAssetCache.p;
@@ -2144,7 +2130,7 @@ async function hasOffscreen() {
   const ctx = await chrome.runtime.getContexts({contextTypes: ['OFFSCREEN_DOCUMENT']});
   return ctx.length > 0;
 }
-// A document that exists can be in its 30 s idle countdown (after a cold start or its last client) and
+// A document that exists can be in its 30 s idle countdown (after its last client, or before its first) and
 // close before the caller's `init` lands: a Review pool starting then lost every engine. Asked to hold,
 // it re-arms the countdown; no answer means it is gone, so a new one is made.
 // 'held', 'gone' (no listener: closing or not there) or 'silent': the document is there and did not
@@ -2157,6 +2143,8 @@ const holdOffscreen = () => Promise.race([
   chrome.runtime.sendMessage({offscreenHold: true}).then(r => (r?.held === true ? 'held' : 'gone'), () => 'gone'),
   new Promise(r => setTimeout(() => r('silent'), OFFSCREEN_HOLD_MS)),
 ]);
+// Made only for a panel, a page or a screen read that asks. At every cold start, which any page load can
+// be, it was made for nobody.
 // ONE CREATE IN FLIGHT, SHARED: an overlapping call resolved at once (21 ms against a 251 ms load)
 // and the panel's `init` reached no listener.
 let offscreenCreating = null;
@@ -2185,8 +2173,9 @@ async function ensureOffscreen() {
   })().finally(() => { offscreenCreating = null; });
   return offscreenCreating;
 }
-// Every cold start pays for this, so it is worth knowing what it costs before assuming it is free.
-ensureOffscreen().then(() => mark('offscreen')).finally(() => { mark('ready'); saveStartup(); });
+
+mark('ready');
+saveStartup();
 
 // UI mode: 'floating' (default, the in-page overlay) or 'popup' (the toolbar bubble, no page
 // footprint). A set popup makes the icon open the bubble; cleared, onClicked fires and toggles the overlay.

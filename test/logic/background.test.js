@@ -15,8 +15,8 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
        /connected \(not a list of what is installed\)/.test(bg));
 }
 (async () => {
-    // ensureOffscreen called twice while the document is still loading (the worker's own wake-up call
-    // and the panel's request): the second caller must not resolve before the page has loaded.
+    // ensureOffscreen called twice while the document is still loading (the panel's opening
+    // and its engine's request): the second caller must not resolve before the page has loaded.
     const bsrc = workerSource();
     const body = ['hasOffscreen', 'offscreenCreating', 'ensureOffscreen'].map(n => declSrc(bsrc, n)).join('\n');
     let doc = null;
@@ -3041,13 +3041,13 @@ print(json.dumps([g['do_tbprobe']({'fen': f, 'path': '/'}) for f in sys.argv[2:]
     // one life of the REAL worker over the shared storage; `hang` is an offscreen create that never ends
     const life = async ({hang = false, slowRead = false} = {}) => {
         let letRead; const inWrite = slowRead ? new Promise(r => { letRead = r; }) : null;
-        const w = {writes: 0}, anyEv = () => ({addListener() {}, removeListener() {}, hasListener: () => false});
+        const w = {writes: 0, docs: 0}, anyEv = () => ({addListener() {}, removeListener() {}, hasListener: () => false});
         const auto = () => new Proxy(function () {}, {get: (t, p) => p === 'then' ? undefined : (/^on[A-Z]/.test(p) ? anyEv() : auto()), apply: () => undefined});
         const part = (o) => new Proxy(o, {get: (t, p) => p in t ? t[p] : (/^on[A-Z]/.test(p) ? anyEv() : auto())});
         const local = {get: async (ks, cb) => { await null; const o = Object.fromEntries([ks].flat().filter(k => k in store).map(k => [k, JSON.parse(JSON.stringify(store[k]))])); cb?.(o); return o; },
                        set: async (o) => { w.writes++; if (letRead) { letRead(); letRead = null; for (let i = 0; i < 10; i++) await new Promise(r => setImmediate(r)); } Object.assign(store, JSON.parse(JSON.stringify(o))); }, remove() {}};
         const chrome = part({storage: {local, session: {get: async () => ({}), set: async () => {}}, onChanged: anyEv()},
-            tabs: part({query: (o, cb) => cb && cb([]), sendMessage() {}}), offscreen: {createDocument: () => hang ? new Promise(() => {}) : Promise.resolve(), hasDocument: async () => false},
+            tabs: part({query: (o, cb) => cb && cb([]), sendMessage() {}}), offscreen: {createDocument: () => ++w.docs && hang ? new Promise(() => {}) : Promise.resolve(), hasDocument: async () => false},
             permissions: {getAll: async () => ({origins: []})},
             runtime: part({id: 'x', lastError: undefined, getURL: (p) => p, getManifest: () => ({version: '1', name: 'M'}), getContexts: async () => [], sendMessage() {},
                 onMessage: {addListener: (f) => { w.hear = f; }}, onStartup: {addListener: (f) => { w.browserStart = f; }}})});
@@ -3068,22 +3068,24 @@ print(json.dumps([g['do_tbprobe']({'fen': f, 'path': '/'}) for f in sys.argv[2:]
     T += 40; await boot.open(T - 10); await boot.idle();
     const kept = (store.mephisto_startup_browser || [])[0] || '';
     ok('STARTUP: the restart record holds how long the page waited for the worker, and every step to the answer',
-       /^17\.12 18:00:00 /.test(kept) && kept.includes('  page-asked -3400ms') && !kept.includes('-100ms') && kept.includes('  panel-asked +30ms') && ['panel-assets', 'offscreen', 'ready', 'panel-heard', 'panel-answered'].every(k => new RegExp(`  ${k} \\+40?ms`).test(kept)), kept);
+       /^17\.12 18:00:00 /.test(kept) && kept.includes('  page-asked -3400ms') && !kept.includes('-100ms') && kept.includes('  panel-asked +30ms') && ['offscreen', 'ready', 'panel-heard', 'panel-answered'].every(k => new RegExp(`  ${k} \\+(?:0|40)ms`).test(kept)), kept);
     ok('STARTUP: ...as one line of each list, however often it was written again', store.mephisto_startup_browser?.length === 1 && store.mephisto_startup.length === 1 && store.mephisto_startup[0] === kept, store);
     T += 1000; await boot.open(T); await boot.idle();
     ok('STARTUP: ...a second open in the same life changes nothing', store.mephisto_startup_browser?.[0] === kept);
     let last;
+    eq('STARTUP: opening the panel makes the engine document ahead of the engine', boot.docs > 0, true);
     for (let i = 0; i < 6; i++) { T += 60000; last = await life(); await last.idle(); }
     ok('STARTUP: six ordinary wakes later the restart record is still in place, and the other list holds five', store.mephisto_startup_browser?.join() === kept && store.mephisto_startup.length === 5
        && !store.mephisto_startup.includes(kept), store);
-    ok('STARTUP: ...an ordinary wake writes at most twice', last.writes <= 2, last.writes);
+    eq('STARTUP: ...an ordinary wake writes once and makes no engine document', [last.writes, last.docs], [1, 0]);
     const report = await last.report(), at = report.indexOf('--- browser starts, UTC');
     ok('STARTUP: Copy Diagnostics prints both lists', at > report.indexOf('--- worker cold starts, UTC') && report.slice(at).split('\n')[1] === kept, report.split('\n').slice(-12));
-    // the panel's files are read while the record is being written: that mark is not lost
-    T += 60000; const slow = await life({slowRead: true}); await slow.idle();
-    ok('STARTUP: a step that ends during the first write is still added', / panel-assets /.test(store.mephisto_startup.at(-1) + ' ') && /ready/.test(store.mephisto_startup.at(-1)), store.mephisto_startup.at(-1));
-    T += 60000; const hung = await life({hang: true}); hung.browserStart?.(); await hung.idle();
-    ok('STARTUP: a restart whose engine document never comes up is on record all the same', store.mephisto_startup_browser?.length === 2 && !/ready/.test(store.mephisto_startup_browser[1]), store.mephisto_startup_browser);
+    // the panel is answered while the record is being written: that mark is not lost
+    T += 60000; const slow = await life({slowRead: true}); await slow.open(T); await slow.idle();
+    ok('STARTUP: a step that ends during the first write is still added', / ready .* panel-answered /.test(store.mephisto_startup.at(-1)), store.mephisto_startup.at(-1));
+    T += 60000; const hung = await life({hang: true}); hung.browserStart?.(); await hung.open(T); await hung.idle();
+    ok('STARTUP: a restart whose engine document never comes up is on record, and the panel is answered', store.mephisto_startup_browser?.length === 2
+       && /panel-answered/.test(store.mephisto_startup_browser[1]) && !/offscreen/.test(store.mephisto_startup_browser[1]), store.mephisto_startup_browser);
     for (let i = 0; i < 3; i++) { T += 60000; const w = await life(); w.browserStart?.(); await w.idle(); }
     ok('STARTUP: three restarts are kept', store.mephisto_startup_browser?.length === 3 && !store.mephisto_startup_browser.includes(kept), store.mephisto_startup_browser);
 })().catch(e => { fails++; console.log('FAIL STARTUP checks threw: ' + (e && e.stack || e)); });
