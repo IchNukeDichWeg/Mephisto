@@ -3533,7 +3533,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     const fn = (name) => declSrc(cs, name) + '\n';
     const stmt = (head) => { const a = cs.indexOf(head); if (a < 0) throw new Error('G3: no ' + head); return cs.slice(a, cs.indexOf(';\n', a) + 2); };
     const c = vm.createContext({console, Chess: undefined});
-    vm.runInContext(['bgSafe', 'arrowAlpha', 'parseCgHash', 'parseClockText', 'tcBaseSeconds', 'figurineSan', 'variantsTurnFrom',
+    vm.runInContext(['bgSafe', 'arrowAlpha', 'parseCgHash', 'parseClockText', 'tcBaseSeconds', 'figurineSan',
         'variantsPlacement', 'chesscomSquareOf', 'puzBoard', 'chess960Start', 'puzzleCaptureKey', 'puzzleTcnToUci',
         'fourPCTurnFrom', 'scrapeFailLabel', 'fenToPuzString', 'isTextEntry', 'fourPCDiff'].map(fn).join('\n')
         + stmt('const squareIndex8 =') + stmt('const USER_ARROW_BRUSHES =') + stmt('const PUZ_TCN_ALPHABET =')
@@ -3562,9 +3562,6 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
        === JSON.stringify([300, 30, 90, 90, 180, 600, 30, null, null]), R("['5+3', '½+0', '1½+1', '1.5+1', '3 | 2', '10 min', '30 sec', '', 'Rated'].map(tcBaseSeconds)"));
     ok('G3: figurineSan prefixes the piece, or fills it in after = on a promotion',
        R("figurineSan('N', 'e5')") === 'Ne5' && R("figurineSan('Q', 'e8=')") === 'e8=Q' && R("figurineSan(null, 'e4')") === 'e4');
-    ok('G3: variantsTurnFrom: White before any move, else the other side of the last mover\'s seat',
-       R("variantsTurnFrom([], 0)") === 'w' && R("variantsTurnFrom([{seat: 0}], 1)") === 'b' && R("variantsTurnFrom([{seat: 0}, {seat: 2}], 2)") === 'w'
-       && R("variantsTurnFrom([{seat: 0}, {seat: 2}], 1)") === 'b');
     ok('G3: variantsPlacement writes runs of empties and pieces rank 8 first',
        R("variantsPlacement({e1: 'K', e8: 'k', a2: 'P'})") === '4k3/8/8/8/8/8/P7/4K3' && R('variantsPlacement({})') === '8/8/8/8/8/8/8/8');
     ok('G3: chesscomSquareOf turns square-54 into e4, anything else into null',

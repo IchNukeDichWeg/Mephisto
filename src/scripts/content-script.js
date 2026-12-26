@@ -2516,18 +2516,10 @@ function variants960Board() {
 // moved (0 = White, 2 = Black); a parity count drifts in a Setup Chess opening.
 function variantsTurn() {
     const cells = [...document.querySelectorAll('.moves-table-cell.moves-move')];
-    const played = cells.map((c, i) => ({san: (c.innerText || '').trim(), seat: i % 4}))
-                        .filter(m => m.san);
-    // the "<at>/<total>" counter, so a browsed-to position reads its own turn
-    const m = /^(\d+)\s*\/\s*(\d+)$/.exec(
-        (document.querySelector('.moves-atMoveOfTotal')?.innerText || '').trim());
-    const upto = m ? Math.min(parseInt(m[1], 10), played.length) : played.length;
-    return variantsTurnFrom(played, upto);
-}
-
-function variantsTurnFrom(played, upto) {
-    if (!upto) return 'w';                             // nothing played yet: White opens
-    return (played[upto - 1].seat === 0) ? 'b' : 'w';  // the other side to whoever just moved
+    const seats = cells.map((c, i) => c.textContent.trim() ? i % 4 : -1).filter(seat => seat >= 0);
+    // a browsed-to position reads its own turn; nothing played yet: White opens
+    const last = seats[Math.min(variantsPliesShown() ?? seats.length, seats.length) - 1];
+    return last === 0 ? 'b' : 'w';   // the other side to whoever just moved
 }
 
 // a board map -> a FEN placement field
