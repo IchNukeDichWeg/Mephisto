@@ -3418,20 +3418,12 @@ function syncDepthPreset() {
 }
 
 // Tetrarch searches by time (a depth means something else there, and a sent search cannot be
-// stopped), so 4-player puts the row on Time and greys Depth. A replaced Depth returns afterwards
-// (this visit only); a hand-picked Time stays.
-let budgetKindBefore4pc = null;
+// stopped), so 4-player SHOWS Time and greys Depth. Never saved: the Depth budget is for the next game.
 function syncBudgetFor4pc(fourPc) {
-    const sel = document.getElementById('rv_limit_kind');
+    const sel = $('rv_limit_kind');
     if (!sel) return;
-    const depthOpt = [...sel.options].find(o => o.value === 'depth');
-    if (depthOpt) depthOpt.disabled = fourPc;
-    let to = null;
-    if (fourPc && sel.value === 'depth') { budgetKindBefore4pc = 'depth'; to = 'time'; }
-    else if (!fourPc && budgetKindBefore4pc) { if (sel.value === 'time') to = budgetKindBefore4pc; budgetKindBefore4pc = null; }
-    if (!to) return;
-    sel.value = to;
-    setCfg('rv_limit_kind', to);
+    [...sel.options].find(o => o.value === 'depth').disabled = fourPc;
+    sel.value = fourPc ? 'time' : cfg('rv_limit_kind');
     syncLimitUi();
 }
 
@@ -4019,7 +4011,6 @@ function wireChesscomReview() {
 function wireBudget() {
     $('rv_limit_num')?.addEventListener('input', () => syncLimitUi(true, true));
     $('rv_limit_num')?.addEventListener('change', () => syncLimitUi(true));
-    $('rv_limit_kind').value = cfg('rv_limit_kind');
     $('rv_limit_kind').addEventListener('change', () => {
         setCfg('rv_limit_kind', $('rv_limit_kind').value);
         syncLimitUi();
@@ -4239,7 +4230,6 @@ class ReviewPage {
         wireTierSelect(eeRow, sfRow);
         wireReportOptions();
         wireEngineSelect();
-        syncLimitUi();
         SettingsPage.prototype.wireAdvanced.call(null);
         probeNativeHosts();
 

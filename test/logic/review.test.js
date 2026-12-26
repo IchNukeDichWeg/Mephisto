@@ -1492,23 +1492,16 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     const c = vm.createContext({Math, String, isFinite, parseFloat, parseInt, $: (id) => els[id], document: {getElementById: (id) => els[id]},
         cfg: (k) => store[k], setCfg: (k, v) => { store[k] = v; }, CFG_DEFAULTS: {rv_limit_depth: 20, rv_limit_time: 500},
         PER_KIND_KEY: {depth: 'rv_limit_depth', time: 'rv_limit_time'}, storedFor: (k) => store[k === 'depth' ? 'rv_limit_depth' : 'rv_limit_time']});
-    const helper = rj.indexOf('let budgetKindBefore4pc');
-    vm.runInContext(fn('syncDepthPreset') + fn('syncLimitUi')
-        + (helper < 0 ? '' : fn('budgetKindBefore4pc') + fn('syncBudgetFor4pc')), c);
-    ok('L25: 4-player puts the Budget row on Time, the time it searches (2 s), with Depth greyed out',
-       helper > 0 && (vm.runInContext('syncBudgetFor4pc(true)', c), els.rv_limit_kind.value === 'time' && store.rv_limit_kind === 'time'
-                      && els.rv_limit_num.value === '2' && opts[0].disabled === true),
-       [els.rv_limit_kind.value, els.rv_limit_num.value, opts[0].disabled]);
+    vm.runInContext(fn('syncDepthPreset') + fn('syncLimitUi') + fn('syncBudgetFor4pc'), c);
+    const row = (fourPc) => { vm.runInContext(`syncBudgetFor4pc(${fourPc})`, c);
+        return [els.rv_limit_kind.value, els.rv_limit_num.value, opts[0].disabled, els.rv_depth_preset.value]; };
+    eq('L25: 4-player puts the Budget row on Time, the time it searches (2 s), with Depth greyed out', row(true), ['time', '2', true, '']);
+    eq('L25: ...and saves nothing: a page opened tomorrow still searches Depth 24', store, {rv_limit_kind: 'depth', rv_limit_depth: 24, rv_limit_time: 2000});
+    els.rv_limit_num.value = '3.5'; vm.runInContext('syncLimitUi(true)', c);
+    eq('L25: a time typed there is the Time budget, not the depth', store, {rv_limit_kind: 'depth', rv_limit_depth: 24, rv_limit_time: 3500});
+    eq('L25: ...and back on two-player chess the Depth 24 budget returns', row(false), ['depth', '24', false, '24']);
     store.rv_limit_kind = 'time';
-    if (helper > 0) vm.runInContext('syncBudgetFor4pc(false)', c);
-    ok('L25: ...and back on two-player chess the Depth 24 budget it replaced returns',
-       els.rv_limit_kind.value === 'depth' && store.rv_limit_kind === 'depth' && els.rv_limit_num.value === '24'
-       && opts[0].disabled === false && els.rv_depth_preset.value === '24',
-       [els.rv_limit_kind.value, els.rv_limit_num.value, opts[0].disabled, els.rv_depth_preset.value]);
-    // a Time picked by hand (no 4-player switch behind it) is left alone
-    els.rv_limit_kind.value = 'time'; store.rv_limit_kind = 'time';
-    if (helper > 0) vm.runInContext('syncBudgetFor4pc(false)', c);
-    ok('L25: ...and a Time budget chosen by hand is not turned into Depth', els.rv_limit_kind.value === 'time' && store.rv_limit_kind === 'time');
+    eq('L25: ...and a saved Time budget stays Time', row(false), ['time', '3.5', false, '']);
 }
 // ---- audit 3.1.330 follow-up L45: the classifier's and chess.com's status lines survive another options page ----
 (async () => {
