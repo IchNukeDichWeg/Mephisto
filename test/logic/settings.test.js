@@ -1394,7 +1394,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
         postMessage: (m) => Promise.resolve().then(() => {
             if (m.cmd !== 'analyse') return listener({id: m.id, ok: true});
             if (mode === 'error') return listener({id: m.id, error: "invalid character in position part of fen: 'x'"});
-            if (mode === 'fatal') return listener({fatal: 'Stockfish 19 (native) native host unavailable'});
+            if (mode === 'fatal') return listener({fatal: 'Stockfish 19 (native) native host unavailable -- run the native-host installer once'});
             /* 'hold': the search runs until the kill switch, then answers superseded */
             if (m.time === 1) listener({id: m.id - 1, superseded: true, lines: []});
         })};
@@ -1416,6 +1416,12 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     mode = 'fatal';
     const [fat] = await run();
     ok('ENGINES-2: ...so does a {fatal} (host gone)', fat.errors.length === 1 && /native host unavailable/.test(fat.errors[0]), fat);
+    // on the pages, where the language layer is loaded: the code and the translated line, the reason kept
+    c.navigator = {platform: 'MacIntel'};
+    vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
+    c.MephistoI18n.setStrings('de', {'err.E01': 'Kein Host.'});
+    const [de] = await run();
+    eq('ENGINES-2: ...in the language of the page, with its code and what the browser said', de.errors, ['MPH-E01: Kein Host. [Stockfish 19 (native) native host unavailable]']);
     mode = 'hold';
     const [held, s] = await run();
     await s.stop();

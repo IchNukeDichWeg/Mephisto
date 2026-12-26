@@ -437,6 +437,13 @@ const NATIVE_INFINITE_MS = 3600000;
 // the one host that builds its board as a fairy variant; start() refuses any other a variant
 const NATIVE_VARIANT_ENGINES = ['fairy-native'];
 
+// A host that is not there, in the page's language: the pages show an error's message as it is. `why` (the
+// browser's reason) stays behind it; the worker adds its own setup hint after ' -- ', which the text already is.
+function hostGone(why) {
+    const text = self.MephistoI18n?.errText?.('MPH-E01');
+    return new Error(text ? `${text} [${String(why).split(' -- ')[0]}]` : why);
+}
+
 class NativeEngine {
     constructor(name, opts, clientId) {   // clientId is the WASM host's business; a port is its own
         this.name = name;
@@ -461,7 +468,7 @@ class NativeEngine {
         this.port = chrome.runtime.connect({name: this.name});
         this.port.onMessage.addListener((frame) => {
             if (frame && frame.fatal) {
-                this.failAll(new Error(frame.fatal));
+                this.failAll(hostGone(frame.fatal));
                 // THE HOST PROCESS IS GONE, the port is not: the relay launches a fresh, unconfigured
                 // host on our next message, so request() sends the configure again first.
                 if (this.configured) this.reconfigure = true;
@@ -476,10 +483,7 @@ class NativeEngine {
             else p.resolve(frame);
         });
         this.port.onDisconnect.addListener(() => {
-            // the setup step for this OS: Windows has no installer script
-            const err = new Error('the native host disconnected -- '
-                + (self.MephistoI18n?.nativeSetup?.() || 'run the native-host installer once (see the README)'));
-            this.failAll(err);
+            this.failAll(hostGone('the native host disconnected -- run the native-host installer once (see the README)'));
             this.port = null;
         });
         // A NEUTRAL ENGINE, said out loud: the host keeps its last configure and Rodent IV boots with
