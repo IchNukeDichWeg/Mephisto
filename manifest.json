@@ -42,7 +42,12 @@
   "content_scripts": [
     {
       "matches": [
-        "<all_urls>"
+        "*://lichess.org/*",
+        "*://www.chess.com/*",
+        "*://blitztactics.com/*",
+        "*://taketaketake.com/*",
+        "*://www.taketaketake.com/*",
+        "*://tactics.chessbase.com/*"
       ],
       "js": [
         "lib/lru.min.js",

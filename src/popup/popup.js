@@ -561,13 +561,7 @@ async function initPanel(root, tabId) {
             const [t] = await chrome.tabs.query({active: true, currentWindow: true});
             if (t?.id != null) MY_TAB_ID = t.id;
         } catch (e) { /* no tab (a devtools-opened popup page): keep the active-tab fallbacks */ }
-        // Overlays are drawn in the TAB and this popup closes on the move click: the disconnect clears them.
-        if (MY_TAB_ID) {
-            try {
-                chrome.tabs.connect(MY_TAB_ID, {name: 'mephisto-toolbar-popup'})
-                    .onDisconnect.addListener(() => void chrome.runtime.lastError);  // no content script there
-            } catch (e) { /* tab gone */ }
-        }
+        if (MY_TAB_ID) reach_tab();   // not awaited: on a page still loading it takes until the document is there
     }
     // Set before PANEL_MSG_HANDLER exists: isBooted() hands us messages directly, and one landing in between is dropped.
     PANEL_BOOTED = true;
@@ -6247,6 +6241,21 @@ function panel_reload() {
 //                                      new-tab page, the Web Store) -- the tab's URL tells them apart
 //   "Cannot access contents of..."  -> no host permission for this site
 let relay_failures = 0;
+let relay_reaching = false;   // reach_tab is under way: a failure now says nothing
+// Toolbar popup: only the chess sites load our page scripts by themselves, so the worker is asked to put
+// them into any other page. Then a port, open as long as this popup: overlays are drawn in the TAB and the
+// popup closes on the move click, so its disconnect clears them. False: no page script there.
+async function reach_tab() {
+    let ok = false;
+    relay_reaching = true;
+    try {
+        ok = !!(await chrome.runtime.sendMessage({needPage: true, tabId: MY_TAB_ID}))?.ok;
+        chrome.tabs.connect(MY_TAB_ID, {name: 'mephisto-toolbar-popup'})
+            .onDisconnect.addListener(() => void chrome.runtime.lastError);
+    } catch (e) { /* tab gone, or the extension was reloaded */ }
+    relay_reaching = false;
+    return ok;
+}
 const RELAY_STATUS = {
     access: ['panel.no_site_access', 'No access to this site - check the extension\'s permissions'],
     cannot: ['panel.cannot_run_here', 'Mephisto cannot run on this page'],
@@ -6255,16 +6264,17 @@ const RELAY_STATUS = {
 // Kept by key, not text: the third failure lands within milliseconds of the popup opening, before
 // load_language's worker round-trip, so it was painted in English and stayed English (audit 3.1.343).
 let relay_status = null;   // {msg: RELAY_STATUS entry, text: what the line showed when painted}
-function note_relay_result(lastError) {
+async function note_relay_result(lastError) {
     // "message port closed" is a live content script's normal reply (it answers only detectVariant
     // and puzzleCaptureFor), so it proves a receiver exists.
     if (!lastError || /message port closed/i.test(String(lastError.message || lastError))) {
         relay_failures = 0; relay_status = null; return;
     }
-    if (++relay_failures !== 3) return; // exactly 3 -> report once, don't repaint every poll
+    if (relay_reaching || ++relay_failures !== 3) return; // exactly 3 -> report once, don't repaint every poll
     const why = String(lastError.message || lastError);
     console.warn('Mephisto: the panel cannot reach this tab\'s content script:', why);
     if (/access|permission/i.test(why)) return paint_relay_status(RELAY_STATUS.access);
+    if (MY_TAB_ID && await reach_tab()) return;   // the page was reloaded under the open popup
     relay_tab_url((url) => {
         if (relay_failures >= 3) paint_relay_status(relay_unscriptable(url) ? RELAY_STATUS.cannot : RELAY_STATUS.reload);
     });

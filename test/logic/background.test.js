@@ -3318,24 +3318,42 @@ print(json.dumps([g['do_tbprobe']({'fen': f, 'path': '/'}) for f in sys.argv[2:]
     ok('BACKGROUND2-RARE-2: ...and an unanswered move does not stretch the press past its hold', held >= 40 && held < 1000, held);
 })().catch(e => { fails++; console.log('FAIL BACKGROUND2-RARE-2 checks threw: ' + (e && e.stack || e)); });
 
-// ==== BACKGROUND2-RARE-4: a toolbar click on a tab with no live content script says to reload ====
+// ==== a toolbar click: the panel opens on every page, and an old tab says to reload (BACKGROUND2-RARE-4) ====
 (async () => {
     const b = workerSource();
-    const src = b.slice(b.indexOf('chrome.action.onClicked.addListener('), b.indexOf('function nativeTrace('));
-    const run = async (sendError, lang) => {
-        let click = null; const injected = [];
-        const chrome = {runtime: {lastError: null},
+    const src = b.slice(b.indexOf('const PAGE_WAIT_MS = '), b.indexOf('function nativeTrace('));
+    const MANIFEST = JSON.parse(source('manifest.json')), GONE = 'Could not establish connection. Receiving end does not exist.';
+    // `world` is the tab's isolated world; its page scripts are in once `live`, `soon` asks later or after a load
+    const tabWith = (world, {host = 'example.org', live = false, soon = Infinity, lang, sendError = GONE, loads = true} = {}) => {
+        const t = {files: [], hints: [], asks: 0, toggles: 0}; let click = null;
+        const chrome = {runtime: {lastError: null, id: 'x', getManifest: () => MANIFEST},
             action: {onClicked: {addListener: (f) => { click = f; }}},
             storage: {local: {get: async () => (lang ? {language: JSON.stringify(lang)} : {})}},
-            tabs: {sendMessage: (id, msg, cb) => { chrome.runtime.lastError = sendError ? {message: sendError} : null; cb(); chrome.runtime.lastError = null; }},
-            scripting: {executeScript: async (o) => { injected.push(o); return []; }}};
+            tabs: {sendMessage: (id, msg, cb) => { if (live) t.toggles++; chrome.runtime.lastError = live ? null : {message: sendError}; cb(); chrome.runtime.lastError = null; }},
+            scripting: {executeScript: async (o) => {
+                await null;
+                if (world === null) throw new Error('Cannot access contents of the page');
+                if (o.files) { t.files.push(o); await null; if (loads) live = world.MephistoContent = true; return [{}]; }
+                if (o.func.name !== 'claimPage') { t.hints.push(o); return []; }
+                if (++t.asks > soon) live = world.MephistoContent = true;
+                return [{documentId: 'D1', result: new Function('self', 'location', 'chrome', `return (${o.func})(...arguments[3])`)(world, {hostname: host}, {runtime: {id: 'x'}}, o.args)}];
+            }}};
         const loc = {en: {'panel.reload_the_page': 'Reload this page - the extension was updated'}, de: {'panel.reload_the_page': 'Seite neu laden - die Erweiterung wurde aktualisiert'}};
         const MephistoI18n = {DEFAULT_LANG: 'en', fetchLocale: async (l) => loc[l] || null};
-        new Function('chrome', 'MephistoI18n', src)(chrome, MephistoI18n);
-        click({id: 7});
-        await new Promise(r => setTimeout(r, 20));
-        return injected;
+        t.ensurePage = new Function('chrome', 'MephistoI18n', 'setTimeout', src + '; return ensurePage;')(chrome, MephistoI18n, (f) => setTimeout(f, 0));
+        t.click = async (n = 1) => { while (n--) click({id: 7}); await new Promise(r => setTimeout(r, 40)); return [t.files.length, t.toggles, t.hints.length]; };
+        return t;
     };
+    const fresh = () => ({MephistoKeyGuard: true}), plain = tabWith(fresh());
+    eq('CLICK: on a page that is no chess site the scripts are loaded, then the panel opens', await plain.click(), [1, 1, 0]);
+    eq('CLICK: ...the manifest\'s own list, into the document that was asked', plain.files[0], {target: {tabId: 7, documentIds: ['D1']}, files: MANIFEST.content_scripts[0].js});
+    eq('CLICK: ...the next click only toggles', await plain.click(), [1, 2, 0]);
+    eq('CLICK: a second click during the load neither loads twice nor closes the panel again', await tabWith(fresh()).click(2), [1, 1, 0]);
+    eq('CLICK: a chess page still loading gets its scripts from Chrome: waited for, not loaded twice', await tabWith(fresh(), {host: 'lichess.org', soon: 3}).click(), [0, 1, 0]);
+    eq('CLICK: ...and says to reload when they never come', await tabWith(fresh(), {host: 'lichess.org'}).click(), [0, 0, 1]);
+    eq('CLICK: a page no extension may script: nothing happens', await tabWith(null).click(), [0, 0, 0]);
+    const both = tabWith(fresh()); eq('CLICK: the toolbar popup asks for the same load', [await Promise.all([both.ensurePage(7), both.ensurePage(7)]), both.files.length, await tabWith({}).ensurePage(7), await tabWith(null).ensurePage(7).catch(() => 'refused')], [[true, true], 1, false, 'refused']);
+    const run = async (sendError, lang) => { const t = tabWith({}, {live: !sendError, sendError, lang}); await t.click(); return t.hints; };
     const dead = await run('Could not establish connection. Receiving end does not exist.', 'de');
     ok('BACKGROUND2-RARE-4: a click on a tab whose content script is gone shows a hint in that tab',
        dead.length === 1 && dead[0].target.tabId === 7, dead.map(o => o.target));

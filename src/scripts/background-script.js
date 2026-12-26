@@ -172,6 +172,8 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
     });
     return true;
   }
+  // the toolbar popup is about to talk to its tab
+  if (msg.needPage) return reply(ensurePage(askerTabId(msg, sender)).then(ok => ({ok})));
   if (msg.nativeHostsSeen) return reply(nativeHostsSeen());
   // For the Python click backend: a page cannot read its own zoom reliably.
   if (msg.getZoom) {
@@ -2191,15 +2193,52 @@ chrome.storage.onChanged.addListener((changes, area) => {
   }
 });
 
-chrome.action.onClicked.addListener(function (tab) {
-  if (!tab.id) return;
-  chrome.tabs.sendMessage(tab.id, {toggleOverlay: true}, () => {
-    if (/receiving end does not exist/i.test(chrome.runtime.lastError?.message || '')) showReloadHint(tab.id);
-  });
-});
-// No receiver: the tab's content script was cut off by an update or reload (Chrome does not re-inject
-// it) or the tab predates the install. The click did nothing at all; say why, as popup mode's panel
-// does. Re-injecting is no fix: the orphaned script's overlay and page listeners are still there.
+// THE PAGE SCRIPTS (1.3 MB) LOAD BY THEMSELVES ON THE CHESS SITES ONLY. A panel can be opened on any page
+// (Manual Mode, Follow Screen): there they are loaded when it is.
+const PAGE_WAIT_MS = 200, PAGE_WAITS = 10;
+// Runs in the tab, once its document is idle.
+function claimPage(hosts) {
+  if (!self.MephistoKeyGuard || !chrome.runtime?.id) return 'stale';
+  if (self.MephistoContent) return 'ready';
+  return hosts.includes(location.hostname) ? 'soon' : 'load';   // soon: Chrome is about to put them in
+}
+async function loadPage(tabId) {
+  const {matches, js: files} = chrome.runtime.getManifest().content_scripts[0], hosts = matches.map(m => m.split('/')[2]);
+  for (let i = 0; i < PAGE_WAITS; i++) {
+    const [r] = await chrome.scripting.executeScript({target: {tabId}, func: claimPage, args: [hosts]});
+    if (r.result === 'load') {   // into the document that was asked, not one the tab has gone to since
+      await chrome.scripting.executeScript({target: {tabId, documentIds: [r.documentId]}, files});
+      return true;
+    }
+    if (r.result !== 'soon') return r.result === 'ready';
+    await new Promise(res => setTimeout(res, PAGE_WAIT_MS));
+  }
+  return false;
+}
+// Resolves to whether the tab's page scripts are there, false when it takes a reload; rejects on a page no
+// extension may script (Web Store, chrome://). One load per tab: a second popup.js would replace a live panel.
+const pageLoads = new Map();   // tabId -> Promise
+function ensurePage(tabId) {
+  if (!pageLoads.has(tabId)) pageLoads.set(tabId, loadPage(tabId).finally(() => pageLoads.delete(tabId)));
+  return pageLoads.get(tabId);
+}
+
+const toggleOverlayIn = (tabId) => new Promise(res => chrome.tabs.sendMessage(tabId, {toggleOverlay: true},
+  () => res(!/receiving end does not exist/i.test(chrome.runtime.lastError?.message || ''))));
+const clickedTabs = new Set();   // an impatient second click would close the panel the first one is opening
+async function clickTab(tabId) {
+  if (clickedTabs.has(tabId)) return;
+  clickedTabs.add(tabId);
+  try {
+    if (await toggleOverlayIn(tabId)) return;
+    if (!await ensurePage(tabId) || !await toggleOverlayIn(tabId)) showReloadHint(tabId);
+  } catch { /* no extension may script this page, or the tab is gone */
+  } finally { clickedTabs.delete(tabId); }
+}
+chrome.action.onClicked.addListener((tab) => { if (tab.id) clickTab(tab.id); });
+// The tab's content script was cut off by an update or reload (Chrome does not re-inject it) or the tab
+// predates the install. The click did nothing at all; say why, as popup mode's panel does. Re-injecting
+// is no fix: the orphaned script's overlay and page listeners are still there.
 async function showReloadHint(tabId) {
   const KEY = 'panel.reload_the_page';
   let lang = MephistoI18n.DEFAULT_LANG;

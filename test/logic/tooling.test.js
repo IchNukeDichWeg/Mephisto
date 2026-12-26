@@ -1,6 +1,6 @@
 // Logic checks: release tools, docs and the manifest.
 // Run alone with: node test/logic/tooling.test.js
-const {fs, vm, ROOT, ok, eq, fakeChrome, suiteSource, declSrc, methodSrc, panelFiles, panelSource, source, workerSource} = require('./harness');
+const {contentSource, fs, vm, ROOT, ok, eq, fakeChrome, suiteSource, declSrc, methodSrc, panelFiles, panelSource, source, workerSource} = require('./harness');
 // one of the repo's own node scripts, run beside the other checks: a synchronous run holds this shard's event loop,
 // and on a busy machine the child processes of its other blocks are cut off with it
 const runScript = (file, ...args) => new Promise(res => require('child_process').execFile(process.execPath, [ROOT + '/' + file, ...args],
@@ -9,8 +9,11 @@ const runScript = (file, ...args) => new Promise(res => require('child_process')
     // the move classifier is injected into the page and Read from Screen captures the tab: both need host access to the page itself,
     // which lichess never had (Refute + class badges dead there) and captureVisibleTab only accepts as <all_urls> or a fresh toolbar click
     const man = JSON.parse(fs.readFileSync(ROOT + '/manifest.json', 'utf8'));
-    ok('host access covers every page the content script already runs on (<all_urls>), so injection and screen capture need no toolbar click',
-       man.host_permissions.includes('<all_urls>') && man.content_scripts[0].matches.includes('<all_urls>')); }
+    ok('host access covers every page a panel can be opened on (<all_urls>), so injection and screen capture need no toolbar click',
+       man.host_permissions.includes('<all_urls>'));
+    const siteMap = /const siteMap = (\{[^}]+\});/.exec(contentSource())[1];
+    eq('the page scripts load by themselves on the sites with a board reader, and nowhere else',
+       man.content_scripts[0].matches, Object.keys(new Function(`return ${siteMap}`)()).map(h => `*://${h}/*`)); }
 // ---- PAGE-1/SYS-2: the puzzle probe exists only while Puzzle Capture is on ----
 {
     const man = JSON.parse(fs.readFileSync(ROOT + '/manifest.json', 'utf8'));

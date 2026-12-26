@@ -3693,7 +3693,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
        out.some(m => m.fromOffscreen && m.clientId === '7' && m.kind === 'vision' && m.line === 'info string mephisto-download bbox.onnx 5 10'), out);
 })().catch(e => { fails++; console.log('FAIL ENGINEB-3 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 STUBS-3: the toolbar popup's orphan detector calls a healthy tab dead ----
-{
+(async () => {
     const s = panelSource();
     const a = s.indexOf('let relay_failures = 0;'), b = s.indexOf('function send_to_active_tab', a);
     const c = vm.createContext({console: {warn() {}, log() {}}, shown: []});
@@ -3701,22 +3701,27 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
     try {
         // a lichess tab whose content script is gone; the detector reads the tab's URL to tell it from chrome://
         vm.runInContext('function set_detection_status(t) { shown.push(t); }\nvar i18n = (k, d) => d, MY_TAB_ID = 5;\n'
-            + 'var chrome = {runtime: {}, tabs: {get: (id, cb) => cb({url: "https://lichess.org/abcdefgh"})}};\n'
+            + 'var there = false, asked = 0, chrome = {runtime: {sendMessage: async (m) => { asked += m.needPage && m.tabId === 5 ? 1 : 100; return {ok: there}; }},\n'
+            + 'tabs: {get: (id, cb) => cb({url: "https://lichess.org/abcdefgh"}), connect: () => ({onDisconnect: {addListener() {}}})}};\n'
             + 'var PANEL_ROOT = {getElementById: () => ({textContent: shown[shown.length - 1] || ""})};\n' + s.slice(a, b)
             + ';this.note = note_relay_result; this.count = () => relay_failures;', c);
         // what Chrome hands every tabs.sendMessage callback when the content script answers nothing
         const closed = {message: 'The message port closed before a response was received.'};
-        for (let i = 0; i < 6; i++) c.note(closed);
+        for (let i = 0; i < 6; i++) await c.note(closed);
         const healthy = c.shown.length;
         // a dead relay: three in a row report once
         const dead = {message: 'Could not establish connection. Receiving end does not exist.'};
-        c.note(dead); c.note(dead); c.note(dead);
+        await c.note(dead); await c.note(dead); await c.note(dead);
         const afterDead = c.shown.slice();
         // an ordinary reply resets the count, so a later orphaning is reported again
         c.note(closed);
         const reset = c.count();
-        c.note(dead); c.note(dead); c.note(dead);
-        res = {healthy, afterDead, reset, again: c.shown.length};
+        await c.note(dead); await c.note(dead); await c.note(dead);
+        const again = c.shown.length;
+        // a page with no site reader, reloaded under the open popup: the worker puts the scripts back
+        c.there = true; await c.note(closed);
+        const asks = c.asked; await c.note(dead); await c.note(dead); await c.note(dead);
+        res = {healthy, afterDead, reset, again, back: [c.asked - asks, c.shown.length - again]};
     } catch (e) { res = {err: String(e.message || e)}; }
     ok('STUBS-3: a live content script that answers nothing ("message port closed") is never reported as dead',
        res?.healthy === 0, res);
@@ -3724,7 +3729,8 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
        res?.afterDead?.length === 1 && /Reload this page/.test(res.afterDead[0]), res);
     ok('STUBS-3: an ordinary reply resets the count, so the detector fires again on a later orphaning',
        res?.reset === 0 && res?.again === 2, res);
-}
+    eq('STUBS-3: a page whose scripts the worker can put back is not reported', res?.back, [1, 0]);
+})();
 // ---- audit 3.1.330 CONTEXT-2 = STUBS-2: the toolbar popup adopts every other tab's scrape pushes ----
 {
     const s = panelSource();
@@ -3737,6 +3743,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
         const c = vm.createContext({IS_CONTENT_SCRIPT: isCs, document: {body: {}},
             chrome: {tabs: {query: async () => [{id: 42}]}}});
         vm.runInContext(`var MY_TAB_ID = null, ENGINE_CLIENT = 'toolbar', PANEL_ROOT = null, PANEL_TIP_HOST = null;
+            function reach_tab() {}
             ${head} }
             this.accepts = (sender) => { ${guard}; return true; };`, c);
         await vm.runInContext(`initPanel(${isCs ? '{}' : 'undefined'}, ${tabId === undefined ? 'undefined' : tabId})`, c);
@@ -3880,11 +3887,13 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
     // popup side: the real initPanel head opens the port to the tab it bound to
     const popup = async (isCs, tabId) => {
         const c = vm.createContext({IS_CONTENT_SCRIPT: isCs, document: {body: {}}, connected: [],
-            chrome: {runtime: {}, tabs: {query: async () => [{id: 42}],
+            chrome: {runtime: {sendMessage: async (m) => { c.connected.push(m); return {ok: true}; }}, tabs: {query: async () => [{id: 42}],
                 connect: (id, o) => { c.connected.push([id, o.name]); return {onDisconnect: {addListener() {}}}; }}}});
         vm.runInContext(`var MY_TAB_ID = null, ENGINE_CLIENT = 'toolbar', PANEL_ROOT = null, PANEL_TIP_HOST = null;
+            let relay_reaching = false; ${declSrc(s, 'reach_tab')}
             ${cut(s, 'async function initPanel(root, tabId) {', '    PANEL_BOOTED = true;')} }`, c);
         await vm.runInContext(`initPanel(${isCs ? '{}' : 'undefined'}, ${tabId === undefined ? 'undefined' : tabId})`, c);
+        await new Promise(r => setTimeout(r, 0));
         return c.connected;
     };
     // content side: the real onConnect listener, with the board overlays it must clear
@@ -3913,8 +3922,8 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
             res = {popup: await popup(false), inpage: await popup(true, 7),
                    closed: tab(false, 'mephisto-toolbar-popup'), panel: tab(true, 'mephisto-toolbar-popup'), other: tab(false, 'native')};
         } catch (e) { res = {err: String(e.message || e)}; }
-        ok('CLICKB-2: the toolbar popup holds a port to its tab; the in-page panel opens none',
-           JSON.stringify(res?.popup) === '[[42,"mephisto-toolbar-popup"]]' && res.inpage?.length === 0, res);
+        ok('CLICKB-2: the toolbar popup asks for the page scripts of its tab and holds a port to it; the in-page panel opens none',
+           JSON.stringify(res?.popup) === '[{"needPage":true,"tabId":42},[42,"mephisto-toolbar-popup"]]' && res.inpage?.length === 0, res);
         const k = res?.closed?.calls || [];
         ok('CLICKB-2: when the popup goes, the tab clears its arrows, eval bar, badge and user-arrow labels and stops scraping',
            ['hint', 'bar', 'badge', 'arrows 0', 'follow hint', 'follow bar', 'follow moveClass', 'observer'].every(x => k.includes(x))
@@ -11758,16 +11767,16 @@ const G1 = (() => {
 // round-trip, so it stayed English in every language; and chrome://, the new-tab page and the Web Store
 // (no content script ever runs there) got the same false "extension was updated" text. Runs the REAL
 // note_relay_result, its URL check, the status painter and apply_language.
-{
+(async () => {
     const {ok, make, run} = G1;
     const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
     const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
-    const scenario = (url, steps) => {
+    const scenario = async (url, steps) => {
         const text = {v: 'No Chess Game Detected'};
         const el = {title: '', dataset: {}, classList: {add() {}, remove() {}},
             get innerText() { return text.v; }, set innerText(v) { text.v = String(v); },
             get textContent() { return text.v; }, set textContent(v) { text.v = String(v); }};
-        const c = make(['=IDLE_DETECTION_EN', '=relay_failures', '=RELAY_STATUS', '=relay_status', 'note_relay_result', 'relay_unscriptable',
+        const c = make(['=IDLE_DETECTION_EN', '=relay_failures', '=relay_reaching', 'reach_tab', '=RELAY_STATUS', '=relay_status', 'note_relay_result', 'relay_unscriptable',
             'relay_tab_url', 'paint_relay_status', 'paint_idle_detection', 'set_detection_status', 'show_detection', 'variant_label', 'apply_language'],
             fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8') + `
             MephistoI18n.setFallback(EN);
@@ -11775,31 +11784,32 @@ const G1 = (() => {
             var config = {variant: 'chess'}, CHESSJS_VARIANTS = ['chess'], MY_TAB_ID = 7, last_eval_string = null, bot_row_signature = null;
             var PANEL_ROOT = {getElementById: (id) => id === 'game-detection' ? EL : null, querySelectorAll: () => []};
             function set_panel_lang() {} function paint_memory_label() {}   // SHOT-PANEL-15 has its own check
-            var chrome = {runtime: {}, tabs: {get: (id, cb) => cb({id, url: URL})}};
+            var chrome = {runtime: {sendMessage: async () => ({error: 'x'})}, tabs: {get: (id, cb) => cb({id, url: URL}), connect: () => ({onDisconnect: {addListener() {}}})}};
             function sync_elo_slider() {} function annotate_hotkey_labels() {} function repaint_turn_switch() {} function update_snap_follow_button() {}
             function show_maia2_oppo_source() {} function rebuild_bot_row() {} function update_best_move_suffix() {} function update_evaluation() {} function sync_bot_row() {}
             function repaint_setup_fen_msg() {} var last_eval_string = null;`,
             {EN: en, DE: de, EL: el, URL: url, JSON});
         const dead = {message: 'Could not establish connection. Receiving end does not exist.'};
         run(c, 'for (let i = 0; i < 3; i++) note_relay_result(D);'.replace('D', JSON.stringify(dead)));
+        await new Promise(r => setTimeout(r, 0));   // the worker is asked first
         const before = el.textContent;
         steps?.(c, el);
         run(c, "MephistoI18n.setStrings('de', DE); apply_language();");
         return {before, after: el.textContent};
     };
-    const lichess = scenario('https://lichess.org/abcdefgh');
+    const lichess = await scenario('https://lichess.org/abcdefgh');
     ok('SHOT-PANEL-1 (3.1.343): a dead relay painted before the locale lands is repainted in the panel language',
        lichess.before === en['panel.reload_the_page'] && lichess.after === de['panel.reload_the_page'], lichess);
-    const pages = ['chrome://newtab/', '', 'https://chromewebstore.google.com/detail/x', 'https://chrome.google.com/webstore/detail/x', 'chrome://extensions/']
-        .map(u => scenario(u).after);
+    const pages = (await Promise.all(['chrome://newtab/', '', 'https://chromewebstore.google.com/detail/x', 'https://chrome.google.com/webstore/detail/x', 'chrome://extensions/']
+        .map(u => scenario(u)))).map(r => r.after);
     ok('SHOT-PANEL-1 (3.1.343): chrome://, a hidden URL and the Web Store say Mephisto cannot run there, not "the extension was updated"',
        pages.every(t => t === de['panel.cannot_run_here']), pages);
-    const file = scenario('file:///tmp/game.html').after;
+    const file = (await scenario('file:///tmp/game.html')).after;
     ok('SHOT-PANEL-1 (3.1.343): a file:// page (scriptable with file access) still says to reload', file === de['panel.reload_the_page'], file);
-    const later = scenario('https://lichess.org/abcdefgh', (c, el) => { el.textContent = 'Game detected on lichess.org'; });
+    const later = await scenario('https://lichess.org/abcdefgh', (c, el) => { el.textContent = 'Game detected on lichess.org'; });
     ok('SHOT-PANEL-1 (3.1.343): a status that replaced the dead-relay line is not overwritten by the language load',
        later.after === 'Game detected on lichess.org', later);
-}
+})();
 // Audit 3.1.343 POPUP3-VIS-5: the humanize countdown read "Spielt in 1.2 s (Clock Mode) · second line" in
 // German: the pacing source and the move category went into the translated template raw. Runs the REAL
 // set_move_countdown with the German locale, for every source and category the pickers hand it.
