@@ -174,7 +174,8 @@ class WasmEngine {
     }
 
     async boot() {
-        await chrome.runtime.sendMessage({ensureOffscreen: true});
+        const made = await chrome.runtime.sendMessage({ensureOffscreen: true});
+        if (made?.error) throw new Error(made.error);   // else its silence was waited out for 120 s
         // a dispose() while the document was being created had no waiter to reject
         if (this.disposed) throw new Error('engine disposed');
         chrome.runtime.onMessage.addListener(this.onMessage);

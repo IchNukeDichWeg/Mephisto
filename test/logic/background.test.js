@@ -30,6 +30,9 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
     const b = ensure().then(() => seen.push(doc));
     await Promise.all([a, b]);
     ok('two overlapping ensureOffscreen calls both resolve only once the document has loaded', seen.join(',') === 'loaded,loaded', seen);
+    const made = (why) => new Function('chrome', 'console', body + '; return ensureOffscreen;')({runtime: {getContexts: async () => []}, offscreen: {createDocument: async () => { throw new Error(why); }}}, {log() {}})();
+    eq('a document that cannot be made is an error for whoever asked; one that is already there is not',
+       [await made('Only a single offscreen document may be created.'), await made('The browser is shutting down').catch(e => e.message)], [undefined, 'The browser is shutting down']);
 })().catch(e => { fails++; console.log('FAIL ensureOffscreen race check threw: ' + (e && e.stack || e)); });
 (async () => {
     // A tab our set believes attached (the post-restart reconciliation counts DevTools too) but Chrome

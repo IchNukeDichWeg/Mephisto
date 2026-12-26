@@ -181,15 +181,16 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
     catch { sendResponse(1); }
     return true;
   }
-  // reply when ready, so 'init' only goes to a live listener
-  // no reply on a failed create: the caller's await rejects at once instead of waiting out a load
-  if (msg.ensureOffscreen) { ensureOffscreen().then(() => sendResponse({ok: true})); return true; }
+  // answered when the document is ready, so 'init' only goes to a live listener; {error} when there is none
+  if (msg.ensureOffscreen) return reply(ensureOffscreen().then(() => ({ok: true})));
   // Panel assets are shipped as bytes, so the page never sees a chrome-extension:// URL (Resource
   // Timing, issue #35 §3.4).
   if (msg.getPanelAssets) {
     const built = buildPanelAssets(msg.getPanelAssets.board);
     // The panel starts its engine right after this answer: the document loads meanwhile (251 ms measured).
-    notePanelOpen(msg.getPanelAssets.askedAt, built, ensureOffscreen());
+    const engineHost = ensureOffscreen();
+    engineHost.catch(() => { /* the engine asks again and hears why */ });
+    notePanelOpen(msg.getPanelAssets.askedAt, built, engineHost);
     return reply(built.then(assets => ({...assets, tabId: sender.tab?.id})));   // the panel talks to its own tab only
   }
   // Every lookup about the game or the opponent is fetched HERE, never from the page's isolated
@@ -637,7 +638,7 @@ function notePanelOpen(askedAt, built, engineHost) {
   mark('panel-heard');
   const done = (what) => () => { mark(what); saveStartup(); };
   built.then(done('panel-answered'), done('panel-failed'));
-  engineHost.then(done('offscreen'));
+  engineHost.then(done('offscreen'), done('offscreen-failed'));
 }
 
 // Diagnostics: the recent traces, a few minutes of real play (small enough to paste).
@@ -2167,7 +2168,7 @@ async function ensureOffscreen() {
       });
     } catch (e) {
       // a create racing one from before this worker woke still throws "Only a single..." -- benign
-      console.log('[Mephisto] ensureOffscreen:', String(e));
+      if (!/only a single/i.test(String(e))) throw e;
     }
   })().finally(() => { offscreenCreating = null; });
   return offscreenCreating;
