@@ -12190,13 +12190,13 @@ const G1 = (() => {
 {
     const s = panelSource();
     const c = vm.createContext({out: [], orient: 'white'});
-    vm.runInContext(`var config = {live_classify: true, class_on_board: false, live_classify_which: null}, premove_tracker = {moves: ''};
+    vm.runInContext(`var config = {live_classify: true, class_on_board: false, live_classify_which: null}, premove_tracker = {moves: ''}, last_eval = {};
         const self = {MephistoClassify: {CLASS_GLYPH: {best: '!'}, CLASS_COLOR: {best: '#5c8bb0'}}};
         const board = {orientation: () => orient};
         const PANEL_ROOT = {getElementById: (id) => id === 'move-annotations' ? {insertAdjacentHTML: (_, h) => out.push(h)} : null};
         function classify_history() { return premove_tracker.moves.trim().split(/\\s+/).map(() => 'best'); }
         function send_to_active_tab() {}
-        ${declSrc(s, 'draw_last_move_class')}`, c);
+        ${declsOf(s, ['last_move_badge', 'draw_last_move_class'])}`, c);
     // the circle's outer edge (centre +/- radius + half the stroke) for every target square, both orientations
     const bad = [];
     for (const orient of ['white', 'black']) for (const f of 'abcdefgh') for (const r of '12345678') {
@@ -13355,6 +13355,18 @@ const G1 = (() => {
         const p = panel(2, true); run(p.c, `last_eval.threat = 'e7e5'; turn = 'b'; draw_moves()`);
         ok('BUG-16 (3.1.347): ...and its reveal of the move just made has the engine lines alone, as before', p.now() === 'd2d4,e2e4|', p.now());
     } catch (e) { ok('BUG-16 (3.1.347): harness ran', false, String(e.stack || e)); }
+}
+// ---- the last move's badge on the site's board: sent when it changes, and taken back when it goes ----
+{
+    const {ok, make, run} = G1;
+    const sent = [];
+    const c = make(['last_move_badge', 'draw_last_move_class'], `var config = {live_classify: false, class_on_board: true, live_classify_which: null}, premove_tracker = {moves: 'e2e4 e7e5'}, last_eval = {}, klass = 'blunder';
+        self.MephistoClassify = {CLASS_GLYPH: {blunder: '??', best: '*'}, CLASS_COLOR: {blunder: '#c00', best: '#0c0'}};
+        var classify_history = () => [null, klass], PANEL_ROOT = {getElementById: () => null}, send_to_active_tab = (m) => sent.push(m.drawMoveClass ? [m.square, m.glyph, m.color, m.klass].join(' ') : Object.keys(m).join());`, {sent});
+    const draw = (code) => { sent.length = 0; run(c, `${code}; draw_last_move_class(); draw_last_move_class();`); return sent.join(); };
+    const got = [draw(''), draw("klass = 'best'"), draw("config.live_classify_which = ['blunder']"), draw("klass = 'blunder'"), draw('config.class_on_board = false'), draw('config.class_on_board = true'), draw("last_eval = {}; premove_tracker.moves = ''"), draw("last_eval = {}; premove_tracker.moves = 'e2e4 N@f3'")];
+    ok('BADGE: the site gets a badge once per change, and a clear when the filter, the grade or the toggle takes it away',
+        got.join('|') === 'e5 ?? #c00 blunder|e5 * #0c0 best|clearMoveClass|e5 ?? #c00 blunder|clearMoveClass|e5 ?? #c00 blunder||', got);
 }
 // ---- the human reply is asked for once per best move, not once per painted frame ----
 (async () => {

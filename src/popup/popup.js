@@ -8731,26 +8731,30 @@ function draw_refutation(hint_arrows, page_arrows) {
     }
 }
 
-function draw_last_move_class() {
-    if (!config.live_classify && !config.class_on_board) return;
-    const moves = (premove_tracker.moves || '').trim().split(/\s+/).filter(Boolean);
-    if (!moves.length) return;
-    const uci = moves[moves.length - 1];
-    if (!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(uci)) return;   // drops and 4pc moves
-    const klass = classify_history()[moves.length - 1];
+// The badge for the move just played ({square, glyph, color, klass}), or null when there is none to show.
+function last_move_badge() {
+    const moves = (premove_tracker.moves || '').trim().split(/\s+/), uci = moves[moves.length - 1];
     const C = self.MephistoClassify;
-    if (!klass || !C) return;
+    if (!C || !/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(uci)) return null;   // drops and 4pc moves
+    const klass = classify_history()[moves.length - 1];
     // the per-class filter: null means everything
-    if (config.live_classify_which && !config.live_classify_which.includes(klass)) return;
-    const sq = uci.slice(2, 4);
-    // on the site's board too, sized by the content script
-    if (config.class_on_board) {
-        send_to_active_tab({drawMoveClass: true, square: sq, glyph: C.CLASS_GLYPH[klass] || '',
-                            color: C.CLASS_COLOR[klass] || '#8b8987', klass});
+    if (!klass || (config.live_classify_which && !config.live_classify_which.includes(klass))) return null;
+    return {square: uci.slice(2, 4), glyph: C.CLASS_GLYPH[klass] || '', color: C.CLASS_COLOR[klass] || '#8b8987', klass};
+}
+
+function draw_last_move_class() {
+    const badge = (config.live_classify || config.class_on_board) ? last_move_badge() : null;
+    // On the site's board too, sized by the content script. Sent when it changes, a badge that goes away included:
+    // a grade can turn into one the filter hides. A new last_eval starts with none, as paint_new_position leaves it.
+    const site = config.class_on_board ? badge : null, key = site ? site.square + site.klass : '';
+    if ((last_eval.site_badge || '') !== key) {
+        last_eval.site_badge = key;
+        send_to_active_tab(site ? {drawMoveClass: true, ...site} : {clearMoveClass: true});
     }
+    if (!badge || !config.live_classify) return;
     const overlay = PANEL_ROOT.getElementById('move-annotations');
-    if (!overlay || !config.live_classify) return;
-    const fx = sq.charCodeAt(0) - 97 + 1, ry = parseInt(sq[1], 10);
+    if (!overlay) return;
+    const fx = badge.square.charCodeAt(0) - 97 + 1, ry = parseInt(badge.square[1], 10);
     const flipped = board.orientation() !== 'white';
     const cx = 0.5 + ((flipped ? 9 - fx : fx) - 1);
     const cy = 8 - (0.5 + ((flipped ? 9 - ry : ry) - 1));
@@ -8761,11 +8765,11 @@ function draw_last_move_class() {
     overlay.insertAdjacentHTML('beforeend', `
         <svg class='move-class-badge' style='position: absolute; z-index: 1; left: 0; top: 0; pointer-events: none;'
              width='344px' height='344px' viewBox='0, 0, 8, 8'>
-            <circle cx='${cx + 0.26}' cy='${cy - 0.26}' r='0.22' fill='${C.CLASS_COLOR[klass] || '#8b8987'}'
+            <circle cx='${cx + 0.26}' cy='${cy - 0.26}' r='0.22' fill='${badge.color}'
                     stroke='#1b1b1b' stroke-width='0.04' />
             <text x='${cx + 0.26}' y='${cy - 0.26}' text-anchor='middle' dominant-baseline='central'
                   font-size='0.25' font-family='system-ui, sans-serif' font-weight='700'
-                  fill='#111'>${C.CLASS_GLYPH[klass] || ''}</text>
+                  fill='#111'>${badge.glyph}</text>
         </svg>`);
 }
 
