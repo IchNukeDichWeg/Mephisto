@@ -33,7 +33,8 @@ for line in sys.stdin:
     if cmd == 'isready' and hang == 'slow':
         hang = ''; time.sleep(4)
     if cmd == 'uci':
-        print('id name Hung\\noption name Hash type spin default 1 min 1 max 99999\\noption name Threads type spin default 1 min 1 max 99\\noption name EvalFile type string default x\\n'
+        open(sys.argv[0] + '.got', 'a').write('START\\n')
+        print('id name Hung\\noption name Hash type spin default 1 min 1 max 99999\\noption name Threads type spin default 1 min 1 max 2\\noption name EvalFile type string default x\\n'
               'option name UCI_Variant type combo default chess var chess var atomic\\nuciok', flush=True)
     elif cmd == hang or (cmd == 'go' and hang in ('stop', 'configure', 'variant')):
         os.remove(flag)
@@ -45,6 +46,8 @@ for line in sys.stdin:
         break
     elif cmd == 'isready':
         print('readyok', flush=True)
+    elif cmd == 'setoption':
+        open(sys.argv[0] + '.got', 'a').write(line)
     elif cmd == 'go':
         print('info depth 1 score cp 10 pv f1b5', flush=True); print('bestmove f1b5', flush=True)
     elif cmd == 'quit':
@@ -119,6 +122,7 @@ def run(hang):
     except subprocess.TimeoutExpired:
         p.kill(); p.wait()
     log = open(os.path.join(tmp, 'host-debug.log')).read()
+    last_start = open(fake + '.got').read().split('START\n')[-1]
     shutil.rmtree(tmp, ignore_errors=True)
     if second is None or second.get('bestmove') != 'f1b5':
         out.append(f'FAIL [{hang}] the next search was not answered: {second!r}'); fails += 1
@@ -131,6 +135,9 @@ def run(hang):
         out.append(f'FAIL [{hang}] the relaunched engine did not get the new settings'); fails += 1
     elif 'relaunching' not in log or log.count('killing the engine') != 1:
         out.append(f'FAIL [{hang}] the next search did not run on a relaunched engine'); fails += 1
+    # the configure asked for 3 threads, the engine has 2: a relaunch that sends no Threads runs on the engine's default
+    elif hang in ('configure', 'variant') and 'name Threads value 2\n' not in last_start:
+        out.append(f'FAIL [{hang}] the relaunched engine did not get Threads at its own maximum: {last_start!r}'); fails += 1
     else:
         out.append(f'ok   [{hang}] the next search is answered by a relaunched engine')
     return out, fails

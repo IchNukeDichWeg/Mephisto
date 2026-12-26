@@ -200,15 +200,6 @@ current_analysis = None
 # current_analysis, and the panel sends its MultiPV configure and the analyse back to back.
 configure_cut = None
 
-def _set_if_declared(key, value):
-    try:
-        if key in engine.options:
-            engine.configure({key: value})
-    except _START_TIMEOUTS:
-        _kill_hung(engine, f"the engine did not take {key}")   # as in _apply_option
-    except Exception as e:
-        _dbg(f"couldn't set {key}={value}: {e}")
-
 # An engine the hung-search watchdog closed. Marked here because the closed process's exit may never be
 # reported once its event loop has shut down, and _engine_dead would then hand the closed engine out again.
 _killed_engine = None
@@ -282,9 +273,9 @@ def get_engine():
             # very allocation that got the last process killed under memory pressure.
             threads = engine_options.get('Threads', FULL_THREADS)
             hash_mb = engine_options.get('Hash', FULL_HASH_MB)
-            _set_if_declared('Threads', threads)
-            _set_if_declared('Hash', hash_mb)
-            _set_if_declared('UCI_ShowWDL', True)
+            _apply_option('Threads', threads)
+            _apply_option('Hash', hash_mb)
+            _apply_option('UCI_ShowWDL', True)
             _apply_variant_net(None)
             _dbg(f"engine ready: Threads={threads} Hash={hash_mb}")
             if relaunch:
@@ -301,8 +292,8 @@ def _apply_variant_net(variant):
     prefix = 'nn' if variant in (None, 'chess', 'fischerandom') else variant
     hits = sorted(glob.glob(os.path.join(_NNUE_DIR, f'{prefix}-*.nnue')))
     if hits:
-        _set_if_declared('EvalFile', hits[0])
-        _set_if_declared('Use NNUE', True)
+        _apply_option('EvalFile', hits[0])
+        _apply_option('Use NNUE', True)
         _dbg(f"EvalFile -> {hits[0]}")
     else:
         _dbg(f"no net for {prefix} in {_NNUE_DIR} -- classical eval ({_setup_hint('nets')})")
@@ -403,14 +394,7 @@ def do_analyse(data, mid):
         if 'multipv' not in eng.options:
             multipv = 1
         else:
-            # Humanize asks for MultiPV 20; some engines declare a smaller max (python-chess
-            # rejects an out-of-range value: "expected value for option 'MultiPV' to be at
-            # most N"). Clamp to what this engine actually accepts.
-            opt = eng.options['MultiPV']
-            if opt.max is not None:
-                multipv = min(multipv, opt.max)
-            if opt.min is not None:
-                multipv = max(multipv, opt.min)
+            multipv = _clamp(eng.options['MultiPV'], multipv)   # Humanize asks for 20
         terminal = not any(board.legal_moves)  # game-over is a property of the POSITION
         in_check = board.is_check()            # terminal + in_check = checkmate, not stalemate
         budget_s = data['time'] / 1000
@@ -497,8 +481,13 @@ def do_configure(data):
             _apply_option(key, value)
         return {'ok': True}
 
+def _clamp(opt, value):
+    # into the range the engine declares for this spin option
+    value = value if opt.max is None else min(value, opt.max)
+    return value if opt.min is None else max(value, opt.min)
+
 def _apply_option(key, value):
-    # One option onto the running engine; also what a relaunch re-applies.
+    # One option onto the running engine: at its start, from a configure, and again at a relaunch.
     if engine is _killed_engine:
         return   # killed by an earlier option of the same configure: the relaunch applies this one too
     if key == 'UCI_Variant':
@@ -507,18 +496,13 @@ def _apply_option(key, value):
         return
     if key not in engine.options:
         return
-    # A spin outside the engine's own range is clamped to it, as do_analyse does for MultiPV.
-    # python-chess refuses it outright, and for the Elo cap that is the worst outcome: with
+    # Clamped, as python-chess refuses it outright, and for the Elo cap that is the worst outcome: with
     # UCI_LimitStrength, sent just before it, already on, a distro Stockfish 14/15 (UCI_Elo
     # 1350-2850) asked for 3000 would play at its default 1350 while the panel showed 3000.
     # engine_options keeps the value the panel sent, so its repeat is still recognised as no change.
     opt = engine.options[key]
     if getattr(opt, 'type', None) == 'spin' and isinstance(value, int) and not isinstance(value, bool):
-        clamped = value
-        if opt.max is not None:
-            clamped = min(clamped, opt.max)
-        if opt.min is not None:
-            clamped = max(clamped, opt.min)
+        clamped = _clamp(opt, value)
         if clamped != value:
             _dbg(f"{key}={value} is outside this engine's {opt.min}-{opt.max}; set {clamped}")
             value = clamped

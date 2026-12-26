@@ -121,7 +121,7 @@ for plat in ('win32', 'darwin', 'linux'):
     subprocess.CREATE_NO_WINDOW = 0x08000000   # absent off Windows; the host reads it with getattr
     ns = {'engine': None, '_engine_dead': lambda e: False, '_engine_init_lock': threading.Lock(), '_dbg': lambda m: None,
           'chess': chess, '_ENGINE_PATH': 'sf.exe', 'engine_options': {}, 'FULL_THREADS': 1, 'FULL_HASH_MB': 16, 'FIRST_START_LIMIT_S': 60,
-          '_set_if_declared': lambda k, v: None, '_apply_variant_net': lambda v: None, '_apply_option': lambda k, v: None,
+          '_apply_variant_net': lambda v: None, '_apply_option': lambda k, v: None,
           'sys': types.SimpleNamespace(platform=plat), 'os': __import__('os')}
     exec(compile(ast.Module(body=body, type_ignores=[]), sys.argv[1], 'exec'), ns)
     ns['get_engine']()
@@ -147,7 +147,7 @@ print(json.dumps(out))`;
         (e, stdout, stderr) => res({error: e && e.code === 'ENOENT' ? e : null, status: e ? e.code : 0, stdout, stderr})));
     const py = `import ast, json, sys, types
 tree = ast.parse(open(sys.argv[1], encoding='utf-8-sig').read())
-body = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == '_apply_option']
+body = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ('_apply_option', '_clamp')]
 sent = []
 def configure(d):
     k, v = next(iter(d.items())); o = opts[k]
@@ -222,8 +222,7 @@ ns = {'engine': None, '_engine_dead': lambda e: False, '_engine_init_lock': thre
       'request_lock': threading.Lock(), 'current_analysis': None, 'configure_cut': None, '_dbg': lambda m: None,
       'chess': types.SimpleNamespace(engine=types.SimpleNamespace(SimpleEngine=SE)), '_ENGINE_PATH': 'sf', 'engine_options': {},
       'FULL_THREADS': 18, 'FULL_HASH_MB': 2048, 'FIRST_START_LIMIT_S': 60, 'sys': types.SimpleNamespace(platform='darwin'), 'os': __import__('os'),
-      '_set_if_declared': lambda k, v: log.append(['open-set', k, v]), '_apply_variant_net': lambda v: None,
-      '_apply_option': lambda k, v: log.append(['set', k, v])}
+      '_apply_variant_net': lambda v: None, '_apply_option': lambda k, v: log.append(['set', k, v])}
 exec(compile(ast.Module(body=body, type_ignores=[]), sys.argv[1], 'exec'), ns)
 ns['do_configure']({'options': {'MultiPV': 1, 'Threads': 2, 'Hash': 64}})
 ns['do_configure']({'options': {'Threads': 4, 'Hash': 128}})
@@ -232,10 +231,9 @@ print(json.dumps(log))`;
     if (r.error) console.log('ok   REGRESS-2: skipped (no python3 here)');
     else {
         let log = null; try { log = JSON.parse(r.stdout); } catch (e) { log = (r.stderr || '').slice(-300); }
-        const opened = Array.isArray(log) ? log.filter(x => x[0] === 'open-set' && x[1] !== 'UCI_ShowWDL') : [];
         ok('REGRESS-2: the engine is opened once, at the first configure\'s Threads 2 / Hash 64 (no 18-thread / 2048 MB start)',
            Array.isArray(log) && log.filter(x => x[0] === 'open').length === 1
-           && JSON.stringify(opened) === JSON.stringify([['open-set', 'Threads', 2], ['open-set', 'Hash', 64]]), log);
+           && JSON.stringify(log.slice(0, 3)) === JSON.stringify([['open'], ['set', 'Threads', 2], ['set', 'Hash', 64]]), log);
         ok('...and a later configure on the open engine still applies its new Threads/Hash',
            Array.isArray(log) && JSON.stringify(log.slice(-2)) === JSON.stringify([['set', 'Threads', 4], ['set', 'Hash', 128]]), log);
     }
@@ -540,7 +538,7 @@ out = {}
 for plat in ('win32', 'darwin', 'linux'):
     logs = []
     ns = {'sys': types.SimpleNamespace(platform=plat), 'os': os, 'glob': glob, '_SLUG': 'sf-native', '_dbg': logs.append,
-          '_read_sibling': lambda name: None, '_NNUE_DIR': '/nonexistent-nets', '_set_if_declared': lambda k, v: None}
+          '_read_sibling': lambda name: None, '_NNUE_DIR': '/nonexistent-nets'}
     exec(compile(ast.Module(body=body, type_ignores=[]), sys.argv[1], 'exec'), ns)
     try:
         ns['_resolve_engine'](); exit_text = None
