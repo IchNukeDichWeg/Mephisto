@@ -178,7 +178,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 (async () => {
     // ---- the updater: the REAL verifyFolder / zip reader ----
     const {mkdir, put, man} = rig;
-    const pick = (manifest) => { const d = mkdir(); if (manifest !== null) put(d, 'manifest.json', manifest); return rig.updater({served: d, running: '3.1.0'}).verifyFolder(d); };
+    const pick = (manifest) => { const d = mkdir(); if (manifest !== null) put(d, 'manifest.json', manifest); return rig.updater({served: d, running: '3.1.0', picks: d}).pickFolder(); };
     const caught = async (p) => { try { await p; return null; } catch (e) { return e; } };
     const wrong = await caught(pick(JSON.stringify({name: 'Some Other Extension', version: '9'})));
     const empty = await caught(pick(null));
@@ -1789,33 +1789,28 @@ print(json.dumps(g['do_tbprobe']({'fen': sys.argv[2], 'path': '/'})))`;
 // ---- audit 3.1.331 UPDATER-1: only the folder Chrome runs Mephisto from is written, not another copy of the same name ----
 (async () => {
     const {get, versionOf, folder, caught, updater} = rig;
-    // a mis-picked older copy (Downloads/Mephisto-3.1.300) while 3.1.331 runs
-    const old = folder('3.1.300'), U = updater({stored: old, running: '3.1.331', latest: '3.1.332'});
-    const a = await caught(U.install());
-    ok('UPDATER-1: Install into an older copy of Mephisto than the one running is MPH-U17 and writes nothing',
-       a.e && a.e.code === 'MPH-U17' && versionOf(old) === '3.1.300' && !old.kids.has('.mephisto-staging') && !old.kids.has('.mephisto-backup'), a.e ? a.e.message : a.ok);
-    ok('UPDATER-1: ...and the user sees both versions in the translated line',
-       a.e && U.I.errMsg(a.e) === 'MPH-U17: ' + U.I.format(JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'))['err.U17'], {folder: '3.1.300', running: '3.1.331'})
-       && /3\.1\.300/.test(U.I.errMsg(a.e)) && /3\.1\.331/.test(U.I.errMsg(a.e)), a.e && U.I.errMsg(a.e));
-    // the running copy, and the running copy after our own update wrote it but before Chrome reloaded it
-    // (the folder checked is the one the harness serves: audit 3.1.332 UPDATER-1 proves it is the loaded one)
-    const vf = (v, o, extra) => { const r = folder(v, extra); return caught(updater({stored: r, ...o}).verifyFolder(r)); };
-    const same = await vf('3.1.331', {running: '3.1.331', latest: '3.1.332'});
-    const written = await vf('3.1.332', {running: '3.1.331', latest: '3.1.332', store: {mephisto_installed_version: '3.1.332'}});
-    // a record from an update long ago does not vouch for an old copy at that version
-    const stale = await vf('3.1.300', {running: '3.1.331', latest: '3.1.332', store: {mephisto_installed_version: '3.1.300'}});
-    ok('UPDATER-1: the running version passes, so does an update of ours not yet reloaded, an old copy at an old recorded version does not',
-       same.ok && written.ok && written.ok.version === '3.1.332' && stale.e && stale.e.code === 'MPH-U17', [same.e && same.e.code, written.e && written.e.code, stale.ok]);
+    const pick = (v, o, extra) => { const r = folder(v, extra); return caught(updater({served: r, picks: r, running: '3.1.331', latest: '3.1.332', ...o}).pickFolder()); };
+    // a mis-picked older copy (Downloads/Mephisto-3.1.300) while 3.1.331 runs from another folder
+    const old = folder('3.1.300'), a = await caught(updater({stored: old, served: folder('3.1.331'), latest: '3.1.332'}).install());
+    ok('UPDATER-1: Install into an older copy of Mephisto that is not the loaded folder is MPH-U19 and writes nothing',
+       a.e && a.e.code === 'MPH-U19' && versionOf(old) === '3.1.300' && !old.kids.has('.mephisto-staging') && !old.kids.has('.mephisto-backup'), a.e ? a.e.message : a.ok);
+    eq('UPDATER-1: ...picking it is refused the same way', (await pick('3.1.300', {served: folder('3.1.331')})).e?.code, 'MPH-U19');
+    // the LOADED folder passes at any version: files unpacked into it by hand stay the user's own doing
+    const held = await Promise.all(['3.1.300', '3.1.331', '3.1.332'].map(v => pick(v)));
+    eq('UPDATER-1: the loaded folder is taken at any version it holds, with no record of who wrote it', held.map(h => h.ok?.version || h.e?.code), ['3.1.300', '3.1.331', '3.1.332']);
+    const hand = folder('3.1.300'), over = await caught(updater({stored: hand, running: '3.1.331', latest: '3.1.332'}).install());
+    eq('UPDATER-1: ...and Install updates an older version unpacked there, with that version as its backup',
+       [over.ok?.installed, versionOf(hand), JSON.parse(get(hand, '.mephisto-backup/manifest.json')).version], ['3.1.332', '3.1.332', '3.1.300']);
+    const ahead = folder('3.1.332'), done = await caught(updater({stored: ahead, running: '3.1.331', latest: '3.1.332'}).install());
+    eq('UPDATER-1: ...or only reloads the newest one unpacked there', done.ok, {already: true, version: '3.1.332', reload: true});
     // a key pins the extension id: same version, other key (or none) is another extension's folder
-    const k = {running: '3.1.331', latest: '3.1.332', key: 'KEY-A'};
-    const keyed = await vf('3.1.331', k, {key: 'KEY-A'});
-    const other = await vf('3.1.331', k, {key: 'KEY-B'});
-    const none = await vf('3.1.331', k);
+    const k = {key: 'KEY-A'};
+    const keyed = await pick('3.1.331', k, {key: 'KEY-A'});
+    const other = await pick('3.1.331', k, {key: 'KEY-B'});
+    const none = await pick('3.1.331', k);
     ok('UPDATER-1: where the running manifest has a key, only a folder with that key passes',
        keyed.ok && other.e && none.e, [keyed.e && keyed.e.code, other.ok, none.ok]);
-    // audit 3.1.333 LOCALEEN-14: a key mismatch is "not the copy Chrome runs" (U19), never U17's
-    // "holds v3.1.331, but ... running is v3.1.331"
-    ok('LOCALEEN-14: a folder with another key (or none) is MPH-U19, not a version mismatch',
+    ok('LOCALEEN-14: a folder with another key (or none) is MPH-U19',
        other.e && other.e.code === 'MPH-U19' && none.e && none.e.code === 'MPH-U19', [other.e && other.e.code, none.e && none.e.code]);
 })().catch(e => { fails++; console.log('FAIL UPDATER-1 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 UPDATER-2: Roll Back after an interrupted update also drops its staging ----
@@ -2243,25 +2238,25 @@ print(json.dumps([g['do_tbprobe']({'fen': f, 'path': '/'}) for f in sys.argv[2:]
 (async () => {
     const {get, put, versionOf, folder, caught} = rig;
     // `stored` is the handle IndexedDB holds, `served` the folder Chrome loaded
-    const load = (stored, served, store) => rig.updater({stored, served, store, running: '3.1.332', latest: '3.1.333'});
+    const load = (stored, served) => rig.updater({stored, served, picks: stored, running: '3.1.332', latest: '3.1.333'});
     const probeLeft = (r) => [...r.kids.keys()].some(k => /probe/.test(k));
     // the zip extracted twice (or the copy the 3.1.331 bug updated, next to a real folder installed by hand): both 3.1.332
     const real = folder('3.1.332'), copy = folder('3.1.332');
-    const U = load(copy, real, {mephisto_installed_version: '3.1.332'});
+    const U = load(copy, real);
     const a = await caught(U.install());
     ok('UPDATER-1 (3.1.332): Install through a stored handle on a same-version copy is MPH-U19 and writes nothing there',
        a.e && a.e.code === 'MPH-U19' && versionOf(copy) === '3.1.332' && versionOf(real) === '3.1.332'
        && !copy.kids.has('.mephisto-staging') && !copy.kids.has('.mephisto-backup') && !probeLeft(copy) && !probeLeft(real), a.e ? a.e.message : a.ok);
-    const pick = await caught(U.verifyFolder(copy));
+    const pick = await caught(U.pickFolder());
     ok('UPDATER-1 (3.1.332): ...picking that copy is refused the same way, and the user sees the translated line',
        pick.e && pick.e.code === 'MPH-U19' && U.I.errMsg(pick.e) === 'MPH-U19: ' + JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'))['err.U19'], pick.e ? U.I.errMsg(pick.e) : pick.ok);
     // a staging left in the wrong copy is not finished there either
     put(copy, '.mephisto-staging/.mephisto-staged.json', JSON.stringify({version: '3.1.333', from: '3.1.332', paths: ['lib/chess.js']}));
     put(copy, '.mephisto-staging/lib/chess.js', 'lib/chess.js 3.1.333');
-    const f = await caught(load(copy, real, {}).finishStaged());
+    const f = await caught(load(copy, real).finishStaged());
     ok('UPDATER-1 (3.1.332): Finish Interrupted Update on a wrong copy is MPH-U19 and writes nothing', f.e && f.e.code === 'MPH-U19' && get(copy, 'lib/chess.js') === 'lib/chess.js 3.1.332', f.e ? f.e.code : f.ok);
     // the loaded folder itself installs, and the check file does not stay behind
-    const b = await caught(load(real, real, {}).install());
+    const b = await caught(load(real, real).install());
     ok('UPDATER-1 (3.1.332): the folder Chrome loaded installs the release, and leaves no check file behind',
        b.ok && b.ok.installed === '3.1.333' && versionOf(real) === '3.1.333' && get(real, 'lib/chess.js') === 'lib/chess.js 3.1.333' && !probeLeft(real), b.e ? b.e.message : b.ok);
 })().catch(e => { fails++; console.log('FAIL UPDATER-1 (3.1.332) checks threw: ' + (e && e.stack || e)); });

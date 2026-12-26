@@ -79,12 +79,12 @@ const caught = async (p) => { try { return {ok: await p}; } catch (e) { return {
 const isNewer = (a, b) => a.localeCompare(b, 'en', {numeric: true}) > 0;
 
 // The updater of a page. `stored`: the folder it remembers; `served`: the folder Chrome loaded, whose files the
-// extension's own URLs read; `running`: the version Chrome runs (default: what the loaded folder holds now), `key`
+// extension's own URLs read; `picks`: the folder the user picks; `running`: the version Chrome runs (default: what the loaded folder holds now), `key`
 // its manifest key; `latest`: the newest release (default: the running one), `more` the paths that one adds;
 // `archive`: its zip, when it is not release(latest); `listed`: what the release says of it (size, digest); `store`: chrome.storage.local; `globals`: over the page's own.
 // On top of the updater's own names: `I` (its MephistoI18n) and probes(), how often a served file was asked for.
 const scripts = {};
-function updater({stored, served = stored, running, key, latest, more, archive, listed, store = {}, local, globals = {}} = {}) {
+function updater({stored, served = stored, picks, running, key, latest, more, archive, listed, store = {}, local, globals = {}} = {}) {
     const request = (result) => { const r = {result}; setTimeout(() => r.onsuccess?.()); return r; };
     const version = () => running || (served && get(served, 'manifest.json') ? versionOf(served) : '1.0.0');
     const download = async () => {
@@ -93,7 +93,7 @@ function updater({stored, served = stored, running, key, latest, more, archive, 
     };
     let probes = 0;
     const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Blob, Response, DecompressionStream, Set, JSON, Promise,
-        setTimeout, clearTimeout, AbortController, crypto, ...globals,
+        setTimeout, clearTimeout, AbortController, crypto, showDirectoryPicker: async () => picks, ...globals,
         indexedDB: {open: () => request({close() {}, transaction: () => { const tx = {objectStore: () => ({get: () => ({result: stored}), put: () => ({})})}; setTimeout(() => tx.oncomplete()); return tx; }})},
         fetch: async (url, options) => {
             if (!url.startsWith('ext:/')) return (globals.fetch || download)(url, options);

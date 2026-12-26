@@ -45,8 +45,8 @@ const MephistoUpdater = (function () {
     }
 
     // Verified to be THIS extension before it is ever written to: a mis-picked directory has no undo.
-    // The name comes from the RUNNING manifest.
-    async function verifyFolder(handle) {
+    // The name and the key (another copy) come from the RUNNING manifest.
+    async function folderManifest(handle) {
         let manifest;
         try {
             manifest = JSON.parse(await (await handle.getFileHandle('manifest.json')).getFile()
@@ -58,24 +58,13 @@ const MephistoUpdater = (function () {
         if (manifest.name !== want) {
             throw fail('MPH-U02', null, `holds "${manifest.name || 'something else'}", not ${want}`);
         }
-        // The name does not say WHICH COPY (every zip extracts to its own Mephisto-<v>/). The loaded
-        // folder holds the running version, or the newer one an update of ours wrote and Chrome has not
-        // reloaded yet. A different key is another copy (U19), not another version (U17).
         if (running.key && manifest.key !== running.key) throw fail('MPH-U19', null, 'its manifest key is not the running one');
-        if (manifest.version !== running.version) {
-            const rec = await chrome.storage.local.get('mephisto_installed_version')
-                .then(v => v && v.mephisto_installed_version, () => null);
-            if (!(rec && manifest.version === rec && isNewer(rec, running.version))) {
-                const vars = {folder: manifest.version || '?', running: running.version};
-                throw fail('MPH-U17', vars, `holds v${manifest.version}, the running extension is v${running.version}`);
-            }
-        }
-        await servedHere(handle);
         return manifest;
     }
 
-    // Nor which copy of that version: only the LOADED folder serves a file just written into it at
-    // getURL (an unpacked extension reads from disk per request). Removed again either way.
+    // The version in it says nothing about WHICH COPY it is (every zip extracts to its own Mephisto-<v>/): only the LOADED
+    // folder serves a file just written into it at getURL (an unpacked extension reads from disk per request), whatever
+    // version was unpacked there by hand since. Removed again either way.
     async function servedHere(handle) {
         const name = `mephisto-folder-probe-${Date.now().toString(36)}${Math.random().toString(36).slice(2)}.txt`;
         const nonce = Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
@@ -96,7 +85,8 @@ const MephistoUpdater = (function () {
 
     async function pickFolder() {
         const handle = await showDirectoryPicker({id: 'mephisto-root', mode: 'readwrite'});
-        const manifest = await verifyFolder(handle); // throws BEFORE anything is remembered
+        const manifest = await folderManifest(handle);   // both throw BEFORE anything is remembered
+        await servedHere(handle);
         await handlePut(handle);
         return {name: handle.name, version: manifest.version};
     }
@@ -342,7 +332,6 @@ const MephistoUpdater = (function () {
     async function rollback(onStatus = () => {}) {
         const dir = await folder({prompt: true});
         if (!dir) throw fail('MPH-U05');
-        // the probe, not verifyFolder(): a part-updated folder can fail its version check
         await servedHere(dir);
         const backup = await dir.getDirectoryHandle(BACKUP).catch(() => null);
         if (!backup) throw fail('MPH-U12');
@@ -425,7 +414,7 @@ const MephistoUpdater = (function () {
         const prev = await readBackupManifest(dir);
         const keep = typeof prev?.version === 'string' && Array.isArray(prev.saved) && (!over || prev.version === over)
             && !(await backupStale(dir, await dir.getDirectoryHandle(BACKUP), prev));
-        const from = keep ? prev.version : (await verifyFolder(dir)).version;
+        const from = keep ? prev.version : (await folderManifest(dir)).version;
         onStatus(t('set.upd_backing_up', 'Backing up v{version}…', {version: from}));
         if (!keep) await backupCurrent(dir, from, paths, onStatus, version);
         else if (over) await extendBackup(dir, prev, paths, version, onStatus);
@@ -537,7 +526,7 @@ const MephistoUpdater = (function () {
         const marker = staged && await readFileAt(staged, STAGED_MARKER);
         if (marker && !(await stagingStale(dir, staged, marker))) return finishStaged(onStatus);
         if (marker) await removeEntry(dir, STAGING);
-        const installed = await verifyFolder(dir); // re-checked every run, not only when it was picked
+        const installed = await folderManifest(dir); // re-checked every run, not only when it was picked
 
         onStatus(t('set.upd_checking_newer', 'Checking for a newer release…'));
         const rel = await check({force: true});
@@ -580,7 +569,7 @@ const MephistoUpdater = (function () {
         hasPermission, requestPermission, dropPermission,
         enabled, setEnabled, isReady,
         // `folder` is null when the write grant lapsed; `savedFolder` says whether one was ever chosen
-        pickFolder, folder, savedFolder: handleGet, verifyFolder,
+        pickFolder, folder, savedFolder: handleGet,
         // ONE WRITER AT A TIME: Settings runs install, rollback and finishStaged under its lock (`act` in general.js)
         check, install, isNewer, rollback, rollbackInfo, pendingInstall, finishStaged,
         // for the test suite

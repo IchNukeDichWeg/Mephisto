@@ -1865,7 +1865,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 { const psrc = panelSource(); const csrc = contentSource();
     const u = fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8');
     ok('Install finishes an interrupted update from its staged copy instead of starting over (which replaced the good backup)',
-       /const marker = staged && await readFileAt\(staged, STAGED_MARKER\);\s*if \(marker && !\(await stagingStale\(dir, staged, marker\)\)\) return finishStaged\(onStatus\);\s*if \(marker\) await removeEntry\(dir, STAGING\);\s*const installed = await verifyFolder\(dir\);/.test(u)); }
+       /const marker = staged && await readFileAt\(staged, STAGED_MARKER\);\s*if \(marker && !\(await stagingStale\(dir, staged, marker\)\)\) return finishStaged\(onStatus\);\s*if \(marker\) await removeEntry\(dir, STAGING\);\s*const installed = await folderManifest\(dir\);/.test(u)); }
 { const psrc = panelSource(); const csrc = contentSource();
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     ok('Settings: the Engine dropdown is an ordinary row under an ordinary heading, in the wide column',
