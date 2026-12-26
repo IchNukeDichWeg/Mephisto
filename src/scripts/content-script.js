@@ -5411,6 +5411,7 @@ setInterval(rematchTick, GRIND_POLL_MS);
 async function determineStartPosition() {
     await loadSiteValues();
     startPosCache = loadStartPosCache();
+    if (site !== 'lichess') return;   // only lichess has From-Position games, whose start is filed
     // scrape the position when the board and pieces are present
     let retryCount = 0;
     const found = () => {
@@ -5477,15 +5478,14 @@ function lichessUrlFen() {
 // lichess ships the starting FEN in the page (initialFen): read from the raw HTML so a markup
 // reshuffle does not break it, and validated hard, since a wrong start corrupts every later scrape.
 function readInitialFenFromPage() {
-    if (site !== 'lichess') return null;
     try {
         // The URL first: an analysis board has nothing else, and where both exist they agree.
         const urlFen = lichessUrlFen();
-        let m = urlFen ? [null, urlFen]
-            : document.documentElement.innerHTML.match(/"initialFen"\s*:\s*"([^"]+)"/);
+        const html = urlFen ? '' : document.documentElement.innerHTML;
         // vs-AI From-Position pages ship no round JSON: the editor link's href is the one copy, TURN
         // INCLUDED (the piece-scrape fallback cannot see the turn).
-        if (!m) m = document.documentElement.innerHTML.match(/\/editor\?fen=([^"&#]+)/);
+        const m = urlFen ? [null, urlFen]
+            : html.match(/"initialFen"\s*:\s*"([^"]+)"/) || html.match(/\/editor\?fen=([^"&#]+)/);
         if (!m) return null;
         const fen = decodeURIComponent(m[1]).replace(/\\\//g, '/').replace(/_/g, ' ').trim();
         if (fen === 'startpos' || !FEN_RE.test(fen)) return null;
@@ -5570,7 +5570,7 @@ function ccPracticeCustomStart() {
 function onPositionLoad(retries = 10) {
     // Storm and Racer have no custom start: their swapped-in puzzle boards would be filed as starts
     // and push real ones out of the 10-entry start LRU.
-    if (site === 'lichess' && /^\/(storm|racer)(\/|$)/.test(location.pathname)) return;
+    if (/^\/(storm|racer)(\/|$)/.test(location.pathname)) return;
     // Loaded mid-game: the board no longer shows the start, so ask the page. The only path that
     // recovers a custom start after move 0.
     if (getMoveRecords()?.length) {
@@ -5585,7 +5585,7 @@ function onPositionLoad(retries = 10) {
     // scrape cannot see (a black-to-move start failed the en-prise validator on every scrape), so
     // it wins; the piece scrape is the fallback for pages without the data.
     const atStart = readInitialFenFromPage();
-    if (site === 'lichess' && atStart && atStart !== DEFAULT_POSITION) {
+    if (atStart && atStart !== DEFAULT_POSITION) {
         writeStartPos(startPosKey(), {position: atStart, timestamp: Date.now(), stated: true});   // stated: see statedStartOnBoard
         return;
     }
@@ -5597,8 +5597,7 @@ function onPositionLoad(retries = 10) {
         if (retries > 0) setTimeout(() => onPositionLoad(retries - 1), 300);
         return;
     }
-    // only lichess has From-Position games; elsewhere a wrong-turn scrape of the standard start could be filed
-    if (site === 'lichess' && position !== DEFAULT_POSITION) writeStartPos(startPosKey(), {position, timestamp: Date.now()});
+    if (position !== DEFAULT_POSITION) writeStartPos(startPosKey(), {position, timestamp: Date.now()});
 }
 
 // Resolves with the time that ACTUALLY passed: a hidden tab clamps timers to one a second, so

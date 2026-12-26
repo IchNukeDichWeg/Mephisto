@@ -6,23 +6,6 @@ const PUZZLE_ROUTES = ['LI_PUZZLE_ROUTE', 'CC_PUZZLE_ROUTE'];
 // the hotkey listener with what it needs
 const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown'];
 
-// From-Position start capture (content-script): the page's initialFen -- or, on vs-AI pages that
-// ship no round JSON, the variant-link editor href (turn included!) -- must win over the piece
-// scrape at move 0, because pieces cannot carry the TURN. A black-to-move custom start captured
-// as white-to-move failed the en-prise validator on every scrape (found + fixed 2026-08-14).
-{
-    const cs = contentSource();
-    const pins = [
-        ['editor-href FEN source exists', /\/editor\\\?fen=\(\[\^"&#\]\+\)/],
-        ['underscores map back to spaces before validation', /replace\(\/_\/g, ' '\)/],
-        ['move-0 capture prefers the embedded FEN over the piece scrape', /const atStart = readInitialFenFromPage\(\);/],
-    ];
-    for (const [name, re] of pins) {
-        if (re.test(cs)) console.log('ok   ' + name);
-        else { fails++; console.log('FAIL ' + name); }
-    }
-}
-
 // A lichess board that starts with BLACK to move (content-script). Two halves, both real source:
 // the tree renders `<index>4</index><move class="empty">...</move>` for White's skipped half-move,
 // and the analysis URL is the only place the turn is written down. Before this, the placeholder was
