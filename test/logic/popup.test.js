@@ -5161,7 +5161,7 @@ print(json.dumps(r))`;
 // ---- audit 3.1.332 POPUP1-1: a mode toggle or the Maia-3 rating on a HELD position searches it again ----
 {
     const psrc = panelSource();
-    const iqs = declsOf(psrc, [...QUICK_SETTINGS, 'apply_live_config_key', 'apply_engine_strength_key', 'mark_config_resync', 'push_config_and_resync']);
+    const iqs = declsOf(psrc, [...QUICK_SETTINGS, 'HOTKEY_TOGGLES', 'apply_live_config_key', 'apply_engine_strength_key', 'mark_config_resync', 'push_config_and_resync']);
     // runs the REAL init_quick_settings; every name it does not find here is a recording no-op
     const drive = (ids, engine, held, act) => {
         const calls = [], els = {};

@@ -1293,15 +1293,7 @@ function wire_steppers() {
 
 // The switches: each applies live.
 function wire_toggles() {
-    for (const [id, key] of [['qs_autoplay', 'autoplay'], ['qs_premove', 'premove'],
-                             ['qs_puzzle', 'puzzle_mode'], ['qs_help', 'help_mode'],
-                             ['qs_evalbar', 'eval_bar'], ['qs_evalhist', 'eval_history'],
-                             ['qs_livestats', 'live_stats'],
-                             ['qs_tablebase', 'tablebase'],
-                             ['qs_humanize', 'humanize'],
-                             ['qs_clock', 'clock_mode'], ['qs_mirror', 'mirror_mode'],
-                             ['qs_manual', 'manual_mode'],
-                             ['qs_explorer', 'explorer'], ['qs_book', 'book_play']]) {
+    for (const [key, id] of Object.entries(HOTKEY_TOGGLES)) {
         const elem = PANEL_ROOT.getElementById(id);
         if (!elem) continue; // stale cached popup.html mid-update; don't let one missing control kill the popup
         elem.checked = config[key];
@@ -7454,7 +7446,7 @@ function move_owners_off(key, on, cfg) {
 
 // Hotkeys: the content script owns the keydown listener and calls do_hotkey. Toggles flip the
 // quick-settings checkbox and fire its change event, reusing all its wiring.
-const HOTKEY_TOGGLES = { // action -> the quick-settings checkbox it flips
+const HOTKEY_TOGGLES = { // setting, and its hotkey action -> its checkbox in quick settings
     autoplay: 'qs_autoplay', premove: 'qs_premove', help_mode: 'qs_help', humanize: 'qs_humanize',
     clock_mode: 'qs_clock', mirror_mode: 'qs_mirror', manual_mode: 'qs_manual',
     eval_bar: 'qs_evalbar', eval_history: 'qs_evalhist', live_stats: 'qs_livestats',
