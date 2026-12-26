@@ -1,6 +1,6 @@
 // Logic checks: the content scripts (content-script.js, panel-board.js, bot-games.js).
 // Run alone with: node test/logic/content-script.test.js
-const {fs, vm, ROOT, ok, chessWorld, fakeChrome, eq, declSrc, declsOf, panelSource, contentSource, workerSource} = require('./harness');
+const {fs, vm, ROOT, ok, chessWorld, fakeChrome, eq, declSrc, declsOf, source, panelSource, contentSource, workerSource} = require('./harness');
 // what isPuzzlePage reads
 const PUZZLE_ROUTES = ['LI_PUZZLE_ROUTE', 'CC_PUZZLE_ROUTE'];
 // the hotkey listener with what it needs
@@ -2232,6 +2232,12 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
        [run('1. Rd8+ Kh7 2. Rb1'), run('1. Rd8+ 1... Kh7 2. Rb1 1-0')]);
     ok('CONTENT1-1: a line with a parenthesised variation is still refused', run('Rd8+ Kh7 (Kh8) Rb1') === null, run('Rd8+ Kh7 (Kh8) Rb1'));
     ok('CONTENT1-1: a line that is only a result is null, not an empty answer', run('1-0') === null, run('1-0'));
+    // the importer's reader of the same column (puzzle-db.js) must take the same words
+    vm.runInContext(declSrc(source('src/scripts/puzzle-db.js'), 'ccDailySans'), c);
+    const castles = '4k2r/8/8/8/8/8/P7/R3K3 b Qk - 0 1', both = (t) => [c.puzzleSanToUci(castles, t), c.ccDailySans(t)?.join(' ') ?? null];
+    eq('a move number glued to its move and castling with zeros are read like the importer reads them',
+       ['O-O a3', '1... O-O 2. a3', '1...O-O 2.O-O-O+', '1...0-0 2.0-0-0+', '0-0 a3 *', '(0-0) a3'].map(both),
+       [['e8g8 a2a3', 'O-O a3'], ['e8g8 a2a3', 'O-O a3'], ['e8g8 e1c1', 'O-O O-O-O+'], ['e8g8 e1c1', 'O-O O-O-O+'], ['e8g8 a2a3', 'O-O a3'], [null, null]]);
 }
 // ---- audit 3.1.332 CONTENT1-2: a move sent with think=null budgets the configured think, so the watchdog never drops the guard mid-think ----
 {

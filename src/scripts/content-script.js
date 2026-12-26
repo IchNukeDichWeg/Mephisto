@@ -3310,12 +3310,14 @@ function puzzleTcnToUci(tcn) {
 }
 
 // chess.com's Daily Puzzle ships SAN under the same `tcnMoveList` key the rated tactics use for TCN,
-// read against the fen beside it; null unless legal all the way through. Result tokens and move
-// numbers are dropped as puzzle-db.js ccDailySans does; a variation in parentheses is refused.
+// read against the fen beside it; null unless legal all the way through. The tokens are read as
+// puzzle-db.js ccDailySans reads them (a test compares the two); a variation in parentheses is refused.
 function puzzleSanToUci(fen, text) {
     if (typeof fen !== 'string' || !fen.trim() || typeof text !== 'string') return null;
     if (/[()]/.test(text)) return null;
-    const san = text.trim().split(/\s+/).filter(t => t && !/^(1-0|0-1|1\/2-1\/2|\*)$/.test(t) && !/^\d+\.+$/.test(t));
+    const san = text.split(/\s+/).filter(t => t && !/^(1-0|0-1|1\/2-1\/2|\*)$/.test(t))
+        .map(t => t.replace(/^\d*\.+/, '').replace(/^0-0(-0)?(?=[+#]?$)/, (m, q) => (q ? 'O-O-O' : 'O-O')))
+        .filter(Boolean);
     if (!san.length || san.length > 400) return null;
     try {
         const c = new Chess('chess', fen.trim());
