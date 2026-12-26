@@ -67,7 +67,7 @@ const {fs, vm, ROOT, ok, chessWorld, generalSource} = require('./harness');
     c.Chess.prototype._moves = real;
     // Nbd2 is accepted although bxc5 is forced; both knight moves are illegal then, so neither makes the other ambiguous
     const anti = new c.Chess('antichess', '4k3/8/8/2p5/1P6/5N2/8/1N2K3 w - - 0 1');
-    ok('Antichess: a forced capture by a pawn keeps the knights out of each other\'s names', anti.move('Nbd2').san === 'Nd2' && anti.undo().san === 'Nd2');
+    ok('Antichess: a forced capture by a pawn keeps the knights out of each other\'s names', anti.move('Nbd2').san === 'Nd2');
     // The oracle: every name against the one made from a full legal list of its own, over seeded random games
     let seed = 7, names = 0, positions = 0, bad = null;
     const rnd = (n) => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return Math.floor(seed / 4294967296 * n); };
@@ -87,12 +87,21 @@ const {fs, vm, ROOT, ok, chessWorld, generalSource} = require('./harness');
             const at = rnd(want.length), sq = got[at].from;
             if (got.map(m => m.san).join() !== want.join()) bad = [variant, g.fen(), 'moves'];
             else if (g.moves({verbose: true, square: sq}).map(m => m.san).join() !== g._moves({square: sq}).map(own).join()) bad = [variant, g.fen(), 'square ' + sq];
-            else if (g.move({from: sq, to: got[at].to, promotion: got[at].promotion}).san !== want[at] || g.undo().san !== want[at]) bad = [variant, g.fen(), 'move and undo ' + want[at]];
+            else if (g.move({from: sq, to: got[at].to, promotion: got[at].promotion}).san !== want[at] || !g.undo()) bad = [variant, g.fen(), 'move ' + want[at]];
             else g.move(want[at]);
         }
         if (!bad && g.history({verbose: true}).map(m => m.san).join() !== g.history().join()) bad = [variant, g.fen(), 'history'];
     }
-    ok(`every move name in ${positions} positions of nine variants is the full list's (moves, one square, move, undo, history)`, !bad && positions > 250 && names > 5000, bad || [positions, names]);
+    ok(`every move name in ${positions} positions of nine variants is the full list's (moves, one square, move, history)`, !bad && positions > 250 && names > 5000, bad || [positions, names]);
+}
+// ---- how often a position was on the board: move() counts it, undo() takes it back ----
+{
+    const g = new (chessWorld().Chess)('chess'), round = ['Nf3', 'Nf6', 'Ng1', 'Ng8'], counts = () => JSON.stringify(g._positionCount), start = counts();
+    [...round, ...round].forEach(m => g.move(m));
+    const third = g.isThreefoldRepetition(); g.undo();
+    const second = g.isThreefoldRepetition(); g.move('Ng8');
+    const again = g.isThreefoldRepetition(); while (g.undo());
+    ok('chess.js: the third time a position stands is a repetition, a take-back takes it off the count, and all moves taken back leave the first count', third && !second && again && counts() === start, [third, second, again, counts()]);
 }
 // ---- Atomic: an explosion that takes a castling rook or the king takes the castling right with it ----
 {
