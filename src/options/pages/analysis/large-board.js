@@ -143,7 +143,7 @@ let legal = [];
 let selected = null;    // a square [f, r] or a drop letter
 let flipped = false;
 let lastLines = [];
-let engine = null, engineGame = null, live = null, budgetTimer = null;
+let engine = null, engineGame = null, engineUp = false, live = null, budgetTimer = null;
 let chain = Promise.resolve();
 let died = '';          // the error frame that killed the engine mid-session, for the refresh it cut short
 let posGen = 0;         // bumped by every refresh(): a refreshNow whose number is not the newest is stale
@@ -165,20 +165,20 @@ async function ensureEngine() {
     // its own client id: the offscreen host disposes on id reuse
     const e = new E.WasmEngine(LARGE_ENGINE,
         {variant: game, multipv: o.multipv, threads: o.threads, hash: o.hash}, 'analysis-large');
-    let unsupported = false, up = false;
+    let unsupported = false;
     e.listeners.push((m) => {
         // an error frame after the start is the WASM instance dying (abort, out of memory)
-        if (m.kind === 'error' && up && engine === e) return engineDied(m.error);
+        if (m.kind === 'error' && engineUp && engine === e) return engineDied(m.error);
         if (m.kind !== 'line') return;
         if (/^info string mephisto-unsupported-variant/.test(m.line)) unsupported = true;
         const dl = /^info string mephisto-download (\S+) (\d+) (\d+)/.exec(m.line);
         if (dl) status(`${t('an.lg_loading', 'Loading the large-board engine…')} ${Math.round(100 * dl[2] / dl[3])}%`);
     });
     status(t('an.lg_loading', 'Loading the large-board engine…'));
-    engine = e; engineGame = game; died = '';
+    engine = e; engineGame = game; engineUp = false; died = '';
     // a failed start must not be cached as the engine, or every later refresh reuses a dead one
     try { await e.start(); } catch (err) { disposeEngine(); throw err; }
-    up = true;
+    engineUp = true;
     if (unsupported) {
         disposeEngine();
         throw new Error(t('an.lg_unsupported', 'This engine build does not have {game}. Its answer would be about a different game, so none is shown.', {game: gameName()}));
@@ -204,6 +204,10 @@ function disposeEngine() {
     try { engine.dispose(); } catch (e) { /* the offscreen document is already gone */ }
     engine = null; engineGame = null;
 }
+
+// The game changed or closed: an engine still starting is dropped at once, or the queue waits until its net is
+// in (159 MB for shogi) before the next game's 11 MB may load.
+function dropStartingEngine() { if (!engineUp) disposeEngine(); }
 
 // Every line up to one matching `end`, after sending `cmds`; the chain stops the search first.
 async function ask(e, cmds, end, timeoutMs = 20000) {
@@ -239,6 +243,7 @@ function refresh() {
     legal = []; selected = null;
     chain = chain.then(() => refreshNow(want, gen)).catch(e => {
         disposeEngine();   // never cache an engine a refresh failed on
+        if (want !== game || gen !== posGen) return;   // dropped for the game now queued, which has its own status
         status(died || String(e.message || e), 'err');
         renderLines(null, notRunning());    // see renderLines: nothing is searching after a failure
     });
@@ -544,6 +549,7 @@ function showLargeGame(g, opts) {
     wire();
     if (game !== g) {
         game = g;
+        dropStartingEngine();
         // the old game's board, hands and turn must go: render() would draw 9x9 in the 9x10 shape and throw
         view = null;
         for (const id of ['an_lg_board', 'an_lg_hand_top', 'an_lg_hand_bottom']) { const el = $(id); if (el) el.innerHTML = ''; }
@@ -558,6 +564,7 @@ function showLargeGame(g, opts) {
 // Stop searching and free the engine; the chess board is taking over (or the page is closing).
 function hideLargeGame() {
     game = null;
+    dropStartingEngine();
     chain = chain.then(stopSearch).then(disposeEngine).catch(() => {});
     return chain;
 }

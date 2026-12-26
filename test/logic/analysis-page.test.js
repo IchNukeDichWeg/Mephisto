@@ -189,6 +189,18 @@ const fenOf = (line) => line.replace(/^.*? search /, '');
         eq('back from Shogi the chess engine is loaded once', log.filter(l => /18-nnue load/.test(l)).length, 1);
     }
     {
+        // the shogi net (159 MB) is still being read when the user picks another game
+        const p = await visit({}, {hold: (id) => /large/.test(id)}), large = 'fairy-stockfish-14-large-nnue';
+        await p.since();
+        p.pick('an_game_select', 'shogi');
+        await p.since();
+        p.pick('an_game_select', 'xiangqi');
+        eq('Shogi picked by mistake: Xiangqi loads at once, without waiting for the shogi net', await p.since(), [`2:${large} dispose`, `3:${large} load`]);
+        eq('...and the line under the board is Xiangqi\'s, not the dropped engine\'s', p.$('an_lg_status').textContent, 'Loading the large-board engine…');
+        p.pick('an_game_select', 'chess');
+        eq('...back to chess drops it the same way', (await p.since()).filter(l => /large/.test(l)), [`3:${large} dispose`]);
+    }
+    {
         const p = await visit({an_lines: 4});
         p.pick('an_play_select', 'b');
         await p.settle();
