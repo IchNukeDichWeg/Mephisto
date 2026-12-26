@@ -734,6 +734,29 @@ for (const f of ['remote-engine.py', 'mephisto-clicker.py']) {
     const good = runs.length > 0 && runs.every(l => /[(,]\s*host='127\.0\.0\.1'\s*[,)]/.test(l));
     if (good) console.log(`ok   GAP-11: ${f} listens on 127.0.0.1 only`); else { fails++; console.log(`FAIL GAP-11: ${f} listens on 127.0.0.1 only  (got ${JSON.stringify(runs)})`); }
 }
+// ---- both local servers answer the extension and the user's own scripts, never a website ----
+(async () => {
+    const py = `import importlib.util, json, sys, types
+try:
+    import flask, chess
+except ImportError:
+    print('null'); sys.exit(0)
+sys.modules['pyautogui'] = types.ModuleType('pyautogui')
+out, files = {}, sys.argv[1:]
+for path, name in ((files[0], '/analyse'), (files[1], '/performClick')):
+    sys.argv = [path, 'no-engine'][:2 if name == '/analyse' else 1]
+    spec = importlib.util.spec_from_file_location('server', path); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+    m.may_post_events = lambda: True
+    c = m.app.test_client()
+    out[name] = [c.post(name, headers={'Origin': o} if o else {}).status_code for o in (None, 'chrome-extension://abc', 'https://lichess.org', 'https://evil.example', 'null')]
+print(json.dumps(out))`;
+    const r = await new Promise(res => require('child_process').execFile('python3', ['-E', '-B', '-c', py, ROOT + '/src/scripts/remote-engine.py', ROOT + '/src/scripts/mephisto-clicker.py'],
+        {encoding: 'utf8', timeout: 60000, cwd: require('os').tmpdir()}, (e, stdout, stderr) => res({e, stdout, stderr})));
+    let got = null; try { got = JSON.parse(r.stdout); } catch (e) { got = {err: (r.stderr || String(r.e)).slice(-300)}; }
+    if (got === null) return console.log('ok   ORIGIN: skipped (no python3 with flask + python-chess here)');
+    for (const name of ['/analyse', '/performClick'])
+        ok(`ORIGIN: ${name} takes a request of the extension or of a script (400: it is empty here), and refuses every website`, JSON.stringify(got[name]) === '[400,400,403,403,403]', got);
+})();
 // ---- audit 3.1.330 follow-up L19: remote-engine.py says the extension only calls 9090 (help, startup, port in use) ----
 {
     const py = fs.readFileSync(ROOT + '/src/scripts/remote-engine.py', 'utf8');
@@ -1507,7 +1530,7 @@ try:
 except ImportError:
     print('null'); sys.exit(0)
 tree = ast.parse(open(sys.argv[1], encoding='utf-8-sig').read() + '\\n' + open(sys.argv[2], encoding='utf-8-sig').read())
-keep = {'format_score', 'clamp', 'apply_option', 'set_option', 'panel_owned', 'PANEL_SETS'}
+keep = {'clamp', 'apply_option', 'set_option', 'panel_owned', 'PANEL_SETS'}
 body = [n for n in tree.body if (isinstance(n, ast.FunctionDef) and n.name in keep)
         or (isinstance(n, ast.Assign) and any(getattr(t, 'id', '') in keep for t in n.targets))]
 sent = []
@@ -1517,7 +1540,6 @@ ns = {'chess': chess, 'engine_options': {}, 'print': lambda *a: None, 'MANAGED_O
       'engine': types.SimpleNamespace(options=opts, configure=lambda d: sent.append(list(d.items())[0]))}
 exec(compile(ast.Module(body=body, type_ignores=[]), sys.argv[1], 'exec'), ns)
 out = {}
-out['score'] = [ns['format_score'](chess.engine.Mate(-2), 5), ns['format_score'](chess.engine.Cp(15), 7)]
 for k, v in (('Hash', 4096), ('Hash', '0'), ('Threads', 99), ('Style', 'x'), ('MultiPV', 3), ('Nope', 1), (' ', 1)):
     ns['set_option'](k, v)
 for o in ('Hash:64', 'bad', None, 'SyzygyPath:C:\\\\tb'):
@@ -1530,8 +1552,6 @@ print(json.dumps(out))`;
     if (r.error) { console.log('ok   G5: remote-engine.py checks skipped (no python3 here)'); return; }
     let o = null; try { o = JSON.parse(r.stdout); } catch (e) { o = {err: (r.stderr || '').slice(-400)}; }
     if (o === null) { console.log('ok   G5: remote-engine.py checks skipped (no python-chess here)'); return; }
-    ok('G5: format_score reads a mate as is_mate with the distance, and a cp score as its value',
-       JSON.stringify(o.score) === JSON.stringify([{is_mate: true, value: -2, depth: 5}, {is_mate: false, value: 15, depth: 7}]), o.score);
     ok('G5: set_option clamps a spin to its range (an open end unclamped), passes a combo through, and skips an unknown or empty key',
        JSON.stringify(o.sent) === JSON.stringify([['Hash', 1024], ['Hash', 1], ['Threads', 99], ['Style', 'x'], ['Hash', '64']]), o.sent);
     ok('G5: engine_options holds what was taken (clamped), the managed MultiPV as sent, and nothing refused',

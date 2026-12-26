@@ -449,8 +449,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
   // answers (GitHub issue 2). Only these endpoints, so this is no general localhost proxy.
   if (msg.backendFetch) {
     const {url, data} = msg.backendFetch;
-    const BACKEND_URLS = ['http://localhost:8080/performClick', 'http://localhost:8080/performMove',
-                          'http://localhost:8080/performDrag',
+    const BACKEND_URLS = ['http://localhost:8080/performClick', 'http://localhost:8080/performDrag',
                           'http://localhost:9090/configure', 'http://localhost:9090/analyse'];
     if (!BACKEND_URLS.includes(url)) { sendResponse({error: `not a backend endpoint: ${url}`}); return; }
     // Under Chrome's 30 s fetch limit, which kills the worker and all its state. The panel asks for

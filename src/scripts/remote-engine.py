@@ -49,21 +49,12 @@ request_lock = threading.Lock()
 app = Flask(__name__)
 
 
-# Sites allowed for direct page fetches. The panel's own calls come through the service worker with
-# a chrome-extension:// Origin, so this list never decides a real panel request.
-ALLOWED_HOSTS = {'www.chess.com', 'lichess.org', 'blitztactics.com', 'taketaketake.com',
-                 'www.taketaketake.com', 'tactics.chessbase.com'}
-
-
 @app.before_request
-def _reject_foreign_origins():
-    # Only the extension, the listed sites and no-Origin callers (curl) may drive this server; page
-    # script cannot spoof Origin.
-    origin = request.headers.get('Origin', '')
-    if not origin or origin.startswith('chrome-extension://'):
-        return
-    host = origin.split('://', 1)[-1].split('/', 1)[0].split(':', 1)[0]
-    if host not in ALLOWED_HOSTS:
+def _only_the_extension():
+    # The panel's calls come from the extension's own worker, and a website cannot fake its Origin.
+    # Without an Origin it is no website: curl, or a script of the user's own.
+    origin = request.headers.get('Origin')
+    if origin and not origin.startswith('chrome-extension://'):
         return {'error': 'forbidden origin'}, 403
 
 
@@ -247,14 +238,6 @@ def build_board(fen, moves):
             raise ValueError(f'move {ply} ({move}) is not legal in that position')
         board.push(parsed)
     return board
-
-
-def format_score(score, depth):
-    return {
-        'is_mate': score.is_mate(),
-        'value': score.mate() if score.is_mate() else score.score(),
-        'depth': depth,
-    }
 
 
 @app.route('/analyse', methods=['POST'])

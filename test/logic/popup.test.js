@@ -2694,7 +2694,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
         c.answer = {error: 'Failed to fetch', unreachable: true};
         let t; try { await vm.runInContext(`call_backend('http://localhost:8080/performClick', {})`, c); } catch (e) { t = e; }
         ok('panel: nothing answering is still a TypeError (MPH-E02 and the click fallback key on it)', t instanceof TypeError, String(t));
-        const good = await vm.runInContext(`handle({backendFetch: {url: 'http://localhost:8080/performMove', data: {x0: 1}}})`, wc);
+        const good = await vm.runInContext(`handle({backendFetch: {url: 'http://localhost:8080/performClick', data: {x0: 1}}})`, wc);
         ok('worker: a known endpoint is fetched with a JSON body and answered with ok/status/text', good.ok === true && good.text === '{"bestmove":"e2e4"}' && wc.fetched[0][1].body === '{"x0":1}', good);
         const bad = await vm.runInContext(`handle({backendFetch: {url: 'http://localhost:22/x', data: {}}})`, wc);
         ok('worker: any other url is refused without a fetch', /not a backend endpoint/.test(bad.error) && wc.fetched.length === 1, bad);

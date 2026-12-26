@@ -12,20 +12,12 @@ from werkzeug.exceptions import HTTPException
 app = Flask(__name__)
 
 
-# The sites the extension runs on: the panel's fetches carry the SITE's Origin.
-ALLOWED_HOSTS = {'www.chess.com', 'lichess.org', 'blitztactics.com', 'taketaketake.com',
-                 'www.taketaketake.com', 'tactics.chessbase.com'}
-
-
 @app.before_request
-def _reject_foreign_origins():
-    # Only the extension, its sites and no-Origin callers (curl) may drive this server; page script
-    # cannot spoof Origin.
-    origin = request.headers.get('Origin', '')
-    if not origin or origin.startswith('chrome-extension://'):
-        return
-    host = origin.split('://', 1)[-1].split('/', 1)[0].split(':', 1)[0]
-    if host not in ALLOWED_HOSTS:
+def _only_the_extension():
+    # The panel's calls come from the extension's own worker, and a website cannot fake its Origin.
+    # Without an Origin it is no website: curl, or a script of the user's own.
+    origin = request.headers.get('Origin')
+    if origin and not origin.startswith('chrome-extension://'):
         return {'error': 'forbidden origin'}, 403
 
 
@@ -147,12 +139,6 @@ def perform_click(x, y):
         raise
 
 
-def perform_move(x0, y0, x1, y1):
-    perform_click(x0, y0)
-    pyautogui.sleep((args.drag_variance * random() + args.drag_time) / 1000)
-    perform_click(x1, y1)
-
-
 def perform_drag(x0, y0, x1, y1, ms=0):
     # A held-button drag for boards that ignore click-click. The carry lasts at least `ms` (the
     # content script's DRAG_MIN_MS), capped at 2 s.
@@ -171,15 +157,6 @@ def perform_click_api():
     target = _target(data, 'x', 'y')
     with gesture_lock:
         perform_click(*target)
-    return 'OK'
-
-
-@app.route('/performMove', methods=['POST'])
-def perform_move_api():
-    data = request.get_json(silent=True) or {}
-    target = (*_target(data, 'x0', 'y0'), *_target(data, 'x1', 'y1'))
-    with gesture_lock:
-        perform_move(*target)
     return 'OK'
 
 
