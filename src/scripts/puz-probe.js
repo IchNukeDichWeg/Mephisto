@@ -274,10 +274,10 @@
         scan(text, 'page');
     };
     // Observe `document`: at document_start documentElement is often null, and observe(null) throws.
-    const watch = new MutationObserver((recs) => {
+    // It stays for the life of the page: the next puzzle can arrive in a script node too.
+    new MutationObserver((recs) => {
         for (const r of recs) for (const n of r.addedNodes) readScript(n);
-    });
-    watch.observe(document, {childList: true, subtree: true});
+    }).observe(document, {childList: true, subtree: true});
     // A node can be inserted before its text; one that has grown is re-read at these two points.
     const sweep = () => { for (const s of document.querySelectorAll('script')) readScript(s); };
     document.addEventListener('readystatechange', sweep);
@@ -369,9 +369,9 @@
     announce();
     document.addEventListener('DOMContentLoaded', announce);
     // For the full ~20s, not until the first ack: another listener can answer first (seen live). A slow page
-    // loads after that; the bootstrap watch and the buffer end with the later of the two.
+    // loads after that; the buffer ends with the later of the two.
     let tries = 0, waits = 2;
-    const over = () => { if (!--waits) { reachable = false; buf.length = 0; watch.disconnect(); } };
+    const over = () => { if (!--waits) { reachable = false; buf.length = 0; } };
     window.addEventListener('load', () => { announce(); over(); });
     const beat = setInterval(() => { if (++tries > 40) { clearInterval(beat); over(); } else announce(); }, 500);
 })();

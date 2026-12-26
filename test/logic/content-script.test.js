@@ -2006,12 +2006,12 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     let parses = 0; p.w.JSON = {stringify: JSON.stringify, parse: (...a) => { parses++; return JSON.parse(...a); }};
     p.fire('readystatechange'); p.fire('DOMContentLoaded'); const twice = parses; text += ' '; p.fire('DOMContentLoaded');
     eq('a script is searched once while its text stays the same, again when it has grown', [twice, parses], [1, 2]);
-    // the page is loaded and the ~20 s of announcing are over, in either order: nothing is kept or watched any more
+    // the page is loaded and the ~20 s of announcing are over, in either order: nothing is kept any more, a new puzzle in the page is still read
     const beats = () => { let n = 0; while (p.seen.beat && n < 99) { p.seen.beat(); n++; } return n; }, state = () => [p.seen.replay(), !!p.seen.stopped], ends = [];
     beats(); ends.push(state()); p.seen.load(); ends.push(state());
     const had = await p.where(); p.seen.nodes([{addedNodes: [{tagName: 'SCRIPT', type: 'application/json', textContent: body.replace('f3f7', 'f3f6')}]}]); ends.push([await p.where() !== had, p.seen.replay()]);
     p = boot(); p.seen.load(); ends.push(state()); ends.push([beats(), ...state()]);
-    eq('the kept answers and the watch end when the page is loaded and nobody new can ask, and later answers still go out', ends, [[1, false], [0, true], [true, 0], [0, false], [41, 0, true]]);
+    eq('the kept answers end when the page is loaded and nobody new can ask; the page is still watched and later answers go out', ends, [[1, false], [0, false], [true, 0], [0, false], [41, 0, false]]);
 })().catch(e => { fails++; console.log('FAIL GAP-12 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 PANELBOARD-1: a new position on the panel board drops the old selection and its dots ----
 {
