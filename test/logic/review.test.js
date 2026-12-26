@@ -4921,7 +4921,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
         secs['rv-report'].classList.add('hidden'); secs['rv-indicators'].classList.add('hidden'); secs['rv-4pc'].classList.remove('hidden'); observer();
         ok('SHOT-REVIEW-11: a 4-player run lists its own section instead', shown().join() === 'rv-game,rv-analysis,rv-4pc', shown());
     } catch (e) { fails++; console.log('FAIL SHOT-REVIEW-11 threw: ' + (e && e.message || e)); }
-    ok('SHOT-REVIEW-11: the page wires it on open', /M\.Tooltip\.init\([^\n]*\n\s*watchToc\(\);/.test(rsrc));
+    ok('SHOT-REVIEW-11: the page wires it on open', /\n        watchToc\(\);/.test(rsrc));
 }
 // ---- audit 3.1.343 REVIEW1-RARE-2: a fairy game decided on the board grades its deciding move from the PGN result ----
 {

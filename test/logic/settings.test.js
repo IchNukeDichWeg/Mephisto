@@ -1163,25 +1163,6 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
        dist('arrow_color_forced_theirs', 'arrow_color_human_reply') > 60 && dist('arrow_color_pv_walk', 'arrow_color_human_reply') > 60,
        [dist('arrow_color_forced_theirs', 'arrow_color_human_reply'), dist('arrow_color_pv_walk', 'arrow_color_human_reply')]);
 }
-// ---- audit 3.1.331 APPEARANCE-2 / OPTIONSFRAMEWORK-3: a language (re)apply keeps the 250 ms tooltip delay ----
-{
-    const osrc = fs.readFileSync(ROOT + '/src/options/options.js', 'utf8');
-    const ssrc = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8');
-    const delays = [];
-    const c = vm.createContext({
-        MephistoI18n: {lang: 'de', use: async () => {}, apply: () => {}},
-        MephistoConfig: {get: () => '"de"'},
-        document: {documentElement: {}, querySelectorAll: () => [], getElementById: () => null},
-        M: {Tooltip: {init: (els, opts) => delays.push(opts && opts.enterDelay)}},
-    });
-    vm.runInContext(declSrc(osrc, 'applyLanguage') + '\n' + declSrc(osrc, 'syncTabTitle') + '\nthis.applyLanguage = applyLanguage;', c);
-    const page = /decorateTooltips\(\) \{[\s\S]*?M\.Tooltip\.init\([^,]+, \{enterDelay: (\d+)\}\)/.exec(ssrc);
-    (async () => {
-        await c.applyLanguage('de');
-        ok('APPEARANCE-2: re-applying the language (which the Appearance page does while filling its form) rebuilds tooltips at the settings pages\' own delay',
-           page && delays.length === 1 && delays[0] === Number(page[1]) && delays[0] <= 250, [delays, page && page[1]]);
-    })();
-}
 // ---- audit 3.1.331 OPTIONSFRAMEWORK-1: an options-page load superseded by a newer one touches nothing ----
 {
     (async () => {
@@ -1205,7 +1186,6 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
         const wired = [];
         const el = (id) => ({addEventListener: (t) => wired.push(id + ':' + t)});
         const c = vm.createContext({console, Promise, MephistoConfig: {ready: Promise.resolve(), get: () => null}, MephistoI18n: {apply() {}},
-            M: {Tooltip: {init() {}}},
             document: {getElementById: (id) => ['reset_btn', 'export_btn', 'import_btn', 'import_file'].includes(id) ? el(id) : null,
                 querySelectorAll: () => []}});
         c.window = c;
@@ -1713,7 +1693,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     const gj = generalSource();
     ok('SIMP-MOVE: Arrow Opacity lives with the arrow colours on Appearance, bound there and not on General',
        /<section id="arrow_colours"[\s\S]*id="arrow_opacity_range"[\s\S]*<\/section>\s*<section id="language"/.test(ah)
-       && /registerFormElement\('arrow_opacity', 'Arrow Opacity:', 'range', 75\)/.test(aj) && /M\.Range\.init/.test(aj)
+       && /registerFormElement\('arrow_opacity', 'Arrow Opacity:', 'range', 75\)/.test(aj)
        && !/arrow_opacity/.test(gh + gj));
 }
 // ---- SIMP-BUDGET: the settings page's Search Budget is one row, like the panel's ----
@@ -2084,7 +2064,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
 (async () => {
     const visits = [], drops = [{}, {}], order = [];
     const spies = () => ['a', 'b', 'c'].map(k => ({destroy: () => order.push(k)}));
-    const S = optionsShell({world: {M: {ScrollSpy: {init: spies}, Dropdown: {_dropdowns: drops}, Tooltip: {init() {}}}},
+    const S = optionsShell({world: {M: {ScrollSpy: {init: spies}, Dropdown: {_dropdowns: drops}}},
         onInit: (p, [visit]) => { visits.push(visit); visit.addEventListener('abort', () => order.push(`${p} left, on screen ${S.content.innerHTML}`)); return p; }});
     await S.settle();
     drops.push({}, {});
@@ -2627,7 +2607,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     const ctx = {
         console,
         MephistoI18n: { LANGUAGES: [], DEFAULT_LANG: 'en' },
-        M: { FormSelect: { init: (els) => inits.push([...(els.length !== undefined ? els : [els])].map(e => e.id)) }, Range: { init() {} } },
+        M: { FormSelect: { init: (els) => inits.push([...(els.length !== undefined ? els : [els])].map(e => e.id)) } },
         document: {
             getElementById: (id) => sel(id),
             querySelectorAll: (q) => q.split(',').map(s => s.trim()).map(s => s.startsWith('#') ? sel(s.slice(1)) : sel(s)),
@@ -3397,7 +3377,7 @@ const G7 = (() => {
         const doc = Object.assign({getElementById: (id) => els[id] || null, querySelectorAll: () => [], activeElement: null,
             createElement: (t) => el({tagName: t.toUpperCase(), click() { log.push('click ' + this.download); }})}, opts.doc);
         const c = vm.createContext(Object.assign({console, Event, Promise, JSON, alert: (m) => alerts.push(m),
-            document: doc, MephistoI18n: i18n, M: {Tooltip: {init: (els2, o) => log.push('tooltip ' + o.enterDelay)}},
+            document: doc, MephistoI18n: i18n,
             MephistoConfig: {ready: Promise.resolve(), get: (k) => store[k], set: (k, v) => { store[k] = v; sets.push([k, v]); }, remove: (k) => { delete store[k]; removes.push(k); }},
         }, opts.ctx));
         c.window = c;
@@ -3610,7 +3590,6 @@ const G7 = (() => {
     p.page.decorateTooltips();
     ok('G7: decorateTooltips adds one info icon to a tooltipped label that has none, and none to one that has its own',
        legacy.children.length === 0 && plain.children.length === 1 && plain.children[0].className === 'material-icons info-tooltip' && plain.children[0].textContent === 'info');
-    ok('G7: ...and initialises every tooltip at the 250 ms delay', p.log.includes('tooltip 250'), p.log);
 }
 {
     const {ok, el, page} = G7;
@@ -4003,12 +3982,6 @@ const G7 = (() => {
 {
     const {ok} = G7;
     const osrc = fs.readFileSync(ROOT + '/src/options/options.js', 'utf8');
-    const code = declSrc(osrc, 'paintRange');
-    const c = vm.createContext({});
-    vm.runInContext(code + '\nthis.paint = paintRange;', c);
-    const r = (min, max, value) => { const props = {}; c.paint({min, max, value, style: {setProperty: (k, v) => { props[k] = v; }}}); return props['--fill']; };
-    ok('G7: options paintRange sets --fill to the value\'s share of min..max', r('0', '200', '50') === '25%' && r('10', '20', '20') === '100%', [r('0', '200', '50')]);
-    ok('G7: ...an empty min reads 0 and an empty max reads 100', r('', '', '30') === '30%');
     const theme = declSrc(osrc, 'applyTheme');
     const cls = {};
     let dark = true;
@@ -4600,7 +4573,7 @@ const G7 = (() => {
         const cls = new Set(shipped);
         const block = {classList: {toggle: (k, on) => { if (on) cls.add(k); else cls.delete(k); }}};
         const stub = (id) => ({id, value: '', options: [{}], add() {}, addEventListener() {}, dispatchEvent() {}, setAttribute() {}, classList: {toggle() {}}});
-        const ctx = {console, MephistoI18n: {LANGUAGES: [], DEFAULT_LANG: 'en'}, M: {FormSelect: {init() {}}, Range: {init() {}}},
+        const ctx = {console, MephistoI18n: {LANGUAGES: [], DEFAULT_LANG: 'en'}, M: {FormSelect: {init() {}}},
             document: {getElementById: (id) => id === 'arrow_custom_block' ? block : stub(id), querySelectorAll: () => []},
             window: {},
             Base: class { registerFormElement(name) { return {name, missing: false, elem: null, getValue: () => name === 'arrow_palette' ? pal : '', registerChangeListener() {}}; } }};
@@ -4626,7 +4599,7 @@ const G7 = (() => {
     const saves = [];
     const doc = {activeElement: null, getElementById: (id) => els[id] || (els[id] = el(id)), querySelectorAll: () => []};
     const ctx = {console, Event: class { constructor(type) { this.type = type; } },
-        MephistoI18n: {LANGUAGES: [], DEFAULT_LANG: 'en', t: (k, d) => d}, M: {FormSelect: {init() {}}, Range: {init() {}}},
+        MephistoI18n: {LANGUAGES: [], DEFAULT_LANG: 'en', t: (k, d) => d}, M: {FormSelect: {init() {}}},
         document: doc, window: {},
         Base: class { registerFormElement(name) {
             const e = doc.getElementById(name + '_input');
@@ -5708,7 +5681,6 @@ const HK = (() => {
     const c = vm.createContext({
         document: {querySelectorAll: (sel) => sel === '.tooltipped[data-tooltip]' ? body.all().filter(n => n.classList.contains('tooltipped') && n.attrs.tip) : [],
                    createElement: () => new Node(1)},
-        M: {Tooltip: {init: () => {}}},
     });
     vm.runInContext(spsrc + '; SettingsPage.prototype.decorateTooltips.call(null);', c);
     const before = (n) => { const p = n.previousSibling; return p ? (p.nodeType === 3 ? JSON.stringify(p.textContent) : '<' + (p.className || 'span') + '>') : null; };
@@ -5930,7 +5902,7 @@ const HK = (() => {
     let frames = [];
     const flush = () => { const f = frames; frames = []; f.forEach(cb => cb()); };
     const S = optionsShell({
-        world: {innerHeight: 1000, requestAnimationFrame: (cb) => frames.push(cb), M: {ScrollSpy: {init: () => [], _visibleElements: []}, Dropdown: {_dropdowns: []}, Tooltip: {init() {}}}},
+        world: {innerHeight: 1000, requestAnimationFrame: (cb) => frames.push(cb), M: {ScrollSpy: {init: () => [], _visibleElements: []}, Dropdown: {_dropdowns: []}}},
         doc: {scrollingElement: root, querySelectorAll: (s) => s === '.scrollspy' ? secs : [],
             querySelector: (s) => s === 'head' ? {appendChild() {}} : links[/a\[href="#([\w-]+)"\]/.exec(s)?.[1]] || {innerHTML: ''}}});
     await S.settle();   // the page load resets the nav state

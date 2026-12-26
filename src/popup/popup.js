@@ -575,14 +575,12 @@ function settle_engine_variant() {
 function translate_panel() {
     set_panel_lang(); // English panels never reach apply_language, and in-page they would read as the site's language
     // The locale table is normally in memory by now (preload_language); otherwise it loads after the panel
-    // is painted (worker round-trip). Hotkey suffixes are snapshots, so they
-    // are redone; a tip reads its text on hover, so the second init_tooltips only binds rows added since.
+    // is painted (worker round-trip). Hotkey suffixes are snapshots, so they are redone.
     // Also when the table in memory is another language (after Restore Defaults).
     const wantLang = config.language || MephistoI18n.DEFAULT_LANG;
     if (wantLang !== MephistoI18n.DEFAULT_LANG || MephistoI18n.lang !== MephistoI18n.DEFAULT_LANG) {
         load_language(wantLang).then(() => {
             apply_language();
-            init_tooltips(PANEL_ROOT, PANEL_TIP_HOST);
         });
     }
 }
@@ -669,9 +667,8 @@ async function initPanel(root, tabId) {
     wire_panel_buttons();
     wire_pick_blur(PANEL_ROOT);
 
-    // tooltips replace Materialize's (which can't run in a shadow root)
     annotate_hotkey_labels(); // show each toggle's shortcut next to it, e.g. "Autoplay (A)"
-    init_tooltips(PANEL_ROOT, PANEL_TIP_HOST);
+    MephistoControls.wireTooltips(PANEL_ROOT, PANEL_TIP_HOST);
     translate_panel();
 
     // The first push can beat the handler and be dropped with its dedupe key recorded. Now
@@ -1061,89 +1058,6 @@ async function hide_unavailable_natives() {
 }
 // The toolbar popup boots here; in-page, content-script.js calls initPanel(shadowRoot, tabId).
 if (!IS_CONTENT_SCRIPT) document.addEventListener('DOMContentLoaded', () => initPanel());
-
-// lightweight hover tooltip for `.tooltipped[data-tooltip]` elements (Materialize replacement)
-// One tip per host and one listener pair per element: initPanel calls this again after the locale
-// loads, and a second pair drew two stacked tips on every hover in a translated panel. The listeners
-// go through the host record, so a tip made again (the old one left the page) serves every row.
-const tip_of_host = new WeakMap();   // appendTo -> {tip, show, hide}
-const tip_bound = new WeakSet();     // .tooltipped elements already listening
-// Keyboard users get the tips too (WCAG 1.4.13): a control focused by a key shows its row's tip, focus
-// leaving hides it, and Escape hides a tip without moving the pointer or the focus.
-const tip_focus_roots = new WeakSet();   // panel roots already listening for focus
-let tip_showing = null;                  // the host record whose tip is up
-let tip_esc_wired = false;
-// the tip a focused control stands for: its own, else its row's label (a label[for] is a sibling, not a parent)
-function tip_anchor(t) {
-    return t?.closest?.('.tooltipped') || t?.closest?.('.qs-row')?.querySelector('.tooltipped') || null;
-}
-function init_tooltips(queryRoot, appendTo) {
-    let host = tip_of_host.get(appendTo);
-    if (!host) tip_of_host.set(appendTo, host = {});
-    // on the page document in the capture phase: a hovered tip leaves focus on the page, and the in-page
-    // panel's root is new on every open, so this goes on once per frame. Not preventDefault: the page keeps Esc.
-    if (!tip_esc_wired) {
-        tip_esc_wired = true;
-        document.addEventListener('keydown', (e) => { if (e.key === 'Escape') tip_showing?.hide(); }, true);
-    }
-    if (!host.tip?.isConnected) {
-        const tip = document.createElement('div');
-        tip.className = 'mephisto-tip';
-        // wraps and reads left to right: in the toolbar popup the tip sits on <body>, which is nowrap and centred,
-        // and a long tip ran off its box as one line
-        tip.style.cssText = 'position:fixed;z-index:2147483647;max-width:240px;padding:6px 9px;white-space:normal;text-align:left;'
-            + 'background:#323232;color:#fff;font:12px/1.4 Roboto,Arial,sans-serif;border-radius:4px;'
-            + 'pointer-events:none;opacity:0;transition:opacity .12s;display:none;box-shadow:0 2px 8px rgba(0,0,0,.4);'
-        // in the toolbar popup the tip sits in <body>, whose nowrap/centre would make it one clipped line
-        + 'white-space:normal;text-align:left';
-        appendTo.appendChild(tip);
-        let hideTimer = null;
-        host.tip = tip;
-        // reads data-tooltip on every hover, so a language change needs no re-bind
-        host.show = (el) => {
-            const text = el.getAttribute('data-tooltip');
-            if (!text) return;
-            clearTimeout(hideTimer);
-            tip.textContent = text;
-            tip.style.display = 'block';
-        // The toolbar popup zooms the page to 0.7. The rect and innerWidth/Height below are on-screen px,
-        // but a zoomed tip scales its left/top a second time (it landed at 0.7x, over its own label) and
-        // drew its 12px text at 8.4px. Undoing the inherited zoom on the tip makes its px the screen's.
-        // Read after display:block: an element that is not rendered reports a zoom of 1.
-        tip.style.zoom = '';
-        const z = tip.currentCSSZoom || 1;
-        if (z !== 1) tip.style.zoom = String(1 / z);
-            const r = el.getBoundingClientRect();
-            // below by default, nudged left to stay on screen
-            const left = Math.min(Math.max(4, r.left), (window.innerWidth || 1200) - 250);
-            tip.style.left = left + 'px';
-            // flipped above when it would run off the bottom (45 of 91 tips were cut in a 560px window)
-            const h = tip.offsetHeight, vh = window.innerHeight || 800;
-            const below = r.bottom + 6;
-            tip.style.top = ((below + h > vh - 4 && r.top - 6 - h >= 4) ? r.top - 6 - h : Math.max(4, Math.min(below, vh - 4 - h))) + 'px';
-            tip_showing = host;
-            requestAnimationFrame(() => { tip.style.opacity = '1'; });
-        };
-        host.hide = () => { tip.style.opacity = '0'; hideTimer = setTimeout(() => { tip.style.display = 'none'; }, 150); };
-    }
-    // Only focus that a key moved: a mouse click focuses a button or select too, and its tip is the hover's.
-    // pick_by_pointer is kept by wire_pick_blur, which initPanel runs first on the same root.
-    if (!tip_focus_roots.has(queryRoot)) {
-        tip_focus_roots.add(queryRoot);
-        queryRoot.addEventListener('focusin', (e) => {
-            const el = tip_anchor(e.target);
-            if (el && !pick_by_pointer) host.show(el);
-        });
-        // a hovered row keeps its tip; the next focusin, if any, moves it
-        queryRoot.addEventListener('focusout', (e) => { if (!tip_anchor(e.target)?.matches?.(':hover')) host.hide(); });
-    }
-    queryRoot.querySelectorAll('.tooltipped').forEach(el => {
-        if (tip_bound.has(el)) return;
-        tip_bound.add(el);
-        el.addEventListener('mouseenter', () => host.show(el));
-        el.addEventListener('mouseleave', () => host.hide());
-    });
-}
 
 // Step a number input by its own `step`, clamped to its min/max; `change` makes it save like a typed value.
 function step_number_input(input, dir) {
@@ -1618,8 +1532,8 @@ function wire_memory_label() {
 
 function wire_range_fills() {
     for (const r of PANEL_ROOT.querySelectorAll('input[type=range]')) {
-        paint_range(r);
-        r.addEventListener('input', () => paint_range(r));
+        MephistoControls.paintRange(r);
+        r.addEventListener('input', () => MephistoControls.paintRange(r));
     }
 }
 
@@ -1852,14 +1766,6 @@ function send_elo_options() {
     for (const [name, value] of Object.entries(elo_options())) send_engine_uci(`setoption name ${name} value ${value}`);
 }
 
-// The fill up to the thumb (`--fill`) is per value, which CSS can't compute. Setting `.value` in code
-// fires no 'input' event, so every code path that moves a thumb repaints it here too.
-function paint_range(r) {
-    const min = Number(r.min) || 0, max = Number(r.max);
-    const span = (max - min) || 1;
-    r.style.setProperty('--fill', ((Number(r.value) - min) / span * 100) + '%');
-}
-
 // From config.elo; a function because an Elo set on the settings page reaches the open panel live.
 function sync_elo_slider() {
     const eloSlider = PANEL_ROOT.getElementById('qs_elo');
@@ -1878,7 +1784,7 @@ function sync_elo_slider() {
     };
     eloSlider.max = String(stops.length - 1);
     eloSlider.value = String(idxOf(config.elo));
-    paint_range(eloSlider);
+    MephistoControls.paintRange(eloSlider);
     paint_elo_slider();
     // a typed cap need not sit on a stop: the label shows the number in force
     const eloLabel = PANEL_ROOT.getElementById('qs_elo_val');
@@ -8679,7 +8585,7 @@ function apply_engine_strength_key(key, value) {
     }
     if (key === 'maia3_elo') {
         const sl = PANEL_ROOT.getElementById('qs_maia3_elo'), lbl = PANEL_ROOT.getElementById('qs_maia3_val');
-        if (sl) { sl.value = String(config.maia3_elo); paint_range(sl); }
+        if (sl) { sl.value = String(config.maia3_elo); MephistoControls.paintRange(sl); }
         if (lbl) lbl.textContent = config.maia3_elo;
         if (config.engine === 'maia3' || config.engine === 'maia2') {
             abandon_search();
@@ -8725,7 +8631,7 @@ function sync_quick_settings() {
         const el = PANEL_ROOT.getElementById(id);
         if (!el || v == null || String(el.value) === String(v)) continue;
         el.value = v;
-        if (id === 'qs_memory') { paint_range(el); paint_memory_label(); }
+        if (id === 'qs_memory') { MephistoControls.paintRange(el); paint_memory_label(); }
     }
     apply_search_mode_ui();
     mark_autoplay_overridden();

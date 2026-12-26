@@ -191,4 +191,7 @@ function themedPanelCss() {
     return new Function('css', bg.slice(bg.indexOf('css = css.replace(/\\bbody\\.mephisto-/g'), bg.indexOf('css = await inlineCssUrls')) + '; return css;')(css);
 }
 
-module.exports = {fs, vm, ROOT, ok, theme, contrast, themedPanelCss, eq, skip, suiteSource, chessWorld, fakeChrome, CHILD_LIMIT_MS, ...sources};
+// ui/controls.js as a page gets it; only its paintRange works without a document
+const MephistoControls = (() => { const self = {}; vm.runInNewContext(sources.source('src/ui/controls.js'), {self, WeakMap}); return self.MephistoControls; })();
+
+module.exports = {fs, vm, ROOT, ok, MephistoControls, theme, contrast, themedPanelCss, eq, skip, suiteSource, chessWorld, fakeChrome, CHILD_LIMIT_MS, ...sources};

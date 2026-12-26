@@ -29,7 +29,7 @@ export class SettingsPage {
 
         // reading before the cache is ready gave stale values, which the next change wrote back
         await MephistoConfig.ready;
-        // translate first: Materialize snapshots select options and tooltip text at init
+        // translate first: Materialize snapshots select options at init
         await window.mephistoApplyLanguage?.();
         if (visit.aborted) return;
 
@@ -61,10 +61,8 @@ export class SettingsPage {
         this.pullConfigValues();
     }
 
-    // An info icon on every tooltipped label and a 250 ms delay instead of Materialize's second. After
-    // translation, so the icon is never translated away and Materialize snapshots the final text. The
-    // icon is a ligature whose text is the word "info": aria-hidden, or a screen reader says it after
-    // every label.
+    // An info icon on every tooltipped label. After translation, so the icon is never translated away. It is a
+    // ligature whose text is the word "info": aria-hidden, or a screen reader says it after every label.
     // A settings label flows as text, so a wrapped label ends in its icon; whitespace before the icon (a
     // legacy row's, or before a separate .set-tip) would let it wrap alone onto a line of its own, so it
     // goes (the CSS margin is the gap).
@@ -75,7 +73,7 @@ export class SettingsPage {
                 icon = document.createElement('i');
                 icon.className = 'material-icons info-tooltip';
                 icon.setAttribute('aria-hidden', 'true');
-            icon.textContent = 'info';
+                icon.textContent = 'info';
                 el.appendChild(icon);
             }
             if (!el.closest('.set-lbl')) continue;
@@ -85,7 +83,6 @@ export class SettingsPage {
                 t.remove();
             }
         }
-        M.Tooltip.init(document.querySelectorAll('.tooltipped'), {enterDelay: 250});
     }
 
     // EACH CONTROL IS NAMED BY ITS ROW, for screen readers and voice control: the row's text has no tie to it,

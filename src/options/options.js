@@ -14,8 +14,6 @@ async function applyLanguage(lang) {
     MephistoI18n.apply(document);
     document.documentElement.lang = MephistoI18n.lang;
     syncTabTitle();
-    // Materialize copies data-tooltip at creation: rebuild, at decorateTooltips' 250 ms
-    M.Tooltip.init(document.querySelectorAll('.tooltipped'), {enterDelay: 250});
 }
 window.mephistoApplyLanguage = applyLanguage;
 
@@ -127,10 +125,9 @@ document.addEventListener('DOMContentLoaded', function () {
         const pageBody = await require(componentPath, 'html');
         if (signal.aborted) return;
         contentElem.innerHTML = pageBody.innerHTML;
-        // Materialize would keep the page left alive: in its list of dressed selects, in the tooltips on
-        // <body>, and in the scroll listener that only the first ScrollSpy, destroyed last, takes away
+        // Materialize would keep the page left alive: in its list of dressed selects, and in the scroll
+        // listener that only the first ScrollSpy, destroyed last, takes away
         M.Dropdown._dropdowns.length = 0;
-        document.querySelectorAll('.material-tooltip').forEach(t => t.remove());
         activeScrollspies?.reverse().forEach(scrollspy => scrollspy.destroy());
         activeScrollspies = M.ScrollSpy.init(document.querySelectorAll('.scrollspy'), {});
         headElem.scrollIntoView(true);
@@ -189,10 +186,8 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    function paintRange(r) {
-        const min = +r.min || 0, max = +r.max || 100;
-        r.style.setProperty('--fill', ((r.value - min) / (max - min) * 100) + '%');
-    }
+    const {wireTooltips, paintRange} = MephistoControls;
+    wireTooltips(document, document.body);
     function paintRanges() {
         document.querySelectorAll('input[type=range]').forEach(paintRange);
     }

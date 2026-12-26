@@ -10,7 +10,6 @@ class AppearanceSettings extends SettingsPage {
             }
         }
         M.FormSelect.init(document.querySelectorAll('select'), {});
-        M.Range.init(document.querySelectorAll('input[type=range]'), {});
         this.registerFormElement('pieces', 'Pieces:', 'select', 'wikipedia.svg');
         this.registerFormElement('board', 'Board:', 'select', 'brown');
         this.registerFormElement('coordinates', 'Coordinates:', 'checkbox', false);

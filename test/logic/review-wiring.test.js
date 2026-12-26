@@ -17,7 +17,7 @@ const store = {rv_limit_kind: 'time', rv_limit_time: 2500, rv_multipv: 3, rv_eng
 function boot(more = {}) {
     const kept = more.store || store;
     const P = fakePage(html, TOC), win = fakeWindow({mephistoApplyLanguage: async () => {}});
-    const advanced = [], seen = {observed: 0, tooltips: 0, delays: [], storage: []};
+    const advanced = [], seen = {observed: 0, storage: []};
     const stubs = {
         wirePgnDrop: (zone, box) => { P.dropZone = !!zone && !!box; }, refreshLimitWarnings() {},
         SettingsPage: {prototype: {wireAdvanced() { advanced.push(1); }, nameControls() {}}},
@@ -25,7 +25,7 @@ function boot(more = {}) {
         eeTier: () => ({build: 'sf18', label: 'Card', depth: 10}), EE_TIERS: {card: {label: 'Card', depth: 10, build: 'sf18'}, full: {label: 'Full', depth: 20, build: 'sf18'}}, SF16_BUILD: 'sf16'};
     const c = vm.createContext({console, Promise, Math, JSON, String, Number, Object, Array, Set, Map, Error, Symbol, isFinite, parseInt, parseFloat, URL, Blob: function () {},
         setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {}, document: P.doc, window: win, navigator: {hardwareConcurrency: 8, clipboard: sink},
-        M: {Tooltip: {init(els, o) { seen.tooltips++; seen.delays.push(o && o.enterDelay); }}}, MutationObserver: function () { return {observe() { seen.observed++; }}; }, MephistoI18n: {t: (k, d) => d, errMsg: e => String(e), errText: k => k},
+        MutationObserver: function () { return {observe() { seen.observed++; }}; }, MephistoI18n: {t: (k, d) => d, errMsg: e => String(e), errText: k => k},
         MephistoConfig: {ready: Promise.resolve(), get: k => (k in kept ? JSON.stringify(kept[k]) : null), set: (k, v) => { kept[k] = JSON.parse(v); }},
         chrome: {storage: {local: {get: async (k) => { seen.storage.push(k); return {}; }}}, runtime: {sendMessage: async () => ({})}}, __stubs: stubs, __define: d => { c.__page = d.page; }, ...more});
     c.self = c; c.globalThis = c;
@@ -74,11 +74,8 @@ const putPage = (P, next = {all: [], byId: {}}) => { P.all.splice(0, P.all.lengt
     // the calls that wire no listener: the tooltips, the contents list's watcher, the budget box filled
     // from the stored time, and the panel's Review Game asked for
     await new Promise(r => setImmediate(r));
-    eq('REVIEW-WIRE: tooltips, the contents watcher, the budget box and the panel\'s game are set up',
-        [B.seen.tooltips, B.seen.observed > 0, B.P.byId.rv_limit_num.value, B.seen.storage], [1, true, '2.5', ['mephisto_review_pgn']]);
-    // the page rebuilds what applyLanguage built, so its own delay is the one a user waits: it was 1 s here, 250 ms elsewhere
-    const shell = /M\.Tooltip\.init\([^;]*?\{enterDelay: (\d+)\}\)/.exec(fs.readFileSync(ROOT + '/src/options/options.js', 'utf8'));
-    eq('REVIEW-WIRE: its tooltips open as fast as on every other options page', B.seen.delays, [Number(shell && shell[1])]);
+    eq('REVIEW-WIRE: the contents watcher, the budget box and the panel\'s game are set up',
+        [B.seen.observed > 0, B.P.byId.rv_limit_num.value, B.seen.storage], [true, '2.5', ['mephisto_review_pgn']]);
     const natives = vm.runInContext('self.MephistoEngines.ENGINES.filter(e => e.kind === "native" && !e.only).map(e => e.id)', B.c);
     eq('REVIEW-WIRE: the page asks every native engine host whether it is installed', [natives.length > 0, B.asked.slice().sort()], [true, natives.slice().sort()]);
 

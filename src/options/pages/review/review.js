@@ -4197,7 +4197,6 @@ class ReviewPage {
         await window.mephistoApplyLanguage?.();
         // a newer page load took over while this one waited
         if (visit.aborted) return;
-        M.Tooltip.init(document.querySelectorAll('.tooltipped'), {enterDelay: 250});   // as on every options page
         watchToc();
 
         wirePgnInput();

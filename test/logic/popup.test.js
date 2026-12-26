@@ -1,6 +1,6 @@
 // Logic checks: the panel (src/popup).
 // Run alone with: node test/logic/popup.test.js
-const {fs, vm, ROOT, ok, theme, contrast, skip, chessWorld, eq, declSrc, clickWiring, panelFiles, panelSource, source, contentSource, workerSource, reviewSource, analysisSource, generalSource, declsOf, CONTENT_FILES, WORKER_FILES, REVIEW_FILES, ANALYSIS_FILES, GENERAL_FILES, offscreenSource} = require('./harness');
+const {fs, vm, ROOT, ok, MephistoControls, theme, contrast, skip, chessWorld, eq, declSrc, clickWiring, panelFiles, panelSource, source, contentSource, workerSource, reviewSource, analysisSource, generalSource, declsOf, CONTENT_FILES, WORKER_FILES, REVIEW_FILES, ANALYSIS_FILES, GENERAL_FILES, offscreenSource} = require('./harness');
 const {python} = require('../python');
 const {fakeWorld} = require('../fake-world');
 // The humanize guard, time-control and match helpers in popup.js, by name: several vm checks below run them.
@@ -1768,8 +1768,6 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
            JSON.stringify({...a, text: 0}) === JSON.stringify({removed: ['help_mode'], set: ['elo'], alerts: 1, text: 0}) && b.set.length === 0 && b.removed.length === 0 && b.alerts === 1, {a, b});
         ok('...and the refusal is the coded one, naming the setting (MPH-S03)', /^MPH-S03: .*"elo"/.test(b.text), b.text);
     })(); }
-{ const psrc = panelSource(); const csrc = contentSource();
-    ok('panel tooltips flip above the control, or are clamped, instead of running off the bottom', /const below = r\.bottom \+ 6;\s*tip\.style\.top = \(\(below \+ h > vh - 4 && r\.top - 6 - h >= 4\) \? r\.top - 6 - h/.test(psrc)); }
 { const psrc = panelSource(); const csrc = contentSource();
     const a = analysisSource();
     // the checks live in checkStartPos, shared by the FEN box and a PGN's [FEN] start (audit 3.1.331 ANALYSIS-1)
@@ -5140,7 +5138,7 @@ print(json.dumps(r))`;
         const FEN = '8/8/8/4k3/8/8/4P3/4K3 w - - 0 1';
         const st = {PANEL_ROOT: {getElementById: (id) => ids.includes(id) ? el(id) : null, querySelectorAll: () => []},
             config: {help_mode: false, autoplay: false, clock_mode: false, mirror_mode: false, manual_mode: false, engine, maia3_elo: 1500},
-            setup_fen: held ? FEN : null, last_eval: {fen: FEN}, search_active: true, resync_after_config_change: false, NO_ELO_ENGINES: [], RODENT_ENGINES: [], MephistoConfig: {set() {}}, navigator: {hardwareConcurrency: 8},
+            setup_fen: held ? FEN : null, last_eval: {fen: FEN}, search_active: true, resync_after_config_change: false, NO_ELO_ENGINES: [], RODENT_ENGINES: [], MephistoConfig: {set() {}}, MephistoControls: {paintRange() {}}, navigator: {hardwareConcurrency: 8},
             search_same_position() { calls.push('search_same_position'); st.last_eval.fen = ''; }};
         const known = new Set(Object.keys(st));
         const S = new Proxy(st, {has: (t, k) => !(k in globalThis) || known.has(k),
@@ -6054,7 +6052,7 @@ print(json.dumps(r))`;
     const cut = (from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); if (a < 0 || b < 0) throw new Error('POPUP1-3 test: no ' + from); return s.slice(a, b); };
     const label = {textContent: ''}, slider = {value: '0', max: '1', style: {setProperty() {}}};
     const c = vm.createContext({PANEL_ROOT: {getElementById: (id) => id === 'qs_elo_val' ? label : id === 'qs_elo' ? slider : null},
-        config: {}});
+        MephistoControls, config: {}});
     vm.runInContext(cut('const ELO_RANGE = {', 'let turn = ') + cut('function elo_cap() {', 'function abandon_search() {')
         + ';var remote_elo_refused = false, NO_ELO_ENGINES = [];', c);
     const capped = (engine, elo) => vm.runInContext(`config.engine = ${JSON.stringify(engine)}; config.elo = ${elo}; elo_options().UCI_LimitStrength`, c);
@@ -6604,7 +6602,7 @@ print(json.dumps(r))`;
         const root = {getElementById: (id) => byId[id] || null,
                       querySelectorAll: (s) => s === '[data-i18n]' ? [side, follow].filter(n => n.dataset.i18n) : []};
         const c = vm.createContext({navigator: {platform: 'MacIntel'}, PANEL_ROOT: root, PANEL_TIP_HOST: root,
-            sync_elo_slider() {}, annotate_hotkey_labels() {}, update_best_move_suffix() {}, update_best_move() {}, init_tooltips() {}, update_evaluation() {}, last_eval_string: null,
+            sync_elo_slider() {}, annotate_hotkey_labels() {}, update_best_move_suffix() {}, update_best_move() {}, update_evaluation() {}, last_eval_string: null,
             paint_trap_ring() {}, paint_idle_detection() {}, paint_relay_status() {}, show_maia2_oppo_source() {}, rebuild_bot_row() {}, sync_bot_row() {}, set_panel_lang() {}, paint_memory_label() {},   // the status line has its own check (audit 3.1.337 POPUPHTML-1)
             repaint_setup_fen_msg() {}, snap_crop: {x: 1}, snap_following: () => true});
         c.self = c;
@@ -6894,7 +6892,7 @@ print(json.dumps(r))`;
                       querySelectorAll: (s) => s === '[data-i18n-html]' ? [line] : []};
         const c = vm.createContext({PANEL_ROOT: root, PANEL_TIP_HOST: root, last_best_move_line: painted,
             sync_elo_slider() {}, annotate_hotkey_labels() {}, repaint_turn_switch() {}, update_snap_follow_button() {}, repaint_setup_fen_msg() {},
-            paint_trap_ring() {}, paint_idle_detection() {}, paint_relay_status() {}, show_maia2_oppo_source() {}, rebuild_bot_row() {}, sync_bot_row() {}, init_tooltips() {}, set_panel_lang() {}, paint_memory_label() {}, readout_extras: () => '', update_evaluation() {}, last_eval_string: null,
+            paint_trap_ring() {}, paint_idle_detection() {}, paint_relay_status() {}, show_maia2_oppo_source() {}, rebuild_bot_row() {}, sync_bot_row() {}, set_panel_lang() {}, paint_memory_label() {}, readout_extras: () => '', update_evaluation() {}, last_eval_string: null,
             readout_text: (x) => typeof x === 'function' ? x() : x});
         c.self = c;
         vm.runInContext(isrc, c);
@@ -9803,38 +9801,6 @@ const G1 = (() => {
         ok('VIS-PANELBOARD-1: ...no line leaves the WDL alone', calls.join(',') === 'clear,moves,book', calls);
     } catch (e) { fails++; console.log('FAIL VIS-PANELBOARD-1 threw: ' + (e && e.stack || e)); }
 }
-// ---- audit 3.1.343 SHOT-PANEL-21: the second init_tooltips (after the locale loads) does not stack a second tip ----
-{
-    const psrc = panelSource();
-    try {
-        const mkEl = () => ({ls: {}, addEventListener(t, f) { (this.ls[t] = this.ls[t] || []).push(f); }});
-        const rows = [mkEl(), mkEl()];
-        const root = {querySelectorAll: (s) => s === '.tooltipped' ? rows : []};
-        const host = {kids: [], appendChild(n) { this.kids.push(n); n.isConnected = true; return n; }};
-        const doc = {createElement: () => ({style: {}, isConnected: false}), addEventListener() {}};
-        root.addEventListener = () => {};
-        const c = vm.createContext({document: doc, WeakMap, WeakSet});
-        const names = ['tip_of_host', 'tip_bound', 'tip_focus_roots', 'tip_showing', 'tip_esc_wired', 'pick_by_pointer'].filter(n => { try { declSrc(psrc, n); return true; } catch (e) { return false; } });
-        vm.runInContext(names.map(n => declSrc(psrc, n)).join('\n') + '\n' + declSrc(psrc, 'init_tooltips'), c);
-        c.init_tooltips(root, host);
-        c.init_tooltips(root, host);   // initPanel's second call, after load_language
-        ok('SHOT-PANEL-21: a second init on the same panel adds no second tip', host.kids.length === 1, host.kids.length);
-        ok('SHOT-PANEL-21: ...and no second listener pair on a row', rows.every(r => (r.ls.mouseenter || []).length === 1 && (r.ls.mouseleave || []).length === 1),
-           rows.map(r => (r.ls.mouseenter || []).length));
-        rows.push(mkEl());
-        c.init_tooltips(root, host);
-        ok('SHOT-PANEL-21: ...a row added since still gets its tip', (rows[2].ls.mouseenter || []).length === 1 && host.kids.length === 1);
-        host.kids[0].isConnected = false;   // a panel rebuilt over the same host dropped the old tip
-        c.init_tooltips(root, host);
-        ok('SHOT-PANEL-21: ...and a tip that left the page is made again', host.kids.length === 2 && host.kids[1].isConnected === true, host.kids.length);
-        // a hover on a row bound before the remake shows the NEW tip
-        const tipEl = host.kids[1]; tipEl.offsetHeight = 20;
-        Object.assign(c, {window: {innerWidth: 1200, innerHeight: 800}, requestAnimationFrame: (f) => f(), clearTimeout() {}});
-        rows[0].getAttribute = () => 'Autoplay'; rows[0].getBoundingClientRect = () => ({left: 10, top: 10, bottom: 30});
-        rows[0].ls.mouseenter[0]();
-        ok('SHOT-PANEL-21: ...and rows bound before it show their text in the new tip', tipEl.textContent === 'Autoplay' && tipEl.style.display === 'block', tipEl.textContent);
-    } catch (e) { fails++; console.log('FAIL SHOT-PANEL-21 threw: ' + (e && e.stack || e)); }
-}
 // ---- review of VIS-PANELBOARD-1: a flip keeps the last-move class badge that draw_moves will not repaint ----
 {
     const psrc = panelSource();
@@ -9869,55 +9835,6 @@ const G1 = (() => {
         ok('VIS-PANELBOARD-1: ...and draws it once when draw_moves already repainted it',
            calls.join(',') === 'clear,moves,badge' && overlay.kids.join() === 'arrow,badge', {calls, kids: overlay.kids});
     } catch (e) { fails++; console.log('FAIL VIS-PANELBOARD-1 badge threw: ' + (e && e.stack || e)); }
-}
-// ---- audit 3.1.343 VIS-A11Y-10 / POPUP1-VIS-18: a key-moved focus shows the row's tip, and Escape hides a tip ----
-{
-    const psrc = panelSource();
-    try {
-        const mkEl = (o) => Object.assign({ls: {}, addEventListener(t, f) { (this.ls[t] = this.ls[t] || []).push(f); }}, o);
-        const fire = (el, t, e) => (el.ls[t] || []).forEach(f => f(e || {}));
-        let hovered = false;
-        const lab = mkEl({closest: (s) => s === '.tooltipped' ? lab : null, getAttribute: () => 'Threads tip',
-            getBoundingClientRect: () => ({left: 10, top: 10, bottom: 30}), matches: (s) => s === ':hover' && hovered});
-        const row = {querySelector: (s) => s === '.tooltipped' ? lab : null};
-        const cb = {closest: (s) => s === '.qs-row' ? row : null};   // a control beside its label, not inside it
-        const lone = {closest: () => null};                          // the FEN box: no row, no tip
-        const mkRoot = () => mkEl({querySelectorAll: (s) => s === '.tooltipped' ? [lab] : []});
-        const root = mkRoot();
-        const host = {kids: [], appendChild(n) { this.kids.push(n); n.isConnected = true; return n; }};
-        const doc = mkEl({createElement: () => ({style: {}, isConnected: false, offsetHeight: 20})});
-        const c = vm.createContext({document: doc, WeakMap, WeakSet, window: {innerWidth: 1200, innerHeight: 800},
-            requestAnimationFrame: (f) => f(), setTimeout: (f) => { f(); return 1; }, clearTimeout() {}});
-        const names = ['tip_of_host', 'tip_bound', 'tip_focus_roots', 'tip_showing', 'tip_esc_wired', 'pick_by_pointer', 'tip_anchor', 'init_tooltips'];
-        vm.runInContext(names.map(n => declSrc(psrc, n)).join('\n'), c);
-        c.init_tooltips(root, host);
-        const tip = host.kids[0];
-        const shown = () => tip.style.display === 'block' && tip.style.opacity === '1';
-        fire(root, 'focusin', {target: cb});
-        ok('VIS-A11Y-10: Tab onto a control shows its row label\'s tip', shown() && tip.textContent === 'Threads tip', [tip.style.display, tip.textContent]);
-        fire(root, 'focusout', {target: cb});
-        ok('VIS-A11Y-10: ...and focus leaving hides it', tip.style.display === 'none' && tip.style.opacity === '0', tip.style.display);
-        vm.runInContext('pick_by_pointer = true', c);
-        fire(root, 'focusin', {target: cb});
-        ok('VIS-A11Y-10: a mouse click that focuses the control shows no tip', !shown(), tip.style.display);
-        vm.runInContext('pick_by_pointer = false', c);
-        fire(root, 'focusin', {target: lone});
-        ok('VIS-A11Y-10: a control outside any tipped row shows nothing', !shown(), tip.style.display);
-        hovered = true; fire(lab, 'mouseenter');
-        fire(root, 'focusout', {target: cb});
-        ok('VIS-A11Y-10: focus leaving a hovered row keeps the hover\'s tip', shown(), tip.style.display);
-        fire(doc, 'keydown', {key: 'a'});
-        ok('VIS-A11Y-10: another key leaves the tip up', shown());
-        fire(doc, 'keydown', {key: 'Escape'});
-        ok('VIS-A11Y-10: Escape on the page hides a hovered tip', tip.style.display === 'none', tip.style.display);
-        const root2 = mkRoot();
-        c.init_tooltips(root2, host);
-        c.init_tooltips(root2, host);
-        ok('VIS-A11Y-10: one Escape listener for every panel open', (doc.ls.keydown || []).length === 1, (doc.ls.keydown || []).length);
-        ok('VIS-A11Y-10: ...and one focus pair per root', (root2.ls.focusin || []).length === 1 && (root2.ls.focusout || []).length === 1);
-        ok('VIS-A11Y-10: the Escape listener runs in the capture phase on the document',
-           /document\.addEventListener\('keydown',[^\n]*Escape[^\n]*,\s*true\)/.test(declSrc(psrc, 'init_tooltips')));
-    } catch (e) { fails++; console.log('FAIL VIS-A11Y-10 threw: ' + (e && e.stack || e)); }
 }
 // ---- audit 3.1.343 POPUP2-VIS-11: the FEN row keeps its layout when Follow / Stop is pressed, in any language ----
 {
@@ -10226,9 +10143,9 @@ const G1 = (() => {
             style: {setProperty: (k, v) => { props[k] = v; }}, props}; };
         const els = {qs_elo: range('qs_elo', 0, 1, 0), qs_maia3_elo: range('qs_maia3_elo', 600, 2600, 1500), qs_maia3_val: {textContent: ''}};
         const c = vm.createContext({PANEL_ROOT: {getElementById: (i) => els[i] || null}, FULL_STRENGTH_ELO: 3200,
-            elo_stops: () => [0, 1320, 1500, 2000, 2500, 3190, 3200], elo_range: () => [1320, 3190], elo_cap: () => c.config.elo || null, paint_elo_slider: () => {}, String, Number, Math, Infinity,
+            elo_stops: () => [0, 1320, 1500, 2000, 2500, 3190, 3200], elo_range: () => [1320, 3190], elo_cap: () => c.config.elo || null, paint_elo_slider: () => {}, MephistoControls, String, Number, Math, Infinity,
             config: {engine: 'stockfish', elo: 2000, maia3_elo: 2100}, remote_elo_refused: false});
-        vm.runInContext(['paint_range', 'sync_elo_slider'].map(n => declSrc(pj, n)).join('\n'), c);
+        vm.runInContext(declSrc(pj, 'sync_elo_slider'), c);
         c.sync_elo_slider();
         ok('POPUP1-VIS-3: an Elo set on the settings page moves the fill with the thumb (stop 3 of 6 = 50%)',
             els.qs_elo.value === '3' && els.qs_elo.props['--fill'] === '50%', [els.qs_elo.value, els.qs_elo.props]);
@@ -12843,45 +12760,6 @@ const G1 = (() => {
     ok('POPUP5-RARE-4: two quick taps with White to move end back on White', w2.override === 'w' && w2.shown === 'bw', w2);
     ok('POPUP5-RARE-4: ...with Black to move they end back on Black', b2.override === 'b' && b2.shown === 'wb', b2);
     ok('POPUP5-RARE-4: ...and a third tap flips again', w3.override === 'b' && w3.shown === 'bwb', w3);
-}
-
-{
-    // SHOT-PANEL-10: the toolbar popup zooms <html> to 0.7. The tooltip took its left/top from on-screen rects
-    // but, sitting inside the zoom, scaled them by 0.7 again: hovering Autoplay put the tip over the label
-    // itself, and its 12px text drew at 8.4px. The tip now undoes the inherited zoom so its px are screen px.
-    try {
-        const PAGE_ZOOM = 0.7;
-        let tip = null;
-        const listeners = {};
-        const label = {getAttribute: () => 'Show a vertical evaluation bar', getBoundingClientRect: () => ({left: 292, top: 165, bottom: 183}),
-                       addEventListener: (ev, fn) => { listeners[ev] = fn; }};
-        const c = vm.createContext({
-            window: {innerWidth: 400, innerHeight: 460}, requestAnimationFrame: () => {}, setTimeout, clearTimeout,
-            document: {addEventListener() {}, createElement: () => {
-                tip = {style: {}, get offsetHeight() { return 60; },
-                       // Chrome: the effective zoom, own zoom included; 1 while the element is not rendered
-                       get currentCSSZoom() { return this.style.display === 'none' ? 1 : PAGE_ZOOM * (this.style.zoom ? Number(this.style.zoom) : 1); }};
-                return tip;
-            }},
-        });
-        vm.runInContext(src.slice(src.indexOf('const tip_of_host'), src.indexOf('function init_tooltips(')) + declSrc(src, 'init_tooltips'), c);   // + its host records (POPUP1)
-        c.init_tooltips({querySelectorAll: () => [label], addEventListener() {}}, {appendChild() {}});
-        listeners.mouseenter();
-        ok('SHOT-PANEL-10: in the 0.7-zoomed toolbar popup the tip renders at zoom 1 (its 12px text is 12px on screen)',
-           Math.abs(tip.currentCSSZoom - 1) < 1e-9, [tip.style.zoom, tip.currentCSSZoom]);
-        ok('...with left/top kept in on-screen px: 6px below the label, nudged left to fit the 400px window',
-           tip.style.left === '150px' && tip.style.top === '189px', [tip.style.left, tip.style.top]);
-        ok('...and it wraps: <body> there is nowrap and centred', /white-space:normal/.test(tip.style.cssText) && /text-align:left/.test(tip.style.cssText), tip.style.cssText);
-        {
-            // the in-page panel has no zoom: the tip keeps none of its own
-            const c2 = vm.createContext({window: {innerWidth: 400, innerHeight: 460}, requestAnimationFrame: () => {}, setTimeout, clearTimeout,
-                document: {addEventListener() {}, createElement: () => (tip = {style: {}, offsetHeight: 60, currentCSSZoom: 1})}});
-            vm.runInContext(src.slice(src.indexOf('const tip_of_host'), src.indexOf('function init_tooltips(')) + declSrc(src, 'init_tooltips'), c2);
-            c2.init_tooltips({querySelectorAll: () => [label], addEventListener() {}}, {appendChild() {}});
-            listeners.mouseenter();
-            ok('...the unzoomed in-page panel sets no zoom on the tip', !tip.style.zoom, tip.style.zoom);
-        }
-    } catch (e) { fails++; console.log('FAIL SHOT-PANEL-10 threw: ' + (e && e.stack || e)); }
 }
 
 {

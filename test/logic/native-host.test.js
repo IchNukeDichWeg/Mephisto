@@ -1,6 +1,6 @@
 // Logic checks: the native hosts and Python helpers.
 // Run alone with: node test/logic/native-host.test.js
-const {fs, vm, ROOT, ok, skip, declSrc, panelSource, workerSource} = require('./harness');
+const {fs, vm, ROOT, ok, MephistoControls, skip, declSrc, panelSource, workerSource} = require('./harness');
 const {lacks, python} = require('../python');
 const UCI_HOST = ROOT + '/native-host/uci-native-host.py', TETRARCH_HOST = ROOT + '/native-host/tetrarch-host.py', REMOTE = ROOT + '/src/scripts/remote-engine.py',
     HOST_COMMON = ROOT + '/native-host/host_common.py', UCI_ENGINE = ROOT + '/native-host/uci_engine.py';
@@ -681,8 +681,8 @@ print(json.dumps(out))`;
     const s = panelSource();
     const label = {textContent: ''}, slider = {value: '0', max: '1', style: {setProperty() {}}};
     const c = vm.createContext({i18n: (k, d) => d, PANEL_ROOT: {getElementById: (id) => id === 'qs_elo_val' ? label : id === 'qs_elo' ? slider : null},
-        config: {engine: 'remote', elo: 1500}, remote_elo_refused: false});
-    vm.runInContext(['ELO_RANGE', 'FULL_STRENGTH_ELO', 'elo_range', 'elo_stops', 'elo_cap', 'paint_range', 'sync_elo_slider', 'note_remote_elo', 'paint_elo_slider']
+        MephistoControls, config: {engine: 'remote', elo: 1500}, remote_elo_refused: false});
+    vm.runInContext(['ELO_RANGE', 'FULL_STRENGTH_ELO', 'elo_range', 'elo_stops', 'elo_cap', 'sync_elo_slider', 'note_remote_elo', 'paint_elo_slider']
         .map(n => declSrc(s, n)).join('\n') + ';var remote_elo_refused = false;', c);
     const note = c.note_remote_elo || (() => {});
     note({refused_options: ['UCI_LimitStrength', 'UCI_Elo']});

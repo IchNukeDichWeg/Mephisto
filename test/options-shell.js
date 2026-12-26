@@ -7,7 +7,7 @@
 //   wrap      (load) => load: gets between options.js and the loader
 // `calls` lists every page built, `onInit(page, args)` says what is listed.
 const vm = require('vm');
-const {fs, ROOT} = require('./logic/harness');
+const {fs, ROOT, MephistoControls} = require('./logic/harness');
 
 const TITLES = {'settings/general': 'General Settings', 'settings/appearance': 'Appearance', analysis: 'Analysis', review: 'Game Review', about: 'About'};
 
@@ -33,7 +33,7 @@ function optionsShell({hash = '#settings/general', hold = [], world = {}, doc = 
     const given = {...c};
     Object.assign(c, {console, setTimeout, clearTimeout, Promise, JSON, Array, requestAnimationFrame: () => 0, location: loc,
         history: {replaceState: (s, t, u) => { url = u; }},
-        M: {ScrollSpy: {init: () => []}, Dropdown: {_dropdowns: []}, Tooltip: {init() {}}},
+        M: {ScrollSpy: {init: () => []}, Dropdown: {_dropdowns: []}}, MephistoControls: {...MephistoControls, wireTooltips() {}},
         MephistoConfig: {get: () => null, ready: Promise.resolve(), themeIsDark: () => false},
         chrome: {storage: {onChanged: {addListener() {}}}},
         MephistoI18n: {use: async () => {}, apply() {}, lang: 'en', t: (k, en) => en, errText: k => k},

@@ -178,7 +178,6 @@ function show_storage_use() {
 function bind_range_readouts(ranges) {
     for (const range of ranges) {
         range.registerChangeListener(() => {
-            // `.set-val`, not `.value`: M.Range injects its own <span class="value"> in the thumb
             const out = range.elem.closest?.('.set-row')?.querySelector('.set-val');
             if (out) out.innerText = range.getValue();
         });
@@ -467,7 +466,6 @@ class GeneralSettings extends SettingsPage {
     init() {
         fill_bot_games();   // before Materialize snapshots the options
         hide_hidden_options(M.FormSelect.init(document.querySelectorAll('select'), {}));
-        M.Range.init(document.querySelectorAll('input[type=range]'), {});
         const engine_select = this.registerFormElement('engine', 'Engine:', 'select', 'stockfish-19-nnue');
         this.registerFormElement('fourpc_mode', 'Four-player Mode:', 'select', 'auto');
         this.registerFormElement('elo', 'Elo:', 'input', 0);
