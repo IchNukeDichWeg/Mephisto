@@ -747,6 +747,7 @@ const AN_EXPORT_RESET = `
   body { padding: 28px 22px 40px; }
   header, main, footer { padding-left: 0 !important; }
   main > .container { width: 100%; max-width: 1100px; margin: 0 auto; }
+  .an-boardrow { --an-board-cap: max-content; }
   .an-board-wrap { width: max-content; aspect-ratio: auto; }
   .an-board { width: auto; height: auto; }
   .an-export-grid { display: grid; grid-template-columns: max-content 1fr; gap: 28px; align-items: start; }

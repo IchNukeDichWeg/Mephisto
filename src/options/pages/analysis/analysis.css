@@ -78,12 +78,16 @@ html.dark .an-status.an-err { color: #f07a7a; }
    pieces in hand line up with the a-file. */
 .an-boardrow, .an-pocket { --an-bar-w: 38px; }
 .an-boardrow {
+    /* The board stops where the page would have to scroll: header, buttons, status line and gaps take 194px.
+       Uncapped it was 1084px square in a 1920x1000 window, two ranks always off screen. */
+    --an-board-cap: calc(100vh - 194px);
     display: grid;
-    grid-template-columns: var(--an-bar-w) minmax(360px, 1fr) minmax(196px, 260px);
+    grid-template-columns: var(--an-bar-w) minmax(360px, var(--an-board-cap)) minmax(196px, 260px);
     grid-template-rows: auto auto;
     gap: 12px;
     align-items: stretch;
 }
+.an-pocket:not(.hidden) + .an-boardrow { --an-board-cap: calc(100vh - 254px); }   /* the two rows of pieces in hand */
 .an-bar-eval   { grid-column: 1; grid-row: 1; }
 .an-board-wrap { grid-column: 2; grid-row: 1; }
 /* The move list is absolutely positioned in an empty cell so it is EXACTLY the board's height; as a

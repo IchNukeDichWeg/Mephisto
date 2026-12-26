@@ -2700,8 +2700,7 @@ globalThis.largeBoardTable = () => {
     const base = css.match(/\.an-boardrow \{[^}]*grid-template-columns:\s*([^;]+);[^}]*gap:\s*(\d+)px/);
     const barW = +(css.match(/--an-bar-w:\s*(\d+)px/) || [, NaN])[1];
     // the three tracks' minimums plus two gaps: the narrowest the three-column row can be
-    const mins = base ? base[1].replace('var(--an-bar-w)', barW + 'px').split(/\s+(?![^(]*\))/)
-        .map(t => +((t.match(/^minmax\((\d+)px/) || t.match(/^(\d+)px$/) || [, NaN])[1])) : [];
+    const mins = base ? base[1].replace('var(--an-bar-w)', barW + 'px').replace(/minmax\((\d+px),[^)]*\)+/g, '$1').split(' ').map(parseFloat) : [];
     const need = mins.reduce((a, b) => a + b, 0) + 2 * (base ? +base[2] : NaN);
     const cq = css.match(/@container an-left \(width < (\d+)px\) \{([\s\S]*?)\n\}/);
     ok('SHOT-ANALYSIS-1: the board column is a named inline-size container, and the board row sits in it',
@@ -2709,6 +2708,9 @@ globalThis.largeBoardTable = () => {
        && /class="an-left">[\s\S]*class="an-boardrow"/.test(html), mins);
     ok('...the narrow layout starts exactly where three tracks no longer fit (618px)',
        !!cq && need === 618 && +cq[1] === need, { need, at: cq && +cq[1] });
+    ok('...the board stops at the window\'s height, less the rows around it, and the export lifts that to the board it carries',
+       /minmax\(360px, var\(--an-board-cap\)\)/.test(base?.[1]) && +/--an-board-cap: calc\(100vh - (\d+)px\)/.exec(css)?.[1] >= 150
+       && /\.an-boardrow \{ --an-board-cap: max-content; \}/.test(declSrc(analysisSource(), 'AN_EXPORT_RESET')), base?.[1]);
     ok('...and it is the full narrow layout: two tracks, the move list and the nav row below the board',
        !!cq && /\.an-boardrow \{ grid-template-columns: var\(--an-bar-w\) 1fr; \}/.test(cq[2])
        && /\.an-movescell \{[^}]*grid-row: 3;[^}]*position: static;/.test(cq[2])
