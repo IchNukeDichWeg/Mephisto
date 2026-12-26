@@ -259,6 +259,7 @@ let one_pass_owed = 0;
 let search_active = false; // a go awaits its bestmove (is_calculating flips on the first info line)
 let last_pos = {startFen: null, moves: ''}; // the position's own start + UCI move list, for Copy PGN
 let premove_tracker = {fen: '', lines: {}}; // per-multipv reply stability while the opponent thinks
+let search_hash_set = null;    // last Hash value pushed to the WASM engine
 let search_threads_set = null; // last Threads value pushed to the engine; opponent-turn search is capped unless Pondering
 let search_multipv_set = null; // last MultiPV pushed to the WASM engine, so an unchanged width is not re-sent
 let search_maia2_elos_set = null; // last 'self/oppo' Elo pair pushed to Maia-2 (see maia2_turn_elos); null = re-send
@@ -1366,8 +1367,8 @@ function wire_search_limit() {
     }
 }
 
-// Live settings (a rebuild would discard a captured position). Threads/Hash are queued for the next
-// `go` (flush_engine_options); line count applies at once.
+// Live settings (a rebuild would discard a captured position): the search that starts again sends the engine
+// what has changed (start_wasm_search).
 function wire_engine_options() {
     for (const [id, key, parse] of [
         ['qs_threads', 'threads', v => parseInt(v) || MephistoConfig.defaultThreads()],
@@ -1401,9 +1402,7 @@ function apply_engine_size() {
             request_remote_configure({Threads: config.threads, Hash: config.memory}).catch(() => {});
             return;
         }
-        queue_engine_option('Threads', config.threads);
-        queue_engine_option('Hash', config.memory);   // flush_engine_options clamps for WASM
-        // queued options go out at the next `go`, and `go infinite` has none: restart on the same position
+        // they go out before the next `go` (start_wasm_search), and `go infinite` has none: restart on the same position
         abandon_search();
         search_same_position();
     }, ENGINE_SIZE_MS);
@@ -1761,8 +1760,6 @@ async function initialize_engine(reuseWarm = false) {
     const mine = ++engine_start;
     pending_stops = 0; // a crashed/replaced engine never flushes what it owed; don't eat the new engine's first result
     one_pass_owed = 0;
-    // options queued for the previous engine are not this one's (a native-time Hash could reach a WASM heap)
-    pending_engine_options = {};
     search_active = false;
     // Unchanged fingerprint: a reopen skips setup entirely (no net reload, no Hash realloc, no `ucinewgame`
     // that would clear a multi-GB hash), so the first fen is searched at once on a warm hash.
@@ -1797,10 +1794,12 @@ async function initialize_engine(reuseWarm = false) {
         // (measured: zero readyok all session). The flushed bestmove is charged by abandon_search.
         const search_was_live = search_active;
         abandon_search();
-        // the WASM heap is capped: clamp Hash to 512 MB (native engines get the full value)
-        send_engine_uci(`setoption name Hash value ${Math.min(config.memory, 512)}`);
+        // Threads first: the engine clears its whole hash again at every change of either, and at the start
+        // that hash is only its own 16 MB
         send_engine_uci(`setoption name Threads value ${config.threads}`);
         search_threads_set = config.threads; // baseline; on_new_pos re-pushes only when the per-turn target differs
+        search_hash_set = wasm_hash_mb();
+        send_engine_uci(`setoption name Hash value ${search_hash_set}`);
         remote_multipv_set = null;           // WASM path: no host to have configured
         send_engine_uci(`setoption name MultiPV value ${effective_multipv()}`);
         search_multipv_set = effective_multipv();   // baseline for the same reason as Threads
@@ -1855,27 +1854,9 @@ function send_engine_uci(message) {
     }
 }
 
-// Engine options that can only be set between searches (UCI forbids setoption mid-search; Threads/Hash
-// rebuild state): flushed right before the next `go`.
-let pending_engine_options = {};
-
-function queue_engine_option(name, value) {
-    pending_engine_options[name] = value;
-}
-
-// called from start_wasm_search after abandon_search() and before the `go`
-function flush_engine_options() {
-    const opts = pending_engine_options;
-    pending_engine_options = {};
-    for (const name in opts) {
-        if (is_remote()) continue; // the native path sends these through request_remote_configure
-        // clamp here, against the engine that receives it (a WASM heap can't take the 4 GB the slider allows)
-        const value = (name === 'Hash') ? Math.min(opts[name], 512) : opts[name];
-        send_engine_uci(`setoption name ${name} value ${value}`);
-        if (name === 'Threads') search_threads_set = value; // keep the per-turn tracker honest
-        if (name === 'MultiPV') search_multipv_set = value;
-    }
-    return opts;
+// The WASM heap is capped: 512 MB of hash at most (native engines get the full value).
+function wasm_hash_mb() {
+    return Math.min(config.memory, 512);
 }
 
 // The Elo actually sent: the stored cap clamped into the engine's range (Settings accepts 100..3190 for all).
@@ -2008,7 +1989,7 @@ function decide_move(best, threat) {
 // its stored options, so there the search waits for the configure.
 function search_again_at_new_width() {
     abandon_search();
-    if (!is_remote()) { queue_engine_option('MultiPV', effective_multipv()); search_same_position(); return; }
+    if (!is_remote()) { search_same_position(); return; }
     const fen = last_eval.fen;
     const again = () => { if (PANEL_BOOTED && last_eval.fen === fen) search_same_position(); };
     remote_multipv_set = effective_multipv();
@@ -5394,8 +5375,7 @@ function start_wasm_search(search) {
     const {fen, startFen, moves, our_turn, want_multipv} = search;
     // discards the superseded search's flushed bestmove, which could be the opponent's
     abandon_search();
-    // pending Threads/Hash go in the stop/go gap, BEFORE the per-turn cap so the cap has the last word
-    flush_engine_options();
+    // Options go here, in the stop/go gap (UCI forbids setoption mid-search), and only when they changed.
     // the opponent's turn is background work: capped unless Pondering (Maia has no Threads)
     if (!is_one_pass()) {
         // only the in-game wait on the opponent is capped. 2, not 1: Premove certifies from this
@@ -5407,6 +5387,10 @@ function start_wasm_search(search) {
             send_engine_uci(`setoption name Threads value ${want_threads}`);
             search_threads_set = want_threads;
         }
+    }
+    if (wasm_hash_mb() !== search_hash_set) {
+        search_hash_set = wasm_hash_mb();
+        send_engine_uci(`setoption name Hash value ${search_hash_set}`);
     }
     // Re-assert the line count: humanize_rates() is read per pick, so a Mistakes/Blunders slider must
     // widen the list NOW; Pondering widens it to their candidate replies. Only when it changed: in the

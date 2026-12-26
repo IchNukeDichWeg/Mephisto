@@ -3988,7 +3988,6 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
         function effective_multipv() { return 5; }
         function abandon_search() { log.push('abandon'); }
         function search_same_position() { log.push('search'); }
-        function queue_engine_option(n, v) { log.push('queue ' + n + ' ' + v); }
         function request_remote_configure(o) { log.push('configure ' + JSON.stringify(o)); return new Promise(r => { release = r; }); }
         ${fn}`, c);
     const run = (engine) => { c.log.length = 0; vm.runInContext(`config.engine = '${engine}'; last_eval.fen = 'P'; search_again_at_new_width()`, c); return c.log.slice(); };
@@ -4005,7 +4004,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
         vm.runInContext(`last_eval.fen = 'Q'; release({})`, c); await new Promise(r => setTimeout(r, 0));
         ok('...but not if the position moved on meanwhile (that position is already searched at the new width)', !c.log.includes('search'), c.log);
         try { l = run('sf19').join(','); } catch (e) { l = 'threw ' + e.message; }
-        ok('...a WASM engine queues MultiPV and searches again, as the stepper always did', l === 'abandon,queue MultiPV 5,search', l);
+        ok('...a WASM engine is searched again, which sends it the new width', l === 'abandon,search', l);
         const ls = (declsOf(psrc, WATCH_FNS) + '\n');
         ok('OPT-2: a Settings-page Multi Lines, Humanize or Playstyle change calls it in the open panel',
            /if \(key === 'multiple_lines' \|\| key === 'humanize' \|\| key === 'playstyle'\) search_again_at_new_width\(\);/.test(ls), null);
@@ -4746,14 +4745,14 @@ print(json.dumps(r))`;
         const refetch = sl('    if (!setup_fen) last_eval.fen = \'\';', '    push_config();  // resets');
         vm.runInContext(`var config = {engine: 'stockfish-18-nnue', variant: 'chess', memory: 64, threads: 1, elo: 0, premove: false, maia_level: '1500', skill_level: 40, rodent_personality: '---', maia3_elo: 1500, maia2_self_elo: 1500, maia2_oppo_elo: 1500};
             var engine, engine_ready = false, last_init_engine = null, last_init_variant = null, last_init_maia = null, last_init_fp = null;
-            var pending_stops = 0, one_pass_owed = 0, pending_engine_options = {}, search_active = false, stop_charged_at = 0, remote_gen = 0, native_inflight = null;
+            var pending_stops = 0, one_pass_owed = 0, search_active = false, stop_charged_at = 0, remote_gen = 0, native_inflight = null;
             var search_threads_set = null, search_multipv_set = null, remote_multipv_set = null, engine_loading_since = 0, last_go = '', engine_net_seen = '';
             var last_eval = {fen: ''}, last_pos = {startFen: null, moves: ''}, setup_fen = null, analysed_push_key = null;
             var offscreen_engine = {uci: (l) => uci.push(l)}; var ENGINE_CLIENT = 'toolbar', IS_CONTENT_SCRIPT = true;
             var NO_ELO_ENGINES = [], ELO_RANGE = {}, SKILL_ENGINES = [], RODENT_ENGINES = [];
-            var is_remote = () => false, effective_multipv = () => 1, engine_elo = () => 0, update_engine_id = () => {}, on_engine_error = (e) => { throw new Error(e); };`
+            var is_remote = () => false, effective_multipv = () => 1, engine_elo = () => 0, wasm_hash_mb = () => 64, search_hash_set = null, update_engine_id = () => {}, on_engine_error = (e) => { throw new Error(e); };`
             + sl('const WASM_ENGINES =', 'const offscreen_engine =') + sl('let engine_start = 0;', 'function send_engine_uci(')
-            + sl('function send_engine_uci(', 'let pending_engine_options') + sl('function abandon_search()', 'function remote_result_gate(') + `
+            + sl('function send_engine_uci(', '// The WASM heap is capped') + sl('function abandon_search()', 'function remote_result_gate(') + `
             // on_new_pos reduced to its held branch and its last_eval assignment
             function on_new_pos(fen) {
                 calls.push(fen);
@@ -5799,7 +5798,7 @@ print(json.dumps(r))`;
     const sent = [];
     const c = vm.createContext({config: {engine: 'maia2', maia2_self_elo: 1500, maia2_oppo_elo: 1900},
         search_multipv_set: 1, search_maia2_elos_set: null, one_pass_owed: 0, search_active: false,
-        flush_engine_options() {}, is_one_pass: () => true, send_wasm_go() {},
+        wasm_hash_mb: () => 64, search_hash_set: 64, is_one_pass: () => true, send_wasm_go() {},
         send_engine_uci: (l) => sent.push(l), MephistoConfig: {set() {}}, PANEL_ROOT: null,
         push_config() {}, abandon_search() {}, last_eval: {fen: 'x'}, maia2_oppo_from_page: false, show_maia2_oppo_source() {}});
     vm.runInContext(fnSrc('function maia2_turn_elos(our_turn) {') + fnSrc('function set_maia2_oppo(v, store = true) {')
@@ -8238,27 +8237,15 @@ const G1 = (() => {
     ok('G1: panel_line_reset empties and hides the strip', el.hidden === true && el.textContent === '' && run(c, `panel_line.length + ',' + panel_line_idx`) === '0,-1');
 }
 
-// ---- G1: engine plumbing: remote_result_gate, search_state, flush_engine_options ----
+// ---- G1: engine plumbing: remote_result_gate, search_state ----
 {
     const {ok, make, run} = G1;
-    const sent = [];
-    const c = make(['=remote_gen', 'remote_result_gate', 'search_state', '=pending_engine_options', 'queue_engine_option', 'flush_engine_options'],
-        `var search_active = false, pending_stops = 0, last_info_at = 0, last_go = ''; var remote = false; var is_remote = () => remote;
-         var send_engine_uci = (m) => sent.push(m); var search_threads_set = null, search_multipv_set = null;`, {sent});
+    const c = make(['=remote_gen', 'remote_result_gate', 'search_state'],
+        `var search_active = false, pending_stops = 0, last_info_at = 0, last_go = '';`);
     ok('G1: remote_result_gate runs a callback only while its generation is current',
         run(c, `const out = []; const g1 = remote_result_gate(); g1(v => out.push('a' + v))(1); const g2 = remote_result_gate(); g1(v => out.push('b' + v))(2); g2(v => out.push('c' + v))(3); out.join()`) === 'a1,c3');
     ok('G1: search_state with nothing heard', run(c, `search_state()`) === 'idle owed=0 last-frame=NEVER go=none');
     ok('G1: search_state while a search runs', run(c, `search_active = true; pending_stops = 2; last_go = 'go infinite'; last_info_at = Date.now(); search_state()`).startsWith('active owed=2 last-frame=') && run(c, `search_state()`).endsWith('ms ago go=go infinite'));
-    run(c, `queue_engine_option('Hash', 4096); queue_engine_option('Threads', 6); queue_engine_option('MultiPV', 3); queue_engine_option('Threads', 4);`);
-    const flushed = run(c, `flush_engine_options()`);
-    ok('G1: flush_engine_options sends the last queued value of each, Hash clamped to 512 for WASM',
-        sent.join('|') === 'setoption name Hash value 512|setoption name Threads value 4|setoption name MultiPV value 3' && flushed.Hash === 4096, sent);
-    ok('G1: flush_engine_options records Threads and MultiPV and empties the queue',
-        run(c, `[search_threads_set, search_multipv_set, Object.keys(pending_engine_options).length].join()`) === '4,3,0');
-    sent.length = 0;
-    run(c, `remote = true; queue_engine_option('Threads', 2); flush_engine_options();`);
-    ok('G1: flush_engine_options sends nothing on a native/remote engine, and still drains the queue',
-        sent.length === 0 && run(c, `Object.keys(pending_engine_options).length`) === 0);
 }
 
 // ---- G1: move_confidence_label reads the gap between line 1 and line 2 ----
@@ -10431,7 +10418,7 @@ const G1 = (() => {
             PANEL_ROOT: {getElementById: (id) => id === 'qs_engine_id' ? row : id === 'qs_engine' ? sel : null}});
         vm.runInContext(`var config = {engine: 'remote', variant: 'chess', memory: 64, threads: 1, elo: 0, premove: false, maia_level: '1500', rodent_personality: '---'};
             var engine, engine_ready = false, last_init_engine = null, last_init_variant = null, last_init_maia = null, last_init_fp = null;
-            var engine_start = 0, one_pass_owed = 0, pending_engine_options = {}, search_active = false, remote_multipv_set = null, engine_net_seen = '';
+            var engine_start = 0, one_pass_owed = 0, search_active = false, remote_multipv_set = null, engine_net_seen = '';
             var WASM_ENGINES = [], offscreen_engine = {};
             var is_remote = () => true, effective_multipv = () => 1, remote_engine_options = () => ({}),
                 request_remote_configure = () => Promise.resolve({}), note_remote_elo = () => {}, on_remote_error = () => {};

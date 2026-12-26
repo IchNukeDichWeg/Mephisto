@@ -90,8 +90,8 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
     const W = panel(), start = ['qs_threads', 'qs_memory', 'qs_lines'].map(i => W.el(i).value);
     const act = (p, id, v, key) => { p.set(id, v).rest(); return [p.st.config[key], p.stored(key), p.pushed?.[key], ...p.did(/^(queue|configure|abandon|search)/)]; };
     eq('WIRE-ENGOPT: the boxes open on the stored values', start, [2, 64, 1]);
-    eq('WIRE-ENGOPT: a WASM engine gets Threads and Memory queued and the search restarted', [act(W, 'qs_threads', '5', 'threads'), act(W, 'qs_memory', '256', 'memory')],
-        [[5, 5, 5, 'queue_engine_option Threads 5', 'queue_engine_option Hash 64', 'abandon_search', 'search_same_position'], [256, 256, 256, 'queue_engine_option Threads 5', 'queue_engine_option Hash 256', 'abandon_search', 'search_same_position']]);
+    eq('WIRE-ENGOPT: a WASM engine searches again on new Threads and Memory', [act(W, 'qs_threads', '5', 'threads'), act(W, 'qs_memory', '256', 'memory')],
+        [[5, 5, 5, 'abandon_search', 'search_same_position'], [256, 256, 256, 'abandon_search', 'search_same_position']]);
     eq('WIRE-ENGOPT: Multi Lines is stored and searched at the new width', act(W, 'qs_lines', '3', 'multiple_lines'), [3, 3, 3, 'search_again_at_new_width']);
     eq('WIRE-ENGOPT: an empty box falls back to a working value', [act(W, 'qs_threads', '', 'threads')[0], act(W, 'qs_memory', '', 'memory')[0], act(W, 'qs_lines', '', 'multiple_lines')[0]], [4, 512, 1]);
     const typed = (id, v, key) => { const a = act(W, id, v, key); return [W.el(id).value, ...a.slice(0, 3)]; };
@@ -106,7 +106,7 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
     // the same two from the Settings page
     const sent = p => p.did(/^(queue|configure|abandon|search)/), S = panel().live({threads: 3, memory: 96}); S.live({memory: 128}); const early = sent(S), one = sent(S.rest());
     eq('WIRE-ENGOPT: Threads and Memory changed in Settings reach the engine of an open panel once, after the last step', [early, one, S.st.config.threads, S.st.config.memory, S.pushed.memory],
-        [[], ['queue_engine_option Threads 3', 'queue_engine_option Hash 128', 'abandon_search', 'search_same_position'], 3, 128, 128]);
+        [[], ['abandon_search', 'search_same_position'], 3, 128, 128]);
     eq('WIRE-ENGOPT: ...and the panel\'s own boxes and slider show them', [S.el('qs_threads').value, S.el('qs_memory').value, S.did(/^paint_memory/).length, S.el('qs_memory').style['--fill']], [3, 128, 1, '2.3622047244094486%']);
     eq('WIRE-ENGOPT: ...a native host is configured, and a closed panel\'s engine is left alone', [sent(panel({}, {remote: true}).live({threads: 3}).rest()), (() => { const p = panel().live({threads: 3}); p.st.PANEL_BOOTED = false; return sent(p.rest()); })()], [['configure {"Threads":3,"Hash":64}'], []]);
 
@@ -357,11 +357,12 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
     const live = again(null), held = again('H');
     ok('PLAY: Re-analyse drops the old search and the old tablebase answer, then asks for the same position',
        live.log.join() === 'abandon_search,on_new_pos L S m K' && held.log.join() === 'abandon_search,on_new_pos H H  null' && live.st.tablebase_data === null && live.st.last_eval.fen === '', [live, held]);
-    const wasm = (s) => run(['start_wasm_search'], {config: {engine: 'x', threads: 4}, is_one_pass: () => false, search_threads_set: 1, search_multipv_set: 1, search_active: false},
+    const wasm = (s, set = {}) => run(['start_wasm_search', 'wasm_hash_mb'], {config: {engine: 'x', threads: 4, memory: 1024}, is_one_pass: () => false, search_threads_set: 1, search_hash_set: 64, search_multipv_set: 1, search_active: false, ...set},
         `start_wasm_search(${JSON.stringify({startFen: 'S', our_turn: true, want_multipv: 2, ...s})})`).log.map(l => l.replace(/^send_engine_uci /, '').replace(/^send_wasm_go .*/, 'go')).join('|');
     const sends = [wasm({fen: 'F', moves: ''}), wasm({fen: 'F', moves: 'e2e4'})];
     ok('PLAY: a WASM search sends the options, then THIS position, then the go',
-       sends.join() === ['position fen F', 'position fen S moves e2e4'].map(p => `abandon_search|flush_engine_options|setoption name Threads value 4|setoption name MultiPV value 2|${p}|go`).join(), sends);
+       sends.join() === ['position fen F', 'position fen S moves e2e4'].map(p => `abandon_search|setoption name Threads value 4|setoption name Hash value 512|setoption name MultiPV value 2|${p}|go`).join(), sends);
+    ok('PLAY: ...and an option the engine has already is not sent again', wasm({fen: 'F', moves: ''}, {search_threads_set: 4, search_hash_set: 512, search_multipv_set: 2}) === 'abandon_search|position fen F|go');
     const native = run(['start_remote_search'], {config: {}, console: quiet, setTimeout() {}, native_inflight: null, remote_multipv_set: 1, uses_native: () => true, searching_by_depth: () => false,
         remote_search_limits: () => ({rt: 1000}), remote_result_gate: () => f => f, on_remote_result: 0, on_remote_error: 0, asked: [],
         request_remote_analysis(fen) { this.asked.push(fen); return new Promise(() => {}); }},
@@ -451,7 +452,7 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
     const M = remote({}, {want_multipv: 3}); eq('REMOTE: the line count is configured when it changes, without waiting', [M.st.log[0], M.st.remote_multipv_set, remote().st.log.length], ['configure {"MultiPV":3}', 3, 1]);
     part('REMOTE', async () => { const tick = () => new Promise(r => setImmediate(r)), A = remote({answer: Promise.resolve('R')}), E = remote({answer: Promise.reject(new Error('x'))}), C = remote({configure: Promise.reject(new Error('x'))}, {want_multipv: 3}); await tick();
         eq('REMOTE: an answer or an error is handled and frees the position; a failed line count is sent again', [A.st.log.at(-1), A.st.native_inflight, E.st.log.at(-1), E.st.native_inflight, C.st.remote_multipv_set], ['result R', null, 'error x', null, null]); });
-    const wasm = (config = {}, over = {}, s = {}) => { const st = {log: [], config: {engine: 'x', threads: 6, autoplay: true, ...config}, is_one_pass: () => !!over.one_pass, search_threads_set: 6, search_multipv_set: 1, search_maia2_elos_set: '1/2', maia2_turn_elos: o => (o ? [1, 2] : [2, 1]), search_active: false, one_pass_owed: 0, ...over.state}; world(['start_wasm_search'], st).start_wasm_search({fen: 'F', startFen: 'S', moves: '', our_turn: true, want_multipv: 1, ...s});
+    const wasm = (config = {}, over = {}, s = {}) => { const st = {log: [], config: {engine: 'x', threads: 6, autoplay: true, ...config}, is_one_pass: () => !!over.one_pass, search_threads_set: 6, wasm_hash_mb: () => 64, search_hash_set: 64, search_multipv_set: 1, search_maia2_elos_set: '1/2', maia2_turn_elos: o => (o ? [1, 2] : [2, 1]), search_active: false, one_pass_owed: 0, ...over.state}; world(['start_wasm_search'], st).start_wasm_search({fen: 'F', startFen: 'S', moves: '', our_turn: true, want_multipv: 1, ...s});
         return {st, opts: st.log.filter(l => /setoption/.test(l)).map(l => l.replace('send_engine_uci setoption name ', '')).join()}; };
     const theirs = {our_turn: false}; eq('WASM: waiting on their turn uses at most 2 threads, pondering and our turn use all, and only a change is sent', [wasm(), wasm({}, {}, theirs), wasm({threads: 1}, {state: {search_threads_set: 1}}, theirs), wasm({ponder: true}, {}, theirs), wasm({help_mode: true}, {}, theirs), wasm({manual_mode: true}, {}, theirs), wasm({autoplay: false}, {}, theirs), wasm({}, {state: {search_threads_set: 2}})].map(r => r.opts), ['', 'Threads value 2', '', '', '', '', '', 'Threads value 6']);
     const P = wasm({}, {one_pass: true}, theirs), T = wasm({}, {}, {...theirs, want_multipv: 3}); eq('WASM: a net gets no Threads and owes one answer; what was sent is remembered', [P.opts, P.st.one_pass_owed, P.st.search_active, T.st.search_threads_set, T.st.search_multipv_set, T.st.one_pass_owed], ['', 1, true, 2, 3, 0]);
@@ -569,9 +570,10 @@ part('ENGINE start', async () => {
     const engine_world = (over = {}) => { const waits = [], sent = [], st = {log: [], console: {log() {}, warn() {}}, config: {...CONFIG, engine: 'stockfish-19-nnue', variant: 'chess', elo: 0, memory: 64, threads: 2}, engine: null, offscreen_engine: {uci: l => sent.push(l)}, Worker: class {}, ENGINE_CLIENT: '7', IS_CONTENT_SCRIPT: true, engine_lease: null,
             engine_start: 0, wasm_engine_loading: false, wasm_search_held: false, search_active: false, pending_stops: 0, engine_loading_since: 0, engine_ready: false, last_init_engine: null, native_bg_port: null, native_pending: new Map(), last_eval: {fen: 'F'}, last_pos: {startFen: 'S', moves: 'm'}, is_remote: () => false, effective_multipv: () => 1,
             chrome: {runtime: {connect: ({name}) => { sent.push('port ' + name); return {onDisconnect: {addListener() {}}}; }, sendMessage: m => { if (m.ensureOffscreen) return new Promise(r => waits.push(r)); sent.push(m.cmd + (m.engine ? ' ' + m.engine : '')); }}}, ...over};
-        return {st, waits, sent, ...world(['initialize_engine', 'ensure_offscreen_engine', 'hold_engine_lease', 'send_engine_uci', 'stop_current_engine', 'abandon_search', 'WASM_ENGINES', 'ONE_PASS_ENGINES', 'NO_ELO_ENGINES', 'ELO_RANGE'], st)}; };
+        return {st, waits, sent, ...world(['initialize_engine', 'ensure_offscreen_engine', 'hold_engine_lease', 'send_engine_uci', 'stop_current_engine', 'abandon_search', 'wasm_hash_mb', 'WASM_ENGINES', 'ONE_PASS_ENGINES', 'NO_ELO_ENGINES', 'ELO_RANGE'], st)}; };
     const W = engine_world(), go = W.initialize_engine(); W.st.wasm_search_held = true; const early = [...W.sent]; W.waits[0](); await go;
     eq('ENGINE: the net is asked for once the document stands, the setup follows, then the held position is searched', [early, W.sent[0], W.sent.at(-1), W.st.wasm_engine_loading, W.st.log.filter(l => /^on_new_pos/.test(l))], [[], 'init stockfish-19-nnue', 'isready', false, ['on_new_pos F S m']]);
+    eq('ENGINE: Threads goes before Hash, so the full hash is cleared once', W.sent.filter(l => /Threads|Hash/.test(l)), ['setoption name Threads value 2', 'setoption name Hash value 64']);
     const B = engine_world({IS_CONTENT_SCRIPT: false, ENGINE_CLIENT: 'toolbar'}); for (const i of [0, 1]) { const again = B.initialize_engine(); B.waits[i](); await again; }
     eq('ENGINE: the toolbar popup holds one port on its engine, opened between the document and the load', B.sent.filter(l => /^(port|init)/.test(l)), ['port mephisto-engine-lease:toolbar', 'init stockfish-19-nnue', 'init stockfish-19-nnue']);
     const C = engine_world(), late = C.initialize_engine(); C.st.wasm_search_held = true; C.stop_current_engine(); C.waits[0](); await late;
