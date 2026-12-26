@@ -1535,6 +1535,35 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
     host.fire({note: 'host-initiated'});
     ok('...a frame without an id is still broadcast', B.sent.length === before + 2 && B.sent[before + 1].note === 'host-initiated', B.sent.length - before);
 }
+// ---- a page's port carries only the commands and the options the extension itself sends to a native host ----
+{
+    const bg = workerSource();
+    const a = bg.indexOf('function ensureNative(name) {'), b = bg.indexOf('\n});\n', bg.indexOf('chrome.runtime.onConnect.addListener(port => {', a)) + 4;
+    const listeners = [], got = [], traced = [], port = {name: 'sf-native', sender: {url: 'https://lichess.org/abc'}, sent: [],
+        postMessage(m) { port.sent.push(m); }, onDisconnect: {addListener() {}}, onMessage: {addListener(f) { port.hear = f; }}};
+    const c = vm.createContext({NATIVE_HOSTS: {'sf-native': {app: 'com.x.sf', label: 'Stockfish'}}, nativePorts: {}, popupPortsByName: {}, nativeRequestOwner: new Map(),
+        nativeSeq: 0, sweepNativeOwners() {}, nativeTrace: (...x) => traced.push(x), console,
+        chrome: {runtime: {lastError: null, onConnect: {addListener: (f) => listeners.push(f)},
+            connectNative: () => ({postMessage(m) { got.push(m); }, onMessage: {addListener() {}}, onDisconnect: {addListener() {}}, disconnect() {}})}}});
+    vm.runInContext(bg.slice(a, b), c);
+    listeners[0](port);
+    for (const cmd of ['tbinfo', 'tbprobe', undefined]) port.hear({id: 1, cmd, path: '/home/u'});
+    port.hear(null);
+    ok('HOST-LIST: a command no page needs never reaches the host, and is answered with an error',
+       got.length === 0 && port.sent.length === 4 && port.sent.every(m => /cannot send/.test(m.error)) && c.nativeRequestOwner.size === 0, [got, port.sent]);
+    port.hear({id: 2, cmd: 'configure', options: {Hash: 64, 'Debug Log File': '/home/u/.profile', EvalFile: '/x', MultiPV: 2}});
+    ok('HOST-LIST: an option that names a file is dropped and logged, the others arrive', got.length === 1 && JSON.stringify(got[0].options) === '{"Hash":64,"MultiPV":2}'
+       && traced.some(t => /dropped options/.test(t[0]) && Object.keys(t[2].options).join() === 'Debug Log File,EvalFile'), [got, traced]);
+    // every option key and every command the pages send is in the lists, or it would silently do nothing
+    const lists = vm.runInContext('({options: HOST_OPTIONS, commands: HOST_COMMANDS})', c), read = (f) => fs.readFileSync(ROOT + '/src/' + f, 'utf8');
+    const pages = panelSource() + ['options/util/engines.js', 'options/pages/review/review-4pc.js'].map(read).join('\n');
+    const objects = [...pages.matchAll(/(?:request_remote_configure\(|this\.configured = |options: )(\{[^}]*\})/g)].map(m => m[1]);
+    objects.push(declSrc(panelSource(), 'remote_engine_options').replace(/^.*?return /s, ''), ...[...pages.matchAll(/request_remote_configure\(cap \?[^;]*;/g)].map(m => m[0]));
+    const keys = new Set(objects.flatMap(o => [...o.matchAll(/["']?\b([A-Z][A-Za-z_0-9]*)["']?: /g)].map(m => m[1])));
+    const commands = new Set([...pages.matchAll(/(?:native_send|\.request)\('(\w+)'/g), ...read('options/pages/review/review-4pc.js').matchAll(/\bsend\('(\w+)'/g)].map(m => m[1]));
+    ok('HOST-LIST: every option the pages send is on the list', keys.size >= 10 && [...keys].every(k => lists.options.includes(k)), [...keys]);
+    ok('HOST-LIST: every command the pages send is on the list', commands.has('analyse') && commands.has('pgn4') && [...commands].every(k => lists.commands.includes(k)), [...commands]);
+}
 // ---- audit 3.1.331 BACKGROUND-3: a second cdpAttach inside the first one's settle waits for that settle ----
 (async () => {
     const b = workerSource();

@@ -2372,6 +2372,21 @@ function ensureNative(name) {
   return np;
 }
 
+// What a page may ask of a native host. The panel's port is opened by a content script, which shares its
+// process with the website, so anything else stops here: the hosts also read tablebase folders by path,
+// and an engine has options that name a file to read or write.
+const HOST_COMMANDS = ['ping', 'configure', 'analyse', 'pgn4'];
+const HOST_OPTIONS = ['Threads', 'Hash', 'MultiPV', 'Premove', 'UCI_Chess960', 'UCI_Variant',
+  'UCI_LimitStrength', 'UCI_Elo', 'Personality', 'Mode', 'Setup'];
+function hostRequest(req, name) {
+  if (!HOST_COMMANDS.includes(req?.cmd)) throw new Error(`a page cannot send "${req?.cmd}" to a native host`);
+  if (!req.options) return req;
+  const known = ([key]) => HOST_OPTIONS.includes(key), all = Object.entries(req.options);
+  const dropped = all.filter(o => !known(o));
+  if (dropped.length) nativeTrace('-> dropped options', name, {options: Object.fromEntries(dropped)});
+  return {...req, options: Object.fromEntries(all.filter(known))};
+}
+
 let optionsPortSeq = 0;   // makes each options-page port its own relay key, so its own host process
 chrome.runtime.onConnect.addListener(port => {
   if (!NATIVE_HOSTS[port.name]) return;
@@ -2397,14 +2412,14 @@ chrome.runtime.onConnect.addListener(port => {
   });
   port.onMessage.addListener(req => {
     try {
-      let out = req;
-      if (req && req.id != null) {
+      let out = hostRequest(req, name);
+      if (req.id != null) {
         const outer = ++nativeSeq;
         sweepNativeOwners();   // the map is only ever about to grow here
         nativeRequestOwner.set(outer, {port, innerId: req.id, at: Date.now(), budget: Math.max(0, +req.time || 0), ping: req.cmd === 'ping'});
-        out = {...req, id: outer};
+        out = {...out, id: outer};
       }
-      nativeTrace('-> host', name, {...out, innerId: req && req.id});
+      nativeTrace('-> host', name, {...out, innerId: req.id});
       ensureNative(name).postMessage(out);
     } catch (e) {
       try { port.postMessage({id: req && req.id, error: String(e)}); } catch (_) { /* */ }
