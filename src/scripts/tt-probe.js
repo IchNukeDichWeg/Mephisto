@@ -76,9 +76,8 @@
         } catch (e) { return null; }
     }
 
-    const STANDARD_START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
-
     // Online games are lichess-backed: no `.game`, clocks on parent.clock, moves only in the gameTree.
+    // The move list is replayed from the standard start; other starts are not handled.
     function buildPayload(machine, board) {
         try {
             const bc = board?._snapshot.context;
@@ -92,9 +91,6 @@
                 ? optimistic : serverMoves;
             if (!moves) return null; // no game on this page (e.g. the lobby or the replay viewer)
 
-            // Online games are replayed from the standard start; non-standard starts are not handled.
-            const fen = typeof st?.fen === 'string' ? st.fen : STANDARD_START;
-
             const myColor = g?.viewer?.color || bc?.playerColor || parent?.color || null;
 
             const clk = parent?.clock;
@@ -104,14 +100,7 @@
             const mmc = machine?._snapshot.context.matchmakingConfig;
             const increment = mmc ? (parseInt(mmc.increment) || 0) : null;
 
-            return {
-                fen, moves,
-                activeColor: st?.activeColor || null,
-                myColor,
-                canMove: !!g?.viewer?.canMove,
-                whiteClockMs: clockMs('white'), blackClockMs: clockMs('black'), increment,
-                variant: bc?.variant || g?.variant || 'standard',
-            };
+            return {moves, myColor, whiteClockMs: clockMs('white'), blackClockMs: clockMs('black'), increment};
         } catch (e) {
             return null;
         }

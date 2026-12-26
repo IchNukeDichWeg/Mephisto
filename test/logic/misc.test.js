@@ -38,17 +38,16 @@ const {fs, vm, ROOT, ok, eq} = require('./harness');
         boardCtx: {gameTree: gameTree([['e4', 'e2e4'], ['e5', 'e7e5']])}}));
     ok('G3: tt-probe announces on m9 as type tt', JSON.parse(bot.ev[0].detail).t === 'tt');
     const bp = bot.ask();
-    ok('G3: a bot game sends the server fen, the longer optimistic move list, ms clocks, increment and colour',
-       bp && bp.fen === 'FENX' && bp.moves.length === 2 && bp.moves[1].uci === 'e7e5' && bp.whiteClockMs === 60000
-       && bp.blackClockMs === 59000 && bp.increment === 2 && bp.myColor === 'white' && bp.canMove === true && bp.activeColor === 'white', bp);
+    ok('G3: a bot game sends the longer optimistic move list, ms clocks, increment and colour',
+       bp && bp.moves.length === 2 && bp.moves[1].uci === 'e7e5' && bp.whiteClockMs === 60000
+       && bp.blackClockMs === 59000 && bp.increment === 2 && bp.myColor === 'white', bp);
     const online = run(mkTree({machineCtx: null,
         boardCtx: {gameTree: gameTree([['d4', 'd2d4']]), playerColor: 'black', variant: 'chess960',
                    parentRef: {_snapshot: {context: {clock: {white: {remainingMs: 1000}, black: {remainingMs: 2000}}, color: 'white'}}}}}));
     const op = online.ask();
-    ok('G3: an online game (no .game) sends the standard start, the tree, the parent clocks and no increment',
-       op && op.fen === 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1' && op.moves.length === 1
-       && op.whiteClockMs === 1000 && op.blackClockMs === 2000 && op.increment === null && op.myColor === 'black'
-       && op.canMove === false && op.activeColor === null && op.variant === 'chess960', op);
+    ok('G3: an online game (no .game) sends the tree, the parent clocks and no increment',
+       op && op.moves.length === 1
+       && op.whiteClockMs === 1000 && op.blackClockMs === 2000 && op.increment === null && op.myColor === 'black', op);
     const none = run({canvas: null});
     ok('G3: a page with no canvas answers null', none.ask() === null);
     const t = mkTree({machineCtx: {game: {state: {fen: 'F'}, moves: []}}, boardCtx: {gameTree: gameTree([['e4', 'e2e4']])}});

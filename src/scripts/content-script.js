@@ -3997,7 +3997,7 @@ let fourPCLandMiss = {key: null, n: 0};
 // the probe's SAN move list, through the same 'fen***' path as lichess and chess.com
 function scrapePositionTT() {
     const st = ttQuery();
-    if (!st || !st.fen) return; // no active game on this page
+    if (!st) return; // no active game on this page
     let res = '***ttfen***';
     for (const m of st.moves) res += m.san + '*****';
     return res.replace(/[^\w-+=#*@&]/g, '');
