@@ -854,8 +854,6 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     cap(scrape('RNBQKBNR'));
     ok('position 518 scraped h-file first is filed as exactly DEFAULT_POSITION, replacing the older start',
        seen() === DP && c.written.length === 2 && c.written[1][1] === DP, [seen(), c.written.length]);
-    ok('the var scrape only uses a stored start off lichess when it is a 960 start',
-       /\(\(site === 'lichess'\) \? stored : chess960Start\(puzBoard\(stored\)\)\)\s*\|\| \(site !== 'lichess' && seen960Start\) \|\| DEFAULT_POSITION/.test(s));
 }
 // ---- audit 3.1.329 SCRAPE-1: a /variants/chess960 start is read off the variants board ----
 {
@@ -995,7 +993,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     const cut = (from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); return (a < 0 || b < 0) ? '' : s.slice(a, b); };
     const lru = fs.readFileSync(ROOT + '/lib/lru.min.js', 'utf8');
     // the real var-scrape 960 branch, run as one scrape
-    const branch = cut("if (config.variant === 'fischerandom') {", "\n        let moves = getMoveRecords();");
+    const branch = declSrc(s, 'scrape960Start') + "\nres = scrape960Start() + '&*****';";
     const board = (back) => {
         let out = 'b*****';
         for (const F of 'hgfedcba') for (const r of [8, 7, 2, 1]) {
@@ -1034,7 +1032,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     const cut = (from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); return (a < 0 || b < 0) ? '' : s.slice(a, b); };
     const lru = fs.readFileSync(ROOT + '/lib/lru.min.js', 'utf8');
     // the real var-scrape 960 branch, run as one scrape
-    const branch = cut("if (config.variant === 'fischerandom') {", "\n        let moves = getMoveRecords();");
+    const branch = declSrc(s, 'scrape960Start') + "\nres = scrape960Start() + '&*****';";
     // a chess.com scrape (h-file first) of the start `back`, with an optional [from, to] already moved
     const board = (back, mv) => {
         let out = 'b*****';
@@ -1079,7 +1077,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     const cut = (from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); return (a < 0 || b < 0) ? '' : s.slice(a, b); };
     const lru = fs.readFileSync(ROOT + '/lib/lru.min.js', 'utf8');
     // the real var-scrape 960 branch, run as one scrape
-    const branch = cut("if (config.variant === 'fischerandom') {", "\n        let moves = getMoveRecords();");
+    const branch = declSrc(s, 'scrape960Start') + "\nres = scrape960Start() + '&*****';";
     const board = (back) => {
         let out = 'b*****';
         for (const F of 'hgfedcba') for (const r of [8, 7, 2, 1]) {
@@ -1231,7 +1229,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     const s = contentSource();
     const cut = (from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); return (a < 0 || b < 0) ? '' : s.slice(a, b); };
     const lru = fs.readFileSync(ROOT + '/lib/lru.min.js', 'utf8');
-    const branch = cut("if (config.variant === 'fischerandom') {", "\n        let moves = getMoveRecords();");
+    const branch = declSrc(s, 'scrape960Start') + "\nres = scrape960Start() + '&*****';";
     // a chess.com scrape (h-file first) of the start `back`, edited by {square: piece | null}
     const board = (back, edits = {}) => {
         const b = {};
@@ -1295,7 +1293,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     const s = contentSource();
     const cut = (from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); return (a < 0 || b < 0) ? '' : s.slice(a, b); };
     const lru = fs.readFileSync(ROOT + '/lib/lru.min.js', 'utf8');
-    const branch = cut("if (config.variant === 'fischerandom') {", "\n        let moves = getMoveRecords();");
+    const branch = declSrc(s, 'scrape960Start') + "\nres = scrape960Start() + '&*****';";
     const board = (back, edits = {}) => {
         const b = {};
         for (let f = 0; f < 8; f++) {

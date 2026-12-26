@@ -2722,65 +2722,53 @@ function scrapePosition() {
     if (site === 'chessbase') return scrapePositionCB(); // FEN straight from the page's CB.* model
     if (!getBoard()) return;
 
-    let prefix = {chesscom: '***cc', lichess: '***li', blitztactics: '***bt'}[site] || '';
+    const tag = {chesscom: '***cc', lichess: '***li', blitztactics: '***bt'}[site] || '';
+    return config.variant === 'chess' ? scrapeStandard(tag) : scrapeVariant(tag);
+}
 
-    let res = '';
-    if (config.variant === 'chess') {
-        const moveContainer = getMoveContainer();
-        if (moveContainer != null) {
-            // A custom start: lichess's cached From-Position start (see onPositionLoad), chess.com's
-            // /practice/custom FEN in the URL. Not read off a chess.com board: its scrape order and
-            // turn differ from DEFAULT_POSITION, so every normal game read as "custom".
-            const customStart = (site === 'lichess') ? readStartPos(startPosKey())?.position
-                : (site === 'chesscom') ? ccPracticeCustomStart() : null;
-            if (customStart && customStart !== DEFAULT_POSITION) {
-                // the SANs only make sense from the custom start, so ship it as the chess960 path does
-                prefix += 'var***';
-                res = customStart + '&*****';
-                if (getMoveRecords()?.length) res += scrapePositionFen();
-            } else {
-                prefix += 'fen***';
-                res = scrapePositionFen();
-            }
-        } else {
-            res = scrapePositionPuz();
-            const stated = (site === 'lichess') ? statedStartOnBoard(res) : null;
-            if (stated) {   // a page-stated start still on the board: see statedStartOnBoard
-                prefix += 'var***';
-                res = stated + '&*****';
-            } else {
-                prefix += 'puz***';
-            }
-        }
-    } else {
-        prefix += 'var***';
-        if (config.variant === 'fischerandom') {
-            if (site !== 'lichess') {
-                const plies = getMoveRecords()?.length || 0;
-                forget960OnNewGame(plies);
-                if (!plies) capture960Start();
-            }
-            // a stored start that is not a 960 start is not used
-            const stored = readStartPos(key960())?.position;
-            const startPos = ((site === 'lichess') ? stored : chess960Start(puzBoard(stored)))
-                || (site !== 'lichess' && seen960Start) || DEFAULT_POSITION;
-            res = startPos + '&*****';
-        }
-        let moves = getMoveRecords();
-        const onAnalysis = isTrapDoor() && onAnalysisBoard();
-        if (onAnalysis) moves = trapDoorShownMoves();
-        // `c7=Q` with the queen still to move is half a turn: the position is the one before it
-        const half = isTrapDoor() ? trapDoorHalfTurn(moves) : null;
-        if (half) moves = moves.slice(0, -1);
-        if (onAnalysis) {
-            const geoFen = trapDoorShownFen(moves, half);
-            if (geoFen == null) return 'no';
-            if (geoFen) return '***ccgeo***' + geoFen;
-        }
-        if (moves?.length) res += scrapePositionFen(moves);
+const scrapeClean = (res) => res.replace(/[^\w-+=#*@&]/g, '');
+
+// the moves, or the pieces where there is no move list; a custom start goes before either
+function scrapeStandard(tag) {
+    if (getMoveContainer() != null) {
+        // A custom start: lichess's cached From-Position start (see onPositionLoad), chess.com's
+        // /practice/custom FEN in the URL. Not read off a chess.com board: its scrape order and
+        // turn differ from DEFAULT_POSITION, so every normal game read as "custom".
+        const customStart = (site === 'lichess') ? readStartPos(startPosKey())?.position
+            : (site === 'chesscom') ? ccPracticeCustomStart() : null;
+        if (!customStart || customStart === DEFAULT_POSITION) return tag + 'fen***' + scrapeClean(scrapePositionFen());
+        // the SANs only make sense from the custom start, so ship it as the chess960 path does
+        return tag + 'var***' + scrapeClean(customStart + '&*****' + (getMoveRecords()?.length ? scrapePositionFen() : ''));
     }
+    const pieces = scrapePositionPuz();
+    // a page-stated start still on the board: see statedStartOnBoard
+    const stated = (site === 'lichess') ? statedStartOnBoard(pieces) : null;
+    if (stated) return tag + 'var***' + scrapeClean(stated + '&*****');
+    return pieces != null ? tag + 'puz***' + scrapeClean(pieces) : 'no';
+}
 
-    return (res != null) ? prefix + res.replace(/[^\w-+=#*@&]/g, '') : 'no';
+function scrapeVariant(tag) {
+    const start = config.variant === 'fischerandom' ? scrape960Start() + '&*****' : '';
+    let moves = isTrapDoor() ? trapDoorShownMoves() : getMoveRecords();
+    if (isTrapDoor()) {
+        // `c7=Q` with the queen still to move is half a turn: the position is the one before it
+        const half = trapDoorHalfTurn(moves);
+        if (half) moves = moves.slice(0, -1);
+        const fen = onAnalysisBoard() ? trapDoorShownFen(moves, half) : '';
+        if (fen == null) return 'no';
+        if (fen) return '***ccgeo***' + fen;
+    }
+    return tag + 'var***' + scrapeClean(start + (moves?.length ? scrapePositionFen(moves) : ''));
+}
+
+function scrape960Start() {
+    // a stored start that is not a 960 start is not used
+    const stored = () => readStartPos(key960())?.position;
+    if (site === 'lichess') return stored() || DEFAULT_POSITION;
+    const plies = getMoveRecords()?.length || 0;
+    forget960OnNewGame(plies);
+    if (!plies) capture960Start();
+    return chess960Start(puzBoard(stored())) || seen960Start || DEFAULT_POSITION;
 }
 
 // Has this chess.com game ENDED? Positive evidence only: a wrong "ended" in a live game holds every
@@ -2805,8 +2793,8 @@ function ccGameEnded() {
 // `moves`: the caller's own getMoveRecords() result, when it has one
 function scrapePositionFen(moves = getMoveRecords()) {
     let res = '';
-    // the selected move only truncates history review; at the live position lichess often marks none
-    const selectedMove = getSelectedMoveRecord();
+    // The selected move only truncates history review; at the live position lichess often marks none.
+    const reviewTo = (toLatest) => (config.simon_says_mode || toLatest) ? null : getSelectedMoveRecord();
     if (isChesscomVariants()) {
         // every ply's SAN; Fairy-Stockfish rebuilds the position from UCI_Variant + these
         for (const cell of moves) {
@@ -2817,7 +2805,7 @@ function scrapePositionFen(moves = getMoveRecords()) {
     if (site === 'chesscom') {
         // A live game reads to the latest move, or Autoplay clicked onto the history board. History
         // review (Autoplay off, an analysis page, a finished game) follows the viewed move.
-        const toLatest = !!config.autoplay && CC_GAME_PATH.test(location.pathname) && !chesscomGameOver();
+        const last = reviewTo(!!config.autoplay && CC_GAME_PATH.test(location.pathname) && !chesscomGameOver());
         for (const moveWrapper of moves) {
             const move = moveWrapper.lastElementChild;
             // skip a childless placeholder: a TypeError would fail the WHOLE scrape, and a gap
@@ -2825,18 +2813,18 @@ function scrapePositionFen(moves = getMoveRecords()) {
             if (!move) continue;
             const icon = move.lastElementChild?.classList.contains('icon-font-chess') ? move.lastElementChild : null;
             res += (icon ? figurineSan(icon.getAttribute('data-figurine'), move.innerText) : move.innerText) + '*****';
-            if (!config.simon_says_mode && !toLatest && move === selectedMove) break;
+            if (move === last) break;
         }
     } else if (site === 'lichess') {
         // The live game list always reads to the latest move: lichess's obfuscated selected-move
         // class varies, and misreading it stopped one move short. The analysis/puzzle tree
         // (.tview2) honours the selected move for history review.
-        const isLiveGame = !!getLichessMovesApp();
+        const last = reviewTo(!!getLichessMovesApp());
         for (const move of moves) {
             // a sideline's first move carries its number inside the node ("1...c5"); the SAN is the <san>
             const san = move.querySelector?.('san');
             res += (san ? san.textContent : move.innerText.replace(/\n.*/, '')) + '*****';
-            if (!config.simon_says_mode && !isLiveGame && move === selectedMove) break;
+            if (move === last) break;
         }
     }
     return res;
