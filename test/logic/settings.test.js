@@ -1,6 +1,7 @@
 // Logic checks: the options pages, config store and locales.
 // Run alone with: node test/logic/settings.test.js
 const {fs, vm, ROOT, ok, eq, declSrc, methodSrc, panelFiles, panelSource, source, contentSource, workerSource, reviewSource, analysisSource, generalSource, WORKER_FILES} = require('./harness');
+const {optionsShell} = require('../options-shell');
 // one method of the General page's class, or of the class every settings page extends
 const generalMethod = (name) => methodSrc(generalSource(), 'GeneralSettings', name);
 const pageMethod = (name) => methodSrc(source('src/options/util/SettingsPage.js'), 'SettingsPage', name);
@@ -541,7 +542,6 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
 {
     const csrc = fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8');
     const spsrc = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8').replace(/^import .*$/m, '').replace('export class', 'class');
-    const osrc = fs.readFileSync(ROOT + '/src/options/options.js', 'utf8').replace(/^import .*$/m, '');
     const idle = async () => { for (let i = 0; i < 12; i++) await new Promise(r => setImmediate(r)); };
     const DONE = Object.fromEntries(['__cfg_migrated', '__maia_merged', '__match_default', '__pv_keys_hotkeys', '__clock_pace_retired',
         '__variance_folded', '__arrow_palette', '__arrow_palette2', '__contempt_fighter', '__theme', '__tricky_badge'].map(k => [k, '1']));
@@ -689,20 +689,10 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
         }
 
         // ---- the real options.js shell on the real store ----
-        const shell = async (hash, pg, load) => {
-            const c = pg.c, on = {}, calls = [], cls = {add() {}, remove() {}, toggle() {}}, li = {tagName: 'LI', classList: cls, parentElement: {id: 'nav-mobile'}};
-            const navs = Object.fromEntries(['settings/general', 'review'].map(p => [p, {id: p, tagName: 'A', hash: '#' + p, classList: cls, parentElement: li, addEventListener(t, f) { this.click = () => f({target: this}); }}]));
-            const content = {appendChild() {}, replaceChildren(p) { content.shown = p; }};
-            const span = {textContent: ''}, x = {addEventListener(t, f) { this.click = f; }}, notice = {hidden: true, querySelector: q => q === 'span' ? span : x};
-            Object.assign(c, {setTimeout: () => 0, clearTimeout() {}, requestAnimationFrame: () => 0, history: {replaceState() {}}, M: {Sidenav: {init() {}}, ScrollSpy: {init: () => []}, Tooltip: {init() {}}},
-                MephistoI18n: {use: async () => {}, apply() {}, lang: 'en', t: (k, d) => d, errText: k => k}, addEventListener() {},
-                document: {addEventListener: (t, f) => (on[t] ||= []).push(f), documentElement: {classList: cls}, querySelectorAll: q => q === '#nav-mobile a.menu-item' ? Object.values(navs) : [], getElementsByClassName: () => [],
-                    createElement: () => ({dataset: {}, style: {}, setAttribute(k, v) { this[k] = v; }}), querySelector: () => content, getElementById: id => navs[id] || {options_notice: notice, title: {}, header: {scrollIntoView() {}}}[id] || null},
-                require: async (path, type = 'js') => type !== 'js' ? {innerHTML: ''} : {title: path, page: {onInit() { calls.push([path.split('/')[1], c.MephistoConfig.get('elo')]); }}}});
-            c.location.hash = hash; c.window = c; if (load) c.require = load(c.require);
-            vm.runInContext(osrc, c);
-            on.DOMContentLoaded.forEach(f => f()); await idle();
-            return {calls, notice, span, x, content, navs};
+        const shell = async (hash, pg, wrap) => {
+            const S = optionsShell({hash, world: pg.c, wrap, onInit: p => [p.split('/')[0], pg.C.get('elo')]});
+            await idle();
+            return S;
         };
         P = profile({...REAL}); a = P.page({badReads: 1, mirror: STALE});
         let S = await shell('#settings/general', a);
@@ -716,20 +706,20 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
         ok('GAP-21: a Game Review on screen is not thrown away for it: the notice stays and asks for the reload', S.calls.length === 1 && a.C.unread === false && !S.notice.hidden, S.calls);
         a = P.page(); S = await shell('#settings/general', a); a.st.badWrites = true;
         const quiet = S.notice.hidden; a.C.set('elo', '5'); await idle();
-        const said = [S.notice.hidden, S.span.textContent]; S.x.click();
+        const said = [S.notice.hidden, S.span.textContent]; S.dismiss.click();
         ok('GAP-21: a full disk is said on the options page until dismissed', quiet && said.join() === 'false,MPH-S04' && S.notice.hidden, said);
         // audit 3.1.347 GAP-24: a page file that does not load
         for (const type of ['html', 'js']) {
             let down = true;
             S = await shell('#settings/general', P.page(), (real) => async (path, t = 'js') => { if (down && t === type) throw new Error('gone'); return real(path, t); });
-            const p = S.content.shown;
+            const p = S.content.kids?.[0];
             ok(`GAP-24 (3.1.347): a page whose .${type} does not load says so in its place`, S.calls.length === 0 && p?.role === 'alert' && /did not load/.test(p.textContent) && p.dataset.i18n === 'nav.load_failed', p);
-            down = false; S.navs['settings/general'].click(); await idle();
+            down = false; S.click('settings/general'); await idle();
             ok('GAP-24 (3.1.347): ...and a click on its nav entry tries again', S.calls.length === 1, S.calls);
             // the failure of a page already left must not replace the one on screen
             let fail; S = await shell('#review', P.page(), (real) => async (path, t = 'js') => { if (/review/.test(path)) await new Promise((r, j) => { fail = j; }); return real(path, t); });
-            S.navs['settings/general'].click(); await idle(); fail(new Error('late')); await idle();
-            ok('GAP-24 (3.1.347): ...a late failure of a page already left touches nothing', S.calls.length === 1 && !S.content.shown, S.calls);
+            S.click('settings/general'); await idle(); fail(new Error('late')); await idle();
+            ok('GAP-24 (3.1.347): ...a late failure of a page already left touches nothing', S.calls.length === 1 && !S.content.kids, S.calls);
         }
     })().catch(e => { fails++; console.log('FAIL GAP-21 threw: ' + (e && e.stack || e)); }).finally(() => process.off('unhandledRejection', note));
 }
@@ -1203,67 +1193,20 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
 }
 // ---- audit 3.1.331 OPTIONSFRAMEWORK-1: an options-page load superseded by a newer one touches nothing ----
 {
-    const osrc = fs.readFileSync(ROOT + '/src/options/options.js', 'utf8').replace(/^import .*$/m, '');
-    const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-    // every pending step is a microtask or a 0 ms timer (the hashchange event), so a few 5 ms waits
-    // drain it whatever else the suite has running
-    const settle = async () => { for (let i = 0; i < 6; i++) await sleep(5); };
-    // the real options.js shell on a stub DOM; require() answers at once, except for the pages in
-    // `hold`, which wait for release()
-    const shell = (hash, hold) => {
-        const doc = {}, win = {}, calls = [], held = new Set(hold), waiting = [];
-        const on = (m) => (t, f) => (m[t] = m[t] || []).push(f);
-        const cls = {add() {}, remove() {}, contains: () => false, toggle() {}};
-        const navUl = {id: 'nav-mobile', tagName: 'UL', classList: cls};
-        const anchors = {};
-        for (const p of ['settings/general', 'analysis', 'about']) {
-            const li = {id: '', tagName: 'LI', classList: cls, parentElement: navUl};
-            anchors[p] = {id: p, tagName: 'A', hash: '#' + p, classList: cls, parentElement: li, addEventListener(t, f) { this.onclick = f; }};
-        }
-        const content = {innerHTML: ''}, title = {innerText: ''};
-        const loc = {h: hash, get hash() { return this.h; }, set hash(v) {
-            v = v.startsWith('#') ? v : '#' + v; if (v === this.h) return; this.h = v;
-            setTimeout(() => (win.hashchange || []).forEach(f => f({})), 0); }};
-        const titles = {'settings/general': 'General Settings', analysis: 'Analysis', about: 'About'};
-        const c = vm.createContext({console, setTimeout, Promise, JSON, Array, location: loc,
-            M: {Sidenav: {init() {}}, ScrollSpy: {init: () => []}, Tooltip: {init() {}}},
-            MephistoConfig: {get: () => null, ready: Promise.resolve(), themeIsDark: () => false},
-            chrome: {storage: {onChanged: {addListener() {}}}},   // UPDATER-5's focus listener
-            MephistoI18n: {use: async () => {}, apply() {}, lang: 'en'},
-            document: {addEventListener: on(doc), documentElement: {classList: cls},
-                getElementById: (id) => anchors[id] || ({title, header: {scrollIntoView() {}}})[id] || null,
-                querySelector: (s) => s === 'head' ? {appendChild() {}} : content,
-                querySelectorAll: (s) => s === '#nav-mobile a.menu-item' ? Object.values(anchors) : [],
-                getElementsByClassName: () => []},
-            require: async (path, type = 'js') => {
-                const p = path.replace(/^pages\//, '').replace(/\/[^/]+$/, '');
-                if (held.has(p)) await new Promise(r => waiting.push(r));
-                if (type === 'html') return {innerHTML: 'html:' + p};
-                if (type === 'css') return {};
-                return {title: titles[p], page: {onInit() { calls.push(p + ' on ' + content.innerHTML); }}};
-            }});
-        c.window = c; c.addEventListener = on(win);
-        vm.runInContext(osrc, c);
-        doc.DOMContentLoaded.forEach(f => f());
-        const click = (p) => { const a = anchors[p]; a.onclick({target: a}); loc.hash = a.hash; };  // handler, then the link's own navigation
-        const release = () => { held.clear(); waiting.splice(0).forEach(r => r()); };
-        return {calls, click, release, title, content};
-    };
     (async () => {
-        const a = shell('#about', []);
-        await settle();
+        const a = optionsShell({hash: '#about', onInit: p => p + ' on ' + a.content.innerHTML});
+        await a.settle();
         a.click('settings/general'); a.click('settings/general');
-        await settle();
-        ok('OPTIONSFRAMEWORK-1: a double-click on Settings initialises the page once, not once per click (two exports per Export click)',
-           JSON.stringify(a.calls) === JSON.stringify(['about on html:about', 'settings/general on html:settings/general']), a.calls);
-        const b = shell('#analysis', ['analysis']);
+        await a.settle();
+        eq('OPTIONSFRAMEWORK-1: a double-click on Settings initialises the page once, not once per click (two exports per Export click)',
+           a.calls, ['about on html:about', 'settings/general on html:settings/general']);
+        const b = optionsShell({hash: '#analysis', hold: ['analysis'], onInit: p => p + ' on ' + b.content.innerHTML});
         b.click('settings/general');
-        await settle();
+        await b.settle();
         b.release();
-        await settle();
-        ok('...a click on Settings while Analysis is still loading: Analysis never initialises on the General markup, and the title is General\'s',
-           JSON.stringify(b.calls) === JSON.stringify(['settings/general on html:settings/general']) && b.title.innerText === 'General Settings'
-           && b.content.innerHTML === 'html:settings/general', {calls: b.calls, title: b.title.innerText, html: b.content.innerHTML});
+        await b.settle();
+        eq('...a click on Settings while Analysis is still loading: Analysis never initialises on the General markup, and the title is General\'s',
+           [b.calls, b.title.innerText, b.content.innerHTML], [['settings/general on html:settings/general'], 'General Settings', 'html:settings/general']);
     })();
     // SettingsPage.onInit: a load superseded during its awaits wires no listener and builds nothing
     const spsrc = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8').replace(/^import .*$/m, '').replace('export class', 'class');
@@ -1285,69 +1228,21 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     })();
 }
 // ---- audit 3.1.331 OPTIONSFRAMEWORK-2: browser Back/Forward on the options page loads the page the URL names ----
-{
-    const osrc = fs.readFileSync(ROOT + '/src/options/options.js', 'utf8').replace(/^import .*$/m, '');
-    const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-    const settle = async () => { for (let i = 0; i < 6; i++) await sleep(5); };   // microtasks and 0 ms hashchange timers only
-    // the real options.js shell on a stub DOM: `pushes` counts history entries a hash write added,
-    // traverse() is the browser's Back/Forward (the URL changes, then hashchange fires)
-    const doc = {}, win = {}, calls = [];
-    const on = (m) => (t, f) => (m[t] = m[t] || []).push(f);
-    const cls = {add() {}, remove() {}, contains: () => false, toggle() {}};
-    const navUl = {id: 'nav-mobile', tagName: 'UL', classList: cls};
-    const anchors = {};
-    for (const p of ['settings/general', 'analysis', 'about']) {
-        const li = {id: '', tagName: 'LI', classList: cls, parentElement: navUl};
-        anchors[p] = {id: p, tagName: 'A', hash: '#' + p, classList: cls, parentElement: li, addEventListener(t, f) { this.onclick = f; }};
-    }
-    const content = {innerHTML: ''}, title = {innerText: ''};
-    const fire = () => setTimeout(() => (win.hashchange || []).forEach(f => f({})), 0);
-    const loc = {h: '#settings/general', pushes: 0, get hash() { return this.h; }, set hash(v) {
-        v = v.startsWith('#') ? v : '#' + v; if (v === this.h) return; this.h = v; this.pushes++; fire(); }};
-    const titles = {'settings/general': 'General Settings', analysis: 'Analysis', about: 'About'};
-    const c = vm.createContext({console, setTimeout, Promise, JSON, Array, location: loc,
-        history: {replaceState: (s, t, u) => { loc.h = u; }},
-        M: {Sidenav: {init() {}}, ScrollSpy: {init: () => []}, Tooltip: {init() {}}},
-        MephistoConfig: {get: () => null, ready: Promise.resolve(), themeIsDark: () => false},
-        chrome: {storage: {onChanged: {addListener() {}}}},   // UPDATER-5's focus listener
-        MephistoI18n: {use: async () => {}, apply() {}, lang: 'en'},
-        document: {addEventListener: on(doc), documentElement: {classList: cls},
-            getElementById: (id) => anchors[id] || ({title, header: {scrollIntoView() {}}})[id] || null,
-            querySelector: (s) => s === 'head' ? {appendChild() {}} : content,
-            querySelectorAll: (s) => s === '#nav-mobile a.menu-item' ? Object.values(anchors) : [],
-            getElementsByClassName: () => []},
-        require: async (path, type = 'js') => {
-            const p = path.replace(/^pages\//, '').replace(/\/[^/]+$/, '');
-            if (type === 'html') return {innerHTML: 'html:' + p};
-            if (type === 'css') return {};
-            return {title: titles[p], page: {onInit() { calls.push(p); }}};
-        }});
-    c.window = c; c.addEventListener = on(win);
-    vm.runInContext(osrc, c);
-    const click = (p) => { const a = anchors[p]; a.onclick({target: a}); loc.hash = a.hash; };  // handler, then the link's own navigation
-    const traverse = (h) => { loc.h = h; fire(); };
-    (async () => {
-        doc.DOMContentLoaded.forEach(f => f());
-        await settle();
-        click('analysis');
-        await settle();
-        const clicked = calls.join();
-        traverse('#settings/general');
-        await settle();
-        const back = {calls: calls.join(), title: title.innerText, html: content.innerHTML};
-        traverse('#analysis');
-        await settle();
-        ok('OPTIONSFRAMEWORK-2: a nav click still loads its page exactly once', clicked === 'settings/general,analysis', clicked);
-        ok('...Back from Analysis puts General on screen under its own title, Forward brings Analysis back',
-           back.calls === 'settings/general,analysis,settings/general' && back.title === 'General Settings' && back.html === 'html:settings/general'
-           && calls.join() === 'settings/general,analysis,settings/general,analysis' && title.innerText === 'Analysis', {back, now: calls.join()});
-        const pushes = loc.pushes;
-        traverse('#no-such-page');
-        await settle();
-        ok('...Back onto a hash no page has shows the default and REPLACES that entry, so the next Back is not bounced forward',
-           calls[calls.length - 1] === 'settings/general' && loc.h === '#settings/general' && loc.pushes === pushes, {last: calls[calls.length - 1], hash: loc.h, pushed: loc.pushes - pushes});
-    })();
-}
+(async () => {
+    const S = optionsShell(), shown = () => [S.calls.at(-1), S.title.innerText, S.content.innerHTML];
+    await S.settle();
+    S.click('analysis'); await S.settle();
+    eq('OPTIONSFRAMEWORK-2: a nav click still loads its page exactly once', S.calls, ['settings/general', 'analysis']);
+    S.traverse('#settings/general'); await S.settle();
+    const back = shown();
+    S.traverse('#analysis'); await S.settle();
+    eq('...Back from Analysis puts General on screen under its own title, Forward brings Analysis back',
+       [S.calls.length, back, shown()], [4, ['settings/general', 'General Settings', 'html:settings/general'], ['analysis', 'Analysis', 'html:analysis']]);
+    const pushes = S.loc.pushes;
+    S.traverse('#no-such-page'); await S.settle();
+    eq('...Back onto a hash no page has shows the default and REPLACES that entry, so the next Back is not bounced forward',
+       [S.calls.at(-1), S.loc.hash, S.loc.pushes], ['settings/general', '#settings/general', pushes]);
+})();
 // ---- audit 3.1.331 ENGINES-1: a native engine is configured for the variant it analyses, or refuses it ----
 (async () => {
     const ports = [];
@@ -2169,123 +2064,22 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
            && !p2.puzzle_db_btn.disabled && !p2.puzzle_db_clear_btn.disabled, [p2.puzzle_db_status.textContent, p2.puzzle_db_btn.disabled]);
     }
 })();
-// ---- audit 3.1.332 OPTIONSFRAMEWORK-1: a click on the nav entry of the page already shown re-runs nothing ----
-{
-    const osrc = fs.readFileSync(ROOT + '/src/options/options.js', 'utf8').replace(/^import .*$/m, '');
-    const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-    const settle = async () => { for (let i = 0; i < 6; i++) await sleep(5); };   // microtasks and 0 ms hashchange timers only
-    // the real options.js shell on a stub DOM (same stub as the 3.1.331 OPTIONSFRAMEWORK-1/2 checks)
-    const shell = (hash) => {
-        const doc = {}, win = {}, calls = [];
-        const on = (m) => (t, f) => (m[t] = m[t] || []).push(f);
-        const cls = {add() {}, remove() {}, contains: () => false, toggle() {}};
-        const navUl = {id: 'nav-mobile', tagName: 'UL', classList: cls};
-        const anchors = {};
-        for (const p of ['settings/general', 'analysis', 'review']) {
-            const li = {id: '', tagName: 'LI', classList: cls, parentElement: navUl};
-            anchors[p] = {id: p, tagName: 'A', hash: '#' + p, classList: cls, parentElement: li, addEventListener(t, f) { this.onclick = f; }};
-        }
-        const content = {innerHTML: ''}, title = {innerText: ''};
-        const loc = {h: hash, get hash() { return this.h; }, set hash(v) {
-            v = v.startsWith('#') ? v : '#' + v; if (v === this.h) return; this.h = v;
-            setTimeout(() => (win.hashchange || []).forEach(f => f({})), 0); }};
-        const titles = {'settings/general': 'General Settings', analysis: 'Analysis', review: 'Game Review'};
-        const c = vm.createContext({console, setTimeout, Promise, JSON, Array, location: loc,
-            history: {replaceState: (s, t, u) => { loc.h = u; }},
-            M: {Sidenav: {init() {}}, ScrollSpy: {init: () => []}, Tooltip: {init() {}}},
-            MephistoConfig: {get: () => null, ready: Promise.resolve(), themeIsDark: () => false},
-            chrome: {storage: {onChanged: {addListener() {}}}},
-            MephistoI18n: {use: async () => {}, apply() {}, lang: 'en'},
-            document: {addEventListener: on(doc), documentElement: {classList: cls},
-                getElementById: (id) => anchors[id] || ({title, header: {scrollIntoView() {}}})[id] || null,
-                querySelector: (s) => s === 'head' ? {appendChild() {}} : content,
-                querySelectorAll: (s) => s === '#nav-mobile a.menu-item' ? Object.values(anchors) : [],
-                getElementsByClassName: () => []},
-            require: async (path, type = 'js') => {
-                const p = path.replace(/^pages\//, '').replace(/\/[^/]+$/, '');
-                if (type === 'html') return {innerHTML: 'html:' + p};
-                if (type === 'css') return {};
-                return {title: titles[p], page: {onInit() { calls.push(p); }}};
-            }});
-        c.window = c; c.addEventListener = on(win);
-        vm.runInContext(osrc, c);
-        doc.DOMContentLoaded.forEach(f => f());
-        return {calls, anchors, loc, title, content};
-    };
-    (async () => {
-        const s = shell('#analysis');
-        await settle();
-        const a = s.anchors.analysis;
-        a.onclick({target: a, button: 0}); s.loc.hash = a.hash;   // handler, then the link's own (same-hash) navigation
-        await settle();
-        ok('OPTIONSFRAMEWORK-1 (3.1.332): re-clicking Analysis while it is shown does not run its onInit again (no leave hook runs, so its resize observer stayed on the old board)',
-           s.calls.join() === 'analysis', s.calls);
-        const r = s.anchors.review;
-        r.onclick({target: r, button: 0}); s.loc.hash = r.hash;
-        await settle();
-        ok('...a click on another page still loads it once', s.calls.join() === 'analysis,review' && s.title.innerText === 'Game Review', s.calls);
-    })();
-}
-// ---- audit 3.1.332 OPTIONSFRAMEWORK-2: a modifier-click on a nav entry leaves the current tab where it is ----
-{
-    const osrc = fs.readFileSync(ROOT + '/src/options/options.js', 'utf8').replace(/^import .*$/m, '');
-    const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-    const settle = async () => { for (let i = 0; i < 6; i++) await sleep(5); };   // microtasks and 0 ms hashchange timers only
-    // the real options.js shell on a stub DOM (same stub as the 3.1.331 OPTIONSFRAMEWORK-1/2 checks)
-    const shell = (hash) => {
-        const doc = {}, win = {}, calls = [];
-        const on = (m) => (t, f) => (m[t] = m[t] || []).push(f);
-        const cls = {add() {}, remove() {}, contains: () => false, toggle() {}};
-        const navUl = {id: 'nav-mobile', tagName: 'UL', classList: cls};
-        const anchors = {};
-        for (const p of ['settings/general', 'analysis', 'review']) {
-            const li = {id: '', tagName: 'LI', classList: cls, parentElement: navUl};
-            anchors[p] = {id: p, tagName: 'A', hash: '#' + p, classList: cls, parentElement: li, addEventListener(t, f) { this.onclick = f; }};
-        }
-        const content = {innerHTML: ''}, title = {innerText: ''};
-        const loc = {h: hash, get hash() { return this.h; }, set hash(v) {
-            v = v.startsWith('#') ? v : '#' + v; if (v === this.h) return; this.h = v;
-            setTimeout(() => (win.hashchange || []).forEach(f => f({})), 0); }};
-        const titles = {'settings/general': 'General Settings', analysis: 'Analysis', review: 'Game Review'};
-        const c = vm.createContext({console, setTimeout, Promise, JSON, Array, location: loc,
-            history: {replaceState: (s, t, u) => { loc.h = u; }},
-            M: {Sidenav: {init() {}}, ScrollSpy: {init: () => []}, Tooltip: {init() {}}},
-            MephistoConfig: {get: () => null, ready: Promise.resolve(), themeIsDark: () => false},
-            chrome: {storage: {onChanged: {addListener() {}}}},
-            MephistoI18n: {use: async () => {}, apply() {}, lang: 'en'},
-            document: {addEventListener: on(doc), documentElement: {classList: cls},
-                getElementById: (id) => anchors[id] || ({title, header: {scrollIntoView() {}}})[id] || null,
-                querySelector: (s) => s === 'head' ? {appendChild() {}} : content,
-                querySelectorAll: (s) => s === '#nav-mobile a.menu-item' ? Object.values(anchors) : [],
-                getElementsByClassName: () => []},
-            require: async (path, type = 'js') => {
-                const p = path.replace(/^pages\//, '').replace(/\/[^/]+$/, '');
-                if (type === 'html') return {innerHTML: 'html:' + p};
-                if (type === 'css') return {};
-                return {title: titles[p], page: {onInit() { calls.push(p); }}};
-            }});
-        c.window = c; c.addEventListener = on(win);
-        vm.runInContext(osrc, c);
-        doc.DOMContentLoaded.forEach(f => f());
-        return {calls, anchors, loc, title, content};
-    };
-    (async () => {
-        const s = shell('#analysis');
-        await settle();
-        const r = s.anchors.review;
-        const res = {};
-        for (const k of ['metaKey', 'ctrlKey', 'shiftKey', 'altKey']) {
-            r.onclick({target: r, button: 0, [k]: true});   // the browser's default opens the new tab/window; this tab's URL does not move
-            await settle();
-            res[k] = {calls: s.calls.join(), hash: s.loc.hash, title: s.title.innerText};
-        }
-        ok('OPTIONSFRAMEWORK-2 (3.1.332): Cmd/Ctrl/Shift/Alt-click on Game Review keeps Analysis loaded in this tab (no hash change, no load, so no teardown)',
-           Object.values(res).every(v => v.calls === 'analysis' && v.hash === '#analysis' && v.title === 'Analysis'), res);
-        r.onclick({target: r, button: 0}); s.loc.hash = r.hash;
-        await settle();
-        ok('...a plain click still navigates', s.calls.join() === 'analysis,review' && s.loc.hash === '#review', s.calls);
-    })();
-}
+// ---- audit 3.1.332 OPTIONSFRAMEWORK-1 / -2: a click on the nav entry of the page shown, and a modifier-click ----
+(async () => {
+    const S = optionsShell({hash: '#analysis'});
+    await S.settle();
+    S.click('analysis'); await S.settle();
+    eq('OPTIONSFRAMEWORK-1 (3.1.332): re-clicking Analysis while it is shown does not run its onInit again', S.calls, ['analysis']);
+    const res = [];
+    for (const k of ['metaKey', 'ctrlKey', 'shiftKey', 'altKey']) {
+        S.click('review', {[k]: true}); await S.settle();
+        res.push([S.calls.join(), S.loc.hash, S.title.innerText].join(' '));
+    }
+    ok('OPTIONSFRAMEWORK-2 (3.1.332): Cmd/Ctrl/Shift/Alt-click on Game Review keeps Analysis loaded in this tab (no hash change, no load, so no teardown)',
+       res.every(r => r === 'analysis #analysis Analysis'), res);
+    S.click('review'); await S.settle();
+    eq('...a plain click still navigates, once', [S.calls, S.loc.hash, S.title.innerText], [['analysis', 'review'], '#review', 'Game Review']);
+})();
 // ---- audit 3.1.332 PUZZLEDB-1: every Remove button is disabled while a puzzle import runs, so a removal cannot be silently undone ----
 (async () => {
     const gj = generalSource();
@@ -2509,41 +2303,23 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
 }
 // ---- audit 3.1.335 OPTIONSJS-1: a range value set from code (Restore Defaults) repaints its slider fill ----
 {
-    const osrc = fs.readFileSync(ROOT + '/src/options/options.js', 'utf8').replace(/^import .*$/m, '');
     const fsrc = fs.readFileSync(ROOT + '/src/options/util/FormElement.js', 'utf8').replace(/^export class/m, 'class');
-    // the real options.js shell on a stub DOM; document listeners keep their capture flag so the
-    // range's dispatchEvent can follow the DOM rule: capture listeners on ancestors always run,
-    // bubble-phase ones only for an event built with {bubbles: true}
-    const docL = [], win = {};
-    const cls = {add() {}, remove() {}, contains: () => false, toggle() {}};
-    const flag = (o) => typeof o === 'boolean' ? o : !!(o && o.capture);
+    // the DOM's rule: capture listeners on ancestors always run, bubble-phase ones only for {bubbles: true}
     const range = {
         type: 'range', min: '0', max: '100', value: '20', own: [], props: {},
         style: {setProperty(k, v) { range.props[k] = v; }},
         matches: (s) => s === 'input[type=range]',
         addEventListener(t, f) { this.own.push([t, f]); },
         dispatchEvent(ev) {
-            const e = {type: ev.type, bubbles: !!ev.bubbles, target: range};
-            docL.filter(l => l.t === e.type && l.capture).forEach(l => l.f(e));
+            const e = {type: ev.type, bubbles: !!ev.bubbles, target: range}, above = S.heard.doc[e.type] || [];
+            above.filter(f => f.capture).forEach(f => f(e));
             this.own.filter(([t]) => t === e.type).forEach(([, f]) => f(e));
-            if (e.bubbles) docL.filter(l => l.t === e.type && !l.capture).forEach(l => l.f(e));
+            if (e.bubbles) above.filter(f => !f.capture).forEach(f => f(e));
             return true;
         },
     };
-    const doc = {addEventListener: (t, f, o) => docL.push({t, f, capture: flag(o)}), documentElement: {classList: cls},
-        getElementById: (id) => id === 'arrow_opacity_range' ? range : null,
-        querySelector: () => ({appendChild() {}}), querySelectorAll: () => [], getElementsByClassName: () => []};
-    const c = vm.createContext({console, setTimeout, Promise, JSON, Array, Event, location: {hash: '#about'},
-        history: {replaceState() {}},
-        M: {Sidenav: {init() {}}, ScrollSpy: {init: () => []}, Tooltip: {init() {}}},
-        MephistoConfig: {get: () => null, ready: Promise.resolve(), themeIsDark: () => false},
-        chrome: {storage: {onChanged: {addListener() {}}}},
-        MephistoI18n: {use: async () => {}, apply() {}, lang: 'en', t: (k, d) => d},
-        document: doc, require: () => new Promise(() => {})});   // the page load never finishes: only the listeners matter
-    c.window = c; c.addEventListener = (t, f) => (win[t] = win[t] || []).push(f);
-    vm.runInContext(osrc, c);
-    (doc.DOMContentLoaded || []).forEach(f => f());
-    docL.filter(l => l.t === 'DOMContentLoaded').forEach(l => l.f({}));
+    // the page load never finishes: only the listeners matter
+    const S = optionsShell({world: {Event}, doc: {getElementById: (id) => id === 'arrow_opacity_range' ? range : null}, wrap: () => () => new Promise(() => {})}), c = S.c;
     vm.runInContext(fsrc + '; var fe = new FormElement("arrow_opacity", "Arrow Opacity:", "range", 75);', c);
     c.fe.setValue(75);   // what pullConfigValues does after Appearance's Restore Defaults
     ok('OPTIONSJS-1 (3.1.335): FormElement.setValue on a range (Appearance Restore Defaults, 20 -> 75) repaints its fill to 75%',
@@ -6079,56 +5855,21 @@ const HK = (() => {
 }
 // ---- audit 3.1.343 SHOT-SMALLPAGES-19: the options tab names the page in the UI language ----
 // the static <title> read an English "Mephisto Options" on every page and in every language
-{
-    const osrc = fs.readFileSync(ROOT + '/src/options/options.js', 'utf8').replace(/^import .*$/m, '');
-    const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-    const settle = async () => { for (let i = 0; i < 6; i++) await sleep(5); };
-    const doc = {}, win = {};
-    const on = (m) => (t, f) => (m[t] = m[t] || []).push(f);
-    const cls = {add() {}, remove() {}, contains: () => false, toggle() {}};
-    const navUl = {id: 'nav-mobile', tagName: 'UL', classList: cls};
-    const anchors = {};
-    for (const p of ['settings/general', 'about']) {
-        const li = {id: '', tagName: 'LI', classList: cls, parentElement: navUl};
-        anchors[p] = {id: p, tagName: 'A', hash: '#' + p, classList: cls, parentElement: li, dataset: {i18n: 'nav_' + p}, addEventListener(t, f) { this.onclick = f; }};
-    }
-    // #title as the DOM has it: innerText and textContent are one text
-    const title = {dataset: {}, _t: '', get innerText() { return this._t; }, set innerText(v) { this._t = v; }, get textContent() { return this._t; }};
+(async () => {
     const de = {'nav_settings/general': 'Allgemeine Einstellungen', nav_about: 'Über'};
     let lang = 'en';
-    const document = {title: 'Mephisto Options', addEventListener: on(doc), documentElement: {classList: cls},
-        getElementById: (id) => anchors[id] || ({title, header: {scrollIntoView() {}}})[id] || null,
-        querySelector: (s) => s === 'head' ? {appendChild() {}} : {innerHTML: ''},
-        querySelectorAll: (s) => s === '#nav-mobile a.menu-item' ? Object.values(anchors) : [],
-        getElementsByClassName: () => []};
-    const loc = {h: '#about', get hash() { return this.h; }, set hash(v) { this.h = v.startsWith('#') ? v : '#' + v; }};
-    const c = vm.createContext({console, setTimeout, Promise, JSON, Array, location: loc, document,
-        M: {Sidenav: {init() {}}, ScrollSpy: {init: () => []}, Tooltip: {init() {}}},
-        MephistoConfig: {get: () => null, ready: Promise.resolve(), themeIsDark: () => false},
-        chrome: {storage: {onChanged: {addListener() {}}}},
-        // apply() rewrites #title from its data-i18n key, as the real one does
-        MephistoI18n: {use: async (l) => { lang = l; c.MephistoI18n.lang = l; }, lang: 'en',
-            t: (k, fb) => lang === 'de' ? de[k] : fb,
-            apply() { if (title.dataset.i18n && lang === 'de') title.innerText = de[title.dataset.i18n]; }},
-        require: async (path, type = 'js') => type === 'html' ? {innerHTML: ''} : type === 'css' ? {} :
-            {title: path.includes('about') ? 'About' : 'General Settings', page: {onInit() {}}}});
-    c.window = c; c.addEventListener = on(win);
-    vm.runInContext(osrc, c);
-    (async () => {
-        doc.DOMContentLoaded.forEach(f => f());
-        await settle();
-        const en = document.title;
-        await c.applyLanguage('de');
-        const deAbout = document.title;
-        anchors['settings/general'].onclick({target: anchors['settings/general']});
-        await settle();
-        ok('SHOT-SMALLPAGES-19: the options tab names the page, not "Mephisto Options"', en === 'Mephisto: About', en);
-        ok('...a language change renames the tab, and a page change follows in that language',
-           deAbout === 'Mephisto: Über' && document.title === 'Mephisto: Allgemeine Einstellungen', [deAbout, document.title]);
-        const html = fs.readFileSync(ROOT + '/src/options/options.html', 'utf8');
-        ok('...the static <title> shown before the script runs carries no English "Options"', /<title>Mephisto<\/title>/.test(html), /<title>[^<]*/.exec(html)?.[0]);
-    })();
-}
+    const I = {lang, use: async (l) => { I.lang = lang = l; }, t: (k, en) => lang === 'de' ? de[k] : en,
+        // rewrites #title from its data-i18n key, as the real one does
+        apply() { const {title} = S; if (title.dataset.i18n && lang === 'de') title.innerText = de[title.dataset.i18n]; }};
+    const S = optionsShell({hash: '#about', world: {MephistoI18n: I}}), tab = () => S.c.document.title;
+    await S.settle();
+    eq('SHOT-SMALLPAGES-19: the options tab names the page, not "Mephisto Options"', tab(), 'Mephisto: About');
+    await S.c.applyLanguage('de');
+    const about = tab();
+    S.click('settings/general'); await S.settle();
+    eq('...a language change renames the tab, and a page change follows in that language', [about, tab()], ['Mephisto: Über', 'Mephisto: Allgemeine Einstellungen']);
+    ok('...the static <title> shown before the script runs carries no English "Options"', /<title>Mephisto<\/title>/.test(source('src/options/options.html')));
+})();
 // ---- audit 3.1.343 SHOT-GEN-LIGHT-9: the section nav lights Updates (or the clicked one) at the bottom ----
 // ScrollSpy lights the first section crossing 200 px below the top; the short last sections never get
 // there, so at the bottom Hotkeys kept the light while Diagnostics and Updates were on screen
@@ -6162,50 +5903,29 @@ const HK = (() => {
 }
 // ---- SHOT-GEN-LIGHT-9 follow-up: a resize at the bottom outlasts ScrollSpy's 200 ms resize throttle ----
 // ScrollSpy's throttled resize pass landed after the one-frame fix and put Hotkeys back, with no scroll to correct it
-{
-    const osrc = fs.readFileSync(ROOT + '/src/options/options.js', 'utf8').replace(/^import .*$/m, '');
-    const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-    const doc = {}, win = {};
-    const on = (m) => (t, f) => (m[t] = m[t] || []).push(f);
-    const cls = {add() {}, remove() {}, contains: () => false, toggle() {}};
+(async () => {
     const ids = ['engine', 'timing', 'hotkeys', 'diagnostics', 'updates'];
     const tops = {engine: 0, timing: 1000, hotkeys: 2000, diagnostics: 2500, updates: 2750};
     const root = {scrollTop: 2000, scrollHeight: 3000};   // at the bottom of a 3000 px page, 1000 px viewport
     const lit = new Set(['hotkeys']);
     const links = Object.fromEntries(ids.map(id => [id, {classList: {toggle: (c, on) => on ? lit.add(id) : lit.delete(id)}}]));
     const secs = ids.map(id => ({id, offsetHeight: 200, getBoundingClientRect: () => ({bottom: tops[id] + 200 - root.scrollTop})}));
-    const nav = {id: 'settings/general', tagName: 'A', hash: '#settings/general', classList: cls, dataset: {},
-        parentElement: {id: 'nav-mobile', tagName: 'UL', classList: cls}, addEventListener() {}};
-    const title = {dataset: {}, innerText: '', textContent: ''};
     let frames = [];
     const flush = () => { const f = frames; frames = []; f.forEach(cb => cb()); };
-    const document = {title: '', addEventListener: on(doc), documentElement: {classList: cls}, scrollingElement: root,
-        getElementById: (id) => id === 'settings/general' ? nav : id === 'title' ? title : id === 'header' ? {scrollIntoView() {}} : null,
-        querySelector: (s) => s === 'head' ? {appendChild() {}} : links[/a\[href="#([\w-]+)"\]/.exec(s)?.[1]] || {innerHTML: ''},
-        querySelectorAll: (s) => s === '.scrollspy' ? secs : [],
-        getElementsByClassName: () => []};
-    const c = vm.createContext({console, setTimeout, clearTimeout, Promise, JSON, Array, location: {hash: '#settings/general'}, document,
-        innerHeight: 1000, requestAnimationFrame: (cb) => frames.push(cb),
-        M: {Sidenav: {init() {}}, ScrollSpy: {init: () => [], _visibleElements: []}, Tooltip: {init() {}}},
-        MephistoConfig: {get: () => null, ready: Promise.resolve(), themeIsDark: () => false},
-        chrome: {storage: {onChanged: {addListener() {}}}},
-        MephistoI18n: {use: async () => {}, lang: 'en', t: (k, fb) => fb, apply() {}},
-        require: async (path, type = 'js') => type === 'html' ? {innerHTML: ''} : type === 'css' ? {} : {title: 'General Settings', page: {onInit() {}}}});
-    c.window = c; c.addEventListener = on(win);
-    vm.runInContext(osrc, c);
-    (async () => {
-        doc.DOMContentLoaded.forEach(f => f());
-        for (let i = 0; i < 6; i++) await sleep(5);   // the page load resets the nav state
-        (win.resize || []).forEach(f => f());
-        setTimeout(() => lit.add('hotkeys'), 200);    // ScrollSpy's throttled resize pass relights Hotkeys
-        flush();
-        const first = [...lit].join();
-        await sleep(320);
-        flush();
-        ok('SHOT-GEN-LIGHT-9: a resize at the bottom lights Updates a frame later', first === 'updates', first);
-        ok('...and still after ScrollSpy\'s 200 ms throttled resize pass relit Hotkeys', [...lit].join() === 'updates', [...lit].join());
-    })();
-}
+    const S = optionsShell({
+        world: {innerHeight: 1000, requestAnimationFrame: (cb) => frames.push(cb), M: {Sidenav: {init() {}}, ScrollSpy: {init: () => [], _visibleElements: []}, Tooltip: {init() {}}}},
+        doc: {scrollingElement: root, querySelectorAll: (s) => s === '.scrollspy' ? secs : [],
+            querySelector: (s) => s === 'head' ? {appendChild() {}} : links[/a\[href="#([\w-]+)"\]/.exec(s)?.[1]] || {innerHTML: ''}}});
+    await S.settle();   // the page load resets the nav state
+    S.fire(S.heard.win, 'resize');
+    setTimeout(() => lit.add('hotkeys'), 200);    // ScrollSpy's throttled resize pass relights Hotkeys
+    flush();
+    const first = [...lit].join();
+    await new Promise(r => setTimeout(r, 320));
+    flush();
+    ok('SHOT-GEN-LIGHT-9: a resize at the bottom lights Updates a frame later', first === 'updates', first);
+    ok('...and still after ScrollSpy\'s 200 ms throttled resize pass relit Hotkeys', [...lit].join() === 'updates', [...lit].join());
+})();
 // ---- audit 3.1.343 SHOT-SMALLPAGES-3: the About picture never runs past its text column ----
 // a fixed 500px cap on the 1259px source ran into the sticky contents nav at 820px and off a 600px window
 {
