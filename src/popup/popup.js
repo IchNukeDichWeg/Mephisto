@@ -1729,11 +1729,22 @@ function maia2_on_line(text) {
 // Counts engine starts and stops: a start that waited for the document while the panel closed (or while a
 // newer start began) loads nothing.
 let engine_start = 0;
+// The toolbar popup closes on any click beside it, without a word. The browser closes this port with it, and
+// the host frees the popup's engines on that (offscreen.js, LEASE_PORT); else they searched on for a minute.
+let engine_lease = null;
+function hold_engine_lease() {
+    if (IS_CONTENT_SCRIPT || engine_lease) return;
+    try {
+        engine_lease = chrome.runtime.connect({name: 'mephisto-engine-lease:' + ENGINE_CLIENT});
+        engine_lease.onDisconnect.addListener(() => { engine_lease = null; });
+    } catch (e) { /* no worker: the ping lease still ends a search */ }
+}
 // Create/replace this panel's offscreen engine and load its net; the setoption lines that follow are queued
 // in order. False when start `mine` was overtaken.
 async function ensure_offscreen_engine(engineName, mine) {
     try { await chrome.runtime.sendMessage({ensureOffscreen: true}); } catch (e) { /* SW spinning up */ }
     if (mine !== engine_start) return false;
+    hold_engine_lease();   // after the document stands, or the port reaches nobody
     // not awaited: the host queues uci sent while it loads, so a slow load doesn't stall the panel
     engine_loading_since = Date.now();
     chrome.runtime.sendMessage({toOffscreen: true, clientId: ENGINE_CLIENT, cmd: 'init',

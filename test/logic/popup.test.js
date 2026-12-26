@@ -4752,7 +4752,7 @@ print(json.dumps(r))`;
             var pending_stops = 0, one_pass_owed = 0, pending_engine_options = {}, search_active = false, stop_charged_at = 0, remote_gen = 0, native_inflight = null;
             var search_threads_set = null, search_multipv_set = null, remote_multipv_set = null, engine_loading_since = 0, last_go = '', engine_net_seen = '';
             var last_eval = {fen: ''}, last_pos = {startFen: null, moves: ''}, setup_fen = null, analysed_push_key = null;
-            var offscreen_engine = {uci: (l) => uci.push(l)}; var ENGINE_CLIENT = 'toolbar';
+            var offscreen_engine = {uci: (l) => uci.push(l)}; var ENGINE_CLIENT = 'toolbar', IS_CONTENT_SCRIPT = true;
             var NO_ELO_ENGINES = [], ELO_RANGE = {}, SKILL_ENGINES = [], RODENT_ENGINES = [];
             var is_remote = () => false, effective_multipv = () => 1, engine_elo = () => 0, update_engine_id = () => {}, on_engine_error = (e) => { throw new Error(e); };`
             + sl('const WASM_ENGINES =', 'const offscreen_engine =') + sl('let engine_start = 0;', 'function send_engine_uci(')

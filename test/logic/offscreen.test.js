@@ -266,6 +266,9 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
     // a dispose on purpose says release: its port closing is not a page close
     p2.post({release: true}); p2.close(); await settle();
     ok('LEASE-PORT: a released port leaves the engine to the explicit dispose', (await stat()).clients.includes('analysis-b'));
+    const bubble = port('mephisto-engine-lease:toolbar'); for (const id of ['toolbar', 'toolbar:hr', 'toolbar:ua', '7:hr']) msg(id, {cmd: 'init', engine: 'stockfish-11-hce'}); await settle();
+    bubble.close(); await settle(); const left = (await stat()).clients;
+    ok('LEASE-PORT: a closed toolbar popup takes its helper engines with it, and nobody else\'s', !left.some(id => /^toolbar/.test(id)) && left.includes('7:hr'), left);
     ok('LEASE-PORT: unrelated port names are ignored', (port('stockfish-18-native').close(), true) && (await stat()).clients.includes('analysis-b'));
     const esrc = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
     ok('LEASE-PORT: options-page engines open the port after the document exists and release it on dispose',

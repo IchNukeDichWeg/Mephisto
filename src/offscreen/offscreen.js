@@ -95,8 +95,8 @@ function stopOrphanedSearches(now = Date.now()) {
 }
 setInterval(stopOrphanedSearches, LEASE_SWEEP_MS);
 
-// A closed options page sends no dispose. Its engines (Analysis, Game Review) hold a port that the
-// browser closes with the page, so an unannounced close frees the engine at once. Only the NEWEST port
+// A closed options page or toolbar popup sends no dispose. Its engines hold a port that the browser
+// closes with the page, so an unannounced close frees the engine at once. Only the NEWEST port
 // of a client id counts (a rebuilt engine re-inits the same id); a deliberate dispose says `release`.
 const LEASE_PORT = 'mephisto-engine-lease:';
 const leaseOwner = {};   // clientId -> the port of the page holding it now
@@ -111,7 +111,8 @@ chrome.runtime.onConnect?.addListener(port => {
         delete leaseOwner[clientId];
         if (released) return;
         console.log(`[Mephisto] offscreen: the page holding ${clientId} closed -- disposing its engine`);
-        forgetClient(clientId);
+        // with the panel's helpers, named after it: Maia's second pass, Human Reply, user arrows, bench
+        for (const sub of ['', ':m2', ':hr', ':ua', ':bn']) forgetClient(clientId + sub);
         maybeGoIdle();
     });
 });
