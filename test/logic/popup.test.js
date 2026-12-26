@@ -1181,23 +1181,17 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 
     // --- content-script listener: macros through the same MephistoPanel.hotkey as single keys
     const cs = contentSource();
-    // from the held-key set the listener shares with its keyup partner
-    const ls = cs.lastIndexOf('const hotkeyHeld = new Set();', cs.indexOf("document.addEventListener('keydown', (e) => {\n    if (!self.MephistoPanel?.isBooted?.()) return;"));
-    const le = cs.indexOf('\n}, true);', ls) + 10;
-    if (ls < 0 || le < 10) { fails++; console.log('FAIL could not slice the content-script hotkey listener'); }
-    else {
-        let handler = null, calls = [], booted = true;
-        hctx.document = {addEventListener: (t, f) => { if (t === 'keydown') handler = f; }};
+    {
+        let calls = [], booted = true;
         hctx.overlayHost = null; hctx.overlayRoot = null;
         hctx.MephistoPanel = {isBooted: () => booted, hotkey: (a) => {
             calls.push(a); if (a === 'panic') booted = false; return a !== 'manual_play'; }};
-        vm.runInContext((declSrc(cs, 'isTextEntry') + '\n'), hctx);   // the listener's typing test (audit 3.1.330 CLICKB-1)
-        vm.runInContext(cs.slice(ls, le), hctx);
+        vm.runInContext(declsOf(cs, ['isTextEntry', 'hotkeyHeld', 'onHotkeyDown']), hctx);
         const press = (o) => {
             calls = []; booted = true;
-            const e = {key: 'q', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false,
+            const e = {isTrusted: true, key: 'q', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false,
                 target: {tagName: 'DIV'}, prevented: false, preventDefault() { this.prevented = true; }, stopPropagation() {}, ...o};
-            handler(e);
+            hctx.onHotkeyDown(e);
             return e;
         };
         reset();

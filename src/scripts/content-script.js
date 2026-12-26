@@ -489,9 +489,14 @@ const variantFacts = () => ({variant: detectVariant(), href: location.href, stat
 // so a held toggle ended in whatever state the count left it. Repeats never act; they stay swallowed
 // when the first press was (a held F must not flip a lichess board), and pass on when it was not.
 const hotkeyHeld = new Set();   // e.code of keys whose first press the panel swallowed
-document.addEventListener('keyup', (e) => { hotkeyHeld.delete(e.code || e.key); }, true);
-document.addEventListener('keydown', (e) => {
-    if (!self.MephistoPanel?.isBooted?.()) return; // no in-page panel -> don't swallow the site's keys
+// Trusted events only: a page could press our hotkeys with made-up ones, or tell from a swallowed key that
+// the panel is open.
+document.addEventListener('keyup', onHotkeyUp, true);
+document.addEventListener('keydown', onHotkeyDown, true);
+function onHotkeyUp(e) { if (e.isTrusted) hotkeyHeld.delete(e.code || e.key); }
+function onHotkeyDown(e) {
+    // no in-page panel -> don't swallow the site's keys
+    if (!e.isTrusted || !self.MephistoPanel?.isBooted?.()) return;
     const held = e.code || e.key;
     if (e.repeat) {
         if (hotkeyHeld.has(held)) { e.preventDefault(); e.stopPropagation(); }
@@ -533,7 +538,7 @@ document.addEventListener('keydown', (e) => {
             return;
         }
     }
-}, true);
+}
 
 // Deliver to whichever panel is live: in-page by direct call (a promise a click dispatch can await),
 // the toolbar popup by runtime messaging.

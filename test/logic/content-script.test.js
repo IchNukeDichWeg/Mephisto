@@ -1,6 +1,8 @@
 // Logic checks: the content scripts (content-script.js, panel-board.js, bot-games.js).
 // Run alone with: node test/logic/content-script.test.js
-const {fs, vm, ROOT, ok, chessWorld, fakeChrome, eq, declSrc, panelSource, contentSource, workerSource} = require('./harness');
+const {fs, vm, ROOT, ok, chessWorld, fakeChrome, eq, declSrc, declsOf, panelSource, contentSource, workerSource} = require('./harness');
+// the hotkey listener with what it needs
+const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown'];
 
 // From-Position start capture (content-script): the page's initialFen -- or, on vs-AI pages that
 // ship no round JSON, the variant-link editor href (turn included!) -- must win over the piece
@@ -1543,19 +1545,15 @@ const {fs, vm, ROOT, ok, chessWorld, fakeChrome, eq, declSrc, panelSource, conte
     ok('CLICKB-1: the input event a checkbox or select fires still stays in the panel',
        fire('input', checkbox) && fire('input', select));
     // the hotkey listener itself, real source
-    // from the held-key set the listener shares with its keyup partner
-    const ls = cs.lastIndexOf('const hotkeyHeld = new Set();', cs.indexOf("document.addEventListener('keydown', (e) => {\n    if (!self.MephistoPanel?.isBooted?.()) return;"));
-    const le = cs.indexOf('\n}, true);', ls) + 10;
-    let handler = null, calls = [];
+    let calls = [];
     const host = {tagName: 'DIV'}, hroot = {activeElement: null};
     const h = vm.createContext({overlayHost: host, overlayRoot: hroot,
         MephistoConfig: {hotkeyString: (e) => e.key, hotkeyTyped: (e) => e.key, hotkeys: () => ({eval_bar: 'e', panic: 'x'}), hotkeyMacros: () => []},
-        MephistoPanel: {isBooted: () => true, hotkey: (x) => { calls.push(x); return true; }},
-        document: {addEventListener: (t, f) => { if (t === 'keydown') handler = f; }}});
+        MephistoPanel: {isBooted: () => true, hotkey: (x) => { calls.push(x); return true; }}});
     h.self = h;
-    vm.runInContext(declSrc(cs, 'isTextEntry') + '\n' + (cs.slice(ls, le).includes('const hotkeyHeld') ? '' : 'var hotkeyHeld = new Set();\n') + cs.slice(ls, le), h);   // the held-key set sits above the listener
+    vm.runInContext(declsOf(cs, HOTKEY_DECLS), h);
     const press = (key, target, focused) => { calls = []; hroot.activeElement = focused || null;
-        handler({key, target, preventDefault() {}, stopPropagation() {}}); return calls.join(','); };
+        h.onHotkeyDown({isTrusted: true, key, target, preventDefault() {}, stopPropagation() {}}); return calls.join(','); };
     ok('CLICKB-1: e fires after a click on a Quick Settings checkbox (focus held inside the panel)', press('e', host, checkbox) === 'eval_bar');
     ok('CLICKB-1: Panic fires with a panel select focused', press('x', host, select) === 'panic');
     ok('CLICKB-1: typing in the panel FEN box still fires nothing', press('e', host, {tagName: 'INPUT', type: 'text'}) === '');
@@ -4121,14 +4119,11 @@ const {fs, vm, ROOT, ok, chessWorld, fakeChrome, eq, declSrc, panelSource, conte
     vm.createContext(c);
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8'), c);
     const C = c.MephistoConfig;
-    const ls = cs.indexOf("document.addEventListener('keydown', (e) => {\n    if (!self.MephistoPanel?.isBooted?.()) return;");
-    const le = cs.indexOf('\n}, true);', ls) + 10;
-    let handler = null, calls = [];
-    Object.assign(c, {overlayHost: {}, overlayRoot: {activeElement: null}, MephistoPanel: {isBooted: () => true, hotkey: (x) => { calls.push(x); return true; }},
-        document: {addEventListener: (t, f) => { if (t === 'keydown') handler = f; }}});
-    vm.runInContext(declSrc(cs, 'isTextEntry') + '\n' + (cs.slice(ls, le).includes('const hotkeyHeld') ? '' : 'var hotkeyHeld = new Set();\n') + cs.slice(ls, le), c);   // the held-key set sits above the listener
+    let calls = [];
+    Object.assign(c, {overlayHost: {}, overlayRoot: {activeElement: null}, MephistoPanel: {isBooted: () => true, hotkey: (x) => { calls.push(x); return true; }}});
+    vm.runInContext(declsOf(cs, HOTKEY_DECLS), c);
     const press = (key, code, extra = {}) => { calls = [];
-        handler({key, code, ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, target: {tagName: 'BODY'}, preventDefault() {}, stopPropagation() {}, ...extra});
+        c.onHotkeyDown({isTrusted: true, key, code, ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, target: {tagName: 'BODY'}, preventDefault() {}, stopPropagation() {}, ...extra});
         return calls.join(','); };
     ok('STORES-RARE-1: on ЙЦУКЕН the A key (\'ф\') toggles Autoplay', press('ф', 'KeyA') === 'autoplay', press('ф', 'KeyA'));
     ok('STORES-RARE-1: ...and the X key (\'ч\') is Panic', press('ч', 'KeyX') === 'panic', press('ч', 'KeyX'));
@@ -4218,17 +4213,13 @@ const {fs, vm, ROOT, ok, chessWorld, fakeChrome, eq, declSrc, panelSource, conte
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8'), sc);
     const C = sc.MephistoConfig;
     await C.ready;
-    // from the held-key set the listener shares with its keyup partner
-    const ls = cs.lastIndexOf('const hotkeyHeld = new Set();', cs.indexOf("document.addEventListener('keydown', (e) => {\n    if (!self.MephistoPanel?.isBooted?.()) return;"));
-    const le = cs.indexOf('\n}, true);', ls) + 10;
-    let handler = null, calls = [];
+    let calls = [];
     const h = vm.createContext({overlayHost: {tagName: 'DIV'}, overlayRoot: {activeElement: null}, MephistoConfig: C,
-        MephistoPanel: {isBooted: () => true, hotkey: (x) => { calls.push(x); return true; }},
-        document: {addEventListener: (t, f) => { if (t === 'keydown') handler = f; }}});
+        MephistoPanel: {isBooted: () => true, hotkey: (x) => { calls.push(x); return true; }}});
     h.self = h;
-    vm.runInContext(declSrc(cs, 'isTextEntry') + '\n' + (cs.slice(ls, le).includes('const hotkeyHeld') ? '' : 'var hotkeyHeld = new Set();\n') + cs.slice(ls, le), h);   // the held-key set sits above the listener
+    vm.runInContext(declsOf(cs, HOTKEY_DECLS), h);
     const press = (key, code, mods = {}) => { calls = []; let swallowed = false;
-        handler({key, code, target: {tagName: 'BODY'}, ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, ...mods,
+        h.onHotkeyDown({isTrusted: true, key, code, target: {tagName: 'BODY'}, ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, ...mods,
                  preventDefault() { swallowed = true; }, stopPropagation() {}});
         return calls.join(',') + (swallowed ? '!' : ''); };
     const got = [press('ф', 'KeyA'), press('ч', 'KeyX'), press('α', 'KeyA'), press('ש', 'KeyA'), press('Ф', 'KeyA', {shiftKey: true})];
@@ -4273,18 +4264,15 @@ const {fs, vm, ROOT, ok, chessWorld, fakeChrome, eq, declSrc, panelSource, conte
 // Each auto-repeat keydown ran the action again, so a held Autoplay key ended in a coin-flip state.
 {
     const cs = contentSource();
-    const kd = cs.indexOf("document.addEventListener('keydown', (e) => {\n    if (!self.MephistoPanel?.isBooted?.()) return;");
-    const ls = cs.lastIndexOf('const hotkeyHeld = new Set();', kd), le = cs.indexOf('\n}, true);', kd) + 10;
-    const on = {}, calls = [];
+    const calls = [];
     const h = vm.createContext({overlayHost: {tagName: 'DIV'}, overlayRoot: {activeElement: null},
         MephistoConfig: {hotkeyString: (e) => e.key, hotkeyTyped: (e) => e.key, hotkeys: () => ({autoplay: 'a', manual_play: ' '}), hotkeyMacros: () => []},
         // Space acts only in Manual Mode, which is off here: the panel declines it
-        MephistoPanel: {isBooted: () => true, hotkey: (x) => { calls.push(x); return x !== 'manual_play'; }},
-        document: {addEventListener: (t, f) => { on[t] = f; }}});
+        MephistoPanel: {isBooted: () => true, hotkey: (x) => { calls.push(x); return x !== 'manual_play'; }}});
     h.self = h;
-    vm.runInContext(declSrc(cs, 'isTextEntry') + '\n' + (ls > 0 ? cs.slice(ls, le) : cs.slice(kd, le)), h);
-    const ev = (type, key, code, repeat) => { let swallowed = false;
-        on[type]({key, code, repeat, target: {tagName: 'BODY'}, preventDefault() { swallowed = true; }, stopPropagation() {}}); return swallowed; };
+    vm.runInContext(declsOf(cs, HOTKEY_DECLS), h);
+    const ev = (type, key, code, repeat, isTrusted = true) => { let swallowed = false;
+        h[type === 'keyup' ? 'onHotkeyUp' : 'onHotkeyDown']({isTrusted, key, code, repeat, target: {tagName: 'BODY'}, preventDefault() { swallowed = true; }, stopPropagation() {}}); return swallowed; };
     const hold = (key, code, n) => { const s = [ev('keydown', key, code, false)]; for (let i = 0; i < n; i++) s.push(ev('keydown', key, code, true)); ev('keyup', key, code, false); return s; };
     calls.length = 0;
     const a = hold('a', 'KeyA', 15);
@@ -4297,6 +4285,11 @@ const {fs, vm, ROOT, ok, chessWorld, fakeChrome, eq, declSrc, panelSource, conte
     calls.length = 0;
     hold('a', 'KeyA', 0); hold('a', 'KeyA', 0);
     ok('CONTENT1-RARE-4: two separate taps still act twice', calls.join() === 'autoplay,autoplay', calls);
+    calls.length = 0;
+    const faked = [ev('keydown', 'a', 'KeyA', false, false), ev('keydown', 'a', 'KeyA', true, false)];
+    ev('keydown', 'a', 'KeyA', false); ev('keyup', 'a', 'KeyA', false, false);
+    eq('a key the page made up runs no hotkey, is not swallowed (that would show the panel is open) and lets no held key go',
+       [faked, calls.join(), ev('keydown', 'a', 'KeyA', true)], [[false, false], 'autoplay', true]);
 }
 
 // ---- audit 3.1.343 CONTENT1-RARE-5: typing in a page's shadow-DOM text box runs no hotkeys ----
@@ -4304,18 +4297,15 @@ const {fs, vm, ROOT, ok, chessWorld, fakeChrome, eq, declSrc, panelSource, conte
 // box read as no text field: 'a' toggled Autoplay and 'x' panicked instead of typing.
 {
     const cs = contentSource();
-    const kd = cs.indexOf("document.addEventListener('keydown', (e) => {\n    if (!self.MephistoPanel?.isBooted?.()) return;");
-    const ls = cs.lastIndexOf('const hotkeyHeld = new Set();', kd), le = cs.indexOf('\n}, true);', kd) + 10;
-    let handler = null, calls = [];
+    let calls = [];
     const host = {tagName: 'DIV'}, hroot = {activeElement: null};
     const h = vm.createContext({overlayHost: host, overlayRoot: hroot,
         MephistoConfig: {hotkeyString: (e) => e.key, hotkeyTyped: (e) => e.key, hotkeys: () => ({autoplay: 'a', panic: 'x'}), hotkeyMacros: () => []},
-        MephistoPanel: {isBooted: () => true, hotkey: (x) => { calls.push(x); return true; }},
-        document: {addEventListener: (t, f) => { if (t === 'keydown') handler = f; }}});
+        MephistoPanel: {isBooted: () => true, hotkey: (x) => { calls.push(x); return true; }}});
     h.self = h;
-    vm.runInContext(declSrc(cs, 'isTextEntry') + '\n' + (cs.slice(ls, le).includes('const hotkeyHeld') ? '' : 'var hotkeyHeld = new Set();\n') + cs.slice(ls, le), h);   // the held-key set sits above the listener
+    vm.runInContext(declsOf(cs, HOTKEY_DECLS), h);
     const press = (key, target, path, focused) => { calls = []; hroot.activeElement = focused || null;
-        handler({key, target, composedPath: () => path, preventDefault() {}, stopPropagation() {}}); return calls.join(','); };
+        h.onHotkeyDown({isTrusted: true, key, target, composedPath: () => path, preventDefault() {}, stopPropagation() {}}); return calls.join(','); };
     const wc = {tagName: 'FACEPLATE-SEARCH-INPUT'}, inner = {tagName: 'INPUT', type: 'search'};
     ok('CONTENT1-RARE-5: a letter typed in a web component\'s search box runs no hotkey',
        press('a', wc, [inner, {}, wc]) === '' && press('x', wc, [{tagName: 'DIV', isContentEditable: true}, wc]) === '');
