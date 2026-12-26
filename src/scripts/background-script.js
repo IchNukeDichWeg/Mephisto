@@ -825,6 +825,21 @@ function lichess_note_response(res, label) {   // true if it was a rate limit
     return true;
 }
 
+// One lichess request: {json}, or {error, kind, status}. `kind` is what the panel shows, translated
+// (explorer_note); `error` is the English detail for the console.
+async function lichessGet(url, label, {headers, ms = 4000} = {}) {
+    const failed = (status, note = '') => ({error: `HTTP ${status}${note}`, kind: status === 429 ? 'rate' : 'http', status});
+    if (await lichess_blocked()) return failed(lichessBlock.status, ' (lichess cooling down)');
+    try {
+        const r = await fetch(url, {headers, signal: AbortSignal.timeout(ms)});
+        lichess_note_response(r, label);
+        return r.ok ? {json: await r.json()} : failed(r.status);
+    } catch (e) {
+        // too slow, or offline / DNS (fetch's TypeError); anything else is shown without a reason
+        return {error: String(e), kind: /^(Timeout|Abort)Error$/.test(e?.name) ? 'timeout' : e instanceof TypeError ? 'offline' : undefined};
+    }
+}
+
 // Syzygy tablebase, <=7 men: the user's own folder (in the browser, or the native host) first, lichess
 // as the default and fallback. `moves` is best-first; each `category` is for the side to move AFTER it.
 const TABLEBASE_HOST = 'https://tablebase.lichess.ovh';
@@ -833,6 +848,8 @@ const TABLEBASE_HOST = 'https://tablebase.lichess.ovh';
 const TABLEBASE_PATHS = {chess: 'standard', atomic: 'atomic', antichess: 'antichess'};
 const tablebaseCache = new Map(); // `${variant}|${fen}` -> response
 const TABLEBASE_CACHE_MAX = 300;
+// not URLSearchParams: see explorerLookup
+const tablebaseUrl = (path, fen) => `${TABLEBASE_HOST}/${path}?fen=${encodeURIComponent(fen)}`;
 
 // In-browser Syzygy: syzygy.js decodes the folder chosen in Settings (tb-store.js handle). Tables load
 // LAZILY, one per missing-table retry, and are kept until they pass TB_JS_MAX_BYTES.
@@ -950,24 +967,21 @@ async function tablebaseLocal(fen, men) {
 // (a good answer took 40-70 ms here); a WDL-only answer has no usable move without the borrowed dtz.
 const TB_DTM_WAIT_MS = 500;
 async function tbMergeOnlineDtm(local, fen, men, path) {
-  try {
-    const noDtz = local.dtz == null || local.moves.some(m => m.dtz == null);
-    if ((men > 5 && !noDtz) || await lichess_blocked()) return;
-    const r = await fetch(`${TABLEBASE_HOST}/${path}?fen=${encodeURIComponent(fen)}`, {signal: AbortSignal.timeout(noDtz ? 4000 : TB_DTM_WAIT_MS)});
-    lichess_note_response(r, 'tablebase');
-    const online = r.ok ? await r.json() : null;
-    if (!online || !Array.isArray(online.moves)) return;
-    const byUci = new Map(online.moves.map(m => [m.uci, m]));
-    const withDtm = typeof online.dtm === 'number';
-    if (withDtm) local.dtm = online.dtm;
-    if (local.dtz == null && typeof online.dtz === 'number') local.dtz = online.dtz;
-    for (const m of local.moves) {
-      const o = byUci.get(m.uci);
-      if (withDtm && typeof o?.dtm === 'number') m.dtm = o.dtm;
-      if (m.dtz == null && typeof o?.dtz === 'number') m.dtz = o.dtz;
-    }
-    self.MephistoSyzygy.judgeAndRank(local, fen);   // again: a borrowed dtz can change a verdict
-  } catch (e) { return e?.name === 'TimeoutError'; }   // offline or too slow: the local answer stands alone
+  const noDtz = local.dtz == null || local.moves.some(m => m.dtz == null);
+  if (men > 5 && !noDtz) return false;
+  const {json: online, kind} = await lichessGet(tablebaseUrl(path, fen), 'tablebase', {ms: noDtz ? 4000 : TB_DTM_WAIT_MS});
+  if (!Array.isArray(online?.moves)) return kind === 'timeout';
+  const byUci = new Map(online.moves.map(m => [m.uci, m]));
+  const withDtm = typeof online.dtm === 'number';
+  if (withDtm) local.dtm = online.dtm;
+  if (local.dtz == null && typeof online.dtz === 'number') local.dtz = online.dtz;
+  for (const m of local.moves) {
+    const o = byUci.get(m.uci);
+    if (withDtm && typeof o?.dtm === 'number') m.dtm = o.dtm;
+    if (m.dtz == null && typeof o?.dtz === 'number') m.dtz = o.dtz;
+  }
+  self.MephistoSyzygy.judgeAndRank(local, fen);   // again: a borrowed dtz can change a verdict
+  return false;
 }
 
 // Settings' "Check": what the folder holds, or the error a user can fix (the probe path just goes online).
@@ -1390,21 +1404,9 @@ async function tablebaseLookup({fen, variant}) {
       return local;
     }
   }
-  if (await lichess_blocked()) return {error: 'lichess cooling down', ...(needsAllow ? {localNeedsAllow: true} : {})}; // cached hits above still answer
-  const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), 4000); // a miss just means the engine plays instead
-  let out;
-  try {
-    const url = `${TABLEBASE_HOST}/${path}?fen=${encodeURIComponent(fen)}`;   // not URLSearchParams: see explorerLookup
-    const r = await fetch(url, {signal: ctl.signal});
-    lichess_note_response(r, 'tablebase');
-    out = r.ok ? {...await r.json(), source: 'online'} : {error: `HTTP ${r.status}`};
-    console.log('[Tablebase]', r.status, fen, out.error ? out.error : `${out.category} (${out.moves?.length ?? 0} moves)`);
-  } catch (e) {
-    out = {error: String(e)}; // offline / aborted / DNS
-  } finally {
-    clearTimeout(timer);
-  }
+  const {json, error} = await lichessGet(tablebaseUrl(path, fen), 'tablebase');   // a miss just means the engine plays instead
+  const out = error ? {error} : {...json, source: 'online'};
+  console.log('[Tablebase]', fen, error || `${out.category} (${out.moves?.length ?? 0} moves)`);
   if (needsAllow) out.localNeedsAllow = true;   // the cache is cleared by Re-allow (tbChanged)
   if (out.error) console.warn('Mephisto: tablebase lookup failed -', out.error);
   else cacheAdd(tablebaseCache, TABLEBASE_CACHE_MAX, key, out);   // never cache a failure
@@ -1428,33 +1430,19 @@ async function explorerLookup({fen, db}) {
   const cfg = EXPLORER_DB[db] || EXPLORER_DB.masters;
   const key = `${db}|${fen}`;
   if (explorerCache.has(key)) return explorerCache.get(key);
-  // `kind` is what the panel shows, translated (explorer_note); `error` is the English detail for the console
-  // a 503 (lichess down) is no rate limit: the panel shows its status code, like any other failed answer
-  if (await lichess_blocked()) return {error: `HTTP ${lichessBlock.status} (lichess cooling down)`, kind: lichessBlock.status === 429 ? 'rate' : 'http'};
   // NOT URLSearchParams: its '+' for the FEN's spaces matched nothing, a 200 that reads as "out of book"
   const params = Object.entries({...cfg.params, fen, topGames: '0', recentGames: '0'})
     .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');
-  let out = {error: 'no host reachable'};
+  let out;
   for (const host of EXPLORER_HOSTS) {
-    const ctl = new AbortController();   // a miss means "no book": the engine's move is played
-    const timer = setTimeout(() => ctl.abort(), 4000);
-    try {
-      const url = `${host}${cfg.path}?${params}`;
-      const r = await fetch(url, {signal: ctl.signal, headers: await lichessAuthHeader()});
-      if (lichess_note_response(r, 'explorer')) { out = {error: `HTTP ${r.status}`, kind: r.status === 429 ? 'rate' : 'http'}; break; } // don't try the other host
-      out = r.ok ? await r.json()
-        : r.status === 401
-          ? {error: 'Lichess needs an API token for the opening explorer - Settings > Beyond the engine > Lichess API token', kind: 'token'}
-          : {error: `HTTP ${r.status}`, kind: 'http'};
-      // the request, so "no moves" can be told from "wrong FEN" (never the Authorization header)
-      console.log('[Explorer]', r.status, url, out.error ? out.error : `${out.moves?.length ?? 0} moves`);
-    } catch (e) {
-      // the 4 s abort, or offline / DNS (fetch's TypeError); anything else is shown without a reason
-      out = {error: String(e), kind: e?.name === 'AbortError' ? 'timeout' : e instanceof TypeError ? 'offline' : undefined};
-    } finally {
-      clearTimeout(timer);
-    }
-    if (!out.error) break; // this host answered -- don't try the other
+    const url = `${host}${cfg.path}?${params}`;
+    const {json, error, kind, status} = await lichessGet(url, 'explorer', {headers: await lichessAuthHeader()});
+    out = status === 401 ? {error: 'Lichess needs an API token for the opening explorer - Settings > Beyond the engine > Lichess API token', kind: 'token'}
+      : error ? {error, kind} : json;
+    // the request, so "no moves" can be told from "wrong FEN" (never the Authorization header)
+    console.log('[Explorer]', url, out.error || `${out.moves?.length ?? 0} moves`);
+    // the other host is asked only when this one failed: it wants the same token and has the same rate limit
+    if (!error || [401, 429, 503].includes(status)) break;
   }
   if (out.error) console.warn('Mephisto: opening explorer lookup failed -', out.error);
   else cacheAdd(explorerCache, EXPLORER_CACHE_MAX, key, out);   // never cache a failure
@@ -2579,12 +2567,8 @@ async function streamerLookup({site, username}) {
   try {
     // A failed answer is not "not streaming": errors are returned, never cached.
     if (site === 'lichess') {
-      if (await lichess_blocked()) return {error: 'lichess cooling down'};
-      const r = await fetch(`https://lichess.org/api/user/${encodeURIComponent(user)}`,
-                            {signal: AbortSignal.timeout(4000)});
-      lichess_note_response(r, 'streamer');
-      if (!r.ok) return {error: `lichess answered ${r.status}`};
-      const d = await r.json();
+      const {json: d, error} = await lichessGet(`https://lichess.org/api/user/${encodeURIComponent(user)}`, 'streamer');
+      if (error) return {error};
       // `streaming` is the live flag; `streamer` only says a channel exists
       out.live = !!d.streaming;
       out.kind = d.streaming ? 'live' : (d.streamer ? 'has-channel' : null);

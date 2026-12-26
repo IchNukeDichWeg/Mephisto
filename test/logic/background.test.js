@@ -367,11 +367,11 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 // ---- audit 3.1.328 SYS-8: the streamer check honours the lichess budget and never caches a failure ----
 {
     const bg = workerSource();
-    const lookup = decls(bg, ['streamerLookup']);
+    const lookup = decls(bg, ['lichessGet', 'streamerLookup']);
     const mk = (blocked, status) => {
         const c = vm.createContext({streamerCache: new Map(), STREAMER_TTL_MS: 600000, STREAMER_CACHE_MAX: 50, capMap: () => {},
-            lichess_blocked: () => blocked, noted: [], lichess_note_response: (r) => c.noted.push(r.status),
-            AbortSignal: {timeout: () => null}, encodeURIComponent, Date, String,
+            lichess_blocked: () => blocked, lichessBlock: {until: 0, status: 429}, noted: [], lichess_note_response: (r) => c.noted.push(r.status),
+            AbortSignal: {timeout: () => null}, encodeURIComponent, Date, String, TypeError,
             calls: 0, fetch: async () => { c.calls++; return {ok: status === 200, status, json: async () => ({streaming: true, streamer: {twitch: {channel: 'x'}}, streamers: []})}; }});
         vm.runInContext(lookup, c);
         return c;
@@ -1083,10 +1083,10 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
     const asked = async (fen, dtz) => {
         const sent = [];
         const local = {category: 'win', dtz, moves: [{uci: 'a2a3', category: 'loss', dtz: dtz == null ? null : -dtz}]};
-        const c = vm.createContext({console: {log() {}, warn() {}}, AbortSignal, AbortController, setTimeout, clearTimeout,
+        const c = vm.createContext({console: {log() {}, warn() {}}, AbortSignal,
             tablebaseBrowserLocal: async () => local, tablebaseLocal: async () => null,
             lichess_blocked: async () => false, lichess_note_response: () => false, fetch: async (u) => { sent.push(u); return {ok: false, status: 404}; }});
-        vm.runInContext(decls(bg, ['TABLEBASE_HOST', 'TABLEBASE_PATHS', 'tablebaseCache', 'TABLEBASE_CACHE_MAX', 'TB_DTM_WAIT_MS', 'tbMergeOnlineDtm', 'tablebaseLookup', 'cacheAdd']) + '\nthis.ask = tablebaseLookup;', c);
+        vm.runInContext(decls(bg, ['TABLEBASE_HOST', 'TABLEBASE_PATHS', 'tablebaseCache', 'TABLEBASE_CACHE_MAX', 'tablebaseUrl', 'lichessGet', 'TB_DTM_WAIT_MS', 'tbMergeOnlineDtm', 'tablebaseLookup', 'cacheAdd']) + '\nthis.ask = tablebaseLookup;', c);
         await c.ask({fen, variant: 'chess'});
         return sent.length;
     };
@@ -1097,11 +1097,11 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
     const slow = async (dtz) => {
         const waits = [];
         const c = vm.createContext({console: {log() {}, warn() {}}, tablebaseLocal: async () => null,
-            AbortSignal: {timeout: (ms) => ms}, AbortController, setTimeout, clearTimeout,
+            AbortSignal: {timeout: (ms) => ms},
             tablebaseBrowserLocal: async () => ({category: 'win', dtz, moves: [{uci: 'a2a3', category: 'loss', dtz: dtz && -dtz}]}),
             lichess_blocked: async () => false, lichess_note_response: () => false,
             fetch: async (u, o) => { waits.push(o.signal); throw Object.assign(new Error('signal timed out'), {name: 'TimeoutError'}); }});
-        vm.runInContext(decls(bg, ['TABLEBASE_HOST', 'TABLEBASE_PATHS', 'tablebaseCache', 'TABLEBASE_CACHE_MAX', 'TB_DTM_WAIT_MS', 'tbMergeOnlineDtm', 'tablebaseLookup', 'cacheAdd']), c);
+        vm.runInContext(decls(bg, ['TABLEBASE_HOST', 'TABLEBASE_PATHS', 'tablebaseCache', 'TABLEBASE_CACHE_MAX', 'tablebaseUrl', 'lichessGet', 'TB_DTM_WAIT_MS', 'tbMergeOnlineDtm', 'tablebaseLookup', 'cacheAdd']), c);
         const r = [await c.tablebaseLookup({fen: FIVE, variant: 'chess'}), await c.tablebaseLookup({fen: FIVE, variant: 'chess'})];
         return r.map(x => x.category).concat(waits).join();
     };
@@ -1125,11 +1125,11 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
     const pj = panelSource();
     const F = '8/8/8/8/8/8/R7/K6k w - - 0 1';
     let perm = 'prompt', online = true, tables = {tables: 0, men: {}, names: new Set()}, reads = 0, hosts = 0;
-    const c = chessWorld({console: {log() {}, warn() {}}, AbortController, setTimeout, clearTimeout,
+    const c = chessWorld({console: {log() {}, warn() {}}, AbortSignal,
         tablebaseLocal: async () => { hosts++; return null; }, tbMergeOnlineDtm: async () => {}, lichess_blocked: () => false, lichess_note_response: () => {},
         fetch: async () => { if (!online) throw new Error('offline'); return {ok: true, status: 200, json: async () => ({category: 'win', dtz: 13, moves: [{uci: 'a1b1', category: 'loss', dtz: -12}]})}; },
         MephistoTbStore: {permission: async () => perm, inventory: async () => tables, readTable: async () => { reads++; throw Object.assign(new Error('refused'), {name: 'NotAllowedError'}); }}}, ['src/scripts/syzygy.js']);
-    try { vm.runInContext(decls(bg, ['TABLEBASE_HOST', 'TABLEBASE_PATHS', 'tablebaseCache', 'TABLEBASE_CACHE_MAX', 'tbJs', 'TB_JS_LOAD_CAP', 'TB_JS_MAX_BYTES', 'TB_JS_MAX_MEN', 'tbBrowserReset', 'tbBrowserEnsure', 'tablebaseBrowserLocal']) + decls(bg, ['tablebaseLookup', 'cacheAdd'])
+    try { vm.runInContext(decls(bg, ['TABLEBASE_HOST', 'TABLEBASE_PATHS', 'tablebaseCache', 'TABLEBASE_CACHE_MAX', 'tablebaseUrl', 'lichessGet', 'tbJs', 'TB_JS_LOAD_CAP', 'TB_JS_MAX_BYTES', 'TB_JS_MAX_MEN', 'tbBrowserReset', 'tbBrowserEnsure', 'tablebaseBrowserLocal']) + decls(bg, ['tablebaseLookup', 'cacheAdd'])
         + '\nthis.lookup = tablebaseLookup; this.clear = () => tablebaseCache.clear();', c); } catch (e) { console.log('slice threw: ' + e.message); }
     // the panel's verdict line
     const pc = vm.createContext({our_side: () => 'white', last_eval: {fen: F}, tablebase_data: null});
@@ -1702,7 +1702,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
     try { vm.runInContext(`var TABLEBASE_HOST = 'https://tb', lichess_blocked = () => false, lichess_note_response = () => {};
         var fetch = async () => ({ok: true, json: async () => ({dtm: -21, dtz: -9, category: 'blessed-loss', moves: [
             {uci: 'b4b3', category: 'win', dtz: 7, dtm: 21}, {uci: 'a5a4', category: 'cursed-win', dtz: 8, dtm: 19}]})});\n`
-        + decls(bg, ['TB_DTM_WAIT_MS', 'tbMergeOnlineDtm']) + 'this.merge = tbMergeOnlineDtm;', c); }
+        + decls(bg, ['tablebaseUrl', 'lichessGet', 'TB_DTM_WAIT_MS', 'tbMergeOnlineDtm']) + 'this.merge = tbMergeOnlineDtm;', c); }
     catch (e) { console.log('slice threw: ' + e.message); }
     (async () => {
         const local = {category: 'loss', dtz: null, source: 'local', moves: [
@@ -2079,7 +2079,7 @@ print(r['category'], r['moves'][0]['uci'] if r['moves'] else '-', ','.join(sorte
         var fetch = async () => ({ok: true, json: async () => ({dtm: 1, dtz: 1, category: 'win', moves: [
             {uci: 'a7a8', category: 'loss', dtz: -1, dtm: null, checkmate: true}, {uci: 'd1d2', category: 'loss', dtz: -2, dtm: -2, zeroing: true},
             {uci: 'a7b7', category: 'loss', dtz: -2, dtm: -4}]})});\n`
-        + decls(bg, ['TB_DTM_WAIT_MS', 'tbMergeOnlineDtm']) + 'this.merge = tbMergeOnlineDtm;', c); }
+        + decls(bg, ['tablebaseUrl', 'lichessGet', 'TB_DTM_WAIT_MS', 'tbMergeOnlineDtm']) + 'this.merge = tbMergeOnlineDtm;', c); }
     catch (e) { console.log('slice threw: ' + e.message); }
     (async () => {
         const local = {category: 'win', dtz: null, source: 'local', moves: [
@@ -2844,17 +2844,22 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 (async () => {
     try {
         const bg = workerSource();
+        let asked = 0;
         const lookup = async (respond, blocked = 0, blockedBy = 429) => {
-            const c = vm.createContext({console: {log() {}, warn() {}}, encodeURIComponent, AbortController, setTimeout, clearTimeout, Date, Number, TypeError,
-                lichessAuthHeader: async () => ({}), fetch: async () => respond(),
+            asked = 0;
+            const c = vm.createContext({console: {log() {}, warn() {}}, encodeURIComponent, AbortSignal, Date, Number, TypeError,
+                lichessAuthHeader: async () => ({}), fetch: async () => { asked++; return respond(); },
                 chrome: {storage: {session: {get: async () => ({}), set: async () => {}}}}});   // the cooldown's storage.session mirror
-            vm.runInContext(['EXPLORER_HOSTS', 'EXPLORER_DB', 'explorerCache', 'EXPLORER_CACHE_MAX', 'LICHESS_COOLDOWN_MS', 'lichessBlock', 'lichessBlockRead', 'lichess_blocked', 'lichess_note_response', 'cacheAdd', 'explorerLookup'].map(n => declSrc(bg, n)).join('\n')
+            vm.runInContext(['EXPLORER_HOSTS', 'EXPLORER_DB', 'explorerCache', 'EXPLORER_CACHE_MAX', 'LICHESS_COOLDOWN_MS', 'lichessBlock', 'lichessBlockRead', 'lichess_blocked', 'lichess_note_response', 'cacheAdd', 'lichessGet', 'explorerLookup'].map(n => declSrc(bg, n)).join('\n')
                 + `\nlichessBlock = {until: ${blocked}, status: ${blockedBy}};`, c);
             return c.explorerLookup({fen: '8/8/8/8/8/8/8/K6k w - - 0 1', db: 'masters'});
         };
         const res = (status) => () => ({status, ok: status === 200, headers: {get: () => null}, json: async () => ({moves: []})});
+        const requests = [];
+        for (const code of [200, 401, 429, 500]) { await lookup(res(code)); requests.push(asked); }
+        ok('EXPLORER-HOSTS: the second host is asked after an ordinary failure only, not without a token or in a rate limit', requests.join() === '1,1,1,2', requests);
         const tok = await lookup(res(401)), rate = await lookup(res(429)), http = await lookup(res(500)), cool = await lookup(res(200), Date.now() + 60000);
-        const tmo = await lookup(() => { const e = new Error('signal is aborted without reason'); e.name = 'AbortError'; throw e; });
+        const tmo = await lookup(() => { const e = new Error('signal timed out'); e.name = 'TimeoutError'; throw e; });
         const off = await lookup(() => { throw new TypeError('Failed to fetch'); });
         const good = await lookup(res(200));
         ok('POPUP2-VIS-2 (3.1.343): 401 is kind token, 429 and the cooldown are rate, 500 is http',
@@ -2872,10 +2877,10 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
         const bg = workerSource();
         const pair = async (status) => {
             let first = true;
-            const c = vm.createContext({console: {log() {}, warn() {}}, encodeURIComponent, AbortController, setTimeout, clearTimeout, Date, Number, TypeError,
+            const c = vm.createContext({console: {log() {}, warn() {}}, encodeURIComponent, AbortSignal, Date, Number, TypeError,
                 lichessAuthHeader: async () => ({}), chrome: {storage: {session: {get: async () => ({}), set: async () => {}}}},
                 fetch: async () => { const s = first ? status : 200; first = false; return {status: s, ok: s === 200, headers: {get: () => null}, json: async () => ({moves: []})}; }});
-            vm.runInContext(['EXPLORER_HOSTS', 'EXPLORER_DB', 'explorerCache', 'EXPLORER_CACHE_MAX', 'LICHESS_COOLDOWN_MS', 'lichessBlock', 'lichessBlockRead', 'lichess_blocked', 'lichess_note_response', 'cacheAdd', 'explorerLookup'].map(n => declSrc(bg, n)).join('\n'), c);
+            vm.runInContext(['EXPLORER_HOSTS', 'EXPLORER_DB', 'explorerCache', 'EXPLORER_CACHE_MAX', 'LICHESS_COOLDOWN_MS', 'lichessBlock', 'lichessBlockRead', 'lichess_blocked', 'lichess_note_response', 'cacheAdd', 'lichessGet', 'explorerLookup'].map(n => declSrc(bg, n)).join('\n'), c);
             const hit = await c.explorerLookup({fen: '8/8/8/8/8/8/8/K6k w - - 0 1', db: 'masters'});
             const parked = await c.explorerLookup({fen: '8/8/8/8/8/8/8/K5k1 w - - 0 1', db: 'masters'});
             return [hit, parked];
@@ -3149,9 +3154,9 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
     const bg = workerSource();
     const session = {};   // chrome.storage.session outlives the worker, the module globals do not
     const worker = () => {
-        const c = vm.createContext({console: {warn() {}, log() {}}, Date, Number, Math,
+        const c = vm.createContext({console: {warn() {}, log() {}}, Date, Number, Math, encodeURIComponent, lichessAuthHeader: async () => ({}),
             chrome: {storage: {session: {get: async (k) => ({[k]: session[k]}), set: async (o) => { Object.assign(session, o); }}}}});
-        vm.runInContext(decls(bg, ['LICHESS_COOLDOWN_MS', 'lichessBlock', 'lichessBlockRead', 'lichess_blocked', 'lichess_note_response', 'EXPLORER_DB', 'explorerCache', 'explorerLookup']), c);
+        vm.runInContext(decls(bg, ['LICHESS_COOLDOWN_MS', 'lichessBlock', 'lichessBlockRead', 'lichess_blocked', 'lichess_note_response', 'EXPLORER_HOSTS', 'EXPLORER_DB', 'explorerCache', 'lichessGet', 'explorerLookup']), c);
         return c;
     };
     const first = worker();
