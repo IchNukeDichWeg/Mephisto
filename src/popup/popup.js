@@ -658,7 +658,6 @@ async function initPanel(root, tabId) {
     // The first push can beat the handler and be dropped with its dedupe key recorded. Now
     // wired, force one clean re-fetch (not while a restored set position holds: scrapes are dropped then).
     if (!setup_fen) last_eval.fen = '';
-    fen_request_inflight = false;
     push_config();  // resets the content-script's push dedupe + triggers an immediate push
     request_fen();
     // Not awaited: the probe waits up to 1 s on a host that may not exist.
@@ -802,9 +801,8 @@ function redetect_position() {
     prev_ply_count = 0;   // treat it as a fresh game...
     forget_opponent_pace(); // ...and clear stale clock/mirror/humanize pacing
     abandon_search(); // the stopped search still flushes a bestmove for the discarded position
-    fen_request_inflight = false; // don't let an in-flight poll's 500ms guard swallow the re-query
     push_config();        // resets the content-script's push dedupe + triggers an immediate push
-    request_fen();        // and poll right now as well -- fires immediately now the guard is clear
+    request_fen();        // and poll right now as well
 }
 
 // Flip the read position: the board reader assumes White at the bottom.
@@ -841,12 +839,10 @@ function on_panel_message(response, sender) {
             {user: response.username || '?'}));
         return;
     }
-    if (response.fenresponse) { // reply received -> the poll interval may fire the next request
-        fen_request_inflight = false;
+    if (response.fenresponse) {
         sync_puzzle_mode_to_page(response.puzzlePage);
         sync_fourpc_engine_to_page(response.fourPCPage);
         sync_trapdoor_to_page(response.trapDoorPage, response.fourPCPage);
-        clearTimeout(fen_request_timer);
         note_page_clocks(response.clocks);
         // Maia-2: the page's rating wins over the box, not stored (see set_maia2_oppo)
         if (config.engine === 'maia2' && response.oppRating > 0) set_maia2_oppo(response.oppRating, false);
@@ -1958,7 +1954,6 @@ function remote_result_gate() {
 
 function search_same_position() {
     last_eval.fen = '';
-    fen_request_inflight = false;
     if (setup_fen) on_new_pos(setup_fen, setup_fen, ''); else request_fen();
 }
 
@@ -6264,18 +6259,7 @@ function send_to_active_tab(message) {
   } catch (e) { /* extension context invalidated -- ignore */ }
 }
 
-let fen_request_inflight = false;
-let fen_request_timer = null;
-
-function request_fen() {
-    // One request at a time; the 500 ms timer clears the flag when no reply comes, so polling never
-    // wedges. The content script answers 'no' while it performs a move.
-    if (fen_request_inflight) return;
-    fen_request_inflight = true;
-    clearTimeout(fen_request_timer);
-    fen_request_timer = setTimeout(() => { fen_request_inflight = false; }, 500);
-    send_to_active_tab({queryfen: true});
-}
+function request_fen() { send_to_active_tab({queryfen: true}); }   // answered with 'no' while the page makes a move
 
 // An empty square the piece cannot legally reach: clicking it clears a stale selection safely.
 function safe_deselect_square(fen, move) {
@@ -8591,7 +8575,6 @@ function revive_if_engine_silent() {
         if (setup_fen) on_new_pos(setup_fen, setup_fen, '');
         return;
     }
-    fen_request_inflight = false;
     if (setup_fen) { on_new_pos(setup_fen, setup_fen, ''); return; }
     request_fen();
 }

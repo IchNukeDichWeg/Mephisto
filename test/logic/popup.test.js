@@ -2506,7 +2506,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const ssp = ['search_same_position', 'search_again_at_new_width', 'SUPERSEDED_TRIES', 'superseded_tries', 'REMOTE_RETRY_MS', 'remote_retry', 'retry_search_later', 'on_remote_result'].map(n => declSrc(psrc, n)).join('\n');
     const c = vm.createContext({timers: [], setTimeout: (f) => { c.timers.push(f); return c.timers.length; }, clearTimeout() {}, answers: [], idle: [], Math,
         is_remote: () => true, bgTrace() {}});
-    vm.runInContext(`var last_eval = {fen: 'P'}, fen_request_inflight = true, setup_fen = null, PANEL_BOOTED = true, asked = 0, config = {engine: 'stockfish-native', autoplay: true};
+    vm.runInContext(`var last_eval = {fen: 'P'}, setup_fen = null, PANEL_BOOTED = true, asked = 0, config = {engine: 'stockfish-native', autoplay: true};
         function on_new_pos() {} function request_fen() { asked++; last_eval.fen = 'P'; }
         function on_engine_response(r) { answers.push(r); } function set_idle_reason(t) { idle.push(t); }\n` + ssp, c);
     vm.runInContext(`on_remote_result({bestmove: 'e2e4'})`, c);
@@ -2514,7 +2514,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     vm.runInContext(`on_remote_result({bestmove: 'a2a3', superseded: true})`, c);
     ok('a superseded frame is not an answer', c.answers.length === 1);
     c.timers.shift()();
-    ok('...the position is searched again', c.asked === 1 && vm.runInContext('fen_request_inflight', c) === false, c.asked);
+    ok('...the position is searched again', c.asked === 1, c.asked);
     vm.runInContext(`on_remote_result({superseded: true}); last_eval.fen = 'Q';`, c); c.timers.shift()();
     ok('...unless the position moved on', c.asked === 1, c.asked);
     vm.runInContext(`last_eval.fen = 'P'; for (let i = 0; i < 4; i++) on_remote_result({superseded: true});`, c);
@@ -2770,7 +2770,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const c = vm.createContext({Date, console: {warn() {}}, PANEL_BOOTED: true, search_active: true, last_info_at: Date.now() - 10000,
         last_revive_at: 0, engine_probe_at: 0, revive_attempts: 0, is_remote: () => false, probes: 0, send_engine_uci: () => c.probes++,
         ENGINE_SILENT_MS: 4000, REVIVE_GAP_MS: 8000, set_idle_reason() {}, i18n: (k, d) => d, abandon_search() {}, pending_stops: 0,
-        last_eval: {}, initialize_engine() {}, setup_fen: null, on_new_pos() {}, fen_request_inflight: false, request_fen() {}});
+        last_eval: {}, initialize_engine() {}, setup_fen: null, on_new_pos() {}, request_fen() {}});
     vm.runInContext(src_engine_loading_since + ';this.setLoading = v => { engine_loading_since = v; };', c);
     c.setLoading(Date.now() - 5000);
     vm.runInContext('revive_if_engine_silent()', c);
@@ -3053,7 +3053,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const s = panelSource();
     const c = vm.createContext({JSON, console: {log() {}, warn() {}}, listener: null, pushed: 0, asked: 0,
         chrome: {storage: {onChanged: {addListener(f) { c.listener = f; }}}}});
-    vm.runInContext(`var config_watch_on = false, PANEL_BOOTED = true, resync_after_config_change = false, fen_request_inflight = false, setup_fen = null;
+    vm.runInContext(`var config_watch_on = false, PANEL_BOOTED = true, resync_after_config_change = false, setup_fen = null;
         var config = {fourpc_mode: 'auto', help_mode: false, autoplay: true, manual_mode: false, clock_mode: false}, last_eval = {fen: 'X'}, fourpc_last = 'FEN4';
         const LIVE_CONFIG_KEYS = ['fourpc_mode', 'help_mode', 'autoplay', 'manual_mode', 'clock_mode'];
         function panel_reload() {} function reload_after_reset() {} function request_clear_hint() {} function abandon_search() {}
@@ -3306,7 +3306,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
     ok('X1-5: the 4PC automove is gated on Manual Mode', /if \(ours && popup\.config\.autoplay && !popup\.config\.help_mode && !popup\.config\.manual_mode\) request_automove_4pc\(best\);/.test(s));
     const c = vm.createContext({JSON, console: {log() {}, warn() {}}, listener: null,
         chrome: {storage: {onChanged: {addListener(f) { c.listener = f; }}}}});
-    vm.runInContext(`var config_watch_on = false, PANEL_BOOTED = true, resync_after_config_change = false, fen_request_inflight = false, setup_fen = null;
+    vm.runInContext(`var config_watch_on = false, PANEL_BOOTED = true, resync_after_config_change = false, setup_fen = null;
         var config = {manual_mode: true}, last_eval = {fen: 'X'}, fourpc_last = 'FEN4';
         const LIVE_CONFIG_KEYS = ['manual_mode'];
         function panel_reload() {} function reload_after_reset() {} function request_clear_hint() {} function abandon_search() {}
@@ -4083,7 +4083,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
     const c = vm.createContext({console: {log() {}, warn() {}}, asked: []});
     vm.runInContext(`var config = {tablebase: false, explorer: false, book_play: false}, PANEL_BOOTED = true, config_watch_on = false, listener = null;
         var last_eval = {fen: 'F'}, tablebase_data = {x: 1}, own_book = {x: 1}, explorer_out_of_book = true, explorer_empty_streak = 3;
-        var resync_after_config_change = false, setup_fen = null, fen_request_inflight = false;
+        var resync_after_config_change = false, setup_fen = null;
         const ARROW_COLOR_KEYS = []; const chrome = {storage: {onChanged: {addListener: (f) => { listener = f; }}}};
         function request_tablebase(f) { asked.push('tablebase ' + f); } function request_explorer(f) { asked.push('explorer ' + f); }
         function request_own_book(f) { asked.push('own_book ' + f); } function render_explorer() {}
@@ -4762,7 +4762,7 @@ print(json.dumps(r))`;
     const d = vm.createContext({console: {log() {}, warn() {}}, uci, calls, Worker: class {}, Promise, JSON, Date, Math, setTimeout});
     d.chrome = {runtime: {sendMessage: (m) => { if (m.cmd === 'uci') uci.push(m.line); return Promise.resolve(); }}};
     try {
-        const refetch = sl('    if (!setup_fen) last_eval.fen = \'\';', '    fen_request_inflight = false;');
+        const refetch = sl('    if (!setup_fen) last_eval.fen = \'\';', '    push_config();  // resets');
         vm.runInContext(`var config = {engine: 'stockfish-18-nnue', variant: 'chess', memory: 64, threads: 1, elo: 0, premove: false, maia_level: '1500', skill_level: 40, rodent_personality: '---', maia3_elo: 1500, maia2_self_elo: 1500, maia2_oppo_elo: 1500};
             var engine, engine_ready = false, last_init_engine = null, last_init_variant = null, last_init_maia = null, last_init_fp = null;
             var pending_stops = 0, one_pass_owed = 0, pending_engine_options = {}, search_active = false, stop_charged_at = 0, remote_gen = 0, native_inflight = null;
@@ -7094,7 +7094,7 @@ print(json.dumps(r))`;
                 PANEL_BOOTED = true, snap_gen = 0, fen_poll_timer = null, puzzle_move_timer = null, puzzle_retry_timer = null, puzzle_defer_timer = null, puzzle_deferred = null,
                 puzzle_last_sent = {key: null, at: 0}, panel_rebuild_pending = false, user_arrows = [], ua_last_sent = '', engine_hint_arrows = [],
                 turn_override = null, turn_detected_prev = null, turn_detected_board = null, last_eval = {}, prev_ply_count = 0, opp_spend, opp_clock_mark, last_our_eval,
-                opp_turn_at, explorer_out_of_book, explorer_data, explorer_empty_streak, turn, fen_request_inflight = false;
+                opp_turn_at, explorer_out_of_book, explorer_data, explorer_empty_streak, turn;
             var ENGINE_CLIENT = 'x', PANEL_ROOT = {getElementById: () => null}, board = {orientation() {}};
             var setup_fen_msg = () => {}, request_drag_select = () => {}, update_snap_follow_button = () => {}, panel_line_reset = () => {}, abandon_search = () => {}, is_legal_position = () => true,
                 on_new_pos = (f) => { pos.push(f); }, resolve_click_tab = async () => 1, err_line = (k) => k, err_code_line = () => '',
@@ -11200,7 +11200,7 @@ const G1 = (() => {
         vm.runInContext(`var config = {puzzle_mode: false, explorer: true}, PANEL_BOOTED = true, config_watch_on = false, listener = null;
             var last_eval = {fen: 'F'}, own_book = null, explorer_out_of_book = false, explorer_empty_streak = 0, tablebase_data = null;
             var explorer_data = {fen: 'E', moves: [{san: 'e4'}]}, explorer_error = 'HTTP 500', explorer_error_kind = 'http';
-            var resync_after_config_change = false, setup_fen = null, fen_request_inflight = false, last_eval_string = null;
+            var resync_after_config_change = false, setup_fen = null, last_eval_string = null;
             const ARROW_COLOR_KEYS = []; const chrome = {storage: {onChanged: {addListener: (f) => { listener = f; }}}};
             function request_tablebase() {} function request_explorer() {} function request_own_book() {} function render_explorer() {}
             function update_tb_show_row() {} function draw_moves() {} function update_best_move() {} function update_evaluation() {}
@@ -11249,7 +11249,7 @@ const G1 = (() => {
     let got;
     try {
         vm.runInContext(`var config = {move_notation: 'san'}, PANEL_BOOTED = true, config_watch_on = false, listener = null;
-            var last_eval = {fen: 'F'}, resync_after_config_change = false, setup_fen = null, fen_request_inflight = false, last_eval_string = null;
+            var last_eval = {fen: 'F'}, resync_after_config_change = false, setup_fen = null, last_eval_string = null;
             const ARROW_COLOR_KEYS = []; const chrome = {storage: {onChanged: {addListener: (f) => { listener = f; }}}};
             function render_explorer() { drawn.push('book'); } function render_panel_line() { drawn.push('strip'); }
             function draw_moves() {} function update_best_move() {} function update_evaluation() {}
@@ -13789,7 +13789,7 @@ const G1 = (() => {
     const run = (engine, key, value) => {
         const c = vm.createContext({console: {log() {}, warn() {}}, log: []});
         vm.runInContext(`var config = {engine: ${JSON.stringify(engine)}, elo: 0, maia3_elo: 1500, maia2_self_elo: 1500}, PANEL_BOOTED = true, config_watch_on = false, listener = null;
-            var last_eval = {fen: 'F'}, resync_after_config_change = false, setup_fen = null, fen_request_inflight = true, search_maia2_elos_set = 'x';
+            var last_eval = {fen: 'F'}, resync_after_config_change = false, setup_fen = null, search_maia2_elos_set = 'x';
             const ARROW_COLOR_KEYS = []; const chrome = {storage: {onChanged: {addListener: (f) => { listener = f; }}}};
             const NO_ELO_ENGINES = ['maia3', 'maia2']; const ELO_RANGE = {}; const RODENT_ENGINES = [];
             const PANEL_ROOT = {getElementById: () => null};
@@ -13799,12 +13799,12 @@ const G1 = (() => {
             function request_fen() { log.push('request_fen'); } function on_new_pos() { log.push('on_new_pos'); }
             ${keys} ${declsOf(psrc, WATCH_FNS)} watch_config_changes();`, c);
         vm.runInContext('listener', c)({[key]: {newValue: JSON.stringify(value), oldValue: 'null'}}, 'local');
-        return {log: c.log, fen: vm.runInContext('last_eval.fen', c), inflight: vm.runInContext('fen_request_inflight', c), maiaSet: vm.runInContext('search_maia2_elos_set', c)};
+        return {log: c.log, fen: vm.runInContext('last_eval.fen', c), maiaSet: vm.runInContext('search_maia2_elos_set', c)};
     };
     const elo = run('stockfish-19-nnue', 'elo', 1800);
     ok('LIVE-STRENGTH: an Elo cap set on the Settings page stops the search, caps the engine, pushes and asks for the position',
        JSON.stringify(elo.log) === JSON.stringify(['abandon', 'setoption name UCI_LimitStrength value true', 'setoption name UCI_Elo value 1800', 'push', 'request_fen'])
-       && elo.fen === '' && elo.inflight === false, elo);
+       && elo.fen === '', elo);
     const maia = run('maia3', 'maia3_elo', 1900);
     ok('LIVE-STRENGTH: ...a Maia-3 rating sets both sides\' Elo, re-sends the turn\'s ratings, and asks for the position',
        JSON.stringify(maia.log) === JSON.stringify(['abandon', 'setoption name SelfElo value 1900', 'setoption name OppoElo value 1900', 'push', 'request_fen'])
