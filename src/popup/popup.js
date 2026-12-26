@@ -923,13 +923,10 @@ function adopt_pushed_position(response) {
     }
     if (board.orientation() !== response.orient) { board.orientation(response.orient); redraw_after_flip(); }
     page_side = (response.mine === 'white' || response.mine === 'black') ? response.mine : null;
-    // The parse writes `turn`; every return below that does not adopt the position must restore it.
-    const turn_before = turn;
     let parsed;
     try {
         parsed = parse_position_from_response(response.dom);
     } catch (e) {
-        turn = turn_before;
         console.warn('Mephisto: skipping unparseable scrape:', e.message);
         return; // transient scrape garbage - the next fallback poll (FEN_POLL_MS) retries
     }
@@ -939,7 +936,6 @@ function adopt_pushed_position(response) {
         bgTrace('scrape parsed to an empty position -- keeping the last one', {
             head: String(response.dom || '').slice(0, 60),
             startFen: startFen || null, moves: moves ? String(moves).slice(0, 40) : null});
-        turn = turn_before;
         return;
     }
     cross_check_position(fen); // warns only; never gates the move
@@ -951,17 +947,14 @@ function adopt_pushed_position(response) {
         // ever. The commonest cause is a VARIANT board while the panel is set to standard
         // chess (Horde starts with 36 white pawns and no white king).
         set_idle_reason(illegal_scrape_reason(fen));
-        turn = turn_before;
         return;
     }
     if (response.displayOnly) {
         // mid-move mirror: show only; the full push after the move drives analysis/autoplay
         board.position(fen);
-        turn = turn_before;
         return;
     }
     ({fen, startFen, moves} = apply_turn_override({fen, startFen, moves}));
-    update_turn_badge(fen);
     // resume = focus regained with a move held: same position, so skip the dedupe; last_eval.fen stays so a
     // certified premove can fire. The last move was never clicked, so Puzzle Mode may send it again.
     if (response.resume) puzzle_last_sent = {key: null, at: 0};
@@ -985,7 +978,7 @@ function apply_turn_override({fen, startFen, moves}) {
     }
     if (turn_override && turn_override !== rawTurn) {
         const flipped = flip_fen_turn(fen);
-        if (is_legal_position(flipped)) { fen = flipped; startFen = flipped; moves = ''; turn = turn_override; }
+        if (is_legal_position(flipped)) { fen = flipped; startFen = flipped; moves = ''; }
         else turn_override = null;
     }
     return {fen, startFen, moves};
@@ -997,7 +990,7 @@ function note_opponent_spend(fen) {
     const ourColor = (our_side() === 'white') ? 'w' : 'b';
     if (last_eval.fen === fen) {
         // same position again: the measured spend stands
-    } else if (turn === ourColor) {
+    } else if (fen.split(' ')[1] === ourColor) {
         opp_spend = (opp_clock_mark != null && last_clocks?.theirs != null)
             ? Math.max(0, opp_clock_mark - last_clocks.theirs + (last_clocks.increment || 0))
             : null;
@@ -5097,9 +5090,9 @@ function on_new_pos(fen, startFen, moves, push_key = null) {
     // A position set by hand is no read of the page, and no later poll would bring it again.
     if (!setup_fen && puzzle_misread(fen)) {
         bgTrace('puzzle misread -- ignoring this poll', {fen: String(fen).split(' ')[0]});
-        restore_held_turn();
         return;   // analysed_push_key stays: we are still on the old position
     }
+    turn = fen.split(' ')[1] || 'w';
     // against the counted position, not last_eval: a re-analysing setting blanks last_eval.fen and the re-search counted the move twice
     if (fen !== session_counted_fen) session_counted_fen = null;
     // push_key is adopted only with last_eval below: adopted earlier, an early return left the old
@@ -5236,14 +5229,6 @@ function show_known_puzzle_move(fen, puzzle_known) {
     // after last_eval moved: the readout's "Puzzle database (Rating N)" label reads puzzle_pick(last_eval.fen)
     if (pick) { show_puzzle_answer(pick); draw_moves(); }
     if (puzzle_known) maybe_play_puzzle_move(fen);
-}
-
-// A misread wrote `turn` and the header switch from ITS read (a flipped side left a bestmove unplayed):
-// restore them from the deferred position if one is pending, else last_eval.
-function restore_held_turn() {
-    const held = puzzle_deferred?.fen || last_eval.fen;
-    const held_turn = String(held || '').split(' ')[1];
-    if (held_turn === 'w' || held_turn === 'b') { turn = held_turn; update_turn_badge(held); }
 }
 
 // WARM THE CLICK PATH ON THE FIRST POSITION, not at the first click. Attaching the debugger the clicks go
@@ -5570,10 +5555,7 @@ function parse_position_from_response(txt) {
     function parse_position_from_moves(txt, startFen = null) {
         const directKey = (startFen) ? `${startFen}_${txt}` : txt;
         const directHit = fen_cache.get(directKey);
-        if (directHit) { // reuse position
-            turn = directHit.fen.charAt(directHit.fen.indexOf(' ') + 1);
-            return directHit;
-        }
+        if (directHit) return directHit;
 
         let record;
         const lastMoveRegex = /([\w-+=#]+[*]+)$/;
@@ -5581,7 +5563,6 @@ function parse_position_from_response(txt) {
         if (indirectHit) { // append newest move
             const chess = new Chess(config.variant, indirectHit.fen);
             const moveReceipt = chess.move(txt.match(lastMoveRegex)[0].split('*****')[0]);
-            turn = chess.turn();
             record = {fen: chess.fen(), startFen: indirectHit.startFen, moves: indirectHit.moves + ' ' + moveReceipt.lan}
         } else { // perform all moves
             const chess = new Chess(config.variant, startFen);
@@ -5591,7 +5572,6 @@ function parse_position_from_response(txt) {
                 const made = chess.move(san);
                 if (!made.half) moves += made.lan + ' ';   // Trap Door: `c7=Q` waits for the queen's move
             }
-            turn = chess.turn();
             record = {fen: chess.fen(), startFen: chess.startFen(), moves: moves.trim()};
         }
 
@@ -5602,10 +5582,7 @@ function parse_position_from_response(txt) {
     // isStartPos: a game's move-0 position (chess960 / "From Position"), not a puzzle
     function parse_position_from_pieces(txt, isStartPos = false) {
         const directHit = fen_cache.get(txt);
-        if (directHit) { // reuse position
-            turn = directHit.fen.charAt(directHit.fen.indexOf(' ') + 1);
-            return directHit;
-        }
+        if (directHit) return directHit;
 
         const chess = new Chess(config.variant);
         chess.clear(); // clear the board so we can place our pieces
@@ -5634,12 +5611,10 @@ function parse_position_from_response(txt) {
             }
         }
         chess.setTurn(playerTurn);
-        turn = chess.turn();
 
         // a mid-animation scrape or wrong turn guess can yield a position where the side to move
         // could capture the king - searching such a position crashes the stockfish wasm (OOB)
-        const opponent = (turn === 'w') ? 'b' : 'w';
-        if (chess._isKingAttacked(opponent)) {
+        if (chess._isKingAttacked(chess.turn() === 'w' ? 'b' : 'w')) {
             throw Error('illegal position scraped (opponent king en prise)');
         }
 
@@ -5675,7 +5650,6 @@ function parse_position_from_response(txt) {
         return parse_position_from_pieces(txt);
     } else if (metaTag === 'cbfen' || metaTag === 'ccgeo') { // a complete FEN shipped as-is: ChessBase, and
         // the chess.com variants boards read geometrically (no move list to replay)
-        turn = txt.split(' ')[1] || 'w';
         return {fen: txt};
     } else { // chess.com and lichess.org pages
         return parse_position_from_moves(txt);

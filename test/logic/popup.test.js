@@ -1621,25 +1621,23 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        && /if \(first_move\(fen\)\) return FIRST_MOVE_PACE_MS;/.test(psrc));
     ok('Humanize reels the opening off before it can call the start position tense',
        /const reelOff = !\(recapture \|\| forced\) && in_opening\(fen\);\s*if \(recapture \|\| forced \|\| firstMove\) kind = 'instant';\s*else if \(reelOff\) kind = 'quick';[\s\S]{0,400}kind = 'long'/.test(psrc));
-    ok('Mirror Time marks the opponent clock on our turn too, so it does not need a scrape during theirs',
-       /if \(turn === ourColor\) \{[\s\S]{0,1800}if \(last_clocks\?\.theirs != null\) opp_clock_mark = last_clocks\.theirs;\s*\} else \{\s*opp_turn_at = Date\.now\(\);\s*if \(opp_clock_mark == null/.test(psrc));
     {
         // the bookkeeping block itself, executed: a second pass over the same position keeps the spend
         const spend = declSrc(psrc, 'note_opponent_spend');
         const c2 = vm.createContext({});
-        vm.runInContext(`var opp_spend = null, opp_clock_mark = 60, opp_turn_at = 0, last_clocks = {theirs: 50, increment: 0}, last_eval = {fen: 'A'}, turn = 'w';
+        vm.runInContext(`var opp_spend = null, opp_clock_mark = 60, opp_turn_at = 0, last_clocks = {theirs: 50, increment: 0}, last_eval = {fen: 'A w'};
             function our_side() { return 'white'; } ${spend} function pass(fen) { note_opponent_spend(fen); }`, c2);
         // increment unknown ("3 + 2" bot game): their 1.2 s think reads as 0 on the clock; the wall clock says 1.2
         const c4 = vm.createContext({Date: {now: () => c4.t}}); c4.t = 1000;
-        vm.runInContext(`var opp_spend = null, opp_clock_mark = null, opp_turn_at = 0, last_clocks = {theirs: 180, increment: null}, last_eval = {fen: 'A'}, turn = 'b';
+        vm.runInContext(`var opp_spend = null, opp_clock_mark = null, opp_turn_at = 0, last_clocks = {theirs: 180, increment: null}, last_eval = {fen: 'A w'};
             function our_side() { return 'white'; } ${spend} function pass(fen) { note_opponent_spend(fen); }`, c4);
-        vm.runInContext(`pass('B')`, c4);                                   // their turn starts
-        c4.t = 2200; const wall = vm.runInContext(`turn = 'w'; last_clocks.theirs = 180.8; pass('C'); opp_spend`, c4);
-        const known = vm.runInContext(`turn = 'b'; pass('D'); turn = 'w'; last_clocks = {theirs: 179.6, increment: 2}; pass('E'); opp_spend`, c4);
+        vm.runInContext(`pass('B b')`, c4);                                   // their turn starts
+        c4.t = 2200; const wall = vm.runInContext(`last_clocks.theirs = 180.8; pass('C w'); opp_spend`, c4);
+        const known = vm.runInContext(`pass('D b'); last_clocks = {theirs: 179.6, increment: 2}; pass('E w'); opp_spend`, c4);
         ok('Mirror Time with an unknown increment measures their think on the wall clock (1.2 s, not 0); a known increment still uses the clock',
            Math.abs(wall - 1.2) < 1e-9 && Math.abs(known - 3.2) < 1e-9, {wall, known});
-        const first = vm.runInContext(`pass('B'); opp_spend`, c2);
-        const again = vm.runInContext(`last_eval.fen = 'B'; pass('B'); opp_spend`, c2);
+        const first = vm.runInContext(`pass('B w'); opp_spend`, c2);
+        const again = vm.runInContext(`last_eval.fen = 'B w'; pass('B w'); opp_spend`, c2);
         ok('Mirror Time: a resume of the same position keeps the measured spend (10 s stays 10 s, not 0)', first === 10 && again === 10, {first, again});
     }
     {
@@ -2818,12 +2816,6 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     vm.runInContext(`maia2_on_line('bestmove g1f3')`, c);
     ok('the newest answer is', fired.join() === 'g1f3' && !c.maia2.pending, fired);
 }
-// ---- audit 3.1.328 ENGINE-5: a push that is not adopted leaves `turn` as it was ----
-{
-    const s = panelSource();
-    const block = declSrc(s, 'adopt_pushed_position');
-    ok('unparseable, empty, illegal and display-only pushes all restore turn', (block.match(/turn = turn_before;/g) || []).length === 4);
-}
 // ---- audit 3.1.328 SYS-1: diagnostics carry the route, never a game id or a username ----
 {
     const s = panelSource();
@@ -3067,7 +3059,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     vm.runInContext(`new_pos('S b'); new_pos('P w'); request_automove('e2e4')`, c);
     ok('...and a position repeated after others (a new game from the same start) counts again', c.counted.length === 3, c.counted);
     ok('...wired: on_new_pos clears the key only for a different position, after the misread return',
-       clr > s.indexOf('restore_held_turn();\n        return;') && s.includes('restore_held_turn();\n        return;') && clr > s.indexOf('function on_new_pos(')
+       clr > s.indexOf('if (!setup_fen && puzzle_misread(fen)) {') && clr > s.indexOf('function on_new_pos(')
        && clr < s.indexOf('last_eval = {fen, activeLines: 0'));
 }
 // ---- audit 3.1.329 OPT-1: a Settings-page Four-player Mode / Help Mode / Autoplay change re-analyses the 4PC board ----
@@ -7187,7 +7179,7 @@ print(json.dumps(r))`;
     const st = vm.runInContext('({latched: explorer_out_of_book, streak: explorer_empty_streak, fen: setup_fen})', c);
     ok('POPUP2-4 (3.1.337): a typed FEN after a game that left book does not latch Out of book on its first empty answer',
        st.fen === FEN && st.latched === false && st.streak === 1, st); }
-// ---- audit 3.1.337 POPUP3-1: a puzzle misread puts `turn` and the header switch back ----
+// ---- audit 3.1.337 POPUP3-1: a puzzle misread leaves `turn` and the header switch alone ----
 {
     const src = panelSource();
     const cut = (from, to) => { const a = src.indexOf(from), b = src.indexOf(to, a); if (a < 0 || b < 0) throw new Error('anchor ' + from); return src.slice(a, b); };
@@ -7233,28 +7225,14 @@ print(json.dumps(r))`;
             get: (t, k) => (k in t) ? t[k] : (typeof k === 'string' ? stub : undefined),
         }));
         vm.runInContext(code, ctx);
-        // the scrape path: the parse writes `turn` from the read, then hands the read to on_new_pos
-        base.turn = 'b';
         vm.runInContext(`on_new_pos(${JSON.stringify(P_flipped)}, null, '')`, ctx);
         return {turn: base.turn, badge, board, last: vm.runInContext('last_eval.fen', ctx)};
     };
     const a = run(Q, null);
     ok('POPUP3-1 (3.1.337): the misread is still ignored (panel stays on the held position)',
        a.last === Q && a.board.length === 0, a);
-    ok('POPUP3-1 (3.1.337): a misread with the side flipped leaves `turn` on the held position\'s side',
-       a.turn === 'w', a.turn);
-    ok('POPUP3-1 (3.1.337): ...and the header switch repainted back to it',
-       a.badge.length > 0 && a.badge[a.badge.length - 1] === Q, a.badge);
-    // a deferred lookup is newer than last_eval: its side wins (last_eval says Black, the deferral White)
-    const b = run(Qb, {fen: D, startFen: D, moves: ''});
-    ok('POPUP3-1 (3.1.337): with a deferral pending, `turn` follows the deferred position',
-       b.turn === 'w' && b.badge[b.badge.length - 1] === D, b);
-    // nothing held at all: nothing truer to restore, and nothing invented
-    const c = run('', null);
-    ok('POPUP3-1 (3.1.337): with no held position the read side is left alone', c.turn === 'b' && c.badge.length === 0, c);
-    // the four ENGINE-5 restores in the scrape handler are untouched
-    ok('POPUP3-1 (3.1.337): the scrape handler still restores turn on its own four rejects',
-       (declSrc(src, 'adopt_pushed_position').match(/turn = turn_before;/g) || []).length === 4);
+    ok('POPUP3-1 (3.1.337): a misread with the side flipped touches neither `turn` nor the header switch, with a deferral pending or not',
+       [a, run(Qb, {fen: D, startFen: D, moves: ''}), run('', null)].every(r => r.turn === 'w' && r.badge.length === 0), a);
 }
 // ---- audit 3.1.337 POPUP4-1: Puzzle Mode switched off by hand on a puzzle page stays off ----
 (() => {
@@ -14190,8 +14168,8 @@ const G1 = (() => {
     ok('PART-CALLS-1: a new position warms the clicks, paints, and starts the countdown on our turn',
        /\n    warm_click_path\(\);/.test(newPos) && /\n    paint_new_position\(fen\);/.test(newPos)
        && /search_start = Date\.now\(\);\s*if \(our_turn\) start_move_countdown\(fen, total\);/.test(newPos));
-    ok('PART-CALLS-1: a misread restores the held turn, a pending database answer holds the search',
-       /restore_held_turn\(\);\s*return;/.test(newPos) && /defer_for_puzzle_database\(\{fen, startFen, moves, push_key\}, deferred_here\);\s*return;/.test(newPos));
+    ok('PART-CALLS-1: a pending database answer holds the search',
+       /defer_for_puzzle_database\(\{fen, startFen, moves, push_key\}, deferred_here\);\s*return;/.test(newPos));
     const SEARCH = '{fen, startFen, moves, our_turn, movetime, depth_ceiling, want_multipv}';
     ok('PART-CALLS-1: both search lanes get the whole search, and each starts it',
        newPos.includes(`    start_position_search(${SEARCH}, puzzle_have);`)
