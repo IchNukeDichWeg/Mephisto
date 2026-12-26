@@ -101,7 +101,7 @@ async function use(lang) {
 }
 
 // data-i18n replaces the FIRST TEXT NODE, not textContent, which would delete an icon or a live value
-// beside it; -ph, -tip, -title, -aria (aria-label, the name of an icon-only control), -aria (aria-label) set attributes; -html the innerHTML.
+// beside it; -ph, -tip, -title, -aria (aria-label, the name of an icon-only control) set attributes; -html the innerHTML.
 function apply(scope) {
     const el = scope || root.document;
     if (!el || !el.querySelectorAll) return;
@@ -263,12 +263,8 @@ function nodes(count) {
     // 0.9995 of a unit already prints as 1.0 of it, so 999,960 is 1.0M, never 1000k
     const unit = NODE_UNITS.find(([size]) => n >= size * 0.9995);
     if (!unit) return t('ui.nodes', '{n} nodes', {n});
-    const x = n / unit[0], digits = x < 9.95 ? 1 : 0;
-    let num;
-    try {
-        num = new Intl.NumberFormat(current, {minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false}).format(x);
-    } catch (e) { num = x.toFixed(digits); }
-    return t(unit[1], unit[2], {n: num});
+    const x = n / unit[0];
+    return t(unit[1], unit[2], {n: num(x, x < 9.95 ? 1 : 0)});
 }
 
 root.MephistoI18n = {
