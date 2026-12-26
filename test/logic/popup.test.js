@@ -13354,6 +13354,24 @@ const G1 = (() => {
         ok('BUG-16 (3.1.347): ...and its reveal of the move just made has the engine lines alone, as before', p.now() === 'd2d4,e2e4|', p.now());
     } catch (e) { ok('BUG-16 (3.1.347): harness ran', false, String(e.stack || e)); }
 }
+// ---- the human reply is asked for once per best move, not once per painted frame ----
+(async () => {
+    const {ok, make, run} = G1;
+    const FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', asked = [], drawn = [];
+    const c = make(['request_threat_human'], `var config = {threat_analysis: true, threat_human: true, variant: 'chess'}, last_eval = {fen: '${FEN}'}, elo = 1500, answer = 'e7e5';
+        var threat_human_elo = () => elo, draw_human_reply = () => drawn.push(last_eval.humanReply.uci), update_best_move_suffix = () => {};
+        var human_probs = (f) => { asked.push(f.split(' ')[0].split('/')[4]); return answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer && new Map([[answer, 0.4]])); };`, {asked, drawn});
+    const frame = async (code = '', best = 'e2e4') => { run(c, `${code}; request_threat_human(last_eval.fen, '${best}'); request_threat_human(last_eval.fen, '${best}')`); await new Promise(r => setImmediate(r)); return asked.length + '/' + drawn.length; };
+    const counts = [await frame(), await frame(), await frame('', 'd2d4'), await frame('elo = 1700', 'd2d4'), await frame('last_eval.humanReply = null', 'd2d4')];
+    ok('HUMAN-REPLY: asked and drawn once for a best move, again for another move, another rating, and an answer that was taken away', counts.join() === '1/1,1/1,2/2,3/3,4/4', counts);
+    const none = [await frame('answer = null; last_eval.humanReply = null', 'd2d4'), await frame('answer = new Error()', 'd2d4'), await frame('answer = "g8f6"', 'd2d4')];
+    ok('HUMAN-REPLY: a timeout or a failure is asked again', none.join() === '5/4,6/4,7/5', none);
+    run(c, `request_threat_human(last_eval.fen, 'c2c4'); last_eval = {fen: 'next'}`);
+    await new Promise(r => setImmediate(r));
+    ok('HUMAN-REPLY: an answer for a position that has left is not drawn', drawn.length === 5 && !run(c, 'last_eval.humanReply'), drawn);
+    const off = await frame('config.threat_human = false; last_eval = {fen: "' + FEN + '", humanReply: {uci: "e7e5", ask: "old"}}', 'c2c4');
+    ok('HUMAN-REPLY: switched off, the reply to the old best move goes and nothing is asked', off === '8/5' && run(c, 'last_eval.humanReply') === null, off);
+})();
 // ---- audit 3.1.347 BUG-17: Hand & Brain names the piece of a known puzzle answer, not the move ----
 {
     const {ok, make, run} = G1;

@@ -2083,7 +2083,6 @@ function on_engine_best_move(best, threat, isTerminal=false) {
     if (toplay_side === our_side()) {
         last_eval.bestmove = best;
         last_eval.threat = threat;
-        last_eval.humanReply = null;    // belongs to the previous best move until re-asked
         // the net's own Maia read is per POSITION, not per best move -- keep it while the fen holds
         if (last_eval.humanSelf && last_eval.humanSelf.fen !== last_eval.fen) last_eval.humanSelf = null;
         request_threat_human(last_eval.fen, best);
@@ -9027,8 +9026,12 @@ function draw_book_moves(fen) {
 
 const {threat_human_elo, dispose_threat_human, human_probs, known_human_probs} = self.MephistoParts.maiaClient(popup);
 
-// asked from the same branch that arms the threat arrow; drawn only if the position has not moved on
+// Asked from the same branch that arms the threat arrow, so on every painted frame: once per best move and rating,
+// and again when nothing came of it. `human_ask` is the question that is out, and an answer to an older one is dropped.
 function request_threat_human(fen, best) {
+    const elo = threat_human_elo(), ask = `${fen}|${best}|${elo}`;
+    if (last_eval.human_ask === ask || last_eval.humanReply?.ask === ask) return;
+    last_eval.human_ask = last_eval.humanReply = null;
     if (!config.threat_analysis || !config.threat_human) return;
     if (config.variant && config.variant !== 'chess') return;    // the nets know one game
     if (!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(best || '')) return;
@@ -9038,12 +9041,13 @@ function request_threat_human(fen, best) {
         if (!c.move({from: best.slice(0, 2), to: best.slice(2, 4), promotion: best[4]})) return;
         fenAfter = c.fen();
     } catch (e) { return; }
-    const elo = threat_human_elo();
-    const wanted = () => last_eval.fen === fen && last_eval.bestmove === best && threat_human_elo() === elo;
-    human_probs(fenAfter, elo, wanted).then((probs) => {
-        if (!probs?.size || !wanted()) return;
+    last_eval.human_ask = ask;
+    human_probs(fenAfter, elo, () => last_eval.human_ask === ask && threat_human_elo() === elo).catch(() => null).then((probs) => {
+        if (last_eval.human_ask !== ask) return;
+        last_eval.human_ask = null;
+        if (!probs?.size || threat_human_elo() !== elo) return;
         const [uci, prob] = [...probs][0];
-        last_eval.humanReply = {uci, prob};
+        last_eval.humanReply = {uci, prob, ask};
         if (config.threat_analysis) draw_human_reply();
         update_best_move_suffix();
     }).catch(() => {});
