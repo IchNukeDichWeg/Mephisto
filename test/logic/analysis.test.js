@@ -258,7 +258,6 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
 // ---- OPT-5: analyses queued on a left page do not run ----
 {
     const src = analysisSource();
-    ok('a call keeps the generation it was queued under', /const gen = pageGen;\s*const run = \(\) => analyseNow\(gen\);/.test(src));
     ok('analyseNow leaves on a moved generation, on entry and after the stop',
        /async function analyseNow\(gen\) \{\s*if \(gen !== pageGen\) return;/.test(src)
        && /await stopSearch\(\);[^\n]*\n\s*if \(gen !== pageGen\) return;\s*let e;/.test(src));
@@ -1564,12 +1563,6 @@ globalThis.largeBoardTable = () => {
        JSON.stringify(c.started) === '[["dispose"]]' && vm.runInContext('human', c) === null, c.started);
     ok('ANALYSIS-4: ...and a variant change frees the loaded net', /if \(v !== 'chess' && human\) reloadHuman\(\);/.test(fn('function onVariantChange(')));
 })().catch(e => { fails++; console.log('FAIL ANALYSIS-4 checks threw: ' + (e && e.stack || e)); });
-// ---- audit 3.1.333 ANALYSIS-1: Lines/Threads/Memory rebuild the Second engine too ----
-{
-    const asrc = analysisSource();
-    ok('ANALYSIS-1 (3.1.333): a Lines/Threads/Memory change drops the Second engine as well as the first',
-       /\['an_lines_input', 'an_threads_input', 'an_hash_input'\]\)\s*\$\(id\)\?\.addEventListener\('change', \(\) => \{ reloadEngine2\(false\); reloadEngine\(\); \}\)/.test(asrc));
-    ok('ANALYSIS-1 (3.1.333): reloadEngine2(false) drops the engine without a second analyse', /function reloadEngine2\(rerun = true\)[\s\S]*?if \(rerun\) go\(cursor\);\n\}/.test(asrc)); }
 // ---- audit 3.1.335 ANALYSIS-1: analyseNow stands down when the page was left while the second engine loaded ----
 (async () => {
     const aj = analysisSource();
@@ -2012,7 +2005,7 @@ globalThis.largeBoardTable = () => {
         function humanFor() { return Promise.resolve(); } function renderBands() {} function renderBook() {} function humanUnavailable() {}
         ${fn('function stopSearch()')}
         ${decls(aj, 'tr', 'setMeta', 'engine2Unavailable')}
-        let analyseChain = Promise.resolve();
+        let analyseChain = Promise.resolve(), analyseSeq = 0;
         ${fn('function analyseCurrent()')}
         ${fn('async function analyseNow(gen) {')}`, c);
     const settle = async () => { for (let k = 0; k < 50; k++) await null; };

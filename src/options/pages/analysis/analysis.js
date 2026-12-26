@@ -223,7 +223,7 @@ class AnalysisPage extends SettingsPage {
         }));
         // both engines are built from engineOpts(), so both rebuild
         for (const id of ['an_lines_input', 'an_threads_input', 'an_hash_input'])
-            $(id)?.addEventListener('change', () => { reloadEngine2(false); reloadEngine(); });
+            $(id)?.addEventListener('change', () => { reloadEngine2(); reloadEngine(); });
         // the -/+ boxes: SettingsPage.initSteppers' behaviour, for a page that is not a settings page
         for (const btn of document.querySelectorAll('.an-grid .set-step-btn')) {
             btn.addEventListener('click', () => {
@@ -926,7 +926,7 @@ async function buildEngine2() {
     engine2 = dropCrashed(engine2);
     return engine2 || (engine2 = await startEngine(cfg('an_engine2'), 'analysis-b'));
 }
-function reloadEngine2(rerun = true) {
+function reloadEngine2() {
     evalCache2.clear();
     analyseChain = analyseChain.then(async () => {
         await stopSearch();
@@ -934,7 +934,7 @@ function reloadEngine2(rerun = true) {
     }, () => {});
     const col = $('an_engine2_col');
     if (col) col.classList.toggle('hidden', !cfg('an_engine2'));
-    if (rerun) go(cursor);
+    go(cursor);
 }
 
 // Serialised too (humanFor() is not awaited). THE GENERATION OF THE ASK, not of the build, or a build
@@ -1078,11 +1078,13 @@ function goNode(n) {
 // ONE ANALYSIS AT A TIME: two overlapping calls both got past `await stopSearch()` and started on one
 // engine, which ignores a `position fen` while searching and streamed the old position's lines into
 // the new column ("thinking..." while the depth kept climbing).
-let analyseChain = Promise.resolve();
+// ONLY THE NEWEST CALL RUNS: it reads the position when its turn comes, so ten quick steps queued ten searches
+// of the last position, and a variant change searched its new position on the engine about to be replaced.
+let analyseChain = Promise.resolve(), analyseSeq = 0;
 function analyseCurrent() {
     // queued under the page visit that asked for it, or it starts `go infinite` behind Settings
-    const gen = pageGen;
-    const run = () => analyseNow(gen);
+    const gen = pageGen, my = ++analyseSeq;
+    const run = () => (my === analyseSeq ? analyseNow(gen) : undefined);
     analyseChain = analyseChain.then(run, run);
     return analyseChain;
 }

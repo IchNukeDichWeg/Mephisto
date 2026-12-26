@@ -1,0 +1,115 @@
+// Logic checks: the Analysis page as a whole. The real analysis.js and large-board.js run on the page's real
+// HTML (test/fake-page.js) with stand-in engines that write down every load, search, stop and dispose.
+// Run alone with: node test/logic/analysis-page.test.js
+const {vm, source, chessWorld, ok, eq} = require('./harness');
+const {fakePage, fakeWindow, moduleBody, sink} = require('../fake-page');
+
+const PAGE = 'src/options/pages/analysis/', HTML = source(PAGE + 'analysis.html');
+const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+
+// One visit to the page. `conf`: stored settings. `hold(id)`: true for an engine whose start() waits for land().
+// `log`: what the engines did, as '<n>:<engine> <what>' with n counting the engines built.
+async function visit(conf = {}, {hold = () => false} = {}) {
+    const P = fakePage(HTML), log = [], built = [], timers = [];
+    let now = 0;
+    class Engine {
+        constructor(id, opts, client) {
+            Object.assign(this, {id, opts: {...opts}, client, sent: [], listeners: [], n: built.push(this)});
+            this.name = `${this.n}:${id}`;
+        }
+        say(what) { log.push(`${this.name} ${what}`); }
+        async start() {
+            this.say('load');
+            if (hold(this.id)) await new Promise((land, fail) => Object.assign(this, {land, fail}));
+        }
+        send(line) { this.sent.push(line); }
+        async isready() {}
+        // the human nets: one legal move of the position, at 100%
+        async analyse(fen) {
+            this.say('ask');
+            const m = new w.Chess('chess', fen).moves({verbose: true})[0];
+            return {lines: m ? [{pv: [m.from + m.to], prob: 1, cp: 0}] : [], depth: 1};
+        }
+        startInfinite(fen, turn, onUpdate, o) {
+            this.say('search ' + fen);
+            this.emit = (res) => onUpdate({lines: [], nodes: 0, done: false, ...res});
+            this.budget = o;
+            return {stop: async () => { this.say('stop'); }};
+        }
+        stopSearch() { this.say('stop'); }
+        dispose() { this.say('dispose'); this.disposed = true; this.fail?.(new Error('engine disposed')); }
+    }
+    const store = new Map(Object.entries({an_human: '', ...conf}).map(([k, v]) => [k, JSON.stringify(v)]));
+    const w = chessWorld({
+        document: P.doc, window: fakeWindow(), location: {hash: '#analysis'}, navigator: {}, console,
+        MephistoConfig: {get: (k) => store.get(k), set: (k, v) => store.set(k, v)},
+        MephistoPolyglot: {bufferLookup: () => []}, MephistoBoard: () => ({position() {}}),
+        chrome: {runtime: {lastError: null, getURL: (p) => p, sendMessage: (m, cb) => cb?.({error: 'none'}), connect: () => sink}},
+        fetch: async () => ({ok: false}), requestAnimationFrame: (f) => setImmediate(f),
+        setTimeout: (f, ms) => timers.push({f, at: now + ms, on: true}), clearTimeout: (id) => { if (timers[id - 1]) timers[id - 1].on = false; },
+        setInterval: () => 0, clearInterval() {},
+        SettingsPage: class { registerFormElement() {} pullConfigValues() {} }, wirePgnDrop: (zone, el, onText) => { w.drop = onText; },
+        refreshLimitWarnings() {}, __define: (m) => { w.module = m; },
+    }, ['src/scripts/classify-core.js', 'src/options/pages/review/review-core.js']);
+    vm.runInContext(`(() => { ${source('src/options/util/engines.js')} })()`, w);
+    w.MephistoEngines = {...w.MephistoEngines, makeEngine: (id, opts, client) => new Engine(id, opts, client), nativeHostAvailable: async () => true};
+    const board = source(PAGE + 'large-board.js').replace(/^export \{[^}]*\};?\s*$/m, '');
+    vm.runInContext(`var {showLargeGame, hideLargeGame, esc, nodesText} = (() => { ${board}; return {showLargeGame, hideLargeGame, esc, nodesText}; })();`, w);
+    vm.runInContext(moduleBody(source(PAGE + 'analysis.js')).body, w);
+    const run = (code) => vm.runInContext(code, w);
+    const settle = async () => { for (let i = 0; i < 30; i++) await new Promise(r => setImmediate(r)); };
+    const page = {w, P, log, built, run, settle, $: (id) => P.byId[id],
+        stored: (k) => JSON.parse(store.get(k) ?? 'null'),
+        // what was logged since the last call, once everything that can go on has gone on
+        since: async () => { await settle(); return log.splice(0); },
+        pick: (id, value) => { P.byId[id].value = value; const key = id.replace(/_(select|input|range)$/, ''); if (key !== id) store.set(key, JSON.stringify(value)); P.byId[id].dispatchEvent({type: 'change'}); },
+        tick: async (ms) => { now += ms; for (const t of timers) if (t.on && t.at <= now) { t.on = false; t.f(); } await settle(); }};
+    w.module.page.init();
+    await settle();
+    return page;
+}
+const fenOf = (line) => line.replace(/^.*? search /, '');
+
+(async () => {
+    // ---- a burst of changes is one search: only the newest call of the queue runs ----
+    {
+        const p = await visit();
+        eq('the page opens with one engine and one search', await p.since(), ['1:stockfish-18-nnue load', '1:stockfish-18-nnue search ' + START]);
+        p.pick('an_variant_select', 'crazyhouse');
+        eq('a variant change searches once, on the new engine; the old one never gets the new variant\'s position', await p.since(),
+           ['1:stockfish-18-nnue stop', '1:stockfish-18-nnue dispose', '2:fairy-stockfish-14-nnue load',
+            '2:fairy-stockfish-14-nnue search rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR[] w KQkq - 0 1']);
+    }
+    {
+        const p = await visit({an_human: 'maia3', an_engine2: 'stockfish-11-hce'});
+        p.$('an_pgn').value = '1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7';
+        p.$('an_load').click();
+        await p.since();
+        for (let i = 0; i < 10; i++) p.$('an_next').click();
+        const log = await p.since(), at = p.run('positions[cursor].fen');
+        eq('ten quick steps search each engine once, the last position', log.filter(l => / search /.test(l)).map(l => [l.split(' ')[0], fenOf(l) === at]),
+           [['1:stockfish-18-nnue', true], ['2:stockfish-11-hce', true]]);
+        ok('...load no engine again, and sweep the ratings of that position only', !log.some(l => / load| dispose/.test(l))
+           && log.filter(l => /maia3 ask/.test(l)).length <= 22, log.filter(l => /maia3 ask/.test(l)).length);
+    }
+    {
+        const p = await visit({an_game: 'shogi'});
+        await p.tick(300);
+        await p.since();
+        p.pick('an_game_select', 'chess');
+        const log = await p.since();
+        eq('back from Shogi the chess engine is loaded once', log.filter(l => /18-nnue load/.test(l)).length, 1);
+    }
+    {
+        const p = await visit({an_engine2: 'stockfish-11-hce'});
+        await p.since();
+        p.pick('an_lines_input', 5);
+        const log = await p.since();
+        eq('a new number of lines reaches both engines, with one search each', log.filter(l => / search /.test(l)).map(l => p.built[l[0] - 1].opts.multipv), [5, 5]);
+        // an analysis still in the queue when the page is left must not start one behind the next page
+        p.run('go(cursor)');
+        p.w.location.hash = '#settings';
+        p.w.window.L.hashchange.forEach(f => f());
+        eq('leaving the page with a search in the queue starts nothing', (await p.since()).filter(l => / load| search /.test(l)), []);
+    }
+})().catch(e => { fails++; console.log('FAIL the Analysis page checks threw: ' + (e && e.stack || e)); });
