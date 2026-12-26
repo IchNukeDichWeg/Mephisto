@@ -5054,7 +5054,8 @@ function grindRearmLater() {
 }
 
 // A site control that is on screen and enabled.
-const usableControl = (e) => e && e.offsetParent !== null && !e.disabled;
+const usableControl = (e) => e && e.offsetParent !== null && !e.disabled
+    && (e.checkVisibility?.({checkOpacity: true, checkVisibilityCSS: true}) ?? true);
 
 // Where a finished game puts the control that starts the next one, per site.
 // Lichess (captured from a game against a person; an engine game never renders it): `.follow-up`
@@ -5085,7 +5086,9 @@ const GRIND_SITES = {
         },
     },
     chesscom: {
-        box: () => document.querySelector('[class*="game-over-modal"], [class*="board-modal-container"]'),
+        // the variants boards keep the modal hidden in the page from the start: see ccGameEnded
+        box: () => isChesscomVariants() && !ccGameEnded() ? null
+            : document.querySelector('[class*="game-over-modal"], [class*="board-modal-container"]'),
         pick: (box) => {
             // the label span carries `new-game-buttons-label`, language-independent (captured from a
             // finished online game: <span class="cc-button-one-line new-game-buttons-label">New 1 min</span>)
@@ -5194,9 +5197,9 @@ const END_ACTION_SITES = {
         draw: () => ccGameControl(/\b(draw|remis|tablas|nulle|patta)\b/i, 'draw'),
         // any modal's primary button, so never once the game is over: a draw a bot accepts at once
         // brings the game-over modal inside the poll, and its Game Review button was pressed
-        confirm: () => chesscomGameOver() ? null
-            : document.querySelector(['[class*="modal"]', '[class*="popover"]']
-                .flatMap(box => CC_PRIMARY.map(c => `${box} ${c}`)).join(', ')),
+        confirm: () => ccGameEnded() ? null
+            : [...document.querySelectorAll(['[class*="modal"]', '[class*="popover"]']
+                .flatMap(box => CC_PRIMARY.map(c => `${box} ${c}`)).join(', '))].find(usableControl) || null,
     },
 };
 

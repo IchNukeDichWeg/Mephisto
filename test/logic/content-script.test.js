@@ -5846,18 +5846,26 @@ function panelDragRig(opts = {}) {
 {
     const s = contentSource();
     // `modal`: which modal is open; its primary button answers the confirm selector
-    const confirm = (modal) => {
-        const doc = {querySelector: (q) => !modal ? null
-            : /game-over-modal/.test(q) && !/cc-button-primary/.test(q) ? (modal === 'game-over' ? {} : null)
-            : /cc-button-primary/.test(q) ? {id: modal} : null};
-        const c = vm.createContext({document: doc, knownMoveContainer: () => ({textContent: '1. e4 e5'})});
-        vm.runInContext(`${declSrc(s, 'usableControl')}\n${declSrc(s, 'ccGameControl')}\n${declSrc(s, 'RESULT_IN_TEXT')}
-            ${declSrc(s, 'chesscomGameOver')}\n${declSrc(s, 'CC_PRIMARY')}\n${declSrc(s, 'END_ACTION_SITES')}`, c);
-        return vm.runInContext('END_ACTION_SITES.chesscom.confirm()', c)?.id ?? null;
+    // `hidden`: the game-over modal of the variants boards, which stands in the page from the start; `ended`: their end controls
+    const page = (modal, {hidden = false, ended = false, path = '/game/live/1'} = {}) => {
+        const button = (id, shown = true) => ({id, disabled: false, offsetParent: {}, checkVisibility: () => shown});
+        const buttons = [...(hidden ? [button('game-over', false)] : []), ...(modal ? [button(modal)] : [])];
+        const doc = {querySelectorAll: () => buttons, querySelector: (q) => /game-over-modal/.test(q) ? (hidden || modal === 'game-over' ? {id: 'MODAL'} : null)
+            : /gameover-standings/.test(q) && ended ? {} : null};
+        const c = vm.createContext({document: doc, site: 'chesscom', location: {pathname: path}, knownMoveContainer: () => ({textContent: '1. e4 e5'})});
+        vm.runInContext(declsOf(s, ['usableControl', 'ccGameControl', 'RESULT_IN_TEXT', 'isChesscomVariants', 'chesscomGameOver', 'ccGameEnded', 'CC_PRIMARY', 'END_ACTION_SITES', 'GRIND_SITES']), c);
+        return c;
     };
+    const confirm = (...a) => vm.runInContext('END_ACTION_SITES.chesscom.confirm()', page(...a))?.id ?? null;
+    const box = (...a) => vm.runInContext('GRIND_SITES.chesscom.box()', page(...a))?.id ?? null;
+    const V = '/variants/atomic/game/12345678';
     ok('CONTENT3-RARE-8 (3.1.343): a draw accepted at once brings the game-over modal, and its primary button is not pressed',
        confirm('game-over') === null, confirm('game-over'));
     ok('...while the draw or resign confirm of a live game is still found', confirm('confirm') === 'confirm', confirm('confirm'));
+    eq('on a variants board, whose game-over modal is hidden in the page all game, the confirm is found and the hidden button never taken',
+       [confirm('confirm', {hidden: true, path: V}), confirm(null, {hidden: true, path: V}), confirm('confirm', {hidden: true, ended: true, path: V})], ['confirm', null, null]);
+    eq('...and Grind Mode sees the end of the game there only once it has ended; elsewhere the modal says it',
+       [box(null, {hidden: true, path: V}), box(null, {hidden: true, ended: true, path: V}), box(null), box('game-over')], [null, 'MODAL', null, 'MODAL']);
 }
 // ---- CONTENT3-RARE-4 (3.1.343): with the Python backend on, game-end presses go the backend's way, never a raw debugger click ----
 {
@@ -6101,9 +6109,9 @@ function panelDragRig(opts = {}) {
     };
     const run = (els, expr, path = '/puzzles/rated') => {
         const box = {querySelector: (q) => els.find(e => e.inBox === 'controls' && q.split(',').some(p => matchOne(p, e))) || null};
-        const doc = {querySelector: (q) => q === '.primary-control-buttons-component' ? box
-            : els.find(e => q.split(',').some(p => matchOne(p, e))) || null};
-        const c = vm.createContext({document: doc, site: 'chesscom', location: {pathname: path}, chesscomGameOver: () => false});
+        const doc = {querySelector: (q) => q === '.primary-control-buttons-component' ? box : null,
+            querySelectorAll: (q) => els.filter(e => q.split(',').some(p => matchOne(p, e)))};
+        const c = vm.createContext({document: doc, site: 'chesscom', location: {pathname: path}, ccGameEnded: () => false});
         vm.runInContext(`${declSrc(s, 'PUZZLE_NEXT_PATHS')}\n${declSrc(s, 'PUZZLE_NEXT_SEL')}\n${declSrc(s, 'CC_PRIMARY')}\n${declSrc(s, 'shown')}
             ${declSrc(s, 'puzzleNextButton')}\n${declSrc(s, 'usableControl')}\n${declSrc(s, 'ccGameControl')}\n${declSrc(s, 'END_ACTION_SITES')}`, c);
         return vm.runInContext(expr, c)?.label ?? null;
