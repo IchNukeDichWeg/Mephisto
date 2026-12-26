@@ -1192,7 +1192,8 @@ class GeneralSettings extends SettingsPage {
             if (!capturing) return;
             // Tab ends the capture and still moves focus (not prevented): bound, it swallowed Tab on every
             // chess page, and a keyboard user could not leave a capture (Add macro starts one at once)
-            if (e.key === 'Tab') { capturing = null; say(''); return render(); }
+            // the same for a key typed into the search box: it is text, not the binding
+            if (e.key === 'Tab' || e.target?.matches?.('input, textarea')) { capturing = null; say(''); return render(); }
             e.preventDefault(); e.stopPropagation();
             // a held Enter repeats into the capture it just opened: only a fresh press binds
             if (e.repeat) return;

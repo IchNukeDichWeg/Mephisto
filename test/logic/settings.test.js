@@ -5190,6 +5190,9 @@ const HK = (() => {
     got.push(JSON.parse(h.store.hotkey_macros)[0].key, h.find('m:0').className);
     ok('VIS-A11Y-12: Tab ends a capture unprevented (focus moves on), a repeated Enter binds nothing, Add macro + Tab leaves the key unset',
        JSON.stringify(got) === JSON.stringify([false, '', ' ', 'a:manual_play', 'capturing', true, '', '']), got);
+    h.press('a:manual_play');
+    eq('a key typed into a text field ends an open capture: it is neither swallowed nor bound',
+       [h.key('k', {target: {matches: q => q.split(', ').includes('input')}}), h.find('a:manual_play').className, h.store.hotkeys], [false, '', undefined]);
 })().catch(e => { fails++; console.log('FAIL VIS-A11Y-12 checks threw: ' + (e && e.stack || e)); });
 // ---- GENERALJS-VIS-13 / GENERALJS-RARE-6 (3.1.343): dead keys and IME keys are refused; Mac shows ⌘ / ⌥ ----
 (async () => {
