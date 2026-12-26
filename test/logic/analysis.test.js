@@ -439,7 +439,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
     const a = an.indexOf('    if (tbEl) {'), b = an.indexOf('\n    }\n}\n', a) + 7;
     const POS = {fen: '8/8/8/8/8/8/k7/K6Q w - - 0 1'};
     let answer = {error: 'lichess cooling down'}, asked = 0;
-    const c = vm.createContext({tbCache: new Map(), TB_MAX_MEN: 7, pieceCount: () => 3, positions: [POS], cursor: 0, sanOf: () => 'Qb7', tbLabel: () => 'Tablebase: mate in 3',
+    const c = vm.createContext({tbCache: new Map(), tbAsked: new Map(), TB_MAX_MEN: 7, pieceCount: () => 3, positions: [POS], cursor: 0, sanOf: () => 'Qb7', tbLabel: () => 'Tablebase: mate in 3',
         tbEl: {textContent: ''}, pos: POS, Promise,
         chrome: {runtime: {lastError: null, sendMessage: (m, cb) => { asked++; cb(answer); }}}});
     vm.runInContext('run = async () => {\n' + an.slice(a, b) + '\n};', c);
@@ -568,7 +568,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
     const an = analysisSource();
     const tbEl = {textContent: 'Tablebase: mate in 7 - Kd6'};
     const pending = [];
-    const c = vm.createContext({tbEl, pending, positions: [{fen: 'K7/8/8/8/8/8/8/k6q b - - 0 1'}], cursor: 0, tbCache: new Map(), TB_MAX_MEN: 7,
+    const c = vm.createContext({tbEl, pending, positions: [{fen: 'K7/8/8/8/8/8/8/k6q b - - 0 1'}], cursor: 0, tbCache: new Map(), tbAsked: new Map(), TB_MAX_MEN: 7,
         chrome: {runtime: {sendMessage: (m, cb) => pending.push(cb), lastError: null}}});
     vm.runInContext(`const $ = (id) => (id === 'an_tb' ? tbEl : null); const anVariant = () => 'chess';
         const pieceCount = () => 3; const sanOf = () => 'Qh8'; const tbLabel = () => 'Tablebase: win';
@@ -1120,7 +1120,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
     const tbEl = {textContent: ''}, keys = [];
     const P1 = {fen: 'K7/8/8/8/8/8/8/k6q b - - 0 1'}, P2 = {fen: 'K7/8/8/8/8/8/8/k6r b - - 0 1'};
     const answers = {[P1.fen]: {category: 'win', moves: [{uci: 'h1h8'}], localNeedsAllow: true}, [P2.fen]: {category: 'win', moves: [{uci: 'h1h8'}]}};
-    const c = vm.createContext({tbEl, positions: [P1], cursor: 0, tbCache: new Map(), TB_MAX_MEN: 7, Promise,
+    const c = vm.createContext({tbEl, positions: [P1], cursor: 0, tbCache: new Map(), tbAsked: new Map(), TB_MAX_MEN: 7, Promise,
         MephistoI18n: {t: (k, d) => { keys.push(k); return '(ALLOW)'; }},
         chrome: {runtime: {sendMessage: (m, cb) => cb(answers[m.tablebaseLookup.fen]), lastError: null}}});
     vm.runInContext(`const $ = (id) => (id === 'an_tb' ? tbEl : null); const anVariant = () => 'chess';

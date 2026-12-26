@@ -46,7 +46,9 @@ async function visit(conf = {}, {hold = () => false} = {}) {
         document: P.doc, window: fakeWindow(), location: {hash: '#analysis'}, navigator: {}, console,
         MephistoConfig: {get: (k) => store.get(k), set: (k, v) => store.set(k, v)},
         MephistoPolyglot: {bufferLookup: () => []}, MephistoBoard: () => ({position() {}}),
-        chrome: {runtime: {lastError: null, getURL: (p) => p, sendMessage: (m, cb) => cb?.({error: 'none'}), connect: () => sink}},
+        chrome: {runtime: {lastError: null, getURL: (p) => p, connect: () => sink,
+            // no tablebase: an error at once, or no answer at all when the test holds it
+            sendMessage: (m, cb) => { if (m.tablebaseLookup) { log.push('tablebase'); if (hold('tablebase')) return; } cb?.({error: 'none'}); }}},
         fetch: async () => ({ok: false}), requestAnimationFrame: (f) => setImmediate(f),
         setTimeout: (f, ms) => timers.push({f, at: now + ms, on: true}), clearTimeout: (id) => { if (timers[id - 1]) timers[id - 1].on = false; },
         setInterval: () => 0, clearInterval() {},
@@ -156,6 +158,14 @@ const fenOf = (line) => line.replace(/^.*? search /, '');
         p.built[0].emit({depth: 10, done: true, lines: [{pv: ['P@e4'], cp: 77, depth: 10}]});
         p.run("Object.assign(positions[cursor], {holdings: {w: '', b: 'p'}}); go(cursor)");
         eq('crazyhouse: with an empty pocket the position is searched anew', [(await p.since()).filter(l => / search /.test(l)).length, /\+0\.77/.test(p.$('an_engine_lines').innerHTML)], [1, false]);
+    }
+    // ---- three men on the board: the human answer draws the position a second time ----
+    {
+        const p = await visit({an_human: 'maia'}, {hold: (id) => id === 'tablebase'});
+        await p.since();
+        p.$('an_pgn').value = '8/8/8/8/8/k7/8/K6Q w - - 0 1';
+        p.$('an_load').click();
+        eq('the tablebase is asked once for a position, however often it is drawn while the answer is out', (await p.since()).filter(l => l === 'tablebase').length, 1);
     }
     // ---- the rating chart of Maia 1 ----
     {

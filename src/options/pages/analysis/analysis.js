@@ -174,6 +174,7 @@ let boardResizeObs = null;
 let searchTimer = null;  // the budget's stopwatch; null whenever the budget is the infinite notch
 let lastBands = null;    // the chart as last drawn, so the export can describe what is on screen
 let tbCache = new Map(); // fen -> tablebase answer
+let tbAsked = new Map(); // fen -> the lookup under way, which a second draw of the position joins
 // true while SettingsPage fills the form from the store (see pullConfigValues below)
 let pulling = false;
 // a listener for a USER's pick: the pull's synthetic events do not count as one
@@ -2354,13 +2355,15 @@ async function renderExtras(pos) {
         if (!tbCache.has(pos.fen)) {
             // the previous position's verdict must not read as this one's during the round trip
             tbEl.textContent = '';
-            const res = await new Promise(resolve => {
+            if (!tbAsked.has(pos.fen)) tbAsked.set(pos.fen, new Promise(resolve => {
                 try {
                     chrome.runtime.sendMessage({tablebaseLookup: {fen: pos.fen, variant: 'chess'}}, (r) => {
                         resolve(chrome.runtime.lastError || !r || r.error ? null : r);
                     });
                 } catch (e) { resolve(null); }
-            });
+            }));
+            const res = await tbAsked.get(pos.fen);
+            tbAsked.delete(pos.fen);
             // NEVER CACHE A FAILURE (offline, a cooldown, a timeout): the next visit asks again
             if (res) tbCache.set(pos.fen, res);
         }
