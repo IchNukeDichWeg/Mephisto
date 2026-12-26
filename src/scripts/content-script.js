@@ -3032,7 +3032,8 @@ function boardFlippedFromSide() {
 
 function getOrientation() {
     let orientedBlack = true;
-    if (site === 'taketaketake') return (ttQuery()?.myColor === 'black') ? 'black' : 'white';
+    // the last answer will do (every scrape asks afresh, every new move is pushed): asking walks the page's React tree
+    if (site === 'taketaketake') return ((ttState || ttQuery())?.myColor === 'black') ? 'black' : 'white';
     if (site === 'chessbase') {
         // from the model, else from the side to move
         const geo = cbGeometry();
