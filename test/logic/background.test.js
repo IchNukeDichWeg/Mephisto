@@ -540,8 +540,18 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
         ok('SYS-4: a tab the restart reconciliation adopted is sent Network.enable on the next puzzle load',
            JSON.stringify(cmds) === '[[7,"Network.enable"]]' && c.puzzleNetTabs.has(7), cmds);
     });
-    ok('SYS-4: the restart reconciliation adopts puzzle tabs only while the capture is wanted',
-       /getTargets\(async \(targets\) => \{[\s\S]{0,300}?if \(!\(await puzzleNetWanted\(\)\)\) return;\s*for \(const t of ours\) if \(PUZZLE_PAGE_URL\(t\.url \|\| ''\)\) puzzleNetTabs\.add\(t\.tabId\);/.test(b));
+    // after a restart: 1 a puzzle tab of ours, 2 another page of ours, 3 a puzzle tab only DevTools is on, 4 nobody
+    const adopt = async (wanted) => {
+        const x = vm.createContext({attached: new Set(), puzzleNetTabs: new Set(), puzzleNetWanted: async () => wanted, PUZZLE_PAGE_URL: (u) => u === 'puzzle',
+            chrome: {runtime: {}, debugger: {
+                getTargets: (cb) => cb([['puzzle', 1], ['game', 2], ['puzzle', 3], ['puzzle', 4]].map(([url, tabId]) => ({url, tabId, attached: tabId < 4})).concat({url: 'worker', attached: true})),
+                sendCommand: (t, m, p, cb) => { x.chrome.runtime.lastError = t.tabId < 3 ? undefined : {message: 'Debugger is not attached to the tab with id: ' + t.tabId}; cb(); x.chrome.runtime.lastError = undefined; }}}});
+        vm.runInContext(decls(b, ['takesOurCommands', 'adoptAttachedTabs']) + 'adoptAttachedTabs();', x);
+        await new Promise(r => setTimeout(r, 5));
+        return [[...x.attached].join(), [...x.puzzleNetTabs].join()];
+    };
+    (async () => eq('SYS-4: a worker restart takes back the tabs that answer us, not one that only DevTools is on, and for the capture only while it is wanted',
+        [await adopt(true), await adopt(false)], [['1,2', '1'], ['1,2', '']]))();
 }
 // ---- audit 3.1.329 PAGE-2: the puzzle probe is registered for the puzzle routes only ----
 {

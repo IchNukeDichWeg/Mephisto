@@ -1612,7 +1612,7 @@ const cdpDispatch = (target, params, paced = false, retried = false) => new Prom
     const err = chrome.runtime.lastError;
     if (isMove && target.tabId) moveStalled.delete(target.tabId);   // it answered, late or not
     if (gaveUp) return;   // the caller moved on a second ago; lastError is read above so Chrome does not log it
-    // Our set said attached, Chrome says not (the restart reconciliation adopts DevTools' tabs too):
+    // Our set said attached, Chrome says not (a detach nobody told us of):
     // attach for real and resend, once.
     if (err && !retried && target.tabId && /not attached/i.test(err.message || '')) {
       attached.delete(target.tabId);
@@ -2026,16 +2026,24 @@ function puzzleNetRearm() {
 }
 
 // A worker restart empties these sets but the debugger attachment survives: reconcile at every start.
+// A target's `attached` says that a debugger is there, not whose: with DevTools open on a tab we never
+// attached to, the puzzle capture then heard nothing. Only a tab that takes a command from us is ours.
 // A puzzle tab is adopted only while the capture is wanted.
-try {
-  chrome.debugger.getTargets(async (targets) => {
-    if (chrome.runtime.lastError) return;
-    const ours = (targets || []).filter(t => t.attached && t.tabId);
-    for (const t of ours) attached.add(t.tabId);
-    if (!(await puzzleNetWanted())) return;
-    for (const t of ours) if (PUZZLE_PAGE_URL(t.url || '')) puzzleNetTabs.add(t.tabId);
-  });
-} catch { /* no debugger permission granted yet */ }
+const takesOurCommands = (tabId) => new Promise((resolve) => chrome.debugger.sendCommand({tabId},
+  'Input.setIgnoreInputEvents', {ignore: false}, () => resolve(!chrome.runtime.lastError)));   // false is its normal state
+function adoptAttachedTabs() {
+  try {
+    chrome.debugger.getTargets(async (targets) => {
+      if (chrome.runtime.lastError) return;
+      const ours = [];
+      for (const t of targets || []) if (t.attached && t.tabId && await takesOurCommands(t.tabId)) ours.push(t);
+      for (const t of ours) attached.add(t.tabId);
+      if (!(await puzzleNetWanted())) return;
+      for (const t of ours) if (PUZZLE_PAGE_URL(t.url || '')) puzzleNetTabs.add(t.tabId);
+    });
+  } catch { /* no debugger permission granted yet */ }
+}
+adoptAttachedTabs();
 
 // Capture off, tab kept: an attachment only the capture used is dropped (nothing else would detach
 // it); one Autoplay's clicks used stays, with Network off.
