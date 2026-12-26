@@ -2474,6 +2474,7 @@ function variantsBoard(geo) {
         // a fraction means mid-slide: not scrapeable this tick
         if (Math.abs(cx - col) > 0.1 || Math.abs(cy - row) > 0.1) return null;
         if (col < 0 || col > 7 || row < 0 || row > 7) continue; // the bank, beside the board
+        if (p.getAttribute('data-dead') != null) continue;   // captured, still in the page
         const file = geo.fileAt[geo.fileAxis === 'x' ? col : row];
         const rank = geo.rankAt[geo.rankAxis === 'x' ? col : row];
         const type = p.getAttribute('data-piece');
