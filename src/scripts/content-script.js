@@ -667,8 +667,9 @@ function readOverlayBox() {
     panelDock = ['free', 'left', 'right'].includes(box.dock) ? box.dock : 'free';
     // a non-numeric left/top would put the fixed box below the fold: refuse the geometry only
     if (!Number.isFinite(box.left) || !Number.isFinite(box.top)) return null;
-    // clamp back into the viewport (saved on a bigger screen / window since resized)
-    const width = Math.min(Math.max(box.width, 340), Math.round(window.innerWidth * 0.95));
+    // The spot goes back into the viewport (saved on a bigger screen / window since resized). The width
+    // stays as it was chosen: resizePanelBox cuts what is shown, and a cut one here was stored by the next drag.
+    const width = Math.max(box.width, 340);
     const left = Math.min(Math.max(box.left, 0), window.innerWidth - 60);
     const top = Math.min(Math.max(box.top, 0), window.innerHeight - 40);
     return {left, top, width};

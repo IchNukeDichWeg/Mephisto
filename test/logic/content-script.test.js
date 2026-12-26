@@ -4433,6 +4433,15 @@ const stretched = (box, content, more = {}) => ({...more, box, get scrollHeight(
         return panel.offsetWidth;
     });
     eq('a width cut to the room comes back with it, in one step', [widths, box.style.transform], [[681, 566, 681, 418, 681, 681, 681], `scale(${681 / 568})`]);
+    // Opened in a 420 px window with 646 px stored, then the window is made wide again.
+    Object.assign(c, {siteValues: {box: {left: 10, top: 10, width: 646}}, panelOpacity: 100, panelDock: 'free', content: 600, panelBook: false});
+    const opened = [420, 1500].map(iw => {
+        Object.assign(c.window, {innerWidth: iw, innerHeight: 950}); c.document.documentElement.clientHeight = 950;
+        if (iw === 420) { c.panelWantW = vm.runInContext(`(${declSrc(cs, 'readOverlayBox')})()`, c).width; panel.style.width = `${c.panelWantW}px`; }
+        vm.runInContext('resizePanelBox()', c);
+        return [panel.offsetWidth, c.panelWantW];
+    });
+    eq('a panel opened in a narrow window shows less of the stored width, and has it back with the room', opened, [[399, 646], [646, 646]]);
     ok('CONTENT1-RARE-1: a window resize refits the size before the spot',
        /window\.addEventListener\('resize', \(\) => \{ resizePanelBox\(\); applyPanelStyle\(\); \}, \{signal\}\);/.test(cs));
 }
