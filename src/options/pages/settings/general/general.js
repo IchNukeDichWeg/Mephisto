@@ -1,4 +1,3 @@
-import {define} from "../../../framework/require.js";
 import {SettingsPage} from "../../../util/SettingsPage.js";
 import {refreshLimitWarnings} from "../../../util/limits.js";
 
@@ -1753,7 +1752,7 @@ globalThis.addEventListener?.('beforeunload', (e) => {
     e.returnValue = '';     // older Chrome shows the prompt only with returnValue set
 });
 
-define({
+export default {
     title: 'General Settings',
     page: generalPage
-});
+};

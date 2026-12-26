@@ -31,6 +31,12 @@ function optionsShell({hash = '#settings/general', hold = [], world = {}, doc = 
     loc.pushes = 0;
     Object.defineProperty(loc, 'hash', {get: () => url, set(v) { v = v.startsWith('#') ? v : '#' + v; if (v !== url) { url = v; loc.pushes++; changed(); } }});
     const given = {...c};
+    const load = wrap(async (url) => {
+        const p = /^(?:\.\/)?pages\/(.+)\/[^/]+$/.exec(url)[1];
+        if (held.has(p)) await new Promise(r => waiting.push(r));
+        if (url.endsWith('.html')) return {ok: true, text: async () => 'html:' + p};
+        return {default: {title: TITLES[p], page: {onInit(...args) { calls.push(onInit(p, args)); }}}};
+    });
     Object.assign(c, {console, setTimeout, clearTimeout, Promise, JSON, Array, requestAnimationFrame: () => 0, location: loc,
         history: {replaceState: (s, t, u) => { url = u; }},
         M: {ScrollSpy: {init: () => []}, Dropdown: {_dropdowns: []}}, MephistoControls: {...MephistoControls, wireTooltips() {}},
@@ -39,19 +45,13 @@ function optionsShell({hash = '#settings/general', hold = [], world = {}, doc = 
         MephistoI18n: {use: async () => {}, apply() {}, lang: 'en', t: (k, en) => en, errText: k => k},
         document: {addEventListener: on(heard.doc), documentElement: {classList: cls()},
             getElementById: (id) => ({title, options_notice: notice, header: {scrollIntoView() {}}, ...elements})[id] || null,
-            querySelector: (s) => s === 'head' ? {appendChild() {}} : content,
+            querySelector: () => content,
             querySelectorAll: (s) => s === '#nav-mobile a.menu-item' ? Object.values(anchors) : [],
-            getElementsByClassName: () => [],
+            getElementsByClassName: () => [], head: {append() {}},
             createElement: () => ({dataset: {}, style: {}, setAttribute(k, v) { this[k] = v; }}), ...doc},
-        require: wrap(async (path, type = 'js') => {
-            const p = path.replace(/^pages\//, '').replace(/\/[^/]+$/, '');
-            if (held.has(p)) await new Promise(r => waiting.push(r));
-            if (type === 'html') return {innerHTML: 'html:' + p};
-            if (type === 'css') return {};
-            return {title: TITLES[p], page: {onInit(...args) { calls.push(onInit(p, args)); }}};
-        }), ...given});
+        fetch: load, importPage: load, ...given});
     c.window = c; c.addEventListener = on(heard.win);
-    vm.runInContext(fs.readFileSync(ROOT + '/src/options/options.js', 'utf8').replace(/^import .*$/m, ''), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/options/options.js', 'utf8').replace('await import(', 'await importPage('), c);
     fire(heard.doc, 'DOMContentLoaded');
     // options.js's handler first, then the link's own navigation, which a modifier key sends to a new tab
     const click = (p, keys = {}) => { const a = anchors[p]; a.onclick({target: a, button: 0, ...keys}); if (!Object.keys(keys).length) loc.hash = a.hash; };

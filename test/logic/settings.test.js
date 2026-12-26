@@ -702,7 +702,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
         // audit 3.1.347 GAP-24: a page file that does not load
         for (const type of ['html', 'js']) {
             let down = true;
-            S = await shell('#settings/general', P.page(), (real) => async (path, t = 'js') => { if (down && t === type) throw new Error('gone'); return real(path, t); });
+            S = await shell('#settings/general', P.page(), (real) => async (url) => { if (down && url.endsWith('.' + type)) throw new Error('gone'); return real(url); });
             const p = S.content.kids?.[0];
             ok(`GAP-24 (3.1.347): a page whose .${type} does not load says so in its place`, S.calls.length === 0 && p?.role === 'alert' && /did not load/.test(p.textContent) && p.dataset.i18n === 'nav.load_failed', p);
             down = false; S.click('settings/general'); await idle();
@@ -2379,52 +2379,6 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
         ok('OPTUTIL-1 (3.1.335): a text/* file without an extension still loads', got.length === 1 && got[0] === '1. d4', got);
     })();
 })();
-(() => {
-    const src = fs.readFileSync(ROOT + '/src/options/framework/require.js', 'utf8');
-    const code = src.replace(/^export\s+/gm, '');
-    // Browser model per the HTML spec: a module that evaluates runs its define() and then fires 'load'
-    // in the same task; one that throws at top level reports the error and STILL fires 'load'; a fetch
-    // failure (404, missing import) fires only 'error'. A URL is evaluated once per document.
-    const pages = { general: 'define', review: 'throw', missing: '404' };
-    const evaluated = new Set();
-    let ctx;
-    const document = {
-        createElement: () => ({ setAttribute() {}, remove() { this.removed = true; } }),
-        body: {
-            appendChild(s) {
-                const name = s.src.replace(/\.js$/, '');
-                setTimeout(() => {
-                    const kind = pages[name];
-                    if (kind === '404') { s.onerror && s.onerror(); return; }
-                    if (!evaluated.has(s.src)) {
-                        evaluated.add(s.src);
-                        if (kind === 'define') ctx.define({ title: name[0].toUpperCase() + name.slice(1) });
-                    }
-                    s.onload && s.onload();
-                }, 0);
-            },
-        },
-    };
-    ctx = vm.createContext({ document, Promise, Error });
-    vm.runInContext(code + '\nthis.require = require; this.define = define;', ctx);
-    // counted in event-loop turns, not milliseconds: a wall-clock limit lost its race against a
-    // synchronous stretch of other suite work (see PUZZLEDB-3); a real hang never settles at all
-    const settle = async (p) => { let out = null; p.then(v => { out = { v }; }, e => { out = { e: String(e && e.message || e) }; });
-        for (let i = 0; i < 2000 && out === null; i++) await new Promise(r => setTimeout(r, 0));
-        return out ?? { hang: true }; };
-    (async () => {
-        const g = await settle(ctx.require('general'));
-        ok('OPTUTIL-2 (3.1.335): a page that defines itself resolves to its own module', g.v && g.v.title === 'General', g);
-        const r1 = await settle(ctx.require('review'));
-        ok('OPTUTIL-2 (3.1.335): a page that throws before define() is rejected, not given the previous page\'s module', 'e' in r1, r1);
-        const r2 = await settle(ctx.require('review'));
-        ok('OPTUTIL-2 (3.1.335): the wrong module is not cached for later visits', 'e' in r2, r2);
-        const m = await settle(ctx.require('missing'));
-        ok('OPTUTIL-2 (3.1.335): a module that fails to load rejects instead of hanging', 'e' in m, m);
-        const g2 = await settle(ctx.require('general'));
-        ok('OPTUTIL-2 (3.1.335): the cached good module still resolves after the failures', g2.v && g2.v.title === 'General', g2);
-    })();
-})();
 {
     const src = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8').replace(/^import .*$/m, '').replace('export class', 'class');
     const run = async (file) => { const set = {}, alerts = [];
@@ -3005,57 +2959,6 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
            !without.removed.includes('calibrate_pending') && without.removed.includes('help_mode'), without.removed);
     })();
 })();
-// ---- audit 3.1.337 OPTUTIL-1: a second require() of a page whose module is still loading shares the first load ----
-(() => {
-    const src = fs.readFileSync(ROOT + '/src/options/framework/require.js', 'utf8');
-    const code = src.replace(/^export\s+/gm, '');
-    // Browser model per the HTML spec: a URL is evaluated once per document, but EVERY <script type=module>
-    // element with that src still fires 'load' right after its own run step (a no-op for a repeat).
-    const pages = { general: 'define', review: 'throw' };
-    const evaluated = new Set();
-    let inserted = 0;
-    let ctx;
-    const document = {
-        createElement: () => ({ setAttribute() {}, remove() { this.removed = true; } }),
-        body: {
-            appendChild(s) {
-                inserted++;
-                const name = s.src.replace(/\.js$/, '');
-                setTimeout(() => {
-                    if (!evaluated.has(s.src)) {
-                        evaluated.add(s.src);
-                        if (pages[name] === 'define') ctx.define({ title: name[0].toUpperCase() + name.slice(1) });
-                    }
-                    s.onload && s.onload();
-                }, 0);
-            },
-        },
-    };
-    ctx = vm.createContext({ document, Promise, Error });
-    vm.runInContext(code + '\nthis.require = require; this.define = define;', ctx);
-    // counted in event-loop turns, not milliseconds
-    const settle = async (p) => { let out = null; p.then(v => { out = { v }; }, e => { out = { e: String(e && e.message || e) }; });
-        for (let i = 0; i < 2000 && out === null; i++) await new Promise(r => setTimeout(r, 0));
-        return out ?? { hang: true }; };
-    (async () => {
-        // A -> B -> A while A's module is still loading: the stale and the current load overlap
-        const p1 = ctx.require('general');
-        const p2 = ctx.require('general');
-        const [a, b] = await Promise.all([settle(p1), settle(p2)]);
-        ok('OPTUTIL-1 (3.1.337): the first of two overlapping loads of one page resolves to its module', a.v && a.v.title === 'General', a);
-        ok('OPTUTIL-1 (3.1.337): the overlapping second load resolves too instead of "did not define"', b.v && b.v.title === 'General', b);
-        ok('OPTUTIL-1 (3.1.337): the overlapping loads insert one script tag, not two', inserted === 1, inserted);
-        const c = await settle(ctx.require('general'));
-        ok('OPTUTIL-1 (3.1.337): a later visit gets the cached module', c.v && c.v.title === 'General' && inserted === 1, { c, inserted });
-        // a failed load is not cached: both overlapping callers see the failure, and a later visit tries again
-        const r1 = ctx.require('review'), r2 = ctx.require('review');
-        const [x, y] = await Promise.all([settle(r1), settle(r2)]);
-        ok('OPTUTIL-1 (3.1.337): both overlapping loads of a page that throws before define() reject', 'e' in x && 'e' in y, { x, y });
-        const before = inserted;
-        const z = await settle(ctx.require('review'));
-        ok('OPTUTIL-1 (3.1.337): a failed load is dropped from the cache, so the next visit loads it again', 'e' in z && inserted === before + 1, { z, inserted, before });
-    })();
-})();
 
 // G4: the explanation-engine sandbox relays boot / send / quit and wraps every reply with the request id.
 {
@@ -3389,7 +3292,7 @@ const G7 = (() => {
         const c = vm.createContext(Object.assign({console: {warn() {}, log() {}}, Event, Promise, JSON, Math, setTimeout: () => 0,
             MephistoI18n: i18n, document: Object.assign({getElementById: () => null, querySelectorAll: () => [], addEventListener() {}}, doc)}, extra));
         c.self = c;
-        const body = generalSrc.replace(/^import .*$/mg, '');
+        const body = generalSrc.replace(/^import .*$/mg, '').replace(/^export default (\{[\s\S]*\});/m, 'define($1);');
         vm.runInContext('var __mod; const define = (m) => { __mod = m; }; const refreshLimitWarnings = () => {};'
             + ' class SettingsPage { constructor() { this.formElements = []; this.handDrawn = []; } pullConfigValues() {} nameControls() {} };\n' + body, c);
         return {c, page: vm.runInContext('__mod.page', c), mod: vm.runInContext('__mod', c)};
@@ -3989,7 +3892,7 @@ const G7 = (() => {
     S.fire(S.heard.doc, 'click', at({})); S.fire(S.heard.doc, 'click', at(null, null)); S.fire(S.heard.doc, 'click', {target: {closest: () => null}});
     ok('SWITCH: ...not one on a link in the name, in a row without a switch, or elsewhere', flips === 1, flips);
 }
-// ---- G7: options.js, require.js, dragdrop.js ----
+// ---- G7: options.js, dragdrop.js ----
 {
     const {ok} = G7;
     const osrc = fs.readFileSync(ROOT + '/src/options/options.js', 'utf8');
@@ -4003,26 +3906,10 @@ const G7 = (() => {
 }
 (async () => {
     const {ok} = G7;
-    const code = fs.readFileSync(ROOT + '/src/options/framework/require.js', 'utf8').replace(/^export\s+/gm, '');
-    const made = [];
-    const c = vm.createContext({Promise, Error, Object,
-        document: {createElement: (t) => { const e = {tag: t, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }}; made.push(e); return e; }, body: {appendChild() {}}},
-        fetch: async (url) => ({ok: true, text: async () => '<p>' + url + '</p>'})});
-    vm.runInContext(code + '\nthis.require = require;', c);
-    const css = await c.require('pages/about/about', 'css');
-    ok('G7: require(path, "css") builds a page stylesheet link',
-       css.tag === 'link' && css.id === 'pages/about/about-stylesheet' && css.rel === 'stylesheet' && css.href === 'pages/about/about.css' && css.className === 'page-stylesheet', css);
-    const html = await c.require('pages/about/about', 'html');
-    ok('G7: require(path, "html") fetches the page markup into a page-body div',
-       html.tag === 'div' && html.id === 'pages/about/about-body' && html.className === 'page-body' && html.innerHTML === '<p>pages/about/about.html</p>', html);
-    c.fetch = async () => ({ok: false, status: 404, text: async () => 'Not found'});
-    const refused = await c.require('pages/about/about', 'html').then(() => null, e => e.message);
-    ok('GAP-24 (3.1.347): an error answer is a failed load, not the page\'s content', /about\.html answered 404/.test(refused || ''), refused);
-    ok('G7: require with an unknown type answers undefined', (await c.require('x', 'png')) === undefined);
-    c.require('pages/x/x');
-    const s = made.at(-1);
-    ok('G7: require(path) inserts one async module script for the page',
-       s.tag === 'script' && s.id === 'pages/x/x-script' && s.src === 'pages/x/x.js' && s.type === 'module' && s.className === 'page-script' && 'async' in s.attrs && 'defer' in s.attrs, s);
+    const S = optionsShell({hash: '#about', world: {console: {error() {}}, fetch: async () => ({ok: false, status: 404, text: async () => 'Not found'})}});
+    await S.settle();
+    ok('GAP-24 (3.1.347): an error answer is a failed load, said on the page, not the page\'s content',
+       S.content.innerHTML === '' && S.content.kids?.[0]?.role === 'alert' && S.calls.length === 0, S.content);
 })();
 {
     const {ok, el} = G7;
@@ -5650,7 +5537,7 @@ const HK = (() => {
     const store = {language: '"de"', arrow_palette: '"custom"', arrow_color_threat: '"#123456"'};
     const shown = {};
     const c = vm.createContext({console, MephistoConfig: {get: (k) => store[k], remove: (k) => { delete store[k]; }, set: (k, v) => { store[k] = v; }}});
-    vm.runInContext(sp + '\n' + ap.slice(0, ap.indexOf('\ndefine(')) + '\nvar page = new AppearanceSettings();', c);
+    vm.runInContext(sp + '\n' + ap.slice(0, ap.indexOf('\nexport default ')) + '\nvar page = new AppearanceSettings();', c);
     const fe = (name, dflt) => ({name, default: dflt, setValue: (v) => { shown[name] = v; }});
     c.page.formElements = [fe('language', 'en'), fe('arrow_palette', 'default'), fe('arrow_color_threat', '')];
     c.page.onResetConfigValues();
@@ -5988,7 +5875,7 @@ const HK = (() => {
         }
         ok(`VIS-I18N-2: ...each ${page} key is in all 14 locales, translated, with the English links`, keys.length >= 9 && Object.keys(locs).length === 14 && bad.length === 0, [keys.length, bad.slice(0, 5)]);
         // the page module, run as options.js loads it: its onInit translates the injected page
-        const js = fs.readFileSync(ROOT + `/src/options/pages/${page}/${page}.js`, 'utf8').replace(/^import[^\n]*\n/m, '');
+        const js = fs.readFileSync(ROOT + `/src/options/pages/${page}/${page}.js`, 'utf8').replace(/^export default ([\s\S]*);/m, 'define($1);');
         let mod = null, applied = [];
         const c = vm.createContext({define: (m) => { mod = m; }, document: {id: 'doc'}, MephistoI18n: {apply: (el) => applied.push(el)}});
         vm.runInContext(js, c);
@@ -6095,7 +5982,7 @@ const HK = (() => {
     // the whole module's top level, so an undeclared name stays undeclared; only the browser is stubbed
     const run = async (kind, over = {}) => {
         const log = [], els = {}, asked = [];
-        const c = vm.createContext({console: {warn() {}, log() {}}, AbortController, setTimeout, clearTimeout, define() {}, Math, Date, String, Promise,
+        const c = vm.createContext({console: {warn() {}, log() {}}, AbortController, setTimeout, clearTimeout, Math, Date, String, Promise,
             document: {getElementById: (id) => (els[id] = els[id] || {id, value: '', textContent: '', disabled: false})},
             chrome: {permissions: {request: async () => true}}, confirm: (q) => { asked.push(q); return false; },
             fetch: async () => ({ok: true, text: async () => Array.from({length: 1200}, (_, i) =>

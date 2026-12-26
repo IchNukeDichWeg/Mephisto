@@ -1,5 +1,3 @@
-import { require } from "./framework/require.js";
-
 function applyTheme() {
     document.documentElement.classList.toggle('dark', MephistoConfig.themeIsDark());
 }
@@ -80,7 +78,6 @@ document.addEventListener('DOMContentLoaded', function () {
     const contentElem = document.querySelector('#content .container');
     const titleElem = document.getElementById('title');
     const headElem = document.getElementById('header');
-    const stylesheetsElem = document.querySelector('head');
 
     function onClick(e) {
         // a modifier click opens a new tab: routing it too would free Analysis's engines here.
@@ -122,9 +119,11 @@ document.addEventListener('DOMContentLoaded', function () {
         navEntry.setAttribute('aria-current', 'page');
         const componentPath = `pages/${pagePath}/${pagePath.substring(pagePath.lastIndexOf('/') + 1)}`;
 
-        const pageBody = await require(componentPath, 'html');
+        const response = await fetch(`${componentPath}.html`);
+        if (!response.ok) throw new Error(`${componentPath}.html answered ${response.status}`);   // not a page to show
+        const markup = await response.text();
         if (signal.aborted) return;
-        contentElem.innerHTML = pageBody.innerHTML;
+        contentElem.innerHTML = markup;
         // Materialize would keep the page left alive: in its list of dressed selects, and in the scroll
         // listener that only the first ScrollSpy, destroyed last, takes away
         M.Dropdown._dropdowns.length = 0;
@@ -133,17 +132,13 @@ document.addEventListener('DOMContentLoaded', function () {
         headElem.scrollIntoView(true);
         tocPinned = null; tocOverride = false;
 
-        for (const s of document.getElementsByClassName('page-stylesheet')) s.disabled = true;
-        const pageStylesheet = document.getElementById(`${componentPath}-stylesheet`);
-        if (pageStylesheet) {
-            pageStylesheet.disabled = false;
-        } else {
-            const pageStyle = await require(componentPath, 'css');
-            if (signal.aborted) return;
-            stylesheetsElem.appendChild(pageStyle);
-        }
+        for (const sheet of document.getElementsByClassName('page-stylesheet')) sheet.disabled = true;
+        const id = `${componentPath}-stylesheet`, stylesheet = document.getElementById(id);
+        if (stylesheet) stylesheet.disabled = false;
+        else document.head.append(Object.assign(document.createElement('link'),
+            {id, rel: 'stylesheet', href: `${componentPath}.css`, className: 'page-stylesheet'}));
 
-        const pageModule = await require(componentPath);
+        const {default: page} = await import(`./${componentPath}.js`);   // {title, page}
         await MephistoConfig.ready;
         // asked once more before the page is built on defaults; it still opens when that fails too
         const unread = MephistoConfig.unread && !await MephistoConfig.init();
@@ -158,10 +153,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 openPage(pagePath);
             });
         } else if (noticeCode === 'MPH-S05') showNotice(null);
-        pageModule.page?.onInit(signal);
+        page.page?.onInit(signal);
 
         titleElem.dataset.i18n = navEntry.dataset.i18n;
-        titleElem.innerText = MephistoI18n.t(titleElem.dataset.i18n, pageModule.title);
+        titleElem.innerText = MephistoI18n.t(titleElem.dataset.i18n, page.title);
         syncTabTitle();
 
         paintRanges();

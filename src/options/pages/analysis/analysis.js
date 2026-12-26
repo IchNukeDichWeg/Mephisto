@@ -1,7 +1,6 @@
 // The Analysis page: a big board you can PLAY on, with what a human of a chosen rating would play
 // beside what the engine wants. That contrast is the point, so the human model is a permanent column.
 // Shared, not rebuilt: engine drivers (util/engines.js), arithmetic (review-core.js), board (panel-board.js).
-import {define} from "../../framework/require.js";
 import {SettingsPage} from "../../util/SettingsPage.js";
 const {bufferLookup: lookupPolyglot} = self.MephistoPolyglot;
 import {wirePgnDrop} from "../../util/dragdrop.js";
@@ -2899,7 +2898,7 @@ function pvText(fen, pv, n) {
     } catch (e) { return ''; }
 }
 
-define({
+export default {
     title: 'Analysis',
     page: new AnalysisPage(),
-});
+};

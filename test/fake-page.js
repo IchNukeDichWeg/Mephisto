@@ -194,10 +194,10 @@ function wronglyStored(controls, config) {
     return wrong;
 }
 
-// the module's imports as names, and its body with them taken out and define() renamed, for a vm run
+// the module's imports as names, and its body with them taken out and its default export handed to __define(), for a vm run
 function moduleBody(src) {
     const imports = [...src.matchAll(/^import \{([^}]+)\} from "[^"]+";$/gm)].flatMap(m => m[1].split(',').map(s => s.trim()));
-    const body = src.replace(/^import \{[^}]+\} from "[^"]+";$/gm, '').replace(/^define\(\{/m, '__define({');
+    const body = src.replace(/^import \{[^}]+\} from "[^"]+";$/gm, '').replace(/^export default (\{[\s\S]*\});/m, '__define($1);');
     return {imports, body};
 }
 

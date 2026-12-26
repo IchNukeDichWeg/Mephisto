@@ -10,7 +10,7 @@ const src = reviewSource();
 // the page: review.html as a fake DOM (test/fake-page.js), plus the contents list's links watchToc reads
 const TOC = {'#toc a[href^="#rv-"]': e => e.tag === 'a' && (e.attrs.href || '').startsWith('#rv-')};
 
-// ---- the page script in a context: its imports become stubs, define() keeps the page object ----
+// ---- the page script in a context: its imports become stubs, __define() keeps the page object ----
 const {imports, body} = moduleBody(src);
 const store = {rv_limit_kind: 'time', rv_limit_time: 2500, rv_multipv: 3, rv_engine: 'stockfish-17-lite', rv_variant: 'chess', rv_mode: 'own', rv_ee_tier: 'card', rv_human: 'maia', rv_maia_band: 1500, rv_maia3_elo: 1500};
 // `more`: further context names over the stubs, and `more.store` over the stored settings

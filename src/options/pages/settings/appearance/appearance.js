@@ -1,4 +1,3 @@
-import { define } from "../../../framework/require.js";
 import { SettingsPage } from "../../../util/SettingsPage.js";
 
 class AppearanceSettings extends SettingsPage {
@@ -103,7 +102,7 @@ class AppearanceSettings extends SettingsPage {
     }
 }
 
-define({
+export default {
     title: 'Appearance',
     page: new AppearanceSettings()
-});
+};

@@ -1,4 +1,3 @@
-import {define} from "../../framework/require.js";
 import {wirePgnDrop} from "../../util/dragdrop.js";
 import {SettingsPage} from "../../util/SettingsPage.js";
 import {refreshLimitWarnings} from "../../util/limits.js";
@@ -4291,7 +4290,7 @@ function onKey(e) {
     if (e.key === 'End') { showPly(report.positions.length - 1); e.preventDefault(); }
 }
 
-define({
+export default {
     title: 'Game Review',
     page: new ReviewPage(),
-});
+};
