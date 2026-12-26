@@ -308,7 +308,8 @@ function largeOpts() {
     const depth = String(cfg('an_limit_kind')) === 'depth'
         ? Math.max(1, Math.min(AN_DEPTH_MAX, +cfg('an_depth') || CFG.an_depth)) : 0;
     const secs = +cfg('an_time');
-    return {...engineOpts(), depth, secs: secs >= AN_INFINITE ? 0 : secs};
+    // its own number of lines: engineOpts() has one while the chess board is set to play, which this board cannot
+    return {...engineOpts(), multipv: Math.max(1, +cfg('an_lines')), depth, secs: secs >= AN_INFINITE ? 0 : secs};
 }
 function applyGame(initial) {
     const g = largeGame();

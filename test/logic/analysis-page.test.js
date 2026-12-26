@@ -53,7 +53,18 @@ async function visit(conf = {}, {hold = () => false} = {}) {
         refreshLimitWarnings() {}, __define: (m) => { w.module = m; },
     }, ['src/scripts/classify-core.js', 'src/options/pages/review/review-core.js']);
     vm.runInContext(`(() => { ${source('src/options/util/engines.js')} })()`, w);
-    w.MephistoEngines = {...w.MephistoEngines, makeEngine: (id, opts, client) => new Engine(id, opts, client), nativeHostAvailable: async () => true};
+    // Fairy as large-board.js asks it: `d` prints the position, `go perft 1` lists its moves (c3c4 in any)
+    class Fairy extends Engine {
+        send(line) {
+            super.send(line);
+            const [, fen, moves] = /^position fen (.+?)(?: moves (.*))?$/.exec(line) || [];
+            if (fen) this.at = fen.replace(/ ([wb]) /, (m, t) => ` ${(moves?.split(' ').length ?? 0) % 2 ? (t === 'w' ? 'b' : 'w') : t} `);
+            const out = {d: ['Fen: ' + this.at, 'Checkers: '], 'go perft 1': ['c3c4: 1', 'Nodes searched: 1']}[line] || [];
+            if (out.length) setImmediate(() => out.forEach(l => this.listeners.slice().forEach(f => f({kind: 'line', line: l}))));
+        }
+        once(pred) { return new Promise(r => { const f = (m) => { if (pred(m)) { this.listeners.splice(this.listeners.indexOf(f), 1); r(m); } }; this.listeners.push(f); }); }
+    }
+    w.MephistoEngines = {...w.MephistoEngines, WasmEngine: Fairy, makeEngine: (id, opts, client) => new Engine(id, opts, client), nativeHostAvailable: async () => true};
     const board = source(PAGE + 'large-board.js').replace(/^export \{[^}]*\};?\s*$/m, '');
     vm.runInContext(`var {showLargeGame, hideLargeGame, esc, nodesText} = (() => { ${board}; return {showLargeGame, hideLargeGame, esc, nodesText}; })();`, w);
     vm.runInContext(moduleBody(source(PAGE + 'analysis.js')).body, w);
@@ -176,6 +187,14 @@ const fenOf = (line) => line.replace(/^.*? search /, '');
         p.pick('an_game_select', 'chess');
         const log = await p.since();
         eq('back from Shogi the chess engine is loaded once', log.filter(l => /18-nnue load/.test(l)).length, 1);
+    }
+    {
+        const p = await visit({an_lines: 4});
+        p.pick('an_play_select', 'b');
+        await p.settle();
+        p.pick('an_game_select', 'shogi');
+        await p.settle();
+        eq('Shogi lists the chosen number of lines also when the chess board is set to play', p.built.slice(1).map(e => [/large/.test(e.id), e.opts.multipv]), [[false, 1], [true, 4]]);
     }
     {
         const p = await visit({an_engine2: 'stockfish-11-hce'});
