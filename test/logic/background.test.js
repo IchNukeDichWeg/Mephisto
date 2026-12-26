@@ -2203,8 +2203,6 @@ print(r['category'], r['moves'][0]['uci'] if r['moves'] else '-', ','.join(sorte
     ok('UPDATER-4: Settings says so and reloads the extension for that answer',
        a > 0 && /if \(res\.already && res\.reload\)/.test(blk) && /\bt\('set\.update_in_folder'/.test(blk) && /return true;/.test(blk)
        && /if \(await fn\(\)\) \{\s*setTimeout\(\(\) => chrome\.runtime\.reload\(\), 1500\);/.test(g), blk.slice(0, 200));
-    const locs = fs.readdirSync(ROOT + '/src/i18n/locales').filter(f => f.endsWith('.json'));
-    ok('UPDATER-4: ...in every language, with its {version}', locs.length === 14 && locs.every(f => /\{version\}/.test(JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8'))['set.update_in_folder'] || '')));
 })().catch(e => { fails++; console.log('FAIL UPDATER-4 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 UPDATER-6: a write failure part-way through putting files in place is MPH-U18, never "nothing was changed" ----
 (async () => {

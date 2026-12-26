@@ -1054,7 +1054,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        && /category_for_roll\(r, humanize_rates_now\(fen\)\)/.test(psrc)
        && /const rates = humanize_rates\(\);\s*if \(!humanize_flag\('humanize_tc_scale', false\)\) return rates;/.test(psrc) && !/humanize_mix|humanize_steer/.test(psrc));
 
-    // ---- settings rows + every new key in all 14 locales
+    // ---- settings rows
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const gj = generalSource();
     ok('settings: three rows, registered, default off',
@@ -1063,17 +1063,6 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        && /registerFormElement\('material_balance', [^)]*'checkbox', false\)/.test(gj)
        && /registerFormElement\('square_heatmap', [^)]*'checkbox', false\)/.test(gj)
        && /registerFormElement\('humanize_target_acc', [^)]*'input', 0\)/.test(gj));
-    const KEYS = ['panel.material', 'panel.material_vs', 'set.material_balance', 'set.tip.material_balance',
-                  'set.square_heatmap', 'set.tip.square_heatmap', 'set.humanize_target_acc', 'set.tip.humanize_target_acc'];
-    const locDir = ROOT + '/src/i18n/locales/';
-    const missing = [];
-    for (const f of fs.readdirSync(locDir).filter(f => f.endsWith('.json'))) {
-        let o = {};
-        try { o = JSON.parse(fs.readFileSync(locDir + f, 'utf8')); } catch (e) { missing.push(f + ': unparseable'); continue; }
-        for (const k of KEYS) if (typeof o[k] !== 'string' || !o[k]) missing.push(f + ':' + k);
-    }
-    ok(`i18n: the ${KEYS.length} new keys are in all 14 locales`,
-       fs.readdirSync(locDir).filter(f => f.endsWith('.json')).length === 14 && !missing.length, missing.join(', '));
 }
 // ==== END AGENT PANEL CHECKS ====
 
@@ -1284,25 +1273,12 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
         ok('do_hotkey("shortcuts") opens the cheat sheet', vm.runInContext('do_hotkey("shortcuts")', hctx) === 'sheet');
     }
 
-    // --- settings page: the macro UI exists, carries a tooltip, and every new string is in all 14 locales
+    // --- settings page: the macro UI exists and carries a tooltip
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     ok('Hotkeys section has the macro list, add button, message line and a tooltip',
         ['id="hotkey_macros"', 'id="hotkey_macro_add_btn"', 'id="hotkey_macro_msg"', 'data-i18n-tip="set.tip.hotkey_macros"'].every(s => gh.includes(s)));
     const gj = generalSource();
     ok('Show shortcuts is a row in the Hotkeys settings list', /const ORDER = \[[^\]]*'shortcuts'/.test(gj));
-    const NEW_KEYS = ['set.hotkey_macros', 'set.tip.hotkey_macros', 'set.add_macro', 'set.note.hotkey_macros', 'set.macro_n',
-        'set.macro_add_step', 'set.macro_remove_step', 'set.macro_remove', 'set.macro_key_clash', 'set.macro_reset_cleared',
-        'panel.shortcuts_title', 'panel.shortcuts_hint', 'panel.shortcuts_macro', 'panel.shortcuts_click'];
-    const locDir = ROOT + '/src/i18n/locales/';
-    const locs = fs.readdirSync(locDir).filter(f => f.endsWith('.json'));
-    const en = JSON.parse(fs.readFileSync(locDir + 'en.json', 'utf8'));
-    const ph = (s) => (String(s).match(/\{\w+\}/g) || []).sort().join();
-    const bad = [];
-    for (const f of locs) {
-        const o = JSON.parse(fs.readFileSync(locDir + f, 'utf8'));
-        for (const k of NEW_KEYS) if (!o[k] || ph(o[k]) !== ph(en[k])) bad.push(f + ':' + k);
-    }
-    ok(`hotkey strings present with matching placeholders in all ${locs.length} locales`, locs.length === 14 && !bad.length, bad.join(' '));
     reset();
 }
 
@@ -2285,10 +2261,8 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        && /let rates = humanize_rates_now\(fen, true\); \/\/ the mix, scaled to the clock when that is on/.test(psrc));
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const gj = generalSource();
-    const locs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')));
-    ok('Scale Errors to the Clock: a settings row, registered OFF by default, label and tip in all 14 locales',
-       /id="humanize_tc_scale_checkbox"/.test(gh) && /registerFormElement\('humanize_tc_scale', 'Scale Errors to the Clock:', 'checkbox', false\)/.test(gj)
-       && locs.every(l => l['set.humanize_tc_scale'] && l['set.tip.humanize_tc_scale'])); }
+    ok('Scale Errors to the Clock: a settings row, registered OFF by default',
+       /id="humanize_tc_scale_checkbox"/.test(gh) && /registerFormElement\('humanize_tc_scale', 'Scale Errors to the Clock:', 'checkbox', false\)/.test(gj)); }
 { const psrc = panelSource();
     // Stage B: Maia picks the deviation (B1) and where errors land (B2) -- the real guards block
     const hzGuards = declsOf(psrc, HZ_GUARD_NAMES);
@@ -2307,10 +2281,8 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        && /cand = maiaWhich \? hz_maia_weighted\(ok, probs\)/.test(psrc));
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const gj = generalSource();
-    const locs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')));
-    ok('Human-Like Mistakes ON by default: settings row, label and tip in all 14 locales',
+    ok('Human-Like Mistakes ON by default: settings row',
        /id="humanize_maia_checkbox"/.test(gh) && /registerFormElement\('humanize_maia', '[^']+:', 'checkbox', true\)/.test(gj)
-           && locs.every(l => l['set.humanize_maia'] && l['set.tip.humanize_maia'])
        && /const HZ_MAIA_DEFAULT = true;/.test(psrc) && !/humanize_flag\('humanize_maia', false\)/.test(psrc));
     // SIMP-WHERE: Mistakes Where People Make Them (B2) was never calibrated against measured error
     // rates; the owner removed it. No row, no registration, no reader, no locale strings, and the
@@ -2318,8 +2290,8 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     // appear is config-store's RETIRED_SETTINGS, which keeps a custom hotkey slot off it (audit 3.1.335 CONFIG-1).
     const srcAll = [...panelFiles(), 'src/scripts/config-store.js', ...CONTENT_FILES, ...REVIEW_FILES].map(f => source(f)).join('\n')
         .replace(/RETIRED_SETTINGS: \[[^\]]*\]/, '') + gh + gj;
-    ok('SIMP-WHERE: Mistakes Where People Make Them is gone: no row, no setting, no hazard code, no strings',
-       !/humanize_maia_where|hz_where_|hz_p_err|HZ_WHERE_|whereK/.test(srcAll) && locs.every(l => !('set.humanize_maia_where' in l) && !('set.tip.humanize_maia_where' in l))
+    ok('SIMP-WHERE: Mistakes Where People Make Them is gone: no row, no setting, no hazard code',
+       !/humanize_maia_where|hz_where_|hz_p_err|HZ_WHERE_|whereK/.test(srcAll)
        && /const m = \(cls\) => \(x \? hz_tc_mult\(cls, x\.tc, x\.frac, x\.phase, elo\) : 1\);/.test(psrc));
     // the Human Error tip named the removed setting too: in the settings markup and in every locale
     const gone = {en: 'Where People Make Them', de: 'Fehler, wo Menschen', es: 'donde la gente', fr: 'là où on', hi: 'जहाँ लोग करते', it: 'dove la gente', ja: '人がミスする場面', ko: '사람이 실수하는 곳',
@@ -2442,16 +2414,14 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        && /const h = x \? hz_think_cap\(hz_think_ms\(x\.tc, x\.phase, x\.frac, x\.est, reelOff \? 'normal' : kind, Math\.random, cls, z\), x\.left\) : null;/.test(psrc));
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const gj = generalSource();
-    const locs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')));
     // Err Like Your Rating is the Error Model select's "Like your rating" now (SIMP-MODEL): its switch
     // stays registered under its key as the hidden input, named for the custom-hotkey picker
-    ok('Err Like Your Rating ON by default (page and panel agree), Think Like Your Time Control OFF: settings controls, labels and tips in all 14 locales',
+    ok('Err Like Your Rating ON by default (page and panel agree), Think Like Your Time Control OFF: settings controls',
        [['humanize_match', true], ['humanize_think_tc', false]].every(([k, d]) => new RegExp(`id="${k}_checkbox"`).test(gh)
-           && new RegExp(`registerFormElement\\('${k}', '[^']+:', 'checkbox', ${d}\\)`).test(gj)
-           && locs.every(l => l['set.' + k] && (k === 'humanize_match' ? l['set.tip.humanize_model'] : l['set.tip.' + k])))
+           && new RegExp(`registerFormElement\\('${k}', '[^']+:', 'checkbox', ${d}\\)`).test(gj))
        && /const HZ_MATCH_DEFAULT = true;/.test(psrc) && (psrc.match(/humanize_flag\('humanize_match', /g) || []).length === (psrc.match(/humanize_flag\('humanize_match', HZ_MATCH_DEFAULT\)/g) || []).length);
-    ok('...the mix table only shows under Custom mix, so its "not played while matching" note and that switch\'s own tip are gone',
-       !/humanize_match_mix_note|initMatchNote/.test(gh + gj) && locs.every(l => !('set.note.humanize_match_mix' in l) && !('set.tip.humanize_match' in l))); }
+    ok('...the mix table only shows under Custom mix, so its "not played while matching" note is gone',
+       !/humanize_match_mix_note|initMatchNote/.test(gh + gj)); }
 // ---- PLAY-3: a puzzle answer does not survive its pause into a new board ----------------------
 {
     const psrc = panelSource();
@@ -2703,7 +2673,6 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('SIMP-MORE: a saved open fold comes back open; an unreadable value reads as closed', r1.out[0] === 'true,true,false,false' && r2.out[0] === 'false,false,true,true', [r1.out[0], r2.out[0]]);
     const hk = pj.slice(pj.indexOf('function do_hotkey('), pj.indexOf('\n}\n', pj.indexOf('function do_hotkey(')));
     ok('SIMP-MORE: a hotkey reaches a folded row through its checkbox by id, with no visibility test', /box\.checked = !box\.checked;\s*box\.dispatchEvent\(new Event\('change'\)\);/.test(hk) && !/offsetParent|getClientRects|\.hidden/.test(hk));
-    ok('SIMP-MORE: the label is in all 14 locales', fs.readdirSync(ROOT + '/src/i18n/locales').every(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8'))['panel.more']));
 }
 // ---- audit 3.1.328 CLICK-1: local backends go through the worker, not a content-script fetch ----
 {
@@ -4600,9 +4569,6 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
     ok('BOUNDARY-2: no host is still red', none.cls === 'down' && fatal.cls === 'down', [none, fatal]);
     ok('BOUNDARY-2: the self-test does not pass an out-of-date host', /nativeOK = !!frame && !native_host_outdated\(frame\);/.test(psrc));
     ok('BOUNDARY-2: the amber dot has its colour', /#engine-health\.old \{ background: #[0-9a-f]{6}; \}/.test(fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8')));
-    const loc = (l) => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + l + '.json', 'utf8'));
-    const langs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => f.slice(0, -5));
-    ok('BOUNDARY-2: both new strings exist in all 14 locales', langs.length === 14 && langs.every(l => loc(l)['panel.native_host_old'] && loc(l)['panel.native_host_old_short']));
     ok('BOUNDARY-2: the README tells updaters to re-run the native installer', /After \*\*updating\*\* Mephisto, re-run the install command/.test(fs.readFileSync(ROOT + '/README.md', 'utf8')));
 })().catch(e => { fails++; console.log('FAIL BOUNDARY-2 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 follow-up L24: a classifier or chess.com review that lands on another options page ----
@@ -5414,13 +5380,11 @@ print(json.dumps(r))`;
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const gj = generalSource();
     const csrc = contentSource();
-    const locs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')));
     // RETIRED_SETTINGS may name it: that list keeps a custom hotkey slot off it (audit 3.1.335 CONFIG-1)
     const strip = (s) => s.replace(/RETIRED_SETTINGS: \[[^\]]*\]/, '').replace(/clock_pace_timing|CLOCK_PACE_\w+|__clock_pace_retired/g, '');
     const csLive = cs.slice(0, cs.indexOf('// PACE TO CLOCK IS ALWAYS ON'));
-    ok('SIMP-PACE2: no clock_pace switch is read, registered, toggled or bound anywhere; the panel row and the three strings are gone',
-       !/clock_pace|qs_clockpace|pace_to_clock/.test(strip(psrc).replace(/It was the Pace to Clock switch \(`clock_pace`, off by default\);/, '') + ph + gh + gj + csrc + strip(csLive))
-       && locs.every(l => !('panel.pace_to_clock' in l) && !('panel.tip.pace_to_clock' in l) && !('hk.clock_pace' in l)));
+    ok('SIMP-PACE2: no clock_pace switch is read, registered, toggled or bound anywhere; the panel row is gone',
+       !/clock_pace|qs_clockpace|pace_to_clock/.test(strip(psrc).replace(/It was the Pace to Clock switch \(`clock_pace`, off by default\);/, '') + ph + gh + gj + csrc + strip(csLive)));
     const boot = async (stored) => {
         const c = vm.createContext({console, location: {protocol: 'https:'}, chrome: {storage: {local: {get: async () => ({...stored}), set() {}, remove() {}},
                                                        onChanged: {addListener() {}}}}});
@@ -5486,11 +5450,6 @@ print(json.dumps(r))`;
        && /<span (?:id="[^"]+" )?data-i18n="panel\.move_time_ms" data-i18n-tip="panel\.tip\.move_time"/.test(ph));
     ok('SIMP-VAR: the content script draws up to the time itself when a config carries no variance',
        (csrc.match(/config\??\.think_variance \?\? config\??\.think_time/g) || []).length === 3 && (csrc.match(/config\??\.move_variance \?\? config\??\.move_time/g) || []).length === 3);
-    const locs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')));
-    ok('SIMP-VAR: the panel label and tip in all 14 locales; the four variance strings and the old panel pair are gone',
-       locs.length === 14 && locs.every(l => l['panel.move_time_ms'] && l['panel.tip.move_time']
-           && ['panel.move_time_var_ms', 'panel.tip.move_time_var', 'set.simulated_think_time_variance_ms', 'set.simulated_move_time_variance_ms',
-               'set.tip.mephisto_will_wait_a_random', 'set.tip.mephisto_will_take_a_random'].every(k => !(k in l))));
 }
 // ---- audit 3.1.332 POPUP2-1: a panel-board move, a line-strip walk or a typed FEN ends Follow Screen ----
 {
@@ -13267,7 +13226,6 @@ const G1 = (() => {
            ids.every(id => key(id) && label(id)), ids.filter(id => !key(id) || !label(id)));
         const langs = ['de', 'en', 'es', 'fr', 'hi', 'it', 'ja', 'ko', 'nl', 'pl', 'pt', 'ru', 'tr', 'zh'];
         const loc = Object.fromEntries(langs.map(l => [l, JSON.parse(fs.readFileSync(`${ROOT}/src/i18n/locales/${l}.json`, 'utf8'))]));
-        ok('...the markup English is the en.json string', ids.every(id => loc.en[key(id)] === label(id)), ids.map(id => [label(id), loc.en[key(id)]]));
         const bad = ids.flatMap(id => langs.filter(l => !loc[l][key(id)] || (l !== 'en' && loc[l][key(id)] === loc.en[key(id)])).map(l => `${l}:${key(id)}`));
         ok('...and every key is translated in all 14 locales', bad.length === 0, bad);
     } catch (e) { fails++; console.log('FAIL SHOT-LIVE-18 threw: ' + (e && e.stack || e)); }
@@ -13341,10 +13299,6 @@ const G1 = (() => {
         ok('VIS-I18N-9: every engine option with a description in brackets has a translation key', lists.length > 20 && prose.length === 0, prose);
         const langs = ['de', 'en', 'es', 'fr', 'hi', 'it', 'ja', 'ko', 'nl', 'pl', 'pt', 'ru', 'tr', 'zh'];
         const loc = Object.fromEntries(langs.map(l => [l, JSON.parse(fs.readFileSync(`${ROOT}/src/i18n/locales/${l}.json`, 'utf8'))]));
-        const keyed = lists.filter(o => o.key);
-        ok('...the markup English is the en.json string', keyed.every(o => loc.en[o.key] === o.text), keyed.filter(o => loc.en[o.key] !== o.text));
-        const missing = keyed.flatMap(o => langs.filter(l => !loc[l][o.key]).map(l => `${l}:${o.key}`));
-        ok('...and every key is in all 14 locales', missing.length === 0, missing);
         const english = langs.filter(l => l !== 'en' && ['panel.engine_opt.maia3', 'set.engine_opt.cloud_chessapi'].some(k => loc[l][k] === loc.en[k]));
         ok('...with the descriptions really translated', english.length === 0, english);
         // the Engine tip explains the bracket words, so it must quote them as this language's options show them
@@ -13402,8 +13356,6 @@ const G1 = (() => {
         ok('...the drag repaints it through the same function', /memSlider\.addEventListener\('input', paint_memory_label\)/.test(init));
         ok('...and so does a language change', /paint_memory_label\(\)/.test(declSrc(s, 'apply_language')));
         // Elo: both full-strength ends say it the same way, translated
-        const missing = langs.filter(l => !loc[l]['panel.full_strength']);
-        ok('...panel.full_strength is in all 14 locales', missing.length === 0, missing);
         const english = langs.filter(l => l !== 'en' && loc[l]['panel.full_strength'] === loc.en['panel.full_strength']);
         ok('...and really translated', english.length === 0, english);
         const apart = langs.filter(l => !loc[l]['panel.off_full_strength'].endsWith(loc[l]['panel.full_strength']));

@@ -235,19 +235,6 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
        /if \(largeGame\(\)\) return;/.test(aj) && /hideLargeGame\(\);\n\s+stopMatch\(\);/.test(aj));
     ok('large: moves are played only off the engine\'s perft list, positions only off its `d`',
        /if \(!legal\.includes\(uci\)\) return;/.test(lj) && /'go perft 1'/.test(lj) && /\/\^Fen: \//.test(lj));
-    // every string the large board shows, in all 14 locales, same placeholders as English
-    const ah = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.html', 'utf8');
-    const keys = [...new Set([...ah.matchAll(/data-i18n(?:-tip)?="(an\.(?:game[^"]*|tip\.game|lg_[^"]+))"/g), ...lj.matchAll(/'(an\.(?:game_|lg_)[^']+)'/g)].map(m => m[1]))];
-    const locDir = ROOT + '/src/i18n/locales/';
-    const en = JSON.parse(fs.readFileSync(locDir + 'en.json', 'utf8'));
-    const ph = (s) => JSON.stringify((String(s).match(/\{\w+\}/g) || []).sort());
-    const missing = [];
-    for (const f of fs.readdirSync(locDir).filter(f => f.endsWith('.json'))) {
-        const j = JSON.parse(fs.readFileSync(locDir + f, 'utf8'));
-        for (const k of keys) if (!j[k] || ph(j[k]) !== ph(en[k])) missing.push(`${f}:${k}`);
-    }
-    ok(`large: all ${keys.length} strings translated in all 14 locales with matching placeholders`,
-       keys.length >= 25 && fs.readdirSync(locDir).filter(f => f.endsWith('.json')).length === 14 && !missing.length, missing);
 }
 {
     const an = analysisSource();
@@ -3244,8 +3231,6 @@ globalThis.largeBoardTable = () => {
         });
         // French "Position" is the same word as the English one
         ok('...every locale translates the four export strings', missing.length === 0, missing);
-        ok('...and the note keeps its {model} slot in every locale', fs.readdirSync(ROOT + '/src/i18n/locales').filter(f => f.endsWith('.json'))
-            .every(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8'))['an.export_human_note']?.includes('{model}')));
     })().catch(e => { fails++; console.log('FAIL ANALYSIS-VIS-12 export check threw: ' + (e && e.stack || e)); });
 }
 // ---- audit 3.1.343 SHOT-ANALYSIS-15 / VIS-FORMATS-10: one translated node readout, scaled k/M/B, for the analysis metas and Settings ----

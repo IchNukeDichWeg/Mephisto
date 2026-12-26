@@ -4679,14 +4679,6 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
     ok('CHARM: a model warning or failed download said while the page was away comes back on the revisit',
        /const charmReady = charmSync\(\);/.test(rj) && /return \{sync: charmSync, ready: charmReady\};/.test(rj)
        && /const charmSaid = awayStatus\.rv_charm_status;\s*if \(charmSaid\?\.bad\) charmReady\.finally\(\(\) => statusLine\('rv_charm_status', charmSaid\.text, true\)\);/.test(rj));
-    const keys = ['rv.charm', 'rv.tip.charm', 'rv.charm_get', 'rv.charm_forget', 'rv.charm_ready', 'rv.charm_optional', 'rv.charm_downloading', 'rv.charm_failed', 'rv.charm_removed', 'rv.charm_unused'];
-    const locs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => [f, JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8'))]);
-    const en = Object.fromEntries(locs)['en.json'];
-    const ph = (s) => (s.match(/\{\w+\}/g) || []).sort().join();
-    const bad = locs.flatMap(([f, l]) => keys.filter(k => !l[k] || ph(l[k]) !== ph(en[k])).map(k => f + ':' + k));
-    ok('CHARM: all 10 strings in all 14 locales, each keeping its {placeholders}', locs.length === 14 && bad.length === 0, bad);
-    const fallbacks = [...rj.matchAll(/tr\('(rv\.charm_\w+)', '((?:[^'\\]|\\.)*)'/g)].map(m => [m[1], m[2].replace(/\\u2019/g, '’').replace(/\\u2026/g, '…')]);
-    ok('CHARM: the page\'s English fallbacks are en.json\'s text', fallbacks.length >= 7 && fallbacks.every(([k, t]) => en[k] === t), fallbacks.filter(([k, t]) => en[k] !== t));
 })();
 
 // TRICKY FLOOR (17.12.2026): Tricky needs chess.com's Charm model. 1.130.70 asks for the model chess.com still
@@ -4870,20 +4862,11 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 {
     const rsrc = reviewSource();
     const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
-    const LANGS = ['de', 'en', 'es', 'fr', 'hi', 'it', 'ja', 'ko', 'nl', 'pl', 'pt', 'ru', 'tr', 'zh'];
-    const locs = Object.fromEntries(LANGS.map(l => [l, JSON.parse(fs.readFileSync(`${ROOT}/src/i18n/locales/${l}.json`, 'utf8'))]));
-    const unesc = (s) => s.replace(/\\u([0-9a-f]{4})/gi, (m, h) => String.fromCharCode(parseInt(h, 16))).replace(/\\n/g, '\n').replace(/\\'/g, "'");
-    // every literal tr('key', 'English') the page calls: present in all 14 locales, its English the same as en.json
-    const calls = [...rsrc.matchAll(/\btr\('([\w.]+)', '((?:[^'\\]|\\.)*)'/g)].map(m => [m[1], unesc(m[2])]);
+    const [en, de] = ['en', 'de'].map(l => JSON.parse(fs.readFileSync(`${ROOT}/src/i18n/locales/${l}.json`, 'utf8')));
+    // the grades and phases have a key built at run time, which the general check cannot see
     const dyn = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'forced', 'inaccuracy', 'mistake', 'miss', 'blunder', 'ungraded']
-        .map(k => 'rv.class.' + k).concat(['opening', 'middlegame', 'endgame'].map(k => 'rv.phase.' + k));
-    const missing = [...new Set(calls.map(c => c[0]).concat(dyn))].flatMap(k => LANGS.filter(l => typeof locs[l][k] !== 'string').map(l => `${l}:${k}`));
-    ok('SHOT-REVIEW-3: every key review.js translates exists in all 14 locales', calls.length > 70 && !missing.length, missing.slice(0, 10));
-    const drift = calls.filter(([k, d]) => locs.en[k] !== undefined && locs.en[k] !== d).map(c => c[0]);
-    ok('SHOT-REVIEW-3: ...and each English fallback in review.js matches en.json', !drift.length, drift);
-    const htmlKeys = [...html.matchAll(/data-i18n(?:-tip|-ph|-title)?="([^"]+)"/g)].map(m => m[1]);
-    const hMissing = [...new Set(htmlKeys)].flatMap(k => LANGS.filter(l => typeof locs[l][k] !== 'string').map(l => `${l}:${k}`));
-    ok('SHOT-REVIEW-3: every data-i18n key in review.html exists in all 14 locales', !hMissing.length, hMissing.slice(0, 10));
+        .map(k => 'rv.class.' + k).concat(['opening', 'middlegame', 'endgame'].map(k => 'rv.phase.' + k)).filter(k => !(k in en));
+    ok('SHOT-REVIEW-3: every grade and phase has its text', !dyn.length, dyn);
     // no visible English left without a key: row labels, options, worded buttons, the consent dialog, the nav titles
     const bareLabels = [...html.matchAll(/<span class="tooltipped"[^>]*>\s*([^<]+)/g)].map(m => m[1].trim());
     ok('VIS-I18N-3: no row label is a bare English tooltipped span', !bareLabels.length, bareLabels);
@@ -4900,7 +4883,6 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
        && /data-i18n-title="rv\.evaluation"/.test(html) && ['start', 'prev', 'next', 'end'].every(k => html.includes(`data-i18n-title="rv.nav_${k}"`))
        && /<h3 data-i18n="rv\.4pc_h"/.test(html));
     // run the real code under a German lookup: the consent countdown and the grade names follow the language
-    const de = locs.de;
     const deT = (k, d, v) => String(k in de ? de[k] : d).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? v[x] : m));
     try {
         const timers = [];

@@ -226,10 +226,8 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource, source, contentSo
 {
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const gj = generalSource();
-    const locs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')));
-    ok('Humanize Guards: a settings row, registered ON by default, label and tip in all 14 locales',
-       /id="humanize_guards_checkbox"/.test(gh) && /registerFormElement\('humanize_guards', 'Humanize Guards:', 'checkbox', true\)/.test(gj)
-       && locs.length === 14 && locs.every(l => l['set.humanize_guards'] && l['set.tip.humanize_guards'])); }
+    ok('Humanize Guards: a settings row, registered ON by default',
+       /id="humanize_guards_checkbox"/.test(gh) && /registerFormElement\('humanize_guards', 'Humanize Guards:', 'checkbox', true\)/.test(gj)); }
 {
     // ONE MAIA ENTRY: the one-time move of an old Maia-1 / Maia-2 selection onto the Play-like rating
     const cs = fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8');
@@ -291,11 +289,9 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource, source, contentSo
        && (csrc.match(/oppRating: config\??\.engine === 'maia2' \? opponentRating\(\) : null/g) || []).length === 2
        && /if \(config\.engine === 'maia2' && response\.oppRating > 0\) set_maia2_oppo\(response\.oppRating, false\);/.test(psrc));
     const gj = generalSource();
-    const locs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')));
-    ok('Play Like Rating is a settings row on the maia3_elo key, live in an open panel, worded in all 14 locales',
+    ok('Play Like Rating is a settings row on the maia3_elo key, live in an open panel',
        /id="maia3_elo_input"/.test(gh) && /registerFormElement\('maia3_elo', 'Play Like Rating:', 'input', 1500\)/.test(gj)
-       && /'maia2_self_elo', 'maia2_oppo_elo', 'maia3_elo',/.test(psrc)
-       && locs.every(l => l['set.play_like_rating'] && ['panel.maia_opp', 'panel.maia_opp_same', 'panel.maia_opp_theirs', 'panel.maia_opp_from_page', 'panel.maia_opp_fallback', 'panel.tip.maia_use_opp'].every(k => l[k]))); }
+       && /'maia2_self_elo', 'maia2_oppo_elo', 'maia3_elo',/.test(psrc)); }
 {
     // ---- ERROR CODES: the registry in i18n.js, its 14 locales, the README, and where each code is wired ----
     const i18nSrc = fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8');
@@ -440,9 +436,6 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource, source, contentSo
        /<div class="set-row" id="puzzle_source_row">[\s\S]*?<input id="puzzle_capture_checkbox" type="checkbox" hidden[^>]*>\s*<input id="puzzle_capture_cdp_checkbox" type="checkbox" hidden[^>]*>\s*<select id="puzzle_source_view">/.test(gh)
        && ['puzzle_capture', 'puzzle_capture_cdp'].every(k => (gh.match(new RegExp(`id="${k}_checkbox"`, 'g')) || []).length === 1)
        && /on\('puzzle_mode'\) && on\('puzzle_capture'\) && on\('puzzle_capture_cdp'\)/.test(workerSource()));
-    const locs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')));
-    ok('SIMP-PUZZLESRC: label and three options in all 14 locales',
-       locs.length === 14 && locs.every(l => ['set.puzzle_solution_source', 'set.puzzle_source.off', 'set.puzzle_source.page', 'set.puzzle_source.cdp'].every(k => l[k])));
 }
 // ---- audit 3.1.328 SYS-5: finishing a stopped update names the version it installed ----
 {
@@ -489,22 +482,13 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource, source, contentSo
     ok('General\'s reset keeps exactly the two names Import keeps', /onResetConfigValues\(\) \{[\s\S]{0,500}?this\.clearConfigValues\(this\.supplied\);/.test(g) && /get supplied\(\) \{ return \['lichess_token', 'tb_path'\]; \}/.test(g));
 }
 // ---- OPT-10: settings rows show their own tooltip ----
-// OPT-10: every settings row's tooltip key exists in every locale and matches its row (the Threads,
+// OPT-10: every settings row's tooltip key matches its row (the Threads,
 // Memory and Line 1-3 Arrow rows showed another setting's tip), and no tag carries two class
 // attributes (the browser keeps the first, so the second class="tooltipped" never applied).
 {
     const path = require('path');
-    const locDir = path.join(ROOT, 'src/i18n/locales');
-    const locs = fs.readdirSync(locDir).filter(f => f.endsWith('.json')).map(f => [f, JSON.parse(fs.readFileSync(path.join(locDir, f), 'utf8'))]);
     const htmls = ['src/popup/popup.html', ...fs.readdirSync(path.join(ROOT, 'src/options/pages/settings')).map(d => `src/options/pages/settings/${d}/${d}.html`)]
         .filter(p => fs.existsSync(path.join(ROOT, p)));
-    const missing = [];
-    for (const p of htmls) {
-        const src = fs.readFileSync(path.join(ROOT, p), 'utf8');
-        for (const m of src.matchAll(/data-i18n-tip="([^"]+)"/g))
-            for (const [f, d] of locs) if (!(m[1] in d)) missing.push(`${p}:${m[1]}:${f}`);
-    }
-    ok('OPT-10: every data-i18n-tip key exists in every locale', missing.length === 0, missing.slice(0, 5));
     const ap = fs.readFileSync(path.join(ROOT, 'src/options/pages/settings/appearance/appearance.html'), 'utf8');
     const gen = fs.readFileSync(path.join(ROOT, 'src/options/pages/settings/general/general.html'), 'utf8');
     const tipFor = (src, label) => (src.match(new RegExp(`data-i18n-tip="([^"]+)"[^>]*><span data-i18n="${label.replace(/\./g, '\\.')}"`)) || [])[1];
@@ -1880,9 +1864,6 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource, source, contentSo
        /<div class="set-row" id="humanize_model_row">[\s\S]*?<input id="humanize_match_checkbox" type="checkbox" hidden title="Err Like Your Rating" data-i18n-title="set\.humanize_match">\s*<select id="humanize_model_view">/.test(gh)
        && /<div class="set-row" id="humanize_target_row">[\s\S]*?id="humanize_target_acc_input"/.test(gh)
        && /<div id="humanize_custom_block">[\s\S]*?<table class="set-mix" id="humanize-mix">[\s\S]*?id="humanize_tc_scale_checkbox"[\s\S]*?set\.note\.giving_a_share_to_anything/.test(gh));
-    const locs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')));
-    ok('SIMP-MODEL: the label, tip and three options are translated in all 14 locales',
-       locs.length === 14 && locs.every(l => ['set.humanize_model', 'set.tip.humanize_model', 'set.humanize_model.rating', 'set.humanize_model.target', 'set.humanize_model.custom'].every(k => l[k])));
 }
 // ---- SIMP-PACE: the Clock Pacing select is a view over clock_mode and mirror_mode ----
 {
@@ -1912,10 +1893,6 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource, source, contentSo
        /<div class="set-row" id="clock_pacing_row">[\s\S]*?<input id="clock_mode_checkbox" type="checkbox" hidden title="Clock Mode" data-i18n-title="panel\.clock_mode">\s*<input id="mirror_mode_checkbox" type="checkbox" hidden title="Mirror Time" data-i18n-title="panel\.mirror_time">\s*<select id="clock_pacing_view">/.test(gh)
        && (gh.match(/id="clock_mode_checkbox"/g) || []).length === 1 && (gh.match(/id="mirror_mode_checkbox"/g) || []).length === 1
        && !/set\.tip\.read_the_game_clock_off|set\.tip\.pace_to_the_opponent_instead/.test(gh));
-    const locs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')));
-    ok('SIMP-PACE: the label, tip and three options are translated in all 14 locales; the panel keeps its own two tips',
-       locs.length === 14 && locs.every(l => ['set.clock_pacing', 'set.tip.clock_pacing', 'set.clock_pacing.off', 'set.clock_pacing.budget', 'set.clock_pacing.mirror'].every(k => l[k])
-           && l['panel.tip.read_the_game_clock_off'] && l['panel.tip.pace_to_the_opponent_instead'] && !('set.tip.read_the_game_clock_off' in l)));
 }
 // ---- SIMP-MOVES: one Moves select over the four move owners; the panel keeps them exclusive ----
 {
@@ -1962,10 +1939,6 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource, source, contentSo
     ok('SIMP-MOVES: the quick toggles (and so their hotkeys) and the custom toggles both apply it, before the keep-alive reads the owners',
        /save_setting\(key, on\);\n(\s*\/\/[^\n]*\n)+\s*for \(const o of move_owners_off\(key, on, config\)\) \{\n\s*config\[o\] = false;\n\s*save_setting\(o, false\);[\s\S]{0,260}\n\s*\}\n\s*keep_alive\(keep_alive_wanted\(\), true\);/.test(psrc)
        && /for \(const o of move_owners_off\(c\.setting, on, config\)\) \{\n\s*const ob = PANEL_ROOT\.getElementById\(HOTKEY_TOGGLES\[o\] \|\| ''\);\n\s*if \(ob\) \{ ob\.checked = false; ob\.dispatchEvent\(new Event\('change'\)\); \}/.test(psrc));
-    const locs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')));
-    ok('SIMP-MOVES: label and tip in all 14 locales; the options reuse the panel names; the four per-row settings tips are gone',
-       locs.length === 14 && locs.every(l => l['set.moves'] && l['set.tip.moves'] && l['panel.autoplay'] && l['panel.help_mode'] && l['panel.manual_mode'] && l['set.hand_brain_mode']
-           && !('set.tip.instead_of_autoplaying_all_analysi' in l) && !('set.tip.mephisto_plays_as_the_brain' in l)));
 }
 // ---- GRIND-ROWS: Grind Mode and Accept Rematch are two switches of their own ----
 {
@@ -1990,9 +1963,8 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource, source, contentSo
     ok('GRIND-ROWS: Grind Mode, its delay under it, then Accept Rematch: visible switches with their own names and tips, and no After the Game select',
        at[0] > 0 && at[0] < at[1] && at[1] < at[2] && !gh.includes('after_game'), at);
     const locs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')));
-    ok('GRIND-ROWS: both names and tips in all 14 locales, translated, and no After the Game text left',
-       locs.length === 14 && locs.every(l => ['set.grind_mode', 'set.tip.grind_mode', 'set.accept_rematch', 'set.tip.accept_rematch'].every(k => l[k]) && !Object.keys(l).some(k => k.includes('after_game')))
-       && ['set.tip.grind_mode', 'set.tip.accept_rematch'].every(k => new Set(locs.map(l => l[k])).size === 14));
+    ok('GRIND-ROWS: both tips are translated',
+       ['set.tip.grind_mode', 'set.tip.accept_rematch'].every(k => new Set(locs.map(l => l[k])).size === 14));
 }
 // ---- SIMP-ADV2: the niche switches of Automated play, Timing and Humanize sit behind Advanced ----
 {
@@ -2322,30 +2294,9 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource, source, contentSo
 // ---- audit 3.1.333 POPUP1-1: the panel Move Time tooltip describes the mouse time, not the think pause ----
 {
     const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
-    const html = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
     // the key is panel.tip.move_time since the variance was folded into the time (SIMP-VAR)
     ok('POPUP1-1 (3.1.333): panel.tip.move_time names the mouse and the think pause, not a search inside the time',
        /mouse/.test(en['panel.tip.move_time']) && /Simulated Think Time/.test(en['panel.tip.move_time']) && !/search happens inside/.test(en['panel.tip.move_time']));
-    ok('POPUP1-1 (3.1.333): the popup.html fallback matches en.json', html.includes('data-tooltip="' + en['panel.tip.move_time'] + '">Move Time')); }
-// ---- every page's English fallback is the en.json text: one that is edited alone shows old facts when no locale loads ----
-{
-    const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
-    const CHARS = {quot: '"', '#39': "'", lt: '<', gt: '>', nbsp: '\u00a0', times: '\u00d7', lsaquo: '\u2039', rsaquo: '\u203a', hellip: '\u2026', minus: '\u2212', amp: '&'};
-    const plain = (s) => s.replace(/&(#?\w+);/g, (m, x) => CHARS[x] ?? m).replace(/\s+/g, ' ').trim();
-    const walk = (d) => fs.readdirSync(d, {withFileTypes: true}).flatMap(e => e.isDirectory() ? walk(d + '/' + e.name) : /\.html$/.test(e.name) ? [d + '/' + e.name] : []);
-    const ATTRS = {'data-i18n-tip': 'data-tooltip', 'data-i18n-title': 'title', 'data-i18n-ph': 'placeholder', 'data-i18n-aria': 'aria-label'};
-    const off = [];
-    let seen = 0;
-    for (const file of walk(ROOT + '/src')) {
-        const html = fs.readFileSync(file, 'utf8');
-        for (const m of html.matchAll(/<[a-z][a-z0-9]*\b(?:[^>"]|"[^"]*")*>/gi)) {
-            const attr = (n) => (new RegExp('\\s' + n + '="([^"]*)"').exec(m[0]) || [])[1];
-            const check = (key, text) => { if (key) { seen++; if (plain(text ?? '') !== plain(en[key] ?? '')) off.push([file.slice(file.lastIndexOf('/') + 1), key]); } };
-            for (const [k, v] of Object.entries(ATTRS)) check(attr(k), attr(v));
-            check(attr('data-i18n'), /^[^<]*/.exec(html.slice(m.index + m[0].length))[0]);
-        }
-    }
-    ok('HTML-ENGLISH: every translated label and tooltip in the html says what en.json says', seen > 800 && off.length === 0, [seen, off]);
 }
 // ---- audit 3.1.333 CONFIGSTORE-1: every hotkey label has a hk.<action> key, and the readers use it ----
 {
@@ -4303,10 +4254,6 @@ const G7 = (() => {
     ok('SIMP-PAL: the page registers the palette and shows the block only under Custom',
        /registerFormElement\('arrow_palette', 'Arrow Palette:', 'select', 'default'\)/.test(aj)
        && /getElementById\('arrow_custom_block'\)\?\.classList\.toggle\('hidden', palette\.getValue\(\) !== 'custom'\)/.test(aj));
-    const locs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')));
-    ok('SIMP-PAL: label, tip and three options in all 14 locales; the button\'s strings are gone',
-       locs.length === 14 && locs.every(l => ['set.arrow_palette', 'set.tip.arrow_palette', 'set.arrow_palette.default', 'set.arrow_palette.colorblind', 'set.arrow_palette.custom'].every(k => l[k])
-           && !('set.arrow_colorblind' in l) && !('set.tip.arrow_colorblind' in l) && !('set.apply' in l)));
 }
 // ---- SIMP-DETAIL: one Panel Detail preset over the four display-only switches; any other mix reads Custom ----
 {
@@ -4338,9 +4285,6 @@ const G7 = (() => {
     ok('SIMP-DETAIL: the select row sits in the Panel section with a disabled Custom option; the four switches sit under its Advanced block',
        /<div class="set-row" id="panel_detail_row">[\s\S]*?<select id="panel_detail_view">[\s\S]*?<option value="custom" data-i18n="set\.panel_detail\.custom" disabled>/.test(panel)
        && ['computer_evaluation', 'material_balance', 'square_heatmap', 'move_reason'].every(k => adv.includes(`id="${k}_checkbox"`) && (gh.match(new RegExp(`id="${k}_checkbox"`, 'g')) || []).length === 1));
-    const locs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')));
-    ok('SIMP-DETAIL: label, tip and four options in all 14 locales',
-       locs.length === 14 && locs.every(l => ['set.panel_detail', 'set.tip.panel_detail', 'set.panel_detail.minimal', 'set.panel_detail.standard', 'set.panel_detail.full', 'set.panel_detail.custom'].every(k => l[k])));
 }
 // ---- SIMP-THREAT: one Threat select over threat_analysis + threat_human ----
 {
@@ -4369,10 +4313,6 @@ const G7 = (() => {
     ok('SIMP-THREAT: one row holds both hidden switches (named for the custom-hotkey picker) and the select; the old rows are gone',
        /<div class="set-row" id="threat_row">[\s\S]*?<input id="threat_analysis_checkbox" type="checkbox" hidden title="Show Threat Analysis" data-i18n-title="set\.show_threat_analysis">\s*<input id="threat_human_checkbox" type="checkbox" hidden title="Human Reply \(Maia\)" data-i18n-title="set\.threat_human">\s*<select id="threat_view">/.test(gh)
        && ['threat_analysis', 'threat_human'].every(k => (gh.match(new RegExp(`id="${k}_checkbox"`, 'g')) || []).length === 1));
-    const locs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')));
-    ok('SIMP-THREAT: label, tip and two options in all 14 locales; the two per-row tips are gone',
-       locs.length === 14 && locs.every(l => ['set.threat_view', 'set.tip.threat_view', 'set.threat_view.arrow', 'set.threat_view.human'].every(k => l[k])
-           && !('set.tip.threat_analysis' in l) && !('set.tip.threat_human' in l)));
 }
 // ---- SIMP-NET: Playing with a Net is one Off / Quiet / Live select; the fallback count is fixed at 3 ----
 {
@@ -4405,10 +4345,6 @@ const G7 = (() => {
     const all = gj + gh + psrc + fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8');
     ok('SIMP-NET: Warn When At Most is no setting any more; quiet mode falls back on SAFETY_NET_MAX = 3',
        !/safety_net_max/.test(all) && /const SAFETY_NET_MAX = 3;/.test(psrc) && /const critical = SAFETY_NET_MAX;/.test(psrc));
-    const locs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')));
-    ok('SIMP-NET: one tip in all 14 locales; the mode and fallback rows\' strings are gone',
-       locs.length === 14 && locs.every(l => l['set.tip.safety_net_view'] && l['set.net_quiet'] && l['set.net_live']
-           && ['set.tip.safety_net', 'set.tip.safety_net_mode', 'set.safety_net_mode', 'set.safety_net_max', 'set.tip.safety_net_max'].every(k => !(k in l))));
 }
 // ---- SIMP-BOOK: one Opening Book select over explorer + book_play; the database row only while one is on ----
 {
@@ -4443,10 +4379,6 @@ const G7 = (() => {
        /<div class="set-row" id="opening_book_row">[\s\S]*?<input id="explorer_checkbox" type="checkbox" hidden title="Explorer" data-i18n-title="set\.opening_explorer">\s*<input id="book_play_checkbox" type="checkbox" hidden title="Book Moves" data-i18n-title="set\.play_book_moves">\s*<select id="opening_book_view">/.test(gh)
        && ['explorer', 'book_play'].every(k => (gh.match(new RegExp(`id="${k}_checkbox"`, 'g')) || []).length === 1)
        && /<div class="set-row" id="explorer_db_row">/.test(gh) && /id="qs_explorer"/.test(ph) && /id="qs_book"/.test(ph));
-    const locs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')));
-    ok('SIMP-BOOK: label, tip and three options in all 14 locales; the two per-row tips are gone (the panel keeps its own)',
-       locs.length === 14 && locs.every(l => ['set.opening_book', 'set.tip.opening_book', 'set.opening_book.show', 'set.opening_book.both', 'set.opening_book.play', 'panel.tip.show_how_humans_actually_played', 'panel.tip.play_the_opening_from_the'].every(k => l[k])
-           && !('set.tip.show_how_humans_actually_played' in l) && !('set.tip.play_the_opening_from_the' in l)));
 }
 // ---- SIMP-FIGHTER: Play For The Win is the Fighter playstyle, with a fixed 30cp ----
 {
@@ -4490,8 +4422,8 @@ const G7 = (() => {
     ok('SIMP-FIGHTER: both style selects offer Fighter; the settings page has no contempt row or registration',
        [gh, ph].every(h => /<option data-i18n="set\.style_fighter" value="fighter">Fighter<\/option>/.test(h)) && !/contempt/.test(gh + gj));
     const locs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')));
-    ok('SIMP-FIGHTER: the style name in all 14 locales, the tooltip describes it, the four contempt strings are gone',
-       locs.length === 14 && locs.every(l => l['set.style_fighter'] && /30/.test(l['set.tip.playstyle']) && !Object.keys(l).some(k => /contempt/.test(k))));
+    ok('SIMP-FIGHTER: the style tooltip names the 30 centipawns in every language',
+       locs.every(l => /30/.test(l['set.tip.playstyle'])));
 }
 // ---- SIMP-TBSHOW: Tablebase Display lives in the panel alone, which covers everything the settings row did ----
 {
@@ -4574,9 +4506,6 @@ const G7 = (() => {
        /if \(details\.reason !== 'install'\) return;[\s\S]{0,400}chrome\.storage\.local\.set\(\{theme: '"system"'\}\)/.test(bg)
        && /<select name="theme" id="theme_select">\s*<option value="light"[^>]*>Light<\/option>\s*<option value="dark"[^>]*>Dark<\/option>\s*<option value="system"[^>]*>System<\/option>/.test(ah)
        && /registerFormElement\('theme', 'Theme:', 'select', 'system'\)/.test(aj) && !/dark_mode/.test(ah + aj));
-    const locs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')));
-    ok('SIMP-THEME: label, tip and three options in all 14 locales; the Dark Mode strings are gone',
-       locs.length === 14 && locs.every(l => ['set.theme', 'set.tip.theme', 'set.theme.light', 'set.theme.dark', 'set.theme.system'].every(k => l[k]) && !('set.dark_mode' in l) && !('set.tip.dark_mode' in l)));
 }
 // ---- REVIEW-NEWGAME: every review game starts its engines clean, so a batch game reads as it does alone ----
 {

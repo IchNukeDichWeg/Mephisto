@@ -40,10 +40,6 @@ const {fs, vm, ROOT, ok, eq, fakeChrome, suiteSource, declSrc, methodSrc, panelF
     ok('the worker reconciles at start, on install and on the setting',
        /\nsyncPuzProbe\(\);\nchrome\.runtime\.onInstalled\.addListener\(\(\) => \{ syncPuzProbe\(\); \}\);/.test(src)
        && /changes\.puzzle_capture\) syncPuzProbe\(\)/.test(src));
-    const fails14 = fs.readdirSync(ROOT + '/src/i18n/locales').filter(f => {
-        const d = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8'));
-        return !d['set.tip.puzzle_solution_source'] || ('set.tip.puzzle_capture' in d) || ('set.tip.puzzle_capture_cdp' in d); });
-    ok('the Solution source tip is present in all 14 locales; the two per-switch tips are gone', fails14.length === 0, fails14);
 }
 // ---- DIRECT-4: the Direct Moves probe exists only while Direct Moves is on ----
 {
@@ -81,10 +77,6 @@ const {fs, vm, ROOT, ok, eq, fakeChrome, suiteSource, declSrc, methodSrc, panelF
        /\nsyncMvProbe\(\);\nchrome\.runtime\.onInstalled\.addListener\(\(\) => \{ syncMvProbe\(\); \}\);/.test(src)
        && /changes\.direct_moves\) syncMvProbe\(\)/.test(src));
     const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
-    const missing = fs.readdirSync(ROOT + '/src/i18n/locales').filter(f => {
-        const d = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8'));
-        return !d['set.direct_moves'] || !d['set.tip.direct_moves']; });
-    ok('DIRECT-4: the setting and its tip are in all 14 locales', missing.length === 0, missing);
     ok('DIRECT-4: the tip says it is off by default, visible to the site and not used in chess.com live games',
        /Off by default/.test(en['set.tip.direct_moves']) && /can see it/.test(en['set.tip.direct_moves'])
        && /not in live games/.test(en['set.tip.direct_moves']));
