@@ -117,7 +117,7 @@ const at = (ply) => { const {fen, lit} = plies[ply], f = fen.split(' '); return 
 
 // ---- the whole read: vision.js with stand-in models and a canvas of our own ----
 const reader = (() => {
-    const shot = {img: null, found: null};
+    const shot = {img: null, found: null, now: 0};
     class OffscreenCanvas {
         constructor(w, h) { this.width = w; this.height = h; this.data = new Uint8ClampedArray(4 * w * h); }
         getContext() {
@@ -156,17 +156,20 @@ const reader = (() => {
         if (shot.ghost != null) { out.fill(0, shot.ghost * 13, shot.ghost * 13 + 13); out[shot.ghost * 13 + 9] = 9; }
         return {o: {data: out}};
     }}};
-    const c = vm.createContext({console: {log() {}, warn() {}}, performance: {now: () => 0}, OffscreenCanvas, fetch: async () => ({blob: async () => null}),
+    const c = vm.createContext({console: {log() {}, warn() {}}, performance: {now: () => shot.now}, OffscreenCanvas, fetch: async () => ({blob: async () => null}),
         createImageBitmap: async () => shot.img, fetchModel: async (d, f) => [f === 'bbox.onnx' ? 1 : 2],
         ort: {Tensor: class { constructor(t, data) { this.data = data; } }, InferenceSession: {create: async (b) => (b[0] === 1 ? model.bbox : model.position)}}});
     vm.runInContext(offscreenSource('vision.js'), c);
-    let n = 0;
-    return async (opts, {variant = 'trapdoor', crop, ghost} = {}) => {
+    let n = 0, searches = 0;
+    c.search = ((search) => (...args) => { searches++; return search(...args); })(c.search);
+    return async (opts, {variant = 'trapdoor', crop, ghost, now = 0} = {}) => {
+        searches = 0;
+        shot.now = now;
         shot.ghost = ghost;
         shot.img = picture(opts);
         shot.found = opts.gone ? {x: 170 + 88, y: 80 + 88, w: 528, h: 528} : {x: 170, y: 80, w: 704, h: 704};
         const r = await c.recognize({dataUri: String.fromCharCode(65 + n++).repeat(64), crop, clientId: '1', fresh: true, variant});
-        return {...JSON.parse(JSON.stringify(r)), seen: shot.seen};
+        return {...JSON.parse(JSON.stringify(r)), seen: shot.seen, searches};
     };
 })();
 
@@ -181,6 +184,15 @@ const reader = (() => {
     ok('...any other variant is read as before, and says nothing of a trap door', !('trapdoor' in plain) && plain.placement !== inside(at(25).placement) && Math.abs(plain.box.w - 528) < 4, plain.box);
     const again = await reader(at(26), {crop: b.box});
     eq('...a followed read of the next move', [again.placement, again.trapdoor], [inside(at(26).placement), {dropped: true, movesLeft: null, mover: 'b'}]);
+    // the board moves 40 px in the followed place, then the page behind it has no board at all
+    const moved = {...at(26), x: 210, y: 100}, follow = (opts, now) => reader(opts, {crop: b.box, now});
+    const steps = [await follow(moved, 1000), await follow(moved, 1500), await follow(at(26), 2000), await follow(at(26), 2500)];
+    eq('...a board that moved is looked for once, then read where it is; back in the marked place it is seen at once', steps.map(k => [k.searches > 0, k.placement === inside(at(26).placement)]),
+       [[true, true], [false, true], [false, true], [false, true]]);
+    const none = {placement: '8/8/8/8/8/8/8/8', paint: () => [90, 90, 90]};
+    const away = [await follow(none, 3000), await follow(none, 3500), await follow(none, 7900), await follow(none, 8100), await follow(none, 8600), await follow(at(26), 9000)];
+    eq('...a board that is gone is looked for every 5 s, not in every picture, and is read at once when it is back',
+       away.map(k => [k.searches > 0, !!k.trapdoor]), [[true, false], [false, false], [false, false], [true, false], [false, false], [false, true]]);
     const black = await reader({...at(25), placement: turned(at(25).placement), lit: at(25).lit.map(i => 63 - i)});
     eq('...Black at the bottom is seen, by the pawns', [black.upsideDown, black.orientationFrom, black.placement], [true, 'pieces', turned(inside(at(25).placement))]);
     const either = await reader({placement: '8/3k4/8/2p2P2/8/8/3K4/8', gone: true});

@@ -2,7 +2,7 @@
 // (512x512) -> board mask -> tightest box; crop to 256x256 -> position model -> [64,13] logits ->
 // argmax per square. A caller-supplied crop (drag-to-select or a follow tick) skips the detector.
 import { useNet } from '/src/offscreen/nets.js';
-import { fitBoard, lastMover, litSquares, menSides, movesLeft, sidesTurned } from '/src/offscreen/vision-trapdoor.js';
+import { boardAt, fitBoard, lastMover, litSquares, menSides, movesLeft, sidesTurned } from '/src/offscreen/vision-trapdoor.js';
 import * as ort from '/lib/ort/ort.wasm.bundle.min.mjs';
 
 const SYMS = ['P', 'N', 'B', 'R', 'Q', 'K', 'p', 'n', 'b', 'r', 'q', 'k']; // upstream src/games.py order
@@ -398,14 +398,25 @@ function paintRing(canvas, colours) {
 // Trap Door Chess: the board inside `box` measured on its squares, see vision-trapdoor.js, with
 // `box` the whole 8x8 board also when only 6x6 of it is left. null when there is no checkerboard.
 const FIT_BOARD = 360;   // the marked board is measured at about this many pixels
+// A followed read has the board's place, but the board may have moved in it or have gone (another page, another tab).
+// The wide search costs more than everything else here, so it is not made again for every frame.
+const SEARCH_AGAIN_MS = 5000;
+let lastSearch = null;   // for one marked place: {marked, found: where the board was}, or {marked, at: when it was not there}
 function measureTrapDoor(bitmap, box, known) {
     const k = Math.min(1, FIT_BOARD / Math.max(box.w, box.h)), room = 0.3;
     const from = {x: box.x - room * box.w, y: box.y - room * box.h};
     const [w, h] = [box.w, box.h].map(v => Math.round((1 + 2 * room) * v * k));
     const small = draw(bitmap, w, h, from.x, from.y, w / k, h / k).getContext('2d', {willReadFrequently: true}).getImageData(0, 0, w, h);
-    const fit = fitBoard(small, {x: (box.x - from.x) * k, y: (box.y - from.y) * k, w: box.w * k, h: box.h * k}, known);
-    if (!fit) return null;
+    const inSmall = (b) => ({x: (b.x - from.x) * k, y: (b.y - from.y) * k, w: b.w * k, h: b.h * k});
+    const marked = [box.x, box.y, box.w, box.h].join(), last = known && lastSearch?.marked === marked ? lastSearch : null;
+    const now = performance.now(), resting = last && !last.found && now - last.at < SEARCH_AGAIN_MS;
+    const fit = last?.found && boardAt(small, inSmall(last.found)) || (resting ? boardAt : fitBoard)(small, inSmall(box), known);
+    if (!fit) {
+        if (!resting) lastSearch = {marked, at: now};
+        return null;
+    }
     const lit = litSquares(small, fit), s = fit.s / k, x = from.x + fit.x / k, y = from.y + fit.y / k;
+    lastSearch = {marked, found: {x, y, w: 8 * s, h: 8 * s}};
     // the box with the count is small writing: that strip is read at full size
     const cw = Math.round(2.4 * s), ch = Math.round(8 * s), cx = Math.round(x) - cw, cy = Math.round(y);
     const left = fit.dropped ? null

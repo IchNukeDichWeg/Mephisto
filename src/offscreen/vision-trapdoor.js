@@ -74,16 +74,19 @@ function roughFit(grey, img, x, y, s, n) {
 
 // The best n x n checkerboard in and just around `box`, or null.
 function search(grey, img, box, n, smallest, largest) {
-    const tries = [];
+    const tries = [];   // the 12 best places, the earlier of two that are as good
     for (let s = smallest; s <= largest; s += Math.max(0.5, s * 0.02)) {
         const by = Math.max(1, s * 0.07), slack = 0.6 * s;
         for (let y = box.y - slack; y <= box.y + box.h - n * s + slack; y += by) {
             for (let x = box.x - slack; x <= box.x + box.w - n * s + slack; x += by) {
-                tries.push([roughFit(grey, img, x, y, s, n), x, y, s]);
+                const fit = roughFit(grey, img, x, y, s, n);
+                if (tries.length === 12 && fit <= tries[11][0]) continue;
+                const at = tries.findIndex(t => t[0] < fit);
+                tries.splice(at < 0 ? tries.length : at, 0, [fit, x, y, s]);
+                tries.length = Math.min(tries.length, 12);
             }
         }
     }
-    tries.sort((a, b) => b[0] - a[0]);
     // several places share the best fit, since a corner patch has room to move: their middle is the board
     let best = 0, at = [];
     const take = (x, y, s) => {
@@ -91,7 +94,7 @@ function search(grey, img, box, n, smallest, largest) {
         if (fit > best + 0.005) { best = fit; at = []; }
         if (fit > best - 0.005) at.push([x, y, s]);
     };
-    for (const [, x, y, s] of tries.slice(0, 12)) take(x, y, s);
+    for (const [, x, y, s] of tries) take(x, y, s);
     if (best < 0.6) return null;
     const [x0, y0, s0] = at[0];
     best = 0;
@@ -108,26 +111,29 @@ function search(grey, img, box, n, smallest, largest) {
     return {x: mean(0), y: mean(1), s: mean(2)};
 }
 
+/** fitBoard's answer when the board lies exactly at `box`, else null. */
+export function boardAt(img, box) {
+    const {x, y} = box, s = box.w / 8;
+    const whole = checker(img, x, y, s, 8);
+    if (whole.fit >= FITS) return {x, y, s, dropped: false, colours: whole.colours};
+    const inner = checker(img, x + s, y + s, s, 6);
+    if (inner.fit < FITS) return null;
+    return {x, y, s, dropped: !ringStands(img, x + s, y + s, s, inner.colours), colours: inner.colours};
+}
+
 /** Where the 8x8 board lies, ring included, and whether the ring has dropped: {x, y, s, dropped, colours}, or null
  *  when there is no checkerboard to measure. `box` is what the board finder or the user marked: the whole board, or
  *  only the squares that are left. `known`: the box is a board measured before, so that place is tried first. */
 export function fitBoard(img, box, known = false) {
-    const asRead = (x, y, s) => {
-        const whole = checker(img, x, y, s, 8);
-        if (whole.fit >= FITS) return {x, y, s, dropped: false, colours: whole.colours};
-        const inner = checker(img, x + s, y + s, s, 6);
-        if (inner.fit < FITS) return null;
-        return {x, y, s, dropped: !ringStands(img, x + s, y + s, s, inner.colours), colours: inner.colours};
-    };
-    const there = known && asRead(box.x, box.y, box.w / 8);
+    const there = known && boardAt(img, box);
     if (there) return there;
     const grey = new Float32Array(img.width * img.height);
     for (let i = 0; i < grey.length; i++) grey[i] = (img.data[4 * i] + img.data[4 * i + 1] + img.data[4 * i + 2]) / 3;
     const small = Math.min(box.w, box.h), large = Math.max(box.w, box.h);
     const whole = search(grey, img, box, 8, small / 11, large / 7.6);
-    if (whole) return asRead(whole.x, whole.y, whole.s);
+    if (whole) return boardAt(img, {x: whole.x, y: whole.y, w: 8 * whole.s});
     const inner = search(grey, img, box, 6, small / 11, large / 5.7);
-    return inner && asRead(inner.x - inner.s, inner.y - inner.s, inner.s);
+    return inner && boardAt(img, {x: inner.x - inner.s, y: inner.y - inner.s, w: 8 * inner.s});
 }
 
 // How far apart two colours are in hue alone. The grain of a metal, wood or paper board changes the brightness only.
