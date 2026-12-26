@@ -1573,7 +1573,7 @@ function relay(extra = {}, src = '') {
     const lists = vm.runInContext('({options: HOST_OPTIONS, commands: HOST_COMMANDS})', c), read = (f) => fs.readFileSync(ROOT + '/src/' + f, 'utf8');
     const pages = panelSource() + ['options/util/engines.js', 'options/pages/review/review-4pc.js'].map(read).join('\n');
     const objects = [...pages.matchAll(/(?:request_remote_configure\(|this\.configured = |options: )(\{[^}]*\})/g)].map(m => m[1]);
-    objects.push(declSrc(panelSource(), 'remote_engine_options').replace(/^.*?return /s, ''), ...[...pages.matchAll(/request_remote_configure\(cap \?[^;]*;/g)].map(m => m[0]));
+    objects.push(declSrc(panelSource(), 'remote_engine_options').replace(/^.*?return /s, ''), declSrc(panelSource(), 'elo_options').replace(/^.*?null \? /s, ''));
     const keys = new Set(objects.flatMap(o => [...o.matchAll(/["']?\b([A-Z][A-Za-z_0-9]*)["']?: /g)].map(m => m[1])));
     const commands = new Set([...pages.matchAll(/(?:native_send|\.request)\('(\w+)'/g), ...read('options/pages/review/review-4pc.js').matchAll(/\bsend\('(\w+)'/g)].map(m => m[1]));
     ok('HOST-LIST: every option the pages send is on the list', keys.size >= 10 && [...keys].every(k => lists.options.includes(k)), [...keys]);
