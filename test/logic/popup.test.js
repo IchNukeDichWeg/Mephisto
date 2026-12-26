@@ -5542,6 +5542,7 @@ print(json.dumps(r))`;
     const arms = (before, after, variant = 'chess') => { c.config.variant = variant; c.opp_alert_armed = null;
         c.last_pos_eval = {fen: before, cpWhite: -900, depth: 18, sideToMove: before.split(' ')[1]}; c.opp_alert_on_new_pos(after); return c.opp_alert_armed?.beforeFen === before; };
     ok('ALERT: the opponent\'s move arms the alert, with the page\'s counters or without', arms(E4, E5) && arms(E4, E5.replace('0 2', '0 1')) && arms(E4, E5, 'fischerandom'));
+    ok('ALERT: ...a Chess960 castle by one king step too', arms('5k1r/8/8/8/8/8/8/4K3 b k - 0 9', '5rk1/8/8/8/8/8/8/4K3 w - - 1 10', 'fischerandom'));
     ok('ALERT: a rematch, the next puzzle and a step back do not', !arms(LOST, START) && !arms(LOST, '8/5k2/8/8/8/8/5K2/4R3 w - - 0 1') && !arms(E4, START));
     ok('ALERT: a Crazyhouse drop, which chess.js does not list, still arms it', arms(E4, 'rnbqkbnr/pppppppp/8/4n3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2', 'crazyhouse'));
     arms(E4, E5); c.last_pos_eval = {...c.last_pos_eval, fen: E5}; c.opp_alert_on_new_pos(E5);
@@ -8061,6 +8062,8 @@ const G1 = (() => {
     c.config.variant = 'fischerandom';
     ok('G1: a castle that leaves the king where it stands is found too (Fischer Random)',
         run(c, `follow_infer_ply('4k3/8/8/8/8/8/8/6KR w K - 0 1', '4k3/8/8/8/8/8/8/5RK1')`) === '4k3/8/8/8/8/8/8/5RK1 b - - 1 1');
+    ok('G1: ...and a king one step from there: its plain step and its castle are told apart',
+        ['PPPPPPPP/6KR', 'PPPPPPPP/5RK1'].every(to => run(c, `follow_infer_ply('rk3r2/pppppppp/8/8/8/8/PPPPPPPP/5K1R w K - 0 1', 'rk3r2/pppppppp/8/8/8/8/${to}')`) === `rk3r2/pppppppp/8/8/8/8/${to} b - - 1 1`));
     c.config.variant = 'chess';
     ok('G1: follow_infer_ply retries with home-square castling rights to explain a castle',
         run(c, `follow_infer_ply('4k3/8/8/8/8/8/8/4K2R w - - 0 1', '4k3/8/8/8/8/8/8/5RK1')`) === '4k3/8/8/8/8/8/8/5RK1 b - - 1 1');

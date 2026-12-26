@@ -948,6 +948,10 @@ print(json.dumps(out))
     const g = run(`(() => { const ch = new Chess('fischerandom', 'rbqnbknr/pppppppp/8/8/8/8/PPPPPPPP/RBQNBKNR w HAha - 0 1');
         for (const s of ['Nf3', 'Nf6', 'O-O', 'O-O']) { try { ch.move(s); } catch (e) { return 'illegal ' + s; } } return ch.fen(); })()`);
     ok('REVIEW-960: O-O after a HAha start is legal for both sides', /^rbqnbrk1\/.*\/RBQNBRK1 w - - /.test(g), g);
+    // a king one step from where it castles to: the step and the castle have the same two squares
+    const twice = (fen) => run(`(() => { const ch = new Chess('fischerandom', '${fen}'); return ch.moves({verbose: true}).filter(m => ch.move(m).san !== m.san || (ch.undo(), false)).map(m => m.san); })()`);
+    ok('REVIEW-960: every listed move is played as itself, a castle by one step too',
+       ['4k3/8/8/8/8/8/8/5K1R w K - 0 1', '4k3/8/8/8/8/8/8/R2K4 w Q - 0 1', '4k3/8/8/8/8/8/8/RK6 w Q - 0 1', '5k1r/8/8/8/8/8/8/4K3 b k - 0 1'].every(f => twice(f).length === 0) && run(`new Chess('fischerandom', '4k3/8/8/8/8/8/8/5K1R w K - 0 1').move({from: 'f1', to: 'g1'})`).san === 'Kg1');
 }
 // ---- audit 3.1.343 GENERALJS-VIS-20: a puzzle import reports raw bytes read of file.size (for % and ETA) ----
 (async () => {
