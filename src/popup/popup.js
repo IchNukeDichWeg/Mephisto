@@ -2688,23 +2688,21 @@ function notate(fen, uci) {
     if (config.move_notation === 'uci' || !fen) return uci;
     return chess_memoized(`not|${config.variant}|${fen}|${uci}`, () => {   // see move_possible_here
         try {
-            const mv = new Chess(config.variant, fen)
-                .move({from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4]});
-            return mv?.san || uci;
+            return new Chess(config.variant, fen).moveUci(uci).san;
         } catch (e) {
             return uci;
         }
     });
 }
 
-// first few moves of a UCI pv, in the configured notation, for the alternative-lines panel
+// The first moves of a UCI pv in the configured notation: the alternative lines, and whole in the copied analysis
 function san_preview(fen, pv, plies = 6) {
     const ucis = pv_moves(pv).slice(0, plies);
     if (config.move_notation === 'uci') return ucis.join(' ');
     return chess_memoized(`san|${config.variant}|${fen}|${ucis.join(' ')}`, () => {   // see move_possible_here
         try {
             const chess = new Chess(config.variant, fen);
-            return ucis.map(u => chess.move({from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4]}).san).join(' ');
+            return ucis.map(u => chess.moveUci(u).san).join(' ');
         } catch (e) {
             return ucis.join(' '); // variant/parse hiccup -> raw UCI is still useful
         }
@@ -2789,6 +2787,12 @@ function apply_explorer(mode) {
     self.MephistoContent?.setPanelBook?.(mode || false);
 }
 
+// A line's number as shown and copied. Maia puts one eval on every line, so there it is the move's probability
+// (`maiaprob`, 1/10000 of ALL legal moves, so the lines can sum to under 100).
+function line_score_text(line) {
+    return line.maiaprob != null ? `${fmt_num(line.maiaprob / 100, 1)}%` : line.mate != null ? `#${line.mate}` : pawns_text(line.score);
+}
+
 // one row per engine line under the board when Multi Lines > 1
 function render_alt_lines() {
     const panel = PANEL_ROOT.getElementById('alt-lines');
@@ -2802,17 +2806,13 @@ function render_alt_lines() {
     for (let i = 0; i < config.multiple_lines; i++) {
         const line = last_eval.lines?.[i];
         if (!line || !line.pv) continue;
-        // Maia puts one eval on every line, so show its move probability instead (`maiaprob`, 1/10000
-        // of ALL legal moves, so the lines can sum to under 100).
-        const evalTxt = (line.maiaprob != null) ? `${fmt_num(line.maiaprob / 100, 1)}%`
-            : ('mate' in line) ? `#${line.mate}` : pawns_text(line.score);
         // the line's arrow colour as a chip before the eval (--line); the digits stay in the text colour,
         // as the arrow colours as text were 2.2:1 (amber on white) to 3.5:1, under WCAG's 4.5:1. Then the
         // move itself, then six dimmed plies of continuation
         const sans = san_preview(last_eval.fen, line.pv, 7).split(' ').filter(Boolean);
         const head = sans[0] || '';
         const cont = sans.slice(1).join(' ');
-        rows.push(`<div class="alt-line"><span class="alt-eval" style="--line:${line_color(i)}">${evalTxt}</span> ` +
+        rows.push(`<div class="alt-line"><span class="alt-eval" style="--line:${line_color(i)}">${line_score_text(line)}</span> ` +
             `<span class="alt-moves">${esc_html(head)}</span>` +
             (cont ? ` <span class="alt-cont">${esc_html(cont)}</span>` : '') + `</div>`);
     }
@@ -5961,29 +5961,10 @@ function analysis_text() {
     for (let i = 0; i < (last_eval.activeLines || 0); i++) {
         const l = last_eval.lines?.[i];
         if (!l || !l.move) continue;
-        const score = (l.maiaprob != null) ? `${fmt_num(l.maiaprob / 100, 1)}%`
-            : ('mate' in l && l.mate != null) ? `#${l.mate}` : pawns_text(l.score);
         // the PV in the panel's Move Notation
-        out.push(`${i + 1}. ${notate(fen, l.move)} (${score})${l.pv ? '  ' + pv_text(fen, l.pv) : ''}`);
+        out.push(`${i + 1}. ${notate(fen, l.move)} (${line_score_text(l)})${l.pv ? '  ' + san_preview(fen, l.pv, Infinity) : ''}`);
     }
     return out.join('\n');
-}
-
-// A pv as SAN (or uci, following Move Notation), replayed once from the position it belongs to.
-function pv_text(fen, pv) {
-    const ucis = pv_moves(pv);
-    if (!ucis.length) return '';
-    if (config.move_notation !== 'san') return ucis.join(' ');
-    try {
-        const chess = new Chess(config.variant, fen);
-        const san = [];
-        for (const uci of ucis) {
-            const m = chess.move(uci);
-            if (!m) break;
-            san.push(m.san);
-        }
-        return san.join(' ');
-    } catch (e) { return ucis.join(' '); }
 }
 
 // One ply's `{[%eval ...] [%depth ...]}`, or '' when the ply was never evaluated (eval_seen decides:

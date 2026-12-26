@@ -6033,7 +6033,7 @@ print(json.dumps(r))`;
             last_eval: {fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
                 lines: [{pv: ['e2e4', 'e7e5'], score: 20}, {pv: [BAD, 'e7e5'], score: 10}]},
         });
-        vm.runInContext(esc + declSrc(src, 'pawns_text') + '\n' + fn('function pv_moves(pv) {') + fn('function san_preview(fen, pv, plies = 6) {')
+        vm.runInContext(esc + declSrc(src, 'pawns_text') + '\n' + fn('function pv_moves(pv) {') + fn('function san_preview(fen, pv, plies = 6) {') + declSrc(src, 'line_score_text') + '\n'
             + fn('function render_alt_lines() {') + 'render_alt_lines();', c);
         ok('POPUP1-1 (3.1.335): alt-lines panel carries no engine markup', !panel.innerHTML.includes('<img'), panel.innerHTML);
         ok('POPUP1-1 (3.1.335): alt-lines panel still shows the move as text', panel.innerHTML.includes('&lt;img'), panel.innerHTML);
@@ -8589,16 +8589,22 @@ const G1 = (() => {
 
     // ---- notation and the board ------------------------------------------------------------------
     {
-        const c = mk({config: {variant: 'chess', move_notation: 'san'}}, [fnSrc('pv_moves'), fnSrc('pv_text'), fnSrc('uci_to_san'),
+        const c = mk({config: {variant: 'chess', move_notation: 'san'}, chess_memoized: (k, f) => f()}, [fnSrc('pv_moves'), fnSrc('san_preview'), fnSrc('uci_to_san'),
             fnSrc('safe_deselect_square'), fnSrc('replay_holds'), 'let kept_game = null;', fnSrc('game_replay'), fnSrc('last_capture_from')]);
         const start = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
-        const pv = [c.pv_text(start, 'e2e4 e7e5 g1f3'), c.pv_text(start, ['e2e4', 'e2e4', 'g1f3']), c.pv_text(start, ''),
-                    c.pv_text('garbage', 'e2e4 e7e5'), c.pv_text(start, ['e2e4', 'e7e5'])];
-        ok('G2: pv_text: SAN replay; a move chess.js rejects, or a fen it cannot load, falls back to the uci line',
+        const pv = [c.san_preview(start, 'e2e4 e7e5 g1f3'), c.san_preview(start, ['e2e4', 'e2e4', 'g1f3']), c.san_preview(start, ''),
+                    c.san_preview('garbage', 'e2e4 e7e5'), c.san_preview(start, ['e2e4', 'e7e5'])];
+        ok('G2: san_preview: SAN replay; a move chess.js rejects, or a fen it cannot load, falls back to the uci line',
             JSON.stringify(pv) === JSON.stringify(['e4 e5 Nf3', 'e2e4 e2e4 g1f3', '', 'e2e4 e7e5', 'e4 e5']), pv);
         c.config.move_notation = 'uci';
-        ok('G2: pv_text: uci notation passes the moves through', c.pv_text(start, 'e2e4 e7e5') === 'e2e4 e7e5');
+        ok('G2: san_preview: uci notation passes the moves through', c.san_preview(start, 'e2e4 e7e5') === 'e2e4 e7e5');
         c.config.move_notation = 'san';
+        ok('G2: san_preview: the whole line on request, six moves otherwise', c.san_preview(start, 'e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4 g8f6', Infinity) === 'e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6'
+            && c.san_preview(start, 'e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4 g8f6') === 'e4 e5 Nf3 Nc6 Bb5 a6');
+        c.config.variant = 'crazyhouse';
+        ok('Crazyhouse: a line with a drop in it is written in SAN too', c.san_preview('rnb1kbnr/ppp1pppp/8/q7/8/2N5/PPPP1PPP/R1BQKBNR w KQkq - 0 4', 'P@d5 c7c6 d5c6') === 'P@d5 c6 dxc6',
+            c.san_preview('rnb1kbnr/ppp1pppp/8/q7/8/2N5/PPPP1PPP/R1BQKBNR w KQkq - 0 4', 'P@d5 c7c6 d5c6'));
+        c.config.variant = 'chess';
         const us = [c.uci_to_san(start, 'e2e4'), c.uci_to_san(start, 'e2e5'), c.uci_to_san(null, 'e2e4'), c.uci_to_san(start, 'xx'),
                     c.uci_to_san(start, undefined), c.uci_to_san('8/P6k/8/8/8/8/8/4K3 w - - 0 1', 'a7a8q')];
         ok('G2: uci_to_san: SAN when legal, the uci (or "") otherwise',
@@ -8633,14 +8639,14 @@ const G1 = (() => {
     }
     {
         const c = mk({config: {engine: 'stockfish-19-nnue', move_notation: 'uci', variant: 'chess'},
-                      last_eval: {}, tablebase_label: () => '', notate: (f, m) => 'N:' + m, PANEL_ROOT: null}, [declSrc(src, 'pawns_text'), fnSrc('engine_label'), fnSrc('pv_moves'), fnSrc('pv_text'), fnSrc('analysis_text')]);
+                      last_eval: {}, tablebase_label: () => '', notate: (f, m) => 'N:' + m, PANEL_ROOT: null}, [declSrc(src, 'pawns_text'), fnSrc('engine_label'), fnSrc('pv_moves'), fnSrc('san_preview'), fnSrc('line_score_text'), fnSrc('analysis_text')]);
         ok('G2: analysis_text: nothing without a position', c.analysis_text() === null);
         c.last_eval.fen = 'F';
         c.last_eval.activeLines = 3;
-        c.last_eval.lines = [{move: 'e2e4', score: 31, depth: 20, pv: 'e2e4 e7e5'}, {move: 'd2d4', mate: -2, score: 0}, null];
+        c.last_eval.lines = [{move: 'e2e4', score: 31, depth: 20, pv: 'e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4'}, {move: 'd2d4', mate: -2, score: 0}, null];
         const at = c.analysis_text();
         ok('G2: analysis_text: FEN, engine, score at depth, then one numbered row per line',
-            at === 'FEN: F\nEngine: stockfish-19-nnue\nScore: +0.31 at depth 20\n1. N:e2e4 (+0.31)  e2e4 e7e5\n2. N:d2d4 (#-2)', at);
+            at === 'FEN: F\nEngine: stockfish-19-nnue\nScore: +0.31 at depth 20\n1. N:e2e4 (+0.31)  e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4\n2. N:d2d4 (#-2)', at);
         c.last_eval.lines = [{move: 'e2e4', mate: 4}];
         c.last_eval.activeLines = 1;
         c.tablebase_label = () => 'TB: win';
@@ -10562,7 +10568,7 @@ const G1 = (() => {
             last_pos_eval: null, last_eval: {fen: 'F'}, turn: 'w', line_color: () => '#fff', san_preview: (f, pv) => pv.join(' '), esc_html: String,
             our_side: () => 'white', is_one_pass: () => false});
         vm.runInContext(`function i18n(k, d, v) { return d.replace(/\\{(\\w+)\\}/g, (m, n) => (v && n in v ? v[n] : m)); }
-            ${['mate_text', 'pawns_text', 'render_alt_lines', 'on_engine_evaluation', 'arrow_eval_side_of', 'arrow_pov_sign', 'arrow_pov', 'arrow_label', 'ua_label']
+            ${['mate_text', 'pawns_text', 'line_score_text', 'render_alt_lines', 'on_engine_evaluation', 'arrow_eval_side_of', 'arrow_pov_sign', 'arrow_pov', 'arrow_label', 'ua_label']
                 .map(n => declSrc(psrc, n)).join('\n')}`, c);
         const row = (score) => { shown.length = 0; c.on_engine_evaluation({lines: [{depth: 20, score}]}); return shown[0] && shown[0](); };
         const alt = (score) => { c.config.multiple_lines = 2; c.last_eval = {fen: 'F', lines: [{pv: ['e2e4'], score}]}; c.render_alt_lines(); c.config.multiple_lines = 1;
@@ -10621,7 +10627,7 @@ const G1 = (() => {
             var i18n = (k, d, v) => d.replace(/\\{(\\w+)\\}/g, (_, n) => v[n]);
             var last_eval = {fen: 'F', activeLines: 3, lines: [{move: 'e2e4', score: 30, depth: 20}, {move: 'd2d4', score: -5}, {move: 'c2c4', score: 0}]};
             function tablebase_label() { return ''; } function notate(f, m) { return m; }
-            ${['pawns_text', 'fmt_num', 'engine_label', 'pv_moves', 'pv_text', 'analysis_text'].map(n => declSrc(psrc, n)).join('\n')}`, c);
+            ${['pawns_text', 'fmt_num', 'engine_label', 'pv_moves', 'san_preview', 'line_score_text', 'analysis_text'].map(n => declSrc(psrc, n)).join('\n')}`, c);
         const at = vm.runInContext('analysis_text()', c);
         ok('SHOT-PANEL-7: the copied analysis signs its scores like the panel: "+0.30", "-0.05", "0.00"',
            at === 'FEN: F\nEngine: e\nScore: +0.30 at depth 20\n1. e2e4 (+0.30)\n2. d2d4 (-0.05)\n3. c2c4 (0.00)', at);
@@ -10675,7 +10681,7 @@ const G1 = (() => {
             var i18n = (k, d, v) => d.replace(/\\{(\\w+)\\}/g, (_, n) => v[n]);
             var last_eval = {fen: 'F', activeLines: 2, lines: [{move: 'e2e4', score: 224, depth: 1, maiaprob: 4123}, {move: 'd2d4', score: 224, depth: 1, maiaprob: 2950}]};
             function tablebase_label() { return ''; } function notate(f, m) { return m; }
-            ${['pawns_text', 'fmt_num', 'one_pass_expected', 'one_pass_pct', 'engine_label', 'pv_moves', 'pv_text', 'analysis_text'].map(n => declSrc(psrc, n)).join('\n')}`, c);
+            ${['pawns_text', 'fmt_num', 'one_pass_expected', 'one_pass_pct', 'engine_label', 'pv_moves', 'san_preview', 'line_score_text', 'analysis_text'].map(n => declSrc(psrc, n)).join('\n')}`, c);
         const at = vm.runInContext('analysis_text()', c);
         ok('POPUP1-VIS-9 review: a one-pass net copies as "Expected score for White: 78%" with move probabilities, no pawns or "depth 1"',
            at === 'FEN: F\nEngine: maia2\nExpected score for White: 78%\n1. e2e4 (41.2%)\n2. d2d4 (29.5%)', at);
@@ -10940,7 +10946,7 @@ const G1 = (() => {
     try {
         const pawnsAt = s.indexOf('const pawns_text = ');   // the signed eval format the lines now share (POPUP1)
         vm.runInContext(esc + s.slice(pawnsAt, s.indexOf('\n', pawnsAt) + 1)
-            + ['pv_moves', 'san_preview', 'render_alt_lines', 'render_alt_lines_4pc'].map(n => declSrc(s, n)).join('\n'), c);
+            + ['pv_moves', 'san_preview', 'line_score_text', 'render_alt_lines', 'render_alt_lines_4pc'].map(n => declSrc(s, n)).join('\n'), c);
         c.render_alt_lines(); r.std = panel.innerHTML;
         c.render_alt_lines_4pc([{move: 'e2e4', score: 30}, {move: 'd2d4', score: 10}], 1); r.fourpc = panel.innerHTML;
     } catch (e) { r.threw = e.message; }
@@ -11647,7 +11653,7 @@ const G1 = (() => {
     const {ok, make, run} = G1;
     const psrc = panelSource();
     const line = (n) => { const at = psrc.indexOf(`const ${n} = `); return psrc.slice(at, psrc.indexOf('\n', at)).replace(/^const /, 'var '); };
-    const c = make(['engine_label', 'pv_moves', 'pv_text', 'analysis_text'],
+    const c = make(['engine_label', 'pv_moves', 'san_preview', 'line_score_text', 'analysis_text'],
         `${['pawns_text', 'fmt_num', 'fmt_num', 'one_pass_expected', 'one_pass_pct'].map(line).join('\n')}   // popup.js's own one-liners (POPUP1)
          var i18n = (k, d, v) => d.replace(/\\{(\\w+)\\}/g, (_, n) => v[n]);
          var config = {engine: 'maia2', move_notation: 'uci', variant: 'chess'};
@@ -11678,7 +11684,7 @@ const G1 = (() => {
     const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
     const psrc = panelSource();
     const line = (n) => { const at = psrc.indexOf(`const ${n} = `); return psrc.slice(at, psrc.indexOf('\n', at)).replace(/^const /, 'var '); };
-    const c = make(['engine_label', 'pv_moves', 'pv_text', 'tablebase_label', 'analysis_text'],
+    const c = make(['engine_label', 'pv_moves', 'san_preview', 'line_score_text', 'tablebase_label', 'analysis_text'],
         fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8') + ['pawns_text', 'fmt_num', 'one_pass_expected', 'one_pass_pct'].map(line).join('\n') + `
         MephistoI18n.setFallback(EN); MephistoI18n.setStrings('de', DE);
         var i18n = (k, d, v) => MephistoI18n.t(k, d, v);
