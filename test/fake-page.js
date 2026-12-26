@@ -222,4 +222,4 @@ function fakeIndexedDB() {
     return {open, data: (name, store) => dbs[name]?.[store]?.rows || new Map()};
 }
 
-module.exports = {fakeIndexedDB, sink, El, fakePage, fakeWindow, listenerMap, wronglyStored, moduleBody};
+module.exports = {fakeIndexedDB, sink, El, fakePage, fakeWindow, listenerMap, change, wronglyStored, moduleBody};

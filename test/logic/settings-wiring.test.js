@@ -5,7 +5,7 @@
 // (they slice the pieces out and run them alone).
 // Run alone with: node test/logic/settings-wiring.test.js
 const {fs, vm, ROOT, ok, eq, fakeChrome, generalSource} = require('./harness');
-const {sink, fakePage, fakeWindow, listenerMap, wronglyStored, moduleBody} = require('../fake-page');
+const {sink, fakePage, fakeWindow, listenerMap, change, wronglyStored, moduleBody} = require('../fake-page');
 const read = (f) => fs.readFileSync(ROOT + '/' + f, 'utf8');
 const html = read('src/options/pages/settings/general/general.html');
 const strip = (src) => src.replace(/^import \{[^}]+\} from "[^"]+";$/gm, '').replace(/^export /gm, '');
@@ -21,7 +21,7 @@ function boot(stored = {}) {
         Promise, Math, JSON, String, Number, Object, Array, Set, Map, Error, Symbol, Date, RegExp, isFinite, parseInt, parseFloat, URL, Intl,
         Blob: function () {}, Event: class { constructor(type) { this.type = type; } },
         setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {}, requestAnimationFrame: () => 0,
-        document: P.doc, window: win, navigator: {storage: {estimate: async () => ({usage: 2.5e6, quota: 1e9})}, hardwareConcurrency: 8, language: 'en', languages: ['en'], clipboard: sink, platform: 'MacIntel', userAgent: 'Chrome'},
+        document: P.doc, window: win, navigator: {storage: {estimate: async () => ({usage: 2.5e6, quota: 1e9})}, hardwareConcurrency: 8, deviceMemory: 1, language: 'en', languages: ['en'], clipboard: sink, platform: 'MacIntel', userAgent: 'Chrome'},
         location: {protocol: 'chrome-extension:', hash: '', href: 'chrome-extension://x/src/options/options.html'}, localStorage: {getItem: () => null, setItem() {}, removeItem() {}}, chrome, fetch: async () => ({ok: false, json: async () => ({})}),
         M: {FormSelect: {init: () => []}, ScrollSpy: {init: () => []}},
         Option: function (text, value = text, defSel = false, sel = false) { return Object.assign(P.doc.createElement('option'), {textContent: text, value, selected: sel}); },
@@ -34,7 +34,7 @@ function boot(stored = {}) {
     for (const f of ['src/scripts/config-store.js', 'src/i18n/i18n.js', 'src/scripts/bot-games.js'])
         vm.runInContext(read(f), c, {filename: f});
     const {body} = moduleBody(generalSource());
-    vm.runInContext(`(() => { 'use strict';\nconst refreshLimitWarnings = () => {};\n${strip(read('src/options/util/FormElement.js'))}\n${strip(read('src/options/util/SettingsPage.js'))}\n${body}\n})();`,
+    vm.runInContext(`(() => { 'use strict';\n${strip(read('src/options/util/limits.js'))}\n${strip(read('src/options/util/FormElement.js'))}\n${strip(read('src/options/util/SettingsPage.js'))}\n${body}\n})();`,
         c, {filename: 'general.js'});
     return {P, win, c, chrome, warned, store};
 }
@@ -54,6 +54,50 @@ function boot(stored = {}) {
     const S = boot(); await S.c.__page.onInit(); await new Promise(r => setImmediate(r));
     const settings = Object.fromEntries(S.c.__page.formElements.map(f => [f.name, f.elem]));
     eq('SETTINGS-WIRE: every setting a person changes is stored, once and as it reads', wronglyStored(settings, S.c.MephistoConfig), []);
+    // What else on the page each setting moves when it is changed: +row shown, -row hidden, or an element's new value or text
+    const moves = async (stored, only) => {
+        const {P, c} = boot(stored), moved = {}, elems = {};
+        await c.__page.onInit(); await new Promise(r => setImmediate(r));
+        for (const {name, elem} of c.__page.formElements) elems[name] = elem;
+        const own = new Set(Object.values(elems));
+        const look = () => new Map(P.all.filter(e => !own.has(e) && e.id !== 'settings_changed').map(e => {
+            const id = e.id || ['set-val', 'set-unit'].filter(k => e.classes.has(k)).map(k => e.closest('.set-ctl').querySelector('input').id + ' ' + k)[0];
+            return [id, {off: e.classes.has('hidden') || e.style.display === 'none', says: ['select', 'input'].includes(e.tag) ? e.value : e.innerText || e.textContent}];
+        }).filter(([id]) => id));
+        for (const name of only || Object.keys(elems)) {
+            const el = elems[name], {value, checked} = el, was = look();
+            change(el);
+            const now = [...look()].flatMap(([id, {off, says}]) => (off !== was.get(id).off ? [(off ? '-' : '+') + id] : says !== was.get(id).says ? [`${id}: ${says}`] : []));
+            if (now.length) moved[name] = now.join(', ');
+            Object.assign(el, {value, checked}); el.fire('input'); el.fire('change');
+        }
+        return moved;
+    };
+    eq('SETTINGS-WIRE: a changed setting shows its rows and moves its combined select and readout', await moves({}), {
+        arrow_labels: 'arrow_label_view: both, +arrow_eval_side_row', user_arrow_evals: '+arrow_eval_side_row, +user_arrow_replies_row',
+        user_arrow_replies: 'user_arrow_replies_input set-unit: ', arrow_rank: 'arrow_label_view: none', forced_lines: 'forced_lines_input set-unit: ',
+        pv_walk: 'pv_walk_view: 5, pv_walk_checkbox set-unit: ', live_classify: 'class_where_view: panel, +live_classify_which_row',
+        material_balance: 'panel_detail_view: standard', square_heatmap: 'panel_detail_view: custom', class_on_board: 'class_where_view: board, +live_classify_which_row',
+        search_mode: '-compute_time_step, +compute_depth_step', analysis_limit: 'analysis_limit_range set-val: 60s', multiple_lines: 'multiple_lines_range set-val: 2',
+        threads: 'threads_range set-val: 5',
+        memory: 'set_limits_warn: This machine reports 1 GB of memory - a 544 MB hash will push it into swapping., memory_range set-val: 544',
+        computer_evaluation: 'panel_detail_view: custom', threat_analysis: 'threat_view: arrow',
+        safety_net: 'safety_net_view: quiet, +threat_human_elo_row, +safety_net_drop_row', bot_tricks: '+bot_trick_game_row, +bot_trick_delay_row, +bot_trick_pgn_row',
+        threat_human: '+threat_human_elo_row', simon_says_mode: 'moves_view: hand_brain', autoplay: 'moves_view: autoplay, +premove_row',
+        grind_mode: '+grind_delay_row, +grind_max_games_row, +grind_max_day_row, +grind_idle_min_row', second_opinion: '+threat_human_elo_row',
+        player_book: '+player_book_user_row, +player_book_wins_row', auto_resign: 'auto_resign_view: 900, auto_resign_checkbox set-unit: cp',
+        time_trouble: 'time_trouble_view: 30, time_trouble_checkbox set-unit: s', move_reason: 'panel_detail_view: custom',
+        explorer: 'opening_book_view: show, +explorer_db_row', book_play: 'opening_book_view: play, +explorer_db_row', help_mode: 'moves_view: help',
+        humanize_target_acc: 'humanize_model_view: target, +humanize_target_row', humanize_match: 'humanize_model_view: custom, +humanize_custom_block',
+        clock_mode: 'clock_pacing_view: budget', mirror_mode: 'clock_pacing_view: mirror, +mirror_ratio_row', manual_mode: 'moves_view: manual',
+        puzzle_mode: '+puzzle_auto_next_row', puzzle_capture: 'puzzle_source_view: page'});
+    eq('SETTINGS-WIRE: ...and so do those that count only beside another setting, and the limits a small machine has', await moves({safety_net: 'true', threat_analysis: 'true', puzzle_capture: 'true',
+        pv_walk: 'true', auto_resign: 'true', time_trouble: 'true', analysis_limit: '"20"', threads: '"8"'},
+        ['safety_net_mode', 'threat_human', 'puzzle_capture_cdp', 'pv_walk_limit', 'auto_resign_cp', 'time_trouble_at', 'analysis_limit_mode', 'threads', 'memory']), {
+        safety_net_mode: 'safety_net_view: live', threat_human: 'threat_view: human', puzzle_capture_cdp: 'puzzle_source_view: cdp', pv_walk_limit: 'pv_walk_view: 6',
+        auto_resign_cp: 'auto_resign_view: 1000', time_trouble_at: 'time_trouble_view: 35', analysis_limit_mode: 'analysis_limit_range set-val: Depth 20',
+        threads: 'threads_range set-val: 9, set_limits_warn: This machine has 8 cores - 9 threads will fight each other and search slower, not faster.',
+        memory: 'set_limits_warn: This machine reports 1 GB of memory - a 544 MB hash will push it into swapping., memory_range set-val: 544'});
     // The controls that store nothing under their own name: their listeners are counted, so a dropped binding or a doubled one
     // shows. The tablebase download's two selects have none: the Download button reads them.
     const map = listenerMap(B.P), registered = new Set(Object.values(settings).map(e => e.id)), READ_ONLY = ['tb_download_men', 'tb_download_kind'];
