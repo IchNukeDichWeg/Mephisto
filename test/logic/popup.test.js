@@ -6473,7 +6473,7 @@ print(json.dumps(r))`;
     const a = psrc.indexOf('const SECOND_OPINION_LOW'), b = psrc.indexOf('const HUMAN_ERROR_MIN_DEPTH');
     const c = vm.createContext({});
     vm.runInContext(`var config = {second_opinion: true, variant: 'chess'}, last_eval = {fen: 'F', lines: []};
-        function safety_human_choices() { return Promise.resolve([{uci: 'g1f3', prob: 0.45}, {uci: 'e2e4', prob: 0.30}]); }
+        function safety_human_choices() { return Promise.resolve([{uci: 'g1f3', prob: 0.45}, {uci: 'e2e4', prob: 0.30}, {uci: 'd2d4', prob: 0.20}]); }
         function update_best_move() {} function draw_moves() {} function notate(f, u) { return u; } function threat_human_elo() { return 1500; }
         ${declsOf(psrc, ['SECOND_OPINION_LOW', 'request_second_opinion', 'second_opinion_rating_changed', 'second_opinion_disagrees', 'second_opinion_label'])}`, c);
     return (async () => {
@@ -8558,6 +8558,11 @@ const G1 = (() => {
         ok('G2: second_opinion_disagrees: only when the engine move is under a tenth (or absent) for the net',
             JSON.stringify(sd) === JSON.stringify([false, false, false, true, true]), sd);
         c.last_eval.lines = []; c.last_eval.bestmove = 'd2d4';
+        const flat = [0.16, 0.15, 0.15, 0.14, 0.14].map((prob, i) => ({uci: 'abcde'[i] + '2' + 'abcde'[i] + '4', prob}));
+        c.last_eval.lines = [{move: 'g1f3'}];
+        ok('a move outside the five listed is only "almost never" played when the list proves it',
+            !c.second_opinion_disagrees({uci: 'a2a4', list: flat}) && c.second_opinion_disagrees({uci: 'a2a4', list: [...flat.slice(0, 4), {uci: 'e2e4', prob: 0.09}]}));
+        c.last_eval.lines = [];
         ok('G2: second_opinion_disagrees: falls back to bestmove with no line on screen',
             c.second_opinion_disagrees({uci: 'd2d4', list: []}) === false);
     }
@@ -14201,7 +14206,7 @@ const G1 = (() => {
             var puzzle_label = none, move_confidence_label = none, human_reply_label = none, human_error_label = none, player_book_label = none,
                 safety_net_label = none, session_stats_label = none, opp_prep_label = () => prep;
             var threat_human_elo = () => 1500, forget_human_choices = () => {}, notate = (f, m) => m, i18n = (k, d, v) => String(d).replace(/\\{(\\w+)\\}/g, (m, x) => (v && x in v ? v[x] : m));
-            var safety_human_choices = async () => { asked++; return LIST; }, draw_moves = () => {}, apply_engine_strength_key = () => {};
+            var reply = null, safety_human_choices = async () => { asked++; return reply ? reply(asked) : LIST; }, draw_moves = () => {}, apply_engine_strength_key = () => {};
             var update_line_height = () => {}, abandon_search = () => {}, ensure_classifier = () => {}, mark_config_resync = () => {};`, {line});
         c.MephistoParts = {};
         run(c, fs.readFileSync(ROOT + '/src/popup/second-opinion.js', 'utf8'));
@@ -14225,6 +14230,11 @@ const G1 = (() => {
         run(c, `config.second_opinion = false; apply_live_config_key('second_opinion', false)`);
         await new Promise(r => setTimeout(r, 0));
         ok('BUG-04 (3.1.347): ...and switched off it asks nothing', c.asked === 1, c.asked);
+        // no answer: a load that failed is asked again on every later frame (the client holds it back), an empty list once
+        const asks = async (reply, frames) => { c.reply = reply; run(c, `config.second_opinion = true; last_eval = {fen: 'F', bestmove: 'e2e4', lines: [{move: 'e2e4'}]}; asked = 0;`);
+            for (let i = 0; i < frames; i++) { run(c, `request_second_opinion('F', 'e2e4')`); await new Promise(r => setTimeout(r, 0)); } return [c.asked, /d2d4/.test(line.innerHTML)].join(); };
+        const failed = await asks((n) => { if (n < 3) throw new Error('no net'); return [{uci: 'd2d4', prob: 0.4}]; }, 5), empty = await asks(() => [], 5);
+        ok('Second Opinion: a net that failed to load is asked again and shown; an empty answer is asked for once more', failed === '3,true' && empty.startsWith('2,'), [failed, empty]);
     } catch (e) { ok('BUG-04 (3.1.347): harness ran', false, String(e.stack || e)); }
 })();
 

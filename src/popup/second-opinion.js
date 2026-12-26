@@ -13,17 +13,19 @@ function request_second_opinion(fen, best) {
     if (popup.config.variant && popup.config.variant !== 'chess') return;   // the nets know one game
     if (!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(best || '')) return;
     // latched on last_eval: a rebuild re-pushes the same fen and drops the answer, which must ask again
-    if (popup.last_eval.secondOpinionAt === fen) return;
-    popup.last_eval.secondOpinionAt = fen;
+    const at = popup.last_eval;
+    if (at.secondOpinionAt === fen) return;
+    at.secondOpinionAt = fen;
     const elo = threat_human_elo();   // an answer asked at the old rating must not land under the new one
     safety_human_choices(fen).then((list) => {
-        if (!list || !list.length || popup.last_eval.fen !== fen || threat_human_elo() !== elo) return;
+        if (!list?.length && !at.secondOpinionEmpty) { at.secondOpinionEmpty = true; at.secondOpinionAt = ''; }   // asked once more
+        if (!list?.length || popup.last_eval.fen !== fen || threat_human_elo() !== elo) return;
         // the whole answer is kept: the engine's move changes as the search deepens, so
         // second_opinion_disagrees() judges against the move on screen
         popup.last_eval.secondOpinion = {uci: list[0].uci, prob: list[0].prob, list};
         update_best_move(null);
         draw_moves();
-    }).catch(() => {});
+    }).catch(() => { at.secondOpinionAt = ''; });   // a net that did not load: the client itself waits before the next try
 }
 // Shares the Human Reply rating: a change asks again. The choices cache is cleared here because it is read
 // before ensure_threat_human retunes (and clears) it.
@@ -39,8 +41,11 @@ function second_opinion_rating_changed() {
 function second_opinion_disagrees(o) {
     const best = popup.last_eval.lines?.[0]?.move || popup.last_eval.bestmove;
     if (!o || !best || o.uci === best) return false;
-    const forEngine = (o.list || []).find(m => m.uci === best);
-    return (forEngine ? forEngine.prob : 0) < SECOND_OPINION_LOW;
+    // Only the first five moves come back. One that is not there has at most the last one's share, and at most
+    // what the five leave: in a flat position that can still be over the line.
+    const list = o.list || [], share = list.find(m => m.uci === best)?.prob
+        ?? Math.min(list.at(-1)?.prob ?? 0, 1 - list.reduce((s, m) => s + m.prob, 0));
+    return share < SECOND_OPINION_LOW;
 }
 
 // No article before {elo}: the dial runs 600-2600, and 800 and 1800 read 'An', not 'A'.
