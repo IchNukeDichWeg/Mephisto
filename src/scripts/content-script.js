@@ -198,7 +198,7 @@ function answerPositionPoll() {
 function playAutomove(response) {
     // Manual Mode moves (your keypress) are allowed with Autoplay off. Ungated trace for 4PC.
     const alog = response.fourpc ? bgLogAlways : bgLog;
-    alog('automove received', {move: response.move, pv: response.pv, premoves: response.premoves,
+    alog('automove received', {move: response.move, premoves: response.premoves,
         autoplay: config.autoplay, background_play: config.background_play, moving,
         visible: document.visibilityState, focused: document.hasFocus()});
     // the content script's own config copy can disagree with the panel's: trace only
@@ -220,7 +220,7 @@ function playAutomove(response) {
     // debugger click that timed out, measured on chess.com puzzles). The board then shows the pawn on the
     // last rank, so the check below dropped every retry and the puzzle stalled for good. Only the piece
     // is chosen now.
-    if (!response.fourpc && !response.pv && !response.premoves && openPickerFor(response.move, response.forPush)) {
+    if (!response.fourpc && !response.premoves && openPickerFor(response.move, response.forPush)) {
         alog('PROMOTION: the picker is still open, choosing the piece only', {move: response.move});
         lastAimed = `${response.move}->PICKER ONLY (left open by an earlier attempt)`;
         const gen = beginMoving(0, false);
@@ -269,14 +269,6 @@ function playAutomove(response) {
         } else if (response.fourpc) {
             // first, on an explicit flag: 4PC must never be reached by shape inference
             simulateMove4PC(response.move, response.think ?? null, gen).catch(failed).finally(() => endMoving(gen));
-        } else if (response.pv?.length === 1 && response.verify) {
-            // Puzzle Mode's one move on our turn: verified like any move (retries, then a resume re-push,
-            // which also lifts the panel's "already moved from this position"). Unverified, one lost click
-            // left the puzzle sitting for good whenever the move came from the engine.
-            simulateMoveVerified(response.pv[0], response.deselect, true, null, 2, null, gen)
-                .catch(failed).finally(() => endMoving(gen));
-        } else if (response.pv) {
-            simulatePvMoves(response.pv, gen).catch(failed).finally(() => endMoving(gen));
         } else if (response.premoves) {
             simulatePremoveSequence(response.premoves, gen).catch(failed).finally(() => endMoving(gen));
         } else if (response.move) {
@@ -6253,7 +6245,7 @@ function simulateMove(move, deselect, think = null, sessionGen = undefined, dire
         // simulateMoveVerified passes null on the first attempt, which decides its lead click HERE,
         // after the think, waiting (bounded) for a superseded premove's from-click to land first.
         // Retries are rare, so the lead click sits outside the move_time budget. A premove sequence
-        // or a pv passes `false`: never a lead click.
+        // passes `false`: never a lead click.
         if (deselect == null) {
             if (fromClickInFlight) await Promise.race([fromClickInFlight, promiseTimeout(1500)]);
             if (superseded()) return false;
@@ -6519,64 +6511,6 @@ async function simulatePremoveSequence(moves, sessionGen = undefined) {
         }
         await simulateMove(move, false, null, sessionGen);
     }
-}
-
-function simulatePvMoves(pv, sessionGen = undefined) {
-    // clickableBoardBounds, not getBoard: ChessBase paints on a canvas and has no board element, so
-    // every Puzzle Mode move there was dropped silently
-    if (!clickableBoardBounds()) {
-        bgLog('DROPPED: no board to click on', {site});
-        noBoardRepush();
-        return Promise.resolve();
-    }
-
-    function deriveLastMove() {
-        function deriveCoords(square) {
-            if (!square) return 'no';
-            // measured per read: the first click raises the debugger infobar and reflows the board,
-            // so a hoisted rectangle misnamed every later highlight and the line was abandoned
-            const boardBounds = getBoard().getBoundingClientRect();
-            const squareBounds = square.getBoundingClientRect();
-            const xIdx = Math.floor(((squareBounds.x + 1) - boardBounds.x) / squareBounds.width);
-            const yIdx = Math.floor(((squareBounds.y + 1) - boardBounds.y) / squareBounds.height);
-            return getOrientation() === 'white'
-                ? String.fromCharCode('a'.charCodeAt(0) + xIdx) + (8 - yIdx)
-                : String.fromCharCode('h'.charCodeAt(0) - xIdx) + (yIdx + 1);
-        }
-
-        const [fromSquare, toSquare] = getLastMoveHighlights();
-        return deriveCoords(fromSquare) + deriveCoords(toSquare);
-    }
-
-    async function confirmResponse(move, lastMove) {
-        let runtime = 0;
-        while (runtime < 10000) {
-            // fixed 50 ms cadence: the panel's 1 s fallback poll would make puzzle replies crawl
-            runtime += await promiseTimeout(50);
-            try {
-                const observedLastMove = deriveLastMove();
-                if (observedLastMove !== lastMove) return observedLastMove === move;
-            } catch (error) { /* retry on failure */ }
-        }
-        return false;
-    }
-
-    async function performSimulatedPvMoveSequence() {
-        for (let i = 0; i < pv.length; i++) {
-            // a newer move session owns the board: the rest of this line belongs to a moved-on position
-            if (sessionGen !== undefined && sessionGen !== moveGen) {
-                bgLog('puzzle line superseded: remaining plies abandoned', {left: pv.length - i});
-                return;
-            }
-            if (i % 2 === 0) { // even index -> my move
-                await simulateMove(pv[i], false, null, sessionGen);
-            } else if (!await confirmResponse(pv[i], pv[i - 1])) { // odd index -> their move
-                return;
-            }
-        }
-    }
-
-    return performSimulatedPvMoveSequence();
 }
 
 // A move time under this gets NO cursor path. A path is 3-40 awaited worker round trips per click,

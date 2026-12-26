@@ -87,8 +87,7 @@ function sync_fourpc_engine_to_page(onFourPCPage) {
     console.log(`Engine -> ${back} - restored on leaving 4-player chess`);
 }
 
-// Not request_automove, which is two-player throughout (and in Puzzle Mode ships `pv: [move]`, which
-// the content script routed to the 8x8 simulator). `fourpc: true`, checked first, routes it.
+// Not request_automove, which is two-player throughout. `fourpc: true`, checked first, routes it.
 function request_automove_4pc(move) {
     send_to_active_tab({automove: true, fourpc: true, move, timing: fresh_timing(),
                         deselect: null, verify: false, manual: false});

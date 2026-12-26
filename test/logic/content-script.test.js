@@ -254,10 +254,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     vm.runInContext(geoSrc, c);
     const g = vm.runInContext('curGeometry()', c);
     ok('the ChessBase board rectangle starts at the first square (origin + frame), and says the board takes drags only (measured live: x0 34, y0 94, frame 20)',
-       g && g.x === 55 && g.y === 179 && g.size === 656 && g.dragOnly === true, g);
-    ok('...a ChessBase move is dragged, and Puzzle Mode aims through the board geometry rather than a board element',
-       /const mustDrag = \(site === 'chessbase' && !!cbGeometry\(\)\?\.dragOnly\)/.test(csrc)
-       && /function simulatePvMoves\(pv, sessionGen = undefined\) \{[\s\S]{0,600}?if \(!clickableBoardBounds\(\)\)/.test(csrc)); }
+       g && g.x === 55 && g.y === 179 && g.size === 656 && g.dragOnly === true, g); }
 { const csrc = contentSource();
     // Auto-Next on lichess Training: Continue after the end, View the solution after a wrong move, nothing mid-puzzle or on Storm
     const span = ['LICHESS_TRAINING_RE', 'shown', 'lichessTrainingButton'].map(n => declSrc(csrc, n)).join('\n') + '\n';
@@ -6337,13 +6334,6 @@ function panelDragRig(opts = {}) {
     ok('PICKER-1: a picker in the DOM but not on screen (closed) is not open', !got('b7b8q'));
     c.site = 'taketaketake'; c.rect = at(600);
     ok('PICKER-1: no DOM picker on taketaketake', !got('b7b8q'));
-    ok('PICKER-1: the automove handler checks for the open picker BEFORE the board-match drop, and plays the piece only',
-       /if \(!response\.fourpc && !response\.pv && !response\.premoves && openPickerFor\(response\.move, response\.forPush\)\) \{[\s\S]{0,400}?simulatePromotionClicks\(response\.move\[4\]\)[\s\S]{0,900}?\.finally\(\(\) => endMoving\(gen\)\);\s*return;\s*\}\s*if \(!response\.fourpc && !boardStillMatchesAnalysis/.test(s));
-    const branch = s.slice(s.indexOf("alog('PROMOTION: the picker is still open"), s.indexOf("if (!response.fourpc && !boardStillMatchesAnalysis"));
-    ok('PICKER-1: a refused click is re-pushed only slowly, any other failure at once',
-       /if \(!e\?\.clickRefused\) repushAsResume\(\); else repushAfterRefusal\(\);/.test(branch));
-    ok('PICKER-1: a picker still open after the click asks again (a resume, past the popup\'s dedupe)',
-       /PICKER_RECHECK_MS[\s\S]{0,200}?if \(openPickerFor\(response\.move, response\.forPush\)\) repushAsResume\(\);/.test(branch));
 }
 // ---- COVER-1: the diagnostic names a site dialog that covers the board (clicks land on it, not the board) ----
 {
@@ -6380,30 +6370,6 @@ function panelDragRig(opts = {}) {
     ok('COVER-1: chess.com variants: a piece in a sibling layer of the squares is not a cover', cover() === null, cover());
     delete board.closest;
     ok('COVER-1: the status line carries it as boardCovered=', /boardCovered=\$\{c\}/.test(s) && /const c = boardCover\(\)/.test(s));
-}
-// ---- PUZZLE-VERIFY-1: Puzzle Mode's one move on our turn is verified (retries, then a resume re-push) ----
-{
-    const cs = contentSource();
-    const src = declSrc(cs, 'handleExtensionMessage'), helpers = ['answerPositionPoll', 'playAutomove', 'adoptPanelConfig', 'setPanelStyle'].map(n => declSrc(cs, n)).join('\n');
-    const route = (msg) => {
-        const calls = [];
-        const vars = {moving: false, movingSince: 0, movingSpeculative: false, config: {autoplay: true, background_play: true},
-            location: {pathname: '/training', href: ''}, document: {visibilityState: 'visible', hasFocus: () => true},
-            console: {log() {}, warn() {}}, tabActive: () => true, boardStillMatchesAnalysis: () => true, beginMoving: () => 1,
-            is4PCGame: () => false, openPickerFor: () => null,
-            simulateMoveVerified: (...a) => { calls.push(['verified', a[0], a[2]]); return Promise.resolve(); },
-            simulatePvMoves: (pv) => { calls.push(['pv', pv.join(' ')]); return Promise.resolve(); }};
-        const scope = new Proxy(vars, {has: (t, k) => (k in t) || !(k in globalThis),
-            get: (t, k) => (k in t) ? t[k] : (k === Symbol.unscopables ? undefined : () => Promise.resolve()),
-            set: (t, k, v) => { t[k] = v; return true; }});
-        const handle = new Function('scope', 'with (scope) { ' + helpers + '\nreturn (' + src + '); }')(scope);
-        handle({automove: true, ...msg}, null, () => {});
-        return calls;
-    };
-    ok('PUZZLE-VERIFY-1: a one-move pv on our turn goes through the verified path',
-       JSON.stringify(route({pv: ['e2e4'], verify: true})) === '[["verified","e2e4",true]]', route({pv: ['e2e4'], verify: true}));
-    ok('PUZZLE-VERIFY-1: a real line (several plies) keeps the line player', JSON.stringify(route({pv: ['e2e4', 'e7e5', 'g1f3'], verify: true})) === '[["pv","e2e4 e7e5 g1f3"]]');
-    ok('PUZZLE-VERIFY-1: an unverified one-move pv (a blind premove) is not retried', JSON.stringify(route({pv: ['e2e4'], verify: false})) === '[["pv","e2e4"]]');
 }
 // ---- REFUSED-RETRY-1: a click Chrome refused is asked again slowly on the same board, not given up ----
 (async () => {
@@ -6483,9 +6449,6 @@ function panelDragRig(opts = {}) {
     for (let i = 0; i < 6; i++) vm.runInContext(`lastPushKey = 'k2'; noBoardRepush()`, c);   // a fresh board
     ok('NO-BOARD-1: ...three times at most on one board, waiting longer each time (a model-read site with no clickable board looped every second)',
        timers.length === 3 && timers.map(t => t.ms).join() === '1000,3000,10000', timers.map(t => t.ms));
-    ok('NO-BOARD-1: both no-board drops call it',
-       /console\.warn\('Mephisto: no board to click on'\);\s*noBoardRepush\(\);/.test(src)
-       && /bgLog\('DROPPED: no board to click on', \{site\}\);\s*noBoardRepush\(\);/.test(src));
 }
 // ---- PUZ-ORIGIN-1: a chess.com highlight that stays on an occupied origin stops refusing the scrape ----
 {

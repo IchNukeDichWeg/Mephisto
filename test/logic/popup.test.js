@@ -2441,7 +2441,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
         const safe_deselect_square = () => null; const fresh_timing = () => ({think_time: 0}); const move_situation = () => ''; const session_note_move = () => {};
         const send_to_active_tab = (m) => sent.push(m);` + (w < 0 ? '' : psrc.slice(w, wj)) + request_automove_src, c);
     vm.runInContext(`request_automove('e7e5')`, c); c.timers.shift()();
-    ok('the board unchanged: the answer goes after its pause', c.sent.length === 1 && c.sent[0].pv[0] === 'e7e5', c.sent);
+    ok('the board unchanged: the answer goes after its pause', c.sent.length === 1 && c.sent[0].move === 'e7e5', c.sent);
     vm.runInContext(`last_eval.fen = 'C b'; request_automove('d7d5'); last_eval.fen = 'D b'`, c); c.timers.shift()();
     ok('the board moved on during the pause: nothing is sent', c.sent.length === 1, c.sent);
 }
@@ -8760,8 +8760,8 @@ const G1 = (() => {
         sent.length = 0;
         c.config.puzzle_mode = true;
         c.request_automove_('e7e5', 900, true);
-        ok('G2: request_automove: Puzzle Mode ships the move as a one-move pv without think',
-            JSON.stringify(sent) === JSON.stringify([{automove: true, pv: ['e7e5'], deselect: 'a3', verify: true, timing: {think_time: 400}, manual: true, forPush: 'K'}]), sent);
+        ok('G2: request_automove: Puzzle Mode ships the move without a think of its own',
+            JSON.stringify(sent) === JSON.stringify([{automove: true, move: 'e7e5', deselect: 'a3', verify: true, think: null, timing: {think_time: 400}, manual: true, forPush: 'K'}]), sent);
         sent.length = 0;
         c.setup_fen = 'X';
         c.request_automove_('e7e5', 900, true);
@@ -12387,7 +12387,7 @@ const G1 = (() => {
     const fired = c.timers.length === 1;
     if (fired) c.timers.shift()();
     ok('POPUP4-RARE-2: ...back on that position, the answer is sent (was: stalled waiting for a reply to a move never sent)',
-       fired && c.sent.length === 1 && c.sent[0].pv[0] === 'e7e5', {timers: fired, sent: c.sent});
+       fired && c.sent.length === 1 && c.sent[0].move === 'e7e5', {timers: fired, sent: c.sent});
     // a move really sent from A still blocks a second one there
     vm.runInContext(`request_automove('e7e5')`, c);
     ok('POPUP4-RARE-2: ...and once really sent, a second move from the same position is still refused', c.timers.length === 0 && c.sent.length === 1, c.sent);

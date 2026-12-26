@@ -8014,12 +8014,10 @@ function request_automove(move, think = null, manual = false, opts = {}) {
         session_counted_fen = last_eval.fen;
         session_note_move(Number.isFinite(delay) ? searched + delay : (searched || delay));
     }
-    const message = (config.puzzle_mode)
-        // Puzzle Mode: one searched move, as a one-element `pv` (the content script's puzzle shape).
-        // `forPush` is the scrape it was computed from; the content script refuses a changed board.
-        ? {automove: true, pv: [move], deselect, verify, timing, manual, forPush: analysed_push_key}
-        : {automove: true, move, deselect, verify, think, timing, manual, forPush: analysed_push_key};
-    send_to_active_tab(message);
+    // `forPush` is the scrape the move was computed from; the content script refuses a changed board. A think of
+    // null is Think Time, in Puzzle Mode always.
+    send_to_active_tab({automove: true, move, deselect, verify, think: config.puzzle_mode ? null : think, timing, manual,
+                        forPush: analysed_push_key});
 }
 
 // Two forced blind premoves in one message: the content script's `moving` guard drops a second automove
