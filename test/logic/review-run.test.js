@@ -1,6 +1,6 @@
 // Logic checks: what a review run does with a game (Game Review), the page's own functions run on real games.
 // Run alone with: node test/logic/review-run.test.js
-const {vm, ok, eq, chessWorld, declsOf, reviewSource} = require('./harness');
+const {vm, ok, eq, chessWorld, declsOf, reviewSource, source} = require('./harness');
 const rv = reviewSource();
 
 // A world with chess.js, the classifier and review-core.js, `state` as the page's settings and stand-ins, and
@@ -162,3 +162,13 @@ const GRADE = ['LOSS_CAP', 'assemble', 'countClasses'];
     const rank = (r) => gamePhases([plain[0], `rnbqkbnr/pppppppp/8/8/8/2NBBN2/PPPPPPPP/${r} w - - 0 20`]).mid;
     eq('...nor does the mark count as a piece on its rank', [rank('RQ4K1'), rank('RQ~4K1')], [1, 1]);
 }
+
+// ---- the opening of a game that transposed: the same name and the same book moves Analysis finds
+(async () => {
+    const table = source('src/options/pages/review/openings.json');
+    const c = reviewWorld([...REPLAY, 'lookupOpening'], {chrome: {runtime: {getURL: (p) => p}}, fetch: async () => ({ok: true, json: async () => JSON.parse(table)})});
+    const opening = async (moves) => { const o = await vm.runInContext(`lookupOpening(buildPositions(Core.parsePgn(${JSON.stringify(moves + ' *')})[0]).positions)`, c); return `${o.name.split(':')[0]}, ${o.plies}`; };
+    for (const [moves, want] of [['1. c4 e6 2. d4 d5', "D30 Queen's Gambit Declined, 4"], ['1. c4 d5 2. d4', "D06 Queen's Gambit, 3"],
+        ['1. d4 e6 2. c4 Nf6 3. Nc3 d5', "D35 Queen's Gambit Declined, 6"], ['1. d4 d5 2. e4 e6', 'C00 French Defense, 4'], ['1. e4 e5 2. Nf3 Nc6 3. Bb5', 'C60 Ruy Lopez, 5']])
+        eq(`the opening of ${moves}`, await opening(moves), want);
+})().catch(e => ok('the opening of a transposed game: ' + e.stack, false));

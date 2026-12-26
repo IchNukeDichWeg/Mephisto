@@ -900,27 +900,12 @@ function disposeRig(rig) {
     activeEngines = [];
 }
 
-// The opening comes from a bundled table, not the Lichess explorer (401 at its proxy): 3,810
-// lichess-org/chess-openings lines (CC0), keyed on the position, so transpositions are named right.
-let openingBook = null;
-
-async function loadOpeningBook() {
-    if (openingBook) return openingBook;
-    try {
-        const r = await fetch(chrome.runtime.getURL('src/options/pages/review/openings.json'));
-        openingBook = r.ok ? await r.json() : {};
-    } catch (e) {
-        openingBook = {};
-    }
-    return openingBook;
-}
-
 // The last named position of the game and the ply it left theory, from one walk.
 async function lookupOpening(positions) {
-    const book = await loadOpeningBook();
+    const book = await Core.openingBook();
     let name = null, plies = 0;
     for (let i = 0; i < positions.length; i++) {
-        const hit = book[positions[i].fen.split(' ').slice(0, 4).join(' ')];
+        const hit = book.get(Core.keyOf(positions[i].fen));
         if (hit) { name = hit; plies = i; }
     }
     return {name, plies};

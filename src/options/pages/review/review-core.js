@@ -790,6 +790,41 @@ function markPromoted(placement, squares) {
     }).join('/');
 }
 
+// A book position's key: the en-passant square ONLY when a pawn of the side to move stands beside it
+// (the polyglotKey rule), so a key agrees whatever move led there and whoever wrote the FEN.
+function keyOf(fen) {
+    const [placement = '', turn = '', castling = '', ep = '-'] = String(fen).trim().split(/\s+/);
+    let keep = '-';
+    if (/^[a-h][36]$/.test(ep)) {
+        const rows = placement.split('/');                 // rows[0] is rank 8
+        const at = (f, r) => {
+            let i = 0;
+            for (const ch of rows[8 - r] || '') {
+                if (ch >= '1' && ch <= '8') { i += +ch; continue; }
+                if (i === f) return ch;
+                i++;
+            }
+            return '';
+        };
+        const f = ep.charCodeAt(0) - 97, r = turn === 'w' ? +ep[1] - 1 : +ep[1] + 1, pawn = turn === 'w' ? 'P' : 'p';
+        if (at(f - 1, r) === pawn || at(f + 1, r) === pawn) keep = ep;
+    }
+    return [placement, turn, castling, keep].join(' ');
+}
+
+// The opening comes from a bundled table, not the Lichess explorer (401 at its proxy): 3,810
+// lichess-org/chess-openings lines (CC0), keyed on the position, so transpositions are named right.
+// keyOf(fen) -> name; a table that did not load is asked for again.
+let openings = null;
+async function openingBook() {
+    if (openings) return openings;
+    try {
+        const r = await fetch(chrome.runtime.getURL('src/options/pages/review/openings.json'));
+        if (r.ok) openings = new Map(Object.entries(await r.json()).map(([k, name]) => [keyOf(k), name]));
+    } catch (e) { /* no names this time */ }
+    return openings || new Map();
+}
+
 // The first move after the last named position (lookupOpening's `plies`), or null.
 function bookExit(moves, book) {
     if (!book || !book.name || !(book.plies > 0)) return null;
@@ -950,6 +985,7 @@ root.MephistoReviewCore = {
     RETRY_CLASSES, gradeAttempt, moverRating, prevLoss,
     evalToCp, carriedEvals, recheckPlies,
     NAG_FOR_CLASS, annotatedPgn, plyMove, lichessStudyId, lichessRequest, lichessResultUrl, lichessFailure,
+    keyOf, openingBook,
     splitGames, bracketPocket, liftPromoted, markPromoted,
 };
 

@@ -173,7 +173,6 @@ let bookMoves = null;    // {name, entries: Map(positionKey -> [{uci, weight}])}
 let boardResizeObs = null;
 let searchTimer = null;  // the budget's stopwatch; null whenever the budget is the infinite notch
 let lastBands = null;    // the chart as last drawn, so the export can describe what is on screen
-let openingBook = null;  // keyOf(fen) -> name, lazily fetched from the review's bundled table
 let tbCache = new Map(); // fen -> tablebase answer
 // true while SettingsPage fills the form from the store (see pullConfigValues below)
 let pulling = false;
@@ -2296,17 +2295,6 @@ async function renderBands(pos) {
 // come out right) and the lichess tablebase's verdict, as the panel asks it.
 const TB_MAX_MEN = 7;   // the largest Syzygy set lichess serves
 
-async function loadOpeningBook() {
-    if (openingBook) return openingBook;
-    try {
-        const r = await fetch(chrome.runtime.getURL('src/options/pages/review/openings.json'));
-        // keyed through keyOf on both sides (no two of the 3,810 keys fold onto one)
-        const table = r.ok ? await r.json() : {};
-        openingBook = new Map(Object.entries(table).map(([k, name]) => [keyOf(k), name]));
-    } catch (e) { openingBook = new Map(); }
-    return openingBook;
-}
-
 function pieceCount(fen) {
     return (String(fen).split(' ')[0].match(/[a-zA-Z]/g) || []).length;
 }
@@ -2322,12 +2310,12 @@ async function renderExtras(pos) {
         return;
     }
     if (opEl) {
-        const book = await loadOpeningBook();
+        const book = await Core.openingBook();
         if (positions[cursor]?.fen !== pos.fen) return;
         // the deepest named position on the way HERE
         let name = null;
         for (let i = 0; i <= cursor && i < positions.length; i++) {
-            const hit = book.get(keyOf(positions[i].fen));
+            const hit = book.get(Core.keyOf(positions[i].fen));
             if (hit) name = hit;
         }
         opEl.textContent = name || '';
@@ -2414,7 +2402,7 @@ async function onBookFile(e) {
             for (const [fen, moves] of Object.entries(JSON.parse(text))) {
                 // full FENs that differ in their move counters only are one position: the last one replaced the others
                 for (const m of Array.isArray(moves) ? moves : []) {
-                    if (typeof m === 'string') add(keyOf(fen), m, 1); else add(keyOf(fen), m.uci, +m.weight || 1);
+                    if (typeof m === 'string') add(Core.keyOf(fen), m, 1); else add(Core.keyOf(fen), m.uci, +m.weight || 1);
                 }
             }
         } else {
@@ -2427,7 +2415,7 @@ async function onBookFile(e) {
                 try { if (variant === 'chess') c = new Chess('chess', game.startFen || undefined); } catch (e) { /* skipped */ }
                 for (const rec of c ? game.moves : []) {
                     const san = typeof rec === 'string' ? rec : rec.san;
-                    const k = keyOf(c.fen());
+                    const k = Core.keyOf(c.fen());
                     // chess.js THROWS on an illegal move: it ends that game, not the book
                     let mv = null;
                     try { mv = c.move(san); } catch (e) { /* the game ends here */ }
@@ -2446,28 +2434,6 @@ async function onBookFile(e) {
     } catch (err) {
         status(tr('an.book_failed', 'Could not read that book: {err}', {err: err.message || err}), 'err');
     }
-}
-
-// A book position's key: the en-passant square ONLY when a pawn of the side to move stands beside it
-// (the polyglotKey rule), so a key agrees whether chess.js or lichess wrote the FEN.
-function keyOf(fen) {
-    const [placement = '', turn = '', castling = '', ep = '-'] = String(fen).trim().split(/\s+/);
-    let keep = '-';
-    if (/^[a-h][36]$/.test(ep)) {
-        const rows = placement.split('/');                 // rows[0] is rank 8
-        const at = (f, r) => {
-            let i = 0;
-            for (const ch of rows[8 - r] || '') {
-                if (ch >= '1' && ch <= '8') { i += +ch; continue; }
-                if (i === f) return ch;
-                i++;
-            }
-            return '';
-        };
-        const f = ep.charCodeAt(0) - 97, r = turn === 'w' ? +ep[1] - 1 : +ep[1] + 1, pawn = turn === 'w' ? 'P' : 'p';
-        if (at(f - 1, r) === pawn || at(f + 1, r) === pawn) keep = ep;
-    }
-    return [placement, turn, castling, keep].join(' ');
 }
 
 // Distinct positions in a sorted Polyglot buffer, allocating nothing (no BigInt, no Map).
@@ -2490,7 +2456,7 @@ function renderBook() {
     wrap.classList.toggle('hidden', !on);
     if (!on) return;
     const raw = bookMoves.polyglot ? lookupPolyglot(bookMoves.polyglot, pos.fen)
-                                   : (bookMoves.entries?.get(keyOf(pos.fen)) || []);
+                                   : (bookMoves.entries?.get(Core.keyOf(pos.fen)) || []);
     const list = raw.slice().sort((a, b) => b.weight - a.weight).slice(0, 5);
     if (meta) meta.textContent = bookMoves.name;
     // a share of the whole book entry, not of the five rows shown

@@ -1,10 +1,13 @@
 // Logic checks: the Analysis page.
 // Run alone with: node test/logic/analysis.test.js
-const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, declsOf, workerSource, reviewSource, analysisSource, generalSource} = require('./harness');
+const {fs, vm, ROOT, ok, chessWorld, eq, source, declSrc, declsOf, workerSource, reviewSource, analysisSource, generalSource} = require('./harness');
 // Whole declarations by name, in source order, so a check does not hang on comment text.
 const decls = (src, ...names) => names.map((n) => declSrc(src, n)).join('\n') + '\n';
 // The declaration a source head such as 'function name(' starts.
 const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const\s+|let\s+|var\s+|class\s+)([\w$]+)/)[1]) + '\n';
+
+// The book key, which Analysis takes from the review core, put on a context's own `Core`.
+const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf') + '\nCore.keyOf = keyOf;\n';
 
 // ---- analysis runs until you move on, and sweeps every rating band ---------------------------
 {
@@ -969,7 +972,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
     const buf = new ArrayBuffer(16 * rows.length), v = new DataView(buf);
     rows.forEach((r, i) => { v.setBigUint64(i * 16, r.k); v.setUint16(i * 16 + 8, r.m); v.setUint16(i * 16 + 10, r.w); });
     try { vm.runInContext('var bookMoves = null;\n' + cut('const {bufferLookup', 'import {wirePgnDrop}')
-        + decls(an, 'tr', 'countText', 'onBookFile', 'keyOf', 'polyglotPositions', 'setLineRows', 'renderBook'), c); } catch (e) { console.log('slice threw: ' + e.message); }
+        + decls(an, 'tr', 'countText', 'onBookFile', 'polyglotPositions', 'setLineRows', 'renderBook') + KEYOF, c); } catch (e) { console.log('slice threw: ' + e.message); }
     (async () => {
         try { await c.onBookFile({target: {files: [{name: 'big.bin', arrayBuffer: async () => buf}], value: 'x'}}); } catch (e) { c.said = 'threw ' + e.message; }
         ok('ANALYSISB-3: the status counts distinct positions (2, from 3 entries)', /big\.bin, 2 positions/.test(c.said || ''), c.said);
@@ -990,7 +993,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
         lineRow: (i, col, san) => `<${san}>`, Core: {clamp: (x) => x, parsePgn: () => []}});
     c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
-    try { vm.runInContext('var bookMoves = null; const lookupPolyglot = () => [];\n' + decls(an, 'onBookFile', 'keyOf', 'polyglotPositions', 'setLineRows', 'renderBook'), c); }
+    try { vm.runInContext('var bookMoves = null; const lookupPolyglot = () => [];\n' + decls(an, 'onBookFile', 'polyglotPositions', 'setLineRows', 'renderBook') + KEYOF, c); }
     catch (e) { console.log('slice threw: ' + e.message); }
     // keys as lichess / python-chess / Stockfish write them: '-' unless a capture is possible
     const book = {
@@ -1024,7 +1027,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
     const said = [];
     const c = chessWorld({console, $: () => null, status: (t, k) => said.push([t, k])}, ['src/scripts/classify-core.js', 'src/options/pages/review/review-core.js']);
     vm.runInContext('const Core = self.MephistoReviewCore; var bookMoves = null;\n'
-        + decls(an, 'tr', 'countText', 'PGN_VARIANTS', 'onBookFile', 'keyOf', 'polyglotPositions') + 'function renderBook() {}', c);
+        + decls(an, 'tr', 'countText', 'PGN_VARIANTS', 'onBookFile', 'polyglotPositions') + KEYOF + 'function renderBook() {}', c);
     // -> [the status line, its kind, every book move in the file's order]
     const load = async (...games) => {
         said.length = 0; vm.runInContext('bookMoves = null', c);
@@ -1065,7 +1068,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
         lineRow: (i, col, san) => `<${san}>`, Core: {clamp: (x) => x}, variant: 'chess'});
     try {
         vm.runInContext(declSrc(an, 'anVariant') + '\nconst lookupPolyglot = () => [];\nvar bookMoves = {name: "b.json", entries: new Map()};\n'
-            + decls(an, 'keyOf', 'polyglotPositions', 'setLineRows', 'renderBook'), c);
+            + decls(an, 'polyglotPositions', 'setLineRows', 'renderBook') + KEYOF, c);
         vm.runInContext(`bookMoves.entries.set(keyOf('${START}'), [{uci: 'e2e4', weight: 1}]);`, c);
     } catch (e) { console.log('slice threw: ' + e.message); }
     const show = (v) => { c.variant = v; els.an_book_lines && (els.an_book_lines.innerHTML = ''); try { c.renderBook(); } catch (e) { return 'threw ' + e.message; }
@@ -1517,13 +1520,11 @@ globalThis.largeBoardTable = () => {
     const cut = (a, b) => { const i = aj.indexOf(a), j = aj.indexOf(b, i); if (i < 0 || j < 0) throw new Error('slice ' + a); return aj.slice(i, j); };
     const table = fs.readFileSync(ROOT + '/src/options/pages/review/openings.json', 'utf8');
     const opEl = {textContent: 'x'};
-    const c = vm.createContext({opEl, table});
-    vm.runInContext(`let openingBook = null, tbCache = new Map(); var positions = [], cursor = 0;
+    const c = chessWorld({opEl, chrome: {runtime: {getURL: (p) => p}}, fetch: async () => ({ok: true, json: async () => JSON.parse(table)})},
+        ['src/scripts/classify-core.js', 'src/options/pages/review/review-core.js']);
+    vm.runInContext(`const Core = self.MephistoReviewCore; let tbCache = new Map(); var positions = [], cursor = 0;
         const $ = (id) => id === 'an_opening' ? opEl : null, anVariant = () => 'chess';
-        const chrome = {runtime: {getURL: (p) => p}}; const fetch = async () => ({ok: true, json: async () => JSON.parse(table)});
-        ${decls(aj, 'loadOpeningBook')}
-        ${cut('async function renderExtras(pos)', '    if (tbEl) {')}}
-        ${declSrc(aj, 'keyOf')}`, c);
+        ${cut('async function renderExtras(pos)', '    if (tbEl) {')}}`, c);
     const name = async (fens) => {
         vm.runInContext(`positions = ${JSON.stringify(fens.map(f => ({fen: f})))}; cursor = positions.length - 1;`, c);
         opEl.textContent = 'x';
@@ -2459,8 +2460,9 @@ globalThis.largeBoardTable = () => {
     vm.runInContext(`const Core = self.MephistoReviewCore; const MAIA_BANDS = ['1100', '1200', '1300', '1400', '1500', '1600', '1700', '1800', '1900', '2200'];
         function anVariant() { return variant; } function newChess(fen) { return fen === undefined ? new Chess(anVariant()) : new Chess(anVariant(), fen); }
         const AN_DEPTH_MAX = 40; const $ = () => null;
-        ${['function threeCheckCounts(', 'function liftHoldings(', 'function keyOf(', 'function polyglotPositions(', 'const tr =', 'function tbLabel(',
+        ${['function threeCheckCounts(', 'function liftHoldings(', 'function polyglotPositions(', 'const tr =', 'function tbLabel(',
            'function nearestMaia1Band(', 'function scoreText(', 'function fmtCp(', 'function uciOfMove(', 'function nodeExtras(', 'function playDrop(', 'function engineFen('].map(fn).join('\n')}
+        ${KEYOF}
         ${decls(an, 'MAIA2_FIRST_PLY', 'fenPly')}
         ${decls(an, 'MATCH_VARIANTS', 'MATCH_MAX_PLIES', 'MATCH_HASH', 'MATCH_MAX_MS', 'match', 'matchRefusal', 'matchOutcome', 'matchMove', 'matchScore', 'matchPgn')}`, c);
     const R = (s) => vm.runInContext(s, c);
@@ -3262,7 +3264,7 @@ globalThis.largeBoardTable = () => {
     const said = [];
     const c = vm.createContext({console, Intl, $: () => null, cfg: () => false, anVariant: () => 'chess', status: (t) => said.push(t),
         positions: [], cursor: 0, Core: {clamp: (x) => x, parsePgn: () => []}});
-    vm.runInContext('var bookMoves = null; const lookupPolyglot = () => [];\n' + decls(an, 'tr', 'countText', 'onBookFile', 'keyOf', 'setLineRows', 'renderBook'), c);
+    vm.runInContext('var bookMoves = null; const lookupPolyglot = () => [];\n' + decls(an, 'tr', 'countText', 'onBookFile', 'setLineRows', 'renderBook') + KEYOF, c);
     // 12,345 distinct (made-up but distinct) position keys
     const book = {};
     for (let i = 0; i < 12345; i++) book[`8/8/8/8/8/8/8/${i} w - - 0 1`] = ['e2e4'];
