@@ -117,4 +117,56 @@ const suiteSource = (shardFile) => fs.readFileSync(__filename, 'utf8') + '\n' + 
 // the source files by part, and one declaration cut out by name (see test/panel-source.js)
 const sources = require('../panel-source');
 
-module.exports = {fs, vm, ROOT, ok, eq, suiteSource, CHILD_LIMIT_MS, ...sources};
+// A page's or worker's world with real files in it: `state` as its globals, `self` as the world itself, then
+// chess.js, then `files`. Each file is compiled once for the shard.
+const compiled = new Map();
+function chessWorld(state = {}, files = []) {
+    const c = vm.createContext(state); c.self = c;
+    for (const f of ['lib/chess.js', ...files]) {
+        if (!compiled.has(f)) compiled.set(f, new vm.Script(sources.source(f), {filename: f}));
+        compiled.get(f).runInContext(c);
+    }
+    return c;
+}
+
+// The `chrome` most checks need: storage on plain objects that the check can read and write itself, its change
+// events, and messages. `onMessage` answers what the code under test sends; runtime.onMessage.fire() sends it one.
+// As in Chrome, stored values are copies, a value that stays the same fires nothing, and a reply comes as a
+// promise and to the callback. Anything else (tabs, debugger ...) the check adds to the result.
+function fakeChrome({storage = {}, session = {}, onMessage = () => undefined} = {}) {
+    const event = () => {
+        const heard = new Set();
+        return {addListener: f => { heard.add(f); }, removeListener: f => { heard.delete(f); }, hasListener: f => heard.has(f),
+            fire: (...a) => { for (const f of heard) f(...a); }};
+    };
+    const reply = async (v, cb) => { v = await v; cb?.(v); return v; };
+    const onChanged = event(), copy = (v) => JSON.parse(JSON.stringify(v));
+    const area = (kept, name) => {
+        const write = (o) => {
+            const changes = {};
+            for (const [k, v] of Object.entries(o)) {
+                if (JSON.stringify(kept[k]) === JSON.stringify(v)) continue;
+                changes[k] = {...(k in kept && {oldValue: kept[k]}), ...(v !== undefined && {newValue: copy(v)})};
+                if (v === undefined) delete kept[k]; else kept[k] = copy(v);
+            }
+            if (Object.keys(changes).length) queueMicrotask(() => onChanged.fire(changes, name));
+        };
+        return {
+            get: (keys, cb) => {
+                if (typeof keys === 'function') [keys, cb] = [null, keys];
+                const defaults = keys && typeof keys === 'object' && !Array.isArray(keys) ? keys : {};
+                const names = keys == null ? Object.keys(kept) : typeof keys === 'string' ? [keys] : Array.isArray(keys) ? keys : Object.keys(keys);
+                return reply(copy({...defaults, ...Object.fromEntries(names.filter(k => k in kept).map(k => [k, kept[k]]))}), cb);
+            },
+            set: (o, cb) => { write(copy(o)); return reply(undefined, cb); },
+            remove: (keys, cb) => { write(Object.fromEntries([keys].flat().map(k => [k, undefined]))); return reply(undefined, cb); },
+        };
+    };
+    return {
+        storage: {local: area(storage, 'local'), session: area(session, 'session'), onChanged},
+        runtime: {id: 'ext', lastError: undefined, getURL: f => 'chrome-extension://ext/' + f, getManifest: () => ({version: '0'}),
+            sendMessage: (m, cb) => reply(onMessage(m), cb), onMessage: event()},
+    };
+}
+
+module.exports = {fs, vm, ROOT, ok, eq, suiteSource, chessWorld, fakeChrome, CHILD_LIMIT_MS, ...sources};

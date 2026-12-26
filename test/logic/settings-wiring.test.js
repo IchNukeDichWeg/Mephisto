@@ -4,7 +4,7 @@
 // doubled binding, or a throw on the real markup leaves settings dead with every other check green
 // (they slice the pieces out and run them alone).
 // Run alone with: node test/logic/settings-wiring.test.js
-const {fs, vm, ROOT, ok, eq, generalSource} = require('./harness');
+const {fs, vm, ROOT, ok, eq, fakeChrome, generalSource} = require('./harness');
 const {sink, fakePage, fakeWindow, listenerMap, moduleBody} = require('../fake-page');
 const read = (f) => fs.readFileSync(ROOT + '/' + f, 'utf8');
 const html = read('src/options/pages/settings/general/general.html');
@@ -16,8 +16,7 @@ function boot(stored = {}) {
     const win = fakeWindow({mephistoApplyLanguage: async () => {}});
     const warned = [];
     const store = {...stored};
-    const chrome = {storage: {local: {get: async (k, cb) => (cb?.({...store}), {...store}), set: async (o) => Object.assign(store, o), remove: async (k) => { delete store[k]; }},
-        onChanged: {addListener() {}}}, runtime: {getURL: (p) => p, sendMessage: async () => ({}), onMessage: {addListener() {}}, getManifest: () => ({version: '3.1.346'})}};
+    const chrome = fakeChrome({storage: store, onMessage: () => ({})});
     const c = vm.createContext({console: {log() {}, warn: (...a) => warned.push(a.join(' ')), error: (...a) => warned.push(a.join(' '))},
         Promise, Math, JSON, String, Number, Object, Array, Set, Map, Error, Symbol, Date, RegExp, isFinite, parseInt, parseFloat, URL, Intl,
         Blob: function () {}, Event: class { constructor(type) { this.type = type; } },

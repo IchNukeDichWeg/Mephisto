@@ -1,6 +1,6 @@
 // Logic checks: Game Review and classify-core.js.
 // Run alone with: node test/logic/review.test.js
-const {fs, vm, ROOT, ok, eq, declSrc, clickWiring, panelSource, reviewSource, analysisSource} = require('./harness');
+const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, clickWiring, panelSource, reviewSource, analysisSource} = require('./harness');
 // onRun's slices: keeping the game is review-store.test.js's business
 const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 
@@ -764,10 +764,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 // ---- audit 3.1.328 REVIEW-5: an unclaimed repetition mid-game is not a terminal draw ----
 {
     const rj = reviewSource();
-    const c = {console}; c.self = c; vm.createContext(c);
-    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
-    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
-    vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
+    const c = chessWorld({console}, ['src/scripts/classify-core.js', 'src/options/pages/review/review-core.js']);
     vm.runInContext('const Core = self.MephistoReviewCore; const RV_FAIRY_ONLY = [];\n'
         + ['buildPositions', 'tryMove', 'fillThinkTime'].map(n => declSrc(rj, n)).join('\n'), c);
     const overs = (pgn) => vm.runInContext(`buildPositions(Core.parsePgn(${JSON.stringify(pgn)})[0]).positions.map(p => p.over)`, c);
@@ -1684,9 +1681,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
     // the REAL runReview + buildPositions + assemble, two WASM-like engines: a search takes 30 ms and
     // reaches depth 16, stopSearch() answers the one in flight at once at depth 2 (WasmEngine.stopSearch)
     const run = async (stopAt) => {
-        const c = vm.createContext({console: {log() {}}, setTimeout, clearTimeout, Promise}); c.self = c;
-        for (const f of ['/lib/chess.js', '/src/scripts/classify-core.js', '/src/options/pages/review/review-core.js'])
-            vm.runInContext(fs.readFileSync(ROOT + f, 'utf8'), c);
+        const c = chessWorld({console: {log() {}}, setTimeout, clearTimeout, Promise}, ['src/scripts/classify-core.js', 'src/options/pages/review/review-core.js']);
         vm.runInContext(`const Core = self.MephistoReviewCore; const CFG_DEFAULTS = {rv_book: false}; const store = {};
             const MephistoConfig = {get: k => store[k]}; function cfg(k){ return CFG_DEFAULTS[k]; } function setCfg(){}
             let report = null, running = false, cancel = false; const ENGINES = [];
@@ -3478,10 +3473,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 // G4: Game Review core (review-core.js), every exported helper on real inputs. Pins current behaviour
 // before the g4 cleanup so a refactor that changes an answer shows up here.
 {
-    const c = vm.createContext({console: {log() {}}, URLSearchParams});
-    c.self = c;
-    for (const f of ['/lib/chess.js', '/src/scripts/classify-core.js', '/src/options/pages/review/review-core.js'])
-        vm.runInContext(fs.readFileSync(ROOT + f, 'utf8'), c);
+    const c = chessWorld({console: {log() {}}, URLSearchParams}, ['src/scripts/classify-core.js', 'src/options/pages/review/review-core.js']);
     const R = c.MephistoReviewCore;
     const J = (x) => JSON.stringify(x);
 
@@ -3690,10 +3682,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
     const rj = reviewSource();
     const fnSrc = (name) => '\n' + declSrc(rj, name) + '\n';
     const constSrc = (name) => declSrc(rj, name) + '\n';
-    const r = vm.createContext({console, crypto: {randomUUID: () => 'U'}, Date});
-    r.self = r;
-    for (const f of ['/lib/chess.js', '/src/scripts/classify-core.js', '/src/options/pages/review/review-core.js'])
-        vm.runInContext(fs.readFileSync(ROOT + f, 'utf8'), r);
+    const r = chessWorld({console, crypto: {randomUUID: () => 'U'}, Date}, ['src/scripts/classify-core.js', 'src/options/pages/review/review-core.js']);
     vm.runInContext('const Core = self.MephistoReviewCore;\nvar CFG = {}; var SYNCS = 0; var syncGameTypeUi = () => { SYNCS++; }; var is4pcGame = false; var eeInstalled = "9.9.9";\n'
         + 'function cfg(k) { return CFG[k]; } function setCfg(k, v) { CFG[k] = v; } function $() { return null; } function takesRating(k) { return k === "maia3"; }\n'
         + "const EE_CLASS = {greatFind: 'great', best: 'best', blunder: 'blunder', mistake: 'mistake'};\n"
@@ -3914,8 +3903,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 // Three analysed lichess games, evals as lichess served them (one per position after each move, a mate as #n),
 // with lichess's own accuracy. The old centred window read 8.4 points high on xBWsawNP; lila's reads within 0.5.
 {
-    const c = {console}; c.self = c; vm.createContext(c);
-    for (const f of ['/lib/chess.js', '/src/scripts/classify-core.js', '/src/options/pages/review/review-core.js']) vm.runInContext(fs.readFileSync(ROOT + f, 'utf8'), c);
+    const c = chessWorld({console}, ['src/scripts/classify-core.js', 'src/options/pages/review/review-core.js']);
     const C = c.MephistoReviewCore, MATE = 100000;
     const GAMES = [
         {id: "ZlkPN7gH", li: [71, 90], ev: "18 32 20 30 27 27 21 38 21 29 13 47 8 50 53 56 43 63 20 24 23 25 0 1 0 0 0 0 0 0 -4 0 0 142 47 244 171 167 172 159 156 139 -14 -1 0 1 0 11 -1 0 0 -1 -4 22 #-1 #0"},
@@ -3940,8 +3928,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 // ---- REVIEW-FAIRPLAY: repetition shuffles and decided positions are not counted as real choices ----
 {
     const rj = reviewSource();
-    const c = vm.createContext({console}); c.self = c;
-    for (const f of ['/lib/chess.js', '/src/scripts/classify-core.js', '/src/options/pages/review/review-core.js']) vm.runInContext(fs.readFileSync(ROOT + f, 'utf8'), c);
+    const c = chessWorld({console}, ['src/scripts/classify-core.js', 'src/options/pages/review/review-core.js']);
     vm.runInContext('const Core = self.MephistoReviewCore; const RV_FAIRY_ONLY = [];\n'
         + ['buildPositions', 'tryMove', 'fillThinkTime'].map(n => declSrc(rj, n)).join('\n'), c);
     // knights out and back twice: the second trip's four moves return to positions already seen
@@ -4970,10 +4957,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 {
     const rj = reviewSource();
     try {
-        const c = {console: {log() {}}}; c.self = c; vm.createContext(c);
-        vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
-        vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
-        vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
+        const c = chessWorld({console: {log() {}}}, ['src/scripts/classify-core.js', 'src/options/pages/review/review-core.js']);
         vm.runInContext('const Core = self.MephistoReviewCore; function cfg() { return null; }\nfunction countClasses() { return {}; }\n'
             + declSrc(rj, 'RV_FAIRY_ONLY') + '\n' + declSrc(rj, 'LOSS_CAP') + '\n' + declSrc(rj, 'assemble'), c);
         // White's last move ends the game; Fairy-Stockfish gave the final position no line (parseInfo drops a pv-less one)

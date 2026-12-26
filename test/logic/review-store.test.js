@@ -1,8 +1,8 @@
 // review-store.js: what is kept of a reviewed game, and which mistakes come up for practice when.
-const {fs, vm, ROOT, eq} = require('./harness');
+const {vm, eq, chessWorld} = require('./harness');
 const {fakeIndexedDB} = require('../fake-page');
-const idb = fakeIndexedDB(), c = vm.createContext({console, Promise, indexedDB: idb}); c.self = c;
-for (const f of ['lib/chess.js', 'src/scripts/classify-core.js', 'src/options/pages/review/review-core.js', 'src/options/pages/review/review-store.js']) vm.runInContext(fs.readFileSync(ROOT + '/' + f, 'utf8'), c, {filename: f});
+const idb = fakeIndexedDB(), c = chessWorld({console, Promise, indexedDB: idb},
+    ['src/scripts/classify-core.js', 'src/options/pages/review/review-core.js', 'src/options/pages/review/review-store.js']);
 const Store = c.MephistoReviewStore, DAY = 24 * 60 * 60 * 1000;
 
 // a report as assemble() leaves it, on real positions

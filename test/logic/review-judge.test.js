@@ -1,10 +1,9 @@
 // review-judge.js: one move judged against a stored mistake, with the real rules and a fake engine.
-const {fs, vm, ROOT, eq} = require('./harness');
-const engines = [], c = vm.createContext({console, Promise}); c.self = c;
+const {vm, eq, chessWorld, source} = require('./harness');
+const engines = [], c = chessWorld({console, Promise}, ['src/scripts/classify-core.js', 'src/options/pages/review/review-core.js']);
 let boot = null, answer = async () => ({lines: [{cp: 100}]});
-for (const f of ['lib/chess.js', 'src/scripts/classify-core.js', 'src/options/pages/review/review-core.js']) vm.runInContext(fs.readFileSync(ROOT + '/' + f, 'utf8'), c, {filename: f});
 c.MephistoEngines = {LIMIT_INFINITE: 1e9, makeEngine: (id, opts, client) => { const e = {id, opts, client, asked: [], disposed: 0, start: async () => { await boot; e.started = true; }, analyse: async (fen, turn) => { if (!e.started) throw new Error('not started'); e.asked.push(turn); e.fen = fen; return answer(fen); }, dispose() { e.disposed++; }}; engines.push(e); return e; }};
-vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-judge.js', 'utf8'), c, {filename: 'review-judge.js'});
+vm.runInContext(source('src/options/pages/review/review-judge.js'), c, {filename: 'review-judge.js'});
 const Core = c.MephistoReviewCore, Chess = vm.runInContext('Chess', c), {createJudge} = c.MephistoReviewJudge;
 
 const FEN = 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4';

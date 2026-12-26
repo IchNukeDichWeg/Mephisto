@@ -1,12 +1,11 @@
 // Logic checks: Read Position and Follow Screen on Trap Door Chess (vision-trapdoor.js, vision.js, the panel's move
 // number). The pictures are made up here: chess.com's colours and sizes, measured 23.12.2026, no real screenshot.
 // Run alone with: node test/logic/trapdoor-screen.test.js
-const {fs, vm, ROOT, ok, eq, declSrc, workerSource} = require('./harness');
+const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, workerSource} = require('./harness');
 const {panelSource} = require('../panel-source');
 const bare = (f) => fs.readFileSync(ROOT + f, 'utf8').replace(/^import .*$/gm, '').replace(/^export /gm, '');
 
-const page = {}; page.self = page; vm.createContext(page);
-for (const f of ['/lib/chess.js', '/lib/trapdoor.js']) vm.runInContext(fs.readFileSync(ROOT + f, 'utf8'), page);
+const page = chessWorld({}, ['lib/trapdoor.js']);
 const Chess = vm.runInContext('Chess', page), start = () => new Chess('trapdoor');
 
 const T = vm.createContext({console});

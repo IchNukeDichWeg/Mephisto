@@ -1,6 +1,6 @@
 // Logic checks: the offscreen document (engines, models, vision).
 // Run alone with: node test/logic/offscreen.test.js
-const {fs, vm, ROOT, ok, eq, declSrc, panelSource, workerSource, generalSource} = require('./harness');
+const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, generalSource} = require('./harness');
 
 // =================================================================================================
 // REBUILT 2026-09-05. The suite this file used to be was damaged beyond repair while reconciling it
@@ -473,8 +473,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelSource, workerSource, generalSource} 
     ok('...and the ply-10 answer is for the position set before ITS go', legal10((best[1] || '').split(' ')[1]), best);
     // premove_is_safe: a reply illegal after every opponent move is not "bound to the prediction"
     const psrc = panelSource();
-    const sc = vm.createContext({}); sc.self = sc;
-    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), sc);
+    const sc = chessWorld();
     vm.runInContext("var config = {variant: 'chess'};" + declSrc(psrc, 'premove_is_safe'), sc);
     const safe = (fen, pred, reply) => vm.runInContext(`premove_is_safe(${JSON.stringify(fen)}, ${JSON.stringify(pred)}, ${JSON.stringify(reply)})`, sc);
     ok('PLAY-2: a reply legal after no opponent move at all (another position\'s answer) is not safe',
@@ -1501,9 +1500,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelSource, workerSource, generalSource} 
 }
 // ---- G6: maia2.js and maia3.js, the pure helpers ----
 {
-    const c = vm.createContext({console: {log() {}}, fetchModel: async () => new ArrayBuffer(0), readyEnv: async () => {}, ort: {}});
-    c.self = c;
-    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    const c = chessWorld({console: {log() {}}, fetchModel: async () => new ArrayBuffer(0), readyEnv: async () => {}, ort: {}});
     vm.runInContext(fs.readFileSync(ROOT + '/src/offscreen/maia2.js', 'utf8').replace(/^import [^\n]*\n/gm, '').replace(/^export /gm, ''), c);
     const M2 = vm.runInContext('({eloBucket, boardTensor, mirrorUci, plyOfFen, MAIA2_FIRST_PLY})', c);
     ok('G6: maia2: eloBucket: under 1100 is 0, then one per hundred, 2000 and up is 10; junk is 0',
@@ -1624,11 +1621,9 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelSource, workerSource, generalSource} 
     const base = {console: {log() {}}, setTimeout, Promise, TextDecoder, TextEncoder, Float32Array, Float64Array, BigInt64Array, BigInt, performance, ort, readyEnv: async () => {},
         fetchModel: async (dir, file) => new TextEncoder().encode(file.endsWith('.json') ? JSON.stringify({moves: all, elo_dict: {}}) : 'x')};
     const strip = (f) => fs.readFileSync(ROOT + f, 'utf8').replace(/^import [^\n]*\n/gm, '').replace(/^export /gm, '');
-    const c3 = vm.createContext({...base}); c3.self = c3;
-    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c3);
+    const c3 = chessWorld({...base});
     vm.runInContext(strip('/src/offscreen/maia3.js'), c3);
-    const c2 = vm.createContext({...base, __imp: async () => ({createMaia3Engine: vm.runInContext('createMaia3Engine', c3)})}); c2.self = c2;
-    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c2);
+    const c2 = chessWorld({...base, __imp: async () => ({createMaia3Engine: vm.runInContext('createMaia3Engine', c3)})});
     vm.runInContext(strip('/src/offscreen/maia2.js').replace("import('/src/offscreen/maia3.js')", '__imp()'), c2);
     const heard = [];
     const eng = await vm.runInContext('createMaia2Engine', c2)((l) => heard.push(l), 1900, 1500);

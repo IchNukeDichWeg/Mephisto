@@ -1,6 +1,6 @@
 // Logic checks: Trap Door Chess (its rules, the page reader, the panel, the Analysis page, its native host).
 // Run alone with: node test/logic/trapdoor.test.js
-const {fs, vm, ROOT, ok, eq, declSrc, declsOf, panelSource, contentSource, reviewSource, analysisSource, generalSource} = require('./harness');
+const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, declsOf, panelSource, contentSource, reviewSource, analysisSource, generalSource} = require('./harness');
 const {fakeWorld} = require('../fake-world');
 const crypto = require('crypto'), {execFile} = require('child_process');
 const DIR = ROOT + '/src/options/pages/analysis/', an = analysisSource();
@@ -8,8 +8,7 @@ const decls = (...names) => declsOf(an, names) + '\n';
 
 (async () => {
     // the class as every page gets it: chess.js hands `trapdoor` over to it
-    const page = {}; page.self = page; vm.createContext(page);
-    for (const f of ['/lib/chess.js', '/lib/trapdoor.js']) vm.runInContext(fs.readFileSync(ROOT + f, 'utf8'), page);
+    const page = chessWorld({}, ['lib/trapdoor.js']);
     const Chess = vm.runInContext('Chess', page), T = function (fen) { return new Chess('trapdoor', fen); };
     const state = (c) => {
         const f = c.fallen();

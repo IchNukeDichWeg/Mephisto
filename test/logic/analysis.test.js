@@ -1,6 +1,6 @@
 // Logic checks: the Analysis page.
 // Run alone with: node test/logic/analysis.test.js
-const {fs, vm, ROOT, ok, eq, declSrc, workerSource, reviewSource, analysisSource, generalSource} = require('./harness');
+const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, workerSource, reviewSource, analysisSource, generalSource} = require('./harness');
 // Whole declarations by name, in source order, so a check does not hang on comment text.
 const decls = (src, ...names) => names.map((n) => declSrc(src, n)).join('\n') + '\n';
 // The declaration a source head such as 'function name(' starts.
@@ -393,8 +393,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
 // ---- audit 3.1.328 ANALYSIS-2: a finished position says so instead of "thinking…" ----
 {
     const an = analysisSource();
-    const c = {console}; c.self = c; vm.createContext(c);
-    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    const c = chessWorld({console});
     vm.runInContext('var Chess = self.Chess || Chess;', c);
     const els = {an_evalfill: {style: {}}, an_evallabel: {textContent: '', classList: {toggle() {}}}, an_engine_lines: {innerHTML: '', querySelectorAll: () => []}};
     Object.assign(c, {wireLineClicks() {}, esc: String, $: id => els[id] || null, cfg: () => 3, anVariant: () => 'chess', Core: {MATE_CP: 100000, isMateScore: cp => Math.abs(cp) > 90000, clamp: (v, a, b) => Math.max(a, Math.min(b, v)), winPercent: () => 50}});
@@ -515,8 +514,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
            fen: 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 1', fenBox: {w: 'n', b: 'q'}}), res);
     // Trap Door: a promotion on the spot is one move, written with a comma by this page and as two entries by chess.com
     const trap = (moves) => { try {
-        const w = vm.createContext(Object.assign({}, {console, box: {value: `[Variant "Trap Door"]\n[SetUp "1"]\n[FEN "8/2P5/4k3/8/8/3K4/8/8 b - - 0 12"]\n\n${moves} *`}})); w.self = w;
-        for (const f of ['/lib/chess.js', '/lib/trapdoor.js', '/src/scripts/classify-core.js', '/src/options/pages/review/review-core.js']) vm.runInContext(fs.readFileSync(ROOT + f, 'utf8'), w);
+        const w = chessWorld(Object.assign({}, {console, box: {value: `[Variant "Trap Door"]\n[SetUp "1"]\n[FEN "8/2P5/4k3/8/8/3K4/8/8 b - - 0 12"]\n\n${moves} *`}}), ['lib/trapdoor.js', 'src/scripts/classify-core.js', 'src/options/pages/review/review-core.js']);
         vm.runInContext(TRAP_PAGE, w); vm.runInContext('loadFromInput()', w);
         const out = []; for (let n = vm.runInContext('treeRoot', w)?.children[0]; n; n = n.children[0]) out.push(`${n.san} ${n.uci}`); return out;
     } catch (e) { return String(e.message || e); } };
@@ -533,8 +531,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
 // ---- audit 3.1.329 ANALYSIS-2: an Antichess or Horde win is not read as "Stalemate" ----
 {
     const an = analysisSource();
-    const c = {console, variant: 'chess'}; c.self = c; vm.createContext(c);
-    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    const c = chessWorld({console, variant: 'chess'});
     Object.assign(c, {anVariant: () => c.variant, Core: {MATE_CP: 100000}});
     vm.runInContext(decls(an, 'tr', 'newChess')
         + decls(an, 'GAME_OVER_BY_RULES', 'HILL', 'ALL_SQUARES', 'variantEnd', 'gameOverAt', 'emptyColumnWord'), c);
@@ -1037,9 +1034,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
 (async () => {
     const an = analysisSource();
     const said = [];
-    const c = vm.createContext({console, $: () => null, status: (t, k) => said.push([t, k])});
-    c.self = c;
-    for (const f of ['/lib/chess.js', '/src/scripts/classify-core.js', '/src/options/pages/review/review-core.js']) vm.runInContext(fs.readFileSync(ROOT + f, 'utf8'), c);
+    const c = chessWorld({console, $: () => null, status: (t, k) => said.push([t, k])}, ['src/scripts/classify-core.js', 'src/options/pages/review/review-core.js']);
     vm.runInContext('const Core = self.MephistoReviewCore; var bookMoves = null;\n'
         + decls(an, 'tr', 'countText', 'PGN_VARIANTS', 'onBookFile', 'keyOf', 'polyglotPositions') + 'function renderBook() {}', c);
     // -> [the status line, its kind, every book move in the file's order]
@@ -2703,8 +2698,7 @@ globalThis.largeBoardTable = () => {
 // ---- AN-MATE-DIST: an engine line's mate score names its distance ("#1"), not a bare "#" ----
 {
     const an = analysisSource();
-    const c = {console}; c.self = c; vm.createContext(c);
-    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    const c = chessWorld({console});
     vm.runInContext('var Chess = self.Chess || Chess;', c);
     Object.assign(c, {cfg: () => 4, anVariant: () => 'chess', RANK_COLOURS: ['a', 'b', 'c', 'd', 'e'], RANK_COLOURS_B: ['a', 'b', 'c', 'd', 'e'],
         sanOf: () => 'x', pvText: () => '', lineRow: (i, col, san, pv, val) => `[${val}]`,
@@ -3406,11 +3400,8 @@ globalThis.largeBoardTable = () => {
     host.querySelector = () => null; host.getBoundingClientRect = () => ({left: 0, top: 0, width: 400, height: 400});
     Object.defineProperty(host, 'innerHTML', {set() { host.children = []; }});
     Object.defineProperty(host, 'firstChild', {get() { return host.children[0]; }});
-    const c = vm.createContext({console, Math, host, requestAnimationFrame() {}, window: {addEventListener() {}, removeEventListener() {}},
-        document: {createElement: el, body: el('body')}});
-    c.self = c;
-    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
-    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/panel-board.js', 'utf8'), c);
+    const c = chessWorld({console, Math, host, requestAnimationFrame() {}, window: {addEventListener() {}, removeEventListener() {}},
+        document: {createElement: el, body: el('body')}}, ['src/scripts/panel-board.js']);
     vm.runInContext(`let nodeSeq = 0, treeNode = null, positions = [], cursor = 0, match = null, flipped = false, board = null;
         const anVariant = () => 'crazyhouse'; function renderMoves() {} function renderPockets() {}
         let playing = '';
@@ -3473,8 +3464,7 @@ globalThis.largeBoardTable = () => {
 // ---- ANALYSIS-RARE-12: a finished variant game fills the eval bar for its winner instead of a blank 50/50 ----
 {
     const an = analysisSource();
-    const c = {console, variant: 'chess'}; c.self = c; vm.createContext(c);
-    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    const c = chessWorld({console, variant: 'chess'});
     vm.runInContext('var Chess = self.Chess || Chess;', c);
     const els = {an_evalfill: {style: {}}, an_evallabel: {textContent: '', classList: {toggle() {}}}};
     Object.assign(c, {$: id => els[id] || null, esc: String, cfg: () => 0, anVariant: () => c.variant,
@@ -3516,8 +3506,7 @@ globalThis.largeBoardTable = () => {
 // ---- SHOT-ANALYSIS-7 / VIS-FORMATS-6 / ANALYSIS-VIS-3: the eval bar never reads "-0.0" or "M0", and writes mates as the rows do ----
 {
     const an = analysisSource();
-    const c = {console}; c.self = c; vm.createContext(c);
-    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    const c = chessWorld({console});
     vm.runInContext('var Chess = self.Chess || Chess;', c);
     const top = new Set();
     const els = {an_evalfill: {style: {}}, an_evallabel: {textContent: '', classList: {toggle: (k, on) => (on ? top.add(k) : top.delete(k))}}};
@@ -3742,9 +3731,7 @@ globalThis.largeBoardTable = () => {
 // ---- SHOT-ANALYSIS-28 / ANALYSIS-VIS-1: an engine line's bar is the MOVER's win chance, so line 1 is the longest ----
 {
     const an = analysisSource();
-    const c = {console}; c.self = c; vm.createContext(c);
-    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
-    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
+    const c = chessWorld({console}, ['src/scripts/classify-core.js']);
     vm.runInContext('var Chess = self.Chess || Chess; var Core = self.MephistoClassify;', c);
     Object.assign(c, {esc: String, cfg: () => 4, anVariant: () => 'chess', sanOf: (f, u) => u, pvText: () => '', emptyColumnWord: () => ''});
     vm.runInContext(decls(an, 'tr', 'newChess') + decls(an, 'RANK_COLOURS', 'lineRow', 'legalHere', 'scoreText', 'engineRowsHtml', 'RANK_COLOURS_B'), c);
@@ -3801,8 +3788,7 @@ globalThis.largeBoardTable = () => {
 // ---- SHOT-ANALYSIS-9: the human arrow lies under the engine arrows, and an arrow on another's line is moved aside ----
 {
     const an = analysisSource();
-    const c = {console}; c.self = c; vm.createContext(c);
-    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    const c = chessWorld({console});
     vm.runInContext('var Chess = self.Chess || Chess;', c);
     const svg = {innerHTML: '', style: {}};
     Object.assign(c, {$: id => (id === 'an_arrows' ? svg : null), cfg: () => 4, anVariant: () => 'chess', flipped: false,
@@ -4131,8 +4117,7 @@ globalThis.largeBoardTable = () => {
 {
     const an = analysisSource();
     try {
-        const c = {console}; c.self = c; vm.createContext(c);
-        vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+        const c = chessWorld({console});
         vm.runInContext('var Chess = self.Chess || Chess;', c);
         const els = {an_evalfill: {style: {}}, an_evallabel: {textContent: '', classList: {toggle() {}}}};
         Object.assign(c, {$: id => els[id] || null, cfg: () => 4, anVariant: () => 'chess', RANK_COLOURS: ['a', 'b', 'c', 'd', 'e'], RANK_COLOURS_B: ['a', 'b', 'c', 'd', 'e'],

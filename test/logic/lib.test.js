@@ -1,6 +1,6 @@
 // Logic checks: lib/ and the stores.
 // Run alone with: node test/logic/lib.test.js
-const {fs, vm, ROOT, ok, generalSource} = require('./harness');
+const {fs, vm, ROOT, ok, chessWorld, generalSource} = require('./harness');
 // ---- audit 3.1.328 ANALYSIS-5: Polyglot castling is translated only for a king ----
 {
     const c = {console}; c.self = c; vm.createContext(c);
@@ -23,9 +23,7 @@ const {fs, vm, ROOT, ok, generalSource} = require('./harness');
 }
 // ---- audit 3.1.331 PUZZLEDB-1: a chess.com daily row whose SAN ends in the game result is imported, not dropped ----
 {
-    const c = vm.createContext({console}); c.self = c;
-    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
-    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/puzzle-db.js', 'utf8'), c);
+    const c = chessWorld({console}, ['src/scripts/puzzle-db.js']);
     // the importer's SAN -> UCI, as general.js builds it
     const gsrc = generalSource();
     const g0 = gsrc.indexOf('const sanToUci = (fen, sans) =>'), g1 = gsrc.indexOf('\n                };', g0) + 19;
@@ -41,8 +39,7 @@ const {fs, vm, ROOT, ok, generalSource} = require('./harness');
 }
 // ---- audit 3.1.331 PUZZLEDB-2: chess.js castling rooks are the back-rank rooks, not whichever rook the FEN reaches first ----
 {
-    const c = vm.createContext({}); c.self = c;
-    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    const c = chessWorld();
     const castles = (fen) => new c.Chess('chess', fen).moves().filter(m => m.startsWith('O-'));
     const play = (fen, sans) => { const g = new c.Chess('chess', fen); try { for (const s of sans) g.move(s); } catch (e) { return 'threw ' + e.message; } return g.fen(); };
     ok('PUZZLEDB-2: a white rook on h4 no longer hides O-O-O with the a1 rook', JSON.stringify(castles('1k6/8/8/8/7R/8/8/R3K3 w Q')) === '["O-O-O"]', castles('1k6/8/8/8/7R/8/8/R3K3 w Q'));
@@ -59,8 +56,7 @@ const {fs, vm, ROOT, ok, generalSource} = require('./harness');
 }
 // ---- chess.js names a whole move list from ONE legal list, and every name stays what the full list gives ----
 {
-    const c = vm.createContext({}); c.self = c;
-    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    const c = chessWorld();
     const real = c.Chess.prototype._moves;
     let lists = 0;
     c.Chess.prototype._moves = function (o) { lists++; return real.call(this, o); };
@@ -100,8 +96,7 @@ const {fs, vm, ROOT, ok, generalSource} = require('./harness');
 }
 // ---- Atomic: an explosion that takes a castling rook or the king takes the castling right with it ----
 {
-    const c = vm.createContext({}); c.self = c;
-    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    const c = chessWorld();
     // ...Bxb2 blows up the a1 rook: O-O-O stayed legal, and listing the moves put the rook back on a1
     const g = new c.Chess('atomic', 'rnbqk2r/pppp1ppp/4pn2/8/Q1P3P1/b4N2/PP1PPP1P/R3KB1R b KQkq - 0 4'), before = g.fen();
     g.move('Bxb2');
@@ -324,9 +319,7 @@ const {fs, vm, ROOT, ok, generalSource} = require('./harness');
 }
 // ---- audit 3.1.332 PUZZLEDB-2: a chess.com daily row whose SAN starts '.Nf4+' (from '1...Nf4+') or castles as '0-0' is imported, not dropped ----
 {
-    const c = vm.createContext({console}); c.self = c;
-    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
-    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/puzzle-db.js', 'utf8'), c);
+    const c = chessWorld({console}, ['src/scripts/puzzle-db.js']);
     const gsrc = generalSource();
     const g0 = gsrc.indexOf('const sanToUci = (fen, sans) =>'), g1 = gsrc.indexOf('\n                };', g0) + 19;
     const sanToUci = vm.runInContext('(() => { ' + gsrc.slice(g0, g1) + ' return sanToUci; })()', c);
@@ -888,8 +881,7 @@ print(json.dumps(out))
 })().catch(e => { fails++; console.log('FAIL G8: native host helper checks threw: ' + (e && e.stack || e)); });
 // ---- REVIEW-960: chess.com Chess960 castling letters (Shredder-FEN GCgc, HAha) keep their rights ----
 {
-    const c = vm.createContext({console}); c.self = c;
-    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    const c = chessWorld({console});
     // chess.com game 156242624749's start; the KQkq spelling of the same position is the reference
     const run = (code) => vm.runInContext(code, c);
     const shred = run(`new Chess('fischerandom', 'bbrqknrn/pppppppp/8/8/8/8/PPPPPPPP/BBRQKNRN w GCgc - 0 1')`);

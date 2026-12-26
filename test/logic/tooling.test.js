@@ -1,6 +1,6 @@
 // Logic checks: release tools, docs and the manifest.
 // Run alone with: node test/logic/tooling.test.js
-const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, methodSrc, panelFiles, panelSource, source, workerSource} = require('./harness');
+const {fs, vm, ROOT, ok, eq, fakeChrome, suiteSource, declSrc, methodSrc, panelFiles, panelSource, source, workerSource} = require('./harness');
 {
     // the move classifier is injected into the page and Read from Screen captures the tab: both need host access to the page itself,
     // which lichess never had (Refute + class badges dead there) and captureVisibleTab only accepts as <all_urls> or a fresh toolbar click
@@ -172,6 +172,21 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, methodSrc, panelFiles, panelS
         eq('source: a planted file is read again, a file of this tree is not', [planted, own.length > 0, reads], [['one', 'two'], true, 0]);
     } finally { fs.readFileSync = readFileSync; fs.rmSync(dir, {recursive: true, force: true}); }
 }
+// ---- the made-up chrome keeps, reports and answers as Chrome does ----
+(async () => {
+    const kept = {a: 1}, heard = [], sent = [], chrome = fakeChrome({storage: kept, onMessage: (m) => { sent.push(m); return {got: m.n}; }}), {local} = chrome.storage;
+    chrome.storage.onChanged.addListener((c, area) => heard.push([area, c]));
+    const list = [1];
+    await local.set({a: 1, b: list}); list.push(2);
+    (await local.get('b')).b.push(3);
+    await new Promise(r => local.remove(['a', 'none'], r));
+    const got = [await local.get(['a', 'b']), await local.get({a: 7}), await local.get(null), await new Promise(r => local.get(r)), await chrome.storage.session.get(null)];
+    eq('fakeChrome: values are copies, a default fills a gap, and the plain object shows what is kept', [got, kept], [[{b: [1]}, {a: 7}, {b: [1]}, {b: [1]}, {}], {b: [1]}]);
+    eq('fakeChrome: a change is reported once with its old and new value, no change is not', heard, [['local', {b: {newValue: [1]}}], ['local', {a: {oldValue: 1}}]]);
+    const replies = [await chrome.runtime.sendMessage({n: 1}), await new Promise(r => chrome.runtime.sendMessage({n: 2}, r))], arrived = [];
+    chrome.runtime.onMessage.addListener(m => arrived.push(m)); chrome.runtime.onMessage.fire({hello: 1});
+    eq('fakeChrome: messages are answered both ways and arrive', [sent, replies, arrived], [[{n: 1}, {n: 2}], [{got: 1}, {got: 2}], [{hello: 1}]]);
+})().catch(e => { fails++; console.log('FAIL the fakeChrome checks threw: ' + (e && e.stack || e)); });
 // ---- a busy machine does not fail the suite: the limits only end a hang (audit 3.1.347) ----
 (async () => {
     const {CHILD_LIMIT_MS} = require('./harness'), cp = require('child_process');

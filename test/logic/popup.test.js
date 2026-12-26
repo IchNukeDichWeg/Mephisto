@@ -1,6 +1,6 @@
 // Logic checks: the panel (src/popup).
 // Run alone with: node test/logic/popup.test.js
-const {fs, vm, ROOT, ok, eq, declSrc, clickWiring, panelFiles, panelSource, source, contentSource, workerSource, reviewSource, analysisSource, generalSource, declsOf, CONTENT_FILES, WORKER_FILES, REVIEW_FILES, ANALYSIS_FILES, GENERAL_FILES} = require('./harness');
+const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, clickWiring, panelFiles, panelSource, source, contentSource, workerSource, reviewSource, analysisSource, generalSource, declsOf, CONTENT_FILES, WORKER_FILES, REVIEW_FILES, ANALYSIS_FILES, GENERAL_FILES} = require('./harness');
 // The humanize guard, time-control and match helpers in popup.js, by name: several vm checks below run them.
 const HZ_GUARD_NAMES = ['HZ_PIECE', 'HZ_HANG_MIN', 'HZ_NATURAL_HANG', 'HZ_WIN_CP', 'HZ_WIN_KEEP', 'HZ_PUNISH_CP', 'HZ_PUNISH_BLATANT_CP', 'HZ_PUNISH_KEEP',
     'HZ_LONG_MATE', 'HZ_LONG_MATE_SKIP', 'HZ_LONG_MATE_KEEP_CP', 'hz_swap', 'hz_exposure', 'hz_loss', 'hz_hangs', 'hz_win_floor', 'hz_punish_keep', 'hz_mate_in',
@@ -233,9 +233,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const se = src.indexOf('\n}', ss) + 2;
     if (ss < 0) { fails++; console.log('FAIL could not slice premove_is_safe'); }
     else {
-        const sctx = vm.createContext({});
-        sctx.self = sctx;
-        vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), sctx);
+        const sctx = chessWorld();
         vm.runInContext("var config = {variant: 'chess'};", sctx);
         vm.runInContext(src.slice(ss, se), sctx);
         const safe = (fen, pred, reply) => vm.runInContext(
@@ -921,9 +919,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const he = psrc.indexOf('\n}\n', hs) + 3;
     if (hs < 0 || he < 3) { fails++; console.log('FAIL could not slice the material/heatmap block'); }
     else {
-        const mctx = vm.createContext({console});
-        mctx.self = mctx;
-        vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), mctx);
+        const mctx = chessWorld({console});
         vm.runInContext(['MATERIAL_VALUE', 'material_balance', 'material_label', 'square_control', 'HEAT_CAP', 'heat_tint']
             .map(n => declSrc(psrc, n)).join('\n'), mctx);
         const label = (fen) => vm.runInContext(`material_label(${JSON.stringify(Object.values(posOf(fen)))})`, mctx);
@@ -1770,7 +1766,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('options pages: the pinned sidebar keeps its 210px inset at narrow widths', !/@media \(max-width: 992px\) \{\s*header, main, footer \{ padding-left: 0; \}/.test(ocss) && /header, main, footer \{ padding-left: 210px; \}/.test(ocss)); }
 { const psrc = panelSource(); const csrc = contentSource();
     const i = psrc.indexOf("let mated = 'mate' in pvLine;"), blk = psrc.slice(i, psrc.indexOf('if (mated) {', i));
-    const c = vm.createContext({}); c.self = c; vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    const c = chessWorld();
     const run = (fen, pvLine) => { c.fen = fen; c.pvLine = pvLine; return vm.runInContext(`(() => { const config = {variant: 'chess'}, last_eval = {fen}; ${blk} return mated; })()`, c); };
     ok('a checkmate is a checkmate even when the engine sent no mate score; a stalemate is still a stalemate',
        run('rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3', {}) === true && run('7k/5Q2/6K1/8/8/8/8/8 b - - 0 1', {}) === false); }
@@ -1843,8 +1839,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const a = analysisSource();
     // the checks live in checkStartPos, shared by the FEN box and a PGN's [FEN] start (audit 3.1.331 ANALYSIS-1)
     const blk = declSrc(a, 'tr') + '\n' + declSrc(a, 'checkStartPos') + '\n';
-    const cx = vm.createContext({}); cx.self = cx;
-    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), cx);
+    const cx = chessWorld();
     vm.runInContext(`const anVariant = () => 'chess'; const MephistoI18n = {t: (k, d) => d}; ${blk}`, cx);
     const why = (fen) => { try { vm.runInContext(`checkStartPos(new Chess('chess', ${JSON.stringify(fen)}), ${JSON.stringify(fen.split(' ')[0])})`, cx); return ''; } catch (e) { return e.message; } };
     ok('Analysis: an impossible standard position is refused with a reason, a normal one loads',
@@ -2066,7 +2061,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('the page\'s castling field rides along with a set-up start, and the standard start keeps its plain form',
        puz('4k3/8/8/8/8/8/8/R3K3 w - - 0 1').endsWith('cr--*****') && puz('r3k3/8/8/8/8/8/8/R3K3 w Qq - 0 1').endsWith('cr-Qq*****')
        && puz('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1') === vm.runInContext('DEFAULT_POSITION', cc));
-    const c = vm.createContext({console}); c.self = c; vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    const c = chessWorld({console});
     const src_apply_page_rights = declsOf(psrc, ['apply_page_rights', 'apply_page_counters', 'apply_castling_rights']) + '\n';
     vm.runInContext("var config = {variant: 'chess'};" + src_apply_page_rights, c);
     const pr = (fen, rights) => vm.runInContext(`apply_page_rights(apply_castling_rights(${JSON.stringify(fen)}), ${JSON.stringify(rights)})`, c);
@@ -2092,7 +2087,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 { const psrc = panelSource();
     // PV walk: two steps forward from the page's own position, then back twice, must land on the position it started from
     const a = psrc.indexOf('let panel_line = [];'), code = psrc.slice(a, psrc.indexOf('\n}\n', psrc.indexOf('function pv_walk_forward()')) + 3);
-    const c = vm.createContext({console}); c.self = c; vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    const c = chessWorld({console});
     const START = 'r1bq1rk1/pp2bppp/2n1pn2/2pp4/3P4/2PBPN2/PP1N1PPP/R1BQ1RK1 w - - 0 8';
     vm.runInContext(`var config = {variant: 'chess'}, setup_fen = null, turn = 'w', prev_ply_count = 0, shown = [];
         var last_eval = {fen: ${JSON.stringify(START)}, lines: [{pv: 'd4c5'}]};
@@ -2173,7 +2168,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 { const psrc = panelSource(); const csrc = contentSource();
     // crazyhouse drops: the panel passes a legal drop on our turn, the page carries it from the pocket
     const premove_reply_playable_src = declSrc(psrc, 'premove_reply_playable') + '\n';
-    const c = vm.createContext({console}); c.self = c; vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    const c = chessWorld({console});
     vm.runInContext(`var config = {variant: 'crazyhouse'}, side = 'white'; function our_side() { return side; } ${premove_reply_playable_src}`, c);
     const pl = (fen, uci, variant = 'crazyhouse', side = 'white') => vm.runInContext(`config.variant = ${JSON.stringify(variant)}; side = ${JSON.stringify(side)}; premove_reply_playable(${JSON.stringify(fen)}, ${JSON.stringify(uci)})`, c);
     const W = 'rnbqkb1r/ppppppp1/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 3', B = W.replace(' w ', ' b ');
@@ -2196,8 +2191,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 { const psrc = panelSource();
     // the Humanize guards: run the real block against the real chess.js
     const hzGuards = declsOf(psrc, HZ_GUARD_NAMES);
-    const g = vm.createContext({}); g.self = g;
-    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), g);
+    const g = chessWorld();
     vm.runInContext(hzGuards, g);
     const X = (fen, uci) => vm.runInContext(`hz_exposure(Chess, 'chess', ${JSON.stringify(fen)}, ${JSON.stringify(uci)})`, g);
     const H = (fen, cand, best) => vm.runInContext(`hz_hangs(Chess, 'chess', ${JSON.stringify(fen)}, ${JSON.stringify(cand)}, hz_exposure(Chess, 'chess', ${JSON.stringify(fen)}, ${JSON.stringify(best)}))`, g);
@@ -2356,8 +2350,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        && v(`hz_match_pick(C, ${sh}, 0.7, () => 0)`).played === 2 && v(`hz_match_pick(C, ${sh}, 0.7, () => 0)`).rolled === 3
        && v(`hz_match_pick(C, ${sh}, 0.1, () => 0).cand.move`) === 'a');
     { // what kind of error: the real guards + match + time-control blocks on the real chess.js
-        const tg = vm.createContext({}); tg.self = tg;
-        vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), tg);
+        const tg = chessWorld();
         vm.runInContext(sl('// ==== HUMANIZE GUARDS ====', '// ==== END HUMANIZE GUARDS ====') + sl('// ==== HUMANIZE MATCH ====', '// ==== END HUMANIZE MATCH ====')
             + sl('// ==== HUMANIZE TIME CONTROL ====', '// ==== END HUMANIZE TIME CONTROL ===='), tg);
         const tv = (e) => JSON.parse(vm.runInContext(`JSON.stringify(${e})`, tg));
@@ -3421,8 +3414,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
     const d0 = csrc.indexOf('const DEFAULT_POSITION ='), dEnd = csrc.indexOf(';', d0) + 1, f0 = csrc.indexOf('function fenToPuzString(fen)');
     const cc = vm.createContext({}); vm.runInContext(csrc.slice(d0, dEnd) + '\n' + (declSrc(csrc, 'fenToPuzString') + '\n'), cc);
     const puz = (fen) => vm.runInContext(`fenToPuzString(${JSON.stringify(fen)})`, cc);
-    const c = vm.createContext({console}); c.self = c; vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
-    vm.runInContext(fs.readFileSync(ROOT + '/lib/lru.min.js', 'utf8'), c);
+    const c = chessWorld({console}, ['lib/lru.min.js']);
     const a = psrc.indexOf('function apply_page_rights('), p0 = psrc.indexOf('function parse_position_from_response(');
     const i0 = psrc.indexOf('const INITIAL_PLACEMENT =');
     vm.runInContext(`var config = {variant: 'chess'}, fen_cache = new LRU(100), turn = 'w', detected_prefix = null;
@@ -3445,8 +3437,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
 {
     const psrc = panelSource();
     const cut = (a, b) => { const i = psrc.indexOf(a), j = psrc.indexOf(b, i); return i < 0 || j < 0 ? '' : psrc.slice(i, j); };
-    const c = vm.createContext({}); c.self = c;
-    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    const c = chessWorld();
     vm.runInContext("var config = {variant: 'crazyhouse'}; var premove_tracker = {fen: ''};"
         + cut('// Premove certification window.', 'function premove_reply_playable')
         + cut('function premove_is_safe', '\n// Don\'t wait for the opponent'), c);
@@ -3471,8 +3462,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
 {
     const psrc = panelSource();
     const fn = (name) => { try { return declSrc(psrc, name) + '\n'; } catch (e) { return ''; } };
-    const c = vm.createContext({console: {log() {}, warn() {}}}); c.self = c;
-    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    const c = chessWorld({console: {log() {}, warn() {}}});
     vm.runInContext(`var config, premove_tracker, last_eval, premove_lines = 1, explorer_out_of_book = false, own_book = null,
         own_book_absent = false, player_book = null, detected_prefix = 'lc', sent = [];
         const PLAYER_BOOK_MIN = 2, TABLEBASE_MAX_MEN = 7, TABLEBASE_VARIANTS = ['chess', 'atomic', 'antichess'];
@@ -4125,9 +4115,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
         .replace(/^import [^\n]*\n/gm, '').replace(/^export /gm, '')
         .replace("import('/src/offscreen/maia3.js')", 'load3()');
     let now = 0;
-    const c = vm.createContext({console: {log() {}, warn() {}}, Date: {now: () => now}, TextDecoder, Uint8Array, BigInt64Array, Float64Array, BigInt, Math, Promise});
-    c.self = c;
-    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    const c = chessWorld({console: {log() {}, warn() {}}, Date: {now: () => now}, TextDecoder, Uint8Array, BigInt64Array, Float64Array, BigInt, Math, Promise});
     vm.runInContext(`var pending_stops = 0, stop_charged_at = 0, search_active = false, last_info_at = 0, one_pass_owed = 0, passed = [];
         const STOP_FLUSH_MS = 1500; function is_remote() { return false; } function is_one_pass() { return true; }
         function note_unsupported_variant() {} function download_progress_text() { return null; } function update_best_move() {}
@@ -4795,8 +4783,7 @@ print(json.dumps(r))`;
 // ---- audit 3.1.330 follow-up L3: the ponder width is not narrowed by a board-move count in Crazyhouse ----
 {
     const psrc = panelSource();
-    const c = vm.createContext({}); c.self = c;
-    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    const c = chessWorld();
     vm.runInContext('var config = {};' + (declSrc(psrc, 'ponder_line_count') + '\n'), c);
     const w = (variant, fen) => vm.runInContext(`config.variant = ${JSON.stringify(variant)}; ponder_line_count(${JSON.stringify(fen)}, null)`, c);
     // black in check from a8: one king step on the board, but the knight in hand can block on b8-g8
@@ -4985,8 +4972,7 @@ print(json.dumps(r))`;
 (async () => {
     const psrc = panelSource();
     const fn = (name) => { try { return declSrc(psrc, name) + '\n'; } catch (e) { return ''; } };
-    const c = vm.createContext({config: {variant: 'chess'}, console, Promise, String, Number, Math, Date}); c.self = c;
-    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    const c = chessWorld({config: {variant: 'chess'}, console, Promise, String, Number, Math, Date});
     // 1.e4 e5 2.Nf3 imaged from Black's side: in the image the white knight on f3 sits at c6
     const real = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R';
     let chips = null, err = null;
@@ -5019,8 +5005,7 @@ print(json.dumps(r))`;
 {
     const psrc = panelSource();
     const fn = (name) => { try { return declSrc(psrc, name) + '\n'; } catch (e) { return ''; } };
-    const c = vm.createContext({}); c.self = c;
-    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    const c = chessWorld();
     vm.runInContext("var config = {variant: 'chess'};" + ['flip_fen_turn', 'apply_castling_rights', 'follow_infer_ply'].map(fn).join('\n'), c);
     const infer = (prev, placement) => vm.runInContext(`follow_infer_ply(${JSON.stringify(prev)}, ${JSON.stringify(placement)})`, c);
     // a screen read is seeded "w - - 0 1"; White then castles short, then Black castles long
@@ -5059,8 +5044,7 @@ print(json.dumps(r))`;
 {
     const psrc = panelSource();
     const fn = (name) => { try { return declSrc(psrc, name) + '\n'; } catch (e) { return ''; } };
-    const c = vm.createContext({}); c.self = c;
-    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    const c = chessWorld();
     vm.runInContext(['pgn_san_tokens', 'bot_pgn_line'].map(fn).join('\n'), c);
     const toks = (p) => vm.runInContext(`pgn_san_tokens(${JSON.stringify(p)})`, c);
     const line = (p) => vm.runInContext(`bot_pgn_line(${JSON.stringify(p)})`, c);
@@ -5512,9 +5496,7 @@ print(json.dumps(r))`;
 {
     const psrc = panelSource();
     const fn = (name) => declSrc(psrc, name) + '\n';
-    const c = vm.createContext({console, i18n: (k, d) => d});
-    c.self = c;
-    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    const c = chessWorld({console, i18n: (k, d) => d});
     const followed = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2';
     let err = null;
     try {
@@ -5879,8 +5861,7 @@ print(json.dumps(r))`;
 {
     const psrc = panelSource();
     const fn = (name) => { try { return declSrc(psrc, name) + '\n'; } catch (e) { return ''; } };
-    const c = vm.createContext({console: {log() {}, warn() {}}, JSON}); c.self = c;
-    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    const c = chessWorld({console: {log() {}, warn() {}}, JSON});
     vm.runInContext(fn('variant_result'), c);
     const vr = (fen, v) => vm.runInContext(`variant_result(${JSON.stringify(fen)}, ${JSON.stringify(v)})`, c);
     ok('POPUP1-2 (3.1.333): a horde down to a promoted queen is still alive', vr('4k3/8/8/8/8/8/8/Q7 b - - 0 40', 'horde') === null, vr('4k3/8/8/8/8/8/8/Q7 b - - 0 40', 'horde'));
@@ -8944,8 +8925,7 @@ const G1 = (() => {
     const blocks = sl('// ==== HUMANIZE GUARDS ====', '// ==== END HUMANIZE GUARDS ====') + sl('// ==== HUMANIZE MATCH ====', '// ==== END HUMANIZE MATCH ====')
         + sl('// ==== HUMAN ERROR ====', '// ==== END HUMAN ERROR ====');
     // ---- the chooser, pure
-    const g = vm.createContext({}); g.self = g;
-    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), g);
+    const g = chessWorld();
     vm.runInContext(blocks, g);
     const v = (e) => JSON.parse(vm.runInContext(`JSON.stringify(${e})`, g));
     vm.runInContext(`var C = [{move:'a', drop:6, cp:-60}, {move:'b', drop:8, cp:-80}, {move:'c', drop:12, cp:-120}, {move:'d', drop:3, cp:-30}, {move:'e', drop:90, cp:-99900}];
@@ -8985,8 +8965,7 @@ const G1 = (() => {
     }
     // ---- the panel half: once per position, waits for the search and for Maia, display only
     const FEN = '4k3/8/8/8/1b6/8/3P4/4K3 w - - 0 1';
-    const ec = vm.createContext({}); ec.self = ec;
-    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), ec);
+    const ec = chessWorld();
     const fnSrc = (name) => declSrc(psrc, name) + '\n';
     vm.runInContext(`var config = {human_error: true, variant: 'chess', engine: 'sf'}; var turn = 'w'; var last_eval = {fen: '', lines: [], activeLines: 0};
         var ONE_PASS_ENGINES = ['maia']; function our_turn_now() { return true; } var maia = null; function hz_maia_probs() { return maia; }
@@ -9090,8 +9069,7 @@ const G1 = (() => {
     ok('...a circle, the site\'s own pale shapes and junk are not arrows',
        h('696,696,1,e4,green') === null && h('696,696,1,e2,e4,paleBlue') === null && h('') === null && h(null) === null);
 
-    const ec = vm.createContext({}); ec.self = ec;
-    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), ec);
+    const ec = chessWorld();
     vm.runInContext(['pawns_text', 'ua_move_after', 'ua_result', 'ua_parse_info', 'ua_label'].map(n => fnOf(psrc, n)).join(''), ec);
     const e = (x) => vm.runInContext(x, ec);
     const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -9201,8 +9179,7 @@ const G1 = (() => {
 // ==== OPENING REPERTOIRE ====
 {
     const psrc = panelSource();
-    const g = vm.createContext({}); g.self = g;
-    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), g);
+    const g = chessWorld();
     vm.runInContext(declsOf(psrc, HZ_GUARD_NAMES), g);
     const v = (e) => vm.runInContext(e, g);
     ok('opening: a deviation needs Maia at HZ_OPENING_MAIA_MIN or more; without a Maia read none passes; after the opening anything does',
@@ -9268,8 +9245,7 @@ const G1 = (() => {
 // ---- a new position replays only its own move, and what is kept answers as a replay from the start does ----
 {
     const psrc = panelSource();
-    const c = vm.createContext({console: {log() {}}}); c.self = c;
-    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    const c = chessWorld({console: {log() {}}});
     vm.runInContext('var config = {variant: "chess"}, last_pos = {}, last_eval = {};' + psrc.slice(psrc.indexOf('const PHASE_MIXEDNESS_THRESHOLD'), psrc.indexOf('function record_eval_history'))
         + declsOf(psrc, ['replay_holds', 'kept_game', 'game_replay', 'last_capture_from', 'game_fullmove']) + 'function forget() { kept_game = kept_phases = null; phase_cache = {key: null}; }', c);
     let played = 0, seed = 11;
@@ -9899,8 +9875,7 @@ const G1 = (() => {
     try {
         const el = {chess_line_1: {innerHTML: ''}, evaluation: {innerHTML: ''}, nps: {textContent: ''}};
         const root = {getElementById: (id) => el[id] || null};
-        const c = vm.createContext({console: {log() {}, warn() {}}, JSON, PANEL_ROOT: root, EN: en, DE: de}); c.self = c;
-        vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+        const c = chessWorld({console: {log() {}, warn() {}}, JSON, PANEL_ROOT: root, EN: en, DE: de});
         vm.runInContext(isrc, c);
         vm.runInContext(`MephistoI18n.setFallback(EN);
             var Chess = self.Chess, i18n = (k, d, v) => MephistoI18n.t(k, d, v);
@@ -11162,9 +11137,7 @@ const G1 = (() => {
     const A2 = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2';   // A after e2e4 e7e5: ours, in the line
     const B = '4k3/8/8/8/8/8/4P3/4K3 w - - 0 1';                                 // the next puzzle, not in A's line
     const run = (current) => {
-        const c = vm.createContext({console: {log() {}, warn() {}}});
-        c.self = c;
-        vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+        const c = chessWorld({console: {log() {}, warn() {}}});
         const r = {played: [], shown: [], reentered: []};
         let answer = null;
         c.r = r;
@@ -11584,9 +11557,7 @@ const G1 = (() => {
             release_deferred_search(${JSON.stringify(A)});`, rc);
         r.openRelease = reentered.length;
         // a database hit landing after the close: kept for a reopen, nothing shown, played or searched
-        const c = vm.createContext({console: {log() {}, warn() {}}});
-        c.self = c;
-        vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+        const c = chessWorld({console: {log() {}, warn() {}}});
         const out = {played: [], shown: [], reentered: [], suffix: 0};
         let answer = null;
         c.out = out;
@@ -11965,9 +11936,7 @@ const G1 = (() => {
 {
     const s = panelSource();
     const fnS = (n) => declSrc(s, n) + '\n';
-    const c = vm.createContext({console: {log() {}, warn() {}}, Math, Date, Map, String, parseInt, Number, Infinity, NaN});
-    c.self = c;
-    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    const c = chessWorld({console: {log() {}, warn() {}}, Math, Date, Map, String, parseInt, Number, Infinity, NaN});
     vm.runInContext(`var config = {variant: 'chess', engine: 'stockfish'};
         var turn = 'w', last_our_eval = null, humanize_roll = null, hz_think_rhythm = null;
         var last_eval = {};

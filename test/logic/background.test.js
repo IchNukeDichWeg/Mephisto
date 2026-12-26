@@ -1,6 +1,6 @@
 // Logic checks: the service worker and updater.
 // Run alone with: node test/logic/background.test.js
-const {fs, vm, ROOT, ok, eq, declSrc, panelSource, contentSource, workerSource, reviewSource, generalSource} = require('./harness');
+const {fs, vm, ROOT, ok, chessWorld, fakeChrome, eq, declSrc, panelSource, contentSource, workerSource, reviewSource, generalSource} = require('./harness');
 // The source of several whole declarations, in source order, as the vm runs them.
 const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 
@@ -944,10 +944,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 {
     const bg = workerSource();
     const pj = panelSource();
-    const c = vm.createContext({console: {log() {}, warn() {}}});
-    c.self = c;
-    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
-    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/syzygy.js', 'utf8'), c);
+    const c = chessWorld({console: {log() {}, warn() {}}}, ['src/scripts/syzygy.js']);
     // no real table files in the repo: a stand-in KRvK WDL table (the side with the rook wins), loaded
     // through the worker's own lazy loader, and a folder that holds the .rtbw only (a "WDL only" download)
     c.MephistoSyzygy.Tablebase.prototype.addBuffer = function (file) {
@@ -994,10 +991,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 // ---- audit 3.1.330 ANALYSISB-2: the in-browser prober never reads a 6-7 man table whole into the worker ----
 {
     const bg = workerSource();
-    const c = vm.createContext({console: {log() {}, warn() {}}});
-    c.self = c;
-    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
-    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/syzygy.js', 'utf8'), c);
+    const c = chessWorld({console: {log() {}, warn() {}}}, ['src/scripts/syzygy.js']);
     // a folder holding a full 3-6 man set (every table present); stand-in tables (none in the repo),
     // every read counted
     const reads = [];
@@ -1813,10 +1807,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 // ---- audit 3.1.331 SYZYGY-1: the local tablebase answer counts the halfmove clock (a 50-move save is blessed-loss, not loss) ----
 {
     const bg = workerSource();
-    const c = vm.createContext({console: {log() {}, warn() {}}});
-    c.self = c;
-    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
-    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/syzygy.js', 'utf8'), c);
+    const c = chessWorld({console: {log() {}, warn() {}}}, ['src/scripts/syzygy.js']);
     const S = c.MephistoSyzygy;
     // KQvKP, Black to move and lost on the tables (dtz -8); every reply wins for White in 7 plies.
     // At clock 93 only the pawn push b4b3 (clock back to 0) hands White the win; every king move
@@ -2313,9 +2304,7 @@ print(r['category'], r['moves'][0]['uci'] if r['moves'] else '-', ','.join(sorte
     const bsrc = workerSource();
     const at = bsrc.indexOf('func: (req) => {', bsrc.indexOf('async function botExploit('));
     const body = bsrc.slice(at + 'func: '.length, bsrc.indexOf('\n    },\n  });', at) + 6);
-    const c = vm.createContext({setTimeout}); c.self = c;
-    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
-    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/bot-games.js', 'utf8'), c);
+    const c = chessWorld({setTimeout}, ['src/scripts/bot-games.js']);
     // the page board stand-in: like chess.com's game.move(), a refused SAN does nothing and throws nothing
     vm.runInContext(`var board; var document = {querySelector: () => board};
         function setBoard(fen) { const x = new Chess(undefined, fen); board = {chess: x, game: {
@@ -2428,10 +2417,7 @@ print(r['category'], r['moves'][0]['uci'] if r['moves'] else '-', ','.join(sorte
 })().catch(e => { fails++; console.log('FAIL BACKGROUND-2 check threw: ' + (e && e.stack || e)); });
 // ---- a tablebase probe reads each position once, and what it keeps is always the position on the board ----
 {
-    const c = vm.createContext({console: {log() {}, warn() {}}});
-    c.self = c;
-    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
-    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/syzygy.js', 'utf8'), c);
+    const c = chessWorld({console: {log() {}, warn() {}}}, ['src/scripts/syzygy.js']);
     const calls = {board: 0, moves: 0, move: 0};
     for (const k of Object.keys(calls)) { const real = c.Chess.prototype[k]; c.Chess.prototype[k] = function (...a) { calls[k]++; return real.apply(this, a); }; }
     // Stand-in tables that look at the board they are handed, as the real ones do, and against a board of their
@@ -2469,10 +2455,7 @@ print(r['category'], r['moves'][0]['uci'] if r['moves'] else '-', ','.join(sorte
 // ---- audit 3.1.332 SYZYGY-1: a checkmating move is a loss at any halfmove clock, so mate in 1 at halfmove 99 ranks first ----
 {
     const bg = workerSource();
-    const c = vm.createContext({console: {log() {}, warn() {}}});
-    c.self = c;
-    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
-    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/syzygy.js', 'utf8'), c);
+    const c = chessWorld({console: {log() {}, warn() {}}}, ['src/scripts/syzygy.js']);
     const S = c.MephistoSyzygy;
     // KRQ v KN, White to move at halfmove 99: a7a8 mates; Qxd2 is a zeroing capture into a loss.
     // Stub tables like the real 3-4-5 set: White wins (dtz 1), a mated Black has dtz -1, any other Black position -2.
@@ -3349,7 +3332,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
         const c = vm.createContext({Date: {now: () => now}, running, games: [],
             $: (id) => (id === 'rv_run' ? run : null),
             loadPgnText(t) { log.loaded = t; c.games = Array(games).fill({}); },
-            chrome: {storage: {local: {get: async (k) => ({[k]: store[k]}), remove: async (k) => { delete store[k]; }}}}});
+            chrome: fakeChrome({storage: store})});
         vm.runInContext(rj.slice(ra, rj.indexOf('\n}\n', ra) + 3), c);
         await c.takePanelGame(() => current);
         log.left = 'mephisto_review_pgn' in store;

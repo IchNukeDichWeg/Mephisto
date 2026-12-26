@@ -1,6 +1,6 @@
 // Logic checks: the content scripts (content-script.js, panel-board.js, bot-games.js).
 // Run alone with: node test/logic/content-script.test.js
-const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource, contentSource, workerSource} = require('./harness');
+const {fs, vm, ROOT, ok, chessWorld, fakeChrome, eq, suiteSource, declSrc, panelSource, contentSource, workerSource} = require('./harness');
 
 // From-Position start capture (content-script): the page's initialFen -- or, on vs-AI pages that
 // ship no round JSON, the variant-link editor href (turn included!) -- must win over the piece
@@ -221,7 +221,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource, contentSource, w
     (async () => {
         const kept = {__cfg_migrated: '1', engine: '"cloud-stockfish-online"', search_mode: '"time"'};
         const w = {console, location: {protocol: 'chrome-extension:'}, navigator: {}, localStorage: {getItem: () => null, setItem() {}, removeItem() {}, length: 0, key: () => null},
-            chrome: {storage: {local: {get: async () => ({...kept}), set: async () => {}, remove: async () => {}}, onChanged: {addListener() {}}}}};
+            chrome: fakeChrome({storage: kept})};
         w.self = w; vm.createContext(w);
         vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8'), w);
         await w.MephistoConfig.init();
@@ -1896,8 +1896,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource, contentSource, w
         return ev.slice(n).filter(e => e.type === sid + 'p').flatMap(e => JSON.parse(e.detail).found);
     };
     const run = (payload) => {
-        const c = vm.createContext({console: {log() {}}}); c.self = c;
-        vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+        const c = chessWorld({console: {log() {}}});
         vm.runInContext('var config = null;\n' + cs.slice(i, j).replace(/^let puzSid = null;$/m, 'var puzSid = null;'), c);
         c.acceptPuzzleCaptures(probe(payload));
         return c;
@@ -1924,8 +1923,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource, contentSource, w
 {
     const cs = contentSource();
     const i = cs.indexOf('const puzzleCaptures = new Map();'), j = cs.indexOf('\n});\n', cs.indexOf('self.puzzleCaptureDebug')) + 5;
-    const c = vm.createContext({console: {log() {}}}); c.self = c;
-    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    const c = chessWorld({console: {log() {}}});
     vm.runInContext('var config = null;\n' + cs.slice(i, j).replace(/^let puzSid = null;$/m, 'var puzSid = null;'), c);
     const fen = '6k1/5pp1/7p/8/8/8/5PPP/R2R2K1 w - - 0 1';
     // the first reading is not legal from the position, the second is: the legal one wins
@@ -2148,9 +2146,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource, contentSource, w
 // replay stops, and the bot then plays for real -- or a wrong winner lets the line run from the wrong side
 // and the mate goes to the bot. So the library is held to it here, line by line.
 {
-    const c = vm.createContext({}); c.self = c;
-    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
-    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/bot-games.js', 'utf8'), c);
+    const c = chessWorld({}, ['src/scripts/bot-games.js']);
     // what is wrong with one entry, [] when nothing is
     vm.runInContext(`var vetLine = (g) => {
         const bad = [];
@@ -2231,8 +2227,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource, contentSource, w
 {
     const cs = contentSource();
     const pz = declSrc(cs, 'puzzleSanToUci');
-    const c = vm.createContext({console}); c.self = c;
-    vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
+    const c = chessWorld({console});
     try { vm.runInContext(pz, c); } catch (e) { ok('CONTENT1-1: puzzleSanToUci slice loads', false, e.message); }
     const fen = '6k1/5pp1/7p/8/8/8/5PPP/R2R2K1 w - - 0 1', want = 'd1d8 g8h7 a1b1';
     const run = (t) => { try { return c.puzzleSanToUci(fen, t); } catch (e) { return 'threw ' + e.message; } };
@@ -2497,17 +2492,8 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource, contentSource, w
     ok('BOTGAMES-1 (3.1.335): bot-games.js still points at the suite pin',
        header.includes('pinned in the suite by replaying each line through chess.js'));
     const suite = suiteSource(__filename);
-    const at = suite.indexOf('// ---- audit 3.1.335 BOTGAMES-1: every bot line is replayed through chess.js');
-    ok('BOTGAMES-1 (3.1.335): test_popup_logic.js has a block that replays every MephistoBotGames line', at >= 0);
-    if (at >= 0) {
-        const end = suite.indexOf('\n// ---- audit', at + 10);
-        const block = suite.slice(at, end < 0 ? undefined : end + 1);
-        const before = fails;
-        new Function('fs', 'vm', 'ROOT', 'ok', block)(
-            fs, {createContext: vm.createContext, runInContext: vm.runInContext},
-            ROOT, ok);
-        ok('BOTGAMES-1 (3.1.335): the pin it holds passes on the current library', fails === before);
-    }
+    ok('BOTGAMES-1 (3.1.335): test_popup_logic.js has a block that replays every MephistoBotGames line',
+       suite.includes('// ---- audit 3.1.335 BOTGAMES-1: every bot line is replayed through chess.js'));
 }
 {
     const csrc = contentSource();
@@ -4236,8 +4222,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource, contentSource, w
     const cs = contentSource();
     const area = {};
     const sc = vm.createContext({console, location: {protocol: 'https:'}, navigator: {},
-        chrome: {storage: {local: {get: async () => ({...area}), set: (o) => { Object.assign(area, o); }, remove: (k) => { delete area[k]; }},
-                           onChanged: {addListener() {}}}}});
+        chrome: fakeChrome({storage: area})});
     sc.self = sc; sc.globalThis = sc;
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8'), sc);
     const C = sc.MephistoConfig;
@@ -6559,7 +6544,7 @@ function panelDragRig(opts = {}) {
 }
 // ---- the 8x8 variants boards without their coordinate labels: which side is at the bottom, and the squares ----
 {
-    const lib = {}; lib.self = lib; vm.createContext(lib); vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), lib);
+    const lib = chessWorld();
     const Chess = vm.runInContext('Chess', lib), S = 90, pageWorld = require('../fake-world').fakeWorld(contentSource());
     const rect = (x, y, w) => ({left: x, top: y, width: w, height: w, right: x + w, bottom: y + w});
     const mk = () => {
