@@ -669,7 +669,7 @@ function applyPanelStyle() {
         // bottom. A right-anchored one (the fresh-install spot) follows the edge by itself.
         if (frame && frame.style.pointerEvents !== 'none' && wrap.style.right !== '0px') {
             const r = wrap.getBoundingClientRect();
-            const vw = Math.min(window.innerWidth, document.documentElement.clientWidth || window.innerWidth);
+            const vw = panelViewW();
             if (r.right > vw && r.left > 0) wrap.style.left = `${Math.max(0, Math.round(vw - r.width))}px`;
         }
         return;
@@ -1010,7 +1010,10 @@ function resizePanelBox() {
     keepPanelInView(wrap, frame);
 }
 
-// The visible height: innerHeight counts a classic horizontal scrollbar, which would cover the grip.
+// The visible size: innerWidth and innerHeight count a classic scrollbar, which would cover the grip.
+function panelViewW() {
+    return Math.min(window.innerWidth, document.documentElement.clientWidth || window.innerWidth);
+}
 function panelViewH() {
     return Math.min(window.innerHeight, document.documentElement.clientHeight || window.innerHeight);
 }
@@ -1480,7 +1483,7 @@ async function toggleOverlay() {
         resizing = true;
         frame.style.pointerEvents = 'none'; // the panel must not eat mousemove mid-resize
         const rect = wrap.getBoundingClientRect();
-        const vw = Math.min(window.innerWidth, document.documentElement.clientWidth || window.innerWidth);
+        const vw = panelViewW();
         // a panel on the right edge (Dock Right, the fresh-install spot, or dragged there) keeps that
         // edge and grows to the left, see gripResizeW
         resizeAt = {fromX: e.clientX, fromY: e.clientY, startW: rect.width, top: rect.top,
@@ -1535,7 +1538,7 @@ async function toggleOverlay() {
         // Inside the window across too: Chrome keeps sending mousemove past the window's edge while
         // the button is held, and a panel dropped out there (close button included) stayed out of
         // sight until a reopen. The same rule as a window resize: the whole panel in, a wider one at 0.
-        const vw = Math.min(window.innerWidth, document.documentElement.clientWidth || window.innerWidth);
+        const vw = panelViewW();
         const maxLeft = Math.max(0, vw - wrap.getBoundingClientRect().width);
         dragMoved = true;
         wrap.style.left = `${Math.min(Math.max(0, startLeft + e.clientX - dragFromX), maxLeft)}px`;
@@ -1559,7 +1562,7 @@ async function toggleOverlay() {
         // was left !== 0 alone, so every vertical move of a right-docked panel undocked it)
         if (panelDock !== 'free') {
             const r = wrap.getBoundingClientRect();
-            const vw = Math.min(window.innerWidth, document.documentElement.clientWidth || window.innerWidth);
+            const vw = panelViewW();
             if (panelDock === 'left' ? r.left !== 0 : Math.abs(r.right - vw) > 1) {
                 panelDock = 'free';
                 // the Dock select reads its value only on open; tell it

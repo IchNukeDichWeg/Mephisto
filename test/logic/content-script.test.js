@@ -1616,7 +1616,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
 // ---- audit 3.1.330 CLICKB-4: a panel docked Right does not sit under the page's scrollbar ----
 {
     const src = contentSource();
-    const body = declSrc(src, 'applyPanelStyle') + '\n';
+    const body = declsOf(src, ['panelViewW', 'applyPanelStyle']) + '\n';
     const run = (dock) => {
         const wrap = {style: {opacity: '1', left: '12px', right: 'auto'}, querySelector: () => null,
                       getBoundingClientRect: () => ({width: 300, left: 12})};
@@ -2489,7 +2489,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     let pushed = 0, saved = 0;
     const c = {dragging: true, dragMoved: true, panelDock: 'right', frame: {style: {}},
                wrap: {getBoundingClientRect: () => ({left: 700, right: 1154})}, saveOverlayBox: () => { saved++; }, overlayEl: () => null, RESTORE_BADGE_ID: "b",
-               window: {innerWidth: 1500}, document: {documentElement: {clientWidth: 1500}}, applyPanelStyle() {},
+               panelViewW: () => 1500, applyPanelStyle() {},
                self: {MephistoPanel: {panelStyleChanged: () => { pushed++; }}}};
     vm.createContext(c);
     try { vm.runInContext('(() => {' + body + '})()', c); } catch (e) { console.log('  threw ' + e.message); }
@@ -4341,7 +4341,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     const c = vm.createContext({panelOpacity: 100, panelDock: 'free', window: {innerWidth: 1024}, PANEL_OVERLAY_ID: 'p', RESTORE_BADGE_ID: 'b',
         document: {documentElement: {clientWidth: 1024}}, keepPanelInView() {}, saved: 0, saveOverlayBox() { c.saved++; }, wrap: null,
         overlayEl: (id) => id === 'p' ? c.wrap : null});
-    vm.runInContext(declSrc(cs, 'applyPanelStyle'), c);
+    vm.runInContext(declsOf(cs, ['panelViewW', 'applyPanelStyle']), c);
     const mk = (left, width, {right = 'auto', pe = 'auto'} = {}) => {
         const wrap = {style: {opacity: '1', left: `${left}px`, right},
             querySelector: () => ({style: {pointerEvents: pe}}),
@@ -5044,7 +5044,7 @@ function panelDragRig(opts = {}) {
         wrap, frame, grip, bar, signal: {},
         window: {innerWidth: vw, innerHeight: vh, addEventListener: (t, f) => { (winL[t] = winL[t] || []).push(f); }},
         document: {documentElement: {clientWidth: vw, clientHeight: vh}},
-        panelViewH: () => vh, panelH: () => 646,
+        panelViewW: () => vw, panelViewH: () => vh, panelH: () => 646,
         overlayEl: (id) => (id === 'badge' && state.badge ? {} : null),
         saveOverlayBox: () => { state.saved++; },
         applyPanelStyle: () => { state.styled++; },
