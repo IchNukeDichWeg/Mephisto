@@ -5419,6 +5419,21 @@ const HK = (() => {
     ok('GENERALJS-RARE-5: switching updates off during the first check, or during a Check, leaves "Off" with no button on offer',
        off(first) && off(check), [first, check]);
 })().catch(e => { fails++; console.log('FAIL GENERALJS-RARE-5 checks threw: ' + (e && e.stack || e)); });
+// ---- a refused download permission is said, not covered by the "Off" line in the same tick ----
+(async () => {
+    const {el, general, i18n} = G7, els = {};
+    for (const id of ['auto_update_checkbox', 'update_check_btn', 'update_folder_btn', 'update_install_btn', 'update_status']) els[id] = el();
+    let on = false;
+    const MephistoUpdater = {enabled: async () => on, setEnabled: async (v) => { on = v; }, requestPermission: async () => false, isReady: async () => false};
+    general({getElementById: (id) => els[id] || null}, {MephistoI18n: i18n, MephistoUpdater, navigator: {},
+        chrome: {runtime: {getManifest: () => ({version: '3.1.343'})}, storage: {local: {get: async () => ({}), remove: async () => {}}}}}).page.initUpdater();
+    await new Promise(r => setImmediate(r));
+    els.auto_update_checkbox.checked = true;
+    els.auto_update_checkbox.fire('change');
+    await new Promise(r => setImmediate(r));
+    eq('Automatic Updates with the permission refused: the box goes off again and the line says why',
+       [els.auto_update_checkbox.checked, on, els.update_status.textContent], [false, false, 'Chrome did not grant the download permission, so this stays off.']);
+})().catch(e => { fails++; console.log('FAIL the refused permission check threw: ' + (e && e.stack || e)); });
 // ---- GENERALJS-VIS-17 (3.1.343): the folder confirmation stays on screen next to the update line ----
 (async () => {
     const {ok, el, general, i18n} = G7;

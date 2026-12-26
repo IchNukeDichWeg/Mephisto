@@ -1512,16 +1512,18 @@ class GeneralSettings extends SettingsPage {
         };
 
         cb.addEventListener('change', async () => {
+            let denied = false;
             if (cb.checked) {
                 const granted = await MephistoUpdater.requestPermission().catch(() => false);
                 await MephistoUpdater.setEnabled(granted);
-                if (!granted) say(t('set.upd_denied', 'Chrome did not grant the download permission, so this stays off.'));
+                denied = !granted;
             } else {
                 // intent FIRST: chrome.permissions.remove can answer false and keep the permission
                 await MephistoUpdater.setEnabled(false);
                 await MephistoUpdater.dropPermission().catch(() => {});
             }
-            render();
+            await render();
+            if (denied) say(t('set.upd_denied', 'Chrome did not grant the download permission, so this stays off.'));
         });
 
         checkBtn.addEventListener('click', async () => {
