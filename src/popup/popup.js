@@ -3073,16 +3073,14 @@ function move_dropped_text(reason) {
     return i18n(reason.key, reason.text || '', vars);
 }
 
-// What a Trap Door engine refuses, besides the kings and the ring (lib/trapdoor.js throws on those): a pawn on rank 1 or
-// 8, more men than promotions can make, a king that can be taken. A misread screen gives such boards (24.12.2026).
-function trapdoor_possible(fen, chess) {
-    const placement = fen.split(' ')[0], ranks = placement.split('/');
-    if (/p/i.test(ranks[0] + ranks[7])) return false;
+// A Trap Door engine refuses more men than promotions can make (and what is_legal_position tests; lib/trapdoor.js
+// throws on the kings and the ring). A misread screen gives such boards (24.12.2026).
+function trapdoor_possible(placement) {
     for (const men of [placement.replace(/[^A-Z]/g, ''), placement.replace(/[^a-z]/g, '').toUpperCase()]) {
         const over = (man, home) => Math.max(0, men.split(man).length - 1 - home);
         if (over('P', 0) + over('Q', 1) + over('R', 2) + over('B', 2) + over('N', 2) > 8) return false;
     }
-    return !chess._isKingAttacked(chess.turn() === 'w' ? 'b' : 'w');
+    return true;
 }
 
 function is_legal_position(fen) {
@@ -3092,36 +3090,28 @@ function is_legal_position(fen) {
     } catch (e) {
         return false;
     }
-    // Piece counts, standard chess and Chess960 (same material; Horde has 36 pawns): the WASM Stockfish rejects
-    // >32 pieces and its input stays wedged for the life of the offscreen document.
-    if (!config.variant || config.variant === 'chess' || config.variant === 'fischerandom') {
-        const placement = fen.split(' ')[0];
+    const variant = config.variant || 'chess', [placement, , castling] = fen.split(' ');
+    const standard = variant === 'chess' || variant === 'fischerandom', trapdoor = variant === 'trapdoor';
+    // The other variants have their own rules (36 pawns and no king in Horde, no royal king in Antichess).
+    if (standard || trapdoor) {
+        const ranks = placement.split('/');
+        if (/p/i.test(ranks[0] + ranks[7])) return false;                        // a pawn on a back rank
+        if (chess._isKingAttacked(chess.turn() === 'w' ? 'b' : 'w')) return false;   // the king could be taken: the WASM engine reads out of bounds
+    }
+    if (trapdoor && !trapdoor_possible(placement)) return false;
+    if (standard) {
+        // the WASM Stockfish rejects more than 32 pieces, and its input stays wedged for the life of the offscreen document
         const count = (re) => (placement.match(re) || []).length;
         if (count(/[PNBRQK]/g) > 16 || count(/[pnbrqk]/g) > 16) return false;
         if (count(/P/g) > 8 || count(/p/g) > 8) return false;
         if (count(/K/g) !== 1 || count(/k/g) !== 1) return false;
     }
-    // strict legality for standard/960 only; other variants have their own rules (no king in antichess/horde)
-    if (config.variant === 'chess' || config.variant === 'fischerandom') {
-        if (chess._kings.w === -1 || chess._kings.b === -1) {
-            return false; // a missing king crashes the wasm engine (OOB)
-        }
-        const opponent = (chess.turn() === 'w') ? 'b' : 'w';
-        if (chess._isKingAttacked(opponent)) {
-            return false; // side-not-to-move in check => its king is capturable (engine OOB)
-        }
-        const ranks = fen.split(' ')[0].split('/');
-        if (/[pP]/.test(ranks[0]) || /[pP]/.test(ranks[7])) {
-            return false; // pawns cannot stand on the back ranks
-        }
-    }
-    if (config.variant === 'trapdoor' && !trapdoor_possible(fen, chess)) return false;
     // A castling right with no king or rook behind it is a corrupt FEN: the WASM Stockfish never answers it.
     // Standard chess only (in 960 the rook is not on a corner).
-    if (config.variant === 'chess') {
+    if (variant === 'chess') {
         const CASTLE_HOME = {K: ['e1', 'h1', 'w'], Q: ['e1', 'a1', 'w'],
                              k: ['e8', 'h8', 'b'], q: ['e8', 'a8', 'b']};
-        for (const right of (fen.split(' ')[2] || '-')) {
+        for (const right of (castling || '-')) {
             if (right === '-') continue;
             const home = CASTLE_HOME[right];
             if (!home) return false; // not a castling character

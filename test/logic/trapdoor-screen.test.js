@@ -419,6 +419,9 @@ const reader = (() => {
         PANEL_ROOT: {getElementById: id => ({board: {classList: {toggle() {}}}, 'trap-line': line, setup_fen_input: box})[id] || null}, apply_setup_fen: (keep) => applied.push([box.value, keep])});
     vm.runInContext(fn('paint_trap_ring', 'trap_count_button', 'trapdoor_possible', 'is_legal_position'), ui);
     const paint = (fen, held = true) => { ui.setup_fen = held ? fen : ''; ui.trap_ring_fen = ''; ui.paint_trap_ring(fen); return line.kids.map(k => !k.disabled); };
+    const possible = (placement) => ui.is_legal_position(placement + ' w - - 0 9');
+    eq('screen: a Trap Door board is refused with a pawn on a back rank, more men than promotions make, or a king that can be taken',
+       ['4k3/8/8/8/8/3PP3/3QK3/8', '4k2p/8/8/8/8/3PP3/3QK3/8', '4k3/8/8/8/PPPPPPPP/3QQ3/4K3/8', '4k3/8/8/8/8/3PP3/4K3/4R3', '4k3/8/8/8/4R3/3P4/3K4/8'].map(possible), [true, false, false, true, false]);
     const first = at(0).fen, last = at(23).fen;
     eq('screen: a position you set has two buttons for the moves left, one from the page and one that dropped have none', [paint(first), paint(last), paint(at(9).fen), paint(at(9).fen, false), paint(at(25).fen), paint('8/3k4/8/8/8/3K4/8/8 b - - 0 12')],
        [[true, false], [false, true], [true, true], [], [], [false, true]]);
