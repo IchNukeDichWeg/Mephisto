@@ -1355,6 +1355,7 @@ function on_toggle_changed(key, on) {
         const our = (our_side() === 'white') ? 'w' : 'b';
         const harvest = key === 'autoplay' && on && search_active && !is_remote()
             && !config.help_mode && !config.manual_mode
+            && search_multipv_set === effective_multipv()   // a search too narrow for Humanize is asked again
             && last_eval.fen && last_eval.fen.split(' ')[1] === our;
         if (harvest) {
             // not abandon_search() (the discard path); last_eval.fen stays so the push doesn't re-analyse
@@ -6424,9 +6425,14 @@ function human_error_lines() {
     return (config.human_error && !we_play) ? HUMANIZE_DEEP_MULTIPV : 1;
 }
 
+// Does the panel pick the move and play it? Only then does Humanize read its wide list.
+function engine_plays() {
+    return config.autoplay && !config.help_mode && !config.manual_mode && !config.simon_says_mode && !config.puzzle_mode;
+}
+
 function effective_multipv() {
     const floor = Math.max(multipv_floor(), human_error_lines());
-    if (!config.humanize) return Math.max(floor, parseInt(config.multiple_lines) || 1);
+    if (!config.humanize || !engine_plays()) return Math.max(floor, parseInt(config.multiple_lines) || 1);
     // The list must reach the deepest band with a share: a third/fourth-line move ranks ~8-13 too,
     // and with 6 lines those rolls fell back to the top move (a 60%-non-top mix played at 96%).
     const deepest = humanize_max_loss(humanize_rates(), false);

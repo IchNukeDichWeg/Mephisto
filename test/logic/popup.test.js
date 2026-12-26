@@ -414,15 +414,17 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
         + 'function humanize_thresholds() { return {}; }\nvar flags = {};\nfunction humanize_flag(k, d) { return k in flags ? flags[k] : d; }\n'
         + 'function playstyle_applies() { return config.variant === "chess"; }\n'   // a style lifts the floor only where it applies (POPUP3-5)
         + pj.match(/const HZ_MATCH_DEFAULT = (true|false);/)[0].replace('const', 'var') + '\n'
-        + (declsOf(pj, ['HUMANIZE_DEEP_MULTIPV', 'HUMANIZE_SHALLOW_REACH_CP', 'MULTIPV_FLOOR_MODES', 'style_needs_lines', 'BOOK_MULTIPV', 'multipv_floor', 'human_error_lines', 'HUMANIZE_ORDER', 'humanize_max_loss', 'effective_multipv']) + '\n'), m);
+        + (declsOf(pj, ['HUMANIZE_DEEP_MULTIPV', 'HUMANIZE_SHALLOW_REACH_CP', 'MULTIPV_FLOOR_MODES', 'style_needs_lines', 'BOOK_MULTIPV', 'multipv_floor', 'human_error_lines', 'HUMANIZE_ORDER', 'humanize_max_loss', 'engine_plays', 'effective_multipv']) + '\n'), m);
     const mpv = (cfg) => { m.config = cfg; return m.effective_multipv(); };
     eq('nothing switched on: the slider is the line count', mpv({multiple_lines: 1}), 1);
     eq('Fighter cannot choose without a second line', mpv({multiple_lines: 1, playstyle: 'fighter', variant: 'chess'}), 2);
     eq('nor can the complexity clock measure a gap', mpv({multiple_lines: 1, complexity_clock: true}), 2);
     eq('...and a slider set higher still wins', mpv({multiple_lines: 5, playstyle: 'fighter', variant: 'chess'}), 5);
-    eq('Err Like Your Rating draws mistakes on every move, so Humanize, where it is on by default, asks for the wide list', mpv({multiple_lines: 1, humanize: true}), 20);
+    eq('Err Like Your Rating draws mistakes on every move, so Humanize, where it is on by default, asks for the wide list', mpv({multiple_lines: 1, humanize: true, autoplay: true}), 20);
+    eq('...only where it picks the move: not with Autoplay off, in Help, Manual, Hand & Brain or Puzzle Mode',
+       ['', 'help_mode', 'manual_mode', 'simon_says_mode', 'puzzle_mode'].map(k => mpv({multiple_lines: 1, humanize: true, autoplay: !!k, [k]: true})).join(), '1,1,1,1,1');
     m.flags = {humanize_match: false};
-    eq('...and with it off, humanize keeps its own deeper list', mpv({multiple_lines: 1, humanize: true, playstyle: 'fighter', variant: 'chess'}), 6);
+    eq('...and with it off, humanize keeps its own deeper list', mpv({multiple_lines: 1, humanize: true, autoplay: true, playstyle: 'fighter', variant: 'chess'}), 6);
     m.flags = {};
     eq('Suggest a Human Error asks for the wide list on its own, so an inaccuracy has a rank to sit at', mpv({multiple_lines: 1, human_error: true}), 20);
     m.flags = {humanize_match: false};

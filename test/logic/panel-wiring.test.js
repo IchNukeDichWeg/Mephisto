@@ -153,9 +153,10 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
     const held = panel({}, {state: {setup_fen: 'H'}}).set('qs_help', true);
     eq('WIRE-TOGGLE: a set position is searched again in place', [held.did(/^(abandon|search)/), held.st.last_eval.fen], [['abandon_search', 'search_same_position'], 'P w']);
     // Autoplay turned on while `go infinite` runs: its answer is used, not thrown away
-    const run = (more = {}, cfg = {}) => { const p = panel(cfg, {...more, state: {search_active: true, ...more.state}}).set('qs_autoplay', true); return [p.did(/^(send_engine_uci|abandon)/).join(), p.st.last_eval.fen, p.pushed?.autoplay]; };
+    const run = (more = {}, cfg = {}) => { const p = panel(cfg, {...more, state: {search_active: true, search_multipv_set: 1, ...more.state}}).set('qs_autoplay', true); return [p.did(/^(send_engine_uci|abandon)/).join(), p.st.last_eval.fen, p.pushed?.autoplay]; };
     eq('WIRE-TOGGLE: Autoplay on mid-search on our turn stops the search for its move', run(), ['send_engine_uci stop', 'P w', true]);
     eq('WIRE-TOGGLE: ...not on theirs, on a native host, with nothing running or before any position', [run({state: {last_eval: {fen: 'P b'}}}), run({remote: true}), run({state: {search_active: false}}), run({state: {last_eval: {fen: ''}}})].map(r => r[0]), Array(4).fill('abandon_search'));
+    eq('WIRE-TOGGLE: ...nor when that search is narrower than Humanize needs: it is asked again', run({state: {search_multipv_set: 1, effective_multipv: () => 20}}), ['abandon_search', '', true]);
     const off = panel({autoplay: true}, {state: {search_active: true}}).set('qs_autoplay', false); ok('WIRE-TOGGLE: ...and not when it is turned off', off.did(/^send_engine_uci/).length === 0 && off.did(/^abandon/).length === 1, off.log);
 }
 // ---- the turn switch, the bot row, Detect ----
@@ -376,7 +377,7 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
     ok('PLAY: a position the native engine is already on is not asked twice, the next one is', native.st.asked.join() === 'A,B' && native.st.native_inflight.posKey === 'B', native.st.asked);
     const held_push = run(['adopt_pushed_position'], {setup_fen: 'H', last_eval: {fen: 'L'}, board: {orientation: () => 'white'}}, `adopt_pushed_position({orient: 'black', dom: 'D'})`);
     ok('PLAY: a page push leaves a set position alone', held_push.log.length === 0 && held_push.st.last_eval.fen === 'L', held_push.log);
-    const auto_on = (fen) => run(['on_toggle_changed'], {config: {}, search_active: true, last_eval: {fen}, our_side: () => 'white', is_remote: () => false, move_owners_off: () => [], keep_alive_wanted: () => false}, `on_toggle_changed('autoplay', true)`)
+    const auto_on = (fen) => run(['on_toggle_changed'], {config: {}, search_active: true, search_multipv_set: 1, effective_multipv: () => 1, last_eval: {fen}, our_side: () => 'white', is_remote: () => false, move_owners_off: () => [], keep_alive_wanted: () => false}, `on_toggle_changed('autoplay', true)`)
         .log.filter(l => /^(send_engine_uci|reanalyse|push_config)/.test(l)).join('|');
     const autos = [auto_on('x w'), auto_on('x b')];
     ok('PLAY: Autoplay turned on mid-search on our turn stops it for its move; on theirs it searches again',
