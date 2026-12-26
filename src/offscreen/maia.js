@@ -102,7 +102,7 @@ export async function createMaiaEngine(level, listen, net = null) {
     const session = await ort.InferenceSession.create(bytes);
     console.log(`[lc0 net] ${file} loaded (${bytes.length} bytes), onnxruntime ready`);
 
-    let history = [], legalUcis = [], castles = new Set(), black = false, multipv = 1;
+    let position = [], history = [], legalUcis = [], castles = new Set(), black = false, multipv = 1;
 
     function setPosition(fen, moves) {
         const chess = new self.Chess('chess', fen || undefined);
@@ -132,6 +132,8 @@ export async function createMaiaEngine(level, listen, net = null) {
     }
 
     async function go() {
+        // here and not on `position`: a move that cannot be played then fails this go, not the one before
+        setPosition(...position);
         // Read once, before the await: the load flush can send [position X, go, position Y, go] in one
         // loop, and go#1 would rank Y's moves with X's logits.
         const legal = legalUcis, blk = black, cs = castles, lines = multipv;
@@ -160,7 +162,7 @@ export async function createMaiaEngine(level, listen, net = null) {
             }
             else if (line.startsWith('position')) {
                 const m = /position\s+(?:fen\s+(.+?)|startpos)(?:\s+moves\s+(.*))?$/.exec(line);
-                if (m) setPosition(m[1], m[2]);
+                if (m) position = [m[1], m[2]];
             }
             // A failed pass still owes a `bestmove`, or the panel sits on "calculating" for good (the
             // watchdog stands down because `isready` is answered locally).

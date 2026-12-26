@@ -1174,6 +1174,12 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
     ok('GAP-14: ...and Black\'s castling rights are "ours" to the net, White\'s none "theirs"', on.join() === '64,64,0,0', on);
     r = await play('maia3.js', 'l => createMaia3Engine(l, 1500)', FEN, async () => ({move_logits: wants('d2d3', 4352), value_logits: {data: [0, 0, 3]}}));
     ok('GAP-14: Maia-3 as Black reads each move\'s score at its mirrored place', r.lines.at(-1) === 'bestmove d7d6' && / score cp [1-9]\d* .* pv d7d6$/.test(r.lines.at(-2)), r.lines);
+    // a move list that cannot be played: the answer to the position before must not stand in for it
+    for (const [file, make] of [['maia.js', 'l => createMaiaEngine(1500, l)'], ['maia2.js', 'l => createMaia2Engine(l, 1500, 1500)'], ['maia3.js', 'l => createMaia3Engine(l, 1500)']]) {
+        const bad = await play(file, make, FEN + ' moves a7a6 a6a4', async () => ({}));
+        ok(`${file}: a position whose moves are not legal is answered with the reason and no move`,
+           bad.lines.length === 2 && /^info string maia\d? error Error: Invalid move/.test(bad.lines[0]) && bad.lines[1] === 'bestmove (none)', bad.lines);
+    }
     r = await play('maia.js', 'l => createMaiaEngine(1500, l)', FEN, async () => { throw new Error('out of memory'); });
     ok('GAP-14: a failed Maia-1 pass says why and still sends a bestmove, or the panel would wait for good',
        r.lines.join('|') === 'info string maia error Error: out of memory|bestmove (none)', r.lines);
