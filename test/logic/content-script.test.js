@@ -779,7 +779,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
 // ---- audit 3.1.329 CLICK-3: a 4PC move held back is held before the from-click only ----
 {
     const s = contentSource();
-    const fnText = ['SQ4', 'heldBackNow', 'plannedThinkMs', 'plannedMoveMs', 'simulateMove4PC'].map(n => declSrc(s, n)).join('\n') + '\n';
+    const fnText = ['SQ4', 'heldBackNow', 'moveTiming', 'pacing', 'plannedThinkMs', 'plannedMoveMs', 'simulateMove4PC'].map(n => declSrc(s, n)).join('\n') + '\n';
     const c = vm.createContext({console: {warn() {}}, Math, RegExp, Promise, clicks: [], asks: [],
         window: {innerHeight: 800}, DOMRect: function (x, y, w, h) { Object.assign(this, {x, y, width: w, height: h, left: x, top: y}); }});
     vm.runInContext(`var config = {think_time: 0, think_variance: 0, move_time: 0, move_variance: 0}, moveGen = 1, deferredWhileHidden = false, heldAt = [];
@@ -819,7 +819,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
             function fourPCBoard() { return board; } async function simulatePromotionClicks() { return ${picked} ? undefined : false; } function heldBackNow() { return null; }
             function boardStillMatchesAnalysis() { return true; } function repushAsResume() { repushes++; }
             var nclick = 0; async function simulateClickSquare() { if (++nclick === 2 && ${lands}) board = {d4: board.d2}; }   // the to-click lands it
-            ${['SQ4', 'plannedThinkMs', 'plannedMoveMs', 'simulateMove4PC'].map(n => declSrc(s, n)).join('\n')}`, c);
+            ${['SQ4', 'moveTiming', 'pacing', 'plannedThinkMs', 'plannedMoveMs', 'simulateMove4PC'].map(n => declSrc(s, n)).join('\n')}`, c);
         for (let i = 0; i < times; i++) { vm.runInContext('nclick = 0; board = {d2: {seat: "r", type: "P"}}', c); await vm.runInContext(`simulateMove4PC('${move}', 0, 1)`, c); }
         return c.repushes;
     };
@@ -1414,7 +1414,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
         }
         ${half.replace('let halfClicked', 'var halfClicked').replace('let fromClickInFlight', 'var fromClickInFlight')}
         ${declSrc(s, 'squareIndex8') + '\n'}
-        ${['refuseUnplayable', 'squareRect', 'squareUnder', 'FITTS_REF_ID', 'fittsScale', 'plannedThinkMs', 'plannedMoveMs', 'simulateMove'].map(n => declSrc(s, n)).join('\n') + '\n'}
+        ${['refuseUnplayable', 'squareRect', 'squareUnder', 'FITTS_REF_ID', 'fittsScale', 'moveTiming', 'pacing', 'plannedThinkMs', 'plannedMoveMs', 'simulateMove'].map(n => declSrc(s, n)).join('\n') + '\n'}
         ${declSrc(s, 'repushAsResume') + '\n'}
         function noteMissedMove() {}
         ${declSrc(s, 'simulateMoveVerified')}`, c);
@@ -1747,7 +1747,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     ok('CONTENT1-1: a time-trouble move\'s timing (200/0) leaves the panel\'s own Move Time / Variance at 400/400',
        panel.move_time === 400 && panel.move_variance === 400 && !panel.threw, panel);
     ok('CONTENT1-1: ...and the content script still clicks that move with the timing it was sent',
-       vars.config && vars.config !== panel && vars.config.move_time === 200 && vars.config.move_variance === 0, vars.config);
+       vars.config && vars.config !== panel && vars.moveTiming?.move_time === 200 && vars.moveTiming.move_variance === 0, vars.moveTiming);
 }
 // ---- audit 3.1.331 CONTENT1-2: Streamer Alert asks again on a new position, not only on a config push ----
 {
@@ -2236,7 +2236,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
 // ---- audit 3.1.332 CONTENT1-2: a move sent with think=null budgets the configured think, so the watchdog never drops the guard mid-think ----
 {
     const cs = contentSource();
-    const mv = ['movingWatchdog', 'movingSince', 'movingBudget', 'movingSpeculative', 'moveGen', 'beginMoving', 'endMoving'].map(n => declSrc(cs, n)).join('\n');
+    const mv = ['movingWatchdog', 'movingSince', 'movingBudget', 'movingSpeculative', 'moveGen', 'moveTiming', 'pacing', 'beginMoving', 'endMoving'].map(n => declSrc(cs, n)).join('\n');
     let T = 0, timers = [], pushes = 0;
     const c = vm.createContext({console, Number, Date: {now: () => T},
         setTimeout: (f, ms) => { timers.push({at: T + ms, f}); return timers.length; }, clearTimeout: (id) => { if (timers[id - 1]) timers[id - 1].f = null; },
@@ -2626,7 +2626,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     // the branch hands the message to adoptPanelConfig: the real function, called the same way
     const pushBody = /\} else if \(response\.pushConfig\) \{\n\s*adoptPanelConfig\(response\);\n\s*\} else if/.test(s)
         ? declSrc(s, 'adoptPanelConfig') + '\nadoptPanelConfig(response);' : 'throw new Error("pushConfig branch changed");';
-    const timingLine = (s.match(/^\s*moveTiming = response\.timing \|\| null;\n\s*if \(moveTiming\) Object\.assign\(config, moveTiming\);$/m) || [''])[0];
+    const timingLine = (s.match(/^\s*moveTiming = response\.timing \|\| null;$/m) || [''])[0];
     const c = vm.createContext({console: {log() {}, warn() {}}, setTimeout, Promise, Date, Math, inputs: [], dragMs: [],
         DOMRect: function (x, y, w, h) { Object.assign(this, {x, y, width: w, height: h}); }});
     vm.runInContext(`var site = 'lichess', moveGen = 0, pendingForPush = null, lastAimed = null, lastPushKey = null, lastDisplayKey = null;
@@ -2652,7 +2652,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
         ${half.replace('let halfClicked', 'var halfClicked').replace('let fromClickInFlight', 'var fromClickInFlight')}
         ${declSrc(s, 'repushAsResume') + '\n'}
         ${declSrc(s, 'squareIndex8') + '\n'}
-        ${['refuseUnplayable', 'squareRect', 'squareUnder', 'FITTS_REF_ID', 'fittsScale', 'plannedThinkMs', 'plannedMoveMs', 'simulateMove'].map(n => declSrc(s, n)).join('\n') + '\n'}`, c);
+        ${['refuseUnplayable', 'squareRect', 'squareUnder', 'FITTS_REF_ID', 'fittsScale', 'pacing', 'plannedThinkMs', 'plannedMoveMs', 'simulateMove'].map(n => declSrc(s, n)).join('\n') + '\n'}`, c);
     const play = async (setting, paced) => {
         c.inputs.length = 0;
         vm.runInContext('onPushConfig', c)({pushConfig: true, config: {drag_moves: true, think_time: 0, think_variance: 0, move_time: setting, move_variance: setting}});
@@ -4235,24 +4235,25 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     // the branch hands the message to adoptPanelConfig: the real function, called the same way
     const pushBody = /\} else if \(response\.pushConfig\) \{\n\s*adoptPanelConfig\(response\);\n\s*\} else if/.test(s)
         ? declSrc(s, 'adoptPanelConfig') + '\nadoptPanelConfig(response);' : 'throw new Error("pushConfig branch changed");';
-    const timing = (s.match(/^\s*moveTiming = response\.timing \|\| null;\n\s*if \(moveTiming\) Object\.assign\(config, moveTiming\);$/m) || [''])[0];
+    const timing = (s.match(/^\s*moveTiming = response\.timing \|\| null;$/m) || [''])[0];
     const c = vm.createContext({});
     vm.runInContext(`var config = null, moving = false, moveTiming = null, lastPushKey = null, lastDisplayKey = null, deferredWhileHidden = false, resumePush = false;
         function applyHideOpponent() {} function syncUserArrowWatch() {} function maybeCheckStreamer() {}
         function startPositionObserver() {} function schedulePush() {}
         function push(cfg) { const response = {pushConfig: true, config: cfg}; ${pushBody} }
-        function automove(t) { const response = {automove: true, timing: t}; ${timing} moving = true; }`, c);
+        function automove(t) { const response = {automove: true, timing: t}; ${timing} moving = true; }
+        ${declSrc(s, 'pacing')}`, c);
     const RAW = {move_time: 1000, move_variance: 1000, think_time: 3000, think_variance: 3000};
     vm.runInContext('push', c)({...RAW});
     vm.runInContext('automove', c)({move_time: 150, move_variance: 0, think_time: 400, think_variance: 0});
     vm.runInContext('push', c)({...RAW, autoplay: true});   // a quick setting flipped mid-move
-    const mid = JSON.parse(JSON.stringify(vm.runInContext('config', c)));
+    const mid = vm.runInContext('({...pacing(), autoplay: config.autoplay, setting: config.move_time})', c);
     ok('CONTENT1-RARE-12: a push mid-move keeps the move\'s paced timing and still takes the new setting',
        !!timing && mid.move_time === 150 && mid.move_variance === 0 && mid.think_time === 400 && mid.autoplay === true, mid);
-    ok('CONTENT1-RARE-12: ...and the Move Time setting (the drag gate) is still the raw one', mid.move_time_setting === 1000, mid);
+    ok('CONTENT1-RARE-12: ...and the Move Time setting (the drag gate) is still the raw one', mid.setting === 1000, mid);
     vm.runInContext('moving = false', c);
     vm.runInContext('push', c)({...RAW});
-    ok('CONTENT1-RARE-12: a push between moves takes the settings as they are', vm.runInContext('config.move_time', c) === 1000);
+    ok('CONTENT1-RARE-12: a push between moves takes the settings as they are', vm.runInContext('pacing().move_time', c) === 1000);
 }
 
 // ---- audit 3.1.343 CONTENT1-RARE-4: a held hotkey acts once, not once per auto-repeat ----
@@ -4526,7 +4527,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
         async function simulateDragSquares() { inputs.push('drag'); }
         ${half.replace('let halfClicked', 'var halfClicked').replace('let fromClickInFlight', 'var fromClickInFlight')}
         let endDragSelect = null;
-        ${['beginMoving', 'endMoving', 'removeOverlay', 'closePanel', 'squareIndex8', 'refuseUnplayable', 'squareRect', 'squareUnder', 'FITTS_REF_ID', 'fittsScale', 'plannedThinkMs', 'plannedMoveMs', 'simulateMove'].map(n => declSrc(s, n)).join('\n')}`, c);
+        ${['beginMoving', 'endMoving', 'removeOverlay', 'closePanel', 'squareIndex8', 'refuseUnplayable', 'squareRect', 'squareUnder', 'FITTS_REF_ID', 'fittsScale', 'moveTiming', 'pacing', 'plannedThinkMs', 'plannedMoveMs', 'simulateMove'].map(n => declSrc(s, n)).join('\n')}`, c);
     const play = async (close) => {
         c.inputs.length = 0; c.closeInThink = close;
         const gen = vm.runInContext('beginMoving(0)', c);
@@ -6055,7 +6056,7 @@ function panelDragRig(opts = {}) {
             const DROP_RE = /^[PNBRQ]@[a-h][1-8]$/, UCI_RE = /^[a-h][1-8][a-h][1-8][qrbn]?$/;
             function dropMove(r) { said.push(r.key + ':' + (r.vars && r.vars.piece)); }
             function clickableBoardBounds() { reached++; return null; } function noBoardRepush() {}
-            ${['refuseUnplayable', 'squareRect', 'squareUnder', 'FITTS_REF_ID', 'fittsScale', 'plannedThinkMs', 'plannedMoveMs', 'simulateMove'].map(n => declSrc(s, n)).join('\n')}`, c);
+            ${['refuseUnplayable', 'squareRect', 'squareUnder', 'FITTS_REF_ID', 'fittsScale', 'moveTiming', 'pacing', 'plannedThinkMs', 'plannedMoveMs', 'simulateMove'].map(n => declSrc(s, n)).join('\n')}`, c);
         return vm.runInContext(`simulateMove('${move}', false)`, c).then(v => ({v, said: c.said, reached: c.reached}));
     };
     // a site that queened by itself: the promotion square read back after the move landed

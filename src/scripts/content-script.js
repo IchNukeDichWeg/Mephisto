@@ -241,7 +241,6 @@ function playAutomove(response) {
     }
     // the think/move timing the popup read fresh for this move, so slider changes apply at once
     moveTiming = response.timing || null;
-    if (moveTiming) Object.assign(config, moveTiming);
     const gen = beginMoving(response.think, response.verify === false);
     let playing;
     try {
@@ -289,15 +288,10 @@ function dropMovedOn(...trace) {
 
 // The panel's settings arrive (on open, and after every change).
 function adoptPanelConfig(response) {
-    // A COPY: in-page, `response.config` IS the panel's own object, and the automove's
-    // Object.assign(config, response.timing) would write one move's timing into the panel's settings.
+    // A COPY: in-page, `response.config` IS the panel's own object, and nothing written here may reach its settings
     config = {...response.config};
-    // the Move Time setting; config.move_time is overwritten per automove with the paced value
-    config.move_time_setting = config.move_time;
-    // A push during a move (a quick setting, an adopted Maia rating) carries the raw settings: the
-    // clicks still to come keep this move's paced timing, or a scramble's capped travel went back
-    // to the full Move Time.
-    if (moving && moveTiming) Object.assign(config, moveTiming);
+    // the latest move's own pace ends with that move; during it, the clicks still to come keep it
+    if (!moving) moveTiming = null;
     applyHideOpponent(!!config.hide_opponent); // follows the setting on every config push
     syncUserArrowWatch();                      // Evals on Your Arrows, likewise
     maybeCheckStreamer();   // opt-in; one lookup per opponent, skipped entirely when off
@@ -4122,6 +4116,7 @@ let movingSince = 0;
 let movingBudget = 0;
 let movingSpeculative = false; // the in-flight session is a blind premove, not a real move
 let moveTiming = null;          // the paced think/move timing of the latest automove (fresh_timing)
+const pacing = () => moveTiming || config;   // where its four times are read; config keeps your own
 let moveGen = 0;               // identifies a session, so a superseded one can't clear its successor
 
 // set and cleared explicitly, never toggled: the watchdog and the move's `.finally` can both fire
@@ -4133,9 +4128,9 @@ function beginMoving(thinkMs = null, speculative = false) {
     // With no explicit think the move still waits one: budget the largest draw of think_time +
     // think_variance (uncapped; Human Move Times draws well past 15 s), plus the largest click budget
     // (move_time + variance at Fitts' 1.6 ceiling).
-    const num = (v) => Number(v) || 0;
-    const think = (thinkMs != null) ? num(thinkMs) : num(config?.think_time) + num(config?.think_variance ?? config?.think_time);
-    movingBudget = think + (num(config?.move_time) + num(config?.move_variance ?? config?.move_time)) * 1.6 + 15000;
+    const num = (v) => Number(v) || 0, pace = pacing();
+    const think = (thinkMs != null) ? num(thinkMs) : num(pace?.think_time) + num(pace?.think_variance ?? pace?.think_time);
+    movingBudget = think + (num(pace?.move_time) + num(pace?.move_variance ?? pace?.move_time)) * 1.6 + 15000;
     // safety net for a move that never resolves; the grace sits ON TOP of this move's own budget
     clearTimeout(movingWatchdog);
     const gen = ++moveGen;
@@ -6146,12 +6141,14 @@ function fittsScale(bounds, orientation, fromSq, toSq) {
 // the configured delay; without one the variance defaults to the time itself, as the panel's fresh_timing does.
 function plannedThinkMs(think) {
     if (think != null) return think;
-    return config.think_time + Math.random() * (config.think_variance ?? config.think_time);
+    const {think_time, think_variance} = pacing();
+    return think_time + Math.random() * (think_variance ?? think_time);
 }
 
 // the Move Time budget before Fitts's scaling
 function plannedMoveMs() {
-    return config.move_time + Math.random() * (config.move_variance ?? config.move_time);
+    const {move_time, move_variance} = pacing();
+    return move_time + Math.random() * (move_variance ?? move_time);
 }
 
 function simulateMove(move, deselect, think = null, sessionGen = undefined, direct = false) {
@@ -6262,12 +6259,12 @@ function simulateMove(move, deselect, think = null, sessionGen = undefined, dire
             if (dueDrop > 0) await promiseTimeout(dueDrop);
             return;
         }
-        // Gated on the SETTING: a randomized total would flip drags and clicks move by move, and the
-        // clock-paced config.move_time turned a game to clicks as the clock ran down. ChessBase must
+        // Gated on the SETTING, not this move's own pace: a randomized total would flip drags and clicks move
+        // by move, and the clock's pace turned a game to clicks as the clock ran down. ChessBase must
         // drag too (singleClickDisabled: two clicks select and do nothing), per cbGeometry().dragOnly.
         const mustDrag = (site === 'chessbase' && !!cbGeometry()?.dragOnly)
             || (isChesscomVariants() && variantsPieceOn(move.substring(2, 4), orientation));
-        if (mustDrag || (config.drag_moves && (config.move_time_setting ?? config.move_time) >= DRAG_MIN_MS)) {
+        if (mustDrag || (config.drag_moves && config.move_time >= DRAG_MIN_MS)) {
             // floored for the toggle too: the clock can pace this move under DRAG_MIN_MS
             const dragMs = Math.max(approachMs + travelMs, DRAG_MIN_MS);
             await simulateDragSquares(getBoundsFromCoords(move.substring(0, 2)),
