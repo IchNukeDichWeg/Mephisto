@@ -47,7 +47,8 @@ const SEARCH_CAP_MS = 20000;
 
 // ---- the real code, sliced -------------------------------------------------------------------
 // popup.js plus the panel files split out of it (an older tree without the split reads popup.js alone)
-const src = createRequire(import.meta.url)(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../test/panel-source.js')).panelSource(ROOT);
+const {panelSource, offscreenSource} = createRequire(import.meta.url)(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../test/panel-source.js'));
+const src = panelSource(ROOT);
 const block = (a, b) => src.slice(src.indexOf(a), src.indexOf(b));
 const fn = (name) => { const i = src.indexOf(`function ${name}(`); if (i < 0) throw new Error('no ' + name);
     return src.slice(i, src.indexOf('\n}\n', i) + 3); };
@@ -69,31 +70,21 @@ vm.runInContext([
 const H = ctx;
 if (A.natural) vm.runInContext(`HZ_NATURAL_HANG = ${+A.natural}`, ctx);   // calibration only
 
-// ---- Maia-3 (optional, --maia): the real encoder from src/offscreen/maia3.js on onnxruntime-node,
-// so the natural-hang rule sees the probabilities the panel would. Needs onnxruntime-node on NODE_PATH.
+// ---- Maia-3 (optional, --maia): the extension's own src/offscreen/maia3.js on onnxruntime-node, so the
+// natural-hang rule sees the probabilities the panel would. Needs onnxruntime-node on NODE_PATH.
 let maia = null;
 if (A.maia) {
     const ort = createRequire(import.meta.url)('onnxruntime-node');
-    const m3 = fs.readFileSync(ROOT + '/src/offscreen/maia3.js', 'utf8');
-    const enc = m3.slice(m3.indexOf('// ---- encoding'), m3.indexOf('// ---- adapter'));
-    const mctx = {Math}; vm.createContext(mctx);
-    vm.runInContext(enc.replace(/^const /gm, 'var ').replace(/^function /gm, 'function '), mctx);
     const model = A.maia === 'true' ? ROOT + '/lib/engine/maia3/maia3-23m.onnx' : A.maia;
-    const session = await ort.InferenceSession.create(model, {intraOpNumThreads: 1});
+    const mctx = vm.createContext({console, Float32Array, BigInt64Array,
+        ort: {Tensor: ort.Tensor, InferenceSession: {create: (net) => ort.InferenceSession.create(net, {intraOpNumThreads: 1})}},
+        fetchModel: async () => fs.readFileSync(model)});
+    vm.runInContext(offscreenSource('maia3.js'), mctx);
+    const net = await mctx.maia3Net();
     maia = async (fen, elo) => {
-        const c = new H.Chess(undefined, fen);
-        const black = c.turn() === 'b';
-        const legal = c.moves({verbose: true}).map(mv => mv.from + mv.to + (mv.promotion || ''));
-        const out = await session.run({
-            tokens: new ort.Tensor('float32', Float32Array.from(mctx.encode(fen)), [1, 64, mctx.TOKEN_DIM]),
-            self_elo: new ort.Tensor('int64', BigInt64Array.from([BigInt(elo)]), [1]),
-            oppo_elo: new ort.Tensor('int64', BigInt64Array.from([BigInt(elo)]), [1]),
-        });
-        const logits = out.move_logits.data, sc = [];
-        for (const u of legal) { const i = mctx.MOVE_TO_IDX.get(black ? mctx.mirrorMove(u) : u); if (i !== undefined) sc.push([u, logits[i]]); }
-        const mx = Math.max(...sc.map(x => x[1])); let sum = 0;
-        for (const x of sc) { x[2] = Math.exp(x[1] - mx); sum += x[2]; }
-        return new Map(sc.map(x => [x[0], x[2] / sum]));
+        const board = new H.Chess(undefined, fen);
+        const legal = board.moves({verbose: true}).map(mv => mv.from + mv.to + (mv.promotion || ''));
+        return new Map((await net.predict({board, legal, black: board.turn() === 'b', selfElo: elo, oppoElo: elo})).moves);
     };
 }
 
