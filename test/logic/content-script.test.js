@@ -592,15 +592,19 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
 // ---- PAGE-10: board overlays follow the board with the engine idle ----
 {
     const src = contentSource();
-    const body = ['overlayPlaced', 'overlayFollowTimer', 'boardPlace', 'followPlace', 'overlayFollow'].map(n => declSrc(src, n)).join('\n') + '\n';
+    const body = declsOf(src, ['LAYERS', 'layersQueued', 'layersFrame', 'overlayMsgs', 'showLayer', 'drawQueuedLayers', 'clearLayer', 'userArrowsWatched', 'boardPlace', 'followPlace', 'followTimer', 'followLayers', 'followTick']) + '\n';
     let rect = {left: 10, top: 10, width: 400, height: 400}, tick = null, cleared = 0;
     const log = [];
     const c = {window: {scrollX: 0, scrollY: 0}, Math, clickableBoardBounds: () => rect, getOrientation: () => 'white', is4PC: () => false,
         setInterval: (f) => { tick = f; return 1; }, clearInterval: () => { cleared++; tick = null; },
+        document: {visibilityState: 'visible'}, requestAnimationFrame: (f) => { frame = f; return 1; },
         drawHintArrows: (a, r) => log.push('hint:' + a), drawEvalBar: () => log.push('bar'), drawMoveClass: () => log.push('class'),
-        hideUnderSitePopovers: () => {}};
-    vm.runInNewContext(body + ';this.follow = overlayFollow;', c);
-    c.follow('hint', {arrows: 'A'}); c.follow('bar', {frac: 1});
+        drawUserArrows: (a) => { if (a.length) log.push('user:' + a); }, sendUserArrows: () => log.push('read'),
+        clearHintArrow() {}, clearEvalBar() {}, clearMoveClass() {}, hideUnderSitePopovers: () => {}};
+    let frame = null;
+    vm.runInNewContext(body + ';this.show = showLayer; this.clear = clearLayer; this.follow = followLayers; this.watch = (on) => { userArrowsWatched = on; };', c);
+    c.show('hint', {arrows: 'A'}); c.show('evalBar', {frac: 1}); frame();
+    log.length = 0;
     tick();
     ok('an unchanged board redraws nothing', log.length === 0, log);
     rect = {...rect, left: 60}; tick();
@@ -609,11 +613,15 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     ok('...once', log.length === 2, log);
     c.window.scrollY = 200; rect = {...rect, top: rect.top - 200}; tick();
     ok('a scroll places them again: the rows under the board that the graph avoids came into the window', log.length === 4, log);
-    c.follow('hint', null); c.follow('bar', null);
-    ok('with nothing drawn, the timer stops', cleared === 1 && tick === null, cleared);
-    ok('the badge key carries the place, and closing the panel forgets all three',
-       /`\$\{sq\}\|\$\{msg\.glyph\}\|\$\{msg\.color\}\|\$\{boardPlace\(\)\}`/.test(src)
-       && /for \(const kind of \['hint', 'bar', 'moveClass'\]\) overlayFollow\(kind, null\);/.test(src));
+    c.clear('hint'); c.clear('evalBar');
+    ok('with nothing drawn, the timer stops', tick === null, cleared);
+    c.watch(true); c.follow(); log.length = 0; tick();
+    ok('Evals on Your Arrows keeps it going with nothing drawn: the arrows are read on it', log.join() === 'read', log);
+    c.show('userArrows', {items: ['e2e4']}); frame(); log.length = 0; rect = {...rect, left: 90}; tick();
+    ok('...and their labels follow the board like the rest', log.join() === 'read,user:e2e4', log);
+    c.watch(false); c.clear('userArrows');
+    ok('...until it is switched off', tick === null);
+    ok('the badge key carries the place', /`\$\{sq\}\|\$\{msg\.glyph\}\|\$\{msg\.color\}\|\$\{boardPlace\(\)\}`/.test(src));
 }
 // ---- PAGE-7: a move waits while a live chess.com board shows history ----
 {
@@ -1610,10 +1618,8 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
             let onConn, onDisc; const host = {removed: 0, remove() { this.removed++; }};
             const c = vm.createContext({chrome: {runtime: {lastError: null, onConnect: {addListener: (f) => onConn = f}}}, clearInterval() {}, clearTimeout() {}});
             c.host = host;
-            vm.runInContext(`var overlayHost = host, overlayRoot = {}, dragVeil = ${veil ? '{}' : 'null'}, userArrowTimer = null, positionObserver = null, pushDebounce = null;
+            vm.runInContext(`var overlayHost = host, overlayRoot = {}, dragVeil = ${veil ? '{}' : 'null'}, userArrowsWatched = false, LAYERS = {}, positionObserver = null, pushDebounce = null;
                 var PANEL_OVERLAY_ID = 'p'; function overlayEl(id) { return ${panelOpen ? '{}' : 'null'}; }
-                function dropPendingOverlay() {} function clearEvalBar() {} function clearHintArrow() {} function clearMoveClass() {}
-                function overlayFollow() {} function drawUserArrows() {}
                 ${declSrc(csrc, 'clearPageDraws')}
                 ${csrc.slice(s, e)}`, c);
             onConn({name: 'mephisto-toolbar-popup', onDisconnect: {addListener: (f) => onDisc = f}});
@@ -4440,7 +4446,7 @@ const stretched = (box, content, more = {}) => ({...more, box, get scrollHeight(
         rect: {left: 100, top: 50, width: 800, height: 800}, clickableBoardBounds: () => c.rect, overlayEl: () => (draws ? {remove() {}} : null),
         boardGeometry: () => ({bounds: c.rect, square: 100, squareCenter: () => [50, 50]}), boardSvg: () => { draws++; return {}; }, getOverlayRoot: () => ({appendChild() {}})});
     vm.runInContext(['SQ4', 'HINT_OVERLAY_ID', 'lastHintKey', 'HINT_LABEL_Y', 'hintLabelRows', 'clearHintArrow', 'arrowAlpha', 'hintBadgeInk', 'hintArrowItems', 'stackHintMarks', 'hintItemSvg',
-        'USER_ARROW_OVERLAY_ID', 'userArrowTimer', 'boardPlace', 'drawHintArrows', 'drawUserArrows'].map(n => declSrc(contentSource(), n)).join('\n'), c);
+        'USER_ARROW_OVERLAY_ID', 'userArrowsWatched', 'boardPlace', 'drawHintArrows', 'drawUserArrows'].map(n => declSrc(contentSource(), n)).join('\n'), c);
     const hint = (region) => { const was = draws; c.drawHintArrows([{move: 'e2e4', color: '#0a5bd3'}], region); return draws - was; };
     const user = () => { const was = draws; c.drawUserArrows([{move: 'e2e4', label: '+1'}]); return draws - was; };
     const got = [hint(), hint()];
@@ -4459,10 +4465,11 @@ const stretched = (box, content, more = {}) => ({...more, box, get scrollHeight(
     const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     const cs = contentSource();
     const rect = (left, top, w, h) => ({left, top, right: left + w, bottom: top + h, width: w, height: h});
-    const layer = (z, r) => ({style: {zIndex: String(z), visibility: ''}, getBoundingClientRect: () => r});
+    let reads = 0, asked = 0;
+    const layer = (z, r) => ({style: {zIndex: String(z), visibility: ''}, getBoundingClientRect: () => { reads++; return r; }});
     const c = vm.createContext({BOARD_OVERLAY_Z: 2147483645, pops: {}, overlayRoot: null,
-        document: {querySelectorAll: (sel) => Object.entries(c.pops).filter(([k]) => sel.split(', ').includes(k))
-            .map(([, r]) => ({getBoundingClientRect: () => r}))}});
+        document: {querySelectorAll: (sel) => (asked++, Object.entries(c.pops).filter(([k]) => sel.split(', ').includes(k))
+            .map(([, r]) => ({getBoundingClientRect: () => r})))}});
     vm.runInContext(['SITE_POPOVER_SEL', 'hideUnderSitePopovers'].map(n => declSrc(cs, n)).join('\n'), c);
     const board = layer(2147483645, rect(385, 65, 736, 736)), bar = layer(2147483645, rect(349, 65, 28, 736));
     const panel = layer(2147483646, rect(400, 100, 454, 600));
@@ -4477,8 +4484,12 @@ const stretched = (box, content, more = {}) => ({...more, box, get scrollHeight(
     ok('VIS-OVERLAYS-10: the layers come back once it closes, and a menu that misses the board leaves them',
        same(run({}), ['', '', '']) && same(run({'#topnav section:hover > div': rect(100, 53, 140, 219)}), ['', '', '']));
     ok('VIS-OVERLAYS-10: a closed (zero-size) picker element hides nothing', same(run({'#promotion-choice': rect(0, 0, 0, 0)}), ['', '', '']));
-    ok('VIS-OVERLAYS-10: every draw and both 400ms follow timers run the check',
-       (cs.match(/hideUnderSitePopovers\(\);/g) || []).length === 3 && /overlayPlaced\[kind\] = payload;\n\s*hideUnderSitePopovers\(\);/.test(cs));
+    reads = asked = 0;
+    run({});
+    ok('with nothing open no layer is measured, so the page is not laid out again', reads === 0 && asked === 1, [reads, asked]);
+    c.overlayRoot = {children: [panel]};
+    run({});
+    ok('...and with no layer on the board the page is not searched', asked === 1, asked);
 }
 
 // ---- audit 3.1.343 VIS-OVERLAYS-16: a drag-select crop goes only to a BOOTED in-page panel ----

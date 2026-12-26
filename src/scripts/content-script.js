@@ -358,30 +358,24 @@ function handleExtensionMessage(response, sender, sendResponse) {
     } else if (response.pushConfig) {
         adoptPanelConfig(response);
     } else if (response.drawHint) {
-        scheduleOverlayDraw('hint', response);
+        response.arrows?.length ? showLayer('hint', response) : clearLayer('hint');
     } else if (response.clearHint) {
-        dropPendingOverlay('hint');
-        clearHintArrow();
-        overlayFollow('hint', null);
+        clearLayer('hint');
     } else if (response.drawUserArrows) {
-        drawUserArrows(response.items);
+        response.items?.length ? showLayer('userArrows', response) : clearLayer('userArrows');
     } else if (response.drawMoveClass) {
-        drawMoveClass(response);
-        overlayFollow('moveClass', response);
+        showLayer('moveClass', response);
     } else if (response.clearMoveClass) {
-        clearMoveClass();
-        overlayFollow('moveClass', null);
+        clearLayer('moveClass');
     } else if (response.panelStyle) {
         setPanelStyle(response.panelStyle);
     } else if (response.panelStyleRead) {
         // the panel asks for its Opacity / Dock rows when it opens, since they do not live in its config
         return {opacity: panelOpacity, dock: panelDock};
     } else if (response.drawEvalBar) {
-        scheduleOverlayDraw('evalbar', response);
+        showLayer('evalBar', response);
     } else if (response.clearEvalBar) {
-        dropPendingOverlay('evalbar');
-        clearEvalBar();
-        overlayFollow('bar', null);
+        clearLayer('evalBar');
     } else if (response.oppAlert) {
         showOppAlert(response.label, response.drop, response.san, response.uci);
     } else if (response.consoleMessage) {
@@ -865,14 +859,8 @@ function applyHideOpponent(on) {
 // Clear everything drawn on the board and stop scraping. The host div and its closed root go too,
 // except while a screen-select veil is up: its own tear-down clears dragVeil.
 function clearPageDraws() {
-    dropPendingOverlay('evalbar');   // a queued frame must not repaint what we just took off
-    dropPendingOverlay('hint');
-    clearEvalBar();
-    clearHintArrow();
-    clearMoveClass();
-    for (const kind of ['hint', 'bar', 'moveClass']) overlayFollow(kind, null);
-    clearInterval(userArrowTimer); userArrowTimer = null;
-    drawUserArrows([]);
+    userArrowsWatched = false;
+    for (const kind in LAYERS) clearLayer(kind);
     if (!dragVeil) { overlayHost?.remove(); overlayHost = null; overlayRoot = null; }
     positionObserver?.disconnect(); positionObserver = null;
     clearTimeout(pushDebounce); pushDebounce = null;
@@ -1802,7 +1790,7 @@ function drawHintArrows(arrows, region) {
     getOverlayRoot().appendChild(svg);
     lastHintKey = key;
     // Evals on Your Arrows puts its label under what sits below each head (label rows, or the discs of
-    // a shaft that climbs in), now, not at its next 400 ms poll (the screen reader's region is not the
+    // a shaft that climbs in), now, not on the next tick (the screen reader's region is not the
     // page board those arrows are read from)
     const below = {};
     for (const {to} of items) below[to] = rows[to + 1] ?? (discs[to + -1] ? 1 : 0);
@@ -1815,10 +1803,10 @@ function drawHintArrows(arrows, region) {
 //   lichess:   svg.cg-shapes > g > g[cgHash="696,696,1,e2,e4,green"]; user brushes are the four
 //              in USER_ARROW_BRUSHES, the site's own shapes use pale ones.
 //   chess.com: wc-chess-board svg.arrows > polygon.arrow[data-arrow="e2e4"].
-// Polled at 400 ms and sent only on a change: the site rebuilds the arrow layer on every redraw.
+// Read on the follow timer and sent only on a change: the site rebuilds the arrow layer on every redraw.
 const USER_ARROW_OVERLAY_ID = 'mephisto-userarrow-overlay';
 const USER_ARROW_BRUSHES = new Set(['green', 'red', 'blue', 'yellow']);
-let userArrowTimer = null, userArrowKey = null, userArrowItems = [], userArrowDrawKey = null;
+let userArrowsWatched = false, userArrowKey = null, userArrowItems = [], userArrowDrawKey = null;
 
 function parseCgHash(hash) {
     const t = String(hash || '').split(',');
@@ -1841,24 +1829,18 @@ function readUserArrows() {
     return [...new Set(moves.filter(m => /^[a-h][1-8][a-h][1-8]$/.test(m || '')))];
 }
 
+function sendUserArrows() {
+    const moves = readUserArrows(), key = moves.join(' ');
+    if (key === userArrowKey) return;
+    userArrowKey = key;
+    sendToPanel({userArrows: moves});
+}
 function syncUserArrowWatch() {
-    const on = !!config?.user_arrow_evals && (site === 'lichess' || site === 'chesscom');
+    userArrowsWatched = !!config?.user_arrow_evals && (site === 'lichess' || site === 'chesscom');
     userArrowKey = null;   // a (re)opened panel has not been told yet
-    if (!on) {
-        clearInterval(userArrowTimer); userArrowTimer = null;
-        drawUserArrows([]);
-        return;
-    }
-    if (userArrowTimer) return;
-    const tick = () => {
-        const moves = readUserArrows();
-        const key = moves.join(' ');
-        if (key !== userArrowKey) { userArrowKey = key; sendToPanel({userArrows: moves}); }
-        if (userArrowItems.length) drawUserArrows(userArrowItems);   // follows a resized or moved board
-        hideUnderSitePopovers();
-    };
-    userArrowTimer = setInterval(tick, 400);
-    tick();
+    if (!userArrowsWatched) return clearLayer('userArrows');
+    sendUserArrows();
+    followLayers();
 }
 
 function drawUserArrows(items) {
@@ -1993,30 +1975,42 @@ const EVALHIST_OVERLAY_ID = 'mephisto-evalhist-overlay';
 // MultiPV 3, 2s): 51 info lines, ~25 redraws a second. So draws are coalesced to one per animation
 // frame, newest payload wins (each is an absolute redraw); a hidden tab falls back to a slow timer.
 // Clears are immediate and drop the draw queued behind them.
-const pendingOverlay = {};   // kind -> newest payload waiting for the frame
-let overlayFrame = null;
+const LAYERS = {
+    hint: {draw: (m) => drawHintArrows(m.arrows, m.region),
+           clear: () => { clearHintArrow(); drawUserArrows(userArrowItems); }},   // whose labels stood below the hint's
+    evalBar: {draw: drawEvalBar, clear: clearEvalBar},
+    moveClass: {draw: drawMoveClass, clear: clearMoveClass},
+    userArrows: {draw: (m) => drawUserArrows(m.items), clear: () => drawUserArrows([])},
+};
+const layersQueued = {}, layersShown = {};   // kind -> its newest payload
+let layersFrame = null;
 let overlayMsgs = 0, overlayDraws = 0;   // the ratio IS the measurement; both go in the diagnostics
-function scheduleOverlayDraw(kind, payload) {
+function showLayer(kind, payload) {
     overlayMsgs++;
-    pendingOverlay[kind] = payload;
-    if (overlayFrame !== null) return;
-    const run = () => { overlayFrame = null; flushOverlayDraws(); };
-    overlayFrame = (document.visibilityState === 'hidden') ? setTimeout(run, 250)
-                                                           : requestAnimationFrame(run);
+    layersQueued[kind] = payload;
+    if (layersFrame !== null) return;
+    layersFrame = (document.visibilityState === 'hidden') ? setTimeout(drawQueuedLayers, 250)
+                                                          : requestAnimationFrame(drawQueuedLayers);
 }
-function flushOverlayDraws() {
-    const hint = pendingOverlay.hint, bar = pendingOverlay.evalbar;
-    delete pendingOverlay.hint;
-    delete pendingOverlay.evalbar;
-    if (hint) { overlayDraws++; drawHintArrows(hint.arrows, hint.region); overlayFollow('hint', hint.arrows?.length ? hint : null); }
-    if (bar) { overlayDraws++; drawEvalBar(bar); overlayFollow('bar', bar); }
+function drawQueuedLayers() {
+    layersFrame = null;
+    for (const kind in layersQueued) {
+        overlayDraws++;
+        layersShown[kind] = layersQueued[kind];
+        delete layersQueued[kind];
+        LAYERS[kind].draw(layersShown[kind]);
+    }
+    hideUnderSitePopovers();   // a fresh draw under an open picker must not flash over it
+    followLayers();
+}
+function clearLayer(kind) {
+    delete layersQueued[kind];
+    delete layersShown[kind];
+    LAYERS[kind].clear();
+    hideUnderSitePopovers();
+    followLayers();
 }
 
-// The overlays follow the board: placed in document coordinates on an engine message, they stayed
-// put after a resize, a collapsed sidebar or a flip. A timer, not a ResizeObserver (a board that only
-// moved has not resized); runs only while something is drawn.
-const overlayPlaced = {hint: null, bar: null, moveClass: null};
-let overlayFollowTimer = null, overlayFollowPlace = null;
 // The board's place in the document and the way it is turned, one string: what every layer on it depends on.
 // clickableBoardBounds, not getBoard: ChessBase has no board element. A 4PC board turns four ways, which its
 // first coordinate label tells (getOrientation answers 'white' there).
@@ -2035,34 +2029,34 @@ function followPlace() {
     const place = boardPlace();
     return place && `${place} ${window.scrollX},${window.scrollY}`;
 }
-function overlayFollow(kind, payload) {
-    overlayPlaced[kind] = payload;
-    hideUnderSitePopovers();   // a fresh draw under an open picker must not flash over it
-    if (!overlayPlaced.hint && !overlayPlaced.bar && !overlayPlaced.moveClass) {
-        clearInterval(overlayFollowTimer);
-        overlayFollowTimer = null;
-        return;
+// The layers follow the board: placed in document coordinates on an engine message, they stayed
+// put after a resize, a collapsed sidebar or a flip. A timer, not a ResizeObserver (a board that only
+// moved has not resized); runs only while something is drawn, or while the user's arrows are read.
+let followTimer = null, followedPlace = null;
+function followLayers() {
+    if (!userArrowsWatched && !Object.keys(layersShown).length) {
+        clearInterval(followTimer);
+        followTimer = null;
+    } else if (!followTimer) {
+        followedPlace = followPlace();
+        followTimer = setInterval(followTick, 400);
     }
-    if (overlayFollowTimer) return;
-    overlayFollowPlace = followPlace();
-    overlayFollowTimer = setInterval(() => {
-        hideUnderSitePopovers();
-        const place = followPlace();
-        if (!place || place === overlayFollowPlace) return;
-        overlayFollowPlace = place;
-        const {hint, bar, moveClass} = overlayPlaced;
-        if (hint) drawHintArrows(hint.arrows, hint.region);
-        if (bar) drawEvalBar(bar);
-        if (moveClass) drawMoveClass(moveClass);
-    }, 400);
 }
-function dropPendingOverlay(kind) { delete pendingOverlay[kind]; }
+function followTick() {
+    if (userArrowsWatched) sendUserArrows();
+    const place = followPlace();
+    if (place && place !== followedPlace) {
+        followedPlace = place;
+        for (const kind in layersShown) LAYERS[kind].draw(layersShown[kind]);
+    }
+    hideUnderSitePopovers();
+}
 
 // The board layers sit in the page's root stacking context at BOARD_OVERLAY_Z (they must beat every
 // site's board), so they painted over what a site opens on top of the board: the promotion pickers,
 // chess.com's game-over modal, lichess's nav dropdowns over ranks 8-7. No z-index sits between a
 // board and its own picker, so a layer that overlaps an open one is hidden until it closes. Checked
-// on every hint, bar and badge draw and by the two 400ms follow timers.
+// once after each frame's draws, after a clear and by the follow timer.
 const SITE_POPOVER_SEL = [
     '#promotion-choice',                          // lichess promotion picker
     '.promotion-window', '.promotion-piece',      // chess.com promotion picker
@@ -2090,18 +2084,16 @@ function boardCover() {
 }
 
 function hideUnderSitePopovers() {
-    if (!overlayRoot) return;
+    const layers = [...overlayRoot?.children ?? []].filter(el => el.style.zIndex === String(BOARD_OVERLAY_Z));   // the panel and veil stay
+    if (!layers.length) return;
     const pops = [];
     for (const e of document.querySelectorAll(SITE_POPOVER_SEL)) {
         const r = e.getBoundingClientRect();
         if (r.width > 0 && r.height > 0) pops.push(r);
     }
-    for (const el of overlayRoot.children) {
-        if (el.style.zIndex !== String(BOARD_OVERLAY_Z)) continue;   // the panel and veil stay
-        const r = el.getBoundingClientRect();
-        const under = pops.some(p => r.left < p.right && p.left < r.right && r.top < p.bottom && p.top < r.bottom);
-        el.style.visibility = under ? 'hidden' : '';
-    }
+    const covered = (r) => pops.some(p => r.left < p.right && p.left < r.right && r.top < p.bottom && p.top < r.bottom);
+    // measured only when something is open: reading a layer just written makes the page lay out again
+    for (const el of layers) el.style.visibility = pops.length && covered(el.getBoundingClientRect()) ? 'hidden' : '';
 }
 
 // An eval bar, graph or stats box in page coordinates under the panel, made (and `init`ed) on first use.

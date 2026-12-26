@@ -3807,13 +3807,10 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
     const tab = (panelOpen, name) => {
         const c = vm.createContext({calls: [], listeners: [], panelOpen, PANEL_OVERLAY_ID: 'p', clearInterval() {}, clearTimeout() {},
             chrome: {runtime: {lastError: null, onConnect: {addListener: f => c.listeners.push(f)}}}});
-        vm.runInContext(`var userArrowTimer = 1, positionObserver = {disconnect() { calls.push('observer'); }}, pushDebounce = null;
+        vm.runInContext(`var userArrowsWatched = true, LAYERS = {hint: 1, evalBar: 1}, positionObserver = {disconnect() { calls.push('observer'); }}, pushDebounce = null;
             var dragVeil = null, overlayHost = null, overlayRoot = null;   // L13: the disconnect also drops the host
             function overlayEl(id) { return panelOpen ? {} : null; }
-            function dropPendingOverlay(k) { calls.push('drop ' + k); }
-            function clearEvalBar() { calls.push('bar'); } function clearHintArrow() { calls.push('hint'); }
-            function clearMoveClass() { calls.push('badge'); } function overlayFollow(k, v) { calls.push('follow ' + k); }
-            function drawUserArrows(items) { calls.push('arrows ' + items.length); }
+            function clearLayer(k) { calls.push('clear ' + k + (userArrowsWatched ? ' and go on reading' : '')); }
             function removeOverlay() { calls.push('removeOverlay'); }
             ${cut(cs, 'function clearPageDraws() {', '\nfunction removeOverlay')}
             ${cut(cs, "chrome.runtime.onConnect.addListener((port) => {\n    if (port.name !== 'mephisto-toolbar-popup')", '\nwindow.addEventListener(\'pagehide\'')}`, c);
@@ -3833,7 +3830,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
            JSON.stringify(res?.popup) === '[{"needPage":true,"tabId":42},[42,"mephisto-toolbar-popup"]]' && res.inpage?.length === 0, res);
         const k = res?.closed?.calls || [];
         ok('CLICKB-2: when the popup goes, the tab clears its arrows, eval bar, badge and user-arrow labels and stops scraping',
-           ['hint', 'bar', 'badge', 'arrows 0', 'follow hint', 'follow bar', 'follow moveClass', 'observer'].every(x => k.includes(x))
+           k.join() === 'clear hint,clear evalBar,observer'
            && res.closed.observer === null && !k.includes('removeOverlay'), res?.closed);
         ok('CLICKB-2: an open floating panel keeps its drawings, and other ports do nothing',
            res?.panel?.calls?.length === 0 && res?.other?.calls?.length === 0, res);
@@ -9022,7 +9019,7 @@ const G1 = (() => {
     ok('DISPLAY ONLY: no move path reads the arrows or their evals',
        MOVE_PATHS.every(n => psrc.indexOf(`function ${n}(`) >= 0 && !/user_arrow|ua_/.test(fnOf(psrc, n))));
     ok('...the board only reads the user brushes and polls only while the setting is on',
-       /const on = !!config\?\.user_arrow_evals && \(site === 'lichess' \|\| site === 'chesscom'\);/.test(csrc));
+       /userArrowsWatched = !!config\?\.user_arrow_evals && \(site === 'lichess' \|\| site === 'chesscom'\);/.test(csrc));
     const keys = ['set.user_arrow_evals', 'set.tip.user_arrow_evals', 'set.user_arrow_replies', 'set.tip.user_arrow_replies'];
     const dir = ROOT + '/src/i18n/locales/', files = fs.readdirSync(dir);
     const loc = Object.fromEntries(files.map(f => [f.replace('.json', ''), JSON.parse(fs.readFileSync(dir + f, 'utf8'))]));
