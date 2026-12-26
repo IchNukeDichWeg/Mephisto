@@ -805,7 +805,7 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
     await h.advance(60000);
     ok('...but a client still loading, then holding, an engine keeps it open', h.closedAt() === null, h.closedAt());
 })().catch(e => { fails++; console.log('FAIL OFFSCREEN-1 checks threw: ' + (e && e.stack || e)); });
-// ---- audit 3.1.331 OFFSCREEN-2: a failed net download does not leave one more engine instance per retry ----
+// ---- audit 3.1.331 OFFSCREEN-2: a failed net download leaves no engine instance behind ----
 (async () => {
     // The whole offscreen host on a simulated clock; SF 19 recommends one net, and the download fails
     // until `netUp` (or setNnueBuffer throws when `badBuffer`).
@@ -835,23 +835,23 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
     h.msg('7', {cmd: 'init', engine: 'stockfish-19-nnue', variant: 'chess'});
     for (let i = 0; i < 30; i++) { await h.advance(10000); h.msg('7', {cmd: 'uci', line: `position fen x${i}`}); }
     const errors = h.out.filter(m => m.kind === 'error').length;
-    ok('OFFSCREEN-2: 5 min of positions while the net download fails builds ONE engine instance, not one per retry',
-       h.engines.length === 1 && errors >= 8, {instances: h.engines.length, errors});
-    ok('...the failed load\'s instance is stopped, and says nothing to the panel', h.engines[0].got.includes('stop')
-       && !h.out.some(m => m.kind === 'line' && /^bestmove/.test(m.line || '')), h.engines[0].got);
+    ok('OFFSCREEN-2: 5 min of positions while the net download fails: every retry ends the instance it built (stop, then quit)',
+       errors >= 8 && h.engines.length === errors && h.engines.every(e => e.got.join() === 'stop,quit'), {errors, got: h.engines.map(e => e.got.join())});
+    ok('...and a failed load says nothing to the panel but its error', !h.out.some(m => m.kind === 'line' && /^bestmove/.test(m.line || '')));
     st.netUp = true;
     await h.advance(31000); h.msg('7', {cmd: 'uci', line: 'position startpos'}); await h.advance(100);
-    ok('...once the download works, the retry publishes that same instance and it gets the position',
-       h.engines.length === 1 && h.out.some(m => m.kind === 'ready') && vm.runInContext("clients['7']", h.c) === h.engines[0]
-       && h.engines[0].got.includes('position startpos'), {instances: h.engines.length, got: h.engines[0].got});
+    const last = h.engines.at(-1);
+    ok('...once the download works, the retry is published and gets the position',
+       h.engines.length === errors + 1 && h.out.some(m => m.kind === 'ready') && vm.runInContext("clients['7']", h.c) === last
+       && last.got.includes('position startpos') && !last.got.includes('quit'), last.got);
     // an instance that threw on its own (not the download) is not reused
     const st2 = {netUp: true, badBuffer: true};
     const b = host(st2);
     b.msg('8', {cmd: 'init', engine: 'stockfish-19-nnue', variant: 'chess'}); await b.advance(100);
     st2.badBuffer = false;
     await b.advance(31000); b.msg('8', {cmd: 'uci', line: 'position startpos'}); await b.advance(100);
-    ok('...an instance whose setNnueBuffer threw is stopped and replaced by a fresh one',
-       b.engines.length === 2 && b.engines[0].got.includes('stop') && vm.runInContext("clients['8']", b.c) === b.engines[1], b.engines.length);
+    ok('...an instance whose setNnueBuffer threw is ended too and replaced by a fresh one',
+       b.engines.length === 2 && b.engines[0].got.join() === 'stop,quit' && vm.runInContext("clients['8']", b.c) === b.engines[1], b.engines.length);
 })().catch(e => { fails++; console.log('FAIL OFFSCREEN-2 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 OFFSCREEN-3: an engine that is ready before its client's next line is not swept as abandoned ----
 (async () => {
@@ -1281,11 +1281,10 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
     const m2 = await load({engine: 'maia2', elos: [1300, 1900]});
     ok('GAP-14: Maia-2 starts with your rating first and the opponent\'s second', m2.join('|') === 'maia2 1300 v 1900|ready', m2);
 })().catch(e => { fails++; console.log('FAIL GAP-14 loader checks threw: ' + (e && e.stack || e)); });
-// ---- audit 3.1.335 OFFSCREEN-1: a disposed client's load whose net download then fails is freed, not parked ----
+// ---- audit 3.1.335 OFFSCREEN-1: a disposed client's load whose net download then fails is freed ----
 (async () => {
     // The whole offscreen host on a simulated clock. SF 19 recommends one net; each download waits
-    // until the test rejects it. An engine records every uci line and whether terminate() reached it
-    // (freeEngine calls terminate, the parking path only sends `stop`).
+    // until the test rejects it. An engine records every uci line and whether terminate() reached it.
     const src = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8').replace(/await import\(/g, 'await __imp(');
     const host = () => {
         let now = 1e6, listener; const timers = [], engines = [], downloads = [];
@@ -1315,19 +1314,6 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
     h.downloads[0](new Error('MPH-N01: offline')); await h.advance(10);
     ok('OFFSCREEN-1 (3.1.335): a disposed client\'s failed download frees its instance (terminate reached it)',
        h.engines[0].terminated === true, h.engines[0]);
-    // the same tab id inits the same engine again: it must get a fresh instance, not the forgotten one
-    h.msg('7', {cmd: 'init', engine: 'stockfish-19-nnue', variant: 'chess'}); await h.advance(10);
-    ok('OFFSCREEN-1 (3.1.335): nothing was parked for the forgotten client (a re-init instantiates anew)',
-       h.engines.length === 2, h.engines.length);
-    // contract kept: a live client's failed download still parks its instance for the retry
-    h = host();
-    h.msg('8', {cmd: 'init', engine: 'stockfish-19-nnue', variant: 'chess'}); await h.advance(10);
-    h.downloads[0](new Error('MPH-N01: offline')); await h.advance(10);
-    ok('OFFSCREEN-1 (3.1.335): a live client\'s failed download still parks (stopped, not terminated)',
-       h.engines[0].terminated === false && h.engines[0].got.includes('stop'), h.engines[0]);
-    await h.advance(31000);
-    h.msg('8', {cmd: 'init', engine: 'stockfish-19-nnue', variant: 'chess'}); await h.advance(10);
-    ok('OFFSCREEN-1 (3.1.335): ...and its retry reuses the parked instance', h.engines.length === 1, h.engines.length);
 })().catch(e => { fails++; console.log('FAIL OFFSCREEN-1 (3.1.335) checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.335 VISION-1: the corner-label verdict only runs on a detected box, never on a drag-select crop ----
 (async () => {
@@ -1415,76 +1401,6 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
     ok('VISION-1 (3.1.337): ...and one outside the top 3 is still appended with its rule',
        res2.low.length === 4 && e8b.length === 1 && typeof e8b[0].repaired === 'string', res2.low.map(sq => [sq.square, sq.prob, sq.repaired]));
 })().catch(e => { fails++; console.log('FAIL VISION-1 (3.1.337) checks threw: ' + (e && e.stack || e)); });
-// ---- audit 3.1.337 OFFSCREEN-1: a parked instance of another engine is freed, not kept beside the new one ----
-(async () => {
-    // The whole offscreen host on a simulated clock. Every engine recommends one net; the download
-    // fails while st.netUp is false. An engine records whether terminate() reached it (freeEngine
-    // calls terminate; parking only sends `stop`).
-    const src = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8').replace(/await import\(/g, 'await __imp(');
-    const host = (st) => {
-        let now = 1e6, listener; const timers = [], engines = [];
-        const tick = () => new Promise(r => setImmediate(r));
-        const mk = (fn, ms, iv) => { const t = {at: now + ms, fn, iv}; timers.push(t); return t; };
-        const advance = async (ms) => { await tick(); const end = now + ms;
-            for (;;) { timers.sort((a, b) => a.at - b.at); const t = timers[0]; if (!t || t.at > end) break;
-                now = t.at; if (t.iv) t.at += t.iv; else timers.shift(); t.fn(); await tick(); } now = end; await tick(); };
-        const c = {console: {log() {}}, Date: {now: () => now},
-            setTimeout: (f, ms) => mk(f, ms, 0), setInterval: (f, ms) => mk(f, ms, ms),
-            clearTimeout: (t) => { const i = timers.indexOf(t); if (i >= 0) timers.splice(i, 1); },
-            window: {close() {}},
-            __imp: async (path) => /model-fetch/.test(path)
-                ? {fetchModel: async () => { if (!st.netUp) throw new Error('MPH-N01: offline'); return new ArrayBuffer(4); }}
-                : {default: async () => { const e = {path, got: [], terminated: false, uci: (l) => e.got.push(l),
-                    terminate() { e.terminated = true; },
-                    getRecommendedNnue: (i) => (i === 0 ? 'nn-a.nnue' : null), setNnueBuffer() {}}; engines.push(e); return e; }},
-            chrome: {runtime: {sendMessage: () => {}, onMessage: {addListener: (f) => listener = f}}}};
-        vm.createContext(c); vm.runInContext(src, c);
-        return {advance, engines, c, msg: (id, o) => listener({toOffscreen: true, clientId: id, ...o}, {}, () => {})};
-    };
-    try {
-        // the toolbar popup: SF 18's download fails (parked), then it re-inits under the same id with
-        // another engine and no dispose in between (engine changed on the Settings page)
-        const st = {netUp: false};
-        let h = host(st);
-        h.msg('toolbar', {cmd: 'init', engine: 'stockfish-18-nnue', variant: 'chess'}); await h.advance(10);
-        ok('OFFSCREEN-1 (3.1.337): setup, the failed SF 18 instance is parked (stopped, not freed)',
-           h.engines.length === 1 && !h.engines[0].terminated && h.engines[0].got.includes('stop'), h.engines.map(e => e.got));
-        st.netUp = true;
-        h.msg('toolbar', {cmd: 'init', engine: 'stockfish-19-small-nnue', variant: 'chess'}); await h.advance(10);
-        ok('OFFSCREEN-1 (3.1.337): a re-init with another engine frees the parked SF 18 instance',
-           h.engines.length === 2 && h.engines[0].terminated === true && vm.runInContext("clients['toolbar']", h.c) === h.engines[1],
-           h.engines.map(e => [e.path, e.terminated]));
-        ok('OFFSCREEN-1 (3.1.337): ...and nothing stays parked for that client', vm.runInContext("!spare['toolbar']", h.c));
-        // a switch to Maia (not a WASM build) frees it too
-        st.netUp = false;
-        h = host(st);
-        h.c.__imp = ((orig) => async (path) => /maia\.js/.test(path)
-            ? {createMaiaEngine: async () => ({uci() {}, terminate() {}})} : orig(path))(h.c.__imp);
-        h.msg('7', {cmd: 'init', engine: 'stockfish-18-nnue', variant: 'chess'}); await h.advance(10);
-        h.msg('7', {cmd: 'init', engine: 'maia', variant: 'chess', maiaLevel: '1500'}); await h.advance(10);
-        ok('OFFSCREEN-1 (3.1.337): a re-init as Maia frees the parked SF 18 instance',
-           h.engines.length === 1 && h.engines[0].terminated === true, h.engines.map(e => e.terminated));
-        // contract kept: the same engine's retry still takes the parked instance back
-        h = host(st);
-        h.msg('8', {cmd: 'init', engine: 'stockfish-18-nnue', variant: 'chess'}); await h.advance(10);
-        st.netUp = true;
-        h.msg('8', {cmd: 'init', engine: 'stockfish-18-nnue', variant: 'chess'}); await h.advance(10);
-        ok('OFFSCREEN-1 (3.1.337): the same engine\'s retry still reuses the parked instance',
-           h.engines.length === 1 && !h.engines[0].terminated && vm.runInContext("clients['8']", h.c) === h.engines[0], h.engines.length);
-        // a client that only holds a parked instance and goes silent is swept, while another tab keeps
-        // the document open with a live engine and its pings
-        st.netUp = false;
-        h = host(st);
-        h.msg('9', {cmd: 'init', engine: 'stockfish-18-nnue', variant: 'chess'}); await h.advance(10);
-        st.netUp = true;
-        h.msg('5', {cmd: 'init', engine: 'stockfish-19-nnue', variant: 'chess'}); await h.advance(10);
-        for (let i = 0; i < 24; i++) { await h.advance(15000); h.msg('5', {cmd: 'ping'}); }
-        ok('OFFSCREEN-1 (3.1.337): after 6 min of silence the abandoned client\'s parked instance is freed',
-           h.engines[0].terminated === true && vm.runInContext("!spare['9']", h.c), h.engines.map(e => e.terminated));
-        ok('OFFSCREEN-1 (3.1.337): ...and the pinging tab keeps its engine',
-           h.engines[1].terminated === false && vm.runInContext("clients['5']", h.c) === h.engines[1]);
-    } catch (e) { ok('OFFSCREEN-1 (3.1.337): ran', false, e && e.stack || String(e)); }
-})().catch(e => { fails++; console.log('FAIL OFFSCREEN-1 (3.1.337) checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.337 MAIA-2: Maia-2's no-vocabulary fallback names a move of the real board for Black ----
 (async () => {
     const libRoot = fs.existsSync(ROOT + '/lib/chess.js') ? ROOT : ROOT.replace(/\/snap$/, '/tree');

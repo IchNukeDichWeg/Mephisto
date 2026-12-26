@@ -42,9 +42,6 @@ const sticky = {};   // clientId -> {option name: its last `setoption` line}
 // clientId -> load generation. Two inits in a row (a Fairy net takes seconds) finish in completion
 // order, so each load abandons itself once a newer init or a dispose has bumped this.
 const epoch = {};
-// clientId -> {name, engine}: an instance whose net download failed, taken back by the next load of
-// the same engine. The panel retries every 30 s, and each retry would otherwise build a new 64 MB+ heap.
-const spare = {};
 
 function send(clientId, payload) {
     // every engine's output funnels through here, so this is the one place that sees a search end
@@ -95,10 +92,6 @@ function stopOrphanedSearches(now = Date.now()) {
         delete pending[id];   // lines meant for the engine just thrown away; a respawn starts clean
         delete lastSeen[id];
     }
-    // a failed download's parked instance is not in clients[]; its initArgs stay for a respawn
-    for (const id of Object.keys(spare)) {
-        if (!clients[id] && !loading.has(id) && now - (lastSeen[id] || 0) > ABANDON_MS) dropSpare(id);
-    }
 }
 setInterval(stopOrphanedSearches, LEASE_SWEEP_MS);
 
@@ -126,7 +119,7 @@ chrome.runtime.onConnect?.addListener(port => {
 // Nets may be absent from the build and are then fetched on first use (model-fetch.js: bundled ->
 // .partN -> cache -> the assets release, SHA-256 checked). Progress arrives as `info string mephisto-download`.
 async function fetchNnue(base, nnue, onProgress) {
-    return (await import('/src/offscreen/model-fetch.js')).fetchModel(base, nnue, onProgress);
+    return new Uint8Array(await (await import('/src/offscreen/model-fetch.js')).fetchModel(base, nnue, onProgress));
 }
 
 // FREEING A WASM ENGINE. The build exposes only `uci`, and a `stop` alone frees nothing: three Game
@@ -180,25 +173,19 @@ function freeEngine(engine) {
     if (!engine) return;
     try { engine.uci?.('stop'); } catch (e) { /* */ }
     try { engine.terminate?.(); } catch (e) { /* */ }
+    try { engine.uci?.('quit'); } catch (e) { /* */ }
     const memory = memoryOf.get(engine);
     memoryOf.delete(engine);
     if (!memory) return;
-    try { engine.uci('quit'); } catch (e) { /* */ }
     setTimeout(() => {
         for (const w of workersByMemory.get(memory) || []) { try { w.terminate(); } catch (e) { /* already gone */ } }
         workersByMemory.delete(memory);
     }, QUIT_GRACE_MS);
 }
 
-function dropSpare(clientId) {
-    if (spare[clientId]) freeEngine(spare[clientId].engine);
-    delete spare[clientId];
-}
-
 // Disposed on purpose: everything goes, so a late command never brings it back.
 function forgetClient(clientId) {
     disposeClient(clientId);
-    dropSpare(clientId);
     for (const map of [pending, lastSeen, initArgs, sticky]) delete map[clientId];
 }
 
@@ -272,8 +259,6 @@ async function loadEngine(clientId, engineName, variant, maiaLevel, elos) {
     // a replaced load's progress, handshake and notes must not reach the engine that replaced it
     const say = (payload) => { if (!superseded()) send(clientId, payload); };
     const abandon = (engine) => { freeEngine(engine); maybeGoIdle(); };
-    // a parked instance of ANOTHER engine is never taken back, so free it now
-    if (spare[clientId] && spare[clientId].name !== engineName) dropSpare(clientId);
     // Maia family: a UCI adapter running one onnxruntime forward pass, driven like any engine.
     if (['maia', 'maia2', 'maia3', 'elite-leela'].includes(engineName)) {
         // they emit through this callback, not engine.listen, so the dispose gate is the epoch
@@ -294,18 +279,13 @@ async function loadEngine(clientId, engineName, variant, maiaLevel, elos) {
     const enginePath = `/lib/engine/${engineMap[engineName]}`;
     const base = enginePath.substring(0, enginePath.lastIndexOf('/'));
     const module = await import(enginePath);
-    const parked = spare[clientId]?.name === engineName ? spare[clientId].engine : null;
-    if (parked) delete spare[clientId];
-    const engine = parked || await instantiate(module);
+    const engine = await instantiate(module);
     if (superseded()) return abandon(engine);
     engine.listen = (line) => say({kind: 'line', line});
     engine.onError = (e) => say({kind: 'error', error: String(e)});
     // Not published to clients[] yet: uci arriving mid-load queues, so a 'go' cannot search with no net.
 
-    // Only a failed DOWNLOAD parks the instance; one that threw on its own may be broken.
-    let downloadFailed = false;
     const note = (m) => say({kind: 'line', line: `info string ${m}`});
-    const fetchNet = (b, n) => fetchNnue(b, n, note).catch(e => { downloadFailed = true; throw e; });
     try {
         if (engineName.includes('nnue')) {
             if (engineName.startsWith('fairy-')) {
@@ -331,23 +311,17 @@ async function loadEngine(clientId, engineName, variant, maiaLevel, elos) {
                 engine.uci(`setoption name UCI_Variant value ${variant}`);
                 // a refused variant stays on chess, so it gets the chess net; Fairy's nets live in nnue/
                 const net = (supported && variantNnueMap[variant]) || variantNnueMap['chess'];
-                engine.setNnueBuffer(new Uint8Array(await fetchNet(`${base}/nnue`, net)), 0);
+                engine.setNnueBuffer(await fetchNnue(`${base}/nnue`, net, note), 0);
             } else {
                 const nets = [];
                 for (let i = 0; ; i++) { const n = engine.getRecommendedNnue(i); if (!n || nets.includes(n)) break; nets.push(n); }
-                for (const [i, n] of nets.entries()) engine.setNnueBuffer(new Uint8Array(await fetchNet(base, n)), i);
+                for (const [i, n] of nets.entries()) engine.setNnueBuffer(await fetchNnue(base, n, note), i);
             }
         }
     } catch (e) {
         // silenced first: the bestmove its stop flushes would pass for an answer
         engine.listen = () => {}; engine.onError = () => {};
-        // a failed download's instance is parked for reuse, so it is only stopped; only a CURRENT load
-        // parks: a disposed client would keep a stopped instance nobody inits again
-        if (downloadFailed && !superseded()) {
-            try { engine.uci('stop'); } catch (e2) { /* */ }
-            dropSpare(clientId);   // one parked instance per client
-            spare[clientId] = {name: engineName, engine};
-        } else freeEngine(engine);
+        freeEngine(engine);
         maybeGoIdle();
         throw e;
     }
