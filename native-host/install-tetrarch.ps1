@@ -102,6 +102,13 @@ Copy-Item (Join-Path $src 'tetrarch-host.bat') (Join-Path $runtime 'tetrarch-hos
 
 $bat = Join-Path $runtime 'tetrarch-host.bat'
 $manifestPath = Join-Path $runtime 'com.tetrarch.host.json'
+# Merged, never replaced: the same extension loaded from two folders has two ids, and a run for the second
+# one took the four-player engine away from the browser that used the first.
+$origins = @("chrome-extension://$ExtId/")
+if (Test-Path $manifestPath) {
+    try { $origins += [string[]](Get-Content -Raw $manifestPath | ConvertFrom-Json).allowed_origins }
+    catch { Write-Host "-- the old manifest is unreadable, so only $ExtId is allowed" }
+}
 # Built with ConvertTo-Json so the backslashes in the path are escaped correctly -- hand-written JSON
 # with a Windows path in it is invalid far more often than it looks.
 @{
@@ -109,7 +116,7 @@ $manifestPath = Join-Path $runtime 'com.tetrarch.host.json'
     description    = 'Tetrarch four-player chess engine bridge for the Mephisto extension (native messaging)'
     path           = $bat
     type           = 'stdio'
-    allowed_origins = @("chrome-extension://$ExtId/")
+    allowed_origins = @($origins | Select-Object -Unique)
 } | ConvertTo-Json -Depth 4 | Set-Content -Path $manifestPath -Encoding UTF8
 
 # --- register ------------------------------------------------------------------------------------

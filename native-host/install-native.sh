@@ -64,15 +64,17 @@ for cand in "$(command -v python3 || true)" /opt/homebrew/bin/python3 /usr/local
   [ -n "$cand" ] && [ -x "$cand" ] || continue
   if "$cand" -c "import chess.engine" 2>/dev/null; then PYBIN="$cand"; break; fi
 done
-# A pyenv/asdf shim passes both checks above but is itself a script, and macOS will not run a script
-# as another script's shebang interpreter (ENOEXEC): every host pinned to it died with "Native host
-# has exited" (audit 3.1.337 INSTALL-1). Pin the interpreter the shim runs instead, as TT_PY does below.
-# Only a script is resolved, so a Homebrew/system binary keeps its stable unversioned path.
-if [ -n "$PYBIN" ] && [ "$(head -c 2 "$PYBIN" 2>/dev/null)" = '#!' ]; then
-  REAL_PY="$("$PYBIN" -c 'import sys; print(sys.executable)' 2>/dev/null || true)"
-  [ -n "$REAL_PY" ] && [ -x "$REAL_PY" ] && PYBIN="$REAL_PY"
-fi
-PYBIN_ANY="$(command -v python3 2>/dev/null || true)"
+# A pyenv/asdf shim is itself a script, and macOS will not run a script as another script's shebang
+# interpreter (ENOEXEC): every host pinned to it died with "Native host has exited". Pin the interpreter
+# the shim runs instead. Only a script is resolved, so a Homebrew/system binary keeps its stable
+# unversioned path.
+real_python() { # $1 = a python3 ('' stays ''); prints the one to pin
+  local real=""
+  if [ "$(head -c 2 "$1" 2>/dev/null)" = '#!' ]; then real="$("$1" -c 'import sys; print(sys.executable)' 2>/dev/null || true)"; fi
+  if [ -n "$real" ] && [ -x "$real" ]; then printf '%s' "$real"; else printf '%s' "$1"; fi
+}
+PYBIN="$(real_python "$PYBIN")"
+PYBIN_ANY="$(real_python "$(command -v python3 2>/dev/null || true)")"
 # python-chess is a 64-square library, so the four-player host deliberately does not use it. A
 # Tetrarch-only install must therefore not be blocked by a dependency it never needed.
 [ -n "$PYBIN" ] || [ -n "$PYBIN_ANY" ] || { echo "!! no python3 found"; exit 1; }
@@ -150,7 +152,12 @@ shebang() { # $1 = absolute python path; prints the first line(s) of a host scri
     *) printf '#!%s\n' "$1" ;;
   esac
 }
-pin_shebang() { local f="$1" tmp; tmp="$(mktemp)"; { shebang "$PYBIN"; tail -n +2 "$f"; } > "$tmp"; cat "$tmp" > "$f"; rm -f "$tmp"; }
+
+install_host() { # $1 = a host beside this script, $2 = its name in the runtime dir, $3 = the python to pin
+  local to="$RUNTIME_DIR/$2"
+  { shebang "$3"; tail -n +2 "$SRC_DIR/$1"; } > "$to.tmp"
+  mv -f "$to.tmp" "$to"; chmod +x "$to"
+}
 
 # Merges, never replaces: an unpacked id comes from the folder path, so the same extension loaded
 # from two folders (or an unpacked copy beside a store build) has two ids, and a run for the second
@@ -172,6 +179,24 @@ open(sys.argv[1], "w").write(json.dumps(m, indent=2) + "\n")' "$f" "$json" "$ext
     || { printf '%s\n' "$json" > "$f"; return 0; }
   for o in $extra; do
     case " $KEPT_ORIGINS " in *" $o "*) ;; *) KEPT_ORIGINS="${KEPT_ORIGINS:+$KEPT_ORIGINS }$o" ;; esac
+  done
+}
+
+register() { # $1 = host id, $2 = description, $3 = the host file in the runtime dir; for every browser here
+  local d json
+  json="$(cat <<JSON
+{
+  "name": "$1",
+  "description": "$2",
+  "path": "$RUNTIME_DIR/$3",
+  "type": "stdio",
+  "allowed_origins": ["chrome-extension://$EXT_ID/"]
+}
+JSON
+)"
+  for d in "${DIRS[@]}"; do
+    [ -d "$(dirname "$d")" ] || continue
+    mkdir -p "$d"; write_manifest "$d/$1.json" "$json"
   done
 }
 
@@ -215,7 +240,7 @@ for spec in ${SPECS[@]+"${SPECS[@]}"}; do
   else
     runbin="$RUNTIME_DIR/engines/$slug.bin"; rm -f "$runbin"; cp "$bin" "$runbin"; chmod +x "$runbin"
   fi
-  host="$RUNTIME_DIR/$slug-host.py"; rm -f "$host"; cp "$SRC_DIR/uci-native-host.py" "$host"; pin_shebang "$host"; chmod +x "$host"
+  install_host uci-native-host.py "$slug-host.py" "$PYBIN"
   echo "$runbin" > "$RUNTIME_DIR/$slug.path"
   if [ -n "$nnue" ]; then
     # Kept across runs, not wiped: on a slim-zip install the nets (299 MB) are FETCHED, since the zip
@@ -233,21 +258,8 @@ for spec in ${SPECS[@]+"${SPECS[@]}"}; do
     fi
     echo "$runnnue" > "$RUNTIME_DIR/$slug.nnue-dir"
   fi
-  host_id="com.${slug//-/_}.host"   # host names allow only [a-z0-9._] -- no hyphens
-  UCI_MANIFEST="$(cat <<JSON
-{
-  "name": "$host_id",
-  "description": "Mephisto native UCI engine ($slug)",
-  "path": "$host",
-  "type": "stdio",
-  "allowed_origins": ["chrome-extension://$EXT_ID/"]
-}
-JSON
-)"
-  for d in "${DIRS[@]}"; do
-    parent="$(dirname "$d")"; [ -d "$parent" ] || continue; mkdir -p "$d"
-    write_manifest "$d/$host_id.json" "$UCI_MANIFEST"
-  done
+  # host names allow only [a-z0-9._] -- no hyphens
+  register "com.${slug//-/_}.host" "Mephisto native UCI engine ($slug)" "$slug-host.py"
   echo "-> enabled native engine: $slug  (binary: $(basename "$bin"))"
   installed=$((installed + 1))
 done
@@ -257,24 +269,13 @@ done
 [ -n "$TETRARCH_DIR" ] || TETRARCH_DIR="$(cd "$SRC_DIR/../.." 2>/dev/null && pwd)/Tetrarch"
 if [ -f "$TETRARCH_DIR/uci.py" ]; then
   TETRARCH_DIR="$(cd "$TETRARCH_DIR" && pwd)"   # canonical: tetrarch-path is read from the runtime dir
-  TT_HOST="$RUNTIME_DIR/tetrarch-host.py"
-  rm -f "$TT_HOST"; cp "$SRC_DIR/tetrarch-host.py" "$TT_HOST"
   # Pinned to the PATH python3, the one Tetrarch's setup.sh installs numpy into: the host never
   # imports chess and runs uci.py under its own interpreter. PYBIN came first before, so a PATH
   # pyenv/conda/venv python without python-chess lost to a Homebrew one that has it, uci.py ran
   # without numpy and every search ended in "Engine error" (audit 3.1.331 INSTALLSH-3).
-  # sys.executable, not `command -v`: a pyenv shim is a script and cannot be a shebang interpreter.
-  TT_PY="$("${PYBIN_ANY:-$PYBIN}" -c 'import sys; print(sys.executable)' 2>/dev/null || true)"
-  [ -n "$TT_PY" ] && [ -x "$TT_PY" ] || TT_PY="${PYBIN_ANY:-$PYBIN}"
-  { shebang "$TT_PY"; tail -n +2 "$TT_HOST"; } > "$TT_HOST.tmp"
-  mv "$TT_HOST.tmp" "$TT_HOST"; chmod +x "$TT_HOST"
+  install_host tetrarch-host.py tetrarch-host.py "${PYBIN_ANY:-$PYBIN}"
   printf '%s\n' "$TETRARCH_DIR" > "$RUNTIME_DIR/tetrarch-path"
-  TT_MANIFEST="$(sed -e "s|__HOST_PATH__|$TT_HOST|" -e "s|__EXTENSION_ID__|$EXT_ID|" \
-                     "$SRC_DIR/com.tetrarch.host.json.template")"
-  for d in "${DIRS[@]}"; do
-    parent="$(dirname "$d")"; [ -d "$parent" ] || continue; mkdir -p "$d"
-    write_manifest "$d/com.tetrarch.host.json" "$TT_MANIFEST"
-  done
+  register com.tetrarch.host "Tetrarch four-player chess engine bridge for the Mephisto extension (native messaging)" tetrarch-host.py
   echo "-> enabled four-player chess: $TETRARCH_DIR"
   installed=$((installed + 1))
 else
@@ -305,17 +306,8 @@ elif [ -x "$TRAP_RUN" ]; then
   elif [ -n "$TRAP_NET" ]; then echo "-- trapdoor keeps its network (no file at $TRAP_NET)"; fi
 elif [ -n "$TRAP_NET" ]; then echo "-- skipping trapdoor (--trapdoor-net needs --trapdoor /path the first time)"; fi
 if [ -n "$TRAP_ON" ]; then
-  TRAP_HOST="$RUNTIME_DIR/trapdoor-host.py"
-  TRAP_PY="$("${PYBIN_ANY:-$PYBIN}" -c 'import sys; print(sys.executable)' 2>/dev/null || true)"
-  [ -n "$TRAP_PY" ] && [ -x "$TRAP_PY" ] || TRAP_PY="${PYBIN_ANY:-$PYBIN}"
-  { shebang "$TRAP_PY"; tail -n +2 "$SRC_DIR/trapdoor-host.py"; } > "$TRAP_HOST.tmp"
-  mv "$TRAP_HOST.tmp" "$TRAP_HOST"; chmod +x "$TRAP_HOST"
-  TRAP_MANIFEST="$(sed -e "s|__HOST_PATH__|$TRAP_HOST|" -e "s|__EXTENSION_ID__|$EXT_ID|" \
-                       "$SRC_DIR/com.trapdoor.host.json.template")"
-  for d in "${DIRS[@]}"; do
-    parent="$(dirname "$d")"; [ -d "$parent" ] || continue; mkdir -p "$d"
-    write_manifest "$d/com.trapdoor.host.json" "$TRAP_MANIFEST"
-  done
+  install_host trapdoor-host.py trapdoor-host.py "${PYBIN_ANY:-$PYBIN}"
+  register com.trapdoor.host "Trap Door Chess engine bridge for the Mephisto extension (native messaging)" trapdoor-host.py
   echo "-> enabled Trap Door Chess"
   installed=$((installed + 1))
 fi

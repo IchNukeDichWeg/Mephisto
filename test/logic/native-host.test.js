@@ -314,7 +314,7 @@ print(json.dumps(r))`;
     }
 }
 // ---- audit 3.1.347 GAP-23: a host pinned to a python under a folder with a space can start ----
-// (the installer's own functions and its Tetrarch lines, run by the stock bash in a temporary folder; the installer itself is not run)
+// (the installer's own functions, run by the stock bash in a temporary folder)
 {
     const p = ROOT + '/native-host/install-native.sh', os = require('os'), path = require('path');
     const run = (cmd, args, env) => require('child_process').spawnSync(cmd, args, {encoding: 'utf8', timeout: 30000, env: {...process.env, ...env}});
@@ -322,8 +322,7 @@ print(json.dumps(r))`;
     if (!fs.existsSync(p) || !real) console.log('ok   GAP-23: skipped (no install-native.sh or no python3 here)');
     else {
         const sh = fs.readFileSync(p, 'utf8');
-        const fns = (sh.match(/^shebang\(\) \{[\s\S]*?^\}\n/m) || [''])[0] + sh.match(/^pin_shebang\(\) .*\n/m)[0];
-        const tt = sh.slice(sh.indexOf('  TT_PY="$('), sh.indexOf("  printf '%s\\n' \"$TETRARCH_DIR\""));
+        const fns = ['real_python', 'shebang', 'install_host'].map(n => sh.match(new RegExp(`^${n}\\(\\) \\{[\\s\\S]*?^\\}\\n`, 'm'))[0]).join('');
         const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'mephisto-shebang-')));
         const body = "import json, sys\nprint(json.dumps([sys.executable, sys.argv]))\n";
         try {
@@ -332,21 +331,64 @@ print(json.dumps(r))`;
                 // a virtual environment, not a link: a framework python reports the path behind a link as its own
                 const venv = run(real, ['-m', 'venv', '--without-pip', bin]);
                 if (!fs.existsSync(py)) { console.log(`ok   GAP-23: "${dir}" skipped (python3 makes no virtual environment here: ${String(venv.stderr).slice(-80)})`); continue; }
-                for (const [what, script] of [['pin_shebang', 'pin_shebang "$TT_HOST"; chmod +x "$TT_HOST"'], ['the Tetrarch lines', tt]]) {
-                    const host = path.join(bin, 'x host.py');
-                    fs.writeFileSync(host, '#!/usr/bin/env python3\n' + body);
-                    const r = run('/bin/bash', ['-c', 'set -euo pipefail\n' + fns + script], {HOME: tmp, PYBIN: py, PYBIN_ANY: py, TT_HOST: host});
-                    if (dir === 'plain') ok(`GAP-23: ${what}: a path with no space keeps its one-line shebang, byte for byte`,
+                // as pyenv does it: a script in front of the python
+                const shim = path.join(bin, 'shim'), host = path.join(bin, 'x host.py');
+                fs.writeFileSync(shim, `#!/bin/sh\nexec '${py}' "$@"\n`, {mode: 0o755});
+                fs.writeFileSync(path.join(bin, 'src.py'), '#!/usr/bin/env python3\n' + body);
+                for (const [what, given] of [['', py], [', behind a shim', shim]]) {
+                    const r = run('/bin/bash', ['-c', 'set -euo pipefail\n' + fns + 'install_host src.py "x host.py" "$(real_python "$GIVEN")"'],
+                        {HOME: tmp, SRC_DIR: bin, RUNTIME_DIR: bin, GIVEN: given});
+                    if (dir === 'plain') ok(`GAP-23: a path with no space keeps its one-line shebang, byte for byte${what}`,
                         fs.readFileSync(host, 'utf8') === `#!${py}\n` + body, r.stderr || fs.readFileSync(host, 'utf8'));
                     const s = run(host, ['chrome-extension://x/', 'two words']);
                     let out = null; try { out = JSON.parse(s.stdout); } catch (e) { /* did not start */ }
-                    ok(`GAP-23: ${what}: a host pinned to a python in "${dir}" starts under it, with its own path and arguments`,
+                    ok(`GAP-23: a host pinned to a python in "${dir}"${what} starts under it, with its own path and arguments`,
                        JSON.stringify(out) === JSON.stringify([py, [host, 'chrome-extension://x/', 'two words']]), [r.stderr, s.error?.code, s.stderr, out]);
                 }
             }
         } finally { fs.rmSync(tmp, {recursive: true, force: true}); }
     }
 }
+// ---- the installer, run whole in a home folder of its own: every host it registers starts and answers ----
+(async () => {
+    const os = require('os'), path = require('path'), {spawn, spawnSync} = require('child_process');
+    if (process.platform === 'win32' || spawnSync('python3', ['-V']).error) return console.log('ok   INSTALL: skipped (needs bash and python3)');
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'mephisto-install-')), home = path.join(d, 'my home'), src = path.join(d, 'native-host');
+    try {
+        const mac = process.platform === 'darwin';
+        const profile = path.join(home, mac ? 'Library/Application Support/Google/Chrome' : '.config/google-chrome');
+        fs.mkdirSync(profile, {recursive: true}); fs.mkdirSync(path.join(d, 'Tetrarch')); fs.writeFileSync(path.join(d, 'Tetrarch/uci.py'), '');
+        fs.mkdirSync(src);
+        for (const f of fs.readdirSync(ROOT + '/native-host')) if (/\.(py|sh)$/.test(f)) fs.copyFileSync(ROOT + '/native-host/' + f, path.join(src, f));
+        // a Rodent that is there already is not built from its source
+        fs.mkdirSync(path.join(src, 'engines/rodent-iv'), {recursive: true});
+        const eng = path.join(d, 'eng'); fs.writeFileSync(eng, '#!/bin/sh\n', {mode: 0o755}); fs.copyFileSync(eng, path.join(src, 'engines/rodent-iv/rodent-iv'));
+        const install = (id) => new Promise(res => {
+            const p = spawn('/bin/bash', [path.join(src, 'install-native.sh'), '--ext-id', id, '--stockfish', eng, '--fairy', eng, '--tetrarch', path.join(d, 'Tetrarch'),
+                '--trapdoor', eng, '--no-fairy-nets'], {env: {...process.env, HOME: home}});
+            let out = ''; p.stdout.on('data', x => { out += x; }); p.stderr.on('data', x => { out += x; });
+            p.on('close', code => res([code, out]));
+        });
+        const A = 'a'.repeat(32), B = 'b'.repeat(32), first = await install(A), dir = path.join(profile, 'NativeMessagingHosts');
+        const manifests = () => Object.fromEntries(fs.readdirSync(dir).sort().map(f => [f, JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'))]));
+        const one = first[0] === 0 ? manifests() : {};
+        const chess = !spawnSync('python3', ['-c', 'import chess.engine']).status;
+        ok('INSTALL: every host given is registered under its own name, for this extension', JSON.stringify(Object.keys(one)) === JSON.stringify(
+            [...(chess ? ['com.fairy_native.host.json', 'com.rodent_native.host.json', 'com.sf_native.host.json'] : []), 'com.tetrarch.host.json', 'com.trapdoor.host.json'])
+            && Object.entries(one).every(([f, m]) => m.name + '.json' === f && m.type === 'stdio' && m.description && JSON.stringify(m.allowed_origins) === `["chrome-extension://${A}/"]`), [first, one]);
+        const ping = (file) => new Promise(res => {
+            const p = spawn(file, [`chrome-extension://${A}/`]), body = Buffer.from(JSON.stringify({id: 1, cmd: 'ping'})), len = Buffer.alloc(4);
+            let out = Buffer.alloc(0), err = ''; p.stderr.on('data', x => { err += x; });
+            p.stdout.on('data', x => { out = Buffer.concat([out, x]); p.stdin.end(); });   // the port closes once the answer is in
+            p.on('error', e => res(String(e))); p.on('close', () => { try { res(JSON.parse(out.subarray(4))); } catch (e) { res(err.slice(-300)); } });
+            len.writeUInt32LE(body.length); p.stdin.on('error', () => {}); p.stdin.write(Buffer.concat([len, body]));
+        });
+        for (const [f, m] of Object.entries(one)) { const r = await ping(m.path); ok(`INSTALL: ${f.slice(4, -10)} starts from its manifest and answers a ping`, r.ok === true && r.protocol > 1, r); }
+        const second = await install(B), two = second[0] === 0 ? manifests() : {};
+        ok('INSTALL: a run for a second extension id keeps the first', Object.keys(two).length === Object.keys(one).length
+            && Object.values(two).every(m => JSON.stringify(m.allowed_origins) === `["chrome-extension://${B}/","chrome-extension://${A}/"]`), [second, two]);
+    } finally { fs.rmSync(d, {recursive: true, force: true}); }
+})().catch(e => { fails++; console.log('FAIL INSTALL threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.347 GAP-13: the native host's do_analyse, the real file with a stand-in engine that records what it is asked ----
 (async () => {
     const py = `import importlib.util, json, os, shutil, sys, tempfile, threading, time, types
