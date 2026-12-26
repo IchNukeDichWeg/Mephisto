@@ -201,7 +201,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
         wobj.self = wobj; // chess.js exports onto `self`, same shim the main ctx uses
         const wctx = vm.createContext(wobj);
         vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), wctx);
-        vm.runInContext("var config = {variant: 'chess'};", wctx);
+        vm.runInContext("var config = {variant: 'chess'}, chess_memoized = (k, f) => f();", wctx);
         vm.runInContext(src.slice(ps, pe) + '\n' + src.slice(ws, we), wctx);
         const walk = (fen, pv, n) => vm.runInContext(
             `JSON.stringify(pv_walk_moves(${JSON.stringify(fen)}, ${JSON.stringify(pv)}, ${n}))`, wctx);
@@ -6984,7 +6984,7 @@ print(json.dumps(r))`;
     ok('POPUP2-1 (3.1.337): draw_moves passes whose turn it is into the chain and colours each ply by step.ours',
        /const usFirst = String\(last_eval\.fen \|\| ''\)\.split\(' '\)\[1\] !== \(our_side\(\) === 'white' \? 'b' : 'w'\);/.test(dm)
        && /forced_chain\(last_eval\.fen, last_eval\.lines\[0\]\?\.pv, config\.forced_lines \+ 1, usFirst\)/.test(dm)
-       && /\|\$\{usFirst\}`/.test(dm) && /forced_ramp\(step\.ours\)/.test(dm) && !/step\.ply % 2/.test(dm)); }
+       && /forced_ramp\(step\.ours\)/.test(dm) && !/step\.ply % 2/.test(dm)); }
 (() => {
     // the explorer's game counts are numbers by the time they reach innerHTML. Runs the REAL render_explorer.
     const src = panelSource();
@@ -12235,7 +12235,7 @@ const G1 = (() => {
 {
     const s = panelSource();
     const c = vm.createContext({drawn: []});
-    vm.runInContext(`var turn = 'w', last_draw_trace = null, forced_chain_key = null, forced_chain_memo = [], pv_walk_key = null, pv_walk_memo = [];
+    vm.runInContext(`var turn = 'w', last_draw_trace = null;
         var config = {multiple_lines: 3, arrow_rank: true, help_mode: false, second_opinion: true};
         var last_eval = {fen: 'x w', activeLines: 3, secondOpinion: {uci: 'c3d5'}, lines: [
             {move: 'e4d5', score: 120}, {move: 'c3d5', score: 80}, {move: 'g1f3', score: 40}]};
@@ -12451,7 +12451,7 @@ const G1 = (() => {
     ok('VIS-PANELBOARD-9: ...and its eval label', />\+0\.8<\/text>/.test(drop), drop);
     // draw_moves gives the drop a slot of its own when it shares a target with a board move
     const d = vm.createContext({drawn: []});
-    vm.runInContext(`var turn = 'w', last_draw_trace = null, forced_chain_key = null, forced_chain_memo = [], pv_walk_key = null, pv_walk_memo = [];
+    vm.runInContext(`var turn = 'w', last_draw_trace = null;
         var config = {multiple_lines: 2, arrow_rank: true, help_mode: false};
         var last_eval = {fen: 'x w', activeLines: 2, lines: [{move: 'g1f3', score: 50}, {move: 'N@f3', score: 20}]};
         const PANEL_ROOT = {getElementById: () => ({})};
@@ -13323,7 +13323,7 @@ const G1 = (() => {
     try {
         const panel = (lines, simon = false) => {
             const layer = {'move-annotations': [], 'response-annotations': []};
-            const c = make(['=engine_hint_arrows', '=last_draw_trace', '=forced_chain_key', '=pv_walk_key', 'line_stroke', 'forced_chain_steps', 'draw_pv_walk',
+            const c = make(['=engine_hint_arrows', '=last_draw_trace', 'line_stroke', 'forced_chain_steps', 'draw_pv_walk',
                 'draw_forced_chain', 'draw_tablebase_pick', 'draw_moves', 'draw_threat', 'draw_human_reply', 'redraw_after_flip', '=PIECE_WORD', 'piece_of_move', 'our_turn_now', 'show_best_move', 'on_engine_best_move', 'paint_lines', 'pv_moves'], `
                 var config = {multiple_lines: ${lines}, threat_analysis: true, threat_human: true, simon_says_mode: ${simon}, variant: 'chess'}, turn = 'w', last_pos = {}, instant_reply_fen = null, net_retry_fen = null;
                 var last_eval = {fen: '8/8/8/8/8/8/8/8 w', activeLines: ${lines}, lines: [{move: 'e2e4', score: 30, pv: 'e2e4 e7e5'}, {move: 'd2d4', score: 25, pv: 'd2d4 d7d5'}].slice(0, ${lines})};
@@ -13355,6 +13355,19 @@ const G1 = (() => {
         const p = panel(2, true); run(p.c, `last_eval.threat = 'e7e5'; turn = 'b'; draw_moves()`);
         ok('BUG-16 (3.1.347): ...and its reveal of the move just made has the engine lines alone, as before', p.now() === 'd2d4,e2e4|', p.now());
     } catch (e) { ok('BUG-16 (3.1.347): harness ran', false, String(e.stack || e)); }
+}
+// ---- a premove chain: ours while the opponent has one legal move, cut where the pv leaves the board ----
+{
+    const {ok, make, run} = G1;
+    const c = make(['pv_moves', 'forced_chain', 'forced_chain_now', 'forced_premove_moves', 'pv_walk_moves'], `var config = {variant: 'chess'}, asked = []; var chess_memoized = (k, f) => { asked.push(k); return f(); };`);
+    const chain = (pv, n, fen = '7k/8/5K2/8/8/8/6Q1/8 b - - 1 1') => run(c, `forced_premove_moves('${fen}', ${JSON.stringify(pv)}, ${n}).join()`);
+    const PV = 'h8h7 g2g6 h7h8 f6f7';
+    ok('CHAIN: our replies while each of theirs is the only one, up to the number asked for', chain(PV, 3) === 'g2g6,f6f7' && chain(PV, 1) === 'g2g6' && chain(PV.split(' '), 5) === 'g2g6,f6f7', [chain(PV, 3), chain(PV, 1)]);
+    ok('CHAIN: it ends where the pv has another move than the only legal one, theirs or an illegal one of ours',
+        chain('h8h7 g2g6 h7g8 f6f7', 3) === 'g2g6' && chain('h8g8 g2g6', 3) === '' && chain('h8h7 g2a7 h7h8', 3) === '', chain('h8h7 g2g6 h7g8 f6f7', 3));
+    ok('CHAIN: a choice of theirs ends it', chain('e7e5 g1f3', 3, 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1') === '');
+    run(c, `asked = []; for (const end of ['f6f7', 'g6g7']) { pv_walk_moves('F', '${PV} ' + end, 2); forced_chain('F', '${PV} ' + end, 2); } forced_chain('F', '${PV}', 2, false)`);
+    ok('CHAIN: a line that changes past the plies asked for is not worked out again; the other side to move is', run(c, 'new Set(asked).size') === 3, run(c, 'asked'));
 }
 // ---- the last move's badge on the site's board: sent when it changes, and taken back when it goes ----
 {
@@ -13416,7 +13429,7 @@ const G1 = (() => {
     const s = panelSource();
     const run = (show) => {
         const c = vm.createContext({drawn: []});
-        vm.runInContext(`var turn = 'w', last_draw_trace = null, forced_chain_key = null, forced_chain_memo = [], pv_walk_key = null, pv_walk_memo = [];
+        vm.runInContext(`var turn = 'w', last_draw_trace = null;
             var config = {multiple_lines: 2, arrow_rank: true, help_mode: false};
             var last_eval = {fen: '8/8/8/8/8/8/8/8 w', activeLines: 2, lines: [{move: 'e2e4', score: 120}, {move: 'd2d4', score: 80}]};
             var tablebase_data = {dtm: 7}; const TB_COLOR = 'tb';

@@ -3170,14 +3170,12 @@ function maybe_premove_forced_reply(line) {
 // The whole forced chain: walk the engine's line while the opponent has exactly ONE legal move (a rules
 // fact, never a judgement the search can revise). Our plies come from the line; their first real choice
 // ends it, so everything drawn is certain given our own choices (user call 2026-08-14).
-let forced_chain_key = null, forced_chain_memo = [];
-let pv_walk_key = null, pv_walk_memo = [];
-
-// Memoized: the same line arrives many times as the search deepens (320 ms of a 45 s game).
+// Memoized: the same line arrives many times as the search deepens (320 ms of a 45 s game), only its far end new.
 // usFirst: is the side to move OURS? On the opponent's turn ply 0 is their predicted move.
 function forced_chain(fen, pv, maxPlies, usFirst = true) {
-    return chess_memoized(`fc|${config.variant}|${fen}|${Array.isArray(pv) ? pv.join(' ') : pv}|${maxPlies}|${usFirst ? 1 : 0}`,
-                          () => forced_chain_now(fen, pv, maxPlies, usFirst));
+    const line = pv_moves(pv).slice(0, maxPlies);
+    return chess_memoized(`fc|${config.variant}|${fen}|${line.join(' ')}|${maxPlies}|${usFirst ? 1 : 0}`,
+                          () => forced_chain_now(fen, line, maxPlies, usFirst));
 }
 
 function forced_chain_now(fen, pv, maxPlies, usFirst = true) {
@@ -3213,56 +3211,31 @@ function forced_chain_now(fen, pv, maxPlies, usFirst = true) {
     return out;
 }
 
-// Our premove-able moves while the opponent stays forced (fen: THEIR side to move), up to maxOurs. Their
-// plies must be their only move AND match the pv, or the whole chain is distrusted.
+// Our premove-able moves while the opponent stays forced (fen: THEIR side to move), up to maxOurs. The chain ends
+// where the pv says something else than the board: from there on it is for a different branch.
 function forced_premove_moves(fen, pv, maxOurs) {
-    const ours = [];
-    if (!Number.isFinite(maxOurs) || maxOurs <= 0) return ours;
-    try {
-        const c = new Chess(config.variant, fen);
-        const line = pv_moves(pv).filter(Boolean);
-        for (let i = 0; ; i++) {
-            const legal = c.moves({verbose: true});
-            const theirs = (i % 2) === 0;
-            let uci;
-            if (theirs) {
-                if (legal.length !== 1) break;                     // their real choice ends certainty
-                const m = legal[0];
-                uci = `${m.from}${m.to}${m.promotion || ''}`;
-                if (line[i] && line[i] !== uci) break;             // pv is for a different branch
-            } else if (i < line.length) {
-                uci = line[i];                                     // our choice: the engine's move
-            } else if (legal.length === 1) {
-                const m = legal[0];
-                uci = `${m.from}${m.to}${m.promotion || ''}`;      // no pv left but ours is forced too
-            } else {
-                break;
-            }
-            if (!c.move({from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4]})) break;
-            if (!theirs) { ours.push(uci); if (ours.length >= maxOurs) break; }
-        }
-    } catch (e) {
-        return ours;
-    }
-    return ours;
+    const line = pv_moves(pv), chain = forced_chain(fen, line, 2 * maxOurs, false);
+    const off = chain.findIndex(step => line[step.ply] && line[step.ply] !== step.uci);
+    return chain.slice(0, off < 0 ? chain.length : off).filter(step => step.ours).map(step => step.uci);
 }
 
 // The whole pv walk (drawn grey: every ply a suggestion), replayed by chess.js so a garbled pv never
 // draws from an empty square; stops at the first ply that does not parse.
 function pv_walk_moves(fen, pv, maxPlies) {
-    const out = [];
-    if (!Number.isFinite(maxPlies) || maxPlies <= 0) return out;
-    const moves = pv_moves(pv);
-    try {
-        const c = new Chess(config.variant, fen);
-        for (let i = 0; i < moves.length && i < maxPlies; i++) {
-            const uci = moves[i];
-            if (!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(uci)) break;
-            c.move({from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4]}); // throws where the line breaks
-            out.push({uci, ply: i});
-        }
-    } catch (e) { /* first illegal ply ends the walk */ }
-    return out;
+    if (!Number.isFinite(maxPlies) || maxPlies <= 0) return [];
+    const moves = pv_moves(pv).slice(0, maxPlies);
+    return chess_memoized(`walk|${config.variant}|${fen}|${moves.join(' ')}`, () => {
+        const out = [];
+        try {
+            const c = new Chess(config.variant, fen);
+            for (const [ply, uci] of moves.entries()) {
+                if (!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(uci)) break;
+                c.move({from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4]}); // throws where the line breaks
+                out.push({uci, ply});
+            }
+        } catch (e) { /* first illegal ply ends the walk */ }
+        return out;
+    });
 }
 
 // The book and the tablebase outrank a premove (Tablebase > Book > engine), but their answers for the
@@ -8801,35 +8774,21 @@ function line_stroke(line, top_line, side) {
     return Math.min(MAX_STROKE, Math.max(MIN_STROKE, stroke))
 }
 
-// The forced continuation of line 1 ([] when Forced Lines is off). Memoized on its inputs: six
-// legal-move generations per info frame on the click thread is the cost that made 3s timeouts.
+// The forced continuation of line 1 ([] when Forced Lines is off).
 function forced_chain_steps() {
     if (!config.forced_lines) return [];
-    const pvKey = pv_moves(last_eval.lines[0]?.pv).slice(0, config.forced_lines + 1).join(' ');
-    // our_side() can change for the same FEN (Flip board), so it is in the key
     const usFirst = String(last_eval.fen || '').split(' ')[1] !== (our_side() === 'white' ? 'b' : 'w');
-    const key = `${last_eval.fen}|${pvKey}|${config.forced_lines}|${usFirst}`;
-    if (key !== forced_chain_key) {
-        forced_chain_key = key;
-        forced_chain_memo = forced_chain(last_eval.fen, last_eval.lines[0]?.pv, config.forced_lines + 1, usFirst);
-    }
-    return forced_chain_memo;
+    return forced_chain(last_eval.fen, last_eval.lines[0]?.pv, config.forced_lines + 1, usFirst);
 }
 
 // The whole PV (pv_walk): grey, thin, numbered, drawn first; plies the forced chain draws and ply 0
-// are skipped. Memoized like the chain; page arrows go on `hint_arrows` in Help Mode.
+// are skipped. Page arrows go on `hint_arrows` in Help Mode.
 function draw_pv_walk(chain, hint_arrows) {
     if (!config.pv_walk || !last_eval.lines[0]) return;
     const limit = Math.max(1, Math.min(50, config.pv_walk_limit || 5));
-    const wpv = pv_moves(last_eval.lines[0].pv).slice(0, limit).join(' ');
-    const wkey = `${last_eval.fen}|${wpv}|${limit}`;
-    if (wkey !== pv_walk_key) {
-        pv_walk_key = wkey;
-        pv_walk_memo = pv_walk_moves(last_eval.fen, last_eval.lines[0].pv, limit);
-    }
     const skip = Math.max(1, chain.length);
     const wcol = user_color('arrow_color_pv_walk', PV_WALK_COLOR);
-    for (const step of pv_walk_memo) {
+    for (const step of pv_walk_moves(last_eval.fen, last_eval.lines[0].pv, limit)) {
         if (step.ply < skip) continue;
         draw_move(step.uci, wcol, PANEL_ROOT.getElementById('move-annotations'), 0.10, step.ply + 1, '', arrow_side(step.ply));
         if (config.help_mode) hint_arrows.push({move: step.uci, width: 0.10, color: wcol, rank: step.ply + 1, label: '', under: true});
