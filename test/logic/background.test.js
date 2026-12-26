@@ -1633,6 +1633,17 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
     const both = await Promise.all([1, 2, 3].map(n => vm.runInContext(`chesscomAnalyze(${n})`, c).catch(e => e.message)));
     ok('CCR-FIELDS: reviews run one after the other, also past one that failed, and each caller gets its own',
        log.join() === 'start 1,end 1,start 2,end 2,start 3,end 3' && both.join() === 'one failed,review 2,review 3', {log, both});
+    // the page socket: more frames than it keeps, the review last
+    let ws;
+    const page = vm.createContext({atob, btoa, Uint8Array, String, Promise, Object, setTimeout: () => 0, clearTimeout: () => {},
+        WebSocket: function () { ws = this; this.send = () => {}; this.close = () => {}; }});
+    vm.runInContext(declSrc(b, 'ccrPageSocket'), page);
+    const closing = page.ccrPageSocket(btoa('ask'));
+    for (let i = 0; i < 320; i++) ws.onmessage({data: new Uint8Array([1, i & 255]).buffer});
+    ws.onmessage({data: new Uint8Array([2, 7]).buffer});
+    ws.onclose({code: 1000, reason: ''});
+    const kept = (await closing).frames;
+    ok('CCR-FIELDS: with more progress frames than are kept, the review at the end is still there', kept.length === 300 && kept.at(-1) === btoa('\x02\x07'), [kept.length, kept.at(-1)]);
 })().catch(e => { fails++; console.log('FAIL CCR-FIELDS checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 SYZYGY-1: the local tablebase answer counts the halfmove clock (a 50-move save is blessed-loss, not loss) ----
 {

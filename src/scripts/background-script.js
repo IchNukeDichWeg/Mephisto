@@ -1213,7 +1213,8 @@ function ccrPageSocket(b64) {
     ws.onmessage = (ev) => {
       const u = new Uint8Array(ev.data); let bin = '';
       for (let i = 0; i < u.length; i++) bin += String.fromCharCode(u[i]);
-      if (frames.length < 300) frames.push(btoa(bin));
+      if (frames.length >= 300) frames.shift();   // the review comes last, after the progress frames
+      frames.push(btoa(bin));
     };
     ws.onerror = () => { /* the close event carries the code */ };
     ws.onclose = (ev) => { clearTimeout(timer); done({closeCode: ev.code, closeReason: ev.reason || ''}); };
@@ -1281,9 +1282,10 @@ async function chesscomAnalyzeOne({game}) {
     if (res.error) return {sentBytes: bytes.length, sentB64: b64, viaTab: tab.url, spawnedTab: found.spawned, error: res.error,
                            code: /^(websocket refused|send failed)/.test(res.error) ? 'MPH-R03' : undefined};
 
-    const frames = (res.frames || []).map((f) => ({b64: f, len: b64ToU8(f).length}));
+    const raw = (res.frames || []).map(b64ToU8);
+    const frames = raw.map((u, i) => ({b64: res.frames[i], len: u.length}));
     let decoded = null;
-    try { decoded = ccrDecodeFrames((res.frames || []).map(b64ToU8)); } catch (e) { decoded = {error: String(e.message || e)}; }
+    try { decoded = ccrDecodeFrames(raw); } catch (e) { decoded = {error: String(e.message || e)}; }
     return {sentBytes: bytes.length, sentB64: b64, viaTab: tab.url, spawnedTab: found.spawned, decoded, frames, closeCode: res.closeCode, closeReason: res.closeReason, note: res.note};
   } finally {
     // Close our spawned tab only while it is still in the background on a calm page: the review takes
