@@ -35,9 +35,13 @@ const VARIANT_REASONS = {
 // read off the board (an atomic king gone, antichess pieces/moves gone, racing kings on rank 8, a king on
 // the hill, the horde gone, three checks). Returns {winner: 'w'|'b'|null (draw), reason} or null, where
 // reason is a VARIANT_REASONS key: the caller words it in the language loaded at paint time.
+// Asked for every painted engine line, and Three-Check replays the whole game for it (8.7 ms at 80 plies).
 function variant_result(fen, variant, startFen = null, moves = '') {
+    if (!fen || !variant || variant === 'chess' || variant === 'fischerandom') return null;
+    return chess_memoized(`vres|${variant}|${fen}|${startFen}|${moves}`, () => variant_result_now(fen, variant, startFen, moves));
+}
+function variant_result_now(fen, variant, startFen, moves) {
     try {
-        if (!fen || !variant || variant === 'chess' || variant === 'fischerandom') return null;
         const board = new Chess(variant, fen);
         // chess.js loads something else on junk (maybe kingless): trust only an unchanged placement
         if (board.fen().split(' ')[0] !== fen.split(' ')[0]) return null;

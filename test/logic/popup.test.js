@@ -4890,7 +4890,7 @@ print(json.dumps(r))`;
             var turn = 'b', last_eval = {fen: '', lines: [{score: 0, depth: 20}]}, last_pos = {startFen: null, moves: ''};
             var is_remote = () => false, flush_held_eval = () => {}, update_evaluation = (t) => shown.push('eval:' + (typeof t === 'function' ? t() : t)), update_best_move = (t) => shown.push(typeof t === 'function' ? t() : t),
                 clear_next_move_eta = () => {}, toggle_calculating = () => {}, is_one_pass = () => false, move_possible_here = () => false, engine_out_of_sync = () => shown.push('sync');`
-            + fn('color_name') + fn('to_play_best') + fn('VARIANT_REASONS') + fn('variant_result') + fn('show_variant_over') + fn('show_no_move') + fn('on_engine_best_move'), c);
+            + fn('color_name') + fn('to_play_best') + fn('VARIANT_REASONS') + 'var chess_memoized = (k, f) => f();' + fn('variant_result') + fn('variant_result_now') + fn('show_variant_over') + fn('show_no_move') + fn('on_engine_best_move'), c);
         // a real chess.js 3check game: white checks whenever it can, black never does, until white has given three
         const game = vm.runInContext(`(() => {
             const g = new Chess('3check'); let checks = 0; const ucis = [];
@@ -5820,7 +5820,7 @@ print(json.dumps(r))`;
     const psrc = panelSource();
     const fn = (name) => declSrc(psrc, name) + '\n';
     const c = chessWorld({console: {log() {}, warn() {}}, JSON});
-    vm.runInContext(fn('variant_result'), c);
+    vm.runInContext('var chess_memoized = (k, f) => f();' + fn('variant_result') + fn('variant_result_now'), c);
     const vr = (fen, v) => vm.runInContext(`variant_result(${JSON.stringify(fen)}, ${JSON.stringify(v)})`, c);
     ok('POPUP1-2 (3.1.333): a horde down to a promoted queen is still alive', vr('4k3/8/8/8/8/8/8/Q7 b - - 0 40', 'horde') === null, vr('4k3/8/8/8/8/8/8/Q7 b - - 0 40', 'horde'));
     const gone = vr('4k3/8/8/8/8/8/8/8 w - - 0 40', 'horde');
@@ -8045,8 +8045,21 @@ const G1 = (() => {
 // ---- G1: variant_result reads a finished variant game off the board ----
 {
     const {ok, make, run} = G1;
-    const c = make(['variant_result']);
+    const c = make(['variant_result', 'variant_result_now'], 'var chess_memoized = (k, f) => f();');
     const vr = (fen, v, sf, mv) => JSON.stringify(run(c, `variant_result(${JSON.stringify(fen)}, ${JSON.stringify(v)}, ${JSON.stringify(sf ?? null)}, ${JSON.stringify(mv ?? '')})`));
+    {
+        const w = chessWorld({console}, ['lib/lru.min.js', 'src/popup/parts.js', 'src/popup/chess-utils.js']);
+        const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', ask = (moves, fen) => vm.runInContext(`self.MephistoParts.chess.variant_result('${fen}', '3check', '${START}', '${moves}')`, w);
+        let boards = 0;
+        vm.runInContext('Chess', w); w.count = () => boards++;
+        vm.runInContext('{ const move = Chess.prototype.move; Chess.prototype.move = function (...a) { count(); return move.apply(this, a); }; }', w);
+        const three = 'e2e4 e7e5 d1h5 a7a6 h5f7 e8f7 f1c4 f7e8 c4f7', won = 'rnbqkbnr/8/8/8/8/8/8/8 w - - 0 1';
+        const live = vm.runInContext(`{ const b = new Chess('3check', '${START}'); for (const u of '${three}'.split(' ')) b.move(u); b.fen(); }`, w);
+        boards = 0; const first = ask(three, live), plays = boards, again = ask(three, live);
+        ok('variant_result: Three-Check replays the game once for a position, not for every engine line',
+            JSON.stringify(first) === JSON.stringify(again) && plays === 9 && boards === 9 && first.winner === 'w', [first, plays, boards]);
+        ask(three + ' e8e7', live); ok('variant_result: ...and again for another move list', boards > 9, boards);
+    }
     ok('G1: variant_result is null for standard chess and chess960', vr('4k3/8/8/8/8/8/8/4K3 w - - 0 1', 'chess') === 'null' && vr('4k3/8/8/8/8/8/8/4K3 w - - 0 1', 'fischerandom') === 'null');
     ok('G1: kingofthehill: a king on d4 has won', vr('4k3/8/8/8/3K4/8/8/8 b - - 0 1', 'kingofthehill') === '{"winner":"w","reason":"king_centre"}', vr('4k3/8/8/8/3K4/8/8/8 b - - 0 1', 'kingofthehill'));
     ok('G1: kingofthehill: a king on c4 has not', vr('4k3/8/8/8/2K5/8/8/8 b - - 0 1', 'kingofthehill') === 'null');
@@ -10432,7 +10445,7 @@ const G1 = (() => {
 {
     const pj = panelSource();
     try {
-        const body = declSrc(pj, 'variant_result');
+        const body = declSrc(pj, 'variant_result_now');
         const codes = [...new Set([...body.matchAll(/reason: '([^']*)'/g)].map(m => m[1]))];
         const c = vm.createContext({}); vm.runInContext(declSrc(pj, 'VARIANT_REASONS') + '; this.R = VARIANT_REASONS;', c);
         ok('VIS-I18N-12: variant_result returns codes, each with an English fallback', codes.length >= 9 && codes.every(k => /^\w+$/.test(k) && typeof c.R[k] === 'string'), [codes, c.R]);
@@ -14108,7 +14121,7 @@ const G1 = (() => {
             var is_remote = () => false, flush_held_eval = () => {}, update_evaluation = () => {}, update_best_move = (t) => shown.push(typeof t === 'function' ? t() : t),
                 clear_next_move_eta = () => {}, toggle_calculating = () => {}, is_one_pass = () => true, move_possible_here = () => false, engine_out_of_sync = () => {},
                 i18n = (k, d) => d, search_same_position = () => { searched++; };`
-            + fn('net_retry_fen') + fn('NET_RETRY_MS') + fn('color_name') + fn('to_play_best') + fn('VARIANT_REASONS') + fn('variant_result') + fn('show_variant_over') + fn('show_no_move') + fn('on_engine_best_move'), c);
+            + fn('net_retry_fen') + fn('NET_RETRY_MS') + fn('color_name') + fn('to_play_best') + fn('VARIANT_REASONS') + 'var chess_memoized = (k, f) => f();' + fn('variant_result') + fn('variant_result_now') + fn('show_variant_over') + fn('show_no_move') + fn('on_engine_best_move'), c);
         vm.runInContext(`on_engine_best_move('(none)', null, true)`, c);
         (timers.shift() || {f() {}}).f();
         ok('NET-RETRY-1: a failed pass says so and asks the same position once more (the turn sat unplayed)',

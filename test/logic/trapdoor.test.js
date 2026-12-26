@@ -292,7 +292,7 @@ const decls = (...names) => declsOf(an, names) + '\n';
         eq('the panel tints the ring with the moves left, darkens it after the drop and shows neither in other variants',
            [shown(START), shown('8/3k4/8/8/8/3K4/8/8 w - - 0 13'), shown(START, 'chess'), shown('junk')],
            [['trap-ring', false, "The outer ring drops after Black's move 12. Moves left: White 12, Black 12."], ['trap-ring trap-gone', false, 'The outer ring has dropped.'], ['', true, ''], ['', true, '']]);
-        const {variant_result} = panelWorld.world(['variant_result'], {Chess});
+        const {variant_result} = panelWorld.world(['variant_result', 'variant_result_now'], {Chess, chess_memoized: (k, f) => f()});
         const after = (fen, m) => { const c = new T(fen); c.move(m); return variant_result(c.fen(), 'trapdoor'); };
         eq('a fallen king is the result', [after('8/3k4/8/8/8/8/8/3K4 b - - 0 12', 'Kd6'), after('8/4k3/8/8/8/8/3K4/8 b - - 0 12', 'Ke8'), after('8/4k3/8/8/8/8/8/3K4 b - - 0 12', 'Ke8'), variant_result(START, 'trapdoor')],
            [{winner: 'b', reason: 'king_fell'}, {winner: 'w', reason: 'king_fell'}, {winner: null, reason: 'both_kings_fell'}, null]);
