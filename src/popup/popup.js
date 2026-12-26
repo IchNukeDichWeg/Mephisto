@@ -5337,6 +5337,7 @@ function reset_for_new_game() {
     reset_end_game();
     session_note_game(eval_history, eval_history_game, eval_history_side);   // fold into the session totals first
     eval_history = []; eval_seen = []; ply_facts = [];   // the facts too: left behind, they graded the new game
+    last_logged_class = [];
 }
 
 // SIZE THE SEARCH TO THE PACE: a clock-aware mode's think time becomes a deeper search, never under
@@ -8275,8 +8276,7 @@ function classify_history() {
     const moves = (premove_tracker.moves || '').trim().split(/\s+/).filter(Boolean);
     // The key counts what arrives on later frames and changes a grade: references, tablebase
     // verdicts (a probe takes up to 4 s) and mate flags.
-    const key = `${startFen}|${moves.join(' ')}|${eval_history.length}|${ply_facts.length}`
-        + `|${eval_seen.filter(Boolean).length}|${ply_facts.filter(f => f && f.ref).length}`
+    const key = `${startFen}|${moves.join(' ')}|${ply_facts.length}|${ply_facts.filter(f => f && f.ref).length}`
         + `|${ply_facts.map(f => (f?.tb || '') + (typeof f?.lines?.[0]?.mate === 'number' ? '#' : '')).join(',')}`;
     if (key === move_class_key) return move_classes;
     move_class_key = key;
@@ -8289,72 +8289,51 @@ function classify_history() {
             const f = ply_facts[ply];
             return f && fens[ply] && String(f.fen).split(' ', 2).join(' ') === fens[ply].split(' ', 2).join(' ') ? f : null;
         };
-        let prev = null;   // the previous ply's chess.js move, for the recapture test Great needs
+        const mated = (facts) => typeof facts.lines[0]?.mate === 'number';
         for (let i = 0; i < moves.length; i++) {
-            const uci = moves[i];
-            const at_ply = plies[i], fen = fens[i];
+            move_classes[i] = null;
+            const before = factsAt(i), after = factsAt(i + 1);
+            if (!before?.ref || !after?.ref) continue;
+            // Two evals are comparable only at comparable depth, or the mover is charged for the engine changing its
+            // mind (its own top move came back a blunder, 70.5 -> 29.5): ungraded beats wrongly graded. A forced mate
+            // is the same fact at any depth (a mate in one reaches depth 245 at once, and 2.g4?? next to Qh4# went
+            // ungraded).
+            if (Math.abs(before.ref.depth - after.ref.depth) > CLASSIFY_DEPTH_SLACK && !mated(before) && !mated(after)) continue;
+            const uci = moves[i], at_ply = plies[i], fen = fens[i];
             // Forced is a fact about the board: the panel's line array often holds one line
             // mid-iteration (a whole game graded Forced).
             const {white, onlyMove} = at_ply;   // white: not i % 2, a set-up position can start with Black
-            // win% is stored white-relative; inputs are from the mover's side. The reference reading
-            // where there is one, else the latest.
-            const wpAt = (ply) => {
-                const r = factsAt(ply)?.ref;
-                const f = r ? r.frac : eval_history[ply];
-                if (typeof f !== 'number' || (!r && eval_seen[ply] === false)) return null;
-                return (white ? f : 1 - f) * 100;
-            };
-            const winBefore = wpAt(i), winAfter = wpAt(i + 1);
-            // Two evals are comparable only at comparable depth, or the mover is charged for the
-            // engine changing its mind (its own top move came back a blunder, 70.5 -> 29.5).
-            // Ungraded beats wrongly graded. Reference depths first, else the final depths.
-            const dBefore = factsAt(i)?.ref?.depth || factsAt(i)?.depth || 0;
-            const dAfter = factsAt(i + 1)?.ref?.depth || factsAt(i + 1)?.depth || 0;
-            // A forced mate is the same fact at any depth (a mate in one reaches depth 245 at once, and
-            // 2.g4?? next to Qh4# went ungraded).
-            const mateAt = (ply) => typeof factsAt(ply)?.lines?.[0]?.mate === 'number';
-            const comparable = dBefore >= CLASSIFY_MIN_DEPTH && dAfter >= CLASSIFY_MIN_DEPTH
-                && (Math.abs(dBefore - dAfter) <= CLASSIFY_DEPTH_SLACK || mateAt(i) || mateAt(i + 1));
-            const facts = ply_facts[i];
-            let rank = null, secondWin = null;
-            if (facts && facts.fen === fen) {
-                const sign = white ? 1 : -1;
-                const at = facts.lines.findIndex(l => l.move === uci);
-                rank = at >= 0 ? at + 1 : null;
-                secondWin = facts.lines.length > 1 ? C.winPercent(facts.lines[1].score * sign) : null;
-            }
+            // win% is stored white-relative; inputs are from the mover's side
+            const winOf = ({ref}) => (white ? ref.frac : 1 - ref.frac) * 100;
+            const winBefore = winOf(before), winAfter = winOf(after);
+            const rank = before.lines.findIndex(l => l.move === uci) + 1 || null;
+            const secondWin = before.lines.length > 1 ? C.winPercent(before.lines[1].score * (white ? 1 : -1)) : null;
             // the sacrifice replay is expensive: only where it could matter
-            const sacrifice = (winBefore != null && winAfter != null && !onlyMove
-                               && winAfter >= 50 && winBefore < 90 && Math.max(0, winBefore - winAfter) < 2)
+            const sacrifice = (!onlyMove && winAfter >= 50 && winBefore < 90 && Math.max(0, winBefore - winAfter) < 2)
                 ? (at_ply.sacrifice ??= C.sacrificesMaterial(Chess, config.variant || 'chess', fen, uci)) : false;
-            move_classes[i] = (winBefore == null || winAfter == null || !comparable) ? null
-                : C.classify({winBefore, winAfter, rank, onlyMove, isBook: false, secondWin, sacrifice,
-                              isRecapture: !!(prev && prev.captured && prev.to === uci.slice(2, 4) && at_ply.taken),
-                              // Tricky (classify-core.js, TRICKY): no human model here, so threats alone
-                              threats: () => {
-                                  const best = facts && facts.fen === fen ? facts.lines[0]?.move : null;
-                                  return best ? {played: C.threatsOf(Chess, config.variant || 'chess', fen, uci),
-                                                 best: C.threatsOf(Chess, config.variant || 'chess', fen, best)} : null;
-                              }});
+            const prev = plies[i - 1]?.mv, best = before.lines[0]?.move;
+            let klass = C.classify({winBefore, winAfter, rank, onlyMove, isBook: false, secondWin, sacrifice,
+                isRecapture: !!(prev?.captured && prev.to === uci.slice(2, 4) && at_ply.taken),
+                // Tricky (classify-core.js, TRICKY): no human model here, so threats alone
+                threats: () => best ? {played: C.threatsOf(Chess, config.variant || 'chess', fen, uci),
+                                       best: C.threatsOf(Chess, config.variant || 'chess', fen, best)} : null});
+            // the FEN's own move number: list parity is wrong from a Black or mid-game start
+            const name = `${fen.split(' ')[5]}${white ? '.' : '...'} ${uci}`;
             // A move that holds the tablebase result is no mistake however the engine's number moved
             // (Rxg5+, the tablebase's first choice, graded a blunder). It only removes a negative
             // verdict.
-            if (move_classes[i] && tb_held_the_result(factsAt(i)?.tb, factsAt(i + 1)?.tb)
-                && TB_OVERRIDABLE.has(move_classes[i])) {
-                // the FEN's own move number: list parity is wrong from a Black or mid-game start
-                console.log(`Classify: ${fen.split(' ')[5]}${white ? '.' : '...'} ${uci} was `
-                    + `${move_classes[i]} by the engine's number, but the tablebase says the result `
-                    + `held (${ply_facts[i].tb} -> ${ply_facts[i + 1].tb}) -- grading it best`);
-                move_classes[i] = 'best';
+            if (TB_OVERRIDABLE.has(klass) && tb_held_the_result(before.tb, after.tb)) {
+                console.log(`Classify: ${name} was ${klass} by the engine's number, but the tablebase says the result `
+                    + `held (${before.tb} -> ${after.tb}) -- grading it best`);
+                klass = 'best';
             }
+            move_classes[i] = klass;
             // one line per verdict, with the numbers behind it
-            if (move_classes[i] && move_classes[i] !== last_logged_class[i]) {
-                last_logged_class[i] = move_classes[i];
-                console.log(`Classify: ${fen.split(' ')[5]}${white ? '.' : '...'} ${uci} = `
-                    + `${move_classes[i]} (win% ${winBefore.toFixed(1)} -> ${winAfter.toFixed(1)}`
+            if (klass && klass !== last_logged_class[i]) {
+                last_logged_class[i] = klass;
+                console.log(`Classify: ${name} = ${klass} (win% ${winBefore.toFixed(1)} -> ${winAfter.toFixed(1)}`
                     + `${rank ? `, rank ${rank}` : ''}${onlyMove ? ', forced' : ''}${sacrifice ? ', sacrifice' : ''})`);
             }
-            prev = at_ply.mv;
         }
     } catch (e) {
         // a variant chess.js cannot replay: no classes this game

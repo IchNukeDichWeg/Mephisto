@@ -9393,6 +9393,15 @@ const G1 = (() => {
         if (kept !== cold) wrong = [list.join(' '), kept, cold];
     }
     ok(`...and over 90 positions of three games the grades and their log lines are those of a fresh replay`, !wrong && graded > 300 && refused > 2, wrong || [graded, refused]);
+    // a live scrape's FEN has no counters: its lines are still this position's, so the engine's second choice counts
+    {
+        const g = make('', 6), at0 = at(g, 6), bare = at0[4].map(f => ({...f, fen: f.fen.split(' ').slice(0, 4).join(' ') + ' 0 1'}));
+        at0[4].forEach((f, i) => { f.lines = bare[i].lines = [{move: g.list[i] || 'a2a3', score: 10}, {move: 'a2a3', score: i % 2 ? 900 : -900}]; f.ref = bare[i].ref = {frac: 0.5, depth: 12}; });
+        const full = c.grade(...at0, false), live = c.grade(...at0.slice(0, 4), bare, false);
+        ok('the grades are the same when the page gives the position without its counters', full === live && JSON.parse(live)[0].includes('great'), [full, live]);
+        const short = at0[4].map((f, i) => i === 3 ? {...f, ref: null} : f);
+        ok('a position without a reading deep enough grades neither move beside it', JSON.parse(c.grade(...at0.slice(0, 4), short, false))[0].map(Boolean).join() === 'true,true,false,false,true,true', c.grade(...at0.slice(0, 4), short, false));
+    }
     // Black moves first and hangs the game: the drop is Black's own
     const b = games[1], [start, , ...rest] = at(b, 1), facts = rest[2];
     facts[0] = {...facts[0], ref: {frac: 0.5, depth: 12}}; facts[1] = {...facts[1], ref: {frac: 0.95, depth: 12}};
