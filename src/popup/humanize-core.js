@@ -33,11 +33,12 @@ const HZ_LONG_MATE_KEEP_CP = 1000;   // the replacement still wins by ten pawns,
 
 // Plays the cheapest legal capture on `sq` and returns the move, or null. One attacker at a time, not the list
 // of every legal move: 20 lines of a middlegame took 31 ms with the list and 7 ms without. A pawn that
-// reaches the last rank is a queen: as the knight chess.js lists first, it hid a rook left hanging.
+// reaches the last rank is a queen: as the knight chess.js lists first, it hid a rook left hanging. A knight only
+// where a queen cannot take, in Trap Door Chess, whose pawn promotes on the spot and then captures.
 function hz_take(c, sq) {
     const by = c.attackers(sq, c.turn()).map(from => ({from, worth: HZ_PIECE[c.get(from).type] || 0}));
-    for (const {from} of by.sort((a, b) => a.worth - b.worth)) {
-        try { return c.move({from, to: sq, promotion: 'q'}); } catch (e) { /* pinned, or its king is in check */ }
+    for (const {from, worth} of by.sort((a, b) => a.worth - b.worth)) for (const promotion of worth === 1 ? 'qn' : 'q') {
+        try { return c.move({from, to: sq, promotion}); } catch (e) { /* pinned, or its king is in check */ }
     }
     return null;
 }

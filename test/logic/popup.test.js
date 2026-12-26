@@ -2090,7 +2090,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 { const psrc = panelSource();
     // the Humanize guards: run the real block against the real chess.js
     const hzGuards = declsOf(psrc, HZ_GUARD_NAMES);
-    const g = chessWorld();
+    const g = chessWorld({}, ['lib/trapdoor.js']);
     vm.runInContext(hzGuards, g);
     const X = (fen, uci) => vm.runInContext(`hz_exposure(Chess, 'chess', ${JSON.stringify(fen)}, ${JSON.stringify(uci)})`, g);
     const H = (fen, cand, best) => vm.runInContext(`hz_hangs(Chess, 'chess', ${JSON.stringify(fen)}, ${JSON.stringify(cand)}, hz_exposure(Chess, 'chess', ${JSON.stringify(fen)}, ${JSON.stringify(best)}))`, g);
@@ -2107,6 +2107,9 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('a rook put where a pawn takes it and becomes a queen hangs', X(promo, 'c3c1').risk === 4 && H(promo, 'c3c1', 'c3b3') === true, X(promo, 'c3c1'));
     ok('a pinned attacker takes nothing, and the next cheapest does',
        X('4k3/8/4p3/8/8/2N5/8/4RK2 w - - 0 1', 'c3d5').risk === 0 && X('3qk3/8/4p3/8/8/2N5/8/4RK2 w - - 0 1', 'c3d5').risk === 3, X('3qk3/8/4p3/8/8/2N5/8/4RK2 w - - 0 1', 'c3d5'));
+    const TX = (fen, uci) => vm.runInContext(`hz_exposure(Chess, 'trapdoor', ${JSON.stringify(fen)}, ${JSON.stringify(uci)}).risk`, g);
+    eq('Trap Door Chess: a rook hangs to a pawn that promotes on the spot and takes along the queen\'s lines (5, and 8 for the queen), or as a knight',
+       [TX('8/2P5/6k1/8/6r1/8/1K6/8 b - - 0 20', 'g4c4'), TX('8/2P5/6k1/8/6r1/8/1K6/8 b - - 0 20', 'g4e4'), TX('8/2P5/6k1/8/6r1/8/1K6/8 b - - 0 20', 'g4d4'), TX('8/2P5/6k1/3r4/8/8/1K6/8 b - - 0 20', 'd5b5')], [13, 0, 0, 7]);
     ok('leaving a pawn en prise is allowed (the error people make all the time)', H(pawn, 'e1f1', 'd2d3') === false, X(pawn, 'e1f1'));
     ok('a piece the engine move also leaves hanging is not held against the alternative',
        H('3rk3/8/8/8/3N4/8/8/4K2R w - - 0 1', 'h1g1', 'h1h2') === false

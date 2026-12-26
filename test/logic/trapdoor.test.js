@@ -21,16 +21,22 @@ const decls = (...names) => declsOf(an, names) + '\n';
     // its FEN, all its legal moves in both notations, check, countdown, result, bare kings and repetition ----
     {
         const {games} = JSON.parse(fs.readFileSync(ROOT + '/test/fixtures/trapdoor-games.json', 'utf8'));
-        let positions = 0, dropped = 0; const bad = [], ends = new Set();
+        let positions = 0, dropped = 0, onSpot = 0; const bad = [], ends = new Set(), lines = [];
         games.forEach((g, k) => {
             const c = new T(g.fen), moves = g.moves ? g.moves.split(' ') : [];
             for (let i = 0; i * 6 < g.sums.length; i++) {
                 const s = state(c); positions++; dropped += c.dropped ? 1 : 0; ends.add(s[4]);
                 if (crypto.createHash('sha1').update(JSON.stringify(s)).digest('hex').slice(0, 6) !== g.sums.slice(i * 6, i * 6 + 6)) { bad.push([k, i, s[0]]); break; }
+                if (c.dropped) for (const p of c.board().flat()) if (p && p.color !== c.turn()) {
+                    const by = c._pseudo().filter(m => m.flags.includes('c') && 'abcdefgh'[m.to & 7] + ((m.to >> 3) + 1) === p.square);
+                    const from = [...new Set(by.map(m => 'abcdefgh'[m.from & 7] + ((m.from >> 3) + 1)))].sort(), got = c.attackers(p.square, c.turn()).sort();
+                    onSpot += by.some(m => m.inPlace) ? 1 : 0; if (String(from) !== String(got)) lines.push([s[0], p.square, got, from]);
+                }
                 if (i < moves.length) c.move({from: moves[i].slice(0, 2), to: moves[i].slice(2, 4), promotion: moves[i][4]});
             }
         });
         ok(`Trap Door rules: ${positions} positions of ${games.length} recorded games agree`, positions > 1500 && !bad.length, bad.slice(0, 3));
+        ok(`...after the drop the attackers of a piece are the men that can take it, a pawn promoting on the spot too (${onSpot} times)`, onSpot > 20 && !lines.length, [onSpot, lines.slice(0, 3)]);
         ok('...and they cover the board after the drop, fallen kings and a taken one', dropped > 300 && ends.has('King exploded') && ends.has('Kings exploded') && ends.has('King captured'), [dropped, [...ends]]);
     }
     // ---- the rules named one by one, so that a failure says which ----
