@@ -6936,8 +6936,7 @@ function humanize_deviation(best, bestLine, bestCp, lines, fen, swing, overridde
     const maiaWhich = !!probs && humanize_flag('humanize_maia', HZ_MAIA_DEFAULT);
     const guards = humanize_flag('humanize_guards', true);
     // the guards; lazy: the exchange walk only runs for moves a roll wants to play
-    let bestX;
-    const bestExposure = () => (bestX !== undefined) ? bestX : (bestX = hz_exposure(Chess, config.variant, fen, best));
+    const bestExposure = () => hz_exposure(Chess, config.variant, fen, best);
     const hangs = (l) => !hz_natural_hang(probs, l.move) && hz_hangs(Chess, config.variant, fen, l.move, bestExposure());
     const winning = guards && bestCp >= HZ_WIN_CP && bestCp < 90000;
     const winFloor = guards ? hz_win_floor(bestCp) : -Infinity;
@@ -9653,13 +9652,11 @@ function human_error_compute(fen, lines, probs) {
                 // pawns only when neither side of the comparison is a mate
                 cpLoss: (Math.abs(bestCp) < 90000 && Math.abs(cp) < 90000) ? bestCp - cp : null};
     });
-    let bestX;
-    const bestExposure = () => (bestX !== undefined) ? bestX : (bestX = hz_exposure(Chess, config.variant, fen, best.move));
     return hz_human_error_pick(cands, {
         probs,
         typeOf: hz_type_classifier(Chess, config.variant, fen),
         hiddenOf: human_error_hidden_of(),
-        hangsOf: (uci) => hz_hangs(Chess, config.variant, fen, uci, bestExposure()),
+        hangsOf: (uci) => hz_hangs(Chess, config.variant, fen, uci, hz_exposure(Chess, config.variant, fen, best.move)),
         rnd: hz_seeded(fen),
     });
 }

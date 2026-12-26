@@ -31,43 +31,50 @@ const HZ_LONG_MATE = 7;         // mate in 7+: the "7+" bucket of the Stage C ma
 const HZ_LONG_MATE_SKIP = 0.2;
 const HZ_LONG_MATE_KEEP_CP = 1000;   // the replacement still wins by ten pawns, or is still mate
 
+// Plays the cheapest legal capture on `sq` and returns the move, or null. One attacker at a time, not the list
+// of every legal move: 20 lines of a middlegame took 31 ms with the list and 7 ms without. A pawn that
+// reaches the last rank is a queen: as the knight chess.js lists first, it hid a rook left hanging.
+function hz_take(c, sq) {
+    const by = c.attackers(sq, c.turn()).map(from => ({from, worth: HZ_PIECE[c.get(from).type] || 0}));
+    for (const {from} of by.sort((a, b) => a.worth - b.worth)) {
+        try { return c.move({from, to: sq, promotion: 'q'}); } catch (e) { /* pinned, or its king is in check */ }
+    }
+    return null;
+}
+
 // Static exchange evaluation on `sq` for the side to move, cheapest attacker first; `c` is restored.
 function hz_swap(c, sq) {
-    const first = c.get(sq);
-    if (!first) return 0;
-    let onSquare = HZ_PIECE[first.type] || 0;
     const gains = [];
-    for (let ply = 0; ply < 10; ply++) {
-        const caps = c.moves({verbose: true}).filter(m => m.to === sq && m.captured);
-        if (!caps.length) break;
-        // a pawn that reaches the last rank is a queen: as the knight chess.js lists first, it hid a rook left hanging
-        caps.sort((a, b) => (HZ_PIECE[a.piece] || 0) - (HZ_PIECE[b.piece] || 0)
-            || (HZ_PIECE[b.promotion] || 0) - (HZ_PIECE[a.promotion] || 0));
-        const m = caps[0];
-        gains.push(onSquare + (m.promotion ? HZ_PIECE[m.promotion] - 1 : 0));
-        c.move({from: m.from, to: m.to, promotion: m.promotion});
-        onSquare = HZ_PIECE[m.promotion || m.piece] || 0;
+    for (let on = c.get(sq); on && gains.length < 10; on = c.get(sq)) {
+        const m = hz_take(c, sq);
+        if (!m) break;
+        gains.push((HZ_PIECE[on.type] || 0) + (m.promotion ? HZ_PIECE[m.promotion] - 1 : 0));
     }
     for (let i = 0; i < gains.length; i++) c.undo();
-    let v = 0;
-    for (let i = gains.length - 1; i >= 0; i--) v = Math.max(0, gains[i] - v);
-    return v;
+    return gains.reduceRight((v, gain) => Math.max(0, gain - v), 0);
+}
+
+// The most the side to move wins off any one square.
+function hz_best_swap(c) {
+    const them = c.turn() === 'w' ? 'b' : 'w';
+    return Math.max(0, ...c.board().flat().filter(p => p?.color === them).map(p => hz_swap(c, p.square)));
 }
 
 // What a move wins outright and the most the opponent can then win back off any one square:
-// {gain, risk} in pawns, or null when chess.js cannot play it here.
+// {gain, risk} in pawns, or null when chess.js cannot play it here. Kept for the position on the board: the
+// guards, the error types and the pick ask for the same moves.
+let hz_walked = {of: '', moves: new Map()};
 function hz_exposure(Chess, variant, fen, uci) {
+    const of = `${variant}|${fen}`;
+    if (hz_walked.of !== of) hz_walked = {of, moves: new Map()};
+    if (hz_walked.moves.has(uci)) return hz_walked.moves.get(uci);
+    let x = null;
     try {
-        const c = new Chess(variant || 'chess', fen);
-        const mv = c.move({from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4]});
-        if (!mv) return null;
-        const gain = (mv.captured ? HZ_PIECE[mv.captured] || 0 : 0)
-            + (mv.promotion ? (HZ_PIECE[mv.promotion] || 0) - 1 : 0);
-        let risk = 0;
-        const squares = new Set(c.moves({verbose: true}).filter(m => m.captured).map(m => m.to));
-        for (const sq of squares) risk = Math.max(risk, hz_swap(c, sq));
-        return {gain, risk};
-    } catch (e) { return null; }
+        const c = new Chess(variant || 'chess', fen), mv = c.moveUci(uci);
+        x = {gain: (HZ_PIECE[mv.captured] || 0) + (mv.promotion ? HZ_PIECE[mv.promotion] - 1 : 0), risk: hz_best_swap(c)};
+    } catch (e) { /* not a move here */ }
+    hz_walked.moves.set(uci, x);
+    return x;
 }
 
 // Material a move leaves for the taking, net of what it took: 0 for a safe move or a fair trade.
@@ -110,12 +117,9 @@ const HZ_SIMPLIFY_HOLD = 0.4;    // 0 turns it off
 function hz_simplifies(Chess, variant, fen, uci) {
     try {
         const c = new Chess(variant || 'chess', fen);
-        const mv = c.move({from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4]});
-        if (!mv || !mv.captured) return false;
-        const v = HZ_PIECE[mv.captured] || 0;
-        if (v < 3) return false;
-        if (!c.moves({verbose: true}).some(m => m.to === mv.to && m.captured)) return false;
-        return v - hz_swap(c, mv.to) >= 0;
+        const mv = c.moveUci(uci), v = HZ_PIECE[mv.captured] || 0;
+        if (v < 3 || v < hz_swap(c, mv.to)) return false;
+        return !!hz_take(c, mv.to);
     } catch (e) { return false; }
 }
 
@@ -302,28 +306,15 @@ function hz_type_mix(elo) {
 }
 
 // Labels moves like the study: 'hung' (the opponent then nets a pawn+ off one square), 'mfree' (passes
-// up free material), else 'quiet' (also when chess.js cannot read it). Pure, cached per move.
+// up free material), else 'quiet' (also when chess.js cannot read it).
 function hz_type_classifier(Chess, variant, fen) {
     let free;
-    const cache = new Map();
     const freeBefore = () => {
-        if (free !== undefined) return free;
-        free = 0;
-        try {
-            const c = new Chess(variant || 'chess', fen);
-            const squares = new Set(c.moves({verbose: true}).filter(m => m.captured).map(m => m.to));
-            for (const sq of squares) free = Math.max(free, hz_swap(c, sq));
-        } catch (e) { free = 0; }
-        return free;
+        try { return free ??= hz_best_swap(new Chess(variant || 'chess', fen)); } catch (e) { return free = 0; }
     };
     return (uci) => {
-        if (cache.has(uci)) return cache.get(uci);
         const x = hz_exposure(Chess, variant, fen, uci);
-        let t = 'quiet';
-        if (x && hz_loss(x) >= 1) t = 'hung';
-        else if (x && freeBefore() - x.gain >= 1) t = 'mfree';
-        cache.set(uci, t);
-        return t;
+        return hz_loss(x) >= 1 ? 'hung' : x && freeBefore() - x.gain >= 1 ? 'mfree' : 'quiet';
     };
 }
 

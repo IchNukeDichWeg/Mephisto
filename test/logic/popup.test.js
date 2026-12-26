@@ -3,7 +3,7 @@
 const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, clickWiring, panelFiles, panelSource, source, contentSource, workerSource, reviewSource, analysisSource, generalSource, declsOf, CONTENT_FILES, WORKER_FILES, REVIEW_FILES, ANALYSIS_FILES, GENERAL_FILES, offscreenSource} = require('./harness');
 // The humanize guard, time-control and match helpers in popup.js, by name: several vm checks below run them.
 const HZ_GUARD_NAMES = ['HZ_PIECE', 'HZ_HANG_MIN', 'HZ_NATURAL_HANG', 'HZ_WIN_CP', 'HZ_WIN_KEEP', 'HZ_PUNISH_CP', 'HZ_PUNISH_BLATANT_CP', 'HZ_PUNISH_KEEP',
-    'HZ_LONG_MATE', 'HZ_LONG_MATE_SKIP', 'HZ_LONG_MATE_KEEP_CP', 'hz_swap', 'hz_exposure', 'hz_loss', 'hz_hangs', 'hz_win_floor', 'hz_punish_keep', 'hz_mate_in',
+    'HZ_LONG_MATE', 'HZ_LONG_MATE_SKIP', 'HZ_LONG_MATE_KEEP_CP', 'hz_take', 'hz_swap', 'hz_best_swap', 'hz_walked', 'hz_exposure', 'hz_loss', 'hz_hangs', 'hz_win_floor', 'hz_punish_keep', 'hz_mate_in',
     'HZ_SIMPLIFY_HI', 'HZ_SIMPLIFY_HOLD', 'hz_simplifies', 'hz_simplify_hold', 'HZ_OPENING_MAIA_MIN', 'hz_opening_ok', 'HZ_MAIA_MIN', 'hz_natural_hang', 'hz_maia_weighted'];
 const HZ_TC_NAMES = ['HZ_TC_TABLES', 'HZ_TCS', 'HZ_CLOCK_EDGES', 'HZ_TC_MULT_MAX', 'hz_tc_class', 'hz_clock_bin', 'hz_band', 'hz_tc_mult', 'hz_scale_rates'];
 const HZ_THINK_NAMES = ['HZ_TCS', 'HZ_CLOCK_EDGES', 'HZ_TC_MULT_MAX', 'hz_tc_class', 'hz_clock_bin', 'hz_band', 'HZ_THINK_MEAN', 'HZ_THINK_SD', 'HZ_THINK_KIND',
@@ -2193,6 +2193,8 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     // the pawn takes c1 and is a queen: 5 lost, 8 more for the queen, 9 back when Rd1 takes it
     const promo = '6k1/8/8/8/8/2R5/1p3PPP/3R2K1 w - - 0 1';
     ok('a rook put where a pawn takes it and becomes a queen hangs', X(promo, 'c3c1').risk === 4 && H(promo, 'c3c1', 'c3b3') === true, X(promo, 'c3c1'));
+    ok('a pinned attacker takes nothing, and the next cheapest does',
+       X('4k3/8/4p3/8/8/2N5/8/4RK2 w - - 0 1', 'c3d5').risk === 0 && X('3qk3/8/4p3/8/8/2N5/8/4RK2 w - - 0 1', 'c3d5').risk === 3, X('3qk3/8/4p3/8/8/2N5/8/4RK2 w - - 0 1', 'c3d5'));
     ok('leaving a pawn en prise is allowed (the error people make all the time)', H(pawn, 'e1f1', 'd2d3') === false, X(pawn, 'e1f1'));
     ok('a piece the engine move also leaves hanging is not held against the alternative',
        H('3rk3/8/8/8/3N4/8/8/4K2R w - - 0 1', 'h1g1', 'h1h2') === false
