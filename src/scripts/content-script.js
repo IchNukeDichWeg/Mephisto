@@ -5769,50 +5769,34 @@ function withPanelClickThrough(fn, points = [], {atPress = false, capMs = 0} = {
     return Promise.resolve(out).then((v) => { finish(); return v; }, (e) => { finish(); throw e; });
 }
 
-function dispatchSimulateClick(x, y, travelMs = 0) {
-    return withPanelClickThrough((through) => dispatchSimulateClickInner(x, y, travelMs, through), [[x, y]],
-        useBackend() ? {capMs: BACKEND_THROUGH_MS} : {atPress: true});
+// One gesture for the PANEL, which picks the debugger or the python backend; in our own realm when it is in-page,
+// where runtime.sendMessage would never reach it. `points` are the places the press or its end lands on: under
+// the panel they go through it. travelMs is the cursor's travel time before the click, or the drag's whole length.
+function dispatchGesture(kind, message, points, travelMs) {
+    // the backend is given a drag's length to spend, and no travel for a click
+    const cap = useBackend() ? {capMs: BACKEND_THROUGH_MS + (kind === 'drag' ? Math.max(0, travelMs) : 0)} : {atPress: true};
+    return withPanelClickThrough((through) => {
+        try {
+            // No cursor travel in a hidden tab: each step is an awaited worker round trip that costs
+            // seconds there (8 steps timed out at 3 s, 3 steps took 77 ms), which wedged `moving`; and
+            // nobody moves a cursor over a board they are not looking at.
+            if (document.hidden) travelMs = 0;
+            bgLog(`dispatching ${kind}`, {at: points.map(p => p.map(v => Math.round(v))), travelMs});
+            const started = Date.now();
+            // sentAt stamped HERE: the panel's own only timed the panel->worker hop (1-3 ms of a 1.6 s click)
+            return Promise.resolve(sendToPanel({[kind]: true, ...message, travelMs, ...(kind === 'click' && {sentAt: started}), backend: useBackend(), through}))
+                .then((r) => { bgLog(`${kind} returned`, {ms: Date.now() - started, r}); return backendRefused(r); })
+                .catch((e) => { bgLog(`${kind} FAILED`, {ms: Date.now() - started, e: String(e)}); throw e; });
+        } catch (e) {
+            // orphaned by an extension reload ("Extension context invalidated"): swallowed like other sends
+        }
+    }, points, cap);
 }
 
-function dispatchSimulateClickInner(x, y, travelMs = 0, through = null) {
-    try {
-        // No cursor travel in a hidden tab: each step is an awaited worker round trip that costs
-        // seconds there (8 steps timed out at 3 s, 3 steps took 77 ms), which wedged `moving`; and
-        // nobody moves a cursor over a board they are not looking at.
-        if (document.hidden) travelMs = 0;
-        // to the PANEL (it picks CDP vs the python backend), in our own realm when it is in-page, where
-        // runtime.sendMessage would never reach it; travelMs = the cursor's travel time before the click
-        bgLog('dispatching click', {x: Math.round(x), y: Math.round(y), travelMs});
-        const clickStarted = Date.now();
-        // sentAt stamped HERE: the panel's own only timed the panel->worker hop (1-3 ms of a 1.6 s click)
-        return Promise.resolve(sendToPanel({click: true, x: x, y: y, travelMs, sentAt: Date.now(), backend: useBackend(), through}))
-            .then((r) => { bgLog('click returned', {ms: Date.now() - clickStarted, r}); return backendRefused(r); })
-            .catch((e) => { bgLog('click FAILED', {ms: Date.now() - clickStarted, e: String(e)}); throw e; });
-    } catch (e) {
-        // orphaned by an extension reload ("Extension context invalidated"): swallowed like other sends
-    }
-}
-
-// Drag a piece: the same transport as a click, one gesture instead of two, and through the same
-// click-through (a drag under the panel landed on the panel and the piece never moved).
-function dispatchSimulateDrag(x1, y1, x2, y2, travelMs = 0) {
-    return withPanelClickThrough((through) => dispatchSimulateDragInner(x1, y1, x2, y2, travelMs, through), [[x1, y1], [x2, y2]],
-        useBackend() ? {capMs: BACKEND_THROUGH_MS + Math.max(0, travelMs)} : {atPress: true});
-}
-
-function dispatchSimulateDragInner(x1, y1, x2, y2, travelMs = 0, through = null) {
-    try {
-        if (document.hidden) travelMs = 0; // same reasoning as dispatchSimulateClick
-        bgLog('dispatching drag', {x1: Math.round(x1), y1: Math.round(y1),
-                                   x2: Math.round(x2), y2: Math.round(y2), travelMs});
-        const started = Date.now();
-        return Promise.resolve(sendToPanel({drag: true, x1, y1, x2, y2, travelMs, backend: useBackend(), through}))
-            .then((r) => { bgLog('drag returned', {ms: Date.now() - started, r}); return backendRefused(r); })
-            .catch((e) => { bgLog('drag FAILED', {ms: Date.now() - started, e: String(e)}); throw e; });
-    } catch (e) {
-        // orphaned content-script (extension reloaded) -- swallowed like the click path
-    }
-}
+const dispatchSimulateClick = (x, y, travelMs = 0) => dispatchGesture('click', {x, y}, [[x, y]], travelMs);
+// a drag under the panel landed on the panel and the piece never moved, so both its ends count
+const dispatchSimulateDrag = (x1, y1, x2, y2, travelMs = 0) =>
+    dispatchGesture('drag', {x1, y1, x2, y2}, [[x1, y1], [x2, y2]], travelMs);
 
 // Crazyhouse drops (`N@d5`): dragged from the lichess `.pocket` (one `piece` per role, count in
 // data-nb) that lichess marks `usable`, since a flipped game draws yours on top (from lichess's
@@ -6034,7 +6018,7 @@ function driftRect(board, sq) {
 // Arms the drift for one think; returns a cancel for a think that ends early. Only for a think the
 // panel drew (Humanize on), only on the CDP clicker (the python backend moves the real mouse, and a
 // person's hand is already on it), never in a hidden tab (nobody is moving a mouse over a board they
-// are not looking at; see dispatchSimulateClickInner).
+// are not looking at; see dispatchGesture).
 function armThinkDrift(thinkMs, board) {
     if (!config.humanize || useBackend() || document.hidden || !board || !(board.width > 0)) return () => {};
     const plan = planThinkDrift(thinkMs);
@@ -6498,7 +6482,7 @@ async function simulatePremoveSequence(moves, sessionGen = undefined) {
 // workerMs 1466, only 132 ms inside chrome.debugger). At ~20 ms a dispatch, the 3-step floor is
 // ~250 ms of motion, so less was never honoured. NOT zero: a press where the cursor never was is
 // the giveaway, so a short move sends ONE mouseMoved (8 ms = one step at ~16 ms per step). Zero is
-// for a hidden tab only (dispatchSimulateClick forces it).
+// for a hidden tab only (dispatchGesture forces it).
 const CURSOR_SNAP_MS = 8;
 const CURSOR_PATH_MIN_MS = 200;
 const cursorPathFor = (total, slice) =>

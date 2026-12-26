@@ -3714,10 +3714,6 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
        run(`config.python_autoplay_backend = true; let got; withPanelClickThrough(() => got = wrap.style.pointerEvents, [[5, 5]]); got`) === 'none');
     run(`let r; const pr = withPanelClickThrough(() => new Promise(x => r = x), [[1200, 50]]); badge = {}; r(); pr.then(() => wrap.style.pointerEvents)`)
         .then(v => ok('...a panel minimised mid-click stays click-through', v === 'none', v));
-    ok('...the autoplay click passes its own point',
-       /return withPanelClickThrough\(\(through\) => dispatchSimulateClickInner\(x, y, travelMs, through\), \[\[x, y\]\],/.test(csrc));
-    ok('...and an autoplay drag passes both its squares',
-       /return withPanelClickThrough\(\(through\) => dispatchSimulateDragInner\(x1, y1, x2, y2, travelMs, through\), \[\[x1, y1\], \[x2, y2\]\],/.test(csrc));
 }
 {
     // 07.12.2026: lichess renamed the wide layout's move list (r7lv > dv2x > aux8). With no known selector the
@@ -5956,7 +5952,7 @@ function panelDragRig(opts = {}) {
 {
     const s = contentSource();
     const span = ['BACKEND_THROUGH_MS', 'panelCoversPoint', 'badgeThroughDepth', 'badgeClickThrough', 'clickThroughDepth', 'panelClickThrough',
-        'pressThroughArms', 'pressThroughSeq', 'withPanelClickThrough', 'dispatchSimulateClick', 'dispatchSimulateDrag'].map(n => declSrc(s, n)).join('\n');
+        'pressThroughArms', 'pressThroughSeq', 'withPanelClickThrough', 'dispatchGesture', 'dispatchSimulateClick', 'dispatchSimulateDrag'].map(n => declSrc(s, n)).join('\n');
     const handler = s.slice(s.indexOf('    if (response.panelThrough) {'), s.indexOf('    if (response.diagContext) {'));
     const timers = [];
     const c = vm.createContext({PANEL_OVERLAY_ID: 'p', RESTORE_BADGE_ID: 'b', backend: false, Promise, sent: [],
@@ -5968,8 +5964,8 @@ function panelDragRig(opts = {}) {
         var overlayEl = (id) => id === 'p' ? wrap : (id === 'b' ? badge : null);
         var answers = [];
         var worker = new Map();   // the panel/worker side: token -> settle
-        var dispatchSimulateClickInner = (x, y, ms, through) => { sent.push({x, through}); return new Promise(r => worker.set(through ?? 'none', r)); };
-        var dispatchSimulateDragInner = (x1, y1, x2, y2, ms, through) => { sent.push({x1, through}); return new Promise(r => worker.set(through ?? 'none', r)); };
+        var document = {hidden: false}, bgLog = () => {}, backendRefused = (r) => r;
+        var sendToPanel = (m) => { sent.push(m); return new Promise(r => worker.set(m.through ?? 'none', r)); };
         function message(response, sender, sendResponse) { ${handler} }
         function pe() { return wrap.style.pointerEvents + '/' + wrap.frame.style.pointerEvents; }`, c);
     const run = (code) => vm.runInContext(code, c);
