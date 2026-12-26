@@ -8,15 +8,14 @@
 # sibling <slug>.path file. Optional sibling <slug>.nnue-dir points at a directory of
 # Fairy-Stockfish variant nets (EvalFile is switched per UCI_Variant).
 #
-# Threads/Hash: the host opens with a full-power DEFAULT (all CPU cores, 2048 MB) so it's strong
-# even before the extension configures it -- but the extension's Threads/Hash sliders DO override
-# these (a native engine isn't sandboxed, so the sliders control it just like the WASM engines).
+# Threads and Hash follow the extension's sliders, as for the engines in the browser.
 import glob, importlib.util, os, sys, threading
 from host_common import NAME, Searches, dbg, read_sibling, send_message, serve
 
-# host defaults -- the whole point of running native (change here, in the open, if ever needed)
-FULL_THREADS = os.cpu_count() or 8
-FULL_HASH_MB = 2048
+# For a search that comes before any setting. Every page of the extension sends its own first, and the
+# panel's default is half the cores too.
+DEFAULT_THREADS = max(1, (os.cpu_count() or 2) // 2)
+DEFAULT_HASH_MB = 512
 
 # The panel and the settings pages start this host only to ask "are you there?", many times more often than
 # to search, and python-chess was most of that answer's time (91 ms with it, 34 without, M5 Pro). So only
@@ -195,7 +194,7 @@ def get_engine():
     engine.timeout = FIRST_START_LIMIT_S   # until its first search has started (_run_analysis)
     # The panel's values from the start, never the defaults first: four review workers would open at the
     # default Hash each, and a relaunch would repeat the allocation that got the last process killed.
-    options = {'Threads': FULL_THREADS, 'Hash': FULL_HASH_MB, 'UCI_ShowWDL': True, 'UCI_Variant': 'chess', **engine_options}
+    options = {'Threads': DEFAULT_THREADS, 'Hash': DEFAULT_HASH_MB, 'UCI_ShowWDL': True, 'UCI_Variant': 'chess', **engine_options}
     for key, value in options.items():
         _apply_option(key, value)
     dbg(f"engine ready: Threads={options['Threads']} Hash={options['Hash']}")
