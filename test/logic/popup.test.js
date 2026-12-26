@@ -1627,19 +1627,19 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
         const spend = declSrc(psrc, 'note_opponent_spend');
         const c2 = vm.createContext({});
         vm.runInContext(`var opp_spend = null, opp_clock_mark = 60, opp_turn_at = 0, last_clocks = {theirs: 50, increment: 0}, last_eval = {fen: 'A w'};
-            function our_side() { return 'white'; } ${spend} function pass(fen) { note_opponent_spend(fen); }`, c2);
+            var spend_noted_fen = 'A w'; function our_side() { return 'white'; } ${spend} function pass(fen) { note_opponent_spend(fen); }`, c2);
         // increment unknown ("3 + 2" bot game): their 1.2 s think reads as 0 on the clock; the wall clock says 1.2
         const c4 = vm.createContext({Date: {now: () => c4.t}}); c4.t = 1000;
         vm.runInContext(`var opp_spend = null, opp_clock_mark = null, opp_turn_at = 0, last_clocks = {theirs: 180, increment: null}, last_eval = {fen: 'A w'};
-            function our_side() { return 'white'; } ${spend} function pass(fen) { note_opponent_spend(fen); }`, c4);
+            var spend_noted_fen = 'A w'; function our_side() { return 'white'; } ${spend} function pass(fen) { note_opponent_spend(fen); }`, c4);
         vm.runInContext(`pass('B b')`, c4);                                   // their turn starts
         c4.t = 2200; const wall = vm.runInContext(`last_clocks.theirs = 180.8; pass('C w'); opp_spend`, c4);
         const known = vm.runInContext(`pass('D b'); last_clocks = {theirs: 179.6, increment: 2}; pass('E w'); opp_spend`, c4);
         ok('Mirror Time with an unknown increment measures their think on the wall clock (1.2 s, not 0); a known increment still uses the clock',
            Math.abs(wall - 1.2) < 1e-9 && Math.abs(known - 3.2) < 1e-9, {wall, known});
         const first = vm.runInContext(`pass('B w'); opp_spend`, c2);
-        const again = vm.runInContext(`last_eval.fen = 'B w'; pass('B w'); opp_spend`, c2);
-        ok('Mirror Time: a resume of the same position keeps the measured spend (10 s stays 10 s, not 0)', first === 10 && again === 10, {first, again});
+        const again = vm.runInContext(`last_eval.fen = ''; pass('B w'); opp_spend`, c2);   // a re-search blanks last_eval.fen
+        ok('Mirror Time: a second search of the same position keeps the measured spend (10 s stays 10 s, not 0)', first === 10 && again === 10, {first, again});
     }
     {
         // a cold engine: start-up chatter restarts the flush clock, so the owed stops still eat their zero-node bestmoves
@@ -6917,7 +6917,7 @@ print(json.dumps(r))`;
     const c = vm.createContext({console: {log() {}, warn() {}}, Date});
     vm.runInContext(`var turn = 'w', analysed_push_key = null, tablebase_data = null, last_pos = {}, adopted = [], parsed_fen = {},
         config = {autoplay: true}, last_eval = {fen: ${JSON.stringify(START)}}, puzzle_last_sent = null,
-        turn_override = null, turn_detected_prev = 'w', turn_detected_board = null, opp_spend = null, opp_clock_mark = null, last_clocks = null,
+        turn_override = null, turn_detected_prev = 'w', turn_detected_board = null, spend_noted_fen = '', opp_spend = null, opp_clock_mark = null, last_clocks = null,
         opp_turn_at = 0, our_turn_at = 0, instant_reply_fen = null;
         var board = {position() {}, orientation: () => 'white'}, setup_fen = null, page_side = null;
         function parse_position_from_response(dom) { return {fen: parsed_fen[dom], startFen: null, moves: ''}; }

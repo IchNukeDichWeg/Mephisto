@@ -271,9 +271,10 @@ let last_clocks = null;   // {mine, theirs, increment, at} scraped off the page 
 let last_our_eval = null; // our-perspective cp after our previous move (humanize criticality)
 let opp_clock_mark = null; // opponent's clock when their turn started...
 let opp_turn_at = 0;        // ...and the wall-clock time it started, for when the increment is unknown
+let spend_noted_fen = '';  // the position their pace was noted for
 // a new game or a set position: nothing measured before it counts
 function forget_opponent_pace() {
-    opp_spend = opp_clock_mark = last_our_eval = null; opp_turn_at = 0;
+    opp_spend = opp_clock_mark = last_our_eval = null; opp_turn_at = 0; spend_noted_fen = '';
 }
 let our_turn_at = 0;        // when OUR turn began on this screen: Session Stats measures a move from here
 let clicker_warmed = false; // the click path has been warmed for this panel (see warm_click_path)
@@ -982,12 +983,13 @@ function apply_turn_override({fen, startFen, moves}) {
 }
 
 // Clock Mode mirroring: on OUR turn their spend = mark - clock + increment; on THEIRS mark their clock.
-// Only when the position changed: a resume would measure a spend of zero.
+// Once per position: a second look at it would measure a spend of zero. Not told by last_eval.fen, which
+// every re-search blanks.
 function note_opponent_spend(fen) {
+    if (spend_noted_fen === fen) return;
+    spend_noted_fen = fen;
     const ourColor = (our_side() === 'white') ? 'w' : 'b';
-    if (last_eval.fen === fen) {
-        // same position again: the measured spend stands
-    } else if (fen.split(' ')[1] === ourColor) {
+    if (fen.split(' ')[1] === ourColor) {
         opp_spend = (opp_clock_mark != null && last_clocks?.theirs != null)
             ? Math.max(0, opp_clock_mark - last_clocks.theirs + (last_clocks.increment || 0))
             : null;
