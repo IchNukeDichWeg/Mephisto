@@ -2763,7 +2763,7 @@ function cardData() {
         opening: report.book?.name || '', date: Core.formatDate(t.Date), event: t.Event || '',
         acc: report.accuracy || {}, counts: report.counts || {w: {}, b: {}},
         order: Core.CLASS_ORDER, labels: CLASS_LABEL,
-        evals: report.positions.map(p => p.lines?.[0]?.cp ?? 0),
+        evals: graphCps(),
     };
 }
 

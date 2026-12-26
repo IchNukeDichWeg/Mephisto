@@ -146,9 +146,10 @@ const GRADE = ['LOSS_CAP', 'assemble', 'countClasses'];
 
 // ---- the graph over a position without a score
 {
-    const c = reviewWorld(['graphCps'], {vars: 'var report = null;'});
-    c.report = {positions: [{}, {lines: [{cp: 800}]}, {lines: []}, {lines: [{cp: 0}]}, {lines: [{cp: -50}]}]};
+    const c = reviewWorld(['graphCps', 'cardData'], {vars: 'var report = null, CLASS_LABEL = {};', playerLine: (c) => c});
+    c.report = {game: {}, positions: [{}, {lines: [{cp: 800}]}, {lines: []}, {lines: [{cp: 0}]}, {lines: [{cp: -50}]}]};
     eq('the graph keeps the last score where one is missing, and starts at 0', vm.runInContext('graphCps()', c), [0, 800, 800, 0, -50]);
+    eq('...and the share card draws the same curve', vm.runInContext('cardData().evals', c), [0, 800, 800, 0, -50]);
 }
 
 // ---- the phases of a crazyhouse game: the pocket and the "~" of a promoted piece are not on the board
