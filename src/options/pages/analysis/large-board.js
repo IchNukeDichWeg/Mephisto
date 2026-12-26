@@ -290,13 +290,15 @@ async function refreshNow(want, gen) {
         renderLines(res);
         drawArrow();
     }, {depth: o.depth});
-    // stop() swallows the engine's own done frame, so a budget-ended search is marked done here
+    // stop() swallows the engine's own done frame, so a budget-ended search is marked done here. THROUGH THE
+    // QUEUE, as on the chess board: a move played while the search drains waits for its bestmove.
     if (!o.depth && o.secs) budgetTimer = setTimeout(() => {
-        stopSearch().then(() => {
-            if (gen !== posGen || live) return;
+        chain = chain.then(async () => {
+            if (gen !== posGen) return;
+            await stopSearch();
             // the state, not the words: they are translated (see renderLines)
             const m = $('an_lg_meta');
-            if (m && m.dataset.state === 'search') {
+            if (gen === posGen && m?.dataset.state === 'search') {
                 m.textContent += ` · ${t('an.meta_done_secs', 'done ({secs}s)', {secs: o.secs})}`;
                 m.dataset.state = 'done';
             }

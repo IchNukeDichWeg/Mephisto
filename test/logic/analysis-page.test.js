@@ -35,7 +35,7 @@ async function visit(conf = {}, {hold = () => false} = {}) {
             this.say('search ' + fen);
             this.emit = (res) => onUpdate({lines: [], nodes: 0, done: false, ...res});
             this.budget = o;
-            return {stop: async () => { this.say('stop'); }};
+            return {stop: async () => { this.say('stop'); await this.drain; }};   // `drain`: the wait for the bestmove
         }
         stopSearch() { this.say('stop'); this.answer?.({lines: []}); }
         dispose() { this.say('dispose'); this.disposed = true; this.fail?.(new Error('engine disposed')); }
@@ -199,6 +199,20 @@ const fenOf = (line) => line.replace(/^.*? search /, '');
         eq('...and the line under the board is Xiangqi\'s, not the dropped engine\'s', p.$('an_lg_status').textContent, 'Loading the large-board engine…');
         p.pick('an_game_select', 'chess');
         eq('...back to chess drops it the same way', (await p.since()).filter(l => /large/.test(l)), [`3:${large} dispose`]);
+    }
+    {
+        const p = await visit({an_game: 'shogi', an_time: 5});
+        await p.tick(300);
+        const e = p.built.at(-1), sent = () => e.sent.splice(0).map(l => l.replace(/fen .* moves/, '... moves').replace(/fen .*/, '...'));
+        let drained;
+        e.emit({depth: 9, lines: [{pv: ['c3c4'], cp: 20, depth: 9}]});
+        e.drain = new Promise(r => { drained = r; });
+        sent(); p.log.length = 0;
+        await p.tick(5000);
+        p.$('an_lg_lines').dispatchEvent({type: 'click', target: p.$('an_lg_lines').querySelector('[data-move]')});
+        eq('the time is up under Shogi: a move played while the search still drains asks the engine nothing', [await p.since(), sent()], [[`${e.name} stop`], []]);
+        drained(); await p.settle();
+        eq('...and goes to it once the search has ended', sent(), ['position ... moves c3c4', 'd', 'position ... moves c3c4', 'go perft 1']);
     }
     {
         const p = await visit({an_lines: 4});

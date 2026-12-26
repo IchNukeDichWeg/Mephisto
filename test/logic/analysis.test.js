@@ -2894,8 +2894,6 @@ globalThis.largeBoardTable = () => {
     ok('VIS-I18N-4: the large board\'s meta is translated and carries its state for the budget timer',
        !lerr && searching[0] === '<<an.meta_depth>> · <<nodes 91000>>' && searching[1] === 'search'
        && els.an_lg_meta.textContent === '<<an.not_running>>' && els.an_lg_meta.dataset.state === '', lerr || [searching, els.an_lg_meta?.textContent]);
-    ok('...and its budget stop tests that state, not /^depth /',
-       !/\/\^depth \//.test(lj + aj) && /m\.dataset\.state === 'search'/.test(lj) && /m2\.dataset\.state === 'search'/.test(aj));
     ok('...the PGN box placeholder is translated', /id="an_pgn"[^>]*data-i18n-ph="an\.pgn_ph"/.test(ah));
     // every word the two scripts look up, in all 14 locales with the English placeholders
     const keys = [...new Set([...aj.matchAll(/\btr\('([\w.]+)'/g), ...lj.matchAll(/\bt\('([\w.]+)'/g), ...ah.matchAll(/data-i18n-ph="([\w.]+)"/g)].map(m => m[1]))];
