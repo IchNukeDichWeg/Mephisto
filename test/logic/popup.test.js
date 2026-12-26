@@ -4942,6 +4942,9 @@ print(json.dumps(r))`;
     eq('READ: a board with Black in check is read with Black to move, seen from White', [check.st.setup_fen, check.said, check.st.side, check.st.setup_view], ['4k3/8/8/8/4R3/8/8/4K3 b - - 0 1', ['4k3/8/8/8/4R3/8/8/4K3 b'], 'white', 'white']);
     const plain = await read({placement: '4k3/8/8/8/8/4R3/8/4K3'.replace('4R3', '3R4')}); eq('READ: ...any other one with White to move', plain.st.setup_fen, '4k3/8/8/8/8/3R4/8/4K3 w - - 0 1');
     const never = await read({placement: '4k3/8/8/8/8/8/8/8'}); eq('READ: a board that neither side can be on move in is refused, and a box can be dragged', [never.st.setup_fen, never.said, never.st.log.includes('request_drag_select')], [null, [], true]);
+    const fix = await read({placement: '4k3/8/8/8/4B3/8/8/4K3', low: [{square: 'e4', piece: 'B', prob: 0.6, alt: 'P', altProb: 0.3}]});
+    fix.box.value = fix.box.value.replace(' w ', ' b '); fix.line.kids.find(k => k.click).click();
+    eq('READ: a fixed square keeps the side to move that stands in the box', [fix.st.setup_fen, fix.st.turn], ['4k3/8/8/8/4P3/8/8/4K3 b - - 0 1', 'b']);
 })().catch(e => { fails++; console.log('FAIL READ threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 POPUP2-2: Follow Screen explains a castle from a screen-read seed, so the side to move passes on ----
 {

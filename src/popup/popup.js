@@ -4800,6 +4800,7 @@ function apply_square_fix(square, piece) {
     stash_setup_state();
     panel_line_reset(next);
     abandon_search();
+    turn = next.split(' ')[1];   // the box may hold a side to move that was typed and not set yet
     setup_fen_msg(i18n('panel.fen.fix_done', '{square} is {piece} now.', {square, piece: fix_piece_name(piece)})
         + (was_following ? ` · ${i18n('panel.fen.stopped_following', 'Stopped following')}` : ''));
     on_new_pos(next, next, '');
