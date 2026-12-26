@@ -201,6 +201,11 @@ const reader = (() => {
     const fallen = await reader({placement: '8/3k4/8/8/4Q3/8/8/8', gone: true});
     eq('...a king that is gone stays gone', [fallen.placement, fallen.unresolved], ['8/3k4/8/8/4Q3/8/8/8', []]);
 
+    // the same pixels read as chess first: White's pawn on e2 looks like a black rook to the model, and only the
+    // Trap Door read measures its side
+    const same = {placement: '4k3/ppppp3/8/8/8/8/PPPPP3/4K3'}, box = {crop: {x: 170, y: 80, w: 704, h: 704}}, rook = {...box, ghost: 52};
+    eq('...a read as another variant does not answer a Trap Door read of the same picture', [(await reader(same, {...rook, variant: 'chess'})).placement, (await reader(same, rook)).placement], [same.placement.replace('PPPPP3', 'PPPPr3'), same.placement]);
+
     // the variant travels from the panel to the reader
     const bg = workerSource(), popup = panelSource();
     ok('screen: every capture the panel asks for names the variant, and the worker hands it on', (popup.match(/captureAndRecognize: [^\n]*/g) || []).length >= 3

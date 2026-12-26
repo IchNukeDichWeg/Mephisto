@@ -94,7 +94,8 @@ const staleRead = (read) => pieceCount(read) < 2 || (read.unresolved || []).some
 // The model is the cost (detector 84ms, position model 645ms of a ~670ms read, already int8), and the
 // follow loop re-reads unchanged boards. An identical 256x256 crop is an identical position, so its
 // answer is reused; hashing every 16th byte is enough to see a piece move (thousands of pixels change).
-let lastCropHash = null, lastRead = null, readHits = 0;
+// The key names the kind of read too: a Trap Door read corrects what the model says.
+let lastCropKey = null, lastRead = null, readHits = 0;
 
 function cropHash(canvas) {
     const d = canvas.getContext('2d', {willReadFrequently: true})
@@ -346,8 +347,8 @@ function placementOf(squares) {
 async function readBoard(bitmap, box, trap = null) {
     const c = draw(bitmap, BOARD_SIZE, BOARD_SIZE, box.x, box.y, box.w, box.h);
     if (trap?.gone) paintRing(c, trap.colours);
-    const hash = cropHash(c);
-    if (lastRead && hash === lastCropHash) { readHits++; return {...lastRead, cached: true}; }
+    const key = `${cropHash(c)}:${trap ? 'trap' : ''}`;
+    if (lastRead && key === lastCropKey) { readHits++; return {...lastRead, cached: true}; }
     const out = await posSession.run({[posSession.inputNames[0]]: toTensor(c)});
     const logits = out[posSession.outputNames[0]].data; // [1,64,13], rank 8 first, file a first
     // the model's certainty and runner-up per square: a misread usually still yields a legal position,
@@ -385,7 +386,7 @@ async function readBoard(bitmap, box, trap = null) {
         else low.push({...squares.find(s => s.square === fx.square), repaired: fx.rule});   // fixed squares come from squares
     }
     const placement = placementOf(squares);
-    lastCropHash = hash;
+    lastCropKey = key;
     // upsideDown is reported, not applied: the panel owns the flip (it also rotates its arrows)
     lastRead = {placement, pieces: squares.map(sq => sq.piece), low, fixed, unresolved, lowCount: allLow.length, upsideDown: looksUpsideDown(placement)};
     return lastRead;
