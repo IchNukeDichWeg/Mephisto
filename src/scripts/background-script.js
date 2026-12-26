@@ -846,14 +846,12 @@ const TB_JS_MAX_BYTES = 128 * 1024 * 1024;
 const TB_JS_MAX_MEN = 5;
 
 function tbBrowserReset() { tbJs = null; }
-// A grant that reads back 'prompt' here was skipped in silence; the answer now carries
-// localNeedsAllow and the panel says so.
-let tbBrowserNeedsAllow = false;
 
+// null = no folder to read. A grant that waits for the user throws as a refused read does.
 async function tbBrowserEnsure() {
   if (tbJs) return tbJs;
   const perm = await MephistoTbStore.permission();
-  tbBrowserNeedsAllow = perm === 'prompt';
+  if (perm === 'prompt') throw Object.assign(new Error('the folder needs Re-allow'), {name: 'NotAllowedError'});
   if (perm !== 'granted') return null;
   const inv = await MephistoTbStore.inventory();
   if (!inv || !inv.tables) return null;
@@ -862,13 +860,10 @@ async function tbBrowserEnsure() {
   return tbJs;
 }
 
-async function tablebaseBrowserLocal(fen) {
-  tbBrowserNeedsAllow = false;
+// The answer, null (ask elsewhere), or {needsAllow: true}: the folder is there, the grant is not.
+async function tablebaseBrowserLocal(fen, men) {
+  if (men > TB_JS_MAX_MEN) return null;
   try {
-    const [placement, , castling] = fen.split(' ');
-    if (castling !== '-') return null;   // Syzygy has no notion of castling rights
-    const men = (placement.match(/[a-zA-Z]/g) || []).length;
-    if (men > TB_JS_MAX_MEN) return null;
     if (tbJs?.bytes > TB_JS_MAX_BYTES) tbBrowserReset();
     const ctx = await tbBrowserEnsure();
     if (!ctx || men > ctx.maxMen) return null;
@@ -889,10 +884,10 @@ async function tablebaseBrowserLocal(fen) {
     }
     return null;
   } catch (e) {
-    // a grant that lapsed after the folder was opened in this worker life fails the read itself
-    if (e && e.name === 'NotAllowedError') { tbBrowserNeedsAllow = true; tbBrowserReset(); }
     console.warn('Mephisto: in-browser tablebase probe fell back online -', e && e.message);
-    return null;
+    if (e?.name !== 'NotAllowedError') return null;
+    tbBrowserReset();   // also a grant that lapsed after the folder was opened: then the read itself fails
+    return {needsAllow: true};
   }
 }
 
@@ -938,13 +933,9 @@ async function tbHost() {
   return null;
 }
 
-async function tablebaseLocal(fen) {
+async function tablebaseLocal(fen, men) {
   const folder = await tbLocalFolder();
-  if (!folder) return null;
-  const [board, , castling] = fen.split(' ');
-  if (castling !== '-') return null;   // Syzygy has no notion of castling rights: ask online instead
-  const men = (board.match(/[a-zA-Z]/g) || []).length;
-  if (men > 7) return null;
+  if (!folder || men > 7) return null;
   const app = await tbHost();
   if (!app) return null;
   let known = tbMenByFolder[folder];
@@ -969,9 +960,8 @@ async function tablebaseLocal(fen) {
 // The verdict and the best move are known already, so the mate distance is worth only a short wait
 // (a good answer took 40-70 ms here); a WDL-only answer has no usable move without the borrowed dtz.
 const TB_DTM_WAIT_MS = 500;
-async function tbMergeOnlineDtm(local, fen, path) {
+async function tbMergeOnlineDtm(local, fen, men, path) {
   try {
-    const men = (fen.split(' ')[0].match(/[a-zA-Z]/g) || []).length;
     const noDtz = local.dtz == null || local.moves.some(m => m.dtz == null);
     if ((men > 5 && !noDtz) || await lichess_blocked()) return;
     const r = await fetch(`${TABLEBASE_HOST}/${path}?fen=${encodeURIComponent(fen)}`, {signal: AbortSignal.timeout(noDtz ? 4000 : TB_DTM_WAIT_MS)});
@@ -1397,14 +1387,16 @@ async function tablebaseLookup({fen, variant}) {
   const key = `${path}|${fen}`;
   if (tablebaseCache.has(key)) return tablebaseCache.get(key);
   let needsAllow = false;   // the chosen folder could not be read: say so, not silence
-  // LOCAL FIRST (in-browser, then the native host), standard chess only
-  if ((variant || 'chess') === 'chess') {
-    let local = await tablebaseBrowserLocal(fen);
-    needsAllow = tbBrowserNeedsAllow;
-    if (needsAllow) console.warn('Mephisto: local tablebase folder needs Re-allow in Settings - asking elsewhere');
-    if (!local) local = await tablebaseLocal(fen);
+  // LOCAL FIRST (in-browser, then the native host): standard chess without castling rights, which Syzygy
+  // does not know
+  const [placement, , castling] = fen.split(' ');
+  if (path === 'standard' && castling === '-') {
+    const men = (placement.match(/[a-z]/gi) || []).length;
+    let local = await tablebaseBrowserLocal(fen, men);
+    if (local?.needsAllow) { needsAllow = true; local = null; }
+    local ||= await tablebaseLocal(fen, men);
     if (local) {
-      const late = await tbMergeOnlineDtm(local, fen, path);   // Syzygy has no mate distances
+      const late = await tbMergeOnlineDtm(local, fen, men, path);   // Syzygy has no mate distances
       console.log('[Tablebase] local', fen, `${local.category} (${local.moves?.length ?? 0} moves${local.dtm != null ? ', dtm merged' : ''})`);
       if (!late) cacheAdd(tablebaseCache, TABLEBASE_CACHE_MAX, key, local);
       return local;

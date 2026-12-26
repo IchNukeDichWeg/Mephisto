@@ -946,7 +946,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
     };
     c.MephistoTbStore = {permission: async () => 'granted', readTable: async () => new ArrayBuffer(8),
         inventory: async () => ({tables: 1, men: {3: 1}, names: new Set(['KRvK.rtbw'])})};
-    try { vm.runInContext(decls(bg, ['tbJs', 'TB_JS_LOAD_CAP', 'TB_JS_MAX_BYTES', 'TB_JS_MAX_MEN', 'tbBrowserReset', 'tbBrowserNeedsAllow', 'tbBrowserEnsure', 'tablebaseBrowserLocal']) + '\nthis.probe = tablebaseBrowserLocal;', c); }
+    try { vm.runInContext(decls(bg, ['tbJs', 'TB_JS_LOAD_CAP', 'TB_JS_MAX_BYTES', 'TB_JS_MAX_MEN', 'tbBrowserReset', 'tbBrowserEnsure', 'tablebaseBrowserLocal']) + '\nthis.probe = (fen) => tablebaseBrowserLocal(fen, fen.split(" ")[0].match(/[a-z]/gi).length);', c); }
     catch (e) { console.log('slice threw: ' + e.message); }
     // the ranking with a partial dtz list (most moves null, the immediate capture counted)
     const S = c.MephistoSyzygy;
@@ -994,7 +994,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
     };
     c.MephistoTbStore = {permission: async () => 'granted', readTable: async (f) => { reads.push(f); return new ArrayBuffer(8); },
         inventory: async () => ({tables: 510, men: {3: 5, 6: 365}, names: {has: () => true}})};
-    try { vm.runInContext(decls(bg, ['tbJs', 'TB_JS_LOAD_CAP', 'TB_JS_MAX_BYTES', 'TB_JS_MAX_MEN', 'tbBrowserReset', 'tbBrowserNeedsAllow', 'tbBrowserEnsure', 'tablebaseBrowserLocal']) + '\nthis.probe = tablebaseBrowserLocal;', c); }
+    try { vm.runInContext(decls(bg, ['tbJs', 'TB_JS_LOAD_CAP', 'TB_JS_MAX_BYTES', 'TB_JS_MAX_MEN', 'tbBrowserReset', 'tbBrowserEnsure', 'tablebaseBrowserLocal']) + '\nthis.probe = (fen) => tablebaseBrowserLocal(fen, fen.split(" ")[0].match(/[a-z]/gi).length);', c); }
     catch (e) { console.log('slice threw: ' + e.message); }
     (async () => {
         let six = 'unset';
@@ -1035,8 +1035,8 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
         const changed = bg.slice(bg.indexOf('  if (msg.tbChanged) {'), bg.indexOf('\n  }\n', bg.indexOf('  if (msg.tbChanged) {')) + 5);
         vm.runInContext(bg.slice(bg.indexOf('const TB_HOST_APPS = '), bg.indexOf('async function tbMergeOnlineDtm(')) + declSrc(bg, 'tbInfoForSettings')
             + '\nfunction changed(msg, sendResponse) {' + changed + '}', c);
-        w.probe = async (fen) => { w.asked.length = 0; const r = await c.tablebaseLocal(fen); return `${r?.category || r} ${w.asked.join()}`; };
-        w.full = (fen) => c.tablebaseLocal(fen);
+        w.probe = async (fen) => { w.asked.length = 0; const r = await w.full(fen); return `${r?.category || r} ${w.asked.join()}`; };
+        w.full = (fen) => c.tablebaseLocal(fen, fen.split(' ')[0].match(/[a-z]/gi).length);
         w.check = () => c.tbInfoForSettings();
         w.changed = () => c.changed({tbChanged: true}, () => {});
         return w;
@@ -1076,7 +1076,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
         const sent = [];
         const local = {category: 'win', dtz, moves: [{uci: 'a2a3', category: 'loss', dtz: dtz == null ? null : -dtz}]};
         const c = vm.createContext({console: {log() {}, warn() {}}, AbortSignal, AbortController, setTimeout, clearTimeout,
-            tbBrowserNeedsAllow: false, tablebaseBrowserLocal: async () => local, tablebaseLocal: async () => null,
+            tablebaseBrowserLocal: async () => local, tablebaseLocal: async () => null,
             lichess_blocked: async () => false, lichess_note_response: () => false, fetch: async (u) => { sent.push(u); return {ok: false, status: 404}; }});
         vm.runInContext(decls(bg, ['TABLEBASE_HOST', 'TABLEBASE_PATHS', 'tablebaseCache', 'TABLEBASE_CACHE_MAX', 'TB_DTM_WAIT_MS', 'tbMergeOnlineDtm', 'tablebaseLookup', 'cacheAdd']) + '\nthis.ask = tablebaseLookup;', c);
         await c.ask({fen, variant: 'chess'});
@@ -1088,7 +1088,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
     // a request that never answers: the wait is counted in the deadline it was given, not in real time
     const slow = async (dtz) => {
         const waits = [];
-        const c = vm.createContext({console: {log() {}, warn() {}}, tbBrowserNeedsAllow: false, tablebaseLocal: async () => null,
+        const c = vm.createContext({console: {log() {}, warn() {}}, tablebaseLocal: async () => null,
             AbortSignal: {timeout: (ms) => ms}, AbortController, setTimeout, clearTimeout,
             tablebaseBrowserLocal: async () => ({category: 'win', dtz, moves: [{uci: 'a2a3', category: 'loss', dtz: dtz && -dtz}]}),
             lichess_blocked: async () => false, lichess_note_response: () => false,
@@ -1116,13 +1116,12 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
     const bg = workerSource();
     const pj = panelSource();
     const F = '8/8/8/8/8/8/R7/K6k w - - 0 1';
-    let perm = 'prompt', online = true;
-    const c = vm.createContext({console: {log() {}, warn() {}}, AbortController, setTimeout, clearTimeout,
-        tablebaseLocal: async () => null, tbMergeOnlineDtm: async () => {}, lichess_blocked: () => false, lichess_note_response: () => {},
+    let perm = 'prompt', online = true, tables = {tables: 0, men: {}, names: new Set()}, reads = 0, hosts = 0;
+    const c = chessWorld({console: {log() {}, warn() {}}, AbortController, setTimeout, clearTimeout,
+        tablebaseLocal: async () => { hosts++; return null; }, tbMergeOnlineDtm: async () => {}, lichess_blocked: () => false, lichess_note_response: () => {},
         fetch: async () => { if (!online) throw new Error('offline'); return {ok: true, status: 200, json: async () => ({category: 'win', dtz: 13, moves: [{uci: 'a1b1', category: 'loss', dtz: -12}]})}; },
-        MephistoTbStore: {permission: async () => perm, inventory: async () => ({tables: 0, men: {}, names: new Set()}), readTable: async () => new ArrayBuffer(8)}});
-    c.self = c;
-    try { vm.runInContext(decls(bg, ['TABLEBASE_HOST', 'TABLEBASE_PATHS', 'tablebaseCache', 'TABLEBASE_CACHE_MAX', 'tbJs', 'TB_JS_LOAD_CAP', 'TB_JS_MAX_BYTES', 'TB_JS_MAX_MEN', 'tbBrowserReset', 'tbBrowserNeedsAllow', 'tbBrowserEnsure', 'tablebaseBrowserLocal']) + decls(bg, ['tablebaseLookup', 'cacheAdd'])
+        MephistoTbStore: {permission: async () => perm, inventory: async () => tables, readTable: async () => { reads++; throw Object.assign(new Error('refused'), {name: 'NotAllowedError'}); }}}, ['src/scripts/syzygy.js']);
+    try { vm.runInContext(decls(bg, ['TABLEBASE_HOST', 'TABLEBASE_PATHS', 'tablebaseCache', 'TABLEBASE_CACHE_MAX', 'tbJs', 'TB_JS_LOAD_CAP', 'TB_JS_MAX_BYTES', 'TB_JS_MAX_MEN', 'tbBrowserReset', 'tbBrowserEnsure', 'tablebaseBrowserLocal']) + decls(bg, ['tablebaseLookup', 'cacheAdd'])
         + '\nthis.lookup = tablebaseLookup; this.clear = () => tablebaseCache.clear();', c); } catch (e) { console.log('slice threw: ' + e.message); }
     // the panel's verdict line
     const pc = vm.createContext({our_side: () => 'white', last_eval: {fen: F}, tablebase_data: null});
@@ -1139,6 +1138,12 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
         online = true; perm = 'missing';
         const none = await get();
         ok('CONTEXT-3: with no folder chosen the online answer is unmarked, as before', none.category === 'win' && !('localNeedsAllow' in none) && !/Re-allow/.test(label(none)), none);
+        perm = 'granted'; tables = {tables: 1, men: {3: 1}, names: new Set(['KRvK.rtbw'])};
+        const refused = await get();
+        ok('CONTEXT-3: a grant that lapses after the folder was opened (the read is refused) is marked too', refused.localNeedsAllow === true && refused.category === 'win' && reads === 1, {refused, reads});
+        hosts = 0;
+        const castle = await c.lookup({fen: '4k3/8/8/8/8/8/8/4K2R w K - 0 1', variant: 'chess'});
+        ok('CONTEXT-3: a position with castling rights goes straight to lichess, no local table is asked', castle.source === 'online' && !castle.localNeedsAllow && hosts === 0, {castle, hosts});
         ok('CONTEXT-3: a local answer still reads "(local)"', /\(local\)$/.test(label({category: 'win', dtz: 13, source: 'local'})));
     })();
 }
@@ -1694,7 +1699,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
     (async () => {
         const local = {category: 'loss', dtz: null, source: 'local', moves: [
             {uci: 'b4b3', category: 'win', dtz: null, zeroing: true}, {uci: 'a5a4', category: 'win', dtz: null, zeroing: false}]};
-        try { await c.merge(local, FEN(93), 'standard'); } catch (e) { local.err = String(e.message); }
+        try { await c.merge(local, FEN(93), 4, 'standard'); } catch (e) { local.err = String(e.message); }
         ok('SYZYGY-1: a WDL-only answer given online distances reads blessed-loss and ranks the saving king move first',
            local.category === 'blessed-loss' && local.moves[0].uci === 'a5a4' && local.moves[0].category === 'cursed-win', local);
     })();
@@ -2073,12 +2078,12 @@ print(r['category'], r['moves'][0]['uci'] if r['moves'] else '-', ','.join(sorte
             {uci: 'a7b7', category: 'loss', dtz: null, checkmate: false, zeroing: false},
             {uci: 'd1d2', category: 'loss', dtz: null, checkmate: false, zeroing: true},
             {uci: 'a7a8', category: 'loss', dtz: null, checkmate: true, zeroing: false}]};
-        try { await c.merge(local, MATE_FEN, 'standard'); } catch (e) { local.err = String(e.message); }
+        try { await c.merge(local, MATE_FEN, 5, 'standard'); } catch (e) { local.err = String(e.message); }
         ok('SYZYGY-1 (332): a WDL-only answer given online distances keeps the mate a loss and ranks it first',
            local.moves[0].uci === 'a7a8' && local.moves[0].category === 'loss', local.moves);
         const root = {category: 'loss', dtz: null, source: 'local', moves: []};
         Object.assign(c, {fetch: async () => ({ok: true, json: async () => ({dtz: -1, category: 'loss', checkmate: true, moves: []})})});
-        try { await c.merge(root, MATED_FEN, 'standard'); } catch (e) { root.err = String(e.message); }
+        try { await c.merge(root, MATED_FEN, 3, 'standard'); } catch (e) { root.err = String(e.message); }
         ok('SYZYGY-1 (332): ...and a mated root given its online dtz at halfmove 100 stays a loss', root.category === 'loss' && root.dtz === -1, root);
     })();
     // the native host's do_tbprobe over the same stub tables
