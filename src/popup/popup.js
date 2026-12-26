@@ -6769,16 +6769,13 @@ const {PLAYSTYLE_STYLES, playstyle_applies, update_playstyle_row, playstyle_pick
 // setting (owner call): the old dial's default, a third of a pawn.
 const CONTEMPT_CP = 30;
 
-// The game's board replayed from its start, so chess.js counts repetitions. null when the replay
-// cannot be trusted, and then no move is called a draw.
+// The game's board from its start, so chess.js counts repetitions. null when the replay cannot be trusted, and then
+// no move is called a draw. It is game_replay's shared board: whoever plays on it takes every move back.
 function game_board() {
     try {
         const start = last_pos.startFen || last_eval.fen;
         if (!start || !last_eval.fen) return null;
-        const board = new Chess(config.variant, start);
-        for (const uci of String(last_pos.moves || '').trim().split(/\s+/).filter(Boolean)) {
-            board.moveUci(uci);   // throws where the list breaks
-        }
+        const {board} = game_replay(start, String(last_pos.moves || '').trim().split(/\s+/).filter(Boolean));
         // it has to be THIS position: placement, side, castling and ep
         const key = (f) => String(f).split(' ').slice(0, 4).join(' ');
         return key(board.fen()) === key(last_eval.fen) ? board : null;
@@ -6806,15 +6803,17 @@ function drawing_moves(lines) {
         const walk = (pv[0] === uci) ? pv.slice(0, CONTEMPT_PV_PLIES) : [uci];
         const level = Math.abs(line_cp_ours(line)) <= CONTEMPT_LEVEL_CP;
         let played = 0, drew = false;
-        for (const mv of walk) {
-            try {
+        try {
+            for (const mv of walk) {
                 board.moveUci(mv);
-            } catch (e) { break; }   // a move chess.js will not replay is no evidence of a draw
-            played++;
-            if (board.isDraw()) { drew = true; break; }
-            if (!level) break;       // only a line the engine calls level is followed past its own move
+                played++;
+                if (board.isDraw()) { drew = true; break; }
+                if (!level) break;   // only a line the engine calls level is followed past its own move
+            }
+        } catch (e) { /* a move chess.js will not replay is no evidence of a draw */
+        } finally {
+            while (played--) board.undo();
         }
-        for (let i = 0; i < played; i++) board.undo();
         if (drew) out.add(uci);
     }
     return out;
@@ -7236,7 +7235,7 @@ function replay_holds(kept, key, list) {
 
 // The game's board after `list`, kept so that a new position plays only its own move: the whole game was
 // replayed for every position, several times over, before its search was sent. {board, last move}; the board
-// is shared, so callers only read it. Throws, as chess.js does, at a move it refuses.
+// is shared, so callers leave it as they found it. Throws, as chess.js does, at a move it refuses.
 let kept_game = null;
 function game_replay(startFen, list) {
     const key = `${config.variant}|${startFen}`;
@@ -9557,16 +9556,7 @@ const {reset_end_game, resign_gave_up, maybe_end_game} = self.MephistoParts.endG
 // right only when the start position carried counters (lichess's arrives without them, so a game joined
 // at move 40 replays as move 1: measured live 12.09.2026); the ply count is right when watched from move 1.
 function game_fullmove() {
-    let fromBoard = 0;
-    try {
-        const start = last_pos.startFen || last_eval.fen;
-        if (start && last_eval.fen) {
-            const {board} = game_replay(start, String(last_pos.moves || '').trim().split(/\s+/).filter(Boolean));
-            // THIS position or no vote, as in game_board (which builds a board its caller may play on)
-            const key = (f) => String(f).split(' ').slice(0, 4).join(' ');
-            if (key(board.fen()) === key(last_eval.fen)) fromBoard = parseInt(board.fen().split(' ')[5]) || 0;
-        }
-    } catch (e) { /* a position the replay cannot reproduce simply does not vote */ }
+    const fromBoard = parseInt(game_board()?.fen().split(' ')[5]) || 0;   // null: another position, no vote
     const fromFen = parseInt(String(last_eval.fen).split(' ')[5]) || 0;
     const plies = String(last_pos.moves || '').trim().split(/\s+/).filter(Boolean).length;
     return Math.max(fromBoard, fromFen, Math.floor(plies / 2) + 1);

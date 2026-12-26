@@ -38,7 +38,7 @@ const PREP_TO_PLAYER_BOOK = [
     'session_save', 'session_note_move', 'session_note_game', 'session_live_accuracy',
     'session_stats_label', 'END_GAME_STREAK', 'AUTO_DRAW_MIN_FULLMOVE', 'resign_refused',
     'resign_streak', 'end_game_key', 'reset_end_game', 'auto_resign_cp', 'AUTO_DRAW_CP', 'auto_draw_cp',
-    'TB_NOT_LOST', 'end_game_action', 'replay_holds', 'kept_game', 'game_replay', 'game_fullmove', 'hz_game_mark', 'hz_same_game',
+    'TB_NOT_LOST', 'end_game_action', 'replay_holds', 'kept_game', 'game_replay', 'game_board', 'game_fullmove', 'hz_game_mark', 'hz_same_game',
     'resign_gave_up', 'maybe_end_game', 'PLAYER_BOOK_MAX_PLY', 'PLAYER_BOOK_MIN', 'player_book',
     'player_book_for', 'player_book_games', 'player_book_failed', 'PLAYER_BOOK_USER_RE',
     'parse_player_book_user', 'PLAYER_BOOK_TTL_MS', 'PLAYER_BOOK_CACHE_KEY',
@@ -337,7 +337,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     vm.runInContext('var config = {variant: "chess"}; var last_eval = {}; var last_pos = {};\n'
         + 'var CLOUD_ENGINES = ["cloud-chessapi"], FOURPC_ENGINES = ["tetrarch-native"];\n'
         + 'function line_cp_ours(l) { return l.cp; }\n' + (declSrc(pj, 'playstyle_applies') + '\n') + (declSrc(pj, 'pv_moves') + '\n')
-        + pj.slice(pj.indexOf('const CONTEMPT_CP'), pj.indexOf('function humanize_pick(best')), c);
+        + declsOf(pj, ['replay_holds', 'kept_game', 'game_replay']) + pj.slice(pj.indexOf('const CONTEMPT_CP'), pj.indexOf('function humanize_pick(best')), c);
     const setup = (cfg, fen, moves, lines, startFen) => {
         c.config = {variant: 'chess', ...cfg};
         c.last_eval = {fen, lines};
@@ -381,6 +381,8 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const wrongPv = [{move: 'g8f6', cp: 0, pv: 'b8c6 f3g1 f6g8'}, {move: 'b8c6', cp: -25}];
     setup({playstyle: 'fighter'}, mid, five, wrongPv, new c.Chess('chess').fen());
     eq('...and a pv describing another move is not this move\'s draw', c.contempt_pick('g8f6'), 'g8f6');
+    setup({playstyle: 'fighter'}, mid, five, [{move: 'g8f6', cp: 0, pv: 'g8f6 f3g1 a1a1'}, {move: 'b8c6', cp: -25}], new c.Chess('chess').fen()); c.contempt_pick('g8f6');
+    ok('Fighter puts the kept board back as it was, also after a line it cannot play', vm.runInContext('kept_game.board.fen()', c) === mid, vm.runInContext('kept_game.board.fen()', c));
     ok('the played move consults it above the playstyle',
         /const fought = config\.puzzle_mode \? best : contempt_pick\(best\);/.test(pj)
         && pj.indexOf(': fight_ok ? fought') < pj.indexOf(': style_ok ? styled : best;'));
@@ -487,7 +489,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
         + 'function line_cp_ours(l) { return l.cp; }\nfunction send_to_active_tab() {}\n'
         + pj.slice(pj.indexOf('const CONTEMPT_CP'), pj.indexOf('function humanize_pick(best'))
         + declsOf(pj, ['END_GAME_STREAK', 'AUTO_DRAW_MIN_FULLMOVE', 'resign_refused', 'resign_streak', 'end_game_key', 'reset_end_game', 'auto_resign_cp',
-            'AUTO_DRAW_CP', 'auto_draw_cp', 'TB_NOT_LOST', 'end_game_action', 'replay_holds', 'kept_game', 'game_replay', 'game_fullmove', 'hz_game_mark', 'hz_same_game',
+            'AUTO_DRAW_CP', 'auto_draw_cp', 'TB_NOT_LOST', 'end_game_action', 'replay_holds', 'kept_game', 'game_replay', 'game_board', 'game_fullmove', 'hz_game_mark', 'hz_same_game',
             'resign_gave_up', 'maybe_end_game']), c);
     const run = (cfg, scores, fullmove = 40, proved = null) => {
         c.config = cfg;
@@ -9249,7 +9251,7 @@ const G1 = (() => {
     const psrc = panelSource();
     const c = chessWorld({console: {log() {}}});
     vm.runInContext('var config = {variant: "chess"}, last_pos = {}, last_eval = {};' + psrc.slice(psrc.indexOf('const PHASE_MIXEDNESS_THRESHOLD'), psrc.indexOf('function record_eval_history'))
-        + declsOf(psrc, ['replay_holds', 'kept_game', 'game_replay', 'last_capture_from', 'game_fullmove']) + 'function forget() { kept_game = kept_phases = null; phase_cache = {key: null}; }', c);
+        + declsOf(psrc, ['replay_holds', 'kept_game', 'game_replay', 'last_capture_from', 'game_board', 'game_fullmove']) + 'function forget() { kept_game = kept_phases = null; phase_cache = {key: null}; }', c);
     let played = 0, seed = 11;
     const real = c.Chess.prototype.move;
     c.Chess.prototype.move = function (...a) { played++; return real.apply(this, a); };
@@ -11936,7 +11938,7 @@ const G1 = (() => {
     vm.runInContext('var config = {variant: "chess"}; var last_eval = {}; var last_pos = {};\n'
         + 'var CLOUD_ENGINES = ["cloud-chessapi"], FOURPC_ENGINES = ["tetrarch-native"];\n'
         + 'function line_cp_ours(l) { return l.cp; }\n' + declSrc(pj, 'playstyle_applies') + '\n' + declSrc(pj, 'pv_moves') + '\n'
-        + pj.slice(pj.indexOf('const CONTEMPT_CP'), pj.indexOf('function humanize_pick(best')), c);
+        + declsOf(pj, ['replay_holds', 'kept_game', 'game_replay']) + pj.slice(pj.indexOf('const CONTEMPT_CP'), pj.indexOf('function humanize_pick(best')), c);
     const five = 'g1f3 g8f6 f3g1 f6g8 g1f3';
     const mid = (() => { const b = new c.Chess('chess'); for (const u of five.split(' ')) b.move({from: u.slice(0,2), to: u.slice(2,4)}); return b.fen(); })();
     const pick = (pv, engine) => {
