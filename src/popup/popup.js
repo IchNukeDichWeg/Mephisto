@@ -4855,7 +4855,8 @@ async function snap_position(crop) {
         placement = rotate_fen_180(`${placement} w - - 0 1`).split(' ')[0];
         auto_flipped = true;
     }
-    const fen = variant === 'trapdoor' ? trapdoor_read_fen(placement, res.trapdoor, '', auto_flipped) : `${placement} w - - 0 1`;
+    let fen = variant === 'trapdoor' ? trapdoor_read_fen(placement, res.trapdoor, '', auto_flipped) : `${placement} w - - 0 1`;
+    if (!is_legal_position(fen)) fen = flip_fen_turn(fen);   // Black is in check, so it is not White's move
     if (!is_legal_position(fen)) {
         setup_fen_msg(i18n('panel.fen.illegal_read', 'Read a position that is not legal - try dragging a box around the board'));
         request_drag_select();

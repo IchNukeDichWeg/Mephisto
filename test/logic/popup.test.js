@@ -1,6 +1,7 @@
 // Logic checks: the panel (src/popup).
 // Run alone with: node test/logic/popup.test.js
 const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, clickWiring, panelFiles, panelSource, source, contentSource, workerSource, reviewSource, analysisSource, generalSource, declsOf, CONTENT_FILES, WORKER_FILES, REVIEW_FILES, ANALYSIS_FILES, GENERAL_FILES, offscreenSource} = require('./harness');
+const {fakeWorld} = require('../fake-world');
 // The humanize guard, time-control and match helpers in popup.js, by name: several vm checks below run them.
 const HZ_GUARD_NAMES = ['HZ_PIECE', 'HZ_HANG_MIN', 'HZ_NATURAL_HANG', 'HZ_WIN_CP', 'HZ_WIN_KEEP', 'HZ_PUNISH_CP', 'HZ_PUNISH_BLATANT_CP', 'HZ_PUNISH_KEEP',
     'HZ_LONG_MATE', 'HZ_LONG_MATE_SKIP', 'HZ_LONG_MATE_KEEP_CP', 'hz_take', 'hz_swap', 'hz_best_swap', 'hz_walked', 'hz_exposure', 'hz_loss', 'hz_hangs', 'hz_win_floor', 'hz_punish_keep', 'hz_mate_in',
@@ -17,6 +18,8 @@ const suspendOf = (s) => {
     if (a < 0) throw new Error('Panel.suspend is gone');
     return s.slice(a, s.indexOf('\n    },\n', a) + 8);
 };
+// named functions of the panel in a world of their own (see test/fake-world.js), and the rules of chess
+const {world} = fakeWorld(panelSource()), RULES = chessWorld({}, ['lib/trapdoor.js']);
 // the open panel's Settings-page listener and the functions it calls
 const WATCH_FNS = ['watch_config_changes', 'mark_config_resync', 'DISPLAY_KEYS', 'on_config_storage_changed', 'push_config_and_resync', 'search_same_position', 'apply_live_config_key', 'apply_engine_strength_key'];
 // the 4PC lane's own interface, for harnesses that hold its state as context globals
@@ -4921,6 +4924,25 @@ print(json.dumps(r))`;
        chips && chips[0] && chips[0].square === 'f3' && at && at.type === 'n' && at.color === 'w', err || [chips, at]);
     ok('POPUP2-1: ...keeping the runner-up the click applies', chips && chips[0] && chips[0].alt === 'B' && chips[0].prob === 0.55, chips);
 })().catch(e => { fails++; console.log('FAIL POPUP2-1 checks threw: ' + (e && e.stack || e)); });
+// ---- Read Position from the picture to the held position, and the squares to fix: the real functions on real rules ----
+(async () => {
+    const read = async (answer, state = {}, variant = 'chess') => {
+        const line = {textContent: '', kids: [], appendChild(k) { this.kids.push(k); }}, row = {style: {display: 'none'}}, box = {value: ''};
+        const st = {log: [], config: {variant}, PANEL_BOOTED: true, ENGINE_CLIENT: 'x', snap_gen: 0, setup_fen: null, snap_crop: null, last_eval: {fen: 'L'}, turn: 'w',
+            Chess: RULES.Chess, i18n: (k, d, v) => d.replace(/\{(\w+)\}/g, (m, n) => v[n]), snap_following: () => false,
+            document: {createTextNode: t => ({textContent: t}), createElement: tag => ({tag, dataset: {}, classList: {add() {}}, addEventListener(t, f) { this.click = f; }})},
+            PANEL_ROOT: {getElementById: id => ({setup_fen_msg: line, 'setup-fen-row': row, setup_fen_input: box})[id] ?? null}, board: {orientation: side => { st.side = side; }},
+            resolve_click_tab: async () => 1, chrome: {runtime: {onMessage: {addListener() {}, removeListener() {}}, sendMessage: async () => ({low: [], unresolved: [], box: 'BOX', ...answer})}}, ...state};
+        await world(['snap_position', 'flip_fen_turn', 'render_unsure', 'apply_square_fix', 'setup_fen_msg', 'setup_fen_msg_builder', 'is_legal_position', 'trapdoor_possible', 'trapdoor_read_fen', 'trapdoor_least_move',
+            'rotate_fen_180', 'rotate_square_180', 'FIX_GLYPHS', 'fix_piece_name', 'VISION_RULE_TEXT', 'vision_rule_text'], st).snap_position({x: 0});
+        const said = st.log.filter(l => /^on_new_pos/.test(l)).map(l => l.split(' ').slice(1, 3).join(' '));
+        return {st, box, line, said, chips: () => line.kids.filter(k => k.tag).map(k => k.textContent), text: () => line.textContent + line.kids.map(k => k.textContent).join('')};
+    };
+    const check = await read({placement: '4k3/8/8/8/4R3/8/8/4K3'});
+    eq('READ: a board with Black in check is read with Black to move, seen from White', [check.st.setup_fen, check.said, check.st.side, check.st.setup_view], ['4k3/8/8/8/4R3/8/8/4K3 b - - 0 1', ['4k3/8/8/8/4R3/8/8/4K3 b'], 'white', 'white']);
+    const plain = await read({placement: '4k3/8/8/8/8/4R3/8/4K3'.replace('4R3', '3R4')}); eq('READ: ...any other one with White to move', plain.st.setup_fen, '4k3/8/8/8/8/3R4/8/4K3 w - - 0 1');
+    const never = await read({placement: '4k3/8/8/8/8/8/8/8'}); eq('READ: a board that neither side can be on move in is refused, and a box can be dragged', [never.st.setup_fen, never.said, never.st.log.includes('request_drag_select')], [null, [], true]);
+})().catch(e => { fails++; console.log('FAIL READ threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 POPUP2-2: Follow Screen explains a castle from a screen-read seed, so the side to move passes on ----
 {
     const psrc = panelSource();

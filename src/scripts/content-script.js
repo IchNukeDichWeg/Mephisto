@@ -173,8 +173,8 @@ const bootContentScript = () => {
 if (document.readyState === 'complete') setTimeout(bootContentScript, 0);
 else window.addEventListener('load', bootContentScript);
 
-// A panel poll for the position. ALWAYS answered, so the popup's in-flight poll guard clears; while
-// moving or unconfigured the DOM is transient, so the answer is 'no' and the next push or poll picks it up.
+// A panel poll for the position. While moving or
+// unconfigured the DOM is transient, so the answer is 'no' and the next push or poll picks it up.
 function answerPositionPoll() {
     let res = 'no', orient;
     if (!moving && config) {
