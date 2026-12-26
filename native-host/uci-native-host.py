@@ -279,23 +279,12 @@ def _apply_option(key, value):
     except Exception as e:
         dbg(f"configure {key}={value} failed: {e}")
 
-# --- Syzygy tablebases, probed DIRECTLY (python-chess), no engine involved ------------------- #
-# The extension's local-tablebase feature: the service worker sends the user's folder path and a
-# FEN; the answer mimics the lichess tablebase API's shape ({category, dtz, moves:[...]}) so the
-# panel's existing consumer needs no second parser. Any missing WDL table -- a 6-man position over a
-# 3-4-5 set, a half-copied folder -- raises here and returns an error, which is the worker's cue
-# to fall back to the online endpoint for that position. Castling rights are refused loudly:
-# Syzygy cannot represent them, and a silent wrong answer would outrank the engine's real move.
-_tb_cache = {}     # folder path -> open_tablebase handle (kept for the host's lifetime)
+# --- Syzygy tablebases, read with python-chess: no engine is involved ------------------------- #
+# The worker sends the user's folder and a FEN. The answer has the fields of the lichess tablebase API; the
+# worker (syzygy.js judgeAndRank) judges it against the halfmove clock and puts the moves in order, as it does
+# for the answers of every other source. An error sends the worker to the online tables for this position: for
+# a table that is missing, and for castling rights, which the tables do not know.
 _TB_CATEGORY = {2: 'win', 1: 'cursed-win', 0: 'draw', -1: 'blessed-loss', -2: 'loss'}
-
-def _tb_open(path):
-    if not path or not os.path.isdir(path):
-        raise ValueError('tablebase folder not found')
-    if path not in _tb_cache:
-        import chess.syzygy
-        _tb_cache[path] = chess.syzygy.open_tablebase(path)
-    return _tb_cache[path]
 
 def do_tbinfo(data):
     path = data.get('path') or ''
@@ -312,78 +301,37 @@ def do_tbinfo(data):
     return {'men': men, 'tables': sum(men.values())}
 
 def do_tbprobe(data):
-    import chess as _c
-    import chess.syzygy as _s
-    fen = data.get('fen') or ''
-    board = _c.Board(fen)
+    import chess, chess.syzygy
+    board = chess.Board(data.get('fen') or '')
     if board.castling_rights:
         return {'error': 'castling rights: syzygy cannot represent them'}
     if not board.is_valid():
         return {'error': 'illegal position'}
-    tb = _tb_open(data.get('path'))
+    if not os.path.isdir(data.get('path') or ''):
+        return {'error': 'tablebase folder not found'}
 
-    # A set without some DTZ table still knows the verdict (Settings offers a "WDL only" download):
-    # the distance is None, as the in-browser route answers it, instead of the whole probe failing
-    # and sending every position of a WDL-only folder online. A missing WDL table still fails the
-    # probe: then there is no verdict to give.
-    def dtz_or_none(b):
+    def verdict():
+        # side to move relative, as the lichess API has it, so a move's verdict is the opponent's
         try:
-            return tb.probe_dtz(b)
-        except _s.MissingTableError as e:
-            if 'dtz table' in str(e):
-                return None
-            raise
+            dtz = tables.probe_dtz(board)
+        except chess.syzygy.MissingTableError as e:
+            # Settings offers a set without distances: it still knows who wins
+            if 'dtz table' not in str(e):
+                raise
+            dtz = None
+        return {'category': _TB_CATEGORY.get(tables.probe_wdl(board), 'unknown'), 'dtz': dtz}
 
-    # The tables answer for a position reached by a zeroing move (clock 0); the board's own halfmove
-    # clock decides the 50-move rule. A win whose zeroing move lies more than 100 plies past the
-    # clock is a 50-move draw, as lila-tablebase reports it (syzygy.js halfmoveCategory is the
-    # in-browser twin). No distance (WDL-only set): the WDL verdict stands. A checkmate is a loss at
-    # any clock (mate beats the 50-move rule).
-    def _tb_halfmove_category(category, dtz, clock, mate=False):
-        if mate or dtz is None or clock <= 0 or clock + abs(dtz) <= 100:
-            return category
-        return {'win': 'cursed-win', 'loss': 'blessed-loss'}.get(category, category)
     try:
-        wdl = tb.probe_wdl(board)      # side-to-move relative, like the lichess API
-        dtz = dtz_or_none(board)
-        moves = []
-        for mv in board.legal_moves:
-            san = board.san(mv)
-            zeroing = board.is_zeroing(mv)
-            board.push(mv)
-            # each move's verdict is from the perspective of the side to move AFTER it, exactly
-            # like the lichess API (the panel picks moves[0] on that convention: a move to 'loss'
-            # loses FOR THEM, i.e. what we want) -- so NO negation here
-            child_dtz = dtz_or_none(board)
-            child_wdl = tb.probe_wdl(board)
-            mate = board.is_checkmate()
-            stale = board.is_stalemate()
-            child_clock = board.halfmove_clock    # 0 after a zeroing move, the root's + 1 otherwise
-            board.pop()
-            moves.append({'uci': mv.uci(), 'san': san,
-                          'category': _tb_halfmove_category(_TB_CATEGORY.get(child_wdl, 'unknown'), child_dtz, child_clock, mate),
-                          'dtz': child_dtz,
-                          'checkmate': mate, 'stalemate': stale, 'zeroing': zeroing})
-        # lila-tablebase's MoveInfo::sort_key: category, a mating move, a stalemating move, then
-        # ZEROING preferred unless they are winning, then dtz (fastest win / longest defense).
-        # Plain (rank, -dtz) shuffles a won game into a repetition draw: after a capture the child
-        # dtz restarts the NEXT phase, so the capture sorts behind the check that merely keeps it
-        # available.
-        rank = {'loss': 0, 'blessed-loss': 1, 'draw': 2, 'cursed-win': 3, 'win': 4, 'unknown': 5}
-        # dtz ranks only when every move has one (syzygy.js sortMovesLikeLichess): a WDL-only set
-        # counts just the zeroing moves, and a partial list puts a hung rook first.
-        all_dtz = all(m['dtz'] is not None for m in moves)
-        moves.sort(key=lambda m: (
-            rank[m['category']],
-            not m['checkmate'],
-            not m['stalemate'],
-            m['zeroing'] != (m['category'] not in ('win', 'cursed-win')),
-            -m['dtz'] if all_dtz else 0))
-        return {'category': _tb_halfmove_category(_TB_CATEGORY.get(wdl, 'unknown'), dtz, board.halfmove_clock,
-                                                  board.is_checkmate()),
-                'dtz': dtz, 'moves': moves, 'source': 'local'}
-    except (_s.MissingTableError, KeyError) as e:
+        with chess.syzygy.open_tablebase(data['path']) as tables:
+            answer, moves = verdict(), []
+            for mv in list(board.legal_moves):
+                move = {'uci': mv.uci(), 'san': board.san(mv), 'zeroing': board.is_zeroing(mv)}
+                board.push(mv)
+                moves.append({**move, **verdict(), 'checkmate': board.is_checkmate(), 'stalemate': board.is_stalemate()})
+                board.pop()
+    except (chess.syzygy.MissingTableError, KeyError) as e:
         return {'error': f'missing table: {e}'}
+    return {**answer, 'moves': moves, 'source': 'local'}
 
 def close_engine():
     if engine is not None:

@@ -592,46 +592,40 @@ tree = ast.parse(open(sys.argv[1], encoding='utf-8-sig').read())
 body = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'do_tbprobe']
 class TB:
     def __init__(s, dtz, wdl=True): s.dtz, s.wdl = dtz, wdl
+    def __enter__(s): return s
+    def __exit__(s, *a): pass
     def probe_wdl(s, b):
         if not s.wdl: raise S.MissingTableError('did not find wdl table KRvK')
         return 2 if b.pieces(chess.ROOK, b.turn) else -2
     def probe_dtz(s, b):
         if s.dtz is None: raise S.MissingTableError('did not find dtz table KRvK')
         return s.dtz(b)
-ns = {'_TB_CATEGORY': {2: 'win', 1: 'cursed-win', 0: 'draw', -1: 'blessed-loss', -2: 'loss'}}
+ns = {'os': __import__('os'), '_TB_CATEGORY': {2: 'win', 1: 'cursed-win', 0: 'draw', -1: 'blessed-loss', -2: 'loss'}}
 exec(compile(ast.Module(body=body, type_ignores=[]), sys.argv[1], 'exec'), ns)
 F = '8/8/8/8/8/8/R7/K6k w - - 0 1'
 out = []
 for tb in (TB(None), TB(None, wdl=False), TB(lambda b: 9 if not b.move_stack else (-5 if b.peek().uci() == 'a2a3' else -9))):
-    ns['_tb_open'] = lambda p, tb=tb: tb
-    r = ns['do_tbprobe']({'fen': F, 'path': '/x'})
+    S.open_tablebase = lambda p, tb=tb: tb
+    r = ns['do_tbprobe']({'fen': F, 'path': '/'})
     out.append({'error': r.get('error'), 'category': r.get('category'), 'dtz': r.get('dtz'),
                 'moves': [[m['uci'], m['category'], m['dtz']] for m in r.get('moves', [])]})
-# a pawn beside the rook, so a zeroing move exists; the other moves keep the shorter distance
-def order(fen, zeroing, other):
-    ns['_tb_open'] = lambda p: TB(lambda b: (zeroing if b.halfmove_clock == 0 else other))
-    r = ns['do_tbprobe']({'fen': fen, 'path': '/x'})
-    return [m['zeroing'] for m in r['moves']]
-out.append({'winning': order('7k/8/8/8/8/8/R6P/K7 w - - 0 1', -30, -5), 'losing': order('7k/p7/8/8/8/8/6R1/K7 b - - 0 1', 30, 5),
-            'castling': ns['do_tbprobe']({'fen': '7k/8/8/8/8/8/8/R3K3 w Q - 0 1', 'path': '/x'})})
+out.append(ns['do_tbprobe']({'fen': '7k/8/8/8/8/8/8/R3K3 w Q - 0 1', 'path': '/'}))
+out.append(ns['do_tbprobe']({'fen': F, 'path': '/no/such/folder'}))
 print(json.dumps(out))`;
     const r = await pyRun(['-I', '-B', '-c', py, ROOT + '/native-host/uci-native-host.py'], {encoding: 'utf8'});
     if (r.error || (r.stdout || '').trim() === 'NOCHESS') console.log('ok   L30: skipped (no python3 with python-chess here)');
     else {
         let res = null; try { res = JSON.parse(r.stdout); } catch (e) { console.log('L30 python said: ' + (r.stderr || '').slice(-300)); res = []; }
-        const [wdlOnly, noWdl, full, more] = res;
+        const [wdlOnly, noWdl, full, castling, noFolder] = res;
         ok('L30: a folder with the KRvK .rtbw and no .rtbz answers the verdict locally (it said "missing table" and went online)',
            wdlOnly && !wdlOnly.error && wdlOnly.category === 'win' && wdlOnly.dtz === null, wdlOnly);
         ok('L30: ...and every move keeps its verdict, with no distance',
            wdlOnly?.moves?.length > 0 && wdlOnly.moves.every(m => m[2] === null) && wdlOnly.moves.some(m => m[1] === 'loss'), wdlOnly && wdlOnly.moves);
         ok('L30: a missing WDL table still fails the probe (no verdict to give)', noWdl && /missing table/.test(noWdl.error || ''), noWdl);
-        ok('L30: a full set still ranks by dtz (the shortest win first)', full && !full.error && full.moves?.[0]?.[0] === 'a2a3' && full.dtz === 9, full?.moves?.slice(0, 3));
-        // the lichess order: a capture or pawn move restarts the count, so its larger distance is still progress
-        ok('GAP-13: a winning side\'s pawn moves come before its other moves whatever the distance, a losing side\'s come after',
-           more && [true, false].every(z => more.winning.includes(z) && more.losing.includes(z))
-           && more.winning.lastIndexOf(true) < more.winning.indexOf(false) && more.losing.lastIndexOf(false) < more.losing.indexOf(true), more);
-        ok('GAP-13: a position with castling rights is refused, not answered as if it had none',
-           /castling/.test(more?.castling?.error || '') && !more.castling.moves, more?.castling);
+        ok('L30: a full set gives every distance (the worker puts the moves in order)', full && !full.error && full.dtz === 9
+           && full.moves.length > 0 && full.moves.every(m => m[2] === (m[0] === 'a2a3' ? -5 : -9)), full?.moves?.slice(0, 3));
+        ok('GAP-13: a position with castling rights is refused, not answered as if it had none', /castling/.test(castling?.error || '') && !castling.moves, castling);
+        ok('L30: a folder that is not there is said to be missing', /folder not found/.test(noFolder?.error || ''), noFolder);
     }
 })();
 // ---- audit 3.1.330 follow-up L36: a Tetrarch that dies mid-game is reported with its own stderr, not a bare "stopped responding" ----
