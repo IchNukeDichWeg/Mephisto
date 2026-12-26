@@ -394,14 +394,14 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
 }
 // ---- the bestmove: what is shown, what is asked, when a move is played ----
 {
-    const PARTS = ['on_engine_best_move', 'PIECE_WORD', 'piece_of_move', 'show_variant_over', 'VARIANT_REASONS'], START = {e2: 'wP', b1: 'wN'};
+    const PARTS = ['on_engine_best_move', 'our_turn_now', 'show_best_move', 'PIECE_WORD', 'piece_of_move', 'show_variant_over', 'VARIANT_REASONS'], START = {e2: 'wP', b1: 'wN'};
     const play = (over = {}, best = 'e2e4', terminal = true) => {
         const st = {log: [], config: {variant: 'chess', autoplay: true, ...over.config}, turn: over.turn ?? 'w', last_pos: {startFen: 'S', moves: 'm'}, last_eval: {fen: 'P w', lines: [{score: 35}], activeLines: 0, bestmove: 'old', humanReply: 'old', humanSelf: {fen: 'old'}, ...over.last_eval},
             net_retry_fen: 'N', instant_reply_fen: over.instant ?? null, i18n: (k, d, v) => k.split('.').pop() + (v?.side ?? ''), color_name: c => c, our_side: () => 'white', is_remote: () => !!over.remote, is_one_pass: () => !!over.one_pass, variant_result: (...a) => { st.asked = a; return over.vres ?? null; },
             move_possible_here: (f, m) => m !== 'zz', tablebase_pick: () => over.tb ?? null, board: {position: () => START}, to_play_best: (s, m) => `${s} plays ${m}`, esc_html: x => x, notate: (f, m) => 'N' + m, console: {log() {}, warn() {}}, bgTrace() {}, JSON};
         st.update_best_move = t => st.log.push('says ' + (typeof t === 'function' ? t() : t)); st.update_evaluation = t => st.log.push('eval ' + (typeof t === 'function' ? t() : t));
         world(PARTS, st).on_engine_best_move(best, 'threat', terminal); return st; };
-    const DONE = ['render_move_reason e2e4', 'draw_moves', 'draw_safety_net', 'note_engine_healthy', 'toggle_calculating false'], ASK = ['request_threat_human P w e2e4', 'request_second_opinion P w e2e4', 'request_safety_net_human P w'];
+    const DONE = ['render_move_reason e2e4', 'draw_moves', 'note_engine_healthy', 'toggle_calculating false'], ASK = ['request_threat_human P w e2e4', 'request_second_opinion P w e2e4', 'request_safety_net_human P w'];
     const A = play();
     eq('BEST: our move is shown, its side questions asked, and it is played', [A.log, A.last_eval.bestmove, A.last_eval.threat, A.last_eval.humanReply, A.last_eval.humanSelf, A.net_retry_fen, A.asked], [['flush_held_eval', 'says w plays Ne2e4', ...ASK, 'say_why_not_autoplaying e2e4', 'autoplay_best_move e2e4', ...DONE], 'e2e4', 'threat', null, null, null, ['P w', 'chess', 'S', 'm']]);
     const T = play({turn: 'b'}); eq('BEST: their move is only drawn', [T.log, T.last_eval.bestmove], [['flush_held_eval', 'says b plays Ne2e4', ...DONE], 'old']);
@@ -410,17 +410,17 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
     const moves = (o, b, t) => play(o, b, t).log.filter(l => /autoplay/.test(l)).map(l => l.split(' ')[0]);
     eq('BEST: no mode that leaves the move to you plays it, and each says why', ['help_mode', 'manual_mode', 'simon_says_mode'].map(m => moves({config: {[m]: true}})), Array(3).fill(['say_why_not_autoplaying']));
     eq('BEST: Autoplay off plays and says nothing; a position the instant reply answered is not played twice, the next one is', [moves({config: {autoplay: false}}), moves({instant: 'P w'}), moves({instant: 'Q w'})], [[], ['say_why_not_autoplaying'], ['say_why_not_autoplaying', 'autoplay_best_move']]);
-    eq('BEST: the tablebase move replaces the engine\'s everywhere; one that does not fit the board does not', [play({tb: 'b1c3'}), play({tb: 'zz'})].map(s => [s.last_eval.bestmove, s.log.at(-5)]), [['b1c3', 'render_move_reason b1c3'], ['e2e4', 'render_move_reason e2e4']]);
+    eq('BEST: the tablebase move replaces the engine\'s everywhere; one that does not fit the board does not', [play({tb: 'b1c3'}), play({tb: 'zz'})].map(s => [s.last_eval.bestmove, s.log.at(-4)]), [['b1c3', 'render_move_reason b1c3'], ['e2e4', 'render_move_reason e2e4']]);
     eq('BEST: a move from another position resyncs and draws nothing', play({}, 'zz').log, ['flush_held_eval', 'engine_out_of_sync zz']);
     eq('BEST: no move, or a decided variant, ends there', [play({}, '(none)').log, play({}, null, false).log, play({vres: {winner: 'w', reason: 'other'}}).log], [['flush_held_eval', 'show_no_move true'], ['show_no_move false'], ['flush_held_eval', 'eval variant_over', 'says winsw - other', 'clear_next_move_eta', 'toggle_calculating false']]);
     eq('BEST: a drawn variant says draw', play({vres: {winner: null, reason: 'other'}}).log[2], 'says draw - other');
     eq('BEST: a net\'s failed pass keeps its one retry until a pass answers', play({}, '(none)').net_retry_fen, 'N');
     eq('BEST: a remote answer shows the lines it has; a Maia read for this position is kept', [play({remote: true, last_eval: {lines: [1, 2]}}).last_eval.activeLines, play().last_eval.activeLines, play({last_eval: {humanSelf: {fen: 'P w'}}}).last_eval.humanSelf], [2, 0, {fen: 'P w'}]);
-    const threat = {threat_analysis: true}; eq('BEST: Threat Analysis leaves the threat and the human reply to draw_moves, which draws them after its wipe', play({config: threat}).log.slice(-4), ['draw_moves', 'draw_safety_net', 'note_engine_healthy', 'toggle_calculating false']);
+    const threat = {threat_analysis: true}; eq('BEST: Threat Analysis leaves the threat and the human reply to draw_moves, which draws them after its wipe', play({config: threat}).log.slice(-3), ['draw_moves', 'note_engine_healthy', 'toggle_calculating false']);
     const hb = (o, b = 'e2e4') => play({...o, config: {simon_says_mode: true, ...o.config}}, b).log.filter(l => !/^(flush|request_(threat|second|safety)|say_why|render|note|toggle)/.test(l));
-    eq('BEST: Hand & Brain names only the piece, on our turn, and its score in the page console', [hb({}), hb({last_eval: {lines: [{mate: 3}]}}), hb({last_eval: {lines: []}}), hb({turn: 'b'})], [['says pawn', 'request_console_log pawn ==> 0.35', 'draw_safety_net'], ['says pawn', 'request_console_log pawn ==> #3', 'draw_safety_net'], ['says pawn', 'draw_safety_net'], ['says ']]);
-    eq('BEST: ...with Threat Analysis the old marks go first; a piece that has already moved ends it', [hb({config: threat}).slice(2), play({config: {simon_says_mode: true}}, 'g1f3').log], [['clear_annotations', 'draw_threat', 'draw_human_reply', 'draw_safety_net'], ['flush_held_eval']]);
-    eq('BEST: Hand & Brain names the piece of a drop, which stands on no square yet', hb({}, 'N@f3'), ['says knight', 'request_console_log knight ==> 0.35', 'draw_safety_net']);
+    eq('BEST: Hand & Brain names only the piece, on our turn, and its score in the page console', [hb({}), hb({last_eval: {lines: [{mate: 3}]}}), hb({last_eval: {lines: []}}), hb({turn: 'b'})], [['says pawn', 'request_console_log pawn ==> 0.35', 'draw_moves'], ['says pawn', 'request_console_log pawn ==> #3', 'draw_moves'], ['says pawn', 'draw_moves'], ['says ', 'draw_moves']]);
+    eq('BEST: ...a piece that has already moved ends it', play({config: {simon_says_mode: true}}, 'g1f3').log, ['flush_held_eval']);
+    eq('BEST: Hand & Brain names the piece of a drop, which stands on no square yet', hb({}, 'N@f3'), ['says knight', 'request_console_log knight ==> 0.35', 'draw_moves']);
     const B = {log: [], config: {simon_says_mode: true}, turn: 'w', last_pos: {}, last_eval: {fen: 'P w', lines: [{score: 35}]}, our_side: () => 'white', is_remote: () => false, variant_result: () => null, move_possible_here: () => true, tablebase_pick: () => null, board: {position: () => START}, i18n: k => k.split('.').pop()};
     const frame = world(PARTS, B).on_engine_best_move; for (let i = 0; i < 50; i++) frame('e2e4', null); frame('b1c3', null); frame('b1a3', null);
     eq('BEST: Hand & Brain writes one line to the page console per piece it names, not one per frame', B.log.filter(l => /console/.test(l)), ['request_console_log pawn ==> 0.35', 'request_console_log knight ==> 0.35']);

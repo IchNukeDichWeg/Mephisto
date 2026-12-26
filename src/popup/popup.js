@@ -2138,6 +2138,21 @@ function piece_of_move(uci) {
     return word ? i18n('piece.' + word, word[0].toUpperCase() + word.slice(1)) : '';
 }
 
+// The move on the readout. Hand & Brain shows the piece alone, on our turn only, and gives its name back ('' when
+// the move is none of ours on this board, and then the readout stays).
+function show_best_move(best) {
+    const ours = our_turn_now();
+    if (config.simon_says_mode) {
+        const piece = ours ? piece_of_move(best) : '';
+        if (piece || !ours) update_best_move(piece);
+        return piece;
+    }
+    // Pondering the opponent's turn: say so, or it looks like a stalled search (Maia can't ponder)
+    const pondering = config.ponder && !ours && !is_one_pass();
+    const fen = last_eval.fen, side = turn;
+    update_best_move(() => `${pondering ? i18n('panel.msg.pondering', 'Pondering - ') : ''}` + to_play_best(side, esc_html(notate(fen, best))));
+}
+
 function on_engine_best_move(best, threat, isTerminal=false) {
     if (is_remote()) last_eval.activeLines = last_eval.lines.length;
     if (isTerminal) {
@@ -2165,18 +2180,9 @@ function on_engine_best_move(best, threat, isTerminal=false) {
         const tb_show = tablebase_pick(last_eval.fen);
         if (tb_show && move_possible_here(last_eval.fen, tb_show)) best = tb_show;
     }
-    // Hand & Brain names the piece, on our turn only
-    const piece = config.simon_says_mode && toplay_side === our_side() ? piece_of_move(best) : '';
-    if (config.simon_says_mode) {
-        // stale best move: the opponent moved mid-evaluation and this is their move
-        if (!piece && toplay_side === our_side()) return;
-        update_best_move(piece);
-    } else {
-        // Pondering the opponent's turn: say so, or it looks like a stalled search (Maia can't ponder)
-        const pondering = config.ponder && toplay_side !== our_side() && !is_one_pass();
-        const fen = last_eval.fen, move = best, side = turn;
-        update_best_move(() => `${pondering ? i18n('panel.msg.pondering', 'Pondering - ') : ''}` + to_play_best(side, esc_html(notate(fen, move))));
-    }
+    const piece = show_best_move(best);
+    // stale best move: the opponent moved mid-evaluation and this is their move
+    if (config.simon_says_mode && !piece && toplay_side === our_side()) return;
 
     if (toplay_side === our_side()) {
         last_eval.bestmove = best;
@@ -2196,12 +2202,6 @@ function on_engine_best_move(best, threat, isTerminal=false) {
                 const score = 'mate' in l0 ? `#${l0.mate}` : l0.score / 100.0;
                 request_console_log(`${piece} ==> ${score}`);
             }
-            if (config.threat_analysis) {
-                clear_annotations();
-                draw_threat();
-                draw_human_reply();
-            }
-            draw_safety_net();   // its own toggle -- the net is not a threat feature
         }
         // Manual Mode plays on YOUR keypress and nothing else. Its search is `go infinite` and so
         // emits no bestmove -- except on a one-pass net, which answers a `go` regardless of the
@@ -2220,11 +2220,7 @@ function on_engine_best_move(best, threat, isTerminal=false) {
     }
 
     render_move_reason(best); // renders nothing when the toggle is off
-
-    if (!config.simon_says_mode) {
-        draw_moves();
-        draw_safety_net();
-    }
+    draw_moves();
 
     note_engine_healthy(); // a finished search is the only evidence the engine is well
     toggle_calculating(false);
@@ -3565,15 +3561,14 @@ function request_tablebase(fen) {
             && move_possible_here(fen, pick)) {
             last_eval.bestmove = pick;
             last_eval.threat = last_eval.humanReply = null;   // both answered the engine's move
-            const side = turn;
-            update_best_move(() => to_play_best(side, notate(fen, pick)));
+            show_best_move(pick);
             render_move_reason(pick);
             draw_moves();
             request_threat_human(fen, pick);
             return;
         }
         update_best_move_suffix();
-        // the TB arrow; not draw_moves() alone, which wipes the threat arrow and ignores Hand & Brain
+        // the TB arrow, and the badge draw_moves() leaves out in Hand & Brain
         if (searched) redraw_after_flip();
     });
 }
@@ -9022,16 +9017,26 @@ function draw_moves() {
         bgTrace('draw_moves', {solution: solution || null, haveLine0: !!last_eval.lines[0],
             help: !!config.help_mode, fen: String(last_eval.fen || '').split(' ')[0]});
     }
+    // Hand & Brain hides the move: the readout names its piece. Once the move is made (`turn` is past this
+    // position) it is shown, and what comes for the next position leaves it standing on their turn.
+    const hidden = config.simon_says_mode && String(last_eval.fen).split(' ')[1] !== (turn === 'w' ? 'b' : 'w');
     if (solution) {
-        // Hand & Brain: the arrow is the whole answer, the readout names the piece. Once the move is made (`turn`
-        // is past this position) it is shown, as an engine move is, and the reply's own answer leaves it standing.
-        if (config.simon_says_mode && String(last_eval.fen).split(' ')[1] === turn) return;
+        if (hidden) return;
         clear_annotations();
         draw_move(solution, line_color(0), PANEL_ROOT.getElementById('move-annotations'), 0.25);
         if (config.help_mode) {
             engine_hint_arrows = [{move: solution, width: 0.25, color: line_color(0)}];
             push_hint_arrows();
         }
+        return;
+    }
+    if (hidden) {
+        if (config.threat_analysis && our_turn_now()) {
+            clear_annotations();
+            draw_threat();
+            draw_human_reply();
+        }
+        draw_safety_net();   // its own toggle -- the net is not a threat feature
         return;
     }
     if (last_eval.lines[0] == null) return;
@@ -9098,11 +9103,11 @@ function draw_moves() {
     }
     draw_refutation(hint_arrows, page_arrows);
     draw_last_move_class();   // on top of the arrows: it grades a move already made
-    // Their layer went with the wipe above, so they are drawn here: the second draw of a frame with several
-    // lines left the panel without them. Hand & Brain draws them itself, and its reveal of the last move has none.
-    if (config.threat_analysis && !config.simon_says_mode) {
-        draw_threat();
-        draw_human_reply();
+    // The wipe above took their layers too, so whoever draws the moves draws these again. Hand & Brain's reveal
+    // of the last move has none.
+    if (!config.simon_says_mode) {
+        if (config.threat_analysis) { draw_threat(); draw_human_reply(); }
+        draw_safety_net();
     }
 
     if (page_arrows) {
@@ -9473,15 +9478,10 @@ function redraw_after_flip() {
     const overlay = PANEL_ROOT.getElementById('move-annotations');
     const had_badge = !!overlay?.querySelector('.move-class-badge');
     clear_annotations();
-    if (!config.simon_says_mode) draw_moves();
-    // The last-move class badge is painted only at the end of draw_moves. Simon Says skips draw_moves here (the
-    // reveal that drew its badge read the old position's line), so a showing badge would be wiped for good.
+    draw_moves();
+    // draw_moves paints the last move's badge only with the engine's arrows, which Hand & Brain hides (the reveal
+    // that drew its badge read the old position's line): a badge that was showing would be wiped for good
     if (had_badge && !overlay.querySelector('.move-class-badge')) draw_last_move_class();
-    if (config.simon_says_mode && config.threat_analysis) {   // else draw_moves drew them
-        draw_threat();
-        draw_human_reply();
-    }
-    draw_safety_net();
     draw_book_moves();
 }
 

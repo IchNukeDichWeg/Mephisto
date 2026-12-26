@@ -4624,7 +4624,7 @@ print(json.dumps(r))`;
 // ---- audit 3.1.331 POPUP1-1: autoplay plays the engine move with the panel in a non-English language ----
 {
     const psrc = panelSource(), isrc = fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8');
-    const on_engine_best_move_src = declsOf(psrc, ['on_engine_best_move', 'show_variant_over', 'show_no_move', 'say_why_not_autoplaying', 'autoplay_best_move', 'choose_move']) + '\n';
+    const on_engine_best_move_src = declsOf(psrc, ['our_turn_now', 'show_best_move', 'on_engine_best_move', 'show_variant_over', 'show_no_move', 'say_why_not_autoplaying', 'autoplay_best_move', 'choose_move']) + '\n';
     const dir = ROOT + '/src/i18n/locales';
     const run = (lang, side, ponder) => {
         const played = [], shown = [];
@@ -6017,15 +6017,13 @@ print(json.dumps(r))`;
 
     // 2. the readout line ("White to play, best move is ...")
     {
-        const at = src.indexOf("to_play_best(side, esc_html(");
-        const s = src.lastIndexOf('update_best_move(', at);
-        const line = src.slice(s, src.indexOf(';\n', at) + 1);
         let shown = null;
         const c = vm.createContext({
-            update_best_move: (h) => { shown = typeof h === 'function' ? h() : h; }, notate: (fen, u) => u,   // notate's fallback: the raw string
-            pondering: false, to_play_best: (c, m) => 'White to play, best move is ' + m, side: 'w', move: BAD, fen: 'x',
+            update_best_move: (h) => { shown = h(); }, notate: (fen, u) => u,   // notate's fallback: the raw string
+            config: {}, last_eval: {fen: 'x'}, turn: 'w', our_turn_now: () => true, to_play_best: (c, m) => 'White to play, best move is ' + m,
         });
-        vm.runInContext(esc + line, c);
+        vm.runInContext(esc + declSrc(src, 'show_best_move'), c);
+        c.show_best_move(BAD);
         ok('POPUP1-1 (3.1.335): readout carries no engine markup', typeof shown === 'string' && !shown.includes('<img'), shown);
     }
 
@@ -9757,7 +9755,7 @@ const G1 = (() => {
             let last_best_move_line = null, last_eval_string = null;`
             + psrc.slice(psrc.indexOf('const esc_html = '), psrc.indexOf('\n\n', psrc.indexOf('const esc_html = '))) + '\n'
             + ['color_name', 'to_play_best', 'readout_text', 'update_best_move', 'update_best_move_suffix', 'update_evaluation', 'apply_language',
-               'pawns_text', 'one_pass_expected', 'one_pass_pct', 'on_engine_evaluation', 'on_engine_best_move', 'show_variant_over', 'show_no_move', 'say_why_not_autoplaying', 'autoplay_best_move', 'choose_move'].map(n => declSrc(psrc, n)).join('\n')
+               'pawns_text', 'one_pass_expected', 'one_pass_pct', 'on_engine_evaluation', 'our_turn_now', 'show_best_move', 'on_engine_best_move', 'show_variant_over', 'show_no_move', 'say_why_not_autoplaying', 'autoplay_best_move', 'choose_move'].map(n => declSrc(psrc, n)).join('\n')
             + '\nfunction set_panel_lang() {} function paint_memory_label() {}', c);   // apply_language sets the panel lang (SHOT-PANEL-15, own check)
         // a one-pass engine (Maia) answers once, in English, before the German table arrives
         vm.runInContext(`on_engine_evaluation(last_eval); on_engine_best_move('e2e4', null, true);`, c);
@@ -9898,28 +9896,19 @@ const G1 = (() => {
         const c = vm.createContext({parseFloat, Object, CALLS: calls,
             PANEL_ROOT: {getElementById: (id) => id === 'eval-bar-white' ? bar : null}});
         vm.runInContext(`var orient = 'black', board = {orientation: () => orient};
-            var config = {simon_says_mode: false, threat_analysis: true};
             var last_eval = {fen: 'x', lines: [{score: 50, wdl: [500, 300, 200]}]};
             var render_wdl = (l) => CALLS.push('wdl:' + !!l), clear_annotations = () => CALLS.push('clear'),
-                draw_moves = () => CALLS.push('moves'), draw_threat = () => CALLS.push('threat'),
-                draw_human_reply = () => CALLS.push('human'), draw_safety_net = () => CALLS.push('net'),
-                draw_book_moves = () => CALLS.push('book');\n`
+                draw_moves = () => CALLS.push('moves'), draw_book_moves = () => CALLS.push('book');\n`
             + declSrc(psrc, 'set_eval_bar_fill') + '\n' + declSrc(psrc, 'redraw_after_flip'), c);
         c.redraw_after_flip();
         ok('VIS-PANELBOARD-1: ...the arrows are cleared, then every layer is drawn again in the new orientation',
-           calls.join(',') === 'wdl:true,clear,moves,net,book', calls);
+           calls.join(',') === 'wdl:true,clear,moves,book', calls);
         ok('VIS-PANELBOARD-1: ...and the eval bar keeps its fill but grows from the new bottom side',
            bar.style.height === '80%' && bar.style.top === '0' && bar.style.bottom === 'auto', bar.style);
         calls.length = 0;
-        vm.runInContext(`config.simon_says_mode = true; last_eval.lines = [];`, c);
+        vm.runInContext(`last_eval.lines = [];`, c);
         c.redraw_after_flip();
-        ok('VIS-PANELBOARD-1: ...Hand & Brain, where draw_moves is skipped, still gets the threat and the human reply',
-           calls.join(',') === 'clear,threat,human,net,book', calls);
-        calls.length = 0;
-        vm.runInContext(`config.threat_analysis = false;`, c);
-        c.redraw_after_flip();
-        ok('VIS-PANELBOARD-1: ...Simon Says still hides the engine arrows, and no line leaves the WDL alone',
-           calls.join(',') === 'clear,net,book', calls);
+        ok('VIS-PANELBOARD-1: ...no line leaves the WDL alone', calls.join(',') === 'clear,moves,book', calls);
     } catch (e) { fails++; console.log('FAIL VIS-PANELBOARD-1 threw: ' + (e && e.stack || e)); }
 }
 // ---- audit 3.1.343 SHOT-PANEL-21: the second init_tooltips (after the locale loads) does not stack a second tip ----
@@ -9966,22 +9955,22 @@ const G1 = (() => {
         const c = vm.createContext({parseFloat, Object, CALLS: calls, OVERLAY: overlay,
             PANEL_ROOT: {getElementById: (id) => id === 'move-annotations' ? overlay : null}});
         vm.runInContext(`var board = {orientation: () => 'black'};
-            var config = {simon_says_mode: true, threat_analysis: false};
+            var config = {simon_says_mode: true};
             var last_eval = {fen: 'x', lines: []};
             var set_eval_bar_fill = () => {}, render_wdl = () => {},
                 clear_annotations = () => { CALLS.push('clear'); OVERLAY.kids = []; },
                 draw_last_move_class = () => { CALLS.push('badge'); OVERLAY.kids.push('badge'); },
-                draw_moves = () => { CALLS.push('moves'); OVERLAY.kids.push('arrow'); draw_last_move_class(); },
-                draw_threat = () => {}, draw_human_reply = () => {}, draw_safety_net = () => {}, draw_book_moves = () => {};\n`
+                draw_moves = () => { CALLS.push('moves'); if (config.simon_says_mode) return; OVERLAY.kids.push('arrow'); draw_last_move_class(); },
+                draw_book_moves = () => {};\n`
             + declSrc(psrc, 'redraw_after_flip'), c);
         overlay.kids = ['badge'];
         c.redraw_after_flip();
         ok('VIS-PANELBOARD-1: ...Simon Says repaints a badge that was showing, in the new orientation',
-           calls.join(',') === 'clear,badge' && overlay.kids.join() === 'badge', {calls, kids: overlay.kids});
+           calls.join(',') === 'clear,moves,badge' && overlay.kids.join() === 'badge', {calls, kids: overlay.kids});
         calls.length = 0; overlay.kids = [];
         c.redraw_after_flip();
         ok('VIS-PANELBOARD-1: ...and adds none when no badge was showing',
-           calls.join(',') === 'clear' && overlay.kids.length === 0, {calls, kids: overlay.kids});
+           calls.join(',') === 'clear,moves' && overlay.kids.length === 0, {calls, kids: overlay.kids});
         calls.length = 0; overlay.kids = ['arrow', 'badge'];
         vm.runInContext('config.simon_says_mode = false;', c);
         c.redraw_after_flip();
@@ -10455,7 +10444,7 @@ const G1 = (() => {
         }
         ok('POPUP2-VIS-14: every locale has both sentences, filled in and different', bad.length === 0, bad);
         ok('POPUP2-VIS-14: no readout slots a colour word into a to-play template any more',
-            !/panel\.msg\.to_play_best/.test(pj) && (pj.match(/to_play_best\(side, /g) || []).length === 2, (pj.match(/to_play_best\(side, /g) || []).length);
+            !/panel\.msg\.to_play_best/.test(pj));
     } catch (e) { fails++; console.log('FAIL POPUP2-VIS-14 threw: ' + (e && e.stack || e)); }
 }
 // ---- audit 3.1.343 POPUP1-VIS-8: a database-answered puzzle position puts no "0.0" on the site bar ----
@@ -12450,7 +12439,7 @@ const G1 = (() => {
         function puzzle_pick() { return null; } function bgTrace() {} function clear_annotations() {} function snap_region() { return null; }
         function tablebase_pick() { return null; } function tb_show_tb() { return false; } function tb_show_engine() { return true; }
         function line_color(i) { return 'c' + i; } function arrow_label(l) { return String(l.score); } function user_color(k, d) { return d; }
-        function human_error_shown() { return null; } function draw_refutation() {} function draw_last_move_class() {} function push_hint_arrows() {}
+        function human_error_shown() { return null; } function draw_refutation() {} function draw_last_move_class() {} function draw_safety_net() {} function push_hint_arrows() {}
         function draw_move(move, color, overlay, width, rank, label, side, slot) { drawn.push({move, color, rank, label, slot}); }
         ${['contrast_hex', 'arrow_badge_ink', 'arrow_badge_svg'].map(n => declSrc(s, n)).join('\n')}
         ${['line_stroke', 'forced_chain_steps', 'draw_pv_walk', 'draw_forced_chain', 'draw_tablebase_pick'].map(n => declSrc(s, n)).join('\n')}
@@ -12665,7 +12654,7 @@ const G1 = (() => {
         function puzzle_pick() { return null; } function bgTrace() {} function clear_annotations() {} function snap_region() { return null; }
         function tablebase_pick() { return null; } function tb_show_tb() { return false; } function tb_show_engine() { return true; }
         function line_color(i) { return 'c' + i; } function arrow_label(l) { return String(l.score); } function user_color(k, d) { return d; }
-        function human_error_shown() { return null; } function draw_refutation() {} function draw_last_move_class() {} function push_hint_arrows() {}
+        function human_error_shown() { return null; } function draw_refutation() {} function draw_last_move_class() {} function draw_safety_net() {} function push_hint_arrows() {}
         function draw_move(move, color, overlay, width, rank, label, side, slot) { drawn.push({move, rank, label, slot}); }
         ${['line_stroke', 'forced_chain_steps', 'draw_pv_walk', 'draw_forced_chain', 'draw_tablebase_pick'].map(n => declSrc(s, n)).join('\n')}
         ${declSrc(s, 'draw_moves')}`, d);
@@ -13595,7 +13584,7 @@ const G1 = (() => {
         const panel = (lines, simon = false) => {
             const layer = {'move-annotations': [], 'response-annotations': []};
             const c = make(['=engine_hint_arrows', '=last_draw_trace', '=forced_chain_key', '=pv_walk_key', 'line_stroke', 'forced_chain_steps', 'draw_pv_walk',
-                'draw_forced_chain', 'draw_tablebase_pick', 'draw_moves', 'draw_threat', 'draw_human_reply', 'redraw_after_flip', '=PIECE_WORD', 'piece_of_move', 'on_engine_best_move', 'paint_lines', 'pv_moves'], `
+                'draw_forced_chain', 'draw_tablebase_pick', 'draw_moves', 'draw_threat', 'draw_human_reply', 'redraw_after_flip', '=PIECE_WORD', 'piece_of_move', 'our_turn_now', 'show_best_move', 'on_engine_best_move', 'paint_lines', 'pv_moves'], `
                 var config = {multiple_lines: ${lines}, threat_analysis: true, threat_human: true, simon_says_mode: ${simon}, variant: 'chess'}, turn = 'w', last_pos = {}, instant_reply_fen = null, net_retry_fen = null;
                 var last_eval = {fen: '8/8/8/8/8/8/8/8 w', activeLines: ${lines}, lines: [{move: 'e2e4', score: 30, pv: 'e2e4 e7e5'}, {move: 'd2d4', score: 25, pv: 'd2d4 d7d5'}].slice(0, ${lines})};
                 var PANEL_ROOT = {getElementById: (id) => layer[id] || null}, board = {position: () => ({e2: 'wP'})}, our_side = () => 'white';
@@ -13620,7 +13609,10 @@ const G1 = (() => {
             const real = globalThis[f]; globalThis[f] = (...a) => { calls.push(f); return real(...a); }; } config.safety_net = true; paint_lines()`);
         ok('PAINT: a frame of several lines draws everything once, with the evaluation first',
             calls.join() === 'refresh_human_error,on_engine_evaluation,on_engine_best_move,draw_moves,draw_safety_net', calls);
-        const p = panel(2, true); run(p.c, `last_eval.threat = 'e7e5'; draw_moves()`);
+        const alone = (simon) => { const p = panel(2, simon), net = []; p.c.net = net; run(p.c, `draw_safety_net = () => net.push('net'); last_eval.threat = 'e7e5'; draw_moves()`); return p.now() + '|' + net; };
+        ok('PAINT: a late answer that redraws the arrows brings the safety net back too', alone(false) === 'd2d4,e2e4|e7e5|net', alone(false));
+        ok('PAINT: ...and in Hand & Brain it draws the threat and the net, never the engine\'s move', alone(true) === '|e7e5|net', alone(true));
+        const p = panel(2, true); run(p.c, `last_eval.threat = 'e7e5'; turn = 'b'; draw_moves()`);
         ok('BUG-16 (3.1.347): ...and its reveal of the move just made has the engine lines alone, as before', p.now() === 'd2d4,e2e4|', p.now());
     } catch (e) { ok('BUG-16 (3.1.347): harness ran', false, String(e.stack || e)); }
 }
@@ -13663,7 +13655,7 @@ const G1 = (() => {
             function tablebase_pick() { return 'e2e4'; } function tb_show_tb() { return ${show}; } function tb_show_engine() { return true; }
             function arrow_pov_sign() { return 1; }
             function line_color(i) { return 'c' + i; } function arrow_label(l) { return String(l.score); } function user_color(k, d) { return d; }
-            function human_error_shown() { return null; } function draw_refutation() {} function draw_last_move_class() {} function push_hint_arrows() {}
+            function human_error_shown() { return null; } function draw_refutation() {} function draw_last_move_class() {} function draw_safety_net() {} function push_hint_arrows() {}
             function draw_move(move, color, overlay, width, rank, label) { drawn.push({move, color, label}); }
             ${['line_stroke', 'forced_chain_steps', 'draw_pv_walk', 'draw_forced_chain', 'draw_tablebase_pick', 'draw_moves'].map(n => declSrc(s, n)).join('\n')}
             draw_moves();`, c);
@@ -14226,16 +14218,15 @@ const G1 = (() => {
             const el = {evaluation: {innerHTML: 'old'}, 'move-annotations': {querySelector: () => null}}, log = [];
             let cb = null;
             const c = make(['=TABLEBASE_MAX_MEN', '=tablebase_wanted', '=tablebase_data', '=last_eval_string', 'piece_count', 'request_tablebase', 'update_evaluation',
-                'redraw_after_flip', 'draw_threat'], `
-                var config = {tablebase: true, computer_evaluation: true, variant: 'chess', threat_analysis: true, simon_says_mode: false}, turn = 'w';
+                'redraw_after_flip', 'our_turn_now', '=PIECE_WORD', 'piece_of_move', 'show_best_move'], `
+                var config = {tablebase: true, computer_evaluation: true, variant: 'chess', threat_analysis: true, simon_says_mode: false}, turn = 'w', our_side = () => 'white', board = {position: () => ({e1: 'wK'})}, i18n = (k, d) => d, esc_html = (x) => x;
                 var last_eval = {fen: ${JSON.stringify(FEN)}, bestmove: 'e2e4', threat: 'e5e4', lines: [{move: 'e2e4'}]}, ply_facts = [{fen: ${JSON.stringify(FEN)}, tb: null}, {fen: 'x', tb: null}, undefined];
                 var PANEL_ROOT = {getElementById: (id) => el[id] || null}, document = {hidden: false};
                 var tablebase_enabled = () => true, tablebase_max_men = () => 7, tb_show_tb = () => true, tb_show_engine = () => true;
                 var tablebase_label = () => (tablebase_data ? 'TB win' : ''), tablebase_pick = () => tablebase_data?.moves[0].uci || null;
                 var readout_text = (x) => x, move_possible_here = () => true, to_play_best = (s, m) => m, notate = (f, m) => m;
-                var update_best_move = () => log.push('readout'), update_best_move_suffix = () => log.push('suffix'), render_move_reason = () => {};
-                var clear_annotations = () => log.push('clear'), draw_moves = () => log.push('moves'), draw_move = () => log.push('threat'), arrow_side = () => '',
-                    user_color = () => '', draw_human_reply = () => {}, draw_safety_net = () => {}, draw_book_moves = () => {}, draw_last_move_class = () => {},
+                var update_best_move = (t) => log.push('readout', typeof t === 'function' ? t() : t), update_best_move_suffix = () => log.push('suffix'), render_move_reason = () => {};
+                var clear_annotations = () => log.push('clear'), draw_moves = () => log.push('moves'), draw_book_moves = () => {}, draw_last_move_class = () => {},
                     set_eval_bar_fill = () => {}, render_wdl = () => {}, redraw_user_arrows = () => {}, refresh_user_arrows = () => {}, draw_opp_prep = () => {};
                 var clear_book_annotations = () => null, request_threat_human = (f, m) => log.push('ask reply to ' + m);`,
                 {el, log, chrome: {runtime: {sendMessage: (m, f) => { cb = f; }}}});
@@ -14254,10 +14245,10 @@ const G1 = (() => {
         ok('BUG-05 (3.1.347): another move drops the threat and the human reply to the engine\'s move, and asks for the reply to its own',
             JSON.stringify(r.shown) === '["e1f2",null,null]' && r.log.includes('ask reply to e1f2'), [r.shown, r.log]);
         ok('BUG-05 (3.1.347): a pick that differs from the engine\'s move updates the row too', r.row === 'Score: 0.31 at depth 24 / TB win' && r.log.includes('readout') && r.log.includes('moves'), r);
+        r = [r, answer('config.simon_says_mode = true;', 'e1f2')].map(x => x.log.slice(0, 2).join());
+        ok('BUG-05 (3.1.347): ...with the move, and in Hand & Brain with its piece alone', r.join('|') === 'readout,e1f2|readout,King', r);
         r = answer('tb_show_engine = () => false;');
         ok('BUG-05 (3.1.347): "Tablebase only" replaces the engine\'s score', r.row === 'TB win', r);
-        r = answer('config.simon_says_mode = true;');
-        ok('BUG-05 (3.1.347): Hand & Brain gets no move arrows from it', r.row === 'Score: 0.31 at depth 24 / TB win' && !r.log.includes('moves'), r);
         r = answer('last_eval.lines = [undefined]; last_eval.bestmove = undefined;');
         ok('BUG-05 (3.1.347): before the first engine line the previous position\'s score is not repainted under this verdict', r.row === 'old' && !r.log.includes('moves'), r);
     } catch (e) { ok('BUG-05 (3.1.347): harness ran', false, String(e.stack || e)); }
