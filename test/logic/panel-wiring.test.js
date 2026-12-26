@@ -675,6 +675,8 @@ part('BOOT', async () => {
     eq('LIVE: a new Human Reply rating drops the reply on screen, asks again, and tells Second Opinion, which shares it', [human('threat_human_elo', 1800, {threat_human: true}), human('threat_human_elo', 1800, {threat_human: false}), human('threat_human', true), human('elo', 1500)],
         [[null, ['request_threat_human F e2e4', 'second_opinion_rating_changed']], [null, ['second_opinion_rating_changed']], [null, ['request_threat_human F e2e4']], ['old', []]]);
     eq('LIVE: ...and forgets the question still out: its answer would land with Human Reply switched off', [live('threat_human', false, {}, {human_ask: 'out'}), live('threat_human_elo', 1800, {}, {human_ask: 'out'})].map(r => r.st.last_eval.human_ask), [null, null]);
+    const badge = live('class_on_board', false, {}, {site_badge: 'e5blunder'});
+    eq('LIVE: the badge taken off the site\'s board is not remembered as shown, so switching it on again sends it', [badge.st.last_eval.site_badge, badge.log.filter(l => /clearMoveClass/.test(l)).length], ['', 1]);
     const second = (last_eval) => { const st = {log: [], popup: {last_eval: {secondOpinion: 'old', secondOpinionAt: 'F', ...last_eval}}}; world(['second_opinion_rating_changed'], st).second_opinion_rating_changed();
         return [st.log, st.popup.last_eval.secondOpinion, st.popup.last_eval.secondOpinionAt]; };
     eq('LIVE: ...and Second Opinion drops its answer before it asks', [second({fen: 'F', bestmove: 'e2e4'}), second({fen: 'F'})], [[['request_second_opinion F e2e4'], null, ''], [[], null, '']]);

@@ -8501,7 +8501,10 @@ function apply_live_config_key(key, value) {
         redraw_user_arrows();
     }
     if (key === 'help_mode' && !value) request_clear_hint();
-    if (key === 'class_on_board' && !value) send_to_active_tab({clearMoveClass: true});
+    if (key === 'class_on_board' && !value) {
+        last_eval.site_badge = '';   // or switching it on again sends nothing: the same badge would count as shown
+        send_to_active_tab({clearMoveClass: true});
+    }
     // one overlay message carries the bar, graph and strip: redraw it from the last reading
     if (key === 'eval_bar' || key === 'eval_history' || key === 'live_stats') redraw_eval_overlay();
     // the searched width
