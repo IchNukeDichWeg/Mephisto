@@ -131,6 +131,11 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
     ok('a click that was parked past its deadline is NOT pressed afterwards (no stale click on a board that moved on)',
        out3.startsWith('rejected') && /expired/.test(out3) && !r.sent.includes('mousePressed'), {out3, sent: r.sent});
     eq('...and the next one starts from where its cursor stopped, not from the square it never reached', r.lastPos.get(6), r.moved.at(-1));
+    r = rig('slow', 5000);
+    r.lastPos.set(6, {x: 500, y: 500});   // an earlier click
+    const outDrag = await settle(r.cdpDrag(6, 100, 100, 300, 300, 100));
+    eq('...nor a drag, which leaves the cursor where it stopped too, not at the click before it', [outDrag, r.sent.includes('mousePressed'), r.lastPos.get(6)],
+       ['rejected: drag expired before it was pressed', false, r.moved.at(-1)]);
 
     // the panel counts from its ask: a slow attach, or a page that does not answer about its panel, uses the same time up
     const late = [];

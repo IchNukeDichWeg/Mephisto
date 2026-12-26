@@ -1826,7 +1826,8 @@ async function cdpDrag(tabId, x1, y1, x2, y2, travelMs = 0, through = null) {
     await stopHover(tabId);   // as in cdpClick
     const from = lastPos.get(tabId) || {x: x1 - 40 - Math.random() * 40, y: y1 - 30 - Math.random() * 30};
     const reach = Math.max(0, travelMs) * 0.35, carry = Math.max(0, travelMs) * 0.65;   // one budget
-    await cdpMove(target, from.x, from.y, x1, y1, reach, false, expired);
+    const {at} = await cdpMove(target, from.x, from.y, x1, y1, reach, false, expired);
+    lastPos.set(tabId, at);   // as in cdpClick
     stillWanted();
     await pressThrough(tabId, through);   // through the carry too: the release lands under the panel
     stillWanted();
