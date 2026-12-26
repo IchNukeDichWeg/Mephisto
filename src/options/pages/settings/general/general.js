@@ -1591,9 +1591,8 @@ class GeneralSettings extends SettingsPage {
             }});
             // a durable record of what is on disk: getManifest() reports the OLD version until reload
             await noteDone({mephisto_installed_version: res.installed});
-            const kept = res.backedUp ? ' ' + t('set.upd_kept', 'You can roll back to v{version} from this page if it misbehaves.', {version: res.from}) : '';
             say(t('set.upd_installed', 'Installed v{version} over v{from} - {files} files.', {version: res.installed, from: res.from, files: res.files})
-                + kept + ' ' + reloading());
+                + ' ' + t('set.upd_kept', 'You can roll back to v{version} from this page if it misbehaves.', {version: res.from}) + ' ' + reloading());
             return true;
         }, t('set.upd_install_failed', 'Update failed, and nothing was changed'));
         installBtn.addEventListener('click', runInstall);

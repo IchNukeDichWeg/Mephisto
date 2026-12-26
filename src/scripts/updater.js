@@ -320,7 +320,7 @@ const MephistoUpdater = (function () {
     async function backupCurrent(dir, version, paths, onStatus, to) {
         await removeEntry(dir, BACKUP);
         await dir.getDirectoryHandle(BACKUP, {create: true});
-        return extendBackup(dir, {version, to, saved: [], added: [], at: new Date().toISOString()}, paths, to, onStatus);
+        await extendBackup(dir, {version, to, saved: [], added: [], at: new Date().toISOString()}, paths, to, onStatus);
     }
     // A cut-off update's kept backup, extended to another release's files: a path it does not list was
     // not written since, so the folder still holds the old copy (or none).
@@ -338,7 +338,6 @@ const MephistoUpdater = (function () {
         }
         await writeFile(backup, 'manifest.json', new TextEncoder().encode(
             JSON.stringify({...m, to, saved, added}, null, 2)));
-        return {saved: saved.length, added: added.length};
     }
 
     // Whether Settings offers the button. `locked`: a folder is chosen, but its grant ended with the browser, so
@@ -433,27 +432,26 @@ const MephistoUpdater = (function () {
             if (!bytes) { await removeEntry(dir, STAGING); throw fail('MPH-U15', null, `the staged update is missing ${p}`); }
             files.push({path: p, bytes});
         }
-        // Never overwrite the interrupted install's good backup with a half-updated folder, but only a
-        // backup of the version this update went over (the marker's `from`) counts as that one.
+        return apply(dir, files, version, wentOver, onStatus);
+    }
+
+    // BACK UP, THEN PUT IN PLACE: the one way files get into the folder. `over`: the version the update goes over;
+    // null in a staging marker from before it was recorded.
+    async function apply(dir, files, version, over, onStatus) {
+        const paths = files.map(f => f.path);
+        // A valid backup of that version is KEPT, whichever update made it, and extended to what it lacks: after a
+        // cut-off run the folder may be half written, and a file the backup does not list was not touched yet.
+        // With `over` unknown nothing says so, and it stays as it is.
         const prev = await readBackupManifest(dir);
-        const ours = prev && typeof prev.version === 'string' && Array.isArray(prev.saved)
-            && (!wentOver || prev.version === wentOver)
+        const keep = typeof prev?.version === 'string' && Array.isArray(prev.saved) && (!over || prev.version === over)
             && !(await backupStale(dir, await dir.getDirectoryHandle(BACKUP), prev));
-        let from;
-        if (ours) {
-            // A backup lacking some paths was an extendBackup cut off (those files are still old);
-            // one whose `to` names an older target is retargeted, or Roll Back would vanish.
-            const known = new Set([...prev.saved, ...(prev.added || [])]);
-            if (wentOver && (prev.to !== version || paths.some(p => !known.has(p)))) await extendBackup(dir, prev, paths, version);
-            from = prev.version;
-        } else {
-            const installed = await verifyFolder(dir);
-            await backupCurrent(dir, installed.version, paths, onStatus, version);
-            from = installed.version;
-        }
+        const from = keep ? prev.version : (await verifyFolder(dir)).version;
+        onStatus(t('set.upd_backing_up', 'Backing up v{version}…', {version: from}));
+        if (!keep) await backupCurrent(dir, from, paths, onStatus, version);
+        else if (over) await extendBackup(dir, prev, paths, version, onStatus);
         await putInPlace(dir, files, onStatus);
         await removeEntry(dir, STAGING);
-        return {installed: version, from, files: files.length, backedUp: paths.length, added: 0, headline: ''};
+        return {installed: version, from, files: files.length};
     }
 
     // manifest.json goes in last: a new one naming a file not yet on disk stops Chrome loading the
@@ -594,21 +592,8 @@ const MephistoUpdater = (function () {
         await writeFile(staging, STAGED_MARKER, new TextEncoder().encode(
             JSON.stringify({version: rel.latest, from: installed.version, paths: changed.map(f => f.path)})));
 
-        // 2. BACK UP. A valid backup of the version the folder still names is KEPT (whichever update
-        // made it) and extended: after a cut-off run the folder may be half written.
-        onStatus(t('set.upd_backing_up', 'Backing up v{version}…', {version: installed.version}));
-        const prev = await readBackupManifest(dir);
-        const keep = prev && prev.version === installed.version && Array.isArray(prev.saved)
-            && !(await backupStale(dir, await dir.getDirectoryHandle(BACKUP), prev));
-        const bk = keep
-            ? await extendBackup(dir, prev, changed.map(f => f.path), rel.latest)
-            : await backupCurrent(dir, installed.version, changed.map(f => f.path), onStatus, rel.latest);
-
-        // 3. PUT IN PLACE, from memory (same bytes as staging, half the I/O).
-        await putInPlace(dir, changed, onStatus);
-        await removeEntry(dir, STAGING);
-        return {installed: rel.latest, from: installed.version, files: changed.length,
-                backedUp: bk.saved, added: bk.added, headline: rel.headline || ''};
+        // 2. BACK UP and 3. PUT IN PLACE, from memory (same bytes as staging, half the I/O).
+        return {...await apply(dir, changed, rel.latest, installed.version, onStatus), headline: rel.headline || ''};
     }
 
     // ONE WRITER AT A TIME, across every page of the extension. The buttons guard one page only, and a

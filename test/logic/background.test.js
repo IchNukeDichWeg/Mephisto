@@ -220,16 +220,12 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
     ok('model downloads: every failure of fetchModel carries an N code at the front of its message (they cross to the panel as text)',
        !/new Error\(/.test(mf.replace(/const coded = [^\n]*/, '')) && (mf.match(/coded\('MPH-N0[1-4]'/g) || []).length === 7);
 })().catch(e => { fails++; console.log('FAIL error-code checks threw: ' + (e && e.stack || e)); });
-// ---- SYS-10 / SYS-11: finishing an update ----
+// ---- SYS-10: finishing an update ----
 {
     const u = fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8');
     const c = vm.createContext({});
     vm.runInContext(declSrc(u, 'manifestLast').trimStart() + '\n', c);
     ok('manifest.json is written last', vm.runInContext(`manifestLast([{path: 'lib/a'}, {path: 'manifest.json'}, {path: 'src/b'}]).map(f => f.path).join()`, c) === 'lib/a,src/b,manifest.json');
-    ok('both write loops use that order', (u.match(/for \(const f of manifestLast\(files\)\)/g) || []).length === 1
-       && /async function putInPlace\(dir, files, onStatus\) \{\s*let n = 0;\s*for \(const f of manifestLast\(files\)\)/.test(u)
-       && (u.match(/await putInPlace\(dir, files, onStatus\);/g) || []).length === 2);
-    ok('finishing a staged update answers in install()\'s shape', /return \{installed: version, from, files: files\.length, backedUp:/.test(u));
 }
 // ---- SYS-3: toolbar popup reaches its tab ----
 {
@@ -2559,7 +2555,7 @@ print(json.dumps([g['do_tbprobe']({'fen': f, 'path': '/'}) for f in sys.argv[2:]
         const r = base({m: {version: V0, to: V1, saved: ['src/a.js', GLUE], added: ['src/b.js']}, files: {'src/a.js': 'A0', [GLUE]: 'g1\n'}});
         const U = load(r, V1);
         const res = await run(U.finishStaged());
-        ok('UPDATER-1 (3.1.337): finishing v2 over v1 reports "over v1", not "over vundefined"', res && res.from === V1 && res.backedUp > 0 && res.installed === V2, res);
+        ok('UPDATER-1 (3.1.337): finishing v2 over v1 reports "over v1", not "over vundefined"', res && res.from === V1 && res.files === paths.length && res.installed === V2, res);
         const bm = JSON.parse(get(r, '.mephisto-backup/manifest.json') || 'null');
         ok('UPDATER-1 (3.1.337): ...the older v0 backup is replaced by a backup of v1, the version written over',
            bm && bm.version === V1 && bm.to === V2 && get(r, `.mephisto-backup/${V1}/src/a.js`) === 'A1' && get(r, `.mephisto-backup/${V1}/src/b.js`) === 'B1', bm);
