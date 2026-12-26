@@ -202,7 +202,7 @@ const runScript = (file, ...args) => new Promise(res => require('child_process')
         ['...in a script the options pages share', 'src/options/util/engines.js', 'function makeEngine(id, opts, clientId) {', 'planted(id);', 'planted (options.html)'],
         ['...in the panel', 'src/popup/popup.js', 'function health_state() {', 'planted();', 'planted (content script)'],
         ['...in a part of the panel', 'src/popup/playstyle.js', 'self.MephistoParts.playstyle = function (popup) {', 'const f = () => planted;', 'planted (content script)'],
-        ['...in the content script', 'src/scripts/content-script.js', 'function scrapeStorming() {', 'planted();', 'planted (content script)'],
+        ['...in the content script', 'src/scripts/content-script.js', 'function pushPosition() {', 'planted();', 'planted (content script)'],
         ['...in the offscreen page', 'src/offscreen/offscreen.js', null, 'const f = () => planted();', 'planted (offscreen.html)'],
         ['...in a module the offscreen page imports late', 'src/offscreen/maia3.js', null, 'export const f = () => planted();', 'planted (offscreen.html)'],
         ['a page API in the service worker', 'src/scripts/background-script.js', 'function mark(what, at = Date.now()) {', 'document.title = what;', 'document (service worker)'],

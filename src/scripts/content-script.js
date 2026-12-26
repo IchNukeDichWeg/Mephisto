@@ -4364,29 +4364,6 @@ const NO_SCRAPE_MAX_RETRIES = 10; // 10 x 40ms = 400ms, then let the fallback po
 const NO_SCRAPE_STALL_PAD_MS = 10;
 let noScrapeRetries = 0;
 
-// Scrape watchdog: a page that mutates continuously turns scrapes into a loop that pins the main
-// thread. Over sixty a second is never a game: stop for a cooldown (the 1 Hz fallback poll keeps the
-// panel alive) and report it, so at most one report per cooldown.
-const SCRAPE_BURST_MAX = 60;      // per second; real play peaks in the low single digits
-const SCRAPE_COOLDOWN_MS = 2000;
-let scrapeTimes = [];
-let scrapeThrottledUntil = 0;
-
-function scrapeStorming() {
-    const now = Date.now();
-    if (now < scrapeThrottledUntil) return true;
-    scrapeTimes = scrapeTimes.filter(t => now - t < 1000);
-    scrapeTimes.push(now);
-    if (scrapeTimes.length <= SCRAPE_BURST_MAX) return false;
-    scrapeThrottledUntil = now + SCRAPE_COOLDOWN_MS;
-    scrapeTimes = [];   // a clock set back would keep these "future" times and trip after every cooldown
-    // the route shape, never the raw path (it is the game id, and the trace ring goes into reports)
-    bgLogAlways('THROTTLED: scrape storm', {rate: `>${SCRAPE_BURST_MAX}/s`,
-        cooldownMs: SCRAPE_COOLDOWN_MS, site,
-        path: typeof diagnostics_path_shape === 'function' ? diagnostics_path_shape(location.pathname) : '<path>'});
-    return true;
-}
-
 // A move was not played, and why: to the trace and to the panel ("it just does nothing" was the
 // least actionable report). The reason goes as {key, text, vars}: the content script has no locale,
 // so the panel translates it (English `text` is the fallback). A `piece` var is a letter (q/r/b/n).
@@ -4414,7 +4391,6 @@ function dropMove(reason, ...trace) {
 let scrapeCount = 0, scrapeMs = 0;
 function pushPosition() {
     if (!config) return;           // no config yet -> can't scrape
-    if (scrapeStorming()) return;  // see the watchdog above
     const t0 = performance.now();
     const res = tryScrapePosition();
     scrapeCount++;

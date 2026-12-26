@@ -960,22 +960,6 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     let rx = null; try { rx = vm.runInContext('RESULT_IN_TEXT', c); } catch (e) { /* old code: no such check */ }
     ok('the fixture\'s game in progress reads as live', !!rx && !rx.test(live));
 }
-// ---- audit 3.1.329 PAGE-3: the scrape-storm trace line carries the route shape, never the game id ----
-{
-    const cs = contentSource();
-    const ps = panelSource();
-    const fnText = declSrc(cs, 'scrapeStorming') + '\n';
-    const pspan = ['DIAG_ROUTE_WORDS', 'diagnostics_path_shape'].map(n => declSrc(ps, n)).join('\n') + '\n';
-    const logged = [];
-    const c = vm.createContext({Date, location: {pathname: '/game/live/123456789'}, site: 'chesscom',
-        bgLogAlways: (...a) => logged.push(a), scrapeThrottledUntil: 0, scrapeTimes: [],
-        SCRAPE_BURST_MAX: 2, SCRAPE_COOLDOWN_MS: 1000});
-    vm.runInContext(pspan.replace(/^const /, 'var ') + fnText, c);
-    for (let k = 0; k < 4; k++) vm.runInContext('scrapeStorming()', c);
-    const line = JSON.stringify(logged);
-    ok('PAGE-3: a scrape storm on a game page logs the route shape, not the game id',
-       logged.length === 1 && logged[0][1].path === '/game/live/<id>' && !/123456789/.test(line), logged);
-}
 // ---- audit 3.1.329 PAGE-5: paste, input and composition events from a panel input stop at the panel root ----
 {
     const cs = contentSource();
@@ -1758,7 +1742,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     const vars = {config: {streamer_alert: true}, moving: false, lastPushKey: null, lastDisplayKey: null, resumePush: false,
         noScrapeRetries: 0, scrapeCount: 0, scrapeMs: 0, site: 'chesscom', streamerAsked: null, streamerFailed: null,
         STREAMER_RETRY_MS: 2 * 60 * 1000, Date: {now: () => now}, performance: {now: () => 0},
-        scrapeStorming: () => false, tryScrapePosition: () => fen, getOrientation: () => 'white', playerColor: () => 'white',
+        tryScrapePosition: () => fen, getOrientation: () => 'white', playerColor: () => 'white',
         scrapeClocks: () => null, sendToPanel: () => {}, bgLog: () => {}, opponentUsername: () => topName, opponentRating: () => null,
         chrome: {runtime: {lastError: null, sendMessage: (m, cb) => { asks.push(m.streamerLookup.username); cb(answer); }}}};
     const scope = new Proxy(vars, {has: (t, k) => (k in t) || !(k in globalThis),
@@ -2529,7 +2513,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     const c = {site: 'chesscom', boardFlippedFromSide: () => flipped, playerColor: () => 'white', getOrientation: () => orient,
                document: {head, documentElement: head, createElement: () => ({textContent: '', isConnected: false, remove() {}}), querySelectorAll: () => [1]},
                bgLog: () => {}, console: {warn: () => {}, log: () => {}}, performance: {now: () => 0},
-               config: {hide_opponent: true, engine: 'sf'}, scrapeStorming: () => false, tryScrapePosition: () => 'fen' + orient,
+               config: {hide_opponent: true, engine: 'sf'}, tryScrapePosition: () => 'fen' + orient,
                scrapeCount: 0, scrapeMs: 0, noScrapeRetries: 0, lastPushKey: null, moving: false, resumePush: false,
                sendToPanel: () => { sent++; }, scrapeClocks: () => null, opponentUsername: () => null, opponentRating: () => null,
                maybeCheckStreamer: () => {}};
@@ -2747,7 +2731,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     vm.runInContext(`var config = {}, pushDebounce = null, lastPushKey = 'white|FEN', lastDisplayKey = null, lastScrapeFail = '', moving = false;
         const MEPHISTO_BUILD = 'x', NO_SCRAPE_RETRY_MS = 40, NO_SCRAPE_MAX_RETRIES = 10, NO_SCRAPE_STALL_PAD_MS = 10, ANIM_STALL_MS = 700;
         let noScrapeRetries = 0, scrapeCount = 0, scrapeMs = 0, animStallSince = 0;
-        function scrapeStorming() { return false; } function getBoard() { return {}; } function bgLog() {} function getOrientation() { return 'white'; }
+        function getBoard() { return {}; } function bgLog() {} function getOrientation() { return 'white'; }
         function tryScrapePosition() { return scrapes.length ? scrapes.shift() : 'FEN'; }
         function maybeAdvancePuzzle() { seen.push(buttonUp); }
         ${declSrc(s, 'schedulePush') + '\n'}
@@ -5730,7 +5714,7 @@ function panelDragRig(opts = {}) {
         ${declSrc(s, 'NO_SCRAPE_MAX_RETRIES')}
         ${declSrc(s, 'NO_SCRAPE_STALL_PAD_MS')}
         ${declSrc(s, 'noScrapeRetries')}
-        function scrapeStorming() { return false; } function getBoard() { return {}; } function bgLog() {} function getOrientation() { return 'white'; }
+        function getBoard() { return {}; } function bgLog() {} function getOrientation() { return 'white'; }
         function maybeAdvancePuzzle() {}
         // 'stuck': a piece never leaves .anim, so only the stall rule lets a read through (as scrapePosition)
         function tryScrapePosition() {
