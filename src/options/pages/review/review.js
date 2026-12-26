@@ -3161,24 +3161,6 @@ const CCR_CLASS = {
     // their protobuf enum's TRICKY (web bundle, 15.12.2026); their site shows it only behind a flag
     20: 'tricky',
 };
-function renderCcrReview(r, pgnText) {
-    const lines = [];
-    if (r.opening?.name) lines.push(`${r.opening.name}${r.opening.eco ? ` (${r.opening.eco})` : ''}`);
-    if (r.accuracy) lines.push(`Accuracy   White ${(+r.accuracy.white).toFixed(1)}   Black ${(+r.accuracy.black).toFixed(1)}`);
-    if (r.ratings && r.ratings.white != null && r.ratings.black != null)
-        lines.push(`Rating     White ${r.ratings.white}   Black ${r.ratings.black}`);
-    if (r.summaryLine) lines.push(r.summaryLine);
-    lines.push('');
-    let sans = [];
-    try { sans = (Core.parsePgn(pgnText)[0]?.moves || []).map(m => typeof m === 'string' ? m : m.san); } catch (e) { /* */ }
-    r.moves.forEach((m, i) => {
-        const label = `${Math.floor(i / 2) + 1}.${i % 2 ? '..' : ''} ${sans[i] || (m.from + m.to) || '?'}`.padEnd(9);
-        const cls = (CCR_CLASS[m.classification] || `#${m.classification}`).padEnd(9);
-        lines.push(`${label} ${cls} ${m.commentary || ''}`.trimEnd());
-    });
-    return lines.join('\n');
-}
-
 // Mate re-encoded as toWhiteCp does, so scoreText prints it. `mover`: mate 0 on the mating move
 // carries no sign on the wire, so a Black mate arrived as White winning.
 function ccrLines(rm, mover) {
@@ -3694,7 +3676,6 @@ async function askChesscomReview() {
     ccrJson = JSON.stringify(res, null, 2);
     const review = res.decoded && res.decoded.review;
     if (review?.moves?.length) {
-        // the readable text pane only if the PGN cannot be replayed
         const built = buildCcrReport(review, pgn);
         if (built) {
             // one game's report: an earlier batch's table must not stay under it
@@ -3705,7 +3686,7 @@ async function askChesscomReview() {
             $('rv-report')?.scrollIntoView({behavior: 'smooth', block: 'start'});
             ccrPane(null, true, true);
         } else {
-            ccrPane(renderCcrReview(review, pgn), true, true);
+            ccrPane(ccrJson, false, true);   // no board for it: the raw answer
         }
         const rt = review.ratings && review.ratings.white != null
             ? tr('rv.ccr_rating', ', ~{w}/{b} rating', {w: review.ratings.white, b: review.ratings.black}) : '';

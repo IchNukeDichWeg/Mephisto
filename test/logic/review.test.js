@@ -517,7 +517,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
         + 'for (const f of ["renderHeader", "renderCards", "renderGraph", "renderTurning", "renderTimeCards", "renderMoves",'
         + ' "renderIndicators", "renderHumanReport", "renderStrength", "ensureBoard", "showPly"]) this[f] = () => calls.push(f);\n'
         + ['FIT_ORDER', 'fitHumanize'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['renderReport'].map(n => declSrc(rj, n)).join('\n') + '\n'
-        + ['CCR_CLASS', 'renderCcrReview', 'ccrLines', 'tryMove', 'buildCcrReport'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['renderCcrReport'].map(n => declSrc(rj, n)).join('\n') + '\n'
+        + ['CCR_CLASS', 'ccrLines', 'tryMove', 'buildCcrReport'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['renderCcrReport'].map(n => declSrc(rj, n)).join('\n') + '\n'
         + ['countClasses'].map(n => declSrc(rj, n)).join('\n') + '\n', c);
     const pgn = '[White "A"]\n[Black "B"]\n\n1. e4 e5 2. Nf3 Nc6 *';
     const review = {moves: [{classification: 1, cp: 30}, {classification: 1, cp: 25}, {classification: 1, cp: 30}, {classification: 1, cp: 20}]};
@@ -2643,7 +2643,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
     vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
     vm.runInContext('const Core = self.MephistoReviewCore;\n'
-        + ['CCR_CLASS', 'renderCcrReview'].map(n => declSrc(rj, n)).join('\n') + '\n' + '\n' + ['ccrLines', 'tryMove', 'buildCcrReport', 'EE_DEPTH', 'EE_MULTIPV', 'EE_THREADS', 'EE_ENGINE', 'eeEngineLabel', 'eeElo', 'applyEeVerdict', 'applyEeProse', 'renderCcrReport'].map(n => declSrc(rj, n)).join('\n') + '\n'
+        + ['CCR_CLASS'].map(n => declSrc(rj, n)).join('\n') + '\n' + '\n' + ['ccrLines', 'tryMove', 'buildCcrReport', 'EE_DEPTH', 'EE_MULTIPV', 'EE_THREADS', 'EE_ENGINE', 'eeEngineLabel', 'eeElo', 'applyEeVerdict', 'applyEeProse', 'renderCcrReport'].map(n => declSrc(rj, n)).join('\n') + '\n'
         + ['countClasses'].map(n => declSrc(rj, n)).join('\n') + '\n', c);
     const lastCp = (pgn, moves) => {
         c.pgn = pgn; c.review = {moves};
@@ -3678,7 +3678,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
         + ['RV_FAIRY_ONLY', 'RV_PGN_VARIANTS', 'RV_PGN4_VARIANTS', 'CCR_CLASS', 'CCR_TIER', 'CCR_TIER_SENT', 'esc'].map(constSrc).join('\n')
         + ['looks960', 'threeCheckCounts', 'fillThinkTime', 'incrementFromTimeControl', 'markGameRules', 'variantLabel', 'buildPositions', 'tryMove', 'detectVariantFrom',
            'evalLabel', 'scoreText', 'maiaBuckets', 'cpuLevelOf', 'localPgnDate', 'ccrLines', 'eeElo', 'countClasses', 'strengthEstimateOver', 'strengthForSide',
-           'renderCcrReview', 'strengthUsable', 'strengthKind', 'strengthModel', 'humanJudgedBy', 'buildCcrReport', 'buildCcrGame', 'applyEeVerdict', 'applyEeProse'].map(fnSrc).join('\n'), r);
+           'strengthUsable', 'strengthKind', 'strengthModel', 'humanJudgedBy', 'buildCcrReport', 'buildCcrGame', 'applyEeVerdict', 'applyEeProse'].map(fnSrc).join('\n'), r);
     const E = (s) => vm.runInContext(s, r);
     const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
     const S960 = 'bbqnnrkr/pppppppp/8/8/8/8/PPPPPPPP/BBQNNRKR w KQkq - 0 1';
@@ -3780,10 +3780,6 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
         st.o, [1500, 1500, 2000, 4, 1500, [[1000, -9.21, 0, 0, 4], [1500, -4.605, 4, 4, 4], [2000, -4.816, 0, 1, 1]], [1500, 2000, 1000], [1500, 1000, 2000]]);
     eq('G4: strengthForSide names the rival band and the moves that separated them, and needs three moves a side',
         [st.s, st.none, st.empty], [[1500, 2000, [[2, 0.5108], [6, 0.5108]], {opening: null, middlegame: null, endgame: null}], null, null]);
-    eq('G4: renderCcrReview lays out the opening, accuracy, summary and one line per move',
-        E(`renderCcrReview({opening: {name: 'Italian', eco: 'C50'}, accuracy: {white: '91.25', black: 80}, ratings: {white: 1500, black: null}, summaryLine: 'Sum',
-            moves: [{classification: 4, commentary: 'good'}, {classification: 12, from: 'e7', to: 'e5'}, {classification: 9}]}, '1. e4 e5 2. Qh5')`),
-        'Italian (C50)\nAccuracy   White 91.3   Black 80.0\nSum\n\n1. e4     best      good\n1... e5   #12\n2. Qh5    blunder');
     eq('G4: buildCcrReport maps their classes, keeps no cp loss and puts each score on the position after the move',
         E(`(() => { const rep = buildCcrReport({moves: [{classification: 1}, {classification: 9, commentary: 'ugh', cp: 300}, {classification: 99, mateIn: 1}], accuracy: {white: '88.5', black: 70}, opening: {name: 'KP'}}, '1. e4 e5 2. Qh5');
             return [rep.moves.map(m => [m.uci, m.klass, m.commentary, m.cpLoss]), rep.positions.map(p => p.lines), rep.counts.w.book, rep.counts.b.blunder, rep.counts.w.good, rep.accuracy, rep.indicators.b, rep.book, rep.game.result, rep.ccr]; })()`),

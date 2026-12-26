@@ -4600,7 +4600,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
          'rv_ccr_save', 'rv_ccr_ticket', 'rv_pgn', 'rv-report', 'rv_export', 'rv_fit'], (away) => ({
             games: [{}], gameText: () => '1. e4 e5 *', ccrConsent: async () => true, buildCcrGame: () => ({}),
             chrome: {runtime: {sendMessage: async () => { away(); return {decoded: {review: {moves: [{}]}}}; }}},
-            buildCcrReport: () => ({ccr: true, ccrStrength: null, moves: []}), renderCcrReview: () => '',
+            buildCcrReport: () => ({ccr: true, ccrStrength: null, moves: []}),
             ccrJson: '', ccrLastError: '', ccrLastDetail: '', MephistoI18n: {errText: (k) => k, t: (k, d, v) => String(d).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? v[x] : m))}, CCR_TIER_SENT: 'Standard',
             renderHeader() {}, renderCards() {}, renderGraph() {}, renderMoves() {}, ensureBoard() {}, showPly() {}}));
     ok('L24: a chess.com review answered on another options page does not throw', !ccr.thrown, ccr.thrown);
