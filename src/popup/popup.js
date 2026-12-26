@@ -8758,7 +8758,8 @@ function mark_config_resync() { last_eval.fen = ''; resync_after_config_change =
 // Settings that change only what the panel shows (and every arrow_* one). With the search over there may be
 // no next engine frame to show them: an arrow opacity, or a Safety Net switched off, stayed as drawn.
 const DISPLAY_KEYS = ['forced_lines', 'pv_walk', 'pv_walk_limit', 'threat_analysis', 'safety_net_mode', 'safety_net_drop',
-    'live_classify', 'class_on_board', 'live_classify_which', 'move_reason', 'move_notation', 'session_stats', 'opp_prep'];
+    'live_classify', 'class_on_board', 'live_classify_which', 'move_reason', 'move_notation', 'session_stats', 'opp_prep',
+    'threat_human', 'threat_human_elo'];
 const DISPLAY_REPAINT_MS = 50;   // one repaint per batch: a colour dragged in Settings sends an event per step
 let display_repaint_timer = null;
 function schedule_display_repaint() {
@@ -8889,10 +8890,13 @@ function apply_live_config_key(key, value) {
     if (key === 'language') load_language(value).then(apply_language);
     // 4PC: the mode travels beside the FEN4, so the re-scraped board was skipped as unchanged
     if (key === 'fourpc_mode' || key === 'help_mode' || key === 'autoplay' || key === 'manual_mode') fourpc_forget_last();
-    // these change the go mode, budget or width: restart under the new setting
+    // these change the go mode, budget or width, or (Hand & Brain) hide the answer already written: restart
+    // under the new setting
     if (['help_mode', 'autoplay', 'clock_mode', 'mirror_mode', 'manual_mode', 'human_error', 'safety_net',
-         'analysis_limit', 'analysis_limit_mode'].includes(key)) {
+         'analysis_limit', 'analysis_limit_mode', 'simon_says_mode'].includes(key)) {
         abandon_search();
+        // or on_new_pos reveals this position's lines on their turn, as if they were your last move
+        if (key === 'simon_says_mode') last_eval.lines = [];
         mark_config_resync();
     }
 }

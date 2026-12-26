@@ -13746,7 +13746,7 @@ const G1 = (() => {
         const timers = [], log = [], row = {text: 'Score: 0.31', replaceChildren() { this.text = ''; }};
         const c = vm.createContext({console: {log() {}, warn() {}}, log, row, setTimeout: (f) => timers.push(f), clearTimeout() {}});
         const spies = ['redraw_after_flip', 'render_alt_lines', 'update_best_move_suffix', 'render_move_reason', 'draw_moves', 'update_evaluation', 'abandon_search', 'request_fen', 'on_new_pos', 'search_same_position',
-            'search_again_at_new_width', 'request_automove', 'autoplay_best_move', 'push_config', 'ensure_classifier', 'redraw_user_arrows', 'send_to_active_tab', 'render_explorer', 'render_panel_line', 'sync_quick_settings', 'keep_alive', 'keep_alive_wanted'];
+            'search_again_at_new_width', 'request_automove', 'autoplay_best_move', 'push_config', 'ensure_classifier', 'redraw_user_arrows', 'send_to_active_tab', 'render_explorer', 'render_panel_line', 'sync_quick_settings', 'keep_alive', 'keep_alive_wanted', 'forget_human_replies', 'request_threat_human', 'second_opinion_rating_changed'];
         vm.runInContext(`var config = {computer_evaluation: true, autoplay: true}, PANEL_BOOTED = true, config_watch_on = false, listener = null, resync_after_config_change = false, setup_fen = null;
             var last_eval = {fen: 'F', bestmove: 'e2e4', lines: [{move: 'e2e4'}]}, last_eval_string = 'S', fourpc = false, fourpc_board_shown = () => fourpc, arrow_eval_side_of = (x) => x, ours = true, our_turn_now = () => ours;
             var chrome = {storage: {onChanged: {addListener: (f) => { listener = f; }}}}, PANEL_ROOT = {getElementById: (id) => (id === 'evaluation' ? row : null)};
@@ -13762,11 +13762,11 @@ const G1 = (() => {
         return {log, row: row.text, before, paints: log.filter(l => l === 'redraw_after_flip').length, live: vm.runInContext('LIVE_CONFIG_KEYS', c)};
     };
     try {
-        const SHOWN = ['forced_lines', 'pv_walk', 'pv_walk_limit', 'threat_analysis', 'safety_net_mode', 'safety_net_drop', 'live_classify', 'class_on_board', 'live_classify_which', 'move_reason', 'move_notation', 'session_stats', 'opp_prep'];
+        const SHOWN = ['forced_lines', 'pv_walk', 'pv_walk_limit', 'threat_analysis', 'safety_net_mode', 'safety_net_drop', 'live_classify', 'class_on_board', 'live_classify_which', 'move_reason', 'move_notation', 'session_stats', 'opp_prep', 'threat_human', 'threat_human_elo'];
         const keys = [...SHOWN, ...run([]).live.filter(k => k.startsWith('arrow_'))];
         const bad = keys.filter(k => { const r = run([{[k]: 2}]); return r.paints !== 1 || !r.log.includes('render_alt_lines') || !r.log.includes('update_best_move_suffix') || !r.log.includes('render_move_reason e2e4'); });
         ok('BUG-09 (3.1.347): every display setting repaints the arrows, the lines, the readout and the reason once', keys.length > 30 && bad.length === 0, [keys.length, bad]);
-        const searched = keys.filter(k => run([{[k]: 2}]).log.some(l => /^(abandon|request|on_new_pos|search|autoplay)/.test(l)));
+        const searched = keys.filter(k => run([{[k]: 2}]).log.some(l => /^(abandon|request_fen|request_automove|on_new_pos|search|autoplay)/.test(l)));
         ok('BUG-09 (3.1.347): ...and none of them searches, asks for the position or plays a move', searched.length === 0, searched);
         ok('...but Playing with a Net needs more lines, so switching it asks the engine again', run([{safety_net: true}]).log.some(l => /^abandon/.test(l)), run([{safety_net: true}]).log);
         const drag = run([1, 2, 3, 4].map(n => ({arrow_color_line1: '#00000' + n})).concat({arrow_opacity: 40, arrow_rank: true}));
@@ -13779,6 +13779,8 @@ const G1 = (() => {
         ok('BUG-09 (3.1.347): Hand & Brain keeps the arrows of the move just made on their turn', brain.map(r => r.paints).join() === '1,0' && brain[1].log.includes('update_best_move_suffix'), brain.map(r => r.log));
         const other = run([{premove_plies: 3}]);
         ok('BUG-09 (3.1.347): a setting that is not about the display repaints nothing', other.paints === 0 && other.log.includes('push_config'), other.log);
+        const hand = run([{simon_says_mode: true}], 'log.push("lines " + last_eval.lines.length)').log;
+        ok('Hand & Brain switched on in Settings drops the answer on screen and searches again', ['abandon_search', 'request_fen', 'lines 0'].every(l => hand.includes(l)), hand);
         const off = run([{computer_evaluation: false}]), on = run([{computer_evaluation: false}, {computer_evaluation: true}]);
         ok('BUG-09 (3.1.347): Computer Evaluation off empties its row, and on writes it again', off.row === '' && !off.log.includes('update_evaluation S') && on.log.includes('update_evaluation S'), [off.row, on.log]);
     } catch (e) { ok('BUG-09 (3.1.347): harness ran', false, String(e.stack || e)); }
