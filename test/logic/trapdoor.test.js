@@ -389,7 +389,7 @@ const decls = (...names) => declsOf(an, names) + '\n';
     {
         const said = [], played = []; let ask = null, stopped = 0;
         const c = world(['MATCH_VARIANTS', 'MATCH_MAX_PLIES', 'matchOutcome', 'setPlaying', 'playedOutcome', 'engineToMove', 'PLAY_DEFAULT_S', 'engineReplies', 'engineFor', 'NATIVE_960_WASM', 'legalHere'], {
-            playing: '', flipped: false, liveSearch: null, buildBoard() {}, reloadEngine() {}, status: (t) => said.push(t), matchReasonText: (o) => o.reason, engineFen: (p) => p.fen,
+            playing: '', flipped: false, liveSearch: null, buildBoard() {}, retuneEngines() {}, status: (t) => said.push(t), matchReasonText: (o) => o.reason, engineFen: (p) => p.fen,
             playUci: (u) => played.push(u), positions: [], cursor: 0, gameOverAt: () => null, liftHoldings: (f) => ({fen: f}), threeCheckCounts: (f) => ({fen: f})});
         const R = (x) => vm.runInContext(x, c), settle = () => new Promise(r => setTimeout(r, 5));
         const line = (...sans) => { const g = new T(); const out = [{fen: g.fen(), turn: 'w', children: []}]; sans.forEach(s => { g.move(s); out[out.length - 1].children.push(1); out.push({fen: g.fen(), turn: g.turn(), san: s, children: []}); }); c.positions = out; c.cursor = out.length - 1; return out[out.length - 1]; };

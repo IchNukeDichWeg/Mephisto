@@ -537,9 +537,15 @@ function wire() {
         ev.preventDefault();
         play(row.dataset.move);
     });
-    // the page's shared controls: MultiPV/threads/hash need a fresh engine, a budget only a fresh search
+    // the page's shared controls: the engine takes new lines, threads and memory between two searches
     for (const id of ['an_lines_input', 'an_threads_input', 'an_hash_input'])
-        $(id)?.addEventListener('change', () => { if (game) { chain = chain.then(stopSearch).then(disposeEngine); refresh(); } });
+        $(id)?.addEventListener('change', () => {
+            if (!game) return;
+            chain = chain.then(stopSearch).then(async () => {
+                if (engine && !await self.MephistoEngines.retune(engine, getOpts())) disposeEngine();
+            });
+            refresh();
+        });
     for (const id of ['an_time_range', 'an_depth_range', 'an_limit_kind_select'])
         $(id)?.addEventListener('change', () => { if (game) refresh(); });
 }

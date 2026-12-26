@@ -23,6 +23,7 @@ async function visit(conf = {}, {hold = () => false} = {}) {
             if (hold(this.id)) await new Promise((land, fail) => Object.assign(this, {land, fail}));
         }
         send(line) { this.sent.push(line); }
+        async configure(o) { Object.assign(this.opts, o); this.say('configure ' + JSON.stringify(o)); }
         async isready() {}
         // the human nets: one legal move of the position, at 100%. A match's engine thinks until it is stopped.
         async analyse(fen) {
@@ -156,6 +157,27 @@ const fenOf = (line) => line.replace(/^.*? search /, '');
         p.run("Object.assign(positions[cursor], {holdings: {w: '', b: 'p'}}); go(cursor)");
         eq('crazyhouse: with an empty pocket the position is searched anew', [(await p.since()).filter(l => / search /.test(l)).length, /\+0\.77/.test(p.$('an_engine_lines').innerHTML)], [1, false]);
     }
+    // ---- a number the running engine takes: its net stays loaded ----
+    {
+        const p = await visit({an_engine2: 'fairy-stockfish-14-nnue', an_threads: 1, an_wdl: false});
+        await p.settle();
+        const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+        const both = (what) => ['1:stockfish-18-nnue', '2:fairy-stockfish-14-nnue'].map(n => `${n} ${what}`);
+        const change = async (id, v) => {
+            await p.since(); await p.tick(300); await p.since();
+            const el = p.$(id);
+            if (typeof v === 'boolean') { p.w.MephistoConfig.set(id.replace(/_checkbox$/, ''), JSON.stringify(v)); el.checked = v; } else { p.w.MephistoConfig.set(id.replace(/_input$/, ''), JSON.stringify(v)); el.value = v; }
+            el.dispatchEvent({type: 'change', target: el, isTrusted: true});
+            await p.settle(); await p.tick(300);
+            return (await p.since());
+        };
+        const tuned = (o) => [...both('stop'), ...both('configure ' + o), ...both('search ' + START)];
+        eq('two threads: both engines stop, are told so and search again, nothing is loaded', await change('an_threads_input', 2), tuned('{"threads":2}'));
+        eq('more memory and win/draw/loss go the same way', [await change('an_hash_input', 256), await change('an_wdl_checkbox', true)],
+           [tuned('{"hash":256}'), tuned('{"wdl":true}')]);
+        eq('win/draw/loss off only hides it', await change('an_wdl_checkbox', false), []);
+        eq('less memory builds them again: a WASM memory never shrinks', (await change('an_hash_input', 16)).filter(l => / load/.test(l)).length, 2);
+    }
     // ---- a match owns the page: what works on the analysis position is locked until it ends ----
     {
         const p = await visit({an_human: 'maia'});
@@ -201,8 +223,13 @@ const fenOf = (line) => line.replace(/^.*? search /, '');
         eq('...back to chess drops it the same way', (await p.since()).filter(l => /large/.test(l)), [`3:${large} dispose`]);
     }
     {
-        const p = await visit({an_game: 'shogi', an_time: 5});
+        const p = await visit({an_game: 'shogi', an_time: 5, an_lines: 3});
         await p.tick(300);
+        p.w.MephistoConfig.set('an_lines', '5');
+        p.$('an_lines_input').dispatchEvent({type: 'change'});
+        await p.settle();
+        eq('Shogi takes a new number of lines without loading its net again', [p.built.length, p.built[0].opts.multipv, (await p.since()).slice(-3).map(l => l.split(' ').slice(1, 3).join(' '))],
+           [1, 5, ['stop', 'configure {"multipv":5}', 'search ' + p.built[0].at.split(' ')[0]]]);
         const e = p.built.at(-1), sent = () => e.sent.splice(0).map(l => l.replace(/fen .* moves/, '... moves').replace(/fen .*/, '...'));
         let drained;
         e.emit({depth: 9, lines: [{pv: ['c3c4'], cp: 20, depth: 9}]});
@@ -220,7 +247,7 @@ const fenOf = (line) => line.replace(/^.*? search /, '');
         await p.settle();
         p.pick('an_game_select', 'shogi');
         await p.settle();
-        eq('Shogi lists the chosen number of lines also when the chess board is set to play', p.built.slice(1).map(e => [/large/.test(e.id), e.opts.multipv]), [[false, 1], [true, 4]]);
+        eq('Shogi lists the chosen number of lines also when the chess board is set to play', p.built.map(e => [/large/.test(e.id), e.opts.multipv]), [[false, 1], [true, 4]]);
     }
     {
         const p = await visit({an_engine2: 'stockfish-11-hce'});

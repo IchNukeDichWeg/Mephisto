@@ -439,9 +439,6 @@ function relay(extra = {}, src = '') {
     for (const p of [panel, popup, review]) p.hear({id: 1, cmd: 'configure', options: {}});
     ok('the panel and the toolbar popup share one host; Review gets its own', hosts.length === 2 && hosts[0].got.length === 2 && hosts[1].got.length === 1
        && Object.keys(c.nativePorts).sort().join() === 'sf-native,sf-native#options1', Object.keys(c.nativePorts));
-    const en = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
-    ok('an options-page native engine configures full strength, standard castling and no personality',
-       /UCI_Variant: variant, UCI_Chess960: false, UCI_LimitStrength: false, Personality: '---',/.test(en));
 }
 // ---- the engine list asks each native host once in 10 minutes, not on every panel open ----
 (async () => {

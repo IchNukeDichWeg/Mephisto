@@ -2824,7 +2824,7 @@ globalThis.largeBoardTable = () => {
         refuseFairyOnly: (k) => k === 'an_engine' ? 'Only Fairy plays it.' : '', swapNote: () => '', cfg: () => '', status: (t) => said.push(t),
         loadStart: count('loadStart'), reloadEngine: count('reloadEngine'), reloadEngine2: count('reloadEngine2'),
         reloadHuman: count('reloadHuman'), applyGame: count('applyGame'), onVariantChange: count('onVariantChange'),
-        go: count('go'),
+        go: count('go'), render: count('render'), retuneEngines: count('retuneEngines'),
     });
     let err = null;
     try {
@@ -2842,7 +2842,7 @@ globalThis.largeBoardTable = () => {
     } catch (e) { err = String(e.message || e); }
     const afterPull = {...n};
     ok('ANALYSIS-RARE-1: opening the page loads the start once and the pull rebuilds nothing (it restarted both engines over and over)',
-       !err && afterPull.loadStart === 1 && !afterPull.reloadEngine && !afterPull.reloadEngine2 && !afterPull.reloadHuman
+       !err && afterPull.loadStart === 1 && !afterPull.reloadEngine && !afterPull.reloadEngine2 && !afterPull.reloadHuman && !afterPull.retuneEngines && !afterPull.render
        && !afterPull.applyGame && !afterPull.onVariantChange && !afterPull.go, err || afterPull);
     // a stored pick the variant refuses is put right before the first search, and said after the pull
     // (MephistoI18n.apply() between init() and the pull would put the idle line back over it)
@@ -2851,8 +2851,8 @@ globalThis.largeBoardTable = () => {
     if (!err) {
         for (const id of ['an_engine_select', 'an_wdl_checkbox', 'an_variant_select', 'an_game_select', 'an_engine2_select', 'an_human_select', 'an_limit_kind_select']) el(id).fire('change');
     }
-    ok('...a pick after it still reloads: engine, WDL, variant, game, second engine, human model, budget kind',
-       !err && n.reloadEngine === 2 && n.reloadEngine2 === 1 && n.onVariantChange === 1 && n.applyGame === 1 && n.reloadHuman === 1 && n.go === 1, n);
+    ok('...a pick after it still acts: engine, variant, game, second engine, human model, budget kind; WDL off only draws',
+       !err && n.reloadEngine === 1 && n.render === 1 && !n.retuneEngines && n.reloadEngine2 === 1 && n.onVariantChange === 1 && n.applyGame === 1 && n.reloadHuman === 1 && n.go === 1, n);
 }
 // ---- audit 3.1.343 VIS-I18N-4: the Analysis page's own words follow the chosen language ----
 {

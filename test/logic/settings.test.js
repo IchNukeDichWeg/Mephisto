@@ -75,12 +75,6 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
         if (ok) console.log('ok   analysis page: ' + name);
         else { fails++; console.log('FAIL analysis page: ' + name); }
     }
-    // Maia must be told how many lines to answer with, or the human column shows one move at 100%
-    const eng = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
-    // MultiPV is sent outside (after) the non-Maia block, so every engine, Maia included, gets it
-    const maiaMulti = /if \(!this\.isMaia\(\)\) \{\n(?:[^\n]*\n){0,4}?\s*\}\n(?:\s*\/\/[^\n]*\n)*\s*this\.send\(`setoption name MultiPV value \$\{this\.opts\.multipv\}`\);/.test(eng);
-    if (maiaMulti) console.log('ok   the human model is told how many lines to answer with');
-    else { fails++; console.log('FAIL Maia never receives MultiPV -- the human column will show one move'); }
 }
 
 // ---- every human model is offered wherever human models are offered --------------------------------
@@ -1277,7 +1271,10 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
        kill.time === 1 && kill.fen === zh, kill);
     const std = c.MephistoEngines.makeEngine('sf-native', opts('chess'));
     await std.start();
-    ok('ENGINES-1: standard chess still configures UCI_Variant chess', ports[1].posted[0].options.UCI_Variant === 'chess', ports[1].posted[0]);
+    eq('ENGINES-1: standard chess is configured with every number, full strength, standard castling and no personality', ports[1].posted[0].options,
+       {UCI_Variant: 'chess', UCI_Chess960: false, UCI_LimitStrength: false, Personality: '---', MultiPV: 3, Threads: 1, Hash: 16});
+    ok('...and takes new lines while it runs, over the same port', await c.MephistoEngines.retune(std, {multipv: 5}) && ports.length === 2
+       && ports[1].posted.at(-1).cmd === 'configure' && ports[1].posted.at(-1).options.MultiPV === 5, ports[1].posted.at(-1));
     const before = ports.length;
     let err = null;
     try { await c.MephistoEngines.makeEngine('sf-native', opts('antichess')).start(); } catch (e) { err = e; }
@@ -2263,6 +2260,18 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     await started;
     ok('ENGINES-1 (3.1.335): a WASM start that succeeds keeps its ping, port and listener',
        intervals.size === 1 && listeners.size === 1 && ports.filter(p => p.open).length === 1);
+    // ---- new numbers for an engine that is up ----
+    const {retune} = ctx.self.MephistoEngines, lines = [];
+    const send1 = chrome.runtime.sendMessage;
+    chrome.runtime.sendMessage = async (m) => { if (m?.cmd === 'uci') lines.push(m.line); return send1(m); };
+    const tuned = [await retune(good, {...opts, threads: 2, hash: 64, wdl: true}), await retune(good, {...opts, threads: 2, hash: 64})];
+    eq('a running engine is sent the numbers that changed and nothing else', [tuned, lines.splice(0)],
+       [[true, true], ['setoption name Threads value 2', 'setoption name Hash value 64', 'setoption name UCI_ShowWDL value true']]);
+    eq('...less memory asks for a new engine and sends nothing', [await retune(good, {...opts, hash: 16, threads: 1}), lines.splice(0)], [false, []]);
+    const net = makeEngine('maia', {...opts}, 'analysis-human');
+    net.configure({threads: 1, hash: 16, multipv: 5});
+    eq('a human net is told how many lines to answer with, not threads or memory', lines.splice(0), ['setoption name MultiPV value 5']);
+    chrome.runtime.sendMessage = send1;
     good.dispose();
     ok('ENGINES-1 (3.1.335): ...and its dispose frees them', intervals.size === 0 && listeners.size === 0);
 

@@ -155,6 +155,18 @@ function lineCollector(onUpdate) {
 // restart pattern (popup.js on_engine_error). Any other error frame (a failed load) is not a crash.
 const WASM_CRASH = /RuntimeError|Aborted|worker sent an error/;
 
+// what a running engine takes without loading its net again: a key of `opts` and its UCI name
+const RUNTIME_OPTIONS = {threads: 'Threads', hash: 'Hash', multipv: 'MultiPV', wdl: 'UCI_ShowWDL'};
+
+// Gives an engine that is up the numbers in `want` that it does not have yet, between searches. False: it has to
+// be built anew (a WASM memory never shrinks, so on a live engine less hash would free nothing).
+async function retune(engine, want) {
+    const changed = Object.keys(RUNTIME_OPTIONS).filter(k => want[k] !== undefined && want[k] !== engine.opts[k]);
+    if (want.hash < engine.opts.hash) return false;
+    try { if (changed.length) await engine.configure(Object.fromEntries(changed.map(k => [k, want[k]]))); } catch (e) { return false; }
+    return true;
+}
+
 // The WASM engines, over the offscreen document's UCI relay. clientId is a STRING that does not
 // parse as a tab id, so the service worker never tries to deliver ours to a tab.
 class WasmEngine {
@@ -221,18 +233,23 @@ class WasmEngine {
         });
         const r = await ready;
         if (r.kind === 'error') throw new Error(r.error);
-        if (!this.isMaia()) {
-            this.send(`setoption name Threads value ${this.opts.threads}`);
-            this.send(`setoption name Hash value ${this.opts.hash}`);
-        }
-        // a one-pass net reads MultiPV too, or the human column shows one move at 100%
-        this.send(`setoption name MultiPV value ${this.opts.multipv}`);
+        this.configure(this.opts);
         // Chess960 castling is a UCI option on the MAINLINE Stockfishes (as popup.js sends it); Fairy
         // gets UCI_Variant from the offscreen loader, and Maia has no 960
         if (!this.isMaia() && this.opts.variant === 'fischerandom' && this.name !== 'fairy-stockfish-14-nnue') {
             this.send('setoption name UCI_Chess960 value true');
         }
         await this.newGame();
+    }
+
+    // Some of the four numbers in RUNTIME_OPTIONS for an engine that is up. Not during a search. A one-pass net
+    // reads only MultiPV, and needs it: without, the human column shows one move at 100%.
+    configure(opts) {
+        Object.assign(this.opts, opts);
+        for (const [key, name] of Object.entries(RUNTIME_OPTIONS)) {
+            if (opts[key] === undefined || (this.isMaia() && key !== 'multipv')) continue;
+            this.send(`setoption name ${name} value ${opts[key]}`);
+        }
     }
 
     // Every net that answers in ONE forward pass (Maia, Maia-2, Elite Leela): no threads, hash or depth.
@@ -490,13 +507,18 @@ class NativeEngine {
         });
         // A NEUTRAL ENGINE, said out loud: the host keeps its last configure and Rodent IV boots with
         // UCI_LimitStrength on. No Skill Level: its top differs by engine.
-        this.configured = {
-            MultiPV: this.opts.multipv, Threads: this.opts.threads, Hash: this.opts.hash,
-            UCI_Variant: variant, UCI_Chess960: false, UCI_LimitStrength: false, Personality: '---',
-        };
+        this.configured = {UCI_Variant: variant, UCI_Chess960: false, UCI_LimitStrength: false, Personality: '---'};
         // a refused configure leaves the port (and its host process) open; the caller drops us
-        try { await this.request('configure', {options: this.configured}); }
+        try { await this.configure({}); }
         catch (e) { this.dispose(); throw e; }
+    }
+
+    // As WasmEngine's. The whole set goes: the host skips what it has. It reports win/draw/loss unasked.
+    async configure(opts) {
+        Object.assign(this.opts, opts);
+        const {multipv, threads, hash} = this.opts;
+        Object.assign(this.configured, {MultiPV: multipv, Threads: threads, Hash: hash});
+        await this.request('configure', {options: this.configured});
     }
 
     // ponytail: the host protocol has no ucinewgame, so a native engine keeps its hash across batch
@@ -691,7 +713,7 @@ function nativeHostAvailable(portName) {
 }
 
 self.MephistoEngines = {
-    ENGINES, MAIA_BANDS, WasmEngine, NativeEngine, makeEngine, nativeHostAvailable,
+    ENGINES, MAIA_BANDS, WasmEngine, NativeEngine, makeEngine, retune, nativeHostAvailable,
     MAIA_RATING_KINDS, takesRating, ratingSteps, ratingFor, humanLabel, reviewEngines,
     NATIVE_DEPTH_CAP_MS, lineCollector,
 };

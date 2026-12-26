@@ -9,7 +9,7 @@ import {refreshLimitWarnings} from "../../util/limits.js";
 import {showLargeGame, hideLargeGame, esc, nodesText} from "./large-board.js";
 
 const Core = self.MephistoReviewCore;
-const {ENGINES, MAIA_BANDS, makeEngine, nativeHostAvailable,
+const {ENGINES, MAIA_BANDS, makeEngine, retune, nativeHostAvailable,
        takesRating, ratingSteps, ratingFor, humanLabel} = self.MephistoEngines;
 
 const $ = (id) => document.getElementById(id);
@@ -221,9 +221,8 @@ class AnalysisPage extends SettingsPage {
             reloadEngine2();
             if (refused) status(refused);
         }));
-        // both engines are built from engineOpts(), so both rebuild
         for (const id of ['an_lines_input', 'an_threads_input', 'an_hash_input'])
-            $(id)?.addEventListener('change', () => { reloadEngine2(); reloadEngine(); });
+            $(id)?.addEventListener('change', () => retuneEngines());
         // the -/+ boxes: SettingsPage.initSteppers' behaviour, for a page that is not a settings page
         for (const btn of document.querySelectorAll('.an-grid .set-step-btn')) {
             btn.addEventListener('click', () => {
@@ -233,6 +232,7 @@ class AnalysisPage extends SettingsPage {
                 let val = (+input.value || 0) + (+btn.dataset.step) * step;
                 if (input.min !== '') val = Math.max(+input.min, val);
                 if (input.max !== '') val = Math.min(+input.max, val);
+                if (val === +input.value) return;
                 input.value = val;
                 input.dispatchEvent(new Event('input', {bubbles: true}));
                 input.dispatchEvent(new Event('change', {bubbles: true}));
@@ -242,7 +242,7 @@ class AnalysisPage extends SettingsPage {
         const anWarn = () => refreshLimitWarnings($('an_limits_warn'), $('an_threads_input')?.value, $('an_hash_input')?.value);
         for (const id of ['an_threads_input', 'an_hash_input']) $(id)?.addEventListener('input', anWarn);
         setTimeout(anWarn, 300);   // once the stored values have been pulled into the form
-        $('an_wdl_checkbox')?.addEventListener('change', picked(() => reloadEngine()));
+        $('an_wdl_checkbox')?.addEventListener('change', picked(() => (cfg('an_wdl') ? retuneEngines() : render())));
         $('an_book_checkbox')?.addEventListener('change', () => renderBook());
         // the budget needs no engine reload (it is never a setoption); letting go restarts the search
         for (const id of ['an_time_range', 'an_depth_range']) $(id)?.addEventListener('input', () => syncTimeUi());
@@ -308,8 +308,9 @@ function largeOpts() {
     const depth = String(cfg('an_limit_kind')) === 'depth'
         ? Math.max(1, Math.min(AN_DEPTH_MAX, +cfg('an_depth') || CFG.an_depth)) : 0;
     const secs = +cfg('an_time');
+    const {threads, hash} = engineOpts();
     // its own number of lines: engineOpts() has one while the chess board is set to play, which this board cannot
-    return {...engineOpts(), multipv: Math.max(1, +cfg('an_lines')), depth, secs: secs >= AN_INFINITE ? 0 : secs};
+    return {multipv: Math.max(1, +cfg('an_lines')), threads, hash, depth, secs: secs >= AN_INFINITE ? 0 : secs};
 }
 function applyGame(initial) {
     const g = largeGame();
@@ -875,6 +876,7 @@ function engineOpts() {
         multipv: playing ? 1 : Math.max(1, +cfg('an_lines')),   // more lines cost an opponent strength
         threads: Math.max(1, +cfg('an_threads')),
         hash: Math.max(16, +cfg('an_hash')),
+        wdl: cfg('an_wdl') || undefined,   // never sent as false: an engine that has it on just has it hidden
     };
 }
 
@@ -897,9 +899,20 @@ async function startEngine(id, clientId) {
     const gen = pageGen;
     const e = makeEngine(engineFor(id), engineOpts(), clientId);
     await e.start();
-    if (leftDuringLoad(gen, e)) return null;
-    if (cfg('an_wdl')) e.send?.('setoption name UCI_ShowWDL value true');
-    return e;
+    return leftDuringLoad(gen, e) ? null : e;
+}
+// The numbers of engineOpts() for the engines that are up: their nets (112 MB for Stockfish 18) stay loaded. In
+// the queue, because an option may only go out between two searches.
+function retuneEngines() {
+    const tune = async () => {
+        await stopSearch();
+        evalCache.clear(); evalCache2.clear();
+        const want = engineOpts();
+        if (engine && !await retune(engine, want)) { engine.dispose(); engine = null; }
+        if (engine2 && !await retune(engine2, want)) { engine2.dispose(); engine2 = null; }
+    };
+    analyseChain = analyseChain.then(tune, tune);
+    go(cursor);
 }
 // A CRASHED WASM ENGINE IS REBUILT: the offscreen host keeps the dead instance, so reusing it left the
 // column "not running" on every later move until the page was reloaded.
@@ -1207,7 +1220,7 @@ function setPlaying(side) {
     $('an-board')?.classList.toggle('an-playing', !!playing);
     if (playing) { flipped = playing === 'b'; buildBoard(); }
     else status(tr('an.idle', 'Set up a position, or just start playing on the board.'));
-    reloadEngine();   // one line while playing, and go(cursor) lets the engine move if it is its turn
+    retuneEngines();   // one line while playing, and go(cursor) lets the engine move if it is its turn
 }
 
 // How the game on the board has ended by here, or null: the line is replayed, because a repetition is
