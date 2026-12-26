@@ -226,6 +226,7 @@ function makeCsvReader() {
 // Streamed (~1 GB file), written in batches, each AWAITED before the next chunk is parsed: six million
 // queued put()s fill a gigabyte of heap. onProgress({rows, kept, bytes, size}) runs per batch.
 async function importCsv(file, onProgress, opts = {}) {
+    keepTotals(null);
     const db = await open();
     try {
         // NOT cleared first: the key is the position, so a re-import overwrites, and a run that fails
@@ -299,6 +300,7 @@ async function importCsv(file, onProgress, opts = {}) {
         return {rows, kept, site: csv ? 'cc' : 'li'};
     } finally {
         db.close();
+        keepTotals(null);   // another tab may have counted in the middle
     }
 }
 
@@ -317,19 +319,30 @@ async function lookup(fen, site = 'li') {
     }
 }
 
+// How many positions are stored: {li, cc, total}, or one site's number. IndexedDB keeps no total and walks all six
+// million keys for one, so the answer is kept until an import or a removal starts. In localStorage: only the options
+// page asks. The `mephisto.` in front keeps it out of the settings and their backup (config-store.js).
+const TOTALS = 'mephisto.puzzle_totals';
+function keptTotals() { try { return JSON.parse(localStorage.getItem(TOTALS)); } catch { return null; } }
+function keepTotals(c) { try { localStorage.setItem(TOTALS, JSON.stringify(c)); } catch { /* counted again next time */ } }
 async function count(site) {
-    const db = await open();
-    const one = async (store) => (await settle(db.transaction(store, 'readonly').objectStore(store).count())) || 0;
-    try {
-        if (site) return await one(STORES[site] || STORE);
-        const [li, cc] = await Promise.all([one(STORE), one(STORE_CC)]);
-        return {li, cc, total: li + cc};
-    } finally {
-        db.close();
+    let c = keptTotals();
+    if (!c) {
+        const db = await open();
+        const one = async (store) => (await settle(db.transaction(store, 'readonly').objectStore(store).count())) || 0;
+        try {
+            const [li, cc] = await Promise.all([one(STORE), one(STORE_CC)]);
+            c = {li, cc, total: li + cc};
+        } finally {
+            db.close();
+        }
+        keepTotals(c);
     }
+    return site ? c[site] : c;
 }
 
 async function clear(site) {
+    keepTotals(null);
     const db = await open();
     // `site` omitted removes BOTH (the Remove button's meaning).
     const stores = site ? [STORES[site] || STORE] : [STORE, STORE_CC];
@@ -339,6 +352,7 @@ async function clear(site) {
         await committed(tx);
     } finally {
         db.close();
+        keepTotals(null);
     }
 }
 

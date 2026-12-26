@@ -314,7 +314,6 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
     return reply(PuzzleDB.lookup(msg.puzzleLookup.fen, msg.puzzleLookup.site)
       .then(rec => ({solution: rec?.s || null, rating: rec?.r ?? null})));
   }
-  if (msg.puzzleDbCount) return reply(PuzzleDB.count(msg.puzzleDbCount?.site).then(count => ({count})));
   // The panel cannot fetch extension URLs (web_accessible_resources is empty).
   if (msg.i18nStrings) return reply(panelStrings(msg.i18nStrings.lang));
   if (msg.cloudAnalyse) {

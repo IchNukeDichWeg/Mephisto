@@ -31,6 +31,8 @@ const EXTENSION = words('chrome');       // not in the page's own world, nor in 
 const KNOWN = {
     // the folder picker needs a click on a page; the worker loads the file to read the state and start an update
     'src/scripts/updater.js showDirectoryPicker (service worker)': true,
+    // the kept puzzle totals: only the options page counts, and a place without localStorage counts each time
+    'src/scripts/puzzle-db.js localStorage (service worker)': true,
 };
 // A library that hands its name on in a way of its own
 const LIBRARY = {'lib/materialize/materialize.min.js': ['M']};

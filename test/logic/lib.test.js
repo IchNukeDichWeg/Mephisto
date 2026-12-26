@@ -572,9 +572,11 @@ const {python} = require('../python');
     const db = {objectStoreNames: {contains: () => true}, close() {},
         transaction(names) { const tx = {}; tx.objectStore = (n) => ({
                 put(v, k) { stores[n].set(k, v); }, clear() { stores[n].clear(); },
-                get(k) { return req(() => stores[n].get(k)); }, count() { return req(() => stores[n].size); }});
+                get(k) { return req(() => stores[n].get(k)); }, count() { counts++; return req(() => stores[n].size); }});
             setTimeout(() => tx.oncomplete && tx.oncomplete()); return tx; }};
-    const c = vm.createContext({setTimeout, DOMException, TextDecoderStream: class {}, TransformStream: class {},
+    let counts = 0;
+    const kept = new Map(), localStorage = {getItem: k => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, String(v))};
+    const c = vm.createContext({setTimeout, DOMException, TextDecoderStream: class {}, TransformStream: class {}, localStorage,
         indexedDB: {open() { const r = {result: db}; setTimeout(() => r.onsuccess && r.onsuccess()); return r; }}});
     c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/puzzle-db.js', 'utf8'), c);
@@ -599,10 +601,16 @@ const {python} = require('../python');
     ok('G5: lookup asks nothing for a site with no store, and misses with null', (await P.lookup('x w', 'zz')) === null && (await P.lookup('8/8/8/8/8/8/8/8 b')) === null);
     const both = await P.count(), one = await P.count('cc');
     ok('G5: count with no site answers both stores and their total', JSON.stringify(both) === JSON.stringify({li: 3, cc: 1, total: 4}) && one === 1, [both, one]);
+    eq('...asked again it is not counted again: kept in a localStorage key the settings leave alone', [counts, [...kept.keys()].filter(k => !k.startsWith('mephisto.'))], [2, []]);
+    // another tab counted in the middle of an import: that number is of a half-full store
+    await P.importCsv(fileOf([cc]), () => kept.set([...kept.keys()][0], '{"li":3,"cc":99,"total":102}'));
+    eq('...and an import counts anew at its end', await P.count('cc'), 1);
     await P.clear('cc');
     const afterOne = await P.count();
     await P.clear();
     const afterAll = await P.count();
+    localStorage.getItem = localStorage.setItem = () => { throw new Error('SecurityError'); };
+    eq('...and where Chrome allows no localStorage every ask counts', (await P.count()).total, 0);
     ok('G5: clear(site) empties that store only; clear() empties both', afterOne.cc === 0 && afterOne.li === 3 && afterAll.total === 0, [afterOne, afterAll]);
 })().catch(e => { fails++; console.log('FAIL G5: puzzle-db import checks threw: ' + (e && e.stack || e)); });
 // G5: book-store.js validate and the stored record, tb-store.js inventory and permission fallbacks
