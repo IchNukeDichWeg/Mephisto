@@ -3848,7 +3848,8 @@ function puzzle_pick(fen) {
 // bestmove handler made it depend on a search terminating. Readiness is split from the action because
 // on_new_pos decides on a search first. Same safety as engine moves: ours and legal here.
 function puzzle_move_ready(fen) {
-    if (!config.autoplay || config.help_mode || config.manual_mode || config.simon_says_mode) return null;
+    // a position set by hand is not the page's: request_automove refuses it, and the retry never ended
+    if (setup_fen || !config.autoplay || config.help_mode || config.manual_mode || config.simon_says_mode) return null;
     const uci = puzzle_pick(fen);
     if (!uci) return null;
     if (!premove_reply_playable(fen, uci)) {

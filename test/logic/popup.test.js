@@ -5262,7 +5262,7 @@ print(json.dumps(r))`;
     const psrc = panelSource();
     const cut = (a, b) => { const s = psrc.indexOf(a), e = psrc.indexOf(b, s + 1); if (s < 0 || e < 0) throw new Error('POPUP1-2 slice ' + a); return psrc.slice(s, e); };
     // runs the REAL maybe_play_puzzle_move and request_automove; the pause timer is fired by hand
-    const run = (flip) => {
+    const run = (flip, before = '0') => {
         const timers = [];
         const c = vm.createContext({console: {log() {}, warn() {}}, Date, setTimeout: (f) => { timers.push(f); return timers.length; }, clearTimeout() {}});
         c.self = c;
@@ -5280,18 +5280,20 @@ print(json.dumps(r))`;
         vm.runInContext(declSrc(psrc, 'puzzle_key'), c);
         const fen = 'r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR w KQkq - 2 3';
         vm.runInContext(`last_eval.fen = ${JSON.stringify(fen)}; puzzle_solutions = puzzle_expand(last_eval.fen, 'f3f7');`, c);
+        vm.runInContext(before, c);
         const armed = vm.runInContext('maybe_play_puzzle_move(last_eval.fen)', c);
         vm.runInContext(flip, c);
         timers.splice(0).forEach(f => f());
         return {armed, sent: vm.runInContext('sent.map(m => m.move || (m.pv || [])[0])', c)};
     };
     let r;
-    try { r = {none: run('0'), puzzle_off: run('config.puzzle_mode = false'), simon: run('config.simon_says_mode = true'), autoplay_off: run('config.autoplay = false')}; }
+    try { r = {none: run('0'), puzzle_off: run('config.puzzle_mode = false'), simon: run('config.simon_says_mode = true'), autoplay_off: run('config.autoplay = false'), by_hand: run('0', 'setup_fen = last_eval.fen')}; }
     catch (e) { r = {err: e.message}; }
     ok('POPUP1-2: the armed move is sent when nothing changed in the pause',
        r.none && r.none.armed === true && JSON.stringify(r.none.sent) === '["f3f7"]', r);
     ok('POPUP1-2: ...and not sent once Puzzle Mode is switched off, Simon Says on, or Autoplay off during the pause',
        r.puzzle_off && [r.puzzle_off, r.simon, r.autoplay_off].every(x => x.armed === true && x.sent.length === 0), r);
+    ok('a position set by hand gets no puzzle move, so none is sent again and again', r.by_hand?.armed === false, r);
 }
 // ---- Hand & Brain never autoplays: the bestmove autoplay gate lists simon_says_mode ----
 {
