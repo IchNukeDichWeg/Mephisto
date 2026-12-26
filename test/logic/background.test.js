@@ -946,7 +946,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
     };
     c.MephistoTbStore = {permission: async () => 'granted', readTable: async () => new ArrayBuffer(8),
         inventory: async () => ({tables: 1, men: {3: 1}, names: new Set(['KRvK.rtbw'])})};
-    try { vm.runInContext(decls(bg, ['tbJs', 'TB_JS_LOAD_CAP', 'TB_JS_MAX_MEN', 'tbBrowserReset', 'tbBrowserNeedsAllow', 'tbBrowserEnsure', 'tablebaseBrowserLocal']) + '\nthis.probe = tablebaseBrowserLocal;', c); }
+    try { vm.runInContext(decls(bg, ['tbJs', 'TB_JS_LOAD_CAP', 'TB_JS_MAX_BYTES', 'TB_JS_MAX_MEN', 'tbBrowserReset', 'tbBrowserNeedsAllow', 'tbBrowserEnsure', 'tablebaseBrowserLocal']) + '\nthis.probe = tablebaseBrowserLocal;', c); }
     catch (e) { console.log('slice threw: ' + e.message); }
     // the ranking with a partial dtz list (most moves null, the immediate capture counted)
     const S = c.MephistoSyzygy;
@@ -994,7 +994,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
     };
     c.MephistoTbStore = {permission: async () => 'granted', readTable: async (f) => { reads.push(f); return new ArrayBuffer(8); },
         inventory: async () => ({tables: 510, men: {3: 5, 6: 365}, names: {has: () => true}})};
-    try { vm.runInContext(decls(bg, ['tbJs', 'TB_JS_LOAD_CAP', 'TB_JS_MAX_MEN', 'tbBrowserReset', 'tbBrowserNeedsAllow', 'tbBrowserEnsure', 'tablebaseBrowserLocal']) + '\nthis.probe = tablebaseBrowserLocal;', c); }
+    try { vm.runInContext(decls(bg, ['tbJs', 'TB_JS_LOAD_CAP', 'TB_JS_MAX_BYTES', 'TB_JS_MAX_MEN', 'tbBrowserReset', 'tbBrowserNeedsAllow', 'tbBrowserEnsure', 'tablebaseBrowserLocal']) + '\nthis.probe = tablebaseBrowserLocal;', c); }
     catch (e) { console.log('slice threw: ' + e.message); }
     (async () => {
         let six = 'unset';
@@ -1004,6 +1004,14 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
         let three = null;
         try { three = await c.probe('8/8/8/8/8/8/R7/K6k w - - 0 1'); } catch (e) { three = 'threw ' + e.message; }
         ok('ANALYSISB-2: a 3-5 man position over the same folder is still read and answered here', reads.includes('KRvK.rtbw') && three && three.category, {reads, three});
+        // tables of 100 MB each (only their length is real): kept under the limit, dropped once it is passed
+        c.MephistoTbStore.readTable = async (f) => { reads.push(f); return {byteLength: 100 * 1024 * 1024}; };
+        const reread = async (fen) => { reads.length = 0; const r = await c.probe(fen); return `${r?.category} ${reads.join()}`; };
+        const only = (p) => `8/8/8/8/8/8/${p}7/K6k w - - 0 1`;
+        const mem = [];
+        for (const p of ['R', 'Q', 'B', 'Q', 'Q']) mem.push(await reread(only(p)));
+        ok('TB-MEMORY: tables are kept between lookups up to 128 MB, and the lookup that passes it still answers',
+           mem.join('|') === 'draw |draw KQvK.rtbw|draw KBvK.rtbw|draw KQvK.rtbw|draw ', mem);
     })();
     // Settings must not claim the folder answers 6-7 man positions in-browser
     const gj = generalSource();
@@ -1114,7 +1122,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
         fetch: async () => { if (!online) throw new Error('offline'); return {ok: true, status: 200, json: async () => ({category: 'win', dtz: 13, moves: [{uci: 'a1b1', category: 'loss', dtz: -12}]})}; },
         MephistoTbStore: {permission: async () => perm, inventory: async () => ({tables: 0, men: {}, names: new Set()}), readTable: async () => new ArrayBuffer(8)}});
     c.self = c;
-    try { vm.runInContext(decls(bg, ['TABLEBASE_HOST', 'TABLEBASE_PATHS', 'tablebaseCache', 'TABLEBASE_CACHE_MAX', 'tbJs', 'TB_JS_LOAD_CAP', 'TB_JS_MAX_MEN', 'tbBrowserReset', 'tbBrowserNeedsAllow', 'tbBrowserEnsure', 'tablebaseBrowserLocal']) + decls(bg, ['tablebaseLookup', 'cacheAdd'])
+    try { vm.runInContext(decls(bg, ['TABLEBASE_HOST', 'TABLEBASE_PATHS', 'tablebaseCache', 'TABLEBASE_CACHE_MAX', 'tbJs', 'TB_JS_LOAD_CAP', 'TB_JS_MAX_BYTES', 'TB_JS_MAX_MEN', 'tbBrowserReset', 'tbBrowserNeedsAllow', 'tbBrowserEnsure', 'tablebaseBrowserLocal']) + decls(bg, ['tablebaseLookup', 'cacheAdd'])
         + '\nthis.lookup = tablebaseLookup; this.clear = () => tablebaseCache.clear();', c); } catch (e) { console.log('slice threw: ' + e.message); }
     // the panel's verdict line
     const pc = vm.createContext({our_side: () => 'white', last_eval: {fen: F}, tablebase_data: null});

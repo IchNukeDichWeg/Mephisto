@@ -835,9 +835,12 @@ const tablebaseCache = new Map(); // `${variant}|${fen}` -> response
 const TABLEBASE_CACHE_MAX = 300;
 
 // In-browser Syzygy: syzygy.js decodes the folder chosen in Settings (tb-store.js handle). Tables load
-// LAZILY, one per missing-table retry, and are kept for this worker's life.
-let tbJs = null;             // {tb, names, maxMen, loaded} -- per worker life
+// LAZILY, one per missing-table retry, and are kept until they pass TB_JS_MAX_BYTES.
+let tbJs = null;             // {tb, names, maxMen, loaded, bytes}
 const TB_JS_LOAD_CAP = 64;   // missing-table retries per probe; each loads exactly one file
+// Looked at only when a probe begins, so a probe never loses a table it just read. 135 random positions
+// held 720 MB without a limit, and at most 222 MB with this one.
+const TB_JS_MAX_BYTES = 128 * 1024 * 1024;
 // Tables are read WHOLE: a 3-4-5 file is <= ~30 MB, a 6-man one hundreds of MB. Upgrade path:
 // block-sliced Blob reads, then lift this.
 const TB_JS_MAX_MEN = 5;
@@ -855,7 +858,7 @@ async function tbBrowserEnsure() {
   const inv = await MephistoTbStore.inventory();
   if (!inv || !inv.tables) return null;
   const maxMen = Math.max(0, ...Object.keys(inv.men).map(Number));
-  tbJs = {tb: new self.MephistoSyzygy.Tablebase(self.Chess), names: inv.names, maxMen, loaded: new Set()};
+  tbJs = {tb: new self.MephistoSyzygy.Tablebase(self.Chess), names: inv.names, maxMen, loaded: new Set(), bytes: 0};
   return tbJs;
 }
 
@@ -866,6 +869,7 @@ async function tablebaseBrowserLocal(fen) {
     if (castling !== '-') return null;   // Syzygy has no notion of castling rights
     const men = (placement.match(/[a-zA-Z]/g) || []).length;
     if (men > TB_JS_MAX_MEN) return null;
+    if (tbJs?.bytes > TB_JS_MAX_BYTES) tbBrowserReset();
     const ctx = await tbBrowserEnsure();
     if (!ctx || men > ctx.maxMen) return null;
     for (let round = 0; round < TB_JS_LOAD_CAP; round++) {
@@ -877,8 +881,10 @@ async function tablebaseBrowserLocal(fen) {
         // a "WDL only" set has no .rtbz: answer the verdict with dtz null rather than go online
         if (kind === 'dtz' && !ctx.names.has(file)) { ctx.tb.absentDtz.add(table); continue; }
         if (!ctx.names.has(file) || ctx.loaded.has(file)) return null;  // the folder lacks it -> online
-        ctx.tb.addBuffer(file, await MephistoTbStore.readTable(file));
+        const buffer = await MephistoTbStore.readTable(file);
+        ctx.tb.addBuffer(file, buffer);
         ctx.loaded.add(file);
+        ctx.bytes += buffer.byteLength;
       }
     }
     return null;
