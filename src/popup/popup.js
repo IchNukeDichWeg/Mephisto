@@ -5185,9 +5185,9 @@ function on_new_pos(fen, startFen, moves) {
     const board_over = show_board_result(fen);
     // also drives the ponder budget (remote/native) and the per-turn thread cap (WASM)
     const our_turn = ((turn === 'w') ? 'white' : 'black') === our_side();
-    const {movetime, depth_ceiling} = size_search(fen, our_turn);
+    const {movetime, depth_ceiling, total} = size_search(fen, our_turn);
     search_start = Date.now();
-    if (our_turn) start_move_countdown(fen);
+    if (our_turn) start_move_countdown(fen, total);
     // Humanize's Maia read for this move, while the engine searches
     if (our_turn && (config.autoplay || config.human_error)) request_humanize_maia(fen);
     // ponder width is engine-agnostic, so it is set above the engine branch
@@ -5342,11 +5342,13 @@ function reset_for_new_game() {
 
 // SIZE THE SEARCH TO THE PACE: a clock-aware mode's think time becomes a deeper search, never under
 // the configured time unless hurrying. Humanize alone keeps the default (criticality is post-search).
-// Returns the search time and, for Depth mode on the clock, the ceiling that rides along with the depth.
+// Returns the search time, for Depth mode on the clock the ceiling that rides along with the depth, and for the
+// countdown the whole move's {ms, source}, from the same draw (null: nothing paces it, or it is due at once).
 function size_search(fen, our_turn) {
     const pace = paced_move_target_ms(fen);
-    let movetime = config.compute_time, clock_cap = null;
+    let movetime = config.compute_time, clock_cap = null, total = null;
     if (pace != null) {
+        if (pace.ms > 0) total = {ms: pace.ms, source: config.mirror_mode ? 'Mirror Time' : 'Clock Mode'};
         const filled = Math.round(pace.ms - MOVE_MARGIN);
         movetime = pace.lowClock
             ? Math.max(50, Math.min(filled, Math.round(pace.ms)))
@@ -5356,7 +5358,7 @@ function size_search(fen, our_turn) {
     } else {
         // humanize without a clock mode: fill the estimated human think
         const hz = humanize_presearch_ms(fen);
-        if (hz != null) movetime = Math.max(config.compute_time, Math.round(hz - MOVE_MARGIN));
+        if (hz != null) { movetime = Math.max(config.compute_time, Math.round(hz - MOVE_MARGIN)); total = {ms: hz, source: 'Humanize'}; }
         // only our own move is on the clock: the search on their turn feeds Premove and the eval bar
         if (hz != null && our_turn && !config.manual_mode) clock_cap = hz_clock_rail(Number.MAX_VALUE, fen, true);
     }
@@ -5377,17 +5379,16 @@ function size_search(fen, our_turn) {
 
     // in time trouble every move is that move; applied last so it wins over the pacing modes
     if (in_time_trouble()) movetime = Math.min(movetime, TIME_TROUBLE_SEARCH_MS);
-    return {movetime, depth_ceiling};
+    return {movetime, depth_ceiling, total};
 }
 
 // Start the countdown NOW, so the full time counts down while the engine thinks (not in Manual Mode)
-function start_move_countdown(fen) {
+function start_move_countdown(fen, total) {
     if (config.autoplay && !config.help_mode && !config.puzzle_mode && !config.manual_mode) {
-        const est = estimated_move_total_ms(fen);
-        if (est) {
+        if (total) {
             // pre-roll the humanize outcome so the countdown shows it from the start
             if (config.humanize) humanize_roll = roll_humanize_category(fen);
-            set_move_countdown(search_start + est.ms, est.source, humanize_roll ? humanize_roll.category : null);
+            set_move_countdown(search_start + total.ms, total.source, humanize_roll ? humanize_roll.category : null);
         }
     }
 }
@@ -7215,18 +7216,6 @@ function clear_next_move_eta() {
     eta_target = 0;
     const el = PANEL_ROOT.getElementById('next-move');
     if (el) el.textContent = '';
-}
-
-// Estimated total ms of this move + who paces it, before the search; null (no countdown) when nothing
-// changes the base time.
-function estimated_move_total_ms(fen) {
-    const pace = paced_move_target_ms(fen);
-    if (pace != null) {
-        if (pace.ms <= 0) return null; // low clock -> effectively instant, nothing to count down
-        return {ms: pace.ms, source: config.mirror_mode ? 'Mirror Time' : 'Clock Mode'};
-    }
-    const hz = humanize_presearch_ms(fen);
-    return (hz != null) ? {ms: hz, source: 'Humanize'} : null;
 }
 
 // Does a replay kept from an earlier call still hold: the same game, and `list` only added moves to it?

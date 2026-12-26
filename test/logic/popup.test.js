@@ -8700,21 +8700,6 @@ const G1 = (() => {
             && xs.concat(zs).every(v => v >= 0 && v < 1), xs);
     }
     {
-        const c = mk({config: {}, paced_move_target_ms: () => null, humanize_presearch_ms: () => null}, [fnSrc('estimated_move_total_ms')]);
-        const e1 = c.estimated_move_total_ms('F');
-        c.humanize_presearch_ms = () => 500;
-        const e2 = c.estimated_move_total_ms('F');
-        c.paced_move_target_ms = () => ({ms: 0});
-        const e3 = c.estimated_move_total_ms('F');
-        c.paced_move_target_ms = () => ({ms: 800});
-        const e4 = c.estimated_move_total_ms('F');
-        c.config.mirror_mode = true;
-        const e5 = c.estimated_move_total_ms('F');
-        ok('G2: estimated_move_total_ms: nothing, Humanize, an instant low clock, Clock Mode, Mirror Time',
-            JSON.stringify([e1, e2, e3, e4, e5]) === JSON.stringify([null, {ms: 500, source: 'Humanize'}, null,
-                {ms: 800, source: 'Clock Mode'}, {ms: 800, source: 'Mirror Time'}]), [e1, e2, e3, e4, e5]);
-    }
-    {
         const c = mk({explorer_data: null, last_eval: {fen: 'F'}, user_color: (k, d) => d}, [between('const BOOK_COLORS', 'let engine_hint_arrows'),
             fnSrc('book_arrow_specs')]);
         ok('G2: book_arrow_specs: nothing for another position', JSON.stringify(c.book_arrow_specs()) === '[]');
@@ -9591,7 +9576,7 @@ const G1 = (() => {
     ok('...on_new_pos caps the Humanize search on OUR turn only (theirs feeds Premove and the bar), and depth mode gives way',
        /if \(hz != null && our_turn && !config\.manual_mode\) clock_cap = hz_clock_rail\(Number\.MAX_VALUE, fen, true\);/.test(s)
        && /if \(clock_cap != null\) movetime = hz_search_ms\(movetime, fen, clock_cap\);/.test(s)
-       && /const our_turn = \(\(turn === 'w'\) \? 'white' : 'black'\) === our_side\(\);\s*const \{movetime, depth_ceiling\} = size_search\(fen, our_turn\);/.test(declSrc(s, 'on_new_pos')));
+       && /const our_turn = \(\(turn === 'w'\) \? 'white' : 'black'\) === our_side\(\);\s*const \{movetime, depth_ceiling, total\} = size_search\(fen, our_turn\);/.test(declSrc(s, 'on_new_pos')));
     ok('PACE-GUARD: Clock Mode and Mirror Time cap their search on OUR autoplay move too (not in Puzzle, Help or Manual Mode)',
        /if \(our_turn && config\.autoplay && !config\.puzzle_mode && !config\.help_mode && !config\.manual_mode\) clock_cap = pace_search_cap_ms\(fen\);/.test(s)
        && s.indexOf('clock_cap = pace_search_cap_ms(fen)') < s.indexOf('const hz = humanize_presearch_ms(fen);'));
@@ -14212,7 +14197,7 @@ const G1 = (() => {
        && /reset_opponent_prep\(\);\s*reset_end_game\(\);/.test(declSrc(psrc, 'reset_for_new_game')));
     ok('PART-CALLS-1: a new position warms the clicks, paints, and starts the countdown on our turn',
        /\n    warm_click_path\(\);/.test(newPos) && /\n    paint_new_position\(fen\);/.test(newPos)
-       && /search_start = Date\.now\(\);\s*if \(our_turn\) start_move_countdown\(fen\);/.test(newPos));
+       && /search_start = Date\.now\(\);\s*if \(our_turn\) start_move_countdown\(fen, total\);/.test(newPos));
     ok('PART-CALLS-1: a misread restores the held turn, a pending database answer holds the search',
        /restore_held_turn\(\);\s*return;/.test(newPos) && /defer_for_puzzle_database\(\{fen, startFen, moves\}, deferred_here\);\s*return;/.test(newPos));
     const SEARCH = '{fen, startFen, moves, our_turn, movetime, depth_ceiling, want_multipv}';
