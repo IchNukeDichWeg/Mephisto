@@ -5608,6 +5608,9 @@ function promiseTimeout(time) {
     return new Promise((resolve) => setTimeout(() => resolve(Date.now() - started), time));
 }
 
+// the rest of a time budget, on this page's clock; nothing once it is spent
+const waitUntil = (at) => at > Date.now() ? promiseTimeout(at - Date.now()) : undefined;
+
 // CSS pixels -> click coordinates. CDP clicks in CSS pixels; the Python backend moves the OS cursor
 // in SCREEN pixels, which differ by the zoom factor (it missed at 125% and 80%). The factor is
 // Chrome's own (tabs.getZoom), not a window-size ratio a docked DevTools would skew. Refreshed on resize.
@@ -6226,36 +6229,28 @@ function simulateMove(move, deselect, think = null, sessionGen = undefined, dire
         // back to clicks, and a forced drag is floored to DRAG_MIN_MS. A capture on chess.com's variants
         // boards is forced too, see variantsPieceOn; every other move there is two clicks.
         const started = Date.now();
-        if (isDrop) {
-            // measured now, like the board: the pocket sits beside it and moves with it
-            const pocket = pocketPieceBounds(move[0]);
-            if (!pocket) {
-                dropMove({key: 'panel.msg.drop_not_in_pocket', vars: {move},
-                    text: 'The best move is a drop ({move}), but that piece is not in your pocket on the page: play it yourself.'},
-                    'DROPPED: pocket piece not found', {move});
-                lastAimed = `${move}->NOT CLICKED (no ${POCKET_ROLE[move[0]]} in the pocket)`;
-                return false;
-            }
-            // A drop is a drag by nature, so it takes the drag floor whatever Drag Pieces says.
-            const dragMs = Math.max(approachMs + travelMs, DRAG_MIN_MS);
-            await simulateDragSquares(pocket, getBoundsFromCoords(move.substring(2, 4)), 0.6, dragMs);
-            const dueDrop = dragMs - (Date.now() - started);
-            if (dueDrop > 0) await promiseTimeout(dueDrop);
-            return;
+        // measured now, like the board: the pocket sits beside it and moves with it
+        const pocket = isDrop ? pocketPieceBounds(move[0]) : null;
+        if (isDrop && !pocket) {
+            dropMove({key: 'panel.msg.drop_not_in_pocket', vars: {move},
+                text: 'The best move is a drop ({move}), but that piece is not in your pocket on the page: play it yourself.'},
+                'DROPPED: pocket piece not found', {move});
+            lastAimed = `${move}->NOT CLICKED (no ${POCKET_ROLE[move[0]]} in the pocket)`;
+            return false;
         }
-        // Gated on the SETTING, not this move's own pace: a randomized total would flip drags and clicks move
-        // by move, and the clock's pace turned a game to clicks as the clock ran down. ChessBase must
-        // drag too (singleClickDisabled: two clicks select and do nothing), per cbGeometry().dragOnly.
-        const mustDrag = (site === 'chessbase' && !!cbGeometry()?.dragOnly)
+        // A drop is a drag by nature, whatever Drag Pieces says. ChessBase must drag too (singleClickDisabled:
+        // two clicks select and do nothing), per cbGeometry().dragOnly.
+        const mustDrag = isDrop || (site === 'chessbase' && !!cbGeometry()?.dragOnly)
             || (isChesscomVariants() && variantsPieceOn(move.substring(2, 4), orientation));
+        // Drag Pieces is gated on the SETTING, not this move's own pace: a randomized total would flip drags and
+        // clicks move by move, and the clock's pace turned a game to clicks as the clock ran down.
         if (mustDrag || (config.drag_moves && config.move_time >= DRAG_MIN_MS)) {
             // floored for the toggle too: the clock can pace this move under DRAG_MIN_MS
             const dragMs = Math.max(approachMs + travelMs, DRAG_MIN_MS);
-            await simulateDragSquares(getBoundsFromCoords(move.substring(0, 2)),
-                                      getBoundsFromCoords(move.substring(2)), 0.8, dragMs);
-            // the gesture is the budget; top up only if it came home early
-            const dueDrag = dragMs - (Date.now() - started);
-            if (dueDrag > 0) await promiseTimeout(dueDrag);
+            await simulateDragSquares(pocket ?? getBoundsFromCoords(move.substring(0, 2)),
+                                      getBoundsFromCoords(move.substring(2, 4)), pocket ? 0.6 : 0.8, dragMs);
+            // the gesture is the budget; topped up only if it came home early
+            await waitUntil(started + dragMs);
             return;
         }
         // below CURSOR_PATH_MIN_MS no path at all; the budget is still paid below, on this page's clock
@@ -6274,8 +6269,7 @@ function simulateMove(move, deselect, think = null, sessionGen = undefined, dire
             fromDone();
             if (fromClickInFlight === fromFlight) fromClickInFlight = null;
         }
-        const dueSecond = approachMs - (Date.now() - started);
-        if (dueSecond > 0) await promiseTimeout(dueSecond);
+        await waitUntil(started + approachMs);
         // the pause between the clicks is the widest window for a supersede -- check again
         if (superseded()) {
             lastAimed = `${move}->HALF-CLICKED then superseded (from-click only)`;
@@ -6283,8 +6277,7 @@ function simulateMove(move, deselect, think = null, sessionGen = undefined, dire
         }
         await simulateClickSquare(getBoundsFromCoords(move.substring(2)), 0.8, pathB);
         if (halfClicked === move.substring(0, 2)) halfClicked = null;   // both clicks landed
-        const dueEnd = (approachMs + travelMs) - (Date.now() - started);
-        if (dueEnd > 0) await promiseTimeout(dueEnd);
+        await waitUntil(started + approachMs + travelMs);
     }
 
     async function waitOutHistoryView() {
@@ -6548,8 +6541,7 @@ async function simulatePromotionClicks(promotion, travelMs = 250) {
         const promoMs = Math.max(travelMs, PROMO_MIN_MS);
         const started = Date.now();
         await simulateClickSquare(promotionChoice.getBoundingClientRect(), 0.8, promoMs);
-        const due = promoMs - (Date.now() - started);
-        if (due > 0) await promiseTimeout(due);
+        await waitUntil(started + promoMs);
     } else {
         console.warn('Mephisto: promotion picker never appeared; move may need a retry');
         return false;

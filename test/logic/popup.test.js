@@ -2163,7 +2163,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('...the page finds the piece in its own pocket on lichess, and not when the pocket holds none or on another site',
        run('lichess', 1) && !run('lichess', 0) && !run('chesscom', 1));
     ok('...and the move path drags from the pocket with the drag floor, keeps Fitts out of it, and lets a verified drop through',
-       /const pocket = pocketPieceBounds\(move\[0\]\);[\s\S]{0,700}const dragMs = Math\.max\(approachMs \+ travelMs, DRAG_MIN_MS\);\s*await simulateDragSquares\(pocket, getBoundsFromCoords\(move\.substring\(2, 4\)\)/.test(csrc)
+       /const pocket = isDrop \? pocketPieceBounds\(move\[0\]\) : null;/.test(csrc) && /const mustDrag = isDrop \|\|[\s\S]{0,700}const dragMs = Math\.max\(approachMs \+ travelMs, DRAG_MIN_MS\);\s*await simulateDragSquares\(pocket \?\? /.test(csrc)
        && /plannedMoveMs\(\) \* \(isDrop \? 1 : fittsScale/.test(csrc) && /if \(!DROP_RE\.test\(move \?\? ''\) && !UCI_RE\.test\(move \?\? ''\)\) \{\s*return simulateMove\(move, deselect\);/.test(csrc)); }
 { const psrc = panelSource();
     ok('picking the 4-player engine by hand remembers the engine it replaced, so the switch back restores it',

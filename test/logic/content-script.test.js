@@ -290,7 +290,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
        && (csrc.match(/overlayBox\((EVALBAR|EVALHIST|LIVESTATS)_OVERLAY_ID,/g) || []).length === 3, {z, panelZ, stray}); }
 { const csrc = contentSource();
     // a promotion choice is clicked only once it is on screen (BlitzTactics mounts its picker at 0x0)
-    const fnText = declSrc(csrc, 'simulatePromotionClicks') + '\n';
+    const fnText = ['waitUntil', 'simulatePromotionClicks'].map(n => declSrc(csrc, n)).join('\n');
     const clicks = [], c = vm.createContext({site: 'blitztactics', PROMO_MIN_MS: 0, is4PC: () => false, console: {warn() {}}});
     let polls = 0;
     c.getPromotionSelection = () => ({getBoundingClientRect: () => (++polls < 4 ? {x: 0, y: 0, width: 0, height: 0} : {x: 575, y: 57, width: 80, height: 80})});
@@ -684,9 +684,9 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
 // ---- audit 3.1.328 CLICK-2: the half-click is recorded when the from-click lands ----
 {
     const s = contentSource();
-    const a = s.indexOf("await simulateClickSquare(getBoundsFromCoords(move.substring(0, 2)), 0.8, pathA);"), b = s.indexOf('const dueEnd = (approachMs + travelMs)', a);
+    const a = s.indexOf("await simulateClickSquare(getBoundsFromCoords(move.substring(0, 2)), 0.8, pathA);"), b = s.indexOf('await waitUntil(started + approachMs + travelMs)', a);
     const body = s.slice(a, b);
-    const set = body.indexOf('halfClicked = move.substring(0, 2);'), wait = body.indexOf('await promiseTimeout(dueSecond)');
+    const set = body.indexOf('halfClicked = move.substring(0, 2);'), wait = body.indexOf('await waitUntil(started + approachMs)');
     ok('click pair: halfClicked is set before the between-clicks wait and cleared after the to-click', set > 0 && set < wait && body.lastIndexOf('halfClicked = null;') > body.indexOf('move.substring(2'));
 }
 // ---- audit 3.1.328 CLICK-5: overlays follow the ChessBase canvas board too ----
@@ -1414,7 +1414,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
         }
         ${half.replace('let halfClicked', 'var halfClicked').replace('let fromClickInFlight', 'var fromClickInFlight')}
         ${declSrc(s, 'squareIndex8') + '\n'}
-        ${['refuseUnplayable', 'squareRect', 'squareUnder', 'FITTS_REF_ID', 'fittsScale', 'moveTiming', 'pacing', 'plannedThinkMs', 'plannedMoveMs', 'simulateMove'].map(n => declSrc(s, n)).join('\n') + '\n'}
+        ${['refuseUnplayable', 'squareRect', 'squareUnder', 'FITTS_REF_ID', 'fittsScale', 'moveTiming', 'pacing', 'plannedThinkMs', 'plannedMoveMs', 'waitUntil', 'simulateMove'].map(n => declSrc(s, n)).join('\n') + '\n'}
         ${declSrc(s, 'repushAsResume') + '\n'}
         function noteMissedMove() {}
         ${declSrc(s, 'simulateMoveVerified')}`, c);
@@ -2652,7 +2652,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
         ${half.replace('let halfClicked', 'var halfClicked').replace('let fromClickInFlight', 'var fromClickInFlight')}
         ${declSrc(s, 'repushAsResume') + '\n'}
         ${declSrc(s, 'squareIndex8') + '\n'}
-        ${['refuseUnplayable', 'squareRect', 'squareUnder', 'FITTS_REF_ID', 'fittsScale', 'pacing', 'plannedThinkMs', 'plannedMoveMs', 'simulateMove'].map(n => declSrc(s, n)).join('\n') + '\n'}`, c);
+        ${['refuseUnplayable', 'squareRect', 'squareUnder', 'FITTS_REF_ID', 'fittsScale', 'pacing', 'plannedThinkMs', 'plannedMoveMs', 'waitUntil', 'simulateMove'].map(n => declSrc(s, n)).join('\n') + '\n'}`, c);
     const play = async (setting, paced) => {
         c.inputs.length = 0;
         vm.runInContext('onPushConfig', c)({pushConfig: true, config: {drag_moves: true, think_time: 0, think_variance: 0, move_time: setting, move_variance: setting}});
@@ -4523,7 +4523,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
         async function simulateDragSquares() { inputs.push('drag'); }
         ${half.replace('let halfClicked', 'var halfClicked').replace('let fromClickInFlight', 'var fromClickInFlight')}
         let endDragSelect = null;
-        ${['beginMoving', 'endMoving', 'removeOverlay', 'closePanel', 'squareIndex8', 'refuseUnplayable', 'squareRect', 'squareUnder', 'FITTS_REF_ID', 'fittsScale', 'moveTiming', 'pacing', 'plannedThinkMs', 'plannedMoveMs', 'simulateMove'].map(n => declSrc(s, n)).join('\n')}`, c);
+        ${['beginMoving', 'endMoving', 'removeOverlay', 'closePanel', 'squareIndex8', 'refuseUnplayable', 'squareRect', 'squareUnder', 'FITTS_REF_ID', 'fittsScale', 'moveTiming', 'pacing', 'plannedThinkMs', 'plannedMoveMs', 'waitUntil', 'simulateMove'].map(n => declSrc(s, n)).join('\n')}`, c);
     const play = async (close) => {
         c.inputs.length = 0; c.closeInThink = close;
         const gen = vm.runInContext('beginMoving(0)', c);
@@ -6052,7 +6052,7 @@ function panelDragRig(opts = {}) {
             const DROP_RE = /^[PNBRQ]@[a-h][1-8]$/, UCI_RE = /^[a-h][1-8][a-h][1-8][qrbn]?$/;
             function dropMove(r) { said.push(r.key + ':' + (r.vars && r.vars.piece)); }
             function clickableBoardBounds() { reached++; return null; } function noBoardRepush() {}
-            ${['refuseUnplayable', 'squareRect', 'squareUnder', 'FITTS_REF_ID', 'fittsScale', 'moveTiming', 'pacing', 'plannedThinkMs', 'plannedMoveMs', 'simulateMove'].map(n => declSrc(s, n)).join('\n')}`, c);
+            ${['refuseUnplayable', 'squareRect', 'squareUnder', 'FITTS_REF_ID', 'fittsScale', 'moveTiming', 'pacing', 'plannedThinkMs', 'plannedMoveMs', 'waitUntil', 'simulateMove'].map(n => declSrc(s, n)).join('\n')}`, c);
         return vm.runInContext(`simulateMove('${move}', false)`, c).then(v => ({v, said: c.said, reached: c.reached}));
     };
     // a site that queened by itself: the promotion square read back after the move landed
