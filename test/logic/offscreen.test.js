@@ -1,6 +1,6 @@
 // Logic checks: the offscreen document (engines, models, vision).
 // Run alone with: node test/logic/offscreen.test.js
-const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, generalSource, source, offscreenSource} = require('./harness');
+const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, generalSource, source, offscreenSource} = require('./harness'), {offscreenHost, fakeEngine} = require('../fake-world');
 
 // =================================================================================================
 // REBUILT 2026-09-05. The suite this file used to be was damaged beyond repair while reconciling it
@@ -216,23 +216,8 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
     // THE OFFSCREEN HOST, executed on a simulated clock (the whole file, chrome stubbed): an engine
     // thrown away by the 5-minute abandon sweep comes back on its next command with its setoptions
     // replayed first; a client that pings keeps its search; one disposed on purpose stays gone.
-    const src = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8').replace(/await import\(/g, 'await __imp(');
-    let now = 0; const timers = [];
-    const tick = () => new Promise(r => setImmediate(r));
-    const mk = (fn, ms, iv) => { const t = {at: now + ms, fn, iv}; timers.push(t); return t; };
-    const advance = async (ms) => { await tick(); const end = now + ms;
-        for (;;) { timers.sort((a, b) => a.at - b.at); const t = timers[0]; if (!t || t.at > end) break;
-            now = t.at; if (t.iv) t.at += t.iv; else timers.shift(); t.fn(); await tick(); } now = end; };
-    let listener, inits = 0; const got = [];
-    const c = {console: {log() {}}, Date: {now: () => now},
-        setTimeout: (f, ms) => mk(f, ms, 0), setInterval: (f, ms) => mk(f, ms, ms),
-        clearTimeout: (t) => { const i = timers.indexOf(t); if (i >= 0) timers.splice(i, 1); },
-        window: {close() {}},
-        __imp: async () => ({default: async () => { inits++; const n = inits; const e = {uci: (l) => { got.push([n, l]); if (l === 'stop') e.listen('bestmove e2e4'); },
-                                                         getRecommendedNnue: () => null, setNnueBuffer() {}}; return e; }}),
-        chrome: {runtime: {sendMessage: () => {}, onMessage: {addListener: (f) => listener = f}}}};
-    vm.createContext(c); vm.runInContext(src, c);
-    const msg = (id, o) => listener({toOffscreen: true, clientId: id, ...o}, {}, () => {});
+    let inits = 0; const got = [];
+    const {msg, advance} = offscreenHost(() => ({default: async () => { const n = ++inits, e = fakeEngine({uci: (l) => { got.push([n, l]); if (l === 'stop') e.listen('bestmove e2e4'); }}); return e; }}));
     msg('7', {cmd: 'init', engine: 'stockfish-11-hce'}); await advance(10);
     msg('7', {cmd: 'uci', line: 'setoption name MultiPV value 3'});
     msg('7', {cmd: 'uci', line: 'setoption name Threads value 2'});
@@ -261,19 +246,11 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
     // A CLOSED OPTIONS PAGE FREES ITS ENGINE AT ONCE. The Analysis page's "No limit" search used to run
     // until the 60 s lease after its tab closed: a tab close sends no dispose. The page now holds a
     // lease port per engine and the host disposes on its unannounced close.
-    const src = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8').replace(/await import\(/g, 'await __imp(');
-    let listener, onConnect, inits = 0; const said = [];
-    const c = {console: {log() {}}, Date, setTimeout: () => 0, setInterval: () => 0, clearTimeout() {}, window: {close() {}},
-        __imp: async () => ({default: async () => { const n = ++inits; return {uci: (l) => said.push([n, l]), getRecommendedNnue: () => null, setNnueBuffer() {}}; }}),
-        chrome: {runtime: {sendMessage: () => {}, onMessage: {addListener: (f) => listener = f}, onConnect: {addListener: (f) => onConnect = f}}}};
-    vm.createContext(c); vm.runInContext(src, c);
-    const msg = (id, o) => listener({toOffscreen: true, clientId: id, ...o}, {}, () => {});
+    let inits = 0; const said = [];
+    const {msg, ask, connect, advance} = offscreenHost(() => ({default: async () => { const n = ++inits; return fakeEngine({uci: (l) => said.push([n, l])}); }}));
     const port = (name) => { const p = {name, m: [], d: [], onMessage: {addListener: (f) => p.m.push(f)}, onDisconnect: {addListener: (f) => p.d.push(f)}};
-        p.post = (x) => p.m.forEach(f => f(x)); p.close = () => p.d.forEach(f => f()); onConnect(p); return p; };
-    // setImmediate ticks, not a 20 ms timer: Node runs timers in lists by duration, and a 20 ms timer
-    // armed here pulled CLICKA-5's own 20 ms timer ahead of its 0 ms one and broke that test.
-    const settle = async () => { for (let i = 0; i < 30; i++) await new Promise(r => setImmediate(r)); };
-    const stat = () => new Promise(r => listener({offscreenStat: true}, {}, r));
+        p.post = (x) => p.m.forEach(f => f(x)); p.close = () => p.d.forEach(f => f()); connect(p); return p; };
+    const settle = () => advance(10), stat = () => ask({offscreenStat: true});
     const pa = port('mephisto-engine-lease:analysis'); msg('analysis', {cmd: 'init', engine: 'stockfish-11-hce'}); await settle();
     msg('analysis', {cmd: 'uci', line: 'go infinite'});
     pa.close(); await settle();
@@ -415,44 +392,33 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
     // `stop`, so every Game Review's re-init left the previous pool's workers and heap alive (three
     // reviews at Normal: 4.7 -> 7.0 -> 9.1 GB). Now: `quit` (the build's clean exit) and, after a
     // grace period, any of ITS workers still alive are terminated.
-    const src = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8').replace(/await import\(/g, 'await __imp(');
     const workers = [];
     class FakeWorker { constructor(url, opts) { this.opts = opts; this.dead = false; workers.push(this); }
         postMessage() {} terminate() { this.dead = true; } }
-    let maiaFreed = 0, sawMemory = 0; const engines = [], timers = [];
+    let maiaFreed = 0, sawMemory = 0; const engines = [];
     const build = async (arg) => {
         const mem = arg && arg.wasmMemory;
         if (mem && mem.constructor && mem.constructor.name === 'Memory') sawMemory++;   // the vm's own WebAssembly
         const mine = [0, 1, 2].map(() => new c.Worker('sf.js', {type: 'module', name: 'em-pthread'}));   // the global, as the glue does
         for (const w of mine) w.postMessage({ha: 'load', La: [], Wa: mem, Xa: {}});
-        const e = {mine, said: [], uci(l) { this.said.push(l); }, getRecommendedNnue: () => null, setNnueBuffer() {}};
+        const e = fakeEngine({mine, said: [], uci(l) { this.said.push(l); }});
         engines.push(e);
         return e;
     };
-    let listener;
-    const c = {console: {log() {}}, Date, setTimeout: (f, ms) => { timers.push({f, ms}); return timers.length; }, setInterval: () => 0, clearTimeout() {}, window: {close() {}},
-        Worker: FakeWorker,
-        __imp: async (u) => /maia/.test(u)
-            ? {createMaiaEngine: async () => ({uci() {}, terminate() { maiaFreed++; }})}
-            : {default: build},
-        chrome: {runtime: {sendMessage: () => {}, onMessage: {addListener: (f) => listener = f}}}};
-    vm.createContext(c); vm.runInContext(src, c);
-    const msg = (id, o) => listener({toOffscreen: true, clientId: id, ...o}, {}, () => {});
-    const settle = () => new Promise(r => setTimeout(r, 20));
+    const {c, msg, advance, run} = offscreenHost((u) => /maia/.test(u) ? {createMaiaEngine: async () => ({uci() {}, terminate() { maiaFreed++; }})} : {default: build}, {Worker: FakeWorker});
     msg('review', {cmd: 'init', engine: 'stockfish-11-hce'}); msg('review-1', {cmd: 'init', engine: 'stockfish-11-hce'});
     msg('7', {cmd: 'init', engine: 'stockfish-11-hce'}); msg('review-human', {cmd: 'init', engine: 'maia'});
-    await settle();
+    await advance(10);
     ok('dispose contract: each load runs on a Memory the host holds', sawMemory === 3, sawMemory);
     const [a, b, panel] = [workers.slice(0, 3), workers.slice(3, 6), workers.slice(6, 9)];
-    const grace = Number((src.match(/const QUIT_GRACE_MS = (\d+);/) || [])[1]);
-    const graceRuns = () => { for (const t of timers.splice(0)) if (t.ms === grace) t.f(); };
+    const graceRuns = () => advance(run('QUIT_GRACE_MS'));
     msg('review', {cmd: 'dispose'});
     ok('...a dispose sends that engine stop then quit (the build\'s own exit), and nobody else quit',
        engines[0].said.join('|') === 'stop|quit' && !engines.slice(1).some(e => e.said.includes('quit')), engines.map(e => e.said));
-    graceRuns();
+    await graceRuns();
     ok('...after the grace period every pthread worker of that engine is terminated', a.every(w => w.dead), a.map(w => w.dead));
     ok('...and none of another review engine or the panel\'s', !b.some(w => w.dead) && !panel.some(w => w.dead));
-    msg('review-1', {cmd: 'init', engine: 'stockfish-11-hce'}); await settle(); graceRuns();
+    msg('review-1', {cmd: 'init', engine: 'stockfish-11-hce'}); await advance(10); await graceRuns();
     ok('...a re-init (the next review on the same client) frees the engine it replaces', b.every(w => w.dead) && !panel.some(w => w.dead)
        && engines[1].said.includes('quit') && !engines[2].said.includes('quit'));
     msg('review-human', {cmd: 'dispose'});
@@ -493,34 +459,21 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
 (async () => {
     // The whole offscreen host on a simulated clock, with no engine client (a native/cloud/Remote
     // panel): a recognition that takes 45 s (a first-use model download) must not be closed under.
-    const src = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8').replace(/import\(/g, '__imp(');
-    let now = 0; const timers = [];
-    const tick = () => new Promise(r => setImmediate(r));
-    const mk = (fn, ms, iv) => { const t = {at: now + ms, fn, iv}; timers.push(t); return t; };
-    const advance = async (ms) => { await tick(); const end = now + ms;
-        for (;;) { timers.sort((a, b) => a.at - b.at); const t = timers[0]; if (!t || t.at > end) break;
-            now = t.at; if (t.iv) t.at += t.iv; else timers.shift(); t.fn(); await tick(); } now = end; await tick(); };
-    let listener, closedAt = null; const answers = [];
-    const c = {console: {log() {}}, Date: {now: () => now},
-        setTimeout: (f, ms) => mk(f, ms, 0), setInterval: (f, ms) => mk(f, ms, ms),
-        clearTimeout: (t) => { const i = timers.indexOf(t); if (i >= 0) timers.splice(i, 1); },
-        clearInterval: (t) => { const i = timers.indexOf(t); if (i >= 0) timers.splice(i, 1); },
-        window: {close() { if (closedAt === null) closedAt = now; }},
-        __imp: async () => ({recognize: (a) => new Promise(r => mk(() => r({fen: 'x', id: a.id}), a.ms, 0))}),
-        chrome: {runtime: {sendMessage: () => {}, onMessage: {addListener: (f) => listener = f}}}};
-    vm.createContext(c); vm.runInContext(src, c);
+    const answers = [];
+    const {ask, advance, now, closedAt, clock} = offscreenHost(() => ({recognize: (a) => clock.after(a.ms, () => ({fen: 'x', id: a.id}))}));
+    const read = (id, ms) => ask({recognizeBoard: {id, ms}}).then(r => answers.push(r));
     await advance(10000);
-    listener({recognizeBoard: {id: 1, ms: 45000}}, {}, (r) => answers.push(r));
+    read(1, 45000);
     await advance(40000);                                  // 50 s after load, the read still going
-    ok('SYS-1: no close while a screen read is in flight past the 30 s idle mark', closedAt === null, closedAt);
+    ok('SYS-1: no close while a screen read is in flight past the 30 s idle mark', closedAt() === null, closedAt());
     await advance(10000);
     ok('...the read answers', answers.length === 1 && answers[0].id === 1, answers);
     // Follow Screen: a read every 500 ms for a minute keeps it open throughout
-    for (let i = 0; i < 120; i++) { listener({recognizeBoard: {id: 2, ms: 200}}, {}, (r) => answers.push(r)); await advance(500); }
-    ok('...a minute of back-to-back reads keeps it open', closedAt === null && answers.length === 121, [closedAt, answers.length]);
-    const last = now;
+    for (let i = 0; i < 120; i++) { read(2, 200); await advance(500); }
+    ok('...a minute of back-to-back reads keeps it open', closedAt() === null && answers.length === 121, [closedAt(), answers.length]);
+    const last = now();
     await advance(31000);
-    ok('...and it still closes 30 s after the last read ends', closedAt !== null && closedAt - last >= 29000 && closedAt - last <= 30500, [closedAt, last]);
+    ok('...and it still closes 30 s after the last read ends', closedAt() !== null && closedAt() - last >= 29000 && closedAt() - last <= 30500, [closedAt(), last]);
 })().catch(e => { fails++; console.log('FAIL SYS-1 offscreen checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.329 PLAY-2 / ENGINE-5: Maia-2 answers in the order asked; a premove reply must be legal where it was meant ----
 (async () => {
@@ -568,23 +521,9 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
 (async () => {
     // The whole offscreen host on a simulated clock. Load 1 takes 100 ms, load 2 (an engine switch
     // 10 ms later) 300 ms; a `position` sent at 200 ms, after load 1 settled but while load 2 runs.
-    const src = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8').replace(/await import\(/g, 'await __imp(');
-    let now = 1e6; const timers = [];   // a real clock reading: the 30 s respawn backoff is measured from 0
-    const tick = () => new Promise(r => setImmediate(r));
-    const mk = (fn, ms, iv) => { const t = {at: now + ms, fn, iv}; timers.push(t); return t; };
-    const advance = async (ms) => { await tick(); const end = now + ms;
-        for (;;) { timers.sort((a, b) => a.at - b.at); const t = timers[0]; if (!t || t.at > end) break;
-            now = t.at; if (t.iv) t.at += t.iv; else timers.shift(); t.fn(); await tick(); } now = end; await tick(); };
-    let listener, inits = 0; const got = [], delays = [100, 300, 300];
-    const c = {console: {log() {}}, Date: {now: () => now},
-        setTimeout: (f, ms) => mk(f, ms, 0), setInterval: (f, ms) => mk(f, ms, ms),
-        clearTimeout: (t) => { const i = timers.indexOf(t); if (i >= 0) timers.splice(i, 1); },
-        window: {close() {}},
-        __imp: async () => ({default: () => { const n = ++inits; return new Promise(r => mk(() => r({
-            uci: (l) => got.push([n, l]), getRecommendedNnue: () => null, setNnueBuffer() {}}), delays[n - 1], 0)); }}),
-        chrome: {runtime: {sendMessage: () => {}, onMessage: {addListener: (f) => listener = f}}}};
-    vm.createContext(c); vm.runInContext(src, c);
-    const msg = (o) => listener({toOffscreen: true, clientId: '5', ...o}, {}, () => {});
+    let inits = 0; const got = [], delays = [100, 300, 300];
+    const host = offscreenHost(() => ({default: () => { const n = ++inits; return host.clock.after(delays[n - 1], () => fakeEngine({uci: (l) => got.push([n, l])})); }}));
+    const {advance} = host, msg = (m) => host.msg('5', m);
     msg({cmd: 'init', engine: 'stockfish-11-hce'}); await advance(10);
     msg({cmd: 'init', engine: 'stockfish-18-nnue'}); msg({cmd: 'uci', line: 'isready'});
     await advance(190);                                       // load 1 has settled (superseded), load 2 has not
@@ -598,31 +537,17 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
     // The whole offscreen host on a simulated clock. Client 5: a Stockfish net download that reports
     // progress and then fails, superseded at 100 ms by a switch to SF 11. Client 6: a Fairy load whose
     // variant handshake answers after the switch, and does not list the variant asked for.
-    const src = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8').replace(/await import\(/g, 'await __imp(');
-    let now = 1e6; const timers = [];
-    const tick = () => new Promise(r => setImmediate(r));
-    const mk = (fn, ms, iv) => { const t = {at: now + ms, fn, iv}; timers.push(t); return t; };
-    const advance = async (ms) => { await tick(); const end = now + ms;
-        for (;;) { timers.sort((a, b) => a.at - b.at); const t = timers[0]; if (!t || t.at > end) break;
-            now = t.at; if (t.iv) t.at += t.iv; else timers.shift(); t.fn(); await tick(); } now = end; await tick(); };
-    let listener; const out = [];
-    const engine = (path) => { const e = {getRecommendedNnue: (i) => (i === 0 && /sf_18/.test(path) ? 'nn-x.nnue' : null), setNnueBuffer() {},
-        uci: (l) => { if (l === 'uci') mk(() => { e.listen('option name UCI_Variant type combo default chess var chess'); e.listen('uciok'); }, 150, 0); }};
+    const out = [];
+    const engine = (path) => { const e = fakeEngine({getRecommendedNnue: (i) => (i === 0 && /sf_18/.test(path) ? 'nn-x.nnue' : null),
+        uci: (l) => { if (l === 'uci') clock.setTimeout(() => { e.listen('option name UCI_Variant type combo default chess var chess'); e.listen('uciok'); }, 150); }});
         return e; };
-    const c = {console: {log() {}}, Date: {now: () => now},
-        setTimeout: (f, ms) => mk(f, ms, 0), setInterval: (f, ms) => mk(f, ms, ms),
-        clearTimeout: (t) => { const i = timers.indexOf(t); if (i >= 0) timers.splice(i, 1); },
-        window: {close() {}},
-        __imp: async (path) => /model-fetch/.test(path)
-            ? {fetchModel: (base, file, note) => new Promise((res, rej) => {
-                mk(() => note(`mephisto-download ${file} 1 10`), 50, 0);
-                mk(() => note(`mephisto-download ${file} 5 10`), 150, 0);
-                mk(() => rej(new Error('MPH-N03: nn-x.nnue failed its SHA-256 check')), 200, 0); })}
-            : {default: () => new Promise(r => mk(() => r(engine(path)), 10, 0))},
-        chrome: {runtime: {sendMessage: (m) => out.push([now, m]), onMessage: {addListener: (f) => listener = f}}}};
-    vm.createContext(c); vm.runInContext(src, c);
-    const msg = (id, o) => listener({toOffscreen: true, clientId: id, ...o}, {}, () => {});
-    const t0 = now;
+    const {msg, advance, now, run, clock} = offscreenHost((path) => /model-fetch/.test(path)
+        ? {fetchModel: (base, file, note) => {
+            clock.setTimeout(() => note(`mephisto-download ${file} 1 10`), 50);
+            clock.setTimeout(() => note(`mephisto-download ${file} 5 10`), 150);
+            return clock.after(200, () => { throw new Error('MPH-N03: nn-x.nnue failed its SHA-256 check'); }); }}
+        : {default: () => clock.after(10, () => engine(path))}, {heard: (m) => out.push([now(), m])});
+    const t0 = now();
     msg('5', {cmd: 'init', engine: 'stockfish-18-nnue'});
     msg('6', {cmd: 'init', engine: 'fairy-stockfish-14-nnue', variant: 'atomic'});
     await advance(100);
@@ -633,37 +558,22 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
     ok('ENGINEB-2: the replaced load\'s download progress and its failure do not reach the engine that replaced it',
        JSON.stringify(after('5')) === JSON.stringify(['ready']), after('5'));
     ok('...nor its "not a variant this engine has" note', JSON.stringify(after('6')) === JSON.stringify(['ready']), after('6'));
-    ok('...and the stale failure does not hold back a respawn', vm.runInContext("loadFailedAt['5']", c) === undefined);
+    ok('...and the stale failure does not hold back a respawn', run("loadFailedAt['5']") === undefined);
     ok('...while the live load\'s own progress still shows', out.some(([t, m]) => t <= t0 + 100 && m.clientId === '5' && /mephisto-download nn-x.nnue 1 10/.test(m.line || '')));
 })().catch(e => { fails++; console.log('FAIL ENGINEB-2 offscreen checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 ENGINEA-4: a lease ping from a panel with no engine here does not hold the document open ----
 (async () => {
     // The whole offscreen host on a simulated clock: a panel on SF 11 switches to a native engine
     // (dispose) and keeps pinging every 15 s, as popup.js does for as long as it is open.
-    const src = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8').replace(/await import\(/g, 'await __imp(');
-    let now = 1e6; const timers = [];
-    const tick = () => new Promise(r => setImmediate(r));
-    const mk = (fn, ms, iv) => { const t = {at: now + ms, fn, iv}; timers.push(t); return t; };
-    const advance = async (ms) => { await tick(); const end = now + ms;
-        for (;;) { timers.sort((a, b) => a.at - b.at); const t = timers[0]; if (!t || t.at > end) break;
-            now = t.at; if (t.iv) t.at += t.iv; else timers.shift(); t.fn(); await tick(); } now = end; await tick(); };
-    let listener, closedAt = null;
-    const c = {console: {log() {}}, Date: {now: () => now},
-        setTimeout: (f, ms) => mk(f, ms, 0), setInterval: (f, ms) => mk(f, ms, ms),
-        clearTimeout: (t) => { const i = timers.indexOf(t); if (i >= 0) timers.splice(i, 1); },
-        window: {close() { if (closedAt === null) closedAt = now; }},
-        __imp: async () => ({default: async () => ({uci() {}, getRecommendedNnue: () => null, setNnueBuffer() {}})}),
-        chrome: {runtime: {sendMessage: () => {}, onMessage: {addListener: (f) => listener = f}}}};
-    vm.createContext(c); vm.runInContext(src, c);
-    const msg = (id, o) => listener({toOffscreen: true, clientId: id, ...o}, {}, () => {});
+    const {msg, advance, now, closedAt} = offscreenHost(() => ({default: async () => fakeEngine()}));
     msg('9', {cmd: 'init', engine: 'stockfish-11-hce'}); await advance(10);
     for (let i = 0; i < 4; i++) { await advance(15000); msg('9', {cmd: 'ping'}); }
-    ok('ENGINEA-4: a pinging panel that holds an engine keeps the document open', closedAt === null, closedAt);
+    ok('ENGINEA-4: a pinging panel that holds an engine keeps the document open', closedAt() === null, closedAt());
     msg('9', {cmd: 'dispose'});
-    const gone = now;
+    const gone = now();
     for (let i = 0; i < 8; i++) { await advance(15000); msg('9', {cmd: 'ping'}); }
     ok('...after a switch away from it, the pings no longer do: it closes 30 s after the dispose',
-       closedAt !== null && closedAt - gone >= 29000 && closedAt - gone <= 31000, closedAt && closedAt - gone);
+       closedAt() !== null && closedAt() - gone >= 29000 && closedAt() - gone <= 31000, closedAt() && closedAt() - gone);
 })().catch(e => { fails++; console.log('FAIL ENGINEA-4 offscreen checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 ENGINEB-4: one download per model however many loads ask at once; one recogniser pair ----
 (async () => {
@@ -757,25 +667,10 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
 // ---- audit 3.1.331 OFFSCREEN-1: a dispose for a client with no engine, or a queued line, re-arms the idle close ----
 (async () => {
     // The whole offscreen host on a simulated clock, one fresh document per case.
-    const src = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8').replace(/await import\(/g, 'await __imp(');
     const host = (opts = {}) => {
-        let now = 1e6, closedAt = null, listener; const timers = [];
-        const tick = () => new Promise(r => setImmediate(r));
-        const mk = (fn, ms, iv) => { const t = {at: now + ms, fn, iv}; timers.push(t); return t; };
-        const advance = async (ms) => { await tick(); const end = now + ms;
-            for (;;) { timers.sort((a, b) => a.at - b.at); const t = timers[0]; if (!t || t.at > end) break;
-                now = t.at; if (t.iv) t.at += t.iv; else timers.shift(); t.fn(); await tick(); } now = end; await tick(); };
-        const c = {console: {log() {}}, Date: {now: () => now},
-            setTimeout: (f, ms) => mk(f, ms, 0), setInterval: (f, ms) => mk(f, ms, ms),
-            clearTimeout: (t) => { const i = timers.indexOf(t); if (i >= 0) timers.splice(i, 1); },
-            window: {close() { if (closedAt === null) closedAt = now; }},
-            __imp: async (path) => /model-fetch/.test(path)
-                ? {fetchModel: async () => { throw new Error('MPH-N01: offline'); }}
-                : {default: () => new Promise(r => mk(() => r({uci() {}, getRecommendedNnue: (i) => (i === 0 && opts.net ? 'nn-a.nnue' : null), setNnueBuffer() {}}), opts.loadMs || 10, 0))},
-            chrome: {runtime: {sendMessage: () => {}, onMessage: {addListener: (f) => listener = f}}}};
-        vm.createContext(c); vm.runInContext(src, c);
-        return {advance, now: () => now, closedAt: () => closedAt, queued: (id) => vm.runInContext('pending', c)[id],
-                msg: (id, o) => listener({toOffscreen: true, clientId: id, ...o}, {}, () => {})};
+        const h = offscreenHost((path) => /model-fetch/.test(path) ? {fetchModel: async () => { throw new Error('MPH-N01: offline'); }}
+            : {default: () => h.clock.after(opts.loadMs || 10, () => fakeEngine({getRecommendedNnue: (i) => (i === 0 && opts.net ? 'nn-a.nnue' : null)}))});
+        return {...h, queued: (id) => h.run('pending')[id]};
     };
     // a tab on SF 11 closes: background-script.js tabs.onRemoved disposes '<tab>' and its four sub-clients
     let h = host();
@@ -818,26 +713,13 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
 (async () => {
     // The whole offscreen host on a simulated clock; SF 19 recommends one net, and the download fails
     // until `netUp` (or setNnueBuffer throws when `badBuffer`).
-    const src = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8').replace(/await import\(/g, 'await __imp(');
     const host = (st) => {
-        let now = 1e6, listener; const timers = [], out = [], engines = [];
-        const tick = () => new Promise(r => setImmediate(r));
-        const mk = (fn, ms, iv) => { const t = {at: now + ms, fn, iv}; timers.push(t); return t; };
-        const advance = async (ms) => { await tick(); const end = now + ms;
-            for (;;) { timers.sort((a, b) => a.at - b.at); const t = timers[0]; if (!t || t.at > end) break;
-                now = t.at; if (t.iv) t.at += t.iv; else timers.shift(); t.fn(); await tick(); } now = end; await tick(); };
-        const c = {console: {log() {}}, Date: {now: () => now},
-            setTimeout: (f, ms) => mk(f, ms, 0), setInterval: (f, ms) => mk(f, ms, ms),
-            clearTimeout: (t) => { const i = timers.indexOf(t); if (i >= 0) timers.splice(i, 1); },
-            window: {close() {}},
-            __imp: async (path) => /model-fetch/.test(path)
-                ? {fetchModel: async () => { if (!st.netUp) throw new Error('MPH-N01: offline'); return new ArrayBuffer(4); }}
-                : {default: async () => { const e = {got: [], uci: (l) => { e.got.push(l); if (l === 'stop') e.listen && e.listen('bestmove e2e4'); },
-                    getRecommendedNnue: (i) => (i === 0 ? 'nn-a.nnue' : null),
-                    setNnueBuffer() { if (st.badBuffer) throw new Error('RuntimeError: unreachable'); }}; engines.push(e); return e; }},
-            chrome: {runtime: {sendMessage: (m) => out.push(m), onMessage: {addListener: (f) => listener = f}}}};
-        vm.createContext(c); vm.runInContext(src, c);
-        return {advance, out, engines, c, msg: (id, o) => listener({toOffscreen: true, clientId: id, ...o}, {}, () => {})};
+        const out = [], engines = [];
+        const h = offscreenHost((path) => /model-fetch/.test(path) ? {fetchModel: async () => { if (!st.netUp) throw new Error('MPH-N01: offline'); return new ArrayBuffer(4); }}
+            : {default: async () => { const e = fakeEngine({got: [], uci: (l) => { e.got.push(l); if (l === 'stop') e.listen && e.listen('bestmove e2e4'); },
+                getRecommendedNnue: (i) => (i === 0 ? 'nn-a.nnue' : null),
+                setNnueBuffer() { if (st.badBuffer) throw new Error('RuntimeError: unreachable'); }}); engines.push(e); return e; }}, {heard: (m) => out.push(m)});
+        return {...h, out, engines};
     };
     const st = {netUp: false};
     const h = host(st);
@@ -866,32 +748,19 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
 (async () => {
     // The whole offscreen host on a simulated clock. The arrow engine (':ua') sends its init and then
     // nothing until 'ready'; the init lands 10 ms before the 20 s sweep and the load takes 5 ms.
-    const src = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8').replace(/await import\(/g, 'await __imp(');
-    let now = 1e6, listener; const timers = [], out = [];
-    const tick = () => new Promise(r => setImmediate(r));
-    const mk = (fn, ms, iv) => { const t = {at: now + ms, fn, iv}; timers.push(t); return t; };
-    const advance = async (ms) => { await tick(); const end = now + ms;
-        for (;;) { timers.sort((a, b) => a.at - b.at); const t = timers[0]; if (!t || t.at > end) break;
-            now = t.at; if (t.iv) t.at += t.iv; else timers.shift(); t.fn(); await tick(); } now = end; await tick(); };
-    const c = {console: {log() {}}, Date: {now: () => now},
-        setTimeout: (f, ms) => mk(f, ms, 0), setInterval: (f, ms) => mk(f, ms, ms),
-        clearTimeout: (t) => { const i = timers.indexOf(t); if (i >= 0) timers.splice(i, 1); },
-        window: {close() {}},
-        __imp: async () => ({default: () => new Promise(r => mk(() => r({uci() {}, getRecommendedNnue: () => null, setNnueBuffer() {}}), 5, 0))}),
-        chrome: {runtime: {sendMessage: (m) => out.push(m), onMessage: {addListener: (f) => listener = f}}}};
-    vm.createContext(c); vm.runInContext(src, c);
-    const msg = (id, o) => listener({toOffscreen: true, clientId: id, ...o}, {}, () => {});
-    const has = (id) => vm.runInContext(`Object.keys(clients).includes(${JSON.stringify(id)})`, c);
+    const out = [];
+    const {msg, advance, run, clock} = offscreenHost(() => ({default: () => clock.after(5, () => fakeEngine())}), {heard: (m) => out.push(m)});
+    const has = (id) => run(`Object.keys(clients).includes(${JSON.stringify(id)})`);
     await advance(19990);
     msg('7:ua', {cmd: 'init', engine: 'stockfish-11-hce', variant: 'chess'});
     await advance(30);   // ready at +5 ms, the sweep at +10 ms, no line from the client yet
     ok('OFFSCREEN-3: the init renews the lease, so the sweep right after ready keeps the fresh engine',
-       out.some(m => m.clientId === '7:ua' && m.kind === 'ready') && has('7:ua'), vm.runInContext('Object.keys(clients)', c));
+       out.some(m => m.clientId === '7:ua' && m.kind === 'ready') && has('7:ua'), run('Object.keys(clients)'));
     await advance(330000);
     ok('...a client silent for 5 minutes after that is still disposed as abandoned', !has('7:ua'));
     msg('8', {cmd: 'init', engine: 'stockfish-11-hce'}); await advance(30);
     msg('8', {cmd: 'dispose'});
-    ok('...and an explicit dispose forgets the client\'s lease', vm.runInContext("lastSeen['8'] === undefined && lastSeen['7:ua'] === undefined", c));
+    ok('...and an explicit dispose forgets the client\'s lease', run("lastSeen['8'] === undefined && lastSeen['7:ua'] === undefined"));
 })().catch(e => { fails++; console.log('FAIL OFFSCREEN-3 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 VISION-2: a Read Position press re-detects the board instead of reusing the tab's cached box ----
 (async () => {
@@ -1294,26 +1163,12 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
 (async () => {
     // The whole offscreen host on a simulated clock. SF 19 recommends one net; each download waits
     // until the test rejects it. An engine records every uci line and whether terminate() reached it.
-    const src = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8').replace(/await import\(/g, 'await __imp(');
     const host = () => {
-        let now = 1e6, listener; const timers = [], engines = [], downloads = [];
-        const tick = () => new Promise(r => setImmediate(r));
-        const mk = (fn, ms, iv) => { const t = {at: now + ms, fn, iv}; timers.push(t); return t; };
-        const advance = async (ms) => { await tick(); const end = now + ms;
-            for (;;) { timers.sort((a, b) => a.at - b.at); const t = timers[0]; if (!t || t.at > end) break;
-                now = t.at; if (t.iv) t.at += t.iv; else timers.shift(); t.fn(); await tick(); } now = end; await tick(); };
-        const c = {console: {log() {}}, Date: {now: () => now},
-            setTimeout: (f, ms) => mk(f, ms, 0), setInterval: (f, ms) => mk(f, ms, ms),
-            clearTimeout: (t) => { const i = timers.indexOf(t); if (i >= 0) timers.splice(i, 1); },
-            window: {close() {}},
-            __imp: async (path) => /model-fetch/.test(path)
-                ? {fetchModel: () => new Promise((res, rej) => downloads.push(rej))}
-                : {default: async () => { const e = {got: [], terminated: false, uci: (l) => e.got.push(l),
-                    terminate() { e.terminated = true; },
-                    getRecommendedNnue: (i) => (i === 0 ? 'nn-a.nnue' : null), setNnueBuffer() {}}; engines.push(e); return e; }},
-            chrome: {runtime: {sendMessage: () => {}, onMessage: {addListener: (f) => listener = f}}}};
-        vm.createContext(c); vm.runInContext(src, c);
-        return {advance, engines, downloads, msg: (id, o) => listener({toOffscreen: true, clientId: id, ...o}, {}, () => {})};
+        const engines = [], downloads = [];
+        const h = offscreenHost((path) => /model-fetch/.test(path) ? {fetchModel: () => new Promise((res, rej) => downloads.push(rej))}
+            : {default: async () => { const e = fakeEngine({got: [], terminated: false, uci: (l) => e.got.push(l), terminate() { e.terminated = true; },
+                getRecommendedNnue: (i) => (i === 0 ? 'nn-a.nnue' : null)}); engines.push(e); return e; }});
+        return {...h, engines, downloads};
     };
     // a tab disposed while its net download is pending; the download fails afterwards
     let h = host();
@@ -1658,32 +1513,18 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
 (async () => {
     // The whole offscreen host on a simulated clock. A suspend is the wall clock jumping while no timer
     // runs; at wake the 20 s sweep fires before the client's next ping.
-    const src = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8').replace(/await import\(/g, 'await __imp(');
-    let now = 1e6, listener; const timers = [], out = [], uci = [];
-    const tick = () => new Promise(r => setImmediate(r));
-    const mk = (fn, ms, iv) => { const t = {at: now + ms, fn, iv}; timers.push(t); return t; };
-    const advance = async (ms) => { await tick(); const end = now + ms;
-        for (;;) { timers.sort((a, b) => a.at - b.at); const t = timers[0]; if (!t || t.at > end) break;
-            now = t.at; if (t.iv) t.at += t.iv; else timers.shift(); t.fn(); await tick(); } now = end; await tick(); };
-    const sleepFor = (ms) => { now += ms; for (const t of timers) t.at += ms; };   // timers pause, Date.now() does not
-    const c = {console: {log() {}}, Date: {now: () => now},
-        setTimeout: (f, ms) => mk(f, ms, 0), setInterval: (f, ms) => mk(f, ms, ms),
-        clearTimeout: (t) => { const i = timers.indexOf(t); if (i >= 0) timers.splice(i, 1); },
-        window: {close() {}},
-        __imp: async () => ({default: () => new Promise(r => mk(() => r({uci(l) { uci.push(l); }, getRecommendedNnue: () => null, setNnueBuffer() {}}), 5, 0))}),
-        chrome: {runtime: {sendMessage: (m) => out.push(m), onMessage: {addListener: (f) => listener = f}}}};
-    vm.createContext(c); vm.runInContext(src, c);
-    const msg = (id, o) => listener({toOffscreen: true, clientId: id, ...o}, {}, () => {});
-    const has = (id) => vm.runInContext(`Object.keys(clients).includes(${JSON.stringify(id)})`, c);
+    const out = [], uci = [];
+    const {msg, advance, run, clock} = offscreenHost(() => ({default: () => clock.after(5, () => fakeEngine({uci(l) { uci.push(l); }}))}), {heard: (m) => out.push(m)});
+    const has = (id) => run(`Object.keys(clients).includes(${JSON.stringify(id)})`);
     msg('rv-0', {cmd: 'init', engine: 'stockfish-11-hce', variant: 'chess'});
     await advance(30);
     msg('rv-0', {cmd: 'uci', line: 'go depth 20'});
     await advance(5000);
-    sleepFor(6 * 60000);                     // the lid closed for 6 minutes mid-search
+    clock.sleep(6 * 60000);                     // the lid closed for 6 minutes mid-search
     await advance(16000);                    // the sweep fires at wake, before the next ping
     ok('SLEEP: a 6 min suspend keeps the engine and its running search (no stop, no dispose)',
        has('rv-0') && !uci.includes('stop'), {has: has('rv-0'), uci});
-    sleepFor(2 * 60000);
+    clock.sleep(2 * 60000);
     await advance(16000);
     ok('SLEEP: a 2 min suspend does not stop the search either', !uci.includes('stop'), uci);
     await advance(90000);                    // awake now, and the client really went silent
@@ -1696,47 +1537,20 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
 (async () => {
     // The whole offscreen host on a simulated clock, no client: it arms its 30 s close at load. The worker
     // checks it exists 10 ms before that and asks it to hold; the client's init would land a few ms later.
-    const src = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8');
-    let now = 0, listener, closedAt = null; const timers = [], answers = [];
-    const tick = () => new Promise(r => setImmediate(r));
-    const mk = (fn, ms, iv) => { const t = {at: now + ms, fn, iv}; timers.push(t); return t; };
-    const advance = async (ms) => { await tick(); const end = now + ms;
-        for (;;) { timers.sort((a, b) => a.at - b.at); const t = timers[0]; if (!t || t.at > end) break;
-            now = t.at; if (t.iv) t.at += t.iv; else timers.shift(); t.fn(); await tick(); } now = end; await tick(); };
-    const c = {console: {log() {}}, Date: {now: () => now},
-        setTimeout: (f, ms) => mk(f, ms, 0), setInterval: (f, ms) => mk(f, ms, ms),
-        clearTimeout: (t) => { const i = timers.indexOf(t); if (i >= 0) timers.splice(i, 1); },
-        window: {close() { if (closedAt === null) closedAt = now; }},
-        chrome: {runtime: {sendMessage: () => {}, onMessage: {addListener: (f) => listener = f}}}};
-    vm.createContext(c); vm.runInContext(src, c);
+    const {ask, advance, now, closedAt} = offscreenHost(() => ({})), t0 = now(), answers = [];
     await advance(29990);
-    listener({offscreenHold: true}, {}, (r) => answers.push(r));
+    ask({offscreenHold: true}).then(r => answers.push(r));
     await advance(50);
     ok('OFFSCREEN-HOLD: a hold 10 ms before the idle close answers and keeps the document open',
-       closedAt === null && answers.length === 1 && answers[0].held === true, {closedAt, answers});
+       closedAt() === null && answers.length === 1 && answers[0].held === true, [closedAt(), answers]);
     await advance(30000);
     ok('OFFSCREEN-HOLD: ...and with no client after it, the document still closes 30 s after the hold',
-       closedAt !== null && closedAt >= 59990 && closedAt <= 60000, closedAt);
+       closedAt() !== null && closedAt() - t0 >= 59990 && closedAt() - t0 <= 60000, closedAt());
 })().catch(e => { fails++; console.log('FAIL OFFSCREEN-HOLD checks threw: ' + (e && e.stack || e)); });
 // ---- RESPAWN-QUEUE-1: a respawn after a failed load keeps the lines queued during the backoff ----
 (async () => {
-    const src = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8').replace(/await import\(/g, 'await __imp(');
-    let now = 1e6; const timers = [];
-    const tick = () => new Promise(r => setImmediate(r));
-    const mk = (fn, ms, iv) => { const t = {at: now + ms, fn, iv}; timers.push(t); return t; };
-    const advance = async (ms) => { await tick(); const end = now + ms;
-        for (;;) { timers.sort((a, b) => a.at - b.at); const t = timers[0]; if (!t || t.at > end) break;
-            now = t.at; if (t.iv) t.at += t.iv; else timers.shift(); t.fn(); await tick(); } now = end; };
-    let listener, inits = 0; const got = [];
-    const c = {console: {log() {}, warn() {}, error() {}}, Date: {now: () => now},
-        setTimeout: (f, ms) => mk(f, ms, 0), setInterval: (f, ms) => mk(f, ms, ms),
-        clearTimeout: (t) => { const i = timers.indexOf(t); if (i >= 0) timers.splice(i, 1); },
-        window: {close() {}},
-        __imp: async () => ({default: async () => { inits++; if (inits === 1) throw new Error('net fetch failed (offline)');
-            const n = inits; return {uci: (l) => got.push([n, l]), getRecommendedNnue: () => null, setNnueBuffer() {}}; }}),
-        chrome: {runtime: {sendMessage: () => {}, onMessage: {addListener: (f) => listener = f}}}};
-    vm.createContext(c); vm.runInContext(src, c);
-    const msg = (id, o) => listener({toOffscreen: true, clientId: id, ...o}, {}, () => {});
+    let inits = 0; const got = [];
+    const {msg, advance} = offscreenHost(() => ({default: async () => { const n = ++inits; if (n === 1) throw new Error('net fetch failed (offline)'); return fakeEngine({uci: (l) => got.push([n, l])}); }}));
     msg('9', {cmd: 'init', engine: 'stockfish-11-hce'}); await advance(10);   // the load fails
     msg('9', {cmd: 'uci', line: 'setoption name MultiPV value 2'});
     msg('9', {cmd: 'uci', line: 'position fen 8/8/8/8/8/8/8/K6k w - - 0 1'});
