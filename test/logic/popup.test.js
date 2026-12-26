@@ -4581,7 +4581,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
 
     // chess.com's classifier: the run ends while another options page is open
     const said = [];
-    const ee = await run(fn('const tr =') + declsOf(rj, ['runButtons', 'beginRun', 'endRun']) + '\nvar eeHave = true, practice = {stop() {}}, fillThinkTime = () => {}, incrementFromTimeControl = () => 0;\n' + clickWiring(rj, 'rv_ee_run'),
+    const ee = await run(fn('const tr =') + declsOf(rj, ['runButtons', 'beginRun', 'endRun', 'askClassifier']) + '\nvar eeHave = true, practice = {stop() {}}, fillThinkTime = () => {}, incrementFromTimeControl = () => 0;\n' + clickWiring(rj, 'rv_ee_run'),
         ['rv_ee_run', 'rv_run', 'rv_stop'], (away) => ({
             games: [{tags: {}}], eeSay: (t, bad) => said.push([t, !!bad]), eeCached: async () => ({}), eeSync() {}, charmSync() {}, eeRow: {sync() {}}, charmRow: {sync() {}},
             selectedGame: () => ({tags: {}}), eeTier: () => ({movetime: 1000, build: 'x', label: 'Card'}),

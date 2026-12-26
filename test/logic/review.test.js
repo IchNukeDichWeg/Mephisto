@@ -4,7 +4,7 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, declsOf, clickWiring, panelSou
 // onRun's slices: keeping the game is review-store.test.js's business
 const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}}, endRetry = typeof endRetry === "function" ? endRetry : () => {}, retry = typeof retry === "undefined" ? null : retry;\n';
 // how each kind of run begins and ends, for the contexts that start one; the classifier's engine is there
-const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'endRun']) + '\nvar eeHave = true, fillThinkTime = typeof fillThinkTime === "function" ? fillThinkTime : () => {}, incrementFromTimeControl = typeof incrementFromTimeControl === "function" ? incrementFromTimeControl : () => 0, disposeRig = typeof disposeRig === "function" ? disposeRig : () => {}, picked4pcText = (box) => box;' + KEEP;
+const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'endRun', 'askClassifier']) + '\nvar eeHave = true, fillThinkTime = typeof fillThinkTime === "function" ? fillThinkTime : () => {}, incrementFromTimeControl = typeof incrementFromTimeControl === "function" ? incrementFromTimeControl : () => 0, disposeRig = typeof disposeRig === "function" ? disposeRig : () => {}, picked4pcText = (box) => box;' + KEEP;
 
 // ---- Game Review move classification, executed against the real core -------------------------
 // The published chess.com scheme (user call 2026-08-15): Brilliant, Great, Book, Best, Excellent,
@@ -2643,7 +2643,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
     vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
     vm.runInContext('const Core = self.MephistoReviewCore;\n'
-        + ['CCR_CLASS'].map(n => declSrc(rj, n)).join('\n') + '\n' + '\n' + ['ccrLines', 'tryMove', 'buildCcrReport', 'EE_DEPTH', 'EE_MULTIPV', 'EE_THREADS', 'EE_ENGINE', 'eeEngineLabel', 'eeElo', 'applyEeVerdict', 'applyEeProse', 'renderCcrReport'].map(n => declSrc(rj, n)).join('\n') + '\n'
+        + ['CCR_CLASS'].map(n => declSrc(rj, n)).join('\n') + '\n' + '\n' + ['ccrLines', 'tryMove', 'buildCcrReport', 'EE_DEPTH', 'EE_MULTIPV', 'EE_THREADS', 'EE_ENGINE', 'eeEngineLabel', 'eeElo', 'eachVerdict', 'applyEeVerdict', 'applyEeProse', 'renderCcrReport'].map(n => declSrc(rj, n)).join('\n') + '\n'
         + ['countClasses'].map(n => declSrc(rj, n)).join('\n') + '\n', c);
     const lastCp = (pgn, moves) => {
         c.pgn = pgn; c.review = {moves};
@@ -3678,7 +3678,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
         + ['RV_FAIRY_ONLY', 'RV_PGN_VARIANTS', 'RV_PGN4_VARIANTS', 'CCR_CLASS', 'CCR_TIER', 'CCR_TIER_SENT', 'esc'].map(constSrc).join('\n')
         + ['looks960', 'threeCheckCounts', 'fillThinkTime', 'incrementFromTimeControl', 'markGameRules', 'variantLabel', 'buildPositions', 'tryMove', 'detectVariantFrom',
            'evalLabel', 'scoreText', 'maiaBuckets', 'cpuLevelOf', 'localPgnDate', 'ccrLines', 'eeElo', 'countClasses', 'strengthEstimateOver', 'strengthForSide',
-           'strengthUsable', 'strengthKind', 'strengthModel', 'humanJudgedBy', 'buildCcrReport', 'buildCcrGame', 'applyEeVerdict', 'applyEeProse'].map(fnSrc).join('\n'), r);
+           'strengthUsable', 'strengthKind', 'strengthModel', 'humanJudgedBy', 'buildCcrReport', 'buildCcrGame', 'eachVerdict', 'applyEeVerdict', 'applyEeProse'].map(fnSrc).join('\n'), r);
     const E = (s) => vm.runInContext(s, r);
     const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
     const S960 = 'bbqnnrkr/pppppppp/8/8/8/8/PPPPPPPP/BBQNNRKR w KQkq - 0 1';
@@ -3800,7 +3800,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
          {error: 'no game in that text'}, {from: 56, to: 63, clockMs: 0, promo: 1}]);
     eq('G4: applyEeVerdict replaces classes, per-move accuracy, counts, CAPS and the book name with theirs',
         E(`(() => { const b = {moves: [{klass: 'good', color: 'w'}, {klass: 'good', color: 'b'}, {klass: 'best', color: 'w'}], book: {name: 'x', plies: 2}};
-            applyEeVerdict(b, {positions: [{}, {classificationName: 'greatFind', caps2: 90, playedMove: {speech: {impersonal: 'imp'}}}, {classificationName: 'zzz'}],
+            applyEeVerdict(b, {positions: [{}, {classificationName: 'greatFind', caps2: 90, playedMove: {speech: {impersonal: 'imp'}}}, {classificationName: 'zzz'}, {classificationName: 'zzz'}],
                 CAPS: {white: {all: 91}}, book: {name: 'Ruy'}, gameSummary: 'S', whiteElo: 1, blackElo: 2, reportCard: {white: {effectiveElo: 1700}}});
             return [b.moves, b.book, b.accuracy, b.counts.w.great, b.counts.w.good, b.ee]; })()`),
         [[{klass: 'great', color: 'w', acc: 90, commentary: 'imp'}, {klass: 'good', color: 'b'}, {klass: 'good', color: 'w'}], {name: 'Ruy', plies: 2}, {w: 91, b: null}, 1, 1,
@@ -4659,7 +4659,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
        && /<button id="rv_charm_forget" class="set-btn hidden" type="button" data-i18n="rv.charm_forget">/.test(rh)
        && /data-i18n="rv\.charm" data-i18n-tip="rv\.tip\.charm"/.test(rh) && /<div id="rv_charm_status" class="rv-status"><\/div>/.test(rh));
     ok('CHARM: the classify run reads the cached model and hands it to eeCommands; an unused model is reported',
-       /const charm = await charmCached\(\);\s*const verdict = await eeRun\(assets, eeCommands\(\{[\s\S]*?charm: charm\?\.model \|\| null,\s*\}\), \{isCancelled: \(\) => cancel\}\);/.test(rj)
+       /const charm = await charmCached\(\);\s*const verdict = await askClassifier\(assets, built, game, charm\?\.model\);/.test(rj)
        && /if \(verdict\.charmUnused\) charmSay\(tr\('rv\.charm_unused'[^\n]*\n\s*else if \(charm\) charmSync\(\);/.test(rj));
     ok('CHARM: a model warning or failed download said while the page was away comes back on the revisit',
        /const charmReady = charmSync\(\);/.test(rj) && /return \{sync: charmSync, ready: charmReady\};/.test(rj)

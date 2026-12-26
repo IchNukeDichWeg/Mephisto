@@ -86,7 +86,7 @@ const GRADE = ['LOSS_CAP', 'assemble', 'countClasses'];
 
 // ---- the classifier's report on chess.com's own Stockfish shows the seconds per move, as every other report does
 (async () => {
-    const c = reviewWorld([...REPLAY, ...GRADE, 'runEeReview'], {
+    const c = reviewWorld([...REPLAY, ...GRADE, 'askClassifier', 'runEeReview'], {
         cfg: {rv_book: false}, vars: `var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, retry = null, eeInstalled = '1',
             EE_MULTIPV = 2, EE_DEPTH = 10, SF16_BUILD = 'sf16', games = Core.parsePgn('[TimeControl "180+2"]\\n\\n1. e4 {[%clk 0:03:00]} e5 {[%clk 0:03:00]} 2. Nf3 {[%clk 0:02:50]} *');`,
         $: () => null, beginRun() {}, endRun() {}, eeSay(t, bad) { if (bad) c.said = t; }, progress() {}, renderReport() {}, renderBatch() {}, showPly() {}, note() {}, keepGame: async () => {}, addCoachProse: async () => {},
@@ -192,3 +192,15 @@ const GRADE = ['LOSS_CAP', 'assemble', 'countClasses'];
     c.fetch = async (url, i) => { init = i; return {ok: true, status: 200, text: async () => ' 1. e4 * '}; };
     eq('an answered fetch gives the games, with the header lichess wants', [await fetchWith('fetchLichess'), init.headers.Accept], ['1. e4 *', 'application/x-chess-pgn']);
 })().catch(e => ok('lichess without an answer: ' + e.stack, false));
+
+// ---- an answer of chess.com's classifier that is one entry short: the last move keeps our grade and gets no words
+{
+    const c = reviewWorld(['countClasses', 'eachVerdict', 'applyEeVerdict', 'applyEeProse'], {vars: 'var eeInstalled = "1";' + declsOf(source('src/options/pages/review/ee-host.js'), ['EE_CLASS'])});
+    const entry = (name, words) => ({classificationName: name, playedMove: {speech: {personal: words}}});
+    c.answer = {positions: [entry('', ''), entry('blunder', 'words about move 1')]};
+    const report = () => ({moves: [{color: 'w', klass: 'good'}, {color: 'b', klass: 'best'}]});
+    c.a = report(); c.b = report();
+    vm.runInContext('applyEeVerdict(a, answer); applyEeProse(b, answer)', c);
+    eq('classifier: a move it left out keeps our grade', c.a.moves.map(m => [m.klass, m.commentary]), [['blunder', 'words about move 1'], ['best', undefined]]);
+    eq('coach: ...and gets no words about another move', [c.b.moves.map(m => [m.commentary, m.classAlt]), c.b.prose.got], [[['words about move 1', 'blunder'], [undefined, undefined]], 1]);
+}

@@ -2998,11 +2998,7 @@ async function addCoachProse(built, game, rig, onProgress) {
     // A Stop here keeps the finished analysis and says the commentary was stopped
     // ("No commentary: Stopped."); it used to wait out the coach and show it all beside "Stopped.".
     try {
-        applyEeProse(built, await eeRun(assets, eeCommands({
-            positions: built.positions, moves: built.moves,
-            whiteElo: eeElo(game.tags, 'w'), blackElo: eeElo(game.tags, 'b'),
-            result: game.tags?.Result || '*', userColor: 'white',
-        }), {isCancelled: () => cancel}));
+        applyEeProse(built, await askClassifier(assets, built, game));
     } catch (e) { built.prose = {error: cancel ? stoppedNote() : String(e.message || e)}; }
 }
 
@@ -3243,16 +3239,29 @@ function eeElo(tags, color) {
     return Number.isFinite(raw) && raw > 0 ? raw : 1500;
 }
 
+function askClassifier(assets, built, game, charm = null) {
+    return eeRun(assets, eeCommands({
+        positions: built.positions, moves: built.moves,
+        whiteElo: eeElo(game.tags, 'w'), blackElo: eeElo(game.tags, 'b'),
+        result: game.tags?.Result || '*', userColor: 'white', charm,
+    }), {isCancelled: () => cancel});
+}
+
+// use(move, their entry for it, their words); a move they left out keeps ours. Their list starts with
+// the start position, so move i is entry i + 1.
+function eachVerdict(built, verdict, use) {
+    built.moves.forEach((m, i) => {
+        const p = verdict.positions?.[i + 1], say = p?.playedMove?.speech;
+        if (p) use(m, p, say?.personal || say?.impersonal || '');
+    });
+}
+
 // Their judgements over ours; the engine numbers stay exactly as searched.
 function applyEeVerdict(built, verdict) {
-    const pos = verdict.positions || [];
-    built.moves.forEach((m, i) => {
-        const p = pos[i + 1] || pos[i];               // their array is offset by the start position
-        if (!p) return;
+    eachVerdict(built, verdict, (m, p, words) => {
         m.klass = EE_CLASS[p.classificationName] || 'good';
         if (typeof p.caps2 === 'number') m.acc = p.caps2;
-        const say = p.playedMove?.speech;
-        if (say && (say.personal || say.impersonal)) m.commentary = say.personal || say.impersonal;
+        if (words) m.commentary = words;
     });
     const caps = verdict.CAPS || {};
     built.accuracy = {w: caps.white ? caps.white.all : null, b: caps.black ? caps.black.all : null};
@@ -3269,13 +3278,9 @@ function applyEeVerdict(built, verdict) {
 // The classifier is engine-agnostic (eeCommands feeds it `variation <pv> cp <n> depth <d>`).
 // `disagreed` is shown: their sentence is about their label, which can differ from ours.
 function applyEeProse(built, verdict) {
-    const pos = verdict.positions || [];
     let got = 0, disagreed = 0;
-    built.moves.forEach((m, i) => {
-        const p = pos[i + 1] || pos[i];               // their array is offset by the start position
-        if (!p) return;
-        const say = p.playedMove?.speech;
-        if (say && (say.personal || say.impersonal)) { m.commentary = say.personal || say.impersonal; got++; }
+    eachVerdict(built, verdict, (m, p, words) => {
+        if (words) { m.commentary = words; got++; }
         const theirs = EE_CLASS[p.classificationName];
         if (theirs && m.klass && theirs !== m.klass) { m.classAlt = theirs; disagreed++; }
     });
@@ -3590,13 +3595,7 @@ async function runEeReview(eeSync, charmSync) {
         }
         progress(0.92, tr('rv.p_classifier', 'asking chess.com\u2019s classifier'));
         const charm = await charmCached();
-        const verdict = await eeRun(assets, eeCommands({
-            positions: built.positions, moves: built.moves,
-            whiteElo: eeElo(game.tags, 'w'), blackElo: eeElo(game.tags, 'b'),
-            result: game.tags?.Result || '*',
-            userColor: 'white',
-            charm: charm?.model || null,
-        }), {isCancelled: () => cancel});
+        const verdict = await askClassifier(assets, built, game, charm?.model);
         // as after sfSearch: a Stop is a stop, not a classified report beside "Stopped."
         if (cancel) throw new Error('stopped');
         applyEeVerdict(built, verdict);
