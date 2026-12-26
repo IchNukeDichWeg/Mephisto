@@ -9824,6 +9824,18 @@ let native_bg_port_name = null; // which engine that port was opened for
 // count from 1.
 let native_seq = 0;
 const native_pending = new Map(); // id -> {resolve, reject, onInfo}
+// The host process went away: the next message starts a new one, which has no Elo cap, no variant and every
+// core until it is configured. So the next analyse sends the configure first, and all of them wait for it.
+let native_bare = false, native_reconfigured = null;
+const NATIVE_CONFIGURE_MS = 60000;   // chosen, not measured: a new host loads its engine first
+function native_configured() {
+    if (native_bare) {
+        native_bare = false;
+        native_reconfigured = native_send('configure', {options: remote_engine_options()}, null, NATIVE_CONFIGURE_MS)
+            .catch((e) => { native_bare = true; throw e; });
+    }
+    return native_reconfigured;
+}
 
 function uses_native() {
     return NATIVE_ENGINES.includes(config.engine);
@@ -9850,6 +9862,7 @@ function stop_current_engine() {
     // Forgotten, not rejected: Chrome tells the side that disconnects nothing, so a 4-player search still out
     // ran into its timeout and wrote "no answer from the engine" over whatever the panel showed by then.
     native_pending.clear();
+    native_bare = false; native_reconfigured = null;
     engine_ready = false;
     last_init_fp = null; // never let a warm-reuse fingerprint match across an engine change
 }
@@ -9872,6 +9885,7 @@ function native_bg() {
     native_bg_port.onMessage.addListener(frame => {
         if (frame.fatal) {
             // `fatal`: the host could not start or went away (in practice: never installed)
+            native_bare = true;
             for (const p of native_pending.values()) p.reject(err_fail('MPH-E01', null, frame.fatal));
             native_pending.clear();
             return;
@@ -9885,6 +9899,7 @@ function native_bg() {
     });
     native_bg_port.onDisconnect.addListener(() => {
         native_bg_port = null;
+        native_bare = true;
         // the log detail keeps "port closed" in the message: native_host_missing reads it
         const why = i18n('panel.msg.engine_port_closed', 'the connection to the engine closed. Reload the page');
         for (const p of native_pending.values()) p.reject(err_fail('MPH-E05', {detail: why}, 'Native engine background port closed'));
@@ -10017,6 +10032,7 @@ async function request_remote_analysis(fen, time, moves = null, depth = null, no
         if (boardless) throw Object.assign(err_fail('MPH-E08', {variant: i18n(boardless, config.variant)}, `no python-chess board for ${config.variant}`), {permanent: true});
         // guard frames by the real current fen (moves-mode passes startFen as `fen`)
         const posFen = premove_tracker.fen;
+        await native_configured();
         // `time` travels with a depth: the host applies both as one Limit, and a native search cannot be
         // called back, so an unbounded depth is unstoppable (see NATIVE_MAX_RT). An older host ignores
         // `nodes` (searching to the time) and `multipv`, which stops a search running at the previous

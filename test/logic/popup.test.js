@@ -2958,7 +2958,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     c.MephistoI18n.setFallback(JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8')));
     vm.runInContext(`var remote_multipv_set = null; var config = {engine: 'fairy-native', variant: 'duck'}, premove_tracker = {fen: ''}, turn = 'w', board = null;
         const i18n = (k, d) => MephistoI18n.t(k, d);
-        function uses_native() { return true; } function our_side() { return 'white'; } function on_native_info() {}
+        function uses_native() { return true; } function our_side() { return 'white'; } function on_native_info() {} function native_configured() {}
         function native_send(cmd, data) { sent.push([cmd, data]); return Promise.resolve({ok: true}); }
         ${helpers}
         ${fn}
@@ -5612,6 +5612,28 @@ print(json.dumps(r))`;
     arms(E4, E5); c.last_pos_eval = {...c.last_pos_eval, fen: E5}; c.opp_alert_on_new_pos(E5);
     ok('ALERT: the same position pushed again keeps it armed', c.opp_alert_armed?.beforeFen === E4);
 }
+// ---- a native host that died is configured again before it searches: the new one had no Elo cap and no variant ----
+(async () => {
+    const s = panelSource(), sent = [], flush = () => new Promise(r => setImmediate(r));
+    let hear, bye;
+    const c = vm.createContext({console, Map, Promise, setTimeout() {}, chrome: {runtime: {sendMessage() {}, connect: () => ({onMessage: {addListener(f) { hear = f; }}, onDisconnect: {addListener(f) { bye = f; }},
+        postMessage: m => sent.push(m), disconnect() {}})}}});
+    vm.runInContext(`var config = {engine: 'fairy-native'}, premove_tracker = {fen: 'F'}, remote_multipv_set = 2, wasm_engine_loading, wasm_search_held, engine_start = 0, engine_ready, last_init_fp, ENGINE_CLIENT = '7';
+        function uses_native() { return true; } function native_port_name() { return 'fairy-native'; } function abandon_search() {} function maia2_dispose() {} function err_fail(code) { return new Error(code); }
+        function remote_engine_options() { return {UCI_Elo: 1600, UCI_Variant: 'atomic'}; }
+        ${declsOf(s, ['native_seq', 'native_bg_port', 'native_bg_port_name', 'native_pending', 'NATIVE_BOARDLESS_VARIANTS', 'native_bare', 'NATIVE_CONFIGURE_MS', 'native_configured', 'native_send', 'native_bg', 'stop_current_engine', 'request_remote_analysis'])}`, c);
+    const ask = () => { c.request_remote_analysis('F', 100).catch(() => {}); return flush(); };
+    const did = () => sent.splice(0).map(m => m.cmd + (m.options ? ' ' + m.options.UCI_Elo + ' ' + m.options.UCI_Variant : ''));
+    const answer = async () => { hear({id: c.native_last(), ok: true}); await flush(); };
+    vm.runInContext('function native_last() { return Math.min(...native_pending.keys()); }', c);
+    await ask(); eq('NATIVE-RELAUNCH: a living host is only asked to analyse', did(), ['analyse']);
+    hear({fatal: 'gone'}); await flush(); await ask(); await ask(); const before = did(); await answer();
+    eq('NATIVE-RELAUNCH: after a death the whole configure goes first, once, and every analyse waits for its answer', [before, did()], [['configure 1600 atomic'], ['analyse', 'analyse']]);
+    await ask(); eq('NATIVE-RELAUNCH: ...then it is only asked again', did(), ['analyse']);
+    bye(); await flush(); await ask(); eq('NATIVE-RELAUNCH: a closed connection means a new host too', did(), ['configure 1600 atomic']);
+    hear({fatal: 'gone'}); await flush(); await ask(); eq('NATIVE-RELAUNCH: a host that dies on the configure gets it again', did(), ['configure 1600 atomic']);
+    c.stop_current_engine(); await ask(); eq('NATIVE-RELAUNCH: a stopped engine owes nothing to the next one', did(), ['analyse']);
+})().catch(e => { fails++; console.log('FAIL NATIVE-RELAUNCH threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.332 POPUP3-2: the opponent alert stays silent when the classifier grades the move outside the alert classes ----
 {
     const s = panelSource();
