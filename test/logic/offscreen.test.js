@@ -696,7 +696,8 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
                 : {default: () => new Promise(r => mk(() => r({uci() {}, getRecommendedNnue: (i) => (i === 0 && opts.net ? 'nn-a.nnue' : null), setNnueBuffer() {}}), opts.loadMs || 10, 0))},
             chrome: {runtime: {sendMessage: () => {}, onMessage: {addListener: (f) => listener = f}}}};
         vm.createContext(c); vm.runInContext(src, c);
-        return {advance, now: () => now, closedAt: () => closedAt, msg: (id, o) => listener({toOffscreen: true, clientId: id, ...o}, {}, () => {})};
+        return {advance, now: () => now, closedAt: () => closedAt, queued: (id) => vm.runInContext('pending', c)[id],
+                msg: (id, o) => listener({toOffscreen: true, clientId: id, ...o}, {}, () => {})};
     };
     // a tab on SF 11 closes: background-script.js tabs.onRemoved disposes '<tab>' and its four sub-clients
     let h = host();
@@ -721,6 +722,13 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
     h.msg('7', {cmd: 'uci', line: 'stop'}); gone = h.now();
     for (let i = 0; i < 8; i++) { await h.advance(15000); h.msg('7', {cmd: 'ping'}); }
     ok('...a failed load followed by a queued `stop` closes it too', h.closedAt() !== null && h.closedAt() - gone <= 31000, h.closedAt() && h.closedAt() - gone);
+    // a panel that switched to a native engine still sends `stop` for the old one, more often than every 30 s
+    h = host();
+    h.msg('7', {cmd: 'init', engine: 'stockfish-11-hce'}); await h.advance(50);
+    h.msg('7', {cmd: 'dispose'}); gone = h.now();
+    for (let i = 0; i < 6; i++) { await h.advance(20000); h.msg('7', {cmd: 'uci', line: 'stop'}); }
+    ok('...a `stop` every 20 s for an engine that is gone does not hold it open, and is not queued', h.closedAt() !== null && h.closedAt() - gone <= 31000
+       && h.queued('7') === undefined, [h.closedAt() && h.closedAt() - gone, h.queued('7')]);
     // while an engine loads for 60 s, lines queued for it never close the document under it
     h = host({loadMs: 60000});
     h.msg('7', {cmd: 'init', engine: 'stockfish-11-hce'});

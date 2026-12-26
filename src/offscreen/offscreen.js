@@ -390,6 +390,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (msg && msg.offscreenHold) { maybeGoIdle(); sendResponse({held: true}); return; }
     if (!msg || !msg.toOffscreen) return;
     const {clientId, cmd} = msg;
+    // A line for a client that was disposed, or never opened: nothing here can answer it, and queued it
+    // would hold this document open (a panel on a native engine still sends `stop` to its old one).
+    if (cmd === 'uci' && !clients[clientId] && !loading.has(clientId) && !initArgs[clientId]) return;
     lastSeen[clientId] = Date.now();   // any word from the panel renews its lease
     // A ping renews the lease only: re-arming the idle timer would keep a document with no engine
     // open forever behind a native, Remote or cloud panel.
