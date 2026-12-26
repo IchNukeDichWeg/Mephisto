@@ -792,10 +792,24 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     // The guard said `if (is_one_pass()) return`, so it bailed on exactly those engines and Premove
     // was dead on all of them. Measured 2026-09-12 over a 24-move Maia-3 game: zero premove lines
     // before, sixteen after.
-    const body = (declsOf(pj, ['maia2_kick']) + '\n');
-    ok('it runs only FOR a one-pass net, not only against one', /if \(!is_one_pass\(\)\) return;/.test(body), body.slice(0, 80));
-    ok('...and it is still the first thing the function asks',
-       body.indexOf('is_one_pass()') < body.indexOf('config.premove'));
+    const sent = [], c = chessWorld({setTimeout: () => 0, clearTimeout() {}, one_pass: false,
+        chrome: {runtime: {sendMessage: (m) => sent.push(m.cmd === 'uci' ? m.line : [m.cmd, m.maiaLevel, m.elos].flat().join(' ').trim())}}});
+    vm.runInContext(`var ENGINE_CLIENT = '7', maia2 = null, premove_tracker = {}, is_one_pass = () => one_pass,
+        config = {premove: true, autoplay: true, variant: 'chess', engine: 'maia3', maia3_elo: 1500, maia_level: '1500', maia2_self_elo: 1700, maia2_oppo_elo: 1600};
+        ${declsOf(pj, ['maia2_client', 'maia2_dispose', 'maia2_kick'])}
+        function ask(n, change) { Object.assign(config, change); premove_tracker = {fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 ' + n}; maia2_kick({pred: 'e7e5'}); }`, c);
+    const ask = (n, change) => { sent.length = 0; c.ask(n, change); return sent.map(l => l.split(' ').filter(w => !/^(fen|setoption|name|value)$/.test(w)).slice(0, 4).join(' ')); };
+    const reply = () => ['position rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq', 'go'];
+    eq('it asks nothing for a searching engine, whose line has the reply', ask(1), []);
+    c.one_pass = true;
+    eq('...and for a one-pass net it asks for our move after the predicted one', ask(1), ['init 1500 1500 1500', ...reply()]);
+    eq('...once per position', ask(1), []);
+    eq('a new rating is an option for the loaded net, no reload', ask(2, {maia3_elo: 1900}), ['SelfElo 1900', 'OppoElo 1900', ...reply()]);
+    eq('...sent once', ask(3), reply());
+    c.maia2_dispose();
+    eq('...with Maia-2 both ratings', [ask(4, {engine: 'maia2'}), ask(5, {maia2_oppo_elo: 1650})], [['init 1700 1700 1600', ...reply()], ['SelfElo 1700', 'OppoElo 1650', ...reply()]]);
+    c.maia2_dispose(); ask(6, {engine: 'maia'});
+    eq('...a Maia-1 band is another net', ask(7, {maia_level: '1900'}), ['dispose', 'init 1900', ...reply()]);
 }
 
 // ---- every engine is listed beside its own native twin ---------------------------------------------
@@ -1903,10 +1917,6 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 { const psrc = panelSource(); const csrc = contentSource();
     ok('a click on the panel title bar is not a drag: it neither moves nor undocks the panel', /if \(!dragMoved\) return;/.test(csrc) && /dragMoved = true;\s*wrap\.style\.left/.test(csrc));
     ok('a page restored from the back/forward cache rebuilds its panel', /addEventListener\('pageshow', \(e\) => \{\s*if \(!e\.persisted \|\| !overlayEl\(PANEL_OVERLAY_ID\)\) return;\s*removeOverlay\(\);\s*toggleOverlay\(\);/.test(csrc)); }
-{ const psrc = panelSource(); const csrc = contentSource();
-    ok('Maia-2 premove: the second client is initialised with the two ratings and rebuilt when either changes',
-       /maiaLevel: level,\s*elos: \[config\.maia2_self_elo, config\.maia2_oppo_elo\]\}\); \} catch \(e\) \{ maia2 = null; return; \}/.test(psrc)
-       && /\(config\.engine === 'maia2'\) \? `\$\{config\.maia2_self_elo\}\/\$\{config\.maia2_oppo_elo\}` : config\.maia_level/.test(psrc)); }
 { const psrc = panelSource(); const csrc = contentSource();
     // Human Reply and the Safety Net on their one shared client, executed: each gets the answer to ITS position
     const cut = (from, to) => { const a = psrc.indexOf(from); return psrc.slice(a, psrc.indexOf(to, a)); };

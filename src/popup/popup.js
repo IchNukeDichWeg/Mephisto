@@ -1742,10 +1742,11 @@ function maia2_kick(line) {
     if (config.variant && config.variant !== 'chess') return;
     const fen = premove_tracker.fen;
     if (!fen || !line || !line.pred || line.reply) return;
-    // What the :m2 client is rebuilt for; Maia-2's strength is its two ratings, not a band.
-    const level = (config.engine === 'maia3') ? config.maia3_elo
-        : (config.engine === 'maia2') ? `${config.maia2_self_elo}/${config.maia2_oppo_elo}` : config.maia_level;
-    if (maia2 && maia2.level !== level) maia2_dispose(); // band switched -> the old client runs a stale net
+    // Maia-2 and Maia-3 take both ratings as options; a Maia-1 band is another net file, so another client.
+    const elos = config.engine === 'maia3' ? [config.maia3_elo, config.maia3_elo]
+        : config.engine === 'maia2' ? [config.maia2_self_elo, config.maia2_oppo_elo] : null;
+    const level = elos ? elos.join('/') : config.maia_level;
+    if (maia2 && maia2.level !== level && !elos) maia2_dispose();
     if (maia2 && maia2.doneFen === fen) return;          // one inference per position
     let fen2;
     try {
@@ -1757,9 +1758,10 @@ function maia2_kick(line) {
         maia2 = {level};
         // no ensureOffscreen: the MAIN engine is Maia right now, so the document exists
         try { chrome.runtime.sendMessage({toOffscreen: true, clientId: maia2_client(), cmd: 'init',
-                                          engine: config.engine, variant: config.variant, maiaLevel: level,
-                                          elos: [config.maia2_self_elo, config.maia2_oppo_elo]}); } catch (e) { maia2 = null; return; }
+                                          engine: config.engine, variant: config.variant, maiaLevel: elos ? elos[0] : level,
+                                          elos}); } catch (e) { maia2 = null; return; }
     }
+    const send = (line) => chrome.runtime.sendMessage({toOffscreen: true, clientId: maia2_client(), cmd: 'uci', line});
     if (maia2.pending) clearTimeout(maia2.pending.timer);
     maia2.doneFen = fen;
     // The timer only frees the slot (the fen check decides staleness); 12 s covers the :m2 net load, 5 s lost the
@@ -1767,8 +1769,13 @@ function maia2_kick(line) {
     maia2.sent = (maia2.sent || 0) + 1;
     maia2.pending = {fen, line, seq: maia2.sent, timer: setTimeout(() => { if (maia2) maia2.pending = null; }, 12000)};
     try {
-        chrome.runtime.sendMessage({toOffscreen: true, clientId: maia2_client(), cmd: 'uci', line: `position fen ${fen2}`});
-        chrome.runtime.sendMessage({toOffscreen: true, clientId: maia2_client(), cmd: 'uci', line: 'go'});
+        if (maia2.level !== level) {
+            maia2.level = level;
+            send(`setoption name SelfElo value ${elos[0]}`);
+            send(`setoption name OppoElo value ${elos[1]}`);
+        }
+        send(`position fen ${fen2}`);
+        send('go');
     } catch (e) { maia2.pending = null; maia2.sent--; }
 }
 
