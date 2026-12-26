@@ -16,7 +16,7 @@ const {HZ_WIN_CP, HZ_PUNISH_CP, HZ_LONG_MATE, HZ_LONG_MATE_SKIP, HZ_LONG_MATE_KE
 const {flip_fen_turn, weighted_pick, chess_memoized, VARIANT_REASONS, variant_result, material_balance, square_control,
     pv_moves, FEN_PLACEMENT_RE, page_published_placement, INITIAL_PLACEMENT, piece_count, puzzle_key,
     pgn_san_tokens, rotate_fen_180, rotate_square_180, expand_placement, apply_page_counters,
-    accuracy_from_drop, win_percent} = self.MephistoParts.chess;
+    accuracy_from_drop, win_percent, contrast_hex, arrow_badge_ink} = self.MephistoParts.chess;
 
 // What the parts split out of popup.js take from it (see src/popup/*.js): functions as they are, state
 // and constants through getters, so a part always reads the current value; setters where a part writes.
@@ -2607,14 +2607,6 @@ function forced_ramp(ours) {
 }
 
 function line_color(i) { const idx = Math.min(i, LINE_COLORS.length - 1); return user_color('arrow_color_line' + (idx + 1), LINE_COLORS[idx]); }
-
-// Black or white, whichever reads better on an arrow-coloured badge or pill. White on every fill read
-// 2.2:1 on line 3 (#e0a400), 3.1:1 on line 4, 3.2:1 on the PV walk grey and 3.5:1 on line 2; black reads
-// 6.0 to 9.5:1 on those, and lines 1 and 5 keep white (6.1:1 and 5.4:1). A colour that is not '#rrggbb' keeps white.
-function arrow_badge_ink(fill) {
-    if (!/^#[0-9a-fA-F]{6}$/.test(fill)) return '#fff';
-    return contrast_hex(fill, '#000000') > contrast_hex(fill, '#ffffff') ? '#000' : '#fff';
-}
 
 // Budgeted by depth rather than the clock? (Open-ended searches are neither.)
 function searching_by_depth() {
@@ -9300,14 +9292,6 @@ const {request_second_opinion, second_opinion_rating_changed, second_opinion_lab
 // judgement, not a measurement: past early-iteration swings, shown within seconds on 20 lines.
 const HUMAN_ERROR_MIN_DEPTH = 12;
 const HUMAN_ERROR_COLOR = '#a0522d';   // sienna: in no LINE_COLORS, forced, book, threat or refutation family
-// WCAG contrast of two '#rrggbb' colours
-function contrast_hex(a, b) {
-    const lum = (h) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255)
-        .map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
-        .reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
-    const [d, l] = [lum(a), lum(b)].sort((x, y) => x - y);
-    return (l + 0.05) / (d + 0.05);
-}
 // `hex` mixed toward `toward` in 5% steps until it reads at 4.5:1 on `bg`. `alpha` is the opacity the
 // text is drawn at (a parent's opacity blends it into `bg`, so it must be judged as seen).
 function readable_hex(hex, bg, toward, alpha = 1) {

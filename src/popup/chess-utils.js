@@ -1,6 +1,7 @@
 // Chess helpers of the panel with no panel state: FEN surgery (side to move, a board turned 180°,
-// counters), material and square counts, win% and accuracy from an eval drop, a finished variant game.
-// Split out of popup.js, which takes these names from self.MephistoParts.chess.
+// counters), material and square counts, win% and accuracy from an eval drop, a finished variant game, and
+// the text colour that reads on a fill.
+// Split out of popup.js; every user takes these names from self.MephistoParts.chess.
 (function () {
 
 // Swap side-to-move and drop the now-invalid en-passant square (manual turn override).
@@ -284,8 +285,25 @@ function weighted_pick(items, weight) {
     return items[items.length - 1];
 }
 
+// WCAG contrast of two '#rrggbb' colours
+function contrast_hex(a, b) {
+    const lum = (h) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255)
+        .map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+        .reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+    const [d, l] = [lum(a), lum(b)].sort((x, y) => x - y);
+    return (l + 0.05) / (d + 0.05);
+}
+
+// Black or white, whichever reads better on an arrow-coloured badge or pill. White on every fill read
+// 2.2:1 on line 3 (#e0a400), 3.1:1 on line 4, 3.2:1 on the PV walk grey and 3.5:1 on line 2; black reads
+// 6.0 to 9.5:1 on those, and lines 1 and 5 keep white (6.1:1 and 5.4:1). A colour that is not '#rrggbb' keeps white.
+function arrow_badge_ink(fill) {
+    if (!/^#[0-9a-fA-F]{6}$/.test(fill)) return '#fff';
+    return contrast_hex(fill, '#000000') > contrast_hex(fill, '#ffffff') ? '#000' : '#fff';
+}
+
 self.MephistoParts.chess = {flip_fen_turn, weighted_pick, chess_memoized, VARIANT_REASONS, variant_result,
     material_balance, square_control, pv_moves, FEN_PLACEMENT_RE, page_published_placement, INITIAL_PLACEMENT,
     piece_count, puzzle_key, pgn_san_tokens, rotate_fen_180, rotate_square_180, expand_placement,
-    apply_page_counters, accuracy_from_drop, win_percent};
+    apply_page_counters, accuracy_from_drop, win_percent, contrast_hex, arrow_badge_ink};
 })();

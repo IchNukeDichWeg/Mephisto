@@ -1634,15 +1634,11 @@ function boardSvg(id, bounds) {
     return svg;
 }
 
-// The rank digit's colour on a badge filled with `fill`: black where it out-contrasts white (relative
-// luminance above 0.179), as arrow_badge_ink in popup.js does for the panel board. White read 2.2:1 on
-// line 3's amber and 3.5:1 on line 2's green.
-function hintBadgeInk(fill) {
-    if (!/^#[0-9a-fA-F]{6}$/.test(fill)) return '#fff';
-    const lum = [1, 3, 5].map(i => parseInt(fill.slice(i, i + 2), 16) / 255)
-        .map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
-        .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
-    return lum > 0.179 ? '#000' : '#fff';
+// Text centred on a point of a board layer. `outline`: the width of a black edge, for text with no disc behind it.
+function svgText(x, y, size, fill, text, outline = 0) {
+    return `<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-size="${size}"` +
+        ` font-weight="${outline ? 800 : 700}" fill="${fill}" font-family="system-ui, sans-serif"` +
+        `${outline ? ` stroke="#000" stroke-width="${outline}" paint-order="stroke"` : ''}>${text}</text>`;
 }
 
 // The arrows as drawn: each with its squares, the side its marks go on, and its label text, in drawing order.
@@ -1689,16 +1685,13 @@ function stackHintMarks(items) {
 function hintItemSvg({arrow, from, to, side, text, disc, row}, discs, {bounds, square, squareCenter}, markerId) {
     const r = square * 0.17;
     let svg = '';
-    const color = arrow.color || '#15781b', ink = hintBadgeInk(color);
+    const color = arrow.color || '#15781b', ink = self.MephistoParts.chess.arrow_badge_ink(color);
     const stroke = Math.max(2, (arrow.width || 0.2) * square);
     const [x1, y1] = squareCenter(to);
     if (!from) {
         svg += `<circle cx="${x1}" cy="${y1}" r="${Math.max(1, square / 2 - stroke / 2)}" fill="none"` +
             ` stroke="${color}" stroke-width="${stroke}" opacity="${arrowAlpha()}"/>` +
-            `<text x="${x1}" y="${y1}" text-anchor="middle" dominant-baseline="central"` +
-            ` font-size="${square * 0.36}" font-weight="800" fill="${color}" stroke="#000"` +
-            ` stroke-width="${square * 0.05}" paint-order="stroke"` +
-            ` font-family="system-ui, sans-serif">${arrow.move[0]}</text>`;
+            svgText(x1, y1, square * 0.36, color, arrow.move[0], square * 0.05);
     } else {
         const [x0, y0] = squareCenter(from);
         // pull the line back so the arrowhead tip lands on the target square's center
@@ -1713,9 +1706,7 @@ function hintItemSvg({arrow, from, to, side, text, disc, row}, discs, {bounds, s
     if (arrow.rank) {
         const cx = x1 + (disc - (discs[to + side] - 1) / 2) * r * 2.1, by = y1 - side * square * 0.34;
         svg += `<circle cx="${cx}" cy="${by}" r="${r}" fill="${color}" opacity="0.92"/>` +
-            `<text x="${cx}" y="${by}" text-anchor="middle" dominant-baseline="central"` +
-            ` font-size="${square * 0.24}" font-weight="700" fill="${ink}"` +
-            ` font-family="system-ui, sans-serif">${arrow.rank}</text>`;
+            svgText(cx, by, square * 0.24, ink, arrow.rank);
     }
     if (text) {
         // escaped, not stripped: a Maia '<1%' must keep its '<'
@@ -1728,10 +1719,7 @@ function hintItemSvg({arrow, from, to, side, text, disc, row}, discs, {bounds, s
         const at = row <= fits ? row : 2 * Math.max(fits, 0) - row;
         const ly = Math.min(bounds.height - h / 2, Math.max(h / 2, y1 + side * square * (HINT_LABEL_Y + at * HINT_LABEL_STEP)));
         svg += `<rect x="${x1 - w / 2}" y="${ly - h / 2}" width="${w}" height="${h}" rx="${h / 2}"` +
-            ` fill="${color}" opacity="0.92"/>` +
-            `<text x="${x1}" y="${ly}" text-anchor="middle" dominant-baseline="central"` +
-            ` font-size="${square * 0.26}" font-weight="700" fill="${ink}"` +
-            ` font-family="system-ui, sans-serif">${safe}</text>`;
+            ` fill="${color}" opacity="0.92"/>` + svgText(x1, ly, square * 0.26, ink, safe);
     }
     return svg;
 }
@@ -1854,8 +1842,7 @@ function drawUserArrows(items, board = items.length ? readBoard() : null) {
                 ` stroke-linecap="round" stroke-dasharray="${square * 0.12} ${square * 0.1}" opacity="0.9"` +
                 ` marker-end="url(#mephisto-ua-head)"/>` +
                 `<circle cx="${x1}" cy="${y1 - square * 0.3}" r="${square * 0.14}" fill="#5f6368" opacity="0.95"/>` +
-                `<text x="${x1}" y="${y1 - square * 0.3}" text-anchor="middle" dominant-baseline="central"` +
-                ` font-size="${square * 0.2}" font-weight="700" fill="#fff" font-family="system-ui, sans-serif">${i + 1}</text>`;
+                svgText(x1, y1 - square * 0.3, square * 0.2, '#fff', i + 1);
         });
     }
     for (const it of userArrowItems) {
@@ -1864,9 +1851,7 @@ function drawUserArrows(items, board = items.length ? readBoard() : null) {
         // the next row under a Help Mode label on the same square: drawing the hinted move put the two
         // labels 0.06 square apart, and neither could be read
         const below = HINT_LABEL_Y + (hintLabelRows[to] || 0) * HINT_LABEL_STEP;
-        body += `<text x="${x1}" y="${y1 + square * below}" text-anchor="middle" dominant-baseline="central"` +
-            ` font-size="${square * 0.3}" font-weight="800" fill="#fff" stroke="#000" stroke-width="${square * 0.06}"` +
-            ` paint-order="stroke" font-family="system-ui, sans-serif">${esc(it.label)}</text>`;
+        body += svgText(x1, y1 + square * below, square * 0.3, '#fff', esc(it.label), square * 0.06);
     }
     const svg = boardSvg(USER_ARROW_OVERLAY_ID, bounds);
     svg.innerHTML = `<defs><marker id="mephisto-ua-head" markerWidth="3" markerHeight="3" refX="0.1" refY="1.5"` +
@@ -1904,9 +1889,7 @@ function drawMoveClass(msg, board = readBoard()) {
     const color = /^#[0-9a-f]{3,8}$/i.test(String(msg.color || '')) ? msg.color : '#8b8987';
     svg.innerHTML =
         `<circle cx="${x}" cy="${y}" r="${r}" fill="${color}" stroke="#1b1b1b" stroke-width="${r * 0.15}"/>` +
-        `<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central"` +
-        ` font-size="${r * 1.15}" font-weight="700" fill="#111"` +
-        ` font-family="system-ui, sans-serif">${glyph}</text>`;
+        svgText(x, y, r * 1.15, '#111', glyph);
     getOverlayRoot().appendChild(svg);
     lastMoveClassKey = key;
 }

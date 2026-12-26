@@ -3,6 +3,8 @@
 const {fs, vm, ROOT, ok, chessWorld, fakeChrome, eq, declSrc, declsOf, source, panelSource, contentSource, workerSource} = require('./harness');
 // what isPuzzlePage reads
 const PUZZLE_ROUTES = ['LI_PUZZLE_ROUTE', 'CC_PUZZLE_ROUTE'];
+// the panel's chess helpers, as the page's drawings take them
+const CHESS_PART = {MephistoParts: {chess: vm.runInNewContext(declsOf(panelSource(), ['contrast_hex', 'arrow_badge_ink']) + '; ({arrow_badge_ink})')}};
 // the hotkey listener with what it needs
 const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown'];
 
@@ -3951,23 +3953,17 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
 }
 // ---- audit 3.1.343 VIS-PANELBOARD-8: the page overlay's rank digit was white on every badge ----
 {
-    const s = contentSource();
-    const p = panelSource();
-    const c = vm.createContext({});
-    vm.runInContext(`${declSrc(s, 'hintBadgeInk')}\n${['LINE_COLORS', 'PV_WALK_COLOR', 'contrast_hex', 'arrow_badge_ink'].map(n => declSrc(p, n)).join('\n')}`, c);
-    const cols = vm.runInContext('[...LINE_COLORS, PV_WALK_COLOR]', c);
-    const got = cols.map(col => vm.runInContext(`hintBadgeInk('${col}')`, c));
-    const want = cols.map(col => vm.runInContext(`arrow_badge_ink('${col}')`, c));
-    ok('VIS-PANELBOARD-8: the page overlay picks the same digit colour as the panel board', JSON.stringify(got) === JSON.stringify(want), {got, want});
-    ok('VIS-PANELBOARD-8: ...dark on amber and green, white on blue', got[2] === '#000' && got[1] === '#000' && got[0] === '#fff', got);
-    const hint = declSrc(s, 'hintItemSvg');
-    ok('VIS-PANELBOARD-8: ...and drawHintArrows draws the digit in it (hintItemSvg)',
-       /ink = hintBadgeInk\(color\)/.test(hint) && /font-weight="700" fill="\$\{ink\}"[\s\S]{0,80}\$\{arrow\.rank\}/.test(hint));
+    const p = panelSource(), c = vm.createContext({self: CHESS_PART, arrowAlpha: () => 0.6});
+    vm.runInContext(declsOf(p, ['LINE_COLORS']) + declsOf(contentSource(), ['HINT_LABEL_Y', 'svgText', 'hintItemSvg']), c);
+    const drawn = vm.runInContext(`LINE_COLORS.map(color => hintItemSvg({arrow: {color, rank: 1}, from: 'e2', to: 'e4', side: 1, text: '+1', disc: 0, row: 0},
+        {e41: 1}, {bounds: {height: 800}, square: 100, squareCenter: (sq) => [450, sq === 'e4' ? 450 : 650]}, () => 'm'))`, c);
+    const inks = drawn.map(svg => [...svg.matchAll(/<text[^>]* fill="([^"]+)"/g)].map(m => m[1]).join());
+    eq('VIS-PANELBOARD-8: digit and label on the page are dark on green and amber, white on blue', inks.slice(0, 3), ['#fff,#fff', '#000,#000', '#000,#000']);
 }
 // ---- audit 3.1.343 VIS-PANELBOARD-4 / SHOT-LIVE-12 / VIS-CSS-24: the page overlay drew a label on its own shaft ----
 {
     const s = contentSource();
-    const c = vm.createContext({out: null});
+    const c = vm.createContext({self: CHESS_PART, out: null});
     // a 400 px board, White at the bottom: a1 is (25, 375), h8 (375, 25)
     vm.runInContext(`${declSrc(s, 'UCI_RE')}
         ${declSrc(s, 'DROP_RE')}
@@ -3978,7 +3974,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
         function boardGeometry() { return {bounds: {left: 0, top: 0, width: 400, height: 400}, square: 50,
             squareCenter: (q) => [(q.charCodeAt(0) - 97) * 50 + 25, (8 - Number(q[1])) * 50 + 25]}; }
         function boardSvg() { return {set innerHTML(v) { out = v; }}; } function getOverlayRoot() { return {appendChild() {}}; }
-        ${declSrc(s, 'hintBadgeInk')}
+        ${declSrc(s, 'svgText')}
         ${['SQ4', 'hintArrowItems', 'stackHintMarks', 'hintItemSvg', 'drawHintArrows'].map(n => declSrc(s, n)).join('\n')}`, c);
     const draw = (move, label) => { vm.runInContext(`lastHintKey = null; drawHintArrows([{move: '${move}', width: 0.25, color: '#0a5bd3', rank: 1, label: '${label}'}])`, c); return c.out; };
     const ty = (h, txt) => Number(new RegExp(`<text[^>]*y="([-\\d.]+)"[^>]*>${txt.replace(/[+.]/g, '\\$&')}<`).exec(h)?.[1]);
@@ -4442,10 +4438,10 @@ const stretched = (box, content, more = {}) => ({...more, box, get scrollHeight(
 // ---- the arrow layers are drawn again when something they show has changed, and only then ----
 {
     let draws = 0;
-    const c = vm.createContext({window: {scrollX: 0, scrollY: 0}, is4PC: () => false, UCI_RE: /./, DROP_RE: /@/, config: {arrow_opacity: 75}, getOrientation: () => 'white',
+    const c = vm.createContext({self: CHESS_PART, window: {scrollX: 0, scrollY: 0}, is4PC: () => false, UCI_RE: /./, DROP_RE: /@/, config: {arrow_opacity: 75}, getOrientation: () => 'white',
         rect: {left: 100, top: 50, width: 800, height: 800}, clickableBoardBounds: () => c.rect, overlayEl: () => (draws ? {remove() {}} : null),
         boardGeometry: () => ({bounds: c.rect, square: 100, squareCenter: () => [50, 50]}), boardSvg: () => { draws++; return {}; }, getOverlayRoot: () => ({appendChild() {}})});
-    vm.runInContext(['SQ4', 'HINT_OVERLAY_ID', 'lastHintKey', 'HINT_LABEL_Y', 'hintLabelRows', 'clearHintArrow', 'arrowAlpha', 'hintBadgeInk', 'hintArrowItems', 'stackHintMarks', 'hintItemSvg',
+    vm.runInContext(['SQ4', 'HINT_OVERLAY_ID', 'lastHintKey', 'HINT_LABEL_Y', 'hintLabelRows', 'clearHintArrow', 'arrowAlpha', 'svgText', 'hintArrowItems', 'stackHintMarks', 'hintItemSvg',
         'USER_ARROW_OVERLAY_ID', 'userArrowsWatched', 'readBoard', 'drawHintArrows', 'drawUserArrows'].map(n => declSrc(contentSource(), n)).join('\n'), c);
     const hint = (region) => { const was = draws; c.drawHintArrows([{move: 'e2e4', color: '#0a5bd3'}], region); return draws - was; };
     const user = () => { const was = draws; c.drawUserArrows([{move: 'e2e4', label: '+1'}]); return draws - was; };
@@ -5265,14 +5261,14 @@ function panelDragRig(opts = {}) {
 {
     const csrc = contentSource();
     const drawn = [];
-    const c = vm.createContext({JSON, Math, Set, RegExp, String, UCI_RE: /^[a-h][1-8][a-h][1-8][qrbnk]?$/,
+    const c = vm.createContext({self: CHESS_PART, JSON, Math, Set, RegExp, String, UCI_RE: /^[a-h][1-8][a-h][1-8][qrbnk]?$/,
         HINT_OVERLAY_ID: 'hint', lastHintKey: null, fourPCHintLogKey: null,
         is4PC: () => false, drawUserArrows() {}, readBoard: () => ({place: 'P'}), arrowAlpha: () => '0.75', overlayEl: () => null,
         clearHintArrow() {}, bgLogAlways() {}, arrowAlpha: () => 0.8,
         boardGeometry: () => ({bounds: {left: 0, top: 0, width: 800, height: 800}, square: 100,
             squareCenter: (sq) => [(sq.charCodeAt(0) - 97 + 0.5) * 100, (8 - +sq[1] + 0.5) * 100]}),
         boardSvg: () => ({}), getOverlayRoot: () => ({appendChild: (svg) => drawn.push(svg.innerHTML)})});
-    vm.runInContext(['DROP_RE', 'HINT_LABEL_Y', 'hintLabelRows', 'hintBadgeInk', 'SQ4', 'hintArrowItems', 'stackHintMarks', 'hintItemSvg', 'drawHintArrows'].map(n => declSrc(csrc, n)).join('\n') + '\nvar userArrowItems = [];', c);
+    vm.runInContext(['DROP_RE', 'HINT_LABEL_Y', 'hintLabelRows', 'svgText', 'SQ4', 'hintArrowItems', 'stackHintMarks', 'hintItemSvg', 'drawHintArrows'].map(n => declSrc(csrc, n)).join('\n') + '\nvar userArrowItems = [];', c);
     const draw = (arrows) => { drawn.length = 0; c.lastHintKey = null; c.drawHintArrows(arrows, null); return drawn[0] || ''; };
     let svg = draw([{move: 'N@d5', width: 0.2, color: '#15781b', rank: 1, label: '+1.20'}]);
     ok('VIS-OVERLAYS-9: a crazyhouse drop is drawn as a ring on its square with the piece letter',
@@ -5291,14 +5287,14 @@ function panelDragRig(opts = {}) {
 {
     const csrc = contentSource();
     const drawn = [];
-    const c = vm.createContext({JSON, Math, Set, RegExp, String, UCI_RE: /^[a-h][1-8][a-h][1-8][qrbnk]?$/,
+    const c = vm.createContext({self: CHESS_PART, JSON, Math, Set, RegExp, String, UCI_RE: /^[a-h][1-8][a-h][1-8][qrbnk]?$/,
         HINT_OVERLAY_ID: 'hint', lastHintKey: null, fourPCHintLogKey: null,
         is4PC: () => false, drawUserArrows() {}, readBoard: () => ({place: 'P'}), arrowAlpha: () => '0.75', overlayEl: () => null,
         clearHintArrow() {}, bgLogAlways() {}, arrowAlpha: () => 0.8,
         boardGeometry: () => ({bounds: {left: 0, top: 0, width: 800, height: 800}, square: 100,
             squareCenter: (sq) => [(sq.charCodeAt(0) - 97 + 0.5) * 100, (8 - +sq[1] + 0.5) * 100]}),
         boardSvg: () => ({}), getOverlayRoot: () => ({appendChild: (svg) => drawn.push(svg.innerHTML)})});
-    vm.runInContext(['DROP_RE', 'HINT_LABEL_Y', 'hintLabelRows', 'hintBadgeInk', 'SQ4', 'hintArrowItems', 'stackHintMarks', 'hintItemSvg', 'drawHintArrows'].map(n => declSrc(csrc, n)).join('\n') + '\nvar userArrowItems = [];', c);
+    vm.runInContext(['DROP_RE', 'HINT_LABEL_Y', 'hintLabelRows', 'svgText', 'SQ4', 'hintArrowItems', 'stackHintMarks', 'hintItemSvg', 'drawHintArrows'].map(n => declSrc(csrc, n)).join('\n') + '\nvar userArrowItems = [];', c);
     // the order draw_moves pushes them in: walk plies, a forced ply, the tablebase pick, lines 1-2, an extra
     c.drawHintArrows([
         {move: 'd7d5', width: 0.1, color: '#walk1', rank: 2, label: '', under: true},
@@ -5324,14 +5320,14 @@ function panelDragRig(opts = {}) {
 {
     const csrc = contentSource();
     const drawn = {};
-    const c = vm.createContext({JSON, Math, Set, RegExp, String, Array, UCI_RE: /^[a-h][1-8][a-h][1-8][qrbnk]?$/,
+    const c = vm.createContext({self: CHESS_PART, JSON, Math, Set, RegExp, String, Array, UCI_RE: /^[a-h][1-8][a-h][1-8][qrbnk]?$/,
         HINT_OVERLAY_ID: 'hint', USER_ARROW_OVERLAY_ID: 'user', lastHintKey: null, fourPCHintLogKey: null, userArrowDrawKey: null,
         is4PC: () => false, readBoard: () => ({place: 'P'}), arrowAlpha: () => '0.75', overlayEl: () => null,
         clearHintArrow() {}, bgLogAlways() {}, arrowAlpha: () => 0.8,
         boardGeometry: () => ({bounds: {left: 0, top: 0, width: 800, height: 800}, square: 100,
             squareCenter: (sq) => [(sq.charCodeAt(0) - 97 + 0.5) * 100, (8 - +sq[1] + 0.5) * 100]}),
         boardSvg: (id) => ({id}), getOverlayRoot: () => ({appendChild: (svg) => { drawn[svg.id] = svg.innerHTML; }})});
-    vm.runInContext(['DROP_RE', 'HINT_LABEL_Y', 'hintLabelRows', 'hintBadgeInk', 'SQ4', 'hintArrowItems', 'stackHintMarks', 'hintItemSvg', 'drawHintArrows', 'drawUserArrows'].map(n => declSrc(csrc, n)).join('\n') +
+    vm.runInContext(['DROP_RE', 'HINT_LABEL_Y', 'hintLabelRows', 'svgText', 'SQ4', 'hintArrowItems', 'stackHintMarks', 'hintItemSvg', 'drawHintArrows', 'drawUserArrows'].map(n => declSrc(csrc, n)).join('\n') +
         '\nvar userArrowItems = [];', c);
     const texts = (svg) => [...svg.matchAll(/<text x="([\d.]+)" y="([\d.]+)"[^>]*>([^<]*)<\/text>/g)].map(m => [m[3], +m[1], +m[2]]);
     // e5 is at (450, 350): Nxe5 is line 1, dxe5 line 2. Both shafts climb into e5, so the discs go
