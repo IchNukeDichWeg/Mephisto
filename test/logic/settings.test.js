@@ -3177,8 +3177,6 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     cu = C.hotkeyCustom();
     ok('G5: hotkeyCustom pads a short list and labels a slot with its setting when no label was saved',
        cu.length === 2 && cu[0].label === 'eval_bar' && cu[0].def === true && cu[1].setting === '', cu);
-    ok('G5: liveEngine maps a retired engine and passes anything else through, falsy included',
-       C.liveEngine('stockfish-dev-nnue') === 'stockfish-19-nnue' && C.liveEngine('stockfish-19-nnue') === 'stockfish-19-nnue' && C.liveEngine(undefined) === undefined);
     ok('G5: defaultThreads is half the cores, clamped 1..24, and 4 when the count is unknown',
        mk({}, {navigator: {hardwareConcurrency: 8}}).C.defaultThreads() === 4 && mk({}, {navigator: {hardwareConcurrency: 1}}).C.defaultThreads() === 1
        && mk({}, {navigator: {hardwareConcurrency: 64}}).C.defaultThreads() === 24 && C.defaultThreads() === 4);
@@ -3240,6 +3238,11 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     const m1 = await boot({engine: '"maia"', maia_level: '"1700"'}), m2 = await boot({engine: '"maia2"', maia2_self_elo: '1900'});
     ok('G5: a Maia-1 selection moves to Maia-3 at its band; a Maia-2 one keeps its own rating', m1.engine === '"maia3"' && m1.maia3_elo === '1700'
        && m2.engine === '"maia2"' && m2.maia3_elo === '1900' && m1.__maia_merged === '1', [m1, m2]);
+    // with every migration done already, as after the import of an old backup
+    const old = await boot({engine: '"stockfish-18-small-nnue"', __maia_merged: '1'}), dev = await boot({engine: '"stockfish-dev-nnue"'});
+    eq('a stored engine that no longer ships becomes its successor in storage, so the panel and Settings show the same one; any other stays, and unset stays unset',
+       [old.engine, dev.engine, (await boot({engine: '"stockfish-18-nnue"'})).engine, 'engine' in await boot({}), (await boot({engine: '{bad'})).engine],
+       ['"stockfish-19-small-nnue"', '"stockfish-19-nnue"', '"stockfish-18-nnue"', false, '{bad']);
     const v = await boot({think_time: '300', think_variance: '600', move_time: '100'});
     ok('G5: the variances fold into their times at the same average ((300 + 600/2) / 1.5 = 400; move 100 + 400/2 -> 200) and are removed',
        v.think_time === '400' && v.move_time === '200' && !('think_variance' in v) && v.__variance_folded === '1', v);

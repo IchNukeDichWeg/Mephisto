@@ -434,7 +434,7 @@ function read_config() {
     // a non-string (a hand-edited import) would reach every engine-id comparison as-is
     if (typeof storedEngine !== 'string' || REMOVED_ENGINES.includes(storedEngine)) storedEngine = null;
     return {
-        engine: MephistoConfig.liveEngine(storedEngine) || 'stockfish-19-nnue',
+        engine: storedEngine || 'stockfish-19-nnue',
         // 4PC mode override: 'auto' reads chess.com's mode chip; the mode changes the rules, so a wrong read needs a manual fix.
         fourpc_mode: stored('fourpc_mode') || 'auto',
         elo: stored('elo') || 0, // strength cap; 0 = full strength (no UCI_LimitStrength)

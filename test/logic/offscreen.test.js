@@ -48,9 +48,6 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
     csCtx.self = csCtx;
     vm.createContext(csCtx);
     vm.runInContext(cs, csCtx);
-    const live = (id) => csCtx.self.MephistoConfig.liveEngine(id);
-    eq('a retired WASM engine is migrated', live('stockfish-dev-nnue'), 'stockfish-19-nnue');
-    eq('...so is the small one it replaced', live('stockfish-18-small-nnue'), 'stockfish-19-small-nnue');
     {
         const retired = JSON.parse(JSON.stringify(csCtx.self.MephistoConfig.RETIRED_ENGINES));
         const offeredIds = new Set([...fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8')
@@ -60,8 +57,6 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
         ok('...and no retired id is still offered anywhere',
             Object.keys(retired).every(id => !offeredIds.has(id)), Object.keys(retired));
     }
-    eq('a live engine is left alone', live('stockfish-18-nnue'), 'stockfish-18-nnue');
-    eq('...and an unset value stays unset, so the caller default decides', live(undefined), undefined);
     ok('the panel names no retired WASM engine', !/stockfish-dev-nnue/.test(pj) && !/stockfish-dev-nnue/.test(off));
     // the native side: the host app name for every native engine the panel lists
     const bg = workerSource();

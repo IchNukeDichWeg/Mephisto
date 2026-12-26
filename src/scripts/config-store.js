@@ -249,10 +249,10 @@
             const cores = navigator.hardwareConcurrency;
             return cores ? Math.max(1, Math.min(24, Math.floor(cores / 2))) : 4;
         },
-        // Engines that no longer ship (a saved one could never load) -> their successor.
+        // Engines that no longer ship -> their successor. A stored one is rewritten on every load, not once:
+        // an imported backup can bring one back.
         RETIRED_ENGINES: {'stockfish-dev-nnue': 'stockfish-19-nnue',
                           'stockfish-18-small-nnue': 'stockfish-19-small-nnue'},
-        liveEngine(id) { return this.RETIRED_ENGINES[id] || id; },
 
         // ARROW PALETTES: shipped, colour-blind, or Custom (the arrow_color_* keys, kept whichever is
         // picked). The colour-blind set: the eight Okabe-Ito colours, three greys and four extras, one
@@ -473,6 +473,8 @@
             for (const migrate of MIGRATIONS) {
                 try { migrate(); } catch { /* corrupt storage: each migration's comment says what decides then */ }
             }
+            const successor = api.RETIRED_ENGINES[cached('engine', null)];
+            if (successor) api.set('engine', JSON.stringify(successor));
             recover();
             return true;
         },
