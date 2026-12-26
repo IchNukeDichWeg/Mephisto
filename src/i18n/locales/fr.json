@@ -281,8 +281,6 @@
   "panel.msg.variant_reason.all_pieces_given_away": "toutes les pièces données",
   "panel.msg.variant_reason.no_moves_left": "plus aucun coup possible",
   "panel.msg.variant_reason.three_checks": "trois échecs donnés",
-  "panel.msg.searching_depth": "Recherche (profondeur {depth})",
-  "panel.msg.searching": "Recherche",
   "panel.msg.engine_error": "Erreur du moteur - {detail}",
   "panel.msg.engine_switched": "le moteur a été changé",
   "panel.msg.engine_port_closed": "la connexion au moteur a été fermée. Rechargez la page",

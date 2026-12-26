@@ -281,8 +281,6 @@
   "panel.msg.variant_reason.all_pieces_given_away": "駒をすべて取らせた",
   "panel.msg.variant_reason.no_moves_left": "指せる手がない",
   "panel.msg.variant_reason.three_checks": "3回チェックした",
-  "panel.msg.searching_depth": "探索中（深さ {depth}）",
-  "panel.msg.searching": "探索中",
   "panel.msg.engine_error": "エンジンエラー - {detail}",
   "panel.msg.engine_switched": "エンジンが切り替えられました",
   "panel.msg.engine_port_closed": "エンジンとの接続が切れました。ページを再読み込みしてください",

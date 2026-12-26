@@ -281,8 +281,6 @@
   "panel.msg.variant_reason.all_pieces_given_away": "모든 기물을 내줌",
   "panel.msg.variant_reason.no_moves_left": "둘 수 있는 수가 없음",
   "panel.msg.variant_reason.three_checks": "체크 3회 달성",
-  "panel.msg.searching_depth": "탐색 중(깊이 {depth})",
-  "panel.msg.searching": "탐색 중",
   "panel.msg.engine_error": "엔진 오류 - {detail}",
   "panel.msg.engine_switched": "엔진이 전환되었습니다",
   "panel.msg.engine_port_closed": "엔진과의 연결이 끊어졌습니다. 페이지를 새로고침하세요",

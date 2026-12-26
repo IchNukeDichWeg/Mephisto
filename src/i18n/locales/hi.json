@@ -281,8 +281,6 @@
   "panel.msg.variant_reason.all_pieces_given_away": "सभी मोहरे दे दिए गए",
   "panel.msg.variant_reason.no_moves_left": "कोई चाल नहीं बची",
   "panel.msg.variant_reason.three_checks": "तीन शह दी गईं",
-  "panel.msg.searching_depth": "खोज जारी (गहराई {depth})",
-  "panel.msg.searching": "खोज जारी",
   "panel.msg.engine_error": "इंजन त्रुटि - {detail}",
   "panel.msg.engine_switched": "इंजन बदल दिया गया",
   "panel.msg.engine_port_closed": "इंजन से कनेक्शन बंद हो गया। पेज को फिर से लोड करें",

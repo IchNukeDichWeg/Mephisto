@@ -2294,10 +2294,8 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
            tv(`hz_type_pick([{move:'q'},{move:'q2'}], [0, 0, 1], (u) => 'quiet', () => 0.9, true, ${HO}).move`) === 'q'
            && tv(`hz_type_pick([{move:'q2'},{move:'q3'}], [0, 0, 1], (u) => 'quiet', () => 0.9, true, ${HO}).move`) === 'q3'
            && tv(`hz_type_pick([{move:'q'},{move:'q2'}], [0, 0, 1], (u) => 'quiet', () => 0.9, true, (u) => null).move`) === 'q2');
-        ok('...both search paths record the depth-2 scores, and a new position starts an empty map',
+        ok('...the depth-2 scores are the shallow ones, and a new position starts an empty map',
            tv('HZ_SHALLOW_DEPTH') === 2
-           && /if \(lineInfo\.depth === HZ_SHALLOW_DEPTH && last_eval\.shallow && lineInfo\.move\) last_eval\.shallow\.set\(lineInfo\.move, line_cp_ours\(lineInfo\)\);/.test(psrc)
-           && /if \(info\.depth === HZ_SHALLOW_DEPTH && !info\.bound && last_eval\.shallow && info\.pv && info\.pv\[0\] != null\)/.test(psrc)
            && /last_eval = \{fen, activeLines: 0, lines: new Array\(config\.multiple_lines\), shallow: new Map\(\),/.test(psrc));
         ok('...wired: the match branch (strict, it owes) and the slider mix (not strict, it has no debt) both pick errors by kind, Maia\'s pick still wins when it is on',
            /hz_match_pick\(cands, shares, r \/ 100, Math\.random, maiaWhich \? probs : null,\s+typeOf, hz_type_mix\(elo\), \(u\) => hz_hidden_of\(shallow, u\)\)/.test(psrc)
@@ -8300,6 +8298,16 @@ const G1 = (() => {
     ok('G1: on_engine_response: the net named in an info string is recorded', run(c, `engine_net_seen`) === 'nn-1c0000000000.nnue');
 }
 
+// ---- a remote answer: the streamed line still waiting is painted first, and the move decision comes before display work ----
+{
+    const {ok, make, run} = G1;
+    const c = make(['on_engine_response'], `var log = [], config = {}, last_eval = {fen: 'F'}, pending_stops = 0, is_remote = () => true, download_progress_text = () => null;
+         var flush_line_paint = () => log.push('flush ' + last_eval.bestmove), on_engine_evaluation = () => log.push('eval'), refresh_human_error = () => log.push('error');
+         var on_engine_best_move = (b, t, last) => log.push([b, t, last].join());`);
+    run(c, `on_engine_response({bestmove: 'e2e4', threat: 'e7e5', lines: []})`);
+    ok('REMOTE-ANSWER: flush, evaluation, move, then the human error', run(c, `log.join('|')`) === 'flush undefined|eval|e2e4,e7e5,true|error', run(c, `log`));
+}
+
 // ---- G1: a WASM info line feeds the premove tracker (certification depths, the full pv, line 1's hooks) ----
 {
     const {ok, make, run} = G1;
@@ -8331,11 +8339,11 @@ const G1 = (() => {
 {
     const {ok, make, run} = G1;
     const c = make(['on_native_info', 'store_engine_line', 'track_premove_line', 'pv_moves'],
-        `var turn = 'w'; var config = {premove: true, multiple_lines: 3}; var last_eval = {fen: 'F', activeLines: 0, lines: [], shallow: new Map()};
-         var is_calculating = false, HZ_SHALLOW_DEPTH = 6, premove_lines = 2, line_cp_ours = (l) => l.score;
+        `var config = {premove: true, multiple_lines: 3}; var last_eval = {fen: 'F', activeLines: 0, lines: [], shallow: new Map()};
+         var is_remote = () => true, painted = 0, HZ_SHALLOW_DEPTH = 6, premove_lines = 2, line_cp_ours = (l) => l.score;
          var premove_tracker = {fen: 'F', lines: []}, premove_cert_prev = () => 11, premove_cert_last = () => 12;
          var forced = [], maybe_premove_forced_reply = (l) => forced.push(l.latest), maia2_kick = () => {};
-         var none = () => {}, schedule_line_paint = none, render_alt_lines = none, refresh_human_error = none, draw_moves = none, on_engine_evaluation = none, on_engine_best_move = none;
+         var schedule_line_paint = () => painted++;
          var info = (depth, multipv, pv, more) => on_native_info({depth, multipv, score: 10 * multipv, move: pv.split(' ')[0], pv: pv.split(' '), ...more}, 'F');`);
     run(c, `info(6, 1, 'd2d4 d7d5'); info(11, 1, 'e2e4 e7e5 g1f3'); info(12, 1, 'e2e4 c7c5 g1f3')`);
     const l0 = run(c, `premove_tracker.lines[0]`) || {};
@@ -8351,6 +8359,9 @@ const G1 = (() => {
     ok('PREMOVE-TRACK, native: line 2 is tracked, a line past premove_lines is not, and a pv of one move has no reply',
         run(c, `[premove_tracker.lines[1].dLast, premove_tracker.lines[2], premove_tracker.lines[0].reply].join('|')`) === 'd2d4 d7d5||'
         && run(c, `last_eval.activeLines + ',' + last_eval.lines.map(l => l.move).join()`) === '3,e2e4,d2d4,c2c4', run(c, `last_eval`));
+    ok('PREMOVE-TRACK, native: a line asks for one painting as a built-in engine\'s does, and draws nothing itself', run(c, `painted`) === 9, run(c, `painted`));
+    run(c, `on_native_info({depth: 13, score: 0}, 'F'); on_native_info({depth: 13, score: 0, pv: []}, 'F')`);
+    ok('PREMOVE-TRACK, native: a frame with no line is not a line', run(c, `painted`) === 9 && run(c, `last_eval.lines[0].move`) === 'e2e4');
     run(c, `on_native_info({depth: 12, multipv: 1, score: 9, move: 'g1f3', pv: ['g1f3', 'g8f6']}, 'OLD')`);
     run(c, `config.premove = false; on_native_info({depth: 12, score: 9, move: 'b1c3', pv: ['b1c3', 'g8f6']}, 'F')`);
     ok('PREMOVE-TRACK, native: a frame of an older position is dropped; with Premove off the line is still stored, and with no multipv it is line 1',
@@ -8962,7 +8973,7 @@ const G1 = (() => {
         if (at > top) users.add(/function ([\w$]+)/.exec(psrc.slice(at + 1, at + 80))[1]);
         else users.add('<top level>');
     }
-    const USERS = '<top level>,draw_moves,human_error_compute,human_error_hidden_of,human_error_label,human_error_shown,hz_human_error_pick,on_engine_response,on_native_info,on_search_bestmove,paint_lines,readout_extras,refresh_human_error,request_humanize_maia';
+    const USERS = '<top level>,draw_moves,human_error_compute,human_error_hidden_of,human_error_label,human_error_shown,hz_human_error_pick,on_engine_response,on_search_bestmove,paint_lines,readout_extras,refresh_human_error,request_humanize_maia';
     ok('...the only code that touches it is the chooser, its panel half (and its state), the repaint hooks, the arrow and the label',
        [...users].sort().join() === USERS, [...users].sort().join());
     ok('...the bestmove hooks run AFTER the move decision, never before it',

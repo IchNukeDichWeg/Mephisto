@@ -281,8 +281,6 @@
   "panel.msg.variant_reason.all_pieces_given_away": "wszystkie bierki oddane",
   "panel.msg.variant_reason.no_moves_left": "brak ruchów",
   "panel.msg.variant_reason.three_checks": "trzy szachy dane",
-  "panel.msg.searching_depth": "Szukanie (głębokość {depth})",
-  "panel.msg.searching": "Szukanie",
   "panel.msg.engine_error": "Błąd silnika - {detail}",
   "panel.msg.engine_switched": "silnik został zmieniony",
   "panel.msg.engine_port_closed": "połączenie z silnikiem zostało zamknięte. Odśwież stronę",

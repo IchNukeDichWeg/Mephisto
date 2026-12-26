@@ -281,8 +281,6 @@
   "panel.msg.variant_reason.all_pieces_given_away": "todas as peças entregues",
   "panel.msg.variant_reason.no_moves_left": "sem lances restantes",
   "panel.msg.variant_reason.three_checks": "três xeques dados",
-  "panel.msg.searching_depth": "A pesquisar (profundidade {depth})",
-  "panel.msg.searching": "A pesquisar",
   "panel.msg.engine_error": "Erro do motor - {detail}",
   "panel.msg.engine_switched": "o motor foi trocado",
   "panel.msg.engine_port_closed": "a ligação ao motor foi fechada. Recarrega a página",

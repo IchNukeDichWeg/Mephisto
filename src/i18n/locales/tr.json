@@ -281,8 +281,6 @@
   "panel.msg.variant_reason.all_pieces_given_away": "tüm taşlar verildi",
   "panel.msg.variant_reason.no_moves_left": "hamle kalmadı",
   "panel.msg.variant_reason.three_checks": "üç şah çekildi",
-  "panel.msg.searching_depth": "Aranıyor (derinlik {depth})",
-  "panel.msg.searching": "Aranıyor",
   "panel.msg.engine_error": "Motor hatası - {detail}",
   "panel.msg.engine_switched": "motor değiştirildi",
   "panel.msg.engine_port_closed": "motorla bağlantı kapandı. Sayfayı yeniden yükleyin",

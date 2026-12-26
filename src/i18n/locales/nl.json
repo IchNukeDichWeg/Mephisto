@@ -281,8 +281,6 @@
   "panel.msg.variant_reason.all_pieces_given_away": "alle stukken weggegeven",
   "panel.msg.variant_reason.no_moves_left": "geen zetten meer",
   "panel.msg.variant_reason.three_checks": "drie keer schaak gegeven",
-  "panel.msg.searching_depth": "Zoeken (diepte {depth})",
-  "panel.msg.searching": "Zoeken",
   "panel.msg.engine_error": "Enginefout - {detail}",
   "panel.msg.engine_switched": "de engine is gewisseld",
   "panel.msg.engine_port_closed": "de verbinding met de engine is verbroken. Laad de pagina opnieuw",

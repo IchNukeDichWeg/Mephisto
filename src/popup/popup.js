@@ -2898,6 +2898,7 @@ function on_engine_response(message) {
         return update_best_move(download);
     }
     if (is_remote()) {
+        flush_line_paint();
         last_eval = Object.assign(last_eval, message);
         on_engine_evaluation(last_eval);
         on_engine_best_move(last_eval.bestmove, last_eval.threat, true);
@@ -2995,29 +2996,36 @@ function parse_info_line(message, side) {
     return lineInfo;
 }
 
-// A parsed line joins last_eval (line 1 starts a new set) and is painted on the next frame.
-function store_engine_line(lineInfo) {
-    const pvIdx = (lineInfo.multipv - 1) || 0;
-    track_premove_line(lineInfo, pvIdx);
-    // every line's shallow-depth score, for Humanize's hidden errors
-    if (lineInfo.depth === HZ_SHALLOW_DEPTH && last_eval.shallow && lineInfo.move) last_eval.shallow.set(lineInfo.move, line_cp_ours(lineInfo));
-    last_eval.activeLines = Math.max(last_eval.activeLines, lineInfo.multipv);
-    if (pvIdx === 0) last_eval.lines = new Array(config.multiple_lines);
-    last_eval.lines[pvIdx] = lineInfo;
+// A line, parsed from the built-in engine's text or streamed by a native host, joins last_eval and is painted
+// on the next frame. `bound`: an aspiration re-search, whose pv is unresolved. A late fail-low would certify a
+// pair the engine has given up, so such a line is shown and nothing else (the text path drops them earlier).
+function store_engine_line(line) {
+    const pvIdx = (line.multipv || 1) - 1;
+    if (!line.bound) {
+        track_premove_line(line, pvIdx);
+        // every line's shallow-depth score, for Humanize's hidden errors
+        if (line.depth === HZ_SHALLOW_DEPTH && last_eval.shallow && line.move) last_eval.shallow.set(line.move, line_cp_ours(line));
+    }
+    last_eval.activeLines = Math.max(last_eval.activeLines, pvIdx + 1);
+    // the built-in engine's line 1 starts a new set; a native engine's other lines stay until they are replaced
+    if (pvIdx === 0 && !is_remote()) last_eval.lines = new Array(config.multiple_lines);
+    last_eval.lines[pvIdx] = line;
     schedule_line_paint();
 }
 
 // premove: track each line's reply stability across the certification depths
 function track_premove_line(lineInfo, pvIdx) {
     if (!(config.premove && lineInfo.pv && pvIdx < premove_lines && Number.isInteger(lineInfo.depth))) return;
-    const [pred, reply] = lineInfo.pv.split(' ');
+    const pvFull = pv_moves(lineInfo.pv);   // whole, for the deep premove chain
+    const [pred, reply = ''] = pvFull, pair = `${pred} ${reply}`;
     const line = premove_tracker.lines[pvIdx] || (premove_tracker.lines[pvIdx] = {});
-    line.pvFull = pv_moves(lineInfo.pv);   // for the deep premove chain
-    if (lineInfo.depth === premove_cert_prev()) line.dPrev = `${pred} ${reply}`;
-    if (lineInfo.depth === premove_cert_last()) line.dLast = `${pred} ${reply}`;
-    Object.assign(line, {latest: `${pred} ${reply}`, pred, reply, depth: lineInfo.depth});
-    if (pvIdx === 0) maybe_premove_forced_reply(line);
-    if (pvIdx === 0) maia2_kick(line); // Maia lines have no reply; ask the net for ours
+    if (lineInfo.depth === premove_cert_prev()) line.dPrev = pair;
+    if (lineInfo.depth === premove_cert_last()) line.dLast = pair;
+    Object.assign(line, {latest: pair, pred, reply, pvFull, depth: lineInfo.depth});
+    if (pvIdx === 0) {
+        maybe_premove_forced_reply(line);
+        maia2_kick(line); // Maia lines have no reply; ask the net for ours
+    }
 }
 
 let last_crosscheck_warn = 0;
@@ -9877,50 +9885,9 @@ function native_send(cmd, data, onInfo, timeoutMs) {
     });
 }
 
-// A streamed per-depth native update: refreshes the display and feeds premove_tracker like the WASM
-// `info depth` parser. Late frames from a superseded search are ignored.
+// A native engine's streamed line. Late frames from a superseded search are dropped: the position moved on.
 function on_native_info(info, fen) {
-    if (premove_tracker.fen !== fen) return; // stale: position already moved on
-    const pvIdx = (info.multipv || 1) - 1;
-    // Premove certification for every native engine, as the WASM parser.
-    // Bound by premove_lines (Pondering widens it, as for WASM). `!info.bound` drops aspiration re-search
-    // pvs, which are unresolved: a late fail-low would re-assert an abandoned pair and fire a discarded
-    // reply. The frame still reaches the display; only the pv is provisional.
-    if (config.premove && info.pv && info.pv[0] != null
-            && !info.bound && pvIdx < premove_lines && Number.isInteger(info.depth)) {
-        const pred = String(info.pv[0]), reply = (info.pv[1] != null) ? String(info.pv[1]) : '';
-        const line = premove_tracker.lines[pvIdx] || (premove_tracker.lines[pvIdx] = {});
-        line.pvFull = pv_moves(info.pv);           // same field as the WASM parser -- shared consumer
-        if (info.depth === premove_cert_prev()) line.dPrev = `${pred} ${reply}`;
-        if (info.depth === premove_cert_last()) line.dLast = `${pred} ${reply}`;
-        line.latest = `${pred} ${reply}`;
-        line.pred = pred;
-        line.reply = reply;
-        line.depth = info.depth;
-        if (pvIdx === 0) maybe_premove_forced_reply(line);
-    }
-    if (info.depth === HZ_SHALLOW_DEPTH && !info.bound && last_eval.shallow && info.pv && info.pv[0] != null)
-        last_eval.shallow.set(String(info.pv[0]), line_cp_ours(info));   // as the WASM parser does
-    last_eval.activeLines = Math.max(last_eval.activeLines, info.multipv || 1);
-    last_eval.lines[pvIdx] = info;
-    if (pvIdx > 0 && !config.simon_says_mode) {
-        render_alt_lines();
-        refresh_human_error(false);
-        draw_moves(); // same as the WASM path: without this only line 1 ever gets an arrow
-    }
-    if (pvIdx === 0) {
-        on_engine_evaluation(last_eval);
-        if (info.pv && info.pv[0]) {
-            on_engine_best_move(info.pv[0], info.pv[1], false); // live arrow, non-terminal
-        } else if (is_calculating) {
-            // a score with no pv (a dead-drawn or terminal position) left the progress bar up forever
-            is_calculating = false;
-            const depth = info.depth;
-            update_best_move(() => Number.isInteger(depth)
-        ? i18n('panel.msg.searching_depth', 'Searching (depth {depth})', {depth})
-        : i18n('panel.msg.searching', 'Searching'));
-        }
-    }
+    if (premove_tracker.fen === fen && info.pv?.[0]) store_engine_line(info);
 }
 
 // A cloud provider takes a position only, so the moves are replayed here. null if any move does not fit:

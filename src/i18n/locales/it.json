@@ -281,8 +281,6 @@
   "panel.msg.variant_reason.all_pieces_given_away": "tutti i pezzi ceduti",
   "panel.msg.variant_reason.no_moves_left": "nessuna mossa rimasta",
   "panel.msg.variant_reason.three_checks": "tre scacchi dati",
-  "panel.msg.searching_depth": "Ricerca (profondità {depth})",
-  "panel.msg.searching": "Ricerca",
   "panel.msg.engine_error": "Errore del motore - {detail}",
   "panel.msg.engine_switched": "il motore è stato cambiato",
   "panel.msg.engine_port_closed": "la connessione al motore si è chiusa. Ricarica la pagina",

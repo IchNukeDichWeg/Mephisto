@@ -281,8 +281,6 @@
   "panel.msg.variant_reason.all_pieces_given_away": "all pieces given away",
   "panel.msg.variant_reason.no_moves_left": "no moves left",
   "panel.msg.variant_reason.three_checks": "three checks delivered",
-  "panel.msg.searching_depth": "Searching (depth {depth})",
-  "panel.msg.searching": "Searching",
   "panel.msg.engine_error": "Engine error - {detail}",
   "panel.msg.engine_switched": "the engine was switched",
   "panel.msg.engine_port_closed": "the connection to the engine closed. Reload the page",
