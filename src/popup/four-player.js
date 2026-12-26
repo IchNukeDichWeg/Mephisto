@@ -153,7 +153,7 @@ function update_eval_bar_4pc(line, flip, ourSeat) {
     if (!wrap || !fill || !line) return;
     // a bare {move, pv} with no score would set `scaleY(NaN)` and freeze the bar
     if (!('mate' in line) && !Number.isFinite(line.score)) return;
-    const ourTeam = (ourSeat === 'R' || ourSeat === 'Y') ? 0 : 1;
+    const ourTeam = fourpc_team(ourSeat);
     let frac;                                       // OUR team's share of the bar
     if ('mate' in line) {
         frac = (flip * line.mate >= 0) ? 1 : 0;
@@ -196,32 +196,39 @@ function fourpc_drain() {
     if (next) on_new_pos_4pc(next);
 }
 
-function on_new_pos_4pc(payload) {
-    clear_idle_reason();
+// team Red (R+Y) is 0, team Blue (B+G) is 1
+function fourpc_team(seat) {
+    return (seat === 'R' || seat === 'Y') ? 0 : 1;
+}
 
-    // `<seat>:<mode>:<fen4>`: the mode sets the promotion rank and whether Tetrarch can search it
+// `<seat>:<mode>:<fen4>` as the page sends it, with what the readout needs to know about it. The mode sets the
+// promotion rank and whether Tetrarch can search the position.
+function fourpc_position(payload) {
     const i = payload.indexOf(':');
     const j = payload.indexOf(':', i + 1);
     const ourSeat = payload.slice(0, i);
     const mode = payload.slice(i + 1, j);
     const fen4 = payload.slice(j + 1);
-    if (!fen4) return;
-    // Paint first: the dedupe avoids re-searching, not redrawing (a panel rebuild repaints the host).
-    // A position arriving mid-search is held and picked up after (Tetrarch ignores `stop`).
-    show_4pc_board(fen4, ourSeat);
-    if (fourpc_busy) { fourpc_pending = payload; return; }
-    if (fen4 === fourpc_last) return;
-    fourpc_last = fen4;
     const turn = fen4[0];
-    const ours = (turn === ourSeat);
-    const seatName = fourpc_seat_name(turn);
     // Score perspective: in Teams Tetrarch scores from the mover's team and the seat rotates, so the
     // sign flipped each ply; normalised to your team. FFA is not zero-sum (paranoid search, root
     // seat's own terms), so it is shown unflipped.
-    const team = (seat) => (seat === 'R' || seat === 'Y') ? 0 : 1;
     const yourTeam = mode !== 'ffa' && ourSeat !== '?';
-    const flip = (yourTeam && team(turn) !== team(ourSeat)) ? -1 : 1;
-    set_detection_status(i18n('panel.fourpc_detected', '4-player chess - {seat} to move', {seat: seatName}));
+    const flip = (yourTeam && fourpc_team(turn) !== fourpc_team(ourSeat)) ? -1 : 1;
+    return {fen4, mode, ourSeat, turn, ours: turn === ourSeat, seatName: fourpc_seat_name(turn), yourTeam, flip};
+}
+
+function on_new_pos_4pc(payload) {
+    clear_idle_reason();
+    const pos = fourpc_position(payload), {fen4} = pos;
+    if (!fen4) return;
+    // Paint first: the dedupe avoids re-searching, not redrawing (a panel rebuild repaints the host).
+    // A position arriving mid-search is held and picked up after (Tetrarch ignores `stop`).
+    show_4pc_board(fen4, pos.ourSeat);
+    if (fourpc_busy) { fourpc_pending = payload; return; }
+    if (fen4 === fourpc_last) return;
+    fourpc_last = fen4;
+    set_detection_status(i18n('panel.fourpc_detected', '4-player chess - {seat} to move', {seat: pos.seatName}));
     if (!is_fourpc_engine()) {
         update_best_move(i18n('panel.fourpc_needs_engine',
             'Select the Tetrarch engine to analyse 4-player chess'));
@@ -231,18 +238,7 @@ function on_new_pos_4pc(payload) {
     // Mode changes the rules (promotion rank 8 in FFA, 11 in Teams), so it goes first; Setup is not sent
     // (every position is a full FEN4). MultiPV is the lines SHOWN: effective_multipv() is the two-player
     // width, and Tetrarch splits the movetime over every line. The host skips unchanged values.
-    request_remote_configure({Mode: mode || 'teams', MultiPV: Math.max(1, parseInt(popup.config.multiple_lines) || 1)}).catch(() => {});
-    // the readout, from a streamed frame or the final line: the score flipped to your team
-    const show_eval = (x, depth) => {
-        const {mate, score} = x;
-        if ('mate' in x) update_evaluation(() => fourpc_mate_text(flip * mate, yourTeam, seatName));
-        else if (Number.isFinite(score) && Number.isFinite(depth)) {
-            update_evaluation(() => i18n('panel.msg.score_at_depth', 'Score: {score} at depth {depth}',
-                {score: pawns_text(flip * score), depth}));
-        }
-    };
-    const show_best = (move) => update_best_move(() => i18n('panel.msg.fourpc_to_play', '{seat} to play, best move is {move}',
-        {seat: seatName, move: esc_html(move)}));   // the readout is HTML
+    request_remote_configure({Mode: pos.mode || 'teams', MultiPV: Math.max(1, parseInt(popup.config.multiple_lines) || 1)}).catch(() => {});
     toggle_calculating(true);
     // A hung Tetrarch never answered, and fourpc_busy then queued every later position for good: past its
     // time plus FOURPC_GRACE_MS the search fails like any other (busy and the dedupe released, asked again).
@@ -251,40 +247,13 @@ function on_new_pos_4pc(payload) {
         if (!info || fen4 !== fourpc_last) return;
         const npsEl = popup.PANEL_ROOT.getElementById('nps');
         if (npsEl && Number.isFinite(info.nps) && info.nps > 0) popup.set_text(npsEl, format_nps(info.nps));
-        show_eval(info, info.depth);
-        if (info.move) show_best(info.move);
+        fourpc_show_eval(pos, info, info.depth);
+        if (info.move) fourpc_show_best(pos, info.move);
     }, fourpcTime + FOURPC_GRACE_MS)
         .then((res) => {
             fourpc_busy = false;
             fourpc_drain();
-            if (fen4 !== fourpc_last) return;          // the board moved on while we searched
-            const best = res && res.bestmove;
-            // `0000`: UCI's null move (game over), not a move to play
-            if (!best || best === '(none)' || best === '0000') {
-                update_best_move(i18n('panel.no_move', 'No move'));
-                return;
-            }
-            const line = res.lines && res.lines[0];
-            toggle_calculating(false);
-            show_best(best);
-            if (line) show_eval(line, line.depth ?? 0);
-            // not gated on config.eval_bar (the page overlay's toggle), as in the normal path. In FFA the
-            // score is the mover's own, so only our turn's search is our share: an opponent's +3.00 had
-            // filled the bar in our colour on three plies of four.
-            if (line && (mode !== 'ffa' || ours)) update_eval_bar_4pc(line, flip, ourSeat);
-            // Arrows deduped on the move (lines can transpose), built once for the page board, the
-            // panel board and the list.
-            const arrows = fourpc_arrow_specs(res.lines, best);
-            try { board4pc?.highlight(arrows); } catch (e) { /* board swapped away mid-search */ }
-            render_alt_lines_4pc(res.lines, flip);
-            if (popup.config.help_mode) request_draw_hint(arrows);
-            else request_clear_hint();
-            if (ours && popup.config.autoplay && !popup.config.help_mode && !popup.config.manual_mode) request_automove_4pc(best);
-            else if (popup.config.autoplay) {
-                // Name the silent gate that skipped the move (ourSeat '?' = the seat was not read).
-                request_console_log(`4PC autoplay skipped: yourSeat=${ourSeat} turnSeat=${turn} ` +
-                    `yourTurn=${ours} helpMode=${!!popup.config.help_mode} manualMode=${!!popup.config.manual_mode}`);
-            }
+            if (fen4 === fourpc_last) fourpc_show_answer(pos, res);   // else the board moved on while we searched
         })
         .catch((e) => {
             fourpc_busy = false;
@@ -300,6 +269,52 @@ function on_new_pos_4pc(payload) {
                 : err_line('MPH-E05', {detail: esc_html(native_error_detail(e))}));
             console.warn('Mephisto: 4PC analyse failed', e);
         });
+}
+
+// The readout, from a streamed frame or the final line: the score flipped to your team.
+function fourpc_show_eval(pos, line, depth) {
+    const {mate, score} = line;
+    if ('mate' in line) update_evaluation(() => fourpc_mate_text(pos.flip * mate, pos.yourTeam, pos.seatName));
+    else if (Number.isFinite(score) && Number.isFinite(depth)) {
+        update_evaluation(() => i18n('panel.msg.score_at_depth', 'Score: {score} at depth {depth}',
+            {score: pawns_text(pos.flip * score), depth}));
+    }
+}
+function fourpc_show_best(pos, move) {
+    update_best_move(() => i18n('panel.msg.fourpc_to_play', '{seat} to play, best move is {move}',
+        {seat: pos.seatName, move: esc_html(move)}));   // the readout is HTML
+}
+
+// A finished search: the readout, the bar, the arrows and the list, and on our turn the move under Autoplay.
+function fourpc_show_answer(pos, res) {
+    const {ourSeat, ours, flip} = pos;
+    toggle_calculating(false);
+    const best = res && res.bestmove;
+    // `0000`: UCI's null move (game over), not a move to play
+    if (!best || best === '(none)' || best === '0000') {
+        update_best_move(i18n('panel.no_move', 'No move'));
+        return;
+    }
+    const line = res.lines && res.lines[0];
+    fourpc_show_best(pos, best);
+    if (line) fourpc_show_eval(pos, line, line.depth ?? 0);
+    // not gated on config.eval_bar (the page overlay's toggle), as in the normal path. In FFA the
+    // score is the mover's own, so only our turn's search is our share: an opponent's +3.00 had
+    // filled the bar in our colour on three plies of four.
+    if (line && (pos.mode !== 'ffa' || ours)) update_eval_bar_4pc(line, flip, ourSeat);
+    // Arrows deduped on the move (lines can transpose), built once for the page board, the
+    // panel board and the list.
+    const arrows = fourpc_arrow_specs(res.lines, best);
+    try { board4pc?.highlight(arrows); } catch (e) { /* board swapped away mid-search */ }
+    render_alt_lines_4pc(res.lines, flip);
+    if (popup.config.help_mode) request_draw_hint(arrows);
+    else request_clear_hint();
+    if (ours && popup.config.autoplay && !popup.config.help_mode && !popup.config.manual_mode) request_automove_4pc(best);
+    else if (popup.config.autoplay) {
+        // Name the silent gate that skipped the move (ourSeat '?' = the seat was not read).
+        request_console_log(`4PC autoplay skipped: yourSeat=${ourSeat} turnSeat=${pos.turn} ` +
+            `yourTurn=${ours} helpMode=${!!popup.config.help_mode} manualMode=${!!popup.config.manual_mode}`);
+    }
 }
 
 // popup.js survives a panel reopen, so the lane starts over: a stale fourpc_last deduped the first scrape,

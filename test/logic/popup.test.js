@@ -33,6 +33,8 @@ const watch_src = (src) => declsOf(src, WATCH_FNS) + `
 `;
 // the 4PC lane's own interface, for harnesses that hold its state as context globals
 const FOURPC_IFACE = declsOf(panelSource(), ['reset_fourpc_lane', 'fourpc_forget_last', 'fourpc_board_shown', 'fourpc_remember_engine']);
+// ...and a position of it: read, searched, shown
+const FOURPC_SEARCH = ['fourpc_team', 'fourpc_position', 'on_new_pos_4pc', 'fourpc_show_eval', 'fourpc_show_best', 'fourpc_show_answer'];
 // the panel's settings wiring: init_quick_settings and every function it calls that is declared for it
 const QUICK_SETTINGS = ['init_quick_settings', ...[...declSrc(panelSource(), 'init_quick_settings').matchAll(/^    (\w+)\(\);/gm)].map(m => m[1]),
     'on_toggle_changed', 'save_setting', 'change_setting'];
@@ -3519,7 +3521,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
 // ---- audit 3.1.330 CLICKA-1: a 4PC `resume` push of the same position re-issues the held move ----
 {
     const s = panelSource();
-    const fn = (declSrc(s, 'esc_html') + '\n' + declSrc(s, 'on_new_pos_4pc') + '\n');
+    const fn = (declSrc(s, 'esc_html') + '\n' + declsOf(s, FOURPC_SEARCH) + '\n');
     const drain = (declSrc(s, 'fourpc_drain') + '\n');
     const c = vm.createContext({console: {log() {}, warn() {}}, Promise, Number, Math, sent: []});
     vm.runInContext(`var config = {autoplay: true, help_mode: false, manual_mode: false, compute_time: 300, multiple_lines: 1};
@@ -5447,7 +5449,7 @@ print(json.dumps(r))`;
 // ---- audit 3.1.332 POPUP3-1: a failed 4PC analyse releases the dedupe, so the same board is searched again ----
 {
     const s = panelSource();
-    const fn = (declSrc(s, 'esc_html') + '\n' + declSrc(s, 'on_new_pos_4pc') + '\n');
+    const fn = (declSrc(s, 'esc_html') + '\n' + declsOf(s, FOURPC_SEARCH) + '\n');
     const drain = (declSrc(s, 'fourpc_drain') + '\n');
     const c = vm.createContext({console: {log() {}, warn() {}}, Promise, Number, Math, String, sent: [], calc: [], searches: 0});
     vm.runInContext(`var config = {autoplay: true, help_mode: false, manual_mode: false, compute_time: 300, multiple_lines: 1};
@@ -5480,6 +5482,9 @@ print(json.dumps(r))`;
             ok('POPUP3-1: the next poll of the same board searches again and Autoplay moves', c.searches === 2 && c.sent.length === 1, [c.searches, c.sent]);
             await push();
             ok('POPUP3-1: after a successful search the same board is still deduped', c.searches === 2 && c.sent.length === 1, [c.searches, c.sent]);
+            vm.runInContext(`native_send = () => Promise.resolve({bestmove: '0000'}); fourpc_last = ''; calc.length = 0;`, c);
+            await push();
+            ok('a finished 4-player game has no move, and the calculating indicator goes off', c.calc.join() === 'true,false' && c.sent.length === 1, [c.calc, c.sent]);
         } catch (e) { ok('POPUP3-1: harness ran', false, e.message); }
     })();
 }
@@ -6214,12 +6219,12 @@ print(json.dumps(r))`;
     const a = psrc.indexOf("set_detection_status(i18n('panel.fourpc_detected'");
     const b = psrc.indexOf("native_send('analyse', {fen4", a);
     const body = psrc.slice(a, b);
-    const call = body.match(/request_remote_configure\(\{Mode: mode \|\| 'teams', MultiPV: [^}]*\}\)/);
+    const call = body.match(/request_remote_configure\(\{Mode: pos\.mode \|\| 'teams', MultiPV: [^}]*\}\)/);
     ok('POPUP3-3 (3.1.335): the 4PC lane configures Mode and MultiPV before its search', !!call);
     if (call) {
         const sent = (multiple_lines) => {
             let got = null;
-            const c = vm.createContext({config: {engine: 'tetrarch-native', humanize: true, multiple_lines}, mode: 'teams',
+            const c = vm.createContext({config: {engine: 'tetrarch-native', humanize: true, multiple_lines}, pos: {mode: 'teams'},
                 effective_multipv: () => 20, parseInt, Math,
                 request_remote_configure: (o) => { got = o; return Promise.resolve(); }});
             vm.runInContext(call[0], c);
@@ -10372,7 +10377,7 @@ const G1 = (() => {
             function request_remote_configure() { return Promise.resolve(); } function toggle_calculating() {} function format_nps() { return ''; }
             function pawns_text(cp) { return String(cp); }
             function native_send(cmd, args, onInfo) { onInfo(frame); return new Promise(() => {}); }
-            ${['esc_html', 'fourpc_seat_name', 'fourpc_mate_text', 'on_new_pos_4pc'].map(n => declSrc(psrc, n)).join('\n')}`, c);
+            ${['esc_html', 'fourpc_seat_name', 'fourpc_mate_text', ...FOURPC_SEARCH].map(n => declSrc(psrc, n)).join('\n')}`, c);
         // Tetrarch's mate is from the mover's team; `turn` is the FEN4's first letter
         const paint = (seat, mode, turn, mate) => {
             c.shown.length = 0; c.frame = {mate, depth: 9}; vm.runInContext(`fourpc_last = ''; fourpc_busy = false;`, c);
@@ -12073,7 +12078,7 @@ const G1 = (() => {
         ${declSrc(s, 'fourpc_seat_name')}
         ${declSrc(s, 'fourpc_drain')}
         ${declSrc(s, 'esc_html')}
-        ${declSrc(s, 'on_new_pos_4pc')}`, c);
+        ${declsOf(s, FOURPC_SEARCH)}`, c);
     (async () => {
         try {
             const tick = () => new Promise(r => setTimeout(r, 0));
@@ -12112,7 +12117,7 @@ const G1 = (() => {
         ${declSrc(s, 'fourpc_seat_name')}
         ${declSrc(s, 'fourpc_drain')}
         ${declSrc(s, 'esc_html')}
-        ${declSrc(s, 'on_new_pos_4pc')}`, c);
+        ${declsOf(s, FOURPC_SEARCH)}`, c);
     (async () => {
         try {
             const tick = () => new Promise(r => setTimeout(r, 0));
@@ -14177,7 +14182,7 @@ const G1 = (() => {
         function update_eval_bar_4pc() {} function request_draw_hint() {} function request_clear_hint() {} function request_console_log() {}
         function request_automove_4pc() {} function fourpc_arrow_specs() { return []; } function line_color() { return 'red'; } function pawns_text(n) { return String(n); }
         function native_send() { return reply instanceof Error ? Promise.reject(reply) : Promise.resolve(reply); }
-        ${['html_of', 'set_html', 'set_text', 'fourpc_seat_name', 'fourpc_drain', 'render_alt_lines_4pc', 'on_new_pos_4pc'].map(de).join('\n')}`, f);
+        ${['html_of', 'set_html', 'set_text', 'fourpc_seat_name', 'fourpc_drain', 'render_alt_lines_4pc', ...FOURPC_SEARCH].map(de).join('\n')}`, f);
     const push = async (n, reply) => { f.shown.length = 0; f.reply = reply; f.on_new_pos_4pc(`R:teams:R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-${n}-x`); for (let i = 0; i < 4; i++) await new Promise(res => setTimeout(res, 0)); return f.shown[f.shown.length - 1]; };
     f.err = null; vm.runInContext('var mk = (m) => new Error(m);', f);
     const lost = await push(1, f.mk(RAW));
