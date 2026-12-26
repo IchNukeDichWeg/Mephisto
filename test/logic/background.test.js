@@ -73,9 +73,9 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
     // 'slow' (answers after 150 ms), or 'fast'. Everything else answers at once. Late replies are real timers.
     // graceMs: the click's deadline slack. 40 ms for the expiry check; the hover checks take 60 s, since
     // at a load of 30 a 40 ms slack expired the click before the path they test had run
-    function rig(hover, ackMs = 60, graceMs = 40) {
-        const sent = [], chromeStub = {runtime: {lastError: null}, debugger: {
-            attach: (t, v, cb) => cb(),
+    function rig(hover, ackMs = 60, graceMs = 40, attachMs = 0) {
+        const sent = [], chromeStub = {runtime: {lastError: null}, tabs: {sendMessage: () => new Promise(() => {})}, debugger: {
+            attach: (t, v, cb) => attachMs ? setTimeout(cb, attachMs) : cb(),
             sendCommand: (t, m, p, cb) => {
                 sent.push(p.type + (p.type === 'mouseMoved' && p.buttons ? '*' : ''));
                 if (p.type === 'mouseMoved' && hover === 'never') return;
@@ -84,7 +84,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
         const api = new Function('chrome', 'setTimeout', 'clearTimeout',
             'let cdpPending = 0, cdpHung = 0, cdpCalls = 0, cdpTotalMs = 0, cdpWorstMs = 0;'
             + 'const CDP_HUNG_MS = 1e9;' + region.replace('ACKMS', ackMs).replace('GRACEMS', graceMs)
-            + 'return {cdpClick, cdpDrag, moveStalled, pending: () => cdpPending};')(chromeStub, quiet, clearTimeout);
+            + 'return {cdpClick, cdpDrag, cdpAttach, moveStalled, pending: () => cdpPending};')(chromeStub, quiet, clearTimeout);
         return {sent, ...api};
     }
     // timers are unref'd: a never-answered command legitimately leaves its 1e9 ms "hung" timer behind
@@ -125,6 +125,17 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
     const out3 = await settle(r.cdpClick(6, 100, 100, 100));
     ok('a click that was parked past its deadline is NOT pressed afterwards (no stale click on a board that moved on)',
        out3.startsWith('rejected') && /expired/.test(out3) && !r.sent.includes('mousePressed'), {out3, sent: r.sent});
+
+    // the panel counts from its ask: a slow attach, or a page that does not answer about its panel, uses the same time up
+    const late = [];
+    for (const call of [r => r.cdpClick(6, 100, 100, 5), r => r.cdpClick(6, 100, 100, 100), r => r.cdpDrag(6, 100, 100, 300, 300, 100)]) {
+        const slowAttach = rig('fast', 5000, 40, 250), noAnswer = rig('fast', 5000, 40);
+        noAnswer.cdpAttach(6);   // attached before, and the token is asked for: 1 s without an answer
+        late.push(await settle(call(slowAttach)), slowAttach.sent.filter(t => t !== 'mouseMoved').length);
+        late.push(await settle(call({cdpClick: (...a) => noAnswer.cdpClick(...a, 7), cdpDrag: (...a) => noAnswer.cdpDrag(...a, 7)})), noAnswer.sent.filter(t => t !== 'mouseMoved').length);
+    }
+    eq('...nor one whose time went by in the attach or in the wait for the panel to let it through: snap, path and drag', late,
+        ['click', 'click', 'click', 'click', 'drag', 'drag'].flatMap(what => [`rejected: ${what} expired before it was pressed`, 0]));
 
     r = rig('never');
     const out4 = await settle(r.cdpDrag(8, 100, 100, 300, 300, 300));

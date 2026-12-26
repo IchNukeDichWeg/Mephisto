@@ -1538,7 +1538,7 @@ const cdpSleep = (ms) => new Promise(r => setTimeout(r, ms));
 const CDP_MOVE_ACK_MS = 1000;
 // Tabs with a mouseMoved unanswered: no further move is sent (one queued command per tab, not per retry).
 const moveStalled = new Set();
-// Stale this long past the travel: the panel stops waiting at the same point (click_timeout_ms).
+// Stale this long past the travel, from the ask: the panel stops waiting at the same point (click_timeout_ms).
 const CDP_CLICK_GRACE_MS = 3000;
 // WHAT THE PAGE READS OFF THE BUTTON. Omitted `force` sent pointerdown.pressure 0, which no mouse
 // produces; a mouse reports 0.5 while a button is down, 0 otherwise (measured, CfT 152). Applied in
@@ -1778,8 +1778,17 @@ function pressThrough(tabId, through) {
     cdpSleep(PRESS_THROUGH_ACK_MS)]);
 }
 
+// The deadline of one click or drag, counted from the ask, as the panel counts its own wait: started after the
+// attach and the drift's end, it let a click be pressed after the panel had given up on it and sent the next.
+function cdpDeadline(travelMs, what) {
+  const at = Date.now() + Math.max(0, travelMs) + CDP_CLICK_GRACE_MS;
+  const expired = () => Date.now() > at;
+  return {expired, stillWanted: () => { if (expired()) throw new Error(`${what} expired before it was pressed`); }};
+}
+
 async function cdpClick(tabId, x, y, travelMs = 0, through = null) {
   if (!tabId) throw new Error('no tabId');
+  const {expired, stillWanted} = cdpDeadline(travelMs, 'click');
   cdpInputTabs.add(tabId);
   const target = {tabId};
   await cdpAttach(tabId);
@@ -1789,10 +1798,9 @@ async function cdpClick(tabId, x, y, travelMs = 0, through = null) {
   const opts = {x, y, button: 'left', clickCount: 1};
   // A SNAP's events go out in one task (CDP keeps order per session): each await can wait
   // hundreds of ms for an idle, deprioritised worker (measured workerMs 1365, 19 in the debugger).
-  const deadline = Date.now() + Math.max(0, travelMs) + CDP_CLICK_GRACE_MS;
-  const expired = () => Date.now() > deadline;
   if (travelMs <= CDP_SNAP_MS) {
     await pressThrough(tabId, through);
+    stillWanted();
     const evts = (travelMs > 0 && !moveStalled.has(tabId)) ? [{type: 'mouseMoved', x, y, button: 'none'}] : [];
     evts.push({...opts, type: 'mousePressed'});
     lastPos.set(tabId, {x, y});
@@ -1809,11 +1817,11 @@ async function cdpClick(tabId, x, y, travelMs = 0, through = null) {
   const dwell = clickDwellMs(), hold = clickHoldMs();
   const drawn = await cdpMove(target, from.x, from.y, x, y, carvePath(Math.max(0, travelMs), dwell, hold), false, expired);
   lastPos.set(tabId, {x, y});
-  // The path may have been parked on a hidden tab until now; see CDP_CLICK_GRACE_MS.
-  if (expired()) throw new Error('click expired before it was pressed');
+  stillWanted();   // the path may have been parked on a hidden tab until now
   const armed = pressThrough(tabId, through);   // asked during the settle, not after it
   await cdpSleep(dwell);                    // the hand lands and settles before it presses
   await armed;
+  stillWanted();
   // Press where the cursor IS, but only after a full path: one cut short stopped near the
   // PREVIOUS click's square and selected last turn's piece.
   const end = (CDP_PRESS_AT_PATH_END && drawn && drawn !== true) ? drawn : {x, y};
@@ -1826,6 +1834,7 @@ async function cdpClick(tabId, x, y, travelMs = 0, through = null) {
 // Press at the origin, travel with the button DOWN, release at the destination.
 async function cdpDrag(tabId, x1, y1, x2, y2, travelMs = 0, through = null) {
   if (!tabId) throw new Error('no tabId');
+  const {expired, stillWanted} = cdpDeadline(travelMs, 'drag');
   cdpInputTabs.add(tabId);
   const target = {tabId};
   await cdpAttach(tabId);
@@ -1833,12 +1842,11 @@ async function cdpDrag(tabId, x1, y1, x2, y2, travelMs = 0, through = null) {
   try {
     await stopHover(tabId);   // as in cdpClick
     const from = lastPos.get(tabId) || {x: x1 - 40 - Math.random() * 40, y: y1 - 30 - Math.random() * 30};
-    const deadline = Date.now() + Math.max(0, travelMs) + CDP_CLICK_GRACE_MS;
-    const expired = () => Date.now() > deadline;
     const reach = Math.max(0, travelMs) * 0.35, carry = Math.max(0, travelMs) * 0.65;   // one budget
     await cdpMove(target, from.x, from.y, x1, y1, reach, false, expired);
-    if (expired()) throw new Error('drag expired before it was pressed');
+    stillWanted();
     await pressThrough(tabId, through);   // through the carry too: the release lands under the panel
+    stillWanted();
     pressed = true;
     await cdpDispatch(target, {type: 'mousePressed', x: x1, y: y1, button: 'left', buttons: 1, clickCount: 1});
     await cdpMove(target, x1, y1, x2, y2, carry, true, expired);
