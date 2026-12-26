@@ -660,19 +660,19 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
 {
     const s = contentSource();
     const c = vm.createContext({Math, String, DOMRect: function (x, y, w, h) { Object.assign(this, {x, y, width: w, height: h}); }});
-    vm.runInContext(['squareIndex8', 'squareRect', 'squareUnder', 'FITTS_REF_ID', 'fittsScale'].map(n => declSrc(s, n)).join('\n')
-        + '\nthis.rect = squareRect; this.under = squareUnder; this.fitts = fittsScale;', c);
+    vm.runInContext(['squareIndex8', 'squareRect', 'FITTS_REF_ID', 'fittsScale'].map(n => declSrc(s, n)).join('\n')
+        + '\nthis.rect = squareRect; this.fitts = fittsScale;', c);
     const board = {x: 100, y: 50, width: 800};
-    const squares = [...'abcdefgh'].flatMap(f => [1, 2, 3, 4, 5, 6, 7, 8].map(r => f + r));
-    const bad = ['white', 'black'].flatMap(o => squares.filter(sq => c.under(board, o, c.rect(board, o, sq)) !== sq).map(sq => o + ' ' + sq));
-    ok('CLICK-GEOM: every square\'s click rectangle reads back as that square, from White and from Black', bad.length === 0, bad.slice(0, 5));
+    const at = (side) => [...'abcdefgh'].flatMap(f => [1, 2, 3, 4, 5, 6, 7, 8].map(r => c.rect(board, side, f + r))).map(r => [r.x, r.y, r.width, r.height].join()).join(' ');
+    const want = (x, y) => [0, 1, 2, 3, 4, 5, 6, 7].flatMap(f => [0, 1, 2, 3, 4, 5, 6, 7].map(r => [x(f), y(r), 100, 100].join())).join(' ');
+    ok('CLICK-GEOM: a1 to h8 are clicked in their own places, from White and from Black',
+       at('white') === want(f => 100 + 100 * f, r => 750 - 100 * r) && at('black') === want(f => 800 - 100 * f, r => 50 + 100 * r), [at('white'), at('black')]);
     const e4 = c.rect(board, 'white', 'e4'), e4b = c.rect(board, 'black', 'e4');
     ok('CLICK-GEOM: e4 is the fifth file and fourth rank from White, mirrored from Black',
        e4.x === 500 && e4.y === 450 && e4.width === 100 && e4b.x === 400 && e4b.y === 350, [e4, e4b]);
-    ok('CLICK-GEOM: a point off the board reads OFF-BOARD', c.under(board, 'white', {x: 50, y: 60, width: 10, height: 10}) === 'OFF-BOARD');
     ok('CLICK-GEOM: Fitts scales a three-square move to 1, clamps a one-square move at 0.6 and a corner-to-corner one at 1.6',
-       c.fitts(board, 'white', 'e2', 'e5') === 1 && c.fitts(board, 'white', 'e2', 'e3') === 0.6 && c.fitts(board, 'white', 'a1', 'h8') === 1.6 && c.fitts(null, 'white', 'e2', 'e4') === 1,
-       [c.fitts(board, 'white', 'e2', 'e5'), c.fitts(board, 'white', 'e2', 'e3'), c.fitts(board, 'white', 'a1', 'h8')]);
+       c.fitts('e2', 'e5') === 1 && c.fitts('e2', 'e3') === 0.6 && c.fitts('a1', 'h8') === 1.6 && c.fitts('h8', 'a1') === 1.6,
+       [c.fitts('e2', 'e5'), c.fitts('e2', 'e3'), c.fitts('a1', 'h8')]);
 }
 // ---- audit 3.1.328 CLICK-3: the 4PC lane obeys Autoplay off and a hidden tab after its think ----
 {
@@ -1414,7 +1414,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
         }
         ${half.replace('let halfClicked', 'var halfClicked').replace('let fromClickInFlight', 'var fromClickInFlight')}
         ${declSrc(s, 'squareIndex8') + '\n'}
-        ${['refuseUnplayable', 'squareRect', 'squareUnder', 'FITTS_REF_ID', 'fittsScale', 'moveTiming', 'pacing', 'plannedThinkMs', 'plannedMoveMs', 'waitUntil', 'simulateMove'].map(n => declSrc(s, n)).join('\n') + '\n'}
+        ${['refuseUnplayable', 'squareRect', 'FITTS_REF_ID', 'fittsScale', 'moveTiming', 'pacing', 'plannedThinkMs', 'plannedMoveMs', 'waitUntil', 'simulateMove'].map(n => declSrc(s, n)).join('\n') + '\n'}
         ${declSrc(s, 'repushAsResume') + '\n'}
         function noteMissedMove() {}
         ${declSrc(s, 'simulateMoveVerified')}`, c);
@@ -2652,7 +2652,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
         ${half.replace('let halfClicked', 'var halfClicked').replace('let fromClickInFlight', 'var fromClickInFlight')}
         ${declSrc(s, 'repushAsResume') + '\n'}
         ${declSrc(s, 'squareIndex8') + '\n'}
-        ${['refuseUnplayable', 'squareRect', 'squareUnder', 'FITTS_REF_ID', 'fittsScale', 'pacing', 'plannedThinkMs', 'plannedMoveMs', 'waitUntil', 'simulateMove'].map(n => declSrc(s, n)).join('\n') + '\n'}`, c);
+        ${['refuseUnplayable', 'squareRect', 'FITTS_REF_ID', 'fittsScale', 'pacing', 'plannedThinkMs', 'plannedMoveMs', 'waitUntil', 'simulateMove'].map(n => declSrc(s, n)).join('\n') + '\n'}`, c);
     const play = async (setting, paced) => {
         c.inputs.length = 0;
         vm.runInContext('onPushConfig', c)({pushConfig: true, config: {drag_moves: true, think_time: 0, think_variance: 0, move_time: setting, move_variance: setting}});
@@ -4523,7 +4523,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
         async function simulateDragSquares() { inputs.push('drag'); }
         ${half.replace('let halfClicked', 'var halfClicked').replace('let fromClickInFlight', 'var fromClickInFlight')}
         let endDragSelect = null;
-        ${['beginMoving', 'endMoving', 'removeOverlay', 'closePanel', 'squareIndex8', 'refuseUnplayable', 'squareRect', 'squareUnder', 'FITTS_REF_ID', 'fittsScale', 'moveTiming', 'pacing', 'plannedThinkMs', 'plannedMoveMs', 'waitUntil', 'simulateMove'].map(n => declSrc(s, n)).join('\n')}`, c);
+        ${['beginMoving', 'endMoving', 'removeOverlay', 'closePanel', 'squareIndex8', 'refuseUnplayable', 'squareRect', 'FITTS_REF_ID', 'fittsScale', 'moveTiming', 'pacing', 'plannedThinkMs', 'plannedMoveMs', 'waitUntil', 'simulateMove'].map(n => declSrc(s, n)).join('\n')}`, c);
     const play = async (close) => {
         c.inputs.length = 0; c.closeInThink = close;
         const gen = vm.runInContext('beginMoving(0)', c);
@@ -6052,7 +6052,7 @@ function panelDragRig(opts = {}) {
             const DROP_RE = /^[PNBRQ]@[a-h][1-8]$/, UCI_RE = /^[a-h][1-8][a-h][1-8][qrbn]?$/;
             function dropMove(r) { said.push(r.key + ':' + (r.vars && r.vars.piece)); }
             function clickableBoardBounds() { reached++; return null; } function noBoardRepush() {}
-            ${['refuseUnplayable', 'squareRect', 'squareUnder', 'FITTS_REF_ID', 'fittsScale', 'moveTiming', 'pacing', 'plannedThinkMs', 'plannedMoveMs', 'waitUntil', 'simulateMove'].map(n => declSrc(s, n)).join('\n')}`, c);
+            ${['refuseUnplayable', 'squareRect', 'FITTS_REF_ID', 'fittsScale', 'moveTiming', 'pacing', 'plannedThinkMs', 'plannedMoveMs', 'waitUntil', 'simulateMove'].map(n => declSrc(s, n)).join('\n')}`, c);
         return vm.runInContext(`simulateMove('${move}', false)`, c).then(v => ({v, said: c.said, reached: c.reached}));
     };
     // a site that queened by itself: the promotion square read back after the move landed

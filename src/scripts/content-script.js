@@ -423,7 +423,7 @@ self.MephistoContent = {
         // a site dialog over the board takes every click and nothing lands, with no error anywhere
         (() => { try { const c = boardCover(); return c ? `boardCovered=${c}` : null; } catch (e) { return null; } })(),
         lastScrapeFail ? `lastScrapeFail=${lastScrapeFail}` : null,
-        // the squares the last move's clicks aimed at: a wrong answer and misplaced clicks need
+        // what the last move's clicks were meant to be: a wrong answer and misplaced clicks need
         // opposite fixes. Here, not in the trace, because bgLog is quiet while the tab is focused.
         lastAimed ? `lastAimed=${lastAimed}` : null,
         missedMoves.n ? `missed=${missedMoves.n} (last ${missedMoves.last})` : null,
@@ -5843,8 +5843,8 @@ function clickableBoardBounds() {
     return board ? board.getBoundingClientRect() : null;
 }
 
-// The last move's intent: the move asked for and the squares the clicks aimed at. Disagreeing = a
-// coordinate fault; agreeing with a different board = an upstream fault. Diagnostics only.
+// The last move's intent: the move asked for, the side at the bottom and the board's rectangle as it was
+// clicked, or why it was not. Diagnostics only.
 let lastAimed = null;
 // Tries that were played and never showed in the move list, and what the page has on the two squares
 // afterwards. A piece still on its square: the site did not take the move. A piece on the target: the site
@@ -6097,31 +6097,14 @@ function variantsSelected(sq, orientation) {
         && squares.some(el => el.getAttribute('data-highlight') != null && covers(el.getBoundingClientRect()));
 }
 
-// ...and back: the square under a rectangle's centre, or 'OFF-BOARD'. The aim log reads every click
-// back through it, so a click that does not read as the move points at the coordinates.
-function squareUnder(bounds, orientation, rect) {
-    const s = bounds.width / 8;
-    const col = Math.floor((rect.x + rect.width / 2 - bounds.x) / s);
-    const row = Math.floor((rect.y + rect.height / 2 - bounds.y) / s);
-    if (col < 0 || col > 7 || row < 0 || row > 7) return 'OFF-BOARD';
-    return (orientation === 'white')
-        ? String.fromCharCode(97 + col) + (8 - row)
-        : String.fromCharCode(104 - col) + (row + 1);
-}
-
 // Fitts's law, MT = a + b*log2(D/W + 1), used only as a RATIO against a three-square reference
 // move (a and b are per-person and unmeasured). So Move Time is the time of that reference move:
 // short moves come in under it, long ones over (before, a 57px and an 894px move took the same
 // time within 8%, which is not a hand). Clamped both ways so the setting stays recognisable.
 const FITTS_REF_ID = 2, FITTS_MIN = 0.6, FITTS_MAX = 1.6;   // log2(3 + 1): a three-square move, the reference
-function fittsScale(bounds, orientation, fromSq, toSq) {
-    try {
-        const a = squareRect(bounds, orientation, fromSq), b2 = squareRect(bounds, orientation, toSq);
-        const d = Math.hypot((b2.x - a.x), (b2.y - a.y));
-        const w = Math.max(1, bounds.width / 8);
-        const id = Math.log2(Math.max(d, 0) / w + 1);
-        return Math.max(FITTS_MIN, Math.min(FITTS_MAX, id / FITTS_REF_ID));
-    } catch (e) { return 1; }   // no geometry -> the setting behaves exactly as it always did
+function fittsScale(from, to) {
+    const squares = Math.hypot(from.charCodeAt(0) - to.charCodeAt(0), from[1] - to[1]);
+    return Math.max(FITTS_MIN, Math.min(FITTS_MAX, Math.log2(squares + 1) / FITTS_REF_ID));
 }
 
 // The think before a move: an explicit per-move think (Humanize / Clock Mode, from the panel) overrides
@@ -6197,16 +6180,7 @@ function simulateMove(move, deselect, think = null, sessionGen = undefined, dire
     async function performSimulatedMoveClicks(approachMs, travelMs, total) {
         await warmClicker();
         if (!stillPlayable()) return false;
-        // Record the intent through the SAME rect and orientation the clicks use, so `aimed` is what
-        // the pixels mean; if it does not read back as the move, the coordinates are at fault.
-        try {
-            const backRead = (rect) => squareUnder(boardBounds, orientation, rect);
-            lastAimed = isDrop ? `${move}->pocket ${backRead(getBoundsFromCoords(move.substring(2, 4)))} (${orientation})`
-                      : `${move}->${backRead(getBoundsFromCoords(move.substring(0, 2)))}`
-                      + `${backRead(getBoundsFromCoords(move.substring(2, 4)))}`
-                      + ` (${orientation}, board ${Math.round(boardBounds.x)},${Math.round(boardBounds.y)}`
-                      + ` ${Math.round(boardBounds.width)}px)`;
-        } catch (e) { lastAimed = `${move}->read-back threw`; }
+        lastAimed = `${move} (${orientation}, board ${Math.round(boardBounds.x)},${Math.round(boardBounds.y)} ${Math.round(boardBounds.width)}px)`;
         // A lead click on `deselect` (an empty square the piece cannot reach, so it only deselects)
         // clears a stale selection that would turn our from-click into a deselect. Retries only:
         // simulateMoveVerified passes null on the first attempt, which decides its lead click HERE,
@@ -6323,7 +6297,7 @@ function simulateMove(move, deselect, think = null, sessionGen = undefined, dire
                 return false;
             }
         }
-        const total = plannedMoveMs() * (isDrop ? 1 : fittsScale(boardBounds, orientation, move.substring(0, 2), move.substring(2, 4)));
+        const total = plannedMoveMs() * (isDrop ? 1 : fittsScale(move.substring(0, 2), move.substring(2, 4)));
         // The Fitts-scaled move_time is the click budget: piece 25% + target 75%, or with a promotion
         // 20% + 55% + picker 25%. false = nothing landed: no picker, nothing to verify.
         if (config.variant === 'trapdoor' && (TrapDoorChess.inPlace(move) || ourTrapDoorHalfTurn(orientation))) return performPromotionInPlace(total);

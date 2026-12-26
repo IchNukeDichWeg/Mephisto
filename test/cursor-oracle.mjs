@@ -22,21 +22,17 @@ const WORKER = ['CDP_FORCE', 'PRESS_FORCE', 'withForce', 'CDP_CLICK_HOLD', 'CDP_
     'logNormalMs', 'clickHoldMs', 'clickDwellMs', 'carvePath', 'pacedCalls', 'stepCostMs', 'pathSteps', 'CDP_SNAP_MS',
     'CDP_STEP_JITTER', 'STEP_JITTER', 'STEP_SKIP', 'easeAim', 'bezPoint', 'CDP_CLICK_GRACE_MS', 'attached', 'cdpInputTabs',
     'lastPos', 'lastDrawn', 'moveStalled', 'driftTargets', 'hoverRuns', 'cdpMove', 'stopHover', 'cdpHover', 'pressThrough', 'cdpClick'];
-const CONTENT = ['squareIndex8', 'squareRect', 'FITTS_REF_ID', 'fittsScale', 'THINK_DRIFT', 'DRIFT_MIN_THINK_MS', 'DRIFT_SQ_MED',
+const CONTENT = ['FITTS_REF_ID', 'fittsScale', 'THINK_DRIFT', 'DRIFT_MIN_THINK_MS', 'DRIFT_SQ_MED',
     'DRIFT_SPEED_SQ_S', 'DRIFT_REST_MS', 'DRIFT_LEG_MS', 'planThinkDrift'];
 let events = [], clock = 0;
 const {cdpMove, cdpClick, cdpHover, withForce, lastPos, attached, cdpInputTabs, fittsScale, planThinkDrift} = vm.runInNewContext(
     `${declsOf(workerSource(), WORKER)}\n${declsOf(contentSource(), CONTENT)}
     ({cdpMove, cdpClick, cdpHover, withForce, lastPos, attached, cdpInputTabs, fittsScale, planThinkDrift})`, {
         Date: {now: () => clock},
-        // without it fittsScale's own catch answers 1 for every move
-        DOMRect: class { constructor(x, y, width, height) { Object.assign(this, {x, y, width, height}); } },
         cdpDispatch: async (_t, e) => { events.push({t: clock, ...withForce(e)}); },
         cdpSleep: async (ms) => { clock += ms; },
         cdpAttach: async () => {},
     });
-// an 8x8 board of 60px squares, so a square's width is the width the law is measured against
-const fitts = (from, to) => fittsScale({x: 0, y: 0, width: 480}, 'white', from, to);
 
 // --- the emitted stream -------------------------------------------------------------------------
 async function move(dist, travelMs) {
@@ -86,11 +82,11 @@ for (const [dist, travelMs] of [[80, 200], [240, 400], [520, 700]]) {
 }
 
 // --- Fitts: the same move time, priced by the move's own difficulty ------------------------------
-console.log('\nFitts scaling of the move budget (a 60px square, so the index is log2(d/w + 1))');
+console.log('\nFitts scaling of the move budget (the index is log2(d + 1), d in squares)');
 for (const [a, b] of [['e2', 'e3'], ['e2', 'e4'], ['a1', 'd4'], ['a1', 'h8']]) {
-    console.log(`  ${a}->${b}  x${f(fitts(a, b))}`);
+    console.log(`  ${a}->${b}  x${f(fittsScale(a, b))}`);
 }
-const lo = fitts('e2', 'e3'), hi = fitts('a1', 'h8');
+const lo = fittsScale('e2', 'e3'), hi = fittsScale('a1', 'h8');
 console.log(`  spread: x${f(hi / lo)}  (a tween is x1.00)`);
 
 // --- overshoot: how often the path sails past and corrects ---------------------------------------

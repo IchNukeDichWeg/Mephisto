@@ -10016,8 +10016,8 @@ function copy_diagnostics(onDone = () => {}, page = null) {
         // or a dead content script and a page with no board give identical reports
         content: page ? page.content : (() => { try { return self.MephistoContent?.status?.() || 'no page script'; }
                           catch (e) { return 'status threw: ' + (e && e.message); } })(),
-        // with `content`'s lastAimed, the two halves of a wrong move: agreeing but wrong on the board means
-        // the answer was wrong; disagreeing means the coordinates were
+        // with `content`'s lastAimed, the two halves of a wrong move: the same move there means the answer was
+        // wrong, unless its board rectangle is not where the board stands
         puzzleAnswer: last_puzzle_answer || 'none this session',
     };
     chrome.runtime.sendMessage({diagnostics: ctx}, (res) => {
