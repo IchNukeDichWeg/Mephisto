@@ -4,7 +4,7 @@
 // the whole vocabulary (not the same as masking with -inf, and deliberate).
 import { fetchModel } from '/src/offscreen/model-fetch.js';
 import * as ort from '/lib/ort/ort.wasm.bundle.min.mjs';
-import '/src/offscreen/ort-env.js';
+import { useNet } from '/src/offscreen/nets.js';
 const MOVE_PLANES = 18;
 let TABLES = null;   // {moves: [...1880 uci], moveIdx: Map, eloDict: {...}}
 
@@ -103,9 +103,7 @@ export async function createMaia2Engine(listen, initialSelf, initialOppo) {
     const note = (msg) => { try { listen(`info string ${msg}`); } catch (e) { /* no listener yet */ } };
     const tables = await loadTables(note);
     const Chess = self.Chess;
-    const bytes = new Uint8Array(await fetchModel('/lib/engine/maia2', 'maia2-rapid.onnx', note));
-    const session = await ort.InferenceSession.create(bytes);
-    console.log(`[Maia-2] rapid model loaded (${bytes.length} bytes), onnxruntime ready`);
+    const net = await useNet('/lib/engine/maia2', 'maia2-rapid.onnx', note);
 
     let fen = null, moves = '', selfElo = initialSelf || 1500, oppoElo = initialOppo || 1500, multipv = 1;
 
@@ -119,15 +117,15 @@ export async function createMaia2Engine(listen, initialSelf, initialOppo) {
             const loading = !opening;
             opening = opening || import('/src/offscreen/maia3.js').then(m => m.createMaia3Engine(listen, selfElo))
                 .catch(e => { opening = null; throw e; });
-            const net = await opening;
+            const maia3 = await opening;
             // Say the load is over, at the END: an `info string` restarts the panel's stop-flush clock,
             // and a silent cached load would outlast STOP_FLUSH_MS and pair this answer with the next position.
             if (loading) note('maia2 opening net ready');
-            net.uci(`setoption name SelfElo value ${selfElo}`);
-            net.uci(`setoption name OppoElo value ${oppoElo}`);
-            net.uci(`setoption name MultiPV value ${multipv}`);
-            net.uci(`position fen ${board.fen()}`);
-            net.uci('go');
+            maia3.uci(`setoption name SelfElo value ${selfElo}`);
+            maia3.uci(`setoption name OppoElo value ${oppoElo}`);
+            maia3.uci(`setoption name MultiPV value ${multipv}`);
+            maia3.uci(`position fen ${board.fen()}`);
+            maia3.uci('go');
             return;
         }
         const black = board.turn() === 'b';
@@ -136,7 +134,7 @@ export async function createMaia2Engine(listen, initialSelf, initialOppo) {
         if (!legal.length) { listen('bestmove (none)'); return; }
         const boards = new ort.Tensor('float32', boardTensor(view), [1, MOVE_PLANES, 8, 8]);
         const bucket = (v) => new ort.Tensor('int64', BigInt64Array.from([BigInt(eloBucket(v))]), [1]);
-        const out = await session.run({ boards, elo_self: bucket(selfElo), elo_oppo: bucket(oppoElo) });
+        const out = await net.run({ boards, elo_self: bucket(selfElo), elo_oppo: bucket(oppoElo) });
         const logits = out.logits_maia.data;
         const masked = new Float64Array(logits.length);
         for (const uci of legal) {
@@ -161,7 +159,7 @@ export async function createMaia2Engine(listen, initialSelf, initialOppo) {
         // at 1500 v 1500 but -43 at 1900 v 1500 and +20 at 1900 v 1100.
         const valueElo = Math.round((Number(selfElo) + Number(oppoElo)) / 2);
         const value = eloBucket(selfElo) === eloBucket(oppoElo) ? out.logits_value
-            : (await session.run({ boards, elo_self: bucket(valueElo), elo_oppo: bucket(valueElo) })).logits_value;
+            : (await net.run({ boards, elo_self: bucket(valueElo), elo_oppo: bucket(valueElo) })).logits_value;
         const win = Math.min(1, Math.max(0, Number(value.data[0]) / 2 + 0.5));
         const cp = Math.round(-Math.log10(1 / Math.min(0.9999, Math.max(0.0001, win)) - 1) * 400);
         for (let i = 0; i < Math.min(multipv, scored.length); i++)
@@ -209,8 +207,8 @@ export async function createMaia2Engine(listen, initialSelf, initialOppo) {
             }
         },
         terminate() {
-            try { session.release?.(); } catch (e) { /* */ }
-            opening?.then(net => net.terminate()).catch(() => {});
+            net.release();
+            opening?.then(maia3 => maia3.terminate()).catch(() => {});
         },
     };
 }

@@ -1,6 +1,6 @@
 // Logic checks: the panel (src/popup).
 // Run alone with: node test/logic/popup.test.js
-const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, clickWiring, panelFiles, panelSource, source, contentSource, workerSource, reviewSource, analysisSource, generalSource, declsOf, CONTENT_FILES, WORKER_FILES, REVIEW_FILES, ANALYSIS_FILES, GENERAL_FILES} = require('./harness');
+const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, clickWiring, panelFiles, panelSource, source, contentSource, workerSource, reviewSource, analysisSource, generalSource, declsOf, CONTENT_FILES, WORKER_FILES, REVIEW_FILES, ANALYSIS_FILES, GENERAL_FILES, offscreenSource} = require('./harness');
 // The humanize guard, time-control and match helpers in popup.js, by name: several vm checks below run them.
 const HZ_GUARD_NAMES = ['HZ_PIECE', 'HZ_HANG_MIN', 'HZ_NATURAL_HANG', 'HZ_WIN_CP', 'HZ_WIN_KEEP', 'HZ_PUNISH_CP', 'HZ_PUNISH_BLATANT_CP', 'HZ_PUNISH_KEEP',
     'HZ_LONG_MATE', 'HZ_LONG_MATE_SKIP', 'HZ_LONG_MATE_KEEP_CP', 'hz_swap', 'hz_exposure', 'hz_loss', 'hz_hangs', 'hz_win_floor', 'hz_punish_keep', 'hz_mate_in',
@@ -4084,9 +4084,8 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
     const i = psrc.indexOf('function on_engine_response(message) {');
     const head = psrc.slice(i, psrc.indexOf('\n    last_info_at = Date.now();', i) + 1);
     // the real maia2.js, its imports replaced by stubs and the Maia-3 import by a load the test releases
-    const m2 = fs.readFileSync(ROOT + '/src/offscreen/maia2.js', 'utf8')
-        .replace(/^import [^\n]*\n/gm, '').replace(/^export /gm, '')
-        .replace("import('/src/offscreen/maia3.js')", 'load3()');
+    const m2 = offscreenSource('maia2.js')
+        .replace("__imp('/src/offscreen/maia3.js')", 'load3()');
     let now = 0;
     const c = chessWorld({console: {log() {}, warn() {}}, Date: {now: () => now}, TextDecoder, Uint8Array, BigInt64Array, Float64Array, BigInt, Math, Promise});
     vm.runInContext(`var pending_stops = 0, stop_charged_at = 0, search_active = false, last_info_at = 0, one_pass_owed = 0, passed = [];

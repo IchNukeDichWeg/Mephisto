@@ -1,6 +1,6 @@
 // Logic checks: lib/ and the stores.
 // Run alone with: node test/logic/lib.test.js
-const {fs, vm, ROOT, ok, chessWorld, generalSource} = require('./harness');
+const {fs, vm, ROOT, ok, chessWorld, generalSource, offscreenSource} = require('./harness');
 // ---- audit 3.1.328 ANALYSIS-5: Polyglot castling is translated only for a king ----
 {
     const c = {console}; c.self = c; vm.createContext(c);
@@ -260,7 +260,7 @@ const {fs, vm, ROOT, ok, chessWorld, generalSource} = require('./harness');
 {
     // the real maia.js, imports stubbed; the "net" puts all its policy on ONE lc0 slot
     const table = JSON.parse(fs.readFileSync(ROOT + '/lib/engine/maia/lc0_policy_index.json', 'utf8'));
-    const src = fs.readFileSync(ROOT + '/src/offscreen/maia.js', 'utf8').replace(/^import [^\n]*\n/gm, '').replace(/^export /gm, '');
+    const src = offscreenSource('maia.js');
     const c = vm.createContext({console: {log() {}}, performance: {now: () => 0}, TextDecoder, Float32Array, Promise, Math, JSON, Map,
         fetchModel: async (dir, file) => file.endsWith('.json') ? new TextEncoder().encode(JSON.stringify(table)) : new ArrayBuffer(4),
         readyEnv: async () => {}, hot: 0,
@@ -295,7 +295,7 @@ const {fs, vm, ROOT, ok, chessWorld, generalSource} = require('./harness');
 {
     // the real maia.js and the shipped policy table, imports stubbed; the "net" puts all its policy on ONE slot
     const table = JSON.parse(fs.readFileSync(ROOT + '/lib/engine/maia/lc0_policy_index.json', 'utf8'));
-    const src = fs.readFileSync(ROOT + '/src/offscreen/maia.js', 'utf8').replace(/^import [^\n]*\n/gm, '').replace(/^export /gm, '');
+    const src = offscreenSource('maia.js');
     const c = vm.createContext({console: {log() {}}, performance: {now: () => 0}, TextDecoder, Float32Array, Promise, Math, JSON, Map,
         fetchModel: async (dir, file) => file.endsWith('.json') ? new TextEncoder().encode(JSON.stringify(table)) : new ArrayBuffer(4),
         readyEnv: async () => {}, hot: 0,
@@ -347,7 +347,7 @@ const {fs, vm, ROOT, ok, chessWorld, generalSource} = require('./harness');
 // ---- audit 3.1.333 MAIA-1: the lc0 repetition plane is set for a position seen before ----
 (async () => {
     const table = JSON.parse(fs.readFileSync(ROOT + '/lib/engine/maia/lc0_policy_index.json', 'utf8'));
-    const src = fs.readFileSync(ROOT + '/src/offscreen/maia.js', 'utf8').replace(/^import [^\n]*\n/gm, '').replace(/^export /gm, '');
+    const src = offscreenSource('maia.js');
     const c = vm.createContext({console: {log() {}}, performance: {now: () => 0}, TextDecoder, Float32Array, Promise, Math, JSON, Map,
         fetchModel: async (dir, file) => file.endsWith('.json') ? new TextEncoder().encode(JSON.stringify(table)) : new ArrayBuffer(4),
         readyEnv: async () => {}, planes: null,
@@ -428,7 +428,7 @@ const {fs, vm, ROOT, ok, chessWorld, generalSource} = require('./harness');
     // lib/ is not in every checkout this block runs against: fall back to the sibling tree's copy
     const libRoot = fs.existsSync(ROOT + '/lib/chess.js') ? ROOT : ROOT.replace(/\/snap$/, '/tree');
     const table = JSON.parse(fs.readFileSync(libRoot + '/lib/engine/maia/lc0_policy_index.json', 'utf8'));
-    const src = fs.readFileSync(ROOT + '/src/offscreen/maia.js', 'utf8').replace(/^import [^\n]*\n/gm, '').replace(/^export /gm, '');
+    const src = offscreenSource('maia.js');
     const c = vm.createContext({console: {log() {}}, performance: {now: () => 0}, TextDecoder, Float32Array, Promise, Math, JSON, Map, Set,
         fetchModel: async (dir, file) => file.endsWith('.json') ? new TextEncoder().encode(JSON.stringify(table)) : new ArrayBuffer(4),
         readyEnv: async () => {}, planes: null,

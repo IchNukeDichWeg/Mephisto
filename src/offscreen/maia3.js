@@ -1,8 +1,7 @@
 // Maia-3 (Chessformer): one forward pass of a transformer conditioned on a raw Elo (600-2600), so
 // strength is a live input. Verified byte-identical + 100% move-match vs CSSLab/maia3 (maia-prototype/maia3/).
 import * as ort from '/lib/ort/ort.wasm.bundle.min.mjs';
-import '/src/offscreen/ort-env.js';
-import { fetchModel } from '/src/offscreen/model-fetch.js';
+import { useNet } from '/src/offscreen/nets.js';
 
 // encoding replicates maia3/dataset.py + utils.py
 const PIECE = { p: 0, n: 1, b: 2, r: 3, q: 4, k: 5 };
@@ -48,9 +47,7 @@ function wdlToCp(wdl) {                    // [loss, draw, win] logits (side to 
 
 export async function createMaia3Engine(listen, initialElo) {
     const note = (msg) => { try { listen(`info string ${msg}`); } catch (e) { /* no listener yet */ } };
-    const bytes = new Uint8Array(await fetchModel('/lib/engine/maia3', 'maia3-23m.onnx', note));
-    const session = await ort.InferenceSession.create(bytes);
-    console.log(`[Maia-3] 23M model loaded (${bytes.length} bytes), onnxruntime ready`);
+    const net = await useNet('/lib/engine/maia3', 'maia3-23m.onnx', note);
 
     let fen = null, moves = '', selfElo = initialElo || 1500, oppoElo = initialElo || 1500, multipv = 1;
 
@@ -65,7 +62,7 @@ export async function createMaia3Engine(listen, initialElo) {
         const t0 = performance.now();
         const tokens = new ort.Tensor('float32', encode(cur), [1, 64, TOKEN_DIM]);
         const elo = (v) => new ort.Tensor('int64', BigInt64Array.from([BigInt(v)]), [1]);
-        const out = await session.run({ tokens, self_elo: elo(selfElo), oppo_elo: elo(oppoElo) });
+        const out = await net.run({ tokens, self_elo: elo(selfElo), oppo_elo: elo(oppoElo) });
         const logits = out.move_logits.data;
         const scored = [];
         for (const u of legal) {
@@ -84,7 +81,7 @@ export async function createMaia3Engine(listen, initialElo) {
         // only runs when the ratings differ (Maia-2's opening hand-off): about 45 -> 90 ms a position.
         const valueElo = Math.round((selfElo + oppoElo) / 2);
         const value = selfElo === oppoElo ? out.value_logits
-            : (await session.run({ tokens, self_elo: elo(valueElo), oppo_elo: elo(valueElo) })).value_logits;
+            : (await net.run({ tokens, self_elo: elo(valueElo), oppo_elo: elo(valueElo) })).value_logits;
         const cp = wdlToCp(Array.from(value.data));
         // best-first, maiaprob before pv: see maia.js
         for (let i = 0; i < Math.min(multipv, scored.length); i++)
@@ -117,6 +114,6 @@ export async function createMaia3Engine(listen, initialElo) {
                 listen('bestmove (none)');
             });
         },
-        terminate() { try { session.release?.(); } catch (e) { /* */ } },
+        terminate() { net.release(); },
     };
 }

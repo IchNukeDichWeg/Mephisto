@@ -2,7 +2,7 @@
 // Encoding/decoding verified against lc0 at 99.6% move-match (maia-prototype/STATUS.md).
 import * as ort from '/lib/ort/ort.wasm.bundle.min.mjs';
 import { fetchModel } from '/src/offscreen/model-fetch.js';
-import '/src/offscreen/ort-env.js';
+import { useNet } from '/src/offscreen/nets.js';
 
 // lc0's canonical 1858-entry policy index
 let moveToIdx = null;
@@ -98,9 +98,7 @@ export async function createMaiaEngine(level, listen, net = null) {
     const note = (msg) => { try { listen(`info string ${msg}`); } catch (e) { /* no listener yet */ } };
     await loadTable(note);
     const {dir, file} = net || {dir: '/lib/engine/maia', file: `maia-${level}.onnx`};
-    const bytes = new Uint8Array(await fetchModel(dir, file, note));
-    const session = await ort.InferenceSession.create(bytes);
-    console.log(`[lc0 net] ${file} loaded (${bytes.length} bytes), onnxruntime ready`);
+    const policy = await useNet(dir, file, note);
 
     let position = [], history = [], legalUcis = [], castles = new Set(), black = false, multipv = 1;
 
@@ -139,7 +137,7 @@ export async function createMaiaEngine(level, listen, net = null) {
         const legal = legalUcis, blk = black, cs = castles, lines = multipv;
         if (!legal.length) { listen('bestmove (none)'); return; }
         const t0 = performance.now();
-        const out = await session.run({ '/input/planes': new ort.Tensor('float32', encode(history.slice(0, 8)), [1, 112, 8, 8]) });
+        const out = await policy.run({ '/input/planes': new ort.Tensor('float32', encode(history.slice(0, 8)), [1, 112, 8, 8]) });
         const scored = scoreMoves(out['/output/policy'].data, legal, blk, cs);
         const cp = valueToCp(Array.from(out['/output/wdl'].data)); // one position eval (same for every line)
         // `multipv` is required (no arrows without it) and best-first (multipv 1 resets the panel's
@@ -172,6 +170,6 @@ export async function createMaiaEngine(level, listen, net = null) {
             });
             // ucinewgame/stop/quit: no-ops (single pass, no search state)
         },
-        terminate() { try { session.release?.(); } catch (e) { /* */ } },
+        terminate() { policy.release(); },
     };
 }

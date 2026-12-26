@@ -34,6 +34,15 @@ const workerSource = () => joined(WORKER_FILES);
 const reviewSource = () => joined(REVIEW_FILES);
 const analysisSource = () => joined(ANALYSIS_FILES);
 const generalSource = () => joined(GENERAL_FILES);
+// One module of src/offscreen/ with the ones it shares code with in front, as a plain script: its imports and
+// exports are gone, and the caller supplies onnxruntime (`ort`), `fetchModel` and `__imp` for a late import.
+function offscreenSource(file, seen = new Set(['model-fetch.js', 'ort-env.js'])) {
+    if (seen.has(file)) return '';
+    seen.add(file);
+    const text = source('src/offscreen/' + file);
+    const shared = [...text.matchAll(/^import .*'\/src\/offscreen\/([\w-]+\.js)';/gm)].map(m => offscreenSource(m[1], seen));
+    return [...shared, text.replace(/^import .*\n/gm, '').replace(/^export /gm, '').replace(/\bimport\(/g, '__imp(')].join('\n');
+}
 
 // ONE declaration's source, found by NAME rather than by the text around it, so a check survives
 // comment and code edits next to its subject: `function NAME(`, `async function NAME(`,
@@ -119,4 +128,4 @@ function clickWiring(src, id) {
 }
 
 module.exports = {source, CONTENT_FILES, WORKER_FILES, REVIEW_FILES, ANALYSIS_FILES, GENERAL_FILES, panelFiles, panelSource, contentSource,
-    workerSource, reviewSource, analysisSource, generalSource, declSrc, declsOf, methodSrc, clickWiring};
+    workerSource, reviewSource, analysisSource, generalSource, offscreenSource, declSrc, declsOf, methodSrc, clickWiring};

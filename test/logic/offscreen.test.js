@@ -1,6 +1,6 @@
 // Logic checks: the offscreen document (engines, models, vision).
 // Run alone with: node test/logic/offscreen.test.js
-const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, generalSource} = require('./harness');
+const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, generalSource, source, offscreenSource} = require('./harness');
 
 // =================================================================================================
 // REBUILT 2026-09-05. The suite this file used to be was damaged beyond repair while reconciling it
@@ -303,8 +303,84 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
     const ply = (f) => vm.runInContext(`plyOfFen(${JSON.stringify(f)})`, c);
     ok('the ply of a position is read from its FEN: start 0, after 1.e4 1, white at move 6 = 10, black at move 5 = 9',
        ply('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1') === 0 && ply('x b - - 0 1') === 1 && ply('x w - - 1 6') === 10 && ply('x b - - 0 5') === 9 && vm.runInContext('MAIA2_FIRST_PLY', c) === 10);
-    ok('...and Maia-2 hands every ply below that to Maia-3 with both ratings, and frees it on terminate',
-       /if \(openingPly\(board\.fen\(\)\) < MAIA2_FIRST_PLY\) \{[\s\S]*?createMaia3Engine\(listen, selfElo\)[\s\S]*?OppoElo value \$\{oppoElo\}[\s\S]*?net\.uci\('go'\);\s*return;/.test(m2) && /opening\?\.then\(net => net\.terminate\(\)\)/.test(m2)); }
+}
+// ==== ONE SESSION PER NET FILE, SHARED BY EVERY CLIENT THAT ASKS FOR IT ====
+(async () => {
+    // the three adapters in one document, as they run; the nets are stand-ins that count themselves
+    const files = 'abcdefgh', all = [];
+    for (let a = 0; a < 64; a++) for (let b = 0; b < 64; b++) all.push(files[a % 8] + (a / 8 + 1 | 0) + files[b % 8] + (b / 8 + 1 | 0));
+    const table = fs.readFileSync(ROOT + '/lib/engine/maia/lc0_policy_index.json', 'utf8');
+    const live = [], runs = [], fetched = []; let running = 0, most = 0, offline = false;
+    const c = chessWorld({console: {log() {}}, setTimeout, TextDecoder, performance,
+        fetchModel: async (dir, file, note) => {
+            await null;
+            if (file === 'lc0_policy_index.json') return new TextEncoder().encode(table);
+            if (file.endsWith('.json')) return new TextEncoder().encode(JSON.stringify({moves: all}));
+            fetched.push(file);
+            if (offline) throw new Error('offline');
+            note('half of ' + file);
+            return new TextEncoder().encode(file);
+        },
+        ort: {Tensor: function (type, data) { this.data = data; }, InferenceSession: {create: async (bytes) => {
+            const file = new TextDecoder().decode(bytes);
+            live.push(file);
+            return {release: async () => { live.splice(live.indexOf(file), 1); }, run: async (feeds) => {
+                most = Math.max(most, ++running);
+                runs.push(file + (feeds.self_elo ? ` ${feeds.self_elo.data[0]} v ${feeds.oppo_elo.data[0]}` : ''));
+                await new Promise(r => setTimeout(r, 2));
+                running--;
+                return {move_logits: {data: new Float32Array(4352)}, value_logits: {data: [0, 0, 0]},
+                    logits_maia: {data: new Float32Array(4096)}, logits_value: {data: [0]},
+                    '/output/policy': {data: new Float32Array(1858)}, '/output/wdl': {data: [0.3, 0.4, 0.3]}};
+            }};
+        }}}});
+    const stubbed = ['model-fetch.js', 'ort-env.js'];
+    vm.runInContext(offscreenSource('nets.js', new Set(stubbed)), c);
+    const module = (file) => vm.runInContext(`(() => { ${offscreenSource(file, new Set([...stubbed, 'nets.js']))}
+        return {${[...source('src/offscreen/' + file).matchAll(/^export (?:async )?(?:function|const) (\w+)/gm)].map(m => m[1])}}; })()`, c);
+    c.__imp = async (path) => module(path.split('/').pop());
+    const [m1, m2, m3] = ['maia.js', 'maia2.js', 'maia3.js'].map(module);
+    const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+    const build = async (make) => {
+        const heard = [];
+        const engine = await make((l) => heard.push(l));
+        return {heard, end: () => engine.terminate(), ask: async (fen) => {
+            const had = heard.filter(l => /^bestmove/.test(l)).length;
+            engine.uci(`position fen ${fen}`); engine.uci('go');
+            for (let i = 0; i < 2000 && heard.filter(l => /^bestmove/.test(l)).length === had; i++) await new Promise(r => setTimeout(r, 1));
+            return heard.at(-1);
+        }};
+    };
+    const N3 = 'maia3-23m.onnx', N2 = 'maia2-rapid.onnx';
+    const [a, b] = await Promise.all([build(l => m3.createMaia3Engine(l, 1500)), build(l => m3.createMaia3Engine(l, 1900))]);
+    eq('SESSIONS: two Maia-3 clients that load at once share one download and one session', [fetched, live], [[N3], [N3]]);
+    eq('SESSIONS: ...both hear how far it is', [a.heard, b.heard], [[`info string half of ${N3}`], [`info string half of ${N3}`]]);
+    const both = await Promise.all([a.ask(START), b.ask(START)]);
+    ok('SESSIONS: ...both are answered, one pass at a time', both.every(l => /^bestmove [a-h]/.test(l)) && most === 1, {both, most});
+    eq('SESSIONS: ...each at its own rating', runs.splice(0), [`${N3} 1500 v 1500`, `${N3} 1900 v 1900`]);
+    const two = await build(l => m2.createMaia2Engine(l, 1300, 1700));
+    offline = true;
+    const other = await build(l => m1.createMaiaEngine('1500', l)).catch(e => String(e));
+    offline = false;
+    eq('SESSIONS: a net that did not load is asked for again by the next client', [other, typeof await build(l => m1.createMaiaEngine('1500', l))],
+       ['Error: offline', 'object']);
+    await two.ask(START);
+    eq('SESSIONS: Maia-2 gives the first ten plies to Maia-3 at both ratings, on the session that is there',
+       [runs.splice(0), live], [[`${N3} 1300 v 1700`, `${N3} 1500 v 1500`], [N3, N2, 'maia-1500.onnx']]);
+    await two.ask(START.replace('0 1', '0 6'));
+    eq('SESSIONS: ...and answers from ply 10 on itself (a second pass for the score, both sides at one rating)', runs.splice(0), [N2, N2]);
+    const settled = () => new Promise(r => setTimeout(r, 5));
+    a.end(); a.end(); b.end(); await settled();
+    eq('SESSIONS: a client that ends leaves the net to the others', live, [N3, N2, 'maia-1500.onnx']);
+    two.end(); await settled();
+    eq('SESSIONS: ...the last one frees it, Maia-2 its opening net too', live, ['maia-1500.onnx']);
+    const maia2 = await build(l => m2.createMaia2Engine(l, 1500, 1500));
+    offline = true;
+    const failed = await maia2.ask(START);
+    offline = false;
+    ok('SESSIONS: an opening net that did not load is tried again at the next opening question',
+       failed === 'bestmove (none)' && /^bestmove [a-h]/.test(await maia2.ask(START)), [failed, maia2.heard]);
+})().catch(e => { fails++; console.log('FAIL SESSIONS checks threw: ' + (e && e.stack || e)); });
 // ---- ENG-6: the lease counts searches ----
 {
     const osrc = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8');
@@ -385,22 +461,12 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
        && /Date\.now\(\) - \(loadFailedAt\[clientId\] \|\| 0\) > RELOAD_BACKOFF_MS/.test(osrc)
        && /delete loadFailedAt\[clientId\];\s*startEngine\(clientId, msg\.engine/.test(osrc));
 }
-// ---- ENG-11: one Maia-3 session for Maia-2's openings ----
-{
-    const m = fs.readFileSync(ROOT + '/src/offscreen/maia2.js', 'utf8');
-    ok('the session\'s promise is cached and terminate follows it', /opening = opening \|\| import\(/.test(m) && /opening\?\.then\(net => net\.terminate\(\)\)/.test(m));
-}
 // ---- audit 3.1.328 ENGINE-2: a disposed net engine is silenced too ----
 {
     const o = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8');
     const a = o.indexOf("const emit = (line) =>"), b = o.indexOf("if (superseded()) return abandon(engine);", a);
     const block = o.slice(a, b);
     ok('net adapters emit through an epoch-gated callback, all four', /if \(!superseded\(\)\) send\(clientId/.test(block) && (block.match(/\bemit\b/g) || []).length === 5 && !/\(line\) => send\(clientId/.test(block));
-}
-// ---- audit 3.1.328 ENGINE-3: Maia-2's opening net is not cached as a failure ----
-{
-    const m = fs.readFileSync(ROOT + '/src/offscreen/maia2.js', 'utf8');
-    ok('a rejected opening load clears the cached promise', /createMaia3Engine\(listen, selfElo\)\)\s*\.catch\(e => \{ opening = null; throw e; \}\);/.test(m));
 }
 // ---- audit 3.1.328 SYS-4: an offscreen document with no client arms its idle close at load ----
 {
@@ -444,8 +510,7 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
 (async () => {
     // The adapter itself, run with its nets stubbed: the opening (Maia-3) net takes 60 ms to load,
     // the Maia-2 session answers at once.
-    const m2 = fs.readFileSync(ROOT + '/src/offscreen/maia2.js', 'utf8')
-        .replace(/^import .*$/gm, '').replace(/^export /gm, '').replace("import('/src/offscreen/maia3.js')", '__imp()');
+    const m2 = offscreenSource('maia2.js');
     const files = 'abcdefgh', all = [];
     for (let a = 0; a < 64; a++) for (let b = 0; b < 64; b++) all.push(files[a % 8] + (a / 8 + 1 | 0) + files[b % 8] + (b / 8 + 1 | 0));
     const c = vm.createContext({console: {log() {}}, setTimeout, Promise, TextDecoder, Float32Array, Float64Array, BigInt64Array, BigInt,
@@ -894,8 +959,7 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
 // ---- audit 3.1.331 MAIA-3: Maia-2's en-passant plane is set only when an en-passant capture is legal, as in its training ----
 {
     // the real maia2.js, imports stubbed; the Tensor stub keeps the board planes the net was handed
-    const m2 = fs.readFileSync(ROOT + '/src/offscreen/maia2.js', 'utf8')
-        .replace(/^import [^\n]*\n/gm, '').replace(/^export /gm, '').replace("import('/src/offscreen/maia3.js')", 'Promise.reject(new Error("no opening net"))');
+    const m2 = offscreenSource('maia2.js').replace("__imp('/src/offscreen/maia3.js')", 'Promise.reject(new Error("no opening net"))');
     const files = 'abcdefgh', all = [];
     for (let a = 0; a < 64; a++) for (let b = 0; b < 64; b++) all.push(files[a % 8] + (a / 8 + 1 | 0) + files[b % 8] + (b / 8 + 1 | 0));
     const c = vm.createContext({console: {log() {}}, Promise, TextDecoder, Float32Array, Float64Array, BigInt64Array, BigInt, Math, planes: null,
@@ -1119,7 +1183,7 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
     // the real maia.js and the shipped policy table, imports stubbed; the "net" puts all its policy on
     // lc0's e2e4 slot (e2e4 for White, e7e5 for Black after the rank flip) and takes a few ms per pass
     const table = JSON.parse(fs.readFileSync(lib('engine/maia/lc0_policy_index.json'), 'utf8'));
-    const src = fs.readFileSync(ROOT + '/src/offscreen/maia.js', 'utf8').replace(/^import [^\n]*\n/gm, '').replace(/^export /gm, '');
+    const src = offscreenSource('maia.js');
     const c = vm.createContext({console: {log() {}}, performance: {now: () => 0}, TextDecoder, Float32Array, Promise, Math, JSON, Map, setTimeout,
         fetchModel: async (dir, file) => file.endsWith('.json') ? new TextEncoder().encode(JSON.stringify(table)) : new ArrayBuffer(4),
         readyEnv: async () => {},
@@ -1157,8 +1221,8 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
             ort: {Tensor: function (t, d) { if (t === 'float32') planes = d; }, InferenceSession: {create: async () => ({run})}}});
         c.self = c;
         vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
-        vm.runInContext(fs.readFileSync(ROOT + '/src/offscreen/' + file, 'utf8').replace(/^import [^\n]*\n/gm, '').replace(/^export /gm, '')
-            .replace("import('/src/offscreen/maia3.js')", 'Promise.reject(new Error("not an opening"))'), c);
+        vm.runInContext(offscreenSource(file)
+            .replace("__imp('/src/offscreen/maia3.js')", 'Promise.reject(new Error("not an opening"))'), c);
         const e = await vm.runInContext(make, c)(l => lines.push(l));
         e.uci('position fen ' + fen); e.uci('go');
         for (let i = 0; i < 300 && !lines.some(l => l.startsWith('bestmove')); i++) await new Promise(r => setTimeout(r, 0));
@@ -1422,8 +1486,7 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
 (async () => {
     const libRoot = fs.existsSync(ROOT + '/lib/chess.js') ? ROOT : ROOT.replace(/\/snap$/, '/tree');
     // the real maia2.js, imports stubbed; a vocabulary with no legal move in it forces the fallback
-    const m2 = fs.readFileSync(ROOT + '/src/offscreen/maia2.js', 'utf8')
-        .replace(/^import [^\n]*\n/gm, '').replace(/^export /gm, '').replace("import('/src/offscreen/maia3.js')", 'Promise.reject(new Error("no opening net"))');
+    const m2 = offscreenSource('maia2.js').replace("__imp('/src/offscreen/maia3.js')", 'Promise.reject(new Error("no opening net"))');
     const c = vm.createContext({console: {log() {}}, Promise, TextDecoder, Float32Array, Float64Array, BigInt64Array, BigInt, Math,
         fetchModel: async (dir, file) => new TextEncoder().encode(file.endsWith('.json') ? JSON.stringify({moves: ['a1a1'], elo_dict: {}}) : 'x'),
         readyEnv: async () => {},
@@ -1480,7 +1543,7 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
 })().catch(e => { fails++; console.log('FAIL G6: model-fetch checks threw: ' + (e && e.stack || e)); });
 // ---- G6: maia.js, the lc0 112-plane encoder and the policy decoder ----
 {
-    const src = fs.readFileSync(ROOT + '/src/offscreen/maia.js', 'utf8').replace(/^import [^\n]*\n/gm, '').replace(/^export /gm, '');
+    const src = offscreenSource('maia.js');
     const c = vm.createContext({console: {log() {}}, fetchModel: async () => new ArrayBuffer(0), readyEnv: async () => {}, ort: {}});
     vm.runInContext(src, c);
     const M = vm.runInContext('({parseFen, encode, toPerspUci, scoreMoves, valueToCp, setTable: (m) => { moveToIdx = m; }})', c);
@@ -1523,7 +1586,7 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
 // ---- G6: maia2.js and maia3.js, the pure helpers ----
 {
     const c = chessWorld({console: {log() {}}, fetchModel: async () => new ArrayBuffer(0), readyEnv: async () => {}, ort: {}});
-    vm.runInContext(fs.readFileSync(ROOT + '/src/offscreen/maia2.js', 'utf8').replace(/^import [^\n]*\n/gm, '').replace(/^export /gm, ''), c);
+    vm.runInContext(offscreenSource('maia2.js'), c);
     const M2 = vm.runInContext('({eloBucket, boardTensor, mirrorUci, plyOfFen, MAIA2_FIRST_PLY})', c);
     ok('G6: maia2: eloBucket: under 1100 is 0, then one per hundred, 2000 and up is 10; junk is 0',
        JSON.stringify([1099, 1100, 1199, 1200, 1550, 1999, 2000, 2600, 'x', '1550'].map(M2.eloBucket)) === '[0,1,1,2,5,9,10,10,0,5]');
@@ -1541,7 +1604,7 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
     ok('G6: maia2: the en-passant plane is set only when a capture there is legal, on the ep square',
        sum(noEp, 17) === 0 && sum(ep, 17) === 1 && ep[17 * 64 + 20] === 1 && sum(ep, 12) === 0);
     const d = vm.createContext({console: {log() {}}, fetchModel: async () => new ArrayBuffer(0), readyEnv: async () => {}, ort: {}});
-    vm.runInContext(fs.readFileSync(ROOT + '/src/offscreen/maia3.js', 'utf8').replace(/^import [^\n]*\n/gm, '').replace(/^export /gm, ''), d);
+    vm.runInContext(offscreenSource('maia3.js'), d);
     const M3 = vm.runInContext('({vocab: buildVocab(), MOVE_TO_IDX, mirrorMove, wdlToCp, encode, TOKEN_DIM})', d);
     ok('G6: maia3: the vocabulary is 4096 square pairs then 256 white promotions, in the reference order',
        M3.vocab.length === 4352 && M3.MOVE_TO_IDX.get('a1a1') === 0 && M3.MOVE_TO_IDX.get('a1b1') === 1 && M3.MOVE_TO_IDX.get('a1a2') === 8
@@ -1642,11 +1705,10 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
     }})}};
     const base = {console: {log() {}}, setTimeout, Promise, TextDecoder, TextEncoder, Float32Array, Float64Array, BigInt64Array, BigInt, performance, ort, readyEnv: async () => {},
         fetchModel: async (dir, file) => new TextEncoder().encode(file.endsWith('.json') ? JSON.stringify({moves: all, elo_dict: {}}) : 'x')};
-    const strip = (f) => fs.readFileSync(ROOT + f, 'utf8').replace(/^import [^\n]*\n/gm, '').replace(/^export /gm, '');
     const c3 = chessWorld({...base});
-    vm.runInContext(strip('/src/offscreen/maia3.js'), c3);
+    vm.runInContext(offscreenSource('maia3.js'), c3);
     const c2 = chessWorld({...base, __imp: async () => ({createMaia3Engine: vm.runInContext('createMaia3Engine', c3)})});
-    vm.runInContext(strip('/src/offscreen/maia2.js').replace("import('/src/offscreen/maia3.js')", '__imp()'), c2);
+    vm.runInContext(offscreenSource('maia2.js'), c2);
     const heard = [];
     const eng = await vm.runInContext('createMaia2Engine', c2)((l) => heard.push(l), 1900, 1500);
     const ask = async (fen) => {
