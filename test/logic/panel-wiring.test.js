@@ -42,10 +42,10 @@ function fake_root(log) {
 }
 
 const WIRES = [...declSrc(src, 'init_quick_settings').matchAll(/^    (\w+)\(\);/gm)].map(m => m[1]);
-const REAL = ['init_quick_settings', ...WIRES, 'on_toggle_changed', 'save_setting', 'reanalyse_position', 'HOTKEY_TOGGLES', 'SEARCH_BOUNDS', 'move_owners_off', 'apply_search_mode_ui',
+const REAL = ['init_quick_settings', ...WIRES, 'on_toggle_changed', 'save_setting', 'change_setting', 'push_config_and_resync', 'HOTKEY_TOGGLES', 'SEARCH_BOUNDS', 'move_owners_off', 'apply_search_mode_ui',
     'ONE_PASS_ENGINES', 'NO_CHESS960_ENGINES', 'NO_ELO_ENGINES', 'FAIRY_ENGINES', 'TRAPDOOR_ENGINES', 'FOURPC_ENGINES', 'TB_SHOW_MODES', 'PLAYSTYLE_STYLES', 'step_number_input', 'paint_range', 'show_selected_name',
     'wire_opacity_slider', 'set_maia2_oppo', 'show_maia2_oppo_source', 'sync_elo_slider', 'paint_elo_slider', 'elo_stops', 'ELO_RANGE', 'FULL_STRENGTH_ELO', 'bot_select_title', 'update_tb_show_row',
-    'on_config_storage_changed', 'ARROW_COLOR_KEYS', 'LIVE_CONFIG_KEYS', 'DISPLAY_KEYS', 'apply_live_config_key', 'apply_engine_strength_key', 'mark_config_resync', 'sync_quick_settings', 'apply_engine_size'];
+    'on_config_storage_changed', 'ARROW_COLOR_KEYS', 'LIVE_CONFIG_KEYS', 'DISPLAY_KEYS', 'apply_live_config_key', 'apply_engine_strength_key', 'mark_config_resync', 'sync_quick_settings', 'apply_engine_size', 'clamp_compute_time'];
 const CONFIG = {engine: 'stockfish-19-nnue', variant: 'chess', search_mode: 'time', compute_time: 300, compute_depth: 15, autoplay: false, help_mode: false, manual_mode: false, simon_says_mode: false, threads: 2, memory: 64,
     multiple_lines: 1, move_time: 200, elo: 0, maia3_elo: 1500, maia2_self_elo: 1500, maia2_oppo_elo: 1600, playstyle: 'balanced', fourpc_mode: 'ffa', tablebase_show: 'both', tablebase: true, bot_trick_game: ''};
 function panel(config = {}, more = {}) {
@@ -163,7 +163,9 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
     eq('WIRE-TOGGLE: Humanize searches at its own line count', said({}, 'qs_humanize', true, /^search_again/), ['search_again_at_new_width']);
     eq('WIRE-TOGGLE: a mode that changes the search drops the old answer', Object.keys(map).filter(k => { const p = panel().set(map[k], true); return p.did(/^abandon_search/).length && p.st.last_eval.fen === ''; }).sort(), ['autoplay', 'clock_mode', 'help_mode', 'manual_mode', 'mirror_mode']);
     const held = panel({}, {state: {setup_fen: 'H'}}).set('qs_help', true);
-    eq('WIRE-TOGGLE: a set position is searched again in place', [held.did(/^(abandon|search)/), held.st.last_eval.fen], [['abandon_search', 'search_same_position'], 'P w']);
+    eq('WIRE-TOGGLE: ...and the position is asked for once the page has the setting, a set one is searched again in place', [held.did(/^(abandon|push|search)/), held.st.last_eval.fen], [['abandon_search', 'push', 'search_same_position'], '']);
+    const work = p => p.did(/^(?!keep_alive|sync_|mark_|apply_search)/), apart = Object.keys(map).flatMap(k => [true, false].filter(v => work(panel({[k]: !v}).set(map[k], v)).join() !== work(panel({[k]: !v}).live({[k]: v})).join()).map(v => k + '=' + v));
+    eq('WIRE-TOGGLE: a switch does the same work in the panel and in Settings', apart, []);
     // Autoplay turned on while `go infinite` runs: its answer is used, not thrown away
     const run = (more = {}, cfg = {}) => { const p = panel(cfg, {...more, state: {search_active: true, search_multipv_set: 1, ...more.state}}).set('qs_autoplay', true); return [p.did(/^(send_engine_uci|abandon)/).join(), p.st.last_eval.fen, p.pushed?.autoplay]; };
     eq('WIRE-TOGGLE: Autoplay on mid-search on our turn stops the search for its move', run(), ['send_engine_uci stop', 'P w', true]);
@@ -396,10 +398,10 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
     const held_push = run(['adopt_pushed_position'], {setup_fen: 'H', last_eval: {fen: 'L'}, board: {orientation: () => 'white'}}, `adopt_pushed_position({orient: 'black', dom: 'D'})`);
     ok('PLAY: a page push leaves a set position alone', held_push.log.length === 0 && held_push.st.last_eval.fen === 'L', held_push.log);
     const auto_on = (fen) => run(['on_toggle_changed'], {config: {}, search_active: true, search_multipv_set: 1, effective_multipv: () => 1, last_eval: {fen}, our_side: () => 'white', is_remote: () => false, move_owners_off: () => [], keep_alive_wanted: () => false}, `on_toggle_changed('autoplay', true)`)
-        .log.filter(l => /^(send_engine_uci|reanalyse|push_config)/.test(l)).join('|');
+        .log.filter(l => /^(send_engine_uci|apply_live|push_config)/.test(l)).join('|');
     const autos = [auto_on('x w'), auto_on('x b')];
     ok('PLAY: Autoplay turned on mid-search on our turn stops it for its move; on theirs it searches again',
-       autos.join() === 'send_engine_uci stop|push_config,reanalyse_position|push_config', autos);
+       autos.join() === 'send_engine_uci stop|push_config,apply_live_config_key autoplay true|push_config_and_resync', autos);
     const added = [];
     run(['wire_page_gestures'], {page_listeners_on: false, document: {addEventListener: t => added.push(t)}}, 'wire_page_gestures(); wire_page_gestures()');
     ok('PLAY: a reopened panel does not add the page listeners a second time', added.join() === 'pointerdown,keydown,visibilitychange', added);

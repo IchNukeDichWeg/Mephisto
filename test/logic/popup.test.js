@@ -18,12 +18,12 @@ const suspendOf = (s) => {
     return s.slice(a, s.indexOf('\n    },\n', a) + 8);
 };
 // the open panel's Settings-page listener and the functions it calls
-const WATCH_FNS = ['watch_config_changes', 'mark_config_resync', 'DISPLAY_KEYS', 'on_config_storage_changed', 'apply_live_config_key', 'apply_engine_strength_key'];
+const WATCH_FNS = ['watch_config_changes', 'mark_config_resync', 'DISPLAY_KEYS', 'on_config_storage_changed', 'push_config_and_resync', 'search_same_position', 'apply_live_config_key', 'apply_engine_strength_key'];
 // the 4PC lane's own interface, for harnesses that hold its state as context globals
 const FOURPC_IFACE = declsOf(panelSource(), ['reset_fourpc_lane', 'fourpc_forget_last', 'fourpc_board_shown', 'fourpc_remember_engine']);
 // the panel's settings wiring: init_quick_settings and every function it calls that is declared for it
 const QUICK_SETTINGS = ['init_quick_settings', ...[...declSrc(panelSource(), 'init_quick_settings').matchAll(/^    (\w+)\(\);/gm)].map(m => m[1]),
-    'on_toggle_changed', 'save_setting', 'reanalyse_position'];
+    'on_toggle_changed', 'save_setting', 'change_setting'];
 // Session Stats, whole (src/popup/session-stats.js)
 const SESSION_BLOCK = ['SESSION_KEY', 'SESSION_OPEN_MAX', 'session_day', 'session_fresh', 'session_game_id', 'session_fold', 'session',
     'session_my_game', 'session_restore', 'session_save', 'session_note_move', 'session_note_game', 'session_live_accuracy',
@@ -1567,11 +1567,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        got[0] === 'data:image/png;base64,AA' && got[1] === '' && got[2] === '/res/chesspieces/neo/wQ.png', got);
     ok('...and no drop/promotion arrow builds a /res/ path itself any more', !/const piecePath = `\/res\/chesspieces/.test(psrc));
 }
-{
-    const psrc = panelSource();
-    ok('a settings change on a held position re-drives that position instead of asking the page (which ignores it)',
-       /if \(resync_after_config_change\) \{[\s\S]{0,700}if \(setup_fen\) on_new_pos\(setup_fen, setup_fen, ''\);\s*else request_fen\(\);/.test(psrc));
-}
+
 {
     const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
     ok('set-up row: Flip board / Follow screen share the FEN box line, the message goes under them (no engine line hidden for it)',
@@ -2910,15 +2906,6 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const got = ['qs_playstyle', 'qs_tb_show', 'qs_fourpc_mode', 'qs_lines', 'qs_maia2_oppo'].map(id => String(els[id].value));
     ok('all five rows follow config', got.join() === 'aggressive,engine,ffa,4,1800', got);
 }
-// ---- audit 3.1.328 OPT-4, superseded: the Playstyle row no longer follows Multi Lines ----
-// A chosen style raises the search to two lines itself (style_needs_lines), so the row shows at the
-// default of one line and the Lines stepper has nothing to show or hide.
-{
-    const src = panelSource();
-    const rows = declSrc(src, 'wire_engine_options');
-    ok('the qs_lines change handler re-searches at the new width and leaves the Playstyle row alone',
-       /if \(key === 'multiple_lines'\) search_again_at_new_width\(\);/.test(rows) && !/update_playstyle_row/.test(rows));
-}
 // ---- audit 3.1.328 OPT-5: the Tablebase Display row follows the Tablebase toggle ----
 {
     const src = panelSource();
@@ -2929,8 +2916,6 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     c.update_tb_show_row(); const on = row.style.display;
     c.config.tablebase = false; c.update_tb_show_row();
     ok('the row shows with Tablebase on and hides with it off', on === '' && row.style.display === 'none', [on, row.style.display]);
-    ok('the panel toggle and the storage listener both update it',
-       /request_tablebase\(last_eval\.fen\);\s*update_tb_show_row\(\);/.test(src) && /if \(key === 'tablebase'\) \{ tablebase_data = null; update_tb_show_row\(\); \}/.test(src));
 }
 // ---- audit 3.1.328 OPT-6: the Elo label keeps the cap in a translated panel ----
 {
@@ -3350,9 +3335,6 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
         watch_config_changes();`, c);
     c.listener({manual_mode: {newValue: 'false', oldValue: 'true'}}, 'local');
     ok('X1-5: Manual Mode switched off on the Settings page clears the 4PC dedupe', vm.runInContext('fourpc_last', c) === '', vm.runInContext('fourpc_last', c));
-    // the panel's own switch: the same key list in the quick-settings change handler
-    ok('...and the panel\'s Manual Mode switch does too',
-       /if \(key === 'autoplay' \|\| key === 'help_mode' \|\| key === 'manual_mode'\) fourpc_forget_last\(\);/.test(s));
 }
 // ---- audit 3.1.330 SCRAPEB-1: a set-up start's en-passant square reaches the panel ----
 { const psrc = panelSource(); const csrc = contentSource();
@@ -4043,9 +4025,6 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
         ok('...but not if the position moved on meanwhile (that position is already searched at the new width)', !c.log.includes('search'), c.log);
         try { l = run('sf19').join(','); } catch (e) { l = 'threw ' + e.message; }
         ok('...a WASM engine queues MultiPV and searches again, as the stepper always did', l === 'abandon,queue MultiPV 5,search', l);
-        // the wiring: the panel stepper (any engine) and the Settings-page listener (multiple_lines and humanize)
-        const st = declSrc(psrc, 'wire_engine_options');
-        ok('...the panel Lines stepper calls it on every engine', /if \(key === 'multiple_lines'\) search_again_at_new_width\(\);/.test(st), null);
         const ls = (declsOf(psrc, WATCH_FNS) + '\n');
         ok('OPT-2: a Settings-page Multi Lines, Humanize or Playstyle change calls it in the open panel',
            /if \(key === 'multiple_lines' \|\| key === 'humanize' \|\| key === 'playstyle'\) search_again_at_new_width\(\);/.test(ls), null);
@@ -5225,7 +5204,7 @@ print(json.dumps(r))`;
 // ---- audit 3.1.332 POPUP1-1: a mode toggle or the Maia-3 rating on a HELD position searches it again ----
 {
     const psrc = panelSource();
-    const iqs = declsOf(psrc, QUICK_SETTINGS);
+    const iqs = declsOf(psrc, [...QUICK_SETTINGS, 'apply_live_config_key', 'apply_engine_strength_key', 'mark_config_resync', 'push_config_and_resync']);
     // runs the REAL init_quick_settings; every name it does not find here is a recording no-op
     const drive = (ids, engine, held, act) => {
         const calls = [], els = {};
@@ -5234,7 +5213,7 @@ print(json.dumps(r))`;
         const FEN = '8/8/8/4k3/8/8/4P3/4K3 w - - 0 1';
         const st = {PANEL_ROOT: {getElementById: (id) => ids.includes(id) ? el(id) : null, querySelectorAll: () => []},
             config: {help_mode: false, autoplay: false, clock_mode: false, mirror_mode: false, manual_mode: false, engine, maia3_elo: 1500},
-            setup_fen: held ? FEN : null, last_eval: {fen: FEN}, search_active: true, MephistoConfig: {set() {}}, navigator: {hardwareConcurrency: 8},
+            setup_fen: held ? FEN : null, last_eval: {fen: FEN}, search_active: true, resync_after_config_change: false, NO_ELO_ENGINES: [], RODENT_ENGINES: [], MephistoConfig: {set() {}}, navigator: {hardwareConcurrency: 8},
             search_same_position() { calls.push('search_same_position'); st.last_eval.fen = ''; }};
         const known = new Set(Object.keys(st));
         const S = new Proxy(st, {has: (t, k) => !(k in globalThis) || known.has(k),
@@ -5255,8 +5234,8 @@ print(json.dumps(r))`;
        Object.values(got).every(r => r.calls && r.calls.includes('abandon_search') && r.calls.includes('search_same_position')
            && r.calls.indexOf('abandon_search') < r.calls.indexOf('search_same_position')), got);
     const free = drive(['qs_help'], 'stockfish-18-nnue', false, flip('qs_help'));
-    ok('POPUP1-1: ...with no held position the page scrape re-drives it, as before (fen cleared, no extra request)',
-       free.calls && !free.calls.includes('search_same_position') && free.fen === '' && free.calls.includes('push_config'), free);
+    ok('POPUP1-1: ...with no held position the page is asked for it, once it has the setting',
+       free.calls?.includes('push_config') && free.calls.indexOf('push_config') < free.calls.indexOf('search_same_position') && free.fen === '', free);
 }
 // ---- audit 3.1.332 TETRARCHHOST-1: a host left behind by the 3.1.332 host changes is reported out of date ----
 {
@@ -6973,7 +6952,7 @@ print(json.dumps(r))`;
         vm.runInContext(`var config = {computer_evaluation: true, tablebase_show: 'both'}, last_eval = {fen: 'K'};
             var last_eval_string = null;
             function tablebase_label() { return 'Tablebase: winning'; } function tablebase_pick() { return 'a1a2'; }
-            function save_setting(k, v) { saved[k] = v; } function draw_moves() {} function update_best_move() {} function push_config() {}
+            function change_setting(k, v) { config[k] = saved[k] = v; settings_change(k); } function draw_moves() {} function update_best_move() {}
             function update_tb_show_row() {}
             ${code}
             ${quick}
@@ -10178,9 +10157,6 @@ const G1 = (() => {
         sent.length = 0;
         vm.runInContext('board4pc = {}', c); c.redraw_eval_overlay();
         ok('VIS-OVERLAYS-14: a 4PC game gets no 8x8 overlay back', sent.length === 1 && sent[0] === 'clear', sent);
-        // both toggle paths (the panel's switches and a change made in Settings) use the redraw, for all three keys
-        const both = (psrc.match(/if \(key === 'eval_bar' \|\| key === 'eval_history' \|\| key === 'live_stats'\) redraw_eval_overlay\(\);/g) || []).length;
-        ok('VIS-OVERLAYS-14: the panel switches and the settings path both redraw', both === 2, both);
     } catch (e) { fails++; console.log('FAIL VIS-OVERLAYS-14 threw: ' + (e && e.stack || e)); }
 }
 // ---- audit 3.1.343 POPUP1-VIS-17: the Panel Opacity slider shows its value, like every other slider ----
@@ -11206,10 +11182,6 @@ const G1 = (() => {
         st = vm.runInContext('[explorer_data, explorer_error]', d);
     } catch (e) { st = 'threw ' + e.message; }
     ok('POPUP2-RARE-4 (3.1.343): Puzzle Mode switched on in Settings drops the stale explorer answer', Array.isArray(st) && st[0] === null && st[1] === null, st);
-    // the panel's own toggle runs the same reset before its explorer branch
-    const iqs = declSrc(psrc, 'on_toggle_changed');
-    ok('POPUP2-RARE-4 (3.1.343): the panel\'s Puzzle Mode toggle drops it too and re-runs the explorer branch',
-       /if \(key === 'puzzle_mode'\) \{ explorer_data = null; explorer_error = null; explorer_error_kind = null; \}\s*if \(key === 'explorer' \|\| key === 'book_play' \|\| key === 'puzzle_mode'\) \{/.test(iqs));
 }
 
 // Audit 3.1.343 POPUP2-VIS-6: with Move notation = UCI the readout and the lines said g1f3 while the book rows
@@ -14192,8 +14164,6 @@ const G1 = (() => {
        /if \(key === 'threat_human' \|\| key === 'threat_human_elo'\) \{\s*last_eval\.humanReply = null;\s*forget_human_replies\(\);/.test(watch));
     ok('PART-CALLS-1: a Second Opinion rating change forgets the old choices',
        /forget_human_choices\(\);/.test(declSrc(psrc, 'second_opinion_rating_changed')));
-    ok('PART-CALLS-1: the 4PC mode menu has the next push analysed again',
-       /save_setting\('fourpc_mode', modeSel\.value\);\s*fourpc_forget_last\(\);/.test(declSrc(psrc, 'wire_fourpc_mode')));
     ok('PART-CALLS-1: the settings are wired in one call each, the toggles through on_toggle_changed and the slider fills last',
        QUICK_SETTINGS.length === 25 && QUICK_SETTINGS[21] === 'wire_range_fills'
        && /addEventListener\('change', \(\) => on_toggle_changed\(key, elem\.checked\)\);/.test(declSrc(psrc, 'wire_toggles')));
@@ -14202,8 +14172,8 @@ const G1 = (() => {
         const store = {}, box = {checked: true};
         const c2 = vm.createContext({JSON, store, MephistoConfig: {set: (k, v) => { store[k] = v; }}, PANEL_ROOT: {getElementById: () => box}, HOTKEY_TOGGLES: {help_mode: 'qs_help'},
             config: {help_mode: true, autoplay: false}, last_eval: {fen: ''}, setup_fen: null, search_active: false});
-        for (const n of ['request_clear_hint', 'keep_alive', 'keep_alive_wanted', 'mark_autoplay_overridden', 'fourpc_forget_last', 'our_side', 'is_remote', 'abandon_search', 'push_config']) c2[n] = () => {};
-        vm.runInContext(declsOf(psrc, ['move_owners_off', 'save_setting', 'reanalyse_position', 'on_toggle_changed']) + "; on_toggle_changed('autoplay', true);", c2);
+        for (const n of ['request_clear_hint', 'keep_alive', 'keep_alive_wanted', 'mark_autoplay_overridden', 'our_side', 'is_remote', 'apply_live_config_key', 'push_config_and_resync']) c2[n] = () => {};
+        vm.runInContext(declsOf(psrc, ['move_owners_off', 'save_setting', 'on_toggle_changed']) + "; on_toggle_changed('autoplay', true);", c2);
         ok('PART-CALLS-1: a flipped switch is stored, and so is the move owner it replaces',
            store.autoplay === 'true' && store.help_mode === 'false' && c2.config.autoplay === true && box.checked === false, store);
     }

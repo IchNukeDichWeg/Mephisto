@@ -1213,10 +1213,12 @@ function save_setting(key, value) {
     if (MephistoConfig.unread) MephistoConfig.init().then(save); else save();
 }
 
-// Re-analyse under a changed setting; a held position gets no page scrape, so search it again here
-function reanalyse_position() {
-    abandon_search();
-    if (setup_fen) search_same_position(); else last_eval.fen = '';
+// A control of the panel was changed: stored, applied as a change on the Settings page is, and sent to the page.
+function change_setting(key, value) {
+    config[key] = value;
+    save_setting(key, value);
+    apply_live_config_key(key, value);
+    push_config_and_resync();
 }
 
 // Tab strip: pure show/hide; every control is bound by id. The open tab is kept in config key panel_tab,
@@ -1323,50 +1325,21 @@ function on_toggle_changed(key, on) {
         if (o === 'help_mode') request_clear_hint();
     }
     keep_alive(keep_alive_wanted(), true); // a user gesture: may (re)start the tone
-    if (key === 'help_mode' && !on) request_clear_hint();
     if (key === 'help_mode' || key === 'manual_mode' || key === 'autoplay') mark_autoplay_overridden();
-    // 4PC skips an unchanged position (fourpc_last): toggles that change its outcome must invalidate it
-    if (key === 'autoplay' || key === 'help_mode' || key === 'manual_mode') fourpc_forget_last();
-    // one overlay message carries the bar, graph and strip: redraw it from the last reading
-    if (key === 'eval_bar' || key === 'eval_history' || key === 'live_stats') redraw_eval_overlay();
-    // Puzzle Mode stops the lookups: the last answer kept the box on '…' for good
-    if (key === 'puzzle_mode') { explorer_data = null; explorer_error = null; explorer_error_kind = null; }
-    if (key === 'explorer' || key === 'book_play' || key === 'puzzle_mode') {
-        // look this position up now; the out-of-book latch is per game, so clear it too
-        explorer_out_of_book = false; explorer_empty_streak = 0;
-        render_explorer();
-        if (last_eval.fen) request_explorer(last_eval.fen);
-        own_book = null;   // re-ask under the new setting; absence re-latches by itself
-        if (last_eval.fen) request_own_book(last_eval.fen);
-    }
-    if (key === 'tablebase') {
-        tablebase_data = null; // a stale answer must not survive a toggle
-        if (last_eval.fen) request_tablebase(last_eval.fen);
-        update_tb_show_row();
-    }
-    if (key === 'humanize') {
-        // humanize needs MultiPV headroom: re-apply the line count and search again
-        search_again_at_new_width();
-    }
-    if (['help_mode', 'autoplay', 'clock_mode', 'mirror_mode', 'manual_mode'].includes(key)) {
-        // Autoplay ON during an already-running `go infinite` on our turn: `stop` and keep its (deeper)
-        // bestmove instead of discarding it. WASM only (a native analyse is time-bounded), our turn
-        // only, and only when no other mode forces the infinite search.
-        const our = (our_side() === 'white') ? 'w' : 'b';
-        const harvest = key === 'autoplay' && on && search_active && !is_remote()
-            && !config.help_mode && !config.manual_mode
+    // Autoplay ON during an already-running `go infinite` on our turn: `stop` and keep its (deeper)
+    // bestmove instead of discarding it. WASM only (a native analyse is time-bounded), our turn
+    // only, and only when no other mode forces the infinite search.
+    const our = (our_side() === 'white') ? 'w' : 'b';
+    if (key === 'autoplay' && on && search_active && !is_remote() && !config.help_mode && !config.manual_mode
             && search_multipv_set === effective_multipv()   // a search too narrow for Humanize is asked again
-            && last_eval.fen && last_eval.fen.split(' ')[1] === our;
-        if (harvest) {
-            // not abandon_search() (the discard path); last_eval.fen stays so the push doesn't re-analyse
-            send_engine_uci('stop');
-            push_config();
-            return;
-        }
-        // the go mode / budget depends on these
-        reanalyse_position();
+            && last_eval.fen && last_eval.fen.split(' ')[1] === our) {
+        // not apply_live_config_key (the discard path); last_eval.fen stays so the push doesn't re-analyse
+        send_engine_uci('stop');
+        push_config();
+        return;
     }
-    push_config();
+    apply_live_config_key(key, on);
+    push_config_and_resync();
 }
 
 // Header turn switch (king glyph): shows the analysed side to move, flips it like the on-board badge.
@@ -1386,11 +1359,7 @@ function wire_move_time() {
     const moveEl = PANEL_ROOT.getElementById('qs_move');
     if (moveEl) {
         moveEl.value = config.move_time;
-        moveEl.addEventListener('change', () => {
-            config.move_time = Math.max(0, parseInt(moveEl.value) || 0);
-            save_setting('move_time', config.move_time);
-            push_config();
-        });
+        moveEl.addEventListener('change', () => change_setting('move_time', Math.max(0, parseInt(moveEl.value) || 0)));
     }
 }
 
@@ -1404,17 +1373,13 @@ function wire_search_limit() {
             const b = SEARCH_BOUNDS[config.search_mode];
             const value = Math.min(b.max, Math.max(b.min, parseInt(searchBoxEl.value) || b.min));
             searchBoxEl.value = value;          // show the clamp rather than silently disagreeing
-            config[b.key] = value;
-            save_setting(b.key, value);
-            push_config();
+            change_setting(b.key, value);
         });
     }
     if (searchModeEl) {
         searchModeEl.addEventListener('change', () => {
-            config.search_mode = (searchModeEl.value === 'depth') ? 'depth' : 'time';
-            save_setting('search_mode', config.search_mode);
+            change_setting('search_mode', (searchModeEl.value === 'depth') ? 'depth' : 'time');
             apply_search_mode_ui();
-            push_config();
         });
     }
 }
@@ -1436,10 +1401,7 @@ function wire_engine_options() {
             const most = id === 'qs_threads' && config.engine === 'remote' ? 24 : Number(elem.max) || Infinity;
             const value = Math.max(Number(elem.min) || 1, Math.min(most, parse(elem.value)));
             elem.value = String(value);
-            config[key] = value;
-            save_setting(key, value);
-            if (key === 'multiple_lines') search_again_at_new_width(); else apply_engine_size();
-            push_config();
+            change_setting(key, value);
         });
     }
 }
@@ -1516,18 +1478,7 @@ function wire_maia_rows() {
             sl.value = String(config.maia3_elo);
             lbl.textContent = config.maia3_elo;
             sl.addEventListener('input', () => { lbl.textContent = sl.value; });
-            sl.addEventListener('change', () => {
-                const v = parseInt(sl.value) || 1500;
-                config.maia3_elo = v;
-                config.maia2_self_elo = v;
-                save_setting('maia3_elo', v);
-                send_engine_uci(`setoption name SelfElo value ${v}`);
-                // Maia-3 plays both sides at this rating; Maia-2's opponent has its own
-                if (config.engine !== 'maia2') send_engine_uci(`setoption name OppoElo value ${v}`);
-                search_maia2_elos_set = null;   // the next search re-sends Maia-2's pair (MAIA-1)
-                reanalyse_position();
-                push_config();
-            });
+            sl.addEventListener('change', () => change_setting('maia3_elo', parseInt(sl.value) || 1500));
         }
     }
     // "Opponent's rating": Same as mine is Maia-3, Theirs switches to Maia-2 (a reload)
@@ -1584,12 +1535,7 @@ function wire_tablebase_show() {
         tbSel.value = tb_show();
         update_tb_show_row();
         tbSel.addEventListener('change', () => {
-            const v = TB_SHOW_MODES.includes(tbSel.value) ? tbSel.value : 'both';
-            config.tablebase_show = v;
-            save_setting('tablebase_show', v);
-            draw_moves();
-            update_evaluation(last_eval_string);
-            push_config();
+            change_setting('tablebase_show', TB_SHOW_MODES.includes(tbSel.value) ? tbSel.value : 'both');
         });
     }
 }
@@ -1642,12 +1588,7 @@ function wire_fourpc_mode() {
     const modeSel = PANEL_ROOT.getElementById('qs_fourpc_mode');
     if (modeSel) {
         modeSel.value = config.fourpc_mode || 'auto';
-        modeSel.addEventListener('change', () => {
-            config.fourpc_mode = modeSel.value;
-            save_setting('fourpc_mode', modeSel.value);
-            fourpc_forget_last();
-            push_config();
-        });
+        modeSel.addEventListener('change', () => change_setting('fourpc_mode', modeSel.value));
     }
 }
 
@@ -1655,8 +1596,7 @@ function wire_fourpc_mode() {
 function wire_bot_row() {
     const botSel = PANEL_ROOT.getElementById('qs_bot_game');
     if (botSel) botSel.addEventListener('change', () => {
-        config.bot_trick_game = botSel.value;
-        save_setting('bot_trick_game', botSel.value);
+        change_setting('bot_trick_game', botSel.value);
         bot_select_title(botSel);
     });
     PANEL_ROOT.getElementById('qs_bot_play')?.addEventListener('click', () => run_bot_trick('mate'));
@@ -8813,19 +8753,19 @@ function on_config_storage_changed(changes, area) {
     if (!touched) return;
     sync_quick_settings();
     keep_alive(keep_alive_wanted(), false); // resume-only: no gesture here
-    push_config();
-    // The search was abandoned, so ask the page for its position now, as Re-detect does
-    // (push_config alone does not always get a re-push; replaying the held one was stale).
-    if (resync_after_config_change) {
-        resync_after_config_change = false;
-        fen_request_inflight = false;
-        // a held position is the panel's to re-drive, as the silent-engine revive does
-        if (setup_fen) on_new_pos(setup_fen, setup_fen, '');
-        else request_fen();
-    }
+    push_config_and_resync();
 }
 
-// What one changed live key does to the open panel; config[key] already holds the new value.
+// The page gets the changed settings. When one of them dropped the search, it is then asked for its position
+// (push_config alone does not always get a re-push; replaying the held one was stale).
+function push_config_and_resync() {
+    push_config();
+    if (!resync_after_config_change) return;
+    resync_after_config_change = false;
+    search_same_position();
+}
+
+// What one changed setting does to the open panel, wherever it was changed; config[key] already holds the new value.
 function apply_live_config_key(key, value) {
     // clamped as at boot
     if (key === 'forced_lines') config.forced_lines = Math.max(0, Math.min(5, parseInt(value) || 0));
@@ -8845,7 +8785,7 @@ function apply_live_config_key(key, value) {
     // one overlay message carries the bar, graph and strip: redraw it from the last reading
     if (key === 'eval_bar' || key === 'eval_history' || key === 'live_stats') redraw_eval_overlay();
     if (key === 'variant') update_playstyle_row();
-    // the searched width, as the panel's own Lines stepper does
+    // the searched width
     if (key === 'multiple_lines' || key === 'humanize' || key === 'playstyle') search_again_at_new_width();
     if (key === 'threads' || key === 'memory') apply_engine_size();
     // refute and game_log read the graded history too
@@ -8938,6 +8878,7 @@ function apply_engine_strength_key(key, value) {
         if (config.engine === 'maia3' || config.engine === 'maia2') {
             abandon_search();
             send_engine_uci(`setoption name SelfElo value ${config.maia3_elo}`);
+            // Maia-3 plays both sides at this rating; Maia-2's opponent has its own
             if (config.engine === 'maia3') send_engine_uci(`setoption name OppoElo value ${config.maia3_elo}`);
             search_maia2_elos_set = null;   // re-sent for the turn by the next search (MAIA-1)
             mark_config_resync();

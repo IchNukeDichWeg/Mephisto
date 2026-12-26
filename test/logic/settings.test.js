@@ -4455,7 +4455,7 @@ const G7 = (() => {
     const opts = (h, id) => [...(h.slice(h.indexOf(`<select id="${id}"`), h.indexOf('</select>', h.indexOf(`<select id="${id}"`))).matchAll(/value="([a-z]+)"/g))].map(m => m[1]).join();
     ok('SIMP-TBSHOW: the panel select offers the same three choices, writes tablebase_show, shows while the tablebase is on, and follows a change made elsewhere',
        opts(ph, 'qs_tb_show') === 'both,tablebase,engine'
-       && /config\.tablebase_show = v;\n\s+save_setting\('tablebase_show', v\);/.test(pj)
+       && /change_setting\('tablebase_show', /.test(pj)
        && /row\.style\.display = config\.tablebase \? '' : 'none';/.test(pj)
        && /\['qs_tb_show', tb_show\(\)\]/.test(pj) && /'playstyle', 'tablebase_show',/.test(pj));
 }
