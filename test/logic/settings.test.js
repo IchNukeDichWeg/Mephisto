@@ -4345,7 +4345,7 @@ const G7 = (() => {
     const pj = panelSource();
     const el = {style: {}, textContent: ''};
     const p = vm.createContext({MephistoI18n: I, PANEL_ROOT: {getElementById: () => el}, board: {orientation: () => 'white'}});
-    vm.runInContext(declSrc(pj, 'i18n') + '\n' + declSrc(pj, 'fmt_num') + '\n' + declSrc(pj, 'render_wdl'), p);
+    vm.runInContext(declSrc(pj, 'i18n') + '\n' + declSrc(pj, 'fmt_num') + '\n' + declSrc(pj, 'set_text') + '\n' + declSrc(pj, 'render_wdl'), p);
     as('de', () => p.render_wdl({wdl: [453, 320, 227]}));
     ok('...the panel WDL line in German reads "Weiß 45,3%"', el.textContent === 'Weiß 45,3% | Remis 32,0% | Schwarz 22,7%', el.textContent);
     // the Settings storage line and the Analysis percentages go through the same helpers

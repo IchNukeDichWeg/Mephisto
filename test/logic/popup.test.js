@@ -5983,7 +5983,7 @@ print(json.dumps(r))`;
                 lines: [{pv: ['e2e4', 'e7e5'], score: 20}, {pv: [BAD, 'e7e5'], score: 10}]},
         });
         vm.runInContext(esc + declSrc(src, 'pawns_text') + '\n' + fn('function pv_moves(pv) {') + fn('function san_preview(fen, pv, plies = 6) {') + declSrc(src, 'line_score_text') + '\n'
-            + fn('function render_alt_lines() {') + 'render_alt_lines();', c);
+            + declsOf(src, ['html_of', 'set_html']) + '\n' + fn('function render_alt_lines() {') + 'render_alt_lines();', c);
         ok('POPUP1-1 (3.1.335): alt-lines panel carries no engine markup', !panel.innerHTML.includes('<img'), panel.innerHTML);
         ok('POPUP1-1 (3.1.335): alt-lines panel still shows the move as text', panel.innerHTML.includes('&lt;img'), panel.innerHTML);
     }
@@ -6298,7 +6298,7 @@ print(json.dumps(r))`;
     // not the first run's result (which then stayed for good with no game to repaint it).
     const psrc = panelSource();
     const a = psrc.indexOf('const SELF_TEST_MS'), b = psrc.indexOf('\n}\n', psrc.indexOf('async function run_self_test(')) + 3;
-    const setIdle = (declSrc(psrc, 'set_idle_reason') + '\n') + (declSrc(psrc, 'show_detection') + '\n');
+    const setIdle = declSrc(psrc, 'set_text') + '\n' + (declSrc(psrc, 'set_idle_reason') + '\n') + (declSrc(psrc, 'show_detection') + '\n');
     const run = async (secondAt, native) => {
         let now = 0, timers = [], tid = 0;
         const cls = new Set();
@@ -6550,7 +6550,7 @@ print(json.dumps(r))`;
     const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
     const fn = (head) => declSrc(src, headName(head)) + '\n';
     const code = ['function apply_language() {', 'function update_best_move(line1) {', 'function update_best_move_suffix() {'].map(fn).join('\n')
-        + declSrc(src, 'readout_text') + '\n';
+        + declsOf(src, ['html_of', 'set_html', 'readout_text']) + '\n';
     const mk = () => {
         // the markup as shipped: #chess_line_1 carries data-i18n-html="panel.not_detected_hint"
         const line = {dataset: {i18nHtml: 'panel.not_detected_hint'}, innerHTML: en['panel.not_detected_hint']};
@@ -6594,7 +6594,7 @@ print(json.dumps(r))`;
     const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
     const fn = (head) => declSrc(src, headName(head)) + '\n';
     const code = ['function apply_language() {', 'function set_turn_switch(turn) {', 'function repaint_turn_switch() {',
-                  'function update_snap_follow_button() {'].map(fn).join('\n');
+                  'function update_snap_follow_button() {'].map(fn).join('\n') + declSrc(src, 'html_of');
     // the post-locale-load block of initPanel, run as-is
     const t0 = src.indexOf('load_language(wantLang).then(() => {'), t1 = src.indexOf('\n        });', t0);
     const thenBody = t0 < 0 || t1 < 0 ? '' : src.slice(src.indexOf('{', t0) + 1, t1);
@@ -6909,8 +6909,8 @@ print(json.dumps(r))`;
         c.self = c;
         vm.runInContext(isrc, c);
         c.MephistoI18n.setFallback(en); c.MephistoI18n.setStrings('de', de);
-        vm.runInContext(fn('function apply_language() {') + '\n' + fn('function update_best_move_suffix() {') + '\nfunction __then() {' + thenBody + '\n}', c);
-        if (painted != null) line.innerHTML = painted;   // the readout painted before the locale reply
+        vm.runInContext(declsOf(src, ['html_of', 'set_html', 'apply_language', 'update_best_move_suffix']) + '\nfunction __then() {' + thenBody + '\n}', c);
+        if (painted != null) vm.runInContext('update_best_move_suffix()', c);   // the readout painted before the locale reply
         vm.runInContext('__then()', c);
         return line.innerHTML;
     };
@@ -6932,7 +6932,7 @@ print(json.dumps(r))`;
     // the settings-page path's repaint for the same keys
     const watch = line("if (key === 'tablebase' || key === 'tablebase_show') {");
     const code = [line('const TB_SHOW_MODES ='), fn('function tb_show() {'), line('function tb_show_tb()'), line('function tb_show_engine('),
-                  fn('function update_evaluation('), line('const readout_text =')].join('\n');
+                  declsOf(src, ['html_of', 'set_html']), fn('function update_evaluation('), line('const readout_text =')].join('\n');
     ok('POPUP1-4 (3.1.337): the select handler, the settings repaint and update_evaluation are found', quick && watch && fn('function update_evaluation('));
     const mk = () => {
         const evalEl = {innerHTML: ''}, saved = {};
@@ -7555,7 +7555,7 @@ print(json.dumps(r))`;
             function update_snap_follow_button() {} function update_best_move_suffix() {} function show_maia2_oppo_source() {}
             function set_panel_lang() {} function paint_memory_label() {} function sync_bot_row() {} function rebuild_bot_row() {}
             function repaint_setup_fen_msg() {} function update_evaluation() {} function paint_relay_status() {} var last_eval_string = null;
-            ${idleSrc}${fnOf('apply_language')}${fnOf('set_detection_status')}${fnOf('show_detection')}${fnOf('variant_label')}`, c);
+            ${idleSrc}${declSrc(src, 'html_of')}\n${fnOf('apply_language')}${fnOf('set_detection_status')}${fnOf('show_detection')}${fnOf('variant_label')}`, c);
         steps(c);
         return el.textContent;
     };
@@ -8164,7 +8164,7 @@ const G1 = (() => {
 {
     const {ok, make, run} = G1;
     const el = {textContent: 'x', style: {display: ''}};
-    const c = make(['=fmt_num', 'render_wdl'], `var orient = 'white'; var board = {orientation: () => orient}; var PANEL_ROOT = {getElementById: () => el};`, {el});
+    const c = make(['=fmt_num', '=html_of', 'set_html', 'set_text', 'render_wdl'], `var orient = 'white'; var board = {orientation: () => orient}; var PANEL_ROOT = {getElementById: () => el};`, {el});
     run(c, `render_wdl({wdl: [600, 300, 100]})`);
     ok('G1: render_wdl from White lists White first, black share derived', el.textContent === 'White 60.0% | Draw 30.0% | Black 10.0%' && el.style.display === '', el.textContent);
     run(c, `orient = 'black'; render_wdl({wdl: [125, 250, 625]})`);
@@ -9633,7 +9633,7 @@ const G1 = (() => {
               paint_idle_detection=()=>{}, paint_relay_status=()=>{}, show_maia2_oppo_source=()=>{}, repaint_setup_fen_msg=()=>{}, sync_bot_row=()=>{}, rebuild_bot_row=()=>{};
             let last_best_move_line = null, last_eval_string = null;`
             + psrc.slice(psrc.indexOf('const esc_html = '), psrc.indexOf('\n\n', psrc.indexOf('const esc_html = '))) + '\n'
-            + ['color_name', 'to_play_best', 'readout_text', 'update_best_move', 'update_best_move_suffix', 'update_evaluation', 'apply_language',
+            + ['html_of', 'set_html', 'set_text', 'color_name', 'to_play_best', 'readout_text', 'update_best_move', 'update_best_move_suffix', 'update_evaluation', 'apply_language',
                'pawns_text', 'one_pass_expected', 'one_pass_pct', 'on_engine_evaluation', 'our_turn_now', 'show_best_move', 'on_engine_best_move', 'show_variant_over', 'show_no_move', 'say_why_not_autoplaying', 'autoplay_best_move', 'choose_move'].map(n => declSrc(psrc, n)).join('\n')
             + '\nfunction set_panel_lang() {} function paint_memory_label() {}', c);   // apply_language sets the panel lang (SHOT-PANEL-15, own check)
         // a one-pass engine (Maia) answers once, in English, before the German table arrives
@@ -9712,7 +9712,7 @@ const G1 = (() => {
             var puzzle_from_page = false, puzzle_rating = null, puzzle_solutions = null;
             let last_best_move_line = null, last_eval_string = null;
             const esc_html = (s) => String(s);\n`
-            + ['color_name', 'to_play_best', 'readout_text', 'update_best_move', 'update_best_move_suffix', 'update_evaluation', 'last_puzzle_answer',
+            + ['html_of', 'set_html', 'set_text', 'color_name', 'to_play_best', 'readout_text', 'update_best_move', 'update_best_move_suffix', 'update_evaluation', 'last_puzzle_answer',
                'show_puzzle_answer', 'show_board_result', 'VARIANT_REASONS', 'on_engine_best_move', 'show_variant_over', 'show_no_move'].map(n => declSrc(psrc, n)).join('\n'), c);
         // paint in English, load German, then the two repaints apply_language makes (SHOT-LIVE-5 pins that it makes them)
         const relang = (paint) => {
@@ -9985,7 +9985,7 @@ const G1 = (() => {
         c.self = c;
         vm.runInContext(isrc, c);
         c.i18n = (k, d, v) => c.MephistoI18n.t(k, d, v);
-        vm.runInContext(['setup_fen_msg_builder', 'setup_fen_msg', 'repaint_setup_fen_msg', 'apply_language'].map(n => declSrc(psrc, n)).join('\n')
+        vm.runInContext(['setup_fen_msg_builder', 'setup_fen_msg', 'repaint_setup_fen_msg', 'html_of', 'apply_language'].map(n => declSrc(psrc, n)).join('\n')
             + '\nfunction set_panel_lang() {} function paint_memory_label() {}'   // SHOT-PANEL-15 has its own check
             // the held position arrives as the in-page carry (POPUP2: one carry per tab, no global stash)
             + '\nvar setup_fen = null, snap_crop = null, setup_view = null, snap_flipped = false, snap_side_set = false, turn = "w", IS_CONTENT_SCRIPT = true;\n'
@@ -10273,7 +10273,7 @@ const G1 = (() => {
             i18n: (k, d) => d, render_wdl() {}, render_alt_lines() {}, opp_alert_maybe_fire() {}, last_pos_eval: null, last_eval: {fen: 'F'}, turn: 'w',
             is_one_pass: () => false});
         vm.runInContext(`function is_remote() { return remote; }
-            ${['CALIBRATION_SAMPLES', 'nps_samples', 'nps_sample_search', 'record_nps_sample', 'on_engine_evaluation'].map(n => declSrc(psrc, n)).join('\n')}
+            ${['html_of', 'set_html', 'set_text', 'CALIBRATION_SAMPLES', 'nps_samples', 'nps_sample_search', 'record_nps_sample', 'on_engine_evaluation'].map(n => declSrc(psrc, n)).join('\n')}
             function maybe_suggest_calibration() { offered++; this.median = [...nps_samples].sort((a, b) => a - b)[4]; nps_samples = null; }
             this.count = () => nps_samples ? nps_samples.length : -1;
             this.reset = () => { nps_samples = []; nps_sample_search = null; };`, c);
@@ -10307,7 +10307,7 @@ const G1 = (() => {
             update_evaluation: (t) => shown.push(t), opp_alert_maybe_fire() {}, last_pos_eval: null, last_eval: {fen: 'F'}, turn: 'b', dict: {},
             is_one_pass: () => false});
         vm.runInContext(`function i18n(k, d, v) { return (dict[k] ?? d).replace(/\\{(\\w+)\\}/g, (m, n) => (v && n in v ? v[n] : m)); }
-            ${['mate_text', 'pawns_text', 'on_engine_evaluation'].map(n => declSrc(psrc, n)).join('\n')}`, c);
+            ${['html_of', 'set_html', 'set_text', 'mate_text', 'pawns_text', 'on_engine_evaluation'].map(n => declSrc(psrc, n)).join('\n')}`, c);
         // the WASM parser stores mate White-relative: Black to move with "score mate 3" is mate -3
         const paint = (mate) => { shown.length = 0; c.on_engine_evaluation({lines: [{depth: 20, mate}]}); return shown[0] && shown[0](); };
         ok('SHOT-LIVE-8: Black mating reads "Black mates in 3"', paint(-3) === 'Black mates in 3', paint(-3));
@@ -10335,7 +10335,7 @@ const G1 = (() => {
             last_pos_eval: null, last_eval: {fen: 'F'}, turn: 'w', line_color: () => '#fff', san_preview: (f, pv) => pv.join(' '), esc_html: String,
             our_side: () => 'white', is_one_pass: () => false});
         vm.runInContext(`function i18n(k, d, v) { return d.replace(/\\{(\\w+)\\}/g, (m, n) => (v && n in v ? v[n] : m)); }
-            ${['mate_text', 'pawns_text', 'line_score_text', 'render_alt_lines', 'on_engine_evaluation', 'arrow_eval_side_of', 'arrow_pov_sign', 'arrow_pov', 'arrow_label', 'ua_label']
+            ${['html_of', 'set_html', 'set_text', 'mate_text', 'pawns_text', 'line_score_text', 'render_alt_lines', 'on_engine_evaluation', 'arrow_eval_side_of', 'arrow_pov_sign', 'arrow_pov', 'arrow_label', 'ua_label']
                 .map(n => declSrc(psrc, n)).join('\n')}`, c);
         const row = (score) => { shown.length = 0; c.on_engine_evaluation({lines: [{depth: 20, score}]}); return shown[0] && shown[0](); };
         const alt = (score) => { c.config.multiple_lines = 2; c.last_eval = {fen: 'F', lines: [{pv: ['e2e4'], score}]}; c.render_alt_lines(); c.config.multiple_lines = 1;
@@ -10412,7 +10412,7 @@ const G1 = (() => {
         vm.runInContext(`function i18n(k, d, v) { return d.replace(/\\{(\\w+)\\}/g, (m, n) => (v && n in v ? v[n] : m)); }
             function is_one_pass() { return one; }
             var eval_bar_fen = null, held_eval_line = null, eval_overlay_last = null; function send_eval_overlay() {}
-            ${['EVAL_MIN_DEPTH', 'mate_text', 'pawns_text', 'one_pass_expected', 'one_pass_pct', 'eval_bar_text', 'update_eval_bar', 'on_engine_evaluation'].map(n => declSrc(psrc, n)).join('\n')}`, c);
+            ${['html_of', 'set_html', 'set_text', 'EVAL_MIN_DEPTH', 'mate_text', 'pawns_text', 'one_pass_expected', 'one_pass_pct', 'eval_bar_text', 'update_eval_bar', 'on_engine_evaluation'].map(n => declSrc(psrc, n)).join('\n')}`, c);
         const paint = (score, depth, onePass) => {
             shown.length = 0; fills.length = 0; c.one = onePass;
             c.on_engine_evaluation({lines: [{depth, score}]});
@@ -10458,7 +10458,7 @@ const G1 = (() => {
 {
     const {ok, make, run} = G1;
     const el = {textContent: '', style: {display: ''}};
-    const c = make(['render_wdl'], `var fmt_num = (x, d) => Number(x).toFixed(d); var orient = 'white'; var board = {orientation: () => orient}; var PANEL_ROOT = {getElementById: () => el};`, {el});
+    const c = make(['=html_of', 'set_html', 'set_text', 'render_wdl'], `var fmt_num = (x, d) => Number(x).toFixed(d); var orient = 'white'; var board = {orientation: () => orient}; var PANEL_ROOT = {getElementById: () => el};`, {el});
     const rows = [[999, 1, 0], [997, 3, 0], [998, 2, 0], [1000, 0, 0]].map(w => { run(c, `render_wdl({wdl: ${JSON.stringify(w)}})`); return el.textContent; });
     ok('SHOT-PANEL-6: wdl 999/1/0 and 997/3/0 read "Black 0.0%", never "-0.0%"',
        rows[0] === 'White 99.9% | Draw 0.1% | Black 0.0%' && rows[1] === 'White 99.7% | Draw 0.3% | Black 0.0%' && rows.every(r => !r.includes('-')), rows);
@@ -10713,7 +10713,7 @@ const G1 = (() => {
     try {
         const pawnsAt = s.indexOf('const pawns_text = ');   // the signed eval format the lines now share (POPUP1)
         vm.runInContext(esc + s.slice(pawnsAt, s.indexOf('\n', pawnsAt) + 1)
-            + ['pv_moves', 'san_preview', 'line_score_text', 'render_alt_lines', 'render_alt_lines_4pc'].map(n => declSrc(s, n)).join('\n'), c);
+            + ['html_of', 'set_html', 'set_text', 'pv_moves', 'san_preview', 'line_score_text', 'render_alt_lines', 'render_alt_lines_4pc'].map(n => declSrc(s, n)).join('\n'), c);
         c.render_alt_lines(); r.std = panel.innerHTML;
         c.render_alt_lines_4pc([{move: 'e2e4', score: 30}, {move: 'd2d4', score: 10}], 1); r.fourpc = panel.innerHTML;
     } catch (e) { r.threw = e.message; }
@@ -11039,7 +11039,7 @@ const G1 = (() => {
             function sync_elo_slider() {} function annotate_hotkey_labels() {} function repaint_turn_switch() {}
             function update_snap_follow_button() {} function paint_idle_detection() {} function paint_relay_status() {} function show_maia2_oppo_source() {}
             function update_best_move_suffix() {} function repaint_setup_fen_msg() {} function update_evaluation() {} var last_eval_string = null;
-            ${['bot_result', 'on_computer_play_page', 'bot_select_title', 'bot_row_signature', 'bot_custom', 'sync_bot_row', 'rebuild_bot_row', 'apply_language'].map(n => declSrc(s, n)).join('\n')}
+            ${['bot_result', 'on_computer_play_page', 'bot_select_title', 'bot_row_signature', 'bot_custom', 'sync_bot_row', 'rebuild_bot_row', 'html_of', 'apply_language'].map(n => declSrc(s, n)).join('\n')}
             function set_panel_lang() {} function paint_memory_label() {}
             sync_bot_row();`, c);
     } catch (e) { err = e.message; }
@@ -11507,7 +11507,7 @@ const G1 = (() => {
     const cls = new Set();
     const el = {innerText: 'idle', title: '', classList: {contains: (k) => cls.has(k), remove: (k) => cls.delete(k), toggle: (k, on) => on ? cls.add(k) : cls.delete(k)}};
     const idle = {textContent: '', hidden: true};
-    const c = make(['=SELF_TEST_MS', '=self_test_saved', 'show_detection', 'set_idle_reason', 'feature_rows', 'run_self_test'],
+    const c = make(['=SELF_TEST_MS', '=self_test_saved', '=html_of', 'set_html', 'set_text', 'show_detection', 'set_idle_reason', 'feature_rows', 'run_self_test'],
         fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8') + `
         MephistoI18n.setFallback(EN); MephistoI18n.setStrings('de', DE);
         var i18n = (k, d, v) => MephistoI18n.t(k, d, v);
@@ -11549,7 +11549,7 @@ const G1 = (() => {
             get innerText() { return text.v; }, set innerText(v) { text.v = String(v); },
             get textContent() { return text.v; }, set textContent(v) { text.v = String(v); }};
         const c = make(['=IDLE_DETECTION_EN', '=relay_failures', '=relay_reaching', 'reach_tab', '=RELAY_STATUS', '=relay_status', 'note_relay_result', 'relay_unscriptable',
-            'relay_tab_url', 'paint_relay_status', 'paint_idle_detection', 'set_detection_status', 'show_detection', 'variant_label', 'apply_language'],
+            'relay_tab_url', 'paint_relay_status', 'paint_idle_detection', 'set_detection_status', 'show_detection', 'variant_label', '=html_of', 'apply_language'],
             fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8') + `
             MephistoI18n.setFallback(EN);
             var i18n = (k, d, v) => MephistoI18n.t(k, d, v);
@@ -11855,7 +11855,7 @@ const G1 = (() => {
             i18n: (k, d) => d, Date: {now: () => now}, Infinity,
             setTimeout: (f, ms) => { timers.push({at: now + ms, f, id: ++tid}); return tid; },
             clearTimeout: (id) => { timers = timers.filter(t => t.id !== id); }});
-        vm.runInContext('let idle_hold_until = 0, idle_reason_text = "";' + declSrc(psrc, 'set_idle_reason') + '\n' + declSrc(psrc, 'show_detection') + '\n' + psrc.slice(a, b)
+        vm.runInContext('let idle_hold_until = 0, idle_reason_text = "";' + declSrc(psrc, 'set_text') + '\n' + declSrc(psrc, 'set_idle_reason') + '\n' + declSrc(psrc, 'show_detection') + '\n' + psrc.slice(a, b)
             + `\nfunction pin(why) { idle_hold_until = Infinity; set_idle_reason(why); PANEL_ROOT.getElementById('game-detection').innerText = why; }
                function hold10(t) { idle_hold_until = Date.now() + 10000; set_idle_reason(t); }`, c);
         const advance = (to) => {
@@ -12033,7 +12033,7 @@ const G1 = (() => {
         PANEL_ROOT: {getElementById: (id) => id === 'alt-lines' ? panel : null},
         i18n: (k, d) => k === 'panel.col_eval' ? 'Bewertung' : d, alt_eval_style: () => '', line_color: () => '#000000'});
     const pawnsAt = psrc.indexOf('const pawns_text = ');   // POPUP1's signed eval format
-    vm.runInContext(psrc.slice(pawnsAt, psrc.indexOf('\n', pawnsAt) + 1) + declSrc(psrc, 'esc_html') + '\n' + declSrc(psrc, 'render_alt_lines_4pc'), c);
+    vm.runInContext(psrc.slice(pawnsAt, psrc.indexOf('\n', pawnsAt) + 1) + declSrc(psrc, 'esc_html') + '\n' + declsOf(psrc, ['html_of', 'set_html']) + '\n' + declSrc(psrc, 'render_alt_lines_4pc'), c);
     const lines = [{move: 'd2d4', pv: ['d2d4', 'e13e12'], score: 40}, {move: 'e2e4', pv: ['e2e4'], score: 20}, {move: 'c2c3', score: -10}];
     vm.runInContext('render_alt_lines_4pc', c)(lines, 1);
     const heads = (panel.innerHTML.match(/<div class="alt-head">/g) || []).length;
@@ -13015,7 +13015,7 @@ const G1 = (() => {
         });
         vm.runInContext(declSrc(s, 'show_selected_name'), c);
         c.show_selected_name(sel);
-        vm.runInContext(declSrc(s, 'apply_language'), c);
+        vm.runInContext(declSrc(s, 'html_of') + '\n' + declSrc(s, 'apply_language'), c);
         c.apply_language();
         ok('...the Engine select title follows the language that loads after boot', sel.title === 'Maia (spielt wie eine Wertung)', sel.title);
     } catch (e) { fails++; console.log('FAIL VIS-I18N-9 threw: ' + (e && e.stack || e)); }
@@ -13341,6 +13341,35 @@ const G1 = (() => {
         ok('BUG-16 (3.1.347): ...and its reveal of the move just made has the engine lines alone, as before', p.now() === 'd2d4,e2e4|', p.now());
     } catch (e) { ok('BUG-16 (3.1.347): harness ran', false, String(e.stack || e)); }
 }
+// ---- one search frame, counted: what changed is written once, what did not is not written ----
+{
+    const {ok, make, run} = G1;
+    const writes = [], els = {};
+    for (const id of ['nps', 'wdl', 'evaluation', 'alt-lines', 'chess_line_1', 'move-reason', 'move-annotations', 'response-annotations', 'net-annotations', 'book-annotations']) {
+        let text = '', html = '';
+        els[id] = {style: {}, hidden: false, querySelector: () => null, get textContent() { return text; }, set textContent(v) { text = v; writes.push(id); }, get innerHTML() { return html; }, set innerHTML(v) { html = v; writes.push(id); }};
+    }
+    const c = make(['=html_of', 'set_html', 'set_text', 'paint_layer', 'on_engine_evaluation', 'update_evaluation', 'render_wdl', 'line_score_text', 'render_alt_lines', 'render_move_reason', '=move_reason_key', '=last_eval_string', '=last_best_move_line',
+        'update_best_move', 'update_best_move_suffix', 'show_best_move', 'our_turn_now', 'pv_moves', 'format_nps', 'group_digits', 'nps_is_trustworthy', '=NPS_MIN_MS', '=NPS_MAX', '=mate_text', '=pawns_text', '=last_draw_trace', 'draw_moves', 'pv_walk_arrows',
+        'forced_chain_arrows', 'tablebase_arrows', 'engine_line_arrows', 'human_mark_arrows', 'refutation_arrows', 'give_slots', 'threat_arrows', 'draw_response', 'send_engine_arrows'], `
+        var turn = 'w', our_side = () => 'white', config = {multiple_lines: 3, computer_evaluation: true, move_reason: true, threat_analysis: true, variant: 'chess', threads: 1}, board = {orientation: () => 'white'}, tablebase_data = null;
+        var popup = {PANEL_ROOT: {getElementById: (id) => els[id] || null}, set_html}, PANEL_ROOT = popup.PANEL_ROOT, arrow_html = (a) => a.move + (a.label || ''), arrow_side = () => 'b', bgTrace = () => {}, line_color = () => '#fff', line_stroke = () => 0.2, arrow_label = (l) => String(l.score);
+        var last_eval = {fen: 'x w', activeLines: 3, bestmove: 'e2e4', threat: 'e7e5'}, last_pos_eval = null, search_threads_set = 1, readout_extras = () => '', readout_text = (x) => typeof x === 'function' ? x() : x, esc_html = (x) => x, notate = (f, m) => m, to_play_best = (t, m) => m;
+        var puzzle_pick = () => null, forced_chain_steps = () => [], tb_show_tb = () => false, tb_show_engine = () => true, human_error_shown = () => null, user_color = (k, d) => d, move_class_html = () => '', san_preview = (f, pv) => pv, fmt_num = (n, d) => n.toFixed(d), move_reason = () => 'check', why_text = (t) => t;
+        var update_eval_bar = () => {}, is_remote = () => false, is_one_pass = () => false, record_nps_sample = () => {}, record_advice_nps = () => {}, opp_alert_maybe_fire = () => {}, draw_safety_net = () => paint_layer('net', []);
+        const i18n = (k, d, v) => String(d).replace(/\\{(\\w+)\\}/g, (_, n) => v?.[n]);
+        function frame(depth, score, nps) {
+            last_eval.lines = [['e2e4', 'e2e4 e7e5'], ['d2d4', 'd2d4 d7d5'], ['g1f3', 'g1f3 d7d5']].map(([move, pv], i) => ({move, pv, score: score - 10 * i, depth, nps, nodes: nps, wdl: [400, 400, 200]}));
+            on_engine_evaluation(last_eval); show_best_move('e2e4'); render_move_reason('e2e4'); draw_moves();
+        }`, {els, writes});
+    const frame = (...a) => { writes.length = 0; run(c, `frame(${a})`); return writes.slice().sort().join(); };
+    const first = frame(20, 30, 900000), deeper = frame(21, 30, 900000), same = frame(21, 30, 900000), scored = frame(22, 35, 950000);
+    ok('WRITES: the first frame of a position writes each row and each layer that has something, once',
+        first === 'alt-lines,chess_line_1,evaluation,move-annotations,move-reason,net-annotations,nps,response-annotations,wdl', first);
+    ok('WRITES: one depth deeper with the same lines and scores writes the score row alone', deeper === 'evaluation', deeper);
+    ok('WRITES: the same frame again writes nothing', same === '', same);
+    ok('WRITES: new scores write the rows and the labels that show them', scored === 'alt-lines,evaluation,move-annotations,nps', scored);
+}
 // ---- a held premove: its walks run once per pair, the book is asked every time ----
 {
     const {ok, make, run} = G1;
@@ -13411,7 +13440,7 @@ const G1 = (() => {
     try {
         const show = (mode, turn, uci = 'f3e5', before = '') => {
             const said = [], drawn = [], sent = [];
-            const c = make(['=last_puzzle_answer', '=engine_hint_arrows', '=last_draw_trace', 'show_puzzle_answer', 'draw_moves', 'send_engine_arrows', 'our_turn_now'], `
+            const c = make(['=last_puzzle_answer', '=engine_hint_arrows', '=last_draw_trace', 'show_puzzle_answer', 'draw_moves', 'send_engine_arrows', 'our_turn_now', 'set_text'], `
                 var config = {simon_says_mode: false, help_mode: false}, turn = ${JSON.stringify(turn)}, last_eval = {fen: 'F ' + turn, lines: []};
                 var puzzle_from_page = false, puzzle_rating = null, puzzle_solutions = null, PANEL_ROOT = {getElementById: () => null};
                 var board = {position: () => ({f3: 'wN', d8: 'bQ'})}, our_side = () => 'white', puzzle_key = (f) => f, puzzle_pick = () => ${JSON.stringify(uci)};
@@ -13460,7 +13489,7 @@ const G1 = (() => {
     const live = (() => { const a = psrc.indexOf('const LIVE_CONFIG_KEYS'); return psrc.slice(a, psrc.indexOf('\n];\n', a) + 4); })();
     // changes: a list of storage events; the paint runs when the timers are fired after all of them
     const run = (events, setup = '') => {
-        const timers = [], log = [], row = {text: 'Score: 0.31', replaceChildren() { this.text = ''; }};
+        const timers = [], log = [], row = {text: 'Score: 0.31', set innerHTML(t) { this.text = t; }};
         const c = vm.createContext({console: {log() {}, warn() {}}, log, row, setTimeout: (f) => timers.push(f), clearTimeout() {}});
         const spies = ['redraw_after_flip', 'render_alt_lines', 'update_best_move_suffix', 'render_move_reason', 'draw_moves', 'update_evaluation', 'abandon_search', 'request_fen', 'on_new_pos', 'search_same_position',
             'search_again_at_new_width', 'request_automove', 'autoplay_best_move', 'push_config', 'ensure_classifier', 'redraw_user_arrows', 'send_to_active_tab', 'render_explorer', 'render_panel_line', 'sync_quick_settings', 'keep_alive', 'keep_alive_wanted', 'request_threat_human', 'second_opinion_rating_changed'];
@@ -13470,7 +13499,7 @@ const G1 = (() => {
             ${spies.map(n => `function ${n}(...a) { log.push([${JSON.stringify(n)}, ...a].join(' ')); }`).join('\n')}
             ${declSrc(psrc, 'ARROW_COLOR_KEYS')}\n${live}
             ${watch_src(psrc)}
-            ${declsOf(psrc, ['DISPLAY_REPAINT_MS', 'display_repaint_timer', 'schedule_display_repaint', 'repaint_display'])}
+            ${declsOf(psrc, ['html_of', 'set_html', 'DISPLAY_REPAINT_MS', 'display_repaint_timer', 'schedule_display_repaint', 'repaint_display'])}
             watch_config_changes();`, c);
         const fire = vm.runInContext('listener', c);
         for (const ev of events) fire(Object.fromEntries(Object.entries(ev).map(([k, v]) => [k, {newValue: JSON.stringify(v)}])), 'local');
@@ -13640,7 +13669,7 @@ const G1 = (() => {
     let now = 1000;
     const c = vm.createContext({Date: {now: () => now}, Math, el, PANEL_ROOT: {getElementById: () => el},
         move_dropped_text: (r) => typeof r === 'string' ? r : (r && r.text) || ''});
-    vm.runInContext(['idle_hold_until', 'MOVE_DROPPED_HOLD_MS', 'set_idle_reason', 'clear_idle_reason']
+    vm.runInContext(['set_text', 'idle_hold_until', 'MOVE_DROPPED_HOLD_MS', 'set_idle_reason', 'clear_idle_reason']
         .map(n => declSrc(pj, n)).join('\n').replace('let idle_hold_until', 'var idle_hold_until')
         + '\nvar idle_reason_text = "";\n' + declSrc(pj, 'show_move_dropped') + '\nfunction drop(response) { show_move_dropped(response.moveDropped); }', c);
     const shown = () => el.hidden ? '' : el.textContent;
@@ -13957,7 +13986,7 @@ const G1 = (() => {
     const {ok, make, run} = G1;
     try {
         const line = {innerHTML: ''};
-        const c = make(['=last_best_move_line', 'update_best_move', 'update_best_move_suffix', 'readout_extras', 'apply_live_config_key'], `
+        const c = make(['=last_best_move_line', '=html_of', 'set_html', 'set_text', 'update_best_move', 'update_best_move_suffix', 'readout_extras', 'apply_live_config_key'], `
             var config = {second_opinion: true, variant: 'chess', human_error: false}, PANEL_ROOT = {getElementById: () => line};
             var last_eval = {fen: 'F', bestmove: 'e2e4', lines: [{move: 'e2e4'}]}, asked = 0, LIST = new Map([['d2d4', 0.4]]), prep = '';
             var readout_text = (x) => (typeof x === 'function' ? x() : x), none = () => '';
@@ -14004,7 +14033,7 @@ const G1 = (() => {
         const answer = (setup, uci = 'e2e4') => {
             const el = {evaluation: {innerHTML: 'old'}, 'move-annotations': {querySelector: () => null}}, log = [];
             let cb = null;
-            const c = make(['=TABLEBASE_MAX_MEN', '=tablebase_wanted', '=tablebase_data', '=last_eval_string', 'piece_count', 'request_tablebase', 'update_evaluation',
+            const c = make(['=TABLEBASE_MAX_MEN', '=tablebase_wanted', '=tablebase_data', '=last_eval_string', 'piece_count', 'request_tablebase', '=html_of', 'set_html', 'set_text', 'update_evaluation',
                 'redraw_after_flip', 'our_turn_now', '=PIECE_WORD', 'piece_of_move', 'show_best_move'], `
                 var config = {tablebase: true, computer_evaluation: true, variant: 'chess', threat_analysis: true, simon_says_mode: false}, turn = 'w', our_side = () => 'white', board = {position: () => ({e1: 'wK'})}, i18n = (k, d) => d, esc_html = (x) => x;
                 var last_eval = {fen: ${JSON.stringify(FEN)}, bestmove: 'e2e4', threat: 'e5e4', lines: [{move: 'e2e4'}]}, ply_facts = [{fen: ${JSON.stringify(FEN)}, tb: null}, {fen: 'x', tb: null}, undefined];
@@ -14134,7 +14163,7 @@ const G1 = (() => {
         function update_eval_bar_4pc() {} function request_draw_hint() {} function request_clear_hint() {} function request_console_log() {}
         function request_automove_4pc() {} function fourpc_arrow_specs() { return []; } function line_color() { return 'red'; } function pawns_text(n) { return String(n); }
         function native_send() { return reply instanceof Error ? Promise.reject(reply) : Promise.resolve(reply); }
-        ${['fourpc_seat_name', 'fourpc_drain', 'render_alt_lines_4pc', 'on_new_pos_4pc'].map(de).join('\n')}`, f);
+        ${['html_of', 'set_html', 'set_text', 'fourpc_seat_name', 'fourpc_drain', 'render_alt_lines_4pc', 'on_new_pos_4pc'].map(de).join('\n')}`, f);
     const push = async (n, reply) => { f.shown.length = 0; f.reply = reply; f.on_new_pos_4pc(`R:teams:R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-${n}-x`); for (let i = 0; i < 4; i++) await new Promise(res => setTimeout(res, 0)); return f.shown[f.shown.length - 1]; };
     f.err = null; vm.runInContext('var mk = (m) => new Error(m);', f);
     const lost = await push(1, f.mk(RAW));

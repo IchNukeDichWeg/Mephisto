@@ -58,7 +58,7 @@ const popup = {
     arrow_badge_ink, draw_moves, engine_to_return_to, format_nps, fresh_timing, game_fullmove, hold_idle_reason,
     line_color, line_cp_ours, live_stats, lookup_cooling, native_error_detail, native_host_missing, native_send,
     notate, other_rules, our_side, push_config, request_clear_hint, request_console_log, request_draw_hint,
-    request_remote_configure, resolve_click_tab, send_to_active_tab, stored_engine, set_detection_status, set_html, set_idle_reason,
+    request_remote_configure, resolve_click_tab, send_to_active_tab, stored_engine, set_detection_status, set_html, set_idle_reason, set_text,
     tablebase_category_for_us, toggle_calculating, update_best_move, update_evaluation
 };
 
@@ -93,6 +93,7 @@ function set_html(el, html) {
     html_of.set(el, html);
     el.innerHTML = html;
 }
+function set_text(el, text) { if (el && el.textContent !== text) el.textContent = text; }
 
 let engine;
 let board;
@@ -229,6 +230,7 @@ function apply_language() {
     paint_memory_label();
     // apply() overwrote #chess_line_1 with the hint: repaint the cached move. Readout and score are cached as
     // builders, so both come back in the language just loaded (the first engine answer often beats the locale).
+    html_of.delete(PANEL_ROOT.getElementById('chess_line_1'));
     update_best_move_suffix();
     update_evaluation(last_eval_string);
     rebuild_bot_row();        // the bot dropdown's labels are written in code
@@ -2400,7 +2402,7 @@ function on_engine_evaluation(info) {
     // the first instants of a search report impossible speeds (843'779 nodes "in 1ms"): keep the last good value
     const npsEl = PANEL_ROOT.getElementById('nps');
     if (npsEl && nps_is_trustworthy(l0)) {
-        npsEl.textContent = format_nps(l0.nps);
+        set_text(npsEl, format_nps(l0.nps));
         // calibration samples: same filter, plus depth >= 12 so the machine is measured at speed
         if (Number.isFinite(l0.depth) && l0.depth >= 12) {
             // not a search capped below the user's Threads (the opponent's turn under Autoplay): at 2 of 5
@@ -2433,14 +2435,14 @@ function render_wdl(line) {
     const el = PANEL_ROOT.getElementById('wdl');
     if (!el) return;
     const wdl = line?.wdl;
-    if (!Array.isArray(wdl) || wdl.length !== 3) { el.textContent = ''; el.style.display = 'none'; return; }
+    if (!Array.isArray(wdl) || wdl.length !== 3) { set_text(el, ''); el.style.display = 'none'; return; }
     el.style.display = '';
     const w = `${i18n('color.white', 'White')} ${fmt_num(wdl[0] / 10, 1)}%`;
     const d = `${i18n('panel.msg.draw', 'Draw')} ${fmt_num(wdl[1] / 10, 1)}%`;
     // derive the third in integer permille so the row always sums to 100: the float form
     // 100 - 99.9 - 0.1 is -5.7e-15, which toFixed prints as "-0.0" (wdl 999 1 0, 997 3 0)
     const b = `${i18n('color.black', 'Black')} ${fmt_num(Math.max(0, 1000 - wdl[0] - wdl[1]) / 10, 1)}%`;
-    el.textContent = (board.orientation() === 'black') ? `${b} | ${d} | ${w}` : `${w} | ${d} | ${b}`;
+    set_text(el, (board.orientation() === 'black') ? `${b} | ${d} | ${w}` : `${w} | ${d} | ${b}`);
 }
 
 // "Material +2 (B+P vs N)", White-relative; one line, #material clips rather than wraps
@@ -2714,7 +2716,7 @@ function render_alt_lines() {
     const head = rows.length
         ? `<div class="alt-head">${human ? i18n('panel.col_prob', 'Probability') : i18n('panel.col_eval', 'Eval')}</div>`
         : '';
-    panel.innerHTML = head + rows.join('');
+    set_html(panel, head + rows.join(''));
 }
 
 // Fairy ignores an unknown UCI_Variant and answers standard chess: say so in the status line. The
@@ -4868,7 +4870,7 @@ function show_puzzle_answer(uci) {
     // through a search, so the last search's numbers read as this position's.
     render_wdl(null);
     const npsEl = PANEL_ROOT.getElementById('nps');
-    if (npsEl) npsEl.textContent = '';
+    set_text(npsEl, '');
 }
 
 // The position a certified instant reply was sent for: its own search's bestmove must not play the
@@ -5489,8 +5491,7 @@ function update_evaluation(eval_src) {
     if (eval_string != null && config.computer_evaluation) {
         const tb = tb_show_tb() ? tablebase_label() : '';
         const engine = tb_show_engine() ? eval_string : '';
-        PANEL_ROOT.getElementById('evaluation').innerHTML =
-            [engine, tb].filter(Boolean).join(' / ') || eval_string;
+        set_html(PANEL_ROOT.getElementById('evaluation'), [engine, tb].filter(Boolean).join(' / ') || eval_string);
     }
 }
 
@@ -5667,7 +5668,7 @@ function render_move_reason(uci) {
         move_reason_memo = move_reason(last_eval.fen, uci);
     }
     const text = move_reason_memo;
-    el.textContent = text ? i18n('panel.why', 'Why: {text}', {text: why_text(text)}) : '';
+    set_text(el, text ? i18n('panel.why', 'Why: {text}', {text: why_text(text)}) : '');
     el.hidden = !text;
 }
 
@@ -5715,9 +5716,8 @@ function readout_extras() {
 // line1: the readout HTML, or a builder of it; a builder is re-run on a language change (apply_language).
 // null keeps the readout and repaints its extras: a label whose answer landed after the last engine line.
 function update_best_move(line1) {
-    if (line1 == null) return update_best_move_suffix();
-    last_best_move_line = line1;
-    PANEL_ROOT.getElementById('chess_line_1').innerHTML = readout_text(line1) + readout_extras();
+    if (line1 != null) last_best_move_line = line1;
+    update_best_move_suffix();
 }
 
 // --- Why nothing is happening: one sentence in the panel, since silence drew three "autoplay is
@@ -5733,7 +5733,7 @@ function set_idle_reason(text) {
     idle_reason_text = text || '';
     const el = PANEL_ROOT.getElementById('idle-reason');
     if (!el) return;
-    el.textContent = idle_reason_text;
+    set_text(el, idle_reason_text);
     el.hidden = !idle_reason_text;
 }
 const clear_idle_reason = () => set_idle_reason('');
@@ -5748,8 +5748,7 @@ let last_best_move_line = null; // the readout (or its builder) without the tabl
 // the tablebase answer arrives after the readout is drawn, so re-render with the verdict appended
 function update_best_move_suffix() {
     if (last_best_move_line == null) return;
-    const el = PANEL_ROOT.getElementById('chess_line_1');
-    if (el) el.innerHTML = readout_text(last_best_move_line) + readout_extras();
+    set_html(PANEL_ROOT.getElementById('chess_line_1'), readout_text(last_best_move_line) + readout_extras());
 }
 
 // navigator.clipboard needs a secure context and focus; the execCommand fallback covers the rest.
@@ -8515,7 +8514,7 @@ function apply_live_config_key(key, value) {
     // update_evaluation writes only while the row is on, so switching it off empties it here
     if (key === 'computer_evaluation') {
         if (value) update_evaluation(last_eval_string);
-        else PANEL_ROOT.getElementById('evaluation')?.replaceChildren();
+        else set_html(PANEL_ROOT.getElementById('evaluation'), '');
     }
     if (key === 'refute' || key === 'second_opinion' || key === 'human_error') {
         draw_moves(); update_best_move(null);
@@ -9209,12 +9208,15 @@ function human_reply_label() {
 
 // the reply is a move in the position AFTER our best move, so its SAN must be built there
 function notate_after_best(uci) {
-    try {
-        const c = new Chess(config.variant, last_eval.fen);
-        c.move({from: last_eval.bestmove.slice(0, 2), to: last_eval.bestmove.slice(2, 4), promotion: last_eval.bestmove[4]});
-        const mv = c.move({from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4]});
-        return mv ? mv.san : uci;
-    } catch (e) { return uci; }
+    const {fen, bestmove} = last_eval;
+    return chess_memoized(`after|${config.variant}|${fen}|${bestmove}|${uci}`, () => {
+        try {
+            const c = new Chess(config.variant, fen);
+            c.move({from: bestmove.slice(0, 2), to: bestmove.slice(2, 4), promotion: bestmove[4]});
+            const mv = c.move({from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4]});
+            return mv ? mv.san : uci;
+        } catch (e) { return uci; }
+    });
 }
 
 // The opponent's reply to our best move: a list of one, or of none

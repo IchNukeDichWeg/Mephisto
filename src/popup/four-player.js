@@ -103,7 +103,7 @@ function render_alt_lines_4pc(lines, flip) {
     const shown = Math.max(1, parseInt(popup.config.multiple_lines) || 1);   // shown, not searched
     if (shown <= 1 || !lines || lines.length < 2) {
         panel.style.display = 'none';
-        panel.innerHTML = '';
+        popup.set_html(panel, '');
         return;
     }
     panel.style.display = '';
@@ -124,7 +124,7 @@ function render_alt_lines_4pc(lines, flip) {
     // the same column header as the two-player list: the compact #alt-lines height (77 px) is the
     // header plus three rows, so without it the top 14 px of a fourth row showed
     const head = rows.length ? `<div class="alt-head">${i18n('panel.col_eval', 'Eval')}</div>` : '';
-    panel.innerHTML = head + rows.join('');
+    popup.set_html(panel, head + rows.join(''));
 }
 
 // Tetrarch's signed mate count, already flipped to your team when `yourTeam` (Teams, your seat known),
@@ -251,7 +251,7 @@ function on_new_pos_4pc(payload) {
     native_send('analyse', {fen4, time: fourpcTime}, (info) => {
         if (!info || fen4 !== fourpc_last) return;
         const npsEl = popup.PANEL_ROOT.getElementById('nps');
-        if (npsEl && Number.isFinite(info.nps) && info.nps > 0) npsEl.textContent = format_nps(info.nps);
+        if (npsEl && Number.isFinite(info.nps) && info.nps > 0) popup.set_text(npsEl, format_nps(info.nps));
         show_eval(info, info.depth);
         if (info.move) show_best(info.move);
     }, fourpcTime + FOURPC_GRACE_MS)
