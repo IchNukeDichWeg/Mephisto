@@ -617,6 +617,12 @@ const {python} = require('../python');
     // another tab counted in the middle of an import: that number is of a half-full store
     await P.importCsv(fileOf([cc]), () => kept.set([...kept.keys()][0], '{"li":3,"cc":99,"total":102}'));
     eq('...and an import counts anew at its end', await P.count('cc'), 1);
+    // the importing tab is closed in the middle, so its end never comes: what another tab counted is not kept
+    const forever = {size: 1, stream() { const s = {pipeThrough: () => s, getReader: () => ({read: () => new Promise(() => {})})}; return s; }};
+    P.importCsv(forever); for (let i = 0; i < 5; i++) await new Promise(r => setTimeout(r));
+    const early = await P.count('cc'); stores.c.set('later', {s: 'e2e4'});
+    eq('...and after an import that was cut off every ask counts', [early, await P.count('cc')], [1, 2]);
+    stores.c.delete('later');
     await P.clear('cc');
     const afterOne = await P.count();
     await P.clear();

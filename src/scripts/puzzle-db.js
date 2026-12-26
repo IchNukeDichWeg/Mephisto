@@ -226,9 +226,9 @@ function makeCsvReader() {
 // Streamed (~1 GB file), written in batches, each AWAITED before the next chunk is parsed: six million
 // queued put()s fill a gigabyte of heap. onProgress({rows, kept, bytes, size}) runs per batch.
 async function importCsv(file, onProgress, opts = {}) {
-    keepTotals(null);
     const db = await open();
     try {
+        keepTotals(false);
         // NOT cleared first: the key is the position, so a re-import overwrites, and a run that fails
         // at minute twenty (of thirty) leaves a usable partial database instead of none.
         // Raw bytes are counted BEFORE decoding: file.size is the only known total for a percentage
@@ -300,7 +300,7 @@ async function importCsv(file, onProgress, opts = {}) {
         return {rows, kept, site: csv ? 'cc' : 'li'};
     } finally {
         db.close();
-        keepTotals(null);   // another tab may have counted in the middle
+        keepTotals(null);
     }
 }
 
@@ -320,8 +320,10 @@ async function lookup(fen, site = 'li') {
 }
 
 // How many positions are stored: {li, cc, total}, or one site's number. IndexedDB keeps no total and walks all six
-// million keys for one, so the answer is kept until an import or a removal starts. In localStorage: only the options
-// page asks. The `mephisto.` in front keeps it out of the settings and their backup (config-store.js).
+// million keys for one, so the answer is kept until an import or a removal starts. While one runs, `false` stands
+// there and no count is kept: it would be of a half-full store. After a tab closed in the middle it stays, and every
+// visit counts, until the next import or removal. In localStorage: only the options page asks. The `mephisto.` in
+// front keeps it out of the settings and their backup (config-store.js).
 const TOTALS = 'mephisto.puzzle_totals';
 function keptTotals() { try { return JSON.parse(localStorage.getItem(TOTALS)); } catch { return null; } }
 function keepTotals(c) { try { localStorage.setItem(TOTALS, JSON.stringify(c)); } catch { /* counted again next time */ } }
@@ -336,17 +338,17 @@ async function count(site) {
         } finally {
             db.close();
         }
-        keepTotals(c);
+        if (keptTotals() !== false) keepTotals(c);
     }
     return site ? c[site] : c;
 }
 
 async function clear(site) {
-    keepTotals(null);
     const db = await open();
     // `site` omitted removes BOTH (the Remove button's meaning).
     const stores = site ? [STORES[site] || STORE] : [STORE, STORE_CC];
     try {
+        keepTotals(false);
         const tx = db.transaction(stores, 'readwrite');
         for (const st of stores) tx.objectStore(st).clear();
         await committed(tx);
