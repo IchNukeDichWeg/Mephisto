@@ -5,6 +5,8 @@ const {fs, vm, ROOT, ok, chessWorld, fakeChrome, eq, declSrc, declsOf, source, p
 const PUZZLE_ROUTES = ['LI_PUZZLE_ROUTE', 'CC_PUZZLE_ROUTE'];
 // the panel's chess helpers, as the page's drawings take them
 const CHESS_PART = {MephistoParts: {chess: vm.runInNewContext(declsOf(panelSource(), ['contrast_hex', 'arrow_badge_ink']) + '; ({arrow_badge_ink})')}};
+// a 400 px board in the corner of a page that is not scrolled, as readBoard gives it
+const BOARD_AT = {bounds: {left: 0, top: 0, width: 400, height: 400}, scroll: {x: 0, y: 0}};
 // the hotkey listener with what it needs
 const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown'];
 
@@ -271,7 +273,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     const stray = csrc.split('\n').filter(l => /pointer-events: none/.test(l) && /z-index: 214748364\d/.test(l));
     ok('board overlays (arrows, eval bar, history, stats, badge, banner, your arrows\' evals) are drawn below the panel, none at a fixed top z-index',
        z < panelZ && stray.length === 0 && (csrc.match(/z-index: \$\{BOARD_OVERLAY_Z\}; pointer-events: none/g) || []).length === 3
-       && (csrc.match(/boardSvg\((HINT|USER_ARROW|MOVECLASS)_OVERLAY_ID, bounds\)/g) || []).length === 3
+       && (csrc.match(/boardSvg\((HINT|USER_ARROW|MOVECLASS)_OVERLAY_ID, geo8?\)/g) || []).length === 3
        && (csrc.match(/overlayBox\((EVALBAR|EVALHIST|LIVESTATS)_OVERLAY_ID,/g) || []).length === 3, {z, panelZ, stray}); }
 { const csrc = contentSource();
     // a promotion choice is clicked only once it is on screen (BlitzTactics mounts its picker at 0x0)
@@ -610,7 +612,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     tick();
     ok('an unchanged board redraws nothing', log.length === 0, log);
     rect = {...rect, left: 60}; tick();
-    ok('a moved board redraws what is on it', log.join() === 'hint:A,bar', log);
+    ok('a moved board redraws what is on it', log.join() === 'bar,hint:A', log);
     tick();
     ok('...once', log.length === 2, log);
     c.window.scrollY = 200; rect = {...rect, top: rect.top - 200}; tick();
@@ -1772,7 +1774,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
         c.self = cls ? {MephistoClassify: {CLASS_NOTABLE: ['blunder', 'miss', 'mistake', 'inaccuracy', 'brilliant', 'great']}} : {};
         // live_stats()'s shape: the coarse counters always filled, the classifier's counts {} while nothing is graded
         const side = (o) => Object.assign({moves: 10, accuracy: 71, best: 7, inaccuracy: 0, mistake: 0, blunder: 0, counts: {}}, o);
-        try { vm.runInContext(src, c); c.drawLiveStats({plies: 20, white: side(white), black: side(black)}, {left: 0, top: 0, width: 400, height: 400}); }
+        try { vm.runInContext(src, c); c.drawLiveStats({plies: 20, white: side(white), black: side(black)}, BOARD_AT); }
         catch (e) { return 'threw ' + e.message; }
         return box.innerHTML.replace(/<[^>]+>/g, '');
     };
@@ -4137,7 +4139,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
     vm.runInContext(declsOf(cs, ['overlayBox', 'setHtml', 'uiText', 'drawLiveStats']), c);
     const side = (counts) => ({moves: 10, accuracy: 80, best: 8, inaccuracy: 0, mistake: 0, blunder: 0, counts});
-    c.drawLiveStats({plies: 20, white: side({tricky: 2, good: 5}), black: side({tricky: 1, blunder: 1})}, {left: 0, top: 0, width: 400, height: 400});
+    c.drawLiveStats({plies: 20, white: side({tricky: 2, good: 5}), black: side({tricky: 1, blunder: 1})}, BOARD_AT);
     const text = box.innerHTML.replace(/<[^>]+>/g, '');
     ok('TRICKY-STRIP: "2 tricky" (no "trickys"), after the errors, in the strip\'s lighter #9585f6 (VIS-OVERLAYS-11: #7a66f4 was 3.71:1)',
        text === 'White 80% · 2 trickyBlack 80% · 1 blunder · 1 tricky' && /color:#9585f6">2 tricky</.test(box.innerHTML), text);
@@ -4446,6 +4448,40 @@ const stretched = (box, content, more = {}) => ({...more, box, get scrollHeight(
     const at2 = {bounds: rect, side: 'white', place: 'Q'};
     c.drawHintArrows([{move: 'e2e4'}], null, at2); c.drawUserArrows([{move: 'e2e4', label: '+2'}], at2);
     eq('a board read before the frame is not read again by a draw', asked, {rects: 0, sides: 0});
+}
+
+// ---- one frame of all layers reads the page before it writes, so the page is laid out once ----
+{
+    let dirty = true, forced = 0;
+    const read = (v) => { if (dirty) { forced++; dirty = false; } return v; }, write = () => { dirty = true; };
+    const mkEl = () => {
+        const el = {children: [], style: new Proxy({}, {set: (o, k, v) => { if (o[k] !== v) { o[k] = v; write(); } if (k === 'cssText') o.zIndex = /z-index: (\d+)/.exec(v)?.[1]; return true; }}),
+            append(...c) { this.children.push(...c); write(); }, appendChild(c) { c.parent = this; this.children = [...this.children.filter(x => x !== c), c]; write(); },
+            remove() { this.parent.children = this.parent.children.filter(x => x !== this); write(); }, setAttribute() {}, getAttribute: () => null,
+            querySelector(sel) { return this.children.find(c => '.' + c.className === sel || '#' + c.id === sel) ?? null; },
+            getBoundingClientRect: () => read({left: 0, top: 0, right: 9, bottom: 9, width: 9, height: 9})};
+        for (const k of ['innerHTML', 'textContent']) { let v = ''; Object.defineProperty(el, k, {get: () => v, set: (x) => { if (x !== v) { v = x; write(); } }}); }
+        Object.defineProperty(el, 'offsetHeight', {get: () => read(24)});
+        return el;
+    };
+    const root = mkEl(), win = {innerWidth: 1500, innerHeight: 950, get scrollX() { return read(0); }, get scrollY() { return read(120); }};
+    const c = vm.createContext({window: win, overlayRoot: root, overlayHost: {}, getOverlayRoot: () => root, overlayEl: (id) => root.querySelector('#' + id), self: CHESS_PART, config: {}, is4PC: () => false,
+        getOrientation: () => 'white', clickableBoardBounds: () => read({left: 380, top: 65, width: 740, height: 740}), requestAnimationFrame: (f) => { c.frame = f; return 1; }, userArrowsWatched: false,
+        document: {visibilityState: 'visible', createElement: mkEl, createElementNS: mkEl, querySelectorAll: () => [], elementFromPoint: () => read(null), documentElement: {clientWidth: 1500}, body: {}},
+        setInterval: () => 1, clearInterval() {}});
+    vm.runInContext(declsOf(contentSource(), ['LAYERS', 'layersQueued', 'layersFrame', 'overlayMsgs', 'showLayer', 'drawQueuedLayers', 'followTimer', 'followLayers', 'followTick', 'followPlace', 'readBoard', 'hideUnderSitePopovers', 'SITE_POPOVER_SEL',
+        'BOARD_OVERLAY_Z', 'HINT_OVERLAY_ID', 'USER_ARROW_OVERLAY_ID', 'MOVECLASS_OVERLAY_ID', 'EVALBAR_OVERLAY_ID', 'EVALHIST_OVERLAY_ID', 'EVALHIST_H', 'LIVESTATS_OVERLAY_ID', 'UCI_RE', 'DROP_RE', 'SQ4', 'HINT_LABEL_Y', 'hintLabelRows', 'lastHintKey', 'lastMoveClassKey',
+        'fourPCGeoLogKey', 'clearHintArrow', 'clearMoveClass', 'clearEvalBar', 'arrowAlpha', 'squareIndex8', 'boardGeometry', 'boardSvg', 'svgText', 'hintArrowItems', 'stackHintMarks', 'hintItemSvg', 'drawHintArrows', 'drawUserArrows',
+        'drawMoveClass', 'overlayBox', 'setHtml', 'uiText', 'underBoardCache', 'underBoardTop', 'drawEvalBar', 'drawLiveStats', 'drawEvalHistory']) + '\nvar userArrowItems = [], userArrowDrawKey = null;' + '\nthis.show = showLayer;', c);
+    const frame = (i) => {
+        c.show('hint', {arrows: [{move: 'e2e4', rank: 1, label: '+0.' + i}]}); c.show('moveClass', {square: 'e4', glyph: '!', color: '#00000' + i});
+        c.show('evalBar', {frac: 0.5 + i / 100, text: '0.' + i, winningWhite: true, history: [0.5, 0.5 + i / 100], stats: {plies: 2, white: {moves: 1, accuracy: 90 + i}, black: {moves: 1, accuracy: 80}}});
+        c.frame(); const n = forced; forced = 0; dirty = true; return n;
+    };
+    frame(1);
+    eq('arrows, badge, bar, graph and strip together lay the page out once', [frame(2), frame(3)], [1, 1]);
+    eq('...and are placed in the document, not in the window', ['hint', 'moveclass', 'evalbar', 'evalhist'].map(n => { const {style} = root.querySelector(`#mephisto-${n}-overlay`); return style.top ?? /top: (\w+)/.exec(style.cssText)[1]; }),
+       ['185px', '185px', '185px', '933px']);
 }
 
 // ---- audit 3.1.343 VIS-OVERLAYS-10: the board layers step aside for a site popover over the board ----
@@ -5259,7 +5295,7 @@ function panelDragRig(opts = {}) {
     const c = vm.createContext({BOARD_OVERLAY_Z: 5, window: {scrollX: 0, scrollY: 0},
         document: {createElementNS: () => ({style: {}, setAttribute() {}})}});
     vm.runInContext(declSrc(csrc, 'boardSvg'), c);
-    const css = vm.runInContext("boardSvg('x', {left: 10, top: 20, width: 600, height: 600})", c).style.cssText;
+    const css = vm.runInContext("boardSvg('x', {bounds: {left: 10, top: 20, width: 600, height: 600}, scroll: {x: 0, y: 0}})", c).style.cssText;
     ok('CONTENT1-RARE-13: the board overlay SVG lets its badge and labels draw past the board',
        /overflow: visible/.test(css) && /pointer-events: none/.test(css), css);
 }
@@ -5421,7 +5457,7 @@ function panelDragRig(opts = {}) {
         c.self = Object.assign(i18n(table), {MephistoClassify: {CLASS_NOTABLE: NOTABLE}});
         const side = (o) => Object.assign({moves: 10, accuracy: 71, best: 7, inaccuracy: 0, mistake: 0, blunder: 0, counts: {}}, o);
         vm.runInContext(declsOf(cs, ['overlayBox', 'setHtml', 'uiText', 'drawLiveStats']), c);
-        c.drawLiveStats({plies: 20, white: side(white), black: side(black)}, {left: 0, top: 0, width: 400, height: 400});
+        c.drawLiveStats({plies: 20, white: side(white), black: side(black)}, BOARD_AT);
         return box.innerHTML.replace(/<[^>]+>/g, '');
     };
     const de = loc('de'), ru = loc('ru'), en = loc('en');
@@ -5443,7 +5479,7 @@ function panelDragRig(opts = {}) {
             window: {scrollX: 0, scrollY: 0}, overlayEl: () => box, getOverlayRoot: () => ({appendChild() {}}),
             document: {createElement: () => box}, self: i18n(table)});
         vm.runInContext(declsOf(cs, ['overlayBox', 'setHtml', 'uiText', 'drawEvalHistory']), c);
-        c.drawEvalHistory(Array.from({length: 60}, () => 0.5), {left: 0, top: 0, width: 400, height: 400}, {mid: 20, end: 40});
+        c.drawEvalHistory(Array.from({length: 60}, () => 0.5), BOARD_AT, {mid: 20, end: 40});
         return (box.innerHTML.match(/<text[^>]*>([^<]*)<\/text>/g) || []).map(t => t.replace(/<[^>]+>/g, ''));
     };
     ok('CONTENT1-RARE-14 (3.1.343): the eval graph names the phases in German',
@@ -5500,7 +5536,7 @@ function panelDragRig(opts = {}) {
     for (const [w, b] of [[notable.slice(0, 3), notable.slice(3, 6)], [notable.slice(6), []]]) {
         box.innerHTML = '';
         sc.drawLiveStats({plies: 20, white: side({counts: pick(w)}), black: side({counts: pick(b)})},
-                         {left: 0, top: 0, width: 400, height: 400});
+                         BOARD_AT);
         colours.push(...[...box.innerHTML.matchAll(/color:(#[0-9a-f]{6})">([^<]+)</gi)].map(m => [m[2], m[1]]));
     }
     const stripBg = (box.style.cssText || '').match(/background: (#[0-9a-f]{6})/i)?.[1] || '#262421';
@@ -5515,7 +5551,7 @@ function panelDragRig(opts = {}) {
         window: {scrollX: 0, scrollY: 0}, overlayEl: () => gbox, getOverlayRoot: () => ({appendChild() {}}),
         document: {createElement: () => gbox}, self: {}});
     vm.runInContext(declsOf(cs, ['overlayBox', 'setHtml', 'uiText', 'drawEvalHistory']), gc);
-    gc.drawEvalHistory(Array.from({length: 60}, () => 0.5), {left: 0, top: 0, width: 400, height: 400}, {mid: 20, end: 40});
+    gc.drawEvalHistory(Array.from({length: 60}, () => 0.5), BOARD_AT, {mid: 20, end: 40});
     const gBg = (gbox.style.cssText || '').match(/background: (#[0-9a-f]{6})/i)?.[1] || '#262421';
     const fills = [...gbox.innerHTML.matchAll(/<text[^>]*fill="(#[0-9a-f]{6})"/gi)].map(m => m[1]);
     ok('VIS-OVERLAYS-11 (3.1.343): the eval graph phase labels are >= 4.5:1',
@@ -5566,7 +5602,7 @@ function panelDragRig(opts = {}) {
     const side = (o) => Object.assign({moves: 10, accuracy: 71, best: 9, inaccuracy: 0, mistake: 0, blunder: 0, counts: {}}, o);
     c.drawLiveStats({plies: 20, notable: MC.CLASS_NOTABLE, colors: MC.CLASS_COLOR,
                      white: side({counts: {best: 9, miss: 1}}), black: side({counts: {best: 8, brilliant: 2}})},
-                    {left: 0, top: 0, width: 400, height: 400});
+                    BOARD_AT);
     const text = box.innerHTML.replace(/<[^>]+>/g, '');
     ok('VIS-OVERLAYS-5 (3.1.343): with no classifier in the tab, a lone miss is named, not "clean"',
        /White 71% · 1 miss/.test(text) && !/White[^B]*clean/.test(text), text);
@@ -5588,7 +5624,7 @@ function panelDragRig(opts = {}) {
         c.self = Object.assign(i18n(table), {MephistoClassify: {CLASS_NOTABLE: ['blunder', 'miss', 'mistake', 'inaccuracy', 'brilliant', 'great']}});
         const side = (o) => Object.assign({moves: 10, accuracy: 71, best: 7, inaccuracy: 0, mistake: 0, blunder: 0, counts: {}}, o);
         vm.runInContext(declsOf(cs, ['overlayBox', 'setHtml', 'uiText', 'drawLiveStats']), c);
-        c.drawLiveStats({plies: 1, white: side(white), black: side(black)}, {left: 0, top: 0, width: 400, height: 400});
+        c.drawLiveStats({plies: 1, white: side(white), black: side(black)}, BOARD_AT);
         return box.innerHTML.replace(/<[^>]+>/g, '');
     };
     const w = {counts: {brilliant: 2, great: 1}}, none = {moves: 0, accuracy: null, best: 0};
@@ -5651,7 +5687,7 @@ function panelDragRig(opts = {}) {
         document: {createElement: () => box}, self: {}});
     vm.runInContext(declsOf(cs, ['overlayBox', 'setHtml', 'uiText', 'drawEvalHistory']), c);
     // 41 plies over 400 px: the endgame began at ply 39, 10 px from the right edge
-    c.drawEvalHistory(Array.from({length: 41}, () => 0.6), {left: 0, top: 0, width: 400, height: 400}, {mid: 10, end: 39});
+    c.drawEvalHistory(Array.from({length: 41}, () => 0.6), BOARD_AT, {mid: 10, end: 39});
     const xs = [...box.innerHTML.matchAll(/<text x="([\d.]+)"/g)].map(m => +m[1]);
     ok('CONTENT1-VIS-16 (3.1.343): a divider near the right edge keeps its label inside the box',
        xs.length === 3 && xs.every(x => x + 9 <= 400), xs);
@@ -5666,7 +5702,7 @@ function panelDragRig(opts = {}) {
     const el = () => ({style: {}, set innerHTML(v) { writes++; }}), boxes = {g: el(), s: el()};
     const c = vm.createContext({EVALHIST_OVERLAY_ID: 'g', LIVESTATS_OVERLAY_ID: 's', EVALHIST_H: 96, window: {scrollX: 0, scrollY: 0}, overlayEl: (id) => boxes[id], self: {}});
     vm.runInContext(declsOf(contentSource(), ['overlayBox', 'setHtml', 'uiText', 'drawEvalHistory', 'drawLiveStats']), c);
-    const side = {moves: 5, accuracy: 90, counts: {}}, at = {left: 0, top: 0, width: 400, height: 400};
+    const side = {moves: 5, accuracy: 90, counts: {}}, at = BOARD_AT;
     const frame = (history, accuracy) => {
         writes = 0;
         c.drawEvalHistory(history, at, {});
@@ -5690,7 +5726,7 @@ function panelDragRig(opts = {}) {
             window: {scrollX: 0, scrollY: 0}, overlayEl: () => box, getOverlayRoot: () => ({appendChild() {}}),
             document: {createElement: () => box}, self: {}});
         vm.runInContext(declsOf(cs, ['overlayBox', 'setHtml', 'uiText', 'drawEvalHistory']), c);
-        c.drawEvalHistory(Array.from({length: 30}, () => 0.5), {left: 0, top: 0, width: 400, height: 400}, phases);
+        c.drawEvalHistory(Array.from({length: 30}, () => 0.5), BOARD_AT, phases);
         return (box.innerHTML.match(/<text[^>]*>([^<]*)<\/text>/g) || []).map(t => t.replace(/<[^>]+>/g, '')).join(',');
     };
     ok('VIS-OVERLAYS-12 (3.1.343): a middlegame start is labelled Middlegame, then its Endgame divider',

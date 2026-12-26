@@ -1622,20 +1622,20 @@ function boardGeometry(fourpc, region, board) {
             return [(xIdx + 0.5) * square, (yIdx + 0.5) * sqH];
         };
     }
-    return {bounds, square, squareCenter};
+    return {bounds, square, squareCenter, scroll: board?.scroll ?? {x: window.scrollX, y: window.scrollY}};
 }
 
 // an SVG layer over the board rectangle, in page coordinates, under the panel. Overflow visible: the
 // move-class badge pokes ~0.06 square past its square (4 px on a 75 px one) and the arrow labels and
 // rank circles past the edge rank, so the UA's `svg:not(:root) {overflow: hidden}` cut them flat on
 // the board's outer files and ranks. The layer takes no clicks, so drawing past the board costs nothing.
-function boardSvg(id, bounds) {
+function boardSvg(id, {bounds, scroll}) {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.id = id;
     svg.setAttribute('width', bounds.width);
     svg.setAttribute('height', bounds.height);
-    svg.style.cssText = `position: absolute; left: ${bounds.left + window.scrollX}px; ` +
-        `top: ${bounds.top + window.scrollY}px; z-index: ${BOARD_OVERLAY_Z}; pointer-events: none; overflow: visible;`;
+    svg.style.cssText = `position: absolute; left: ${bounds.left + scroll.x}px; ` +
+        `top: ${bounds.top + scroll.y}px; z-index: ${BOARD_OVERLAY_Z}; pointer-events: none; overflow: visible;`;
     return svg;
 }
 
@@ -1754,7 +1754,7 @@ function drawHintArrows(arrows, region, board = readBoard()) {
         if (hintKey !== fourPCHintLogKey) { fourPCHintLogKey = hintKey; bgLogAlways('4PC hint', hintFacts); }
     }
     if (!geo8) return;
-    const {bounds, squareCenter} = geo8;
+    const {squareCenter} = geo8;
 
     const markerId = color => `mephisto-hint-head-${color.replace(/[^\w]/g, '')}`;
     let defs = '';
@@ -1767,7 +1767,7 @@ function drawHintArrows(arrows, region, board = readBoard()) {
     const {discs, rows} = stackHintMarks(items);
     const lines = items.map(item => hintItemSvg(item, discs, geo8, markerId)).join('');
 
-    const svg = boardSvg(HINT_OVERLAY_ID, bounds);
+    const svg = boardSvg(HINT_OVERLAY_ID, geo8);
     svg.innerHTML = `<defs>${defs}</defs>${lines}`;
     getOverlayRoot().appendChild(svg);
     lastHintKey = key;
@@ -1833,7 +1833,7 @@ function drawUserArrows(items, board = items.length ? readBoard() : null) {
     overlayEl(USER_ARROW_OVERLAY_ID)?.remove();
     const geo = key && boardGeometry(false, null, board);
     if (!geo) return;
-    const {bounds, square, squareCenter} = geo;
+    const {square, squareCenter} = geo;
     const esc = (t) => String(t).replace(/[<>&"]/g, '');
     let body = '';
     for (const it of userArrowItems) {
@@ -1858,7 +1858,7 @@ function drawUserArrows(items, board = items.length ? readBoard() : null) {
         const below = HINT_LABEL_Y + (hintLabelRows[to] || 0) * HINT_LABEL_STEP;
         body += svgText(x1, y1 + square * below, square * 0.3, '#fff', esc(it.label), square * 0.06);
     }
-    const svg = boardSvg(USER_ARROW_OVERLAY_ID, bounds);
+    const svg = boardSvg(USER_ARROW_OVERLAY_ID, geo);
     svg.innerHTML = `<defs><marker id="mephisto-ua-head" markerWidth="3" markerHeight="3" refX="0.1" refY="1.5"` +
         ` orient="auto"><path d="M0,0 L2.4,1.5 L0,3 Z" fill="#9aa0a6"/></marker></defs>${body}`;
     getOverlayRoot().appendChild(svg);
@@ -1884,12 +1884,12 @@ function drawMoveClass(msg, board = readBoard()) {
     clearMoveClass();
     const geo = boardGeometry(fourpc, null, board);
     if (!geo) return;
-    const {bounds, square, squareCenter} = geo;
+    const {square, squareCenter} = geo;
     const [cx, cy] = squareCenter(sq);
     const r = square * 0.22;
     // top-right of the square, like the review's own board badge, so the piece stays visible
     const x = cx + square * 0.32, y = cy - square * 0.32;
-    const svg = boardSvg(MOVECLASS_OVERLAY_ID, bounds);
+    const svg = boardSvg(MOVECLASS_OVERLAY_ID, geo);
     const glyph = String(msg.glyph).replace(/[<>&]/g, '');
     const color = /^#[0-9a-f]{3,8}$/i.test(String(msg.color || '')) ? msg.color : '#8b8987';
     svg.innerHTML =
@@ -1951,10 +1951,12 @@ const EVALHIST_OVERLAY_ID = 'mephisto-evalhist-overlay';
 // MultiPV 3, 2s): 51 info lines, ~25 redraws a second. So draws are coalesced to one per animation
 // frame, newest payload wins (each is an absolute redraw); a hidden tab falls back to a slow timer.
 // Clears are immediate and drop the draw queued behind them.
+// The bar stands first: it measures its strip and the site's rows under the board, and a read after another
+// layer has written makes the page lay out again.
 const LAYERS = {
+    evalBar: {draw: drawEvalBar, clear: clearEvalBar},
     hint: {draw: (m, board) => drawHintArrows(m.arrows, m.region, board),
            clear: () => { clearHintArrow(); drawUserArrows(userArrowItems); }},   // whose labels stood below the hint's
-    evalBar: {draw: drawEvalBar, clear: clearEvalBar},
     moveClass: {draw: drawMoveClass, clear: clearMoveClass},
     userArrows: {draw: (m, board) => drawUserArrows(m.items, board), clear: () => drawUserArrows([])},
 };
@@ -1970,8 +1972,9 @@ function showLayer(kind, payload) {
 }
 function drawQueuedLayers() {
     layersFrame = null;
-    const board = readBoard();   // once, before the first draw: a read after one makes the page lay out again
-    for (const kind in layersQueued) {
+    const board = readBoard();   // once, before the first draw
+    for (const kind in LAYERS) {
+        if (!layersQueued[kind]) continue;
         overlayDraws++;
         layersShown[kind] = layersQueued[kind];
         delete layersQueued[kind];
@@ -1988,7 +1991,8 @@ function clearLayer(kind) {
     followLayers();
 }
 
-// The page's board: its rectangle in the window, the side at the bottom, and `place`, one string for its place
+// The page's board: its rectangle in the window, how far the page is scrolled (reading that lays the page out too),
+// the side at the bottom, and `place`, one string for its place
 // in the document and the way it is turned, which is what every layer on it depends on. null = no board.
 // clickableBoardBounds, not getBoard: ChessBase has no board element. A 4PC board turns four ways, which its
 // first coordinate label tells (getOrientation answers 'white' there).
@@ -1997,14 +2001,15 @@ function readBoard() {
         const bounds = clickableBoardBounds();
         if (!bounds?.width) return null;
         const side = getOrientation(), label = is4PC() ? document.querySelector('svg[class*="Coordinates"] text') : null;
-        const place = [bounds.left + window.scrollX, bounds.top + window.scrollY, bounds.width, bounds.height].map(Math.round).join()
+        const scroll = {x: window.scrollX, y: window.scrollY};
+        const place = [bounds.left + scroll.x, bounds.top + scroll.y, bounds.width, bounds.height].map(Math.round).join()
             + (label ? [label.textContent, label.getAttribute('x'), label.getAttribute('y')].join() : side);
-        return {bounds, side, place};
+        return {bounds, scroll, side, place};
     } catch (e) { return null; }
 }
 // The scroll position counts for the follow timer: the graph and the strip avoid the site's own rows under the
 // board, and only those in the window can be seen (underBoardTop).
-const followPlace = (board) => board && `${board.place} ${window.scrollX},${window.scrollY}`;
+const followPlace = (board) => board && `${board.place} ${board.scroll.x},${board.scroll.y}`;
 // The layers follow the board: placed in document coordinates on an engine message, they stayed
 // put after a resize, a collapsed sidebar or a flip. A timer, not a ResizeObserver (a board that only
 // moved has not resized); runs only while something is drawn, or while the user's arrows are read.
@@ -2023,7 +2028,7 @@ function followTick() {
     const board = readBoard(), place = followPlace(board);
     if (place && place !== followedPlace) {
         followedPlace = place;
-        for (const kind in layersShown) LAYERS[kind].draw(layersShown[kind], board);
+        for (const kind in LAYERS) if (layersShown[kind]) LAYERS[kind].draw(layersShown[kind], board);
     }
     hideUnderSitePopovers();
 }
@@ -2099,7 +2104,7 @@ function clearEvalBar() {
 // frac = white's share (0..1); text = score magnitude ("1.1" / "M3"); winningWhite places the number.
 function drawEvalBar({frac, text, winningWhite, history, phases, stats, bar: wantBar = true}, board = readBoard()) {
     if (!board || typeof frac !== 'number') { clearEvalBar(); return; }
-    const bounds = board.bounds, flipped = board.side === 'black';
+    const {bounds, scroll} = board, flipped = board.side === 'black';
     const BAR_W = 28, GAP = 8;
 
     // the graph and stats strip come from this same message and are wanted with the bar off too
@@ -2108,8 +2113,8 @@ function drawEvalBar({frac, text, winningWhite, history, phases, stats, bar: wan
     const under = (graphH || stripH) ? underBoardTop(bounds, graphH + stripH) : undefined;
     if (!wantBar) {
         overlayEl(EVALBAR_OVERLAY_ID)?.remove();
-        drawEvalHistory(history, bounds, phases, under);
-        drawLiveStats(stats, bounds, under);
+        drawEvalHistory(history, board, phases, under);
+        drawLiveStats(stats, board, under);
         return;
     }
     const bar = overlayBox(EVALBAR_OVERLAY_ID,
@@ -2132,13 +2137,13 @@ function drawEvalBar({frac, text, winningWhite, history, phases, stats, bar: wan
     // On the right the gap is 2 px, not 8: lichess's side column starts 15 px past the board and its clock
     // digits 30 px (measured at 960-1024 px), so the bar ends just short of them. Over the board it would
     // hide pieces, so x 0 is only the last resort for a board with no room on either side.
-    let barX = bounds.left + window.scrollX - GAP - BAR_W;
+    let barX = bounds.left + scroll.x - GAP - BAR_W;
     if (barX < 0) {
         const right = bounds.left + bounds.width + 2;
-        barX = (right + BAR_W <= document.documentElement.clientWidth) ? right + window.scrollX : 0;
+        barX = (right + BAR_W <= document.documentElement.clientWidth) ? right + scroll.x : 0;
     }
     bar.style.left = `${barX}px`;
-    bar.style.top = `${bounds.top + window.scrollY}px`;
+    bar.style.top = `${bounds.top + scroll.y}px`;
     bar.style.width = `${BAR_W}px`;
     bar.style.height = `${bounds.height}px`;
 
@@ -2154,8 +2159,8 @@ function drawEvalBar({frac, text, winningWhite, history, phases, stats, bar: wan
     num.style.bottom = numAtBottom ? '2px' : 'auto';
     num.style.color = winningWhite ? '#403d39' : '#f0f0f0';
 
-    drawEvalHistory(history, bounds, phases, under);
-    drawLiveStats(stats, bounds, under);
+    drawEvalHistory(history, board, phases, under);
+    drawLiveStats(stats, board, under);
 }
 
 // The graph and strip go under the board, where sites keep their own UI: lichess's one-column layout
@@ -2196,18 +2201,18 @@ function underBoardTop(bounds, height) {
 
 // Live Stats: one strip under the eval graph, board width, so it follows the board. `top` is the
 // viewport y of the band under the board (underBoardTop); without it, 8 px under the board.
-function drawLiveStats(stats, bounds, top) {
+function drawLiveStats(stats, {bounds, scroll}, top) {
     // gated on the stats, not the graph's history: Live Stats has its own toggle
     if (!stats || !stats.plies) { overlayEl(LIVESTATS_OVERLAY_ID)?.remove(); return; }
     const box = overlayBox(LIVESTATS_OVERLAY_ID,
         'background: #262421; border-radius: 3px; box-shadow: 0 1px 3px rgba(0,0,0,0.4); ' +
         'font: 11px system-ui, sans-serif; color: #d8d8d8; padding: 4px 6px; ' +
         'display: flex; justify-content: space-between; gap: 8px;');
-    box.style.left = `${bounds.left + window.scrollX}px`;
+    box.style.left = `${bounds.left + scroll.x}px`;
     // under the graph when the graph is there, else at the top of the band
     const graph = overlayEl(EVALHIST_OVERLAY_ID);
     const band = top ?? (bounds.top + bounds.height + 8);
-    box.style.top = `${band + window.scrollY + (graph ? EVALHIST_H + 4 : 0)}px`;
+    box.style.top = `${band + scroll.y + (graph ? EVALHIST_H + 4 : 0)}px`;
     box.style.width = `${Math.max(1, Math.round(bounds.width))}px`;
     box.style.boxSizing = 'border-box';
     // named, worst first, in the class's own colour ("clean" when nothing happened); names and
@@ -2260,7 +2265,7 @@ const EVALHIST_H = 96;   // tall enough that a swing is a shape, not a wobble
 
 const LIVESTATS_OVERLAY_ID = 'mephisto-live-stats';
 
-function drawEvalHistory(history, bounds, phases, top) {
+function drawEvalHistory(history, {bounds, scroll}, phases, top) {
     if (!Array.isArray(history) || history.length < 2) {
         overlayEl(EVALHIST_OVERLAY_ID)?.remove();
         return;
@@ -2268,9 +2273,9 @@ function drawEvalHistory(history, bounds, phases, top) {
     const box = overlayBox(EVALHIST_OVERLAY_ID,
         'background: #262421; border-radius: 3px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.4);');
     const W = Math.max(1, Math.round(bounds.width));
-    box.style.left = `${bounds.left + window.scrollX}px`;
+    box.style.left = `${bounds.left + scroll.x}px`;
     // at the top of the band under the board (underBoardTop), clear of the site's own UI there
-    box.style.top = `${(top ?? (bounds.top + bounds.height + 8)) + window.scrollY}px`;
+    box.style.top = `${(top ?? (bounds.top + bounds.height + 8)) + scroll.y}px`;
     box.style.width = `${W}px`;
     box.style.height = `${EVALHIST_H}px`;
 
