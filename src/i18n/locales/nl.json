@@ -1481,6 +1481,7 @@
   "rv.cmp_alike": "Deze twee ratings speelden deze partij hetzelfde.",
   "rv.cmp_none": "Voor een van deze ratings zijn er geen gegevens.",
   "rv.li_no_answer": "lichess heeft een minuut lang niet geantwoord. De partij kan toch zijn aangekomen: kijk op lichess voordat je ze opnieuw stuurt.",
+  "rv.keep_not_mine_n": "{n} partijen niet bewaard: je gebruikersnamen vertellen niet welke kant de jouwe was. ",
   "set.rodent_personality": "Persoonlijkheid",
   "set.rodent_personality_default": "Standaard van de engine",
   "set.tip.rodent_personality": "De speelstijl van Rodent IV, verstuurd als de UCI-optie `Personality`. Elke persoonlijkheid laadt een bestand dat met de engine wordt meegeleverd: stukwaarden, gewichten voor aanval en pionnenstructuur, en bij sommige een bewust zwakkere zoektocht. De standaard van de engine laadt er geen. Alleen Rodent IV leest deze instelling; ze geldt vanaf de volgende zoektocht.",

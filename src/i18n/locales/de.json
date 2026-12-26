@@ -1481,6 +1481,7 @@
   "rv.cmp_alike": "Diese beiden Wertungen spielten diese Partie gleich.",
   "rv.cmp_none": "Für eine dieser Wertungen gibt es keine Daten.",
   "rv.li_no_answer": "lichess hat eine Minute lang nicht geantwortet. Die Partie kann trotzdem angekommen sein: Sieh auf lichess nach, bevor du sie noch einmal sendest.",
+  "rv.keep_not_mine_n": "{n} Partien nicht gespeichert: deine Benutzernamen zeigen nicht, welche Seite deine war. ",
   "set.rodent_personality": "Persönlichkeit",
   "set.rodent_personality_default": "Engine-Standard",
   "set.tip.rodent_personality": "Der Spielstil von Rodent IV, gesendet als dessen UCI-Option `Personality`. Jede lädt eine Persönlichkeitsdatei, die die Engine mitbringt: Figurenwerte, Gewichte für Angriff und Bauernstruktur, bei manchen auch eine absichtlich schwächere Suche. Engine-Standard lädt keine. Nur Rodent IV liest diese Einstellung; sie gilt ab der nächsten Suche.",

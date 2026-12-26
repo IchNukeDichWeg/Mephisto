@@ -1481,6 +1481,7 @@
   "rv.cmp_alike": "この2つのレートは、この対局を同じように指しました。",
   "rv.cmp_none": "どちらかのレートのデータがありません。",
   "rv.li_no_answer": "lichess から1分以内に応答がありませんでした。対局は届いている可能性があります。もう一度送る前に lichess で確認してください。",
+  "rv.keep_not_mine_n": "{n}局を保存していません: ユーザー名からはどちらが自分か分かりません。 ",
   "set.rodent_personality": "パーソナリティ",
   "set.rodent_personality_default": "エンジンの既定",
   "set.tip.rodent_personality": "Rodent IV の棋風。UCI オプション `Personality` として送信されます。それぞれがエンジン同梱のパーソナリティファイルを読み込みます: 駒の価値、攻撃とポーン構造の重み、一部は意図的に弱めた探索。エンジンの既定では何も読み込みません。この設定を読むのは Rodent IV だけで、次の探索から適用されます。",

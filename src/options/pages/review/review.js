@@ -947,7 +947,6 @@ function assemble(game, positions, moves, book, opts) {
         m.cpLoss = Math.max(0, Math.min(LOSS_CAP, m.evalBefore - m.evalAfter));
         m.acc = Core.moveAccuracy(m.winBefore, m.winAfter);
         m.best = before.lines[0].pv[0];
-        m.bestLines = before.lines;
         m.depth = before.depth;
 
         const idx = before.lines.findIndex(l => l.pv[0] === m.uci);
@@ -3002,6 +3001,10 @@ async function addCoachProse(built, game, rig, onProgress) {
     } catch (e) { built.prose = {error: cancel ? stoppedNote() : String(e.message || e)}; }
 }
 
+// A report without its positions: every engine line of 40 games is 8 MB and more.
+const batchRow = ({game: {tags, result}, moves, accuracy, book, phases, strengthStopped}) =>
+    ({game: {tags, result}, moves, accuracy, book, phases, strengthStopped});
+
 // The line under a finished run: an engine failure, skipped games, a Stop, or a strength estimate cut short.
 function noteRunEnd(done, skipped, n, engineFailure) {
     const skips = skipped.join('; ');
@@ -3018,14 +3021,26 @@ function noteRunEnd(done, skipped, n, engineFailure) {
 const practice = self.MephistoReviewPractice.createPractice({$, esc, tr, makeBoard, watchBoardSize, drawArrows, attemptBits, lineHtml: (fen, l) => lineHtml(fen, l, 'chess')});
 const myNames = () => String(cfg('rv_me') || '').split(/[\s,;]+/).filter(Boolean);
 
-// After each game our own engines reviewed: standard chess only, and only when the names say which side was the player's.
-async function keepGame(built) {
+// After each game our own engines reviewed: standard chess only, and only when the names say which side was
+// the player's. `run` collects what the line at the end of the run says (showKept).
+async function keepGame(built, run) {
     const Store = self.MephistoReviewStore;
     if (!cfg('rv_keep') || (built.opts.variant || 'chess') !== 'chess') return;
     const {tags} = built.game, side = Store.mySide(tags, myNames());
-    if (!side) return practice.refresh(tr('rv.keep_not_mine', 'Not kept: your usernames do not tell which side of {white} - {black} was yours. ', {white: tags.White || '?', black: tags.Black || '?'}));
+    run.asked = true;
+    if (!side) { run.notMine.push(tags); return; }
     // a full disk must not cost the review
-    try { await Store.keep(built, side); practice.refresh(); } catch (e) { practice.failed(e); }
+    try { await Store.keep(built, side); } catch (e) { run.failed = e; }
+}
+
+// Once per run: it reads every kept game and draws the history.
+function showKept({asked, notMine, failed}) {
+    if (failed) return practice.failed(failed);
+    if (!asked) return;
+    const [t] = notMine;
+    practice.refresh(!t ? '' : notMine.length > 1
+        ? tr('rv.keep_not_mine_n', '{n} games not kept: your usernames do not tell which side was yours. ', {n: notMine.length})
+        : tr('rv.keep_not_mine', 'Not kept: your usernames do not tell which side of {white} - {black} was yours. ', {white: t.White || '?', black: t.Black || '?'}));
 }
 
 function wirePractice() {
@@ -3085,6 +3100,7 @@ async function onRun(all = false) {
     beginRun();
     note('');
     let rig = null;
+    const kept = {asked: false, notMine: [], failed: null};
     try {
         progress(0, tr('rv.p_starting', 'starting the engine'));
         rig = await startRig(undefined, batch ? list[0]?.rules : undefined);
@@ -3122,8 +3138,10 @@ async function onRun(all = false) {
             }
             built.pgnText = gameText(list[g]);
             await addCoachProse(built, list[g], rig, (what) => progress(base + span * 0.97, label + what));
+            // only the last game can be opened: the ones before it keep what the batch table reads
+            if (done.length) done.push(batchRow(done.pop()));
             done.push(built);
-            await keepGame(built);
+            await keepGame(built, kept);
         }
         if (!done.length) throw new Error(skipped.length ? tr('rv.none_reviewed', 'No game could be reviewed: {list}', {list: skipped.join('; ')}) : 'stopped');
         batchReports = batch ? done : null;
@@ -3141,6 +3159,7 @@ async function onRun(all = false) {
         $('rv_progress_wrap')?.classList.add('hidden');
     } finally {
         endRun(rig);
+        showKept(kept);
     }
 }
 

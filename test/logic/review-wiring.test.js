@@ -287,11 +287,13 @@ const CLEAN = {live: [], late: [], after: []};
     both.id.rv_pgn.value = `${GAME}\n\n${GAME.replace('10. Ne6 Ra8', '10. a3')}`; both.id.rv_pgn.dispatchEvent({type: 'input'});
     both.id.rv_run_all.click();
     await both.end();
-    const reports = both.G('batchReports'), human = both.H.log.filter(l => l.startsWith('review-human '));
+    const human = both.H.log.filter(l => l.startsWith('review-human '));
     const secondGame = human.lastIndexOf('review-human ucinewgame');
     const dialAt = (name) => human.slice(0, secondGame).filter(l => l.includes(`name ${name} `)).pop().split(' ').pop();
+    // a dozen positions a counted move, 15 moves in the first game and 14 in the second
+    const asks = (list) => list.filter(l => l.startsWith('review-human position ')).length;
     eq('REVIEW-SWEEP: a batch: both games have their estimate, and the model is back at the run\'s rating and width between them',
-        [reports.map(r => r.strength.moves.length), dialAt('SelfElo'), dialAt('OppoElo'), dialAt('MultiPV'), await both.leftovers()], [[15, 14], '1500', '1500', '5', CLEAN]);
+        [[human.slice(0, secondGame), human.slice(secondGame)].map(l => Math.floor(asks(l) / 12)), dialAt('SelfElo'), dialAt('OppoElo'), dialAt('MultiPV'), await both.leftovers()], [[15, 14], '1500', '1500', '5', CLEAN]);
 })().catch(e => { fails++; console.log('FAIL REVIEW-SWEEP threw: ' + (e && e.stack || e)); });
 
 // ---- IDEA-08: the tag in the move detail and the Findable only switch, on a real run with a strength estimate ----
@@ -422,7 +424,8 @@ const CLEAN = {live: [], late: [], after: []};
     const idb = fakeIndexedDB(), boards = [];
     const MephistoBoard = (host, opts) => { const b = {host, opts, fen: null, position(f) { b.fen = f; }, resize() {}, destroy() {}}; boards.push(b); return b; };
     const asked = [], extra = {indexedDB: idb, MephistoBoard, confirm: (q) => { asked.push(q); return extra.yes; }, yes: true};
-    const settle = () => tickMs(20);
+    // rounds, not one wait: another check may hold the thread past it, and the store answers in several turns
+    const settle = async () => { for (let i = 0; i < 12; i++) await tickMs(2); };
     const kept = () => [...idb.data('mephisto-reviews', 'games').values()];
     const quiet = {rv_strength: false, rv_human: '', rv_workers: 1};
 

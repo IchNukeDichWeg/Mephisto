@@ -2,7 +2,7 @@
 // Run alone with: node test/logic/review.test.js
 const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, declsOf, clickWiring, panelSource, reviewSource, analysisSource} = require('./harness');
 // onRun's slices: keeping the game is review-store.test.js's business
-const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}}, endRetry = typeof endRetry === "function" ? endRetry : () => {}, retry = typeof retry === "undefined" ? null : retry;\n';
+const KEEP = '\nasync function keepGame() {}\nfunction showKept() {}\nvar batchRow = typeof batchRow === "undefined" ? (r) => r : batchRow;\nvar practice = {stop() {}}, endRetry = typeof endRetry === "function" ? endRetry : () => {}, retry = typeof retry === "undefined" ? null : retry;\n';
 // how each kind of run begins and ends, for the contexts that start one; the classifier's engine is there
 const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'endRun', 'askClassifier']) + '\nvar eeHave = true, fillThinkTime = typeof fillThinkTime === "function" ? fillThinkTime : () => {}, incrementFromTimeControl = typeof incrementFromTimeControl === "function" ? incrementFromTimeControl : () => 0, disposeRig = typeof disposeRig === "function" ? disposeRig : () => {}, picked4pcText = (box) => box;' + KEEP;
 

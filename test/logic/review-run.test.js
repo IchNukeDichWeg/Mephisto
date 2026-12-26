@@ -204,3 +204,28 @@ const GRADE = ['LOSS_CAP', 'assemble', 'countClasses'];
     eq('classifier: a move it left out keeps our grade', c.a.moves.map(m => [m.klass, m.commentary]), [['blunder', 'words about move 1'], ['best', undefined]]);
     eq('coach: ...and gets no words about another move', [c.b.moves.map(m => [m.commentary, m.classAlt]), c.b.prose.got], [[['words about move 1', 'blunder'], [undefined, undefined]], 1]);
 }
+
+// ---- Analyse all: what stays of the games before the last, and one line about the kept ones at the end
+(async () => {
+    const batch = async (names, {store = {}, stopAt = 0} = {}) => {
+        const said = [], kept = [];
+        const c = reviewWorld(['myNames', 'keepGame', 'showKept', 'batchRow', 'noteRunEnd', 'onRun', 'stoppedNote'], {
+            cfg: {rv_keep: true, rv_me: 'me', ...store}, vars: `var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, is4pcGame = false, games = [];`,
+            $: () => null, note() {}, progress() {}, beginRun() {}, endRun() {}, endRetry() {}, renderReport() {}, renderBatch() {}, gameText: () => 'pgn', addCoachProse: async () => {}, startRig: async () => ({opts: {}}), disposeRig() {},
+            MephistoReviewStore: {mySide: (t, [me]) => (t.White === me ? 'w' : null), keep: async (r) => { if (store.full) throw new Error('disk full'); kept.push(r.positions.length); }},
+            practice: {refresh: (t) => said.push(t), failed: (e) => said.push(e.message)},
+            runReview: async (g) => { if (c.games.indexOf(g) + 1 === stopAt) { c.cancel = true; throw new Error('stopped'); }
+                return {game: {tags: g.tags, result: '*', comment: 'long'}, moves: [1], accuracy: {}, book: {}, phases: {}, positions: [1, 2], opts: {}, strength: {}}; }});
+        c.games = names.map(n => ({tags: {White: n, Black: 'x'}}));
+        await vm.runInContext('onRun(true)', c);
+        return {said, kept, rows: c.batchReports.map(r => Object.keys(r).filter(k => ['positions', 'strength', 'pgnText'].includes(k))), last: c.batchReports.at(-1) === c.report};
+    };
+    const all = await batch(['me', 'me', 'me']);
+    eq('batch: only the last report keeps its positions, and every game was kept with them', [all.rows, all.last, all.kept], [[[], [], ['positions', 'strength', 'pgnText']], true, [2, 2, 2]]);
+    eq('batch: the kept games are read once, at the end', all.said, ['']);
+    eq('batch: one unknown side is named, several are counted', [(await batch(['me', 'you'])).said, (await batch(['she', 'you', 'me'])).said],
+        [['Not kept: your usernames do not tell which side of you - x was yours. '], ['2 games not kept: your usernames do not tell which side was yours. ']]);
+    eq('batch: a full disk is said, and stays said', (await batch(['me', 'me'], {store: {full: true}})).said, ['disk full']);
+    eq('batch: a Stop in the last game still leaves a whole report, and the kept games are read', await batch(['me', 'me', 'me'], {stopAt: 3}).then(r => [r.rows.length, r.rows[1], r.said]), [2, ['positions', 'strength', 'pgnText'], ['']]);
+    eq('batch: with keeping off nothing is read', (await batch(['me', 'me'], {store: {rv_keep: false}})).said, []);
+})().catch(e => ok('Analyse all and the kept games: ' + e.stack, false));
