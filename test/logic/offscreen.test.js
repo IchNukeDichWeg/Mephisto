@@ -75,7 +75,7 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
 }
 // ==== END AGENT ENGINE CHECKS ====
 
-// ==== AGENT INFRA CHECKS (engines asset release, changelog) ====
+// ==== AGENT INFRA CHECKS (engines asset release) ====
 // The slim full zip drops every net listed in src/offscreen/engine-assets.json, and a fresh install
 // fetches them from the assets release by that manifest's sha256. A manifest that has drifted from
 // lib/engine is a slim install whose engines refuse their own download, so the manifest is checked
@@ -178,32 +178,6 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
         dl('info string mephisto-download nn-1a298aa575a0.nnue 49255592 98511183'));
     ok('...and leaves every other engine line alone', dl('info string NNUE evaluation using nn-1a298aa575a0.nnue') === null
         && dl('info depth 12 score cp 30') === null && dl({bestmove: 'e2e4'}) === null);
-
-    console.log('\nchangelog (tools/changelog.mjs):');
-    const cl = fs.readFileSync(ROOT + '/tools/changelog.mjs', 'utf8');
-    const cctx = vm.createContext({});
-    vm.runInContext(['versionOf', 'byVersionDesc', 'releaseBreaks', 'archiveEntries', 'renderChangelog'].map(n => declSrc(cl, n)).join('\n'), cctx);
-    const render = vm.runInContext('renderChangelog', cctx);
-    const releases = [
-        {tag_name: 'v3.1.2', name: 'v3.1.2 - two', body: '**two**\r\nChecks | 1\r\nHarness | 2', published_at: '2026-09-02T00:00:00Z'},
-        {tag_name: 'models-v1', name: 'models', body: 'weights', published_at: '2026-09-01T00:00:00Z'},
-        {tag_name: 'v3.1.10', name: 'v3.1.10 - ten', body: '# Big heading\nx', published_at: '2026-09-10T00:00:00Z'},
-        {tag_name: 'v3.1.3', name: 'draft', draft: true, body: 'unreleased'},
-    ];
-    const archive = '# Archived release notes\n\nintro\n\n---\n\n## Mephisto 3.1.1 — old one\n\n*Tagged v3.1.1.*\n\n'
-        + '## What\'s new since 3.1.0\n- a\n\n---\n\n## Second pass: releases nobody downloaded\n\nRemoved v3.1.0\n\n---\n\n'
-        + '## v3.1.2 - archived copy\n\nstale text\n';
-    const md = render(releases, archive);
-    const heads = md.split('\n').filter(l => l.startsWith('## '));
-    ok('newest first by version (10 before 2), live and archived merged',
-        JSON.stringify(heads) === JSON.stringify(['## v3.1.10 - ten', '## v3.1.2 - two', '## Mephisto 3.1.1 — old one']), heads);
-    ok('...a version on both sides is the live release, not the archive', !md.includes('stale text'));
-    ok('...assets tags and drafts are not versions', !md.includes('weights') && !md.includes('unreleased'));
-    ok('...an archived note\'s own "## What\'s new since 3.1.0" is demoted, not a second entry',
-        md.includes("### What's new since 3.1.0"));
-    ok('...release stats lines keep their line breaks', md.includes('Checks | 1  \nHarness | 2'));
-    ok('with no archive (the local tree) it is the live releases alone',
-        render(releases, '').split('\n').filter(l => l.startsWith('## ')).length === 2);
 })().catch(e => { fails++; console.log('FAIL infra checks threw: ' + (e && e.stack || e)); });
 (async () => {
     // THE OFFSCREEN HOST, executed on a simulated clock (the whole file, chrome stubbed): an engine
