@@ -1,6 +1,6 @@
 // Logic checks: lib/ and the stores.
 // Run alone with: node test/logic/lib.test.js
-const {fs, vm, ROOT, ok, chessWorld, generalSource, offscreenSource} = require('./harness');
+const {fs, vm, ROOT, ok, eq, chessWorld, generalSource, offscreenSource, source} = require('./harness');
 const {python} = require('../python');
 // ---- audit 3.1.328 ANALYSIS-5: Polyglot castling is translated only for a king ----
 {
@@ -147,6 +147,22 @@ const {python} = require('../python');
     const clr = await settle(c.PuzzleDB.clear('li'));
     ok('PUZZLEDB-3: ...and so does Remove', clr === 'rejected QuotaExceededError', clr);
 })();
+// ---- idb-kv.js: a small store's call is settled by its transaction ----
+(async () => {
+    let end, closed = 0, opened;
+    const stored = new Map(), c = vm.createContext({indexedDB: {open: (name, version) => { const rq = {}; setTimeout(() => {
+        rq.result = {close: () => { closed++; }, createObjectStore: (...a) => { opened = [name, version, ...a]; }, transaction: () => { const tx = {}; setTimeout(() => end(tx)); tx.objectStore = () => ({
+            put: (v, k) => { const r = {result: k}; setTimeout(() => r.onsuccess?.()); stored.set(k, v); return r; }, get: (k) => ({result: stored.get(k)})}); return tx; }};
+        rq.onupgradeneeded(); rq.onsuccess(); }); return rq; }}});
+    vm.runInContext(source('src/scripts/idb-kv.js') + "\nvar db = idbStore('books', 'b', {keyPath: 'id'});", c);
+    const come = (p) => p.then(v => ['ok', v], e => ['failed', e.name]);
+    end = (tx) => tx.oncomplete();
+    const good = [await come(c.db('readwrite', s => s.put(5, 'k'))), await come(c.db('readonly', s => s.get('k'))), await come(c.db('readwrite', () => {}))];
+    // a full disk: the put succeeds, then only abort comes
+    end = (tx) => setTimeout(() => { tx.error = {name: 'QuotaExceededError'}; tx.onabort(); });
+    eq('a store call answers with its request\'s result once the transaction is through, and fails when the commit does', [good, await come(c.db('readwrite', s => s.put(6, 'k'))), opened, closed],
+        [[['ok', 'k'], ['ok', 5], ['ok', undefined]], ['failed', 'QuotaExceededError'], ['books', 1, 'b', {keyPath: 'id'}], 4]);
+})().catch(e => { fails++; console.log('FAIL idb-kv.js threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 STORES-1: a refused Re-allow ('denied') reads as "needs re-allowing", not as an empty folder ----
 (async () => {
     // the REAL tb-store.js over an in-memory IndexedDB that commits on the next tick

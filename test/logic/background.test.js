@@ -1478,7 +1478,7 @@ function relay(extra = {}, src = '') {
         const c = vm.createContext({AbortController, AbortSignal, setTimeout, clearTimeout, Date, String, Array, parseInt, UPDATE_REPO: 'o/r', UPDATE_TTL_MS: 1,
             asked: [], chrome: {runtime: {getManifest: () => ({version: '3.1.330'})}, storage: {local: {get: async () => ({}), set: async () => {}}}}});
         c.fetch = async (u) => { c.asked.push(u.replace(/^.*\/releases/, '')); return u.endsWith('/latest') ? {ok: true, json: async () => latest} : {ok: true, json: async () => list}; };
-        vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8') + '\n' + decls(bg, ['isNewer']) + decls(bg, ['VERSION_TAG', 'updateCheck']), c);
+        vm.runInContext(source('src/scripts/idb-kv.js') + source('src/scripts/updater.js') + '\n' + decls(bg, ['isNewer']) + decls(bg, ['VERSION_TAG', 'updateCheck']), c);
         return vm.runInContext('updateCheck(true)', c).then(r => ({...r, asked: c.asked}));
     };
     const list = [rel('engines-v2'), rel('v3.1.331'), rel('v3.1.332', {prerelease: true}), rel('v3.1.330'), rel('4pc-nets')];
@@ -2645,7 +2645,7 @@ print(json.dumps([g['do_tbprobe']({'fen': f, 'path': '/'}) for f in sys.argv[2:]
     const c = vm.createContext({console: {warn() {}, log() {}}, Date, TextEncoder, TextDecoder, Map, Set,
         chrome: {runtime: {id: 'abcdefghijklmnopabcdefghijklmnop'}, tabs: {get: async (id) => ({id})},
                  storage: {session: {get: async () => ({}), set: async () => {}}}}});
-    vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8') + '\n' + ['cloudEnvelope', 'isNewer', 'traceLineBody', 'lichess_blocked', 'lichess_note_response', 'splitPgnGames', 'capMap', 'askerTabId', 'tabOfAsker', 'archiveGamesLookup']
+    vm.runInContext(source('src/scripts/idb-kv.js') + source('src/scripts/updater.js') + '\n' + ['cloudEnvelope', 'isNewer', 'traceLineBody', 'lichess_blocked', 'lichess_note_response', 'splitPgnGames', 'capMap', 'askerTabId', 'tabOfAsker', 'archiveGamesLookup']
         .map(fn).join('\n') + decls(bg, ['CLOUD_PROVIDERS']) + 'var LICHESS_COOLDOWN_MS = 60000, lichessBlock = {until: 0, status: 0}, lichessBlockRead = null;\n'
         + decls(bg, ['ccrVarint', 'ccrTag', 'ccrVf', 'ccrBf', 'ccrSf', 'ccrMf', 'ccrEncodeGameReview'])
         + decls(bg, ['ccrWalk', 'ccrSub', 'ccrSubs', 'ccrNum', 'ccrStr', 'ccrAlg', 'ccrZig', 'ccrSigned', 'ccrIsMsg', 'ccrText', 'ccrDecodeReview', 'ccrDecodeFrames'])
@@ -3227,7 +3227,7 @@ print(json.dumps([g['do_tbprobe']({'fen': f, 'path': '/'}) for f in sys.argv[2:]
             asked: 0, chrome: {runtime: {getManifest: () => ({version: '3.1.330'})},
                 storage: {local: {get: async () => ({mephisto_update_check: {at, result: {latest: '3.1.330'}}}), set: async () => {}}}}});
         c.fetch = async () => { c.asked++; return {ok: true, json: async () => ({tag_name: 'v3.1.331', html_url: 'u', body: '', assets: []})}; };
-        vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8') + '\n' + decls(bg, ['isNewer']) + decls(bg, ['VERSION_TAG', 'updateCheck']), c);
+        vm.runInContext(source('src/scripts/idb-kv.js') + source('src/scripts/updater.js') + '\n' + decls(bg, ['isNewer']) + decls(bg, ['VERSION_TAG', 'updateCheck']), c);
         return vm.runInContext('updateCheck()', c).then(r => ({cached: r.cached, latest: r.latest, asked: c.asked}));
     };
     const ahead = await run(Date.now() + 365 * 86400e3);
@@ -3246,7 +3246,7 @@ print(json.dumps([g['do_tbprobe']({'fen': f, 'path': '/'}) for f in sys.argv[2:]
         const c = vm.createContext({AbortSignal, Date, String, Array, parseInt, UPDATE_REPO: 'o/r', UPDATE_TTL_MS: 12 * 3600e3, asked: 0,
             chrome: {runtime: {getManifest: () => ({version: '3.1.330'})}, storage: {local: {get: async () => store, set: async (o) => { Object.assign(store, o); }}}}});
         c.fetch = async (u) => { c.asked++; return respond(u); };
-        vm.runInContext(source('src/scripts/updater.js') + '\n' + decls(bg, ['isNewer', 'VERSION_TAG', 'updateCheck']), c);
+        vm.runInContext(source('src/scripts/idb-kv.js') + source('src/scripts/updater.js') + '\n' + decls(bg, ['isNewer', 'VERSION_TAG', 'updateCheck']), c);
         const now = await c.updateCheck(force), next = await c.updateCheck();
         return [now.latest, now.newer, next.latest, next.newer, next.cached, c.asked].join();
     };

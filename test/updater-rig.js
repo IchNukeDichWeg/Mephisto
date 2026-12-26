@@ -94,7 +94,7 @@ function updater({stored, served = stored, running, key, latest, more, archive, 
     let probes = 0;
     const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Blob, Response, DecompressionStream, Set, JSON, Promise,
         setTimeout, clearTimeout, AbortController, crypto, ...globals,
-        indexedDB: {open: () => request({close() {}, transaction: () => ({objectStore: () => ({get: () => request(stored), put: () => request()})})})},
+        indexedDB: {open: () => request({close() {}, transaction: () => { const tx = {objectStore: () => ({get: () => ({result: stored}), put: () => ({})})}; setTimeout(() => tx.oncomplete()); return tx; }})},
         fetch: async (url, options) => {
             if (!url.startsWith('ext:/')) return (globals.fetch || download)(url, options);
             probes++;
@@ -109,7 +109,7 @@ function updater({stored, served = stored, running, key, latest, more, archive, 
             storage: {local: local || {get: async () => ({auto_update: true, ...store}), set: async (o) => { Object.assign(store, o); }}},
         }});
     c.self = c;
-    for (const file of ['src/i18n/i18n.js', 'src/scripts/updater.js']) (scripts[file] ||= new vm.Script(source(file), {filename: file})).runInContext(c);
+    for (const file of ['src/i18n/i18n.js', 'src/scripts/idb-kv.js', 'src/scripts/updater.js']) (scripts[file] ||= new vm.Script(source(file), {filename: file})).runInContext(c);
     return {...vm.runInContext('MephistoUpdater', c), I: c.MephistoI18n, probes: () => probes};
 }
 

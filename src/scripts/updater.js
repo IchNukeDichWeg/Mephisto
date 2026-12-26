@@ -16,7 +16,6 @@ const MephistoUpdater = (function () {
         `https://github.com/${REPO}/releases/download/*`,
         'https://release-assets.githubusercontent.com/*',
     ];
-    const DB = 'mephisto-updater', STORE = 'h', KEY = 'root';
     const MAX_ZIP = 64 * 1024 * 1024; // the update archive is ~7 MB
     // Every visible failure carries an MPH-U.. code (registry in i18n.js); `detail` is for the console.
     const fail = (code, vars, detail) => MephistoI18n.fail(code, vars, detail);
@@ -25,26 +24,7 @@ const MephistoUpdater = (function () {
     const parseJson = (bytes) => JSON.parse(new TextDecoder().decode(bytes));
 
     // The picked folder's handle: IndexedDB clones it; chrome.storage would turn it into `{}`.
-    function idb() {
-        return new Promise((res, rej) => {
-            const r = indexedDB.open(DB, 1);
-            r.onupgradeneeded = () => r.result.createObjectStore(STORE);
-            r.onsuccess = () => res(r.result);
-            r.onerror = () => rej(r.error);
-        });
-    }
-    async function idbDo(mode, fn) {
-        const db = await idb();
-        try {
-            return await new Promise((res, rej) => {
-                const r = fn(db.transaction(STORE, mode).objectStore(STORE));
-                r.onsuccess = () => res(r.result);
-                r.onerror = () => rej(r.error);
-            });
-        } finally {
-            db.close();
-        }
-    }
+    const KEY = 'root', idbDo = idbStore('mephisto-updater', 'h');
     const handleGet = () => idbDo('readonly', s => s.get(KEY));
     const handlePut = (v) => idbDo('readwrite', s => s.put(v, KEY));
 

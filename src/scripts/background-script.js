@@ -11,7 +11,7 @@ function mark(what, at = Date.now()) {
 
 // The puzzle DB and the book live in the EXTENSION's IndexedDB, which only this worker can reach for
 // the panel (the panel's isolated world sees the SITE's). Same files the options page imports with.
-importScripts('/src/scripts/puzzle-db.js');
+importScripts('/src/scripts/puzzle-db.js', '/src/scripts/idb-kv.js');
 mark('puzzle-db');
 importScripts('/lib/polyglot-random.js', '/src/options/util/polyglot.js', '/src/scripts/book-store.js',
               '/lib/chess.js', '/src/scripts/syzygy.js', '/src/scripts/tb-store.js');
