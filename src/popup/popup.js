@@ -5614,15 +5614,17 @@ function move_reason(fen, uci) {
             else if (gain - (REASON_PIECE_CP[mover.type] || 0) >= 100) reasons.push('wins material');
         }
 
-        // fork: what OUR piece on `to` could take, with the turn flipped back
+        // fork: what OUR piece on `to` could take, with the turn flipped back. By square: a capture that promotes
+        // is listed once per piece it can become, and one rook in front of a pawn read "a fork"
         const after = new Chess(config.variant, before.fen());
         after.setTurn(mover.color);
-        let targets = 0;
+        const taken = new Set();
         try {
             for (const m of after.moves({square: to, verbose: true})) {
-                if (m.captured && (REASON_PIECE_CP[m.captured] || 0) >= REASON_FORK_MIN) targets++;
+                if (m.captured && (REASON_PIECE_CP[m.captured] || 0) >= REASON_FORK_MIN) taken.add(m.to);
             }
         } catch (e) { /* flipping the turn made an illegal position */ }
+        const targets = taken.size;
         const givesCheck = before.isCheck();
         // "check, forking" read like a cut-off sentence
         if (targets >= 2) reasons.push('a fork');

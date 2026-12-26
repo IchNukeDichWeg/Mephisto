@@ -11348,9 +11348,11 @@ const G1 = (() => {
         r.ooo = why('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/R3KBNR w KQkq - 0 1', 'e1a1');
         // the control: a real free capture is still named
         r.real = why('4k3/8/8/3n4/8/8/8/3QK3 w - - 0 1', 'd1d5');
+        r.seventh = ['3r3k/8/4P3/8/8/8/8/4K3 w - - 0 1', '3r1r1k/8/4P3/8/8/8/8/4K3 w - - 0 1'].map(f => why(f, 'e6e7')).join('|');
     } catch (e) { err = e.message; }
     ok('POPUP3-RARE-5 (3.1.343): Chess960 castling written king-takes-rook is not "wins a rook", either side; a real free capture still is',
        !err && !/wins/.test(r.oo) && !/wins/.test(r.ooo) && r.real === 'wins a knight', err || r);
+    ok('WHY: a pawn on the seventh that attacks one rook threatens it, and forks only when there are two', r.seventh === 'threatens the rook|a fork', err || r);
 }
 // Audit 3.1.343 POPUP3-VIS-10: the confidence gap changed precision at the 150 cp threshold, "+1.49 over #2"
 // one position and "Clearly best (+1.5)" the next. Runs the REAL move_confidence_label.
