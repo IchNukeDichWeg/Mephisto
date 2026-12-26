@@ -9584,6 +9584,7 @@ function stop_current_engine() {
     try {
         chrome.runtime.sendMessage({toOffscreen: true, clientId: ENGINE_CLIENT, cmd: 'dispose'});
     } catch (e) { /* SW/offscreen already gone */ }
+    engine = null;   // a native engine may be next: every later `stop` woke the worker for an engine that is gone
     maia2_dispose(); // the second-inference client shares the main engine's lifetime
     if (native_bg_port) {
         try { native_bg_port.disconnect(); } catch (e) { /* */ }

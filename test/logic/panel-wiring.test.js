@@ -598,6 +598,8 @@ part('ENGINE start', async () => {
     eq('ENGINE: the toolbar popup holds one port on its engine, opened between the document and the load', B.sent.filter(l => /^(port|init)/.test(l)), ['port mephisto-engine-lease:toolbar', 'init stockfish-19-nnue', 'init stockfish-19-nnue']);
     const C = engine_world(), late = C.initialize_engine(); C.st.wasm_search_held = true; C.stop_current_engine(); C.waits[0](); await late;
     eq('ENGINE: a panel closed while the document is made loads no engine and starts no search', [C.sent, C.st.wasm_engine_loading, C.st.wasm_search_held, C.st.log.filter(l => /^on_new_pos/.test(l))], [['stop', 'dispose'], false, false, []]);
+    const N = engine_world(), wasm = N.initialize_engine(); N.waits[0](); await wasm; N.sent.length = 0; N.stop_current_engine(); N.st.config.engine = 'sf-native'; N.abandon_search();
+    eq('ENGINE: after a switch to a native engine nothing more is sent to the old one', N.sent, ['stop', 'dispose']);
     const R = engine_world(), first = R.initialize_engine(); R.stop_current_engine(); R.sent.length = 0; const second = R.initialize_engine(); R.st.wasm_search_held = true; R.waits[0](); await first; await settle(); const between = [[...R.sent], R.st.wasm_engine_loading];
     R.waits[1](); await second; eq('ENGINE: closed and opened again at once: only the new start loads, and the old one leaves its waiting search alone', [between, R.sent.filter(l => /^init/.test(l)).length, R.st.log.filter(l => /^on_new_pos/.test(l)).length], [[[], true], 1, 1]);
 });
