@@ -759,11 +759,11 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
     msg('8', {cmd: 'dispose'});
     ok('...and an explicit dispose forgets the client\'s lease', run("lastSeen['8'] === undefined && lastSeen['7:ua'] === undefined"));
 })().catch(e => { fails++; console.log('FAIL OFFSCREEN-3 checks threw: ' + (e && e.stack || e)); });
-// ---- audit 3.1.331 VISION-2: a Read Position press re-detects the board instead of reusing the tab's cached box ----
+// ---- audit 3.1.331 VISION-2: a Read Position press looks for the board every time, wherever it was before ----
 (async () => {
     const vsrc = offscreenSource('vision.js');
     // the board sits one square further right on every frame; detectBoard finds it, a box read decodes
-    // whatever is under the box (a legal, king-bearing placement either way, so staleRead never fires)
+    // whatever is under the box (a legal placement either way)
     let boardX = 400, detects = 0;
     const RIGHT = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR', SHIFTED = '1rnbqkbn/1ppppppp/8/8/5P2/8/1PPPP1PP/1RNBQKBN';
     const vctx = vm.createContext({console: {log() {}}, performance: {now: () => 0},
@@ -771,21 +771,14 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
     vm.runInContext(vsrc, vctx);
     Object.assign(vctx, {cornerLabelVerdict: () => null,
         detectBoard: async () => { detects++; return {x: boardX, y: 100, w: 640, h: 640}; },
-        readBoard: async (bm, box) => ({placement: box.x === boardX ? RIGHT : SHIFTED, low: [], unresolved: [], lowCount: 0, upsideDown: false})});
+        readBoard: async (bm, box) => ({placement: box.x === boardX ? RIGHT : SHIFTED, low: [], unresolved: [], upsideDown: false})});
     const recognize = vm.runInContext('recognize', vctx);
-    let n = 0;
-    // a longer dataUri each time: a new frame to the frame cache, which keys on length and sampled bytes
-    const press = (extra) => recognize({dataUri: 'data:,' + 'f'.repeat(++n), clientId: '7', ...extra});
-    const a = await press({fresh: true});
+    const press = () => recognize({dataUri: 'data:,f', clientId: '7'});
+    const a = await press();
     boardX = 480;
-    const b = await press({fresh: true}), b2 = await press({fresh: true});
+    const b = await press(), b2 = await press();
     ok('VISION-2: a press after the board moved reads it where it is now, not through the old box',
        a.placement === RIGHT && b.placement === RIGHT && b.box.x === 480 && b2.box.x === 480 && detects === 3, [a.box, b.box, detects]);
-    ok('...and reports that the box was detected, not cached', b.timing.cachedBox === false, b.timing);
-    boardX = 560;
-    const c = await press({});
-    ok('...a read that does not ask for fresh still takes the cached box (the cache itself is unchanged)',
-       c.timing.cachedBox === true && c.box.x === 480 && detects === 3, [c.box, detects]);
     // the panel's press asks for fresh, in the page and in the toolbar popup; the worker forwards it
     const s = panelSource();
     const fn = (head, end) => { const i = s.indexOf(head), j = s.indexOf(end, i); return i < 0 || j < 0 ? '' : s.slice(i, j); };
@@ -1188,7 +1181,7 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
     // check says 'black'; the pieces read plainly White-at-the-bottom
     Object.assign(vctx, {cornerLabelVerdict: () => { labelCalls++; return 'black'; },
         detectBoard: async () => ({x: 400, y: 100, w: 640, h: 640}),
-        readBoard: async () => ({placement: START, low: [], unresolved: [], lowCount: 0, upsideDown: false})});
+        readBoard: async () => ({placement: START, low: [], unresolved: [], upsideDown: false})});
     const recognize = vm.runInContext('recognize', vctx);
     const drag = await recognize({dataUri: 'data:,aa', clientId: '7', crop: {x: 400, y: 100, w: 640, h: 800}});
     ok('VISION-1 (3.1.335): a drag-select crop is not flipped by a glyph the label check finds in its loose corners',
@@ -1197,7 +1190,7 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
     ok('VISION-1 (3.1.335): ...a detected box still lets the board\'s own labels decide',
        pressed.upsideDown === true && pressed.orientationFrom === 'labels' && labelCalls === 1, [pressed.upsideDown, pressed.orientationFrom, labelCalls]);
     // a crop still takes the pieces' verdict when they are lopsided
-    vctx.readBoard = async () => ({placement: START, low: [], unresolved: [], lowCount: 0, upsideDown: true});
+    vctx.readBoard = async () => ({placement: START, low: [], unresolved: [], upsideDown: true});
     const dragFlipped = await recognize({dataUri: 'data:,cccc', clientId: '7', crop: {x: 400, y: 100, w: 640, h: 640}});
     ok('VISION-1 (3.1.335): ...and a crop still turns round when the pieces say so',
        dragFlipped.upsideDown === true && dragFlipped.orientationFrom === 'pieces', [dragFlipped.upsideDown, dragFlipped.orientationFrom]);
@@ -1413,8 +1406,7 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
     const vsrc = offscreenSource('vision.js');
     const c = vm.createContext({console: {log() {}}, performance: {now: () => 0}});
     vm.runInContext(vsrc, c);
-    const V = vm.runInContext(`({countHoles, orientationScore, looksUpsideDown, rotate180, placementOf, squareProbs, uriHash, boxKey,
-        boxCacheSet, boxCache, BOX_CACHE_MAX, staleRead, pieceCount, placementViolations})`, c);
+    const V = vm.runInContext(`({countHoles, orientationScore, looksUpsideDown, rotate180, placementOf, squareProbs, placementViolations})`, c);
     const mask = (w, h, on) => { const m = new Uint8Array(w * h); for (const [x, y] of on) m[y * w + x] = 1; return m; };
     const rect = (x0, y0, x1, y1, holes = []) => { const out = []; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (!holes.some(([a, b]) => a === x && b === y)) out.push([x, y]); return out; };
     ok('G6: vision: countHoles: a solid blob 0, a ring 1, an "8" 2, nothing at all 0',
@@ -1436,14 +1428,6 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
     const pr = V.squareProbs([0, 0, 1000, ...Array(11).fill(0), 5], 2);
     ok('G6: vision: squareProbs is a stable softmax over the 13 logits from `base` (no NaN on a huge logit)',
        pr.length === 13 && Math.abs(pr.reduce((a, b) => a + b, 0) - 1) < 1e-12 && pr[0] === 1 && pr.every(x => Number.isFinite(x)), pr.slice(0, 3));
-    ok('G6: vision: uriHash carries the length, so two strings with the same samples but a different length differ',
-       V.uriHash('abc').endsWith(':3') && V.uriHash('a'.repeat(65)) !== V.uriHash('a'.repeat(66)) && V.uriHash('xyz') === V.uriHash('xyz'));
-    for (let i = 0; i < V.BOX_CACHE_MAX + 1; i++) V.boxCacheSet(V.boxKey(String(i), 10, 20), {i});
-    ok('G6: vision: the box cache is keyed client|w|h ("anon" with no client) and evicts the oldest past BOX_CACHE_MAX',
-       V.boxKey(undefined, 10, 20) === 'anon|10|20' && V.boxCache.size === V.BOX_CACHE_MAX && !V.boxCache.has('0|10|20') && V.boxCache.has(`${V.BOX_CACHE_MAX}|10|20`));
-    ok('G6: vision: a stale read is fewer than two pieces or an unresolved king rule; a full board with a pawn rule open is not stale',
-       V.staleRead({placement: 'k7/8/8/8/8/8/8/8'}) && V.staleRead({placement: START, unresolved: ['no white king']})
-       && !V.staleRead({placement: START, unresolved: ['white pawn on the back rank']}) && !V.staleRead({placement: START}) && V.pieceCount({placement: START}) === 32);
     const rules = V.placementViolations(sq({0: 'K', 1: 'K', 8: 'P', 63: 'p'})).map(v => `${v.rule}:${v.excess}`);
     ok('G6: vision: placementViolations names each broken rule with how far off legal it is',
        JSON.stringify(rules) === JSON.stringify(['two white kings:1', 'no black king:1', 'black pawn on the back rank:1']), rules);

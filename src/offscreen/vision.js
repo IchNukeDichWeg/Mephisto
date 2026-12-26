@@ -70,13 +70,12 @@ function squareProbs(logits, base) {
 }
 
 const pieceCount = (read) => (read.placement.match(/[pnbrqk]/gi) || []).length;
-const staleRead = (read) => pieceCount(read) < 2 || (read.unresolved || []).some(r => /king/.test(r));
 
 // The model is the cost (detector 84ms, position model 645ms of a ~670ms read, already int8), and the
 // follow loop re-reads unchanged boards. An identical 256x256 crop is an identical position, so its
 // answer is reused; hashing every 16th byte is enough to see a piece move (thousands of pixels change).
 // The key names the kind of read too: a Trap Door read corrects what the model says.
-let lastCropKey = null, lastRead = null, readHits = 0;
+let lastCropKey = null, lastRead = null;
 
 function cropHash(canvas) {
     const d = canvas.getContext('2d', {willReadFrequently: true})
@@ -329,7 +328,7 @@ async function readBoard(bitmap, box, trap, note) {
     const c = draw(bitmap, BOARD_SIZE, BOARD_SIZE, box.x, box.y, box.w, box.h);
     if (trap?.gone) paintRing(c, trap.colours);
     const key = `${cropHash(c)}:${trap ? 'trap' : ''}`;
-    if (lastRead && key === lastCropKey) { readHits++; return {...lastRead, cached: true}; }
+    if (lastRead && key === lastCropKey) return lastRead;
     const net = await model('position.onnx', note);
     const out = await net.run({[net.inputNames[0]]: toTensor(c)});
     const logits = out[net.outputNames[0]].data; // [1,64,13], rank 8 first, file a first
@@ -358,8 +357,7 @@ async function readBoard(bitmap, box, trap, note) {
     }
     if (trap) colourMen(squares, menSides(c.getContext('2d', {willReadFrequently: true}).getImageData(0, 0, BOARD_SIZE, BOARD_SIZE), squares.map(sq => sq.piece)), logits);
     const {fixed, unresolved} = repairPlacement(squares, !trap?.gone);
-    const allLow = squares.filter(sq => sq.prob < LOW_CONFIDENCE_MAX);
-    const low = allLow.slice().sort((a, b) => a.prob - b.prob).slice(0, LOW_CONFIDENCE_REPORT);
+    const low = squares.filter(sq => sq.prob < LOW_CONFIDENCE_MAX).sort((a, b) => a.prob - b.prob).slice(0, LOW_CONFIDENCE_REPORT);
     // A repaired square joins the unsure list, tagged, so the same one-click UI is an undo. One already
     // there is swapped for a tagged copy, or the panel would offer the illegal reading as the likelier one.
     for (const fx of fixed) {
@@ -370,7 +368,7 @@ async function readBoard(bitmap, box, trap, note) {
     const placement = placementOf(squares);
     lastCropKey = key;
     // upsideDown is reported, not applied: the panel owns the flip (it also rotates its arrows)
-    lastRead = {placement, pieces: squares.map(sq => sq.piece), low, fixed, unresolved, lowCount: allLow.length, upsideDown: looksUpsideDown(placement)};
+    lastRead = {placement, pieces: squares.map(sq => sq.piece), low, fixed, unresolved, upsideDown: looksUpsideDown(placement)};
     return lastRead;
 }
 
@@ -415,101 +413,39 @@ function measureTrapDoor(bitmap, box, known) {
     return {box: {x, y, w: 8 * s, h: 8 * s}, gone: fit.dropped, colours: fit.colours, lit, left};
 }
 
-// The last detected box is reused while the image keeps its shape (no current caller reaches this: a
-// follow tick passes a crop, a Read Position press passes `fresh`). Keyed by client AND geometry: this
-// one document serves every panel, and two tabs in same-sized windows would read through each other's box.
-const boxCache = new Map();   // "clientId|w|h" -> box
-const BOX_CACHE_MAX = 32;     // tab ids are unbounded; a miss costs one detector run
-let boxMisses = 0;
-
-const boxKey = (clientId, w, h) => `${clientId || 'anon'}|${w}|${h}`;
-
-function boxCacheSet(key, box) {
-    boxCache.set(key, box);
-    if (boxCache.size > BOX_CACHE_MAX) boxCache.delete(boxCache.keys().next().value);
-}
-
-// A crop-less read of a byte-identical frame is answered without decoding (decoding was ~23ms of a
-// ~26ms cached read). Every 64th character is sampled: hashing a 300KB string whole costs real time.
-let lastUriHash = null, lastResult = null, uriHits = 0;
-
-function uriHash(s) {
-    let h = 2166136261;
-    for (let i = 0; i < s.length; i += 64) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
-    return ((h >>> 0) + ':' + s.length);
-}
-
-// dataUri: the captured tab; crop (optional): a rect in image pixels. fresh: a Read Position press,
-// which never takes the cached box (a board moved one file over passes every legality check).
+// dataUri: the captured tab; crop (optional): the board's place in image pixels, else it is looked for.
 // variant 'trapdoor': the answer also has trapdoor: {dropped, movesLeft, mover}, null when the board could not be measured.
-export async function recognize({dataUri, crop, clientId, fresh, variant}, note) {
-    const t0 = performance.now();
-    const frame = !crop && `${uriHash(dataUri)}:${variant || ''}`;   // read as another variant, it is another answer
-    if (frame && lastResult && frame === lastUriHash) {
-        uriHits++;
-        return {...lastResult, timing: {decodeMs: 0, detectMs: 0, readMs: 0, cachedBox: true,
-                                        cachedRead: true, cachedFrame: true, uriHits,
-                                        totalMs: Math.round(performance.now() - t0)}};
-    }
+export async function recognize({dataUri, crop, variant}, note) {
+    const start = performance.now();
     const bitmap = await createImageBitmap(await (await fetch(dataUri)).blob());
-    try { return await readPicture(bitmap, {crop, clientId, fresh, variant, frame, t0, note}); }
+    try { return await readPicture(bitmap, {crop, variant, start, note}); }
     finally { bitmap.close?.(); }   // up to 24 MB, and Follow Screen decodes two a second
 }
 
-async function readPicture(bitmap, {crop, clientId, fresh, variant, frame, t0, note}) {
-    const tDecode = performance.now();
-    const key = boxKey(clientId, bitmap.width, bitmap.height);
-    const cached = !crop && !fresh && boxCache.has(key);
-    let box = cached ? boxCache.get(key) : crop, tDetect = tDecode;
-    if (!box) {
-        box = await detectBoard(bitmap, note);
-        tDetect = performance.now();
-        if (box) boxCacheSet(key, box);
-    }
+async function readPicture(bitmap, {crop, variant, start, note}) {
+    const decoded = performance.now();
+    let box = crop || await detectBoard(bitmap, note);
+    const detected = performance.now();
     if (!box) return {error: 'no board found'};
-    const tBefore = performance.now();
     const trap = variant === 'trapdoor' ? measureTrapDoor(bitmap, box, !!crop) : null;
     if (trap) box = trap.box;
-    let read = await readBoard(bitmap, box, trap, note);
-    let tRead = performance.now();
-    // A stale cached box reads as no kings or almost no pieces: re-detect once, keep the better read.
-    // Not the confidences: the int8 model is under 0.9 on every square of an exact read (lowCount=64).
-    if (cached && !trap && staleRead(read)) {
-        boxMisses++;
-        const redetected = await detectBoard(bitmap);
-        if (redetected) {
-            boxCacheSet(key, redetected);
-            const second = await readBoard(bitmap, redetected);
-            if (!staleRead(second) || pieceCount(second) >= pieceCount(read)) { read = second; box = redetected; }
-        }
-        tRead = performance.now();
-    }
+    const read = await readBoard(bitmap, box, trap, note);
     // The board's own labels outrank the pieces, but only on a DETECTED box: a loose drag's corners can
     // hold a rating's '8' from the player bar (half a square of slack on a 640 px board flipped it).
     // A Trap Door board is measured inside any box, so its rank numbers always count. Then the pawns, and
     // "cannot say" (null) is an answer the panel wants to know.
     const labelled = trap ? rankLabelVerdict(bitmap, box, trap.gone) : crop ? null : cornerLabelVerdict(bitmap, box);
     const upsideDown = labelled ? (labelled === 'black') : trap ? sidesTurned(read.placement.split('/')) : read.upsideDown;
-    const answer = {
-        placement: read.placement, low: read.low, lowCount: read.lowCount,
-        unresolved: read.unresolved, upsideDown,
+    return {
+        placement: read.placement, low: read.low, unresolved: read.unresolved, upsideDown,
         // which side is at the bottom, null when nothing says so (`upsideDown` false is also "no idea")
         bottom: labelled || (trap ? (upsideDown === null ? null : upsideDown ? 'black' : 'white') : bottomByMen(read)),
         orientationFrom: labelled ? 'labels' : (upsideDown ? 'pieces' : 'none'), box,
         ...(variant === 'trapdoor' ? {trapdoor: trap && {dropped: trap.gone, movesLeft: trap.left, mover: lastMover(trap.lit, read.pieces)}} : {}),
-        imageW: bitmap.width, imageH: bitmap.height,
         timing: {
-            decodeMs: Math.round(tDecode - t0),
-            detectMs: cached ? 0 : Math.round(tDetect - tDecode),
-            readMs: Math.round(tRead - tBefore),
-            cachedBox: cached,
-            cachedRead: !!read.cached,
-            readHits,
-            uriHits,
-            boxMisses,
+            decodeMs: Math.round(decoded - start),
+            detectMs: Math.round(detected - decoded),
+            readMs: Math.round(performance.now() - detected),
         },
     };
-    // remembered for the next frame: only a full read is worth repeating from cache
-    if (!crop) { lastUriHash = frame; lastResult = {...answer}; delete lastResult.timing; }
-    return answer;
 }
