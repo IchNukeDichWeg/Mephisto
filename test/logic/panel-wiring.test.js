@@ -159,7 +159,7 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
     const pick = (cfg, id, v, more) => { const p = panel(cfg, more).set(id, v); return p; };
     const P = pick({}, 'qs_engine', 'cloud-stockfish-online'), r = P.reloaded;
     eq('WIRE-ENGINE: a new engine is stored before the reload, with its search mode', [JSON.parse(r.engine), P.st.config.search_mode, P.el('qs_search_mode').value, P.el('qs_engine').title], ['cloud-stockfish-online', 'depth', 'depth', 'SF 17.1 (online)']);
-    const order = P.did(/^(fourpc|stop_current|reload)/); eq('WIRE-ENGINE: 4PC remembers the old engine and the old process is freed first', order, ['fourpc_follow_load', 'fourpc_remember_engine cloud-stockfish-online', 'stop_current_engine', 'reload']);
+    const order = P.did(/^(fourpc|stop_current|reload)/); eq('WIRE-ENGINE: 4PC remembers the old engine and the old process is freed first', order, ['fourpc_remember_engine cloud-stockfish-online', 'stop_current_engine', 'reload']);
     ok('WIRE-ENGINE: ...before the new one is stored', P.stopped && !('engine' in P.stopped), P.stopped);
     const kept = (v, e) => pick({variant: v}, 'qs_engine', e).stored('variant');
     eq('WIRE-ENGINE: a variant the new engine cannot play goes back to chess, one it can stays', [kept('atomic', 'sf19-native'), kept('fischerandom', 'sf19-native'), kept('atomic', 'fairy-native'), ...['maia', 'maia2', 'maia3', 'elite-leela'].map(e => kept('fischerandom', e))],

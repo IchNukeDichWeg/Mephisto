@@ -3,7 +3,7 @@
 // calls this with its `popup` object (the panel state it reads, live) and takes what it returns.
 self.MephistoParts.fourPlayer = function (popup) {
 
-const {FOURPC_ENGINES, IS_CONTENT_SCRIPT, FOURPC_FALLBACK_ENGINE, send_to_active_tab, fresh_timing, line_color,
+const {FOURPC_ENGINES, IS_CONTENT_SCRIPT, DEFAULT_ENGINE, stored_engine, send_to_active_tab, fresh_timing, line_color,
     pawns_text, i18n, request_clear_hint, clear_idle_reason, set_detection_status, update_best_move,
     request_remote_configure, update_evaluation, toggle_calculating, native_send, format_nps, request_draw_hint,
     request_console_log, native_host_missing, err_line, native_error_detail, esc_html} = popup;
@@ -24,66 +24,57 @@ function is_fourpc_engine() {
 }
 
 // `4PC:<ourSeat>:<fen4>`: the seat is tagged because a FEN4 names the side to move, not us.
-// The four-player engine follows the page like Puzzle Mode. `fourpc_prev_engine` is what to go back to
-// and "we switched". An engine change reloads the panel, so every path returns unless something must
-// change.
-let fourpc_prev_engine = null;
-// Set when you pick another engine on a 4PC page, or the next poll switched back; leaving lifts it.
-let fourpc_follow_off = false;
-let fourpc_switch_pending = false;   // a deferred switch is queued; a second poll must not queue another
-// The toolbar popup is a fresh page on every open and engine change, so there both live in storage.
-// The in-page panel keeps them per tab in module state (shared, a hidden tab would lift the latch).
-const FOURPC_FOLLOW_STORED = !IS_CONTENT_SCRIPT;
-function fourpc_follow_load() {
-    if (!FOURPC_FOLLOW_STORED) return;
-    let s = null;
-    try { s = JSON.parse(MephistoConfig.get('fourpc_follow')); } catch (e) { /* never stored */ }
-    fourpc_prev_engine = s?.prev || null;
-    fourpc_follow_off = !!s?.off;
+// The four-player engine follows the page like Puzzle Mode. The engine setting is one for every tab, so the
+// engine to go back to is stored beside it, for whichever panel leaves first; '' once it was given back.
+function fourpc_prev_engine() {
+    try { return JSON.parse(MephistoConfig.get('fourpc_prev_engine')) || ''; } catch (e) { return ''; }   // never set
 }
-function fourpc_follow_save() {
-    if (!FOURPC_FOLLOW_STORED) return;
-    const v = JSON.stringify({prev: fourpc_prev_engine, off: fourpc_follow_off});
-    if (MephistoConfig.get('fourpc_follow') !== v) MephistoConfig.set('fourpc_follow', v);   // not a write per poll
+function set_fourpc_prev_engine(engine) {
+    MephistoConfig.set('fourpc_prev_engine', JSON.stringify(engine));
+}
+// What this tab did: 'switched' to Tetrarch, 'off' once you picked another engine on a 4PC page (leaving lifts
+// it), else ''. In storage for the toolbar popup, a new page on every open and engine change.
+let fourpc_follow_state = '';
+function fourpc_follow(next) {
+    if (!IS_CONTENT_SCRIPT) fourpc_follow_state = MephistoConfig.get('fourpc_follow') || '';
+    if (next === undefined || next === fourpc_follow_state) return fourpc_follow_state;   // no write per poll
+    fourpc_follow_state = next;
+    if (!IS_CONTENT_SCRIPT) MephistoConfig.set('fourpc_follow', next);
+    return next;
+}
+let fourpc_switch_pending = false;   // a deferred switch is queued; a second poll must not queue another
+// Through the Engine menu: saves, pushes, reloads. Deferred out of the caller's stack: in-page, this can run
+// inside initPanel, and the reload there left it wiring buttons into an emptied root (a TypeError).
+function fourpc_switch(sel, engine) {
+    sel.value = engine;
+    fourpc_switch_pending = true;
+    setTimeout(() => { fourpc_switch_pending = false; sel.dispatchEvent(new Event('change')); }, 0);
 }
 
 function sync_fourpc_engine_to_page(onFourPCPage) {
     if (onFourPCPage == null || fourpc_switch_pending) return;   // unclassified site / switch already queued
     const sel = popup.PANEL_ROOT.getElementById('qs_engine');
     if (!sel) return;
-    fourpc_follow_load();
-    const isFourPC = is_fourpc_engine();
+    const prev = fourpc_prev_engine();
     if (onFourPCPage) {
-        if (isFourPC) return;                         // already on a four-player engine
-        if (fourpc_follow_off) return;                // you chose another engine here: leave it
-        if (fourpc_prev_engine) {
-            // you picked something else on a 4PC page: stop managing the engine
-            fourpc_prev_engine = null;
-            fourpc_follow_off = true;
-            fourpc_follow_save();
+        if (is_fourpc_engine() || fourpc_follow() === 'off') return;
+        // this tab switched, nobody gave the engine back, and it is another one: you picked it here
+        if (fourpc_follow() === 'switched' && prev) {
+            fourpc_follow('off');
             return;
         }
-        fourpc_prev_engine = popup.engine_to_return_to();            // remember what to restore
-        fourpc_follow_save();
-        sel.value = FOURPC_ENGINES[0];
-        fourpc_switch_pending = true;
-        setTimeout(() => { fourpc_switch_pending = false; sel.dispatchEvent(new Event('change')); }, 0);   // saves, pushes, reloads; deferred, see below
-        console.log(`Engine -> ${FOURPC_ENGINES[0]} - following the page (was ${fourpc_prev_engine})`);
+        fourpc_remember_engine(FOURPC_ENGINES[0]);
+        fourpc_switch(sel, FOURPC_ENGINES[0]);
+        console.log(`Engine -> ${FOURPC_ENGINES[0]} - following the page (was ${popup.config.engine})`);
         return;
     }
     // Left the 4PC pages: Tetrarch plays nothing else, so switch away whoever chose it.
-    fourpc_follow_off = false;   // the next 4PC page is followed again
-    if (!isFourPC) { fourpc_prev_engine = null; fourpc_follow_save(); return; }  // already on something else
-    // back to what you had, unless that was a 4PC engine too
-    const back = (fourpc_prev_engine && !FOURPC_ENGINES.includes(fourpc_prev_engine))
-        ? fourpc_prev_engine : FOURPC_FALLBACK_ENGINE;
-    fourpc_prev_engine = null;
-    fourpc_follow_save();
-    sel.value = back;
-    // Deferred out of the caller's stack: in-page, this can run inside initPanel, and the reload there
-    // left it wiring buttons into an emptied root (a TypeError).
-    fourpc_switch_pending = true;
-    setTimeout(() => { fourpc_switch_pending = false; sel.dispatchEvent(new Event('change')); }, 0);
+    fourpc_follow('');   // the next 4PC page is followed again
+    if (!is_fourpc_engine()) return;
+    // back to what you had; another tab may have given it back already
+    const back = [prev, stored_engine()].find(e => e && !FOURPC_ENGINES.includes(e)) || DEFAULT_ENGINE;
+    set_fourpc_prev_engine('');
+    fourpc_switch(sel, back);
     console.log(`Engine -> ${back} - restored on leaving 4-player chess`);
 }
 
@@ -328,14 +319,13 @@ function fourpc_board_shown() {
     return !!board4pc;
 }
 
-// Picking a 4PC engine by hand remembers the engine it replaced, once.
+// Every switch to a 4PC engine, the page's or yours, remembers the engine it replaces.
 function fourpc_remember_engine(next) {
-    if (FOURPC_ENGINES.includes(next) && !FOURPC_ENGINES.includes(popup.config.engine) && !fourpc_prev_engine) {
-        fourpc_prev_engine = popup.engine_to_return_to();
-        fourpc_follow_save();
-    }
+    if (!FOURPC_ENGINES.includes(next) || is_fourpc_engine()) return;
+    set_fourpc_prev_engine(popup.engine_to_return_to());
+    fourpc_follow('switched');
 }
 
-return {fourpc_follow_load, sync_fourpc_engine_to_page, hide_4pc_board, on_new_pos_4pc, reset_fourpc_lane,
+return {sync_fourpc_engine_to_page, hide_4pc_board, on_new_pos_4pc, reset_fourpc_lane,
     fourpc_forget_last, fourpc_board_shown, fourpc_remember_engine};
 };

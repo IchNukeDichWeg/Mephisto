@@ -26,6 +26,7 @@ const popup = {
     get clear_idle_reason() { return clear_idle_reason; },
     get CLOUD_ENGINES() { return CLOUD_ENGINES; },
     get config() { return config; },
+    get DEFAULT_ENGINE() { return DEFAULT_ENGINE; },
     get detected_prefix() { return detected_prefix; },
     get ENGINE_CLIENT() { return ENGINE_CLIENT; },
     get err_line() { return err_line; },
@@ -35,7 +36,6 @@ const popup = {
     get fmt_num() { return fmt_num; },
     get forget_human_choices() { return forget_human_choices; },
     get FOURPC_ENGINES() { return FOURPC_ENGINES; },
-    get FOURPC_FALLBACK_ENGINE() { return FOURPC_FALLBACK_ENGINE; },
     get game_max_clock_s() { return game_max_clock_s; },
     get hide_notice() { return hide_notice; },
     get i18n() { return i18n; },
@@ -59,7 +59,7 @@ const popup = {
     arrow_badge_ink, draw_moves, engine_to_return_to, format_nps, fresh_timing, game_fullmove, hold_idle_reason,
     line_color, line_cp_ours, live_stats, lookup_cooling, native_error_detail, native_host_missing, native_send,
     notate, other_rules, our_side, push_config, request_clear_hint, request_console_log, request_draw_hint,
-    request_remote_configure, resolve_click_tab, send_to_active_tab, set_detection_status, set_idle_reason,
+    request_remote_configure, resolve_click_tab, send_to_active_tab, stored_engine, set_detection_status, set_idle_reason,
     tablebase_category_for_us, toggle_calculating, update_best_move, update_evaluation
 };
 
@@ -316,8 +316,8 @@ const RODENT_ENGINES = ['rodent-native'];
 const CLOUD_ENGINES = ['cloud-chessapi', 'cloud-stockfish-online'];
 // 14x14 4PC: chess.js can't represent it, so Tetrarch drives the bypass lane on chess.com 4PC pages only.
 const FOURPC_ENGINES = ['tetrarch-native'];
-// Leaving 4PC with no remembered engine: bundled and standard chess.
-const FOURPC_FALLBACK_ENGINE = 'stockfish-18-nnue';
+// The engine of a new install, also given back where none is remembered: bundled, standard chess.
+const DEFAULT_ENGINE = 'stockfish-19-nnue';
 // native engines that ARE full Fairy-Stockfish -> offer the whole variant list, like the WASM Fairy
 const FAIRY_ENGINES = ['fairy-stockfish-14-nnue', 'fairy-native'];
 // Trap Door Chess: an engine of its own, which plays nothing else. Its rules are lib/trapdoor.js.
@@ -1427,8 +1427,7 @@ function wire_engine_menu() {
         // your own choice of a standard engine ends what a variant page remembered (4-player pages hand theirs back)
         if (![...FAIRY_ENGINES, ...TRAPDOOR_ENGINES, ...FOURPC_ENGINES].includes(eng)) MephistoConfig.set('variant_prev_engine', JSON.stringify(''));
         // Picking Tetrarch by hand remembers the engine it replaced, so leaving 4PC goes back to it
-        // (not the fallback). Kept across the reload in-page, in storage for the toolbar popup.
-        fourpc_follow_load();
+        // (not the default).
         fourpc_remember_engine(eng);
         stop_current_engine(); // free the old process first
         save_setting('engine', eng);
@@ -7811,7 +7810,7 @@ function sync_puzzle_mode_to_page(onPuzzlePage) {
     console.log(`Puzzle Mode ${onPuzzlePage ? 'on' : 'off'} - following the page`);
 }
 
-const {fourpc_follow_load, sync_fourpc_engine_to_page, hide_4pc_board, on_new_pos_4pc, reset_fourpc_lane,
+const {sync_fourpc_engine_to_page, hide_4pc_board, on_new_pos_4pc, reset_fourpc_lane,
     fourpc_forget_last, fourpc_board_shown, fourpc_remember_engine} = self.MephistoParts.fourPlayer(popup);
 
 // Does the failure mean the native host is not installed (or crashed: both answers are "run the installer")?
@@ -8371,7 +8370,7 @@ function stored_engine() {
 function engine_to_return_to() {
     if (!TRAPDOOR_ENGINES.includes(config.engine)) return config.engine;
     const now = stored_engine();
-    return variant_prev_engine() || (TRAPDOOR_ENGINES.includes(now) ? FOURPC_FALLBACK_ENGINE : now);
+    return variant_prev_engine() || (TRAPDOOR_ENGINES.includes(now) ? DEFAULT_ENGINE : now);
 }
 // An engine that a variant (or a 4-player page) brought must not replace the one it is standing in for.
 function remember_variant_engine() {
@@ -8392,7 +8391,7 @@ async function apply_detected_variant(v) {
     } else if ([...FAIRY_ENGINES, ...TRAPDOOR_ENGINES].includes(config.engine)
                && [...FAIRY_ENGINES, ...TRAPDOOR_ENGINES].includes(stored_engine())) {   // else another tab gave it back
         next = variant_prev_engine();
-        if (!next && TRAPDOOR_ENGINES.includes(config.engine)) next = FOURPC_FALLBACK_ENGINE;
+        if (!next && TRAPDOOR_ENGINES.includes(config.engine)) next = DEFAULT_ENGINE;
         if (next) MephistoConfig.set('variant_prev_engine', JSON.stringify(''));
     }
     if (next) {

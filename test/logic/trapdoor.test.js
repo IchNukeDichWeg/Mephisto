@@ -216,7 +216,7 @@ const decls = (...names) => declsOf(an, names) + '\n';
     // ---- the panel: variant and engine follow the page together, beside the 4-player lane's own switch ----
     {
         const NAMES = ['on_settled_change', 'wire_engine_menu', 'wire_variant_menu', 'needs_fairy_engine', 'engine_plays_variant', 'variant_prev_engine', 'stored_engine', 'engine_to_return_to', 'remember_variant_engine', 'apply_detected_variant', 'maybe_autodetect_variant', 'stored_flag', 'set_stored_flag', 'own_variant_pick',
-            'switch_variant', 'sync_trapdoor_to_page', 'trapdoor_choice', 'trapdoor_off', 'autodetected_urls', 'SETTLE_KEY_MS', 'ONE_PASS_ENGINES', 'NO_CHESS960_ENGINES', 'FOURPC_ENGINES', 'FOURPC_FALLBACK_ENGINE', 'FAIRY_ENGINES', 'TRAPDOOR_ENGINES'];
+            'switch_variant', 'sync_trapdoor_to_page', 'trapdoor_choice', 'trapdoor_off', 'autodetected_urls', 'SETTLE_KEY_MS', 'ONE_PASS_ENGINES', 'NO_CHESS960_ENGINES', 'FOURPC_ENGINES', 'DEFAULT_ENGINE', 'FAIRY_ENGINES', 'TRAPDOOR_ENGINES'];
         const popupSrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'), code = NAMES.map(n => declSrc(popupSrc, n)).join('\n'), lane = fs.readFileSync(ROOT + '/src/popup/four-player.js', 'utf8');
         const PAGES = {home: ['/home', null], std: ['/game/live/1', 'chess'], zh: ['/variants/crazyhouse/game/1', 'crazyhouse'], zh2: ['/variants/crazyhouse/game/2', 'crazyhouse'], td: ['/variants/trap-door/game/2', 'trapdoor'], td2: ['/variants/trap-door/analysis', 'trapdoor'], four: ['/variants/4-player-chess/game/4', null]};
         // One tab: the panel's real switching code and the real 4-player lane, on a made-up clock. The in-page
@@ -233,7 +233,7 @@ const decls = (...names) => declsOf(an, names) + '\n';
                     request_detect_variant: cb => { const p = page; later(() => cb(p.variant, p.href, !!p.variant), 5); }, reload: () => { w.reloads++; if (inPage) boot(me); else open(); }};
                 me.self = me; vm.createContext(me);
                 vm.runInContext(`let config = {}, PANEL_BOOTED = false, variant_switch_pending = false, variant_switch_to = '', variant_switch_timer = 0, setup_fen = null; const PANEL_ROOT = {getElementById: menu}; self.MephistoParts = {};\n${code}\n${lane}
-                    const {sync_fourpc_engine_to_page, fourpc_follow_load, fourpc_remember_engine} = self.MephistoParts.fourPlayer(new Proxy({}, {get: (t, k) => ({config, PANEL_ROOT, FOURPC_ENGINES, IS_CONTENT_SCRIPT, FOURPC_FALLBACK_ENGINE, engine_to_return_to})[k] ?? (() => {})}));
+                    const {sync_fourpc_engine_to_page, fourpc_remember_engine} = self.MephistoParts.fourPlayer(new Proxy({}, {get: (t, k) => ({config, PANEL_ROOT, FOURPC_ENGINES, IS_CONTENT_SCRIPT, DEFAULT_ENGINE, stored_engine, engine_to_return_to})[k] ?? (() => {})}));
                     function panel_reload() { PANEL_BOOTED = false; reload(); }
                     self.boot = () => { PANEL_BOOTED = true; variant_switch_pending = false; config = {engine: JSON.parse(MephistoConfig.get('engine')) || 'stockfish-19-nnue', variant: JSON.parse(MephistoConfig.get('variant')) || 'chess'}; for (const m of [menu('qs_engine'), menu('qs_variant')]) m.on = {}; wire_engine_menu(); wire_variant_menu(); if (!MephistoConfig.unread) maybe_autodetect_variant(); };
                     self.poll = (four, td, setup) => { if (!PANEL_BOOTED) return; setup_fen = setup; sync_fourpc_engine_to_page(four); sync_trapdoor_to_page(td, four); };
@@ -256,6 +256,9 @@ const decls = (...names) => declsOf(an, names) + '\n';
             eq(`${L}: ...by way of another variant too`, await trip(inPage, 'go', ['zh', 'td', 'home', 'td', 'zh2']), [ZH, TD, SF, TD, ZH]);
             eq(`${L}: ...and by way of 4-player chess, both ways round`, await trip(inPage, 'go', ['td', 'four', 'home', 'four', 'td', 'four', 'td', 'home']), [TD, FOUR, SF, FOUR, TD, FOUR, TD, SF]);
             eq(`${L}: ...with a page load, or the popup opened anew, each time`, await trip(inPage, 'load', ['std', 'td', 'home', 'td', 'zh', 'std']), [SF, TD, SF, TD, ZH, SF]);
+            eq(`${L}: ...and on the way back from 4-player chess`, [await trip(inPage, 'load', ['std', 'four', 'std']), await trip(inPage, 'load', ['four', 'td', 'four', 'home'])], [[SF, FOUR, SF], [FOUR, TD, FOUR, SF]]);
+            const own = tab(inPage); await own.go('four');
+            eq(`${L}: an engine you pick on a 4-player page stays until you leave them, also when the panel is rebuilt`, [await own.pick('qs_engine', 'stockfish-18-nnue'), await own.rebuild(), await own.go('home'), await own.go('four'), await own.go('home')], ['stockfish-18-nnue chess', 'stockfish-18-nnue chess', 'stockfish-18-nnue chess', FOUR, 'stockfish-18-nnue chess']);
             const w = tab(inPage); await w.go('td');
             eq(`${L}: an engine you pick on the page stays, until you leave the Trap Door pages`, [await w.pick('qs_engine', 'sf-native'), await w.go('td2'), await w.go('home'), await w.go('td')], [SF, SF, SF, TD]);
             eq(`${L}: ...and so does a variant`, [await w.pick('qs_variant', 'chess'), await w.go('td2'), await w.pick('qs_variant', 'trapdoor'), await w.go('home')], [SF, SF, TD, SF]);
@@ -272,6 +275,10 @@ const decls = (...names) => declsOf(an, names) + '\n';
             eq('two tabs: the engine that the other one gave back is not replaced by a fallback', [await a.go('home'), a.store.engine], [SF, '"sf-native"']);
             const c = tab(true), d = tab(true, '', c.store); await c.go('td'); await d.go('td2'); eq('...nor when both leave', [await c.go('home'), await d.go('home')], [SF, SF]);
             const e = tab(true), f = tab(true, '', e.store); await e.go('td'); await f.load('std'); eq('...nor by way of 4-player chess', [await e.go('four'), await e.go('home')], [FOUR, SF]);
+            const g = tab(true), h = tab(true, '', g.store); await h.go('std'); await g.go('four'); await h.go('zh', 400); await h.go('std', 400);
+            eq('...a tab that was open all along leaves alone what the 4-player one goes back to', await g.go('home'), SF);
+            await g.go('four'); await h.load('std');
+            eq('...a normal game opened beside a 4-player one gets your engine, and the 4-player tab takes its own again when rebuilt', [h.store.engine, await g.rebuild(), await h.load('std'), await g.go('home')], ['"sf-native"', FOUR, SF, SF]);
         }
         const shut = tab(false); await shut.go('td'); await shut.pick('qs_engine', 'sf-native');
         eq('the toolbar popup, closed and opened again on the page, keeps your pick; the next visit is followed', [await shut.load('td'), await shut.load('home'), await shut.load('td')], [SF, SF, TD]);

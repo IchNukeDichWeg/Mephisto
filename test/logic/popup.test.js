@@ -2082,16 +2082,17 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        && /apply_page_counters\(apply_ep_square\(apply_page_rights\(apply_castling_rights\(chess\.fen\(\)\), pageRights\), lastMove\), pageCounters\)/.test(psrc)); }
 { const psrc = panelSource();
     // the 4PC engine follow switches OUTSIDE the caller's stack, once (F6)
-    const src_fourpc_prev_engine = declsOf(psrc, ['fourpc_prev_engine', 'fourpc_follow_off', 'fourpc_switch_pending', 'FOURPC_FOLLOW_STORED', 'fourpc_follow_load', 'fourpc_follow_save', 'sync_fourpc_engine_to_page']) + '\n';
+    const src_fourpc_prev_engine = declsOf(psrc, ['fourpc_prev_engine', 'set_fourpc_prev_engine', 'fourpc_follow_state', 'fourpc_follow', 'fourpc_switch_pending', 'fourpc_switch', 'sync_fourpc_engine_to_page', 'fourpc_remember_engine']) + '\n';
     const timers = [], c = vm.createContext({console: {log() {}}, Event: class {}, setTimeout: (f) => timers.push(f)});
-    vm.runInContext(`var IS_CONTENT_SCRIPT = true, FOURPC_ENGINES = ['tetrarch-native'], FOURPC_FALLBACK_ENGINE = 'stockfish-18-nnue', config = {engine: 'tetrarch-native'}, fired = 0;
+    vm.runInContext(`var IS_CONTENT_SCRIPT = true, FOURPC_ENGINES = ['tetrarch-native'], DEFAULT_ENGINE = 'stockfish-19-nnue', config = {engine: 'tetrarch-native'}, fired = 0, popup = {config, get PANEL_ROOT() { return PANEL_ROOT; }}, MephistoConfig = {get: () => null, set() {}};
+        function stored_engine() { return config.engine; }
         function is_fourpc_engine() { return FOURPC_ENGINES.includes(config.engine); }
         var sel = {value: 'tetrarch-native', dispatchEvent() { fired++; config.engine = sel.value; }};
         var PANEL_ROOT = {getElementById: () => sel}; ${src_fourpc_prev_engine}`, c);
     vm.runInContext('sync_fourpc_engine_to_page(false); sync_fourpc_engine_to_page(false);', c);
     const sync = vm.runInContext('fired', c), queued = timers.length; timers.forEach(f => f());
     ok('leaving 4-player chess switches the engine after the caller returns, and two polls queue one switch',
-       sync === 0 && queued === 1 && vm.runInContext('fired', c) === 1 && vm.runInContext('config.engine', c) === 'stockfish-18-nnue', {sync, queued, fired: vm.runInContext('fired', c)}); }
+       sync === 0 && queued === 1 && vm.runInContext('fired', c) === 1 && vm.runInContext('config.engine', c) === 'stockfish-19-nnue', {sync, queued, fired: vm.runInContext('fired', c)}); }
 { const psrc = panelSource();
     // a finished position is never sent to a cloud engine (F5: chess-api.com errors on it)
     const a = psrc.indexOf('    if (uses_cloud()) {', psrc.indexOf('async function request_remote_analysis(')), seg = psrc.slice(a, psrc.indexOf('cloudAnalyse', a));
@@ -2144,10 +2145,6 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('...and the move path drags from the pocket with the drag floor, keeps Fitts out of it, and lets a verified drop through',
        /const pocket = isDrop \? pocketPieceBounds\(move\[0\]\) : null;/.test(csrc) && /const mustDrag = isDrop \|\|[\s\S]{0,700}const dragMs = Math\.max\(approachMs \+ travelMs, DRAG_MIN_MS\);\s*await simulateDragSquares\(pocket \?\? /.test(csrc)
        && /plannedMoveMs\(\) \* \(isDrop \? 1 : fittsScale/.test(csrc) && /if \(!DROP_RE\.test\(move \?\? ''\) && !UCI_RE\.test\(move \?\? ''\)\) \{\s*return simulateMove\(move, deselect\);/.test(csrc)); }
-{ const psrc = panelSource();
-    ok('picking the 4-player engine by hand remembers the engine it replaced, so the switch back restores it',
-       /fourpc_follow_load\(\);\s*fourpc_remember_engine\(eng\);\s*stop_current_engine\(\);/.test(declSrc(psrc, 'wire_engine_menu'))
-       && /if \(FOURPC_ENGINES\.includes\(next\) && !FOURPC_ENGINES\.includes\(popup\.config\.engine\) && !fourpc_prev_engine\) \{\s*fourpc_prev_engine = popup\.engine_to_return_to\(\);\s*fourpc_follow_save\(\);\s*\}/.test(declSrc(psrc, 'fourpc_remember_engine'))); }
 { const psrc = panelSource();
     // the Humanize guards: run the real block against the real chess.js
     const hzGuards = declsOf(psrc, HZ_GUARD_NAMES);
@@ -5171,13 +5168,13 @@ print(json.dumps(r))`;
 // ---- audit 3.1.331 POPUP3-4: an engine picked by hand on a 4-player page is not switched back to Tetrarch on the next poll ----
 {
     const psrc = panelSource();
-    const a = psrc.indexOf('let fourpc_prev_engine = null;'), b = psrc.indexOf('function request_automove_4pc(');
-    const changes = [];
+    const a = psrc.indexOf('function fourpc_prev_engine()'), b = psrc.indexOf('function request_automove_4pc(');
+    const changes = [], kept = {};
     const sel = {value: 'stockfish-19-nnue', dispatchEvent: () => { changes.push(sel.value); c.config.engine = sel.value; }};
     const c = vm.createContext({Event: function () {}, console: {log() {}}, setTimeout: (f) => f(), config: {engine: 'stockfish-19-nnue'},
-        IS_CONTENT_SCRIPT: true, FOURPC_ENGINES: ['tetrarch-native'], FOURPC_FALLBACK_ENGINE: 'stockfish-18', PANEL_ROOT: {getElementById: () => sel}});
-    c.is_fourpc_engine = () => c.FOURPC_ENGINES.includes(c.config.engine); c.engine_to_return_to = () => c.config.engine;
-    vm.runInContext(psrc.slice(a, b), c);
+        IS_CONTENT_SCRIPT: true, FOURPC_ENGINES: ['tetrarch-native'], DEFAULT_ENGINE: 'stockfish-19-nnue', MephistoConfig: {get: (k) => kept[k] ?? null, set: (k, v) => { kept[k] = v; }}, PANEL_ROOT: {getElementById: () => sel}});
+    c.is_fourpc_engine = () => c.FOURPC_ENGINES.includes(c.config.engine); c.engine_to_return_to = c.stored_engine = () => c.config.engine;
+    vm.runInContext(psrc.slice(a, b) + '\n' + declSrc(psrc, 'fourpc_remember_engine'), c);
     const poll = (on) => { vm.runInContext(`sync_fourpc_engine_to_page(${on})`, c); return c.config.engine; };
     ok('POPUP3-4: control: a 4-player page switches the panel onto Tetrarch', poll(true) === 'tetrarch-native');
     c.config.engine = sel.value = 'stockfish-19-nnue';   // the user picks Stockfish while still on the 4PC page
@@ -7332,18 +7329,18 @@ print(json.dumps(r))`;
 (() => {
     try {
         const psrc = panelSource();
-        const a = psrc.indexOf('let fourpc_prev_engine = null;'), b = psrc.indexOf('function request_automove_4pc(');
+        const a = psrc.indexOf('function fourpc_prev_engine()'), b = psrc.indexOf('function request_automove_4pc(');
         if (a < 0 || b < 0) throw new Error('anchor moved');
         const store = {engine: JSON.stringify('stockfish-19-nnue')};   // chrome.storage, outlives the page
         // one popup page = one fresh module (an engine change reloads it, closing it drops it)
         const page = (inPage) => {
             const c = vm.createContext({Event: function () {}, console: {log() {}}, setTimeout: (f) => f(),
-                IS_CONTENT_SCRIPT: inPage, FOURPC_ENGINES: ['tetrarch-native'], FOURPC_FALLBACK_ENGINE: 'stockfish-18',
+                IS_CONTENT_SCRIPT: inPage, FOURPC_ENGINES: ['tetrarch-native'], DEFAULT_ENGINE: 'stockfish-18',
                 MephistoConfig: {get: (k) => (k in store ? store[k] : null), set: (k, v) => { store[k] = String(v); }}});
             c.config = {engine: JSON.parse(store.engine)};
             const sel = {value: c.config.engine, dispatchEvent: () => { store.engine = JSON.stringify(sel.value); c.config.engine = sel.value; c.reloaded = true; }};
             c.PANEL_ROOT = {getElementById: () => sel};
-            c.is_fourpc_engine = () => c.FOURPC_ENGINES.includes(c.config.engine); c.engine_to_return_to = () => c.config.engine;
+            c.is_fourpc_engine = () => c.FOURPC_ENGINES.includes(c.config.engine); c.engine_to_return_to = () => c.config.engine; c.stored_engine = () => JSON.parse(store.engine);
             vm.runInContext(psrc.slice(a, b) + '\n' + declSrc(psrc, 'fourpc_remember_engine'), c);
             return {c, poll: (on) => { vm.runInContext(`sync_fourpc_engine_to_page(${on})`, c); return c.config.engine; }};
         };
@@ -7358,17 +7355,16 @@ print(json.dumps(r))`;
         ok('POPUP4-3 (3.1.337): leaving the 4PC pages with that engine leaves it alone', p.poll(false) === 'stockfish-19-nnue');
         ok('POPUP4-3 (3.1.337): ...the next 4PC page is followed again', p.poll(true) === 'tetrarch-native');
         p = page(false);   // the engine change reloaded the popup
-        ok('POPUP4-3 (3.1.337): ...and leaving it in a fresh popup restores the engine you had, not the fallback', p.poll(false) === 'stockfish-19-nnue', p.c.config.engine);
+        ok('POPUP4-3 (3.1.337): ...and leaving it in a fresh popup restores the engine you had, not the default', p.poll(false) === 'stockfish-19-nnue', p.c.config.engine);
         // the in-page panel keeps the latch per tab: a hidden game tab's poll must not lift the 4PC tab's
-        const before = JSON.stringify(Object.keys(store).sort());
+        const before = store.fourpc_follow;
         const q = page(true); q.poll(true); q.c.config.engine = 'stockfish-19-nnue'; q.poll(true); q.poll(false);
-        ok('POPUP4-3 (3.1.337): the in-page panel keeps the follow in its own module state, nothing shared in storage',
-           JSON.stringify(Object.keys(store).filter(k => k !== 'engine').sort()) === JSON.stringify(JSON.parse(before).filter(k => k !== 'engine')), Object.keys(store));
+        ok('POPUP4-3 (3.1.337): the in-page panel keeps what this tab did in its own module state, not in storage', store.fourpc_follow === before, store);
         // picking Tetrarch BY HAND in the popup remembers what it replaced, also across the reload
-        const menu = declSrc(psrc, 'wire_engine_menu'), h = menu.indexOf('fourpc_follow_load();');
-        if (h < 0) throw new Error('engine handler: the follow is not loaded before the hand-pick record');
+        const menu = declSrc(psrc, 'wire_engine_menu'), h = menu.indexOf('fourpc_remember_engine(eng);');
+        if (h < 0) throw new Error('engine handler: a hand pick is not recorded');
         const hsrc = menu.slice(h, menu.indexOf('stop_current_engine();', h));
-        store.engine = JSON.stringify('stockfish-19-nnue'); delete store.fourpc_follow;
+        store.engine = JSON.stringify('stockfish-19-nnue'); delete store.fourpc_follow; delete store.fourpc_prev_engine;
         p = page(false);
         vm.runInContext(`var eng = 'tetrarch-native';\n${hsrc}`, p.c);
         store.engine = JSON.stringify('tetrarch-native');   // saved, popup reloads, on a 2-player page
