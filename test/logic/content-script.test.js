@@ -2741,13 +2741,13 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     const s = contentSource();
     // fake clock: timers run in due order
     let now = 0; const q = [];
-    const c = vm.createContext({console: {log() {}, warn() {}}, performance: {now: () => now},
+    const c = vm.createContext({console: {log() {}, warn() {}}, performance: {now: () => now}, site: 'chesscom',
         setTimeout: (f, ms) => { q.push({at: now + ms, f}); return q.length; }, seen: [], buttonUp: false, scrapes: []});
     const advanceTo = (t) => { for (;;) { q.sort((a, b) => a.at - b.at); const n = q[0]; if (!n || n.at > t) break; q.shift(); now = n.at; n.f(); } now = t; };
     vm.runInContext(`var config = {}, pushDebounce = null, lastPushKey = 'white|FEN', lastDisplayKey = null, lastScrapeFail = '', moving = false;
         const MEPHISTO_BUILD = 'x', NO_SCRAPE_RETRY_MS = 40, NO_SCRAPE_MAX_RETRIES = 10, NO_SCRAPE_STALL_PAD_MS = 10, ANIM_STALL_MS = 700;
         let noScrapeRetries = 0, scrapeCount = 0, scrapeMs = 0, animStallSince = 0;
-        function scrapeStorming() { return false; } function bgLog() {} function getOrientation() { return 'white'; }
+        function scrapeStorming() { return false; } function getBoard() { return {}; } function bgLog() {} function getOrientation() { return 'white'; }
         function tryScrapePosition() { return scrapes.length ? scrapes.shift() : 'FEN'; }
         function maybeAdvancePuzzle() { seen.push(buttonUp); }
         ${declSrc(s, 'schedulePush') + '\n'}
@@ -5717,7 +5717,7 @@ function panelDragRig(opts = {}) {
     const s = contentSource();
     // fake clock: timers run in due order; no 1 s fallback poll exists here, so only the chain can read
     let now = 1000; const q = [];
-    const c = vm.createContext({console: {log() {}, warn() {}}, performance: {now: () => now}, Date: {now: () => now},
+    const c = vm.createContext({console: {log() {}, warn() {}}, performance: {now: () => now}, Date: {now: () => now}, site: 'chesscom',
         setTimeout: (f, ms) => { q.push({at: now + ms, f}); return q.length; }, mode: 'stuck', reads: [], scrapes: []});
     const advanceTo = (t) => { for (;;) { q.sort((a, b) => a.at - b.at); const n = q[0]; if (!n || n.at > t) break; q.shift(); now = n.at; n.f(); } now = t; };
     vm.runInContext(`var config = {}, pushDebounce = null, lastPushKey = 'white|FEN', lastDisplayKey = null, lastScrapeFail = '', moving = false;
@@ -5730,7 +5730,7 @@ function panelDragRig(opts = {}) {
         ${declSrc(s, 'NO_SCRAPE_MAX_RETRIES')}
         ${declSrc(s, 'NO_SCRAPE_STALL_PAD_MS')}
         ${declSrc(s, 'noScrapeRetries')}
-        function scrapeStorming() { return false; } function bgLog() {} function getOrientation() { return 'white'; }
+        function scrapeStorming() { return false; } function getBoard() { return {}; } function bgLog() {} function getOrientation() { return 'white'; }
         function maybeAdvancePuzzle() {}
         // 'stuck': a piece never leaves .anim, so only the stall rule lets a read through (as scrapePosition)
         function tryScrapePosition() {

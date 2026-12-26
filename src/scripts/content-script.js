@@ -4419,7 +4419,10 @@ function pushPosition() {
     const res = tryScrapePosition();
     scrapeCount++;
     scrapeMs += performance.now() - t0;
-    if (res === 'no') {            // transient (animating, no board): never push, never dedupe
+    if (res === 'no') {            // transient (animating): never push, never dedupe
+        // A page without a board (a lobby, a profile): the board that appears is a change and asks again. The
+        // diagnostics name the reason. ChessBase never has a board element.
+        if (site !== 'chessbase' && !getBoard()) return;
         const stallWait = animStallSince ? animStallSince + ANIM_STALL_MS + NO_SCRAPE_STALL_PAD_MS - Date.now() : 0;
         const retry = noScrapeRetries < NO_SCRAPE_MAX_RETRIES || (noScrapeRetries === NO_SCRAPE_MAX_RETRIES && stallWait > 0);
         bgLog('scrape returned nothing', {why: lastScrapeFail, retry: noScrapeRetries,
