@@ -9959,17 +9959,7 @@ function on_native_info(info, fen) {
 function cloud_fen_after(startFen, moves) {
     const list = String(moves || '').trim().split(/\s+/).filter(Boolean);
     if (!list.length) return startFen;
-    try {
-        const c = new Chess(config.variant, startFen);
-        for (const uci of list) {
-            // not `rec`: the ladder bans a bare `const rec = c.move(` file-wide
-            const applied = c.move({from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4]});
-            if (!applied) return null;
-        }
-        return c.fen();
-    } catch (e) {
-        return null;
-    }
+    try { return game_replay(startFen, list).board.fen(); } catch (e) { return null; }   // a move that does not fit
 }
 
 // The panel's settings as a remote engine takes them (the configure and every HTTP /analyse). Built from

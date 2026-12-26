@@ -438,6 +438,12 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
 }
 // ---- starting a search ----
 {
+    const Chess = require('./harness').chessWorld().Chess, made = [], st = {config: {variant: 'chess'}, Chess: function (...a) { made.push(1); return new Chess(...a); }}, W = world(['cloud_fen_after', 'game_replay', 'replay_holds', 'kept_game'], st);
+    const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', at = m => W.cloud_fen_after(START, m);
+    eq('CLOUD: a cloud engine gets the position after the moves; none, or one that does not fit, is told apart', [at('e2e4'), at(' e2e4  c7c5 '), at(''), at(null), at('e2e4 e7e4')], ['rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1', 'rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq c6 0 2', START, START, null]);
+    made.length = 0; at('g1f3 g8f6 f3g1'); at('g1f3 g8f6 f3g1 f6g8'); at(''); at('g1f3 g8f6 f3g1 f6g8 e2e4'); ok('CLOUD: ...played on from the position before, not from move 1', made.length === 1, made.length);
+}
+{
     const remote = (over = {}, s = {}) => { const timers = [], st = {log: [], config: {compute_depth: 18}, native_inflight: null, remote_multipv_set: 1, uses_native: () => over.native ?? true, searching_by_depth: () => !!over.depth, remote_search_limits: () => ({rt: 1000, limit_depth: null, limit_nodes: null, ...over.limits}), console: {log() {}, warn() {}}, setTimeout: (f, ms) => timers.push([f, ms]), clearTimeout: id => { if (id) st.log.push('clearTimeout ' + id); },
             remote_result_gate: () => f => f, request_remote_analysis: (...a) => { st.log.push('ask ' + JSON.stringify(a)); return over.answer ?? new Promise(() => {}); }, on_remote_result: r => st.log.push('result ' + r), on_remote_error: e => st.log.push('error ' + e.message), request_remote_configure: o => { st.log.push('configure ' + JSON.stringify(o)); return over.configure ?? Promise.resolve(); }, ...over.state};
         const f = world(['start_remote_search'], st).start_remote_search; f({fen: 'F', startFen: 'S', moves: '', want_multipv: 1, ...s}); return {st, timers, f}; };
