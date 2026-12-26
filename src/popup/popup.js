@@ -64,7 +64,7 @@ const popup = {
 
 // the tab this panel serves; every message is scoped to it, so a background tab's panel can't drive another
 let MY_TAB_ID = parseInt(new URLSearchParams(location.search).get('tab'), 10) || null;
-let engine_init_promise = null; // boot fires engine init without blocking the panel (see boot)
+let panel_boot = 0;             // counts opens and closes: an initPanel that waited while the panel closed stops there
 // initPanel reruns in the same realm on each reopen: keep the poll to clear it, add listeners only once
 let fen_poll_timer = null, page_listeners_on = false, config_watch_on = false;
 // the fallback poll's period; positions arrive event-driven and this only heals a missed push
@@ -550,6 +550,7 @@ function read_config() {
 }
 
 async function initPanel(root, tabId) {
+    const boot = ++panel_boot;
     // root = the closed shadow root in-page; unset in the toolbar popup.
     if (root) { PANEL_ROOT = root; PANEL_TIP_HOST = root; }
     else { PANEL_TIP_HOST = document.body || document.documentElement; }
@@ -572,6 +573,7 @@ async function initPanel(root, tabId) {
     last_best_move_line = null;
     last_eval_string = null;   // same for the evaluation row: a mode change must not paint the old panel's score
     await MephistoConfig.init(); // load config from chrome.storage.local into the sync cache first
+    if (boot !== panel_boot) return;
     const unread = MephistoConfig.unread;   // the read failed: this panel opens on the defaults
     config = read_config();
     // Here, not at boot: the config hand-off lands after boot, and nothing else would ask for it.
@@ -602,11 +604,11 @@ async function initPanel(root, tabId) {
     if (!unread) maybe_autodetect_variant();
 
     await build_panel_board();
+    if (boot !== panel_boot) return;   // closed meanwhile: no poll and no engine for a panel that is gone
     fen_cache = new LRU(100);
 
     // Engine init does not block the panel: a cold load takes ~10 s and the offscreen host queues uci meanwhile.
-    engine_init_promise = initialize_engine(true);
-    engine_init_promise.catch(e => console.warn('Mephisto: engine init failed', e));
+    initialize_engine(true).catch(e => console.warn('Mephisto: engine init failed', e));
 
     PANEL_MSG_HANDLER = on_panel_message;
     // Only the toolbar popup needs this listener (in-page, content-script.js calls the handler directly).
@@ -1724,21 +1726,28 @@ function maia2_on_line(text) {
     maybe_premove_forced_reply(p.line);
 }
 
-// Create/replace this panel's offscreen engine and load its net; the setoption lines that follow are queued in order.
-async function ensure_offscreen_engine(engineName) {
+// Counts engine starts and stops: a start that waited for the document while the panel closed (or while a
+// newer start began) loads nothing.
+let engine_start = 0;
+// Create/replace this panel's offscreen engine and load its net; the setoption lines that follow are queued
+// in order. False when start `mine` was overtaken.
+async function ensure_offscreen_engine(engineName, mine) {
     try { await chrome.runtime.sendMessage({ensureOffscreen: true}); } catch (e) { /* SW spinning up */ }
+    if (mine !== engine_start) return false;
     // not awaited: the host queues uci sent while it loads, so a slow load doesn't stall the panel
     engine_loading_since = Date.now();
     chrome.runtime.sendMessage({toOffscreen: true, clientId: ENGINE_CLIENT, cmd: 'init',
                                 engine: engineName, variant: config.variant,
                                 maiaLevel: engineName === 'maia3' ? config.maia3_elo : config.maia_level,
                                 elos: [config.maia2_self_elo, config.maia2_oppo_elo]});
+    return true;
 }
 
 let wasm_engine_loading = false;   // initialize_engine is awaiting the WASM engine's load
 let wasm_search_held = false;      // on_new_pos skipped a search meanwhile; initialize_engine drives it
 
 async function initialize_engine(reuseWarm = false) {
+    const mine = ++engine_start;
     pending_stops = 0; // a crashed/replaced engine never flushes what it owed; don't eat the new engine's first result
     one_pass_owed = 0;
     // options queued for the previous engine are not this one's (a native-time Hash could reach a WASM heap)
@@ -1762,9 +1771,9 @@ async function initialize_engine(reuseWarm = false) {
         engine = offscreen_engine;
         if (!warm) {   // else keep the already-loaded engine
             wasm_engine_loading = true;
-            try { await ensure_offscreen_engine(config.engine); }
+            try { if (!await ensure_offscreen_engine(config.engine, mine)) return; }
             catch (e) { wasm_search_held = false; throw e; }
-            finally { wasm_engine_loading = false; }
+            finally { if (mine === engine_start) wasm_engine_loading = false; }
         }
     }
 
@@ -9826,6 +9835,8 @@ function native_port_name() {
 // On SELECTING another engine: dispose the WASM engine and close the native port (the background shuts
 // the host down with its last port), so the engine you left stops.
 function stop_current_engine() {
+    engine_start++;
+    wasm_engine_loading = wasm_search_held = false;
     try { abandon_search(); } catch (e) { /* */ }
     try {
         chrome.runtime.sendMessage({toOffscreen: true, clientId: ENGINE_CLIENT, cmd: 'dispose'});
@@ -10141,6 +10152,7 @@ self.MephistoPanel = {
     // the engine shuts down and the held position is forgotten (user call: a closed panel costs nothing).
     // The stash still carries a position across a same-session REBUILD (Engine or Variant change).
     suspend: () => {
+        panel_boot++;
         clearInterval(fen_poll_timer); fen_poll_timer = null;
         try { keep_alive(false); } catch (e) { /* ignore */ }   // a closed panel moves nothing, so it must not keep the tab audible
         const rebuild = panel_rebuild_pending;   // a panel_reload, not a close

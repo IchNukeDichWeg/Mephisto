@@ -329,7 +329,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     ok('the config listener goes on once however often the panel opens', c.n === 1, c.n);
     ok('the fallback poll is cleared before a new one starts, and on close',
        /clearInterval\(fen_poll_timer\);\s*fen_poll_timer = setInterval\(/.test(psrc)
-       && /suspend: \(\) => \{\s*clearInterval\(fen_poll_timer\); fen_poll_timer = null;/.test(psrc));
+       && /suspend: \(\) => \{\s*panel_boot\+\+;\s*clearInterval\(fen_poll_timer\); fen_poll_timer = null;/.test(psrc));
     ok('the page listeners go on once', /if \(!page_listeners_on\) \{\s*page_listeners_on = true;/.test(psrc));
     ok('closing the panel disconnects the board observer and drops a queued scrape',
        /function removeOverlay\(\) \{[\s\S]*?clearPageDraws\(\);\s*\}/.test(csrc)

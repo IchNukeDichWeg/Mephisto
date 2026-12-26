@@ -2123,7 +2123,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const init = psrc.slice(psrc.indexOf('async function initialize_engine('), psrc.indexOf('engine_ready = true;', psrc.indexOf('async function initialize_engine(')));
     ok('a position that arrives while the WASM engine loads is held, not searched, and the init drives it after ucinewgame/isready',
        /\} else if \(wasm_engine_loading\) \{[\s\S]{0,600}?wasm_search_held = true;\s*\} else \{/.test(psrc)
-       && /wasm_engine_loading = true;\s*try \{ await ensure_offscreen_engine\(config\.engine\); \}\s*catch \(e\) \{ wasm_search_held = false; throw e; \}\s*finally \{ wasm_engine_loading = false; \}/.test(init)
+       && /wasm_engine_loading = true;\s*try \{ if \(!await ensure_offscreen_engine\(config\.engine, mine\)\) return; \}\s*catch \(e\) \{ wasm_search_held = false; throw e; \}/.test(init)
        && /send_engine_uci\('isready'\);[\s\S]*const held = wasm_search_held;\s*wasm_search_held = false;\s*if \(\(search_was_live \|\| held\) && last_eval\.fen\)/.test(init)); }
 { const psrc = panelSource(); const csrc = contentSource();
     // crazyhouse drops: the panel passes a legal drop on our turn, the page carries it from the pocket
@@ -3717,7 +3717,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
     const boot = async (isCs, tabId) => {
         const c = vm.createContext({IS_CONTENT_SCRIPT: isCs, document: {body: {}},
             chrome: {tabs: {query: async () => [{id: 42}]}}});
-        vm.runInContext(`var MY_TAB_ID = null, ENGINE_CLIENT = 'toolbar', PANEL_ROOT = null, PANEL_TIP_HOST = null;
+        vm.runInContext(`var panel_boot = 0, MY_TAB_ID = null, ENGINE_CLIENT = 'toolbar', PANEL_ROOT = null, PANEL_TIP_HOST = null;
             function reach_tab() {}
             ${head} }
             this.accepts = (sender) => { ${guard}; return true; };`, c);
@@ -3864,7 +3864,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
         const c = vm.createContext({IS_CONTENT_SCRIPT: isCs, document: {body: {}}, connected: [],
             chrome: {runtime: {sendMessage: async (m) => { c.connected.push(m); return {ok: true}; }}, tabs: {query: async () => [{id: 42}],
                 connect: (id, o) => { c.connected.push([id, o.name]); return {onDisconnect: {addListener() {}}}; }}}});
-        vm.runInContext(`var MY_TAB_ID = null, ENGINE_CLIENT = 'toolbar', PANEL_ROOT = null, PANEL_TIP_HOST = null;
+        vm.runInContext(`var panel_boot = 0, MY_TAB_ID = null, ENGINE_CLIENT = 'toolbar', PANEL_ROOT = null, PANEL_TIP_HOST = null;
             let relay_reaching = false; ${declSrc(s, 'reach_tab')}
             ${cut(s, 'async function initPanel(root, tabId) {', '    PANEL_BOOTED = true;')} }`, c);
         await vm.runInContext(`initPanel(${isCs ? '{}' : 'undefined'}, ${tabId === undefined ? 'undefined' : tabId})`, c);
@@ -4557,7 +4557,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
     else {
         const sent = [];
         const c = vm.createContext({chrome: {runtime: {sendMessage: (m) => sent.push(m.clientId + ' ' + m.cmd)}}, clearInterval() {}, clearTimeout() {}});
-        vm.runInContext(`var PANEL_BOOTED = false, ENGINE_CLIENT = 'toolbar', fen_poll_timer = null, maia2 = null, native_bg_port = null, native_pending = new Map(),
+        vm.runInContext(`var PANEL_BOOTED = false, panel_boot = 0, engine_start = 0, wasm_engine_loading = false, wasm_search_held = false, ENGINE_CLIENT = 'toolbar', fen_poll_timer = null, maia2 = null, native_bg_port = null, native_pending = new Map(),
             native_bg_port_name = null, engine_ready = false, last_init_fp = null, engine_hint_arrows = [], user_arrows = [], ua_last_sent = '',
             setup_fen = null, snap_crop = null, setup_view = null, turn_override = null, turn_detected_prev = null, turn_detected_board = null, panel_rebuild_pending = false,
             puzzle_move_timer = null, puzzle_retry_timer = null, puzzle_defer_timer = null, puzzle_deferred = null, snap_gen = 0;
@@ -4726,7 +4726,7 @@ print(json.dumps(r))`;
     try {
         const susp = suspendOf(psrc).replace(/^    suspend: /, 'var suspend = ').replace(/},\s*$/, '};');
         vm.runInContext(`var MephistoConfig = {set: (k, v) => { store[k] = v; }, get: (k) => store[k]};
-            var setup_fen = null, snap_crop = null, setup_view = null, snap_flipped = false, snap_side_set = false, PANEL_BOOTED = true, fen_poll_timer = null,
+            var setup_fen = null, snap_crop = null, setup_view = null, snap_flipped = false, snap_side_set = false, PANEL_BOOTED = true, panel_boot = 0, fen_poll_timer = null,
                 puzzle_move_timer = null, puzzle_retry_timer = null, puzzle_defer_timer = null, puzzle_deferred = null, puzzle_last_sent = {key: null, at: 0}, snap_gen = 0;
             var user_arrows = [], ua_last_sent = '', engine_hint_arrows = [], turn_override = null, turn_detected_prev = null, turn_detected_board = null;
             var abandon_search = () => {}, dispose_threat_human = () => {}, ua_dispose = () => {}, snap_follow_stop = () => {}, stop_current_engine = () => {};
@@ -4755,7 +4755,7 @@ print(json.dumps(r))`;
             var offscreen_engine = {uci: (l) => uci.push(l)}; var ENGINE_CLIENT = 'toolbar';
             var NO_ELO_ENGINES = [], ELO_RANGE = {}, SKILL_ENGINES = [], RODENT_ENGINES = [];
             var is_remote = () => false, effective_multipv = () => 1, engine_elo = () => 0, update_engine_id = () => {}, on_engine_error = (e) => { throw new Error(e); };`
-            + sl('const WASM_ENGINES =', 'const offscreen_engine =') + sl('async function ensure_offscreen_engine', 'function send_engine_uci(')
+            + sl('const WASM_ENGINES =', 'const offscreen_engine =') + sl('let engine_start = 0;', 'function send_engine_uci(')
             + sl('function send_engine_uci(', 'let pending_engine_options') + sl('function abandon_search()', 'function remote_result_gate(') + `
             // on_new_pos reduced to its held branch and its last_eval assignment
             function on_new_pos(fen) {
@@ -5074,7 +5074,7 @@ print(json.dumps(r))`;
             native_inflight: null, send_engine_uci() {}, PANEL_BOOTED: true, snap_gen: 0, fen_poll_timer: null,
             dispose_threat_human() {}, ua_dispose() {}, user_arrows: [], ua_last_sent: '', engine_hint_arrows: [],
             snap_crop: null, setup_view: null, snap_follow_stop() {}, stash_setup_state() {}, stop_current_engine() {},
-            turn_override: null, turn_detected_prev: null, turn_detected_board: null, panel_rebuild_pending: false});
+            turn_override: null, turn_detected_prev: null, turn_detected_board: null, panel_rebuild_pending: false, panel_boot: 0});
         vm.runInContext(fn('puzzle_send_still_wanted') + sl('function request_automove(', 'function request_double_premove(')
             + fn('abandon_search') + fn('maybe_play_puzzle_move') + fn('watch_puzzle_move')
             + 'var Panel = {' + suspendOf(psrc) + '};', c);
@@ -5585,7 +5585,7 @@ print(json.dumps(r))`;
     const c = vm.createContext({console, setTimeout: (f, ms) => { timers.push({f, ms}); },
         chrome: {runtime: {sendMessage() {}, connect: () => ({onMessage: {addListener() {}}, onDisconnect: {addListener() {}},   // like Chrome: our own disconnect fires nothing here
             postMessage: (m) => posted.push(m.cmd), disconnect() { closed++; }})}}});
-    vm.runInContext(`var native_seq = 0, native_bg_port = null, native_bg_port_name = null, engine_ready = true, last_init_fp = 'x', ENGINE_CLIENT = '7';
+    vm.runInContext(`var native_seq = 0, native_bg_port = null, native_bg_port_name = null, engine_ready = true, last_init_fp = 'x', engine_start = 0, wasm_engine_loading = false, wasm_search_held = false, ENGINE_CLIENT = '7';
         const native_pending = new Map(); function native_port_name() { return 'tetrarch-native'; } function abandon_search() {} function maia2_dispose() {}
         ${['native_send', 'native_bg', 'stop_current_engine'].map(n => declSrc(s, n)).join('\n')}`, c);
     const ask = (name) => c.native_send('analyse', {fen4: name}, null, 41000).then(() => settled.push(name + ' answered'), e => settled.push(name + ' ' + e.message));
@@ -6846,7 +6846,7 @@ print(json.dumps(r))`;
         }
         const c = vm.createContext({window: {AudioContext: FakeCtx}, clearInterval() {}, clearTimeout() {}, setTimeout() {}});
         vm.runInContext(`var PANEL_BOOTED = true, config = {autoplay: true, background_play: true}, keep_alive_ctx = null,
-            user_has_gestured = false, fen_poll_timer = null, panel_rebuild_pending = false, puzzle_move_timer = null,
+            user_has_gestured = false, panel_boot = 0, fen_poll_timer = null, panel_rebuild_pending = false, puzzle_move_timer = null,
             puzzle_retry_timer = null, puzzle_defer_timer = null, puzzle_deferred = null, puzzle_last_sent = null, user_arrows = [], ua_last_sent = '', engine_hint_arrows = [],
             setup_fen = null, snap_crop = null, setup_view = null, turn_override = null, turn_detected_prev = null, turn_detected_board = null, snap_gen = 0;
             ${fn('function keep_alive_wanted() {')}
@@ -7075,7 +7075,7 @@ print(json.dumps(r))`;
         const susp = suspendOf(psrc).replace(/^    suspend: /, 'var suspend = ').replace(/},\s*$/, '};');
         const recheck = fn('redetect_position') + 'var recheck = redetect_position;';
         vm.runInContext(`var config = {variant: 'chess', help_mode: false}, setup_fen = null, snap_crop = null, setup_view = null, snap_flipped = false, snap_side_set = false,
-                PANEL_BOOTED = true, snap_gen = 0, fen_poll_timer = null, puzzle_move_timer = null, puzzle_retry_timer = null, puzzle_defer_timer = null, puzzle_deferred = null,
+                PANEL_BOOTED = true, panel_boot = 0, snap_gen = 0, fen_poll_timer = null, puzzle_move_timer = null, puzzle_retry_timer = null, puzzle_defer_timer = null, puzzle_deferred = null,
                 puzzle_last_sent = {key: null, at: 0}, panel_rebuild_pending = false, user_arrows = [], ua_last_sent = '', engine_hint_arrows = [],
                 turn_override = null, turn_detected_prev = null, turn_detected_board = null, last_eval = {}, prev_ply_count = 0, opp_spend, opp_clock_mark, last_our_eval,
                 opp_turn_at, explorer_out_of_book, explorer_data, explorer_empty_streak, turn;
@@ -10393,7 +10393,7 @@ const G1 = (() => {
             PANEL_ROOT: {getElementById: (id) => id === 'qs_engine_id' ? row : id === 'qs_engine' ? sel : null}});
         vm.runInContext(`var config = {engine: 'remote', variant: 'chess', memory: 64, threads: 1, elo: 0, premove: false, maia_level: '1500', rodent_personality: '---'};
             var engine, engine_ready = false, last_init_engine = null, last_init_variant = null, last_init_maia = null, last_init_fp = null;
-            var one_pass_owed = 0, pending_engine_options = {}, search_active = false, remote_multipv_set = null, engine_net_seen = '';
+            var engine_start = 0, one_pass_owed = 0, pending_engine_options = {}, search_active = false, remote_multipv_set = null, engine_net_seen = '';
             var WASM_ENGINES = [], offscreen_engine = {};
             var is_remote = () => true, effective_multipv = () => 1, remote_engine_options = () => ({}),
                 request_remote_configure = () => Promise.resolve({}), note_remote_elo = () => {}, on_remote_error = () => {};
@@ -11522,7 +11522,7 @@ const G1 = (() => {
         const susp = suspendOf(s);
         const cleared = [];
         const sc = vm.createContext({clearInterval() {}, clearTimeout: (t) => cleared.push(t)});
-        vm.runInContext(`var PANEL_BOOTED = false, fen_poll_timer = null, panel_rebuild_pending = false, puzzle_move_timer = null,
+        vm.runInContext(`var PANEL_BOOTED = false, panel_boot = 0, fen_poll_timer = null, panel_rebuild_pending = false, puzzle_move_timer = null,
             puzzle_retry_timer = null, puzzle_defer_timer = 'watchdog', puzzle_deferred = {fen: 'x'};
             function keep_alive() {}\nvar P = {${susp}};\nP.suspend();`, sc);
         r.suspend = {cleared: cleared.includes('watchdog'), deferred: vm.runInContext('puzzle_deferred', sc)};
@@ -13544,7 +13544,7 @@ const G1 = (() => {
             native_inflight: null, send_engine_uci() {}, PANEL_BOOTED: true, snap_gen: 0, fen_poll_timer: null,
             dispose_threat_human() {}, ua_dispose() {}, user_arrows: [], ua_last_sent: '', engine_hint_arrows: [],
             snap_crop: null, setup_view: null, snap_follow_stop() {}, stash_setup_state() {}, stop_current_engine() {},
-            turn_override: null, turn_detected_prev: null, turn_detected_board: null, panel_rebuild_pending: false});
+            turn_override: null, turn_detected_prev: null, turn_detected_board: null, panel_rebuild_pending: false, panel_boot: 0});
         vm.runInContext(fn('puzzle_send_still_wanted') + sl('function request_automove(', 'function request_double_premove(')
             + fn('abandon_search') + 'var Panel = {' + suspendOf(psrc) + '};', c);
         vm.runInContext("request_automove('a1a8')", c);
@@ -14213,7 +14213,7 @@ const G1 = (() => {
     const init = declSrc(psrc, 'initPanel'), handler = declSrc(psrc, 'on_panel_message');
     ok('PART-CALLS-1: initPanel installs the message handler', /PANEL_MSG_HANDLER = on_panel_message;/.test(init));
     ok('PART-CALLS-1: initPanel wires the page gestures, waits for the board, then starts the engine and wires the buttons',
-       /\n    wire_page_gestures\(\);[\s\S]*\n    init_quick_settings\(\);[\s\S]*\n    await build_panel_board\(\);[\s\S]*initialize_engine\(true\);[\s\S]*\n    wire_panel_buttons\(\);/.test(init));
+       /\n    wire_page_gestures\(\);[\s\S]*\n    init_quick_settings\(\);[\s\S]*\n    await build_panel_board\(\);[\s\S]*initialize_engine\([\s\S]*\n    wire_panel_buttons\(\);/.test(init));
     ok('PART-CALLS-1: a bestmove with no move ends there, and only a final answer explains itself or autoplays',
        /show_variant_over\(vres\);\s*return;[\s\S]*show_no_move\(isTerminal\);\s*return;[\s\S]*if \(isTerminal && config\.autoplay\) say_why_not_autoplaying\(best\);[\s\S]*&& config\.autoplay && isTerminal\) \{[\s\S]*?autoplay_best_move\(best\);/.test(declSrc(psrc, 'on_engine_best_move')));
     ok('PART-CALLS-1: the handler holds a move-dropped reason, notes the clocks and adopts the position',
