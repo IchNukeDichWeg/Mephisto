@@ -7166,10 +7166,9 @@ async function run_self_test() {
         checks.push(nativeOK ? native : frame ? `${native} (${i18n('panel.native_host_old_short', 'host out of date: {hint}', {hint: native_update_hint()})})`
             : `${native} (${native_setup_hint()})`);
     }
-    // only the feature rows that apply here
-    const feats = feature_rows(health_state()).filter(r => r.ok !== null);
-    for (const r of feats) checks.push(`${r.key ? i18n(r.key, r.label) : r.label} ${mark(r.ok)}`);
-    const allOK = scrapeOK && engineOK && nativeOK && feats.every(r => r.ok);
+    const feats = feature_rows();
+    for (const [key, label, works] of feats) checks.push(`${i18n(key, label)} ${mark(works)}`);
+    const allOK = scrapeOK && engineOK && nativeOK && feats.every(([, , works]) => works);
     const line = i18n('panel.selftest.result', 'Self-test: {checks}', {checks: checks.join(' · ')});
     show_detection(el, line);
     el.classList.toggle('unsupported', !allOK);
@@ -7195,46 +7194,16 @@ async function run_self_test() {
     }, SELF_TEST_MS);
 }
 
-// Where each fact lives, so the check and the diagnostics cannot drift.
-function health_state() {
-    const fen = last_eval?.fen || null;
-    const men = fen ? piece_count(fen) : null;
-    return {
-        lines: effective_multipv(),
-        needsLines: [...MULTIPV_FLOOR_MODES.filter(k => config?.[k]), ...(config && style_needs_lines() ? ['playstyle'] : [])],
-        playerBook: config?.player_book
-            ? {who: parse_player_book_user(), ...player_book_status(),
-               raw: String(config.player_book_user || '').trim(),
-               valid: PLAYER_BOOK_USER_RE.test(String(config.player_book_user || '').trim())} : null,
-        tablebase: tablebase_enabled()
-            ? {men, max: tablebase_max_men(), inRange: men != null && men <= tablebase_max_men(),
-               answered: !!(tablebase_data && fen && tablebase_data.fen === fen)} : null,
-    };
-}
-
-// A feature switched on with what it needs missing looks exactly like a working panel. `ok: null` =
-// does not apply here. `key` translates the label on the Self-test line; label and detail stay English.
-function feature_rows(st) {
-    const rows = [];
-    const row = (label, ok, detail, key) => rows.push({label, ok, detail, key});
-    const needs = st.needsLines || [];
-    row('Engine lines', needs.length ? (st.lines >= 2) : null,
-        needs.length ? `${needs.join(' + ')} read the engine's second line; it is searching ${st.lines}`
-                     : 'nothing switched on needs a second line', 'panel.selftest.lines');
-    const pb = st.playerBook;
-    row('Player book', pb ? !!pb.loaded : null,
-        !pb ? 'switched off'
-            : !pb.who ? (!pb.raw ? 'no player named -- put a username in Settings'
-                         : !pb.valid ? `"${pb.raw}" is not a valid username`
-                         : 'cannot tell which site -- write lichess:name or chesscom:name')
-            : pb.loaded ? `${pb.games} of ${pb.who.name}'s games`
-            : 'the archive has not answered yet', 'panel.selftest.player_book');
-    const tb = st.tablebase;
-    row('Tablebase', tb ? (tb.inRange ? !!tb.answered : null) : null,
-        !tb ? 'switched off'
-            : !tb.inRange ? `${tb.men ?? '?'} men on the board -- solved play starts at ${tb.max ?? TABLEBASE_MAX_MEN}`
-            : tb.answered ? 'this position is solved'
-            : 'no answer for this position yet', 'panel.selftest.tablebase');
+// A feature switched on with what it needs missing looks exactly like a working panel. The Self-test names each
+// one that is on and applies here: [translation key, English, whether it has what it needs].
+function feature_rows() {
+    const rows = [], fen = last_eval.fen;
+    if (multipv_floor() > 1) rows.push(['panel.selftest.lines', 'Engine lines', effective_multipv() > 1]);
+    if (config.player_book) rows.push(['panel.selftest.player_book', 'Player book', player_book_status().loaded]);
+    // more men than the tables hold is not a fault
+    if (tablebase_enabled() && fen && piece_count(fen) <= tablebase_max_men()) {
+        rows.push(['panel.selftest.tablebase', 'Tablebase', tablebase_data?.fen === fen]);
+    }
     return rows;
 }
 
@@ -9321,7 +9290,7 @@ function hz_same_game(prev, mark, strict) {
     return changed <= (config.variant === 'atomic' ? 20 : 8);
 }
 
-const {PLAYER_BOOK_USER_RE, parse_player_book_user, reset_player_book, player_book_status, maybe_player_book,
+const {parse_player_book_user, reset_player_book, player_book_status, maybe_player_book,
     player_book_at, player_book_pick, player_book_label} = self.MephistoParts.playerBook(popup);
 
 const {request_second_opinion, second_opinion_rating_changed, second_opinion_label} = self.MephistoParts.secondOpinion(popup);

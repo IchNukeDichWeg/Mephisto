@@ -697,30 +697,19 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 {
     console.log('\nself-test rows:');
     const pj = panelSource();
-    const c = {console};
-    c.self = c;
-    vm.createContext(c);
-    vm.runInContext('var TABLEBASE_MAX_MEN = 7;\n'
-        + pj.slice(pj.indexOf('function feature_rows('),
-                   pj.indexOf('function live_stats(')), c);
-    const of = (st) => Object.fromEntries(c.feature_rows(st).map(r => [r.label, r.ok]));
-    eq('nothing switched on is nothing to report',
-       of({lines: 1, needsLines: [], playerBook: null, tablebase: null}),
-       {'Engine lines': null, 'Player book': null, 'Tablebase': null});
-    eq('a style on one line is the failure it used to be silently',
-       of({lines: 1, needsLines: ['playstyle'], playerBook: null, tablebase: null})['Engine lines'], false);
-    eq('...and two lines answers it', of({lines: 2, needsLines: ['playstyle'], playerBook: null, tablebase: null})['Engine lines'], true);
-    eq('a book that never loaded is a fault, not a silence',
-       of({lines: 1, needsLines: [], playerBook: {who: {name: 'me'}, loaded: false, games: 0}, tablebase: null})['Player book'], false);
-    eq('...and a loaded one passes',
-       of({lines: 1, needsLines: [], playerBook: {who: {name: 'me'}, loaded: true, games: 12}, tablebase: null})['Player book'], true);
-    eq('a tablebase with too many men on the board is not a fault',
-       of({lines: 1, needsLines: [], playerBook: null, tablebase: {men: 20, inRange: false, answered: false}})['Tablebase'], null);
-    eq('...but one in range that has not answered is',
-       of({lines: 1, needsLines: [], playerBook: null, tablebase: {men: 5, inRange: true, answered: false}})['Tablebase'], false);
-    const detail = c.feature_rows({lines: 1, needsLines: ['complexity_clock', 'playstyle'], playerBook: null, tablebase: null})[0].detail;
-    ok('the row says WHICH feature is waiting on a line it has not got', /complexity_clock \+ playstyle/.test(detail), detail);
-    ok('...and so does the one-tap self-test', /const feats = feature_rows\(health_state\(\)\)\.filter\(r => r\.ok !== null\);/.test(pj));
+    // a panel with nothing switched on, plus `st`
+    const rows = (st) => {
+        const c = vm.createContext({config: {}, last_eval: {fen: 'F'}, tablebase_data: null, multipv_floor: () => 1, effective_multipv: () => 2,
+            player_book_status: () => ({loaded: false}), tablebase_enabled: () => false, piece_count: () => 5, tablebase_max_men: () => 7, ...st});
+        vm.runInContext(declSrc(pj, 'feature_rows'), c);
+        return c.feature_rows().map(([, label, works]) => `${label} ${works}`).join();
+    };
+    eq('nothing switched on is nothing to report', rows({}), '');
+    eq('a feature that reads the second line needs one', [1, 2].map(n => rows({multipv_floor: () => 2, effective_multipv: () => n})), ['Engine lines false', 'Engine lines true']);
+    eq('a book that never loaded is a fault, not a silence', [false, true].map(loaded => rows({config: {player_book: true}, player_book_status: () => ({loaded})})), ['Player book false', 'Player book true']);
+    const tb = (st) => rows({tablebase_enabled: () => true, ...st});
+    eq('a tablebase in range that has not answered this position is a fault; too many men or no position is not',
+       [tb({}), tb({tablebase_data: {fen: 'E'}}), tb({tablebase_data: {fen: 'F'}}), tb({piece_count: () => 20}), tb({last_eval: {fen: ''}})], ['Tablebase false', 'Tablebase false', 'Tablebase true', '', '']);
     // ...where it can still be read. The detection line is repainted on every engine frame, so the
     // result used to be correct and invisible during a live game.
     ok('the self-test result also lands where the panel does not paint over it',
@@ -5821,13 +5810,6 @@ print(json.dumps(r))`;
 // ---- audit 3.1.333 POPUP3-7: the Player book row names why no player could be used ----
 {
     const pj = panelSource();
-    const c = {console}; c.self = c; vm.createContext(c);
-    vm.runInContext('var TABLEBASE_MAX_MEN = 7;\n'
-        + (declsOf(pj, ['feature_rows']) + '\n'), c);
-    const d = (pb) => c.feature_rows({lines: 1, needsLines: [], playerBook: pb, tablebase: null}).find(r => r.label === 'Player book').detail;
-    ok('POPUP3-7 (3.1.333): empty box says no player named', /no player named/.test(d({who: null, raw: '', valid: false})));
-    ok('POPUP3-7 (3.1.333): a bad name says it is not valid', /"a b" is not a valid username/.test(d({who: null, raw: 'a b', valid: false})));
-    ok('POPUP3-7 (3.1.333): a bare name off lichess/chess.com asks for the site', /cannot tell which site/.test(d({who: null, raw: 'magnus', valid: true})));
     const re = new Function(pj.match(/const PLAYER_BOOK_USER_RE = (\/.*\/i);/)[0] + ' return PLAYER_BOOK_USER_RE;')();
     ok('POPUP3-7 (3.1.333): the shared regex keeps lichess:name and refuses a space', re.test('lichess:abc') && !re.test('a b')); }
 // ---- audit 3.1.333 POPUP2-6: the Why line and the read-position strings go through i18n ----
@@ -6338,7 +6320,7 @@ print(json.dumps(r))`;
             last_eval: {}, config: {engine: native ? 'stockfish-native' : 'sf18'}, NATIVE_ENGINES: ['stockfish-native'],
             native_host_probe: () => new Promise(r => resolveProbe.push(r)), native_port_name: () => 'p',
             native_host_outdated: () => false, native_setup_hint: () => 'h', native_update_hint: () => 'h',
-            feature_rows: () => [], health_state: () => ({}), i18n: (k, d) => d,
+            feature_rows: () => [], i18n: (k, d) => d,
             Date: {now: () => now},
             setTimeout: (f, ms) => { timers.push({at: now + ms, f, id: ++tid}); return tid; },
             clearTimeout: (id) => { timers = timers.filter(t => t.id !== id); }});
@@ -9163,8 +9145,6 @@ const G1 = (() => {
                 f({engine: 'cloud-chessapi', variant: 'chess'}, 'playstyle_applies()'), f({engine: 'remote', variant: 'chess'}, 'playstyle_applies()'),
                 f({engine: 'tetrarch-native', variant: 'chess'}, 'playstyle_applies()'), f({engine: 'sf18', variant: 'atomic'}, 'playstyle_applies()')];
     ok('SIMP-STYLE: the row applies at Multi Lines 1; a cloud, remote or four-player engine and a Fairy variant still hide it', ap.join() === 'true,true,false,false,false,false', ap);
-    ok('SIMP-STYLE: the health check names the style when it is what needs the second line',
-       /needsLines: \[\.\.\.MULTIPV_FLOOR_MODES\.filter\(k => config\?\.\[k\]\), \.\.\.\(config && style_needs_lines\(\) \? \['playstyle'\] : \[\]\)\],/.test(psrc));
     const sh = declSrc(psrc, 'wire_playstyle');
     ok('SIMP-STYLE: the panel select re-searches when the style moves the width; the settings mirror no longer reads Multi Lines',
        /const width = effective_multipv\(\);[\s\S]*?if \(effective_multipv\(\) !== width\) search_again_at_new_width\(\);/.test(sh)
@@ -11711,12 +11691,13 @@ const G1 = (() => {
         fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8') + `
         MephistoI18n.setFallback(EN); MephistoI18n.setStrings('de', DE);
         var i18n = (k, d, v) => MephistoI18n.t(k, d, v);
-        var idle_hold_until = 0, idle_reason_text = '', TABLEBASE_MAX_MEN = 7;
+        var idle_hold_until = 0, idle_reason_text = '';
         var PANEL_ROOT = {getElementById: (id) => id === 'game-detection' ? EL : id === 'idle-reason' ? IDLE : null};
         var last_eval = {fen: 'F', lines: [{pv: 'e2e4'}]}, config = {engine: 'sf-native'}, NATIVE_ENGINES = ['sf-native'];
         var native_port_name = () => 'p', native_host_outdated = () => false, native_setup_hint = () => 'HINT', native_update_hint = () => 'U';
         var native_host_probe = () => Promise.resolve(false);
-        var health_state = () => ({lines: 1, needsLines: ['complexity_clock'], playerBook: {who: null, raw: ''}, tablebase: {men: 5, max: 7, inRange: true, answered: true}});
+        config.player_book = true; var tablebase_data = {fen: 'F'}, multipv_floor = () => 2, effective_multipv = () => 1, player_book_status = () => ({loaded: false}),
+            tablebase_enabled = () => true, piece_count = () => 5, tablebase_max_men = () => 7;
         var setTimeout = () => 0, clearTimeout = () => {};`,
         {EN: en, DE: de, EL: el, IDLE: idle, JSON, Date, Promise});
     const running = (run(c, 'void (P = run_self_test())'), el.innerText);
@@ -12050,7 +12031,7 @@ const G1 = (() => {
         const idle = {textContent: '', hidden: true};
         const c = vm.createContext({
             PANEL_ROOT: {getElementById: (id) => id === 'game-detection' ? el : id === 'idle-reason' ? idle : null},
-            last_eval: {}, config: {engine: 'sf18'}, NATIVE_ENGINES: [], feature_rows: () => [], health_state: () => ({}),
+            last_eval: {}, config: {engine: 'sf18'}, NATIVE_ENGINES: [], feature_rows: () => [],
             i18n: (k, d) => d, Date: {now: () => now}, Infinity,
             setTimeout: (f, ms) => { timers.push({at: now + ms, f, id: ++tid}); return tid; },
             clearTimeout: (id) => { timers = timers.filter(t => t.id !== id); }});
