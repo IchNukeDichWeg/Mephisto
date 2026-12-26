@@ -4675,12 +4675,13 @@ const stretched = (box, content, more = {}) => ({...more, box, get scrollHeight(
     c.MutationObserver = class { constructor(cb) { c.obsCb = cb; } observe() {} };
     vm.runInContext('let panelGrowTimer = null; function resizePanelBox() { resizes++; }\n'
         + ['panelH', 'panelContentH', 'panelTargetH', 'watchPanelContent'].map(n => declSrc(cs, n)).join('\n'), c);
+    const node = (layer) => ({closest: (sel) => (sel === '[id$="-annotations"]' && layer ? {} : null)});
     const tick = (frameH, content, {scale = 0.8, compact = false} = {}) => {
         c.panelCompact = compact; c.resizes = 0;
         const frame = {style: {height: `${frameH}px`}, querySelector: () => body}, body = stretched(frame, content, {dataset: {}});
         c.wrap = {querySelector: () => frame}; c.panelWantW = 568 * scale;
         vm.runInContext('watchPanelContent(wrap.querySelector())', c);
-        c.obsCb(); c.timer();
+        c.obsCb([{target: node(false)}]); c.timer();
         return c.resizes;
     };
     // scale 0.8 in a 700 px window: ceiling floor((700 - 60) / 0.8) = 800; content 1000 is capped there
@@ -4689,6 +4690,9 @@ const stretched = (box, content, more = {}) => ({...more, box, get scrollHeight(
        tick(700, 1000) === 1 && tick(800, 700) === 1);
     ok('CONTENT1-RARE-11: content that fits, and compact, settle as before',
        tick(700, 700) === 0 && tick(646, 500) === 0 && tick(280, 1000, {compact: true}) === 0);
+    c.timer = null; c.obsCb([{target: node(true)}, {target: node(true)}]);
+    const arrows = c.timer; c.obsCb([{target: node(true)}, {target: node(false)}]);
+    ok('arrows drawn on the board do not make the panel measure itself, the lines under it do', arrows === null && typeof c.timer === 'function', [arrows, c.timer]);
     ok('a grown box whose content got shorter is resized once more', tick(792, 500) === 1 && c.wrap.querySelector().style.height === '792px', c.wrap.querySelector().style.height);
 }
 

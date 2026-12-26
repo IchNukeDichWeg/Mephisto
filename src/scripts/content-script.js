@@ -1010,8 +1010,9 @@ function watchPanelContent(frame) {
     const body = frame.querySelector('#mephisto-panel-body');
     if (!body || body.dataset.mephistoGrowWatched) return;
     body.dataset.mephistoGrowWatched = '1';
-    const obs = new MutationObserver(() => {
-        if (panelGrowTimer) return;
+    const obs = new MutationObserver((changes) => {
+        // the arrow layers lie on the board and never change the height, but most changes of a search are theirs
+        if (panelGrowTimer || changes.every(({target}) => target.closest('[id$="-annotations"]'))) return;
         panelGrowTimer = setTimeout(() => {
             panelGrowTimer = null;
             const wrap = overlayEl(PANEL_OVERLAY_ID);
