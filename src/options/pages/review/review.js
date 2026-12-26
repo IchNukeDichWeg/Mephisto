@@ -3253,7 +3253,7 @@ function buildCcrReport(review, pgnText) {
     if (!moves.length) return null;
     const stub = (color) => ({moves: moves.filter(m => m.color === color).length, acpl: null, top1: null, secMedian: null});
     return {
-        game: {tags: t, result: parsed.result || t.Result || '*', moves},
+        game: {...parsed, tags: t, result: parsed.result || t.Result || '*'},   // its moves keep the clocks, for reportPgn
         positions, moves,
         book: {plies: 0, name: review.opening?.name || ''},
         opts: {multipv: 1, variant: 'chess'},
