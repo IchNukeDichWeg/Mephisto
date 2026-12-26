@@ -113,6 +113,37 @@ const fenOf = (line) => line.replace(/^.*? search /, '');
         ok('a click in the move list marks the clicked move, and no other', p.run('cursor') === 2 && p.P.all.filter(e => e.classes.has('an-sel')).map(e => e.dataset.node).join() === cell.dataset.node
            && p.$('an_moves').querySelectorAll('.an-sel').length === 1, p.$('an_moves').innerHTML);
     }
+    // ---- back on a position analysed before: its deeper answer stays, and a finished depth is not searched again ----
+    {
+        const p = await visit({an_limit_kind: 'depth', an_depth: 22});
+        const line = (depth, cp, done) => ({depth, done, lines: [{pv: ['e2e4'], cp, depth}]});
+        const [e] = p.built, meta = () => p.$('an_engine_meta').textContent, rows = () => p.$('an_engine_lines').innerHTML;
+        p.$('an_pgn').value = '1. e4 e5';
+        p.$('an_load').click();
+        await p.since();
+        eq('a depth budget goes to the engine', e.budget.depth, 22);
+        e.emit(line(22, 31, true));
+        p.$('an_next').click(); await p.since();
+        p.$('an_prev').click();
+        eq('a depth already reached is shown as done, with no search', [(await p.since()).filter(l => / search /.test(l)), meta(), /\+0\.31/.test(rows())], [[], 'depth 22 · done', true]);
+        p.run("setCfg('an_depth', 30)");
+        p.$('an_next').click(); await p.since(); p.$('an_prev').click(); await p.since();
+        e.emit(line(1, -500));
+        eq('a deeper budget searches again, and depth 1 does not replace depth 22', [e.budget.depth, meta(), /\+0\.31/.test(rows())], [30, 'depth 22', true]);
+        e.emit(line(23, 40));
+        eq('...until the search is deeper', [meta(), /\+0\.40/.test(rows())], ['depth 23', true]);
+    }
+    {
+        // the same board with other pieces in hand is another position: the answer of one is not shown for the other
+        const p = await visit({an_variant: 'crazyhouse', an_engine: 'fairy-stockfish-14-nnue', an_limit_kind: 'depth', an_depth: 10});
+        p.$('an_pgn').value = '1. e4 d5 2. exd5 Qxd5';
+        p.$('an_load').click();
+        p.$('an_last').click();
+        await p.since();
+        p.built[0].emit({depth: 10, done: true, lines: [{pv: ['P@e4'], cp: 77, depth: 10}]});
+        p.run("Object.assign(positions[cursor], {holdings: {w: '', b: 'p'}}); go(cursor)");
+        eq('crazyhouse: with an empty pocket the position is searched anew', [(await p.since()).filter(l => / search /.test(l)).length, /\+0\.77/.test(p.$('an_engine_lines').innerHTML)], [1, false]);
+    }
     {
         const p = await visit({an_game: 'shogi'});
         await p.tick(300);

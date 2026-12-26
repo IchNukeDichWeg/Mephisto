@@ -27,9 +27,6 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
             /an_depth: 22/.test(aj) && /an_limit_kind: 'time'/.test(aj)],
         ['moving on waits for the old search before starting the new one',
             /function stopSearch\(\)/.test(aj) && /await stopSearch\(\);/.test(aj)],
-        // the engine is fed engineFen(pos) -- the node's full state (crazyhouse pockets, 3check
-        // counts) -- while the page keys its caches by the plain fen the board renders
-        ['results stream in rather than arriving once', /startInfinite\(engineFen\(pos\), pos\.turn, \(res\) =>/.test(aj)],
         ['Maia 1 sweeps its own bands', /: MAIA_BANDS\.slice\(\);/.test(aj)],
         // The steps used to be spelled out here AND in the review page. They moved to engines.js
         // when Maia 2 was added, because the two nets do not take the same dial -- the values
@@ -1100,7 +1097,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
         ${fn('async function buildHuman(')}
         ${fn('async function reloadHuman()')}
         ${fn('async function humanFor(')}
-        function renderRing() {}
+        function renderRing() {} const engineFen = (p) => p.fen;
         ${fn('function render()')}`, c);
     (async () => {
         const settle = async () => { for (let i = 0; i < 50; i++) await null; };
@@ -1268,7 +1265,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
     const c = vm.createContext({Promise, kind: '', calls: []});
     vm.runInContext(`let bandRun = 0, human = {dispose() {}}, humanKey = 'maia|1500', humanChain = Promise.resolve();
         const cursor = 0, positions = [{fen: 'start', turn: 'w'}], humanCache = new Map(), bandCache = new Map(), CFG = {an_band: 1500};
-        const evalCache = new Map([['start', {lines: [{pv: ['e2e4']}]}]]);
+        const evalCache = new Map([['start', {lines: [{pv: ['e2e4']}]}]]), engineFen = (p) => p.fen;
         const cfg = (k) => (k === 'an_human' ? kind : 1500); const anVariant = () => 'chess';
         function syncBandRow() {} function largeGame() { return false; } function takesRating() { return false; } function ratingFor(k, b) { return b; }
         function renderHumanLines() {} function render() { calls.push('render'); } function status() {}
@@ -1639,7 +1636,7 @@ globalThis.largeBoardTable = () => {
     const c = vm.createContext({calls, cursor: 0, positions: [{fen: 'ANALYSIS', turn: 'w'}],
         board: {position: (f) => calls.push('position ' + f)}, buildBoard() {}, largeGame: () => false,
         evalCache: new Map([['ANALYSIS', {lines: [{pv: ['e2e4']}]}]]), evalCache2: new Map(), humanCache: new Map(),
-        humanCacheKey: (f) => f, cfg: () => '', $: () => null,
+        humanCacheKey: (f) => f, engineFen: (p) => p.fen, cfg: () => '', $: () => null,
         renderExtras: () => calls.push('extras'), renderEval: () => calls.push('eval'), renderEngineLines: () => calls.push('lines'),
         renderEngine2Lines() {}, renderHumanLines: () => calls.push('human'), renderArrows: () => calls.push('arrows'),
         renderBook: () => calls.push('book'), highlightMove() {}});
@@ -3305,7 +3302,7 @@ globalThis.largeBoardTable = () => {
         const CMP_NETS = [{id: 'maia3', label: 'Maia 3'}]; const CFG = {an_band: '1500'}; const MAIA2_FIRST_PLY = 0;
         const anVariant = () => 'chess', cfg = () => '', nearestMaia1Band = (b) => b, ratingFor = (k, b) => b, fenPly = () => 9, engineOpts = () => ({});
         const makeEngine = () => ({start: async () => {}, dispose() {}, analyse: async () => { if (step) step(); return {lines: [{pv: ['e2e4'], prob: 0.5}]}; }});
-        const esc = String, sanOf = (f, u) => u, largeGame = () => false, evalCache = new Map(), evalCache2 = new Map(), humanCache = new Map(), humanCacheKey = (f) => f;
+        const esc = String, sanOf = (f, u) => u, largeGame = () => false, engineFen = (p) => p.fen, evalCache = new Map(), evalCache2 = new Map(), humanCache = new Map(), humanCacheKey = (f) => f;
         function buildBoard() {} function renderExtras() {} function renderEval() {} function renderEngineLines() {} function renderHumanLines() {}
         function renderArrows() {} function renderBook() {} function highlightMove() {}
         ${decls(aj, 'tr', 'numText')}

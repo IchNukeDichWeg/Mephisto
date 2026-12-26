@@ -166,7 +166,7 @@ let engine = null;       // the analysis engine
 let human = null;        // the human model, started and stopped INDEPENDENTLY of the engine
 let humanKey = null;     // which model+band is loaded
 let liveSearch = null;
-let evalCache = new Map();
+let evalCache = new Map();   // engineFen(pos) -> result: pockets and check counts are not in the plain fen
 let humanCache = new Map();
 let bandCache = new Map();
 let bookMoves = null;    // {name, entries: Map(positionKey -> [{uci, weight}])} or {name, polyglot: ArrayBuffer}
@@ -1008,7 +1008,7 @@ async function reloadHuman() {
             if (!h) {
                 renderHumanLines(pos, null);
                 // turned Off: clear its chart and arrow (not when the page was left mid-load)
-                if (!cfg('an_human')) { renderArrows(pos, evalCache.get(pos.fen), null); renderBands(pos); }
+                if (!cfg('an_human')) { renderArrows(pos, evalCache.get(engineFen(pos)), null); renderBands(pos); }
                 return;
             }
         }
@@ -1128,18 +1128,26 @@ async function analyseNow(gen) {
         ? Math.max(1, Math.min(AN_DEPTH_MAX, +cfg('an_depth') || CFG.an_depth)) : 0;
     const meta1 = (res) => tr('an.meta_depth', 'depth {depth}', {depth: res.depth})
         + `${res.nodes ? ` · ${nodesText(res.nodes)}` : ''}${res.done ? ` · ${tr('an.meta_done', 'done')}` : ''}`;
-    // One column's search. The engine sees the node's FULL state; the caches stay keyed by the plain
-    // fen. A native search that failed says so, as a failed start does.
-    const startColumn = (eng, col, cache, draw, failed) => eng.startInfinite(engineFen(pos), pos.turn, (res) => {
-        if (cursor !== at || positions[at]?.fen !== pos.fen) return;
-        cache.set(pos.fen, res);
-        draw(res);
-        setMeta($(`an_${col}_meta`), meta1(res), res.done ? 'done' : 'search');
-    }, {depth: wantDepth, onError: (err) => {
-        if (cursor !== at || positions[at]?.fen !== pos.fen) return;
-        notRunning(col);
-        status(failed(err), 'err');
-    }});
+    // One column's search, on the node's FULL state. A native search that failed says so, as a failed start does.
+    // BACK ON A POSITION SEEN BEFORE its deeper lines stay up until this search has passed them, and a depth
+    // that was reached is not searched again.
+    const startColumn = (eng, col, cache, draw, failed) => {
+        const fen = engineFen(pos), old = cache.get(fen);
+        const show = (res) => {
+            cache.set(fen, res);
+            draw(res);
+            setMeta($(`an_${col}_meta`), meta1(res), res.done ? 'done' : 'search');
+        };
+        if (wantDepth && old?.done && old.depth >= wantDepth) { show(old); return null; }
+        return eng.startInfinite(fen, pos.turn, (res) => {
+            if (cursor !== at || positions[at]?.fen !== pos.fen) return;
+            show(old?.depth > res.depth ? {...old, done: res.done} : res);
+        }, {depth: wantDepth, onError: (err) => {
+            if (cursor !== at || positions[at]?.fen !== pos.fen) return;
+            notRunning(col);
+            status(failed(err), 'err');
+        }});
+    };
     const search = startColumn(e, 'engine', evalCache, (res) => {
         renderEval(pos, res);
         renderEngineLines(pos, res);
@@ -1609,14 +1617,14 @@ function render() {
     board?.position(pos.fen);
     renderRing(pos.fen);
     renderExtras(pos);
-    const ev = evalCache.get(pos.fen);
+    const key = engineFen(pos), ev = evalCache.get(key);
     const hum = humanCache.get(humanCacheKey(pos.fen));
     renderEval(pos, ev);
     renderEngineLines(pos, ev);
     const col2 = $('an_engine2_col');
     if (col2) col2.classList.toggle('hidden', !cfg('an_engine2'));
     col2?.parentElement?.classList.toggle('an-cols-3', !!cfg('an_engine2'));
-    if (cfg('an_engine2')) renderEngineLines(pos, evalCache2.get(pos.fen), true);
+    if (cfg('an_engine2')) renderEngineLines(pos, evalCache2.get(key), true);
     renderHumanLines(pos, hum);
     renderArrows(pos, ev, hum);
     renderBook();
