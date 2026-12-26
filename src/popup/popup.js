@@ -2189,7 +2189,10 @@ function on_engine_best_move(best, threat, isTerminal=false) {
         request_safety_net_human(last_eval.fen);
         if (config.simon_says_mode) {
             const l0 = last_eval.lines[0];
-            if (l0 != null) {
+            // once per position and piece: each line is a message to the worker, and one per painted frame
+            // pushed everything else out of the diagnostics trace
+            if (l0 != null && last_eval.brain_told !== piece) {
+                last_eval.brain_told = piece;
                 const score = 'mate' in l0 ? `#${l0.mate}` : l0.score / 100.0;
                 request_console_log(`${piece} ==> ${score}`);
             }
