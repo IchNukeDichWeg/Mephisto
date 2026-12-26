@@ -5317,6 +5317,7 @@ function paint_new_position(fen) {
 function reset_for_new_game() {
     forget_opponent_pace();
     forget_book();
+    last_pos_eval = opp_alert_armed = null;   // the last game's position is not the one before this one
     // a new opponent and a new clock: a 15+10 base time must not reach the bullet game after it
     game_max_clock_s = 0;
     reset_opponent_prep();
@@ -7520,20 +7521,36 @@ let last_pos_eval = null; // {fen, cpWhite, depth, sideToMove} of the position c
 const ALERT_CLASSES = ['blunder', 'miss', 'mistake', 'inaccuracy'];
 let opp_alert_armed = null; // {beforeCpWhite, oppColor} set when the opponent just moved; cleared on fire
 
+// Does one legal move lead from one position to the other? A rematch, the next puzzle, a step back and a
+// skipped ply are no move of theirs: a game lost by them made the next one start with "Blunder". Not asked
+// where chess.js cannot list every move (Crazyhouse drops) or one turn is two (Trap Door Chess).
+function one_move_apart(before, after) {
+    if (config.variant === 'crazyhouse' || config.variant === 'trapdoor') return true;
+    const board_of = (fen) => fen.split(' ', 2).join(' ');
+    try {
+        const c = new Chess(config.variant, before);
+        return c.moves({verbose: true}).some(m => {
+            c.move(m);
+            const hit = board_of(c.fen()) === board_of(after);
+            c.undo();
+            return hit;
+        });
+    } catch (e) { return true; }   // a position chess.js cannot read is no reason to stay silent
+}
+
 // On a new position (before last_eval resets): if the one we analysed was the opponent's turn and
 // reached depth, its eval is the "before their move" value.
 function opp_alert_on_new_pos(newFen) {
-    if (!config.opp_alert || !last_pos_eval) { opp_alert_armed = null; return; }
     // A re-push of the same position (chess.com does it routinely) must not disarm, or the alert never
     // fired before the first deep eval.
-    if (last_pos_eval.fen === newFen) return;
+    if (config.opp_alert && last_pos_eval?.fen === newFen) return;
+    const before = last_pos_eval;
     opp_alert_armed = null;
-    if (!config.opp_alert || !last_pos_eval || last_pos_eval.fen === newFen) return;
-    if (last_pos_eval.depth < OPP_ALERT_MIN_DEPTH) return; // shallow "before" -> don't trust it
+    if (!config.opp_alert || !before || before.depth < OPP_ALERT_MIN_DEPTH) return; // shallow "before" -> don't trust it
     const our = (our_side() === 'white') ? 'w' : 'b';
-    if (last_pos_eval.sideToMove !== our) { // it was the OPPONENT to move -> they just made this move
-        opp_alert_armed = {beforeCpWhite: last_pos_eval.cpWhite, oppColor: last_pos_eval.sideToMove,
-                           beforeFen: last_pos_eval.fen};
+    // it was the OPPONENT to move -> they just made this move
+    if (before.sideToMove !== our && one_move_apart(before.fen, newFen)) {
+        opp_alert_armed = {beforeCpWhite: before.cpWhite, oppColor: before.sideToMove, beforeFen: before.fen};
     }
 }
 

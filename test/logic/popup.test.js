@@ -5610,6 +5610,21 @@ print(json.dumps(r))`;
     timers[1].f(); await flush();
     ok('NATIVE-STOP: ...and the next search still has its own timeout', settled.length === 1 && /^new no answer/.test(settled[0]), settled);
 })().catch(e => { fails++; console.log('FAIL NATIVE-STOP threw: ' + (e && e.stack || e)); });
+// ---- the opponent alert arms only when the new position is one move after the one that was analysed ----
+{
+    const c = chessWorld({console, our_side: () => 'white'});
+    vm.runInContext(`var config = {opp_alert: true, variant: 'chess'}; var last_pos_eval, opp_alert_armed;`
+        + declsOf(panelSource(), ['OPP_ALERT_MIN_DEPTH', 'one_move_apart', 'opp_alert_on_new_pos']), c);
+    const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', E4 = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1',
+        E5 = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2', LOST = '6k1/5ppp/8/8/8/8/q4PPP/6K1 b - - 0 30';
+    const arms = (before, after, variant = 'chess') => { c.config.variant = variant; c.opp_alert_armed = null;
+        c.last_pos_eval = {fen: before, cpWhite: -900, depth: 18, sideToMove: before.split(' ')[1]}; c.opp_alert_on_new_pos(after); return c.opp_alert_armed?.beforeFen === before; };
+    ok('ALERT: the opponent\'s move arms the alert, with the page\'s counters or without', arms(E4, E5) && arms(E4, E5.replace('0 2', '0 1')) && arms(E4, E5, 'fischerandom'));
+    ok('ALERT: a rematch, the next puzzle and a step back do not', !arms(LOST, START) && !arms(LOST, '8/5k2/8/8/8/8/5K2/4R3 w - - 0 1') && !arms(E4, START));
+    ok('ALERT: a Crazyhouse drop, which chess.js does not list, still arms it', arms(E4, 'rnbqkbnr/pppppppp/8/4n3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2', 'crazyhouse'));
+    arms(E4, E5); c.last_pos_eval = {...c.last_pos_eval, fen: E5}; c.opp_alert_on_new_pos(E5);
+    ok('ALERT: the same position pushed again keeps it armed', c.opp_alert_armed?.beforeFen === E4);
+}
 // ---- audit 3.1.332 POPUP3-2: the opponent alert stays silent when the classifier grades the move outside the alert classes ----
 {
     const s = panelSource();
