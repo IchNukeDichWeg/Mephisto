@@ -8898,7 +8898,7 @@ const G1 = (() => {
     const psrc = panelSource();
     const sl = (a, b) => psrc.slice(psrc.indexOf(a), psrc.indexOf(b));
     const blocks = declsOf(psrc, [...HZ_GUARD_NAMES, ...HZ_MATCH_NAMES,
-        'HZ_ERR_MIN_DROP', 'HZ_ERR_MARK', 'HZ_ERR_NAME', 'HZ_ERR_KIND_RANK', 'hz_seeded', 'hz_human_error_pick']);
+        'HZ_ERR_MIN_DROP', 'HZ_ERR_MARK', 'HZ_ERR_KIND_RANK', 'hz_seeded', 'hz_human_error_pick']);
     // ---- the chooser, pure
     const g = chessWorld();
     vm.runInContext(blocks, g);
@@ -8930,7 +8930,7 @@ const G1 = (() => {
     ok('...a hung minor piece is refused without Maia backing (the guards\' rule); the class and its glyph follow the win% given away',
        v(`hz_human_error_pick([{move:'h', drop:9, cp:-90}], {hangsOf: () => true})`) === null
        && v('[6, 12, 25].map(d => HZ_ERR_MARK[hz_human_error_pick([{move:"a", drop:d, cp:-60}]).cls]).join()') === '?!,?,??'
-       && v('HZ_ERR_NAME.slice(2).join()') === 'inaccuracy,mistake,blunder');
+       && v('HZ_MATCH_LABEL.slice(2).join()') === 'inaccuracy,mistake,blunder');
     ok('the Maia draw is seeded from the position: the same position always draws the same, another may not',
        v(`(() => { const a = hz_seeded('p1'), b = hz_seeded('p1'), c = hz_seeded('p2'); return [a(), a(), a()].join() === [b(), b(), b()].join() && a() !== c(); })()`));
     { // the real classifier on the real chess.js: a king step that still guards the pawn is quiet, one that walks away hangs it
@@ -12668,7 +12668,7 @@ const G1 = (() => {
     vm.runInContext(`var config = {human_error: true}; var last_eval = {fen: 'F'}; var PICK = null; var COLOR = null;
         function human_error_shown() { return PICK; } function notate(f, u) { return u; } function i18n(k, d, v) { return String(d).replace(/\\{(\\w+)\\}/g, (m, x) => v && x in v ? v[x] : m); }
         function user_color(k, d) { return COLOR || d; }
-        ${declsOf(s, ['HZ_ERR_MARK', 'HZ_ERR_NAME', 'HUMAN_ERROR_COLOR', 'READOUT_EXTRA_OPACITY'])}
+        ${declsOf(s, ['HZ_ERR_MARK', 'HZ_MATCH_LABEL', 'HUMAN_ERROR_COLOR', 'READOUT_EXTRA_OPACITY'])}
         ${declSrc(s, 'contrast_hex')}\n${declSrc(s, 'readable_hex')}\n${declSrc(s, 'human_error_label')}`, c);
     // independent WCAG maths, on the colour as SEEN: the text blended into the panel at the parent's opacity
     const rgb = (h) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));

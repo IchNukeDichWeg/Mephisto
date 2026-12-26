@@ -434,7 +434,6 @@ function hz_match_settle(debt, shares, played) {
 // Picked once per position, the Maia draw seeded from it, so a repaint never swaps it.
 const HZ_ERR_MIN_DROP = HZ_DROP_EDGES[1];
 const HZ_ERR_MARK = ['', '', '?!', '?', '??'];            // by hz_drop_class, the Game Review's glyphs
-const HZ_ERR_NAME = ['', '', 'inaccuracy', 'mistake', 'blunder'];
 const HZ_ERR_KIND_RANK = {quiet: 0, mfree: 1, hung: 2};
 
 // Pure. A small seeded generator (mulberry32) over a string, so one position always draws the same.
@@ -554,6 +553,6 @@ self.MephistoParts.humanize = {HZ_WIN_CP, HZ_PUNISH_CP, HZ_LONG_MATE, HZ_LONG_MA
     hz_simplify_hold, hz_opening_ok, HZ_MAIA_MIN, hz_natural_hang, hz_maia_weighted, hz_tc_class, hz_tc_mult,
     hz_scale_rates, HZ_MATCH_DEFAULT, HZ_MAIA_DEFAULT, HZ_MATCH_LABEL, hz_match_shares, hz_drop_class,
     hz_type_mix, hz_type_classifier, HZ_SHALLOW_DEPTH, hz_hidden_of, hz_type_pick, hz_match_pick,
-    hz_match_with_debt, hz_match_settle, HZ_ERR_MARK, HZ_ERR_NAME, hz_seeded, hz_human_error_pick, hz_think_z,
+    hz_match_with_debt, hz_match_settle, HZ_ERR_MARK, hz_seeded, hz_human_error_pick, hz_think_z,
     hz_think_ms, hz_think_cap};
 })();

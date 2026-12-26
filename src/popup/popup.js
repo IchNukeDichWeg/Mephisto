@@ -11,7 +11,7 @@ const {HZ_WIN_CP, HZ_PUNISH_CP, HZ_LONG_MATE, HZ_LONG_MATE_SKIP, HZ_LONG_MATE_KE
     hz_natural_hang, hz_maia_weighted, hz_tc_class, hz_tc_mult, hz_scale_rates, HZ_MATCH_DEFAULT,
     HZ_MAIA_DEFAULT, HZ_MATCH_LABEL, hz_match_shares, hz_drop_class, hz_type_mix, hz_type_classifier,
     HZ_SHALLOW_DEPTH, hz_hidden_of, hz_type_pick, hz_match_pick, hz_match_with_debt, hz_match_settle,
-    HZ_ERR_MARK, HZ_ERR_NAME, hz_seeded, hz_human_error_pick, hz_think_z, hz_think_ms, hz_think_cap} = self.MephistoParts.humanize;
+    HZ_ERR_MARK, hz_seeded, hz_human_error_pick, hz_think_z, hz_think_ms, hz_think_cap} = self.MephistoParts.humanize;
 
 const {flip_fen_turn, chess_memoized, VARIANT_REASONS, variant_result, material_balance, square_control,
     pv_moves, FEN_PLACEMENT_RE, page_published_placement, INITIAL_PLACEMENT, piece_count, puzzle_key,
@@ -9688,7 +9688,7 @@ function human_error_label() {
     if (!p) return '';
     const mark = HZ_ERR_MARK[p.cls] || '';
     const loss = p.cpLoss != null ? `-${(p.cpLoss / 100).toFixed(1)}` : `-${Math.round(p.drop)}%`;
-    const name = HZ_ERR_NAME[p.cls];
+    const name = HZ_MATCH_LABEL[p.cls];   // an error is class 2 or worse
     const text = i18n('panel.msg.human_error', 'Human error: {move} {loss} ({kind})',
         {move: notate(last_eval.fen, p.move) + mark, loss,
          kind: i18n('panel.human_error.' + name, name)});

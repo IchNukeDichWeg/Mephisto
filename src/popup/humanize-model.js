@@ -143,14 +143,13 @@ const HUMAN_TIME_MAX_K = 6;    // a person's p99 in blitz is ~6x the average
 // E[min(x, 6)] for the mean-1 log-normal at sigma 1.04: recompute if either constant changes.
 const HUMAN_TIME_CLAMPED_MEAN = 0.960;
 
-function lognormal_ms(mean, sigma = HUMAN_TIME_SIGMA) {
+function lognormal_ms(mean) {
     if (!(mean > 0)) return 0;
     // Box-Muller; Math.random() can return 0 and log(0) is -Infinity.
     const u = Math.random() || Number.MIN_VALUE, v = Math.random();
     const z = Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
     // exp(sigma*(z - sigma/2)) has mean 1; dividing by the clamped mean keeps it 1 after the clamp.
-    const k = sigma === HUMAN_TIME_SIGMA ? HUMAN_TIME_CLAMPED_MEAN : 1;
-    return Math.round(Math.min(Math.exp(sigma * (z - sigma / 2)), HUMAN_TIME_MAX_K) * mean / k);
+    return Math.round(Math.min(Math.exp(HUMAN_TIME_SIGMA * (z - HUMAN_TIME_SIGMA / 2)), HUMAN_TIME_MAX_K) * mean / HUMAN_TIME_CLAMPED_MEAN);
 }
 
 // WHAT THE MOVE IS: a human is not evenly slow (instant recapture, slower with the queen or a mate in
