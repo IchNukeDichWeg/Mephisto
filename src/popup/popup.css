@@ -167,13 +167,14 @@ html, body {
     box-shadow: 0 2px 2px 0 rgb(0 0 0 / 14%);
 }
 
+/* always full height and scaled to the share: a height that moves costs a layout per screen frame, a transform none */
 #eval-bar-white {
     position: absolute;
-    bottom: 0;
-    width: 100%;
-    height: 50%;
+    inset: 0;
     background: #ffffff;
-    transition: height 0.4s;
+    transform: scaleY(0.5);
+    transform-origin: bottom;
+    transition: transform 0.4s;
 }
 
 #moves {

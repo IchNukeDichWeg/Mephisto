@@ -2292,8 +2292,7 @@ function set_eval_bar_fill(bar, frac) {
         const wrap = PANEL_ROOT.getElementById('eval-bar');
         if (wrap) wrap.style.background = '';
     }
-    const flipped = board.orientation() === 'black';
-    Object.assign(bar.style, {top: flipped ? '0' : 'auto', bottom: flipped ? 'auto' : '0', height: `${frac * 100}%`});
+    Object.assign(bar.style, {transform: `scaleY(${frac})`, transformOrigin: board.orientation() === 'black' ? 'top' : 'bottom'});
 }
 
 // A bar for a position no engine evaluated (a database-answered puzzle). Not record_eval_history:
@@ -9251,7 +9250,7 @@ function draw_response() {
 // Also run when a tablebase answer or a display setting lands after the last frame.
 function redraw_after_flip() {
     const bar = PANEL_ROOT.getElementById('eval-bar-white');
-    if (bar?.style.height) set_eval_bar_fill(bar, parseFloat(bar.style.height) / 100);
+    if (bar?.style.transform) set_eval_bar_fill(bar, parseFloat(bar.style.transform.slice('scaleY('.length)));
     if (last_eval.lines?.[0]) render_wdl(last_eval.lines[0]);
     const overlay = PANEL_ROOT.getElementById('move-annotations');
     const had_badge = !!overlay?.querySelector('.move-class-badge');

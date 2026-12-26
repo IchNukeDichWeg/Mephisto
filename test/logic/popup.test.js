@@ -9776,7 +9776,7 @@ const G1 = (() => {
         const ip = declSrc(psrc, 'adopt_pushed_position');
         ok('VIS-PANELBOARD-1: the scrape handler redraws the overlays when it turns the board',
            /if \(board\.orientation\(\) !== response\.orient\) \{ board\.orientation\(response\.orient\); redraw_after_flip\(\); \}/.test(ip));
-        const bar = {style: {height: '80%', top: 'auto', bottom: '0', background: ''}};
+        const bar = {style: {transform: 'scaleY(0.8)', transformOrigin: 'bottom', background: ''}};
         const calls = [];
         const c = vm.createContext({parseFloat, Object, CALLS: calls,
             PANEL_ROOT: {getElementById: (id) => id === 'eval-bar-white' ? bar : null}});
@@ -9789,7 +9789,9 @@ const G1 = (() => {
         ok('VIS-PANELBOARD-1: ...the arrows are cleared, then every layer is drawn again in the new orientation',
            calls.join(',') === 'wdl:true,clear,moves,book', calls);
         ok('VIS-PANELBOARD-1: ...and the eval bar keeps its fill but grows from the new bottom side',
-           bar.style.height === '80%' && bar.style.top === '0' && bar.style.bottom === 'auto', bar.style);
+           bar.style.transform === 'scaleY(0.8)' && bar.style.transformOrigin === 'top', bar.style);
+        const rule = /#eval-bar-white \{([^}]*)\}/.exec(fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8'))[1];
+        ok('...and it moves by its transform alone: a height that is animated costs a layout per screen frame', /transition: transform [\d.]+s;/.test(rule) && !('height' in bar.style), rule);
         calls.length = 0;
         vm.runInContext(`last_eval.lines = [];`, c);
         c.redraw_after_flip();

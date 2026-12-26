@@ -151,7 +151,7 @@ function update_eval_bar_4pc(line, flip, ourSeat) {
     const wrap = popup.PANEL_ROOT.getElementById('eval-bar');
     const fill = popup.PANEL_ROOT.getElementById('eval-bar-white');
     if (!wrap || !fill || !line) return;
-    // a bare {move, pv} with no score would set `height: NaN%` and freeze the bar
+    // a bare {move, pv} with no score would set `scaleY(NaN)` and freeze the bar
     if (!('mate' in line) && !Number.isFinite(line.score)) return;
     const ourTeam = (ourSeat === 'R' || ourSeat === 'Y') ? 0 : 1;
     let frac;                                       // OUR team's share of the bar
@@ -163,9 +163,8 @@ function update_eval_bar_4pc(line, flip, ourSeat) {
     }
     wrap.style.background = FOURPC_TEAM_COLOR[1 - ourTeam];   // the other team fills the rest
     fill.style.background = FOURPC_TEAM_COLOR[ourTeam];
-    fill.style.top = 'auto';                        // your team is ALWAYS the bottom of the bar
-    fill.style.bottom = '0';
-    fill.style.height = `${frac * 100}%`;
+    fill.style.transformOrigin = 'bottom';          // your team is ALWAYS the bottom of the bar
+    fill.style.transform = `scaleY(${frac})`;
 }
 
 // The 8x8 and 14x14 renderers share #board: whoever renders last owns it.
