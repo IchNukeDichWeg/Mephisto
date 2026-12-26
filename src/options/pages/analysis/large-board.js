@@ -37,7 +37,11 @@ function parseLargeFen(game, fen) {
     rows.forEach((row, i) => {
         const out = [];
         for (const t of row.match(/\d+|\+?[a-zA-Z]|./g) || []) {
-            if (/^\d+$/.test(t)) { for (let n = +t; n > 0; n--) out.push(''); continue; }
+            if (/^\d+$/.test(t)) {
+                if (+t > g.files) badShape();   // before the loop: a pasted 99999999 filled 1.9 GB first
+                for (let n = +t; n > 0; n--) out.push('');
+                continue;
+            }
             const letter = t.replace('+', '');
             if (!/^[a-zA-Z]$/.test(letter) || !g.pieces.includes(letter.toLowerCase())
                 || (t[0] === '+' && !g.promotable.includes(letter.toLowerCase()))) bad('piece', {c: t});

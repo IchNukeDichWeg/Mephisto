@@ -192,6 +192,8 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
         why('xiangqi', P.LARGE_GAMES.xiangqi.start.replace(' w ', '[P] w ')),                      // xiangqi has no hand
         why('xiangqi', P.LARGE_GAMES.xiangqi.start.replace(' w ', ' x ')),                         // side to move
     ], ['kings', 'shape', 'shape', 'piece', 'piece', 'hand', 'turn']);
+    // the count itself is refused: squares made first froze the page (99999999 of them), or ended in "Invalid array length"
+    eq('large: a run of digits longer than the board is a wrong shape at once', why('shogi', P.LARGE_GAMES.shogi.start.replace('/9/', '/' + '9'.repeat(12) + '/')), 'shape');
     eq('large: Fairy move notation (promotion, drop, the xiangqi tenth rank, junk)',
        [P.parseLargeMove('b2h8+'), P.parseLargeMove('B@e5'), P.parseLargeMove('c10e8'), P.parseLargeMove('e2e4q'), P.parseLargeMove('')],
        [{from: [1, 1], to: [7, 7], promo: true}, {drop: 'B', to: [4, 4]}, {from: [2, 9], to: [4, 7], promo: false}, null, null]);
