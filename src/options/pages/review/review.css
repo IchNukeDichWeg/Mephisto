@@ -47,8 +47,6 @@ html.dark .rv-c-blunder    { --rv-c: #d15050; --rv-t: #e06060; }   /* #d15050 is
 
 .rv-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
-button.set-btn-go { border-color: var(--mp-on); color: var(--mp-on); font-weight: 600; }
-
 .rv-status { margin: 8px 0 0; color: var(--mp-dim); font-size: 12.5px; min-height: 18px; }
 .rv-status.rv-bad { color: #b03030; }
 html.dark .rv-status.rv-bad { color: #e06060; }   /* #d15050 was 4.2:1 on the dark page */
@@ -546,8 +544,6 @@ html.dark .rv-ev-strong  { color: #e06060; }
 /* every simple control fills the uniform control column, except rows carrying their own buttons */
 #rv-analysis .set-ctl:not(.rv-oneline):not(:has(> .set-btn)) > select { flex: 1 1 auto; min-width: 0; max-width: 100%; }
 #rv-analysis .set-ctl:not(.rv-oneline):not(:has(> .set-btn)) > .set-step { flex: 1 1 auto; }
-/* no justify-content: Settings draws a toggle's dot and word at the left of its box, so this one does too */
-#rv-analysis .set-ctl:not(.rv-oneline):not(:has(> .set-btn)) > label.set-tgl { flex: 1 1 auto; min-width: 0; }
 
 /* cells clip rather than widen the row: a grid item defaults to min-content */
 .rv-mrow > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

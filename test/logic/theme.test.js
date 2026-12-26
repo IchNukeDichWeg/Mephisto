@@ -57,6 +57,20 @@ ok('each theme states its scheme, so scrollbars and select lists follow it', /:r
     const popup = read('src/popup/popup.html');
     ok('the panel uses nothing of Materialize', !/materialize|waves-|class="[^"]*(?<![\w-])btn\b/.test(popup) && !/materialize/.test(panelCssList));
 }
+// ---- the switch and the main button of the options pages ----
+{
+    const opt = plain(read('src/options/options.css')), rule = (sel) => opt.split(sel + ' {')[1]?.split('}')[0] ?? '';
+    const px = (r, k) => +new RegExp(`(?:^|[\\s;])${k}: (\\d+)px`).exec(r)?.[1];
+    const box = rule('label.set-tgl'), knob = rule('label.set-tgl::before'), on = rule('.set-cb:checked + label.set-tgl::before');
+    ok('SWITCH: 36 by 20, and the knob ends as far from the right edge as it starts from the left', px(box, 'width') === 36 && px(box, 'height') === 20
+       && +/translateX\((\d+)px\)/.exec(on)?.[1] === 36 - 2 - px(knob, 'width') - 2 * px(knob, 'left'), [box, knob, on]);
+    ok('SWITCH: on and off differ without colour too, and keep their colours in a high-contrast theme', /translateX/.test(on) && /forced-color-adjust: none/.test(box));
+    ok('SWITCH: the checkbox itself stays in the page for the keyboard, and shows its ring on the switch',
+       !/display: none|visibility: hidden/.test(rule('.set-cb')) && /outline: 2px solid var\(--mp-on\)/.test(rule('.set-cb:focus-visible + label.set-tgl')));
+    ok('MAIN BUTTON: filled, in the colours whose contrast is checked above', /background: var\(--mp-go\); color: var\(--mp-go-text\)/.test(rule('button.set-btn-go')));
+    const pages = ['review/review', 'analysis/analysis'].map(p => (read(`src/options/pages/${p}.html`).match(/<button[^>]*set-btn-go/g) || []).length);
+    ok('MAIN BUTTON: Analyse game and the engine match have one', pages.every(n => n >= 1), pages);
+}
 // ---- icons ----
 {
     // the icon font came from a font server, so opening Settings told that server so; without a network the icons were words

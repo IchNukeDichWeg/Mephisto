@@ -22,7 +22,7 @@ html.dark .an-status.an-err { color: #f07a7a; }
 .an-grid:not(.an-grid-budget):not(.an-grid-load) > .an-f:last-child { border-bottom: 0; }
 /* the label takes the slack, the control keeps the 234px block used everywhere else */
 .an-grid:not(.an-grid-load) > .an-f > span:first-child { flex: 1 1 auto; white-space: normal; overflow: visible; font-weight: 500; }
-.an-grid:not(.an-grid-budget):not(.an-grid-load) > .an-f > *:not(span:first-child) { flex: 0 0 234px; }
+.an-grid:not(.an-grid-budget):not(.an-grid-load) > .an-f > *:not(span:first-child, .set-tgl) { flex: 0 0 234px; }
 /* the budget: the SAME row shape as every settings slider, hairlines above and below */
 .an-grid-budget { margin-top: 14px; }
 .an-grid-budget > .an-f { border-top: 1px solid var(--mp-hair); }
@@ -61,9 +61,6 @@ html.dark .an-status.an-err { color: #f07a7a; }
 .an-f .set-step-btn:disabled { opacity: .45; cursor: default; pointer-events: none; }
 .an-f input[type=number]:focus,
 .an-f select:focus { border-color: var(--mp-on) !important; outline: none; box-shadow: none !important; }
-/* no nudge: the toggle is the same 30px as its neighbours */
-.an-f-check .set-tgl { margin-top: 0; }
-
 .an-f-wide { flex: 1 1 420px; }
 .an-f-wide .set-ta { min-height: 52px; }
 .an-f-btns { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; padding-bottom: 1px; }

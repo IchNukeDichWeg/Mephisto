@@ -3978,6 +3978,17 @@ const G7 = (() => {
     ok('G7: own book: a store that cannot be read counts as no book', /^No book loaded/.test(els.own_book_status.textContent));
 })();
 
+// ---- a click on a switch's name flips it: the label is only the 36 px switch ----
+{
+    const S = optionsShell();
+    let flips = 0;
+    const box = {click: () => { flips++; }};
+    const at = (over, has = box) => ({target: {closest: (s) => (s === '.set-row > .set-lbl' ? {parentElement: {querySelector: () => has}} : s === 'a, button' ? over : null)}});
+    S.fire(S.heard.doc, 'click', at(null));
+    ok('SWITCH: a click on the name of a row with a switch flips it', flips === 1, flips);
+    S.fire(S.heard.doc, 'click', at({})); S.fire(S.heard.doc, 'click', at(null, null)); S.fire(S.heard.doc, 'click', {target: {closest: () => null}});
+    ok('SWITCH: ...not one on a link in the name, in a row without a switch, or elsewhere', flips === 1, flips);
+}
 // ---- G7: options.js, require.js, dragdrop.js ----
 {
     const {ok} = G7;

@@ -196,8 +196,7 @@ h3.set-h {
     gap: 7px;
 }
 .set-sec .set-ctl:not(.rv-oneline):not(:has(> .set-btn)) > select,
-.set-sec .set-ctl:not(.rv-oneline):not(:has(> .set-btn)) > .set-step,
-.set-sec .set-ctl:not(.rv-oneline):not(:has(> .set-btn)) > label.set-tgl { flex: 1 1 auto; min-width: 0; }
+.set-sec .set-ctl:not(.rv-oneline):not(:has(> .set-btn)) > .set-step { flex: 1 1 auto; min-width: 0; }
 .set-row.set-wide, .set-row.set-mix { max-width: none; }
 /* the Search Budget row holds the unit select AND its stepper */
 .set-sec .set-ctl.set-budget:not(.rv-oneline):not(:has(> .set-btn)):not(:has(> .set-ta)) { flex-basis: 356px; }   /* 330 clipped fr "Temps de recherche (ms)" by 19 px, es by 23 */
@@ -250,8 +249,9 @@ h3.set-h {
 .set-tip { display: inline-flex; align-items: center; cursor: help; }
 .set-tip:hover .info-tooltip, .tooltipped:hover .info-tooltip { color: var(--mp-on); }
 
-/* The panel's toggle. The checkbox stays the real control, off-screen rather than hidden so it keeps
-   keyboard focus. */
+/* SWITCH: the label is the switch, the checkbox before it stays the real control, off-screen rather than hidden
+   so it keeps keyboard focus. On and off differ in the knob's place as well as in colour; in a high-contrast
+   theme both keep their own colours, or on and off would look the same. */
 .set-cb {
     position: absolute !important;
     opacity: 0;
@@ -260,48 +260,40 @@ h3.set-h {
     margin: 0;
     pointer-events: none;
 }
-
 label.set-tgl {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    min-width: 84px;
-    height: 30px;
-    padding: 0 12px;
-    border: 1px solid var(--mp-ctl);
-    border-radius: 4px;
-    background: var(--mp-bg);
-    color: var(--mp-dim) !important;
-    font-size: 13px;
-    font-weight: 500;
-    cursor: pointer;
-    user-select: none;
-    transition: background .09s, border-color .09s, color .09s;
-}
-label.set-tgl::before { /* status dot */
-    content: "";
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--mp-mute);
+    position: relative;
     flex: none;
-    transition: background .09s;
+    width: 36px;
+    height: 20px;
+    margin: 5px 0;
+    border: 1px solid var(--mp-ctl);
+    border-radius: 10px;
+    background: var(--mp-ctl);
+    cursor: pointer;
+    forced-color-adjust: none;
+    transition: background .12s, border-color .12s;
 }
-label.set-tgl:hover { background: var(--mp-hair); }
-
-.set-cb:checked + label.set-tgl {
-    background: var(--mp-on-soft);
-    border-color: var(--mp-on);
-    color: var(--mp-text) !important;
+label.set-tgl::before {   /* the knob */
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #fff;
+    transition: transform .12s;
 }
-.set-cb:checked + label.set-tgl::before { background: var(--mp-on); }
+label.set-tgl:hover { filter: brightness(.92); }
+.set-cb:checked + label.set-tgl { background: var(--mp-on); border-color: var(--mp-on); }
+.set-cb:checked + label.set-tgl::before { transform: translateX(16px); }
 .set-cb:focus-visible + label.set-tgl { outline: 2px solid var(--mp-on); outline-offset: 2px; }
-
-/* one word per state; both strings stay in the DOM so both i18n keys keep applying */
-label.set-tgl .set-on  { display: none; }
-label.set-tgl .set-off { display: inline; }
-.set-cb:checked + label.set-tgl .set-on  { display: inline; }
-.set-cb:checked + label.set-tgl .set-off { display: none; }
+.set-cb:disabled + label.set-tgl { opacity: .5; cursor: default; }
+/* the word for the state is read out, not drawn; both stay in the page, so both translations keep applying */
+label.set-tgl > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.set-cb:checked + label.set-tgl .set-off, .set-cb:not(:checked) + label.set-tgl .set-on { display: none; }
+/* its name flips it too (options.js) */
+.set-row:has(> .set-ctl > .set-cb) > .set-lbl { cursor: pointer; }
 
 .set-ctl input[type=number],
 .set-mix input[type=number] {
@@ -437,6 +429,9 @@ button.set-btn {
     box-shadow: none;
 }
 button.set-btn:hover { background: var(--mp-hair); color: var(--mp-text); }
+/* the one main button of a block */
+button.set-btn-go { border-color: var(--mp-go); background: var(--mp-go); color: var(--mp-go-text); font-weight: 600; }
+button.set-btn-go:hover { background: var(--mp-go); color: var(--mp-go-text); filter: brightness(1.1); }
 button.set-btn:disabled { opacity: .5; cursor: default; }
 
 table.set-mix { width: 100%; border-collapse: collapse; margin: 6px 0 0; font-size: 13px; }

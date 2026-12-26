@@ -198,6 +198,12 @@ document.addEventListener('DOMContentLoaded', function () {
 
     navEntries.forEach(a => a.addEventListener('click', onClick));
 
+    // a click on a switch's name flips it: its label is only the switch
+    document.addEventListener('click', (e) => {
+        if (e.target.closest('a, button')) return;
+        e.target.closest('.set-row > .set-lbl')?.parentElement.querySelector(':scope > .set-ctl > .set-cb')?.click();
+    });
+
     // a frame later, so ScrollSpy's own scroll listener (re-added on every page load) has run first
     let tocFrame = 0;
     const queueTocFix = () => { if (!tocFrame) tocFrame = requestAnimationFrame(() => { tocFrame = 0; fixTocAtBottom(); }); };
