@@ -161,6 +161,34 @@ const fenOf = (line) => line.replace(/^.*? search /, '');
         p.run("Object.assign(positions[cursor], {holdings: {w: '', b: 'p'}}); go(cursor)");
         eq('crazyhouse: with an empty pocket the position is searched anew', [(await p.since()).filter(l => / search /.test(l)).length, /\+0\.77/.test(p.$('an_engine_lines').innerHTML)], [1, false]);
     }
+    // ---- another engine picked while the queue waits for the second one: the old one's answers are not the new one's ----
+    for (const [conf, name] of [[{an_limit_kind: 'depth', an_depth: 20}, 'depth budget'], [{an_time: 5}, 'time budget']]) {
+        const p = await visit({an_engine2: 'stockfish-11-hce', ...conf}, {hold: (id) => id === 'stockfish-11-hce'});
+        await p.since();
+        const line = (depth, cp, done) => ({depth, done, lines: [{pv: ['e2e4'], cp, depth}]}), text = () => p.$('an_engine_lines').innerHTML;
+        const [old, second] = p.built;
+        old.emit(line(20, 77, true));
+        p.pick('an_engine_select', 'stockfish-19-nnue');
+        await p.settle();
+        old.emit(line(20, 77, true));
+        second.land();
+        const log = await p.since();
+        eq(`${name}: the new engine searches the position itself, and its column has none of the old lines`,
+           [log.filter(l => /^3:.* search /.test(l)).length, /\+0\.77/.test(text())], [1, false]);
+        p.built[2].emit?.(line(3, 12));
+        eq('...and its first line is shown', [/\+0\.12/.test(text()), p.$('an_engine_meta').textContent], [true, 'depth 3']);
+    }
+    {
+        const p = await visit({an_engine2: 'stockfish-11-hce', an_limit_kind: 'depth', an_depth: 20});
+        const line = {depth: 20, done: true, lines: [{pv: ['e2e4'], cp: 77, depth: 20}]};
+        await p.since();
+        let drained;
+        p.built[0].drain = new Promise(r => { drained = r; });
+        p.pick('an_engine2_select', 'stockfish-19-nnue');
+        p.built[1].emit(line);
+        drained();
+        eq('the second engine\'s column goes the same way', [(await p.since()).filter(l => /^3:.* search /.test(l)).length, /\+0\.77/.test(p.$('an_engine2_lines').innerHTML)], [1, false]);
+    }
     // ---- the rows of a search, redrawn while someone uses them ----
     {
         const p = await visit();

@@ -81,7 +81,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
         hideLargeGame() {}, stopMatch() {}, stopSearch() {}, $: () => null});
     (async () => {
         vm.runInContext('let engine = null, human = null, humanKey = null, boardResizeObs = null, bandRun = 0, prefetchTimer = null;\n'
-            + decls(aj, 'engineChain', 'ensureEngine', 'startEngine', 'dropCrashed', 'buildEngine', 'engine2', 'liveSearch2', 'evalCache2', 'engine2Chain', 'ensureEngine2', 'buildEngine2', 'reloadEngine2', 'humanChain', 'ensureHuman', 'buildHuman', 'BAND_MULTIPV') + decls(aj, 'pageGen', 'leftDuringLoad', 'teardown'), ac);
+            + decls(aj, 'engineChain', 'ensureEngine', 'startEngine', 'dropCrashed', 'buildEngine', 'engine2', 'liveSearch2', 'evalCache2', 'engine2Chain', 'ensureEngine2', 'buildEngine2', 'humanChain', 'ensureHuman', 'buildHuman', 'BAND_MULTIPV') + decls(aj, 'pageGen', 'leftDuringLoad', 'teardown'), ac);
         const got = vm.runInContext('[ensureEngine(), ensureEngine2(), ensureHuman()]', ac);
         await new Promise(r => setImmediate(r));                  // the builders are now awaiting start()
         vm.runInContext('teardown()', ac);                         // the route changed

@@ -946,14 +946,11 @@ async function buildEngine2() {
     return engine2 || (engine2 = await startEngine(cfg('an_engine2'), 'analysis-b'));
 }
 function reloadEngine2() {
-    evalCache2.clear();
-    analyseChain = analyseChain.then(async () => {
-        await stopSearch();
-        if (engine2) { try { engine2.dispose?.(); } catch (e) { /* */ } engine2 = null; }
-    }, () => {});
     const col = $('an_engine2_col');
     if (col) col.classList.toggle('hidden', !cfg('an_engine2'));
-    go(cursor);
+    reloadColumn(evalCache2, () => {
+        if (engine2) { try { engine2.dispose?.(); } catch (e) { /* */ } engine2 = null; }
+    });
 }
 
 // Serialised too (humanFor() is not awaited). THE GENERATION OF THE ASK, not of the build, or a build
@@ -983,15 +980,26 @@ async function buildHuman(askedGen = pageGen) {
     return human;
 }
 
-// Reload ONLY the analysis engine. The stop and dispose go through the SAME queue as the searches,
+// Another engine for one column. The stop and dispose go through the SAME queue as the searches,
 // or they could land between a search's stop and the next start.
-function reloadEngine() {
-    evalCache.clear();
-    analyseChain = analyseChain.then(async () => {
+function reloadColumn(cache, dispose) {
+    const gen = pageGen;
+    cache.clear();
+    const drop = async () => {
         await stopSearch();
-        if (engine) { try { engine.dispose?.(); } catch (e) { /* */ } engine = null; }
-    }, () => {});
+        dispose();
+        // AGAIN: the queue can wait seconds for the other engine to load, and until its stop the old one went on
+        // answering. The new engine would take those lines for its own.
+        if (cache.size) { cache.clear(); if (gen === pageGen) render(); }
+    };
+    analyseChain = analyseChain.then(drop, drop);
     go(cursor);
+}
+// Reload ONLY the analysis engine
+function reloadEngine() {
+    reloadColumn(evalCache, () => {
+        if (engine) { try { engine.dispose?.(); } catch (e) { /* */ } engine = null; }
+    });
 }
 
 // Reload ONLY the human model; the engine keeps thinking about the position it is on.
