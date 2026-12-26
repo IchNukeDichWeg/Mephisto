@@ -172,6 +172,9 @@ function boot(stored = {}) {
     p.$('settings_filter').value = ''; p.$('settings_filter').fire('input');
 
     const lines = p.resetIn('multiple_lines_range'), mix = p.resetIn('humanize-mix');
+    const I = p.B.c.MephistoI18n; I.setStrings('de', {'set.reset_one': 'Zurück', 'set.changed_only': 'Nur Geändertes ({n})'}); p.pg.refreshChanged();
+    eq('IDEA-12: after a language change the switch and the Reset buttons on screen are in the new one', [lines.textContent, p.resetIn('multiple_lines_range') === lines, p.label()], ['Zurück', true, 'Nur Geändertes (9)']);
+    I.setStrings('en', {}); p.pg.refreshChanged();
     lines.click();
     eq('IDEA-12: Reset stores the default, takes its button away and leaves the row in view', [p.kept('multiple_lines'), p.buttons().includes(lines), p.shown().includes('multiple_lines_range'), p.label()], [1, false, true, 'Changed only (8)']);
     ok('IDEA-12: ...and the other buttons are the same elements, so the keyboard focus on one stays', p.buttons().includes(mix));

@@ -2612,15 +2612,16 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
         window: { mephistoApplyTheme() {}, mephistoApplyLanguage: () => Promise.resolve() },
         Base: class { registerFormElement(name) { return { name, missing: false, elem: null, getValue: () => name === 'arrow_palette' ? 'default' : 'de', registerChangeListener: (fn) => { (listeners[name] = listeners[name] || []).push(fn); } }; } },
     };
-    let Page;
+    let Page, refreshed = 0;
     try { Page = vm.runInNewContext('(class extends Base {\n' + body + '\n})', ctx); } catch (e) { ok('SMALLPAGES-3 (3.1.335): appearance init slices and compiles', false, String(e)); return; }
-    new Page().init();
+    Object.assign(new Page(), {refreshChanged() { refreshed++; }}).init();
     const before = inits.length;
     for (const fn of listeners.language || []) fn();
     setTimeout(() => {
         const after = inits.slice(before).flat();
         ok('SMALLPAGES-3 (3.1.335): a language change rebuilds the Theme dropdown', after.includes('theme_select'), inits);
         ok('SMALLPAGES-3 (3.1.335): a language change rebuilds the Arrow Palette dropdown', after.includes('arrow_palette_select'), inits);
+        eq('...and writes "Changed only" and the Reset buttons again', refreshed, 1);
     }, 20);
 })();
 // ---- GENERALJS-2: a forced re-init of General ends the earlier init's hotkey capture ----

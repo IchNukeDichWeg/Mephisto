@@ -177,7 +177,6 @@ export class SettingsPage {
                     b = document.createElement('button');
                     b.type = 'button';
                     b.className = 'set-btn set-reset';
-                    b.textContent = MephistoI18n.t('set.reset_one', 'Reset');
                     b.addEventListener('click', () => {   // the click then bubbles to `changed` below
                         const all = [...resetButtons].filter(([r]) => seen(r)).map(([, x]) => x), next = all[all.indexOf(b) + 1] || only;
                         b._resets.forEach(f => f());
@@ -186,6 +185,7 @@ export class SettingsPage {
                     resetButtons.set(row, b);
                     (row.querySelector('.set-mix-reset') || row).appendChild(b);
                 }
+                b.textContent = MephistoI18n.t('set.reset_one', 'Reset');   // each time: the language can change
                 b._resets = resets;
             }
         };

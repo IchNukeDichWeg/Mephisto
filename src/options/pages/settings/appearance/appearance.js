@@ -19,7 +19,10 @@ class AppearanceSettings extends SettingsPage {
         // Materialize copied the option text at init, so the selects with translated options are rebuilt
         const lang = this.registerFormElement('language', 'Language:', 'select', MephistoI18n.DEFAULT_LANG);
         lang.registerChangeListener(() => Promise.resolve(window.mephistoApplyLanguage?.(lang.getValue()))
-            .then(() => M.FormSelect.init(document.querySelectorAll('#theme_select, #arrow_palette_select'), {}))
+            .then(() => {
+                M.FormSelect.init(document.querySelectorAll('#theme_select, #arrow_palette_select'), {});
+                this.refreshChanged?.();   // "Changed only (3)" and the Reset buttons are written by script
+            })
             .catch(() => { /* the old language stays */ }));
         // the hex field is the SETTING (empty = shipped default); the colour picker mirrors it
         const HEX6 = /^#[0-9a-fA-F]{6}$/;
