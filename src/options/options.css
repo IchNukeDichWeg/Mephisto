@@ -48,7 +48,6 @@ a { color: var(--mp-on); }
 
 /* the 210px sidebar in BOTH places: the nav's width and the content's inset */
 header, main, footer { padding-left: 210px; }
-ul.sidenav.sidenav-fixed { width: 210px; }
 header .container, main .container, footer .container, nav .container {
     width: 100% !important;
     max-width: none !important;
@@ -91,44 +90,33 @@ header .container, main .container, footer .container, nav .container {
 .big-section { padding-bottom: 2rem !important; background: transparent !important; box-shadow: none !important; }
 .hidden { display: none !important; }
 
-.sidenav.sidenav-fixed { transform: none !important; }
-
-ul.sidenav.sidenav-fixed {
-    overflow: hidden;
-    box-shadow: none;
-    background-color: var(--mp-raised);
+/* The sidebar, pinned at every width. The page shown is the entry with aria-current. */
+#nav-mobile {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 10;
+    box-sizing: border-box;
+    width: 210px;
+    margin: 0;
+    padding: 0 12px 16px;
+    overflow-y: auto;
+    background: var(--mp-raised);
     border-right: 1px solid var(--mp-line);
 }
-ul.sidenav.sidenav-fixed:hover { overflow-y: auto; }
-ul.sidenav.sidenav-fixed > li:last-child { margin-bottom: 160px; }
-ul.sidenav.sidenav-fixed li { line-height: 40px; }
-
-#logo-container { padding: 18px 24px 14px; }
-ul.sidenav.sidenav-fixed li#logo-container {
-    text-align: left;
-    border-bottom: 1px solid var(--mp-line);
-}
-ul.sidenav.sidenav-fixed li#logo-container:hover,
-ul.sidenav.sidenav-fixed li#logo-container #logo-link:hover { background-color: transparent; }
-#logo-link { height: auto; padding: 0; display: block; }
-#logo { height: 64px; width: auto; pointer-events: none; }
-
-ul.sidenav.sidenav-fixed li a {
-    outline: none;
+#logo-container { margin: 0 -12px 12px; padding: 18px 24px 16px; border-bottom: 1px solid var(--mp-line); }
+#logo-link { display: inline-block; }
+#logo { display: block; height: 64px; }
+#nav-mobile a[data-page] {
+    display: block;
+    margin-bottom: 2px;
+    padding: 0 12px;
+    border-radius: 4px;
     font-size: 13px;
-    line-height: 40px;
-    height: 40px;
-    padding: 0 24px;
-    color: var(--mp-dim) !important;
-    font-weight: 400;
+    line-height: 36px;
+    color: var(--mp-dim);
 }
-.sidenav li { transition: background-color .12s ease-in-out; }
-.sidenav li > a:hover { background-color: var(--mp-hair); }
-
-.sidenav li.active { background-color: var(--mp-on-soft) !important; }
-.sidenav li.active > .menu-item { color: var(--mp-text) !important; font-weight: 500; }
-
-.waves-effect.waves-pink .waves-ripple { background-color: rgba(47, 125, 65, .35); }
+#nav-mobile a[data-page]:hover { background: var(--mp-hair); color: var(--mp-text); }
+#nav-mobile a[aria-current] { background: var(--mp-on-soft); color: var(--mp-text); font-weight: 600; }
 
 nav.top-nav {
     height: auto;
@@ -800,7 +788,6 @@ html.dark .limit-warn { color: #d8a628; }
 
 /* keyboard focus: Materialize resets the outline and nothing put one back */
 a.menu-item:focus-visible,
-.sidenav a:focus-visible,
 .set-btn:focus-visible,
 main button:focus-visible,
 main select:focus-visible,
@@ -810,6 +797,7 @@ main input:focus-visible,
     outline: 2px solid var(--mp-on) !important;
     outline-offset: 2px;
 }
+#nav-mobile a:focus-visible { outline-offset: -2px; }   /* the sidebar clips a ring outside the entry */
 
 /* Local Tablebases' five controls wrap rather than squeeze the label to zero width */
 .set-row:has(#tb_choose) { flex-wrap: wrap; row-gap: 6px; }

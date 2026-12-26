@@ -165,7 +165,7 @@ async function optionsShot(browser, sw, extId, shot, file) {
         await page.setViewport(VIEWPORT);
         await page.goto(`chrome-extension://${extId}/src/options/options.html`, {waitUntil: 'networkidle2'});
         // the router is driven by the nav link, not by a #hash in the address bar
-        await page.evaluate((id) => document.getElementById(id).click(), shot.options);
+        await page.evaluate((id) => document.querySelector(`#nav-mobile [data-page="${id}"]`).click(), shot.options);
         if (shot.section) {
             const el = await page.waitForSelector(shot.section, {visible: true, timeout: 30000});
             await sleep(1000);

@@ -79,8 +79,6 @@ document.addEventListener('DOMContentLoaded', function () {
     document.getElementById('options_notice')?.querySelector('button').addEventListener('click', () => showNotice(null));
     let activeScrollspies;
 
-    M.Sidenav.init(document.querySelectorAll('.sidenav'), {});
-
     const contentElem = document.querySelector('#content .container');
     const titleElem = document.getElementById('title');
     const headElem = document.getElementById('header');
@@ -96,16 +94,11 @@ document.addEventListener('DOMContentLoaded', function () {
         openPage(pagePath);
     }
 
-    function updateActiveTab(elem) {
-        location.hash = elem.hash;
-        document.querySelectorAll('#nav-mobile li').forEach(li => li.classList.remove('active'));
-        while (elem.id !== 'nav-mobile') {
-            if (elem.tagName === 'LI') elem.classList.add('active');
-            elem = elem.parentElement;
-        }
-    }
+    // The entries carry data-page and no id: with an id equal to the hash the browser jumped to the entry,
+    // and focused it, on every page change.
+    const navEntries = [...document.querySelectorAll('#nav-mobile a.menu-item')];
 
-    // a hash with no nav entry (ids are page paths) falls back to this one, not a blank page
+    // a hash with no nav entry falls back to this one, not a blank page
     const DEFAULT_PAGE = 'settings/general';
 
     // A load is superseded, not queued: overlapping loads wired listeners twice or ran one page's init
@@ -117,7 +110,7 @@ document.addEventListener('DOMContentLoaded', function () {
     let loadingPath = null;   // the page the newest load is for: the hashchange router below skips it
 
     async function injectPage(pagePath) {
-        const navEntry = document.getElementById(pagePath);
+        const navEntry = navEntries.find(a => a.dataset.page === pagePath);
         if (!navEntry) {
             if (pagePath === DEFAULT_PAGE) return;   // the default itself is gone: nothing to fall back to
             history.replaceState(null, '', '#' + DEFAULT_PAGE);
@@ -125,7 +118,9 @@ document.addEventListener('DOMContentLoaded', function () {
         }
         const gen = ++navGen, isCurrent = () => gen === navGen;
         loadingPath = pagePath;
-        updateActiveTab(navEntry);
+        location.hash = navEntry.hash;
+        for (const a of navEntries) a.removeAttribute('aria-current');
+        navEntry.setAttribute('aria-current', 'page');
         const componentPath = `pages/${pagePath}/${pagePath.substring(pagePath.lastIndexOf('/') + 1)}`;
 
         const pageBody = await require(componentPath, 'html');
@@ -163,9 +158,8 @@ document.addEventListener('DOMContentLoaded', function () {
         } else if (noticeCode === 'MPH-S05') showNotice(null);
         pageModule.page?.onInit(isCurrent);
 
-        const titleKey = navEntry.dataset?.i18n;
-        titleElem.innerText = titleKey ? MephistoI18n.t(titleKey, pageModule.title) : pageModule.title;
-        if (titleKey) titleElem.dataset.i18n = titleKey; else if (titleElem.dataset) delete titleElem.dataset.i18n;
+        titleElem.dataset.i18n = navEntry.dataset.i18n;
+        titleElem.innerText = MephistoI18n.t(titleElem.dataset.i18n, pageModule.title);
         syncTabTitle();
 
         paintRanges();
@@ -202,7 +196,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (e.target.matches?.('input[type=range]')) paintRange(e.target);
     }, true);
 
-    document.querySelectorAll('#nav-mobile a.menu-item').forEach(a => a.addEventListener('click', onClick));
+    navEntries.forEach(a => a.addEventListener('click', onClick));
 
     // a frame later, so ScrollSpy's own scroll listener (re-added on every page load) has run first
     let tocFrame = 0;

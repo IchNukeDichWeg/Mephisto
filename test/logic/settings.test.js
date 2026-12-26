@@ -58,7 +58,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     const aj = analysisSource();
     const ah = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.html', 'utf8');
     const pins = [
-        ['the nav offers Analysis', /id="analysis" href="#analysis"/.test(html)],
+        ['the nav offers Analysis', /data-page="analysis" href="#analysis"/.test(html)],
         ['the shared engine module is loaded before the pages', /util\/engines\.js/.test(html)],
         ['the page shows BOTH engines, not one', /an_human_lines/.test(ah) && /an_engine_lines/.test(ah)],
         // 3.1.255: ONE eval bar, with the number inside it, plus a win/draw/loss readout
@@ -1242,6 +1242,12 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     S.traverse('#no-such-page'); await S.settle();
     eq('...Back onto a hash no page has shows the default and REPLACES that entry, so the next Back is not bounced forward',
        [S.calls.at(-1), S.loc.hash, S.loc.pushes], ['settings/general', '#settings/general', pushes]);
+    const now = Object.keys(S.anchors).filter(p => S.anchors[p].attrs['aria-current'] === 'page');
+    eq('...and the sidebar marks that page, alone', now, ['settings/general']);
+    // a section of the page on screen has the id a typed or bookmarked hash names
+    const T = optionsShell({hash: '#engine', elements: {engine: {id: 'engine', tagName: 'SECTION', parentElement: null}}}); await T.settle();
+    eq('OPTIONSFRAMEWORK-2: a hash that names an element which is no sidebar entry opens the default page', [T.calls, T.loc.hash], [['settings/general'], '#settings/general']);
+    ok('...and no sidebar entry has an id: the browser would jump to it and focus it on every page change', !/<a[^>]*\bid="[^"]*"[^>]*data-page|<a[^>]*data-page="[^"]*"[^>]*\bid=/.test(source('src/options/options.html')));
 })();
 // ---- audit 3.1.331 ENGINES-1: a native engine is configured for the variant it analyses, or refuses it ----
 (async () => {
@@ -5913,7 +5919,7 @@ const HK = (() => {
     let frames = [];
     const flush = () => { const f = frames; frames = []; f.forEach(cb => cb()); };
     const S = optionsShell({
-        world: {innerHeight: 1000, requestAnimationFrame: (cb) => frames.push(cb), M: {Sidenav: {init() {}}, ScrollSpy: {init: () => [], _visibleElements: []}, Tooltip: {init() {}}}},
+        world: {innerHeight: 1000, requestAnimationFrame: (cb) => frames.push(cb), M: {ScrollSpy: {init: () => [], _visibleElements: []}, Tooltip: {init() {}}}},
         doc: {scrollingElement: root, querySelectorAll: (s) => s === '.scrollspy' ? secs : [],
             querySelector: (s) => s === 'head' ? {appendChild() {}} : links[/a\[href="#([\w-]+)"\]/.exec(s)?.[1]] || {innerHTML: ''}}});
     await S.settle();   // the page load resets the nav state
