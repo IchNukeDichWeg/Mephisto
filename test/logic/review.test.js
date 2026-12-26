@@ -1,8 +1,10 @@
 // Logic checks: Game Review and classify-core.js.
 // Run alone with: node test/logic/review.test.js
-const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, clickWiring, panelSource, reviewSource, analysisSource} = require('./harness');
+const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, declsOf, clickWiring, panelSource, reviewSource, analysisSource} = require('./harness');
 // onRun's slices: keeping the game is review-store.test.js's business
 const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
+// how each kind of run begins and ends, for the contexts that start one; the classifier's engine is there
+const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'endRun']) + '\nvar eeHave = true, disposeRig = typeof disposeRig === "function" ? disposeRig : () => {};' + KEEP;
 
 // ---- Game Review move classification, executed against the real core -------------------------
 // The published chess.com scheme (user call 2026-08-15): Brilliant, Great, Book, Best, Excellent,
@@ -494,18 +496,6 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 
 {
-    // A review page revisited mid-run: the router re-injects review.html (rv_stop disabled, rv_run
-    // enabled) while the module keeps running, so onInit has to reflect the live run or it cannot
-    // be stopped. Pinned from the source (onInit needs the whole page).
-    console.log('\nreview page revisited mid-run:');
-    const rj = reviewSource();
-    const init = ['ReviewPage', 'restoreReport'].map(n => declSrc(rj, n)).join('\n');
-    const okR = /\n {8}restoreReport\(\);\n {8}restoreStatusLines\(eeRow\.ready, charmRow\.ready\);\n/.test(init) && /if \(running\) \{\s*\$\('rv_run'\)\.disabled = true;\s*if \(\$\('rv_run_all'\)\) \$\('rv_run_all'\)\.disabled = true;\s*\$\('rv_stop'\)\.disabled = false;/.test(init);
-    if (!okR) fails++;
-    console.log(`${okR ? 'ok  ' : 'FAIL'} onInit re-enables Stop and disables Analyse while a run is live`);
-}
-
-{
     // A chess.com online review (ccr) has no cp losses. buildCcrReport wrote cpLoss 0 on every move,
     // so Fit Humanize read the player as 100% best; and a route change re-drew the report through
     // renderReport, which re-enabled Export/Fit and emptied the PGN box. The REAL buildCcrReport,
@@ -744,7 +734,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 // ---- audit 3.1.328 REVIEW-4: a batch skips a game that will not replay and keeps the rest ----
 {
     const rv = reviewSource();
-    const onRunSrc = declSrc(rv, 'tr') + '\n' + declSrc(rv, 'onRun') + '\n' + declSrc(rv, 'addCoachProse') + '\n' + declSrc(rv, 'noteRunEnd') + KEEP;
+    const onRunSrc = declSrc(rv, 'tr') + '\n' + declSrc(rv, 'onRun') + '\n' + declSrc(rv, 'addCoachProse') + '\n' + declSrc(rv, 'noteRunEnd') + RUN();
     const el = () => ({disabled: false, value: '', classList: {add() {}, remove() {}}, scrollIntoView() {}});
     const run = (bad) => {
         const c = vm.createContext({notes: [], rendered: 0, String, Error, console,
@@ -779,7 +769,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 // ---- audit 3.1.328 REVIEW-6: a 4-player run hides and drops the previous two-player report ----
 {
     const rv = reviewSource();
-    const onRunSrc = declSrc(rv, 'tr') + '\n' + declSrc(rv, 'onRun') + '\n' + declSrc(rv, 'addCoachProse') + '\n' + declSrc(rv, 'noteRunEnd') + KEEP;
+    const onRunSrc = declSrc(rv, 'tr') + '\n' + declSrc(rv, 'onRun') + '\n' + declSrc(rv, 'addCoachProse') + '\n' + declSrc(rv, 'noteRunEnd') + RUN();
     const hidden = new Set();
     const c = vm.createContext({String, $: (id) => ({classList: {add: (k) => hidden.add(id)}}), cfg: () => 'chess', note() {}, ran4: 0});
     vm.runInContext('var running = false, cancel = false, ccrInFlight = false, is4pcGame = true, batchReports = [1], report = {old: 1}; var games = [{}];\n'
@@ -925,7 +915,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
             note: (t, err) => { c.notes.push([t, !!err]); }, progress() {}, renderReport() {}, renderBatch() {}, disposeRig() {}, settleStopNote() {}, gameText: () => '',
             run4pcReview() {}, selectedGame: () => c.games[0], notes: [], ...extra});
         vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, is4pcGame = false;\n'
-            + fn('tr') + fn('onRun') + fn('addCoachProse') + fn('noteRunEnd') + KEEP + (withRunReview ? '\n' + fn('runReview') : ''), c);
+            + fn('tr') + fn('onRun') + fn('addCoachProse') + fn('noteRunEnd') + RUN() + (withRunReview ? '\n' + fn('runReview') : ''), c);
         return c;
     };
     (async () => {
@@ -962,7 +952,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 // ---- audit 3.1.329 REVIEW-3: a new run drops the old report, so Export and a revisit cannot show it ----
 {
     const rj = reviewSource();
-    const onRunSrc = declSrc(rj, 'tr') + '\n' + declSrc(rj, 'onRun') + '\n' + declSrc(rj, 'addCoachProse') + '\n' + declSrc(rj, 'noteRunEnd') + KEEP + '\n';
+    const onRunSrc = declSrc(rj, 'tr') + '\n' + declSrc(rj, 'onRun') + '\n' + declSrc(rj, 'addCoachProse') + '\n' + declSrc(rj, 'noteRunEnd') + RUN() + '\n';
     const run = (batch, runReview) => {
         const els = {};
         const c = vm.createContext({console, Promise, Error, String, notes: [], seenDuringRun: null,
@@ -1015,7 +1005,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 // ---- X1-4: a four-player run turns Export and Fit off with the old report, as the two-player lane does ----
 {
     const rj = reviewSource();
-    const onRunSrc = declSrc(rj, 'tr') + '\n' + declSrc(rj, 'onRun') + '\n' + declSrc(rj, 'addCoachProse') + '\n' + declSrc(rj, 'noteRunEnd') + KEEP + '\n';
+    const onRunSrc = declSrc(rj, 'tr') + '\n' + declSrc(rj, 'onRun') + '\n' + declSrc(rj, 'addCoachProse') + '\n' + declSrc(rj, 'noteRunEnd') + RUN() + '\n';
     const els = {};
     const c = vm.createContext({console, Promise, Error, String, seen: null,
         $: (id) => (els[id] = els[id] || {disabled: false, value: '', classList: {add() {}, remove() {}}}),
@@ -1168,7 +1158,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
             eeCached: async () => assets, eeCommands: () => [], eeElo: () => 1500,
             eeRun: async () => { asked.push(variant); return {}; }, applyEeProse: (b) => { b.prose = {ok: true}; }});
         vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, is4pcGame = false;\n'
-            + fn('tr') + fn('onRun') + fn('addCoachProse') + fn('noteRunEnd') + KEEP, c);
+            + fn('tr') + fn('onRun') + fn('addCoachProse') + fn('noteRunEnd') + RUN(), c);
         await c.onRun();
         const report = vm.runInContext('report', c);
         return {asked: asked.length, prose: report ? report.prose || null : 'no report'};
@@ -1345,7 +1335,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
     ok('REVIEWA-5: runReview carries the stop onto the built report',
        /built\.strength = await strengthPass\(positions, moves, sprog, lent\(\), early\);[\s\S]{0,300}?if \(sprog\.stopped\) built\.strengthStopped = true;/.test(rj));
     // the real onRun: single game and the last game of a batch end with a note that says so
-    const onRunSrc = declSrc(rj, 'tr') + '\n' + declSrc(rj, 'onRun') + '\n' + declSrc(rj, 'addCoachProse') + '\n' + declSrc(rj, 'noteRunEnd') + KEEP + '\n';
+    const onRunSrc = declSrc(rj, 'tr') + '\n' + declSrc(rj, 'onRun') + '\n' + declSrc(rj, 'addCoachProse') + '\n' + declSrc(rj, 'noteRunEnd') + RUN() + '\n';
     const run = (batch) => {
         const els = {};
         const c = vm.createContext({console, Promise, Error, String, notes: [],
@@ -1379,7 +1369,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
             renderCcrReport() {}, runReview: (g) => { dom = null; return runReview(g); }, parsePgnBox: () => c.note(`${batch ? 3 : 1} games read.`)});
         vm.runInContext('var running = false, cancel = false, ccrInFlight = false, is4pcGame = false, report = null, batchReports = null;\n'
             + 'var games = [{id: 1}, {id: 2}, {id: 3}], lastNote = null, fourpcReport = null, board4pc = null, boxText = "", boxPick = "0";\n' + fn('note')
-            + fn('renderReport') + fn('tr') + fn('onRun') + fn('addCoachProse') + fn('noteRunEnd') + KEEP, c);
+            + fn('renderReport') + fn('tr') + fn('onRun') + fn('addCoachProse') + fn('noteRunEnd') + RUN(), c);
         let threw = null;
         try { await vm.runInContext(`onRun(${batch})`, c); } catch (e) { threw = e; }
         dom = {};   // back on the Review page (drawing the report itself is not under test here)
@@ -1481,7 +1471,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
         drawn: [], render4pc: () => { c.drawn.push({box: dom.rv_pgn?.value, board: vm.runInContext('typeof board4pc === "undefined" ? null : board4pc', c)}); },
         parsePgnBox() {}, renderReport() {}, renderBatch() {}});
     vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, lastNote = null;\n'
-        + 'var fourpcReport = null, fourpcPly = 0, fourpcText = "", board4pc = null, boxText = "", boxPick = "0";\n' + fn('tr') + fn('run4pcReview'), c);
+        + 'var fourpcReport = null, fourpcPly = 0, fourpcText = "", board4pc = null, boxText = "", boxPick = "0";\n' + fn('tr') + fn('run4pcReview') + RUN(), c);
     // the real 4-player run, then the board it drew with is left behind on the old page
     el('rv_pgn').value = '[Variant "Teams"]\n1. h2-h3 .. ';
     await c.run4pcReview();
@@ -1558,7 +1548,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
     vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, ccrJson = "", ccrLastError = "", ccrLastDetail = "";\n'
         + ['tr', 'awayStatus', 'statusLine', 'ccrPaneAway', 'ccrPane'].map(n => declSrc(rj, n)).join('\n') + '\n\n'
         + declSrc(rj, 'eeSay') + '\n'
-        + clickWiring(rj, 'rv_ee_run')
+        + RUN() + clickWiring(rj, 'rv_ee_run')
         + clickWiring(rj, 'rv_ccr_run'), c);
     const ee = dom.rv_ee_run.click, ccr = dom.rv_ccr_run.click;
     await ee();                      // the classifier finishes on another options page
@@ -1645,7 +1635,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
             runReview: async (g, rig) => { seen.push(rig.opts.variant); return {positions: [], moves: [], opts: rig.opts}; }});
         vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, games = [];\n'
             + ['RV_FAIRY_ONLY', 'RV_FAIRY_ENGINE', 'RV_PGN_VARIANTS', 'RV_PGN4_VARIANTS', 'is4pcGame', 'rvChessVariant', 'reportVariant', 'syncGameTypeUi', 'looks960', 'variantLabel', 'detectVariantFrom', 'markGameRules'].map(n => declSrc(rj, n)).join('\n') + '\n'
-            + fn('selectedGame') + fn('tr') + fn('onRun') + fn('addCoachProse') + fn('noteRunEnd') + KEEP
+            + fn('selectedGame') + fn('tr') + fn('onRun') + fn('addCoachProse') + fn('noteRunEnd') + RUN()
             + 'var startRig = async (o, rules) => { starts.push(rules || null); return {opts: {variant: o ? "chess" : (rules || rvChessVariant())}}; };', c);
         c.starts = starts;
         c.games = tags.map(t => ({tags: t ? {Variant: t} : {}, moves: []}));
@@ -1735,7 +1725,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
                         accuracy: [90, 80], moves: [{ply: 0, seatName: 'Red', token: 'e2-e4', klass: 'best', teamCpAfter: 10}],
                         evals: [{}, {}], seatName: {r: 'Red', b: 'Blue'}}; },
             disconnect(){ disconnects++; } };
-        ` + ['tr', 'lastNote', 'stoppingNote', 'stoppedNote', 'settleStopNote', 'note'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['fourpcReport', 'fourpcText', 'run4pcReview', 'board4pc', 'render4pc', 'watch4pcBoardSize', 'show4pcPly'].map(n => declSrc(rj, n)).join('\n') + '\n' + `
+        ` + ['tr', 'lastNote', 'stoppingNote', 'stoppedNote', 'settleStopNote', 'note'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['fourpcReport', 'fourpcText', 'run4pcReview', 'board4pc', 'render4pc', 'watch4pcBoardSize', 'show4pcPly'].map(n => declSrc(rj, n)).join('\n') + RUN() + `
         $('rv_pgn').value = '[Variant "Teams"] 1. e2-e4';
         self.st = () => ({lastNote, disconnects, running, kept: !!fourpcReport});`, c);
     let threw = null;
@@ -1766,7 +1756,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
                         evals: [{}, {}], seatName: {r: 'Red', b: 'Blue'}}; },
             scoreText: (cp) => cp == null ? null : String(cp),   // render4pc prints through it (REVIEW4PC-1)
             disconnect(){} };
-        ` + ['tr', 'lastNote', 'stoppingNote', 'stoppedNote', 'settleStopNote', 'note'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['CLASS_LABEL', 'classLabel', 'fourpcReport', 'fourpcText', 'run4pcReview', 'board4pc', 'render4pc', 'watch4pcBoardSize', 'show4pcPly'].map(n => declSrc(rj, n)).join('\n') + '\n' + `
+        ` + ['tr', 'lastNote', 'stoppingNote', 'stoppedNote', 'settleStopNote', 'note'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['CLASS_LABEL', 'classLabel', 'fourpcReport', 'fourpcText', 'run4pcReview', 'board4pc', 'render4pc', 'watch4pcBoardSize', 'show4pcPly'].map(n => declSrc(rj, n)).join('\n') + RUN() + `
         self.st = () => ({head: $('rv4_head').textContent, hidden: hidden.has('rv-4pc'), status: $('rv_pgn_status').textContent,
                           report: !!fourpcReport, text: fourpcText});
         self.paste = (t) => { $('rv_pgn').value = t; };`, c);
@@ -2473,8 +2463,6 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 // ---- audit 3.1.333 REVIEW-8: "Stopping after this position…" never outlives the run ----
 {
     const rsrc = reviewSource();
-    const finals = rsrc.split('} finally {').length - 1, settled = (rsrc.match(/settleStopNote\(\);/g) || []).length;
-    ok('REVIEW-8 (3.1.333): all three review runs settle the Stop note in their finally', settled === 3, {finals, settled});
     const fn = (name) => declSrc(rsrc, name) + '\n';
     const el = {textContent: 'Stopping after this position\u2026', classList: {toggle() {}}};
     const c = vm.createContext({$: () => el, report: null, lastNote: null});
@@ -2702,7 +2690,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
             + `var games = ${JSON.stringify(games)}, is4pcGame = ${is4pc}, report = {old: 1};\n`
             + 'var retry = {ply: 5}, retryJudge = {stop() { disposed++; }};\n'
             + 'function showPly(n) { return n; }\n'
-            + fn('tr') + fn('endRetry') + '\n' + fn('onRun') + fn('addCoachProse') + fn('noteRunEnd') + KEEP + '\n' + handlers, c);
+            + fn('tr') + fn('endRetry') + '\n' + fn('onRun') + fn('addCoachProse') + fn('noteRunEnd') + RUN() + '\n' + handlers, c);
         return c;
     };
     ok('REVIEW2-2 (3.1.335): both Analyse handlers were found', (handlers.match(/addEventListener/g) || []).length === 2, handlers);
@@ -2916,7 +2904,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
             runReview: async (g, rig) => { seen.push(rig.opts.variant); return {positions: [], moves: [], opts: rig.opts}; }});
         vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, games = [];\n'
             + ['RV_FAIRY_ONLY', 'RV_FAIRY_ENGINE', 'RV_PGN_VARIANTS', 'RV_PGN4_VARIANTS', 'is4pcGame', 'rvChessVariant', 'reportVariant', 'syncGameTypeUi', 'looks960', 'variantLabel', 'detectVariantFrom', 'markGameRules'].map(n => declSrc(rj, n)).join('\n') + '\n'
-            + fn('selectedGame') + fn('tr') + fn('onRun') + fn('addCoachProse') + fn('noteRunEnd') + KEEP
+            + fn('selectedGame') + fn('tr') + fn('onRun') + fn('addCoachProse') + fn('noteRunEnd') + RUN()
             + 'var startRig = async (o, rules) => ({opts: {variant: o ? "chess" : (rules || rvChessVariant())}});', c);
         c.syncGameTypeUi = () => { syncs++; };
         vm.runInContext('syncGameTypeUi = this.syncGameTypeUi;', c);
@@ -3067,9 +3055,9 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
             + 'function eeSay() {} const eeCached = async () => ({}); function eeSync() {} function charmSync() {} const eeRow = {sync: () => eeSync()}, charmRow = {sync: () => charmSync()}; const eeTier = () => ({movetime: 1000, build: "x", label: "Card"});'
             + 'const sfCached = pending;\n'
             + fn('tr') + fn('boxText') + fn('parsePgnBox') + fn('syncRunAll') + fn('selectedGame')
-            + fn('onRun') + KEEP
+            + fn('onRun') + RUN()
             + fn('restoreReport') + 'function revisit() { restoreReport(); }\n'
-            + clickWiring(rj, 'rv_ee_run'), c);
+            + RUN() + clickWiring(rj, 'rv_ee_run'), c);
         vm.runInContext('$("rv_pgn")', c).value = pgn;
         vm.runInContext('parsePgnBox()', c);
         vm.runInContext('$("rv_game_select").value = boxPick = ' + JSON.stringify(pick), c);   // the change listener's own line
@@ -6076,7 +6064,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
         vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, is4pcGame = false, lastNote = null;\n'
             + 'var eeRun = (a, cmds, o) => { cancel = true; note(stoppingNote()); '   // Stop pressed while the coach runs
             + 'return (o && o.isCancelled && o.isCancelled()) ? Promise.reject(new Error("stopped")) : Promise.resolve({}); };\n'
-            + fn('tr') + fn('stoppingNote') + fn('stoppedNote') + fn('settleStopNote') + fn('note') + fn('onRun') + fn('addCoachProse') + fn('noteRunEnd') + KEEP, r);
+            + fn('tr') + fn('stoppingNote') + fn('stoppedNote') + fn('settleStopNote') + fn('note') + fn('onRun') + fn('addCoachProse') + fn('noteRunEnd') + RUN(), r);
         await r.onRun();
         const rep = vm.runInContext('report', r);
         ok('REVIEW2-RARE-3: a Stop during the coach keeps the finished analysis without the commentary, and says so',
@@ -6096,7 +6084,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
             + 'var eeRun = async () => { cancel = true; return {}; };\n'   // Stop lands as the verdict comes back
             + ['tr', 'awayStatus', 'statusLine', 'stoppingNote', 'stoppedNote', 'settleStopNote', 'note'].map(n => declSrc(rj, n)).join('\n') + '\n\n'
             + declSrc(rj, 'eeSay') + '\n'
-            + clickWiring(rj, 'rv_ee_run'), e);
+            + RUN() + clickWiring(rj, 'rv_ee_run'), e);
         await dom.rv_ee_run.click();
         ok('REVIEW2-RARE-3: the classifier run stopped by Stop renders no report and says Stopped, not "Classified by"',
            rendered === 0 && vm.runInContext('report', e) === null && dom.rv_ee_status.textContent === 'Stopped.',
@@ -6169,7 +6157,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 (async () => {
     try {
         const rj = reviewSource();
-        const handlerSrc = clickWiring(rj, 'rv_ee_run');
+        const handlerSrc = RUN() + clickWiring(rj, 'rv_ee_run');
         const el = () => ({disabled: false, value: '', textContent: '', classList: {add() {}, remove() {}, toggle() {}}, scrollIntoView() {}});
         const dom = {};
         let reads = 0, searches = 0, assets = {bytes: 1};
@@ -6229,7 +6217,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
             + ['tr', 'awayStatus', 'stoppingNote', 'stoppedNote', 'settleStopNote', 'note', 'onRun'].map(n => declSrc(rj, n)).join('\n') + '\n\n'
             + declSrc(rj, 'eeSay') + '\n'
             + clickWiring(rj, 'rv_ccr_run') + '\n'
-            + clickWiring(rj, 'rv_ee_run'), e);
+            + RUN() + clickWiring(rj, 'rv_ee_run'), e);
         e.report = prior;
         vm.runInContext('running = true; report = globalThis.report;', e);
         await dom.rv_ccr_run.click();

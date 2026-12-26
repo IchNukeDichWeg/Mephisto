@@ -767,11 +767,9 @@ async function run4pcReview() {
     if (!M) return note(tr('rv.4pc_missing', 'The 4-player module did not load.'), true);
     const text = ($('rv_pgn')?.value || '').trim();
     if (!text) return note(tr('rv.paste_pgn4', 'Paste a chess.com PGN4 first.'), true);
-    running = true; cancel = false;
+    beginRun();
     // a new run is a new game's report: a failed run B must not leave game A's report under it
     fourpcReport = null; fourpcText = '';
-    $('rv_run').disabled = true;
-    if ($('rv_stop')) $('rv_stop').disabled = false;
     $('rv_progress_wrap')?.classList.remove('hidden');
     note('');
     // show the section at once: a minute-long native search otherwise looks like an ignored click
@@ -796,12 +794,8 @@ async function run4pcReview() {
         note(cancel ? stoppedNote() : String(e.message || e), !cancel);
         progress(0, '');   // as onRun's catch: ends the ETA clock
     } finally {
-        running = false; cancel = false;
-        settleStopNote();
+        endRun();
         M.disconnect();   // the host is single-threaded and idle now; do not hold its port open
-        // the page can be gone; an unguarded line would throw before the disconnect and hold the host port
-        if ($('rv_run')) $('rv_run').disabled = false;
-        if ($('rv_stop')) $('rv_stop').disabled = true;
         $('rv_progress_wrap')?.classList.add('hidden');
     }
 }
@@ -3081,6 +3075,27 @@ function wirePractice() {
     practice.refresh();
 }
 
+// Every kind of run (our engine, chess.com's classifier, 4-player) begins and ends here. The page is
+// re-injected per route while a run goes on, so a button may be missing, or new and as review.html ships it.
+let eeHave = false;   // the classifier's engine is downloaded: its button has nothing to run without it
+function runButtons() {
+    const off = {rv_run: running, rv_run_all: running, rv_ee_run: running || !eeHave, rv_stop: !running};
+    for (const id in off) if ($(id)) $(id).disabled = off[id];
+}
+function beginRun() {
+    running = true; cancel = false;
+    runButtons();
+    practice.stop();   // its searches would take the review's cores
+    // Fit's buttons name the old report's players, and its line speaks of the old report
+    for (const id of ['rv_fit_pick', 'rv_fit_status']) $(id)?.classList.add('hidden');
+}
+function endRun(rig) {
+    disposeRig(rig);
+    running = cancel = false;
+    settleStopNote();
+    runButtons();
+}
+
 // `all`: a per-click choice; a stored toggle silently turned later pastes into N analyses.
 async function onRun(all = false) {
     if (running) return;
@@ -3092,19 +3107,12 @@ async function onRun(all = false) {
     // so the old one goes first, before the four-player branch too.
     for (const id of ['rv-report', 'rv-indicators', 'rv-human', 'rv-strength', 'rv-batch']) $(id)?.classList.add('hidden');
     report = null; batchReports = null;   // nothing left for Export, Share or the arrow keys
-    practice.stop();   // its searches would take the review's cores
     if ($('rv_export')) $('rv_export').disabled = true;
     if ($('rv_fit')) $('rv_fit').disabled = true;
-    // its buttons name the old report's players, and its line speaks of the old report
-    for (const id of ['rv_fit_pick', 'rv_fit_status']) $(id)?.classList.add('hidden');
     if (is4pcGame || String(cfg('rv_variant')) === '4pc') return run4pcReview();
     const batch = all === true && games.length > 1;
     const list = batch ? games : [selectedGame()];
-    running = true;
-    cancel = false;
-    $('rv_run').disabled = true;
-    if ($('rv_run_all')) $('rv_run_all').disabled = true;
-    $('rv_stop').disabled = false;
+    beginRun();
     note('');
     let rig = null;
     try {
@@ -3162,14 +3170,7 @@ async function onRun(all = false) {
         progress(0, '');
         $('rv_progress_wrap')?.classList.add('hidden');
     } finally {
-        disposeRig(rig);
-        running = false;
-        cancel = false;
-        settleStopNote();
-        // the page is re-injected per route; the run is module state and outlives its DOM
-        if ($('rv_run')) $('rv_run').disabled = false;
-        if ($('rv_run_all')) $('rv_run_all').disabled = false;
-        if ($('rv_stop')) $('rv_stop').disabled = true;
+        endRun(rig);
     }
 }
 
@@ -3605,24 +3606,15 @@ const wireDownload = (id, say, load, sync) => $(id)?.addEventListener('click', a
 // Run on the classifier's row: chess.com's classifier on this machine, its positions searched by their
 // Stockfish when it is downloaded, else by ours at their settings
 async function runEeReview(eeSync, charmSync) {
-    // on whichever visit of the page is open; restoreReport turns Analyse all off for a run it finds going
-    const idleButtons = () => {
-        for (const id of ['rv_ee_run', 'rv_run', 'rv_run_all']) if ($(id)) $(id).disabled = false;
-        if ($('rv_stop')) $('rv_stop').disabled = true;
-    };
     if (running) return;
     if (ccrInFlight) return eeSay(tr('rv.ccr_wait', 'A chess.com review is still on its way. Wait for its answer first.'), true);
     if (!games.length) return eeSay(tr('rv.paste_pgn', 'Paste a PGN first.'), true);
     // Claimed BEFORE the engine read: eeCached reads the 28.7 MB wasm from IndexedDB, and a second
     // click (or Analyse game) in that window passed the `running` check and started a second run.
-    running = true; cancel = false;
-    $('rv_ee_run').disabled = true; $('rv_run').disabled = true;
+    beginRun();
     let assets = null;
-    try { assets = await eeCached(); } finally {
-        if (!assets) { running = false; idleButtons(); }
-    }
+    try { assets = await eeCached(); } finally { if (!assets) endRun(); }
     if (!assets) { eeSay(tr('rv.ee_need_engine', 'Download the engine first.'), true); return eeSync(); }
-    if ($('rv_stop')) $('rv_stop').disabled = false;
     let rig = null;
     try {
         const game = selectedGame();
@@ -3689,10 +3681,7 @@ async function runEeReview(eeSync, charmSync) {
         progress(0, '');
         $('rv_progress_wrap')?.classList.add('hidden');
     } finally {
-        disposeRig(rig);
-        running = false; cancel = false;
-        settleStopNote();
-        idleButtons();
+        endRun(rig);
     }
 }
 
@@ -3783,13 +3772,14 @@ let eeFound = '';
 let eeSweptSaid = false;    // said once per visit, or a later Remove's own line is overwritten
 const eeSync = async () => {
     const have = await eeCached();
-    const get = $('rv_ee_get'), run = $('rv_ee_run'), forget = $('rv_ee_forget'), upd = $('rv_ee_update');
-    if (!get || !run) return;
+    const get = $('rv_ee_get'), forget = $('rv_ee_forget'), upd = $('rv_ee_update');
+    if (!get) return;
     get.classList.toggle('hidden', !!have);
     forget?.classList.toggle('hidden', !have);
     upd?.classList.toggle('hidden', !have);
     if (upd) upd.textContent = eeFound ? tr('rv.ee_update_to', 'Update to v{v}', {v: eeFound}) : tr('rv.ee_check_update', 'Check for update');
-    run.disabled = !have;
+    eeHave = !!have;
+    runButtons();
     if (have) eeSay(tr('rv.ee_ready', 'Engine ready ({mb} MB, v{v}, kept on this machine).', {mb: mb(have.bytes), v: eeInstalled})
         + (eeFound ? tr('rv.ee_available', ' v{v} is available.', {v: eeFound}) : ''));
     else if (eeSwept() && !eeSweptSaid && (eeSweptSaid = true)) eeSay(tr('rv.ee_swept', 'chess.com\u2019s classifier now needs v{v} or newer, so v{old} was removed. Download it again.',
@@ -4221,11 +4211,7 @@ function restoreReport() {
     // ...and what a run that ended while away said
     if (!running && said?.text && said.report === report) note(said.text, said.bad);
     // ...and a run the module is still driving. review.html ships rv_stop disabled.
-    if (running) {
-        $('rv_run').disabled = true;
-        if ($('rv_run_all')) $('rv_run_all').disabled = true;
-        $('rv_stop').disabled = false;
-    }
+    runButtons();
 }
 
 // ...and the download rows' and chess.com's status lines, said while the page was away

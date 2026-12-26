@@ -41,3 +41,39 @@ const GRADE = ['LOSS_CAP', 'assemble', 'countClasses'];
     vm.runInContext('report = buildCcrReport({moves: [{classification: 1, cp: 30}, {classification: 1, cp: 25}, {classification: 1, cp: 28}]}, pgn)', c);
     eq('a chess.com report: Copy PGN keeps the clocks', vm.runInContext('reportPgn()', c).match(/%clk [\d:]+/g), ['%clk 0:02:59', '%clk 0:02:58', '%clk 0:02:50']);
 }
+
+// ---- every kind of run begins and ends the same way: the buttons, Practise, Fit's lines, the Stop note
+(async () => {
+    const BUTTONS = ['rv_run', 'rv_run_all', 'rv_ee_run', 'rv_stop'];
+    const run = async (name, eeHave) => {
+        // the page as review.html ships it: Stop and the classifier's button off
+        const page = () => { const els = {}; return (id) => (els[id] = els[id] || {disabled: id === 'rv_stop' || id === 'rv_ee_run', hidden: false, value: 'x', textContent: '', scrollIntoView() {},
+            classList: {add(k) { els[id].hidden = true; }, remove() { els[id].hidden = false; }, toggle(k, on) { els[id].hidden = on; }}}); };
+        let fail, stopped = 0;
+        const wait = () => new Promise((_, no) => { fail = no; });
+        const c = reviewWorld(['runButtons', 'beginRun', 'endRun', 'onRun', 'run4pcReview', 'runEeReview', 'restoreReport',
+            'awayStatus', 'statusLine', 'eeSay', 'lastNote', 'stoppingNote', 'stoppedNote', 'settleStopNote', 'note'], {
+            cfg: {rv_limit_kind: 'time', rv_limit_value: 1000}, vars: `var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, is4pcGame = false,
+                retry = null, boxText = '', games = [{}], eeHave = ${eeHave}, fourpcReport = null, fourpcText = '', board4pc = null;`,
+            $: page(), practice: {stop() { stopped++; }}, endRetry() {}, startRig: wait, Mephisto4PC: {runReview: wait, disconnect() {}}, eeCached: wait,
+            selectedGame: () => ({}), progress() {}, disposeRig() {}, eeSync() {}, renderReport() {}, renderBatch() {}});
+        const off = () => BUTTONS.filter(id => c.$(id).disabled);
+        const done = vm.runInContext(`${name}()`, c).catch(() => {});
+        await null;
+        const live = off(), fit = [c.$('rv_fit_pick').hidden, c.$('rv_fit_status').hidden];
+        c.$ = page();   // another options page and back
+        vm.runInContext('restoreReport()', c);
+        const back = off();
+        vm.runInContext('cancel = true; note(stoppingNote())', c);
+        fail(new Error('stopped'));
+        await done;
+        return {live, back, end: off(), fit, stopped, said: c.$('rv_pgn_status').textContent, running: vm.runInContext('running', c)};
+    };
+    for (const name of ['onRun', 'run4pcReview', 'runEeReview']) {
+        const r = await run(name, true);
+        eq(`${name}: while it runs only Stop is on, also on a page opened again`, [r.live, r.back], [['rv_run', 'rv_run_all', 'rv_ee_run'], ['rv_run', 'rv_run_all', 'rv_ee_run']]);
+        eq(`${name}: at its end only Stop is off, and the line says Stopped`, [r.end, r.said, r.running], [['rv_stop'], 'Stopped.', false]);
+        eq(`${name}: Practise stops, and Fit's lines about the old report go`, [r.stopped, r.fit], [1, [true, true]]);
+    }
+    eq('a run that ends does not switch on the classifier\'s button while its engine is not downloaded', (await run('onRun', false)).end, ['rv_ee_run', 'rv_stop']);
+})().catch(e => ok('begin and end of a run: ' + e.stack, false));
