@@ -145,15 +145,12 @@ const fit_analysis_limit = (out) => {
     // a laid-out copy, so the font and its fallbacks (Cyrillic, CJK, Devanagari) are the readout's own.
     // In <body> because the row may sit in a collapsed Advanced block, where nothing has a width.
     const probe = out.cloneNode(false);
-    probe.style.cssText = 'position: absolute; visibility: hidden; min-width: 0; white-space: nowrap';
+    // One label per line: the box is as wide as the longest, and the page is laid out once, not 183 times.
+    probe.style.cssText = 'position: absolute; visibility: hidden; min-width: 0; white-space: pre';
+    probe.textContent = ['depth', 'time', 'nodes'].flatMap(mode =>
+        Array.from({length: ANALYSIS_LIMIT_MAX}, (_, i) => analysis_limit_label(mode, i + 1))).join('\n');
     document.body.appendChild(probe);
-    let w = 0;
-    for (const mode of ['depth', 'time', 'nodes']) {
-        for (let p = 1; p <= ANALYSIS_LIMIT_MAX; p++) {
-            probe.textContent = analysis_limit_label(mode, p);
-            w = Math.max(w, probe.getBoundingClientRect().width);
-        }
-    }
+    const w = probe.getBoundingClientRect().width;
     probe.remove();
     if (w > 0) { out.style.minWidth = `${Math.ceil(w)}px`; analysis_limit_fitted = MephistoI18n.lang; }   // else the CSS floor stays
 };
