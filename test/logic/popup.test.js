@@ -5509,6 +5509,14 @@ print(json.dumps(r))`;
         return [seen.join(''), msg]; })()`);
     ok('FOLLOW-FAILS-1: one failed read (a worker restart) no longer ends Follow Screen; five in a row do',
        Array.isArray(got) && got[0] === '11110' && got[1] === 'MPH-V03', got);
+    // the worker answers most failures (a model that does not load, a capture that is refused) instead of throwing
+    const answers = (error) => run(`(async () => { ${arm} snap_fails = 0; chrome.runtime.sendMessage = async () => ({error: ${JSON.stringify(error)}});
+        let n = 0; while (n < 200 && snap_following()) { await snap_follow_tick(); n++; }
+        return [n, snap_following(), msg]; })()`);
+    ok('FOLLOW-FAILS-1: a reader that keeps answering with an error ends following after 20 reads (~10 s), and says so',
+       (got = await answers('model failed to load')).join() === '20,false,MPH-V03', got);
+    ok('FOLLOW-FAILS-1: ...another tab in front, or the limit on captures, never does',
+       (got = [await answers('tab is not visible'), await answers('Error: This request exceeds the MAX_CAPTURE_VISIBLE_TAB_CALLS_PER_SECOND quota.')]).join() === '200,true,,200,true,', got);
     got = await run(`(async () => { snap_fails = 3; snap_follow_stop(); const a = snap_fails; snap_fails = 3; snap_follow_timer = null; snap_crop = {x: 1}; snap_follow_start(); return [a, snap_fails]; })()`);
     ok('FOLLOW-FAILS-1: stop and start reset the failed-read count', Array.isArray(got) && got.join() === '0,0', got);
 })().catch(e => { fails++; console.log('FAIL POPUP2-2 checks threw: ' + (e && e.stack || e)); });
@@ -14324,7 +14332,7 @@ const G1 = (() => {
         const mk = () => {
             const c = make(['=panel_line', '=panel_line_base', '=panel_line_idx', 'panel_line_reset', 'panel_line_push', 'panel_line_goto', 'pv_walk_back', 'pv_walk_forward',
                 'forget_book', 'pv_moves', 'flip_fen_turn', '=snap_last_error', '=snap_unexplained', '=SNAP_RESEED_AFTER', '=snap_fails',
-                '=SNAP_FAILS_TO_STOP', '=snap_misread', '=snap_line', '=snap_before', '=snap_seen', '=snap_own', '=SNAP_PREMOVE_MAX', '=snap_premove_ticks', '=snap_either', '=snap_odd', '=snap_odd_ticks', '=snap_recount', 'snap_odd_clear', 'snap_line_clear', '=ply_before', 'snap_odd_mended', 'snap_odd_note', 'trapdoor_renumbered', 'trapdoor_recount',
+                '=SNAP_FAILS_TO_STOP', '=SNAP_ERRORS_TO_STOP', '=SNAP_PASSING_ERROR', '=snap_misread', '=snap_line', '=snap_before', '=snap_seen', '=snap_own', '=SNAP_PREMOVE_MAX', '=snap_premove_ticks', '=snap_either', '=snap_odd', '=snap_odd_ticks', '=snap_recount', 'snap_odd_clear', 'snap_line_clear', '=ply_before', 'snap_odd_mended', 'snap_odd_note', 'trapdoor_renumbered', 'trapdoor_recount',
                 '=snap_impossible', '=snap_reseeded', 'snap_say_impossible', 'rotate_fen_180', 'snap_turned', 'snap_next', 'snap_adopt', 'forget_opponent_pace', 'hold_position', 'snap_follow_tick', '=fen_cells', '=cells_placement', 'follow_infer_two', 'follow_explain', 'follow_misread', 'trapdoor_follow_from', 'follow_infer_ply', 'apply_castling_rights'], `
                 var config = {variant: 'chess'}, setup_fen = null, snap_crop = null, setup_view = null, snap_flipped = false, snap_side_set = false, turn = 'w', prev_ply_count = 0, turn_override = null;
                 var last_eval = {fen: '', lines: []}, PV = '', read = '', snap_follow_busy = false, snap_follow_timer = 7, explorer_out_of_book, explorer_data, explorer_empty_streak;

@@ -4492,6 +4492,9 @@ const SNAP_RESEED_AFTER = 4;   // ~2s at the 500ms quota cadence (8 was calibrat
 // Consecutive failed reads before following stops. One was enough, and a worker restart (MV3 ends an idle
 // worker; the message then fails once) ended following for good mid-game.
 const SNAP_FAILS_TO_STOP = 5;
+const SNAP_ERRORS_TO_STOP = 20;   // an error the worker answers (~10 s): a capture may hiccup for a while
+// normal while following, and never a reason to stop: another tab is in front, Chrome's limit on captures
+const SNAP_PASSING_ERROR = /tab is not visible|MAX_CAPTURE_VISIBLE_TAB_CALLS/;
 let snap_fails = 0;
 
 // Said once while the screen gives impossible boards, and taken back with the next read that fits.
@@ -4591,6 +4594,11 @@ function snap_adopt(fen, before) {
     hold_position(fen, {same_game: !!before});   // no `before`: another game, as far as is known
 }
 
+function snap_give_up() {
+    snap_follow_stop();   // clears the count too
+    setup_fen_msg(err_line('MPH-V03'));
+}
+
 async function snap_follow_tick() {
     if (snap_follow_busy || !snap_crop) return;   // a slow read must not stack up behind itself
     if (document.hidden) return;                  // nothing of ours on screen to read
@@ -4605,6 +4613,7 @@ async function snap_follow_tick() {
                 snap_last_error = res.error;
                 console.warn('Mephisto: screen read failed:', res.error);
             }
+            if (!SNAP_PASSING_ERROR.test(res.error) && ++snap_fails >= SNAP_ERRORS_TO_STOP) snap_give_up();
             return;
         }
         snap_last_error = null;
@@ -4632,9 +4641,7 @@ async function snap_follow_tick() {
     } catch (e) {
         // tab gone or recogniser down: stop rather than spin, after a short run (one may be a worker restart)
         if (++snap_fails < SNAP_FAILS_TO_STOP) return console.warn('Mephisto: screen read threw, trying again:', e);
-        snap_fails = 0;
-        snap_follow_stop();
-        setup_fen_msg(err_line('MPH-V03'));
+        snap_give_up();
     } finally {
         snap_follow_busy = false;
     }
