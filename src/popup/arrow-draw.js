@@ -73,80 +73,58 @@ function arrow_side(ply = 0) {
     return popup.turn === 'w' ? 'b' : 'w';
 }
 
-function draw_move(move, color, overlay, stroke_width = 0.225, rank = 0, label = '', side = popup.turn, slot = 0) {
-    if (!move || move === '(none)') {
-        overlay.lastElementChild?.remove();
-        return; // hide overlay on win/loss
-    }
-    if (stroke_width === 0) return; // a caller asking for no arrow gets none; strokeFunc's floor is MIN_STROKE
+// One arrow as markup, '' for none. An arrow is {move, color, width, rank, label, side, slot}.
+function arrow_html({move, color, width = 0.225, rank = 0, label = '', side = popup.turn, slot = 0}) {
+    if (!move || move === '(none)' || !width) return '';
 
     function get_coord(square) {
         const x = square[0].charCodeAt(0) - 'a'.charCodeAt(0) + 1;
         const y = parseInt(square[1]);
         return (popup.board.orientation() === 'white') ? {x, y} : {x: 9 - x, y: 9 - y};
     }
+    const piece_html = (id, at) => {
+        const src = arrow_piece_src(id);
+        return src ? `<img style='position: absolute; z-index: -1; left: ${43 * (at.x - 1)}px; top: ${43 * (8 - at.y)}px; opacity: 0.4;' width='43px'
+                height='43px' src='${src}' alt='${id}'>` : '';
+    };
+    const svg_html = (inner) => `
+        <svg style='position: absolute; z-index: -1; left: 0; top: 0;' width='344px' height='344px' viewBox='0, 0, 8, 8'>${inner}</svg>`;
 
     if (move.includes('@')) {
-        const coord = get_coord(move.substring(2, 4));
-        const x = 0.5 + (coord.x - 1);
-        const y = 8 - (0.5 + (coord.y - 1));
-        const imgX = 43 * (coord.x - 1);
-        const imgY = 43 * (8 - coord.y);
-
+        const to = get_coord(move.substring(2, 4));
+        const x = 0.5 + (to.x - 1);
+        const y = 8 - (0.5 + (to.y - 1));
         const MAX_STROKE = 0.25;
-        stroke_width = 0.1 * stroke_width / MAX_STROKE;
-        const stroke_diff = (MAX_STROKE - stroke_width) / 10;
-
-        const pieceIdentifier = side + move[0];
-        const piecePath = arrow_piece_src(pieceIdentifier);
-        overlay.insertAdjacentHTML('beforeend', `
-            ${piecePath ? `<img style='position: absolute; z-index: -1; left: ${imgX}px; top: ${imgY}px; opacity: 0.4;' width='43px'
-                height='43px' src='${piecePath}' alt='${pieceIdentifier}'>` : ''}
-            <svg style='position: absolute; z-index: -1; left: 0; top: 0;' width='344px' height='344px' viewBox='0, 0, 8, 8'>
-                <circle cx='${x}' cy='${y}' r='${0.45 + stroke_diff}' fill='transparent' opacity='0.4' stroke='${color}' stroke-width='${stroke_width}' />
-                ${arrow_badge_svg(x, y, color, rank, label, slot)}
-            </svg>
-        `);
-    } else {
-        const from = get_coord(move.substring(0, 2)), to = get_coord(move.substring(2, 4));
-        const x0 = 0.5 + (from.x - 1);
-        const y0 = 8 - (0.5 + (from.y - 1));
-        const x1 = 0.5 + (to.x - 1);
-        const y1 = 8 - (0.5 + (to.y - 1));
-
-        const dx = x1 - x0;
-        const dy = y1 - y0;
-        const d = Math.sqrt(dx * dx + dy * dy);
-        const ax0 = x0 + 0.1 * (dx / d);
-        const ay0 = y0 + 0.1 * (dy / d);
-        const ax1 = x1 - 0.4 * (dx / d);
-        const ay1 = y1 - 0.4 * (dy / d);
-
-        const marker_id = color.replace(/[ ,()]/g, '-');
-        overlay.insertAdjacentHTML('beforeend', `
-            <svg style='position: absolute; z-index: -1; left: 0; top: 0;' width='344px' height='344px' viewBox='0, 0, 8, 8'>
-                <defs>
-                    <marker id='arrow-${marker_id}' markerWidth='13' markerHeight='13' refX='1' refY='7' orient='auto'>
-                        <path d='M1,5.75 L3,7 L1,8.25' fill='${color}' />
-                    </marker>
-                </defs>
-                <line x1='${ax0}' y1='${ay0}' x2='${ax1}' y2='${ay1}' stroke='${color}' fill='${color}' opacity='${arrow_alpha(0.4)}'
-                    stroke-width='${stroke_width}' marker-end='url(#arrow-${marker_id})'/>
-                ${arrow_badge_svg(x1, y1, color, rank, label, slot, dy < 0)}
-            </svg>
-        `);
-
-        if (move.length === 5) {
-            const imgX = 43 * (to.x - 1);
-            const imgY = 43 * (8 - to.y);
-            const pieceIdentifier = side + move[4].toUpperCase();   // 'q' -> wQ, the file / asset name
-            const piecePath = arrow_piece_src(pieceIdentifier);
-            if (piecePath) overlay.insertAdjacentHTML('beforeend', `
-                <img style='position: absolute; z-index: -1; left: ${imgX}px; top: ${imgY}px; opacity: 0.4;' width='43px'
-                    height='43px' src='${piecePath}' alt='${pieceIdentifier}'>
-            `);
-        }
+        const ring = 0.1 * width / MAX_STROKE;
+        return piece_html(side + move[0], to) + svg_html(`
+            <circle cx='${x}' cy='${y}' r='${0.45 + (MAX_STROKE - ring) / 10}' fill='transparent' opacity='0.4' stroke='${color}' stroke-width='${ring}' />
+            ${arrow_badge_svg(x, y, color, rank, label, slot)}`);
     }
+    const from = get_coord(move.substring(0, 2)), to = get_coord(move.substring(2, 4));
+    const x0 = 0.5 + (from.x - 1);
+    const y0 = 8 - (0.5 + (from.y - 1));
+    const x1 = 0.5 + (to.x - 1);
+    const y1 = 8 - (0.5 + (to.y - 1));
+
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const d = Math.sqrt(dx * dx + dy * dy);
+    const ax0 = x0 + 0.1 * (dx / d);
+    const ay0 = y0 + 0.1 * (dy / d);
+    const ax1 = x1 - 0.4 * (dx / d);
+    const ay1 = y1 - 0.4 * (dy / d);
+
+    const marker_id = color.replace(/[ ,()]/g, '-');
+    return svg_html(`
+            <defs>
+                <marker id='arrow-${marker_id}' markerWidth='13' markerHeight='13' refX='1' refY='7' orient='auto'>
+                    <path d='M1,5.75 L3,7 L1,8.25' fill='${color}' />
+                </marker>
+            </defs>
+            <line x1='${ax0}' y1='${ay0}' x2='${ax1}' y2='${ay1}' stroke='${color}' fill='${color}' opacity='${arrow_alpha(0.4)}'
+                stroke-width='${width}' marker-end='url(#arrow-${marker_id})'/>
+            ${arrow_badge_svg(x1, y1, color, rank, label, slot, dy < 0)}`)
+        + (move.length === 5 ? piece_html(side + move[4].toUpperCase(), to) : '');   // 'q' -> wQ, the file / asset name
 }
 
 // Rank badge and eval at the arrow's head, in board units (viewBox 0..8) so it scales with the board.
@@ -189,14 +167,16 @@ function arrow_badge_svg(x1, y1, color, rank, label, slot = 0, from_below = fals
     return parts.join('');
 }
 
-// replaceChildren, not a remove-elements loop, which left template whitespace as text nodes: measured
-// 4.9 ms of arrow drawing per search fresh, 584 ms after 500 searches; flat ~2 ms with this.
-function clear_annotations() {
-    popup.PANEL_ROOT.getElementById('move-annotations').replaceChildren();
-    popup.PANEL_ROOT.getElementById('response-annotations').replaceChildren();
-    popup.PANEL_ROOT.getElementById('net-annotations')?.replaceChildren();
+// An arrow layer over the panel's board (move-, response-, net- or book-annotations), written whole: the arrows
+// back to front, then any other markup. Every engine frame comes here, most with the arrows of the last one.
+function paint_layer(layer, arrows = [], more = '') {
+    popup.set_html(popup.PANEL_ROOT.getElementById(`${layer}-annotations`), arrows.map(arrow_html).join('') + more);
 }
 
-return {read_arrow_opacity, arrow_eval_side_of, arrow_pov_sign, arrow_pov, arrow_label, arrow_side, draw_move,
+function clear_annotations() {
+    for (const layer of ['move', 'response', 'net', 'book']) paint_layer(layer);
+}
+
+return {read_arrow_opacity, arrow_eval_side_of, arrow_pov_sign, arrow_pov, arrow_label, arrow_side, paint_layer,
     clear_annotations};
 };

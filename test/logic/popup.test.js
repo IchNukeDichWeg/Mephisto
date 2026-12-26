@@ -452,8 +452,12 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('a frame carrying no line is dropped rather than parsed',
        /if \(!lineInfo\.pv \|\| !lineInfo\.rawScore\) return null;/.test(declSrc(pj, 'parse_info_line'))
        && /const lineInfo = parse_info_line\(message, turn\);\s*if \(!lineInfo\) return;/.test(declSrc(pj, 'on_engine_response')));
-    ok('what is drawn is what you asked to see, not what was searched',
-       /const shown = Math\.max\(1, parseInt\(config\.multiple_lines\) \|\| 1\);\n\s*for \(let i = 0; i < Math\.min\(last_eval\.activeLines, shown\); i\+\+\)/.test(pj));
+    const drawn = vm.createContext({});
+    vm.runInContext(`var config = {multiple_lines: 2}, turn = 'w', last_eval = {activeLines: 6, lines: ['a1a2', null, 'c1c2', 'd1d2', 'e1e2', 'f1f2'].map(move => move && {move})};
+        var tb_show_engine = () => true, line_color = (i) => i, line_stroke = () => 0.2, arrow_label = () => '';
+        ${declSrc(pj, 'engine_line_arrows')}`, drawn);
+    const asked = (code) => vm.runInContext(`${code}; engine_line_arrows('d1d2').map(a => a.move + a.color).join()`, drawn);
+    eq('what is drawn is what you asked to see, not what was searched', [asked(''), asked('config.multiple_lines = 4'), asked('last_eval.activeLines = 1'), asked('tb_show_engine = () => false')], ['a1a20', 'a1a20,c1c22', 'a1a20', '']);
     ok('...on the 14x14 board too', !/effective_multipv\(\)\)\n?\s*\.map\(\(mv, i\)/.test(pj)
        && /\.slice\(0, Math\.max\(1, parseInt\(popup\.config\.multiple_lines\) \|\| 1\)\)/.test(declSrc(pj, 'fourpc_arrow_specs')));
 
@@ -1433,8 +1437,19 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 {
     const psrc = panelSource();
     ok('arrow layers: no innerHTML += (re-parses the layer) and no element-only clear loop (leaks text nodes)',
-       !/\.innerHTML \+= /.test(psrc) && !/while \(\w+\??\.childElementCount\) \w+\.lastElementChild\.remove\(\)/.test(psrc)
-       && /function clear_annotations\(\) \{\s*popup\.PANEL_ROOT\.getElementById\('move-annotations'\)\.replaceChildren\(\)/.test(psrc));
+       !/\.innerHTML \+= /.test(psrc) && !/while \(\w+\??\.childElementCount\) \w+\.lastElementChild\.remove\(\)/.test(psrc));
+    // each layer is written whole and by one function, so what set_html remembers is what the layer holds
+    const writes = [], layers = {};
+    for (const id of ['move', 'response', 'net', 'book']) layers[`${id}-annotations`] = {set innerHTML(v) { writes.push([id, v]); }};
+    const c = vm.createContext({popup: {PANEL_ROOT: {getElementById: (id) => layers[id] || null}}});
+    vm.runInContext(`const arrow_html = (a) => a.move + ';';\n` + declsOf(psrc, ['html_of', 'set_html', 'paint_layer', 'clear_annotations']) + '\npopup.set_html = set_html;', c);
+    const paint = (code) => { writes.length = 0; vm.runInContext(code, c); return writes.map(w => w.join('=')).join(' '); };
+    const A = `paint_layer('move', [{move: 'a'}, {move: 'b'}], '<badge>');`;
+    const seen = [paint(A), paint(A + A), paint(`paint_layer('move', [{move: 'a'}])`), paint('clear_annotations()'), paint('clear_annotations()'), paint(A), paint(`paint_layer('none', [{move: 'a'}])`)];
+    ok('LAYER: a layer is written once and whole, not at all when nothing changed, and again after a clear',
+       seen.join('|') === 'move=a;b;<badge>||move=a;|move= response= net= book=||move=a;b;<badge>|', seen);
+    const writers = psrc.split('\n').filter(l => /-annotations['"`]\)/.test(l) && !/const overlay = /.test(l));
+    ok('LAYER: no other code reaches into the layers', writers.length === 1 && /popup\.set_html\(/.test(writers[0]), writers);
 }
 {
     const psrc = panelSource();
@@ -4611,8 +4626,8 @@ print(json.dumps(r))`;
               our_side=()=>${JSON.stringify(side)}, request_threat_human=()=>{}, request_second_opinion=()=>{}, request_safety_net_human=()=>{},
               bgTrace=()=>{}, premove_reply_playable=()=>true, maybe_end_game=()=>null, book_pick=()=>null,
               playstyle_pick=m=>m, contempt_pick=m=>m, CONTEMPT_CP=30, clock_aware=()=>false,
-              request_automove=(m)=>played.push(m), render_move_reason=()=>{}, draw_moves=()=>{}, draw_threat=()=>{},
-              draw_human_reply=()=>{}, draw_safety_net=()=>{}, note_engine_healthy=()=>{}, toggle_calculating=()=>{},
+              request_automove=(m)=>played.push(m), render_move_reason=()=>{}, draw_moves=()=>{},
+              draw_safety_net=()=>{}, note_engine_healthy=()=>{}, toggle_calculating=()=>{},
               is_one_pass=()=>false, clear_next_move_eta=()=>{}, set_idle_reason=()=>{};`
             + psrc.slice(psrc.indexOf('const esc_html = '), psrc.indexOf('\n\n', psrc.indexOf('const esc_html = '))) + '\n'   // the readout escapes the move (audit 3.1.335 POPUP1-1)
             + declSrc(psrc, 'color_name') + '\n' + declSrc(psrc, 'to_play_best') + '\n' + on_engine_best_move_src, c);
@@ -5020,17 +5035,14 @@ print(json.dumps(r))`;
 // ---- audit 3.1.331 POPUP3-2: Refute Bad Moves judges whose move it was from the position, so a Black-to-move start works ----
 {
     const psrc = panelSource();
-    const fn = (declsOf(psrc, ['draw_refutation']) + '\n');
+    const fn = (declsOf(psrc, ['refutation_arrows']) + '\n');
     // the real classify_history is stubbed to grade the last ply a blunder; the PV walk returns one step
     const drawn = (startFen, moves, ourSide, fen) => {
-        const out = [];
         const c = vm.createContext({config: {refute: true}, REFUTE_CLASSES: ['inaccuracy', 'mistake', 'miss', 'blunder'], REFUTE_PLIES: 4,
             REFUTE_COLOR: '#d1495b', premove_tracker: {startFen, moves}, our_side: () => ourSide,
             classify_history: () => { const r = []; r[moves.split(' ').length - 1] = 'blunder'; return r; },
-            last_eval: {fen, lines: [{pv: 'x'}]}, pv_walk_moves: () => [{uci: 'h1h8', ply: 0}], user_color: (k, d) => d,
-            draw_move: (uci) => out.push(uci), arrow_side: () => 'w', PANEL_ROOT: {getElementById: () => null}});
-        vm.runInContext(fn + '; draw_refutation([], false);', c);
-        return out.length;
+            last_eval: {fen, lines: [{pv: 'x'}]}, pv_walk_moves: () => [{uci: 'h1h8', ply: 0}], user_color: (k, d) => d, arrow_side: () => 'w'});
+        return vm.runInContext(fn + '; refutation_arrows();', c).length;
     };
     const bStart = '8/8/8/8/8/k7/8/K6R b - - 0 1', after = '8/8/8/8/8/1k6/8/K6R w - - 1 2';
     ok('POPUP3-2: a game from a Black-to-move start, we are Black and blundered: the refutation is drawn', drawn(bStart, 'a3b3', 'black', after) === 1);
@@ -6980,7 +6992,7 @@ print(json.dumps(r))`;
     ok('POPUP2-1 (3.1.337): on our own turn the chain is unchanged (ply 0 ours from the pv, their forced reply theirs)',
        mine.length >= 2 && mine[0].ours === true && mine[1].ours === false && mine[1].forced === true, mine);
     // draw_moves' chain: the side comes from the FEN vs our_side(), and the colour ramp from the step, not from ply parity
-    const dm = ['forced_chain_steps', 'draw_forced_chain'].map(n => declSrc(psrc, n)).join('\n');
+    const dm = ['forced_chain_steps', 'forced_chain_arrows'].map(n => declSrc(psrc, n)).join('\n');
     ok('POPUP2-1 (3.1.337): draw_moves passes whose turn it is into the chain and colours each ply by step.ours',
        /const usFirst = String\(last_eval\.fen \|\| ''\)\.split\(' '\)\[1\] !== \(our_side\(\) === 'white' \? 'b' : 'w'\);/.test(dm)
        && /forced_chain\(last_eval\.fen, last_eval\.lines\[0\]\?\.pv, config\.forced_lines \+ 1, usFirst\)/.test(dm)
@@ -7371,33 +7383,26 @@ print(json.dumps(r))`;
 // ---- POPUP5-4: a promotion or drop arrow shows the piece of the side making that move ----
 {
     const psrc = panelSource();
-    const cut = (from, to) => { const a = psrc.indexOf(from); return a < 0 ? '' : psrc.slice(a, psrc.indexOf(to, a)); };
-    const dm = psrc.indexOf('function draw_move(');
-    const lead = psrc.indexOf('\n}\n', psrc.indexOf('function arrow_piece_src(')) + 3;   // what sits between arrow_piece_src and draw_move rides along
-    const code = psrc.slice(lead, psrc.indexOf('function arrow_badge_svg(', dm))
-        + cut('function draw_human_reply() {', '\n}\n') + '\n}\n' + cut('function draw_threat() {', '\n}\n') + '\n}\n';
-    ok('POPUP5-4 (3.1.337): anchors found', dm > 0 && /function draw_threat/.test(code) && /function draw_human_reply/.test(code));
     const c = vm.createContext({console: {log() {}}});
-    vm.runInContext(`var turn = 'w', last_eval = {}, html = [];
-        var board = {orientation: () => 'white'};
+    vm.runInContext(`var turn = 'w', last_eval = {}, config = {threat_analysis: true, variant: 'chess', pv_walk: true, refute: true};
+        var board = {orientation: () => 'white'}, premove_tracker = {moves: 'e2e4'}, our_side = () => (turn === 'w' ? 'black' : 'white'), classify_history = () => ['blunder'];
         function arrow_piece_src(id) { return '/p/' + id + '.svg'; } function arrow_alpha(a) { return a; } function arrow_badge_svg() { return ''; }
-        function user_color(k, d) { return d; }
-        const layer = {insertAdjacentHTML: (w, h) => html.push(h), lastElementChild: null};
-        var PANEL_ROOT = {getElementById: () => layer};
-        ${code}`, c);
-    const alt = () => { const m = /alt='(\w+)'/.exec(vm.runInContext('html.join("")', c)); return m ? m[1] : null; };
-    vm.runInContext(`html = []; last_eval = {threat: 'd2d1q'}; draw_threat();`, c);
-    ok('POPUP5-4 (3.1.337): White to move, Black\'s threatened d2d1q shows a black queen', alt() === 'bQ', alt());
-    vm.runInContext(`html = []; last_eval = {humanReply: {uci: 'N@f3'}}; draw_human_reply();`, c);
-    ok('POPUP5-4 (3.1.337): the human reply\'s crazyhouse drop shows the opponent\'s knight', alt() === 'bN', alt());
-    vm.runInContext(`html = []; draw_move('e7e8q', '#000', layer);`, c);
-    ok('POPUP5-4 (3.1.337): our own promotion still shows our queen', alt() === 'wQ', alt());
-    vm.runInContext(`turn = 'b'; html = []; last_eval = {threat: 'e7e8n'}; draw_threat();`, c);
-    ok('POPUP5-4 (3.1.337): ...and with Black to move White\'s promotion shows a white piece', alt() === 'wN', alt());
+        function user_color(k, d) { return d; } function forced_ramp() { return ['#000']; } function pv_walk_moves() { return walk.map((uci, ply) => ({uci, ply})); }
+        var painted = '', walk = [], paint_layer = (layer, arrows) => { painted = arrows.map(arrow_html).join(''); };
+        ${declsOf(psrc, ['PV_WALK_COLOR', 'REFUTE_CLASSES', 'REFUTE_COLOR', 'REFUTE_PLIES', 'arrow_side', 'arrow_html', 'threat_arrows', 'draw_response', 'refutation_arrows', 'pv_walk_arrows', 'forced_chain_arrows'])}`, c);
+    const alts = (code) => [...vm.runInContext(code, c).matchAll(/alt='(\w+)'/g)].map(m => m[1]).join();
+    const reply = (state) => alts(`last_eval = ${JSON.stringify(state)}; draw_response(); painted`);
+    ok('POPUP5-4 (3.1.337): White to move, Black\'s threatened d2d1q shows a black queen', reply({threat: 'd2d1q'}) === 'bQ', reply({threat: 'd2d1q'}));
+    ok('POPUP5-4 (3.1.337): the human reply\'s crazyhouse drop shows the opponent\'s knight', reply({humanReply: {uci: 'N@f3'}}) === 'bN', reply({humanReply: {uci: 'N@f3'}}));
+    ok('POPUP5-4 (3.1.337): our own promotion still shows our queen', alts(`arrow_html({move: 'e7e8q', color: '#000'})`) === 'wQ');
+    ok('POPUP5-4 (3.1.337): ...and with Black to move White\'s promotion shows a white piece', alts(`turn = 'b'; last_eval = {threat: 'e7e8n'}; draw_response(); painted`) === 'wN');
     // the walked lines (refutation, PV walk, forced chain) number plies from the analysed position:
-    // each passes the mover of its own ply
-    const calls = psrc.match(/draw_move\(step\.uci,[^\n]*\);/g) || [];
-    ok('POPUP5-4 (3.1.337): every walked-line arrow passes its ply\'s mover', calls.length === 3 && calls.every(s => /arrow_side\(step\.ply\)\);$/.test(s)), calls);
+    // each arrow shows the mover of its own ply
+    const walked = (list) => alts(`turn = 'w'; last_eval = {fen: 'x w', lines: [{pv: 'x'}]}; walk = ['a7a8q', 'a2a1q', 'b7b8q', 'b2b1q']; ${list}.map(arrow_html).join('')`);
+    const each = [walked('refutation_arrows()'), walked('pv_walk_arrows([])'), walked(`forced_chain_arrows(pv_walk_moves())`)];
+    ok('POPUP5-4 (3.1.337): every walked-line arrow shows its ply\'s mover', each.join('|') === 'wQ,bQ,wQ,bQ|bQ,wQ,bQ|bQ,wQ,bQ', each);
+    const none = alts(`config.threat_analysis = false; last_eval = {threat: 'd2d1q', humanReply: {uci: 'N@f3'}}; draw_response(); painted`);
+    ok('LAYER: with Threat Analysis off the reply layer is emptied', none === '', none);
 }
 // ---- GENERALJS-1: emptying Target Accuracy mid-edit neither hides its row nor saves target 0 ----
 {
@@ -8569,28 +8574,20 @@ const G1 = (() => {
 
     // ---- arrows drawn on the panel board -----------------------------------------------------------
     {
-        const out = [];
-        const overlay = {insertAdjacentHTML: (w, h) => out.push(h), lastElementChild: {remove: () => out.push('REMOVED')}};
         const c = mk({config: {arrow_opacity: 75}, board: {orientation: () => 'white'}, turn: 'w', PANEL_ASSETS: null, IS_CONTENT_SCRIPT: true},
-            [fnSrc('arrow_alpha'), fnSrc('arrow_piece_src'), fnSrc('contrast_hex'), fnSrc('arrow_badge_ink'), fnSrc('arrow_badge_svg'), fnSrc('draw_move')]);
-        c.draw_move('e2e4', 'rgb(1, 2, 3)', overlay, 0.2, 1, '+0.3');
-        const h = out.join('');
-        ok('G2: draw_move: a straight arrow is shortened at both ends in board units',
+            [fnSrc('arrow_alpha'), fnSrc('arrow_piece_src'), fnSrc('contrast_hex'), fnSrc('arrow_badge_ink'), fnSrc('arrow_badge_svg'), fnSrc('arrow_html')]);
+        const h = c.arrow_html({move: 'e2e4', color: 'rgb(1, 2, 3)', width: 0.2, rank: 1, label: '+0.3'});
+        ok('G2: arrow_html: a straight arrow is shortened at both ends in board units',
             /x1='4\.5' y1='6\.4' x2='4\.5' y2='4\.9'/.test(h) && h.includes("marker id='arrow-rgb-1--2--3-'") && h.includes("stroke-width='0.2'"), h);
-        ok('G2: draw_move: rank and label ride at the head', h.includes(">1</text>") && h.includes(">+0.3</text>"));
-        out.length = 0;
-        c.draw_move('g1f3', '#fff', overlay);
-        const h2 = out.join('');
-        ok('G2: draw_move: a diagonal arrow keeps its unit-vector geometry',
+        ok('G2: arrow_html: rank and label ride at the head', h.includes(">1</text>") && h.includes(">+0.3</text>"));
+        const h2 = c.arrow_html({move: 'g1f3', color: '#fff'});
+        ok('G2: arrow_html: a diagonal arrow keeps its unit-vector geometry',
             h2.includes("x1='6.455278640450004' y1='7.410557280900008' x2='5.678885438199983' y2='5.857770876399966'"), h2);
-        out.length = 0;
         c.board.orientation = () => 'black';
-        c.draw_move('e2e4', '#fff', overlay);
-        ok('G2: draw_move: a flipped board mirrors the squares', /x1='3\.5' y1='1\.6' x2='3\.5' y2='3\.1'/.test(out.join('')), out.join(''));
-        out.length = 0;
-        c.draw_move('(none)', '#fff', overlay);
-        c.draw_move('e2e4', '#fff', overlay, 0);
-        ok('G2: draw_move: "(none)" removes the last arrow, a zero width draws nothing', JSON.stringify(out) === '["REMOVED"]', out);
+        const h3 = c.arrow_html({move: 'e2e4', color: '#fff'});
+        ok('G2: arrow_html: a flipped board mirrors the squares', /x1='3\.5' y1='1\.6' x2='3\.5' y2='3\.1'/.test(h3), h3);
+        const none = [{move: '(none)', color: '#fff'}, {move: null, color: '#fff'}, {move: 'e2e4', color: '#fff', width: 0}].map(a => c.arrow_html(a));
+        ok('G2: arrow_html: no move and a zero width draw nothing', none.join('|') === '||', none);
     }
 
     // ---- messages the panel sends ------------------------------------------------------------------
@@ -8886,7 +8883,7 @@ const G1 = (() => {
         if (at > top) users.add(/function ([\w$]+)/.exec(psrc.slice(at + 1, at + 80))[1]);
         else users.add('<top level>');
     }
-    const USERS = '<top level>,draw_moves,human_error_compute,human_error_hidden_of,human_error_label,human_error_shown,hz_human_error_pick,on_engine_response,on_search_bestmove,paint_lines,readout_extras,refresh_human_error,request_humanize_maia';
+    const USERS = '<top level>,human_error_compute,human_error_hidden_of,human_error_label,human_error_shown,human_mark_arrows,hz_human_error_pick,on_engine_response,on_search_bestmove,paint_lines,readout_extras,refresh_human_error,request_humanize_maia';
     ok('...the only code that touches it is the chooser, its panel half (and its state), the repaint hooks, the arrow and the label',
        [...users].sort().join() === USERS, [...users].sort().join());
     ok('...the bestmove hooks run AFTER the move decision, never before it',
@@ -9353,21 +9350,13 @@ const G1 = (() => {
 // ---- DRAWMOVE-1: drawing an arrow logs nothing to the page console and writes well-formed SVG ----
 {
     const psrc = panelSource();
-    const dm = psrc.indexOf('function draw_move(');
-    const lead = psrc.indexOf('\n}\n', psrc.indexOf('function arrow_piece_src(')) + 3;
-    const code = psrc.slice(lead, psrc.indexOf('function arrow_badge_svg(', dm));
     const logged = [];
     const c = vm.createContext({console: {log: (...a) => logged.push(a.join(' '))}});
-    vm.runInContext(`var turn = 'w', last_eval = {}, html = [];
-        var board = {orientation: () => 'white'};
+    vm.runInContext(`var turn = 'w', board = {orientation: () => 'white'};
         function arrow_piece_src(id) { return '/p/' + id + '.svg'; } function arrow_alpha(a) { return a; } function arrow_badge_svg() { return ''; }
-        function user_color(k, d) { return d; }
-        const layer = {insertAdjacentHTML: (w, h) => html.push(h), lastElementChild: null};
-        var PANEL_ROOT = {getElementById: () => layer};
-        ${code}`, c);
-    vm.runInContext(`html = []; draw_move('N@f3', 'rgb(1, 2, 3)', layer); draw_move('e2e4', 'rgb(1, 2, 3)', layer);`, c);
-    const svg = vm.runInContext('html.join("")', c);
-    ok('DRAWMOVE-1: anchors found, and both a drop and a move draw', dm > 0 && /<circle/.test(svg) && /<line/.test(svg), svg.slice(0, 200));
+        ${declSrc(psrc, 'arrow_html')}`, c);
+    const svg = vm.runInContext(`arrow_html({move: 'N@f3', color: 'rgb(1, 2, 3)'}) + arrow_html({move: 'e2e4', color: 'rgb(1, 2, 3)'})`, c);
+    ok('DRAWMOVE-1: both a drop and a move draw', /<circle/.test(svg) && /<line/.test(svg), svg.slice(0, 200));
     ok('DRAWMOVE-1: a drop arrow prints nothing to the page console', logged.length === 0, logged);
     // every attribute is quoted: an unquoted fill=rgb(1, 2, 3)' splits into junk attributes
     const tags = svg.match(/<[a-z]+\b[^>]*>/g) || [];
@@ -9636,7 +9625,7 @@ const G1 = (() => {
               tablebase_pick=()=>null, notate=(f,m)=>m, our_side=()=>'black', request_threat_human=()=>{}, request_second_opinion=()=>{},
               request_safety_net_human=()=>{}, bgTrace=()=>{}, premove_reply_playable=()=>true, maybe_end_game=()=>null, book_pick=()=>null,
               playstyle_pick=m=>m, contempt_pick=m=>m, CONTEMPT_CP=30, clock_aware=()=>false, request_automove=()=>{},
-              render_move_reason=()=>{}, draw_moves=()=>{}, draw_threat=()=>{}, draw_human_reply=()=>{}, draw_safety_net=()=>{},
+              render_move_reason=()=>{}, draw_moves=()=>{}, draw_safety_net=()=>{},
               note_engine_healthy=()=>{}, toggle_calculating=()=>{}, is_one_pass=()=>true, clear_next_move_eta=()=>{}, set_idle_reason=()=>{},
               update_eval_bar=()=>{}, nps_is_trustworthy=()=>false, render_wdl=()=>{}, render_alt_lines=()=>{}, opp_alert_maybe_fire=()=>{},
               tb_show_tb=()=>false, tb_show_engine=()=>true, tablebase_label=()=>'', readout_extras=()=>'',
@@ -9806,7 +9795,7 @@ const G1 = (() => {
     const psrc = panelSource();
     try {
         ok('VIS-PANELBOARD-1: the class badge carries the marker redraw_after_flip looks for',
-           /<svg class='move-class-badge'/.test(declSrc(psrc, 'draw_last_move_class')));
+           /<svg class='move-class-badge'/.test(declSrc(psrc, 'move_class_html')));
         // a stand-in overlay: children are tags, querySelector finds '.move-class-badge'
         const overlay = {kids: [], querySelector(sel) { return sel === '.move-class-badge' && this.kids.includes('badge') ? {} : null; }};
         const calls = [];
@@ -9817,8 +9806,8 @@ const G1 = (() => {
             var last_eval = {fen: 'x', lines: []};
             var set_eval_bar_fill = () => {}, render_wdl = () => {},
                 clear_annotations = () => { CALLS.push('clear'); OVERLAY.kids = []; },
-                draw_last_move_class = () => { CALLS.push('badge'); OVERLAY.kids.push('badge'); },
-                draw_moves = () => { CALLS.push('moves'); if (config.simon_says_mode) return; OVERLAY.kids.push('arrow'); draw_last_move_class(); },
+                move_class_html = () => 'badge', paint_layer = (layer, arrows, more) => { CALLS.push(more); OVERLAY.kids = [...arrows, more]; },
+                draw_moves = () => { CALLS.push('moves'); if (!config.simon_says_mode) paint_layer('move', ['arrow'], move_class_html()); },
                 draw_book_moves = () => {};\n`
             + declSrc(psrc, 'redraw_after_flip'), c);
         overlay.kids = ['badge'];
@@ -12189,22 +12178,20 @@ const G1 = (() => {
 // ---- audit 3.1.343 POPUP4-VIS-4: the panel board's classification badge was cut flat on the h-file and the 8th rank ----
 {
     const s = panelSource();
-    const c = vm.createContext({out: [], orient: 'white'});
+    const c = vm.createContext({orient: 'white'});
     vm.runInContext(`var config = {live_classify: true, class_on_board: false, live_classify_which: null}, premove_tracker = {moves: ''}, last_eval = {};
         const self = {MephistoClassify: {CLASS_GLYPH: {best: '!'}, CLASS_COLOR: {best: '#5c8bb0'}}};
         const board = {orientation: () => orient};
-        const PANEL_ROOT = {getElementById: (id) => id === 'move-annotations' ? {insertAdjacentHTML: (_, h) => out.push(h)} : null};
         function classify_history() { return premove_tracker.moves.trim().split(/\\s+/).map(() => 'best'); }
         function send_to_active_tab() {}
-        ${declsOf(s, ['last_move_badge', 'draw_last_move_class'])}`, c);
+        ${declsOf(s, ['last_move_badge', 'move_class_html'])}`, c);
     // the circle's outer edge (centre +/- radius + half the stroke) for every target square, both orientations
     const bad = [];
     for (const orient of ['white', 'black']) for (const f of 'abcdefgh') for (const r of '12345678') {
-        c.out.length = 0; c.orient = orient;
+        c.orient = orient;
         c.premove = `e2e4 ${f + r === 'a1' ? 'b1' : 'a1'}${f}${r}`;   // any legal-looking uci landing on the square
         vm.runInContext('premove_tracker.moves = premove', c);
-        vm.runInContext('draw_last_move_class()', c);
-        const h = c.out[0] || '';
+        const h = vm.runInContext('move_class_html()', c);
         const num = (k) => Number((h.match(new RegExp(`<circle[^>]*\\b${k}='([-\\d.]+)'`)) || [])[1]);
         const [x, y, rad, sw] = [num('cx'), num('cy'), num('r'), num('stroke-width')];
         const e = rad + sw / 2;
@@ -12239,14 +12226,13 @@ const G1 = (() => {
         var config = {multiple_lines: 3, arrow_rank: true, help_mode: false, second_opinion: true};
         var last_eval = {fen: 'x w', activeLines: 3, secondOpinion: {uci: 'c3d5'}, lines: [
             {move: 'e4d5', score: 120}, {move: 'c3d5', score: 80}, {move: 'g1f3', score: 40}]};
-        const PANEL_ROOT = {getElementById: () => ({})};
-        function puzzle_pick() { return null; } function bgTrace() {} function clear_annotations() {} function snap_region() { return null; }
+        function puzzle_pick() { return null; } function bgTrace() {} function draw_response() {} function threat_arrows() { return []; }
         function tablebase_pick() { return null; } function tb_show_tb() { return false; } function tb_show_engine() { return true; }
         function line_color(i) { return 'c' + i; } function arrow_label(l) { return String(l.score); } function user_color(k, d) { return d; }
-        function human_error_shown() { return null; } function draw_refutation() {} function draw_last_move_class() {} function draw_safety_net() {} function push_hint_arrows() {}
-        function draw_move(move, color, overlay, width, rank, label, side, slot) { drawn.push({move, color, rank, label, slot}); }
+        function human_error_shown() { return null; } function refutation_arrows() { return []; } function move_class_html() { return ''; } function draw_safety_net() {} function push_hint_arrows() {}
+        function paint_layer(layer, arrows) { drawn.push(...arrows); }
         ${['contrast_hex', 'arrow_badge_ink', 'arrow_badge_svg'].map(n => declSrc(s, n)).join('\n')}
-        ${['line_stroke', 'forced_chain_steps', 'draw_pv_walk', 'draw_forced_chain', 'draw_tablebase_pick'].map(n => declSrc(s, n)).join('\n')}
+        ${['line_stroke', 'forced_chain_steps', 'pv_walk_arrows', 'forced_chain_arrows', 'tablebase_arrows', 'engine_line_arrows', 'human_mark_arrows', 'give_slots', 'send_engine_arrows'].map(n => declSrc(s, n)).join('\n')}
         ${declSrc(s, 'draw_moves')}`, c);
     vm.runInContext('draw_moves()', c);
     const lines = c.drawn.filter(d => /^c\d$/.test(d.color));
@@ -12439,14 +12425,11 @@ const G1 = (() => {
 // ---- audit 3.1.343 VIS-PANELBOARD-9: a crazyhouse drop line had no rank badge and no eval label ----
 {
     const s = panelSource();
-    const c = vm.createContext({html: []});
+    const c = vm.createContext({});
     vm.runInContext(`var config = {arrow_opacity: 75}, turn = 'w', PANEL_ASSETS = null, IS_CONTENT_SCRIPT = true;
         var board = {orientation: () => 'white'};
-        const layer = {insertAdjacentHTML: (w, h) => html.push(h), lastElementChild: null};
-        ${['contrast_hex', 'arrow_badge_ink', 'arrow_alpha', 'arrow_piece_src', 'arrow_badge_svg', 'draw_move']
-            .filter(n => s.includes('function ' + n + '(')).map(n => declSrc(s, n)).join('\n')}`, c);
-    vm.runInContext(`draw_move('N@f3', '#0f9d58', layer, 0.2, 2, '+0.8')`, c);
-    const drop = c.html.join('');
+        ${['contrast_hex', 'arrow_badge_ink', 'arrow_alpha', 'arrow_piece_src', 'arrow_badge_svg', 'arrow_html'].map(n => declSrc(s, n)).join('\n')}`, c);
+    const drop = vm.runInContext(`arrow_html({move: 'N@f3', color: '#0f9d58', width: 0.2, rank: 2, label: '+0.8'})`, c);
     ok('VIS-PANELBOARD-9: a drop line carries its rank badge', />2<\/text>/.test(drop) && /<circle cx='5.5' cy='5.16'/.test(drop), drop);
     ok('VIS-PANELBOARD-9: ...and its eval label', />\+0\.8<\/text>/.test(drop), drop);
     // draw_moves gives the drop a slot of its own when it shares a target with a board move
@@ -12454,13 +12437,12 @@ const G1 = (() => {
     vm.runInContext(`var turn = 'w', last_draw_trace = null;
         var config = {multiple_lines: 2, arrow_rank: true, help_mode: false};
         var last_eval = {fen: 'x w', activeLines: 2, lines: [{move: 'g1f3', score: 50}, {move: 'N@f3', score: 20}]};
-        const PANEL_ROOT = {getElementById: () => ({})};
-        function puzzle_pick() { return null; } function bgTrace() {} function clear_annotations() {} function snap_region() { return null; }
+        function puzzle_pick() { return null; } function bgTrace() {} function draw_response() {} function threat_arrows() { return []; }
         function tablebase_pick() { return null; } function tb_show_tb() { return false; } function tb_show_engine() { return true; }
         function line_color(i) { return 'c' + i; } function arrow_label(l) { return String(l.score); } function user_color(k, d) { return d; }
-        function human_error_shown() { return null; } function draw_refutation() {} function draw_last_move_class() {} function draw_safety_net() {} function push_hint_arrows() {}
-        function draw_move(move, color, overlay, width, rank, label, side, slot) { drawn.push({move, rank, label, slot}); }
-        ${['line_stroke', 'forced_chain_steps', 'draw_pv_walk', 'draw_forced_chain', 'draw_tablebase_pick'].map(n => declSrc(s, n)).join('\n')}
+        function human_error_shown() { return null; } function refutation_arrows() { return []; } function move_class_html() { return ''; } function draw_safety_net() {} function push_hint_arrows() {}
+        function paint_layer(layer, arrows) { drawn.push(...arrows); }
+        ${['line_stroke', 'forced_chain_steps', 'pv_walk_arrows', 'forced_chain_arrows', 'tablebase_arrows', 'engine_line_arrows', 'human_mark_arrows', 'give_slots', 'send_engine_arrows'].map(n => declSrc(s, n)).join('\n')}
         ${declSrc(s, 'draw_moves')}`, d);
     vm.runInContext('draw_moves()', d);
     const at = (m) => d.drawn.find(x => x.move === m);
@@ -12493,20 +12475,18 @@ const G1 = (() => {
 // ---- audit 3.1.343 VIS-PANELBOARD-4 / SHOT-LIVE-12 / VIS-CSS-24: an arrow's label was drawn on its own shaft ----
 {
     const s = panelSource();
-    const c = vm.createContext({html: []});
+    const c = vm.createContext({});
     vm.runInContext(`var config = {arrow_opacity: 75}, turn = 'w', PANEL_ASSETS = null, IS_CONTENT_SCRIPT = true;
         var board = {orientation: () => 'white'};
-        const layer = {insertAdjacentHTML: (w, h) => html.push(h), lastElementChild: null};
-        ${['LINE_COLORS', 'contrast_hex', 'arrow_badge_ink', 'arrow_alpha', 'arrow_piece_src', 'arrow_badge_svg', 'draw_move'].map(n => declSrc(s, n)).join('\n')}`, c);
+        const draw = (move, width, label) => arrow_html({move, color: LINE_COLORS[0], width, rank: 1, label});
+        ${['LINE_COLORS', 'contrast_hex', 'arrow_badge_ink', 'arrow_alpha', 'arrow_piece_src', 'arrow_badge_svg', 'arrow_html'].map(n => declSrc(s, n)).join('\n')}`, c);
     const attr = (h, tag, k) => Number(new RegExp(`<${tag}\\b[^>]*\\b${k}='([-\\d.e]+)'`).exec(h)?.[1]);
     const sq = (i) => 'abcdefgh'[i % 8] + (1 + Math.floor(i / 8));
     // every arrow on the board, at the widest stroke (0.25): the label's pill must clear the shaft
     const bad = [], noPill = [];
     for (let a = 0; a < 64; a++) for (let b = 0; b < 64; b++) {
         if (a === b) continue;
-        c.html.length = 0;
-        vm.runInContext(`draw_move('${sq(a) + sq(b)}', LINE_COLORS[0], layer, 0.25, 1, '+0.31')`, c);
-        const h = c.html.join('');
+        const h = vm.runInContext(`draw('${sq(a) + sq(b)}', 0.25, '+0.31')`, c);
         const [x0, y0, x1, y1] = ['x1', 'y1', 'x2', 'y2'].map(k => attr(h, 'line', k));
         const rx = attr(h, 'rect', 'x'), ry = attr(h, 'rect', 'y'), rw = attr(h, 'rect', 'width'), rh = attr(h, 'rect', 'height');
         if (![rx, ry, rw, rh].every(Number.isFinite)) { noPill.push(sq(a) + sq(b)); continue; }
@@ -12518,14 +12498,10 @@ const G1 = (() => {
     }
     ok('VIS-PANELBOARD-4: every label is a pill in the arrow colour', noPill.length === 0, noPill.slice(0, 5));
     ok('VIS-PANELBOARD-4: ...that never covers its own shaft, from any square to any square', bad.length === 0, {n: bad.length, first: bad.slice(0, 8)});
-    c.html.length = 0;
-    vm.runInContext(`draw_move('e2e4', LINE_COLORS[0], layer, 0.225, 1, '70%')`, c);
-    const up = c.html.join('');
+    const up = vm.runInContext(`draw('e2e4', 0.225, '70%')`, c);
     ok('VIS-PANELBOARD-4: e2-e4 puts "70%" above the head and the badge below it',
        attr(up, 'text', 'y') > 4.5 && Number(/<text[^>]*y='([-\d.]+)'[^>]*>70%</.exec(up)?.[1]) < 4.5, up);
-    c.html.length = 0;
-    vm.runInContext(`draw_move('e7e5', LINE_COLORS[0], layer, 0.225, 1, '+0.2')`, c);
-    const down = c.html.join('');
+    const down = vm.runInContext(`draw('e7e5', 0.225, '+0.2')`, c);
     ok('VIS-PANELBOARD-4: ...e7-e5 keeps the badge above and the label below',
        attr(down, 'circle', 'cy') < 3.5 && Number(/<text[^>]*y='([-\d.]+)'[^>]*>\+0\.2</.exec(down)?.[1]) > 3.5, down);
     // a mirrored label must not land on the label of the square above it (a retreat, a drop, a sideways move there)
@@ -13303,19 +13279,28 @@ const G1 = (() => {
 
 // ---- audit 3.1.343 VIS-OVERLAYS-8: the arrows the panel draws under the engine lines are flagged so ----
 // The site board drew the PV walk, forced line and tablebase pick over line 1; drawHintArrows now draws
-// the `under` ones first, so draw_moves must flag exactly those three pushes.
+// the `under` ones first, so draw_moves must flag exactly those three.
 {
     const psrc = panelSource();
-    const dm = ['draw_pv_walk', 'draw_forced_chain', 'draw_tablebase_pick', 'draw_moves'].map(n => declSrc(psrc, n)).join('\n');
-    const pushes = [...dm.matchAll(/hint_arrows\.push\(\{move: ([\w.\[\]]+)[^\n]*\}\)/g)].map(m => [m[1], /under: true/.test(m[0])]);
-    const under = pushes.filter(p => p[1]).map(p => p[0]);
-    ok('VIS-OVERLAYS-8: draw_moves and its helpers flag the walk, forced-line and tablebase arrows (and nothing else) as under',
-       JSON.stringify(under) === JSON.stringify(['step.uci', 'step.uci', 'tb_arrow']) && pushes.length >= 6, pushes);
-    // the helpers are read in draw order above; draw_moves must call them in that order, before the engine lines
-    const body = declSrc(psrc, 'draw_moves'), at = (n) => body.indexOf(n + '(');
-    ok('VIS-OVERLAYS-8: ...and draw_moves calls the walk, the chain and the tablebase pick in that order, before the lines',
-       at('draw_pv_walk') > 0 && at('draw_pv_walk') < at('draw_forced_chain') && at('draw_forced_chain') < at('draw_tablebase_pick')
-       && at('draw_tablebase_pick') < body.indexOf('const line_arrows = []'), [at('draw_pv_walk'), at('draw_forced_chain'), at('draw_tablebase_pick')]);
+    // one list for both boards: the panel is painted back to front, the site draws `under` first and the rest last to first
+    const {make, run} = G1, layers = {}, sent = [];
+    const c = make(['=engine_hint_arrows', '=last_draw_trace', 'pv_walk_arrows', 'forced_chain_arrows', 'tablebase_arrows', 'engine_line_arrows', 'human_mark_arrows', 'refutation_arrows', 'give_slots', 'threat_arrows', 'draw_response', 'draw_moves', 'send_engine_arrows'], `
+        var turn = 'w', config = {multiple_lines: 3, help_mode: true, arrow_rank: true, pv_walk: true, refute: true, threat_analysis: true, second_opinion: true}, our_side = () => 'black', premove_tracker = {moves: 'e2e4'}, classify_history = () => ['blunder'];
+        var last_eval = {fen: 'x w', activeLines: 3, lines: [{move: 'a1a2', pv: 'walk'}, {move: 'b1b2'}, {move: 'c1c2'}], secondOpinion: {uci: 'd1a2'}, threat: 'g7g6', humanReply: {uci: 'h7h6'}};
+        var REFUTE_CLASSES = ['blunder'], REFUTE_PLIES = 1, REFUTE_COLOR = 'r', PV_WALK_COLOR = 'w', TB_COLOR = 't', HUMAN_ERROR_COLOR = 'e', HZ_ERR_MARK = {blunder: '??'}, tablebase_data = null;
+        var puzzle_pick = () => null, bgTrace = () => {}, tb_show_tb = () => true, tb_show_engine = () => true, tablebase_pick = () => 'b1b2', human_error_shown = () => ({move: 'e1a2', cls: 'blunder'});
+        var pv_walk_moves = (f, pv, n) => ['a1a2', 'p1p2', 'p3p4', 'p5p6'].slice(0, n).map((uci, ply) => ({uci, ply})), forced_chain_steps = () => [{uci: 'a1a2', ply: 0}, {uci: 'f1f2', ply: 1}], forced_ramp = () => ['f'];
+        var line_color = (i) => 'line' + i, line_stroke = () => 0.2, arrow_label = () => '', user_color = (k, d) => d, arrow_side = () => 'b', move_class_html = () => '<badge>', draw_safety_net = () => {}, push_hint_arrows = () => sent.push(engine_hint_arrows);
+        var paint_layer = (layer, arrows = [], more = '') => { layers[layer] = arrows.map(a => a.move + (a.slot ? '/' + a.slot : '')).join(' ') + more; };`, {layers, sent});
+    run(c, 'draw_moves()');
+    ok('VIS-OVERLAYS-8: the panel stacks the walk, the forced line, the tablebase move, the human marks, the lines worst first, the refutation and the badge',
+       layers.move === 'p3p4 p5p6 f1f2 b1b2 d1a2/1 e1a2/2 c1c2 a1a2 a1a2<badge>', layers.move);
+    ok('VIS-OVERLAYS-8: ...with the threat and the human reply in their own layer', layers.response === 'g7g6 h7h6', layers.response);
+    ok('VIS-OVERLAYS-8: the site gets the same arrows, `under` in that order and the best line first', sent.length === 1
+       && sent[0].map(a => a.move + (a.under ? '_' : '')).join(' ') === 'p3p4_ p5p6_ f1f2_ b1b2_ a1a2 c1c2 d1a2 e1a2 a1a2 g7g6', sent[0]);
+    ok('VIS-OVERLAYS-8: ...and of each only what it draws', JSON.stringify(sent[0][4]) === '{"move":"a1a2","width":0.2,"color":"line0","rank":1,"label":""}', sent[0][4]);
+    run(c, 'config.help_mode = false; draw_moves()');
+    ok('VIS-OVERLAYS-8: without Help Mode the site gets nothing', sent.length === 1);
 }
 // ---- audit 3.1.347 BUG-16: the threat and human-reply arrows outlive the second draw of a frame with several lines ----
 {
@@ -13323,13 +13308,13 @@ const G1 = (() => {
     try {
         const panel = (lines, simon = false) => {
             const layer = {'move-annotations': [], 'response-annotations': []};
-            const c = make(['=engine_hint_arrows', '=last_draw_trace', 'line_stroke', 'forced_chain_steps', 'draw_pv_walk',
-                'draw_forced_chain', 'draw_tablebase_pick', 'draw_moves', 'draw_threat', 'draw_human_reply', 'redraw_after_flip', '=PIECE_WORD', 'piece_of_move', 'our_turn_now', 'show_best_move', 'on_engine_best_move', 'paint_lines', 'pv_moves'], `
+            const c = make(['=engine_hint_arrows', '=last_draw_trace', 'line_stroke', 'forced_chain_steps', 'pv_walk_arrows', 'forced_chain_arrows', 'tablebase_arrows', 'engine_line_arrows',
+                'human_mark_arrows', 'give_slots', 'send_engine_arrows', 'draw_moves', 'threat_arrows', 'draw_response', 'redraw_after_flip', '=PIECE_WORD', 'piece_of_move', 'our_turn_now', 'show_best_move', 'on_engine_best_move', 'paint_lines', 'pv_moves'], `
                 var config = {multiple_lines: ${lines}, threat_analysis: true, threat_human: true, simon_says_mode: ${simon}, variant: 'chess'}, turn = 'w', last_pos = {}, instant_reply_fen = null, net_retry_fen = null;
                 var last_eval = {fen: '8/8/8/8/8/8/8/8 w', activeLines: ${lines}, lines: [{move: 'e2e4', score: 30, pv: 'e2e4 e7e5'}, {move: 'd2d4', score: 25, pv: 'd2d4 d7d5'}].slice(0, ${lines})};
                 var PANEL_ROOT = {getElementById: (id) => layer[id] || null}, board = {position: () => ({e2: 'wP'})}, our_side = () => 'white';
-                var clear_annotations = () => { for (const k in layer) layer[k].length = 0; }, draw_move = (m, col, host) => host.push(m);
-                var none = () => null, draw_last_move_class = none, draw_refutation = none, human_error_shown = none, puzzle_pick = none, tablebase_pick = none, variant_result = none, snap_region = none, push_hint_arrows = none;
+                var paint_layer = (id, arrows = []) => { const l = layer[id + '-annotations']; if (l) l.splice(0, 9, ...arrows.map(a => a.move)); }, clear_annotations = () => ['move', 'response'].forEach(id => paint_layer(id));
+                var none = () => null, move_class_html = () => '', refutation_arrows = () => [], human_error_shown = none, puzzle_pick = none, tablebase_pick = none, variant_result = none, push_hint_arrows = none;
                 var tb_show_tb = () => false, tb_show_engine = () => true, line_color = () => '#000', arrow_label = () => '', user_color = (k, d) => d, arrow_side = () => 'b', bgTrace = none;
                 var is_remote = () => false, is_one_pass = () => false, move_possible_here = () => true, to_play_best = none, esc_html = (x) => x, notate = (f, m) => m, i18n = (k, d) => d, request_console_log = none;
                 var update_best_move = none, update_best_move_suffix = none, request_second_opinion = none, request_safety_net_human = none, render_move_reason = none, on_engine_evaluation = none;
@@ -13394,10 +13379,10 @@ const G1 = (() => {
 {
     const {ok, make, run} = G1;
     const sent = [];
-    const c = make(['last_move_badge', 'draw_last_move_class'], `var config = {live_classify: false, class_on_board: true, live_classify_which: null}, premove_tracker = {moves: 'e2e4 e7e5'}, last_eval = {}, klass = 'blunder';
+    const c = make(['last_move_badge', 'move_class_html'], `var config = {live_classify: false, class_on_board: true, live_classify_which: null}, premove_tracker = {moves: 'e2e4 e7e5'}, last_eval = {}, klass = 'blunder';
         self.MephistoClassify = {CLASS_GLYPH: {blunder: '??', best: '*'}, CLASS_COLOR: {blunder: '#c00', best: '#0c0'}};
-        var classify_history = () => [null, klass], PANEL_ROOT = {getElementById: () => null}, send_to_active_tab = (m) => sent.push(m.drawMoveClass ? [m.square, m.glyph, m.color, m.klass].join(' ') : Object.keys(m).join());`, {sent});
-    const draw = (code) => { sent.length = 0; run(c, `${code}; draw_last_move_class(); draw_last_move_class();`); return sent.join(); };
+        var classify_history = () => [null, klass], send_to_active_tab = (m) => sent.push(m.drawMoveClass ? [m.square, m.glyph, m.color, m.klass].join(' ') : Object.keys(m).join());`, {sent});
+    const draw = (code) => { sent.length = 0; run(c, `${code}; move_class_html(); move_class_html();`); return sent.join(); };
     const got = [draw(''), draw("klass = 'best'"), draw("config.live_classify_which = ['blunder']"), draw("klass = 'blunder'"), draw('config.class_on_board = false'), draw('config.class_on_board = true'), draw("last_eval = {}; premove_tracker.moves = ''"), draw("last_eval = {}; premove_tracker.moves = 'e2e4 N@f3'")];
     ok('BADGE: the site gets a badge once per change, and a clear when the filter, the grade or the toggle takes it away',
         got.join('|') === 'e5 ?? #c00 blunder|e5 * #0c0 best|clearMoveClass|e5 ?? #c00 blunder|clearMoveClass|e5 ?? #c00 blunder||', got);
@@ -13407,7 +13392,7 @@ const G1 = (() => {
     const {ok, make, run} = G1;
     const FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', asked = [], drawn = [];
     const c = make(['request_threat_human'], `var config = {threat_analysis: true, threat_human: true, variant: 'chess'}, last_eval = {fen: '${FEN}'}, elo = 1500, answer = 'e7e5';
-        var threat_human_elo = () => elo, draw_human_reply = () => drawn.push(last_eval.humanReply.uci), update_best_move_suffix = () => {};
+        var threat_human_elo = () => elo, draw_response = () => drawn.push(last_eval.humanReply.uci), update_best_move_suffix = () => {};
         var human_probs = (f) => { asked.push(f.split(' ')[0].split('/')[4]); return answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer && new Map([[answer, 0.4]])); };`, {asked, drawn});
     const frame = async (code = '', best = 'e2e4') => { run(c, `${code}; request_threat_human(last_eval.fen, '${best}'); request_threat_human(last_eval.fen, '${best}')`); await new Promise(r => setImmediate(r)); return asked.length + '/' + drawn.length; };
     const counts = [await frame(), await frame(), await frame('', 'd2d4'), await frame('elo = 1700', 'd2d4'), await frame('last_eval.humanReply = null', 'd2d4')];
@@ -13426,13 +13411,13 @@ const G1 = (() => {
     try {
         const show = (mode, turn, uci = 'f3e5', before = '') => {
             const said = [], drawn = [], sent = [];
-            const c = make(['=last_puzzle_answer', '=engine_hint_arrows', '=last_draw_trace', 'show_puzzle_answer', 'draw_moves', 'our_turn_now'], `
+            const c = make(['=last_puzzle_answer', '=engine_hint_arrows', '=last_draw_trace', 'show_puzzle_answer', 'draw_moves', 'send_engine_arrows', 'our_turn_now'], `
                 var config = {simon_says_mode: false, help_mode: false}, turn = ${JSON.stringify(turn)}, last_eval = {fen: 'F ' + turn, lines: []};
                 var puzzle_from_page = false, puzzle_rating = null, puzzle_solutions = null, PANEL_ROOT = {getElementById: () => null};
                 var board = {position: () => ({f3: 'wN', d8: 'bQ'})}, our_side = () => 'white', puzzle_key = (f) => f, puzzle_pick = () => ${JSON.stringify(uci)};
                 var i18n = (k, d, v) => k + '=' + String(d).replace('{move}', v?.move), notate = (f, m) => m, line_color = () => '#000', bgTrace = () => {};
-                var toggle_calculating = () => {}, update_evaluation = () => {}, draw_eval_bar_unevaluated = () => {}, render_wdl = () => {}, clear_annotations = () => { drawn.length = 0; };
-                var update_best_move = (t) => said.push(t()), draw_move = (m) => drawn.push(m), push_hint_arrows = () => sent.push(engine_hint_arrows.map(a => a.move).join());`, {said, drawn, sent});
+                var toggle_calculating = () => {}, update_evaluation = () => {}, draw_eval_bar_unevaluated = () => {}, render_wdl = () => {}, draw_response = () => {}, draw_safety_net = () => {};
+                var update_best_move = (t) => said.push(t()), paint_layer = (id, arrows = []) => { if (id === 'move') drawn.splice(0, 9, ...arrows.map(a => a.move)); }, push_hint_arrows = () => sent.push(engine_hint_arrows.map(a => a.move).join());`, {said, drawn, sent});
             run(c, `config.${mode} = true; ${before}; show_puzzle_answer(${JSON.stringify(uci)}); draw_moves();`);
             return [said.join(), drawn.join(), sent.join()].join('|');
         };
@@ -13444,8 +13429,7 @@ const G1 = (() => {
         ok('BUG-17 (3.1.347): Help Mode still shows the whole move, here and on the page', show('help_mode', 'w') === 'panel.msg.puzzle_solution=Puzzle solution: f3e5|f3e5|f3e5', show('help_mode', 'w'));
     } catch (e) { ok('BUG-17 (3.1.347): harness ran', false, String(e.stack || e)); }
 }
-// ---- the tablebase pick hides the engine line that agrees with it, and gives its arrow back to draw_moves ----
-// draw_tablebase_pick returns the arrow it drew; dropping that return drew the agreeing line under the TB arrow.
+// ---- the tablebase pick hides the engine line that agrees with it, ----
 {
     const s = panelSource();
     const run = (show) => {
@@ -13454,14 +13438,13 @@ const G1 = (() => {
             var config = {multiple_lines: 2, arrow_rank: true, help_mode: false};
             var last_eval = {fen: '8/8/8/8/8/8/8/8 w', activeLines: 2, lines: [{move: 'e2e4', score: 120}, {move: 'd2d4', score: 80}]};
             var tablebase_data = {dtm: 7}; const TB_COLOR = 'tb';
-            const PANEL_ROOT = {getElementById: () => ({})};
-            function puzzle_pick() { return null; } function bgTrace() {} function clear_annotations() {} function snap_region() { return null; }
+            function puzzle_pick() { return null; } function bgTrace() {} function draw_response() {} function threat_arrows() { return []; }
             function tablebase_pick() { return 'e2e4'; } function tb_show_tb() { return ${show}; } function tb_show_engine() { return true; }
             function arrow_pov_sign() { return 1; }
             function line_color(i) { return 'c' + i; } function arrow_label(l) { return String(l.score); } function user_color(k, d) { return d; }
-            function human_error_shown() { return null; } function draw_refutation() {} function draw_last_move_class() {} function draw_safety_net() {} function push_hint_arrows() {}
-            function draw_move(move, color, overlay, width, rank, label) { drawn.push({move, color, label}); }
-            ${['line_stroke', 'forced_chain_steps', 'draw_pv_walk', 'draw_forced_chain', 'draw_tablebase_pick', 'draw_moves'].map(n => declSrc(s, n)).join('\n')}
+            function human_error_shown() { return null; } function refutation_arrows() { return []; } function move_class_html() { return ''; } function draw_safety_net() {} function push_hint_arrows() {}
+            function paint_layer(layer, arrows) { drawn.push(...arrows); }
+            ${['line_stroke', 'forced_chain_steps', 'pv_walk_arrows', 'forced_chain_arrows', 'tablebase_arrows', 'engine_line_arrows', 'human_mark_arrows', 'give_slots', 'send_engine_arrows', 'draw_moves'].map(n => declSrc(s, n)).join('\n')}
             draw_moves();`, c);
         return c.drawn;
     };
@@ -14030,9 +14013,9 @@ const G1 = (() => {
                 var tablebase_label = () => (tablebase_data ? 'TB win' : ''), tablebase_pick = () => tablebase_data?.moves[0].uci || null;
                 var readout_text = (x) => x, move_possible_here = () => true, to_play_best = (s, m) => m, notate = (f, m) => m;
                 var update_best_move = (t) => log.push('readout', typeof t === 'function' ? t() : t), update_best_move_suffix = () => log.push('suffix'), render_move_reason = () => {};
-                var clear_annotations = () => log.push('clear'), draw_moves = () => log.push('moves'), draw_book_moves = () => {}, draw_last_move_class = () => {},
+                var clear_annotations = () => log.push('clear'), draw_moves = () => log.push('moves'), draw_book_moves = () => {},
                     set_eval_bar_fill = () => {}, render_wdl = () => {}, redraw_user_arrows = () => {}, refresh_user_arrows = () => {}, draw_opp_prep = () => {};
-                var clear_book_annotations = () => null, request_threat_human = (f, m) => log.push('ask reply to ' + m);`,
+                var request_threat_human = (f, m) => log.push('ask reply to ' + m);`,
                 {el, log, chrome: {runtime: {sendMessage: (m, f) => { cb = f; }}}});
             run(c, `last_eval_string = 'Score: 0.31 at depth 24'; ${setup}`);
             run(c, `request_tablebase(${JSON.stringify(FEN)})`);

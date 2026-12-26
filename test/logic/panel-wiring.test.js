@@ -272,7 +272,7 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
 {
     const go = (name, state, ...args) => { const st = {log: [], config: {}, ...state}; const r = world([name, 'forget_book', 'forget_opponent_pace'], st)[name](...args); return {st, log: st.log, r}; };
     const paint = (config, board) => go('paint_new_position', {config, board: board ?? {position(f) { B.push(f); }}}, 'F').log, B = [];
-    eq('POS: a new position gives the board back from 4PC, then clears the arrows, the book marks and the page badge', [paint({class_on_board: true}), paint({}), B], [['hide_4pc_board', 'clear_annotations', 'clear_book_annotations', 'send_to_active_tab {"clearMoveClass":true}'], ['hide_4pc_board', 'clear_annotations', 'clear_book_annotations'], ['F', 'F']]);
+    eq('POS: a new position gives the board back from 4PC, then clears the arrows and the page badge', [paint({class_on_board: true}), paint({}), B], [['hide_4pc_board', 'clear_annotations', 'send_to_active_tab {"clearMoveClass":true}'], ['hide_4pc_board', 'clear_annotations'], ['F', 'F']]);
     eq('POS: a board that is not built yet does not stop the position', go('paint_new_position', {board: null}, 'F').log, ['hide_4pc_board']);
     const sent = [], warm = cfg => { sent.length = 0; const st = {config: {autoplay: true, ...cfg}, clicker_warmed: false, chrome: {runtime: {sendMessage: m => sent.push(m)}}}; const f = world(['warm_click_path'], st).warm_click_path; f(); f(); return sent.length; };
     eq('POS: Autoplay warms the click path once per panel; modes that never click do not', [warm({}), sent, warm({autoplay: false}), warm({help_mode: true}), warm({manual_mode: true}), warm({python_autoplay_backend: 'py'})], [1, sent, 0, 0, 0, 0]);

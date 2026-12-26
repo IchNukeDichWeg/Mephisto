@@ -58,7 +58,7 @@ const popup = {
     arrow_badge_ink, draw_moves, engine_to_return_to, format_nps, fresh_timing, game_fullmove, hold_idle_reason,
     line_color, line_cp_ours, live_stats, lookup_cooling, native_error_detail, native_host_missing, native_send,
     notate, other_rules, our_side, push_config, request_clear_hint, request_console_log, request_draw_hint,
-    request_remote_configure, resolve_click_tab, send_to_active_tab, stored_engine, set_detection_status, set_idle_reason,
+    request_remote_configure, resolve_click_tab, send_to_active_tab, stored_engine, set_detection_status, set_html, set_idle_reason,
     tablebase_category_for_us, toggle_calculating, update_best_move, update_evaluation
 };
 
@@ -84,6 +84,15 @@ let PANEL_ROOT = document;
 const BOARD_THEMES = ['brown','red','orange','tan','green','sky','blue','purple','grey','wood','marble','newspaper','_8-bit'];
 let PANEL_ASSETS = null; // {pieces:{wP:dataURI,...}} when the panel is in-page
 let PANEL_TIP_HOST = document.body || document.documentElement;
+
+// Writes markup into an element only when it differs from what this wrote last, so everything that is painted by
+// it must be painted only by it. (Reading innerHTML back does not work: the browser writes it differently.)
+const html_of = new WeakMap();
+function set_html(el, html) {
+    if (!el || html_of.get(el) === html) return;
+    html_of.set(el, html);
+    el.innerHTML = html;
+}
 
 let engine;
 let board;
@@ -4082,7 +4091,7 @@ function our_side() {
 }
 
 // before the parts that take its functions at their call (User Arrows takes arrow_pov)
-const {read_arrow_opacity, arrow_eval_side_of, arrow_pov_sign, arrow_pov, arrow_label, arrow_side, draw_move,
+const {read_arrow_opacity, arrow_eval_side_of, arrow_pov_sign, arrow_pov, arrow_label, arrow_side, paint_layer,
     clear_annotations} = self.MephistoParts.arrowDraw(popup);
 const {on_computer_play_page, bot_select_title, sync_bot_row, rebuild_bot_row, run_bot_trick} = self.MephistoParts.botTricks(popup);
 
@@ -5059,7 +5068,6 @@ function paint_new_position(fen) {
         hide_4pc_board();   // a normal position means the 14x14 renderer must give the host back
         board.position(fen);
         clear_annotations();
-        clear_book_annotations();
         if (config.class_on_board) send_to_active_tab({clearMoveClass: true});   // the badge grades the move that LANDED here
     } catch (e) { /* board not built yet (first push before init finished) -- the next push paints it */ }
 }
@@ -8685,25 +8693,22 @@ let last_draw_trace = null; // per change, not per call (see draw_moves)
 const REFUTE_CLASSES = ['inaccuracy', 'mistake', 'miss', 'blunder'];
 const REFUTE_COLOR = '#d1495b';   // darker than the threat arrow: "this already happened"
 const REFUTE_PLIES = 4;           // plies of the punishing line drawn
-function draw_refutation(hint_arrows, page_arrows) {
-    if (!config.refute) return;
+function refutation_arrows() {
+    if (!config.refute) return [];
     const moves = (premove_tracker.moves || '').trim().split(/\s+/).filter(Boolean);
-    if (!moves.length) return;
+    if (!moves.length) return [];
     // The move just played must be ours (the opponent's are the alert's), read off the position, not
     // list parity: a game can start with Black to move.
-    if (!last_eval.fen) return;
+    if (!last_eval.fen) return [];
     const mover = String(last_eval.fen).split(' ')[1] === 'b' ? 'white' : 'black';
-    if (mover !== our_side()) return;
+    if (mover !== our_side()) return [];
     const klass = classify_history()[moves.length - 1];
-    if (!REFUTE_CLASSES.includes(klass)) return;
+    if (!REFUTE_CLASSES.includes(klass)) return [];
     const pv = last_eval.lines?.[0]?.pv;
-    if (!pv) return;
-    const steps = pv_walk_moves(last_eval.fen, pv, REFUTE_PLIES);
-    const col = user_color('arrow_color_refute', REFUTE_COLOR);
-    for (const step of steps) {
-        draw_move(step.uci, col, PANEL_ROOT.getElementById('move-annotations'), 0.14, step.ply + 1, '', arrow_side(step.ply));
-        if (page_arrows) hint_arrows.push({move: step.uci, width: 0.14, color: col, rank: step.ply + 1, label: ''});
-    }
+    if (!pv) return [];
+    const color = user_color('arrow_color_refute', REFUTE_COLOR);
+    return pv_walk_moves(last_eval.fen, pv, REFUTE_PLIES)
+        .map(step => ({move: step.uci, color, width: 0.14, rank: step.ply + 1, side: arrow_side(step.ply)}));
 }
 
 // The badge for the move just played ({square, glyph, color, klass}), or null when there is none to show.
@@ -8717,7 +8722,8 @@ function last_move_badge() {
     return {square: uci.slice(2, 4), glyph: C.CLASS_GLYPH[klass] || '', color: C.CLASS_COLOR[klass] || '#8b8987', klass};
 }
 
-function draw_last_move_class() {
+// Its markup for the panel's board ('' for none); the site's board gets a message.
+function move_class_html() {
     const badge = (config.live_classify || config.class_on_board) ? last_move_badge() : null;
     // On the site's board too, sized by the content script. Sent when it changes, a badge that goes away included:
     // a grade can turn into one the filter hides. A new last_eval starts with none, as paint_new_position leaves it.
@@ -8726,9 +8732,7 @@ function draw_last_move_class() {
         last_eval.site_badge = key;
         send_to_active_tab(site ? {drawMoveClass: true, ...site} : {clearMoveClass: true});
     }
-    if (!badge || !config.live_classify) return;
-    const overlay = PANEL_ROOT.getElementById('move-annotations');
-    if (!overlay) return;
+    if (!badge || !config.live_classify) return '';
     const fx = badge.square.charCodeAt(0) - 97 + 1, ry = parseInt(badge.square[1], 10);
     const flipped = board.orientation() !== 'white';
     const cx = 0.5 + ((flipped ? 9 - fx : fx) - 1);
@@ -8737,7 +8741,7 @@ function draw_last_move_class() {
     // a square, so the badge stays inside it: at 0.34 + 0.26 it ran 0.12 past the viewBox on the h-file
     // and the 8th rank, and the inline SVG cut it flat there.
     // the class lets redraw_after_flip tell whether a badge was showing
-    overlay.insertAdjacentHTML('beforeend', `
+    return `
         <svg class='move-class-badge' style='position: absolute; z-index: 1; left: 0; top: 0; pointer-events: none;'
              width='344px' height='344px' viewBox='0, 0, 8, 8'>
             <circle cx='${cx + 0.26}' cy='${cy - 0.26}' r='0.22' fill='${badge.color}'
@@ -8745,7 +8749,7 @@ function draw_last_move_class() {
             <text x='${cx + 0.26}' y='${cy - 0.26}' text-anchor='middle' dominant-baseline='central'
                   font-size='0.25' font-family='system-ui, sans-serif' font-weight='700'
                   fill='#111'>${badge.glyph}</text>
-        </svg>`);
+        </svg>`;
 }
 
 // Every listed line gets an arrow (user call 14.09.2026; each row is colour-matched to one); width
@@ -8783,48 +8787,65 @@ function forced_chain_steps() {
     return forced_chain(last_eval.fen, last_eval.lines[0]?.pv, config.forced_lines + 1, usFirst);
 }
 
-// The whole PV (pv_walk): grey, thin, numbered, drawn first; plies the forced chain draws and ply 0
-// are skipped. Page arrows go on `hint_arrows` in Help Mode.
-function draw_pv_walk(chain, hint_arrows) {
-    if (!config.pv_walk || !last_eval.lines[0]) return;
+// The whole PV (pv_walk): grey, thin, numbered; plies the forced chain draws and ply 0 are skipped.
+function pv_walk_arrows(chain) {
+    if (!config.pv_walk || !last_eval.lines[0]) return [];
     const limit = Math.max(1, Math.min(50, config.pv_walk_limit || 5));
-    const skip = Math.max(1, chain.length);
-    const wcol = user_color('arrow_color_pv_walk', PV_WALK_COLOR);
-    for (const step of pv_walk_moves(last_eval.fen, last_eval.lines[0].pv, limit)) {
-        if (step.ply < skip) continue;
-        draw_move(step.uci, wcol, PANEL_ROOT.getElementById('move-annotations'), 0.10, step.ply + 1, '', arrow_side(step.ply));
-        if (config.help_mode) hint_arrows.push({move: step.uci, width: 0.10, color: wcol, rank: step.ply + 1, label: '', under: true});
-    }
+    const color = user_color('arrow_color_pv_walk', PV_WALK_COLOR);
+    return pv_walk_moves(last_eval.fen, last_eval.lines[0].pv, limit).slice(Math.max(1, chain.length))
+        .map(step => ({move: step.uci, color, width: 0.10, rank: step.ply + 1, side: arrow_side(step.ply)}));
 }
 
-// The forced continuation, last ply first, in each side's colour ramp.
-function draw_forced_chain(chain, hint_arrows, page_arrows) {
-    for (let i = chain.length - 1; i >= 1; i--) {   // ply 0 is the panel's own line arrow
-        const step = chain[i];
+// The forced continuation, last ply first, in each side's colour ramp. Ply 0 is the line's own arrow.
+function forced_chain_arrows(chain) {
+    return chain.slice(1).reverse().map(step => {
         // Every ply is certain (ours we choose, theirs the rules do). Whose it is comes from the walk,
         // not parity; each side's ramp advances on its own moves.
         const ramp = forced_ramp(step.ours);
-        const color = ramp[Math.min(Math.floor((step.ply - 1) / 2), ramp.length - 1)];
-        draw_move(step.uci, color, PANEL_ROOT.getElementById('move-annotations'), 0.12, 0, '', arrow_side(step.ply));
-        if (page_arrows) hint_arrows.push({move: step.uci, width: 0.12, color, rank: 0, label: '', under: true});
-    }
+        return {move: step.uci, color: ramp[Math.min(Math.floor((step.ply - 1) / 2), ramp.length - 1)], width: 0.12, side: arrow_side(step.ply)};
+    });
 }
 
 // The tablebase pick, the move autoplay makes: widest, its own colour, labelled with the mate count
-// (or TB); an agreeing engine line is not drawn under it. The arrow drawn, or null.
-function draw_tablebase_pick(take_slot, hint_arrows, page_arrows) {
-    const tb_pick = tablebase_pick(last_eval.fen);
-    const tb_arrow = (tb_pick && tb_show_tb()) ? tb_pick : null;
-    if (!tb_arrow) return null;
+// (or TB). A list of one, or of none.
+function tablebase_arrows() {
+    const move = tb_show_tb() ? tablebase_pick(last_eval.fen) : null;
+    if (!move) return [];
     // dtm is the side to move's (negative: mated), signed into the Arrow Evals From view
-    const tb_mate = tablebase_data?.dtm
+    const mate = tablebase_data?.dtm
         ? Math.sign(tablebase_data.dtm) * Math.ceil(Math.abs(tablebase_data.dtm) / 2) * (turn === 'b' ? -1 : 1) : 0;
-    const tb_label = tb_mate ? `#${arrow_pov_sign(turn) * tb_mate}` : 'TB';
-    const tb_col = user_color('arrow_color_tb', TB_COLOR);
-    draw_move(tb_arrow, tb_col, PANEL_ROOT.getElementById('move-annotations'), 0.25, 0, tb_label, turn,
-              take_slot(tb_arrow, 0, tb_label));
-    if (page_arrows) hint_arrows.push({move: tb_arrow, width: 0.25, color: tb_col, rank: 0, label: tb_label, under: true});
-    return tb_arrow;
+    return [{move, color: user_color('arrow_color_tb', TB_COLOR), width: 0.25, label: mate ? `#${arrow_pov_sign(turn) * mate}` : 'TB'}];
+}
+
+// The engine's lines, best first, without the one the tablebase arrow already shows. As many as you asked to
+// see, not as the engine searched (Humanize put six on a board set to one).
+function engine_line_arrows(tb_move) {
+    if (!tb_show_engine()) return [];                  // 'Tablebase only'
+    const shown = Math.max(1, parseInt(config.multiple_lines) || 1);
+    return last_eval.lines.slice(0, Math.min(last_eval.activeLines, shown)).map((line, i) => line && line.move !== tb_move && {
+        move: line.move, color: line_color(i), width: line_stroke(line, last_eval.lines[0], turn),
+        rank: config.arrow_rank ? i + 1 : 0, label: arrow_label(line)}).filter(a => a && a.move && a.width > 0);
+}
+
+// The human net's pick, when not the engine's, in the human reply's colour; and the human error, in its own
+// colour with a ?! / ? / ?? so it never passes for a recommendation.
+function human_mark_arrows() {
+    const marks = [], so = config.second_opinion ? last_eval.secondOpinion : null, he = human_error_shown();
+    if (so?.uci && so.uci !== last_eval.lines[0]?.move) marks.push({move: so.uci, color: user_color('arrow_color_human_reply', '#a8657f'), width: 0.16, label: 'H'});
+    if (he) marks.push({move: he.move, color: user_color('arrow_color_human_error', HUMAN_ERROR_COLOR), width: 0.16, label: HZ_ERR_MARK[he.cls] || '?'});
+    return marks;
+}
+
+// Badge and label sit at the arrow's head, so arrows sharing a target (exd5 / Nxd5) overprinted them: each later
+// labelled arrow on a square takes the next slot (arrow_badge_svg staggers it). A drop shares its square too.
+function give_slots(arrows) {
+    const taken = new Map();
+    for (const a of arrows) {
+        if (!a.rank && !a.label) continue;
+        const to = a.move.substring(2, 4);
+        a.slot = taken.get(to) || 0;
+        taken.set(to, a.slot + 1);
+    }
 }
 
 function draw_moves() {
@@ -8843,101 +8864,33 @@ function draw_moves() {
     const hidden = config.simon_says_mode && String(last_eval.fen).split(' ')[1] !== (turn === 'w' ? 'b' : 'w');
     if (solution) {
         if (hidden) return;
-        clear_annotations();
-        draw_move(solution, line_color(0), PANEL_ROOT.getElementById('move-annotations'), 0.25);
-        if (config.help_mode) {
-            engine_hint_arrows = [{move: solution, width: 0.25, color: line_color(0)}];
-            push_hint_arrows();
-        }
+        const arrow = {move: solution, color: line_color(0), width: 0.25};
+        paint_layer('move', [arrow]);
+        paint_layer('response');
+        paint_layer('net');
+        send_engine_arrows([arrow]);
         return;
     }
     if (hidden) {
-        if (config.threat_analysis && our_turn_now()) {
-            clear_annotations();
-            draw_threat();
-            draw_human_reply();
-        }
+        if (our_turn_now()) draw_response();
         draw_safety_net();   // its own toggle -- the net is not a threat feature
         return;
     }
     if (last_eval.lines[0] == null) return;
 
-    clear_annotations();
-    // Mirrored onto the site's board in Help Mode, or onto a read screen region. `under`: drawn there
-    // before the engine lines, in push order, as this panel stacks them (walk, chain, tablebase pick).
-    const hint_arrows = [];
-    const page_arrows = config.help_mode || !!snap_region();
-    // the PV walk and the forced continuation are drawn first, so the live arrows sit on top
-    const chain = forced_chain_steps();
-    draw_pv_walk(chain, hint_arrows);
-    draw_forced_chain(chain, hint_arrows, page_arrows);
-    // Badge and label sit at the arrow's head, so arrows sharing a target (exd5 / Nxd5) overprinted
-    // them: each later labelled arrow on a square takes the next slot (arrow_badge_svg staggers it).
-    const slots = new Map();
-    const take_slot = (move, rank, label) => {
-        if (!(rank || label) || !move) return 0;   // a drop (N@f3) is labelled too: it shares f3 with Ng1f3
-        const to = move.substring(2, 4), k = slots.get(to) || 0;
-        slots.set(to, k + 1);
-        return k;
-    };
-    const tb_arrow = draw_tablebase_pick(take_slot, hint_arrows, page_arrows);
-
-    // As many arrows as you asked to see, not as the engine searched (Humanize put six on a board set to one).
-    const line_arrows = [];   // best first: slots and the page's list; drawn last to first below
-    const shown = Math.max(1, parseInt(config.multiple_lines) || 1);
-    for (let i = 0; i < Math.min(last_eval.activeLines, shown); i++) {
-        if (!tb_show_engine()) break;                  // 'Tablebase only'
-        if (!last_eval.lines[i]) continue;
-        // only when the tablebase arrow was drawn (not under 'Engine only')
-        if (tb_arrow && last_eval.lines[i].move === tb_arrow) continue;
-
-        const arrow_color = line_color(i);
-        const stroke_width = line_stroke(last_eval.lines[i], last_eval.lines[0], turn);
-        const rank = config.arrow_rank ? (i + 1) : 0;
-        const label = arrow_label(last_eval.lines[i]);
-        line_arrows.push([last_eval.lines[i].move, arrow_color, stroke_width, rank, label,
-                          take_slot(last_eval.lines[i].move, rank, label)]);
-        if (page_arrows && stroke_width > 0 && last_eval.lines[i].move) {
-            hint_arrows.push({move: last_eval.lines[i].move, width: stroke_width, color: arrow_color,
-                              rank, label});
-        }
-    }
-    // the human net's pick, when not the engine's, in the human reply's colour
-    const so = config.second_opinion ? last_eval.secondOpinion : null;
-    if (so?.uci && so.uci !== last_eval.lines?.[0]?.move) {
-        const hcol = user_color('arrow_color_human_reply', '#a8657f');
-        draw_move(so.uci, hcol, PANEL_ROOT.getElementById('move-annotations'), 0.16, 0, 'H', turn, take_slot(so.uci, 0, 'H'));
-        if (page_arrows) hint_arrows.push({move: so.uci, width: 0.16, color: hcol, rank: 0, label: 'H'});
-    }
-    // the human error: its own colour and a ?! / ? / ?? so it never passes for a recommendation
-    const he = human_error_shown();
-    if (he) {
-        const ecol = user_color('arrow_color_human_error', HUMAN_ERROR_COLOR);
-        const emark = HZ_ERR_MARK[he.cls] || '?';
-        draw_move(he.move, ecol, PANEL_ROOT.getElementById('move-annotations'), 0.16, 0, emark, turn, take_slot(he.move, 0, emark));
-        if (page_arrows) hint_arrows.push({move: he.move, width: 0.16, color: ecol, rank: 0, label: emark});
-    }
-    // The engine lines last to first, so the best sits on top of the worse lines and of the H and
-    // human-error marks (the 4-player board and the page arrows draw back to front the same way).
-    for (const [move, color, width, rank, label, slot] of line_arrows.reverse()) {
-        draw_move(move, color, PANEL_ROOT.getElementById('move-annotations'), width, rank, label, turn, slot);
-    }
-    draw_refutation(hint_arrows, page_arrows);
-    draw_last_move_class();   // on top of the arrows: it grades a move already made
-    // The wipe above took their layers too, so whoever draws the moves draws these again. Hand & Brain's reveal
-    // of the last move has none.
-    if (!config.simon_says_mode) {
-        if (config.threat_analysis) { draw_threat(); draw_human_reply(); }
-        draw_safety_net();
-    }
-
-    if (page_arrows) {
-        if (config.threat_analysis && last_eval.threat && last_eval.threat !== '(none)') {
-            hint_arrows.push({move: last_eval.threat, width: 0.2, color: user_color('arrow_color_threat', '#bf0000')});
-        }
-        engine_hint_arrows = hint_arrows;
-        push_hint_arrows();
-    }
+    const chain = forced_chain_steps(), tb = tablebase_arrows();
+    const under = [...pv_walk_arrows(chain), ...forced_chain_arrows(chain), ...tb];
+    const lines = engine_line_arrows(tb[0]?.move), marks = human_mark_arrows(), refuted = refutation_arrows();
+    give_slots([...tb, ...lines, ...marks]);
+    // Back to front: the best line on top of the worse ones and of the H and human-error marks, and the last
+    // move's badge over it all, because it grades a move already made.
+    paint_layer('move', [...under, ...marks, ...[...lines].reverse(), ...refuted], move_class_html());
+    // whoever draws the moves draws these again. Hand & Brain's reveal of the last move has none
+    const reveal = config.simon_says_mode;
+    if (reveal) { paint_layer('response'); paint_layer('net'); } else { draw_response(); draw_safety_net(); }
+    // The site draws the list last to first and `under` before it, so there too the best line is on top
+    send_engine_arrows([...under.map(a => ({...a, under: true})), ...lines, ...marks, ...refuted,
+        ...(reveal ? [] : threat_arrows().map(a => ({...a, width: 0.2})))]);
 }
 
 // Book arrows live in their own layer (draw_moves clears its own every depth); width = popularity.
@@ -8945,6 +8898,13 @@ function draw_moves() {
 const BOOK_COLORS = ['#14b8a6', '#ec4899', '#22d3ee', '#a3e635', '#fb7185'];
 
 let engine_hint_arrows = []; // the last set draw_moves built, re-sent with a late book lookup
+
+// Help Mode puts draw_moves' arrows on the site's board, or on a read screen region.
+function send_engine_arrows(arrows) {
+    if (!config.help_mode) return;
+    engine_hint_arrows = arrows.map(({move, color, width, rank = 0, label = '', under}) => ({move, width, color, rank, label, under}));
+    push_hint_arrows();
+}
 
 // {move, width, color}: one builder for both boards, whenever a lookup ran for this position.
 function book_arrow_specs(fen) {
@@ -8976,19 +8936,11 @@ function snap_region() {
     return {x, y, w, h, flipped: !!snap_flipped};
 }
 
-function clear_book_annotations() {
-    const layer = PANEL_ROOT.getElementById('book-annotations');
-    layer?.replaceChildren();
-    return layer;
-}
-
 function draw_book_moves(fen) {
     push_hint_arrows();
-    const layer = clear_book_annotations();
-    if (!layer || !config.explorer) return;
     // the caller passes the position: during on_new_pos last_eval is still the previous one
     // (book_arrow_specs is empty for any other position)
-    for (const a of book_arrow_specs(fen || last_eval.fen)) draw_move(a.move, a.color, layer, a.width);
+    paint_layer('book', config.explorer ? book_arrow_specs(fen || last_eval.fen) : []);
 }
 
 const {threat_human_elo, dispose_threat_human, human_probs, known_human_probs} = self.MephistoParts.maiaClient(popup);
@@ -9015,19 +8967,12 @@ function request_threat_human(fen, best) {
         if (!probs?.size || threat_human_elo() !== elo) return;
         const [uci, prob] = [...probs][0];
         last_eval.humanReply = {uci, prob, ask};
-        if (config.threat_analysis) draw_human_reply();
+        draw_response();
         update_best_move_suffix();
     }).catch(() => {});
 }
 
 const {ua_dispose, refresh_user_arrows, set_user_arrows, redraw_user_arrows, close_user_arrows} = self.MephistoParts.userArrows(popup);
-
-function draw_human_reply() {
-    if (last_eval.humanReply?.uci) {
-        draw_move(last_eval.humanReply.uci, user_color('arrow_color_human_reply', '#a8657f'),
-                  PANEL_ROOT.getElementById('response-annotations'), undefined, 0, '', arrow_side(1));
-    }
-}
 
 let hz_think_rhythm = null;         // the last residual think draw (hz_think_z)
 let hz_match_state = null;          // Err Like Your Rating's owed errors this game
@@ -9062,18 +9007,12 @@ function request_safety_net_human(fen) {
 }
 
 // Our turn only, in its own colour and layer, so it never poses as the engine's best move: these are
-// the moves that keep the result, not recommendations.
+// the moves that keep the result, not recommendations. Its own layer because Maia's verdict lands after
+// the engine's and can quiet a fired warning, or the reverse.
 function draw_safety_net() {
-    // Its own layer, cleared on every draw: Maia's verdict lands after the engine's and can quiet a
-    // fired warning (or the reverse), and a shared layer could not drop stale arrows alone.
-    const host = PANEL_ROOT.getElementById('net-annotations');
-    if (!host) return;
-    host.replaceChildren();   // see clear_annotations: an element-only loop leaks text nodes
-    if (!our_turn_now()) return;
-    const set = safety_net_showing();
-    if (!set || set.needMoreLines || set.forced || !set.moves.length) return;
-    const colour = user_color('arrow_color_safety_net', '#4c9f70');
-    for (const uci of set.moves) draw_move(uci, colour, host, 0.14);
+    const set = our_turn_now() ? safety_net_showing() : null;
+    const color = user_color('arrow_color_safety_net', '#4c9f70');
+    paint_layer('net', !set || set.needMoreLines || set.forced ? [] : set.moves.map(move => ({move, color, width: 0.14})));
 }
 
 function safety_net_label() {
@@ -9278,11 +9217,15 @@ function notate_after_best(uci) {
     } catch (e) { return uci; }
 }
 
-function draw_threat() {
-    if (last_eval.threat) {
-        draw_move(last_eval.threat, user_color('arrow_color_threat', '#bf0000'), PANEL_ROOT.getElementById('response-annotations'),
-                  undefined, 0, '', arrow_side(1));   // the opponent's reply to our best move
-    }
+// The opponent's reply to our best move: a list of one, or of none
+function threat_arrows() {
+    if (!config.threat_analysis || !last_eval.threat || last_eval.threat === '(none)') return [];
+    return [{move: last_eval.threat, color: user_color('arrow_color_threat', '#bf0000'), side: arrow_side(1)}];
+}
+// ... and the human net's reply over it
+function draw_response() {
+    const uci = config.threat_analysis && last_eval.humanReply?.uci;
+    paint_layer('response', [...threat_arrows(), ...(uci ? [{move: uci, color: user_color('arrow_color_human_reply', '#a8657f'), side: arrow_side(1)}] : [])]);
 }
 
 // A flip re-renders only the squares. The arrow layers were drawn in screen coordinates for the old
@@ -9299,7 +9242,7 @@ function redraw_after_flip() {
     draw_moves();
     // draw_moves paints the last move's badge only with the engine's arrows, which Hand & Brain hides (the reveal
     // that drew its badge read the old position's line): a badge that was showing would be wiped for good
-    if (had_badge && !overlay.querySelector('.move-class-badge')) draw_last_move_class();
+    if (had_badge && !overlay.querySelector('.move-class-badge')) paint_layer('move', [], move_class_html());
     draw_book_moves();
 }
 
