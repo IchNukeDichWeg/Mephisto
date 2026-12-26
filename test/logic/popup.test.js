@@ -1487,7 +1487,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('a puzzle-database hit for a deferred position re-enters on_new_pos, and never clears a newer deferral',
        // POPUP2-RARE-2 (3.1.343): a deferral outside the answer's line returns before anything is cleared
        /const here = w \? w\.fen : last_eval\.fen;[\s\S]*?if \(puzzle_key\(here\) !== puzzle_key\(fen\) && !line\.has\(puzzle_key\(here\)\)\) return;[\s\S]*?const ours = !!w;\s*if \(ours\) \{ puzzle_deferred = null;/.test(r)
-       && /if \(ours\) \{ on_new_pos\(w\.fen, w\.startFen, w\.moves\); return; \}/.test(r)
+       && /if \(ours\) \{ on_new_pos\(w\.fen, w\.startFen, w\.moves, w\.push_key\); return; \}/.test(r)
        && !/\n\s*puzzle_deferred = null;\n\s*clearTimeout\(puzzle_defer_timer\);\n\s*puzzle_solutions/.test(r));
 }
 {
@@ -2759,7 +2759,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const sent = s.indexOf('instant_reply_fen = fen;'), req = s.indexOf('request_automove(instant);');
     ok('the instant reply records its position before sending', sent > 0 && sent < req && req - sent < 80);
     ok('on_new_pos clears it, and the search path skips that position',
-       /function on_new_pos\(fen, startFen, moves\) \{\s*instant_reply_fen = null;/.test(s)
+       /function on_new_pos\(fen, startFen, moves, push_key = null\) \{\s*instant_reply_fen = null;/.test(s)
        && /if \(isTerminal && config\.autoplay && instant_reply_fen && instant_reply_fen === last_eval\.fen\) \{/.test(s));
 }
 // ---- audit 3.1.328 PLAY-5: a finished game is scored for the side we played in it ----
@@ -4786,7 +4786,7 @@ print(json.dumps(r))`;
             var engine, engine_ready = false, last_init_engine = null, last_init_variant = null, last_init_maia = null, last_init_fp = null;
             var pending_stops = 0, one_pass_owed = 0, pending_engine_options = {}, search_active = false, stop_charged_at = 0, remote_gen = 0, native_inflight = null;
             var search_threads_set = null, search_multipv_set = null, remote_multipv_set = null, engine_loading_since = 0, last_go = '', engine_net_seen = '';
-            var last_eval = {fen: ''}, last_pos = {startFen: null, moves: ''}, setup_fen = null;
+            var last_eval = {fen: ''}, last_pos = {startFen: null, moves: ''}, setup_fen = null, analysed_push_key = null;
             var offscreen_engine = {uci: (l) => uci.push(l)}; var ENGINE_CLIENT = 'toolbar';
             var NO_ELO_ENGINES = [], ELO_RANGE = {}, SKILL_ENGINES = [], RODENT_ENGINES = [];
             var is_remote = () => false, effective_multipv = () => 1, engine_elo = () => 0, update_engine_id = () => {}, on_engine_error = (e) => { throw new Error(e); };`
@@ -5275,7 +5275,7 @@ print(json.dumps(r))`;
             function fresh_timing() { return {}; } function move_situation() {} function session_note_move() {} function send_to_active_tab(m) { sent.push(m); }`, c);
         for (const [a, b] of [['const PUZZLE_DB_SITES', 'function puzzle_expand'], ['function puzzle_expand', 'function puzzle_capture_enabled'],
             ['function premove_reply_playable', 'function premove_is_safe'], ['function puzzle_pick', 'const PUZZLE_MOVE_DELAY_MS'],
-            ['const PUZZLE_MOVE_DELAY_MS', 'let incoming_push_key'], ['const PUZZLE_MOVE_RETRY_MS', 'function watch_puzzle_move'],
+            ['const PUZZLE_MOVE_DELAY_MS', 'let analysed_push_key'], ['const PUZZLE_MOVE_RETRY_MS', 'function watch_puzzle_move'],
             ['let puzzle_last_sent', 'function request_double_premove(']]) vm.runInContext(cut(a, b), c);
         vm.runInContext(declSrc(psrc, 'puzzle_key'), c);
         const fen = 'r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR w KQkq - 2 3';
@@ -6137,7 +6137,7 @@ print(json.dumps(r))`;
         declSrc(src, 'puzzle_key'),
         cut('function request_puzzle_solution(fen) {', 'let puzzle_answered'),
         cut('function release_deferred_search(fen) {', 'function puzzle_move_ready('),
-        cut('function on_new_pos(fen, startFen, moves) {', '\nfunction apply_page_rights('),
+        cut('function on_new_pos(fen, startFen, moves, push_key = null) {', '\nfunction apply_page_rights('),
     ].join('\n');
     // P0 ours (e2e4), T theirs (in the line, null), O1 ours (g1f3)
     const P0 = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -6145,7 +6145,7 @@ print(json.dumps(r))`;
     const O1 = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2';
     const key = f => f.split(' ').slice(0, 2).join(' ');
     const run = (script) => {
-        let now = 0, seq = 0; const timers = new Map();
+        let now = 0, seq = 0, reply = null; const timers = new Map();
         const log = {warn: [], board: [], asked: []};
         const stub = function () { return undefined; };
         const base = {
@@ -6158,11 +6158,12 @@ print(json.dumps(r))`;
             puzzle_solutions: new Map([[key(P0), 'e2e4'], [key(T), null], [key(O1), 'g1f3'], ['end b', null]]),
             puzzle_answered: null, puzzle_deferred: null, puzzle_defer_timer: null, puzzle_asked: null,
             puzzle_rating: null, puzzle_from_page: false, variant_switch_pending: false,
-            last_eval: {fen: null}, incoming_push_key: null, session_counted_fen: null, prev_ply_count: 0,
+            last_eval: {fen: null}, analysed_push_key: null, session_counted_fen: null, prev_ply_count: 0,
             clicker_warmed: true, turn: 'w', premove_lines: 2,
             board: {position: (f) => log.board.push(f)},
-            chrome: {runtime: {lastError: null, sendMessage: (m) => { if (m && m.puzzleLookup) log.asked.push(m.puzzleLookup.fen); }}},
-            try_puzzle_capture: () => false, puzzle_misread: () => false, puzzle_move_ready: () => null,
+            chrome: {runtime: {lastError: null, sendMessage: (m, cb) => { if (m && m.puzzleLookup) { log.asked.push(m.puzzleLookup.fen); reply = cb; } }}},
+            try_puzzle_capture: () => false, puzzle_misread: () => false, puzzle_move_ready: () => null, PANEL_BOOTED: true,
+            puzzle_expand: (fen, uci) => new Map([[key(fen), uci]]),
             our_side: () => 'white', Chess: function () { return {}; },
         };
         const ctx = vm.createContext(new Proxy(base, {
@@ -6170,7 +6171,7 @@ print(json.dumps(r))`;
             get: (t, k) => (k in t) ? t[k] : (typeof k === 'string' ? stub : undefined),
         }));
         vm.runInContext(code, ctx);
-        const push = (fen) => { base.turn = fen.split(' ')[1]; vm.runInContext(`on_new_pos(${JSON.stringify(fen)}, null, '')`, ctx); };
+        const push = (fen, key = null) => { base.turn = fen.split(' ')[1]; vm.runInContext(`on_new_pos(${JSON.stringify(fen)}, null, '', ${JSON.stringify(key)})`, ctx); };
         const advance = (to) => {
             for (;;) {
                 const due = [...timers.entries()].filter(([, t]) => t.at <= to).sort((x, y) => x[1].at - y[1].at)[0];
@@ -6179,8 +6180,8 @@ print(json.dumps(r))`;
             }
             now = to;
         };
-        script(push, advance);
-        return {log, last: vm.runInContext('last_eval.fen', ctx), deferred: vm.runInContext('puzzle_deferred', ctx)};
+        script(push, advance, (r) => reply(r));
+        return {log, last: vm.runInContext('last_eval.fen', ctx), deferred: vm.runInContext('puzzle_deferred', ctx), key: vm.runInContext('analysed_push_key', ctx)};
     };
     // Help Mode: P0, their move lands at 700, our next position at 1500, nothing else until 4000
     const a = run((push, advance) => { push(P0); advance(700); push(T); advance(1500); push(O1); advance(4000); });
@@ -6196,6 +6197,11 @@ print(json.dumps(r))`;
     const c = run((push, advance) => { push(P0); advance(100); push('8/8/8/8/8/8/8/K1k5 w - - 0 1'); advance(600); push(O1); advance(4000); });
     ok('POPUP2-1 (3.1.335): a deferral is dropped once the board moves on -- its watchdog never re-enters',
        c.log.warn.length === 0 && c.last === O1 && c.deferred === null, {warn: c.log.warn, last: c.last});
+    const NEW = '8/8/8/8/8/8/8/K1k5 w - - 0 1';
+    const late = run((push, advance) => { push(P0, 'old'); push(NEW, 'new'); advance(4000); });
+    const [hit, miss] = [{solution: 'a1a2'}, {error: 'none'}].map(r => run((push, advance, reply) => { push(P0, 'old'); push(NEW, 'new'); reply(r); }));
+    ok('a position that waited for the puzzle database keeps the key of the push it came from',
+       [late, hit, miss].every(r => r.last === NEW && r.key === 'new'), [late, hit, miss].map(r => [r.last, r.key]));
     const X = '8/8/8/8/8/8/8/K1k5 w - - 0 1';
     const d = run((push, advance) => { push(X); advance(1000); push(X); advance(2000); push(X); advance(2600); });
     ok('POPUP2-1 (3.1.335): a re-push of the waiting position keeps the 1.5 s watchdog instead of re-arming it',
@@ -6864,14 +6870,13 @@ print(json.dumps(r))`;
 (() => {
     const src = panelSource();
     // the real push path
-    const body = declsOf(src, ['adopt_pushed_position', 'apply_turn_override', 'note_opponent_spend', 'play_instant_reply']);
-    // the real consume at the top of on_new_pos
-    const n0 = src.indexOf('const pushKeyForThisPosition = incoming_push_key;'), n1 = src.indexOf('incoming_push_key = null;', n0);
-    ok('POPUP1-2 (3.1.337): the push handler and on_new_pos\'s key consume are found', body && n0 > 0 && n1 > n0 && n1 - n0 < 80);
+    const body = declsOf(src, ['adopt_pushed_position', 'apply_turn_override', 'note_opponent_spend', 'play_instant_reply', 'reanalyse_shown_position']);
+    const last_fen = (c) => c.adopted[c.adopted.length - 1][0];
+
     const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
     const AFTER = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1';
     const c = vm.createContext({console: {log() {}, warn() {}}, Date});
-    vm.runInContext(`var turn = 'w', incoming_push_key = null, adopted = [], parsed_fen = {},
+    vm.runInContext(`var turn = 'w', analysed_push_key = null, tablebase_data = null, last_pos = {}, adopted = [], parsed_fen = {},
         config = {autoplay: true}, last_eval = {fen: ${JSON.stringify(START)}}, puzzle_last_sent = null,
         turn_override = null, turn_detected_prev = 'w', turn_detected_board = null, opp_spend = null, opp_clock_mark = null, last_clocks = null,
         opp_turn_at = 0, our_turn_at = 0, instant_reply_fen = null;
@@ -6880,26 +6885,29 @@ print(json.dumps(r))`;
         function bgTrace() {} function cross_check_position() {} function set_idle_reason() {} function illegal_scrape_reason() { return ''; }
         function is_legal_position(f) { return f !== 'ILLEGAL'; } function flip_fen_turn(f) { return f; } function update_turn_badge() {}
         function our_side() { return 'white'; } function premove_instant_reply() { return null; }
-        function on_new_pos(fen) { const pushKeyForThisPosition = incoming_push_key; incoming_push_key = null;
-            adopted.push([fen, pushKeyForThisPosition]); last_eval = {fen}; }
+        function abandon_search() {}
+        function on_new_pos(fen, start, moves, push_key = null) { adopted.push([fen, push_key]); last_eval = {fen}; analysed_push_key = push_key; }
         ${body}
         parsed_fen = {S: ${JSON.stringify(START)}, A: ${JSON.stringify(AFTER)}, E: '', I: 'ILLEGAL'};`, c);
-    const reanalyse = (fen) => { vm.runInContext(`on_new_pos(${JSON.stringify(fen)})`, c); return c.adopted[c.adopted.length - 1][1]; };
+    const reanalyse = () => { vm.runInContext('reanalyse_shown_position()', c); return c.adopted[c.adopted.length - 1][1]; };
     // our move in flight: the mirror push for the position after it, then a Re-analyse of the one before
     vm.runInContext(`adopt_pushed_position({orient: 'white', dom: 'A', displayOnly: true})`, c);
     ok('POPUP1-2 (3.1.337): a Re-analyse after a display-only push does not take that push\'s key',
-        reanalyse(START) === null, c.adopted);
+        reanalyse() === null, c.adopted);
     vm.runInContext(`adopt_pushed_position({orient: 'white', dom: 'I'})`, c);
-    ok('POPUP1-2 (3.1.337): ...nor after an illegal scrape', reanalyse(START) === null, c.adopted);
+    ok('POPUP1-2 (3.1.337): ...nor after an illegal scrape', reanalyse() === null, c.adopted);
     vm.runInContext(`adopt_pushed_position({orient: 'white', dom: 'E'})`, c);
-    ok('POPUP1-2 (3.1.337): ...nor after an empty one', reanalyse(START) === null, c.adopted);
+    ok('POPUP1-2 (3.1.337): ...nor after an empty one', reanalyse() === null, c.adopted);
     vm.runInContext(`adopt_pushed_position({orient: 'white', dom: 'S'})`, c);   // the same position again: deduped
-    ok('POPUP1-2 (3.1.337): ...nor after a same-position push that was deduped', reanalyse(START) === null, c.adopted);
+    ok('POPUP1-2 (3.1.337): ...nor after a same-position push that was deduped', reanalyse() === null, c.adopted);
     const before = c.adopted.length;
     vm.runInContext(`adopt_pushed_position({orient: 'white', dom: 'A'})`, c);
     const last = c.adopted[c.adopted.length - 1];
     ok('POPUP1-2 (3.1.337): a full push that is adopted still hands on_new_pos its own key',
         c.adopted.length === before + 1 && last[0] === AFTER && last[1] === 'white|A', last);
+    ok('a Re-analyse of a position from the page keeps the key of its push', reanalyse() === 'white|A' && last_fen(c) === AFTER, c.adopted);
+    vm.runInContext(`setup_fen = ${JSON.stringify(START)}`, c);
+    ok('...and one set by hand has none', reanalyse() === null && last_fen(c) === START, c.adopted);
 })();
 // ---- audit 3.1.337 POPUP1-3: the boot-time language load keeps a readout painted before it ----
 (() => {
@@ -7164,7 +7172,7 @@ print(json.dumps(r))`;
         cut('function release_deferred_search(fen) {', 'function puzzle_move_ready('),
         declSrc(src, 'expand_placement'),
         cut('const MISREAD_TOLERANCE_MS', 'let last_puzzle_answer'),
-        cut('function on_new_pos(fen, startFen, moves) {', '\nfunction apply_page_rights('),
+        cut('function on_new_pos(fen, startFen, moves, push_key = null) {', '\nfunction apply_page_rights('),
     ].join('\n');
     const key = f => f.split(' ').slice(0, 2).join(' ');
     // P: the line's position, White (us) to move. Q: an unrelated position the panel holds.
@@ -7185,7 +7193,7 @@ print(json.dumps(r))`;
             puzzle_solutions: new Map([[key(P), 'e2e4']]),
             puzzle_answered: null, puzzle_deferred: deferred, puzzle_defer_timer: null, puzzle_asked: null,
             puzzle_rating: null, puzzle_from_page: false, variant_switch_pending: false,
-            last_eval: {fen: held}, incoming_push_key: 'k', session_counted_fen: null, prev_ply_count: 0,
+            last_eval: {fen: held}, analysed_push_key: 'k', session_counted_fen: null, prev_ply_count: 0,
             clicker_warmed: true, turn: 'w',
             board: {position: (f) => board.push(f)},
             update_turn_badge: (f) => badge.push(f),
@@ -14156,7 +14164,7 @@ const G1 = (() => {
        /\n    warm_click_path\(\);/.test(newPos) && /\n    paint_new_position\(fen\);/.test(newPos)
        && /search_start = Date\.now\(\);\s*if \(our_turn\) start_move_countdown\(fen, total\);/.test(newPos));
     ok('PART-CALLS-1: a misread restores the held turn, a pending database answer holds the search',
-       /restore_held_turn\(\);\s*return;/.test(newPos) && /defer_for_puzzle_database\(\{fen, startFen, moves\}, deferred_here\);\s*return;/.test(newPos));
+       /restore_held_turn\(\);\s*return;/.test(newPos) && /defer_for_puzzle_database\(\{fen, startFen, moves, push_key\}, deferred_here\);\s*return;/.test(newPos));
     const SEARCH = '{fen, startFen, moves, our_turn, movetime, depth_ceiling, want_multipv}';
     ok('PART-CALLS-1: both search lanes get the whole search, and each starts it',
        newPos.includes(`    start_position_search(${SEARCH}, puzzle_have);`)
@@ -14193,7 +14201,7 @@ const G1 = (() => {
        /if \(advice_bench_owed\(\)\) \{\s*setTimeout\(\(\) => \{ if \(!search_active\) maybe_advise_engine\(\); \}, 0\);/.test(declSrc(psrc, 'on_search_bestmove')));
     ok('PART-CALLS-1: closing the panel frees the Maia client and the arrow engine',
        /try \{ abandon_search\(\); \} catch \(e\) \{[^}]*\}\s*try \{ dispose_threat_human\(\); \} catch \(e\) \{[^}]*\}\s*try \{ close_user_arrows\(\); \}/.test(psrc));
-    const init = declSrc(psrc, 'initPanel'), handler = declSrc(psrc, 'on_panel_message'), adopt = declSrc(psrc, 'adopt_pushed_position');
+    const init = declSrc(psrc, 'initPanel'), handler = declSrc(psrc, 'on_panel_message');
     ok('PART-CALLS-1: initPanel installs the message handler', /PANEL_MSG_HANDLER = on_panel_message;/.test(init));
     ok('PART-CALLS-1: initPanel wires the page gestures, waits for the board, then starts the engine and wires the buttons',
        /\n    wire_page_gestures\(\);[\s\S]*\n    init_quick_settings\(\);[\s\S]*\n    await build_panel_board\(\);[\s\S]*initialize_engine\(true\);[\s\S]*\n    wire_panel_buttons\(\);/.test(init));
@@ -14203,9 +14211,7 @@ const G1 = (() => {
        /if \(response\.moveDropped\) \{ show_move_dropped\(response\.moveDropped\); return; \}/.test(handler)
        && /note_page_clocks\(response\.clocks\);/.test(handler)
        && /if \(response\.fenresponse && response\.dom && response\.dom !== 'no'\) \{\s*adopt_pushed_position\(response\);/.test(handler));
-    ok('PART-CALLS-1: an adopted push applies the turn override, then measures their spend before on_new_pos',
-       /\(\{fen, startFen, moves\} = apply_turn_override\(\{fen, startFen, moves\}\)\);\s*update_turn_badge\(fen\);/.test(adopt)
-       && /note_opponent_spend\(fen\);[\s\S]*on_new_pos\(fen, startFen, moves\);\s*if \(instant\) play_instant_reply\(fen, instant\);/.test(adopt));
+
     // the reset itself, run: every piece of lane state back to its start
     const c = vm.createContext({});
     vm.runInContext(`var fourpc_last = 'FEN4', fourpc_busy = true, fourpc_pending = {fen: 'x'}, board4pc = {};

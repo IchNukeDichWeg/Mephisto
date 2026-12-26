@@ -784,7 +784,7 @@ function reanalyse_shown_position() {
     const moves = setup_fen ? '' : (last_pos.moves || '');
     last_eval.fen = '';
     tablebase_data = null;     // ask again rather than re-showing an answer we are re-deriving
-    on_new_pos(at, startFen, moves);
+    on_new_pos(at, startFen, moves, setup_fen ? null : analysed_push_key);
 }
 
 // Re-detect: an SPA can swap games without a reload; rescan and restart the analysis.
@@ -933,8 +933,6 @@ function adopt_pushed_position(response) {
         console.warn('Mephisto: skipping unparseable scrape:', e.message);
         return; // transient scrape garbage - the next fallback poll (FEN_POLL_MS) retries
     }
-    // Kept local until on_new_pos: stamped early, a return below would leave it for another position's search.
-    const push_key = `${response.orient}|${response.dom}`;
     let {fen, startFen, moves} = parsed;
     // An empty FEN is not a position: adopted, it wipes the board and every later scrape dedupes on it.
     if (!fen || !String(fen).trim()) {
@@ -971,8 +969,7 @@ function adopt_pushed_position(response) {
         note_opponent_spend(fen);
         // check BEFORE on_new_pos: the tracker belongs to the position we were analysing
         const instant = premove_instant_reply(fen, moves);
-        incoming_push_key = push_key;   // promoted to analysed_push_key once on_new_pos accepts it
-        on_new_pos(fen, startFen, moves);
+        on_new_pos(fen, startFen, moves, `${response.orient}|${response.dom}`);   // the page's own push key
         if (instant) play_instant_reply(fen, instant);
     }
 }
@@ -1823,7 +1820,7 @@ async function initialize_engine(reuseWarm = false) {
         const held = wasm_search_held;
         wasm_search_held = false;
         if ((search_was_live || held) && last_eval.fen) {
-            on_new_pos(last_eval.fen, last_pos.startFen || last_eval.fen, last_pos.moves || '');
+            on_new_pos(last_eval.fen, last_pos.startFen || last_eval.fen, last_pos.moves || '', analysed_push_key);
         }
     }
     engine_ready = true;
@@ -3737,7 +3734,7 @@ function ask_tab_puzzle_capture(fen) {
         if (chrome.runtime.lastError || !hit?.line) return;
         puzzle_capture_remote = {key, hit};
         const w = puzzle_deferred;
-        if (w && puzzle_key(w.fen) === key) { on_new_pos(w.fen, w.startFen, w.moves); return; }
+        if (w && puzzle_key(w.fen) === key) { on_new_pos(w.fen, w.startFen, w.moves, w.push_key); return; }
         if (last_eval.fen && puzzle_key(last_eval.fen) === key) request_puzzle_solution(last_eval.fen);
     });
     if (MY_TAB_ID) return ask(MY_TAB_ID);
@@ -3812,7 +3809,7 @@ function request_puzzle_solution(fen) {
         update_best_move_suffix();
         // A deferred position isn't in last_eval yet, so re-enter on_new_pos (as a miss does) to record,
         // draw and play it; otherwise on_new_pos already ran and found nothing: show and play it here.
-        if (ours) { on_new_pos(w.fen, w.startFen, w.moves); return; }
+        if (ours) { on_new_pos(w.fen, w.startFen, w.moves, w.push_key); return; }
         show_and_play(here);
     });
 }
@@ -3820,7 +3817,7 @@ function request_puzzle_solution(fen) {
 // The position we have a definitive database answer for (hit or miss), and the search waiting on it:
 // an engine move into a position the database knew fails the puzzle.
 let puzzle_answered = null;
-let puzzle_deferred = null;   // {fen, startFen, moves} -- re-entered once the answer lands
+let puzzle_deferred = null;   // {fen, startFen, moves, push_key} -- re-entered once the answer lands
 let puzzle_defer_timer = null;
 // generous (one message, one indexed read): a worker that never answers costs a slower move, not none
 const PUZZLE_LOOKUP_WAIT_MS = 1500;
@@ -3832,7 +3829,7 @@ function release_deferred_search(fen) {
     puzzle_deferred = null;
     clearTimeout(puzzle_defer_timer);
     console.log('Puzzle DB: no entry for this position -- searching normally');
-    on_new_pos(w.fen, w.startFen, w.moves);
+    on_new_pos(w.fen, w.startFen, w.moves, w.push_key);
 }
 
 // In the held solution line? Also true for THEIR positions and the final one, where puzzle_pick is null.
@@ -3877,11 +3874,9 @@ function puzzle_send_still_wanted() {
 let puzzle_rating = null;       // the publisher's rating, when given
 let puzzle_from_page = false;   // solution from the page capture, not the imported DB
 
-// WHICH SCRAPE THIS PANEL IS WORKING FROM: incoming = the push being handled, analysed = the one accepted.
-// They differ when a push is rejected (a puzzle misread). The key is the content script's own
-// (`orientation|scrape`), sent with every move so boardStillMatchesAnalysis can refuse a move computed for
-// another board (the previous puzzle's answer was played into the next one three times).
-let incoming_push_key = null;
+// WHICH SCRAPE THE POSITION IN last_eval CAME FROM (null for a pasted FEN, the panel board). The key is the
+// content script's own (`orientation|scrape`), sent with every move so boardStillMatchesAnalysis can refuse a
+// move computed for another board (the previous puzzle's answer was played into the next one three times).
 let analysed_push_key = null;
 
 // A watchdog: a puzzle move is one UNVERIFIED click, and the last_eval.fen dedupe swallows every re-push,
@@ -5089,23 +5084,20 @@ function show_board_result(fen) {
     return true;
 }
 
-function on_new_pos(fen, startFen, moves) {
+// `push_key`: the page's push behind this position, also when it is replayed; null when there is none.
+function on_new_pos(fen, startFen, moves, push_key = null) {
     instant_reply_fen = null;
     held_eval_line = null;   // a reading held for the previous position
-    // this call's push key, in a LOCAL so nothing below can attach it to another position (null when no
-    // push is behind it: a pasted FEN, the panel board, a re-detect)
-    const pushKeyForThisPosition = incoming_push_key;
-    incoming_push_key = null;
     // before the repaint and the annotation clear: a misread must leave the panel exactly as it was
     if (puzzle_misread(fen)) {
         bgTrace('puzzle misread -- ignoring this poll', {fen: String(fen).split(' ')[0]});
         restore_held_turn();
-        return;   // deliberately WITHOUT promoting incoming_push_key: we are still on the old position
+        return;   // analysed_push_key stays: we are still on the old position
     }
     // against the counted position, not last_eval: a re-analysing setting blanks last_eval.fen and the re-search counted the move twice
     if (fen !== session_counted_fen) session_counted_fen = null;
-    // the key stays LOCAL until last_eval adopts it below: adopted earlier, an early return left the
-    // old position with the new key and a pending move clicked a stale answer into a live board (e6g8)
+    // push_key is adopted only with last_eval below: adopted earlier, an early return left the old
+    // position with the new key and a pending move clicked a stale answer into a live board (e6g8)
     clear_idle_reason();
     warm_click_path();
     // the header's side-to-move switch follows EVERY position, including one typed into the FEN box
@@ -5147,7 +5139,7 @@ function on_new_pos(fen, startFen, moves) {
     if (variant_switch_pending) { abandon_search(); return; }   // wrong rules until the reload, see maybe_autodetect_variant
     // not for a position the held line owns: no answer would ever end that wait
     if (puzzle_db_enabled() && !puzzle_have && !board_over && puzzle_answered !== puzzle_key(fen) && !puzzle_in_line(fen)) {
-        defer_for_puzzle_database({fen, startFen, moves}, deferred_here);
+        defer_for_puzzle_database({fen, startFen, moves, push_key}, deferred_here);
         return;
     }
     start_position_search({fen, startFen, moves, our_turn, movetime, depth_ceiling, want_multipv}, puzzle_have);
@@ -5159,7 +5151,7 @@ function on_new_pos(fen, startFen, moves) {
     last_eval = {fen, activeLines: 0, lines: new Array(config.multiple_lines), shallow: new Map(),
         lastMove: moves ? moves.trim().split(' ').pop() : null}; // opp's last move (humanize recapture check)
     // set together with last_eval, and only here, so the move reference describes the position reasoned on
-    analysed_push_key = pushKeyForThisPosition;
+    analysed_push_key = push_key;
     refresh_user_arrows();   // drawn arrows are re-rated for the board they now sit on
     show_known_puzzle_move(fen, puzzle_known);
 }
@@ -5338,8 +5330,8 @@ function start_move_countdown(fen, total) {
 }
 
 // Hold the search until the puzzle database answers, or its watchdog gives up on it.
-function defer_for_puzzle_database({fen, startFen, moves}, deferred_here) {
-    puzzle_deferred = {fen, startFen, moves};
+function defer_for_puzzle_database({fen, startFen, moves, push_key}, deferred_here) {
+    puzzle_deferred = {fen, startFen, moves, push_key};
     abandon_search();
     toggle_calculating(true);
     // a re-push keeps its watchdog; re-armed every 1 s poll, a 1.5 s wait never ran out
