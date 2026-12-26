@@ -1271,6 +1271,7 @@ class GeneralSettings extends SettingsPage {
             'humanize_mistake', 'humanize_blunder', 'humanize_cp_second', 'humanize_cp_third', 'humanize_cp_fourth',
             'humanize_cp_inaccuracy', 'humanize_cp_mistake', 'humanize_cp_blunder',
             'live_classify_which', 'hotkeys', 'hotkey_macros', 'hotkey_custom',
+            'variant', 'variant_prev_engine',            // picked in the panel; the default engine plays few variants
             MephistoConfig.BUDGET_MEMO_KEY]) MephistoConfig.remove(k);   // the memo, or the old Budget comes back
         this.leaving = true;    // the Restore Defaults question already named a running job
         chrome.storage.local.remove('ui_mode', () => location.reload());

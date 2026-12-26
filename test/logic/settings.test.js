@@ -3909,8 +3909,8 @@ const G7 = (() => {
     page.clearConfigValues = (keep) => { kept = keep; };
     page.onResetConfigValues();
     ok('G7: General Restore Defaults keeps the lichess token and the tablebase folder', JSON.stringify(kept) === JSON.stringify(['lichess_token', 'tb_path']), kept);
-    ok('G7: ...clears the mix, thresholds, chips, hotkeys, macros, custom toggles and the budget memo',
-       removed.length === 18 && removed.includes('humanize_top') && removed.includes('humanize_cp_blunder') && removed.includes('hotkey_custom') && removed.at(-1) === 'memo_key', removed);
+    ok('G7: ...clears the mix, thresholds, chips, hotkeys, macros, custom toggles, the variant and the budget memo',
+       removed.length === 20 && removed.includes('variant') && removed.includes('variant_prev_engine') && removed.includes('humanize_top') && removed.includes('humanize_cp_blunder') && removed.includes('hotkey_custom') && removed.at(-1) === 'memo_key', removed);
     ok('G7: ...then removes the raw Panel Style key and reloads', rawRemoved === 'ui_mode' && reloaded === 1);
     let refreshed = 0;
     page.refreshHotkeys = () => refreshed++;
