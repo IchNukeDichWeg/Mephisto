@@ -4475,11 +4475,11 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
     ok('BOUNDARY-2: the hosts answer a ping with the number the panel expects',
        +((fs.readFileSync(ROOT + '/native-host/host_common.py', 'utf8').match(/^HOST_PROTOCOL = (\d+)$/m) || [])[1]) === want);
     // the real probe + health dot, against a fake port answering a given ping frame
-    const a = psrc.indexOf('function native_host_available('), b = psrc.indexOf('\n}\n', psrc.indexOf('function native_host_probe(')) + 3;
+    const a = psrc.indexOf('function native_host_available('), b = psrc.indexOf('\n}\n', psrc.indexOf('function native_ping(')) + 3;
     const refresh_engine_health_src = declSrc(psrc, 'refresh_engine_health') + '\n';
     const dot = async (reply) => {
         const el = {style: {}, className: '', title: ''}, traced = [];
-        const c = vm.createContext({Promise, Number, Boolean, setTimeout, console,
+        const c = vm.createContext({Promise, Number, Boolean, setTimeout, clearTimeout, console,
             PANEL_ROOT: {getElementById: () => el}, NATIVE_ENGINES: ['sf19-native'], config: {engine: 'sf19-native'},
             native_port_name: () => 'sf19-native', i18n: (k, d, v) => v ? d.replace(/\{(\w+)\}/g, (m, x) => (x in v ? v[x] : m)) : d, bgTrace: (...x) => traced.push(x),
             chrome: {runtime: {connect: () => { const l = {}; return {
@@ -4642,10 +4642,10 @@ print(json.dumps(r))`;
     const psrc = panelSource(), isrc = fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8');
     const dir = ROOT + '/src/i18n/locales', locs = Object.fromEntries(fs.readdirSync(dir).map(f => [f.slice(0, -5), JSON.parse(fs.readFileSync(dir + '/' + f, 'utf8'))]));
     // the real probe + dot (as BOUNDARY-2 runs them) with i18n.js loaded as Windows, a host reporting no protocol
-    const a = psrc.indexOf('function native_host_available('), b = psrc.indexOf('\n}\n', psrc.indexOf('function native_host_probe(')) + 3;
+    const a = psrc.indexOf('function native_host_available('), b = psrc.indexOf('\n}\n', psrc.indexOf('function native_ping(')) + 3;
     const refresh_engine_health_src = declSrc(psrc, 'refresh_engine_health') + '\n';
     const el = {style: {}, className: '', title: ''};
-    const c = vm.createContext({Promise, Number, Boolean, setTimeout, console, TypeError, Error, Object, String, RegExp, navigator: {platform: 'Win32'},
+    const c = vm.createContext({Promise, Number, Boolean, setTimeout, clearTimeout, console, TypeError, Error, Object, String, RegExp, navigator: {platform: 'Win32'},
         PANEL_ROOT: {getElementById: () => el}, NATIVE_ENGINES: ['tetrarch-native'], config: {engine: 'tetrarch-native'},
         native_port_name: () => 'tetrarch-native', bgTrace: () => {},
         chrome: {runtime: {connect: () => { const l = {}; return {
@@ -6545,6 +6545,7 @@ print(json.dumps(r))`;
         function installed_native_sf() { return null; }
         function engine_advice({engine, currentNps, candidateNps}) { return candidateNps && candidateNps > currentNps * 1.5 ? {engine: SMALL_NET_WASM, currentNps, candidateNps} : null; }
         function bench_engine() { benched++; return Promise.resolve(900000); }
+        var installed_natives = new Set();
         function show_engine_advice(x) { shown = x; }
         ${advice_src}`, c);
     return (async () => {
@@ -6567,6 +6568,22 @@ print(json.dumps(r))`;
            && /\} else if \(message\.startsWith\('bestmove'\)\) \{\s*on_search_bestmove\(message\);/.test(declSrc(psrc, 'on_engine_response')));
     })().catch(e => { fails++; console.log('FAIL POPUP4-4 threw ' + e.message); });
 })();
+// ---- the engine advice compares speeds at one thread count, and names a native engine only when its host answered ----
+(async () => {
+    const sent = [], box = {textContent: ''}, state = {config: {engine: 'stockfish-19-nnue', threads: 2}, ENGINE_CLIENT: '7', NATIVE_ENGINES: ['sf-native', 'rodent-native'], installed_natives: null, search_active: false,
+        PANEL_ROOT: {getElementById: id => id === 'engine-notice' ? box : {options: [{value: 'sf-native', textContent: 'SF native'}]}}, show_notice() {}, i18n: (k, d, v) => d.replace(/\{(\w+)\}/g, (m, x) => v[x])};
+    const stored = {}, c = {console: {log() {}}, navigator: {hardwareConcurrency: 4}, setTimeout, clearTimeout, MephistoParts: {}, MephistoConfig: {get: k => stored[k], set: (k, v) => { stored[k] = v; }}, chrome: {runtime: {sendMessage: m => sent.push(m.line ?? m.cmd)}}};
+    c.self = c; vm.createContext(c); vm.runInContext(source('src/popup/speed-advice.js'), c);
+    const tick = () => new Promise(r => setImmediate(r)), P = c.MephistoParts.speedAdvice(state);
+    for (let i = 0; i < 4; i++) P.record_advice_nps(400000);
+    await tick(); eq('ADVICE: nothing is said, spent or benched before the native hosts have been asked', [box.textContent, sent, stored.engine_advised ?? null], ['', [], null]);
+    state.installed_natives = new Set(['rodent-native']); P.maybe_advise_engine(); await tick(); P.bench_on_message({kind: 'ready'});
+    eq('ADVICE: the bench runs at the Threads setting, as the live samples did', sent, ['init', 'setoption name Threads value 2', 'position startpos', 'go depth 12']);
+    P.bench_on_message({kind: 'line', line: 'info depth 12 nps 900000'}); P.bench_on_message({kind: 'line', line: 'bestmove e2e4'}); await tick();
+    ok('ADVICE: ...and a faster small net is named', /900k/.test(box.textContent) && stored.engine_advised === 'true', box.textContent);
+    const Q = c.MephistoParts.speedAdvice({...state, installed_natives: new Set(['sf-native'])}); stored.engine_advised = ''; for (let i = 0; i < 4; i++) Q.record_advice_nps(400000);
+    await tick(); ok('ADVICE: an installed native Stockfish is named', /^SF native is installed/.test(box.textContent), box.textContent);
+})().catch(e => { fails++; console.log('FAIL ADVICE threw: ' + (e && e.stack || e)); });
 // ---- POPUP4-5: session totals add up across panels open at once ----
 {
     const pj = panelSource();
@@ -10535,7 +10552,7 @@ const G1 = (() => {
     try {
         const c = vm.createContext({
             PANEL_ROOT: {getElementById: () => ({textContent: ''})}, config: {threads: 5}, remote: false, offered: 0, search_threads_set: 5,
-            update_eval_bar() {}, nps_is_trustworthy: () => true, format_nps: String, record_advice_nps() {}, update_evaluation() {},
+            update_eval_bar() {}, nps_is_trustworthy: () => true, format_nps: String, record_advice_nps() { c.advised++; }, advised: 0, update_evaluation() {},
             i18n: (k, d) => d, render_wdl() {}, render_alt_lines() {}, opp_alert_maybe_fire() {}, last_pos_eval: null, last_eval: {fen: 'F'}, turn: 'w',
             is_one_pass: () => false});
         vm.runInContext(`function is_remote() { return remote; }
@@ -10551,9 +10568,9 @@ const G1 = (() => {
         };
         search(2e6, 5); search(2e6, 5);
         ok('POPUP5-RARE-2: two searches of 9 deep frames each are two samples, and no offer yet', c.count() === 2 && c.offered === 0, [c.count(), c.offered]);
-        c.reset();
+        c.reset(); const advised = c.advised;
         for (let i = 0; i < 6; i++) search(8e5, 2);
-        ok('POPUP5-RARE-2: a search capped at 2 of the 5 Threads (the opponent\'s turn) adds no sample', c.count() === 0, c.count());
+        ok('POPUP5-RARE-2: a search capped at 2 of the 5 Threads (the opponent\'s turn) adds no sample, nor one for the engine advice', c.count() === 0 && advised === 18 && c.advised === 18, [c.count(), advised, c.advised]);
         for (let i = 0; i < 8; i++) { search(8e5, 2); search(2e6, 5); }
         ok('POPUP5-RARE-2: alternating capped and full searches, the offer comes after 8 full ones and reads the full speed',
            c.offered === 1 && c.median >= 2e6, [c.offered, c.median]);

@@ -77,8 +77,6 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
             tbApps.length > 0 && tbApps.every(a => Object.values(hosts).includes(a)),
             tbApps.filter(a => !Object.values(hosts).includes(a)));
     }
-    ok('...and a native host that does not answer is probed a SECOND time before it is hidden',
-        /await new Promise\(r => setTimeout\(r, 1000\)\);\s*\n\s*return native_host_available/.test(pj));
 }
 // ==== END AGENT ENGINE CHECKS ====
 

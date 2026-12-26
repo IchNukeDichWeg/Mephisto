@@ -475,6 +475,7 @@ function relay(extra = {}, src = '') {
                 runtime: {lastError: null, onConnect: connect, connectNative: (app) => { started.push(app.split('.')[1]);
                     const h = {onMessage: ev(), onDisconnect: ev(), disconnect() { live.delete(h); }, postMessage(m) {
                         clock.setTimeout(() => { if (!live.has(h) || host[app] === 'silent') return;
+                            if (host[app] === 'waking') { host[app] = 'up'; return; }
                             if (host[app] === 'missing') { live.delete(h); h.onDisconnect.fire(); } else h.onMessage.fire({id: m.id, ok: true, protocol: 2}); }, 60); }};
                     live.add(h); return h; }}}});
         vm.runInContext(['NATIVE_HOSTS', 'NATIVE_SEEN_MS', 'nativeSeenKey', 'noteNativeSeen', 'nativeHostsSeen'].map(n => declSrc(bg, n)).join('\n') + '\n' + bg.slice(a, b), w);
@@ -486,15 +487,16 @@ function relay(extra = {}, src = '') {
     const engines = ['sf-native', 'fairy-native', 'rodent-native', 'tetrarch-native'];
     const open = async () => {   // one panel open: the real list filter and the real probe
         started = []; const options = engines.map(value => ({value, hidden: false}));
-        const c = vm.createContext({console: {log() {}}, setTimeout: clock.setTimeout, NATIVE_ENGINES: engines, config: {engine: 'stockfish-19-nnue'}, PANEL_ROOT: {getElementById: () => ({options})},
+        const c = vm.createContext({console: {log() {}}, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout, NATIVE_ENGINES: engines, installed_natives: null, config: {engine: 'stockfish-19-nnue'}, PANEL_ROOT: {getElementById: () => ({options})},
             chrome: {runtime: {connect: ({name}) => port(name, 'https://lichess.org/abc'), sendMessage: async (m) => m.nativeHostsSeen ? worker.nativeHostsSeen() : undefined}}});
-        vm.runInContext(['hide_unavailable_natives', 'native_host_available', 'native_host_probe'].map(n => declSrc(ps, n)).join('\n'), c);
+        vm.runInContext(['hide_unavailable_natives', 'native_host_available', 'native_host_probe', 'native_ping'].map(n => declSrc(ps, n)).join('\n'), c);
         c.probe = () => c.native_host_probe('sf-native');
-        c.hide_unavailable_natives(); await clock.run(5000);
-        return {started: started.filter((x, i) => started.indexOf(x) === i).sort().join(), shown: options.filter(o => !o.hidden).map(o => o.value).join(), c};
+        const early = c.hide_unavailable_natives() && c.installed_natives; await clock.run(5000);
+        return {started: started.filter((x, i) => started.indexOf(x) === i).sort().join(), shown: options.filter(o => !o.hidden).map(o => o.value).join(), up: [early, [...c.installed_natives].join()], c};
     };
     const first = await open(), second = await open();
     ok('NATIVE-SEEN: the first open asks every host and lists the two that answer', first.started === 'fairy_native,rodent_native,sf_native,tetrarch' && first.shown === 'sf-native,fairy-native', first.started + ' | ' + first.shown);
+    ok('NATIVE-SEEN: ...and says which are installed, once all have been asked', first.up[0] === null && first.up[1] === first.shown && second.up[1] === first.shown, [first.up, second.up]);
     ok('NATIVE-SEEN: the next one starts neither of them again and lists the same; the missing ones are asked again', second.started === 'rodent_native,tetrarch' && second.shown === first.shown, second.started + ' | ' + second.shown);
     worker = boot(); host['com.rodent_native.host'] = 'up';
     const third = await open();
@@ -511,6 +513,13 @@ function relay(extra = {}, src = '') {
     host['com.fairy_native.host'] = 'silent';
     const hung = third.c.native_host_probe('fairy-native'); await clock.run(2000); await hung;
     ok('NATIVE-SEEN: a host that says nothing within the second is forgotten too', (await open()).shown === 'sf-native,rodent-native', store);
+    host['com.sf_native.host'] = 'waking'; started = [];
+    const slow = third.c.probe(); await clock.run(3000);
+    ok('NATIVE-SEEN: silence is asked once more, for every asker; a host that is not there is not', (await slow)?.ok === true && started.join() === 'sf_native,sf_native', [await slow, started]);
+    host['com.sf_native.host'] = 'missing'; started = [];
+    const absent = third.c.probe(); await clock.run(3000);
+    ok('NATIVE-SEEN: ...a host that is not installed answers no at the first ask', await absent === false && started.join() === 'sf_native', started);
+    host['com.sf_native.host'] = 'up';
     await clock.run(10 * 60 * 1000);
     ok('NATIVE-SEEN: after 10 minutes every host is asked again', (await open()).started === 'fairy_native,rodent_native,sf_native,tetrarch', started);
 })().catch(e => { fails++; console.log('FAIL NATIVE-SEEN threw: ' + (e && e.stack || e)); });

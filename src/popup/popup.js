@@ -39,6 +39,7 @@ const popup = {
     get game_max_clock_s() { return game_max_clock_s; },
     get hide_notice() { return hide_notice; },
     get i18n() { return i18n; },
+    get installed_natives() { return installed_natives; },
     get IS_CONTENT_SCRIPT() { return IS_CONTENT_SCRIPT; },
     get last_eval() { return last_eval; },
     get last_pos() { return last_pos; },
@@ -1023,6 +1024,7 @@ function show_selected_name(sel) {
     sel.title = sel.options[sel.selectedIndex]?.textContent?.trim() || '';
 }
 
+let installed_natives = null;   // the native engines whose host answered, once all of them were asked
 // Hide native engines whose messaging host doesn't answer (the selected one stays; its badge flags it).
 async function hide_unavailable_natives() {
     const sel = PANEL_ROOT.getElementById('qs_engine');
@@ -1030,20 +1032,17 @@ async function hide_unavailable_natives() {
     // a host that answered in the last minutes is not started again just for this list (see nativeHostsSeen)
     let seen = null;
     try { seen = await chrome.runtime.sendMessage({nativeHostsSeen: true}); } catch (e) { /* no worker: probe them all */ }
-    // A cold worker can miss the 1 s probe after an extension reload: retry a failure once.
-    const probe = async (eng) => {
-        if (Array.isArray(seen) && seen.includes(eng)) return true;
-        if (await native_host_available(eng)) return true;   // port name == engine value here
-        await new Promise(r => setTimeout(r, 1000));
-        return native_host_available(eng);
-    };
+    const up = new Set();
     await Promise.all(NATIVE_ENGINES.map(async (eng) => {
         const opt = [...sel.options].find(o => o.value === eng);
         if (!opt) return;
-        const ok = await probe(eng);
+        // port name == engine value here
+        const ok = (Array.isArray(seen) && seen.includes(eng)) || await native_host_available(eng);
+        if (ok) up.add(eng);
         opt.hidden = !ok && eng !== config.engine;
-        if (!ok) console.log(`Mephisto: native host for ${eng} did not answer twice -- hiding it`);
+        if (!ok) console.log(`Mephisto: native host for ${eng} did not answer -- hiding it`);
     }));
+    installed_natives = up;
 }
 // The toolbar popup boots here; in-page, content-script.js calls initPanel(shadowRoot, tabId).
 if (!IS_CONTENT_SCRIPT) document.addEventListener('DOMContentLoaded', () => initPanel());
@@ -2531,8 +2530,10 @@ function on_engine_evaluation(info) {
         if (Number.isFinite(l0.depth) && l0.depth >= 12) {
             // not a search capped below the user's Threads (the opponent's turn under Autoplay): at 2 of 5
             // threads it measured a slower machine and offered a Search Time up to 2.5x too long
-            if (is_remote() || search_threads_set === config.threads) record_nps_sample(l0.nps, info);
-            record_advice_nps(l0.nps);
+            if (is_remote() || search_threads_set === config.threads) {
+                record_nps_sample(l0.nps, info);
+                record_advice_nps(l0.nps);
+            }
         }
     }
     const {mate, score, depth} = l0;
@@ -8335,16 +8336,21 @@ function native_setup_hint() {
 function native_update_hint() {
     try { return MephistoI18n.nativeUpdate(); } catch (e) { return 're-run the native-host installer'; }
 }
-// The ping's answer frame, or false when no host answered.
-function native_host_probe(portName) {
+// The ping's answer frame, or false when no host answered. A cold worker can miss the second after an extension
+// reload, so silence is asked once more; a host that is not installed says so at once.
+async function native_host_probe(portName) {
+    return await native_ping(portName) ?? await native_ping(portName) ?? false;
+}
+// null: nothing came within the second
+function native_ping(portName) {
     return new Promise(resolve => {
         let done = false, port;
-        const finish = (ok) => { if (done) return; done = true; try { port.disconnect(); } catch (e) { /* */ } resolve(ok); };
-        try { port = chrome.runtime.connect({name: portName}); } catch (e) { return resolve(false); }
+        const finish = (ok) => { if (done) return; done = true; clearTimeout(timer); try { port.disconnect(); } catch (e) { /* */ } resolve(ok); };
+        const timer = setTimeout(() => finish(null), 1000);
+        try { port = chrome.runtime.connect({name: portName}); } catch (e) { return finish(false); }
         port.onMessage.addListener(frame => finish(!frame.fatal && frame)); // a non-fatal frame = the host answered
         port.onDisconnect.addListener(() => finish(false));
-        try { port.postMessage({id: -1, cmd: 'ping'}); } catch (e) { return finish(false); }
-        setTimeout(() => finish(false), 1000);
+        try { port.postMessage({id: -1, cmd: 'ping'}); } catch (e) { finish(false); }
     });
 }
 

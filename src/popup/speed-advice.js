@@ -94,14 +94,9 @@ function engine_advice({engine, cores, nativeSf, currentNps, candidateNps}) {
     return {engine: SMALL_NET_WASM, why: 'small', currentNps, candidateNps};
 }
 
-// The first native Stockfish still visible: hide_unavailable_natives() hid those whose host did not answer,
-// so visible IS installed, on any build's lineup.
+// The first native Stockfish whose host answered.
 function installed_native_sf() {
-    const sel = popup.PANEL_ROOT.getElementById('qs_engine');
-    if (!sel) return null;
-    const opt = [...sel.options].find(o => !o.hidden && /^sf/.test(o.value)
-                                           && NATIVE_ENGINES.includes(o.value));
-    return opt ? opt.value : null;
+    return NATIVE_ENGINES.find(e => /^sf/.test(e) && popup.installed_natives.has(e)) || null;
 }
 
 // One fixed-depth search on an isolated offscreen client: the nps at the target depth, or null on any
@@ -123,6 +118,8 @@ function bench_engine(engine, depth) {
         bench_sink = (msg) => {
             if (msg.kind === 'error') return finish(null);
             if (msg.kind === 'ready') {
+                // the live samples ran at this count, and an engine starts with one
+                send_bench_uci(`setoption name Threads value ${popup.config.threads}`);
                 send_bench_uci('position startpos');
                 send_bench_uci(`go depth ${depth}`);
                 return;
@@ -168,6 +165,7 @@ async function maybe_advise_engine() {
     advice_nps = null;                                 // one look per panel, whatever happens next
     try {
         if (MephistoConfig.get('engine_advised') === 'true') return;  // raw flag, like `calibrated`
+        if (!popup.installed_natives) { advice_nps = samples; return; }   // the hosts are still being asked: later
         const cores = navigator.hardwareConcurrency || 0;
         const nativeSf = installed_native_sf();
         // The cheap answer first: an installed native needs no bench at all.
