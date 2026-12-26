@@ -161,6 +161,31 @@ function fakeWindow(extra = {}) {
 const listenerMap = (P) => Object.fromEntries(P.all.filter(e => e.id && Object.values(e.L).some(l => l.length))
     .map(e => [e.id, Object.entries(e.L).filter(([, l]) => l.length).map(([t, l]) => t + ':' + l.length).join(' ')]));
 
+// Another value for a setting's control, set as a person does it; gives it back as the store should hold it
+function change(el) {
+    const {value, step, max} = el, by = Number(step) || 1;
+    if (el.type === 'checkbox') el.checked = !el.checked;
+    else if (el.tag === 'select') el.value = el.options.find(o => o.value !== value).value;
+    else el.value = /^(number|range)$/.test(el.type) ? String(Number(value) + (max !== '' && Number(value) + by > Number(max) ? -by : by)) : 'typed';
+    if (el.tag !== 'select' && el.type !== 'checkbox') el.fire('input');
+    el.fire('change');
+    return JSON.stringify(el.type === 'checkbox' ? el.checked : /^(number|range)$/.test(el.type) ? Number(el.value) : el.value);
+}
+
+// Every setting in `controls` (key -> its element) is changed once. Gives those not stored once and as they read:
+// a dropped or a doubled wiring call, however the page wires them. `config` is the page's MephistoConfig.
+function wronglyStored(controls, config) {
+    const {set} = config, wrong = [];
+    for (const [key, el] of Object.entries(controls)) {
+        const kept = [];
+        config.set = function (k, v) { if (k === key) kept.push(v); return set.call(this, k, v); };
+        const want = change(el);
+        if (kept.length !== 1 || kept[0] !== want) wrong.push([key, want, kept]);
+    }
+    config.set = set;
+    return wrong;
+}
+
 // the module's imports as names, and its body with them taken out and define() renamed, for a vm run
 function moduleBody(src) {
     const imports = [...src.matchAll(/^import \{([^}]+)\} from "[^"]+";$/gm)].flatMap(m => m[1].split(',').map(s => s.trim()));
@@ -189,4 +214,4 @@ function fakeIndexedDB() {
     return {open, data: (name, store) => dbs[name]?.[store]?.rows || new Map()};
 }
 
-module.exports = {fakeIndexedDB, sink, El, fakePage, fakeWindow, listenerMap, moduleBody};
+module.exports = {fakeIndexedDB, sink, El, fakePage, fakeWindow, listenerMap, wronglyStored, moduleBody};
