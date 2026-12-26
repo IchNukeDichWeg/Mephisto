@@ -59,3 +59,18 @@ const within = (p, ms) => Promise.race([p, new Promise(r => setTimeout(r, ms, 's
     eq('download: an engine cut short is refused', await download([wasm.slice(0, 5)], {'content-length': '8'}), ['sf.wasm: only 5 of 8 bytes came', 0]);
     eq('download: the length of a compressed body is not the file\'s', await download([wasm], {'content-length': '5', 'content-encoding': 'br'}), ['done', 2]);
 })();
+
+// ---- an engine stored as bytes is read once more as bytes, then lies there as a Blob
+(async () => {
+    const read = async (full) => {
+        const stored = new Map([['js:1.130.70', 'the js'], ['wasm:1.130.70', new Uint8Array([0, 97, 115, 109]).buffer]]);
+        const w = eeWorld({indexedDB: {open() { const rq = {}; setTimeout(() => { rq.result = {close() {}, transaction() {
+            const tx = {objectStore: () => ({get: (k) => done({result: stored.get(k)}), put: (v, k) => (full ? done({}, 'onabort') : done({}, 'oncomplete', stored.set(k, v)))})};
+            const done = (r, end = 'oncomplete') => { setTimeout(() => { r.onsuccess?.(); tx[end](); }, 0); return r; };
+            return tx; }}; rq.onsuccess(); }, 0); return rq; }}});
+        const got = await within(settle(w.ee.eeCached().then(a => { w.got = a; })), 1000), was = stored.get('wasm:1.130.70');
+        return [got, w.got?.bytes, w.got?.wasm instanceof Blob, was instanceof Blob];
+    };
+    eq('stored engine: bytes come back as a Blob, and are stored as one', await read(false), ['done', 10, true, true]);
+    eq('stored engine: ...on a full disk it is still used', await read(true), ['done', 10, true, false]);
+})();

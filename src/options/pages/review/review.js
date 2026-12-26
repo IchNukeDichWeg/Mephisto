@@ -3614,7 +3614,7 @@ async function runEeReview(eeSync, charmSync) {
         }
         progress(0.92, tr('rv.p_classifier', 'asking chess.com\u2019s classifier'));
         const charm = await charmCached();
-        const verdict = await askClassifier(assets, built, game, charm?.model);
+        const verdict = await askClassifier(assets, built, game, await charm?.model.arrayBuffer());
         // as after sfSearch: a Stop is a stop, not a classified report beside "Stopped."
         if (cancel) throw new Error('stopped');
         applyEeVerdict(built, verdict);
@@ -4010,7 +4010,7 @@ function wireBudget() {
     bindHumanUi();
 }
 
-function wireTierSelect(eeRow, sfRow) {
+function wireTierSelect(sfRow) {
     // built from EE_TIERS, so a label never claims an unrun budget or an unmeasured match %
     const tierSel = $('rv_ee_tier');
     if (tierSel) {
@@ -4021,7 +4021,7 @@ function wireTierSelect(eeRow, sfRow) {
             return `<option value="${k}">${t.label} - ${bits.join(', ')}</option>`;
         }).join('');
         tierSel.value = cfg('rv_ee_tier') || 'card';
-        tierSel.addEventListener('change', () => { setCfg('rv_ee_tier', tierSel.value); eeRow.sync(); sfRow.sync(); });
+        tierSel.addEventListener('change', () => { setCfg('rv_ee_tier', tierSel.value); sfRow.sync(); });
     }
 }
 
@@ -4216,7 +4216,7 @@ class ReviewPage {
 
         wireBudget();
         wireModeUi();
-        wireTierSelect(eeRow, sfRow);
+        wireTierSelect(sfRow);
         wireReportOptions();
         wireEngineSelect();
         SettingsPage.prototype.wireAdvanced.call(null);

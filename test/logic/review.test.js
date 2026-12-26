@@ -1977,7 +1977,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     const body = (ver) => { let sent = false; return {ok: true, headers: {get: () => null},
         body: {getReader: () => ({read: async () => sent ? {done: true} : (sent = true, {done: false, value: new TextEncoder().encode('\0asm' + ver)})})}}; };
     const verOf = (url) => url.match(/explanation-engine\/([\d.]+)\//)[1];
-    const dec = (b) => b ? new TextDecoder().decode(b) : null;
+    const dec = async (b) => b ? b.text() : null;
     const wait = (ms) => new Promise(r => setTimeout(r, ms));
     // 1) the update's wasm download fails after 40 ms; Classify is pressed during it, and a Download too
     {
@@ -2001,8 +2001,8 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
         await get;
         ok('EEHOST-1: ...the failed update reports its error', res === 'failed: Failed to fetch', res);
         ok('EEHOST-1: a Download pressed mid-update stores the INSTALLED build under its own keys, never the newer bytes',
-           store.get('js:1.130.70') === 'JS of 1.130.70' && dec(store.get('wasm:1.130.70')) === '\0asm1.130.70' && !store.has('js:1.131.0'),
-           [store.get('js:1.130.70'), dec(store.get('wasm:1.130.70')), [...store.keys()]]);
+           store.get('js:1.130.70') === 'JS of 1.130.70' && await dec(store.get('wasm:1.130.70')) === '\0asm1.130.70' && !store.has('js:1.131.0'),
+           [store.get('js:1.130.70'), await dec(store.get('wasm:1.130.70')), [...store.keys()]]);
         ok('EEHOST-1: ...and the installed version still reads 1.130.70', await ee.eeVersion() === '1.130.70' && store.get('installed-version') === '1.130.70');
     }
     // 2) a successful update: old engine readable during the download, the new one installed after, old blobs dropped
@@ -2020,7 +2020,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
         await upd;
         const after = await ee.eeCached();
         ok('EEHOST-1: during a successful update the old engine is served; after it, the new one under its own keys',
-           mid && mid.js === 'JS of 1.130.70' && after && after.js === 'JS of 1.131.0' && dec(after.wasm) === '\0asm1.131.0',
+           mid && mid.js === 'JS of 1.130.70' && after && after.js === 'JS of 1.131.0' && await dec(after.wasm) === '\0asm1.131.0',
            [mid && mid.js, after && after.js]);
         ok('EEHOST-1: ...the version is stamped and the old blobs are gone',
            store.get('installed-version') === '1.131.0' && !store.has('js:1.130.70') && !store.has('wasm:1.130.70'), [...store.keys()]);
@@ -3651,7 +3651,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
         [ee.sfUrl('stockfish-16.1-single'), ee.sfUrl('Torch/torch-4'), ee.eeBase('1.2.3'), ee.kJs('1'), ee.kWasm('2'), ee.kSfJs('b'), ee.kSfWasm('b'), ee.kJs()],
         ['https://www.chess.com/r2/assets-chess-engine/Stockfish/stockfish-16.1-single', 'https://www.chess.com/r2/assets-chess-engine/Torch/torch-4',
          'https://www.chess.com/r2/assets-chess-engine/explanation-engine/1.2.3/default/', 'js:1', 'wasm:2', 'sfjs:b', 'sfwasm:b', 'js:1.130.70']);
-    ok('G4: pack counts the script characters plus the wasm bytes', ee.pack('abc', new ArrayBuffer(5)).bytes === 8);
+    ok('G4: pack counts the script characters plus the wasm bytes', ee.pack('abc', new Blob(['12345'])).bytes === 8);
     ok('G4: EE_CLASS maps their thirteen names, greatFind to great', Object.keys(ee.EE_CLASS).length === 13 && ee.EE_CLASS.greatFind === 'great');
     const live = new Set(['1.124.58', '1.125.0', '1.125.1']);
     let probes = [];
@@ -4617,11 +4617,11 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
         ok('CHARM: progress counts the bytes as they arrive, and the model is stored under charm:m-topaz-jackdaw',
            JSON.stringify(seen) === '[3,7]' && got.bytes === 7 && store.has('charm:m-topaz-jackdaw') && [...store.keys()].length === 1, {seen, keys: [...store.keys()]});
         const cached = await ee.charmCached();
-        ok('CHARM: ...and read back with its size', cached && cached.bytes === 7 && new Uint8Array(cached.model)[4] === 7, cached && cached.bytes);
+        ok('CHARM: ...and read back with its size', cached && cached.bytes === 7 && new Uint8Array(await cached.model.arrayBuffer())[4] === 7, cached && cached.bytes);
         // the commands: the model ahead of the game, HandleCharmInferences beside AllowTricky; none of it without a model
         const pos = [{fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', lines: [{pv: ['e2e4'], cp: 20}]}, {lines: []}];
         const base = {positions: pos, moves: [{uci: 'e2e4'}], whiteElo: 1500, blackElo: 1500, result: '*', userColor: 'white'};
-        const plain = ee.eeCommands(base), withM = ee.eeCommands({...base, charm: cached.model});
+        const plain = ee.eeCommands(base), withM = ee.eeCommands({...base, charm: await cached.model.arrayBuffer()});
         const at = withM.indexOf('setoption name AllowTrickyClassification value true');
         ok('CHARM: with a model the first command is the worker\'s CEE_LoadCharmModel call with its bytes and key',
            typeof withM[0] === 'object' && withM[0].call === 'CEE_LoadCharmModel' && withM[0].args[1] === 'm-topaz-jackdaw'
@@ -4659,7 +4659,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
        && /<button id="rv_charm_forget" class="set-btn hidden" type="button" data-i18n="rv.charm_forget">/.test(rh)
        && /data-i18n="rv\.charm" data-i18n-tip="rv\.tip\.charm"/.test(rh) && /<div id="rv_charm_status" class="rv-status"><\/div>/.test(rh));
     ok('CHARM: the classify run reads the cached model and hands it to eeCommands; an unused model is reported',
-       /const charm = await charmCached\(\);\s*const verdict = await askClassifier\(assets, built, game, charm\?\.model\);/.test(rj)
+       /const charm = await charmCached\(\);\s*const verdict = await askClassifier\(assets, built, game, await charm\?\.model\.arrayBuffer\(\)\);/.test(rj)
        && /if \(verdict\.charmUnused\) charmSay\(tr\('rv\.charm_unused'[^\n]*\n\s*else if \(charm\) charmSync\(\);/.test(rj));
     ok('CHARM: a model warning or failed download said while the page was away comes back on the revisit',
        /const charmReady = charmSync\(\);/.test(rj) && /return \{sync: charmSync, ready: charmReady\};/.test(rj)

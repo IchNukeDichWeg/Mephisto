@@ -81,12 +81,22 @@ const K_VER = 'installed-version';
 const kSfJs = (b = SF_BUILD) => `sfjs:${b}`;
 const kSfWasm = (b = SF_BUILD) => `sfwasm:${b}`;
 
-const pack = (js, wasm) => ({js, wasm, bytes: js.length + wasm.byteLength});
+// Stored and handed on as Blobs: a Blob is a handle, so asking whether a 69 MB engine is there, and giving
+// it to four sandboxes, copies nothing.
+const pack = (js, wasm) => ({js, wasm, bytes: js.length + wasm.size});
+
+async function readBlob(key) {
+    const was = await eeIdb('readonly', s => s.get(key));
+    if (!was || was instanceof Blob) return was;
+    const blob = new Blob([was]);   // stored as bytes up to 3.1.353
+    await eeIdb('readwrite', s => s.put(blob, key)).catch(() => {});   // a full disk: it stays as it was
+    return blob;
+}
 
 async function cachedPair(kj, kw) {
     try {
         const js = await eeIdb('readonly', s => s.get(kj()));
-        const wasm = await eeIdb('readonly', s => s.get(kw()));
+        const wasm = await readBlob(kw());
         return (js && wasm) ? pack(js, wasm) : null;
     } catch (e) { return null; }
 }
@@ -98,10 +108,10 @@ async function forgetPair(kj, kw) {
     } catch (e) { /* nothing cached */ }
 }
 
-// A file's bytes, reported as they arrive: 28.7 MB with no progress looks like a hang. A connection that
+// A file, its bytes reported as they arrive: 28.7 MB with no progress looks like a hang. A connection that
 // goes silent never ends by itself, and the button would stay off until the page is loaded again.
 const EE_STALL_MS = 30000;
-async function fetchBytes(url, name, onProgress) {
+async function fetchBlob(url, name, onProgress) {
     const ctl = new AbortController();
     let timer = null;
     const alive = () => {
@@ -126,7 +136,7 @@ async function fetchBytes(url, name, onProgress) {
             try { onProgress(got, total); } catch (e) { /* caller's problem */ }
         }
         if (total && got !== total) throw new Error(`${name}: only ${got} of ${total} bytes came`);
-        return await new Blob(chunks).arrayBuffer();
+        return new Blob(chunks);
     } finally { clearTimeout(timer); }
 }
 
@@ -136,8 +146,8 @@ async function downloadPair(base, name, jsKey, wasmKey, onProgress) {
     const js = await jsRes.text();
     // A login, proxy or bot-check page answers 200 too: stored as the engine, it replaced a working one.
     if (!js.trim() || /^\s*</.test(js)) throw new Error(`${name}.js: not the engine file (a login or proxy page?)`);
-    const wasm = await fetchBytes(base + '.wasm', `${name}.wasm`, onProgress);
-    if (String(new Uint8Array(wasm.slice(0, 4))) !== '0,97,115,109')   // '\0asm'
+    const wasm = await fetchBlob(base + '.wasm', `${name}.wasm`, onProgress);
+    if (await wasm.slice(0, 4).text() !== '\0asm')
         throw new Error(`${name}.wasm: not the engine file (a login or proxy page?)`);
     await eeIdb('readwrite', s => s.put(js, jsKey));
     await eeIdb('readwrite', s => s.put(wasm, wasmKey));
@@ -262,17 +272,17 @@ const kCharm = () => `charm:${CHARM_KEY}`;
 
 async function charmCached() {
     try {
-        const model = await eeIdb('readonly', s => s.get(kCharm()));
-        return model ? {model, bytes: model.byteLength} : null;
+        const model = await readBlob(kCharm());
+        return model ? {model, bytes: model.size} : null;
     } catch (e) { return null; }
 }
 
 async function charmDownload(onProgress) {
-    const model = await fetchBytes(CHARM_URL, 'topaz_jackdaw.bin.q8mix', onProgress);
+    const model = await fetchBlob(CHARM_URL, 'topaz_jackdaw.bin.q8mix', onProgress);
     // the file opens with a "json" header (its layout); a challenge page is not stored as the model
-    if (new TextDecoder().decode(model.slice(0, 4)) !== 'json') throw new Error('topaz_jackdaw.bin.q8mix: not a Charm model');
+    if (await model.slice(0, 4).text() !== 'json') throw new Error('topaz_jackdaw.bin.q8mix: not a Charm model');
     await eeIdb('readwrite', s => s.put(model, kCharm()));
-    return {model, bytes: model.byteLength};
+    return {model, bytes: model.size};
 }
 
 async function charmForget() {
@@ -283,11 +293,7 @@ function sandboxFrame(assets, extra) {
     const frame = document.createElement('iframe');
     frame.src = chrome.runtime.getURL('src/options/ee-sandbox.html');
     frame.style.display = 'none';
-    frame.onload = () => {
-        // transferred, not copied: 28.7 MB through the structured clone is a visible stall
-        const copy = assets.wasm.slice(0);
-        frame.contentWindow.postMessage({cmd: 'boot', js: assets.js, wasm: copy, ...extra}, '*', [copy]);
-    };
+    frame.onload = () => frame.contentWindow.postMessage({cmd: 'boot', js: assets.js, wasm: assets.wasm, ...extra}, '*');
     return frame;
 }
 

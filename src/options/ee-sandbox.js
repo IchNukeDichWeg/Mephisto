@@ -1,9 +1,9 @@
 // A SANDBOXED page: chess.com's explanation engine is an Emscripten build whose glue calls eval(), which
-// an MV3 extension page may not. No chrome.* APIs, opaque origin: the parent hands it the bytes.
+// an MV3 extension page may not. No chrome.* APIs, opaque origin: the parent hands it the files.
 let worker = null;
 
-function boot(jsText, wasmBytes, reply, hashSuffix) {
-    const wasmUrl = URL.createObjectURL(new Blob([wasmBytes], {type: 'application/wasm'}));
+function boot(jsText, wasm, reply, hashSuffix) {
+    const wasmUrl = URL.createObjectURL(new Blob([wasm], {type: 'application/wasm'}));
     const jsUrl = URL.createObjectURL(new Blob([jsText], {type: 'text/javascript'}));
     // both engines read their wasm from location.hash; Stockfish splits on a comma and reads a mode
     // from the second field, so ee-host sends `#<wasm>,` (`,worker` never answers `uci`)
