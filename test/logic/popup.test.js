@@ -6597,7 +6597,7 @@ print(json.dumps(r))`;
     const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
     const fn = (head) => declSrc(src, headName(head)) + '\n';
     const code = ['function apply_language() {', 'function set_turn_switch(turn) {', 'function repaint_turn_switch() {',
-                  'function update_snap_follow_button() {'].map(fn).join('\n') + declSrc(src, 'html_of');
+                  'function update_snap_follow_button() {'].map(fn).join('\n') + declsOf(src, ['html_of', 'set_text']);
     // the post-locale-load block of initPanel, run as-is
     const t0 = src.indexOf('load_language(wantLang).then(() => {'), t1 = src.indexOf('\n        });', t0);
     const thenBody = t0 < 0 || t1 < 0 ? '' : src.slice(src.indexOf('{', t0) + 1, t1);
@@ -6630,6 +6630,9 @@ print(json.dumps(r))`;
     {   // language change while a held position has Black to move, and the screen is being followed
         const {c, side, follow} = mk(); load(c);
         c.set_turn_switch('b'); c.update_snap_follow_button();
+        const shown = side.childNodes[0];
+        c.set_turn_switch('b');
+        ok('WRITES: the turn caption is left alone when the page is asked again and the turn is the same', side.childNodes[0] === shown);
         c.apply_language();
         ok('POPUPHTML-2 (3.1.335): a language change keeps "Black to move" on the turn caption',
            side.textContent === de['panel.black_to_move'], side.textContent);

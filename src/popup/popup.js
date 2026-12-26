@@ -8086,11 +8086,9 @@ function set_turn_switch(turn) {
     if (!el) return;
     const black = turn === 'b';
     el.classList.toggle('black', black);
-    const thumb = el.querySelector('.turn-thumb');
-    if (thumb) thumb.innerHTML = black ? '&#9818;' : '&#9812;'; // ♚ / ♔
-    const side = PANEL_ROOT.getElementById('qs_turn_side');
-    if (side) side.textContent = black ? i18n('panel.black_to_move', 'Black to move')
-                                       : i18n('panel.white_to_move', 'White to move');
+    set_text(el.querySelector('.turn-thumb'), black ? '♚' : '♔');
+    set_text(PANEL_ROOT.getElementById('qs_turn_side'), black ? i18n('panel.black_to_move', 'Black to move')
+                                                              : i18n('panel.white_to_move', 'White to move'));
 }
 // Translated here, not by data-i18n: a language pass rewrote it to "White to move" with Black to move,
 // and users flipped the analysis to the wrong side. The thumb's class holds the side shown.
