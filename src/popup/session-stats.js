@@ -40,19 +40,20 @@ function session_fold(g) {
 let session = session_fresh();
 let session_my_game = null;   // the game THIS panel last moved in: the one a ply-count drop ends
 
-// Called once the config store is loaded: a read before that would start a second count for the day.
+// Today's totals as stored. First called once the config store is loaded: a read before that would start a second
+// count for the day.
 function session_restore() {
     try {
         const rec = JSON.parse(MephistoConfig.get(SESSION_KEY) || 'null');
         if (rec?.day === session_day() && Array.isArray(rec.acc)) {
-            // `cur` is the one-slot shape written before the list (the game in progress, or null)
-            const open = Array.isArray(rec.open) ? rec.open : (rec.cur ? [rec.cur] : []);
             session = {day: rec.day, games: rec.games | 0, moves: rec.moves | 0,
                        think_ms: rec.think_ms | 0, acc: rec.acc.filter(Number.isFinite),
-                       open: open.filter(g => g && typeof g.id === 'string')
+                       open: (Array.isArray(rec.open) ? rec.open : []).filter(g => g && typeof g.id === 'string')
                                  .map(g => ({id: g.id, acc: Number.isFinite(g.acc) ? g.acc : null}))};
         }
     } catch (e) { /* unreadable totals are simply today's first move */ }
+    // a panel open across midnight kept yesterday's totals on show until its first move of the new day
+    if (session.day !== session_day()) session = session_fresh();
 }
 
 // Every counted event writes through here, so a panel open across midnight starts the new day.
@@ -65,7 +66,6 @@ function session_save() {
 function session_note_move(think_ms) {
     if (!Number.isFinite(think_ms)) return;
     session_restore();   // what the other tabs have counted since (see SESSION_KEY)
-    if (session.day !== session_day()) session = session_fresh();
     session.moves++;
     session.think_ms += Math.max(0, think_ms);
     // newest game last; past the cap the oldest are folded (still counted)
@@ -83,7 +83,6 @@ function session_note_move(think_ms) {
 // is the side we played in THAT game: by now our_side() describes the new one (a rematch, a Grind hop).
 function session_note_game(history, gameKey, side = our_side()) {
     session_restore();
-    if (session.day !== session_day()) session = session_fresh();
     // Only a game that was open ends: stepping back through a finished game is a run of such drops,
     // and each counted the game again.
     const mine = session_game_id();
@@ -111,9 +110,6 @@ function session_live_accuracy() {
 function session_stats_label() {
     if (!popup.config.session_stats) return '';
     session_restore();   // the line shows every tab's moves, not only this one's
-    // the restore only takes a record from today: a panel open across midnight kept yesterday's totals
-    // on show until its first move of the new day
-    if (session.day !== session_day()) session = session_fresh();
     if (!session.moves) return '';
     const avg = fmt_num(session.think_ms / session.moves / 1000, 1);
     // open games count, read live on this page and as last stored elsewhere; with none open, live alone
