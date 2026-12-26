@@ -7070,17 +7070,23 @@ function replay_holds(kept, key, list) {
     return !!kept && kept.key === key && kept.list.length <= list.length && kept.list.every((u, i) => u === list[i]);
 }
 
-// The game's board after `list`, kept so that a new position plays only its own move: the whole game was
-// replayed for every position, several times over, before its search was sent. {board, last move}; the board
-// is shared, so callers leave it as they found it. Throws, as chess.js does, at a move it refuses.
+// The game after `list`, kept so that a new position plays only its own move: the whole game was replayed for every
+// position, several times over, before its search was sent. {board, fens, plies: [{mv, taken}]}, plies with what
+// classify_history has worked out for them. The board is shared, so callers leave it as they found it. Throws, as
+// chess.js does, at a move it refuses.
 let kept_game = null;
 function game_replay(startFen, list) {
     const key = `${config.variant}|${startFen}`;
-    if (!replay_holds(kept_game, key, list)) kept_game = {key, board: new Chess(config.variant, startFen), list: [], last: null};
+    if (!replay_holds(kept_game, key, list)) {
+        const board = new Chess(config.variant, startFen || undefined);
+        kept_game = {key, board, list: [], fens: [board.fen()], plies: []};
+    }
     const r = kept_game;
     for (const uci of list.slice(r.list.length)) {
-        r.last = r.board.moveUci(uci);
-        r.list.push(uci);   // after the move: a refused one leaves the replay at the last good position
+        const taken = !!r.board.get(uci.slice(2, 4)), mv = r.board.moveUci(uci);
+        r.plies.push({mv, taken});   // all three after the move: a refused one leaves the replay at the last good position
+        r.fens.push(r.board.fen());
+        r.list.push(uci);
     }
     return r;
 }
@@ -7090,8 +7096,8 @@ function last_capture_from(startFen, movesStr) {
     const list = String(movesStr || '').trim().split(/\s+/).filter(Boolean);
     if (!list.length) return null;
     try {
-        const {last} = game_replay(startFen, list);
-        return last.captured ? last.to : null;
+        const {mv} = game_replay(startFen, list).plies.at(-1);
+        return mv.captured ? mv.to : null;
     } catch (e) {
         return null;                                // a list we cannot replay tells us nothing
     }
@@ -8083,28 +8089,6 @@ function tb_held_the_result(before, after) {
     return -TB_RESULT_VALUE[after] >= TB_RESULT_VALUE[before];
 }
 
-// The game's replay behind classify_history, kept while the move list only grows. Per ply: the position, its
-// side, whether the move was the only one, whether its target was taken, the move, and the sacrifice test once
-// asked for. None of it depends on an eval, yet it was all done again for every eval that landed, in one paint.
-let kept_plies = null;
-function class_replay(startFen, moves) {
-    const variant = config.variant || 'chess', key = `${variant}|${startFen}`;
-    if (!replay_holds(kept_plies, key, moves)) {
-        const board = new Chess(variant, startFen || undefined);
-        kept_plies = {key, board, list: [], plies: [], fens: [board.fen()]};
-    }
-    const r = kept_plies, b = r.board;
-    for (const uci of moves.slice(r.list.length)) {
-        // chess.js lists no drops, so in Crazyhouse one listed move is not the only one
-        const ply = {white: b.turn() === 'w', onlyMove: variant !== 'crazyhouse' && b.moves().length === 1, taken: !!b.get(uci.slice(2, 4))};
-        ply.mv = b.moveUci(uci);
-        r.plies.push(ply);   // all three after the move: a refused one throws and leaves them in step
-        r.fens.push(b.fen());
-        r.list.push(uci);
-    }
-    return r;
-}
-
 function classify_history() {
     const C = self.MephistoClassify;
     if (!C) { ensure_classifier(); return []; }
@@ -8118,7 +8102,7 @@ function classify_history() {
     move_class_key = key;
     move_classes = [];
     try {
-        const {fens, plies} = class_replay(startFen, moves);
+        const {fens, plies} = game_replay(startFen, moves);
         // A ply's facts count only for the position they were taken in (placement + side to move):
         // a previous game's readings graded 1.d4 from 1.e4's numbers.
         const factsAt = (ply) => {
@@ -8137,8 +8121,9 @@ function classify_history() {
             if (Math.abs(before.ref.depth - after.ref.depth) > CLASSIFY_DEPTH_SLACK && !mated(before) && !mated(after)) continue;
             const uci = moves[i], at_ply = plies[i], fen = fens[i];
             // Forced is a fact about the board: the panel's line array often holds one line
-            // mid-iteration (a whole game graded Forced).
-            const {white, onlyMove} = at_ply;   // white: not i % 2, a set-up position can start with Black
+            // mid-iteration (a whole game graded Forced). chess.js lists no drops, so not in Crazyhouse.
+            const onlyMove = at_ply.onlyMove ??= config.variant !== 'crazyhouse' && new Chess(config.variant, fen).moves().length === 1;
+            const white = at_ply.mv.color === 'w';   // not i % 2, a set-up position can start with Black
             // win% is stored white-relative; inputs are from the mover's side
             const winOf = ({ref}) => (white ? ref.frac : 1 - ref.frac) * 100;
             const winBefore = winOf(before), winAfter = winOf(after);

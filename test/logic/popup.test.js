@@ -1996,7 +1996,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('...and every scrape the panel reads carries it', (csrc.match(/sendToPanel\(\{ dom: res, orient[^\n]*mine: playerColor\(\)/g) || []).length === 3 && /page_side = \(response\.mine === 'white'/.test(psrc)); }
 { const psrc = panelSource();
     // a blunder into a mate in one is graded even though the engine reached the mate at depth 245 in one frame
-    const fnSrc = ['replay_holds', 'kept_plies', 'class_replay', 'classify_history'].map(n => declSrc(psrc, n) + '\n').join('');
+    const fnSrc = ['replay_holds', 'kept_game', 'game_replay', 'classify_history'].map(n => declSrc(psrc, n) + '\n').join('');
     const c = vm.createContext({console: {log() {}}}); c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8') + ';' + fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
     vm.runInContext(`var config = {variant: 'chess'}, premove_tracker = {startFen: '', moves: 'f2f3 e7e5 g2g4'}, move_class_key = '', move_classes = [], last_logged_class = [];
@@ -6403,7 +6403,7 @@ print(json.dumps(r))`;
     const psrc = panelSource();
     const libPath = fs.existsSync(ROOT + '/lib/chess.js') ? ROOT + '/lib/chess.js' : ROOT + '/../tree/lib/chess.js';
     const history_src = declsOf(psrc, ['record_eval_history', 'eval_seen', 'ply_facts', 'last_logged_class', 'CLASSIFY_MIN_DEPTH', 'move_classes', 'move_class_key',
-        'classifier_asked', 'classifier_wanted', 'ensure_classifier', 'TB_RESULT_VALUE', 'TB_OVERRIDABLE', 'tb_held_the_result', 'replay_holds', 'kept_plies', 'class_replay', 'classify_history']) + '\n';
+        'classifier_asked', 'classifier_wanted', 'ensure_classifier', 'TB_RESULT_VALUE', 'TB_OVERRIDABLE', 'tb_held_the_result', 'replay_holds', 'kept_game', 'game_replay', 'classify_history']) + '\n';
     const c = vm.createContext({console: {log() {}}}); c.self = c;
     vm.runInContext(fs.readFileSync(libPath, 'utf8') + ';' + fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
     vm.runInContext(`var config = {variant: 'chess', live_classify: true}, premove_tracker = {startFen: '', moves: ''},
@@ -6449,7 +6449,7 @@ print(json.dumps(r))`;
     const psrc = panelSource();
     const libPath = fs.existsSync(ROOT + '/lib/chess.js') ? ROOT + '/lib/chess.js' : ROOT + '/../tree/lib/chess.js';
     const history_src = declsOf(psrc, ['record_eval_history', 'eval_seen', 'ply_facts', 'last_logged_class', 'CLASSIFY_MIN_DEPTH', 'move_classes', 'move_class_key',
-        'classifier_asked', 'classifier_wanted', 'ensure_classifier', 'TB_RESULT_VALUE', 'TB_OVERRIDABLE', 'tb_held_the_result', 'replay_holds', 'kept_plies', 'class_replay', 'classify_history']) + '\n';
+        'classifier_asked', 'classifier_wanted', 'ensure_classifier', 'TB_RESULT_VALUE', 'TB_OVERRIDABLE', 'tb_held_the_result', 'replay_holds', 'kept_game', 'game_replay', 'classify_history']) + '\n';
     const c = vm.createContext({console: {log() {}}}); c.self = c;
     vm.runInContext(fs.readFileSync(libPath, 'utf8') + ';' + fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
     vm.runInContext(`var config = {variant: 'chess', live_classify: true}, premove_tracker = {startFen: '', moves: ''},
@@ -9261,7 +9261,7 @@ const G1 = (() => {
 // ---- REVIEW-GREAT: the panel's classify_history passes the recapture flag, so taking back is never Great ----
 {
     const psrc = panelSource();
-    const fnSrc = ['replay_holds', 'kept_plies', 'class_replay', 'classify_history'].map(n => declSrc(psrc, n) + '\n').join('');
+    const fnSrc = ['replay_holds', 'kept_game', 'game_replay', 'classify_history'].map(n => declSrc(psrc, n) + '\n').join('');
     const run = (moves, last) => {
         const c = vm.createContext({console: {log() {}}}); c.self = c;
         vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8') + ';' + fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
@@ -9289,14 +9289,14 @@ const G1 = (() => {
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8') + ';' + fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
     vm.runInContext(`var config = {variant: 'chess'}, premove_tracker = {}, eval_history = []; function ensure_classifier() {}
         ${declsOf(psrc, ['eval_seen', 'ply_facts', 'last_logged_class', 'CLASSIFY_MIN_DEPTH', 'move_classes', 'move_class_key', 'TB_RESULT_VALUE', 'TB_OVERRIDABLE',
-            'tb_held_the_result', 'replay_holds', 'kept_plies', 'class_replay', 'classify_history'])}
+            'tb_held_the_result', 'replay_holds', 'kept_game', 'game_replay', 'classify_history'])}
         function grade(startFen, moves, evals, seen, facts, cold) {
             premove_tracker = {startFen, moves}; eval_history = evals; eval_seen = seen; ply_facts = facts;
-            const held = kept_plies;
-            if (cold) kept_plies = null;
+            const held = kept_game;
+            if (cold) kept_game = null;
             move_class_key = ''; last_logged_class = []; said.length = 0;
             const got = JSON.stringify([classify_history(), said]);
-            if (cold) kept_plies = held;
+            if (cold) kept_game = held;
             return got;
         }`, c);
     let listed = 0, seed = 5;
@@ -9356,6 +9356,14 @@ const G1 = (() => {
     const b = games[1], [start, , ...rest] = at(b, 1), facts = rest[2];
     facts[0] = {...facts[0], ref: {frac: 0.5, depth: 12}}; facts[1] = {...facts[1], ref: {frac: 0.95, depth: 12}};
     ok('classify_history reads the mover from the board, not the ply parity', JSON.parse(c.grade(start, b.list[0], [0.5, 0.95], [true, true], facts, false))[0][0] === 'blunder');
+    // the king has one square; in Crazyhouse a drop could have been the move, and chess.js lists none
+    const alone = (variant) => {
+        c.config.variant = variant;
+        const p = new c.Chess(variant, '7k/8/8/8/8/1r6/8/K7 w - - 0 1'), was = p.fen(); p.move({from: 'a1', to: 'a2'});
+        return JSON.parse(c.grade(was, 'a1a2', [0.1, 0.1], [true, true], [was, p.fen()].map(fen => ({fen, depth: 12, ref: {frac: 0.1, depth: 12}, tb: null, lines: [{move: 'a1a2', score: -500}]})), false))[0][0];
+    };
+    ok('the only listed move is Forced, but not in Crazyhouse', alone('chess') === 'forced' && alone('crazyhouse') === 'best', [alone('chess'), alone('crazyhouse')]);
+    c.config.variant = 'chess';
 }
 // ---- REVIEW-RETRY: replay a Mistake, Miss or Blunder from the position before it ----
 {
