@@ -4402,10 +4402,9 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     const aj = analysisSource();
     const disposed = [];
     const ac = vm.createContext({cfg: (k) => k, startEngine: async (id, cid) => ({id, cid}),
-                                 engine: {crashed: 'RuntimeError', dispose() { disposed.push('dead'); }}});
-    const src = (n) => declSrc(aj, n);
-    vm.runInContext('var engine = this.engine;\n' + src('dropCrashed') + '\n' + src('buildEngine') + '\nthis.build = buildEngine;', ac);
-    const built = await ac.build();
+                                 col: {key: 'an_engine', client: 'analysis', eng: {crashed: 'RuntimeError', dispose() { disposed.push('dead'); }}}});
+    vm.runInContext(declsOf(aj, ['freeEngine', 'ensureColumn']), ac);
+    const built = await vm.runInContext('ensureColumn(col)', ac);
     ok('OFFSCREEN-RARE-3: Analysis disposes a crashed engine and starts a fresh one', disposed.length === 1 && built.cid === 'analysis', [disposed, built]);
 })();
 // ---- audit 3.1.343 OFFSCREEN-RARE-5: a slow native host start is no verdict, and one probe per host serves every select ----

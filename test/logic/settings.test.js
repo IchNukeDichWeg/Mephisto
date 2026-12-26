@@ -1329,10 +1329,10 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     const store = {an_time: 999, an_limit_kind: 'time', an_depth: 20, an_engine2: 'sf18-native'};
     const pc = vm.createContext({Math, String, Promise, Error, console, $, cfg: (k) => store[k], CFG: {an_depth: 20}, AN_DEPTH_MAX: 99, AN_INFINITE: 999,
         pageGen: 1, match: null, largeGame: () => false, cursor: 0, positions: [{fen: 'f', turn: 'w'}], stopSearch: () => Promise.resolve(),
-        ensureEngine: async () => fake('engine event loop dead'), ensureEngine2: async () => fake('second host gone'),
-        status: (t, k) => st.push([t, k]), engineFen: (p) => p.fen, evalCache: new Map(), evalCache2: new Map(), humanCache: new Map(),
+        ensureColumn: async (col) => fake(col.key === 'an_engine' ? 'engine event loop dead' : 'second host gone'),
+        status: (t, k) => st.push([t, k]), engineFen: (p) => p.fen, columns: {engine: {key: 'an_engine', cache: new Map()}, engine2: {key: 'an_engine2', cache: new Map()}}, humanCache: new Map(),
         humanCacheKey: (f) => f, renderEval() {}, renderEngineLines() {}, renderEngine2Lines() {}, renderArrows() {},
-        humanFor: () => Promise.resolve(), render() {}, renderBands() {}, renderBook() {}, liveSearch: null, liveSearch2: null, searchTimer: null});
+        humanFor: () => Promise.resolve(), render() {}, renderBands() {}, renderBook() {}, searchTimer: null});
     vm.runInContext(body, pc);
     await vm.runInContext('analyseNow(1)', pc);
     await new Promise(r => setTimeout(r, 20));

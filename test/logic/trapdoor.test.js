@@ -381,7 +381,7 @@ const decls = (...names) => declsOf(an, names) + '\n';
             pick('chess', 'trapdoor-native', 'fairy-stockfish-14-nnue'), pick('crazyhouse', 'trapdoor-native', 'fairy-stockfish-14-nnue'),
             pick('chess', 'stockfish-18-nnue', 'fairy-stockfish-14-nnue')],
             [['trapdoor-native', true], ['trapdoor-native', false], ['stockfish-18-nnue', true], ['fairy-stockfish-14-nnue', true], ['stockfish-18-nnue', false]]);
-        const v = world(['refuseFairyOnly', 'variantTag', 'onVariantChange'], {syncBandRow() {}, reloadEngine() {}, reloadEngine2() {}, human: null, swapNote: () => '', status() {}, loadFromInput() {}, SHORT_NAMES: {}});
+        const v = world(['refuseFairyOnly', 'variantTag', 'onVariantChange'], {syncBandRow() {}, reloadColumns() {}, human: null, swapNote: () => '', status() {}, loadFromInput() {}, SHORT_NAMES: {}});
         const go = (variant) => { conf.an_variant = variant; vm.runInContext('onVariantChange(true)', v); return [conf.an_engine, conf.an_engine2]; };
         Object.assign(conf, {an_engine: 'sf18-native', an_engine2: 'stockfish-18-nnue'});
         eq('switching to Trap Door brings its engine and drops a second engine that cannot play it; leaving undoes it',
@@ -414,7 +414,7 @@ const decls = (...names) => declsOf(an, names) + '\n';
     {
         const said = [], played = []; let ask = null, stopped = 0;
         const c = world(['MATCH_VARIANTS', 'MATCH_MAX_PLIES', 'matchOutcome', 'setPlaying', 'playedOutcome', 'engineToMove', 'PLAY_DEFAULT_S', 'engineReplies', 'engineFor', 'NATIVE_960_WASM', 'legalHere'], {
-            playing: '', flipped: false, liveSearch: null, buildBoard() {}, retuneEngines() {}, bandRun: 0, prefetchTimer: null, clearTimeout() {}, status: (t) => said.push(t), matchReasonText: (o) => o.reason, engineFen: (p) => p.fen,
+            playing: '', flipped: false, columns: {engine: {}}, buildBoard() {}, retuneEngines() {}, bandRun: 0, prefetchTimer: null, clearTimeout() {}, status: (t) => said.push(t), matchReasonText: (o) => o.reason, engineFen: (p) => p.fen,
             playUci: (u) => played.push(u), positions: [], cursor: 0, gameOverAt: () => null, liftHoldings: (f) => ({fen: f}), threeCheckCounts: (f) => ({fen: f})});
         const R = (x) => vm.runInContext(x, c), settle = () => new Promise(r => setTimeout(r, 5));
         const line = (...sans) => { const g = new T(); const out = [{fen: g.fen(), turn: 'w', children: []}]; sans.forEach(s => { g.move(s); out[out.length - 1].children.push(1); out.push({fen: g.fen(), turn: g.turn(), san: s, children: []}); }); c.positions = out; c.cursor = out.length - 1; return out[out.length - 1]; };
@@ -434,7 +434,7 @@ const decls = (...names) => declsOf(an, names) + '\n';
         conf.an_limit_kind = 'depth'; R('engineReplies(e, pos)'); ok('a depth budget is kept', engine.opts.limitKind === 'depth' && engine.opts.limitValue === 12, engine.opts);
         c.cursor = 0; ask.res({lines: [{pv: ['e1e2']}]}); await settle();
         eq('an answer for a position you have left is not played', played.splice(0), []);
-        c.cursor = 2; R('engineReplies(e, pos)'); await R('liveSearch.stop()'); await settle();
+        c.cursor = 2; R('engineReplies(e, pos)'); await R('columns.engine.live.stop()'); await settle();
         ok('...nor one of a stopped search', stopped === 1 && !played.length, [stopped, played]);
         R('engineReplies(e, pos)'); ask.res({lines: []}); await settle();
         ok('an engine without a move says so', /gave no move/.test(said.pop()));
@@ -445,7 +445,7 @@ const decls = (...names) => declsOf(an, names) + '\n';
     {
         const did = [];
         const c = world(['setMeta', 'analyseNow'], {playing: 'b', pageGen: 0, match: null, largeGame: () => false, cursor: 0, positions: [{fen: 'x', turn: 'b'}], stopSearch: async () => { did.push('stop'); },
-            engineToMove: () => c.turn, ensureEngine: async () => ({startInfinite: () => did.push('analysis')}), engineReplies: () => did.push('reply'), status() {}});
+            engineToMove: () => c.turn, columns: {engine: {}, engine2: {}}, ensureColumn: async () => ({startInfinite: () => did.push('analysis')}), engineReplies: () => did.push('reply'), status() {}});
         c.turn = false; await vm.runInContext('analyseNow(0)', c);
         c.turn = true; await vm.runInContext('analyseNow(0)', c);
         eq('while you play the page searches for the engine\'s own move only', did.filter((x, i) => x !== 'stop' || i === 0), ['stop', 'reply']);

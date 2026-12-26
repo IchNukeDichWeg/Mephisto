@@ -6,6 +6,12 @@ const decls = (src, ...names) => names.map((n) => declSrc(src, n)).join('\n') + 
 // The declaration a source head such as 'function name(' starts.
 const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const\s+|let\s+|var\s+|class\s+)([\w$]+)/)[1]) + '\n';
 
+// What frees the page's engines, for a context that runs a function which does
+const FREE = decls(analysisSource(), 'freeEngine', 'freeHuman');
+// The page's two engine columns, as text for a context and as an object for its globals
+const COLUMNS = declSrc(analysisSource(), 'columns').replace(/^const |;$/g, '');
+const engineColumns = () => vm.runInNewContext(`(${COLUMNS.replace(/^columns = /, '')})`);
+
 // The book key, which Analysis takes from the review core, put on a context's own `Core`.
 const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf') + '\nCore.keyOf = keyOf;\n';
 
@@ -80,24 +86,24 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
         engineOpts: () => ({}), CFG: {an_band: 1500}, engineFor: (id) => id,
         hideLargeGame() {}, stopMatch() {}, stopSearch() {}, $: () => null});
     (async () => {
-        vm.runInContext('let engine = null, human = null, humanKey = null, boardResizeObs = null, bandRun = 0, prefetchTimer = null;\n'
-            + decls(aj, 'engineChain', 'ensureEngine', 'startEngine', 'dropCrashed', 'buildEngine', 'engine2', 'liveSearch2', 'evalCache2', 'engine2Chain', 'ensureEngine2', 'buildEngine2', 'humanChain', 'ensureHuman', 'buildHuman', 'BAND_MULTIPV') + decls(aj, 'pageGen', 'leftDuringLoad', 'teardown'), ac);
-        const got = vm.runInContext('[ensureEngine(), ensureEngine2(), ensureHuman()]', ac);
+        vm.runInContext('let human = null, humanKey = null, boardResizeObs = null, bandRun = 0, prefetchTimer = null;\n'
+            + decls(aj, 'columns', 'startEngine', 'freeEngine', 'freeHuman', 'ensureColumn', 'humanChain', 'ensureHuman', 'buildHuman', 'BAND_MULTIPV') + decls(aj, 'pageGen', 'leftDuringLoad', 'teardown'), ac);
+        const got = vm.runInContext('[ensureColumn(columns.engine), ensureColumn(columns.engine2), ensureHuman()]', ac);
         await new Promise(r => setImmediate(r));                  // the builders are now awaiting start()
         vm.runInContext('teardown()', ac);                         // the route changed
         for (const e of made) e.finish();                          // ...and only now did the engines load
         const res = await Promise.all(got);
-        const left = vm.runInContext('[engine, engine2, human]', ac);
+        const left = vm.runInContext('[columns.engine.eng, columns.engine2.eng, human]', ac);
         console.log('\nanalysis engine loaded after the page was left (async, prints late):');
         const okE = made.length === 3 && made.every(e => e.disposed) && res.every(r => r === null) && left.every(x => x === null);
         if (!okE) fails++;
         console.log(`${okE ? 'ok  ' : 'FAIL'} an engine, second engine or human model that finishes loading after teardown is disposed, not kept (${made.filter(e => e.disposed).length}/${made.length} disposed)`);
         // a build in the SAME generation still lands
-        const p = vm.runInContext('ensureEngine()', ac);
+        const p = vm.runInContext('ensureColumn(columns.engine)', ac);
         await new Promise(r => setImmediate(r));
         made[made.length - 1].finish();
         const e = await p;
-        const okF = e && !e.disposed && vm.runInContext('engine', ac) === e;
+        const okF = e && !e.disposed && vm.runInContext('columns.engine.eng', ac) === e;
         if (!okF) fails++;
         console.log(`${okF ? 'ok  ' : 'FAIL'} ...while a build that finishes on the live page is kept`);
     })().catch(e => { fails++; console.log('FAIL analysis engine teardown check threw: ' + (e && e.stack || e)); });
@@ -237,11 +243,6 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
        /if \(!legal\.includes\(uci\)\) return;/.test(lj) && /'go perft 1'/.test(lj) && /\/\^Fen: \//.test(lj));
 }
 {
-    const an = analysisSource();
-    ok('an Analysis engine that fails to start stops saying "thinking…" in its column and its lines, and says why on the status line',
-       /const notRunning = \(col\) => \{\s*const m = \$\(`an_\$\{col\}_meta`\), l = \$\(`an_\$\{col\}_lines`\);\s*setMeta\(m, tr\('an\.not_running', 'not running'\)\);\s*if \(l\) l\.innerHTML = `[^`]*tr\('an\.not_running', 'not running'\)/.test(an)
-       && /try \{ e = await ensureEngine\(\); \} catch \(err\) \{[\s\S]{0,300}?notRunning\('engine'\);[\s\S]{0,100}?return status\(String\(err\.message \|\| err\), 'err'\);/.test(an)); }
-{
     // Compare nets asks Maia-1 only for a band it has (F15)
     const asrc = analysisSource(), esrc = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
     const bands = esrc.match(/const MAIA_BANDS = (\[[^\]]*\]);/)[1];
@@ -364,8 +365,8 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
     const c = vm.createContext({Promise, made, cfg: (k) => (k === 'an_band' ? band : 'maia3'), CFG: {an_band: 1500}, engineOpts: () => ({}),
         makeEngine: () => { const e = {dispose() { e.disposed = true; }}; e.start = () => new Promise(r => { e.finish = r; }); made.push(e); return e; },
         hideLargeGame() {}, stopMatch() {}, stopSearch() {}, clearTimeout() {}});
-    vm.runInContext('let human = null, humanKey = null, engine = null, engine2 = null, boardResizeObs = null, bandRun = 0, prefetchTimer = 7;\n'
-        + decls(an, 'humanChain', 'ensureHuman', 'buildHuman', 'BAND_MULTIPV') + decls(an, 'pageGen', 'leftDuringLoad', 'teardown'), c);
+    vm.runInContext('let human = null, humanKey = null, boardResizeObs = null, bandRun = 0, prefetchTimer = 7;\n'
+        + decls(an, 'columns', 'freeEngine', 'freeHuman', 'humanChain', 'ensureHuman', 'buildHuman', 'BAND_MULTIPV') + decls(an, 'pageGen', 'leftDuringLoad', 'teardown'), c);
     (async () => {
         const first = vm.runInContext('ensureHuman()', c);
         await new Promise(r => setImmediate(r));
@@ -433,7 +434,6 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
        ids.filter(x => x.kind === 'native').every(x => wasm.has(c.engineFor(x.id))) && c.engineFor('fairy-native') === 'fairy-stockfish-14-nnue' && c.engineFor('stockfish-19-nnue') === 'stockfish-19-nnue');
     v = 'chess';
     ok('standard chess keeps the native pick, and nothing is saved', c.engineFor('sf-native') === 'sf-native' && !/setCfg\('an_engine', NATIVE_960_WASM|setCfg\('an_engine', engineFor/.test(an));
-    ok('both builders resolve through engineFor', /makeEngine\(engineFor\(id\)/.test(an) && /startEngine\(cfg\('an_engine'\)/.test(an) && /startEngine\(cfg\('an_engine2'\)/.test(an));
 }
 // ---- audit 3.1.328 ANALYSIS-6: a failed tablebase lookup is asked again ----
 {
@@ -485,7 +485,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
     try {
         vm.runInContext(`const Core = self.MephistoReviewCore; let nodeSeq = 0, treeRoot = null, treeNode = null, cursor = 0;
             const anVariant = () => 'crazyhouse'; const $ = (id) => (id === 'an_pgn' ? box : null); function status() {}
-            const evalCache = new Map(), evalCache2 = new Map(), humanCache = new Map(), bandCache = new Map();
+            const ${COLUMNS}, humanCache = new Map(), bandCache = new Map();
             function relinkLine() {} function buildBoard() {} function renderMoves() {} function renderPockets() {} function go() {}
             function setCfg() {} function onVariantChange() {} const PGN_VARIANTS = {crazyhouse: 'crazyhouse'};
             ${decls(aj, 'threeCheckCounts', 'liftHoldings', 'newChess')}
@@ -508,7 +508,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
     } catch (e) { return String(e.message || e); } };
     const TRAP_PAGE = `const Core = self.MephistoReviewCore; let nodeSeq = 0, treeRoot = null, treeNode = null, cursor = 0;
         const anVariant = () => 'trapdoor'; const $ = (id) => (id === 'an_pgn' ? box : null); function status() {}
-        const evalCache = new Map(), evalCache2 = new Map(), humanCache = new Map(), bandCache = new Map();
+        const ${COLUMNS}, humanCache = new Map(), bandCache = new Map();
         function relinkLine() {} function buildBoard() {} function renderMoves() {} function renderPockets() {} function go() {}
         function setCfg() {} function onVariantChange() {}
         ${decls(aj, 'PGN_VARIANTS', 'threeCheckCounts', 'liftHoldings', 'newChess', 'mkNode', 'tr', 'variantName', 'engineLabel', 'setPick', 'variantTag', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}`;
@@ -545,7 +545,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
                          {id: 'fairy-stockfish-14-nnue', label: 'Fairy-Stockfish', kind: 'wasm'}];
         const FAIRY_ONLY = ['crazyhouse']; const TRAPDOOR_ENGINE = 'trapdoor-native'; const FAIRY_ENGINE = 'fairy-stockfish-14-nnue';
         const AN_VARIANTS = [['crazyhouse', 'Crazyhouse']];
-        function syncBandRow() {} function reloadEngine() {} function reloadEngine2() {} let human = null;
+        function syncBandRow() {} function reloadColumns() {} let human = null;
         function loadFromInput() { status(...loadLine); }
         ${declSrc(an, 'status')}
         ${decls(an, 'NATIVE_960_WASM', 'engineFor')}
@@ -601,7 +601,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
     const an = analysisSource();
     const fn = (head) => declOf(an, head);
     const c = vm.createContext({Promise, game: 'shogi', asked: 0, swept: 0, made: []});
-    vm.runInContext(`let bandRun = 0, human = null, humanKey = null, engine = null, engine2 = null, analyseChain = Promise.resolve(), humanChain = Promise.resolve();
+    vm.runInContext(`let bandRun = 0, human = null, humanKey = null, ${COLUMNS}, analyseChain = Promise.resolve(), humanChain = Promise.resolve();
         const cursor = 0, positions = [{fen: 'start', turn: 'w'}], humanCache = new Map(), bandCache = new Map(), CFG = {an_band: 1500};
         const cfg = (k) => (k === 'an_human' ? 'maia3' : k === 'an_game' ? game : 1500); const anVariant = () => 'chess';
         const $ = () => null; function syncBandRow() {} function stopMatch() {} async function stopSearch() {} function showLargeGame() {}
@@ -611,7 +611,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
         ${fn('function largeGame()')}
         ${fn('function largeOpts(')}
         ${fn('function applyGame(')}
-        ${fn('async function reloadHuman()')}`, c);
+        ${FREE}${fn('async function reloadHuman()')}`, c);
     (async () => {
         await vm.runInContext('reloadHuman()', c);
         ok('ANALYSIS-6: the human selects firing on a Shogi page load build no net and run no sweep', c.asked === 0 && c.swept === 0, [c.asked, c.swept]);
@@ -642,7 +642,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
                          {id: 'fairy-stockfish-14-nnue', label: 'Fairy-Stockfish', kind: 'wasm'}];
         const FAIRY_ONLY = ['crazyhouse']; const TRAPDOOR_ENGINE = 'trapdoor-native'; const FAIRY_ENGINE = 'fairy-stockfish-14-nnue';
         const AN_VARIANTS = [['crazyhouse', 'Crazyhouse']];
-        function syncBandRow() {} function reloadEngine() {} function reloadEngine2() {} let human = null;
+        function syncBandRow() {} function reloadColumns() {} let human = null;
         function loadFromInput() { status(...loadLine); }
         ${declSrc(an, 'status')}
         ${decls(an, 'NATIVE_960_WASM', 'engineFor')}
@@ -672,7 +672,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
     try {
         vm.runInContext(`const Core = self.MephistoReviewCore; let nodeSeq = 0, treeRoot = null, treeNode = null, cursor = 0;
             const anVariant = () => 'crazyhouse'; const $ = (id) => (id === 'an_pgn' ? box : null); function status(t, k) { st.push([t, k]); }
-            const evalCache = new Map(), evalCache2 = new Map(), humanCache = new Map(), bandCache = new Map();
+            const ${COLUMNS}, humanCache = new Map(), bandCache = new Map();
             function relinkLine() {} function buildBoard() {} function renderMoves() {} function renderPockets() {} function go() {}
             function setCfg() {} function onVariantChange() {} const PGN_VARIANTS = {crazyhouse: 'crazyhouse'};
             ${decls(aj, 'threeCheckCounts', 'liftHoldings', 'newChess')}
@@ -709,7 +709,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
     try {
         vm.runInContext(`const Core = self.MephistoReviewCore; let nodeSeq = 0, treeRoot = null, treeNode = null, cursor = 0;
             const anVariant = () => 'crazyhouse'; const $ = (id) => (id === 'an_pgn' ? box : null); function status() {}
-            const evalCache = new Map(), evalCache2 = new Map(), humanCache = new Map(), bandCache = new Map();
+            const ${COLUMNS}, humanCache = new Map(), bandCache = new Map();
             function relinkLine() {} function buildBoard() {} function renderMoves() {} function renderPockets() {} function go() {}
             function setCfg() {} function onVariantChange() {} const PGN_VARIANTS = {crazyhouse: 'crazyhouse'};
             ${decls(aj, 'threeCheckCounts', 'liftHoldings', 'newChess')}
@@ -739,7 +739,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
     try {
         vm.runInContext(`const Core = self.MephistoReviewCore; let nodeSeq = 0, treeRoot = null, treeNode = null, cursor = 0;
             const anVariant = () => 'crazyhouse'; const $ = (id) => (id === 'an_pgn' ? box : null); function status() {}
-            const evalCache = new Map(), evalCache2 = new Map(), humanCache = new Map(), bandCache = new Map();
+            const ${COLUMNS}, humanCache = new Map(), bandCache = new Map();
             function relinkLine() {} function buildBoard() {} function renderMoves() {} function renderPockets() {} function go() {}
             function setCfg() {} function onVariantChange() {} const PGN_VARIANTS = {crazyhouse: 'crazyhouse'};
             ${decls(aj, 'threeCheckCounts', 'liftHoldings', 'newChess')}
@@ -780,7 +780,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
         // onVariantChange is stood in by what it does here: re-enter loadFromInput under the new rules
         vm.runInContext(`const Core = self.MephistoReviewCore; let nodeSeq = 0, treeRoot = null, treeNode = null, cursor = 0;
             const anVariant = () => conf.an_variant; const $ = (id) => (id === 'an_pgn' ? box : null); function status(t, k) { st.push([t, k]); }
-            const evalCache = new Map(), evalCache2 = new Map(), humanCache = new Map(), bandCache = new Map();
+            const ${COLUMNS}, humanCache = new Map(), bandCache = new Map();
             function relinkLine() {} function buildBoard() {} function renderMoves() {} function renderPockets() {} function go() {}
             function setCfg(k, v) { conf[k] = v; } function onVariantChange() { loadFromInput(); }
             ${declSrc(aj, 'PGN_VARIANTS')}
@@ -821,7 +821,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
     const an = analysisSource();
     const fn = (head) => declOf(an, head);
     const c = vm.createContext({Promise, game: 'chess', built: 0, swept: 0, firstStart: null, BAND_MULTIPV: 12});
-    vm.runInContext(`let bandRun = 0, human = null, humanKey = null, engine = null, engine2 = null, analyseChain = Promise.resolve(), humanChain = Promise.resolve();
+    vm.runInContext(`let bandRun = 0, human = null, humanKey = null, ${COLUMNS}, analyseChain = Promise.resolve(), humanChain = Promise.resolve();
         let pageGen = 0, lastBands = null, prefetching = null; const cursor = 0, positions = [{fen: 'start', turn: 'w'}], humanCache = new Map(), bandCache = new Map(), CFG = {an_band: 1500};
         const cfg = (k) => (k === 'an_human' ? 'maia1' : k === 'an_game' ? game : 1500);
         const el = () => ({style: {}, textContent: ''}); const $ = (id) => (['an_bands_wrap', 'an_bands', 'an_bands_meta'].includes(id) ? el() : null);
@@ -842,7 +842,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
         ${fn('function applyGame(')}
         ${fn('function ensureHuman(')}
         ${fn('async function buildHuman(')}
-        ${fn('async function reloadHuman()')}
+        ${FREE}${fn('async function reloadHuman()')}
         ${fn('async function humanFor(')}
         ${fn('async function renderBands(')}`, c);
     (async () => {
@@ -882,9 +882,9 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
             const ENGINES = [{id: 'sf-native', label: 'Stockfish (native)', kind: 'native'}, {id: 'stockfish-19-nnue', label: 'Stockfish 19', kind: 'wasm'}, {id: 'stockfish-18-nnue', label: 'Stockfish 18', kind: 'wasm'},
                              {id: 'fairy-stockfish-14-nnue', label: 'Fairy-Stockfish', kind: 'wasm'}];
             const FAIRY_ONLY = ['crazyhouse', '3check']; const TRAPDOOR_ENGINE = 'trapdoor-native'; const FAIRY_ENGINE = 'fairy-stockfish-14-nnue';
-            const evalCache = new Map(), evalCache2 = new Map(), humanCache = new Map(), bandCache = new Map();
+            const ${COLUMNS}, humanCache = new Map(), bandCache = new Map();
             function relinkLine() {} function buildBoard() {} function renderMoves() {} function renderPockets() {} function go() {}
-            function syncBandRow() {} function reloadEngine() {} function reloadEngine2() {} let human = null;
+            function syncBandRow() {} function reloadColumns() {} let human = null;
             ${decls(aj, 'AN_VARIANTS')}
             ${declSrc(aj, 'status')}
             ${declSrc(aj, 'PGN_VARIANTS')}
@@ -933,7 +933,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
     try {
         vm.runInContext(`const $ = (id) => ({addEventListener: (ev, f) => { handlers[id] = f; }});
             const cfg = (k) => conf[k]; const anVariant = () => conf.an_variant;
-            function status(t, k) { said.push([t, k]); } function reloadEngine() { reloads++; }
+            function status(t, k) { said.push([t, k]); } function reloadColumns() { reloads++; }
             const ENGINES = [{id: 'sf-native', label: 'Stockfish (native)', kind: 'native'}, {id: 'stockfish-19-nnue', label: 'Stockfish 19', kind: 'wasm'}, {id: 'stockfish-18-nnue', label: 'Stockfish 18', kind: 'wasm'}];
             ${decls(aj, 'NATIVE_960_WASM', 'engineFor')}
             ${decls(aj, 'tr', 'variantName', 'engineLabel', 'setPick')}
@@ -1084,7 +1084,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
     const fn = (head) => declOf(an, head);
     const c = vm.createContext({Promise, game: 'chess', extras: 0, firstStart: null, BAND_MULTIPV: 12});
     vm.runInContext(`let bandRun = 0, match = null, human = null, humanKey = null, humanChain = Promise.resolve(), board = {position() {}};
-        let pageGen = 0; const cursor = 0, positions = [{fen: 'start', turn: 'w'}], humanCache = new Map(), bandCache = new Map(), evalCache = new Map(), evalCache2 = new Map(), CFG = {an_band: 1500};
+        let pageGen = 0; const cursor = 0, positions = [{fen: 'start', turn: 'w'}], humanCache = new Map(), bandCache = new Map(), ${COLUMNS}, CFG = {an_band: 1500};
         const cfg = (k) => (k === 'an_human' ? 'maia1' : k === 'an_game' ? game : k === 'an_engine2' ? false : 1500);
         const $ = () => null; function syncBandRow() {} function takesRating() { return false; } function ratingFor(k, b) { return b; }
         function renderHumanLines() {} function status() {} function engineOpts() { return {}; } function leftDuringLoad() { return false; }
@@ -1099,7 +1099,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
         ${fn('function largeOpts(')}
         ${fn('function ensureHuman(')}
         ${fn('async function buildHuman(')}
-        ${fn('async function reloadHuman()')}
+        ${FREE}${fn('async function reloadHuman()')}
         ${fn('async function humanFor(')}
         function renderRing() {} const engineFen = (p) => p.fen;
         ${fn('function render()')}`, c);
@@ -1152,7 +1152,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
     try {
         vm.runInContext(`const Core = self.MephistoReviewCore; let nodeSeq = 0, treeRoot = null, treeNode = null, cursor = 0;
             const anVariant = () => 'chess'; const $ = (id) => (id === 'an_pgn' ? box : null); function status(t, k) { st.push([t, k]); }
-            const evalCache = new Map(), evalCache2 = new Map(), humanCache = new Map(), bandCache = new Map();
+            const ${COLUMNS}, humanCache = new Map(), bandCache = new Map();
             function relinkLine() {} function buildBoard() {} function renderMoves() {} function renderPockets() {} function go() {}
             function setCfg() {} function onVariantChange() {} const PGN_VARIANTS = {};
             ${declSrc(aj, 'newChess')}
@@ -1187,7 +1187,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
     try {
         vm.runInContext(`const Core = self.MephistoReviewCore; let nodeSeq = 0, treeRoot = null, treeNode = null, cursor = 0;
             const anVariant = () => v; const $ = (id) => (id === 'an_pgn' ? box : null); function status(t, k) { st.push([t, k]); }
-            const evalCache = new Map(), evalCache2 = new Map(), humanCache = new Map(), bandCache = new Map();
+            const ${COLUMNS}, humanCache = new Map(), bandCache = new Map();
             function relinkLine() {} function buildBoard() {} function renderMoves() {} function renderPockets() {}
             function go() { sent.push(treeRoot.fen); }
             function setCfg() {} function onVariantChange() {} const PGN_VARIANTS = {};
@@ -1229,7 +1229,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
     try {
         vm.runInContext(`const Core = self.MephistoReviewCore; let nodeSeq = 0, treeRoot = null, treeNode = null, cursor = 0, positions = [], match = null;
             const anVariant = () => 'crazyhouse'; const $ = (id) => (id === 'an_pgn' ? box : null); function status(t, k) { st.push([t, k]); }
-            const evalCache = new Map(), evalCache2 = new Map(), humanCache = new Map(), bandCache = new Map();
+            const ${COLUMNS}, humanCache = new Map(), bandCache = new Map();
             function relinkLine() { positions = [treeNode]; cursor = 0; } function buildBoard() {} function renderMoves() {} function renderPockets() {}
             function go() {} function armDrop() {} function setCfg() {} function onVariantChange() {} const PGN_VARIANTS = {crazyhouse: 'crazyhouse'};
             function newChess(fen) { return fen === undefined ? new Chess(anVariant()) : new Chess(anVariant(), fen); }
@@ -1269,14 +1269,14 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
     const c = vm.createContext({Promise, kind: '', calls: []});
     vm.runInContext(`let bandRun = 0, human = {dispose() {}}, humanKey = 'maia|1500', humanChain = Promise.resolve();
         const cursor = 0, positions = [{fen: 'start', turn: 'w'}], humanCache = new Map(), bandCache = new Map(), CFG = {an_band: 1500};
-        const evalCache = new Map([['start', {lines: [{pv: ['e2e4']}]}]]), engineFen = (p) => p.fen;
+        const columns = {engine: {cache: new Map([['start', {lines: [{pv: ['e2e4']}]}]])}}, engineFen = (p) => p.fen;
         const cfg = (k) => (k === 'an_human' ? kind : 1500); const anVariant = () => 'chess';
         function syncBandRow() {} function largeGame() { return false; } function takesRating() { return false; } function ratingFor(k, b) { return b; }
         function renderHumanLines() {} function render() { calls.push('render'); } function status() {}
         function ensureHuman() { return Promise.resolve(null); } async function humanFor() {}
         function renderArrows(pos, ev, hum) { calls.push('arrows:' + (ev ? 'engine' : '-') + ':' + (hum ? 'human' : 'none')); }
         function renderBands(pos) { calls.push('bands:' + (kind || 'off')); }
-        ${fn('async function reloadHuman()')}`, c);
+        ${FREE}${fn('async function reloadHuman()')}`, c);
     (async () => {
         await vm.runInContext('reloadHuman()', c);
         ok('331 ANALYSIS-3: Off redraws the arrows without the human one (engine arrows kept) and lets renderBands hide the chart',
@@ -1500,7 +1500,7 @@ globalThis.largeBoardTable = () => {
         function renderCmp(pos, cols) { drawn.push(pos.ply); }
         const esc = String;
         ${decls(aj, 'tr')}
-        ${i < 0 ? '' : aj.slice(i, j)}`, c);
+        ${FREE}${i < 0 ? '' : aj.slice(i, j)}`, c);
     // one line of nodes; stepping rebuilds nothing, it only moves the cursor (go() keeps the same node objects)
     const run = async (from, to) => {
         c.drawn.length = 0; els.an_cmp_meta.textContent = '';
@@ -1550,9 +1550,9 @@ globalThis.largeBoardTable = () => {
         const humanCache = new Map(), bandCache = new Map(); let humanChain = Promise.resolve();
         function syncBandRow() {} function renderHumanLines() {} function render() {} function renderBands() {} function renderArrows() {} function status() {}
         function takesRating(k) { return k === 'maia3'; } function ratingFor(k, b) { return b; } function engineOpts() { return {}; } function leftDuringLoad() { return false; }
-        function humanCacheKey(f) { return f; } function bandKey(f, k) { return f + k; } const evalCache = new Map();
+        function humanCacheKey(f) { return f; } function bandKey(f, k) { return f + k; } const ${COLUMNS};
         function makeEngine(kind) { return {start: async () => { started.push(['start', kind]); }, dispose() { started.push(['dispose']); }, send() {}, analyse: async () => ({lines: []})}; }
-        ${['function anVariant()', 'function largeGame()', 'function ensureHuman(', 'async function buildHuman(', 'async function reloadHuman('].map(fn).join('\n')}`, c);
+        ${FREE}${['function anVariant()', 'function largeGame()', 'function ensureHuman(', 'async function buildHuman(', 'async function reloadHuman('].map(fn).join('\n')}`, c);
     await vm.runInContext('reloadHuman()', c);
     await vm.runInContext('humanChain', c);
     ok('ANALYSIS-4: the page-open change event under a saved Crazyhouse loads no human net',
@@ -1577,13 +1577,12 @@ globalThis.largeBoardTable = () => {
         calls.length = 0;
         const pc = vm.createContext({Math, String, Promise, Error, console, $, esc: String, cfg: (k) => store[k], CFG: {an_depth: 20}, AN_DEPTH_MAX: 99, AN_INFINITE: 999,
             pageGen: 0, match: null, largeGame: () => false, cursor: 0, positions: [{fen: 'f', turn: 'w'}], stopSearch: () => Promise.resolve(),
-            ensureEngine: async () => fake,
             // the second engine is still loading when the page is left; it then resolves null (disposed) or throws
-            ensureEngine2: () => new Promise((res, rej) => { release2 = () => (mode === 'throw' ? rej(new Error('gone')) : res(null)); }),
-            status: (t) => calls.push('status'), engineFen: (p) => p.fen, evalCache: new Map(), evalCache2: new Map(), humanCache: new Map(),
+            ensureColumn: async (col) => col.key === 'an_engine' ? fake : new Promise((res, rej) => { release2 = () => (mode === 'throw' ? rej(new Error('gone')) : res(null)); }),
+            status: (t) => calls.push('status'), engineFen: (p) => p.fen, columns: engineColumns(), humanCache: new Map(),
             humanCacheKey: (f) => f, renderEval() {}, renderEngineLines() {}, renderEngine2Lines() {}, renderArrows() {},
             humanFor: () => { calls.push('humanFor'); return Promise.resolve(); }, render() {}, renderBands: () => calls.push('renderBands'),
-            renderBook() {}, liveSearch: null, liveSearch2: null, searchTimer: null,
+            renderBook() {}, searchTimer: null,
             setTimeout: (f, ms) => { calls.push('timer'); return 1; }});
         vm.runInContext(body, pc);
         const p = vm.runInContext('analyseNow(0)', pc);
@@ -1603,11 +1602,11 @@ globalThis.largeBoardTable = () => {
     {
         const pc = vm.createContext({Math, String, Promise, Error, console, $, cfg: (k) => store[k], CFG: {an_depth: 20}, AN_DEPTH_MAX: 99, AN_INFINITE: 999,
             pageGen: 0, match: null, largeGame: () => false, cursor: 0, positions: [{fen: 'f', turn: 'w'}], stopSearch: () => Promise.resolve(),
-            ensureEngine: async () => fake, ensureEngine2: async () => null,
-            status() {}, engineFen: (p) => p.fen, evalCache: new Map(), evalCache2: new Map(), humanCache: new Map(),
+            ensureColumn: async (col) => (col.key === 'an_engine' ? fake : null),
+            status() {}, engineFen: (p) => p.fen, columns: engineColumns(), humanCache: new Map(),
             humanCacheKey: (f) => f, renderEval() {}, renderEngineLines() {}, renderEngine2Lines() {}, renderArrows() {},
             humanFor: () => { calls.push('humanFor'); return Promise.resolve(); }, render() {}, renderBands: () => calls.push('renderBands'),
-            renderBook() {}, liveSearch: null, liveSearch2: null, searchTimer: null, setTimeout: () => 1});
+            renderBook() {}, searchTimer: null, setTimeout: () => 1});
         vm.runInContext(body, pc);
         await vm.runInContext('analyseNow(0)', pc);
     }
@@ -1639,7 +1638,7 @@ globalThis.largeBoardTable = () => {
     const calls = [];
     const c = vm.createContext({calls, cursor: 0, positions: [{fen: 'ANALYSIS', turn: 'w'}],
         board: {position: (f) => calls.push('position ' + f)}, buildBoard() {}, largeGame: () => false,
-        evalCache: new Map([['ANALYSIS', {lines: [{pv: ['e2e4']}]}]]), evalCache2: new Map(), humanCache: new Map(),
+        columns: {engine: {cache: new Map([['ANALYSIS', {lines: [{pv: ['e2e4']}]}]])}, engine2: {cache: new Map()}}, humanCache: new Map(),
         humanCacheKey: (f) => f, engineFen: (p) => p.fen, cfg: () => '', $: () => null,
         renderExtras: () => calls.push('extras'), renderEval: () => calls.push('eval'), renderEngineLines: () => calls.push('lines'),
         renderEngine2Lines() {}, renderHumanLines: () => calls.push('human'), renderArrows: () => calls.push('arrows'),
@@ -1673,11 +1672,11 @@ globalThis.largeBoardTable = () => {
         const store = {an_time: 999, an_limit_kind: 'time', an_depth: 20, an_engine2: '', an_human: 'maia3', an_band: 1500};
         const pc = vm.createContext({Math, String, Promise, Error, console, $, cfg: (k) => store[k], CFG: {an_depth: 20}, AN_DEPTH_MAX: 99, AN_INFINITE: 999,
             pageGen: 0, match: null, largeGame: () => false, cursor: 0, positions: [{fen: 'f', turn: 'w'}], stopSearch: () => Promise.resolve(),
-            ensureEngine: async () => fake, ensureEngine2: async () => null,
-            status: (t, k) => st.push([t, k]), engineFen: (p) => p.fen, evalCache: new Map(), evalCache2: new Map(), humanCache: new Map(),
+            ensureColumn: async (col) => (col.key === 'an_engine' ? fake : null),
+            status: (t, k) => st.push([t, k]), engineFen: (p) => p.fen, columns: engineColumns(), humanCache: new Map(),
             humanCacheKey: (f) => f, renderEval() {}, renderEngineLines() {}, renderEngine2Lines() {}, renderArrows() {},
             humanFor: () => Promise.reject(new Error('maia3 weights missing')), render() {}, renderBands() {}, renderBook() {},
-            liveSearch: null, liveSearch2: null, searchTimer: null});
+            searchTimer: null});
         vm.runInContext("let playing = '';\n" + fn('async function analyseNow(gen) {') + '\n' + extra, pc);
         $('an_human_lines').innerHTML = '<span class="an-lval">thinking…</span>';
         await vm.runInContext('analyseNow(0)', pc);
@@ -1691,13 +1690,13 @@ globalThis.largeBoardTable = () => {
         const st = [];
         const c = vm.createContext({Promise, Error, String, $, st, els});
         vm.runInContext(`let bandRun = 0, human = null, humanKey = null, match = null;
-            const cursor = 0, positions = [{fen: 'f', turn: 'w'}], humanCache = new Map(), bandCache = new Map(), evalCache = new Map(), CFG = {an_band: 1500};
+            const cursor = 0, positions = [{fen: 'f', turn: 'w'}], humanCache = new Map(), bandCache = new Map(), ${COLUMNS}, CFG = {an_band: 1500};
             const cfg = (k) => (k === 'an_human' ? 'maia3' : 1500);
             function syncBandRow() {} function largeGame() { return false; } function anVariant() { return 'chess'; } function takesRating() { return true; }
             function renderHumanLines() { $('an_human_lines').innerHTML = '<span class="an-lval">thinking…</span>'; }
             function status(t, k) { st.push([t, k]); } function render() {} function renderBands() {} function renderArrows() {}
             function ensureHuman() { return Promise.reject(new Error('offscreen load failed')); } function humanFor() { return Promise.resolve(); }
-            ${fn('async function reloadHuman() {')}
+            ${FREE}${fn('async function reloadHuman() {')}
             ${extra}`, c);
         await vm.runInContext('reloadHuman()', c);
         ok('ANALYSIS-4 (3.1.335): reloadHuman\'s failed load also leaves the column on "not running"', /not running/.test(els.an_human_lines.innerHTML), els.an_human_lines.innerHTML);
@@ -1920,7 +1919,7 @@ globalThis.largeBoardTable = () => {
     const c = vm.createContext({Promise, kind: 'maia3', calls: [], gate: null});
     vm.runInContext(`let bandRun = 0, human = null, humanKey = null, humanChain = Promise.resolve(), cursor = 0;
         const P = {fen: 'P', turn: 'w'}, Q = {fen: 'Q', turn: 'b'}, positions = [P, Q];
-        const humanCache = new Map(), bandCache = new Map(), CFG = {an_band: 1500}, evalCache = new Map();
+        const humanCache = new Map(), bandCache = new Map(), CFG = {an_band: 1500}, ${COLUMNS};
         const cfg = (k) => (k === 'an_human' ? kind : 1600); const anVariant = () => 'chess';
         function syncBandRow() {} function largeGame() { return false; } function takesRating(k) { return k === 'maia3'; } function ratingFor(k, b) { return b; }
         function renderHumanLines() {} function render() { calls.push('render'); } function status() {} function humanUnavailable() { calls.push('unavailable'); }
@@ -1928,7 +1927,7 @@ globalThis.largeBoardTable = () => {
         function humanFor() { return new Promise(r => { gate = () => r([]); }); }
         function renderArrows(pos) { calls.push('arrows:' + pos.fen); }
         function renderBands(pos) { calls.push('bands:' + pos.fen); }
-        ${fn('async function reloadHuman()')}`, c);
+        ${FREE}${fn('async function reloadHuman()')}`, c);
     const stepDuring = async (setup) => {
         c.calls.length = 0; c.gate = null;
         vm.runInContext(`cursor = 0; ${setup}`, c);
@@ -1989,11 +1988,11 @@ globalThis.largeBoardTable = () => {
     const store = {an_time: 5, an_limit_kind: 'time', an_depth: 20, an_engine2: ''};
     const c = vm.createContext({Math, String, Promise, Error, $, store, fake, timers,
         setTimeout: (f) => { timers.push(f); return timers.length; }, clearTimeout: () => {}});
-    vm.runInContext(`let pageGen = 0, match = null, cursor = 0, liveSearch = null, liveSearch2 = null, searchTimer = null, playing = '';
+    vm.runInContext(`let pageGen = 0, match = null, cursor = 0, searchTimer = null, playing = '';
         const positions = [{fen: 'p0', turn: 'w'}, {fen: 'p1', turn: 'b'}];
         const cfg = (k) => store[k], CFG = {an_depth: 20}, AN_DEPTH_MAX = 99, AN_INFINITE = 61;
-        const largeGame = () => false, ensureEngine = async () => fake, ensureEngine2 = async () => null, status = () => {}, engineFen = (p) => p.fen;
-        const evalCache = new Map(), evalCache2 = new Map(), humanCache = new Map(), humanCacheKey = (f) => f;
+        const largeGame = () => false, ensureColumn = async (col) => (col.key === 'an_engine' ? fake : null), status = () => {}, engineFen = (p) => p.fen;
+        const ${COLUMNS}, humanCache = new Map(), humanCacheKey = (f) => f;
         function renderEval() {} function renderEngineLines() {} function renderEngine2Lines() {} function renderArrows() {} function render() {}
         function humanFor() { return Promise.resolve(); } function renderBands() {} function renderBook() {} function humanUnavailable() {}
         ${fn('function stopSearch()')}
@@ -2065,7 +2064,7 @@ globalThis.largeBoardTable = () => {
         function engineOpts() { return {}; }
         ${fn('function leftDuringLoad(')}
         function makeEngine(kind) { const id = log.length; log.push('make'); return {id, start: () => new Promise(r => { land = r; }), dispose() { log.push('dispose'); }}; }
-        ${['function anVariant()', 'function largeGame()', 'function ensureHuman(', 'async function buildHuman('].map(fn).join('\n')}`, c);
+        ${FREE}${['function anVariant()', 'function largeGame()', 'function ensureHuman(', 'async function buildHuman('].map(fn).join('\n')}`, c);
     const settle = async () => { for (let k = 0; k < 30; k++) await null; };
     // Maia 3 saved on chess: the 92MB net starts loading; a pasted [Variant "Crazyhouse"] lands meanwhile
     let p = vm.runInContext('ensureHuman()', c); await settle();
@@ -2095,7 +2094,7 @@ globalThis.largeBoardTable = () => {
             dispose() { log.push('dispose:' + id); }, analyse: async () => { log.push('analyse:' + id); return {lines: [{pv: ['e2e4'], prob: 0.5}]}; }}; };
         function renderCmp() { log.push('render'); }
         ${decls(aj, 'tr')}
-        ${aj.slice(i, j)}`, c);
+        ${FREE}${aj.slice(i, j)}`, c);
     // the user leaves for Settings while Maia-2 loads (teardown bumps pageGen)
     c.onStart = (id) => { if (id === 'maia2') vm.runInContext('pageGen++', c); };
     await vm.runInContext('compareNets()', c);
@@ -2810,7 +2809,7 @@ globalThis.largeBoardTable = () => {
         fillSelects() {}, wirePgnDrop() {}, watchBoardSize() {}, syncBandRow() {}, syncTimeUi() {},
         wireLineRows() {}, playUci() {}, pasteFromClipboard() {}, onBookFile() {}, onKey() {}, refreshLimitWarnings() {}, renderBook() {},
         refuseFairyOnly: (k) => k === 'an_engine' ? 'Only Fairy plays it.' : '', swapNote: () => '', cfg: () => '', status: (t) => said.push(t),
-        loadStart: count('loadStart'), reloadEngine: count('reloadEngine'), reloadEngine2: count('reloadEngine2'),
+        loadStart: count('loadStart'), reloadColumns: (...names) => names.forEach(n => count('reload ' + n)()),
         reloadHuman: count('reloadHuman'), applyGame: count('applyGame'), onVariantChange: count('onVariantChange'),
         go: count('go'), render: count('render'), retuneEngines: count('retuneEngines'),
     });
@@ -2830,7 +2829,7 @@ globalThis.largeBoardTable = () => {
     } catch (e) { err = String(e.message || e); }
     const afterPull = {...n};
     ok('ANALYSIS-RARE-1: opening the page loads the start once and the pull rebuilds nothing (it restarted both engines over and over)',
-       !err && afterPull.loadStart === 1 && !afterPull.reloadEngine && !afterPull.reloadEngine2 && !afterPull.reloadHuman && !afterPull.retuneEngines && !afterPull.render
+       !err && afterPull.loadStart === 1 && !afterPull['reload engine'] && !afterPull['reload engine2'] && !afterPull.reloadHuman && !afterPull.retuneEngines && !afterPull.render
        && !afterPull.applyGame && !afterPull.onVariantChange && !afterPull.go, err || afterPull);
     // a stored pick the variant refuses is put right before the first search, and said after the pull
     // (MephistoI18n.apply() between init() and the pull would put the idle line back over it)
@@ -2840,7 +2839,7 @@ globalThis.largeBoardTable = () => {
         for (const id of ['an_engine_select', 'an_wdl_checkbox', 'an_variant_select', 'an_game_select', 'an_engine2_select', 'an_human_select', 'an_limit_kind_select']) el(id).fire('change');
     }
     ok('...a pick after it still acts: engine, variant, game, second engine, human model, budget kind; WDL off only draws',
-       !err && n.reloadEngine === 1 && n.render === 1 && !n.retuneEngines && n.reloadEngine2 === 1 && n.onVariantChange === 1 && n.applyGame === 1 && n.reloadHuman === 1 && n.go === 1, n);
+       !err && n['reload engine'] === 1 && n.render === 1 && !n.retuneEngines && n['reload engine2'] === 1 && n.onVariantChange === 1 && n.applyGame === 1 && n.reloadHuman === 1 && n.go === 1, n);
 }
 // ---- audit 3.1.343 VIS-I18N-4: the Analysis page's own words follow the chosen language ----
 {
@@ -2996,7 +2995,7 @@ globalThis.largeBoardTable = () => {
         vm.runInContext(`const Core = self.MephistoReviewCore; let nodeSeq = 0, treeRoot = null, treeNode = null, cursor = 0, match = null, armedDrop = null;
             const anVariant = () => 'chess'; const $ = (id) => (id === 'an_pgn' ? box : els[id] || (els[id] = {id, innerHTML: '', querySelectorAll: () => [], classList: {toggle() {}}}));
             function status(t, k, id) { st.push([t, k || null, id || 'an_status']); }
-            const evalCache = new Map(), evalCache2 = new Map(), humanCache = new Map(), bandCache = new Map();
+            const ${COLUMNS}, humanCache = new Map(), bandCache = new Map();
             function relinkLine() {} function buildBoard() {} function renderMoves() {} function renderPockets() {} function go() {}
             function setCfg() {} function onVariantChange() {} const PGN_VARIANTS = {};
             ${decls(aj, 'threeCheckCounts', 'liftHoldings', 'newChess', 'mkNode')}
@@ -3066,7 +3065,7 @@ globalThis.largeBoardTable = () => {
     try {
         vm.runInContext(`let nodeSeq = 0, treeRoot = null, treeNode = null, cursor = 0;
             const anVariant = () => 'chess'; const $ = (id) => (id === 'an_pgn' ? box : id === 'an_status' ? st : null);
-            const evalCache = new Map(), evalCache2 = new Map(), humanCache = new Map(), bandCache = new Map();
+            const ${COLUMNS}, humanCache = new Map(), bandCache = new Map();
             function relinkLine() {} function buildBoard() {} function renderMoves() {} function renderPockets() {} function go(i) { went.push(i); }
             ${decls(aj, 'tr', 'newChess', 'mkNode', 'status', 'loadStart', 'variantTag', 'loadFromInput')}`, c);
         vm.runInContext('loadStart()', c);
@@ -3096,7 +3095,7 @@ globalThis.largeBoardTable = () => {
         // would analyse) and re-entering loadFromInput under the new rules
         vm.runInContext(`const Core = self.MephistoReviewCore; let nodeSeq = 0, treeRoot = null, treeNode = null, cursor = 0;
             const anVariant = () => conf.an_variant; const $ = (id) => (id === 'an_pgn' ? box : null); function status(t, k) { st.push([t, k]); }
-            const evalCache = new Map(), evalCache2 = new Map(), humanCache = new Map(), bandCache = new Map();
+            const ${COLUMNS}, humanCache = new Map(), bandCache = new Map();
             function relinkLine() {} function buildBoard() {} function renderMoves() {} function renderPockets() {} function go() { went++; }
             function setCfg(k, v) { conf[k] = v; } function onVariantChange() { switches.push([conf.an_variant, treeRoot]); loadFromInput(); }
             ${declSrc(aj, 'PGN_VARIANTS')}
@@ -3242,7 +3241,7 @@ globalThis.largeBoardTable = () => {
         const makeEngine = () => ({start: async () => {}, dispose() {}, analyse: async () => ({lines: [{pv: ['e2e4'], prob: 0.5}]})});
         function renderCmp(pos, got) { cols = got; }
         ${decls(aj, 'tr')}
-        ${aj.slice(i, j)}`, c);
+        ${FREE}${aj.slice(i, j)}`, c);
     await vm.runInContext('compareNets()', c);
     const labels = (c.cols || []).map(x => x.label);
     ok('ANALYSIS-VIS-18: the Compare nets headers read Maia 1 / Maia 2 / Maia 3 like the select, never Maia-1',
@@ -3263,12 +3262,12 @@ globalThis.largeBoardTable = () => {
         const CMP_NETS = [{id: 'maia3', label: 'Maia 3'}]; const CFG = {an_band: '1500'}; const MAIA2_FIRST_PLY = 0;
         const anVariant = () => 'chess', cfg = () => '', nearestMaia1Band = (b) => b, ratingFor = (k, b) => b, fenPly = () => 9, engineOpts = () => ({});
         const makeEngine = () => ({start: async () => {}, dispose() {}, analyse: async () => { if (step) step(); return {lines: [{pv: ['e2e4'], prob: 0.5}]}; }});
-        const esc = String, sanOf = (f, u) => u, largeGame = () => false, engineFen = (p) => p.fen, evalCache = new Map(), evalCache2 = new Map(), humanCache = new Map(), humanCacheKey = (f) => f;
+        const esc = String, sanOf = (f, u) => u, largeGame = () => false, engineFen = (p) => p.fen, ${COLUMNS}, humanCache = new Map(), humanCacheKey = (f) => f;
         function buildBoard() {} function renderExtras() {} function renderEval() {} function renderEngineLines() {} function renderHumanLines() {}
         function renderArrows() {} function renderBook() {} function highlightMove() {}
         ${decls(aj, 'tr', 'numText')}
         ${fn('let cmpNode')}
-        ${fn('async function compareNets()')}
+        ${FREE}${fn('async function compareNets()')}
         ${fn('function renderCmp(')}
         function renderRing() {}
         ${fn('function render()')}`, c);
@@ -3391,7 +3390,7 @@ globalThis.largeBoardTable = () => {
     let calls = 0;
     c.matchOutcome = () => (calls++ === 0 ? null : (seen = c.snap(), {result: '1/2-1/2', reason: 'stopped'}));
     vm.runInContext('let match = null, analyseChain = Promise.resolve();\n' + decls(aj, 'tr', 'setMeta')
-        + (aj.includes('function matchColumns(') ? declSrc(aj, 'matchColumns') + '\n' : '') + 'function renderRing() {}\n' + declSrc(aj, 'newChess') + '\n' + declSrc(aj, 'runMatch'), c);
+        + (aj.includes('function matchColumns(') ? declSrc(aj, 'matchColumns') + '\n' : '') + 'function renderRing() {}\n' + declSrc(aj, 'newChess') + '\n' + FREE + declSrc(aj, 'runMatch'), c);
     await vm.runInContext('runMatch()', c);
     ok('SHOT-ANALYSIS-14: mid-match every line column says the match is running, no stale playable row',
        !!seen && seen.lines.every(h => /engine match running/.test(h) && !/data-uci/.test(h)), seen);

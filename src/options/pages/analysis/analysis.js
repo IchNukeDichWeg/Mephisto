@@ -161,11 +161,16 @@ function engineFen(pos) {
     }
     return pos.fen;
 }
-let engine = null;       // the analysis engine
+// THE TWO ENGINE COLUMNS. The second (off by default) runs on the same position under the same budget: does the
+// small net see what the big one sees? Each has its own client id and answers (engineFen(pos) -> result: pockets
+// and check counts are not in the plain fen); its elements are named after `key`. Their engines are built, tuned
+// and dropped only inside analyseChain, one at a time, so none is ever built twice.
+const columns = {
+    engine: {key: 'an_engine', client: 'analysis', eng: null, live: null, cache: new Map()},
+    engine2: {key: 'an_engine2', client: 'analysis-b', eng: null, live: null, cache: new Map()},
+};
 let human = null;        // the human model, started and stopped INDEPENDENTLY of the engine
 let humanKey = null;     // which model+band is loaded
-let liveSearch = null;
-let evalCache = new Map();   // engineFen(pos) -> result: pockets and check counts are not in the plain fen
 let humanCache = new Map();
 let bandCache = new Map();
 let bookMoves = null;    // {name, entries: Map(positionKey -> [{uci, weight}])} or {name, polyglot: ArrayBuffer}
@@ -208,7 +213,7 @@ class AnalysisPage extends SettingsPage {
         $('an_band_select')?.addEventListener('change', picked(() => reloadHuman()));
         $('an_engine_select')?.addEventListener('change', picked(() => {
             const refused = refuseFairyOnly('an_engine', FAIRY_ENGINE);
-            reloadEngine();
+            reloadColumns('engine');
             if (refused) { status(refused); return; }
             const note = swapNote(cfg('an_engine'));
             if (note) status(note);
@@ -218,7 +223,7 @@ class AnalysisPage extends SettingsPage {
         $('an_play_select')?.addEventListener('change', (e) => setPlaying(e.target.value));
         $('an_engine2_select')?.addEventListener('change', picked(() => {
             const refused = refuseFairyOnly('an_engine2', '');
-            reloadEngine2();
+            reloadColumns('engine2');
             if (refused) status(refused);
         }));
         for (const id of ['an_lines_input', 'an_threads_input', 'an_hash_input'])
@@ -318,24 +323,20 @@ function applyGame(initial) {
     $('an-form')?.classList.toggle('an-large-on', !!g);
     if (g) {
         stopMatch();
-        // through the analysis queue, like reloadEngine, or a starting search lands on a disposed engine
+        // through the analysis queue, like reloadColumns, or a starting search lands on a disposed engine
         analyseChain = analyseChain.then(async () => {
             await stopSearch();
-            if (engine) { try { engine.dispose?.(); } catch (e) { /* */ } engine = null; }
-            if (engine2) { try { engine2.dispose?.(); } catch (e) { /* */ } engine2 = null; }
-            if (human) { try { human.dispose?.(); } catch (e) { /* */ } human = null; humanKey = null; }
+            for (const col of Object.values(columns)) col.eng = freeEngine(col.eng);
+            freeHuman();
         }, () => {});
         // ...and behind a human build already loading on humanChain
-        humanChain = humanChain.then(() => {
-            if (largeGame() && human) { try { human.dispose?.(); } catch (e) { /* */ } human = null; humanKey = null; }
-        }, () => {});
+        humanChain = humanChain.then(() => { if (largeGame()) freeHuman(); }, () => {});
         bandRun++;   // see reloadHuman
         showLargeGame(g, largeOpts);
     } else if (!initial) {
         hideLargeGame();
         requestAnimationFrame(() => { buildBoard(); render(); });
-        reloadEngine2();   // the human model rebuilds on the first position asked about
-        reloadEngine();
+        reloadColumns('engine', 'engine2');   // the human model rebuilds on the first position asked about
     }
 }
 
@@ -442,7 +443,7 @@ function loadStart() {
     treeRoot = mkNode(c.fen(), c.turn(), null, null, null);   // a root's pockets and check counts start empty and full
     treeNode = treeRoot;
     relinkLine();
-    evalCache.clear(); evalCache2.clear(); humanCache.clear(); bandCache.clear();
+    for (const c of [columns.engine.cache, columns.engine2.cache, humanCache, bandCache]) c.clear();
     buildBoard();
     renderMoves();
     renderPockets();
@@ -506,8 +507,7 @@ function onVariantChange(quiet) {
     }
     syncBandRow();
     if (v !== 'chess' && human) reloadHuman();   // frees the net the variant cannot use
-    reloadEngine2();
-    reloadEngine();   // clears the eval caches and re-analyses via go(cursor)
+    reloadColumns('engine', 'engine2');   // clears the eval caches and re-analyses via go(cursor)
     loadFromInput();  // reload whatever is in the box under the new rules (empty box = start position)
     if (notes.length) {
         // the load's own line (and its error colour) is kept after the notes, not replaced
@@ -620,7 +620,7 @@ function loadFromInput() {
     treeNode = treeRoot;
     say(...loaded.line);
     relinkLine();
-    evalCache.clear(); evalCache2.clear(); humanCache.clear(); bandCache.clear();
+    for (const c of [columns.engine.cache, columns.engine2.cache, humanCache, bandCache]) c.clear();
     buildBoard();
     renderMoves();
     renderPockets();
@@ -890,13 +890,6 @@ function engineFor(id) {
     return NATIVE_960_WASM[id] || 'stockfish-19-nnue';
 }
 
-// ONE ENGINE, EVEN WHEN TWO CALLERS ASK AT ONCE: a move during the seconds-long load built a second,
-// orphaned engine that kept feeding the old position's lines. The builder is serialised.
-let engineChain = Promise.resolve();
-function ensureEngine() {
-    engineChain = engineChain.then(buildEngine, buildEngine);
-    return engineChain;
-}
 async function startEngine(id, clientId) {
     const gen = pageGen;
     const e = makeEngine(engineFor(id), engineOpts(), clientId);
@@ -908,51 +901,31 @@ async function startEngine(id, clientId) {
 function retuneEngines() {
     const tune = async () => {
         await stopSearch();
-        evalCache.clear(); evalCache2.clear();
         const want = engineOpts();
-        if (engine && !await retune(engine, want)) { engine.dispose(); engine = null; }
-        // a game against the engine frees the second one; the first analysis after it builds it again
-        if (engine2 && (playing || !await retune(engine2, want))) { engine2.dispose(); engine2 = null; }
+        for (const col of Object.values(columns)) {
+            col.cache.clear();
+            // a game against the engine frees the second one; the first analysis after it builds it again
+            if (col.eng && (playing && col === columns.engine2 || !await retune(col.eng, want))) col.eng = freeEngine(col.eng);
+        }
     };
     analyseChain = analyseChain.then(tune, tune);
     go(cursor);
 }
-// A CRASHED WASM ENGINE IS REBUILT: the offscreen host keeps the dead instance, so reusing it left the
-// column "not running" on every later move until the page was reloaded.
-function dropCrashed(e) {
-    if (!e?.crashed) return e;
-    try { e.dispose?.(); } catch (err) { /* the offscreen document is already gone */ }
+// Frees an engine; the null is for the variable that held it
+function freeEngine(e) {
+    try { e?.dispose?.(); } catch (err) { /* the offscreen document is already gone */ }
     return null;
 }
-async function buildEngine() {
-    engine = dropCrashed(engine);
-    return engine || (engine = await startEngine(cfg('an_engine'), 'analysis'));
+function freeHuman() { human = freeEngine(human); humanKey = null; }
+// null for a second engine that is off, and when the page was left meanwhile
+async function ensureColumn(col) {
+    // A CRASHED WASM ENGINE IS REBUILT: the offscreen host keeps the dead instance, so reusing it left the
+    // column "not running" on every later move until the page was reloaded.
+    if (col.eng?.crashed) col.eng = freeEngine(col.eng);
+    return col.eng ||= cfg(col.key) ? await startEngine(cfg(col.key), col.client) : null;
 }
 
-// THE SECOND ENGINE, side by side (does the 15MB net see what the 112MB one sees?): serialised like
-// the first, with its own client id, cache and column, and the SAME budget.
-let engine2 = null;
-let liveSearch2 = null;
-let evalCache2 = new Map();
-let engine2Chain = Promise.resolve();
-function ensureEngine2() {
-    engine2Chain = engine2Chain.then(buildEngine2, buildEngine2);
-    return engine2Chain;
-}
-async function buildEngine2() {
-    if (!cfg('an_engine2')) return null;
-    engine2 = dropCrashed(engine2);
-    return engine2 || (engine2 = await startEngine(cfg('an_engine2'), 'analysis-b'));
-}
-function reloadEngine2() {
-    const col = $('an_engine2_col');
-    if (col) col.classList.toggle('hidden', !cfg('an_engine2'));
-    reloadColumn(evalCache2, () => {
-        if (engine2) { try { engine2.dispose?.(); } catch (e) { /* */ } engine2 = null; }
-    });
-}
-
-// Serialised too (humanFor() is not awaited). THE GENERATION OF THE ASK, not of the build, or a build
+// Serialised (humanFor() is not awaited, and the first load takes seconds). THE GENERATION OF THE ASK, not of the build, or a build
 // queued before the page was left loads a Maia net behind Settings.
 let humanChain = Promise.resolve();
 function ensureHuman(gen = pageGen) {
@@ -966,39 +939,35 @@ async function buildHuman(askedGen = pageGen) {
     const band = String(cfg('an_band') || CFG.an_band);
     const key = `${kind}|${band}`;
     if (human && humanKey === key && !human.crashed) return human;   // a crashed net is rebuilt
-    if (human) { try { human.dispose?.(); } catch (e) { /* */ } human = null; }
+    freeHuman();
     const gen = pageGen;
     // the rating chart asks this same net (sweepBands), so it answers in the chart's lines: they cost it nothing
     const h = makeEngine(kind, {...engineOpts(), multipv: BAND_MULTIPV, maiaLevel: band}, 'analysis-human');
     await h.start();
     if (leftDuringLoad(gen, h)) return null;
     // switched to a chess variant while it loaded: nothing would ever use or free it
-    if (anVariant() !== 'chess') { try { h.dispose?.(); } catch (e) { /* */ } return null; }
+    if (anVariant() !== 'chess') return freeEngine(h);
     human = h;
     humanKey = key;
     return human;
 }
 
-// Another engine for one column. The stop and dispose go through the SAME queue as the searches,
-// or they could land between a search's stop and the next start.
-function reloadColumn(cache, dispose) {
-    const gen = pageGen;
-    cache.clear();
-    const drop = async () => {
+// The named columns' engines again, as the settings now say. The stop and dispose go through the SAME queue as
+// the searches, or they could land between a search's stop and the next start.
+function reloadColumns(...names) {
+    const gen = pageGen, cols = names.map(n => columns[n]);
+    for (const col of cols) col.cache.clear();
+    const change = async () => {
         await stopSearch();
-        dispose();
-        // AGAIN: the queue can wait seconds for the other engine to load, and until its stop the old one went on
-        // answering. The new engine would take those lines for its own.
-        if (cache.size) { cache.clear(); if (gen === pageGen) render(); }
+        for (const col of cols) {
+            col.eng = freeEngine(col.eng);
+            // AGAIN: the queue can wait seconds for the other engine to load, and until its stop the old one went on
+            // answering. The new engine would take those lines for its own.
+            if (col.cache.size) { col.cache.clear(); if (gen === pageGen) render(); }
+        }
     };
-    analyseChain = analyseChain.then(drop, drop);
+    analyseChain = analyseChain.then(change, change);
     go(cursor);
-}
-// Reload ONLY the analysis engine
-function reloadEngine() {
-    reloadColumn(evalCache, () => {
-        if (engine) { try { engine.dispose?.(); } catch (e) { /* */ } engine = null; }
-    });
 }
 
 // Reload ONLY the human model; the engine keeps thinking about the position it is on.
@@ -1011,7 +980,7 @@ async function reloadHuman() {
     // VARIANT (the nets know standard chess only); back on chess, humanFor rebuilds it.
     if (largeGame()) return;
     if (anVariant() !== 'chess') {
-        if (human) { try { human.dispose?.(); } catch (e) { /* */ } human = null; humanKey = null; }
+        freeHuman();
         if (positions[cursor]) renderHumanLines(positions[cursor], null);
         return;
     }
@@ -1024,7 +993,7 @@ async function reloadHuman() {
         human.send(`setoption name SelfElo value ${band}`);
         human.send(`setoption name OppoElo value ${band}`);
         humanKey = `${dialKind}|${band}`;
-    } else if (human) { try { human.dispose?.(); } catch (e) { /* */ } human = null; humanKey = null; }
+    } else freeHuman();
     const pos = positions[cursor];
     if (!pos) return;
     renderHumanLines(pos, null);
@@ -1035,7 +1004,7 @@ async function reloadHuman() {
             if (!h) {
                 renderHumanLines(pos, null);
                 // turned Off: clear its chart and arrow (not when the page was left mid-load)
-                if (!cfg('an_human')) { renderArrows(pos, evalCache.get(engineFen(pos)), null); renderBands(pos); }
+                if (!cfg('an_human')) { renderArrows(pos, columns.engine.cache.get(engineFen(pos)), null); renderBands(pos); }
                 return;
             }
         }
@@ -1052,7 +1021,7 @@ async function reloadHuman() {
 let pageGen = 0;
 function leftDuringLoad(gen, e) {
     if (gen === pageGen) return false;
-    try { e.dispose?.(); } catch (err) { /* */ }
+    freeEngine(e);
     return true;
 }
 
@@ -1063,9 +1032,8 @@ function teardown() {
     hideLargeGame();
     stopMatch();
     stopSearch();
-    if (engine) { try { engine.dispose?.(); } catch (e) { /* */ } engine = null; }
-    if (engine2) { try { engine2.dispose?.(); } catch (e) { /* */ } engine2 = null; }
-    if (human) { try { human.dispose?.(); } catch (e) { /* */ } human = null; humanKey = null; }
+    for (const col of Object.values(columns)) col.eng = freeEngine(col.eng);
+    freeHuman();
     boardResizeObs?.disconnect();
     boardResizeObs = null;
     playing = '';
@@ -1075,11 +1043,11 @@ function teardown() {
 // trailing info lines are read as the new position's.
 function stopSearch() {
     if (searchTimer) { clearTimeout(searchTimer); searchTimer = null; }
-    const live = [liveSearch, liveSearch2].filter(Boolean);
-    liveSearch = liveSearch2 = null;
-    const stops = [];
-    for (const s of live) { try { stops.push(Promise.resolve(s.stop())); } catch (e) { /* */ } }
-    return stops.length ? Promise.all(stops) : Promise.resolve();
+    return Promise.all(Object.values(columns).map((col) => {
+        const live = col.live;
+        col.live = null;
+        try { return live?.stop(); } catch (e) { /* */ }
+    }));
 }
 
 function go(ply) {
@@ -1131,18 +1099,19 @@ async function analyseNow(gen) {
     if (!pos) return;
     if (playing && !engineToMove(pos)) return stopSearch();
     setMeta($('an_engine_meta'), tr('an.thinking', 'thinking…'));
-    // a column whose engine failed stops claiming a search (col: 'engine' | 'engine2')
+    const {engine: one, engine2: two} = columns;
+    // a column whose engine failed stops claiming a search
     const notRunning = (col) => {
-        const m = $(`an_${col}_meta`), l = $(`an_${col}_lines`);
+        const m = $(`${col.key}_meta`), l = $(`${col.key}_lines`);
         setMeta(m, tr('an.not_running', 'not running'));
         if (l) l.innerHTML = `<div class="an-lrow"><span></span><span class="an-lval">${esc(tr('an.not_running', 'not running'))}</span><span></span></div>`;
     };
     await stopSearch();                 // the previous search must be finished, not merely told to stop
     if (gen !== pageGen) return;
     let e;
-    try { e = await ensureEngine(); } catch (err) {
+    try { e = await ensureColumn(one); } catch (err) {
         // the column stops claiming a search; the status line says why
-        notRunning('engine');
+        notRunning(one);
         return status(String(err.message || err), 'err');
     }
     if (!e) return;                      // the page was left while it loaded; it has been disposed
@@ -1158,12 +1127,12 @@ async function analyseNow(gen) {
     // One column's search, on the node's FULL state. A native search that failed says so, as a failed start does.
     // BACK ON A POSITION SEEN BEFORE its deeper lines stay up until this search has passed them, and a depth
     // that was reached is not searched again.
-    const startColumn = (eng, col, cache, draw, failed) => {
-        const fen = engineFen(pos), old = cache.get(fen);
+    const startColumn = (col, eng, draw, failed) => {
+        const fen = engineFen(pos), old = col.cache.get(fen);
         const show = (res) => {
-            cache.set(fen, res);
+            col.cache.set(fen, res);
             draw(res);
-            setMeta($(`an_${col}_meta`), meta1(res), res.done ? 'done' : 'search');
+            setMeta($(`${col.key}_meta`), meta1(res), res.done ? 'done' : 'search');
         };
         if (wantDepth && old?.done && old.depth >= wantDepth) { show(old); return null; }
         return eng.startInfinite(fen, pos.turn, (res) => {
@@ -1175,22 +1144,20 @@ async function analyseNow(gen) {
             status(failed(err), 'err');
         }});
     };
-    const search = startColumn(e, 'engine', evalCache, (res) => {
+    const search = one.live = startColumn(one, e, (res) => {
         renderEval(pos, res);
         renderEngineLines(pos, res);
         renderArrows(pos, res, humanCache.get(humanCacheKey(pos.fen)));
     }, (err) => String(err.message || err));
-    liveSearch = search;
     if (cfg('an_engine2')) {
         try {
-            const e2 = await ensureEngine2();
+            const e2 = await ensureColumn(two);
             if (e2 && cursor === at && positions[at]?.fen === pos.fen) {
                 setMeta($('an_engine2_meta'), tr('an.thinking', 'thinking…'));
-                liveSearch2 = startColumn(e2, 'engine2', evalCache2, (res) => renderEngineLines(pos, res, true),
-                                          (err) => engine2Unavailable(err));
+                two.live = startColumn(two, e2, (res) => renderEngineLines(pos, res, true), (err) => engine2Unavailable(err));
             }
         } catch (err) {
-            notRunning('engine2');
+            notRunning(two);
             status(engine2Unavailable(err), 'err');
         }
         // left while it loaded: humanFor below would build a Maia net under the NEW generation
@@ -1201,10 +1168,10 @@ async function analyseNow(gen) {
     if (!wantDepth && secs < AN_INFINITE) {
         searchTimer = setTimeout(() => {
             searchTimer = null;
-            if (liveSearch !== search) return;
+            if (one.live !== search) return;
             // THROUGH THE QUEUE: the WASM search drains only at its bestmove, and a step landing in that
             // window would start on the still-busy engine
-            const stop = () => (liveSearch === search ? stopSearch().then(() => true) : false);
+            const stop = () => (one.live === search ? stopSearch().then(() => true) : false);
             analyseChain = analyseChain.then(stop, stop);
             analyseChain.then((stopped) => {
                 if (!stopped || cursor !== at || positions[at]?.fen !== pos.fen) return;
@@ -1277,10 +1244,10 @@ function engineReplies(e, pos) {
     let stopped = false;
     const run = e.analyse(engineFen(pos), pos.turn);
     const search = {stop: () => { stopped = true; e.stopSearch(); return run.then(() => {}, () => {}); }};
-    liveSearch = search;
+    columns.engine.live = search;
     run.then((res) => {
         if (stopped) return;
-        liveSearch = null;
+        columns.engine.live = null;
         const uci = (res.lines || []).map(l => l.pv?.[0]).find(u => legalHere(pos.fen, u));
         if (!playing || positions[cursor] !== pos) return;
         if (uci) playUci(uci, true);
@@ -1407,7 +1374,7 @@ async function compareNets() {
                 // one missing net must not cost the other three
                 cols.push({label, error: String(e.message || e)});
             } finally {
-                try { h.dispose?.(); } catch (e) { /* */ }
+                freeEngine(h);
             }
         }
     } finally {
@@ -1649,14 +1616,14 @@ function render() {
     board?.position(pos.fen);
     renderRing(pos.fen);
     renderExtras(pos);
-    const key = engineFen(pos), ev = evalCache.get(key);
+    const key = engineFen(pos), ev = columns.engine.cache.get(key);
     const hum = humanCache.get(humanCacheKey(pos.fen));
     renderEval(pos, ev);
     renderEngineLines(pos, ev);
     const col2 = $('an_engine2_col');
     if (col2) col2.classList.toggle('hidden', !cfg('an_engine2'));
     col2?.parentElement?.classList.toggle('an-cols-3', !!cfg('an_engine2'));
-    if (cfg('an_engine2')) renderEngineLines(pos, evalCache2.get(key), true);
+    if (cfg('an_engine2')) renderEngineLines(pos, columns.engine2.cache.get(key), true);
     renderHumanLines(pos, hum);
     renderArrows(pos, ev, hum);
     renderBook();
@@ -2854,7 +2821,7 @@ async function runMatch() {
     } catch (e) {
         if (!match.stopped) match.error = String(e.message || e);
     } finally {
-        for (const e of match.engines) { try { e.dispose?.(); } catch (err) { /* */ } }
+        match.engines.forEach(freeEngine);
         match.running = false;
         matchColumns(false);
         syncMatchUi();

@@ -109,6 +109,24 @@ const fenOf = (line) => line.replace(/^.*? search /, '');
         ok('...load no engine again, and sweep the ratings of that position only', !log.some(l => / load| dispose/.test(l))
            && log.filter(l => /maia3 ask/.test(l)).length <= 22, log.filter(l => /maia3 ask/.test(l)).length);
     }
+    // ---- an engine that cannot start: its column stops claiming a search, the status line says why, a later step tries again ----
+    for (const [id, col] of [['stockfish-18-nnue', 'an_engine'], ['stockfish-11-hce', 'an_engine2']]) {
+        let hold = true;
+        const p = await visit({an_engine2: 'stockfish-11-hce'}, {hold: (e) => hold && e === id});
+        p.built.find(e => e.id === id).fail(new Error('no memory'));
+        await p.since();
+        eq(`${col}: the column of an engine that did not start says so`, [p.$(`${col}_meta`).textContent,
+            /no memory/.test(p.$('an_status').textContent), p.$('an_status').className], ['not running', true, 'an-status an-err']);
+        if (col === 'an_engine') ok('...in its lines too', /not running/.test(p.$('an_engine_lines').innerHTML));
+        hold = false;
+        p.run("playUci('e2e4')");
+        ok('...and the next position loads it again', (await p.since()).some(l => l.endsWith(`${id} load`)));
+    }
+    // ---- Chess960: a native pick is run as a WASM build in both columns (the native hosts drop 960 castling rights) ----
+    {
+        const p = await visit({an_variant: 'fischerandom', an_engine: 'sf-native', an_engine2: 'fairy-native'});
+        eq('Chess960 replaces a native engine in either column', p.built.map(e => e.id), ['stockfish-19-nnue', 'fairy-stockfish-14-nnue']);
+    }
     // ---- a step past either end, or a click on the current move, leaves the running search alone ----
     {
         const p = await visit();
