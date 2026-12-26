@@ -110,12 +110,11 @@ function calcKey(board) {
     return side(true) + 'v' + side(false);
 }
 
-function recalcKey(pieces, mirror = false) {
-    // pieces: list of 4-bit codes (type | color<<3)
-    const w = mirror ? 8 : 0, b = mirror ? 0 : 8;
+// the same from a table's own piece codes (type | color<<3): which colour it stores as White
+function recalcKey(pieces) {
     const count = (v) => pieces.filter(p => p === v).length;
     const side = (base) => [6, 5, 4, 3, 2, 1].map((t, i) => 'KQRBNP'[i].repeat(count(t ^ base))).join('');
-    return side(w) + 'v' + side(b);
+    return side(0) + 'v' + side(8);
 }
 
 // A table that is not loaded yet: the caller loads `file` and probes again.
@@ -131,14 +130,12 @@ class MissingTableError extends Error {
 class DtzAbsentError extends Error {}
 
 
-class PawnFileData { constructor() { this.precomp = {}; this.factor = {}; this.pieces = {}; this.norm = {}; } }
-
 class Table {
     constructor(name, buffer) {
         this.name = name;
         this.buf = new Uint8Array(buffer);
         this.view = new DataView(buffer);
-        this.initialized = false;
+        this.files = null;   // read from the header at the first probe (init)
 
         this.key = normalizeTablename(name);
         this.mirroredKey = normalizeTablename(name, true);
@@ -147,6 +144,7 @@ class Table {
         this.hasPawns = name.includes('P');
 
         const [whitePart, blackPart] = name.split('v');
+        this.pawns = [0, 0];
         if (this.hasPawns) {
             this.pawns = [count(whitePart, 'P'), count(blackPart, 'P')];
             if (this.pawns[1] > 0 && (this.pawns[0] === 0 || this.pawns[1] < this.pawns[0])) {
@@ -200,22 +198,80 @@ class Table {
     }
 
     // place the board's men into p[i..num) in table order
-    fillSquares(board, p, i, codes, cmirror, mirror, what) {
+    fillSquares(board, p, i, codes, cmirror, mirror) {
         while (i < this.num) {
             const before = i;
             for (const square of board.squaresOf(codes[i] & 0x07, ((codes[i] ^ cmirror) >> 3) === 0)) p[i++] = square ^ mirror;
-            if (i === before) throw new Error(`${what} fill stalled: ${this.name} vs ${board.fen()}`);
+            if (i === before) throw new Error(`fill stalled: ${this.name} vs ${board.fen()}`);
         }
     }
 
-    setupPairs(dataPtr, tbSize, sizeIdx, wdl) {
-        const d = {};
-        this._flags = this.buf[dataPtr];
-        if (this.buf[dataPtr] & 0x80) {
+    // One side's pieces, their grouping, and the number of positions (`size`) they span. A table without
+    // pawns is laid out like one pawn file.
+    setupSide(pData, f, hi) {
+        const order = (b) => (hi ? b >> 4 : b & 0x0f);
+        const both = this.pawns[1] > 0;   // pawns on both sides: a second order byte
+        const pieces = this.readPieces(pData, both ? 2 : 1, hi);
+        const norm = new Array(this.num).fill(0), factor = new Array(TBPIECES).fill(0);
+        let size;
+        if (this.hasPawns) {
+            this.setNormPawn(norm, pieces);
+            size = this.calcFactorsPawn(factor, order(this.buf[pData]), both ? order(this.buf[pData + 1]) : 0x0f, norm, f);
+        } else {
+            this.setNormPiece(norm, pieces);
+            size = this.calcFactorsPiece(factor, order(this.buf[pData]), norm);
+        }
+        return {pieces, norm, factor, size};
+    }
+
+    // The header: files[f][side], f = the leading pawn's file a..d (only [0] without pawns), and the first
+    // offset after it. A DTZ table holds one side to move, a WDL table two.
+    readHeader(sides) {
+        let p = 5;
+        this.files = [];
+        for (let f = 0; f < (this.hasPawns ? 4 : 1); f++) {
+            this.files.push(sides.map(hi => this.setupSide(p, f, hi)));
+            p += this.num + (this.pawns[1] > 0 ? 2 : 1);
+        }
+        if (!this.hasPawns) this.key = recalcKey(this.files[0][0].pieces);
+        return p + (p & 1);
+    }
+
+    // the sides that have data of their own, in file order
+    storedSides(perFile) {
+        const files = this.hasPawns && (this.buf[4] & 0x02) ? 4 : 1;
+        return this.files.slice(0, files).flatMap(sides => sides.slice(0, perFile));
+    }
+
+    // behind the pairs: every index table, every size table, then the data blocks, each on a 64-byte step
+    placeData(stored, p) {
+        for (const {pairs: d} of stored) { d.indextable = p; p += d.indexBytes; }
+        for (const {pairs: d} of stored) { d.sizetable = p; p += d.sizeBytes; }
+        for (const {pairs: d} of stored) { p = (p + 0x3f) & ~0x3f; d.data = p; p += d.dataBytes; }
+    }
+
+    // [the side that holds this board, the raw value stored for it], or null: a DTZ table for the other side to move
+    readValue(board) {
+        const [cmirror, mirror, bside] = this.mirrorFor(board);
+        const p = new Array(TBPIECES).fill(0);
+        let i = 0, f = 0;
+        if (this.hasPawns) {
+            i = this.fillLeadingPawns(board, p, this.files[0][0].pieces[0], cmirror, mirror);
+            f = this.pawnFile(p);
+        }
+        const side = this.files[f][this.isDtz ? 0 : bside];
+        if (this.isDtz && (side.pairs.flags & 1) !== bside && (this.hasPawns || !this.symmetric)) return null;
+        this.fillSquares(board, p, i, side.pieces, cmirror, this.hasPawns ? mirror : 0);
+        const idx = this.hasPawns ? this.encodePawn(side.norm, p, side.factor) : this.encodePiece(side.norm, p, side.factor);
+        return [side, this.decompressPairs(side.pairs, idx)];
+    }
+
+    // how one side's values are packed; `next` is the offset after it
+    setupPairs(dataPtr, tbSize, wdl) {
+        const d = {flags: this.buf[dataPtr], next: dataPtr + 2, indexBytes: 0, sizeBytes: 0, dataBytes: 0};
+        if (d.flags & 0x80) {   // one value for the whole table
             d.idxbits = 0;
             d.minLen = wdl ? this.buf[dataPtr + 1] : 0;   // captures_compulsory is suicide-only
-            this._next = dataPtr + 2;
-            this.size.fill(0, sizeIdx, sizeIdx + 3);
             return d;
         }
 
@@ -234,12 +290,12 @@ class Table {
         d.sympat = dataPtr + 12 + 2 * h;
         d.minLen = minLen;
 
-        this._next = dataPtr + 12 + 2 * h + 3 * numSyms + (numSyms & 1);
+        d.next = dataPtr + 12 + 2 * h + 3 * numSyms + (numSyms & 1);
 
         const numIndices = Math.floor((tbSize + (1 << d.idxbits) - 1) / (1 << d.idxbits));
-        this.size[sizeIdx + 0] = 6 * numIndices;
-        this.size[sizeIdx + 1] = 2 * numBlocks;
-        this.size[sizeIdx + 2] = Math.pow(2, d.blocksize) * realNumBlocks;
+        d.indexBytes = 6 * numIndices;
+        d.sizeBytes = 2 * numBlocks;
+        d.dataBytes = Math.pow(2, d.blocksize) * realNumBlocks;
 
         const tmp = new Array(numSyms).fill(0);
         for (let i = 0; i < numSyms; i++) {
@@ -489,267 +545,60 @@ function groupIndex(pos, i, t, offset) {
 function count(s, ch) { let n = 0; for (const c of s) if (c === ch) n++; return n; }
 
 class WdlTable extends Table {
-    initTableWdl() {
-        if (this.initialized) return;
-        this.checkMagic(TBW_MAGIC);
-
-        this.tbSize = new Array(8).fill(0);
-        this.size = new Array(24).fill(0);
-        this.pieces = {};
-        this.factor = [new Array(TBPIECES).fill(0), new Array(TBPIECES).fill(0)];
-        this.norm = [new Array(this.num).fill(0), new Array(this.num).fill(0)];
-        this.files = [new PawnFileData(), new PawnFileData(), new PawnFileData(), new PawnFileData()];
-
-        const split = this.buf[4] & 0x01;
-        // a table without pawns is laid out like one pawn file: its pairs land in files[0]
-        const files = !this.hasPawns ? 1 : (this.buf[4] & 0x02) ? 4 : 1;
-
-        let dataPtr = 5;
-
-        if (!this.hasPawns) {
-            this.setupPiecesPiece(dataPtr);
-            dataPtr += this.num + 1;
-        } else {
-            const s = 1 + (this.pawns[1] > 0 ? 1 : 0);
-            for (let f = 0; f < 4; f++) {
-                this.setupPiecesPawn(dataPtr, 2 * f, f);
-                dataPtr += this.num + s;
-            }
-        }
-        dataPtr += dataPtr & 0x01;
-
-        for (let f = 0; f < files; f++) {
-            this.files[f].precomp[0] = this.setupPairs(dataPtr, this.tbSize[2 * f], 6 * f, true);
-            dataPtr = this._next;
-            if (split) {
-                this.files[f].precomp[1] = this.setupPairs(dataPtr, this.tbSize[2 * f + 1], 6 * f + 3, true);
-                dataPtr = this._next;
-            }
-        }
-        for (let f = 0; f < files; f++) {
-            this.files[f].precomp[0].indextable = dataPtr;
-            dataPtr += this.size[6 * f];
-            if (split) { this.files[f].precomp[1].indextable = dataPtr; dataPtr += this.size[6 * f + 3]; }
-        }
-        for (let f = 0; f < files; f++) {
-            this.files[f].precomp[0].sizetable = dataPtr;
-            dataPtr += this.size[6 * f + 1];
-            if (split) { this.files[f].precomp[1].sizetable = dataPtr; dataPtr += this.size[6 * f + 4]; }
-        }
-        for (let f = 0; f < files; f++) {
-            dataPtr = (dataPtr + 0x3f) & ~0x3f;
-            this.files[f].precomp[0].data = dataPtr;
-            dataPtr += this.size[6 * f + 2];
-            if (split) {
-                dataPtr = (dataPtr + 0x3f) & ~0x3f;
-                this.files[f].precomp[1].data = dataPtr;
-                dataPtr += this.size[6 * f + 5];
-            }
-        }
-
-        if (!this.hasPawns) {
-            this.precomp = this.files[0].precomp;
-            this.key = recalcKey(this.pieces[0]);
-            this.mirroredKey = recalcKey(this.pieces[0], true);
-        }
-
-        this.initialized = true;
-    }
-
-    setupPiecesPawn(pData, pTbSize, f) {
-        const j = 1 + (this.pawns[1] > 0 ? 1 : 0);
-        const file = this.files[f];
-        for (let s = 0; s < 2; s++) {
-            const nib = (b) => (s ? b >> 4 : b & 0x0f);
-            const order2 = this.pawns[1] ? nib(this.buf[pData + 1]) : 0x0f;
-            file.pieces[s] = this.readPieces(pData, j, s);
-            file.norm[s] = new Array(this.num).fill(0);
-            this.setNormPawn(file.norm[s], file.pieces[s]);
-            file.factor[s] = new Array(TBPIECES).fill(0);
-            this.tbSize[pTbSize + s] = this.calcFactorsPawn(file.factor[s], nib(this.buf[pData]), order2, file.norm[s], f);
-        }
-    }
-
-    setupPiecesPiece(pData) {
-        for (let s = 0; s < 2; s++) {
-            const order = s ? this.buf[pData] >> 4 : this.buf[pData] & 0x0f;
-            this.pieces[s] = this.readPieces(pData, 1, s);
-            this.setNormPiece(this.norm[s], this.pieces[s]);
-            this.tbSize[s] = this.calcFactorsPiece(this.factor[s], order, this.norm[s]);
-        }
+    init() {
+        let p = this.readHeader([false, true]);
+        const stored = this.storedSides(this.buf[4] & 0x01 ? 2 : 1);
+        for (const side of stored) { side.pairs = this.setupPairs(p, side.size, true); p = side.pairs.next; }
+        this.placeData(stored, p);
     }
 
     probeWdlTable(board) {
-        this.initTableWdl();
-        const [cmirror, mirror, bside] = this.mirrorFor(board);
-        const p = new Array(TBPIECES).fill(0);
-
-        if (!this.hasPawns) {
-            this.fillSquares(board, p, 0, this.pieces[bside], cmirror, 0, 'piece');
-            return this.decompressPairs(this.precomp[bside], this.encodePiece(this.norm[bside], p, this.factor[bside])) - 2;
-        }
-        const i = this.fillLeadingPawns(board, p, this.files[0].pieces[0][0], cmirror, mirror);
-        const f = this.pawnFile(p);
-        this.fillSquares(board, p, i, this.files[f].pieces[bside], cmirror, mirror, 'pawn');
-        return this.decompressPairs(this.files[f].precomp[bside], this.encodePawn(this.files[f].norm[bside], p, this.files[f].factor[bside])) - 2;
+        if (!this.files) this.init();
+        return this.readValue(board)[1] - 2;
     }
 }
 
 class DtzTable extends Table {
     constructor(name, buffer) { super(name, buffer); this.isDtz = true; }
 
-    initTableDtz() {
-        if (this.initialized) return;
-        this.checkMagic(TBZ_MAGIC);
-
-        this.factor = new Array(TBPIECES).fill(0);
-        this.norm = new Array(this.num).fill(0);
-        this.tbSize = [0, 0, 0, 0];
-        this.size = new Array(12).fill(0);
-        this.files = [{}, {}, {}, {}];
-
-        const files = (this.buf[4] & 0x02) ? 4 : 1;
-
-        let pData = 5;
-
-        if (!this.hasPawns) {
-            this.mapIdx = [[0, 0, 0, 0]];
-
-            this.setupPiecesPieceDtz(pData, 0);
-            pData += this.num + 1;
-            pData += pData & 0x01;
-
-            this.precomp = this.setupPairs(pData, this.tbSize[0], 0, false);
-            this.flags = this._flags;
-            pData = this._next;
-            this.pMap = pData;
-            if (this.flags & 2) {
-                if (!(this.flags & 16)) {
-                    for (let i = 0; i < 4; i++) {
-                        this.mapIdx[0][i] = pData + 1 - this.pMap;
-                        pData += 1 + this.buf[pData];
-                    }
-                } else {
-                    for (let i = 0; i < 4; i++) {
-                        this.mapIdx[0][i] = (pData + 2 - this.pMap) / 2;
-                        pData += 2 + 2 * this.readU16(pData);
-                    }
-                }
-            }
-            pData += pData & 0x01;
-
-            this.precomp.indextable = pData;
-            pData += this.size[0];
-            this.precomp.sizetable = pData;
-            pData += this.size[1];
-            pData = (pData + 0x3f) & ~0x3f;
-            this.precomp.data = pData;
-            pData += this.size[2];
-
-            this.key = recalcKey(this.pieces);
-            this.mirroredKey = recalcKey(this.pieces, true);
-        } else {
-            const s = 1 + (this.pawns[1] > 0 ? 1 : 0);
-            for (let f = 0; f < 4; f++) {
-                this.setupPiecesPawnDtz(pData, f, f);
-                pData += this.num + s;
-            }
-            pData += pData & 0x01;
-
-            this.flags = [];
-            for (let f = 0; f < files; f++) {
-                this.files[f].precomp = this.setupPairs(pData, this.tbSize[f], 3 * f, false);
-                pData = this._next;
-                this.flags.push(this._flags);
-            }
-
-            this.mapIdx = [];
-            this.pMap = pData;
-            for (let f = 0; f < files; f++) {
-                this.mapIdx.push([]);
-                if (this.flags[f] & 2) {
-                    if (!(this.flags[f] & 16)) {
-                        for (let i = 0; i < 4; i++) {
-                            this.mapIdx[this.mapIdx.length - 1].push(pData + 1 - this.pMap);
-                            pData += 1 + this.buf[pData];
-                        }
-                    } else {
-                        pData += pData & 0x01;
-                        for (let i = 0; i < 4; i++) {
-                            this.mapIdx[this.mapIdx.length - 1].push((pData + 2 - this.pMap) / 2);
-                            pData += 2 + 2 * this.readU16(pData);
-                        }
-                    }
-                }
-            }
-            pData += pData & 0x01;
-
-            for (let f = 0; f < files; f++) {
-                this.files[f].precomp.indextable = pData;
-                pData += this.size[3 * f];
-            }
-            for (let f = 0; f < files; f++) {
-                this.files[f].precomp.sizetable = pData;
-                pData += this.size[3 * f + 1];
-            }
-            for (let f = 0; f < files; f++) {
-                pData = (pData + 0x3f) & ~0x3f;
-                this.files[f].precomp.data = pData;
-                pData += this.size[3 * f + 2];
-            }
-        }
-
-        this.initialized = true;
+    init() {
+        let p = this.readHeader([false]);
+        const stored = this.storedSides(1);
+        for (const side of stored) { side.pairs = this.setupPairs(p, side.size, false); p = side.pairs.next; }
+        this.pMap = p;
+        for (const side of stored) if (side.pairs.flags & 2) p = this.readMap(side, p);
+        this.placeData(stored, p + (p & 1));
     }
 
-    probeDtzTable(board, wdl) {
-        this.initTableDtz();
-        const [cmirror, mirror, bside] = this.mirrorFor(board);
-        const p = new Array(TBPIECES).fill(0);
-
-        if (!this.hasPawns) {
-            if ((this.flags & 1) !== bside && !this.symmetric) return [0, -1];
-            this.fillSquares(board, p, 0, this.pieces, cmirror, 0, 'dtz piece');
-            const res = this.decompressPairs(this.precomp, this.encodePiece(this.norm, p, this.factor));
-            return [this.mapDtz(this.flags, this.mapIdx[0], wdl, res), 1];
+    // where the value map of each verdict starts, counted from pMap in entries of one or two bytes
+    readMap(side, p) {
+        const wide = side.pairs.flags & 16;
+        if (wide) p += p & 1;
+        side.map = [];
+        for (let i = 0; i < 4; i++) {
+            side.map.push(wide ? (p + 2 - this.pMap) / 2 : p + 1 - this.pMap);
+            p += wide ? 2 + 2 * this.readU16(p) : 1 + this.buf[p];
         }
-        const i = this.fillLeadingPawns(board, p, this.files[0].pieces[0], cmirror, mirror);
-        const f = this.pawnFile(p);
-        if ((this.flags[f] & 1) !== bside) return [0, -1];
-        this.fillSquares(board, p, i, this.files[f].pieces, cmirror, mirror, 'dtz pawn');
-        const res = this.decompressPairs(this.files[f].precomp, this.encodePawn(this.files[f].norm, p, this.files[f].factor));
-        return [this.mapDtz(this.flags[f], this.mapIdx[f], wdl, res), 1];
+        return p;
+    }
+
+    // [plies, 1], or [0, -1] when the table holds the other side to move
+    probeDtzTable(board, wdl) {
+        if (!this.files) this.init();
+        const found = this.readValue(board);
+        return found ? [this.mapDtz(found[0], wdl, found[1]), 1] : [0, -1];
     }
 
     // a raw DTZ value through the table's per-WDL value map, then to plies
-    mapDtz(flags, mapIdx, wdl, res) {
+    mapDtz({pairs: {flags}, map}, wdl, res) {
         if (flags & 2) {
-            const m = mapIdx[WDL_TO_MAP[wdl + 2]];
+            const m = map[WDL_TO_MAP[wdl + 2]];
             res = (flags & 16) ? this.readU16(this.pMap + 2 * (m + res)) : this.buf[this.pMap + m + res];
         }
         if (!(flags & PA_FLAGS[wdl + 2]) || (wdl & 1)) res *= 2;
         return res;
     }
-
-    setupPiecesPieceDtz(pData, pTbSize) {
-        this.pieces = this.readPieces(pData, 1, false);
-        const order = this.buf[pData] & 0x0f;
-        this.setNormPiece(this.norm, this.pieces);
-        this.tbSize[pTbSize] = this.calcFactorsPiece(this.factor, order, this.norm);
-    }
-
-    setupPiecesPawnDtz(pData, pTbSize, f) {
-        const j = 1 + (this.pawns[1] > 0 ? 1 : 0);
-        const order = this.buf[pData] & 0x0f;
-        const order2 = this.pawns[1] ? (this.buf[pData + 1] & 0x0f) : 0x0f;
-        this.files[f].pieces = this.readPieces(pData, j, false);
-        this.files[f].norm = new Array(this.num).fill(0);
-        this.setNormPawn(this.files[f].norm, this.files[f].pieces);
-        this.files[f].factor = new Array(TBPIECES).fill(0);
-        this.tbSize[pTbSize] = this.calcFactorsPawn(this.files[f].factor, order, order2, this.files[f].norm, f);
-    }
 }
-
 
 class Tablebase {
     constructor(ChessCtor) {
