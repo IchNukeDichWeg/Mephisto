@@ -1076,8 +1076,7 @@ function goNode(n) {
     if (!n || n === treeNode || match?.running) return;
     treeNode = n;
     relinkLine();
-    render();
-    renderMoves();         // the highlighted line may have changed shape
+    render();              // no renderMoves(): the list shows the tree, not where in it we stand, and a new list lost the highlight
     renderPockets();
     analyseCurrent();
 }
@@ -2540,7 +2539,7 @@ function renderMoves() {
             goNode(nodeIndex.get(+c.dataset.node));
         });
     });
-    // goNode redraws this list: the cell a key picked keeps the focus
+    // the engine's reply in a game against it redraws this list: a focused cell keeps the focus
     if (focused != null) el.querySelector(`[data-node="${focused}"]`)?.focus();
 }
 

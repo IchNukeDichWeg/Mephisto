@@ -19,9 +19,15 @@ class El {
         this.classList = {toggle: (c, on) => ((on ?? !cls.has(c)) ? (cls.add(c), true) : (cls.delete(c), false)), add: (...c) => c.forEach(x => cls.add(x)),
             remove: (...c) => c.forEach(x => cls.delete(x)), contains: c => cls.has(c)};
     }
-    // markup written into an element becomes its children (and joins the page's element list, so its ids are found)
+    // markup written into an element becomes its children (and joins the page's element list, so its ids are
+    // found); what it replaces leaves the list, or a lookup in the page would still find it
     get innerHTML() { return this.html; }
-    set innerHTML(v) { this.html = String(v); this.children = []; this.options = []; parseInto(this, this.html, this.page); }
+    set innerHTML(v) {
+        const gone = new Set(this.descendants()), P = this.page;
+        if (gone.size) P.all = P.all.filter(e => !gone.has(e));
+        for (const e of gone) if (e.id && P.byId[e.id] === e) delete P.byId[e.id];
+        this.html = String(v); this.children = []; this.options = []; parseInto(this, this.html, P);
+    }
     get className() { return [...this.classes].join(' '); }
     set className(v) { this.classes.clear(); String(v).split(/\s+/).filter(Boolean).forEach(c => this.classes.add(c)); }
     get nodeType() { return 1; }

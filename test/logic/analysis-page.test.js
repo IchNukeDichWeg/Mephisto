@@ -108,6 +108,10 @@ const fenOf = (line) => line.replace(/^.*? search /, '');
         eq('forward from the last move, or a click on it in the list, does nothing', await p.since(), []);
         key('ArrowLeft');
         eq('an arrow key that moves still searches', (await p.since()).filter(l => / search /.test(l)).length, 1);
+        const cell = p.$('an_moves').querySelectorAll('[data-node]')[1];
+        cell.click();
+        ok('a click in the move list marks the clicked move, and no other', p.run('cursor') === 2 && p.P.all.filter(e => e.classes.has('an-sel')).map(e => e.dataset.node).join() === cell.dataset.node
+           && p.$('an_moves').querySelectorAll('.an-sel').length === 1, p.$('an_moves').innerHTML);
     }
     {
         const p = await visit({an_game: 'shogi'});
