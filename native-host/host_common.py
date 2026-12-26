@@ -86,11 +86,52 @@ def _send_queued():
             return  # port closed
 
 # --- the message loop --------------------------------------------------------- #
+class Searches:
+    """The searches that arrived and are not answered yet. A search is cut when a newer one arrives, or a
+    `stop` that names it, and then answers `superseded`. All of that happens on the reader thread, so it
+    follows the order in which the messages arrived, whatever the engine is doing."""
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._live = []
+        self.running = self._interrupt = None
+
+    def arrived(self, msg):
+        with self._lock:
+            self._live.append(msg)
+
+    def cut(self, which=lambda msg: True):
+        with self._lock:
+            for msg in filter(which, self._live):
+                msg['cut'] = True
+                if msg is self.running:
+                    try:
+                        self._interrupt()
+                    except Exception:
+                        pass   # the engine is gone, and the worker reports it
+
+    def start(self, msg, interrupt, go=lambda: None):
+        """Calls `go`, which starts the search, and has `interrupt` end it when it is cut. False if it is cut
+        already. Under the lock, as an engine ignores a `stop` that comes before its `go`."""
+        with self._lock:
+            if msg.get('cut'):
+                return False
+            go()
+            self.running, self._interrupt = msg, interrupt
+            return True
+
+    def answered(self, msg):
+        with self._lock:
+            self._live.remove(msg)
+            if msg is self.running:
+                self.running = None
+
 def handle(commands, msg):
     cmd = msg.get('cmd')
     try:
         if cmd == 'ping':
             answer = {'ok': True, 'protocol': HOST_PROTOCOL}   # "is the host installed?": no engine is started
+        elif msg.get('cut'):
+            answer = {'done': True}   # cut while it waited
         elif cmd in commands:
             answer = {**commands[cmd](msg), 'done': True}
         else:
@@ -101,27 +142,42 @@ def handle(commands, msg):
         # Never an empty error: a python-chess timeout has no message, and the pages test the field
         # for truth, so '' would read as a finished search with no move.
         answer = {'error': str(e) or type(e).__name__}
+    if msg.get('cut'):
+        answer['superseded'] = True   # so its short line is not read as an answer
     send_message({'id': msg.get('id'), **answer})
 
-def serve(commands, on_close, on_arrival=lambda msg: None, in_order=('analyse', 'configure')):
+def serve(commands, searches, on_close, on_arrival=lambda msg: None):
     """Answers messages until Chrome closes the port, then runs `on_close` and exits. `commands` maps a
     command to the function that takes its message and returns the answer.
-    The `in_order` commands run on ONE worker, in the order they arrived: with a thread per message they
+    analyse and configure run on ONE worker, in the order they arrived: with a thread per message they
     raced for the engine, and a page sends its configure and the analyse after it back to back (measured:
     about 1 search in 9 ran under the options from before). The others get a thread each, so a running
-    search never holds up the panel's health probe. `on_arrival` runs on the reader thread, before both."""
+    search never holds up the panel's health probe.
+    `on_arrival` sees an analyse or configure on the reader thread first; what it returns is the answer."""
     engine_queue = queue.Queue()
     def engine_worker():
         while True:
-            handle(commands, engine_queue.get())
+            msg = engine_queue.get()
+            handle(commands, msg)
+            if msg['cmd'] == 'analyse':
+                searches.answered(msg)
     for loop in (_send_queued, engine_worker):
         threading.Thread(target=loop, daemon=True).start()
     while True:
         msg = read_message()
         if msg is None:
             break  # Chrome closed the port
-        on_arrival(msg)
-        if msg.get('cmd') in in_order:
+        cmd = msg.get('cmd')
+        if cmd == 'stop':
+            searches.cut(lambda search: search.get('id') == msg.get('search'))
+            send_message({'id': msg.get('id'), 'ok': True})
+        elif cmd in ('analyse', 'configure'):
+            answer = on_arrival(msg)
+            if answer:
+                send_message({'id': msg.get('id'), **answer})
+                continue
+            if cmd == 'analyse':
+                searches.arrived(msg)
             engine_queue.put(msg)
         else:
             threading.Thread(target=handle, args=(commands, msg), daemon=True).start()

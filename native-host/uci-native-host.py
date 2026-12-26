@@ -12,7 +12,7 @@
 # even before the extension configures it -- but the extension's Threads/Hash sliders DO override
 # these (a native engine isn't sandboxed, so the sliders control it just like the WASM engines).
 import glob, importlib.util, os, sys, threading
-from host_common import NAME, dbg, read_sibling, send_message, serve
+from host_common import NAME, Searches, dbg, read_sibling, send_message, serve
 
 # host defaults -- the whole point of running native (change here, in the open, if ever needed)
 FULL_THREADS = os.cpu_count() or 8
@@ -127,38 +127,18 @@ def format_lines(lines, terminal, bestmove, in_check=False):
         best, threat = bestmove.uci(), '(none)'
     return {'bestmove': best, 'threat': threat, 'lines': lines}
 
-# --- engine state (opened LAZILY: a `ping` availability probe must NOT launch the engine, so the
-# extension can cheaply check which native engines are installed without spawning Stockfish x N) --- #
+# --- the engine. Only the worker thread opens it, at the first search or configure: a `ping` must not, as
+# the extension asks every host whether it is installed --------------------------------------------------- #
 _ENGINE_PATH = _resolve_engine()  # cheap: reads the sibling .path, validates it exists
 engine = None
-# True only once the open (or relaunch) below has also set Threads/Hash/WDL/net and re-applied the
-# panel's options. get_engine's lock-free fast path checks it: `engine` is published before those
-# setoptions, and an analyse started in that window would have its search stopped by the next
-# configure and come back as a normal shallow answer, unflagged.
-_engine_ready = False
-_engine_init_lock = threading.Lock()
-engine_options = {}
-engine_lock = threading.Lock()
-request_lock = threading.Lock()
-request_counter = 0
-# The analysis a search is streaming from, so a NEWER request can cut it short. Noticing the
-# supersession only on the old search's next `info` frame costs hundreds of ms at depth, with the
-# panel's progress bar on screen and no move under it. MEASURED with one analyse superseded
-# mid-search (1 thread, SF18, 8s budget): first frame of the new position after 443 / 220 / 645ms
-# that way; stopping the old search makes the wait the engine's own stop latency. Best effort: an
-# engine that ignores `stop` still ends on its own time limit, and the request_counter check below
-# is what actually decides whose result is used.
-current_analysis = None
-# The search a configure cut short. A configure marks THAT search only, never the global
-# request_counter: that would also kill an analyse already numbered but not yet recorded in
-# current_analysis, and the panel sends its MultiPV configure and the analyse back to back.
-configure_cut = None
+engine_options = {}   # what the panel set, for the running engine and for the next one
+_searches = Searches()
 
 # An engine the hung-search watchdog closed. Marked here because the closed process's exit may never be
 # reported once its event loop has shut down, and _engine_dead would then hand the closed engine out again.
 _killed_engine = None
 # A search still running this long past its own time budget is HUNG (the engine stopped answering, even
-# `stop`): it held engine_lock, so every later search and configure from every tab queued behind it until
+# `stop`): it held the worker, so every later search and configure from every tab queued behind it until
 # the page was reloaded. The process is killed, the search answers an error, the next request relaunches.
 HUNG_SEARCH_GRACE_S = 10
 # How long an engine may take to START a search (python-chess's timeout; past it readyok never came, or the
@@ -186,56 +166,39 @@ def _engine_dead(e):
         return False
 
 def get_engine():
-    global engine, _engine_ready
-    e = engine
-    if e is not None and _engine_ready and not _engine_dead(e):
-        return e
+    """The running engine. A DEAD ENGINE IS RELAUNCHED: killed by the OS under memory pressure, by the user,
+    or crashed on a position, it would answer "engine event loop dead" until every tab on this host closed,
+    since the background restarts a host only when its last port goes."""
+    global engine
+    if engine is not None and not _engine_dead(engine):
+        return engine
     load_chess()
-    with _engine_init_lock:
-        # A DEAD ENGINE IS RELAUNCHED. Killed by the OS under memory pressure, by the user, or crashed
-        # on a position, a cached dead engine would answer "engine event loop dead" until every tab on
-        # this host closed, since the background restarts a host only when its last port goes. The new
-        # process gets the options the panel set on the old one (Threads, Hash, MultiPV, Elo, variant
-        # + net), as tetrarch-host.py does on a relaunch.
-        relaunch = engine is not None and _engine_dead(engine)
-        if relaunch:
-            try:
-                code = engine.protocol.returncode.result()
-            except Exception:   # a watchdog-killed engine's exit may not be reported yet
-                code = 'killed'
-            dbg(f"engine died (exit code {code}); relaunching")
-            try:
-                engine.close()
-            except Exception:
-                pass
-            engine = None
-        if engine is None:
-            _engine_ready = False
-            dbg(f"opening engine: {_ENGINE_PATH}")
-            # CREATE_NO_WINDOW on Windows, as tetrarch-host.py does: python-chess adds no flag of its
-            # own, so a console for the engine can open in front of the game on each launch and
-            # relaunch. POSIX refuses any creationflags, hence the gate.
-            popen_args = {}
-            if sys.platform == 'win32':
-                import subprocess
-                popen_args['creationflags'] = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
-            engine = chess.engine.SimpleEngine.popen_uci(_ENGINE_PATH, **popen_args)
-            engine.timeout = FIRST_START_LIMIT_S   # until its first search has started (_run_analysis)
-            # full-power default; the extension's configure (Threads/Hash sliders) overrides this. A
-            # relaunch starts at the panel's values instead: the full 2048 MB Hash first would be the
-            # very allocation that got the last process killed under memory pressure.
-            threads = engine_options.get('Threads', FULL_THREADS)
-            hash_mb = engine_options.get('Hash', FULL_HASH_MB)
-            _apply_option('Threads', threads)
-            _apply_option('Hash', hash_mb)
-            _apply_option('UCI_ShowWDL', True)
-            _apply_variant_net(None)
-            dbg(f"engine ready: Threads={threads} Hash={hash_mb}")
-            if relaunch:
-                for key, value in list(engine_options.items()):
-                    if key not in ('Threads', 'Hash'):
-                        _apply_option(key, value)
-            _engine_ready = True
+    if engine is not None:
+        try:
+            code = engine.protocol.returncode.result()
+        except Exception:   # a watchdog-killed engine's exit may not be reported yet
+            code = 'killed'
+        dbg(f"engine died (exit code {code}); relaunching")
+        try:
+            engine.close()
+        except Exception:
+            pass
+        engine = None
+    dbg(f"opening engine: {_ENGINE_PATH}")
+    # CREATE_NO_WINDOW on Windows, as host_common.py does: python-chess adds no flag of its own.
+    # POSIX refuses any creationflags, hence the gate.
+    popen_args = {}
+    if sys.platform == 'win32':
+        import subprocess
+        popen_args['creationflags'] = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+    engine = chess.engine.SimpleEngine.popen_uci(_ENGINE_PATH, **popen_args)
+    engine.timeout = FIRST_START_LIMIT_S   # until its first search has started (_run_analysis)
+    # The panel's values from the start, never the defaults first: four review workers would open at the
+    # default Hash each, and a relaunch would repeat the allocation that got the last process killed.
+    options = {'Threads': FULL_THREADS, 'Hash': FULL_HASH_MB, 'UCI_ShowWDL': True, 'UCI_Variant': 'chess', **engine_options}
+    for key, value in options.items():
+        _apply_option(key, value)
+    dbg(f"engine ready: Threads={options['Threads']} Hash={options['Hash']}")
     return engine
 
 def _apply_variant_net(variant):
@@ -265,109 +228,83 @@ def _over_promotion_budget(board):
     return False
 
 def do_analyse(data):
-    mid = data.get('id')
-    global request_counter, current_analysis
-    get_engine()  # open on first real use (not on a ping probe)
-    with request_lock:
-        request_counter += 1
-        request_id = request_counter
-        stale = current_analysis
-        # The width can travel with the request, so it never depends on which of a configure and an
-        # analyse sent together takes the engine lock first (the lock is not FIFO). Stored as the
-        # option under request_lock, so the panel's matching configure -- kept for older hosts --
-        # finds nothing to change whichever thread gets here first, and cuts no search.
-        if isinstance(data.get('multipv'), int) and data['multipv'] > 0:
-            engine_options['MultiPV'] = data['multipv']
-    # BEFORE the engine lock, which the outstanding search is holding: `stop` is the only thing that
-    # can make it let go promptly. SimpleAnalysisResult.stop() hands the call to the engine's own
-    # loop thread (call_soon_threadsafe) and is idempotent on a finished search.
-    if stale is not None:
-        try:
-            stale.stop()
-        except Exception:
-            pass
-    with engine_lock:
-        # The engine is read again under the lock. The call above ran before the wait, and the search
-        # this request queued behind can lose its engine (OOM kill, crash): the dead one would answer
-        # "engine event loop dead", or a relaunch still sending its setoptions would stop this search
-        # early, unflagged. get_engine never takes engine_lock, so a dead engine is relaunched here by
-        # the request that found it.
-        eng = get_engine()
-        variant = engine_options.get('UCI_Variant')
-        if variant in (None, 'chess', 'fischerandom'):
-            board = chess.Board(data['fen'],
-                                chess960=(variant == 'fischerandom'
-                                          or bool(engine_options.get('UCI_Chess960'))))
-            # Refused here, before the engine sees it: Stockfish 19 answers each of these with
-            # "CRITICAL ERROR ... Unsupported position" and exits (18 segfaults on a missing king), so
-            # the reply would be only "engine event loop dead" and the next request would pay an
-            # engine relaunch. An en-passant square no double push could have left ("w ... e3") kills
-            # it the same way and python-chess sends it as given, so it is dropped: it cannot enable
-            # any capture. Variant boards define their own status rules.
-            status = board.status()
-            if status & chess.STATUS_INVALID_EP_SQUARE:
-                board.ep_square = None
-            bad = status & _ENGINE_KILLING_STATUS
-            if bad:
-                dbg(f"refused {data['fen']!r}: status {int(bad):#x}")
-                raise ValueError('illegal position')
-            if _over_promotion_budget(board):
-                dbg(f"refused {data['fen']!r}: more promoted pieces than missing pawns")
-                raise ValueError('illegal position')
-        else:
-            board = chess.variant.find_variant(variant)(data['fen'])
-        if data.get('moves'):
-            for mv in data['moves'].split():
-                board.push_uci(mv)   # raises on an illegal move (push() would take it and kill the engine)
-        # A NODES or DEPTH budget when the caller asks for one, time otherwise. Nodes and depth make
-        # two reviews of the same game comparable across machines, which a wall-clock budget never
-        # is. `time` travels with them and stays the ceiling, so an older caller or host keeps
-        # working unchanged.
-        depth = data.get('depth')
-        nodes = data.get('nodes')
-        if isinstance(nodes, int) and nodes > 0:
-            limit = chess.engine.Limit(nodes=nodes, time=data['time'] / 1000)
-        elif isinstance(depth, int) and depth > 0:
-            limit = chess.engine.Limit(depth=depth, time=data['time'] / 1000)
-        else:
-            limit = chess.engine.Limit(time=data['time'] / 1000)
-        try:
-            multipv = int(engine_options.get('MultiPV', 1))
-        except (TypeError, ValueError):
-            multipv = 1
-        if 'multipv' not in eng.options:
-            multipv = 1
-        else:
-            multipv = _clamp(eng.options['MultiPV'], multipv)   # Humanize asks for 20
-        terminal = not any(board.legal_moves)  # game-over is a property of the POSITION
-        in_check = board.is_check()            # terminal + in_check = checkmate, not stalemate
-        budget_s = data['time'] / 1000
-        watchdog = threading.Timer(budget_s + HUNG_SEARCH_GRACE_S, _kill_hung,
-                                   args=(eng, f"search still running {HUNG_SEARCH_GRACE_S}s past its {budget_s:.1f}s budget"))
-        watchdog.daemon = True
-        try:
-            return _run_analysis(eng, board, limit, multipv, mid, request_id, terminal, in_check, watchdog)
-        except _START_TIMEOUTS:
-            _kill_hung(eng, "the engine did not start the search")
-            raise
-        finally:
-            watchdog.cancel()
+    eng = get_engine()
+    # The width travels with the request, so tabs that share this engine each get their own.
+    if _width(data):
+        engine_options['MultiPV'] = _width(data)
+    variant = engine_options.get('UCI_Variant')
+    if variant in (None, 'chess', 'fischerandom'):
+        board = chess.Board(data['fen'],
+                            chess960=(variant == 'fischerandom'
+                                      or bool(engine_options.get('UCI_Chess960'))))
+        # Refused here, before the engine sees it: Stockfish 19 answers each of these with
+        # "CRITICAL ERROR ... Unsupported position" and exits (18 segfaults on a missing king), so
+        # the reply would be only "engine event loop dead" and the next request would pay an
+        # engine relaunch. An en-passant square no double push could have left ("w ... e3") kills
+        # it the same way and python-chess sends it as given, so it is dropped: it cannot enable
+        # any capture. Variant boards define their own status rules.
+        status = board.status()
+        if status & chess.STATUS_INVALID_EP_SQUARE:
+            board.ep_square = None
+        bad = status & _ENGINE_KILLING_STATUS
+        if bad:
+            dbg(f"refused {data['fen']!r}: status {int(bad):#x}")
+            raise ValueError('illegal position')
+        if _over_promotion_budget(board):
+            dbg(f"refused {data['fen']!r}: more promoted pieces than missing pawns")
+            raise ValueError('illegal position')
+    else:
+        board = chess.variant.find_variant(variant)(data['fen'])
+    if data.get('moves'):
+        for mv in data['moves'].split():
+            board.push_uci(mv)   # raises on an illegal move (push() would take it and kill the engine)
+    # A NODES or DEPTH budget when the caller asks for one, time otherwise. Nodes and depth make
+    # two reviews of the same game comparable across machines, which a wall-clock budget never
+    # is. `time` travels with them and stays the ceiling, so an older caller or host keeps
+    # working unchanged.
+    depth = data.get('depth')
+    nodes = data.get('nodes')
+    if isinstance(nodes, int) and nodes > 0:
+        limit = chess.engine.Limit(nodes=nodes, time=data['time'] / 1000)
+    elif isinstance(depth, int) and depth > 0:
+        limit = chess.engine.Limit(depth=depth, time=data['time'] / 1000)
+    else:
+        limit = chess.engine.Limit(time=data['time'] / 1000)
+    try:
+        multipv = int(engine_options.get('MultiPV', 1))
+    except (TypeError, ValueError):
+        multipv = 1
+    if 'multipv' not in eng.options:
+        multipv = 1
+    else:
+        multipv = _clamp(eng.options['MultiPV'], multipv)   # Humanize asks for 20
+    terminal = not any(board.legal_moves)  # game-over is a property of the POSITION
+    in_check = board.is_check()            # terminal + in_check = checkmate, not stalemate
+    budget_s = data['time'] / 1000
+    watchdog = threading.Timer(budget_s + HUNG_SEARCH_GRACE_S, _kill_hung,
+                               args=(eng, f"search still running {HUNG_SEARCH_GRACE_S}s past its {budget_s:.1f}s budget"))
+    watchdog.daemon = True
+    try:
+        return _run_analysis(eng, board, limit, multipv, data, terminal, in_check, watchdog)
+    except _START_TIMEOUTS:
+        _kill_hung(eng, "the engine did not start the search")
+        raise
+    finally:
+        watchdog.cancel()
 
-def _run_analysis(eng, board, limit, multipv, mid, request_id, terminal, in_check, watchdog):
+def _run_analysis(eng, board, limit, multipv, data, terminal, in_check, watchdog):
     # do_analyse's search. The watchdog runs from the moment it has started; before that eng.timeout holds.
-    global current_analysis
     with eng.analysis(board, limit, multipv=multipv) as analysis:
         watchdog.start()
         eng.timeout = START_LIMIT_S
-        with request_lock:
-            current_analysis = analysis
         bestmove = None
-        def superseded():
-            return request_counter != request_id or configure_cut is analysis
-        if not superseded():
+        # Interrupted at once when it is cut. Noticing that only on the old search's next `info` frame
+        # costs hundreds of ms at depth, with the panel's progress bar on screen and no move under it
+        # (443 / 220 / 645 ms, SF18, 1 thread), against the engine's own stop latency.
+        if _searches.start(data, analysis.stop):
             for info in analysis:
-                if superseded():
-                    break  # superseded by a newer position, or cut by a configure
+                if data.get('cut'):
+                    break
                 # STREAM per-depth updates (live depth UI + JS premove certification).
                 # Aspiration re-searches (`lowerbound`/`upperbound`) carry an unresolved pv, so
                 # they must not feed premove certification -- but they are FORWARDED anyway,
@@ -376,54 +313,42 @@ def _run_analysis(eng, board, limit, multipv, mid, request_id, terminal, in_chec
                 # updates, sitting on its progress bar.
                 if info.get('pv') and info.get('score') is not None:
                     try:
-                        send_message({'id': mid, 'info': format_line(info, False, None)})
+                        send_message({'id': data.get('id'), 'info': format_line(info, False, None)})
                     except Exception:
                         pass
-            if not superseded():
+            if not data.get('cut'):
                 bestmove = analysis.wait().move
-    with request_lock:
-        if current_analysis is analysis:   # only OUR own search; a newer one owns the slot now
-            current_analysis = None
-    out = format_lines(analysis.multipv, terminal, bestmove, in_check)
-    if superseded():
-        out['superseded'] = True   # stopped by another request: this is not an answer
-    return out
+    return format_lines(analysis.multipv, terminal, bestmove, in_check)
+
+# Every option as it was last asked for, those that still wait for the worker included. Reader thread only.
+_asked = {}
+
+def _width(data):
+    width = data.get('multipv')
+    return width if isinstance(width, int) and width > 0 else None
+
+def _on_arrival(msg):
+    if msg['cmd'] == 'analyse':
+        _searches.cut()
+        if _width(msg):
+            _asked['MultiPV'] = _width(msg)
+        return None
+    # A configure that changes nothing stops nothing: the panel repeats the width that its analyse
+    # carried. One that does cuts the search before it, or a new Threads would wait that search out;
+    # the panel then searches the position again.
+    options = msg.get('options') or {}
+    if all(k in _asked and _asked[k] == v for k, v in options.items()):
+        return {'ok': True}
+    _asked.update(options)
+    _searches.cut()
 
 def do_configure(data):
-    global configure_cut
-    options = data.get('options') or {}
-    # The FIRST open takes this configure's Threads/Hash, not all cores and 2048 MB: each options-page
-    # port has its own host, so a 4-worker review would open four engines at about 8 GB before
-    # shrinking them. Never seeded once open: nothing would apply the value.
-    with _engine_init_lock:
-        if engine is None:
-            for key in ('Threads', 'Hash'):
-                value = options.get(key)
-                if isinstance(value, int) and not isinstance(value, bool) and value > 0:
-                    engine_options.setdefault(key, value)
-    get_engine()  # a configure is a real use -> open the engine (a ping never gets here)
-    # Stop the outstanding search BEFORE taking engine_lock, mirroring do_analyse's pre-lock
-    # stale.stop() -- without this a Threads/Hash change queues behind whatever search is running.
-    # The search it stops was not answered: configure_cut marks its frame superseded, and the panel
-    # searches the position again.
-    with request_lock:
-        # Nothing to change -> nothing to stop: the panel re-sends a width the analyse carried.
-        if all(k in engine_options and engine_options[k] == v for k, v in options.items()):
-            return {'ok': True}
-        stale = current_analysis
-        if stale is not None:
-            configure_cut = stale
-    if stale is not None:
-        try:
-            stale.stop()
-        except Exception:
-            pass
-    with engine_lock:
-        get_engine()  # again under the lock: the engine may have died while this waited
+    before, options = engine, data.get('options') or {}
+    engine_options.update(options)
+    if get_engine() is before:   # a new one has taken them all at its start
         for key, value in options.items():
-            engine_options[key] = value
             _apply_option(key, value)
-        return {'ok': True}
+    return {'ok': True}
 
 def _clamp(opt, value):
     # into the range the engine declares for this spin option
@@ -570,6 +495,5 @@ def close_engine():
         engine.quit()
 
 if __name__ == '__main__':
-    # nothing in order: a newer analyse has to run beside the search that it stops
     serve({'analyse': do_analyse, 'configure': do_configure, 'tbprobe': do_tbprobe, 'tbinfo': do_tbinfo},
-          on_close=close_engine, in_order=())
+          _searches, close_engine, _on_arrival)

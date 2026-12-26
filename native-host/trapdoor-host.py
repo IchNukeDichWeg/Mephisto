@@ -10,8 +10,8 @@
 #
 # Beside this file: `trapdoor-path` names the engine binary, `trapdoor-net` (optional) its network,
 # sent as EvalFile.
-import os, re, threading
-from host_common import UciPipe, dbg, read_sibling, send_message, serve
+import os, re
+from host_common import Searches, UciPipe, dbg, read_sibling, send_message, serve
 
 # --- the engine --------------------------------------------------------------- #
 START_LIMIT_S = 60    # silence allowed at start and after an option; the engine is killed at the limit
@@ -20,12 +20,7 @@ _engine = UciPipe()
 _declared = {}        # the options the engine lists: name -> a spin's (min, max), None for the others
 _options = {}         # what the page set, sent again to an engine that had to be relaunched
 
-# A NEWER analyse ENDS THE RUNNING ONE (the page has no other way to stop a search that may run for an
-# hour). `stop` must not fall between `position` and `go`, where the engine would ignore it, so the
-# worker sends those two, and the reader numbers a request and sends its `stop`, under this one lock.
-_io = threading.Lock()
-_newest = 0
-_searching = False
+_searches = Searches()
 
 def _gone(what):
     """The error for an engine that no longer answers, which is killed: the next request starts a new one."""
@@ -129,10 +124,6 @@ def do_configure(data):
     return {'ok': True}
 
 def do_analyse(data):
-    global _searching
-    number = data['_number']
-    if number != _newest:
-        return {'superseded': True}     # a newer position arrived while this one waited
     # the line count comes with the search: tabs share this engine, and each has its own
     width = data.get('multipv')
     if isinstance(width, int) and width > 0 and width != _options.get('MultiPV'):
@@ -153,19 +144,13 @@ def do_analyse(data):
         info = parse_info(l, white)
         if info:
             lines[info.get('multipv', 1)] = info
-            if number == _newest:
+            if not data.get('cut'):
                 send_message({'id': data.get('id'), 'info': info})
-    with _io:
-        if number != _newest:
-            return {'superseded': True}
-        nodes = int(data.get('nodes') or 0)
-        _engine.send(f'go movetime {ms}' + (f' depth {depth}' if depth else '') + (f' nodes {nodes}' if nodes else ''))
-        _searching = True
-    try:
-        best = _engine.read_until('bestmove', ms / 1000 + SEARCH_GRACE_S, on_line)
-    finally:
-        with _io:
-            _searching = False
+    nodes = int(data.get('nodes') or 0)
+    go = f'go movetime {ms}' + (f' depth {depth}' if depth else '') + (f' nodes {nodes}' if nodes else '')
+    if not _searches.start(data, lambda: _engine.send('stop'), lambda: _engine.send(go)):
+        return {}
+    best = _engine.read_until('bestmove', ms / 1000 + SEARCH_GRACE_S, on_line)
     if best is None:
         raise _gone('stopped during the search')
     move = _page_move((best.split() + [''])[1])
@@ -175,17 +160,11 @@ def do_analyse(data):
         found = [{'pv': [move], 'move': move, 'rawScore': 'cp 0', 'score': 0, 'depth': 0}]
     # the engine's last word can differ from its last full line: the panel plays `bestmove`
     pv = found[0]['pv'] if found and legal and found[0]['pv'][:1] == [move] else []
-    return {'lines': found, 'bestmove': move if legal else '(none)', 'threat': pv[1] if len(pv) > 1 else '(none)',
-            **({'superseded': True} if number != _newest else {})}
+    return {'lines': found, 'bestmove': move if legal else '(none)', 'threat': pv[1] if len(pv) > 1 else '(none)'}
 
-def _number(msg):
-    global _newest
-    if msg.get('cmd') == 'analyse':
-        with _io:
-            _newest += 1
-            msg['_number'] = _newest
-            if _searching:
-                _engine.send('stop')
+def _on_arrival(msg):
+    if msg['cmd'] == 'analyse':
+        _searches.cut()     # a newer position ends the running search, which may have an hour left
 
 if __name__ == '__main__':
-    serve({'analyse': do_analyse, 'configure': do_configure}, on_close=_engine.kill, on_arrival=_number)
+    serve({'analyse': do_analyse, 'configure': do_configure}, _searches, _engine.kill, _on_arrival)

@@ -751,11 +751,6 @@ for env, line in (({'TETRARCH_DIR': '/env/T'}, '/q/T'), ({}, '/q/T'), ({}, None)
     ns = lift(TET, {'_resolve_repo'}, {'os': types.SimpleNamespace(environ=env, path=os.path), 'DIR': '/a/b/c', 'read_sibling': lambda name: line})
     r.append(ns['_resolve_repo']())
 out['resolve_repo'] = r
-ns = lift(TET, {'_number', '_newest', 'do_analyse'}, {'_start_engine': lambda: boom('engine started')})
-first, other, second = {'cmd': 'analyse'}, {'cmd': 'ping'}, {'cmd': 'analyse'}
-for m in (first, other, second):
-    ns['_number'](m)
-out['tet_superseded'] = [ns['do_analyse'](first), first['_number'], second['_number'], len(other)]
 # ---- fetch-fairy-nets.py
 spec = importlib.util.spec_from_file_location('ffn', FETCH); f = importlib.util.module_from_spec(spec); spec.loader.exec_module(f)
 out['usable'] = [f.native_usable(n) for n in ('nn-1.nnue', 'atomic-2.nnue', 'duck-3.nnue', 'seirawan-4.nnue', '3check-5.nnue')]
@@ -849,8 +844,6 @@ print(json.dumps(out))
        J(o.uci_value) === J(['true', 'false', 5, 'teams'].map(v => `setoption name X value ${v}`)), o.uci_value);
     ok('G8: tetrarch _resolve_repo: $TETRARCH_DIR first, tetrarch-path next, ../../Tetrarch when neither',
        J(o.resolve_repo) === J(['/env/T', '/q/T', '/a/Tetrarch']), o.resolve_repo);
-    ok('G8: tetrarch numbers searches as they arrive, and one that is no longer the newest answers superseded without starting the engine',
-       J(o.tet_superseded) === J([{superseded: true}, 1, 2, 1]), o.tet_superseded);
     ok('G8: fetch-fairy-nets keeps standard and python-chess variants, drops duck and seirawan, and keeps all without python-chess',
        J(o.usable) === J([true, true, false, false, true]) && o.usable_nochess === true, [o.usable, o.usable_nochess]);
     ok('G8: ...its progress line has count, percentage, rate, elapsed and ETA',

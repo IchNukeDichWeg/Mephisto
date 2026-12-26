@@ -1525,12 +1525,12 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
     A.hear({id: 1, cmd: 'configure', options: {}}); host.fire({id: 3, ok: true});                            // outer 3
     A.hear({id: 2, cmd: 'analyse', fen: 'a', time: 5000});                                                   // outer 4
     A.bye();                                                                                                 // tab A reloads mid-search
-    B.hear({id: 3, cmd: 'configure', options: {}}); B.hear({id: 4, cmd: 'analyse', fen: 'b2', time: 2000});   // B's inner 4 is pending
+    B.hear({id: 3, cmd: 'configure', options: {}}); B.hear({id: 4, cmd: 'analyse', fen: 'b2', time: 2000});   // outer 6, 7 (5: the stop for A's search); B's inner 4 is pending
     const before = B.sent.length;
     host.fire({id: 4, info: {depth: 20, pv: ['g1f3']}}); host.fire({id: 4, bestmove: 'g1f3', done: true});  // A's orphaned search ends
     ok('BACKGROUND-2: the orphaned search\'s info and bestmove (outer id 4) are not delivered to the other tab, whose own inner 4 is pending',
        B.sent.length === before, B.sent.slice(before));
-    host.fire({id: 6, bestmove: 'b8c6', done: true});
+    host.fire({id: 7, bestmove: 'b8c6', done: true});
     ok('...B\'s real answer still arrives renumbered to its inner 4', B.sent.length === before + 1 && B.sent[before].id === 4 && B.sent[before].bestmove === 'b8c6', B.sent.slice(before));
     host.fire({note: 'host-initiated'});
     ok('...a frame without an id is still broadcast', B.sent.length === before + 2 && B.sent[before + 1].note === 'host-initiated', B.sent.length - before);
@@ -1563,6 +1563,27 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
     const commands = new Set([...pages.matchAll(/(?:native_send|\.request)\('(\w+)'/g), ...read('options/pages/review/review-4pc.js').matchAll(/\bsend\('(\w+)'/g)].map(m => m[1]));
     ok('HOST-LIST: every option the pages send is on the list', keys.size >= 10 && [...keys].every(k => lists.options.includes(k)), [...keys]);
     ok('HOST-LIST: every command the pages send is on the list', commands.has('analyse') && commands.has('pgn4') && [...commands].every(k => lists.commands.includes(k)), [...commands]);
+}
+// ---- a `stop` names its search: the worker puts in the host's number for it, and stops the searches of a page that left ----
+{
+    const bg = workerSource();
+    const a = bg.indexOf('function ensureNative(name) {'), b = bg.indexOf('\n});\n', bg.indexOf('chrome.runtime.onConnect.addListener(port => {', a)) + 4;
+    const listeners = []; let host = null;
+    const mkPort = () => { const p = {name: 'sf-native', sender: {url: 'https://lichess.org/abc'}, sent: [], postMessage(m) { p.sent.push(m); }, onDisconnect: {addListener(f) { p.bye = f; }}, onMessage: {addListener(f) { p.hear = f; }}}; listeners[0](p); return p; };
+    const c = vm.createContext({NATIVE_HOSTS: {'sf-native': {app: 'com.x.sf', label: 'Stockfish'}}, nativePorts: {}, popupPortsByName: {}, nativeRequestOwner: new Map(),
+        nativeSeq: 0, nativeFramesIn: 0, nativeFramesRecent: [], nativeFramesOut: 0, sweepNativeOwners() {}, noteNativeSeen() {}, nativeTrace() {}, console, Date,
+        chrome: {runtime: {lastError: null, onConnect: {addListener: (f) => listeners.push(f)},
+            connectNative: () => (host = {got: [], postMessage(m) { host.got.push(m); }, onMessage: {addListener(f) { host.fire = f; }}, onDisconnect: {addListener() {}}, disconnect() {}})}}});
+    vm.runInContext(bg.slice(a, b), c);
+    const A = mkPort(), B = mkPort(), brief = (m) => [m.cmd, m.id, m.search];
+    A.hear({id: 7, cmd: 'analyse', fen: 'a', time: 9}); B.hear({id: 7, cmd: 'analyse', fen: 'b', time: 9});   // 1 and 2 at the host
+    B.hear({id: 8, cmd: 'stop', search: 7}); host.fire({id: 3, ok: true});
+    ok('STOP: two pages with the same number of their own: only the asker\'s search is stopped, and it gets the answer',
+       JSON.stringify(brief(host.got[2])) === '["stop",3,2]' && JSON.stringify(B.sent) === '[{"id":8,"ok":true}]' && !A.sent.length, [host.got[2], B.sent]);
+    host.fire({id: 2, done: true, superseded: true}); B.hear({id: 9, cmd: 'stop', search: 7});
+    ok('STOP: a search that is answered already needs no stop at the host', host.got.length === 3 && JSON.stringify(B.sent[2]) === '{"id":9,"ok":true}', [host.got.length, B.sent]);
+    A.hear({id: 8, cmd: 'configure', options: {}}); A.bye();
+    ok('STOP: a page that leaves while another stays has its search stopped, and only that', host.got.length === 5 && host.got[4].cmd === 'stop' && host.got[4].search === 1, host.got.slice(3));
 }
 // ---- audit 3.1.331 BACKGROUND-3: a second cdpAttach inside the first one's settle waits for that settle ----
 (async () => {

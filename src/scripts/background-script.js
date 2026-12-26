@@ -2279,7 +2279,7 @@ const nativePorts = {};              // port name -> native stdio Port
 const popupPortsByName = {};         // port name -> Set of popup Ports
 // ONE host serves every tab, and each panel numbers its requests from 1, so broadcast replies reached
 // the wrong board. Each request gets an id unique to this worker; the reply is renumbered back.
-// outer id -> {port, innerId, at, budget, ping}
+// outer id -> {port, innerId, at, budget, cmd}
 const nativeRequestOwner = new Map();
 let nativeSeq = 0;
 // A request the host never answers leaks its entry (the `owners=` gauge): swept by AGE at insertion
@@ -2350,7 +2350,7 @@ function ensureNative(name) {
     if (owner) {
       // `info` is one of many; anything else is the terminal reply and spends the id
       if (!frame.info) nativeRequestOwner.delete(frame.id);
-      if (owner.ping) noteNativeSeen(name, true);
+      if (owner.cmd === 'ping') noteNativeSeen(name, true);
       // renumber back to what the asking panel called it -- it knows nothing of our numbering
       try { nativeFramesOut++; owner.port.postMessage({...frame, id: owner.innerId}); } catch { nativeRequestOwner.delete(frame.id); }
       return;
@@ -2375,7 +2375,7 @@ function ensureNative(name) {
 // What a page may ask of a native host. The panel's port is opened by a content script, which shares its
 // process with the website, so anything else stops here: the hosts also read tablebase folders by path,
 // and an engine has options that name a file to read or write.
-const HOST_COMMANDS = ['ping', 'configure', 'analyse', 'pgn4'];
+const HOST_COMMANDS = ['ping', 'configure', 'analyse', 'stop', 'pgn4'];
 const HOST_OPTIONS = ['Threads', 'Hash', 'MultiPV', 'Premove', 'UCI_Chess960', 'UCI_Variant',
   'UCI_LimitStrength', 'UCI_Elo', 'Personality', 'Mode', 'Setup'];
 function hostRequest(req, name) {
@@ -2400,7 +2400,10 @@ chrome.runtime.onConnect.addListener(port => {
     for (const [id, o] of nativeRequestOwner) {
       if (o.port !== port) continue;
       nativeRequestOwner.delete(id);
-      if (o.ping) noteNativeSeen(name, false);   // the asker gave up on it
+      if (o.cmd === 'ping') noteNativeSeen(name, false);   // the asker gave up on it
+      // Another tab keeps the host running, and with it this search, for up to an hour. (A host from
+      // before `stop` answers it with an error that has no owner.)
+      else if (o.cmd === 'analyse') { try { nativePorts[name].postMessage({id: ++nativeSeq, cmd: 'stop', search: id}); } catch { /* host gone */ } }
     }
     // the last user gone: shut the host down so a lingering search stops burning every core
     if (popupPortsByName[name].size === 0 && nativePorts[name]) {
@@ -2413,10 +2416,15 @@ chrome.runtime.onConnect.addListener(port => {
   port.onMessage.addListener(req => {
     try {
       let out = hostRequest(req, name);
+      if (req.cmd === 'stop') {   // `search` is the id this page gave the analyse
+        const search = [...nativeRequestOwner].find(([, o]) => o.port === port && o.innerId === req.search)?.[0];
+        if (search == null) return port.postMessage({id: req.id, ok: true});   // it is answered already
+        out = {...out, search};
+      }
       if (req.id != null) {
         const outer = ++nativeSeq;
         sweepNativeOwners();   // the map is only ever about to grow here
-        nativeRequestOwner.set(outer, {port, innerId: req.id, at: Date.now(), budget: Math.max(0, +req.time || 0), ping: req.cmd === 'ping'});
+        nativeRequestOwner.set(outer, {port, innerId: req.id, at: Date.now(), budget: Math.max(0, +req.time || 0), cmd: req.cmd});
         out = {...out, id: outer};
       }
       nativeTrace('-> host', name, {...out, innerId: req.id});

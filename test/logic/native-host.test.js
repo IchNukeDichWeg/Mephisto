@@ -1,23 +1,6 @@
 // Logic checks: the native hosts and Python helpers.
 // Run alone with: node test/logic/native-host.test.js
 const {fs, vm, ROOT, ok, declSrc, panelSource, workerSource} = require('./harness');
-// ---- NATIVE-4 (audit 3.1.329): the native host relaunches a dead engine with the panel's options ----
-// (run end to end by killing the engine under a live host; this pins the shape the run checked)
-{
-    const host = fs.readFileSync(ROOT + '/native-host/uci-native-host.py', 'utf8');
-    const ge = host.slice(host.indexOf('def get_engine'), host.indexOf('def _apply_variant_net'));
-    // UCIHOST-1 (3.1.335): the fast path also waits for the setup to finish, so a search cannot
-    // start between popen_uci and the Threads/Hash/WDL/net setoptions (each of which stopped it).
-    ok('NATIVE-4: get_engine reuses the cached engine only while its process is alive and its setup has finished',
-       /def _engine_dead\(e\):[\s\S]{0,80}?e\.protocol\.returncode\.done\(\)/.test(host)
-       && /e = engine\s*if e is not None and _engine_ready and not _engine_dead\(e\):\s*return e/.test(ge));
-    ok('...a dead one is closed and reopened under the init lock, and gets the panel\'s options back (Threads/Hash first, no 2048 MB detour)',
-       /with _engine_init_lock:[\s\S]*?relaunch = engine is not None and _engine_dead\(engine\)[\s\S]*?engine = None[\s\S]*?popen_uci/.test(ge)
-       && /engine_options\.get\('Threads', FULL_THREADS\)/.test(ge) && /engine_options\.get\('Hash', FULL_HASH_MB\)/.test(ge)
-       && /if relaunch:\s*for key, value in list\(engine_options\.items\(\)\):[\s\S]{0,80}?_apply_option\(key, value\)/.test(ge));
-    ok('...and a configure applies its options through the same _apply_option',
-       /engine_options\[key\] = value\s*_apply_option\(key, value\)/.test(host) && /def _apply_option\(key, value\):[\s\S]{0,300}?_apply_variant_net/.test(host));
-}
 // ---- NATIVE-8 (audit 3.1.329): the Fairy net fetch survives a Python with no CA certificates ----
 // (run end to end against a local HTTPS server with an empty CA store; this pins the shape the run checked)
 {
@@ -115,7 +98,7 @@ for plat in ('win32', 'darwin', 'linux'):
             seen.append(kw); return types.SimpleNamespace()
     chess = types.SimpleNamespace(engine=types.SimpleNamespace(SimpleEngine=SE))
     subprocess.CREATE_NO_WINDOW = 0x08000000   # absent off Windows; the host reads it with getattr
-    ns = {'engine': None, 'load_chess': lambda: None, '_engine_dead': lambda e: False, '_engine_init_lock': threading.Lock(), 'dbg': lambda m: None,
+    ns = {'engine': None, 'load_chess': lambda: None, '_engine_dead': lambda e: False, 'dbg': lambda m: None,
           'chess': chess, '_ENGINE_PATH': 'sf.exe', 'engine_options': {}, 'FULL_THREADS': 1, 'FULL_HASH_MB': 16, 'FIRST_START_LIMIT_S': 60,
           '_apply_variant_net': lambda v: None, '_apply_option': lambda k, v: None,
           'sys': types.SimpleNamespace(platform=plat), 'os': __import__('os')}
@@ -213,25 +196,32 @@ log = []
 class SE:
     @staticmethod
     def popen_uci(path, **kw):
-        log.append(['open']); return types.SimpleNamespace()
-ns = {'engine': None, 'load_chess': lambda: None, '_engine_dead': lambda e: False, '_engine_init_lock': threading.Lock(), 'engine_lock': threading.Lock(),
-      'request_lock': threading.Lock(), 'current_analysis': None, 'configure_cut': None, 'dbg': lambda m: None,
+        log.append(['open']); return types.SimpleNamespace(close=lambda: log.append(['close']))
+ns = {'engine': None, 'load_chess': lambda: None, '_engine_dead': lambda e: False, 'dbg': lambda m: None,
       'chess': types.SimpleNamespace(engine=types.SimpleNamespace(SimpleEngine=SE)), '_ENGINE_PATH': 'sf', 'engine_options': {},
       'FULL_THREADS': 18, 'FULL_HASH_MB': 2048, 'FIRST_START_LIMIT_S': 60, 'sys': types.SimpleNamespace(platform='darwin'), 'os': __import__('os'),
       '_apply_variant_net': lambda v: None, '_apply_option': lambda k, v: log.append(['set', k, v])}
 exec(compile(ast.Module(body=body, type_ignores=[]), sys.argv[1], 'exec'), ns)
 ns['do_configure']({'options': {'MultiPV': 1, 'Threads': 2, 'Hash': 64}})
 ns['do_configure']({'options': {'Threads': 4, 'Hash': 128}})
+ns['_engine_dead'], first = (lambda e: e is first), ns['engine']   # it dies
+log.append(['died'])
+ns['do_configure']({'options': {'UCI_Elo': 1500}})
+ns['get_engine']()
 print(json.dumps(log))`;
     const r = await pyRun(['-I', '-B', '-c', py, ROOT + '/native-host/uci-native-host.py'], {encoding: 'utf8'});
     if (r.error) console.log('ok   REGRESS-2: skipped (no python3 here)');
     else {
         let log = null; try { log = JSON.parse(r.stdout); } catch (e) { log = (r.stderr || '').slice(-300); }
         ok('REGRESS-2: the engine is opened once, at the first configure\'s Threads 2 / Hash 64 (no 18-thread / 2048 MB start)',
-           Array.isArray(log) && log.filter(x => x[0] === 'open').length === 1
+           Array.isArray(log) && log.slice(0, log.findIndex(x => x[0] === 'died')).filter(x => x[0] === 'open').length === 1
            && JSON.stringify(log.slice(0, 3)) === JSON.stringify([['open'], ['set', 'Threads', 2], ['set', 'Hash', 64]]), log);
         ok('...and a later configure on the open engine still applies its new Threads/Hash',
-           Array.isArray(log) && JSON.stringify(log.slice(-2)) === JSON.stringify([['set', 'Threads', 4], ['set', 'Hash', 128]]), log);
+           Array.isArray(log) && JSON.stringify(log.slice(log.findIndex(x => x[0] === 'died') - 2).slice(0, 2)) === JSON.stringify([['set', 'Threads', 4], ['set', 'Hash', 128]]), log);
+        const again = Array.isArray(log) ? log.slice(log.findIndex(x => x[0] === 'died') + 1) : [];
+        ok('...a dead engine is closed and opened again once, at the panel\'s Threads/Hash and with every option it had',
+           again.filter(x => x[0] === 'open').length === 1 && JSON.stringify(again.slice(0, 4)) === JSON.stringify([['close'], ['open'], ['set', 'Threads', 4], ['set', 'Hash', 128]])
+           && [['MultiPV', 1], ['UCI_Elo', 1500]].every(([k, v]) => again.filter(x => x[1] === k && x[2] === v).length === 1), again);
     }
 })();
 // ---- BOUNDARY-3 (audit 3.1.330): the Tetrarch host runs uci.py under its own (installer-pinned) Python, and an engine
@@ -385,6 +375,68 @@ print(json.dumps(r))`;
             && Object.values(two).every(m => JSON.stringify(m.allowed_origins) === `["chrome-extension://${B}/","chrome-extension://${A}/"]`), [second, two]);
     } finally { fs.rmSync(d, {recursive: true, force: true}); }
 })().catch(e => { fails++; console.log('FAIL INSTALL threw: ' + (e && e.stack || e)); });
+// ---- which search ends when: the real hosts over a stand-in engine that searches until its time or a `stop` ----
+(async () => {
+    const os = require('os'), path = require('path'), {spawn, spawnSync} = require('child_process');
+    const FAKE = `import sys, threading, time
+halt = threading.Event()
+def say(*l): print(*l, sep='\\n', flush=True)
+def search(ms):
+    end = time.time() + ms / 1000
+    while time.time() < end and not halt.is_set(): say('info depth 1 score cp 10 nodes 1 nps 1 pv e2e4 e7e5'); time.sleep(0.02)
+    say('bestmove e2e4')
+for line in sys.stdin:
+    t = line.split()
+    if t[0] == 'uci': say('option name UCI_Variant type combo default chess var chess var trapdoor', 'option name Hash type spin default 1 min 1 max 99', 'uciok')
+    elif t[0] == 'isready': say('readyok')
+    elif t[0] == 'go': open(__file__ + '.go', 'a').write('g'); halt.clear(); threading.Thread(target=search, args=(int(t[t.index('movetime') + 1]),), daemon=True).start()
+    elif t[0] == 'stop': halt.set()
+    elif t[0] == 'quit': break
+`;
+    for (const [host, files] of [['uci-native-host.py', {'uci-native.path': 'uci.py'}], ['trapdoor-host.py', {'trapdoor-path': 'uci.py'}], ['tetrarch-host.py', {'tetrarch-path': ''}]]) {
+        const d = fs.mkdtempSync(path.join(os.tmpdir(), 'mephisto-stop-')), one = host.startsWith('tetrarch'), name = host.split('-host')[0];
+        let p;
+        try {
+            const py = spawnSync('python3', ['-c', 'import sys; print(sys.executable)' + (host[0] === 'u' ? '; import chess.engine' : '')], {encoding: 'utf8'});
+            if (py.status !== 0) { console.log(`ok   STOP: ${name} skipped (no python3, or no python-chess here)`); continue; }
+            for (const f of fs.readdirSync(ROOT + '/native-host')) if (/\.py$/.test(f)) fs.copyFileSync(ROOT + '/native-host/' + f, path.join(d, f));
+            fs.writeFileSync(path.join(d, 'uci.py'), `#!${py.stdout.trim()}\n` + FAKE, {mode: 0o755});
+            for (const [f, to] of Object.entries(files)) fs.writeFileSync(path.join(d, f), path.join(d, to));
+            p = spawn('python3', ['-B', path.join(d, host)], {env: {...process.env, TETRARCH_DIR: ''}, stdio: ['pipe', 'pipe', 'ignore']});
+            const got = [], waits = []; let buf = Buffer.alloc(0);
+            p.stdout.on('data', (b) => { buf = Buffer.concat([buf, b]);
+                while (buf.length >= 4 && buf.length >= 4 + buf.readUInt32LE(0)) { const n = 4 + buf.readUInt32LE(0); got.push(JSON.parse(buf.subarray(4, n))); buf = buf.subarray(n); }
+                for (const w of [...waits]) w(); });
+            const until = (f, ms = 20000) => new Promise(res => { const w = () => { const r = f(); if (r) end(r); }, end = (r) => { clearTimeout(t); waits.splice(waits.indexOf(w), 1); res(r); }, t = setTimeout(() => end(null), ms); waits.push(w); w(); });
+            const send = (m) => { const b = Buffer.from(JSON.stringify(m)), l = Buffer.alloc(4); l.writeUInt32LE(b.length); p.stdin.write(Buffer.concat([l, b])); };
+            const search = (id, time) => send({id, cmd: 'analyse', fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', fen4: 'x', time});
+            const running = (id) => until(() => got.some(m => m.id === id && m.info)), answer = (id) => until(() => got.find(m => m.id === id && !m.info));
+            const lives = async (id) => { const n = got.length; return !!await until(() => got.slice(n + 3).some(m => m.id === id && m.info)) && !got.some(m => m.id === id && !m.info); };
+            const brief = (m) => m && [!!m.superseded, m.done === true, m.error];
+            const is = (what, have, want) => ok(`STOP: ${name}: ${what}`, JSON.stringify(have) === JSON.stringify(want), have);
+            search(1, 60000); await running(1);
+            send({id: 2, cmd: 'stop', search: 99});
+            is('a stop for another search changes nothing', [(await answer(2))?.ok, await lives(1)], [true, true]);
+            send({id: 3, cmd: 'stop', search: 1});
+            is('a stop ends the search it names at once, and that search says so', [(await answer(3))?.ok, brief(await answer(1))], [true, [true, true, undefined]]);
+            search(4, 60000); await running(4); search(5, 60000); search(6, 60000); send({id: 7, cmd: 'stop', search: 6});
+            if (one) {
+                is('a newer search waits for the running one', [(await answer(7))?.ok, await lives(4)], [true, true]);
+                send({id: 8, cmd: 'stop', search: 4});
+            }
+            is(one ? 'searches cut while they wait answer without running' : 'a newer search ends the ones before it', [brief(await answer(4)), brief(await answer(5)), brief(await answer(6))], Array(3).fill([true, true, undefined]));
+            if (host[0] === 'u') {
+                send({id: 20, cmd: 'configure', options: {Hash: 8}}); await answer(20);
+                search(21, 60000); await running(21); send({id: 22, cmd: 'configure', options: {Hash: 8}});
+                is('a configure that changes nothing is answered while the search goes on', [(await answer(22))?.ok, await lives(21)], [true, true]);
+                send({id: 23, cmd: 'configure', options: {Hash: 9}});
+                is('one that changes something ends the search', [brief(await answer(21)), (await answer(23))?.ok], [[true, true, undefined], true]);
+            }
+            search(9, 60); const last = await answer(9), went = fs.readFileSync(path.join(d, 'uci.py.go'), 'utf8').length;
+            is('the next search is answered as usual', [brief(last), last?.bestmove, went], [[false, true, undefined], 'e2e4', one ? 3 : went]);
+        } finally { try { p?.stdin.end(); } catch (e) { /* gone */ } p?.kill(); fs.rmSync(d, {recursive: true, force: true}); }
+    }
+})().catch(e => { fails++; console.log('FAIL STOP threw: ' + (e && e.stack || e)); });
 // ---- a ping is asked for on every open of the panel, so it loads nothing that only a search needs ----
 (async () => {
     const os = require('os'), path = require('path'), {spawn} = require('child_process');
@@ -467,12 +519,14 @@ try:
     e, sent = Engine(), []
     h.get_engine, h.send_message = (lambda: e), sent.append
     def ask(mid=1, **m):
-        n = len(e.calls)
-        try: r = h.do_analyse({'id': mid, 'fen': start, 'time': 100, **m})
+        n, msg = len(e.calls), {'id': mid, 'cmd': 'analyse', 'fen': start, 'time': 100, **m}
+        h._on_arrival(msg); h._searches.arrived(msg)
+        try: r = h.do_analyse(msg)
         except Exception as x: r = {'error': str(x) or type(x).__name__}
-        return r, (e.calls[-1] if len(e.calls) > n else None)
+        h._searches.answered(msg)
+        return {**r, 'cut': msg.get('cut')}, (e.calls[-1] if len(e.calls) > n else None)
     r, c = ask(mid=4, multipv=3)
-    out['plain'] = [r['bestmove'], 'superseded' in r, c[2], c[1].time, list(sent)]
+    out['plain'] = [r['bestmove'], bool(r['cut']), c[2], c[1].time, list(sent)]
     out['clamped'] = ask(multipv=20)[1][2]
     out['limits'] = [[c[1].depth, c[1].nodes, c[1].time] for c in (ask(depth=9)[1], ask(nodes=500, depth=9)[1])]
     r, c = ask(fen='8/8/8/8/8/8/8/8 w - - 0 1'); out['no_kings'] = [r.get('error'), c is None]
@@ -492,10 +546,10 @@ try:
     e.slow, first = True, {}
     t = threading.Thread(target=lambda: first.update(ask(mid=5, time=5000)[0])); t.start()
     end = time.time() + 10
-    while h.current_analysis is None and time.time() < end: time.sleep(0.005)
+    while h._searches.running is None and time.time() < end: time.sleep(0.005)
     running = e.calls[-1][3]; e.slow = False
     second = ask(mid=6)[0]; t.join(10)
-    out['newer'] = [running.stopped.is_set(), first.get('superseded'), second.get('superseded'), second.get('bestmove')]
+    out['newer'] = [running.stopped.is_set(), first.get('cut'), second.get('cut'), second.get('bestmove')]
 finally:
     shutil.rmtree(d, ignore_errors=True)
 print(json.dumps(out))`;
@@ -515,7 +569,7 @@ print(json.dumps(out))`;
     is('...and an illegal one is an error, not sent to the engine', o.illegal, [true, true]);
     is('Chess960 is searched as Chess960, by variant or by option', o.c960, [false, true, true]);
     is('a mate for Black is negative', o.mate, -1);
-    is('a newer request stops the running search, which says superseded; the newer answer does not', o.newer, [true, true, null, 'e2e4']);
+    is('a newer request stops the running search, which is marked as cut; the newer one is not', o.newer, [true, true, null, 'e2e4']);
 })().catch(e => { fails++; console.log('FAIL GAP-13 threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 follow-up L30: the native host's tbprobe answers a WDL-only folder's verdict instead of "missing table" ----
 // (runs the host's own do_tbprobe over a stand-in KRvK set: WDL present, every DTZ lookup missing, as python-chess raises it)
@@ -1363,23 +1417,6 @@ print(json.dumps(out))`;
     ok('REMOTE-1 (3.1.335): the start position is still accepted under chess and under a variant',
        got && got['chess ' + START] === 'accepted' && got['crazyhouse ' + START] === 'accepted', got);
 })();
-{
-    // The race itself was run with python-chess and a fake UCI engine (a search started in the
-    // window came back at depth 6-7, unflagged; after the fix it waits and runs to its limit).
-    // This pins the shape: the lock-free fast path needs the ready flag, which goes False before a
-    // new engine is published and True only after every setoption of the open or relaunch.
-    const host = fs.readFileSync(ROOT + '/native-host/uci-native-host.py', 'utf8');
-    const ge = host.slice(host.indexOf('def get_engine'), host.indexOf('def _apply_variant_net'));
-    ok('UCIHOST-1 (3.1.335): the fast path returns the engine only once its setup has finished',
-       /^_engine_ready = False$/m.test(host)
-       && /e = engine\s*if e is not None and _engine_ready and not _engine_dead\(e\):\s*return e/.test(ge), ge.slice(0, 160));
-    const open = ge.indexOf('if engine is None:');
-    const off = ge.indexOf('_engine_ready = False', open), pub = ge.indexOf('popen_uci', open);
-    ok('UCIHOST-1 (3.1.335): ...the flag is cleared before a new engine is published', open > 0 && off > open && off < pub, [open, off, pub]);
-    const on = ge.indexOf('_engine_ready = True');
-    ok('UCIHOST-1 (3.1.335): ...and set only after the net and a relaunch\'s re-applied options',
-       on > ge.indexOf('_apply_variant_net(None)') && on > ge.indexOf('_apply_option(key, value)') && on > pub, on);
-}
 // ---- CLICKER-1 (audit 3.1.337): a gesture that fails after the press (pyautogui's corner fail-safe) releases the button ----
 (async () => {
     // asynchronous for the same reason as the NATIVEA-3 block: a blocking spawnSync stalls timer-raced checks

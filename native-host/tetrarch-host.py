@@ -10,16 +10,14 @@
 # `chess.Move`, so `n14` is not a square it can name, `position fen4 ...` is not
 # a command it can send, and `go rtime/btime/ytime/gtime` is not a clock shape it
 # models. SimpleEngine would reject Tetrarch's output before we ever saw it. So
-# this host speaks the line protocol directly over a pipe -- which is also less
-# machinery than the two-player hosts need, because Tetrarch is single-threaded:
-# `go` runs to completion and this host never sends `stop` (the engine honours it at the
-# next completed depth), so there is no cancellation to model and no post-bestmove chain to harvest.
+# this host speaks the line protocol directly over a pipe. (Tetrarch honours `stop` at the
+# next completed depth.)
 #
 # Engine path resolution order:
 #   1. $TETRARCH_DIR   2. a sibling file `tetrarch-path`
 #   3. ../../Tetrarch, relative to this folder (only when the host runs in place and no tetrarch-path exists)
 import os, sys
-from host_common import DIR, UciPipe, dbg, read_sibling, send_message, serve
+from host_common import DIR, Searches, UciPipe, dbg, read_sibling, send_message, serve
 
 def _resolve_repo():
     return (os.environ.get('TETRARCH_DIR') or read_sibling('tetrarch-path')
@@ -40,6 +38,7 @@ def _resolve_python():
 # --- the engine ------------------------------------------------------------- #
 _repo = _resolve_repo()
 _engine = UciPipe()
+_searches = Searches()
 
 # An engine silent this long at start or after setoption is hung. Long on purpose: the engine is killed
 # at the limit, and a first start on a slow disk (Python, numpy, the net) must be allowed to finish.
@@ -136,18 +135,13 @@ def do_configure(data):
         raise RuntimeError('Tetrarch stopped during configure' + (f': {why}' if why else ''))
     return {'ok': True}
 
-_newest = 0
-def _number(msg):
-    # numbered as it ARRIVES, not when its turn on the engine worker comes: a number taken there would
-    # always be the newest, and nothing queued behind a search would ever be superseded
-    global _newest
-    if msg.get('cmd') == 'analyse':
-        _newest += 1
-        msg['_number'] = _newest
+def _on_arrival(msg):
+    # A newer position cuts the ones that still wait behind the running search. That one may finish: it
+    # ends with its movetime, and nothing but a `stop` that names it cuts it short.
+    if msg['cmd'] == 'analyse':
+        _searches.cut(lambda search: search is not _searches.running)
 
 def do_analyse(data):
-    if data['_number'] != _newest:
-        return {'superseded': True}     # a newer position arrived while we queued
     _start_engine()
     # FEN4 is a SINGLE TOKEN with the newlines stripped (RULES.md §11), and the
     # board is found by the LAST '-' in the string -- so it must never be split
@@ -186,13 +180,13 @@ def do_analyse(data):
         if not info:
             return
         lines[info.get('multipv', 1)] = info
-        if data['_number'] == _newest:
+        if not data.get('cut'):
             send_message({'id': data.get('id'), 'info': info})
 
     ms = int(data.get('time') or 1000)
-    _engine.send(f"go movetime {ms}")
-    # This host never sends `stop`, so a search ends with its own bestmove. Give it the move
-    # budget plus a generous margin rather than a fixed timeout: a slow machine must not have
+    if not _searches.start(data, lambda: _engine.send('stop'), lambda: _engine.send(f"go movetime {ms}")):
+        return {}
+    # Give it the move budget plus a generous margin rather than a fixed timeout: a slow machine must not have
     # its answer declared missing while the engine is still working on it. Past it the engine is
     # killed, or a search that never answers held every later position and configure behind it.
     bm = _engine.read_until('bestmove', ms / 1000.0 + SEARCH_GRACE_S, on_line)
@@ -242,4 +236,4 @@ def do_pgn4(data):
             'variant': game.variant, 'frames': frames, 'terminations': terminations}
 
 if __name__ == '__main__':
-    serve({'analyse': do_analyse, 'configure': do_configure, 'pgn4': do_pgn4}, on_close=_engine.kill, on_arrival=_number)
+    serve({'analyse': do_analyse, 'configure': do_configure, 'pgn4': do_pgn4}, _searches, _engine.kill, _on_arrival)
