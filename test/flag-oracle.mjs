@@ -1,6 +1,6 @@
 // HOW OFTEN HUMANIZE LOSES ON TIME. Plays whole games on a walking clock against an opponent who
-// answers at once (the worst case: their clock never helps ours), with the REAL think chain lifted out
-// of src/popup/popup.js by node:vm, as test/think-oracle.mjs does: the Humanize kind bands, Think Like
+// answers at once (the worst case: their clock never helps ours), with the REAL think chain of the
+// panel (test/think-world.mjs, as test/think-oracle.mjs has it): the Humanize kind bands, Think Like
 // Your Time Control (hz_think_ms and its cap), the cursor-travel subtraction, the cursor pacing
 // (clock_pace_timing), hz_clock_rail and the flag guard. Nothing of the think is reimplemented.
 //
@@ -21,34 +21,11 @@
 // Columns: flag = share of games lost on time; think = the mean think over all moves; spend = the
 // mean whole move (think + travel + lag); people = chess.com's mean spend per move at that control.
 //
-// Run:    node test/flag-oracle.mjs            (a few seconds, no network, seeded)
-import fs from 'node:fs';
-import path from 'node:path';
-import vm from 'node:vm';
+// Run:    node test/flag-oracle.mjs [games per cell = 4000]            (about 50 s of one core, no network, seeded)
 import {fileURLToPath} from 'node:url';
-import {createRequire} from 'node:module';
+import {rngFrom, pickKind, thinkWorld} from './think-world.mjs';
 
-const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-// popup.js and the panel files split out of it, as one text
-const {panelSource, declSrc} = createRequire(import.meta.url)(path.join(ROOT, 'test', 'panel-source.js'));
-const POPUP = panelSource(ROOT);
-// whole declarations, found by name wherever they live in the panel's files
-const decls = (...names) => names.map(n => declSrc(POPUP, n)).join('\n');
-const slice = (from, to) => {
-    const a = POPUP.indexOf(from), b = POPUP.indexOf(to, a);
-    if (a < 0 || b < 0) throw new Error(`panel source: cannot find ${a < 0 ? from : to} -- has the code moved?`);
-    return POPUP.slice(a, b);
-};
-function rngFrom(seed) {
-    let a = seed >>> 0;
-    return () => {
-        a = (a + 0x6D2B79F5) >>> 0;
-        let t = Math.imul(a ^ (a >>> 15), 1 | a);
-        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-}
-const SEED = 20261208, GAMES = 4000, LAG_MED = 91, LAG_SD = 0.63, TRAVEL_SLIDER = 400, SEARCH_TIME = 300;
+const SEED = 20261208, LAG_MED = 91, LAG_SD = 0.63, TRAVEL_SLIDER = 400, SEARCH_TIME = 300;
 
 // own moves per game, 0th..95th percentile in steps of 5, then the 99th (games not ended on time)
 const LENGTHS = {
@@ -60,34 +37,6 @@ const LENGTHS = {
 // (15+0: 11,460 moves; 30+0: 18,339; 60+0: 1,205,447; 60+1: 104,336; 180+0: 1,468,284)
 const PEOPLE = {'15+0': 0.39, '30+0': 0.68, '60+0': 1.26, '60+1': 2.28, '180+0': 3.15};
 
-function makeCtx(rnd, override) {
-    const NOW = 1700000000000;
-    const M = Object.create(Math); M.random = () => rnd();
-    const ctx = vm.createContext({Math: M, Number, Object, String, JSON, console, parseInt, Infinity,
-        Date: {now: () => NOW}, NOW,
-        config: {time_trouble: false, time_trouble_at: 30, clock_mode: false, mirror_mode: false,
-                 complexity_clock: false, humanize: true, human_times: false},
-        last_clocks: null, game_max_clock_s: 0, opp_spend: null, mirror_ratio: () => 0.9,
-        hz_phase_of: () => 'm', fen: ''});
-    ctx.fresh_timing = () => ctx.clock_pace_timing(
-        {think_time: 0, think_variance: 0, move_time: TRAVEL_SLIDER, move_variance: TRAVEL_SLIDER});
-    const run = (src) => vm.runInContext(override ? override(src) : src, ctx);
-    run(decls('HZ_CLOCK_EDGES', 'HZ_TC_MULT_MAX', 'hz_tc_class', 'hz_clock_bin'));
-    run(slice('// ==== HUMANIZE THINK ====', '// ==== END HUMANIZE THINK ===='));
-    run(decls('humanize_tc_inputs'));
-    run(decls('MOVE_MARGIN'));
-    run(decls('HZ_CLOCK_SHARE_MAX', 'HZ_RAIL_JITTER', 'hz_rail_cap', 'HZ_MOVES_LEFT_P90', 'HZ_FLOOR_MS', 'HZ_GUARD_SHARE',
-        'hz_moves_left', 'hz_flag_guard_ms', 'hz_flag_guard', 'HZ_LOW_CLOCK_SEARCH_MS', 'hz_search_ms', 'HZ_INC_THINK_SHARE', 'hz_inc_think_ms',
-        'pace_search_cap_ms', 'hz_clock_rail'));
-    run(decls('clock_aware', 'MIRROR_RATIO_DEFAULT'));
-    run(decls('clock_budget_ms', 'clock_move_budget_ms'));
-    run(decls('CLOCK_PACE_SHARE', 'CLOCK_PACE_FLOOR_MS', 'clock_pace_timing'));
-    run(decls('time_trouble_at', 'in_time_trouble'));
-    run(decls('cursor_travel_ms', 'hz_less_travel', 'hz_pace_think'));   // humanize_pick's travel subtraction and pacing tail
-    return ctx;
-}
-
-const KIND_MIX = [['quick', 0.086], ['normal', 0.663], ['long', 0.252]];
 const BANDS = {instant: [0, 150], quick: [250, 500], normal: [600, 1400], long: [2000, 4500]};   // humanize_pick's own
 
 function play(ctx, rnd, base, inc, len, thinkTc) {
@@ -98,7 +47,7 @@ function play(ctx, rnd, base, inc, len, thinkTc) {
         let kind;
         if (k === 1 || rnd() < 0.15) kind = 'instant';
         else if (k < 8) kind = 'quick';
-        else { let u = rnd(); kind = 'normal'; for (const [kk, p] of KIND_MIX) if ((u -= p) <= 0) { kind = kk; break; } }
+        else kind = pickKind(rnd);
         const [lo, w] = BANDS[kind];
         let t = lo + rnd() * w;
         if (thinkTc && kind !== 'instant') {
@@ -128,30 +77,32 @@ const drawLen = (q, rnd) => {
 const CASES = [['15+0', 15, 0, 60], ['30+0', 30, 0, 60], ['60+0', 60, 0, 60], ['60+1', 60, 1, '60+1'], ['180+0', 180, 0, 180]];
 // `only`: the cells to play ('H30+0' for Humanize, 'T30+0' for Think Like Your Time Control), default all.
 // Every cell has its own seeded generator, so playing fewer changes nothing in the others.
-export function run(override, label, fixedLen = null, only = null) {
+// `guard` false: without the flag guard. `len`: every game that long, default the lengths people play.
+export function run({guard = true, len = null, only = null, games = 4000} = {}) {
+    const override = guard ? undefined : (src) => src.replace(/const HZ_GUARD_SHARE = [^;]+;/, 'const HZ_GUARD_SHARE = Infinity;');
     const rows = [];
     for (const thinkTc of [false, true]) for (const [name, base, inc, lk] of CASES) {
         if (only && !only.includes((thinkTc ? 'T' : 'H') + name)) continue;
-        const rnd = rngFrom(SEED), ctx = makeCtx(rnd, override);
+        const rnd = rngFrom(SEED), ctx = thinkWorld({rnd, travel: () => TRAVEL_SLIDER, override});
         let flags = 0, th = 0, sp = 0;
-        for (let g = 0; g < GAMES; g++) {
-            const r = play(ctx, rnd, base, inc, fixedLen || drawLen(LENGTHS[lk], rnd), thinkTc);
+        for (let g = 0; g < games; g++) {
+            const r = play(ctx, rnd, base, inc, len || drawLen(LENGTHS[lk], rnd), thinkTc);
             flags += r.flag; th += r.think; sp += r.spend;
         }
-        rows.push({label, thinkTc, tc: name, flag: flags / GAMES, think: th / GAMES, spend: sp / GAMES});
+        rows.push({thinkTc, tc: name, flag: flags / games, think: th / games, spend: sp / games});
     }
     return rows;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-    const noGuard = (src) => src.replace(/const HZ_GUARD_SHARE = [^;]+;/, 'const HZ_GUARD_SHARE = Infinity;');
+    const games = Number(process.argv[2]) || undefined;
     const print = (rows, title) => {
         console.log(`\n${title}`);
         console.log('  mode        tc      flag   think ms  spend s  people s');
         for (const r of rows) console.log(`  ${(r.thinkTc ? 'think-tc' : 'humanize').padEnd(10)}  ${r.tc.padEnd(6)} ${(r.flag * 100).toFixed(1).padStart(5)}%  ${Math.round(r.think).toString().padStart(8)}  ${r.spend.toFixed(2).padStart(7)}  ${(PEOPLE[r.tc] ?? NaN).toFixed(2).padStart(8)}`);
     };
-    print(run(noGuard, 'off'), 'flag guard OFF (HZ_GUARD_SHARE = Infinity), game lengths as people play');
-    print(run(null, 'on'), 'flag guard ON (as shipped), game lengths as people play');
-    print(run(noGuard, 'off', 60), 'flag guard OFF, every game 60 own moves (a long game against a fast bot)');
-    print(run(null, 'on', 60), 'flag guard ON, every game 60 own moves');
+    print(run({games, guard: false}), 'flag guard OFF (HZ_GUARD_SHARE = Infinity), game lengths as people play');
+    print(run({games}), 'flag guard ON (as shipped), game lengths as people play');
+    print(run({games, guard: false, len: 60}), 'flag guard OFF, every game 60 own moves (a long game against a fast bot)');
+    print(run({games, len: 60}), 'flag guard ON, every game 60 own moves');
 }

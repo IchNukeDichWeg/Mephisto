@@ -1,9 +1,9 @@
 // Logic checks: release tools, docs and the manifest.
 // Run alone with: node test/logic/tooling.test.js
-const {contentSource, fs, vm, ROOT, ok, eq, fakeChrome, suiteSource, declSrc, methodSrc, panelFiles, panelSource, source, workerSource} = require('./harness');
+const {contentSource, fs, vm, ROOT, ok, eq, fakeChrome, suiteSource, declSrc, declsOf, methodSrc, panelFiles, panelSource, source, workerSource} = require('./harness');
 // one of the repo's own node scripts, run beside the other checks: a synchronous run holds this shard's event loop,
 // and on a busy machine the child processes of its other blocks are cut off with it
-const runScript = (file, ...args) => new Promise(res => require('child_process').execFile(process.execPath, [ROOT + '/' + file, ...args],
+const runNode = (...args) => new Promise(res => require('child_process').execFile(process.execPath, args,
     {encoding: 'utf8', timeout: 60000}, (e, stdout, stderr) => res({status: e ? e.code : 0, stdout, stderr})));
 {
     // the move classifier is injected into the page and Read from Screen captures the tab: both need host access to the page itself,
@@ -900,77 +900,47 @@ const runScript = (file, ...args) => new Promise(res => require('child_process')
         ok(T + 'and paints dark under a light system scheme', MC.themeIsDark() === true, MC.themeIsDark());
     }).catch(e => { fails++; console.log('FAIL ' + T + 'config-store run threw: ' + String(e).slice(0, 120)); });
 })();
-// THINKORACLE-1: the oracle's `rail` column must print the rail itself, not one jittered draw of
-// hz_rail_cap, and a binding rail must show up in a plateau column (an exact-value count cannot see
-// it since HZ_RAIL_JITTER). Runs the REAL test/think-oracle.mjs against the REAL popup.js at a small
-// draw count and reads its first table back.
-{
-    const T = 'THINKORACLE-1 (3.1.335): ';
-    let src = fs.readFileSync(ROOT + '/test/think-oracle.mjs', 'utf8');
-    const rootLine = 'const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));';
-    ok(T + 'the oracle still derives ROOT the way this check rewrites it', src.includes(rootLine));
-    src = src.replace(rootLine, 'const ROOT = ' + JSON.stringify(ROOT) + ';')
-        .replace(/const DRAWS = \d+;/, 'const DRAWS = 2000;').replace(/const GAMES = 200,/, 'const GAMES = 10,');
-    const r = require('child_process').spawnSync(process.execPath, ['--input-type=module'], {input: src, encoding: 'utf8', timeout: 60000});
-    ok(T + 'the oracle runs to the end', r.status === 0, (r.stderr || '').slice(0, 300));
-    const lines = (r.stdout || '').split('\n');
-    const hi = lines.findIndex(l => /^\s+tc\s+clk\s+n\s+mean/.test(l));
-    const head = hi >= 0 ? lines[hi].trim().split(/\s+/) : [];
-    const rows = {};
-    for (let i = hi + 1; hi >= 0 && i < lines.length && lines[i].trim(); i++) {
-        const f = lines[i].trim().split(/\s+/);
-        rows[f[0] + ' ' + f[1]] = Object.fromEntries(head.map((h, k) => [h, f[k]]));
-    }
-    const col = (cell, c) => rows[cell] ? rows[cell][c] : undefined;
+// The real test/think-oracle.mjs on the real think chain, at a small draw count, and its first two tables read back.
+// 1: the `rail` column must print the rail itself, not one jittered draw of hz_rail_cap, and a binding rail must show
+// up in a plateau column (an exact-value count cannot see it since HZ_RAIL_JITTER). 2: section 2 must subtract the
+// cursor travel the panel subtracts, which fresh_timing paces to the clock through the always-on clock_pace_timing,
+// not the raw 400 ms slider x 1.5.
+(async () => {
+    const r = await runNode(ROOT + '/test/think-oracle.mjs', '2000', '10');
+    ok('THINKORACLE (3.1.335): the oracle runs to the end', r.status === 0, r.stderr.slice(0, 300));
+    const lines = r.stdout.split('\n');
+    // the first table under the line with `title`: its column names, and at(row, column)
+    const table = (title) => {
+        const from = lines.findIndex(l => l.includes(title)), top = lines.findIndex((l, i) => i > from && /^\s+tc\s+clk/.test(l));
+        const [head = [], ...rows] = lines.slice(top, lines.findIndex((l, i) => i > top && !l.trim())).map(l => l.trim().split(/\s+/));
+        return {head, at: (cell, col) => rows.find(f => `${f[0]} ${f[1]}` === cell)?.[head.indexOf(col)]};
+    };
+    const first = table(''), second = table('the same draw with the shipped Simulated Move Time');
+    const rail = first.at, paced = (cell, col) => Number(second.at(cell, col));
     // T = clock-left: bullet 60 s x 15% = 9 s, rapid 600 s x 3% = 18 s, blitz 180 x 15% = 27 s. The oracle
     // thinks at fullmove 25, where the flag guard keeps 41 moves x 380 ms = 15.58 s in reserve and lets one
     // think take 2/41 of what is left over it (HZ_MOVES_LEFT_P90, HZ_FLOOR_MS, HZ_GUARD_SHARE).
-    ok(T + 'bullet at 15% (T = 9 s) is under the guard\'s reserve: the rail is 0', col('bullet 15%', 'rail') === '0', col('bullet 15%', 'rail'));
-    ok(T + 'rapid at 3% (T = 18 s) prints the guard under the 250 ms rail, 2 x (18000 - 15580) / 41 = 118', col('rapid 3%', 'rail') === '118', col('rapid 3%', 'rail'));
-    ok(T + 'blitz at 15% (T = 27 s) prints the guard, 2 x (27000 - 15580) / 41 = 557, under 27000/15', col('blitz 15%', 'rail') === '557', col('blitz 15%', 'rail'));
-    ok(T + 'classical at a full clock prints the guard, 2 x (1800000 - 15580) / 41 = 87045', col('classical 100%', 'rail') === '87045', col('classical 100%', 'rail'));
-    ok(T + 'under 8 s the rail is 0', col('blitz 3%', 'rail') === '0', col('blitz 3%', 'rail'));
-    ok(T + 'no exact-value =rail / =250 column counts hits on a jittered value', !head.includes('=rail') && !head.includes('=250'), head);
+    ok('THINKORACLE-1 (3.1.335): bullet at 15% (T = 9 s) is under the guard\'s reserve: the rail is 0', rail('bullet 15%', 'rail') === '0', rail('bullet 15%', 'rail'));
+    ok('THINKORACLE-1 (3.1.335): rapid at 3% (T = 18 s) prints the guard under the 250 ms rail, 2 x (18000 - 15580) / 41 = 118', rail('rapid 3%', 'rail') === '118', rail('rapid 3%', 'rail'));
+    ok('THINKORACLE-1 (3.1.335): blitz at 15% (T = 27 s) prints the guard, 2 x (27000 - 15580) / 41 = 557, under 27000/15', rail('blitz 15%', 'rail') === '557', rail('blitz 15%', 'rail'));
+    ok('THINKORACLE-1 (3.1.335): classical at a full clock prints the guard, 2 x (1800000 - 15580) / 41 = 87045', rail('classical 100%', 'rail') === '87045', rail('classical 100%', 'rail'));
+    ok('THINKORACLE-1 (3.1.335): under 8 s the rail is 0', rail('blitz 3%', 'rail') === '0', rail('blitz 3%', 'rail'));
+    ok('THINKORACLE-1 (3.1.335): no exact-value =rail / =250 column counts hits on a jittered value', !first.head.includes('=rail') && !first.head.includes('=250'), first.head);
     // blitz at 15%: the table mean is 3744 ms against a 717 ms guard, so nearly every think sits on its plateau
-    ok(T + 'a binding rail shows up in the plateau column (blitz 15% ~rail > 0.9)', Number(col('blitz 15%', '~rail')) > 0.9, col('blitz 15%', '~rail'));
-    ok(T + 'a rail that barely binds stays low (classical 100% ~rail < 0.1)', Number(col('classical 100%', '~rail')) < 0.1, col('classical 100%', '~rail'));
-}
-// THINKORACLE-2: the oracle's section 2 must subtract the cursor travel the panel subtracts, which
-// fresh_timing paces to the clock through the always-on clock_pace_timing, not the raw 400 ms slider
-// x 1.5. Runs the REAL test/think-oracle.mjs against the REAL popup.js at a small draw count and
-// reads its second table back.
-{
-    const T = 'THINKORACLE-2 (3.1.335): ';
-    let src = fs.readFileSync(ROOT + '/test/think-oracle.mjs', 'utf8');
-    const rootLine = 'const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));';
-    ok(T + 'the oracle still derives ROOT the way this check rewrites it', src.includes(rootLine));
-    src = src.replace(rootLine, 'const ROOT = ' + JSON.stringify(ROOT) + ';')
-        .replace(/const DRAWS = \d+;/, 'const DRAWS = 2000;').replace(/const GAMES = 200,/, 'const GAMES = 10,');
-    const r = require('child_process').spawnSync(process.execPath, ['--input-type=module'], {input: src, encoding: 'utf8', timeout: 60000});
-    ok(T + 'the oracle runs to the end', r.status === 0, (r.stderr || '').slice(0, 300));
-    const lines = (r.stdout || '').split('\n');
-    // section 2 is the table right after the "Simulated Move Time (400 ms slider" line
-    const si = lines.findIndex(l => l.includes('the same draw with the shipped Simulated Move Time'));
-    const hi = si >= 0 ? lines.findIndex((l, i) => i > si && /^\s+tc\s+clk/.test(l)) : -1;
-    const head = hi >= 0 ? lines[hi].trim().split(/\s+/) : [];
-    const rows = {};
-    for (let i = hi + 1; hi >= 0 && i < lines.length && lines[i].trim(); i++) {
-        const f = lines[i].trim().split(/\s+/);
-        rows[f[0] + ' ' + f[1]] = Object.fromEntries(head.map((h, k) => [h, f[k]]));
-    }
-    const col = (cell, c) => rows[cell] ? Number(rows[cell][c]) : undefined;
-    ok(T + 'section 2 prints the travel it subtracts per cell', head.includes('travel'), head);
+    ok('THINKORACLE-1 (3.1.335): a binding rail shows up in the plateau column (blitz 15% ~rail > 0.9)', Number(rail('blitz 15%', '~rail')) > 0.9, rail('blitz 15%', '~rail'));
+    ok('THINKORACLE-1 (3.1.335): a rail that barely binds stays low (classical 100% ~rail < 0.1)', Number(rail('classical 100%', '~rail')) < 0.1, rail('classical 100%', '~rail'));
+    ok('THINKORACLE-2 (3.1.335): section 2 prints the travel it subtracts per cell', second.head.includes('travel'), second.head);
     // clock_pace_timing with Think 0 / Move 400: cap = max(150, 0.35 x budget), budget = T/30 here
-    ok(T + 'ultrabullet at a full clock (T = 15 s) subtracts 150 + 117/2 = 208.5', col('ultrabullet 100%', 'travel') === 208.5, col('ultrabullet 100%', 'travel'));
-    ok(T + 'blitz at 15% (T = 27 s) subtracts 315, not 600', col('blitz 15%', 'travel') === 315, col('blitz 15%', 'travel'));
-    ok(T + 'rapid at 3% (T = 18 s) subtracts 220', col('rapid 3%', 'travel') === 220, col('rapid 3%', 'travel'));
-    ok(T + 'with clock to spare (bullet full, T = 60 s) the slider stands: 600', col('bullet 100%', 'travel') === 600, col('bullet 100%', 'travel'));
+    ok('THINKORACLE-2 (3.1.335): ultrabullet at a full clock (T = 15 s) subtracts 150 + 117/2 = 208.5', paced('ultrabullet 100%', 'travel') === 208.5, paced('ultrabullet 100%', 'travel'));
+    ok('THINKORACLE-2 (3.1.335): blitz at 15% (T = 27 s) subtracts 315, not 600', paced('blitz 15%', 'travel') === 315, paced('blitz 15%', 'travel'));
+    ok('THINKORACLE-2 (3.1.335): rapid at 3% (T = 18 s) subtracts 220', paced('rapid 3%', 'travel') === 220, paced('rapid 3%', 'travel'));
+    ok('THINKORACLE-2 (3.1.335): with clock to spare (bullet full, T = 60 s) the slider stands: 600', paced('bullet 100%', 'travel') === 600, paced('bullet 100%', 'travel'));
     // ultrabullet at a full clock is under the guard's reserve at the oracle's fullmove 25 (41 x 380 ms =
     // 15.58 s > 15 s), so it plays 0 by design; blitz below carries the travel check (raw-slider stub: 0.196)
-    ok(T + 'ultrabullet full clock: under the flag guard\'s reserve, every think is 0', col('ultrabullet 100%', '=0') === 1, col('ultrabullet 100%', '=0'));
+    ok('THINKORACLE-2 (3.1.335): ultrabullet full clock: under the flag guard\'s reserve, every think is 0', paced('ultrabullet 100%', '=0') === 1, paced('ultrabullet 100%', '=0'));
     // (bullet at 15% is under the flag guard's reserve at the oracle's fullmove 25, so it plays 0 by design)
-    ok(T + 'blitz at 15%: =0 share is small once the travel is paced', col('blitz 15%', '=0') < 0.08, col('blitz 15%', '=0'));
-}
+    ok('THINKORACLE-2 (3.1.335): blitz at 15%: =0 share is small once the travel is paced', paced('blitz 15%', '=0') < 0.08, paced('blitz 15%', '=0'));
+})();
 {
     // the action block holds only keys Chrome reads there; the options page comes from options_ui (BACKGROUND1-2)
     const man = JSON.parse(fs.readFileSync(ROOT + '/manifest.json', 'utf8'));
@@ -1090,7 +1060,7 @@ const runScript = (file, ...args) => new Promise(res => require('child_process')
 // The cursor oracle itself runs: it cuts its subject out of the worker and the content script, so a renamed or
 // moved function stops it while every check above, which reads only its helpers, stays green.
 (async () => {
-    const r = await runScript('test/cursor-oracle.mjs');
+    const r = await runNode(ROOT + '/test/cursor-oracle.mjs');
     const spread = Number(/spread: x([\d.]+)/.exec(r.stdout)?.[1]);
     ok('CURSORORACLE: the oracle runs to the end', r.status === 0 && !/NaN|undefined/.test(r.stdout), [r.status, r.stderr.slice(0, 300)]);
     ok('CURSORORACLE: ...and a long move gets more time than a short one (Fitts spread over 1)', spread > 1, spread);
@@ -1658,16 +1628,17 @@ print(json.dumps(out))
     let threw = ''; try { c.args(['--nope']); } catch (e) { threw = e.message; }
     ok('G8: ...and refuses an unknown option', threw === 'unknown option --nope', threw);
 })().catch(e => { fails++; console.log('FAIL G8: screenshots checks threw: ' + (e && e.stack || e)); });
-// ---- G8: test/think-oracle.mjs: the seeded generator, the kind mix and the statistics it prints ----
+// ---- G8: the oracles' seeded generator and kind mix, and the statistics think-oracle prints ----
 {
     const src = fs.readFileSync(ROOT + '/test/think-oracle.mjs', 'utf8');
     const c = vm.createContext({Math, Number, vm: {runInContext: () => 0.25}, ctx: {hz_clock_bin: (f) => (f < 0.5 ? 0 : 1)},
-        TBL: {mean: {bullet: {m: [100, 50]}, blitz: {m: [200, 80]}}}, rnd: null});
-    vm.runInContext(['rngFrom', 'KIND_MIX', 'pickKind', 'mean', 'q', 'logsd', 'lag1', 'share', 'RAIL_JITTER', 'onRail', 'tableMean', 'n0', 'pct', 'clk']
+        TBL: {mean: {bullet: {m: [100, 50]}, blitz: {m: [200, 80]}}}});
+    const world = fs.readFileSync(ROOT + '/test/think-world.mjs', 'utf8');
+    vm.runInContext(declsOf(world, ['rngFrom', 'KIND_MIX', 'pickKind']) + '\n' + ['mean', 'q', 'logsd', 'lag1', 'share', 'RAIL_JITTER', 'onRail', 'tableMean', 'n0', 'pct', 'clk']
         .map(n => declSrc(src, n)).join('\n') + '\nthis.S = {rngFrom, pickKind, mean, q, logsd, lag1, share, onRail, tableMean, n0, pct, clk};', c);
     const S = c.S, r = S.rngFrom(20261128);
     ok('G8: think-oracle rngFrom is the same mulberry32 stream on every run', JSON.stringify([r(), r(), r()]) === JSON.stringify([0.9627261769492179, 0.18837198405526578, 0.3504589442163706]));
-    const kinds = [0, 0.085, 0.087, 0.748, 0.75, 0.9999, 1].map(u => { c.rnd = () => u; return S.pickKind(); });
+    const kinds = [0, 0.085, 0.087, 0.748, 0.75, 0.9999, 1].map(u => S.pickKind(() => u));
     ok('G8: ...pickKind walks the quick / normal / long mix in order (its shares sum to 1.001, so u = 1 is still long)',
        JSON.stringify(kinds) === JSON.stringify(['quick', 'quick', 'normal', 'normal', 'long', 'long', 'long']), kinds);
     ok('G8: ...mean, q (floor index) and share', S.mean([1, 2, 3, 6]) === 3 && S.q([5, 1, 4, 2, 3], 0.5) === 3 && S.q([5, 1, 4, 2, 3], 1) === 5
@@ -1749,17 +1720,11 @@ print(json.dumps([fast, slow, a == b, a[0]]))`;
 // Asynchronous: a synchronous run held this shard's event loop for up to 120 s, and on a busy machine the
 // other blocks' child processes (the G8 Python run) were cut off and failed with it.
 (async () => {
-    let src = fs.readFileSync(ROOT + '/test/flag-oracle.mjs', 'utf8');
-    const rootLine = 'const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));';
-    ok('FLAGORACLE: the oracle still derives ROOT the way this check rewrites it', src.includes(rootLine));
-    src = src.replace(rootLine, 'const ROOT = ' + JSON.stringify(ROOT) + ';').replace(/GAMES = 4000,/, 'GAMES = 500,')
-        .replace(/if \(process\.argv\[1\][\s\S]*$/, `const off = s => s.replace(/const HZ_GUARD_SHARE = [^;]+;/, 'const HZ_GUARD_SHARE = Infinity;');
-const pick = rows => Object.fromEntries(rows.map(r => [(r.thinkTc ? 'T' : 'H') + r.tc, r.flag]));
+    const r = await runNode('--input-type=module', '-e', `import {run} from ${JSON.stringify(require('url').pathToFileURL(ROOT + '/test/flag-oracle.mjs'))};
+const flags = (cells) => Object.fromEntries(run({games: 500, ...cells}).map(r => [(r.thinkTc ? 'T' : 'H') + r.tc, r.flag]));
 // only the cells asserted on below: all 40 took most of this shard's time
-console.log(JSON.stringify({on: pick(run(null, 'on', 60, ['H30+0', 'T30+0'])), on75: pick(run(null, 'on', 75, ['H60+0', 'T60+0'])),
-    off75: pick(run(off, 'off', 75, ['H60+0'])), people: pick(run(null, 'on', null, ['30+0', '60+0', '60+1', '180+0'].flatMap(t => ['H' + t, 'T' + t])))}));`);
-    const r = await new Promise(res => require('child_process').execFile(process.execPath, ['--input-type=module'], {encoding: 'utf8', timeout: 120000},
-        (e, stdout, stderr) => res({status: e ? e.code : 0, stdout, stderr})).stdin.end(src));
+console.log(JSON.stringify({on: flags({len: 60, only: ['H30+0', 'T30+0']}), on75: flags({len: 75, only: ['H60+0', 'T60+0']}),
+    off75: flags({guard: false, len: 75, only: ['H60+0']}), people: flags({only: ['30+0', '60+0', '60+1', '180+0'].flatMap(t => ['H' + t, 'T' + t])})}));`);
     let d = null; try { d = JSON.parse((r.stdout || '').trim().split('\n').pop()); } catch (e) { /* reported below */ }
     ok('FLAGORACLE: the oracle runs to the end', r.status === 0 && d, (r.stderr || '').slice(0, 300));
     if (d) {

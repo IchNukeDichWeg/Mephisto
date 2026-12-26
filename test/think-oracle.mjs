@@ -5,9 +5,9 @@
 // panel waits is not what the study measured. This draws it and counts.
 // The REAL hz_think_ms, hz_think_z, hz_think_cap, hz_clock_rail (with its flag guard, set at fullmove 25;
 // test/flag-oracle.mjs measures the guard over whole games), humanize_tc_inputs, clock_budget_ms,
-// clock_pace_timing, lognormal_ms and the pacing tail of humanize_pick are lifted out of src/popup/popup.js with
-// node:vm, the way test/cursor-oracle.mjs lifts the real cdpMove. Nothing is reimplemented: a rewrite
-// of the think code that kept the old shape is still caught, and a slice whose anchor moved throws
+// clock_pace_timing, lognormal_ms and the pacing tail of humanize_pick are lifted out of the panel's files
+// (test/think-world.mjs), the way test/cursor-oracle.mjs lifts the real cdpMove. Nothing is reimplemented:
+// a rewrite of the think code that kept the old shape is still caught, and a function that is gone throws
 // instead of quietly measuring half the pipeline.
 //
 // The columns, and what a HUMAN does:
@@ -36,14 +36,15 @@
 // game phase, the kind mix, the move class, and the Simulated Move Time slider. Everything that
 // turns those into milliseconds is lifted.
 //
-// Run:    node test/think-oracle.mjs          (single-threaded, a few seconds, no network)
+// Run:    node test/think-oracle.mjs [draws per cell = 20000] [games per class = 200]
+//         (single-threaded, a few seconds, no network)
 // Reseed: edit SEED below. Two runs at the same seed agree exactly.
 //
 // THE REPORT: why those four inputs are supplied, and what each is set to. Each comes from the board
 // or the engine lines in the panel, and the oracle has neither, so it is held fixed or mixed here.
 //   phase   'm', the middlegame row, in sections 1-3 and 5; section 4 walks o/m/e over a game. In the
 //           panel hz_phase_of reads it off the move list or the material.
-//   kind    drawn per think from KIND_MIX below (a measured game mix). In the panel humanize_pick picks
+//   kind    drawn per think from KIND_MIX (a measured game mix). In the panel humanize_pick picks
 //           it from the engine lines (the gap to the second line, the swing, the opening reel-off).
 //           'instant' never reaches the think tables, so it is not in the mix.
 //   class   null in sections 1-4, which hz_think_ms reads as a factor of 1, so those sections show the
@@ -53,105 +54,20 @@
 //           under sections 1-4. Section 5 prints what each class costs.
 //   slider  Simulated Move Time 0 ms, which isolates the think, everywhere but section 2; section 2
 //           uses the shipped 400 ms.
-import fs from 'node:fs';
-import path from 'node:path';
 import vm from 'node:vm';
-import {fileURLToPath} from 'node:url';
-import {createRequire} from 'node:module';
+import {rngFrom, KIND_MIX, pickKind, thinkWorld} from './think-world.mjs';
 
-const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-// the panel is popup.js plus the files split out of it, read as one text
-const {panelSource, declSrc} = createRequire(import.meta.url)(path.join(ROOT, 'test', 'panel-source.js'));
-// whole declarations, found by name wherever they live in the panel's files
-const decls = (...names) => names.map(n => declSrc(panelSource(ROOT), n)).join('\n');
-const slice = (file, from, to) => {
-    const s = file === POPUP ? panelSource(ROOT) : fs.readFileSync(path.join(ROOT, file), 'utf8');
-    const a = s.indexOf(from), b = s.indexOf(to, a);
-    if (a < 0 || b < 0) throw new Error(`${file}: cannot find ${a < 0 ? from : to} -- has the code moved?`);
-    return s.slice(a, b);
-};
-
-// mulberry32: one add-xorshift-multiply step. Not a cryptographic generator and does not need to be
-// -- what it has to do is give the same 1.2M draws on every run, so a number that moves means the
-// think code moved.
+const [DRAWS = 20000, GAMES = 200] = process.argv.slice(2).map(Number);
 const SEED = 20261128;
-function rngFrom(seed) {
-    let a = seed >>> 0;
-    return () => {
-        a = (a + 0x6D2B79F5) >>> 0;
-        let t = Math.imul(a ^ (a >>> 15), 1 | a);
-        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-}
-let rnd = rngFrom(SEED);
-
-// --- the panel state the lifted code reads ------------------------------------------------------
-// Math's methods are non-enumerable own properties, so inherit the whole object and shadow the one
-// call that has to be reproducible. Everything inside the vm keeps using Math.log, Math.exp and so on.
-const sandboxMath = Object.create(Math);
-sandboxMath.random = () => rnd();
-
-// The scrape is "a moment old" everywhere in popup.js (mine - (now - at)/1000). Freezing the clock
-// at last_clocks.at makes that age exactly zero, so a cell's clock-left is the number we set and not
-// the number minus however long the oracle took.
-const NOW = 1700000000000;
+const rnd = rngFrom(SEED);
 
 let PHASE = 'm';              // the phase row hz_phase_of would return; an INPUT here, see the report
 let TRAVEL_SLIDER = 0;        // Simulated Move Time in ms: 0 isolates the think, 400 is the shipped default
-
-const ctx = vm.createContext({
-    Math: sandboxMath, Number, Object, String, JSON, console, parseInt, Infinity,
-    Date: {now: () => NOW},
-    // Shipped defaults, with every pacing toggle off: that is the configuration the think tables were
-    // added for, and the one where hz_clock_rail rather than the pacing tail bounds the think.
-    config: {time_trouble: false, time_trouble_at: 30, clock_mode: false, mirror_mode: false,
-             complexity_clock: false, humanize: true, human_times: false},
-    last_clocks: null,
-    game_max_clock_s: 0,
-    opp_spend: null,                 // no measured opponent spend, so Mirror Time's branch is dead
-    mirror_ratio: () => 0.9,         // unreachable while mirror_mode is off; present so the lift links
-    hz_phase_of: () => PHASE,
-    // The real one reads the sliders through MephistoConfig and ends in clock_pace_timing, which is
-    // ungated: on any clock under about 51 s it scales the cursor travel down (400 ms slider: 600 ms
-    // at a full minute, 315 at 27 s, 200 at 9 s). The sliders come in as set (Think Time 0, so
-    // situational_timing, which only scales the think, has nothing to do) and the pacing is the
-    // lifted one. Taking the raw slider instead would subtract 600 ms everywhere and drive 91.5% of
-    // ultrabullet thinks to 0 where the panel drives about 57%.
-    fresh_timing: () => ctx.clock_pace_timing(
-        {think_time: 0, think_variance: 0, move_time: TRAVEL_SLIDER, move_variance: TRAVEL_SLIDER}),
-});
-
-const POPUP = 'src/popup/popup.js';
-// the clock-left bins and the lichess Speed classes the think tables are keyed by
-vm.runInContext(decls('HZ_CLOCK_EDGES', 'HZ_TC_MULT_MAX', 'hz_tc_class', 'hz_clock_bin'), ctx);
-// the think block whole: the measured tables, the AR(1) rhythm, the log-normal draw, the clock cap
-vm.runInContext(slice(POPUP, '// ==== HUMANIZE THINK ====', '// ==== END HUMANIZE THINK ===='), ctx);
-// where the time control, the clock fraction and the estimated game length come from
-vm.runInContext(decls('humanize_tc_inputs'), ctx);
-// the rails that bound the think with no pacing mode on
-vm.runInContext(decls('HZ_CLOCK_SHARE_MAX', 'HZ_RAIL_JITTER', 'hz_rail_cap', 'HZ_MOVES_LEFT_P90', 'HZ_FLOOR_MS', 'HZ_GUARD_SHARE',
-        'hz_moves_left', 'hz_flag_guard_ms', 'hz_flag_guard', 'HZ_LOW_CLOCK_SEARCH_MS', 'hz_search_ms', 'HZ_INC_THINK_SHARE', 'hz_inc_think_ms',
-        'pace_search_cap_ms', 'hz_clock_rail'), ctx);
-// ...and the budget the pacing tail's own duplicate rails sit under, plus its gate
-vm.runInContext(decls('clock_aware', 'MIRROR_RATIO_DEFAULT'), ctx);
-vm.runInContext(decls('clock_budget_ms', 'clock_move_budget_ms'), ctx);
-// the always-on pacing that fresh_timing ends in: it shortens the cursor travel on a short clock
-vm.runInContext(decls('CLOCK_PACE_SHARE', 'CLOCK_PACE_FLOOR_MS', 'clock_pace_timing'), ctx);
-vm.runInContext(decls('time_trouble_at', 'in_time_trouble'), ctx);
-// the other think path: Human Move Times, which replaces humanize's flat bands with one log-normal
-vm.runInContext(decls('HUMAN_TIME_SIGMA', 'HUMAN_TIME_MAX_K', 'HUMAN_TIME_CLAMPED_MEAN', 'HUMAN_TIME_MEAN', 'lognormal_ms'), ctx);
-
-// The cursor travel is subtracted from the think inside humanize_pick ("a person's clock time
-// includes moving the piece"), which is a second road to exactly 0 ms and had to come from source
-// rather than be re-derived here: the real hz_less_travel. `h` is the capped draw.
-// The pacing tail of humanize_pick is the real hz_pace_think: the Clock Mode budget cap, the DUPLICATE
-// rails (T < 20 -> 250, T < 8 -> 0) and the time-trouble zero. think and kind are its two live inputs.
-// The flag guard reads the move number off the position: every think here is set at fullmove
-// ORACLE_FULLMOVE, a middlegame move (the guard's reserve is the moves still to play from there).
+const ctx = thinkWorld({rnd, travel: () => TRAVEL_SLIDER, phase: () => PHASE});
+// The flag guard reads the move number off the position: every think here is set at a middlegame move (the
+// guard's reserve is the moves still to play from there).
 const ORACLE_FULLMOVE = 25;
 ctx.fen = `8/8/8/8/8/8/8/8 w - - 0 ${ORACLE_FULLMOVE}`;
-vm.runInContext(decls('cursor_travel_ms', 'hz_less_travel', 'hz_pace_think'), ctx);
 
 // const declarations do not become properties of the vm's global object, so the study's own tables
 // have to be read out of its lexical scope. They are what the draw is compared against.
@@ -167,20 +83,8 @@ const TCS = [['ultrabullet', 15, 0], ['bullet', 60, 0], ['blitz', 180, 0],
              ['rapid', 600, 0], ['classical', 1800, 0]];
 // Four of the eight clock bins: the scramble, the squeeze, the middle, and a clock nobody has touched.
 const FRACS = [0.03, 0.15, 0.45, 1.0];
-const DRAWS = 20000;
-// Over a game the kinds come out quick 8.6%, normal 66.3%, long 25.2% (the shipped comment's own
-// sim-human.mjs measurement at 1500 over 3,196 moves). Drawing one kind only would measure a corner:
-// hz_think_ms divides the kind factor back out by HZ_THINK_KIND_MEAN, so ONLY this mix is supposed to
-// come back at the table mean, and a single-kind draw is 14% off it by design.
-const KIND_MIX = [['quick', 0.086], ['normal', 0.663], ['long', 0.252]];
-const pickKind = () => {
-    let u = rnd();
-    for (const [k, p] of KIND_MIX) if ((u -= p) <= 0) return k;
-    return 'normal';
-};
-
 function setClock(base, inc, frac) {
-    ctx.last_clocks = {mine: frac * base, at: NOW, base, increment: inc, theirs: null};
+    ctx.last_clocks = {mine: frac * base, at: ctx.NOW, base, increment: inc, theirs: null};
     return ctx.humanize_tc_inputs('');
 }
 
@@ -191,7 +95,7 @@ function drawCell(base, inc, frac, cls = null) {
     const out = [], raw = [];
     let prev = null;
     for (let i = 0; i < DRAWS; i++) {
-        const kind = pickKind();
+        const kind = pickKind(rnd);
         const z = ctx.hz_think_z(prev, x.tc);
         prev = z;                       // the rhythm carries over, as hz_think_rhythm does in the panel
         const r = ctx.hz_think_ms(x.tc, x.phase, x.frac, x.est, kind, ctx.Math.random, cls, z);
@@ -204,14 +108,14 @@ function drawCell(base, inc, frac, cls = null) {
     // jitters anything over the cap DOWN by up to HZ_RAIL_JITTER, so the call runs with a random of
     // 0 (the top of the plateau): the seeded rnd() would print one arbitrary draw (blitz at 15%: 1760
     // for an 1800 ms rail) and spend a draw of the stream doing it.
-    const seeded = sandboxMath.random;
-    sandboxMath.random = () => 0;
+    const seeded = ctx.Math.random;
+    ctx.Math.random = () => 0;
     try {
         const tm = ctx.fresh_timing();    // the travel humanize_pick subtracts at this clock
         return {x, out, raw, rail: Math.round(ctx.hz_clock_rail(Number.MAX_VALUE, ctx.fen)),
                 travel: (Number(tm.move_time) || 0) + (Number(tm.move_variance) || 0) / 2};
     } finally {
-        sandboxMath.random = seeded;
+        ctx.Math.random = seeded;
     }
 }
 
@@ -313,7 +217,7 @@ ctx.config.clock_mode = false;
 // clock walks down through the bins and the phase advances, so the mean itself drifts, and a drifting
 // mean reads as a correlated draw whether or not the residual is. That is the suspected doubling, so
 // both are measured: raw = the draw out of hz_think_ms, emitted = after the cap and the rails.
-const GAMES = 200, MOVES = 60;
+const MOVES = 60;
 function walkGame(base, inc) {
     const raw = [], out = [];
     let prev = null;
@@ -321,7 +225,7 @@ function walkGame(base, inc) {
         // a clock that empties over the game, and the study's own phase order
         PHASE = i < 10 ? 'o' : i < 40 ? 'm' : 'e';
         const x = setClock(base, inc, Math.max(0.01, 1 - (i / MOVES) * 0.98));
-        const kind = pickKind();
+        const kind = pickKind(rnd);
         const z = ctx.hz_think_z(prev, x.tc);
         prev = z;
         const r = ctx.hz_think_ms(x.tc, x.phase, x.frac, x.est, kind, ctx.Math.random, null, z);
