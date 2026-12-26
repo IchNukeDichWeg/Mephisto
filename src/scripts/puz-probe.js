@@ -143,7 +143,7 @@
         if (!node || depth > 8) return;
         if (Array.isArray(node)) {
             const l = asLine(node);
-            if (l) lines.push(l);
+            if (l && lines.length < 20) lines.push(l);
             for (const v of node) harvestSan(v, sans, lines, plies, ratings, depth + 1);
             return;
         }
@@ -159,7 +159,7 @@
             if (nodeHasLine) ratings.unshift(nodeRating); else ratings.push(nodeRating);
         }
         for (const [k, v] of Object.entries(node)) {
-            if (typeof v === 'string' || Array.isArray(v)) {
+            if (typeof v === 'string') {   // an array adds its own line, above
                 const s = asSan(v);
                 if (s && sans.length < 20) sans.push(s);
                 const l = sanLine(k, v);
@@ -221,8 +221,14 @@
     });
 
     // Cheap pre-filter on the raw text; allows escaped slashes (chess.com Puzzle Rush "1k4rr\/1pp5\/").
-    const looksInteresting = (t) => /[rnbqkp1-8]{2,}\\?\/[rnbqkp1-8]{2,}\\?\//i.test(t)
-        || /"(?:solution|line|moves|tcn[a-z]*|fen\d?|initialfen)"\s*:/i.test(t);
+    const RANKS_RE = /[rnbqkp1-8]{2,}\\?\/[rnbqkp1-8]{2,}\\?\//i;
+    const KEYS = '(?:solution|line|moves|tcn[a-z]*|fen\\d?|initialfen)', KEY_RE = new RegExp(`^${KEYS}$`, 'i'), KEY_TEXT_RE = new RegExp(`"${KEYS}"\\s*:`, 'i');
+    const looksInteresting = (t) => RANKS_RE.test(t) || KEY_TEXT_RE.test(t);
+    // ...and the same on a parsed answer, up to the first sign: the full walk splits every text in it
+    const mayHold = (v, depth = 0) => typeof v === 'string' ? RANKS_RE.test(v)
+        : !v || typeof v !== 'object' || depth > 8 ? false
+        : Array.isArray(v) ? v.some(x => mayHold(x, depth + 1))
+        : Object.entries(v).some(([k, x]) => KEY_RE.test(k) || mayHold(x, depth + 1));
 
     function scan(text, where) {
         if (typeof text !== 'string' || text.length < 40 || text.length > 4e6) return;
@@ -310,7 +316,7 @@
                 return pr;
             };
         };
-        tapBody('json', o => scanData(o, 'res.json'));
+        tapBody('json', o => { if (mayHold(o)) scanData(o, 'res.json'); });
         tapBody('text', t => scan(t, 'res.text'));
     } catch (e) { /* */ }
 

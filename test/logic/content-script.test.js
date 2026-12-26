@@ -1969,6 +1969,8 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     ok('GAP-12: the page still reads its own fetch answer, and its arguments arrive', got === body && JSON.stringify(p.seen.fetched) === '["/x",{"method":"POST"}]', [got, p.seen.fetched]);
     p = boot(); got = await reads(() => new p.Resp(body).json());
     ok('GAP-12: res.json() hands the page its data, and a body the probe did not fetch is read there', got === body && await p.where() === 'res.json', got);
+    const jsonOf = async o => { p = boot(); await reads(() => new p.Resp(JSON.stringify(o)).json()); return p.where(); }, game = {pgn: 'e4 e5 Nf3 Nc6'};
+    eq('res.json() is searched when a key or a position in it says puzzle, as a text is', [await jsonOf({game, puzzle: {solution: ['f1c4', 'g8f6']}}), await jsonOf({a: [{board: data.puzzles[0].fen, x: ['f3f7']}]}), await jsonOf({game, puzzle: {answer: ['f1c4', 'g8f6']}}), await jsonOf(null)], ['res.json', 'res.json', '', '']);
     p = boot(); got = await reads(() => new p.Resp(body).text());
     ok('GAP-12: ...and res.text() too', got === JSON.stringify(body) && await p.where() === 'res.text', got);
     p = boot(); got = await reads(() => new p.Resp('not json').json());
