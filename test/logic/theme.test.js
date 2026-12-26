@@ -57,6 +57,14 @@ ok('each theme states its scheme, so scrollbars and select lists follow it', /:r
     const popup = read('src/popup/popup.html');
     ok('the panel uses nothing of Materialize', !/materialize|waves-|class="[^"]*(?<![\w-])btn\b/.test(popup) && !/materialize/.test(panelCssList));
 }
+// ---- icons ----
+{
+    // the icon font came from a font server, so opening Settings told that server so; without a network the icons were words
+    const files = fs.readdirSync(ROOT + '/src/options', {recursive: true}).filter(f => /\.(html|css|js)$/.test(f)).map(f => 'src/options/' + f);
+    eq('ICONS: no page asks for the icon font, or for any other', files.concat('src/popup/popup.html', 'src/popup/popup.css').filter(f => /material-icons|fonts\.g(?:static|oogleapis)|@font-face/.test(read(f))), []);
+    const drawn = plain(read('src/options/options.css')).match(/--icon: url\("data:image\/svg\+xml,[^"]+"\)/g) || [];
+    ok('ICONS: info, Advanced and search are drawn in the sheet, in the colour of the text', drawn.length === 3 && /\{ background: currentColor; mask: var\(--icon\)/.test(plain(read('src/options/options.css'))), drawn.length);
+}
 // ---- an exported file follows the reader's system ----
 (async () => {
     const rs = reviewSource();

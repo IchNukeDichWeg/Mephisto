@@ -61,8 +61,7 @@ export class SettingsPage {
         this.pullConfigValues();
     }
 
-    // An info icon on every tooltipped label. After translation, so the icon is never translated away. It is a
-    // ligature whose text is the word "info": aria-hidden, or a screen reader says it after every label.
+    // An info icon (options.css draws it) on every tooltipped label, after translation, which writes the label.
     // A settings label flows as text, so a wrapped label ends in its icon; whitespace before the icon (a
     // legacy row's, or before a separate .set-tip) would let it wrap alone onto a line of its own, so it
     // goes (the CSS margin is the gap).
@@ -71,9 +70,8 @@ export class SettingsPage {
             let icon = el.querySelector('.info-tooltip');      // legacy rows already have one
             if (!icon) {
                 icon = document.createElement('i');
-                icon.className = 'material-icons info-tooltip';
+                icon.className = 'info-tooltip';
                 icon.setAttribute('aria-hidden', 'true');
-                icon.textContent = 'info';
                 el.appendChild(icon);
             }
             if (!el.closest('.set-lbl')) continue;
@@ -177,9 +175,6 @@ export class SettingsPage {
     wireFilter() {
         const box = document.getElementById('settings_filter');
         if (!box) return;
-        // the words a person reads: an icon ligature's text ("info") is left out
-        const words = (el) => [...el.childNodes].map(n => n.nodeType === 3 ? n.nodeValue
-            : (n.nodeType === 1 && !n.classList.contains('material-icons')) ? words(n) : '').join('');
         // one setting each; .set-mix is the Humanize table, a row as a whole
         const ROWS = '.set-row, .set-key, .set-mix';
         let mo = null;
@@ -223,11 +218,11 @@ export class SettingsPage {
             const headHit = new Set();
             if (q) for (const sec of document.querySelectorAll('.set-sec')) {
                 const h = sec.querySelector('.set-h');
-                if (h && words(h).toLowerCase().includes(q)) headHit.add(sec);
+                if (h && h.textContent.toLowerCase().includes(q)) headHit.add(sec);
             }
             // EVERY row on the page: not every row sits inside a .set-sec
             for (const row of document.querySelectorAll(ROWS)) {
-                const hay = (words(row) + ' ' +
+                const hay = (row.textContent + ' ' +
                     [...row.querySelectorAll('[data-tooltip]')].map(el => el.getAttribute('data-tooltip')).join(' '))
                     .toLowerCase();
                 row.classList.toggle('filter-hidden', (!!q && !hay.includes(q) && !headHit.has(row.closest('.set-sec')))

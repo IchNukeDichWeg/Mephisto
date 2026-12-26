@@ -1105,12 +1105,8 @@ class GeneralSettings extends SettingsPage {
             // a switch held under a combined control (bindPairSelect) names itself by its hidden input
             if (fe.elem?.hidden && fe.elem.title) return fe.elem.title;
             const lbl = fe.elem?.closest?.('.set-row')?.querySelector('.set-lbl');
-            if (lbl) {
-                const c = lbl.cloneNode(true);
-                c.querySelectorAll('.material-icons').forEach(i => i.remove());
-                const text = c.textContent.replace(/\s+/g, ' ').trim();
-                if (text) return text;
-            }
+            const text = lbl?.textContent.replace(/\s+/g, ' ').trim();
+            if (text) return text;
             return String(fe.desc || fe.name).replace(/:\s*$/, '');
         };
         // The i18n key of that name, stored beside it: the panel's shortcut sheet and toggle line say the
@@ -1120,9 +1116,7 @@ class GeneralSettings extends SettingsPage {
             if (fe.elem?.hidden && fe.elem.title) return fe.elem.dataset?.i18nTitle || '';
             const keyed = fe.elem?.closest?.('.set-row')?.querySelector('.set-lbl')?.querySelectorAll('[data-i18n]') || [];
             if (keyed.length !== 1) return '';
-            const c = keyed[0].cloneNode(true);
-            c.querySelectorAll('.material-icons').forEach(i => i.remove());
-            return c.textContent.replace(/\s+/g, ' ').trim() === name ? keyed[0].dataset.i18n || '' : '';
+            return keyed[0].textContent.replace(/\s+/g, ' ').trim() === name ? keyed[0].dataset.i18n || '' : '';
         };
         const choices = () => this.formElements.filter(fe => fe.type === 'checkbox' && fe.elem)
             .map(fe => { const label = rowName(fe); return {setting: fe.name, label, key: rowKey(fe, label), def: fe.default === true}; })

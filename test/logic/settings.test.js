@@ -2466,7 +2466,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
         cloneNode() { throw new Error('not needed'); }
     }
     const E = (tag, cls, attrs, ...kids) => new El(tag, cls, attrs, kids);
-    const tip = (t) => E('span', 'tooltipped', {'data-tooltip': t}, E('i', 'material-icons info-tooltip', {}, 'info'));
+    const tip = (t) => E('span', 'tooltipped', {'data-tooltip': t}, E('i', 'info-tooltip'));
     const keyRow = (label, key) => E('div', 'set-key', {}, E('span', '', {}, label), E('button', '', {}, key));
     const box = E('input', '', {}); box.value = '';
     let listener = null; box.addEventListener = (t, f) => { listener = f; };
@@ -2513,7 +2513,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
         cloneNode() { throw new Error('not needed'); }
     }
     const E = (tag, cls, attrs, ...kids) => new El(tag, cls, attrs, kids);
-    const tip = (t) => E('span', 'tooltipped', {'data-tooltip': t}, E('i', 'material-icons info-tooltip', {}, 'info'));
+    const tip = (t) => E('span', 'tooltipped', {'data-tooltip': t}, E('i', 'info-tooltip'));
     const box = E('input', '', {}); box.value = '';
     let listener = null; box.addEventListener = (t, f) => { listener = f; };
     const a = E('div', 'set-row', {}, E('div', 'set-lbl', {}, E('span', '', {}, 'Autoplay'), tip('Plays the move for you.')));
@@ -2888,7 +2888,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
         closest(sel) { for (let e = this; e && e.nodeType === 1; e = e.parent) if (e.matches(sel)) return e; return null; }
     }
     const E = (tag, cls, attrs, ...kids) => new El(tag, cls, attrs, kids);
-    const tip = (t) => E('span', 'tooltipped', {'data-tooltip': t}, E('i', 'material-icons info-tooltip', {}, 'info'));
+    const tip = (t) => E('span', 'tooltipped', {'data-tooltip': t}, E('i', 'info-tooltip'));
     const row = (label, t, cls = '') => E('div', 'set-row ' + cls, {}, E('div', 'set-lbl', {}, E('span', '', {}, label), ...(t ? [tip(t)] : [])));
     // A made-up section (its rows are the page as it was at 3.1.337): one row outside the Advanced block
     // whose tooltip names the Grind Delay, and the Grind Delay inside it, hidden by the page.
@@ -3589,7 +3589,7 @@ const G7 = (() => {
     const p = page({doc: {querySelectorAll: (q) => q === '.tooltipped[data-tooltip]' ? [legacy, plain] : []}});
     p.page.decorateTooltips();
     ok('G7: decorateTooltips adds one info icon to a tooltipped label that has none, and none to one that has its own',
-       legacy.children.length === 0 && plain.children.length === 1 && plain.children[0].className === 'material-icons info-tooltip' && plain.children[0].textContent === 'info');
+       legacy.children.length === 0 && plain.children.length === 1 && plain.children[0].className === 'info-tooltip');
 }
 {
     const {ok, el, page} = G7;
@@ -4558,7 +4558,7 @@ const G7 = (() => {
     ok('VIS-A11Y-8: an info icon added by decorateTooltips is hidden from screen readers',
        plain.children.length === 1 && plain.children[0].attrs['aria-hidden'] === 'true', plain.children[0] && plain.children[0].attrs);
     const files = ['src/options/pages/settings/general/general.html', 'src/options/pages/settings/appearance/appearance.html', 'src/options/pages/review/review.html'];
-    const icons = files.flatMap(f => fs.readFileSync(ROOT + '/' + f, 'utf8').match(/<i class="material-icons info-tooltip"[^>]*>/g) || []);
+    const icons = files.flatMap(f => fs.readFileSync(ROOT + '/' + f, 'utf8').match(/<i class="info-tooltip"[^>]*>/g) || []);
     ok('...and so is every info icon written in the pages\' markup', icons.length > 0 && icons.every(t => /aria-hidden="true"/.test(t)), icons.filter(t => !/aria-hidden/.test(t)).length);
 }
 // ---- SHOT-SMALLPAGES-9 (3.1.343): the Custom colour rows never flash open on a Default palette ----
@@ -5669,7 +5669,7 @@ const HK = (() => {
         closest(sel) { for (let n = this; n; n = n.parentNode) if (n.nodeType === 1 && n.classList.contains(sel.slice(1))) return n; return null; }
     }
     const el = (cls, ...kids) => { const n = new Node(1, cls); for (const k of kids) n.appendChild(typeof k === 'string' ? new Node(3, '', k) : k); return n; };
-    const icon = () => el('material-icons info-tooltip', 'info');
+    const icon = () => el('info-tooltip');
     const tip = (...kids) => { const n = el('tooltipped', ...kids); n.attrs.tip = 1; return n; };
     const legacy = tip(el('', 'Personality'), ' ', icon());                  // <span>Personality</span> <i>
     const textFirst = tip('\n      Elo ', icon());                           // untranslated "Elo <i>"
@@ -5692,7 +5692,7 @@ const HK = (() => {
     const css = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8');
     ok('SHOT-GEN-LIGHT-11: ...and the label flows as text with an inline, joined icon',
        !/\.set-lbl > span \{[^}]*inline-flex/.test(css) && /\.set-lbl:has\(> \.set-tip\) \{ display: block; \}/.test(css)
-       && /\.set-lbl \.info-tooltip \{ display: inline;/.test(css) && /\.set-lbl \.info-tooltip::before \{ content: '\\2060'; font-family: sans-serif; \}/.test(css));
+       && /\.info-tooltip::before \{ content: '\\2060'; \}/.test(css));
 }
 // ---- audit 3.1.343 SHOT-GEN-LIGHT-8 / SHOT-GEN-DARK-9 / SHOT-GEN-DARK-10 / SHOT-SMALLPAGES-10: options.css states ----
 // Materialize's `.table-of-contents a:hover` / `a.active` (0,2,1) set 15px / 14px padding: every hover and

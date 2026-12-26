@@ -3178,7 +3178,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     // engine on the post-game card. Check the tooltips against that and against EE_TIERS.
     const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
     const tipBefore = (label) => {
-        const at = html.indexOf(label + ' <i class="material-icons info-tooltip"');   // aria-hidden since VIS-A11Y-8
+        const at = html.indexOf(label + ' <i class="info-tooltip"');   // aria-hidden since VIS-A11Y-8
         const open = at >= 0 ? html.lastIndexOf('data-tooltip="', at) : -1;
         return open >= 0 ? html.slice(open + 14, html.indexOf('"', open + 14)).replace(/\s+/g, ' ') : '';
     };
