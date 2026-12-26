@@ -7,7 +7,7 @@ const {fs, vm, ROOT, ok, eq} = require('./harness');
     const run = (tree) => {
         const ls = {}, ev = [];
         const doc = {addEventListener: (t, f) => (ls[t] = ls[t] || []).push(f),
-            querySelector: (s) => s === 'canvas' ? tree.canvas : null,
+            querySelector: (s) => { tree.walks = (tree.walks ?? 0) + 1; return s === 'canvas' ? tree.canvas : null; },
             dispatchEvent: (e) => { ev.push(e); for (const f of ls[e.type] || []) f(e); return true; }};
         const w = vm.createContext({document: doc, JSON, Map, Set, Object, CustomEvent: function (t, o) { this.type = t; this.detail = o && o.detail; },
             setInterval: () => 0, clearInterval() {}, setTimeout: () => 0});
@@ -58,6 +58,23 @@ const {fs, vm, ROOT, ok, eq} = require('./harness');
     t.subs[t.subs.length - 1]();
     t.subs[t.subs.length - 1]();
     ok('G3: tt-probe pushes on a subscription tick only when the move list changed', pushes() === 1, pushes());
+    // the canvas is looked up once per walk: one for the query, one for the first list
+    const tick = () => { t.subs[t.subs.length - 1](); return [pushes(), t.walks]; }, boardOf = () => t.canvas['__reactFiber$x'].memoizedProps;
+    for (let i = 0; i < 100; i++) tick();
+    const idle = [pushes(), t.walks];
+    boardOf().actor._snapshot.context.gameTree = gameTree([['e4', 'e2e4'], ['e5', 'e7e5']]);
+    const moved = [tick(), tick()];
+    // the board is mounted anew: the next question finds it, and its first change is pushed once
+    const fresh = mkTree({machineCtx: {game: {state: {fen: 'F'}, moves: []}}, boardCtx: {gameTree: gameTree([['d4', 'd2d4']])}});
+    boardOf().actor = fresh.canvas['__reactFiber$x'].memoizedProps.actor; sub.ask();
+    fresh.subs[0]?.(); fresh.subs[0]?.();
+    const asked = [pushes(), t.walks];
+    // ...and mounted anew without a question: the old one's next change finds it, once
+    const old = boardOf().actor;
+    boardOf().actor = mkTree({machineCtx: null, boardCtx: {gameTree: gameTree([['c4', 'c2c4']])}}).canvas['__reactFiber$x'].memoizedProps.actor;
+    old._snapshot.context.gameTree = gameTree([]);
+    for (let i = 0; i < 5; i++) fresh.subs[0]?.();
+    eq('G3: ...and walks the page for the actors only then, not on each tick', [idle, moved, asked, [pushes(), t.walks]], [[1, 2], [[2, 3], [2, 3]], [3, 5], [4, 6]]);
 }
 // G3: cb-probe.js: the query answer, a bad FEN, and the push on a position change
 {

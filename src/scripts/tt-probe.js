@@ -121,8 +121,10 @@
         document.dispatchEvent(new CustomEvent(name, {detail: JSON.stringify(payload)}));
 
     // Subscribe to the board actor: it fires ~13ms after our click, the machine only ~500ms later on
-    // the server ack. Clock ticks churn snapshots, so only a changed move list pushes.
-    let subActor = null, subscription = null, lastKey = '';
+    // the server ack. Clock ticks churn snapshots, so only a changed move list pushes, and the tree is
+    // walked for the actors only then: until then the ones found last answer.
+    let subActor = null, subscription = null, lastKey = '', found = {};
+    const keyOf = (p) => p ? `${p.moves.length}|${p.moves[p.moves.length - 1]?.uci || ''}` : 'null';
 
     function ensureSubscribed(machine, board) {
         const target = board || machine;
@@ -132,9 +134,9 @@
         subscription = null;
         try {
             subscription = target.subscribe(() => {
-                const {machine: m, board: b} = findActors(); // either may remount independently
-                const p = buildPayload(m, b);
-                const key = p ? `${p.moves.length}|${p.moves[p.moves.length - 1]?.uci || ''}` : 'null';
+                if (keyOf(buildPayload(found.machine, found.board)) === lastKey) return;
+                found = findActors(); // either may remount independently
+                const p = buildPayload(found.machine, found.board), key = keyOf(p);
                 if (key === lastKey) return;
                 lastKey = key;
                 send(TT_U, p);
@@ -144,9 +146,9 @@
 
     document.addEventListener(TT_Q, () => {
         acked = true;
-        const {machine, board} = findActors();
-        ensureSubscribed(machine, board);
-        send(TT_S, buildPayload(machine, board));
+        found = findActors();
+        ensureSubscribed(found.machine, found.board);
+        send(TT_S, buildPayload(found.machine, found.board));
     });
 
     // Announce the channel id until the content script queries on it (either injection order).
