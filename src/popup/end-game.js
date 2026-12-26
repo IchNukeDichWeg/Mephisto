@@ -10,7 +10,7 @@ const {hold_idle_reason, i18n, line_cp_ours, tablebase_category_for_us, game_ful
 // Once per game per action: a declined draw is not re-offered every move.
 const END_GAME_STREAK = 3;            // consecutive turns of ours past the line
 const AUTO_DRAW_MIN_FULLMOVE = 20;    // nobody offers a draw on move six; that is just rude
-let resign_refused = false;   // the page would not resign: play the game out, do not try again
+let resign_refused = false;   // the page would not resign: play the game out, do not try again (a draw may still be offered)
 let resign_streak = 0, draw_streak = 0, end_game_sent = '';
 // The position the streaks last counted and its verdict: one turn can be searched several times, and
 // one bad position searched three times resigned (measured: end_game_action(-950) x3 -> null, null, 'resign').
@@ -47,7 +47,7 @@ function end_game_action(cp, fullmove, proved) {
         return null;
     }
     // a mate score is a very negative number, already past any threshold
-    if (popup.config.auto_resign && cp <= -auto_resign_cp() && !TB_NOT_LOST.has(proved)) resign_streak++;
+    if (popup.config.auto_resign && !resign_refused && cp <= -auto_resign_cp() && !TB_NOT_LOST.has(proved)) resign_streak++;
     else resign_streak = 0;
     if (popup.config.auto_draw && Math.abs(cp) <= auto_draw_cp() && fullmove >= AUTO_DRAW_MIN_FULLMOVE
         && proved !== 'win') draw_streak++;
@@ -68,7 +68,7 @@ function resign_gave_up(reason) {
 // Sends the click once; returns the action so the caller does not play a move into a resigned game.
 function maybe_end_game() {
     if (!popup.config.auto_resign && !popup.config.auto_draw) return null;
-    if (popup.config.help_mode || popup.config.manual_mode || popup.config.puzzle_mode || resign_refused) return null;
+    if (popup.config.help_mode || popup.config.manual_mode || popup.config.puzzle_mode) return null;
     const line = (popup.last_eval.lines || []).find(l => l && l.move);
     const cp = line ? line_cp_ours(line) : null;
     const proved = (popup.tablebase_data && popup.tablebase_data.fen === popup.last_eval.fen)

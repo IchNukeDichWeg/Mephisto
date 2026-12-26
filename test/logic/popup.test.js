@@ -504,6 +504,10 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     eq('...a bad position is not a lost one', run({auto_resign: true, auto_resign_cp: 900}, [-800, -800, -800]), [null, null, null]);
     eq('a dead level game is offered a draw', run({auto_draw: true}, [5, -5, 10]), [null, null, 'draw']);
     eq('...but never in the opening', run({auto_draw: true}, [5, -5, 10], 6), [null, null, null]);
+    vm.runInContext('resign_refused = true;', c);
+    eq('a page that would not resign is not asked again, and a level game after that is still offered a draw',
+        [run({auto_resign: true, auto_draw: true}, [-1200, -1200, -1200]), run({auto_resign: true, auto_draw: true}, [0, 0, 0])], [[null, null, null], [null, null, 'draw']]);
+    vm.runInContext('resign_refused = false;', c);
     eq('being lost outranks being level', run({auto_resign: true, auto_draw: true}, [-1200, -1200, -1200]),
         [null, null, 'resign']);
     // A PROVED RESULT VETOES BOTH ACTIONS. The engine scores a fortress -900 and the tablebase knows
