@@ -1,6 +1,7 @@
 // Logic checks: the service worker and updater.
 // Run alone with: node test/logic/background.test.js
-const {fs, vm, ROOT, ok, chessWorld, fakeChrome, eq, declSrc, declsOf, panelSource, contentSource, workerSource, reviewSource, generalSource} = require('./harness');
+const {fs, vm, ROOT, ok, chessWorld, fakeChrome, eq, declSrc, declsOf, panelSource, contentSource, workerSource, reviewSource, generalSource, source} = require('./harness');
+const rig = require('../updater-rig');
 // The source of several whole declarations, in source order, as the vm runs them.
 const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 
@@ -166,27 +167,14 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
        && /finishStaged\([\s\S]{0,500}readFileAt\(staging, STAGED_MARKER\)[\s\S]{0,700}const \{version, paths, from: wentOver\} = parseJson\(raw\)/.test(u));
 }
 (async () => {
-    // ---- the updater: run the REAL verifyFolder / zip reader against a fake directory handle ----
-    const upSrc = fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8');
-    const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Blob, Response, Set, JSON, Promise,
-        chrome: {runtime: {getManifest: () => ({name: 'Mephisto Chess Extension', version: '3.1.0'})}, storage: {local: {get: async () => ({}), set: async () => {}}}}});
-    c.self = c;
-    vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
-    vm.runInContext(upSrc.replace('const MephistoUpdater =', 'var MephistoUpdater =').replace(/\nif \(typeof module[\s\S]*$/, ''), c);
-    const U = vm.runInContext('MephistoUpdater', c), I = c.MephistoI18n;
-    // audit 3.1.332 UPDATER-1: verifyFolder writes a check file and reads it back through the running extension
-    const probes = new Map();
-    c.chrome.runtime.getURL = (p) => 'probe:' + p;
-    c.fetch = async (u) => { if (!probes.has(u.slice(6))) throw new TypeError('Failed to fetch'); const t = probes.get(u.slice(6)); return {ok: true, text: async () => t}; };
-    const dirWith = (manifestText) => ({getFileHandle: async (name, o = {}) => {
-        if (o.create && /^mephisto-folder-probe-/.test(name)) return {createWritable: async () => ({write: async (b) => { probes.set(name, new TextDecoder().decode(b)); }, close: async () => {}})};
-        if (name !== 'manifest.json' || manifestText === null) throw new Error('NotFoundError');
-        return {getFile: async () => ({text: async () => manifestText})}; }, removeEntry: async (n) => { probes.delete(n); }});
+    // ---- the updater: the REAL verifyFolder / zip reader ----
+    const {mkdir, put, man} = rig;
+    const pick = (manifest) => { const d = mkdir(); if (manifest !== null) put(d, 'manifest.json', manifest); return rig.updater({served: d, running: '3.1.0'}).verifyFolder(d); };
     const caught = async (p) => { try { await p; return null; } catch (e) { return e; } };
-    const wrong = await caught(U.verifyFolder(dirWith(JSON.stringify({name: 'Some Other Extension', version: '9'}))));
-    const empty = await caught(U.verifyFolder(dirWith(null)));
-    const junk = await caught(U.verifyFolder(dirWith('not json')));
-    const right = await U.verifyFolder(dirWith(JSON.stringify({name: 'Mephisto Chess Extension', version: '3.1.0'})));
+    const wrong = await caught(pick(JSON.stringify({name: 'Some Other Extension', version: '9'})));
+    const empty = await caught(pick(null));
+    const junk = await caught(pick('not json'));
+    const right = await pick(man('3.1.0')), U = rig.updater(), I = U.I;
     ok('updater: the folder of another extension is MPH-U02, a folder with no (or unreadable) manifest.json is MPH-U01, Mephisto\'s own folder passes',
        wrong && wrong.code === 'MPH-U02' && empty && empty.code === 'MPH-U01' && junk && junk.code === 'MPH-U01' && right.version === '3.1.0', [wrong && wrong.code, empty && empty.code, junk && junk.code]);
     const loc = (l) => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + l + '.json', 'utf8'));
@@ -199,7 +187,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
     ok('updater: a buffer that is not a zip is MPH-U10 (damaged), raised before anything is written', zipErr && zipErr.code === 'MPH-U10', zipErr && zipErr.message);
     let notFull = null; try { await U._readUpdateArchive(new ArrayBuffer(64), '1.0.0'); } catch (e) { notFull = e; }
     ok('updater: the update archive reader refuses a bad archive with a coded error', notFull && /^MPH-U\d\d$/.test(notFull.code || ''), notFull && notFull.message);
-    ok('updater: no failure path throws a bare English Error any more (every throw carries a code)', !/new Error\(/.test(upSrc.replace(/\/\/.*$/gm, '')));
+    ok('updater: no failure path throws a bare English Error any more (every throw carries a code)', !/new Error\(/.test(source('src/scripts/updater.js').replace(/\/\/.*$/gm, '')));
     ok('updater: the wiring that shows it: Settings uses errMsg for the coded error and keeps the console detail',
        (() => { const g = generalSource();
            return /const oops = \(e, fallback, changed\) => \{\s*console\.warn\('Mephisto updater:', e\);[\s\S]{0,300}MephistoI18n\.errMsg\(e\)/.test(g)
@@ -613,13 +601,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 }
 // ---- NATIVE-3 (audit 3.1.329): an update zip is refused over an install with other engine glue ----
 {
-    const upSrc = fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8');
-    const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Blob, Response, Set, JSON, Promise,
-        chrome: {runtime: {getManifest: () => ({name: 'Mephisto Chess Extension', version: '1.0.0'})}, storage: {local: {get: async () => ({}), set: async () => {}}}}});
-    c.self = c;
-    vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
-    vm.runInContext(upSrc.replace('const MephistoUpdater =', 'var MephistoUpdater =').replace(/\nif \(typeof module[\s\S]*$/, ''), c);
-    const U = vm.runInContext('MephistoUpdater', c);
+    const upSrc = source('src/scripts/updater.js'), U = rig.updater();
     const enc = (s) => new TextEncoder().encode(s);
     const glueFile = U._GLUE;
     const shipped = glueFile && fs.existsSync(ROOT + '/' + glueFile) ? fs.readFileSync(ROOT + '/' + glueFile, 'utf8').trim() : '';
@@ -638,7 +620,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
     ok('NATIVE-3: install() checks the glue against the installed folder after reading the archive and before staging anything',
        /const files = await readUpdateArchive\(buf, rel\.latest\);\s*checkGlue\(await readFileAt\(dir, GLUE\), files\);/.test(inst));
     const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
-    ok('...MPH-U16 is registered and translated', c.MephistoI18n.ERRORS['MPH-U16'] && /full zip/.test(en['err.U16'] || ''));
+    ok('...MPH-U16 is registered and translated', U.I.ERRORS['MPH-U16'] && /full zip/.test(en['err.U16'] || ''));
     const rz = fs.readFileSync(ROOT + '/tools/release/release-zips.sh', 'utf8');
     ok('NATIVE-3: the release script recomputes the glue id from the tree, refuses a stale one, and checks both zips carry the file',
        /GLUE_FILE=src\/offscreen\/engine-glue\.txt/.test(rz) && /GLUE_ID="\$\(git ls-tree -r "\$REF" -- lib\/engine lib\/ort/.test(rz)
@@ -1118,83 +1100,55 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 }
 // ---- audit 3.1.330 SYSB-1: Roll Back / Finish are not offered over a folder that moved on (a hand install of the full zip) ----
 (async () => {
-    const upSrc = fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8');
-    const enc = (s) => new TextEncoder().encode(s), dec = (b) => new TextDecoder().decode(b);
-    // An in-memory FileSystemDirectoryHandle: enough of the API for the updater's read/write/remove.
-    const mkdir = () => {
-        const kids = new Map();
-        const d = {kind: 'directory', kids,
-            getDirectoryHandle: async (n, o = {}) => { let k = kids.get(n); if (!k && o.create) kids.set(n, k = mkdir()); if (!k || k.kind !== 'directory') throw new Error('NotFoundError'); return k; },
-            getFileHandle: async (n, o = {}) => { let k = kids.get(n); if (!k && o.create) kids.set(n, k = {kind: 'file', bytes: new Uint8Array()}); if (!k || k.kind !== 'file') throw new Error('NotFoundError'); const f = k;
-                return {getFile: async () => ({size: f.bytes.length, arrayBuffer: async () => f.bytes.slice().buffer, text: async () => dec(f.bytes)}),
-                        createWritable: async () => { let buf; return {write: async (b) => { buf = b; }, close: async () => { f.bytes = new Uint8Array(buf); }}; }}; },
-            removeEntry: async (n) => { if (!kids.delete(n)) throw new Error('NotFoundError'); },
-            queryPermission: async () => 'granted', requestPermission: async () => 'granted', name: 'Mephisto'};
-        return d;
-    };
-    const put = async (root, path, text) => { const parts = path.split('/'), n = parts.pop(); let d = root; for (const p of parts) d = await d.getDirectoryHandle(p, {create: true}); const w = await (await d.getFileHandle(n, {create: true})).createWritable(); await w.write(enc(text)); await w.close(); };
-    const get = async (root, path) => { try { const parts = path.split('/'), n = parts.pop(); let d = root; for (const p of parts) d = await d.getDirectoryHandle(p); return dec(new Uint8Array(await (await (await d.getFileHandle(n)).getFile()).arrayBuffer())); } catch (e) { return null; } };
-    const load = (root) => {
-        const idbReq = (val) => { const q = {}; setTimeout(() => { q.result = val; q.onsuccess && q.onsuccess(); }); return q; };
-        const indexedDB = {open: () => idbReq({transaction: () => ({objectStore: () => ({get: () => idbReq(root), put: () => idbReq(), delete: () => idbReq()})}), close() {}})};
-        const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Blob, Response, Set, JSON, Promise, setTimeout, clearTimeout, AbortController, indexedDB,
-            chrome: {runtime: {getManifest: () => ({name: 'Mephisto Chess Extension', version: ((r) => { try { return JSON.parse(new TextDecoder().decode(r.kids.get('manifest.json').bytes)).version; } catch (e) { return '1.0.0'; } })(root)}), sendMessage: (m, cb) => cb({latest: '9.9.9', newer: false})},
-                     permissions: {contains: async () => true}, storage: {local: {get: async () => ({auto_update: true}), set: async () => {}}}}});
-        c.self = c;
-        c.chrome.runtime.getURL = (p) => 'probe:' + p; { const f0 = c.fetch; c.fetch = async (u, o) => { if (!/^probe:/.test(u)) return f0(u, o); const k = root.kids.get(u.slice(6)); if (!k || k.kind !== 'file') throw new TypeError('Failed to fetch'); const t = new TextDecoder().decode(k.bytes); return {ok: true, text: async () => t}; }; } // audit 3.1.332 UPDATER-1: the loaded folder serves what is written into it
-        vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
-        vm.runInContext(upSrc.replace('const MephistoUpdater =', 'var MephistoUpdater =').replace(/\nif \(typeof module[\s\S]*$/, ''), c);
-        return vm.runInContext('MephistoUpdater', c);
-    };
-    const GLUE = 'src/offscreen/engine-glue.txt';
-    const man = (v) => JSON.stringify({name: 'Mephisto Chess Extension', version: v});
+    const {GLUE, mkdir, get, put, man, updater} = rig;
+    const upSrc = source('src/scripts/updater.js');
     // A one-click A -> B left a backup of A (and, interrupted, a staging of B); glue g1 on both.
-    const folder = async ({now, glueNow, to, from}) => {
+    const folder = ({now, glueNow, to, from}) => {
         const root = mkdir();
-        await put(root, 'manifest.json', man(now)); await put(root, GLUE, glueNow + '\n'); await put(root, 'src/a.js', 'NEW');
-        await put(root, '.mephisto-backup/manifest.json', JSON.stringify(Object.assign({version: '3.1.330', saved: ['src/a.js', GLUE], added: []}, to ? {to} : {})));
-        await put(root, '.mephisto-backup/3.1.330/src/a.js', 'OLD'); await put(root, '.mephisto-backup/3.1.330/' + GLUE, 'g1\n');
-        await put(root, '.mephisto-staging/manifest.json', man('3.1.331')); await put(root, '.mephisto-staging/' + GLUE, 'g1\n'); await put(root, '.mephisto-staging/src/a.js', 'B');
-        await put(root, '.mephisto-staging/.mephisto-staged.json', JSON.stringify(Object.assign({version: '3.1.331', paths: ['manifest.json', GLUE, 'src/a.js']}, from ? {from} : {})));
+        put(root, 'manifest.json', man(now)); put(root, GLUE, glueNow + '\n'); put(root, 'src/a.js', 'NEW');
+        put(root, '.mephisto-backup/manifest.json', JSON.stringify(Object.assign({version: '3.1.330', saved: ['src/a.js', GLUE], added: []}, to ? {to} : {})));
+        put(root, '.mephisto-backup/3.1.330/src/a.js', 'OLD'); put(root, '.mephisto-backup/3.1.330/' + GLUE, 'g1\n');
+        put(root, '.mephisto-staging/manifest.json', man('3.1.331')); put(root, '.mephisto-staging/' + GLUE, 'g1\n'); put(root, '.mephisto-staging/src/a.js', 'B');
+        put(root, '.mephisto-staging/.mephisto-staged.json', JSON.stringify(Object.assign({version: '3.1.331', paths: ['manifest.json', GLUE, 'src/a.js']}, from ? {from} : {})));
         return root;
     };
     const caught = async (p) => { try { await p; return null; } catch (e) { return e; } };
     // the legitimate states: the update went in (B), or it stopped mid-write (the manifest still says A)
     for (const now of ['3.1.331', '3.1.330']) {
-        const r = await folder({now, glueNow: 'g1', to: '3.1.331', from: '3.1.330'}), U = load(r);
+        const r = folder({now, glueNow: 'g1', to: '3.1.331', from: '3.1.330'}), U = updater({stored: r});
         ok(`SYSB-1: with the folder at v${now} (the update, or an interrupted one) Roll Back and Finish are still offered`,
            (await U.rollbackInfo())?.version === '3.1.330' && (await U.pendingInstall())?.version === '3.1.331');
     }
     // the hand install of a full zip C that changed the glue: both are stale
     {
-        const r = await folder({now: '3.1.332', glueNow: 'g2', to: '3.1.331', from: '3.1.330'}), U = load(r);
+        const r = folder({now: '3.1.332', glueNow: 'g2', to: '3.1.331', from: '3.1.330'}), U = updater({stored: r});
         ok('SYSB-1: after a hand install of v3.1.332 Roll Back and Finish Interrupted Update are not offered', (await U.rollbackInfo()) === null && (await U.pendingInstall()) === null);
         const e = await caught(U.rollback());
         ok('SYSB-1: ...and a Roll Back pressed anyway is refused (MPH-U12) with nothing written: the new code and its glue id stay',
-           e && e.code === 'MPH-U12' && (await get(r, 'src/a.js')) === 'NEW' && (await get(r, GLUE)).trim() === 'g2', [e && e.code, e && e.message]);
+           e && e.code === 'MPH-U12' && get(r, 'src/a.js') === 'NEW' && get(r, GLUE).trim() === 'g2', [e && e.code, e && e.message]);
         const f = await caught(U.finishStaged());
         ok('SYSB-1: ...a Finish pressed anyway is MPH-U14, writes nothing, and drops the stale staging',
-           f && f.code === 'MPH-U14' && (await get(r, 'src/a.js')) === 'NEW' && !r.kids.has('.mephisto-staging'), [f && f.code, f && f.message]);
+           f && f.code === 'MPH-U14' && get(r, 'src/a.js') === 'NEW' && !r.kids.has('.mephisto-staging'), [f && f.code, f && f.message]);
     }
     {
-        const r = await folder({now: '3.1.332', glueNow: 'g2', to: '3.1.331', from: '3.1.330'}), U = load(r);
+        const r = folder({now: '3.1.332', glueNow: 'g2', to: '3.1.331', from: '3.1.330'}), U = updater({stored: r});
         const res = await U.install();
         ok('SYSB-1: Install over a stale staging drops it and runs a normal update check instead of finishing old code over the new glue',
-           res && res.already === true && (await get(r, 'src/a.js')) === 'NEW' && !r.kids.has('.mephisto-staging'), res);
+           res && res.already === true && get(r, 'src/a.js') === 'NEW' && !r.kids.has('.mephisto-staging'), res);
     }
     // the same, with a backup and marker written before `to`/`from` existed: the glue check alone catches it
     {
-        const r = await folder({now: '3.1.332', glueNow: 'g2'}), U = load(r);
+        const r = folder({now: '3.1.332', glueNow: 'g2'}), U = updater({stored: r});
         ok('SYSB-1: an older backup and marker (no to/from) are judged by the glue id: g1 under g2 is not offered',
            (await U.rollbackInfo()) === null && (await U.pendingInstall()) === null);
     }
     {
-        const r = await folder({now: '3.1.332', glueNow: 'g1'}), U = load(r);
+        const r = folder({now: '3.1.332', glueNow: 'g1'}), U = updater({stored: r});
         ok('SYSB-1: ...and an older marker for a version below the installed one is not offered either', (await U.pendingInstall()) === null);
     }
     // same glue, hand-installed v3.1.332: the recorded versions catch it
     {
-        const r = await folder({now: '3.1.332', glueNow: 'g1', to: '3.1.331', from: '3.1.330'}), U = load(r);
+        const r = folder({now: '3.1.332', glueNow: 'g1', to: '3.1.331', from: '3.1.330'}), U = updater({stored: r});
         ok('SYSB-1: a hand install with the same glue is caught by the recorded versions', (await U.rollbackInfo()) === null && (await U.pendingInstall()) === null);
     }
     ok('SYSB-1: install() records the version it installs over (marker `from`, backup `to`)',
@@ -1204,53 +1158,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 })().catch(e => { fails++; console.log('FAIL SYSB-1 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 SYSB-2: a staged update with a missing file is dropped, so Install downloads again (and keeps the good backup) ----
 (async () => {
-    const upSrc = fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8');
-    const enc = (s) => new TextEncoder().encode(s), dec = (b) => new TextDecoder().decode(b);
-    // An in-memory FileSystemDirectoryHandle: enough of the API for the updater's read/write/remove.
-    const mkdir = () => {
-        const kids = new Map();
-        const d = {kind: 'directory', kids,
-            getDirectoryHandle: async (n, o = {}) => { let k = kids.get(n); if (!k && o.create) kids.set(n, k = mkdir()); if (!k || k.kind !== 'directory') throw new Error('NotFoundError'); return k; },
-            getFileHandle: async (n, o = {}) => { let k = kids.get(n); if (!k && o.create) kids.set(n, k = {kind: 'file', bytes: new Uint8Array()}); if (!k || k.kind !== 'file') throw new Error('NotFoundError'); const f = k;
-                return {getFile: async () => ({size: f.bytes.length, arrayBuffer: async () => f.bytes.slice().buffer, text: async () => dec(f.bytes)}),
-                        createWritable: async () => { let buf; return {write: async (b) => { buf = b; }, close: async () => { f.bytes = new Uint8Array(buf); }}; }}; },
-            removeEntry: async (n) => { if (!kids.delete(n)) throw new Error('NotFoundError'); },
-            queryPermission: async () => 'granted', requestPermission: async () => 'granted', name: 'Mephisto'};
-        return d;
-    };
-    const put = async (root, path, text) => { const parts = path.split('/'), n = parts.pop(); let d = root; for (const p of parts) d = await d.getDirectoryHandle(p, {create: true}); const w = await (await d.getFileHandle(n, {create: true})).createWritable(); await w.write(enc(text)); await w.close(); };
-    const get = async (root, path) => { try { const parts = path.split('/'), n = parts.pop(); let d = root; for (const p of parts) d = await d.getDirectoryHandle(p); return dec(new Uint8Array(await (await (await d.getFileHandle(n)).getFile()).arrayBuffer())); } catch (e) { return null; } };
-    const load = (root, rel, zip, over = {}) => {
-        const idbReq = (val) => { const q = {}; setTimeout(() => { q.result = val; q.onsuccess && q.onsuccess(); }); return q; };
-        const indexedDB = {open: () => idbReq({transaction: () => ({objectStore: () => ({get: () => idbReq(root), put: () => idbReq(), delete: () => idbReq()})}), close() {}})};
-        const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Blob, Response, Set, JSON, Promise, AbortController, indexedDB, DecompressionStream,
-            setTimeout: over.setTimeout || setTimeout, clearTimeout: over.clearTimeout || clearTimeout, fetch: over.fetch || (async () => ({ok: true, status: 200, headers: {get: () => String(zip.byteLength)}, body: new Blob([zip]).stream()})),
-            chrome: {runtime: {getManifest: () => ({name: 'Mephisto Chess Extension', version: ((r) => { try { return JSON.parse(new TextDecoder().decode(r.kids.get('manifest.json').bytes)).version; } catch (e) { return '1.0.0'; } })(root)}), sendMessage: (m, cb) => cb(rel || {latest: '9.9.9', newer: false})},
-                     permissions: {contains: async () => true}, storage: {local: {get: async () => ({auto_update: true}), set: async () => {}}}}});
-        c.self = c;
-        c.chrome.runtime.getURL = (p) => 'probe:' + p; { const f0 = c.fetch; c.fetch = async (u, o) => { if (!/^probe:/.test(u)) return f0(u, o); const k = root.kids.get(u.slice(6)); if (!k || k.kind !== 'file') throw new TypeError('Failed to fetch'); const t = new TextDecoder().decode(k.bytes); return {ok: true, text: async () => t}; }; } // audit 3.1.332 UPDATER-1: the loaded folder serves what is written into it
-        vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
-        vm.runInContext(upSrc.replace('const MephistoUpdater =', 'var MephistoUpdater =').replace(/\nif \(typeof module[\s\S]*$/, ''), c);
-        return vm.runInContext('MephistoUpdater', c);
-    };
-    const GLUE = 'src/offscreen/engine-glue.txt';
-    const man = (v) => JSON.stringify({name: 'Mephisto Chess Extension', version: v});
-    // A stored (method 0) zip, the shape readZip reads: local headers, central directory, end record.
-    const zipOf = (entries) => {
-        const parts = [], cds = []; let off = 0;
-        for (const [name, text] of entries) {
-            const n = enc(name), d = enc(text), lh = new DataView(new ArrayBuffer(30));
-            lh.setUint32(0, 0x04034b50, true); lh.setUint32(18, d.length, true); lh.setUint32(22, d.length, true); lh.setUint16(26, n.length, true);
-            const cd = new DataView(new ArrayBuffer(46));
-            cd.setUint32(0, 0x02014b50, true); cd.setUint32(20, d.length, true); cd.setUint32(24, d.length, true); cd.setUint16(28, n.length, true); cd.setUint32(42, off, true);
-            parts.push(new Uint8Array(lh.buffer), n, d); cds.push(new Uint8Array(cd.buffer), n); off += 30 + n.length + d.length;
-        }
-        const cdLen = cds.reduce((a, b) => a + b.length, 0), end = new DataView(new ArrayBuffer(22));
-        end.setUint32(0, 0x06054b50, true); end.setUint16(8, entries.length, true); end.setUint16(10, entries.length, true); end.setUint32(12, cdLen, true); end.setUint32(16, off, true);
-        const all = [...parts, ...cds, new Uint8Array(end.buffer)], out = new Uint8Array(all.reduce((a, b) => a + b.length, 0));
-        let p = 0; for (const a of all) { out.set(a, p); p += a.length; }
-        return out.buffer;
-    };
+    const {GLUE, mkdir, get, put, man, zipOf, updater} = rig;
     const caught = async (p) => { try { await p; return null; } catch (e) { return e; } };
     const V = '3.1.331', P = `Mephisto-${V}/`;
     const zip = zipOf([[P + 'manifest.json', man(V)], [P + 'src/popup/popup.js', 'x'], [P + 'src/scripts/content-script.js', 'x'], [P + 'lib/chess.js', 'x'],
@@ -1259,26 +1167,26 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
     // the manifest (written last) still says 3.1.330, the backup holds the real 3.1.330. Then a staged
     // file went missing.
     const r = mkdir();
-    await put(r, 'manifest.json', man('3.1.330')); await put(r, GLUE, 'g1\n'); await put(r, 'src/a.js', 'B');
-    await put(r, '.mephisto-backup/manifest.json', JSON.stringify({version: '3.1.330', to: V, saved: ['src/a.js', GLUE], added: []}));
-    await put(r, '.mephisto-backup/3.1.330/src/a.js', 'OLD'); await put(r, '.mephisto-backup/3.1.330/' + GLUE, 'g1\n');
-    await put(r, '.mephisto-staging/manifest.json', man(V)); await put(r, '.mephisto-staging/' + GLUE, 'g1\n');
-    await put(r, '.mephisto-staging/.mephisto-staged.json', JSON.stringify({version: V, from: '3.1.330', paths: ['manifest.json', GLUE, 'src/a.js']}));
-    const U = load(r, {latest: V, newer: true, asset: 'https://example.invalid/u.zip'}, zip);
+    put(r, 'manifest.json', man('3.1.330')); put(r, GLUE, 'g1\n'); put(r, 'src/a.js', 'B');
+    put(r, '.mephisto-backup/manifest.json', JSON.stringify({version: '3.1.330', to: V, saved: ['src/a.js', GLUE], added: []}));
+    put(r, '.mephisto-backup/3.1.330/src/a.js', 'OLD'); put(r, '.mephisto-backup/3.1.330/' + GLUE, 'g1\n');
+    put(r, '.mephisto-staging/manifest.json', man(V)); put(r, '.mephisto-staging/' + GLUE, 'g1\n');
+    put(r, '.mephisto-staging/.mephisto-staged.json', JSON.stringify({version: V, from: '3.1.330', paths: ['manifest.json', GLUE, 'src/a.js']}));
+    const U = updater({stored: r, latest: V, archive: zip});
     const e1 = await caught(U.finishStaged());
     ok('SYSB-2: finishing a staging that lost a file is MPH-U15 and drops the staging', e1 && e1.code === 'MPH-U15' && !r.kids.has('.mephisto-staging'), [e1 && e1.code, e1 && e1.message]);
     const e2 = await caught(U.install());
-    ok('SYSB-2: ...so Install Update then downloads and installs, as the message says', (await get(r, 'manifest.json')) === man(V) && (await get(r, 'src/a.js')) === 'B', e2 && (e2.code || e2.message));
+    ok('SYSB-2: ...so Install Update then downloads and installs, as the message says', get(r, 'manifest.json') === man(V) && get(r, 'src/a.js') === 'B', e2 && (e2.code || e2.message));
     ok('SYSB-2: ...and keeps the backup the cut-off run took, the real v3.1.330, instead of backing up the half-written folder',
-       (await get(r, '.mephisto-backup/3.1.330/src/a.js')) === 'OLD', await get(r, '.mephisto-backup/3.1.330/src/a.js'));
+       get(r, '.mephisto-backup/3.1.330/src/a.js') === 'OLD', get(r, '.mephisto-backup/3.1.330/src/a.js'));
     await U.rollback();
-    ok('SYSB-2: ...so Roll Back still restores the old code', (await get(r, 'src/a.js')) === 'OLD');
+    ok('SYSB-2: ...so Roll Back still restores the old code', get(r, 'src/a.js') === 'OLD');
     // audit 3.1.347 GAP-04: a download that never comes, breaks off or goes silent ends with a code; nothing is written
-    const old = async () => { const d = mkdir(); await put(d, 'manifest.json', man('3.1.330')); await put(d, GLUE, 'g1\n'); await put(d, 'src/a.js', 'OLD'); return d; };
-    const rel = {latest: V, newer: true, asset: 'https://example.invalid/u.zip'}, bytes = new Uint8Array(zip);
+    const old = () => { const d = mkdir(); put(d, 'manifest.json', man('3.1.330')); put(d, GLUE, 'g1\n'); put(d, 'src/a.js', 'OLD'); return d; };
+    const bytes = new Uint8Array(zip);
     // the 30 s limits are held here and fired by hand; one chunk of the archive per read, then `after`
     const net = async (after, {silent = false, big = 0, declared = null} = {}) => {
-        const d = await old(), limits = new Set(); let armed = 0, read = 0;
+        const d = old(), limits = new Set(); let armed = 0, read = 0;
         const over = {
             setTimeout: (f, ms) => { if (ms !== 30000) return setTimeout(f, ms); armed++; const t = {f}; limits.add(t); return t; },
             clearTimeout: (t) => { limits.delete(t); },
@@ -1294,11 +1202,11 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
                     return cut();
                 }})}});
             }};
-        const p = caught(load(d, rel, zip, over).install());
+        const p = caught(updater({stored: d, latest: V, globals: over}).install());
         for (let i = 0; i < 40 && !(limits.size && (silent || read >= 200)); i++) await new Promise(res => setTimeout(res, 5));
         if (after !== 'end') { await new Promise(res => setTimeout(res, 20)); for (const t of [...limits]) t.f(); }
         const e = await Promise.race([p, new Promise(res => setTimeout(() => res({code: 'still waiting'}), 3000))]);
-        return {code: e && (e.code || e.message), a: await get(d, 'src/a.js'), staged: d.kids.has('.mephisto-staging'), armed, read, left: limits.size};
+        return {code: e && (e.code || e.message), a: get(d, 'src/a.js'), staged: d.kids.has('.mephisto-staging'), armed, read, left: limits.size};
     };
     const same = (r) => r.a === 'OLD' && !r.staged && r.left === 0;
     const offline = await net('offline'), broken = await net('broken'), mute = await net('', {silent: true}), stalled = await net('silence'), slow = await net('end'), huge = await net('', {big: 1e12});
@@ -1313,53 +1221,8 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 })().catch(e => { fails++; console.log('FAIL SYSB-2 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 NATIVEB-2: an update checks the glue FILES are on disk, not only the stamped glue id ----
 (async () => {
-    const upSrc = fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8');
-    const enc = (s) => new TextEncoder().encode(s), dec = (b) => new TextDecoder().decode(b);
-    // An in-memory FileSystemDirectoryHandle: enough of the API for the updater's read/write/remove.
-    const mkdir = () => {
-        const kids = new Map();
-        const d = {kind: 'directory', kids,
-            getDirectoryHandle: async (n, o = {}) => { let k = kids.get(n); if (!k && o.create) kids.set(n, k = mkdir()); if (!k || k.kind !== 'directory') throw new Error('NotFoundError'); return k; },
-            getFileHandle: async (n, o = {}) => { let k = kids.get(n); if (!k && o.create) kids.set(n, k = {kind: 'file', bytes: new Uint8Array()}); if (!k || k.kind !== 'file') throw new Error('NotFoundError'); const f = k;
-                return {getFile: async () => ({size: f.bytes.length, arrayBuffer: async () => f.bytes.slice().buffer, text: async () => dec(f.bytes)}),
-                        createWritable: async () => { let buf; return {write: async (b) => { buf = b; }, close: async () => { f.bytes = new Uint8Array(buf); }}; }}; },
-            removeEntry: async (n) => { if (!kids.delete(n)) throw new Error('NotFoundError'); },
-            queryPermission: async () => 'granted', requestPermission: async () => 'granted', name: 'Mephisto'};
-        return d;
-    };
-    const put = async (root, path, text) => { const parts = path.split('/'), n = parts.pop(); let d = root; for (const p of parts) d = await d.getDirectoryHandle(p, {create: true}); const w = await (await d.getFileHandle(n, {create: true})).createWritable(); await w.write(enc(text)); await w.close(); };
-    const get = async (root, path) => { try { const parts = path.split('/'), n = parts.pop(); let d = root; for (const p of parts) d = await d.getDirectoryHandle(p); return dec(new Uint8Array(await (await (await d.getFileHandle(n)).getFile()).arrayBuffer())); } catch (e) { return null; } };
-    const load = (root, rel, zip) => {
-        const idbReq = (val) => { const q = {}; setTimeout(() => { q.result = val; q.onsuccess && q.onsuccess(); }); return q; };
-        const indexedDB = {open: () => idbReq({transaction: () => ({objectStore: () => ({get: () => idbReq(root), put: () => idbReq(), delete: () => idbReq()})}), close() {}})};
-        const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Blob, Response, Set, JSON, Promise, setTimeout, clearTimeout, AbortController, indexedDB, DecompressionStream,
-            fetch: async () => ({ok: true, status: 200, headers: {get: () => String(zip.byteLength)}, body: new Blob([zip]).stream()}),
-            chrome: {runtime: {getManifest: () => ({name: 'Mephisto Chess Extension', version: ((r) => { try { return JSON.parse(new TextDecoder().decode(r.kids.get('manifest.json').bytes)).version; } catch (e) { return '1.0.0'; } })(root)}), sendMessage: (m, cb) => cb(rel || {latest: '9.9.9', newer: false})},
-                     permissions: {contains: async () => true}, storage: {local: {get: async () => ({auto_update: true}), set: async () => {}}}}});
-        c.self = c;
-        c.chrome.runtime.getURL = (p) => 'probe:' + p; { const f0 = c.fetch; c.fetch = async (u, o) => { if (!/^probe:/.test(u)) return f0(u, o); const k = root.kids.get(u.slice(6)); if (!k || k.kind !== 'file') throw new TypeError('Failed to fetch'); const t = new TextDecoder().decode(k.bytes); return {ok: true, text: async () => t}; }; } // audit 3.1.332 UPDATER-1: the loaded folder serves what is written into it
-        vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
-        vm.runInContext(upSrc.replace('const MephistoUpdater =', 'var MephistoUpdater =').replace(/\nif \(typeof module[\s\S]*$/, ''), c);
-        return vm.runInContext('MephistoUpdater', c);
-    };
-    const GLUE = 'src/offscreen/engine-glue.txt';
-    const man = (v) => JSON.stringify({name: 'Mephisto Chess Extension', version: v});
-    // A stored (method 0) zip, the shape readZip reads: local headers, central directory, end record.
-    const zipOf = (entries) => {
-        const parts = [], cds = []; let off = 0;
-        for (const [name, text] of entries) {
-            const n = enc(name), d = enc(text), lh = new DataView(new ArrayBuffer(30));
-            lh.setUint32(0, 0x04034b50, true); lh.setUint32(18, d.length, true); lh.setUint32(22, d.length, true); lh.setUint16(26, n.length, true);
-            const cd = new DataView(new ArrayBuffer(46));
-            cd.setUint32(0, 0x02014b50, true); cd.setUint32(20, d.length, true); cd.setUint32(24, d.length, true); cd.setUint16(28, n.length, true); cd.setUint32(42, off, true);
-            parts.push(new Uint8Array(lh.buffer), n, d); cds.push(new Uint8Array(cd.buffer), n); off += 30 + n.length + d.length;
-        }
-        const cdLen = cds.reduce((a, b) => a + b.length, 0), end = new DataView(new ArrayBuffer(22));
-        end.setUint32(0, 0x06054b50, true); end.setUint16(8, entries.length, true); end.setUint16(10, entries.length, true); end.setUint32(12, cdLen, true); end.setUint32(16, off, true);
-        const all = [...parts, ...cds, new Uint8Array(end.buffer)], out = new Uint8Array(all.reduce((a, b) => a + b.length, 0));
-        let p = 0; for (const a of all) { out.set(a, p); p += a.length; }
-        return out.buffer;
-    };
+    const {GLUE, mkdir, get, put, man, zipOf, updater} = rig;
+    const upSrc = source('src/scripts/updater.js');
     const caught = async (p) => { try { await p; return null; } catch (e) { return e; } };
     const V = '3.1.331', P = `Mephisto-${V}/`, LIST = 'src/offscreen/engine-glue-files.txt';
     const glue = ['lib/engine/stockfish-19/sf_19.js', 'lib/engine/fairy-stockfish-14-large/fsf_14_large.wasm'];
@@ -1367,21 +1230,21 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
                        [P + GLUE, 'g1\n'], [P + LIST, glue.join('\n') + '\n'], [P + 'src/a.js', 'B']]);
     const install = async ({id, have}) => {
         const r = mkdir();
-        await put(r, 'manifest.json', man('3.1.330')); await put(r, 'src/a.js', 'A');
-        if (id) await put(r, GLUE, id + '\n');
-        for (const p of have) await put(r, p, 'glue');
-        const U = load(r, {latest: V, newer: true, asset: 'https://example.invalid/u.zip'}, zip);
+        put(r, 'manifest.json', man('3.1.330')); put(r, 'src/a.js', 'A');
+        if (id) put(r, GLUE, id + '\n');
+        for (const p of have) put(r, p, 'glue');
+        const U = updater({stored: r, latest: V, archive: zip});
         return {r, e: await caught(U.install()), U};
     };
     // a 3.1.315-era install, updated in place: the id was stamped to the current one, the large Fairy glue never arrived
     const a = await install({id: 'g1', have: [glue[0]]});
     ok('NATIVEB-2: an install whose glue id matches but which lacks a listed glue file is refused with MPH-U16, naming the file',
        a.e && a.e.code === 'MPH-U16' && /fsf_14_large\.wasm/.test(a.e.message), a.e && a.e.message);
-    ok('NATIVEB-2: ...before anything is staged, backed up or written', !a.r.kids.has('.mephisto-staging') && !a.r.kids.has('.mephisto-backup') && (await get(a.r, 'src/a.js')) === 'A');
+    ok('NATIVEB-2: ...before anything is staged, backed up or written', !a.r.kids.has('.mephisto-staging') && !a.r.kids.has('.mephisto-backup') && get(a.r, 'src/a.js') === 'A');
     const b = await install({id: null, have: [glue[0]]});
     ok('NATIVEB-2: ...and so is one with no glue id at all (pre-3.1.330), which the id check lets through', b.e && b.e.code === 'MPH-U16', b.e && b.e.message);
     const c = await install({id: 'g1', have: glue});
-    ok('NATIVEB-2: with every listed glue file present the update installs', c.e === null && (await get(c.r, 'src/a.js')) === 'B', c.e && c.e.message);
+    ok('NATIVEB-2: with every listed glue file present the update installs', c.e === null && get(c.r, 'src/a.js') === 'B', c.e && c.e.message);
     // the list that ships is the tree's own glue: lib/engine + lib/ort, nets and dotfiles left out
     const walk = (d) => fs.readdirSync(ROOT + '/' + d, {withFileTypes: true}).filter(x => !x.name.startsWith('.'))
         .flatMap(x => x.isDirectory() ? walk(d + '/' + x.name) : [d + '/' + x.name]);
@@ -1425,32 +1288,9 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 })().catch(e => { fails++; console.log('FAIL SYSB-3 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 SYSB-4: MPH-U09 and the Settings note describe the ~12 MB slim full zip, not a 585 MB one ----
 (async () => {
-    const enc = (s) => new TextEncoder().encode(s);
-    // A stored (method 0) zip, the shape readZip reads: local headers, central directory, end record.
-    const zipOf = (entries) => {
-        const parts = [], cds = []; let off = 0;
-        for (const [name, text] of entries) {
-            const n = enc(name), d = enc(text), lh = new DataView(new ArrayBuffer(30));
-            lh.setUint32(0, 0x04034b50, true); lh.setUint32(18, d.length, true); lh.setUint32(22, d.length, true); lh.setUint16(26, n.length, true);
-            const cd = new DataView(new ArrayBuffer(46));
-            cd.setUint32(0, 0x02014b50, true); cd.setUint32(20, d.length, true); cd.setUint32(24, d.length, true); cd.setUint16(28, n.length, true); cd.setUint32(42, off, true);
-            parts.push(new Uint8Array(lh.buffer), n, d); cds.push(new Uint8Array(cd.buffer), n); off += 30 + n.length + d.length;
-        }
-        const cdLen = cds.reduce((a, b) => a + b.length, 0), end = new DataView(new ArrayBuffer(22));
-        end.setUint32(0, 0x06054b50, true); end.setUint16(8, entries.length, true); end.setUint16(10, entries.length, true); end.setUint32(12, cdLen, true); end.setUint32(16, off, true);
-        const all = [...parts, ...cds, new Uint8Array(end.buffer)], out = new Uint8Array(all.reduce((a, b) => a + b.length, 0));
-        let p = 0; for (const a of all) { out.set(a, p); p += a.length; }
-        return out.buffer;
-    };
-    const upSrc = fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8');
-    const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Blob, Response, Set, JSON, Promise,
-        chrome: {runtime: {getManifest: () => ({name: 'Mephisto Chess Extension', version: '1.0.0'})}, storage: {local: {get: async () => ({}), set: async () => {}}}}});
-    c.self = c;
-    vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
-    vm.runInContext(upSrc.replace('const MephistoUpdater =', 'var MephistoUpdater =').replace(/\nif \(typeof module[\s\S]*$/, ''), c);
-    const U = vm.runInContext('MephistoUpdater', c);
+    const U = rig.updater();
     const P = 'Mephisto-1.0.0/';
-    const full = zipOf([[P + 'manifest.json', JSON.stringify({version: '1.0.0'})], [P + 'src/popup/popup.js', 'x'], [P + 'src/scripts/content-script.js', 'x'],
+    const full = rig.zipOf([[P + 'manifest.json', JSON.stringify({version: '1.0.0'})], [P + 'src/popup/popup.js', 'x'], [P + 'src/scripts/content-script.js', 'x'],
                         [P + 'lib/chess.js', 'x'], [P + 'lib/engine/stockfish-19/sf_19.js', 'x']]);
     let e = null; try { await U._readUpdateArchive(full, '1.0.0'); } catch (x) { e = x; }
     ok('SYSB-4: a small full archive (it holds lib/engine) passes the size cap and is refused on its contents with MPH-U09', full.byteLength < 64 * 1024 * 1024 && e && e.code === 'MPH-U09', e && e.message);
@@ -1519,43 +1359,20 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 }
 // ---- L29 (audit 3.1.330 follow-up): a corrupt staging marker is a coded error and is dropped, never a bare SyntaxError ----
 (async () => {
-    const upSrc = fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8');
-    const enc = (s) => new TextEncoder().encode(s);
-    const mkdir = () => {
-        const kids = new Map();
-        return {kind: 'directory', kids, name: 'Mephisto', queryPermission: async () => 'granted', requestPermission: async () => 'granted',
-            getDirectoryHandle: async (n, o = {}) => { let k = kids.get(n); if (!k && o.create) kids.set(n, k = mkdir()); if (!k || k.kind !== 'directory') throw new Error('NotFoundError'); return k; },
-            getFileHandle: async (n, o = {}) => { let k = kids.get(n); if (!k && o.create) kids.set(n, k = {kind: 'file', bytes: new Uint8Array()}); if (!k || k.kind !== 'file') throw new Error('NotFoundError'); const f = k;
-                return {getFile: async () => ({size: f.bytes.length, arrayBuffer: async () => f.bytes.slice().buffer, text: async () => new TextDecoder().decode(f.bytes)}),
-                        createWritable: async () => { let buf; return {write: async (b) => { buf = b; }, close: async () => { f.bytes = new Uint8Array(buf); }}; }}; },
-            removeEntry: async (n) => { if (!kids.delete(n)) throw new Error('NotFoundError'); }};
-    };
-    const put = async (root, path, text) => { const parts = path.split('/'), n = parts.pop(); let d = root; for (const p of parts) d = await d.getDirectoryHandle(p, {create: true}); const w = await (await d.getFileHandle(n, {create: true})).createWritable(); await w.write(enc(text)); await w.close(); };
-    const load = (root) => {
-        const idbReq = (val) => { const q = {}; setTimeout(() => { q.result = val; q.onsuccess && q.onsuccess(); }); return q; };
-        const indexedDB = {open: () => idbReq({transaction: () => ({objectStore: () => ({get: () => idbReq(root), put: () => idbReq(), delete: () => idbReq()})}), close() {}})};
-        const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Set, JSON, Promise, setTimeout, clearTimeout, AbortController, indexedDB,
-            chrome: {runtime: {getManifest: () => ({name: 'Mephisto Chess Extension', version: ((r) => { try { return JSON.parse(new TextDecoder().decode(r.kids.get('manifest.json').bytes)).version; } catch (e) { return '1.0.0'; } })(root)}), sendMessage: (m, cb) => cb({latest: '3.1.330', newer: false})},
-                     permissions: {contains: async () => true}, storage: {local: {get: async () => ({auto_update: true}), set: async () => {}}}}});
-        c.self = c;
-        c.chrome.runtime.getURL = (p) => 'probe:' + p; { const f0 = c.fetch; c.fetch = async (u, o) => { if (!/^probe:/.test(u)) return f0(u, o); const k = root.kids.get(u.slice(6)); if (!k || k.kind !== 'file') throw new TypeError('Failed to fetch'); const t = new TextDecoder().decode(k.bytes); return {ok: true, text: async () => t}; }; } // audit 3.1.332 UPDATER-1: the loaded folder serves what is written into it
-        vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
-        vm.runInContext(upSrc.replace('const MephistoUpdater =', 'var MephistoUpdater =').replace(/\nif \(typeof module[\s\S]*$/, ''), c);
-        return vm.runInContext('MephistoUpdater', c);
-    };
+    const {mkdir, put, man, updater} = rig;
     const caught = async (p) => { try { await p; return null; } catch (e) { return e; } };
-    const folder = async (marker) => {
+    const folder = (marker) => {
         const r = mkdir();
-        await put(r, 'manifest.json', JSON.stringify({name: 'Mephisto Chess Extension', version: '3.1.330'}));
-        await put(r, '.mephisto-staging/.mephisto-staged.json', marker);
+        put(r, 'manifest.json', man('3.1.330'));
+        put(r, '.mephisto-staging/.mephisto-staged.json', marker);
         return r;
     };
-    const r1 = await folder('{"version":"3.1.331","paths":["manif');   // cut off mid-write
-    const e1 = await caught(load(r1).finishStaged());
+    const r1 = folder('{"version":"3.1.331","paths":["manif');   // cut off mid-write
+    const e1 = await caught(updater({stored: r1}).finishStaged());
     ok('L29: finishing a staging whose marker is corrupt is a coded MPH-U.. error, not a SyntaxError',
        !!e1 && /^MPH-U1[45]$/.test(e1.code || '') && !r1.kids.has('.mephisto-staging'), [e1 && e1.code, e1 && e1.name, e1 && e1.message]);
-    const r2 = await folder('null');
-    const e2 = await caught(load(r2).install());
+    const r2 = folder('null');
+    const e2 = await caught(updater({stored: r2}).install());
     ok('...and Install over a marker that parses to null drops it and carries on instead of a TypeError',
        !e2 && !r2.kids.has('.mephisto-staging'), e2 && [e2.code, e2.name, e2.message]);
 })().catch(e => { fails++; console.log('FAIL L29 checks threw: ' + (e && e.stack || e)); });
@@ -1583,39 +1400,16 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 })().catch(e => { fails++; console.log('FAIL L28 checks threw: ' + (e && e.stack || e)); });
 // ---- L47 (audit 3.1.330 follow-up): Roll Back over an unreadable backup manifest is a coded error and restores nothing ----
 (async () => {
-    const upSrc = fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8');
-    const enc = (s) => new TextEncoder().encode(s);
-    const mkdir = () => {
-        const kids = new Map();
-        return {kind: 'directory', kids, name: 'Mephisto', queryPermission: async () => 'granted', requestPermission: async () => 'granted',
-            getDirectoryHandle: async (n, o = {}) => { let k = kids.get(n); if (!k && o.create) kids.set(n, k = mkdir()); if (!k || k.kind !== 'directory') throw new Error('NotFoundError'); return k; },
-            getFileHandle: async (n, o = {}) => { let k = kids.get(n); if (!k && o.create) kids.set(n, k = {kind: 'file', bytes: new Uint8Array()}); if (!k || k.kind !== 'file') throw new Error('NotFoundError'); const f = k;
-                return {getFile: async () => ({size: f.bytes.length, arrayBuffer: async () => f.bytes.slice().buffer, text: async () => new TextDecoder().decode(f.bytes)}),
-                        createWritable: async () => { let buf; return {write: async (b) => { buf = b; }, close: async () => { f.bytes = new Uint8Array(buf); }}; }}; },
-            removeEntry: async (n) => { if (!kids.delete(n)) throw new Error('NotFoundError'); }};
-    };
-    const put = async (root, path, text) => { const parts = path.split('/'), n = parts.pop(); let d = root; for (const p of parts) d = await d.getDirectoryHandle(p, {create: true}); const w = await (await d.getFileHandle(n, {create: true})).createWritable(); await w.write(enc(text)); await w.close(); };
-    const load = (root) => {
-        const idbReq = (val) => { const q = {}; setTimeout(() => { q.result = val; q.onsuccess && q.onsuccess(); }); return q; };
-        const indexedDB = {open: () => idbReq({transaction: () => ({objectStore: () => ({get: () => idbReq(root), put: () => idbReq(), delete: () => idbReq()})}), close() {}})};
-        const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Set, JSON, Promise, setTimeout, clearTimeout, AbortController, indexedDB,
-            chrome: {runtime: {getManifest: () => ({name: 'Mephisto Chess Extension', version: '1.0.0'}), sendMessage: (m, cb) => cb({latest: '3.1.330', newer: false})},
-                     permissions: {contains: async () => true}, storage: {local: {get: async () => ({auto_update: true}), set: async () => {}}}}});
-        c.self = c;
-        c.chrome.runtime.getURL = (p) => 'probe:' + p; { const f0 = c.fetch; c.fetch = async (u, o) => { if (!/^probe:/.test(u)) return f0(u, o); const k = root.kids.get(u.slice(6)); if (!k || k.kind !== 'file') throw new TypeError('Failed to fetch'); const t = new TextDecoder().decode(k.bytes); return {ok: true, text: async () => t}; }; } // audit 3.1.332 UPDATER-1: the loaded folder serves what is written into it
-        vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
-        vm.runInContext(upSrc.replace('const MephistoUpdater =', 'var MephistoUpdater =').replace(/\nif \(typeof module[\s\S]*$/, ''), c);
-        return vm.runInContext('MephistoUpdater', c);
-    };
+    const {mkdir, get, put, man, updater} = rig;
     const caught = async (p) => { try { await p; return null; } catch (e) { return e; } };
     for (const [label, text] of [['cut off mid-write', '{"version":"3.1.329","saved":["src/a'], ['parsed to null', 'null']]) {
         const r = mkdir();
-        await put(r, 'manifest.json', JSON.stringify({name: 'Mephisto Chess Extension', version: '3.1.330'}));
-        await put(r, 'src/a.js', 'NEW');
-        await put(r, '.mephisto-backup/manifest.json', text);
-        await put(r, '.mephisto-backup/3.1.329/src/a.js', 'OLD');
-        const e = await caught(load(r).rollback());
-        const a = await (await (await (await r.getDirectoryHandle('src')).getFileHandle('a.js')).getFile()).text();
+        put(r, 'manifest.json', man('3.1.330'));
+        put(r, 'src/a.js', 'NEW');
+        put(r, '.mephisto-backup/manifest.json', text);
+        put(r, '.mephisto-backup/3.1.329/src/a.js', 'OLD');
+        const e = await caught(updater({stored: r}).rollback());
+        const a = get(r, 'src/a.js');
         ok(`L47: Roll Back with a backup manifest ${label} is MPH-U13, restores nothing and keeps the backup`,
            !!e && e.code === 'MPH-U13' && a === 'NEW' && r.kids.has('.mephisto-backup'), [e && e.code, e && e.name, a]);
     }
@@ -1871,71 +1665,18 @@ print(r['category'], r['moves'][0]['uci'] if r['moves'] else '-', ','.join(sorte
 }
 // ---- audit 3.1.331 UPDATER-1: only the folder Chrome runs Mephisto from is written, not another copy of the same name ----
 (async () => {
-    const upSrc = fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8');
-    const enc = (s) => new TextEncoder().encode(s), dec = (b) => new TextDecoder().decode(b);
-    const mkdir = () => {
-        const kids = new Map();
-        return {kind: 'directory', kids, name: 'Mephisto', queryPermission: async () => 'granted', requestPermission: async () => 'granted',
-            getDirectoryHandle: async (n, o = {}) => { let k = kids.get(n); if (!k && o.create) kids.set(n, k = mkdir()); if (!k || k.kind !== 'directory') throw new Error('NotFoundError'); return k; },
-            getFileHandle: async (n, o = {}) => { let k = kids.get(n); if (!k && o.create) kids.set(n, k = {kind: 'file', bytes: new Uint8Array()}); if (!k || k.kind !== 'file') throw new Error('NotFoundError'); const f = k;
-                return {getFile: async () => ({size: f.bytes.length, arrayBuffer: async () => f.bytes.slice().buffer, text: async () => dec(f.bytes)}),
-                        createWritable: async () => { let buf; return {write: async (b) => { buf = b; }, close: async () => { if (f.fail) throw new Error('Simulated write failure'); f.bytes = new Uint8Array(buf); }}; }}; },
-            removeEntry: async (n) => { if (!kids.delete(n)) throw new Error('NotFoundError'); }};
-    };
-    const put = async (root, path, text) => { const parts = path.split('/'), n = parts.pop(); let d = root; for (const p of parts) d = await d.getDirectoryHandle(p, {create: true}); const w = await (await d.getFileHandle(n, {create: true})).createWritable(); await w.write(enc(text)); await w.close(); };
-    const get = async (root, path) => { try { const parts = path.split('/'), n = parts.pop(); let d = root; for (const p of parts) d = await d.getDirectoryHandle(p); return dec(new Uint8Array(await (await (await d.getFileHandle(n)).getFile()).arrayBuffer())); } catch (e) { return null; } };
-    // a stored (method 0) zip of {path: text}
-    const zip = (files) => {
-        const parts = [], cd = []; let off = 0;
-        for (const [name, text] of files) {
-            const nb = enc(name), data = enc(text), lh = new DataView(new ArrayBuffer(30)), c = new DataView(new ArrayBuffer(46));
-            lh.setUint32(0, 0x04034b50, true); lh.setUint32(18, data.length, true); lh.setUint32(22, data.length, true); lh.setUint16(26, nb.length, true);
-            c.setUint32(0, 0x02014b50, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, nb.length, true); c.setUint32(42, off, true);
-            parts.push(new Uint8Array(lh.buffer), nb, data); cd.push(new Uint8Array(c.buffer), nb); off += 30 + nb.length + data.length;
-        }
-        const e = new DataView(new ArrayBuffer(22));
-        e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true);
-        e.setUint32(12, cd.reduce((a, b) => a + b.length, 0), true); e.setUint32(16, off, true);
-        const all = [...parts, ...cd, new Uint8Array(e.buffer)], out = new Uint8Array(all.reduce((a, b) => a + b.length, 0));
-        let p = 0; for (const a of all) { out.set(a, p); p += a.length; }
-        return out.buffer;
-    };
-    const NAME = 'Mephisto Chess Extension', GLUE = 'src/offscreen/engine-glue.txt';
-    const man = (v, extra) => JSON.stringify(Object.assign({name: NAME, version: v}, extra || {}));
-    const CODE = ['lib/chess.js', 'src/popup/popup.js', 'src/scripts/content-script.js'];
-    const release = (v) => zip([...CODE.map(p => [`Mephisto-${v}/${p}`, `${p} ${v}`]), [`Mephisto-${v}/manifest.json`, man(v)], [`Mephisto-${v}/${GLUE}`, 'g1\n']]);
-    const base = async (v, extra) => { const r = mkdir(); await put(r, 'manifest.json', man(v, extra)); for (const p of CODE) await put(r, p, `${p} ${v}`); await put(r, GLUE, 'g1\n'); return r; };
-    const isNewer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
-    // the REAL updater over `root`; `running` is the manifest Chrome runs, `latest` the newest release, `store` chrome.storage.local
-    const load = (root, {running, latest, key, store = {}}) => {
-        const idbReq = (val) => { const q = {}; setTimeout(() => { q.result = val; q.onsuccess && q.onsuccess(); }); return q; };
-        const indexedDB = {open: () => idbReq({transaction: () => ({objectStore: () => ({get: () => idbReq(root), put: () => idbReq(), delete: () => idbReq()})}), close() {}})};
-        const buf = release(latest);
-        const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Blob, Response, Set, JSON, Promise, setTimeout, clearTimeout, AbortController, indexedDB,
-            fetch: async () => ({ok: true, headers: {get: () => String(buf.byteLength)}, body: new Blob([buf]).stream()}),
-            chrome: {runtime: {getManifest: () => Object.assign({name: NAME, version: running}, key ? {key} : {}),
-                               sendMessage: (m, cb) => cb({latest, newer: isNewer(latest, running), asset: 'https://example.invalid/u.zip'})},
-                     permissions: {contains: async () => true},
-                     storage: {local: {get: async (k) => Object.assign({auto_update: true}, store), set: async (o) => { Object.assign(store, o); }}}}});
-        c.self = c;
-        c.chrome.runtime.getURL = (p) => 'probe:' + p; { const f0 = c.fetch; c.fetch = async (u, o) => { if (!/^probe:/.test(u)) return f0(u, o); const k = root.kids.get(u.slice(6)); if (!k || k.kind !== 'file') throw new TypeError('Failed to fetch'); const t = new TextDecoder().decode(k.bytes); return {ok: true, text: async () => t}; }; } // audit 3.1.332 UPDATER-1: the loaded folder serves what is written into it
-        vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
-        vm.runInContext(upSrc.replace('const MephistoUpdater =', 'var MephistoUpdater =').replace(/\nif \(typeof module[\s\S]*$/, ''), c);
-        return Object.assign(vm.runInContext('MephistoUpdater', c), {I: c.MephistoI18n});
-    };
-    const caught = async (p) => { try { return {ok: await p}; } catch (e) { return {e}; } };
-    const ver = async (r) => JSON.parse(await get(r, 'manifest.json')).version;
+    const {get, versionOf, folder, caught, updater} = rig;
     // a mis-picked older copy (Downloads/Mephisto-3.1.300) while 3.1.331 runs
-    const old = await base('3.1.300'), U = load(old, {running: '3.1.331', latest: '3.1.332'});
+    const old = folder('3.1.300'), U = updater({stored: old, running: '3.1.331', latest: '3.1.332'});
     const a = await caught(U.install());
     ok('UPDATER-1: Install into an older copy of Mephisto than the one running is MPH-U17 and writes nothing',
-       a.e && a.e.code === 'MPH-U17' && await ver(old) === '3.1.300' && !old.kids.has('.mephisto-staging') && !old.kids.has('.mephisto-backup'), a.e ? a.e.message : a.ok);
+       a.e && a.e.code === 'MPH-U17' && versionOf(old) === '3.1.300' && !old.kids.has('.mephisto-staging') && !old.kids.has('.mephisto-backup'), a.e ? a.e.message : a.ok);
     ok('UPDATER-1: ...and the user sees both versions in the translated line',
        a.e && U.I.errMsg(a.e) === 'MPH-U17: ' + U.I.format(JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'))['err.U17'], {folder: '3.1.300', running: '3.1.331'})
        && /3\.1\.300/.test(U.I.errMsg(a.e)) && /3\.1\.331/.test(U.I.errMsg(a.e)), a.e && U.I.errMsg(a.e));
     // the running copy, and the running copy after our own update wrote it but before Chrome reloaded it
     // (the folder checked is the one the harness serves: audit 3.1.332 UPDATER-1 proves it is the loaded one)
-    const vf = async (v, o, extra) => { const r = await base(v, extra); return caught(load(r, o).verifyFolder(r)); };
+    const vf = (v, o, extra) => { const r = folder(v, extra); return caught(updater({stored: r, ...o}).verifyFolder(r)); };
     const same = await vf('3.1.331', {running: '3.1.331', latest: '3.1.332'});
     const written = await vf('3.1.332', {running: '3.1.331', latest: '3.1.332', store: {mephisto_installed_version: '3.1.332'}});
     // a record from an update long ago does not vouch for an old copy at that version
@@ -1956,248 +1697,86 @@ print(r['category'], r['moves'][0]['uci'] if r['moves'] else '-', ','.join(sorte
 })().catch(e => { fails++; console.log('FAIL UPDATER-1 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 UPDATER-2: Roll Back after an interrupted update also drops its staging ----
 (async () => {
-    const upSrc = fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8');
-    const enc = (s) => new TextEncoder().encode(s), dec = (b) => new TextDecoder().decode(b);
-    const mkdir = () => {
-        const kids = new Map();
-        return {kind: 'directory', kids, name: 'Mephisto', queryPermission: async () => 'granted', requestPermission: async () => 'granted',
-            getDirectoryHandle: async (n, o = {}) => { let k = kids.get(n); if (!k && o.create) kids.set(n, k = mkdir()); if (!k || k.kind !== 'directory') throw new Error('NotFoundError'); return k; },
-            getFileHandle: async (n, o = {}) => { let k = kids.get(n); if (!k && o.create) kids.set(n, k = {kind: 'file', bytes: new Uint8Array()}); if (!k || k.kind !== 'file') throw new Error('NotFoundError'); const f = k;
-                return {getFile: async () => ({size: f.bytes.length, arrayBuffer: async () => f.bytes.slice().buffer, text: async () => dec(f.bytes)}),
-                        createWritable: async () => { let buf; return {write: async (b) => { buf = b; }, close: async () => { if (f.fail) throw new Error('Simulated write failure'); f.bytes = new Uint8Array(buf); }}; }}; },
-            removeEntry: async (n) => { if (!kids.delete(n)) throw new Error('NotFoundError'); }};
-    };
-    const put = async (root, path, text) => { const parts = path.split('/'), n = parts.pop(); let d = root; for (const p of parts) d = await d.getDirectoryHandle(p, {create: true}); const w = await (await d.getFileHandle(n, {create: true})).createWritable(); await w.write(enc(text)); await w.close(); };
-    const get = async (root, path) => { try { const parts = path.split('/'), n = parts.pop(); let d = root; for (const p of parts) d = await d.getDirectoryHandle(p); return dec(new Uint8Array(await (await (await d.getFileHandle(n)).getFile()).arrayBuffer())); } catch (e) { return null; } };
-    // a stored (method 0) zip of {path: text}
-    const zip = (files) => {
-        const parts = [], cd = []; let off = 0;
-        for (const [name, text] of files) {
-            const nb = enc(name), data = enc(text), lh = new DataView(new ArrayBuffer(30)), c = new DataView(new ArrayBuffer(46));
-            lh.setUint32(0, 0x04034b50, true); lh.setUint32(18, data.length, true); lh.setUint32(22, data.length, true); lh.setUint16(26, nb.length, true);
-            c.setUint32(0, 0x02014b50, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, nb.length, true); c.setUint32(42, off, true);
-            parts.push(new Uint8Array(lh.buffer), nb, data); cd.push(new Uint8Array(c.buffer), nb); off += 30 + nb.length + data.length;
-        }
-        const e = new DataView(new ArrayBuffer(22));
-        e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true);
-        e.setUint32(12, cd.reduce((a, b) => a + b.length, 0), true); e.setUint32(16, off, true);
-        const all = [...parts, ...cd, new Uint8Array(e.buffer)], out = new Uint8Array(all.reduce((a, b) => a + b.length, 0));
-        let p = 0; for (const a of all) { out.set(a, p); p += a.length; }
-        return out.buffer;
-    };
-    const NAME = 'Mephisto Chess Extension', GLUE = 'src/offscreen/engine-glue.txt';
-    const man = (v, extra) => JSON.stringify(Object.assign({name: NAME, version: v}, extra || {}));
-    const CODE = ['lib/chess.js', 'src/popup/popup.js', 'src/scripts/content-script.js'];
-    const release = (v) => zip([...CODE.map(p => [`Mephisto-${v}/${p}`, `${p} ${v}`]), [`Mephisto-${v}/manifest.json`, man(v)], [`Mephisto-${v}/${GLUE}`, 'g1\n']]);
-    const base = async (v, extra) => { const r = mkdir(); await put(r, 'manifest.json', man(v, extra)); for (const p of CODE) await put(r, p, `${p} ${v}`); await put(r, GLUE, 'g1\n'); return r; };
-    const isNewer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
-    // the REAL updater over `root`; `running` is the manifest Chrome runs, `latest` the newest release, `store` chrome.storage.local
-    const load = (root, {running, latest, key, store = {}}) => {
-        const idbReq = (val) => { const q = {}; setTimeout(() => { q.result = val; q.onsuccess && q.onsuccess(); }); return q; };
-        const indexedDB = {open: () => idbReq({transaction: () => ({objectStore: () => ({get: () => idbReq(root), put: () => idbReq(), delete: () => idbReq()})}), close() {}})};
-        const buf = release(latest);
-        const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Blob, Response, Set, JSON, Promise, setTimeout, clearTimeout, AbortController, indexedDB,
-            fetch: async () => ({ok: true, headers: {get: () => String(buf.byteLength)}, body: new Blob([buf]).stream()}),
-            chrome: {runtime: {getManifest: () => Object.assign({name: NAME, version: running}, key ? {key} : {}),
-                               sendMessage: (m, cb) => cb({latest, newer: isNewer(latest, running), asset: 'https://example.invalid/u.zip'})},
-                     permissions: {contains: async () => true},
-                     storage: {local: {get: async (k) => Object.assign({auto_update: true}, store), set: async (o) => { Object.assign(store, o); }}}}});
-        c.self = c;
-        c.chrome.runtime.getURL = (p) => 'probe:' + p; { const f0 = c.fetch; c.fetch = async (u, o) => { if (!/^probe:/.test(u)) return f0(u, o); const k = root.kids.get(u.slice(6)); if (!k || k.kind !== 'file') throw new TypeError('Failed to fetch'); const t = new TextDecoder().decode(k.bytes); return {ok: true, text: async () => t}; }; } // audit 3.1.332 UPDATER-1: the loaded folder serves what is written into it
-        vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
-        vm.runInContext(upSrc.replace('const MephistoUpdater =', 'var MephistoUpdater =').replace(/\nif \(typeof module[\s\S]*$/, ''), c);
-        return Object.assign(vm.runInContext('MephistoUpdater', c), {I: c.MephistoI18n});
-    };
-    const caught = async (p) => { try { return {ok: await p}; } catch (e) { return {e}; } };
-    const ver = async (r) => JSON.parse(await get(r, 'manifest.json')).version;
+    const {at, get, versionOf, folder, caught, updater} = rig;
     // A -> B stops mid put-in-place: lib/ is B, the rest A, the staging of B is complete
-    const r = await base('3.1.331');
-    (await (await r.getDirectoryHandle('src')).getDirectoryHandle('popup')).kids.get('popup.js').fail = true;
-    const cut = await caught(load(r, {running: '3.1.331', latest: '3.1.332'}).install());
-    (await (await r.getDirectoryHandle('src')).getDirectoryHandle('popup')).kids.get('popup.js').fail = false;
-    const back = await caught(load(r, {running: '3.1.331', latest: '3.1.332'}).rollback());
+    const r = folder('3.1.331');
+    at(r, 'src/popup/popup.js').fail = true;
+    const cut = await caught(updater({stored: r, running: '3.1.331', latest: '3.1.332'}).install());
+    at(r, 'src/popup/popup.js').fail = false;
+    const back = await caught(updater({stored: r, running: '3.1.331', latest: '3.1.332'}).rollback());
     ok('UPDATER-2: Roll Back of an interrupted update restores the old build and removes the staging with the backup',
-       cut.e && back.ok && await get(r, 'lib/chess.js') === 'lib/chess.js 3.1.331' && !r.kids.has('.mephisto-staging') && !r.kids.has('.mephisto-backup'),
-       [cut.e && cut.e.message, back.e && back.e.message, await get(r, 'lib/chess.js'), r.kids.has('.mephisto-staging')]);
+       cut.e && back.ok && get(r, 'lib/chess.js') === 'lib/chess.js 3.1.331' && !r.kids.has('.mephisto-staging') && !r.kids.has('.mephisto-backup'),
+       [cut.e && cut.e.message, back.e && back.e.message, get(r, 'lib/chess.js'), r.kids.has('.mephisto-staging')]);
     // after the reload: nothing reads as interrupted, and Install looks for the newest release instead of re-applying B
-    const U = load(r, {running: '3.1.331', latest: '3.1.333'});
+    const U = updater({stored: r, running: '3.1.331', latest: '3.1.333'});
     const pending = await U.pendingInstall(), again = await caught(U.install());
     ok('UPDATER-2: ...so Settings no longer offers to finish it, and Install installs the newest release',
-       pending === null && again.ok && again.ok.installed === '3.1.333' && await ver(r) === '3.1.333', [pending, again.ok || (again.e && again.e.message)]);
+       pending === null && again.ok && again.ok.installed === '3.1.333' && versionOf(r) === '3.1.333', [pending, again.ok || (again.e && again.e.message)]);
 })().catch(e => { fails++; console.log('FAIL UPDATER-2 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 UPDATER-3: a re-download for a newer release keeps the good backup of the old version ----
 (async () => {
-    const upSrc = fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8');
-    const enc = (s) => new TextEncoder().encode(s), dec = (b) => new TextDecoder().decode(b);
-    const mkdir = () => {
-        const kids = new Map();
-        return {kind: 'directory', kids, name: 'Mephisto', queryPermission: async () => 'granted', requestPermission: async () => 'granted',
-            getDirectoryHandle: async (n, o = {}) => { let k = kids.get(n); if (!k && o.create) kids.set(n, k = mkdir()); if (!k || k.kind !== 'directory') throw new Error('NotFoundError'); return k; },
-            getFileHandle: async (n, o = {}) => { let k = kids.get(n); if (!k && o.create) kids.set(n, k = {kind: 'file', bytes: new Uint8Array()}); if (!k || k.kind !== 'file') throw new Error('NotFoundError'); const f = k;
-                return {getFile: async () => ({size: f.bytes.length, arrayBuffer: async () => f.bytes.slice().buffer, text: async () => dec(f.bytes)}),
-                        createWritable: async () => { let buf; return {write: async (b) => { buf = b; }, close: async () => { if (f.fail) throw new Error('Simulated write failure'); f.bytes = new Uint8Array(buf); }}; }}; },
-            removeEntry: async (n) => { if (!kids.delete(n)) throw new Error('NotFoundError'); }};
-    };
-    const put = async (root, path, text) => { const parts = path.split('/'), n = parts.pop(); let d = root; for (const p of parts) d = await d.getDirectoryHandle(p, {create: true}); const w = await (await d.getFileHandle(n, {create: true})).createWritable(); await w.write(enc(text)); await w.close(); };
-    const get = async (root, path) => { try { const parts = path.split('/'), n = parts.pop(); let d = root; for (const p of parts) d = await d.getDirectoryHandle(p); return dec(new Uint8Array(await (await (await d.getFileHandle(n)).getFile()).arrayBuffer())); } catch (e) { return null; } };
-    // a stored (method 0) zip of {path: text}
-    const zip = (files) => {
-        const parts = [], cd = []; let off = 0;
-        for (const [name, text] of files) {
-            const nb = enc(name), data = enc(text), lh = new DataView(new ArrayBuffer(30)), c = new DataView(new ArrayBuffer(46));
-            lh.setUint32(0, 0x04034b50, true); lh.setUint32(18, data.length, true); lh.setUint32(22, data.length, true); lh.setUint16(26, nb.length, true);
-            c.setUint32(0, 0x02014b50, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, nb.length, true); c.setUint32(42, off, true);
-            parts.push(new Uint8Array(lh.buffer), nb, data); cd.push(new Uint8Array(c.buffer), nb); off += 30 + nb.length + data.length;
-        }
-        const e = new DataView(new ArrayBuffer(22));
-        e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true);
-        e.setUint32(12, cd.reduce((a, b) => a + b.length, 0), true); e.setUint32(16, off, true);
-        const all = [...parts, ...cd, new Uint8Array(e.buffer)], out = new Uint8Array(all.reduce((a, b) => a + b.length, 0));
-        let p = 0; for (const a of all) { out.set(a, p); p += a.length; }
-        return out.buffer;
-    };
-    const NAME = 'Mephisto Chess Extension', GLUE = 'src/offscreen/engine-glue.txt';
-    const man = (v, extra) => JSON.stringify(Object.assign({name: NAME, version: v}, extra || {}));
-    const CODE = ['lib/chess.js', 'src/popup/popup.js', 'src/scripts/content-script.js'];
-    const release = (v, extra = []) => zip([...[...CODE, ...extra].map(p => [`Mephisto-${v}/${p}`, `${p} ${v}`]), [`Mephisto-${v}/manifest.json`, man(v)], [`Mephisto-${v}/${GLUE}`, 'g1\n']]);
-    const base = async (v, extra) => { const r = mkdir(); await put(r, 'manifest.json', man(v, extra)); for (const p of CODE) await put(r, p, `${p} ${v}`); await put(r, GLUE, 'g1\n'); return r; };
-    const isNewer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
-    // the REAL updater over `root`; `running` is the manifest Chrome runs, `latest` the newest release, `store` chrome.storage.local
-    const load = (root, {running, latest, key, store = {}, extra = []}) => {
-        const idbReq = (val) => { const q = {}; setTimeout(() => { q.result = val; q.onsuccess && q.onsuccess(); }); return q; };
-        const indexedDB = {open: () => idbReq({transaction: () => ({objectStore: () => ({get: () => idbReq(root), put: () => idbReq(), delete: () => idbReq()})}), close() {}})};
-        const buf = release(latest, extra);
-        const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Blob, Response, Set, JSON, Promise, setTimeout, clearTimeout, AbortController, indexedDB,
-            fetch: async () => ({ok: true, headers: {get: () => String(buf.byteLength)}, body: new Blob([buf]).stream()}),
-            chrome: {runtime: {getManifest: () => Object.assign({name: NAME, version: running}, key ? {key} : {}),
-                               sendMessage: (m, cb) => cb({latest, newer: isNewer(latest, running), asset: 'https://example.invalid/u.zip'})},
-                     permissions: {contains: async () => true},
-                     storage: {local: {get: async (k) => Object.assign({auto_update: true}, store), set: async (o) => { Object.assign(store, o); }}}}});
-        c.self = c;
-        c.chrome.runtime.getURL = (p) => 'probe:' + p; { const f0 = c.fetch; c.fetch = async (u, o) => { if (!/^probe:/.test(u)) return f0(u, o); const k = root.kids.get(u.slice(6)); if (!k || k.kind !== 'file') throw new TypeError('Failed to fetch'); const t = new TextDecoder().decode(k.bytes); return {ok: true, text: async () => t}; }; } // audit 3.1.332 UPDATER-1: the loaded folder serves what is written into it
-        vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
-        vm.runInContext(upSrc.replace('const MephistoUpdater =', 'var MephistoUpdater =').replace(/\nif \(typeof module[\s\S]*$/, ''), c);
-        return Object.assign(vm.runInContext('MephistoUpdater', c), {I: c.MephistoI18n});
-    };
-    const caught = async (p) => { try { return {ok: await p}; } catch (e) { return {e}; } };
-    const ver = async (r) => JSON.parse(await get(r, 'manifest.json')).version;
-    const popupOf = async (r) => (await (await r.getDirectoryHandle('src')).getDirectoryHandle('popup')).kids;
+    const {at, get, versionOf, folder, man, NAME, dec, caught, updater} = rig;
     // A -> B stops mid put-in-place (lib/ is B now), then a staged file goes missing, so the staging is dropped
-    const r = await base('3.1.331');
-    (await popupOf(r)).get('popup.js').fail = true;
-    await caught(load(r, {running: '3.1.331', latest: '3.1.332'}).install());
-    (await popupOf(r)).get('popup.js').fail = false;
-    (await popupOf(await r.getDirectoryHandle('.mephisto-staging'))).delete('popup.js');
-    const lost = await caught(load(r, {running: '3.1.331', latest: '3.1.332'}).install());
+    const r = folder('3.1.331');
+    at(r, 'src/popup/popup.js').fail = true;
+    await caught(updater({stored: r, running: '3.1.331', latest: '3.1.332'}).install());
+    at(r, 'src/popup/popup.js').fail = false;
+    at(r, '.mephisto-staging/src/popup').kids.delete('popup.js');
+    const lost = await caught(updater({stored: r, running: '3.1.331', latest: '3.1.332'}).install());
     // v3.1.333 is out by the next Install, and it brings a file neither A nor B had
-    const U = load(r, {running: '3.1.331', latest: '3.1.333', extra: ['src/scripts/new.js']});
+    const U = updater({stored: r, running: '3.1.331', latest: '3.1.333', more: ['src/scripts/new.js']});
     const inst = await caught(U.install());
-    const bk = JSON.parse(await get(r, '.mephisto-backup/manifest.json'));
+    const bk = JSON.parse(get(r, '.mephisto-backup/manifest.json'));
     ok('UPDATER-3: Install of a newer release after a cut-off update keeps the backup of the old version, not the half-written folder',
        lost.e && lost.e.code === 'MPH-U15' && inst.ok && inst.ok.installed === '3.1.333'
-       && await get(r, '.mephisto-backup/3.1.331/lib/chess.js') === 'lib/chess.js 3.1.331' && bk.version === '3.1.331' && bk.to === '3.1.333',
-       [lost.e && lost.e.code, inst.ok || (inst.e && inst.e.message), await get(r, '.mephisto-backup/3.1.331/lib/chess.js'), bk.to]);
+       && get(r, '.mephisto-backup/3.1.331/lib/chess.js') === 'lib/chess.js 3.1.331' && bk.version === '3.1.331' && bk.to === '3.1.333',
+       [lost.e && lost.e.code, inst.ok || (inst.e && inst.e.message), get(r, '.mephisto-backup/3.1.331/lib/chess.js'), bk.to]);
     ok('UPDATER-3: ...and the kept backup now lists the file the newer release adds',
        bk.added.includes('src/scripts/new.js') && !bk.saved.includes('src/scripts/new.js'), bk);
-    const back = await caught(load(r, {running: '3.1.333', latest: '3.1.333'}).rollback());
+    const back = await caught(updater({stored: r, running: '3.1.333', latest: '3.1.333'}).rollback());
     ok('UPDATER-3: Roll Back then restores the clean old build: old lib/ under the old manifest, the new file removed',
-       back.ok && await ver(r) === '3.1.331' && await get(r, 'lib/chess.js') === 'lib/chess.js 3.1.331' && await get(r, 'src/popup/popup.js') === 'src/popup/popup.js 3.1.331'
-       && await get(r, 'src/scripts/new.js') === null, [back.e && back.e.message, await get(r, 'lib/chess.js'), await get(r, 'src/scripts/new.js')]);
+       back.ok && versionOf(r) === '3.1.331' && get(r, 'lib/chess.js') === 'lib/chess.js 3.1.331' && get(r, 'src/popup/popup.js') === 'src/popup/popup.js 3.1.331'
+       && get(r, 'src/scripts/new.js') === null, [back.e && back.e.message, get(r, 'lib/chess.js'), get(r, 'src/scripts/new.js')]);
     // audit 3.1.347 GAP-11: every file of the folder and what it holds, the backup's own files included
-    const tree = async (d, at = '') => (await Promise.all([...d.kids].map(async ([n, k]) => k.kind === 'directory' ? tree(k, at + n + '/') : [[at + n, dec(k.bytes)]]))).flat().sort();
-    const up = {running: '3.1.331', latest: '3.1.332', extra: ['src/scripts/new.js']}, now = {running: '3.1.332', latest: '3.1.332'};
-    const half = await base('3.1.331', {key: 'PINNED'});
-    const put332 = await caught(load(half, {...up, key: 'PINNED'}).install());
+    const tree = (d, path = '') => [...d.kids].flatMap(([n, k]) => k.kids ? tree(k, path + n + '/') : [[path + n, dec(k.bytes)]]).sort();
+    const up = {running: '3.1.331', latest: '3.1.332', more: ['src/scripts/new.js']}, now = {running: '3.1.332', latest: '3.1.332'};
+    const half = folder('3.1.331', {key: 'PINNED'});
+    const put332 = await caught(updater({stored: half, ...up, key: 'PINNED'}).install());
     ok('GAP-11: an update keeps the key of the installed manifest (the extension id hangs on it) when the archive has none',
-       put332.ok && await get(half, 'manifest.json') === JSON.stringify({key: 'PINNED', name: NAME, version: '3.1.332'}, null, 2) + '\n', [put332.e && put332.e.message, await get(half, 'manifest.json')]);
+       put332.ok && get(half, 'manifest.json') === JSON.stringify({key: 'PINNED', name: NAME, version: '3.1.332'}, null, 2) + '\n', [put332.e && put332.e.message, get(half, 'manifest.json')]);
     // the write grant lapsed: refused, then given again
     half.queryPermission = async () => 'prompt'; half.requestPermission = async () => 'denied';
-    let before = await tree(half);
-    const denied = await caught(load(half, now).rollback());
+    let before = tree(half);
+    const denied = await caught(updater({stored: half, ...now}).rollback());
     ok('GAP-11: Roll Back without the write grant asks for it, and a refusal is MPH-U05 with nothing changed', denied.e && denied.e.code === 'MPH-U05'
-       && JSON.stringify(await tree(half)) === JSON.stringify(before), denied.e && denied.e.message);
+       && JSON.stringify(tree(half)) === JSON.stringify(before), denied.e && denied.e.message);
     half.requestPermission = async (o) => o && o.mode === 'readwrite' ? 'granted' : 'denied';
     // the last file of the backup is gone, so a restore that does not look ahead has written the others by then
-    const saved = JSON.parse(await get(half, '.mephisto-backup/manifest.json')).saved, gone = saved.at(-1).split('/'), leaf = gone.pop();
-    let at = await (await half.getDirectoryHandle('.mephisto-backup')).getDirectoryHandle('3.1.331');
-    for (const p of gone) at = await at.getDirectoryHandle(p);
-    const file = at.kids.get(leaf); at.kids.delete(leaf);
-    before = await tree(half);
-    const lacking = await caught(load(half, now).rollback());
+    const saved = JSON.parse(get(half, '.mephisto-backup/manifest.json')).saved, gone = saved.at(-1).split('/'), leaf = gone.pop();
+    const kept = at(half, ['.mephisto-backup/3.1.331', ...gone].join('/')).kids, file = kept.get(leaf); kept.delete(leaf);
+    before = tree(half);
+    const lacking = await caught(updater({stored: half, ...now}).rollback());
     ok('GAP-11: Roll Back with one saved file missing from the backup is MPH-U13 and changes no file, so two builds never mix',
-       saved.length > 3 && lacking.e && lacking.e.code === 'MPH-U13' && JSON.stringify(await tree(half)) === JSON.stringify(before), [saved, lacking.ok || lacking.e.message]);
-    at.kids.set(leaf, file);
-    const whole = await caught(load(half, now).rollback());
-    ok('GAP-11: ...and with the file back the same Roll Back restores the old build, its key included', whole.ok && await get(half, 'lib/chess.js') === 'lib/chess.js 3.1.331'
-       && await get(half, 'manifest.json') === man('3.1.331', {key: 'PINNED'}) && await get(half, 'src/scripts/new.js') === null, whole.e && whole.e.message);
+       saved.length > 3 && lacking.e && lacking.e.code === 'MPH-U13' && JSON.stringify(tree(half)) === JSON.stringify(before), [saved, lacking.ok || lacking.e.message]);
+    kept.set(leaf, file);
+    const whole = await caught(updater({stored: half, ...now}).rollback());
+    ok('GAP-11: ...and with the file back the same Roll Back restores the old build, its key included', whole.ok && get(half, 'lib/chess.js') === 'lib/chess.js 3.1.331'
+       && get(half, 'manifest.json') === man('3.1.331', {key: 'PINNED'}) && get(half, 'src/scripts/new.js') === null, whole.e && whole.e.message);
 })().catch(e => { fails++; console.log('FAIL UPDATER-3 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 UPDATER-4: Install over an update written but not yet reloaded only reloads it ----
 (async () => {
-    const upSrc = fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8');
-    const enc = (s) => new TextEncoder().encode(s), dec = (b) => new TextDecoder().decode(b);
-    const mkdir = () => {
-        const kids = new Map();
-        return {kind: 'directory', kids, name: 'Mephisto', queryPermission: async () => 'granted', requestPermission: async () => 'granted',
-            getDirectoryHandle: async (n, o = {}) => { let k = kids.get(n); if (!k && o.create) kids.set(n, k = mkdir()); if (!k || k.kind !== 'directory') throw new Error('NotFoundError'); return k; },
-            getFileHandle: async (n, o = {}) => { let k = kids.get(n); if (!k && o.create) kids.set(n, k = {kind: 'file', bytes: new Uint8Array()}); if (!k || k.kind !== 'file') throw new Error('NotFoundError'); const f = k;
-                return {getFile: async () => ({size: f.bytes.length, arrayBuffer: async () => f.bytes.slice().buffer, text: async () => dec(f.bytes)}),
-                        createWritable: async () => { let buf; return {write: async (b) => { buf = b; }, close: async () => { if (f.fail) throw new Error('Simulated write failure'); f.bytes = new Uint8Array(buf); }}; }}; },
-            removeEntry: async (n) => { if (!kids.delete(n)) throw new Error('NotFoundError'); }};
-    };
-    const put = async (root, path, text) => { const parts = path.split('/'), n = parts.pop(); let d = root; for (const p of parts) d = await d.getDirectoryHandle(p, {create: true}); const w = await (await d.getFileHandle(n, {create: true})).createWritable(); await w.write(enc(text)); await w.close(); };
-    const get = async (root, path) => { try { const parts = path.split('/'), n = parts.pop(); let d = root; for (const p of parts) d = await d.getDirectoryHandle(p); return dec(new Uint8Array(await (await (await d.getFileHandle(n)).getFile()).arrayBuffer())); } catch (e) { return null; } };
-    // a stored (method 0) zip of {path: text}
-    const zip = (files) => {
-        const parts = [], cd = []; let off = 0;
-        for (const [name, text] of files) {
-            const nb = enc(name), data = enc(text), lh = new DataView(new ArrayBuffer(30)), c = new DataView(new ArrayBuffer(46));
-            lh.setUint32(0, 0x04034b50, true); lh.setUint32(18, data.length, true); lh.setUint32(22, data.length, true); lh.setUint16(26, nb.length, true);
-            c.setUint32(0, 0x02014b50, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, nb.length, true); c.setUint32(42, off, true);
-            parts.push(new Uint8Array(lh.buffer), nb, data); cd.push(new Uint8Array(c.buffer), nb); off += 30 + nb.length + data.length;
-        }
-        const e = new DataView(new ArrayBuffer(22));
-        e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true);
-        e.setUint32(12, cd.reduce((a, b) => a + b.length, 0), true); e.setUint32(16, off, true);
-        const all = [...parts, ...cd, new Uint8Array(e.buffer)], out = new Uint8Array(all.reduce((a, b) => a + b.length, 0));
-        let p = 0; for (const a of all) { out.set(a, p); p += a.length; }
-        return out.buffer;
-    };
-    const NAME = 'Mephisto Chess Extension', GLUE = 'src/offscreen/engine-glue.txt';
-    const man = (v, extra) => JSON.stringify(Object.assign({name: NAME, version: v}, extra || {}));
-    const CODE = ['lib/chess.js', 'src/popup/popup.js', 'src/scripts/content-script.js'];
-    const release = (v, extra = []) => zip([...[...CODE, ...extra].map(p => [`Mephisto-${v}/${p}`, `${p} ${v}`]), [`Mephisto-${v}/manifest.json`, man(v)], [`Mephisto-${v}/${GLUE}`, 'g1\n']]);
-    const base = async (v, extra) => { const r = mkdir(); await put(r, 'manifest.json', man(v, extra)); for (const p of CODE) await put(r, p, `${p} ${v}`); await put(r, GLUE, 'g1\n'); return r; };
-    const isNewer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
-    // the REAL updater over `root`; `running` is the manifest Chrome runs, `latest` the newest release, `store` chrome.storage.local
-    const load = (root, {running, latest, key, store = {}, extra = []}) => {
-        const idbReq = (val) => { const q = {}; setTimeout(() => { q.result = val; q.onsuccess && q.onsuccess(); }); return q; };
-        const indexedDB = {open: () => idbReq({transaction: () => ({objectStore: () => ({get: () => idbReq(root), put: () => idbReq(), delete: () => idbReq()})}), close() {}})};
-        const buf = release(latest, extra);
-        const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Blob, Response, Set, JSON, Promise, setTimeout, clearTimeout, AbortController, indexedDB,
-            fetch: async () => ({ok: true, headers: {get: () => String(buf.byteLength)}, body: new Blob([buf]).stream()}),
-            chrome: {runtime: {getManifest: () => Object.assign({name: NAME, version: running}, key ? {key} : {}),
-                               sendMessage: (m, cb) => cb({latest, newer: isNewer(latest, running), asset: 'https://example.invalid/u.zip'})},
-                     permissions: {contains: async () => true},
-                     storage: {local: {get: async (k) => Object.assign({auto_update: true}, store), set: async (o) => { Object.assign(store, o); }}}}});
-        c.self = c;
-        c.chrome.runtime.getURL = (p) => 'probe:' + p; { const f0 = c.fetch; c.fetch = async (u, o) => { if (!/^probe:/.test(u)) return f0(u, o); const k = root.kids.get(u.slice(6)); if (!k || k.kind !== 'file') throw new TypeError('Failed to fetch'); const t = new TextDecoder().decode(k.bytes); return {ok: true, text: async () => t}; }; } // audit 3.1.332 UPDATER-1: the loaded folder serves what is written into it
-        vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
-        vm.runInContext(upSrc.replace('const MephistoUpdater =', 'var MephistoUpdater =').replace(/\nif \(typeof module[\s\S]*$/, ''), c);
-        return Object.assign(vm.runInContext('MephistoUpdater', c), {I: c.MephistoI18n});
-    };
-    const caught = async (p) => { try { return {ok: await p}; } catch (e) { return {e}; } };
-    const ver = async (r) => JSON.parse(await get(r, 'manifest.json')).version;
-    const r = await base('3.1.331'), store = {};
-    const first = await caught(load(r, {running: '3.1.331', latest: '3.1.332', store}).install());
+    const {get, folder, caught, updater} = rig;
+    const r = folder('3.1.331'), store = {};
+    const first = await caught(updater({stored: r, running: '3.1.331', latest: '3.1.332', store}).install());
     store.mephisto_installed_version = first.ok && first.ok.installed;   // what Settings records before it reloads
     // the reload never ran: Chrome still runs 3.1.331 over a folder that holds 3.1.332
-    const again = await caught(load(r, {running: '3.1.331', latest: '3.1.332', store}).install());
-    const bk = JSON.parse(await get(r, '.mephisto-backup/manifest.json') || 'null');
+    const again = await caught(updater({stored: r, running: '3.1.331', latest: '3.1.332', store}).install());
+    const bk = JSON.parse(get(r, '.mephisto-backup/manifest.json') || 'null');
     ok('UPDATER-4: Install again answers "already there, reload" and writes nothing',
        again.ok && again.ok.already === true && again.ok.reload === true && again.ok.version === '3.1.332' && !r.kids.has('.mephisto-staging'),
        again.ok || (again.e && again.e.message));
     ok('UPDATER-4: ...so the backup is still the one of v3.1.331 Roll Back needs',
-       bk && bk.version === '3.1.331' && await get(r, '.mephisto-backup/3.1.331/lib/chess.js') === 'lib/chess.js 3.1.331', bk);
+       bk && bk.version === '3.1.331' && get(r, '.mephisto-backup/3.1.331/lib/chess.js') === 'lib/chess.js 3.1.331', bk);
     const g = generalSource();
     const a = g.indexOf('const res = await MephistoUpdater.install(say);'), blk = g.slice(a, g.indexOf('} else if (res.already) {', a));
     ok('UPDATER-4: Settings says so and reloads the extension for that answer',
@@ -2206,82 +1785,28 @@ print(r['category'], r['moves'][0]['uci'] if r['moves'] else '-', ','.join(sorte
 })().catch(e => { fails++; console.log('FAIL UPDATER-4 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 UPDATER-6: a write failure part-way through putting files in place is MPH-U18, never "nothing was changed" ----
 (async () => {
-    const upSrc = fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8');
-    const enc = (s) => new TextEncoder().encode(s), dec = (b) => new TextDecoder().decode(b);
-    const mkdir = () => {
-        const kids = new Map();
-        return {kind: 'directory', kids, name: 'Mephisto', queryPermission: async () => 'granted', requestPermission: async () => 'granted',
-            getDirectoryHandle: async (n, o = {}) => { let k = kids.get(n); if (!k && o.create) kids.set(n, k = mkdir()); if (!k || k.kind !== 'directory') throw new Error('NotFoundError'); return k; },
-            getFileHandle: async (n, o = {}) => { let k = kids.get(n); if (!k && o.create) kids.set(n, k = {kind: 'file', bytes: new Uint8Array()}); if (!k || k.kind !== 'file') throw new Error('NotFoundError'); const f = k;
-                return {getFile: async () => ({size: f.bytes.length, arrayBuffer: async () => f.bytes.slice().buffer, text: async () => dec(f.bytes)}),
-                        createWritable: async () => { let buf; return {write: async (b) => { buf = b; }, close: async () => { if (f.fail) throw new Error('Simulated write failure'); f.bytes = new Uint8Array(buf); }}; }}; },
-            removeEntry: async (n) => { if (!kids.delete(n)) throw new Error('NotFoundError'); }};
-    };
-    const put = async (root, path, text) => { const parts = path.split('/'), n = parts.pop(); let d = root; for (const p of parts) d = await d.getDirectoryHandle(p, {create: true}); const w = await (await d.getFileHandle(n, {create: true})).createWritable(); await w.write(enc(text)); await w.close(); };
-    const get = async (root, path) => { try { const parts = path.split('/'), n = parts.pop(); let d = root; for (const p of parts) d = await d.getDirectoryHandle(p); return dec(new Uint8Array(await (await (await d.getFileHandle(n)).getFile()).arrayBuffer())); } catch (e) { return null; } };
-    // a stored (method 0) zip of {path: text}
-    const zip = (files) => {
-        const parts = [], cd = []; let off = 0;
-        for (const [name, text] of files) {
-            const nb = enc(name), data = enc(text), lh = new DataView(new ArrayBuffer(30)), c = new DataView(new ArrayBuffer(46));
-            lh.setUint32(0, 0x04034b50, true); lh.setUint32(18, data.length, true); lh.setUint32(22, data.length, true); lh.setUint16(26, nb.length, true);
-            c.setUint32(0, 0x02014b50, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, nb.length, true); c.setUint32(42, off, true);
-            parts.push(new Uint8Array(lh.buffer), nb, data); cd.push(new Uint8Array(c.buffer), nb); off += 30 + nb.length + data.length;
-        }
-        const e = new DataView(new ArrayBuffer(22));
-        e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true);
-        e.setUint32(12, cd.reduce((a, b) => a + b.length, 0), true); e.setUint32(16, off, true);
-        const all = [...parts, ...cd, new Uint8Array(e.buffer)], out = new Uint8Array(all.reduce((a, b) => a + b.length, 0));
-        let p = 0; for (const a of all) { out.set(a, p); p += a.length; }
-        return out.buffer;
-    };
-    const NAME = 'Mephisto Chess Extension', GLUE = 'src/offscreen/engine-glue.txt';
-    const man = (v, extra) => JSON.stringify(Object.assign({name: NAME, version: v}, extra || {}));
-    const CODE = ['lib/chess.js', 'src/popup/popup.js', 'src/scripts/content-script.js'];
-    const release = (v, extra = []) => zip([...[...CODE, ...extra].map(p => [`Mephisto-${v}/${p}`, `${p} ${v}`]), [`Mephisto-${v}/manifest.json`, man(v)], [`Mephisto-${v}/${GLUE}`, 'g1\n']]);
-    const base = async (v, extra) => { const r = mkdir(); await put(r, 'manifest.json', man(v, extra)); for (const p of CODE) await put(r, p, `${p} ${v}`); await put(r, GLUE, 'g1\n'); return r; };
-    const isNewer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
-    // the REAL updater over `root`; `running` is the manifest Chrome runs, `latest` the newest release, `store` chrome.storage.local
-    const load = (root, {running, latest, key, store = {}, extra = []}) => {
-        const idbReq = (val) => { const q = {}; setTimeout(() => { q.result = val; q.onsuccess && q.onsuccess(); }); return q; };
-        const indexedDB = {open: () => idbReq({transaction: () => ({objectStore: () => ({get: () => idbReq(root), put: () => idbReq(), delete: () => idbReq()})}), close() {}})};
-        const buf = release(latest, extra);
-        const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Blob, Response, Set, JSON, Promise, setTimeout, clearTimeout, AbortController, indexedDB,
-            fetch: async () => ({ok: true, headers: {get: () => String(buf.byteLength)}, body: new Blob([buf]).stream()}),
-            chrome: {runtime: {getManifest: () => Object.assign({name: NAME, version: running}, key ? {key} : {}),
-                               sendMessage: (m, cb) => cb({latest, newer: isNewer(latest, running), asset: 'https://example.invalid/u.zip'})},
-                     permissions: {contains: async () => true},
-                     storage: {local: {get: async (k) => Object.assign({auto_update: true}, store), set: async (o) => { Object.assign(store, o); }}}}});
-        c.self = c;
-        c.chrome.runtime.getURL = (p) => 'probe:' + p; { const f0 = c.fetch; c.fetch = async (u, o) => { if (!/^probe:/.test(u)) return f0(u, o); const k = root.kids.get(u.slice(6)); if (!k || k.kind !== 'file') throw new TypeError('Failed to fetch'); const t = new TextDecoder().decode(k.bytes); return {ok: true, text: async () => t}; }; } // audit 3.1.332 UPDATER-1: the loaded folder serves what is written into it
-        vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
-        vm.runInContext(upSrc.replace('const MephistoUpdater =', 'var MephistoUpdater =').replace(/\nif \(typeof module[\s\S]*$/, ''), c);
-        return Object.assign(vm.runInContext('MephistoUpdater', c), {I: c.MephistoI18n});
-    };
-    const caught = async (p) => { try { return {ok: await p}; } catch (e) { return {e}; } };
-    const ver = async (r) => JSON.parse(await get(r, 'manifest.json')).version;
-    const fileAt = async (r, path) => { const parts = path.split('/'), n = parts.pop(); let d = r; for (const p of parts) d = await d.getDirectoryHandle(p); return d.kids.get(n); };
+    const {at, get, folder, caught, updater} = rig;
     // Install: lib/chess.js goes in, then src/popup/popup.js fails
-    let r = await base('3.1.331');
-    (await fileAt(r, 'src/popup/popup.js')).fail = true;
-    const mid = await caught(load(r, {running: '3.1.331', latest: '3.1.332'}).install());
+    let r = folder('3.1.331');
+    at(r, 'src/popup/popup.js').fail = true;
+    const mid = await caught(updater({stored: r, running: '3.1.331', latest: '3.1.332'}).install());
     ok('UPDATER-6: Install that fails after a file went in is MPH-U18, marked partial, with the browser\'s text in the log only',
-       mid.e && mid.e.code === 'MPH-U18' && mid.e.partial === true && /Simulated write failure/.test(mid.e.message) && await get(r, 'lib/chess.js') === 'lib/chess.js 3.1.332',
+       mid.e && mid.e.code === 'MPH-U18' && mid.e.partial === true && /Simulated write failure/.test(mid.e.message) && get(r, 'lib/chess.js') === 'lib/chess.js 3.1.332',
        mid.e ? [mid.e.code, mid.e.message] : mid.ok);
     // Finish over the same folder, failing again part-way; then Roll Back, failing part-way
-    const fin = await caught(load(r, {running: '3.1.331', latest: '3.1.332'}).finishStaged());
-    (await fileAt(r, 'src/popup/popup.js')).fail = false;
-    (await fileAt(r, 'src/scripts/content-script.js')).fail = true;
-    const back = await caught(load(r, {running: '3.1.331', latest: '3.1.332'}).rollback());
+    const fin = await caught(updater({stored: r, running: '3.1.331', latest: '3.1.332'}).finishStaged());
+    at(r, 'src/popup/popup.js').fail = false;
+    at(r, 'src/scripts/content-script.js').fail = true;
+    const back = await caught(updater({stored: r, running: '3.1.331', latest: '3.1.332'}).rollback());
     ok('UPDATER-6: ...and so are Finish Interrupted Update and Roll Back when they stop part-way',
        fin.e && fin.e.code === 'MPH-U18' && fin.e.partial && back.e && back.e.code === 'MPH-U18' && back.e.partial,
        [fin.e && fin.e.code, back.e && back.e.code]);
     // a failure on the very first write left the folder as it was: not partial
-    r = await base('3.1.331');
-    (await fileAt(r, 'lib/chess.js')).fail = true;
-    const first = await caught(load(r, {running: '3.1.331', latest: '3.1.332'}).install());
+    r = folder('3.1.331');
+    at(r, 'lib/chess.js').fail = true;
+    const first = await caught(updater({stored: r, running: '3.1.331', latest: '3.1.332'}).install());
     ok('UPDATER-6: a failure on the first file is not MPH-U18 (nothing in the folder changed)',
-       first.e && !first.e.code && !first.e.partial && await get(r, 'lib/chess.js') === 'lib/chess.js 3.1.331', first.e && [first.e.code, first.e.message]);
+       first.e && !first.e.code && !first.e.partial && get(r, 'lib/chess.js') === 'lib/chess.js 3.1.331', first.e && [first.e.code, first.e.message]);
     // Settings: no "Nothing was changed." after a partial failure, the section drawn again, then the line
     const g = generalSource();
     const said = [], c = vm.createContext({console: {warn() {}}, said, renders: 0,
@@ -2517,79 +2042,29 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 }
 // ---- audit 3.1.332 UPDATER-1: another copy at the SAME version is not the loaded folder either: proven by a file it serves ----
 (async () => {
-    const upSrc = fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8');
-    const enc = (s) => new TextEncoder().encode(s), dec = (b) => new TextDecoder().decode(b);
-    const mkdir = () => {
-        const kids = new Map();
-        return {kind: 'directory', kids, name: 'Mephisto', queryPermission: async () => 'granted', requestPermission: async () => 'granted',
-            getDirectoryHandle: async (n, o = {}) => { let k = kids.get(n); if (!k && o.create) kids.set(n, k = mkdir()); if (!k || k.kind !== 'directory') throw new Error('NotFoundError'); return k; },
-            getFileHandle: async (n, o = {}) => { let k = kids.get(n); if (!k && o.create) kids.set(n, k = {kind: 'file', bytes: new Uint8Array()}); if (!k || k.kind !== 'file') throw new Error('NotFoundError'); const f = k;
-                return {getFile: async () => ({size: f.bytes.length, arrayBuffer: async () => f.bytes.slice().buffer, text: async () => dec(f.bytes)}),
-                        createWritable: async () => { let buf; return {write: async (b) => { buf = b; }, close: async () => { f.bytes = new Uint8Array(buf); }}; }}; },
-            removeEntry: async (n) => { if (!kids.delete(n)) throw new Error('NotFoundError'); }};
-    };
-    const put = async (root, path, text) => { const parts = path.split('/'), n = parts.pop(); let d = root; for (const p of parts) d = await d.getDirectoryHandle(p, {create: true}); const w = await (await d.getFileHandle(n, {create: true})).createWritable(); await w.write(enc(text)); await w.close(); };
-    const get = async (root, path) => { try { const parts = path.split('/'), n = parts.pop(); let d = root; for (const p of parts) d = await d.getDirectoryHandle(p); return dec(new Uint8Array(await (await (await d.getFileHandle(n)).getFile()).arrayBuffer())); } catch (e) { return null; } };
-    const zip = (files) => {
-        const parts = [], cd = []; let off = 0;
-        for (const [name, text] of files) {
-            const nb = enc(name), data = enc(text), lh = new DataView(new ArrayBuffer(30)), c = new DataView(new ArrayBuffer(46));
-            lh.setUint32(0, 0x04034b50, true); lh.setUint32(18, data.length, true); lh.setUint32(22, data.length, true); lh.setUint16(26, nb.length, true);
-            c.setUint32(0, 0x02014b50, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, nb.length, true); c.setUint32(42, off, true);
-            parts.push(new Uint8Array(lh.buffer), nb, data); cd.push(new Uint8Array(c.buffer), nb); off += 30 + nb.length + data.length;
-        }
-        const e = new DataView(new ArrayBuffer(22));
-        e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true);
-        e.setUint32(12, cd.reduce((a, b) => a + b.length, 0), true); e.setUint32(16, off, true);
-        const all = [...parts, ...cd, new Uint8Array(e.buffer)], out = new Uint8Array(all.reduce((a, b) => a + b.length, 0));
-        let p = 0; for (const a of all) { out.set(a, p); p += a.length; }
-        return out.buffer;
-    };
-    const NAME = 'Mephisto Chess Extension', GLUE = 'src/offscreen/engine-glue.txt';
-    const man = (v) => JSON.stringify({name: NAME, version: v});
-    const CODE = ['lib/chess.js', 'src/popup/popup.js', 'src/scripts/content-script.js'];
-    const release = (v) => zip([...CODE.map(p => [`Mephisto-${v}/${p}`, `${p} ${v}`]), [`Mephisto-${v}/manifest.json`, man(v)], [`Mephisto-${v}/${GLUE}`, 'g1\n']]);
-    const base = async (v) => { const r = mkdir(); await put(r, 'manifest.json', man(v)); for (const p of CODE) await put(r, p, `${p} ${v}`); await put(r, GLUE, 'g1\n'); return r; };
-    // the REAL updater: `stored` is the handle IndexedDB holds, `served` the folder Chrome loaded (what chrome-extension:// URLs read)
-    const load = (stored, served, store) => {
-        const idbReq = (val) => { const q = {}; setTimeout(() => { q.result = val; q.onsuccess && q.onsuccess(); }); return q; };
-        const indexedDB = {open: () => idbReq({transaction: () => ({objectStore: () => ({get: () => idbReq(stored), put: () => idbReq(), delete: () => idbReq()})}), close() {}})};
-        const buf = release('3.1.333');
-        const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Blob, Response, Set, JSON, Promise, setTimeout, clearTimeout, AbortController, indexedDB,
-            fetch: async (u) => {
-                if (/^ext:\//.test(u)) { const k = served.kids.get(u.slice(5)); if (!k || k.kind !== 'file') throw new TypeError('Failed to fetch'); const t = dec(k.bytes); return {ok: true, text: async () => t}; }
-                return {ok: true, headers: {get: () => String(buf.byteLength)}, body: new Blob([buf]).stream()}; },
-            chrome: {runtime: {getManifest: () => ({name: NAME, version: '3.1.332'}), getURL: (p) => 'ext:/' + p,
-                               sendMessage: (m, cb) => cb({latest: '3.1.333', newer: true, asset: 'https://example.invalid/u.zip'})},
-                     permissions: {contains: async () => true},
-                     storage: {local: {get: async () => Object.assign({auto_update: true}, store), set: async (o) => { Object.assign(store, o); }}}}});
-        c.self = c;
-        vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
-        vm.runInContext(upSrc.replace('const MephistoUpdater =', 'var MephistoUpdater =').replace(/\nif \(typeof module[\s\S]*$/, ''), c);
-        return Object.assign(vm.runInContext('MephistoUpdater', c), {I: c.MephistoI18n});
-    };
-    const caught = async (p) => { try { return {ok: await p}; } catch (e) { return {e}; } };
-    const ver = async (r) => JSON.parse(await get(r, 'manifest.json')).version;
+    const {get, put, versionOf, folder, caught} = rig;
+    // `stored` is the handle IndexedDB holds, `served` the folder Chrome loaded
+    const load = (stored, served, store) => rig.updater({stored, served, store, running: '3.1.332', latest: '3.1.333'});
     const probeLeft = (r) => [...r.kids.keys()].some(k => /probe/.test(k));
     // the zip extracted twice (or the copy the 3.1.331 bug updated, next to a real folder installed by hand): both 3.1.332
-    const real = await base('3.1.332'), copy = await base('3.1.332');
+    const real = folder('3.1.332'), copy = folder('3.1.332');
     const U = load(copy, real, {mephisto_installed_version: '3.1.332'});
     const a = await caught(U.install());
     ok('UPDATER-1 (3.1.332): Install through a stored handle on a same-version copy is MPH-U19 and writes nothing there',
-       a.e && a.e.code === 'MPH-U19' && await ver(copy) === '3.1.332' && await ver(real) === '3.1.332'
+       a.e && a.e.code === 'MPH-U19' && versionOf(copy) === '3.1.332' && versionOf(real) === '3.1.332'
        && !copy.kids.has('.mephisto-staging') && !copy.kids.has('.mephisto-backup') && !probeLeft(copy) && !probeLeft(real), a.e ? a.e.message : a.ok);
     const pick = await caught(U.verifyFolder(copy));
     ok('UPDATER-1 (3.1.332): ...picking that copy is refused the same way, and the user sees the translated line',
        pick.e && pick.e.code === 'MPH-U19' && U.I.errMsg(pick.e) === 'MPH-U19: ' + JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'))['err.U19'], pick.e ? U.I.errMsg(pick.e) : pick.ok);
     // a staging left in the wrong copy is not finished there either
-    await put(copy, '.mephisto-staging/.mephisto-staged.json', JSON.stringify({version: '3.1.333', from: '3.1.332', paths: ['lib/chess.js']}));
-    await put(copy, '.mephisto-staging/lib/chess.js', 'lib/chess.js 3.1.333');
+    put(copy, '.mephisto-staging/.mephisto-staged.json', JSON.stringify({version: '3.1.333', from: '3.1.332', paths: ['lib/chess.js']}));
+    put(copy, '.mephisto-staging/lib/chess.js', 'lib/chess.js 3.1.333');
     const f = await caught(load(copy, real, {}).finishStaged());
-    ok('UPDATER-1 (3.1.332): Finish Interrupted Update on a wrong copy is MPH-U19 and writes nothing', f.e && f.e.code === 'MPH-U19' && await get(copy, 'lib/chess.js') === 'lib/chess.js 3.1.332', f.e ? f.e.code : f.ok);
+    ok('UPDATER-1 (3.1.332): Finish Interrupted Update on a wrong copy is MPH-U19 and writes nothing', f.e && f.e.code === 'MPH-U19' && get(copy, 'lib/chess.js') === 'lib/chess.js 3.1.332', f.e ? f.e.code : f.ok);
     // the loaded folder itself installs, and the check file does not stay behind
     const b = await caught(load(real, real, {}).install());
     ok('UPDATER-1 (3.1.332): the folder Chrome loaded installs the release, and leaves no check file behind',
-       b.ok && b.ok.installed === '3.1.333' && await ver(real) === '3.1.333' && await get(real, 'lib/chess.js') === 'lib/chess.js 3.1.333' && !probeLeft(real), b.e ? b.e.message : b.ok);
+       b.ok && b.ok.installed === '3.1.333' && versionOf(real) === '3.1.333' && get(real, 'lib/chess.js') === 'lib/chess.js 3.1.333' && !probeLeft(real), b.e ? b.e.message : b.ok);
 })().catch(e => { fails++; console.log('FAIL UPDATER-1 (3.1.332) checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.335 BACKGROUND1-1: the review socket never borrows a discarded or frozen tab ----
 {
@@ -2671,59 +2146,29 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 })();
 // ---- audit 3.1.335 UPDATER-1: Roll Back writes only the folder Chrome runs, like Install and Finish ----
 (async () => {
-    const upSrc = fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8');
-    const enc = (s) => new TextEncoder().encode(s), dec = (b) => new TextDecoder().decode(b);
-    const mkdir = () => {
-        const kids = new Map();
-        return {kind: 'directory', kids, name: 'Mephisto', queryPermission: async () => 'granted', requestPermission: async () => 'granted',
-            getDirectoryHandle: async (n, o = {}) => { let k = kids.get(n); if (!k && o.create) kids.set(n, k = mkdir()); if (!k || k.kind !== 'directory') throw new Error('NotFoundError'); return k; },
-            getFileHandle: async (n, o = {}) => { let k = kids.get(n); if (!k && o.create) kids.set(n, k = {kind: 'file', bytes: new Uint8Array()}); if (!k || k.kind !== 'file') throw new Error('NotFoundError'); const f = k;
-                return {getFile: async () => ({size: f.bytes.length, arrayBuffer: async () => f.bytes.slice().buffer, text: async () => dec(f.bytes)}),
-                        createWritable: async () => { let buf; return {write: async (b) => { buf = b; }, close: async () => { f.bytes = new Uint8Array(buf); }}; }}; },
-            removeEntry: async (n) => { if (!kids.delete(n)) throw new Error('NotFoundError'); }};
-    };
-    const put = async (root, path, text) => { const parts = path.split('/'), n = parts.pop(); let d = root; for (const p of parts) d = await d.getDirectoryHandle(p, {create: true}); const w = await (await d.getFileHandle(n, {create: true})).createWritable(); await w.write(enc(text)); await w.close(); };
-    const get = async (root, path) => { try { const parts = path.split('/'), n = parts.pop(); let d = root; for (const p of parts) d = await d.getDirectoryHandle(p); return dec(new Uint8Array(await (await (await d.getFileHandle(n)).getFile()).arrayBuffer())); } catch (e) { return null; } };
-    const NAME = 'Mephisto Chess Extension';
-    const man = (v) => JSON.stringify({name: NAME, version: v});
+    const {mkdir, get, put, man, caught, updater} = rig;
     // a copy that an earlier update moved 1.0 -> 1.1, with the backup of 1.0 still in it
-    const copy = async () => {
+    const copy = () => {
         const r = mkdir();
-        await put(r, 'manifest.json', man('1.1')); await put(r, 'src/a.js', 'a 1.1');
-        await put(r, '.mephisto-backup/manifest.json', JSON.stringify({version: '1.0', to: '1.1', saved: ['manifest.json', 'src/a.js'], added: []}));
-        await put(r, '.mephisto-backup/1.0/manifest.json', man('1.0')); await put(r, '.mephisto-backup/1.0/src/a.js', 'a 1.0');
+        put(r, 'manifest.json', man('1.1')); put(r, 'src/a.js', 'a 1.1');
+        put(r, '.mephisto-backup/manifest.json', JSON.stringify({version: '1.0', to: '1.1', saved: ['manifest.json', 'src/a.js'], added: []}));
+        put(r, '.mephisto-backup/1.0/manifest.json', man('1.0')); put(r, '.mephisto-backup/1.0/src/a.js', 'a 1.0');
         return r;
     };
-    // the REAL updater with `stored` as the remembered handle; `served` is the folder Chrome loaded
-    const load = (stored, served, running) => {
-        const idbReq = (val) => { const q = {}; setTimeout(() => { q.result = val; q.onsuccess && q.onsuccess(); }); return q; };
-        const indexedDB = {open: () => idbReq({transaction: () => ({objectStore: () => ({get: () => idbReq(stored), put: () => idbReq(), delete: () => idbReq()})}), close() {}})};
-        let probes = 0;
-        const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Blob, Response, Set, JSON, Promise, setTimeout, clearTimeout, AbortController, indexedDB,
-            fetch: async (u) => { probes++; const k = served.kids.get(String(u).slice(6)); if (!k || k.kind !== 'file') throw new TypeError('Failed to fetch'); const t = dec(k.bytes); return {ok: true, text: async () => t}; },
-            chrome: {runtime: {getManifest: () => ({name: NAME, version: running}), getURL: (p) => 'probe:' + p},
-                     permissions: {contains: async () => true},
-                     storage: {local: {get: async () => ({auto_update: true}), set: async () => {}}}}});
-        c.self = c;
-        vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
-        vm.runInContext(upSrc.replace('const MephistoUpdater =', 'var MephistoUpdater =').replace(/\nif \(typeof module[\s\S]*$/, ''), c);
-        return Object.assign(vm.runInContext('MephistoUpdater', c), {probes: () => probes});
-    };
-    const caught = async (p) => { try { return {ok: await p}; } catch (e) { return {e}; } };
     // the stored handle is a copy Chrome does not run; the loaded folder (v1.2) is elsewhere
-    const other = await copy(), loaded = mkdir(); await put(loaded, 'manifest.json', man('1.2'));
-    const U = load(other, loaded, '1.2');
+    const other = copy(), loaded = mkdir(); put(loaded, 'manifest.json', man('1.2'));
+    const U = updater({stored: other, served: loaded});
     const back = await caught(U.rollback());
     ok('UPDATER-1 (3.1.335): Roll Back into a copy Chrome does not run is MPH-U19 and restores nothing',
-       back.e && back.e.code === 'MPH-U19' && await get(other, 'src/a.js') === 'a 1.1' && JSON.parse(await get(other, 'manifest.json')).version === '1.1',
+       back.e && back.e.code === 'MPH-U19' && get(other, 'src/a.js') === 'a 1.1' && JSON.parse(get(other, 'manifest.json')).version === '1.1',
        back.e ? [back.e.code, back.e.message] : back.ok);
     ok('UPDATER-1 (3.1.335): ...its backup is kept and the folder check file is removed again',
        other.kids.has('.mephisto-backup') && ![...other.kids.keys()].some(k => /^mephisto-folder-probe-/.test(k)) && U.probes() === 1, [[...other.kids.keys()], U.probes()]);
     // the loaded folder itself still rolls back
-    const mine = await copy(), M = load(mine, mine, '1.1');
+    const mine = copy(), M = updater({stored: mine});
     const good = await caught(M.rollback());
     ok('UPDATER-1 (3.1.335): Roll Back in the folder Chrome runs still restores the backup',
-       good.ok && good.ok.version === '1.0' && await get(mine, 'src/a.js') === 'a 1.0' && !mine.kids.has('.mephisto-backup')
+       good.ok && good.ok.version === '1.0' && get(mine, 'src/a.js') === 'a 1.0' && !mine.kids.has('.mephisto-backup')
        && ![...mine.kids.keys()].some(k => /^mephisto-folder-probe-/.test(k)), good.ok || (good.e && [good.e.code, good.e.message]));
 })().catch(e => { fails++; console.log('FAIL UPDATER-1 (3.1.335) checks threw: ' + (e && e.stack || e)); });
 (() => {
@@ -2886,95 +2331,67 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 })();
 // ---- audit 3.1.337 UPDATER-1: Finish Interrupted Update backs up the version it goes over, not any older kept backup ----
 (async () => {
-    const upSrc = fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8');
-    const enc = (s) => new TextEncoder().encode(s), dec = (b) => new TextDecoder().decode(b);
-    // An in-memory FileSystemDirectoryHandle: enough of the API for the updater's read/write/remove.
-    const mkdir = () => {
-        const kids = new Map();
-        return {kind: 'directory', kids,
-            getDirectoryHandle: async (n, o = {}) => { let k = kids.get(n); if (!k && o.create) kids.set(n, k = mkdir()); if (!k || k.kind !== 'directory') throw new Error('NotFoundError'); return k; },
-            getFileHandle: async (n, o = {}) => { let k = kids.get(n); if (!k && o.create) kids.set(n, k = {kind: 'file', bytes: new Uint8Array()}); if (!k || k.kind !== 'file') throw new Error('NotFoundError'); const f = k;
-                return {getFile: async () => ({size: f.bytes.length, arrayBuffer: async () => f.bytes.slice().buffer, text: async () => dec(f.bytes)}),
-                        createWritable: async () => { let buf; return {write: async (b) => { buf = b; }, close: async () => { f.bytes = new Uint8Array(buf); }}; }}; },
-            removeEntry: async (n) => { if (!kids.delete(n)) throw new Error('NotFoundError'); },
-            queryPermission: async () => 'granted', requestPermission: async () => 'granted', name: 'Mephisto'};
-    };
-    const put = async (root, path, text) => { const parts = path.split('/'), n = parts.pop(); let d = root; for (const p of parts) d = await d.getDirectoryHandle(p, {create: true}); const w = await (await d.getFileHandle(n, {create: true})).createWritable(); await w.write(enc(text)); await w.close(); };
-    const get = async (root, path) => { try { const parts = path.split('/'), n = parts.pop(); let d = root; for (const p of parts) d = await d.getDirectoryHandle(p); return dec(new Uint8Array(await (await (await d.getFileHandle(n)).getFile()).arrayBuffer())); } catch (e) { return null; } };
+    const {GLUE, mkdir, get, put, man} = rig;
     // The running version is fixed at load: Chrome has not reloaded while the folder is rewritten.
-    const load = (root, running) => {
-        const idbReq = (val) => { const q = {}; setTimeout(() => { q.result = val; q.onsuccess && q.onsuccess(); }); return q; };
-        const indexedDB = {open: () => idbReq({transaction: () => ({objectStore: () => ({get: () => idbReq(root), put: () => idbReq(), delete: () => idbReq()})}), close() {}})};
-        const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Blob, Response, Set, JSON, Promise, setTimeout, clearTimeout, AbortController, indexedDB,
-            chrome: {runtime: {getManifest: () => ({name: 'Mephisto Chess Extension', version: running}), sendMessage: (m, cb) => cb({latest: '9.9.9', newer: false})},
-                     permissions: {contains: async () => true}, storage: {local: {get: async () => ({auto_update: true}), set: async () => {}}}}});
-        c.self = c;
-        c.chrome.runtime.getURL = (p) => 'probe:' + p;
-        c.fetch = async (u) => { const k = root.kids.get(String(u).slice(6)); if (!/^probe:/.test(u) || !k || k.kind !== 'file') throw new TypeError('Failed to fetch'); const t = dec(k.bytes); return {ok: true, text: async () => t}; };
-        vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
-        vm.runInContext(upSrc.replace('const MephistoUpdater =', 'var MephistoUpdater =').replace(/\nif \(typeof module[\s\S]*$/, ''), c);
-        return vm.runInContext('MephistoUpdater', c);
-    };
-    const GLUE = 'src/offscreen/engine-glue.txt';
-    const man = (v) => JSON.stringify({name: 'Mephisto Chess Extension', version: v});
+    const load = (root, running) => rig.updater({stored: root, running});
     const V0 = '3.1.330', V1 = '3.1.331', V2 = '3.1.332';
     const paths = ['manifest.json', GLUE, 'src/a.js', 'src/b.js'];
     // The folder holds v1 untouched (src/a.js A1, src/b.js B1); v2 is fully staged with its marker.
-    const base = async (backup) => {
+    const base = (backup) => {
         const r = mkdir();
-        await put(r, 'manifest.json', man(V1)); await put(r, GLUE, 'g1\n'); await put(r, 'src/a.js', 'A1'); await put(r, 'src/b.js', 'B1');
-        await put(r, '.mephisto-backup/manifest.json', JSON.stringify(backup.m));
-        for (const [p, t] of Object.entries(backup.files)) await put(r, `.mephisto-backup/${backup.m.version}/${p}`, t);
-        await put(r, '.mephisto-staging/manifest.json', man(V2)); await put(r, '.mephisto-staging/' + GLUE, 'g1\n');
-        await put(r, '.mephisto-staging/src/a.js', 'A2'); await put(r, '.mephisto-staging/src/b.js', 'B2');
-        await put(r, '.mephisto-staging/.mephisto-staged.json', JSON.stringify({version: V2, from: V1, paths}));
+        put(r, 'manifest.json', man(V1)); put(r, GLUE, 'g1\n'); put(r, 'src/a.js', 'A1'); put(r, 'src/b.js', 'B1');
+        put(r, '.mephisto-backup/manifest.json', JSON.stringify(backup.m));
+        for (const [p, t] of Object.entries(backup.files)) put(r, `.mephisto-backup/${backup.m.version}/${p}`, t);
+        put(r, '.mephisto-staging/manifest.json', man(V2)); put(r, '.mephisto-staging/' + GLUE, 'g1\n');
+        put(r, '.mephisto-staging/src/a.js', 'A2'); put(r, '.mephisto-staging/src/b.js', 'B2');
+        put(r, '.mephisto-staging/.mephisto-staged.json', JSON.stringify({version: V2, from: V1, paths}));
         return r;
     };
     const run = async (p) => { try { return await p; } catch (e) { return {threw: e.code || e.message}; } };
 
     // (a) v0 -> v1 went in and kept its backup {v0, to v1}; the v2 install was cut off before its own backup.
     {
-        const r = await base({m: {version: V0, to: V1, saved: ['src/a.js', GLUE], added: ['src/b.js']}, files: {'src/a.js': 'A0', [GLUE]: 'g1\n'}});
+        const r = base({m: {version: V0, to: V1, saved: ['src/a.js', GLUE], added: ['src/b.js']}, files: {'src/a.js': 'A0', [GLUE]: 'g1\n'}});
         const U = load(r, V1);
         const res = await run(U.finishStaged());
         ok('UPDATER-1 (3.1.337): finishing v2 over v1 reports "over v1", not "over vundefined"', res && res.from === V1 && res.backedUp > 0 && res.installed === V2, res);
-        const bm = JSON.parse(await get(r, '.mephisto-backup/manifest.json') || 'null');
+        const bm = JSON.parse(get(r, '.mephisto-backup/manifest.json') || 'null');
         ok('UPDATER-1 (3.1.337): ...the older v0 backup is replaced by a backup of v1, the version written over',
-           bm && bm.version === V1 && bm.to === V2 && (await get(r, `.mephisto-backup/${V1}/src/a.js`)) === 'A1' && (await get(r, `.mephisto-backup/${V1}/src/b.js`)) === 'B1', bm);
-        ok('UPDATER-1 (3.1.337): ...v2 is in place', (await get(r, 'src/a.js')) === 'A2' && (await get(r, 'manifest.json')) === man(V2));
+           bm && bm.version === V1 && bm.to === V2 && get(r, `.mephisto-backup/${V1}/src/a.js`) === 'A1' && get(r, `.mephisto-backup/${V1}/src/b.js`) === 'B1', bm);
+        ok('UPDATER-1 (3.1.337): ...v2 is in place', get(r, 'src/a.js') === 'A2' && get(r, 'manifest.json') === man(V2));
         const info = await run(U.rollbackInfo());
         ok('UPDATER-1 (3.1.337): ...and Settings offers Roll Back to v1', info && info.version === V1, info);
         await run(U.rollback());
-        ok('UPDATER-1 (3.1.337): ...which restores the working v1', (await get(r, 'src/a.js')) === 'A1' && (await get(r, 'src/b.js')) === 'B1' && (await get(r, 'manifest.json')) === man(V1));
+        ok('UPDATER-1 (3.1.337): ...which restores the working v1', get(r, 'src/a.js') === 'A1' && get(r, 'src/b.js') === 'B1' && get(r, 'manifest.json') === man(V1));
     }
     // (b) the v2 install kept a backup of v1 made for an earlier release, and its extendBackup was cut off
     //     before the new manifest: src/b.js (new in v2) is not in it yet.
     {
-        const r = await base({m: {version: V1, to: '3.1.331.1', saved: ['manifest.json', 'src/a.js', GLUE], added: []}, files: {'manifest.json': man(V1), 'src/a.js': 'A1', [GLUE]: 'g1\n'}});
+        const r = base({m: {version: V1, to: '3.1.331.1', saved: ['manifest.json', 'src/a.js', GLUE], added: []}, files: {'manifest.json': man(V1), 'src/a.js': 'A1', [GLUE]: 'g1\n'}});
         const U = load(r, V1);
         const res = await run(U.finishStaged());
-        const bm = JSON.parse(await get(r, '.mephisto-backup/manifest.json') || 'null');
+        const bm = JSON.parse(get(r, '.mephisto-backup/manifest.json') || 'null');
         ok('UPDATER-1 (3.1.337): a kept backup of v1 whose extend was cut off is kept and extended by the staged paths',
-           res && res.from === V1 && bm && bm.version === V1 && bm.to === V2 && bm.saved.includes('src/b.js') && (await get(r, `.mephisto-backup/${V1}/src/b.js`)) === 'B1', [res, bm]);
+           res && res.from === V1 && bm && bm.version === V1 && bm.to === V2 && bm.saved.includes('src/b.js') && get(r, `.mephisto-backup/${V1}/src/b.js`) === 'B1', [res, bm]);
         await run(U.rollback());
-        ok('UPDATER-1 (3.1.337): ...so Roll Back restores every file v2 replaced', (await get(r, 'src/a.js')) === 'A1' && (await get(r, 'src/b.js')) === 'B1');
+        ok('UPDATER-1 (3.1.337): ...so Roll Back restores every file v2 replaced', get(r, 'src/a.js') === 'A1' && get(r, 'src/b.js') === 'B1');
     }
     // (c) unchanged: cut off while putting files in place, the backup of v1 is the only good copy and is kept.
     {
-        const r = await base({m: {version: V1, to: V2, saved: paths, added: []}, files: {'manifest.json': man(V1), [GLUE]: 'g1\n', 'src/a.js': 'A1', 'src/b.js': 'B1'}});
-        await put(r, 'src/a.js', 'A2');   // half written; the manifest (last) still says v1
+        const r = base({m: {version: V1, to: V2, saved: paths, added: []}, files: {'manifest.json': man(V1), [GLUE]: 'g1\n', 'src/a.js': 'A1', 'src/b.js': 'B1'}});
+        put(r, 'src/a.js', 'A2');   // half written; the manifest (last) still says v1
         const U = load(r, V1);
         const res = await run(U.finishStaged());
         ok('UPDATER-1 (3.1.337): a run cut off mid-write still keeps its backup instead of backing up the mix',
-           res && res.from === V1 && (await get(r, `.mephisto-backup/${V1}/src/a.js`)) === 'A1', [res, await get(r, `.mephisto-backup/${V1}/src/a.js`)]);
+           res && res.from === V1 && get(r, `.mephisto-backup/${V1}/src/a.js`) === 'A1', [res, get(r, `.mephisto-backup/${V1}/src/a.js`)]);
     }
     // (d) follow-up FU-2: a kept backup of v1 that already covers every staged path but names an older
     //     target. Left with that `to`, backupStale called it stale on the v2 folder and Roll Back went away.
     {
-        const r = await base({m: {version: V1, to: '3.1.331.1', saved: paths, added: []}, files: {'manifest.json': man(V1), [GLUE]: 'g1\n', 'src/a.js': 'A1', 'src/b.js': 'B1'}});
+        const r = base({m: {version: V1, to: '3.1.331.1', saved: paths, added: []}, files: {'manifest.json': man(V1), [GLUE]: 'g1\n', 'src/a.js': 'A1', 'src/b.js': 'B1'}});
         const U = load(r, V1);
         const res = await run(U.finishStaged());
-        const bm = JSON.parse(await get(r, '.mephisto-backup/manifest.json') || 'null');
+        const bm = JSON.parse(get(r, '.mephisto-backup/manifest.json') || 'null');
         ok('FU-2 (3.1.337): a kept v1 backup with a stale target gets this install as its target', res && res.from === V1 && bm && bm.to === V2, [res, bm]);
         const info = await run(U.rollbackInfo());
         ok('FU-2 (3.1.337): ...so Settings still offers Roll Back to v1', info && info.version === V1, info);
@@ -2982,31 +2399,8 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 })().catch(e => { fails++; console.log('FAIL UPDATER-1 checks threw: ' + (e && e.stack || e)); });
 // G5: updater.js archive helpers (the real file in a vm)
 (async () => {
-    const enc = (s) => new TextEncoder().encode(s);
-    const zipOf = (entries) => {
-        const parts = [], cds = []; let off = 0;
-        // `usize`: the file is deflated and the directory says this size; `extra`: bytes of extra field in the local header only
-        for (const [name, text, {usize, extra = 0} = {}] of entries) {
-            const n = enc(name), d = usize === undefined ? enc(text) : new Uint8Array(require('zlib').deflateRawSync(text)), lh = new DataView(new ArrayBuffer(30)), size = usize ?? d.length;
-            lh.setUint32(0, 0x04034b50, true); lh.setUint32(18, d.length, true); lh.setUint32(22, size, true); lh.setUint16(26, n.length, true); lh.setUint16(28, extra, true);
-            const cd = new DataView(new ArrayBuffer(46));
-            cd.setUint16(10, usize === undefined ? 0 : 8, true);
-            cd.setUint32(0, 0x02014b50, true); cd.setUint32(20, d.length, true); cd.setUint32(24, size, true); cd.setUint16(28, n.length, true); cd.setUint32(42, off, true);
-            parts.push(new Uint8Array(lh.buffer), n, new Uint8Array(extra).fill(88), d); cds.push(new Uint8Array(cd.buffer), n); off += 30 + n.length + extra + d.length;
-        }
-        const cdLen = cds.reduce((a, b) => a + b.length, 0), end = new DataView(new ArrayBuffer(22));
-        end.setUint32(0, 0x06054b50, true); end.setUint16(8, entries.length, true); end.setUint16(10, entries.length, true); end.setUint32(12, cdLen, true); end.setUint32(16, off, true);
-        const all = [...parts, ...cds, new Uint8Array(end.buffer)], out = new Uint8Array(all.reduce((a, b) => a + b.length, 0));
-        let p = 0; for (const a of all) { out.set(a, p); p += a.length; }
-        return out.buffer;
-    };
-    const upSrc = fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8');
-    const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Blob, Response, DecompressionStream, Set, JSON, Promise,
-        chrome: {runtime: {getManifest: () => ({name: 'Mephisto', version: '1.0.0'})}, storage: {local: {get: async () => ({}), set: async () => {}}}}});
-    c.self = c;
-    vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
-    vm.runInContext(upSrc.replace('const MephistoUpdater =', 'var MephistoUpdater =').replace(/\nif \(typeof module[\s\S]*$/, ''), c);
-    const U = vm.runInContext('MephistoUpdater', c);
+    const {enc, zipOf} = rig;
+    const U = rig.updater();
     const thrown = async (f) => { try { await f(); return null; } catch (e) { return e; } };
     const P = 'Mephisto-2.0.0/', need = [[P + 'manifest.json', JSON.stringify({version: '2.0.0'})], [P + 'src/popup/popup.js', 'p'], [P + 'src/scripts/content-script.js', 'c'], [P + 'lib/chess.js', 'l']];
     const ents = U._readZip(zipOf([[P, ''], ...need]));
@@ -3812,20 +3206,11 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 
 // ==== STORES-RARE-3: one updater writer at a time across pages (Web Locks) ====
 (async () => {
-    const upSrc = fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8');
     // Node's own navigator.locks is the real Web Locks API. Two pages = two loads of the updater.
     let held = [], asked = 0;
     const release = () => { held.splice(0).forEach(r => r({auto_update: false})); };
-    const load = () => {
-        const c = vm.createContext({console, TextDecoder, TextEncoder, Uint8Array, Set, JSON, Promise, setTimeout, navigator,
-            chrome: {runtime: {getManifest: () => ({version: '3.1.343'})},
-                     // the first run's opening read is held: that run owns the lock until it is let go
-                     storage: {local: {get: () => { asked++; return new Promise(r => held.push(r)); }}}}});
-        c.self = c;
-        vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
-        vm.runInContext(upSrc.replace('const MephistoUpdater =', 'var MephistoUpdater =').replace(/\nif \(typeof module[\s\S]*$/, ''), c);
-        return vm.runInContext('MephistoUpdater', c);
-    };
+    // the first run's opening read is held: that run owns the lock until it is let go
+    const load = () => rig.updater({globals: {navigator}, local: {get: () => { asked++; return new Promise(r => held.push(r)); }}});
     const pageA = load(), pageB = load();
     // a run that waits on the held read reads HUNG, never silently passes
     const code = (p) => Promise.race([p.then(() => 'resolved', e => (e && e.code) || String(e)), new Promise(r => setTimeout(() => r('HUNG'), 3000))]);
