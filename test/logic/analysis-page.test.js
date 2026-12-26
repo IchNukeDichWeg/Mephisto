@@ -25,12 +25,12 @@ async function visit(conf = {}, {hold = () => false} = {}) {
         send(line) { this.sent.push(line); }
         async configure(o) { Object.assign(this.opts, o); this.say('configure ' + JSON.stringify(o)); }
         async isready() {}
-        // the human nets: one legal move of the position, at 100%. A match's engine thinks until it is stopped.
+        // the human nets: the first legal moves, equally likely. A match's engine thinks until it is stopped.
         async analyse(fen) {
             this.say('ask');
             if (/match/.test(this.client)) return new Promise(r => { this.answer = r; });
-            const m = new w.Chess('chess', fen).moves({verbose: true})[0];
-            return {lines: m ? [{pv: [m.from + m.to], prob: 1, cp: 0}] : [], depth: 1};
+            const ms = new w.Chess('chess', fen).moves({verbose: true});
+            return {lines: ms.slice(0, this.opts.multipv).map(m => ({pv: [m.from + m.to], prob: 1 / ms.length, cp: 0})), depth: 1};
         }
         startInfinite(fen, turn, onUpdate, o) {
             this.say('search ' + fen);
@@ -156,6 +156,20 @@ const fenOf = (line) => line.replace(/^.*? search /, '');
         p.built[0].emit({depth: 10, done: true, lines: [{pv: ['P@e4'], cp: 77, depth: 10}]});
         p.run("Object.assign(positions[cursor], {holdings: {w: '', b: 'p'}}); go(cursor)");
         eq('crazyhouse: with an empty pocket the position is searched anew', [(await p.since()).filter(l => / search /.test(l)).length, /\+0\.77/.test(p.$('an_engine_lines').innerHTML)], [1, false]);
+    }
+    // ---- the rating chart of Maia 1 ----
+    {
+        const p = await visit({an_human: 'maia', an_band: 1500});
+        await p.tick(300); await p.settle();
+        const nets = () => p.built.filter(e => e.id === 'maia'), asks = (since) => since.filter(l => /maia ask/.test(l)).length;
+        const first = await p.since();
+        eq('the chart loads nine nets for Maia 1\'s ten bands: the human column\'s own net answers its band',
+           [nets().length, asks(first), nets().filter(e => !e.disposed).map(e => [e.client, e.opts.maiaLevel])], [10, 11, [['analysis-human', '1500']]]);
+        eq('...twelve moves a band in the chart, five in the column', [p.run(`Object.values([...bandCache.values()][0]).map(l => l.length)`).join(), p.run(`[...humanCache.values()][0].length`)],
+           [Array(10).fill(12).join(), 5]);
+        p.pick('an_band_select', '1900');
+        await p.settle();
+        eq('another rating takes the net of that rating, and the chart is drawn again', nets().filter(e => !e.disposed).map(e => e.opts.maiaLevel), ['1900']);
     }
     // ---- a number the running engine takes: its net stays loaded ----
     {

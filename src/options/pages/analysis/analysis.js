@@ -968,7 +968,8 @@ async function buildHuman(askedGen = pageGen) {
     if (human && humanKey === key && !human.crashed) return human;   // a crashed net is rebuilt
     if (human) { try { human.dispose?.(); } catch (e) { /* */ } human = null; }
     const gen = pageGen;
-    const h = makeEngine(kind, {...engineOpts(), multipv: 5, maiaLevel: band}, 'analysis-human');
+    // the rating chart asks this same net (sweepBands), so it answers in the chart's lines: they cost it nothing
+    const h = makeEngine(kind, {...engineOpts(), multipv: BAND_MULTIPV, maiaLevel: band}, 'analysis-human');
     await h.start();
     if (leftDuringLoad(gen, h)) return null;
     // switched to a chess variant while it loaded: nothing would ever use or free it
@@ -1314,7 +1315,7 @@ async function humanFor(pos) {
     if (res.cached) return keep(res.cached.slice(0, 5));
     // THE NET'S OWN PROBABILITY (`maiaprob`), never renormalised over the lines shown: it is a share
     // of EVERY legal move. A rank decay, normalised, is the fallback for an older adapter.
-    const raw = (res.lines || []).filter(l => l.pv?.[0]);
+    const raw = (res.lines || []).filter(l => l.pv?.[0]).slice(0, 5);
     const real = raw.every(l => l.prob != null);
     const w = raw.map((l, i) => real ? l.prob : Math.max(0.0001, Math.exp(-i * 0.9)));
     const total = real ? 1 : (w.reduce((a, b) => a + b, 0) || 1);
@@ -2159,7 +2160,6 @@ async function sweepBands(pos, kind, run, onStep) {
             shared = await ensureHuman().catch(() => null);
             if (shared) {
                 borrowed = true;
-                shared.send(`setoption name MultiPV value ${BAND_MULTIPV}`);
             } else {
                 // null also means the page was left or the model replaced during the wait
                 if (run !== bandRun) return null;
@@ -2172,12 +2172,14 @@ async function sweepBands(pos, kind, run, onStep) {
             if (run !== bandRun || (borrowed && shared !== human)) return null;
             onStep?.(i + 1, steps.length);
             const band = steps[i];
-            let e = shared;
+            // Maia 1 is one net per band, and the human column has this one loaded
+            const lent = !shared && human && humanKey === `${kind}|${band}` ? human : null;
+            let e = shared || lent;
             try {
                 if (!e) {
                     e = makeEngine('maia', opts(band), `analysis-band-${band}`);
                     await e.start();
-                } else {
+                } else if (shared) {
                     // MAIA 2 AND 3 TAKE SelfElo/OppoElo, NOT UCI_Elo (offscreen/maia3.js), both ends
                     e.send(`setoption name SelfElo value ${band}`);
                     e.send(`setoption name OppoElo value ${band}`);
@@ -2189,15 +2191,17 @@ async function sweepBands(pos, kind, run, onStep) {
                 const w = ls.map((l, idx) => real ? l.prob : Math.exp(-idx * 0.9));
                 const sum = real ? 1 : (w.reduce((a, b) => a + b, 0) || 1);
                 acc[band] = ls.map((l, idx) => ({uci: l.pv[0], prob: w[idx] / sum}));
-            } catch (err) { acc[band] = []; }
+            } catch (err) {
+                if (lent && lent !== human) return null;   // replaced while it answered: another chart is coming
+                acc[band] = [];
+            }
             // A MAIA 1 BAND'S OWN NET GOES ON EVERY PATH: dropped after a failed analyse (the 180 s
             // backstop), its keepAlive ping and lease port held the net loaded until the tab closed
-            finally { if (!shared) e?.dispose?.(); }
+            finally { if (e !== shared && e !== lent) e?.dispose?.(); }
         }
     } finally {
         if (borrowed) {
-            // hand it back as the human column runs it: five lines at the selected rating
-            shared.send('setoption name MultiPV value 5');
+            // hand it back as the human column runs it: at the selected rating
             shared.send(`setoption name SelfElo value ${cfg('an_band')}`);
             shared.send(`setoption name OppoElo value ${cfg('an_band')}`);
         } else { shared?.dispose?.(); }

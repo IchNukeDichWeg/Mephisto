@@ -81,7 +81,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
         hideLargeGame() {}, stopMatch() {}, stopSearch() {}, $: () => null});
     (async () => {
         vm.runInContext('let engine = null, human = null, humanKey = null, boardResizeObs = null, bandRun = 0, prefetchTimer = null;\n'
-            + decls(aj, 'engineChain', 'ensureEngine', 'startEngine', 'dropCrashed', 'buildEngine', 'engine2', 'liveSearch2', 'evalCache2', 'engine2Chain', 'ensureEngine2', 'buildEngine2', 'reloadEngine2', 'humanChain', 'ensureHuman', 'buildHuman') + decls(aj, 'pageGen', 'leftDuringLoad', 'teardown'), ac);
+            + decls(aj, 'engineChain', 'ensureEngine', 'startEngine', 'dropCrashed', 'buildEngine', 'engine2', 'liveSearch2', 'evalCache2', 'engine2Chain', 'ensureEngine2', 'buildEngine2', 'reloadEngine2', 'humanChain', 'ensureHuman', 'buildHuman', 'BAND_MULTIPV') + decls(aj, 'pageGen', 'leftDuringLoad', 'teardown'), ac);
         const got = vm.runInContext('[ensureEngine(), ensureEngine2(), ensureHuman()]', ac);
         await new Promise(r => setImmediate(r));                  // the builders are now awaiting start()
         vm.runInContext('teardown()', ac);                         // the route changed
@@ -363,7 +363,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
         makeEngine: () => { const e = {dispose() { e.disposed = true; }}; e.start = () => new Promise(r => { e.finish = r; }); made.push(e); return e; },
         hideLargeGame() {}, stopMatch() {}, stopSearch() {}, clearTimeout() {}});
     vm.runInContext('let human = null, humanKey = null, engine = null, engine2 = null, boardResizeObs = null, bandRun = 0, prefetchTimer = 7;\n'
-        + decls(an, 'humanChain', 'ensureHuman', 'buildHuman') + decls(an, 'pageGen', 'leftDuringLoad', 'teardown'), c);
+        + decls(an, 'humanChain', 'ensureHuman', 'buildHuman', 'BAND_MULTIPV') + decls(an, 'pageGen', 'leftDuringLoad', 'teardown'), c);
     (async () => {
         const first = vm.runInContext('ensureHuman()', c);
         await new Promise(r => setImmediate(r));
@@ -818,7 +818,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
 {
     const an = analysisSource();
     const fn = (head) => declOf(an, head);
-    const c = vm.createContext({Promise, game: 'chess', built: 0, swept: 0, firstStart: null});
+    const c = vm.createContext({Promise, game: 'chess', built: 0, swept: 0, firstStart: null, BAND_MULTIPV: 12});
     vm.runInContext(`let bandRun = 0, human = null, humanKey = null, engine = null, engine2 = null, analyseChain = Promise.resolve(), humanChain = Promise.resolve();
         let pageGen = 0, lastBands = null, prefetching = null; const cursor = 0, positions = [{fen: 'start', turn: 'w'}], humanCache = new Map(), bandCache = new Map(), CFG = {an_band: 1500};
         const cfg = (k) => (k === 'an_human' ? 'maia1' : k === 'an_game' ? game : 1500);
@@ -1080,7 +1080,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
 {
     const an = analysisSource();
     const fn = (head) => declOf(an, head);
-    const c = vm.createContext({Promise, game: 'chess', extras: 0, firstStart: null});
+    const c = vm.createContext({Promise, game: 'chess', extras: 0, firstStart: null, BAND_MULTIPV: 12});
     vm.runInContext(`let bandRun = 0, match = null, human = null, humanKey = null, humanChain = Promise.resolve(), board = {position() {}};
         let pageGen = 0; const cursor = 0, positions = [{fen: 'start', turn: 'w'}], humanCache = new Map(), bandCache = new Map(), evalCache = new Map(), evalCache2 = new Map(), CFG = {an_band: 1500};
         const cfg = (k) => (k === 'an_human' ? 'maia1' : k === 'an_game' ? game : k === 'an_engine2' ? false : 1500);
@@ -2064,7 +2064,7 @@ globalThis.largeBoardTable = () => {
     const aj = analysisSource();
     const fn = (sig) => declOf(aj, sig).slice(0, -1);
     const store = {an_variant: '"chess"', an_human: '"maia3"', an_band: '"1500"', an_game: ''};
-    const c = vm.createContext({store, log: [], land: null});
+    const c = vm.createContext({store, log: [], land: null, BAND_MULTIPV: 12});
     vm.runInContext(`const MephistoConfig = {get: (k) => store[k]}; const CFG = {an_band: '1500', an_variant: 'chess'};
         ${fn('function cfg(key)')}
         let pageGen = 0, human = null, humanKey = null, humanChain = Promise.resolve();
