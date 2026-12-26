@@ -16,6 +16,8 @@ const LOCALES = SRC + '/i18n/locales/';
 
 // built at run time: 'hk.' + action, `set.verdict.${k}` and the like. A family counts only while src builds it.
 const FAMILIES = ['hk.', 'set.verdict.', 'rv.class.', 'rv.phase.', 'panel.live.', 'panel.why.', 'panel.msg.variant_reason.'];
+// quoted names in src that look like keys and are none: two storage keys and a CSS selector
+const NO_KEYS = ['ui.pnl.box', 'ui.sp.cache', 'piece.anim'];
 const ATTRS = {'data-i18n-tip': 'data-tooltip', 'data-i18n-title': 'title', 'data-i18n-ph': 'placeholder', 'data-i18n-aria': 'aria-label'};
 const ENTITIES = {quot: '"', '#39': "'", lt: '<', gt: '>', nbsp: '\u00a0', times: '\u00d7', lsaquo: '\u2039', rsaquo: '\u203a', hellip: '\u2026', minus: '\u2212', amp: '&'};
 const plain = (s) => s.replace(/&(#?\w+);/g, (m, x) => ENTITIES[x] ?? m).replace(/\s+/g, ' ').trim();
@@ -107,11 +109,16 @@ const PAIR = new RegExp(`'(\\w+(?:\\.\\w+)+)',\\s*(${STRING}(?:\\s*\\+\\s*${STRI
 export function problems(tables, sources) {
     const bad = tableProblems(tables), en = tables.en;
     const all = Object.values(sources).join('\n'), named = new Set(all.match(/\w+(?:\.\w+)+/g));
+    const heads = new Set(Object.keys(en).map(k => k.split('.')[0]));
     for (const [f, s] of Object.entries(sources)) {
         for (const m of s.matchAll(/data-i18n(?:-\w+)?="([^"]*)"/g)) if (!(m[1] in en)) bad.push(`${f}: ${m[1]} is not in en.json`);
         if (f.endsWith('.html')) for (const e of htmlEdits(s, en)) bad.push(`${f}: the English of ${e.key} is not en.json's`);
         else {
-            for (const m of s.matchAll(/\b(?:i18n|tr|t|uiText)\(\s*'(\w+(?:\.\w+)+)'\s*[,)]/g)) if (!(m[1] in en)) bad.push(`${f}: ${m[1]} is not in en.json`);
+            // at a call or in a table: a quoted name that starts like a key has to be one
+            for (const m of s.matchAll(/(['"])(\w+)(\.\w+)+\1/g)) {
+                const k = m[0].slice(1, -1);
+                if (heads.has(m[2]) && !(k in en) && !NO_KEYS.includes(k)) bad.push(`${f}: ${k} is not in en.json`);
+            }
             for (const m of s.matchAll(PAIR)) if (m[1] in en && Function('return ' + m[2])() !== en[m[1]]) bad.push(`${f}: the English of ${m[1]} is not en.json's`);
         }
     }
