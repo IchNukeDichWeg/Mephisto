@@ -1667,13 +1667,19 @@ function svgTextWidth(s, px) {
     } catch { return [...s].reduce((w, ch) => w + (ch.charCodeAt(0) >= 0x2e80 ? px : px * 0.6), 0); }
 }
 
+// White's score per position; one without a score keeps the last known (a 0 would dip a won game to equal).
+function graphCps() {
+    let last = 0;
+    return report.positions.map(p => last = p.lines?.[0]?.cp ?? last);
+}
+
 // `live` uses the page's CSS variables and a cursor (the export takes it too: it inlines the page's CSS
 // and drops the cursor); otherwise literal light-theme colours.
 function buildGraphSvg(live, box) {
     // 1:1 with its panel: with preserveAspectRatio="none" any viewBox mismatch IS a distortion (1000x150
     // in the 510x210 panel halved x and stretched y 1.4). The export draws on EXPORT_GRAPH and scales it evenly.
     const W = Math.round(box?.w) || 1000, H = Math.round(box?.h) || 150, MID = H / 2;
-    const pts = report.positions.map(p => p.lines?.[0]?.cp ?? 0);
+    const pts = graphCps();
     if (!pts.length) return '';
     const col = live
         ? {up: 'var(--mp-hair)', down: 'var(--mp-line)', ink: 'var(--mp-text)', mid: 'var(--mp-mute)', bg: 'var(--mp-bg)'}
@@ -1685,7 +1691,7 @@ function buildGraphSvg(live, box) {
     // Tricky too: like the errors, a move worth finding on the curve
     const blunderMarks = report.moves
         .filter(m => m.klass === 'blunder' || m.klass === 'mistake' || m.klass === 'tricky')
-        .map(m => `<circle cx="${x(m.ply + 1).toFixed(1)}" cy="${y(report.positions[m.ply + 1].lines?.[0]?.cp ?? 0).toFixed(1)}"
+        .map(m => `<circle cx="${x(m.ply + 1).toFixed(1)}" cy="${y(pts[m.ply + 1]).toFixed(1)}"
                     r="5" fill="${live ? 'var(--rv-c)' : CLASS_COLOUR[m.klass]}" stroke="${col.bg}" stroke-width="1.5"
                     ${live ? `class="rv-c-${m.klass}"` : ''}><title>${esc(moveLabel(m))} ${esc(classLabel(m.klass))}</title></circle>`)
         .join('');

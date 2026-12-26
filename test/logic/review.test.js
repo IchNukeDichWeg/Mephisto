@@ -4502,7 +4502,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
         report: {positions: [{lines: [{cp: 0}]}, {lines: [{cp: 30}]}, {lines: [{cp: 20}]}, {lines: [{cp: -400}]}],
                  moves: [{ply: 0, san: 'e4', klass: 'best'}, {ply: 1, san: 'f5', klass: 'tricky'}, {ply: 2, san: 'Qh5', klass: 'blunder'}], phases: {}}});
     let marks = '';
-    try { marks = vm.runInContext(declSrc(rj, 'buildGraphSvg') + '\nbuildGraphSvg(false, {w: 300, h: 100})', g); } catch (e) { marks = 'threw ' + e.message; }
+    try { marks = vm.runInContext(declSrc(rj, 'graphCps') + '\n' + declSrc(rj, 'buildGraphSvg') + '\nbuildGraphSvg(false, {w: 300, h: 100})', g); } catch (e) { marks = 'threw ' + e.message; }
     ok('TRICKY-SHOW: the eval graph marks a Tricky move in its colour beside the errors, never a Best move',
        /<title>f5 Tricky<\/title>/.test(marks) && /fill="#6a55e8"/.test(marks) && /<title>Qh5 Blunder<\/title>/.test(marks) && !/e4 Best/.test(marks), marks.slice(0, 300));
 }
@@ -5448,7 +5448,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
         const c = vm.createContext({Math, String});
         vm.runInContext('var report = null; const esc = String; const Core = {clamp: (v, a, b) => Math.max(a, Math.min(b, v))};'
             + 'const phaseLabel = (k) => ({middlegame: "Middlegame", endgame: "Endgame"})[k]; const moveLabel = () => ""; const classLabel = () => ""; const CLASS_COLOUR = {};\n'
-            + ['phaseLabelCtx', 'svgTextWidth', 'buildGraphSvg'].map(n => declSrc(rj, n)).join('\n'), c);
+            + ['phaseLabelCtx', 'svgTextWidth', 'graphCps', 'buildGraphSvg'].map(n => declSrc(rj, n)).join('\n'), c);
         const labels = (mid, end) => {
             c.__ph = {mid, end};
             const svg = vm.runInContext('report = {positions: Array.from({length: 81}, () => ({lines: [{cp: 0}]})), moves: [], phases: __ph}; buildGraphSvg(true, {w: 480, h: 210})', c);
@@ -5470,7 +5470,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
         vm.runInContext('const esc = String; const Core = {clamp: (v, a, b) => Math.max(a, Math.min(b, v))};'
             + 'const phaseLabel = (k) => k; const moveLabel = () => ""; const classLabel = () => ""; const CLASS_COLOUR = {};\n'
             + 'var report = {positions: Array.from({length: 81}, () => ({lines: [{cp: 2500}]})), moves: [], phases: {mid: 20, end: 50}};\n'
-            + ['phaseLabelCtx', 'svgTextWidth', 'buildGraphSvg'].map(n => declSrc(rj, n)).join('\n'), c);
+            + ['phaseLabelCtx', 'svgTextWidth', 'graphCps', 'buildGraphSvg'].map(n => declSrc(rj, n)).join('\n'), c);
         const texts = (live) => [...vm.runInContext(`buildGraphSvg(${live}, {w: 480, h: 210})`, c).matchAll(/<text [^>]*>/g)].map(m => m[0]);
         const halo = (t, bg) => t.includes(`stroke="${bg}"`) && /paint-order="stroke"/.test(t) && /stroke-width="[2-4]"/.test(t);
         const live = texts(true), png = texts(false);
@@ -5826,7 +5826,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
         const ctx = vm.createContext({Math, report: {positions: [{lines: [{cp: 0}]}, {lines: [{cp: 50}]}], moves: [], phases: {}},
             Core: {clamp: (v, a, b) => Math.min(b, Math.max(a, v))}, CLASS_COLOUR: {}, esc: String, moveLabel: String, classLabel: String,
             phaseLabel: String, svgTextWidth: () => 40});
-        vm.runInContext(declSrc(rj, 'EXPORT_GRAPH') + '\n' + declSrc(rj, 'buildGraphSvg'), ctx);
+        vm.runInContext(declSrc(rj, 'EXPORT_GRAPH') + '\n' + declSrc(rj, 'graphCps') + '\n' + declSrc(rj, 'buildGraphSvg'), ctx);
         const vb = /viewBox="([^"]*)"/.exec(vm.runInContext('buildGraphSvg(true, EXPORT_GRAPH)', ctx))[1];
         ok('SHOT-REVIEW-14: ...whose viewBox is the fixed canvas, not the page panel\'s box', vb === '0 0 800 220', vb);
     } catch (e) { fails++; console.log('FAIL SHOT-REVIEW-14 threw: ' + (e && e.stack || e)); }

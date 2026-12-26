@@ -143,3 +143,10 @@ const GRADE = ['LOSS_CAP', 'assemble', 'countClasses'];
     eq('...identical everywhere reads as the same way', look([same(0), same(1)]), 'These two ratings played this game the same way.');
     eq('...and no top move for one rating as no data', look([row(0, ['e2e4', .5], null)]), 'There is no data for one of these ratings.');
 }
+
+// ---- the graph over a position without a score
+{
+    const c = reviewWorld(['graphCps'], {vars: 'var report = null;'});
+    c.report = {positions: [{}, {lines: [{cp: 800}]}, {lines: []}, {lines: [{cp: 0}]}, {lines: [{cp: -50}]}]};
+    eq('the graph keeps the last score where one is missing, and starts at 0', vm.runInContext('graphCps()', c), [0, 800, 800, 0, -50]);
+}
