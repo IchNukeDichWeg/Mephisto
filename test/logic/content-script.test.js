@@ -871,14 +871,14 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
         getBoard: () => ({getBoundingClientRect: () => ({width: 8 * SQ, height: 8 * SQ})}),
         isChesscomVariants: () => true, getMoveRecords: () => [], location: {pathname: '/variants/chess960/game/1'}, startPosKey: () => 'k', writeStartPos: (k, v) => c.written.push([k, v.position]),
         scrapePositionPuz: () => { throw new Error('the main-site reader was used'); },
-        document: {querySelector: () => null, querySelectorAll: (sel) => pieces.filter(p => !(/:not\(\[data-dead\]\)/.test(sel) && p.attrs['data-dead'] !== undefined))}});
+        document: {querySelector: () => null, querySelectorAll: (sel) => pieces.filter(p => !(/:not\(\[data-dead\]\)/.test(sel) && p.attrs['data-dead'] !== undefined) && !(/BasePiece-component/.test(sel) && p.plain))}});
     try {
         vm.runInContext(declSrc(s, 'DEFAULT_POSITION') + declSrc(s, 'CC_VARIANTS_COLORS') + fn('variants960Board')
-            + ['getChesscomVariantsOrientation', 'variantsSide', 'variantsMen', 'variantsSideFromList', 'variantsSideByHeight', 'variantsPliesShown', 'labelGeometry', 'spriteLightness'].map(fn).join('') + cut('let seen960Start = null;', 'function readStartPos(url) {')
+            + ['getChesscomVariantsOrientation', 'variantsSide', 'theBoardPieces', 'onBoard8', 'variantsMen', 'variantsSideFromList', 'variantsSideByHeight', 'variantsPliesShown', 'labelGeometry', 'spriteLightness'].map(fn).join('') + cut('let seen960Start = null;', 'function readStartPos(url) {')
             + ';this.seen = () => seen960Start;', c);
     } catch (e) { console.log('slice threw: ' + e.message); }
     // a variants 960 start: pieces positioned only by transform, per-game colour codes, plus a captured
-    // piece and a bank piece that must be ignored
+    // piece, a bank piece and another kind of piece element that must be ignored
     const lay = (back, {black = false, codes = ['5', '6'], frac = 0} = {}) => {
         pieces = [];
         const put = (f, r, pc) => {
@@ -890,7 +890,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
         for (let f = 0; f < 8; f++) { put(f, 1, back[f]); put(f, 2, 'P'); put(f, 7, 'p'); put(f, 8, back[f].toLowerCase()); }
         const dead = {'data-piece': 'Q', 'data-color': codes[0], 'data-dead': '', style: `transform: translate(${3 * SQ}px, ${4 * SQ}px);`};
         const bank = {'data-piece': 'N', 'data-color': codes[1], style: `transform: translate(${-2 * SQ}px, ${3 * SQ}px);`};
-        pieces.push({attrs: dead, getAttribute: (n) => dead[n]}, {attrs: bank, getAttribute: (n) => bank[n]});
+        pieces.push({plain: true, attrs: {...dead, 'data-dead': undefined}, getAttribute(n) { return this.attrs[n]; }}, {attrs: dead, getAttribute: (n) => dead[n]}, {attrs: bank, getAttribute: (n) => bank[n]});
     };
     const cap = () => { try { vm.runInContext('capture960Start()', c); } catch (e) { return e.message; } return null; };
     const seen = () => { try { return c.seen(); } catch (e) { return 'threw'; } };
@@ -1779,7 +1779,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
 // ---- audit 3.1.331 CONTENT2-1: a 4PC pawn CAPTURE writes no en-passant field (was 'NaN:<sq>', which Tetrarch refuses) ----
 {
     const csrc = contentSource();
-    const span = ['FOURPC_SEATS', 'FOURPC_FILES', 'FOURPC_BACK', 'fourPCPrev', 'fourPCPrevKey', 'fourPCTurn', 'fourPCLastMover', 'fourPCCastleMem', 'fourPCPrevPath', 'fourPCResetIfNavigated', 'fourPCSeen', 'fourPCFail', 'is4PC', 'is4PCGame', 'fourPCTurnFrom', 'labelGeometry', 'fourPCGeometry', 'fourPCBoard', 'fourPCSquare', 'fourPCCastling', 'fourPCDiff', 'fourPCEnPassant'].map(n => declSrc(csrc, n)).join('\n') + '\n';
+    const span = ['FOURPC_SEATS', 'FOURPC_FILES', 'FOURPC_BACK', 'fourPCPrev', 'fourPCPrevKey', 'fourPCTurn', 'fourPCLastMover', 'fourPCCastleMem', 'fourPCPrevPath', 'fourPCResetIfNavigated', 'fourPCSeen', 'fourPCFail', 'is4PC', 'is4PCGame', 'fourPCTurnFrom', 'labelGeometry', 'fourPCGeometry', 'theBoardPieces', 'squareName', 'fourPCBoard', 'fourPCSquare', 'fourPCCastling', 'fourPCDiff', 'fourPCEnPassant'].map(n => declSrc(csrc, n)).join('\n') + '\n';
     const c = vm.createContext({console, Set, Math, parseInt, JSON, location: {pathname: '/variants/4-player-chess/game/1'}, site: 'chesscom'});
     vm.runInContext('var lastScrapeFail;' + span, c);
     const ep = (board, prev) => vm.runInContext(`fourPCEnPassant(${JSON.stringify(board)}, ${JSON.stringify(prev)})`, c);
@@ -1794,7 +1794,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
 // ---- audit 3.1.331 CONTENT2-2: 4PC castling rights never come back once the king has moved, even between home squares 7 and 8 ----
 {
     const csrc = contentSource();
-    const span = ['FOURPC_SEATS', 'FOURPC_FILES', 'FOURPC_BACK', 'fourPCPrev', 'fourPCPrevKey', 'fourPCTurn', 'fourPCLastMover', 'fourPCCastleMem', 'fourPCPrevPath', 'fourPCResetIfNavigated', 'fourPCSeen', 'fourPCFail', 'is4PC', 'is4PCGame', 'fourPCTurnFrom', 'labelGeometry', 'fourPCGeometry', 'fourPCBoard', 'fourPCSquare', 'fourPCCastling'].map(n => declSrc(csrc, n)).join('\n') + '\n';
+    const span = ['FOURPC_SEATS', 'FOURPC_FILES', 'FOURPC_BACK', 'fourPCPrev', 'fourPCPrevKey', 'fourPCTurn', 'fourPCLastMover', 'fourPCCastleMem', 'fourPCPrevPath', 'fourPCResetIfNavigated', 'fourPCSeen', 'fourPCFail', 'is4PC', 'is4PCGame', 'fourPCTurnFrom', 'labelGeometry', 'fourPCGeometry', 'theBoardPieces', 'squareName', 'fourPCBoard', 'fourPCSquare', 'fourPCCastling'].map(n => declSrc(csrc, n)).join('\n') + '\n';
     const loc = {pathname: '/variants/4-player-chess/game/1'};
     const c = vm.createContext({console, Set, Math, parseInt, JSON, Object, location: loc, site: 'chesscom'});
     vm.runInContext('var lastScrapeFail;' + span, c);
@@ -2253,7 +2253,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
 // ---- audit 3.1.332 CONTENT2-1: a 4PC en-passant square lasts until the PUSHER moves again, not one ply ----
 {
     const csrc = contentSource();
-    const span = ['FOURPC_SEATS', 'FOURPC_FILES', 'FOURPC_BACK', 'fourPCPrev', 'fourPCPrevKey', 'fourPCTurn', 'fourPCLastMover', 'fourPCCastleMem', 'fourPCPrevPath', 'fourPCResetIfNavigated', 'fourPCSeen', 'fourPCFail', 'is4PC', 'is4PCGame', 'fourPCTurnFrom', 'labelGeometry', 'fourPCGeometry', 'fourPCBoard', 'fourPCSquare', 'fourPCCastling', 'fourPCDiff', 'fourPCEnPassant'].map(n => declSrc(csrc, n)).join('\n') + '\n';
+    const span = ['FOURPC_SEATS', 'FOURPC_FILES', 'FOURPC_BACK', 'fourPCPrev', 'fourPCPrevKey', 'fourPCTurn', 'fourPCLastMover', 'fourPCCastleMem', 'fourPCPrevPath', 'fourPCResetIfNavigated', 'fourPCSeen', 'fourPCFail', 'is4PC', 'is4PCGame', 'fourPCTurnFrom', 'labelGeometry', 'fourPCGeometry', 'theBoardPieces', 'squareName', 'fourPCBoard', 'fourPCSquare', 'fourPCCastling', 'fourPCDiff', 'fourPCEnPassant'].map(n => declSrc(csrc, n)).join('\n') + '\n';
     const c = vm.createContext({console, Set, Math, parseInt, JSON, Array, location: {pathname: '/variants/4-player-chess/game/1'}, site: 'chesscom'});
     vm.runInContext('var lastScrapeFail;' + span, c);
     const P = (seat) => ({seat, type: 'P'});
@@ -2284,7 +2284,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
 // ---- audit 3.1.332 CONTENT2-2: a 4PC re-scrape while the move table lags keeps the turn the board diff gave ----
 {
     const csrc = contentSource();
-    const fourPC = ['FOURPC_SEATS', 'FOURPC_FILES', 'FOURPC_BACK', 'fourPCPrev', 'fourPCPrevKey', 'fourPCTurn', 'fourPCLastMover', 'fourPCCastleMem', 'fourPCPrevPath', 'fourPCResetIfNavigated', 'fourPCSeen', 'fourPCFail', 'is4PC', 'is4PCGame', 'fourPCTurnFrom', 'labelGeometry', 'fourPCGeometry', 'fourPCBoard', 'fourPCSquare', 'fourPCCastling', 'fourPCDiff', 'fourPCEnPassant', 'fourPCModeCache', 'fourPCMode', 'fourPCModeDetect', 'fourPCModeLast', 'fourPCModeLog', 'scrapePosition4PC', 'fourPCSquareXY', 'fourPCOurSeat', 'variantsPliesShown'].map(n => declSrc(csrc, n)).join('\n');
+    const fourPC = ['FOURPC_SEATS', 'FOURPC_FILES', 'FOURPC_BACK', 'fourPCPrev', 'fourPCPrevKey', 'fourPCTurn', 'fourPCLastMover', 'fourPCCastleMem', 'fourPCPrevPath', 'fourPCResetIfNavigated', 'fourPCSeen', 'fourPCFail', 'is4PC', 'is4PCGame', 'fourPCTurnFrom', 'labelGeometry', 'fourPCGeometry', 'theBoardPieces', 'squareName', 'fourPCBoard', 'fourPCSquare', 'fourPCCastling', 'fourPCDiff', 'fourPCEnPassant', 'fourPCModeCache', 'fourPCMode', 'fourPCModeDetect', 'fourPCModeLast', 'fourPCModeLog', 'scrapePosition4PC', 'fourPCSquareXY', 'fourPCOurSeat', 'variantsPliesShown'].map(n => declSrc(csrc, n)).join('\n');
     // a fake chess.com 4PC DOM: coordinate labels, translated .piece nodes, the four-column move table
     const SZ = 50, files = 'abcdefghijklmn', seatIdx = {R: 0, B: 1, Y: 2, G: 3};
     let pieces = {}, cells = [];
@@ -5660,7 +5660,7 @@ function panelDragRig(opts = {}) {
 // no data-color a Red piece. Dead pieces still block in FFA, so they stay on the board.
 {
     const csrc = contentSource();
-    const fourPC = ['FOURPC_SEATS', 'FOURPC_FILES', 'FOURPC_BACK', 'fourPCPrev', 'fourPCPrevKey', 'fourPCTurn', 'fourPCLastMover', 'fourPCCastleMem', 'fourPCPrevPath', 'fourPCResetIfNavigated', 'fourPCSeen', 'fourPCFail', 'is4PC', 'is4PCGame', 'fourPCTurnFrom', 'labelGeometry', 'fourPCGeometry', 'fourPCBoard', 'fourPCSquare', 'fourPCCastling', 'fourPCDiff', 'fourPCEnPassant', 'fourPCModeCache', 'fourPCMode', 'fourPCModeDetect', 'fourPCModeLast', 'fourPCModeLog', 'scrapePosition4PC', 'fourPCSquareXY', 'fourPCOurSeat', 'variantsPliesShown'].map(n => declSrc(csrc, n)).join('\n');
+    const fourPC = ['FOURPC_SEATS', 'FOURPC_FILES', 'FOURPC_BACK', 'fourPCPrev', 'fourPCPrevKey', 'fourPCTurn', 'fourPCLastMover', 'fourPCCastleMem', 'fourPCPrevPath', 'fourPCResetIfNavigated', 'fourPCSeen', 'fourPCFail', 'is4PC', 'is4PCGame', 'fourPCTurnFrom', 'labelGeometry', 'fourPCGeometry', 'theBoardPieces', 'squareName', 'fourPCBoard', 'fourPCSquare', 'fourPCCastling', 'fourPCDiff', 'fourPCEnPassant', 'fourPCModeCache', 'fourPCMode', 'fourPCModeDetect', 'fourPCModeLast', 'fourPCModeLog', 'scrapePosition4PC', 'fourPCSquareXY', 'fourPCOurSeat', 'variantsPliesShown'].map(n => declSrc(csrc, n)).join('\n');
     const SZ = 50, files = 'abcdefghijklmn', seatIdx = {R: 0, B: 1, Y: 2, G: 3};
     let pieces = [], cells = [];
     const labels = [];
@@ -5676,9 +5676,9 @@ function panelDragRig(opts = {}) {
             if (s === '.moves-table-cell.moves-move') return cells.map(t => ({textContent: t}));
             if (s === '.piece') return pieces.map(([sq, seat, type, flag]) => {
                 const col = files.indexOf(sq[0]), row = 14 - parseInt(sq.slice(1));
-                const attrs = {style: `transform: translate(${col * SZ}px, ${row * SZ}px)`, 'data-piece': type,
+                const attrs = {style: `transform: translate(${col * SZ}px, ${row * SZ}px)`, 'data-piece': type, 'data-dead': flag === 'dead' ? '' : null,
                                'data-color': seat ? String(seatIdx[seat]) : null};
-                return {hasAttribute: k => k === 'data-dead' && flag === 'dead', getAttribute: k => attrs[k] ?? null};
+                return {getAttribute: k => attrs[k] ?? null};
             });
             return [];
         },
@@ -6555,7 +6555,7 @@ function panelDragRig(opts = {}) {
         const coords = {parentElement: node({}), querySelectorAll: () => !w.labels ? [] : [...'12345678'].flatMap((_, i) => [node({x: '0.02', y: String(i + .2)}, String(w.black ? i + 1 : 8 - i)), node({x: String(i + .85), y: '7.95'}, 'abcdefgh'[w.black ? 7 - i : i])])};
         const st = {site: 'chesscom', location: {pathname: '/variants/king-of-the-hill/game/1'}, Chess, getBoard: () => node({}), getMoveRecords: () => w.sans.map(s => ({textContent: s})),
             document: {querySelector: q => /Coordinates/.test(q) ? coords : q === '.moves-atMoveOfTotal' && w.at != null ? {textContent: `${w.at}/${w.sans.length}`} : null, querySelectorAll: () => men()}};
-        return Object.assign(w, pageWorld.world(['CC_VARIANTS_COLORS', 'FOURPC_FILES', 'detectChesscomVariant', 'labelGeometry', 'variantsGeometry', 'variantsPliesShown', 'variantsReplayMemo', 'variantsReplay', 'variantsSide', 'getChesscomVariantsOrientation', 'variantsMen', 'variantsSideFromList', 'variantsSideByHeight'], st));
+        return Object.assign(w, pageWorld.world(['theBoardPieces', 'onBoard8', 'CC_VARIANTS_COLORS', 'FOURPC_FILES', 'detectChesscomVariant', 'labelGeometry', 'variantsGeometry', 'variantsPliesShown', 'variantsReplayMemo', 'variantsReplay', 'variantsSide', 'getChesscomVariantsOrientation', 'variantsMen', 'variantsSideFromList', 'variantsSideByHeight'], st));
     };
     const play = (w, sans, plies = sans.length) => { const c = new Chess('kingofthehill'); sans.slice(0, plies).forEach(m => c.move(m)); return Object.assign(w, {sans, fen: c.fen()}); };
     const side = (w) => [false, true].map(b => { w.black = b; return w.getChesscomVariantsOrientation(); }), BOTH = ['white', 'black'];

@@ -107,7 +107,7 @@ const decls = (...names) => declsOf(an, names) + '\n';
     const csrc = contentSource(), psrc = panelSource();
     const pageWorld = fakeWorld(csrc), panelWorld = fakeWorld(psrc);
     {
-        const READ = ['CC_VARIANTS_COLORS', 'FOURPC_FILES', 'CC_GEOMETRIC_VARIANTS', 'isTrapDoor', 'isChesscomVariants', 'is4PC', 'isGeometricVariantsBoard', 'detectChesscomVariant', 'variantsGeometry', 'variantsBoard', 'variantsPlacement', 'variantsPliesShown', 'variantsReplayMemo', 'variantsReplay',
+        const READ = ['theBoardPieces', 'onBoard8', 'squareName', 'CC_VARIANTS_COLORS', 'FOURPC_FILES', 'CC_GEOMETRIC_VARIANTS', 'isTrapDoor', 'isChesscomVariants', 'is4PC', 'isGeometricVariantsBoard', 'detectChesscomVariant', 'variantsGeometry', 'variantsBoard', 'variantsPlacement', 'variantsPliesShown', 'variantsReplayMemo', 'variantsReplay',
             'TRAPDOOR_LIST_WAIT_MS', 'trapDoorMismatch', 'trapDoorShownFen', 'trapDoorHalfTurn', 'trapDoorMoveNr', 'trapDoorShownMoves', 'trapDoorSameSideAgain', 'trapDoorBegun', 'ourTrapDoorHalfTurn', 'scrapePosition', 'scrapePositionFen', 'getMoveRecords', 'labelGeometry', 'variantsSide', 'getChesscomVariantsOrientation', 'variantsMen', 'variantsSideFromList', 'variantsSideByHeight'];
         const mk = (at = '/variants/trap-door/game/1') => {
             const w = {sans: [], fen: new T().fen(), black: false, labels: false, at: null, nr: '', slide: 0, S: 90};

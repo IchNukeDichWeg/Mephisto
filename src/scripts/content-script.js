@@ -2457,26 +2457,37 @@ function variantsGeometry() {
     return {rankAxis: 'y', fileAxis: 'x', rankAt, fileAt, size: rect.width / 8, rect};
 }
 
-// piece elements -> {square: 'K'|'k'|...}, board squares only.
-function variantsBoard(geo) {
-    const board = {};
-    for (const p of document.querySelectorAll('.piece')) {
+// Every placed piece on chess.com's TheBoard, in squares from the top left. What to do with the bank (outside
+// the board), the captured and the sliding ones differs, so that is left to the callers. `code` is the colour's.
+function theBoardPieces(size, selector = '.piece') {
+    const pieces = [];
+    for (const p of document.querySelectorAll(selector)) {
         const m = /translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec(p.getAttribute('style') || '');
         if (!m) continue;
-        const cx = parseFloat(m[1]) / geo.size, cy = parseFloat(m[2]) / geo.size;
-        const col = Math.round(cx), row = Math.round(cy);
-        // a fraction means mid-slide: not scrapeable this tick
-        if (Math.abs(cx - col) > 0.1 || Math.abs(cy - row) > 0.1) return null;
-        if (col < 0 || col > 7 || row < 0 || row > 7) continue; // the bank, beside the board
-        if (p.getAttribute('data-dead') != null) continue;   // captured, still in the page
-        const file = geo.fileAt[geo.fileAxis === 'x' ? col : row];
-        const rank = geo.rankAt[geo.rankAxis === 'x' ? col : row];
-        const type = p.getAttribute('data-piece');
-        const colour = CC_VARIANTS_COLORS[p.getAttribute('data-color')];
-        if (!file || !rank || !type || !colour) continue;
-        board[file + rank] = (colour === 'w') ? type.toUpperCase() : type.toLowerCase();
+        const x = m[1] / size, y = m[2] / size, col = Math.round(x), row = Math.round(y), has = (name) => p.getAttribute(name) != null;
+        pieces.push({col, row, moving: Math.abs(x - col) > 0.1 || Math.abs(y - row) > 0.1,
+            type: p.getAttribute('data-piece') || '', code: p.getAttribute('data-color') ?? '', dead: has('data-dead'), invisible: has('data-invisible')});
     }
-    return board;
+    return pieces;
+}
+const onBoard8 = ({col, row}) => col >= 0 && col <= 7 && row >= 0 && row <= 7;
+// a square's name from the board's labels
+const squareName = (geo, col, row) => {
+    const file = geo.fileAt[geo.fileAxis === 'x' ? col : row], rank = geo.rankAt[geo.rankAxis === 'x' ? col : row];
+    return file && rank ? file + rank : null;
+};
+
+// the two sides' pieces on an 8x8 board, `piece` as a FEN letter
+function variantsMen(pieces) {
+    return pieces.filter(p => onBoard8(p) && !p.dead && p.type && CC_VARIANTS_COLORS[p.code])
+        .map(({col, row, moving, type, code}) => ({col, row, moving, piece: CC_VARIANTS_COLORS[code] === 'w' ? type.toUpperCase() : type.toLowerCase()}));
+}
+
+// {square: 'K'|'k'|...}, or null while a piece slides: not scrapeable this tick
+function variantsBoard(geo) {
+    const pieces = theBoardPieces(geo.size);
+    if (pieces.some(p => p.moving)) return null;
+    return Object.fromEntries(variantsMen(pieces).map(p => [squareName(geo, p.col, p.row), p.piece]));
 }
 
 // The Chess960 start on the variants board, for capture960Start: {square: piece}, or null (mid-slide,
@@ -2487,17 +2498,11 @@ function variants960Board() {
     const size = (getBoard()?.getBoundingClientRect().width || 0) / 8;
     if (!size) return null;
     const black = getChesscomVariantsOrientation() === 'black';
+    const pieces = theBoardPieces(size, '.piece.BasePiece-component').filter(p => !p.dead);
+    if (pieces.some(p => p.moving)) return null;   // sliding in
     const half = {}, board = {};
-    for (const p of document.querySelectorAll('.piece.BasePiece-component:not([data-dead])')) {
-        const m = /translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec(p.getAttribute('style') || '');
-        if (!m) continue;
-        const cx = parseFloat(m[1]) / size, cy = parseFloat(m[2]) / size;
-        const col = Math.round(cx), row = Math.round(cy);
-        if (Math.abs(cx - col) > 0.1 || Math.abs(cy - row) > 0.1) return null;   // sliding in
-        if (col < 0 || col > 7 || row < 0 || row > 7) continue;                    // off the board
-        const type = String(p.getAttribute('data-piece') || '').toLowerCase();
-        const side = (row >= 6) ? 'bottom' : (row <= 1) ? 'top' : null;
-        const code = p.getAttribute('data-color');
+    for (const {col, row, code, type: t} of pieces.filter(onBoard8)) {
+        const type = t.toLowerCase(), side = (row >= 6) ? 'bottom' : (row <= 1) ? 'top' : null;
         if (!/^[pnbrqk]$/.test(type) || !side || (half[code] && half[code] !== side)) return null;
         half[code] = side;
         const white = (side === 'bottom') !== black;
@@ -3073,7 +3078,7 @@ let variantsSide = {path: null, side: null, men: []};
 function getChesscomVariantsOrientation() {
     const geo = labelGeometry(8);
     if (typeof geo === 'object') return geo.rankAt[0] === 1 ? 'black' : 'white';
-    const men = variantsMen();
+    const size = (getBoard()?.getBoundingClientRect?.().width || 0) / 8, men = size ? variantsMen(theBoardPieces(size)) : [];
     if (!men.length) return variantsSideByHeight();   // a board with colour codes of its own
     const known = variantsSide.path === location.pathname ? variantsSide.side : null;
     if (men.some(m => m.moving)) return known || variantsSideByHeight();   // mid-slide, or mid-flip: not a reading
@@ -3085,20 +3090,6 @@ function getChesscomVariantsOrientation() {
     if (!side) return variantsSideByHeight();
     variantsSide = {path: location.pathname, side, men: men.map(at)};
     return side;
-}
-// the two sides' pieces on the board: {col, row} from the top left, `piece` as a FEN letter, `moving` between squares
-function variantsMen() {
-    const size = (getBoard()?.getBoundingClientRect?.().width || 0) / 8, men = [];
-    for (const p of (size ? document.querySelectorAll('.piece') : [])) {
-        const m = /translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec(p.getAttribute('style') || '');
-        const colour = CC_VARIANTS_COLORS[p.getAttribute('data-color')], type = p.getAttribute('data-piece');
-        if (!m || !colour || !type || p.getAttribute('data-dead') != null) continue;
-        const x = parseFloat(m[1]) / size, y = parseFloat(m[2]) / size, col = Math.round(x), row = Math.round(y);
-        if (col < 0 || col > 7 || row < 0 || row > 7) continue;   // the bank
-        men.push({col, row, piece: colour === 'w' ? type.toUpperCase() : type.toLowerCase(),
-                  moving: Math.abs(x - col) > .1 || Math.abs(y - row) > .1});
-    }
-    return men;
 }
 function variantsSideFromList(men) {
     let moves = getMoveRecords();
@@ -3592,30 +3583,21 @@ function fourPCGeometry() {
     return (typeof geo === 'string') ? fourPCFail(geo) || null : geo;
 }
 
-// piece elements -> {square: {seat, type, dead?}}. Corners carry data-invisible and are skipped; FEN4
+// {square: {seat, type, dead?}}, or null while a piece slides. Corners carry data-invisible and are skipped; FEN4
 // writes them as ordinary empty squares anyway (RULES.md 11.2).
 function fourPCBoard(geo) {
+    const pieces = theBoardPieces(geo.size).filter(p => !p.invisible);
+    if (pieces.some(p => p.moving)) return null;
     const board = {};
-    for (const p of document.querySelectorAll('.piece')) {
-        if (p.hasAttribute('data-invisible')) continue;
-        const m = /translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec(p.getAttribute('style') || '');
-        if (!m) continue;
-        const cx = parseFloat(m[1]) / geo.size, cy = parseFloat(m[2]) / geo.size;
-        const col = Math.round(cx), row = Math.round(cy);
-        // same settledness rule as variantsBoard
-        if (Math.abs(cx - col) > 0.1 || Math.abs(cy - row) > 0.1) return null;
-        const file = geo.fileAt[geo.fileAxis === 'x' ? col : row];
-        const rank = geo.rankAt[geo.rankAxis === 'x' ? col : row];
-        // a missing or foreign colour code is skipped: +null is 0, which read a colourless node as Red
-        const type = p.getAttribute('data-piece'), code = p.getAttribute('data-color') ?? '';
-        const seat = /^[0-3]$/.test(code) ? FOURPC_SEATS[+code] : null;
-        if (!file || !rank || !type || !seat) continue;
+    for (const {col, row, type, code, dead} of pieces) {
+        // a missing or foreign colour code is skipped: +'' is 0, which read a colourless node as Red
+        const sq = squareName(geo, col, row), seat = /^[0-3]$/.test(code) ? FOURPC_SEATS[+code] : null;
+        if (!sq || !type || !seat) continue;
         // data-dead (the 8x8 readers drop it): an eliminated FFA seat's pieces still stand and block, so
         // they are kept for occupancy, but never over a live occupant, and alive() skips a dead king.
         // Elimination has never been seen live; this follows the 8x8 TheBoard's attribute.
-        const dead = p.hasAttribute('data-dead');
-        if (dead && board[file + rank] && !board[file + rank].dead) continue;
-        board[file + rank] = dead ? {seat, type, dead: true} : {seat, type};
+        if (dead && board[sq] && !board[sq].dead) continue;
+        board[sq] = dead ? {seat, type, dead: true} : {seat, type};
     }
     return board;
 }
@@ -6061,11 +6043,7 @@ function squareRect(bounds, orientation, coords) {
 // Read from the style, not the rectangle: a piece still sliding in already stands there for the page.
 function variantsPieceOn(sq, orientation) {
     const size = (getBoard()?.getBoundingClientRect().width || 0) / 8, [col, row] = squareIndex8(sq, orientation !== 'white');
-    return !!size && Array.from(document.querySelectorAll('.piece')).some(p => {
-        const m = /translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec(p.getAttribute('style') || '');
-        return m && p.getAttribute('data-invisible') == null
-            && Math.round(m[1] / size) === col && Math.round(m[2] / size) === row;
-    });
+    return !!size && theBoardPieces(size).some(p => !p.invisible && p.col === col && p.row === row);
 }
 
 // Is the piece on this square of a chess.com variants board selected? The page marks its square then, and the
