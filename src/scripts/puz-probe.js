@@ -222,8 +222,9 @@
         if (buf.length) emit(CH, {found: buf});
     });
 
-    // Cheap pre-filter on the raw text; allows escaped slashes (chess.com Puzzle Rush "1k4rr\/1pp5\/").
-    const RANKS_RE = /[rnbqkp1-8]{2,}\\?\/[rnbqkp1-8]{2,}\\?\//i;
+    // Cheap pre-filter on the raw text; allows escaped slashes (chess.com Puzzle Rush "1k4rr\/1pp5\/") and
+    // empty ranks beside each other ("8/8/4k3/..."): every position FEN_RE takes has to pass.
+    const RANKS_RE = /(?:[rnbqkp1-8]{1,8}\\?\/){7}[rnbqkp1-8]/i;
     const KEYS = '(?:solution|line|moves|tcn[a-z]*|fen\\d?|initialfen)', KEY_RE = new RegExp(`^${KEYS}$`, 'i'), KEY_TEXT_RE = new RegExp(`"${KEYS}"\\s*:`, 'i');
     const looksInteresting = (t) => RANKS_RE.test(t) || KEY_TEXT_RE.test(t);
     // ...and the same on a parsed answer, up to the first sign: the full walk splits every text in it
