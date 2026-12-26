@@ -2466,7 +2466,7 @@ chrome.runtime.onConnect.addListener(port => {
 });
 
 // ===== IS THE OPPONENT STREAMING? ================================================================
-// From each site's own API only; `kind` says whether "live" or only "has a channel" was answered.
+// From each site's own API only. `live` is the alert; `channel` alone only means that they have one.
 const streamerCache = new Map();          // "site|user" -> {live, channel, at}
 const STREAMER_TTL_MS = 10 * 60 * 1000;   // a stream that starts mid-game is not worth re-asking for
 const STREAMER_CACHE_MAX = 200;           // the lightest of the three: one small record an entry
