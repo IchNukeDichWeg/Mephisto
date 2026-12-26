@@ -683,7 +683,7 @@ async function buildDiagnostics(ctx = {}) {
     `engines   ${assets.ok ? 'bundled assets present' : 'MISSING: ' + assets.missing.join(', ')}`,
     // ports used this session; read once as "installed", which cost a detour (12.09.2026)
     `hosts     ${Object.keys(nativePorts).join(', ') || 'none'} connected (not a list of what is installed)`,
-    `perms     ${(perm.origins || []).length} host permission(s) granted (all required)`,
+    `perms     ${(perm.origins || []).includes('<all_urls>') ? 'every site' : 'NOT every site (site access is limited in chrome://extensions)'}`,
     `lichess   API token ${hasToken ? 'set' : 'not set'}`,
     ctx.site ? `site      ${ctx.site}${ctx.path ? '  ' + ctx.path : ''}` : null,
     ...['engine', 'detection', 'reason', 'search'].map(field),

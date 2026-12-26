@@ -10,7 +10,7 @@ const runScript = (file, ...args) => new Promise(res => require('child_process')
     // which lichess never had (Refute + class badges dead there) and captureVisibleTab only accepts as <all_urls> or a fresh toolbar click
     const man = JSON.parse(fs.readFileSync(ROOT + '/manifest.json', 'utf8'));
     ok('host access covers every page a panel can be opened on (<all_urls>), so injection and screen capture need no toolbar click',
-       man.host_permissions.includes('<all_urls>'));
+       man.host_permissions.join() === '<all_urls>' && man.permissions.includes('activeTab'));   // activeTab: with site access "on click" it is all there is
     const siteMap = /const siteMap = (\{[^}]+\});/.exec(contentSource())[1];
     eq('the page scripts load by themselves on the sites with a board reader, and nowhere else',
        man.content_scripts[0].matches, Object.keys(new Function(`return ${siteMap}`)()).map(h => `*://${h}/*`)); }
