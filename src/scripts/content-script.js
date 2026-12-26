@@ -440,7 +440,7 @@ self.MephistoContent = {
         const glyph = icon?.querySelector('.mephisto-bar-glyph') || icon;
         if (glyph) glyph.textContent = on ? '▤' : '▣';
     },
-    // an engine/variant/elo change rebuilds the panel (a page reload would reload the SITE)
+    // an engine/variant change rebuilds the panel (a page reload would reload the SITE)
     reopenPanel: async () => { removeOverlay(); await toggleOverlay(); },
     // the panic key and the panel's own X; a tab that closed it keeps it closed
     closePanel: () => closePanel(),

@@ -1222,7 +1222,7 @@ function change_setting(key, value) {
 }
 
 // Tab strip: pure show/hide; every control is bound by id. The open tab is kept in config key panel_tab,
-// like the fold below: an Elo, Variant or Maia-opponent change rebuilds the panel from the markup, which
+// like the fold below: an Engine, Variant or Maia-opponent change rebuilds the panel from the markup, which
 // opened on Play, away from the Engine control just used. The ARIA tabs pattern: only the selected
 // tab is a Tab stop and the arrow keys (Home/End) move between tabs, so Tab goes on into the panel.
 function wire_tab_strip() {
