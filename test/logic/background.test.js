@@ -367,21 +367,26 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 // ---- audit 3.1.328 SYS-8: the streamer check honours the lichess budget and never caches a failure ----
 {
     const bg = workerSource();
-    const lookup = decls(bg, ['lichessGet', 'streamerLookup']);
+    const lookup = decls(bg, ['lichessGet', 'ccStreamers', 'chesscomStreamers', 'streamerLookup']);
     const mk = (blocked, status) => {
         const c = vm.createContext({streamerCache: new Map(), STREAMER_TTL_MS: 600000, STREAMER_CACHE_MAX: 50, capMap: () => {},
             lichess_blocked: () => blocked, lichessBlock: {until: 0, status: 429}, noted: [], lichess_note_response: (r) => c.noted.push(r.status),
-            AbortSignal: {timeout: () => null}, encodeURIComponent, Date, String, TypeError,
-            calls: 0, fetch: async () => { c.calls++; return {ok: status === 200, status, json: async () => ({streaming: true, streamer: {twitch: {channel: 'x'}}, streamers: []})}; }});
+            AbortSignal: {timeout: () => null}, encodeURIComponent, Date, String, TypeError, Map, Error,
+            calls: 0, fetch: async () => { c.calls++; return {ok: status === 200, status, json: async () => ({streaming: true, streamer: {twitch: {channel: 'x'}},
+                streamers: [{username: 'Ann', is_live: true, twitch_url: 't/ann'}, {username: 'Bob', is_live: false, url: 'c/bob'}]})}; }});
         vm.runInContext(lookup, c);
         return c;
     };
     const runs = [[mk(true, 200), 'lichess'], [mk(false, 429), 'lichess'], [mk(false, 500), 'chesscom'], [mk(false, 200), 'lichess']];
-    Promise.all(runs.map(([c, site]) => vm.runInContext(`streamerLookup({site: '${site}', username: 'someone'})`, c))).then(([r1, r2, r3, r4]) => {
+    Promise.all(runs.map(([c, site]) => vm.runInContext(`streamerLookup({site: '${site}', username: 'someone'})`, c))).then(async ([r1, r2, r3, r4]) => {
         ok('a lichess cooldown answers an error without fetching', r1.error && runs[0][0].calls === 0 && runs[0][0].streamerCache.size === 0, r1);
         ok('a lichess 429 is noted for the shared budget and not cached as not-streaming',
            r2.error && runs[1][0].noted.includes(429) && runs[1][0].streamerCache.size === 0, r2);
         ok('a chess.com non-200 is an error, not a cached live:false', r3.error && runs[2][0].streamerCache.size === 0, r3);
+        const c = mk(false, 200), cc = [];
+        for (const username of ['ANN', 'bob', 'Carl', 'ann']) cc.push(await c.streamerLookup({site: 'chesscom', username}));
+        ok('CC-STREAMERS: four chess.com lookups load the list once: live, a channel only, no streamer, and the first one again',
+           c.calls === 1 && cc.map(r => `${r.live} ${r.channel}`).join() === 'true t/ann,false c/bob,false null,true t/ann', [c.calls, cc]);
         ok('a good lichess answer is still read and cached', r4.live === true && r4.channel === 'x' && runs[3][0].streamerCache.size === 1, r4);
     });
 }

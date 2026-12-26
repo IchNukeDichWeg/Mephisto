@@ -2414,7 +2414,7 @@ chrome.runtime.onConnect.addListener(port => {
 
 // ===== IS THE OPPONENT STREAMING? ================================================================
 // From each site's own API only; `kind` says whether "live" or only "has a channel" was answered.
-const streamerCache = new Map();          // "site|user" -> {live, channel, kind, at}
+const streamerCache = new Map();          // "site|user" -> {live, channel, at}
 const STREAMER_TTL_MS = 10 * 60 * 1000;   // a stream that starts mid-game is not worth re-asking for
 const STREAMER_CACHE_MAX = 200;           // the lightest of the three: one small record an entry
 
@@ -2551,13 +2551,27 @@ async function playerBookLookup(req) {
     return archiveGamesLookup(req, playerBookCache, PLAYER_BOOK_TTL_MS, PLAYER_BOOK_MAX_GAMES, PLAYER_BOOK_CACHE_MAX);
 }
 
+// chess.com has one list of all its streamers: kept as name -> {live, channel} for every opponent to come.
+let ccStreamers = {at: -Infinity, byName: new Map()};
+async function chesscomStreamers() {
+  if (Date.now() - ccStreamers.at >= STREAMER_TTL_MS) {
+    const r = await fetch('https://api.chess.com/pub/streamers', {signal: AbortSignal.timeout(4000)});
+    if (!r.ok) throw new Error(`chess.com answered ${r.status}`);
+    // being ON the list only means "is a streamer"
+    const byName = new Map(((await r.json()).streamers || []).map(x =>
+      [String(x.username || '').toLowerCase(), {live: !!x.is_live, channel: x.twitch_url || x.url || null}]));
+    ccStreamers = {at: Date.now(), byName};
+  }
+  return ccStreamers;
+}
+
 async function streamerLookup({site, username}) {
   const user = String(username || '').trim();
   if (!user || !/^[\w.-]{2,30}$/.test(user)) return {error: 'no usable username'};
   const key = `${site}|${user.toLowerCase()}`;
   const hit = streamerCache.get(key);
   if (hit && Date.now() - hit.at < STREAMER_TTL_MS) return {...hit, cached: true};
-  const out = {live: false, channel: null, kind: null, at: Date.now()};
+  const out = {live: false, channel: null, at: Date.now()};
   try {
     // A failed answer is not "not streaming": errors are returned, never cached.
     if (site === 'lichess') {
@@ -2565,17 +2579,10 @@ async function streamerLookup({site, username}) {
       if (error) return {error};
       // `streaming` is the live flag; `streamer` only says a channel exists
       out.live = !!d.streaming;
-      out.kind = d.streaming ? 'live' : (d.streamer ? 'has-channel' : null);
       out.channel = d.streamer?.twitch?.channel || d.streamer?.youTube?.channel || null;
     } else if (site === 'chesscom') {
-      const r = await fetch('https://api.chess.com/pub/streamers', {signal: AbortSignal.timeout(4000)});
-      if (!r.ok) return {error: `chess.com answered ${r.status}`};
-      const d = await r.json();
-      const me = (d.streamers || []).find(x => String(x.username || '').toLowerCase() === user.toLowerCase());
-      // their list carries is_live; being ON the list at all only means "is a streamer"
-      out.live = !!(me && me.is_live);
-      out.kind = me ? (me.is_live ? 'live' : 'has-channel') : null;
-      out.channel = me?.twitch_url || me?.url || null;
+      const {at, byName} = await chesscomStreamers();
+      Object.assign(out, byName.get(user.toLowerCase()), {at});
     } else {
       return {error: `no streamer directory for ${site}`};
     }
