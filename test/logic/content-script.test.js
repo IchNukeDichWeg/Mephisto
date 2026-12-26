@@ -5434,7 +5434,7 @@ function panelDragRig(opts = {}) {
             window: {scrollX: 0, scrollY: 0}, overlayEl: () => box, getOverlayRoot: () => ({appendChild() {}}),
             document: {createElement: () => box}, self: i18n(table)});
         vm.runInContext(declsOf(cs, ['overlayBox', 'setHtml', 'uiText', 'drawEvalHistory']), c);
-        c.drawEvalHistory(Array.from({length: 60}, () => 0.5), {left: 0, top: 0, width: 400, height: 400}, false, {mid: 20, end: 40});
+        c.drawEvalHistory(Array.from({length: 60}, () => 0.5), {left: 0, top: 0, width: 400, height: 400}, {mid: 20, end: 40});
         return (box.innerHTML.match(/<text[^>]*>([^<]*)<\/text>/g) || []).map(t => t.replace(/<[^>]+>/g, ''));
     };
     ok('CONTENT1-RARE-14 (3.1.343): the eval graph names the phases in German',
@@ -5506,7 +5506,7 @@ function panelDragRig(opts = {}) {
         window: {scrollX: 0, scrollY: 0}, overlayEl: () => gbox, getOverlayRoot: () => ({appendChild() {}}),
         document: {createElement: () => gbox}, self: {}});
     vm.runInContext(declsOf(cs, ['overlayBox', 'setHtml', 'uiText', 'drawEvalHistory']), gc);
-    gc.drawEvalHistory(Array.from({length: 60}, () => 0.5), {left: 0, top: 0, width: 400, height: 400}, false, {mid: 20, end: 40});
+    gc.drawEvalHistory(Array.from({length: 60}, () => 0.5), {left: 0, top: 0, width: 400, height: 400}, {mid: 20, end: 40});
     const gBg = (gbox.style.cssText || '').match(/background: (#[0-9a-f]{6})/i)?.[1] || '#262421';
     const fills = [...gbox.innerHTML.matchAll(/<text[^>]*fill="(#[0-9a-f]{6})"/gi)].map(m => m[1]);
     ok('VIS-OVERLAYS-11 (3.1.343): the eval graph phase labels are >= 4.5:1',
@@ -5642,7 +5642,7 @@ function panelDragRig(opts = {}) {
         document: {createElement: () => box}, self: {}});
     vm.runInContext(declsOf(cs, ['overlayBox', 'setHtml', 'uiText', 'drawEvalHistory']), c);
     // 41 plies over 400 px: the endgame began at ply 39, 10 px from the right edge
-    c.drawEvalHistory(Array.from({length: 41}, () => 0.6), {left: 0, top: 0, width: 400, height: 400}, false, {mid: 10, end: 39});
+    c.drawEvalHistory(Array.from({length: 41}, () => 0.6), {left: 0, top: 0, width: 400, height: 400}, {mid: 10, end: 39});
     const xs = [...box.innerHTML.matchAll(/<text x="([\d.]+)"/g)].map(m => +m[1]);
     ok('CONTENT1-VIS-16 (3.1.343): a divider near the right edge keeps its label inside the box',
        xs.length === 3 && xs.every(x => x + 9 <= 400), xs);
@@ -5660,7 +5660,7 @@ function panelDragRig(opts = {}) {
     const side = {moves: 5, accuracy: 90, counts: {}}, at = {left: 0, top: 0, width: 400, height: 400};
     const frame = (history, accuracy) => {
         writes = 0;
-        c.drawEvalHistory(history, at, false, {});
+        c.drawEvalHistory(history, at, {});
         c.drawLiveStats({plies: 10, white: {...side, accuracy}, black: side}, at);
         return writes;
     };
@@ -5681,7 +5681,7 @@ function panelDragRig(opts = {}) {
             window: {scrollX: 0, scrollY: 0}, overlayEl: () => box, getOverlayRoot: () => ({appendChild() {}}),
             document: {createElement: () => box}, self: {}});
         vm.runInContext(declsOf(cs, ['overlayBox', 'setHtml', 'uiText', 'drawEvalHistory']), c);
-        c.drawEvalHistory(Array.from({length: 30}, () => 0.5), {left: 0, top: 0, width: 400, height: 400}, false, phases);
+        c.drawEvalHistory(Array.from({length: 30}, () => 0.5), {left: 0, top: 0, width: 400, height: 400}, phases);
         return (box.innerHTML.match(/<text[^>]*>([^<]*)<\/text>/g) || []).map(t => t.replace(/<[^>]+>/g, '')).join(',');
     };
     ok('VIS-OVERLAYS-12 (3.1.343): a middlegame start is labelled Middlegame, then its Endgame divider',

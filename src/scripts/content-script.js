@@ -2103,7 +2103,7 @@ function drawEvalBar({frac, text, winningWhite, history, phases, stats, bar: wan
     const under = (graphH || stripH) ? underBoardTop(bounds, graphH + stripH) : undefined;
     if (!wantBar) {
         overlayEl(EVALBAR_OVERLAY_ID)?.remove();
-        drawEvalHistory(history, bounds, flipped, phases, under);
+        drawEvalHistory(history, bounds, phases, under);
         drawLiveStats(stats, bounds, under);
         return;
     }
@@ -2149,7 +2149,7 @@ function drawEvalBar({frac, text, winningWhite, history, phases, stats, bar: wan
     num.style.bottom = numAtBottom ? '2px' : 'auto';
     num.style.color = winningWhite ? '#403d39' : '#f0f0f0';
 
-    drawEvalHistory(history, bounds, flipped, phases, under);
+    drawEvalHistory(history, bounds, phases, under);
     drawLiveStats(stats, bounds, under);
 }
 
@@ -2255,7 +2255,7 @@ const EVALHIST_H = 96;   // tall enough that a swing is a shape, not a wobble
 
 const LIVESTATS_OVERLAY_ID = 'mephisto-live-stats';
 
-function drawEvalHistory(history, bounds, flipped, phases, top) {
+function drawEvalHistory(history, bounds, phases, top) {
     if (!Array.isArray(history) || history.length < 2) {
         overlayEl(EVALHIST_OVERLAY_ID)?.remove();
         return;
@@ -2270,7 +2270,7 @@ function drawEvalHistory(history, bounds, flipped, phases, top) {
     box.style.height = `${EVALHIST_H}px`;
 
     const H = EVALHIST_H, mid = H / 2, n = history.length;
-    const xAt = (i) => (n === 1) ? 0 : (i / (n - 1)) * W;
+    const xAt = (i) => i / (n - 1) * W;
     // white up, black down, NOT mirrored for a flipped board: every eval graph puts white on top
     const pts = history.map((f, i) => {
         // not `Number(f) || 0.5`: frac 0 (black winning) is falsy
@@ -2315,8 +2315,8 @@ function drawEvalHistory(history, bounds, flipped, phases, top) {
         `<defs><linearGradient id="mp-eh" gradientUnits="userSpaceOnUse" ` +
         `x1="0" y1="0" x2="0" y2="${H}">` +
         `<stop offset="0" stop-color="#e8e6e3"/>` +
-        `<stop offset="${(mid / H).toFixed(6)}" stop-color="#e8e6e3"/>` +
-        `<stop offset="${(mid / H).toFixed(6)}" stop-color="#0e0d0c"/>` +
+        `<stop offset="0.5" stop-color="#e8e6e3"/>` +
+        `<stop offset="0.5" stop-color="#0e0d0c"/>` +
         `<stop offset="1" stop-color="#0e0d0c"/>` +
         `</linearGradient></defs>` +
         `<line x1="0" y1="${mid}" x2="${W}" y2="${mid}" stroke="#8a8580" stroke-width="1"/>` +
