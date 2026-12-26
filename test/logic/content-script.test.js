@@ -1954,12 +1954,13 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
         Object.assign(WS, {CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3});
         class XHR { addEventListener(t, f) { if (t === 'load') this.load = f; } open(...a) { this.opened = a; return 'opened'; } }
         const w = vm.createContext({document: doc, CustomEvent: function (t, o) { this.type = t; this.detail = o && o.detail; },
-            MutationObserver: class { constructor(f) { seen.nodes = f; } observe() {} }, setInterval: () => 0, clearInterval() {},
+            MutationObserver: class { constructor(f) { seen.nodes = f; } observe() {} disconnect() { seen.stopped = true; } }, setInterval: (f) => { seen.beat = f; }, clearInterval() { seen.beat = null; },
             XMLHttpRequest: XHR, WebSocket: WS, Response: Resp,
             fetch: async (...a) => { seen.fetched = a; return new Resp(body, {headers: {'content-type': 'application/json'}}); }});
-        w.window = w; w.addEventListener = () => {};
+        w.window = w; w.addEventListener = (t, f) => { seen[t] = f; };
         vm.runInContext(pz, w);
         const sid = JSON.parse(ev[0].detail).s;
+        seen.replay = () => { const n = ev.length; doc.dispatchEvent({type: sid + 'r'}); return ev.length - n - 1; };
         const where = async () => { for (let i = 0; i < 20; i++) await new Promise(r => setImmediate(r));
             return ev.filter(e => e.type === sid + 'p').flatMap(e => JSON.parse(e.detail).found.map(f => f.where)).join(); };
         return {w, Resp, WS, scripts, seen, where, fire: (t) => doc.dispatchEvent({type: t})};
@@ -1992,6 +1993,16 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     ok('GAP-12: a JSON script of the page is read as it is added, a program is left alone', await p.where() === 'page' && !peeked, [await p.where(), peeked]);
     p = boot(); p.scripts.push({tagName: 'SCRIPT', type: 'application/json', textContent: body}); p.fire('DOMContentLoaded');
     ok('GAP-12: ...and one that got its text later is read when the page is ready', await p.where() === 'page', await p.where());
+    p = boot(); let looks = 0, text = body; p.scripts.push({tagName: 'SCRIPT', type: 'application/json', get textContent() { looks++; return text; }});
+    let parses = 0; p.w.JSON = {stringify: JSON.stringify, parse: (...a) => { parses++; return JSON.parse(...a); }};
+    p.fire('readystatechange'); p.fire('DOMContentLoaded'); const twice = parses; text += ' '; p.fire('DOMContentLoaded');
+    eq('a script is searched once while its text stays the same, again when it has grown', [twice, parses], [1, 2]);
+    // the page is loaded and the ~20 s of announcing are over, in either order: nothing is kept or watched any more
+    const beats = () => { let n = 0; while (p.seen.beat && n < 99) { p.seen.beat(); n++; } return n; }, state = () => [p.seen.replay(), !!p.seen.stopped], ends = [];
+    beats(); ends.push(state()); p.seen.load(); ends.push(state());
+    const had = await p.where(); p.seen.nodes([{addedNodes: [{tagName: 'SCRIPT', type: 'application/json', textContent: body.replace('f3f7', 'f3f6')}]}]); ends.push([await p.where() !== had, p.seen.replay()]);
+    p = boot(); p.seen.load(); ends.push(state()); ends.push([beats(), ...state()]);
+    eq('the kept answers and the watch end when the page is loaded and nobody new can ask, and later answers still go out', ends, [[1, false], [0, true], [true, 0], [0, false], [41, 0, true]]);
 })().catch(e => { fails++; console.log('FAIL GAP-12 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 PANELBOARD-1: a new position on the panel board drops the old selection and its dots ----
 {

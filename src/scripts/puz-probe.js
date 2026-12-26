@@ -194,8 +194,10 @@
         for (const v of Object.values(node)) payloadRating(v, acc, depth + 1);
     }
 
-    // Buffered: the bootstrap capture happens before the content script exists. Replayed on request.
+    // Buffered: the bootstrap capture happens before the content script exists. Replayed on request, which
+    // comes from a listener that has just learned the channel: once the announcing ends, nobody new can.
     const buf = [];
+    let reachable = true;
     const keys = new Set();
     const send = (found, where) => {
         const fresh = [];
@@ -204,7 +206,7 @@
             if (keys.has(k)) continue;
             keys.add(k);
             const rec = {...f, where};
-            buf.push(rec);
+            if (reachable) buf.push(rec);
             fresh.push(rec);
         }
         if (buf.length > 600) buf.splice(0, buf.length - 600);
@@ -261,22 +263,23 @@
     }
 
     // Source 1: the bootstrap JSON script nodes, watched for as they appear.
-    const seen = new WeakSet();
+    const seen = new WeakMap();   // script -> length of the text that was read
     const readScript = (el) => {
-        if (!el || el.tagName !== 'SCRIPT' || seen.has(el)) return;
-        seen.add(el);
+        if (!el || el.tagName !== 'SCRIPT') return;
         const t = (el.type || '').toLowerCase();
         if (t && !/json/.test(t)) return;
-        scan(el.textContent, 'page');
+        const text = el.textContent;
+        if (seen.get(el) === text.length) return;
+        seen.set(el, text.length);
+        scan(text, 'page');
     };
     // Observe `document`: at document_start documentElement is often null, and observe(null) throws.
-    try {
-        new MutationObserver((recs) => {
-            for (const r of recs) for (const n of r.addedNodes) readScript(n);
-        }).observe(document, {childList: true, subtree: true});
-    } catch (e) { /* */ }
-    // A node can be inserted before its text; re-read at these two points.
-    const sweep = () => { for (const s of document.querySelectorAll('script')) { seen.delete(s); readScript(s); } };
+    const watch = new MutationObserver((recs) => {
+        for (const r of recs) for (const n of r.addedNodes) readScript(n);
+    });
+    watch.observe(document, {childList: true, subtree: true});
+    // A node can be inserted before its text; one that has grown is re-read at these two points.
+    const sweep = () => { for (const s of document.querySelectorAll('script')) readScript(s); };
     document.addEventListener('readystatechange', sweep);
     document.addEventListener('DOMContentLoaded', sweep);
 
@@ -365,8 +368,10 @@
     const announce = () => emit(RDV, {s: SID, t: 'puz'});
     announce();
     document.addEventListener('DOMContentLoaded', announce);
-    window.addEventListener('load', announce);
-    // For the full ~20s, not until the first ack: another listener can answer first (seen live).
-    let tries = 0;
-    const beat = setInterval(() => (++tries > 40 ? clearInterval(beat) : announce()), 500);
+    // For the full ~20s, not until the first ack: another listener can answer first (seen live). A slow page
+    // loads after that; the bootstrap watch and the buffer end with the later of the two.
+    let tries = 0, waits = 2;
+    const over = () => { if (!--waits) { reachable = false; buf.length = 0; watch.disconnect(); } };
+    window.addEventListener('load', () => { announce(); over(); });
+    const beat = setInterval(() => { if (++tries > 40) { clearInterval(beat); over(); } else announce(); }, 500);
 })();
