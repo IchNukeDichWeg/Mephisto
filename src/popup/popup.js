@@ -6780,21 +6780,12 @@ function hz_note_played(move) {
     if (l) last_our_eval = line_cp_ours(l);
 }
 
-// The reflexes: the only legal move, or a true recapture. Only a true one: their move captured (halfmove 0)
-// and we take back on that square; a piece that merely moved in to attack is not a reflex. Any pawn move
-// also zeroes the clock, so a pawn that moved straight (it never captures) is ruled out: after 1.e4 d5,
-// exd5 was an instant reflex. lastOpp is the opponent's move that produced this position (lan).
-function hz_reflex(fen, best, lastOpp) {
-    const halfmove = parseInt(String(fen).split(' ')[4]);   // NaN for an unreadable fen: no false reflex
-    let forced = false, pawnPush = false;
-    try {
-        const board = new Chess(config.variant, fen);
-        forced = board.moves().length === 1;
-        // the piece now on their to-square is the one that moved; a straight promotion was a pawn too
-        pawnPush = !!lastOpp && lastOpp[0] === lastOpp[2] && (!!lastOpp[4] || board.get(lastOpp.slice(2, 4))?.type === 'p');
-    } catch (e) { /* variant fen chess.js can't parse */ }
-    const recapture = lastOpp && halfmove === 0 && !pawnPush && best.slice(2, 4) === lastOpp.slice(2, 4);
-    return {forced, recapture};
+// The reflexes: the only legal move, or taking back where the opponent just took. The move list says whether they
+// did: read off the counters, a quiet Crazyhouse drop looked like a capture and its reply was played at once.
+function hz_reflex(fen, best) {
+    let forced = false;
+    try { forced = new Chess(config.variant, fen).moves().length === 1; } catch (e) { /* variant fen chess.js can't parse */ }
+    return {forced, recapture: !!last_capture_square && best.slice(2, 4) === last_capture_square};
 }
 
 // WHAT to play instead of the engine's move, when Humanize deviates: {move, category}. The move comes back
@@ -7001,8 +6992,7 @@ function humanize_pick(best, overridden = false) {
 
     let category = 'top engine'; // which slice of the move mix the pick came from (for the countdown)
     // reflex moves first: the recapture or only legal move, instantly
-    const lastOpp = last_eval.lastMove; // opponent's move that produced this position (lan)
-    const {forced, recapture} = hz_reflex(fen, best, lastOpp);
+    const {forced, recapture} = hz_reflex(fen, best);
 
     // WHAT to play (only Humanize deviates). The swing is read before last_our_eval moves on: the
     // punish guard and the think need it.

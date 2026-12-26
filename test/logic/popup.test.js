@@ -2992,7 +2992,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     // humanize_pick, real, with Err Like Your Rating's real debt arithmetic; the roll is stubbed to a
     // mistake (class 3) on the second line, which is what Humanize would have played
     vm.runInContext(`var config = {humanize: true, variant: 'chess', maia3_elo: 1500, engine: 'stockfish'};
-        var turn = 'w', last_our_eval = null, humanize_roll = {r: 50}, hz_match_state = null, hz_think_rhythm = null;
+        var turn = 'w', last_capture_square = null, last_our_eval = null, humanize_roll = {r: 50}, hz_match_state = null, hz_think_rhythm = null;
         var last_eval = {fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 12', lastMove: 'e7e6',
             lines: [{move: 'g1f3', pv: 'g1f3', score: 30}, {move: 'a2a3', pv: 'a2a3', score: -150}]};
         const HZ_WIN_CP = 300, HZ_PUNISH_CP = 200, HZ_MATCH_DEFAULT = true, ONE_PASS_ENGINES = [], HUMAN_TIME_MEAN = {};
@@ -4238,7 +4238,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
     const c = vm.createContext({console: {log() {}, warn() {}}, Math, Date, Map, String, parseInt, Number, Infinity});
     // the real humanize_pick with the real debt arithmetic, the roll stubbed to a mistake on the second line
     vm.runInContext(`var config = {humanize: true, variant: 'chess', maia3_elo: 1500, engine: 'stockfish'};
-        var turn = 'w', last_our_eval = null, humanize_roll = {r: 50}, hz_match_state = null, hz_think_rhythm = null;
+        var turn = 'w', last_capture_square = null, last_our_eval = null, humanize_roll = {r: 50}, hz_match_state = null, hz_think_rhythm = null;
         var last_pos = {moves: 'e2e4 e7e5 g1f3 b8c6 f1c4 d7d6 b1c3 c8g4 h2h3 g4h5 f3e5 h5d1'};
         var last_eval = {fen: 'r2qkbnr/ppp2ppp/2np4/4N3/2B1P3/2N4P/PPPP1PP1/R1BbK2R w KQkq - 0 7', lastMove: 'h5d1',
             lines: [{move: 'c4f7', pv: 'c4f7', score: 30}, {move: 'c3d1', pv: 'c3d1', score: -150}]};
@@ -4303,7 +4303,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
     const c = vm.createContext({console: {log() {}, warn() {}}, Math, Date, Map, String, parseInt, Number, Infinity});
     // the real humanize_pick with the real debt arithmetic, the roll stubbed to a mistake on the second line
     vm.runInContext(`var config = {humanize: true, variant: 'chess', maia3_elo: 1500, engine: 'stockfish'};
-        var turn = 'w', last_our_eval = null, humanize_roll = {r: 50}, hz_match_state = null, hz_think_rhythm = null;
+        var turn = 'w', last_capture_square = null, last_our_eval = null, humanize_roll = {r: 50}, hz_match_state = null, hz_think_rhythm = null;
         var last_pos = {moves: 'e2e4 e7e5 g1f3 b8c6 f1c4 d7d6 b1c3 c8g4 h2h3 g4h5 f3e5 h5d1'};
         var last_eval = {fen: 'r2qkbnr/ppp2ppp/2np4/4N3/2B1P3/2N4P/PPPP1PP1/R1BbK2R w KQkq - 0 7', lastMove: 'h5d1',
             lines: [{move: 'c4f7', pv: 'c4f7', score: 30}, {move: 'c3d1', pv: 'c3d1', score: -150}]};
@@ -11845,7 +11845,7 @@ const G1 = (() => {
     const fnS = (n) => declSrc(s, n) + '\n';
     const c = vm.createContext({console: {log() {}, warn() {}}, Math, Date, Map, String, parseInt, Number, Infinity, NaN});
     vm.runInContext(`var config = {variant: 'chess', engine: 'maia3'};
-        var turn = 'w', last_our_eval = null, humanize_roll = null, hz_think_rhythm = null;
+        var turn = 'w', last_capture_square = null, last_our_eval = null, humanize_roll = null, hz_think_rhythm = null;
         var last_eval = {};
         const HUMAN_TIME_MEAN = {};
         function line_cp_ours(l) { return l.score; } function win_percent(cp) { return 50 + cp / 10; }
@@ -11905,7 +11905,7 @@ const G1 = (() => {
     const fnS = (n) => declSrc(s, n) + '\n';
     const c = chessWorld({console: {log() {}, warn() {}}, Math, Date, Map, String, parseInt, Number, Infinity, NaN});
     vm.runInContext(`var config = {variant: 'chess', engine: 'stockfish'};
-        var turn = 'w', last_our_eval = null, humanize_roll = null, hz_think_rhythm = null;
+        var turn = 'w', last_capture_square = null, last_our_eval = null, humanize_roll = null, hz_think_rhythm = null;
         var last_eval = {};
         const HUMAN_TIME_MEAN = {};
         function line_cp_ours(l) { return l.score; } function win_percent(cp) { return 50 + cp / 10; }
@@ -11913,21 +11913,28 @@ const G1 = (() => {
         function humanize_flag(k, d) { return d; } function humanize_tc_inputs() { return null; }
         function clock_budget_ms() { return null; } function hz_clock_rail(t) { return t; } function in_time_trouble() { return false; }
         ${fnS('lines_share_one_eval')}${['hz_reflex', 'humanize_deviation', 'hz_tc_think', 'cursor_travel_ms', 'hz_less_travel', 'hz_pace_think', 'humanize_pick'].map(fnS).join('')}`, c);
-    const pick = (fen, lastMove, best, side) => {
-        c.turn = side;
-        c.last_eval = {fen, lastMove, lines: [{move: best, pv: best, score: 0}, {move: 'a2a3', pv: 'a2a3', score: -200}]};
+    vm.runInContext(['replay_holds', 'kept_game', 'game_replay', 'last_capture_from'].map(fnS).join(''), c);
+    const pick = (fen, moves, best, side, start = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1') => {
+        c.turn = side; c.last_capture_square = c.last_capture_from(start, moves);
+        c.last_eval = {fen, lines: [{move: best, pv: best, score: 0}, {move: 'a2a3', pv: 'a2a3', score: -200}]};
         return vm.runInContext(`humanize_pick(${JSON.stringify(best)})`, c);
     };
     // 1.e4 d5: White's exd5 takes a pawn that was pushed, not one that captured
-    const pushed = pick('rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq d6 0 2', 'd7d5', 'e4d5', 'w');
+    const pushed = pick('rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq d6 0 2', 'e2e4 d7d5', 'e4d5', 'w');
     ok('POPUP3-RARE-1 (3.1.343): taking a pawn that was only pushed is not a recapture reflex',
        pushed.source !== 'Reflex' && pushed.think >= 250, pushed);
     // 1.e4 e5 2.Nf3 d5 3.exd5: Black's Qxd5 takes back the pawn that captured
-    const back = pick('rnbqkbnr/ppp2ppp/8/3Pp3/8/5N2/PPPP1PPP/RNBQKB1R b KQkq - 0 3', 'e4d5', 'd8d5', 'b');
+    const back = pick('rnbqkbnr/ppp2ppp/8/3Pp3/8/5N2/PPPP1PPP/RNBQKB1R b KQkq - 0 3', 'e2e4 e7e5 g1f3 d7d5 e4d5', 'd8d5', 'b');
     ok('...control: taking back a pawn that captured is still the instant reflex', back.source === 'Reflex' && back.think <= 150, back);   // a rounded 0-150 ms roll: 150 comes up too
     // a straight promotion is a pawn move too: the new queen did not capture anything
-    const promo = pick('rQ6/7k/8/8/8/8/8/6K1 b - - 0 50', 'b7b8q', 'a8b8', 'b');
+    const promo = pick('rQ6/7k/8/8/8/8/8/6K1 b - - 0 50', 'b7b8q', 'a8b8', 'b', 'r7/1P5k/8/8/8/8/8/6K1 w - - 0 50');
     ok('...a straight promotion is no capture either', promo.source !== 'Reflex', promo);
+    // Crazyhouse: 1.e4 d5 2.exd5 Qxd5 3.Nc3 Qa5 4.P@d5: the pawn was dropped, it took nothing
+    c.config.variant = 'crazyhouse';
+    const drop = pick('rnb1kbnr/ppp1pppp/8/q2P4/8/2N5/PPPP1PPP/R1BQKBNR b KQkq - 0 4', 'e2e4 d7d5 e4d5 d8d5 b1c3 d5a5 P@d5', 'a5d5', 'b');
+    const taken = pick('rnb1kbnr/ppp1pppp/8/3N4/8/8/PPPP1PPP/R1BQKBNR b KQkq - 0 3', 'e2e4 d7d5 e4d5 d8d5 b1c3 b8c6 c3d5', 'c6d5', 'b');
+    c.config.variant = 'chess';
+    ok('...nor is a Crazyhouse drop; a piece that took there is', drop.source !== 'Reflex' && taken.source === 'Reflex', [drop, taken]);
 }
 // ---- audit 3.1.343 POPUP4-RARE-4: with no move list (move 1 on every scrape) the board, not the move number, tells the next move from a new game ----
 {
@@ -11936,7 +11943,7 @@ const G1 = (() => {
     const c = vm.createContext({console: {log() {}, warn() {}}, Math, Date, Map, String, parseInt, Number, Infinity});
     // the real humanize_pick: Err Like Your Rating rolls a mistake each move, Think-by-TC reads a blitz clock
     vm.runInContext(`var config = {humanize: true, variant: 'chess', maia3_elo: 1500, engine: 'stockfish'};
-        var turn = 'w', last_our_eval = null, humanize_roll = {r: 50}, hz_match_state = null, hz_think_rhythm = null;
+        var turn = 'w', last_capture_square = null, last_our_eval = null, humanize_roll = {r: 50}, hz_match_state = null, hz_think_rhythm = null;
         var last_pos = {moves: ''}, last_eval = {fen: '', lines: []};
         const HZ_WIN_CP = 300, HZ_PUNISH_CP = 200, HZ_MATCH_DEFAULT = true, ONE_PASS_ENGINES = [], HUMAN_TIME_MEAN = {};
         ${declSrc(s, 'HZ_MATCH_LABEL')}
