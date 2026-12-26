@@ -505,9 +505,9 @@ for line in sys.stdin:
         else: stop.clear(); threading.Thread(target=go, args=(int(c[2]),)).start()
 '''.replace('VARIANT', sys.argv[2]).replace('LINES', sys.argv[4]))
 os.chmod(eng, 0o755)
-shutil.copy(sys.argv[1], os.path.join(d, 'trapdoor-host.py')); open(os.path.join(d, 'trapdoor-path'), 'w').write(eng + '\\n')
+shutil.copy(sys.argv[1], os.path.join(d, 'trapdoor-host.py')); shutil.copy(os.path.join(os.path.dirname(sys.argv[1]), 'host_common.py'), d); open(os.path.join(d, 'trapdoor-path'), 'w').write(eng + '\\n')
 if sys.argv[3]: open(os.path.join(d, 'trapdoor-net'), 'w').write(sys.argv[3] + '\\n')
-p = subprocess.Popen([sys.executable, '-I', os.path.join(d, 'trapdoor-host.py')], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+p = subprocess.Popen([sys.executable, os.path.join(d, 'trapdoor-host.py')], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
 def tx(**m): b = json.dumps(m).encode(); p.stdin.write(struct.pack('<I', len(b)) + b); p.stdin.flush()
 def answer(i, until=lambda m: 'info' not in m):
     while True:

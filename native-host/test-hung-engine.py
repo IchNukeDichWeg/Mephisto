@@ -64,6 +64,7 @@ def run(hang):
     os.chmod(fake, 0o755)
     host = os.path.join(tmp, 'probe-host.py')            # a distinct name: the host reads <slug>.path
     open(host, 'w', encoding='utf-8').write(src)
+    shutil.copy(os.path.join(here, 'host_common.py'), tmp)
     open(os.path.join(tmp, 'probe.path'), 'w').write(fake + '\n')
     if hang == 'variant':
         open(os.path.join(tmp, 'probe.nnue-dir'), 'w').write(tmp + '\n')

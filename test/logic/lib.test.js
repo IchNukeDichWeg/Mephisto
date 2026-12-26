@@ -655,11 +655,11 @@ except ImportError:
     print(json.dumps({'skip': 'no python-chess'})); sys.exit(0)
 def lift(path, names, ns):
     tree = ast.parse(open(path, encoding='utf-8-sig').read())
-    body = [n for n in tree.body if (isinstance(n, ast.FunctionDef) and n.name in names)
+    body = [n for n in tree.body if (isinstance(n, (ast.FunctionDef, ast.ClassDef)) and n.name in names)
             or (isinstance(n, ast.Assign) and any(getattr(t, 'id', '') in names for t in n.targets))]
     exec(compile(ast.Module(body=body, type_ignores=[]), path, 'exec'), ns)
     return ns
-UCI, TET, FETCH = sys.argv[1], sys.argv[2], sys.argv[3]
+UCI, TET, FETCH, COMMON = sys.argv[1:]
 out = {}
 E = chess.engine
 M = chess.Move.from_uci
@@ -683,38 +683,33 @@ out['fls_single'] = u['format_lines']([mate], False, None)
 # _setup_hint per OS
 out['hint'] = {}
 for plat in ('win32', 'darwin', 'linux'):
-    ns = lift(UCI, {'_setup_hint'}, {'sys': types.SimpleNamespace(platform=plat), '_SLUG': 'sf18-native'})
+    ns = lift(UCI, {'_setup_hint'}, {'sys': types.SimpleNamespace(platform=plat), 'NAME': 'sf18-native'})
     out['hint'][plat] = [ns['_setup_hint']('path'), ns['_setup_hint']('nets')]
 # framing, both hosts
 def frame(o):
     b = json.dumps(o).encode()
     return struct.pack('<I', len(b)) + b
-for name, path in (('uci', UCI), ('tet', TET)):
-    res = []
-    for raw in (frame({'id': 1, 'cmd': 'ping'}) + frame({'id': 2}), b'\x05\x00', struct.pack('<I', 9 * 1024 * 1024) + b'{}'):
-        sio = types.SimpleNamespace(stdin=types.SimpleNamespace(buffer=io.BytesIO(raw)))
-        ns = lift(path, {'read_message', '_MAX_MESSAGE_BYTES'}, {'sys': sio, 'struct': struct, 'json': json})
-        res.append([ns['read_message'](), ns['read_message']()])
-    out['read_' + name] = res
-buf = io.BytesIO()
-ns = lift(UCI, {'send_message', '_stdout_lock'}, {'sys': types.SimpleNamespace(stdout=types.SimpleNamespace(buffer=buf)),
-                                                   'struct': struct, 'json': json, 'threading': threading})
-ns['send_message']({'id': 3, 'ok': True})
-ns['send_message']({'x': 'é'})
-out['send_uci'] = buf.getvalue().hex()
+out['read'] = []
+for raw in (frame({'id': 1, 'cmd': 'ping'}) + frame({'id': 2}), b'\x05\x00', struct.pack('<I', 9 * 1024 * 1024) + b'{}'):
+    sio = types.SimpleNamespace(stdin=types.SimpleNamespace(buffer=io.BytesIO(raw)))
+    ns = lift(COMMON, {'read_message', '_MAX_MESSAGE_BYTES'}, {'sys': sio, 'struct': struct, 'json': json})
+    out['read'].append([ns['read_message'](), ns['read_message']()])
 import queue
 buf = io.BytesIO()
-ns = lift(TET, {'_sender_loop', '_send_q', 'send_message'}, {'sys': types.SimpleNamespace(stdout=types.SimpleNamespace(buffer=buf)),
+ns = lift(COMMON, {'_send_queued', '_out', 'send_message'}, {'sys': types.SimpleNamespace(stdout=types.SimpleNamespace(buffer=buf)),
                                                              'struct': struct, 'json': json, 'queue': queue})
-ns['send_message']({'id': 3, 'ok': True}); ns['send_message'](object())
-ns['_sender_loop']()
-out['send_tet'] = buf.getvalue().hex()
+ns['send_message']({'id': 3, 'ok': True}); ns['send_message']({'x': 'é'}); buf_was = buf
+def flush():
+    if ns['_out'].empty(): raise OSError('port closed')
+buf.flush = flush
+ns['_send_queued']()
+out['send'] = buf.getvalue().hex()
 # _apply_variant_net picks the first sorted net of the variant's prefix
 d = tempfile.mkdtemp()
 for f in ('nn-b.nnue', 'nn-a.nnue', 'atomic-x.nnue', 'atomic-y.txt'):
     open(os.path.join(d, f), 'w').close()
 calls, logs = [], []
-ns = lift(UCI, {'_apply_variant_net'}, {'_NNUE_DIR': d, 'glob': glob, 'os': os, '_dbg': logs.append,
+ns = lift(UCI, {'_apply_variant_net'}, {'_NNUE_DIR': d, 'glob': glob, 'os': os, 'dbg': logs.append,
                                         '_apply_option': lambda k, v: calls.append([k, os.path.basename(v) if k == 'EvalFile' else v]),
                                         '_setup_hint': lambda w: 'HINT-' + w})
 for v in (None, 'chess', 'fischerandom', 'atomic', 'crazyhouse'):
@@ -728,53 +723,39 @@ spin = types.SimpleNamespace(type='spin', min=0, max=20)
 sent, nets = [], []
 ns = lift(UCI, {'_apply_option', '_clamp'}, {'_killed_engine': None, '_START_TIMEOUTS': (TimeoutError,), 'engine': types.SimpleNamespace(options={'Skill Level': spin, 'Threads': types.SimpleNamespace(type='spin', min=1, max=8), 'UCI_Variant': spin},
                                                                     configure=lambda o: sent.append(list(o.items())[0])),
-                                   'MANAGED_OPTIONS': ['uci_variant', 'multipv'], '_apply_variant_net': nets.append, '_dbg': lambda m: None})
+                                   'MANAGED_OPTIONS': ['uci_variant', 'multipv'], '_apply_variant_net': nets.append, 'dbg': lambda m: None})
 for k, v in (('UCI_Variant', 'chess'), ('UCI_Variant', 'atomic'), ('MultiPV', 3), ('Nope', 1), ('Skill Level', -4), ('Threads', True)):
     ns['_apply_option'](k, v)
 out['apply_option'] = [sent, nets]
 # handle dispatch
 sent = []
-ns = lift(UCI, {'handle'}, {'send_message': sent.append, 'HOST_PROTOCOL': 2,
-                            'do_analyse': lambda m, mid: {'bestmove': 'e2e4'}, 'do_configure': lambda m: {'ok': True},
-                            'do_tbprobe': lambda m: {'category': 'win'}, 'do_tbinfo': lambda m: {'tables': 0}})
-for m in ({'id': 1, 'cmd': 'ping'}, {'id': 2, 'cmd': 'analyse'}, {'id': 3, 'cmd': 'configure'}, {'id': 4, 'cmd': 'tbprobe'},
-          {'id': 5, 'cmd': 'tbinfo'}, {'id': 6, 'cmd': 'zz'}, {'id': 7}):
-    ns['handle'](m)
-out['handle_uci'] = sent
+ns = lift(COMMON, {'handle'}, {'send_message': sent.append, 'HOST_PROTOCOL': 2, 'dbg': lambda m: None, 'traceback': __import__('traceback')})
+def boom(why):
+    raise RuntimeError(why)
+for m in ({'id': 1, 'cmd': 'ping'}, {'id': 2, 'cmd': 'analyse'}, {'id': 3, 'cmd': 'zz'}, {'id': 4}, {'id': 5, 'cmd': 'boom'}, {'id': 6, 'cmd': 'mute'}):
+    ns['handle']({'analyse': lambda m: {'bestmove': 'e2e4', 'was': m['id']}, 'boom': lambda m: boom('Tetrarch: boom'), 'mute': lambda m: boom('')}, m)
+out['handle'] = sent
 # ---- tetrarch-host.py
-t = lift(TET, {'parse_info', '_uci_value'}, {})
+t = lift(TET, {'parse_info'}, {})
 out['parse_info'] = [t['parse_info'](l) for l in (
     'info depth 9 seldepth 12 multipv 2 score cp 363 nodes 305328 nps 1278456 hashfull 7 time 238 pv h2h3 b8c8',
     'info depth 4 score mate -2 pv a1a2', 'info string error handling go', 'bestmove h2h3', '',
     'info depth x score cp y pv', 'info currmove h2h3', 'info depth 3 score')]
-out['uci_value'] = [t['_uci_value'](v) for v in (True, False, 5, 'teams')]
-d = tempfile.mkdtemp()
-fake_os = lambda env: types.SimpleNamespace(environ=env, path=os.path)
+lines = []
+pipe = types.SimpleNamespace(send=lines.append)
+for v in (True, False, 5, 'teams'):
+    lift(COMMON, {'UciPipe'}, {})['UciPipe'].set_option(pipe, 'X', v)
+out['uci_value'] = lines
 r = []
-ns = lift(TET, {'_resolve_repo'}, {'os': fake_os({'TETRARCH_DIR': '/env/T'}), '_DIR': d, '_dbg': lambda m: None})
-r.append(ns['_resolve_repo']())
-ns = lift(TET, {'_resolve_repo'}, {'os': fake_os({}), '_DIR': d, '_dbg': lambda m: None})
-r.append(ns['_resolve_repo']() == os.path.abspath(os.path.join(d, '..', '..', 'Tetrarch')))
-open(os.path.join(d, 'tetrarch-path'), 'w').write("  '/q/T'  \n")
-r.append(ns['_resolve_repo']())
-open(os.path.join(d, 'tetrarch-path'), 'w').write('""\n')
-r.append(ns['_resolve_repo']() == os.path.abspath(os.path.join(d, '..', '..', 'Tetrarch')))
-shutil.rmtree(d, ignore_errors=True)
+for env, line in (({'TETRARCH_DIR': '/env/T'}, '/q/T'), ({}, '/q/T'), ({}, None)):
+    ns = lift(TET, {'_resolve_repo'}, {'os': types.SimpleNamespace(environ=env, path=os.path), 'DIR': '/a/b/c', 'read_sibling': lambda name: line})
+    r.append(ns['_resolve_repo']())
 out['resolve_repo'] = r
-ns = lift(TET, {'_number_request'}, {'_request_lock': threading.Lock(), '_request_counter': 0})
-out['number'] = [ns['_number_request'](), ns['_number_request'](), ns['_request_counter']]
-ns = lift(TET, {'do_analyse'}, {'_request_counter': 5, 'engine_lock': threading.Lock(),
-                                '_start_engine': lambda: (_ for _ in ()).throw(AssertionError('engine started'))})
-out['tet_superseded'] = ns['do_analyse']({'_request': 4}, 1)
-sent = []
-ns = lift(TET, {'handle'}, {'send_message': sent.append, 'HOST_PROTOCOL': 2, '_dbg': lambda m: None, 'traceback': __import__('traceback'),
-                            'do_analyse': lambda m, mid: {'bestmove': 'a1a2'}, 'do_configure': lambda m: {'ok': True},
-                            'do_pgn4': lambda m: {'frames': []}})
-for m in ({'id': 1, 'cmd': 'ping'}, {'id': 2, 'cmd': 'analyse'}, {'id': 3, 'cmd': 'pgn4'}, {'id': 4, 'cmd': 'configure'}, {'id': 5, 'cmd': 'zz'}):
-    ns['handle'](m)
-ns['do_analyse'] = lambda m, mid: (_ for _ in ()).throw(RuntimeError('Tetrarch: boom'))
-ns['handle']({'id': 6, 'cmd': 'analyse'})
-out['handle_tet'] = sent
+ns = lift(TET, {'_number', '_newest', 'do_analyse'}, {'_start_engine': lambda: boom('engine started')})
+first, other, second = {'cmd': 'analyse'}, {'cmd': 'ping'}, {'cmd': 'analyse'}
+for m in (first, other, second):
+    ns['_number'](m)
+out['tet_superseded'] = [ns['do_analyse'](first), first['_number'], second['_number'], len(other)]
 # ---- fetch-fairy-nets.py
 spec = importlib.util.spec_from_file_location('ffn', FETCH); f = importlib.util.module_from_spec(spec); spec.loader.exec_module(f)
 out['usable'] = [f.native_usable(n) for n in ('nn-1.nnue', 'atomic-2.nnue', 'duck-3.nnue', 'seirawan-4.nnue', '3check-5.nnue')]
@@ -812,10 +793,11 @@ shutil.rmtree(d, ignore_errors=True)
 print(json.dumps(out))
 `;
     const r = await pyRun(['-I', '-B', '-c', py, ROOT + '/native-host/uci-native-host.py', ROOT + '/native-host/tetrarch-host.py',
-        ROOT + '/native-host/fetch-fairy-nets.py']);
+        ROOT + '/native-host/fetch-fairy-nets.py', ROOT + '/native-host/host_common.py']);
     let o = {}; try { o = JSON.parse(r.stdout); } catch (e) { o = {err: (r.stderr || '').slice(-600)}; }
     if (r.error || o.skip) { console.log('ok   G8: native host helpers skipped (' + (r.error ? 'no python3' : o.skip) + ')'); return; }
     const J = JSON.stringify;
+    if (o.err) console.log('G8 python said: ' + o.err);
     ok('G8: format_line reports a pv line from White\'s side (black to move, +35 for it = -35) with every UCI field, the bound flag and WDL',
        J(o.fl_full) === J({depth: 12, seldepth: 15, multipv: 1, nodes: 1000, nps: 5000, hashfull: 3, tbhits: 0, time: 0.25,
            move: 'e2e4', pv: ['e2e4', 'e7e5'], rawScore: 'cp 35', score: -35, bound: true, wdl: [100, 800, 100]}), o.fl_full);
@@ -839,16 +821,12 @@ print(json.dumps(out))
     ok('G8: _setup_hint names the hand-written Windows steps on win32 and the installer elsewhere',
        /sf18-native\.path beside this host/.test(o.hint.win32[0]) && /fetch-fairy-nets\.py/.test(o.hint.win32[1])
        && J(o.hint.darwin) === J(['re-run the native installer (see the README)', 're-run the installer to fetch the nets']) && J(o.hint.linux) === J(o.hint.darwin), o.hint);
-    for (const h of ['uci', 'tet']) {
-        const rd = o['read_' + h] || [];
-        ok(`G8: ${h} read_message reads consecutive length-prefixed frames, then None at the end of input`,
-           J(rd[0]) === J([{id: 1, cmd: 'ping'}, {id: 2}]), rd[0]);
-        ok(`G8: ...a short prefix and a prefix over the 8 MB cap both read as a closed port (None)`, J(rd[1]) === '[null,null]' && J(rd[2]) === '[null,null]', rd.slice(1));
-    }
-    ok('G8: uci send_message writes a 4-byte little-endian length and the json.dumps bytes (non-ASCII escaped)',
-       o.send_uci === '15000000' + Buffer.from('{"id": 3, "ok": true}').toString('hex') + '0f000000' + Buffer.from('{"x": "\\u00e9"}').toString('hex'), o.send_uci);
-    ok('G8: the tetrarch sender loop writes the same frame and stops at the first one it cannot write',
-       o.send_tet === '15000000' + Buffer.from('{"id": 3, "ok": true}').toString('hex'), o.send_tet);
+    const rd = o.read || [];
+    ok('G8: read_message reads consecutive length-prefixed frames, then None at the end of input',
+       J(rd[0]) === J([{id: 1, cmd: 'ping'}, {id: 2}]), rd[0]);
+    ok('G8: ...a short prefix and a prefix over the 8 MB cap both read as a closed port (None)', J(rd[1]) === '[null,null]' && J(rd[2]) === '[null,null]', rd.slice(1));
+    ok('G8: the send queue writes a 4-byte little-endian length and the json.dumps bytes (non-ASCII escaped), and ends when the port is closed',
+       o.send === '15000000' + Buffer.from('{"id": 3, "ok": true}').toString('hex') + '0f000000' + Buffer.from('{"x": "\\u00e9"}').toString('hex'), o.send);
     const net = o.net || {};
     ok('G8: _apply_variant_net gives standard chess, None and Chess960 the first sorted nn-* net',
        ['None', 'chess', 'fischerandom'].every(k => J(net[k]) === J([[['EvalFile', 'nn-a.nnue'], ['Use NNUE', true]], []])), net);
@@ -857,9 +835,9 @@ print(json.dumps(out))
        && J(net.crazyhouse) === J([[], ['no net for crazyhouse in D -- classical eval (HINT-nets)']]) && J(o.net_nodir) === '[]', [net.atomic, net.crazyhouse, o.net_nodir]);
     ok('G8: _apply_option skips managed and undeclared options, clamps a spin, passes a bool through, and switches the net on UCI_Variant',
        J(o.apply_option) === J([[['Skill Level', 0], ['Threads', true]], [null, 'atomic']]), o.apply_option);
-    ok('G8: uci handle answers ping with the protocol and never an engine, and tags every reply with its id',
-       J(o.handle_uci) === J([{id: 1, ok: true, protocol: 2}, {id: 2, bestmove: 'e2e4', done: true}, {id: 3, ok: true},
-           {id: 4, category: 'win'}, {id: 5, tables: 0}, {id: 6, error: "unknown cmd 'zz'"}, {id: 7, error: 'unknown cmd None'}]), o.handle_uci);
+    ok('G8: handle answers ping with the protocol, tags every reply with its id, and gives an error its own words, never none',
+       J(o.handle) === J([{id: 1, ok: true, protocol: 2}, {id: 2, bestmove: 'e2e4', was: 2, done: true}, {id: 3, error: "unknown cmd 'zz'"},
+           {id: 4, error: 'unknown cmd None'}, {id: 5, error: 'Tetrarch: boom'}, {id: 6, error: 'RuntimeError'}]), o.handle);
     const pi = o.parse_info || [];
     ok('G8: tetrarch parse_info reads every numeric field, the score and the pv',
        J(pi[0]) === J({depth: 9, seldepth: 12, multipv: 2, rawScore: 'cp 363', score: 363, nodes: 305328, nps: 1278456, hashfull: 7, time: 238, pv: ['h2h3', 'b8c8'], move: 'h2h3'}), pi[0]);
@@ -867,15 +845,12 @@ print(json.dumps(out))
        J(pi[1]) === J({depth: 4, rawScore: 'mate -2', mate: -2, pv: ['a1a2'], move: 'a1a2'}) && pi[2] === null && pi[3] === null && pi[4] === null, pi.slice(1, 5));
     ok('G8: ...unparsable numbers are dropped, an empty pv has no move, and a cut-off score is ignored',
        J(pi[5]) === J({rawScore: 'cp y', pv: [], move: null}) && pi[6] === null && J(pi[7]) === J({depth: 3}), pi.slice(5));
-    ok('G8: tetrarch _uci_value spells booleans the UCI way and leaves other values alone', J(o.uci_value) === J(['true', 'false', 5, 'teams']), o.uci_value);
-    ok('G8: tetrarch _resolve_repo: $TETRARCH_DIR first, a quoted tetrarch-path next, ../../Tetrarch when neither (or an empty file)',
-       J(o.resolve_repo) === J(['/env/T', true, '/q/T', true]), o.resolve_repo);
-    ok('G8: tetrarch numbers requests 1, 2, ... as they arrive', J(o.number) === '[1,2,2]', o.number);
-    ok('G8: ...and an analyse whose number is no longer the newest answers superseded without starting the engine',
-       J(o.tet_superseded) === J({superseded: true}), o.tet_superseded);
-    ok('G8: tetrarch handle: ping, analyse and pgn4 (done), configure, unknown, and an engine error with its own words',
-       J(o.handle_tet) === J([{id: 1, ok: true, protocol: 2}, {id: 2, bestmove: 'a1a2', done: true}, {id: 3, frames: [], done: true},
-           {id: 4, ok: true}, {id: 5, error: "unknown cmd 'zz'"}, {id: 6, error: 'Tetrarch: boom'}]), o.handle_tet);
+    ok('G8: an option is sent with booleans spelled the UCI way and other values alone',
+       J(o.uci_value) === J(['true', 'false', 5, 'teams'].map(v => `setoption name X value ${v}`)), o.uci_value);
+    ok('G8: tetrarch _resolve_repo: $TETRARCH_DIR first, tetrarch-path next, ../../Tetrarch when neither',
+       J(o.resolve_repo) === J(['/env/T', '/q/T', '/a/Tetrarch']), o.resolve_repo);
+    ok('G8: tetrarch numbers searches as they arrive, and one that is no longer the newest answers superseded without starting the engine',
+       J(o.tet_superseded) === J([{superseded: true}, 1, 2, 1]), o.tet_superseded);
     ok('G8: fetch-fairy-nets keeps standard and python-chess variants, drops duck and seirawan, and keeps all without python-chess',
        J(o.usable) === J([true, true, false, false, true]) && o.usable_nochess === true, [o.usable, o.usable_nochess]);
     ok('G8: ...its progress line has count, percentage, rate, elapsed and ETA',

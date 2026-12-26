@@ -62,7 +62,7 @@ const {fs, vm, ROOT, ok, declSrc, panelSource, workerSource} = require('./harnes
     const pyRun = (args, opts) => new Promise(res => require('child_process').execFile('python3', args,
         Object.assign({encoding: 'utf8', timeout: 60000}, opts),
         (e, stdout, stderr) => res({error: e && e.code === 'ENOENT' ? e : null, status: e ? e.code : 0, stdout, stderr})));
-    // the two readers are lifted out of the hosts with ast (no python-chess, no engine) and fed every shape
+    // the reader is lifted out of the hosts' shared file with ast and fed every shape
     const py = `import ast, json, os, shutil, sys, tempfile
 P = 'C:\\\\Program Files\\\\Stockfish\\\\stockfish.exe'
 shapes = {'utf16le': ('\\ufeff' + P + '\\r\\n').encode('utf-16-le'), 'utf16be': ('\\ufeff' + P + '\\r\\n').encode('utf-16-be'),
@@ -73,30 +73,26 @@ def lift(path, names, ns):
     exec(compile(ast.Module(body=body, type_ignores=[]), path, 'exec'), ns)
     return ns
 out = {}
-for host, fn, fname in ((sys.argv[1], '_read_sibling', 'x.path'), (sys.argv[2], '_resolve_repo', 'tetrarch-path')):
-    for k, data in list(shapes.items()) + [('cp1252', b'C:\\\\J\\xfcrgen\\\\sf.exe\\r\\n')]:
-        d = tempfile.mkdtemp(); logs = []
-        open(os.path.join(d, fname), 'wb').write(data)
-        ns = lift(host, [fn], {'os': os, 'sys': sys, '_DIR': d, '_dbg': logs.append})
-        try:
-            got = ns[fn](fname) if fn == '_read_sibling' else ns[fn]()
-        except Exception as e:
-            got = 'RAISED ' + type(e).__name__
-        shutil.rmtree(d, ignore_errors=True)
-        out[os.path.basename(host) + ' ' + k] = [got, len(logs)]
+for k, data in list(shapes.items()) + [('cp1252', b'C:\\\\J\\xfcrgen\\\\sf.exe\\r\\n')]:
+    d = tempfile.mkdtemp(); logs = []
+    open(os.path.join(d, 'x.path'), 'wb').write(data)
+    ns = lift(sys.argv[1], ['read_sibling'], {'os': os, 'DIR': d, 'dbg': logs.append})
+    try:
+        got = ns['read_sibling']('x.path')
+    except Exception as e:
+        got = 'RAISED ' + type(e).__name__
+    shutil.rmtree(d, ignore_errors=True)
+    out[k] = [got, len(logs)]
 print(json.dumps(out))`;
-    const env = Object.assign({}, process.env); delete env.TETRARCH_DIR;
-    const r = await pyRun(['-I', '-B', '-c', py, ROOT + '/native-host/uci-native-host.py', ROOT + '/native-host/tetrarch-host.py'], {encoding: 'utf8', env});
+    const r = await pyRun(['-I', '-B', '-c', py, ROOT + '/native-host/host_common.py'], {encoding: 'utf8'});
     if (r.error) console.log('ok   NATIVEA-3: skipped (no python3 here)');
     else {
         let res = {}; try { res = JSON.parse(r.stdout); } catch (e) { res = {err: (r.stderr || '').slice(-300)}; }
         const P = 'C:\\Program Files\\Stockfish\\stockfish.exe';
         for (const k of ['utf16le', 'utf16be', 'quoted', 'bom+quoted', 'plain'])
-            ok(`NATIVEA-3: a ${k} .path file reads as the bare path in both hosts`,
-               (res['uci-native-host.py ' + k] || [])[0] === P && (res['tetrarch-host.py ' + k] || [])[0] === P, [res['uci-native-host.py ' + k], res['tetrarch-host.py ' + k]]);
+            ok(`NATIVEA-3: a ${k} .path file reads as the bare path`, (res[k] || [])[0] === P, res[k]);
         ok('NATIVEA-3: an undecodable .path is logged to host-debug.log, not raised at import',
-           JSON.stringify(res['uci-native-host.py cp1252']) === '[null,1]'
-           && (res['tetrarch-host.py cp1252'] || [])[1] === 1 && /Tetrarch$/.test((res['tetrarch-host.py cp1252'] || [])[0]), [res['uci-native-host.py cp1252'], res['tetrarch-host.py cp1252']]);
+           JSON.stringify(res.cp1252) === '[null,1]', res.cp1252);
     }
 })();
 // ---- NATIVEA-4 (audit 3.1.330): on Windows the native host opens its engine with CREATE_NO_WINDOW, elsewhere with no flags ----
@@ -119,7 +115,7 @@ for plat in ('win32', 'darwin', 'linux'):
             seen.append(kw); return types.SimpleNamespace()
     chess = types.SimpleNamespace(engine=types.SimpleNamespace(SimpleEngine=SE))
     subprocess.CREATE_NO_WINDOW = 0x08000000   # absent off Windows; the host reads it with getattr
-    ns = {'engine': None, '_engine_dead': lambda e: False, '_engine_init_lock': threading.Lock(), '_dbg': lambda m: None,
+    ns = {'engine': None, '_engine_dead': lambda e: False, '_engine_init_lock': threading.Lock(), 'dbg': lambda m: None,
           'chess': chess, '_ENGINE_PATH': 'sf.exe', 'engine_options': {}, 'FULL_THREADS': 1, 'FULL_HASH_MB': 16, 'FIRST_START_LIMIT_S': 60,
           '_apply_variant_net': lambda v: None, '_apply_option': lambda k, v: None,
           'sys': types.SimpleNamespace(platform=plat), 'os': __import__('os')}
@@ -156,7 +152,7 @@ def configure(d):
 spin = lambda lo, hi: types.SimpleNamespace(type='spin', min=lo, max=hi)
 opts = {'UCI_Elo': spin(1350, 2850), 'Hash': spin(1, 1024), 'UCI_LimitStrength': types.SimpleNamespace(type='check', min=None, max=None)}
 ns = {'engine': types.SimpleNamespace(options=opts, configure=configure), '_killed_engine': None, '_START_TIMEOUTS': (TimeoutError,), 'MANAGED_OPTIONS': ['uci_chess960', 'uci_variant', 'multipv', 'ponder'],
-      '_apply_variant_net': lambda v: None, '_dbg': lambda m: None}
+      '_apply_variant_net': lambda v: None, 'dbg': lambda m: None}
 exec(compile(ast.Module(body=body, type_ignores=[]), sys.argv[1], 'exec'), ns)
 for k, v in (('UCI_LimitStrength', True), ('UCI_Elo', 3000), ('UCI_Elo', 1320), ('UCI_Elo', 2000), ('Hash', 4096), ('Hash', 64)):
     ns['_apply_option'](k, v)
@@ -219,7 +215,7 @@ class SE:
     def popen_uci(path, **kw):
         log.append(['open']); return types.SimpleNamespace()
 ns = {'engine': None, '_engine_dead': lambda e: False, '_engine_init_lock': threading.Lock(), 'engine_lock': threading.Lock(),
-      'request_lock': threading.Lock(), 'current_analysis': None, 'configure_cut': None, '_dbg': lambda m: None,
+      'request_lock': threading.Lock(), 'current_analysis': None, 'configure_cut': None, 'dbg': lambda m: None,
       'chess': types.SimpleNamespace(engine=types.SimpleNamespace(SimpleEngine=SE)), '_ENGINE_PATH': 'sf', 'engine_options': {},
       'FULL_THREADS': 18, 'FULL_HASH_MB': 2048, 'FIRST_START_LIMIT_S': 60, 'sys': types.SimpleNamespace(platform='darwin'), 'os': __import__('os'),
       '_apply_variant_net': lambda v: None, '_apply_option': lambda k, v: log.append(['set', k, v])}
@@ -258,9 +254,9 @@ print(json.dumps(ns['_resolve_python']()))`;
     const run = `import json, os, shutil, struct, subprocess, sys, tempfile
 d = tempfile.mkdtemp(); repo = os.path.join(d, 'Tetrarch'); os.mkdir(repo)
 open(os.path.join(repo, 'uci.py'), 'w').write('import numpy_missing_in_this_python\\n')
-shutil.copy(sys.argv[1], os.path.join(d, 'tetrarch-host.py')); open(os.path.join(d, 'tetrarch-path'), 'w').write(repo + '\\n')
+shutil.copy(sys.argv[1], os.path.join(d, 'tetrarch-host.py')); shutil.copy(os.path.join(os.path.dirname(sys.argv[1]), 'host_common.py'), d); open(os.path.join(d, 'tetrarch-path'), 'w').write(repo + '\\n')
 env = dict(os.environ); env.pop('TETRARCH_DIR', None)
-p = subprocess.Popen([sys.executable, '-I', os.path.join(d, 'tetrarch-host.py')], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env)
+p = subprocess.Popen([sys.executable, os.path.join(d, 'tetrarch-host.py')], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env)
 b = json.dumps({'id': 1, 'cmd': 'configure', 'options': {'Mode': 'teams'}}).encode(); p.stdin.write(struct.pack('<I', len(b)) + b); p.stdin.flush()
 h = p.stdout.read(4); r = json.loads(p.stdout.read(struct.unpack('<I', h)[0])) if len(h) == 4 else None
 p.stdin.close(); p.wait(10); shutil.rmtree(d, ignore_errors=True)
@@ -422,9 +418,9 @@ d = tempfile.mkdtemp(prefix='mephisto-analyse-')
 out = {}
 try:
     p = os.path.join(d, 'x-host.py')                  # the host reads x.path beside itself, and logs there
-    shutil.copy(sys.argv[1], p)
+    shutil.copy(sys.argv[1], p); shutil.copy(os.path.join(os.path.dirname(sys.argv[1]), 'host_common.py'), d)
     open(os.path.join(d, 'x.path'), 'w').write(p)
-    sys.argv = [p]
+    sys.argv = [p]; sys.path.insert(0, d)
     spec = importlib.util.spec_from_file_location('host', p)
     h = importlib.util.module_from_spec(spec); spec.loader.exec_module(h)
     E4, start = chess.Move.from_uci('e2e4'), chess.STARTING_FEN
@@ -450,7 +446,7 @@ try:
     h.get_engine, h.send_message = (lambda: e), sent.append
     def ask(mid=1, **m):
         n = len(e.calls)
-        try: r = h.do_analyse({'fen': start, 'time': 100, **m}, mid)
+        try: r = h.do_analyse({'id': mid, 'fen': start, 'time': 100, **m})
         except Exception as x: r = {'error': str(x) or type(x).__name__}
         return r, (e.calls[-1] if len(e.calls) > n else None)
     r, c = ask(mid=4, multipv=3)
@@ -571,9 +567,9 @@ for line in sys.stdin:
     elif c[:1] == ['isready']: print('readyok', flush=True)
     elif c[:1] == ['go']: raise MemoryError('search table too large for this machine')
 ''')
-shutil.copy(sys.argv[1], os.path.join(d, 'tetrarch-host.py')); open(os.path.join(d, 'tetrarch-path'), 'w').write(repo + '\\n')
+shutil.copy(sys.argv[1], os.path.join(d, 'tetrarch-host.py')); shutil.copy(os.path.join(os.path.dirname(sys.argv[1]), 'host_common.py'), d); open(os.path.join(d, 'tetrarch-path'), 'w').write(repo + '\\n')
 env = dict(os.environ); env.pop('TETRARCH_DIR', None)
-p = subprocess.Popen([sys.executable, '-I', os.path.join(d, 'tetrarch-host.py')], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env)
+p = subprocess.Popen([sys.executable, os.path.join(d, 'tetrarch-host.py')], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env)
 out = []
 for m in ({'id': 1, 'cmd': 'configure', 'options': {'Mode': 'teams'}}, {'id': 2, 'cmd': 'analyse', 'setup': 'classic', 'time': 100}):
     b = json.dumps(m).encode(); p.stdin.write(struct.pack('<I', len(b)) + b); p.stdin.flush()
@@ -601,8 +597,8 @@ body = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ('_
 out = {}
 for plat in ('win32', 'darwin', 'linux'):
     logs = []
-    ns = {'sys': types.SimpleNamespace(platform=plat), 'os': os, 'glob': glob, '_SLUG': 'sf-native', '_dbg': logs.append,
-          '_read_sibling': lambda name: None, '_NNUE_DIR': '/nonexistent-nets'}
+    ns = {'sys': types.SimpleNamespace(platform=plat), 'os': os, 'glob': glob, 'NAME': 'sf-native', 'dbg': logs.append,
+          'read_sibling': lambda name: None, '_NNUE_DIR': '/nonexistent-nets'}
     exec(compile(ast.Module(body=body, type_ignores=[]), sys.argv[1], 'exec'), ns)
     try:
         ns['_resolve_engine'](); exit_text = None
@@ -790,9 +786,9 @@ for line in sys.stdin:
     elif c[:1] == ['isready']: print('readyok', flush=True)
     elif c[:5] == ['setoption', 'name', 'Mode', 'value', 'ffa']: raise ValueError('no FFA tables in this build')
 ''')
-shutil.copy(sys.argv[1], os.path.join(d, 'tetrarch-host.py')); open(os.path.join(d, 'tetrarch-path'), 'w').write(repo + '\\n')
+shutil.copy(sys.argv[1], os.path.join(d, 'tetrarch-host.py')); shutil.copy(os.path.join(os.path.dirname(sys.argv[1]), 'host_common.py'), d); open(os.path.join(d, 'tetrarch-path'), 'w').write(repo + '\\n')
 env = dict(os.environ); env.pop('TETRARCH_DIR', None)
-p = subprocess.Popen([sys.executable, '-I', os.path.join(d, 'tetrarch-host.py')], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env)
+p = subprocess.Popen([sys.executable, os.path.join(d, 'tetrarch-host.py')], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env)
 out = []
 for m in ({'id': 1, 'cmd': 'configure', 'options': {'Mode': 'teams'}}, {'id': 2, 'cmd': 'configure', 'options': {'Mode': 'ffa'}}):
     b = json.dumps(m).encode(); p.stdin.write(struct.pack('<I', len(b)) + b); p.stdin.flush()
@@ -928,9 +924,9 @@ for raw in sys.stdin:
         print('info depth 1 score cp 0 pv mv' + board); print('bestmove mv' + board)
     sys.stdout.flush()
 ''')
-shutil.copy(sys.argv[1], os.path.join(d, 'tetrarch-host.py')); open(os.path.join(d, 'tetrarch-path'), 'w').write(repo + '\\n')
+shutil.copy(sys.argv[1], os.path.join(d, 'tetrarch-host.py')); shutil.copy(os.path.join(os.path.dirname(sys.argv[1]), 'host_common.py'), d); open(os.path.join(d, 'tetrarch-path'), 'w').write(repo + '\\n')
 env = dict(os.environ); env.pop('TETRARCH_DIR', None)
-p = subprocess.Popen([sys.executable, '-I', os.path.join(d, 'tetrarch-host.py')], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env)
+p = subprocess.Popen([sys.executable, os.path.join(d, 'tetrarch-host.py')], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env)
 def ask(o):
     b = json.dumps(o).encode(); p.stdin.write(struct.pack('<I', len(b)) + b); p.stdin.flush()
     while True:
@@ -975,9 +971,9 @@ for raw in sys.stdin:
         print('bestmove mv%s@%s' % (board, mode))
     sys.stdout.flush()
 ''')
-shutil.copy(sys.argv[1], os.path.join(d, 'tetrarch-host.py')); open(os.path.join(d, 'tetrarch-path'), 'w').write(repo + '\\n')
+shutil.copy(sys.argv[1], os.path.join(d, 'tetrarch-host.py')); shutil.copy(os.path.join(os.path.dirname(sys.argv[1]), 'host_common.py'), d); open(os.path.join(d, 'tetrarch-path'), 'w').write(repo + '\\n')
 env = dict(os.environ); env.pop('TETRARCH_DIR', None)
-p = subprocess.Popen([sys.executable, '-I', os.path.join(d, 'tetrarch-host.py')], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env)
+p = subprocess.Popen([sys.executable, os.path.join(d, 'tetrarch-host.py')], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env)
 def send(o):
     b = json.dumps(o).encode(); p.stdin.write(struct.pack('<I', len(b)) + b); p.stdin.flush()
 def recv():
@@ -1036,9 +1032,9 @@ for raw in sys.stdin:
             print('info depth 1 score cp 5 pv mv' + board); print('bestmove mv' + board)
     sys.stdout.flush()
 ''')
-shutil.copy(sys.argv[1], os.path.join(d, 'tetrarch-host.py')); open(os.path.join(d, 'tetrarch-path'), 'w').write(repo + '\\n')
+shutil.copy(sys.argv[1], os.path.join(d, 'tetrarch-host.py')); shutil.copy(os.path.join(os.path.dirname(sys.argv[1]), 'host_common.py'), d); open(os.path.join(d, 'tetrarch-path'), 'w').write(repo + '\\n')
 env = dict(os.environ); env.pop('TETRARCH_DIR', None)
-p = subprocess.Popen([sys.executable, '-I', os.path.join(d, 'tetrarch-host.py')], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env)
+p = subprocess.Popen([sys.executable, os.path.join(d, 'tetrarch-host.py')], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env)
 def ask(o):
     b = json.dumps(o).encode(); p.stdin.write(struct.pack('<I', len(b)) + b); p.stdin.flush()
     while True:
@@ -1521,9 +1517,10 @@ for raw in sys.stdin:
 ''')
     src = open(sys.argv[1], encoding='utf-8').read()
     src = re.sub(r'(?m)^START_LIMIT_S = .*$', 'START_LIMIT_S = 4', re.sub(r'(?m)^SEARCH_GRACE_S = .*$', 'SEARCH_GRACE_S = 1', src))
+    shutil.copy(os.path.join(os.path.dirname(sys.argv[1]), 'host_common.py'), d)
     open(os.path.join(d, 'tetrarch-host.py'), 'w', encoding='utf-8').write(src); open(os.path.join(d, 'tetrarch-path'), 'w').write(repo + '\\n')
     env = dict(os.environ); env.pop('TETRARCH_DIR', None)
-    p = subprocess.Popen([sys.executable, '-I', os.path.join(d, 'tetrarch-host.py')], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env)
+    p = subprocess.Popen([sys.executable, os.path.join(d, 'tetrarch-host.py')], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env)
     got = {}
     def read():
         while True:

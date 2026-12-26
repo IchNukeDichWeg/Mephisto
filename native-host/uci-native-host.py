@@ -11,105 +11,37 @@
 # Threads/Hash: the host opens with a full-power DEFAULT (all CPU cores, 2048 MB) so it's strong
 # even before the extension configures it -- but the extension's Threads/Hash sliders DO override
 # these (a native engine isn't sandboxed, so the sliders control it just like the WASM engines).
-import sys, os, glob, struct, json, threading, traceback, datetime, asyncio, concurrent.futures
-
-_DIR = os.path.dirname(os.path.abspath(__file__))
-_SLUG = os.path.basename(os.path.abspath(sys.argv[0] if sys.argv else __file__))
-_SLUG = _SLUG[:-len('-host.py')] if _SLUG.endswith('-host.py') else _SLUG
+import asyncio, concurrent.futures, glob, os, sys, threading, traceback
+from host_common import NAME, dbg, read_sibling, send_message, serve
 
 # host defaults -- the whole point of running native (change here, in the open, if ever needed)
 FULL_THREADS = os.cpu_count() or 8
 FULL_HASH_MB = 2048
 
-_LOG = os.path.join(_DIR, 'host-debug.log')
-# cut at every start: it grew for ever
-try:
-    if os.path.getsize(_LOG) > 1024 * 1024:
-        os.replace(_LOG, os.path.join(_DIR, 'host-debug.old.log'))
-except OSError:
-    pass   # no log yet, or Windows and another host has it open
-def _dbg(m):
-    try:
-        with open(_LOG, 'a') as f:
-            f.write(f"{datetime.datetime.now().isoformat()} pid={os.getpid()} [{_SLUG}] {m}\n")
-    except Exception:
-        pass
-
 try:
     import chess.engine, chess.variant
     from chess.engine import MANAGED_OPTIONS
 except Exception:
-    _dbg("IMPORT FAILED:\n" + traceback.format_exc())
+    dbg("IMPORT FAILED:\n" + traceback.format_exc())
     raise
-
-def _read_sibling(name):
-    p = os.path.join(_DIR, name)
-    if not os.path.isfile(p):
-        return None
-    # The README's Windows recipe has the user write these by hand. Windows PowerShell 5.1's `>`
-    # writes UTF-16 with a BOM, which utf-8-sig cannot decode (the host would die at import), and
-    # Explorer's "Copy as path" wraps the path in double quotes.
-    try:
-        raw = open(p, 'rb').read()
-        text = raw.decode('utf-16' if raw[:2] in (b'\xff\xfe', b'\xfe\xff') else 'utf-8-sig')
-    except Exception as e:
-        _dbg(f"cannot read {name}: {e!r} -- save it as plain UTF-8 text")
-        return None
-    text = text.strip()
-    if len(text) >= 2 and text[0] == text[-1] and text[0] in '"\'':
-        text = text[1:-1].strip()
-    return text or None
 
 # What to do about a broken setup differs by OS: only macOS and Linux have an installer for this
 # host; on Windows the README's native-engine steps are done by hand.
 def _setup_hint(what):
     if sys.platform == 'win32':
-        return {'path': f"write the engine's full path into {_SLUG}.path beside this host (README, native engines, Windows step 1)",
+        return {'path': f"write the engine's full path into {NAME}.path beside this host (README, native engines, Windows step 1)",
                 'nets': 'fetch them with fetch-fairy-nets.py (README, native engines, Windows step 5)'}[what]
     return {'path': 're-run the native installer (see the README)',
             'nets': 're-run the installer to fetch the nets'}[what]
 
 def _resolve_engine():
-    path = _read_sibling(f'{_SLUG}.path')
+    path = read_sibling(f'{NAME}.path')
     if path and os.path.isfile(path):
         return path
-    _dbg(f"no usable {_SLUG}.path ({path!r}); giving up -- {_setup_hint('path')}")
-    raise SystemExit(f"{_SLUG}: engine path missing -- {_setup_hint('path')}")
+    dbg(f"no usable {NAME}.path ({path!r}); giving up -- {_setup_hint('path')}")
+    raise SystemExit(f"{NAME}: engine path missing -- {_setup_hint('path')}")
 
-_NNUE_DIR = _read_sibling(f'{_SLUG}.nnue-dir')
-
-# WINDOWS: stdio MUST be binary, as in tetrarch-host.py -- the CRT turns \n into \r\n on a text-mode
-# handle, inside the length prefix as readily as the JSON, and Chrome just reports the host as
-# unavailable. No-op everywhere else.
-if sys.platform == 'win32':
-    import msvcrt
-    for _f in (sys.stdin, sys.stdout):
-        try:
-            msvcrt.setmode(_f.fileno(), os.O_BINARY)
-        except Exception:
-            pass
-
-# --- native messaging framing (4-byte LE length prefix + UTF-8 JSON) --------- #
-_stdout_lock = threading.Lock()
-# A few MB is plenty for any real UCI/tbprobe frame; a length this large only comes from a corrupt
-# prefix (four stray bytes), and reading that many bytes off stdin is itself the hang -- exit cleanly
-# (like a closed port) instead of trying.
-_MAX_MESSAGE_BYTES = 8 * 1024 * 1024
-def read_message():
-    raw = sys.stdin.buffer.read(4)
-    if len(raw) < 4:
-        return None
-    n = struct.unpack('<I', raw)[0]
-    if n > _MAX_MESSAGE_BYTES:
-        return None  # corrupt length prefix -- treat like Chrome closed the port
-    return json.loads(sys.stdin.buffer.read(n).decode('utf-8'))
-
-def send_message(obj):
-    data = json.dumps(obj).encode('utf-8')
-    with _stdout_lock:
-        sys.stdout.buffer.write(struct.pack('<I', len(data)))
-        sys.stdout.buffer.write(data)
-        sys.stdout.buffer.flush()
+_NNUE_DIR = read_sibling(f'{NAME}.nnue-dir')
 
 # --- response formatting (kept identical to remote-engine.py) --------------- #
 def raw_score(score):
@@ -223,7 +155,7 @@ _START_TIMEOUTS = (asyncio.TimeoutError, concurrent.futures.TimeoutError)
 
 def _kill_hung(eng, why):
     global _killed_engine
-    _dbg(f"{why}: killing the engine")
+    dbg(f"{why}: killing the engine")
     _killed_engine = eng
     try:
         eng.close()   # thread-safe, does not wait; the search then ends with an error (measured: test-hung-engine.py)
@@ -255,7 +187,7 @@ def get_engine():
                 code = engine.protocol.returncode.result()
             except Exception:   # a watchdog-killed engine's exit may not be reported yet
                 code = 'killed'
-            _dbg(f"engine died (exit code {code}); relaunching")
+            dbg(f"engine died (exit code {code}); relaunching")
             try:
                 engine.close()
             except Exception:
@@ -263,7 +195,7 @@ def get_engine():
             engine = None
         if engine is None:
             _engine_ready = False
-            _dbg(f"opening engine: {_ENGINE_PATH}")
+            dbg(f"opening engine: {_ENGINE_PATH}")
             # CREATE_NO_WINDOW on Windows, as tetrarch-host.py does: python-chess adds no flag of its
             # own, so a console for the engine can open in front of the game on each launch and
             # relaunch. POSIX refuses any creationflags, hence the gate.
@@ -282,7 +214,7 @@ def get_engine():
             _apply_option('Hash', hash_mb)
             _apply_option('UCI_ShowWDL', True)
             _apply_variant_net(None)
-            _dbg(f"engine ready: Threads={threads} Hash={hash_mb}")
+            dbg(f"engine ready: Threads={threads} Hash={hash_mb}")
             if relaunch:
                 for key, value in list(engine_options.items()):
                     if key not in ('Threads', 'Hash'):
@@ -299,9 +231,9 @@ def _apply_variant_net(variant):
     if hits:
         _apply_option('EvalFile', hits[0])
         _apply_option('Use NNUE', True)
-        _dbg(f"EvalFile -> {hits[0]}")
+        dbg(f"EvalFile -> {hits[0]}")
     else:
-        _dbg(f"no net for {prefix} in {_NNUE_DIR} -- classical eval ({_setup_hint('nets')})")
+        dbg(f"no net for {prefix} in {_NNUE_DIR} -- classical eval ({_setup_hint('nets')})")
 
 # The board states Stockfish 19 refuses with a CRITICAL ERROR and exit 1 (each one run against it);
 # the piece budget beyond the starting set is _over_promotion_budget below.
@@ -326,7 +258,8 @@ def _over_promotion_budget(board):
             return True
     return False
 
-def do_analyse(data, mid):
+def do_analyse(data):
+    mid = data.get('id')
     global request_counter, current_analysis
     get_engine()  # open on first real use (not on a ping probe)
     with request_lock:
@@ -370,10 +303,10 @@ def do_analyse(data, mid):
                 board.ep_square = None
             bad = status & _ENGINE_KILLING_STATUS
             if bad:
-                _dbg(f"refused {data['fen']!r}: status {int(bad):#x}")
+                dbg(f"refused {data['fen']!r}: status {int(bad):#x}")
                 raise ValueError('illegal position')
             if _over_promotion_budget(board):
-                _dbg(f"refused {data['fen']!r}: more promoted pieces than missing pawns")
+                dbg(f"refused {data['fen']!r}: more promoted pieces than missing pawns")
                 raise ValueError('illegal position')
         else:
             board = chess.variant.find_variant(variant)(data['fen'])
@@ -509,7 +442,7 @@ def _apply_option(key, value):
     if getattr(opt, 'type', None) == 'spin' and isinstance(value, int) and not isinstance(value, bool):
         clamped = _clamp(opt, value)
         if clamped != value:
-            _dbg(f"{key}={value} is outside this engine's {opt.min}-{opt.max}; set {clamped}")
+            dbg(f"{key}={value} is outside this engine's {opt.min}-{opt.max}; set {clamped}")
             value = clamped
     try:
         engine.configure({key: value})
@@ -517,7 +450,7 @@ def _apply_option(key, value):
         # the last search ignores `stop`; the relaunch gets this value from engine_options
         _kill_hung(engine, f"the engine did not take {key}")
     except Exception as e:
-        _dbg(f"configure {key}={value} failed: {e}")
+        dbg(f"configure {key}={value} failed: {e}")
 
 # --- Syzygy tablebases, probed DIRECTLY (python-chess), no engine involved ------------------- #
 # The extension's local-tablebase feature: the service worker sends the user's folder path and a
@@ -625,52 +558,12 @@ def do_tbprobe(data):
     except (_s.MissingTableError, KeyError) as e:
         return {'error': f'missing table: {e}'}
 
-# THE HOST'S PROTOCOL REVISION. The installer COPIES this file out of the extension, so updating the
-# extension never updates the host Chrome runs. `ping` reports this number; the panel calls a host
-# below its NATIVE_HOST_PROTOCOL (or one that reports none) out of date and says to re-run the
-# installer. Bump it in every native-host/*-host.py and in popup.js together.
-HOST_PROTOCOL = 2
-
-def handle(msg):
-    mid = msg.get('id')
-    cmd = msg.get('cmd')
-    try:
-        if cmd == 'ping':
-            send_message({'id': mid, 'ok': True, 'protocol': HOST_PROTOCOL})  # installed & alive; does NOT open the engine
-        elif cmd == 'analyse':
-            send_message({'id': mid, **do_analyse(msg, mid), 'done': True})
-        elif cmd == 'configure':
-            send_message({'id': mid, **do_configure(msg)})
-        elif cmd == 'tbprobe':
-            send_message({'id': mid, **do_tbprobe(msg)})   # no engine opened: a pure file probe
-        elif cmd == 'tbinfo':
-            send_message({'id': mid, **do_tbinfo(msg)})
-        else:
-            send_message({'id': mid, 'error': f"unknown cmd {cmd!r}"})
-    except Exception as e:  # never let one bad request kill the host
-        # Never an empty error: python-chess's 10 s timeouts (uciok, the first search's readyok) and
-        # a cancelled search have no message, and the panel and Game Review test the field for
-        # truth, so '' would read as a finished search with no move.
-        send_message({'id': mid, 'error': str(e) or type(e).__name__})
-
-def main():
-    # reader loop that never blocks on a search: each message runs on its own thread,
-    # so a newer 'analyse' bumps request_counter and supersedes the old one
-    while True:
-        msg = read_message()
-        if msg is None:
-            break  # Chrome closed the port
-        threading.Thread(target=handle, args=(msg,), daemon=True).start()
-    try:
+def close_engine():
+    if engine is not None:
         engine.timeout = START_LIMIT_S   # quit() waits as long as this for a hung engine
         engine.quit()
-    except Exception:
-        pass
-    # Chrome has closed the port. A worker thread may still be mid-write on stdout, holding the
-    # BufferedWriter's lock; letting the interpreter finalize normally makes it flush std files,
-    # fail to take that lock and abort -- Py_FatalError -> SIGABRT, i.e. a real "Python quit
-    # unexpectedly" crash report. Nothing here needs persisting, so leave without finalizing.
-    os._exit(0)
 
 if __name__ == '__main__':
-    main()
+    # nothing in order: a newer analyse has to run beside the search that it stops
+    serve({'analyse': do_analyse, 'configure': do_configure, 'tbprobe': do_tbprobe, 'tbinfo': do_tbinfo},
+          on_close=close_engine, in_order=())

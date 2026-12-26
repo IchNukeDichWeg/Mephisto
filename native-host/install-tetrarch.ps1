@@ -95,6 +95,7 @@ $runtime = Join-Path $env:LOCALAPPDATA 'Mephisto'
 New-Item -ItemType Directory -Force -Path $runtime | Out-Null
 
 Copy-Item (Join-Path $src 'tetrarch-host.py')  (Join-Path $runtime 'tetrarch-host.py')  -Force
+Copy-Item (Join-Path $src 'host_common.py')    (Join-Path $runtime 'host_common.py')    -Force
 Copy-Item (Join-Path $src 'tetrarch-host.bat') (Join-Path $runtime 'tetrarch-host.bat') -Force
 # WriteAllText, not Set-Content -Encoding UTF8: Windows PowerShell 5.1 (`powershell`) writes a BOM
 # with that, and the path then never exists. The host also reads utf-8-sig, for files from before.

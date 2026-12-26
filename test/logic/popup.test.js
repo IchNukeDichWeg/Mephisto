@@ -4540,13 +4540,8 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
     const psrc = panelSource();
     const want = +((psrc.match(/const NATIVE_HOST_PROTOCOL = (\d+);/) || [])[1]);
     ok('BOUNDARY-2: the panel declares the host protocol it expects', want >= 1, want);
-    // every host the installer copies reports the same number in its ping
-    const hosts = fs.readdirSync(ROOT + '/native-host').filter(f => /-host\.py$/.test(f));
-    const off = hosts.filter(f => {
-        const s = fs.readFileSync(ROOT + '/native-host/' + f, 'utf8');
-        return +((s.match(/^HOST_PROTOCOL = (\d+)$/m) || [])[1]) !== want || !/'ok': True, 'protocol': HOST_PROTOCOL\}/.test(s);
-    });
-    ok('BOUNDARY-2: every native-host/*-host.py reports HOST_PROTOCOL in its ping, equal to the panel\'s', hosts.length >= 2 && off.length === 0, off);
+    ok('BOUNDARY-2: the hosts answer a ping with the number the panel expects',
+       +((fs.readFileSync(ROOT + '/native-host/host_common.py', 'utf8').match(/^HOST_PROTOCOL = (\d+)$/m) || [])[1]) === want);
     // the real probe + health dot, against a fake port answering a given ping frame
     const a = psrc.indexOf('function native_host_available('), b = psrc.indexOf('\n}\n', psrc.indexOf('function native_host_probe(')) + 3;
     const refresh_engine_health_src = declSrc(psrc, 'refresh_engine_health') + '\n';
@@ -4676,9 +4671,9 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
     const run = `import json, os, shutil, struct, subprocess, sys, tempfile
 d = tempfile.mkdtemp(); repo = os.path.join(d, 'Tetrarch'); os.mkdir(repo)
 open(os.path.join(repo, 'uci.py'), 'w').write('import numpy_missing_in_this_python\\n')
-shutil.copy(sys.argv[1], os.path.join(d, 'tetrarch-host.py')); open(os.path.join(d, 'tetrarch-path'), 'w').write(repo + '\\n')
+shutil.copy(sys.argv[1], os.path.join(d, 'tetrarch-host.py')); shutil.copy(os.path.join(os.path.dirname(sys.argv[1]), 'host_common.py'), d); open(os.path.join(d, 'tetrarch-path'), 'w').write(repo + '\\n')
 env = dict(os.environ); env.pop('TETRARCH_DIR', None)
-p = subprocess.Popen([sys.executable, '-I', os.path.join(d, 'tetrarch-host.py')], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env)
+p = subprocess.Popen([sys.executable, os.path.join(d, 'tetrarch-host.py')], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env)
 b = json.dumps({'id': 1, 'cmd': 'analyse', 'fen4': 'x', 'time': 200}).encode(); p.stdin.write(struct.pack('<I', len(b)) + b); p.stdin.flush()
 h = p.stdout.read(4); r = json.loads(p.stdout.read(struct.unpack('<I', h)[0])) if len(h) == 4 else None
 p.stdin.close(); p.wait(10); shutil.rmtree(d, ignore_errors=True)
@@ -5303,8 +5298,6 @@ print(json.dumps(r))`;
     ok('TETRARCHHOST-1: the panel expects host protocol 2 or later', want >= 2, want);
     ok('TETRARCHHOST-1: a 3.1.331 host (ping protocol 1) is out of date', outdated({id: 1, ok: true, protocol: 1}) === true);
     ok('TETRARCHHOST-1: a host at the current protocol is not', outdated({id: 1, ok: true, protocol: want}) === false);
-    const tet = fs.readFileSync(ROOT + '/native-host/tetrarch-host.py', 'utf8');
-    ok('TETRARCHHOST-1: tetrarch-host.py reports the panel\'s protocol', +((tet.match(/^HOST_PROTOCOL = (\d+)$/m) || [])[1]) === want);
 }
 // ---- audit 3.1.332 POPUP1-2: a known puzzle move armed in the pause is not sent once Puzzle Mode is off or Simon Says on ----
 {

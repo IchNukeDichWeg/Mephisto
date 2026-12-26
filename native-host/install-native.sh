@@ -217,6 +217,8 @@ NNUE_SRC="$SRC_DIR/../lib/engine/fairy-stockfish-14/nnue"
 SPECS=("sf-native|$SF_BIN|||--stockfish" "fairy-native|$FAIRY_BIN|$NNUE_SRC||--fairy" "rodent-native|$RODENT_BIN||$RODENT_DIR|")
 [ -n "$PYBIN" ] || SPECS=()   # no python-chess -> no UCI hosts, but Tetrarch below still installs
 
+cp "$SRC_DIR/host_common.py" "$RUNTIME_DIR/host_common.py"   # every host imports it
+
 installed=0
 # ${SPECS[@]+...}: under set -u, macOS's stock bash 3.2 calls an EMPTY array unbound, so a Tetrarch-only
 # install (no python-chess) died here before Tetrarch was registered (audit 3.1.330 NATIVEB-1).

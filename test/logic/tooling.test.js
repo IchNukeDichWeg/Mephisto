@@ -246,7 +246,7 @@ const runScript = (file, ...args) => new Promise(res => require('child_process')
     const win = readme.slice(readme.indexOf('**Windows** - native messaging'), readme.indexOf('The installer registers the host for every'));
     ok('NATIVE-6: the Windows recipe runs fetch-fairy-nets.py and names the folder in fairy-native.nnue-dir, the file the host reads',
        /fetch-fairy-nets\.py src\\offscreen\\engine-assets\.json/.test(win) && /fairy-native\.nnue-dir/.test(win)
-       && /_read_sibling\(f'\{_SLUG\}\.nnue-dir'\)/.test(fs.readFileSync(ROOT + '/native-host/uci-native-host.py', 'utf8')));
+       && /read_sibling\(f'\{NAME\}\.nnue-dir'\)/.test(fs.readFileSync(ROOT + '/native-host/uci-native-host.py', 'utf8')));
     const f = fs.readFileSync(ROOT + '/native-host/fetch-fairy-nets.py', 'utf8');
     ok('...the fetcher creates a missing folder and refuses the extension\'s own net folder (it would prune the WASM Fairy\'s nets)',
        /os\.makedirs\(dest, exist_ok=True\)/.test(f) && /os\.path\.samefile\(dest, own\)[\s\S]{0,200}?return 1/.test(f)
