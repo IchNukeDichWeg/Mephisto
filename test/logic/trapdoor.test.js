@@ -116,10 +116,10 @@ const decls = (...names) => declsOf(an, names) + '\n';
                 const [X, Y] = w.black ? [7 - x, 7 - y] : [x, y]; x++;
                 out.push(node({'data-piece': ch.toUpperCase(), 'data-color': ch < 'a' ? '5' : '6', style: `transform: translate(${X * w.S + w.slide}px, ${Y * w.S}px)`})); } });
                 out.push(node({'data-piece': 'x', 'data-color': '7', 'data-dead': '', style: 'transform: translate(0px, 0px)'}), node({'data-piece': 'N', 'data-color': '5', style: `transform: translate(${-2 * w.S}px, 0px)`})); return out; };
-            const coords = {getAttribute: () => 'Coordinates-component', parentElement: null, querySelectorAll: () => !w.labels ? [] : [...'12345678'].flatMap((_, i) => [node({x: '0.02', y: String(i + .2)}, String(w.black ? i + 1 : 8 - i)), node({x: String(i + .85), y: '7.95'}, 'abcdefgh'[w.black ? 7 - i : i])])};
-            const one = {'.TheBoard-squares': node({}), '.moves-moves-list': {}, get '.moves-atMoveOfTotal'() { return w.at == null ? null : {textContent: `${w.at}/${w.sans.length}`}; }, get '.moves-curr-nr'() { return {textContent: w.nr}; }, get '.next-to-move-item'() { return w.next ? {textContent: ` ${w.next} `} : null; }};
+            const coords = {parentElement: null, querySelectorAll: () => !w.labels ? [] : [...'12345678'].flatMap((_, i) => [node({x: '0.02', y: String(i + .2)}, String(w.black ? i + 1 : 8 - i)), node({x: String(i + .85), y: '7.95'}, 'abcdefgh'[w.black ? 7 - i : i])])};
+            const one = {'.TheBoard-squares': node({}), 'svg[class*="Coordinates"]': coords, '.moves-moves-list': {}, get '.moves-atMoveOfTotal'() { return w.at == null ? null : {textContent: `${w.at}/${w.sans.length}`}; }, get '.moves-curr-nr'() { return {textContent: w.nr}; }, get '.next-to-move-item'() { return w.next ? {textContent: ` ${w.next} `} : null; }};
             w.st = {site: 'chesscom', location: {pathname: at}, config: {variant: 'trapdoor'}, Chess, Date: {now: () => w.now ?? 0}, hasSanText: c => !!c.textContent.trim(), getBoard: () => one['.TheBoard-squares'], getSelectedMoveRecord: () => null,
-                document: {querySelector: q => one[q] ?? null, querySelectorAll: q => q === 'svg' ? [coords] : /moves-table-cell/.test(q) ? w.sans.map(s => ({textContent: s})) : men()}};
+                document: {querySelector: q => one[q] ?? null, querySelectorAll: q => /moves-table-cell/.test(q) ? w.sans.map(s => ({textContent: s})) : men()}};
             Object.assign(w, pageWorld.world(READ, w.st)); return w;
         };
         const run = (w, sans, more = {}) => { const c = new T(); sans.forEach(m => c.move(m)); Object.assign(w, {sans, fen: c.fen()}, more); return w; };

@@ -3565,14 +3565,13 @@ function fourPCTurnFrom(lastFilled, movedSeat, isAlive) {
 // at each index; a string says why not. The 4PC viewBox is "0 0 14 14", so one SVG unit is one square
 // and Math.floor(x) is the column.
 function labelGeometry(n) {
-    const svg = [...document.querySelectorAll('svg')]
-        .find(e => /Coordinates/.test(String(e.getAttribute('class') || '')));
+    const svg = document.querySelector('svg[class*="Coordinates"]');
     if (!svg) return 'no Coordinates svg on the page';
     const labels = [...svg.querySelectorAll('text')].map(t => ({
         v: (t.textContent || '').trim(), x: parseFloat(t.getAttribute('x')), y: parseFloat(t.getAttribute('y')),
     })).filter(t => isFinite(t.x) && isFinite(t.y));
     const digits = labels.filter(t => /^\d+$/.test(t.v));
-    const letters = labels.filter(t => new RegExp(`^[a-${FOURPC_FILES[n - 1]}]$`).test(t.v));
+    const letters = labels.filter(t => FOURPC_FILES.includes(t.v));
     if (digits.length !== n || letters.length !== n) {
         return `coordinate labels: ${digits.length} digits, ${letters.length} letters (want ${n}/${n})`;
     }

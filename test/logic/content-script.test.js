@@ -891,7 +891,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
         getBoard: () => ({getBoundingClientRect: () => ({width: 8 * SQ, height: 8 * SQ})}),
         isChesscomVariants: () => true, getMoveRecords: () => [], location: {pathname: '/variants/chess960/game/1'}, startPosKey: () => 'k', writeStartPos: (k, v) => c.written.push([k, v.position]),
         scrapePositionPuz: () => { throw new Error('the main-site reader was used'); },
-        document: {querySelector: () => null, querySelectorAll: (sel) => sel === 'svg' ? [] : pieces.filter(p => !(/:not\(\[data-dead\]\)/.test(sel) && p.attrs['data-dead'] !== undefined))}});
+        document: {querySelector: () => null, querySelectorAll: (sel) => pieces.filter(p => !(/:not\(\[data-dead\]\)/.test(sel) && p.attrs['data-dead'] !== undefined))}});
     try {
         vm.runInContext(declSrc(s, 'DEFAULT_POSITION') + declSrc(s, 'CC_VARIANTS_COLORS') + fn('variants960Board')
             + ['getChesscomVariantsOrientation', 'variantsSide', 'variantsMen', 'variantsSideFromList', 'variantsSideByHeight', 'variantsPliesShown', 'labelGeometry', 'spriteLightness'].map(fn).join('') + cut('let seen960Start = null;', 'function readStartPos(url) {')
@@ -2314,13 +2314,13 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     const labels = [];
     for (let r = 1; r <= 14; r++) labels.push({textContent: String(r), getAttribute: k => ({x: '0.1', y: String(14 - r + 0.5)})[k]});
     for (let i = 0; i < 14; i++) labels.push({textContent: files[i], getAttribute: k => ({x: String(i + 0.5), y: '13.9'})[k]});
-    const svg = {getAttribute: () => 'Coordinates', querySelectorAll: () => labels, parentElement: null};
+    const svg = {querySelectorAll: () => labels, parentElement: null};
     const document = {
         body: {innerText: ''},
         querySelector: (s) => s === '.TheBoard-squares' ? {getBoundingClientRect: () => ({width: 14 * SZ, left: 0, top: 0})}
+                           : s === 'svg[class*="Coordinates"]' ? svg
                            : s === '.game-details-type' ? {innerText: '2 | 10 Teams'} : null,
         querySelectorAll: (s) => {
-            if (s === 'svg') return [svg];
             if (s === '.moves-table-cell.moves-move') return cells.map(t => ({textContent: t}));
             if (s === '.piece') return Object.entries(pieces).map(([sq, [seat, type]]) => {
                 const col = files.indexOf(sq[0]), row = 14 - parseInt(sq.slice(1));
@@ -5672,13 +5672,13 @@ function panelDragRig(opts = {}) {
     const labels = [];
     for (let r = 1; r <= 14; r++) labels.push({textContent: String(r), getAttribute: k => ({x: '0.1', y: String(14 - r + 0.5)})[k]});
     for (let i = 0; i < 14; i++) labels.push({textContent: files[i], getAttribute: k => ({x: String(i + 0.5), y: '13.9'})[k]});
-    const svg = {getAttribute: () => 'Coordinates', querySelectorAll: () => labels, parentElement: null};
+    const svg = {querySelectorAll: () => labels, parentElement: null};
     const document = {
         body: {innerText: ''},
         querySelector: (s) => s === '.TheBoard-squares' ? {getBoundingClientRect: () => ({width: 14 * SZ, left: 0, top: 0})}
+                           : s === 'svg[class*="Coordinates"]' ? svg
                            : s === '.game-details-type' ? {innerText: '1 | 5 FFA'} : null,
         querySelectorAll: (s) => {
-            if (s === 'svg') return [svg];
             if (s === '.moves-table-cell.moves-move') return cells.map(t => ({textContent: t}));
             if (s === '.piece') return pieces.map(([sq, seat, type, flag]) => {
                 const col = files.indexOf(sq[0]), row = 14 - parseInt(sq.slice(1));
@@ -6558,9 +6558,9 @@ function panelDragRig(opts = {}) {
         const node = (attrs, text = '') => ({textContent: text, getAttribute: n => attrs[n] ?? null, hasAttribute: n => n in attrs, getBoundingClientRect: () => rect(0, 0, 8 * S)});
         const men = () => { const out = []; w.fen.split(' ')[0].split('/').forEach((rank, y) => { let x = 0; for (const ch of rank) { if (/\d/.test(ch)) { x += +ch; continue; }
             const [X, Y] = w.black ? [7 - x, 7 - y] : [x, y]; x++; out.push(node({'data-piece': ch.toUpperCase(), 'data-color': ch < 'a' ? '5' : '6', style: `transform: translate(${X * S + w.slide}px, ${Y * S}px)`})); } }); return out; };
-        const coords = {getAttribute: () => 'Coordinates-component', parentElement: node({}), querySelectorAll: () => !w.labels ? [] : [...'12345678'].flatMap((_, i) => [node({x: '0.02', y: String(i + .2)}, String(w.black ? i + 1 : 8 - i)), node({x: String(i + .85), y: '7.95'}, 'abcdefgh'[w.black ? 7 - i : i])])};
+        const coords = {parentElement: node({}), querySelectorAll: () => !w.labels ? [] : [...'12345678'].flatMap((_, i) => [node({x: '0.02', y: String(i + .2)}, String(w.black ? i + 1 : 8 - i)), node({x: String(i + .85), y: '7.95'}, 'abcdefgh'[w.black ? 7 - i : i])])};
         const st = {site: 'chesscom', location: {pathname: '/variants/king-of-the-hill/game/1'}, Chess, getBoard: () => node({}), getMoveRecords: () => w.sans.map(s => ({textContent: s})),
-            document: {querySelector: q => q === '.moves-atMoveOfTotal' && w.at != null ? {textContent: `${w.at}/${w.sans.length}`} : null, querySelectorAll: q => q === 'svg' ? [coords] : men()}};
+            document: {querySelector: q => /Coordinates/.test(q) ? coords : q === '.moves-atMoveOfTotal' && w.at != null ? {textContent: `${w.at}/${w.sans.length}`} : null, querySelectorAll: () => men()}};
         return Object.assign(w, pageWorld.world(['CC_VARIANTS_COLORS', 'FOURPC_FILES', 'detectChesscomVariant', 'labelGeometry', 'variantsGeometry', 'variantsPliesShown', 'variantsReplayMemo', 'variantsReplay', 'variantsSide', 'getChesscomVariantsOrientation', 'variantsMen', 'variantsSideFromList', 'variantsSideByHeight'], st));
     };
     const play = (w, sans, plies = sans.length) => { const c = new Chess('kingofthehill'); sans.slice(0, plies).forEach(m => c.move(m)); return Object.assign(w, {sans, fen: c.fen()}); };
