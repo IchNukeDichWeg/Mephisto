@@ -4,7 +4,7 @@
 (function (root) {
 'use strict';
 
-const Core = root.MephistoReviewCore, {makeEngine, LIMIT_INFINITE} = root.MephistoEngines;
+const Core = root.MephistoReviewCore, {makeEngine} = root.MephistoEngines;
 
 // `q`, the question: {fen, color, lines: the engine's there, uci: the game's move, after: the score after that move if
 // known, rating, prevLost, prevCapture: the square the opponent just captured on, engineId, opts}.
@@ -60,8 +60,8 @@ function createJudge(client = 'review-retry') {
         const mine = seq, fen = chess.fen(), turn = chess.turn();   // now: the caller may play on with this board
         try {
             const o = q.opts || {};
-            // an unbounded review (`go infinite`) has no budget to reuse: one search gets depth 16
-            const bounded = o.limitKind === 'depth' || (o.limitValue && o.limitValue < LIMIT_INFINITE);
+            // a kept report can come from a version that had "no time limit" (1e9): no budget to reuse, one search gets depth 16
+            const bounded = o.limitKind === 'depth' || (o.limitValue && o.limitValue < 1e9);
             const opts = {variant: 'chess', multipv: 1,
                 limitKind: bounded ? o.limitKind : 'depth', limitValue: bounded ? o.limitValue : 16,
                 threads: Math.max(1, +o.threads || 1), hash: Math.max(16, +o.hash || 64)};

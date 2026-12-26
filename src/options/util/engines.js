@@ -4,9 +4,6 @@
 // One copy for both pages, so the offscreen client-id rule below is learned once.
 const Core = self.MephistoReviewCore;
 
-// The sentinel limit that means `go infinite`: nothing here ends such a search but stopSearch().
-const LIMIT_INFINITE = 1e9;
-
 // The engines a review can judge a game with. Native entries are probed for a live host before they
 // are offered: an uninstalled one sits at 0% forever.
 // Maia is NOT here: it answers "what would a human play", not "how good was this move", and a review
@@ -235,19 +232,18 @@ class WasmEngine {
     once(pred, timeoutMs, alive = null) {
         if (this.crashed) return Promise.reject(this.crashError());
         return new Promise((resolve, reject) => {
-            // Infinity = wait for ever; setTimeout would coerce it to 0 and fire at once
-            const arm = () => Number.isFinite(timeoutMs) ? setTimeout(() => {
+            const arm = () => setTimeout(() => {
                 off();
                 reject(new Error(`the engine stopped answering after ${Math.round(timeoutMs / 1000)}s`));
-            }, timeoutMs) : null;
+            }, timeoutMs);
             let timer = arm();
             const fn = (msg) => {
                 if (pred(msg)) { off(); resolve(msg); return; }
                 if (msg.kind === 'error' && this.crashed) { off(); reject(this.crashError()); return; }
-                if (alive && timer && alive(msg)) { clearTimeout(timer); timer = arm(); }
+                if (alive?.(msg)) { clearTimeout(timer); timer = arm(); }
             };
             const off = () => {
-                if (timer) clearTimeout(timer);
+                clearTimeout(timer);
                 this.waiters.delete(bail);
                 const i = this.listeners.indexOf(fn);
                 if (i >= 0) this.listeners.splice(i, 1);
@@ -380,16 +376,13 @@ class WasmEngine {
     goCommand() {
         if (this.isMaia()) return 'go';                       // one forward pass; no budget to give
         const {limitKind, limitValue} = this.opts;
-        if (limitKind === 'depth') return `go depth ${limitValue}`;
-        return limitValue >= LIMIT_INFINITE ? 'go infinite' : `go movetime ${limitValue}`;
+        return limitKind === 'depth' ? `go depth ${limitValue}` : `go movetime ${limitValue}`;
     }
 
     // A backstop, not a budget: cutting a slow 4-thread depth-20 search short would corrupt the review.
     searchTimeout() {
         const {limitKind, limitValue} = this.opts;
-        if (limitKind === 'depth') return 180000;
-        if (limitValue >= LIMIT_INFINITE) return Infinity;   // no time limit means none
-        return Math.max(30000, limitValue * 20);
+        return limitKind === 'depth' ? 180000 : Math.max(30000, limitValue * 20);
     }
 
     toResult(slots, turn, depth, nodes) {
@@ -709,5 +702,5 @@ function nativeHostAvailable(portName) {
 self.MephistoEngines = {
     ENGINES, MAIA_BANDS, WasmEngine, NativeEngine, makeEngine, nativeHostAvailable,
     MAIA_RATING_KINDS, takesRating, ratingSteps, ratingFor, humanLabel, reviewEngines,
-    NATIVE_DEPTH_CAP_MS, LIMIT_INFINITE,
+    NATIVE_DEPTH_CAP_MS,
 };

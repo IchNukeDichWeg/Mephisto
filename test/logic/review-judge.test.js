@@ -2,7 +2,7 @@
 const {vm, eq, chessWorld, source} = require('./harness');
 const engines = [], c = chessWorld({console, Promise}, ['src/scripts/classify-core.js', 'src/options/pages/review/review-core.js']);
 let boot = null, answer = async () => ({lines: [{cp: 100}]});
-c.MephistoEngines = {LIMIT_INFINITE: 1e9, makeEngine: (id, opts, client) => { const e = {id, opts, client, asked: [], disposed: 0, stopped: 0, stopSearch: () => { e.stopped++; }, start: async () => { await boot; e.started = true; }, analyse: async (fen, turn) => { if (!e.started) throw new Error('not started'); e.asked.push(turn); e.fen = fen; return answer(fen); }, dispose() { e.disposed++; }}; engines.push(e); return e; }};
+c.MephistoEngines = {makeEngine: (id, opts, client) => { const e = {id, opts, client, asked: [], disposed: 0, stopped: 0, stopSearch: () => { e.stopped++; }, start: async () => { await boot; e.started = true; }, analyse: async (fen, turn) => { if (!e.started) throw new Error('not started'); e.asked.push(turn); e.fen = fen; return answer(fen); }, dispose() { e.disposed++; }}; engines.push(e); return e; }};
 vm.runInContext(source('src/options/pages/review/review-judge.js'), c, {filename: 'review-judge.js'});
 const Core = c.MephistoReviewCore, Chess = vm.runInContext('Chess', c), {createJudge} = c.MephistoReviewJudge;
 

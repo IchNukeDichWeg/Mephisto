@@ -266,9 +266,6 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     ok('a fresh depth 16 reads Standard with Custom unlisted; depth 24 and any time read Custom, listed',
        JSON.stringify([fresh, typed, time]) === JSON.stringify([['16', true], ['', false], ['', false]]), [fresh, typed, time]);
     ok('the preset stays on screen in Time mode, where it reads Custom', !/sel\.style\.display/.test(fnp('syncDepthPreset')));
-    // and the budget must still reach the engine as a real depth limit
-    const ej = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
-    ok('a depth budget is sent as `go depth N`', /if \(limitKind === 'depth'\) return `go depth \$\{limitValue\}`;/.test(ej));
 }
 // ==== END AGENT HOTKEY CHECKS ====
 
@@ -3838,11 +3835,11 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
        JSON.stringify(re) === JSON.stringify(['2/2', '2/2', '2/3', '2/4', '3/6', '4/8', '4/8', '2/3']), re);
     const W = (opts, name = 'stockfish-18-nnue') => new E.WasmEngine(name, opts, 'g6');
     const d = W({limitKind: 'depth', limitValue: 18}), t = W({limitKind: 'time', limitValue: 500}), t2 = W({limitKind: 'time', limitValue: 2000});
-    const inf = W({limitKind: 'time', limitValue: E.LIMIT_INFINITE}), maia = W({limitKind: 'depth', limitValue: 18}, 'maia3');
-    ok('G6: engines: WasmEngine.goCommand: depth, movetime, infinite at the sentinel, bare go for a one-pass net',
-       d.goCommand() === 'go depth 18' && t.goCommand() === 'go movetime 500' && inf.goCommand() === 'go infinite' && maia.goCommand() === 'go');
-    ok('G6: engines: WasmEngine.searchTimeout: 180 s for depth, 20x the movetime with a 30 s floor, none for infinite',
-       d.searchTimeout() === 180000 && t.searchTimeout() === 30000 && t2.searchTimeout() === 40000 && inf.searchTimeout() === Infinity);
+    const maia = W({limitKind: 'depth', limitValue: 18}, 'maia3');
+    ok('G6: engines: WasmEngine.goCommand: depth, movetime, bare go for a one-pass net',
+       d.goCommand() === 'go depth 18' && t.goCommand() === 'go movetime 500' && maia.goCommand() === 'go');
+    ok('G6: engines: WasmEngine.searchTimeout: 180 s for depth, 20x the movetime with a 30 s floor',
+       d.searchTimeout() === 180000 && t.searchTimeout() === 30000 && t2.searchTimeout() === 40000);
     ok('G6: engines: the client id is the slot name plus the page tag, "review" by default; one-pass nets are recognised by name',
        /^g6@[a-z0-9]+$/.test(d.clientId) && /^review@/.test(new E.WasmEngine('x', {}).clientId)
        && ['maia', 'maia2', 'maia3', 'elite-leela'].every(n => W({}, n).isMaia()) && !d.isMaia());

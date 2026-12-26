@@ -12,8 +12,7 @@ import {EE_VERSION, EE_CLASS, eeCached, eeDownload, eeForget, eeRun, eeCommands,
 const Core = self.MephistoReviewCore;
 
 const {ENGINES, MAIA_BANDS, makeEngine, nativeHostAvailable,
-       takesRating, ratingSteps, ratingFor, humanLabel, reviewEngines,
-       LIMIT_INFINITE} = self.MephistoEngines;
+       takesRating, ratingSteps, ratingFor, humanLabel, reviewEngines} = self.MephistoEngines;
 
 const tr = (key, dflt, vars) => (typeof MephistoI18n !== 'undefined' ? MephistoI18n.t(key, dflt, vars)
     : String(dflt).replace(/\{(\w+)\}/g, (m, k) => (vars && k in vars ? String(vars[k]) : m)));

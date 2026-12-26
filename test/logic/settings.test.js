@@ -2678,7 +2678,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     };
     const pump = () => { while (!hold && jobs.length) { const f = jobs.shift(); Promise.resolve().then(() => answer(f)); } };
     c = vm.createContext({console, setTimeout, clearTimeout, clearInterval, Promise, Error, Map, Math, Number,
-        LIMIT_INFINITE: 1e9, ONE_PASS_NETS: ['maia'],
+        ONE_PASS_NETS: ['maia'],
         Core: {
             parseInfo: (l) => { const m = /^info depth (\d+) multipv (\d+) score cp (-?\d+) pv (\S+)/.exec(l); return m ? {depth: +m[1], multipv: +m[2], score: +m[3], pv: [m[4]], nodes: 0} : null; },
             toWhiteCp: (s) => s,

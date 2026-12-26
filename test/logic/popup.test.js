@@ -9401,11 +9401,11 @@ const G1 = (() => {
         + 'const uciToSan = (f, u) => u; const pvToSan = (f, pv) => pv; const scoreText = (cp) => String(cp);'
         + 'let arrows = null, bar = null; const drawArrows = (p, pl) => { arrows = [p, pl]; }; const renderEvalBar = (p) => { bar = p; };'
         + 'const setGraphCursor = () => {}; const syncMistakeNav = () => {}; const ensureBoard = (pl) => { built.push(!!pl); };'
-        + 'const reportVariant = () => report?.opts?.variant || "chess"; const LIMIT_INFINITE = 1e9;'
+        + 'const reportVariant = () => report?.opts?.variant || "chess";'
         + 'const document = {querySelectorAll: () => [], querySelector: () => null};'
         + 'const makeEngine = (id, opts, client) => { const e = {id, opts, client, disposed: false, start: async () => {}, '
         + '  analyse: async (f, t) => { e.asked = [f, t]; return {lines: [{cp: 120, pv: []}]}; }, dispose() { e.disposed = true; }}; engines.push(e); return e; };'
-        + 'let retry = null; self.MephistoEngines = {makeEngine, LIMIT_INFINITE};' + fs.readFileSync(ROOT + '/src/options/pages/review/review-judge.js', 'utf8') + 'const retryJudge = self.MephistoReviewJudge.createJudge();'
+        + 'let retry = null; self.MephistoEngines = {makeEngine};' + fs.readFileSync(ROOT + '/src/options/pages/review/review-judge.js', 'utf8') + 'const retryJudge = self.MephistoReviewJudge.createJudge();'
         + ['canRetry(', 'retryBoard(', 'retryTargets(', 'retryPromotes(', 'startRetry(', 'paintRetry(', 'endRetry(', 'retryAgain(', 'tryMove(', 'retryQuestion(', 'retryMove(', 'pvSpan(', 'attemptBits(', 'lineHtml(', 'renderRetry(']
             .map(h => fn('function ' + h)).join('\n'), c);
     const MATE = C.MATE_CP;
