@@ -3443,7 +3443,6 @@ function syncBudgetFor4pc(fourPc) {
     sel.value = to;
     setCfg('rv_limit_kind', to);
     syncLimitUi();
-    syncDepthPreset();
 }
 
 // `typing`: stored but not written back: clamping a half-typed number turned `0` into `0.1` and
@@ -3451,7 +3450,7 @@ function syncBudgetFor4pc(fourPc) {
 function syncLimitUi(fromInput, typing = false) {
     const kind = $('rv_limit_kind').value;
     const num = $('rv_limit_num');
-    if (typing && !isFinite(parseFloat(num.value))) return;
+    if (typing && !isFinite(parseFloat(num.value))) return syncDepthPreset();
     const isD = kind === 'depth';
     num.step = isD ? 1 : 0.5;            // the -/+ buttons read this
     // The arrow keys step from min, so a 0.1 min put them on 0.6, 1.1 while the buttons gave 1.5
@@ -3470,7 +3469,7 @@ function syncLimitUi(fromInput, typing = false) {
     $('rv_limit_value').value = value;
     setCfg('rv_limit_value', value);
     setCfg(PER_KIND_KEY[kind], value);
-    updateEngineOptions();
+    syncDepthPreset();
 }
 
 // A native engine is disabled for ONE reason only: its host is not installed (an old host falls
@@ -4036,9 +4035,7 @@ function wireBudget() {
     $('rv_limit_kind').value = cfg('rv_limit_kind');
     $('rv_limit_kind').addEventListener('change', () => {
         setCfg('rv_limit_kind', $('rv_limit_kind').value);
-        // after the box holds this kind's number, or a stored rung showed as Custom
         syncLimitUi();
-        syncDepthPreset();
     });
     // the preset stores nothing of its own: the box stays the single source of truth
     $('rv_depth_preset')?.addEventListener('change', () => {
@@ -4050,10 +4047,7 @@ function wireBudget() {
         }
         $('rv_limit_num').value = v;
         syncLimitUi(true);
-        syncDepthPreset();
     });
-    $('rv_limit_num')?.addEventListener('change', syncDepthPreset);
-    $('rv_limit_num')?.addEventListener('input', syncDepthPreset);
     // raise a stored Lines of 1 to the floor of 2 the run uses
     if (+cfg('rv_multipv') < 2) setCfg('rv_multipv', 2);
     bindNumber('rv_multipv', 'rv_multipv');
@@ -4259,8 +4253,6 @@ class ReviewPage {
         wireReportOptions();
         wireEngineSelect();
         syncLimitUi();
-        // the preset after syncLimitUi has filled the box: synced on an empty box, a stored Deep (24) showed as Custom
-        syncDepthPreset();
         SettingsPage.prototype.wireAdvanced.call(null);
         probeNativeHosts();
 

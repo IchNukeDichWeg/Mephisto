@@ -59,7 +59,7 @@ const putPage = (P, next = {all: [], byId: {}}) => { P.all.splice(0, P.all.lengt
     eq('REVIEW-WIRE: the listeners per control', map, {
         rv_pgn: 'input:1', rv_file_btn: 'click:1', rv_file: 'change:1', rv_clip_btn: 'click:1', rv_sample_btn: 'click:1', rv_clear_btn: 'click:1', rv_fetch_btn: 'click:1',
         rv_game_select: 'change:1', rv_mode: 'change:1', rv_depth_preset: 'change:1', rv_explain: 'change:1', rv_variant: 'change:1', rv_variant_which: 'change:1',
-        rv_engine: 'change:1', rv_limit_kind: 'change:1', rv_limit_num: 'input:2 change:2', rv_multipv: 'change:1', rv_cpu: 'change:1', rv_human: 'change:1', rv_maia_band: 'change:1',
+        rv_engine: 'change:1', rv_limit_kind: 'change:1', rv_limit_num: 'input:1 change:1', rv_multipv: 'change:1', rv_cpu: 'change:1', rv_human: 'change:1', rv_maia_band: 'change:1',
         rv_maia3_elo: 'change:1', rv_human_report: 'change:1', rv_strength: 'change:1', rv_book: 'change:1', rv_pgn_evals: 'change:1', rv_run: 'click:1', rv_run_all: 'click:1', rv_stop: 'click:1',
         rv_export: 'click:1', rv_fit: 'click:1', rv_fit_w: 'click:1', rv_fit_b: 'click:1', rv_fit_cancel: 'click:1', rv_ccr_run: 'click:1', rv_ccr_copy: 'click:1', rv_ccr_save: 'click:1',
         rv_ccr_ticket: 'click:1', rv_ee_tier: 'change:1', rv_ee_get: 'click:1', rv_ee_run: 'click:1', rv_ee_update: 'click:1', rv_ee_forget: 'click:1', rv_sf_get: 'click:1',
@@ -104,6 +104,9 @@ const putPage = (P, next = {all: [], byId: {}}) => { P.all.splice(0, P.all.lengt
     try { await B.c.__page.onInit(); } catch (e) { threw2 = e.stack || String(e); }
     eq('REVIEW-WIRE: a revisit wires the new page the same way, and the document and window hooks stay single',
         [threw2, JSON.stringify(listenerMap(B.P)) === JSON.stringify(map), (B.P.doc.L.keydown || []).length, (B.win.L.pagehide || []).length, (B.win.L.hashchange || []).length], [null, true, 1, 1, 1]);
+
+    const preset = async (depth) => { const D = boot({store: {...store, rv_limit_kind: 'depth', rv_limit_depth: depth}}); await D.c.__page.onInit(); return [D.P.byId.rv_limit_num.value, D.P.byId.rv_depth_preset.value]; };
+    eq('REVIEW-WIRE: on page open a stored depth of 18 shows its preset, and 20 shows Custom', [await preset(18), await preset(20)], [['18', '18'], ['20', '']]);
 })().catch(e => { fails++; console.log('FAIL REVIEW-WIRE threw: ' + (e && e.stack || e)); });
 
 // ---- whole runs: the real page, the real WasmEngine, and a stand-in for the offscreen document's engines ----

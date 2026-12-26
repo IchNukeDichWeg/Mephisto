@@ -786,7 +786,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     const els = {rv_limit_kind: {value: 'time'}, rv_limit_num: {value: ''}, rv_limit_value: {value: ''}};
     const saved = {};
     const c = vm.createContext({$: id => els[id], isFinite, parseFloat, Math, String, storedFor: () => 1000, DEPTH_DEFAULT: 20, TIME_DEFAULT_MS_UI: 1000,
-        setCfg: (k, v) => { saved[k] = v; }, PER_KIND_KEY: {time: 'rv_limit_time', depth: 'rv_limit_depth'}, updateEngineOptions() {}});
+        setCfg: (k, v) => { saved[k] = v; }, PER_KIND_KEY: {time: 'rv_limit_time', depth: 'rv_limit_depth'}, syncDepthPreset() {}});
     vm.runInContext(syncSrc, c);
     const type = (v) => { els.rv_limit_num.value = v; c.syncLimitUi(true, true); return els.rv_limit_num.value; };
     ok('typing 0 leaves the box at 0 (not 0.1) and stores the clamped 100 ms', type('0') === '0' && saved.rv_limit_value === 100, [els.rv_limit_num.value, saved.rv_limit_value]);
@@ -1401,7 +1401,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     for (const e of Object.values(els)) e.addEventListener = (ev, f) => { (handlers[ev] = handlers[ev] || []).push(f); };
     const store = {rv_limit_kind: 'time', rv_limit_depth: 24, rv_limit_time: 2000};
     const c = vm.createContext({Math, String, isFinite, parseFloat, parseInt, $: (id) => els[id], document: {getElementById: (id) => els[id]},
-        cfg: (k) => store[k], setCfg: (k, v) => { store[k] = v; }, updateEngineOptions() {}, DEPTH_DEFAULT: 20, TIME_DEFAULT_MS_UI: 500,
+        cfg: (k) => store[k], setCfg: (k, v) => { store[k] = v; }, DEPTH_DEFAULT: 20, TIME_DEFAULT_MS_UI: 500,
         PER_KIND_KEY: {depth: 'rv_limit_depth', time: 'rv_limit_time'}, storedFor: (k) => store[k === 'depth' ? 'rv_limit_depth' : 'rv_limit_time']});
     vm.runInContext(fn('syncDepthPreset') + fn('syncLimitUi'), c);
     const bud = declSrc(rj, 'wireBudget');
@@ -1411,12 +1411,6 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     handlers.change[0]();
     ok('REVIEWA-7: switching Time to Depth shows the stored depth 24 as its rung, not Custom',
        els.rv_limit_num.value === '24' && els.rv_depth_preset.value === '24', [els.rv_limit_num.value, els.rv_depth_preset.value]);
-    // page open: the preset is synced after syncLimitUi has filled the box, not before
-    const init = rj.slice(rj.indexOf('class ReviewPage {'));
-    const fill = init.indexOf("        wireEngineSelect();\n        syncLimitUi();\n");
-    const presetCalls = [...init.matchAll(/^ {8}syncDepthPreset\(\);$/gm)].map(m => m.index);
-    ok('REVIEWA-7: on page open the preset is synced only after the box is filled',
-       fill > 0 && presetCalls.length >= 1 && presetCalls.every(i => i > fill), [fill, presetCalls]);
 }
 // ---- audit 3.1.330 REVIEWA-8: a non-chess Game type shows Mephisto's engine without saving it over the user's mode ----
 {
@@ -1496,7 +1490,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
         rv_depth_preset: {value: '24', style: {}, options: ['', '18', '22', '24', '26'].map(value => ({value}))}};
     const store = {rv_limit_kind: 'depth', rv_limit_value: 24, rv_limit_depth: 24, rv_limit_time: 2000};
     const c = vm.createContext({Math, String, isFinite, parseFloat, parseInt, $: (id) => els[id], document: {getElementById: (id) => els[id]},
-        cfg: (k) => store[k], setCfg: (k, v) => { store[k] = v; }, updateEngineOptions() {}, DEPTH_DEFAULT: 20, TIME_DEFAULT_MS_UI: 500,
+        cfg: (k) => store[k], setCfg: (k, v) => { store[k] = v; }, DEPTH_DEFAULT: 20, TIME_DEFAULT_MS_UI: 500,
         PER_KIND_KEY: {depth: 'rv_limit_depth', time: 'rv_limit_time'}, storedFor: (k) => store[k === 'depth' ? 'rv_limit_depth' : 'rv_limit_time']});
     const helper = rj.indexOf('let budgetKindBefore4pc');
     vm.runInContext(fn('syncDepthPreset') + fn('syncLimitUi')
@@ -6098,7 +6092,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     const rv = reviewSource();
     const els = {rv_limit_kind: {value: 'time'}, rv_limit_num: {value: ''}, rv_limit_value: {value: ''}, rv_limit_unit: {hidden: true}};
     const c = vm.createContext({$: id => els[id], isFinite, parseFloat, Math, String, storedFor: (k) => k === 'time' ? 1000 : 16,
-        DEPTH_DEFAULT: 20, TIME_DEFAULT_MS_UI: 1000, setCfg() {}, PER_KIND_KEY: {time: 'rv_limit_time', depth: 'rv_limit_depth'}, updateEngineOptions() {}});
+        DEPTH_DEFAULT: 20, TIME_DEFAULT_MS_UI: 1000, setCfg() {}, PER_KIND_KEY: {time: 'rv_limit_time', depth: 'rv_limit_depth'}, syncDepthPreset() {}});
     vm.runInContext(declSrc(rv, 'syncLimitUi'), c);
     c.syncLimitUi();
     const n = els.rv_limit_num;
