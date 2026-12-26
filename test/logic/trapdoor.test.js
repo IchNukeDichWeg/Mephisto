@@ -1,7 +1,7 @@
 // Logic checks: Trap Door Chess (its rules, the page reader, the panel, the Analysis page, its native host).
 // Run alone with: node test/logic/trapdoor.test.js
 const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, declsOf, panelSource, contentSource, reviewSource, analysisSource, generalSource} = require('./harness');
-const {fakeWorld} = require('../fake-world');
+const {fakeWorld} = require('../fake-world'), {python} = require('../python');
 const crypto = require('crypto'), {execFile} = require('child_process');
 const DIR = ROOT + '/src/options/pages/analysis/', an = analysisSource();
 const decls = (...names) => declsOf(an, names) + '\n';
@@ -473,8 +473,7 @@ const decls = (...names) => declsOf(an, names) + '\n';
     }
 
     // ---- the native host, over a stand-in engine ----
-    const run = `import json, os, shutil, stat, struct, subprocess, sys, tempfile, time
-d = tempfile.mkdtemp(); eng = os.path.join(d, 'eng')
+    const run = `d = tempfile.mkdtemp(); eng = os.path.join(d, 'eng')
 open(eng, 'w').write('#!' + sys.executable + '''
 import sys, threading
 stop = threading.Event(); pos = ''; wide = 1; log = open(__file__ + '.log', 'a')
@@ -537,10 +536,9 @@ if out['configure'].get('ok'):
 p.stdin.close(); out['exit'] = p.wait(10)
 out['log'] = open(eng + '.log').read().split('\\n'); shutil.rmtree(d, ignore_errors=True)
 print(json.dumps(out))`;
-    const host = (variant, net, lines = 'False') => new Promise(res => execFile('python3', ['-I', '-B', '-c', run, ROOT + '/native-host/trapdoor-host.py', variant, net, lines], {encoding: 'utf8', timeout: 120000},
-        (e, out, err) => { if (e && e.code === 'ENOENT') return res(null); try { res(JSON.parse(out)); } catch (x) { res({log: [], failed: (err || '').slice(-400)}); } }));
+    const host = (variant, net, lines = 'False') => python('Trap Door host', run, [ROOT + '/native-host/trapdoor-host.py', variant, net, lines]);
     const [h, multi, plain, noNet] = await Promise.all([host('trapdoor', ''), host('trapdoor', '', 'True'), host('chess', ''), host('trapdoor', '/missing.nnue')]);
-    if (!h) { console.log('ok   Trap Door host: skipped (no python3 here)'); return; }
+    if (!(h && multi && plain && noNet)) return;
     ok('the host answers a ping without starting the engine', h.ping?.ok === true && h.ping.protocol >= 3 && h.started === false, h.failed || h.ping);
     ok('the engine gets the variant and only the options it declares', h.configure?.ok === true && h.log.includes('setoption name UCI_Variant value trapdoor')
        && h.log.includes('setoption name Threads value 2') && !h.log.some(l => /MultiPV/.test(l)), h.log);

@@ -1,6 +1,6 @@
 // The logic suite. Runs every shard in test/logic in parallel, one child process each, and prints:
 // each shard's ok/FAIL lines (other tools count the ^ok lines), a crashed or hung shard as a FAIL with
-// its stderr, and last "all passed" or "N FAILED", exiting 1 on any failure.
+// its stderr, how many checks this machine could not run, and last "all passed" or "N FAILED", exiting 1 on any failure.
 //
 //   node test_popup_logic.js [name-filter] [--jobs N] [--timeout SECONDS] [--times] [--list]
 //
@@ -94,12 +94,13 @@ async function main() {
     // Biggest first, so a long shard does not start last when there are more shards than workers.
     const queue = [...shards].sort((a, b) => fs.statSync(b.file).size - fs.statSync(a.file).size);
     const results = new Map();
-    let printed = 0, failures = 0;
+    let printed = 0, failures = 0, skipped = 0;
     // Output keeps shard order whatever order they finish in, so two runs read the same.
     const flush = () => {
         while (printed < shards.length && results.has(shards[printed].name)) {
             const s = shards[printed++], r = results.get(s.name), v = verdict(r, s.name);
             failures += v.fails;
+            skipped += v.body.filter(l => l.startsWith('skip ')).length;
             if (v.body.length && v.body.join('')) process.stdout.write(v.body.join('\n') + '\n');
             if (v.crash) {
                 console.log(v.crash);
@@ -122,6 +123,7 @@ async function main() {
         for (const s of [...shards].sort((a, b) => results.get(b.name).seconds - results.get(a.name).seconds))
             console.log(`# ${s.name.padEnd(16)} ${results.get(s.name).seconds.toFixed(2).padStart(6)} s`);
     }
+    if (skipped) console.log(`${skipped} skipped`);
     console.log(failures ? `${failures} FAILED` : 'all passed');
     process.exitCode = failures ? 1 : 0;
 }

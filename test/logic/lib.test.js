@@ -1,6 +1,7 @@
 // Logic checks: lib/ and the stores.
 // Run alone with: node test/logic/lib.test.js
 const {fs, vm, ROOT, ok, chessWorld, generalSource, offscreenSource} = require('./harness');
+const {python} = require('../python');
 // ---- audit 3.1.328 ANALYSIS-5: Polyglot castling is translated only for a king ----
 {
     const c = {console}; c.self = c; vm.createContext(c);
@@ -190,15 +191,13 @@ const {fs, vm, ROOT, ok, chessWorld, generalSource, offscreenSource} = require('
        JSON.stringify(got) === JSON.stringify({tables: 4, men: {3: 2, 4: 1, 5: 1}}), got);
     ok('STORES-2: ...the real table names are still listed for the prober', inv.names.has('KRPvKR.rtbw') && inv.names.has('KQvK.rtbz'));
     // the native host's tbinfo (Check's host route) uses the same rule
-    const host = fs.readFileSync(ROOT + '/native-host/uci-native-host.py', 'utf8');
-    const m = /\n(def do_tbinfo[\s\S]*?\n)(?=\S)/.exec(host);
     const tmp = fs.mkdtempSync(require('os').tmpdir() + '/tbinfo-');
     try {
         for (const n of real.concat(real.map(x => '._' + x))) fs.writeFileSync(tmp + '/' + n, '');
-        const py = 'import os, json, sys\n' + (m ? m[1] : '') + '\nprint(json.dumps(do_tbinfo({"path": sys.argv[1]}), sort_keys=True))\n';
-        const out = require('child_process').execFileSync('python3', ['-c', py, tmp], {encoding: 'utf8'}).trim();
-        ok('STORES-2: the native host tbinfo counts the same 4 tables', JSON.stringify(JSON.parse(out)) === JSON.stringify({men: {3: 2, 4: 1, 5: 1}, tables: 4}), out);
-    } catch (e) { ok('STORES-2: the native host tbinfo counts the same 4 tables', false, String(e.message).slice(0, 200)); }
+        const out = await python('STORES-2', "print(json.dumps(lift(sys.argv[1], {'do_tbinfo'}, {'os': os})['do_tbinfo']({'path': sys.argv[2]}), sort_keys=True))",
+            [ROOT + '/native-host/uci-native-host.py', tmp]);
+        if (out) ok('STORES-2: the native host tbinfo counts the same 4 tables', JSON.stringify(out) === JSON.stringify({men: {3: 2, 4: 1, 5: 1}, tables: 4}), out);
+    }
     finally { fs.rmSync(tmp, {recursive: true, force: true}); }
 })();
 // ---- audit 3.1.331 STORES-3: a book import whose transaction aborts at commit (disk full) is refused, not reported as saved ----
@@ -647,20 +646,7 @@ const {fs, vm, ROOT, ok, chessWorld, generalSource, offscreenSource} = require('
 
 // ---- G8: the native hosts' pure helpers, lifted with ast and run on real python-chess objects ----
 (async () => {
-    const pyRun = (args, opts) => new Promise(res => require('child_process').execFile('python3', args,
-        Object.assign({encoding: 'utf8', timeout: 60000}, opts),
-        (e, stdout, stderr) => res({error: e && e.code === 'ENOENT' ? e : null, status: e ? e.code : 0, stdout, stderr})));
-    const py = String.raw`import ast, contextlib, glob, io, json, os, shutil, struct, sys, tempfile, threading, types, importlib.util
-try:
-    import chess, chess.engine
-except ImportError:
-    print(json.dumps({'skip': 'no python-chess'})); sys.exit(0)
-def lift(path, names, ns):
-    tree = ast.parse(open(path, encoding='utf-8-sig').read())
-    body = [n for n in tree.body if (isinstance(n, (ast.FunctionDef, ast.ClassDef)) and n.name in names)
-            or (isinstance(n, ast.Assign) and any(getattr(t, 'id', '') in names for t in n.targets))]
-    exec(compile(ast.Module(body=body, type_ignores=[]), path, 'exec'), ns)
-    return ns
+    const py = String.raw`import contextlib, glob, io, chess, chess.engine
 UCI, TET, FETCH, COMMON = sys.argv[1:]
 out = {}
 E = chess.engine
@@ -755,7 +741,7 @@ for env, line in (({'TETRARCH_DIR': '/env/T'}, '/q/T'), ({}, '/q/T'), ({}, None)
     r.append(ns['_resolve_repo']())
 out['resolve_repo'] = r
 # ---- fetch-fairy-nets.py
-spec = importlib.util.spec_from_file_location('ffn', FETCH); f = importlib.util.module_from_spec(spec); spec.loader.exec_module(f)
+f = load(FETCH)
 out['usable'] = [f.native_usable(n) for n in ('nn-1.nnue', 'atomic-2.nnue', 'duck-3.nnue', 'seirawan-4.nnue', '3check-5.nnue')]
 saved = f.chess; f.chess = None; out['usable_nochess'] = f.native_usable('duck-3.nnue'); f.chess = saved
 import time as _t
@@ -790,10 +776,9 @@ out['fetch_own'] = [rc, 'own net folder' in so.getvalue()]
 shutil.rmtree(d, ignore_errors=True)
 print(json.dumps(out))
 `;
-    const r = await pyRun(['-I', '-B', '-c', py, ROOT + '/native-host/uci-native-host.py', ROOT + '/native-host/tetrarch-host.py',
-        ROOT + '/native-host/fetch-fairy-nets.py', ROOT + '/native-host/host_common.py']);
-    let o = {}; try { o = JSON.parse(r.stdout); } catch (e) { o = {err: (r.stderr || '').slice(-600)}; }
-    if (r.error || o.skip) { console.log('ok   G8: native host helpers skipped (' + (r.error ? 'no python3' : o.skip) + ')'); return; }
+    const o = await python('G8: the native host helpers', py, [ROOT + '/native-host/uci-native-host.py', ROOT + '/native-host/tetrarch-host.py',
+        ROOT + '/native-host/fetch-fairy-nets.py', ROOT + '/native-host/host_common.py'], 'chess');
+    if (!o) return;
     const J = JSON.stringify;
     if (o.err) console.log('G8 python said: ' + o.err);
     ok('G8: format_line reports a pv line from White\'s side (black to move, +35 for it = -35) with every UCI field, the bound flag and WDL',

@@ -1,6 +1,7 @@
 // Logic checks: the service worker and updater.
 // Run alone with: node test/logic/background.test.js
 const {fs, vm, ROOT, ok, chessWorld, fakeChrome, eq, declSrc, declsOf, panelSource, contentSource, workerSource, reviewSource, generalSource, source} = require('./harness');
+const {python} = require('../python');
 const rig = require('../updater-rig');
 // The source of several whole declarations, in source order, as the vm runs them.
 const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
@@ -1797,14 +1798,8 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
            local.category === 'blessed-loss' && local.moves[0].uci === 'a5a4' && local.moves[0].category === 'cursed-win', local);
     })();
     // the native host's do_tbprobe, run over a stub tablebase that answers like the one above
-    const py = `import ast, json, sys, os
-import chess, chess.syzygy
-src = open(sys.argv[1], encoding='utf-8-sig').read()
-keep = {'_TB_CATEGORY', 'do_tbprobe'}
-body = [n for n in ast.parse(src).body if (isinstance(n, ast.FunctionDef) and n.name in keep)
-        or (isinstance(n, ast.Assign) and any(getattr(t, 'id', '') in keep for t in n.targets))]
-g = {'os': os}
-exec(compile(ast.Module(body=body, type_ignores=[]), 'host', 'exec'), g)
+    const py = `import chess, chess.syzygy
+g = lift(sys.argv[1], {'_TB_CATEGORY', 'do_tbprobe'}, {'os': os})
 class TB:
     def __enter__(self): return self
     def __exit__(self, *a): pass
@@ -1812,14 +1807,13 @@ class TB:
     def probe_dtz(self, b): return 7 if b.turn else -8
 chess.syzygy.open_tablebase = lambda p: TB()
 print(json.dumps(g['do_tbprobe']({'fen': sys.argv[2], 'path': '/'})))`;
-    const hr = require('child_process').spawnSync('python3', ['-I', '-B', '-c', py, ROOT + '/native-host/uci-native-host.py', FEN(93)], {encoding: 'utf8'});
-    if (/No module named 'chess'/.test(hr.stderr || '')) console.log('ok   SYZYGY-1: native host check skipped (no python-chess)');
-    else {
-        let h = null; try { h = S.judgeAndRank(JSON.parse(hr.stdout), FEN(93)); } catch (e) { h = {err: (hr.stderr || '').slice(-300)}; }
+    python('SYZYGY-1', py, [ROOT + '/native-host/uci-native-host.py', FEN(93)], 'chess').then(got => {
+        if (!got) return;
+        const h = S.judgeAndRank(got, FEN(93));
         const b = answer(93), brief = (a) => JSON.stringify([a.category, a.dtz, (a.moves || []).map(m => [m.uci, m.san, m.category, m.dtz, m.zeroing, m.checkmate, m.stalemate]).sort()]);
         ok('SYZYGY-1: the native host answers the same as the browser: blessed-loss root, king moves cursed-win, the pawn push a win',
            h.category === 'blessed-loss' && brief(h) === brief(b), [h, b]);
-    }
+    });
 }
 // ---- audit 3.1.331 UPDATER-1: only the folder Chrome runs Mephisto from is written, not another copy of the same name ----
 (async () => {
@@ -2185,14 +2179,8 @@ print(json.dumps(g['do_tbprobe']({'fen': sys.argv[2], 'path': '/'})))`;
         ok('SYZYGY-1 (332): ...and a mated root given its online dtz at halfmove 100 stays a loss', root.category === 'loss' && root.dtz === -1, root);
     })();
     // the native host's do_tbprobe over the same stub tables
-    const py = `import ast, json, sys, os
-import chess, chess.syzygy
-src = open(sys.argv[1], encoding='utf-8-sig').read()
-keep = {'_TB_CATEGORY', 'do_tbprobe'}
-body = [n for n in ast.parse(src).body if (isinstance(n, ast.FunctionDef) and n.name in keep)
-        or (isinstance(n, ast.Assign) and any(getattr(t, 'id', '') in keep for t in n.targets))]
-g = {'os': os}
-exec(compile(ast.Module(body=body, type_ignores=[]), 'host', 'exec'), g)
+    const py = `import chess, chess.syzygy
+g = lift(sys.argv[1], {'_TB_CATEGORY', 'do_tbprobe'}, {'os': os})
 class TB:
     def __enter__(self): return self
     def __exit__(self, *a): pass
@@ -2200,13 +2188,12 @@ class TB:
     def probe_dtz(self, b): return 1 if b.turn else (-1 if b.is_checkmate() else -2)
 chess.syzygy.open_tablebase = lambda p: TB()
 print(json.dumps([g['do_tbprobe']({'fen': f, 'path': '/'}) for f in sys.argv[2:]]))`;
-    const hr = require('child_process').spawnSync('python3', ['-I', '-B', '-c', py, ROOT + '/native-host/uci-native-host.py', MATE_FEN, MATED_FEN], {encoding: 'utf8'});
-    if (/No module named 'chess'/.test(hr.stderr || '')) console.log('ok   SYZYGY-1 (332): native host check skipped (no python-chess)');
-    else {
-        let h = []; try { h = JSON.parse(hr.stdout).map((a, i) => S.judgeAndRank(a, [MATE_FEN, MATED_FEN][i])); } catch (e) { h = [(hr.stderr || '').slice(-300)]; }
+    python('SYZYGY-1 (332)', py, [ROOT + '/native-host/uci-native-host.py', MATE_FEN, MATED_FEN], 'chess').then(got => {
+        if (!got) return;
+        const h = got.map((a, i) => S.judgeAndRank(a, [MATE_FEN, MATED_FEN][i]));
         ok('SYZYGY-1 (332): the native host answers the same: mate a7a8 first as loss, the mated root a loss',
            h[0]?.moves?.[0]?.uci === 'a7a8' && h[0].moves[0].category === 'loss' && h[1]?.category === 'loss' && h[1].moves.length === 0, h);
-    }
+    });
 }
 // ---- audit 3.1.332 UPDATER-1: another copy at the SAME version is not the loaded folder either: proven by a file it serves ----
 (async () => {

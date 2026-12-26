@@ -21,6 +21,13 @@ jobs:
         with:
           node-version: 22
 
+      # the native hosts' and Python tools' checks skip without these two
+      - name: Install python-chess + Flask
+        run: |
+          python3 -m venv "$RUNNER_TEMP/py"
+          "$RUNNER_TEMP/py/bin/pip" install --quiet chess flask
+          echo "$RUNNER_TEMP/py/bin" >> "$GITHUB_PATH"
+
       # puppeteer's install step downloads its matching Chrome for Testing (branded Chrome ignores
       # --load-extension, CfT honours it). Installed OUTSIDE the checkout: the checkout IS the
       # unpacked extension, and a node_modules inside it would be loaded along with it. The scripts
@@ -35,14 +42,12 @@ jobs:
       - name: Allow the Chrome sandbox
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
-      # the suite prints FAIL lines but exits 0, so the verdict is read from its output
       - name: Suite
         shell: bash
         run: |
           set -o pipefail
           node test_popup_logic.js | tee suite.log
-          echo "$(grep -c '^ok' suite.log) ok, $(grep -c '^FAIL' suite.log || true) FAIL"
-          ! grep -q '^FAIL' suite.log
+          echo "$(grep -c '^ok' suite.log) ok, $(grep -c '^skip' suite.log || true) skipped"
 
       - name: Fixture harness
         run: node test/run-harness.js

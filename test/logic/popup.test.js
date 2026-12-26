@@ -1,6 +1,7 @@
 // Logic checks: the panel (src/popup).
 // Run alone with: node test/logic/popup.test.js
-const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, clickWiring, panelFiles, panelSource, source, contentSource, workerSource, reviewSource, analysisSource, generalSource, declsOf, CONTENT_FILES, WORKER_FILES, REVIEW_FILES, ANALYSIS_FILES, GENERAL_FILES, offscreenSource} = require('./harness');
+const {fs, vm, ROOT, ok, skip, chessWorld, eq, declSrc, clickWiring, panelFiles, panelSource, source, contentSource, workerSource, reviewSource, analysisSource, generalSource, declsOf, CONTENT_FILES, WORKER_FILES, REVIEW_FILES, ANALYSIS_FILES, GENERAL_FILES, offscreenSource} = require('./harness');
+const {python} = require('../python');
 const {fakeWorld} = require('../fake-world');
 // The humanize guard, time-control and match helpers in popup.js, by name: several vm checks below run them.
 const HZ_GUARD_NAMES = ['HZ_PIECE', 'HZ_HANG_MIN', 'HZ_NATURAL_HANG', 'HZ_WIN_CP', 'HZ_WIN_KEEP', 'HZ_PUNISH_CP', 'HZ_PUNISH_BLATANT_CP', 'HZ_PUNISH_KEEP',
@@ -1422,7 +1423,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
             .map(l => l.split('=')[0]);
         eq('the dropdown lists exactly the engine\'s personalities', opts2, ['---', ...engine]);
     } else {
-        console.log('skip the dropdown vs basic.ini check (Rodent not built here: native-host/build-rodent.sh)');
+        skip('the dropdown vs basic.ini', 'Rodent is not built here (native-host/build-rodent.sh)');
     }
 
     for (const f of fs.readdirSync(ROOT + '/src/i18n/locales').filter(f => f.endsWith('.json'))) {
@@ -3281,23 +3282,17 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
         .finally(() => { held.forEach(res => res.destroy()); server.close(); server.closeAllConnections?.(); }));
 }
 // ---- NATIVE-7 (audit 3.1.329): the Fairy net fetch skips exactly the variants the panel refuses natively ----
-{
+(async () => {
     const src = panelSource();
     const decl = src.slice(src.indexOf('const NATIVE_BOARDLESS_VARIANTS'), src.indexOf('};', src.indexOf('const NATIVE_BOARDLESS_VARIANTS')) + 1);
     const panel = Object.keys(vm.runInNewContext('(' + decl.slice(decl.indexOf('{')) + ')')).sort();
-    // the fetcher asks python-chess, as the host does; run it when this machine can (python3 + chess)
-    const py = `import importlib.util, json, sys
-spec = importlib.util.spec_from_file_location('f', sys.argv[1]); f = importlib.util.module_from_spec(spec); spec.loader.exec_module(f)
-if f.chess is None: print('NOCHESS'); sys.exit(0)
-m = json.load(open(sys.argv[2]))
-print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['dir'] == f.FAIRY_DIR and not f.native_usable(n)), separators=(',', ':')))`;
-    const r = require('child_process').spawnSync('python3', ['-I', '-B', '-c', py, ROOT + '/native-host/fetch-fairy-nets.py', ROOT + '/src/offscreen/engine-assets.json'], {encoding: 'utf8'});
-    const out = (r.stdout || '').trim();
-    if (r.error || out === 'NOCHESS') console.log('ok   NATIVE-7: skipped (no python3 with python-chess here)');
-    else ok('NATIVE-7: the nets the fetcher skips are exactly the variants the panel refuses for the native Fairy (MPH-E08)',
-            r.status === 0 && out === JSON.stringify(panel), [out, panel, (r.stderr || '').slice(-200)]);
+    // the fetcher asks python-chess, as the host does
+    const py = `m = json.load(open(sys.argv[2])); f = load(sys.argv[1])
+print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['dir'] == f.FAIRY_DIR and not f.native_usable(n))))`;
+    const out = await python('NATIVE-7', py, [ROOT + '/native-host/fetch-fairy-nets.py', ROOT + '/src/offscreen/engine-assets.json'], 'chess');
+    if (out) eq('NATIVE-7: the nets the fetcher skips are exactly the variants the panel refuses for the native Fairy (MPH-E08)', out, panel);
     ok('...and the four are not empty (a renamed declaration would make this check vacuous)', panel.length === 4, panel);
-}
+})();
 // ---- X1-5: a Manual Mode change (panel switch or Settings page) clears the 4PC dedupe, so the held position is played ----
 {
     const s = panelSource();
@@ -4605,21 +4600,11 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
     vm.runInContext(cut('function native_host_missing(', '\nlet puzzle_last_sent'), c);
     const detail = c.native_error_detail || (() => '');
     // the real host's analyse answer over a stand-in uci.py that dies at start (as BOUNDARY-3's check, analyse not configure)
-    const run = `import json, os, shutil, struct, subprocess, sys, tempfile
-d = tempfile.mkdtemp(); repo = os.path.join(d, 'Tetrarch'); os.mkdir(repo)
-open(os.path.join(repo, 'uci.py'), 'w').write('import numpy_missing_in_this_python\\n')
-shutil.copy(sys.argv[1], os.path.join(d, 'tetrarch-host.py')); shutil.copy(os.path.join(os.path.dirname(sys.argv[1]), 'host_common.py'), d); open(os.path.join(d, 'tetrarch-path'), 'w').write(repo + '\\n')
-env = dict(os.environ); env.pop('TETRARCH_DIR', None)
-p = subprocess.Popen([sys.executable, os.path.join(d, 'tetrarch-host.py')], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env)
-b = json.dumps({'id': 1, 'cmd': 'analyse', 'fen4': 'x', 'time': 200}).encode(); p.stdin.write(struct.pack('<I', len(b)) + b); p.stdin.flush()
-h = p.stdout.read(4); r = json.loads(p.stdout.read(struct.unpack('<I', h)[0])) if len(h) == 4 else None
-p.stdin.close(); p.wait(10); shutil.rmtree(d, ignore_errors=True)
+    const run = `h = Host(sys.argv[1], 'import numpy_missing_in_this_python\\n')
+r = h.ask(id=1, cmd='analyse', fen4='x', time=200); h.close()
 print(json.dumps(r))`;
-    const r = await new Promise(res => require('child_process').execFile('python3', ['-I', '-B', '-c', run, ROOT + '/native-host/tetrarch-host.py'],
-        {encoding: 'utf8', timeout: 300000}, (e, stdout, stderr) => res({e, stdout, stderr})));
-    let frame = null; try { frame = JSON.parse(r.stdout); } catch (e) { /* no python3 */ }
-    if (!frame) console.log('ok   L35: host half skipped (no python3 here)');
-    else {
+    const frame = await python('L35', run, [ROOT + '/native-host/tetrarch-host.py']);
+    if (frame) {
         // what native_bg makes of an error frame
         const err = new Error(`Native engine: ${frame.error}`), d = detail(err);
         ok('L35: a Tetrarch that dies at start is not read as "not installed"', typeof frame.error === 'string' && !c.native_host_missing(err), frame);
@@ -7589,9 +7574,6 @@ print(json.dumps(r))`;
 // ---- REMOTE-1 (audit 3.1.337): remote-engine.py's startup NOTE names every option the panel overwrites, Premove included ----
 // (the real remote_engine_options() from popup.js gives the keys; the real PANEL_SETS + panel_owned() from remote-engine.py judge them)
 (async () => {
-    const pyRun = (args, opts) => new Promise(res => require('child_process').execFile('python3', args,
-        Object.assign({encoding: 'utf8', timeout: 60000}, opts),
-        (e, stdout, stderr) => res({error: e && e.code === 'ENOENT' ? e : null, status: e ? e.code : 0, stdout, stderr})));
     const popup = panelSource();
     const start = popup.indexOf('function remote_engine_options() {');
     const end = popup.indexOf('\n}\n', start) + 3;
@@ -7605,22 +7587,14 @@ print(json.dumps(r))`;
         Object.keys(ctx.out).forEach(k => keys.add(k));
     }
     ok('REMOTE-1 (3.1.337): the panel always sends Premove to the remote engine', keys.has('Premove'), [...keys]);
-    const py = `import ast, json, sys
-tree = ast.parse(open(sys.argv[1], encoding='utf-8-sig').read())
-body = [n for n in tree.body if (isinstance(n, ast.FunctionDef) and n.name == 'panel_owned')
-        or (isinstance(n, ast.Assign) and any(getattr(t, 'id', None) == 'PANEL_SETS' for t in n.targets))]
-ns = {}
-exec(compile(ast.Module(body=body, type_ignores=[]), sys.argv[1], 'exec'), ns)
-print(json.dumps(ns['panel_owned'](json.loads(sys.argv[2]))))`;
+    const py = `print(json.dumps(lift(sys.argv[1], {'panel_owned', 'PANEL_SETS'}, {})['panel_owned'](json.loads(sys.argv[2]))))`;
     const cli = [...keys].map(k => k + ':1').concat(['SyzygyPath:C:\\syzygy', 'premove:true']);
-    const r = await pyRun(['-I', '-B', '-c', py, ROOT + '/src/scripts/remote-engine.py', JSON.stringify(cli)]);
-    if (r.error) console.log('ok   REMOTE-1 (3.1.337): skipped (no python3 here)');
-    else {
-        let res = null; try { res = JSON.parse(r.stdout); } catch (e) { res = [(r.stderr || '').slice(-300)]; }
-        const missing = [...keys].filter(k => !(res || []).includes(k));
+    const res = await python('REMOTE-1 (3.1.337)', py, [ROOT + '/src/scripts/remote-engine.py', JSON.stringify(cli)]);
+    if (res) {
+        const missing = [...keys].filter(k => !res.includes(k));
         ok('REMOTE-1 (3.1.337): every key remote_engine_options() sends is named in the startup NOTE (Premove included)', missing.length === 0, {missing, res});
         ok('REMOTE-1 (3.1.337): ...matched case-insensitively as typed, and an engine-only option like SyzygyPath is not',
-           Array.isArray(res) && res.includes('premove') && !res.includes('SyzygyPath'), res);
+           res.includes('premove') && !res.includes('SyzygyPath'), res);
     }
     const src = fs.readFileSync(ROOT + '/src/scripts/remote-engine.py', 'utf8');
     const header = src.slice(0, src.indexOf('\nimport '));

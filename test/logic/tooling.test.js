@@ -1,6 +1,7 @@
 // Logic checks: release tools, docs and the manifest.
 // Run alone with: node test/logic/tooling.test.js
-const {contentSource, fs, vm, ROOT, ok, eq, fakeChrome, suiteSource, declSrc, declsOf, methodSrc, panelFiles, panelSource, source, workerSource} = require('./harness');
+const {contentSource, fs, vm, ROOT, ok, eq, skip, fakeChrome, suiteSource, declSrc, declsOf, methodSrc, panelFiles, panelSource, source, workerSource} = require('./harness');
+const {python} = require('../python');
 // one of the repo's own node scripts, run beside the other checks: a synchronous run holds this shard's event loop,
 // and on a busy machine the child processes of its other blocks are cut off with it
 const runNode = (...args) => new Promise(res => require('child_process').execFile(process.execPath, args,
@@ -195,6 +196,21 @@ const runNode = (...args) => new Promise(res => require('child_process').execFil
     const shard = +(/^const SHARD_LIMIT_S = (\d+);/m.exec(fs.readFileSync(ROOT + '/test_popup_logic.js', 'utf8')) || [])[1];
     ok('the runner gives a shard longer than any one child process may take', shard * 1000 >= 2 * CHILD_LIMIT_MS && CHILD_LIMIT_MS >= 300000, [shard, CHILD_LIMIT_MS]);
 })().catch(e => { fails++; console.log('FAIL the limit checks threw: ' + (e && e.stack || e)); });
+// ---- a check that could not run is no passed check ----
+(async () => {
+    const node = (args, env = {}) => new Promise(res => require('child_process').execFile(process.execPath, args,
+        {encoding: 'utf8', env: {...process.env, ...env}, timeout: 60000}, (e, stdout) => res([e ? e.code : 0, stdout])));
+    const py = (code) => ['-e', `require(${JSON.stringify(ROOT + '/test/python')}).python('x', ${JSON.stringify(code)})`];
+    const [none, dead, silent] = await Promise.all([node(py('print(1)'), {PATH: '/nowhere'}), node(py('raise SystemExit(3)')), node(py('print(json.dumps(None))'))]);
+    eq('a machine without Python skips its check, and does not call it ok', none, [0, 'skip x: no python3 here\nall passed\n']);
+    ok('...but a script that dies or answers nothing is a failure', [dead, silent].every(r => r[0] === 1 && /^FAIL x: its Python answers/.test(r[1])), [dead, silent]);
+    const dir = fs.mkdtempSync(require('path').join(require('os').tmpdir(), 'mephisto-runner-'));
+    try {
+        fs.mkdirSync(dir + '/test/logic', {recursive: true}); fs.copyFileSync(ROOT + '/test_popup_logic.js', dir + '/run.js');
+        fs.writeFileSync(dir + '/test/logic/a.test.js', "console.log('ok   one\\nskip two: no three here\\nall passed')");
+        eq('...and the runner prints how many it skipped', await node([dir + '/run.js']), [0, 'ok   one\nskip two: no three here\n1 skipped\nall passed\n']);
+    } finally { fs.rmSync(dir, {recursive: true, force: true}); }
+})();
 // ---- every name the source uses is declared somewhere it can see (audit 3.1.347, test/undeclared.js) ----
 // Planted in every kind of place a file runs in, so the scan is known to see each of them.
 (async () => {
@@ -404,7 +420,7 @@ const runNode = (...args) => new Promise(res => require('child_process').execFil
     const dir = fs.mkdtempSync(require('path').join(require('os').tmpdir(), 'rt2-'));
     try {
         const init = await run(dir, 'git init -q && git -c user.name=t -c user.email=t@t commit -q --allow-empty -m t');
-        if (init.status !== 0) { console.log('ok   RELEASETOOLS-2: skipped (no git)'); return; }
+        if (init.status !== 0) return skip('RELEASETOOLS-2', 'no git here');
         const prev = async () => run(dir, `set -euo pipefail; V=3.1.332\n${line}\necho "PREV=[$PREV]"`);
         const none = await prev();
         await run(dir, 'git tag v3.1.332'); const self = await prev();
@@ -1310,15 +1326,8 @@ const runNode = (...args) => new Promise(res => require('child_process').execFil
 })();
 // ---- G8: the humanize study's shared definitions and helpers (tools/humanize-study), against the JS they port ----
 (async () => {
-    const pyRun = (args, opts) => new Promise(res => require('child_process').execFile('python3', args,
-        Object.assign({encoding: 'utf8', timeout: 60000}, opts),
-        (e, stdout, stderr) => res({error: e && e.code === 'ENOENT' ? e : null, status: e ? e.code : 0, stdout, stderr})));
-    const py = String.raw`import hashlib, io, json, math, os, sys, tempfile, shutil
+    const py = String.raw`import chess, hashlib, io, math
 sys.path.insert(0, sys.argv[1])
-try:
-    import chess
-except ImportError:
-    print(json.dumps({'skip': 'no python-chess'})); sys.exit(0)
 import study_core as sc, accounts, aggregate, tables, extract
 out = {}
 CPS = (-100000, -99990, -3000, -2000, -500, -100, -1, 0, 1, 37, 100, 500, 1999, 2000, 2500, 99001, 100000)
@@ -1447,9 +1456,8 @@ out['ex_filter'] = [list(extract.header_filter(h)) for h in (
     w(Variant=b'Standard', Termination=b'Time forfeit'))]
 print(json.dumps(out))
 `;
-    const r = await pyRun(['-I', '-B', '-c', py, ROOT + '/tools/humanize-study']);
-    let o = {}; try { o = JSON.parse(r.stdout); } catch (e) { o = {err: (r.stderr || '').slice(-600)}; }
-    if (r.error || o.skip) { console.log('ok   G8: humanize study checks skipped (' + (r.error ? 'no python3' : o.skip) + ')'); return; }
+    const o = await python('G8: the humanize study', py, [ROOT + '/tools/humanize-study'], 'chess');
+    if (!o) return;
     const J = JSON.stringify;
     // the JS originals the study ports: classify-core.js winPercent and review-core.js phaseRegionScore
     const cc = fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8');
@@ -1689,13 +1697,12 @@ print(json.dumps(out))
     ok('G8: ...an all-green run reads HARNESS PASS', els.summary.textContent === 'HARNESS PASS: 1/1 ok' && doc.title === 'PASS', [els.summary.textContent, doc.title]);
 }
 // ---- STUDY-PY39: the humanize study tools run on Python 3.9 (macOS /usr/bin/python3); int.bit_count is 3.10+ ----
-{
+(async () => {
     const dir = ROOT + '/tools/humanize-study';
     const calls = fs.readdirSync(dir).filter(f => f.endsWith('.py')).filter(f => /\.bit_count\(\)/.test(fs.readFileSync(dir + '/' + f, 'utf8')));
     ok('STUDY-PY39: no study tool calls .bit_count() (Python 3.10+); they count bits through study_core.popcount', calls.length === 0, calls);
     // Force the pre-3.10 branch on whatever Python runs the suite: the module sees an int with no bit_count.
-    const py = `
-import json, random
+    const py = `import random
 src = open(${JSON.stringify(dir + '/study_core.py')}).read()
 def run(no_bit_count):
     g = {'__name__': 'sc'}
@@ -1709,11 +1716,10 @@ def run(no_bit_count):
 fast, a = run(False)
 slow, b = run(True)
 print(json.dumps([fast, slow, a == b, a[0]]))`;
-    const r = require('child_process').spawnSync('python3', ['-c', py], {encoding: 'utf8', timeout: 60000});
-    let got = null; try { got = JSON.parse(r.stdout.trim()); } catch (e) { got = r.stderr.slice(-300); }
-    ok('STUDY-PY39: ...the pre-3.10 popcount gives the same phase metrics as int.bit_count on 203 boards, and 3.10+ keeps the builtin',
-       Array.isArray(got) && got[0] === true && got[1] === false && got[2] === true && JSON.stringify(got[3]) === '[14,false,0]', got);
-}
+    const got = await python('STUDY-PY39', py);
+    if (got) ok('STUDY-PY39: ...the pre-3.10 popcount gives the same phase metrics as int.bit_count on 203 boards, and 3.10+ keeps the builtin',
+       got[0] === true && got[1] === false && got[2] === true && JSON.stringify(got[3]) === '[14,false,0]', got);
+})();
 // FLAG GUARD (3.1.342): whole games against an instant opponent, on the REAL think chain (test/flag-oracle.mjs
 // at 500 games a row). Since the oracle's lag was refit from WebSocket timings (08.12.2026) the guard's case
 // is 75-move 60+0 games: 75 moves at 30+0 cannot fit in 30 s at the measured floor whatever the guard does.

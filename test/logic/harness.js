@@ -111,6 +111,9 @@ function eq(name, got, want) {
     console.log(`FAIL ${name}\n       got  ${JSON.stringify(got)}\n       want ${JSON.stringify(want)}`);
 }
 
+// A check that cannot run here. It is no "ok": the runner counts it apart.
+const skip = (name, why) => console.log(`skip ${name}: ${why}`);
+
 // A few checks read the suite's own text (its exit-code summary, another block's source). Split, that
 // text is this harness plus the shard the check runs in.
 const suiteSource = (shardFile) => fs.readFileSync(__filename, 'utf8') + '\n' + fs.readFileSync(shardFile, 'utf8');
@@ -170,4 +173,4 @@ function fakeChrome({storage = {}, session = {}, onMessage = () => undefined} = 
     };
 }
 
-module.exports = {fs, vm, ROOT, ok, eq, suiteSource, chessWorld, fakeChrome, CHILD_LIMIT_MS, ...sources};
+module.exports = {fs, vm, ROOT, ok, eq, skip, suiteSource, chessWorld, fakeChrome, CHILD_LIMIT_MS, ...sources};
