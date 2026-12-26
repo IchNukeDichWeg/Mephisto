@@ -22,6 +22,12 @@ import sys, os, struct, json, queue, threading, subprocess, traceback, datetime,
 
 _DIR = os.path.dirname(os.path.abspath(__file__))
 _LOG = os.path.join(_DIR, 'host-debug.log')
+# cut at every start: it grew for ever
+try:
+    if os.path.getsize(_LOG) > 1024 * 1024:
+        os.replace(_LOG, os.path.join(_DIR, 'host-debug.old.log'))
+except OSError:
+    pass   # no log yet, or Windows and another host has it open
 def _dbg(m):
     try:
         with open(_LOG, 'a') as f:
@@ -404,12 +410,9 @@ HOST_PROTOCOL = 2
 def handle(msg):
     mid = msg.get('id')
     cmd = msg.get('cmd')
-    _dbg(f"REQ  id={mid} cmd={cmd!r}")
     try:
         if cmd == 'analyse':
-            res = do_analyse(msg, mid)
-            _dbg(f"DONE id={mid} bestmove={res.get('bestmove')}")
-            send_message({'id': mid, **res, 'done': True})
+            send_message({'id': mid, **do_analyse(msg, mid), 'done': True})
         elif cmd == 'pgn4':
             send_message({'id': mid, **do_pgn4(msg), 'done': True})
         elif cmd == 'configure':

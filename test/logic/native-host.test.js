@@ -389,6 +389,28 @@ print(json.dumps(r))`;
             && Object.values(two).every(m => JSON.stringify(m.allowed_origins) === `["chrome-extension://${B}/","chrome-extension://${A}/"]`), [second, two]);
     } finally { fs.rmSync(d, {recursive: true, force: true}); }
 })().catch(e => { fails++; console.log('FAIL INSTALL threw: ' + (e && e.stack || e)); });
+// ---- the hosts' log is cut at a host's start once it is over 1 MB, and an ordinary request writes nothing to it ----
+(async () => {
+    const os = require('os'), path = require('path'), {spawn} = require('child_process');
+    for (const host of ['uci-native-host.py', 'tetrarch-host.py', 'trapdoor-host.py']) {
+        const d = fs.mkdtempSync(path.join(os.tmpdir(), 'mephisto-log-')), at = (n) => path.join(d, n), size = (n) => { try { return fs.statSync(at(n)).size; } catch (e) { return -1; } };
+        try {
+            for (const f of fs.readdirSync(ROOT + '/native-host')) if (/\.py$/.test(f)) fs.copyFileSync(ROOT + '/native-host/' + f, at(f));
+            fs.writeFileSync(at('uci-native.path'), at(host));
+            const start = (log) => new Promise(res => {
+                fs.writeFileSync(at('host-debug.log'), log);
+                const p = spawn('python3', ['-B', at(host)]), body = Buffer.from('{"id": 1, "cmd": "ping"}'), len = Buffer.alloc(4); len.writeUInt32LE(body.length);
+                let answered = false; p.stdout.on('data', () => { answered = true; p.stdin.end(); });
+                p.on('error', () => res(null)); p.on('close', () => res([answered, size('host-debug.log'), size('host-debug.old.log')]));
+                p.stdin.on('error', () => {}); p.stdin.write(Buffer.concat([len, body]));
+            });
+            const small = await start('x'.repeat(1000)), big = await start('x'.repeat(1100000));
+            if (!small || (host[0] === 'u' && !small[0])) { console.log(`ok   LOG: ${host} skipped (no python3, or no python-chess here)`); continue; }
+            ok(`LOG: ${host} leaves a small log alone, and a start with a ping adds no line`, JSON.stringify(small) === '[true,1000,-1]', small);
+            ok(`LOG: ${host} puts a log over 1 MB aside when it starts`, JSON.stringify(big) === '[true,-1,1100000]', big);
+        } finally { fs.rmSync(d, {recursive: true, force: true}); }
+    }
+})().catch(e => { fails++; console.log('FAIL LOG threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.347 GAP-13: the native host's do_analyse, the real file with a stand-in engine that records what it is asked ----
 (async () => {
     const py = `import importlib.util, json, os, shutil, sys, tempfile, threading, time, types

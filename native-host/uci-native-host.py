@@ -22,13 +22,18 @@ FULL_THREADS = os.cpu_count() or 8
 FULL_HASH_MB = 2048
 
 _LOG = os.path.join(_DIR, 'host-debug.log')
+# cut at every start: it grew for ever
+try:
+    if os.path.getsize(_LOG) > 1024 * 1024:
+        os.replace(_LOG, os.path.join(_DIR, 'host-debug.old.log'))
+except OSError:
+    pass   # no log yet, or Windows and another host has it open
 def _dbg(m):
     try:
         with open(_LOG, 'a') as f:
             f.write(f"{datetime.datetime.now().isoformat()} pid={os.getpid()} [{_SLUG}] {m}\n")
     except Exception:
         pass
-_dbg(f"START py={sys.executable} argv={sys.argv}")
 
 try:
     import chess.engine, chess.variant

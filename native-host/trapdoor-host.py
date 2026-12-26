@@ -14,6 +14,12 @@ import sys, os, re, struct, json, queue, threading, subprocess, traceback, datet
 
 _DIR = os.path.dirname(os.path.abspath(__file__))
 _LOG = os.path.join(_DIR, 'host-debug.log')
+# cut at every start: it grew for ever
+try:
+    if os.path.getsize(_LOG) > 1024 * 1024:
+        os.replace(_LOG, os.path.join(_DIR, 'host-debug.old.log'))
+except OSError:
+    pass   # no log yet, or Windows and another host has it open
 def _dbg(m):
     try:
         with open(_LOG, 'a') as f:
