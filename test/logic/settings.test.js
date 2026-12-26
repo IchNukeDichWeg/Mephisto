@@ -288,9 +288,8 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     const csrc = contentSource();
     const dc = vm.createContext({oppBox: (s) => s, document: {querySelector: (sel) => sel === '.ruser-top rating' ? {textContent: '2893'} : null}});
     vm.runInContext(['OPP_RATING_SELECTORS', 'opponentRating'].map(n => declSrc(csrc, n)).join('\n'), dc);
-    ok('...the page reads lichess\'s <rating> off the top player row, and only sends it while Maia-2 is the engine',
+    ok('...the page reads lichess\'s <rating> off the top player row, and the panel takes it only while Maia-2 is the engine (page-moves.test.js: it is sent only then)',
        vm.runInContext('opponentRating()', dc) === 2893
-       && (csrc.match(/oppRating: config\??\.engine === 'maia2' \? opponentRating\(\) : null/g) || []).length === 2
        && /if \(config\.engine === 'maia2' && response\.oppRating > 0\) set_maia2_oppo\(response\.oppRating, false\);/.test(psrc));
     const gj = generalSource();
     ok('Play Like Rating is a settings row on the maia3_elo key, live in an open panel',

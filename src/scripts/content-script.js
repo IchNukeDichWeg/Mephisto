@@ -176,15 +176,11 @@ else window.addEventListener('load', bootContentScript);
 // A panel poll for the position. While moving or
 // unconfigured the DOM is transient, so the answer is 'no' and the next push or poll picks it up.
 function answerPositionPoll() {
-    let res = 'no', orient;
-    if (!moving && config) {
-        res = tryScrapePosition();
-        orient = getOrientation();
-    }
+    const ready = !moving && config, res = ready ? scrapeTimed() : 'no';
     try {
-        sendToPanel({ dom: res, orient, mine: playerColor(), clocks: scrapeClocks(), fenresponse: true,
-                      puzzlePage: isPuzzlePage(), fourPCPage: is4PC(), trapDoorPage: site ? isTrapDoor() : null,
-                      oppRating: config?.engine === 'maia2' ? opponentRating() : null });
+        // which page this is goes on the poll only: the panel switches engines on it
+        sendToPanel(positionMessage(res, ready ? getOrientation() : undefined,
+            {puzzlePage: isPuzzlePage(), fourPCPage: is4PC(), trapDoorPage: site ? isTrapDoor() : null}));
     } catch (e) { /* orphaned content script */ }
 }
 
@@ -4010,6 +4006,8 @@ function parseClockText(txt) {
     return h * 3600 + parseInt(m[2]) * 60 + parseFloat(m[3].replace(',', '.'));
 }
 
+// live games use `.clock-component`; Play Bots reuses `.move-time` as the running clock
+const CLOCK_CLASSES = ['clock-component', 'move-time-content', 'move-time-time'];
 // chess.com put a build hash on its button classes on 18.12.2026 (see CC_PRIMARY). Were the clock's next,
 // Clock Mode, Mirror Time and the flag guard would all stop without a word, so a hashed clock class counts
 // too. Only after every exact one failed, and only when the element's whole text is a clock ("2:41", "9.5";
@@ -4017,7 +4015,7 @@ function parseClockText(txt) {
 function chesscomHashedClock(container) {
     const box = document.querySelector(container);
     if (!box) return null;
-    for (const cls of ['clock-component', 'move-time-content', 'move-time-time']) {
+    for (const cls of CLOCK_CLASSES) {
         const texts = new Set([...box.querySelectorAll(`[class*="${cls}"]`)].map(el => (el.textContent || '').trim())
             .filter(t => /[:.,]/.test(t) && parseClockText(t) != null));
         if (texts.size) return texts.size === 1 ? [...texts][0] : null;
@@ -4040,6 +4038,20 @@ function clockStatus() {
     } catch (e) { return 'clocks=threw'; }
 }
 
+// the clock beside the board, as text; the exact classes of every box come before any hashed one
+function sideClock(side) {
+    const text = (sel) => document.querySelector(sel)?.textContent;
+    if (site === 'lichess') return text(`.rclock-${side} .time`);
+    if (isChesscomVariants()) return text(`.playerbox-${side} .clock-component`) || chesscomHashedClock(`.playerbox-${side}`);
+    if (site !== 'chesscom') return null;
+    const clockIn = (sel) => {
+        const box = document.querySelector(sel);
+        return box && CLOCK_CLASSES.map(cls => box.querySelector('.' + cls)).find(Boolean)?.textContent;
+    };
+    const one = `.board-layout-${side}`, other = `#board-layout-player-${side}`;
+    return clockIn(one) || clockIn(other) || text(`.clock-${side}`) || chesscomHashedClock(one) || chesscomHashedClock(other);
+}
+
 function scrapeClocks() {
     if (site === 'taketaketake') { // exact server clocks (ms) from the probe, no DOM parsing
         const st = ttQuery();
@@ -4051,36 +4063,11 @@ function scrapeClocks() {
             increment: st.increment,
         };
     }
-    let mineTxt = null, theirsTxt = null, tcText = '';
-    if (site === 'lichess') {
-        mineTxt = document.querySelector('.rclock-bottom .time')?.textContent;
-        theirsTxt = document.querySelector('.rclock-top .time')?.textContent;
-        tcText = timeControlText();
-    } else if (isChesscomVariants()) {
-        mineTxt = document.querySelector('.playerbox-bottom .clock-component')?.textContent
-            || chesscomHashedClock('.playerbox-bottom');
-        theirsTxt = document.querySelector('.playerbox-top .clock-component')?.textContent
-            || chesscomHashedClock('.playerbox-top');
-    } else if (site === 'chesscom') {
-        // live games use `.clock-component`; Play Bots reuses `.move-time` as the running clock
-        const clockIn = (container) => {
-            const c = document.querySelector(container);
-            if (!c) return null;
-            const el = c.querySelector('.clock-component')
-                || c.querySelector('.move-time-content') || c.querySelector('.move-time-time');
-            return el ? el.textContent : null;
-        };
-        mineTxt = clockIn('.board-layout-bottom') || clockIn('#board-layout-player-bottom')
-            || document.querySelector('.clock-bottom')?.textContent
-            || chesscomHashedClock('.board-layout-bottom') || chesscomHashedClock('#board-layout-player-bottom');
-        theirsTxt = clockIn('.board-layout-top') || clockIn('#board-layout-player-top')
-            || document.querySelector('.clock-top')?.textContent
-            || chesscomHashedClock('.board-layout-top') || chesscomHashedClock('#board-layout-player-top');
-        tcText = timeControlText();
-    }
+    let mineTxt = sideClock('bottom'), theirsTxt = sideClock('top');
     if (boardFlippedFromSide()) [mineTxt, theirsTxt] = [theirsTxt, mineTxt];
     const mine = parseClockText(mineTxt), theirs = parseClockText(theirsTxt);
     if (mine == null && theirs == null) return null;
+    const tcText = isChesscomVariants() ? '' : timeControlText();
     // the increment: lichess "3+2" / "½+0 • Rated", chess.com "3 | 2" (a pipe)
     const inc = tcText.match(/[\d½¼¾]+\s*[+|]\s*(\d+)/);   // ¾+N is a real lichess time control
     return {mine, theirs, increment: inc ? parseInt(inc[1]) : null, base: tcBaseSeconds(tcText)};
@@ -4297,18 +4284,23 @@ function maybeAdvancePuzzle() {
     }, puzzleNextDelayMs());
 }
 
+// One timer for the scrape after a change and for its retries: a change during a retry's wait folds into it.
+function queuePush(wait) {
+    pushDebounce = setTimeout(() => {
+        pushDebounce = null;
+        pushPosition();
+        // the control row swapping is a mutation too, and often lands while our last move still animates
+        try { maybeAdvancePuzzle(); } catch (e) { /* never let this break a scrape */ }
+    }, wait);
+}
+
 // Debounce: one scrape 30ms after the FIRST mutation of a burst; at most ~33/s during a long burst.
 function schedulePush() {
     if (pushDebounce) return;
-    pushDebounce = setTimeout(() => {
-        pushDebounce = null;
-        // a new burst gets a fresh retry budget: one spent streak (an SPA navigation with no board)
-        // otherwise left every later animated move to the 1 s poll
-        noScrapeRetries = 0;
-        pushPosition();
-        // the control row swapping is a mutation too: look for the Next button
-        try { maybeAdvancePuzzle(); } catch (e) { /* never let this break a scrape */ }
-    }, 30);
+    // a new burst gets a fresh retry budget: one spent streak (an SPA navigation with no board)
+    // otherwise left every later animated move to the 1 s poll
+    noScrapeRetries = 0;
+    queuePush(30);
 }
 
 // A rejected scrape ('no') is usually mid-animation (~200ms on chess.com): retry quickly and boundedly
@@ -4345,12 +4337,22 @@ function dropMove(reason, ...trace) {
 // Timed: a scrape runs on the site's own thread (giving the engine fewer threads under load made it
 // worse), and `scrape=` in the diagnostics reports the count and cost.
 let scrapeCount = 0, scrapeMs = 0;
-function pushPosition() {
-    if (!config) return;           // no config yet -> can't scrape
-    const t0 = performance.now();
-    const res = tryScrapePosition();
+function scrapeTimed() {
+    const t0 = performance.now(), res = tryScrapePosition();
     scrapeCount++;
     scrapeMs += performance.now() - t0;
+    return res;
+}
+
+// what the panel is told about a position, by the 1 s poll and by a push; `more` is what only one of them sends
+function positionMessage(res, orient, more) {
+    return {dom: res, orient, mine: playerColor(), clocks: scrapeClocks(), fenresponse: true,
+            oppRating: config?.engine === 'maia2' ? opponentRating() : null, ...more};
+}
+
+function pushPosition() {
+    if (!config) return;           // no config yet -> can't scrape
+    const res = scrapeTimed();
     if (res === 'no') {            // transient (animating): never push, never dedupe
         // A page without a board (a lobby, a profile): the board that appears is a change and asks again. The
         // diagnostics name the reason. ChessBase never has a board element.
@@ -4362,13 +4364,7 @@ function pushPosition() {
         if (retry) {
             const wait = noScrapeRetries < NO_SCRAPE_MAX_RETRIES ? NO_SCRAPE_RETRY_MS : stallWait;
             noScrapeRetries++;
-            // reuse pushDebounce so a mutation mid-retry folds into this chain; it looks for the Next
-            // button too, since a puzzle's end often lands while our last move is still animating
-            pushDebounce = setTimeout(() => {
-                pushDebounce = null;
-                pushPosition();
-                try { maybeAdvancePuzzle(); } catch (e) { /* never let this break a scrape */ }
-            }, wait);
+            queuePush(wait);
         }
         return;
     }
@@ -4388,16 +4384,14 @@ function pushPosition() {
             lastDisplayKey = key;
             bgLog('push held back: a move is still in flight', {
                 heldForMs: movingSince ? Date.now() - movingSince : 0, budget: movingBudget});
-            sendToPanel({ dom: res, orient, mine: playerColor(), clocks: scrapeClocks(), fenresponse: true, displayOnly: true });
+            sendToPanel(positionMessage(res, orient, {displayOnly: true}));
             return;
         }
         lastPushKey = key;
         const resume = resumePush;
         resumePush = false; // one-shot
         // the opponent's name only while Opponent Prep is on; the lookup is the worker's (oppPrepLookup)
-        sendToPanel({ dom: res, orient, mine: playerColor(), clocks: scrapeClocks(), fenresponse: true, resume,
-                      opponent: config.opp_prep ? opponentUsername() : null,
-                      oppRating: config.engine === 'maia2' ? opponentRating() : null });
+        sendToPanel(positionMessage(res, orient, {resume, opponent: config.opp_prep ? opponentUsername() : null}));
         // every new position asks too: chess.com starts the next game with no config push
         maybeCheckStreamer();
     } catch (e) { /* orphaned content script */ }

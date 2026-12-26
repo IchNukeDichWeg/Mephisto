@@ -1972,7 +1972,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const side = (ps, sf) => vm.runInContext(`page_side = ${JSON.stringify(ps)}; setup_fen = ${JSON.stringify(sf)}; our_side()`, c);
     ok('our_side() takes the page\'s colour over a board that is never turned round, falls back to the orientation, and a held position still answers for the side to move',
        side('black', null) === 'black' && side(null, null) === 'white' && side('black', 'x') === 'white');
-    ok('...and every scrape the panel reads carries it', (csrc.match(/sendToPanel\(\{ dom: res, orient[^\n]*mine: playerColor\(\)/g) || []).length === 3 && /page_side = \(response\.mine === 'white'/.test(psrc)); }
+    ok('...and the panel reads it off every scrape (page-moves.test.js: each one carries it)', /page_side = \(response\.mine === 'white'/.test(psrc)); }
 { const psrc = panelSource();
     // a blunder into a mate in one is graded even though the engine reached the mate at depth 245 in one frame
     const fnSrc = ['replay_holds', 'kept_game', 'game_replay', 'classify_history'].map(n => declSrc(psrc, n) + '\n').join('');

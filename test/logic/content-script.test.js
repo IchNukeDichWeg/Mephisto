@@ -1689,7 +1689,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
 // ---- audit 3.1.331 CONTENT1-1: an automove's timing does not leak into the in-page panel's own config ----
 {
     const cs = contentSource();
-    const src = declSrc(cs, 'handleExtensionMessage'), helpers = ['answerPositionPoll', 'playAutomove', 'startAutomove', 'askAgain', 'dropMovedOn', 'adoptPanelConfig', 'setPanelStyle'].map(n => declSrc(cs, n)).join('\n');
+    const src = declSrc(cs, 'handleExtensionMessage'), helpers = ['scrapeTimed', 'positionMessage', 'answerPositionPoll', 'playAutomove', 'startAutomove', 'askAgain', 'dropMovedOn', 'adoptPanelConfig', 'setPanelStyle'].map(n => declSrc(cs, n)).join('\n');
     // the real handler, every free name it reaches resolved through one scope: explicit state below,
     // any other non-global name a no-op that returns a settled promise (the click simulators chain .catch/.finally)
     const vars = {moving: false, movingSince: 0, movingSpeculative: false, config: null, location: {pathname: '/game/1', href: ''},
@@ -1728,7 +1728,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
         set: (t, k, v) => { t[k] = v; return true; }});
     let got = [];
     try {
-        const [push, check] = new Function('scope', 'with (scope) { return [(' + fn('pushPosition') + '), (' + fn('maybeCheckStreamer') + ')]; }')(scope);
+        const [push, check] = new Function('scope', 'with (scope) { return [(' + fn('pushPosition') + '), (' + fn('maybeCheckStreamer') + ')]; ' + fn('scrapeTimed') + fn('positionMessage') + '}')(scope);
         vars.maybeCheckStreamer = check;
         check();                                    // the panel's config push, in the lobby
         topName = 'hikaru'; fen = 'game2 move1';    // a game starts in the same document: no config push
@@ -2497,7 +2497,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     const csrc = contentSource();
     // the real blur selector + applyHideOpponent, and the real pushPosition, with the page stubbed
     const D = (n) => declSrc(csrc, n) + '\n';
-    const code = D('HIDE_OPP_SELECTORS') + D('oppBox') + 'let hideOppMatched = null;\n' + ['hideOppStyle', 'hideOppSelector', 'applyHideOpponent', 'pushPosition'].map(D).join('')
+    const code = D('HIDE_OPP_SELECTORS') + D('oppBox') + 'let hideOppMatched = null;\n' + ['hideOppStyle', 'hideOppSelector', 'applyHideOpponent', 'scrapeTimed', 'positionMessage', 'pushPosition'].map(D).join('')
         + '\n;globalThis.apply = applyHideOpponent; globalThis.push = pushPosition; globalThis.styleText = () => hideOppStyle && hideOppStyle.textContent;';
     let flipped = false, orient = 'white', sent = 0;
     const head = {appendChild: (el) => { el.isConnected = true; }};
@@ -2742,8 +2742,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
         function getBoard() { return {}; } function bgLog() {} function getOrientation() { return 'white'; }
         function tryScrapePosition() { return scrapes.length ? scrapes.shift() : 'FEN'; }
         function maybeAdvancePuzzle() { seen.push(buttonUp); }
-        ${declSrc(s, 'schedulePush') + '\n'}
-        ${declSrc(s, 'pushPosition') + '\n'}`, c);
+        ${declsOf(s, ['queuePush', 'schedulePush', 'scrapeTimed', 'positionMessage', 'pushPosition'])}`, c);
     // our last move animates: three scrapes say 'no', then the board settles
     c.scrapes.push('no', 'no', 'no');
     vm.runInContext('schedulePush()', c);
@@ -5729,8 +5728,7 @@ function panelDragRig(opts = {}) {
             if (mode === 'stuck') { if (!animationStalled()) return 'no'; animStallSince = 0; reads.push(Date.now()); return 'FEN'; }
             const r = scrapes.length ? scrapes.shift() : 'FEN'; if (r !== 'no') reads.push(Date.now()); return r;
         }
-        ${declSrc(s, 'schedulePush') + '\n'}
-        ${declSrc(s, 'pushPosition') + '\n'}`, c);
+        ${declsOf(s, ['queuePush', 'schedulePush', 'scrapeTimed', 'positionMessage', 'pushPosition'])}`, c);
     vm.runInContext('schedulePush()', c);
     advanceTo(1000 + 1500);
     const firstNo = 1000 + 30;
@@ -6463,7 +6461,7 @@ function panelDragRig(opts = {}) {
 // ---- BGPLAY-RELEASE-1: switching Background Play on releases a move held while the tab was away ----
 {
     const cs = contentSource();
-    const src = declSrc(cs, 'handleExtensionMessage'), helpers = ['answerPositionPoll', 'playAutomove', 'startAutomove', 'askAgain', 'dropMovedOn', 'adoptPanelConfig', 'setPanelStyle'].map(n => declSrc(cs, n)).join('\n');
+    const src = declSrc(cs, 'handleExtensionMessage'), helpers = ['scrapeTimed', 'positionMessage', 'answerPositionPoll', 'playAutomove', 'startAutomove', 'askAgain', 'dropMovedOn', 'adoptPanelConfig', 'setPanelStyle'].map(n => declSrc(cs, n)).join('\n');
     const run = (deferred, bg) => {
         const vars = {moving: false, moveTiming: null, deferredWhileHidden: deferred, resumePush: false, lastPushKey: 'k', lastDisplayKey: 'k',
             config: null, pushes: 0, schedulePush() { vars.pushes++; }, console: {log() {}, warn() {}}};
