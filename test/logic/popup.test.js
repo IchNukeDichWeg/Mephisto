@@ -4853,7 +4853,7 @@ print(json.dumps(r))`;
     const c = vm.createContext({console: {log() {}, warn() {}}, document: {hidden: false}, pending, JSON});
     c.chrome = {runtime: {lastError: null, sendMessage: (m, cb) => { if (cb) pending.push({m, cb}); }, onMessage: {addListener() {}}}};
     try {
-        vm.runInContext(`var config = {tablebase: true, variant: 'chess', book_play: true, puzzle_mode: false}, PANEL_BOOTED = true, last_eval = {fen: ''};
+        vm.runInContext(`var config = {tablebase: true, variant: 'chess', book_play: true, puzzle_mode: false}, PANEL_BOOTED = true, last_eval = {fen: ''}, ply_facts = [];
             var update_best_move_suffix = () => {}, move_possible_here = () => true;`
             + declSrc(psrc, 'piece_count') + '\n' + sl('const TABLEBASE_MAX_MEN = 7;', 'function clamp_compute_time(') + sl('function tablebase_pick(fen)', '\n}\n') + '\n}\n'
             + sl('let own_book = null;', 'function request_own_book(') + sl('function request_own_book(fen)', '\n}\n') + '\n}\n' + `
@@ -14300,7 +14300,7 @@ const G1 = (() => {
             const c = make(['=TABLEBASE_MAX_MEN', '=tablebase_wanted', '=tablebase_data', '=last_eval_string', 'piece_count', 'request_tablebase', 'update_evaluation',
                 'redraw_after_flip', 'draw_threat'], `
                 var config = {tablebase: true, computer_evaluation: true, variant: 'chess', threat_analysis: true, simon_says_mode: false}, turn = 'w';
-                var last_eval = {fen: ${JSON.stringify(FEN)}, bestmove: 'e2e4', threat: 'e5e4', lines: [{move: 'e2e4'}]};
+                var last_eval = {fen: ${JSON.stringify(FEN)}, bestmove: 'e2e4', threat: 'e5e4', lines: [{move: 'e2e4'}]}, ply_facts = [{fen: ${JSON.stringify(FEN)}, tb: null}, {fen: 'x', tb: null}, undefined];
                 var PANEL_ROOT = {getElementById: (id) => el[id] || null}, document = {hidden: false};
                 var tablebase_enabled = () => true, tablebase_max_men = () => 7, tb_show_tb = () => true, tb_show_engine = () => true;
                 var tablebase_label = () => (tablebase_data ? 'TB win' : ''), tablebase_pick = () => tablebase_data?.moves[0].uci || null;
@@ -14315,9 +14315,10 @@ const G1 = (() => {
             run(c, `request_tablebase(${JSON.stringify(FEN)})`);
             log.length = 0;
             cb({category: 'win', dtz: 1, moves: [{uci}]});
-            return {row: el.evaluation.innerHTML, log, shown: run(c, '[last_eval.bestmove, last_eval.threat, last_eval.humanReply]')};
+            return {row: el.evaluation.innerHTML, log, facts: run(c, 'ply_facts.map(p => p?.tb)'), shown: run(c, '[last_eval.bestmove, last_eval.threat, last_eval.humanReply]')};
         };
         let r = answer('');
+        ok('a tablebase answer after the last engine frame still reaches the move grades, for its own position only', r.facts.join() === 'win,,', r.facts);
         ok('BUG-05 (3.1.347): the verdict joins the evaluation row when the answer lands after the search', r.row === 'Score: 0.31 at depth 24 / TB win', r);
         ok('BUG-05 (3.1.347): ...the arrows are redrawn after the wipe', r.log.includes('clear') && r.log.lastIndexOf('moves') > r.log.lastIndexOf('clear'), r.log);
         ok('BUG-05 (3.1.347): the same move keeps the threat', r.shown[1] === 'e5e4', r.shown);

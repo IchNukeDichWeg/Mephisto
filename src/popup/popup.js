@@ -3639,6 +3639,9 @@ function request_tablebase(fen) {
         if (res.category === 'unknown') return;
         if (fen !== tablebase_wanted) return;
         tablebase_data = {fen, ...res};
+        // for the grades too: after the last engine frame record_eval_history would never copy it
+        const facts = ply_facts.findLast(p => p?.fen === fen);
+        if (facts) facts.tb = res.category;
         console.log(`Tablebase: ${res.category} (dtz ${res.dtz}, dtm ${res.dtm}) -> ${res.moves[0].uci}`);
         // The engine answered first: rewrite the readout and redraw with the tablebase move (a move
         // already played stays played; this repairs the announcement).
