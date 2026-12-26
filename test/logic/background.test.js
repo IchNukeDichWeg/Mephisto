@@ -3545,9 +3545,9 @@ print(json.dumps([g['do_tbprobe']({'fen': f, 'path': '/'}) for f in sys.argv[2:]
     const at = bg.indexOf('chrome.runtime.onInstalled.addListener((details) => {');
     const listener = bg.slice(at, bg.indexOf('\n});\n', at) + 5);
     const run = (reason, languages) => {
-        const c = vm.createContext({console, navigator: {languages}, stored: {},
+        const c = vm.createContext({console, navigator: {languages}, stored: {}, removed: [],
             chrome: {runtime: {onInstalled: {addListener: (f) => { c.fire = f; }}},
-                     storage: {local: {remove: (k) => { c.removed = k; return Promise.resolve(); }, set: (o) => { Object.assign(c.stored, o); return Promise.resolve(); }}}}});
+                     storage: {local: {set: (o) => { Object.assign(c.stored, o); return Promise.resolve(); }, remove: (k) => { c.removed.push(k); return Promise.resolve(); }}}}});
         vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
         vm.runInContext(listener, c);
         c.fire({reason});
@@ -3560,6 +3560,8 @@ print(json.dumps([g['do_tbprobe']({'fen': f, 'path': '/'}) for f in sys.argv[2:]
     ok('...an English reader with German second stays in English', lang(['en-US', 'de']) === undefined, lang(['en-US', 'de']));
     ok('...a language that does not ship, or none at all, stays English', lang(['sv-SE']) === undefined && lang([]) === undefined && lang(undefined) === undefined);
     const upd = run('update', ['de-CH']);
-    ok('...and an update sets nothing; it drops the Player Book that sat among the settings', Object.keys(upd).length === 0 && run.removed === 'player_book_cache', [upd, run.removed]);
+    ok('...and an update sets nothing', Object.keys(upd).length === 0, upd);
+    // kept, that record hid the update notice for its version once an older one was unpacked over the folder by hand
+    eq('...it drops the Player Book that sat among the settings, and the record "written, not loaded yet": it is loaded now', run.removed, ['player_book_cache', 'mephisto_installed_version']);
     ok('...the theme and the calibration offer are still set', run('install', ['de']).theme === '"system"' && run('install', ['de']).calibrate_pending === 'true');
 })();

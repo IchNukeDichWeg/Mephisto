@@ -556,6 +556,9 @@ const EXPLORER_CACHE_MAX = 300;  // position constantly, so without this every r
 // in the browser's language when it ships. English is the default, so it is not stored.
 chrome.runtime.onInstalled.addListener((details) => {
   chrome.storage.local.remove('player_book_cache').catch(() => {});   // it sat among the settings; see playerBookLookup
+  // "What an update of ours wrote, not loaded yet": it is loaded now. Kept, the record hid the update notice
+  // for that version after an older one was unpacked over the folder by hand.
+  if (details.reason === 'update') chrome.storage.local.remove('mephisto_installed_version').catch(() => {});
   if (details.reason !== 'install') return;
   chrome.storage.local.set({calibrate_pending: 'true'}).catch(() => {});
   chrome.storage.local.set({theme: '"system"'}).catch(() => {});
