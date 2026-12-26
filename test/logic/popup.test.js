@@ -13595,7 +13595,7 @@ const G1 = (() => {
         const panel = (lines, simon = false) => {
             const layer = {'move-annotations': [], 'response-annotations': []};
             const c = make(['=engine_hint_arrows', '=last_draw_trace', '=forced_chain_key', '=pv_walk_key', 'line_stroke', 'forced_chain_steps', 'draw_pv_walk',
-                'draw_forced_chain', 'draw_tablebase_pick', 'draw_moves', 'draw_threat', 'draw_human_reply', 'redraw_after_flip', 'on_engine_best_move', 'paint_lines', 'pv_moves'], `
+                'draw_forced_chain', 'draw_tablebase_pick', 'draw_moves', 'draw_threat', 'draw_human_reply', 'redraw_after_flip', '=PIECE_WORD', 'piece_of_move', 'on_engine_best_move', 'paint_lines', 'pv_moves'], `
                 var config = {multiple_lines: ${lines}, threat_analysis: true, threat_human: true, simon_says_mode: ${simon}, variant: 'chess'}, turn = 'w', last_pos = {}, instant_reply_fen = null, net_retry_fen = null;
                 var last_eval = {fen: '8/8/8/8/8/8/8/8 w', activeLines: ${lines}, lines: [{move: 'e2e4', score: 30, pv: 'e2e4 e7e5'}, {move: 'd2d4', score: 25, pv: 'd2d4 d7d5'}].slice(0, ${lines})};
                 var PANEL_ROOT = {getElementById: (id) => layer[id] || null}, board = {position: () => ({e2: 'wP'})}, our_side = () => 'white';

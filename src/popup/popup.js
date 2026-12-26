@@ -2130,16 +2130,20 @@ function engine_out_of_sync(best) {
     search_same_position();
 }
 
+const PIECE_WORD = {p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king'};
+// The piece a move is made with, in the panel's language. A drop (N@f3) names it itself; '' when nothing stands
+// on the move's square.
+function piece_of_move(uci) {
+    const word = PIECE_WORD[(uci[1] === '@' ? uci[0] : board.position()[uci.slice(0, 2)]?.[1])?.toLowerCase()];
+    return word ? i18n('piece.' + word, word[0].toUpperCase() + word.slice(1)) : '';
+}
+
 function on_engine_best_move(best, threat, isTerminal=false) {
     if (is_remote()) last_eval.activeLines = last_eval.lines.length;
     // the search is over: what was held back as shallow is now the final word
     if (isTerminal) flush_held_eval();
 
     console.log('EVALUATION:', JSON.parse(JSON.stringify(last_eval)));
-    const piece_name_map = {
-        P: i18n('piece.pawn', 'Pawn'), R: i18n('piece.rook', 'Rook'), N: i18n('piece.knight', 'Knight'),
-        B: i18n('piece.bishop', 'Bishop'), Q: i18n('piece.queen', 'Queen'), K: i18n('piece.king', 'King'),
-    };
     const toplay_side = (turn === 'w') ? 'white' : 'black';
     // a won variant ends the analysis (the engine knows no exploded king or third check)
     const vres = variant_result(last_eval.fen, config.variant, last_pos.startFen, last_pos.moves);
@@ -2161,13 +2165,12 @@ function on_engine_best_move(best, threat, isTerminal=false) {
         const tb_show = tablebase_pick(last_eval.fen);
         if (tb_show && move_possible_here(last_eval.fen, tb_show)) best = tb_show;
     }
+    // Hand & Brain names the piece, on our turn only
+    const piece = config.simon_says_mode && toplay_side === our_side() ? piece_of_move(best) : '';
     if (config.simon_says_mode) {
-        if (toplay_side === our_side()) {
-            const startPiece = board.position()[best.substring(0, 2)];
-            if (startPiece) update_best_move(piece_name_map[startPiece.substring(1)]);
-        } else {
-            update_best_move('');
-        }
+        // stale best move: the opponent moved mid-evaluation and this is their move
+        if (!piece && toplay_side === our_side()) return;
+        update_best_move(piece);
     } else {
         // Pondering the opponent's turn: say so, or it looks like a stalled search (Maia can't ponder)
         const pondering = config.ponder && toplay_side !== our_side() && !is_one_pass();
@@ -2185,13 +2188,10 @@ function on_engine_best_move(best, threat, isTerminal=false) {
         request_second_opinion(last_eval.fen, best);
         request_safety_net_human(last_eval.fen);
         if (config.simon_says_mode) {
-            const startPiece = board.position()[best.substring(0, 2)];
-            // stale best move: the opponent moved mid-evaluation and this is their move
-            if (startPiece == null) return;
             const l0 = last_eval.lines[0];
             if (l0 != null) {
                 const score = 'mate' in l0 ? `#${l0.mate}` : l0.score / 100.0;
-                request_console_log(`${piece_name_map[startPiece.substring(1)]} ==> ${score}`);
+                request_console_log(`${piece} ==> ${score}`);
             }
             if (config.threat_analysis) {
                 clear_annotations();

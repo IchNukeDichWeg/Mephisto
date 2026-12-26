@@ -394,7 +394,7 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
 }
 // ---- the bestmove: what is shown, what is asked, when a move is played ----
 {
-    const PARTS = ['on_engine_best_move', 'show_variant_over', 'VARIANT_REASONS'], START = {e2: 'wP', b1: 'wN'};
+    const PARTS = ['on_engine_best_move', 'PIECE_WORD', 'piece_of_move', 'show_variant_over', 'VARIANT_REASONS'], START = {e2: 'wP', b1: 'wN'};
     const play = (over = {}, best = 'e2e4', terminal = true) => {
         const st = {log: [], config: {variant: 'chess', autoplay: true, ...over.config}, turn: over.turn ?? 'w', last_pos: {startFen: 'S', moves: 'm'}, last_eval: {fen: 'P w', lines: [{score: 35}], activeLines: 0, bestmove: 'old', humanReply: 'old', humanSelf: {fen: 'old'}, ...over.last_eval},
             net_retry_fen: 'N', instant_reply_fen: over.instant ?? null, i18n: (k, d, v) => k.split('.').pop() + (v?.side ?? ''), color_name: c => c, our_side: () => 'white', is_remote: () => !!over.remote, is_one_pass: () => !!over.one_pass, variant_result: (...a) => { st.asked = a; return over.vres ?? null; },
@@ -419,7 +419,8 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
     const threat = {threat_analysis: true}; eq('BEST: Threat Analysis leaves the threat and the human reply to draw_moves, which draws them after its wipe', play({config: threat}).log.slice(-4), ['draw_moves', 'draw_safety_net', 'note_engine_healthy', 'toggle_calculating false']);
     const hb = (o, b = 'e2e4') => play({...o, config: {simon_says_mode: true, ...o.config}}, b).log.filter(l => !/^(flush|request_(threat|second|safety)|say_why|render|note|toggle)/.test(l));
     eq('BEST: Hand & Brain names only the piece, on our turn, and its score in the page console', [hb({}), hb({last_eval: {lines: [{mate: 3}]}}), hb({last_eval: {lines: []}}), hb({turn: 'b'})], [['says pawn', 'request_console_log pawn ==> 0.35', 'draw_safety_net'], ['says pawn', 'request_console_log pawn ==> #3', 'draw_safety_net'], ['says pawn', 'draw_safety_net'], ['says ']]);
-    eq('BEST: ...with Threat Analysis the old marks go first; a piece that has already moved ends it', [hb({config: threat}).slice(2), play({config: {simon_says_mode: true}}, 'g1f3').log], [['clear_annotations', 'draw_threat', 'draw_human_reply', 'draw_safety_net'], ['flush_held_eval', 'request_threat_human P w g1f3', 'request_second_opinion P w g1f3', 'request_safety_net_human P w']]);
+    eq('BEST: ...with Threat Analysis the old marks go first; a piece that has already moved ends it', [hb({config: threat}).slice(2), play({config: {simon_says_mode: true}}, 'g1f3').log], [['clear_annotations', 'draw_threat', 'draw_human_reply', 'draw_safety_net'], ['flush_held_eval']]);
+    eq('BEST: Hand & Brain names the piece of a drop, which stands on no square yet', hb({}, 'N@f3'), ['says knight', 'request_console_log knight ==> 0.35', 'draw_safety_net']);
     const D = {log: [], idle_hold_until: 0, i18n: (k, d, v) => `${k}:${v?.piece ?? ''}`, Date: {now: () => 1000}}, drop = world(['show_move_dropped', 'move_dropped_text', 'MOVE_DROPPED_HOLD_MS'], D).show_move_dropped;
     drop({key: 'k', vars: {piece: 'N'}}); const hold = D.idle_hold_until; drop('plain'); D.idle_hold_until = 0; drop(null);
     eq('BEST: a dropped move says why, with the piece in the panel\'s language, and stays readable', [D.log, hold > 1000, D.idle_hold_until], [['set_idle_reason k:piece.knight:', 'set_idle_reason plain', 'set_idle_reason'], true, 0]);
