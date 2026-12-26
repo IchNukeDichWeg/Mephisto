@@ -63,12 +63,6 @@ function normalizeTablename(name, mirror = false) {
     return (mirror !== swap) ? b + 'v' + w : w + 'v' + b;
 }
 
-function isTablename(name) {
-    return name.length <= TBPIECES + 1 && /^[KQRBNP]+v[KQRBNP]+$/.test(name)
-        && normalizeTablename(name) === name
-        && name !== 'KvK' && name.startsWith('K') && name.includes('vK');
-}
-
 // The board: chess.js behind a shim. python-chess piece types PAWN=1 .. KING=6; BLACK adds bit 3.
 const PT_LETTER = [null, 'p', 'n', 'b', 'r', 'q', 'k'];
 
@@ -100,11 +94,6 @@ class ShimBoard {
         return this.men().filter(p => p.type === want && p.color === color).map(p => p.sq);
     }
     menCount() { return this.men().length; }
-    // occupied_co[turn] & ~pawns -- truthy iff the mover has ANY non-pawn piece (incl. the king)
-    moverHasNonPawn() {
-        const me = this.turnWhite() ? 'w' : 'b';
-        return this.men().some(p => p.color === me && p.type !== 'p');
-    }
     allMoves() { return this.at.moves ??= this.c.moves({verbose: true}); }   // shared: callers only read it
     nonEpCaptures() { return this.allMoves().filter(m => m.flags.includes('c') && !m.flags.includes('e')); }
     epMoves() { return this.allMoves().filter(m => m.flags.includes('e')); }
@@ -127,7 +116,15 @@ function recalcKey(pieces, mirror = false) {
     return side(w) + 'v' + side(b);
 }
 
-class MissingTableError extends Error {}
+// A table that is not loaded yet: the caller loads `file` and probes again.
+class MissingTableError extends Error {
+    constructor(kind, name) {
+        super(`did not find ${kind} table ${name}`);
+        this.kind = kind;   // 'wdl' | 'dtz'
+        this.table = name;
+        this.file = name + (kind === 'wdl' ? '.rtbw' : '.rtbz');
+    }
+}
 // A DTZ table the set does NOT hold (WDL-only): answer without a distance, not "load and retry".
 class DtzAbsentError extends Error {}
 
@@ -766,9 +763,6 @@ class Tablebase {
         const dot = filename.lastIndexOf('.');
         const name = filename.slice(0, dot);
         const ext = filename.slice(dot + 1).toLowerCase();
-        if (!isTablename(normalizeTablename(name)) && name !== normalizeTablename(name)) {
-            throw new Error(`not a syzygy table name: ${filename}`);
-        }
         const [Kind, magic, tables] = ext === 'rtbw' ? [WdlTable, TBW_MAGIC, this.wdl]
             : ext === 'rtbz' ? [DtzTable, TBZ_MAGIC, this.dtz] : [];
         if (!Kind) throw new Error(`not a syzygy table file: ${filename}`);
@@ -778,22 +772,21 @@ class Tablebase {
         tables[table.mirroredKey] = table;
     }
 
-
-    probeWdlTable(board) {
-        if (board.menCount() === 2) return 0;   // KvK
-
-        const key = calcKey(board);
-        const table = this.wdl[key];
-        if (!table) {
-            if (board.menCount() > TBPIECES) throw new Error(`too many pieces: ${board.fen()}`);
-            throw new MissingTableError(`did not find wdl table ${key}`);
-        }
-        return table.probeWdlTable(board);
+    tableFor(kind, board) {
+        const key = calcKey(board), table = this[kind][key];
+        if (table) return table;
+        const name = normalizeTablename(key);
+        if (kind === 'dtz' && this.absentDtz.has(name)) throw new DtzAbsentError(`no dtz table ${name} in this set`);
+        throw new MissingTableError(kind, name);
     }
 
-    probeAb(board, alpha, beta, threats = false) {
+    probeWdlTable(board) {
+        return board.menCount() === 2 ? 0 : this.tableFor('wdl', board).probeWdlTable(board);   // 2 men: KvK
+    }
+
+    probeAb(board, alpha, beta) {
         if (board.castlingRights()) throw new Error(`castling rights: ${board.fen()}`);
-        if (board.menCount() > TBPIECES + 1) throw new Error(`too many pieces: ${board.fen()}`);
+        if (board.menCount() > TBPIECES) throw new Error(`too many pieces: ${board.fen()}`);
 
         // resolve non-ep captures
         for (const move of board.nonEpCaptures()) {
@@ -849,21 +842,16 @@ class Tablebase {
     }
 
     probeDtzTable(board, wdl) {
-        const key = calcKey(board);
-        const table = this.dtz[key];
-        if (!table && this.absentDtz.has(normalizeTablename(key))) throw new DtzAbsentError(`no dtz table ${key} in this set`);
-        if (!table) throw new MissingTableError(`did not find dtz table ${key}`);
-        return table.probeDtzTable(board, wdl);
+        return this.tableFor('dtz', board).probeDtzTable(board, wdl);
     }
 
     probeDtzNoEp(board) {
-        let [wdl, success] = this.probeAb(board, -2, 2, true);
+        let [wdl, success] = this.probeAb(board, -2, 2);
 
         if (wdl === 0) return 0;
-        if (success === 2 || !board.moverHasNonPawn()) return dtzBeforeZeroing(wdl);
+        if (success === 2) return dtzBeforeZeroing(wdl);
 
         if (wdl > 0) {
-            // (threats only exist in captures-compulsory variants; success 3 cannot happen here)
             for (const move of board.pawnQuiet()) {
                 board.push(move);
                 let v;
@@ -906,7 +894,7 @@ class Tablebase {
                     if (wdl === -2) {
                         v = -1;
                     } else {
-                        const [vv] = this.probeAb(board, 1, 2, true);
+                        const [vv] = this.probeAb(board, 1, 2);
                         v = vv === 2 ? 0 : -101;
                     }
                 } else {
@@ -1021,6 +1009,6 @@ function judgeAndRank(answer, fen) {
     return answer;
 }
 
-self.MephistoSyzygy = {Tablebase, DtzAbsentError, isTablename, normalizeTablename, sortMovesLikeLichess, halfmoveCategory, judgeAndRank};
+self.MephistoSyzygy = {Tablebase, MissingTableError, DtzAbsentError, normalizeTablename, sortMovesLikeLichess, halfmoveCategory, judgeAndRank};
 
 })();

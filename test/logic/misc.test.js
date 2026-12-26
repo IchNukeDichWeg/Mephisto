@@ -108,8 +108,9 @@ const {fs, vm, ROOT, ok, eq} = require('./harness');
        [S.normalizeTablename('KvKQ'), S.normalizeTablename('KNQvKR'), S.normalizeTablename('KQvK', true)]);
     ok('G5: normalizeTablename keeps the crossed comparison: the side with fewer men but stronger pieces stays first in KRvKPP',
        S.normalizeTablename('KPPvKR') === S.normalizeTablename('KRvKPP'), [S.normalizeTablename('KPPvKR'), S.normalizeTablename('KRvKPP')]);
-    ok('G5: isTablename takes only normalized names up to 7 men, never KvK',
-       S.isTablename('KQvK') && S.isTablename('KRPvKR') && !S.isTablename('KvKQ') && !S.isTablename('KvK') && !S.isTablename('KQQQQQQvK') && !S.isTablename('KQvk'));
+    const miss = new S.MissingTableError('dtz', 'KRPvKR');
+    ok('G5: a missing table names its kind, its table and the file that holds it', [miss.kind, miss.table, miss.file].join() === 'dtz,KRPvKR,KRPvKR.rtbz'
+       && new S.MissingTableError('wdl', 'KQvK').file === 'KQvK.rtbw', miss);
     ok('G5: halfmoveCategory turns a win past the 50-move edge into a cursed win and a loss into a blessed loss',
        S.halfmoveCategory('win', 60, 50) === 'cursed-win' && S.halfmoveCategory('loss', -60, 50) === 'blessed-loss' && S.halfmoveCategory('draw', 0, 99) === 'draw');
     ok('G5: halfmoveCategory leaves the verdict at clock 0, inside the edge, with no dtz, and on a mate',

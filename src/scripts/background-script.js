@@ -872,11 +872,10 @@ async function tablebaseBrowserLocal(fen) {
       try {
         return ctx.tb.probeResponse(fen);
       } catch (e) {
-        const m = /did not find (wdl|dtz) table (\w+)/.exec(String(e && e.message));
-        if (!m) throw e;
-        const file = self.MephistoSyzygy.normalizeTablename(m[2]) + (m[1] === 'wdl' ? '.rtbw' : '.rtbz');
+        if (!(e instanceof self.MephistoSyzygy.MissingTableError)) throw e;
+        const {kind, table, file} = e;
         // a "WDL only" set has no .rtbz: answer the verdict with dtz null rather than go online
-        if (m[1] === 'dtz' && !ctx.names.has(file)) { ctx.tb.absentDtz.add(self.MephistoSyzygy.normalizeTablename(m[2])); continue; }
+        if (kind === 'dtz' && !ctx.names.has(file)) { ctx.tb.absentDtz.add(table); continue; }
         if (!ctx.names.has(file) || ctx.loaded.has(file)) return null;  // the folder lacks it -> online
         ctx.tb.addBuffer(file, await MephistoTbStore.readTable(file));
         ctx.loaded.add(file);
