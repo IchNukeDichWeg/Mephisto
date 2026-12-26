@@ -8548,7 +8548,7 @@ function apply_live_config_key(key, value) {
     apply_engine_strength_key(key, value);
     // a reply at the old rating must not sit under the new label
     if (key === 'threat_human' || key === 'threat_human_elo') {
-        last_eval.humanReply = null;
+        last_eval.human_ask = last_eval.humanReply = null;   // the question still out too, or its answer lands switched off
         if (config.threat_human && last_eval.fen && last_eval.bestmove) {
             request_threat_human(last_eval.fen, last_eval.bestmove);
         } else {
