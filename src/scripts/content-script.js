@@ -2367,14 +2367,24 @@ function drawEvalHistory(history, bounds, flipped, phases, top) {
         `</svg>`);
 }
 
-// chess.com variants (/variants/<slug>/game/<id>): a React "TheBoard" with its own markup throughout.
-function isChesscomVariants() {
-    return site === 'chesscom' && /\/variants\//.test(location.pathname);
+// chess.com variants (/variants/<slug>/game/<id>): a React "TheBoard" with its own markup throughout. null on any
+// other page, '' where the address names none.
+function ccVariantSlug() {
+    return site === 'chesscom' ? /\/variants\/([^/]*)/.exec(location.pathname)?.[1] ?? null : null;
 }
 
-// Trap Door Chess (/variants/trap-door): the same 8x8 board and move list as the other variants
+function isChesscomVariants() {
+    return ccVariantSlug() != null;
+}
+
+// Trap Door Chess: the same 8x8 board and move list as the other variants
 function isTrapDoor() {
-    return site === 'chesscom' && /^\/variants\/trap-door(\/|$)/.test(location.pathname);
+    return ccVariantSlug() === 'trap-door';
+}
+
+// the analysis board of a chess.com variant
+function onAnalysisBoard() {
+    return /\/analysis(\/|$)/.test(location.pathname);
 }
 
 function detectVariant() {
@@ -2408,7 +2418,7 @@ function variantIsStated() {
 
 // read the Fairy-Stockfish variant key straight out of the chess.com variants URL slug.
 function detectChesscomVariant() {
-    const slug = (location.pathname.match(/\/variants\/([^/]+)/) || [])[1];
+    const slug = ccVariantSlug();
     if (!slug) return null;
     const map = {
         '3-check': '3check', 'king-of-the-hill': 'kingofthehill', 'racing-kings': 'racingkings',
@@ -2416,7 +2426,7 @@ function detectChesscomVariant() {
         'antichess': 'antichess', 'giveaway': 'antichess', 'chess960': 'fischerandom',
         'duck': 'duck', 'minihouse': 'minihouse', 's-chess': 'seirawan', 'seirawan': 'seirawan',
         'chaturanga': 'chaturanga', 'standard': 'chess',
-        // Setup Chess buys its back rank, then plays ordinary chess (read geometrically: CC_GEOMETRIC_VARIANTS)
+        // Setup Chess buys its back rank, then plays ordinary chess (read geometrically: isGeometricVariantsBoard)
         'setup-chess': 'chess',
         'trap-door': 'trapdoor',
     };
@@ -2433,13 +2443,10 @@ function detectChesscomVariant() {
 //   * the piece BANK shares the container at negative coordinates: being inside the board is the only test;
 //   * the `Coordinates-component` svg labels files and ranks in board units, which reads a flipped board.
 const CC_VARIANTS_COLORS = {'5': 'w', '6': 'b'};
-// only boards the SAN-replay path cannot do
-const CC_GEOMETRIC_VARIANTS = ['setup-chess'];
 
+// only a board the SAN-replay path cannot do
 function isGeometricVariantsBoard() {
-    if (!isChesscomVariants()) return false;
-    const slug = (location.pathname.match(/\/variants\/([^/]+)/) || [])[1];
-    return CC_GEOMETRIC_VARIANTS.includes(slug);
+    return ccVariantSlug() === 'setup-chess';
 }
 
 // The 8x8 twin of fourPCGeometry (4PC has its own). Without labels (coordinates are a chess.com setting,
@@ -2603,7 +2610,7 @@ function trapDoorShownFen(moves, half = null) {
 
 // the analysis board keeps the whole list while you step back: read up to the shown move
 function trapDoorShownMoves() {
-    const moves = getMoveRecords(), at = /\/analysis(\/|$)/.test(location.pathname) ? variantsPliesShown() : null;
+    const moves = getMoveRecords(), at = onAnalysisBoard() ? variantsPliesShown() : null;
     return at != null ? moves?.slice(0, at) : moves;
 }
 
@@ -2760,7 +2767,7 @@ function scrapePosition() {
             res = startPos + '&*****';
         }
         let moves = getMoveRecords();
-        const onAnalysis = isTrapDoor() && /\/analysis(\/|$)/.test(location.pathname);
+        const onAnalysis = isTrapDoor() && onAnalysisBoard();
         if (onAnalysis) moves = trapDoorShownMoves();
         // `c7=Q` with the queen still to move is half a turn: the position is the one before it
         const half = isTrapDoor() ? trapDoorHalfTurn(moves) : null;
@@ -3513,7 +3520,7 @@ function fourPCFail(reason) {
 }
 
 function is4PC() {
-    return site === 'chesscom' && /\/variants\/4-player/.test(location.pathname);
+    return !!ccVariantSlug()?.startsWith('4-player');
 }
 
 // Clicking is gated harder: a real game (/variants/<slug>/game/<id>) or the analysis board (your own
