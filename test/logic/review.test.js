@@ -3843,23 +3843,23 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     ok('G6: engines: the client id is the slot name plus the page tag, "review" by default; one-pass nets are recognised by name',
        /^g6@[a-z0-9]+$/.test(d.clientId) && /^review@/.test(new E.WasmEngine('x', {}).clientId)
        && ['maia', 'maia2', 'maia3', 'elite-leela'].every(n => W({}, n).isMaia()) && !d.isMaia());
-    const acc = {slots: new Map(), depth: 0, nodes: 0};
-    const took = [d.absorb(acc, 'info depth 10 seldepth 12 multipv 1 score cp 30 nodes 1000 pv e2e4 e7e5'),
-                  d.absorb(acc, 'info depth 9 multipv 1 score cp 99 nodes 50 pv d2d4'),
-                  d.absorb(acc, 'info depth 11 multipv 1 score cp 40 lowerbound nodes 2000 pv e2e4'),
-                  d.absorb(acc, 'info depth 10 multipv 2 score mate -3 nodes 1500 pv g1f3'),
-                  d.absorb(acc, 'bestmove e2e4')];
-    ok('G6: engines: absorb keeps the deepest line per slot, skips bound lines and non-info lines, tracks max depth and nodes',
-       JSON.stringify(took) === '[true,true,false,true,false]' && acc.slots.get(1).depth === 10 && acc.depth === 10 && acc.nodes === 1500, [took, acc.depth, acc.nodes]);
-    const res = d.toResult(acc.slots, 'b', acc.depth, acc.nodes);
-    ok('G6: engines: toResult orders by multipv and stores white-relative cp, mate, pv and depth',
+    const heard = E.lineCollector();
+    const took = [d.absorb(heard, 'info depth 10 seldepth 12 multipv 1 score cp 30 nodes 1000 pv e2e4 e7e5', 'b'),
+                  d.absorb(heard, 'info depth 9 multipv 1 score cp 99 nodes 50 pv d2d4', 'b'),
+                  d.absorb(heard, 'info depth 11 multipv 1 score cp 40 lowerbound nodes 2000 pv e2e4', 'b'),
+                  d.absorb(heard, 'info depth 10 multipv 2 score mate -3 nodes 1500 pv g1f3', 'b'),
+                  d.absorb(heard, 'bestmove e2e4', 'b')];
+    const res = heard.result();
+    ok('G6: engines: the deepest line per slot is kept, bound lines and non-info lines are skipped, max depth and nodes are tracked',
+       JSON.stringify(took) === '[true,true,false,true,false]' && res.lines[0].depth === 10 && res.depth === 10 && res.nodes === 1500, [took, res]);
+    ok('G6: engines: the result is ordered by multipv, with white-relative cp, mate, pv and depth',
        res.lines.length === 2 && res.lines[0].cp === -30 && res.lines[0].mate === null && res.lines[0].pv.join() === 'e2e4,e7e5'
-       && res.lines[1].mate === -3 && res.lines[1].cp === Core.toWhiteCp(undefined, -3, 'b') && res.depth === 10 && res.nodes === 1500, res.lines);
-    const acc2 = {slots: new Map(), depth: 0, nodes: 0};   // the second line is heard first, then both deepen
+       && res.lines[1].mate === -3 && res.lines[1].cp === Core.toWhiteCp(undefined, -3, 'b'), res.lines);
+    const heard2 = E.lineCollector();   // the second line is heard first, then both deepen
     for (const l of ['depth 10 multipv 2 score cp 5 pv d2d4', 'depth 10 multipv 1 score cp 30 pv e2e4', 'depth 11 multipv 1 score cp 41 pv c2c4', 'depth 11 multipv 2 score cp 9 pv e2e4'])
-        d.absorb(acc2, 'info ' + l);
+        d.absorb(heard2, 'info ' + l, 'w');
     ok('G6: engines: a deeper line replaces the slot\'s older one, and the lines come out best first whatever order they were heard in',
-       JSON.stringify(d.toResult(acc2.slots, 'w', 11, 0).lines.map(l => [l.pv[0], l.cp, l.depth])) === '[["c2c4",41,11],["e2e4",9,11]]', d.toResult(acc2.slots, 'w', 11, 0).lines);
+       JSON.stringify(heard2.result().lines.map(l => [l.pv[0], l.cp, l.depth])) === '[["c2c4",41,11],["e2e4",9,11]]', heard2.result().lines);
     const N = new E.NativeEngine('sf-native', {});
     const l1 = N.toLine({mate: 3, pv: ['e2e4'], depth: 5}, 'w'), l2 = N.toLine({mate: -2, pv: ['a2a3']}, 'w'),
           l3 = N.toLine({score: 25, wdl: [100, 200, 700], pv: ['d2d4'], depth: 9}, 'b'), l4 = N.toLine({pv: []}, 'w');
@@ -4344,9 +4344,10 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
 // frame, so Review sat out 180 s and then blamed silence, and the Analysis column froze on its last depth
 (async () => {
     const sent = [];
-    // timers that never fire: a wait that is only bounded by its timeout stays pending, it does not hang the shard
+    // timers that never fire: a wait that is only bounded by its timeout stays pending, it does not hang the shard. Only
+    // the 180 ms of a screen update pass, at once.
     const c = vm.createContext({console: {log() {}, warn() {}}, navigator: {hardwareConcurrency: 8},
-        setTimeout: () => ({}), clearTimeout() {}, setInterval: () => ({}), clearInterval() {},
+        setTimeout: (f, ms) => (ms === 180 ? setTimeout(f, 1) : {}), clearTimeout, setInterval: () => ({}), clearInterval() {},
         chrome: {runtime: {sendMessage: (m) => { sent.push(m); }, onMessage: {addListener() {}, removeListener() {}}}}});
     c.self = c; c.window = c;
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
@@ -4388,6 +4389,18 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     f.startInfinite(FEN, 'b', () => {}, {onError: (err) => errs2.push(1)});
     await tick();
     ok('OFFSCREEN-RARE-3: ...and a search started on the dead engine says so too', errs2.length === 1, errs2);
+
+    const g = eng('live'), told = [], search = g.startInfinite(FEN, 'b', (res) => told.push([res.done, res.depth, res.lines.map(l => [l.pv[0], l.cp])]));
+    const says = (line) => frame(g, {kind: 'line', line});
+    says('info depth 9 multipv 1 score cp 20 pv e7e5');
+    says('info depth 10 multipv 1 score cp 25 pv c7c5');
+    await new Promise(r => setTimeout(r, 20));
+    says('bestmove c7c5');
+    says('info depth 12 multipv 1 score cp 99 pv a7a6');
+    await new Promise(r => setTimeout(r, 20));
+    eq('ENGINES: a WASM search is told once for the lines that came together, once when it ends, and never after',
+       told, [[false, 10, [['c7c5', -25]]], [true, 10, [['c7c5', -25]]]]);
+    await search.stop();
 
     // the Analysis page rebuilds a crashed engine instead of reusing it on every later move
     const aj = analysisSource();

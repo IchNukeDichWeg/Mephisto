@@ -128,6 +128,29 @@ let activeEngines = [];
 
 const $ = (id) => document.getElementById(id);
 
+// THE LINES OF ONE SEARCH: per MultiPV slot the newest line at least as deep as the one it replaces. `onUpdate` hears
+// them at most every 180 ms, since rendering every info line makes the page unusable at high depth; `end` silences it.
+function lineCollector(onUpdate) {
+    const slots = new Map();
+    let depth = 0, nodes = 0, timer = null, over = !onUpdate;
+    const result = () => ({lines: [...slots].sort((a, b) => a[0] - b[0]).map(([, line]) => line), depth, nodes});
+    const add = (slot, line, seen) => {
+        depth = Math.max(depth, line.depth);
+        nodes = Math.max(nodes, seen || 0);
+        if (line.depth >= (slots.get(slot)?.depth || 0)) slots.set(slot, line);
+        if (!over && !timer) timer = setTimeout(() => { timer = null; onUpdate({...result(), done: false}); }, 180);
+    };
+    const end = () => { over = true; clearTimeout(timer); };
+    return {result, add, end,
+        // the search's last word; `finals` ([slot, line, nodes]), a complete answer, replaces what was heard
+        finish(finals) {
+            if (over) return;
+            end();
+            if (finals) { slots.clear(); for (const f of finals) add(...f); }
+            onUpdate({...result(), done: true});
+        }};
+}
+
 // An error frame that means the WASM instance is DEAD (abort, out of memory, a trap), the panel's
 // restart pattern (popup.js on_engine_error). Any other error frame (a failed load) is not a crash.
 const WASM_CRASH = /RuntimeError|Aborted|worker sent an error/;
@@ -285,8 +308,8 @@ class WasmEngine {
     }
 
     async analyseOne(fen, turn) {
-        const acc = {slots: new Map(), depth: 0, nodes: 0};
-        const collect = (msg) => { if (msg.kind === 'line') this.absorb(acc, msg.line); };
+        const lines = lineCollector();
+        const collect = (msg) => { if (msg.kind === 'line') this.absorb(lines, msg.line, turn); };
         this.listeners.push(collect);
         // SILENCE, NOT TOTAL TIME: a sharp position at depth 26+ may pass 180 s while info lines
         // still arrive (the same rule as ee-host.js)
@@ -299,18 +322,21 @@ class WasmEngine {
         } finally {
             this.unlisten(collect);
         }
-        return this.toResult(acc.slots, turn, acc.depth, acc.nodes);
+        return lines.result();
     }
 
-    // Fold one info line into `acc`; false when it is not a usable one. A slot is overwritten only by
-    // a line at least as deep.
-    absorb(acc, line) {
+    // Fold one info line into `lines`; false when it is not a usable one.
+    absorb(lines, line, turn) {
         const info = Core.parseInfo(line);
         if (!info || info.bound) return false;
-        acc.nodes = Math.max(acc.nodes, info.nodes || 0);
-        acc.depth = Math.max(acc.depth, info.depth);
-        const prev = acc.slots.get(info.multipv);
-        if (!prev || info.depth >= prev.depth) acc.slots.set(info.multipv, info);
+        lines.add(info.multipv, {
+            cp: Core.toWhiteCp(info.score, info.mate, turn),
+            wdl: info.wdl || null,   // permille, side-to-move relative
+            mate: info.mate ?? null,
+            prob: info.prob ?? null,   // human models only; null from any search engine
+            pv: info.pv,
+            depth: info.depth,
+        }, info.nodes);
         return true;
     }
 
@@ -323,30 +349,24 @@ class WasmEngine {
     // `opts.depth` sends `go depth N` instead, so the engine stops itself and the result says `done`.
     // `opts.onError` hears a crash, as NativeEngine's hears a host error.
     startInfinite(fen, turn, onUpdate, opts = {}) {
-        let stopped = false, timer = null, finished = false;
+        let stopped = false, finished = false;
         if (this.crashed) {
             // a dead instance answers nothing, not even an error frame for this search
             Promise.resolve().then(() => { if (!stopped) opts.onError?.(this.crashError()); });
             return {stop: () => { stopped = true; return Promise.resolve(); }};
         }
-        const acc = {slots: new Map(), depth: 0, nodes: 0};
-        const clearTimer = () => { if (timer) { clearTimeout(timer); timer = null; } };
-        const emit = () => {
-            if (!stopped) onUpdate(Object.assign(this.toResult(acc.slots, turn, acc.depth, acc.nodes), {done: finished}));
-        };
+        const lines = lineCollector(onUpdate);
         const collect = (msg) => {
-            // the dead instance's lines stop here: the column says so instead of freezing on its last depth
             if (msg.kind === 'error' && this.crashed) {
+                // the dead instance's lines stop here: the column says so instead of freezing on its last depth
                 if (finished) return;
-                finished = true; clearTimer();
+                finished = true;
+                lines.end();
                 if (!stopped) opts.onError?.(this.crashError());
-                return;
-            }
-            if (msg.kind !== 'line') return;
-            if (/^bestmove\b/.test(msg.line)) { finished = true; clearTimer(); emit(); return; }
-            if (!this.absorb(acc, msg.line)) return;
-            // coalesced: rendering every info line makes the page unusable at high depth
-            if (!timer) timer = setTimeout(() => { timer = null; emit(); }, 180);
+            } else if (msg.kind === 'line' && /^bestmove\b/.test(msg.line)) {
+                finished = true;
+                lines.finish();
+            } else if (msg.kind === 'line') this.absorb(lines, msg.line, turn);
         };
         this.listeners.push(collect);
         this.send(`position fen ${fen}`);
@@ -359,7 +379,7 @@ class WasmEngine {
             stop: () => {
                 if (stopped) return Promise.resolve();
                 stopped = true;
-                clearTimer();
+                lines.end();
                 const drop = () => this.unlisten(collect);
                 // a depth-capped search that already sent its bestmove has nothing to stop (8 s stall),
                 // and a crashed engine never will
@@ -383,18 +403,6 @@ class WasmEngine {
     searchTimeout() {
         const {limitKind, limitValue} = this.opts;
         return limitKind === 'depth' ? 180000 : Math.max(30000, limitValue * 20);
-    }
-
-    toResult(slots, turn, depth, nodes) {
-        const lines = [...slots.entries()].sort((a, b) => a[0] - b[0]).map(([, info]) => ({
-            cp: Core.toWhiteCp(info.score, info.mate, turn),
-            wdl: info.wdl || null,   // permille, side-to-move relative
-            mate: info.mate ?? null,
-            prob: info.prob ?? null,   // human models only; null from any search engine
-            pv: info.pv,
-            depth: info.depth,
-        }));
-        return {lines, depth, nodes};
     }
 
     // Interrupt the search WITHOUT tearing the engine down: analyse() resolves on its bestmove with
@@ -577,14 +585,9 @@ class NativeEngine {
     // frame per depth, so one very long request behaves the same. `opts.depth` becomes the host's own
     // depth budget (the result carries `done: true`).
     startInfinite(fen, turn, onUpdate, opts = {}) {
-        const slots = new Map();
-        let depth = 0, nodes = 0, stopped = false, timer = null, settled = false;
-        const clearTimer = () => { if (timer) { clearTimeout(timer); timer = null; } };
-        const emit = (done) => {
-            if (stopped) return;
-            const lines = [...slots.entries()].sort((a, b) => a[0] - b[0]).map(([, l]) => l);
-            onUpdate({lines, depth, nodes, done});
-        };
+        let stopped = false, settled = false;
+        const lines = lineCollector(onUpdate);
+        const said = (l, slot) => [l.multipv || slot, this.toLine(l, turn), l.nodes];
         const capDepth = Math.max(0, Math.floor(+opts.depth || 0));
         const req = this.request('analyse', {
             fen,
@@ -593,27 +596,15 @@ class NativeEngine {
         }, {
             timeoutMs: NATIVE_INFINITE_MS + 30000,
             onInfo: (info) => {
-                if (stopped || !info.pv || !info.pv.length || info.bound) return;
-                depth = Math.max(depth, info.depth || 0);
-                nodes = Math.max(nodes, info.nodes || 0);
-                const slot = info.multipv || 1, prev = slots.get(slot);
-                if (!prev || (info.depth || 0) >= prev.depth) slots.set(slot, this.toLine(info, turn));
-                if (!timer) timer = setTimeout(() => { timer = null; emit(false); }, 180);   // coalesced
+                if (info.pv?.length && !info.bound) lines.add(...said(info, 1));
             },
         });
         req.then((frame) => {
             settled = true;
-            clearTimer();
-            // the terminal frame is the complete answer; it replaces whatever the stream built up
-            slots.clear();
-            const finals = (frame.lines || []).filter(l => l.pv && l.pv.length);
-            finals.forEach((l, i) => slots.set(l.multipv || i + 1, this.toLine(l, turn)));
-            depth = Math.max(depth, finals[0]?.depth || 0);
-            nodes = Math.max(nodes, finals[0]?.nodes || 0);
-            emit(true);
+            lines.finish((frame.lines || []).filter(l => l.pv?.length).map((l, i) => said(l, i + 1)));
         }).catch((err) => {
             settled = true;
-            clearTimer();
+            lines.end();
             // a host error, {fatal} or disconnect is said, or the column sits on "thinking..."
             if (!stopped) opts.onError?.(err);
         });
@@ -625,7 +616,7 @@ class NativeEngine {
             stop: () => {
                 if (stopped) return Promise.resolve();
                 stopped = true;
-                clearTimer();
+                lines.end();
                 if (settled) return Promise.resolve();
                 this.request('analyse', {fen, time: 1}, {timeoutMs: 30000}).catch(() => {});
                 return Promise.race([
@@ -702,5 +693,5 @@ function nativeHostAvailable(portName) {
 self.MephistoEngines = {
     ENGINES, MAIA_BANDS, WasmEngine, NativeEngine, makeEngine, nativeHostAvailable,
     MAIA_RATING_KINDS, takesRating, ratingSteps, ratingFor, humanLabel, reviewEngines,
-    NATIVE_DEPTH_CAP_MS,
+    NATIVE_DEPTH_CAP_MS, lineCollector,
 };

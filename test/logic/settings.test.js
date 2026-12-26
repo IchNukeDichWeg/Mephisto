@@ -1291,8 +1291,9 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
 // ---- audit 3.1.331 ENGINES-2: a failed native infinite search reaches the Analysis column instead of "thinking..." for ever ----
 (async () => {
     let listener = null, mode = 'error';
+    const sent = [];
     const port = {onMessage: {addListener: (f) => { listener = f; }}, onDisconnect: {addListener() {}}, disconnect() {},
-        postMessage: (m) => Promise.resolve().then(() => {
+        postMessage: (m) => sent.push(m) && Promise.resolve().then(() => {
             if (m.cmd !== 'analyse') return listener({id: m.id, ok: true});
             if (mode === 'error') return listener({id: m.id, error: "invalid character in position part of fen: 'x'"});
             if (mode === 'fatal') return listener({fatal: 'Stockfish 19 (native) native host unavailable -- run the native-host installer once'});
@@ -1323,7 +1324,22 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     c.MephistoI18n.setStrings('de', {'err.E01': 'Kein Host.'});
     const [de] = await run();
     eq('ENGINES-2: ...in the language of the page, with its code and what the browser said', de.errors, ['MPH-E01: Kein Host. [Stockfish 19 (native) native host unavailable]']);
+    // what the column is told: the stream in one update, then the host's own full answer in its place
     mode = 'hold';
+    const told = [], live = e.startInfinite('8/8/8/8/8/8/8/K6k b - - 0 1', 'b', (r) => told.push(JSON.parse(JSON.stringify(r))));
+    await new Promise(r => setTimeout(r, 5));   // the host is configured again first, after its {fatal}
+    const {id} = sent.at(-1), says = (o) => listener({id, ...o});
+    says({info: {multipv: 2, depth: 5, score: 10, pv: ['h1g1']}});
+    says({info: {multipv: 1, depth: 6, score: 30, nodes: 900, pv: ['h1h2']}});
+    says({info: {multipv: 1, depth: 5, score: 99, pv: ['h1g2']}});
+    says({info: {multipv: 1, depth: 7, score: 80, pv: ['h1g2'], bound: 'lower'}});
+    await new Promise(r => setTimeout(r, 20));
+    says({lines: [{score: 40, depth: 8, nodes: 1200, pv: ['h1g2']}]});
+    await new Promise(r => setTimeout(r, 20));
+    const brief = told.map(r => [r.done, r.depth, r.nodes, r.lines.map(l => [l.pv[0], l.cp, l.depth])]);
+    eq('ENGINES-2: a native search: one update for the frames that came together, then the final answer alone', brief,
+       [[false, 6, 900, [['h1h2', 30, 6], ['h1g1', 10, 5]]], [true, 8, 1200, [['h1g2', 40, 8]]]]);
+    await live.stop();
     const [held, s] = await run();
     await s.stop();
     e.dispose();
@@ -2689,7 +2705,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
             if (/^position fen /.test(m.line)) cur = m.line.slice(13);
             else if (m.line === 'go') { jobs.push(cur); pump(); }
         }}}});
-    vm.runInContext(['WasmEngine', 'NATIVE_DEPTH_CAP_MS', 'NATIVE_INFINITE_MS', 'NATIVE_VARIANT_ENGINES'].map(n => declSrc(ej, n)).join('\n')
+    vm.runInContext(['lineCollector', 'WasmEngine', 'NATIVE_DEPTH_CAP_MS', 'NATIVE_INFINITE_MS', 'NATIVE_VARIANT_ENGINES'].map(n => declSrc(ej, n)).join('\n')
         + ';this.E = new WasmEngine("maia", {multipv: 1}, "analysis-human"); this.E.disposed = false;', c);
     // the burst after ensureHuman(): three positions asked back to back, none awaited before the next
     const ps = ['F1', 'F2', 'F3'].map(f => c.E.analyse(f, 'w'));
