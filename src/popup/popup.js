@@ -789,10 +789,10 @@ function reanalyse_shown_position() {
 
 // Re-detect: an SPA can swap games without a reload; rescan and restart the analysis.
 function redetect_position() {
-    // back to the live game: clear the set position directly (clear_setup_fen clicks this button)
-    snap_gen++;   // and a screen read still in flight must not re-seed it
+    snap_gen++;   // a screen read still in flight must not bring the held position back
     setup_fen = null;
     snap_crop = null;
+    setup_view = null;      // the page decides the orientation again
     snap_follow_stop();
     panel_line_reset('');   // or a key or strip click later jumps back into the old line
     forget_book();
@@ -4934,20 +4934,18 @@ function apply_setup_fen(keep_follow = false) {
     hold_position(parsed);
 }
 
+// back to the live game
 function clear_setup_fen() {
-    snap_gen++;           // a read in flight must not bring the held position back
-    panel_line_reset('');
-    setup_view = null;    // the page decides the orientation again
-    snap_crop = null;
-    snap_follow_stop();
     // drop the arrows drawn onto the region (Help Mode redraws its own)
     if (!config.help_mode) request_clear_hint();
+    if (setup_fen) {
+        setup_fen_msg('');
+        redetect_position();
+        return;
+    }
+    snap_gen++;   // only opened, nothing held: a read in flight must not land any more
     const row = PANEL_ROOT.getElementById('setup-fen-row');
     if (row) row.style.display = 'none';
-    if (!setup_fen) return;         // only opened, never applied
-    setup_fen = null;
-    setup_fen_msg('');
-    PANEL_ROOT.getElementById('recheck')?.click(); // same path as Re-detect
 }
 
 // A board EXACTLY ONE SQUARE away from a position in the held line, or the same board with the other
