@@ -52,7 +52,7 @@ class El {
     replaceChildren(...es) { this.children = []; this.append(...es); }
     remove() { this.detach(); this.parentElement = sink; }
     cloneNode() { return new El(this.tag, {...this.attrs}, this.page); }
-    setAttribute(k, v) { this.attrs[k] = String(v); }
+    setAttribute(k, v) { this.attrs[k] = String(v); if (k.startsWith('data-')) this.dataset[k.slice(5)] = String(v); }
     getAttribute(k) { return this.attrs[k] ?? null; }
     hasAttribute(k) { return k in this.attrs; }
     removeAttribute(k) { delete this.attrs[k]; }
@@ -79,7 +79,7 @@ class El {
     querySelectorAll(q) { return this.scoped(q); }
     contains(o) { return o === this || this.descendants().includes(o); }
     closest(q) { const m = this.page.match(q); for (let e = this; e instanceof El; e = e.parentElement) if (m(e)) return e; return null; }
-    focus() {} blur() {} click() { this.fire('click'); } select() {} scrollIntoView() {} showModal() {} close() {}
+    focus() { this.page.doc.activeElement = this; } blur() {} click() { this.fire('click'); } select() {} scrollIntoView() {} showModal() {} close() {}
 }
 
 // the elements of `html`, appended under `root` with their nesting, and listed in P.all / P.byId
@@ -87,10 +87,12 @@ function parseInto(root, html, P) {
     const stack = [root];
     const VOID = new Set(['input', 'br', 'img', 'meta', 'link', 'hr', 'source', 'col', 'wbr']);
     let select = null;
-    for (const [, close, tag, rest, selfClose, text] of html.replace(/<!--[\s\S]*?-->/g, '').matchAll(/<(\/?)(\w+)((?:\s+[\w-]+(?:="[^"]*")?)*)\s*(\/?)>([^<]*)/g)) {
-        if (close) { const at = stack.map(e => e.tag).lastIndexOf(tag); if (at > 0) stack.length = at; continue; }
+    const markup = html.replace(/<!--[\s\S]*?-->/g, '');
+    for (const {0: all, 1: close, 2: tag, 3: rest, 4: selfClose, 5: text, index} of markup.matchAll(/<(\/?)(\w+)((?:\s+[\w-]+(?:="[^"]*")?)*)\s*(\/?)>([^<]*)/g)) {
+        if (close) { const at = stack.map(e => e.tag).lastIndexOf(tag); if (at > 0) { stack[at].html = markup.slice(stack[at].from, index); stack.length = at; } continue; }
         const attrs = Object.fromEntries([...rest.matchAll(/([\w-]+)(?:="([^"]*)")?/g)].map(([, k, v]) => [k, v ?? '']));
         const e = new El(tag, attrs, P); e.textContent = text.trim(); P.all.push(e);
+        e.from = index + all.length - text.length;
         stack[stack.length - 1].appendChild(e);
         if (!VOID.has(tag) && !selfClose) stack.push(e);
         if (attrs.id) P.byId[attrs.id] = e;

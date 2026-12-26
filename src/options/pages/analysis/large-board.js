@@ -413,6 +413,37 @@ function drawArrow() {
 
 const notRunning = () => t('an.not_running', 'not running');
 
+// ---- the clickable rows, here and in the chess board's engine, human and book columns ----
+// A search redraws them several times a second. While their number stays the same each row keeps its ELEMENT, and
+// its cells take no pointer (analysis.css): a press that starts on an element that is gone by the release is no
+// click. Otherwise the focused row's PLACE keeps the focus.
+function setLineRows(host, html) {
+    const next = document.createElement('div');
+    next.innerHTML = html;
+    const ROW = '.an-lrow[data-uci]', old = [...host.querySelectorAll(ROW)], rows = [...next.querySelectorAll(ROW)];
+    if (rows.length && rows.length === old.length) {
+        rows.forEach((row, i) => {
+            for (const name of ['data-uci', 'title']) old[i].setAttribute(name, row.getAttribute(name) || '');
+            old[i].innerHTML = row.innerHTML;
+        });
+        return;
+    }
+    const at = old.indexOf(document.activeElement);
+    host.innerHTML = html;
+    if (at >= 0 && rows.length) host.querySelectorAll(ROW)[Math.min(at, rows.length - 1)].focus();
+}
+// A click on a row plays it, and so does Enter or Space on a focused one
+function wireLineRows(host, play) {
+    const uciAt = (ev) => ev.target.closest?.('[data-uci]')?.dataset.uci;
+    host?.addEventListener('click', (ev) => { const uci = uciAt(ev); if (uci) play(uci); });
+    host?.addEventListener('keydown', (ev) => {
+        const uci = (ev.key === 'Enter' || ev.key === ' ') && uciAt(ev);
+        if (!uci) return;
+        ev.preventDefault();
+        play(uci);
+    });
+}
+
 // `idle` names an end state (no search will run); renderLines(null) alone says "thinking…". The meta's
 // dataset.state ('search' | 'done' | '') is what the budget timer reads, as its words are translated.
 function renderLines(res, idle) {
@@ -426,23 +457,15 @@ function renderLines(res, idle) {
     if (h && game) h.textContent = t('an.lg_lines', 'Engine lines, scored for {side}', {side: sideName('w')});
     if (!host) return;
     const Core = self.MephistoReviewCore;
-    // a search redraws these rows several times a second: the focused row's PLACE keeps the focus,
-    // as on the chess rows (analysis.js setLineRows), or every update threw a keyboard user out
-    const active = document.activeElement;
-    const at = active && host.contains?.(active) ? [...host.querySelectorAll('.an-lrow[data-move]')].indexOf(active) : -1;
-    host.innerHTML = lastLines.length ? lastLines.map((l, i) => {
+    setLineRows(host, lastLines.length ? lastLines.map((l, i) => {
         // the chess rows' format (analysis.js scoreText): "+0.44", a mate "#3" / "#-3"
         const val = Core.isMateScore(l.cp) ? (l.cp > 0 ? '#' : '#-') + (Math.abs(l.mate ?? 0) || '')
             : (l.cp >= 0 ? '+' : '') + (l.cp / 100).toFixed(2);
-        return `<div class="an-lrow${i === 0 ? ' an-top' : ''}" data-move="${esc(l.pv[0])}" role="button" tabindex="0">
+        return `<div class="an-lrow${i === 0 ? ' an-top' : ''}" data-uci="${esc(l.pv[0])}" role="button" tabindex="0">
             <span class="an-lrank">${i + 1}</span>
             <span class="an-lmove">${esc(l.pv[0])} <span class="an-lpv">${esc(l.pv.slice(1, 10).join(' '))}</span></span>
             <span class="an-lval">${esc(val)}</span></div>`;
-    }).join('') : `<div class="an-lrow"><span></span><span class="an-lval">${esc(idle || t('an.thinking', 'thinking…'))}</span><span></span></div>`;
-    if (at >= 0) {
-        const rows = host.querySelectorAll('.an-lrow[data-move]');
-        rows[Math.min(at, rows.length - 1)]?.focus();
-    }
+    }).join('') : `<div class="an-lrow"><span></span><span class="an-lval">${esc(idle || t('an.thinking', 'thinking…'))}</span><span></span></div>`);
 }
 
 function renderMoves() {
@@ -525,18 +548,7 @@ function wire() {
         // clamped: a list drawn for an older line must not set ply past the current one
         if (s) { ply = Math.min(+s.dataset.ply, moves.length); refresh(); }
     });
-    $('an_lg_lines')?.addEventListener('click', (ev) => {
-        const row = ev.target.closest?.('[data-move]');
-        if (row) play(row.dataset.move);
-    });
-    // Enter or Space on a focused row plays it, as on the chess rows: lines 2+ had no keyboard path
-    $('an_lg_lines')?.addEventListener('keydown', (ev) => {
-        if (ev.key !== 'Enter' && ev.key !== ' ') return;
-        const row = ev.target.closest?.('[data-move]');
-        if (!row) return;
-        ev.preventDefault();
-        play(row.dataset.move);
-    });
+    wireLineRows($('an_lg_lines'), play);
     // the page's shared controls: the engine takes new lines, threads and memory between two searches
     for (const id of ['an_lines_input', 'an_threads_input', 'an_hash_input'])
         $(id)?.addEventListener('change', () => {
@@ -577,4 +589,4 @@ function hideLargeGame() {
     return chain;
 }
 
-export {LARGE_ENGINE, LARGE_GAMES, parseLargeFen, parseLargeMove, largeCandidates, showLargeGame, hideLargeGame, esc, nodesText};
+export {LARGE_ENGINE, LARGE_GAMES, parseLargeFen, parseLargeMove, largeCandidates, showLargeGame, hideLargeGame, esc, nodesText, setLineRows, wireLineRows};

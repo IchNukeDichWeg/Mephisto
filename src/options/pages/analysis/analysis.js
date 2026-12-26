@@ -6,7 +6,7 @@ import {SettingsPage} from "../../util/SettingsPage.js";
 const {bufferLookup: lookupPolyglot} = self.MephistoPolyglot;
 import {wirePgnDrop} from "../../util/dragdrop.js";
 import {refreshLimitWarnings} from "../../util/limits.js";
-import {showLargeGame, hideLargeGame, esc, nodesText} from "./large-board.js";
+import {showLargeGame, hideLargeGame, esc, nodesText, setLineRows, wireLineRows} from "./large-board.js";
 
 const Core = self.MephistoReviewCore;
 const {ENGINES, MAIA_BANDS, makeEngine, retune, nativeHostAvailable,
@@ -282,6 +282,7 @@ class AnalysisPage extends SettingsPage {
             v.max = String(depth ? AN_DEPTH_MAX : MATCH_MAX_MS);
             v.value = depth ? '8' : '500';
         });
+        for (const id of ['an_engine_lines', 'an_engine2_lines', 'an_human_lines', 'an_book_lines']) wireLineRows($(id), playUci);
         document.addEventListener('keydown', onKey, {signal: this.visit});
         this.visit.addEventListener('abort', teardown);
         syncBandRow();
@@ -1772,34 +1773,6 @@ function lineRow(i, colour, move, pv, value, barPct, uci) {
         <span class="an-lval">${esc(value)}</span>
         <span class="an-lbar"><i style="width:${barPct}%"></i></span>
     </div>`;
-}
-
-// clicking a line plays it, which is the fastest way to walk a variation; Enter or Space on a
-// focused line does the same, so lines 2+ and the human and book rows are reachable without a mouse
-function wireLineClicks(host) {
-    host?.querySelectorAll('.an-lrow[data-uci]').forEach(row => {
-        const uci = row.dataset.uci;
-        if (!uci) return;
-        row.addEventListener('click', () => playUci(uci));
-        row.addEventListener('keydown', (e) => {
-            if (e.key !== 'Enter' && e.key !== ' ') return;
-            e.preventDefault();
-            playUci(uci);
-        });
-    });
-}
-
-// A search redraws its rows several times a second: the focused row's PLACE (line 2 stays line 2)
-// gets the focus back, or every update dropped a keyboard user to the top of the page.
-function setLineRows(host, html) {
-    const active = globalThis.document?.activeElement;
-    const at = active && host.contains?.(active) ? [...host.querySelectorAll('.an-lrow[data-uci]')].indexOf(active) : -1;
-    host.innerHTML = html;
-    wireLineClicks(host);
-    if (at >= 0) {
-        const rows = host.querySelectorAll('.an-lrow[data-uci]');
-        rows[Math.min(at, rows.length - 1)]?.focus();
-    }
 }
 
 // A line whose first move is not legal HERE belongs to another position (a stopped search's tail),

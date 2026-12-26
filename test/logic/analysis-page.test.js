@@ -53,7 +53,7 @@ async function visit(conf = {}, {hold = () => false} = {}) {
         fetch: async () => ({ok: false}), requestAnimationFrame: (f) => setImmediate(f),
         setTimeout: (f, ms) => timers.push({f, at: now + ms, on: true}), clearTimeout: (id) => { if (timers[id - 1]) timers[id - 1].on = false; },
         setInterval: () => 0, clearInterval() {},
-        SettingsPage: class { registerFormElement() {} pullConfigValues() {} }, wirePgnDrop: (zone, el, onText) => { w.drop = onText; },
+        SettingsPage: class { visit = new AbortController().signal; registerFormElement() {} pullConfigValues() {} }, wirePgnDrop: (zone, el, onText) => { w.drop = onText; },
         refreshLimitWarnings() {}, __define: (m) => { w.module = m; },
     }, ['src/scripts/classify-core.js', 'src/options/pages/review/review-core.js']);
     vm.runInContext(`(() => { ${source('src/options/util/engines.js')} })()`, w);
@@ -70,7 +70,7 @@ async function visit(conf = {}, {hold = () => false} = {}) {
     }
     w.MephistoEngines = {...w.MephistoEngines, WasmEngine: Fairy, makeEngine: (id, opts, client) => new Engine(id, opts, client), nativeHostAvailable: async () => true};
     const board = source(PAGE + 'large-board.js').replace(/^export \{[^}]*\};?\s*$/m, '');
-    vm.runInContext(`var {showLargeGame, hideLargeGame, esc, nodesText} = (() => { ${board}; return {showLargeGame, hideLargeGame, esc, nodesText}; })();`, w);
+    vm.runInContext(`var {showLargeGame, hideLargeGame, esc, nodesText, setLineRows, wireLineRows} = (() => { ${board}; return {showLargeGame, hideLargeGame, esc, nodesText, setLineRows, wireLineRows}; })();`, w);
     vm.runInContext(moduleBody(source(PAGE + 'analysis.js')).body, w);
     const run = (code) => vm.runInContext(code, w);
     const settle = async () => { for (let i = 0; i < 30; i++) await new Promise(r => setImmediate(r)); };
@@ -133,7 +133,7 @@ const fenOf = (line) => line.replace(/^.*? search /, '');
     {
         const p = await visit({an_limit_kind: 'depth', an_depth: 22});
         const line = (depth, cp, done) => ({depth, done, lines: [{pv: ['e2e4'], cp, depth}]});
-        const [e] = p.built, meta = () => p.$('an_engine_meta').textContent, rows = () => p.$('an_engine_lines').innerHTML;
+        const [e] = p.built, meta = () => p.$('an_engine_meta').textContent, rows = () => p.$('an_engine_lines').children.map(r => r.innerHTML).join();
         p.$('an_pgn').value = '1. e4 e5';
         p.$('an_load').click();
         await p.since();
@@ -159,6 +159,39 @@ const fenOf = (line) => line.replace(/^.*? search /, '');
         p.built[0].emit({depth: 10, done: true, lines: [{pv: ['P@e4'], cp: 77, depth: 10}]});
         p.run("Object.assign(positions[cursor], {holdings: {w: '', b: 'p'}}); go(cursor)");
         eq('crazyhouse: with an empty pocket the position is searched anew', [(await p.since()).filter(l => / search /.test(l)).length, /\+0\.77/.test(p.$('an_engine_lines').innerHTML)], [1, false]);
+    }
+    // ---- the rows of a search, redrawn while someone uses them ----
+    {
+        const p = await visit();
+        await p.since();
+        const host = p.$('an_engine_lines'), e = p.built[0], doc = p.P.doc;
+        const draw = (...ucis) => e.emit({lines: ucis.map(u => ({pv: [u], cp: 10, depth: 9})), depth: 9});
+        const rows = () => host.children.map(r => [r.dataset.uci, /<span class="an-lmove">(\w+)/.exec(r.innerHTML)?.[1]]);
+        const on = (type, target, more) => host.dispatchEvent({type, target, ...more}), last = () => p.run('treeNode.san ?? "start"');
+        draw('e2e4', 'd2d4', 'g1f3');
+        const [first, second] = host.children;
+        second.focus();
+        draw('d2d4', 'c2c4', 'g1f3');
+        eq('a redraw writes into the rows that are there, so the press and the focus on one survive it',
+           [host.children[0] === first, doc.activeElement === second, rows()], [true, true, [['d2d4', 'd4'], ['c2c4', 'c4'], ['g1f3', 'Nf3']]]);
+        draw('d2d4');
+        ok('...and with fewer rows the focus goes to the last one', host.children.length === 1 && doc.activeElement === host.children[0]);
+        on('click', host.children[0]);
+        const played = [last()];
+        await p.since();
+        draw('g8f6', 'd7d5');
+        let kept = 0;
+        const key = (key, target) => on('keydown', target, {key, preventDefault() { kept++; }});
+        key('a', host.children[1]);
+        key('Enter', host.children[1]); played.push(last(), kept);
+        await p.since();
+        draw('c2c4', 'g1f3');
+        key(' ', host.children[1]); played.push(last(), kept);
+        await p.since();
+        draw('g8f6');
+        for (const f of p.P.L.keydown) f({key: ' ', target: null, preventDefault() { kept++; }});
+        played.push(last(), kept);
+        eq('a click, Enter and Space play the row, another key nothing, and Space elsewhere the first row', played, ['d4', 'd5', 1, 'Nf3', 2, 'Nf6', 3]);
     }
     // ---- three men on the board: the human answer draws the position a second time ----
     {
@@ -288,7 +321,7 @@ const fenOf = (line) => line.replace(/^.*? search /, '');
         e.drain = new Promise(r => { drained = r; });
         sent(); p.log.length = 0;
         await p.tick(5000);
-        p.$('an_lg_lines').dispatchEvent({type: 'click', target: p.$('an_lg_lines').querySelector('[data-move]')});
+        p.$('an_lg_lines').dispatchEvent({type: 'click', target: p.$('an_lg_lines').querySelector('[data-uci]')});
         eq('the time is up under Shogi: a move played while the search still drains asks the engine nothing', [await p.since(), sent()], [[`${e.name} stop`], []]);
         drained(); await p.settle();
         eq('...and goes to it once the search has ended', sent(), ['position ... moves c3c4', 'd', 'position ... moves c3c4', 'go perft 1']);

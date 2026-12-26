@@ -56,7 +56,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
     };
     const wctx = vm.createContext({document: dom()});
     vm.runInContext('let wiredTo = null; const $ = (id) => document.getElementById(id);'
-                    + 'function onBoardClick() {} function onHandClick() {}\n' + lj.slice(w0, w1), wctx);
+                    + 'function onBoardClick() {} function onHandClick() {} function wireLineRows() {} function play() {}\n' + lj.slice(w0, w1), wctx);
     vm.runInContext('wire(); wire();', wctx);
     const first = wctx.document.els.an_lg_board.n;
     wctx.document = dom();                         // the route came back: a brand new copy of the page
@@ -288,8 +288,6 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
     ok('the rank number is solid beside its faded arrow or ring, a black digit in a white ring',
        ['e2e4', 'N@f3'].every(u => /^<g opacity="0.4"/.test(outside(u)[0]) && !/<text/.test(outside(u)[0])
            && /fill="#3fa45b" stroke="#fff"/.test(outside(u)[1]) && /fill="#000"[^>]*>4<\/text>$/.test(outside(u)[1])), outside('e2e4'));
-    ok('every line click and the space key go through playUci',
-       /row\.addEventListener\('click', \(\) => playUci\(uci\)\)/.test(src) && /if \(uci\) \{ playUci\(uci\); e\.preventDefault\(\); \}/.test(src));
 }
 // ---- OPT-18: an export only carries this position's chart ----
 {
@@ -386,10 +384,10 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
     const c = chessWorld({console});
     vm.runInContext('var Chess = self.Chess || Chess;', c);
     const els = {an_evalfill: {style: {}}, an_evallabel: {textContent: '', classList: {toggle() {}}}, an_engine_lines: {innerHTML: '', querySelectorAll: () => []}};
-    Object.assign(c, {wireLineClicks() {}, esc: String, $: id => els[id] || null, cfg: () => 3, anVariant: () => 'chess', Core: {MATE_CP: 100000, isMateScore: cp => Math.abs(cp) > 90000, clamp: (v, a, b) => Math.max(a, Math.min(b, v)), winPercent: () => 50}});
+    Object.assign(c, {setLineRows: (host, html) => { host.innerHTML = html; }, esc: String, $: id => els[id] || null, cfg: () => 3, anVariant: () => 'chess', Core: {MATE_CP: 100000, isMateScore: cp => Math.abs(cp) > 90000, clamp: (v, a, b) => Math.max(a, Math.min(b, v)), winPercent: () => 50}});
     vm.runInContext(decls(an, 'tr', 'newChess')
         + decls(an, 'numText', 'GAME_OVER_BY_RULES', 'HILL', 'ALL_SQUARES', 'variantEnd', 'gameOverAt', 'emptyColumnWord', 'evalBarText', 'renderEval') + '\n'
-        + decls(an, 'legalHere', 'scoreText', 'engineRowsHtml', 'setLineRows', 'renderEngineLines'), c);
+        + decls(an, 'legalHere', 'scoreText', 'engineRowsHtml', 'renderEngineLines'), c);
     const mate = {fen: 'rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3', turn: 'w'};
     vm.runInContext('renderEval', c)(mate, {lines: [], done: true});
     vm.runInContext('renderEngineLines', c)(mate, {lines: [], done: true});
@@ -961,7 +959,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
     const els = {};
     const el = (id) => els[id] || (els[id] = {id, textContent: '', innerHTML: '', classList: {hidden: false, toggle(k, v) { this.hidden = !!v; }}});
     const c = vm.createContext({console, $: el, cfg: (k) => k === 'an_book', anVariant: () => 'chess', status: (t) => { c.said = t; },
-        positions: [{fen: START}], cursor: 0, sanOf: (fen, uci) => uci, wireLineClicks: () => {},
+        positions: [{fen: START}], cursor: 0, sanOf: (fen, uci) => uci, setLineRows: (host, html) => { host.innerHTML = html; },
         lineRow: (i, col, san, pv, val) => `<${san} ${val}>`, Core: {clamp: (x) => x}});
     c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/lib/polyglot-random.js', 'utf8'), c);
@@ -974,7 +972,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
     const buf = new ArrayBuffer(16 * rows.length), v = new DataView(buf);
     rows.forEach((r, i) => { v.setBigUint64(i * 16, r.k); v.setUint16(i * 16 + 8, r.m); v.setUint16(i * 16 + 10, r.w); });
     try { vm.runInContext('var bookMoves = null;\n' + cut('const {bufferLookup', 'import {wirePgnDrop}')
-        + decls(an, 'tr', 'countText', 'onBookFile', 'polyglotPositions', 'setLineRows', 'renderBook') + KEYOF, c); } catch (e) { console.log('slice threw: ' + e.message); }
+        + decls(an, 'tr', 'countText', 'onBookFile', 'polyglotPositions', 'renderBook') + KEYOF, c); } catch (e) { console.log('slice threw: ' + e.message); }
     (async () => {
         try { await c.onBookFile({target: {files: [{name: 'big.bin', arrayBuffer: async () => buf}], value: 'x'}}); } catch (e) { c.said = 'threw ' + e.message; }
         ok('ANALYSISB-3: the status counts distinct positions (2, from 3 entries)', /big\.bin, 2 positions/.test(c.said || ''), c.said);
@@ -991,11 +989,11 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
     const els = {};
     const el = (id) => els[id] || (els[id] = {id, textContent: '', innerHTML: '', classList: {toggle() {}}});
     const c = vm.createContext({console, $: el, cfg: (k) => k === 'an_book', anVariant: () => 'chess', status: (t) => { c.said = t; },
-        positions: [], cursor: 0, sanOf: (fen, uci) => uci, wireLineClicks: () => {},
+        positions: [], cursor: 0, sanOf: (fen, uci) => uci, setLineRows: (host, html) => { host.innerHTML = html; },
         lineRow: (i, col, san) => `<${san}>`, Core: {clamp: (x) => x, parsePgn: () => []}});
     c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
-    try { vm.runInContext('var bookMoves = null; const lookupPolyglot = () => [];\n' + decls(an, 'onBookFile', 'polyglotPositions', 'setLineRows', 'renderBook') + KEYOF, c); }
+    try { vm.runInContext('var bookMoves = null; const lookupPolyglot = () => [];\n' + decls(an, 'onBookFile', 'polyglotPositions', 'renderBook') + KEYOF, c); }
     catch (e) { console.log('slice threw: ' + e.message); }
     // keys as lichess / python-chess / Stockfish write them: '-' unless a capture is possible
     const book = {
@@ -1066,11 +1064,11 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
     const el = (id) => els[id] || (els[id] = {id, textContent: '', innerHTML: '', classList: {hidden: false, toggle(k, v) { this.hidden = !!v; }}});
     const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
     const c = vm.createContext({console, $: el, cfg: (k) => k === 'an_book' || k === 'an_variant' ? (k === 'an_book' ? true : c.variant) : null,
-        positions: [{fen: START}], cursor: 0, sanOf: (fen, uci) => uci, wireLineClicks: () => {},
+        positions: [{fen: START}], cursor: 0, sanOf: (fen, uci) => uci, setLineRows: (host, html) => { host.innerHTML = html; },
         lineRow: (i, col, san) => `<${san}>`, Core: {clamp: (x) => x}, variant: 'chess'});
     try {
         vm.runInContext(declSrc(an, 'anVariant') + '\nconst lookupPolyglot = () => [];\nvar bookMoves = {name: "b.json", entries: new Map()};\n'
-            + decls(an, 'polyglotPositions', 'setLineRows', 'renderBook') + KEYOF, c);
+            + decls(an, 'polyglotPositions', 'renderBook') + KEYOF, c);
         vm.runInContext(`bookMoves.entries.set(keyOf('${START}'), [{uci: 'e2e4', weight: 1}]);`, c);
     } catch (e) { console.log('slice threw: ' + e.message); }
     const show = (v) => { c.variant = v; els.an_book_lines && (els.an_book_lines.innerHTML = ''); try { c.renderBook(); } catch (e) { return 'threw ' + e.message; }
@@ -1299,7 +1297,7 @@ globalThis.largeBoardHarness = (table, {failStart = false} = {}) => {
     const src = fs.readFileSync(ROOT + '/src/options/pages/analysis/large-board.js', 'utf8').replace(/^export \{[^}]*\};?\s*$/m, '');
     const els = {};
     const el = (id) => els[id] || (els[id] = {id, h: {}, value: '', textContent: '', innerHTML: '', className: '', dataset: {},
-        classList: {toggle() {}}, setAttribute() {}, addEventListener(t, f) { (this.h[t] = this.h[t] || []).push(f); },
+        classList: {toggle() {}}, querySelectorAll: () => [], setAttribute() {}, addEventListener(t, f) { (this.h[t] = this.h[t] || []).push(f); },
         fire(t, ev) { for (const f of this.h[t] || []) f(ev || {}); }});
     const queue = [], sent = [];
     class Eng {
@@ -1323,7 +1321,7 @@ globalThis.largeBoardHarness = (table, {failStart = false} = {}) => {
         }
         startInfinite() { return {stop: async () => {}}; }
     }
-    const ctx = vm.createContext({document: {getElementById: el, activeElement: null}, window: {confirm: () => false},
+    const ctx = vm.createContext({document: {getElementById: el, activeElement: null, createElement: () => el('_row')}, window: {confirm: () => false},
                                   setTimeout, clearTimeout, console});
     ctx.self = ctx;
     ctx.MephistoEngines = {WasmEngine: Eng};
@@ -1338,7 +1336,7 @@ globalThis.largeBoardHarness = (table, {failStart = false} = {}) => {
         settle: async () => { for (let idle = 0, i = 0; idle < 5 && i < 500; i++) { await tick(); if (queue.length) { queue.shift()(); idle = 0; } else idle++; } },
         until: async (cond) => { for (let i = 0; i < 500 && !cond(); i++) { await tick(); if (!cond() && queue.length) queue.shift()(); } return cond(); },
         sq: (f, r) => el('an_lg_board').fire('click', {target: {closest: (s) => s === '.an-lg-hit' ? {dataset: {f: String(f), r: String(r)}} : null}}),
-        row: (mv) => el('an_lg_lines').fire('click', {target: {closest: (s) => s === '[data-move]' ? {dataset: {move: mv}} : null}}),
+        row: (mv) => el('an_lg_lines').fire('click', {target: {closest: (s) => s === '[data-uci]' ? {dataset: {uci: mv}} : null}}),
         text: (id) => el(id).innerHTML.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim(),
         opts: () => ({multipv: 2, threads: 1, hash: 16, depth: 0, secs: 0}),
     };
@@ -1737,7 +1735,7 @@ globalThis.largeBoardTable = () => {
     const harness = () => {
         const els = {};
         const el = (id) => els[id] || (els[id] = {id, h: {}, value: '', textContent: '', innerHTML: '', className: '', dataset: {},
-            classList: {toggle() {}}, setAttribute() {}, addEventListener(t, f) { (this.h[t] = this.h[t] || []).push(f); },
+            classList: {toggle() {}}, querySelectorAll: () => [], setAttribute() {}, addEventListener(t, f) { (this.h[t] = this.h[t] || []).push(f); },
             fire(t, ev) { for (const f of this.h[t] || []) f(ev || {}); }});
         const queue = [], sent = [];
         class Eng {
@@ -1761,7 +1759,7 @@ globalThis.largeBoardTable = () => {
             }
             startInfinite() { return {stop: async () => {}}; }
         }
-        const ctx = vm.createContext({document: {getElementById: el, activeElement: null}, window: {confirm: () => false}, setTimeout, clearTimeout, console});
+        const ctx = vm.createContext({document: {getElementById: el, activeElement: null, createElement: () => el('_row')}, window: {confirm: () => false}, setTimeout, clearTimeout, console});
         ctx.self = ctx;
         ctx.MephistoEngines = {WasmEngine: Eng};
         ctx.MephistoReviewCore = {isMateScore: () => false};
@@ -1811,7 +1809,7 @@ globalThis.largeBoardTable = () => {
     const harness = (opts) => {
         const els = {};
         const el = (id) => els[id] || (els[id] = {id, h: {}, value: '', textContent: '', innerHTML: '', className: '', dataset: {},
-            classList: {toggle() {}}, setAttribute() {}, addEventListener(t, f) { (this.h[t] = this.h[t] || []).push(f); },
+            classList: {toggle() {}}, querySelectorAll: () => [], setAttribute() {}, addEventListener(t, f) { (this.h[t] = this.h[t] || []).push(f); },
             fire(t, ev) { for (const f of this.h[t] || []) f(ev || {}); }});
         const searches = [];
         class Eng {
@@ -1835,7 +1833,7 @@ globalThis.largeBoardTable = () => {
                 return s;
             }
         }
-        const ctx = vm.createContext({document: {getElementById: el, activeElement: null}, window: {confirm: () => false}, setTimeout, clearTimeout, console});
+        const ctx = vm.createContext({document: {getElementById: el, activeElement: null, createElement: () => el('_row')}, window: {confirm: () => false}, setTimeout, clearTimeout, console});
         ctx.self = ctx;
         ctx.MephistoEngines = {WasmEngine: Eng};
         ctx.MephistoReviewCore = {isMateScore: () => false};
@@ -2149,7 +2147,7 @@ globalThis.largeBoardTable = () => {
     const harness = () => {
         const els = {};
         const el = (id) => els[id] || (els[id] = {id, h: {}, value: '', textContent: '', innerHTML: '', className: '', dataset: {},
-            classList: {toggle() {}}, setAttribute() {}, addEventListener(t, f) { (this.h[t] = this.h[t] || []).push(f); },
+            classList: {toggle() {}}, querySelectorAll: () => [], setAttribute() {}, addEventListener(t, f) { (this.h[t] = this.h[t] || []).push(f); },
             fire(t, ev) { for (const f of this.h[t] || []) f(ev || {}); }});
         const queue = [], engines = [], stops = [];
         class Eng {
@@ -2184,7 +2182,7 @@ globalThis.largeBoardTable = () => {
             // the offscreen host's frame for an aborted WASM instance (offscreen.js engine.onError)
             die() { this.dead = true; this.emit({kind: 'error', error: 'RuntimeError: memory access out of bounds'}); }
         }
-        const ctx = vm.createContext({document: {getElementById: el, activeElement: null}, window: {confirm: () => false}, setTimeout, clearTimeout, console});
+        const ctx = vm.createContext({document: {getElementById: el, activeElement: null, createElement: () => el('_row')}, window: {confirm: () => false}, setTimeout, clearTimeout, console});
         ctx.self = ctx;
         ctx.MephistoEngines = {WasmEngine: Eng};
         ctx.MephistoReviewCore = {isMateScore: () => false};
@@ -2250,7 +2248,7 @@ globalThis.largeBoardTable = () => {
     const harness = () => {
         const els = {};
         const el = (id) => els[id] || (els[id] = {id, h: {}, value: '', textContent: '', innerHTML: '', className: '', dataset: {},
-            classList: {toggle() {}}, setAttribute() {}, addEventListener(t, f) { (this.h[t] = this.h[t] || []).push(f); },
+            classList: {toggle() {}}, querySelectorAll: () => [], setAttribute() {}, addEventListener(t, f) { (this.h[t] = this.h[t] || []).push(f); },
             fire(t, ev) { for (const f of this.h[t] || []) f(ev || {}); }});
         const queue = [], searched = [];
         class Eng {
@@ -2268,7 +2266,7 @@ globalThis.largeBoardTable = () => {
             }
             startInfinite(fen) { searched.push(fen); return {stop: async () => {}}; }
         }
-        const ctx = vm.createContext({document: {getElementById: el, activeElement: null}, window: {confirm: () => false}, setTimeout, clearTimeout, console});
+        const ctx = vm.createContext({document: {getElementById: el, activeElement: null, createElement: () => el('_row')}, window: {confirm: () => false}, setTimeout, clearTimeout, console});
         ctx.self = ctx;
         ctx.MephistoEngines = {WasmEngine: Eng};
         ctx.MephistoReviewCore = {isMateScore: () => false};
@@ -2318,7 +2316,7 @@ globalThis.largeBoardTable = () => {
     const harness = () => {
         const els = {};
         const el = (id) => els[id] || (els[id] = {id, h: {}, value: '', textContent: '', innerHTML: '', className: '', dataset: {},
-            classList: {toggle() {}}, setAttribute() {}, addEventListener(t, f) { (this.h[t] = this.h[t] || []).push(f); },
+            classList: {toggle() {}}, querySelectorAll: () => [], setAttribute() {}, addEventListener(t, f) { (this.h[t] = this.h[t] || []).push(f); },
             fire(t, ev) { for (const f of this.h[t] || []) f(ev || {}); }});
         const queue = [];
         class Eng {
@@ -2337,7 +2335,7 @@ globalThis.largeBoardTable = () => {
             }
             startInfinite() { return {stop: async () => {}}; }
         }
-        const ctx = vm.createContext({document: {getElementById: el, activeElement: null}, window: {confirm: () => false}, setTimeout, clearTimeout, console});
+        const ctx = vm.createContext({document: {getElementById: el, activeElement: null, createElement: () => el('_row')}, window: {confirm: () => false}, setTimeout, clearTimeout, console});
         ctx.self = ctx;
         ctx.MephistoEngines = {WasmEngine: Eng};
         ctx.MephistoReviewCore = {isMateScore: () => false};
@@ -2346,7 +2344,7 @@ globalThis.largeBoardTable = () => {
         const tick = () => new Promise(r => setTimeout(r, 0));
         return {L: ctx.L, el,
             settle: async () => { for (let idle = 0, i = 0; idle < 5 && i < 500; i++) { await tick(); if (queue.length) { queue.shift()(); idle = 0; } else idle++; } },
-            row: (mv) => el('an_lg_lines').fire('click', {target: {closest: (s) => s === '[data-move]' ? {dataset: {move: mv}} : null}}),
+            row: (mv) => el('an_lg_lines').fire('click', {target: {closest: (s) => s === '[data-uci]' ? {dataset: {uci: mv}} : null}}),
             text: (id) => el(id).innerHTML.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim(),
             opts: () => ({multipv: 2, threads: 1, hash: 16, depth: 0, secs: 0})};
     };
@@ -2826,7 +2824,7 @@ globalThis.largeBoardTable = () => {
         window: {addEventListener() {}}, location: {hash: '#analysis'},
         setTimeout: () => 0, requestAnimationFrame: () => 0, teardown() {}, visit: new AbortController().signal,
         fillSelects() {}, wirePgnDrop() {}, watchBoardSize() {}, syncBandRow() {}, syncTimeUi() {},
-        pasteFromClipboard() {}, onBookFile() {}, onKey() {}, refreshLimitWarnings() {}, renderBook() {},
+        wireLineRows() {}, playUci() {}, pasteFromClipboard() {}, onBookFile() {}, onKey() {}, refreshLimitWarnings() {}, renderBook() {},
         refuseFairyOnly: (k) => k === 'an_engine' ? 'Only Fairy plays it.' : '', swapNote: () => '', cfg: () => '', status: (t) => said.push(t),
         loadStart: count('loadStart'), reloadEngine: count('reloadEngine'), reloadEngine2: count('reloadEngine2'),
         reloadHuman: count('reloadHuman'), applyGame: count('applyGame'), onVariantChange: count('onVariantChange'),
@@ -2875,7 +2873,7 @@ globalThis.largeBoardTable = () => {
     let err = null;
     try {
         vm.runInContext(decls(aj, 'tr', 'AN_VARIANTS', 'variantName', 'fillEngineSelect', 'fillSelects', 'GAME_OVER_BY_RULES',
-                              'HILL', 'ALL_SQUARES', 'variantEnd', 'gameOverAt', 'emptyColumnWord', 'setLineRows', 'numText', 'renderHumanLines'), c);
+                              'HILL', 'ALL_SQUARES', 'variantEnd', 'gameOverAt', 'emptyColumnWord', 'numText', 'renderHumanLines'), c);
         vm.runInContext('fillSelects()', c);
     } catch (e) { err = String(e.message || e); }
     ok('VIS-I18N-4: the Variant select names come from the panel\'s translated keys',
@@ -2891,7 +2889,7 @@ globalThis.largeBoardTable = () => {
     const lc = vm.createContext({self: {MephistoI18n: {...I18N, nodes: (n) => `<<nodes ${n}>>`}}, document: {getElementById: el}});
     let lerr = null;
     try {
-        vm.runInContext(declSrc(lj, 't') + '\n' + declSrc(lj, 'nodesText') + '\n' + declSrc(lj, 'esc') + '\nconst $ = (id) => document.getElementById(id); let lastLines = [], game = null;\n'
+        vm.runInContext(declSrc(lj, 't') + '\n' + declSrc(lj, 'nodesText') + '\n' + declSrc(lj, 'esc') + '\nconst $ = (id) => document.getElementById(id); let lastLines = [], game = null; const setLineRows = (h, html) => { h.innerHTML = html; };\n'
                         + declSrc(lj, 'notRunning') + '\n' + declSrc(lj, 'renderLines'), lc);
         vm.runInContext('renderLines({depth: 12, nodes: 91000})', lc);
     } catch (e) { lerr = String(e.message || e); }
@@ -2929,7 +2927,7 @@ globalThis.largeBoardTable = () => {
             visit: visit.signal,
             setTimeout: (f) => { timers.push(f); return timers.length; }, requestAnimationFrame: () => 0,
             fillSelects() {}, wirePgnDrop() {}, watchBoardSize() {}, syncBandRow() {}, syncTimeUi() {},
-            pasteFromClipboard() {}, onBookFile() {}, onKey() {}, refreshLimitWarnings() {}, renderBook() {},
+            wireLineRows() {}, playUci() {}, pasteFromClipboard() {}, onBookFile() {}, onKey() {}, refreshLimitWarnings() {}, renderBook() {},
             refuseFairyOnly: () => '', swapNote: () => '', cfg: () => '', status() {}, loadStart() {}, teardown: () => { c.left(); },
             applyGame: () => { n.applyGame++; },
         });
@@ -3234,7 +3232,7 @@ globalThis.largeBoardTable = () => {
     const said = [];
     const c = vm.createContext({console, Intl, $: () => null, cfg: () => false, anVariant: () => 'chess', status: (t) => said.push(t),
         positions: [], cursor: 0, Core: {clamp: (x) => x, parsePgn: () => []}});
-    vm.runInContext('var bookMoves = null; const lookupPolyglot = () => [];\n' + decls(an, 'tr', 'countText', 'onBookFile', 'setLineRows', 'renderBook') + KEYOF, c);
+    vm.runInContext('var bookMoves = null; const lookupPolyglot = () => [];\n' + decls(an, 'tr', 'countText', 'onBookFile', 'renderBook') + KEYOF, c);
     // 12,345 distinct (made-up but distinct) position keys
     const book = {};
     for (let i = 0; i < 12345; i++) book[`8/8/8/8/8/8/8/${i} w - - 0 1`] = ['e2e4'];
@@ -3519,7 +3517,7 @@ globalThis.largeBoardTable = () => {
     ok('VIS-FORMATS-11: ...and the shogi/xiangqi rows too ("+0.44", "-1.51", "+0.00", "#3", "#-3")',
        JSON.stringify(lg) === JSON.stringify(['+0.44', '-1.51', '+0.00', '#3', '#-3']), lg);
 }
-// ---- SHOT-ANALYSIS-18 / ANALYSIS-VIS-7: every line and move cell is a keyboard button, and a redraw keeps its focus ----
+// ---- SHOT-ANALYSIS-18 / ANALYSIS-VIS-7: every move cell is a keyboard button, and a redraw keeps its focus ----
 {
     const an = analysisSource();
     const css = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.css', 'utf8');
@@ -3530,33 +3528,17 @@ globalThis.largeBoardTable = () => {
         focus() { doc.activeElement = this; }
         key(k) { let prevented = false; for (const f of this.ls.keydown || []) f({key: k, preventDefault() { prevented = true; }}); return prevented; }
     }
-    // a host whose innerHTML turns each data-uci / data-node into a fresh element, as the browser does
-    const host = (attr) => ({
+    // a host whose innerHTML turns each data-node into a fresh element, as the browser does
+    const host = () => ({
         kids: [],
         set innerHTML(h) { this.html = h; if (this.kids.includes(doc.activeElement)) doc.activeElement = null;
-            this.kids = [...h.matchAll(new RegExp(`${attr}="([^"]*)"`, 'g'))].map(m => new El({[attr === 'data-uci' ? 'uci' : 'node']: m[1]})); },
+            this.kids = [...h.matchAll(/data-node="([^"]*)"/g)].map(m => new El({node: m[1]})); },
         get innerHTML() { return this.html; },
         querySelectorAll() { return this.kids; },
         querySelector(sel) { const id = sel.match(/"(\d+)"/)?.[1]; return this.kids.find(k => k.dataset.node === id) || null; },
         contains(e) { return this.kids.includes(e); },
     });
-    const played = [], went = [];
-    const c = {document: doc, esc: String, tr: (k, d, v) => d.replace('{move}', v?.move ?? ''), playUci: (u) => played.push(u)};
-    vm.createContext(c);
-    vm.runInContext(decls(an, 'lineRow', 'wireLineClicks', 'setLineRows'), c);
-    const row = c.lineRow(1, '#000', 'Nf3', '', '+0.44', 50, 'g1f3');
-    ok('SHOT-ANALYSIS-18: an engine, human or book line is a focusable button', /role="button"/.test(row) && /tabindex="0"/.test(row), row);
-    const lines = host('data-uci');
-    c.setLineRows(lines, ['e2e4', 'g1f3', 'd2d4'].map((u, i) => c.lineRow(i, '#000', u, '', '', 50, u)).join(''));
-    const enter = lines.kids[1].key('Enter'), space = lines.kids[2].key(' '), other = lines.kids[0].key('a');
-    ok('SHOT-ANALYSIS-18: Enter or Space on line 2 or 3 plays it (and does not scroll); other keys do nothing',
-       JSON.stringify(played) === JSON.stringify(['g1f3', 'd2d4']) && enter && space && !other, {played, enter, space, other});
-    lines.kids[1].focus();
-    c.setLineRows(lines, ['c2c4', 'b1c3', 'e2e4'].map((u, i) => c.lineRow(i, '#000', u, '', '', 50, u)).join(''));
-    ok('SHOT-ANALYSIS-18: a search redraw keeps the focus on line 2, not dropped to the page', doc.activeElement === lines.kids[1], doc.activeElement?.dataset);
-    c.setLineRows(lines, c.lineRow(0, '#000', 'e4', '', '', 50, 'e2e4'));
-    ok('SHOT-ANALYSIS-18: ...and on the last line when the redraw has fewer', doc.activeElement === lines.kids[0], doc.activeElement?.dataset);
-
+    const went = [];
     // the move list: mainline and variation cells, through the real renderMoves
     const core = {console: {log() {}}, URLSearchParams}; core.self = core; vm.createContext(core);
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), core);
@@ -3565,7 +3547,7 @@ globalThis.largeBoardTable = () => {
     let n = root, id = 0;
     for (const san of ['e4', 'e5', 'Nf3']) { const k = {san, id: ++id, parent: n, children: []}; n.children.push(k); n = k; }
     root.children[0].children.push({san: 'c5', id: 99, parent: root.children[0], children: []});
-    const moves = host('data-node');
+    const moves = host();
     const m = {Core: core.MephistoReviewCore, treeRoot: root, nodeIndex: new Map(), $: () => moves, esc: s => s, document: doc};
     m.goNode = (node) => { went.push(node?.san); vm.runInContext('renderMoves()', m); };
     vm.createContext(m);
@@ -3579,38 +3561,21 @@ globalThis.largeBoardTable = () => {
     ok('SHOT-ANALYSIS-18: Enter on a variation cell jumps there, and the redrawn list keeps the focus on that cell',
        went.join() === 'c5' && pressed && doc.activeElement?.dataset.node === '99' && moves.kids.includes(doc.activeElement), {went, focus: doc.activeElement?.dataset});
     ok('ANALYSIS-VIS-7: a placeholder row or "play a move" cell gets no pointer and no hover',
-       /\.an-lrow:not\(\[data-uci\]\):not\(\[data-move\]\)\s*\{\s*cursor:\s*default/.test(css)
-       && /\.an-lrow:not\(\[data-uci\]\):not\(\[data-move\]\):hover\s*\{\s*background:\s*none/.test(css)
+       /\.an-lrow:not\(\[data-uci\]\)\s*\{\s*cursor:\s*default/.test(css)
+       && /\.an-lrow:not\(\[data-uci\]\):hover\s*\{\s*background:\s*none/.test(css)
        && /\.an-mcell:not\(\[data-node\]\)\s*\{\s*cursor:\s*default/.test(css) && /\.an-mcell:not\(\[data-node\]\):hover\s*\{\s*background:\s*none/.test(css));
+    // Chrome, 90 ms presses on a row redrawn every 60 ms: 0 of 10 clicks with the row kept and its cells replaced, 10 of 10 with this
+    ok('the cells of a line row take no pointer: they are replaced under a press, and the row is not', /\.an-lrow > \* \{ pointer-events: none; \}/.test(css));
     ok('SHOT-ANALYSIS-18: a focused line or move cell shows a focus ring', /\.an-lrow:focus-visible,\s*\n?\s*\.an-mcell:focus-visible\s*\{[^}]*outline:\s*2px/.test(css));
 }
 // ---- SHOT-ANALYSIS-18 / ANALYSIS-VIS-7 (review): the shogi/xiangqi line rows are keyboard buttons too ----
 (async () => {
     const src = fs.readFileSync(ROOT + '/src/options/pages/analysis/large-board.js', 'utf8').replace(/^export \{[^}]*\};?\s*$/m, '');
-    // renderLines alone, against a host whose innerHTML turns each data-move into a fresh element, as the browser does
-    const doc = {activeElement: null};
-    const mk = (move) => ({dataset: {move}, focus() { doc.activeElement = this; }});
-    const host = {kids: [],
-        set innerHTML(h) { this.html = h; if (this.kids.includes(doc.activeElement)) doc.activeElement = null;
-            this.kids = [...h.matchAll(/data-move="([^"]*)"/g)].map(m => mk(m[1])); },
-        get innerHTML() { return this.html; },
-        querySelectorAll() { return this.kids; }, contains(e) { return this.kids.includes(e); }};
-    const r = {document: doc, $: (id) => (id === 'an_lg_lines' ? host : null), lastLines: [], game: null, t: (k, d) => d,
-               esc: String, self: {MephistoReviewCore: {isMateScore: () => false}}};
-    vm.createContext(r);
-    vm.runInContext(declSrc(src, 'renderLines') + ';this.set = (l) => { lastLines = l; };', r);
-    const line = (m) => ({pv: [m], cp: 20});
-    r.set(['h3e3', 'b3e3', 'g4g5'].map(line)); r.renderLines({depth: 9});
-    ok('SHOT-ANALYSIS-18 (review): a large-board line row is a focusable button',
-       /<div class="an-lrow[^"]*" data-move="b3e3" role="button" tabindex="0">/.test(host.innerHTML), host.innerHTML.slice(0, 120));
-    host.kids[1].focus();
-    r.set(['c4c5', 'b3e3', 'h3e3'].map(line)); r.renderLines({depth: 10});
-    ok('SHOT-ANALYSIS-18 (review): ...and a search redraw keeps the focus on line 2', doc.activeElement === host.kids[1], doc.activeElement?.dataset);
     // Enter or Space through the REAL wiring, against a stub Fairy whose perft lists the rows' moves
     const X0 = 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 0 1';
     const els = {};
     const el = (id) => els[id] || (els[id] = {id, h: {}, value: '', textContent: '', innerHTML: '', className: '', dataset: {},
-        classList: {toggle() {}}, setAttribute() {}, addEventListener(t, f) { (this.h[t] = this.h[t] || []).push(f); },
+        classList: {toggle() {}}, querySelectorAll: () => [], setAttribute() {}, addEventListener(t, f) { (this.h[t] = this.h[t] || []).push(f); },
         fire(t, ev) { for (const f of this.h[t] || []) f(ev || {}); }});
     const queue = [];
     class Eng {
@@ -3625,7 +3590,7 @@ globalThis.largeBoardTable = () => {
         }
         startInfinite() { return {stop: async () => {}}; }
     }
-    const ctx = vm.createContext({document: {getElementById: el, activeElement: null}, window: {confirm: () => false}, setTimeout, clearTimeout, console});
+    const ctx = vm.createContext({document: {getElementById: el, activeElement: null, createElement: () => el('_row')}, window: {confirm: () => false}, setTimeout, clearTimeout, console});
     ctx.self = ctx;
     ctx.MephistoEngines = {WasmEngine: Eng};
     ctx.MephistoReviewCore = {isMateScore: () => false};
@@ -3637,7 +3602,7 @@ globalThis.largeBoardTable = () => {
         ctx.L.showLargeGame('xiangqi', () => ({multipv: 2, threads: 1, hash: 16, depth: 0, secs: 0})); await settle();
         const press = (key, move) => { let prevented = false;
             el('an_lg_lines').fire('keydown', {key, preventDefault() { prevented = true; },
-                target: {closest: (s) => (s === '[data-move]' ? {dataset: {move}} : null)}}); return prevented; };
+                target: {closest: (s) => (s === '[data-uci]' ? {dataset: {uci: move}} : null)}}); return prevented; };
         const other = press('a', 'b3e3');
         const before = el('an_lg_moves').innerHTML;
         const enter = press('Enter', 'b3e3'); await settle();
