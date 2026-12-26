@@ -172,3 +172,23 @@ const GRADE = ['LOSS_CAP', 'assemble', 'countClasses'];
         ['1. d4 e6 2. c4 Nf6 3. Nc3 d5', "D35 Queen's Gambit Declined, 6"], ['1. d4 d5 2. e4 e6', 'C00 French Defense, 4'], ['1. e4 e5 2. Nf3 Nc6 3. Bb5', 'C60 Ruy Lopez, 5']])
         eq(`the opening of ${moves}`, await opening(moves), want);
 })().catch(e => ok('the opening of a transposed game: ' + e.stack, false));
+
+// ---- lichess does not answer: the line says so, and a game sent into the silence is not called unsent
+(async () => {
+    const said = [], late = Object.assign(new Error('signal timed out'), {name: 'TimeoutError'});
+    const c = reviewWorld(['askSite', 'fetchLichess', 'fetchChesscom', 'sendToLichess'], {AbortSignal, console: {warn() {}}, $: () => null, confirm: () => true,
+        reportPgn: () => '1. e4 *', playerName: () => 'x', openTab() {}, shareNote: (t) => said.push(t), vars: 'var report = {};', URLSearchParams, MephistoI18n: {errText: (k) => k, t: (k, text, v = {}) => text.replace(/\{(\w+)\}/g, (m, n) => v[n] ?? m)}});
+    const fetchWith = async (name) => { try { return await c[name]('someone'); } catch (e) { return e.message; } };
+    let init = null;
+    c.fetch = async (url, i) => { init = i; throw new TypeError('Failed to fetch'); };
+    eq('offline: both sites are named, not "Failed to fetch"', [await fetchWith('fetchLichess'), await fetchWith('fetchChesscom')],
+        ['lichess', 'chess.com'].map(s => s + ' did not answer. Check your connection and try again.'));
+    await c.sendToLichess('import');
+    c.fetch = async (url, i) => { init = i; throw late; };
+    await c.sendToLichess('import');
+    eq('a send that could not leave, and one without an answer', said.filter(t => !/^Sending/.test(t)), ['MPH-R10',
+        'lichess did not answer within a minute. The game may still have arrived: look on lichess before you send it again.']);
+    ok('...and the send has a time limit', init.signal instanceof AbortSignal);
+    c.fetch = async (url, i) => { init = i; return {ok: true, status: 200, text: async () => ' 1. e4 * '}; };
+    eq('an answered fetch gives the games, with the header lichess wants', [await fetchWith('fetchLichess'), init.headers.Accept], ['1. e4 *', 'application/x-chess-pgn']);
+})().catch(e => ok('lichess without an answer: ' + e.stack, false));

@@ -644,8 +644,8 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
 // ---- OPT-11: chess.com import is newest first ----
 {
     const src = reviewSource();
-    const fetchSrc = declSrc(src, 'fetchChesscom');
-    const fn = vm.runInNewContext('(' + fetchSrc + ')', {AbortSignal,
+    const fetchSrc = `(() => { ${declSrc(src, 'askSite')}\n${declSrc(src, 'fetchChesscom')}\nreturn fetchChesscom; })()`;
+    const fn = vm.runInNewContext(fetchSrc, {AbortSignal,
         fetch: async (u) => ({ok: true, json: async () => /archives$/.test(u) ? {archives: ['m9', 'm10']}
             : u === 'm10' ? {games: [{pgn: 'new1'}, {pgn: 'new2'}]}
             : {games: Array.from({length: 45}, (_, i) => ({pgn: 'old' + i}))}})});
@@ -4001,7 +4001,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     const rj = reviewSource();
     const fn = (name) => declSrc(rj, name) + '\n';
     const c = vm.createContext({Math, Promise, Error, String, AbortSignal});
-    vm.runInContext(fn('evalLabel') + fn('fetchChesscom'), c);
+    vm.runInContext(fn('evalLabel') + fn('askSite') + fn('fetchChesscom'), c);
     const labels = [-4, -5, 0, 4, 37, -37, -250].map(x => c.evalLabel(x));
     ok('REVIEW-COSMETIC: -4, -5 and 0 read 0.0, other scores keep their sign', JSON.stringify(labels) === JSON.stringify(['0.0', '0.0', '0.0', '0.0', '0.4', '-0.4', '-2.5']), labels);
     c.fetch = async () => ({ok: false, status: 404});

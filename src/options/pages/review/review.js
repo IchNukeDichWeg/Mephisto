@@ -2717,7 +2717,7 @@ async function sendToLichess(kind, btn) {
     if (btn) btn.disabled = true;
     shareNote(tr('rv.li_sending', 'Sending to lichess\u2026'));
     try {
-        const r = await fetch(req.url, req.init);
+        const r = await fetch(req.url, {...req.init, signal: AbortSignal.timeout(60000)});
         const body = await r.json().catch(() => null);
         if (!r.ok) {
             const f = Core.lichessFailure(r.status, kind, body);
@@ -2731,7 +2731,9 @@ async function sendToLichess(kind, btn) {
         openTab(url);
     } catch (e) {
         console.warn('Mephisto lichess import:', e);
-        shareNote(MephistoI18n.errText('MPH-R10'), true);
+        // sent and unanswered is not "could not reach": a second try could add the chapter twice
+        shareNote(e.name === 'TimeoutError' ? tr('rv.li_no_answer', 'lichess did not answer within a minute. The game may still have arrived: look on lichess before you send it again.')
+                                            : MephistoI18n.errText('MPH-R10'), true);
     } finally {
         if (btn) btn.disabled = false;
     }
@@ -2868,17 +2870,21 @@ async function saveCard() {
 // Public archive API, no key. An extension page is free of the page CORS rules, and chess.com never
 // sees the request beside a live game.
 
+// {status, body}: `how` reads the body ('json' or 'text'). A minute for both: a bullet player's month is megabytes.
+async function askSite(site, url, how, init = {}) {
+    try {
+        const r = await fetch(url, {...init, signal: AbortSignal.timeout(60000)});
+        return {status: r.status, body: r.ok ? await r[how]() : null};
+    } catch (e) { throw new Error(tr('rv.fetch_no_answer', '{site} did not answer. Check your connection and try again.', {site})); }
+}
+
 // `missing` is filled with the months ("12.2026") that could not be read while the other one could.
 async function fetchChesscom(user, missing = []) {
     const clean = String(user || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
     if (!clean) throw new Error('Type a chess.com username first.');
     const read = async (url) => {
-        let r;
-        try {
-            // a minute, body included: a bullet player's month is megabytes
-            r = await fetch(url, {signal: AbortSignal.timeout(60000)});
-            if (r.ok) return await r.json();
-        } catch (e) { throw new Error(tr('rv.fetch_no_answer', 'chess.com did not answer. Check your connection and try again.')); }
+        const r = await askSite('chess.com', url, 'json');
+        if (r.body) return r.body;
         throw new Error(r.status === 404 && url.endsWith('/archives') ? `No chess.com player called "${clean}".`
             : r.status === 429 ? 'chess.com is rate-limiting; wait a minute and try again.'
             : `chess.com answered ${r.status}`);
@@ -2904,13 +2910,13 @@ async function fetchChesscom(user, missing = []) {
 async function fetchLichess(user) {
     const clean = String(user || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
     if (!clean) throw new Error('Type a lichess username first.');
-    const r = await fetch(`https://lichess.org/api/games/user/${clean}?max=40&clocks=true&evals=true`
-                          + '&perfType=ultraBullet,bullet,blitz,rapid,classical,correspondence',
+    const r = await askSite('lichess', `https://lichess.org/api/games/user/${clean}?max=40&clocks=true&evals=true`
+                          + '&perfType=ultraBullet,bullet,blitz,rapid,classical,correspondence', 'text',
                           {headers: {Accept: 'application/x-chess-pgn'}});
     if (r.status === 404) throw new Error(`No lichess player called "${clean}".`);
     if (r.status === 429) throw new Error('lichess is rate-limiting; wait a minute and try again.');
-    if (!r.ok) throw new Error(`lichess answered ${r.status}`);
-    const text = (await r.text()).trim();
+    if (r.body === null) throw new Error(`lichess answered ${r.status}`);
+    const text = r.body.trim();
     if (!text) throw new Error(`No games found for "${clean}".`);
     return text;
 }
