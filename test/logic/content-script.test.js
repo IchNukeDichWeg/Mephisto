@@ -326,9 +326,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
         ${declSrc(psrc, 'IDLE_HOLD_MS')}
         ${declSrc(psrc, 'hold_idle_reason')}
         async function request_backend_click() { throw new TypeError('Failed to fetch'); }
-        async function request_debugger_click() { return {viaDebugger: true}; }
-        async function resolve_click_tab() { return 1; }
-        var chrome = {runtime: {sendMessage: async () => ({})}};` + pspan, pc);
+        async function cdp_request() { return {viaDebugger: true}; }` + pspan, pc);
     (async () => {
         const r1 = await vm.runInContext('dispatch_click_event(1, 2, 3, 0, 0, true)', pc);
         const r2 = await vm.runInContext('dispatch_click_event(1, 2, 3, 0, 0, false)', pc);

@@ -773,7 +773,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 
     // panel: a refused answer is said on the panel with its code and answered as a refusal; a plain error is not
     const psrc = panelSource();
-    const p = vm.createContext({console: {log() {}, warn() {}}, Date, String, Promise, idle: null, answer: null,
+    const p = vm.createContext({console: {log() {}, warn() {}}, Date, String, Promise, setTimeout, clearTimeout, idle: null, answer: null,
         document: {hidden: false}});
     vm.runInContext(`var idle_hold_until = 0, MY_TAB_ID = 5, IS_CONTENT_SCRIPT = true;
         const chrome = {runtime: {sendMessage: async () => answer}};
@@ -782,19 +782,17 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
         ${declSrc(psrc, 'hold_idle_reason')}
         const err_line = (code, vars) => code + ': ' + (vars ? vars.detail : '');
         ${declSrc(psrc, 'debugger_refused')}
-        ${declSrc(psrc, 'do_debugger_click')}
-        ${declSrc(psrc, 'resolve_click_tab')}
-        ${declSrc(psrc, 'dispatch_drag_event')}`, p);
+        ${decls(psrc, ['CLICK_TIMEOUT_MS', 'click_timeout_ms', 'cdp_request', 'resolve_click_tab', 'dispatch_click_event', 'dispatch_drag_event'])}`, p);
     (async () => {
         p.answer = {error: 'Error: ' + REFUSAL, refused: true, workerMs: 3};
-        const r = await vm.runInContext('do_debugger_click(5, 10, 10, 0)', p);
+        const r = await vm.runInContext('dispatch_click_event(10, 10, 5, 0)', p);
         ok('SWALLOW-1: a refused click comes back as a refusal and the panel says MPH-E10 with Chrome\'s reason',
            r && r.clickRefused && p.idle === 'MPH-E10: ' + REFUSAL && vm.runInContext('idle_hold_until', p) > Date.now(), {r, idle: p.idle});
         p.idle = null;
         const d = await vm.runInContext('dispatch_drag_event(1, 1, 2, 2, 5, 0, false)', p);
         ok('SWALLOW-1: so does a refused drag', d && d.clickRefused && /^MPH-E10/.test(p.idle || ''), {d, idle: p.idle});
         p.idle = null; p.answer = {error: 'Error: Detached while handling command.'};
-        const r2 = await vm.runInContext('do_debugger_click(5, 10, 10, 0)', p);
+        const r2 = await vm.runInContext('dispatch_click_event(10, 10, 5, 0)', p);
         ok('SWALLOW-1: a click error that is not a refused attach stays a logged failure (verify and retry handle it)',
            r2 && !r2.clickRefused && p.idle === null, {r2, idle: p.idle});
     })();

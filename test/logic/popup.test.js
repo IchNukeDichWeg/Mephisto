@@ -12818,16 +12818,17 @@ const G1 = (() => {
     // a virtual clock: the worker answers travel + 400 ms after the ask (path, dwell, hold), or never
     const c = vm.createContext({Number, Math, Promise, Date, console: {warn() {}, log() {}}});
     vm.runInContext(`var TIMERS = [], TRACE = [], WORKER_ANSWERS = true;
-        function setTimeout(fn, ms) { TIMERS.push({at: ms, fn}); }
+        var CLEARED = [];
+        function setTimeout(fn, ms) { return TIMERS.push({at: ms, fn}); }
         function bgTrace(what, o) { TRACE.push({what, ...o}); }
+        function clearTimeout(t) { CLEARED.push(t); }
         async function resolve_click_tab(t) { return t; }
-        function do_debugger_click(id, x, y, travelMs) {
-            return new Promise((r) => { if (WORKER_ANSWERS) TIMERS.push({at: travelMs + 400, fn: () => r({roundMs: travelMs + 400})}); });
-        }
-        ${['request_debugger_click', 'CLICK_TIMEOUT_MS', 'click_timeout_ms'].map(n => declSrc(psrc, n)).join('\n')}`, c);
-    const click = async (travelMs, answers) => {
-        vm.runInContext(`TIMERS.length = 0; TRACE.length = 0; WORKER_ANSWERS = ${answers};`, c);
-        const p = c.request_debugger_click(100, 100, 7, travelMs, undefined);
+        var chrome = {runtime: {sendMessage: ({travelMs}) =>
+            new Promise((r) => { if (WORKER_ANSWERS) TIMERS.push({at: travelMs + 400, fn: () => r({workerMs: travelMs + 390})}); })}};
+        ${declsOf(psrc, ['dispatch_click_event', 'dispatch_drag_event', 'cdp_request', 'CLICK_TIMEOUT_MS', 'click_timeout_ms'])}`, c);
+    const click = async (travelMs, answers, drag = false) => {
+        vm.runInContext(`TIMERS.length = 0; TRACE.length = 0; CLEARED.length = 0; WORKER_ANSWERS = ${answers};`, c);
+        const p = drag ? c.dispatch_drag_event(100, 100, 200, 200, 7, travelMs, false) : c.dispatch_click_event(100, 100, 7, travelMs, undefined, false);
         await new Promise((r) => setImmediate(r));
         const first = vm.runInContext('TIMERS.slice().sort((a, b) => a.at - b.at)[0]', c);
         first.fn();
@@ -12835,11 +12836,15 @@ const G1 = (() => {
     };
     // Move Time 1500, a high draw, Fitts 1.6: the target click travels 0.75 x 3000 x 1.6 = 3600 ms
     const long = await click(3600, true);
-    ok('POPUP5-RARE-3: a 3.6 s target path is waited for, not "timed out" at 3 s', !long.r.timeout && long.r.roundMs === 4000 && long.trace.length === 0, long);
+    ok('POPUP5-RARE-3: a 3.6 s target path is waited for, not "timed out" at 3 s', !long.r.timeout && long.r.workerMs === 3990 && long.trace.length === 0, long);
     const lost = await click(3600, false);
     ok('POPUP5-RARE-3: ...a worker that never answers still times out, 3 s after its travel', lost.r.timeout === true && lost.trace[0]?.ms === 6600, lost);
     const snap = await click(0, false);
     ok('POPUP5-RARE-3: ...and a snap click keeps the plain 3 s', snap.r.timeout === true && snap.trace[0]?.ms === 3000, snap);
+    const carried = await click(400, true, true), hung = await click(400, false, true);
+    ok('a drag is waited for the same way: a worker that never answers held the move for its travel + 15 s',
+       carried.r.workerMs === 790 && !carried.trace.length && hung.r.timeout === true && hung.trace[0]?.ms === 3400 && hung.trace[0].what === 'drag TIMED OUT', {carried, hung});
+    ok('...and the wait ends with the answer', vm.runInContext('CLEARED.length', c) === 1);
 })().catch(e => { fails++; console.log('FAIL POPUP5-RARE-3 click timeout check threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.343 POPUP5-VIS-2: two notices in one slot painted over each other, and none could be dismissed ----
 {

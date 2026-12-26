@@ -9781,7 +9781,7 @@ function debugger_refused(err) {
 
 // `through`: the content script's token for a click under its panel; the worker hands it back at the press
 async function dispatch_click_event(x, y, tabId, travelMs, sentAt, backend, through) {
-    if (!Number.isFinite(x) || !Number.isFinite(y)) {
+    if (![x, y].every(Number.isFinite)) {
         // NaN/undefined coords (e.g. a crazyhouse drop move) serialize badly and the debugger rejects them
         console.warn(`Ignoring click with invalid coordinates: (${x}, ${y})`);
         return;
@@ -9790,7 +9790,9 @@ async function dispatch_click_event(x, y, tabId, travelMs, sentAt, backend, thro
         // the python clicker moves the real mouse itself
         try { await request_backend_click(x, y); return; } catch (e) { return backend_refused(e); }
     }
-    return request_debugger_click(x, y, tabId, travelMs, sentAt, through);
+    // reached = content -> panel -> here
+    const reachedMs = Number.isFinite(sentAt) ? Math.max(0, Date.now() - sentAt) : null;
+    return {reachedMs, ...await cdp_request({cdpClick: true, x, y, travelMs, through}, tabId)};
 }
 
 async function dispatch_drag_event(x1, y1, x2, y2, tabId, travelMs, backend, through) {
@@ -9804,14 +9806,7 @@ async function dispatch_drag_event(x1, y1, x2, y2, tabId, travelMs, backend, thr
         try { await request_backend_drag(x1, y1, x2, y2, travelMs); return; }
         catch (e) { return backend_refused(e); }
     }
-    const id = await resolve_click_tab(tabId);
-    try {
-        const r = await chrome.runtime.sendMessage({cdpDrag: true, tabId: id, x1, y1, x2, y2, travelMs, through});
-        if (r?.refused) return debugger_refused(r.error);
-        if (r?.error) console.warn('CDP drag failed:', r.error);
-    } catch (e) {
-        console.warn('CDP drag failed:', e);
-    }
+    return cdp_request({cdpDrag: true, x1, y1, x2, y2, travelMs, through}, tabId);
 }
 
 function resolve_click_tab(tabId) {
@@ -9822,26 +9817,35 @@ function resolve_click_tab(tabId) {
     return new Promise(res => chrome.tabs.query({active: true, currentWindow: true}, t => res(t[0]?.id)));
 }
 
-async function request_debugger_click(x, y, tabId, travelMs, sentAt, through) {
-    // The background owns chrome.debugger (not available to a content script); still a TRUSTED click. It
-    // traces a cursor path over travelMs first, so awaiting it paces the move.
+// A click or a drag, asked of the worker: it owns chrome.debugger (not available to a content script), so the
+// input is TRUSTED. It draws the cursor path over travelMs first, so awaiting it paces the move.
+// The wait MUST end: the move sequence awaits it to clear the content script's `moving` guard, and a lost
+// round-trip wedged every move for 15 s. The move's own check decides whether it worked.
+async function cdp_request(msg, tabId) {
     const id = await resolve_click_tab(tabId);
-    if (!id) { console.warn('[Mephisto/bg] click dropped: no tab id resolved'); return; }
-    // A click MUST settle: the move sequence awaits it to clear the content script's `moving` guard, and a
-    // lost round-trip wedged every move for 15 s. The move's own check decides whether it worked.
-    // reached = content -> panel -> here.
-    const reachedMs = Number.isFinite(sentAt) ? Math.max(0, Date.now() - sentAt) : null;
-    const waitMs = click_timeout_ms(travelMs);
-    const settled = await Promise.race([
-        do_debugger_click(id, x, y, travelMs, through),
-        new Promise((r) => setTimeout(() => r('timeout'), waitMs)),
-    ]);
-    if (settled === 'timeout') {
-        bgTrace('click TIMED OUT', {x: Math.round(x), y: Math.round(y), ms: waitMs});
-        console.warn('Mephisto: CDP click did not return in time -- continuing');
-        return {reachedMs, timeout: true};
+    const kind = msg.cdpDrag ? 'drag' : 'click', waitMs = click_timeout_ms(msg.travelMs), askedAt = Date.now();
+    let timer;
+    try {
+        const r = await Promise.race([
+            // sentAt lets the worker measure the hop into itself -- see the note on hopWorstMs.
+            chrome.runtime.sendMessage({...msg, tabId: id, sentAt: askedAt}),
+            new Promise((done) => { timer = setTimeout(() => done('timeout'), waitMs); }),
+        ]);
+        if (r === 'timeout') {
+            bgTrace(`${kind} TIMED OUT`, {ms: waitMs});
+            console.warn(`Mephisto: CDP ${kind} did not return in time -- continuing`);
+            return {timeout: true};
+        }
+        // roundMs - workerMs = the two message hops plus whatever kept THIS realm from resuming.
+        const roundMs = Date.now() - askedAt;
+        if (r?.refused) return {...debugger_refused(r.error), roundMs};
+        if (r?.error) console.warn(`CDP ${kind} failed:`, r.error);
+        return {roundMs, workerMs: r?.workerMs, disp: r?.disp, dispMs: r?.dispMs};
+    } catch (e) {
+        console.warn(`CDP ${kind} failed:`, e);
+    } finally {
+        clearTimeout(timer);
     }
-    return {reachedMs, ...(settled || {})};
 }
 
 // Generous against a woken service worker, far below the stale-`moving` budget.
@@ -9852,22 +9856,6 @@ const CLICK_TIMEOUT_MS = 3000;
 // Both clicks of a move together stay inside the content script's movingBudget (all travel + 15 s).
 function click_timeout_ms(travelMs) {
     return CLICK_TIMEOUT_MS + Math.max(0, Number(travelMs) || 0);
-}
-
-async function do_debugger_click(id, x, y, travelMs, through) {
-    if (document.hidden) console.log('[Mephisto/bg] CDP click ->', {tab: id, x: Math.round(x), y: Math.round(y)});
-    try {
-        // sentAt lets the worker measure the hop into itself -- see the note on hopWorstMs.
-        const askedAt = Date.now();
-        const r = await chrome.runtime.sendMessage({cdpClick: true, tabId: id, x, y, travelMs,
-                                                    sentAt: askedAt, through});
-        if (r?.refused) return {...debugger_refused(r.error), roundMs: Date.now() - askedAt};
-        if (r?.error) console.warn('CDP click failed:', r.error);
-        // roundMs - workerMs = the two message hops plus whatever kept THIS realm from resuming.
-        return {roundMs: Date.now() - askedAt, workerMs: r?.workerMs, disp: r?.disp, dispMs: r?.dispMs};
-    } catch (e) {
-        console.warn('CDP click failed:', e);
-    }
 }
 
 // A clicker that answers with an error (its origin guard's 403, a crash's 500) did not click either,
