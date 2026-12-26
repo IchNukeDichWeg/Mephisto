@@ -1281,6 +1281,14 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
     const dragFlipped = await recognize({dataUri: 'data:,cccc', clientId: '7', crop: {x: 400, y: 100, w: 640, h: 640}});
     ok('VISION-1 (3.1.335): ...and a crop still turns round when the pieces say so',
        dragFlipped.upsideDown === true && dragFlipped.orientationFrom === 'pieces', [dragFlipped.upsideDown, dragFlipped.orientationFrom]);
+    // the decoded picture (up to 24 MB) is given back at once, also when the read fails
+    let open = 0;
+    vctx.createImageBitmap = async () => { open++; return {width: 1600, height: 1000, close() { open--; }}; };
+    await recognize({dataUri: 'data:,ddddd', crop: {x: 400, y: 100, w: 640, h: 640}});
+    const afterRead = open;
+    vctx.readBoard = async () => { throw new Error('model'); };
+    const failed = await recognize({dataUri: 'data:,eeeeee', crop: {x: 400, y: 100, w: 640, h: 640}}).catch(e => e.message);
+    ok('the decoded screenshot is closed after the read, and after one that fails', afterRead === 0 && failed === 'model' && open === 0, [afterRead, failed, open]);
 })().catch(e => { fails++; console.log('FAIL VISION-1 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.337 VISION-1: a repaired square that is already in the unsure top 3 keeps its `repaired` tag ----
 (async () => {

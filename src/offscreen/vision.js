@@ -472,6 +472,11 @@ export async function recognize({dataUri, crop, clientId, fresh, variant}, onNot
                                         totalMs: Math.round(performance.now() - t0)}};
     }
     const bitmap = await createImageBitmap(await (await fetch(dataUri)).blob());
+    try { return await readPicture(bitmap, {crop, clientId, fresh, variant, frame, t0}); }
+    finally { bitmap.close?.(); }   // up to 24 MB, and Follow Screen decodes two a second
+}
+
+async function readPicture(bitmap, {crop, clientId, fresh, variant, frame, t0}) {
     const tDecode = performance.now();
     const key = boxKey(clientId, bitmap.width, bitmap.height);
     const cached = !crop && !fresh && boxCache.has(key);
