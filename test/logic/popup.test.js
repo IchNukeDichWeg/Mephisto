@@ -13584,7 +13584,7 @@ const G1 = (() => {
         const panel = (lines, simon = false) => {
             const layer = {'move-annotations': [], 'response-annotations': []};
             const c = make(['=engine_hint_arrows', '=last_draw_trace', '=forced_chain_key', '=pv_walk_key', 'line_stroke', 'forced_chain_steps', 'draw_pv_walk',
-                'draw_forced_chain', 'draw_tablebase_pick', 'draw_moves', 'draw_threat', 'draw_human_reply', 'redraw_after_flip', 'on_engine_best_move', 'paint_lines'], `
+                'draw_forced_chain', 'draw_tablebase_pick', 'draw_moves', 'draw_threat', 'draw_human_reply', 'redraw_after_flip', 'on_engine_best_move', 'paint_lines', 'pv_moves'], `
                 var config = {multiple_lines: ${lines}, threat_analysis: true, threat_human: true, simon_says_mode: ${simon}, variant: 'chess'}, turn = 'w', last_pos = {}, instant_reply_fen = null, net_retry_fen = null;
                 var last_eval = {fen: '8/8/8/8/8/8/8/8 w', activeLines: ${lines}, lines: [{move: 'e2e4', score: 30, pv: 'e2e4 e7e5'}, {move: 'd2d4', score: 25, pv: 'd2d4 d7d5'}].slice(0, ${lines})};
                 var PANEL_ROOT = {getElementById: (id) => layer[id] || null}, board = {position: () => ({e2: 'wP'})}, our_side = () => 'white';
@@ -13603,6 +13603,12 @@ const G1 = (() => {
         ok('BUG-16 (3.1.347): one line: the threat and the human reply are drawn once, after a flip too', one.every(x => x === 'e2e4|e7e5,g8f6'), one);
         ok('BUG-16 (3.1.347): two lines keep both arrows after the frame is painted, and after a flip', two.every(x => x === 'd2d4,e2e4|e7e5,g8f6'), two);
         ok('BUG-16 (3.1.347): Hand & Brain still gets the threat and no engine arrow', hb.every(x => x === '|e7e5,g8f6'), hb);
+        const n = panel(3), calls = [];
+        n.c.calls = calls;
+        run(n.c, `for (const f of ['draw_moves', 'draw_safety_net', 'on_engine_evaluation', 'on_engine_best_move', 'refresh_human_error']) {
+            const real = globalThis[f]; globalThis[f] = (...a) => { calls.push(f); return real(...a); }; } config.safety_net = true; paint_lines()`);
+        ok('PAINT: a frame of several lines draws everything once, with the evaluation first',
+            calls.join() === 'refresh_human_error,on_engine_evaluation,on_engine_best_move,draw_moves,draw_safety_net', calls);
         const p = panel(2, true); run(p.c, `last_eval.threat = 'e7e5'; draw_moves()`);
         ok('BUG-16 (3.1.347): ...and its reveal of the move just made has the engine lines alone, as before', p.now() === 'd2d4,e2e4|', p.now());
     } catch (e) { ok('BUG-16 (3.1.347): harness ran', false, String(e.stack || e)); }

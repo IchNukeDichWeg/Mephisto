@@ -2873,23 +2873,14 @@ function flush_line_paint() {
     if (line_paint_fen !== last_eval.fen) return;
     paint_lines();
 }
-// The painting half of the `info depth` handler (see schedule_line_paint).
+// The painting half of the `info depth` handler (see schedule_line_paint): every stored line, drawn once.
 function paint_lines() {
-    const first = last_eval.lines?.[0];
-    if (first?.pv) {
-        // this depth's best move from depth 1 on, as on_native_info does
-        const arr = first.pv.split(' ');
-        on_engine_best_move(arr[0], arr[1]);
-        on_engine_evaluation(last_eval);
-    }
-    if ((last_eval.lines || []).some((l, i) => i > 0 && l)) {
-        render_alt_lines(); // alternative lines land after the pv-1 reset
-        refresh_human_error(false);   // display only; before draw_moves so a new pick is drawn in this pass
-        // redraw the arrows: line 1 cleared the line array, so only one arrow would show
-        if (!config.simon_says_mode) draw_moves();
-        // the safety net's verdict too: the other lines did not exist yet in the pv-1 branch
-        if (config.safety_net) { draw_safety_net(); update_best_move_suffix(); }
-    }
+    const lines = last_eval.lines || [];
+    if (lines.some((l, i) => i > 0 && l)) refresh_human_error(false);   // display only; first, so a new pick is in this drawing
+    if (!lines[0]?.pv) return;
+    on_engine_evaluation(last_eval);   // first: the last move's badge reads the history this adds to
+    const [best, threat] = pv_moves(lines[0].pv);   // the best move from depth 1 on
+    on_engine_best_move(best, threat);
 }
 
 // The HTTP Remote Engine and the native engines share one request/response shape and the remote branch.
