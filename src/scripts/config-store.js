@@ -213,8 +213,17 @@
         }
     }
 
+    // THE ENGINE TO GO BACK TO AFTER 4-PLAYER CHESS HAS ITS OWN KEY: the toolbar popup kept it inside
+    // fourpc_follow, as {prev, off}. That form is its own flag, so an older backup is read too.
+    // Corrupt storage (a throw): nothing is remembered.
+    function splitFourpcFollow() {
+        if (!CACHE.fourpc_follow?.startsWith('{')) return;
+        const {prev, off} = JSON.parse(CACHE.fourpc_follow);
+        commit({fourpc_prev_engine: JSON.stringify(prev || ''), fourpc_follow: off ? 'off' : prev ? 'switched' : ''});
+    }
+
     const MIGRATIONS = [mergeMaiaEntries, matchByDefault, pvKeysToHotkeys, retireClockPace, foldVariances,
-        detectArrowPalette, contemptToFighter, darkModeToTheme, addTrickyBadge];
+        detectArrowPalette, contemptToFighter, darkModeToTheme, addTrickyBadge, splitFourpcFollow];
 
     const api = {
         // the stored JSON string, or null when absent (localStorage.getItem's contract)

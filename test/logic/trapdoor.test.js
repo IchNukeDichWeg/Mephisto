@@ -280,6 +280,17 @@ const decls = (...names) => declsOf(an, names) + '\n';
             await g.go('four'); await h.load('std');
             eq('...a normal game opened beside a 4-player one gets your engine, and the 4-player tab takes its own again when rebuilt', [h.store.engine, await g.rebuild(), await h.load('std'), await g.go('home')], ['"sf-native"', FOUR, SF, SF]);
         }
+        // the toolbar popup of an older version kept the engine and your own pick in one value: the real settings store reads it
+        const updated = async (engine, follow, name) => {
+            const store = {__cfg_migrated: '1', __theme: '1', engine: JSON.stringify(engine), variant: '"chess"', fourpc_follow: follow};
+            const c = vm.createContext({console, location: {protocol: 'chrome-extension:'}, localStorage: {getItem: () => null, setItem() {}, removeItem() {}}, navigator: {},
+                chrome: {storage: {local: {get: async () => ({...store}), set: async (o) => { Object.assign(store, o); }, remove: async (k) => { delete store[k]; }}, onChanged: {addListener() {}}}}});
+            c.self = c; vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8'), c); await c.MephistoConfig.ready;
+            return tab(false, '', store).load(name);
+        };
+        eq('an update between a 4-player page and a normal game: the toolbar popup still gives your engine back', await updated('tetrarch-native', '{"prev":"sf-native","off":false}', 'std'), SF);
+        eq('...and leaves the engine you picked on the 4-player page alone', [await updated('sf-native', '{"prev":null,"off":true}', 'four'), await updated('sf-native', '{"prev":"stockfish-18-nnue","off":false}', 'four')], [SF, SF]);
+        eq('...nothing remembered is followed as before', await updated('sf-native', '{"prev":null,"off":false}', 'four'), FOUR);
         const shut = tab(false); await shut.go('td'); await shut.pick('qs_engine', 'sf-native');
         eq('the toolbar popup, closed and opened again on the page, keeps your pick; the next visit is followed', [await shut.load('td'), await shut.load('home'), await shut.load('td')], [SF, SF, TD]);
         const quick = tab(true); await quick.go('td', 300); eq('a pick made while the switch is still waiting wins', [await quick.pick('qs_engine', 'stockfish-18-nnue'), await quick.go('home')], ['stockfish-18-nnue chess', 'stockfish-18-nnue chess']);
