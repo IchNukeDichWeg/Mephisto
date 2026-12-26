@@ -3290,7 +3290,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
         var our_side = () => 'white', premove_certified = () => true, premove_is_safe = () => true,
             premove_human_reflex = () => true, request_automove = (m) => sent.push(m), request_double_premove = () => {},
             forced_premove_moves = () => [];`
-        + ['premove_yields_to_book', 'premove_instant_reply', 'maybe_premove_forced_reply', 'tablebase_enabled',
+        + ['premove_yields_to_book', 'fen_after', 'premove_instant_reply', 'maybe_premove_forced_reply', 'tablebase_enabled',
            'piece_count', 'explorer_enabled', 'other_rules', 'player_book_at'].map(fn).join('\n'), c);
     // white to reply after black's predicted Kg7: six men on the board
     const before = '6k1/8/8/8/8/8/5PPP/6K1 b - - 0 1', pred = 'g8g7', reply = 'h2h4';
@@ -8107,7 +8107,7 @@ const G1 = (() => {
 // ---- G1: maybe_premove_forced_reply never premoves a line whose reply is not a move ----
 {
     const {ok, make, run} = G1;
-    const c = make(['premove_cert_last', 'premove_cert_prev', '=PREMOVE_CERT_DEPTH', 'premove_certified', 'maybe_premove_forced_reply'],
+    const c = make(['premove_cert_last', 'premove_cert_prev', '=PREMOVE_CERT_DEPTH', 'premove_certified', 'fen_after', 'maybe_premove_forced_reply'],
         `var config = {variant: 'chess', autoplay: true, premove_plies: 1}; var premove_tracker = {fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1', lines: {}};
          var our_side = () => 'white'; var calls = []; var request_automove = (m) => calls.push(m); var request_double_premove = (m) => calls.push(m.join(' '));
          var premove_is_safe = () => true; var premove_yields_to_book = () => false; var premove_human_reflex = () => true; var forced_premove_moves = () => []; var detected_prefix = 'li';`);
@@ -13356,6 +13356,27 @@ const G1 = (() => {
         ok('BUG-16 (3.1.347): ...and its reveal of the move just made has the engine lines alone, as before', p.now() === 'd2d4,e2e4|', p.now());
     } catch (e) { ok('BUG-16 (3.1.347): harness ran', false, String(e.stack || e)); }
 }
+// ---- a held premove: its walks run once per pair, the book is asked every time ----
+{
+    const {ok, make, run} = G1;
+    const FEN = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1', asked = [], sent = [];
+    const c = make(['fen_after', 'maybe_premove_forced_reply', 'premove_instant_reply'], `var config = {autoplay: true, premove: true, humanize: true, variant: 'chess', premove_plies: 1}, detected_prefix = 'li',
+            premove_tracker = {fen: '${FEN}', moves: 'e2e4', lines: []}, last_eval = {fen: '${FEN}'}, premove_lines = 1, reflex = false, book = false, safe = true;
+        var premove_certified = () => true, our_side = () => 'white', forced_premove_moves = () => [], request_automove = (m) => sent.push(m);
+        var premove_is_safe = () => { asked.push('safe'); return safe; }, premove_human_reflex = () => { asked.push('reflex'); return reflex; }, premove_yields_to_book = (f) => { asked.push(f.split(' ')[1] + ' book'); return book; };`, {asked, sent});
+    const frames = (code, line = "{pred: 'e7e5', reply: 'g1f3'}") => { asked.length = sent.length = 0; run(c, `${code}; maybe_premove_forced_reply(${line}); maybe_premove_forced_reply(${line})`); return [asked.join(), sent.join()].join('|'); };
+    const held = frames(''), other = frames('', "{pred: 'e7e5', reply: 'b1c3'}"), off = frames('config.humanize = false; book = true', "{pred: 'e7e5', reply: 'b1c3'}"),
+        late = frames('book = false', "{pred: 'e7e5', reply: 'b1c3'}"), unsafe = frames('premove_tracker.premoved = false; safe = false', "{pred: 'd7d5', reply: 'e4d5'}");
+    ok('HELD: a reply Humanize holds is walked once per pair, and the book asked on every frame', held === 'safe,reflex,w book,w book|' && other === held, [held, other]);
+    ok('HELD: a changed setting or a late book answer counts at once', off === 'w book,w book|' && late === 'w book|b1c3', [off, late]);
+    ok('HELD: a reply that could fire elsewhere asks nothing more', unsafe === 'safe|', unsafe);
+    // the instant reply looks at reflexes only for the move that came
+    const instant = (code, fen, moves) => { asked.length = 0; return run(c, `config.humanize = true; premove_tracker.premoved = false; premove_tracker.lines = [{pred: 'e7e5', reply: 'g1f3'}]; ${code}; premove_instant_reply('${fen}', '${moves}')`) + '|' + asked.join(); };
+    const AFTER = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2';
+    const seen = [instant('', 'x w', 'e2e4 d7d5'), instant('', 'x w', 'e2e4 e7e5'), instant('reflex = true', 'x w', 'e2e4 e7e5'), instant('', run(c, `fen_after('${FEN}', 'e7e5')`), ''), instant('premove_tracker.lines[0].pred = "e7e2"', AFTER, '')];
+    ok('HELD: an instant reply is found by its move or its position, and only then asked about',
+        seen.join(' ') === 'null|w book null|w book,reflex g1f3|w book,reflex g1f3|w book,reflex null|w book', seen);
+}
 // ---- a premove chain: ours while the opponent has one legal move, cut where the pv leaves the board ----
 {
     const {ok, make, run} = G1;
@@ -13656,14 +13677,14 @@ const G1 = (() => {
     const pj = panelSource();
     const premove = (reply, chainMoves = []) => {
         const c = vm.createContext({console: {log() {}}, sent: []});
-        vm.runInContext(`var premove_tracker = {fen: '8/4P3/8/8/8/8/k7/4K3 b - - 0 50', premoved: false, safe: true};
+        vm.runInContext(`var premove_tracker = {fen: '8/4P3/8/8/8/8/k7/4K3 b - - 0 50', premoved: false};
             var config = {autoplay: true, humanize: false, variant: 'chess', premove_plies: 3}, detected_prefix = 'cc';
             function premove_certified() { return true; } function our_side() { return 'white'; }
-            function premove_yields_to_book() { return false; }
+            function premove_yields_to_book() { return false; } function premove_is_safe() { return true; } function premove_human_reflex() { return true; }
             function Chess() { this.move = () => ({}); this.fen = () => 'x'; }
             function forced_premove_moves() { return ${JSON.stringify(chainMoves)}; }
             function request_automove(m) { sent.push('one:' + m); } function request_double_premove(ms) { sent.push('chain:' + ms.join(' ')); }
-            ${declSrc(pj, 'maybe_premove_forced_reply')}`, c);
+            ${declsOf(pj, ['fen_after', 'maybe_premove_forced_reply'])}`, c);
         vm.runInContext(`maybe_premove_forced_reply({pred: 'a2a1', reply: '${reply}', pvFull: []})`, c);
         return {sent: c.sent.join(','), premoved: vm.runInContext('premove_tracker.premoved', c)};
     };

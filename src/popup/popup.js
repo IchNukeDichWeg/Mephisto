@@ -3121,6 +3121,15 @@ function premove_human_reflex(fen, pred, reply) {
     }
 }
 
+// The position after one move, or null when it does not fit
+function fen_after(fen, uci) {
+    try {
+        const c = new Chess(config.variant, fen);
+        c.move({from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4]});
+        return c.fen();
+    } catch (e) { return null; }
+}
+
 // Don't wait for the opponent when waiting can't help: queue the certified reply as a real site
 // premove whenever premove_is_safe says it can't misfire.
 function maybe_premove_forced_reply(line) {
@@ -3134,18 +3143,18 @@ function maybe_premove_forced_reply(line) {
     if (underpromotion(line.reply)) return;
     const mover = (premove_tracker.fen.split(' ')[1] === 'w') ? 'white' : 'black';
     if (mover === our_side()) return; // only on the opponent's move
-    if (premove_tracker.safe === undefined) {
-        // cached per position (certification pins one (pred, reply) pair)
-        premove_tracker.safe = premove_is_safe(premove_tracker.fen, line.pred, line.reply);
+    // worked out once per pair: a reply that is held comes back here on every further line-1 frame
+    const pair = `${line.pred} ${line.reply}`;
+    if (premove_tracker.checked?.pair !== pair) {
+        const safe = premove_is_safe(premove_tracker.fen, line.pred, line.reply);
+        premove_tracker.checked = {pair, after: safe ? fen_after(premove_tracker.fen, line.pred) : null,
+            reflex: safe && premove_human_reflex(premove_tracker.fen, line.pred, line.reply)};
     }
-    if (!premove_tracker.safe) return;
-    // the book or tablebase plays the position after the prediction, not this reply (PLAYA-2)
-    try {
-        const after = new Chess(config.variant, premove_tracker.fen);
-        after.move({from: line.pred.slice(0, 2), to: line.pred.slice(2, 4), promotion: line.pred[4]});
-        if (premove_yields_to_book(after.fen())) return;
-    } catch (e) { return; }
-    if (config.humanize && !premove_human_reflex(premove_tracker.fen, line.pred, line.reply)) return;
+    const {after, reflex} = premove_tracker.checked;
+    if (!after) return;
+    // the book or tablebase plays the position after the prediction, not this reply; their answers land late
+    if (premove_yields_to_book(after)) return;
+    if (config.humanize && !reflex) return;
     premove_tracker.premoved = true;
     // Deep premove: chess.com only (lichess replaces a queued premove). Same certainty rule as the forced
     // lines; Premove Plies caps how many of ours queue.
@@ -3264,19 +3273,12 @@ function premove_instant_reply(new_fen, new_moves) {
         const line = premove_tracker.lines[idx];
         if (!premove_certified(line)) continue;   // which also proves line.reply is a move
         certified++;
-        // match the exact MOVE (fen reconstruction proved fragile); Humanize holds non-reflex replies
-        const held = config.humanize && !premove_human_reflex(premove_tracker.fen, line.pred, line.reply);
-        if (premove_tracker.moves && new_moves
-                && new_moves === `${premove_tracker.moves} ${line.pred}`) {
-            return held ? null : line.reply;
+        // match the exact MOVE (fen reconstruction proved fragile); no move list: compare the positions
+        if ((premove_tracker.moves && new_moves === `${premove_tracker.moves} ${line.pred}`)
+                || fen_after(premove_tracker.fen, line.pred) === new_fen) {
+            // Humanize holds a reply that is no reflex
+            return config.humanize && !premove_human_reflex(premove_tracker.fen, line.pred, line.reply) ? null : line.reply;
         }
-        try { // no move list: apply the prediction and compare positions
-            const chess = new Chess(config.variant, premove_tracker.fen);
-            chess.move({from: line.pred.slice(0, 2), to: line.pred.slice(2, 4), promotion: line.pred[4]});
-            if (chess.fen() === new_fen) {
-                return held ? null : line.reply;
-            }
-        } catch (e) { /* prediction not applicable here */ }
     }
     if (certified) { // diagnostic: a certified reply the opponent's move missed
         console.log('Premove(WASM): no match for certified line(s)',
