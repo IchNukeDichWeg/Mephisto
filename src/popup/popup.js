@@ -87,13 +87,26 @@ let PANEL_TIP_HOST = document.body || document.documentElement;
 
 // Writes markup into an element only when it differs from what this wrote last, so everything that is painted by
 // it must be painted only by it. (Reading innerHTML back does not work: the browser writes it differently.)
-const html_of = new WeakMap();
+// While the panel is minimized, `held_writes` keeps the last write of each element: nobody sees them, and the
+// search goes on, so they wait for the restore.
+let html_of = new WeakMap(), held_writes = null;
 function set_html(el, html) {
-    if (!el || html_of.get(el) === html) return;
+    if (!el) return;
+    if (held_writes) { held_writes.set(el, () => set_html(el, html)); return; }
+    if (html_of.get(el) === html) return;
     html_of.set(el, html);
     el.innerHTML = html;
 }
-function set_text(el, text) { if (el && el.textContent !== text) el.textContent = text; }
+function set_text(el, text) {
+    if (!el) return;
+    if (held_writes) held_writes.set(el, () => set_text(el, text));
+    else if (el.textContent !== text) el.textContent = text;
+}
+function set_minimized(on) {
+    const held = held_writes;
+    held_writes = on ? held || new Map() : null;
+    if (held && !on) for (const write of held.values()) write();
+}
 
 let engine;
 let board;
@@ -611,6 +624,7 @@ async function initPanel(root, tabId) {
     // The reopened markup shows the hint; a language change must not repaint the old panel's move into it.
     last_best_move_line = null;
     last_eval_string = null;   // same for the evaluation row: a mode change must not paint the old panel's score
+    held_writes = null;        // the old panel may have been closed while it was minimized
     await MephistoConfig.init(); // load config from chrome.storage.local into the sync cache first
     if (boot !== panel_boot) return;
     const unread = MephistoConfig.unread;   // the read failed: this panel opens on the defaults
@@ -9803,6 +9817,8 @@ self.MephistoPanel = {
     preloadLanguage: () => preload_language(),
     preloadPieces: () => preload_pieces(),
     isBooted: () => PANEL_BOOTED,
+    // a minimized panel paints nothing until it is restored; the site's board goes on
+    setMinimized: (on) => set_minimized(on),
     // the drag-select overlay (content-script) hands back a crop in image pixels; re-run the
     // recognise path with board detection skipped
     snapWithCrop: (crop) => { snap_position(crop).catch(e => console.warn('Mephisto: snap failed', e)); },

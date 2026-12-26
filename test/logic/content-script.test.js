@@ -459,7 +459,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     const body = ['applyPanelStyle', 'restoreOverlay'].map(n => declSrc(src, n)).join('\n') + '\nfunction resizePanelBox() {}';
     const wrap = {style: {opacity: '0'}, querySelector: () => null, getBoundingClientRect: () => ({width: 300})};
     let badge = {remove() { badge = null; }};
-    const c = {panelOpacity: 60, panelDock: 'free', window: {innerWidth: 1000}, PANEL_OVERLAY_ID: 'p', RESTORE_BADGE_ID: 'b',
+    const c = {self: {}, panelOpacity: 60, panelDock: 'free', window: {innerWidth: 1000}, PANEL_OVERLAY_ID: 'p', RESTORE_BADGE_ID: 'b',
         overlayEl: (id) => id === 'p' ? wrap : badge};
     vm.runInNewContext(body + ';this.apply = applyPanelStyle; this.restore = restoreOverlay;', c);
     c.apply();
@@ -4777,6 +4777,8 @@ const stretched = (box, content, more = {}) => ({...more, box, get scrollHeight(
         keyboardPressable() {},   // the badge's button role (an earlier lane); not what this checks
         badgeLabel: () => 'Restore Mephisto',
         document: {createElement: () => { c.badge = el(); return c.badge; }}});
+    const told = [];
+    c.self = {MephistoPanel: {setMinimized: (on) => told.push(on)}};
     c.getOverlayRoot = () => c.root;
     c.overlayEl = (id) => id === 'b' ? c.badge : null;
     const frame = {style: {pointerEvents: 'auto'}};
@@ -4788,6 +4790,7 @@ const stretched = (box, content, more = {}) => ({...more, box, get scrollHeight(
     ok('VIS-A11Y-4: minimize makes the panel inert and drops the focus a panel control held',
        c.wrap.inert === true && c.blurred === 1, {inert: c.wrap.inert, blurred: c.blurred});
     vm.runInContext('restoreOverlay(wrap, badge)', c);
+    ok('MINIMIZED: the panel is told when it is out of sight and when it is back', told.join() === 'true,false', told);
     ok('VIS-A11Y-4: restore gives the keyboard back', c.wrap.inert === false && c.wrap.style.pointerEvents === 'auto');
     ok('...and fits the panel to a window that changed size meanwhile', c.resized === 1, c.resized);
     c.blurred = 0;

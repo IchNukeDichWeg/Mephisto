@@ -1047,6 +1047,7 @@ function restoreOverlay(wrap, badge) {
     if (frame) frame.style.pointerEvents = 'auto';
     wrap.inert = false;
     if (badge) badge.remove();
+    self.MephistoPanel?.setMinimized?.(false);
     resizePanelBox();    // the window may have changed size meanwhile
     applyPanelStyle();   // the Opacity setting, not a hard 100%
     if (hadFocus) wrap.querySelector('.mephisto-overlay-min')?.focus();
@@ -1151,6 +1152,7 @@ function minimizeOverlay(wrap) {
     wrap.inert = true;
     const f = overlayRoot?.activeElement;
     if (f && wrap.contains(f)) f.blur();
+    self.MephistoPanel?.setMinimized?.(true);
     if (overlayEl(RESTORE_BADGE_ID)) return;
     // a button, so Tab reaches it and Enter or Space restores; a div was mouse-only
     const badge = document.createElement('button');

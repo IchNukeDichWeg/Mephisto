@@ -6298,7 +6298,7 @@ print(json.dumps(r))`;
     // not the first run's result (which then stayed for good with no game to repaint it).
     const psrc = panelSource();
     const a = psrc.indexOf('const SELF_TEST_MS'), b = psrc.indexOf('\n}\n', psrc.indexOf('async function run_self_test(')) + 3;
-    const setIdle = declSrc(psrc, 'set_text') + '\n' + (declSrc(psrc, 'set_idle_reason') + '\n') + (declSrc(psrc, 'show_detection') + '\n');
+    const setIdle = declsOf(psrc, ['html_of', 'set_text']) + '\n' + (declSrc(psrc, 'set_idle_reason') + '\n') + (declSrc(psrc, 'show_detection') + '\n');
     const run = async (secondAt, native) => {
         let now = 0, timers = [], tid = 0;
         const cls = new Set();
@@ -11855,7 +11855,7 @@ const G1 = (() => {
             i18n: (k, d) => d, Date: {now: () => now}, Infinity,
             setTimeout: (f, ms) => { timers.push({at: now + ms, f, id: ++tid}); return tid; },
             clearTimeout: (id) => { timers = timers.filter(t => t.id !== id); }});
-        vm.runInContext('let idle_hold_until = 0, idle_reason_text = "";' + declSrc(psrc, 'set_text') + '\n' + declSrc(psrc, 'set_idle_reason') + '\n' + declSrc(psrc, 'show_detection') + '\n' + psrc.slice(a, b)
+        vm.runInContext('let idle_hold_until = 0, idle_reason_text = "";' + declsOf(psrc, ['html_of', 'set_text']) + '\n' + declSrc(psrc, 'set_idle_reason') + '\n' + declSrc(psrc, 'show_detection') + '\n' + psrc.slice(a, b)
             + `\nfunction pin(why) { idle_hold_until = Infinity; set_idle_reason(why); PANEL_ROOT.getElementById('game-detection').innerText = why; }
                function hold10(t) { idle_hold_until = Date.now() + 10000; set_idle_reason(t); }`, c);
         const advance = (to) => {
@@ -13349,7 +13349,7 @@ const G1 = (() => {
         let text = '', html = '';
         els[id] = {style: {}, hidden: false, querySelector: () => null, get textContent() { return text; }, set textContent(v) { text = v; writes.push(id); }, get innerHTML() { return html; }, set innerHTML(v) { html = v; writes.push(id); }};
     }
-    const c = make(['=html_of', 'set_html', 'set_text', 'paint_layer', 'on_engine_evaluation', 'update_evaluation', 'render_wdl', 'line_score_text', 'render_alt_lines', 'render_move_reason', '=move_reason_key', '=last_eval_string', '=last_best_move_line',
+    const c = make(['=html_of', 'set_html', 'set_text', 'set_minimized', 'paint_layer', 'on_engine_evaluation', 'update_evaluation', 'render_wdl', 'line_score_text', 'render_alt_lines', 'render_move_reason', '=move_reason_key', '=last_eval_string', '=last_best_move_line',
         'update_best_move', 'update_best_move_suffix', 'show_best_move', 'our_turn_now', 'pv_moves', 'format_nps', 'group_digits', 'nps_is_trustworthy', '=NPS_MIN_MS', '=NPS_MAX', '=mate_text', '=pawns_text', '=last_draw_trace', 'draw_moves', 'pv_walk_arrows',
         'forced_chain_arrows', 'tablebase_arrows', 'engine_line_arrows', 'human_mark_arrows', 'refutation_arrows', 'give_slots', 'threat_arrows', 'draw_response', 'send_engine_arrows'], `
         var turn = 'w', our_side = () => 'white', config = {multiple_lines: 3, computer_evaluation: true, move_reason: true, threat_analysis: true, variant: 'chess', threads: 1}, board = {orientation: () => 'white'}, tablebase_data = null;
@@ -13369,6 +13369,12 @@ const G1 = (() => {
     ok('WRITES: one depth deeper with the same lines and scores writes the score row alone', deeper === 'evaluation', deeper);
     ok('WRITES: the same frame again writes nothing', same === '', same);
     ok('WRITES: new scores write the rows and the labels that show them', scored === 'alt-lines,evaluation,move-annotations,nps', scored);
+    run(c, 'set_minimized(true)');
+    const away = frame(23, 50, 990000) + frame(24, 55, 1000000);
+    writes.length = 0; run(c, 'set_minimized(true); set_minimized(false)');
+    const back = writes.slice().sort().join();
+    ok('WRITES: a minimized panel is not written, and its restore writes what changed, once and as it stands', away === '' && back === scored
+        && els.nps.textContent === "1'000'000 NPS" && els.evaluation.innerHTML === 'Score: +0.55 at depth 24' && frame(24, 55, 1000000) === '', [away, back, els.nps.textContent, els.evaluation.innerHTML]);
 }
 // ---- a held premove: its walks run once per pair, the book is asked every time ----
 {
@@ -13440,7 +13446,7 @@ const G1 = (() => {
     try {
         const show = (mode, turn, uci = 'f3e5', before = '') => {
             const said = [], drawn = [], sent = [];
-            const c = make(['=last_puzzle_answer', '=engine_hint_arrows', '=last_draw_trace', 'show_puzzle_answer', 'draw_moves', 'send_engine_arrows', 'our_turn_now', 'set_text'], `
+            const c = make(['=last_puzzle_answer', '=engine_hint_arrows', '=last_draw_trace', 'show_puzzle_answer', 'draw_moves', 'send_engine_arrows', 'our_turn_now', '=html_of', 'set_text'], `
                 var config = {simon_says_mode: false, help_mode: false}, turn = ${JSON.stringify(turn)}, last_eval = {fen: 'F ' + turn, lines: []};
                 var puzzle_from_page = false, puzzle_rating = null, puzzle_solutions = null, PANEL_ROOT = {getElementById: () => null};
                 var board = {position: () => ({f3: 'wN', d8: 'bQ'})}, our_side = () => 'white', puzzle_key = (f) => f, puzzle_pick = () => ${JSON.stringify(uci)};
@@ -13669,7 +13675,7 @@ const G1 = (() => {
     let now = 1000;
     const c = vm.createContext({Date: {now: () => now}, Math, el, PANEL_ROOT: {getElementById: () => el},
         move_dropped_text: (r) => typeof r === 'string' ? r : (r && r.text) || ''});
-    vm.runInContext(['set_text', 'idle_hold_until', 'MOVE_DROPPED_HOLD_MS', 'set_idle_reason', 'clear_idle_reason']
+    vm.runInContext(['html_of', 'set_text', 'idle_hold_until', 'MOVE_DROPPED_HOLD_MS', 'set_idle_reason', 'clear_idle_reason']
         .map(n => declSrc(pj, n)).join('\n').replace('let idle_hold_until', 'var idle_hold_until')
         + '\nvar idle_reason_text = "";\n' + declSrc(pj, 'show_move_dropped') + '\nfunction drop(response) { show_move_dropped(response.moveDropped); }', c);
     const shown = () => el.hidden ? '' : el.textContent;
