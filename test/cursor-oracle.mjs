@@ -12,50 +12,37 @@
 //   ratio   a long move's budget over a short one's       -- Fitts's law, > 1
 //
 // Run:  node test/cursor-oracle.mjs
-import fs from 'node:fs';
-import path from 'node:path';
 import vm from 'node:vm';
-import {fileURLToPath} from 'node:url';
+import {contentSource, workerSource, declsOf} from './panel-source.js';
 
-const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const slice = (file, from, to) => {
-    const s = fs.readFileSync(path.join(ROOT, file), 'utf8');
-    const a = s.indexOf(from), b = s.indexOf(to, a);
-    if (a < 0 || b < 0) throw new Error(`${file}: cannot find ${a < 0 ? from : to} -- has the path moved?`);
-    return s.slice(a, b);
-};
+// The code under test, each declaration cut out by its name: the worker's path and click, the move's own
+// budget (where Fitts lives) and the think's drift. Only the clock, the attach and the dispatch are
+// stand-ins; the dispatch goes through the real withForce, so the force column is what a page would get.
+const WORKER = ['CDP_FORCE', 'PRESS_FORCE', 'withForce', 'CDP_CLICK_HOLD', 'CDP_PRESS_AT_PATH_END', 'HOLD_MED_MS', 'DWELL_MED_MS',
+    'logNormalMs', 'clickHoldMs', 'clickDwellMs', 'carvePath', 'pacedCalls', 'stepCostMs', 'pathSteps', 'CDP_SNAP_MS',
+    'CDP_STEP_JITTER', 'STEP_JITTER', 'STEP_SKIP', 'easeAim', 'bezPoint', 'CDP_CLICK_GRACE_MS', 'attached', 'cdpInputTabs',
+    'lastPos', 'lastDrawn', 'moveStalled', 'driftTargets', 'hoverRuns', 'cdpMove', 'stopHover', 'cdpHover', 'pressThrough', 'cdpClick'];
+const CONTENT = ['squareIndex8', 'squareRect', 'FITTS_REF_ID', 'fittsScale', 'THINK_DRIFT', 'DRIFT_MIN_THINK_MS', 'DRIFT_SQ_MED',
+    'DRIFT_SPEED_SQ_S', 'DRIFT_REST_MS', 'DRIFT_LEG_MS', 'planThinkDrift'];
+let events = [], clock = 0;
+const {cdpMove, cdpClick, cdpHover, withForce, lastPos, attached, cdpInputTabs, fittsScale, planThinkDrift} = vm.runInNewContext(
+    `${declsOf(workerSource(), WORKER)}\n${declsOf(contentSource(), CONTENT)}
+    ({cdpMove, cdpClick, cdpHover, withForce, lastPos, attached, cdpInputTabs, fittsScale, planThinkDrift})`, {
+        Date: {now: () => clock},
+        // without it fittsScale's own catch answers 1 for every move
+        DOMRect: class { constructor(x, y, width, height) { Object.assign(this, {x, y, width, height}); } },
+        cdpDispatch: async (_t, e) => { events.push({t: clock, ...withForce(e)}); },
+        cdpSleep: async (ms) => { clock += ms; },
+        cdpAttach: async () => {},
+    });
+// an 8x8 board of 60px squares, so a square's width is the width the law is measured against
+const fitts = (from, to) => fittsScale({x: 0, y: 0, width: 480}, 'white', from, to);
 
 // --- the emitted stream -------------------------------------------------------------------------
-const points = [];
-let clock = 0;
-const ctx = vm.createContext({
-    Math, Date: {now: () => clock}, console,
-    cdpDispatch: async (_t, e) => { points.push({t: clock, x: e.x, y: e.y}); },
-    cdpSleep: async (ms) => { clock += ms; },
-    pacedCalls: 0, pacedTotalMs: 0,
-    stepCostMs: () => 16,             // the idle-Mac average the worker itself falls back to
-    // cdpMove skips a tab that has stopped answering moves. Empty here: this tab answers, so the
-    // path is drawn. Without the stub the whole oracle died on `moveStalled is not defined`.
-    moveStalled: new Map(),
-    lastDrawn: new Map(),     // cdpMove writes it; a click presses on cdpMove's own return value
-});
-vm.runInContext(slice('src/scripts/background-script.js', 'function pathSteps(travelMs)',
-                      '// How long to let the page settle'), ctx);
-// ...and the move's own budget, which is where Fitts lives
-vm.runInContext(slice('src/scripts/content-script.js', 'const FITTS_REF_ID',
-                      '    function fittsScale'), ctx);
-vm.runInContext(slice('src/scripts/content-script.js', '    function fittsScale',
-                      '    // move_time (+ variance)')
-    .replace('getBoundsFromCoords(fromSq)', 'B(fromSq)').replace('getBoundsFromCoords(toSq)', 'B(toSq)')
-    .replace('boardBounds.width', 'BOARD'), ctx);
-// an 8x8 board of 60px squares, so a square's width is the width the law is measured against
-ctx.BOARD = 480;
-ctx.B = (sq) => ({x: (sq.charCodeAt(0) - 97) * 60 + 30, y: (8 - Number(sq[1])) * 60 + 30});
-
 async function move(dist, travelMs) {
-    points.length = 0; clock = 0;
-    await ctx.cdpMove({tabId: 1}, 0, 0, dist, 0, travelMs);
-    return points.slice();
+    events = []; clock = 0;
+    await cdpMove({tabId: 1}, 0, 0, dist, 0, travelMs);
+    return events;
 }
 
 function shape(pts, dist) {
@@ -101,9 +88,9 @@ for (const [dist, travelMs] of [[80, 200], [240, 400], [520, 700]]) {
 // --- Fitts: the same move time, priced by the move's own difficulty ------------------------------
 console.log('\nFitts scaling of the move budget (a 60px square, so the index is log2(d/w + 1))');
 for (const [a, b] of [['e2', 'e3'], ['e2', 'e4'], ['a1', 'd4'], ['a1', 'h8']]) {
-    console.log(`  ${a}->${b}  x${f(ctx.fittsScale(a, b))}`);
+    console.log(`  ${a}->${b}  x${f(fitts(a, b))}`);
 }
-const lo = ctx.fittsScale('e2', 'e3'), hi = ctx.fittsScale('a1', 'h8');
+const lo = fitts('e2', 'e3'), hi = fitts('a1', 'h8');
 console.log(`  spread: x${f(hi / lo)}  (a tween is x1.00)`);
 
 // --- overshoot: how often the path sails past and corrects ---------------------------------------
@@ -126,48 +113,11 @@ console.log(`\novershoot-and-correct on ${f(over / N * 100, 1)}% of long moves (
 //              not sit on the last mousemove is a discontinuity no hand produces.
 //   dt sd      spread of the gap between consecutive mousemoves. Pacing to an absolute deadline
 //              with waypoints uniform in t makes every gap identical, which a real hand's is not.
-//
-// cdpClick is lifted whole, the same way cdpMove is, so these measure the shipped click.
-const clickCtx = vm.createContext({
-    Math, Date: {now: () => clock}, console,
-    cdpDispatch: async (_t, e) => { events.push({t: clock, ...clickCtx.withForce(e)}); },
-    cdpSleep: async (ms) => { clock += ms; },
-    pacedCalls: 0, pacedTotalMs: 0,
-    stepCostMs: () => 16,
-    moveStalled: new Map(),
-    lastDrawn: new Map(),
-    cdpInputTabs: new Set(),
-    lastPos: new Map(),
-    cdpAttach: async () => ({tabId: 1}),
-    setTimeout, clearTimeout, Promise,
-});
-let events = [];
-// cdpClick reads two constants that live above the dispatcher, which cannot be lifted here (it
-// talks to chrome.debugger). Take their VALUES from source rather than restating them, so a change
-// to either one shows up in these numbers instead of being silently shadowed by a stale copy.
-const constFromSource = (name) => {
-    const src = fs.readFileSync(path.join(ROOT, 'src/scripts/background-script.js'), 'utf8');
-    const m = new RegExp(`const ${name} = (\\d+);`).exec(src);
-    if (!m) throw new Error(`${name} is no longer a plain numeric const -- fix this oracle`);
-    return Number(m[1]);
-};
-clickCtx.CDP_CLICK_GRACE_MS = constFromSource('CDP_CLICK_GRACE_MS');
-// Only the force helper, stopping at the dispatcher: cdpDispatch itself talks to chrome.debugger
-// and is replaced by the recording stub above. The stub routes through the REAL withForce, so the
-// force column below is the value the page would actually receive.
-vm.runInContext(slice('src/scripts/background-script.js', '// WHAT THE PAGE READS OFF THE BUTTON',
-                      'const cdpDispatch ='), clickCtx);
-// the path, exactly as the section above lifts it
-vm.runInContext(slice('src/scripts/background-script.js', 'function pathSteps(travelMs)',
-                      '// How long to let the page settle'), clickCtx);
-vm.runInContext(slice('src/scripts/background-script.js', 'function cdpClick(tabId',
-                      '// Press at the origin, travel with the button DOWN'), clickCtx);
-
 async function click(fromX, fromY, x, y, travelMs) {
     events = []; clock = 0;
-    clickCtx.lastPos.set(1, {x: fromX, y: fromY});
-    await clickCtx.cdpClick(1, x, y, travelMs);
-    return events.slice();
+    lastPos.set(1, {x: fromX, y: fromY});
+    await cdpClick(1, x, y, travelMs);
+    return events;
 }
 
 function clickShape(evs) {
@@ -237,26 +187,23 @@ console.log('          with skip low is a smear, which is a different wrong shap
 
 // --- BETWEEN MOVES: the think-time drift ---------------------------------------------------------
 // planThinkDrift (content-script.js) decides whether a think drifts, how far and how fast; cdpHover
-// (background-script.js) draws it with the same cdpMove. Both are lifted from source and run on the
-// stubbed clock, on a 480 px board of 60 px squares (the recording's), from the board's centre.
+// (background-script.js) draws it with the same cdpMove. Both run on the stubbed clock, on a 480 px board of 60 px squares (the recording's), from the board's centre.
 // The hand (test/record-cursor.html, two 1+0 games, 28.11.2026, 73 thinks): motion on 0 of 41
 // thinks under 300 ms, 1 of 20 at 300-700, 1 of 2 at 700-1000, 7 of 10 over 1 s; a moving think
 // travelled 64-361 px, median 153, in one run of 21-210 samples.
-vm.runInContext(slice('src/scripts/content-script.js', 'const THINK_DRIFT = true;',
-                      '// Arms the drift for one think'), clickCtx);
-clickCtx.attached = new Set([1]);
-clickCtx.cdpInputTabs.add(1);
+attached.add(1);
+cdpInputTabs.add(1);
 console.log('\nthe cursor during the think (400 thinks per row, 60 px squares)\n');
 console.log('  think    moved   path_p50   samples_p50   rest_before_p50   rest_after_p50');
 for (const think of [400, 600, 850, 1200, 2000, 3000]) {
     let moved = 0;
     const paths = [], samples = [], before = [], after = [];
     for (let i = 0; i < 400; i++) {
-        const plan = clickCtx.planThinkDrift(think);
+        const plan = planThinkDrift(think);
         if (!plan) continue;
         events = []; clock = 0;
-        clickCtx.lastPos.set(1, {x: 240, y: 240});
-        await clickCtx.cdpHover(1, plan.legs.map(l => ({dx: l.dx * 60, dy: l.dy * 60, ms: l.ms})),
+        lastPos.set(1, {x: 240, y: 240});
+        await cdpHover(1, plan.legs.map(l => ({dx: l.dx * 60, dy: l.dy * 60, ms: l.ms})),
                                 {x: 30, y: 30, w: 420, h: 420});
         const mv = events.filter(e => e.type === 'mouseMoved');
         if (!mv.length) continue;

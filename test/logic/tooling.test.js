@@ -1,6 +1,10 @@
 // Logic checks: release tools, docs and the manifest.
 // Run alone with: node test/logic/tooling.test.js
 const {fs, vm, ROOT, ok, eq, fakeChrome, suiteSource, declSrc, methodSrc, panelFiles, panelSource, source, workerSource} = require('./harness');
+// one of the repo's own node scripts, run beside the other checks: a synchronous run holds this shard's event loop,
+// and on a busy machine the child processes of its other blocks are cut off with it
+const runScript = (file, ...args) => new Promise(res => require('child_process').execFile(process.execPath, [ROOT + '/' + file, ...args],
+    {encoding: 'utf8', timeout: 60000}, (e, stdout, stderr) => res({status: e ? e.code : 0, stdout, stderr})));
 {
     // the move classifier is injected into the page and Read from Screen captures the tab: both need host access to the page itself,
     // which lichess never had (Refute + class badges dead there) and captureVisibleTab only accepts as <all_urls> or a fresh toolbar click
@@ -1079,6 +1083,14 @@ const {fs, vm, ROOT, ok, eq, fakeChrome, suiteSource, declSrc, methodSrc, panelF
     ok('CURSORORACLE-2 (3.1.337): the oracle still quotes the hold median', quoted.some(([n]) => n === 'HOLD_MED_MS'), quoted);
     const stale = quoted.filter(([n, v]) => real(n) !== v);
     ok('CURSORORACLE-2 (3.1.337): every median the oracle quotes matches background-script.js', stale.length === 0, stale.map(([n, v]) => `${n} ${v} vs ${real(n)}`));
+})();
+// The cursor oracle itself runs: it cuts its subject out of the worker and the content script, so a renamed or
+// moved function stops it while every check above, which reads only its helpers, stays green.
+(async () => {
+    const r = await runScript('test/cursor-oracle.mjs');
+    const spread = Number(/spread: x([\d.]+)/.exec(r.stdout)?.[1]);
+    ok('CURSORORACLE: the oracle runs to the end', r.status === 0 && !/NaN|undefined/.test(r.stdout), [r.status, r.stderr.slice(0, 300)]);
+    ok('CURSORORACLE: ...and a long move gets more time than a short one (Fitts spread over 1)', spread > 1, spread);
 })();
 // RECORDCURSOR-1 (audit 3.1.337): the board's drag threshold is travel from the press, not offset from the square centre.
 (() => {
