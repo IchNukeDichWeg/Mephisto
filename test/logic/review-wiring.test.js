@@ -2,10 +2,10 @@
 // onInit is a list of wiring calls; a call dropped from it, or a wiring function that throws on the real
 // markup, leaves buttons dead with every other check green (they run the named functions alone).
 // Run alone with: node test/logic/review-wiring.test.js
-const {fs, vm, ROOT, ok, eq} = require('./harness');
+const {fs, vm, ROOT, ok, eq, reviewSource} = require('./harness');
 const {sink, fakePage, fakeWindow, listenerMap, moduleBody} = require('../fake-page');
 const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
-const src = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+const src = reviewSource();
 
 // the page: review.html as a fake DOM (test/fake-page.js), plus the contents list's links watchToc reads
 const TOC = {'#toc a[href^="#rv-"]': e => e.tag === 'a' && (e.attrs.href || '').startsWith('#rv-')};

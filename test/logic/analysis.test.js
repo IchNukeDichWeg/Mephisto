@@ -1,6 +1,6 @@
 // Logic checks: the Analysis page.
 // Run alone with: node test/logic/analysis.test.js
-const {fs, vm, ROOT, ok, eq, declSrc} = require('./harness');
+const {fs, vm, ROOT, ok, eq, declSrc, workerSource, reviewSource, analysisSource, generalSource} = require('./harness');
 // Whole declarations by name, in source order, so a check does not hang on comment text.
 const decls = (src, ...names) => names.map((n) => declSrc(src, n)).join('\n') + '\n';
 // The declaration a source head such as 'function name(' starts.
@@ -8,7 +8,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
 
 // ---- analysis runs until you move on, and sweeps every rating band ---------------------------
 {
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const aj = analysisSource();
     const eng = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
     const pins = [
         ['the driver can search without a budget, or to a depth',
@@ -71,7 +71,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
     // Leaving Analysis while its engine is still loading: teardown() only disposed `engine` if it was
     // already set, and the in-flight build assigned it afterwards (then analyseNow ran go infinite on
     // it). The REAL builders and teardown run here with a start() that finishes after the page left.
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const aj = analysisSource();
     const made = [];
     const ac = vm.createContext({made, Promise,
         makeEngine: () => { const e = {disposed: false, dispose() { this.disposed = true; }, send() {}};
@@ -109,7 +109,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
     // the real PGN parser for the round trip. The loop itself needs engines; this pins what decides
     // a game and what gets written down about it.
     console.log('\nengine vs engine match:');
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const aj = analysisSource();
     const s0 = aj.indexOf('// ENGINE VS ENGINE'), s1 = aj.indexOf('const matchStatus =');
     ok('the match block can be sliced', s0 > 0 && s1 > s0);
     const mctx = {console};
@@ -230,7 +230,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
     const ej = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
     ok('large: Analysis page only -- not in the shared ENGINES list the panel/settings parity checks read',
        !/\{id: 'fairy-stockfish-14-large-nnue'/.test(ej) && /'fairy-stockfish-14-large-nnue'/.test(lj));
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const aj = analysisSource();
     ok('large: the chess analysis stands down while a large game is shown',
        /if \(largeGame\(\)\) return;/.test(aj) && /hideLargeGame\(\);\n\s+stopMatch\(\);/.test(aj));
     ok('large: moves are played only off the engine\'s perft list, positions only off its `d`',
@@ -250,13 +250,13 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
        keys.length >= 25 && fs.readdirSync(locDir).filter(f => f.endsWith('.json')).length === 14 && !missing.length, missing);
 }
 {
-    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const an = analysisSource();
     ok('an Analysis engine that fails to start stops saying "thinking…" in its column and its lines, and says why on the status line',
        /const notRunning = \(col\) => \{\s*const m = \$\(`an_\$\{col\}_meta`\), l = \$\(`an_\$\{col\}_lines`\);\s*setMeta\(m, tr\('an\.not_running', 'not running'\)\);\s*if \(l\) l\.innerHTML = `[^`]*tr\('an\.not_running', 'not running'\)/.test(an)
        && /try \{ e = await ensureEngine\(\); \} catch \(err\) \{[\s\S]{0,300}?notRunning\('engine'\);[\s\S]{0,100}?return status\(String\(err\.message \|\| err\), 'err'\);/.test(an)); }
 {
     // Compare nets asks Maia-1 only for a band it has (F15)
-    const asrc = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8'), esrc = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
+    const asrc = analysisSource(), esrc = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
     const bands = esrc.match(/const MAIA_BANDS = (\[[^\]]*\]);/)[1];
     const c = vm.createContext({}); vm.runInContext(`var MAIA_BANDS = ${bands}; ${decls(asrc, 'nearestMaia1Band')}`, c);
     const nb = (r) => vm.runInContext(`nearestMaia1Band(${JSON.stringify(r)})`, c);
@@ -269,7 +269,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
     ok('...and the column is labelled with the band it actually played (Maia-2 at the rating it can tell apart, ANALYSIS-6)', /const netBand = net\.id === 'maia' \? nearestMaia1Band\(band\)\s*: net\.id === 'maia2' \? ratingFor\('maia2', band\) : band;/.test(asrc) && /maiaLevel: netBand,\s*elos: \[netBand, netBand\]/.test(asrc)); }
 // ---- OPT-5: analyses queued on a left page do not run ----
 {
-    const src = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const src = analysisSource();
     ok('a call keeps the generation it was queued under', /const gen = pageGen;\s*const run = \(\) => analyseNow\(gen\);/.test(src));
     ok('analyseNow leaves on a moved generation, on entry and after the stop',
        /async function analyseNow\(gen\) \{\s*if \(gen !== pageGen\) return;/.test(src)
@@ -277,7 +277,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
 }
 // ---- OPT-7: the Analysis tablebase line reads like the panel ----
 {
-    const src = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const src = analysisSource();
     const tbLabel = vm.runInNewContext(declSrc(src, 'tr') + '\n' + declSrc(src, 'tbLabel') + '\ntbLabel');
     ok('dtm is plies: 17 is a mate in 9', tbLabel({category: 'win', dtm: 17, dtz: 3}) === 'Tablebase: mate in 9');
     ok('...and from the losing side too', tbLabel({category: 'loss', dtm: -16}) === 'Tablebase: mated in 8');
@@ -287,7 +287,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
 }
 // ---- OPT-17: Crazyhouse drop lines play and draw ----
 {
-    const src = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const src = analysisSource();
     const calls = [];
     const c = {playMove: (...a) => calls.push(a), flipped: false, Core: {clamp: (v, a, b) => Math.min(b, Math.max(a, v))}};
     vm.runInNewContext(decls(src, 'playUci') + decls(src, 'rankBadge', 'arrow')
@@ -303,7 +303,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
 }
 // ---- OPT-18: an export only carries this position's chart ----
 {
-    const src = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const src = analysisSource();
     const run = (last, human) => vm.runInNewContext(decls(src, 'bandsFor') + '; bandsFor({fen: "A"})',
         {lastBands: last, cfg: () => human, anVariant: () => variant});
     let variant = 'chess';
@@ -320,12 +320,12 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
 }
 // ---- OPT-19: one bad move ends one book game ----
 {
-    const src = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const src = analysisSource();
     ok('the move is caught singly', /let mv = null;\s*try \{ mv = c\.move\(san\); \} catch \(e\) \{[^}]*\}\s*if \(!mv\) break;/.test(src));
 }
 // ---- OPT-20: the Analysis move list numbers from the start FEN ----
 {
-    const src = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const src = analysisSource();
     const core = {console: {log() {}}, URLSearchParams};
     core.self = core;
     vm.createContext(core);
@@ -354,7 +354,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
 }
 // ---- audit 3.1.328 ANALYSIS-1: a disposed human net ends the band sweep ----
 {
-    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const an = analysisSource();
     const c = vm.createContext({Promise, Math, bandRun: 1, calls: 0, built: 0, bandCache: new Map(), bandKey: (f, k) => f + k, cfg: () => 1500,
         bandSteps: () => [600, 700, 800, 900], takesRating: () => true, BAND_MULTIPV: 12, makeEngine: () => { c.built++; return {start: async () => {}}; }});
     c.human = {send() {}, analyse: async () => { c.calls++; if (c.calls === 1) c.human = null; return {lines: [{pv: ['e2e4'], prob: 1}]}; }};
@@ -370,7 +370,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
 }
 // ---- audit 3.1.328 ANALYSIS-8: a human-model build asked for before leaving Analysis builds nothing after ----
 {
-    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const an = analysisSource();
     const made = [];
     let band = 1500;
     const c = vm.createContext({Promise, made, cfg: (k) => (k === 'an_band' ? band : 'maia3'), CFG: {an_band: 1500}, engineOpts: () => ({}),
@@ -392,7 +392,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
 }
 // ---- audit 3.1.328 ANALYSIS-2: a finished position says so instead of "thinking…" ----
 {
-    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const an = analysisSource();
     const c = {console}; c.self = c; vm.createContext(c);
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
     vm.runInContext('var Chess = self.Chess || Chess;', c);
@@ -412,7 +412,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
 }
 // ---- audit 3.1.328 ANALYSIS-3: Copy FEN, Export and Copy PGN keep pockets and check counts ----
 {
-    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const an = analysisSource();
     let variant = 'crazyhouse';
     const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
     const c = vm.createContext({anVariant: () => variant, AN_VARIANTS: [['crazyhouse', 'Crazyhouse'], ['3check', 'Three-check']],
@@ -435,7 +435,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
 }
 // ---- audit 3.1.328 ANALYSIS-4: a native engine on a Chess960 board runs as its WASM build ----
 {
-    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const an = analysisSource();
     const en = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
     const ids = [...en.matchAll(/\{id: '([^']+)', label: '[^']*', kind: '(\w+)'/g)].map(m => ({id: m[1], kind: m[2]}));
     let v = 'fischerandom';
@@ -450,7 +450,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
 }
 // ---- audit 3.1.328 ANALYSIS-6: a failed tablebase lookup is asked again ----
 {
-    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const an = analysisSource();
     const a = an.indexOf('    if (tbEl) {'), b = an.indexOf('\n    }\n}\n', a) + 7;
     const POS = {fen: '8/8/8/8/8/8/k7/K6Q w - - 0 1'};
     let answer = {error: 'lichess cooling down'}, asked = 0;
@@ -467,7 +467,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
 }
 // ---- audit 3.1.328 ANALYSIS-7: arrow keys and Space leave the hidden chess board alone ----
 {
-    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const an = analysisSource();
     let large = 'shogi';
     const did = [];
     const c = vm.createContext({$: () => ({}), largeGame: () => large, cursor: 3, go: (i) => did.push('go' + i), playUci: (u) => did.push(u), topEngineUci: () => 'e2e4'});
@@ -486,7 +486,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
 }
 // ---- audit 3.1.329 ANALYSIS-1: a crazyhouse PGN's [FEN] tag keeps its pockets when it is read back ----
 {
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const aj = analysisSource();
     const c = {console};
     c.self = c;
     vm.createContext(c);
@@ -532,7 +532,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
 }
 // ---- audit 3.1.329 ANALYSIS-2: an Antichess or Horde win is not read as "Stalemate" ----
 {
-    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const an = analysisSource();
     const c = {console, variant: 'chess'}; c.self = c; vm.createContext(c);
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
     Object.assign(c, {anVariant: () => c.variant, Core: {MATE_CP: 100000}});
@@ -550,7 +550,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
 }
 // ---- audit 3.1.329 ANALYSIS-3: the engine swap note on a variant change survives the reload ----
 {
-    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const an = analysisSource();
     const el = {textContent: '', className: ''};
     const conf = {};
     const c = vm.createContext({el, conf, loadLine: ['Position loaded.']});
@@ -582,7 +582,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
 }
 // ---- audit 3.1.329 ANALYSIS-4: the tablebase line is cleared while a new position's lookup is out ----
 {
-    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const an = analysisSource();
     const tbEl = {textContent: 'Tablebase: mate in 7 - Kd6'};
     const pending = [];
     const c = vm.createContext({tbEl, pending, positions: [{fen: 'K7/8/8/8/8/8/8/k6q b - - 0 1'}], cursor: 0, tbCache: new Map(), TB_MAX_MEN: 7,
@@ -597,7 +597,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
 }
 // ---- audit 3.1.329 ANALYSIS-5: a sweep whose wait for the borrowed net outlived the page builds no private net ----
 {
-    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const an = analysisSource();
     const c = vm.createContext({Promise, Math, bandRun: 1, built: 0, human: null, bandCache: new Map(), bandKey: (f, k) => f + k, cfg: () => 1500,
         bandSteps: () => [600, 700], takesRating: () => true, BAND_MULTIPV: 12,
         makeEngine: () => { c.built++; return {start: async () => {}, send() {}, dispose() {}, analyse: async () => ({lines: [{pv: ['e2e4'], prob: 1}]})}; }});
@@ -613,7 +613,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
 }
 // ---- audit 3.1.329 ANALYSIS-6: no human net or ratings sweep under a saved Shogi / Xiangqi game ----
 {
-    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const an = analysisSource();
     const fn = (head) => declOf(an, head);
     const c = vm.createContext({Promise, game: 'shogi', asked: 0, swept: 0, made: []});
     vm.runInContext(`let bandRun = 0, human = null, humanKey = null, engine = null, engine2 = null, analyseChain = Promise.resolve(), humanChain = Promise.resolve();
@@ -647,7 +647,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
 }
 // ---- X1-1: a PGN's [Variant "Chess960"] tag (a quiet variant change) still names the engine swap ----
 {
-    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const an = analysisSource();
     const el = {textContent: '', className: ''};
     const conf = {};
     const c = vm.createContext({el, conf, loadLine: ['Loaded 12 moves.']});
@@ -674,7 +674,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
 }
 // ---- X1-2: a crazyhouse FEN with a promoted-piece mark (Q~) loads as a FEN, and the mark is kept ----
 {
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const aj = analysisSource();
     const c = {console};
     c.self = c;
     vm.createContext(c);
@@ -709,7 +709,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
 }
 // ---- X1-6: capturing the last promoted piece leaves no promoted square behind ----
 {
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const aj = analysisSource();
     const c = {console};
     c.self = c;
     vm.createContext(c);
@@ -739,7 +739,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
 }
 // ---- X1-7: the crazyhouse engine FEN marks promoted pieces (Q~), as Fairy writes and reads them ----
 {
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const aj = analysisSource();
     const c = {console};
     c.self = c;
     vm.createContext(c);
@@ -777,7 +777,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
 }
 // ---- audit 3.1.330 ANALYSISA-1: the panel's own Copy PGN tags load under their rules on Analysis and Review ----
 {
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const aj = analysisSource();
     const c = {console};
     c.self = c;
     vm.createContext(c);
@@ -821,7 +821,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
        && JSON.stringify(res.duck.last) === JSON.stringify(['Variant "duck" is not one this board can play -- loading as standard. Loaded 2 moves.', 'err'])
        && JSON.stringify(res.duckStd.last) === JSON.stringify(res.duck.last), [res?.duck, res?.duckStd]);
     ok('...the lichess spelling still maps', res?.lichess?.variant === '3check', res?.lichess);
-    const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rv = reviewSource();
     const rmap = vm.runInNewContext(declSrc(rv, 'RV_PGN_VARIANTS').replace('const RV_PGN_VARIANTS =', '(').replace(/};$/, '})'));
     const amap = vm.runInContext('PGN_VARIANTS', c);
     const ids = ['chess', 'fischerandom', 'crazyhouse', '3check', 'kingofthehill', 'antichess', 'atomic', 'horde', 'racingkings'];
@@ -830,7 +830,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
 }
 // ---- audit 3.1.330 ANALYSISA-2: a human net loading when Shogi / Xiangqi is picked is not rebuilt and swept ----
 {
-    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const an = analysisSource();
     const fn = (head) => declOf(an, head);
     const c = vm.createContext({Promise, game: 'chess', built: 0, swept: 0, firstStart: null});
     vm.runInContext(`let bandRun = 0, human = null, humanKey = null, engine = null, engine2 = null, analyseChain = Promise.resolve(), humanChain = Promise.resolve();
@@ -876,7 +876,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
 }
 // ---- audit 3.1.330 ANALYSISA-3 / REGRESS-1: a variant pick the box's [Variant] tag overrides swaps nothing for the rules not kept ----
 {
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const aj = analysisSource();
     const c = {console};
     c.self = c;
     vm.createContext(c);
@@ -938,7 +938,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
 }
 // ---- audit 3.1.330 ANALYSISA-4: picking a native engine on a Chess960 board says it runs the WASM build ----
 {
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const aj = analysisSource();
     const cut = (a, b) => { const i = aj.indexOf(a), j = aj.indexOf(b, i); if (i < 0 || j < 0) throw new Error('slice ' + a); return aj.slice(i, j); };
     const c = vm.createContext({conf: {}, said: [], reloads: 0, handlers: {}});
     let res = null;
@@ -964,7 +964,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
 }
 // ---- audit 3.1.330 ANALYSISB-3: the Analysis page answers a Polyglot book off its raw bytes, never parsing it into a Map ----
 {
-    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const an = analysisSource();
     const cut = (from, to) => { const a = an.indexOf(from), b = an.indexOf(to, a); return (a < 0 || b < 0) ? '' : an.slice(a, b); };
     const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
     const AFTER_E4 = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1';
@@ -997,7 +997,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
 }
 // ---- audit 3.1.330 ANALYSISB-4: a JSON book written by another tool finds positions after a double pawn push ----
 {
-    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const an = analysisSource();
     const els = {};
     const el = (id) => els[id] || (els[id] = {id, textContent: '', innerHTML: '', classList: {toggle() {}}});
     const c = vm.createContext({console, $: el, cfg: (k) => k === 'an_book', anVariant: () => 'chess', status: (t) => { c.said = t; },
@@ -1035,7 +1035,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
 }
 // ---- 3.1.347 BUG-23: one bad game does not cost a PGN book the good ones, and only standard chess counts ----
 (async () => {
-    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const an = analysisSource();
     const said = [];
     const c = vm.createContext({console, $: () => null, status: (t, k) => said.push([t, k])});
     c.self = c;
@@ -1073,7 +1073,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
 })().catch(e => { fails++; console.log('FAIL BUG-23 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 ANALYSISB-5: the Analysis book is standard chess only ----
 {
-    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const an = analysisSource();
     const els = {};
     const el = (id) => els[id] || (els[id] = {id, textContent: '', innerHTML: '', classList: {hidden: false, toggle(k, v) { this.hidden = !!v; }}});
     const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -1094,7 +1094,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
 }
 // ---- audit 3.1.330 follow-up L5: a human answer landing after Xiangqi was picked does not redraw the hidden chess board ----
 {
-    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const an = analysisSource();
     const fn = (head) => declOf(an, head);
     const c = vm.createContext({Promise, game: 'chess', extras: 0, firstStart: null});
     vm.runInContext(`let bandRun = 0, match = null, human = null, humanKey = null, humanChain = Promise.resolve(), board = {position() {}};
@@ -1132,7 +1132,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
 }
 // ---- audit 3.1.330 follow-up L33: Analysis's tablebase line says when the local folder needs Re-allow, as the panel does ----
 {
-    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const an = analysisSource();
     const tbEl = {textContent: ''}, keys = [];
     const P1 = {fen: 'K7/8/8/8/8/8/8/k6q b - - 0 1'}, P2 = {fen: 'K7/8/8/8/8/8/8/k6r b - - 0 1'};
     const answers = {[P1.fen]: {category: 'win', moves: [{uci: 'h1h8'}], localNeedsAllow: true}, [P2.fen]: {category: 'win', moves: [{uci: 'h1h8'}]}};
@@ -1153,7 +1153,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
 }
 // ---- audit 3.1.330 follow-up L40/L41: a PGN with an illegal move keeps the loaded game and says "illegal move in the PGN" ----
 {
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const aj = analysisSource();
     const c = {console};
     c.self = c;
     vm.createContext(c);
@@ -1184,7 +1184,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
 }
 // ---- audit 3.1.331 ANALYSIS-1: a start position whose side NOT to move is in check never reaches the engine (FEN box and PGN [FEN]) ----
 {
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const aj = analysisSource();
     const c = {console, MephistoI18n: {t: (k, d) => d}};
     c.self = c;
     vm.createContext(c);
@@ -1231,7 +1231,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
 }
 // ---- audit 3.1.331 ANALYSIS-2: a crazyhouse drop is held to the rules (board, PGN replay, engine line) ----
 {
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const aj = analysisSource();
     const c = {console, MephistoI18n: {t: (k, d, v) => String(d).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? String(v[x]) : m))}};
     c.self = c;
     vm.createContext(c);
@@ -1278,7 +1278,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
 }
 // ---- audit 3.1.331 ANALYSIS-3: turning the human model Off clears its rating chart and its arrow at once ----
 {
-    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const an = analysisSource();
     const fn = (head) => declOf(an, head);
     const c = vm.createContext({Promise, kind: '', calls: []});
     vm.runInContext(`let bandRun = 0, human = {dispose() {}}, humanKey = 'maia|1500', humanChain = Promise.resolve();
@@ -1473,7 +1473,7 @@ globalThis.largeBoardTable = () => {
 })();
 // ---- audit 3.1.332 ANALYSIS-1: the Engine / Second-engine selects refuse a mainline Stockfish under a Fairy-only variant ----
 {
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const aj = analysisSource();
     const store = {}, sels = {an_engine_select: {value: ''}, an_engine2_select: {value: ''}};
     const c = vm.createContext({CFG: {an_variant: 'chess', an_engine: 'stockfish-18-nnue', an_engine2: ''},
         MephistoConfig: {get: (k) => store[k], set: (k, v) => { store[k] = v; }},
@@ -1503,7 +1503,7 @@ globalThis.largeBoardTable = () => {
 }
 // ---- audit 3.1.332 ANALYSIS-2: a compare-nets table is discarded when the user steps along the same line meanwhile ----
 (async () => {
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const aj = analysisSource();
     const i = aj.indexOf('async function compareNets()'), j = aj.indexOf('function renderCmp(', i);
     const els = {an_cmp_out: {innerHTML: '', classList: {remove() {}}}, an_cmp_meta: {textContent: ''}, an_cmp: {disabled: false}};
     const c = vm.createContext({els, drawn: [], step: null});
@@ -1530,7 +1530,7 @@ globalThis.largeBoardTable = () => {
 })().catch(e => { fails++; console.log('FAIL ANALYSIS-2 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.332 ANALYSIS-3: a pasted FEN with '-' for en passant after a double step still gets its opening name ----
 (async () => {
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const aj = analysisSource();
     const cut = (a, b) => { const i = aj.indexOf(a), j = aj.indexOf(b, i); if (i < 0 || j < 0) throw new Error('slice ' + a); return aj.slice(i, j); };
     const table = fs.readFileSync(ROOT + '/src/options/pages/review/openings.json', 'utf8');
     const opEl = {textContent: 'x'};
@@ -1556,7 +1556,7 @@ globalThis.largeBoardTable = () => {
 })().catch(e => { fails++; console.log('FAIL ANALYSIS-3 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.332 ANALYSIS-4: no human net is built, or kept, for a chess-variant board ----
 (async () => {
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const aj = analysisSource();
     const fn = (sig) => declOf(aj, sig).slice(0, -1);
     const store = {an_variant: '"crazyhouse"', an_human: '"maia3"', an_band: '"1500"', an_game: ''};
     const c = vm.createContext({store, started: []});
@@ -1582,13 +1582,13 @@ globalThis.largeBoardTable = () => {
 })().catch(e => { fails++; console.log('FAIL ANALYSIS-4 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.333 ANALYSIS-1: Lines/Threads/Memory rebuild the Second engine too ----
 {
-    const asrc = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const asrc = analysisSource();
     ok('ANALYSIS-1 (3.1.333): a Lines/Threads/Memory change drops the Second engine as well as the first',
        /\['an_lines_input', 'an_threads_input', 'an_hash_input'\]\)\s*\$\(id\)\?\.addEventListener\('change', \(\) => \{ reloadEngine2\(false\); reloadEngine\(\); \}\)/.test(asrc));
     ok('ANALYSIS-1 (3.1.333): reloadEngine2(false) drops the engine without a second analyse', /function reloadEngine2\(rerun = true\)[\s\S]*?if \(rerun\) go\(cursor\);\n\}/.test(asrc)); }
 // ---- audit 3.1.335 ANALYSIS-1: analyseNow stands down when the page was left while the second engine loaded ----
 (async () => {
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const aj = analysisSource();
     const body = "let playing = '';\n" + decls(aj, 'tr', 'setMeta', 'engine2Unavailable', 'analyseNow');
     const els = {}, $ = (id) => (els[id] = els[id] || {id, textContent: '', innerHTML: '', dataset: {}, classList: {toggle() {}}});
     const calls = [];
@@ -1637,7 +1637,7 @@ globalThis.largeBoardTable = () => {
 })().catch(e => { fails++; console.log('FAIL ANALYSIS-1 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.335 ANALYSIS-2: Flip redraws the crazyhouse pockets onto the sides they belong to ----
 {
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const aj = analysisSource();
     const fn = (sig) => declOf(aj, sig);
     const a = aj.indexOf("$('an_flip')?.addEventListener('click', "), flipLine = aj.slice(a, aj.indexOf('});', a) + 3);
     const els = {};
@@ -1656,7 +1656,7 @@ globalThis.largeBoardTable = () => {
 }
 // ---- audit 3.1.335 ANALYSIS-3: render() during an engine match redraws the match's board, not the analysis position and its arrows ----
 {
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const aj = analysisSource();
     const fn = (sig) => declOf(aj, sig);
     const calls = [];
     const c = vm.createContext({calls, cursor: 0, positions: [{fen: 'ANALYSIS', turn: 'w'}],
@@ -1681,7 +1681,7 @@ globalThis.largeBoardTable = () => {
 }
 // ---- audit 3.1.335 ANALYSIS-4: a human model that fails to load says "not running" in its column, not "thinking…" ----
 (async () => {
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const aj = analysisSource();
     const fn = (sig) => declOf(aj, sig);
     const settle = async () => { for (let k = 0; k < 50; k++) await null; };
     const mkEls = () => { const els = {}; return [els, (id) => (els[id] = els[id] || {id, textContent: '', innerHTML: '', dataset: {}, classList: {toggle() {}}})]; };
@@ -1917,7 +1917,7 @@ globalThis.largeBoardTable = () => {
     // The match budget field took 1..60000 for both units while runMatch clamps depth to 1..40 and
     // milliseconds to 10..60000, so a typed depth 50 played at 40 without a word.
     const ah = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.html', 'utf8');
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const aj = analysisSource();
     const tag = (ah.match(/<input id="an_match_value"[^>]*>/) || [''])[0];
     const depthMax = +(aj.match(/const AN_DEPTH_MAX = (\d+);/) || [])[1];
     const msMax = +(aj.match(/const MATCH_MAX_MS = (\d+);/) || [])[1];
@@ -1945,7 +1945,7 @@ globalThis.largeBoardTable = () => {
 }
 // ---- audit 3.1.337 ANALYSIS-1: reloadHuman does not redraw a position the board has already left ----
 (async () => {
-    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const an = analysisSource();
     const fn = (head) => declOf(an, head);
     const c = vm.createContext({Promise, kind: 'maia3', calls: [], gate: null});
     vm.runInContext(`let bandRun = 0, human = null, humanKey = null, humanChain = Promise.resolve(), cursor = 0;
@@ -2005,7 +2005,7 @@ globalThis.largeBoardTable = () => {
 })().catch(e => { fails++; console.log('FAIL ANALYSIS-1 (3.1.337) checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.337 ANALYSIS-2: the time-budget stop goes through the analysis queue, so the next search waits for the drain ----
 (async () => {
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const aj = analysisSource();
     const fn = (head) => declOf(aj, head);
     const els = {}, $ = (id) => (els[id] = els[id] || {id, textContent: '', innerHTML: '', dataset: {}, classList: {toggle() {}}});
     const log = [], timers = [], drains = [];
@@ -2052,7 +2052,7 @@ globalThis.largeBoardTable = () => {
 })().catch(e => { fails++; console.log('FAIL ANALYSIS-2 (3.1.337) checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.337 ANALYSIS-3: a human net disposed on purpose mid-pass is not reported as "Human model unavailable" ----
 (async () => {
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const aj = analysisSource();
     const fn = (head) => declOf(aj, head);
     const c = vm.createContext({Promise, Error, Math, kind: 'maia1'});
     // a WasmEngine-like net: dispose() rejects every pending analyse with 'engine disposed' (engines.js once/bail)
@@ -2085,7 +2085,7 @@ globalThis.largeBoardTable = () => {
 })().catch(e => { fails++; console.log('FAIL ANALYSIS-3 (3.1.337) checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.337 ANALYSIS-4: a human net that finishes loading after a switch to a chess variant is freed, not kept ----
 (async () => {
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const aj = analysisSource();
     const fn = (sig) => declOf(aj, sig).slice(0, -1);
     const store = {an_variant: '"chess"', an_human: '"maia3"', an_band: '"1500"', an_game: ''};
     const c = vm.createContext({store, log: [], land: null});
@@ -2112,7 +2112,7 @@ globalThis.largeBoardTable = () => {
 })().catch(e => { fails++; console.log('FAIL ANALYSIS-4 (3.1.337) checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.337 ANALYSIS-5: Compare nets stops loading nets once the page is left ----
 (async () => {
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const aj = analysisSource();
     const i = aj.indexOf('async function compareNets()'), j = aj.indexOf('function renderCmp(', i);
     if (i < 0 || j < 0) { ok('ANALYSIS-5 (3.1.337): compareNets slices out of analysis.js', false); return; }
     const els = {an_cmp_out: {innerHTML: '', classList: {remove() {}}}, an_cmp_meta: {textContent: ''}, an_cmp: {disabled: false}};
@@ -2143,8 +2143,8 @@ globalThis.largeBoardTable = () => {
 })().catch(e => { fails++; console.log('FAIL ANALYSIS-5 (3.1.337) checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.337 ANALYSIS-6: a native engine may play itself in a match (each side is its own host process) ----
 {
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
-    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const aj = analysisSource();
+    const bg = workerSource();
     const fn = (head) => declOf(aj, head);
     const c = vm.createContext({});
     vm.runInContext(`const MATCH_VARIANTS = ['chess', 'fischerandom'];\n${fn('const tr =')}${fn('function matchRefusal(')}`, c);
@@ -2466,7 +2466,7 @@ globalThis.largeBoardTable = () => {
 }
 // ---- G6: analysis.js, the pure helpers (FEN fields, book keys, tablebase words, the match) ----
 {
-    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const an = analysisSource();
     const fn = (name) => declOf(an, name);
     const c = vm.createContext({console: {log() {}}, variant: 'chess'});
     c.self = c; c.window = c;
@@ -2628,7 +2628,7 @@ globalThis.largeBoardTable = () => {
 }
 // ---- BAND-CHART: the moves-by-rating chart keeps its text page-sized and its end labels honest ----
 {
-    const src = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const src = analysisSource();
     const c = {Core: {clamp: (v, a, b) => Math.min(b, Math.max(a, v))}, esc: (x) => String(x)};
     vm.runInNewContext(['tr', 'BAND_PX_PER_UNIT', 'bandGeo', 'BAND_GLYPH', 'bandSanWidth', 'bandX', 'BAND_LABEL_GAP', 'bandsChart'].map(n => declSrc(src, n)).join('\n')
         + ';this.bandGeo = bandGeo; this.bandsChart = bandsChart; this.GAP = BAND_LABEL_GAP;', c);
@@ -2681,7 +2681,7 @@ globalThis.largeBoardTable = () => {
 }
 // ---- AN-BAND-COLOURS: every move's colour reads as text on its own theme's page (the green ramp was 1.2:1) ----
 {
-    const js = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const js = analysisSource();
     const css = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.css', 'utf8');
     const lum = (h) => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255)
         .map(x => x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
@@ -2702,7 +2702,7 @@ globalThis.largeBoardTable = () => {
 }
 // ---- AN-MATE-DIST: an engine line's mate score names its distance ("#1"), not a bare "#" ----
 {
-    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const an = analysisSource();
     const c = {console}; c.self = c; vm.createContext(c);
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
     vm.runInContext('var Chess = self.Chess || Chess;', c);
@@ -2758,7 +2758,7 @@ globalThis.largeBoardTable = () => {
 }
 // ---- SHOT-ANALYSIS-16: the eval bar turns with the board, White filling from the top once flipped ----
 {
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const aj = analysisSource();
     const css = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     const a = aj.indexOf("$('an_flip')?.addEventListener('click', "), handler = aj.slice(a, aj.indexOf('});', a) + 3);
     // one visit's DOM: the page's HTML is injected again, without the class, each time the page is opened
@@ -2794,7 +2794,7 @@ globalThis.largeBoardTable = () => {
     const lum = (h) => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255)
         .map(x => x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
     const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const aj = analysisSource();
     const css = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     const list = (name) => ((aj.match(new RegExp(`const ${name} = \\[([^\\]]*)\\]`)) || [, ''])[1].match(/#[0-9a-f]{6}/gi) || []);
     // every fill a row can get: both engines' ranks, the literal ones (human, book) and the CSS fallback
@@ -2823,7 +2823,7 @@ globalThis.largeBoardTable = () => {
 // ---- SHOT-ANALYSIS-27: the match's Games field is a -/+ stepper like the setup numbers, locked with it mid-match ----
 {
     const ah = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.html', 'utf8');
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const aj = analysisSource();
     const css = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     ok('SHOT-ANALYSIS-27: Games sits between a - and a + in a .set-step, as Multi Lines and Threads do',
        /<span class="set-step"><button type="button" class="set-step-btn" data-step="-1">&minus;<\/button><input id="an_match_games"[^>]*><button type="button" class="set-step-btn" data-step="1">\+<\/button><\/span>/.test(ah));
@@ -2845,7 +2845,7 @@ globalThis.largeBoardTable = () => {
 }
 // ---- ANALYSIS-RARE-1: filling the form from the store is not a pick: no engine is rebuilt by it ----
 {
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const aj = analysisSource();
     const n = {};
     const count = (k) => () => { n[k] = (n[k] || 0) + 1; };
     const els = {};
@@ -2895,7 +2895,7 @@ globalThis.largeBoardTable = () => {
 }
 // ---- audit 3.1.343 VIS-I18N-4: the Analysis page's own words follow the chosen language ----
 {
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const aj = analysisSource();
     const lj = fs.readFileSync(ROOT + '/src/options/pages/analysis/large-board.js', 'utf8');
     const ah = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.html', 'utf8');
     // a stub that marks every looked-up word, so an English literal shows up as unmarked
@@ -2954,7 +2954,7 @@ globalThis.largeBoardTable = () => {
 }
 // ---- audit 3.1.343 ANALYSIS-RARE-2: the init's delayed applyGame does not fire after the page was left ----
 {
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const aj = analysisSource();
     const run = (leave) => {
         const n = {applyGame: 0}, timers = [];
         const el = (id) => ({id, value: '', classList: {toggle() {}}, addEventListener() {}});
@@ -2985,7 +2985,7 @@ globalThis.largeBoardTable = () => {
 }
 // ---- audit 3.1.343 SHOT-ANALYSIS-17 / ANALYSIS-VIS-6: Space on a focused button presses the button ----
 {
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const aj = analysisSource();
     const played = [];
     const c = vm.createContext({$: () => ({}), largeGame: () => false, cursor: 3, go() {}, topEngineUci: () => 'e2e4',
                                 playUci: (u) => played.push(u)});
@@ -3002,7 +3002,7 @@ globalThis.largeBoardTable = () => {
 }
 // ---- audit 3.1.343 ANALYSIS-RARE-4: one native-host probe per engine for all four engine selects ----
 (async () => {
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const aj = analysisSource();
     // a select whose innerHTML becomes option objects, as the DOM's does
     const mkSel = (id) => {
         const s = {id, options: [], value: ''};
@@ -3031,7 +3031,7 @@ globalThis.largeBoardTable = () => {
 })().catch(e => { fails++; console.log('FAIL ANALYSIS-RARE-4 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.343 SHOT-ANALYSIS-3 + ANALYSIS-VIS-11: the load, tablebase, book and match words are translated, and a failed load's line opens with a capital ----
 {
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const aj = analysisSource();
     const ah = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.html', 'utf8');
     // a stub that marks every looked-up word, so an English literal shows up as unmarked
     const MARK = {t: (k) => `<<${k}>>`};
@@ -3106,7 +3106,7 @@ globalThis.largeBoardTable = () => {
 }
 // ---- audit 3.1.343 SHOT-ANALYSIS-24: Start position and an empty Load bring the idle hint back, not a blank line ----
 {
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const aj = analysisSource();
     const ah = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.html', 'utf8');
     const c = {console};
     c.self = c;
@@ -3134,7 +3134,7 @@ globalThis.largeBoardTable = () => {
 }
 // ---- audit 3.1.343 ANALYSIS-RARE-9: a [Variant]-tagged game that fails to load leaves the page's variant (and engine) alone ----
 {
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const aj = analysisSource();
     const c = {console};
     c.self = c;
     vm.createContext(c);
@@ -3178,7 +3178,7 @@ globalThis.largeBoardTable = () => {
 }
 // ---- audit 3.1.343 ANALYSIS-RARE-5: Copy FEN / Copy PGN / Export lock while a match owns the board ----
 {
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const aj = analysisSource();
     const ids = ['an_copy_fen', 'an_copy_pgn', 'an_export'];
     const els = {};
     for (const id of ['an_match_run', 'an_match_stop', ...ids]) els[id] = {id, disabled: false, closest: () => null};
@@ -3204,7 +3204,7 @@ globalThis.largeBoardTable = () => {
 }
 // ---- audit 3.1.343 ANALYSIS-VIS-12 / SHOT-ANALYSIS-25: the exported position drops the dead nav and the move list, and speaks the page's language ----
 {
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const aj = analysisSource();
     const removed = [];
     let html = '';
     const wrap = {innerHTML: '', querySelectorAll(sel) {
@@ -3256,8 +3256,8 @@ globalThis.largeBoardTable = () => {
 }
 // ---- audit 3.1.343 SHOT-ANALYSIS-15 / VIS-FORMATS-10: one translated node readout, scaled k/M/B, for the analysis metas and Settings ----
 {
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const aj = analysisSource();
+    const gj = generalSource();
     const c = vm.createContext({});
     let got = {}, err = '';
     try {
@@ -3278,7 +3278,7 @@ globalThis.largeBoardTable = () => {
 }
 // ---- audit 3.1.343 ANALYSIS-VIS-15: a loaded book's size is grouped in the page's language ----
 (async () => {
-    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const an = analysisSource();
     const said = [];
     const c = vm.createContext({console, Intl, $: () => null, cfg: () => false, anVariant: () => 'chess', status: (t) => said.push(t),
         positions: [], cursor: 0, Core: {clamp: (x) => x, parsePgn: () => []}});
@@ -3294,7 +3294,7 @@ globalThis.largeBoardTable = () => {
 })().catch(e => { fails++; console.log('FAIL ANALYSIS-VIS-15 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.343 ANALYSIS-VIS-18: Compare nets names the nets as the Human model select does ----
 (async () => {
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const aj = analysisSource();
     const ej = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
     const i = aj.indexOf('async function compareNets()'), j = aj.indexOf('function renderCmp(', i);
     const els = {an_cmp_out: {innerHTML: '', classList: {remove() {}}}, an_cmp_meta: {textContent: ''}, an_cmp: {disabled: false}};
@@ -3319,7 +3319,7 @@ globalThis.largeBoardTable = () => {
 })().catch(e => { fails++; console.log('FAIL ANALYSIS-VIS-18 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.343 ANALYSIS-VIS-16: a Compare nets table never stands for a position it was not computed for ----
 (async () => {
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const aj = analysisSource();
     const fn = (head) => declOf(aj, head);
     const cls = new Set();
     const els = {an_cmp_out: {innerHTML: '', classList: {remove: (k) => cls.delete(k), toggle: (k, on) => (on ? cls.add(k) : cls.delete(k))}},
@@ -3361,7 +3361,7 @@ globalThis.largeBoardTable = () => {
 })().catch(e => { fails++; console.log('FAIL ANALYSIS-VIS-16 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.343 ANALYSIS-RARE-10: an armed pocket piece does not hijack a piece's click-click move ----
 {
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const aj = analysisSource();
     const fn = (head) => declOf(aj, head);
     // a 400px board, white at the bottom: square (file f, rank r) is at x = 25 + 50f, y = 25 + 50(8 - r)
     const listeners = {};
@@ -3399,7 +3399,7 @@ globalThis.largeBoardTable = () => {
 }
 // ---- a pocket piece dropped by a click is not picked up again by that same click (the real board and handler) ----
 {
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const aj = analysisSource();
     const el = (tag) => ({tag, style: {}, classList: [], children: [], on: {}, className: '',
         appendChild(x) { this.children.push(x); return x; }, addEventListener(t, f) { this.on[t] = f; }, remove() {}});
     const host = el('div'); host.clientWidth = 400;
@@ -3437,7 +3437,7 @@ globalThis.largeBoardTable = () => {
 }
 // ---- SHOT-ANALYSIS-14: mid-match the columns, the rating chart and the WDL line stop describing the analysis position ----
 (async () => {
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const aj = analysisSource();
     const css = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     const cls = new Set();
     const els = {'an-board': {classList: {toggle: (k, on) => (on ? cls.add(k) : cls.delete(k))}}};
@@ -3472,7 +3472,7 @@ globalThis.largeBoardTable = () => {
 })().catch(e => { fails++; console.log('FAIL SHOT-ANALYSIS-14 checks threw: ' + (e && e.stack || e)); });
 // ---- ANALYSIS-RARE-12: a finished variant game fills the eval bar for its winner instead of a blank 50/50 ----
 {
-    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const an = analysisSource();
     const c = {console, variant: 'chess'}; c.self = c; vm.createContext(c);
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
     vm.runInContext('var Chess = self.Chess || Chess;', c);
@@ -3515,7 +3515,7 @@ globalThis.largeBoardTable = () => {
 }
 // ---- SHOT-ANALYSIS-7 / VIS-FORMATS-6 / ANALYSIS-VIS-3: the eval bar never reads "-0.0" or "M0", and writes mates as the rows do ----
 {
-    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const an = analysisSource();
     const c = {console}; c.self = c; vm.createContext(c);
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
     vm.runInContext('var Chess = self.Chess || Chess;', c);
@@ -3553,8 +3553,8 @@ globalThis.largeBoardTable = () => {
 }
 // ---- SHOT-ANALYSIS-8 / VIS-FORMATS-11: the analysis rows, the match and the large board write a score as Game Review does ----
 {
-    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
-    const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const an = analysisSource();
+    const rv = reviewSource();
     const lb = fs.readFileSync(ROOT + '/src/options/pages/analysis/large-board.js', 'utf8');
     const MATE = 100000;
     const Core = {MATE_CP: MATE, isMateScore: cp => Math.abs(cp) > 90000};
@@ -3574,7 +3574,7 @@ globalThis.largeBoardTable = () => {
 }
 // ---- SHOT-ANALYSIS-18 / ANALYSIS-VIS-7: every line and move cell is a keyboard button, and a redraw keeps its focus ----
 {
-    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const an = analysisSource();
     const css = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.css', 'utf8');
     const doc = {activeElement: null};
     class El {
@@ -3701,7 +3701,7 @@ globalThis.largeBoardTable = () => {
 })();
 // ---- SHOT-ANALYSIS-18 (review): the "Moves by rating" readout is reachable from the keyboard ----
 {
-    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const an = analysisSource();
     const css = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.css', 'utf8');
     const node = () => ({ls: {}, style: {}, attrs: {}, innerHTML: '', classList: {on: false, add() { this.on = true; }, remove() { this.on = false; }},
         addEventListener(t, f) { (this.ls[t] = this.ls[t] || []).push(f); },
@@ -3741,7 +3741,7 @@ globalThis.largeBoardTable = () => {
 }
 // ---- SHOT-ANALYSIS-28 / ANALYSIS-VIS-1: an engine line's bar is the MOVER's win chance, so line 1 is the longest ----
 {
-    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const an = analysisSource();
     const c = {console}; c.self = c; vm.createContext(c);
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
@@ -3763,7 +3763,7 @@ globalThis.largeBoardTable = () => {
 }
 // ---- ANALYSIS-VIS-19: with a second engine on, column 1 names its engine as column 2 does ----
 {
-    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const an = analysisSource();
     const html = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.html', 'utf8');
     const store = {an_engine: 'stockfish-18-nnue', an_engine2: ''};
     const els = {an_engine_title: {textContent: 'Engine moves'}, an_engine2_title: {textContent: ''}, an_engine_lines: {}, an_engine2_lines: {}};
@@ -3785,7 +3785,7 @@ globalThis.largeBoardTable = () => {
 }
 // ---- ANALYSIS-VIS-9: the crazyhouse "no pieces in hand" line goes through the page's language ----
 {
-    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const an = analysisSource();
     const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
     const host = () => ({innerHTML: '', classList: {toggle() {}}, querySelectorAll: () => []});
     const els = {an_pocket_top: host(), an_pocket_bottom: host()};
@@ -3800,7 +3800,7 @@ globalThis.largeBoardTable = () => {
 }
 // ---- SHOT-ANALYSIS-9: the human arrow lies under the engine arrows, and an arrow on another's line is moved aside ----
 {
-    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const an = analysisSource();
     const c = {console}; c.self = c; vm.createContext(c);
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
     vm.runInContext('var Chess = self.Chess || Chess;', c);
@@ -3824,7 +3824,7 @@ globalThis.largeBoardTable = () => {
 }
 // ---- SHOT-ANALYSIS-10 / ANALYSIS-VIS-13: the moves-by-rating x-axis is spaced by rating, not by band index ----
 {
-    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const an = analysisSource();
     const c = {Core: {clamp: (v, lo, hi) => Math.max(lo, Math.min(hi, v))}, esc: String};
     vm.createContext(c);
     vm.runInContext(decls(an, 'tr', 'numText', 'BAND_PX_PER_UNIT', 'bandGeo', 'BAND_GLYPH', 'bandSanWidth', 'bandX', 'BAND_LABEL_GAP', 'bandsChart', 'wireBandsHover'), c);
@@ -3856,7 +3856,7 @@ globalThis.largeBoardTable = () => {
 }
 // ---- SHOT-ANALYSIS-11 / ANALYSIS-VIS-14: the chart key steps by each SAN's width, and a long end label is not clipped ----
 {
-    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const an = analysisSource();
     const c = {Core: {clamp: (v, lo, hi) => Math.max(lo, Math.min(hi, v))}, esc: String};
     vm.createContext(c);
     vm.runInContext(decls(an, 'tr', 'BAND_PX_PER_UNIT', 'bandGeo', 'BAND_GLYPH', 'bandSanWidth', 'bandX', 'BAND_LABEL_GAP', 'bandsChart'), c);
@@ -3890,7 +3890,7 @@ globalThis.largeBoardTable = () => {
 }
 // ---- audit 3.1.343 ANALYSIS-RARE-7: a ratings sweep whose net cannot load clears the old chart, no unhandled rejection ----
 {
-    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const an = analysisSource();
     const els = {an_bands_wrap: {style: {}}, an_bands: {innerHTML: '<svg>OLD CHART</svg>'}, an_bands_meta: {textContent: '600-2600'}};
     const c = vm.createContext({Promise, Math, bandRun: 0, cursor: 0, positions: [{fen: 'new', turn: 'w'}], bandCache: new Map(),
         lastBands: {pos: {fen: 'old'}}, prefetching: null, human: null, BAND_MULTIPV: 12, $: (id) => els[id] || null,
@@ -3907,7 +3907,7 @@ globalThis.largeBoardTable = () => {
 }
 // ---- audit 3.1.343 ANALYSIS-RARE-8: a Maia 1 band whose analyse fails still disposes its own net ----
 {
-    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const an = analysisSource();
     const made = [];
     const c = vm.createContext({Promise, Math, bandRun: 1, bandCache: new Map(), bandKey: (f, k) => f + k, cfg: () => 1500,
         bandSteps: () => [1100, 1200, 1300], takesRating: () => false, BAND_MULTIPV: 12, human: null,
@@ -3925,7 +3925,7 @@ globalThis.largeBoardTable = () => {
 }
 // ---- audit 3.1.343 ANALYSIS-RARE-11: stepping onto the prefetched ply carries on with its sweep, not from band 1 ----
 {
-    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const an = analysisSource();
     const pending = [], timers = [], meta = {textContent: ''};
     const els = {an_bands_wrap: {style: {}}, an_bands: {innerHTML: ''}, an_bands_meta: meta};
     const c = vm.createContext({Promise, Math, bandRun: 0, cursor: 0, positions: [{fen: 'p0', turn: 'w'}, {fen: 'p1', turn: 'b'}],
@@ -3956,7 +3956,7 @@ globalThis.largeBoardTable = () => {
 }
 // ---- audit 3.1.343 ANALYSIS-VIS-4: the previous position's ratings chart is dimmed while the new sweep runs ----
 {
-    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const an = analysisSource();
     const css = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.css', 'utf8');
     const cls = new Set(), meta = {textContent: '600-2600'}, pending = [];
     const els = {an_bands_wrap: {style: {}}, an_bands: {innerHTML: '<svg>OLD</svg>', classList: {add: (k) => cls.add(k), remove: (k) => cls.delete(k)}},
@@ -3984,7 +3984,7 @@ globalThis.largeBoardTable = () => {
 }
 // ---- audit 3.1.343 ANALYSIS-VIS-4 follow-up: a sweep that ends with no result un-dims and clears the chart ----
 {
-    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const an = analysisSource();
     const cls = new Set(['x']), meta = {textContent: '600-2600'};
     const els = {an_bands_wrap: {style: {}}, an_bands_meta: meta,
                  an_bands: {innerHTML: '<svg>OLD</svg>', classList: {add: (k) => cls.add(k), remove: (k) => cls.delete(k)}}};
@@ -4006,7 +4006,7 @@ globalThis.largeBoardTable = () => {
 }
 // ---- audit 3.1.343 ANALYSIS-RARE-11 follow-up: an adopted prefetch whose net cannot load reports it, once ----
 {
-    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const an = analysisSource();
     const timers = [], fail = [], meta = {textContent: ''}, cls = new Set();
     const els = {an_bands_wrap: {style: {}}, an_bands_meta: meta,
                  an_bands: {innerHTML: '<svg>OLD</svg>', classList: {add: (k) => cls.add(k), remove: (k) => cls.delete(k)}}};
@@ -4038,7 +4038,7 @@ globalThis.largeBoardTable = () => {
 }
 // ---- audit 3.1.343 SHOT-ANALYSIS-23: a position with no human move (mate, stalemate, every band failed) says so, no bare grid ----
 {
-    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const an = analysisSource();
     const meta = {textContent: ''}, cls = new Set();
     const els = {an_bands_wrap: {style: {}}, an_bands_meta: meta,
                  an_bands: {innerHTML: '<svg>OLD</svg>', clientWidth: 600, classList: {add: (k) => cls.add(k), remove: (k) => cls.delete(k)}}};
@@ -4058,7 +4058,7 @@ globalThis.largeBoardTable = () => {
 }
 // ---- audit 3.1.343 VIS-CSS-26: the empty move list's "play a move" is a muted full-row hint, not a monospace move cell ----
 {
-    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const an = analysisSource();
     const css = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.css', 'utf8');
     const core = {console: {log() {}}, URLSearchParams};
     core.self = core;
@@ -4077,7 +4077,7 @@ globalThis.largeBoardTable = () => {
 }
 // ---- audit 3.1.343 SHOT-ANALYSIS-2 / ANALYSIS-VIS-5: highlighting the move scrolls the move list only, never the page ----
 {
-    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const an = analysisSource();
     // the list sits at page y 900-1300 (1px border); the page itself is scrolled to Setup
     const list = {scrollTop: 200, clientTop: 1, clientHeight: 398, getBoundingClientRect: () => ({top: 900, bottom: 1300})};
     let pageScrolls = 0, cellTop = 0;
@@ -4093,7 +4093,7 @@ globalThis.largeBoardTable = () => {
 }
 // ---- audit 3.1.343 ANALYSIS-RARE-6: a standard match game carries [Variant "Standard"], so Load after a variant switch replays it as standard ----
 {
-    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const an = analysisSource();
     const c = vm.createContext({});
     vm.runInContext(decls(an, 'PGN_VARIANTS', 'matchPgn'), c);
     const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -4115,7 +4115,7 @@ globalThis.largeBoardTable = () => {
 
 // ==== ANALYSIS: THE MAIA-2 OPENING LABEL USES THE SAME BOARD FLOOR AS offscreen/maia2.js ====
 {
-    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const an = analysisSource();
     const m2 = fs.readFileSync(ROOT + '/src/offscreen/maia2.js', 'utf8').replace(/^export /gm, '');
     const c = vm.createContext({});
     vm.runInContext(declSrc(an, 'fenPly'), c);
@@ -4129,7 +4129,7 @@ globalThis.largeBoardTable = () => {
 }
 // ---- audit 3.1.343 REVIEW1-VIS-14 follow-up: the analysis eval bar writes a mate as its engine lines do ----
 {
-    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const an = analysisSource();
     try {
         const c = {console}; c.self = c; vm.createContext(c);
         vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);

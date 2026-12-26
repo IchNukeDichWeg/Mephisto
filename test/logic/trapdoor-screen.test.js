@@ -1,7 +1,7 @@
 // Logic checks: Read Position and Follow Screen on Trap Door Chess (vision-trapdoor.js, vision.js, the panel's move
 // number). The pictures are made up here: chess.com's colours and sizes, measured 23.12.2026, no real screenshot.
 // Run alone with: node test/logic/trapdoor-screen.test.js
-const {fs, vm, ROOT, ok, eq, declSrc} = require('./harness');
+const {fs, vm, ROOT, ok, eq, declSrc, workerSource} = require('./harness');
 const {panelSource} = require('../panel-source');
 const bare = (f) => fs.readFileSync(ROOT + f, 'utf8').replace(/^import .*$/gm, '').replace(/^export /gm, '');
 
@@ -203,7 +203,7 @@ const reader = (() => {
     eq('...a king that is gone stays gone', [fallen.placement, fallen.unresolved], ['8/3k4/8/8/4Q3/8/8/8', []]);
 
     // the variant travels from the panel to the reader
-    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8'), popup = panelSource();
+    const bg = workerSource(), popup = panelSource();
     ok('screen: every capture the panel asks for names the variant, and the worker hands it on', (popup.match(/captureAndRecognize: [^\n]*/g) || []).length >= 3
        && popup.match(/captureAndRecognize: [^\n]*/g).every(l => l.match(/\{[^{}]*\b(?:crop|fresh)\b[^{}]*\}/g).every(o => /\bvariant\b/.test(o))) && /variant: msg\.captureAndRecognize\.variant/.test(bg));
 })().catch(e => { fails++; console.log('FAIL screen: reads threw: ' + (e && e.stack || e)); });

@@ -1,6 +1,6 @@
 // Logic checks: the panel (src/popup).
 // Run alone with: node test/logic/popup.test.js
-const {fs, vm, ROOT, ok, eq, declSrc, clickWiring, panelFiles, panelSource} = require('./harness');
+const {fs, vm, ROOT, ok, eq, declSrc, clickWiring, panelFiles, panelSource, source, contentSource, workerSource, reviewSource, analysisSource, generalSource, declsOf, CONTENT_FILES, WORKER_FILES, REVIEW_FILES, ANALYSIS_FILES, GENERAL_FILES} = require('./harness');
 // The humanize guard, time-control and match helpers in popup.js, by name: several vm checks below run them.
 const HZ_GUARD_NAMES = ['HZ_PIECE', 'HZ_HANG_MIN', 'HZ_NATURAL_HANG', 'HZ_WIN_CP', 'HZ_WIN_KEEP', 'HZ_PUNISH_CP', 'HZ_PUNISH_BLATANT_CP', 'HZ_PUNISH_KEEP',
     'HZ_LONG_MATE', 'HZ_LONG_MATE_SKIP', 'HZ_LONG_MATE_KEEP_CP', 'hz_swap', 'hz_exposure', 'hz_loss', 'hz_hangs', 'hz_win_floor', 'hz_punish_keep', 'hz_mate_in',
@@ -9,7 +9,6 @@ const HZ_TC_NAMES = ['HZ_TC_TABLES', 'HZ_TCS', 'HZ_CLOCK_EDGES', 'HZ_TC_MULT_MAX
 const HZ_MATCH_NAMES = ['HZ_MATCH_DEFAULT', 'HZ_MAIA_DEFAULT', 'HZ_HUMAN_DROP', 'HZ_DROP_EDGES', 'HZ_MATCH_LABEL', 'hz_match_shares', 'hz_drop_class', 'HZ_TYPE_MIX',
     'HZ_TYPES', 'hz_type_mix', 'hz_type_classifier', 'HZ_SHALLOW_DEPTH', 'hz_hidden_of', 'HZ_TYPE_STRICT', 'hz_type_pick', 'hz_match_pick', 'HZ_DEBT_PAY',
     'hz_match_with_debt', 'hz_match_settle'];
-const declsOf = (s, names) => names.map(n => declSrc(s, n)).join('\n');
 // the open panel's Settings-page listener and the functions it calls
 const WATCH_FNS = ['watch_config_changes', 'mark_config_resync', 'DISPLAY_KEYS', 'on_config_storage_changed', 'apply_live_config_key', 'apply_engine_strength_key'];
 // the 4PC lane's own interface, for harnesses that hold its state as context globals
@@ -469,7 +468,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 {
     console.log('\nauto resign / auto draw:');
     const pj = panelSource();
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const c = {console};
     c.self = c;
     vm.createContext(c);
@@ -1061,7 +1060,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 
     // ---- settings rows + every new key in all 14 locales
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     ok('settings: three rows, registered, default off',
        /id="material_balance_checkbox"/.test(gh) && /id="square_heatmap_checkbox"/.test(gh)
        && /id="humanize_target_acc_input"/.test(gh)
@@ -1191,7 +1190,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     }
 
     // --- content-script listener: macros through the same MephistoPanel.hotkey as single keys
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     // from the held-key set the listener shares with its keyup partner
     const ls = cs.lastIndexOf('const hotkeyHeld = new Set();', cs.indexOf("document.addEventListener('keydown', (e) => {\n    if (!self.MephistoPanel?.isBooted?.()) return;"));
     const le = cs.indexOf('\n}, true);', ls) + 10;
@@ -1293,7 +1292,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     ok('Hotkeys section has the macro list, add button, message line and a tooltip',
         ['id="hotkey_macros"', 'id="hotkey_macro_add_btn"', 'id="hotkey_macro_msg"', 'data-i18n-tip="set.tip.hotkey_macros"'].every(s => gh.includes(s)));
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     ok('Show shortcuts is a row in the Hotkeys settings list', /const ORDER = \[[^\]]*'shortcuts'/.test(gj));
     const NEW_KEYS = ['set.hotkey_macros', 'set.tip.hotkey_macros', 'set.add_macro', 'set.note.hotkey_macros', 'set.macro_n',
         'set.macro_add_step', 'set.macro_remove_step', 'set.macro_remove', 'set.macro_key_clash', 'set.macro_reset_cleared',
@@ -1317,8 +1316,8 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     // from "1." with White, and gameText wrote a `"` in a tag value raw. Everything numbers through
     // Core.plyMove now, the export's own logic; the REAL functions run here.
     console.log('\nmove numbering from a Black-to-move start:');
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const rj = reviewSource();
+    const aj = analysisSource();
     const cut = (src, a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); if (i < 0 || j < 0) throw new Error('slice ' + a); return src.slice(i, j); };
     const c = {console};
     c.self = c;
@@ -1371,8 +1370,8 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const rd = (p) => fs.readFileSync(ROOT + p, 'utf8');
     const pj = panelSource(), ph = rd('/src/popup/popup.html');
     const gh = rd('/src/options/pages/settings/general/general.html');
-    const gj = rd('/src/options/pages/settings/general/general.js');
-    const bg = rd('/src/scripts/background-script.js'), ej = rd('/src/options/util/engines.js');
+    const gj = generalSource();
+    const bg = workerSource(), ej = rd('/src/options/util/engines.js');
     // The installer is install.sh in the local build and install-native.sh in the public repo (the one
     // deliberate difference between the two READMEs) -- read whichever this checkout has.
     const inst = rd(fs.existsSync(ROOT + '/native-host/install.sh') ? '/native-host/install.sh' : '/native-host/install-native.sh');
@@ -1690,17 +1689,17 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 { const psrc = panelSource();
     ok('Manual Mode: neither premove path plays a move without the keypress',
        (psrc.match(/config\.help_mode \|\| config\.puzzle_mode \|\| config\.simon_says_mode \|\| config\.manual_mode\) return/g) || []).length === 2); }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
     ok('Puzzle Mode: a resume (the move was never clicked) clears the sent-move record so it can be sent again',
        /if \(response\.resume\) puzzle_last_sent = \{key: null, at: 0\};\s*if \(last_eval\.fen !== fen/.test(psrc)); }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
     // the hidden-tab return comes before anything, the POPUP4-1 latch clear included: a hidden game tab must not lift it
     ok('Puzzle Mode follows the page only from the visible tab', /if \(typeof document !== 'undefined' && document\.hidden\) return;\s*if \(!onPuzzlePage\) set_stored_flag\('puzzle_follow_done', false\);[^\n]*\n\s*if \(onPuzzlePage === !!config\.puzzle_mode\)/.test(psrc)); }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
     const live = psrc.slice(psrc.indexOf('const LIVE_CONFIG_KEYS = ['), psrc.indexOf('];', psrc.indexOf('const LIVE_CONFIG_KEYS = [')));
     const missing = ['grind_mode', 'grind_delay', 'grind_max_games', 'grind_max_day', 'grind_idle_min', 'accept_rematch', 'streamer_alert', 'puzzle_capture', 'puzzle_capture_cdp'].filter(k => !live.includes(`'${k}'`));
     ok('Grind Mode, its delay, Accept Rematch, the streaming notice and page-solution capture reach an open panel from the Settings page', missing.length === 0, missing);
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const rm = cs.slice(cs.indexOf('// --- ACCEPT A REMATCH'), cs.indexOf('setInterval(rematchTick, GRIND_POLL_MS);'));
     ok('Accept Rematch: only the opponent\'s glowing offer on lichess, only with the setting AND Autoplay on, re-checked after the pause',
        /const REMATCH_SITES = \{lichess: \(\) => document\.querySelector\('\.follow-up button\.rematch\.glowing'\)\};/.test(rm)
@@ -1713,19 +1712,19 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        && /grindCancel\('the opponent offered a rematch'\);/.test(rm));
     ok('...off by default in the panel and on the Settings page',
        /\.\.\.Object\.fromEntries\(\[[^\]]*'accept_rematch'[^\]]*\]\.map\(k => \[k, stored\(k\) \|\| false\]\)\)/.test(psrc)
-       && /registerFormElement\('accept_rematch', 'Accept Rematch:', 'checkbox', false\)/.test(fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8'))); }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+       && /registerFormElement\('accept_rematch', 'Accept Rematch:', 'checkbox', false\)/.test(generalSource())); }
+{ const psrc = panelSource(); const csrc = contentSource();
     const msrc = fs.readFileSync(ROOT + '/src/offscreen/maia.js', 'utf8');
     ok('Maia / Leela: a game that starts from a position gets its history filled with that position (lc0 fen fill), a normal game does not',
        /if \(fens\[0\]\.split\(' '\)\[0\] !== START\) while \(fens\.length < 8\) \{ fens\.unshift\(fens\[0\]\); reps\.unshift\(false\); \}\s*history = fens\.map\(\(f, i\) => \(\{\.\.\.parseFen\(f\), rep: reps\[i\]\}\)\)\.reverse\(\);/.test(msrc)); }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
     const c = vm.createContext({Date: {now: () => c.t}}); c.t = 0;
     vm.runInContext(`var last_clocks = null; ${declSrc(psrc, 'note_page_clocks')} function push(response) { note_page_clocks(response.clocks); }`, c);
     const seq = (js) => vm.runInContext(js, c);
     seq('push({clocks: {mine: 60}})'); c.t = 1000; seq('push({})'); const brief = seq('!!last_clocks'); c.t = 5000; seq('push({})'); const gone = seq('last_clocks');
     ok('a clock that is gone stops pacing the next game: one clock-less push keeps it, a stale one drops it', brief === true && gone === null, {brief, gone}); }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const bsrc = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
+    const bsrc = workerSource();
     ok('the worker remembers which tabs have the panel open, and the page asks at boot and reopens it',
        /if \(msg\.panelState\) \{/.test(bsrc) && /if \(msg\.panelWasOpen\) \{/.test(bsrc)
        && /sendMessage\(\{panelWasOpen: true\}, \(r\) => \{\s*if \(chrome\.runtime\.lastError \|\| !r\?\.open \|\| overlayEl\(PANEL_OVERLAY_ID\)\) return;\s*toggleOverlay\(\);/.test(csrc));
@@ -1766,16 +1765,16 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        && /response\.closeOverlay\) return void closePanel\(\);/.test(csrc) && /closePanel: \(\) => closePanel\(\),/.test(csrc));
     ok('the X in the title bar takes the same path: the count above passed while it only removed the panel',
        /querySelector\('\.mephisto-overlay-close'\)\.addEventListener\('click', \(\) => self\.MephistoContent\.closePanel\(\)\);/.test(csrc)); }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
     const ocss = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8');
     ok('options pages: the pinned sidebar keeps its 210px inset at narrow widths', !/@media \(max-width: 992px\) \{\s*header, main, footer \{ padding-left: 0; \}/.test(ocss) && /header, main, footer \{ padding-left: 210px; \}/.test(ocss)); }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
     const i = psrc.indexOf("let mated = 'mate' in pvLine;"), blk = psrc.slice(i, psrc.indexOf('if (mated) {', i));
     const c = vm.createContext({}); c.self = c; vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
     const run = (fen, pvLine) => { c.fen = fen; c.pvLine = pvLine; return vm.runInContext(`(() => { const config = {variant: 'chess'}, last_eval = {fen}; ${blk} return mated; })()`, c); };
     ok('a checkmate is a checkmate even when the engine sent no mate score; a stalemate is still a stalemate',
        run('rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3', {}) === true && run('7k/5Q2/6K1/8/8/8/8/8 b - - 0 1', {}) === false); }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
     const c = vm.createContext({console}); c.self = c; c.window = c; c.globalThis = c;
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
     vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
@@ -1783,16 +1782,16 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const z = sans('1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. 0-0 Nf6 5. d3 0-0-0 *');
     const d = sans('[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]\n\n1. ... e5 2. Nf3 1-0');
     ok('PGN reader: castling written with zeros and "1. ... e5" both load', z === 'e4 e5 Nf3 Nc6 Bc4 Bc5 O-O Nf6 d3 O-O-O' && d === 'e5 Nf3', {z, d}); }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
     ok('Bot Move Delay keeps a value of 0 instead of falling back to the default',
        ['bot_trick_delay'].every(k => new RegExp(k + ": stored\\('" + k + "'\\) \\?\\? ").test(psrc))); }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
     const ah = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.html', 'utf8');
     const themes = eval(psrc.match(/const BOARD_THEMES = (\[[^\]]*\]);/)[1]);
     const at = ah.indexOf('value="brown"'), sel = ah.slice(ah.lastIndexOf('<select', at), ah.indexOf('</select>', at));
     const offered = [...sel.matchAll(/<option value="([^"]+)"/g)].map(m => m[1]);
     ok('every board theme the Appearance page offers is one the panel applies', offered.length > 5 && offered.every(v => themes.includes(v)), offered.filter(v => !themes.includes(v))); }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
     const src = fs.readFileSync(ROOT + '/src/options/util/FormElement.js', 'utf8').replace('export class', 'class');
     const el = {type: 'number', min: '100', max: '3190', step: '10', value: '', addEventListener() {}, dispatchEvent() {}};
     const c = vm.createContext({console, Event: class {}, document: {getElementById: () => el}});
@@ -1801,15 +1800,15 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('a typed number is read inside its field\'s min/max; empty reads as the default; a decimal step keeps decimals',
        read('4190') === '3190' && read('5') === '100' && read('') === '1500' && read('abc') === '1500' && read('1500.6') === '1501' && (el.step = '0.1', read('150.25') === '150.25'),
        [read('4190'), read('5'), read(''), read('1500.6')]); }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const g = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
+    const g = generalSource();
     const i = g.indexOf('    onResetConfigValues() {'), fn = g.slice(i, g.indexOf('\n    }\n', i));
     const missing = ['humanize_top', 'humanize_blunder', 'humanize_cp_second', 'humanize_cp_blunder', 'live_classify_which', 'hotkeys', 'hotkey_macros', 'ui_mode'].filter(k => !fn.includes(`'${k}'`));
     ok('Restore Defaults on General also clears what the page draws by hand: the Humanize mix and thresholds, chips, hotkeys, macros, Panel Style', i > 0 && missing.length === 0, missing); }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const g = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
+    const g = generalSource();
     ok('Panel Style: the styled dropdown is rebuilt once the stored value has arrived', /sel\.value = ui_mode \|\| 'floating';[\s\S]{0,260}M\.FormSelect\.init\(sel\)/.test(g)); }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
     const src = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8').replace(/^import .*$/m, '').replace('export class', 'class');
     const run = async (file, have) => { const removed = [], set = {}, alerts = [];
         const c = vm.createContext({console, alert: (m) => alerts.push(m), chrome: {storage: {local: {get: async () => have}}},
@@ -1825,12 +1824,12 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
            JSON.stringify({...a, text: 0}) === JSON.stringify({removed: ['help_mode'], set: ['elo'], alerts: 1, text: 0}) && b.set.length === 0 && b.removed.length === 0 && b.alerts === 1, {a, b});
         ok('...and the refusal is the coded one, naming the setting (MPH-S03)', /^MPH-S03: .*"elo"/.test(b.text), b.text);
     })(); }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
     // Lines moved into search_again_at_new_width, which re-searches on every engine (audit 3.1.330 ENGINEA-3)
     ok('changing Lines, Threads or Memory in the panel restarts the search so it applies now, stop first',
        /if \(!is_remote\(\) && \(key === 'threads' \|\| key === 'memory'\)\) \{\s*abandon_search\(\);\s*search_same_position\(\);/.test(psrc)
        && /function search_again_at_new_width\(\) \{\s*abandon_search\(\);\s*if \(!is_remote\(\)\) \{ queue_engine_option\('MultiPV', effective_multipv\(\)\); search_same_position\(\); return; \}/.test(psrc)); }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
     const pf = (name) => declSrc(psrc, name) + '\n';
     const c = vm.createContext({});
     vm.runInContext(`var config = {engine: 'stockfish-19-nnue', elo: 0}; const FULL_STRENGTH_ELO = 3200, ELO_RANGE = {'stockfish-19-nnue': [1320, 3190], 'old': [1350, 2850]}; ${pf('elo_stops')} ${pf('engine_elo')}`, c);
@@ -1838,10 +1837,10 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('the Elo sent to the engine is the stored cap inside that engine\'s own range: 1500 stays 1500, 100 becomes the floor, 3000 on a 2850 engine becomes 2850',
        at('stockfish-19-nnue', 1500) === 1500 && at('stockfish-19-nnue', 100) === 1320 && at('old', 3000) === 2850, [at('stockfish-19-nnue', 1500), at('stockfish-19-nnue', 100), at('old', 3000)]);
     ok('...and it is what every UCI_Elo send uses', !/UCI_Elo(": | value \$\{|: )config\.elo/.test(psrc) && (psrc.match(/engine_elo\(\)/g) || []).length >= 5); }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
     ok('panel tooltips flip above the control, or are clamped, instead of running off the bottom', /const below = r\.bottom \+ 6;\s*tip\.style\.top = \(\(below \+ h > vh - 4 && r\.top - 6 - h >= 4\) \? r\.top - 6 - h/.test(psrc)); }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const a = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
+    const a = analysisSource();
     // the checks live in checkStartPos, shared by the FEN box and a PGN's [FEN] start (audit 3.1.331 ANALYSIS-1)
     const blk = declSrc(a, 'tr') + '\n' + declSrc(a, 'checkStartPos') + '\n';
     const cx = vm.createContext({}); cx.self = cx;
@@ -1851,22 +1850,22 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('Analysis: an impossible standard position is refused with a reason, a normal one loads',
        why('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1') === '' && /king/.test(why('8/8/8/8/8/8/8/8 w - - 0 1'))
        && /pawn/.test(why('P3k3/8/8/8/8/8/8/4K3 w - - 0 1')) && /^Too many/.test(why('qqqqkqqq/qqqqqqqq/qq6/8/8/8/8/4K3 w - - 0 1'))); }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const g = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
+    const g = generalSource();
     ok('a hotkey that already belongs to another action or macro is refused, and leaving the page ends a capture',
        /if \(owner && owner !== capturing\) \{\s*say\(/.test(g) && /addEventListener\?\.\('hashchange', \(\) => \{ capturing = null; \}\);/.test(g)); }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
     ok('Help Mode arrows are redrawn when the board moves, resizes or flips', /const key = JSON\.stringify\(\[arrows, region \|\| null, where\]\);/.test(csrc) && /where = \[Math\.round\(r\.left\), Math\.round\(r\.top\), Math\.round\(r\.width\), getOrientation\(\)\];/.test(csrc)); }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
     const ocss = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8'), pcss = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
     ok('keyboard focus is drawn on the options pages and the panel controls that had none',
        /main input:focus-visible,[\s\S]{0,200}outline: 2px solid var\(--mp-on\) !important;/.test(ocss) && /#quick-settings \.qs-tab:focus-visible,/.test(pcss)); }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
     ok('an Appearance change (pieces, board, coordinates, theme) rebuilds an open panel', /if \(\['pieces', 'board', 'coordinates', 'theme'\]\.some\(k => k in changes[\s\S]{0,90}\{\s*return panel_reload\(\);/.test(psrc)); }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const r = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
+    const r = reviewSource();
     ok('Game Review: starting a run takes the previous game\'s report off the screen', /async function onRun\(all = false\) \{[\s\S]{0,1500}?\['rv-report', 'rv-indicators',[^\]]*\]\) \$\(id\)\?\.classList\.add\('hidden'\);[\s\S]{0,1000}?if \(is4pcGame/.test(r)); }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
     const fn = declSrc(psrc, 'on_remote_error') + '\nfunction retry_search_later() {}\n';
     // the real registry and the panel's real err_* helpers, so the line shown is the coded one
     const helpers = ['esc_html', 'err_line', 'err_code_line', 'err_fail', 'native_error_detail'].map(n => declSrc(psrc, n)).join('\n');
@@ -1877,7 +1876,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('a Remote Engine that is not running says so, coded; any other error is shown in its own words inside MPH-E05',
        /^MPH-E02: .*localhost:9090/.test(run(new TypeError('Failed to fetch'), false)) && run(new Error('boom'), false) === 'MPH-E05: Engine error - boom'
        && run(new TypeError('x'), true) === 'MPH-E05: Engine error - x' && run(new Error('Native engine: bad option'), true) === 'MPH-E05: Engine error - bad option'); }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
     const lum = (h) => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(v => v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
     const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
     const bad = [];
@@ -1886,53 +1885,53 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
         // the first two are the theme roots; a later one is a local override on another background (QS-MUTE checks those)
         if (mutes.length < 2 || ratio(mutes[0], '#ffffff') < 4.5 || ratio(mutes[1], '#16171b') < 4.5) bad.push(f + ' ' + mutes.join(',')); }
     ok('the muted text colour meets 4.5:1 on its background in both themes, in the panel and on the options pages', bad.length === 0, bad); }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
     const rh = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8'), rc = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
     ok('Game Review: the study URL field is styled like its neighbours and "Review with" is as wide as its text',
        /id="rv_li_study" class="rv-input rv-study-url browser-default"/.test(rh) && /#rv-analysis \.set-ctl:has\(> #rv_mode\) \{ flex-basis: 290px; \}/.test(rc)); }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
     ok('the two title-bar hotkey hints are one size', /s\.style\.cssText = HOTKEY_HINT_CSS;/.test(psrc) && /const hk = hint_in\(el, 'mephisto-bar-hk'\);[\s\S]{0,260}hk\.style\.fontSize = '10\.5px';/.test(psrc)); }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
     const dir = ROOT + '/src/i18n/locales/', bad = [];
     for (const f of fs.readdirSync(dir)) { const j = JSON.parse(fs.readFileSync(dir + f, 'utf8'));
         for (const k of ['set.pieces', 'set.board', 'set.coordinates', 'set.theme']) if (/[:：]\s*$/.test(j[k] || '')) bad.push(f + ' ' + k); }
     ok('Appearance labels carry no trailing colon in any language, like every other label', bad.length === 0, bad); }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
     const ocss = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8');
     ok('Settings: the Local Tablebases label keeps its width and its controls wrap', /\.set-row:has\(#tb_choose\) > \.set-lbl \{ flex: 1 0 170px; \}/.test(ocss)); }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
     const i = psrc.indexOf('function set_move_countdown('), head = psrc.slice(i, psrc.indexOf('clearInterval(eta_timer);', i));
     const c = vm.createContext({});
     vm.runInContext(`var eta_target, eta_source, eta_category; function fresh_timing() { return {move_time: 400, move_variance: 400}; } ${declSrc(psrc, 'cursor_travel_ms')}\n${head} }`, c);
     vm.runInContext('set_move_countdown(10000, "Clock Mode")', c);
     ok('the move countdown runs to when the move lands: the click time plus the average cursor travel (400 + 400/2 ms)', c.eta_target === 10600, c.eta_target); }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
     const c = vm.createContext({console}); c.self = c; c.window = c; c.globalThis = c;
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c); vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
     const res = (pgn) => { const g = c.MephistoReviewCore.parsePgn(pgn); return (Array.isArray(g) ? g[0] : g).result; };
     ok('a PGN with no tags keeps the result written after its moves; a Result tag still wins', res('1. e4 e5 2. Nf3 1-0') === '1-0' && res('[Result "0-1"]\n\n1. e4 e5 1-0') === '0-1' && res('1. e4 e5') === '*',
        [res('1. e4 e5 2. Nf3 1-0'), res('1. e4 e5')]); }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
     ok('a standard-only engine never keeps a variant: at boot, and when it is selected',
        /if \(NO_CHESS960_ENGINES\.includes\(config\.engine\) && config\.variant !== 'chess'\) \{\s*config\.variant = 'chess';/.test(psrc)
        && (/NO_CHESS960_ENGINES\.includes\(eng\) \|\| config\.variant === 'trapdoor'\) save_setting\('variant', 'chess'\);/.test(psrc) || /const keeps960 = !FAIRY_ENGINES\.includes\(eng\) && !NO_CHESS960_ENGINES\.includes\(eng\);/.test(psrc))); }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
     const osrc = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8');
     ok('an open panel keeps its engine lease between moves',
        /setInterval\(\(\) => \{\s*if \(!PANEL_BOOTED\) return;\s*try \{ chrome\.runtime\.sendMessage\(\{toOffscreen: true, clientId: ENGINE_CLIENT, cmd: 'ping'\}\)/.test(psrc));
     // lines queued while the engine loads are the panel's own stops and gos: an init must NOT drop them,
     // or the bestmoves the panel is waiting to discard never come and it discards the real one instead
     ok('...and a client init keeps the lines queued for it', !/sticky\[clientId\] = \{\};[\s\S]{0,420}delete pending\[clientId\];\s*initEngine\(clientId/.test(osrc)); }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
     ok('the header turn switch follows every position, including one from the FEN box', /update_turn_badge\(fen\);\s*console\.log\("on_new_pos", fen, startFen, moves\);/.test(psrc)); }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
     ok('a click on the panel title bar is not a drag: it neither moves nor undocks the panel', /if \(!dragMoved\) return;\s*\/\/ dragging a docked panel undocks it/.test(csrc) && /dragMoved = true;\s*wrap\.style\.left/.test(csrc));
     ok('a page restored from the back/forward cache rebuilds its panel', /addEventListener\('pageshow', \(e\) => \{\s*if \(!e\.persisted \|\| !overlayEl\(PANEL_OVERLAY_ID\)\) return;\s*removeOverlay\(\);\s*toggleOverlay\(\);/.test(csrc)); }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
     ok('Maia-2 premove: the second client is initialised with the two ratings and rebuilt when either changes',
        /maiaLevel: level,\s*elos: \[config\.maia2_self_elo, config\.maia2_oppo_elo\]\}\); \} catch \(e\) \{ maia2 = null; return; \}/.test(psrc)
        && /\(config\.engine === 'maia2'\) \? `\$\{config\.maia2_self_elo\}\/\$\{config\.maia2_oppo_elo\}` : config\.maia_level/.test(psrc)); }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
     // Human Reply and the Safety Net on their one shared client, executed: each gets the answer to ITS position
     const cut = (from, to) => { const a = psrc.indexOf(from); return psrc.slice(a, psrc.indexOf(to, a)); };
     const code = declsOf(psrc, ['human_serial', 'human_in_turn', 'human_list_pass', 'human_probs_pass', 'threat_human_ask', 'safety_human_ask',
@@ -1957,7 +1956,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
         ok('Human Reply and the Safety Net each get the answer to their own position on the shared client',
            !!g && g[0] && g[0].uci === 'a2a3' && g[1].length === 1 && g[1][0].uci === 'b2b3', g); };
     setTimeout(check, 120); }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
     const src = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
     const i = src.indexOf('    once(pred, timeoutMs, alive = null) {'), fn = src.slice(i, src.indexOf('\n    }\n', i) + 6).replace('    once(', 'function once(');
     let now = 0; const timers = []; const c = vm.createContext({Number, Promise, Math, Error,
@@ -1972,23 +1971,23 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('a failed Human Reply load is forgotten so a later ask retries, and its timeout is reset by download progress',
        /mine\.catch\(\(\) => \{\s*if \(threat_human_ready !== mine\) return;\s*threat_human_ready = null;\s*threat_human_elo_loaded = null;\s*threat_human_failed_at = Date\.now\(\);\s*\}\);/.test(psrc)
        && /mephisto-download\/\.test\(m\.line \|\| ''\)\) \{ clearTimeout\(timer\); timer = arm\(\); \}/.test(psrc)); }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
     const u = fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8');
     ok('Install finishes an interrupted update from its staged copy instead of starting over (which replaced the good backup)',
        /const marker = staged && await readFileAt\(staged, STAGED_MARKER\);\s*if \(marker && !\(await stagingStale\(dir, staged, marker\)\)\) return finishStaged\(onStatus\);\s*if \(marker\) await removeEntry\(dir, STAGING\);\s*const installed = await verifyFolder\(dir\);/.test(u)); }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     ok('Settings: the Engine dropdown is an ordinary row under an ordinary heading, in the wide column',
        /<h3 data-i18n="panel\.engine" class="set-h">Engine<\/h3>/.test(gh) && /<div class="set-ctl">\s*<select name="engine" id="engine_select">/.test(gh) && /<div class="col s12 m9 xl9">/.test(gh)); }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
     ok('the click path is warmed on the first position of a panel with Autoplay on, once', /if \(!clicker_warmed && config\.autoplay && !config\.help_mode && !config\.manual_mode && !config\.python_autoplay_backend\) \{\s*clicker_warmed = true;\s*try \{ chrome\.runtime\.sendMessage\(\{cdpWarm: true\}/.test(psrc)); }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
     const ocss = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8');
     ok('the styled dropdowns on Settings show their arrow (in front of the filled box, and click-through)', /\.set-ctl \.select-wrapper \.caret \{ fill: var\(--mp-mute\); right: 8px; z-index: 1; pointer-events: none; \}/.test(ocss)); }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
     const ocss = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8');
     ok('Analysis number fields use the same monospace figures as the other stepper fields', /\.an-f input\[type=number\] \{ font-family: ui-monospace, Menlo, monospace !important; \}/.test(ocss)); }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
     const dir = ROOT + '/src/i18n/locales/', bad = [];
     const same = {'set.multiple_lines': 'panel.multi_lines', 'an.lines': 'panel.multi_lines', 'rv.lines': 'panel.multi_lines',
         'set.opening_explorer': 'panel.explorer', 'set.play_book_moves': 'panel.book_moves', 'set.endgame_tablebase': 'panel.tablebase'};
@@ -1996,7 +1995,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
         for (const k in same) if (j[k] !== j[same[k]]) bad.push(f + ' ' + k);
         for (const k of ['an.hash']) if (j[k] !== j['panel.memory'] + ' (MB)') bad.push(f + ' ' + k); }
     ok('the same setting has the same name in the panel, on Settings, on Analysis and in Game Review, in every language', bad.length === 0, bad.slice(0, 6)); }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
     // the two cached helpers, executed against the real chess.js: same answers as uncached, and computed once
     const fn = (name) => declSrc(psrc, name) + '\n';
     const c = vm.createContext({console}); c.self = c;
@@ -2010,7 +2009,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const sameFc = JSON.stringify(vm.runInContext(`forced_chain(${JSON.stringify(fcFen)}, '${pv}', 3)`, c)) === JSON.stringify(vm.runInContext(`forced_chain_now(${JSON.stringify(fcFen)}, '${pv}', 3)`, c));
     const cost = vm.runInContext(`made = 0; for (let i = 0; i < 50; i++) { biggest_hanging(${JSON.stringify(cases[0][0])}, 'b'); biggest_hanging(${JSON.stringify(cases[2][0])}, 'w'); forced_chain(${JSON.stringify(fcFen)}, '${pv}', 3); } made`, c);
     ok('the hanging-piece and forced-line helpers give the same answers cached as uncached, and 150 repeat calls build no board at all', same && sameFc && cost === 0, {same, sameFc, cost}); }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
     // the once-per-frame painter, executed on a fake clock: a burst paints once, a bestmove flushes first, a new position drops the stale paint
     const code = ['LINE_PAINT_MS', 'line_paint_timer', 'schedule_line_paint', 'flush_line_paint'].map(n => declSrc(psrc, n)).join('\n');
     const timers = []; const c = vm.createContext({setTimeout: (f) => { const t = {f, on: true}; timers.push(t); return t; }, clearTimeout: (t) => { if (t) t.on = false; }});
@@ -2023,12 +2022,12 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('245 engine lines in one frame paint once; a bestmove paints what is pending first and only once; a paint for a position that is gone is dropped',
        during === 0 && burst === 1 && flushed === 2 && noDouble === 2 && stale === 2, {during, burst, flushed, noDouble, stale});
     ok('...and the bestmove branch flushes before deciding the move', /flush_line_paint\(\);[^\n]*\n\s*decide_move\(best, threat\);/.test(psrc)); }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
     const man = JSON.parse(fs.readFileSync(ROOT + '/manifest.json', 'utf8'));
     const pages = ['about/about.html', 'getting-started/getting-started.html'].map(p => fs.readFileSync(ROOT + '/src/options/pages/' + p, 'utf8')).join('');
     ok('the extension\'s own links (toolbar menu, About, Getting Started) open this repository, not the one it was forked from',
        man.homepage_url === 'https://github.com/IchNukeDichWeg/Mephisto' && !/github\.com\/AlexPetrusca/.test(pages)); }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
     // Racing Kings as Black: lichess keeps that board White-side up, so our colour comes from the player's own (bottom) clock
     const a = csrc.indexOf('const CC_GAME_PATH ='), pc = csrc.slice(a, csrc.indexOf('function getOrientation()', a));
     const read = (site, cls) => { const c = vm.createContext({site, location: {pathname: '/analysis'}, isChesscomVariants: () => false, getMoveRecords: () => [], document: {querySelector: (q) => q === '.rclock-bottom' && cls ? {classList: {contains: (x) => cls.split(' ').includes(x)}} : null}}); vm.runInContext(pc, c); return vm.runInContext('playerColor()', c); };
@@ -2059,7 +2058,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('2.g4?? into Qh4# is graded a blunder although the mate came in at depth 245 against 26 the ply before', cls[2] === 'blunder', cls);
     vm.runInContext("move_class_key = ''; ply_facts[3] = {fen: FENS[3], lines: [{move: 'd8h4', score: -900}], depth: 245, ref: {frac: 0.0, depth: 245}};", c);
     ok('...while two ordinary readings that far apart in depth stay ungraded, as before', vm.runInContext('classify_history()', c)[2] === null); }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
     // a set-up start keeps the PAGE's castling rights instead of every right the board could back (F7)
     const d0 = csrc.indexOf('const DEFAULT_POSITION ='), dEnd = csrc.indexOf(';', d0) + 1, f0 = csrc.indexOf('function fenToPuzString(fen)');
     const cc = vm.createContext({}); vm.runInContext(csrc.slice(d0, dEnd) + '\n' + (declSrc(csrc, 'fenToPuzString') + '\n'), cc);
@@ -2076,7 +2075,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        && pr('4k3/8/8/8/8/8/8/R3K3 w - - 0 1', null).split(' ')[2] === 'Q', [pr('4k3/8/8/8/8/8/8/R3K3 w - - 0 1', '-'), pr('r3k2r/8/8/8/8/8/8/R3K2R w - - 0 1', 'Qq')]);
     ok('...the piece parse reads the cr- token', /if \(token\.startsWith\('cr-'\)\) \{ pageRights = token\.slice\(3\); continue; \}/.test(psrc) && /apply_page_rights\(apply_castling_rights\(chess\.fen\(\)\), pageRights\)/.test(psrc));
 }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
     // a tablebase answer with no distance is not "DTZ 0" (F8)
     const src_TB_FLIP = declsOf(psrc, ['TB_FLIP', 'tablebase_category_for_us', 'tablebase_label']) + '\n';
     const tc = vm.createContext({}); vm.runInContext(`var tablebase_data = null, last_eval = {fen: 'F w - - 0 1'}; function our_side() { return 'white'; } function i18n(k, d, v) { return String(d).replace(/\\{(\\w+)\\}/g, (m, x) => v && x in v ? v[x] : m); } ${src_TB_FLIP}`, tc);
@@ -2108,7 +2107,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const got = JSON.parse(r);
     ok('the PV walk steps back to the position it started from on the page, and a further step back is left to the site',
        got.b1 && got.b2 && got.b3 === false && got.idx === -1 && got.at === START, got); }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
     // a set-up position keeps the page's move counters (F4)
     const d0 = csrc.indexOf('const DEFAULT_POSITION ='), dEnd = csrc.indexOf(';', d0) + 1, f0 = csrc.indexOf('function fenToPuzString(fen)');
     const cc = vm.createContext({}); vm.runInContext(csrc.slice(d0, dEnd) + '\n' + (declSrc(csrc, 'fenToPuzString') + '\n'), cc);
@@ -2171,7 +2170,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        /\} else if \(wasm_engine_loading\) \{[\s\S]{0,600}?wasm_search_held = true;\s*\} else \{/.test(psrc)
        && /wasm_engine_loading = true;\s*try \{ await ensure_offscreen_engine\(config\.engine\); \}\s*catch \(e\) \{ wasm_search_held = false; throw e; \}\s*finally \{ wasm_engine_loading = false; \}/.test(init)
        && /send_engine_uci\('isready'\);[\s\S]*const held = wasm_search_held;\s*wasm_search_held = false;\s*if \(\(search_was_live \|\| held\) && last_eval\.fen\)/.test(init)); }
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
     // crazyhouse drops: the panel passes a legal drop on our turn, the page carries it from the pocket
     const premove_reply_playable_src = declSrc(psrc, 'premove_reply_playable') + '\n';
     const c = vm.createContext({console}); c.self = c; vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
@@ -2281,7 +2280,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        Math.abs(r.mistake - 10) < 1e-9 && Math.abs(r.blunder - 3) < 1e-9 && Math.abs(r.top - 43) < 1e-9 && r.second === 40
        && Math.abs(Object.values(r).reduce((x, y) => x + y, 0) - 100) < 1e-9, r);
     // the page side: the base time from the time-control text
-    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const csrc = contentSource();
     const tcBaseSeconds_src = declSrc(csrc, 'tcBaseSeconds') + '\n';
     const cc = vm.createContext({}); vm.runInContext(tcBaseSeconds_src, cc);
     ok('base time read from lichess and chess.com time-control text: 5+3, ½+0, 1½+1, 3 | 2, 10 min, 30 sec, nothing',
@@ -2291,7 +2290,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        /const base = last_clocks\.base > 0 \? last_clocks\.base : game_max_clock_s;/.test(psrc)
        && /let rates = humanize_rates_now\(fen, true\); \/\/ the mix, scaled to the clock when that is on/.test(psrc));
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     const locs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')));
     ok('Scale Errors to the Clock: a settings row, registered OFF by default, label and tip in all 14 locales',
        /id="humanize_tc_scale_checkbox"/.test(gh) && /registerFormElement\('humanize_tc_scale', 'Scale Errors to the Clock:', 'checkbox', false\)/.test(gj)
@@ -2313,7 +2312,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        && /const maiaWhich = !!probs && humanize_flag\('humanize_maia', HZ_MAIA_DEFAULT\);/.test(psrc)
        && /cand = maiaWhich \? hz_maia_weighted\(ok, probs\)/.test(psrc));
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     const locs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')));
     ok('Human-Like Mistakes ON by default: settings row, label and tip in all 14 locales',
        /id="humanize_maia_checkbox"/.test(gh) && /registerFormElement\('humanize_maia', '[^']+:', 'checkbox', true\)/.test(gj)
@@ -2323,7 +2322,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     // rates; the owner removed it. No row, no registration, no reader, no locale strings, and the
     // Err Like Your Rating shares are the clock multipliers alone. The one place the id may still
     // appear is config-store's RETIRED_SETTINGS, which keeps a custom hotkey slot off it (audit 3.1.335 CONFIG-1).
-    const srcAll = [...panelFiles(), 'src/scripts/config-store.js', 'src/scripts/content-script.js', 'src/options/pages/review/review.js'].map(f => fs.readFileSync(ROOT + '/' + f, 'utf8')).join('\n')
+    const srcAll = [...panelFiles(), 'src/scripts/config-store.js', ...CONTENT_FILES, ...REVIEW_FILES].map(f => source(f)).join('\n')
         .replace(/RETIRED_SETTINGS: \[[^\]]*\]/, '') + gh + gj;
     ok('SIMP-WHERE: Mistakes Where People Make Them is gone: no row, no setting, no hazard code, no strings',
        !/humanize_maia_where|hz_where_|hz_p_err|HZ_WHERE_|whereK/.test(srcAll) && locs.every(l => !('set.humanize_maia_where' in l) && !('set.tip.humanize_maia_where' in l))
@@ -2449,7 +2448,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        && vm.runInContext('hz_think_cap(900, -2)', t) === 0 && vm.runInContext('hz_think_cap(900, undefined)', t) === 900
        && /const h = x \? hz_think_cap\(hz_think_ms\(x\.tc, x\.phase, x\.frac, x\.est, reelOff \? 'normal' : kind, Math\.random, cls, z\), x\.left\) : null;/.test(psrc));
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     const locs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')));
     // Err Like Your Rating is the Error Model select's "Like your rating" now (SIMP-MODEL): its switch
     // stays registered under its key as the hidden input, named for the custom-hotkey picker
@@ -2657,8 +2656,8 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 }
 // ---- SIMP-PUZZLEDELAY: the two puzzle delays are fixed at 300 ms and no longer settings ----
 {
-    const psrc = panelSource(), csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8'), gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const psrc = panelSource(), csrc = contentSource();
+    const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8'), gj = generalSource();
     const c = vm.createContext({MephistoConfig: {get: () => '1500'}, config: {puzzle_delay: 1500, puzzle_next_delay: 1500}});
     vm.runInContext(psrc.slice(psrc.indexOf('const PUZZLE_MOVE_DELAY_MS'), psrc.indexOf('\n', psrc.indexOf('function puzzle_move_delay_ms()'))) + '\n'
         + csrc.slice(csrc.indexOf('const PUZZLE_NEXT_DELAY_MS'), csrc.indexOf('\n', csrc.indexOf('function puzzleNextDelayMs()'))), c);
@@ -2668,7 +2667,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 // ---- SIMP-DIAG: the panel has no Copy Diagnostics row; the hotkey and the settings button still copy the report ----
 {
     const ph = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8'), pj = panelSource(), pc = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
-    const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8'), gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8'), gj = generalSource();
     ok('SIMP-DIAG: no qs_copydiag row, wiring, rule or tip is left in the panel', !/qs_copydiag|panel\.tip\.copy_diagnostics/.test(ph + pj + pc)
        && fs.readdirSync(ROOT + '/src/i18n/locales').every(f => !('panel.tip.copy_diagnostics' in JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')))));
     ok('SIMP-DIAG: the hotkey still copies the report from the panel (copy_diagnostics) and its row stays rebindable',
@@ -2716,7 +2715,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 // ---- audit 3.1.328 CLICK-1: local backends go through the worker, not a content-script fetch ----
 {
     const psrc = panelSource();
-    const bsrc = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const bsrc = workerSource();
     const call_backend_src = declSrc(psrc, 'call_backend') + '\n';
     const c = vm.createContext({sent: [], answer: null, TypeError, Error});
     vm.runInContext(`var chrome = {runtime: {sendMessage: async m => { sent.push(m); return answer; }}};` + call_backend_src, c);
@@ -2736,7 +2735,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
         const bad = await vm.runInContext(`handle({backendFetch: {url: 'http://localhost:22/x', data: {}}})`, wc);
         ok('worker: any other url is refused without a fetch', /not a backend endpoint/.test(bad.error) && wc.fetched.length === 1, bad);
     })().catch(e => { fails++; console.log('FAIL backend relay checks threw: ' + (e && e.stack || e)); });
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     ok('content: the backend (real OS mouse) is only used while the tab is active', /const useBackend = \(\) => [^\n]*tabActive\(\)/.test(s));
 }
 // ---- audit 3.1.328 PLAY-1: Humanize respects the clock with no pacing mode on ----
@@ -2887,7 +2886,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('chess.com and lichess game ids become <id>; route words stay',
        f('/game/live/123456789') === '/game/live/<id>' && f('/AbCdEfGh1234') === '/<id>' && f('/analysis') === '/analysis' && f('/variants/chess960/game/42') === '/variants/chess960/game/<id>',
        [f('/game/live/123456789'), f('/AbCdEfGh1234')]);
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     ok('the streaming trace line names nobody', /bgLog\('opponent is streaming'\);/.test(cs));
 }
 // ---- audit 3.1.328 PAGE-1: variant auto-detect leaves nothing in the site's sessionStorage ----
@@ -3316,7 +3315,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 // ---- audit 3.1.329 ENGINE-1 (= CLICK-2): no Remote Engine fetch outlives Chrome's 30 s worker fetch limit ----
 {
     const psrc = panelSource();
-    const bsrc = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const bsrc = workerSource();
     // 1. the budget
     const src_ANALYSIS_LIMIT_MAX = declsOf(psrc, ['ANALYSIS_LIMIT_MAX', 'ANALYSIS_LIMIT_MODES', 'analysis_limit_value']) + '\n';
     const consts = (psrc.match(/const (NATIVE_MAX_RT|REMOTE_HTTP_MAX_RT) = \d+;/g) || []).join(' ');
@@ -3417,7 +3416,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
        /if \(key === 'autoplay' \|\| key === 'help_mode' \|\| key === 'manual_mode'\) fourpc_forget_last\(\);/.test(s));
 }
 // ---- audit 3.1.330 SCRAPEB-1: a set-up start's en-passant square reaches the panel ----
-{ const psrc = panelSource(); const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const psrc = panelSource(); const csrc = contentSource();
     // the REAL fenToPuzString (content script) feeding the REAL parse_position_from_response (panel)
     const d0 = csrc.indexOf('const DEFAULT_POSITION ='), dEnd = csrc.indexOf(';', d0) + 1, f0 = csrc.indexOf('function fenToPuzString(fen)');
     const cc = vm.createContext({}); vm.runInContext(csrc.slice(d0, dEnd) + '\n' + (declSrc(csrc, 'fenToPuzString') + '\n'), cc);
@@ -3558,8 +3557,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
 // declaration replaces the earlier one), so the 3.1.328 ANALYSIS-9 stale-answer guard in the first
 // copy never ran, and a fix patched into the dead copy passed review while the suite went red.
 {
-    const files = [...panelFiles(), 'src/scripts/content-script.js', 'src/scripts/background-script.js',
-        'src/offscreen/offscreen.js', 'src/options/pages/analysis/analysis.js', 'src/options/pages/review/review.js'];
+    const files = [...panelFiles(), ...CONTENT_FILES, ...WORKER_FILES, 'src/offscreen/offscreen.js', ...ANALYSIS_FILES, ...REVIEW_FILES];
     // the panel files share no scope, but a name declared in two of them is ambiguous to every by-name slice
     {
         const names = (panelSource().match(/^(?:async )?function [A-Za-z0-9_$]+/gm) || []).map(d => d.replace(/^(?:async )?function /, ''));
@@ -3576,7 +3574,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
 // ---- audit 3.1.330 SWALLOW-4: a failed Opponent Prep / Streamer Alert lookup does not latch the opponent ----
 {
     const psrc = panelSource();
-    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const csrc = contentSource();
     // a clock the test moves, so the checks hold with the 2-minute failure cooldown (SWALLOW-4b) in place
     let T = 1e12;
     const later = () => { T += 3 * 60 * 1000; };
@@ -3632,7 +3630,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
 // ---- audit 3.1.330 SWALLOW-3/4 (4b): a failed archive or streamer lookup waits two minutes before asking again ----
 {
     const psrc = panelSource();
-    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const csrc = contentSource();
     const cut = (s, from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); return (a < 0 || b < 0) ? '' : s.slice(a, b); };
     let T = 1e12;
     const MIN = 60 * 1000;
@@ -3763,7 +3761,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
        msgs.includes('Downloading position.onnx: 50% of 62.0 MB (first use only)') && !msgs.some(t => /bbox/.test(t)), msgs);
     ok('...and the read\'s listener is gone afterwards', listeners.size === 0, listeners.size);
     ok('...the engine listener ignores a screen read\'s progress', /if \(!PANEL_BOOTED \|\| !msg \|\| !msg\.fromOffscreen\) return;\n\s*if \(msg\.kind === 'vision'\) return;/.test(s));
-    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const bg = workerSource();
     ok('...the worker tells the asking tab right after captureVisibleTab, before the recognise',
        /captureVisibleTab\([\s\S]{0,600}chrome\.tabs\.sendMessage\(tab\.id, \{snapCaptured: notify\}[\s\S]{0,200}await ensureOffscreen\(\);[\s\S]{0,600}recognizeBoard/.test(bg));
     // the offscreen host relays the recogniser's notes under the asking tab's id, as kind 'vision'
@@ -3898,8 +3896,8 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
 // ---- audit 3.1.330 CONTEXT-4 + SYSA-2: toolbar-popup diagnostics read the tab, not the popup page ----
 {
     const s = panelSource();
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const cs = contentSource();
+    const bg = workerSource();
     const cut = (t, from, to) => { const a = t.indexOf(from), b = t.indexOf(to, a); return (a < 0 || b < 0) ? '' : t.slice(a, b); };
     const ID = 'abcdefghijklmnopabcdefghijklmnop';
     // the real copy_diagnostics in the toolbar popup page; `answer` is what the tab's content script sends back
@@ -3959,7 +3957,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
 // ---- audit 3.1.330 CLICKB-2 = PAGEA-2: the toolbar popup's board drawings go when the popup closes ----
 {
     const s = panelSource();
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const cut = (t, from, to) => { const a = t.indexOf(from), b = t.indexOf(to, a); return (a < 0 || b < 0) ? '' : t.slice(a, b); };
     // popup side: the real initPanel head opens the port to the tab it bound to
     const popup = async (isCs, tabId) => {
@@ -4167,7 +4165,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
 // ---- audit 3.1.330 OPT-1: no Elo cap is offered for the cloud engines, which cannot apply one ----
 {
     const psrc = panelSource();
-    const gsrc = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gsrc = generalSource();
     const cut = (s, from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); return a < 0 || b < 0 ? '' : s.slice(a, b + to.length); };
     const c = vm.createContext({});
     vm.runInContext([cut(psrc, 'const ONE_PASS_ENGINES', ';'), cut(psrc, 'const NO_ELO_ENGINES', ';'), cut(psrc, 'const CLOUD_ENGINES', ';'),
@@ -4266,7 +4264,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
         const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
         ok('CLICKA-3: that line is translated', !!en['panel.msg.backend_old']);
     })().catch(e => { fails++; console.log('FAIL CLICKA-3 checks threw: ' + (e && e.stack || e)); });
-    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const b = workerSource();
     ok('CLICKA-3: the worker relays /performDrag', /BACKEND_URLS = \[[^\]]*'http:\/\/localhost:8080\/performDrag'/.test(b));
     const py = fs.readFileSync(ROOT + '/src/scripts/mephisto-clicker.py', 'utf8');
     ok('CLICKA-3: the clicker has the /performDrag route, a held-button drag', /@app\.route\('\/performDrag'/.test(py) && /pyautogui\.dragTo\(/.test(py));
@@ -4306,7 +4304,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
     ok('PAGEA-6: in-page the board gets no piece path to fall back to', theme(true) === '', theme(true));
     ok('PAGEA-6: ...the toolbar popup keeps its own extension path', theme(false) === '/res/chesspieces/cburnett/{piece}.svg', theme(false));
     // the worker side, real buildPieces: one failed fetch must not reject the whole map
-    const bsrc = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const bsrc = workerSource();
     const c = vm.createContext({MIME: {svg: 'image/svg+xml'}, PIECES: ['wK', 'wQ', 'bK'],
         dataUri: async (path) => { if (path.includes('/wQ.')) throw new TypeError('Failed to fetch'); return 'data:' + path; }});
     vm.runInContext((declSrc(bsrc, 'buildPieces') + '\n'), c);
@@ -4487,7 +4485,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
        ['atomic', '3check', 'kingofthehill', 'antichess', 'fischerandom'].every(v => prep(v) === '|0'), prep('atomic'));
 
     // the worker side: which archive games reach the book
-    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const bg = workerSource();
     const ctx = vm.createContext({});
     vm.runInContext((declSrc(bg, 'splitPgnGames') + '\n'), ctx);
     const pgn = (tags, moves) => tags.map(([k, v]) => `[${k} "${v}"]`).join('\n') + `\n\n${moves} 1-0`;
@@ -4515,7 +4513,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
 // ---- audit 3.1.330 ANALYSISB-6 = SWALLOW-7: a book imported in Settings reaches a panel that had found none ----
 {
     const pj = panelSource();
-    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const bg = workerSource();
     const cut = (s, from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); return (a < 0 || b < 0) ? '' : s.slice(a, b); };
     const F = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
     let book = null, asked = 0;
@@ -4621,7 +4619,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
 })().catch(e => { fails++; console.log('FAIL BOUNDARY-2 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 follow-up L24: a classifier or chess.com review that lands on another options page ----
 (async () => {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     // the real click handler, by its registration statement; `away()` drops the Review DOM mid-run
     const fn = (head) => declSrc(rj, headName(head)) + '\n';
     const el = () => ({value: '', textContent: '', disabled: false, classList: {add() {}, remove() {}, toggle() {}},
@@ -5288,7 +5286,7 @@ print(json.dumps(r))`;
     vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
     const body = (src, name) => { try { return declSrc(src, name) + '\n'; } catch (e) { return ''; } };
     const psrc = panelSource();
-    const gsrc = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gsrc = generalSource();
     vm.runInContext(body(psrc, 'accuracy_from_drop') + body(gsrc, 'moveQuality'), c);
     // the 4-player report's own copy, as the expression it evaluates per move
     const q = fs.readFileSync(ROOT + '/src/options/pages/review/review-4pc.js', 'utf8');
@@ -5402,8 +5400,7 @@ print(json.dumps(r))`;
 }
 // ---- SIMP-RM: settings removed from the page; the dead ones are gone everywhere ----
 {
-    const all = [...panelFiles().map(f => '/' + f), '/src/options/pages/settings/general/general.js', '/src/options/pages/settings/general/general.html',
-                 '/src/scripts/config-store.js', '/src/scripts/content-script.js'].map(f => fs.readFileSync(ROOT + f, 'utf8')).join('\n');
+    const all = [...panelFiles(), ...GENERAL_FILES, 'src/options/pages/settings/general/general.html', 'src/scripts/config-store.js', ...CONTENT_FILES].map(f => source(f)).join('\n');
     // config-store's RETIRED_SETTINGS may name it: that list keeps a custom hotkey slot off it (audit 3.1.335 CONFIG-1)
     ok('SIMP-RM: Board Animation (read by nothing) has no row, no registration and no config entry',
        !/board_animation/.test(all.replace(/RETIRED_SETTINGS: \[[^\]]*\]/, '')));
@@ -5431,8 +5428,8 @@ print(json.dumps(r))`;
     const cs = fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8');
     const ph = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
-    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const gj = generalSource();
+    const csrc = contentSource();
     const locs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')));
     // RETIRED_SETTINGS may name it: that list keeps a custom hotkey slot off it (audit 3.1.335 CONFIG-1)
     const strip = (s) => s.replace(/RETIRED_SETTINGS: \[[^\]]*\]/, '').replace(/clock_pace_timing|CLOCK_PACE_\w+|__clock_pace_retired/g, '');
@@ -5496,8 +5493,8 @@ print(json.dumps(r))`;
     });
     const ph = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
-    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const gj = generalSource();
+    const csrc = contentSource();
     const live = psrc.slice(psrc.indexOf('const LIVE_CONFIG_KEYS'), psrc.indexOf('];', psrc.indexOf('const LIVE_CONFIG_KEYS')));
     ok('SIMP-VAR: no variance setting is read, registered or shown: not in the panel config, its live keys, the quick row or the settings page',
        !/MephistoConfig\.get\('(think|move)_variance'\)|stored\('(think|move)_variance'|num\('(think|move)_variance'/.test(psrc) && !/(think|move)_variance/.test(live)
@@ -6746,7 +6743,7 @@ print(json.dumps(r))`;
     }
 })();
 (() => {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const cj = fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8');
     const fnOf = (src, head) => declSrc(src, headName(head)) + '\n';
     const els = {rv_move_detail: {innerHTML: ''}, rv_lines: {innerHTML: ''}};
@@ -6770,7 +6767,7 @@ print(json.dumps(r))`;
 })();
 // ---- THINK DRIFT: the cursor drifts on a long think as the recorded hand did, and the next click starts where it stopped ----
 (async () => {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const plan = ['THINK_DRIFT', 'DRIFT_MIN_THINK_MS', 'DRIFT_SQ_MED', 'DRIFT_SPEED_SQ_S', 'DRIFT_REST_MS', 'DRIFT_LEG_MS', 'planThinkDrift'].map(n => declSrc(cs, n)).join('\n') + '\n';
     const mk = (src) => new Function(src + 'return planThinkDrift;')();
     const planThinkDrift = mk(plan), planOff = mk(plan.replace('const THINK_DRIFT = true;', 'const THINK_DRIFT = false;'));
@@ -6806,7 +6803,7 @@ print(json.dumps(r))`;
        /\} else if \(response\.hover\) \{\s*(\/\/[^\n]*\n\s*)*if \(response\.backend\) return;/.test(pj) && /cdpHover: true, tabId: id/.test(pj));
 
     // the real worker path against a fake debugger, as BACKGROUND2-1 runs it
-    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const b = workerSource();
     const region = b.slice(b.indexOf('const attached = new Set();'), b.indexOf('chrome.debugger.onDetach?.addListener'))
         .replace('CDP_MOVE_ACK_MS = 1000', 'CDP_MOVE_ACK_MS = 60')
         .replace('CDP_CLICK_GRACE_MS = 3000', 'CDP_CLICK_GRACE_MS = 60000')
@@ -7567,7 +7564,7 @@ print(json.dumps(r))`;
 }
 // ---- GENERALJS-1: emptying Target Accuracy mid-edit neither hides its row nor saves target 0 ----
 {
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     const sp = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8');
     const fsrc = fs.readFileSync(ROOT + '/src/options/util/FormElement.js', 'utf8').replace('export class', 'class');
     const cut = (src, a, b) => { const i = src.indexOf(a); return i < 0 ? '' : src.slice(i, src.indexOf(b, i) + b.length); };
@@ -9032,7 +9029,7 @@ const G1 = (() => {
 
     // ---- wiring
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     const ah = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.html', 'utf8');
     const aj = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.js', 'utf8');
     const live = psrc.slice(psrc.indexOf('const LIVE_CONFIG_KEYS = ['), psrc.indexOf('];', psrc.indexOf('const LIVE_CONFIG_KEYS = [')));
@@ -9082,7 +9079,7 @@ const G1 = (() => {
 
 // ==== EVALS ON YOUR ARROWS ====
 {
-    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const csrc = contentSource();
     const psrc = panelSource();
     const fnOf = (src, name) => declSrc(src, name) + '\n';
     const cc = vm.createContext({});
@@ -9124,8 +9121,8 @@ const G1 = (() => {
 
     // ---- wiring
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
-    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const gj = generalSource();
+    const bg = workerSource();
     const live = psrc.slice(psrc.indexOf('const LIVE_CONFIG_KEYS = ['), psrc.indexOf('];', psrc.indexOf('const LIVE_CONFIG_KEYS = [')));
     ok('OFF by default (page and panel), replies 0, both rows on the page, both live in an open panel',
        /registerFormElement\('user_arrow_evals', '[^']+:', 'checkbox', false\)/.test(gj) && /registerFormElement\('user_arrow_replies', '[^']+:', 'input', 0\)/.test(gj)
@@ -9184,7 +9181,7 @@ const G1 = (() => {
     ok('...the drawn arrows go through the same switch: {cp}/{mate} flipped, White kept',
        vm.runInContext(`config.arrow_eval_side = 'mover'; JSON.stringify([arrow_pov({cp: 40}, 'b'), arrow_pov({mate: 3}, 'b'), arrow_pov({cp: 40}, 'w')])`, c) === '[{"cp":-40},{"mate":-3},{"cp":40}]');
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     const live = psrc.slice(psrc.indexOf('const LIVE_CONFIG_KEYS = ['), psrc.indexOf('];', psrc.indexOf('const LIVE_CONFIG_KEYS = [')));
     ok('...wired: White by default (page and panel), its select with the three values, live in an open panel, and the drawn-arrow label uses it',
        /registerFormElement\('arrow_eval_side', '[^']+:', 'select', 'white'\)/.test(gj)
@@ -9246,7 +9243,7 @@ const G1 = (() => {
 // ---- SIMP-STYLE: a chosen Playstyle raises the search to two lines, so its row shows at Multi Lines 1 ----
 {
     const psrc = panelSource();
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     const fn = (name) => declSrc(psrc, name) + '\n';
     const src_MULTIPV_FLOOR_MODES = declsOf(psrc, ['MULTIPV_FLOOR_MODES', 'style_needs_lines', 'BOOK_MULTIPV', 'multipv_floor']) + '\n';
     const c = vm.createContext({});
@@ -9423,7 +9420,7 @@ const G1 = (() => {
 }
 // ---- REVIEW-RETRY: replay a Mistake, Miss or Blunder from the position before it ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const fn = (head) => declSrc(rj, headName(head)) + '\n';
     const c = {console};
     c.self = c;
@@ -10560,7 +10557,7 @@ const G1 = (() => {
         ok('POPUP1-VIS-8: the site bar is drawn half-filled with an empty label, not a "0.0" equality score',
            sent.length === 1 && sent[0].bar === true && sent[0].frac === 0.5 && sent[0].text === '' && fills[0] === 0.5, sent);
         // the content script prints `text ?? ''`, so the empty label is a blank number, not "undefined"
-        const cs = declSrc(fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8'), 'drawEvalBar');
+        const cs = declSrc(contentSource(), 'drawEvalBar');
         ok('POPUP1-VIS-8: ...and the site bar prints the label as given', /num\.textContent = text \?\? '';/.test(cs));
     } catch (e) { fails++; console.log('FAIL POPUP1-VIS-8 threw: ' + (e && e.stack || e)); }
 }
@@ -12191,7 +12188,7 @@ const G1 = (() => {
     ok('...a plus key keeps its plus after Strg; Option reads ⌥ on a Mac (GENERALJS-VIS-13); an unbound action reads empty', mac[4] === 'Strg++' && mac[5] === '⌥+Q' && mac[6] === '', mac);
     const [win, linux] = [pretty('Win32', ['Meta+k'])[0], pretty('Linux x86_64', ['Meta+k'])[0]];
     ok('...and the same key reads Win on Windows, Meta elsewhere', win === 'Win+K' && linux === 'Meta+K', [win, linux]);
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     ok('...the settings page\'s rebind list prints keys through the same helper, not its own English copy',
        /const pretty = \(k\) => !k \? ' - ' : MephistoConfig\.hotkeyPretty\(k, /.test(gj) && !/'Space'/.test(gj));
 }
@@ -12233,7 +12230,7 @@ const G1 = (() => {
         PANEL_ROOT: {getElementById: () => null, querySelector: s => (s === '.mephisto-overlay-min' ? btn : null)}, hotkey_pretty: k => k.toUpperCase()});
     vm.runInContext(`const HOTKEY_HINT_CSS = ${JSON.stringify(hintCss)};\n` + declSrc(psrc, 'annotate_hotkey_labels'), c);
     c.annotate_hotkey_labels();
-    const barCss = /bar\.style\.cssText = 'height: 24px; background: (#[0-9a-f]{6}); color: (#[0-9a-f]{3,6});/.exec(fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8'));
+    const barCss = /bar\.style\.cssText = 'height: 24px; background: (#[0-9a-f]{6}); color: (#[0-9a-f]{3,6});/.exec(contentSource());
     const long = h => h.length === 4 ? '#' + [...h.slice(1)].map(x => x + x).join('') : h;
     const [barBg, barText] = [long(barCss[1]), long(barCss[2])];
     const span = made[0] || {style: {}};
@@ -12746,7 +12743,7 @@ const G1 = (() => {
     // both renderers used to STRIP '<' from labels, which turned '<1%' into a wrong '1%'
     const svg = vm.runInContext(`arrow_badge_svg(3.5, 3.5, '#fff', 0, '<1%')`, c);
     ok('POPUP5-VIS-11: the panel board escapes the label, keeping its "<"', />&lt;1%<\/text>/.test(svg), svg);
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const hc = vm.createContext({});
     const hint = declSrc(cs, 'hintItemSvg');
     const line = /const safe = text\.replace\(.*$/m.exec(hint)?.[0];
@@ -13516,7 +13513,7 @@ const G1 = (() => {
     ok('...the panel states light, and dark under body.mephisto-dark, also for the toolbar popup\'s root',
        /color-scheme: light;/.test(rule(pcss, ':root, :host')) && /:root:has\(> body\.mephisto-dark\),\s*body\.mephisto-dark \{\s*color-scheme: dark;/.test(pcss));
     // the in-page panel gets popup.css rewritten onto its container: the dark rule must survive that
-    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const bg = workerSource();
     const rw = bg.slice(bg.indexOf("css = css.replace(/\\bbody\\.mephisto-/g"), bg.indexOf('css = await inlineCssUrls'));
     const shadow = new Function('css', rw + '; return css;')(pcss);
     ok('...and in the page, after the selectors are rehomed onto the panel container',
@@ -13532,7 +13529,7 @@ const G1 = (() => {
     const rule = (css, sel) => { const i = css.indexOf('\n' + sel + ' {'); return i < 0 ? '' : css.slice(i, css.indexOf('}', i)); };
     const ctl = ['label.set-tgl', 'button.set-btn', '.set-step-btn', 'select.set-mini-select', '.set-chip'].map(s => rule(ocss, s));
     ok('...and the toggles, buttons, steppers and selects draw it', ctl.every(r => /border: 1px solid var\(--mp-ctl\)/.test(r)), ctl.map(r => r.slice(0, 40)));
-    const ex = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const ex = reviewSource();
     ok('...an exported report\'s dark palette carries the same two', /--mp-track: #62656e; --mp-ctl: #62656e;/.test(ex)); }
 // ---- PROSE-NAV / SHOT-SMALLPAGES-18: About / Disclaimers / Getting Started keep their section nav beside the
 // text, and start at the title's left edge like every settings page (offset-m1 / offset-xl1 put them 100px right) ----
@@ -13896,7 +13893,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 VIS-I18N-6 / CONTENT2-VIS-1: a move the page did not play is explained in the panel's language ----
 {
     const pj = panelSource();
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const loc = (l) => JSON.parse(fs.readFileSync(ROOT + `/src/i18n/locales/${l}.json`, 'utf8'));
     // the real lookup (i18n.js) and the real panel wrapper, in German
     const c = vm.createContext({console, i18n: undefined});

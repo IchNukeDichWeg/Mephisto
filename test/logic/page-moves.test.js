@@ -1,10 +1,10 @@
 // Logic checks: how the content script plays a move, pushes a position and answers the panel. The real functions
 // run on a made-up board with a clock of their own, and each check reads what was clicked, where and when.
 // Run alone with: node test/logic/page-moves.test.js
-const {fs, ROOT, ok, eq} = require('./harness');
+const {ok, eq, contentSource} = require('./harness');
 const {fakeWorld, fakeClock, sections} = require('../fake-world');
 const {part, stuck} = sections();
-const src = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8'), {world, decls, typos, blanks} = fakeWorld(src);
+const src = contentSource(), {world, decls, typos, blanks} = fakeWorld(src);
 const rect = (x, y, width, height = width) => ({x, y, width, height, left: x, top: y, right: x + width, bottom: y + height});
 class DOMRect { constructor(x, y, w, h) { Object.assign(this, rect(x, y, w, h)); } }
 const bare = l => l.replace(/^\d+ /, ''), quiet = {log() {}, warn() {}}, el = (r, more = {}) => ({getBoundingClientRect: () => r, style: {}, ...more});

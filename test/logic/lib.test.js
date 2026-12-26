@@ -1,6 +1,6 @@
 // Logic checks: lib/ and the stores.
 // Run alone with: node test/logic/lib.test.js
-const {fs, vm, ROOT, ok} = require('./harness');
+const {fs, vm, ROOT, ok, generalSource} = require('./harness');
 // ---- audit 3.1.328 ANALYSIS-5: Polyglot castling is translated only for a king ----
 {
     const c = {console}; c.self = c; vm.createContext(c);
@@ -27,7 +27,7 @@ const {fs, vm, ROOT, ok} = require('./harness');
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/puzzle-db.js', 'utf8'), c);
     // the importer's SAN -> UCI, as general.js builds it
-    const gsrc = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gsrc = generalSource();
     const g0 = gsrc.indexOf('const sanToUci = (fen, sans) =>'), g1 = gsrc.indexOf('\n                };', g0) + 19;
     const sanToUci = vm.runInContext('(() => { ' + gsrc.slice(g0, g1) + ' return sanToUci; })()', c);
     const fen = '2b1r2k/4q1p1/1p5p/1P5P/1N1N4/R1P2RP1/2Q2KP1/4r3 b -';
@@ -327,7 +327,7 @@ const {fs, vm, ROOT, ok} = require('./harness');
     const c = vm.createContext({console}); c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/puzzle-db.js', 'utf8'), c);
-    const gsrc = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gsrc = generalSource();
     const g0 = gsrc.indexOf('const sanToUci = (fen, sans) =>'), g1 = gsrc.indexOf('\n                };', g0) + 19;
     const sanToUci = vm.runInContext('(() => { ' + gsrc.slice(g0, g1) + ' return sanToUci; })()', c);
     const row = (fen, sans) => [fen, 'daily-77', '', fen + ' - 0 1', sans, '', '', '', '', '', ''];

@@ -1,13 +1,13 @@
 // Logic checks: the service worker and updater.
 // Run alone with: node test/logic/background.test.js
-const {fs, vm, ROOT, ok, eq, declSrc, panelSource} = require('./harness');
+const {fs, vm, ROOT, ok, eq, declSrc, panelSource, contentSource, workerSource, reviewSource, generalSource} = require('./harness');
 // The source of several whole declarations, in source order, as the vm runs them.
 const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 
 // ---- the diagnostics say what they mean ------------------------------------------------------------
 {
     console.log('\ndiagnostics wording:');
-    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const bg = workerSource();
     // The line lists OPEN PORTS. Read as "what is installed" it says the opposite of the truth: a
     // machine with every host installed shows one entry if only one engine has been used.
     ok('the hosts line says it lists connections, not installations',
@@ -16,7 +16,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 (async () => {
     // ensureOffscreen called twice while the document is still loading (the worker's own wake-up call
     // and the panel's request): the second caller must not resolve before the page has loaded.
-    const bsrc = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const bsrc = workerSource();
     const body = ['hasOffscreen', 'offscreenCreating', 'ensureOffscreen'].map(n => declSrc(bsrc, n)).join('\n');
     let doc = null;
     const chromeStub = {runtime: {getContexts: async () => (doc ? [{}] : [])},
@@ -33,7 +33,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 (async () => {
     // A tab our set believes attached (the post-restart reconciliation counts DevTools too) but Chrome
     // does not: the click attaches for real and goes through instead of failing for the session.
-    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const b = workerSource();
     // The dispatcher now puts every event through withForce (CDP_FORCE), so the helper has to come
     // with it: slicing the dispatcher alone leaves a ReferenceError, not a passing test.
     const frc = decls(b, ['CDP_FORCE', 'PRESS_FORCE', 'withForce']);
@@ -56,7 +56,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
     // minimised, covered) never answers one -- measured against a background tab on Chrome for Testing
     // 152, where mousePressed/mouseReleased on the same tab returned in 5-13 ms. Nothing rejected it, so
     // the click sequence parked until the window came back and then played the stale rest of itself.
-    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const b = workerSource();
     const region = b.slice(b.indexOf('const attached = new Set();'), b.indexOf('chrome.debugger.onDetach?.addListener'))
         .replace('CDP_MOVE_ACK_MS = 1000', 'CDP_MOVE_ACK_MS = ' + 'ACKMS')
         .replace('CDP_CLICK_GRACE_MS = 3000', 'CDP_CLICK_GRACE_MS = GRACEMS')
@@ -201,7 +201,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
     ok('updater: the update archive reader refuses a bad archive with a coded error', notFull && /^MPH-U\d\d$/.test(notFull.code || ''), notFull && notFull.message);
     ok('updater: no failure path throws a bare English Error any more (every throw carries a code)', !/new Error\(/.test(upSrc.replace(/\/\/.*$/gm, '')));
     ok('updater: the wiring that shows it: Settings uses errMsg for the coded error and keeps the console detail',
-       (() => { const g = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+       (() => { const g = generalSource();
            return /const oops = \(e, fallback, changed\) => \{\s*console\.warn\('Mephisto updater:', e\);[\s\S]{0,300}MephistoI18n\.errMsg\(e\)/.test(g)
                && /failed\(oops\(e, fallback, true\)\)/.test(g) && /\}, t\('set\.upd_install_failed', 'Update failed, and nothing was changed'\)\);/.test(g)
                && /say\(oops\(e, t\('set\.upd_folder_failed', 'Could not use that folder'\), false\)\)/.test(g); })());
@@ -236,7 +236,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 }
 // ---- SYS-3: toolbar popup reaches its tab ----
 {
-    const w = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const w = workerSource();
     const c = vm.createContext({chrome: {runtime: {id: 'me'}, tabs: {get: async (id) => ({id})}}});
     vm.runInContext(decls(w, ['tabOfAsker']) + decls(w, ['askerTabId']), c);
     (async () => {
@@ -350,7 +350,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 })().catch(e => { fails++; console.log('FAIL WORKER checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.328 SYS-3 / PAGE-5: switching the debugger capture off stops it on open tabs ----
 {
-    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const b = workerSource();
     const stop = decls(b, ['puzzleNetStop']);
     const cmds = [];
     const c = vm.createContext({puzzleNetTabs: new Set([7]), cdpInputTabs: new Set([7]), chrome: {runtime: {}, debugger: {sendCommand: (t, m) => cmds.push([t.tabId, m])}}});
@@ -360,7 +360,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 }
 // ---- audit 3.1.328 SYS-6: the chess.com archive cut keeps the newest games ----
 {
-    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const bg = workerSource();
     const archive = decls(bg, ['fetchArchivePgn']);
     const month = (tag, n) => ({games: Array.from({length: n}, (_, i) => ({pgn: `${tag}${i}`}))});
     const files = {'arch': {archives: ['m1', 'm2', 'm3']}, 'm3': month('new', 10), 'm2': month('mid', 50), 'm1': month('old', 50)};
@@ -378,7 +378,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 }
 // ---- audit 3.1.328 SYS-8: the streamer check honours the lichess budget and never caches a failure ----
 {
-    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const bg = workerSource();
     const lookup = decls(bg, ['streamerLookup']);
     const mk = (blocked, status) => {
         const c = vm.createContext({streamerCache: new Map(), STREAMER_TTL_MS: 600000, STREAMER_CACHE_MAX: 50, capMap: () => {},
@@ -399,7 +399,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 }
 // ---- audit 3.1.328 PAGE-7: the review socket never borrows a tab with a game in it ----
 {
-    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const bg = workerSource();
     const ccr = ['CCR_BUSY_PATH', 'ccrCalmTab', 'ccrEnsureTab'].map(n => declSrc(bg, n)).join('\n');
     const run = (urls) => {
         const created = [];
@@ -419,7 +419,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 }
 // ---- audit 3.1.328 OPT-2: options-page native engines run on their own, neutral host process ----
 {
-    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const bg = workerSource();
     const a = bg.indexOf('function ensureNative(name) {'), b = bg.indexOf('\n});\n', bg.indexOf('chrome.runtime.onConnect.addListener(port => {', a)) + 4;
     const hosts = [], listeners = [];
     const mkPort = (name, url) => { const p = {name, sender: {url}, sent: [], postMessage(m) { p.sent.push(m); }, onDisconnect: {addListener(f) { p.bye = f; }}, onMessage: {addListener(f) { p.hear = f; }}}; return p; };
@@ -440,7 +440,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 // ---- the engine list asks each native host once in 10 minutes, not on every panel open ----
 (async () => {
     const {fakeClock} = require('../fake-world');
-    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8'), ps = panelSource(), clock = fakeClock();
+    const bg = workerSource(), ps = panelSource(), clock = fakeClock();
     const a = bg.indexOf('function ensureNative(name) {'), b = bg.indexOf('\n});\n', bg.indexOf('chrome.runtime.onConnect.addListener(port => {', a)) + 4;
     const ev = () => { const fs = []; return {addListener: f => fs.push(f), fire: (...x) => { for (const f of [...fs]) f(...x); }}; };
     const store = {}, host = {'com.sf_native.host': 'up', 'com.fairy_native.host': 'up', 'com.rodent_native.host': 'missing', 'com.tetrarch.host': 'missing'};
@@ -496,7 +496,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 })().catch(e => { fails++; console.log('FAIL NATIVE-SEEN threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.329 REVIEW-1 + ANALYSIS-7: two native engines on one options page get two host processes ----
 {
-    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const bg = workerSource();
     const a = bg.indexOf('function ensureNative(name) {'), b = bg.indexOf('\n});\n', bg.indexOf('chrome.runtime.onConnect.addListener(port => {', a)) + 4;
     const hosts = [], listeners = [];
     const mkPort = (name, url) => { const p = {name, sender: {url}, sent: [], postMessage(m) { p.sent.push(m); }, onDisconnect: {addListener(f) { p.bye = f; }}, onMessage: {addListener(f) { p.hear = f; }}}; return p; };
@@ -523,7 +523,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 }
 // ---- audit 3.1.329 PAGE-1: switching the debugger capture off detaches a tab only the capture used ----
 {
-    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const b = workerSource();
     const fn = (name) => declSrc(b, name) + '\n';
     const cmds = [], detached = [];
     const c = vm.createContext({puzzleNetTabs: new Set([7, 8]), attached: new Set([7, 8]), attaching: new Map(), cdpInputTabs: new Set([8]), lastPos: new Map(), lastDrawn: new Map(),
@@ -539,7 +539,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 }
 // ---- audit 3.1.329 SYS-4: a puzzle tab already in the set still gets Network.enable ----
 {
-    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const b = workerSource();
     const enable = decls(b, ['puzzleNetEnable']);
     const cmds = [];
     // the tab is still on a puzzle page and the capture still wanted after the attach (3.1.330 PAGEB-3 re-reads both)
@@ -557,8 +557,8 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 }
 // ---- audit 3.1.329 PAGE-2: the puzzle probe is registered for the puzzle routes only ----
 {
-    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const b = workerSource();
+    const cs = contentSource();
     const probe = decls(b, ['storedJson', 'PUZ_PROBE_ID', 'PUZZLE_ROUTES', 'PUZ_PROBE_MATCHES', 'PUZZLE_PAGE_URL', 'puzProbeChain', 'syncPuzProbe']);
     const calls = [];
     const mk = (existing) => {
@@ -599,7 +599,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 }
 // ---- audit 3.1.329 PAGE-4: no trace line keeps the extension id ----
 {
-    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const b = workerSource();
     const i = b.indexOf('function traceLineBody('), j = b.indexOf('\n}\n', i) + 3;
     const c = vm.createContext({});
     if (i >= 0) vm.runInContext(b.slice(i, j), c);
@@ -646,8 +646,8 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 }
 // ---- audit 3.1.329 X2-1: the debugger capture and the probe use the puzzle routes isPuzzlePage() does ----
 {
-    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const b = workerSource();
+    const cs = contentSource();
     const probe = decls(b, ['PUZ_PROBE_ID', 'PUZZLE_ROUTES', 'PUZ_PROBE_MATCHES', 'PUZZLE_PAGE_URL']);
     const c = vm.createContext({URL});
     try { vm.runInContext(probe + ';this.page = PUZZLE_PAGE_URL; this.M = PUZ_PROBE_MATCHES;', c); } catch (err) { console.log('slice threw: ' + err.message); }
@@ -671,7 +671,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 }
 // ---- audit 3.1.330 SWALLOW-3: a chess.com archive with a failed month is a failed lookup, not a partial book ----
 {
-    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const bg = workerSource();
     const archive = decls(bg, ['fetchArchivePgn']);
     const month = (tag, n) => ({games: Array.from({length: n}, (_, i) => ({pgn: `${tag}${i}`}))});
     // answers[url] = list of answers in order: 'ok', a status number, or 'timeout'
@@ -711,7 +711,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 }
 // ---- audit 3.1.330 SWALLOW-6: an hour-long native analysis keeps its owner past the ten-minute sweep ----
 {
-    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const bg = workerSource();
     const sw = ['NATIVE_OWNER_MAX_AGE_MS', 'sweepNativeOwners'].map(n => declSrc(bg, n)).join('\n');
     const a = bg.indexOf('function ensureNative(name) {'), b = bg.indexOf('\n});\n', bg.indexOf('chrome.runtime.onConnect.addListener(port => {', a)) + 4;
     const hosts = [], listeners = [];
@@ -756,7 +756,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 {
     const REFUSAL = 'Cannot access a chrome-extension:// URL of different extension';
     // worker: a refused attach is marked, and the click and drag answers carry it
-    const bsrc = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const bsrc = workerSource();
     const b = vm.createContext({setTimeout, Promise, Error, lastError: null});
     vm.runInContext(`const attached = new Set(), attaching = new Map(), ATTACH_SETTLE_MS = 0;
         const chrome = {runtime: {}, debugger: {attach(t, v, cb) { chrome.runtime.lastError = lastError; cb(); chrome.runtime.lastError = null; }}};
@@ -800,7 +800,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
     })();
 
     // page: the refusal ends the move, and failed() does not re-push it
-    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const csrc = contentSource();
     const c = vm.createContext({console: {log() {}, warn() {}}, Date, Error, pushes: 0, slow: 0});
     vm.runInContext(`var backendDownUntil = 0, BACKEND_RETRY_MS = 30000, lastPushKey = 'k', lastDisplayKey = 'k', resumePush = false;
         function schedulePush() { pushes++; } function repushAfterRefusal() { slow++; }
@@ -818,7 +818,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 }
 // ---- audit 3.1.330 SYSA-1 / PAGEB-2: switching the debugger capture on re-arms tabs already on a puzzle page ----
 (async () => {
-    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const b = workerSource();
     const li = b.indexOf('chrome.storage.onChanged.addListener((changes, area) => {\n  if (area === \'local\' && changes.puzzle_capture) syncPuzProbe();');
     const lj = b.indexOf('\n});\n', li) + 5;
     const ri = b.indexOf('function puzzleNetRearm() {');
@@ -850,7 +850,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 })().catch(e => { fails++; console.log('FAIL SYSA-1 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 PAGEB-3: a capture attach that outlived its page or its setting is undone ----
 (async () => {
-    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const b = workerSource();
     const enable = decls(b, ['puzzleNetEnable']);
     const routes = decls(b, ['PUZZLE_ROUTES', 'PUZ_PROBE_MATCHES', 'PUZZLE_PAGE_URL']);
     // the tab's URL and the setting as they are AFTER the attach settle
@@ -876,7 +876,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 })().catch(e => { fails++; console.log('FAIL PAGEB-3 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 PAGEA-7: debugger-read puzzle bodies go to the probe's own channel, never a fixed name ----
 (async () => {
-    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const b = workerSource();
     const pz = fs.readFileSync(ROOT + '/src/scripts/puz-probe.js', 'utf8');
     const i = b.indexOf('async function puzzleNetDeliver(');
     const fn = i < 0 ? '' : b.slice(b.lastIndexOf('const PUZZLE_SID_RETRY_MS', i), b.indexOf('\n}\n', i) + 3).replace(/^const /gm, 'var ');
@@ -909,7 +909,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 })().catch(e => { fails++; console.log('FAIL PAGEA-7 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 PAGEA-1: the page cannot read the panel palette off the host div, and close takes the host away ----
 {
-    const bsrc = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const bsrc = workerSource();
     const c = vm.createContext({panelAssetCache: null, TEXTURED_THEMES: ['wood', 'marble', 'newspaper'],
         PANEL_CSS: ['src/popup/popup.css', 'lib/chessboard/chessboard.min.css', 'lib/materialize/materialize.min.css'],
         text: async (p) => fs.readFileSync(ROOT + '/' + p, 'utf8'), inlineCssUrls: async (css) => css});
@@ -924,7 +924,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
            !!light && /--mp-bg:\s*#ffffff/.test(light[1]) && /--mp-on:\s*#2f7d41/.test(light[1]), light && light[0].slice(0, 80));
     })();
     // removeOverlay, real source: the host div leaves the site's body
-    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const csrc = contentSource();
     let removed = 0;
     const host = {remove() { removed++; }};
     const noop = () => {};
@@ -942,7 +942,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 }
 // ---- audit 3.1.330 ANALYSISB-1: a WDL-only tablebase folder answers locally instead of silently going online ----
 {
-    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const bg = workerSource();
     const pj = panelSource();
     const c = vm.createContext({console: {log() {}, warn() {}}});
     c.self = c;
@@ -993,7 +993,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 }
 // ---- audit 3.1.330 ANALYSISB-2: the in-browser prober never reads a 6-7 man table whole into the worker ----
 {
-    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const bg = workerSource();
     const c = vm.createContext({console: {log() {}, warn() {}}});
     c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
@@ -1020,14 +1020,14 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
         ok('ANALYSISB-2: a 3-5 man position over the same folder is still read and answered here', reads.includes('KRvK.rtbw') && three && three.category, {reads, three});
     })();
     // Settings must not claim the folder answers 6-7 man positions in-browser
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
     ok('ANALYSISB-2: the folder status names the 6-7 man limit (in every status line that says in-browser)',
        (gj.match(/bigNote\(/g) || []).length === 2 && !!en['set.tb_big_online']);
 }
 // ---- a look at the local tablebase folder that failed (drive not mounted, no host yet) is made again a minute later ----
 (async () => {
-    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const bg = workerSource();
     const world = () => {
         const w = {T: 1e12, host: true, info: {error: 'folder not found'}, asked: []};
         const runtime = {lastError: null, sendNativeMessage: (app, m, cb) => {
@@ -1066,7 +1066,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 })().catch(e => { fails++; console.log('FAIL TB-RETRY checks threw: ' + (e && e.stack || e)); });
 // ---- a local tablebase answer still asks lichess for what the files lack, and every text about it says so ----
 (async () => {
-    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const bg = workerSource();
     const asked = async (fen, dtz) => {
         const sent = [];
         const local = {category: 'win', dtz, moves: [{uci: 'a2a3', category: 'loss', dtz: dtz == null ? null : -dtz}]};
@@ -1093,7 +1093,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 })();
 // ---- audit 3.1.330 CONTEXT-3: a chosen tablebase folder the worker cannot read is named, not skipped in silence ----
 {
-    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const bg = workerSource();
     const pj = panelSource();
     const F = '8/8/8/8/8/8/R7/K6k w - - 0 1';
     let perm = 'prompt', online = true;
@@ -1403,7 +1403,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 })().catch(e => { fails++; console.log('FAIL NATIVEB-2 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 SYSB-3: the bundled-asset check probes every listed glue file, so an update zip extracted over old glue is noticed ----
 (async () => {
-    const bsrc = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const bsrc = workerSource();
     const bundled = decls(bsrc, ['bundledAssets', 'checkBundledAssets']);
     const LIST = 'src/offscreen/engine-glue-files.txt';
     const listed = fs.readFileSync(ROOT + '/' + LIST, 'utf8');
@@ -1471,7 +1471,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 })().catch(e => { fails++; console.log('FAIL SYSB-4 checks threw: ' + (e && e.stack || e)); });
 // ---- L7 (audit 3.1.330 follow-up): after Chrome refuses the warm attach once, a page's later moves do not attach again for it ----
 (async () => {
-    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const b = workerSource();
     const s = b.indexOf('  if (msg.cdpWarm) {'), e = b.indexOf('\n  }\n', s) + 4;
     if (s < 0) { fails++; console.log('FAIL L7: could not slice the cdpWarm handler'); return; }
     const asker = decls(b, ['askerTabId']);
@@ -1498,7 +1498,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 })();
 // ---- L8 (audit 3.1.330 follow-up): a player with no public games is an answer, a failed fetch an error ----
 {
-    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const bg = workerSource();
     const ps = panelSource();
     const w = vm.createContext({list: null, archiveFetch: async (u) => w.list === 'down' ? {ok: false, status: 503} : {ok: true, json: async () => w.list},
         lichess_blocked: () => false, lichess_note_response() {}, encodeURIComponent, Promise, Error, Math, Map, Date, String, Array});
@@ -1567,7 +1567,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 })().catch(e => { fails++; console.log('FAIL L29 checks threw: ' + (e && e.stack || e)); });
 // ---- L28 (audit 3.1.330 follow-up): a "Latest" release whose tag is no version is ignored by the update check ----
 (async () => {
-    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const bg = workerSource();
     const rel = (tag, extra) => ({tag_name: tag, html_url: 'u', name: tag, body: '', assets: [{name: `mephisto-${tag.replace(/^v/, '')}-update.zip`, browser_download_url: 'zip', size: 1}], ...extra});
     const run = (latest, list) => {
         const c = vm.createContext({AbortController, AbortSignal, setTimeout, clearTimeout, Date, String, Array, parseInt, UPDATE_REPO: 'o/r', UPDATE_TTL_MS: 1,
@@ -1630,14 +1630,14 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 // The public build threw on !r.ok BEFORE lichess_note_response, so a 429/503 on an Opponent Prep or
 // Player Book fetch never started the shared lichess cooldown and the explorer and tablebase kept asking.
 {
-    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const b = workerSource();
     const f = b.slice(b.indexOf('async function fetchArchivePgn('), b.indexOf("const arch = await archiveFetch("));
     const note = f.indexOf("lichess_note_response(r, 'archive')"), thr = f.indexOf('if (!r.ok) throw');
     ok('fetchArchivePgn notes a lichess 429/503 before it throws on the failed status', note > 0 && thr > 0 && note < thr, {note, thr});
 }
 // ---- L48 (audit 3.1.330 follow-up): a 404 for the player is "no such player", answered like no games; 5xx and network failures stay errors ----
 {
-    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const bg = workerSource();
     // `ans` is the status every request gets, or 'net' for a fetch that throws
     const w = vm.createContext({ans: 404, archiveFetch: async () => { if (w.ans === 'net') throw new Error('Failed to fetch'); return {ok: false, status: w.ans, json: async () => ({message: 'x'})}; },
         lichess_blocked: () => false, lichess_note_response() {}, encodeURIComponent, Promise, Error, Math, Map, Date, String, Array});
@@ -1655,7 +1655,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 }
 // ---- audit 3.1.331 BACKGROUND-2: an ownerless native frame that carries an id reaches no panel ----
 {
-    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const bg = workerSource();
     const a = bg.indexOf('function ensureNative(name) {'), b = bg.indexOf('\n});\n', bg.indexOf('chrome.runtime.onConnect.addListener(port => {', a)) + 4;
     const listeners = []; let host = null;
     const mkPort = (url) => { const p = {name: 'sf-native', sender: {url}, sent: [], postMessage(m) { p.sent.push(m); }, onDisconnect: {addListener(f) { p.bye = f; }}, onMessage: {addListener(f) { p.hear = f; }}}; return p; };
@@ -1684,7 +1684,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 }
 // ---- audit 3.1.331 BACKGROUND-3: a second cdpAttach inside the first one's settle waits for that settle ----
 (async () => {
-    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const b = workerSource();
     const att = decls(b, ['attaching', 'cdpAttach']);
     const fnD = (name) => declSrc(b, name) + '\n';
     const timers = [], attaches = [];
@@ -1708,7 +1708,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 })().catch(e => { fails++; console.log('FAIL BACKGROUND-3 check threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 BACKGROUND-4: archiveFetch's timeout covers a body that stalls after the headers ----
 (async () => {
-    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const b = workerSource();
     const fn = decls(b, ['archiveFetch']);
     const http = require('http');
     // /stall: headers and one chunk, then nothing; /slow: four chunks 400 ms apart (longer in all than the
@@ -1740,7 +1740,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 })().catch(e => { fails++; console.log('FAIL BACKGROUND-4 check threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 BACKGROUND-5: a Black mate in chess.com's review (a ten-byte negative varint) decodes negative ----
 {
-    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const b = workerSource();
     const src = ['ccrWalk', 'ccrSub', 'ccrSubs', 'ccrNum', 'ccrStr', 'ccrAlg', 'ccrZig', 'ccrSigned', 'ccrIsMsg', 'ccrText', 'ccrDecodeReview', 'ccrDecodeFrames']
         .map(n => declSrc(b, n)).join('\n');
     const d = new Function(src + '; return {ccrDecodeReview, ccrWalk};')();
@@ -1761,7 +1761,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 }
 // ---- chess.com review: every field of the request and of the answer sits where chess.com has it ----
 (async () => {
-    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const b = workerSource();
     const block = (name) => b.slice(b.indexOf(`// >>> CCR_${name}_BEGIN`), b.indexOf(`// <<< CCR_${name}_END`));
     const d = new Function(block('PROTO') + block('DECODE') + '; return {ccrEncodeGameReview, ccrWalk, ccrDecodeFrames};')();
     const sq = (s) => 'abcdefgh'.indexOf(s[0]) + 1 + 8 * (s[1] - 1);   // a1 = 1 to h8 = 64
@@ -1812,7 +1812,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 })().catch(e => { fails++; console.log('FAIL CCR-FIELDS checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 SYZYGY-1: the local tablebase answer counts the halfmove clock (a 50-move save is blessed-loss, not loss) ----
 {
-    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const bg = workerSource();
     const c = vm.createContext({console: {log() {}, warn() {}}});
     c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
@@ -2207,7 +2207,7 @@ print(r['category'], r['moves'][0]['uci'] if r['moves'] else '-', ','.join(sorte
        again.ok || (again.e && again.e.message));
     ok('UPDATER-4: ...so the backup is still the one of v3.1.331 Roll Back needs',
        bk && bk.version === '3.1.331' && await get(r, '.mephisto-backup/3.1.331/lib/chess.js') === 'lib/chess.js 3.1.331', bk);
-    const g = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const g = generalSource();
     const a = g.indexOf('const res = await MephistoUpdater.install(say);'), blk = g.slice(a, g.indexOf('} else if (res.already) {', a));
     ok('UPDATER-4: Settings says so and reloads the extension for that answer',
        a > 0 && /if \(res\.already && res\.reload\)/.test(blk) && /\bt\('set\.update_in_folder'/.test(blk) && /return true;/.test(blk)
@@ -2294,7 +2294,7 @@ print(r['category'], r['moves'][0]['uci'] if r['moves'] else '-', ','.join(sorte
     ok('UPDATER-6: a failure on the first file is not MPH-U18 (nothing in the folder changed)',
        first.e && !first.e.code && !first.e.partial && await get(r, 'lib/chess.js') === 'lib/chess.js 3.1.331', first.e && [first.e.code, first.e.message]);
     // Settings: no "Nothing was changed." after a partial failure, the section drawn again, then the line
-    const g = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const g = generalSource();
     const said = [], c = vm.createContext({console: {warn() {}}, said, renders: 0,
         MephistoI18n: {errMsg: (e) => e.code + ': msg', t: (k, en) => en}});
     vm.runInContext('var st = {}; var say = (t) => said.push(t); var render = async () => { renders++; say("drawn"); };\n' + ['oops', 'failed'].map(n => declSrc(g, n)).join('\n') + '\nvar o = oops, f = failed;', c);
@@ -2310,7 +2310,7 @@ print(r['category'], r['moves'][0]['uci'] if r['moves'] else '-', ','.join(sorte
 })().catch(e => { fails++; console.log('FAIL UPDATER-6 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 BOTGAMES-1: Bot Tricks plays only from the standard start, and stops at the first desync ----
 (async () => {
-    const bsrc = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const bsrc = workerSource();
     const at = bsrc.indexOf('func: (req) => {', bsrc.indexOf('async function botExploit('));
     const body = bsrc.slice(at + 'func: '.length, bsrc.indexOf('\n    },\n  });', at) + 6);
     const c = vm.createContext({setTimeout}); c.self = c;
@@ -2364,7 +2364,7 @@ print(r['category'], r['moves'][0]['uci'] if r['moves'] else '-', ','.join(sorte
 })().catch(e => { fails++; console.log('FAIL BOTGAMES-1 check threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.332 BACKGROUND-1: one review ply without a commentary field costs one empty string, not the whole review ----
 {
-    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const b = workerSource();
     const src = ['ccrWalk', 'ccrSub', 'ccrSubs', 'ccrNum', 'ccrStr', 'ccrAlg', 'ccrZig', 'ccrSigned', 'ccrIsMsg', 'ccrText', 'ccrDecodeReview', 'ccrDecodeFrames']
         .map(n => declSrc(b, n)).join('\n');
     const d = new Function(src + '; return {ccrDecodeReview, ccrText};')();
@@ -2383,7 +2383,7 @@ print(r['category'], r['moves'][0]['uci'] if r['moves'] else '-', ','.join(sorte
 }
 // ---- audit 3.1.332 BACKGROUND-2: concurrent panelTabs updates from different tabs are all kept ----
 (async () => {
-    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const b = workerSource();
     // the REAL worker, with its onMessage / onRemoved / storage.onChanged listeners captured; storage.session is
     // a FIFO queue like Chrome's (ops run in issue order, callbacks after), so get A, get B, set A, set B is possible
     const listeners = {msg: [], removed: [], changed: []};
@@ -2468,7 +2468,7 @@ print(r['category'], r['moves'][0]['uci'] if r['moves'] else '-', ','.join(sorte
 }
 // ---- audit 3.1.332 SYZYGY-1: a checkmating move is a loss at any halfmove clock, so mate in 1 at halfmove 99 ranks first ----
 {
-    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const bg = workerSource();
     const c = vm.createContext({console: {log() {}, warn() {}}});
     c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
@@ -2612,7 +2612,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 })().catch(e => { fails++; console.log('FAIL UPDATER-1 (3.1.332) checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.335 BACKGROUND1-1: the review socket never borrows a discarded or frozen tab ----
 {
-    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const bg = workerSource();
     const ccr = ['CCR_BUSY_PATH', 'ccrCalmTab', 'ccrEnsureTab'].map(n => declSrc(bg, n)).join('\n');
     const run = (tabs) => {
         const created = [];
@@ -2638,7 +2638,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
     // CDP_MOVE_ACK_MS) leaves lastDrawn on the first waypoint, next to the PREVIOUS click's square,
     // and the press landed there: on autoplay's first click that selects the piece moved last turn.
     // The real click path is run against a fake debugger, as the CDP-move-ack block does.
-    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const b = workerSource();
     const region = b.slice(b.indexOf('const attached = new Set();'), b.indexOf('chrome.debugger.onDetach?.addListener'))
         .replace('CDP_MOVE_ACK_MS = 1000', 'CDP_MOVE_ACK_MS = 60')
         .replace('CDP_CLICK_GRACE_MS = 3000', 'CDP_CLICK_GRACE_MS = 60000')
@@ -2747,7 +2747,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 })().catch(e => { fails++; console.log('FAIL UPDATER-1 (3.1.335) checks threw: ' + (e && e.stack || e)); });
 (() => {
     // chess-api.com in Search Time mode: the panel sends depth null + thinkMs; the depth sent must not cap the time (BACKGROUND1-1)
-    const bsrc = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const bsrc = workerSource();
     const providers = decls(bsrc, ['CLOUD_PROVIDERS']);
     const ha = bsrc.indexOf('  if (msg.cloudAnalyse) {'), hb = bsrc.indexOf('\n    return true;\n  }\n', ha) + '\n    return true;\n  }\n'.length;
     const bodies = [];
@@ -2783,7 +2783,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
     // The press read the per-tab lastDrawn, which every waypoint of EITHER path writes, so the
     // from-click pressed on a waypoint of the to-click's path. Each click must press on the last
     // point of its OWN path. The real click path is run against a fake debugger.
-    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const b = workerSource();
     const DWELL = /const clickDwellMs = \(\) => [^\n]*;/;
     const region = b.slice(b.indexOf('const attached = new Set();'), b.indexOf('chrome.debugger.onDetach?.addListener'))
         .replace('CDP_MOVE_ACK_MS = 1000', 'CDP_MOVE_ACK_MS = 60000')
@@ -2829,7 +2829,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
     // mid-drift; the drift's next mouseMoved got "not attached", cdpDispatch's retry attached the
     // debugger again and the bar came straight back. A drift must stop on a detach and never attach
     // the debugger itself. The real worker path is run against a fake debugger.
-    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const b = workerSource();
     const det = b.indexOf('chrome.debugger.onDetach?.addListener');
     const region = b.slice(b.indexOf('const attached = new Set();'), b.indexOf('\n});\n', det) + 5)
         .replace('CDP_MOVE_ACK_MS = 1000', 'CDP_MOVE_ACK_MS = 60000')
@@ -3060,7 +3060,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 })().catch(e => { fails++; console.log('FAIL G5: updater checks threw: ' + (e && e.stack || e)); });
 // G5: background-script.js pure helpers, sliced by name
 (async () => {
-    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const bg = workerSource();
     const fn = (name) => declSrc(bg, name) + '\n';
     const c = vm.createContext({console: {warn() {}, log() {}}, Date, TextEncoder, TextDecoder, Map, Set,
         chrome: {runtime: {id: 'abcdefghijklmnopabcdefghijklmnop'}, tabs: {get: async (id) => ({id})},
@@ -3144,7 +3144,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 })().catch(e => { fails++; console.log('FAIL G5: background-script helper checks threw: ' + (e && e.stack || e)); });
 // G5: the cdpWarm handler finds its tab through askerTabId's own rules
 (async () => {
-    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const b = workerSource();
     const s = b.indexOf('  if (msg.cdpWarm) {'), e = b.indexOf('\n  }\n', s) + 4;
     const asker = decls(b, ['askerTabId']);
     const c = vm.createContext({Promise});
@@ -3166,7 +3166,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
     // to carry PointerEvent.pressure 0 -- a value no mouse, pen or finger reports. Measured in
     // Chrome for Testing 152: no force field gives pointerdown.pressure 0, force 0.5 gives 0.5.
     // The real withForce is RUN here rather than grepped, so a rewrite that kept the shape is caught.
-    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const b = workerSource();
     const force = ['CDP_FORCE', 'PRESS_FORCE', 'withForce'].map(n => declSrc(b, n)).join('\n');
     ok('CDP-FORCE: the slice really holds the constant and the helper', /function withForce/.test(force));
     const load = (on) => {
@@ -3201,7 +3201,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
     // down and up carried the same millisecond. A real click holds the button 60-120 ms and the
     // hand settles before it presses. The draws are RUN here, not grepped, so a rewrite that kept
     // the shape is still caught.
-    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const b = workerSource();
     const model = ['CDP_CLICK_HOLD', 'CDP_PRESS_AT_PATH_END', 'HOLD_MED_MS', 'DWELL_MED_MS', 'logNormalMs', 'clickHoldMs', 'clickDwellMs', 'carvePath']
         .map(n => declSrc(b, n)).join('\n');
     ok('CDP-HOLD: the slice really holds the model',
@@ -3257,7 +3257,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
     // a press always sat a fraction of a pixel off the last mousemove it followed. A hand cannot do
     // that: it presses where it already is. Drags never had it, because a drag lands a final
     // mouseMoved on the destination before releasing.
-    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const b = workerSource();
     // audit 3.1.337 BACKGROUND2-1: the point is the path's OWN return value, not the per-tab
     // lastDrawn, which a second click in flight on the same tab also writes.
     ok('CDP-PRESS-END: the path reports the point it actually dispatched',
@@ -3281,7 +3281,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
     // model was an exact grid (sd 0.00), then a uniform +-35% smear; both are wrong shapes. The real
     // cdpMove is RUN here against a stubbed clock and the emitted stream is measured, the same way
     // test/cursor-oracle.mjs does it, so this is the shipped path.
-    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const b = workerSource();
     const path = ['pathSteps', 'CDP_SNAP_MS', 'CDP_STEP_JITTER', 'STEP_JITTER', 'STEP_SKIP', 'easeAim', 'bezPoint', 'cdpMove', 'hoverRuns', 'driftTargets', 'stopHover', 'cdpHover']
         .map(n => declSrc(b, n)).join('\n');
     ok('CDP-JITTER: the slice really holds the path', /async function cdpMove/.test(path));
@@ -3321,8 +3321,8 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 
 // ---- REVIEW-GAME: the panel's Review Game hands the game to Game Review and starts the run ----
 (async () => {
-    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const bg = workerSource();
+    const rj = reviewSource();
     const pj = panelSource();
     const ba = bg.indexOf('  if (msg.openReview) {');
     const ra = rj.indexOf('async function takePanelGame('), pa = pj.indexOf('function review_game() {');
@@ -3386,7 +3386,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
        !none.sent && /No moves to review/.test(none.reason || '') && none.hold > 0, none);
     ok('REVIEW-GAME: the hotkey reaches it, and the settings page lists it',
        pj.includes("if (action === 'review_game') return review_game();")
-       && fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8').includes("'review_game'")
+       && generalSource().includes("'review_game'")
        && /review_game: ''/.test(fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8')));
 })();
 
@@ -3394,7 +3394,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 // the user's language instead of showing String(e) or the English 401 hint. Runs the REAL explorerLookup.
 (async () => {
     try {
-        const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+        const bg = workerSource();
         const lookup = async (respond, blocked = 0, blockedBy = 429) => {
             const c = vm.createContext({console: {log() {}, warn() {}}, encodeURIComponent, AbortController, setTimeout, clearTimeout, Date, Number, TypeError,
                 lichessAuthHeader: async () => ({}), fetch: async () => respond(),
@@ -3421,7 +3421,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 // Runs the REAL lichess_note_response and explorerLookup, sharing one cooldown between two lookups.
 (async () => {
     try {
-        const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+        const bg = workerSource();
         const pair = async (status) => {
             let first = true;
             const c = vm.createContext({console: {log() {}, warn() {}}, encodeURIComponent, AbortController, setTimeout, clearTimeout, Date, Number, TypeError,
@@ -3442,7 +3442,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 
 // ==== ensureOffscreen: a document in its idle countdown is asked to hold before the caller's init ====
 (async () => {
-    const bsrc = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const bsrc = workerSource();
     // OFFSCREEN_HOLD_MS scaled down from 5 s
     const body = ['hasOffscreen', 'OFFSCREEN_HOLD_MS', 'holdOffscreen', 'offscreenCreating', 'ensureOffscreen'].map(n => declSrc(bsrc, n)).join('\n')
         .replace(/OFFSCREEN_HOLD_MS = \d+/, 'OFFSCREEN_HOLD_MS = 40');
@@ -3472,7 +3472,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 
 // ==== BACKGROUND1-RARE-1: the update notice opens Settings without taking over a Review tab ====
 (async () => {
-    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const b = workerSource();
     const body = decls(b, ['KEEP_OPTIONS_PAGES', 'openSettingsTab']);
     const s = b.indexOf('  if (msg.openUpdates || msg.startUpdate) {'), e = b.indexOf('\n  }\n', s) + 4;
     const handler = b.slice(s, e);
@@ -3499,7 +3499,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 
 // ==== BACKGROUND1-RARE-8: Copy Diagnostics says its times are UTC, and a cold start carries its day ====
 (async () => {
-    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const b = workerSource();
     let store = {mephisto_startup: []};
     const chrome = {storage: {local: {get: async (ks) => Object.fromEntries([ks].flat().map(k => [k, store[k]])), set: async (o) => { Object.assign(store, o); }}},
         runtime: {id: 'x', getManifest: () => ({version: '1', name: 'M'})}, permissions: {getAll: async () => ({origins: []})}};
@@ -3516,7 +3516,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 
 // ==== the record of a browser restart is still there after a few minutes of browsing, with the panel's wait in it ====
 (async () => {
-    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const b = workerSource();
     const store = {};
     let T = Date.UTC(2026, 11, 17, 18, 0, 0);
     class Clock extends Date { constructor(...a) { super(...(a.length ? a : [T])); } static now() { return T; } }
@@ -3572,7 +3572,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 
 // ==== BACKGROUND1-RARE-6: a provider error inside a 200 answer is not cached as an answer ====
 (async () => {
-    const bsrc = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const bsrc = workerSource();
     const providers = decls(bsrc, ['CLOUD_PROVIDERS']);
     const ha = bsrc.indexOf('  if (msg.cloudAnalyse) {'), hb = bsrc.indexOf('\n    return true;\n  }\n', ha) + '\n    return true;\n  }\n'.length;
     // the first answer of each provider is its JSON-level failure, every later one a real move
@@ -3601,7 +3601,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 
 // ==== BACKGROUND1-RARE-2: a tab switch during the Follow-screen capture drops the frame ====
 (async () => {
-    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const b = workerSource();
     const s = b.indexOf('  if (msg.captureAndRecognize) {'), e = b.indexOf('\n  }\n', s) + 4;
     const handler = b.slice(s, e);
     // `active`: the window's active tab id before the capture, then after it
@@ -3627,7 +3627,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 
 // ==== BACKGROUND1-RARE-7: a double-click on Review Game opens one Review tab, not two racing for the game ====
 (() => {
-    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const bg = workerSource();
     const ba = bg.indexOf('  if (msg.openReview) {');
     const urls = [], clock = {t: 5000};
     const chrome = {storage: {local: {set: (o, cb) => cb()}}, tabs: {create: ({url}) => urls.push(url)},
@@ -3645,7 +3645,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 
 // ==== BACKGROUND1-RARE-1 (review): before Chrome 116 (no getContexts) the update notice still opens Settings ====
 (async () => {
-    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const b = workerSource();
     const body = decls(b, ['KEEP_OPTIONS_PAGES', 'openSettingsTab']);
     const log = {created: null};
     const chrome = {runtime: {getURL: (p) => 'chrome-extension://x/' + p},
@@ -3658,7 +3658,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 
 // ==== BACKGROUND1-RARE-5: an update check cached while the clock ran ahead is not fresh once the clock is corrected ====
 (async () => {
-    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const bg = workerSource();
     const run = (at) => {
         const c = vm.createContext({AbortController, AbortSignal, setTimeout, clearTimeout, Date, String, Array, parseInt, UPDATE_REPO: 'o/r', UPDATE_TTL_MS: 12 * 3600e3,
             asked: 0, chrome: {runtime: {getManifest: () => ({version: '3.1.330'})},
@@ -3677,7 +3677,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 
 // ==== BACKGROUND1-RARE-4: the lichess cooldown survives a worker restart ====
 (async () => {
-    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const bg = workerSource();
     const session = {};   // chrome.storage.session outlives the worker, the module globals do not
     const worker = () => {
         const c = vm.createContext({console: {warn() {}, log() {}}, Date, Number, Math,
@@ -3696,7 +3696,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 
 // ==== BACKGROUND1-RARE-9: a short commentary piece that also parses as protobuf ("h6") is kept as text ====
 {
-    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const bg = workerSource();
     const d = new Function(decls(bg, ['ccrWalk', 'ccrIsMsg', 'ccrText']) + 'return {ccrText, ccrIsMsg};')();
     const vi = (n) => { const o = []; while (n > 127) { o.push((n & 127) | 128); n >>>= 7; } o.push(n); return o; };
     const mf = (f, bytes) => [...vi(f * 8 + 2), ...vi(bytes.length), ...bytes];
@@ -3710,7 +3710,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 
 // ==== BACKGROUND1-RARE-3: a spawned chess.com review tab the user took over is left open ====
 (async () => {
-    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const bg = workerSource();
     // `later` is the spawned tab as Chrome reports it when the review returns; `inject` throws for a tab the user navigated
     const run = async (later, injectFails = false) => {
         const removed = [];
@@ -3733,7 +3733,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 
 // ==== BACKGROUND2-RARE-3: a paced mouseMoved answered after its give-up is not a step-cost sample ====
 (async () => {
-    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const b = workerSource();
     const held = [];   // the hidden tab's mouseMoved callbacks, answered when it "paints again"
     const chromeStub = {runtime: {lastError: null}, debugger: {sendCommand: (t, m, p, cb) => { if (p.hold) held.push(cb); else cb(); }}};
     const api = new Function('chrome', 'setTimeout', 'clearTimeout',
@@ -3752,7 +3752,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 
 // ==== BACKGROUND2-RARE-2: a snap click's hold starts at the press, not at an unanswered mouseMoved ====
 (async () => {
-    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const b = workerSource();
     const region = b.slice(b.indexOf('const attached = new Set();'), b.indexOf('chrome.debugger.onDetach?.addListener'))
         .replace('CDP_MOVE_ACK_MS = 1000', 'CDP_MOVE_ACK_MS = 1500')
         .replace('ATTACH_SETTLE_MS = 450', 'ATTACH_SETTLE_MS = 0');
@@ -3775,7 +3775,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 
 // ==== BACKGROUND2-RARE-4: a toolbar click on a tab with no live content script says to reload ====
 (async () => {
-    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const b = workerSource();
     const src = b.slice(b.indexOf('chrome.action.onClicked.addListener('), b.indexOf('// Native messaging, owned HERE'));
     const run = async (sendError, lang) => {
         let click = null; const injected = [];
@@ -3812,7 +3812,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 
 // ==== BACKGROUND2-RARE-5: the lichess archive asks for standard chess at every time control, as chess.com's does ====
 (async () => {
-    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const bg = workerSource();
     const asked = [];
     const c = vm.createContext({URL, encodeURIComponent, Error, setTimeout, clearTimeout, AbortController,
         lichess_blocked: async () => false, lichess_note_response: () => {},
@@ -3823,7 +3823,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
     ok('BACKGROUND2-RARE-5: a lichess Player Book / prep archive includes bullet and ultraBullet games',
        perf.includes('bullet') && perf.includes('ultraBullet'), perf);
     // the Review page's own lichess import already asks for the full standard list: the two must agree
-    const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rv = reviewSource();
     const rvPerf = (/perfType=([\w,]+)/.exec(rv) || [])[1];
     ok('BACKGROUND2-RARE-5: ...the same standard time controls the Review import asks for (no variants)',
        rvPerf && perf.slice().sort().join() === rvPerf.split(',').sort().join(), {perf, rvPerf});
@@ -3864,7 +3864,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 
 // ---- audit 3.1.343 CONTENT1-VIS-17 (review): the popup's early theme tag stays out of the in-page markup ----
 {
-    const bsrc = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const bsrc = workerSource();
     const c = vm.createContext({panelAssetCache: null, TEXTURED_THEMES: ['wood', 'marble', 'newspaper'], PANEL_CSS: [],
         text: async (p) => fs.readFileSync(ROOT + '/' + p, 'utf8'), inlineCssUrls: async (css) => css});
     vm.runInContext(decls(bsrc, ['buildPanelAssets', 'loadPanelAssets']), c);
@@ -3876,7 +3876,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 }
 // ---- the panel's assets: one build for the warm-up and the click that overlaps it, and a failed one is not kept ----
 (async () => {
-    const bsrc = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const bsrc = workerSource();
     const w = {reads: 0, fail: null};
     const c = vm.createContext({panelAssetCache: null, TEXTURED_THEMES: ['wood', 'marble', 'newspaper'], PANEL_CSS: ['a.css'],
         text: async (p) => {
@@ -3906,7 +3906,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 })().catch(e => { fails++; console.log('FAIL ASSETS checks threw: ' + (e && e.stack || e)); });
 // ---- a translated panel gets English for the keys its language lacks, not the whole English table ----
 (async () => {
-    const bsrc = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8'), isrc = fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8');
+    const bsrc = workerSource(), isrc = fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8');
     const locale = (lang) => JSON.parse(fs.readFileSync(ROOT + `/src/i18n/locales/${lang}.json`, 'utf8'));
     const en = locale('en'), gone = 'panel.tab_play';
     // the REAL worker listener, over the real i18n.js; `files` answers the locale reads
@@ -3943,7 +3943,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 })().catch(e => { fails++; console.log('FAIL I18N-SEND checks threw: ' + (e && e.stack || e)); });
 // ---- lists that only grew: the frame times of a native engine, the matched puzzle addresses ----
 {
-    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const b = workerSource();
     let T = 1e12, emit;
     const c = vm.createContext({NATIVE_HOSTS: {'sf-native': {app: 'com.x.sf', label: 'Stockfish'}}, nativePorts: {}, popupPortsByName: {}, nativeRequestOwner: new Map(),
         nativeFramesIn: 0, nativeFramesRecent: [], nativeFramesOut: 0, nativeTrace() {}, Date: {now: () => T},
@@ -3962,7 +3962,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 }
 // ---- CONTENT3-VIS-4 (3.1.343): the worker tells the content script to make its panel click-through only once the reach is over ----
 (async () => {
-    const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const b = workerSource();
     const region = b.slice(b.indexOf('const attached = new Set();'), b.indexOf('chrome.debugger.onDetach?.addListener'))
         .replace('CDP_MOVE_ACK_MS = 1000', 'CDP_MOVE_ACK_MS = 60000')
         .replace('CDP_CLICK_GRACE_MS = 3000', 'CDP_CLICK_GRACE_MS = 60000')
@@ -4006,7 +4006,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 
 // ---- a new install starts in the browser's language ----
 (() => {
-    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const bg = workerSource();
     const at = bg.indexOf('chrome.runtime.onInstalled.addListener((details) => {');
     const listener = bg.slice(at, bg.indexOf('\n});\n', at) + 5);
     const run = (reason, languages) => {

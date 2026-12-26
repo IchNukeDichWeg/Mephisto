@@ -114,7 +114,7 @@ function eq(name, got, want) {
 // text is this harness plus the shard the check runs in.
 const suiteSource = (shardFile) => fs.readFileSync(__filename, 'utf8') + '\n' + fs.readFileSync(shardFile, 'utf8');
 
-// popup.js and the panel files split out of it, as one text (see test/panel-source.js)
-const {panelFiles, panelSource, declSrc, clickWiring} = require('../panel-source');
+// the source files by part, and one declaration cut out by name (see test/panel-source.js)
+const sources = require('../panel-source');
 
-module.exports = {fs, vm, ROOT, ok, eq, suiteSource, declSrc, clickWiring, panelFiles, panelSource, CHILD_LIMIT_MS};
+module.exports = {fs, vm, ROOT, ok, eq, suiteSource, CHILD_LIMIT_MS, ...sources};

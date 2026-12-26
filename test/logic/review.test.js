@@ -1,6 +1,6 @@
 // Logic checks: Game Review and classify-core.js.
 // Run alone with: node test/logic/review.test.js
-const {fs, vm, ROOT, ok, eq, declSrc, clickWiring, panelSource} = require('./harness');
+const {fs, vm, ROOT, ok, eq, declSrc, clickWiring, panelSource, reviewSource, analysisSource} = require('./harness');
 // onRun's slices: keeping the game is review-store.test.js's business
 const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 
@@ -107,7 +107,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 // non-book move was Forced (measured 2026-09-23, Immortal Game at depth 10: book 8 / forced 37, no
 // other class). Runs the REAL assemble() from review.js against the real review-core + chess.js.
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     let asmSrc = '', fairySrc = '';
     try { asmSrc = declSrc(rj, 'LOSS_CAP') + '\n' + declSrc(rj, 'assemble'); fairySrc = declSrc(rj, 'RV_FAIRY_ONLY'); } catch (e) { /* reported just below */ }
     const actx = {console: {log() {}}};
@@ -200,7 +200,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 // The badge is the thing a review is read by, so every class the classifier can return must have
 // one -- a class with no badge draws nothing on the board and looks like a missing verdict.
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const core = fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8');
     const cc = fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8');   // CLASS_ORDER lives here now
     const order = JSON.parse((/const CLASS_ORDER = (\[[^\]]+\])/.exec(cc) || [])[1]
@@ -236,7 +236,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 {
     console.log('\nreview depth ladder:');
     const rh = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     // THE PRESET (P5 settings review): Quick / Standard / Deep as the main budget control. It used to be
     // chess.com's ladder 18/22/24/26, which the default depth 16 matched none of, so every fresh page
     // read Custom. Deep was 22 (chess.com's Standard depth) and is 18: 22 did not finish a 44-move game
@@ -270,7 +270,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 
 // ==== AGENT REVIEW CHECKS (coach grade shown, NAG export, lichess study export, share card) ====
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     // the WHOLE core, against the real chess.js: annotatedPgn writes, parsePgn (the extension's only
     // PGN reader -- lib/chess.js has none) reads it back, chess.js replays every move
     const c = {console: {log() {}}, URLSearchParams};   // the page has it; a bare vm context does not
@@ -485,7 +485,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
     // normally, so the run must check `cancel` itself before assemble / eeRun, or the half-searched
     // game is classified and shown as a complete report. Pinned from the source (DOM + sandbox).
     console.log('\nchess.com classifier run honours Stop:');
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const s0 = rj.indexOf('await sfSearch(sf, positions'), s1 = rj.indexOf('built = assemble(', s0);
     const okS = s0 > 0 && s1 > s0 && /if \(cancel\) throw new Error\('stopped'\);/.test(rj.slice(s0, s1))
         && /eeSay\(cancel \? stoppedNote\(\)/.test(rj.slice(s1));
@@ -498,7 +498,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
     // enabled) while the module keeps running, so onInit has to reflect the live run or it cannot
     // be stopped. Pinned from the source (onInit needs the whole page).
     console.log('\nreview page revisited mid-run:');
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const init = ['ReviewPage', 'restoreReport'].map(n => declSrc(rj, n)).join('\n');
     const okR = /\n {8}restoreReport\(\);\n {8}restoreStatusLines\(eeRow\.ready, charmRow\.ready\);\n/.test(init) && /if \(running\) \{\s*\$\('rv_run'\)\.disabled = true;\s*if \(\$\('rv_run_all'\)\) \$\('rv_run_all'\)\.disabled = true;\s*\$\('rv_stop'\)\.disabled = false;/.test(init);
     if (!okR) fails++;
@@ -511,7 +511,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
     // renderReport, which re-enabled Export/Fit and emptied the PGN box. The REAL buildCcrReport,
     // fitHumanize and renderReport run here with the DOM stubbed.
     console.log('\nchess.com online review report:');
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const c = {console};
     c.self = c;
     vm.createContext(c);
@@ -556,7 +556,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
     // The list flipped `mate` by turn, so a native "Black mates in 3" printed #3. Black to move and
     // mating in 3, through each engine's REAL line mapper, must print #-3 in the list.
     console.log('\nreview PV list mate sign:');
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const ej = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
     const c = {console};
     c.self = c;
@@ -582,7 +582,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
     // game's think times came out as differences of spends (5s, 3s, 12s -> null, null, 0). The REAL
     // parser, buildPositions and fillThinkTime run here.
     console.log('\nPGN [%emt] vs [%clk]:');
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const c = {console};
     c.self = c;
     vm.createContext(c);
@@ -600,19 +600,18 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 {
     // three-check: Fairy wants "W+B" checks-left after the en-passant square; "+W+B" there shifted the move counters (start = mate in 6)
-    for (const f of ['/src/options/pages/review/review.js', '/src/options/pages/analysis/analysis.js']) {
-        const s = fs.readFileSync(ROOT + f, 'utf8');
+    for (const [f, s] of [['review.js', reviewSource()], ['analysis.js', analysisSource()]]) {
         const c = vm.createContext({}); vm.runInContext(declSrc(s, 'threeCheckCounts') + '\n', c);
         const t = (fen) => JSON.stringify(vm.runInContext(`threeCheckCounts(${JSON.stringify(fen)})`, c));
         const S = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -';
-        ok(`${f.split('/').pop()}: three-check counters read as checks LEFT from both spellings, and stripped for chess.js`,
+        ok(`${f}: three-check counters read as checks LEFT from both spellings, and stripped for chess.js`,
            t(S + ' 2+3 0 1') === JSON.stringify({left: {w: 2, b: 3}, fen: S + ' 0 1'}) && t(S + ' 0 1 +1+0') === JSON.stringify({left: {w: 2, b: 3}, fen: S + ' 0 1'})
            && t(S + ' 0 1') === JSON.stringify({left: {w: 3, b: 3}, fen: S + ' 0 1'}), [t(S + ' 2+3 0 1'), t(S + ' 0 1 +1+0')]);
-        ok(`${f.split('/').pop()}: the engine FEN carries the counter without a leading plus`, /parts\.splice\(4, 0, `\$\{c?h?e?c?k?s?\.?w\}\+\$\{c?h?e?c?k?s?\.?b\}`\)/.test(s) && !/parts\.splice\(4, 0, `\+/.test(s));
+        ok(`${f}: the engine FEN carries the counter without a leading plus`, /parts\.splice\(4, 0, `\$\{c?h?e?c?k?s?\.?w\}\+\$\{c?h?e?c?k?s?\.?b\}`\)/.test(s) && !/parts\.splice\(4, 0, `\+/.test(s));
     } }
 // ---- OPT-3: Game Review keeps the chosen engine across a page open ----
 {
-    const src = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const src = reviewSource();
     const body = declSrc(src, 'updateEngineOptions');
     const run = (nativeAvailable, stored) => {
         const writes = [];
@@ -630,7 +629,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- OPT-4: Fit Humanize turns off what would ignore it ----
 {
-    const src = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const src = reviewSource();
     ok('the fit switches Play-like matching off, and says so',
        /setCfg\('humanize_match', false\);\s*fitSay\(tr\('rv\.fit_done', 'Fitted from \{n\} moves - Play-like matching off', \{n: fit\.n\}\)\);/.test(src));
     ok('SIMP-MODEL: ...and clears a target accuracy, so the settings page\'s Error Model reads Custom mix',
@@ -643,14 +642,14 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- OPT-9: Stop in a batch keeps the finished games ----
 {
-    const src = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const src = reviewSource();
     ok('a Stop inside a game ends the loop when a game is finished, and says how far it got',
        /catch \(e\) \{[\s\S]{0,200}?if \(cancel && done\.length\) break;[\s\S]{0,1200}?throw e;/.test(src)
        && /else if \(done\.length < n\) note\(tr\('rv\.end_stopped_after', 'Stopped after/.test(src));
 }
 // ---- OPT-11: chess.com import is newest first ----
 {
-    const src = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const src = reviewSource();
     const fetchSrc = declSrc(src, 'fetchChesscom');
     const fn = vm.runInNewContext('(' + fetchSrc + ')', {AbortSignal,
         fetch: async (u) => ({ok: true, json: async () => /archives$/.test(u) ? {archives: ['m9', 'm10']}
@@ -691,12 +690,12 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- OPT-12: a new run hides every section of the old report ----
 {
-    const src = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const src = reviewSource();
     ok('all five sections', /\['rv-report', 'rv-indicators', 'rv-human', 'rv-strength', 'rv-batch'\]\) \$\(id\)\?\.classList\.add\('hidden'\)/.test(src));
 }
 // ---- OPT-13: the Game type dropdown follows a 4-player switch ----
 {
-    const src = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const src = reviewSource();
     const body = declSrc(src, 'detectVariantFrom') + '\n';
     const run = (variant, tag) => {
         let store = variant, syncs = 0;
@@ -729,14 +728,14 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- OPT-16: returning to Game Review keeps the batch and the run's rating ----
 {
-    const src = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const src = reviewSource();
     ok('the rating is stamped on the report and read back from it',
        /opts\.humanLevel = level;/.test(src) && /humanLevel: opts\.humanLevel,/.test(src) && /const band = report\.humanLevel \?\? /.test(src));
     ok('re-entry redraws the batch table', /parsePgnBox\(\); \}\s*renderReport\(\);\s*renderBatch\(\);\s*\}/.test(src));
 }
 // ---- audit 3.1.328 REVIEW-1: the HTML export leaves hidden sections out ----
 {
-    const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rv = reviewSource();
     const a = rv.indexOf("wrap.innerHTML = `<div class=\"row\">"), b = rv.indexOf('// the board\'s pieces are extension URLs', a);
     const block = rv.slice(a, b);
     ok('the export removes hidden blocks from the clone instead of un-hiding them',
@@ -744,7 +743,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.328 REVIEW-4: a batch skips a game that will not replay and keeps the rest ----
 {
-    const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rv = reviewSource();
     const onRunSrc = declSrc(rv, 'tr') + '\n' + declSrc(rv, 'onRun') + '\n' + declSrc(rv, 'addCoachProse') + '\n' + declSrc(rv, 'noteRunEnd') + KEEP;
     const el = () => ({disabled: false, value: '', classList: {add() {}, remove() {}}, scrollIntoView() {}});
     const run = (bad) => {
@@ -764,7 +763,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.328 REVIEW-5: an unclaimed repetition mid-game is not a terminal draw ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const c = {console}; c.self = c; vm.createContext(c);
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
@@ -782,7 +781,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.328 REVIEW-6: a 4-player run hides and drops the previous two-player report ----
 {
-    const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rv = reviewSource();
     const onRunSrc = declSrc(rv, 'tr') + '\n' + declSrc(rv, 'onRun') + '\n' + declSrc(rv, 'addCoachProse') + '\n' + declSrc(rv, 'noteRunEnd') + KEEP;
     const hidden = new Set();
     const c = vm.createContext({String, $: (id) => ({classList: {add: (k) => hidden.add(id)}}), cfg: () => 'chess', note() {}, ran4: 0});
@@ -795,7 +794,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.328 REVIEW-7: typing a fractional budget is not rewritten mid-entry ----
 {
-    const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rv = reviewSource();
     const syncSrc = declSrc(rv, 'syncLimitUi');
     const els = {rv_limit_kind: {value: 'time'}, rv_limit_num: {value: ''}, rv_limit_value: {value: ''}};
     const saved = {};
@@ -812,7 +811,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.328 REVIEW-8: Fit Humanize counts the engine's own move as top ----
 {
-    const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rv = reviewSource();
     const fitSrc = declSrc(rv, 'fitHumanize');
     const c = vm.createContext({MephistoConfig: {get: () => undefined}, Number, Math, parseFloat,
         FIT_ORDER: ['second', 'third', 'fourth', 'inaccuracy', 'mistake', 'blunder']});
@@ -823,7 +822,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.328 REVIEW-9: a failed or stopped engine pass keeps its own status line ----
 {
-    const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rv = reviewSource();
     // runReview from the engine pass's end to its own
     const whole = declSrc(rv, 'runReview'), block = whole.slice(whole.indexOf('    let engineFailed = false;'), whole.lastIndexOf('}'));
     let rejectHuman;
@@ -841,7 +840,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.328 REVIEW-10: a fairy variant shows Fairy-Stockfish without saving it ----
 {
-    const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rv = reviewSource();
     const body = declSrc(rv, 'rvModeSync');
     const m = /const esel = \$\('rv_engine'\);[\s\S]*?\n    \}\n/.exec(body);
     ok('rvModeSync never writes rv_engine', /const fourPc = variant === '4pc';/.test(body) && !/setCfg\('rv_engine'/.test(body), body.length);
@@ -856,7 +855,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.328 REVIEW-11: the exported Eval column is White's view on both sides' rows ----
 {
-    const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rv = reviewSource();
     const exportSrc = ['LOSS_CAP', 'lossNum', 'exportMoveTable'].map(n => declSrc(rv, n)).join('\n') + '\n';
     const c = vm.createContext({esc: s => String(s), moveLabel: m => m.san, CLASS_LABEL: {}, scoreText: cp => (cp >= 0 ? '+' : '') + (cp / 100).toFixed(2),
         uciToSan: () => '', Core: {phaseOf: () => ''}, String,
@@ -877,7 +876,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.328 REVIEW-12: Review's key and resize handlers stand down on other pages ----
 {
-    const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rv = reviewSource();
     const onKeySrc = declSrc(rv, 'boardOnScreen') + '\n' + declSrc(rv, 'onKey') + '\n';
     let present = false, stepped = 0, prevented = 0;
     const c = vm.createContext({report: {positions: [1, 2, 3]}, cursor: 1, innerHeight: 800, showPly: () => { stepped++; },
@@ -892,14 +891,14 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.328 REVIEW-13: a chess.com online review clears an earlier batch ----
 {
-    const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rv = reviewSource();
     const a = rv.indexOf('const built = buildCcrReport(review, pgn);'), b = rv.indexOf('renderCcrReport($(\'rv_ccr_strength\').value);', a);
     ok('the online path drops batchReports and re-renders the batch section before drawing',
        /batchReports = null;\s*report = built;\s*renderBatch\(\);/.test(rv.slice(a, b)), rv.slice(a, b));
 }
 // ---- audit 3.1.328 REVIEW-14: the classifier fallback names the engine that searched ----
 {
-    const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rv = reviewSource();
     const en = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
     const ee = /const EE_ENGINE = '([^']+)';/.exec(rv)?.[1];
     const label = new RegExp(`\\{id: '${ee}', label: '([^']+)'`).exec(en)?.[1];
@@ -908,14 +907,14 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.328 REVIEW-16: a lichess "From Position" game is reviewable ----
 {
-    const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rv = reviewSource();
     const pgnVarSrc = declSrc(rv, 'RV_PGN_VARIANTS');
     const map = vm.runInNewContext(pgnVarSrc.replace('const RV_PGN_VARIANTS =', '(') .replace(/};$/, '})'));
     ok('"From Position" maps to standard chess', map['from position'] === 'chess', map['from position']);
 }
 // ---- audit 3.1.329 REVIEW-2: a batch skips only a game that will not replay; an engine failure ends it ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const fn = (name) => declSrc(rj, name) + '\n';
     const el = () => ({disabled: false, value: '', classList: {add() {}, remove() {}, toggle() {}}, scrollIntoView() {}});
     const els = {};
@@ -961,7 +960,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.329 REVIEW-3: a new run drops the old report, so Export and a revisit cannot show it ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const onRunSrc = declSrc(rj, 'tr') + '\n' + declSrc(rj, 'onRun') + '\n' + declSrc(rj, 'addCoachProse') + '\n' + declSrc(rj, 'noteRunEnd') + KEEP + '\n';
     const run = (batch, runReview) => {
         const els = {};
@@ -990,7 +989,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.329 REVIEW-4: page load with a fairy Game type shows Fairy-Stockfish, without saving it ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const fnOf = (name) => declSrc(rj, name) + '\n';
     // a select that behaves like the real one: a value it has no option for leaves it on ''
     const sel = {opts: [], _v: '', listeners: 0, innerHTML: '', classList: {toggle() {}}, addEventListener() { sel.listeners++; },
@@ -1014,7 +1013,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- X1-4: a four-player run turns Export and Fit off with the old report, as the two-player lane does ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const onRunSrc = declSrc(rj, 'tr') + '\n' + declSrc(rj, 'onRun') + '\n' + declSrc(rj, 'addCoachProse') + '\n' + declSrc(rj, 'noteRunEnd') + KEEP + '\n';
     const els = {};
     const c = vm.createContext({console, Promise, Error, String, seen: null,
@@ -1032,7 +1031,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.330 REVIEWB-1: Game Review's crazyhouse engine FEN marks promoted pieces (Q~), and a Q~ start FEN loads ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const c = {console};
     c.self = c;
     vm.createContext(c);
@@ -1058,8 +1057,8 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
            'r1bqkbnr/pppp1ppp/2n5/3p4/8/8/PPPP1PPP/RNB1KBNR[Nnp] w KQkq - 0 2', 'r1bqkbnr/pppp1ppp/2n5/3p4/8/2N5/PPPP1PPP/RNB1KBNR[np] b KQkq - 1 2']), res);
     ok('...Analysis and Review share one copy of the mark logic (Core.liftPromoted / Core.markPromoted)',
        /Core\.liftPromoted\(/.test(rj) && /Core\.markPromoted\(/.test(rj)
-       && /Core\.liftPromoted\(/.test(fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8'))
-       && /Core\.markPromoted\(/.test(fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8')));
+       && /Core\.liftPromoted\(/.test(analysisSource())
+       && /Core\.markPromoted\(/.test(analysisSource()));
 }
 // ---- audit 3.1.330 REVIEWB-2: a promotion stakes the pawn it was, so a defended promotion is not a queen sacrifice ----
 {
@@ -1078,7 +1077,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.330 REVIEWB-3: a variant review does not use the standard-chess opening table ----
 (async () => {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const fn = (name) => declSrc(rj, name) + '\n';
     // the REAL runReview, with an engine that answers at once and a table that names every game
     const run = async (variant) => {
@@ -1119,7 +1118,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.330 REVIEWB-5: one mate score in the lines does not decide the time-vs-difficulty correlation ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const c = {console: {log() {}}};
     c.self = c;
     vm.createContext(c);
@@ -1153,7 +1152,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.330 REVIEWB-6: "Explain the moves" asks chess.com's coach about standard chess games only ----
 (async () => {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const fn = (name) => declSrc(rj, name) + '\n';
     const el = () => ({disabled: false, value: '', classList: {add() {}, remove() {}, toggle() {}}, scrollIntoView() {}});
     // the REAL onRun, one game, Explain on and the explanation engine downloaded
@@ -1204,7 +1203,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.330 REVIEWA-1: a 4-player review can be started (Analyse, Stop and Budget stay on screen) ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
     // The real rvModeSync over the real page: every .rv-mode block and [data-for] row of review.html
     // becomes an element spanning its source range; an id is on screen when neither it nor any
@@ -1246,7 +1245,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.330 REVIEWA-2: the chess.com classifier run has a Stop button on screen ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
     // The real rvModeSync over the real page: every .rv-mode block and [data-for] row of review.html
     // becomes an element spanning its source range; an id is on screen when neither it nor any
@@ -1290,7 +1289,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.330 REVIEWA-4: a pool engine that fails to start is disposed (no lease ping left behind) ----
 (async () => {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const startRigSrc = declSrc(rj, 'tr') + '\n' + declSrc(rj, 'startRig') + '\n';
     // failAt: the engine indexes whose start fails. The pool is made first and started all at once,
     // so the index is taken when the engine is made, not when it starts.
@@ -1324,7 +1323,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 })().catch(e => { fails++; console.log('FAIL REVIEWA-4 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 REVIEWA-5: Stop during the strength estimate says so, the report does not read as finished ----
 (async () => {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const fn = (name) => declSrc(rj, name) + '\n';
     // the real strengthPass, Stop pressed on the third move of the sweep
     const moves = Array.from({length: 8}, (_, i) => ({uci: 'e2e4', ply: i, color: i % 2 ? 'b' : 'w'}));
@@ -1365,7 +1364,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 })().catch(e => { fails++; console.log('FAIL REVIEWA-5 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 REVIEWA-6: a run that ends on another options page keeps its note for the revisit ----
 (async () => {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const fn = (name) => declSrc(rj, name) + '\n';
     // the real onRun, note and renderReport; once the first game starts another options page is on screen ($ finds nothing),
     // then the real revisit block of init() on a re-injected Review page
@@ -1402,7 +1401,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 })().catch(e => { fails++; console.log('FAIL REVIEWA-6 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 REVIEWA-7: the depth preset shows the stored rung on page open and after Time -> Depth ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const fn = (name) => declSrc(rj, name) + '\n';
     // the real syncDepthPreset, syncLimitUi and Budget kind handler over a stored depth of 24 and time of 2 s
     const handlers = {};
@@ -1430,7 +1429,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.330 REVIEWA-8: a non-chess Game type shows Mephisto's engine without saving it over the user's mode ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
     // The real rvModeSync over the real page: every .rv-mode block and [data-for] row of review.html
     // becomes an element spanning its source range; an id is on screen when neither it nor any
@@ -1471,7 +1470,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.330 REVIEWA-9: coming back to Game Review after a 4-player run shows it again ----
 (async () => {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const fn = (name) => declSrc(rj, name) + '\n';
     let dom = {};
     const el = (id) => (dom[id] = dom[id] || {id, value: '', textContent: '', disabled: false, classList: {add() {}, remove() {}, toggle() {}}, scrollIntoView() {}});
@@ -1498,7 +1497,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 })().catch(e => { fails++; console.log('FAIL REVIEWA-9 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 follow-up L25: in 4-player the Budget row shows the time the review really searches ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const fn = (name) => declSrc(rj, name) + '\n';
     // a stored Depth 24 budget and a Time budget of 2 s, with the real Budget-row functions
     const opts = [{value: 'depth', disabled: false}, {value: 'time', disabled: false}];
@@ -1535,7 +1534,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.330 follow-up L45: the classifier's and chess.com's status lines survive another options page ----
 (async () => {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const has = rj.includes('const awayStatus = {};') && /\nfunction restoreStatusLines\(/.test(rj);
     if (!has) return ok('L45: Review keeps the status lines of a run that ended on another options page', false);
     const fn = (name) => declSrc(rj, name) + '\n';
@@ -1585,7 +1584,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 })().catch(e => { fails++; console.log('FAIL L45 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 follow-up L54: a chess.com review still out keeps a revisited page's button off until it ends ----
 (async () => {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     // the revisit's status-line replay
     const el = (id) => ({id, value: '', textContent: id === 'rv_ccr_run' ? 'Ask chess.com' : '', disabled: false, scrollIntoView() {},
         addEventListener(ev, f) { this.click = f; }, classList: {add() {}, remove() {}, toggle() {}, contains: () => false}});
@@ -1628,7 +1627,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.331 REVIEW-1: every game of a list is reviewed under its own rules, not game 1's ----
 (async () => {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const fn = (name) => declSrc(rj, name) + '\n';
     const el = () => ({disabled: false, value: '', classList: {add() {}, remove() {}, toggle() {}}, scrollIntoView() {}});
     // the REAL game-type code (detectVariantFrom, rvChessVariant, looks960, the PGN maps) and the REAL
@@ -1681,7 +1680,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 })().catch(e => { fails++; console.log('FAIL REVIEW-1 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 REVIEW-2: Stop pressed while the last positions are searched is a Stop, not a finished report ----
 (async () => {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     // the REAL runReview + buildPositions + assemble, two WASM-like engines: a search takes 30 ms and
     // reaches depth 16, stopSearch() answers the one in flight at once at depth 2 (WasmEngine.stopSearch)
     const run = async (stopAt) => {
@@ -1720,7 +1719,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 })().catch(e => { fails++; console.log('FAIL REVIEW-2 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 REVIEW-3: a 4-player review that ends on another options page releases the host and leaves no TypeError behind ----
 (async () => {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     // the REAL note, run4pcReview and render4pc; the page goes away while the host searches
     const c = vm.createContext({console: {log() {}}, setTimeout}); c.self = c;
     vm.runInContext(`
@@ -1750,7 +1749,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 })().catch(e => { fails++; console.log('FAIL REVIEW-3 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 REVIEW-4: a stopped 4-player run B does not leave game A's report under "Replaying..." or bring A back on a revisit ----
 (async () => {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     // the REAL note, run4pcReview and render4pc: run A succeeds, run B is stopped
     const c = vm.createContext({console: {log() {}}, setTimeout}); c.self = c;
     vm.runInContext(`
@@ -1903,7 +1902,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
         const f = (await run(ffa, fa)).r;
         ok('REVIEW4PC-1: FFA: a move that lets a forced mate go is graded (a miss), not left blank', f.moves[0].klass === 'miss', f.moves[0]);
     } catch (e) { fails++; console.log('FAIL REVIEW4PC-1: threw ' + e.message); }
-    const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rv = reviewSource();
     ok('REVIEW4PC-1: the 4-player move list and eval line print through scoreText, not cp/100',
        /scoreText\(m\.teamCpAfter\)/.test(rv) && /scoreText\(ev\.teamCp\)/.test(rv) && !/teamCpAfter \/ 100|ev\.teamCp \/ 100/.test(rv));
 })();
@@ -1940,7 +1939,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
         ok('REVIEW4PC-2: ...and that position\'s eval names Red as the side it is for',
            r.evals[3].mover === 'R' && r.evals[2].mover === 'Y' && r.evals[5].mover === 'Y', r.evals.map(e => e.mover));
     } catch (e) { fails++; console.log('FAIL REVIEW4PC-2: threw ' + e.message); }
-    const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rv = reviewSource();
     const body = declSrc(rv, 'show4pcPly');
     ok('REVIEW4PC-2: the 4-player eval line names the mover the review resolved, not the frame\'s stuck seat',
        /const side = ev\.mover \|\| f\.turn;/.test(body) && !/seatName\[f\.turn\]/.test(body));
@@ -1982,7 +1981,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 // ---- audit 3.1.331 EEHOST-1: an engine update keeps the installed engine readable until the new one is stored ----
 (async () => {
     const src = fs.readFileSync(ROOT + '/src/options/pages/review/ee-host.js', 'utf8');
-    const rsrc = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rsrc = reviewSource();
     // ee-host.js with an in-memory IndexedDB and a fetch that serves `JS of <ver>` / the version's bytes
     const load = (fetchImpl) => {
         const store = new Map(), later = (f) => setTimeout(f, 0);
@@ -2066,7 +2065,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 // ---- audit 3.1.331 EEHOST-2: Check for update says it could not reach chess.com instead of "newest build" ----
 (async () => {
     const src = fs.readFileSync(ROOT + '/src/options/pages/review/ee-host.js', 'utf8');
-    const rsrc = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rsrc = reviewSource();
     const isrc = fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8');
     const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
     const check = async (answer) => {
@@ -2128,7 +2127,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.332 REVIEW-1: a game picked from the list during a run gets its Game type when the run ends ----
 {
-    const src = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const src = reviewSource();
     const c = {console: {log() {}}, URLSearchParams};
     c.self = c;
     vm.createContext(c);
@@ -2178,7 +2177,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.332 REVIEW-2: a Maia-1 band engine whose start fails is disposed by the strength pass ----
 {
-    const src = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const src = reviewSource();
     const strengthSrc = ['tr', 'STRENGTH_MULTIPV', 'strengthModel', 'humanJudgedBy', 'strengthBands', 'strengthUsable', 'STRENGTH_MIN_MOVES', 'strengthKind', 'strengthPass', 'strengthSweep'].map(n => declSrc(src, n)).join('\n');
     ok('the strength pass is found', /function strengthPass\(/.test(strengthSrc));
     const made = [];
@@ -2372,7 +2371,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.333 REVIEWCORE-1: the batch streak does not run across game boundaries ----
 {
-    const rsrc = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rsrc = reviewSource();
     ok('REVIEWCORE-1 (3.1.333): the batch keeps each game\'s moves apart and takes the longest per-game streak',
        rsrc.includes('p.perGame.push(mine)') && /ind\.streak = Math\.max\(0, \.\.\.p\.perGame\.map/.test(rsrc));
     const c = vm.createContext({console}); c.self = c;
@@ -2470,12 +2469,12 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 })();
 // ---- audit 3.1.333 REVIEW-2: the human pass advances the progress bar its moves are counted in ----
 {
-    const rsrc = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rsrc = reviewSource();
     const a = rsrc.indexOf('const humanPass = (async'), b = rsrc.indexOf('\n    })();', a);
     ok('REVIEW-2 (3.1.333): the human pass ticks once per move, as the total assumes', a > 0 && /tick\(tr\('rv\.p_human', 'human model, move/.test(rsrc.slice(a, b))); }
 // ---- audit 3.1.333 REVIEW-8: "Stopping after this position…" never outlives the run ----
 {
-    const rsrc = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rsrc = reviewSource();
     const finals = rsrc.split('} finally {').length - 1, settled = (rsrc.match(/settleStopNote\(\);/g) || []).length;
     ok('REVIEW-8 (3.1.333): all three review runs settle the Stop note in their finally', settled === 3, {finals, settled});
     const fn = (name) => declSrc(rsrc, name) + '\n';
@@ -2490,14 +2489,14 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 // The -/+ steppers are gone (P5: one CPU use select writes threads and memory), so the warning is
 // refreshed by the select's own sync, on page open and on every level picked.
 {
-    const rsrc = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rsrc = reviewSource();
     const w = rsrc.slice(rsrc.indexOf('function wireCpuUse() {'), rsrc.indexOf('\n}\n', rsrc.indexOf('function wireCpuUse() {')));
     ok('REVIEW-9 (3.1.333): the warning is refreshed from the stored threads and memory on open and on every change',
        /refreshLimitWarnings\(\$\('rv_limits_warn'\), cfg\('rv_threads'\), cfg\('rv_hash'\)\)/.test(w)
        && /setCfg\(k, v\);\n\s*sync\(\);/.test(w) && /\n    sync\(\);$/.test(w)); }
 // ---- audit 3.1.333 REVIEW-10: every verdict review.css colours has an arrow and export colour ----
 {
-    const rsrc = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rsrc = reviewSource();
     const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
     const kinds = [...css.matchAll(/^\.rv-c-(\w+)\s*\{ --rv-c: (#[0-9a-f]{6})/gm)].map(m => [m[1], m[2]]);
     const cc = declSrc(rsrc, 'CLASS_COLOUR');
@@ -2509,7 +2508,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
     ok('REVIEW-10 (3.1.333): ...and the exported dark block covers them all', !darkMissing.length, darkMissing); }
 // ---- audit 3.1.333 REVIEW-11/12/13: move count, think-time label, the rating a borrowed Maia gets back ----
 {
-    const rsrc = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rsrc = reviewSource();
     ok('REVIEW-11 (3.1.333): the "1 game read" note counts full moves, not plies', rsrc.includes("tr('rv.one_game_read', '1 game read - {n} moves.', {n: Math.ceil(games[0].moves.length / 2)})"));
     ok('REVIEW-12 (3.1.333): seconds spent on a move are not called "on the clock"', !rsrc.includes('s on the clock') && rsrc.includes("'{s}s spent'"));
     ok('REVIEW-13 (3.1.333): strengthPass hands Maia back at the run\'s own rating', /const back = rig\?\.opts\?\.humanLevel \?\? ratingFor/.test(rsrc)); }
@@ -2520,7 +2519,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
     ok('REVIEW-14 (3.1.333): the rv_explain row is own-engine only', /data-for="own"[ >]/.test(h.slice(row, i)), h.slice(row, row + 80)); }
 // ---- audit 3.1.333 REVIEW-16: variant messages use the dropdown's names ----
 {
-    const rsrc = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rsrc = reviewSource();
     const fn = (name) => declSrc(rsrc, name) + '\n';
     const c = vm.createContext({String, $: () => ({options: [{value: 'kingofthehill', textContent: 'King of the Hill'}, {value: '3check', textContent: 'Three-check'}]})});
     vm.runInContext(fn('variantLabel'), c);
@@ -2600,7 +2599,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
     } catch (e) { fails++; console.log('FAIL EEHOST-1 (3.1.335): threw ' + (e && e.message)); }
 })();
 (() => {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const etaSrc = ['tr', 'eta', 'etaText', 'progress'].map(n => declSrc(rj, n)).join('\n') + '\n';
     const now = {t: 1e9};
     const els = {rv_progress_text: {textContent: ''}, rv_progress_bar: {style: {}}};
@@ -2628,7 +2627,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
     ok('REVIEW1-1 (3.1.335): run4pcReview\'s catch ends the progress line (and its clock)', /progress\(0, ''\)/.test(r4catch));
 })();
 (async () => {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const fn = (name) => declSrc(rj, name) + '\n';
     // the run started Maia 1 at 1500; the dropdown was moved to Maia 3 while it ran
     const moves = Array.from({length: 8}, (_, i) => ({uci: 'e2e4', ply: i, color: i % 2 ? 'b' : 'w'}));
@@ -2661,7 +2660,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 {
     // chess.com sends mate 0 on the mating move, and an integer 0 has no sign: buildCcrReport has to
     // sign it by the side that just moved, or a Black checkmate reads as White winning outright.
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const libChess = fs.existsSync(ROOT + '/lib/chess.js') ? ROOT + '/lib/chess.js' : ROOT + '/../tree/lib/chess.js';
     const c = {console};
     c.self = c;
@@ -2691,7 +2690,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 {
     // Analyse with no game parsed: onRun bails before it drops the report, so a Retry on that report
     // must stay alive. Ending it first left a dead Retry panel whose Back button threw on retry.ply.
-    const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rv = reviewSource();
     const fn = (name) => declSrc(rv, name) + '\n';
     const handlers = rv.split('\n').filter(l => /\$\('rv_run(_all)?'\)\??\.addEventListener\('click'/.test(l)).join('\n');
     const mk = (games, is4pc) => {
@@ -2725,7 +2724,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 {
     // Flip during Retry: the board turns, so the player strips have to swap with it.
-    const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rv = reviewSource();
     const fn = (name) => declSrc(rv, name) + '\n';
     const a = rv.indexOf("$('rv_flip').addEventListener('click', () => {"), b = rv.indexOf('\n    });', a) + 8;
     const handler = rv.slice(a, b);
@@ -2748,7 +2747,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
     // The Fit Humanize button is translated by data-i18n. Its result used to replace that label and a
     // timer put an English literal back; since SHOT-REVIEW-18 the label is never touched and the result
     // is a translated status line.
-    const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rv = reviewSource();
     const nl = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/nl.json', 'utf8'));
     const run = (fit) => {
         const els = {};
@@ -2774,7 +2773,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 {
     // The export clones the board at ply 0 with the engine arrows; rankTag puts the rank digit in a
     // <text> inside the arrows SVG, so the export stylesheet must not hide that text.
-    const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rv = reviewSource();
     const css = vm.runInNewContext(declSrc(rv, 'EXPORT_RESET') + '\nEXPORT_RESET');
     const hiders = [];
     for (const m of css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
@@ -2884,7 +2883,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
     ok('REVIEWCORE-2 (3.1.335): no line starts with %', !pct.split('\n').some(l => l.startsWith('%')), pct); }
 (() => {
     const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
-    const js = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const js = reviewSource();
     // The Explain row is own-mode only and the download row is local-mode only, so the tooltip
     // must send the user to the mode select, not to a row that is hidden whenever it is read.
     const row = html.slice(html.lastIndexOf('<div class="set-row"', html.indexOf('id="rv_explain"')), html.indexOf('id="rv_explain"'));
@@ -2903,7 +2902,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 })();
 // ---- REVIEW1-1 (3.1.337): leaving 4-player chess still honours the pasted game's own Variant tag ----
 (async () => {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const fn = (name) => declSrc(rj, name) + '\n';
     const el = () => ({disabled: false, value: '', classList: {add() {}, remove() {}, toggle() {}}, scrollIntoView() {}});
     // the REAL game-type code (detectVariantFrom, rvChessVariant, looks960, the PGN maps) and the REAL
@@ -2947,7 +2946,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 })();
 // ---- REVIEW1-2 (3.1.337): the strength sweep stops at the first engine failure and never borrows a failed human engine ----
 (async () => {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const fn = (name) => declSrc(rj, name) + '\n';
     const moves = Array.from({length: 8}, (_, i) => ({uci: 'e2e4', ply: i, color: i % 2 ? 'b' : 'w'}));
     const positions = moves.map(() => ({fen: 'x', turn: 'w'}));
@@ -2998,7 +2997,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 })().catch(e => { fails++; console.log('FAIL REVIEW1-2 (3.1.337) threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.337 REVIEW2-1: a one-field [FEN] makes buildCcrGame return an error, never throw ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const fn = (name) => declSrc(rj, name) + '\n';
     // snap has no lib/: fall back to the tree's chess.js (the bug is in review.js, not the lib)
     const libChess = fs.existsSync(ROOT + '/lib/chess.js') ? ROOT + '/lib/chess.js' : ROOT + '/../tree/lib/chess.js';
@@ -3045,7 +3044,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 // ---- audit 3.1.337 REVIEW2-2: a Review page revisited mid-run shows the box and pick the run started from ----
 (async () => {
   try {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const fn = (name) => declSrc(rj, name) + '\n';
     const libChess = fs.existsSync(ROOT + '/lib/chess.js') ? ROOT + '/lib/chess.js' : ROOT + '/../tree/lib/chess.js';
     const mk = () => ({value: '', disabled: false, innerHTML: '', textContent: '', scrollIntoView() {},
@@ -3147,7 +3146,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 })();
 // ---- audit 3.1.337 REVIEW2-3: the exported report's "Generated" date is the local day, not UTC's ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     // the export's own statements from the start of its template to the end of the Generated expression
     const a = rj.indexOf('<p class="rv-status" lang="en">Generated ${'), b = rj.indexOf('\n by the Mephisto Chess Extension', a);
     const expr = a > 0 && b > a ? rj.slice(a + '<p class="rv-status" lang="en">Generated ${'.length, b - 1) : 'null';
@@ -3363,7 +3362,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
     } catch (e) { fails++; console.log('FAIL REVIEW4PC-1 (3.1.337): reader threw ' + e.message); }
 })();
 (() => {
-    const js = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const js = reviewSource();
     let indSrc = '';
     try { indSrc = declSrc(js, 'renderIndicators'); } catch (e) { /* reported just below */ }
     ok('CSS-7 (3.1.337): renderIndicators is found', indSrc !== '');
@@ -3688,7 +3687,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 
 // G4: review.js pure helpers, sliced by function name and run with the real core.
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const fnSrc = (name) => '\n' + declSrc(rj, name) + '\n';
     const constSrc = (name) => declSrc(rj, name) + '\n';
     const r = vm.createContext({console, crypto: {randomUUID: () => 'U'}, Date});
@@ -3940,7 +3939,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- REVIEW-FAIRPLAY: repetition shuffles and decided positions are not counted as real choices ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const c = vm.createContext({console}); c.self = c;
     for (const f of ['/lib/chess.js', '/src/scripts/classify-core.js', '/src/options/pages/review/review-core.js']) vm.runInContext(fs.readFileSync(ROOT + f, 'utf8'), c);
     vm.runInContext('const Core = self.MephistoReviewCore; const RV_FAIRY_ONLY = [];\n'
@@ -3962,7 +3961,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- REVIEW-HUMANNAME: the human card and the strength note name the model that actually ran ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const ej = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
     const c = vm.createContext({});
     vm.runInContext(['MAIA_RATING_KINDS', 'takesRating', 'HUMAN_LABELS', 'humanLabel', 'reviewEngines', 'REVIEW_NORMAL'].map(n => declSrc(ej, n)).join('\n')
@@ -3978,7 +3977,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- REVIEW-PROGRESS: the bar never goes back when the strength sweep starts ----
 (async () => {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const fn = (name) => declSrc(rj, name) + '\n';
     // the REAL runReview + strengthKind: 9 positions, 8 moves, a human model, a 3-band sweep over the 6 moves left after forced ones
     const fracs = [];
@@ -4003,7 +4002,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 })().catch(e => { fails++; console.log('FAIL REVIEW-PROGRESS threw: ' + (e && e.stack || e)); });
 // ---- REVIEW-WORKERS: the review never starts more engines than the Threads setting ----
 (async () => {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const startRigSrc = declSrc(rj, 'tr') + '\n' + declSrc(rj, 'startRig') + '\n';
     const rig = async (store, override) => {
         const made = [];
@@ -4023,7 +4022,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 })().catch(e => { fails++; console.log('FAIL REVIEW-WORKERS threw: ' + (e && e.stack || e)); });
 // ---- REVIEW-COSMETIC: the eval label never reads -0.0, and an unknown chess.com user is named ----
 (async () => {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const fn = (name) => declSrc(rj, name) + '\n';
     const c = vm.createContext({Math, Promise, Error, String, AbortSignal});
     vm.runInContext(fn('evalLabel') + fn('fetchChesscom'), c);
@@ -4035,7 +4034,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 })().catch(e => { fails++; console.log('FAIL REVIEW-COSMETIC threw: ' + (e && e.stack || e)); });
 // ---- REVIEW-LINES: Lines has a floor of 2, because Great is measured against the second line ----
 (async () => {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
     const startRigSrc = declSrc(rj, 'tr') + '\n' + declSrc(rj, 'startRig') + '\n';
     const pv = async (store, override) => {
@@ -4056,7 +4055,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 })().catch(e => { fails++; console.log('FAIL REVIEW-LINES threw: ' + (e && e.stack || e)); });
 // ---- REVIEW-ADV: a fresh page shows mode, preset, coach and Run; the rest sits in Advanced ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
     const a0 = html.indexOf('<div class="set-adv-body" id="review_adv" hidden>'), a1 = html.indexOf('<div class="rv-mode" data-mode="own local">');
     const inAdv = (id) => { const i = html.indexOf(`id="${id}"`); return i > a0 && i < a1; };
@@ -4083,7 +4082,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- REVIEW-CCRTIER: the online review always asks for Standard; the tier select that did nothing is gone ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
     const tierSrc = ['CCR_TIER', 'CCR_TIER_SENT'].map(n => declSrc(rj, n)).join('\n');
     const sent = vm.runInContext(tierSrc + '\nCCR_TIER[CCR_TIER_SENT]', vm.createContext({}));
@@ -4092,7 +4091,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- REVIEW-RUNALL: a batch is a button press, never a stored toggle ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
     const ej = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
     const fn = (name) => declSrc(rj, name) + '\n';
@@ -4113,7 +4112,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- REVIEW-CPU: one CPU use control writes engines, threads and memory together ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
     const ej = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
     const fn = (name) => declSrc(rj, name) + '\n';
@@ -4192,7 +4191,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
     ok('REVIEW-KEYS: the reviewed side is the fetched username matched case-insensitively, else both',
        JSON.stringify([C.reviewSide(tags, 'hikaru'), C.reviewSide(tags, ' liamputnam2008 '), C.reviewSide(tags, 'someone'), C.reviewSide(tags, '')]) === JSON.stringify(['w', 'b', null, null]));
     const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     ok('REVIEW-KEYS: the two buttons sit in the board nav and Shift+arrows reach them',
        /class="rv-nav">[\s\S]*id="rv_prev_mistake"[\s\S]*id="rv_next_mistake"[\s\S]*id="rv_flip"/.test(html)
        && /e\.key === 'ArrowLeft' && e\.shiftKey\) \{ stepMistake\(-1\)/.test(rj) && /syncMistakeNav\(\);/.test(rj));
@@ -4230,7 +4229,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
     // game accuracy is unchanged by the refactor: the parts of all three phases make up the game
     const whole = C.accuracyFor(moves, 'w');
     ok('REVIEW-PHASEACC: game accuracy is the same formula over all the parts', Number.isFinite(whole) && whole < 100 && whole > w.middlegame.acc, [whole, w.middlegame.acc]);
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     ok('REVIEW-PHASEACC: the cards draw it from the report\'s own phases', /Core\.phaseAccuracy\(report\.moves, color, report\.phases\)/.test(rj));
 }
 // ---- REVIEW-BOOKEXIT: the header names the move that left theory ----
@@ -4248,14 +4247,14 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
        JSON.stringify(got) === JSON.stringify(['Nf3', null, null, null]), got);
     // the ECO code the header shows is the first word of the bundled table's names (lichess-org/chess-openings)
     const book = JSON.parse(fs.readFileSync(ROOT + '/src/options/pages/review/openings.json', 'utf8'));
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     ok('REVIEW-BOOKEXIT: the bundled table carries the ECO code in front of every name', Object.values(book).every(v => /^[A-E]\d\d /.test(v)));
     ok('REVIEW-BOOKEXIT: the header and the move detail both name it',
        /tr\('rv\.left_theory', ', left theory with \{move\}', \{move: moveLabel\(exit\)\}\)/.test(rj) && /played === Core\.bookExit\(report\.moves, report\.book\)/.test(rj));
 }
 // ---- REVIEW-CLOCK: the per-move clock strip under the eval graph ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const fn = (name) => declSrc(rj, name) + '\n';
     const c = {console};
     c.self = c;
@@ -4304,7 +4303,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- RV-RESIZE: the review board redraws when its column narrows, and the narrow grid lets it ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
     // measured in the rig: drawn at 1500px, the board stayed 644px wide at 1000px, over the section menu
     ok('RV-RESIZE: in the narrow layout the board column has no content minimum',
@@ -4348,7 +4347,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 // ---- VIS-FORMATS-12 (3.1.343): one stopwatch format for durations, hours included ----
 (() => {
     // "~95m 12s left" had no hours and the axis wrote decimal minutes as "1.5m" (the metre's symbol)
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const now = {t: 1e9};
     const ctx = vm.createContext({Date: {now: () => now.t}, Math, String});
     vm.runInContext(['tr', 'eta', 'etaText'].map(n => declSrc(rj, n)).join('\n').replace('const eta', 'var eta'), ctx);
@@ -4362,7 +4361,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 })();
 // ---- COLOR-SCHEME (export): options.css states light on :root, so the exported file's dark block states dark ----
 {
-    const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rv = reviewSource();
     const css = vm.runInNewContext(declSrc(rv, 'EXPORT_RESET') + '\nEXPORT_RESET');
     const i = css.indexOf('@media (prefers-color-scheme: dark)'), root = i < 0 ? '' : css.slice(css.indexOf(':root {', i), css.indexOf('}', css.indexOf(':root {', i)));
     ok('COLOR-SCHEME: an exported report opened in a dark system paints its scrollbars and controls dark', /color-scheme: dark;/.test(root), root);
@@ -4418,7 +4417,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
     ok('OFFSCREEN-RARE-3: ...and a search started on the dead engine says so too', errs2.length === 1, errs2);
 
     // the Analysis page rebuilds a crashed engine instead of reusing it on every later move
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const aj = analysisSource();
     const disposed = [];
     const ac = vm.createContext({cfg: (k) => k, startEngine: async (id, cid) => ({id, cid}),
                                  engine: {crashed: 'RuntimeError', dispose() { disposed.push('dead'); }}});
@@ -4460,7 +4459,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
     await tick();
 
     // Review: only a host that answered false is greyed out, and a stored native engine survives a slow probe
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const sel = {value: '', innerHTML: '', get options() { return [...this.innerHTML.matchAll(/<option value="([^"]+)"( disabled)?>/g)].map(m => ({value: m[1], disabled: !!m[2]})); }};
     const store = {rv_engine: 'sf-native'}, writes = [];
     const rc = vm.createContext({ENGINES: vm.runInContext('ENGINES', c), $: (id) => id === 'rv_engine' ? sel : null,
@@ -4479,7 +4478,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
        /typeof nativeAvailable\[id\] !== 'boolean'/.test(probeSrc) && /\n {8}probeNativeHosts\(\);\n/.test(initSrc), probeSrc.slice(0, 200));
 
     // Analysis: a select option is marked "(not installed)" only on a false
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const aj = analysisSource();
     const answers = {'sf-native': null, 'fairy-native': false, 'rodent-native': true};
     const opts = [];
     const asel = {set innerHTML(h) { opts.length = 0; for (const m of h.matchAll(/<option value="([^"]*)">([^<]*)</g)) opts.push({value: m[1], text: m[2], disabled: false}); }, get options() { return opts; }};
@@ -4505,7 +4504,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
     const pgn = Core.annotatedPgn({tags: {White: 'A', Black: 'B'}, result: '*',
         moves: [{san: 'e4', klass: 'best'}, {san: 'e5', klass: 'tricky'}, {san: 'Qh5', klass: 'inaccuracy'}]});
     ok('TRICKY-SHOW: the annotated PGN marks a Tricky move $5 ("!?"), the others as before', /1\. e4 e5 \$5 2\. Qh5 \$6/.test(pgn), pgn);
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const bctx = vm.createContext({Math});
     vm.runInContext(['CLASS_BADGE', 'classBadge', 'classIcon'].map(n => declSrc(rj, n)).join('\n'), bctx);
     const svg = vm.runInContext("classIcon('tricky')", bctx);
@@ -4542,7 +4541,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
        && cmd.indexOf('setoption name AllowTrickyClassification value true') > cmd.indexOf('setoption name ClassificationV3 value true')
        && cmd.indexOf('setoption name AllowTrickyClassification value true') < cmd.indexOf('position fen F0'), cmd);
     ok('TRICKY-EE: their classificationName `tricky` is our class, not the unknown-name fallback', ee.EE_CLASS.tricky === 'tricky', ee.EE_CLASS.tricky);
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const cc = vm.createContext({});
     const CCR = vm.runInContext(declSrc(rj, 'CCR_CLASS') + '\nCCR_CLASS', cc);
     ok('TRICKY-EE: the server review\'s enum 20 (TRICKY) reads tricky; 1-11 unchanged',
@@ -4589,7 +4588,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
        off.MephistoClassify.TRICKY === false && offGrades.join() === 'good,inaccuracy' && asked === 0, [offGrades, asked]);
     ok('TRICKY-OWN: the switch carries its measurement (labels, split, held-out precision and recall)',
        /\/\/ OFF: REJECTED against chess\.com's own labels \(21\.12\.2026\)[\s\S]*?28 of 176,216 plies Tricky over 2,460 lichess games[\s\S]*?two halves by id hash[\s\S]*?held-out half \(precision 4\.7%, recall 29%\)[\s\S]*?\nconst TRICKY = false;/.test(cc));
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const pj = panelSource();
     ok('TRICKY-OWN: the Review feeds the played and the engine move\'s threats and the human model\'s rank',
        /threats: \(\) => \(m\.best \? \{played: Core\.threatsOf\(Chess, opts\.variant, before\.fen, m\.uci\),\s*best: Core\.threatsOf\(Chess, opts\.variant, before\.fen, m\.best\)\} : null\),\s*humanRank: m\.maiaRank,/.test(declSrc(rj, 'assemble')));
@@ -4681,7 +4680,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
         ok('CHARM: Remove model deletes the model and nothing else', !store.has('charm:m-topaz-jackdaw') && store.has('js:1.130.70') && await ee.charmCached() === null, [...store.keys()]);
     } catch (e) { fails++; console.log('FAIL CHARM: threw ' + (e && e.stack || e)); }
     // the page: an opt-in row with translated text, and the run passes the cached model
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const rh = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
     ok('CHARM: the Review page has Download model and Remove model buttons, translated, the remove one hidden until there is a model',
        /<button id="rv_charm_get" class="set-btn" type="button" data-i18n="rv.charm_get">Download model \(11\.4 MB\)<\/button>/.test(rh)
@@ -4744,7 +4743,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
     const fresh = load(new Map());
     await fresh.eeVersion();
     eq('EE-SWEPT: a first install names nothing', fresh.eeSwept(), '');
-    const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rv = reviewSource();
     eq('EE-SWEPT: with no engine cached the Review page says why (rv.ee_swept), once per visit so Remove keeps its own line',
        /else if \(eeSwept\(\) && !eeSweptSaid && \(eeSweptSaid = true\)\) eeSay\(tr\('rv\.ee_swept'/.test(rv), true);
 })();
@@ -4765,7 +4764,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 // ---- audit 3.1.343 SHOT-REVIEW-9 / VIS-CSS-6: every move-class label reads at 4.5:1 or more in both themes ----
 {
     const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
-    const rsrc = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rsrc = reviewSource();
     const lum = (h) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255)
         .map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
     const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
@@ -4806,7 +4805,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 // ---- audit 3.1.343 SHOT-REVIEW-1: the board stops at the window's height; the export file sizes it to the board ----
 {
     const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
-    const rsrc = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rsrc = reviewSource();
     const i = css.indexOf('\n.rv-boardrow {'), row = css.slice(i, css.indexOf('}', i));
     const cols = (/grid-template-columns:\s*([^;]+);/.exec(row) || [])[1] || '';
     const cap = (/--rv-board-cap:\s*calc\(100vh - (\d+)px\)/.exec(row) || [])[1];
@@ -4818,7 +4817,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 {
     const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
     const opt = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8');
-    const rsrc = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rsrc = reviewSource();
     const lum = (h) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255)
         .map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
     const ratio = (a, b) => { const x = lum(a), y = lum(b); return +((Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)).toFixed(2); };
@@ -4842,7 +4841,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
        /flex-wrap:\s*wrap/.test(rule('.rv-nav')) && /white-space:\s*nowrap/.test(rule('.rv-nav .set-btn')), [rule('.rv-nav'), rule('.rv-nav .set-btn')]); }
 // ---- audit 3.1.343 SHOT-REVIEW-12: an engine line cut by its ellipsis shows the whole line as its tooltip ----
 {
-    const rsrc = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rsrc = reviewSource();
     try {
         const c = vm.createContext({pvToSan: (fen, pv) => pv.map(u => u === 'q' ? 'Qxf7+' : u === 'x' ? '"<x>"' : u)});
         vm.runInContext(declSrc(rsrc, 'esc') + '\n' + declSrc(rsrc, 'pvSpan'), c);
@@ -4882,7 +4881,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
     ok('SHOT-REVIEW-19: ...and #rv_mode has no fixed width of its own that would outgrow its cell', !/#rv_mode\s*\{[^}]*width/.test(css)); }
 // ---- audit 3.1.343 SHOT-REVIEW-3 / VIS-I18N-3: Game Review's controls, consent dialog and report follow the UI language ----
 {
-    const rsrc = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rsrc = reviewSource();
     const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
     const LANGS = ['de', 'en', 'es', 'fr', 'hi', 'it', 'ja', 'ko', 'nl', 'pl', 'pt', 'ru', 'tr', 'zh'];
     const locs = Object.fromEntries(LANGS.map(l => [l, JSON.parse(fs.readFileSync(`${ROOT}/src/i18n/locales/${l}.json`, 'utf8'))]));
@@ -4937,7 +4936,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.343 SHOT-REVIEW-11: the table of contents lists only the sections on screen, the 4-player one included ----
 {
-    const rsrc = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rsrc = reviewSource();
     const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
     const toc = html.slice(html.indexOf('<ul id="toc"'), html.indexOf('</ul>', html.indexOf('<ul id="toc"')));
     const links = [...toc.matchAll(/<li( class="hidden")?><a href="#([\w-]+)"/g)].map(m => [m[2], !!m[1]]);
@@ -4969,7 +4968,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.343 REVIEW1-RARE-2: a fairy game decided on the board grades its deciding move from the PGN result ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     try {
         const c = {console: {log() {}}}; c.self = c; vm.createContext(c);
         vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
@@ -5012,7 +5011,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.343 REVIEW1-RARE-3: the bar plans only the strength sweep that can run, and a dead human pass leaves the total ----
 (async () => {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     // the REAL runReview and strengthKind; a 15-ply game, Maia 3's 21 bands, strength on
     const run = async ({bookPlies = 0, humanDiesAt = null, cfgStrength = true, runStrength = true, forced = 0} = {}) => {
         const store = {rv_book: true, rv_human: 'maia3', rv_strength: cfgStrength};
@@ -5056,7 +5055,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 })();
 // ---- audit 3.1.343 REVIEW1-VIS-5: the 4-player header names an eliminated seat, not its letter ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     try {
         const c = vm.createContext({console: {log() {}}}); c.self = c;
         vm.runInContext(`
@@ -5076,7 +5075,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.343 SHOT-REVIEW-15 + REVIEW1-VIS-4: 4-player cards in the report's readable shades, labels not keys, a board that fits, signed scores ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     try {
         const c = vm.createContext({console: {log() {}}}); c.self = c;
         vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
@@ -5106,7 +5105,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.343 SHOT-REVIEW-15 follow-up: the 4-player board redraws when its column changes width ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     try {
         // the REAL watch4pcBoardSize and show4pcPly over a fake host and ResizeObserver
         const c = vm.createContext({console: {log() {}}}); c.self = c;
@@ -5131,7 +5130,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.343 VIS-CSS-25: the 4-player move badge takes the 2-player report's rv-c palette, not chess.com's fills ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     try {
         const c = vm.createContext({console: {log() {}}}); c.self = c;
         vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
@@ -5159,7 +5158,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.343 REVIEW1-VIS-6: 4-player accuracy always one decimal, and the best move in the move list's PGN4 notation ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     // Tetrarch's classic start (rK h1, rQ g1, rN j1)
     const START = 'R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-0-3,yR,yN,yB,yK,yQ,yB,yN,yR,3/3,yP,yP,yP,yP,yP,yP,yP,yP,3/14/' +
         'bR,bP,10,gP,gR/bN,bP,10,gP,gN/bB,bP,10,gP,gB/bK,bP,10,gP,gQ/bQ,bP,10,gP,gK/bB,bP,10,gP,gB/' +
@@ -5193,7 +5192,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.343 VIS-A11Y-11 + REVIEW1-RARE-5: the chess.com caution is a modal dialog, and its Run button is off while it counts down ----
 (async () => {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
     ok('VIS-A11Y-11: the caution is a <dialog> named by its heading and paragraph',
        /<dialog id="rv_ccr_consent" [^>]*aria-labelledby="rv_ccr_consent_h"[^>]*aria-describedby="rv_ccr_consent_p"/.test(html)
@@ -5252,7 +5251,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 })().catch(e => { fails++; console.log('FAIL VIS-A11Y-11 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.343 REVIEW1-VIS-12: a long run's ETA reads in hours, and drops the seconds past ten minutes ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     try {
         const now = {t: 1e9};
         const ctx = vm.createContext({Date: {now: () => now.t}, Math, String});
@@ -5278,7 +5277,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.343 REVIEW1-VIS-14: the eval bar writes a mate as the lines do, and every minus is the same glyph ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     try {
         const el = () => ({textContent: '', style: {}, classList: {toggle() {}, remove() {}}, closest: () => null});
         const dom = {rv_evalfill: el(), rv_evallabel: el()};
@@ -5300,7 +5299,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.343 REVIEW1-VIS-1: the graph is measured after the clock strip and Key moments take their room ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     try {
         // a fixed 400px column: the graph gets what the visible clock strip (56+8) and chip row (40+8) leave
         const el = (id) => { const cls = new Set(['hidden']); return {id, innerHTML: '', isConnected: true,
@@ -5325,7 +5324,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.343 VIS-FORMATS-3: the header skips an unknown date, reads the time control as players say it, and drops Elo "?" ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     try {
         const dom = {rv_header: {innerHTML: ''}, rv_player_top: {innerHTML: ''}, rv_player_bottom: {innerHTML: ''}};
         const c = {console, String, Number, $: (id) => dom[id]};
@@ -5350,7 +5349,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.343 SHOT-REVIEW-23: minutes read "min" on the clock card, the clock strip and the English ETA ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     try {
         const ctx = vm.createContext({Math, String, Number, Infinity});
         vm.runInContext('var report = {positions: new Array(5).fill({}), moves: [{ply: 0, color: "w", seconds: 4, san: "e4"}, {ply: 1, color: "b", seconds: 90, san: "e5"}]};\n'
@@ -5369,7 +5368,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.343 REVIEW1-VIS-10: the header's time budget reads in seconds, as the Budget box edits it, and "lines" ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     try {
         const dom = {rv_header: {innerHTML: ''}};
         const c = vm.createContext({String, Number, $: (id) => dom[id], Core: {formatDate: () => ''}, ENGINES: [{id: 'sf', label: 'Stockfish'}]});
@@ -5386,7 +5385,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.343 SHOT-REVIEW-20 + REVIEW1-VIS-11: "1 move", "1 line", and no blank centipawn-loss row ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     try {
         const dom = {rv_cards: {innerHTML: ''}, rv_header: {innerHTML: ''}};
         const c = vm.createContext({String, Number, Object, $: (id) => dom[id], ENGINES: [{id: 'sf', label: 'Stockfish'}],
@@ -5413,7 +5412,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.343 REVIEW1-VIS-9: the Retry line is one language, not German buttons around English prose ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     try {
         const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
         const els = {rv_move_detail: {innerHTML: ''}, rv_lines: {innerHTML: ''}};
@@ -5443,7 +5442,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.343 REVIEW1-RARE-1: leaving Review mid-Retry neither throws nor keeps the Retry engine alive ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     try {
         const els = {};
         const c = vm.createContext({String, Math, $: (id) => els[id] || null, location: {hash: '#analysis'}});
@@ -5470,7 +5469,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.343 REVIEW1-VIS-13: one think time, one spelling on the clock strip and the time cards ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     try {
         const els = {rv_time_wrap: {classList: {toggle() {}}}, rv_time_cards: {innerHTML: ''}};
         const secs = [90, 4, 5, 6, 7, 8, 3, 2];
@@ -5489,7 +5488,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.343 SHOT-REVIEW-13: the eval graph's phase labels neither overprint each other nor run off the right edge ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     try {
         const c = vm.createContext({Math, String});
         vm.runInContext('var report = null; const esc = String; const Core = {clamp: (v, a, b) => Math.max(a, Math.min(b, v))};'
@@ -5510,7 +5509,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.343 REVIEW1-VIS-7: phase labels stay readable over the advantage fill of a decided game ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     try {
         const c = vm.createContext({Math, String});
         vm.runInContext('const esc = String; const Core = {clamp: (v, a, b) => Math.max(a, Math.min(b, v))};'
@@ -5526,7 +5525,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.343 REVIEW1-VIS-17: a strength-curve bar's tooltip reads as a chance per move, not a raw log-likelihood ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     try {
         const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
         const mk = () => ({innerHTML: '', value: '', dataset: {}, classList: {toggle() {}}, addEventListener() {}});
@@ -5551,7 +5550,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.343 REVIEW1-VIS-3: a rare move in the strength evidence shows two different chances, not "0%" and "0%" ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     try {
         const mk = () => ({innerHTML: '', value: '', dataset: {}, classList: {toggle() {}}, addEventListener() {}});
         const els = Object.fromEntries(['rv-strength', 'rv_strength_note', 'rv_strength_cards', 'rv_strength_evidence', 'rv_strength_compare', 'rv_cmp_a', 'rv_cmp_b'].map(id => [id, mk()]));
@@ -5570,7 +5569,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.343 REVIEW1-VIS-18: the two "Compare two ratings" selects have accessible names, translated ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     try {
         const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
         const mk = () => ({innerHTML: '', value: '', dataset: {}, classList: {toggle() {}}, addEventListener() {}});
@@ -5591,7 +5590,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.343 SHOT-REVIEW-8 / REVIEW1-VIS-2: the human-likeness bar is visible on the light theme and fits its row ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
     try {
         const el = {innerHTML: ''};
@@ -5618,7 +5617,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.343 REVIEW1-VIS-16: the human-likeness cards and the chart beside them name the buckets the same way, translated ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     try {
         const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
         const mk = () => ({innerHTML: '', textContent: '', onclick: null, classList: {toggle() {}}});
@@ -5641,7 +5640,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.343 REVIEW2-VIS-15: PGN placeholders "?" and "-" show neither as a rating nor as a title ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     try {
         const dom = {rv_player_top: {innerHTML: ''}, rv_player_bottom: {innerHTML: ''}};
         const c = vm.createContext({String, $: (id) => dom[id]});
@@ -5660,7 +5659,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.343 SHOT-REVIEW-17: stepping through moves scrolls only the move list, never the page ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     try {
         // a 200px list (1px border) at y 900, below the fold; each cell 25px tall, laid out by the list's scrollTop
         let pageScrolled = 0;
@@ -5691,7 +5690,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.343 SHOT-REVIEW-2 / REVIEW2-VIS-1: the eval bar turns with the board on Flip ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
     try {
         const classes = () => { const s = new Set(); return {s, toggle: (c, on) => (on ? s.add(c) : s.delete(c)), remove: (c) => s.delete(c)}; };
@@ -5716,7 +5715,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.343 SHOT-REVIEW-22: a move's bare loss number says in its tooltip what it is and whose view ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     try {
         const mctx = vm.createContext({Math});
         vm.runInContext(['tr', 'esc', 'evalLabel'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['CLASS_LABEL', 'classLabel', 'UNGRADED', 'shownClass', 'shownLabel'].map(n => declSrc(rj, n)).join('\n') + '\n'
@@ -5737,7 +5736,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.343 REVIEW2-VIS-5: an engine line's rank digit never sits under the played move's class badge ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     try {
         const svg = {innerHTML: '', style: {}, parentElement: {getBoundingClientRect: () => ({left: 0, top: 0})}};
         const ctx = vm.createContext({Math, flipped: false, report: {opts: {multipv: 1}}, $: (id) => (id === 'rv_arrows' ? svg : null)});
@@ -5766,7 +5765,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.343 REVIEW2-VIS-6: the engine rank digits stay opaque and at least 10 px on a small board ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     try {
         const svg = {innerHTML: '', style: {}, parentElement: {getBoundingClientRect: () => ({left: 0, top: 0})}};
         let boardPx = 336;   // a 1200 px window's board, measured in the rig
@@ -5790,7 +5789,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.343 REVIEW2-VIS-3: the Review page's status, progress and share lines are translated, not English literals ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     try {
         // a status writer handed a quoted or template literal that starts with a letter is English the user sees as is
         const lit = /\b(note|shareNote|eeSay|sfSay|say|tick|(?:onProgress|progress)(?:\?\.)?\([^,()]+,)\s*\(?\s*([`'"])[A-Za-z]/g;
@@ -5812,7 +5811,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.343 REVIEW2-VIS-14: a loss at the 1000cp cap is not printed as an exact 1000, a missed mate says so ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     try {
         const dom = {rv_move_detail: {innerHTML: ''}, rv_lines: {innerHTML: ''}};
         const ctx = vm.createContext({Math, String, $: (id) => dom[id],
@@ -5836,7 +5835,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.343 REVIEW2-VIS-3 follow-up: the "explanation engine is not downloaded" commentary note is translated ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     try {
         // renderHeader prints prose.error as is under "No commentary:", so a literal there stays English in every locale
         const left = [...rj.matchAll(/prose = \{error: ([`'"])[A-Za-z]/g)].map(m => rj.slice(m.index, m.index + 70));
@@ -5852,7 +5851,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.343 SHOT-REVIEW-14: the exported report's dark palette and its graph/clock scale ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const oc = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8');
     try {
         const tokens = (css) => Object.fromEntries([...css.matchAll(/(--mp-[\w-]+):\s*(#[0-9a-f]{3,8})/gi)].map(m => [m[1], m[2].toLowerCase()]));
@@ -5879,7 +5878,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.343 REVIEW2-VIS-2: the exported move table's Eval is the position after the move ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     try {
         // 1. e4 (+0.30 after it), 1... f6 (+0.80 after it): the eval bar and [%eval] give the position after each move
         const ctx = vm.createContext({String, esc: String, moveLabel: (m) => m.san, shownClass: (m) => m.klass, shownLabel: String,
@@ -5894,7 +5893,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.343 VIS-FORMATS-15: the exported move table names the units of Lost and Time ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     try {
         const ctx = vm.createContext({String, esc: String, moveLabel: (m) => m.san, shownClass: (m) => m.klass, shownLabel: String,
             scoreText: (cp) => (cp / 100).toFixed(2), lossNum: (m) => String(m.cpLoss), uciToSan: () => '', Core: {phaseOf: () => 'opening'},
@@ -5911,7 +5910,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 // cloning and painting back: a Retry attempt was lost, an arrow key moved another position into the file,
 // and Analyse game (report = null) or a classifier run (a new report) during the awaits threw or mixed two reviews.
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const exportSrc = ['exportHtml', 'exportDocument'].filter(n => new RegExp(`^async function ${n}\\(`, 'm').test(rj))
         .map(n => declSrc(rj, n)).join('\n');
     const make = () => {
@@ -5967,7 +5966,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.343 REVIEW2-VIS-18: the exported file carries the page's language, its English lines say so ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const fn = ['exportDocument', 'exportHtml'].find(n => new RegExp(`^async function ${n}\\(`, 'm').test(rj));
     (async () => {
         try {
@@ -6000,7 +5999,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 // ---- audit 3.1.343 REVIEW2-VIS-16 / REVIEW2-RARE-14: download names keep non-Latin player names ----
 {
     try {
-        const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+        const rj = reviewSource();
         const c = vm.createContext({});
         vm.runInContext(`var report = null;\n${declSrc(rj, 'fileStem')}`, c);
         const stem = (White, Black) => { c.report = {game: {tags: {White, Black}}}; return vm.runInContext('fileStem()', c); };
@@ -6017,7 +6016,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 // ---- audit 3.1.343 VIS-I18N-14 / VIS-FORMATS-2 / REVIEW2-VIS-4: the game picker shows DD.MM.YYYY dates ----
 {
     try {
-        const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+        const rj = reviewSource();
         const c = {console};
         c.self = c;
         vm.createContext(c);
@@ -6042,7 +6041,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 // ---- audit 3.1.343 REVIEW2-RARE-6: a fetch that lands after the user left Review is dropped quietly ----
 {
     try {
-        const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+        const rj = reviewSource();
         const c = vm.createContext({});
         vm.runInContext(`let games = ['kept'], report = null, lastNote = null, boxText = '', boxPick = '0';
             const Core = {parsePgn: () => [], formatDate: String};
@@ -6086,7 +6085,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
         ok('REVIEW2-RARE-3: ...and takes the sandbox frame and its listener down', removed === 1 && listeners.size === 0, {removed, listeners: listeners.size});
 
         // 2. the real onRun: Stop while the coach is asked keeps the analysis and says the commentary stopped
-        const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+        const rj = reviewSource();
         const fn = (name) => declSrc(rj, name) + '\n';
         const el = () => ({disabled: false, value: '', textContent: '', classList: {add() {}, remove() {}, toggle() {}}, scrollIntoView() {}});
         const els = {};
@@ -6129,7 +6128,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 })();
 // ---- audit 3.1.343 REVIEW2-VIS-12: the time budget names its unit and the arrow keys step like the buttons ----
 {
-    const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rv = reviewSource();
     const els = {rv_limit_kind: {value: 'time'}, rv_limit_num: {value: ''}, rv_limit_value: {value: ''}, rv_limit_unit: {hidden: true}};
     const c = vm.createContext({$: id => els[id], isFinite, parseFloat, Math, String, storedFor: (k) => k === 'time' ? 1000 : 16,
         DEPTH_DEFAULT: 20, TIME_DEFAULT_MS_UI: 1000, setCfg() {}, PER_KIND_KEY: {time: 'rv_limit_time', depth: 'rv_limit_depth'}, updateEngineOptions() {}});
@@ -6145,7 +6144,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 }
 // ---- audit 3.1.343 REVIEW2-RARE-9: a gone native host is replaced even while a fairy Game type shows Fairy-Stockfish ----
 {
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const fnOf = (name) => declSrc(rj, name) + '\n';
     // like the real select: assigning a value picks a matching option even when it is disabled
     const sel = {opts: [], _v: '', classList: {toggle() {}}, addEventListener() {},
@@ -6168,7 +6167,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 // ---- audit 3.1.343 REVIEW2-RARE-7: two quick tier changes cannot leave the Stockfish row naming the old build ----
 (async () => {
     try {
-        const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+        const rj = reviewSource();
         const el = () => ({textContent: '', hidden: false, classList: {toggle(c, on) { this.on = on; }}});
         const dom = {rv_sf_get: el(), rv_sf_forget: el()};
         const reads = [];
@@ -6192,7 +6191,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 // ---- audit 3.1.343 REVIEW2-RARE-2: a second classifier click during the engine read starts no second run ----
 (async () => {
     try {
-        const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+        const rj = reviewSource();
         const handlerSrc = clickWiring(rj, 'rv_ee_run');
         const el = () => ({disabled: false, value: '', textContent: '', classList: {add() {}, remove() {}, toggle() {}}, scrollIntoView() {}});
         const dom = {};
@@ -6235,7 +6234,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 // ---- audit 3.1.343 REVIEW2-RARE-4: an engine run and a chess.com review never overwrite each other's report ----
 (async () => {
     try {
-        const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+        const rj = reviewSource();
         const el = () => ({disabled: false, value: '', textContent: '', focus() {}, classList: {add() {}, remove() {}, toggle() {}}, scrollIntoView() {}});
         const dom = {};
         let sent = 0, consents = 0, starts = 0, reads = 0;
@@ -6272,7 +6271,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 // ---- audit 3.1.343 SHOT-REVIEW-18: Fit Humanize asks with two named buttons, not a typed 1 or 2 ----
 {
     try {
-        const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+        const rv = reviewSource();
         const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
         const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
         const els = {}, fits = [], prompted = [];
@@ -6307,7 +6306,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 // ---- audit 3.1.343 REVIEW2-VIS-11: browser shortcuts and page scrolling keys are not taken by the board ----
 {
     try {
-        const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+        const rj = reviewSource();
         let rect = {top: 100, bottom: 500};
         const c = vm.createContext({innerHeight: 800, $: () => ({getBoundingClientRect: () => rect})});
         vm.runInContext('let report = {positions: [1, 2, 3, 4]}, retry = null, cursor = 1, steps = [];\n'
@@ -6334,7 +6333,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 // ---- audit 3.1.343 VIS-A11Y-13: a focused toggle checkbox does not mute the board keys ----
 {
     try {
-        const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+        const rj = reviewSource();
         const c = vm.createContext({innerHeight: 800, $: () => ({getBoundingClientRect: () => ({top: 100, bottom: 500})})});
         vm.runInContext('let report = {positions: [1, 2, 3, 4]}, retry = null, cursor = 1, steps = [];\n'
             + 'const showPly = (n) => steps.push(n); const stepMistake = (d) => steps.push("m" + d);\n'

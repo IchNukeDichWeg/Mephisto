@@ -1,13 +1,13 @@
 // Logic checks: the content scripts (content-script.js, panel-board.js, bot-games.js).
 // Run alone with: node test/logic/content-script.test.js
-const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./harness');
+const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource, contentSource, workerSource} = require('./harness');
 
 // From-Position start capture (content-script): the page's initialFen -- or, on vs-AI pages that
 // ship no round JSON, the variant-link editor href (turn included!) -- must win over the piece
 // scrape at move 0, because pieces cannot carry the TURN. A black-to-move custom start captured
 // as white-to-move failed the en-prise validator on every scrape (found + fixed 2026-08-14).
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const pins = [
         ['editor-href FEN source exists', /\/editor\\\?fen=\(\[\^"&#\]\+\)/],
         ['underscores map back to spaces before validation', /replace\(\/_\/g, ' '\)/],
@@ -27,7 +27,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 // Verified live 2026-09-17: "Black to play, best move is Nf6" on
 // /analysis/fromPosition/r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R_b_KQ_-_4_4.
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const slice = (name) => '\n' + declSrc(cs, name);
     const lctx = {console};
     vm.createContext(lctx);
@@ -65,7 +65,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 // ---- a game at move zero is White to play, on every site --------------------------------------------
 {
     console.log('\nopening turn:');
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const fn = declSrc(cs, 'turnFromContext');
     // With no move list and no last-move highlight -- a game at its STARTING position -- the turn was
     // read off the board ORIENTATION, which is a PUZZLE rule: a puzzle is a set-up position drawn
@@ -84,7 +84,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 // ---- a board with no last move is still a board -----------------------------------------------------
 {
     console.log('\nturn reader:');
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     // getLastMoveHighlights was made defensive -- it returns [] for "no last move readable" instead
     // of throwing -- and getTurn was still only listening for the throw. `[][1]` is undefined, which
     // sailed past a catch that could no longer fire and into `toSquare.style`. On lichess that is
@@ -103,7 +103,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 // ---- a failed scrape names the line, not the extension id ------------------------------------------
 {
     console.log('\nscrape failure label:');
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const src = declSrc(cs, 'scrapeFailLabel');
     const label = new Function(src + '; return scrapeFailLabel;')();
     // A MADE-UP ID ON PURPOSE. This file is in a public repo; the real unpacked id is a fingerprint
@@ -125,7 +125,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
     ok('the catch uses it', /lastScrapeFail = scrapeFailLabel\(e\);/.test(cs));
 }
 {
-    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const csrc = contentSource();
     const fnText = declSrc(csrc, 'boardShowsBlack') + '\n';
     const c = vm.createContext({});
     vm.runInContext(fnText, c);
@@ -140,7 +140,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
        /: !!getBoard\(\)\?\.querySelector\?\.\('\.cg-wrap'\)\?\.classList\.contains\('orientation-black'\)/.test(csrc));
 }
 {
-    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const csrc = contentSource();
     const fnText = declSrc(csrc, 'figurineSan') + '\n';
     const c = vm.createContext({}); vm.runInContext(fnText, c);
     const f = (a, b) => vm.runInContext('figurineSan', c)(a, b);
@@ -150,7 +150,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 {
     // the Python backend at 125% zoom: a CSS point scales by Chrome's zoom before the screen offset
-    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const csrc = contentSource();
     const span = ['BACKEND_RETRY_MS', 'backendDownUntil', 'useBackend', 'backendRefused', 'BACKEND_PHYSICAL_PX', 'backendOrigin', 'toClickXY'].map(n => declSrc(csrc, n)).join('\n') + '\n';
     const c = vm.createContext({window: {screenX: 100, screenY: 50, outerHeight: 1000, innerHeight: 720},
         config: {python_autoplay_backend: true}, page_zoom: 1.25, refreshPageZoom() {}, tabActive: () => true});
@@ -164,7 +164,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 {
     // audit 3.1.319: chess.com positions with no last-move highlight
-    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const csrc = contentSource();
     const fnSrc = (name) => declSrc(csrc, name) + '\n';
     const at = (href) => { const u = new URL(href); const c = vm.createContext({URLSearchParams, location: {search: u.search, pathname: u.pathname}, site: 'chesscom'});
         vm.runInContext(fnSrc('chesscomUrlFenTurn') + fnSrc('isPuzzlePage'), c); return [vm.runInContext('chesscomUrlFenTurn()', c), vm.runInContext('isPuzzlePage()', c)]; };
@@ -177,7 +177,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 {
     // audit 3.1.319: lichess analysis tree with a sideline (real markup: <move p="..."> with two path characters per ply)
-    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const csrc = contentSource();
     const fnSrc = (name) => declSrc(csrc, name) + '\n';
     const run = (active, pathname = '/analysis') => {
         const mk = (san, p) => ({textContent: san, p, getAttribute: () => p});
@@ -194,7 +194,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 {
     // audit 3.1.319: lichess variants ran as standard chess; the Variant select left Stockfish loaded
-    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8'), psrc = panelSource();
+    const csrc = contentSource(), psrc = panelSource();
     const cfn = (name) => declSrc(csrc, name) + '\n';
     const pfn = (name) => declSrc(psrc, name) + '\n';
     const page = (metaHref, otherHref) => { const link = (h) => h ? {getAttribute: () => h} : null;
@@ -241,7 +241,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
     ok('the Variant select goes through the same path as Detect', /on_settled_change\(elem, \(\) => \{ .*apply_detected_variant\(elem\.value\); \}\);/.test(psrc));
     ok('a drop the page cannot play is said on screen, not only in the console (on our turn: CONTENT3-VIS-1)', /if \(\/\^\[PNBRQ\]@\/i\.test\(best\) && .*\) \{\s*set_idle_reason\(/.test(psrc));
 }
-{ const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const csrc = contentSource();
     // ChessBase: squares start nMarginW inside the model's origin, the board ignores click-click, and a Puzzle Mode move (a one-move line) must not need a board ELEMENT
     const probe = fs.readFileSync(ROOT + '/src/scripts/cb-probe.js', 'utf8');
     const geoSrc = declSrc(probe, 'curGeometry');
@@ -254,7 +254,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
     ok('...a ChessBase move is dragged, and Puzzle Mode aims through the board geometry rather than a board element',
        /const mustDrag = \(site === 'chessbase' && !!cbGeometry\(\)\?\.dragOnly\)/.test(csrc)
        && /function simulatePvMoves\(pv, sessionGen = undefined\) \{[\s\S]{0,600}?if \(!clickableBoardBounds\(\)\)/.test(csrc)); }
-{ const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const csrc = contentSource();
     // Auto-Next on lichess Training: Continue after the end, View the solution after a wrong move, nothing mid-puzzle or on Storm
     const span = ['LICHESS_TRAINING_RE', 'shown', 'lichessTrainingButton'].map(n => declSrc(csrc, n)).join('\n') + '\n';
     const btn = (id) => ({id, disabled: false, offsetWidth: 10, offsetHeight: 10});
@@ -266,7 +266,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
     ok('lichess Training: Continue once a puzzle is over, View the solution after a wrong move, nothing mid-puzzle, never on Storm',
        JSON.stringify(got) === JSON.stringify(['continue', 'solution', null, null, 'continue']), got);
     ok('...and puzzleNextButton routes lichess there', /if \(site === 'lichess'\) return lichessTrainingButton\(\);/.test(csrc)); }
-{ const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const csrc = contentSource();
     // Auto-Next on ChessBase Tactics Solve: Next Position (command id 2) once #tpiPosmsg is PosFinished, never on Sprint
     const sh = declSrc(csrc, 'shown') + '\n';
     const span = ['CHESSBASE_SOLVE_RE', 'chessbaseSolveButton'].map(n => declSrc(csrc, n)).join('\n') + '\n';
@@ -279,7 +279,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
        JSON.stringify(got) === JSON.stringify(['2', '2', null, null]), got);
     ok('...and the same button is re-armed when the end state goes away (ChessBase keeps one button for every position)',
        /if \(site === 'chessbase'\) return chessbaseSolveButton\(\);/.test(csrc) && /if \(puzzleNextClicked && \(!document\.contains\(puzzleNextClicked\) \|\| site === 'chessbase'\)\) puzzleNextClicked = null;/.test(csrc)); }
-{ const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const csrc = contentSource();
     // every board overlay sits below the panel; only the screen-select veil is above it
     const z = Number(csrc.match(/const BOARD_OVERLAY_Z = (\d+);/)[1]), panelZ = Number(csrc.match(/wrap\.style\.cssText = 'position: fixed; z-index: (\d+);/)[1]);
     const stray = csrc.split('\n').filter(l => /pointer-events: none/.test(l) && /z-index: 214748364\d/.test(l));
@@ -287,7 +287,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
        z < panelZ && stray.length === 0 && (csrc.match(/z-index: \$\{BOARD_OVERLAY_Z\}; pointer-events: none/g) || []).length === 3
        && (csrc.match(/boardSvg\((HINT|USER_ARROW|MOVECLASS)_OVERLAY_ID, bounds\)/g) || []).length === 3
        && (csrc.match(/overlayBox\((EVALBAR|EVALHIST|LIVESTATS)_OVERLAY_ID,/g) || []).length === 3, {z, panelZ, stray}); }
-{ const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const csrc = contentSource();
     // a promotion choice is clicked only once it is on screen (BlitzTactics mounts its picker at 0x0)
     const fnText = declSrc(csrc, 'simulatePromotionClicks') + '\n';
     const clicks = [], c = vm.createContext({site: 'blitztactics', PROMO_MIN_MS: 0, console: {warn() {}}});
@@ -306,7 +306,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
        /promotions = document\.querySelector\('\.piece-promotion-modal \.pieces'\)\?\.children;/.test(csrc)); }
 // ---- issue 2: a backend that does not answer moves play to the debugger clicker --------------
 {
-    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const csrc = contentSource();
     const psrc = panelSource();
     const span = ['BACKEND_RETRY_MS', 'backendDownUntil', 'useBackend', 'backendRefused', 'BACKEND_PHYSICAL_PX', 'backendOrigin', 'toClickXY'].map(n => declSrc(csrc, n)).join('\n') + '\n';
     const c = vm.createContext({console: {log() {}, warn() {}}, config: {python_autoplay_backend: true}, page_zoom: 1,
@@ -339,7 +339,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- ENG-2 / PAGE-11: a closed panel costs nothing, a reopen adds nothing ----------------------
 {
-    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const csrc = contentSource();
     const psrc = panelSource();
     const fnText = ['watch_config_changes', 'mark_config_resync', 'on_config_storage_changed', 'apply_live_config_key', 'apply_engine_strength_key'].map(n => declSrc(psrc, n)).join('\n') + '\n';
     const c = vm.createContext({n: 0, chrome: {storage: {onChanged: {addListener() { c.n++; }}}}});
@@ -355,7 +355,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- PAGE-5: Autoplay off and the focus hold are asked again after the think -------------------
 {
-    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const csrc = contentSource();
     const fnText = declSrc(csrc, 'moveHeldBack') + '\n';
     const c = vm.createContext({});
     vm.runInContext('var site = \'lichess\', config = {autoplay: true, background_play: false}, pendingManual = false, active = true; const tabActive = () => active;' + fnText, c);
@@ -368,7 +368,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- PAGE-16: a move that clicked nothing has nothing to verify ------------------------------
 {
-    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const csrc = contentSource();
     const fnText = declSrc(csrc, 'simulateMoveVerified') + '\n' + declSrc(csrc, 'repushAsResume') + '\n';
     const c = vm.createContext({console: {warn() {}}, setTimeout});
     vm.runInContext(`var DROP_RE = /@/, UCI_RE = /^[a-h][1-8][a-h][1-8][qrbnk]?$/, polls = 0, clicks = 0, lastPushKey = 'k', lastDisplayKey = 'k', resumePush = false, config = {}, answer;
@@ -385,7 +385,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- PAGE-18: antichess promotes to a king --------------------------------------------------
 {
-    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const csrc = contentSource();
     const re = vm.runInNewContext(csrc.match(/const UCI_RE = (.+);/)[1]);
     ok('a king promotion is a move, a seven-letter one is not', re.test('e7e8k') && re.test('e7e8q') && re.test('e2e4') && !re.test('e7e8x'));
     ok('every 8x8 move check shares the one pattern', !/\[a-h\]\[1-8\]\[a-h\]\[1-8\]\[qrbn\]/.test(csrc));
@@ -393,7 +393,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- PAGE-8: promotion by piece -----------------------------------------------------------
 {
-    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const csrc = contentSource();
     const span = declSrc(csrc, 'getPromotionSelection') + '\n';
     const pieces = ['wr', 'wn', 'wq', 'wb'].map(k => ({k, classList: {contains: (x) => x === k}}));
     const c = vm.createContext({pieces, site: 'chesscom', isChesscomVariants: () => false, is4PC: () => false,
@@ -404,7 +404,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- PAGE-17: a half-click's selection ---------------------------------------------------------
 {
-    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const csrc = contentSource();
     const span = ['halfClicked', 'fromClickInFlight', 'leftSelected', 'HISTORY_HOLD_MS', 'chesscomViewingHistory'].map(n => declSrc(csrc, n)).join('\n') + '\n';
     const d = vm.createContext({site: 'lichess', sel: {}, document: {querySelector: () => d.sel}});
     vm.runInContext(span.replace('let halfClicked', 'var halfClicked'), d);
@@ -417,7 +417,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- PLAY-7: a resign the page refused does not freeze the game ------------------------------
 {
-    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const csrc = contentSource();
     const psrc = panelSource();
     const span = ['RESIGN_CHECK_MS', 'CONFIRM_POLL_MS', 'repushAsResume', 'resignFailed', 'doGameAction'].map(n => declSrc(csrc, n)).join('\n') + '\n';
     const run = (button, gone, confirmStays, where = 'lichess') => {
@@ -452,7 +452,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- PAGE-4/SYS-1: the probe rendezvous listens only where a probe can exist ----
 {
-    const src = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const src = contentSource();
     const a = src.indexOf('function onProbeAnnounce(e)');
     const body = src.slice(a, src.indexOf('const puzzleCaptures = new Map();'));
     const run = (hostname, stored, detail) => {
@@ -474,7 +474,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- PAGE-9: a minimized panel stays hidden and restores at its Opacity ----
 {
-    const src = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const src = contentSource();
     const body = ['applyPanelStyle', 'restoreOverlay'].map(n => declSrc(src, n)).join('\n');
     const wrap = {style: {opacity: '0'}, querySelector: () => null, getBoundingClientRect: () => ({width: 300})};
     let badge = {remove() { badge = null; }};
@@ -488,7 +488,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- PAGE-14: the 4PC en passant field survives a re-scrape ----
 {
-    const src = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const src = contentSource();
     const a = src.indexOf('const boardKey = Object.keys(board)');
     const body = src.slice(a, src.indexOf('\n', a) + 1)
         + src.slice(src.indexOf('if (boardKey !== fourPCPrevKey)', a), src.indexOf('const ep = fourPCEp;', a));
@@ -504,18 +504,18 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- PAGE-15: a click during a panel drag cannot leave the body click-through ----
 {
-    const src = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const src = contentSource();
     ok('a saved none never comes back', /s\.frame\.style\.pointerEvents = s\.framePE === 'none' \? 'auto' : s\.framePE \|\| ''/.test(src));
 }
 // ---- PAGE-20: the resize grip keeps a grown panel's height ----
 {
-    const src = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const src = contentSource();
     ok('the wrapper follows the frame', /const frameH = parseFloat\(frame\.style\.height\) \|\| panelH\(\);/.test(src)
        && /wrap\.style\.height = `\$\{Math\.round\(24 \+ frameH \* scale\)\}px`/.test(src));
 }
 // ---- PAGE-6: a lichess custom start survives the URL changing ----
 {
-    const src = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const src = contentSource();
     const a = src.indexOf('let analysisStartKey = null;');
     const c = {site: 'lichess', location: {pathname: '/abcd1234/white', search: '', href: 'https://lichess.org/abcd1234/white#3'}};
     vm.runInNewContext(src.slice(a, src.indexOf('function readStartPos(url)')) + ';this.key = startPosKey;', c);
@@ -532,13 +532,13 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- PAGE-19: no light-DOM node carries the product name ----
 {
-    const src = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const src = contentSource();
     ok('neither id is left', !src.includes('mephisto-hide-opp') && !src.includes('mephisto-drag-select'));
     ok('the veil lives in the closed root', /veil\.appendChild\(box\); veil\.appendChild\(hint\);\s*getOverlayRoot\(\)\.appendChild\(veil\);/.test(src));
 }
 // ---- SYS-12: nothing of ours stays in the site's storage ----
 {
-    const src = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const src = contentSource();
     const body = ['SITE_KEYS', 'SITE_LEGACY', 'siteValues', 'loadSiteValues', 'saveSiteValue'].map(n => declSrc(src, n)).join('\n') + '\n';
     const world = (ls, stored) => {
         const writes = {}, removed = [];
@@ -567,7 +567,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- PAGE-12: a site with no move list verifies by the board ----
 {
-    const src = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const src = contentSource();
     const body = declSrc(src, 'simulateMoveVerified') + '\n' + declSrc(src, 'repushAsResume');
     const run = async (boards, records = () => undefined, puzzle = false) => {
         let clicks = 0, i = 0;
@@ -589,7 +589,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- PAGE-13: flipping the board does not swap our side ----
 {
-    const src = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const src = contentSource();
     const body = ['CC_GAME_PATH', 'sidePin', 'bottomColor', 'playerColor', 'boardFlippedFromSide'].map(n => declSrc(src, n)).join('\n') + '\n';
     const lichess = (start) => {
         const st = {bottom: start, plies: 10, path: '/abcd1234/white'};
@@ -614,7 +614,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- PAGE-10: board overlays follow the board with the engine idle ----
 {
-    const src = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const src = contentSource();
     const body = ['overlayPlaced', 'overlayFollowTimer', 'boardPlace', 'overlayFollow'].map(n => declSrc(src, n)).join('\n') + '\n';
     let rect = {left: 10, top: 10, width: 400, height: 400}, tick = null, cleared = 0;
     const log = [];
@@ -638,7 +638,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- PAGE-7: a move waits while a live chess.com board shows history ----
 {
-    const src = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const src = contentSource();
     const body = declSrc(src, 'chesscomViewingHistory') + '\n';
     const run = (path, selIn, nodes = 5) => {
         const list = Array.from({length: nodes}, (_, i) => ({i, contains: (x) => x === 'sel' + i}));
@@ -653,7 +653,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- audit 3.1.328 CLICK-4: a refused move resolves false so the verify chain stops ----
 {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     const a = s.indexOf('function simulateMove(move, deselect'), b = s.indexOf('const orientation = getOrientation();', a);
     const body = s.slice(a, b);
     ok('simulateMove: the invalid-move, drop, taketaketake underpromotion (refuseUnplayable) and no-board refusals all resolve false', (body.match(/return Promise\.resolve\(false\);/g) || []).length === 2 && /if \(refuseUnplayable\(move, isDrop\)\) return Promise\.resolve\(false\);/.test(body)
@@ -661,7 +661,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- the click geometry: a square's rectangle reads back as the same square, both ways round ----
 {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     const c = vm.createContext({Math, String, DOMRect: function (x, y, w, h) { Object.assign(this, {x, y, width: w, height: h}); }});
     vm.runInContext(['squareIndex8', 'squareRect', 'squareUnder', 'FITTS_REF_ID', 'fittsScale'].map(n => declSrc(s, n)).join('\n')
         + '\nthis.rect = squareRect; this.under = squareUnder; this.fitts = fittsScale;', c);
@@ -679,14 +679,14 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- audit 3.1.328 CLICK-3: the 4PC lane obeys Autoplay off and a hidden tab after its think ----
 {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     const a = s.indexOf('const click = async (sq, travel, to = null) => {'), b = s.indexOf('simulateClickSquare(r, 0.8, travel)', a);
     const body = s.slice(a, b);
     ok('4PC click: asks moveHeldBack before clicking and defers a hidden tab', /const held = moveHeldBack\(\);/.test(body) && /deferredWhileHidden = true/.test(body));
 }
 // ---- audit 3.1.328 CLICK-2: the half-click is recorded when the from-click lands ----
 {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     const a = s.indexOf("await simulateClickSquare(getBoundsFromCoords(move.substring(0, 2)), 0.8, pathA);"), b = s.indexOf('const dueEnd = (approachMs + travelMs)', a);
     const body = s.slice(a, b);
     const set = body.indexOf('halfClicked = move.substring(0, 2);'), wait = body.indexOf('await promiseTimeout(dueSecond)');
@@ -694,7 +694,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- audit 3.1.328 CLICK-5: overlays follow the ChessBase canvas board too ----
 {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     const fnText = declSrc(s, 'boardPlace') + '\n';
     const c = vm.createContext({window: {scrollX: 0, scrollY: 0}, Math, getOrientation: () => 'white',
         clickableBoardBounds: () => ({left: 10, top: 20, width: 400, height: 400}), getBoard: () => undefined});
@@ -704,7 +704,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- audit 3.1.328 SCRAPE-2: a chess.com game with Autoplay on is scraped to the latest move ----
 {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     const fnText = declSrc(s, 'scrapePositionFen') + '\n';
     const node = (san, sel) => { const m = {innerText: san, lastElementChild: null, classList: {contains: () => false}}; return {m, w: {lastElementChild: m}}; };
     const n = ['e4', 'e5', 'Nf3'].map(x => node(x));
@@ -719,7 +719,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- audit 3.1.328 SCRAPE-3: a lichess castle with a number, glyph or eval keeps its place ----
 {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     const fnText = declSrc(s, 'hasSanText') + '\n';
     const c = vm.createContext({}); vm.runInContext(fnText, c);
     const mv = (text, san) => ({textContent: text, querySelector: q => q === 'san' && san ? {textContent: san} : null});
@@ -729,7 +729,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- audit 3.1.328 SCRAPE-4: a lichess pieces-only scrape ships the last move for the ep right ----
 {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     const span = declSrc(s, 'scrapePositionPuz') + '\n';
     const sq = (f, r) => ({style: {transform: `translate(${(f - 1) * 50}px, ${(8 - r) * 50}px)`}});
     const pc = (c, t, f, r) => ({classList: Object.assign([c, t], {contains: () => false}), style: sq(f, r).style});
@@ -747,7 +747,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- audit 3.1.328 PAGE-2: keys typed into a panel input do not reach the site ----
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const ovl = ['getOverlayRoot', 'isTextEntry'].map(n => declSrc(cs, n)).join('\n');
     const handlers = {};
     const root = {activeElement: null, addEventListener: (t, f) => { (handlers[t] ||= []).push(f); }};
@@ -762,7 +762,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- audit 3.1.328 PAGE-6: the m9 rendezvous takes only the host's own probe type ----
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const a = cs.indexOf('let ttState = null, ttSid = null;'), b = cs.indexOf('const puzzleCaptures = new Map();', a);
     const run = (host) => {
         const listening = [], sent = [];
@@ -781,7 +781,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- audit 3.1.329 CLICK-3: a 4PC move held back is held before the from-click only ----
 {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     const fnText = declSrc(s, 'SQ4') + '\n' + declSrc(s, 'simulateMove4PC') + '\n';
     const c = vm.createContext({console: {warn() {}}, Math, RegExp, Promise, clicks: [], asks: [],
         window: {innerHeight: 800}, DOMRect: function (x, y, w, h) { Object.assign(this, {x, y, width: w, height: h, left: x, top: y}); }});
@@ -810,7 +810,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- FOURPC-LAND-1: a 4PC move that did not land is pushed again (the panel dedupes the unchanged FEN4) ----
 (async () => {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     const run = async (lands, times = 1, move = 'd2d4', picked = true) => {
         const c = vm.createContext({console: {warn() {}}, Math, RegExp, Promise, JSON, Date, setTimeout, repushes: 0,
             window: {innerHeight: 800}, DOMRect: function (x, y, w, h) { Object.assign(this, {x, y, width: w, height: h, left: x, top: y}); }});
@@ -833,7 +833,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 })().catch(e => { fails++; console.log('FAIL FOURPC-LAND-1 threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.329 SCRAPE-2: only a real Chess960 start is captured off lichess (replaces the 3.1.328 SCRAPE-1 block) ----
 {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     const i = s.indexOf('let seen960Start = null;'), j = s.indexOf('function readStartPos(url) {');
     const c = vm.createContext({Date, written: [], board: null, startPosKey: () => 'k', isChesscomVariants: () => false,
         writeStartPos: (k, v) => c.written.push([k, v.position]), scrapePositionPuz: () => { if (c.board === 'throw') throw new Error('x'); return c.board; }});
@@ -882,7 +882,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- audit 3.1.329 SCRAPE-1: a /variants/chess960 start is read off the variants board ----
 {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     const cut = (from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); return (a < 0 || b < 0) ? '' : s.slice(a, b); };
     const fn = (name) => declSrc(s, name) + '\n';
     const SQ = 50;
@@ -938,7 +938,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- audit 3.1.329 SCRAPE-3: a FINISHED chess.com game follows the viewed move even with Autoplay on ----
 {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     const span = ['RESULT_IN_TEXT', 'chesscomGameOver', 'scrapePositionFen'].map(n => declSrc(s, n)).join('\n') + '\n';
     const node = (san) => { const m = {innerText: san, lastElementChild: null, classList: {contains: () => false}}; return {m, w: {lastElementChild: m}}; };
     const n = ['e4', 'e5', 'Nf3'].map(x => node(x));
@@ -965,7 +965,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- audit 3.1.329 PAGE-3: the scrape-storm trace line carries the route shape, never the game id ----
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const ps = panelSource();
     const fnText = declSrc(cs, 'scrapeStorming') + '\n';
     const pspan = ['DIAG_ROUTE_WORDS', 'diagnostics_path_shape'].map(n => declSrc(ps, n)).join('\n') + '\n';
@@ -981,7 +981,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- audit 3.1.329 PAGE-5: paste, input and composition events from a panel input stop at the panel root ----
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const ovl = ['getOverlayRoot', 'isTextEntry'].map(n => declSrc(cs, n)).join('\n');
     const handlers = {};
     const root = {activeElement: null, addEventListener: (t, f) => { (handlers[t] ||= []).push(f); }};
@@ -996,7 +996,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- audit 3.1.329 X2-2: off lichess a Chess960 start is filed only under a page that names one game ----
 {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     const lru = fs.readFileSync(ROOT + '/lib/lru.min.js', 'utf8');
     const back = 'NRKBBQRN';
     let board = 'b*****';   // a chess.com scrape of a 960 start, h-file first
@@ -1030,7 +1030,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- audit 3.1.329 X2-3: the in-document Chess960 capture is dropped when the page moves to another game ----
 {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     const cut = (from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); return (a < 0 || b < 0) ? '' : s.slice(a, b); };
     const lru = fs.readFileSync(ROOT + '/lib/lru.min.js', 'utf8');
     // the real var-scrape 960 branch, run as one scrape
@@ -1069,7 +1069,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- audit 3.1.329 X3-1: a page naming no game drops the Chess960 capture when the move list empties ----
 {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     const cut = (from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); return (a < 0 || b < 0) ? '' : s.slice(a, b); };
     const lru = fs.readFileSync(ROOT + '/lib/lru.min.js', 'utf8');
     // the real var-scrape 960 branch, run as one scrape
@@ -1114,7 +1114,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- audit 3.1.329 X3-2: a lobby Chess960 capture is filed under the game page the URL becomes ----
 {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     const cut = (from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); return (a < 0 || b < 0) ? '' : s.slice(a, b); };
     const lru = fs.readFileSync(ROOT + '/lib/lru.min.js', 'utf8');
     // the real var-scrape 960 branch, run as one scrape
@@ -1179,7 +1179,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
        doc().go('/game/live/701', 2) === DP, doc().go('/game/live/701', 2));
 }
 // ---- audit 3.1.330 SCRAPEB-2: move 0 of a lichess From Position game ships the page's stated start ----
-{ const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const csrc = contentSource();
     const c = vm.createContext({Date, site: 'lichess', location: {pathname: '/abcd1234', search: '', href: ''}, siteValues: {cache: []}, saveSiteValue: () => {}});
     vm.runInContext(fs.readFileSync(ROOT + '/lib/lru.min.js', 'utf8') + ';\n' + declSrc(csrc, 'DEFAULT_POSITION')
         + declSrc(csrc, 'fenToPuzString') + '\n' + csrc.slice(csrc.indexOf('function loadStartPosCache()'), csrc.indexOf('\n}\n', csrc.indexOf('function writeStartPos(')) + 3) + ';startPosCache = loadStartPosCache();', c);
@@ -1200,7 +1200,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
        /\{position: fromPage, timestamp: Date\.now\(\), stated: true\}/.test(csrc) && /\{position: atStart, timestamp: Date\.now\(\), stated: true\}/.test(csrc));
 }
 // ---- audit 3.1.330 SCRAPEB-3: ChessBase Tactics is a puzzle page, so Puzzle Mode (and Auto-Next) stays on there ----
-{ const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+{ const csrc = contentSource();
     const fnText = declSrc(csrc, 'isPuzzlePage') + '\n';
     const isPuz = (site, pathname) => { const x = vm.createContext({site, location: {pathname}}); vm.runInContext(fnText, x); return vm.runInContext('isPuzzlePage()', x); };
     ok('SCRAPEB-3: tactics.chessbase.com is a puzzle page, like BlitzTactics', isPuz('chessbase', '/') === true && isPuz('blitztactics', '/') === true, isPuz('chessbase', '/'));
@@ -1208,7 +1208,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- audit 3.1.330 SCRAPEB-4: a BlitzTactics pieces-only scrape ships the last move for the ep right too ----
 {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     const span = declSrc(s, 'scrapePositionPuz') + '\n';
     const sq = (f, r) => ({style: {transform: `translate(${(f - 1) * 50}px, ${(8 - r) * 50}px)`}});
     const pc = (c, t, f, r) => ({classList: Object.assign([c, t], {contains: () => false}), style: sq(f, r).style});
@@ -1230,7 +1230,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- audit 3.1.330 SCRAPEA-1: Autoplay never clicks onto a FINISHED chess.com game's board ----
 {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     const span = ['RESULT_IN_TEXT', 'chesscomGameOver', 'ccGameEnded', 'moveHeldBack'].map(n => declSrc(s, n)).join('\n') + '\n';
     let modal = false;
     const c = vm.createContext({site: 'chesscom', location: {pathname: '/game/live/123'}, CC_GAME_PATH: /^\/(game|play)(\/|$)/,
@@ -1267,7 +1267,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- audit 3.1.330 SCRAPEA-2: one empty read of the move list mid-game keeps the Chess960 start ----
 {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     const cut = (from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); return (a < 0 || b < 0) ? '' : s.slice(a, b); };
     const lru = fs.readFileSync(ROOT + '/lib/lru.min.js', 'utf8');
     const branch = cut("if (config.variant === 'fischerandom') {", "\n        let moves = getMoveRecords();");
@@ -1331,7 +1331,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- audit 3.1.330 SCRAPEA-3: a new game's start seen under the previous game's URL does not overwrite that game's ----
 {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     const cut = (from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); return (a < 0 || b < 0) ? '' : s.slice(a, b); };
     const lru = fs.readFileSync(ROOT + '/lib/lru.min.js', 'utf8');
     const branch = cut("if (config.variant === 'fischerandom') {", "\n        let moves = getMoveRecords();");
@@ -1389,7 +1389,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- audit 3.1.330 CLICKA-5: a premove from-click still in flight when the real move arrives earns the lead click ----
 {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     const half = ['halfClicked', 'fromClickInFlight', 'leftSelected', 'HISTORY_HOLD_MS', 'chesscomViewingHistory'].map(n => declSrc(s, n)).join('\n') + '\n';
     const c = vm.createContext({console: {log() {}, warn() {}}, setTimeout, Promise, Date, Math, clicks: [], sel: null,
         DOMRect: function (x, y, w, h) { Object.assign(this, {x, y, width: w, height: h}); }});
@@ -1441,7 +1441,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- audit 3.1.330 PAGEB-1 / PAGEA-3: the m9 rendezvous is not answered on lichess/chess.com game pages ----
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const a = cs.indexOf('let ttState = null, ttSid = null;'), b = cs.indexOf('const puzzleCaptures = new Map();', a);
     // a page script's own announce, the install check: does anything answer on the name it chose?
     const answers = (url) => {
@@ -1470,7 +1470,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- audit 3.1.330 PAGEA-4: Puzzle Auto-Next presses Next with a trusted click, never element.click() ----
 (async () => {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const fnText = ['PUZZLE_NEXT_REARM_MS', 'PUZZLE_NEXT_REPRESSES', 'puzzleNextLatched', 'maybeAdvancePuzzle'].map(n => declSrc(cs, n)).join('\n') + '\n';
     let clock = 1e6;
     const run = (refuse) => {
@@ -1507,7 +1507,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 })().catch(e => { fails++; console.log('FAIL PAGEA-4 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 BOUNDARY-4: Python-clicker coordinates are physical pixels on Windows ----
 {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     const span = ['BACKEND_RETRY_MS', 'backendDownUntil', 'useBackend', 'backendRefused', 'BACKEND_PHYSICAL_PX', 'backendOrigin', 'toClickXY'].map(n => declSrc(s, n)).join('\n') + '\n';
     // screenX 200, chrome bar 80 DIP above a 900-DIP viewport; the point is 100,50 CSS px into the page
     const at = (platform, dpr, zoom, uaPlatform) => {
@@ -1525,7 +1525,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- audit 3.1.330 CLICKB-1: a clicked panel checkbox or select does not kill the hotkeys ----
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     // the root stop: real getOverlayRoot (and the typing test beside it) against a fake closed root
     const ovl = ['getOverlayRoot', 'isTextEntry'].map(n => declSrc(cs, n)).join('\n');
     const handlers = {};
@@ -1564,7 +1564,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- audit 3.1.330 PAGEA-5: typing in the panel is stopped before the page's capture listeners ----
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const man = JSON.parse(fs.readFileSync(ROOT + '/manifest.json', 'utf8'));
     const entry = man.content_scripts.find(x => (x.js || []).includes('src/scripts/key-guard.js'));
     ok('PAGEA-5: key-guard.js runs at document_start in the isolated world on every page the panel can open on',
@@ -1622,7 +1622,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- audit 3.1.330 CLICKB-4: a panel docked Right does not sit under the page's scrollbar ----
 {
-    const src = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const src = contentSource();
     const body = declSrc(src, 'applyPanelStyle') + '\n';
     const run = (dock) => {
         const wrap = {style: {opacity: '1', left: '12px', right: 'auto'}, querySelector: () => null,
@@ -1642,7 +1642,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- L13 (audit 3.1.330 follow-up): a closed toolbar popup takes the overlay host div out of the site's body too ----
 {
-    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const csrc = contentSource();
     const s = csrc.indexOf('chrome.runtime.onConnect.addListener((port) => {\n    if (port.name !== \'mephisto-toolbar-popup\') return;');
     const e = csrc.indexOf('\n});\n', s) + 5;
     if (s < 0) { fails++; console.log('FAIL L13: could not slice the toolbar-popup port listener'); }
@@ -1669,7 +1669,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- L1 (audit 3.1.330 follow-up): Storm and Racer boards are never filed as a custom start ----
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const span = '\n' + declSrc(cs, 'onPositionLoad') + '\n';
     const filed = [];
     const ctx = {console: {log() {}}, site: 'lichess', DEFAULT_POSITION: 'w*****std*****', location: {pathname: '/'},
@@ -1686,7 +1686,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- L15 (audit 3.1.330 follow-up): a game control gets ONE click, even when it stays mounted behind its confirm ----
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const span = '\n' + declSrc(cs, 'clickLandsOn') + '\n' + declSrc(cs, 'pressControl') + '\nfunction useBackend() { return false; }\n' + declSrc(cs, 'trustedPress') + '\n';
     // the control never leaves the document (a chess.com button behind its modal); `top` is what sits at its centre
     const run = (top, answer) => {
@@ -1733,7 +1733,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- audit 3.1.331 CONTENT1-1: an automove's timing does not leak into the in-page panel's own config ----
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const src = declSrc(cs, 'handleExtensionMessage'), helpers = ['answerPositionPoll', 'playAutomove', 'adoptPanelConfig', 'setPanelStyle'].map(n => declSrc(cs, n)).join('\n');
     // the real handler, every free name it reaches resolved through one scope: explicit state below,
     // any other non-global name a no-op that returns a settled promise (the click simulators chain .catch/.finally)
@@ -1758,7 +1758,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- audit 3.1.331 CONTENT1-2: Streamer Alert asks again on a new position, not only on a config push ----
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const fn = (name) => declSrc(cs, name);
     // the real pushPosition + maybeCheckStreamer; free names resolve through one scope (globals natively)
     let now = 1e12, fen = 'start', topName = 'Opponent', answer = {live: false}, asks = [];
@@ -1795,7 +1795,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- audit 3.1.331 CONTENT1-3: the Live Stats strip names mistakes and inaccuracies before the classifier has graded anything ----
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const src = declSrc(cs, 'overlayBox') + '\n' + declSrc(cs, 'uiText') + '\n' + declSrc(cs, 'drawLiveStats');
     const box = {style: {}, innerHTML: ''};
     const strip = (cls, white, black) => {
@@ -1821,7 +1821,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- audit 3.1.331 CONTENT2-1: a 4PC pawn CAPTURE writes no en-passant field (was 'NaN:<sq>', which Tetrarch refuses) ----
 {
-    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const csrc = contentSource();
     const span = ['FOURPC_SEATS', 'FOURPC_FILES', 'FOURPC_BACK', 'fourPCPrev', 'fourPCPrevKey', 'fourPCTurn', 'fourPCLastMover', 'fourPCCastleMem', 'fourPCPrevPath', 'fourPCResetIfNavigated', 'fourPCSeen', 'fourPCFail', 'is4PC', 'is4PCGame', 'fourPCTurnFrom', 'labelGeometry', 'fourPCGeometry', 'fourPCBoard', 'fourPCSquare', 'fourPCCastling', 'fourPCDiff', 'fourPCEnPassant'].map(n => declSrc(csrc, n)).join('\n') + '\n';
     const c = vm.createContext({console, Set, Math, parseInt, JSON, location: {pathname: '/variants/4-player-chess/game/1'}, site: 'chesscom'});
     vm.runInContext('var lastScrapeFail;' + span, c);
@@ -1836,7 +1836,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- audit 3.1.331 CONTENT2-2: 4PC castling rights never come back once the king has moved, even between home squares 7 and 8 ----
 {
-    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const csrc = contentSource();
     const span = ['FOURPC_SEATS', 'FOURPC_FILES', 'FOURPC_BACK', 'fourPCPrev', 'fourPCPrevKey', 'fourPCTurn', 'fourPCLastMover', 'fourPCCastleMem', 'fourPCPrevPath', 'fourPCResetIfNavigated', 'fourPCSeen', 'fourPCFail', 'is4PC', 'is4PCGame', 'fourPCTurnFrom', 'labelGeometry', 'fourPCGeometry', 'fourPCBoard', 'fourPCSquare', 'fourPCCastling'].map(n => declSrc(csrc, n)).join('\n') + '\n';
     const loc = {pathname: '/variants/4-player-chess/game/1'};
     const c = vm.createContext({console, Set, Math, parseInt, JSON, Object, location: loc, site: 'chesscom'});
@@ -1860,7 +1860,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- audit 3.1.331 CONTENT2-3: an Auto Resign within 5 s of an Auto Draw offer is still pressed ----
 {
-    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const csrc = contentSource();
         const span = ['RESIGN_CHECK_MS', 'CONFIRM_POLL_MS', 'repushAsResume', 'resignFailed', 'doGameAction'].map(n => declSrc(csrc, n)).join('\n') + '\n';
     const run = (seq) => {
         const c = vm.createContext({pressed: [], sent: [], clock: {t: 1e6}, setTimeout: () => {}});
@@ -1879,7 +1879,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- audit 3.1.331 PUZPROBE-1: a SAN solution beside a FEN (chess.com Daily Puzzle) is read, not dropped as unread ----
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const pz = fs.readFileSync(ROOT + '/src/scripts/puz-probe.js', 'utf8');
     const i = cs.indexOf('const puzzleCaptures = new Map();'), j = cs.indexOf('\n});\n', cs.indexOf('self.puzzleCaptureDebug')) + 5;
     // the probe, in its own world, turns a payload into the `found` array the content side receives
@@ -1922,7 +1922,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- puzzle capture helpers: the start positions offered, the legal pairing, and the lichess ply cut ----
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const i = cs.indexOf('const puzzleCaptures = new Map();'), j = cs.indexOf('\n});\n', cs.indexOf('self.puzzleCaptureDebug')) + 5;
     const c = vm.createContext({console: {log() {}}}); c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
@@ -2200,7 +2200,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- audit 3.1.331 CBPROBE-1: the ChessBase late re-measure asks the probe, so a scroll during the think moves the drag with the board ----
 {
-    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const csrc = contentSource();
     const probe = fs.readFileSync(ROOT + '/src/scripts/cb-probe.js', 'utf8');
     // the real probe and the real content-script side over a synchronous fake event bus
     const listeners = {};
@@ -2229,7 +2229,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- audit 3.1.332 CONTENT1-1 / PUZPROBE-1: a Daily Puzzle SAN capture with a result or move-number token still decodes ----
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const pz = declSrc(cs, 'puzzleSanToUci');
     const c = vm.createContext({console}); c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
@@ -2247,7 +2247,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- audit 3.1.332 CONTENT1-2: a move sent with think=null budgets the configured think, so the watchdog never drops the guard mid-think ----
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const mv = ['movingWatchdog', 'movingSince', 'movingBudget', 'movingSpeculative', 'moveGen', 'beginMoving', 'endMoving'].map(n => declSrc(cs, n)).join('\n');
     let T = 0, timers = [], pushes = 0;
     const c = vm.createContext({console, Number, Date: {now: () => T},
@@ -2281,7 +2281,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- audit 3.1.332 CONTENT2-1: a 4PC en-passant square lasts until the PUSHER moves again, not one ply ----
 {
-    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const csrc = contentSource();
     const span = ['FOURPC_SEATS', 'FOURPC_FILES', 'FOURPC_BACK', 'fourPCPrev', 'fourPCPrevKey', 'fourPCTurn', 'fourPCLastMover', 'fourPCCastleMem', 'fourPCPrevPath', 'fourPCResetIfNavigated', 'fourPCSeen', 'fourPCFail', 'is4PC', 'is4PCGame', 'fourPCTurnFrom', 'labelGeometry', 'fourPCGeometry', 'fourPCBoard', 'fourPCSquare', 'fourPCCastling', 'fourPCDiff', 'fourPCEnPassant'].map(n => declSrc(csrc, n)).join('\n') + '\n';
     const c = vm.createContext({console, Set, Math, parseInt, JSON, Array, location: {pathname: '/variants/4-player-chess/game/1'}, site: 'chesscom'});
     vm.runInContext('var lastScrapeFail;' + span, c);
@@ -2312,7 +2312,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- audit 3.1.332 CONTENT2-2: a 4PC re-scrape while the move table lags keeps the turn the board diff gave ----
 {
-    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const csrc = contentSource();
     const fourPC = ['FOURPC_SEATS', 'FOURPC_FILES', 'FOURPC_BACK', 'fourPCPrev', 'fourPCPrevKey', 'fourPCTurn', 'fourPCLastMover', 'fourPCCastleMem', 'fourPCPrevPath', 'fourPCResetIfNavigated', 'fourPCSeen', 'fourPCFail', 'is4PC', 'is4PCGame', 'fourPCTurnFrom', 'labelGeometry', 'fourPCGeometry', 'fourPCBoard', 'fourPCSquare', 'fourPCCastling', 'fourPCDiff', 'fourPCEnPassant', 'fourPCModeCache', 'fourPCMode', 'fourPCModeDetect', 'fourPCModeLast', 'fourPCModeLog', 'scrapePosition4PC', 'fourPCSquareXY', 'fourPCOurSeat'].map(n => declSrc(csrc, n)).join('\n');
     // a fake chess.com 4PC DOM: coordinate labels, translated .piece nodes, the four-column move table
     const SZ = 50, files = 'abcdefghijklmn', seatIdx = {R: 0, B: 1, Y: 2, G: 3};
@@ -2361,7 +2361,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- audit 3.1.332 CONTENT2-3: lichess's "1.5+1" is a 90 s base, not 5 minutes ----
 {
-    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const csrc = contentSource();
     const fnText = declSrc(csrc, 'tcBaseSeconds') + '\n';
     const cc = vm.createContext({}); vm.runInContext(fnText, cc);
     const got = vm.runInContext("[tcBaseSeconds('1.5+1 • Casual • Bullet'), tcBaseSeconds('1.5+0'), tcBaseSeconds('\\n 1.5+1\\n • Rated • Bullet')].join()", cc);
@@ -2371,7 +2371,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- audit 3.1.332 CONTENT2-4: Grind Mode and Accept Rematch send no trusted click into our panel when it covers the button ----
 {
-    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const csrc = contentSource();
     const panel = {id: 'panel', contains: () => false};
     const mkBtn = () => { const b = {clicks: 0, click() { b.clicks++; }, getBoundingClientRect: () => ({left: 100, top: 200, width: 40, height: 20}),
         contains: (n) => n === b, classList: {contains: () => true}, offsetParent: {}, disabled: false}; return b; };
@@ -2510,7 +2510,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
     }
 }
 {
-    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const csrc = contentSource();
     const psrc = panelSource();
     // the real drag-end listener, run on a right-docked panel dragged to the middle of the screen
     const a = csrc.indexOf("window.addEventListener('mouseup', () => {\n        // Only a real drag-end");
@@ -2543,7 +2543,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
     ok('CONTENT1-1 (3.1.335): the sync sets the Dock select to the content script\'s value', dk.value === 'free', dk.value);
 }
 {
-    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const csrc = contentSource();
     // the real blur selector + applyHideOpponent, and the real pushPosition, with the page stubbed
     const D = (n) => declSrc(csrc, n) + '\n';
     const code = D('HIDE_OPP_SELECTORS') + D('oppBox') + 'let hideOppMatched = null;\n' + ['hideOppStyle', 'hideOppSelector', 'applyHideOpponent', 'pushPosition'].map(D).join('')
@@ -2577,7 +2577,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
     } else ok('CONTENT1-2 (3.1.335): slice built', false);
 }
 {
-    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const csrc = contentSource();
     // the real onProbeAnnounce wires the tt/cb update listeners; fire them with the panel open and closed
     const code = 'let ttState = null, ttSid = null, cbState = null, cbSid = null, puzSid = null;\n'
         + declSrc(csrc, 'onProbeAnnounce') + '\n;globalThis.announce = onProbeAnnounce;';
@@ -2605,7 +2605,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
     } else ok('CONTENT1-3 (3.1.335): slice built', false);
 }
 {
-    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const csrc = contentSource();
     // the real getOverlayRoot + startDragSelect, on a tiny fake DOM
     const code = 'let overlayHost = null, overlayRoot = null, dragVeil = null, endDragSelect = null, moveGen = 0;\n'
         + 'function endMoving() {} function notePanelState() {} function applyHideOpponent() {} function removeOverlay() { closeWhileVeil(); }\n'
@@ -2650,7 +2650,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- audit 3.1.335 CONTENT2-1: Drag Pieces is gated on the Move Time setting, not the clock-paced move_time ----
 {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     const half = ['halfClicked', 'fromClickInFlight', 'leftSelected', 'HISTORY_HOLD_MS', 'chesscomViewingHistory'].map(n => declSrc(s, n)).join('\n') + '\n';
     // the real pushConfig handling, and the real line that applies one move's timing
     // the branch hands the message to adoptPanelConfig: the real function, called the same way
@@ -2702,7 +2702,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- audit 3.1.335 CONTENT2-2: with Background Play off, Grind, Accept Rematch and Auto-Next hold their clicks while the tab is away ----
 {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     const timers = [];
     const c = vm.createContext({console: {log() {}, warn() {}, debug() {}}, Math, Number,
         setTimeout: (f, ms) => { timers.push(f); return timers.length; }, clearTimeout: (id) => { timers[id - 1] = null; },
@@ -2762,7 +2762,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- audit 3.1.335 CONTENT2-3: a mutation folded into a scrape-retry chain still reaches Auto-Next ----
 {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     // fake clock: timers run in due order
     let now = 0; const q = [];
     const c = vm.createContext({console: {log() {}, warn() {}}, performance: {now: () => now},
@@ -2887,7 +2887,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- audit 3.1.337 CONTENT1-1: eval bar, graph, Live Stats and the opponent toast draw on ChessBase ----
 {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     const mkEl = () => {
         const kids = [];
         const el = {style: {}, id: '', className: '', textContent: '', innerHTML: '', kids,
@@ -2929,7 +2929,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- audit 3.1.337 CONTENT2-1: the 400-entry puzzle-capture cap evicts the least recently captured, so a re-served puzzle survives ----
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const libChess = fs.existsSync(ROOT + '/lib/chess.js') ? ROOT + '/lib/chess.js' : ROOT + '/../tree/lib/chess.js';
     const i = cs.indexOf('const puzzleCaptures = new Map();'), j = cs.indexOf('\n});\n', cs.indexOf('self.puzzleCaptureDebug')) + 5;
     const c = vm.createContext({console: {log() {}}}); c.self = c;
@@ -2971,7 +2971,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- CONTENT3-1: a think drift squeezed into a short think keeps its drawn speed, not its length ----
 (() => {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const plan = ['THINK_DRIFT', 'DRIFT_MIN_THINK_MS', 'DRIFT_SQ_MED', 'DRIFT_SPEED_SQ_S', 'DRIFT_REST_MS', 'DRIFT_LEG_MS', 'planThinkDrift'].map(n => declSrc(cs, n)).join('\n') + '\n';
     const planThinkDrift = new Function(plan + 'return planThinkDrift;')();
     let s = 4242;
@@ -3003,7 +3003,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 })();
 // ---- CONTENT3-2: the resign/draw confirm is looked for after the first press lands, not once at 900 ms ----
 (() => {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const press = '\n' + declSrc(cs, 'clickLandsOn') + '\n' + declSrc(cs, 'pressControl') + '\nfunction useBackend() { return false; }\n' + declSrc(cs, 'trustedPress') + '\n';
     const span = ['RESIGN_CHECK_MS', 'CONFIRM_POLL_MS', 'repushAsResume', 'resignFailed', 'doGameAction'].map(n => declSrc(cs, n)).join('\n') + '\n';
     // workerMs: how long the worker takes to land a trusted click (1.4-1.6 s measured under load)
@@ -3049,7 +3049,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 })();
 // ---- CONTENT3-3: a crazyhouse drop is carried from the pocket lichess lets you use, not always the bottom one ----
 (() => {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const span = ['DROP_RE', 'POCKET_ROLE', 'pocketPieceBounds'].map(n => declSrc(cs, n)).join('\n') + '\n';
     // A two-pocket lichess page as crazyView draws it: `div.pocket.pocket-<top|bottom>`, `usable` on the
     // one you may drag from, one `piece[data-role][data-nb]` per role. A tiny selector matcher for
@@ -3083,7 +3083,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 })();
 // ---- CONTENT3-4: a lichess analyse tree at its root reads as the start on study, broadcast and game-analysis pages too ----
 (() => {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const fnSrc = (name) => declSrc(cs, name) + '\n';
     // the tree from the 3.1.319 check: 1.e4 e5 2.Nf3 with the sideline 1...c5, and no active node (the root)
     const run = (pathname) => {
@@ -3106,7 +3106,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 })();
 // ---- CONTENT3-5: Grind Mode re-arms after deferring to a rematch offer that then goes away ----
 (() => {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     const mk = () => {
         const timers = [];
         const c = vm.createContext({console: {log() {}, warn() {}, debug() {}}, Math, Number, offer: true, clicks: [],
@@ -3174,7 +3174,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 })();
 // ---- audit 3.1.337 PUZPROBE-1: a lichess user id shaped like a move is not taken as the puzzle's solution ----
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const pz = fs.readFileSync(ROOT + '/src/scripts/puz-probe.js', 'utf8');
     // the baseline copy carries no lib/, so chess.js falls back to the working tree's
     const libPath = fs.existsSync(ROOT + '/lib/chess.js') ? ROOT + '/lib/chess.js' : ROOT.replace(/\/snap$/, '/tree') + '/lib/chess.js';
@@ -3290,7 +3290,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- audit 3.1.337 STORES-1: Blink's legacy textInput from a panel field is stopped like the other text events ----
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     // key-guard.js, real file: a window CAPTURE listener for textInput that calls the hook
     const reg = [];
     const g = vm.createContext({window: {addEventListener: (t, f, cap) => reg.push([t, f, cap])}});
@@ -3333,7 +3333,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 (() => {
     const rules = (css) => { css = css.replace(/\/\*[\s\S]*?\*\//g, ''); const out = []; const re = /([^{}]+)\{([^{}]*)\}/g; let m;
         while ((m = re.exec(css))) out.push({ sels: m[1].trim().replace(/^@[^{]*$/, '').split(',').map(s => s.trim()), body: m[2], at: m.index }); return out; };
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     // The real move into the title bar: which slot class it lands in and which inline props it gets.
     const slotCls = (cs.match(/bar\.querySelector\('\.([\w-]+)'\)/) || [])[1];
     const mv = cs.match(/barStatus\.style\.cssText = ([\s\S]*?);\n/);
@@ -3555,7 +3555,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // G3: content-script.js pure helpers, sliced from the real source
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const fn = (name) => declSrc(cs, name) + '\n';
     const stmt = (head) => { const a = cs.indexOf(head); if (a < 0) throw new Error('G3: no ' + head); return cs.slice(a, cs.indexOf(';\n', a) + 2); };
     const c = vm.createContext({console, Chess: undefined});
@@ -3641,7 +3641,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // G3: content-script.js variant detection and puzzle routes, against a stubbed location
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const fn = (name) => declSrc(cs, name) + '\n';
     const at = (site, pathname, meta) => {
         const c = vm.createContext({site, location: {pathname, search: ''},
@@ -3679,7 +3679,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // G3: content-script.js planThinkDrift with a scripted random source
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const drift = ['THINK_DRIFT', 'DRIFT_MIN_THINK_MS', 'DRIFT_SQ_MED', 'DRIFT_SPEED_SQ_S', 'DRIFT_REST_MS', 'DRIFT_LEG_MS', 'planThinkDrift'].map(n => declSrc(cs, n)).join('\n');
     const c = vm.createContext({Math});
     vm.runInContext(drift.replace(/^const /gm, 'var '), c);
@@ -3695,7 +3695,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 
 // ==== THINK WAKES ON A MOVED BOARD ====
 {
-    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const csrc = contentSource();
     const span = ['wakeThink', 'thinkWait'].map(n => declSrc(csrc, n)).join('\n') + '\n';
     const c = vm.createContext({setTimeout, clearTimeout});
     vm.runInContext(span.replace('let wakeThink', 'var wakeThink'), c);
@@ -3717,7 +3717,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 
 // ==== PANEL CLICK-THROUGH ONLY UNDER THE PANEL ====
 {
-    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const csrc = contentSource();
     const span = ['panelCoversPoint', 'badgeThroughDepth', 'badgeClickThrough', 'clickThroughDepth', 'panelClickThrough', 'pressThroughArms', 'pressThroughSeq', 'withPanelClickThrough'].map(n => declSrc(csrc, n)).join('\n') + '\n';
     const el = () => ({style: {pointerEvents: ''}, querySelector() { return this.frame; },
                        getBoundingClientRect: () => ({left: 1000, right: 1400, top: 0, bottom: 500})});
@@ -3753,7 +3753,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
     // 07.12.2026: lichess renamed the wide layout's move list (r7lv > dv2x > aux8). With no known selector the
     // structural fallback needs 6 moves, so plies 1-5 had no list: Autoplay's 1.e4 read as not registered, the
     // scrape lost the side to move, and 15 s games flagged after one move, 4 of 4. Markup below is the live one.
-    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const csrc = contentSource();
     const el = (tag, cls = '', text = '', kids = []) => {
         const e = {tagName: tag.toUpperCase(), textContent: text || kids.map(k => k.textContent).join(''), children: kids, parentElement: null,
                    classList: {contains: (c) => cls.split(' ').includes(c)},
@@ -3791,7 +3791,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 // once measured live (rig titlebar.mjs, 08.12.2026); before it the status was 2.5 px high and the
 // (I) hint 2.5 px low. The status must shed popup.css's #game-detection box, the buttons centre their hint.
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
     const status = (cs.match(/barStatus\.style\.cssText = ([\s\S]*?);\n/) || [])[1] || '';
     ok('title bar: the moved status line resets the margin, height and line height popup.css gives #game-detection',
@@ -3802,7 +3802,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- GRIP-FIT: the resize grip never drags the panel's bottom (and itself) out of the window ----
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     // measured in the rig: uncapped, a 940px panel stood 1095px tall in a 950px window; capped, the grip stops at y 940
     // the width math moved into gripResizeW (VIS-PANELFRAME-6): the same caps, run rather than pinned
     const g = vm.createContext({POPUP_W: 568, window: {innerWidth: 1580}, panelViewH: () => 950});
@@ -3816,7 +3816,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- PANEL-IN-VIEW: the panel's bottom (and the resize grip) is kept inside the window ----
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const c = {window: {innerHeight: 950}, document: {documentElement: {clientHeight: 950}}};
     vm.runInNewContext(declSrc(cs, 'panelViewH') + '\n' + declSrc(cs, 'keepPanelInView') + '\nthis.keep = keepPanelInView;', c);
     const run = (top, height, pe = 'auto', vh = 950, client = vh) => {
@@ -3841,7 +3841,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- BADGE-SPOT: the minimized panel's restore badge keeps off the site's account menu and the board ----
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     try {
         const c = vm.createContext({window: {innerWidth: 1500, innerHeight: 950}, bb: null});
         vm.runInContext(declSrc(cs, 'RESTORE_BADGE_SIZE') + '\n' + declSrc(cs, 'restoreBadgeSpot') + '\nfunction clickableBoardBounds() { return bb; }', c);
@@ -3858,8 +3858,8 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- CC-SETUP: a chess.com /analysis position set up for Black is Black to move (it was analysed for White) ----
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
-    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const cs = contentSource();
+    const bg = workerSource();
     try {
         let now = 1e6, sent = 0, answer = null;
         const c = vm.createContext({Date: {now: () => now}, String, URL, location: {pathname: '/analysis'},
@@ -3916,7 +3916,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 // top rank ('1' flipped, '8' not); "Each square" labels every square ('h1' first when flipped, 'a8'
 // not); Outside draws `coordinate-grey` only. An exact '1' test read every Each-square board as White.
 {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     const each = (flipped) => {
         const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], ranks = ['1', '2', '3', '4', '5', '6', '7', '8'];
         const r = flipped ? [...files].reverse() : files, i = flipped ? ranks : [...ranks].reverse();
@@ -3943,7 +3943,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 // BOOK_H, and popup.css sizes the body to the same totals. Runs the REAL panelH and setPanelBook.
 {
     try {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
     const c = vm.createContext({resizePanelBox: () => {}});
     vm.runInContext(['COMPACT_H', 'panelCompact', 'BOOK_H', 'BOOK_NOTE_H', 'panelBook', 'panelH', 'POPUP_H', 'setPanelBook'].map(n => declSrc(s, n)).join('\n')
@@ -3963,7 +3963,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 // popup.css #book-lines max-height (name + header + 5 moves), or the panel cuts the 5th move.
 {
     try {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
     const B = vm.runInContext(declSrc(s, 'BOOK_H') + '\nBOOK_H', vm.createContext({}));
     const max = Number((css.match(/\n#book-lines \{[^}]*?max-height:\s*(\d+)px/) || [])[1]);
@@ -3972,7 +3972,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- audit 3.1.343 VIS-PANELBOARD-8: the page overlay's rank digit was white on every badge ----
 {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     const p = panelSource();
     const c = vm.createContext({});
     vm.runInContext(`${declSrc(s, 'hintBadgeInk')}\n${['LINE_COLORS', 'PV_WALK_COLOR', 'contrast_hex', 'arrow_badge_ink'].map(n => declSrc(p, n)).join('\n')}`, c);
@@ -3987,7 +3987,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- audit 3.1.343 VIS-PANELBOARD-4 / SHOT-LIVE-12 / VIS-CSS-24: the page overlay drew a label on its own shaft ----
 {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     const c = vm.createContext({out: null});
     // a 400 px board, White at the bottom: a1 is (25, 375), h8 (375, 25)
     vm.runInContext(`${declSrc(s, 'UCI_RE')}
@@ -4019,7 +4019,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 // and it only grows while compact stays on, so a per-move line count cannot bounce the button row.
 {
     try {
-        const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+        const cs = contentSource();
         const S = 0.8, TOP = 100;   // the panel's scale, and the body's top on screen
         const el = (id, {end = 0, h = 20, pos = 'static', bottom = 'auto', hidden = false} = {}) =>
             ({id, hidden, pos, bottom, offsetHeight: h, getBoundingClientRect: () => ({bottom: TOP + end * S})});
@@ -4072,7 +4072,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
     // a div with click handlers only: Tab never reached them, so a keyboard user could close, minimize or
     // restore the panel only by hotkey. They are buttons to the keyboard and to screen readers now.
     try {
-        const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+        const cs = contentSource();
         const c = vm.createContext({});
         vm.runInContext(declSrc(cs, 'keyboardPressable'), c);
         const mkEl = () => {
@@ -4136,7 +4136,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 
 // ==== STORES-RARE-1: hotkeys fire by physical key while a non-Latin layout is active ====
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     // the REAL config-store.js and the REAL keydown listener
     const c = {console, location: {protocol: 'https:'}, navigator: {},
         chrome: {storage: {local: {get: async () => ({}), set() {}, remove() {}}, onChanged: {addListener() {}}}}};
@@ -4167,7 +4167,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 }
 // ---- TRICKY-STRIP: the Live Stats strip names Tricky moves from the real classifier tables, in its colour, unpluralised ----
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const box = {style: {}, innerHTML: ''};
     const c = vm.createContext({LIVESTATS_OVERLAY_ID: 'x', EVALHIST_OVERLAY_ID: 'y', EVALHIST_H: 96, BOARD_OVERLAY_Z: 1,
         window: {scrollX: 0, scrollY: 0}, overlayEl: (id) => id === 'x' ? box : null, getOverlayRoot: () => ({appendChild() {}}),
@@ -4186,7 +4186,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 // Each tab writes its whole start list back from a copy loaded once; a copy from before the other
 // tab's start dropped that start (a chess.com 960 game then replayed from the standard start).
 {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     const lru = fs.readFileSync(ROOT + '/lib/lru.min.js', 'utf8');
     const from = s.indexOf('function mergeStoredStarts(');
     const merge = from < 0 ? '' : s.slice(from, s.indexOf('/* extension context not ready */ }', from) + 36);
@@ -4233,7 +4233,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 // A Cyrillic layout types 'ф' on the A key: no Latin binding ever equalled it, so Autoplay and Panic
 // did nothing while that layout was on. Real config-store.js and the real listener.
 (async () => {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const area = {};
     const sc = vm.createContext({console, location: {protocol: 'https:'}, navigator: {},
         chrome: {storage: {local: {get: async () => ({...area}), set: (o) => { Object.assign(area, o); }, remove: (k) => { delete area[k]; }},
@@ -4269,7 +4269,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 // The automove writes its clock-paced timing into config; a push landing mid-move replaced config with
 // the raw settings, so the clicks still to come used the full Move Time. Real pushConfig branch.
 {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     // the branch hands the message to adoptPanelConfig: the real function, called the same way
     const pushBody = /\} else if \(response\.pushConfig\) \{\n\s*adoptPanelConfig\(response\);\n\s*\} else if/.test(s)
         ? declSrc(s, 'adoptPanelConfig') + '\nadoptPanelConfig(response);' : 'throw new Error("pushConfig branch changed");';
@@ -4296,7 +4296,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 // ---- audit 3.1.343 CONTENT1-RARE-4: a held hotkey acts once, not once per auto-repeat ----
 // Each auto-repeat keydown ran the action again, so a held Autoplay key ended in a coin-flip state.
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const kd = cs.indexOf("document.addEventListener('keydown', (e) => {\n    if (!self.MephistoPanel?.isBooted?.()) return;");
     const ls = cs.lastIndexOf('const hotkeyHeld = new Set();', kd), le = cs.indexOf('\n}, true);', kd) + 10;
     const on = {}, calls = [];
@@ -4327,7 +4327,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 // A keydown from inside a page's open shadow root reaches the document retargeted to the host, so the
 // box read as no text field: 'a' toggled Autoplay and 'x' panicked instead of typing.
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const kd = cs.indexOf("document.addEventListener('keydown', (e) => {\n    if (!self.MephistoPanel?.isBooted?.()) return;");
     const ls = cs.lastIndexOf('const hotkeyHeld = new Set();', kd), le = cs.indexOf('\n}, true);', kd) + 10;
     let handler = null, calls = [];
@@ -4353,7 +4353,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 // Chrome kept focus on the clicked checkbox, so a later Space (let through while Manual Mode is off)
 // flipped it: Autoplay went off mid-game. Rig 17.12.2026: Space after a click flipped Humanize.
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const ovl = ['getOverlayRoot', 'isTextEntry'].map(n => declSrc(cs, n)).join('\n');
     const handlers = {};
     const root = {activeElement: null, addEventListener: (t, f) => { (handlers[t] ||= []).push(f); }};
@@ -4379,7 +4379,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 
 // ---- audit 3.1.343 CONTENT1-VIS-10 + CONTENT1-RARE-9: a free panel stays in a narrower window, and Right to Free lets go of the edge ----
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const c = vm.createContext({panelOpacity: 100, panelDock: 'free', window: {innerWidth: 1024}, PANEL_OVERLAY_ID: 'p', RESTORE_BADGE_ID: 'b',
         document: {documentElement: {clientWidth: 1024}}, keepPanelInView() {}, saved: 0, saveOverlayBox() { c.saved++; }, wrap: null,
         overlayEl: (id) => id === 'p' ? c.wrap : null});
@@ -4420,7 +4420,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 // Shot live_1024x700: a 681 px panel stood 799 px tall in a 700 px window, its last rows and the
 // resize grip below the fold.
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const c = vm.createContext({POPUP_W: 568, POPUP_H: 646, COMPACT_H: 280, BOOK_H: 132, panelCompact: false, panelBook: false,
         PANEL_OVERLAY_ID: 'p', window: {innerWidth: 1024, innerHeight: 700}, document: {documentElement: {clientHeight: 700}},
         keepPanelInView() {}, wrap: null, overlayEl: (id) => id === 'p' ? c.wrap : null,
@@ -4451,7 +4451,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 // WATCH menu (both open over the a- and b-files).
 {
     const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const rect = (left, top, w, h) => ({left, top, right: left + w, bottom: top + h, width: w, height: h});
     const layer = (z, r) => ({style: {zIndex: String(z), visibility: ''}, getBoundingClientRect: () => r});
     const c = vm.createContext({BOARD_OVERLAY_Z: 2147483645, pops: {}, overlayRoot: null,
@@ -4479,7 +4479,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 // popup.js is a content script too, so MephistoPanel exists in toolbar-popup mode, unbooted: the crop
 // was captured, recognised and dropped without a word.
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     class El {
         constructor() { this.children = []; this.parent = null; this.style = {cssText: ''}; this.ls = {}; }
         appendChild(c) { c.parent = this; this.children.push(c); return c; }
@@ -4510,7 +4510,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 
 // ---- audit 3.1.343 CONTENT1-RARE-3 / VIS-OVERLAYS-15: closing the panel or Panic takes the Hide Opponent blur off the page ----
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const head = {kids: [], appendChild(n) { n.isConnected = true; n.remove = () => { n.isConnected = false; head.kids = head.kids.filter(k => k !== n); }; head.kids.push(n); }};
     const c = vm.createContext({site: 'chesscom', console: {warn() {}}, notes: [],
         document: {head, createElement: () => ({textContent: ''}), querySelectorAll: () => [1]}});
@@ -4534,7 +4534,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 // suspend() stops the panel's search, not the content script's session: after the think the clicks ran
 // on a page with no panel left.
 {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     const half = ['halfClicked', 'fromClickInFlight', 'leftSelected', 'HISTORY_HOLD_MS', 'chesscomViewingHistory'].map(n => declSrc(s, n)).join('\n') + '\n';
     const c = vm.createContext({console: {log() {}, warn() {}}, setTimeout, clearTimeout, Promise, Date, Math, inputs: [], closeInThink: false,
         DOMRect: function (x, y, w, h) { Object.assign(this, {x, y, width: w, height: h}); }});
@@ -4586,7 +4586,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 
 // ---- audit 3.1.343 VIS-OVERLAYS-16: a drag too small for a board keeps the veil up; a click still cancels ----
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     class El {
         constructor() { this.children = []; this.parent = null; this.style = {cssText: ''}; this.ls = {}; }
         appendChild(c) { c.parent = this; this.children.push(c); return c; }
@@ -4616,7 +4616,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 
 // ---- audit 3.1.343 CONTENT1-VIS-17: the panel waits (capped) for its locale table, asked for beside the assets ----
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const STOP = new Error('built');
     const run = async (langMs) => {
         const log = [];
@@ -4645,7 +4645,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 // Content taller than the ceiling: the watcher's own max(panelH, content) never matched the capped
 // height, so every mutation burst ran the resize again (~7 a second while engine lines stream).
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const c = vm.createContext({POPUP_W: 568, POPUP_H: 646, COMPACT_H: 280, BOOK_H: 132, panelCompact: false, panelBook: false,
         PANEL_OVERLAY_ID: 'p', window: {innerWidth: 1024, innerHeight: 700}, resizes: 0, timer: null, obsCb: null,
         setTimeout: (f) => { c.timer = f; return 1; }, wrap: null, overlayEl: (id) => id === 'p' ? c.wrap : null,
@@ -4674,7 +4674,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 // The badge's corner is picked once, at minimize; a scroll, a resize or a grown board put a square
 // under it, and the trusted click restored the panel instead of playing the move.
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const span = ['panelCoversPoint', 'badgeThroughDepth', 'badgeClickThrough', 'clickThroughDepth', 'panelClickThrough', 'pressThroughArms', 'pressThroughSeq', 'withPanelClickThrough', 'keepPanelInView']
         .map(n => declSrc(cs, n)).join('\n');
     const run = (body) => {
@@ -4715,7 +4715,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 // Opacity 0 alone left a keyboard-focused toggle focused under the minimize hotkey, and Tab from the
 // page walked into the hidden controls (rig, lichess analysis: focus stayed on Autoplay).
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const el = () => ({style: {}, children: [], appendChild(k) { this.children.push(k); }, addEventListener() {}, remove() {}, setAttribute() {}});
     const c = vm.createContext({RESTORE_BADGE_ID: 'b', RESTORE_BADGE_SIZE: 38, RESTORE_BADGE_INSET: 12, root: el(),
         restoreBadgeSpot: () => 'right: 12px; bottom: 12px;', applyPanelStyle() {}, blurred: 0, badge: null,
@@ -4744,7 +4744,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 // in English only; badge and bar controls were a div and spans with click handlers, so Tab never
 // reached them and a screen reader read the glyphs.
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const el = (tag) => ({tag, style: {}, attrs: {}, dataset: {}, on: {}, addEventListener(t, f) { this.on[t] = f; },
         setAttribute(k, v) { this.attrs[k] = String(v); }, remove() {}});
     const c = vm.createContext({RESTORE_BADGE_ID: 'mephisto-restore-badge', PANEL_OVERLAY_ID: 'mephisto-overlay',
@@ -4793,7 +4793,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 // The placeholder stays up with the failure text on purpose, but had no close control: only the
 // toolbar icon or a reload removed it (hotkeys are dead until the panel boots).
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const el = (tag) => ({tag, style: {}, attrs: {}, kids: [], on: {}, textContent: '', addEventListener(t, f) { this.on[t] = f; },
         setAttribute(k, v) { this.attrs[k] = String(v); }, appendChild(k) { this.kids.push(k); }});
     const c = vm.createContext({closed: 0, document: {createElement: el}});
@@ -4817,7 +4817,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 // ---- audit 3.1.343 VIS-PANELFRAME-12: a fresh panel opens below the site's top bar ----
 // At top 4 px the title bar sat on lichess's sign-in, Preferences and account menu (header#top, 0-60 px).
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const hdr = (top, bottom, width) => ({getBoundingClientRect: () => ({top, bottom, height: bottom - top, width})});
     const c = vm.createContext({window: {innerWidth: 1580}, heads: []});
     c.document = {querySelectorAll: () => c.heads};
@@ -4836,7 +4836,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 // The opening placeholder, the slow-worker and failure texts, the resize grip and the drag-select hint
 // were English literals in every language, beside a panel already translated.
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
     const tr = (k, d, v) => String(de[k] ?? d).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? String(v[n]) : m));
     const el = (tag) => ({tag, style: {}, attrs: {}, dataset: {}, kids: [], on: {}, textContent: '', isConnected: true,
@@ -4913,7 +4913,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 // They gave no hover feedback: a plain :hover rule loses to the buttons' inline background:none, so
 // the tint must be !important (rig: the Minimize hover background went from transparent to the tint).
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const c = vm.createContext({RESTORE_BADGE_ID: 'mephisto-restore-badge'});
     vm.runInContext(declSrc(cs, 'BAR_FOCUS_CSS') + '\nglobalThis.css = BAR_FOCUS_CSS;', c);
     const rules = [...c.css.matchAll(/([^{}]+)\{([^}]*)\}/g)].map(m => ({sel: m[1].trim(), body: m[2]}));
@@ -4927,7 +4927,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 // The bar fits about 45 characters at the default width, so "X is not a variant this engine has - the
 // analysis below is standard chess" lost its second half to the ellipsis, with no way to read it.
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const obs = [];
     const c = vm.createContext({MutationObserver: class { constructor(f) { this.f = f; obs.push(this); } observe(el, o) { this.el = el; this.o = o; } }});
     vm.runInContext(declSrc(cs, 'mirrorStatusTitle'), c);
@@ -4948,7 +4948,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 // popup.js applies Compact only after its own config await, so the first resizePanelBox sized the box at
 // the full 646 px, keepPanelInView moved it up to fit, and nothing moved it back once it shrank to 280.
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const STOP = new Error('built');
     const run = async (stored, before) => {
         class El { constructor() { this.style = {}; this.isConnected = true; } remove() {} appendChild() {} }
@@ -4984,7 +4984,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 // toggleOverlay's own runs stop before the build, so these are the only runs of that code.
 {
     const {fakePage} = require('../fake-page');
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const P = fakePage('');
     const c = vm.createContext({document: P.doc, self: {}, MutationObserver: function () { return {observe() {}}; }, String});
     vm.runInContext(['BAR_LABELS', 'uiText', 'labelPanelBar', 'mirrorStatusTitle', 'buildPanelBar', 'movePanelStatusIntoBar', 'makeResizeGrip']
@@ -5013,7 +5013,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 // The width followed the mouse's x only, so a grip on the right edge (Dock Right, the fresh-install
 // spot) in a maximized window could only shrink the panel: the mouse cannot go further right.
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const g = vm.createContext({POPUP_W: 568, window: {innerWidth: 1500}, panelViewH: () => 950});
     vm.runInContext(declSrc(cs, 'gripResizeW'), g);
     // a 454 px panel at right 1500 (the window edge), top 64, frame 646 tall: the grip sits at x 1500
@@ -5037,7 +5037,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelSource} = require('./har
 // The listener section of toggleOverlay, run as it is on stub elements: the wrap's rect comes from
 // its inline left/top/width (or right: 0px), events go to the bar, the grip or the window.
 function panelDragRig(opts = {}) {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const tog = declSrc(cs, 'toggleOverlay');
     const a = tog.indexOf('    // corner-drag resize');
     const b = tog.indexOf('    applyPanelStyle();\n    // the size first');
@@ -5215,7 +5215,7 @@ function panelDragRig(opts = {}) {
 // The move-class badge reaches ~0.06 square past its square, the arrow labels and rank circles past the
 // edge ranks. The SVG layer kept the UA's overflow: hidden and cut them flat on the outer files and ranks.
 {
-    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const csrc = contentSource();
     const c = vm.createContext({BOARD_OVERLAY_Z: 5, window: {scrollX: 0, scrollY: 0},
         document: {createElementNS: () => ({style: {}, setAttribute() {}})}});
     vm.runInContext(declSrc(csrc, 'boardSvg'), c);
@@ -5228,7 +5228,7 @@ function panelDragRig(opts = {}) {
 // The arrows were filtered with UCI_RE alone, so a crazyhouse drop (N@d5) as the best line drew nothing,
 // and an under-promotion (e7e8n) drew a bare arrow that read as a pawn push the user then queened.
 {
-    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const csrc = contentSource();
     const drawn = [];
     const c = vm.createContext({JSON, Math, Set, RegExp, String, UCI_RE: /^[a-h][1-8][a-h][1-8][qrbnk]?$/,
         HINT_OVERLAY_ID: 'hint', lastHintKey: null, fourPCHintLogKey: null,
@@ -5254,7 +5254,7 @@ function panelDragRig(opts = {}) {
 // drawHintArrows reversed the whole list to put line 1 on top, but the PV walk, forced line and
 // tablebase pick come BEFORE the engine lines, so they landed on top and covered line 1's rank disc.
 {
-    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const csrc = contentSource();
     const drawn = [];
     const c = vm.createContext({JSON, Math, Set, RegExp, String, UCI_RE: /^[a-h][1-8][a-h][1-8][qrbnk]?$/,
         HINT_OVERLAY_ID: 'hint', lastHintKey: null, fourPCHintLogKey: null,
@@ -5287,7 +5287,7 @@ function panelDragRig(opts = {}) {
 // hid each other's number and smeared their evals together, and a user arrow's eval (Evals on Your
 // Arrows) on the hinted square sat 0.06 square from the hint label.
 {
-    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const csrc = contentSource();
     const drawn = {};
     const c = vm.createContext({JSON, Math, Set, RegExp, String, Array, UCI_RE: /^[a-h][1-8][a-h][1-8][qrbnk]?$/,
         HINT_OVERLAY_ID: 'hint', USER_ARROW_OVERLAY_ID: 'user', lastHintKey: null, fourPCHintLogKey: null, userArrowDrawKey: null,
@@ -5335,7 +5335,7 @@ function panelDragRig(opts = {}) {
 // OPP_ALERT_STYLE held the English class words and the title was built as "Opponent <word>", so every
 // toast was English over a translated panel.
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
     const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
     let placed = null;
@@ -5369,7 +5369,7 @@ function panelDragRig(opts = {}) {
 // The strip's side names, "clean" and the English plural rule, and the graph's Opening / Middlegame /
 // Endgame were English literals beside a translated panel.
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const loc = (l) => JSON.parse(fs.readFileSync(ROOT + `/src/i18n/locales/${l}.json`, 'utf8'));
     const i18n = (table) => table ? {MephistoI18n: {t: (k, d, v) => String(table[k] ?? d).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? String(v[n]) : m))}} : {};
     const NOTABLE = ['blunder', 'miss', 'mistake', 'inaccuracy', 'brilliant', 'great'];
@@ -5417,7 +5417,7 @@ function panelDragRig(opts = {}) {
 // .85 opacity; the eval graph's 10px phase labels were 4.3:1. Each is measured here from the real
 // render with the real classifier colours, so a later colour change is caught too.
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const rgb = (h) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
     const lum = (c) => { const l = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
         const [r, g, b] = typeof c === 'string' ? rgb(c) : c; return 0.2126 * l(r) + 0.7152 * l(g) + 0.0722 * l(b); };
@@ -5483,7 +5483,7 @@ function panelDragRig(opts = {}) {
 }
 // ---- audit 3.1.343 SHOT-LIVE-2: the site eval bar never starts off the page when the board hugs the left edge ----
 {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     const mkEl = () => {
         const kids = [];
         return {style: {}, id: '', className: '', textContent: '', kids, append: (...k) => kids.push(...k),
@@ -5514,7 +5514,7 @@ function panelDragRig(opts = {}) {
 // list: the strip named only blunder/mistake/inaccuracy, all grey, and a side whose only error was a
 // miss read "clean". The panel now sends the list and colours with the counts.
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const C = vm.createContext({});
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), C);
     const MC = vm.runInContext('MephistoClassify', C);
@@ -5537,7 +5537,7 @@ function panelDragRig(opts = {}) {
 // English read "2 brilliants" and "2 greats" (adjectives pluralised), and a side with no move yet read
 // "Black - · clean", a verdict on nothing.
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
     const i18n = (table) => table ? {MephistoI18n: {t: (k, d, v) => String(table[k] ?? d).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? String(v[n]) : m))}} : {};
     const strip = (table, white, black) => {
@@ -5565,7 +5565,7 @@ function panelDragRig(opts = {}) {
 // clock and resign/draw row under the graph, chess.com its bottom player bar. The band is now hit-tested
 // and moved below any site element in it that is shorter than the board.
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     // lichess at 500x900, measured live: board 0..500 x 113..613, then clock row, controls, the game-meta box
     const host = {id: 'host'};
     const run = (site) => {
@@ -5604,7 +5604,7 @@ function panelDragRig(opts = {}) {
 // The orange current-ply line sat at x = W (the history ends at the current ply), half clipped by the
 // box; a divider in the last few px had its rotated label (glyphs ~8 px right of x + 3) cut off.
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const box = {style: {}, innerHTML: ''};
     const c = vm.createContext({EVALHIST_OVERLAY_ID: 'y', EVALHIST_H: 96, BOARD_OVERLAY_Z: 1, Math, Number,
         window: {scrollX: 0, scrollY: 0}, overlayEl: () => box, getOverlayRoot: () => ({appendChild() {}}),
@@ -5625,7 +5625,7 @@ function panelDragRig(opts = {}) {
 // graph skipped the ply-0 divider and still wrote "Opening" at x 0, so a middlegame puzzle or an
 // endgame study read as an opening.
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const labels = (phases) => {
         const box = {style: {}, innerHTML: ''};
         const c = vm.createContext({EVALHIST_OVERLAY_ID: 'y', EVALHIST_H: 96, BOARD_OVERLAY_Z: 1, Math, Number,
@@ -5648,7 +5648,7 @@ function panelDragRig(opts = {}) {
 // wrong), a dead piece later in DOM order overwrote the live occupant, and `+null === 0` made a node with
 // no data-color a Red piece. Dead pieces still block in FFA, so they stay on the board.
 {
-    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const csrc = contentSource();
     const fourPC = ['FOURPC_SEATS', 'FOURPC_FILES', 'FOURPC_BACK', 'fourPCPrev', 'fourPCPrevKey', 'fourPCTurn', 'fourPCLastMover', 'fourPCCastleMem', 'fourPCPrevPath', 'fourPCResetIfNavigated', 'fourPCSeen', 'fourPCFail', 'is4PC', 'is4PCGame', 'fourPCTurnFrom', 'labelGeometry', 'fourPCGeometry', 'fourPCBoard', 'fourPCSquare', 'fourPCCastling', 'fourPCDiff', 'fourPCEnPassant', 'fourPCModeCache', 'fourPCMode', 'fourPCModeDetect', 'fourPCModeLast', 'fourPCModeLog', 'scrapePosition4PC', 'fourPCSquareXY', 'fourPCOurSeat'].map(n => declSrc(csrc, n)).join('\n');
     const SZ = 50, files = 'abcdefghijklmn', seatIdx = {R: 0, B: 1, Y: 2, G: 3};
     let pieces = [], cells = [];
@@ -5697,7 +5697,7 @@ function panelDragRig(opts = {}) {
 }
 // ---- audit 3.1.343 CONTENT2-RARE-2: the scrape-retry chain reaches a stuck animation, and a spent budget is renewed ----
 {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     // fake clock: timers run in due order; no 1 s fallback poll exists here, so only the chain can read
     let now = 1000; const q = [];
     const c = vm.createContext({console: {log() {}, warn() {}}, performance: {now: () => now}, Date: {now: () => now},
@@ -5744,7 +5744,7 @@ function panelDragRig(opts = {}) {
 }
 // ---- audit 3.1.343 CONTENT3-RARE-2: chess.com right-click marks and a second board do not stand in for the last move ----
 {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     const cls = (...c) => Object.assign([...c], {contains: (x) => c.includes(x)});
     // opacity as measured live: marks 0.8, the last move 0.5
     const hl = (sq, color) => ({className: `highlight square-${sq}`, classList: cls('highlight', `square-${sq}`),
@@ -5783,7 +5783,7 @@ function panelDragRig(opts = {}) {
 }
 // ---- audit 3.1.343 CONTENT3-RARE-3: Grind / Accept Rematch time their fallback click from the trusted click's landing ----
 {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     // fake clock; the worker answers `workerMs` after the send, and a trusted click that works ends the
     // finished-game state (grind: the box goes; rematch: the offer stops glowing) when it lands
     const run = (which, workerMs, works) => {
@@ -5824,7 +5824,7 @@ function panelDragRig(opts = {}) {
 }
 // ---- review of CONTENT3-RARE-2: a mark needs the mark opacity too, so a theme whose last move is a mark colour keeps it ----
 {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     const cls = (...c) => Object.assign([...c], {contains: (x) => c.includes(x)});
     const hl = (sq, color, opacity) => ({className: `highlight square-${sq}`, classList: cls('highlight', `square-${sq}`), style: {backgroundColor: color, opacity}, sq});
     const pc = (sq, code) => ({className: `piece ${code} square-${sq}`, classList: cls('piece', code, `square-${sq}`)});
@@ -5848,7 +5848,7 @@ function panelDragRig(opts = {}) {
 }
 // ---- CONTENT3-RARE-7 (3.1.343): chess.com Auto Draw never takes a Withdraw button or a "drawer" for the draw control ----
 {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     const btn = (id, cls, label) => ({id, tagName: 'BUTTON', offsetParent: {}, disabled: false, textContent: label,
         getAttribute: (a) => a === 'class' ? cls : a === 'aria-label' ? label : null, querySelectorAll: () => []});
     const box = (cls, kids) => ({tagName: 'DIV', getAttribute: (a) => a === 'class' ? cls : null, querySelectorAll: () => kids});
@@ -5877,7 +5877,7 @@ function panelDragRig(opts = {}) {
 }
 // ---- CONTENT3-RARE-8 (3.1.343): the chess.com confirm poll never presses the game-over modal's button ----
 {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     // `modal`: which modal is open; its primary button answers the confirm selector
     const confirm = (modal) => {
         const doc = {querySelector: (q) => !modal ? null
@@ -5894,7 +5894,7 @@ function panelDragRig(opts = {}) {
 }
 // ---- CONTENT3-RARE-4 (3.1.343): with the Python backend on, game-end presses go the backend's way, never a raw debugger click ----
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const span = ['clickLandsOn', 'trustedPress', 'pressControl', 'grindClick', 'BACKEND_RETRY_MS', 'backendDownUntil', 'backendRefused']
         .map(n => declSrc(cs, n)).join('\n') + '\n';
     // answer: what the panel returns for the backend click (undefined = done; {backendFailed} = nobody on localhost:8080)
@@ -5929,7 +5929,7 @@ function panelDragRig(opts = {}) {
 }
 // ---- CONTENT3-RARE-6 (3.1.343): a page-board answer asked for drill A that lands after the hop to drill B is dropped ----
 {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     const code = s.slice(s.indexOf('let cc_practice_memo;'), s.indexOf('function onPositionLoad('));
     const A = '8/8/8/8/8/8/4k3/4K2R w K - 0 1', B = '8/8/8/8/8/8/4k3/R3K3 w Q - 0 1';
     const run = (hopBeforeReply) => {
@@ -5955,7 +5955,7 @@ function panelDragRig(opts = {}) {
 }
 // ---- CONTENT3-RARE-5 (3.1.343): Python backend clicks aim from the measured page origin, not a guess about the window ----
 {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     const listeners = s.slice(s.indexOf('let backendOrigin = null;'), s.indexOf('function toClickXY('));
     const span = ['BACKEND_RETRY_MS', 'backendDownUntil', 'useBackend', 'BACKEND_PHYSICAL_PX'].map(n => declSrc(s, n)).join('\n')
         + '\n' + listeners + '\n' + declSrc(s, 'toClickXY') + '\n';
@@ -5984,7 +5984,7 @@ function panelDragRig(opts = {}) {
 }
 // ---- CONTENT3-VIS-4 (3.1.343): an autoplay click makes the panel click-through only for its press, not its whole reach ----
 {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     const span = ['BACKEND_THROUGH_MS', 'panelCoversPoint', 'badgeThroughDepth', 'badgeClickThrough', 'clickThroughDepth', 'panelClickThrough',
         'pressThroughArms', 'pressThroughSeq', 'withPanelClickThrough', 'dispatchSimulateClick', 'dispatchSimulateDrag'].map(n => declSrc(s, n)).join('\n');
     const handler = s.slice(s.indexOf('    if (response.panelThrough) {'), s.indexOf('    if (response.diagContext) {'));
@@ -6041,7 +6041,7 @@ function panelDragRig(opts = {}) {
 }
 // ---- CONTENT3-VIS-3 (3.1.343): the think-time drift stays off a panel floating over the board ----
 {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     const span = ['DRIFT_PANEL_GAP_PX', 'driftRect', 'armThinkDrift'].map(n => declSrc(s, n)).join('\n');
     // a 640-px board at (40, 60); one square is 80 px
     const board = {x: 40, y: 60, width: 640, height: 640};
@@ -6078,7 +6078,7 @@ function panelDragRig(opts = {}) {
 }
 // ---- CONTENT3-RARE-1 (3.1.343): an underpromotion is never silently played as a queen ----
 {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     // taketaketake: no DOM picker and it queens, so the move is handed back, not clicked
     const refused = (where, move) => {
         const c = vm.createContext({console: {warn() {}}, Promise, said: [], reached: 0});
@@ -6121,7 +6121,7 @@ function panelDragRig(opts = {}) {
 // nothing. Runs the REAL puzzleNextButton and confirm selectors through a matcher for the two selector forms
 // they use (.class and [class*="..."], with or without a tag and an ancestor).
 {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     const el = (tag, cls, label, inBox = 'controls') => ({tagName: tag.toUpperCase(), className: cls, label, inBox, disabled: false, offsetWidth: 80, offsetHeight: 40});
     // one simple selector part: [ancestor ]tag?(.class | [class*="x"])
     const matchOne = (part, e) => {
@@ -6228,7 +6228,7 @@ function panelDragRig(opts = {}) {
 }
 // ---- DIRECT-2: the content script's side: the request, its timeout, and who may use it ----
 {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     const sent = [];
     const c = vm.createContext({JSON, Promise, setTimeout, clearTimeout, sent, location: {pathname: '/abcdefgh'},
         CustomEvent: function (t, o) { this.type = t; this.detail = o && o.detail; },
@@ -6294,7 +6294,7 @@ function panelDragRig(opts = {}) {
 }
 // ---- DIRECT-3: Direct Moves on, a game page still answers nothing on m9 (no install check) ----
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const a = cs.indexOf('let ttState = null, ttSid = null;'), b = cs.indexOf('const puzzleCaptures = new Map();', a);
     const run = (url, stored) => {
         const u = new URL(url), listening = [], sent = [];
@@ -6321,7 +6321,7 @@ function panelDragRig(opts = {}) {
 }
 // ---- PICKER-1: a promotion picker left open by a lost piece click is answered with the piece only ----
 {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     // analysed: white pawns on b7, a7 and c7 (a7 and c7 can both capture onto b8)
     const FP = 'white|w*****w-p-b7*****w-p-a7*****w-p-c7*****w-k-c6*****b-k-f5';
     // chess.com pieces as the site draws them ("piece wp square-28"), from the same scrape string
@@ -6372,7 +6372,7 @@ function panelDragRig(opts = {}) {
 }
 // ---- COVER-1: the diagnostic names a site dialog that covers the board (clicks land on it, not the board) ----
 {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     const el = (tag, cls, text, parent = null) => ({tagName: tag.toUpperCase(), className: cls, innerText: text, parent,
         getAttribute: (a) => a === 'class' ? cls : null,
         closest(sel) {
@@ -6408,7 +6408,7 @@ function panelDragRig(opts = {}) {
 }
 // ---- PUZZLE-VERIFY-1: Puzzle Mode's one move on our turn is verified (retries, then a resume re-push) ----
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const src = declSrc(cs, 'handleExtensionMessage'), helpers = ['answerPositionPoll', 'playAutomove', 'adoptPanelConfig', 'setPanelStyle'].map(n => declSrc(cs, n)).join('\n');
     const route = (msg) => {
         const calls = [];
@@ -6432,7 +6432,7 @@ function panelDragRig(opts = {}) {
 }
 // ---- REFUSED-RETRY-1: a click Chrome refused is asked again slowly on the same board, not given up ----
 (async () => {
-    const src = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const src = contentSource();
     const timers = [];
     const c = vm.createContext({setTimeout: (f, ms) => { timers.push({f, ms}); return timers.length; }, clearTimeout() {}, Math, pushes: 0, console: {warn() {}}});
     vm.runInContext(`var lastPushKey = 'white|A', lastDisplayKey = 'white|A', resumePush = false, moving = false;
@@ -6457,7 +6457,7 @@ function panelDragRig(opts = {}) {
 })().catch(e => { fails++; console.log('FAIL REFUSED-RETRY-1 threw: ' + (e && e.stack || e)); });
 // ---- GRIND-REARM-1: a Grind press that did not start a game is tried again while the end box stays ----
 {
-    const src = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const src = contentSource();
     const timers = [];
     const c = vm.createContext({setTimeout: (f, ms) => { timers.push({f, ms}); return timers.length; }, console: {debug() {}}});
     vm.runInContext(`var site = 'lichess', grindTimer = null, grindSeenFollowUp = true, box = {};
@@ -6476,7 +6476,7 @@ function panelDragRig(opts = {}) {
 }
 // ---- BGPLAY-RELEASE-1: switching Background Play on releases a move held while the tab was away ----
 {
-    const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const cs = contentSource();
     const src = declSrc(cs, 'handleExtensionMessage'), helpers = ['answerPositionPoll', 'playAutomove', 'adoptPanelConfig', 'setPanelStyle'].map(n => declSrc(cs, n)).join('\n');
     const run = (deferred, bg) => {
         const vars = {moving: false, moveTiming: null, deferredWhileHidden: deferred, resumePush: false, lastPushKey: 'k', lastDisplayKey: 'k',
@@ -6495,7 +6495,7 @@ function panelDragRig(opts = {}) {
 }
 // ---- NO-BOARD-1: a move dropped for want of a board is asked for again a moment later ----
 {
-    const src = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const src = contentSource();
     const timers = [];
     const c = vm.createContext({setTimeout: (f, ms) => { timers.push({f, ms}); }, pushes: 0});
     vm.runInContext(`var moving = false, lastPushKey = 'k', lastDisplayKey = 'k', resumePush = false;
@@ -6514,7 +6514,7 @@ function panelDragRig(opts = {}) {
 }
 // ---- PUZ-ORIGIN-1: a chess.com highlight that stays on an occupied origin stops refusing the scrape ----
 {
-    const s = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const s = contentSource();
     const pc = (code, sq) => ({classList: ['piece', code, 'square-' + sq]});
     const hl = (sq) => ({className: 'highlight square-' + sq});
     let hls = [hl('52'), hl('54')], pawn = '52';   // e2 -> e4, but a pawn still on e2
@@ -6536,7 +6536,7 @@ function panelDragRig(opts = {}) {
 }
 // ---- OVER-RECHECK-1: a move held as "game over" is asked for again once the page no longer reads as over ----
 {
-    const src = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const src = contentSource();
     const timers = [];
     const c = vm.createContext({setTimeout: (f, ms) => { timers.push({f, ms}); return timers.length; }, clearTimeout() {}, pushes: 0, over: true});
     vm.runInContext(`var moving = false, lastPushKey = 'k', lastDisplayKey = 'k', resumePush = false;
@@ -6560,7 +6560,7 @@ function panelDragRig(opts = {}) {
 // ---- the 8x8 variants boards without their coordinate labels: which side is at the bottom, and the squares ----
 {
     const lib = {}; lib.self = lib; vm.createContext(lib); vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), lib);
-    const Chess = vm.runInContext('Chess', lib), S = 90, pageWorld = require('../fake-world').fakeWorld(fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8'));
+    const Chess = vm.runInContext('Chess', lib), S = 90, pageWorld = require('../fake-world').fakeWorld(contentSource());
     const rect = (x, y, w) => ({left: x, top: y, width: w, height: w, right: x + w, bottom: y + w});
     const mk = () => {
         const w = {sans: [], fen: new Chess().fen(), black: false, labels: false, at: null, slide: 0};
@@ -6605,7 +6605,7 @@ function panelDragRig(opts = {}) {
 }
 // ---- IDEA-17: Grind Mode stops by itself: games in a run, games a day, nobody at the computer ----
 {
-    const src = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const src = contentSource();
     const store = {};                                       // one browser: every page shares it
     const clock = {now: new Date(2026, 11, 20, 12, 0).getTime()};
     const page = (config, {site = 'lichess', path = '/abcd1234', idle = 'active', offer = false} = {}) => {

@@ -1,6 +1,6 @@
 // Logic checks: the native hosts and Python helpers.
 // Run alone with: node test/logic/native-host.test.js
-const {fs, vm, ROOT, ok, declSrc, panelSource} = require('./harness');
+const {fs, vm, ROOT, ok, declSrc, panelSource, workerSource} = require('./harness');
 // ---- NATIVE-4 (audit 3.1.329): the native host relaunches a dead engine with the panel's options ----
 // (run end to end by killing the engine under a live host; this pins the shape the run checked)
 {
@@ -597,7 +597,7 @@ for (const f of ['remote-engine.py', 'mephisto-clicker.py']) {
 // ---- audit 3.1.330 follow-up L19: remote-engine.py says the extension only calls 9090 (help, startup, port in use) ----
 {
     const py = fs.readFileSync(ROOT + '/src/scripts/remote-engine.py', 'utf8');
-    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const bg = workerSource();
     const relayed = [...bg.matchAll(/'http:\/\/localhost:(\d+)\/(?:configure|analyse)'/g)].map(m => m[1]);
     ok('L19: the worker relays the Remote Engine on 9090 only (what the messages below promise)', relayed.length === 2 && relayed.every(p => p === '9090'), relayed);
     ok('L19: --port help says the extension only calls 9090', /'--port'[\s\S]{0,200}The extension only calls 9090/.test(py));

@@ -1,31 +1,50 @@
-// The panel's source as one text: popup.js and the src/popup/ files it is split into, in the order the
-// manifest loads them. Checks and oracles slice declarations out of it by name, so a function keeps its
-// tests when it moves from one panel file to another.
+// The source files as the checks read them: each part of the extension as one text, whatever files it is split
+// into, and one declaration or method cut out of such a text by name. A function keeps its checks when it moves
+// from one file of its part to another.
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
 const ROOT = path.resolve(__dirname, '..');
 
+// One file's text. Only files of this tree are kept: the checks plant files in temp trees and read them again.
+const kept = new Map();
+function source(file, root = ROOT) {
+    if (root !== ROOT) return fs.readFileSync(path.join(root, file), 'utf8');
+    if (!kept.has(file)) kept.set(file, fs.readFileSync(path.join(root, file), 'utf8'));
+    return kept.get(file);
+}
+
+// The files of each part, in load order. A file split out of one of them is added to its list here.
+const CONTENT_FILES = ['src/scripts/content-script.js'];
+const WORKER_FILES = ['src/scripts/background-script.js'];
+const REVIEW_FILES = ['src/options/pages/review/review.js'];
+const ANALYSIS_FILES = ['src/options/pages/analysis/analysis.js'];
+const GENERAL_FILES = ['src/options/pages/settings/general/general.js'];
+// the panel's list is the manifest's
 function panelFiles(root = ROOT) {
-    const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
+    const manifest = JSON.parse(source('manifest.json', root));
     return manifest.content_scripts[0].js.filter(p => p.startsWith('src/popup/'));
 }
 
-function panelSource(root = ROOT) {
-    return panelFiles(root).map(f => fs.readFileSync(path.join(root, f), 'utf8')).join('\n');
-}
+const joined = (files, root = ROOT) => files.map(f => source(f, root)).join('\n');
+const panelSource = (root = ROOT) => joined(panelFiles(root), root);
+const contentSource = () => joined(CONTENT_FILES);
+const workerSource = () => joined(WORKER_FILES);
+const reviewSource = () => joined(REVIEW_FILES);
+const analysisSource = () => joined(ANALYSIS_FILES);
+const generalSource = () => joined(GENERAL_FILES);
 
 // ONE declaration's source, found by NAME rather than by the text around it, so a check survives
 // comment and code edits next to its subject: `function NAME(`, `async function NAME(`,
-// `const|let|var NAME =` or `class NAME`, at any indent. The slice is the SHORTEST run of lines from
+// `const|let|var NAME =` or `class NAME`, at any indent; an `export` in front is left out of the slice. The slice is the SHORTEST run of lines from
 // there that parses on its own and is not continued on the next line (`.x`, `? :`, operators), so
 // a template literal, a column-0 comment or a multi-line parameter list cannot cut it short. Throws
 // unless the name is declared exactly once and some run parses.
 //
 // Each source text is indexed once and each slice kept: the shards ask for the same names hundreds of
 // times, and finding them again was most of the popup shard's time.
-const DECL = /^\s*(?:async\s+)?(?:function\*?\s+([\w$]+)\s*\(|(?:const|let|var)\s+([\w$]+)\s*=|class\s+([\w$]+))/;
+const DECL = /^\s*(?:export\s+)?(?:async\s+)?(?:function\*?\s+([\w$]+)\s*\(|(?:const|let|var)\s+([\w$]+)\s*=|class\s+([\w$]+))/;
 const SOURCES_KEPT = 32;
 const sources = new Map();   // source text -> {lines, at: name -> its declaration lines, cut: name -> slice}
 function indexed(src) {
@@ -59,7 +78,7 @@ function declSrc(src, name) {
         for (let j = i; j < lines.length; j++) {
             const t = lines[j].trim();
             if (!t || t.startsWith('//') || continues(j)) continue;
-            const text = lines.slice(i, j + 1).join('\n');
+            const text = lines.slice(i, j + 1).join('\n').replace(/^(\s*)export\s+/, '$1');
             // inside an async function, so a nested declaration's `await` parses too
             try { new vm.Script(`(async function () {\n${text}\n})`); } catch { continue; /* not whole yet */ }
             cut.set(name, text);
@@ -67,6 +86,26 @@ function declSrc(src, name) {
         }
     } finally { Error.stackTraceLimit = stackTraceLimit; }
     throw new Error(`declSrc: no run of lines from ${name} parses`);
+}
+
+// several declarations as one text, in the order of `names`
+const declsOf = (src, names) => names.map(n => declSrc(src, n)).join('\n');
+
+// ONE method (also static, async, a getter or a setter) of a class, by name: the same rule, inside `class X { ... }`.
+function methodSrc(src, className, name) {
+    const {cut} = indexed(src), key = `${className}.${name}`;
+    if (cut.has(key)) return cut.get(key);
+    const body = declSrc(src, className).split('\n').slice(1), indent = body.find(l => l.trim()).match(/^\s*/)[0];
+    const heads = body.flatMap((l, i) => l.startsWith(indent) && new RegExp(`^(?:static |async |get |set |\\*)*${name.replace(/\$/g, '\\$&')}\\s*\\(`).test(l.slice(indent.length)) ? [i] : []);
+    if (heads.length !== 1) throw new Error(`methodSrc: ${key} is declared ${heads.length} times`);
+    for (let j = heads[0]; j < body.length; j++) {
+        if (!body[j].trimEnd().endsWith('}')) continue;
+        const text = body.slice(heads[0], j + 1).join('\n');
+        try { new vm.Script(`(class extends Object {\n${text}\n})`); } catch { continue; /* not whole yet */ }
+        cut.set(key, text);
+        return text;
+    }
+    throw new Error(`methodSrc: no run of lines from ${key} parses`);
 }
 
 // A page button's real click wiring once its handler is a named function: the button's one registration
@@ -79,4 +118,5 @@ function clickWiring(src, id) {
     return declSrc(src, m[1]) + '\n' + lines[0].trim() + '\n';
 }
 
-module.exports = {panelFiles, panelSource, declSrc, clickWiring};
+module.exports = {source, CONTENT_FILES, WORKER_FILES, REVIEW_FILES, ANALYSIS_FILES, GENERAL_FILES, panelFiles, panelSource, contentSource,
+    workerSource, reviewSource, analysisSource, generalSource, declSrc, declsOf, methodSrc, clickWiring};

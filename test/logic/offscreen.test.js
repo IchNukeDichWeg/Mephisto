@@ -1,6 +1,6 @@
 // Logic checks: the offscreen document (engines, models, vision).
 // Run alone with: node test/logic/offscreen.test.js
-const {fs, vm, ROOT, ok, eq, declSrc, panelSource} = require('./harness');
+const {fs, vm, ROOT, ok, eq, declSrc, panelSource, workerSource, generalSource} = require('./harness');
 
 // =================================================================================================
 // REBUILT 2026-09-05. The suite this file used to be was damaged beyond repair while reconciling it
@@ -64,7 +64,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelSource} = require('./harness');
     eq('...and an unset value stays unset, so the caller default decides', live(undefined), undefined);
     ok('the panel names no retired WASM engine', !/stockfish-dev-nnue/.test(pj) && !/stockfish-dev-nnue/.test(off));
     // the native side: the host app name for every native engine the panel lists
-    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const bg = workerSource();
     {
         const hosts = {};
         for (const m of declSrc(bg, 'NATIVE_HOSTS').matchAll(/'([\w-]+)': \{app: '([\w.]+)'/g)) hosts[m[1]] = m[2];
@@ -649,9 +649,9 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelSource} = require('./harness');
     ok('SIMP-VISION: two threads when the document is cross-origin isolated, one when not, and nothing is asked of the worker',
        vm.runInContext('ort.env.wasm.numThreads', a.c) === 2 && vm.runInContext('ort.env.wasm.numThreads', b.c) === 1 && a.asked.length === 0,
        [vm.runInContext('ort.env.wasm.numThreads', a.c), vm.runInContext('ort.env.wasm.numThreads', b.c), a.asked]);
-    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const bg = workerSource();
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     const locs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')));
     ok('SIMP-VISION: the worker has no visionThreads handler; the settings row, its registration and both strings are gone',
        !/visionThreads|vision_threads/.test(bg + gh + gj) && locs.length === 14 && locs.every(l => !('set.vision_threads' in l) && !('set.tip.vision_threads' in l)));
@@ -855,7 +855,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelSource} = require('./harness');
     const ip = await sent(true), tb = await sent(false);
     ok('...the panel\'s Read Position press asks for a fresh detection, in the page and in the toolbar popup',
        ip?.fresh === true && tb?.fresh === true, [ip, tb]);
-    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const bg = workerSource();
     ok('...and the worker passes it on to the recogniser',
        /recognizeBoard: \{\s*dataUri, crop: msg\.captureAndRecognize\.crop, fresh: msg\.captureAndRecognize\.fresh === true,/.test(bg));
 })().catch(e => { fails++; console.log('FAIL VISION-2 checks threw: ' + (e && e.stack || e)); });

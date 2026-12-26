@@ -4,7 +4,7 @@
 // doubled binding, or a throw on the real markup leaves settings dead with every other check green
 // (they slice the pieces out and run them alone).
 // Run alone with: node test/logic/settings-wiring.test.js
-const {fs, vm, ROOT, ok, eq} = require('./harness');
+const {fs, vm, ROOT, ok, eq, generalSource} = require('./harness');
 const {sink, fakePage, fakeWindow, listenerMap, moduleBody} = require('../fake-page');
 const read = (f) => fs.readFileSync(ROOT + '/' + f, 'utf8');
 const html = read('src/options/pages/settings/general/general.html');
@@ -34,7 +34,7 @@ function boot(stored = {}) {
     c.self = c; c.globalThis = c;
     for (const f of ['src/scripts/config-store.js', 'src/i18n/i18n.js', 'src/scripts/bot-games.js'])
         vm.runInContext(read(f), c, {filename: f});
-    const {body} = moduleBody(read('src/options/pages/settings/general/general.js'));
+    const {body} = moduleBody(generalSource());
     vm.runInContext(`(() => { 'use strict';\nconst refreshLimitWarnings = () => {};\n${strip(read('src/options/util/FormElement.js'))}\n${strip(read('src/options/util/SettingsPage.js'))}\n${body}\n})();`,
         c, {filename: 'general.js'});
     return {P, win, c, warned, store};
@@ -53,7 +53,7 @@ function boot(stored = {}) {
     const controls = B.P.all.filter(e => e.id && ['button', 'select', 'input', 'textarea'].includes(e.tag)).map(e => e.id);
     eq('SETTINGS-WIRE: every button, select and box of the page has a listener, bar the ones only read', controls.filter(id => !map[id] && !READ_ONLY.includes(id)), []);
     eq('SETTINGS-WIRE: ...and the read-only ones still exist and have none', READ_ONLY.filter(id => !controls.includes(id) || map[id]), []);
-    const src = read('src/options/pages/settings/general/general.js');
+    const src = generalSource();
     const names = [...src.matchAll(/registerFormElement\('(\w+)'/g)].map(m => m[1]);
     eq('SETTINGS-WIRE: every registerFormElement in the source runs, once', B.c.__page.formElements.map(f => f.name).sort(), names.sort());
     // the listeners each control gets, pinned: a dropped binding or a doubled one changes this map

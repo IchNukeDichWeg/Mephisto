@@ -1,6 +1,6 @@
 // Logic checks: release tools, docs and the manifest.
 // Run alone with: node test/logic/tooling.test.js
-const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelFiles, panelSource} = require('./harness');
+const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, methodSrc, panelFiles, panelSource, source, workerSource} = require('./harness');
 {
     // the move classifier is injected into the page and Read from Screen captures the tab: both need host access to the page itself,
     // which lichess never had (Refute + class badges dead there) and captureVisibleTab only accepts as <all_urls> or a fresh toolbar click
@@ -11,7 +11,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelFiles, panelSource} = re
 {
     const man = JSON.parse(fs.readFileSync(ROOT + '/manifest.json', 'utf8'));
     ok('no static entry', !JSON.stringify(man.content_scripts).includes('puz-probe') && man.permissions.includes('scripting'));
-    const src = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const src = workerSource();
     const body = ['storedJson', 'PUZ_PROBE_ID', 'PUZZLE_ROUTES', 'PUZ_PROBE_MATCHES', 'PUZZLE_PAGE_URL', 'puzProbeChain', 'syncPuzProbe'].map(n => declSrc(src, n)).join('\n');
     const world = (stored, registered) => {
         const log = []; let M = [];
@@ -49,7 +49,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelFiles, panelSource} = re
 {
     const man = JSON.parse(fs.readFileSync(ROOT + '/manifest.json', 'utf8'));
     ok('DIRECT-4: no static entry for mv-probe.js', !JSON.stringify(man).includes('mv-probe'));
-    const src = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const src = workerSource();
     const body = ['storedJson', 'MV_PROBE_ID', 'MV_PROBE_MATCHES', 'mvProbeChain', 'syncMvProbe'].map(n => declSrc(src, n)).join('\n');
     const world = (stored, registered) => {
         const log = [];
@@ -147,6 +147,30 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelFiles, panelSource} = re
     ok('declSrc: asked again it answers the same and parses nothing', JSON.stringify(again.map(r => r[0])) === JSON.stringify(first.map(r => r[0]))
        && first[0][1] > 1 && again.every(r => r[1] === 0), [first.map(r => r[1]), again.map(r => r[1])]);
     ok('declSrc: a changed text is read afresh, and stack traces keep their depth', /throw `/.test(other[0]) && other[1] > 0 && Error.stackTraceLimit === depth, [other, Error.stackTraceLimit]);
+}
+// ---- methodSrc cuts one method out of its class; an exported declaration is found like any other ----
+{
+    const src = `function init() {}\nexport class Page extends Base {\n    // init( in a comment\n    static #n = 1;\n    constructor() { super(); this.init(1); }\n\n    async init(a, b = {}) {\n        this.\$go(\`}\n    }\`);\n        $go(() => {\n        });\n    }\n`
+        + `    get size() {\n        return super.size;\n    }\n    $go(x) { return x; }\n    twice() {}\n    twice() {}\n}\nexport async function load() {\n}\n`;
+    const cut = (f, ...a) => { try { return f(src, ...a); } catch (e) { return e.message; } };
+    eq('methodSrc: the whole method, whatever stands next to it, and an error for a name that is gone or doubled',
+       ['init', '$go', 'size', 'constructor', 'twice', 'gone'].map(n => cut(methodSrc, 'Page', n)),
+       ['    async init(a, b = {}) {\n        this.$go(`}\n    }`);\n        $go(() => {\n        });\n    }', '    $go(x) { return x; }', '    get size() {\n        return super.size;\n    }',
+           '    constructor() { super(); this.init(1); }', 'methodSrc: Page.twice is declared 2 times', 'methodSrc: Page.gone is declared 0 times']);
+    eq('declSrc: the slice of an exported declaration has no export in it', [cut(declSrc, 'load'), cut(declSrc, 'Page').split('\n')[0]], ['async function load() {\n}', 'class Page extends Base {']);
+}
+// ---- the text of a file of this tree is read once, a file of another tree every time ----
+{
+    const path = require('path'), dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'mephisto-source-'));
+    const {readFileSync} = fs;
+    let reads = 0;
+    try {
+        const planted = ['one', 'two'].map(text => { fs.writeFileSync(path.join(dir, 'a.js'), text); return source('a.js', dir); });
+        source('lib/lru.min.js');
+        fs.readFileSync = (...a) => { reads++; return readFileSync(...a); };
+        const own = source('lib/lru.min.js');
+        eq('source: a planted file is read again, a file of this tree is not', [planted, own.length > 0, reads], [['one', 'two'], true, 0]);
+    } finally { fs.readFileSync = readFileSync; fs.rmSync(dir, {recursive: true, force: true}); }
 }
 // ---- a busy machine does not fail the suite: the limits only end a hang (audit 3.1.347) ----
 (async () => {
@@ -844,7 +868,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelFiles, panelSource} = re
     ok(T + 'SEED carries a theme the theme select knows', /^"(dark|light|system)"$/.test(seeded.theme || ''), seeded.theme);
     ok(T + 'SEED no longer relies on the retired dark_mode key', !('dark_mode' in c.SEED), Object.keys(c.SEED));
     // background-script.js onInstalled (fresh profile) writes System first; the seed lands after it
-    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const bg = workerSource();
     ok(T + 'onInstalled still writes theme "system" (the premise of this check)', /theme:\s*'"system"'/.test(bg));
     const store = Object.assign({theme: '"system"'}, seeded);
     const sctx = {console, location: {protocol: 'https:'}, navigator: {},
@@ -1040,7 +1064,7 @@ const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelFiles, panelSource} = re
     // the refit to 83, so a reader checking hold_p50 against it saw a drift that did not exist. Every
     // "<NAME>_MED_MS <n>" the oracle quotes must equal the constant in background-script.js.
     const oracle = fs.readFileSync(ROOT + '/test/cursor-oracle.mjs', 'utf8');
-    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const bg = workerSource();
     const quoted = [...oracle.matchAll(/\b(HOLD_MED_MS|DWELL_MED_MS) (\d+)\b/g)].map(m => [m[1], Number(m[2])]);
     const real = (name) => { const m = new RegExp(`\\b${name} = (\\d+)`).exec(bg); return m ? Number(m[1]) : NaN; };
     ok('CURSORORACLE-2 (3.1.337): the oracle still quotes the hold median', quoted.some(([n]) => n === 'HOLD_MED_MS'), quoted);

@@ -1,6 +1,6 @@
 // Logic checks: the options pages, config store and locales.
 // Run alone with: node test/logic/settings.test.js
-const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource} = require('./harness');
+const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource, source, contentSource, workerSource, reviewSource, analysisSource, generalSource, WORKER_FILES} = require('./harness');
 
 // ---- EVERY setting carries a hover description (user call 2026-08-15) ------------------------
 // A setting whose control has no tooltip in its row fails here, so a new row cannot ship mute.
@@ -50,7 +50,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource} = require('./harn
 // ---- the Analysis page is registered and self-contained ---------------------------------------
 {
     const html = fs.readFileSync(ROOT + '/src/options/options.html', 'utf8');
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const aj = analysisSource();
     const ah = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.html', 'utf8');
     const pins = [
         ['the nav offers Analysis', /id="analysis" href="#analysis"/.test(html)],
@@ -83,7 +83,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource} = require('./harn
     console.log('\nhuman models:');
     const eng = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
     const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
-    const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const an = analysisSource();
     // Maia-2 was wired everywhere EXCEPT the two dropdowns -- KNOWN_HUMAN already accepted it and the
     // offscreen adapter already took its ratings, so the only thing missing was being offerable.
     ok('the review page offers Maia 2', /<option value="maia2"[ >]/.test(rv));
@@ -109,14 +109,14 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource} = require('./harn
     eq('...and kept when it is in range', ctx.ratingFor('maia3', 1700), '1700');
     // The proxy that caused it: `kind === 'maia3'` meant "takes a rating" in ~20 places.
     const proxies = [...an.matchAll(/=== 'maia3'/g)].length
-                  + [...fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8').matchAll(/=== 'maia3'/g)].length;
+                  + [...reviewSource().matchAll(/=== 'maia3'/g)].length;
     ok('no page still spells "takes a rating" as "is Maia 3"', proxies === 0, proxies);
 }
 // A macro step starts UNCHOSEN (lead's fix after headless testing): it used to default to ORDER[0],
 // "Play move (Manual Mode)", so a half-configured macro played a move. An empty step must be dropped
 // by the sanitizer, so it can never fire.
 {
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     ok('new macro starts with an unchosen step', /macros\.push\(\{key: '', steps: \[''\]\}\)/.test(gj));
     ok('"+ Step" adds an unchosen step', /m\.steps\.push\(''\)/.test(gj));
     ok('no step defaults to ORDER[0] any more', !/steps: \[ORDER\[0\]\]|m\.steps\.push\(ORDER\[0\]\)/.test(gj));
@@ -139,7 +139,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource} = require('./harn
     // Import refreshed the form elements only, so the next rebind saved the pre-import objects back
     // over the import. The REAL initHotkeys + pullConfigValues run here against a stub DOM and store.
     console.log('\nhotkey editor after a settings import:');
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     const g0 = gj.indexOf('    initHotkeys() {'), g1 = gj.indexOf('    initUiMode() {');
     const el = () => ({kids: [], on: {}, className: '', textContent: '', set innerHTML(v) { this.kids = []; },
         classList: {add() {}}, value: '', dataset: {},
@@ -225,7 +225,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource} = require('./harn
 }
 {
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     const locs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')));
     ok('Humanize Guards: a settings row, registered ON by default, label and tip in all 14 locales',
        /id="humanize_guards_checkbox"/.test(gh) && /registerFormElement\('humanize_guards', 'Humanize Guards:', 'checkbox', true\)/.test(gj)
@@ -283,14 +283,14 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource} = require('./harn
     ok('the opponent rating is rounded to 50 and clamped to 600-2800, and an unchanged one sends nothing',
        JSON.stringify(sent) === JSON.stringify(['setoption name OppoElo value 1500', 'setoption name OppoElo value 2800']) || JSON.stringify(sent) === JSON.stringify(['setoption name OppoElo value 2800']), sent);
     ok('...and the new rating is stored through MephistoConfig, not the out-of-scope save (OPT-1)', saved.maia2_oppo_elo === '2800', saved);
-    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
+    const csrc = contentSource();
     const dc = vm.createContext({oppBox: (s) => s, document: {querySelector: (sel) => sel === '.ruser-top rating' ? {textContent: '2893'} : null}});
     vm.runInContext(['OPP_RATING_SELECTORS', 'opponentRating'].map(n => declSrc(csrc, n)).join('\n'), dc);
     ok('...the page reads lichess\'s <rating> off the top player row, and only sends it while Maia-2 is the engine',
        vm.runInContext('opponentRating()', dc) === 2893
        && (csrc.match(/oppRating: config\??\.engine === 'maia2' \? opponentRating\(\) : null/g) || []).length === 2
        && /if \(config\.engine === 'maia2' && response\.oppRating > 0\) set_maia2_oppo\(response\.oppRating, false\);/.test(psrc));
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     const locs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')));
     ok('Play Like Rating is a settings row on the maia3_elo key, live in an open panel, worded in all 14 locales',
        /id="maia3_elo_input"/.test(gh) && /registerFormElement\('maia3_elo', 'Play Like Rating:', 'input', 1500\)/.test(gj)
@@ -353,7 +353,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource} = require('./harn
 }
 // ---- SYS-7: a lapsed folder grant asks for a click ----
 {
-    const g = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const g = generalSource();
     ok('the autostart checks the grant without prompting', /if \(await MephistoUpdater\.folder\(\)\) runInstall\(\);\s*else say\(t\('set\.upd_one_click', 'One click needed/.test(g));
 }
 // ---- OPT-6: a revisited page starts with no form elements ----
@@ -364,7 +364,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource} = require('./harn
 }
 // ---- SIMP-UPDBTN: each updater button shows only in the state that needs it; the three notes are one ----
 {
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const fnsrc = declSrc(gj, 'updater_buttons');
     const c = vm.createContext({}); vm.runInContext(fnsrc + ';this.f = updater_buttons;', c);
@@ -402,7 +402,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource} = require('./harn
 }
 // ---- SIMP-PUZZLENEXT: the Auto-Next row shows only while Puzzle Mode is on ----
 {
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const a = gj.indexOf("        follow([puzzle_mode], () => hideRow('puzzle_auto_next_row'"), wiring = a < 0 ? '' : ['$', 'hideRow', 'follow'].map(n => declSrc(gj, n)).join('\n') + '\n' + gj.slice(a, gj.indexOf('\n', a) + 1);
     const ls = []; const puzzle_mode = {v: false, getValue: () => puzzle_mode.v, registerChangeListener: (f) => ls.push(f)};
@@ -415,7 +415,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource} = require('./harn
 }
 // ---- SIMP-PUZZLESRC: Read Solutions From The Page + Use The Debugger are one Solution source select ----
 {
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const i = gj.indexOf('    bindPairSelect(viewId, a, b, values) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', gj.indexOf('    bindViewSelect(viewId', i)) + 7).replace('\n    }\n', '\n    },\n');
     const a = gj.indexOf("        this.bindPairSelect('puzzle_source_view',"), wiring = a < 0 ? '' : gj.slice(a, gj.indexOf('});\n', a) + 4);
@@ -439,14 +439,14 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource} = require('./harn
     ok('SIMP-PUZZLESRC: one row holds both hidden switches and the select; the worker keeps reading the two keys raw',
        /<div class="set-row" id="puzzle_source_row">[\s\S]*?<input id="puzzle_capture_checkbox" type="checkbox" hidden[^>]*>\s*<input id="puzzle_capture_cdp_checkbox" type="checkbox" hidden[^>]*>\s*<select id="puzzle_source_view">/.test(gh)
        && ['puzzle_capture', 'puzzle_capture_cdp'].every(k => (gh.match(new RegExp(`id="${k}_checkbox"`, 'g')) || []).length === 1)
-       && /on\('puzzle_mode'\) && on\('puzzle_capture'\) && on\('puzzle_capture_cdp'\)/.test(fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8')));
+       && /on\('puzzle_mode'\) && on\('puzzle_capture'\) && on\('puzzle_capture_cdp'\)/.test(workerSource()));
     const locs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')));
     ok('SIMP-PUZZLESRC: label and three options in all 14 locales',
        locs.length === 14 && locs.every(l => ['set.puzzle_solution_source', 'set.puzzle_source.off', 'set.puzzle_source.page', 'set.puzzle_source.cdp'].every(k => l[k])));
 }
 // ---- audit 3.1.328 SYS-5: finishing a stopped update names the version it installed ----
 {
-    const g = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const g = generalSource();
     const a = g.indexOf('const res = await MephistoUpdater.finishStaged(say);'), b = g.indexOf('return true;', a);
     const block = g.slice(a, b);
     ok('resume reads res.installed and leaves the whats-new and installed-version notes',
@@ -479,7 +479,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource} = require('./harn
 // ---- audit 3.1.328 OPT-9: Restore Defaults on General keeps the lichess token and the tablebase folder ----
 {
     const sp = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8');
-    const g = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const g = generalSource();
     const a = sp.indexOf('    clearConfigValues(keep = []) {'), b = sp.indexOf('\n    }\n', a) + 6;
     const removed = [];
     const c = vm.createContext({MephistoConfig: {remove: k => removed.push(k)}});
@@ -863,8 +863,8 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource} = require('./harn
     const dir = ROOT + '/src/i18n/locales', keys = ['err.E01', 'err.E01_win', 'native.setup', 'native.setup_win', 'native.update', 'native.update_win', 'panel.native_host_down', 'set.tip.tb_path'];
     const bad = fs.readdirSync(dir).flatMap(f => { const l = JSON.parse(fs.readFileSync(dir + '/' + f, 'utf8')); return keys.filter(k => !l[k] || /install\.sh/.test(l[k]) || (k === 'panel.native_host_down' && !/\{hint\}/.test(l[k]))).map(k => f + ' ' + k); });
     ok('L42: every locale has the new keys, and none of the setup texts names install.sh', bad.length === 0, bad);
-    const code = [...panelFiles().map(f => '/' + f), '/src/scripts/background-script.js', '/src/options/util/engines.js', '/src/options/pages/settings/general/general.html']
-        .flatMap(f => fs.readFileSync(ROOT + f, 'utf8').split('\n').filter(l => !/^\s*\/\//.test(l) && /run native-host\/install\.sh|re-run native-host\/install\.sh|needs native-host\/install\.sh|run its installer once/.test(l)).map(l => f + ': ' + l.trim().slice(0, 80)));
+    const code = [...panelFiles(), ...WORKER_FILES, 'src/options/util/engines.js', 'src/options/pages/settings/general/general.html']
+        .flatMap(f => source(f).split('\n').filter(l => !/^\s*\/\//.test(l) && /run native-host\/install\.sh|re-run native-host\/install\.sh|needs native-host\/install\.sh|run its installer once/.test(l)).map(l => f + ': ' + l.trim().slice(0, 80)));
     ok('L42: no panel, worker or options message names the script any more (they go through the per-OS step)', code.length === 0, code);
 }
 // ---- audit 3.1.331 REVIEW4PC-4: a PGN4 the host refuses names the move that broke, not only its token ----
@@ -904,7 +904,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource} = require('./harn
 })();
 // ---- audit 3.1.331 GENERAL-1: every settings -/+ stepper moves by exactly the input's own step ----
 {
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const i = gj.indexOf('    initSteppers() {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', i) + 7);
     const attr = (tag, a) => (new RegExp(`\\b${a}="([^"]*)"`).exec(tag) || [])[1];
@@ -945,7 +945,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource} = require('./harn
 }
 // ---- audit 3.1.331 GENERAL-2: one tablebase download at a time (Stop then Download, double-click) ----
 (async () => {
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     // the download's helpers and run, and its wiring in initTablebaseFolder
     const wire = (gj.match(/^ {8}\$\('tb_download'\)\?\.addEventListener\('click', \(\) => downloadTablebases\(say, notifyWorker\)\);\n {8}if \(tbDownload\.run\?\.started\)[^\n]*$/m) || [''])[0]
     const body = wire && ['TB_BASE', 'TB_DIRS', 'tbChosenDirs', 'tbParallel', 'tbEta', 'tbPct', 'groupDigits', 'fmtNum', 'clockTime', 'tbParseIndex', 'TB_WAITS', 'TB_STALL_MS', 'tbSleep', 'tbGet', 'tbBtn', 'downloadTablebases'].map(n => declSrc(gj, n)).join('\n') + '\n' + wire;
@@ -1019,7 +1019,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource} = require('./harn
 })();
 // ---- the six-man download says, before it starts, that the browser cannot read that set ----
 (async () => {
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     const body = ['TB_BASE', 'TB_DIRS', 'tbChosenDirs', 'groupDigits', 'fmtNum', 'tbParseIndex', 'tbBtn', 'TB_WAITS', 'TB_STALL_MS', 'tbSleep', 'tbGet', 'downloadTablebases'].map(n => declSrc(gj, n)).join('\n');
     const asked = async (men, kind) => {
         const said = [], els = {tb_download_men: {value: men}, tb_download_kind: {value: kind}, tb_download: {}};
@@ -1039,7 +1039,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource} = require('./harn
 })();
 // ---- audit 3.1.331 GENERAL-3: a tablebase download that runs out of space ends on MPH-T06, not a plain "Stopped." ----
 (async () => {
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     // the download's helpers and run, and its wiring in initTablebaseFolder
     const wire = (gj.match(/^ {8}\$\('tb_download'\)\?\.addEventListener\('click', \(\) => downloadTablebases\(say, notifyWorker\)\);\n {8}if \(tbDownload\.run\?\.started\)[^\n]*$/m) || [''])[0]
     const body = wire && ['TB_BASE', 'TB_DIRS', 'tbChosenDirs', 'tbParallel', 'tbEta', 'tbPct', 'groupDigits', 'fmtNum', 'clockTime', 'tbParseIndex', 'TB_WAITS', 'TB_STALL_MS', 'tbSleep', 'tbGet', 'tbBtn', 'downloadTablebases'].map(n => declSrc(gj, n)).join('\n') + '\n' + wire;
@@ -1083,7 +1083,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource} = require('./harn
 })();
 // ---- audit 3.1.347 GAP-03: a tablebase download outlives a dropped connection ----
 (async () => {
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     const {fakeClock} = require('../fake-world');
     // what the source may not have yet is left out, so these checks also run against an older one
     const NAMES = ['TB_BASE', 'TB_DIRS', 'tbChosenDirs', 'tbParallel', 'tbEta', 'tbPct', 'groupDigits', 'fmtNum', 'clockTime', 'tbParseIndex', 'TB_WAITS', 'TB_STALL_MS', 'tbSleep', 'tbGet', 'tbBtn', 'downloadTablebases'];
@@ -1416,7 +1416,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource} = require('./harn
     await new Promise(r => setTimeout(r, 20));
     ok('ENGINES-2: our own Stop (and a dispose after it) reports nothing', held.errors.length === 0, held);
     // the page half: analyseNow shows the failure the way a failed start does
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const aj = analysisSource();
     const body = "let playing = '';\n" + ['tr', 'setMeta', 'engine2Unavailable', 'analyseNow'].map(n => declSrc(aj, n)).join('\n') + '\nconst esc = String;';
     const els = {}, $ = (id) => (els[id] = els[id] || {id, textContent: '', innerHTML: '', dataset: {}, classList: {toggle() {}}});
     const st = [];
@@ -1489,7 +1489,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource} = require('./harn
 // ---- audit 3.1.331 UPDATER-5: the panel's click to install reaches an options tab already open, and a stale flag never installs ----
 // (that the worker arms it with the click's time: background.test.js, WORKER)
 (async () => {
-    const g = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const g = generalSource();
     const ga = g.indexOf('const AUTOSTART_MS'), gb = g.indexOf('render().then(autostart);', ga);
     if (ga < 0 || gb < 0) return ok('UPDATER-5: Settings > General has a time-bounded autostart', false);
     // the page's autostart over a shared chrome.storage.local and a Web Locks stand-in that serialises
@@ -1541,7 +1541,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource} = require('./harn
 })().catch(e => { fails++; console.log('FAIL UPDATER-5 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 UPDATER-7: Roll Back rewrites the record of what is on disk, so the panel offers the release again ----
 (async () => {
-    const g = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const g = generalSource();
     const a = g.indexOf("rollbackBtn?.addEventListener('click', () => act(async () => {"), b = g.indexOf('\n        }, ', a);
     let noteDone = ''; try { noteDone = declSrc(g, 'noteDone') + '\n'; } catch (e) { /* the disk-full check below reports it */ }
     if (a < 0 || b < 0) return ok('UPDATER-7: the Roll Back handler is where the check expects it', false);
@@ -1600,7 +1600,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource} = require('./harn
     b = C.hotkeys();
     ok('CONFIGSTORE-1: a macro key made before Bot Tricks existed stays the macro\'s', b.bot_trick === '' && C.hotkeyOwner('w') === 'macro:0', b.bot_trick);
     // Settings > Hotkeys > Reset still restores every default and clears the clashing macro key (the real handler)
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     const i = gj.indexOf("resetBtn.addEventListener('click', () => {"), body = gj.slice(gj.indexOf('{', i + 30) + 1, gj.indexOf('\n        });', i));
     C.set('hotkey_macros', JSON.stringify([{key: 'a', steps: ['humanize']}, {key: 'j', steps: ['premove']}]));
     const rc = vm.createContext({MephistoConfig: C, macros: C.hotkeyMacros(), bindings: null, capturing: 'x', said: []});
@@ -1642,7 +1642,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource} = require('./harn
         ok('CONFIGSTORE-2: an old memo is replaced by the Budget in force when stockfish.online is picked', r3[1] === 'time', r3);
         C.remove('search_mode'); C.remove(C.BUDGET_MEMO_KEY);
         // Settings > General > Reset removes the memo along with the Budget it stood for
-        const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+        const gj = generalSource();
         const i = gj.indexOf('onResetConfigValues() {'), body = gj.slice(i, gj.indexOf('\n    }\n', i));
         const removed = [];
         const rc = vm.createContext({MephistoConfig: {remove: (k) => removed.push(k), BUDGET_MEMO_KEY: C.BUDGET_MEMO_KEY},
@@ -1733,7 +1733,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource} = require('./harn
 }
 // ---- dependent settings rows hide with their parent ----
 {
-    const gjs = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gjs = generalSource();
     const ghtml = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     // pv_walk_limit_row left this list when PV Arrows and its length became one "0 = off" stepper (SIMP-OFF)
     for (const id of ['user_arrow_replies_row', 'mirror_ratio_row', 'arrow_eval_side_row']) {
@@ -1785,7 +1785,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource} = require('./harn
     ok('SIMP-MOVE: every moved row is in its new section and no longer in Engine', bad.length === 0, bad);
     const ah = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.html', 'utf8');
     const aj = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.js', 'utf8');
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     ok('SIMP-MOVE: Arrow Opacity lives with the arrow colours on Appearance, bound there and not on General',
        /<section id="arrow_colours"[\s\S]*id="arrow_opacity_range"[\s\S]*<\/section>\s*<section id="language"/.test(ah)
        && /registerFormElement\('arrow_opacity', 'Arrow Opacity:', 'range', 75\)/.test(aj) && /M\.Range\.init/.test(aj)
@@ -1794,7 +1794,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource} = require('./harn
 // ---- SIMP-BUDGET: the settings page's Search Budget is one row, like the panel's ----
 {
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     const i = gh.indexOf('<div class="set-row" id="search_budget_row">'), row = i < 0 ? '' : gh.slice(i, gh.indexOf('\n                </div>\n', i));
     ok('SIMP-BUDGET: the unit select and both steppers share one row; the old per-unit rows are gone',
        /id="search_mode_select"/.test(row) && /id="compute_time_step"[\s\S]*id="compute_time_input"/.test(row)
@@ -1805,7 +1805,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource} = require('./harn
 }
 // ---- SIMP-OFF: toggle + number pairs are one "0 = off" stepper; the stored pair is unchanged ----
 {
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const i = gj.indexOf('    bindOffStepper(toggle, number, viewId) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', i) + 7);
     // a fake toggle/number pair with the FormElement surface the binder uses
@@ -1845,7 +1845,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource} = require('./harn
 }
 // ---- SIMP-MODEL: the Error Model select is a view over humanize_match and humanize_target_acc ----
 {
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const i = gj.indexOf('    bindViewSelect(viewId, elems, read, write, onShow) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', i) + 7);
     const a = gj.indexOf('    bindHumanizeModel(humanize_match, humanize_target) {'), b = gj.indexOf('\n    }\n', a) + 6;
@@ -1886,7 +1886,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource} = require('./harn
 }
 // ---- SIMP-PACE: the Clock Pacing select is a view over clock_mode and mirror_mode ----
 {
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const psrc = panelSource();
     const i = gj.indexOf('    bindViewSelect(viewId, elems, read, write, onShow) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', i) + 7);
@@ -1919,7 +1919,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource} = require('./harn
 }
 // ---- SIMP-MOVES: one Moves select over the four move owners; the panel keeps them exclusive ----
 {
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const psrc = panelSource();
     const i = gj.indexOf('    bindViewSelect(viewId, elems, read, write, onShow) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', i) + 7);
@@ -1969,7 +1969,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource} = require('./harn
 }
 // ---- GRIND-ROWS: Grind Mode and Accept Rematch are two switches of their own ----
 {
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const a = gj.indexOf("        const grind_mode = this.registerFormElement('grind_mode',"), b = gj.indexOf('\n', gj.indexOf('        follow([grind_mode]', a)) + 1;
     const wiring = a < 0 || b <= a ? '' : ['$', 'hideRow', 'follow'].map(n => declSrc(gj, n)).join('\n') + '\n' + gj.slice(a, b);
@@ -2012,7 +2012,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource} = require('./harn
 }
 // ---- SIMP-SEL: one select over two switches writes the two existing keys (view only) ----
 {
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const i = gj.indexOf('    bindPairSelect(viewId, a, b, values) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', gj.indexOf('    bindViewSelect(viewId', i)) + 7).replace('\n    }\n', '\n    },\n');
     const fe = (v) => { const ls = []; const o = {missing: false, v, getValue: () => o.v, setValue: (x) => { o.v = x; ls.forEach(f => f()); }, registerChangeListener: (f) => ls.push(f)}; return o; };
@@ -2062,14 +2062,14 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource} = require('./harn
     });
     const pj = panelSource();
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     ok('SIMP-PVKEYS: no pv_keys switch is left on the settings page or in the panel, and the walk actions are ungated',
        !/pv_keys/.test(gh + gj + pj) && /if \(action === 'pv_back' \|\| action === 'pv_forward'\) \{\n\s+return action === 'pv_back' \? pv_walk_back\(\) : pv_walk_forward\(\);/.test(pj));
 }
 // ---- SIMP-VARIANT: the variant is the panel's (auto-applied, its own select and Detect), not a settings row ----
 {
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     const ph = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
     const pj = panelSource();
     ok('SIMP-VARIANT: the panel still auto-applies a stated variant and has its own Variant select and Detect button',
@@ -2081,7 +2081,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource} = require('./harn
 }
 // ---- audit 3.1.332 GENERAL-1: a tablebase download / puzzle import survives a re-init of the General page ----
 (async () => {
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     // (a) the real download handler, initialised twice over ONE folder and ONE module state, with the
     // page's elements swapped in between the way options.js injectPage swaps #content
@@ -2289,7 +2289,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource} = require('./harn
 }
 // ---- audit 3.1.332 PUZZLEDB-1: every Remove button is disabled while a puzzle import runs, so a removal cannot be silently undone ----
 (async () => {
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     const a = gj.indexOf('    initPuzzleDb() {'), b = gj.indexOf('\n    }\n', a);
     if (a < 0 || b < 0) { ok('PUZZLEDB-1 (3.1.332): initPuzzleDb slices out of general.js', false); return; }
     const el = (id) => { const h = {}; return {id, disabled: false, textContent: '', value: '', files: [],
@@ -2358,7 +2358,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource} = require('./harn
     ok('CONFIGSTORE-1 (3.1.333): every hotkey action has hk.<action> in every locale', pairs.length > 20 && missing.length === 0, missing.slice(0, 5));
     const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
     ok('CONFIGSTORE-1 (3.1.333): en.json says what HOTKEY_LABELS says', pairs.every(([a, l]) => en['hk.' + a] === l));
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     const pj = panelSource();
     ok('CONFIGSTORE-1 (3.1.333): the settings page and the cheat sheet look labels up', /MephistoI18n\.t\('hk\.' \+ a, l\)/.test(gj) && /i18n\('hk\.' \+ a, l\)/.test(pj)); }
 // ---- audit 3.1.335 CONFIG-1: a custom hotkey slot on a removed switch reads as unassigned ----
@@ -2484,7 +2484,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource} = require('./harn
 })().catch(e => { fails++; console.log('FAIL ENGINES-1 checks threw: ' + (e && e.stack || e)); });
 (() => {
     // the REAL rebind capture listener from general.js, run against an AltGr press
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     const a = gj.indexOf("document.addEventListener('keydown', (e) => {\n            if (!capturing) return;");
     const b = gj.indexOf('}, true);', a);
     ok('GENERALJS-1 (3.1.335): capture listener found', a > 0 && b > a, [a, b]);
@@ -2855,7 +2855,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource} = require('./harn
 })();
 // ---- GENERALJS-2: a forced re-init of General ends the earlier init's hotkey capture ----
 (async () => {
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     const g0 = gj.indexOf('    initHotkeys() {'), g1 = gj.indexOf('    initUiMode() {');
     ok('GENERALJS-2 (3.1.337): initHotkeys found', g0 > 0 && g1 > g0, [g0, g1]);
     if (!(g0 > 0 && g1 > g0)) return;
@@ -3557,7 +3557,7 @@ const G7 = (() => {
     i18n.bytes = realI18n.MephistoI18n.bytes;   // the own-book size (MephistoI18n.bytes)
     const formSrc = fs.readFileSync(ROOT + '/src/options/util/FormElement.js', 'utf8').replace(/^export /m, '');
     const pageSrc = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8').replace(/^import .*$/m, '').replace('export class', 'class');
-    const generalSrc = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const generalSrc = generalSource();
     // a FormElement over one element; `extra` lands in the context (document.activeElement, ...)
     const form = (elem, name, type, dflt, extra = {}) => {
         const warns = [];
@@ -4310,7 +4310,7 @@ const G7 = (() => {
 }
 // ---- SIMP-DETAIL: one Panel Detail preset over the four display-only switches; any other mix reads Custom ----
 {
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const i = gj.indexOf('    bindViewSelect(viewId, elems, read, write, onShow) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', i) + 7);
     const top = ['PANEL_DETAIL', 'panel_detail_of'].map(n => declSrc(gj, n)).join('\n');
@@ -4344,7 +4344,7 @@ const G7 = (() => {
 }
 // ---- SIMP-THREAT: one Threat select over threat_analysis + threat_human ----
 {
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const i = gj.indexOf('    bindPairSelect(viewId, a, b, values) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', gj.indexOf('    bindViewSelect(viewId', i)) + 7).replace('\n    }\n', '\n    },\n');
     const a = gj.indexOf("        this.bindPairSelect('threat_view',"), wiring = a < 0 ? '' : gj.slice(a, gj.indexOf('});\n', a) + 4);
@@ -4376,7 +4376,7 @@ const G7 = (() => {
 }
 // ---- SIMP-NET: Playing with a Net is one Off / Quiet / Live select; the fallback count is fixed at 3 ----
 {
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const psrc = panelSource();
     const i = gj.indexOf('    bindViewSelect(viewId, elems, read, write, onShow) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', i) + 7);
@@ -4412,7 +4412,7 @@ const G7 = (() => {
 }
 // ---- SIMP-BOOK: one Opening Book select over explorer + book_play; the database row only while one is on ----
 {
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const ph = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
     const i = gj.indexOf('    bindPairSelect(viewId, a, b, values) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', gj.indexOf('    bindViewSelect(viewId', i)) + 7).replace('\n    }\n', '\n    },\n');
@@ -4478,7 +4478,7 @@ const G7 = (() => {
     }).catch(e => { fails++; console.log('FAIL SIMP-FIGHTER migration threw: ' + (e && e.stack || e)); });
     const psrc = panelSource();
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     const ph = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
     ok('SIMP-FIGHTER: the panel reads no contempt keys; contempt_pick runs on Fighter alone with a fixed 30; the other styles\' picker stands down for it',
        !/config\.contempt|MephistoConfig\.get\('contempt|'contempt_cp'|'contempt',/.test(psrc)
@@ -4496,7 +4496,7 @@ const G7 = (() => {
 // ---- SIMP-TBSHOW: Tablebase Display lives in the panel alone, which covers everything the settings row did ----
 {
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     const ph = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
     const pj = panelSource();
     ok('SIMP-TBSHOW: the settings page has no Tablebase Display row or registration',
@@ -4550,7 +4550,7 @@ const G7 = (() => {
     }).catch(e => { fails++; console.log('FAIL SIMP-THEME migration threw: ' + (e && e.stack || e)); });
     const oj = fs.readFileSync(ROOT + '/src/options/options.js', 'utf8');
     const pj = panelSource();
-    const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
+    const bg = workerSource();
     const ah = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.html', 'utf8');
     const aj = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.js', 'utf8');
     ok('SIMP-THEME: the options pages (settings, review, analysis) apply it and re-apply on a system change',
@@ -4581,7 +4581,7 @@ const G7 = (() => {
 // ---- REVIEW-NEWGAME: every review game starts its engines clean, so a batch game reads as it does alone ----
 {
     const ej = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
+    const rj = reviewSource();
     const sent = [];
     const c = vm.createContext({console, setTimeout, clearTimeout, chrome: {runtime: {sendMessage: (m) => { sent.push(m.line); }}}});
     vm.runInContext(['WasmEngine', 'NATIVE_DEPTH_CAP_MS', 'NATIVE_INFINITE_MS', 'NATIVE_VARIANT_ENGINES'].map(n => declSrc(ej, n)).join('\n') + ';this.E = new WasmEngine("sf", {}, "r1");', c);
@@ -4624,7 +4624,7 @@ const G7 = (() => {
 // Audit 3.1.343 VIS-FORMATS-4: the puzzle database counts are grouped like the panel's NPS readout
 // (3'456'789), never by the browser locale (3,456,789 on en-US). Runs the REAL initPuzzleDb and groupDigits.
 (async () => {
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     const a = gj.indexOf('    initPuzzleDb() {'), b = gj.indexOf('\n    }\n', a);
     if (a < 0 || b < 0) { ok('VIS-FORMATS-4 (3.1.343): initPuzzleDb slices out of general.js', false); return; }
     const el = (id) => { const h = {}; return {id, disabled: false, textContent: '', value: '', files: [],
@@ -4679,8 +4679,8 @@ const G7 = (() => {
     as('de', () => p.render_wdl({wdl: [453, 320, 227]}));
     ok('...the panel WDL line in German reads "Weiß 45,3%"', el.textContent === 'Weiß 45,3% | Remis 32,0% | Schwarz 22,7%', el.textContent);
     // the Settings storage line and the Analysis percentages go through the same helpers
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
-    const aj = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
+    const gj = generalSource();
+    const aj = analysisSource();
     ok('...the Settings storage line formats with MephistoI18n.bytes', /const fmt = \(b\) => MephistoI18n\.bytes\(b\)/.test(gj) && !/toFixed\(2\)\} GB/.test(gj));
     // the panel's console diagnostics stay in English with the point; only what the user reads is checked
     const pl = pj.split('\n');
@@ -4884,7 +4884,7 @@ const G7 = (() => {
 // ---- SHOT-GEN-DARK-16 (3.1.343): the hidden Maia-2 option is not offered in the Materialize dropdown ----
 {
     // Materialize copies `disabled` into its <li> but never `hidden`, so "Maia (rating vs opponent)" was listed
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     const c = vm.createContext({});
     let err = null;
     try { vm.runInContext(declSrc(gj, 'hide_hidden_options') + '\nthis.run = hide_hidden_options;', c); } catch (e) { err = String(e); }
@@ -4900,7 +4900,7 @@ const G7 = (() => {
 // ---- SHOT-GEN-LIGHT-15 (3.1.343): "0 is off" steppers say Off at 0, like PV Arrows beside them ----
 {
     // Forced Lines Ahead showed a bare 0 under PV Arrows' "0 ... Off", for the same meaning
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const a = gj.indexOf('    bindZeroOff(number) {'), b = gj.indexOf('\n    }\n', a);
     const unit = {dataset: {unit: ''}, textContent: ''};
@@ -4953,7 +4953,7 @@ const G7 = (() => {
     // statusLine() used an undefined --mp-bad, so its #c0392b fallback was 3.3:1 on the dark page, and
     // the off Humanize mix total used a fixed #c25b5b (4.2:1 in both themes)
     const css = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8');
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     const block = (sel) => { const i = css.indexOf(sel + ' {'); return i < 0 ? '' : css.slice(i, css.indexOf('}', i)); };
     const v = (b, name) => (new RegExp(`--${name}:\\s*(#[0-9a-f]{6})`, 'i').exec(b) || [])[1];
     const lum = (h) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255)
@@ -4974,7 +4974,7 @@ const G7 = (() => {
 {
     // a fixed 92px slot fit "1.0B nodes" but not ru "Без ограничения" (15 characters, ~117px), so the
     // range track moved under the cursor at the No Limit stop
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     const ru = {'set.no_limit': 'Без ограничения', 'set.limit_depth_at': 'Глубина {n}'};
     const i18n = {lang: 'ru', t: (k, d, v) => (i18n.lang === 'ru' && ru[k] || d).replace(/\{(\w+)\}/g, (m, x) => v && x in v ? v[x] : m)};
     // i18n.js's nodes() in English (the Analysis Limit labels use it since an earlier lane)
@@ -5009,7 +5009,7 @@ const G7 = (() => {
 // ---- GENERALJS-VIS-8 (3.1.343): the Humanize Accuracy readouts are translated ----
 {
     // the threshold rows and the Total row read "88% acc · 12% drop" in every language
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     const loc = (l) => JSON.parse(fs.readFileSync(ROOT + `/src/i18n/locales/${l}.json`, 'utf8'));
     const de = loc('de');
     const i18n = {lang: 'de', t: (k, d, v) => String(de[k] ?? d).replace(/\{(\w+)\}/g, (m, x) => v && x in v ? String(v[x]) : m)};
@@ -5035,7 +5035,7 @@ const G7 = (() => {
 {
     // the Storage row read "64.40 GB" / "620 KB" in every language (ru under a "7 МБ" note), floored 0 B to
     // "1 KB", and divided by 1e6 while the book, tablebase and update lines divided by 1048576 for the same "MB"
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     const loc = (l) => JSON.parse(fs.readFileSync(ROOT + `/src/i18n/locales/${l}.json`, 'utf8'));
     // the page formats through the shared MephistoI18n.bytes (the panel's format), with no-break spaces
     let got = null, err = null;
@@ -5064,7 +5064,7 @@ const G7 = (() => {
     const glued = fs.readdirSync(ROOT + '/src/i18n/locales').filter(f => f.endsWith('.json')).map(f => f.slice(0, -5))
         .filter(l => /\}(GB|MB|Go|Mo|ГБ|МБ)/.test(loc(l)['set.warn_hash'] || ''));
     ok('VIS-FORMATS-14: every locale puts a space between the hash warning\'s number and its unit', !glued.length, glued);
-    const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8'), rh = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
+    const rj = reviewSource(), rh = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
     let lite = null;
     try { lite = vm.runInNewContext(declSrc(rj, 'sfSize') + `\nsfSize('lite')`, {SF16_BUILD: 'sf16'}); } catch (e) { lite = String(e); }
     const btn = (/id="rv_sf_get"[^>]*>Download Stockfish \(([^)]+)\)/.exec(rh) || [])[1];
@@ -5102,7 +5102,7 @@ const G7 = (() => {
         ok('SHOT-GEN-DARK-3: no book, and a refused file, read in German too',
            none.first === de['set.own_book_none'] && none.refused === 'Abgelehnt: not a Polyglot book', none);
     }).catch(e => ok('SHOT-GEN-DARK-3: the own-book status runs', false, String(e)));
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     const body = gj.slice(gj.indexOf('initOwnBook() {'), gj.indexOf('initClassifyChips() {'));
     ok('GENERALJS-VIS-21: the own-book code names no "Book Moves" and formats nothing with toLocaleString',
        !/Book Moves|toLocaleString/.test(body.replace(/\/\/.*$/mg, '')));
@@ -5171,7 +5171,7 @@ const G7 = (() => {
            nb(have.first).startsWith("1'234 Tabellen (3-Steiner: 5, 4-Steiner: 30). ") && /im Browser/.test(have.first)
            && /über den nativen Host\.$/.test(have.check), have);
     }).catch(e => ok('GENERALJS-VIS-5: the tablebase status runs', false, String(e)));
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     const body = gj.slice(gj.indexOf('initTablebaseFolder() {'), gj.indexOf('// ONE SELECT OVER TWO SWITCHES')) + declSrc(gj, 'downloadTablebases');
     ok('GENERALJS-VIS-5: the tablebase code hands say(), confirm() and the button no English literal',
        !/(say|confirm|tbBtn)\((['"]|`\w)/.test(body), body.match(/(say|confirm|tbBtn)\((['"]|`\w).{0,40}/g));
@@ -5196,7 +5196,7 @@ const G7 = (() => {
 (async () => {
     // chrome.permissions.request came after the folder's write prompt; a user who read that prompt for
     // more than ~5 s had no activation left, the request threw, and the page showed MPH-T04
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     // the download's helpers and run, and its wiring in initTablebaseFolder
     const wire = (gj.match(/^ {8}\$\('tb_download'\)\?\.addEventListener\('click', \(\) => downloadTablebases\(say, notifyWorker\)\);\n {8}if \(tbDownload\.run\?\.started\)[^\n]*$/m) || [''])[0]
     const body = wire && ['TB_BASE', 'TB_DIRS', 'tbChosenDirs', 'tbParallel', 'tbEta', 'tbPct', 'groupDigits', 'fmtNum', 'clockTime', 'tbParseIndex', 'TB_WAITS', 'TB_STALL_MS', 'tbSleep', 'tbGet', 'tbBtn', 'downloadTablebases'].map(n => declSrc(gj, n)).join('\n') + '\n' + wire;
@@ -5232,7 +5232,7 @@ const G7 = (() => {
 (async () => {
     // asking the host before the first await put a tablebase.lichess.ovh prompt in front of a user with no
     // folder at all, whose run then ended on "Choose a folder first"
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     // the download's helpers and run, and its wiring in initTablebaseFolder
     const wire = (gj.match(/^ {8}\$\('tb_download'\)\?\.addEventListener\('click', \(\) => downloadTablebases\(say, notifyWorker\)\);\n {8}if \(tbDownload\.run\?\.started\)[^\n]*$/m) || [''])[0]
     const body = wire && ['TB_BASE', 'TB_DIRS', 'tbChosenDirs', 'tbParallel', 'tbEta', 'tbPct', 'groupDigits', 'fmtNum', 'clockTime', 'tbParseIndex', 'TB_WAITS', 'TB_STALL_MS', 'tbSleep', 'tbGet', 'tbBtn', 'downloadTablebases'].map(n => declSrc(gj, n)).join('\n') + '\n' + wire;
@@ -5306,7 +5306,7 @@ const G7 = (() => {
 // Every click and capture rebuilt the rows with innerHTML and focus fell to <body>. The REAL initHotkeys
 // and initClassifyChips run here against a stub DOM that tracks attachment and document.activeElement.
 const HK = (() => {
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     const slice = (a, b) => { const i = gj.indexOf(a), j = gj.indexOf(b, i); if (i < 0 || j < 0) throw new Error('slice ' + a); return gj.slice(i, j); };
     const methods = slice('    initClassifyChips() {', '    // Local Tablebases') + slice('    initHotkeys() {', '    initUiMode() {');
     const make = (opts = {}) => {
@@ -5559,7 +5559,7 @@ const HK = (() => {
        [off, avail]);
     ok('GENERALJS-VIS-1: a line that names a button uses the button\'s translated label',
        nofolder[0].includes('„' + de['set.choose_extension_folder'] + '“') && avail[0].includes(de['set.install_update']), nofolder);
-    const g = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const g = generalSource();
     const up = fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8');
     const body = g.slice(g.indexOf('    initUpdater() {'), g.indexOf('    initPuzzleDb() {'));
     ok('SHOT-GEN-DARK-1: no updater line is an English literal any more (Settings and the install progress)',
@@ -5608,7 +5608,7 @@ const HK = (() => {
     ok('GENERALJS-RARE-9: Remove all and the empty database read German too',
        removing === de['set.pz_removing_all'] && els.puzzle_db_status.textContent === de['set.pz_none'] && de['set.pz_none'] !== en['set.pz_none'],
        [removing, els.puzzle_db_status.textContent]);
-    const g = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const g = generalSource();
     const slice = (a, b) => g.slice(g.indexOf(a), g.indexOf(b));
     const diag = slice('    initCopyDiagnostics() {', '    initUpdater() {'), pz = g.slice(g.indexOf('    initPuzzleDb() {'));
     const pop = panelSource();
@@ -5736,7 +5736,7 @@ const HK = (() => {
 })().catch(e => { fails++; console.log('FAIL GENERALJS-RARE-4 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.343 GENERALJS-VIS-3: a Remove click on a loaded puzzle database asks first; Cancel keeps it ----
 (async () => {
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     const a = gj.indexOf('    initPuzzleDb() {'), b = gj.indexOf('\n    }\n', a);
     if (a < 0 || b < 0) { ok('GENERALJS-VIS-3: initPuzzleDb slices out of general.js', false); return; }
     const el = (id) => { const h = {}; return {id, disabled: false, textContent: '', value: '', files: [],
@@ -5770,7 +5770,7 @@ const HK = (() => {
 })().catch(e => { fails++; console.log('FAIL GENERALJS-VIS-3 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.343 GENERALJS-VIS-20: the half-hour puzzle import shows percentage, rate, elapsed and ETA ----
 (async () => {
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     const a = gj.indexOf('    initPuzzleDb() {'), b = gj.indexOf('\n    }\n', a);
     if (a < 0 || b < 0) { ok('GENERALJS-VIS-20: initPuzzleDb slices out of general.js', false); return; }
     const el = (id) => { const h = {}; return {id, disabled: false, textContent: '', value: '', files: [],
@@ -6413,7 +6413,7 @@ const HK = (() => {
 // ---- audit 3.1.347 BUG-01: Download tables used a `num` that general.js never declared ----
 // The checks above handed the run its own `num`, so they passed while the button died on "Reading the file list...".
 (async () => {
-    const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+    const gj = generalSource();
     // the whole module's top level, so an undeclared name stays undeclared; only the browser is stubbed
     const run = async (kind, over = {}) => {
         const log = [], els = {}, asked = [];

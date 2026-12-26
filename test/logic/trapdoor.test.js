@@ -1,11 +1,10 @@
 // Logic checks: Trap Door Chess (its rules, the page reader, the panel, the Analysis page, its native host).
 // Run alone with: node test/logic/trapdoor.test.js
-const {fs, vm, ROOT, ok, eq, declSrc} = require('./harness');
-const {panelSource} = require('../panel-source'), {fakeWorld} = require('../fake-world');
+const {fs, vm, ROOT, ok, eq, declSrc, declsOf, panelSource, contentSource, reviewSource, analysisSource, generalSource} = require('./harness');
+const {fakeWorld} = require('../fake-world');
 const crypto = require('crypto'), {execFile} = require('child_process');
-const DIR = ROOT + '/src/options/pages/analysis/';
-const an = fs.readFileSync(DIR + 'analysis.js', 'utf8');
-const decls = (...names) => names.map(n => declSrc(an, n)).join('\n') + '\n';
+const DIR = ROOT + '/src/options/pages/analysis/', an = analysisSource();
+const decls = (...names) => declsOf(an, names) + '\n';
 
 (async () => {
     // the class as every page gets it: chess.js hands `trapdoor` over to it
@@ -106,7 +105,7 @@ const decls = (...names) => names.map(n => declSrc(an, n)).join('\n') + '\n';
     }
 
     // ---- the page: chess.com's variants board (markup measured 22.12.2026), made up here ----
-    const csrc = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8'), psrc = panelSource();
+    const csrc = contentSource(), psrc = panelSource();
     const pageWorld = fakeWorld(csrc), panelWorld = fakeWorld(psrc);
     {
         const READ = ['CC_VARIANTS_COLORS', 'FOURPC_FILES', 'CC_GEOMETRIC_VARIANTS', 'isTrapDoor', 'isChesscomVariants', 'is4PC', 'isGeometricVariantsBoard', 'detectChesscomVariant', 'variantsGeometry', 'variantsBoard', 'variantsPlacement', 'variantsPliesShown', 'variantsReplayMemo', 'variantsReplay',
@@ -319,7 +318,7 @@ const decls = (...names) => names.map(n => declSrc(an, n)).join('\n') + '\n';
     }
     {
         // the Settings page's Engine menu: the engine sets the variant with it
-        const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
+        const gj = generalSource();
         const rule = gj.slice(gj.indexOf("const eng = engine_select.getValue(), had"), gj.indexOf("// LAST: the block above"));
         const pick = (engine, had, populating = false, was = 'maia3') => { const set = {}, page = {populating, engineWas: was}; new Function('engine_select', 'stored_variant', 'MephistoConfig', rule).call(page, {getValue: () => engine}, () => had, {set: (k, v) => { set[k] = JSON.parse(v); }}); return Object.assign(set, {was: page.engineWas}); };
         eq('Settings: the engine brings its variant and takes it along', [pick('trapdoor-native', 'chess'), pick('sf-native', 'trapdoor'), pick('fairy-native', 'trapdoor'), pick('fairy-native', 'atomic'), pick('sf-native', 'atomic'), pick('sf-native', 'fischerandom'), pick('trapdoor-native', 'trapdoor'), pick('sf-native', 'trapdoor', true)].map(x => x.variant ?? null),
@@ -453,7 +452,7 @@ const decls = (...names) => names.map(n => declSrc(an, n)).join('\n') + '\n';
         const css = fs.readFileSync(DIR + 'analysis.css', 'utf8'), hidden = /\.an-playing [^{]*\{ display: none/.exec(css)?.[0] || '';
         ok('nothing with a hint in it shows while you play, the tablebase included', ['.an-cols', '.an-bands', '.an-book', '.an-wdl', '.an-arrows', '#an_tb', '#an_cmp_out'].every(s => hidden.includes('.an-playing ' + s)), hidden);
     }
-    ok('Review does not offer an engine that plays one variant only', (fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8').match(/!e\.only/g) || []).length === 2);
+    ok('Review does not offer an engine that plays one variant only', (reviewSource().match(/!e\.only/g) || []).length === 2);
 
     // ---- the installer's engine copy: its own part of the script, in a folder of its own ----
     {
