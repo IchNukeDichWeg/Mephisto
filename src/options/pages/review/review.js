@@ -3081,10 +3081,6 @@ function wirePractice() {
     practice.refresh();
 }
 
-// The box and pick the running job started from: onRun drops `report`, so a mid-run revisit had
-// an empty box (Analyse game re-ran a list nobody could see). Read only while `running`.
-let runInputText = '', runInputPick = '0';
-
 // `all`: a per-click choice; a stored toggle silently turned later pastes into N analyses.
 async function onRun(all = false) {
     if (running) return;
@@ -3097,7 +3093,6 @@ async function onRun(all = false) {
     for (const id of ['rv-report', 'rv-indicators', 'rv-human', 'rv-strength', 'rv-batch']) $(id)?.classList.add('hidden');
     report = null; batchReports = null;   // nothing left for Export, Share or the arrow keys
     practice.stop();   // its searches would take the review's cores
-    runInputText = $('rv_pgn')?.value || ''; runInputPick = $('rv_game_select')?.value || '0';
     if ($('rv_export')) $('rv_export').disabled = true;
     if ($('rv_fit')) $('rv_fit').disabled = true;
     // its buttons name the old report's players, and its line speaks of the old report
@@ -3622,8 +3617,6 @@ async function runEeReview(eeSync, charmSync) {
     // click (or Analyse game) in that window passed the `running` check and started a second run.
     running = true; cancel = false;
     $('rv_ee_run').disabled = true; $('rv_run').disabled = true;
-    // Read before the wait too: the page can be left during it, and the run goes on without its elements.
-    runInputText = $('rv_pgn')?.value || ''; runInputPick = $('rv_game_select')?.value || '0';
     let assets = null;
     try { assets = await eeCached(); } finally {
         if (!assets) { running = false; idleButtons(); }
@@ -4211,8 +4204,8 @@ function wireBoardNav() {
 // Coming back to this page after visiting another one: the module survived, the DOM did not.
 function restoreReport() {
     const said = lastNote;   // before parsePgnBox writes "N games read." over it
-    // the box as it was left; one that was emptied still gets the report's own game below
-    const left = !running && !!boxText;
+    // the box as it was left, a run still going or not; one that was emptied still gets the report's own game below
+    const left = !!boxText;
     if (left) { $('rv_pgn').value = boxText; parsePgnBox(boxPick, true); }
     if (report) {
         if (!left) { $('rv_pgn').value = report.pgnText || ''; parsePgnBox(); }
@@ -4232,9 +4225,6 @@ function restoreReport() {
         $('rv_run').disabled = true;
         if ($('rv_run_all')) $('rv_run_all').disabled = true;
         $('rv_stop').disabled = false;
-        // ...with the box and game the run started from
-        $('rv_pgn').value = runInputText;
-        parsePgnBox(runInputPick);
     }
 }
 

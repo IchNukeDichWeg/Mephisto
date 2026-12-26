@@ -3039,7 +3039,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
         ok('CCR-FEN: ...and a normal game is still sent', sent.length === 1 && sent[0].chesscomAnalyze.game.moves.length === 2, sent.length);
     })().catch(e => { fails++; console.log('FAIL CCR-FEN threw: ' + (e && e.stack || e)); });
 }
-// ---- audit 3.1.337 REVIEW2-2: a Review page revisited mid-run shows the box and pick the run started from ----
+// ---- audit 3.1.337 REVIEW2-2: a Review page revisited mid-run shows the box and pick as they were left ----
 (async () => {
   try {
     const rj = reviewSource();
@@ -3067,12 +3067,12 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
             + 'function eeSay() {} const eeCached = async () => ({}); function eeSync() {} function charmSync() {} const eeRow = {sync: () => eeSync()}, charmRow = {sync: () => charmSync()}; const eeTier = () => ({movetime: 1000, build: "x", label: "Card"});'
             + 'const sfCached = pending;\n'
             + fn('tr') + fn('boxText') + fn('parsePgnBox') + fn('syncRunAll') + fn('selectedGame')
-            + ['runInputText', 'onRun'].map(n => declSrc(rj, n)).join('\n') + KEEP
+            + fn('onRun') + KEEP
             + fn('restoreReport') + 'function revisit() { restoreReport(); }\n'
             + clickWiring(rj, 'rv_ee_run'), c);
         vm.runInContext('$("rv_pgn")', c).value = pgn;
         vm.runInContext('parsePgnBox()', c);
-        vm.runInContext('$("rv_game_select")', c).value = pick;
+        vm.runInContext('$("rv_game_select").value = boxPick = ' + JSON.stringify(pick), c);   // the change listener's own line
         vm.runInContext('$("rv_ee_run"); $("rv_run"); $("rv_stop")', c);
         return c;
     };
@@ -3092,6 +3092,16 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
        live === true && seen[0] === three && seen[1] === 3, [live, seen[0].length, seen[1]]);
     ok('REVIEW2-2 (3.1.337): ...with the game the run is analysing still picked', seen[2] === '2' && seen[3] === 'E', seen.slice(2));
     ok('REVIEW2-2 (3.1.337): ...and Stop still live', c.els.rv_stop.disabled === false && c.els.rv_run.disabled === true);
+
+    // another game pasted while the run goes on is not lost, nor is its Game type decided again
+    c = page(three, '2');
+    vm.runInContext('onRun()', c);
+    await turns();
+    vm.runInContext('$("rv_pgn").value = ' + JSON.stringify(g('New', 'Paste')) + '; parsePgnBox(); var typed = 0; detectVariantFrom = () => { typed++; return ""; };', c);
+    c.els = {};
+    vm.runInContext('revisit()', c);
+    const pasted = vm.runInContext('[running, $("rv_pgn").value, games.length, typed]', c);
+    ok('a game pasted during a run is still in the box on a revisit, and the Game type stands', JSON.stringify(pasted) === JSON.stringify([true, g('New', 'Paste'), 1, 0]), pasted);
 
     // chess.com's classifier on game 2 of a new pair, with the previous report (another game) still held
     const two = g('G', 'H') + g('I', 'J');
@@ -6170,7 +6180,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
             eeCached: () => { reads++; return new Promise(res => pending.push(res)); },
             eeSync() {}, charmSync() {}, eeRow: {sync() {}}, charmRow: {sync() {}}, eeTier: () => ({movetime: 1000, build: 'sf16', label: 'Card'}), SF16_BUILD: 'sf16',
             sfCached: async () => { searches++; return null; }, cfg: () => false, eeInstalled: 1, disposeRig() {}});
-        vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, lastNote = null, runInputText = "", runInputPick = "0";\n'
+        vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, lastNote = null;\n'
             + ['tr', 'awayStatus', 'statusLine', 'stoppingNote', 'stoppedNote', 'settleStopNote', 'note'].map(n => declSrc(rj, n)).join('\n') + '\n\n'
             + declSrc(rj, 'eeSay') + '\n' + handlerSrc, e);
         const first = dom.rv_ee_run.click();
@@ -6189,7 +6199,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
             const left = dom.rv_ee_run.click(); e.away = true; release();
             const threw = await left.then(() => null, x => x.message);
             ok(`BUG-22 (3.1.347): Game Review left during the engine read: ${what}`, threw === null && vm.runInContext('running', e) === false
-               && searches === (have ? 1 : 0) && vm.runInContext('runInputText', e) === '1. e4 e5', [threw, vm.runInContext('running', e), searches, vm.runInContext('runInputText', e)]);
+               && searches === (have ? 1 : 0), [threw, vm.runInContext('running', e), searches]);
             // ...and opened again before it ends: restoreReport (the real rule) turned these three off or on for the run
             e.away = false; for (const id of ['rv_run', 'rv_run_all', 'rv_stop']) e.$(id).disabled = id !== 'rv_stop';
             const again = dom.rv_ee_run.click(); release(); await again;
@@ -6215,7 +6225,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
             chrome: {runtime: {sendMessage: async () => { sent++; return {error: 'x'}; }}}, MephistoI18n: {errText: (c) => c, t: (k, d, v) => String(d).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? v[x] : m))},
             startRig: async () => { starts++; return null; }, eeCached: async () => { reads++; return null; }, eeSync() {}, charmSync() {}, eeRow: {sync() {}}, charmRow: {sync() {}}, progress() {}});
         vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, lastNote = null,'
-            + ' runInputText = "", runInputPick = "0", is4pcGame = false, ccrLastError = "", ccrLastDetail = "", CCR_TIER_SENT = "t";\n'
+            + ' is4pcGame = false, ccrLastError = "", ccrLastDetail = "", CCR_TIER_SENT = "t";\n'
             + ['tr', 'awayStatus', 'stoppingNote', 'stoppedNote', 'settleStopNote', 'note', 'onRun'].map(n => declSrc(rj, n)).join('\n') + '\n\n'
             + declSrc(rj, 'eeSay') + '\n'
             + clickWiring(rj, 'rv_ccr_run') + '\n'
