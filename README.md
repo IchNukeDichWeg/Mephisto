@@ -721,7 +721,7 @@ There is one flat JSON per language under `src/i18n/locales/`, with English unde
 the panel and settings pages is translated, long tooltips included. On the Game Review page, some parts of the report are
 still English in every language: most of the text under the fair-play indicators, the strength estimate, the clock
 section and most of the batch tables, and most errors when a game cannot be imported. Engine names, themes and chess notation
-are left alone on purpose.
+are left alone on purpose. `node tools/i18n.mjs` adds, renames and deletes texts in all fourteen files and checks that they fit.
 
 ---
 

@@ -268,19 +268,83 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const wrong = named.filter(x => !labels.has(x));
     ok('README-LABELS: every "Settings → X" in the README is a label of the English pages', named.length > 10 && wrong.length === 0, [named.length, wrong]);
 }
-// ---- no locale key outlives the code that used it (four did, in 14 files) ----
+// ---- the 14 language files, the html and the calls in src fit together (node tools/i18n.mjs check) ----
+// This covers presence, {names}, html tags, order, the English at the call and unused keys for every text, so
+// a new text needs no check of its own. What a translation MEANS is still for a check beside its feature.
 {
     const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const walk = (d) => fs.readdirSync(d, {withFileTypes: true}).flatMap(e => e.isDirectory()
-        ? (e.name === 'locales' ? [] : walk(d + '/' + e.name)) : /\.(js|html)$/.test(e.name) ? [d + '/' + e.name] : []);
-    const src = walk(ROOT + '/src').map(f => fs.readFileSync(f, 'utf8')).join('\n');
-    const literal = new Set(src.match(/\w+(?:\.\w+)+/g));
-    // built at run time: 'hk.' + action, `set.verdict.${k}` and the like. A family counts only while src builds it.
-    const FAMILIES = ['hk.', 'set.verdict.', 'rv.class.', 'rv.phase.', 'panel.live.', 'panel.why.', 'panel.msg.variant_reason.'];
-    const built = FAMILIES.filter(f => src.includes("'" + f + "' +") || src.includes('`' + f + '${'));
-    const dead = Object.keys(JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8')))
-        .filter(k => !literal.has(k) && !built.some(f => k.startsWith(f)));
-    ok('DEAD-KEYS: every locale key is used in src, by name or as part of a family built at run time', built.length === FAMILIES.length && dead.length === 0, [built, dead]);
+    (async () => {
+        const {check, problems, fillHtml, add, rename} = await import('file://' + ROOT + '/tools/i18n.mjs');
+        const real = check();
+        ok('I18N: every text is in all 14 languages with the same {names} and tags, is used, and its English stands in src as in en.json', real.length === 0, real.slice(0, 20));
+
+        // a small tree of its own: every fault is planted once and found by name
+        const en = {'panel.a': 'Depth {n}', 'panel.b': 'Bold <b>x</b>', 'panel.tip.c': 'Read & "go"'};
+        const families = ['hk.', 'set.verdict.', 'rv.class.', 'rv.phase.', 'panel.live.', 'panel.why.', 'panel.msg.variant_reason.'].map(f => `'${f}' + x;`).join('\n');
+        const js = families + "\nt('panel.a', 'Depth ' + '{n}', {n}); const T = {top: ['panel.a', 'Depth {n}'], b: 'panel.b', 'other name': 1};";
+        const page = '<p data-i18n-html="panel.b">Bold <b>x</b></p> <i data-i18n="panel.a" class="k"> Depth {n}\n </i><a data-i18n-tip="panel.tip.c" data-tooltip="Read &amp; &quot;go&quot;"></a>';
+        const found = (de, code = js, html = page) => problems({en, de}, {'/a.js': code, '/a.html': html}).join('; ');
+        const without = (k) => Object.fromEntries(Object.entries(en).filter(([x]) => x !== k));
+        const planted = {
+            'nothing': found(en),
+            'a lost key': found(without('panel.a')),
+            'an empty text': found({...en, 'panel.a': ' '}),
+            'a lost {name}': found({...en, 'panel.a': 'Tiefe'}),
+            'a lost tag': found({...en, 'panel.b': 'Fett <b>x'}),
+            'a key too many': found({...en, 'panel.z': 'x'}),
+            'another order': found({...without('panel.a'), 'panel.a': 'Tiefe {n}'}),
+            'other English at a call': found(en, js.replace("'{n}', {n}", "'{m}', {n}")),
+            'other English in a table': found(en, js.replace("['panel.a', 'Depth {n}']", "['panel.a', 'Deep {n}']")),
+            'an unknown key at a call': found(en, js + " t('panel.nope')"),
+            'an unknown key in the html': found(en, js, page + '<b data-i18n="panel.nope">x</b>'),
+            'other English in the html': found(en, js, page.replace(' Depth', ' Deep')),
+            'another tooltip': found(en, js, page.replace('Read', 'Write')),
+            'other html': found(en, js, page.replace('Bold', 'Fat')),
+            'an unused key': found(en, js, page.replace(/<a .*/, '')),
+            'a family nothing builds': found(en, js.replace("'hk.' + x;", '')),
+        };
+        eq('I18N: ...and each planted fault is found', planted, {
+            'nothing': '',
+            'a lost key': 'de.json: panel.a is missing',
+            'an empty text': 'de.json: panel.a is missing',
+            'a lost {name}': 'de.json: panel.a has other {names} than en.json',
+            'a lost tag': 'de.json: panel.b has other html tags than en.json',
+            'a key too many': 'de.json: panel.z is not in en.json',
+            'another order': 'de.json: the keys are not in the order of en.json',
+            'other English at a call': "/a.js: the English of panel.a is not en.json's",
+            'other English in a table': "/a.js: the English of panel.a is not en.json's",
+            'an unknown key at a call': '/a.js: panel.nope is not in en.json',
+            'an unknown key in the html': '/a.html: panel.nope is not in en.json',
+            'other English in the html': "/a.html: the English of panel.a is not en.json's",
+            'another tooltip': "/a.html: the English of panel.tip.c is not en.json's",
+            'other html': "/a.html: the English of panel.b is not en.json's",
+            'an unused key': 'en.json: nothing in src uses panel.tip.c',
+            'a family nothing builds': 'tools/i18n.mjs: src no longer builds keys from hk.',
+        });
+
+        const stale = page.replace('Depth {n}', 'Old').replace(/ data-tooltip="[^"]*"/, '').replace('Bold <b>x</b>', 'Old <p>1</p> text');
+        const filled = fillHtml(stale, en);
+        ok('I18N: `html` writes the English of en.json into text, tooltip and html, and leaves a page that fits alone',
+           found(en, js, filled) === '' && filled.includes('class="k"> Depth {n}\n </i>') && fillHtml(page, en) === page, filled);
+        const icon = '<a data-i18n="panel.a"><i></i> Old</a>';
+        ok('...words behind an icon are reported, not written twice', fillHtml(icon, en) === icon && /panel\.a/.test(found(en, js, page + icon)));
+
+        const tables = {en, de: {...en, 'panel.a': 'Tiefe {n}'}};
+        const keysOf = (t) => [Object.keys(t.en).join(), Object.keys(t.de).join()];
+        const refused = (f) => { try { f(); return ''; } catch (e) { return e.message; } };
+        eq('I18N: `add` puts a key behind its family in every file, or gives an old key its new text', [
+            keysOf(add(tables, {'panel.d': {en: 'D', de: 'D'}, 'new.e': {en: 'E', de: 'E'}, 'panel.tip.f': {en: 'F', de: 'F'}})),
+            add(tables, {'panel.a': {en: '{n} deep', de: '{n} tief'}}).de['panel.a']],
+        [Array(2).fill('panel.a,panel.b,panel.d,panel.tip.c,panel.tip.f,new.e'), '{n} tief']);
+        eq('...and refuses one with a language or a {name} missing, or a language nobody ships', [
+            refused(() => add(tables, {'x.y': {en: 'X'}})), refused(() => add(tables, {'x.y': {en: '{n}', de: 'n'}})), refused(() => add(tables, {'x.y': {en: 'X', de: 'X', xx: 'X'}}))],
+        ['de.json: x.y is missing', 'de.json: x.y has other {names} than en.json', 'x.y: no language "xx"']);
+        eq('I18N: `mv` keeps the place and the texts, `rm` deletes, both refuse a wrong name', [
+            keysOf(rename(tables, ['panel.a'], () => 'panel.z')), rename(tables, ['panel.a'], () => 'panel.z').de['panel.z'],
+            keysOf(rename(tables, ['panel.a', 'panel.b'], () => null)),
+            refused(() => rename(tables, ['panel.a'], () => 'panel.b')), refused(() => rename(tables, ['panel.q'], () => null))],
+        [Array(2).fill('panel.z,panel.b,panel.tip.c'), 'Tiefe {n}', Array(2).fill('panel.tip.c'), 'panel.b exists already', 'panel.q is not in en.json']);
+    })().catch(e => ok('I18N: the checks run', false, String(e.stack || e)));
 }
 // ---- audit 3.1.330 follow-up L44: the README's tablebase download line says DTZ needs WDL ----
 {
