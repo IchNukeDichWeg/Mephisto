@@ -9827,6 +9827,7 @@ const native_pending = new Map(); // id -> {resolve, reject, onInfo}
 // The host process went away: the next message starts a new one, which has no Elo cap, no variant and every
 // core until it is configured. So the next analyse sends the configure first, and all of them wait for it.
 let native_bare = false, native_reconfigured = null;
+let native_answered = false;   // this host has spoken: a {fatal} now is a death, not a missing install
 const NATIVE_CONFIGURE_MS = 60000;   // chosen, not measured: a new host loads its engine first
 function native_configured() {
     if (native_bare) {
@@ -9862,7 +9863,7 @@ function stop_current_engine() {
     // Forgotten, not rejected: Chrome tells the side that disconnects nothing, so a 4-player search still out
     // ran into its timeout and wrote "no answer from the engine" over whatever the panel showed by then.
     native_pending.clear();
-    native_bare = false; native_reconfigured = null;
+    native_bare = native_answered = false; native_reconfigured = null;
     engine_ready = false;
     last_init_fp = null; // never let a warm-reuse fingerprint match across an engine change
 }
@@ -9886,10 +9887,14 @@ function native_bg() {
         if (frame.fatal) {
             // `fatal`: the host could not start or went away (in practice: never installed)
             native_bare = true;
-            for (const p of native_pending.values()) p.reject(err_fail('MPH-E01', null, frame.fatal));
+            // a host that died starts again on the next message, so its search is worth asking again
+            const permanent = !native_answered;
+            native_answered = false;
+            for (const p of native_pending.values()) p.reject(Object.assign(err_fail('MPH-E01', null, frame.fatal), {permanent}));
             native_pending.clear();
             return;
         }
+        native_answered = true;
         const p = native_pending.get(frame.id);
         if (!p) return;
         if (frame.error) { native_pending.delete(frame.id); p.reject(new Error(`Native engine: ${frame.error}`)); return; }
@@ -10116,7 +10121,7 @@ function on_remote_error(err) {
     toggle_calculating(false);
     // A failure that cannot pass on a second ask (no host installed, a variant the host has no board for,
     // a position the cloud cannot be given) is not retried: each retry re-runs the whole new-position path.
-    if (!err?.permanent && err?.code !== 'MPH-E01') retry_search_later(err?.code || 'error');
+    if (!err?.permanent) retry_search_later(err?.code || 'error');
 }
 
 // Through the worker, never a fetch from here: in the page the site's CORS stopped every call (see the

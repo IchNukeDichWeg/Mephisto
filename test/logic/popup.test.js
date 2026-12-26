@@ -5619,16 +5619,19 @@ print(json.dumps(r))`;
     const c = vm.createContext({console, Map, Promise, setTimeout() {}, chrome: {runtime: {sendMessage() {}, connect: () => ({onMessage: {addListener(f) { hear = f; }}, onDisconnect: {addListener(f) { bye = f; }},
         postMessage: m => sent.push(m), disconnect() {}})}}});
     vm.runInContext(`var config = {engine: 'fairy-native'}, premove_tracker = {fen: 'F'}, remote_multipv_set = 2, wasm_engine_loading, wasm_search_held, engine_start = 0, engine_ready, last_init_fp, ENGINE_CLIENT = '7';
-        function uses_native() { return true; } function native_port_name() { return 'fairy-native'; } function abandon_search() {} function maia2_dispose() {} function err_fail(code) { return new Error(code); }
+        function uses_native() { return true; } function native_port_name() { return 'fairy-native'; } function abandon_search() {} function maia2_dispose() {} function err_fail(code) { return new Error(code); } function on_native_info() {}
         function remote_engine_options() { return {UCI_Elo: 1600, UCI_Variant: 'atomic'}; }
-        ${declsOf(s, ['native_seq', 'native_bg_port', 'native_bg_port_name', 'native_pending', 'NATIVE_BOARDLESS_VARIANTS', 'native_bare', 'NATIVE_CONFIGURE_MS', 'native_configured', 'native_send', 'native_bg', 'stop_current_engine', 'request_remote_analysis'])}`, c);
-    const ask = () => { c.request_remote_analysis('F', 100).catch(() => {}); return flush(); };
+        ${declsOf(s, ['native_seq', 'native_bg_port', 'native_bg_port_name', 'native_pending', 'NATIVE_BOARDLESS_VARIANTS', 'native_bare', 'native_answered', 'NATIVE_CONFIGURE_MS', 'native_configured', 'native_send', 'native_bg', 'stop_current_engine', 'request_remote_analysis'])}`, c);
+    const failed = [], ask = () => { c.request_remote_analysis('F', 100).catch(e => failed.push(!!e.permanent)); return flush(); };
     const did = () => sent.splice(0).map(m => m.cmd + (m.options ? ' ' + m.options.UCI_Elo + ' ' + m.options.UCI_Variant : ''));
     const answer = async () => { hear({id: c.native_last(), ok: true}); await flush(); };
     vm.runInContext('function native_last() { return Math.min(...native_pending.keys()); }', c);
+    await ask(); hear({fatal: 'not found'}); await flush(); c.stop_current_engine(); did();
     await ask(); eq('NATIVE-RELAUNCH: a living host is only asked to analyse', did(), ['analyse']);
+    hear({id: c.native_last(), info: {depth: 1}});
     hear({fatal: 'gone'}); await flush(); await ask(); await ask(); const before = did(); await answer();
     eq('NATIVE-RELAUNCH: after a death the whole configure goes first, once, and every analyse waits for its answer', [before, did()], [['configure 1600 atomic'], ['analyse', 'analyse']]);
+    eq('NATIVE-RELAUNCH: a search lost to a host that had answered may be asked again, one to a host that is not there may not', failed, [true, false]);
     await ask(); eq('NATIVE-RELAUNCH: ...then it is only asked again', did(), ['analyse']);
     bye(); await flush(); await ask(); eq('NATIVE-RELAUNCH: a closed connection means a new host too', did(), ['configure 1600 atomic']);
     hear({fatal: 'gone'}); await flush(); await ask(); eq('NATIVE-RELAUNCH: a host that dies on the configure gets it again', did(), ['configure 1600 atomic']);
@@ -14087,7 +14090,7 @@ const G1 = (() => {
     ok('REMOTE-RETRY-1: a closed panel asks nothing', asked.length === k, asked.length - k);
     c.PANEL_BOOTED = true; c.last_eval.fen = 'F3';
     vm.runInContext(`on_remote_error(Object.assign(new Error('no board for this variant'), {code: 'MPH-E08', permanent: true}));
-        on_remote_error(Object.assign(new Error('not installed'), {code: 'MPH-E01'}))`, c);
+        on_remote_error(Object.assign(new Error('not installed'), {code: 'MPH-E01', permanent: true}))`, c);
     await new Promise(r => setTimeout(r, 250));
     ok('REMOTE-RETRY-1: a failure that cannot pass on a second ask (not installed, no board) is not retried', asked.length === k, asked.length - k);
     vm.runInContext(`on_remote_error(new Error('lost')); on_remote_result({bestmove: 'e2e4'})`, c);   // a late answer
