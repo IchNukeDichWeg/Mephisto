@@ -168,7 +168,7 @@ const reader = (() => {
         shot.ghost = ghost;
         shot.img = picture(opts);
         shot.found = opts.gone ? {x: 170 + 88, y: 80 + 88, w: 528, h: 528} : {x: 170, y: 80, w: 704, h: 704};
-        const r = await c.recognize({dataUri: String.fromCharCode(65 + n++).repeat(64), crop, clientId: '1', fresh: true, variant});
+        const r = await c.recognize({dataUri: String.fromCharCode(65 + n++).repeat(64), crop, clientId: '1', variant});
         return {...JSON.parse(JSON.stringify(r)), seen: shot.seen, searches};
     };
 })();
@@ -221,7 +221,7 @@ const reader = (() => {
     // the variant travels from the panel to the reader
     const bg = workerSource(), popup = panelSource();
     ok('screen: every capture the panel asks for names the variant, and the worker hands it on', (popup.match(/captureAndRecognize: [^\n]*/g) || []).length >= 3
-       && popup.match(/captureAndRecognize: [^\n]*/g).every(l => l.match(/\{[^{}]*\b(?:crop|fresh)\b[^{}]*\}/g).every(o => /\bvariant\b/.test(o))) && /variant: msg\.captureAndRecognize\.variant/.test(bg));
+       && popup.match(/captureAndRecognize: [^\n]*/g).every(l => l.match(/\{[^{}]*\}/g).every(o => /\bvariant\b/.test(o))) && /variant: msg\.captureAndRecognize\.variant/.test(bg));
 })().catch(e => { fails++; console.log('FAIL screen: reads threw: ' + (e && e.stack || e)); });
 
 // ---- the side of a man is measured, the model is close to undecided on the grey pawns ----

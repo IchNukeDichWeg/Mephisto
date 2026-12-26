@@ -4804,9 +4804,8 @@ async function snap_position(crop) {
         tab_id = await resolve_click_tab();
         res = crop
             ? await chrome.runtime.sendMessage({captureAndRecognize: {crop, variant}, tabId: tab_id})
-            // no `notify` without a hidden panel (the toolbar popup's would go to the game tab); `fresh`
-            // re-detects rather than reusing a cached box, which a moved board turned into the same wrong read
-            : await with_panel_hidden(async (s) => { show = s; return chrome.runtime.sendMessage({captureAndRecognize: s ? {notify: token, fresh: true, variant} : {fresh: true, variant}, tabId: tab_id}); });
+            // no `notify` without a hidden panel (the toolbar popup's would go to the game tab)
+            : await with_panel_hidden(async (s) => { show = s; return chrome.runtime.sendMessage({captureAndRecognize: s ? {notify: token, variant} : {variant}, tabId: tab_id}); });
     } catch (e) {
         setup_fen_msg(err_line('MPH-V02', {detail: e}));
         return;

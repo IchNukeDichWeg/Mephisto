@@ -655,7 +655,7 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
     c.draw = () => ({getContext: () => ({getImageData: () => ({data: [1]})})});
     c.toTensor = () => ({});
     let frame = 0;
-    const read = (options, note) => c.recognize({dataUri: 'data:,' + 'f'.repeat(++frame), fresh: true, ...options}, note).then(r => typeof r.placement, String);
+    const read = (options, note) => c.recognize({dataUri: 'data:,' + 'f'.repeat(++frame), ...options}, note).then(r => typeof r.placement, String);
     const box = {x: 0, y: 0, w: 512, h: 512};
     eq('VISION MODELS: a read with its box given loads the position model only', [await read({crop: box}), got.splice(0)], ['string', ['position.onnx']]);
     offline = true;
@@ -785,7 +785,7 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
     const b = await press(), b2 = await press();
     ok('VISION-2: a press after the board moved reads it where it is now, not through the old box',
        a.placement === RIGHT && b.placement === RIGHT && b.box.x === 480 && b2.box.x === 480 && detects === 3, [a.box, b.box, detects]);
-    // the panel's press asks for fresh, in the page and in the toolbar popup; the worker forwards it
+    // the panel's press leaves the search for the board to the reader, in the page and in the toolbar popup
     const s = panelSource();
     const fn = (head, end) => { const i = s.indexOf(head), j = s.indexOf(end, i); return i < 0 || j < 0 ? '' : s.slice(i, j); };
     const code = declSrc(s, 'panel_hide') + '\n' + declSrc(s, 'with_panel_hidden') + '\n'
@@ -803,11 +803,7 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
         return out[0]?.captureAndRecognize;
     };
     const ip = await sent(true), tb = await sent(false);
-    ok('...the panel\'s Read Position press asks for a fresh detection, in the page and in the toolbar popup',
-       ip?.fresh === true && tb?.fresh === true, [ip, tb]);
-    const bg = workerSource();
-    ok('...and the worker passes it on to the recogniser',
-       /recognizeBoard: \{\s*dataUri, crop: msg\.captureAndRecognize\.crop, fresh: msg\.captureAndRecognize\.fresh === true,/.test(bg));
+    ok('...the panel\'s Read Position press names no box, in the page and in the toolbar popup', ip && tb && !ip.crop && !tb.crop, [ip, tb]);
 })().catch(e => { fails++; console.log('FAIL VISION-2 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 VISION-3: placement repair takes the flip that fixes the most, not the first that helps at all ----
 {
@@ -1192,7 +1188,7 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
     const drag = await recognize({dataUri: 'data:,aa', clientId: '7', crop: {x: 400, y: 100, w: 640, h: 800}});
     ok('VISION-1 (3.1.335): a drag-select crop is not flipped by a glyph the label check finds in its loose corners',
        drag.upsideDown === false && drag.orientationFrom === 'none' && labelCalls === 0, [drag.upsideDown, drag.orientationFrom, labelCalls]);
-    const pressed = await recognize({dataUri: 'data:,bbb', clientId: '7', fresh: true});
+    const pressed = await recognize({dataUri: 'data:,bbb', clientId: '7'});
     ok('VISION-1 (3.1.335): ...a detected box still lets the board\'s own labels decide',
        pressed.upsideDown === true && pressed.orientationFrom === 'labels' && labelCalls === 1, [pressed.upsideDown, pressed.orientationFrom, labelCalls]);
     // a crop still takes the pieces' verdict when they are lopsided
