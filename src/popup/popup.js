@@ -92,11 +92,7 @@ let fen_cache;
 let config;
 
 // Module state (incl. the offscreen engine) survives panel close, so a reopen skips the net reload.
-let engine_ready = false;
 let last_init_engine = null;
-let last_init_variant = null;
-let last_init_maia = null; // Maia rating at last init; a change loads a different net (part of net identity)
-let last_init_fp = null; // fingerprint of the engine-affecting config at last init; unchanged => skip setup
 
 let turn_override = null;      // header king switch: 'w'|'b' forced side to move, or null (auto). Transient.
 let turn_detected_prev = null; // last RAW detected side; when it changes, the override auto-clears.
@@ -611,7 +607,7 @@ async function initPanel(root, tabId) {
     fen_cache = new LRU(100);
 
     // Engine init does not block the panel: a cold load takes ~10 s and the offscreen host queues uci meanwhile.
-    initialize_engine(true).catch(e => console.warn('Mephisto: engine init failed', e));
+    initialize_engine().catch(e => console.warn('Mephisto: engine init failed', e));
 
     PANEL_MSG_HANDLER = on_panel_message;
     // Only the toolbar popup needs this listener (in-page, content-script.js calls the handler directly).
@@ -1756,33 +1752,17 @@ async function ensure_offscreen_engine(engineName, mine) {
 let wasm_engine_loading = false;   // initialize_engine is awaiting the WASM engine's load
 let wasm_search_held = false;      // on_new_pos skipped a search meanwhile; initialize_engine drives it
 
-async function initialize_engine(reuseWarm = false) {
+async function initialize_engine() {
     const mine = ++engine_start;
     pending_stops = 0; // a crashed/replaced engine never flushes what it owed; don't eat the new engine's first result
     one_pass_owed = 0;
     search_active = false;
-    // Unchanged fingerprint: a reopen skips setup entirely (no net reload, no Hash realloc, no `ucinewgame`
-    // that would clear a multi-GB hash), so the first fen is searched at once on a warm hash.
-    const fp = [config.engine, config.variant, config.memory, config.threads,
-                effective_multipv(), config.elo, !!config.premove, config.maia_level,
-                config.rodent_personality].join('|');
-    if (reuseWarm && engine_ready && fp === last_init_fp) {
-        if (WASM_ENGINES.includes(config.engine)) engine = offscreen_engine;
-        console.log('Engine warm - reused as-is (no reconfigure)');
-        update_engine_id();   // a reopened in-page panel is fresh markup ("-"), and no net line comes again
-        return;
-    }
-    // The net stays loaded only when its identity (engine + variant + Maia band) is unchanged.
-    const warm = reuseWarm && engine_ready && config.engine === last_init_engine
-        && config.variant === last_init_variant && config.maia_level === last_init_maia;
     if (WASM_ENGINES.includes(config.engine)) {
         engine = offscreen_engine;
-        if (!warm) {   // else keep the already-loaded engine
-            wasm_engine_loading = true;
-            try { if (!await ensure_offscreen_engine(config.engine, mine)) return; }
-            catch (e) { wasm_search_held = false; throw e; }
-            finally { if (mine === engine_start) wasm_engine_loading = false; }
-        }
+        wasm_engine_loading = true;
+        try { if (!await ensure_offscreen_engine(config.engine, mine)) return; }
+        catch (e) { wasm_search_held = false; throw e; }
+        finally { if (mine === engine_start) wasm_engine_loading = false; }
     }
 
     if (is_remote()) {
@@ -1792,7 +1772,6 @@ async function initialize_engine(reuseWarm = false) {
         // Stop before the preamble: boot doesn't await init, so a `go infinite` can sit ahead of these lines
         // in the host's ordered queue, and `ucinewgame`/setoption under it wedged the command thread FOREVER
         // (measured: zero readyok all session). The flushed bestmove is charged by abandon_search.
-        const search_was_live = search_active;
         abandon_search();
         // Threads first: the engine clears its whole hash again at every change of either, and at the start
         // that hash is only its own 16 MB
@@ -1822,22 +1801,18 @@ async function initialize_engine(reuseWarm = false) {
         }
         send_engine_uci('ucinewgame');
         send_engine_uci('isready');
-        // Re-drive the search stopped above, or one held during the load, behind the preamble: the scrape
-        // path dedupes on last_eval.fen, so nothing else would.
+        // Re-drive a search held during the load, behind the preamble: the scrape path dedupes on
+        // last_eval.fen, so nothing else would.
         const held = wasm_search_held;
         wasm_search_held = false;
-        if ((search_was_live || held) && last_eval.fen) {
+        if (held && last_eval.fen) {
             on_new_pos(last_eval.fen, last_pos.startFen || last_eval.fen, last_pos.moves || '', analysed_push_key);
         }
     }
-    engine_ready = true;
     if (last_init_engine !== config.engine) engine_net_seen = '';
     // every time, not only on an engine switch: a reload with the net kept rebuilt the row as "-"
     update_engine_id();
     last_init_engine = config.engine;
-    last_init_variant = config.variant;
-    last_init_maia = config.maia_level;
-    last_init_fp = fp;
     console.log('Engine ready!', engine);
 }
 
@@ -2069,7 +2044,6 @@ function on_engine_error(message) {
     // registry line; anything else 120 characters of detail.
     update_best_move(err_code_line(String(message)) || err_line('MPH-E05', {detail: esc_html(String(message).slice(0, 120))}));
     if (!/RuntimeError|Aborted|worker sent an error/.test(String(message))) {
-        engine_ready = false; // a failed load is not a warm engine
         toggle_calculating(false); // nothing is coming
         return;
     }
@@ -2084,7 +2058,6 @@ function on_engine_error(message) {
     last_engine_crash_at = Date.now();
     engine_restarting = true;
     engine = null; // send_engine_uci is a no-op meanwhile
-    engine_ready = false; // a reopen mid-restart must fully re-init
     update_best_move(i18n('panel.msg.engine_restarting', 'Engine crashed - restarting (attempt {n}/3)', {n: engine_restarts}));
     initialize_engine()
         .then(() => {
@@ -9869,8 +9842,6 @@ function stop_current_engine() {
     // ran into its timeout and wrote "no answer from the engine" over whatever the panel showed by then.
     native_pending.clear();
     native_bare = native_answered = false; native_reconfigured = null;
-    engine_ready = false;
-    last_init_fp = null; // never let a warm-reuse fingerprint match across an engine change
 }
 
 function native_bg() {

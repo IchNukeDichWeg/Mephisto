@@ -2121,11 +2121,11 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        && /if \(variant_switch_pending\) \{ abandon_search\(\); return; \}/.test(onp) && /variant_switch_pending = false;/.test(init)); }
 { const psrc = panelSource();
     // no search is sent into a WASM engine that is still loading; initialize_engine drives it after the preamble
-    const init = psrc.slice(psrc.indexOf('async function initialize_engine('), psrc.indexOf('engine_ready = true;', psrc.indexOf('async function initialize_engine(')));
+    const init = declSrc(psrc, 'initialize_engine');
     ok('a position that arrives while the WASM engine loads is held, not searched, and the init drives it after ucinewgame/isready',
        /\} else if \(wasm_engine_loading\) \{[\s\S]{0,600}?wasm_search_held = true;\s*\} else \{/.test(psrc)
        && /wasm_engine_loading = true;\s*try \{ if \(!await ensure_offscreen_engine\(config\.engine, mine\)\) return; \}\s*catch \(e\) \{ wasm_search_held = false; throw e; \}/.test(init)
-       && /send_engine_uci\('isready'\);[\s\S]*const held = wasm_search_held;\s*wasm_search_held = false;\s*if \(\(search_was_live \|\| held\) && last_eval\.fen\)/.test(init)); }
+       && /send_engine_uci\('isready'\);[\s\S]*const held = wasm_search_held;\s*wasm_search_held = false;\s*if \(held && last_eval\.fen\)/.test(init)); }
 { const psrc = panelSource(); const csrc = contentSource();
     // crazyhouse drops: the panel passes a legal drop on our turn, the page carries it from the pocket
     const premove_reply_playable_src = declSrc(psrc, 'premove_reply_playable') + '\n';
@@ -4554,7 +4554,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
         const sent = [];
         const c = vm.createContext({chrome: {runtime: {sendMessage: (m) => sent.push(m.clientId + ' ' + m.cmd)}}, clearInterval() {}, clearTimeout() {}});
         vm.runInContext(`var PANEL_BOOTED = false, panel_boot = 0, engine_start = 0, wasm_engine_loading = false, wasm_search_held = false, ENGINE_CLIENT = 'toolbar', fen_poll_timer = null, maia2 = null, native_bg_port = null, native_pending = new Map(),
-            native_bg_port_name = null, engine_ready = false, last_init_fp = null, engine_hint_arrows = [], user_arrows = [], ua_last_sent = '',
+            native_bg_port_name = null, engine_hint_arrows = [], user_arrows = [], ua_last_sent = '',
             setup_fen = null, snap_crop = null, setup_view = null, turn_override = null, turn_detected_prev = null, turn_detected_board = null, panel_rebuild_pending = false,
             puzzle_move_timer = null, puzzle_retry_timer = null, puzzle_defer_timer = null, puzzle_deferred = null, snap_gen = 0;
             function abandon_search() {} function dispose_threat_human() {} function ua_dispose() {} function snap_follow_stop() {} function stash_setup_state() {}
@@ -4744,7 +4744,7 @@ print(json.dumps(r))`;
     try {
         const refetch = sl('    if (!setup_fen) last_eval.fen = \'\';', '    push_config();  // resets');
         vm.runInContext(`var config = {engine: 'stockfish-18-nnue', variant: 'chess', memory: 64, threads: 1, elo: 0, premove: false, maia_level: '1500', skill_level: 40, rodent_personality: '---', maia3_elo: 1500, maia2_self_elo: 1500, maia2_oppo_elo: 1500};
-            var engine, engine_ready = false, last_init_engine = null, last_init_variant = null, last_init_maia = null, last_init_fp = null;
+            var engine, last_init_engine = null;
             var pending_stops = 0, one_pass_owed = 0, search_active = false, stop_charged_at = 0, remote_gen = 0, native_inflight = null;
             var search_threads_set = null, search_multipv_set = null, remote_multipv_set = null, engine_loading_since = 0, last_go = '', engine_net_seen = '';
             var last_eval = {fen: ''}, last_pos = {startFen: null, moves: ''}, setup_fen = null, analysed_push_key = null;
@@ -4761,7 +4761,7 @@ print(json.dumps(r))`;
                 last_eval = {fen, lines: []};
             }
             var run = async () => {
-                const p = initialize_engine(true);
+                const p = initialize_engine();
                 setup_fen = ${JSON.stringify(SETUP)}; on_new_pos(setup_fen);   // restore_setup_state
                 ${refetch}
                 await p;
@@ -5581,7 +5581,7 @@ print(json.dumps(r))`;
     const c = vm.createContext({console, setTimeout: (f, ms) => { timers.push({f, ms}); },
         chrome: {runtime: {sendMessage() {}, connect: () => ({onMessage: {addListener() {}}, onDisconnect: {addListener() {}},   // like Chrome: our own disconnect fires nothing here
             postMessage: (m) => posted.push(m.cmd), disconnect() { closed++; }})}}});
-    vm.runInContext(`var native_seq = 0, native_bg_port = null, native_bg_port_name = null, engine_ready = true, last_init_fp = 'x', engine_start = 0, wasm_engine_loading = false, wasm_search_held = false, ENGINE_CLIENT = '7';
+    vm.runInContext(`var native_seq = 0, native_bg_port = null, native_bg_port_name = null, engine_start = 0, wasm_engine_loading = false, wasm_search_held = false, ENGINE_CLIENT = '7';
         const native_pending = new Map(); function native_port_name() { return 'tetrarch-native'; } function abandon_search() {} function maia2_dispose() {}
         ${['native_send', 'native_bg', 'stop_current_engine'].map(n => declSrc(s, n)).join('\n')}`, c);
     const ask = (name) => c.native_send('analyse', {fen4: name}, null, 41000).then(() => settled.push(name + ' answered'), e => settled.push(name + ' ' + e.message));
@@ -5614,7 +5614,7 @@ print(json.dumps(r))`;
     let hear, bye;
     const c = vm.createContext({console, Map, Promise, setTimeout() {}, chrome: {runtime: {sendMessage() {}, connect: () => ({onMessage: {addListener(f) { hear = f; }}, onDisconnect: {addListener(f) { bye = f; }},
         postMessage: m => sent.push(m), disconnect() {}})}}});
-    vm.runInContext(`var config = {engine: 'fairy-native'}, premove_tracker = {fen: 'F'}, remote_multipv_set = 2, wasm_engine_loading, wasm_search_held, engine_start = 0, engine_ready, last_init_fp, ENGINE_CLIENT = '7';
+    vm.runInContext(`var config = {engine: 'fairy-native'}, premove_tracker = {fen: 'F'}, remote_multipv_set = 2, wasm_engine_loading, wasm_search_held, engine_start = 0, ENGINE_CLIENT = '7';
         function uses_native() { return true; } function native_port_name() { return 'fairy-native'; } function abandon_search() {} function maia2_dispose() {} function err_fail(code) { return new Error(code); } function on_native_info() {}
         function remote_engine_options() { return {UCI_Elo: 1600, UCI_Variant: 'atomic'}; }
         ${declsOf(s, ['native_seq', 'native_bg_port', 'native_bg_port_name', 'native_pending', 'NATIVE_BOARDLESS_VARIANTS', 'native_bare', 'native_answered', 'NATIVE_CONFIGURE_MS', 'native_configured', 'native_send', 'native_bg', 'stop_current_engine', 'request_remote_analysis'])}`, c);
@@ -10417,23 +10417,19 @@ const G1 = (() => {
         const c = vm.createContext({console: {log() {}, warn() {}}, Promise, JSON,
             PANEL_ROOT: {getElementById: (id) => id === 'qs_engine_id' ? row : id === 'qs_engine' ? sel : null}});
         vm.runInContext(`var config = {engine: 'remote', variant: 'chess', memory: 64, threads: 1, elo: 0, premove: false, maia_level: '1500', rodent_personality: '---'};
-            var engine, engine_ready = false, last_init_engine = null, last_init_variant = null, last_init_maia = null, last_init_fp = null;
+            var engine, last_init_engine = null;
             var engine_start = 0, one_pass_owed = 0, search_active = false, remote_multipv_set = null, engine_net_seen = '';
             var WASM_ENGINES = [], offscreen_engine = {};
             var is_remote = () => true, effective_multipv = () => 1, remote_engine_options = () => ({}),
                 request_remote_configure = () => Promise.resolve({}), note_remote_elo = () => {}, on_remote_error = () => {};
             ${['engine_label', 'update_engine_id', 'initialize_engine'].map(n => declSrc(pj, n)).join('\n')}`, c);
         fresh();
-        await vm.runInContext('initialize_engine(true)', c);
+        await vm.runInContext('initialize_engine()', c);
         vm.runInContext("engine_net_seen = 'lc0-t3.onnx'; update_engine_id();", c);   // the net line, once per load
         ok('POPUP1-VIS-5: the first open shows the engine and its net', row.textContent === 'Remote Engine - lc0-t3.onnx', row.textContent);
         fresh();
-        await vm.runInContext('initialize_engine(true)', c);   // warm reopen: same fingerprint
-        ok('POPUP1-VIS-5: a warm reopen fills the rebuilt row from what is known', row.textContent === 'Remote Engine - lc0-t3.onnx', row.textContent);
-        fresh();
-        vm.runInContext('config.elo = 1800;', c);
-        await vm.runInContext('initialize_engine(true)', c);   // same engine, new fingerprint: the net stays loaded
-        ok('POPUP1-VIS-5: a reload that keeps the engine fills the rebuilt row too', row.textContent === 'Remote Engine - lc0-t3.onnx', row.textContent);
+        await vm.runInContext('initialize_engine()', c);
+        ok('POPUP1-VIS-5: a reopen fills the rebuilt row from what is known', row.textContent === 'Remote Engine - lc0-t3.onnx', row.textContent);
     } catch (e) { fails++; console.log('FAIL POPUP1-VIS-5 threw: ' + (e && e.stack || e)); }
 })();
 // ---- audit 3.1.343 POPUP1-VIS-13: both ends of the Elo slider say "full strength" the same way, in every language ----
@@ -14405,7 +14401,7 @@ const G1 = (() => {
     const RAW = 'line 4, in <module> | <img src=x onerror=alert(1)> & more', ESC = /in &lt;module&gt; \| &lt;img src=x onerror=alert\(1\)&gt; &amp; more/;
     const good = (t) => ESC.test(t) && !/<|&amp;lt;/.test(t);
     const c = world();
-    vm.runInContext(`var config = {engine: 'x'}, engine_restarting = false, engine_restarts = 0, engine_ready = true, last_eval = {fen: 'P'}, PANEL_BOOTED = true;
+    vm.runInContext(`var config = {engine: 'x'}, engine_restarting = false, engine_restarts = 0, last_eval = {fen: 'P'}, PANEL_BOOTED = true;
         function uses_native() { return true; } function uses_cloud() { return false; } function retry_search_later() {} function search_same_position() {}
         function request_automove() {} function on_engine_best_move() { throw new Error(raw); } var raw = '';
         ${['on_remote_error', 'decision_retry_fen', 'decide_move', 'parse_backend_json'].map(de).join('\n')}

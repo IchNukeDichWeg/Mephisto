@@ -953,7 +953,7 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
     const helpers = ['err_line', 'err_code_line', 'err_fail'].map(n => declSrc(psrc, n)).join('\n'), onErr = declSrc(psrc, 'on_engine_error') + '\n';
     const pc = vm.createContext({console: {error() {}, warn() {}, log() {}}, String, Object, Error, RegExp, TypeError}); pc.self = pc;
     vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), pc);
-    vm.runInContext(`var shown = null, engine_restarting = false, engine_ready = true, engine_restarts = 0, engine = {}, last_engine_crash_at = 0;
+    vm.runInContext(`var shown = null, engine_restarting = false, engine_restarts = 0, engine = {}, last_engine_crash_at = 0;
         function update_best_move(t) { shown = t; } function toggle_calculating() {} function i18n(k, d) { return d; }
         function initialize_engine() { return Promise.resolve(); } let last_eval = {}; ${helpers} ${onErr}`, pc);
     pc.cut = msg;

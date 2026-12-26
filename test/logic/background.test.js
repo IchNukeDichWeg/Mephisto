@@ -218,7 +218,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
     const onErr = decls(psrc, ['on_engine_error']);
     const pc = vm.createContext({console: {error() {}, warn() {}, log() {}}, String, Object, Error, RegExp, TypeError}); pc.self = pc;
     vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), pc);
-    vm.runInContext(`var shown = null, engine_restarting = false, engine_ready = true, engine_restarts = 0, engine = {}, last_engine_crash_at = 0;
+    vm.runInContext(`var shown = null, engine_restarting = false, engine_restarts = 0, engine = {}, last_engine_crash_at = 0;
         function update_best_move(t) { shown = t; } function toggle_calculating() {} function i18n(k, d) { return d; }
         function initialize_engine() { return Promise.resolve(); } let last_eval = {}; ${helpers} ${onErr}`, pc);
     vm.runInContext(`on_engine_error('Error: MPH-N03: maia3-23m.onnx failed its SHA-256 check against the engine manifest - not used, not kept')`, pc);
