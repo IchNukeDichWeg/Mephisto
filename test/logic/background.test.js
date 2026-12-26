@@ -699,6 +699,9 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
         const past = await run(40, {m4: ['timeout']}, 50);
         ok('SWALLOW-3: a failed month past the cut was never needed: the newest month alone fills the 40',
            past.games && past.games.length === 40 && past.games[39] === 'm5-49' && past.games[0] === 'm5-10', past.games?.length ?? past.error);
+        const book = await run(200, {}, 400);
+        ok('ARCHIVE-MONTHS: when the newest month holds enough games, no other month is loaded, for prep or the Player Book',
+           past.asked.join() === 'm5' && book.asked.join() === 'm5' && book.games.length === 200, [past.asked, book.asked]);
     })();
 }
 // ---- audit 3.1.330 SWALLOW-6: an hour-long native analysis keeps its owner past the ten-minute sweep ----

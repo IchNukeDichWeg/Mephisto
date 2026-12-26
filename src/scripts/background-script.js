@@ -2497,22 +2497,16 @@ async function fetchArchivePgn(site, user, max) {
     // a 404 for the archive list is "no such player": no archives, not a failure
     const arch = await archiveFetch(`https://api.chess.com/pub/player/${encodeURIComponent(user.toLowerCase())}/games/archives`)
         .then(r => r.ok ? r.json() : r.status === 404 ? {archives: []} : null).catch(() => null);
-    const months = Math.max(2, Math.ceil(max / 40));   // one file per month
     if (!Array.isArray(arch?.archives)) throw new Error('no public archive');
-    const urls = arch.archives.slice(-months).reverse();
-    if (!urls.length) return '';
-    // the months together, in one round trip; the `max` cut afterwards
-    const fetched = await Promise.all(urls.map(u =>
-        archiveFetch(u).then(r => r.ok ? r.json() : false).catch(() => null)));
+    const months = Math.max(2, Math.ceil(max / 40));   // how far back to look, one file per month
     const parts = [];
-    // Newest month first, each PREPENDED, so the tail is the latest `max` games. A missing month
-    // before the cut THROWS (a gap read as a normal book and was cached): one the server refused
-    // (`false`) is asked once more alone (PubAPI 429s parallel requests, not serial ones); a timeout
-    // (`null`) is not re-asked.
-    for (let i = 0; i < fetched.length; i++) {
-        if (fetched[i] === false)
-            fetched[i] = await archiveFetch(urls[i]).then(r => r.ok ? r.json() : null).catch(() => null);
-        const month = fetched[i];
+    // Newest month first, one at a time (a month of an active player is megabytes, and often enough), each
+    // PREPENDED, so the tail is the latest `max` games. A missing month before the cut THROWS (a gap read
+    // as a normal book and was cached): a refused one (`false`) is asked once more, a timeout is not.
+    for (const u of arch.archives.slice(-months).reverse()) {
+        const ask = () => archiveFetch(u).then(r => r.ok ? r.json() : false).catch(() => null);
+        let month = await ask();
+        if (month === false) month = await ask();
         if (!month) throw new Error('chess.com archive unavailable');
         // chess.com's rules field: a variant PGN need not say so in a tag
         parts.unshift(...(month.games || []).filter(g => g.pgn && (g.rules || 'chess') === 'chess').map(g => g.pgn));
