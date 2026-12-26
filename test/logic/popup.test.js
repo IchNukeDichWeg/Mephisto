@@ -1580,7 +1580,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
         const INITIAL_PLACEMENT = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR', OPENING_MOVES = 8, OPENING_PACE_MS = 750;
         const MOVE_MARGIN = 150, FIRST_MOVE_SEARCH_MS = 100, FIRST_MOVE_PACE_MS = FIRST_MOVE_SEARCH_MS + MOVE_MARGIN;
         function mirror_ratio() { return 0.9; }
-        ${['clock_aware', 'clock_budget_ms', 'clock_move_budget_ms', 'in_opening', 'first_move', 'paced_move_target_ms'].map(fnSrc).join('\n')}`, c);
+        ${['clock_aware', 'clock_budget_ms', 'clock_move_budget_ms', 'clock_left_s', 'mirror_spend_ms', 'in_opening', 'first_move', 'paced_move_target_ms'].map(fnSrc).join('\n')}`, c);
     const run = (js) => vm.runInContext(js, c);
     const move1 = run(`paced_move_target_ms(${JSON.stringify(START)}).ms`);
     const AFTER_E4E5 = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2';
@@ -1600,6 +1600,9 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('...and Mirror Time does not stretch move 1 to the opponent\'s spend', mirrored1 === 250, mirrored1);
     ok('a scrape with no move list is not "the opening" just because its FEN says move 1', noList === false);
     ok('a measured opponent spend still decides the pace in the opening after move 1 (Mirror Time)', mirrored === 2700, mirrored);
+    const behind = run(`last_clocks.theirs = 70; premove_tracker.moves = 'e2e4 e7e5'; paced_move_target_ms(${JSON.stringify(AFTER_E4E5)}).ms`);
+    const eighth = run(`opp_spend = 100; last_clocks.at = Date.now(); paced_move_target_ms(${JSON.stringify(AFTER_E4E5)}).ms`);
+    ok('...30% less of it when behind on the clock, and never more than an eighth of what is left', Math.round(behind) === 1890 && Math.abs(eighth - 7500) < 5, [behind, eighth]);
     ok('move 1 with Humanize or a clock mode: a FIRST_MOVE_SEARCH_MS search on our turn, no Humanize deviation, the reflex think',
        /const our_turn = \(\(turn === 'w'\) \? 'white' : 'black'\) === our_side\(\);/.test(psrc)
        && /if \(config\.autoplay && \(config\.humanize \|\| clock_aware\(\)\) && our_turn\s*&& first_move\(fen\)\) clamp\(FIRST_MOVE_SEARCH_MS\);/.test(psrc)
@@ -2616,7 +2619,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 {
     const s = panelSource();
     const src_HZ_CLOCK_SHARE_MAX = declsOf(s, ['HZ_CLOCK_SHARE_MAX', 'HZ_RAIL_JITTER', 'hz_rail_cap', 'HZ_MOVES_LEFT_P90', 'HZ_FLOOR_MS',
-        'HZ_GUARD_SHARE', 'hz_moves_left', 'hz_flag_guard_ms', 'hz_flag_guard', 'HZ_INC_THINK_SHARE', 'hz_inc_think_ms', 'hz_clock_rail']) + '\n';
+        'HZ_GUARD_SHARE', 'clock_left_s', 'hz_moves_left', 'hz_flag_guard_ms', 'hz_flag_guard', 'HZ_INC_THINK_SHARE', 'hz_inc_think_ms', 'hz_clock_rail']) + '\n';
     const c = vm.createContext({Date, Math, last_clocks: null, parseInt, String, Number});
     vm.runInContext(src_HZ_CLOCK_SHARE_MAX, c);
     // fullmove 81: the flag guard keeps 21 x 380 ms in reserve and allows 4.95 s a minute, above every
@@ -2643,7 +2646,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('a think already under the cap is passed through untouched, not shortened',
        vm.runInContext('hz_clock_rail(6500)', c) === 6500);
     ok('humanize_pick rails the think when no pacing mode is on, and the presearch is railed too',
-       /\} else \{\s*think = hz_clock_rail\(think, fen\);/.test(s) && /if \(evalCp < 150\) return hz_clock_rail\(2500, fen\);/.test(s));
+       /if \(budget == null\) \{\s*think = hz_clock_rail\(think, fen\);/.test(s) && /if \(evalCp < 150\) return hz_clock_rail\(2500, fen\);/.test(s));
     // THE FLAG GUARD: a reserve of (moves left, p90) x HZ_FLOOR_MS, and a think of at most 2 / (moves left)
     // of what is over it. The guard is a ceiling: the rails above still hold where they cut harder.
     const g = (T, inc, fm) => vm.runInContext(`hz_flag_guard_ms(${T}, ${inc}, ${fm})`, c);
@@ -2655,9 +2658,11 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const early = Array.from({length: 200}, () => at(60, '8/8/8/8/8/8/8/8 w - - 0 1'));
     ok('...hz_clock_rail applies it: a minute at move 1 is held to 1309 ms, under the 4 s rail', Math.max(...early) <= 1309 && Math.min(...early) >= 1309 * 0.75 - 1,
        [Math.min(...early), Math.max(...early)]);
-    ok('...and so does the pacing-mode branch of humanize_pick', /if \(T < 8\) think = 0;\s*think = Math\.max\(paid, hz_flag_guard\(think, fen\)\);/.test(s));   // the increment floor (HZ-INC) sits under it
+    const paced = (mine) => { c.last_clocks = {mine, at: Date.now()}; return Math.round(vm.runInContext("hz_clock_rail(6500, '8/8/8/8/8/8/8/8 w - - 0 1', true, Infinity)", c)); };
+    ok('...and for the pacing modes the guard and the low-clock rails hold, without the 1/15 share', paced(60) === 1309 && paced(200) === 6137 && paced(19) === 0 && paced(5) === 0
+       && /think = hz_clock_rail\(think, fen, false, Infinity\);/.test(s), [paced(60), paced(200), paced(19), paced(5)]);
     ok('...every hz_clock_rail call passes the position (one without it falls back to move 1\'s reserve)',
-       (s.match(/hz_clock_rail\([^)]*\)/g) || []).filter(c => !/^hz_clock_rail\(ms, fen, exact\)$/.test(c)).every(c => /, fen(, true)?\)$/.test(c))
+       (s.match(/hz_clock_rail\([^)]*\)/g) || []).filter(c => !/^hz_clock_rail\(ms, fen, exact, share/.test(c)).every(c => /, fen(, (true|false)(, Infinity)?)?\)$/.test(c))
        && (s.match(/hz_clock_rail\([^)]*, fen\)/g) || []).length >= 5);
     ok('...and the move number is the best the panel has: the FEN\'s, else game_fullmove (move list, replayed board)',
        /fullmove = Math\.max\(fullmove, game_fullmove\(\)\)/.test(declsOf(s, ['hz_flag_guard'])));
@@ -4931,7 +4936,7 @@ print(json.dumps(r))`;
     const c = vm.createContext({Date, Number, Math});
     vm.runInContext(`var config = {time_trouble: true, time_trouble_at: 30}, last_clocks = {mine: 12, at: Date.now()};
         const TIME_TROUBLE_MOVE_MS = 200; function clock_move_budget_ms() { return null; }`
-        + ['time_trouble_at', 'in_time_trouble', 'clock_pace_timing'].map(fn).join('\n'), c);
+        + ['time_trouble_at', 'clock_left_s', 'in_time_trouble', 'clock_pace_timing'].map(fn).join('\n'), c);
     const pace = (t) => vm.runInContext(`clock_pace_timing(${JSON.stringify(t)})`, c);
     ok('POPUP2-5: the slice is in time trouble with 12 s left at a 30 s threshold', vm.runInContext('in_time_trouble()', c) === true);
     const fast = pace({think_time: 800, think_variance: 400, move_time: 40, move_variance: 20});
@@ -7257,7 +7262,7 @@ print(json.dumps(r))`;
         const c = vm.createContext({Date: {now: () => 1e6}});
         vm.runInContext('Math.random = () => 0; var last_clocks = null;\n'
             + cut('const HZ_CLOCK_SHARE_MAX', 'function hz_clock_rail') + cut('const HZ_THINK_LEFT_MAX', 'function hz_think_cap')
-            + cut('function clock_move_budget_ms()', 'function clock_move_budget_ms()'), c);
+            + cut('function clock_left_s()', 'function clock_left_s()') + cut('function clock_move_budget_ms()', 'function clock_move_budget_ms()'), c);
         // every clock from 0 to an hour, and increments up to 60 s for Clock Mode's budget
         const bad = [];
         for (let T = 0; T <= 3600; T += (T < 30 ? 0.25 : 5)) {
@@ -9438,7 +9443,7 @@ const G1 = (() => {
     const s = panelSource();
     try {
         const src = declsOf(s, ['MOVE_MARGIN', 'HZ_CLOCK_SHARE_MAX', 'HZ_RAIL_JITTER', 'hz_rail_cap', 'HZ_MOVES_LEFT_P90', 'HZ_FLOOR_MS',
-            'HZ_GUARD_SHARE', 'hz_moves_left', 'hz_flag_guard_ms', 'hz_flag_guard', 'HZ_INC_THINK_SHARE', 'hz_inc_think_ms', 'hz_clock_rail',
+            'HZ_GUARD_SHARE', 'clock_left_s', 'hz_moves_left', 'hz_flag_guard_ms', 'hz_flag_guard', 'HZ_INC_THINK_SHARE', 'hz_inc_think_ms', 'hz_clock_rail',
             'HZ_LOW_CLOCK_SEARCH_MS', 'hz_search_ms']) + '\n';
         // no jitter: Math.random pinned to 0, so the rail is its cap
         // and the time pinned: hz_search_ms and hz_clock_rail each read Date.now(), and a millisecond ticking
@@ -9484,7 +9489,7 @@ const G1 = (() => {
        && s.indexOf('clock_cap = pace_search_cap_ms(fen)') < s.indexOf('const hz = humanize_presearch_ms(fen);'));
     try {
         const src = declsOf(s, ['MOVE_MARGIN', 'HZ_CLOCK_SHARE_MAX', 'HZ_RAIL_JITTER', 'hz_rail_cap', 'HZ_MOVES_LEFT_P90', 'HZ_FLOOR_MS',
-            'HZ_GUARD_SHARE', 'hz_moves_left', 'hz_flag_guard_ms', 'hz_flag_guard', 'HZ_INC_THINK_SHARE', 'hz_inc_think_ms', 'pace_search_cap_ms',
+            'HZ_GUARD_SHARE', 'clock_left_s', 'hz_moves_left', 'hz_flag_guard_ms', 'hz_flag_guard', 'HZ_INC_THINK_SHARE', 'hz_inc_think_ms', 'pace_search_cap_ms',
             'hz_clock_rail', 'HZ_LOW_CLOCK_SEARCH_MS', 'hz_search_ms']) + '\n';
         const c = vm.createContext({Date, Math: Object.assign(Object.create(Math), {random: () => 0.9}), last_clocks: null, parseInt, String, Number,
             game_fullmove: () => 0});
@@ -9500,6 +9505,8 @@ const G1 = (() => {
            (() => { const k = cap(60, 10); return Math.abs(vm.runInContext(`hz_search_ms(1850, ${JSON.stringify(at(10))}, ${k})`, c) - Math.round(k - 150)) <= 1 && k > 1200 && k < 1400; })(), cap(60, 10));
         ok('...an increment floor holds it up the way humanize_pick does (15 s + 2 at move 40)',
            cap(15, 40, 2) >= vm.runInContext('hz_inc_think_ms(2, 15)', c) - 1 && cap(15, 40, 2) > guard(15, 40, 2), [cap(15, 40, 2), guard(15, 40, 2)]);
+        ok('...the share of the clock one Humanize think may take does not bind a pace that is set already',
+           Math.abs(cap(300, 200) - guard(300, 200)) < 2 && cap(300, 200) > 300000 * vm.runInContext('HZ_CLOCK_SHARE_MAX', c), [cap(300, 200), guard(300, 200)]);
         ok('...a roomy clock leaves the paced search alone', vm.runInContext(`hz_search_ms(850, ${JSON.stringify(at(5))}, ${cap(300, 5)})`, c) === 850);
     } catch (e) { fails++; console.log('FAIL PACE-GUARD threw: ' + (e && e.message || e)); }
 }
@@ -9571,7 +9578,7 @@ const G1 = (() => {
     const s = panelSource();
     try {
         const src = declsOf(s, ['HZ_CLOCK_SHARE_MAX', 'HZ_RAIL_JITTER', 'hz_rail_cap', 'HZ_MOVES_LEFT_P90', 'HZ_FLOOR_MS',
-            'HZ_GUARD_SHARE', 'hz_moves_left', 'hz_flag_guard_ms', 'hz_flag_guard', 'HZ_INC_THINK_SHARE', 'hz_inc_think_ms', 'hz_clock_rail']) + '\n';
+            'HZ_GUARD_SHARE', 'clock_left_s', 'hz_moves_left', 'hz_flag_guard_ms', 'hz_flag_guard', 'HZ_INC_THINK_SHARE', 'hz_inc_think_ms', 'hz_clock_rail']) + '\n';
         // a pinned clock: two calls a millisecond apart read different time left, and the guard is continuous
         const NOW = Date.now(), FixedDate = {now: () => NOW};
         const mk = (share) => { const c = vm.createContext({Date: FixedDate, Math, last_clocks: null, parseInt, String, Number});
@@ -9593,7 +9600,7 @@ const G1 = (() => {
         ok('...5 s back at 3 s left thinks at most half of what is above two floors, not 2.8 s',
            rail(c, 3, 5) === (3000 - 2 * vm.runInContext('HZ_FLOOR_MS', c)) / 2, rail(c, 3, 5));
         ok('...under two floors left (0.5 s) the increment pays nothing, as before', rail(c, 0.5, 1) === 0 && rail(c, 0.5, 10) === 0, [rail(c, 0.5, 1), rail(c, 0.5, 10)]);
-        ok('...Clock Mode\'s own rails take the same floor', /const paid = Math\.min\(think, hz_inc_think_ms\(last_clocks\.increment, T\)\);[^]{0,120}if \(T < 8\) think = 0;\s*think = Math\.max\(paid, hz_flag_guard\(think, fen\)\);/.test(s));
+        ok('...Clock Mode\'s own rails take the same floor', /think = hz_clock_rail\(think, fen, false, Infinity\);/.test(s));
     } catch (e) { fails++; console.log('FAIL HZ-INC checks threw: ' + (e && e.stack || e)); }
 }
 // ---- PS-SHORT: the panel's Playstyle select shows Balanced without "(engine's pick)", which overflowed it ----
@@ -9635,9 +9642,9 @@ const G1 = (() => {
         // the search on_new_pos sizes and the go command the WASM engine gets for it
         const src = declsOf(s, ['MOVE_MARGIN', 'FIRST_MOVE_SEARCH_MS', 'FIRST_MOVE_PACE_MS', 'OPENING_MOVES', 'OPENING_PACE_MS', 'in_opening', 'first_move',
             'paced_move_target_ms', 'humanize_presearch_ms', 'HZ_CLOCK_SHARE_MAX', 'HZ_RAIL_JITTER', 'hz_rail_cap', 'HZ_MOVES_LEFT_P90', 'HZ_FLOOR_MS',
-            'HZ_GUARD_SHARE', 'hz_moves_left', 'hz_flag_guard_ms', 'hz_flag_guard', 'HZ_LOW_CLOCK_SEARCH_MS', 'hz_search_ms', 'HZ_INC_THINK_SHARE',
+            'HZ_GUARD_SHARE', 'clock_left_s', 'hz_moves_left', 'hz_flag_guard_ms', 'hz_flag_guard', 'HZ_LOW_CLOCK_SEARCH_MS', 'hz_search_ms', 'HZ_INC_THINK_SHARE',
             'hz_inc_think_ms', 'pace_search_cap_ms', 'hz_clock_rail', 'clock_aware', 'clock_budget_ms', 'clock_move_budget_ms', 'MIRROR_RATIO_DEFAULT',
-            'mirror_ratio', 'TIME_TROUBLE_SEARCH_MS', 'searching_by_depth', 'size_search', 'send_wasm_go']) + '\n'
+            'mirror_ratio', 'mirror_spend_ms', 'TIME_TROUBLE_SEARCH_MS', 'searching_by_depth', 'size_search', 'send_wasm_go']) + '\n'
             + `var sent = []; function send_engine_uci(c) { sent.push(c); }
                function in_time_trouble() { return !!config.tt; }
                function size(fen, ours) { const {movetime, depth_ceiling} = size_search(fen, ours);

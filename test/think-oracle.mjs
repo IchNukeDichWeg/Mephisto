@@ -19,7 +19,7 @@
 //             0.23 rapid, 0.33 classical, and HZ_THINK_RHO is set to exactly those, so this column
 //             should come back AT rho and not above it.
 //   =0        the share landing on EXACTLY 0 ms. No human clock produces a spike on one value; the
-//             rails do: under 8 s hz_clock_rail (and its duplicate in the pacing tail) plays nothing.
+//             rails do: under 8 s hz_clock_rail plays nothing.
 //   rail      the active rail in ms (under 20 s a quarter second, above that a fifteenth of what is
 //   ~rail     left). A think over it no longer lands ON it: hz_rail_cap draws it from the plateau
 //             [rail x (1 - HZ_RAIL_JITTER), rail], so an exact-value count cannot see a rail that
@@ -195,12 +195,11 @@ for (const [name, base, inc] of TCS) {
 }
 TRAVEL_SLIDER = 0;
 
-// --- 3. Clock Mode on: the duplicate rails ------------------------------------------------------
-// With a pacing mode on, hz_clock_rail is never reached -- the pacing tail caps the think against the
-// T/30 budget and then applies its OWN copy of the two rails. Same plateaus, a different code path, so
-// a fix to one of them leaves the other standing.
+// --- 3. Clock Mode on ---------------------------------------------------------------------------
+// The think is capped against the T/30 budget, and hz_clock_rail then holds it without the share of the
+// clock: the plateaus are the low clock's and the flag guard's.
 ctx.config.clock_mode = true;
-console.log('\nClock Mode on: the pacing tail\'s duplicate rails instead of hz_clock_rail\n');
+console.log('\nClock Mode on: the budget, then hz_clock_rail without its share of the clock\n');
 console.log('  tc           clk     mean    med     =0   ~250    <50');
 for (const [name, base, inc] of TCS.filter(t => t[0] === 'blitz' || t[0] === 'rapid')) {
     for (const frac of FRACS) {

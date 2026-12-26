@@ -6372,6 +6372,13 @@ function mirror_ratio() {
     return Number.isFinite(n) ? Math.max(50, Math.min(150, n)) / 100 : MIRROR_RATIO_DEFAULT / 100;
 }
 
+// Mirror Time's move, in ms with T seconds left: their last spend x the ratio, 30% less when behind on the clock,
+// and never an eighth of what is left.
+function mirror_spend_ms(T) {
+    const behind = last_clocks.theirs != null && T < last_clocks.theirs;
+    return Math.min(opp_spend * 1000 * mirror_ratio() * (behind ? 0.7 : 1), T * 1000 / 8);
+}
+
 // TIME TROUBLE caps the search and drops the delay to its floor: in a scramble cursor travel loses
 // games, not depth. Independent of Clock Mode and Mirror Time on purpose.
 const TIME_TROUBLE_SEARCH_MS = 250;   // a depth-8-ish move on any machine
@@ -6380,10 +6387,13 @@ function time_trouble_at() {
     const n = parseInt(config.time_trouble_at);
     return Number.isFinite(n) ? Math.max(5, Math.min(120, n)) : 30;
 }
+// Our clock now, in seconds: the scrape is a moment old, and running. null when no clock reads.
+function clock_left_s() {
+    return last_clocks?.mine == null ? null : last_clocks.mine - (Date.now() - last_clocks.at) / 1000;
+}
 function in_time_trouble() {
-    if (!config.time_trouble || !last_clocks || last_clocks.mine == null) return false;
-    const T = last_clocks.mine - (Date.now() - last_clocks.at) / 1000;
-    return T <= time_trouble_at();
+    const T = config.time_trouble ? clock_left_s() : null;
+    return T != null && T <= time_trouble_at();
 }
 
 // Midpoints of humanize's uniform bands, so this changes the shape of its think times, not the average.
@@ -6422,9 +6432,9 @@ function clock_budget_ms() {
 // The same without the Clock Mode gate, for features that read the clock without changing what Clock
 // Mode means. ~T/30 + 60% of the increment, never more than T/8.
 function clock_move_budget_ms() {
-    if (!last_clocks || last_clocks.mine == null) return null;
-    const elapsed = (Date.now() - last_clocks.at) / 1000; // the scrape is a moment old
-    const T = Math.max(1, last_clocks.mine - elapsed);
+    const left = clock_left_s();
+    if (left == null) return null;
+    const T = Math.max(1, left);
     const I = last_clocks.increment || 0;
     return Math.max(120, Math.min((T / 30 + 0.6 * I) * 1000, T * 1000 / 8));
 }
@@ -6487,19 +6497,16 @@ function first_move(fen) {
 // spend x the ratio, Clock = T/30), to size the search so the engine thinks the whole time. null when
 // no such mode is on or no clock reads; humanize_pick stays the authoritative think.
 function paced_move_target_ms(fen = last_eval.fen) {
-    if (!clock_aware() || !last_clocks || last_clocks.mine == null) return null;
+    const T = clock_aware() ? clock_left_s() : null;
+    if (T == null) return null;
     if (first_move(fen)) return {ms: FIRST_MOVE_PACE_MS, lowClock: false};
-    const T = last_clocks.mine - (Date.now() - last_clocks.at) / 1000; // seconds remaining
     let ms;
     if (config.mirror_mode && opp_spend != null) {
-        ms = opp_spend * 1000 * mirror_ratio();                   // mirror: their spend, x the ratio
-        if (last_clocks.theirs != null && T < last_clocks.theirs) ms *= 0.7; // catch up when behind
+        ms = mirror_spend_ms(T);
     } else {
         ms = clock_budget_ms();
-        if (ms == null) return null;
         if (in_opening(fen)) ms = Math.min(ms, OPENING_PACE_MS);
     }
-    ms = Math.min(ms, T * 1000 / 8);   // never sink an eighth of the clock into one move
     if (T < 20) ms = Math.min(ms, 250);
     if (T < 8) ms = 0;
     return {ms, lowClock: T < 20};
@@ -6559,8 +6566,8 @@ function hz_flag_guard_ms(T, inc, fullmove) {
     return spare > 0 ? spare * HZ_GUARD_SHARE / m : 0;
 }
 function hz_flag_guard(ms, fen, exact) {
-    if (!last_clocks || last_clocks.mine == null) return ms;
-    const T = last_clocks.mine - (Date.now() - last_clocks.at) / 1000;
+    const T = clock_left_s();
+    if (T == null) return ms;
     // a live scrape's FEN says move 1; game_fullmove also counts the replayed board and the move list.
     // All of them under-count a game joined late, which only makes the reserve bigger.
     let fullmove = parseInt(String(fen || '').split(' ')[5]) || 0;
@@ -6598,24 +6605,21 @@ function hz_inc_think_ms(inc, T) {
     const paid = Math.max(0, (inc || 0) * 1000 - HZ_FLOOR_MS) * HZ_INC_THINK_SHARE;
     return Math.min(paid, Math.max(0, (T * 1000 - 2 * HZ_FLOOR_MS) / 2));
 }
-// Clock Mode and Mirror Time: the most humanize_pick lets their think take, exact (no jitter): the 20 s /
-// 8 s rails (their pace holds them, but a depth ceiling is built from this alone), the flag guard and the
-// increment floor, as humanize_pick applies them. Their search was sized from the pace alone (review 09.12.2026: 20.5 s at move 20 searched 533 ms
-// against a 77 ms guard; a Mirror spend of 3 s searched 1740 ms), and a move costs at least its search.
+// Clock Mode and Mirror Time: the most humanize_pick lets their think take, exact (no jitter). Their search was
+// sized from the pace alone (review 09.12.2026: 20.5 s at move 20 searched 533 ms against a 77 ms guard; a Mirror
+// spend of 3 s searched 1740 ms), and a move costs at least its search.
 function pace_search_cap_ms(fen) {
-    if (!last_clocks || last_clocks.mine == null) return Number.MAX_VALUE;
-    const T = last_clocks.mine - (Date.now() - last_clocks.at) / 1000;
-    const railed = T < 8 ? 0 : T < 20 ? 250 : Number.MAX_VALUE;
-    return Math.max(hz_inc_think_ms(last_clocks.increment, T), hz_flag_guard(railed, fen, true));
+    return hz_clock_rail(Number.MAX_VALUE, fen, true, Infinity);
 }
-function hz_clock_rail(ms, fen, exact) {
-    if (!last_clocks || last_clocks.mine == null) return ms;
-    const T = last_clocks.mine - (Date.now() - last_clocks.at) / 1000;
+// share: of the clock, the most one think may take; Infinity where a pacing mode has set the length already
+function hz_clock_rail(ms, fen, exact, share = HZ_CLOCK_SHARE_MAX) {
+    const T = clock_left_s();
+    if (T == null) return ms;
     // a floor under the rails AND the flag guard: the guard spreads the clock over the moves left and
     // credits no increment beyond the per-move floor
     const paid = Math.min(ms, hz_inc_think_ms(last_clocks.increment, T));
     if (T < 8) return paid;
-    const cap = T < 20 ? 250 : T * 1000 * HZ_CLOCK_SHARE_MAX;
+    const cap = T < 20 ? 250 : T * 1000 * share;
     return Math.max(paid, hz_flag_guard(hz_rail_cap(ms, cap, exact), fen, exact));
 }
 
@@ -6702,10 +6706,10 @@ function contempt_pick(best) {
 // The class (from the page's time control, else the longest clock seen), the share left and the phase;
 // null without a readable clock.
 function humanize_tc_inputs(fen) {
-    if (!last_clocks || last_clocks.mine == null) return null;
+    const mine = clock_left_s();
+    if (mine == null) return null;
     const base = last_clocks.base > 0 ? last_clocks.base : game_max_clock_s;
     if (!(base > 0)) return null;
-    const mine = last_clocks.mine - (Date.now() - last_clocks.at) / 1000;
     // the top bin is an untouched clock; a reading a breath under the base still is
     let frac = Math.max(0, mine) / base;
     if (frac > 0.985) frac = Math.max(frac, 1);
@@ -6935,12 +6939,11 @@ function hz_less_travel(h) {
 function hz_pace_think(think, kind, fen) {
     let source = (kind === 'instant') ? 'Reflex' : 'Humanize';
     const budget = clock_budget_ms();
-    if (budget != null) {
-        const T = last_clocks.mine - (Date.now() - last_clocks.at) / 1000;
+    if (budget == null) {
+        think = hz_clock_rail(think, fen);   // no pacing mode on: the clock still bounds the think (PLAY-1)
+    } else {
         if (config.mirror_mode && kind !== 'instant' && opp_spend != null) {
-            think = opp_spend * 1000 * mirror_ratio(); // their spend x the ratio, in ms
-            if (last_clocks.theirs != null && T < last_clocks.theirs) think *= 0.7;
-            think = Math.min(think, T * 1000 / 8); // never sink an eighth of the clock into one move
+            think = mirror_spend_ms(clock_left_s());
             source = 'Mirror Time';
         } else {
             const cap = {instant: think, quick: budget * 0.35, normal: budget, long: budget * 2.5}[kind];
@@ -6948,13 +6951,7 @@ function hz_pace_think(think, kind, fen) {
             // Mirror Time without an opponent spend yet is still Mirror Time's move
             if (kind !== 'instant') source = config.mirror_mode ? 'Mirror Time' : 'Clock Mode';
         }
-        // the same rails, spike and increment floor as hz_clock_rail's; see it
-        const paid = Math.min(think, hz_inc_think_ms(last_clocks.increment, T));
-        if (T < 20) think = hz_rail_cap(think, 250);
-        if (T < 8) think = 0;
-        think = Math.max(paid, hz_flag_guard(think, fen));
-    } else {
-        think = hz_clock_rail(think, fen);   // no pacing mode on: the clock still bounds the think (PLAY-1)
+        think = hz_clock_rail(think, fen, false, Infinity);
     }
     // Time trouble outranks every pacing mode: this think is the move's own override, and without it
     // Humanize kept up to 6.5 s at 10 s left (~17 s with Human Move Times).
@@ -7116,9 +7113,7 @@ function situational_timing(t, info) {
 function move_situation(fen, uci) {
     const out = {uci, secondsLeft: null, mate: null, legalCount: null, piece: '', lastCapture: null};
     try {
-        if (last_clocks?.mine != null) {
-            out.secondsLeft = last_clocks.mine - (Date.now() - last_clocks.at) / 1000;
-        }
+        out.secondsLeft = clock_left_s();
         const line = last_eval.lines?.[0];
         if (line?.mate != null) out.mate = line.mate;
         if (fen && uci) {

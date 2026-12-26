@@ -36,11 +36,11 @@ const CHAIN = [
     // where the time control, the clock fraction and the estimated game length come from
     'humanize_tc_inputs', 'MOVE_MARGIN',
     // the rails that bound the think with no pacing mode on
-    'HZ_CLOCK_SHARE_MAX', 'HZ_RAIL_JITTER', 'hz_rail_cap', 'HZ_MOVES_LEFT_P90', 'HZ_FLOOR_MS', 'HZ_GUARD_SHARE', 'hz_moves_left',
+    'HZ_CLOCK_SHARE_MAX', 'HZ_RAIL_JITTER', 'hz_rail_cap', 'HZ_MOVES_LEFT_P90', 'HZ_FLOOR_MS', 'HZ_GUARD_SHARE', 'clock_left_s', 'hz_moves_left',
     'hz_flag_guard_ms', 'hz_flag_guard', 'HZ_LOW_CLOCK_SEARCH_MS', 'hz_search_ms', 'HZ_INC_THINK_SHARE', 'hz_inc_think_ms',
     'pace_search_cap_ms', 'hz_clock_rail',
-    // the budget the pacing tail's own duplicate rails sit under, plus its gate
-    'clock_aware', 'MIRROR_RATIO_DEFAULT', 'clock_budget_ms', 'clock_move_budget_ms', 'time_trouble_at', 'in_time_trouble',
+    // the budget a pacing mode caps the think to, plus its gate
+    'clock_aware', 'MIRROR_RATIO_DEFAULT', 'clock_budget_ms', 'clock_move_budget_ms', 'mirror_spend_ms', 'time_trouble_at', 'in_time_trouble',
     // the always-on pacing that fresh_timing ends in: it shortens the cursor travel on a short clock
     'CLOCK_PACE_SHARE', 'CLOCK_PACE_FLOOR_MS', 'clock_pace_timing',
     // the other think path: Human Move Times, which replaces humanize's flat bands with one log-normal
