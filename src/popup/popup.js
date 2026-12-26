@@ -5122,8 +5122,8 @@ function start_position_search(job, decided) {
     if (config.variant === 'trapdoor') job = {...job, ...since_last_promotion(job)};
     if (decided) {
         // Nothing is searched (Help Mode shows the database answer too). No "display only" search for the
-        // score: its unplayable latch swallowed the NEXT position's move. And on a mated board Stockfish under
-        // `go infinite` waits for `stop` in a busy loop.
+        // score: its unplayable latch swallowed the NEXT position's move. And on a mated board Stockfish 18
+        // and Fairy under `go infinite` wait for `stop` in a busy loop.
         abandon_search();
     } else if (config.puzzle_mode && (!our_turn || puzzle_in_line(fen))) {
         // their turn, or inside the held line: nothing to decide, so nothing is searched
