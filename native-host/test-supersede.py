@@ -32,7 +32,8 @@ here = os.path.dirname(os.path.abspath(__file__))
 tmp = tempfile.mkdtemp(prefix='mephisto-host-test-')
 host = os.path.join(tmp, 'probe-host.py')          # a distinct name: the host reads <slug>.path
 shutil.copy(os.path.join(here, 'uci-native-host.py'), host)
-shutil.copy(os.path.join(here, 'host_common.py'), tmp)
+for shared in ('host_common.py', 'uci_engine.py'):
+    shutil.copy(os.path.join(here, shared), tmp)
 open(os.path.join(tmp, 'probe.path'), 'w').write(engine + '\n')
 
 p = subprocess.Popen([sys.executable, host], stdin=subprocess.PIPE, stdout=subprocess.PIPE)

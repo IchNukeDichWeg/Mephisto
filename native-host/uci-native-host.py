@@ -26,13 +26,13 @@ if importlib.util.find_spec('chess') is None:
     raise SystemExit('python-chess is missing')
 
 def load_chess():
-    global chess, MANAGED_OPTIONS, _START_TIMEOUTS, _ENGINE_KILLING_STATUS
-    import asyncio, concurrent.futures, chess.engine, chess.variant
+    global chess, uci_engine, MANAGED_OPTIONS, _START_TIMEOUTS, _ENGINE_KILLING_STATUS
+    import asyncio, concurrent.futures, chess.engine, chess.variant, uci_engine
     MANAGED_OPTIONS = chess.engine.MANAGED_OPTIONS
     # a python-chess wait that ran out: two types before Python 3.11
     _START_TIMEOUTS = (asyncio.TimeoutError, concurrent.futures.TimeoutError)
     # The board states Stockfish 19 refuses with a CRITICAL ERROR and exit 1 (each one run against it);
-    # the piece budget beyond the starting set is _over_promotion_budget below.
+    # the piece budget beyond the starting set is uci_engine.over_promotion_budget.
     # Not here: BAD_CASTLING_RIGHTS and the too-many/impossible-check states (searched without
     # complaint), and INVALID_EP_SQUARE (repaired in do_analyse instead).
     _ENGINE_KILLING_STATUS = (chess.STATUS_EMPTY | chess.STATUS_NO_WHITE_KING | chess.STATUS_NO_BLACK_KING
@@ -58,73 +58,6 @@ def _resolve_engine():
     raise SystemExit(f"{NAME}: engine path missing -- {_setup_hint('path')}")
 
 _NNUE_DIR = read_sibling(f'{NAME}.nnue-dir')
-
-# --- response formatting (kept identical to remote-engine.py) --------------- #
-def raw_score(score):
-    """UCI's own words, side to move relative: 'cp 35', 'mate -3'. str() of a python-chess score
-    reads '+35' and '#-3'."""
-    rel = score.relative
-    return f'mate {rel.mate()}' if rel.is_mate() else f'cp {rel.score()}'
-
-
-def format_line(line, terminal, bestmove, in_check=False):
-    if line.get('pv'):
-        pv = [str(m) for m in line.get('pv')]
-        pov = line.get('score')
-        is_mate = pov.is_mate()
-        formatted = {
-            'depth': line.get('depth'), 'seldepth': line.get('seldepth'),
-            'multipv': line.get('multipv'), 'nodes': line.get('nodes'),
-            'nps': line.get('nps'), 'hashfull': line.get('hashfull'),
-            'tbhits': line.get('tbhits'), 'time': line.get('time'),
-            'move': pv[0], 'pv': pv,
-            'rawScore': raw_score(pov),
-        }
-        white = pov.white()
-        if is_mate:
-            formatted['mate'] = white.mate()
-        else:
-            formatted['score'] = white.score()
-        # an aspiration re-search: shown, but never certified against (see on_native_info)
-        if line.get('lowerbound') or line.get('upperbound'):
-            formatted['bound'] = True
-        wdl = line.get('wdl')  # present only when the engine declares UCI_ShowWDL
-        if wdl is not None:
-            try:
-                w = wdl.white()  # permille from White's side
-                formatted['wdl'] = [w.wins, w.draws, w.losses]
-            except Exception:
-                pass  # unexpected wdl shape (old python-chess) -- omit it, never crash analyse
-        return formatted
-    depth = line.get('depth', 0)
-    if terminal:
-        score = line.get('score')
-        if score is not None and score.is_mate():
-            return {'move': '(none)', 'depth': depth,
-                    'rawScore': raw_score(score), 'mate': score.white().mate()}
-        if score is None and in_check:
-            # a mated position gets NO info lines (score None); without this the popup falls
-            # into the cp branch and shows "Stalemate!"/"Draw" for a checkmate
-            return {'move': '(none)', 'depth': depth, 'rawScore': 'mate 0', 'mate': 0}
-        return {'move': '(none)', 'depth': depth,
-                'rawScore': raw_score(score) if score is not None else 'cp 0',
-                'score': score.white().score() if score is not None else 0}
-    if bestmove is not None and bestmove != chess.Move.null():
-        return {'move': bestmove.uci(), 'depth': depth,
-                'pv': [bestmove.uci()], 'rawScore': 'cp 0', 'score': 0}
-    return {'move': '(none)', 'depth': depth, 'rawScore': 'cp 0', 'score': 0}
-
-def format_lines(lines, terminal, bestmove, in_check=False):
-    lines = [format_line(l, terminal, bestmove, in_check) for l in (lines or [{}])]
-    if 'pv' not in lines[0]:
-        return {'bestmove': '(none)', 'threat': '(none)', 'lines': lines}
-    pv0 = lines[0]['pv']
-    best, threat = pv0[0], pv0[1] if len(pv0) > 1 else '(none)'
-    # a partial deeper iteration can change the engine's FINAL bestmove after the last
-    # completed info line -- the true bestmove wins
-    if bestmove is not None and bestmove != chess.Move.null() and bestmove.uci() != best:
-        best, threat = bestmove.uci(), '(none)'
-    return {'bestmove': best, 'threat': threat, 'lines': lines}
 
 # --- the engine. Only the worker thread opens it, at the first search or configure: a `ping` must not, as
 # the extension asks every host whether it is installed --------------------------------------------------- #
@@ -213,19 +146,6 @@ def _apply_variant_net(variant):
     else:
         dbg(f"no net for {prefix} in {_NNUE_DIR} -- classical eval ({_setup_hint('nets')})")
 
-def _over_promotion_budget(board):
-    # Stockfish 19's FEN parser also refuses a side whose pieces beyond the starting set (a 2nd queen,
-    # a 3rd rook, bishop or knight) outnumber its missing pawns: "Unsupported position. Too many
-    # pieces for WHITE" and exit 1, on boards python-chess rates status 0 (8 pawns plus a 2nd queen,
-    # a scraped h1 rook read as a queen). Same formula as its Position::set. Only the base FEN needs
-    # it: a legal promotion spends a pawn for its piece.
-    for color in chess.COLORS:
-        extra = sum(max(0, len(board.pieces(pt, color)) - base)
-                    for pt, base in ((chess.KNIGHT, 2), (chess.BISHOP, 2), (chess.ROOK, 2), (chess.QUEEN, 1)))
-        if extra > 8 - len(board.pieces(chess.PAWN, color)):
-            return True
-    return False
-
 def do_analyse(data):
     eng = get_engine()
     # The width travels with the request, so tabs that share this engine each get their own.
@@ -249,7 +169,7 @@ def do_analyse(data):
         if bad:
             dbg(f"refused {data['fen']!r}: status {int(bad):#x}")
             raise ValueError('illegal position')
-        if _over_promotion_budget(board):
+        if uci_engine.over_promotion_budget(board):
             dbg(f"refused {data['fen']!r}: more promoted pieces than missing pawns")
             raise ValueError('illegal position')
     else:
@@ -257,26 +177,8 @@ def do_analyse(data):
     if data.get('moves'):
         for mv in data['moves'].split():
             board.push_uci(mv)   # raises on an illegal move (push() would take it and kill the engine)
-    # A NODES or DEPTH budget when the caller asks for one, time otherwise. Nodes and depth make
-    # two reviews of the same game comparable across machines, which a wall-clock budget never
-    # is. `time` travels with them and stays the ceiling, so an older caller or host keeps
-    # working unchanged.
-    depth = data.get('depth')
-    nodes = data.get('nodes')
-    if isinstance(nodes, int) and nodes > 0:
-        limit = chess.engine.Limit(nodes=nodes, time=data['time'] / 1000)
-    elif isinstance(depth, int) and depth > 0:
-        limit = chess.engine.Limit(depth=depth, time=data['time'] / 1000)
-    else:
-        limit = chess.engine.Limit(time=data['time'] / 1000)
-    try:
-        multipv = int(engine_options.get('MultiPV', 1))
-    except (TypeError, ValueError):
-        multipv = 1
-    if 'multipv' not in eng.options:
-        multipv = 1
-    else:
-        multipv = _clamp(eng.options['MultiPV'], multipv)   # Humanize asks for 20
+    limit = uci_engine.search_limit(data, data['time'])
+    multipv = uci_engine.line_count(eng, engine_options.get('MultiPV', 1))   # Humanize asks for 20
     terminal = not any(board.legal_moves)  # game-over is a property of the POSITION
     in_check = board.is_check()            # terminal + in_check = checkmate, not stalemate
     budget_s = data['time'] / 1000
@@ -312,12 +214,12 @@ def _run_analysis(eng, board, limit, multipv, data, terminal, in_check, watchdog
                 # updates, sitting on its progress bar.
                 if info.get('pv') and info.get('score') is not None:
                     try:
-                        send_message({'id': data.get('id'), 'info': format_line(info, False, None)})
+                        send_message({'id': data.get('id'), 'info': uci_engine.format_line(info, False, None)})
                     except Exception:
                         pass
             if not data.get('cut'):
                 bestmove = analysis.wait().move
-    return format_lines(analysis.multipv, terminal, bestmove, in_check)
+    return uci_engine.format_lines(analysis.multipv, terminal, bestmove, in_check)
 
 # Every option as it was last asked for, those that still wait for the worker included. Reader thread only.
 _asked = {}
@@ -349,11 +251,6 @@ def do_configure(data):
             _apply_option(key, value)
     return {'ok': True}
 
-def _clamp(opt, value):
-    # into the range the engine declares for this spin option
-    value = value if opt.max is None else min(value, opt.max)
-    return value if opt.min is None else max(value, opt.min)
-
 def _apply_option(key, value):
     # One option onto the running engine: at its start, from a configure, and again at a relaunch.
     if engine is _killed_engine:
@@ -370,7 +267,7 @@ def _apply_option(key, value):
     # engine_options keeps the value the panel sent, so its repeat is still recognised as no change.
     opt = engine.options[key]
     if getattr(opt, 'type', None) == 'spin' and isinstance(value, int) and not isinstance(value, bool):
-        clamped = _clamp(opt, value)
+        clamped = uci_engine.clamp(opt, value)
         if clamped != value:
             dbg(f"{key}={value} is outside this engine's {opt.min}-{opt.max}; set {clamped}")
             value = clamped

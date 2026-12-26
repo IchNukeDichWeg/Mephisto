@@ -663,7 +663,8 @@ UCI, TET, FETCH, COMMON = sys.argv[1:]
 out = {}
 E = chess.engine
 M = chess.Move.from_uci
-u = lift(UCI, {'raw_score', 'format_line', 'format_lines'}, {'chess': chess})
+sys.path.insert(0, os.path.dirname(COMMON)); import uci_engine
+u = vars(uci_engine)
 full = {'pv': [M('e2e4'), M('e7e5')], 'score': E.PovScore(E.Cp(35), chess.BLACK), 'depth': 12, 'seldepth': 15,
         'multipv': 1, 'nodes': 1000, 'nps': 5000, 'hashfull': 3, 'tbhits': 0, 'time': 0.25,
         'wdl': E.PovWdl(E.Wdl(100, 800, 100), chess.BLACK), 'lowerbound': True}
@@ -721,7 +722,7 @@ shutil.rmtree(d, ignore_errors=True)
 # _apply_option: managed and undeclared options are skipped, UCI_Variant also switches the net
 spin = types.SimpleNamespace(type='spin', min=0, max=20)
 sent, nets = [], []
-ns = lift(UCI, {'_apply_option', '_clamp'}, {'_killed_engine': None, '_START_TIMEOUTS': (TimeoutError,), 'engine': types.SimpleNamespace(options={'Skill Level': spin, 'Threads': types.SimpleNamespace(type='spin', min=1, max=8), 'UCI_Variant': spin},
+ns = lift(UCI, {'_apply_option'}, {'uci_engine': uci_engine, '_killed_engine': None, '_START_TIMEOUTS': (TimeoutError,), 'engine': types.SimpleNamespace(options={'Skill Level': spin, 'Threads': types.SimpleNamespace(type='spin', min=1, max=8), 'UCI_Variant': spin},
                                                                     configure=lambda o: sent.append(list(o.items())[0])),
                                    'MANAGED_OPTIONS': ['uci_variant', 'multipv'], '_apply_variant_net': nets.append, 'dbg': lambda m: None})
 for k, v in (('UCI_Variant', 'chess'), ('UCI_Variant', 'atomic'), ('MultiPV', 3), ('Nope', 1), ('Skill Level', -4), ('Threads', True)):

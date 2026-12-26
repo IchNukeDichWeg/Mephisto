@@ -126,7 +126,8 @@ print(json.dumps(out))`;
         (e, stdout, stderr) => res({error: e && e.code === 'ENOENT' ? e : null, status: e ? e.code : 0, stdout, stderr})));
     const py = `import ast, json, sys, types
 tree = ast.parse(open(sys.argv[1], encoding='utf-8-sig').read())
-body = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ('_apply_option', '_clamp')]
+body = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == '_apply_option']
+body += [n for n in ast.parse(open(sys.argv[2], encoding='utf-8-sig').read()).body if getattr(n, 'name', '') == 'clamp']
 sent = []
 def configure(d):
     k, v = next(iter(d.items())); o = opts[k]
@@ -137,10 +138,11 @@ opts = {'UCI_Elo': spin(1350, 2850), 'Hash': spin(1, 1024), 'UCI_LimitStrength':
 ns = {'engine': types.SimpleNamespace(options=opts, configure=configure), '_killed_engine': None, '_START_TIMEOUTS': (TimeoutError,), 'MANAGED_OPTIONS': ['uci_chess960', 'uci_variant', 'multipv', 'ponder'],
       '_apply_variant_net': lambda v: None, 'dbg': lambda m: None}
 exec(compile(ast.Module(body=body, type_ignores=[]), sys.argv[1], 'exec'), ns)
+ns['uci_engine'] = types.SimpleNamespace(clamp=ns['clamp'])
 for k, v in (('UCI_LimitStrength', True), ('UCI_Elo', 3000), ('UCI_Elo', 1320), ('UCI_Elo', 2000), ('Hash', 4096), ('Hash', 64)):
     ns['_apply_option'](k, v)
 print(json.dumps(sent))`;
-    const r = await pyRun(['-I', '-B', '-c', py, ROOT + '/native-host/uci-native-host.py'], {encoding: 'utf8'});
+    const r = await pyRun(['-I', '-B', '-c', py, ROOT + '/native-host/uci-native-host.py', ROOT + '/native-host/uci_engine.py'], {encoding: 'utf8'});
     if (r.error) console.log('ok   BOUNDARY-1: skipped (no python3 here)');
     else {
         let sent = null; try { sent = JSON.parse(r.stdout); } catch (e) { sent = (r.stderr || '').slice(-300); }
@@ -159,6 +161,7 @@ print(json.dumps(sent))`;
     const py = `import ast, json, sys, types
 tree = ast.parse(open(sys.argv[1], encoding='utf-8-sig').read())
 body = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'set_option']
+body += [n for n in ast.parse(open(sys.argv[2], encoding='utf-8-sig').read()).body if getattr(n, 'name', '') == 'clamp']
 sent = []
 def configure(d):
     k, v = next(iter(d.items())); o = opts[k]
@@ -172,7 +175,7 @@ exec(compile(ast.Module(body=body, type_ignores=[]), sys.argv[1], 'exec'), ns)
 for k, v in (('UCI_LimitStrength', True), ('UCI_Elo', 3000), ('UCI_Elo', 1320), ('UCI_Elo', 2200), ('Skill Level', '25'), ('Skill Level', '15')):
     ns['set_option'](k, v)
 print(json.dumps([sent, ns['engine_options']]))`;
-    const r = await pyRun(['-I', '-B', '-c', py, ROOT + '/src/scripts/remote-engine.py'], {encoding: 'utf8'});
+    const r = await pyRun(['-I', '-B', '-c', py, ROOT + '/src/scripts/remote-engine.py', ROOT + '/native-host/uci_engine.py'], {encoding: 'utf8'});
     if (r.error) console.log('ok   SWALLOW-2: skipped (no python3 here)');
     else {
         let res = null; try { res = JSON.parse(r.stdout); } catch (e) { res = [(r.stderr || '').slice(-300)]; }
@@ -492,7 +495,8 @@ d = tempfile.mkdtemp(prefix='mephisto-analyse-')
 out = {}
 try:
     p = os.path.join(d, 'x-host.py')                  # the host reads x.path beside itself, and logs there
-    shutil.copy(sys.argv[1], p); shutil.copy(os.path.join(os.path.dirname(sys.argv[1]), 'host_common.py'), d)
+    shutil.copy(sys.argv[1], p)
+    for shared in ('host_common.py', 'uci_engine.py'): shutil.copy(os.path.join(os.path.dirname(sys.argv[1]), shared), d)
     open(os.path.join(d, 'x.path'), 'w').write(p)
     sys.argv = [p]; sys.path.insert(0, d)
     spec = importlib.util.spec_from_file_location('host', p)
@@ -1282,6 +1286,7 @@ go('nonpseudo', '/analyse', {'fen': S, 'moves': 'e2e5', 'time': 50})
 go('null', '/analyse', {'fen': S, 'moves': '0000', 'time': 50})
 go('oppcheck', '/analyse', {'fen': '4k3/8/8/8/8/8/4R3/4K3 w - - 0 1', 'time': 50})
 go('nokings', '/analyse', {'fen': '8/8/8/8/8/8/4R3/8 w - - 0 1', 'time': 50})
+r = c.post('/analyse', json={'fen': 'rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3', 'time': 50}).get_json(); out['mated'] = r.get('lines')
 go('stalecastle', '/analyse', {'fen': 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBN1 w KQkq - 0 1', 'time': 50})
 go('castle', '/analyse', {'fen': S, 'moves': 'e2e4 e7e5 g1f3 b8c6 f1c4 f8c5 e1g1', 'time': 50})
 before = open(log).read().splitlines().count('uci')
@@ -1309,6 +1314,7 @@ print(json.dumps(out))`;
        && !(got.positions || []).some(p => / e2e5$| 0000$| e2e4 e2e4$/.test(p)), got);
     ok('REMOTEENGINE-2: a position that is not chess (side not to move in check, no kings) is a 400',
        st('oppcheck') === 400 && /opposite check/.test(got.oppcheck[1]) && st('nokings') === 400, [got.oppcheck, got.nokings]);
+    ok('REMOTEENGINE-2: a mated position is answered as mate, not as a draw', got.mated?.[0]?.mate === 0 && !('score' in got.mated[0]), got.mated);
     ok('REMOTEENGINE-2: ...while stale castling rights and a real castle still search', st('stalecastle') === 200 && st('castle') === 200, [got.stalecastle, got.castle]);
     ok('REMOTEENGINE-2: an engine that dies on a search answers 503, and the next request starts it again and searches',
        st('dies') === 503 && st('after') === 200 && got.launches[1] === got.launches[0] + 1, [got.dies, got.after, got.launches]);
@@ -1338,6 +1344,11 @@ print(json.dumps([m.panel_owned(['UCI_Variant:crazyhouse', 'Hash:128', 'Skill Le
     if (got === null) console.log('ok   REMOTEENGINE-3: server half skipped (no python3 with flask + python-chess here)');
     else ok('REMOTEENGINE-3: the startup note names the -o keys the panel replaces, and only those',
             JSON.stringify(got) === JSON.stringify([['UCI_Variant', 'Hash', 'uci_elo'], []]), got);
+    const os = require('os'), alone = fs.mkdtempSync(os.tmpdir() + '/mephisto-server-');
+    fs.copyFileSync(ROOT + '/src/scripts/remote-engine.py', alone + '/remote-engine.py');
+    const lost = await new Promise(res => require('child_process').execFile('python3', ['-B', alone + '/remote-engine.py', 'x'], {encoding: 'utf8', timeout: 60000}, (e, stdout, stderr) => res(stderr)));
+    fs.rmSync(alone, {recursive: true, force: true});
+    if (got !== null) ok('REMOTEENGINE-3: copied out of the extension\'s folder it says what it misses', /needs native-host\/uci_engine\.py/.test(lost), lost);
     ok('REMOTEENGINE-3: the note is printed at startup', /replaced = panel_owned\(args\.options\)\s*\n\s*if replaced:\s*\n\s*print\(f"NOTE: the extension sets/.test(src));
 })();
 // ---- UCINATIVEHOST-1 (audit 3.1.332): the native host refuses boards Stockfish 19 rejects for having more
@@ -1349,18 +1360,18 @@ print(json.dumps([m.panel_owned(['UCI_Variant:crazyhouse', 'Hash:128', 'Skill Le
     const host = fs.readFileSync(ROOT + '/native-host/uci-native-host.py', 'utf8');
     const da = host.slice(host.indexOf('def do_analyse('), host.indexOf("board = chess.variant.find_variant"));
     ok('UCINATIVEHOST-1: do_analyse refuses an over-budget standard board as an illegal position',
-       /if _over_promotion_budget\(board\):[\s\S]{0,200}raise ValueError\('illegal position'\)/.test(da));
-    // the budget function is lifted out of the host with ast and fed boards SF19 was run on (1 = refused)
+       /if uci_engine\.over_promotion_budget\(board\):[\s\S]{0,200}raise ValueError\('illegal position'\)/.test(da));
+    // the budget function is lifted out of the hosts' shared file with ast and fed boards SF19 was run on (1 = refused)
     const py = `import ast, json, sys
 try:
     import chess
 except ImportError:
     print('null'); sys.exit(0)
 tree = ast.parse(open(sys.argv[1], encoding='utf-8-sig').read())
-body = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == '_over_promotion_budget']
+body = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'over_promotion_budget']
 ns = {'chess': chess}
 exec(compile(ast.Module(body=body, type_ignores=[]), sys.argv[1], 'exec'), ns)
-print(json.dumps([int(ns['_over_promotion_budget'](chess.Board(f))) for f in sys.argv[2:]]))`;
+print(json.dumps([int(ns['over_promotion_budget'](chess.Board(f))) for f in sys.argv[2:]]))`;
     const fens = {
         '4k3/8/8/8/8/8/PPPPPPPP/QQ2K3 w - - 0 1': 1, 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNQ w Qkq - 0 1': 1,
         '4k3/8/8/8/8/8/PPPPPPPP/NNN1K3 w - - 0 1': 1, '4k3/8/8/8/8/8/1PPPPPPP/QQQ1K3 w - - 0 1': 1,
@@ -1368,7 +1379,7 @@ print(json.dumps([int(ns['_over_promotion_budget'](chess.Board(f))) for f in sys
         '4k3/8/8/8/8/8/PPPPPPP1/QQ2K3 w - - 0 1': 0, '4k3/8/8/8/8/8/2PPPPPP/QQQ1K3 w - - 0 1': 0,
         '4k3/8/8/8/8/8/PPPPPPPP/RR2K3 w - - 0 1': 0, 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1': 0,
         '4k3/8/8/8/8/R7/2PPPPPP/QQ2K2R w - - 0 1': 0, 'qqk5/8/8/8/8/8/8/4K3 w - - 0 1': 0};
-    const r = await pyRun(['-I', '-B', '-c', py, ROOT + '/native-host/uci-native-host.py', ...Object.keys(fens)]);
+    const r = await pyRun(['-I', '-B', '-c', py, ROOT + '/native-host/uci_engine.py', ...Object.keys(fens)]);
     if (r.error) console.log('ok   UCINATIVEHOST-1: skipped (no python3 here)');
     else if (r.stdout.trim() === 'null') console.log('ok   UCINATIVEHOST-1: skipped (no python-chess here)');
     else {
@@ -1390,7 +1401,7 @@ try:
     import chess, chess.variant
 except ImportError:
     print('null'); sys.exit(0)
-tree = ast.parse(open(sys.argv[1], encoding='utf-8-sig').read())
+tree = ast.parse(open(sys.argv[1], encoding='utf-8-sig').read() + '\\n' + open(sys.argv[3], encoding='utf-8-sig').read())
 keep = {'build_board', 'over_promotion_budget', 'PLAYABLE_ANYWAY'}
 body = [n for n in tree.body if (isinstance(n, ast.FunctionDef) and n.name in keep)
         or (isinstance(n, ast.Assign) and any(getattr(t, 'id', '') in keep for t in n.targets))]
@@ -1408,7 +1419,7 @@ for variant, fen in json.loads(sys.argv[2]):
 print(json.dumps(out))`;
     const OVER = '1QQ5/8/8/8/8/8/PPPPPPPP/k3K3 w - - 0 1', START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
     const cases = [[null, OVER], ['chess', OVER], ['standard', OVER], ['fischerandom', OVER], ['chess', START], ['crazyhouse', START]];
-    const r = await pyRun(['-I', '-B', '-c', py, ROOT + '/src/scripts/remote-engine.py', JSON.stringify(cases)]);
+    const r = await pyRun(['-I', '-B', '-c', py, ROOT + '/src/scripts/remote-engine.py', JSON.stringify(cases), ROOT + '/native-host/uci_engine.py']);
     if (r.error) { console.log('ok   REMOTE-1 (3.1.335): skipped (no python3 here)'); return; }
     if (r.stdout.trim() === 'null') { console.log('ok   REMOTE-1 (3.1.335): skipped (no python-chess here)'); return; }
     let got = null; try { got = JSON.parse(r.stdout); } catch (e) { got = r.stdout + r.stderr; }
@@ -1486,7 +1497,7 @@ print(json.dumps(out))`;
     ok('CLICKER-1 (3.1.337): a click that succeeds posts exactly one press and one release',
        JSON.stringify(ck.ev) === JSON.stringify(['move', 'down:primary', 'up:primary']) && ck.raised === null, ck);
 })().catch(e => { fails++; console.log('FAIL CLICKER-1 checks threw: ' + (e && e.stack || e)); });
-// G5: remote-engine.py response shaping and option clamping, run under python3 with python-chess
+// G5: remote-engine.py's options, run under python3 with python-chess
 (async () => {
     const pyRun = (args) => new Promise(res => require('child_process').execFile('python3', args, {encoding: 'utf8', timeout: 60000},
         (e, stdout, stderr) => res({error: e && e.code === 'ENOENT' ? e : null, stdout, stderr})));
@@ -1495,8 +1506,8 @@ try:
     import chess, chess.engine
 except ImportError:
     print('null'); sys.exit(0)
-tree = ast.parse(open(sys.argv[1], encoding='utf-8-sig').read())
-keep = {'raw_score', 'format_line', 'format_lines', 'format_score', 'apply_option', 'set_option', 'panel_owned', 'PANEL_SETS'}
+tree = ast.parse(open(sys.argv[1], encoding='utf-8-sig').read() + '\\n' + open(sys.argv[2], encoding='utf-8-sig').read())
+keep = {'format_score', 'clamp', 'apply_option', 'set_option', 'panel_owned', 'PANEL_SETS'}
 body = [n for n in tree.body if (isinstance(n, ast.FunctionDef) and n.name in keep)
         or (isinstance(n, ast.Assign) and any(getattr(t, 'id', '') in keep for t in n.targets))]
 sent = []
@@ -1505,20 +1516,7 @@ opts = {'Hash': spin(1, 1024), 'Threads': spin(1, None), 'Style': types.SimpleNa
 ns = {'chess': chess, 'engine_options': {}, 'print': lambda *a: None, 'MANAGED_OPTIONS': ['multipv', 'uci_variant'],
       'engine': types.SimpleNamespace(options=opts, configure=lambda d: sent.append(list(d.items())[0]))}
 exec(compile(ast.Module(body=body, type_ignores=[]), sys.argv[1], 'exec'), ns)
-S = chess.engine.PovScore
-def info(**k): return k
 out = {}
-line = info(pv=[chess.Move.from_uci('e2e4'), chess.Move.from_uci('e7e5')], score=S(chess.engine.Cp(-30), chess.BLACK), depth=12, multipv=1, lowerbound=True,
-            wdl=chess.engine.PovWdl(chess.engine.Wdl(100, 800, 100), chess.WHITE))
-out['line'] = ns['format_line'](line, False, None)
-out['mate'] = ns['format_line'](info(pv=[chess.Move.from_uci('h5f7')], score=S(chess.engine.Mate(1), chess.WHITE)), False, None)
-out['terminal_mate'] = ns['format_line'](info(score=S(chess.engine.Mate(0), chess.BLACK), depth=0), True, None)
-out['stalemate'] = ns['format_line'](info(), True, None)
-out['book'] = ns['format_line'](info(depth=3), False, chess.Move.from_uci('g1f3'))
-out['none'] = ns['format_line'](info(), False, chess.Move.null())
-out['lines'] = ns['format_lines']([line], False, chess.Move.from_uci('d2d4'))
-out['lines_same'] = ns['format_lines']([line], False, chess.Move.from_uci('e2e4'))
-out['lines_empty'] = ns['format_lines'](None, True, None)
 out['score'] = [ns['format_score'](chess.engine.Mate(-2), 5), ns['format_score'](chess.engine.Cp(15), 7)]
 for k, v in (('Hash', 4096), ('Hash', '0'), ('Threads', 99), ('Style', 'x'), ('MultiPV', 3), ('Nope', 1), (' ', 1)):
     ns['set_option'](k, v)
@@ -1528,22 +1526,10 @@ out['sent'] = sent
 out['options'] = ns['engine_options']
 out['owned'] = ns['panel_owned'](['hash:1', 'UCI_Elo : 1500', 'Contempt:0', 'nocolon'])
 print(json.dumps(out))`;
-    const r = await pyRun(['-I', '-B', '-c', py, ROOT + '/src/scripts/remote-engine.py']);
+    const r = await pyRun(['-I', '-B', '-c', py, ROOT + '/src/scripts/remote-engine.py', ROOT + '/native-host/uci_engine.py']);
     if (r.error) { console.log('ok   G5: remote-engine.py checks skipped (no python3 here)'); return; }
     let o = null; try { o = JSON.parse(r.stdout); } catch (e) { o = {err: (r.stderr || '').slice(-400)}; }
     if (o === null) { console.log('ok   G5: remote-engine.py checks skipped (no python-chess here)'); return; }
-    const L = o.line || {};
-    ok('G5: format_line reports a pv line white-relative with a side-to-move rawScore, the bound flag and the WDL triple',
-       L.move === 'e2e4' && L.pv?.join() === 'e2e4,e7e5' && L.score === 30 && L.rawScore === 'cp -30' && L.bound === true && L.wdl?.join() === '100,800,100' && L.depth === 12 && !('mate' in L), o);
-    ok('G5: format_line reports a mate line with mate and no score', o.mate?.mate === 1 && o.mate?.rawScore === 'mate 1' && !('score' in o.mate), o.mate);
-    ok('G5: format_line on a terminal position: checkmate reads mate, stalemate cp 0',
-       o.terminal_mate?.move === '(none)' && o.terminal_mate?.rawScore === 'mate 0' && o.stalemate?.rawScore === 'cp 0' && o.stalemate?.score === 0, [o.terminal_mate, o.stalemate]);
-    ok('G5: format_line plays a book move given with no info line, and gives a placeholder for a superseded request',
-       o.book?.move === 'g1f3' && o.book?.pv?.join() === 'g1f3' && o.book?.depth === 3 && o.none?.move === '(none)' && o.none?.rawScore === 'cp 0', [o.book, o.none]);
-    ok('G5: format_lines lets the final bestmove win over the first pv move, and keeps the pv threat when they agree',
-       o.lines?.bestmove === 'd2d4' && o.lines?.threat === '(none)' && o.lines_same?.bestmove === 'e2e4' && o.lines_same?.threat === 'e7e5', [o.lines?.bestmove, o.lines_same?.threat]);
-    ok('G5: format_lines with no lines answers "(none)" with one placeholder line',
-       o.lines_empty?.bestmove === '(none)' && o.lines_empty?.lines?.length === 1 && o.lines_empty.lines[0].move === '(none)', o.lines_empty);
     ok('G5: format_score reads a mate as is_mate with the distance, and a cp score as its value',
        JSON.stringify(o.score) === JSON.stringify([{is_mate: true, value: -2, depth: 5}, {is_mate: false, value: 15, depth: 7}]), o.score);
     ok('G5: set_option clamps a spin to its range (an open end unclamped), passes a combo through, and skips an unknown or empty key',

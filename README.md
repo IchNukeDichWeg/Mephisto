@@ -542,9 +542,10 @@ downloads the Fairy-Stockfish nets the zip leaves out (299 MB, each checked agai
 
 **Windows** - native messaging needs a registry key, so this is manual. Install Python and `pip install chess`, and
 download `stockfish.exe`. The host takes its name from its own file name, so the names have to line up:
-1. In a stable folder, copy `native-host/uci-native-host.py` as **`sf-native-host.py`** and `native-host/host_common.py`
-   under its own name, and create **`sf-native.path`** beside them holding the full path to `stockfish.exe` (for
-   Fairy-Stockfish: `fairy-native-host.py` and `fairy-native.path`).
+1. In a stable folder, copy `native-host/uci-native-host.py` as **`sf-native-host.py`** and
+   `native-host/host_common.py` and `native-host/uci_engine.py` under their own names. Beside them create
+   **`sf-native.path`** holding the full path to `stockfish.exe` (for Fairy-Stockfish: `fairy-native-host.py` and
+   `fairy-native.path`).
 2. Beside them, a copy of `native-host/tetrarch-host.bat` named `sf-native-host.bat`, with `tetrarch-host.py`
    changed to `sf-native-host.py` on both of its lines (Chrome on Windows runs a `.bat` or `.exe`, never a `.py`).
 3. A host manifest `com.sf_native.host.json` (underscores - Chrome rejects hyphens) with `"name": "com.sf_native.host"`,

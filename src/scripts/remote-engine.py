@@ -14,6 +14,7 @@ import argparse
 import asyncio
 import concurrent.futures
 import json
+import os
 import sys
 import threading
 
@@ -28,6 +29,12 @@ except ImportError as e:
     sys.exit(f"Missing required package: {getattr(e, 'name', e)}\n"
              f"Install everything this script needs with:\n"
              f"    pip install python-chess flask")
+
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'native-host'))
+try:
+    from uci_engine import clamp, format_lines, line_count, over_promotion_budget, search_limit
+except ImportError:
+    sys.exit("This script needs native-host/uci_engine.py: start it from inside the extension's folder.")
 
 engine = None
 engine_options = {}
@@ -92,8 +99,7 @@ def set_option(key, value):
         except (TypeError, ValueError):
             number = None
         if number is not None:
-            clamped = min(number, opt.max) if opt.max is not None else number
-            clamped = max(clamped, opt.min) if opt.min is not None else clamped
+            clamped = clamp(opt, number)
             if clamped != number:
                 print(f"{key} = {value} is outside this engine's range {opt.min}-{opt.max} - using {clamped}")
                 value = clamped
@@ -210,17 +216,6 @@ PLAYABLE_ANYWAY = (chess.STATUS_BAD_CASTLING_RIGHTS | chess.STATUS_INVALID_EP_SQ
                    | chess.STATUS_IMPOSSIBLE_CHECK | chess.STATUS_TOO_MANY_CHECKERS)
 
 
-def over_promotion_budget(board):
-    # Stockfish 19 exits on a side with more promoted pieces than missing pawns, which python-chess
-    # accepts. The same guard as uci-native-host.py.
-    for color in chess.COLORS:
-        extra = sum(max(0, len(board.pieces(pt, color)) - base)
-                    for pt, base in ((chess.KNIGHT, 2), (chess.BISHOP, 2), (chess.ROOK, 2), (chess.QUEEN, 1)))
-        if extra > 8 - len(board.pieces(chess.PAWN, color)):
-            return True
-    return False
-
-
 def build_board(fen, moves):
     # Raises ValueError on an illegal move or a position that is not chess: Stockfish exits on one,
     # and board.push() takes any move at all.
@@ -252,74 +247,6 @@ def build_board(fen, moves):
             raise ValueError(f'move {ply} ({move}) is not legal in that position')
         board.push(parsed)
     return board
-
-
-def raw_score(score):
-    """UCI's own words, side to move relative: 'cp 35', 'mate -3'. str() of a python-chess score
-    reads '+35' and '#-3'."""
-    rel = score.relative
-    return f'mate {rel.mate()}' if rel.is_mate() else f'cp {rel.score()}'
-
-
-def format_line(line, terminal, bestmove):
-    if line.get('pv'): # normal or book move that arrived with a full info line
-        pv = [str(v) for v in line.get('pv')]
-        score = line.get('score')
-        formatted_line = {
-            'depth': line.get('depth'),
-            'seldepth': line.get('seldepth'),
-            'multipv': line.get('multipv'),
-            'nodes': line.get('nodes'),
-            'nps': line.get('nps'),
-            'hashfull': line.get('hashfull'),
-            'tbhits': line.get('tbhits'),
-            'time': line.get('time'),
-            'move': pv[0],
-            'pv': pv,
-            'rawScore': raw_score(score),
-        }
-        white = score.white()
-        if score.is_mate():
-            formatted_line['mate'] = white.mate()
-        else:
-            formatted_line['score'] = white.score()
-        if line.get('lowerbound') or line.get('upperbound'):
-            formatted_line['bound'] = True
-        wdl = line.get('wdl')  # present only when the engine declares UCI_ShowWDL
-        if wdl is not None:
-            try:
-                w = wdl.white()  # -> Wdl(wins, draws, losses) from White's perspective, permille
-                formatted_line['wdl'] = [w.wins, w.draws, w.losses]  # [white, draw, black]
-            except Exception:
-                pass  # unexpected wdl shape (old python-chess)
-        return formatted_line
-    # No pv: game over is a property of the POSITION (a book move or a superseded request has no pv
-    # either), so key off `terminal`, never off a missing bestmove.
-    if terminal: # the side to move has no legal move: real checkmate / stalemate
-        score = line.get('score')
-        if score is not None and score.is_mate(): # checkmate
-            return {'move': '(none)', 'depth': line.get('depth', 0),
-                    'rawScore': raw_score(score), 'mate': score.white().mate()}
-        return {'move': '(none)', 'depth': line.get('depth', 0), # stalemate
-                'rawScore': raw_score(score) if score is not None else 'cp 0',
-                'score': score.white().score() if score is not None else 0}
-    if bestmove is not None and bestmove != chess.Move.null(): # book move played with no info line
-        return {'move': bestmove.uci(), 'depth': line.get('depth', 0),
-                'pv': [bestmove.uci()], 'rawScore': 'cp 0', 'score': 0}
-    # not terminal and no move yet (request superseded before any info) -- non-fatal placeholder
-    return {'move': '(none)', 'depth': line.get('depth', 0), 'rawScore': 'cp 0', 'score': 0}
-
-
-def format_lines(lines, terminal, bestmove):
-    lines = [format_line(line, terminal, bestmove) for line in lines or [{}]]
-    if 'pv' in lines[0]:
-        pv0 = lines[0].get('pv')
-        best, threat = pv0[0], pv0[1] if len(pv0) > 1 else '(none)'
-        # A partial deeper iteration can change the FINAL bestmove after the last info line.
-        if bestmove is not None and bestmove != chess.Move.null() and bestmove.uci() != best:
-            best, threat = bestmove.uci(), '(none)'
-        return {'bestmove': best, 'threat': threat, 'lines': lines}
-    return {'bestmove': '(none)', 'threat': '(none)', 'lines': lines}
 
 
 def format_score(score, depth):
@@ -373,31 +300,13 @@ def analyse():
         except ValueError as ex:
             return {'error': f'invalid position: {ex}'}, 400
 
-        # nodes > depth > time, as in uci-native-host.py
-        depth = data.get('depth')
-        nodes = data.get('nodes')
-        if isinstance(nodes, int) and nodes > 0:
-            time_limit = chess.engine.Limit(nodes=nodes, time=time_ms / 1000)
-        elif isinstance(depth, int) and depth > 0:
-            time_limit = chess.engine.Limit(depth=depth, time=time_ms / 1000)
-        else:
-            time_limit = chess.engine.Limit(time=time_ms / 1000)
+        time_limit = search_limit(data, time_ms)
         # The request's width wins over the stored one, and is stored: its /configure races it on
         # another thread (9 of 20 searches came back at the OLD width, measured with Stockfish).
         width = data.get('multipv')
         if isinstance(width, int) and not isinstance(width, bool) and width > 0:
             engine_options['MultiPV'] = requested_options['MultiPV'] = width
-        try:
-            multipv = int(engine_options.get('MultiPV', 1))
-        except (TypeError, ValueError):
-            multipv = 1
-        if 'multipv' not in engine.options:
-            multipv = 1 # engine doesn't support MultiPV
-        else:
-            # Clamp to the engine's range, or python-chess rejects it (Humanize asks for 20).
-            opt = engine.options['MultiPV']
-            multipv = min(multipv, opt.max) if opt.max is not None else multipv
-            multipv = max(multipv, opt.min) if opt.min is not None else multipv
+        multipv = line_count(engine, engine_options.get('MultiPV', 1))   # Humanize asks for 20
 
         terminal = not any(board.legal_moves) # authoritative game-over signal
         searching = engine
@@ -422,7 +331,7 @@ def analyse():
                         if current_analysis is analysis:
                             current_analysis = None
                         cut = configure_cut is analysis
-            out = format_lines(analysis.multipv, terminal, bestmove)
+            out = format_lines(analysis.multipv, terminal, bestmove, board.is_check())
             # Cut short: say so, or the panel plays the shallow line as an answer.
             if request_counter != request_id or cut:
                 out['superseded'] = True
