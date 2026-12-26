@@ -931,9 +931,17 @@ window.addEventListener('pageshow', (e) => {
 
 // The box grows to its CONTENT (measured: 648px of content in a 540px box clipped the bottom rows),
 // with panelH() as the floor and the viewport as the ceiling, past which popup.css lets the body scroll.
+// scrollHeight is never less than the box itself, so a box that has grown is put back to panelH() for the
+// reading: at its own height it read itself as content and never got shorter again.
 function panelContentH(frame) {
     const body = frame.querySelector('#mephisto-panel-body');
-    return body ? body.scrollHeight : 0;
+    if (!body) return 0;
+    const now = frame.style.height;
+    if (!(parseFloat(now) > panelH())) return body.scrollHeight;
+    frame.style.height = `${panelH()}px`;
+    const content = body.scrollHeight;
+    frame.style.height = now;
+    return content;
 }
 
 // Compact fits its content: the fixed 280px left about 150px blank in both columns with no engine lines

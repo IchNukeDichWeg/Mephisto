@@ -4374,6 +4374,9 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     ok('CONTENT1-RARE-9: Dock Right still pins right', dock('free', 'right').right === '0px');
 }
 
+// The panel's body in its box: 100% of the box high, so its scrollHeight is never less than the box.
+const stretched = (box, content, more = {}) => ({...more, box, get scrollHeight() { return Math.max(content, parseFloat(this.box.style.height) || 0); }});
+
 // ---- audit 3.1.343 CONTENT1-RARE-1: a panel saved in a taller window is cut to fit a shorter one ----
 // Shot live_1024x700: a 681 px panel stood 799 px tall in a 700 px window, its last rows and the
 // resize grip below the fold.
@@ -4386,7 +4389,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     vm.runInContext(['panelH', 'panelContentH', 'panelTargetH', 'resizePanelBox', 'panelViewH'].map(n => declSrc(cs, n)).join('\n'), c);
     const run = (width, {vh = 700, iw = 1024, content = 600, pe = 'auto', compact = false} = {}) => {
         c.window.innerHeight = vh; c.document.documentElement.clientHeight = vh; c.window.innerWidth = iw; c.panelCompact = compact;
-        const frame = {style: {pointerEvents: pe, transform: `scale(${width / 568})`}, querySelector: () => ({scrollHeight: content})};
+        const frame = {style: {pointerEvents: pe, transform: `scale(${width / 568})`}, querySelector: () => stretched(frame, content)};
         const wrap = {style: {width: `${width}px`}, get offsetWidth() { return parseFloat(this.style.width); }, querySelector: () => frame};
         c.wrap = wrap;
         vm.runInContext('resizePanelBox()', c);
@@ -4400,6 +4403,12 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
        run(681, {vh: 300}).w === 340 && run(900, {vh: 1400, iw: 800}).w === 760);
     ok('CONTENT1-RARE-1: compact fits as it is; never during a drag, a grip resize or a minimize',
        run(681, {compact: true}).w === 681 && run(681, {pe: 'none'}).w === 681);
+    // The Explorer on, then the end of the book; the same for a notice that is closed.
+    const grown = {style: {height: '646px', pointerEvents: 'auto'}, querySelector: () => stretched(grown, c.content)};
+    Object.assign(c, {content: 792, wrap: {style: {width: '454px'}, offsetWidth: 454, querySelector: () => grown}});
+    Object.assign(c.window, {innerHeight: 950, innerWidth: 1500}); c.document.documentElement.clientHeight = 950; c.panelCompact = false;
+    const heights = [792, 700, 500].map(content => { c.content = content; vm.runInContext('resizePanelBox()', c); return grown.style.height; });
+    ok('the box follows its content down as well as up', heights.join() === '792px,700px,646px', heights);
     ok('CONTENT1-RARE-1: a window resize refits the size before the spot',
        /window\.addEventListener\('resize', \(\) => \{ resizePanelBox\(\); applyPanelStyle\(\); \}, \{signal\}\);/.test(cs));
 }
@@ -4613,8 +4622,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
         + ['panelH', 'panelContentH', 'panelTargetH', 'watchPanelContent'].map(n => declSrc(cs, n)).join('\n'), c);
     const tick = (frameH, content, {scale = 0.8, compact = false} = {}) => {
         c.panelCompact = compact; c.resizes = 0;
-        const body = {dataset: {}, scrollHeight: content};
-        const frame = {style: {height: `${frameH}px`}, querySelector: () => body};
+        const frame = {style: {height: `${frameH}px`}, querySelector: () => body}, body = stretched(frame, content, {dataset: {}});
         c.wrap = {offsetWidth: 568 * scale, querySelector: () => frame};
         vm.runInContext('watchPanelContent(wrap.querySelector())', c);
         c.obsCb(); c.timer();
@@ -4626,6 +4634,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
        tick(700, 1000) === 1 && tick(800, 700) === 1);
     ok('CONTENT1-RARE-11: content that fits, and compact, settle as before',
        tick(700, 700) === 0 && tick(646, 500) === 0 && tick(280, 1000, {compact: true}) === 0);
+    ok('a grown box whose content got shorter is resized once more', tick(792, 500) === 1 && c.wrap.querySelector().style.height === '792px', c.wrap.querySelector().style.height);
 }
 
 // ---- audit 3.1.343 VIS-PANELFRAME-7 / CONTENT1-VIS-4: an autoplay click under the restore badge goes through it ----
