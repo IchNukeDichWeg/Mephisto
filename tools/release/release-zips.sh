@@ -152,6 +152,7 @@ trap 'rm -f "$listing_full" "$listing_upd"' EXIT
 unzip -l "$OUT/mephisto-$V.zip"        > "$listing_full"
 unzip -l "$OUT/mephisto-$V-update.zip" > "$listing_upd"
 
+# popup.js, content-script.js and chess.js by name: the updaters up to 3.1.353 refuse an archive without them
 need=(manifest.json src/popup/popup.js src/scripts/content-script.js lib/chess.js lib/lru.min.js "$MANIFEST" "$GLUE_LIST" "$GLUE_FILE")
 # ...and every file the manifest injects: the panel is popup.js plus the parts split out of it
 # (read into a variable first: a failure inside a process substitution would not stop the script)

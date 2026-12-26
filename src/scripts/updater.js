@@ -203,9 +203,7 @@ const MephistoUpdater = (function () {
             out.push({path, bytes: await extract(buf, e)});
         }
         const have = new Set(out.map(f => f.path));
-        for (const need of ['manifest.json', 'src/popup/popup.js', 'src/scripts/content-script.js', 'lib/chess.js']) {
-            if (!have.has(need)) throw fail('MPH-U11', null, `the archive is missing ${need}`);
-        }
+        if (!have.has('manifest.json')) throw fail('MPH-U11', null, 'the archive is missing manifest.json');
         if ([...have].some(p => p.startsWith('lib/engine/'))) {   // the full archive
             throw fail('MPH-U09', null, 'the archive holds lib/engine/, so it is the full one');
         }
@@ -218,8 +216,8 @@ const MephistoUpdater = (function () {
         if (manifest.version !== version) {
             throw fail('MPH-U11', null, `the archive says v${manifest.version} but the release says v${version}`);
         }
-        // every file the manifest injects, not only the ones named above: the panel is several files
-        for (const need of (manifest.content_scripts || []).flatMap(c => c.js || [])) {
+        // every script Chrome loads by the manifest: without one of them the extension does not load, or not on a site
+        for (const need of [manifest.background?.service_worker, ...(manifest.content_scripts || []).flatMap(c => c.js || [])].filter(Boolean)) {
             if (!have.has(need)) throw fail('MPH-U11', null, `the archive is missing ${need}`);
         }
         return out;

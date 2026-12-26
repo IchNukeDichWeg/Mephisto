@@ -2570,9 +2570,13 @@ print(json.dumps([g['do_tbprobe']({'fen': f, 'path': '/'}) for f in sys.argv[2:]
        files.map(f => f.path).join() === 'manifest.json,src/popup/popup.js,src/scripts/content-script.js,lib/chess.js,src/x.js'
        && new TextDecoder().decode(files[4].bytes) === 'hello', files.map(f => f.path));
     const bad = async (entries, ver = '2.0.0') => { const e = await thrown(() => U._readUpdateArchive(zipOf(entries), ver)); return e && e.code; };
-    ok('G5: readUpdateArchive refuses a path outside the release folder, a parent hop, a backslash and a missing core file (MPH-U11)',
+    ok('G5: readUpdateArchive refuses a path outside the release folder, a parent hop, a backslash and a missing manifest.json (MPH-U11)',
        (await bad([...need, ['other/x', '1']])) === 'MPH-U11' && (await bad([...need, [P + 'a/../b', '1']])) === 'MPH-U11'
-       && (await bad([...need, [P + 'a\\b', '1']])) === 'MPH-U11' && (await bad(need.slice(0, 3))) === 'MPH-U11');
+       && (await bad([...need, [P + 'a\\b', '1']])) === 'MPH-U11' && (await bad(need.slice(1))) === 'MPH-U11');
+    const real = source('manifest.json').replace(/"version": "[^"]*"/, '"version": "2.0.0"'), m = JSON.parse(real);
+    const loads = [m.background.service_worker, ...m.content_scripts.flatMap(c => c.js)], full = [[P + 'manifest.json', real], ...loads.map(p => [P + p, 'x'])];
+    eq('...with this manifest, an archive lacking any script Chrome loads by it is refused: the worker, the panel, the page script, chess.js',
+       [await bad(full), ...await Promise.all([...new Set(loads)].map(p => bad(full.filter(f => f[0] !== P + p))))], [null, ...[...new Set(loads)].map(() => 'MPH-U11')]);
     const withPart = (extra = []) => [[P + 'manifest.json', JSON.stringify({version: '2.0.0', content_scripts: [{js: ['src/popup/part.js', 'src/popup/popup.js']}]})], ...need.slice(1), ...extra];
     ok('G5: readUpdateArchive refuses an archive missing a file its manifest injects (MPH-U11), and takes it with the file',
        (await bad(withPart())) === 'MPH-U11' && (await bad(withPart([[P + 'src/popup/part.js', 'x']]))) === null, await bad(withPart()));
