@@ -2342,8 +2342,8 @@ function flush_held_eval() {
 
 // The site bar's number: the score magnitude in pawns, or "M3". The bar is 28 px wide and "100.0" in its
 // bold 12 px is ~30 px, cut at both edges, so 100 pawns and up (a tablebase win is 20000 cp less the ply)
-// drops the decimal: "200" is ~20 px. Mate 0 (native hosts send it for a mated position, flushed on
-// bestmove) is the mate itself, "#" as in ua_label, not "M0".
+// drops the decimal: "200" is ~20 px. Mate 0 (a mated position, see show_board_result) is the mate
+// itself, "#" as in ua_label, not "M0".
 function eval_bar_text(line) {
     if ('mate' in line) return line.mate === 0 ? '#' : `M${Math.abs(line.mate)}`;
     const pawns = Math.abs(line.score) / 100;
@@ -4898,13 +4898,13 @@ let session_counted_fen = null;
 
 // A finished board says so at once. The engine's `bestmove (none)` says it too, but Puzzle Mode searches
 // nothing on their turn, so the mating move left the previous ply's "Checkmate in 1" (or -1) standing.
-// Plain chess rules only: a variant's end is variant_result's business. True when the board is finished.
+// Plain chess rules only: a variant's end is variant_result's business. Returns the result as an engine line, or null.
 function show_board_result(fen) {
-    if (config.variant && config.variant !== 'chess' && config.variant !== 'fischerandom') return false;
+    if (config.variant && config.variant !== 'chess' && config.variant !== 'fischerandom') return null;
     let end;
-    try { end = new Chess(config.variant, fen); } catch (e) { return false; }
+    try { end = new Chess(config.variant, fen); } catch (e) { return null; }
     const mated = end.isCheckmate();
-    if (!mated && !end.isStalemate()) return false;
+    if (!mated && !end.isStalemate()) return null;
     toggle_calculating(false);   // nothing is coming: the bar would run forever where nothing searches
     // builders, so a language change renames the result (see update_best_move)
     if (mated) {
@@ -4915,7 +4915,7 @@ function show_board_result(fen) {
         update_evaluation(() => i18n('panel.msg.stalemate', 'Stalemate!'));
         update_best_move(() => i18n('panel.msg.draw', 'Draw'));
     }
-    return true;
+    return mated ? {mate: 0} : {score: 0};
 }
 
 // `push_key`: the page's push behind this position, also when it is replayed; null when there is none.
@@ -4989,6 +4989,8 @@ function on_new_pos(fen, startFen, moves, push_key = null) {
         lastMove: moves ? moves.trim().split(' ').pop() : null}; // opp's last move (humanize recapture check)
     // set together with last_eval, and only here, so the move reference describes the position reasoned on
     analysed_push_key = push_key;
+    // no engine line will come for it, and the bar, the graph and Live Stats end on the result
+    if (board_over) update_eval_bar(board_over, true);
     refresh_user_arrows();   // drawn arrows are re-rated for the board they now sit on
     show_known_puzzle_move(fen, puzzle_known);
 }

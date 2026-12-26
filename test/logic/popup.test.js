@@ -9492,13 +9492,13 @@ const G1 = (() => {
         const STALE = '7k/5Q2/6K1/8/8/8/8/8 b - - 0 1';
         let r = run(MATED_W);
         ok('BOARD-RESULT: White mated reads Checkmate! / Black wins', r[0] === 'Checkmate!' && r[1] === 'Black wins', r);
-        ok('...returns true and stops the progress bar (nothing searches in Puzzle Mode)', r[2] === true && r[3] === false, r);
+        ok('...returns mate 0 for the bar and stops the progress bar (nothing searches in Puzzle Mode)', JSON.stringify(r[2]) === '{"mate":0}' && r[3] === false, r);
         r = run(MATED_B);
         ok('...Black mated reads White wins', r[0] === 'Checkmate!' && r[1] === 'White wins', r);
         r = run(STALE);
-        ok('...a stalemate reads Stalemate! / Draw', r[0] === 'Stalemate!' && r[1] === 'Draw', r);
+        ok('...a stalemate reads Stalemate! / Draw', r[0] === 'Stalemate!' && r[1] === 'Draw' && JSON.stringify(r[2]) === '{"score":0}', r);
         r = run('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');
-        ok('...a live position leaves the panel alone', r[0] === undefined && r[1] === undefined && r[2] === false && r[3] === true, r);
+        ok('...a live position leaves the panel alone', r[0] === undefined && r[1] === undefined && r[2] === null && r[3] === true, r);
         r = run(STALE, 'antichess');
         ok('...a variant is left to variant_result', r[0] === undefined, r);
         r = run(MATED_W, 'fischerandom');
@@ -9589,7 +9589,7 @@ const G1 = (() => {
         const c = vm.createContext({Date, Math: Object.assign(Object.create(Math), {random: () => 0.5}), parseInt, String, Number,
             Chess: function () { return {moves: () => ['a', 'b']}; }, last_clocks: null, config: {}, opp_spend: null, last_our_eval: null,
             premove_tracker: {moves: ''}, INITIAL_PLACEMENT: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR', game_fullmove: () => 0, last_eval: {fen: ''},
-            show_board_result: () => false, toggle_calculating() {}, analysis_go_args: () => '', console: {log() {}}});
+            show_board_result: () => null, toggle_calculating() {}, analysis_go_args: () => '', console: {log() {}}});
         vm.runInContext(src, c);
         const at = (n) => `r1bqkb1r/pppp1ppp/2n2n2/4p3/4P3/2N2N2/PPPP1PPP/R1BQKB1R w KQkq - 4 ${n}`;
         const size = (cfg, mine, n, ours = true) => {
@@ -10452,6 +10452,10 @@ const G1 = (() => {
         const s = paint(224, 20, false);
         ok('POPUP1-VIS-9: ...a searching engine still reads "Score: +2.24 at depth 20" and "2.2" on the bar',
            s.row === 'Score: +2.24 at depth 20' && s.bar === '2.2' && Math.abs(s.frac - 0.695) < 0.002, s);
+        // what show_board_result hands over for a finished board, right after a winning reading of another position
+        const over = (line, turn) => { fills.length = 0; Object.assign(c, {turn, one: false, eval_bar_fen: 'OLD'}); c.update_eval_bar(line, true); return [fills[0], vm.runInContext('eval_overlay_last.text', c)]; };
+        ok('BOARD-RESULT: the bar goes full for the side that mated, and to the middle for a stalemate',
+           JSON.stringify([over({mate: 0}, 'w'), over({mate: 0}, 'b'), over({score: 0}, 'b')]) === '[[0,"#"],[1,"#"],[0.5,"0.0"]]');
         const en = JSON.parse(fs.readFileSync(dir + '/en.json', 'utf8'))['panel.msg.expected_score'];
         const bad = fs.readdirSync(dir).filter(n => n.endsWith('.json')).map(f => [f, JSON.parse(fs.readFileSync(dir + '/' + f, 'utf8'))['panel.msg.expected_score']])
             .filter(([f, t]) => typeof t !== 'string' || !t.includes('{pct}') || (f !== 'en.json' && t === en));
