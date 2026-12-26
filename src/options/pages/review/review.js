@@ -3107,6 +3107,7 @@ async function onRun(all = false) {
     // so the old one goes first, before the four-player branch too.
     for (const id of ['rv-report', 'rv-indicators', 'rv-human', 'rv-strength', 'rv-batch']) $(id)?.classList.add('hidden');
     report = null; batchReports = null;   // nothing left for Export, Share or the arrow keys
+    endRetry(false);   // with its report gone, "Back to the game" has nothing to go back to
     if ($('rv_export')) $('rv_export').disabled = true;
     if ($('rv_fit')) $('rv_fit').disabled = true;
     if (is4pcGame || String(cfg('rv_variant')) === '4pc') return run4pcReview();
@@ -3612,6 +3613,7 @@ async function runEeReview(eeSync, charmSync) {
     // Claimed BEFORE the engine read: eeCached reads the 28.7 MB wasm from IndexedDB, and a second
     // click (or Analyse game) in that window passed the `running` check and started a second run.
     beginRun();
+    if (retry) showPly(retry.ply + 1);   // its engine would search beside the run; the old report stays on the board
     let assets = null;
     try { assets = await eeCached(); } finally { if (!assets) endRun(); }
     if (!assets) { eeSay(tr('rv.ee_need_engine', 'Download the engine first.'), true); return eeSync(); }
@@ -4111,9 +4113,8 @@ function probeNativeHosts() {
 
 // Analyse, Stop, and what a finished report can be exported, copied or sent as
 function wireRunButtons() {
-    // a new run ends Retry first, but only a run that starts (no game = the report stays)
-    $('rv_run').addEventListener('click', () => { if (games.length) endRetry(false); onRun(); });
-    $('rv_run_all')?.addEventListener('click', () => { if (games.length) endRetry(false); onRun(true); });
+    $('rv_run').addEventListener('click', () => onRun());
+    $('rv_run_all')?.addEventListener('click', () => onRun(true));
     $('rv_stop').addEventListener('click', () => {
         cancel = true;
         // An unbounded search never returns on its own: interrupt it on EVERY engine of the pool, or N-1

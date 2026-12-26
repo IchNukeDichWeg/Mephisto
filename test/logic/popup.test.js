@@ -4572,7 +4572,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
         if (els.rv_ccr_strength) els.rv_ccr_strength.value = 'Standard';
         const away = () => { els = {}; };
         const c = vm.createContext({console: {warn() {}}, JSON, Math, String, $: (id) => els[id] || null,
-            running: false, cancel: false, ccrInFlight: false, report: null, batchReports: null, renderBatch() {}, progress() {}, ...extra(away)});
+            running: false, cancel: false, ccrInFlight: false, retry: null, report: null, batchReports: null, renderBatch() {}, progress() {}, ...extra(away)});
         vm.runInContext(src, c);
         let thrown = null;
         try { await els[ids[0]].click(); } catch (e) { thrown = String(e); }
@@ -9459,9 +9459,9 @@ const G1 = (() => {
         ok('REVIEW-RETRY: no Retry on a chess.com review, a variant, or a move better than a Mistake',
            !run('canRetry(report.moves[6])') && (c.report.ccr = false, c.report.opts.variant = 'atomic', !run('canRetry(report.moves[6])'))
            && (c.report.opts.variant = 'chess', !run('canRetry(report.moves[5])')) && run('canRetry(report.moves[6])'));
-        ok('REVIEW-RETRY: any step through the game, Escape, a new run and closing the tab all leave it',
+        ok('REVIEW-RETRY: any step through the game, Escape and closing the tab all leave it',
            /function showPly\(ply\) \{\n    endRetry\(\);/.test(rj) && /e\.key === 'Escape' && retry\) \{ showPly\(retry\.ply \+ 1\)/.test(rj)
-           && /addEventListener\('click', \(\) => \{ if \(games\.length\) endRetry\(false\); onRun\(\); \}\)/.test(rj) && /\{ if \(games\.length\) endRetry\(false\); onRun\(true\); \}/.test(rj) && /function stopOnUnload\(\) \{\n    cancel = true;\n    endRetry\(false\);/.test(rj)
+           && /function stopOnUnload\(\) \{\n    cancel = true;\n    endRetry\(false\);/.test(rj)
            && /playable \? \{onMove: retryMove, needsPromotion: retryPromotes, legalTargets: retryTargets\}/.test(rj));
         ok('REVIEW-RETRY: the move detail and the key-moment chips carry the Retry button',
            /canRetry\(played\)[\s\S]{0,300}id="rv_retry"/.test(rj) && /\$\('rv_retry'\)\?\.addEventListener\('click', \(\) => startRetry\(played\.ply\)\)/.test(rj)

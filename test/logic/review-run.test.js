@@ -54,12 +54,13 @@ const GRADE = ['LOSS_CAP', 'assemble', 'countClasses'];
         const c = reviewWorld(['runButtons', 'beginRun', 'endRun', 'onRun', 'run4pcReview', 'runEeReview', 'restoreReport',
             'awayStatus', 'statusLine', 'eeSay', 'lastNote', 'stoppingNote', 'stoppedNote', 'settleStopNote', 'note'], {
             cfg: {rv_limit_kind: 'time', rv_limit_value: 1000}, vars: `var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, is4pcGame = false,
-                retry = null, boxText = '', games = [{}], eeHave = ${eeHave}, fourpcReport = null, fourpcText = '', board4pc = null;`,
-            $: page(), practice: {stop() { stopped++; }}, endRetry() {}, startRig: wait, Mephisto4PC: {runReview: wait, disconnect() {}}, eeCached: wait,
+                retry = {ply: 3}, shown = [], boxText = '', games = [{}], eeHave = ${eeHave}, fourpcReport = null, fourpcText = '', board4pc = null;`,
+            $: page(), practice: {stop() { stopped++; }}, endRetry() { c.retry = null; }, showPly(n) { c.shown.push(n); c.retry = null; }, startRig: wait, Mephisto4PC: {runReview: wait, disconnect() {}}, eeCached: wait,
             selectedGame: () => ({}), progress() {}, disposeRig() {}, eeSync() {}, renderReport() {}, renderBatch() {}});
         const off = () => BUTTONS.filter(id => c.$(id).disabled);
         const done = vm.runInContext(`${name}()`, c).catch(() => {});
         await null;
+        const retry = [c.retry, c.shown];
         const live = off(), fit = [c.$('rv_fit_pick').hidden, c.$('rv_fit_status').hidden];
         c.$ = page();   // another options page and back
         vm.runInContext('restoreReport()', c);
@@ -67,7 +68,7 @@ const GRADE = ['LOSS_CAP', 'assemble', 'countClasses'];
         vm.runInContext('cancel = true; note(stoppingNote())', c);
         fail(new Error('stopped'));
         await done;
-        return {live, back, end: off(), fit, stopped, said: c.$('rv_pgn_status').textContent, running: vm.runInContext('running', c)};
+        return {live, back, retry, end: off(), fit, stopped, said: c.$('rv_pgn_status').textContent, running: vm.runInContext('running', c)};
     };
     for (const name of ['onRun', 'run4pcReview', 'runEeReview']) {
         const r = await run(name, true);
@@ -75,5 +76,10 @@ const GRADE = ['LOSS_CAP', 'assemble', 'countClasses'];
         eq(`${name}: at its end only Stop is off, and the line says Stopped`, [r.end, r.said, r.running], [['rv_stop'], 'Stopped.', false]);
         eq(`${name}: Practise stops, and Fit's lines about the old report go`, [r.stopped, r.fit], [1, [true, true]]);
     }
+    // an open Retry has an engine of its own: it ends with the run's start, and only where the old report stays is its board put back
+    eq('a run ends an open Retry', [(await run('onRun', true)).retry, (await run('runEeReview', true)).retry], [[null, []], [null, [4]]]);
+    const busy = reviewWorld(['onRun'], {vars: 'var running = false, ccrInFlight = true, retry = {ply: 3}, games = [{}];', note() {}, endRetry() { busy.retry = null; }});
+    vm.runInContext('onRun()', busy);
+    eq('...but not a run that is refused while chess.com\'s answer is on its way', busy.retry, {ply: 3});
     eq('a run that ends does not switch on the classifier\'s button while its engine is not downloaded', (await run('onRun', false)).end, ['rv_ee_run', 'rv_stop']);
 })().catch(e => ok('begin and end of a run: ' + e.stack, false));

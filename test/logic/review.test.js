@@ -2,7 +2,7 @@
 // Run alone with: node test/logic/review.test.js
 const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, declsOf, clickWiring, panelSource, reviewSource, analysisSource} = require('./harness');
 // onRun's slices: keeping the game is review-store.test.js's business
-const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
+const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}}, endRetry = typeof endRetry === "function" ? endRetry : () => {}, retry = typeof retry === "undefined" ? null : retry;\n';
 // how each kind of run begins and ends, for the contexts that start one; the classifier's engine is there
 const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'endRun']) + '\nvar eeHave = true, disposeRig = typeof disposeRig === "function" ? disposeRig : () => {};' + KEEP;
 
@@ -4093,7 +4093,9 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     ok('REVIEW-RUNALL: Analyse all games shows for 3 games beside a shown Analyse game, not for 1, not where Analyse game is hidden',
        JSON.stringify(got) === '[true,false,true]', got);
     ok('REVIEW-RUNALL: Analyse game runs one game (the click event is not the flag), the new button runs all',
-       /\$\('rv_run'\)\.addEventListener\('click', \(\) => \{ if \(games\.length\) endRetry\(false\); onRun\(\); \}\);/.test(rj) && /\$\('rv_run_all'\)\?\.addEventListener\('click', \(\) => \{ if \(games\.length\) endRetry\(false\); onRun\(true\); \}\);/.test(rj)
+       (() => { const wire = rj.split('\n').filter(l => /\$\('rv_run(_all)?'\)\??\.addEventListener\('click'/.test(l)).join('\n'), args = [];
+           new Function('$', 'onRun', wire)(() => ({addEventListener: (ev, f) => f({type: ev})}), (...a) => args.push(a));
+           return JSON.stringify(args) === '[[],[true]]'; })()
        && /const batch = all === true && games\.length > 1;/.test(rj));
     ok('REVIEW-RUNALL: the stored rv_batch toggle is gone from the page, the defaults and the run',
        !/id="rv_batch"/.test(html) && !/rv_batch:/.test(ej) && !/cfg\('rv_batch'\)/.test(rj) && /id="rv_run_all" class="set-btn hidden"/.test(html));
