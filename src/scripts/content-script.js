@@ -157,6 +157,8 @@ const bootContentScript = () => {
     // On a site with no scraper the panel runs in manual mode; everything below is scraper-only.
     if (!site) return;
     determineStartPosition();
+    // one timer, and only where a game's end can be clicked on; Grind Mode looks first, a rematch calls it off
+    if (GRIND_SITES[site]) setInterval(() => { grindTick(); rematchTick(); }, GRIND_POLL_MS);
     // Reopen the panel if this tab had it open: lichess loads a new page for every game and rematch.
     try {
         chrome.runtime.sendMessage({panelWasOpen: true, askedAt: Date.now()}, (r) => {   // the time is for the startup record
@@ -282,6 +284,7 @@ function dropMovedOn(...trace) {
 function adoptPanelConfig(response) {
     // A COPY: in-page, `response.config` IS the panel's own object, and nothing written here may reach its settings
     config = {...response.config};
+    if (config.python_autoplay_backend) refreshPageZoom();   // before its first click
     // the latest move's own pace ends with that move; during it, the clicks still to come keep it
     if (!moving) moveTiming = null;
     applyHideOpponent(!!config.hide_opponent); // follows the setting on every config push
@@ -5327,8 +5330,6 @@ function grindTick() {
     }, wait);
 }
 
-setInterval(grindTick, GRIND_POLL_MS);
-
 // --- ACCEPT A REMATCH ------------------------------------------------------------------------
 // Lichess only, opt-in, gated on Autoplay; takes the opponent's offer after a short pause. Captured
 // live: the offer turns our rematch button into `button.fbt.rematch.glowing`, and `glowing` is there
@@ -5388,8 +5389,6 @@ function rematchTick() {
         trustedPress(x, y, verify);
     }, lo + Math.random() * (hi - lo));
 }
-
-setInterval(rematchTick, GRIND_POLL_MS);
 
 async function determineStartPosition() {
     await loadSiteValues();
@@ -5605,7 +5604,6 @@ function refreshPageZoom() {
         });
     } catch (e) { /* extension reloaded -- keep the last value */ }
 }
-refreshPageZoom();   // once per page; after that only while the backend that needs it is on
 window.addEventListener('resize', () => { if (config?.python_autoplay_backend) refreshPageZoom(); });
 // A backend that is not answering must not stop the game: with nothing on localhost:8080 the same
 // move was retried every ~170 ms until the clock ran out. The first refused click moves play to the

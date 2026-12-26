@@ -2604,6 +2604,23 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
         ok('CONTENT1-4 (3.1.335): a veil ended with the panel open leaves the host and the panel alone', body.children.length === 1 && c.st().root && c.st().root.children.includes(panel));
     } else ok('CONTENT1-4 (3.1.335): slice built', false);
 }
+// ---- what a page starts at boot: the end-of-game timer on two sites, the zoom question for the backend only ----
+{
+    const cs = contentSource(), boot = declSrc(cs, 'bootContentScript');
+    const timers = (hostname) => {
+        const c = vm.createContext({console: {log() {}}, window: {location: {hostname}}, MEPHISTO_BUILD: 'b', GRIND_SITES: {lichess: {}, chesscom: {}}, GRIND_POLL_MS: 1000, PANEL_OVERLAY_ID: 'p', log: [],
+            pullConfig() {}, determineStartPosition() {}, toggleOverlay() {}, overlayEl: () => null, grindTick: () => c.log.push('grind'), rematchTick: () => c.log.push('rematch'),
+            setInterval: (f, ms) => { c.log.push(ms); f(); }, chrome: {runtime: {sendMessage() {}}}});
+        vm.runInContext('var site; ' + boot + ' bootContentScript();', c);
+        return c.log.join();
+    };
+    eq('BOOT: one timer looks for the end of a game, Grind Mode before the rematch, and only where there is one',
+       ['lichess.org', 'www.chess.com', 'blitztactics.com', 'example.org'].map(timers), ['1000,grind,rematch', '1000,grind,rematch', '', '']);
+    const asks = (backend) => { let n = 0; new Function('ask', 'response', `var config, moving = false, moveTiming, lastPushKey, lastDisplayKey, deferredWhileHidden = false, resumePush;
+        const refreshPageZoom = ask, applyHideOpponent = () => {}, syncUserArrowWatch = () => {}, maybeCheckStreamer = () => {}, startPositionObserver = () => {}, schedulePush = () => {};
+        ${declSrc(cs, 'adoptPanelConfig')} adoptPanelConfig(response);`)(() => n++, {config: {python_autoplay_backend: backend}}); return n; };
+    eq('BOOT: the page zoom is asked for with the Python backend on, not without it', [asks(true), asks(false)], [1, 0]);
+}
 // ---- audit 3.1.335 CONTENT2-1: Drag Pieces is gated on the Move Time setting, not the clock-paced move_time ----
 {
     const s = contentSource();

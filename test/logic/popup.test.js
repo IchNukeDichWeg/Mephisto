@@ -1667,7 +1667,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const missing = ['grind_mode', 'grind_delay', 'grind_max_games', 'grind_max_day', 'grind_idle_min', 'accept_rematch', 'streamer_alert', 'puzzle_capture', 'puzzle_capture_cdp'].filter(k => !live.includes(`'${k}'`));
     ok('Grind Mode, its delay, Accept Rematch, the streaming notice and page-solution capture reach an open panel from the Settings page', missing.length === 0, missing);
     const cs = contentSource();
-    const rm = cs.slice(cs.indexOf('const REMATCH_SITES'), cs.indexOf('setInterval(rematchTick, GRIND_POLL_MS);'));
+    const rm = cs.slice(cs.indexOf('const REMATCH_SITES'), cs.indexOf('async function determineStartPosition()'));
     ok('Accept Rematch: only the opponent\'s glowing offer on lichess, only with the setting AND Autoplay on, re-checked after the pause',
        /const REMATCH_SITES = \{lichess: \(\) => document\.querySelector\('\.follow-up button\.rematch\.glowing'\)\};/.test(rm)
        && (rm.match(/!config\.accept_rematch \|\| !config\.autoplay/g) || []).length === 2
@@ -1705,7 +1705,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
       vm.runInContext(`var site = 'lichess', config, grindSeenFollowUp, puzzleNextClicked, puzzleNextTimer, grindTimer, rematchTimer, REMATCH_PAUSE_MS = [0, 0], REMATCH_VERIFY_MS = 0, REMATCH_REARM_MS = 0;
           var puzzleNextClickedAt = 0, puzzleNextRepressed = 0, PUZZLE_NEXT_REARM_MS = 6000, PUZZLE_NEXT_REPRESSES = 2;
           const puzzleNextLatched = (b) => b === puzzleNextClicked && (Date.now() - puzzleNextClickedAt < PUZZLE_NEXT_REARM_MS || puzzleNextRepressed >= PUZZLE_NEXT_REPRESSES);`
-          + cut('function panelRunning() {', 'function schedulePush() {') + cut('function grindTick() {', 'setInterval(grindTick') + cut('function rematchTick() {', 'setInterval(rematchTick')
+          + cut('function panelRunning() {', 'function schedulePush() {') + declSrc(csrc, 'grindTick') + '\n' + declSrc(csrc, 'rematchTick') + '\n'
           + 'function useBackend() { return false; } function grindRearmLater() {} function grindCountGame() {} function grindLimited() { return false; } var grindWasOff = false;\n' + cut('function trustedPress(', 'function grindClick('), c);
       const pressedWith = (atStart, atFire) => {
           c.panel = atStart; c.pressed = []; c.timers = [];
