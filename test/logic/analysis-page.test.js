@@ -42,6 +42,7 @@ async function visit(conf = {}, {hold = () => false} = {}) {
         stopSearch() { this.say('stop'); this.answer?.({lines: []}); }
         dispose() { this.say('dispose'); this.disposed = true; this.fail?.(new Error('engine disposed')); }
     }
+    const visiting = new AbortController();   // ends as options.js ends it, when the page is left
     const store = new Map(Object.entries({an_human: '', ...conf}).map(([k, v]) => [k, JSON.stringify(v)]));
     const w = chessWorld({
         document: P.doc, window: fakeWindow(), location: {hash: '#analysis'}, navigator: {}, console,
@@ -53,7 +54,7 @@ async function visit(conf = {}, {hold = () => false} = {}) {
         fetch: async () => ({ok: false}), requestAnimationFrame: (f) => setImmediate(f),
         setTimeout: (f, ms) => timers.push({f, at: now + ms, on: true}), clearTimeout: (id) => { if (timers[id - 1]) timers[id - 1].on = false; },
         setInterval: () => 0, clearInterval() {},
-        SettingsPage: class { visit = new AbortController().signal; registerFormElement() {} pullConfigValues() {} }, wirePgnDrop: (zone, el, onText) => { w.drop = onText; },
+        SettingsPage: class { visit = visiting.signal; registerFormElement() {} pullConfigValues() {} }, wirePgnDrop: (zone, el, onText) => { w.drop = onText; },
         refreshLimitWarnings() {}, __define: (m) => { w.module = m; },
     }, ['src/scripts/classify-core.js', 'src/options/pages/review/review-core.js']);
     vm.runInContext(`(() => { ${source('src/options/util/engines.js')} })()`, w);
@@ -74,7 +75,7 @@ async function visit(conf = {}, {hold = () => false} = {}) {
     vm.runInContext(moduleBody(source(PAGE + 'analysis.js')).body, w);
     const run = (code) => vm.runInContext(code, w);
     const settle = async () => { for (let i = 0; i < 30; i++) await new Promise(r => setImmediate(r)); };
-    const page = {w, P, log, built, run, settle, $: (id) => P.byId[id],
+    const page = {leave: () => visiting.abort(), w, P, log, built, run, settle, $: (id) => P.byId[id],
         stored: (k) => JSON.parse(store.get(k) ?? 'null'),
         // what was logged since the last call, once everything that can go on has gone on
         since: async () => { await settle(); return log.splice(0); },
@@ -343,7 +344,7 @@ const fenOf = (line) => line.replace(/^.*? search /, '');
         // an analysis still in the queue when the page is left must not start one behind the next page
         p.run('go(cursor)');
         p.w.location.hash = '#settings';
-        p.w.window.L.hashchange.forEach(f => f());
+        p.leave();
         eq('leaving the page with a search in the queue starts nothing', (await p.since()).filter(l => / load| search /.test(l)), []);
     }
 })().catch(e => { fails++; console.log('FAIL the Analysis page checks threw: ' + (e && e.stack || e)); });
