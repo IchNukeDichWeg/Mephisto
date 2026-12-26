@@ -687,7 +687,7 @@ async function startRig(override, rules) {
     const opts = {
         variant,
         limitKind: override?.depth ? 'depth' : cfg('rv_limit_kind'),
-        limitValue: override?.depth || +cfg('rv_limit_value'),
+        limitValue: override?.depth || storedFor(cfg('rv_limit_kind')),
         // at least two: a Great move is measured against the second line
         multipv: override?.multipv || Math.max(2, +cfg('rv_multipv') || 2),
         threads: override?.threads || Math.max(1, +cfg('rv_threads')),
@@ -778,10 +778,8 @@ async function run4pcReview() {
     try {
         // Tetrarch takes a movetime (its depth means something else), so a Depth budget searches the
         // Time budget the row would show.
-        const movetime = cfg('rv_limit_kind') === 'depth' ? Math.max(50, storedFor('time'))
-                                                          : Math.max(50, +cfg('rv_limit_value') || 1000);
         fourpcReport = await M.runReview(text, {
-            movetime,
+            movetime: Math.max(50, storedFor('time')),
             isCancelled: () => cancel,
             onProgress: (frac, what) => progress(frac, what),
         });
@@ -3404,17 +3402,9 @@ function gameText(game) {
 
 // The budget is a -/+ BOX in each mode's natural units (plies, seconds), stepping by the input's step.
 
-// Each mode remembers its own number; `rv_limit_value` stays the ACTIVE budget the run reads (plies
-// or ms).
+// Each kind of budget remembers its own number: plies or milliseconds.
 const PER_KIND_KEY = {depth: 'rv_limit_depth', time: 'rv_limit_time'};
-const TIME_DEFAULT_MS_UI = 500;      // 0.5s, the review's default time budget
-
-function storedFor(kind) {
-    const raw = MephistoConfig.get(PER_KIND_KEY[kind]);
-    const v = raw == null || raw === '' ? null : +JSON.parse(raw);
-    if (v && isFinite(v)) return v;
-    return kind === 'depth' ? DEPTH_DEFAULT : TIME_DEFAULT_MS_UI;
-}
+const storedFor = (kind) => +cfg(PER_KIND_KEY[kind]) || CFG_DEFAULTS[PER_KIND_KEY[kind]];
 
 // The preset select follows the box: a typed depth that is a preset shows as it, anything else as
 // Custom, which is listed only while it is the truth.
@@ -3461,14 +3451,11 @@ function syncLimitUi(fromInput, typing = false) {
     if (unit) unit.hidden = isD;         // a depth is a bare ply count; a time is seconds
     let disp = fromInput ? parseFloat(num.value)
                          : (isD ? storedFor('depth') : storedFor('time') / 1000);
-    if (!isFinite(disp)) disp = isD ? DEPTH_DEFAULT : TIME_DEFAULT_MS_UI / 1000;
+    if (!isFinite(disp)) disp = isD ? CFG_DEFAULTS.rv_limit_depth : CFG_DEFAULTS.rv_limit_time / 1000;
     disp = isD ? Math.max(1, Math.min(40, Math.round(disp)))
                : Math.max(0.1, Math.min(300, Math.round(disp * 10) / 10));   // 0.1s resolution
     if (!typing) num.value = String(disp);
-    const value = isD ? disp : Math.round(disp * 1000);   // internal: plies or ms
-    $('rv_limit_value').value = value;
-    setCfg('rv_limit_value', value);
-    setCfg(PER_KIND_KEY[kind], value);
+    setCfg(PER_KIND_KEY[kind], isD ? disp : Math.round(disp * 1000));
     syncDepthPreset();
 }
 

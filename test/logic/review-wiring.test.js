@@ -51,7 +51,7 @@ const putPage = (P, next = {all: [], byId: {}}) => { P.all.splice(0, P.all.lengt
     const map = listenerMap(B.P);
     // Every control of the page is wired by onInit, but these: the consent dialog's two buttons are bound
     // when it opens (ccrConsent), and the fetch site, user name, Lichess study id and budget box are only read.
-    const READ_ONLY = ['rv_ccr_accept', 'rv_ccr_decline', 'rv_fetch_site', 'rv_li_study', 'rv_limit_value', 'rv_user'];
+    const READ_ONLY = ['rv_ccr_accept', 'rv_ccr_decline', 'rv_fetch_site', 'rv_li_study', 'rv_user'];
     const controls = B.P.all.filter(e => e.id && ['button', 'select', 'input', 'textarea'].includes(e.tag)).map(e => e.id);
     eq('REVIEW-WIRE: every button, select and box of the page has a listener, bar the ones only read', controls.filter(id => !map[id] && !READ_ONLY.includes(id)), []);
     eq('REVIEW-WIRE: ...and the read-only ones still exist and have none', READ_ONLY.filter(id => !controls.includes(id) || map[id]), []);
@@ -73,7 +73,7 @@ const putPage = (P, next = {all: [], byId: {}}) => { P.all.splice(0, P.all.lengt
     // from the stored time, and the panel's Review Game asked for
     await new Promise(r => setImmediate(r));
     eq('REVIEW-WIRE: tooltips, the contents watcher, the budget box and the panel\'s game are set up',
-        [B.seen.tooltips, B.seen.observed > 0, B.P.byId.rv_limit_num.value, B.P.byId.rv_limit_value.value, B.seen.storage], [1, true, '2.5', 2500, ['mephisto_review_pgn']]);
+        [B.seen.tooltips, B.seen.observed > 0, B.P.byId.rv_limit_num.value, B.seen.storage], [1, true, '2.5', ['mephisto_review_pgn']]);
     // the page rebuilds what applyLanguage built, so its own delay is the one a user waits: it was 1 s here, 250 ms elsewhere
     const shell = /M\.Tooltip\.init\([^;]*?\{enterDelay: (\d+)\}\)/.exec(fs.readFileSync(ROOT + '/src/options/options.js', 'utf8'));
     eq('REVIEW-WIRE: its tooltips open as fast as on every other options page', B.seen.delays, [Number(shell && shell[1])]);
@@ -160,7 +160,7 @@ const OPENINGS = fs.readFileSync(ROOT + '/src/options/pages/review/openings.json
 const tickMs = (ms) => new Promise(r => setTimeout(r, ms));
 async function reviewRun(settings, rules, extra = {}) {
     const H = engineHost(rules);
-    const B = boot({store: {rv_engine: 'stockfish-18-nnue', rv_limit_kind: 'depth', rv_limit_value: 12, rv_limit_depth: 12, rv_limit_time: 500, rv_threads: 2, rv_workers: 2, rv_multipv: 3,
+    const B = boot({store: {rv_engine: 'stockfish-18-nnue', rv_limit_kind: 'depth', rv_limit_depth: 12, rv_limit_time: 500, rv_threads: 2, rv_workers: 2, rv_multipv: 3,
                             rv_human: 'maia2', rv_maia_band: '1500', rv_maia3_elo: 1500, rv_strength: true, rv_book: true, rv_variant: 'chess', rv_mode: 'own', ...settings},
         // the engines' silence timeouts (30 s and up) never fire here: a check that needs one would hang, not pass
         setTimeout: (f, ms) => (ms < 1000 ? setTimeout(f, ms) : 0), clearTimeout, location: {hash: '#review'}, addEventListener() {}, removeEventListener() {},
@@ -192,7 +192,7 @@ const CLEAN = {live: [], late: [], after: []};
     const slowSearch = (ms) => (id) => (isSearch(id) ? ms : 0);
     // the report: the same whichever pass ends first, and the same as with the sweep after the search (a time budget)
     for (const kind of ['maia2', 'maia']) {
-        const serial = await whole({rv_human: kind, rv_limit_kind: 'time', rv_limit_value: 500}, {});
+        const serial = await whole({rv_human: kind, rv_limit_kind: 'time'}, {});
         const quick = await whole({rv_human: kind}, {think: (id) => (isSearch(id) ? 0 : 1)});
         const slow = await whole({rv_human: kind}, {think: slowSearch(12)});
         const lastSearch = (R) => R.H.log.map(l => isSearch(l.split(' ')[0]) && / go /.test(l)).lastIndexOf(true);
@@ -206,7 +206,7 @@ const CLEAN = {live: [], late: [], after: []};
     // a position that came back unscored: assemble() leaves its move without book and forced flags
     for (const [what, blank] of [['theory', / 0 2$/], ['a forced move', / 0 4$/]]) {
         const rules = () => ({blank: (id, fen) => isSearch(id) && blank.test(fen), think: slowSearch(4)});
-        const serial = await whole({rv_limit_kind: 'time', rv_limit_value: 500}, rules()), beside = await whole({}, rules());
+        const serial = await whole({rv_limit_kind: 'time'}, rules()), beside = await whole({}, rules());
         ok(`REVIEW-SWEEP: an unscored position in ${what}: the same moves count, in the same report`,
            beside.G('report').strength.moves.length > 15 && serial.result() === beside.result(), [serial, beside].map(R => R.G('report').strength.moves.length));
         const p = pct(await whole({}, {...rules(), think: slowSearch(12)}));   // the added moves are asked after a full bar

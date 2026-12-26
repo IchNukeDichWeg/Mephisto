@@ -51,9 +51,9 @@ const GRADE = ['LOSS_CAP', 'assemble', 'countClasses'];
             classList: {add(k) { els[id].hidden = true; }, remove() { els[id].hidden = false; }, toggle(k, on) { els[id].hidden = on; }}}); };
         let fail, stopped = 0;
         const wait = () => new Promise((_, no) => { fail = no; });
-        const c = reviewWorld(['runButtons', 'beginRun', 'endRun', 'onRun', 'run4pcReview', 'runEeReview', 'restoreReport',
+        const c = reviewWorld(['runButtons', 'beginRun', 'endRun', 'onRun', 'PER_KIND_KEY', 'storedFor', 'run4pcReview', 'runEeReview', 'restoreReport',
             'awayStatus', 'statusLine', 'eeSay', 'lastNote', 'stoppingNote', 'stoppedNote', 'settleStopNote', 'note'], {
-            cfg: {rv_limit_kind: 'time', rv_limit_value: 1000}, vars: `var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, is4pcGame = false,
+            cfg: {rv_limit_kind: 'time', rv_limit_time: 1000}, vars: `var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, is4pcGame = false,
                 retry = {ply: 3}, shown = [], boxText = '', games = [{}], eeHave = ${eeHave}, fourpcReport = null, fourpcText = '', board4pc = null;`,
             $: page(), practice: {stop() { stopped++; }}, endRetry() { c.retry = null; }, showPly(n) { c.shown.push(n); c.retry = null; }, startRig: wait, Mephisto4PC: {runReview: wait, disconnect() {}}, eeCached: wait,
             selectedGame: () => ({}), progress() {}, disposeRig() {}, eeSync() {}, renderReport() {}, renderBatch() {}});

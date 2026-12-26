@@ -74,10 +74,9 @@ const REVIEW_NORMAL = reviewEngines(typeof navigator !== 'undefined' && navigato
 const CFG_DEFAULTS = {
     rv_engine: 'stockfish-18-nnue',
     rv_limit_kind: 'depth',
-    rv_limit_value: 16,      // the ACTIVE budget, in whatever units rv_limit_kind is in
-    // ...and each mode's last value, so a switch never reads 16 plies as 16 ms
+    // one number per kind, so a switch never reads 16 plies as 16 ms
     rv_limit_depth: 16,      // plies
-    rv_limit_time: 1000,     // ms
+    rv_limit_time: 500,      // ms
     rv_multipv: 3,
     // these three ARE the CPU use control's Normal level (cpuLevels in review.js), so a fresh page
     // names a level instead of reading Custom; the threads are split one per engine
@@ -100,9 +99,6 @@ const CFG_DEFAULTS = {
     rv_variant: 'chess',     // the game type: chess | chess960 | variant | 4pc
     rv_variant_which: 'crazyhouse',   // which Fairy variant, when rv_variant is 'variant'
 };
-
-// A budget switch moves the NUMBER too. (The time default is review.js TIME_DEFAULT_MS_UI.)
-const DEPTH_DEFAULT = 16;
 
 // A famous short game: it finishes in seconds even on the small net. No %clk, so the clock-based
 // parts of the report stay empty for it.
