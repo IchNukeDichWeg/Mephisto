@@ -949,11 +949,11 @@ async function tablebaseLocal(fen) {
   }
   if (men > known.men) return null;
   const r = await tbNative(app, {cmd: 'tbprobe', fen, path: folder});
-  if (!r || r.error || !r.category) {
+  if (!r || r.error || !r.category || !Array.isArray(r.moves)) {
     console.warn('Mephisto: local tablebase probe fell back online -', r?.error || 'no answer');
     return null;
   }
-  return r; // {category, dtz, moves: [...best-first], source: 'local'} -- the online response's shape
+  return self.MephistoSyzygy.judgeAndRank(r, fen);   // the online response's shape; the clock and the order are ours
 }
 
 // Borrow lichess's Gaviota dtm (<=5 men only) into a LOCAL answer and re-rank like lichess's
@@ -970,23 +970,13 @@ async function tbMergeOnlineDtm(local, fen, path) {
     const byUci = new Map(online.moves.map(m => [m.uci, m]));
     const withDtm = typeof online.dtm === 'number';
     if (withDtm) local.dtm = online.dtm;
-    // a borrowed dtz lets the halfmove clock judge the verdict, as probeResponse does
-    const {halfmoveCategory} = self.MephistoSyzygy;
-    const clock = parseInt(fen.split(' ')[4], 10) || 0;
-    if (local.dtz == null && typeof online.dtz === 'number') {
-      local.dtz = online.dtz;
-      // a lost root with no legal move is checkmate, a loss at any clock
-      local.category = halfmoveCategory(local.category, local.dtz, clock, local.category === 'loss' && local.moves.length === 0);
-    }
+    if (local.dtz == null && typeof online.dtz === 'number') local.dtz = online.dtz;
     for (const m of local.moves) {
       const o = byUci.get(m.uci);
       if (withDtm && typeof o?.dtm === 'number') m.dtm = o.dtm;
-      if (m.dtz == null && typeof o?.dtz === 'number') {
-        m.dtz = o.dtz;
-        m.category = halfmoveCategory(m.category, m.dtz, m.zeroing ? 0 : clock + 1, m.checkmate);
-      }
+      if (m.dtz == null && typeof o?.dtz === 'number') m.dtz = o.dtz;
     }
-    self.MephistoSyzygy.sortMovesLikeLichess(local.moves);
+    self.MephistoSyzygy.judgeAndRank(local, fen);   // again: a borrowed dtz can change a verdict
   } catch { /* offline / aborted: the local answer stands alone */ }
 }
 

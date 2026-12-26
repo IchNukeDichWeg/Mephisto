@@ -957,7 +957,6 @@ class Tablebase {
         };
         const wdl = this.probeWdl(board);
         const dtz = dtzOrNull(board);
-        const clock = board.halfmoveClock();
 
         const moves = [];
         for (const mv of board.allMoves()) {
@@ -974,12 +973,11 @@ class Tablebase {
             const zeroing = mv.flags.includes('c') || mv.flags.includes('e') || mv.piece === 'p';
             moves.push({
                 uci: mv.lan, san: mv.san,
-                category: halfmoveCategory(CATEGORY[String(childWdl)] || 'unknown', childDtz, zeroing ? 0 : clock + 1, mate),
+                category: CATEGORY[String(childWdl)] || 'unknown',
                 dtz: childDtz, checkmate: mate, stalemate: stale, zeroing,
             });
         }
-        sortMovesLikeLichess(moves);
-        return {category: halfmoveCategory(CATEGORY[String(wdl)] || 'unknown', dtz, clock, board.isCheckmate()), dtz, moves, source: 'local'};
+        return judgeAndRank({category: CATEGORY[String(wdl)] || 'unknown', dtz, moves, source: 'local'}, fen);
     }
 }
 
@@ -1012,6 +1010,17 @@ function sortMovesLikeLichess(moves) {
     return moves;
 }
 
-self.MephistoSyzygy = {Tablebase, DtzAbsentError, isTablename, normalizeTablename, sortMovesLikeLichess, halfmoveCategory};
+// The verdicts of a local answer against the board's halfmove clock, and its moves in lichess's order.
+// A second pass over the same answer changes nothing, so it also runs after distances were borrowed.
+function judgeAndRank(answer, fen) {
+    const clock = parseInt(fen.split(' ')[4], 10) || 0;
+    // a lost root with no legal move is checkmate
+    answer.category = halfmoveCategory(answer.category, answer.dtz, clock, answer.category === 'loss' && answer.moves.length === 0);
+    for (const m of answer.moves) m.category = halfmoveCategory(m.category, m.dtz, m.zeroing ? 0 : clock + 1, m.checkmate);
+    sortMovesLikeLichess(answer.moves);
+    return answer;
+}
+
+self.MephistoSyzygy = {Tablebase, DtzAbsentError, isTablename, normalizeTablename, sortMovesLikeLichess, halfmoveCategory, judgeAndRank};
 
 })();

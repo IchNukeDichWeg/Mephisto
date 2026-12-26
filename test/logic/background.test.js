@@ -1005,19 +1005,20 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 (async () => {
     const bg = workerSource();
     const world = () => {
-        const w = {T: 1e12, host: true, info: {error: 'folder not found'}, asked: []};
+        const w = {T: 1e12, host: true, info: {error: 'folder not found'}, asked: [], answer: {category: 'win', dtz: 3, moves: []}};
         const runtime = {lastError: null, sendNativeMessage: (app, m, cb) => {
             w.asked.push(m.cmd);
             runtime.lastError = w.host ? null : {message: 'Specified native messaging host not found.'};
-            cb(!w.host ? undefined : m.cmd === 'ping' ? {ok: true} : m.cmd === 'tbinfo' ? w.info : {category: 'win', dtz: 3, moves: []});
+            cb(!w.host ? undefined : m.cmd === 'ping' ? {ok: true} : m.cmd === 'tbinfo' ? w.info : w.answer);
             runtime.lastError = null;
         }};
-        const c = vm.createContext({console: {warn() {}}, Date: {now: () => w.T}, chrome: {runtime}, storedJson: async () => '/Volumes/tables',
-            tbBrowserReset() {}, tablebaseCache: new Map(), MephistoTbStore: {permission: async () => 'missing'}, MephistoI18n: {}});
+        const c = chessWorld({console: {warn() {}}, Date: {now: () => w.T}, chrome: {runtime}, storedJson: async () => '/Volumes/tables',
+            tbBrowserReset() {}, tablebaseCache: new Map(), MephistoTbStore: {permission: async () => 'missing'}, MephistoI18n: {}}, ['src/scripts/syzygy.js']);
         const changed = bg.slice(bg.indexOf('  if (msg.tbChanged) {'), bg.indexOf('\n  }\n', bg.indexOf('  if (msg.tbChanged) {')) + 5);
         vm.runInContext(bg.slice(bg.indexOf('const TB_HOST_APPS = '), bg.indexOf('async function tbMergeOnlineDtm(')) + declSrc(bg, 'tbInfoForSettings')
             + '\nfunction changed(msg, sendResponse) {' + changed + '}', c);
         w.probe = async (fen) => { w.asked.length = 0; const r = await c.tablebaseLocal(fen); return `${r?.category || r} ${w.asked.join()}`; };
+        w.full = (fen) => c.tablebaseLocal(fen);
         w.check = () => c.tbInfoForSettings();
         w.changed = () => c.changed({tbChanged: true}, () => {});
         return w;
@@ -1039,6 +1040,16 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
         const got = await w.probe(F3);
         ok(`TB-RETRY: ...and at once after ${how === 'check' ? 'Settings, Check' : 'the folder changed in Settings'}`, /^win .*tbprobe$/.test(got), got);
     }
+    // the host's bare table values: the worker counts the halfmove clock and puts the moves in lichess's order
+    const j = world(); j.info = {men: {3: 5}};
+    const bare = () => ({category: 'loss', dtz: -8, moves: [{uci: 'b4b3', category: 'win', dtz: 7, zeroing: true}, {uci: 'a5a4', category: 'win', dtz: 7, zeroing: false}]});
+    const seen = (r) => [r.category, ...r.moves.map(m => m.uci + ' ' + m.category)].join('|');
+    const at = async (clock) => { j.answer = bare(); return seen(await j.full(`8/8/8/8/8/8/R7/K6k b - - ${clock} 80`)); };
+    const judged = [await at(93), await at(0)];
+    ok('TB-HOST-ORDER: a host answer is judged by the halfmove clock and ranked in the worker', judged.join(' ; ') === 'blessed-loss|a5a4 cursed-win|b4b3 win ; loss|a5a4 win|b4b3 win', judged);
+    j.answer = {category: 'blessed-loss', dtz: -8, moves: [{uci: 'a5a4', category: 'cursed-win', dtz: 7, zeroing: false}, {uci: 'b4b3', category: 'win', dtz: 7, zeroing: true}]};
+    const twice = seen(await j.full('8/8/8/8/8/8/R7/K6k b - - 93 80'));
+    ok('TB-HOST-ORDER: ...and an answer the host already judged stays as it is', twice === judged[0], twice);
 })().catch(e => { fails++; console.log('FAIL TB-RETRY checks threw: ' + (e && e.stack || e)); });
 // ---- a local tablebase answer still asks lichess for what the files lack, and every text about it says so ----
 (async () => {
