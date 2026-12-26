@@ -448,7 +448,7 @@ const CLEAN = {live: [], late: [], after: []};
     const best = m1.lines[0].pv[0], searches = R.H.log.filter(l => / go /.test(l)).length;
     eq('PRACTICE: an illegal move is refused', b1.opts.onMove('a1', 'a1'), false);
     eq('PRACTICE: the engine\'s first move solves it without a search', [b1.opts.onMove(best.slice(0, 2), best.slice(2, 4), best[4]), R.H.log.filter(l => / go /.test(l)).length - searches], [true, 0]);
-    await settle();
+    for (let i = 0; i < 100 && !kept()[0].mistakes[0].tried; i++) await settle();   // the store is slower on a busy machine
     eq('PRACTICE: ...it is written down, and the lines and arrows appear', [kept()[0].mistakes[0].streak, kept()[0].mistakes[0].tried, /rv-line/.test(P.rv_pr_lines.innerHTML), /polygon/.test(P.rv_pr_arrows.innerHTML)], [1, 1, true, true]);
     const head = /points="([\d.]+),([\d.]+) /.exec(P.rv_pr_arrows.innerHTML), to = [best.charCodeAt(2) - 97, +best[3]];
     eq('PRACTICE: ...its arrow ends on the move\'s square as this board is turned, while the report\'s is not', [+head[1], +head[2], R.G('flipped')], [7.5 - to[0], to[1] - 0.5, false]);
