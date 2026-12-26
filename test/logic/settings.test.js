@@ -3205,6 +3205,8 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     const chosen = B.applyEngineBudgetRule('stockfish-19-nnue');
     ok('G5: a budget chosen while on the depth-only engine stays, and the memo goes', chosen === 'nodes' && B.get(B.BUDGET_MEMO_KEY) === null && B.get('search_mode') === '"nodes"', chosen);
     ok('G5: with no memo the stored budget is left alone', B.applyEngineBudgetRule('stockfish-19-nnue') === 'nodes');
+    B.remove('search_mode');
+    eq('G5: a budget never chosen is Time, and stays unstored', [B.applyEngineBudgetRule('stockfish-19-nnue'), B.get('search_mode')], ['time', null]);
 })().catch(e => { fails++; console.log('FAIL G5: config-store checks threw: ' + (e && e.stack || e)); });
 // A web page reads the store when a panel opens in it; our own pages read it at once.
 (async () => {

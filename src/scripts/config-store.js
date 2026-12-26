@@ -420,7 +420,7 @@
         applyEngineBudgetRule(engine) {
             const depthOnly = this.DEPTH_ONLY_ENGINES.includes(engine);
             let current = 'time';
-            try { current = JSON.parse(this.get('search_mode')); } catch { /* corrupt -> time */ }
+            try { current = JSON.parse(this.get('search_mode')) || 'time'; } catch { /* corrupt -> time */ }
             if (depthOnly) {
                 // never memo 'depth' (two depth-only engines in a row would lose the user's budget)
                 if (current !== 'depth') this.set(this.BUDGET_MEMO_KEY, JSON.stringify(current));
