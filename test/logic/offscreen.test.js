@@ -517,8 +517,8 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
         fetchModel: async (dir, file) => new TextEncoder().encode(file.endsWith('.json') ? JSON.stringify({moves: all, elo_dict: {}}) : 'x'),
         readyEnv: async () => {},
         ort: {Tensor: function () {}, InferenceSession: {create: async () => ({run: async () => ({logits_maia: {data: new Float32Array(all.length)}, logits_value: {data: [0]}})})}},
-        __imp: () => new Promise(r => setTimeout(() => r({createMaia3Engine: async (listen) => ({
-            uci: (l) => { if (l === 'go') setTimeout(() => listen('bestmove h7h6'), 5); }, terminate() {}})}), 60))});
+        __imp: () => new Promise(r => setTimeout(() => r({maia3Net: async () => ({
+            predict: async () => ({moves: [['h7h6', 1]], cp: 0}), release() {}})}), 60))});
     c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
     vm.runInContext(m2, c);
@@ -1546,7 +1546,7 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
     const src = offscreenSource('maia.js');
     const c = vm.createContext({console: {log() {}}, fetchModel: async () => new ArrayBuffer(0), readyEnv: async () => {}, ort: {}});
     vm.runInContext(src, c);
-    const M = vm.runInContext('({parseFen, encode, toPerspUci, scoreMoves, valueToCp, setTable: (m) => { moveToIdx = m; }})', c);
+    const M = vm.runInContext('({parseFen, encode, toPerspUci, rankMoves, winToCp, valueToWin, lastPositions})', c);
     const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
     const p = M.parseFen('r3k2r/8/8/8/8/8/8/R3K2R b Kq - 37 60');
     ok('G6: maia: parseFen puts a1 at 0 and h8 at 63, reads side to move, each castling right and the 50-move counter',
@@ -1563,25 +1563,34 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
     const bs = M.encode([M.parseFen('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1')]);
     ok('G6: maia: pieces are encoded from the mover\'s side: a white e2 pawn is "ours" for White, a black e7 pawn is "ours" (rank-flipped) for Black',
        w[0 * 64 + 12] === 1 && w[6 * 64 + 52] === 1 && bs[0 * 64 + 12] === 1 && bs[6 * 64 + 12] === 0 && bs[6 * 64 + 52] === 1);
-    const past = M.encode([M.parseFen('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1'), M.parseFen(START)]), H1 = 13 * 64;
+    const older = M.encode([M.parseFen('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1'), M.parseFen(START)]), H1 = 13 * 64;
     ok('G6: maia: the positions before it are encoded for the side to move NOW: for Black, White\'s earlier e2 pawn is "theirs"',
-       past[H1 + 0 * 64 + 12] === 1 && past[H1 + 6 * 64 + 52] === 1 && past[6 * 64 + 28 + 8] === 1 && past[6 * 64 + 52] === 0);
+       older[H1 + 0 * 64 + 12] === 1 && older[H1 + 6 * 64 + 52] === 1 && older[6 * 64 + 28 + 8] === 1 && older[6 * 64 + 52] === 0);
     const rep = M.encode([{...M.parseFen(START), rep: true}, M.parseFen(START)]);
     ok('G6: maia: a repeated position fills its slot\'s repetition plane (12) and only that slot\'s',
        all(Array.from(rep.slice(12 * 64, 13 * 64)), 1) && all(Array.from(rep.slice(13 * 64 + 12 * 64, 13 * 64 + 13 * 64)), 0));
     ok('G6: maia: toPerspUci maps only a king\'s castling to king-takes-rook, flips ranks for Black and drops the n of a knight promotion',
        M.toPerspUci('e1g1', false, true) === 'e1h1' && M.toPerspUci('e8c8', true, true) === 'e1a1' && M.toPerspUci('e1c1', false, false) === 'e1c1'
        && M.toPerspUci('a7a8n', false, false) === 'a7a8' && M.toPerspUci('a2a1q', true, false) === 'a7a8q' && M.toPerspUci('g8f6', true, false) === 'g1f3');
-    M.setTable(new Map([['e2e4', 0], ['d2d4', 1]]));
-    const s = M.scoreMoves([2, 1], ['g1f3', 'd2d4', 'e2e4'], false, new Set());
+    const place = new Map([['e2e4', 0], ['d2d4', 1]]), slot = (uci) => place.get(uci);
+    const s = M.rankMoves(['g1f3', 'd2d4', 'e2e4'], [2, 1], slot);
     const pe = Math.exp(1) / (Math.exp(1) + 1);
-    ok('G6: maia: scoreMoves softmaxes over the legal moves the table knows, best first; an unknown move is dropped',
+    ok('G6: one pass: rankMoves softmaxes over the legal moves the net knows, best first; an unknown move is dropped',
        s.length === 2 && s[0][0] === 'e2e4' && Math.abs(s[0][1] - pe) < 1e-12 && Math.abs(s[1][1] - (1 - pe)) < 1e-12, s);
-    ok('G6: maia: scoreMoves with no move in the table plays the first legal move at 100%',
-       JSON.stringify(M.scoreMoves([0, 0], ['h2h3', 'a2a3'], false, new Set())) === '[["h2h3",1]]');
-    ok('G6: maia: valueToCp reads a WDL head as win + draw/2 and a scalar head as (v+1)/2, clamped to +-1600',
-       M.valueToCp([0.5, 0, 0.5]) === 0 && M.valueToCp([1, 0, 0]) === 1600 && M.valueToCp([0, 0, 1]) === -1600 && M.valueToCp([0]) === 0
-       && M.valueToCp([0.75, 0, 0.25]) === Math.round(-Math.log10(1 / 0.75 - 1) * 400), [M.valueToCp([1, 0, 0]), M.valueToCp([0.75, 0, 0.25])]);
+    eq('G6: one pass: rankMoves with no move the net knows plays the first legal move at 100%', M.rankMoves(['h2h3', 'a2a3'], [0, 0], slot), [['h2h3', 1]]);
+    // Maia-2's mask multiplies, so every illegal move stays in the softmax with a logit of 0
+    const z = M.rankMoves(['d2d4', 'e2e4'], [-1, -2], slot, 3), all5 = Math.exp(-1) + Math.exp(-2) + 3;
+    ok('G6: one pass: ...and counts the logits a multiplied mask left at 0', Math.abs(z[0][1] - Math.exp(-1) / all5) < 1e-12 && Math.abs(z[1][1] - Math.exp(-2) / all5) < 1e-12, z);
+    const cp = (value) => M.winToCp(M.valueToWin(value));
+    ok('G6: maia: the score reads a WDL head as win + draw/2 and a scalar head as (v+1)/2, clamped to +-1600',
+       cp([0.5, 0, 0.5]) === 0 && cp([1, 0, 0]) === 1600 && cp([0, 0, 1]) === -1600 && cp([0]) === 0
+       && cp([0.75, 0, 0.25]) === Math.round(-Math.log10(1 / 0.75 - 1) * 400), [cp([1, 0, 0]), cp([0.75, 0, 0.25])]);
+    const ply = (fen) => ({fen, key: fen}), QUIET = 'r1bq1rk1/pp2bppp/2n1pn2/3p4/2PP4/2N2N2/PP2BPPP/R2Q1RK1 w - - 0 1';
+    const past = (plies) => M.lastPositions(plies.map(ply)).map(p => [p.stm, p.rep]);
+    eq('Maia / Leela: a game that starts from a position gets its history filled with that position (lc0 fen fill)', past([QUIET]), Array(8).fill(['w', false]));
+    eq('Maia / Leela: ...a normal game does not', past([START]), [['w', false]]);
+    eq('Maia / Leela: ...and of a long game the net gets the last 8, a repeated one marked', past([START, ...'abcdef', START, 'x', START].map(k => k === START ? START : `8/8/8/8/8/8/8/8 b - - 0 ${k}`)),
+       [['w', true], ['b', false], ['w', true], ...Array(5).fill(['b', false])]);
 }
 // ---- G6: maia2.js and maia3.js, the pure helpers ----
 {
@@ -1605,13 +1614,14 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
        sum(noEp, 17) === 0 && sum(ep, 17) === 1 && ep[17 * 64 + 20] === 1 && sum(ep, 12) === 0);
     const d = vm.createContext({console: {log() {}}, fetchModel: async () => new ArrayBuffer(0), readyEnv: async () => {}, ort: {}});
     vm.runInContext(offscreenSource('maia3.js'), d);
-    const M3 = vm.runInContext('({vocab: buildVocab(), MOVE_TO_IDX, mirrorMove, wdlToCp, encode, TOKEN_DIM})', d);
+    const M3 = vm.runInContext('({vocab: buildVocab(), MOVE_TO_IDX, mirrorUci, wdlToWin, winToCp, encode, TOKEN_DIM})', d);
     ok('G6: maia3: the vocabulary is 4096 square pairs then 256 white promotions, in the reference order',
        M3.vocab.length === 4352 && M3.MOVE_TO_IDX.get('a1a1') === 0 && M3.MOVE_TO_IDX.get('a1b1') === 1 && M3.MOVE_TO_IDX.get('a1a2') === 8
        && M3.MOVE_TO_IDX.get('b1a1') === 64 && M3.MOVE_TO_IDX.get('a7a8q') === 4096 && M3.MOVE_TO_IDX.get('h7h8n') === 4351);
-    ok('G6: maia3: mirrorMove flips ranks and keeps the promotion; wdlToCp of equal win/loss is 0 and is clamped',
-       M3.mirrorMove('e7e8q') === 'e2e1q' && M3.mirrorMove('g8f6') === 'g1f3' && M3.wdlToCp([0, 0, 0]) === 0 && M3.wdlToCp([-50, -50, 50]) === 1600
-       && M3.wdlToCp([50, -50, -50]) === -1600);
+    const score = (wdl) => M3.winToCp(M3.wdlToWin(wdl));
+    ok('G6: maia3: mirrorUci flips ranks and keeps the promotion; the score of equal win/loss is 0 and is clamped',
+       M3.mirrorUci('e7e8q') === 'e2e1q' && M3.mirrorUci('g8f6') === 'g1f3' && score([0, 0, 0]) === 0 && score([-50, -50, 50]) === 1600
+       && score([50, -50, -50]) === -1600);
     const ew = M3.encode('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');
     const eb = M3.encode('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1');
     ok('G6: maia3: the encoder mirrors and colour-swaps for Black (the symmetric start reads the same), the token is repeated over 8 slots, the clock channel is 0',
@@ -1660,15 +1670,6 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
 }
 // ==== END EVALS ON ARROWS ARE WHITE'S VIEW ====
 
-// ==== MAIA-2 SCORE IS FROM THE SIDE TO MOVE ====
-{
-    const m2 = fs.readFileSync(ROOT + '/src/offscreen/maia2.js', 'utf8');
-    const go = m2.slice(m2.indexOf('const win = '), m2.indexOf('listen(`bestmove ${scored[0][0]}`)'));
-    // UCI score is side-to-move and on_engine_response flips it for Black, so the adapter must not
-    ok('Maia-2 emits the value head as it is (side to move): no flip for Black in the adapter',
-       go.length > 0 && !/\bblack\b/.test(go) && !/1 - win/.test(m2), go.slice(0, 120));
-}
-
 // ==== MAIA-2: A MADE-UP '0 1' COUNTER DOES NOT MAKE A MIDDLEGAME AN OPENING ====
 {
     const m2 = fs.readFileSync(ROOT + '/src/offscreen/maia2.js', 'utf8').replace(/^export /gm, '');
@@ -1707,7 +1708,7 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
         fetchModel: async (dir, file) => new TextEncoder().encode(file.endsWith('.json') ? JSON.stringify({moves: all, elo_dict: {}}) : 'x')};
     const c3 = chessWorld({...base});
     vm.runInContext(offscreenSource('maia3.js'), c3);
-    const c2 = chessWorld({...base, __imp: async () => ({createMaia3Engine: vm.runInContext('createMaia3Engine', c3)})});
+    const c2 = chessWorld({...base, __imp: async () => ({maia3Net: vm.runInContext('maia3Net', c3)})});
     vm.runInContext(offscreenSource('maia2.js'), c2);
     const heard = [];
     const eng = await vm.runInContext('createMaia2Engine', c2)((l) => heard.push(l), 1900, 1500);

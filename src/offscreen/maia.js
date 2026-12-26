@@ -1,8 +1,9 @@
-// UCI adapter running ONE onnxruntime-web forward pass of an lc0 net (Maia-1, Elite Leela): no search.
+// lc0 nets that play without a search: Maia-1 and Elite Leela.
 // Encoding/decoding verified against lc0 at 99.6% move-match (maia-prototype/STATUS.md).
 import * as ort from '/lib/ort/ort.wasm.bundle.min.mjs';
 import { fetchModel } from '/src/offscreen/model-fetch.js';
 import { useNet } from '/src/offscreen/nets.js';
+import { onePassEngine, mirrorUci, rankMoves, winToCp } from '/src/offscreen/one-pass.js';
 
 // lc0's canonical 1858-entry policy index
 let moveToIdx = null;
@@ -66,110 +67,54 @@ function encode(positions) {
 const CASTLE = { e1g1: 'e1h1', e1c1: 'e1a1', e8g8: 'e8h8', e8c8: 'e8a8' }; // lc0 = king-to-rook
 // Only the KING's castling is king-to-rook: a rook's Re1-c1 keeps its e1c1 slot (mapped by squares it
 // read e1a1, and Maia-1500 played a3a4 at 29.0% where the net gave Re1-c1 46.1%). Mapped before the flip.
+// lc0 writes a knight promotion as the plain from-to move (only q/r/b carry a letter)
 function toPerspUci(uci, black, castle) {
     if (castle) uci = CASTLE[uci] || uci;
-    const flip = (s) => black ? s[0] + (9 - +s[1]) : s;
-    // lc0 writes a knight promotion as the plain from-to move (only q/r/b carry a letter)
-    return flip(uci.slice(0, 2)) + flip(uci.slice(2, 4)) + (uci[4] && uci[4] !== 'n' ? uci[4] : '');
+    uci = uci.replace('n', '');
+    return black ? mirrorUci(uci) : uci;
 }
-// softmax over the legal subset -> [[uci, prob], ...] best-first
-function scoreMoves(logits, legalUcis, black, castles) {
-    const scored = [];
-    for (const uci of legalUcis) {
-        const idx = moveToIdx.get(toPerspUci(uci, black, castles.has(uci)));
-        if (idx !== undefined) scored.push([uci, logits[idx]]);
-    }
-    if (!scored.length) return [[legalUcis[0], 1]];
-    const mx = Math.max(...scored.map(s => s[1]));
-    let sum = 0; for (const s of scored) sum += (s[1] = Math.exp(s[1] - mx));
-    for (const s of scored) s[1] /= sum;
-    scored.sort((a, b) => b[1] - a[1]);
-    return scored;
+
+// [win, draw, loss] of the side to move, or one number from -1 to 1
+const valueToWin = (value) => (value.length === 3 ? value[0] + value[1] / 2 : (value[0] + 1) / 2);
+
+// Repetition key as lc0 compares: placement, side, castling, and the ep square only when an ep capture is
+// legal (chess.js prints it after every double push, which would hide repeats).
+function repetitionKey(chess) {
+    const p = chess.fen().split(' ').slice(0, 4);
+    if (p[3] !== '-' && !chess.moves({ verbose: true }).some(m => m.flags.includes('e'))) p[3] = '-';
+    return p.join(' ');
 }
-function valueToCp(wdl) {
-    let win = (Array.isArray(wdl) && wdl.length === 3) ? wdl[0] + wdl[1] / 2 : (wdl[0] + 1) / 2;
-    win = Math.min(0.9999, Math.max(0.0001, win));
-    return Math.round(-Math.log10(1 / win - 1) * 400);
+
+// The last 8 positions of the game, newest first, as encode() reads them.
+const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR';
+function lastPositions(plies) {
+    const keys = plies.map(p => p.key);
+    const past = plies.map(({fen, key}, i) => ({...parseFen(fen), rep: keys.indexOf(key) < i})).slice(-HIST);   // seen earlier in the game
+    // A game from a set-up position has no past, which the net reads as move one (a quiet middlegame
+    // gave g4 at -6.31 instead of Bf4 at +0.03, Maia-1 2200). Like lc0, pad it with the oldest
+    // position, except for games from the start array, which really do begin with no past.
+    if (!plies[0].fen.startsWith(START)) while (past.length < HIST) past.unshift({...past[0], rep: false});
+    return past.reverse();
 }
 
 // `net` ({dir, file}) names a non-Maia lc0 net; Maia passes a rating band as `level`.
 export async function createMaiaEngine(level, listen, net = null) {
     // download progress as `info string`, so the panel does not read a first download as silence
-    const note = (msg) => { try { listen(`info string ${msg}`); } catch (e) { /* no listener yet */ } };
+    const note = (msg) => listen(`info string ${msg}`);
     await loadTable(note);
     const {dir, file} = net || {dir: '/lib/engine/maia', file: `maia-${level}.onnx`};
     const policy = await useNet(dir, file, note);
-
-    let position = [], history = [], legalUcis = [], castles = new Set(), black = false, multipv = 1;
-
-    function setPosition(fen, moves) {
-        const chess = new self.Chess('chess', fen || undefined);
-        // Repetition key as lc0 compares: placement, side, castling, and the ep square only when an ep
-        // capture is legal (chess.js prints it after every double push, which would hide repeats).
-        const repKey = () => {
-            const p = chess.fen().split(' ').slice(0, 4);
-            if (p[3] !== '-' && !chess.moves({ verbose: true }).some(m => m.flags.includes('e'))) p[3] = '-';
-            return p.join(' ');
-        };
-        const fens = [chess.fen()], keys = [repKey()];
-        for (const uci of (moves || '').split(/\s+/).filter(Boolean)) {
-            chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
-            fens.push(chess.fen()); keys.push(repKey());
-        }
-        const reps = keys.map((k, i) => keys.indexOf(k) < i);   // seen earlier in the game
-        // A game from a set-up position has no past, which the net reads as move one (a quiet middlegame
-        // gave g4 at -6.31 instead of Bf4 at +0.03, Maia-1 2200). Like lc0, pad it with the oldest
-        // position, except for games from the start array, which really do begin with no past.
-        const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR';
-        if (fens[0].split(' ')[0] !== START) while (fens.length < 8) { fens.unshift(fens[0]); reps.unshift(false); }
-        history = fens.map((f, i) => ({...parseFen(f), rep: reps[i]})).reverse();
-        black = history[0].stm === 'b';
-        const legal = chess.moves({ verbose: true });
-        legalUcis = legal.map(m => m.from + m.to + (m.promotion || ''));
-        castles = new Set(legal.filter(m => /[kq]/.test(m.flags)).map(m => m.from + m.to));
-    }
-
-    async function go() {
-        // here and not on `position`: a move that cannot be played then fails this go, not the one before
-        setPosition(...position);
-        // Read once, before the await: the load flush can send [position X, go, position Y, go] in one
-        // loop, and go#1 would rank Y's moves with X's logits.
-        const legal = legalUcis, blk = black, cs = castles, lines = multipv;
-        if (!legal.length) { listen('bestmove (none)'); return; }
-        const t0 = performance.now();
-        const out = await policy.run({ '/input/planes': new ort.Tensor('float32', encode(history.slice(0, 8)), [1, 112, 8, 8]) });
-        const scored = scoreMoves(out['/output/policy'].data, legal, blk, cs);
-        const cp = valueToCp(Array.from(out['/output/wdl'].data)); // one position eval (same for every line)
-        // `multipv` is required (no arrows without it) and best-first (multipv 1 resets the panel's
-        // lines). `maiaprob` (ten-thousandths) goes before `pv`, which parseInfo reads to the end.
-        for (let i = 0; i < Math.min(lines, scored.length); i++)
-            listen(`info depth 1 multipv ${i + 1} score cp ${cp} `
-                 + `maiaprob ${Math.round(scored[i][1] * 10000)} pv ${scored[i][0]}`);
-        console.log(`[Maia] ${net ? file : `level ${level}`} played ${scored[0][0]} (${(scored[0][1] * 100).toFixed(1)}%) - net pass ${(performance.now() - t0).toFixed(1)}ms`);
-        listen(`bestmove ${scored[0][0]}`);
-    }
-
-    return {
-        uci(line) {
-            line = line.trim();
-            if (line === 'uci') { listen('id name Maia'); listen('uciok'); }
-            else if (line === 'isready') listen('readyok');
-            else if (line.startsWith('setoption')) {
-                const m = /name\s+MultiPV\s+value\s+(\d+)/i.exec(line);
-                if (m) multipv = Math.max(1, parseInt(m[1]) || 1);
-            }
-            else if (line.startsWith('position')) {
-                const m = /position\s+(?:fen\s+(.+?)|startpos)(?:\s+moves\s+(.*))?$/.exec(line);
-                if (m) position = [m[1], m[2]];
-            }
-            // A failed pass still owes a `bestmove`, or the panel sits on "calculating" for good (the
-            // watchdog stands down because `isready` is answered locally).
-            else if (line.startsWith('go')) go().catch((e) => {
-                listen(`info string maia error ${e}`);   // `${e}` not `e.message`: a non-Error throw reads "undefined"
-                listen('bestmove (none)');
-            });
-            // ucinewgame/stop/quit: no-ops (single pass, no search state)
+    return onePassEngine({
+        name: 'maia', listen, release: policy.release,
+        eachPly: (chess) => ({fen: chess.fen(), key: repetitionKey(chess)}),
+        async predict({board, plies, legal, black}) {
+            const planes = new ort.Tensor('float32', encode(lastPositions(plies)), [1, TOTAL, 8, 8]);
+            const out = await policy.run({ '/input/planes': planes });
+            const castles = new Set(board.moves({ verbose: true }).filter(m => /[kq]/.test(m.flags)).map(m => m.from + m.to));
+            return {
+                moves: rankMoves(legal, out['/output/policy'].data, uci => moveToIdx.get(toPerspUci(uci, black, castles.has(uci)))),
+                cp: winToCp(valueToWin(out['/output/wdl'].data)),
+            };
         },
-        terminate() { policy.release(); },
-    };
+    });
 }

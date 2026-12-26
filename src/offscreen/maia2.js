@@ -5,15 +5,13 @@
 import { fetchModel } from '/src/offscreen/model-fetch.js';
 import * as ort from '/lib/ort/ort.wasm.bundle.min.mjs';
 import { useNet } from '/src/offscreen/nets.js';
+import { onePassEngine, mirrorUci, rankMoves, winToCp } from '/src/offscreen/one-pass.js';
 const MOVE_PLANES = 18;
-let TABLES = null;   // {moves: [...1880 uci], moveIdx: Map, eloDict: {...}}
+let moveIdx = null;   // uci -> its place in the net's vocabulary
 
-async function loadTables(note) {
-    if (TABLES) return TABLES;
-    const raw = JSON.parse(new TextDecoder().decode(
-        await fetchModel('/lib/engine/maia2', 'maia2-tables.json', note)));
-    TABLES = { moves: raw.moves, moveIdx: new Map(raw.moves.map((m, i) => [m, i])), eloDict: raw.elo_dict };
-    return TABLES;
+async function loadVocabulary(note) {
+    moveIdx ??= new Map(JSON.parse(new TextDecoder().decode(
+        await fetchModel('/lib/engine/maia2', 'maia2-tables.json', note))).moves.map((m, i) => [m, i]));
 }
 
 // maia2/utils.py map_to_category: <1100 is bucket 0, then hundreds, >=2000 is the last one.
@@ -51,11 +49,14 @@ export function boardTensor(chess) {
     return out;
 }
 
-// a1<->a8: the same mirror python-chess applies
-const flipRank = (sq) => sq[0] + (9 - Number(sq[1]));
+// python-chess's board.mirror() in FEN terms: flip the ranks, swap the colours, swap castling.
 const swapCase = (c) => (c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase());
-export function mirrorUci(uci) {
-    return flipRank(uci.slice(0, 2)) + flipRank(uci.slice(2, 4)) + (uci[4] || '');
+function mirrorFen(fen) {
+    const [placement, stm, castle, ep, half, full] = fen.split(' ');
+    const swapped = placement.split('/').reverse().join('/').replace(/[a-zA-Z]/g, swapCase);
+    const castleSwap = castle === '-' ? '-' : castle.split('').map(swapCase).sort().join('');
+    const epSwap = ep === '-' ? '-' : ep[0] + (9 - ep[1]);
+    return [swapped, stm === 'w' ? 'b' : 'w', castleSwap, epSwap, half, full].join(' ');
 }
 
 // Maia-2 never trained before ply 10 (maia2/main.py first_n_moves: 10) and opens 1.Nf3/Nc3/Na3/Nh3,
@@ -89,126 +90,50 @@ export function openingPly(fen) {
     return counted >= Math.ceil(changed / 2) ? counted : changed;
 }
 
-export async function createMaia2Engine(listen, initialSelf, initialOppo) {
-    // Answers in the order asked: two gos straddling ply 10 could otherwise answer in reverse (the
-    // opening net loads first), and the panel pairs answers with questions by order alone. Each go
-    // waits for the previous bestmove, whichever net emits it, hence the wrapped callback.
-    let answered = null;
-    const emit = listen;
-    listen = (line) => {
-        emit(line);
-        if (/^bestmove\b/.test(line || '') && answered) { const done = answered; answered = null; done(); }
-    };
-    let served = Promise.resolve();
-    const note = (msg) => { try { listen(`info string ${msg}`); } catch (e) { /* no listener yet */ } };
-    const tables = await loadTables(note);
-    const Chess = self.Chess;
+export async function createMaia2Engine(listen, selfElo, oppoElo) {
+    const note = (msg) => listen(`info string ${msg}`);
+    await loadVocabulary(note);
     const net = await useNet('/lib/engine/maia2', 'maia2-rapid.onnx', note);
 
-    let fen = null, moves = '', selfElo = initialSelf || 1500, oppoElo = initialOppo || 1500, multipv = 1;
-
-    let opening = null;   // Maia-3, built the first time an opening position is asked about
-    async function go(fen, moves) {
-        const board = new Chess('chess', fen && fen !== 'startpos' ? fen : undefined);
-        for (const uci of (moves || '').trim().split(/\s+/).filter(Boolean))
-            board.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
-        if (openingPly(board.fen()) < MAIA2_FIRST_PLY) {
-            // the promise is kept, so two gos build one session; a failed one is not, so the next retries
-            const loading = !opening;
-            opening = opening || import('/src/offscreen/maia3.js').then(m => m.createMaia3Engine(listen, selfElo))
-                .catch(e => { opening = null; throw e; });
-            const maia3 = await opening;
-            // Say the load is over, at the END: an `info string` restarts the panel's stop-flush clock,
-            // and a silent cached load would outlast STOP_FLUSH_MS and pair this answer with the next position.
-            if (loading) note('maia2 opening net ready');
-            maia3.uci(`setoption name SelfElo value ${selfElo}`);
-            maia3.uci(`setoption name OppoElo value ${oppoElo}`);
-            maia3.uci(`setoption name MultiPV value ${multipv}`);
-            maia3.uci(`position fen ${board.fen()}`);
-            maia3.uci('go');
-            return;
-        }
-        const black = board.turn() === 'b';
-        const view = black ? new Chess('chess', mirrorFen(board.fen())) : board;
-        const legal = view.moves({ verbose: true }).map(m => m.from + m.to + (m.promotion || ''));
-        if (!legal.length) { listen('bestmove (none)'); return; }
-        const boards = new ort.Tensor('float32', boardTensor(view), [1, MOVE_PLANES, 8, 8]);
-        const bucket = (v) => new ort.Tensor('int64', BigInt64Array.from([BigInt(eloBucket(v))]), [1]);
-        const out = await net.run({ boards, elo_self: bucket(selfElo), elo_oppo: bucket(oppoElo) });
-        const logits = out.logits_maia.data;
-        const masked = new Float64Array(logits.length);
-        for (const uci of legal) {
-            const i = tables.moveIdx.get(uci);
-            if (i !== undefined) masked[i] = logits[i];
-        }
-        const mx = masked.reduce((a, v) => (v > a ? v : a), -Infinity);
-        const exp = masked.map(v => Math.exp(v - mx));
-        const sum = exp.reduce((a, v) => a + v, 0);
-        const scored = [];
-        for (const uci of legal) {
-            const i = tables.moveIdx.get(uci);
-            if (i !== undefined) scored.push([black ? mirrorUci(uci) : uci, exp[i] / sum]);
-        }
-        // `legal` is in the mirrored frame for Black
-        if (!scored.length) { listen(`bestmove ${black ? mirrorUci(legal[0]) : legal[0]}`); return; }
-        scored.sort((a, b) => b[1] - a[1]);
-        // Win probability for the side to move, which is what UCI wants: inference.py flips it to White's
-        // view, which here read White a queen up as -4.62 with Black to move.
-        // The score is the position's, so it comes from both sides at one rating (the mean): the value head
-        // takes both, and unequal ones mostly score the rating gap. Measured on White a bishop down: -231 cp
-        // at 1500 v 1500 but -43 at 1900 v 1500 and +20 at 1900 v 1100.
-        const valueElo = Math.round((Number(selfElo) + Number(oppoElo)) / 2);
-        const value = eloBucket(selfElo) === eloBucket(oppoElo) ? out.logits_value
-            : (await net.run({ boards, elo_self: bucket(valueElo), elo_oppo: bucket(valueElo) })).logits_value;
-        const win = Math.min(1, Math.max(0, Number(value.data[0]) / 2 + 0.5));
-        const cp = Math.round(-Math.log10(1 / Math.min(0.9999, Math.max(0.0001, win)) - 1) * 400);
-        for (let i = 0; i < Math.min(multipv, scored.length); i++)
-            listen(`info depth 1 multipv ${i + 1} score cp ${cp} `
-                + `maiaprob ${Math.round(scored[i][1] * 10000)} pv ${scored[i][0]}`);
-        listen(`bestmove ${scored[0][0]}`);
+    let opening = null;   // Maia-3's net, loaded the first time an opening position is asked about
+    async function openingNet() {
+        if (opening) return opening;
+        // a failed load is not kept, so the next question tries again
+        opening = import('/src/offscreen/maia3.js').then(m => m.maia3Net(note)).catch(e => { opening = null; throw e; });
+        await opening;
+        // Say the load is over, at the END: an `info string` restarts the panel's stop-flush clock, and a
+        // silent cached load would outlast STOP_FLUSH_MS and pair this answer with the next position.
+        note('maia2 opening net ready');
+        return opening;
     }
 
-    // python-chess's board.mirror() in FEN terms: flip the ranks, swap the colours, swap castling.
-    function mirrorFen(f) {
-        const [placement, stm, castle, ep, half, full] = f.split(' ');
-        const swapped = placement.split('/').reverse().join('/').replace(/[a-zA-Z]/g, swapCase);
-        const castleSwap = castle === '-' ? '-' : castle.split('').map(swapCase).sort().join('');
-        const epSwap = ep === '-' ? '-' : flipRank(ep);
-        return [swapped, stm === 'w' ? 'b' : 'w', castleSwap, epSwap, half, full].join(' ');
-    }
-
-    return {
-        uci(line) {
-            const s = (line || '').trim();
-            if (s === 'uci') { listen('id name Mephisto Maia-2'); listen('uciok'); return; }
-            if (s === 'isready') { listen('readyok'); return; }
-            if (s.startsWith('setoption')) {
-                // SelfElo / OppoElo: the same option names Maia-3 takes
-                const o = /name (MultiPV|SelfElo|OppoElo) value (\d+)/.exec(s);
-                const v = o && Number(o[2]);
-                if (o?.[1] === 'MultiPV') multipv = Math.max(1, v);
-                if (o?.[1] === 'SelfElo') selfElo = v;
-                if (o?.[1] === 'OppoElo') oppoElo = v;
-                return;
-            }
-            if (s.startsWith('position')) {
-                const m = /position (?:fen (.+?)|startpos)(?: moves (.*))?$/.exec(s);
-                fen = m && m[1] ? m[1] : 'startpos';
-                moves = (m && m[2]) || '';
-                return;
-            }
-            // see maia.js: a failed pass still owes the panel a `bestmove`
-            if (s.startsWith('go')) {
-                const [f, m] = [fen, moves];
-                served = served.then(() => new Promise((resolve) => {
-                    answered = resolve;
-                    go(f, m).catch((e) => { listen(`info string maia2 error ${e}`); listen('bestmove (none)'); });
-                }));
-            }
-        },
-        terminate() {
+    return onePassEngine({
+        name: 'maia2', listen, elos: [selfElo, oppoElo],
+        release() {
             net.release();
-            opening?.then(maia3 => maia3.terminate()).catch(() => {});
+            opening?.then(maia3 => maia3.release()).catch(() => {});
         },
-    };
+        async predict(position) {
+            const {board, legal, black, selfElo, oppoElo} = position;
+            if (openingPly(board.fen()) < MAIA2_FIRST_PLY) return (await openingNet()).predict(position);
+            const seen = (uci) => (black ? mirrorUci(uci) : uci);
+            const view = black ? new self.Chess('chess', mirrorFen(board.fen())) : board;
+            const boards = new ort.Tensor('float32', boardTensor(view), [1, MOVE_PLANES, 8, 8]);
+            const bucket = (v) => new ort.Tensor('int64', BigInt64Array.from([BigInt(eloBucket(v))]), [1]);
+            const out = await net.run({ boards, elo_self: bucket(selfElo), elo_oppo: bucket(oppoElo) });
+            const logits = out.logits_maia.data;
+            // The score is the position's, so it comes from both sides at one rating (the mean): the value head
+            // takes both, and unequal ones mostly score the rating gap. Measured on White a bishop down: -231 cp
+            // at 1500 v 1500 but -43 at 1900 v 1500 and +20 at 1900 v 1100.
+            const mean = bucket(Math.round((selfElo + oppoElo) / 2));
+            const value = eloBucket(selfElo) === eloBucket(oppoElo) ? out : await net.run({ boards, elo_self: mean, elo_oppo: mean });
+            return {
+                // the reference multiplies the logits with the legal mask: an illegal move stays in as a 0
+                moves: rankMoves(legal, logits, uci => moveIdx.get(seen(uci)), logits.length - legal.filter(uci => moveIdx.has(seen(uci))).length),
+                // side to move, which is what UCI wants: inference.py flips it to White's view, which here
+                // read White a queen up as -4.62 with Black to move
+                cp: winToCp(value.logits_value.data[0] / 2 + 0.5),
+            };
+        },
+    });
 }

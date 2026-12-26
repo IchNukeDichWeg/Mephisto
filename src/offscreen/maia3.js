@@ -2,6 +2,7 @@
 // strength is a live input. Verified byte-identical + 100% move-match vs CSSLab/maia3 (maia-prototype/maia3/).
 import * as ort from '/lib/ort/ort.wasm.bundle.min.mjs';
 import { useNet } from '/src/offscreen/nets.js';
+import { onePassEngine, mirrorUci, rankMoves, winToCp } from '/src/offscreen/one-pass.js';
 
 // encoding replicates maia3/dataset.py + utils.py
 const PIECE = { p: 0, n: 1, b: 2, r: 3, q: 4, k: 5 };
@@ -35,85 +36,34 @@ function buildVocab() {
     return m;
 }
 const MOVE_TO_IDX = new Map(buildVocab().map((m, i) => [m, i]));
-const flipRank = (sq) => sq[0] + (9 - +sq[1]);
-const mirrorMove = (u) => flipRank(u.slice(0, 2)) + flipRank(u.slice(2, 4)) + (u[4] || '');
 
-function wdlToCp(wdl) {                    // [loss, draw, win] logits (side to move) -> centipawns
-    const m = Math.max(...wdl), e = wdl.map(v => Math.exp(v - m)), s = e[0] + e[1] + e[2];
-    let win = (e[2] + e[1] / 2) / s;
-    win = Math.min(0.9999, Math.max(0.0001, win));
-    return Math.round(-Math.log10(1 / win - 1) * 400);
+function wdlToWin([loss, draw, win]) {   // logits, side to move -> expected score
+    const top = Math.max(loss, draw, win);
+    const [l, d, w] = [loss, draw, win].map(v => Math.exp(v - top));
+    return (w + d / 2) / (l + d + w);
 }
 
-export async function createMaia3Engine(listen, initialElo) {
-    const note = (msg) => { try { listen(`info string ${msg}`); } catch (e) { /* no listener yet */ } };
+// The net without the UCI side: Maia-2 takes its openings from here too.
+export async function maia3Net(note) {
     const net = await useNet('/lib/engine/maia3', 'maia3-23m.onnx', note);
-
-    let fen = null, moves = '', selfElo = initialElo || 1500, oppoElo = initialElo || 1500, multipv = 1;
-
-    async function go() {
-        const chess = new self.Chess('chess', fen || undefined);
-        for (const u of moves.split(/\s+/).filter(Boolean))
-            chess.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });
-        const cur = chess.fen();
-        const legal = chess.moves({ verbose: true }).map(mv => mv.from + mv.to + (mv.promotion || ''));
-        if (!legal.length) { listen('bestmove (none)'); return; }
-        const black = cur.split(' ')[1] === 'b';
-        const t0 = performance.now();
-        const tokens = new ort.Tensor('float32', encode(cur), [1, 64, TOKEN_DIM]);
+    return {release: net.release, async predict({board, legal, black, selfElo, oppoElo}) {
+        const tokens = new ort.Tensor('float32', encode(board.fen()), [1, 64, TOKEN_DIM]);
         const elo = (v) => new ort.Tensor('int64', BigInt64Array.from([BigInt(v)]), [1]);
         const out = await net.run({ tokens, self_elo: elo(selfElo), oppo_elo: elo(oppoElo) });
-        const logits = out.move_logits.data;
-        const scored = [];
-        for (const u of legal) {
-            const idx = MOVE_TO_IDX.get(black ? mirrorMove(u) : u);
-            if (idx !== undefined) scored.push([u, logits[idx]]);
-        }
-        // unreachable today (every legal move is in the vocab), but an empty list would emit no bestmove
-        if (!scored.length) { listen(`bestmove ${legal[0]}`); return; }
-        const mx = Math.max(...scored.map(s => s[1]));
-        let sum = 0; for (const s of scored) { s[2] = Math.exp(s[1] - mx); sum += s[2]; }
-        for (const s of scored) s[2] /= sum;
-        scored.sort((a, b) => b[2] - a[2]);
         // The score is the position's, so it comes from both sides at one rating (the mean): the value head
         // takes both, and unequal ones mostly score the rating gap. Measured at the start position:
         // +19 cp at 1500 v 1500 but +273 at 1900 v 1500, drawn on the site bar as White +2.7. The extra pass
         // only runs when the ratings differ (Maia-2's opening hand-off): about 45 -> 90 ms a position.
-        const valueElo = Math.round((selfElo + oppoElo) / 2);
-        const value = selfElo === oppoElo ? out.value_logits
-            : (await net.run({ tokens, self_elo: elo(valueElo), oppo_elo: elo(valueElo) })).value_logits;
-        const cp = wdlToCp(Array.from(value.data));
-        // best-first, maiaprob before pv: see maia.js
-        for (let i = 0; i < Math.min(multipv, scored.length); i++)
-            listen(`info depth 1 multipv ${i + 1} score cp ${cp} maiaprob ${Math.round(scored[i][2] * 10000)} pv ${scored[i][0]}`);
-        console.log(`[Maia-3] elo ${selfElo} played ${scored[0][0]} (${(scored[0][2] * 100).toFixed(1)}%) - ${(performance.now() - t0).toFixed(1)}ms`);
-        listen(`bestmove ${scored[0][0]}`);
-    }
+        const mean = elo(Math.round((selfElo + oppoElo) / 2));
+        const value = selfElo === oppoElo ? out : await net.run({ tokens, self_elo: mean, oppo_elo: mean });
+        return {
+            moves: rankMoves(legal, out.move_logits.data, uci => MOVE_TO_IDX.get(black ? mirrorUci(uci) : uci)),
+            cp: winToCp(wdlToWin(value.value_logits.data)),
+        };
+    }};
+}
 
-    return {
-        uci(line) {
-            line = line.trim();
-            if (line === 'uci') { listen('id name Maia-3'); listen('uciok'); }
-            else if (line === 'isready') listen('readyok');
-            else if (line.startsWith('setoption')) {
-                const m = /name\s+(\S+)\s+value\s+(\S+)/i.exec(line);
-                if (m) {
-                    const k = m[1].toLowerCase(), v = parseInt(m[2]);
-                    if (k === 'selfelo' && v) selfElo = v;
-                    else if (k === 'oppoelo' && v) oppoElo = v;
-                    else if (k === 'multipv' && v) multipv = v;
-                }
-            }
-            else if (line.startsWith('position')) {
-                const m = /position\s+(?:fen\s+(.+?)|startpos)(?:\s+moves\s+(.*))?$/.exec(line);
-                if (m) { fen = m[1] || null; moves = m[2] || ''; }
-            }
-            // see maia.js: a failed pass still owes the panel a `bestmove`
-            else if (line.startsWith('go')) go().catch((e) => {
-                listen(`info string maia3 error ${e}`);
-                listen('bestmove (none)');
-            });
-        },
-        terminate() { net.release(); },
-    };
+export async function createMaia3Engine(listen, elo) {
+    const net = await maia3Net((msg) => listen(`info string ${msg}`));
+    return onePassEngine({name: 'maia3', listen, elos: [elo, elo], ...net});
 }

@@ -1705,10 +1705,6 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        /\.\.\.Object\.fromEntries\(\[[^\]]*'accept_rematch'[^\]]*\]\.map\(k => \[k, stored\(k\) \|\| false\]\)\)/.test(psrc)
        && /registerFormElement\('accept_rematch', 'Accept Rematch:', 'checkbox', false\)/.test(generalSource())); }
 { const psrc = panelSource(); const csrc = contentSource();
-    const msrc = fs.readFileSync(ROOT + '/src/offscreen/maia.js', 'utf8');
-    ok('Maia / Leela: a game that starts from a position gets its history filled with that position (lc0 fen fill), a normal game does not',
-       /if \(fens\[0\]\.split\(' '\)\[0\] !== START\) while \(fens\.length < 8\) \{ fens\.unshift\(fens\[0\]\); reps\.unshift\(false\); \}\s*history = fens\.map\(\(f, i\) => \(\{\.\.\.parseFen\(f\), rep: reps\[i\]\}\)\)\.reverse\(\);/.test(msrc)); }
-{ const psrc = panelSource(); const csrc = contentSource();
     const c = vm.createContext({Date: {now: () => c.t}}); c.t = 0;
     vm.runInContext(`var last_clocks = null; ${declSrc(psrc, 'note_page_clocks')} function push(response) { note_page_clocks(response.clocks); }`, c);
     const seq = (js) => vm.runInContext(js, c);
@@ -4098,15 +4094,10 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
         function TextEncoderLite() { this.encode = (s) => Uint8Array.from(s, ch => ch.charCodeAt(0)); }
         async function readyEnv() {}
         const ort = {InferenceSession: {create: async () => ({run: async () => ({})})}, Tensor: function () {}};
-        // the opening net: answers each go for the position it was given, through the callback it was built with
+        // the opening net: answers for the side to move of the position it is asked about
         let release3 = null;
-        function load3() { return new Promise(r => { release3 = r; }).then(() => ({createMaia3Engine: (listen) => {
-            let pos = '';
-            return {uci(l) { if (l.startsWith('position fen ')) pos = l.slice(13);
-                             if (l === 'go') { const mv = pos.split(' ')[1] === 'w' ? 'e2e4' : 'e7e5';
-                                               listen('info depth 1 multipv 1 score cp 10 pv ' + mv); listen('bestmove ' + mv); } },
-                    terminate() {}};
-        }})); }
+        function load3() { return new Promise(r => { release3 = r; }).then(() => ({maia3Net: () => ({
+            predict: ({black}) => ({moves: [[black ? 'e7e5' : 'e2e4', 0.5]], cp: 10}), release() {}})})); }
         ${m2}`, c);
     (async () => {
         const eng = await vm.runInContext('createMaia2Engine(on_engine_response, 1500, 1500)', c);
@@ -4119,7 +4110,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
         for (let k = 0; k < 20; k++) await new Promise(r => setTimeout(r, 0));
         const got = vm.runInContext('passed', c);
         ok('ENGINEA-5: a stop charged during the opening-net load is paid by the stopped go; only the new position\'s line and move pass',
-           JSON.stringify(got) === JSON.stringify(['info depth 1 multipv 1 score cp 10 pv e7e5', 'bestmove e7e5']), got);
+           JSON.stringify(got) === JSON.stringify(['info depth 1 multipv 1 score cp 10 maiaprob 5000 pv e7e5', 'bestmove e7e5']), got);
     })().catch(e => { fails++; console.log('FAIL ENGINEA-5 checks threw: ' + (e && e.stack || e)); });
 }
 // ---- audit 3.1.330 OPT-1: no Elo cap is offered for the cloud engines, which cannot apply one ----
