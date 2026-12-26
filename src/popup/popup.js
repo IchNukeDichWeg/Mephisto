@@ -552,21 +552,51 @@ function read_config() {
     };
 }
 
+// Toolbar popup: bind to the active tab before listeners go on, else the cross-tab guard fails open.
+// ENGINE_CLIENT stays 'toolbar' (the worker routes numeric clients to the tab).
+async function bind_toolbar_tab() {
+    try {
+        const [t] = await chrome.tabs.query({active: true, currentWindow: true});
+        if (t?.id != null) MY_TAB_ID = t.id;
+    } catch (e) { /* no tab (a devtools-opened popup page): keep the active-tab fallbacks */ }
+    if (MY_TAB_ID) reach_tab();   // not awaited: on a page still loading it takes until the document is there
+}
+
+function settle_engine_variant() {
+    // a variant saved under another engine must not reach a standard-only engine's host
+    if (NO_CHESS960_ENGINES.includes(config.engine) && config.variant !== 'chess') {
+        config.variant = 'chess';
+        MephistoConfig.set('variant', JSON.stringify('chess'));
+    }
+    // Trap Door Chess and its engine go together (the Settings page and a backup can store one alone)
+    if (TRAPDOOR_ENGINES.includes(config.engine) !== (config.variant === 'trapdoor')) {
+        config.variant = TRAPDOOR_ENGINES.includes(config.engine) ? 'trapdoor' : 'chess';
+        MephistoConfig.set('variant', JSON.stringify(config.variant));
+    }
+}
+
+function translate_panel() {
+    set_panel_lang(); // English panels never reach apply_language, and in-page they would read as the site's language
+    // The locale table is normally in memory by now (preload_language); otherwise it loads after the panel
+    // is painted (worker round-trip). Hotkey suffixes are snapshots, so they
+    // are redone; a tip reads its text on hover, so the second init_tooltips only binds rows added since.
+    // Also when the table in memory is another language (after Restore Defaults).
+    const wantLang = config.language || MephistoI18n.DEFAULT_LANG;
+    if (wantLang !== MephistoI18n.DEFAULT_LANG || MephistoI18n.lang !== MephistoI18n.DEFAULT_LANG) {
+        load_language(wantLang).then(() => {
+            apply_language();
+            init_tooltips(PANEL_ROOT, PANEL_TIP_HOST);
+        });
+    }
+}
+
 async function initPanel(root, tabId) {
     const boot = ++panel_boot;
     // root = the closed shadow root in-page; unset in the toolbar popup.
     if (root) { PANEL_ROOT = root; PANEL_TIP_HOST = root; }
     else { PANEL_TIP_HOST = document.body || document.documentElement; }
     if (tabId != null) { MY_TAB_ID = tabId; ENGINE_CLIENT = String(tabId); } // no ?tab= when in-page
-    else if (!IS_CONTENT_SCRIPT && MY_TAB_ID == null) {
-        // Toolbar popup: bind to the active tab before listeners go on, else the cross-tab guard fails open.
-        // ENGINE_CLIENT stays 'toolbar' (the worker routes numeric clients to the tab).
-        try {
-            const [t] = await chrome.tabs.query({active: true, currentWindow: true});
-            if (t?.id != null) MY_TAB_ID = t.id;
-        } catch (e) { /* no tab (a devtools-opened popup page): keep the active-tab fallbacks */ }
-        if (MY_TAB_ID) reach_tab();   // not awaited: on a page still loading it takes until the document is there
-    }
+    else if (!IS_CONTENT_SCRIPT && MY_TAB_ID == null) await bind_toolbar_tab();
     // Set before PANEL_MSG_HANDLER exists: isBooted() hands us messages directly, and one landing in between is dropped.
     PANEL_BOOTED = true;
     reset_fourpc_lane();   // popup.js survives a panel reopen
@@ -581,16 +611,7 @@ async function initPanel(root, tabId) {
     config = read_config();
     // Here, not at boot: the config hand-off lands after boot, and nothing else would ask for it.
     ensure_classifier();
-    // a variant saved under another engine must not reach a standard-only engine's host
-    if (NO_CHESS960_ENGINES.includes(config.engine) && config.variant !== 'chess') {
-        config.variant = 'chess';
-        MephistoConfig.set('variant', JSON.stringify('chess'));
-    }
-    // Trap Door Chess and its engine go together (the Settings page and a backup can store one alone)
-    if (TRAPDOOR_ENGINES.includes(config.engine) !== (config.variant === 'trapdoor')) {
-        config.variant = TRAPDOOR_ENGINES.includes(config.engine) ? 'trapdoor' : 'chess';
-        MephistoConfig.set('variant', JSON.stringify(config.variant));
-    }
+    settle_engine_variant();
     apply_theme();   // Light / Dark / System (set in Appearance)
     watch_system_theme();
     // The markup is English. A table already in memory (preloaded, or from an earlier open) goes on now,
@@ -654,18 +675,7 @@ async function initPanel(root, tabId) {
     // tooltips replace Materialize's (which can't run in a shadow root)
     annotate_hotkey_labels(); // show each toggle's shortcut next to it, e.g. "Autoplay (A)"
     init_tooltips(PANEL_ROOT, PANEL_TIP_HOST);
-    set_panel_lang(); // English panels never reach apply_language, and in-page they would read as the site's language
-    // The locale table is normally in memory by now (preload_language); otherwise it loads after the panel
-    // is painted (worker round-trip). Hotkey suffixes are snapshots, so they
-    // are redone; a tip reads its text on hover, so the second init_tooltips only binds rows added since.
-    // Also when the table in memory is another language (after Restore Defaults).
-    const wantLang = config.language || MephistoI18n.DEFAULT_LANG;
-    if (wantLang !== MephistoI18n.DEFAULT_LANG || MephistoI18n.lang !== MephistoI18n.DEFAULT_LANG) {
-        load_language(wantLang).then(() => {
-            apply_language();
-            init_tooltips(PANEL_ROOT, PANEL_TIP_HOST);
-        });
-    }
+    translate_panel();
 
     // The first push can beat the handler and be dropped with its dedupe key recorded. Now
     // wired, force one clean re-fetch (not while a restored set position holds: scrapes are dropped then).

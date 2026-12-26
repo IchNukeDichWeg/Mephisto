@@ -3687,7 +3687,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
     const s = panelSource();
     const cut = (from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); return (a < 0 || b < 0) ? '' : s.slice(a, b); };
     // the head of the real initPanel, up to where it marks itself booted, and the real cross-tab guard
-    const head = cut('async function initPanel(root, tabId) {', '    PANEL_BOOTED = true;');
+    const head = declSrc(s, 'bind_toolbar_tab') + '\n' + cut('async function initPanel(root, tabId) {', '    PANEL_BOOTED = true;');
     const handler = declSrc(s, 'on_panel_message');
     const guard = handler.slice(handler.indexOf('if (MY_TAB_ID && sender.tab && sender.tab.id')).split('\n')[0];
     const boot = async (isCs, tabId) => {
@@ -3840,7 +3840,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
             chrome: {runtime: {sendMessage: async (m) => { c.connected.push(m); return {ok: true}; }}, tabs: {query: async () => [{id: 42}],
                 connect: (id, o) => { c.connected.push([id, o.name]); return {onDisconnect: {addListener() {}}}; }}}});
         vm.runInContext(`var panel_boot = 0, MY_TAB_ID = null, ENGINE_CLIENT = 'toolbar', PANEL_ROOT = null, PANEL_TIP_HOST = null;
-            let relay_reaching = false; ${declSrc(s, 'reach_tab')}
+            let relay_reaching = false; ${declSrc(s, 'reach_tab')} ${declSrc(s, 'bind_toolbar_tab')}
             ${cut(s, 'async function initPanel(root, tabId) {', '    PANEL_BOOTED = true;')} }`, c);
         await vm.runInContext(`initPanel(${isCs ? '{}' : 'undefined'}, ${tabId === undefined ? 'undefined' : tabId})`, c);
         await new Promise(r => setTimeout(r, 0));
