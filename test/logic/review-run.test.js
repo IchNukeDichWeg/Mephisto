@@ -150,3 +150,15 @@ const GRADE = ['LOSS_CAP', 'assemble', 'countClasses'];
     c.report = {positions: [{}, {lines: [{cp: 800}]}, {lines: []}, {lines: [{cp: 0}]}, {lines: [{cp: -50}]}]};
     eq('the graph keeps the last score where one is missing, and starts at 0', vm.runInContext('graphCps()', c), [0, 800, 800, 0, -50]);
 }
+
+// ---- the phases of a crazyhouse game: the pocket and the "~" of a promoted piece are not on the board
+{
+    const {gamePhases} = reviewWorld([]).MephistoReviewCore;
+    const plain = ['rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', 'r1bq1rk1/ppp2ppp/8/8/8/8/PPP2PPP/RQ2K2R w - - 0 20', '4k3/8/8/8/8/8/8/RQ2K3 w - - 0 40'];
+    const house = [plain[0].replace(' w', '[] w'), plain[1].replace('RQ2K2R', 'RQ~2K2R[Nnbb]'), plain[2].replace('RQ2K3', 'RQ~2K3[QRBNqrbnQR]')];
+    eq('a crazyhouse game has the phases of its board, whatever the pockets hold', gamePhases(house), gamePhases(plain));
+    eq('...and this one does reach an endgame', gamePhases(plain).end, 2);
+    // three pieces on the back rank make it a middlegame; read as a piece, the mark made them four
+    const rank = (r) => gamePhases([plain[0], `rnbqkbnr/pppppppp/8/8/8/2NBBN2/PPPPPPPP/${r} w - - 0 20`]).mid;
+    eq('...nor does the mark count as a piece on its rank', [rank('RQ4K1'), rank('RQ~4K1')], [1, 1]);
+}

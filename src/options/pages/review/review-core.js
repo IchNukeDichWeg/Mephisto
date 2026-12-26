@@ -161,9 +161,12 @@ const PHASE_REGION_SCORE = {
 };
 function phaseRegionScore(y, white, black) { return PHASE_REGION_SCORE[`${white},${black}`]?.(y) ?? 0; }
 
+// the placement alone: crazyhouse adds its pocket and marks promoted pieces ("Q~")
+const placementOf = (fen) => String(fen || '').split(' ')[0].replace(/\[.*$|~/g, '');
+
 function fenGrid(fen) {
     const grid = Array.from({length: 8}, () => new Array(8).fill(null));
-    const rows = String(fen || '').split(' ')[0].split('/');
+    const rows = placementOf(fen).split('/');
     for (let r = 0; r < 8 && r < rows.length; r++) {
         let f = 0;
         for (const ch of rows[r]) {
@@ -178,7 +181,7 @@ function fenGrid(fen) {
 function phaseMetrics(fen) {
     const grid = fenGrid(fen);
     // every letter but kings and pawns
-    const majorsMinors = (String(fen || '').split(' ')[0].match(/[a-jl-oq-z]/gi) || []).length;
+    const majorsMinors = (placementOf(fen).match(/[a-jl-oq-z]/gi) || []).length;
     let whiteFirstRank = 0, blackLastRank = 0;
     for (let f = 0; f < 8; f++) {
         if (grid[f][0] === 'w') whiteFirstRank++;
