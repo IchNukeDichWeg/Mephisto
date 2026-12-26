@@ -1233,7 +1233,7 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
     };
     // the model reads the black king on e8 as a white king (K 0.55, runner-up k 0.40): two white kings, no black king
     const logits = makeLogits('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR', {e8: ['K', 'k', 0.55, 0.40]});
-    Object.assign(vctx, {draw: () => ({}), cropHash: () => 'h1', toTensor: () => ({})});
+    Object.assign(vctx, {draw: () => ({getContext: () => ({getImageData: () => ({})})}), cropHash: () => 'h1', toTensor: () => ({})});
     vctx.__logits = logits;
     vm.runInContext("useNet = async () => ({inputNames: ['x'], outputNames: ['y'], run: async () => ({y: {data: __logits}})}); lastRead = null;", vctx);
     const readBoard = vm.runInContext('readBoard', vctx);

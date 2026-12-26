@@ -2,7 +2,7 @@
 // (512x512) -> board mask -> tightest box; crop to 256x256 -> position model -> [64,13] logits ->
 // argmax per square. A caller-supplied crop (drag-to-select or a follow tick) skips the detector.
 import { useNet } from '/src/offscreen/nets.js';
-import { boardAt, fitBoard, lastMover, litSquares, menSides, movesLeft, sidesTurned } from '/src/offscreen/vision-trapdoor.js';
+import { boardAt, fitBoard, lastMover, litSquares, median, menSides, movesLeft, ringSquare, sidesTurned } from '/src/offscreen/vision-trapdoor.js';
 import * as ort from '/lib/ort/ort.wasm.bundle.min.mjs';
 
 const SYMS = ['P', 'N', 'B', 'R', 'Q', 'K', 'p', 'n', 'b', 'r', 'q', 'k']; // upstream src/games.py order
@@ -15,9 +15,7 @@ const BOARD_SIZE = 256; // 8 tiles x 32px -- the position model asserts this exa
 const model = (file, note) => useNet('/lib/engine/vision', file, note);
 
 // plain RGB 0..1 in NCHW: upstream applies no ImageNet mean/std, and adding it degrades accuracy
-function toTensor(canvas) {
-    const {width: w, height: h} = canvas;
-    const d = canvas.getContext('2d', {willReadFrequently: true}).getImageData(0, 0, w, h).data;
+function toTensor({data: d, width: w, height: h}) {
     const out = new Float32Array(3 * w * h);
     const plane = w * h;
     for (let i = 0, p = 0; i < d.length; i += 4, p++) {
@@ -36,9 +34,12 @@ function draw(bitmap, w, h, sx, sy, sw, sh) {
     return c;
 }
 
+// {data, width, height}, RGBA bytes
+const pixels = (canvas) => canvas.getContext('2d', {willReadFrequently: true}).getImageData(0, 0, canvas.width, canvas.height);
+
 // mask -> the tightest box containing the confident pixels, mapped back to source pixels
 async function detectBoard(bitmap, note) {
-    const t = toTensor(draw(bitmap, BBOX_SIZE, BBOX_SIZE));
+    const t = toTensor(pixels(draw(bitmap, BBOX_SIZE, BBOX_SIZE)));
     const net = await model('bbox.onnx', note);
     const out = await net.run({[net.inputNames[0]]: t});
     const mask = out[net.outputNames[0]].data; // [1,1,512,512] raw logits
@@ -77,9 +78,7 @@ const pieceCount = (read) => (read.placement.match(/[pnbrqk]/gi) || []).length;
 // The key names the kind of read too: a Trap Door read corrects what the model says.
 let lastCropKey = null, lastRead = null;
 
-function cropHash(canvas) {
-    const d = canvas.getContext('2d', {willReadFrequently: true})
-        .getImageData(0, 0, canvas.width, canvas.height).data;
+function cropHash(d) {
     let h = 2166136261;
     for (let i = 0; i < d.length; i += 16) { h ^= d[i]; h = Math.imul(h, 16777619); }
     return h >>> 0;
@@ -190,7 +189,7 @@ function countHoles(mask, w, h) {
 // Ink blobs in one square, as {holes, w, h, cx, cy}. A label is small and against an edge, which keeps
 // a knight's eye or a rook's crenellations from being read as a glyph.
 function labelBlobs(canvas, size, rim = 1) {
-    const d = canvas.getContext('2d', {willReadFrequently: true}).getImageData(0, 0, size, size).data;
+    const d = pixels(canvas).data;
     // the square's own colour, sampled from a ring `rim` px inside its edge (a label never fills that)
     const ring = [];
     for (let k = 0; k < size; k += 2) {
@@ -199,10 +198,7 @@ function labelBlobs(canvas, size, rim = 1) {
             ring.push([d[i], d[i + 1], d[i + 2]]);
         }
     }
-    const med = [0, 1, 2].map(c => {
-        const v = ring.map(p => p[c]).sort((a, b) => a - b);
-        return v[v.length >> 1];
-    });
+    const med = [0, 1, 2].map(c => median(ring.map(p => p[c])));
     const INK = 60;   // colour distance that counts as "not the square"
     const mask = new Uint8Array(size * size);
     for (let i = 0, p = 0; i < d.length; i += 4, p++) {
@@ -327,10 +323,11 @@ function placementOf(squares) {
 async function readBoard(bitmap, box, trap, note) {
     const c = draw(bitmap, BOARD_SIZE, BOARD_SIZE, box.x, box.y, box.w, box.h);
     if (trap?.gone) paintRing(c, trap.colours);
-    const key = `${cropHash(c)}:${trap ? 'trap' : ''}`;
+    const img = pixels(c);
+    const key = `${cropHash(img.data)}:${trap ? 'trap' : ''}`;
     if (lastRead && key === lastCropKey) return lastRead;
     const net = await model('position.onnx', note);
-    const out = await net.run({[net.inputNames[0]]: toTensor(c)});
+    const out = await net.run({[net.inputNames[0]]: toTensor(img)});
     const logits = out[net.outputNames[0]].data; // [1,64,13], rank 8 first, file a first
     // the model's certainty and runner-up per square: a misread usually still yields a legal position,
     // and naming the unsure square (with a one-click alternative) turns a warning into a fix
@@ -338,7 +335,7 @@ async function readBoard(bitmap, box, trap, note) {
     const squares = [];
     for (let r = 0; r < 8; r++) {
         for (let f = 0; f < 8; f++) {
-            if (trap?.gone && onRing(f, r)) {
+            if (trap?.gone && ringSquare(f, r)) {
                 squares.push({square: String.fromCharCode(97 + f) + (8 - r), piece: '', prob: 1, alt: null, altProb: 0});
                 continue;
             }
@@ -355,7 +352,7 @@ async function readBoard(bitmap, box, trap, note) {
             });
         }
     }
-    if (trap) colourMen(squares, menSides(c.getContext('2d', {willReadFrequently: true}).getImageData(0, 0, BOARD_SIZE, BOARD_SIZE), squares.map(sq => sq.piece)), logits);
+    if (trap) colourMen(squares, menSides(img, squares.map(sq => sq.piece)), logits);
     const {fixed, unresolved} = repairPlacement(squares, !trap?.gone);
     const low = squares.filter(sq => sq.prob < LOW_CONFIDENCE_MAX).sort((a, b) => a.prob - b.prob).slice(0, LOW_CONFIDENCE_REPORT);
     // A repaired square joins the unsure list, tagged, so the same one-click UI is an undo. One already
@@ -384,12 +381,11 @@ function colourMen(squares, sides, logits) {
     }
 }
 
-const onRing = (f, r) => f === 0 || f === 7 || r === 0 || r === 7;
 function paintRing(canvas, colours) {
     const ctx = canvas.getContext('2d', {willReadFrequently: true}), s = canvas.width / 8;
     for (let i = 0; i < 64; i++) {
         const f = i & 7, r = i >> 3;
-        if (!onRing(f, r)) continue;
+        if (!ringSquare(f, r)) continue;
         ctx.fillStyle = `rgb(${colours[(f + r) & 1].map(Math.round).join(',')})`;
         ctx.fillRect(f * s, r * s, s, s);
     }
@@ -406,7 +402,7 @@ function measureTrapDoor(bitmap, box, known) {
     const k = Math.min(1, FIT_BOARD / Math.max(box.w, box.h)), room = 0.3;
     const from = {x: box.x - room * box.w, y: box.y - room * box.h};
     const [w, h] = [box.w, box.h].map(v => Math.round((1 + 2 * room) * v * k));
-    const small = draw(bitmap, w, h, from.x, from.y, w / k, h / k).getContext('2d', {willReadFrequently: true}).getImageData(0, 0, w, h);
+    const small = pixels(draw(bitmap, w, h, from.x, from.y, w / k, h / k));
     const inSmall = (b) => ({x: (b.x - from.x) * k, y: (b.y - from.y) * k, w: b.w * k, h: b.h * k});
     const marked = [box.x, box.y, box.w, box.h].join(), last = known && lastSearch?.marked === marked ? lastSearch : null;
     const now = performance.now(), resting = last && !last.found && now - last.at < SEARCH_AGAIN_MS;
@@ -420,7 +416,7 @@ function measureTrapDoor(bitmap, box, known) {
     // the box with the count is small writing: that strip is read at full size
     const cw = Math.round(2.4 * s), ch = Math.round(8 * s), cx = Math.round(x) - cw, cy = Math.round(y);
     const left = fit.dropped ? null
-        : movesLeft(draw(bitmap, cw, ch, cx, cy, cw, ch).getContext('2d', {willReadFrequently: true}).getImageData(0, 0, cw, ch), {x: x - cx, y: y - cy, s});
+        : movesLeft(pixels(draw(bitmap, cw, ch, cx, cy, cw, ch)), {x: x - cx, y: y - cy, s});
     return {box: {x, y, w: 8 * s, h: 8 * s}, gone: fit.dropped, colours: fit.colours, lit, left};
 }
 

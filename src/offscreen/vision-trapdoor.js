@@ -10,8 +10,8 @@ const FITS = 0.9;        // share of corners that must show their own square col
 const CONTRAST = 24;     // the two square colours differ by at least this much (sum over R, G, B)
 const LIT = 36;          // a square whose hue is this far from its own is lit up (lit 61 to 151, unlit up to 15; 19 themes, 24.12.2026)
 
-const ringSquare = (f, r) => f === 0 || f === 7 || r === 0 || r === 7;
-const median = (v) => v.sort((a, b) => a - b)[v.length >> 1] ?? 0;
+export const ringSquare = (f, r) => f === 0 || f === 7 || r === 0 || r === 7;
+export const median = (v) => v.sort((a, b) => a - b)[v.length >> 1] ?? 0;
 const distance = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
 
 // the 3x3 mean at (x, y), or null outside the picture
@@ -332,7 +332,7 @@ export function movesLeft(img, board) {
  *  and 174 to 227 for White. Nothing is fixed here: both sides are measured on the picture, by what most of their men
  *  look like. `img`: the board alone, `pieces`: 64 letters, '' for an empty square. */
 export function menSides(img, pieces) {
-    const s = img.width / 8, median = (v) => v.sort((a, b) => a - b)[v.length >> 1];
+    const s = img.width / 8;
     const bright = pieces.map((man, i) => {
         if (!man) return null;
         const v = [];
@@ -344,7 +344,10 @@ export function menSides(img, pieces) {
         }
         return median(v);
     });
-    let [white, black] = [true, false].map(w => median(bright.filter((v, i) => v !== null && (pieces[i] < 'a') === w)));
+    let [white, black] = [true, false].map(w => {
+        const side = bright.filter((v, i) => v !== null && (pieces[i] < 'a') === w);
+        return side.length ? median(side) : NaN;   // no man of this side: nothing to measure it by
+    });
     // few men, and most of one side misread: the kings, which the model does not mix up
     if (!(white - black > 40)) [white, black] = ['K', 'k'].map(king => bright[pieces.indexOf(king)]);
     if (!(white - black > 40)) return pieces.map(() => '');
