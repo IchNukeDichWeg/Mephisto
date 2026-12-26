@@ -4604,7 +4604,9 @@ function snap_adopt(fen, before) {
     setup_fen = snap_own = fen;
     snap_premove_ticks = 0;
     snap_line = before ? {at: fen, before} : null;
-    if (before) {
+    if (!before) {   // another game, as far as is known: it may be in book again
+        explorer_out_of_book = false; explorer_data = null; explorer_empty_streak = 0;
+    } else {
         const from = before.split(' ')[0];
         if (!snap_seen.has(from)) snap_seen.set(from, {fen: before, before: ''});
         snap_seen.set(fen.split(' ')[0], {fen, before});

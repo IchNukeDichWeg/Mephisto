@@ -14377,6 +14377,9 @@ const G1 = (() => {
         const followed = run(c, `[setup_fen, panel_line_base, pv_walk_forward(), panel_line[0]?.uci]`);
         ok('BUG-06 (3.1.347): a move read by Follow Screen moves the line\'s start with it, so the forward key works',
             followed[0].startsWith('r1bqkbnr/pppp1ppp/2n5/1B2p3/') && run(c, `panel_line_base`) === followed[1] && followed[1] === followed[0] && followed[2] === true && followed[3] === 'a7a6', followed);
+        const latch = (fen, before) => { run(c, `explorer_out_of_book = true; snap_adopt('${fen}', '${before}')`); return run(c, 'explorer_out_of_book'); };
+        eq('Follow Screen: the next game may be in book again; a move of the same game keeps "out of book"',
+            [latch('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', ''), latch(W, followed[0])], [false, true]);
     } catch (e) { ok('BUG-06 (3.1.347): harness ran', false, String(e.stack || e)); }
 })();
 // ---- audit 3.1.347 GAP-20: the readout is HTML, so the words of an engine, a host or a server are escaped in it ----
