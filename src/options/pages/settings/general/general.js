@@ -1475,7 +1475,7 @@ class GeneralSettings extends SettingsPage {
             ]);
             if (my !== gen) return;
             Object.assign(st, {back, pending});
-            if (back && rollbackBtn) rollbackBtn.textContent = t('set.roll_back_to', 'Roll Back to v{version}', {version: back.version});
+            if (back?.version && rollbackBtn) rollbackBtn.textContent = t('set.roll_back_to', 'Roll Back to v{version}', {version: back.version});
             layout();
             if (pending) {
                 return say(t('set.upd_interrupted', 'An update to v{version} was interrupted before it finished. Press {button} - the files are already downloaded.',

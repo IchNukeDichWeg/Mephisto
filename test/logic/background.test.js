@@ -1843,6 +1843,19 @@ print(json.dumps(g['do_tbprobe']({'fen': sys.argv[2], 'path': '/'})))`;
     ok('UPDATER-2: ...so Settings no longer offers to finish it, and Install installs the newest release',
        pending === null && again.ok && again.ok.installed === '3.1.333' && versionOf(r) === '3.1.333', [pending, again.ok || (again.e && again.e.message)]);
 })().catch(e => { fails++; console.log('FAIL UPDATER-2 checks threw: ' + (e && e.stack || e)); });
+// ---- Roll Back after a browser restart: the folder's grant has to be asked for again, which only a click can do ----
+(async () => {
+    const {versionOf, folder, caught, updater} = rig;
+    const r = folder('3.1.331');
+    await updater({stored: r, running: '3.1.331', latest: '3.1.332'}).install();
+    const U = updater({stored: r, running: '3.1.332', latest: '3.1.332'}), before = await U.rollbackInfo();
+    r.queryPermission = async () => 'prompt';
+    const locked = await U.rollbackInfo(), pending = await U.pendingInstall();
+    const back = await caught(U.rollback());
+    eq('Roll Back is still on offer once the grant has ended, without a version it cannot read, and the click asks for the grant and rolls back',
+       [before?.version, locked, pending, back.ok?.version, versionOf(r)], ['3.1.331', {locked: true}, null, '3.1.331', '3.1.331']);
+    eq('...with no folder chosen there is nothing to offer', await updater().rollbackInfo(), null);
+})().catch(e => { fails++; console.log('FAIL the Roll Back after a restart threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 UPDATER-3: a re-download for a newer release keeps the good backup of the old version ----
 (async () => {
     const {at, get, versionOf, folder, man, NAME, dec, caught, updater} = rig;

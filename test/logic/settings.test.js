@@ -5317,6 +5317,8 @@ const HK = (() => {
     const avail = await run({rollbackInfo: async () => ({version: '3.1.342'}),
         check: async () => ({latest: '3.1.344', newer: true, asset: true, size: 7.1e6})});
     const nofolder = await run({savedFolder: async () => null});
+    const locked = await run({rollbackInfo: async () => ({locked: true})});
+    ok('Roll Back with a backup that cannot be read before a click keeps its plain label', locked[1] === de['set.roll_back'], locked);
     ok('SHOT-GEN-DARK-1: with the page in German the Off line, the update line and the Roll Back label are German',
        off[0] === de['set.upd_off'] && off[0] !== en['set.upd_off']
        && avail[0] === 'Update verfügbar - v3.1.344 (7,1 MB). Drücke „Update installieren“.' && avail[1] === 'Zurück auf v3.1.342',

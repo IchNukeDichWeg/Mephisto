@@ -343,9 +343,12 @@ const MephistoUpdater = (function () {
         return {saved: saved.length, added: added.length};
     }
 
-    async function rollbackInfo() {   // whether Settings offers the button
-        const dir = await handleGet();
-        if (!dir) return null;
+    // Whether Settings offers the button. `locked`: a folder is chosen, but its grant ended with the browser, so
+    // nothing in it can be read before a click asks for it again. The button stays then (rollback() asks): a bad
+    // update is often noticed after a restart, and Roll Back was gone.
+    async function rollbackInfo() {
+        const dir = await folder();
+        if (!dir) return (await handleGet()) ? {locked: true} : null;
         try {
             const backup = await dir.getDirectoryHandle(BACKUP);
             const raw = await readFileAt(backup, 'manifest.json');
