@@ -424,20 +424,28 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
         ok('with only game or puzzle tabs open, a background tab is spawned', busy.r.spawned && busy.created.length === 1 && busy.created[0].active === false, busy.r);
     });
 }
+// The worker's native relay, its real code: open(name, url) is a page that connects to an engine, `hosts` the processes
+// that started. `extra` are more globals, `src` more of the worker's source.
+function relay(extra = {}, src = '') {
+    const b = workerSource(), from = b.indexOf('function ensureNative(name) {'), to = b.indexOf('\n});\n', b.indexOf('chrome.runtime.onConnect.addListener(port => {', from)) + 4;
+    const hosts = []; let connect;
+    const c = vm.createContext({NATIVE_HOSTS: {'sf-native': {app: 'com.x.sf', label: 'Stockfish'}}, nativePorts: {}, popupPortsByName: {}, nativeRequestOwner: new Map(),
+        nativeSeq: 0, nativeFramesIn: 0, nativeFramesRecent: [], nativeFramesOut: 0, sweepNativeOwners() {}, noteNativeSeen() {}, nativeTrace() {}, console, Date,
+        chrome: {runtime: {lastError: null, onConnect: {addListener: (f) => { connect = f; }},
+            connectNative: (app) => { const h = {app, got: [], closed: false, postMessage(m) { h.got.push(m); }, onMessage: {addListener(f) { h.say = f; }}, onDisconnect: {addListener() {}}, disconnect() { h.closed = true; }}; hosts.push(h); return h; }}}, ...extra});
+    vm.runInContext(src + b.slice(from, to), c);
+    return {c, hosts, open(name, url) {
+        const p = {name, sender: {url}, sent: [], postMessage(m) { p.sent.push(m); }, onDisconnect: {addListener(f) { p.bye = f; }}, onMessage: {addListener(f) { p.hear = f; }}};
+        connect(p);
+        return p;
+    }};
+}
 // ---- audit 3.1.328 OPT-2: options-page native engines run on their own, neutral host process ----
 {
-    const bg = workerSource();
-    const a = bg.indexOf('function ensureNative(name) {'), b = bg.indexOf('\n});\n', bg.indexOf('chrome.runtime.onConnect.addListener(port => {', a)) + 4;
-    const hosts = [], listeners = [];
-    const mkPort = (name, url) => { const p = {name, sender: {url}, sent: [], postMessage(m) { p.sent.push(m); }, onDisconnect: {addListener(f) { p.bye = f; }}, onMessage: {addListener(f) { p.hear = f; }}}; return p; };
-    const c = vm.createContext({NATIVE_HOSTS: {'sf-native': {app: 'com.x.sf', label: 'Stockfish'}}, nativePorts: {}, popupPortsByName: {}, nativeRequestOwner: new Map(),
-        nativeSeq: 0, nativeFramesIn: 0, nativeFramesRecent: [], nativeFramesOut: 0, sweepNativeOwners() {}, nativeTrace() {}, console, Date,
-        chrome: {runtime: {lastError: null, onConnect: {addListener: (f) => listeners.push(f)},
-            connectNative: (app) => { const h = {app, got: [], postMessage(m) { h.got.push(m); }, onMessage: {addListener() {}}, onDisconnect: {addListener() {}}, disconnect() {}}; hosts.push(h); return h; }}}});
-    vm.runInContext(bg.slice(a, b), c);
-    const panel = mkPort('sf-native', 'https://lichess.org/abc'), popup = mkPort('sf-native', 'chrome-extension://id/src/popup/popup.html'),
-          review = mkPort('sf-native', 'chrome-extension://id/src/options/options.html#review');
-    for (const p of [panel, popup, review]) { listeners[0](p); p.hear({id: 1, cmd: 'configure', options: {}}); }
+    const {c, hosts, open} = relay();
+    const panel = open('sf-native', 'https://lichess.org/abc'), popup = open('sf-native', 'chrome-extension://id/src/popup/popup.html'),
+          review = open('sf-native', 'chrome-extension://id/src/options/options.html#review');
+    for (const p of [panel, popup, review]) p.hear({id: 1, cmd: 'configure', options: {}});
     ok('the panel and the toolbar popup share one host; Review gets its own', hosts.length === 2 && hosts[0].got.length === 2 && hosts[1].got.length === 1
        && Object.keys(c.nativePorts).sort().join() === 'sf-native,sf-native#options1', Object.keys(c.nativePorts));
     const en = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
@@ -503,25 +511,17 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 })().catch(e => { fails++; console.log('FAIL NATIVE-SEEN threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.329 REVIEW-1 + ANALYSIS-7: two native engines on one options page get two host processes ----
 {
-    const bg = workerSource();
-    const a = bg.indexOf('function ensureNative(name) {'), b = bg.indexOf('\n});\n', bg.indexOf('chrome.runtime.onConnect.addListener(port => {', a)) + 4;
-    const hosts = [], listeners = [];
-    const mkPort = (name, url) => { const p = {name, sender: {url}, sent: [], postMessage(m) { p.sent.push(m); }, onDisconnect: {addListener(f) { p.bye = f; }}, onMessage: {addListener(f) { p.hear = f; }}}; return p; };
-    const c = vm.createContext({NATIVE_HOSTS: {'sf-native': {app: 'com.x.sf', label: 'Stockfish'}}, nativePorts: {}, popupPortsByName: {}, nativeRequestOwner: new Map(),
-        nativeSeq: 0, nativeFramesIn: 0, nativeFramesRecent: [], nativeFramesOut: 0, sweepNativeOwners() {}, nativeTrace() {}, console, Date,
-        chrome: {runtime: {lastError: null, onConnect: {addListener: (f) => listeners.push(f)},
-            connectNative: (app) => { const h = {app, got: [], closed: false, postMessage(m) { h.got.push(m); }, onMessage: {addListener(f) { h.reply = f; }}, onDisconnect: {addListener() {}}, disconnect() { h.closed = true; }}; hosts.push(h); return h; }}}});
-    vm.runInContext(bg.slice(a, b), c);
+    const {c, hosts, open} = relay();
     const page = 'chrome-extension://id/src/options/options.html#review';
-    const w0 = mkPort('sf-native', page), w1 = mkPort('sf-native', page);          // the review pool, Engines at once = 2
-    const an1 = mkPort('sf-native', 'chrome-extension://id/src/options/options.html#analysis'),
-          an2 = mkPort('sf-native', 'chrome-extension://id/src/options/options.html#analysis');   // Engine + Second engine
-    const panel = mkPort('sf-native', 'https://lichess.org/abc'), popup = mkPort('sf-native', 'chrome-extension://id/src/popup/popup.html');
-    for (const p of [w0, w1, an1, an2, panel, popup]) { listeners[0](p); p.hear({id: 1, cmd: 'analyse', fen: 'x', time: 1000}); }
+    const w0 = open('sf-native', page), w1 = open('sf-native', page);          // the review pool, Engines at once = 2
+    const an1 = open('sf-native', 'chrome-extension://id/src/options/options.html#analysis'),
+          an2 = open('sf-native', 'chrome-extension://id/src/options/options.html#analysis');   // Engine + Second engine
+    const panel = open('sf-native', 'https://lichess.org/abc'), popup = open('sf-native', 'chrome-extension://id/src/popup/popup.html');
+    for (const p of [w0, w1, an1, an2, panel, popup]) p.hear({id: 1, cmd: 'analyse', fen: 'x', time: 1000});
     ok('REVIEW-1: each options-page engine gets its own host process; the panel and toolbar popup still share one',
        hosts.length === 5 && hosts.slice(0, 4).every(h => h.got.length === 1) && hosts[4].got.length === 2, hosts.map(h => h.got.length));
     // each host's answer goes back to the port that asked, under that port's own id
-    hosts[1].reply({id: hosts[1].got[0].id, done: true, lines: []});
+    hosts[1].say({id: hosts[1].got[0].id, done: true, lines: []});
     ok('REVIEW-1: an answer reaches only the worker whose host searched it', w1.sent.length === 1 && w1.sent[0].id === 1 && w0.sent.length === 0, [w0.sent, w1.sent]);
     w0.bye();
     ok('REVIEW-1: closing one worker shuts its host only, and its key is dropped',
@@ -728,27 +728,19 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 {
     const bg = workerSource();
     const sw = ['NATIVE_OWNER_MAX_AGE_MS', 'sweepNativeOwners'].map(n => declSrc(bg, n)).join('\n');
-    const a = bg.indexOf('function ensureNative(name) {'), b = bg.indexOf('\n});\n', bg.indexOf('chrome.runtime.onConnect.addListener(port => {', a)) + 4;
-    const hosts = [], listeners = [];
     let T = 1e12;
-    const mkPort = (name, url) => { const p = {name, sender: {url}, sent: [], postMessage(m) { p.sent.push(m); }, onDisconnect: {addListener(f) { p.bye = f; }}, onMessage: {addListener(f) { p.hear = f; }}}; return p; };
-    const c = vm.createContext({NATIVE_HOSTS: {'sf-native': {app: 'com.x.sf', label: 'Stockfish'}}, nativePorts: {}, popupPortsByName: {}, nativeRequestOwner: new Map(),
-        nativeSeq: 0, nativeFramesIn: 0, nativeFramesRecent: [], nativeFramesOut: 0, nativeTrace() {}, console, Math, Date: {now: () => T},
-        chrome: {runtime: {lastError: null, onConnect: {addListener: (f) => listeners.push(f)},
-            connectNative: (app) => { const h = {app, got: [], postMessage(m) { h.got.push(m); }, onMessage: {addListener(f) { h.emit = f; }}, onDisconnect: {addListener() {}}, disconnect() {}}; hosts.push(h); return h; }}}});
-    try { vm.runInContext(sw + bg.slice(a, b), c); } catch (e) { console.log('SWALLOW-6 slice threw: ' + e.message); }
+    const {c, hosts, open} = relay({Date: {now: () => T}}, sw);
     try {
-        const analysis = mkPort('sf-native', 'chrome-extension://id/src/options/options.html#analysis');
-        const panel = mkPort('sf-native', 'https://lichess.org/abc');
-        listeners[0](analysis); listeners[0](panel);
+        const analysis = open('sf-native', 'chrome-extension://id/src/options/options.html#analysis');
+        const panel = open('sf-native', 'https://lichess.org/abc');
         analysis.hear({id: 7, cmd: 'analyse', fen: 'x', time: 3600000});   // the startInfinite request
         const outer = hosts[0].got[0].id;
         T += 11 * 60 * 1000;                                                // eleven minutes on one position
         panel.hear({id: 1, cmd: 'analyse', fen: 'y', time: 300});           // any native traffic sweeps
-        hosts[0].emit({id: outer, info: {depth: 41, pv: ['e2e4']}});
+        hosts[0].say({id: outer, info: {depth: 41, pv: ['e2e4']}});
         ok('SWALLOW-6: after 11 minutes the Analysis page still gets its info frames, under its own id',
            analysis.sent.length === 1 && analysis.sent[0].id === 7 && analysis.sent[0].info.depth === 41, analysis.sent);
-        hosts[0].emit({id: outer, lines: [], bestmove: 'e2e4'});
+        hosts[0].say({id: outer, lines: [], bestmove: 'e2e4'});
         ok('SWALLOW-6: ...and the terminal frame, which spends the owner', analysis.sent.length === 2 && analysis.sent[1].id === 7
            && !c.nativeRequestOwner.has(outer), analysis.sent.length);
         // the leak guard still holds for a short request whose host never answered
@@ -1536,45 +1528,26 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 }
 // ---- audit 3.1.331 BACKGROUND-2: an ownerless native frame that carries an id reaches no panel ----
 {
-    const bg = workerSource();
-    const a = bg.indexOf('function ensureNative(name) {'), b = bg.indexOf('\n});\n', bg.indexOf('chrome.runtime.onConnect.addListener(port => {', a)) + 4;
-    const listeners = []; let host = null;
-    const mkPort = (url) => { const p = {name: 'sf-native', sender: {url}, sent: [], postMessage(m) { p.sent.push(m); }, onDisconnect: {addListener(f) { p.bye = f; }}, onMessage: {addListener(f) { p.hear = f; }}}; return p; };
-    const c = vm.createContext({NATIVE_HOSTS: {'sf-native': {app: 'com.x.sf', label: 'Stockfish'}}, nativePorts: {}, popupPortsByName: {}, nativeRequestOwner: new Map(),
-        nativeSeq: 0, nativeFramesIn: 0, nativeFramesRecent: [], nativeFramesOut: 0, sweepNativeOwners() {}, nativeTrace() {}, console, Date,
-        MephistoI18n: {nativeSetup: () => 'setup'},
-        chrome: {runtime: {lastError: null, onConnect: {addListener: (f) => listeners.push(f)},
-            connectNative: () => { host = {postMessage() {}, onMessage: {addListener(f) { host.fire = f; }}, onDisconnect: {addListener() {}}, disconnect() {}}; return host; }}}});
-    vm.runInContext(bg.slice(a, b), c);
-    const B = mkPort('https://lichess.org/gameB'), A = mkPort('https://lichess.org/gameA');
-    listeners[0](B); listeners[0](A);
+    const {hosts, open} = relay({MephistoI18n: {nativeSetup: () => 'setup'}});
+    const B = open('sf-native', 'https://lichess.org/gameB'), A = open('sf-native', 'https://lichess.org/gameA');
     B.hear({id: 1, cmd: 'configure', options: {}}); B.hear({id: 2, cmd: 'analyse', fen: 'b1', time: 2000});   // outer 1, 2
-    host.fire({id: 1, ok: true}); host.fire({id: 2, bestmove: 'b1c3', done: true});
-    A.hear({id: 1, cmd: 'configure', options: {}}); host.fire({id: 3, ok: true});                            // outer 3
+    hosts[0].say({id: 1, ok: true}); hosts[0].say({id: 2, bestmove: 'b1c3', done: true});
+    A.hear({id: 1, cmd: 'configure', options: {}}); hosts[0].say({id: 3, ok: true});                            // outer 3
     A.hear({id: 2, cmd: 'analyse', fen: 'a', time: 5000});                                                   // outer 4
     A.bye();                                                                                                 // tab A reloads mid-search
     B.hear({id: 3, cmd: 'configure', options: {}}); B.hear({id: 4, cmd: 'analyse', fen: 'b2', time: 2000});   // outer 6, 7 (5: the stop for A's search); B's inner 4 is pending
     const before = B.sent.length;
-    host.fire({id: 4, info: {depth: 20, pv: ['g1f3']}}); host.fire({id: 4, bestmove: 'g1f3', done: true});  // A's orphaned search ends
+    hosts[0].say({id: 4, info: {depth: 20, pv: ['g1f3']}}); hosts[0].say({id: 4, bestmove: 'g1f3', done: true});  // A's orphaned search ends
     ok('BACKGROUND-2: the orphaned search\'s info and bestmove (outer id 4) are not delivered to the other tab, whose own inner 4 is pending',
        B.sent.length === before, B.sent.slice(before));
-    host.fire({id: 7, bestmove: 'b8c6', done: true});
+    hosts[0].say({id: 7, bestmove: 'b8c6', done: true});
     ok('...B\'s real answer still arrives renumbered to its inner 4', B.sent.length === before + 1 && B.sent[before].id === 4 && B.sent[before].bestmove === 'b8c6', B.sent.slice(before));
-    host.fire({note: 'host-initiated'});
+    hosts[0].say({note: 'host-initiated'});
     ok('...a frame without an id is still broadcast', B.sent.length === before + 2 && B.sent[before + 1].note === 'host-initiated', B.sent.length - before);
 }
 // ---- a page's port carries only the commands and the options the extension itself sends to a native host ----
 {
-    const bg = workerSource();
-    const a = bg.indexOf('function ensureNative(name) {'), b = bg.indexOf('\n});\n', bg.indexOf('chrome.runtime.onConnect.addListener(port => {', a)) + 4;
-    const listeners = [], got = [], traced = [], port = {name: 'sf-native', sender: {url: 'https://lichess.org/abc'}, sent: [],
-        postMessage(m) { port.sent.push(m); }, onDisconnect: {addListener() {}}, onMessage: {addListener(f) { port.hear = f; }}};
-    const c = vm.createContext({NATIVE_HOSTS: {'sf-native': {app: 'com.x.sf', label: 'Stockfish'}}, nativePorts: {}, popupPortsByName: {}, nativeRequestOwner: new Map(),
-        nativeSeq: 0, sweepNativeOwners() {}, nativeTrace: (...x) => traced.push(x), console,
-        chrome: {runtime: {lastError: null, onConnect: {addListener: (f) => listeners.push(f)},
-            connectNative: () => ({postMessage(m) { got.push(m); }, onMessage: {addListener() {}}, onDisconnect: {addListener() {}}, disconnect() {}})}}});
-    vm.runInContext(bg.slice(a, b), c);
-    listeners[0](port);
+    const traced = [], {c, hosts, open} = relay({nativeTrace: (...x) => traced.push(x)}), port = open('sf-native', 'https://lichess.org/abc'), got = hosts[0].got;
     for (const cmd of ['tbinfo', 'tbprobe', undefined]) port.hear({id: 1, cmd, path: '/home/u'});
     port.hear(null);
     ok('HOST-LIST: a command no page needs never reaches the host, and is answered with an error',
@@ -1594,21 +1567,12 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 }
 // ---- a `stop` names its search: the worker puts in the host's number for it, and stops the searches of a page that left ----
 {
-    const bg = workerSource();
-    const a = bg.indexOf('function ensureNative(name) {'), b = bg.indexOf('\n});\n', bg.indexOf('chrome.runtime.onConnect.addListener(port => {', a)) + 4;
-    const listeners = []; let host = null;
-    const mkPort = () => { const p = {name: 'sf-native', sender: {url: 'https://lichess.org/abc'}, sent: [], postMessage(m) { p.sent.push(m); }, onDisconnect: {addListener(f) { p.bye = f; }}, onMessage: {addListener(f) { p.hear = f; }}}; listeners[0](p); return p; };
-    const c = vm.createContext({NATIVE_HOSTS: {'sf-native': {app: 'com.x.sf', label: 'Stockfish'}}, nativePorts: {}, popupPortsByName: {}, nativeRequestOwner: new Map(),
-        nativeSeq: 0, nativeFramesIn: 0, nativeFramesRecent: [], nativeFramesOut: 0, sweepNativeOwners() {}, noteNativeSeen() {}, nativeTrace() {}, console, Date,
-        chrome: {runtime: {lastError: null, onConnect: {addListener: (f) => listeners.push(f)},
-            connectNative: () => (host = {got: [], postMessage(m) { host.got.push(m); }, onMessage: {addListener(f) { host.fire = f; }}, onDisconnect: {addListener() {}}, disconnect() {}})}}});
-    vm.runInContext(bg.slice(a, b), c);
-    const A = mkPort(), B = mkPort(), brief = (m) => [m.cmd, m.id, m.search];
+    const {hosts, open} = relay(), page = 'https://lichess.org/abc', A = open('sf-native', page), B = open('sf-native', page), host = hosts[0], brief = (m) => [m.cmd, m.id, m.search];
     A.hear({id: 7, cmd: 'analyse', fen: 'a', time: 9}); B.hear({id: 7, cmd: 'analyse', fen: 'b', time: 9});   // 1 and 2 at the host
-    B.hear({id: 8, cmd: 'stop', search: 7}); host.fire({id: 3, ok: true});
+    B.hear({id: 8, cmd: 'stop', search: 7}); host.say({id: 3, ok: true});
     ok('STOP: two pages with the same number of their own: only the asker\'s search is stopped, and it gets the answer',
        JSON.stringify(brief(host.got[2])) === '["stop",3,2]' && JSON.stringify(B.sent) === '[{"id":8,"ok":true}]' && !A.sent.length, [host.got[2], B.sent]);
-    host.fire({id: 2, done: true, superseded: true}); B.hear({id: 9, cmd: 'stop', search: 7});
+    host.say({id: 2, done: true, superseded: true}); B.hear({id: 9, cmd: 'stop', search: 7});
     ok('STOP: a search that is answered already needs no stop at the host', host.got.length === 3 && JSON.stringify(B.sent[2]) === '{"id":9,"ok":true}', [host.got.length, B.sent]);
     A.hear({id: 8, cmd: 'configure', options: {}}); A.bye();
     ok('STOP: a page that leaves while another stays has its search stopped, and only that', host.got.length === 5 && host.got[4].cmd === 'stop' && host.got[4].search === 1, host.got.slice(3));
