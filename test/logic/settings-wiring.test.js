@@ -133,6 +133,26 @@ function boot(stored = {}) {
     eq('SETTINGS-WIRE: Playstyle shows for Stockfish and hides for stockfish.online', [playRow(B.P), playRow(E.P)], [false, true]);
 })().catch(e => { fails++; console.log('FAIL SETTINGS-WIRE threw: ' + (e && e.stack || e)); });
 
+// ---- every control of the pages with settings rows has a name, not only a value ----
+(async () => {
+    const src = strip(read('src/options/util/SettingsPage.js')), I = {t: (k, d) => d};
+    for (const f of ['settings/general/general', 'settings/appearance/appearance', 'review/review']) {
+        const P = fakePage(read(`src/options/pages/${f}.html`));
+        const c = vm.createContext({document: P.doc, MephistoI18n: I});
+        vm.runInContext(src + '\nSettingsPage.prototype.nameControls.call(null); SettingsPage.prototype.nameControls.call(null);', c);
+        const controls = P.all.filter(e => ['input', 'select', 'textarea'].includes(e.tag) && e.closest('.set-row, .set-mix') && !e.hidden && !['hidden', 'file'].includes(e.type));
+        // named by an element that is there and holds a translated text, by its own title, or by an aria-label
+        const text = (id) => { const l = P.byId[id] || P.all.find(e => e.id === id); return !!l && [l, ...l.descendants()].some(e => e.dataset.i18n); };
+        const nameless = controls.filter(e => !e.title && !e.attrs['aria-label'] && !(e.attrs['aria-labelledby'] || '-').split(' ').every(text)).map(e => e.id);
+        const steps = P.all.filter(e => e.classes.has('set-step-btn'));
+        eq(`${f}: every control in a settings row has a name, and every -/+ button`, [controls.length > 20, nameless, steps.filter(b => b.attrs['aria-label'] !== (b.dataset.step > 0 ? 'Increase' : 'Decrease') || b.tabIndex !== -1).length], [true, [], 0]);
+        const ids = P.all.map(e => e.id).filter(Boolean);
+        eq(`${f}: ...and no id was given twice`, ids.filter((id, i) => ids.indexOf(id) !== i), []);
+        if (f.endsWith('general')) eq('the Humanize table: a box is named by its row and its column',
+            P.byId.humanize_cp_second_num.attrs['aria-labelledby'].split(' ').map(id => [P.all.find(e => e.id === id)].flatMap(l => [l, ...l.descendants()]).map(e => e.dataset.i18n).find(Boolean)), ['set.second_line', 'set.threshold_cp']);
+    }
+})().catch(e => { fails++; console.log('FAIL the control names threw: ' + e.stack); });
+
 // ---- IDEA-12: "Changed only" shows the rows that differ from their defaults, with a Reset each ----
 (async () => {
     const page = async (stored) => {
@@ -141,7 +161,7 @@ function boot(stored = {}) {
         const pg = B.c.__page, $ = (id) => B.P.byId[id], root = B.P.doc.body;
         const kids = (e) => e.children.flatMap(c => (c.classes ? [c, ...kids(c)] : []));
         B.P.doc.querySelectorAll = (q) => kids(root).filter(B.P.match(q));   // rows a script built (hotkeys) included
-        const ids = (r) => r.id || kids(r).map(x => x.id).find(Boolean) || kids(r).find(x => x.tag === 'span')?.textContent;
+        const ids = (r) => r.id || kids(r).map(x => x.id).find(id => id && !id.startsWith('set_name_')) || kids(r).find(x => x.tag === 'span')?.textContent;
         const inView = (e) => { for (let n = e; n !== sink; n = n.parentElement) if (n.classes.has('filter-hidden') || n.classes.has('hidden') || n.style.display === 'none') return false; return true; };
         const shown = () => kids(root).filter(e => ['set-row', 'set-key', 'set-mix'].some(k => e.classes.has(k)) && inView(e)).map(ids);
         const buttons = () => kids(root).filter(e => e.classes.has('set-reset'));

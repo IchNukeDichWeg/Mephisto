@@ -1288,6 +1288,7 @@ class GeneralSettings extends SettingsPage {
         chrome.storage.local.get('ui_mode', ({ui_mode}) => {
             sel.value = ui_mode || 'floating';
             try { M.FormSelect.init(sel); } catch (e) { /* a browser-default select needs nothing */ }
+            this.nameControls();
             this.refreshChanged?.();
         });
         sel.addEventListener('change', () => chrome.storage.local.set({ui_mode: sel.value}));

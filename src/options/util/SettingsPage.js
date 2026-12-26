@@ -6,6 +6,8 @@ const RAW_KEYS = ['ui_mode', 'mephisto_installed_version'];
 // credential, self-rebuilding records, an OS-account path, speed flags, the migration marker).
 const MACHINE_KEYS = ['__cfg_migrated', 'lichess_token', 'calibrate_pending', 'calibrated', 'engine_advised', 'session_totals', 'player_book_cache', 'tb_path', ...RAW_KEYS];
 
+let named = 0;   // for the ids nameControls gives
+
 export class SettingsPage {
     constructor() {
         if (this.constructor === SettingsPage) {
@@ -51,6 +53,7 @@ export class SettingsPage {
         });
 
         this.init();
+        this.nameControls();
         MephistoI18n.apply(document); // markup init() built
         this.decorateTooltips();
         this.wireAdvanced();
@@ -83,6 +86,35 @@ export class SettingsPage {
             }
         }
         M.Tooltip.init(document.querySelectorAll('.tooltipped'), {enterDelay: 250});
+    }
+
+    // EACH CONTROL IS NAMED BY ITS ROW, for screen readers and voice control: the row's text has no tie to it,
+    // so a number box was "edit, 0" and a switch only "On" or "Off". By id, so the name follows the language.
+    // To be called again when Materialize rebuilds a select: the box it shows is a new input. Uses no `this`:
+    // Game Review calls it with null.
+    nameControls() {
+        const name = (controls, ...labels) => {
+            for (const c of controls) {
+                if (c.title || c.hasAttribute('aria-label')) continue;   // two controls in one row: each has its own
+                c.setAttribute('aria-labelledby', labels.map(l => (l.id ||= `set_name_${++named}`)).join(' '));
+            }
+        };
+        for (const row of document.querySelectorAll('.set-row')) {
+            const label = row.querySelector('.set-lbl span');
+            if (label) name(row.querySelectorAll('.set-ctl input, .set-ctl select, .set-ctl textarea'), label);
+        }
+        // the Humanize table: the row's category, then the column's heading
+        for (const table of document.querySelectorAll('.set-mix')) {
+            const heads = table.querySelectorAll('th');
+            for (const tr of table.querySelectorAll('tr')) [...tr.children].forEach((cell, i) => name(cell.querySelectorAll('input'), tr.children[0], heads[i]));
+        }
+        // as in the panel: no Tab stop, the arrow keys do the same in the box between them
+        for (const b of document.querySelectorAll('.set-step-btn')) {
+            const up = b.dataset.step > 0;
+            b.dataset.i18nAria = up ? 'panel.aria.increase' : 'panel.aria.decrease';
+            b.setAttribute('aria-label', up ? MephistoI18n.t('panel.aria.increase', 'Increase') : MephistoI18n.t('panel.aria.decrease', 'Decrease'));
+            b.tabIndex = -1;
+        }
     }
 
     // ADVANCED, PER SECTION: .set-adv holding .set-adv-btn and .set-adv-body. Closed by default, state

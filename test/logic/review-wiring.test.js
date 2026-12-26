@@ -20,7 +20,7 @@ function boot(more = {}) {
     const advanced = [], seen = {observed: 0, tooltips: 0, delays: [], storage: []};
     const stubs = {
         wirePgnDrop: (zone, box) => { P.dropZone = !!zone && !!box; }, refreshLimitWarnings() {},
-        SettingsPage: {prototype: {wireAdvanced() { advanced.push(1); }}},
+        SettingsPage: {prototype: {wireAdvanced() { advanced.push(1); }, nameControls() {}}},
         eeCached: async () => null, sfCached: async () => null, charmCached: async () => null, eeVersion: async () => '1.0', eeSwept: () => null, eeNewer: () => false,
         eeTier: () => ({build: 'sf18', label: 'Card', depth: 10}), EE_TIERS: {card: {label: 'Card', depth: 10, build: 'sf18'}, full: {label: 'Full', depth: 20, build: 'sf18'}}, SF16_BUILD: 'sf16'};
     const c = vm.createContext({console, Promise, Math, JSON, String, Number, Object, Array, Set, Map, Error, Symbol, isFinite, parseInt, parseFloat, URL, Blob: function () {},

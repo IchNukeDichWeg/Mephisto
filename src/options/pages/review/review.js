@@ -4221,6 +4221,7 @@ class ReviewPage {
         wireReportOptions();
         wireEngineSelect();
         SettingsPage.prototype.wireAdvanced.call(null);
+        SettingsPage.prototype.nameControls.call(null);
         probeNativeHosts();
 
         wireRunButtons();

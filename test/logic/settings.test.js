@@ -648,7 +648,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
                 document: {activeElement: null, createElement: () => ({click() {}}), getElementById: id => els[id] ||= {on: {}, addEventListener(t, f) { this.on[t] = f; }}},
                 FormElement: class { constructor(name, d, type, dflt) { Object.assign(this, {name, default: dflt, valueType: 'number', elem: {type: 'text'}}); }
                     registerChangeListener(f) { this.changed = f; } getValue() { return this.v; } setValue(v) { this.v = v; }}, ...over});
-            vm.runInContext(spsrc + `; class P extends SettingsPage { init() { this.elo = this.registerFormElement('elo', '', 'input', 0); } decorateTooltips() {} wireAdvanced() {} wireFilter() {} }; var page = new P();`, c);
+            vm.runInContext(spsrc + `; class P extends SettingsPage { init() { this.elo = this.registerFormElement('elo', '', 'input', 0); } decorateTooltips() {} nameControls() {} wireAdvanced() {} wireFilter() {} }; var page = new P();`, c);
             return {page: vm.runInContext('page', c), alerts, els};
         };
         // the race: the read failed, and the user changes a setting before anything else asked storage again
@@ -2614,7 +2614,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     };
     let Page, refreshed = 0;
     try { Page = vm.runInNewContext('(class extends Base {\n' + body + '\n})', ctx); } catch (e) { ok('SMALLPAGES-3 (3.1.335): appearance init slices and compiles', false, String(e)); return; }
-    Object.assign(new Page(), {refreshChanged() { refreshed++; }}).init();
+    Object.assign(new Page(), {refreshChanged() { refreshed++; }, nameControls() {}}).init();
     const before = inits.length;
     for (const fn of listeners.language || []) fn();
     setTimeout(() => {
@@ -3377,7 +3377,7 @@ const G7 = (() => {
         c.self = c;
         const body = generalSrc.replace(/^import .*$/mg, '');
         vm.runInContext('var __mod; const define = (m) => { __mod = m; }; const refreshLimitWarnings = () => {};'
-            + ' class SettingsPage { constructor() { this.formElements = []; this.handDrawn = []; } pullConfigValues() {} };\n' + body, c);
+            + ' class SettingsPage { constructor() { this.formElements = []; this.handDrawn = []; } pullConfigValues() {} nameControls() {} };\n' + body, c);
         return {c, page: vm.runInContext('__mod.page', c), mod: vm.runInContext('__mod', c)};
     };
     // a slice of general.js between two exact anchors (the start anchor included)

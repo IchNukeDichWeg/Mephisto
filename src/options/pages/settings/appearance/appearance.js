@@ -21,6 +21,7 @@ class AppearanceSettings extends SettingsPage {
         lang.registerChangeListener(() => Promise.resolve(window.mephistoApplyLanguage?.(lang.getValue()))
             .then(() => {
                 M.FormSelect.init(document.querySelectorAll('#theme_select, #arrow_palette_select'), {});
+                this.nameControls();
                 this.refreshChanged?.();   // "Changed only (3)" and the Reset buttons are written by script
             })
             .catch(() => { /* the old language stays */ }));
