@@ -8630,6 +8630,12 @@ const G1 = (() => {
                      c.last_capture_from(start, 'e2e4 e2e4'), c.last_capture_from(start, '  e2e4  d7d5  e4d5 ')];
         ok('G2: last_capture_from: the square the last move took on, null when it took nothing or the list does not replay',
             JSON.stringify(lcf) === JSON.stringify(['d5', null, null, null, 'd5']), lcf);
+        // Crazyhouse: a drop is a move of the list like any other; every replay used to stop at the first one
+        c.config.variant = 'crazyhouse';
+        const zh = 'e2e4 d7d5 e4d5 d8d5 b1c3 d5a5 P@d5';
+        ok('Crazyhouse: the replay goes on past a drop: a quiet drop took nothing, the capture two plies later did',
+            c.last_capture_from(start, zh) === null && c.last_capture_from(start, zh + ' c7c6 d5c6') === 'c6',
+            [c.last_capture_from(start, zh), c.last_capture_from(start, zh + ' c7c6 d5c6')]);
     }
 
     // ---- what goes into a copied PGN and analysis -------------------------------------------------

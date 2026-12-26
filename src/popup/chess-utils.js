@@ -101,8 +101,7 @@ function variant_result_now(fen, variant, startFen, moves) {
             if (startFen && moves) {
                 const c = new Chess(variant, startFen), given = {w: 0, b: 0};
                 for (const u of String(moves).trim().split(/\s+/)) {
-                    const mv = c.move({from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4]});
-                    if (!mv) return null;
+                    const mv = c.moveUci(u);
                     if (c.inCheck()) given[mv.color]++;
                 }
                 if (c.fen().split(' ')[0] !== fen.split(' ')[0]) return null;

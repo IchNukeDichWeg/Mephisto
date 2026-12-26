@@ -6774,7 +6774,7 @@ function game_board() {
         if (!start || !last_eval.fen) return null;
         const board = new Chess(config.variant, start);
         for (const uci of String(last_pos.moves || '').trim().split(/\s+/).filter(Boolean)) {
-            if (!board.move({from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4]})) return null;
+            board.moveUci(uci);   // throws where the list breaks
         }
         // it has to be THIS position: placement, side, castling and ep
         const key = (f) => String(f).split(' ').slice(0, 4).join(' ');
@@ -6805,7 +6805,7 @@ function drawing_moves(lines) {
         let played = 0, drew = false;
         for (const mv of walk) {
             try {
-                if (!board.move({from: mv.slice(0, 2), to: mv.slice(2, 4), promotion: mv[4]})) break;
+                board.moveUci(mv);
             } catch (e) { break; }   // a move chess.js will not replay is no evidence of a draw
             played++;
             if (board.isDraw()) { drew = true; break; }
@@ -7241,7 +7241,7 @@ function game_replay(startFen, list) {
     if (!replay_holds(kept_game, key, list)) kept_game = {key, board: new Chess(config.variant, startFen), list: [], last: null};
     const r = kept_game;
     for (const uci of list.slice(r.list.length)) {
-        r.last = r.board.move({from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4]});
+        r.last = r.board.moveUci(uci);
         r.list.push(uci);   // after the move: a refused one leaves the replay at the last good position
     }
     return r;
@@ -7575,7 +7575,7 @@ function opp_alert_on_new_pos(newFen) {
 function uci_to_san(fen, uci) {
     if (!fen || !/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(uci ?? '')) return uci || '';
     try {
-        return new Chess(config.variant, fen).move({from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4]}).san;
+        return new Chess(config.variant, fen).moveUci(uci).san;
     } catch (e) { return uci; }
 }
 
@@ -8142,7 +8142,7 @@ function game_phases(startFen, movesStr) {
         kept_phases = null;   // a move chess.js refuses throws below: a half-measured replay is not kept
         for (let i = r.next; i <= moves.length; i++) {
             const m = moves[i - 1];   // none before the first position
-            if (m) r.c.move({from: m.slice(0, 2), to: m.slice(2, 4), promotion: m[4]});
+            if (m) r.c.moveUci(m);
             const {majorsMinors, backrankSparse, mixedness} = phase_metrics(r.c);
             if (r.mid === null
                 && (majorsMinors <= PHASE_MIDGAME_PIECES || backrankSparse
@@ -8257,8 +8257,9 @@ function class_replay(startFen, moves) {
     }
     const r = kept_plies, b = r.board;
     for (const uci of moves.slice(r.list.length)) {
-        const ply = {white: b.turn() === 'w', onlyMove: b.moves().length === 1, taken: !!b.get(uci.slice(2, 4))};
-        ply.mv = b.move({from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4]});
+        // chess.js lists no drops, so in Crazyhouse one listed move is not the only one
+        const ply = {white: b.turn() === 'w', onlyMove: variant !== 'crazyhouse' && b.moves().length === 1, taken: !!b.get(uci.slice(2, 4))};
+        ply.mv = b.moveUci(uci);
         r.plies.push(ply);   // all three after the move: a refused one throws and leaves them in step
         r.fens.push(b.fen());
         r.list.push(uci);
