@@ -682,7 +682,7 @@ print(json.dumps(out))`;
     const label = {textContent: ''}, slider = {value: '0', max: '1', style: {setProperty() {}}};
     const c = vm.createContext({i18n: (k, d) => d, PANEL_ROOT: {getElementById: (id) => id === 'qs_elo_val' ? label : id === 'qs_elo' ? slider : null},
         config: {engine: 'remote', elo: 1500}, remote_elo_refused: false});
-    vm.runInContext(['ELO_RANGE', 'FULL_STRENGTH_ELO', 'elo_stops', 'engine_elo', 'paint_range', 'sync_elo_slider', 'note_remote_elo', 'paint_elo_slider']
+    vm.runInContext(['ELO_RANGE', 'FULL_STRENGTH_ELO', 'elo_range', 'elo_stops', 'elo_cap', 'paint_range', 'sync_elo_slider', 'note_remote_elo', 'paint_elo_slider']
         .map(n => declSrc(s, n)).join('\n') + ';var remote_elo_refused = false;', c);
     const note = c.note_remote_elo || (() => {});
     note({refused_options: ['UCI_LimitStrength', 'UCI_Elo']});
@@ -1019,11 +1019,11 @@ print(json.dumps({'s1': r1.status_code, 'refused1': (r1.get_json() or {}).get('r
     const c = vm.createContext({posted: []});
     vm.runInContext(`var config = {engine: 'remote', variant: 'fischerandom', memory: 64, threads: 2, elo: 1500, premove: false};
         var remote_multipv_set = 3, NO_ELO_ENGINES = [], ELO_RANGE = {}, SKILL_ENGINES = [], RODENT_ENGINES = [];
-        function effective_multipv() { return 7; } function engine_elo() { return config.elo; }
+        function effective_multipv() { return 7; }
         function uses_native() { return false; } function uses_cloud() { return false; }
         async function call_backend(url, data) { posted.push([url, JSON.parse(JSON.stringify(data))]); return {}; }
         function parse_backend_json(x) { return x; }
-        ${fn('remote_engine_options')} ${fn('request_remote_analysis')}`, c);
+        ${fn('elo_range')} ${fn('elo_cap')} ${fn('elo_options')} ${fn('remote_engine_options')} ${fn('request_remote_analysis')}`, c);
     await vm.runInContext(`request_remote_analysis('startfen', 300, 'e2e4')`, c);
     const o = (c.posted[0] || [])[1]?.options || {};
     ok('REMOTEENGINE-1: the panel\'s /analyse carries the variant and the Elo cap',

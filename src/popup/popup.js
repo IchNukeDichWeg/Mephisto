@@ -340,8 +340,12 @@ const ELO_RANGE = {
 // Above every ceiling, so it reads as full strength (both slider ends, 0 and this, mean no cap).
 const FULL_STRENGTH_ELO = 3200;
 // Stops: 0 (Off), the range in 50-Elo steps incl. the max, then the "3200+" stop.
+function elo_range(engine) {
+    return ELO_RANGE[engine] || [1320, 3190];
+}
+
 function elo_stops(engine) {
-    const [min, max] = ELO_RANGE[engine] || [1320, 3190];
+    const [min, max] = elo_range(engine);
     const stops = [0];
     for (let e = min; e < max; e += 50) stops.push(e);
     stops.push(max, FULL_STRENGTH_ELO);
@@ -1794,16 +1798,7 @@ async function initialize_engine() {
         if (config.variant === 'fischerandom' && config.engine !== 'fairy-stockfish-14-nnue') {
             send_engine_uci('setoption name UCI_Chess960 value true');
         }
-        if (!NO_ELO_ENGINES.includes(config.engine)) {
-            // 0 (Off) or above the engine's max (the "3200+" stop) = full strength
-            const eloMax = (ELO_RANGE[config.engine] || [1320, 3190])[1];
-            if (config.elo > 0 && config.elo <= eloMax) {
-                send_engine_uci('setoption name UCI_LimitStrength value true');
-                send_engine_uci(`setoption name UCI_Elo value ${engine_elo()}`);
-            } else {
-                send_engine_uci('setoption name UCI_LimitStrength value false');
-            }
-        }
+        send_elo_options();
         send_engine_uci('ucinewgame');
         send_engine_uci('isready');
         // Re-drive a search held during the load, behind the preamble: the scrape path dedupes on
@@ -1839,12 +1834,23 @@ function wasm_hash_mb() {
     return Math.min(config.memory, 512);
 }
 
-// The Elo actually sent: the stored cap clamped into the engine's range (Settings accepts 100..3190 for all).
-function engine_elo() {
-    const stops = elo_stops(config.engine);
-    const lo = stops[1], hi = stops[stops.length - 2];
-    const n = Number(config.elo);
-    return (Number.isFinite(lo) && Number.isFinite(hi) && Number.isFinite(n)) ? Math.max(lo, Math.min(hi, Math.round(n))) : config.elo;
+// The Elo cap in force, inside the engine's own range (Settings accepts 100..3190 for all). null = full
+// strength: Off, or above the engine's maximum (the "3200+" stop).
+function elo_cap() {
+    const [min, max] = elo_range(config.engine), elo = Number(config.elo);
+    return elo > 0 && elo <= max ? Math.max(min, Math.round(elo)) : null;
+}
+
+// What an engine is told of it, nothing if it has no such setting. The end of a cap is SENT too: Rodent IV
+// starts with one, and a host keeps the last configure.
+function elo_options() {
+    if (NO_ELO_ENGINES.includes(config.engine)) return {};
+    const elo = elo_cap();
+    return elo === null ? {UCI_LimitStrength: false} : {UCI_LimitStrength: true, UCI_Elo: elo};
+}
+
+function send_elo_options() {
+    for (const [name, value] of Object.entries(elo_options())) send_engine_uci(`setoption name ${name} value ${value}`);
 }
 
 // The fill up to the thumb (`--fill`) is per value, which CSS can't compute. Setting `.value` in code
@@ -1861,7 +1867,7 @@ function sync_elo_slider() {
     if (!eloSlider) return;
     const stops = elo_stops(config.engine);
     // above this engine's ceiling is full strength, as configure treats it
-    const hi = stops[stops.length - 2];
+    const [, hi] = elo_range(config.engine);
     const idxOf = (elo) => { // nearest stop to the stored Elo
         if (!(elo > 0)) return 0;                              // Off (far left)
         if (elo >= FULL_STRENGTH_ELO || elo > hi) return stops.length - 1; // 3200+ (far right)
@@ -1877,16 +1883,15 @@ function sync_elo_slider() {
     paint_elo_slider();
     // a typed cap need not sit on a stop: the label shows the number in force
     const eloLabel = PANEL_ROOT.getElementById('qs_elo_val');
-    if (eloLabel && config.elo > 0 && config.elo <= hi) {
+    if (eloLabel && elo_cap() !== null) {
         eloLabel.textContent = (config.engine === 'remote' && remote_elo_refused)
-            ? i18n('panel.elo_not_applied', 'Full strength - this engine has no Elo setting') : engine_elo();
+            ? i18n('panel.elo_not_applied', 'Full strength - this engine has no Elo setting') : elo_cap();
     }
 }
 // The Remote Engine reports options its engine refused (e.g. Lc0 has no UCI_Elo); an older remote-engine.py sends none.
 function note_remote_elo(reply) {
     if (config.engine !== 'remote' || !Array.isArray(reply?.refused_options)) return;
-    const cap = config.elo > 0 && config.elo <= (ELO_RANGE[config.engine] || [1320, 3190])[1];
-    remote_elo_refused = cap && reply.refused_options.some(k => k === 'UCI_Elo' || k === 'UCI_LimitStrength');
+    remote_elo_refused = elo_cap() !== null && reply.refused_options.some(k => k === 'UCI_Elo' || k === 'UCI_LimitStrength');
     sync_elo_slider();
 }
 // "512 MB" with the unit in the UI language (ru "512 МБ", fr "512 Mo"), as the Memory tooltip writes it.
@@ -8731,14 +8736,8 @@ function apply_engine_strength_key(key, value) {
     if (key === 'elo') sync_elo_slider();
     if (key === 'elo' && !NO_ELO_ENGINES.includes(config.engine)) {
         abandon_search();
-        const cap = config.elo > 0 && config.elo <= (ELO_RANGE[config.engine] || [1320, 3190])[1];
-        if (is_remote()) {
-            request_remote_configure(cap ? {UCI_LimitStrength: true, UCI_Elo: engine_elo()}
-                                         : {UCI_LimitStrength: false}).then(note_remote_elo).catch(() => {});
-        } else {
-            send_engine_uci(`setoption name UCI_LimitStrength value ${cap}`);
-            if (cap) send_engine_uci(`setoption name UCI_Elo value ${engine_elo()}`);
-        }
+        if (is_remote()) request_remote_configure(elo_options()).then(note_remote_elo).catch(() => {});
+        else send_elo_options();
         mark_config_resync();
     }
     if (key === 'maia3_elo') {
@@ -9987,11 +9986,7 @@ function remote_engine_options() {
         // out on the way back to Standard kept it building Chess960 or Fairy boards
         "UCI_Chess960": config.variant === 'fischerandom',
         "UCI_Variant": config.variant || 'chess',
-        // as the WASM branch: cap only inside the engine's range and SEND the cap's removal (Rodent IV
-        // boots with UCI_LimitStrength on); engines with no Elo option get neither key
-        ...(NO_ELO_ENGINES.includes(config.engine) ? {}
-            : config.elo > 0 && config.elo <= (ELO_RANGE[config.engine] || [1320, 3190])[1]
-                ? {"UCI_LimitStrength": true, "UCI_Elo": engine_elo()} : {"UCI_LimitStrength": false}),
+        ...elo_options(),
         // Always sent for Rodent, '---' included: the host keeps the last configure it was given.
         ...(RODENT_ENGINES.includes(config.engine) ? {"Personality": config.rodent_personality} : {}),
     };

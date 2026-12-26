@@ -1382,17 +1382,9 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     // THE REAL configure object, executed: the Personality always travels for Rodent (the host keeps
     // the last value it was given), never for anything else, and the Elo cap stays in each engine's
     // own range with its removal SENT -- Rodent boots with UCI_LimitStrength on.
-    const cut = (from, to) => { const a = pj.indexOf(from); const b = pj.indexOf(to, a); return a < 0 || b < 0 ? '' : pj.slice(a, b + to.length); };
-    const eloSpread = cut('...(NO_ELO_ENGINES.includes(config.engine) ? {}', '{"UCI_LimitStrength": false}),');
-    const persSpread = cut('...(RODENT_ENGINES.includes(config.engine) ? {"Personality"', ': {}),');
-    const defs = [cut('const ONE_PASS_ENGINES', ';'), cut('const NO_ELO_ENGINES', ';'),
-                  cut('const RODENT_ENGINES', ';'), cut('const ELO_RANGE = {', '\n};')].join('\n');
-    ok('the configure spreads and their tables slice out', eloSpread && persSpread && defs.split('\n').length > 4);
-    const cc = vm.createContext({});
-    // the cap goes through engine_elo() (the stored value inside the engine's own range), which reads the global config
-    const pjFn = (name) => declSrc(pj, name) + '\n';
-    vm.runInContext(defs + '\nconst FULL_STRENGTH_ELO = 3200;\n' + pjFn('elo_stops') + pjFn('engine_elo')
-        + '\nvar config; var build = (c) => { config = c; return ({' + eloSpread + '\n' + persSpread + '\n}); };', cc);
+    const cc = vm.createContext({effective_multipv: () => 1});
+    vm.runInContext(declsOf(pj, ['ONE_PASS_ENGINES', 'NO_ELO_ENGINES', 'RODENT_ENGINES', 'ELO_RANGE', 'elo_range', 'elo_cap', 'elo_options', 'remote_engine_options'])
+        + '\nvar config; var build = (c) => { config = c; const {UCI_LimitStrength, UCI_Elo, Personality} = remote_engine_options(); return {UCI_LimitStrength, UCI_Elo, Personality}; };', cc);
     const opts = (c) => JSON.parse(JSON.stringify(cc.build(c)));
     const eq = (name, got, want) => ok(name, JSON.stringify(got) === JSON.stringify(want), got);
     eq('rodent, default: the engine default personality and no cap',
@@ -1472,18 +1464,15 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 {
     const psrc = panelSource();
     const w = declsOf(psrc, WATCH_FNS);
-    const br = (k) => { const i = w.indexOf(`if (key === '${k}'`); return i < 0 ? '' : w.slice(i, w.indexOf('resync();', i)); };
-    const elo = br('elo'), m2 = w.slice(w.indexOf("if ((key === 'maia2_self_elo'"), w.indexOf("if ((key === 'maia2_self_elo'") + 600);
+    const m2 = w.slice(w.indexOf("if ((key === 'maia2_self_elo'"), w.indexOf("if ((key === 'maia2_self_elo'") + 600);
     { const c = vm.createContext({PANEL_BOOTED: true, reloads: 0, pending: [], clearTimeout: () => { c.pending.length = 0; }, setTimeout: (f) => c.pending.push(f), panel_reload: () => c.reloads++});
       vm.runInContext((declsOf(psrc, ['RESET_RELOAD_MS', 'reset_reload_timer', 'reload_after_reset']) + '\n'), c);
       const burst = (n) => { c.reloads = 0; for (let i = 0; i < n; i++) vm.runInContext('reload_after_reset()', c); c.pending.splice(0).forEach(f => f()); return c.reloads; };
       const one = burst(40); c.PANEL_BOOTED = false; const shut = burst(1);
       ok('Restore Defaults reaches an open panel: a removed live key rebuilds it, once for a burst, never a closed one',
          one === 1 && shut === 0 && w.indexOf('reload_after_reset(); continue;') > 0 && w.indexOf('reload_after_reset(); continue;') < w.indexOf('JSON.parse(changes[key].newValue)')); }
-    ok('an Elo change from the settings page reaches the open engine, stop sent BEFORE any setoption',
-       elo && elo.indexOf('abandon_search()') >= 0 && elo.indexOf('abandon_search()') < elo.indexOf('setoption name UCI_LimitStrength')
-       && /request_remote_configure\(cap/.test(elo)
-       && m2.indexOf('abandon_search()') >= 0 && m2.indexOf('abandon_search()') < m2.indexOf('setoption name'));
+    ok('a Maia-2 rating from the settings page reaches the open engine, stop sent BEFORE any setoption',
+       m2.indexOf('abandon_search()') >= 0 && m2.indexOf('abandon_search()') < m2.indexOf('setoption name'));
 }
 {
     const psrc = panelSource();
@@ -1789,14 +1778,6 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
            JSON.stringify({...a, text: 0}) === JSON.stringify({removed: ['help_mode'], set: ['elo'], alerts: 1, text: 0}) && b.set.length === 0 && b.removed.length === 0 && b.alerts === 1, {a, b});
         ok('...and the refusal is the coded one, naming the setting (MPH-S03)', /^MPH-S03: .*"elo"/.test(b.text), b.text);
     })(); }
-{ const psrc = panelSource(); const csrc = contentSource();
-    const pf = (name) => declSrc(psrc, name) + '\n';
-    const c = vm.createContext({});
-    vm.runInContext(`var config = {engine: 'stockfish-19-nnue', elo: 0}; const FULL_STRENGTH_ELO = 3200, ELO_RANGE = {'stockfish-19-nnue': [1320, 3190], 'old': [1350, 2850]}; ${pf('elo_stops')} ${pf('engine_elo')}`, c);
-    const at = (engine, elo) => vm.runInContext(`config.engine = '${engine}'; config.elo = ${elo}; engine_elo()`, c);
-    ok('the Elo sent to the engine is the stored cap inside that engine\'s own range: 1500 stays 1500, 100 becomes the floor, 3000 on a 2850 engine becomes 2850',
-       at('stockfish-19-nnue', 1500) === 1500 && at('stockfish-19-nnue', 100) === 1320 && at('old', 3000) === 2850, [at('stockfish-19-nnue', 1500), at('stockfish-19-nnue', 100), at('old', 3000)]);
-    ok('...and it is what every UCI_Elo send uses', !/UCI_Elo(": | value \$\{|: )config\.elo/.test(psrc) && (psrc.match(/engine_elo\(\)/g) || []).length >= 5); }
 { const psrc = panelSource(); const csrc = contentSource();
     ok('panel tooltips flip above the control, or are clamped, instead of running off the bottom', /const below = r\.bottom \+ 6;\s*tip\.style\.top = \(\(below \+ h > vh - 4 && r\.top - 6 - h >= 4\) \? r\.top - 6 - h/.test(psrc)); }
 { const psrc = panelSource(); const csrc = contentSource();
@@ -4747,8 +4728,7 @@ print(json.dumps(r))`;
             var search_threads_set = null, search_multipv_set = null, remote_multipv_set = null, engine_loading_since = 0, last_go = '', engine_net_seen = '';
             var last_eval = {fen: ''}, last_pos = {startFen: null, moves: ''}, setup_fen = null, analysed_push_key = null;
             var offscreen_engine = {uci: (l) => uci.push(l)}; var ENGINE_CLIENT = 'toolbar', IS_CONTENT_SCRIPT = true;
-            var NO_ELO_ENGINES = [], ELO_RANGE = {}, SKILL_ENGINES = [], RODENT_ENGINES = [];
-            var is_remote = () => false, effective_multipv = () => 1, engine_elo = () => 0, wasm_hash_mb = () => 64, search_hash_set = null, update_engine_id = () => {}, on_engine_error = (e) => { throw new Error(e); };`
+            var is_remote = () => false, effective_multipv = () => 1, send_elo_options = () => {}, wasm_hash_mb = () => 64, search_hash_set = null, update_engine_id = () => {}, on_engine_error = (e) => { throw new Error(e); };`
             + sl('const WASM_ENGINES =', 'const offscreen_engine =') + sl('let engine_start = 0;', 'function send_engine_uci(')
             + sl('function send_engine_uci(', '// The WASM heap is capped') + sl('function abandon_search()', 'function remote_result_gate(') + `
             // on_new_pos reduced to its held branch and its last_eval assignment
@@ -6130,19 +6110,16 @@ print(json.dumps(r))`;
 })();
 // A stored Elo above the selected engine's ceiling runs UNCAPPED (every configure caps only at
 // elo <= max); the panel slider and label must say full strength, not the ceiling as a cap.
-// Runs the REAL ELO_RANGE, elo_stops, engine_elo, sync_elo_slider and paint_elo_slider.
+// Runs the REAL ELO_RANGE, elo_stops, elo_options, sync_elo_slider and paint_elo_slider.
 (() => {
     const s = panelSource();
     const cut = (from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); if (a < 0 || b < 0) throw new Error('POPUP1-3 test: no ' + from); return s.slice(a, b); };
     const label = {textContent: ''}, slider = {value: '0', max: '1', style: {setProperty() {}}};
     const c = vm.createContext({PANEL_ROOT: {getElementById: (id) => id === 'qs_elo_val' ? label : id === 'qs_elo' ? slider : null},
         config: {}});
-    vm.runInContext(cut('const ELO_RANGE = {', 'let turn = ') + cut('function engine_elo() {', 'function abandon_search() {')
-        + ';var remote_elo_refused = false;', c);
-    // the cap condition initialize_engine uses, sliced rather than retyped
-    const capSrc = cut('const eloMax = (ELO_RANGE[config.engine]', ') {\n                send_engine_uci(\'setoption name UCI_LimitStrength value true\')')
-        .replace(/\n\s*if \(/, '\n(');
-    const capped = (engine, elo) => vm.runInContext(`config.engine = ${JSON.stringify(engine)}; config.elo = ${elo}; { ${capSrc}) }`, c);
+    vm.runInContext(cut('const ELO_RANGE = {', 'let turn = ') + cut('function elo_cap() {', 'function abandon_search() {')
+        + ';var remote_elo_refused = false, NO_ELO_ENGINES = [];', c);
+    const capped = (engine, elo) => vm.runInContext(`config.engine = ${JSON.stringify(engine)}; config.elo = ${elo}; elo_options().UCI_LimitStrength`, c);
     const show = (engine, elo) => {
         vm.runInContext(`config.engine = ${JSON.stringify(engine)}; config.elo = ${elo}; sync_elo_slider();`, c);
         return {idx: +slider.value, max: +slider.max, label: String(label.textContent)};
@@ -7616,9 +7593,9 @@ print(json.dumps(r))`;
     // the Remote engine is neither a Skill nor a Rodent engine, so those keys never ride along; both Elo states are walked
     for (const elo of [0, 1800]) {
         const ctx = {config: {memory: 64, threads: 2, premove: false, variant: 'chess', engine: 'remote', elo},
-            effective_multipv: () => 3, NO_ELO_ENGINES: [], ELO_RANGE: {}, engine_elo: () => elo, SKILL_ENGINES: [], RODENT_ENGINES: []};
+            effective_multipv: () => 3, NO_ELO_ENGINES: [], ELO_RANGE: {}, SKILL_ENGINES: [], RODENT_ENGINES: []};
         vm.createContext(ctx);
-        vm.runInContext(popup.slice(start, end) + '\nthis.out = remote_engine_options();', ctx);
+        vm.runInContext(declsOf(popup, ['elo_range', 'elo_cap', 'elo_options']) + popup.slice(start, end) + '\nthis.out = remote_engine_options();', ctx);
         Object.keys(ctx.out).forEach(k => keys.add(k));
     }
     ok('REMOTE-1 (3.1.337): the panel always sends Premove to the remote engine', keys.has('Premove'), [...keys]);
@@ -7908,10 +7885,10 @@ const G1 = (() => {
         run(c, `[piece_count(${JSON.stringify(start)}), piece_count('8/8/8/8/8/8/8/K6k w - - 0 1')].join()`) === '32,2');
 }
 
-// ---- G1: strength dials: elo_stops, engine_elo, clamp_compute_time ----
+// ---- G1: strength dials: elo_stops, elo_options, clamp_compute_time ----
 {
     const {ok, make, run} = G1;
-    const c = make(['=ELO_RANGE', '=FULL_STRENGTH_ELO', 'elo_stops', 'engine_elo', 'clamp_compute_time'],
+    const c = make(['=ONE_PASS_ENGINES', '=NO_ELO_ENGINES', '=ELO_RANGE', '=FULL_STRENGTH_ELO', 'elo_range', 'elo_stops', 'elo_cap', 'elo_options', 'clamp_compute_time'],
         `var config = {engine: 'stockfish-18-nnue', elo: 0};`);
     const sf = run(c, `elo_stops('stockfish-18-nnue')`);
     ok('G1: elo_stops starts at Off, walks 50s from the floor, keeps the true max, ends at 3200',
@@ -7920,12 +7897,10 @@ const G1 = (() => {
     ok('G1: elo_stops of an unknown engine is the modern Stockfish range', unk[1] === 1320 && unk[unk.length - 2] === 3190);
     const rd = run(c, `elo_stops('rodent-native')`);
     ok('G1: elo_stops for Rodent ends 2750, 2800, 3200', rd.slice(-3).join() === '2750,2800,3200');
-    ok('G1: engine_elo brings a cap below the floor up to it and rounds',
-        run(c, `config.elo = 100; const a = engine_elo(); config.elo = 1500.6; const b = engine_elo(); config.elo = 9999; const d = engine_elo(); [a, b, d].join()`) === '1320,1501,3190');
-    ok('G1: engine_elo uses the selected engine\'s own range (SF 11 floor 1350, ceiling 2850)',
-        run(c, `config.engine = 'stockfish-11-hce'; config.elo = 1000; const x = engine_elo(); config.elo = 3000; const y = engine_elo(); config.engine = 'stockfish-18-nnue'; [x, y].join()`) === '1350,2850');
-    ok('G1: engine_elo hands back a non-numeric cap unchanged',
-        run(c, `config.elo = 'abc'; const r = engine_elo(); config.elo = 0; r`) === 'abc');
+    const cap = (engine, elo) => run(c, `config.engine = '${engine}'; config.elo = ${JSON.stringify(elo)}; JSON.stringify(elo_options())`);
+    const told = (elo) => `{"UCI_LimitStrength":true,"UCI_Elo":${elo}}`, OFF = '{"UCI_LimitStrength":false}';
+    eq('G1: a cap is sent rounded and inside the engine\'s own range', [cap('stockfish-18-nnue', 100), cap('stockfish-18-nnue', 1500.6), cap('stockfish-11-hce', 1000), cap('stockfish-11-hce', 2850)], [told(1320), told(1501), told(1350), told(2850)]);
+    eq('G1: Off, more than the engine can and what is no number are full strength, which is said too; no setting, nothing said', [cap('stockfish-18-nnue', 0), cap('stockfish-11-hce', 3000), cap('stockfish-18-nnue', 'abc'), cap('maia3', 1500)], [OFF, OFF, OFF, '{}']);
     ok('G1: clamp_compute_time floors at 50 and reads junk as the floor',
         run(c, `[clamp_compute_time(0), clamp_compute_time(49), clamp_compute_time('300'), clamp_compute_time('x'), clamp_compute_time(-9)].join()`) === '50,50,300,50,50');
 }
@@ -10390,7 +10365,7 @@ const G1 = (() => {
             style: {setProperty: (k, v) => { props[k] = v; }}, props}; };
         const els = {qs_elo: range('qs_elo', 0, 1, 0), qs_maia3_elo: range('qs_maia3_elo', 600, 2600, 1500), qs_maia3_val: {textContent: ''}};
         const c = vm.createContext({PANEL_ROOT: {getElementById: (i) => els[i] || null}, FULL_STRENGTH_ELO: 3200,
-            elo_stops: () => [0, 1320, 1500, 2000, 2500, 3190, 3200], paint_elo_slider: () => {}, String, Number, Math, Infinity,
+            elo_stops: () => [0, 1320, 1500, 2000, 2500, 3190, 3200], elo_range: () => [1320, 3190], elo_cap: () => c.config.elo || null, paint_elo_slider: () => {}, String, Number, Math, Infinity,
             config: {engine: 'stockfish', elo: 2000, maia3_elo: 2100}, remote_elo_refused: false});
         vm.runInContext(['paint_range', 'sync_elo_slider'].map(n => declSrc(pj, n)).join('\n'), c);
         c.sync_elo_slider();
@@ -13808,11 +13783,12 @@ const G1 = (() => {
             const ARROW_COLOR_KEYS = []; const chrome = {storage: {onChanged: {addListener: (f) => { listener = f; }}}};
             const NO_ELO_ENGINES = ['maia3', 'maia2']; const ELO_RANGE = {}; const RODENT_ENGINES = [];
             const PANEL_ROOT = {getElementById: () => null};
-            function is_remote() { return false; } function engine_elo() { return config.elo; } function sync_elo_slider() {}
+            function is_remote() { return /native$/.test(config.engine); } function sync_elo_slider() {} function note_remote_elo() {}
+            function request_remote_configure(o) { log.push('configure ' + JSON.stringify(o)); return Promise.resolve(); }
             function abandon_search() { log.push('abandon'); } function send_engine_uci(s) { log.push(s); }
             function sync_quick_settings() {} function keep_alive() {} function keep_alive_wanted() {} function push_config() { log.push('push'); }
             function request_fen() { log.push('request_fen'); } function on_new_pos() { log.push('on_new_pos'); }
-            ${keys} ${declsOf(psrc, WATCH_FNS)} watch_config_changes();`, c);
+            ${keys} ${declsOf(psrc, [...WATCH_FNS, 'elo_range', 'elo_cap', 'elo_options', 'send_elo_options'])} watch_config_changes();`, c);
         vm.runInContext('listener', c)({[key]: {newValue: JSON.stringify(value), oldValue: 'null'}}, 'local');
         return {log: c.log, fen: vm.runInContext('last_eval.fen', c), maiaSet: vm.runInContext('search_maia2_elos_set', c)};
     };
@@ -13820,6 +13796,7 @@ const G1 = (() => {
     ok('LIVE-STRENGTH: an Elo cap set on the Settings page stops the search, caps the engine, pushes and asks for the position',
        JSON.stringify(elo.log) === JSON.stringify(['abandon', 'setoption name UCI_LimitStrength value true', 'setoption name UCI_Elo value 1800', 'push', 'request_fen'])
        && elo.fen === '', elo);
+    const far = run('sf19-native', 'elo', 3195); ok('LIVE-STRENGTH: ...a native engine gets it as one configure, the end of a cap too', far.log.join() === 'abandon,configure {"UCI_LimitStrength":false},push,request_fen', far.log);
     const maia = run('maia3', 'maia3_elo', 1900);
     ok('LIVE-STRENGTH: ...a Maia-3 rating sets both sides\' Elo, re-sends the turn\'s ratings, and asks for the position',
        JSON.stringify(maia.log) === JSON.stringify(['abandon', 'setoption name SelfElo value 1900', 'setoption name OppoElo value 1900', 'push', 'request_fen'])
