@@ -24,9 +24,10 @@ async function visit(conf = {}, {hold = () => false} = {}) {
         }
         send(line) { this.sent.push(line); }
         async isready() {}
-        // the human nets: one legal move of the position, at 100%
+        // the human nets: one legal move of the position, at 100%. A match's engine thinks until it is stopped.
         async analyse(fen) {
             this.say('ask');
+            if (/match/.test(this.client)) return new Promise(r => { this.answer = r; });
             const m = new w.Chess('chess', fen).moves({verbose: true})[0];
             return {lines: m ? [{pv: [m.from + m.to], prob: 1, cp: 0}] : [], depth: 1};
         }
@@ -36,7 +37,7 @@ async function visit(conf = {}, {hold = () => false} = {}) {
             this.budget = o;
             return {stop: async () => { this.say('stop'); }};
         }
-        stopSearch() { this.say('stop'); }
+        stopSearch() { this.say('stop'); this.answer?.({lines: []}); }
         dispose() { this.say('dispose'); this.disposed = true; this.fail?.(new Error('engine disposed')); }
     }
     const store = new Map(Object.entries({an_human: '', ...conf}).map(([k, v]) => [k, JSON.stringify(v)]));
@@ -143,6 +144,30 @@ const fenOf = (line) => line.replace(/^.*? search /, '');
         p.built[0].emit({depth: 10, done: true, lines: [{pv: ['P@e4'], cp: 77, depth: 10}]});
         p.run("Object.assign(positions[cursor], {holdings: {w: '', b: 'p'}}); go(cursor)");
         eq('crazyhouse: with an empty pocket the position is searched anew', [(await p.since()).filter(l => / search /.test(l)).length, /\+0\.77/.test(p.$('an_engine_lines').innerHTML)], [1, false]);
+    }
+    // ---- a match owns the page: what works on the analysis position is locked until it ends ----
+    {
+        const p = await visit({an_human: 'maia'});
+        p.pick('an_play_select', 'w');
+        await p.since();
+        const locks = () => ({setup: p.$('an_human_select').closest('[inert]') !== null && p.$('an_load').closest('[inert]') !== null, nets: p.$('an_cmp').hasAttribute('inert'),
+            form: ['an_match_run', 'an_match_games', 'an_copy_fen', 'an_copy_pgn', 'an_export'].every(id => p.$(id).disabled),
+            stepper: p.$('an_match_games').closest('.set-step').querySelectorAll('.set-step-btn').every(b => b.disabled),
+            stop: !p.$('an_match_stop').disabled, playing: p.$('an-board').classes.has('an-playing')});
+        const free = {setup: false, nets: false, form: false, stepper: false, stop: false, playing: true};
+        eq('before a match nothing is locked', locks(), free);
+        p.$('an_match_run').click();
+        await p.settle();
+        eq('a running match locks Setup, Compare nets, its own form and the copies, and shows its engines\' lines although you play the engine',
+           locks(), {setup: true, nets: true, form: true, stepper: true, stop: true, playing: false});
+        const root = p.run('treeRoot.id');
+        p.w.drop('1. d4 d5');
+        ok('...a file dropped on the page is not loaded over it', p.run('treeRoot.id') === root && p.$('an_pgn').value === '');
+        p.$('an_match_stop').click();
+        await p.settle();
+        eq('...and its end gives everything back', locks(), free);
+        p.w.drop('1. d4 d5');
+        ok('a dropped file loads again after it', p.run('positions.length') === 3);
     }
     {
         const p = await visit({an_game: 'shogi'});

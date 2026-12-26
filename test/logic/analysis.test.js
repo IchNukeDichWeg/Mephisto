@@ -2797,25 +2797,10 @@ globalThis.largeBoardTable = () => {
 // ---- SHOT-ANALYSIS-27: the match's Games field is a -/+ stepper like the setup numbers, locked with it mid-match ----
 {
     const ah = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.html', 'utf8');
-    const aj = analysisSource();
     const css = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     ok('SHOT-ANALYSIS-27: Games sits between a - and a + in a .set-step, as Multi Lines and Threads do',
        /<span class="set-step"><button type="button" class="set-step-btn" data-step="-1">&minus;<\/button><input id="an_match_games"[^>]*><button type="button" class="set-step-btn" data-step="1">\+<\/button><\/span>/.test(ah));
     ok('...the budget number is centred like the stepper fields', /\.an-match-budget > input \{[^}]*text-align: center;/.test(css));
-    // syncMatchUi with a running match: the Games -/+ must lock with the field
-    const mk = (id) => ({id, disabled: false, closest: () => null});
-    const btns = [{disabled: false}, {disabled: false}];
-    const els = {};
-    for (const id of ['an_match_run', 'an_match_a', 'an_match_b', 'an_match_kind', 'an_match_value', 'an_match_from', 'an_match_games', 'an_match_stop']) els[id] = mk(id);
-    els.an_match_games.closest = (sel) => sel === '.set-step' ? {querySelectorAll: (q) => q === '.set-step-btn' ? btns : []} : null;
-    const c = vm.createContext({$: id => els[id] || null, match: {running: true}});
-    vm.runInContext(declSrc(aj, 'syncMatchUi'), c);
-    c.syncMatchUi();
-    const during = btns.map(b => b.disabled);
-    c.match = {running: false};
-    c.syncMatchUi();
-    ok('...a running match disables the Games -/+ with the field, and the end of the match re-enables them',
-       during.every(Boolean) && els.an_match_games.disabled === false && btns.every(b => !b.disabled), {during, after: btns.map(b => b.disabled)});
 }
 // ---- ANALYSIS-RARE-1: filling the form from the store is not a pick: no engine is rebuilt by it ----
 {
@@ -3154,18 +3139,6 @@ globalThis.largeBoardTable = () => {
 // ---- audit 3.1.343 ANALYSIS-RARE-5: Copy FEN / Copy PGN / Export lock while a match owns the board ----
 {
     const aj = analysisSource();
-    const ids = ['an_copy_fen', 'an_copy_pgn', 'an_export'];
-    const els = {};
-    for (const id of ['an_match_run', 'an_match_stop', ...ids]) els[id] = {id, disabled: false, closest: () => null};
-    const c = vm.createContext({$: id => els[id] || null, match: {running: true}});
-    vm.runInContext(declSrc(aj, 'syncMatchUi'), c);
-    c.syncMatchUi();
-    const during = ids.map(id => els[id].disabled);
-    c.match = {running: false};
-    c.syncMatchUi();
-    const after = ids.map(id => els[id].disabled);
-    ok('ANALYSIS-RARE-5: a running match disables Copy FEN, Copy PGN and Export, and its end re-enables them',
-       during.every(Boolean) && after.every(d => !d), {during, after});
     // exportPosition itself refuses mid-match, before it builds anything
     let touched = false;
     const c2 = vm.createContext({positions: [{fen: '8/8/8/8/8/8/8/K6k w - - 0 1'}], cursor: 0, match: {running: true},

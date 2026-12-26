@@ -448,13 +448,6 @@ const decls = (...names) => declsOf(an, names) + '\n';
            [thrice, pocket, zh, end(at(A(99), '')), end(at(A(100), ''))], ['threefold repetition', null, null, null, '50-move rule']);
     }
     {
-        // a match on a page set to play: its engines' lines show, and the choice comes back after it
-        const c = world(['syncMatchUi'], {playing: 'w', match: {running: true}});
-        Object.values(els).forEach(e => { e.closest = () => null; });
-        $('an_match_stop'); $('an_play_select'); $('an-board'); c.$ = (id) => { const e = $(id); e.closest = () => null; return e; };
-        const during = vm.runInContext('syncMatchUi(); [document0().cls.has("an-playing"), $("an_play_select").disabled]', Object.assign(c, {document0: () => els['an-board']}));
-        c.match = {running: false}; const after = vm.runInContext('syncMatchUi(); [document0().cls.has("an-playing"), $("an_play_select").disabled]', c);
-        eq('a match shows its engines\' lines although you play the engine, and play goes on after it', [[...during], [...after]], [[false, true], [true, false]]);
         const css = fs.readFileSync(DIR + 'analysis.css', 'utf8'), hidden = /\.an-playing [^{]*\{ display: none/.exec(css)?.[0] || '';
         ok('nothing with a hint in it shows while you play, the tablebase included', ['.an-cols', '.an-bands', '.an-book', '.an-wdl', '.an-arrows', '#an_tb', '#an_cmp_out'].every(s => hidden.includes('.an-playing ' + s)), hidden);
     }

@@ -171,6 +171,8 @@ html.dark .an-status.an-err { color: #f07a7a; }
 /* the move list stays (the analysis game comes back after the match) but greys and takes no clicks:
    it looked live beside a board showing another game, and goNode refuses every cell meanwhile */
 .an-matching .an-moves { opacity: .45; pointer-events: none; }
+/* Setup and Compare nets are locked while a match runs (syncMatchUi) */
+.an-grid[inert], #an_cmp[inert] { opacity: .45; }
 #an_opening { font-weight: 600; color: var(--mp-text); }
 
 .an-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 14px; }

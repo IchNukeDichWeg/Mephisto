@@ -251,6 +251,7 @@ class AnalysisPage extends SettingsPage {
 
         $('an_load')?.addEventListener('click', () => loadFromInput());
         wirePgnDrop(document.getElementById('an-form'), $('an_pgn'), (text) => {
+            if (match?.running) return;   // Setup is locked then (syncMatchUi), and a dropped file is a Load
             $('an_pgn').value = text;
             loadFromInput();
         });
@@ -2694,10 +2695,12 @@ function syncMatchUi() {
         const el = $(id);
         if (el) el.disabled = running;
     }
+    // and Setup, with Compare nets: each works on the analysis position, so its arrows, loaded game or
+    // variant would land on the match's board, and a net it loads takes the players' cores
+    for (const el of document.querySelectorAll('#an-setup .an-grid, #an_cmp')) el.toggleAttribute('inert', running);
     const stop = $('an_match_stop');
     if (stop) stop.disabled = !running;
     // a match shows what its engines say; a game against the engine goes on after it
-    if ($('an_play_select')) $('an_play_select').disabled = running;
     $('an-board')?.classList.toggle('an-playing', !!playing && !running);
 }
 
