@@ -1478,6 +1478,8 @@
   "rv.ee_by_ours": "Classificado pelo classificador deles com o nosso motor ({engine}), v{v}.",
   "rv.ccr_frames": "Executado na sua aba do chess.com; quadros protobuf recebidos: {n}{closed}. Base64 abaixo - salve-o.",
   "rv.ccr_closed": " (fechado {code})",
+  "rv.cmp_alike": "Estes dois ratings jogaram esta partida da mesma forma.",
+  "rv.cmp_none": "Não há dados para um destes ratings.",
   "set.rodent_personality": "Personalidade",
   "set.rodent_personality_default": "Padrão do motor",
   "set.tip.rodent_personality": "O estilo de jogo do Rodent IV, enviado como a tua opção UCI `Personality`. Cada uma carrega um ficheiro de personalidade que acompanha o motor: valores das peças, pesos de ataque e de estrutura de peões e, em algumas, uma busca propositalmente mais fraca. O padrão do motor não carrega nenhum. Só o Rodent IV lê esta opção; ela vale a partir da próxima busca.",

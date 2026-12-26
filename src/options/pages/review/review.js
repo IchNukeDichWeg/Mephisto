@@ -1898,16 +1898,15 @@ function renderStrengthCompare(a, b) {
     const st = report?.strength;
     if (!out || !st) return;
     if (a === b) { out.innerHTML = `<p class="rv-sub">${esc(tr('rv.cmp_same', 'Pick two different ratings.'))}</p>`; return; }
-    const rows = st.moves.map(r => {
-        const ta = r.top[a], tb = r.top[b];
-        if (!ta || !tb) return null;
-        // a different top move first (weighted by confidence), then the gap on the played move
-        const differ = ta.uci !== tb.uci;
-        const score = (differ ? 100 : 0) + ta.prob + tb.prob
-                    + Math.abs(Math.log(Math.max(r.prob[a] ?? 0, 1e-6)) - Math.log(Math.max(r.prob[b] ?? 0, 1e-6)));
-        return {r, ta, tb, differ, score};
-    }).filter(Boolean).sort((x, y) => y.score - x.score).slice(0, 8);
-    const pick = (fen, t) => `${esc(uciToSan(fen, t.uci))} <span class="rv-str-pct">${(t.prob * 100).toFixed(0)}%</span>`;
+    const pct = (t) => (t.prob * 100).toFixed(0);
+    const known = st.moves.map(r => ({r, ta: r.top[a], tb: r.top[b]})).filter(x => x.ta && x.tb);
+    // a row whose two cells would print the same says nothing. A different top move comes first (weighted
+    // by confidence), then the gap on the played move
+    const score = ({r, ta, tb}) => (ta.uci !== tb.uci ? 100 : 0) + ta.prob + tb.prob
+        + Math.abs(Math.log(Math.max(r.prob[a] ?? 0, 1e-6)) - Math.log(Math.max(r.prob[b] ?? 0, 1e-6)));
+    const rows = known.filter(({ta, tb}) => ta.uci !== tb.uci || pct(ta) !== pct(tb))
+        .sort((x, y) => score(y) - score(x)).slice(0, 8);
+    const pick = (fen, t) => `${esc(uciToSan(fen, t.uci))} <span class="rv-str-pct">${pct(t)}%</span>`;
     const body = rows.map(({r, ta, tb}) => {
         const fen = report.positions[r.ply].fen;
         return `<tr><td><a href="#" data-ply="${r.ply}">${esc(moveLabel(r))}</a></td>`
@@ -1915,7 +1914,8 @@ function renderStrengthCompare(a, b) {
     }).join('');
     out.innerHTML = body
         ? `<table class="rv-str-cmp-tbl"><thead><tr><th>Position</th><th>${a} plays</th><th>${b} plays</th></tr></thead><tbody>${body}</tbody></table>`
-        : `<p class="rv-sub">These two ratings played this game the same way.</p>`;
+        : `<p class="rv-sub">${esc(known.length ? tr('rv.cmp_alike', 'These two ratings played this game the same way.')
+                                                : tr('rv.cmp_none', 'There is no data for one of these ratings.'))}</p>`;
 }
 
 // ---- the human-likeness report (opt-in) ---------------------------------------------------------

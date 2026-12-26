@@ -130,3 +130,16 @@ const GRADE = ['LOSS_CAP', 'assemble', 'countClasses'];
     eq('a key moment and a move cell show the move and do not scroll', [click('rv_turning', 'BUTTON', 'rv-key'), click('rv_moves', 'DIV', 'rv-mcell')], [[['show', 7]], [['show', 7]]]);
     eq('the retry arrow of a key moment starts Retry there, and a click beside them does nothing', [click('rv_turning', 'BUTTON', 'rv-key-retry'), click('rv_moves')], [[['retry', 6]], []]);
 }
+
+// ---- Compare two ratings: only rows with a difference, and the line for none is not the line for no data
+{
+    const out = {}, c = reviewWorld(['renderStrengthCompare'], {vars: 'var report = null;', $: () => out, esc: String, moveLabel: (r) => 'move ' + r.ply, uciToSan: (fen, u) => u});
+    const row = (ply, a, b) => ({ply, prob: {}, top: {1000: a && {uci: a[0], prob: a[1]}, 2000: b && {uci: b[0], prob: b[1]}}});
+    const look = (moves) => { c.report = {strength: {moves}, positions: moves.map(() => ({fen: ''}))}; c.renderStrengthCompare(1000, 2000);
+        return out.innerHTML.match(/move \d/g) || out.innerHTML.replace(/<[^>]*>/g, ''); };
+    const same = (ply) => row(ply, ['e2e4', .5], ['e2e4', .5]);
+    eq('Compare two ratings: the different move first, then the same move at another chance, no row for an identical pair',
+        look([same(0), row(1, ['e2e4', .9], ['e2e4', .4]), row(2, ['e2e4', .3], ['d2d4', .3])]), ['move 2', 'move 1']);
+    eq('...identical everywhere reads as the same way', look([same(0), same(1)]), 'These two ratings played this game the same way.');
+    eq('...and no top move for one rating as no data', look([row(0, ['e2e4', .5], null)]), 'There is no data for one of these ratings.');
+}

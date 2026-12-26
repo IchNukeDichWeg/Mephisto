@@ -1478,6 +1478,8 @@
   "rv.ee_by_ours": "그들의 분류기와 우리 엔진({engine})으로 분류했습니다, v{v}.",
   "rv.ccr_frames": "chess.com 탭에서 실행했습니다. 돌아온 protobuf 프레임: {n}{closed}. 아래 Base64를 저장하세요.",
   "rv.ccr_closed": " (종료 {code})",
+  "rv.cmp_alike": "이 두 레이팅은 이 게임을 똑같이 두었습니다.",
+  "rv.cmp_none": "두 레이팅 중 하나의 데이터가 없습니다.",
   "set.rodent_personality": "성격",
   "set.rodent_personality_default": "엔진 기본값",
   "set.tip.rodent_personality": "Rodent IV의 플레이 스타일로, UCI 옵션 `Personality`로 전송됩니다. 각 항목은 엔진에 포함된 성격 파일을 불러옵니다: 기물 가치, 공격과 폰 구조 가중치, 일부는 의도적으로 약하게 만든 탐색. 엔진 기본값은 아무것도 불러오지 않습니다. 이 설정은 Rodent IV만 읽으며 다음 탐색부터 적용됩니다.",

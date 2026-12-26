@@ -1478,6 +1478,8 @@
   "rv.ee_by_ours": "Onların sınıflandırıcısı ve bizim motorumuzla ({engine}) sınıflandırıldı, v{v}.",
   "rv.ccr_frames": "chess.com sekmenizde çalıştı; dönen protobuf çerçeveleri: {n}{closed}. Base64 aşağıda - kaydedin.",
   "rv.ccr_closed": " (kapandı {code})",
+  "rv.cmp_alike": "Bu iki reyting bu oyunu aynı şekilde oynadı.",
+  "rv.cmp_none": "Bu reytinglerden biri için veri yok.",
   "set.rodent_personality": "Kişilik",
   "set.rodent_personality_default": "Motor varsayılanı",
   "set.tip.rodent_personality": "Rodent IV'ün oyun stili, UCI seçeneği `Personality` olarak gönderilir. Her biri motorla gelen bir kişilik dosyasını yükler: taş değerleri, saldırı ve piyon yapısı ağırlıkları, bazılarında da bilerek zayıflatılmış bir arama. Motor varsayılanı hiçbirini yüklemez. Bu ayarı yalnızca Rodent IV okur; bir sonraki aramadan itibaren geçerlidir.",

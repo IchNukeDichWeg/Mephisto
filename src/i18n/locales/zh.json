@@ -1478,6 +1478,8 @@
   "rv.ee_by_ours": "由他们的分类器和我们的引擎（{engine}）分类，v{v}。",
   "rv.ccr_frames": "已在你的 chess.com 标签页中运行；返回的 protobuf 帧：{n}{closed}。Base64 在下方，请保存。",
   "rv.ccr_closed": "（已关闭 {code}）",
+  "rv.cmp_alike": "这两个等级分在这局棋中的走法相同。",
+  "rv.cmp_none": "其中一个等级分没有数据。",
   "set.rodent_personality": "个性",
   "set.rodent_personality_default": "引擎默认",
   "set.tip.rodent_personality": "Rodent IV 的棋风，作为其 UCI 选项 `Personality` 发送。每种个性加载引擎自带的一个个性文件：子力价值、进攻与兵形结构的权重，部分还会刻意减弱搜索。引擎默认不加载任何文件。只有 Rodent IV 读取此设置；从下一次搜索起生效。",

@@ -1478,6 +1478,8 @@
   "rv.ee_by_ours": "chess.com の分類器と当方のエンジン ({engine}) で分類しました、v{v}。",
   "rv.ccr_frames": "chess.com のタブで実行しました。返ってきた protobuf フレーム: {n}{closed}。下の Base64 を保存してください。",
   "rv.ccr_closed": "(切断 {code})",
+  "rv.cmp_alike": "この2つのレートは、この対局を同じように指しました。",
+  "rv.cmp_none": "どちらかのレートのデータがありません。",
   "set.rodent_personality": "パーソナリティ",
   "set.rodent_personality_default": "エンジンの既定",
   "set.tip.rodent_personality": "Rodent IV の棋風。UCI オプション `Personality` として送信されます。それぞれがエンジン同梱のパーソナリティファイルを読み込みます: 駒の価値、攻撃とポーン構造の重み、一部は意図的に弱めた探索。エンジンの既定では何も読み込みません。この設定を読むのは Rodent IV だけで、次の探索から適用されます。",

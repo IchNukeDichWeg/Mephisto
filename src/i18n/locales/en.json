@@ -1478,6 +1478,8 @@
   "rv.ee_by_ours": "Classified by their classifier, our engine ({engine}), v{v}.",
   "rv.ccr_frames": "Ran in your chess.com tab; protobuf frames back: {n}{closed}. Base64 below - save it.",
   "rv.ccr_closed": " (closed {code})",
+  "rv.cmp_alike": "These two ratings played this game the same way.",
+  "rv.cmp_none": "There is no data for one of these ratings.",
   "set.rodent_personality": "Personality",
   "set.rodent_personality_default": "Engine default",
   "set.tip.rodent_personality": "Rodent IV's playing style, sent as its UCI option `Personality`. Each one loads a personality file the engine ships: piece values, attack and pawn-structure weights, and for some a deliberately weaker search. Engine default loads none. Only Rodent IV reads this; it applies from the next search.",

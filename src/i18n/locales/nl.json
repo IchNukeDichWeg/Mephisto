@@ -1478,6 +1478,8 @@
   "rv.ee_by_ours": "Geclassificeerd door hun classificatie met onze engine ({engine}), v{v}.",
   "rv.ccr_frames": "Uitgevoerd in je chess.com-tabblad; teruggekomen protobuf-frames: {n}{closed}. Base64 hieronder - sla het op.",
   "rv.ccr_closed": " (gesloten {code})",
+  "rv.cmp_alike": "Deze twee ratings speelden deze partij hetzelfde.",
+  "rv.cmp_none": "Voor een van deze ratings zijn er geen gegevens.",
   "set.rodent_personality": "Persoonlijkheid",
   "set.rodent_personality_default": "Standaard van de engine",
   "set.tip.rodent_personality": "De speelstijl van Rodent IV, verstuurd als de UCI-optie `Personality`. Elke persoonlijkheid laadt een bestand dat met de engine wordt meegeleverd: stukwaarden, gewichten voor aanval en pionnenstructuur, en bij sommige een bewust zwakkere zoektocht. De standaard van de engine laadt er geen. Alleen Rodent IV leest deze instelling; ze geldt vanaf de volgende zoektocht.",

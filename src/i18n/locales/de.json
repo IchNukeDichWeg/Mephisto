@@ -1478,6 +1478,8 @@
   "rv.ee_by_ours": "Klassifiziert von ihrem Klassifizierer mit unserer Engine ({engine}), v{v}.",
   "rv.ccr_frames": "Im chess.com-Tab ausgeführt; zurückgekommene Protobuf-Frames: {n}{closed}. Base64 unten - speichere es.",
   "rv.ccr_closed": " (geschlossen {code})",
+  "rv.cmp_alike": "Diese beiden Wertungen spielten diese Partie gleich.",
+  "rv.cmp_none": "Für eine dieser Wertungen gibt es keine Daten.",
   "set.rodent_personality": "Persönlichkeit",
   "set.rodent_personality_default": "Engine-Standard",
   "set.tip.rodent_personality": "Der Spielstil von Rodent IV, gesendet als dessen UCI-Option `Personality`. Jede lädt eine Persönlichkeitsdatei, die die Engine mitbringt: Figurenwerte, Gewichte für Angriff und Bauernstruktur, bei manchen auch eine absichtlich schwächere Suche. Engine-Standard lädt keine. Nur Rodent IV liest diese Einstellung; sie gilt ab der nächsten Suche.",
