@@ -579,6 +579,12 @@ part('ENGINE start', async () => {
     const R = engine_world(), first = R.initialize_engine(); R.stop_current_engine(); R.sent.length = 0; const second = R.initialize_engine(); R.st.wasm_search_held = true; R.waits[0](); await first; await settle(); const between = [[...R.sent], R.st.wasm_engine_loading];
     R.waits[1](); await second; eq('ENGINE: closed and opened again at once: only the new start loads, and the old one leaves its waiting search alone', [between, R.sent.filter(l => /^init/.test(l)).length, R.st.log.filter(l => /^on_new_pos/.test(l)).length], [[[], true], 1, 1]);
 });
+{
+    const st = {log: [], console: {log() {}, warn() {}, error() {}}, PANEL_BOOTED: true, search_active: true, engine_restarting: false, engine_restarts: 3, engine_loading_since: 0, last_info_at: 1, last_revive_at: 0, revive_attempts: 1, engine_probe_at: 0, setup_fen: null, last_eval: {fen: 'F'},
+        pending_stops: 0, fen_request_inflight: false, is_remote: () => false, err_line: c => c, err_code_line: () => null, esc_html: t => t}, W = world(['on_engine_error', 'revive_if_engine_silent', 'ENGINE_SILENT_MS', 'REVIVE_GAP_MS', 'ENGINE_LOAD_GRACE_MS'], st);
+    W.on_engine_error('RuntimeError: unreachable'); const said = [...st.log]; st.log.length = 0; for (let i = 0; i < 3; i++) W.revive_if_engine_silent();
+    eq('CRASH: after the last crash the panel says so and leaves the engine alone', [said.slice(-2), st.search_active, st.log], [['toggle_calculating false', 'update_best_move MPH-E04'], false, []]);
+}
 // ---- opening the panel ----
 part('BOOT', async () => {
     const tick = () => new Promise(r => setImmediate(r)), DOC = {body: 'BODY', documentElement: 'HTML'}, ROOT_EL = {shadow: true};

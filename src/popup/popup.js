@@ -2095,6 +2095,9 @@ function on_engine_error(message) {
         return;
     }
     if (engine_restarts >= 3) {
+        // no search is out any more, or revive_if_engine_silent would load it again and again
+        search_active = false;
+        toggle_calculating(false);
         update_best_move(err_line('MPH-E04'));
         return;
     }
