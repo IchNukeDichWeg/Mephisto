@@ -2182,6 +2182,9 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const trade = '4k3/8/4p3/3n4/8/2N5/8/4K3 w - - 0 1';
     ok('a fair knight trade is not a hang', H(trade, 'c3d5', 'c3e4') === false, X(trade, 'c3d5'));
     const pawn = '4k3/8/8/8/2b5/8/3P4/4K3 w - - 0 1';
+    // the pawn takes c1 and is a queen: 5 lost, 8 more for the queen, 9 back when Rd1 takes it
+    const promo = '6k1/8/8/8/8/2R5/1p3PPP/3R2K1 w - - 0 1';
+    ok('a rook put where a pawn takes it and becomes a queen hangs', X(promo, 'c3c1').risk === 4 && H(promo, 'c3c1', 'c3b3') === true, X(promo, 'c3c1'));
     ok('leaving a pawn en prise is allowed (the error people make all the time)', H(pawn, 'e1f1', 'd2d3') === false, X(pawn, 'e1f1'));
     ok('a piece the engine move also leaves hanging is not held against the alternative',
        H('3rk3/8/8/8/3N4/8/8/4K2R w - - 0 1', 'h1g1', 'h1h2') === false

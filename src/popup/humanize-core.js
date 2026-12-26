@@ -40,9 +40,11 @@ function hz_swap(c, sq) {
     for (let ply = 0; ply < 10; ply++) {
         const caps = c.moves({verbose: true}).filter(m => m.to === sq && m.captured);
         if (!caps.length) break;
-        caps.sort((a, b) => (HZ_PIECE[a.piece] || 0) - (HZ_PIECE[b.piece] || 0));
+        // a pawn that reaches the last rank is a queen: as the knight chess.js lists first, it hid a rook left hanging
+        caps.sort((a, b) => (HZ_PIECE[a.piece] || 0) - (HZ_PIECE[b.piece] || 0)
+            || (HZ_PIECE[b.promotion] || 0) - (HZ_PIECE[a.promotion] || 0));
         const m = caps[0];
-        gains.push(onSquare);
+        gains.push(onSquare + (m.promotion ? HZ_PIECE[m.promotion] - 1 : 0));
         c.move({from: m.from, to: m.to, promotion: m.promotion});
         onSquare = HZ_PIECE[m.promotion || m.piece] || 0;
     }
