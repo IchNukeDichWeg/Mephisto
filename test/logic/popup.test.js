@@ -8140,7 +8140,7 @@ const G1 = (() => {
 // ---- G1: PGN parsing for bot tricks: pgn_san_tokens, bot_result, bot_pgn_line, bot_pick, bot_trick_message ----
 {
     const {ok, make, run} = G1;
-    const c = make(['pgn_san_tokens', 'bot_result', 'bot_pgn_line', 'bot_game_choices', 'bot_pick', 'bot_trick_message'],
+    const c = make(['pgn_san_tokens', 'bot_result', 'bot_pgn_line', '=bot_custom', 'bot_game_choices', 'bot_pick', 'bot_trick_message'],
         `var BOT_GAMES = [{id: 'm4', winner: 'white', moves: ['e4']}, {id: 'b2', winner: 'black', moves: ['f3']}, {id: 'd1', winner: null, moves: ['Nf3']}];
          var config = {bot_trick_pgn: ''}; var chrome = {runtime: {lastError: null}};`,
         {Math: Object.assign(Object.create(Math), {random: () => 0})});
@@ -11274,7 +11274,7 @@ const G1 = (() => {
             function sync_elo_slider() {} function annotate_hotkey_labels() {} function repaint_turn_switch() {}
             function update_snap_follow_button() {} function paint_idle_detection() {} function paint_relay_status() {} function show_maia2_oppo_source() {}
             function update_best_move_suffix() {} function repaint_setup_fen_msg() {} function update_evaluation() {} var last_eval_string = null;
-            ${['bot_result', 'on_computer_play_page', 'bot_select_title', 'bot_row_signature', 'sync_bot_row', 'rebuild_bot_row', 'apply_language'].map(n => declSrc(s, n)).join('\n')}
+            ${['bot_result', 'on_computer_play_page', 'bot_select_title', 'bot_row_signature', 'bot_custom', 'sync_bot_row', 'rebuild_bot_row', 'apply_language'].map(n => declSrc(s, n)).join('\n')}
             function set_panel_lang() {} function paint_memory_label() {}
             sync_bot_row();`, c);
     } catch (e) { err = e.message; }
@@ -11292,6 +11292,24 @@ const G1 = (() => {
        err === null && sel.options[0].text === loc('de')['panel.bot.auto']
        && text('cc_rapid1') === 'Carlsen vs Caruana, 2018 Tiebreak (bis zum Matt gespielt) – 78 Züge (1-0)' && sel.title === text('cc_rapid1'),
        [err, sel.options[0].text, text('cc_rapid1'), sel.title]);
+}
+// ---- Bot Tricks: the pasted game is read once, and another one of the same length gets its own label ----
+{
+    let parsed = 0;
+    const sel = {options: [], set innerHTML(v) { this.options = []; }, appendChild(o) { this.options.push(o); }, selectedIndex: 0}, row = {};
+    const c = chessWorld({console, URL, MephistoParts: {}, MephistoBotGames: [], location: {hostname: 'www.chess.com', pathname: '/play/computer'}, Option: function (text, value) { this.text = text; this.value = value; }});
+    vm.runInContext(fs.readFileSync(ROOT + '/src/popup/bot-tricks.js', 'utf8'), c);
+    const word = {name: 'Your pasted game'}, config = {bot_tricks: true, bot_trick_pgn: '1. f3 e5 2. g4 Qh4#'};
+    const P = c.MephistoParts.botTricks({config, IS_CONTENT_SCRIPT: true, PANEL_ROOT: {getElementById: (id) => ({qs_bot_row: row, qs_bot_game: sel})[id] || null},
+        i18n: (k, d, v) => k === 'panel.bot.pgn_name' ? word.name : d.replace(/\{(\w+)\}/g, (_, n) => v[n]),
+        pgn_san_tokens: (t) => { parsed++; return t.replace(/\d+\./g, '').split(/\s+/).filter(Boolean); }});
+    const label = () => sel.options[1]?.text;
+    P.sync_bot_row(); P.sync_bot_row(); P.sync_bot_row();
+    ok('BOT: three polls read the pasted game once', parsed === 1 && label() === 'Your pasted game - 2 moves (0-1)', [parsed, label()]);
+    config.bot_trick_pgn = '1. e4 e5 2. Nf3 Nc6'; P.sync_bot_row();
+    ok('BOT: another game of the same length gets its own result', label() === 'Your pasted game - 2 moves (\u00bd-\u00bd)', label());
+    word.name = 'Deine Partie'; P.rebuild_bot_row();
+    ok('BOT: a language switch translates its name', label() === 'Deine Partie - 2 moves (\u00bd-\u00bd)', label());
 }
 // Audit 3.1.343 POPUP2-RARE-6: Stop following then Follow screen inside one read left the old chain awake: its
 // await came back to a non-null timer (the new chain's) and rescheduled itself, so two chains read back to

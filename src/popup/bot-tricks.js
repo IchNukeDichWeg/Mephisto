@@ -39,10 +39,13 @@ function bot_pgn_line(pgn) {
             endWith: ends ? null : 'draw', moves: played};
 }
 
+let bot_custom = null;   // {text, line}: the pasted game as last read
 function bot_game_choices() {
     const out = BOT_GAMES.slice();
-    const custom = bot_pgn_line(popup.config.bot_trick_pgn);
-    if (!custom.error) out.push(custom);
+    // the poll asks every second, and replaying a pasted game of 80 plies takes 2.4 ms: kept while the text is the same
+    const text = popup.config.bot_trick_pgn;
+    if (bot_custom?.text !== text) bot_custom = {text, line: bot_pgn_line(text)};
+    if (!bot_custom.line.error) out.push(bot_custom.line);
     return out;
 }
 
@@ -95,7 +98,7 @@ function sync_bot_row() {
     if (!sel) return;
     const games = bot_game_choices();
     const want = popup.config.bot_trick_game || 'auto';
-    const sig = want + '|' + games.map(g => g.id + ':' + g.moves.length).join(',');
+    const sig = want + '|' + games.length + '|' + popup.config.bot_trick_pgn;
     if (sig === bot_row_signature) return;
     bot_row_signature = sig;
     sel.innerHTML = '';
@@ -118,6 +121,7 @@ function sync_bot_row() {
 // Rebuild the dropdown even when nothing in it changed: a language switch rewrites its labels.
 function rebuild_bot_row() {
     bot_row_signature = null;
+    bot_custom = null;   // the pasted game's name is translated too
     sync_bot_row();
 }
 
