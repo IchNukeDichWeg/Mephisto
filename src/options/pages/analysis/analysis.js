@@ -465,7 +465,7 @@ const PGN_VARIANTS = {
 
 // The [Variant] tag of the game that LOADS, the first in the text: searched for in the whole text, a tag on
 // a later game of the same file switched the first one to the wrong rules.
-const variantTag = (text) => (/\[\s*Variant\s/.test(text) ? Core.parsePgn(text)[0]?.tags.Variant?.trim() : '') || '';
+const variantTag = (text) => (/\[\s*Variant\s/.test(text) ? Core.firstGame(text)?.tags.Variant?.trim() : '') || '';
 
 // A variant change is a rules change: the engine is reloaded (UCI_Variant / UCI_Chess960), and one
 // that cannot play the variant is switched to one that can -- Fairy answers an unknown variant by
@@ -565,7 +565,7 @@ function loadFromInput() {
             return {root: mkNode(c.fen(), c.turn(), null, null, null, {holdings, promoted, checksLeft}),
                     line: [tr('an.loaded_position', 'Position loaded.')]};
         }
-        const game = Core.parsePgn(text)[0];
+        const game = Core.firstGame(text);
         if (!game) throw new Error(tr('an.err_no_game', 'No game found in that text.'));
         let start = game.startFen || undefined, checksLeft = {w: 3, b: 3}, holdings = {w: '', b: ''}, promoted = '';
         if (start) ({holdings, promoted, fen: start} = liftHoldings(start, v));

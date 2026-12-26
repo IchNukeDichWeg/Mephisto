@@ -3482,6 +3482,9 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
         && typo[0].moves.map(m => m.san).join(' ') === 'e4 e5 Nf3', typo);
     const two = R.parsePgn('[White "a"]\n\n1. e4 *\n\n[White "b"]\n\n1. d4 *');
     ok('G4: a tag block after movetext starts the next game', J(two.map(x => [x.tags.White, x.moves[0].san])) === J([['a', 'e4'], ['b', 'd4']]), two);
+    const later = R.firstGame('[White "a"]\n1-0\n[White "b"]\n\n1. d4 *\n[White "c"]\n\n1. c4 *');
+    ok('firstGame is the first game with moves; a text without any has none',
+        later.tags.White === 'b' && later.moves[0].san === 'd4' && R.firstGame('[White "a"]') === undefined && R.firstGame('') === undefined, later);
     ok('G4: a FEN tag is the start position', R.parsePgn('[FEN "8/8/8/8/8/8/8/K6k w - - 0 1"]\n\n1. Kb1 *')[0].startFen === '8/8/8/8/8/8/8/K6k w - - 0 1');
     ok('G4: text with no moves parses to nothing', R.parsePgn('[White "a"]').length === 0 && R.parsePgn('').length === 0);
 

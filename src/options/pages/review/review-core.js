@@ -123,6 +123,14 @@ function parsePgn(text) {
     return splitGames(text).flatMap(parseGame).filter(g => g.moves.length);
 }
 
+// parsePgn(text)[0] without reading the games after it (5,000 games: 1.7 s a parse, of a file dropped for one)
+function firstGame(text) {
+    for (const one of splitGames(text)) {
+        const game = parseGame(one).find(g => g.moves.length);
+        if (game) return game;
+    }
+}
+
 // PGN YYYY.MM.DD (with `??` for unknown parts) -> DD.MM.YYYY, with whatever is known
 function formatDate(pgnDate) {
     const m = /^(\d{4}|\?{4})[.\-](\d{2}|\?{2})[.\-](\d{2}|\?{2})/.exec(String(pgnDate || '').trim());
@@ -978,7 +986,7 @@ function gradeAttempt({lines, color, uci, afterCp = null, sacrifice = false, isR
 
 // What the page and the tests call; the parse and statistics steps stay internal.
 root.MephistoReviewCore = {
-    parsePgn, clockToSeconds, formatDate, gamePhases, phaseOf, LEVELS,
+    parsePgn, firstGame, clockToSeconds, formatDate, gamePhases, phaseOf, LEVELS,
     toWhiteCp, isMateScore, winPercent, moveAccuracy, classify, lossScale, sacrificesMaterial, threatsOf, onlyLegalMove, CLASS_ORDER, MATE_CP,
     accuracyFor, phaseAccuracy, indicators, evidence, estimate, parseInfo, clamp,
     whiteSwings, turningPoint, keyMoments, mistakeStops, stepToStop, reviewSide, bookExit, STOP_CLASSES, reachOf, markReach, errorProfile,
