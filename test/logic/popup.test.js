@@ -8723,7 +8723,7 @@ const G1 = (() => {
         const sent = [];
         let ready = null, lastError = null;
         const chrome = {runtime: {sendMessage: (m, cb) => { sent.push(m); if (cb) cb(ready); }, get lastError() { return lastError; }}};
-        const c = mk({chrome, UPDATE_REPO_SLUG: 'o/r', show_notice: (el) => { el.hidden = false; }}, [fnSrc('show_update_notice')]);
+        const c = mk({chrome, UPDATE_REPO_SLUG: 'o/r', show_notice: (el) => { el.hidden = false; }}, [fnSrc('set_update_notice'), fnSrc('show_update_notice')]);
         const mkEl = () => ({hidden: true, textContent: '', href: ''});
         const res = {latest: '9.9', current: '9.8'};
         const el1 = mkEl();
@@ -12825,7 +12825,7 @@ const G1 = (() => {
             chrome: {runtime: {lastError: null, getManifest: () => ({version: '9.9.9'}), sendMessage() {}},
                      storage: {local: {get: (k, cb) => cb({mephisto_whats_new: note}), remove() {}}}},
             UPDATE_REPO_SLUG: 'x/y', show_notice() {}, check_for_update_assets() {}});
-        vm.runInContext(declSrc(psrc, 'check_for_update'), c);
+        vm.runInContext(declsOf(psrc, ['set_update_notice', 'check_for_update']), c);
         c.check_for_update();
         return {text: el.textContent, title: el.title};
     };

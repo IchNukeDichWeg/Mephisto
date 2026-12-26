@@ -9584,6 +9584,14 @@ const {record_nps_sample, bench_client, bench_on_message, advice_bench_owed, rec
 
 const {notice_key, show_notice, hide_notice} = self.MephistoParts.notices(popup);
 
+// The notice's text, its real address (in case the click handler never runs) and what a click asks of the worker:
+// in-page, target="_blank" is unreliable. Not shown from here: a second show_notice could queue it twice.
+function set_update_notice(el, text, url, message = {openUrl: url}) {
+    el.textContent = text;
+    el.href = url;
+    el.onclick = (e) => { e.preventDefault(); chrome.runtime.sendMessage(message); };
+}
+
 function check_for_update() {
     const el = PANEL_ROOT.getElementById('update-notice');
     if (!el) return;
@@ -9598,15 +9606,12 @@ function check_for_update() {
             // language it would make a two-language sentence, so there it goes to the tooltip instead.
             let en_ui = true;
             try { en_ui = MephistoI18n.lang === MephistoI18n.DEFAULT_LANG; } catch (e) { /* no i18n layer: English */ }
-            el.textContent = note.headline && en_ui
-                ? i18n('panel.updated_to_with_note', 'Updated to v{v} - {note}',
-                    {v: note.version, note: note.headline})
-                : i18n('panel.updated_to', 'Updated to v{v}', {v: note.version});
+            set_update_notice(el, note.headline && en_ui
+                ? i18n('panel.updated_to_with_note', 'Updated to v{v} - {note}', {v: note.version, note: note.headline})
+                : i18n('panel.updated_to', 'Updated to v{v}', {v: note.version}),
+                `https://github.com/${UPDATE_REPO_SLUG}/releases/tag/v${note.version}`);
             el.title = note.headline && !en_ui ? note.headline : '';
             show_notice(el);
-            const url = `https://github.com/${UPDATE_REPO_SLUG}/releases/tag/v${note.version}`;
-            el.href = url;
-            el.onclick = (e) => { e.preventDefault(); chrome.runtime.sendMessage({openUrl: url}); };
         });
     } catch (e) { /* extension context gone */ }
 }
@@ -9616,11 +9621,9 @@ function check_for_update_assets(el) {
     try {
         chrome.runtime.sendMessage({assetsCheck: true}, (res) => {
             if (chrome.runtime.lastError || !res || res.ok) return check_for_update_version(el);
-            el.textContent = i18n('panel.incomplete_install',
-                'Engines missing - you have the update-only download. Get the full zip.');
-            el.href = `https://github.com/${UPDATE_REPO_SLUG}/releases/latest`;
+            set_update_notice(el, i18n('panel.incomplete_install', 'Engines missing - you have the update-only download. Get the full zip.'),
+                `https://github.com/${UPDATE_REPO_SLUG}/releases/latest`);
             show_notice(el);
-            el.onclick = (e) => { e.preventDefault(); chrome.runtime.sendMessage({openUrl: el.href}); };
         });
     } catch (e) { /* extension context gone */ }
 }
@@ -9641,29 +9644,21 @@ function check_for_update_version(el) {
 }
 
 function show_update_notice(el, res) {
-    el.textContent = i18n('panel.update_available', 'Update available - v{latest} (you have v{current})',
-                          {latest: res.latest, current: res.current});
-    show_notice(el);
-    // the real destination on the anchor too, in case the handler below never runs
     const url = res.url || `https://github.com/${UPDATE_REPO_SLUG}/releases/latest`;
-    el.href = url;
-    // in-page, target="_blank" is unreliable: let the worker open it
-    el.onclick = (e) => { e.preventDefault(); chrome.runtime.sendMessage({openUrl: url}); };
+    set_update_notice(el, i18n('panel.update_available', 'Update available - v{latest} (you have v{current})',
+        {latest: res.latest, current: res.current}), url);
+    show_notice(el);
     // The panel cannot install (no showDirectoryPicker or extension IndexedDB in the page), so a click hands
     // off to the worker. Self-update off -> the release page; on + ready -> install; on, not ready -> the
     // Updates section, to pick the missing folder or permission rather than do it by hand on GitHub.
     chrome.runtime.sendMessage({updateReady: true}, (ready) => {
         if (chrome.runtime.lastError) return;
         if (ready?.ok) {
-            el.textContent = i18n('panel.update_install_now',
-                'Update available - v{latest} (you have v{current}) - click to install',
-                {latest: res.latest, current: res.current});
-            el.onclick = (e) => { e.preventDefault(); chrome.runtime.sendMessage({startUpdate: true}); };
+            set_update_notice(el, i18n('panel.update_install_now', 'Update available - v{latest} (you have v{current}) - click to install',
+                {latest: res.latest, current: res.current}), url, {startUpdate: true});
         } else if (ready?.enabled) {
-            el.textContent = i18n('panel.update_finish_setup',
-                'Update available - v{latest} - finish setting up automatic updates',
-                {latest: res.latest});
-            el.onclick = (e) => { e.preventDefault(); chrome.runtime.sendMessage({openUpdates: true}); };
+            set_update_notice(el, i18n('panel.update_finish_setup', 'Update available - v{latest} - finish setting up automatic updates',
+                {latest: res.latest}), url, {openUpdates: true});
         }
     });
 }
