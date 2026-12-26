@@ -230,59 +230,61 @@ function playAutomove(response) {
                 // the click did not take: ask again, as a resume so the popup's dedupe lets it through
                 if (openPickerFor(response.move, response.forPush)) repushAsResume();
             })
-            .catch(e => {
-                console.warn('Mephisto: promotion pick failed:', e);
-                // a click Chrome refuses is asked again only slowly; the panel shows the reason
-                if (!e?.clickRefused) repushAsResume(); else repushAfterRefusal();
-            })
+            .catch(e => askAgain(e, gen))
             .finally(() => endMoving(gen));
         return;
     }
     if (!response.fourpc && !boardStillMatchesAnalysis(response.forPush)) {
-        dropMove({key: 'panel.msg.board_moved_on', text: 'The board moved on while it was thinking: re-analysing.'},
-            'DROPPED: board no longer matches the analysed position');
-        mismatchAborts++;
-        console.warn(`Mephisto: board changed since the analysed position -- move dropped, re-scraping (${mismatchAborts} so far)`);
-        // a resume, so the popup's own dedupe does not swallow the (often identical) re-push
-        repushAsResume(pushWhenSettled);
+        dropMovedOn('DROPPED: board no longer matches the analysed position');
+        console.warn('Mephisto: board changed since the analysed position -- move dropped, re-scraping');
         return;
     }
     // the think/move timing the popup read fresh for this move, so slider changes apply at once
     moveTiming = response.timing || null;
     if (moveTiming) Object.assign(config, moveTiming);
     const gen = beginMoving(response.think, response.verify === false);
-    // A rejected click escapes the sync try below: re-push as a resume, as the mismatch abort does.
-    const failed = (e) => {
-        console.warn('Mephisto: automove failed:', e);
-        // a click Chrome refuses is asked again only slowly; the panel shows the reason
-        if (e?.clickRefused) { repushAfterRefusal(); return; }
-        repushAsResume();
-    };
+    let playing;
     try {
-        // Dispatch on the SHAPE of the message, never on our own config copy: the two copies can
-        // disagree, and the wrong reader then silently skipped the move.
-        if (response.fourpc && !is4PCGame()) {
-            dropMove({key: 'panel.msg.fourpc_not_playable',
-                text: 'This four-player board is not playable: open a game or the analysis board.'},
-                'DROPPED: 4PC move outside a game url', {path: location.pathname});
-            endMoving();
-        } else if (response.fourpc) {
-            // first, on an explicit flag: 4PC must never be reached by shape inference
-            simulateMove4PC(response.move, response.think ?? null, gen).catch(failed).finally(() => endMoving(gen));
-        } else if (response.premoves) {
-            simulatePremoveSequence(response.premoves, gen).catch(failed).finally(() => endMoving(gen));
-        } else if (response.move) {
-            simulateMoveVerified(response.move, response.deselect, response.verify, response.think ?? null,
-                                 2, null, gen)
-                .catch(failed).finally(() => endMoving(gen));
-        } else {
-            endMoving();
-            console.warn('Mephisto: automove with no move to play -- ignored');
-        }
+        playing = startAutomove(response, gen);
     } catch (e) {
-        endMoving(); // a sync throw (e.g. board vanished) must not leave `moving` stuck true
         console.warn('Mephisto: automove failed:', e);
     }
+    // nothing was started, or it threw at once (the board vanished): `moving` must not stay set
+    if (playing) playing.catch(e => askAgain(e, gen)).finally(() => endMoving(gen));
+    else endMoving();
+}
+
+// Starts the move and returns its promise, or nothing when there is no move to play. Decided by the SHAPE of
+// the message, never by our own config copy: the two copies can disagree, and the wrong reader then silently
+// skipped the move.
+function startAutomove({move, premoves, fourpc, deselect, verify, think = null}, gen) {
+    if (fourpc) {   // first, on an explicit flag: 4PC must never be reached by shape inference
+        if (is4PCGame()) return simulateMove4PC(move, think, gen);
+        dropMove({key: 'panel.msg.fourpc_not_playable',
+            text: 'This four-player board is not playable: open a game or the analysis board.'},
+            'DROPPED: 4PC move outside a game url', {path: location.pathname});
+    } else if (premoves) {
+        return simulatePremoveSequence(premoves, gen);
+    } else if (move) {
+        return simulateMoveVerified(move, deselect, verify, think, 2, null, gen);
+    } else {
+        console.warn('Mephisto: automove with no move to play -- ignored');
+    }
+}
+
+// A move that failed on the way: the position is pushed again, as a resume, so the popup's own dedupe does not
+// swallow it. A session a newer move or a closed panel has replaced asks for nothing.
+function askAgain(e, gen) {
+    console.warn('Mephisto: automove failed:', e);
+    if (gen !== moveGen) return;
+    // a click Chrome refuses is asked again only slowly; the panel shows the reason
+    if (e?.clickRefused) repushAfterRefusal(); else repushAsResume();
+}
+
+// The board is not the one the move was computed for: nothing is clicked, and the new one is analysed.
+function dropMovedOn(...trace) {
+    dropMove({key: 'panel.msg.board_moved_on', text: 'The board moved on while it was thinking: re-analysing.'}, ...trace);
+    repushAsResume(pushWhenSettled);
 }
 
 // The panel's settings arrive (on open, and after every change).
@@ -2637,8 +2639,7 @@ function ourTrapDoorHalfTurn(orientation) {
 // Mismatch guard: by the time a move comes back the board may have moved on (a reply, a takeback, a
 // torn read), and a correct answer to a stale board plays like a blunder. One extra scrape, compared
 // on the same key the push used; an unreadable scrape ('no') counts as a mismatch.
-let mismatchAborts = 0; // a rising count means the board is outrunning us
-
+//
 // `forPush` is the scrape the PANEL computed this move from. Our own last push differs when the panel
 // declined one (a puzzle misread), which played a previous puzzle's answer into the next (measured 3x).
 // Absent (a pasted FEN, the panel's own board, or in four-player), lastPushKey is the reference.
@@ -3934,9 +3935,7 @@ function simulateMove4PC(move, think = null, sessionGen = undefined) {
             if (!pickedUp) {
                 // the board again: a move you played yourself during the think starts no new search here
                 if (!boardStillMatchesAnalysis(null)) {
-                    dropMove({key: 'panel.msg.board_moved_on', text: 'The board moved on while it was thinking: re-analysing.'},
-                        'DROPPED: 4PC board moved on during the think delay', {move, sq});
-                    repushAsResume(pushWhenSettled);
+                    dropMovedOn('DROPPED: 4PC board moved on during the think delay', {move, sq});
                     return false;
                 }
                 // Autoplay switched off, or the tab left
@@ -6208,12 +6207,8 @@ function simulateMove(move, deselect, think = null, sessionGen = undefined, dire
         // advances itself (Auto-Next puzzles) can move on inside it (measured: g1g2, right for an
         // endgame, played into an unrelated middlegame).
         if (!is4PC() && pendingForPush && !boardStillMatchesAnalysis(pendingForPush)) {
-            dropMove({key: 'panel.msg.board_moved_on', text: 'The board moved on while it was thinking: re-analysing.'},
-                'DROPPED: board moved on during the think delay');
-            mismatchAborts++;
+            dropMovedOn('DROPPED: board moved on during the think delay');
             lastAimed = `${move}->NOT CLICKED (board moved on during the think)`;
-            // same recovery as the arrival-time drop: clear both dedupes and re-push
-            repushAsResume(pushWhenSettled);
             return false;
         }
         const held = moveHeldBack();

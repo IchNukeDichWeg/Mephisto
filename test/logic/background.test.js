@@ -797,21 +797,21 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
            r2 && !r2.clickRefused && p.idle === null, {r2, idle: p.idle});
     })();
 
-    // page: the refusal ends the move, and failed() does not re-push it
+    // page: the refusal ends the move, and askAgain() does not re-push it at once
     const csrc = contentSource();
     const c = vm.createContext({console: {log() {}, warn() {}}, Date, Error, pushes: 0, slow: 0});
-    vm.runInContext(`var backendDownUntil = 0, BACKEND_RETRY_MS = 30000, lastPushKey = 'k', lastDisplayKey = 'k', resumePush = false;
+    vm.runInContext(`var backendDownUntil = 0, BACKEND_RETRY_MS = 30000, lastPushKey = 'k', lastDisplayKey = 'k', resumePush = false, moveGen = 1;
         function schedulePush() { pushes++; } function repushAfterRefusal() { slow++; }
         ${declSrc(csrc, 'backendRefused')}
         ${declSrc(csrc, 'repushAsResume')}
-        ${declSrc(csrc, 'failed').trimStart()}`, c);
+        ${declSrc(csrc, 'askAgain')}`, c);
     const thrown = (() => { try { vm.runInContext(`backendRefused({clickRefused: 'x'})`, c); return null; } catch (e) { return e; } })();
     ok('SWALLOW-1: the page turns a refused click into a rejection marked clickRefused', thrown && thrown.clickRefused === true);
-    vm.runInContext('failed(' + 'Object.assign(new Error("click refused: x"), {clickRefused: true}))', c);
+    vm.runInContext('askAgain(Object.assign(new Error("click refused: x"), {clickRefused: true}), 1)', c);
     // (it used to end there for good; a refusal that clears, a frame gone or DevTools closed, then sat)
     ok('SWALLOW-1: a refused click is not re-pushed at once (no fast loop), only asked again slowly',
        c.pushes === 0 && vm.runInContext('resumePush', c) === false && vm.runInContext('lastPushKey', c) === 'k' && c.slow === 1);
-    vm.runInContext('failed(new Error("backend click refused"))', c);
+    vm.runInContext('askAgain(new Error("backend click refused"), 1)', c);
     ok('SWALLOW-1: any other failed click still re-pushes the position as a resume', c.pushes === 1 && vm.runInContext('resumePush', c) === true);
 }
 // ---- audit 3.1.330 SYSA-1 / PAGEB-2: switching the debugger capture on re-arms tabs already on a puzzle page ----

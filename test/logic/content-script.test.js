@@ -363,7 +363,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     ok('Autoplay switched off during the think stops it', held({ap: false}) === 'autoplay');
     ok('...but not a move asked for by hand', held({ap: false, manual: true}) === null);
     ok('tabbing away holds it, unless Background Play is on', held({ap: true, active: false}) === 'hidden' && held({ap: true, active: false, bg: true}) === null);
-    ok('the click guard asks, after the board check', /boardStillMatchesAnalysis\(pendingForPush\)\) \{\s*dropMove\(\{key: 'panel\.msg\.board_moved_on'[\s\S]{0,700}const held = moveHeldBack\(\);/.test(csrc));
+    ok('the click guard asks, after the board check', /boardStillMatchesAnalysis\(pendingForPush\)\) \{\s*dropMovedOn\([\s\S]{0,300}const held = moveHeldBack\(\);/.test(csrc));
 }
 // ---- PAGE-16: a move that clicked nothing has nothing to verify ------------------------------
 {
@@ -1728,7 +1728,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
 // ---- audit 3.1.331 CONTENT1-1: an automove's timing does not leak into the in-page panel's own config ----
 {
     const cs = contentSource();
-    const src = declSrc(cs, 'handleExtensionMessage'), helpers = ['answerPositionPoll', 'playAutomove', 'adoptPanelConfig', 'setPanelStyle'].map(n => declSrc(cs, n)).join('\n');
+    const src = declSrc(cs, 'handleExtensionMessage'), helpers = ['answerPositionPoll', 'playAutomove', 'startAutomove', 'askAgain', 'dropMovedOn', 'adoptPanelConfig', 'setPanelStyle'].map(n => declSrc(cs, n)).join('\n');
     // the real handler, every free name it reaches resolved through one scope: explicit state below,
     // any other non-global name a no-op that returns a settled promise (the click simulators chain .catch/.finally)
     const vars = {moving: false, movingSince: 0, movingSpeculative: false, config: null, location: {pathname: '/game/1', href: ''},
@@ -6392,7 +6392,7 @@ function panelDragRig(opts = {}) {
     timers.length = 0; vm.runInContext(`lastPushKey = null; repushAfterRefusal(); lastPushKey = 'white|D'`, c);
     const p0 = c.pushes; timers.shift().f();
     ok('REFUSED-RETRY-1: a key read as null still asks (it used to drop the retry silently)', c.pushes === p0 + 1, c.pushes - p0);
-    ok('REFUSED-RETRY-1: the automove failure path uses it', /if \(e\?\.clickRefused\) \{ repushAfterRefusal\(\); return; \}/.test(src));
+    ok('REFUSED-RETRY-1: the automove failure path uses it', /if \(e\?\.clickRefused\) repushAfterRefusal\(\); else repushAsResume\(\);/.test(declSrc(src, 'askAgain')));
 })().catch(e => { fails++; console.log('FAIL REFUSED-RETRY-1 threw: ' + (e && e.stack || e)); });
 // ---- GRIND-REARM-1: a Grind press that did not start a game is tried again while the end box stays ----
 {
@@ -6416,7 +6416,7 @@ function panelDragRig(opts = {}) {
 // ---- BGPLAY-RELEASE-1: switching Background Play on releases a move held while the tab was away ----
 {
     const cs = contentSource();
-    const src = declSrc(cs, 'handleExtensionMessage'), helpers = ['answerPositionPoll', 'playAutomove', 'adoptPanelConfig', 'setPanelStyle'].map(n => declSrc(cs, n)).join('\n');
+    const src = declSrc(cs, 'handleExtensionMessage'), helpers = ['answerPositionPoll', 'playAutomove', 'startAutomove', 'askAgain', 'dropMovedOn', 'adoptPanelConfig', 'setPanelStyle'].map(n => declSrc(cs, n)).join('\n');
     const run = (deferred, bg) => {
         const vars = {moving: false, moveTiming: null, deferredWhileHidden: deferred, resumePush: false, lastPushKey: 'k', lastDisplayKey: 'k',
             config: null, pushes: 0, schedulePush() { vars.pushes++; }, console: {log() {}, warn() {}}};
