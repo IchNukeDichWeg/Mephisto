@@ -116,23 +116,12 @@ function editPanelTabs(edit) {
   })).catch(() => {});
 }
 
-// The parsed locale tables, kept so that only the first open reads the files. A failed read is not kept.
-const localeTables = new Map();   // lang -> Promise of its table, or of null
-function localeTable(lang) {
-  if (!localeTables.has(lang)) {
-    localeTables.set(lang, MephistoI18n.fetchLocale(lang).catch(() => null).then((table) => {
-      if (!table) localeTables.delete(lang);
-      return table;
-    }));
-  }
-  return localeTables.get(lang);
-}
-
 // The panel's language, with English for the keys it lacks only: the whole English table was another
 // 150 KB on every open, and a complete translation uses none of it. All of English when the language is unreadable.
 async function panelStrings(lang) {
-  if (lang === MephistoI18n.DEFAULT_LANG) return {strings: await localeTable(lang), en: null};
-  const [strings, en] = await Promise.all([localeTable(lang), localeTable(MephistoI18n.DEFAULT_LANG)]);
+  const {localeTable, DEFAULT_LANG} = MephistoI18n;
+  if (lang === DEFAULT_LANG) return {strings: await localeTable(lang), en: null};
+  const [strings, en] = await Promise.all([localeTable(lang), localeTable(DEFAULT_LANG)]);
   return {strings, en: strings && en ? Object.fromEntries(Object.entries(en).filter(([k]) => strings[k] == null)) : en};
 }
 

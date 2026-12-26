@@ -2622,7 +2622,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     // dropdowns stayed in the old language until the page was re-entered.
     const src = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.js', 'utf8');
     const body = methodSrc(src, 'AppearanceSettings', 'init');
-    const inits = [];
+    const inits = []; let applied = 0;
     const listeners = {};
     const sel = (id) => ({ id, value: '', options: [{}], add() {}, addEventListener() {}, dispatchEvent() {}, setAttribute() {}, classList: { toggle() {} } });
     const ctx = {
@@ -2633,19 +2633,21 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
             getElementById: (id) => sel(id),
             querySelectorAll: (q) => q.split(',').map(s => s.trim()).map(s => s.startsWith('#') ? sel(s.slice(1)) : sel(s)),
         },
-        window: { mephistoApplyTheme() {}, mephistoApplyLanguage: () => Promise.resolve() },
+        window: { mephistoApplyTheme() {}, mephistoApplyLanguage: async () => { applied++; } },
         Base: class { registerFormElement(name) { return { name, missing: false, elem: null, getValue: () => name === 'arrow_palette' ? 'default' : 'de', registerChangeListener: (fn) => { (listeners[name] = listeners[name] || []).push(fn); } }; } },
     };
     let Page, refreshed = 0;
     try { Page = vm.runInNewContext('(class extends Base {\n' + body + '\n})', ctx); } catch (e) { ok('SMALLPAGES-3 (3.1.335): appearance init slices and compiles', false, String(e)); return; }
-    Object.assign(new Page(), {refreshChanged() { refreshed++; }, nameControls() {}}).init();
+    const page = Object.assign(new Page(), {refreshChanged() { refreshed++; }, nameControls() {}}); page.init();
+    page.populating = true; for (const fn of listeners.language) fn(); page.populating = false;
     const before = inits.length;
-    for (const fn of listeners.language || []) fn();
+    for (const fn of listeners.language) fn();
     setTimeout(() => {
         const after = inits.slice(before).flat();
         ok('SMALLPAGES-3 (3.1.335): a language change rebuilds the Theme dropdown', after.includes('theme_select'), inits);
         ok('SMALLPAGES-3 (3.1.335): a language change rebuilds the Arrow Palette dropdown', after.includes('arrow_palette_select'), inits);
         eq('...and writes "Changed only" and the Reset buttons again', refreshed, 1);
+        eq('OP: filling the page with the stored language does not load it a second time', applied, 1);
     }, 20);
 })();
 // ---- GENERALJS-2: a forced re-init of General ends the earlier init's hotkey capture ----
@@ -3151,7 +3153,16 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     ok('G5: a language that fails to load falls back to English as the active table', N.lang === 'en' && N.t('k') === 'locales/en.json', N.lang);
     missing = new Set(['locales/en.json', 'locales/it.json']);
     const kept = await N.use('it');
-    ok('G5: when nothing loads, the tables already active are kept', N.lang === 'en' && kept.k === 'locales/en.json', N.lang);
+    ok('G5: a language whose file is gone leaves the English that was read earlier', N.lang === 'en' && kept.k === 'locales/en.json', N.lang);
+    const seen = fetched.length;
+    await Promise.all([N.use('fr'), N.use('fr')]);
+    eq('G5: a language read once is not read again, a failed one is', [N.lang, fetched.length - seen, (missing = new Set(), await N.use('de')).k], ['fr', 0, 'locales/de.json']);
+    // German answers after English was picked: the page shows what was picked last, and both calls end on it
+    const slow = [], R = load({navigator: {}, fetch: (u) => new Promise(r => slow.push(() => r({ok: true, json: async () => ({k: u})})))});
+    const picks = [R.use('de'), R.use('en')];
+    for (let i = 0; i < 9; i++) { slow.shift()?.(); await null; }
+    slow.forEach(f => f());
+    eq('G5: of two quick picks the last one stands', [(await Promise.all(picks)).map(s => s.k), R.lang], [['locales/en.json', 'locales/en.json'], 'en']);
 })().catch(e => { fails++; console.log('FAIL G5: i18n checks threw: ' + (e && e.stack || e)); });
 // G5: config-store.js accessors (the real file, whole, over stubbed storage)
 (async () => {

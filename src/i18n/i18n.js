@@ -90,14 +90,31 @@ async function fetchLocale(lang) {
     return res.ok ? res.json() : null;
 }
 
-async function use(lang) {
-    const en = (lang === DEFAULT_LANG) ? null : await fetchLocale(DEFAULT_LANG).catch(() => null);
-    const obj = await fetchLocale(lang).catch(() => null);
-    // nothing loaded (an update swapped the files mid-fetch): keep what is active
-    if (!obj && !en) return strings;
-    setFallback(en || obj);
-    setStrings(obj ? lang : DEFAULT_LANG, obj || en);
-    return strings;
+// The parsed tables, kept so that each file is read once per context. A failed read is not kept.
+const tables = new Map();   // lang -> Promise of its table, or of null
+function localeTable(lang) {
+    if (!tables.has(lang)) {
+        tables.set(lang, fetchLocale(lang).catch(() => null).then((table) => {
+            if (!table) tables.delete(lang);
+            return table;
+        }));
+    }
+    return tables.get(lang);
+}
+
+// The last language asked for wins, however long each file takes; an earlier call ends with it.
+let newest = null;
+function use(lang) {
+    const run = (async () => {
+        const [en, obj] = await Promise.all([localeTable(DEFAULT_LANG), localeTable(lang)]);
+        if (newest !== run) return newest;
+        // nothing loaded (an update swapped the files mid-fetch): keep what is active
+        if (!obj && !en) return strings;
+        setFallback(en || obj);
+        setStrings(obj ? lang : DEFAULT_LANG, obj || en);
+        return strings;
+    })();
+    return newest = run;
 }
 
 // data-i18n replaces the FIRST TEXT NODE, not textContent, which would delete an icon or a live value
@@ -268,7 +285,7 @@ function nodes(count) {
 
 root.MephistoI18n = {
     LANGUAGES, LANG_CODES, DEFAULT_LANG, pickLanguage,
-    t, apply, use, setStrings, setFallback, fetchLocale, format, num, bytes,
+    t, apply, use, setStrings, setFallback, fetchLocale, localeTable, format, num, bytes,
     ERRORS, errText, errMsg, fail, nativeSetup, nativeUpdate, nodes,
     get lang() { return current; },
 };
