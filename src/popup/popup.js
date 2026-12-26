@@ -9957,14 +9957,8 @@ function copy_diagnostics(onDone = () => {}, page = null) {
         reason: idle_reason_text,
         search: search_state(),
         fen: last_eval.fen || '',
-        // every toggle that changes what the panel does
-        toggles: ['autoplay', 'premove', 'help_mode', 'manual_mode', 'humanize', 'puzzle_mode',
-                  'puzzle_capture', 'puzzle_capture_cdp', 'clock_mode', 'mirror_mode', 'direct_moves',
-                  'background_play', 'verbose_log', 'tablebase', 'refute', 'second_opinion',
-                  'human_error', 'opp_prep', 'game_log', 'time_trouble',
-                  'complexity_clock', 'human_times', 'player_book',
-                  'auto_resign', 'auto_draw', 'session_stats']
-            .filter(k => config[k]).concat(config.playstyle === 'fighter' ? ['fighter'] : []).join(' ') || 'none on',
+        // every switch that is on, by name
+        toggles: Object.keys(config).filter(k => config[k] === true).concat(config.playstyle === 'fighter' ? ['fighter'] : []).join(' ') || 'none on',
         // or a dead content script and a page with no board give identical reports
         content: page ? page.content : (() => { try { return self.MephistoContent?.status?.() || 'no page script'; }
                           catch (e) { return 'status threw: ' + (e && e.message); } })(),

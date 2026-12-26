@@ -3838,7 +3838,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
     // the real copy_diagnostics in the toolbar popup page; `answer` is what the tab's content script sends back
     const popupCtx = (answer) => new Promise(done => {
         const c = vm.createContext({IS_CONTENT_SCRIPT: false, MY_TAB_ID: 5, location: {hostname: ID, pathname: '/src/popup/popup.html'},
-            config: {engine: 'x'}, PANEL_ROOT: {getElementById: () => null}, idle_reason_text: '', search_state: () => '',
+            config: {engine: 'x', simon_says_mode: true, premove: false, threads: 4, drag_moves: true, playstyle: 'fighter'}, PANEL_ROOT: {getElementById: () => null}, idle_reason_text: '', search_state: () => '',
             last_eval: {fen: ''}, last_puzzle_answer: '', copy_text: async () => true,
             chrome: {runtime: {lastError: null, sendMessage: (m) => done(m.diagnostics)},
                      tabs: {sendMessage: (id, m, cb) => setTimeout(() => {
@@ -3884,6 +3884,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
            res?.live?.site === 'lichess (toolbar popup)' && res.live.path === '/<id>' && !JSON.stringify(res.live).includes(ID), res?.live);
         ok('CONTEXT-4: ...and carries the live tab\'s content status instead of "no page script"',
            /config=yes/.test(res?.live?.content || ''), res?.live);
+        ok('a report names every switch that is on, Hand & Brain too, and the Fighter style', res?.live?.toggles === 'simon_says_mode drag_moves fighter', res?.live?.toggles);
         ok('CONTEXT-4: a tab that cannot answer says so, still without the id',
            res?.dead?.site === 'toolbar popup' && /did not answer/.test(res.dead.content) && !JSON.stringify(res.dead).includes(ID), res?.dead);
         ok('SYSA-2: the worker strips the extension id from every field of the report', res?.bgLeak === false, res);
