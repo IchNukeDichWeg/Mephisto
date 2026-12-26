@@ -775,7 +775,7 @@ async function updateCheck(force = false) {   // force: the Updates page's butto
       const plain = headline.replace(/\*\*|__|`/g, '').replace(/^v?\d+(\.\d+)*\s*-+\s*/, '');
       const stop = plain.search(/[.!?](\s|$)/);
       result = {latest, url: json.html_url, asset: asset?.browser_download_url || null,
-                size: asset?.size || 0, name: json.name || '',
+                size: asset?.size || 0, digest: asset?.digest || null, name: json.name || '',
                 headline: (stop > 0 ? plain.slice(0, stop + 1) : plain).slice(0, 200)};
     }
   } catch { /* offline, or no JSON: a failed check, as below */ }

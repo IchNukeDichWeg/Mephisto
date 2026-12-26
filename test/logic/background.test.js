@@ -1474,10 +1474,24 @@ function relay(extra = {}, src = '') {
     ok('...and Install over a marker that parses to null drops it and carries on instead of a TypeError',
        !e2 && !r2.kids.has('.mephisto-staging'), e2 && [e2.code, e2.name, e2.message]);
 })().catch(e => { fails++; console.log('FAIL L29 checks threw: ' + (e && e.stack || e)); });
+// ---- the download is checked against what the release lists of it, before anything is written ----
+(async () => {
+    const {versionOf, folder, release, caught, updater} = rig;
+    const archive = release('3.1.332'), sha = 'sha256:' + require('crypto').createHash('sha256').update(new Uint8Array(archive)).digest('hex');
+    const run = async (listed) => {
+        const r = folder('3.1.331'), names = [...r.kids.keys()].join();
+        const res = await caught(updater({stored: r, running: '3.1.331', latest: '3.1.332', archive, listed}).install());
+        return [res.e?.code || 'installed', versionOf(r), [...r.kids.keys()].join() === names];
+    };
+    eq('a download with the listed size and digest is installed', await run({size: archive.byteLength, digest: sha}), ['installed', '3.1.332', false]);
+    eq('...one with another digest is MPH-U10, and the folder is as it was', await run({size: archive.byteLength, digest: sha.replace(/.$/, c => c === '0' ? '1' : '0')}), ['MPH-U10', '3.1.331', true]);
+    eq('...one of another size too', await run({size: archive.byteLength + 1, digest: sha}), ['MPH-U10', '3.1.331', true]);
+    eq('...a release that lists neither still installs', await run({size: 0, digest: null}), ['installed', '3.1.332', false]);
+})().catch(e => { fails++; console.log('FAIL the download check threw: ' + (e && e.stack || e)); });
 // ---- L28 (audit 3.1.330 follow-up): a "Latest" release whose tag is no version is ignored by the update check ----
 (async () => {
     const bg = workerSource();
-    const rel = (tag, extra) => ({tag_name: tag, html_url: 'u', name: tag, body: '', assets: [{name: `mephisto-${tag.replace(/^v/, '')}-update.zip`, browser_download_url: 'zip', size: 1}], ...extra});
+    const rel = (tag, extra) => ({tag_name: tag, html_url: 'u', name: tag, body: '', assets: [{name: `mephisto-${tag.replace(/^v/, '')}-update.zip`, browser_download_url: 'zip', size: 1, digest: 'sha256:ab'}], ...extra});
     const run = (latest, list) => {
         const c = vm.createContext({AbortController, AbortSignal, setTimeout, clearTimeout, Date, String, Array, parseInt, UPDATE_REPO: 'o/r', UPDATE_TTL_MS: 1,
             asked: [], chrome: {runtime: {getManifest: () => ({version: '3.1.330'})}, storage: {local: {get: async () => ({}), set: async () => {}}}}});
@@ -1489,6 +1503,7 @@ function relay(extra = {}, src = '') {
     const a = await run(rel('engines-v2'), list);
     ok('L28: an assets release marked Latest is not the version: the newest version release in the list is (v3.1.331, newer)',
        a.latest === '3.1.331' && a.newer === true && a.asset === 'zip', {latest: a.latest, newer: a.newer});
+    eq('...and the answer carries the size and the digest GitHub lists for the archive', [a.size, a.digest], [1, 'sha256:ab']);
     const b = await run(rel('4pc-nets'), list);
     ok('...a tag that only starts with a digit is not taken for version 4', b.latest === '3.1.331', b.latest);
     const c = await run(rel('engines-v2'), [rel('engines-v2')]);

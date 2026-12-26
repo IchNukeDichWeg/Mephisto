@@ -527,6 +527,16 @@ const MephistoUpdater = (function () {
         }
     }
 
+    // The bytes are the ones the release lists: GitHub's API names the size and the SHA-256 of each asset. An asset
+    // from before it did has no digest, and passes.
+    async function checkDownload(buf, {size, digest}) {
+        if (size > 0 && buf.byteLength !== size) throw fail('MPH-U10', null, `${buf.byteLength} bytes, the release lists ${size}`);
+        if (!digest) return console.warn('Mephisto updater: this release lists no digest, so the download is not checked against one');
+        const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', buf));
+        const got = 'sha256:' + [...hash].map(b => b.toString(16).padStart(2, '0')).join('');
+        if (got !== digest) throw fail('MPH-U10', null, `the download is ${got}, the release lists ${digest}`);
+    }
+
     async function install(onStatus = () => {}) {
         if (!(await enabled())) throw fail('MPH-U03');
         if (!(await hasPermission())) throw fail('MPH-U04');
@@ -551,6 +561,7 @@ const MephistoUpdater = (function () {
 
         onStatus(t('set.upd_downloading', 'Downloading v{version}…', {version: rel.latest}));
         const buf = await download(rel.asset);
+        await checkDownload(buf, rel);
 
         onStatus(t('set.upd_reading_archive', 'Reading the archive…'));
         const files = await readUpdateArchive(buf, rel.latest);

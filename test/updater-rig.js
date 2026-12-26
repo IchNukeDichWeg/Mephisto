@@ -81,10 +81,10 @@ const isNewer = (a, b) => a.localeCompare(b, 'en', {numeric: true}) > 0;
 // The updater of a page. `stored`: the folder it remembers; `served`: the folder Chrome loaded, whose files the
 // extension's own URLs read; `running`: the version Chrome runs (default: what the loaded folder holds now), `key`
 // its manifest key; `latest`: the newest release (default: the running one), `more` the paths that one adds;
-// `archive`: its zip, when it is not release(latest); `store`: chrome.storage.local; `globals`: over the page's own.
+// `archive`: its zip, when it is not release(latest); `listed`: what the release says of it (size, digest); `store`: chrome.storage.local; `globals`: over the page's own.
 // On top of the updater's own names: `I` (its MephistoI18n) and probes(), how often a served file was asked for.
 const scripts = {};
-function updater({stored, served = stored, running, key, latest, more, archive, store = {}, local, globals = {}} = {}) {
+function updater({stored, served = stored, running, key, latest, more, archive, listed, store = {}, local, globals = {}} = {}) {
     const request = (result) => { const r = {result}; setTimeout(() => r.onsuccess?.()); return r; };
     const version = () => running || (served && get(served, 'manifest.json') ? versionOf(served) : '1.0.0');
     const download = async () => {
@@ -93,7 +93,7 @@ function updater({stored, served = stored, running, key, latest, more, archive, 
     };
     let probes = 0;
     const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Blob, Response, DecompressionStream, Set, JSON, Promise,
-        setTimeout, clearTimeout, AbortController, ...globals,
+        setTimeout, clearTimeout, AbortController, crypto, ...globals,
         indexedDB: {open: () => request({close() {}, transaction: () => ({objectStore: () => ({get: () => request(stored), put: () => request()})})})},
         fetch: async (url, options) => {
             if (!url.startsWith('ext:/')) return (globals.fetch || download)(url, options);
@@ -104,7 +104,7 @@ function updater({stored, served = stored, running, key, latest, more, archive, 
         },
         chrome: {
             runtime: {getURL: (p) => 'ext:/' + p, getManifest: () => ({name: NAME, version: version(), ...(key && {key})}),
-                sendMessage: (m, cb) => cb({latest: latest || version(), newer: !!latest && isNewer(latest, version()), asset: 'https://example.invalid/u.zip'})},
+                sendMessage: (m, cb) => cb({latest: latest || version(), newer: !!latest && isNewer(latest, version()), asset: 'https://example.invalid/u.zip', ...listed})},
             permissions: {contains: async () => true},
             storage: {local: local || {get: async () => ({auto_update: true, ...store}), set: async (o) => { Object.assign(store, o); }}},
         }});
