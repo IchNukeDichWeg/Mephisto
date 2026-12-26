@@ -794,7 +794,6 @@ function redetect_position() {
     setup_fen = null;
     snap_crop = null;
     snap_follow_stop();
-    stash_setup_state();
     panel_line_reset('');   // or a key or strip click later jumps back into the old line
     forget_book();
     const setupRow = PANEL_ROOT.getElementById('setup-fen-row');
@@ -3480,7 +3479,7 @@ let snap_gen = 0;
 // A panel reload rebuilds the panel: carry a held position across it, and ONLY across it. One global storage
 // key, adopted on every boot, leaked a held position into every other tab's panel (where it blocked the live
 // game) and any tab's close wiped it for the rest. In-page, popup.js survives the rebuild (one copy per tab),
-// so the position waits in setup_carry; the toolbar popup's location.reload starts a new document, so
+// so the position waits in setup_carry (filled by panel_reload); the toolbar popup's location.reload starts a new document, so
 // panel_reload parks it in storage under its tab, and the reloaded popup reads it once.
 const SETUP_STASH_KEY = 'setup_fen_stash';
 const SETUP_STASH_MAX_AGE_MS = 10000;   // a reload that never booted (popup closed mid-reload) must not leave it behind
@@ -4124,9 +4123,8 @@ function panel_line_goto(idx) {
     panel_line_idx = idx;
     setup_fen = fen;
     // The panel takes over from Follow Screen (a running follow re-adopted the paused screen); snap_crop is
-    // kept so Follow can be switched back on. Stashed, or a rebuild restored the line's tip.
+    // kept so Follow can be switched back on.
     snap_follow_stop();
-    stash_setup_state();
     show_setup_fen(fen);
     setup_fen_msg(i18n('panel.fen.walking_line', 'Walking the panel line - play a move to continue from here, Re-detect to follow the page'));
     last_eval.fen = ''; prev_ply_count = 0;
@@ -4229,7 +4227,6 @@ function play_on_panel_board(from, to, promotion) {
     // Playing on the panel board ends Follow Screen (it read the paused screen back with the wrong side
     // to move); snap_crop is kept so Follow can resume. The row shows the "not following" message and FEN.
     snap_follow_stop();
-    stash_setup_state();
     show_setup_fen(next);
     setup_fen_msg(i18n('panel.fen.panel_board', 'Playing on the panel board - Re-detect to follow the page again'));
     last_eval.fen = ''; prev_ply_count = 0;
@@ -4605,7 +4602,6 @@ function snap_adopt(fen, before) {
         snap_seen.set(fen.split(' ')[0], {fen, before});
     }
     snap_recount = 0;
-    stash_setup_state();
     panel_line_reset(fen);   // the line starts here: a stale base left the forward key dead
     const input = PANEL_ROOT.getElementById('setup_fen_input');
     if (input) input.value = fen;
@@ -4792,7 +4788,6 @@ function apply_square_fix(square, piece) {
     setup_fen = next;
     const input = PANEL_ROOT.getElementById('setup_fen_input');
     if (input) input.value = next;
-    stash_setup_state();
     panel_line_reset(next);
     abandon_search();
     turn = next.split(' ')[1];   // the box may hold a side to move that was typed and not set yet
@@ -4863,7 +4858,6 @@ async function snap_position(crop) {
     snap_line_clear();
     snap_impossible = snap_reseeded = false;   // or a following loop would write over the squares to fix, shown below
     snap_crop = res.box || crop || null; // WHERE it was read from
-    stash_setup_state();
     update_snap_follow_button();
     panel_line_reset(fen);
     const input = PANEL_ROOT.getElementById('setup_fen_input');
@@ -4949,7 +4943,6 @@ function apply_setup_fen(keep_follow = false) {
     }
     snap_gen++;   // a read in flight must not land over this position
     setup_fen = parsed;
-    stash_setup_state();
     panel_line_reset(parsed);
     setup_fen_msg(i18n('panel.fen.set', 'Set - the panel is no longer following the page'));
     // a brand-new game: no stale pacing/premove/book state (the streak too, hidden from the new-game reset)
@@ -4972,7 +4965,6 @@ function clear_setup_fen() {
     snap_follow_stop();
     // drop the arrows drawn onto the region (Help Mode redraws its own)
     if (!config.help_mode) request_clear_hint();
-    stash_setup_state(); // clears the stash
     const row = PANEL_ROOT.getElementById('setup-fen-row');
     if (row) row.style.display = 'none';
     if (!setup_fen) return;         // only opened, never applied
@@ -6198,7 +6190,6 @@ function paint_idle_detection() {
 
 function panel_reload() {
     if (IS_CONTENT_SCRIPT) {
-        // the stash may lag setup_fen (a turn flip, a move on the panel board): park the current one
         if (self.MephistoContent?.reopenPanel) { stash_setup_state(); panel_rebuild_pending = true; }
         self.MephistoContent?.reopenPanel?.(); return;
     }
@@ -10265,8 +10256,7 @@ self.MephistoPanel = {
         setup_fen = null; snap_crop = null; setup_view = null;
         snap_gen++;   // a screen read still in flight lands on a closed panel and is dropped
         try { snap_follow_stop(); } catch (e) { /* ignore */ }
-        // setup_fen is null -> clears the carry; a rebuild keeps it for restore_setup_state
-        if (!rebuild) { try { stash_setup_state(); } catch (e) { /* ignore */ } }
+        if (!rebuild) setup_carry = null;
         try { stop_current_engine(); } catch (e) { /* ignore */ }
         // Drop any manual turn override so reopening auto-adjusts to the current position's real side.
         turn_override = null;
@@ -10283,7 +10273,6 @@ self.MephistoPanel = {
             const flipped = flip_fen_turn(setup_fen);
             if (!is_legal_position(flipped)) return; // handing the move over would be illegal
             setup_fen = flipped;
-            stash_setup_state();
             panel_line_reset(flipped);   // the old line's moves were made with the other side to move
             const input = PANEL_ROOT.getElementById('setup_fen_input');
             if (input) input.value = flipped;

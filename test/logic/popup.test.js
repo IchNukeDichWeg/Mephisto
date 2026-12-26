@@ -2554,13 +2554,6 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     })();
     ok('a recent failure shows the neutral failed label and does not ask again', /< UA_RETRY_MS\) label = UA_FAILED_LABEL;\s*else ua_ask\(/.test(psrc));
 }
-// ---- SYS-6: a new position or Re-detect ends the old panel line ----
-{
-    const psrc = panelSource();
-    ok('Re-detect and a set FEN both reset the line',
-       /stash_setup_state\(\);\s*panel_line_reset\(''\);/.test(psrc)
-       && /setup_fen = parsed;\s*stash_setup_state\(\);\s*panel_line_reset\(parsed\);/.test(psrc));
-}
 // ---- SYS-8: holds out longest ----
 {
     const psrc = panelSource();
@@ -5039,7 +5032,7 @@ print(json.dumps(r))`;
     }
     ok('PACE-FLOOR: over 300 settings no part of the delay ever grows', rnd.length === 0, rnd.slice(0, 2));
 }
-// ---- audit 3.1.331 POPUP2-6: walking the panel line stashes the walked-to position, so a panel rebuild restores it ----
+// ---- audit 3.1.331 POPUP2-6: a panel rebuild restores the position the panel line was walked to ----
 {
     const psrc = panelSource();
     const fn = (name) => declSrc(psrc, name) + '\n';
@@ -5058,15 +5051,15 @@ print(json.dumps(r))`;
             var setup_fen_msg = () => {}, abandon_search = () => {}, update_turn_badge = () => {}, render_panel_line = () => {},
                 update_snap_follow_button = () => {}, is_legal_position = () => true, on_new_pos = (f) => { shown = f; }, snap_follow_stop = () => {};`
             + ['stash_setup_state', 'restore_setup_state', 'panel_line_goto', 'show_setup_fen', 'forget_book'].map(fn).join('\n'), c);
-        vm.runInContext('stash_setup_state(); panel_line_goto(0); setup_fen = null; shown = null; snap_flipped = snap_side_set = false; restore_setup_state();', c);
+        vm.runInContext('panel_line_goto(0); stash_setup_state(); setup_fen = null; shown = null; snap_flipped = snap_side_set = false; restore_setup_state();', c);
     } catch (e) { err = e.message; }
     const back = err ? err : vm.runInContext('[setup_fen, shown]', c);
     ok('POPUP2-6: a rebuild after walking back one move restores the walked-to position, not the line\'s tip',
        !err && back[0] === f1 && back[1] === f1, back);
-    if (!err) vm.runInContext('explorer_out_of_book = true; panel_line_goto(-1); setup_fen = null; restore_setup_state();', c);
+    if (!err) vm.runInContext('explorer_out_of_book = true; panel_line_goto(-1); stash_setup_state(); setup_fen = null; restore_setup_state();', c);
     ok('...and walking back asks the book again', !err && c.explorer_out_of_book === false, c.explorer_out_of_book);
     ok('...a board the user turned by hand comes back turned, and stays the user\'s', !err && vm.runInContext('snap_flipped && snap_side_set', c) === true);
-    ok('POPUP2-6: ...and walking to the line\'s start stashes that too', !err && vm.runInContext('setup_fen', c) === base, err || vm.runInContext('setup_fen', c));
+    ok('POPUP2-6: ...and the line\'s start too', !err && vm.runInContext('setup_fen', c) === base, err || vm.runInContext('setup_fen', c));
 }
 // ---- audit 3.1.331 POPUP3-1: a puzzle move waiting out its pre-move pause is not played after Close/Panic or a toggle change ----
 (async () => {
@@ -7074,9 +7067,9 @@ print(json.dumps(r))`;
     const fn = (name) => declSrc(psrc, name) + '\n';
     const P1 = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR', P2 = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR';
     const make = () => {
-        const reads = [], stash = [], pos = [];
+        const reads = [], pos = [];
         const c = vm.createContext({config: {variant: 'chess'}, console: {log() {}, warn() {}}, Promise, String, Math, Date, clearInterval() {}, clearTimeout() {}});
-        c.self = c; c.reads = reads; c.stash = stash; c.pos = pos;
+        c.self = c; c.reads = reads; c.pos = pos;
         const susp = suspendOf(psrc).replace(/^    suspend: /, 'var suspend = ').replace(/},\s*$/, '};');
         const recheck = fn('redetect_position') + 'var recheck = redetect_position;';
         vm.runInContext(`var config = {variant: 'chess', help_mode: false}, setup_fen = null, snap_crop = null, setup_view = null, snap_flipped = false, snap_side_set = false,
@@ -7085,8 +7078,7 @@ print(json.dumps(r))`;
                 turn_override = null, turn_detected_prev = null, turn_detected_board = null, last_eval = {}, prev_ply_count = 0, opp_spend, opp_clock_mark, last_our_eval,
                 opp_turn_at, explorer_out_of_book, explorer_data, explorer_empty_streak, turn, fen_request_inflight = false;
             var ENGINE_CLIENT = 'x', PANEL_ROOT = {getElementById: () => null}, board = {orientation() {}};
-            var setup_fen_msg = () => {}, request_drag_select = () => {}, stash_setup_state = () => { stash.push(setup_fen); },
-                update_snap_follow_button = () => {}, panel_line_reset = () => {}, abandon_search = () => {}, is_legal_position = () => true,
+            var setup_fen_msg = () => {}, request_drag_select = () => {}, update_snap_follow_button = () => {}, panel_line_reset = () => {}, abandon_search = () => {}, is_legal_position = () => true,
                 on_new_pos = (f) => { pos.push(f); }, resolve_click_tab = async () => 1, err_line = (k) => k, err_code_line = () => '',
                 download_progress_text = () => '', render_unsure = () => {}, rotate_fen_180 = (f) => f, rotate_square_180 = (s) => s,
                 dispose_threat_human = () => {}, ua_dispose = () => {}, snap_follow_stop = () => {}, stop_current_engine = () => {},
@@ -7107,8 +7099,6 @@ print(json.dumps(r))`;
     await land(c, 0, P1); await p;
     ok('POPUP2-3 (3.1.337): a read that lands after the panel closed does not set the held position',
        vm.runInContext('setup_fen', c) === null && c.pos.length === 0, [vm.runInContext('setup_fen', c), c.pos]);
-    ok('POPUP2-3 (3.1.337): ...and does not write it back into the stash the next open restores from',
-       c.stash.every(f => f === null), c.stash);
     // (b) Re-detect during the read
     c = make();
     p = vm.runInContext('snap_position({x: 0, y: 0, w: 8, h: 8})', c);
@@ -7116,7 +7106,7 @@ print(json.dumps(r))`;
     vm.runInContext('recheck()', c);
     await land(c, 0, P1); await p;
     ok('POPUP2-3 (3.1.337): Re-detect pressed during a read stays on the live game',
-       vm.runInContext('setup_fen', c) === null && c.pos.length === 0 && c.stash.every(f => f === null), [vm.runInContext('setup_fen', c), c.pos, c.stash]);
+       vm.runInContext('setup_fen', c) === null && c.pos.length === 0, [vm.runInContext('setup_fen', c), c.pos]);
     // (c) closing the read row (back to the live game) before anything was set
     c = make();
     p = vm.runInContext('snap_position({x: 0, y: 0, w: 8, h: 8})', c);
@@ -7139,8 +7129,8 @@ print(json.dumps(r))`;
     p = vm.runInContext('snap_position({x: 0, y: 0, w: 8, h: 8})', c);
     await turns();
     await land(c, 0, P1); await p;
-    ok('POPUP2-3 (3.1.337): an uncancelled read still sets and stashes the position',
-       vm.runInContext('setup_fen', c) === P1 + ' w - - 0 1' && c.pos.length === 1 && c.stash[c.stash.length - 1] === P1 + ' w - - 0 1', [vm.runInContext('setup_fen', c), c.pos, c.stash]);
+    ok('POPUP2-3 (3.1.337): an uncancelled read still sets the position',
+       vm.runInContext('setup_fen', c) === P1 + ' w - - 0 1' && c.pos.length === 1, [vm.runInContext('setup_fen', c), c.pos]);
     // (f) follow-up FU-6: a FEN typed (Enter) while a read is in flight wins over the read landing later
     c = make();
     {
@@ -14325,7 +14315,7 @@ const G1 = (() => {
         const W = 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3';
         const mk = () => {
             const c = make(['=panel_line', '=panel_line_base', '=panel_line_idx', 'panel_line_reset', 'panel_line_push', 'panel_line_goto', 'pv_walk_back', 'pv_walk_forward',
-                'forget_book', 'pv_moves', 'flip_fen_turn', '=setup_carry', 'stash_setup_state', '=snap_last_error', '=snap_unexplained', '=SNAP_RESEED_AFTER', '=snap_fails',
+                'forget_book', 'pv_moves', 'flip_fen_turn', '=snap_last_error', '=snap_unexplained', '=SNAP_RESEED_AFTER', '=snap_fails',
                 '=SNAP_FAILS_TO_STOP', '=snap_misread', '=snap_line', '=snap_before', '=snap_seen', '=snap_own', '=SNAP_PREMOVE_MAX', '=snap_premove_ticks', '=snap_either', '=snap_odd', '=snap_odd_ticks', '=snap_recount', 'snap_odd_clear', 'snap_line_clear', '=ply_before', 'snap_odd_mended', 'snap_odd_note', 'trapdoor_renumbered', 'trapdoor_recount',
                 '=snap_impossible', '=snap_reseeded', 'snap_say_impossible', 'rotate_fen_180', 'snap_turned', 'snap_next', 'snap_adopt', 'snap_follow_tick', '=fen_cells', '=cells_placement', 'follow_infer_two', 'follow_explain', 'follow_misread', 'trapdoor_follow_from', 'follow_infer_ply', 'apply_castling_rights'], `
                 var config = {variant: 'chess'}, setup_fen = null, snap_crop = null, setup_view = null, snap_flipped = false, snap_side_set = false, turn = 'w', prev_ply_count = 0, turn_override = null;
@@ -14341,9 +14331,9 @@ const G1 = (() => {
         let c = mk();
         run(c, `PV = 'f1b5 a7a6'; setup_fen = ${JSON.stringify(W)}; panel_line_reset(setup_fen); on_new_pos(setup_fen); pv_walk_forward();
                 panel_line_goto(-1); PV = 'g8f6 b1c3'; P.flipTurn();`);
-        const flipped = run(c, `[setup_fen, panel_line.length, panel_line_base, setup_carry?.fen]`);
-        ok('BUG-06 (3.1.347): the turn switch on a held position starts the move line at the flipped position, and keeps it for a reload',
-            flipped[0].includes(' b ') && flipped[1] === 0 && flipped[2] === flipped[0] && flipped[3] === flipped[0], flipped);
+        const flipped = run(c, `[setup_fen, panel_line.length, panel_line_base]`);
+        ok('BUG-06 (3.1.347): the turn switch on a held position starts the move line at the flipped position',
+            flipped[0].includes(' b ') && flipped[1] === 0 && flipped[2] === flipped[0], flipped);
         const fwd = run(c, `[pv_walk_forward(), panel_line.length, panel_line[0]?.uci]`);
         ok('BUG-06 (3.1.347): ...the forward key plays the new side\'s best move', fwd.join() === 'true,1,g8f6', fwd);
         const back = run(c, `[pv_walk_back(), setup_fen]`);
