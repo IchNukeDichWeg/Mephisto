@@ -2567,13 +2567,6 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const psrc = panelSource();
     ok('whole FEN, and a variant missing from the map falls back', /analysis\/\$\{variant\}\/\$\{last_eval\.fen\.replace\(\/ \/g, '_'\)\}/.test(psrc) && /variantNameMap\[config\.variant\] \|\| 'standard'/.test(psrc));
 }
-// ---- SYS-14: the auto-flip notice keeps the fix chips ----
-{
-    const psrc = panelSource();
-    ok('the notice is passed in, and nothing overwrites the chips afterwards',
-       /render_unsure\(low, res\.unresolved \|\| \[\], auto_flipped \? i18n\('panel\.fen\.auto_flipped'/.test(psrc)
-       && !/if \(auto_flipped\) setup_fen_msg/.test(psrc) && /el\.textContent = lead \|\|/.test(psrc));
-}
 // ---- OPT-10: Search Time has a floor everywhere ----
 {
     const psrc = panelSource();
@@ -4892,9 +4885,9 @@ print(json.dumps(r))`;
             var setup_fen_msg = () => {}, request_drag_select = () => {}, stash_setup_state = () => {}, update_snap_follow_button = () => {},
                 panel_line_reset = () => {}, abandon_search = () => {}, on_new_pos = () => {}, is_legal_position = () => true,
                 resolve_click_tab = async () => 1, err_line = (k) => k, err_code_line = () => '', download_progress_text = () => '',
-                render_unsure = (low) => { chips = low; };
+                render_unsure = (read) => { chips = read.low; };
             function snap_line_clear() {}
-            ` + ['forget_book', 'forget_opponent_pace', 'rotate_fen_180', 'rotate_square_180', 'snap_position'].map(fn).join('') + fn('hold_position') + fn('orient_held_board'), c);
+            ` + ['forget_book', 'forget_opponent_pace', 'rotate_fen_180', 'rotate_square_180', 'snap_position'].map(fn).join('') + fn('hold_read') + fn('hold_position') + fn('orient_held_board'), c);
         const image = vm.runInContext(`rotate_fen_180(${JSON.stringify(real + ' w - - 0 1')}).split(' ')[0]`, c);
         c.chrome = {runtime: {onMessage: {addListener() {}, removeListener() {}},
             sendMessage: async () => ({placement: image, upsideDown: true, unresolved: [],
@@ -4912,24 +4905,41 @@ print(json.dumps(r))`;
 // ---- Read Position from the picture to the held position, and the squares to fix: the real functions on real rules ----
 (async () => {
     const read = async (answer, state = {}, variant = 'chess') => {
-        const line = {textContent: '', kids: [], appendChild(k) { this.kids.push(k); }}, row = {style: {display: 'none'}}, box = {value: ''};
+        const line = {own: '', kids: [], get textContent() { return this.own + this.kids.map(k => k.textContent).join(''); }, set textContent(v) { this.own = v; this.kids = []; }, appendChild(k) { this.kids.push(k); }}, row = {style: {display: 'none'}}, box = {value: ''};
         const st = {log: [], config: {variant}, PANEL_BOOTED: true, ENGINE_CLIENT: 'x', snap_gen: 0, setup_fen: null, snap_crop: null, last_eval: {fen: 'L'}, turn: 'w',
             Chess: RULES.Chess, i18n: (k, d, v) => d.replace(/\{(\w+)\}/g, (m, n) => v[n]), snap_following: () => false,
             document: {createTextNode: t => ({textContent: t}), createElement: tag => ({tag, dataset: {}, classList: {add() {}}, addEventListener(t, f) { this.click = f; }})},
             PANEL_ROOT: {getElementById: id => ({setup_fen_msg: line, 'setup-fen-row': row, setup_fen_input: box})[id] ?? null}, board: {orientation: side => { st.side = side; }},
             resolve_click_tab: async () => 1, chrome: {runtime: {onMessage: {addListener() {}, removeListener() {}}, sendMessage: async () => ({low: [], unresolved: [], box: 'BOX', ...answer})}}, ...state};
-        await world(['snap_position', 'flip_fen_turn', 'render_unsure', 'apply_square_fix', 'hold_position', 'orient_held_board', 'setup_fen_msg', 'setup_fen_msg_builder', 'is_legal_position', 'trapdoor_possible', 'trapdoor_read_fen', 'trapdoor_least_move',
+        await world(['snap_position', 'flip_fen_turn', 'render_unsure', 'apply_square_fix', 'illegal_read_text', 'hold_read', 'hold_position', 'orient_held_board', 'fen_cells', 'cells_placement', 'apply_page_rights', 'apply_castling_rights', 'setup_fen_msg', 'setup_fen_msg_builder', 'is_legal_position', 'trapdoor_possible', 'trapdoor_read_fen', 'trapdoor_least_move',
             'rotate_fen_180', 'rotate_square_180', 'FIX_GLYPHS', 'fix_piece_name', 'VISION_RULE_TEXT', 'vision_rule_text'], st).snap_position({x: 0});
         const said = st.log.filter(l => /^on_new_pos/.test(l)).map(l => l.split(' ').slice(1, 3).join(' '));
-        return {st, box, line, said, chips: () => line.kids.filter(k => k.tag).map(k => k.textContent), text: () => line.textContent + line.kids.map(k => k.textContent).join('')};
+        return {st, box, line, said, chips: () => line.kids.filter(k => k.tag).map(k => k.textContent), text: () => line.textContent, tap: at => line.kids.find(k => k.click && k.textContent.startsWith(at)).click()};
     };
     const check = await read({placement: '4k3/8/8/8/4R3/8/8/4K3'});
     eq('READ: a board with Black in check is read with Black to move, seen from White', [check.st.setup_fen, check.said, check.st.side, check.st.setup_view], ['4k3/8/8/8/4R3/8/8/4K3 b - - 0 1', ['4k3/8/8/8/4R3/8/8/4K3 b'], 'white', 'white']);
     const plain = await read({placement: '4k3/8/8/8/8/4R3/8/4K3'.replace('4R3', '3R4')}); eq('READ: ...any other one with White to move', plain.st.setup_fen, '4k3/8/8/8/8/3R4/8/4K3 w - - 0 1');
     const never = await read({placement: '4k3/8/8/8/8/8/8/8'}); eq('READ: a board that neither side can be on move in is refused, and a box can be dragged', [never.st.setup_fen, never.said, never.st.log.includes('request_drag_select')], [null, [], true]);
     const fix = await read({placement: '4k3/8/8/8/4B3/8/8/4K3', low: [{square: 'e4', piece: 'B', prob: 0.6, alt: 'P', altProb: 0.3}]});
-    fix.box.value = fix.box.value.replace(' w ', ' b '); fix.line.kids.find(k => k.click).click();
+    fix.box.value = fix.box.value.replace(' w ', ' b '); fix.tap('e4');
     eq('READ: a fixed square keeps the side to move that stands in the box', [fix.st.setup_fen, fix.st.log.findLast(l => /^on_new_pos/.test(l)).split(' ')[2]], ['4k3/8/8/8/4P3/8/8/4K3 b - - 0 1', 'b']);
+    // the list outlives a click: a clicked chip is the way back, and the next square can be put right too
+    const two = await read({placement: '4k3/8/8/8/4B3/8/8/4K2R', low: [{square: 'e4', piece: 'B', prob: 0.6, alt: 'P', altProb: 0.3}, {square: 'h1', piece: 'R', prob: 0.7, alt: '', altProb: 0.2}]});
+    two.box.value = two.box.value.replace(' - ', ' K '); two.tap('e4'); const first = [two.box.value, two.text()]; two.tap('e4'); const back = [two.box.value, two.chips()]; two.tap('h1');
+    eq('CHIPS: a clicked square says what it is now and stays in the list', first, ['4k3/8/8/8/4P3/8/8/4K2R w K - 0 1', 'e4 is ♙ now. · least sure: e4 ♙ 30%, h1 ♖ 70%']);
+    eq('CHIPS: ...a second click puts it back', back, ['4k3/8/8/8/4B3/8/8/4K2R w K - 0 1', ['e4 ♗ 60%', 'h1 ♖ 70%']]);
+    eq('CHIPS: a rook that was none takes its castling right along', [two.box.value, two.st.setup_fen === two.box.value], ['4k3/8/8/8/4B3/8/8/4K3 w - - 0 1', true]);
+    const sure = await read({placement: '4k3/8/8/8/4B3/8/8/4K3', low: [{square: 'e4', piece: 'B', prob: 0.5, alt: 'P', altProb: 0.95}]}); sure.tap('e4');
+    eq('CHIPS: ...also a square whose new piece the model is sure of', sure.chips(), ['e4 ♙ 95%']);
+    const no = await read({placement: '4k3/8/8/8/4B3/8/8/4K3', low: [{square: 'e1', piece: 'K', prob: 0.5, alt: 'Q', altProb: 0.4}]}); no.tap('e1');
+    eq('CHIPS: a piece the board cannot have is refused, and the list stays', [no.st.setup_fen, no.said.length, no.text()], ['4k3/8/8/8/4B3/8/8/4K3 w - - 0 1', 1, 'Making e1 ♕ would not be a legal position. · least sure: e1 ♔ 50%']);
+    // a read that cannot be a position is not analysed, but its squares can be put right
+    const kings = await read({placement: '4k3/8/8/8/4K3/8/8/4K2B', upsideDown: false, unresolved: ['two white kings'], low: [{square: 'h1', piece: 'B', prob: 0.6, alt: 'R', altProb: 0.3}, {square: 'e4', piece: 'K', prob: 0.5, alt: 'R', altProb: 0.4}]}, {setup_fen: 'HELD'});
+    eq('CHIPS: a read that is no position shows its squares and says why, and a box can be dragged; the held position stays', [kings.st.setup_fen, kings.said, kings.box.value, kings.text(), kings.st.log.filter(l => /^(snap_follow_stop|request_drag_select)/.test(l))],
+        ['HELD', [], '4k3/8/8/8/4K3/8/8/4K2B w - - 0 1', 'Read a position that is not legal - try dragging a box around the board · could not fix: 2 white kings · least sure: h1 ♗ 60%, e4 ♔ 50%', ['snap_follow_stop', 'request_drag_select']]);
+    kings.tap('h1'); const still = [kings.st.setup_fen, kings.box.value, kings.chips()]; kings.tap('e4');
+    eq('CHIPS: ...a fix that does not make it one waits for the next, with both kings on the board', still, ['HELD', '4k3/8/8/8/4K3/8/8/4K2R w - - 0 1', ['h1 ♖ 30%', 'e4 ♔ 50%']]);
+    eq('CHIPS: ...and the one that does is held, with its side and its box', [kings.st.setup_fen, kings.st.snap_crop, kings.st.side, kings.text()], ['4k3/8/8/8/4R3/8/8/4K2R b - - 0 1', 'BOX', 'white', 'e4 is ♖ now. · least sure: h1 ♖ 30%, e4 ♖ 40%']);
 })().catch(e => { fails++; console.log('FAIL READ threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 POPUP2-2: Follow Screen explains a castle from a screen-read seed, so the side to move passes on ----
 {
@@ -7086,7 +7096,7 @@ print(json.dumps(r))`;
             var chrome = {runtime: {onMessage: {addListener() {}, removeListener() {}},
                 sendMessage: () => new Promise(r => reads.push(r))}};
             function snap_line_clear() {}
-            ` + fn('hold_position') + fn('orient_held_board') + ['forget_book', 'forget_opponent_pace', 'snap_position', 'clear_setup_fen'].map(fn).join('') + susp + '\n' + recheck, c);
+            ` + fn('hold_position') + fn('orient_held_board') + fn('hold_read') + ['forget_book', 'forget_opponent_pace', 'snap_position', 'clear_setup_fen'].map(fn).join('') + susp + '\n' + recheck, c);
         return c;
     };
     const turns = async (n = 5) => { for (let i = 0; i < n; i++) await Promise.resolve(); };
@@ -11404,8 +11414,8 @@ const G1 = (() => {
     try { vm.runInContext('render_panel_line()', c); } catch (e) { err = e.message; }
     ok('POPUP2-VIS-16 (3.1.343): ...and a strip without focus does not take it', !err && focused === null, err || focused);
     try {
-        vm.runInContext(`render_unsure([{square: 'e4', piece: 'P', prob: 0.6, alt: 'B', altProb: 0.3},
-            {square: 'a1', piece: 'R', prob: 0.7, alt: null}], [], 'lead')`, c);
+        vm.runInContext(`render_unsure({low: [{square: 'e4', piece: 'P', prob: 0.6, alt: 'B', altProb: 0.3},
+            {square: 'a1', piece: 'R', prob: 0.7, alt: null}], unresolved: []}, 'lead')`, c);
     } catch (e) { err = e.message; }
     const [live, dead] = made;
     ok('POPUP2-VIS-16 (3.1.343): a fix chip with a runner-up is a type=button button with its click',
@@ -11451,8 +11461,8 @@ const G1 = (() => {
        !err && c.vision_rule_text('two white kings') === '<panel.fen.rule_kings_w> 2' && c.vision_rule_text('9 black pawns') === '<panel.fen.rule_pawns_b> 9'
        && c.vision_rule_text('something new') === 'something new', said);
     try {
-        vm.runInContext(`render_unsure([{square: 'e4', piece: 'n', prob: 0.55, alt: 'N', altProb: 0.3},
-            {square: 'e2', piece: '', prob: 0.4, alt: 'K', altProb: 0.6, repaired: 'two white kings'}], ['no black king', '9 white pawns'], 'lead')`, c);
+        vm.runInContext(`render_unsure({low: [{square: 'e4', piece: 'n', prob: 0.55, alt: 'N', altProb: 0.3},
+            {square: 'e2', piece: '', prob: 0.4, alt: 'K', altProb: 0.6, repaired: 'two white kings'}], unresolved: ['no black king', '9 white pawns']}, 'lead')`, c);
     } catch (e) { err = e.message; }
     const [a, b] = made;
     ok('POPUP2-VIS-10 (3.1.343): a chip and its tooltip name the piece as a figurine, not a FEN letter',
@@ -11464,18 +11474,16 @@ const G1 = (() => {
 // Audit 3.1.343 POPUP2-RARE-5: a least-sure chip fix left Follow Screen running. The screen still shows the
 // misread square, no move explains a one-square change, and after SNAP_RESEED_AFTER reads (~2 s) the loop
 // re-seeded over the fix. The fix now ends following (and says so) and fences off a read in flight.
-// Runs the REAL apply_square_fix against the REAL lib/chess.js.
+// Runs the REAL apply_square_fix.
 {
     const s = panelSource();
     const run = (following) => {
         const log = {stops: 0, msg: '', pos: null};
         const c = vm.createContext({config: {variant: 'chess'}, setup_fen: '4k3/8/8/8/4n3/8/8/4K3 w - - 0 1', snap_gen: 5,
-            PANEL_ROOT: {getElementById: () => null}, is_legal_position: () => true, stash_setup_state() {}, panel_line_reset() {},
+            PANEL_ROOT: {getElementById: () => null}, is_legal_position: () => true, panel_line_reset() {}, apply_page_rights: f => f, apply_castling_rights: f => f,
             abandon_search() {}, snap_following: () => following, snap_follow_stop() { log.stops++; },
-            setup_fen_msg(m) { log.msg = m; }, on_new_pos(f) { log.pos = f; }, last_eval: {}});
-        c.self = c;
-        vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
-        vm.runInContext(['FIX_GLYPHS', 'fix_piece_name', 'apply_square_fix', 'forget_opponent_pace', 'forget_book', 'hold_position'].map(n => declSrc(s, n)).join('\n') + "\napply_square_fix('e4', 'N');", c);
+            render_unsure(read, lead) { log.msg = lead; }, on_new_pos(f) { log.pos = f; }, last_eval: {}});
+        vm.runInContext(['FIX_GLYPHS', 'fix_piece_name', 'apply_square_fix', 'forget_opponent_pace', 'forget_book', 'hold_position', 'fen_cells', 'cells_placement', 'flip_fen_turn'].map(n => declSrc(s, n)).join('\n') + "\napply_square_fix({square: 'e4', piece: 'n', alt: 'N'}, {low: [], held: true});", c);
         return {...log, gen: c.snap_gen, fen: c.setup_fen};
     };
     let on, off, err = null;
@@ -13495,8 +13503,8 @@ const G1 = (() => {
 {
     const s = panelSource();
     const run = (inPage, text = 'MPH-V01: No board found on the screen. Drag a box around the board.') => {
-        const msg = {textContent: text}, sent = [];
-        const c = vm.createContext({IS_CONTENT_SCRIPT: inPage, PANEL_ROOT: {getElementById: (id) => id === 'setup_fen_msg' ? msg : null},
+        const msg = {textContent: text, appendChild(k) { this.textContent += k; }}, sent = [];
+        const c = vm.createContext({IS_CONTENT_SCRIPT: inPage, PANEL_ROOT: {getElementById: (id) => id === 'setup_fen_msg' ? msg : null}, document: {createTextNode: v => v},
             i18n: (k, d) => d, send_to_active_tab: (m) => sent.push(m)});
         vm.runInContext(declSrc(s, 'request_drag_select') + '\nrequest_drag_select();', c);
         return {sent, text: msg.textContent};

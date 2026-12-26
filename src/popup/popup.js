@@ -4703,15 +4703,16 @@ function vision_rule_text(rule) {
 }
 
 // The "least sure" squares as chips: a click swaps the square to the model's runner-up and re-analyses.
-function render_unsure(low, unresolved, lead) {
+// `read`: {low, unresolved, crop, flipped, held}; `held` says the read could be a position and is analysed.
+function render_unsure(read, lead) {
     const el = PANEL_ROOT.getElementById('setup_fen_msg');
     if (!el) return;
-    // a repaired square is always shown: its chip (runner-up = the original reading) is the undo
-    const unsure = (low || []).filter(sq => sq.prob < 0.9 || sq.repaired);
+    // a repaired or a clicked square is always shown: its chip (runner-up = the reading before) is the undo
+    const unsure = read.low.filter(sq => sq.prob < 0.9 || sq.repaired || sq.fixed);
     el.textContent = lead || i18n('panel.fen.read_lead', 'Read from screen - turn with the king switch, orientation with Flip board');
     // a rule the runners-up could not fix: the read genuinely breaks it, correct it with the chips
-    if (unresolved?.length) {
-        el.textContent += ` · ${i18n('panel.fen.could_not_fix', 'could not fix: {list}', {list: unresolved.map(vision_rule_text).join(', ')})}`;
+    if (read.unresolved.length) {
+        el.textContent += ` · ${i18n('panel.fen.could_not_fix', 'could not fix: {list}', {list: read.unresolved.map(vision_rule_text).join(', ')})}`;
     }
     if (!unsure.length) return;
     el.appendChild(document.createTextNode(` · ${i18n('panel.fen.least_sure', 'least sure:')} `));
@@ -4723,15 +4724,13 @@ function render_unsure(low, unresolved, lead) {
         const chip = document.createElement(live ? 'button' : 'span');
         if (live) chip.type = 'button';
         chip.className = 'mephisto-fix-chip';
-        chip.textContent = `${sq.square} ${name(sq.piece)} ${Math.round(sq.prob * 100)}%`;
+        chip.textContent = `${sq.square} ${name(sq.piece)} ${Math.round((sq.prob || 0) * 100)}%`;
         if (sq.repaired) chip.textContent += ` ${i18n('panel.fen.rule_fix', '(rule fix)')}`;
         if (live) {
             chip.title = sq.repaired
                 ? i18n('panel.fen.chip_put_back', 'Changed because the read broke a rule: {why}. Click to put back {piece}.', {why: vision_rule_text(sq.repaired), piece: name(sq.alt)})
                 : i18n('panel.fen.chip_make', 'Click to make {square} {piece} ({pct}%)', {square: sq.square, piece: name(sq.alt), pct: Math.round((sq.altProb || 0) * 100)});
-            chip.dataset.square = sq.square;
-            chip.dataset.alt = sq.alt;
-            chip.addEventListener('click', () => apply_square_fix(sq.square, sq.alt));
+            chip.addEventListener('click', () => apply_square_fix(sq, read));
         } else {
             chip.classList.add('mephisto-fix-chip-dead');   // nothing to offer, still named
             chip.title = i18n('panel.fen.chip_dead', 'No other reading for this square');
@@ -4740,24 +4739,27 @@ function render_unsure(low, unresolved, lead) {
     });
 }
 
-// put one piece on one square of the read position and start again from there
-function apply_square_fix(square, piece) {
-    const fen = (PANEL_ROOT.getElementById('setup_fen_input')?.value || setup_fen || '').trim();
-    if (!fen) return;
-    let next = null;
-    try {
-        const c = new Chess(config.variant, fen);
-        c.remove(square);
-        if (piece) {
-            const color = (piece === piece.toUpperCase()) ? 'w' : 'b';
-            if (!c.put({type: piece.toLowerCase(), color}, square)) return;   // e.g. a second king
-        }
-        next = c.fen();
-    } catch (e) {
+// A clicked chip: its square gets the runner-up, and the list stays, so the next square can be put right too.
+// The placement is changed as text: chess.js drops a second king, which a board that needs this may have.
+function apply_square_fix(sq, read) {
+    const input = PANEL_ROOT.getElementById('setup_fen_input');
+    const [placement, side, rights, ...rest] = (input?.value || setup_fen || '').trim().split(/\s+/);
+    const cells = [...fen_cells(placement)];
+    if (cells.length !== 64) return;
+    cells[(8 - sq.square[1]) * 8 + 'abcdefgh'.indexOf(sq.square[0])] = sq.alt || '.';
+    let next = apply_page_rights(apply_castling_rights([cells_placement(cells), side, rights, ...rest].join(' ')), rights);
+    const other = flip_fen_turn(next);
+    if (!read.held && !is_legal_position(next) && is_legal_position(other)) next = other;   // the side was only assumed
+    const legal = is_legal_position(next), words = {square: sq.square, piece: fix_piece_name(sq.alt)};
+    if (read.held && !legal) {
+        render_unsure(read, i18n('panel.fen.fix_illegal', 'Making {square} {piece} would not be a legal position.', words));
         return;
     }
-    if (!next || !is_legal_position(next)) {
-        setup_fen_msg(i18n('panel.fen.fix_illegal', 'Making {square} {piece} would not be a legal position.', {square, piece: fix_piece_name(piece)}));
+    const swapped = {square: sq.square, piece: sq.alt, prob: sq.altProb, alt: sq.piece, altProb: sq.prob, fixed: true};
+    const now = {...read, held: legal, unresolved: [], low: read.low.map(s => s === sq ? swapped : s)};
+    if (!legal) {
+        input.value = next;
+        render_unsure(now, illegal_read_text());
         return;
     }
     // Follow Screen still reads the misread square: no move explains the one-square difference, so it
@@ -4766,9 +4768,27 @@ function apply_square_fix(square, piece) {
     const was_following = snap_following();
     if (was_following) snap_follow_stop();
     snap_gen++;
-    setup_fen_msg(i18n('panel.fen.fix_done', '{square} is {piece} now.', {square, piece: fix_piece_name(piece)})
+    render_unsure(now, i18n('panel.fen.fix_done', '{square} is {piece} now.', words)
         + (was_following ? ` · ${i18n('panel.fen.stopped_following', 'Stopped following')}` : ''));
-    hold_position(next, {same_game: true});
+    if (read.held) hold_position(next, {same_game: true});
+    else hold_read(next, now);
+}
+
+const illegal_read_text = () => i18n('panel.fen.illegal_read', 'Read a position that is not legal - try dragging a box around the board');
+
+// a read that can be a position is held from here on, with the box it was read from
+function hold_read(fen, {crop, flipped}) {
+    snap_own = fen;
+    snap_line_clear();
+    snap_impossible = snap_reseeded = false;   // or a following loop would write over the squares to fix
+    snap_crop = crop;
+    update_snap_follow_button();
+    // an auto-flip knows which way up it is; so does a read with Black to move, or the turn would decide
+    setup_view = flipped ? 'black' : fen.split(' ')[1] === 'b' ? 'white' : null;
+    snap_flipped = flipped;                    // and so does its follow loop
+    snap_side_set = false;
+    orient_held_board(fen);
+    hold_position(fen);
 }
 
 async function snap_position(crop) {
@@ -4823,28 +4843,22 @@ async function snap_position(crop) {
     }
     let fen = variant === 'trapdoor' ? trapdoor_read_fen(placement, res.trapdoor, '', auto_flipped) : `${placement} w - - 0 1`;
     if (!is_legal_position(fen)) fen = flip_fen_turn(fen);   // Black is in check, so it is not White's move
-    if (!is_legal_position(fen)) {
-        setup_fen_msg(i18n('panel.fen.illegal_read', 'Read a position that is not legal - try dragging a box around the board'));
-        request_drag_select();
-        return;
-    }
-    snap_own = fen;
-    snap_line_clear();
-    snap_impossible = snap_reseeded = false;   // or a following loop would write over the squares to fix, shown below
-    snap_crop = res.box || crop || null; // WHERE it was read from
-    update_snap_follow_button();
     // The least-sure squares, each a one-click fix to the model's second choice (a misread is usually
     // still legal). The flip notice leads, so it never replaces the chips. Chips are named in the image
     // frame, so after an auto-flip they are rotated to the square they now stand on.
-    const low = (res.low || []).map(sq => auto_flipped ? {...sq, square: rotate_square_180(sq.square)} : sq);
-    render_unsure(low, res.unresolved || [], auto_flipped ? i18n('panel.fen.auto_flipped',
+    const read = {crop: res.box || crop || null, flipped: auto_flipped, held: is_legal_position(fen), unresolved: res.unresolved || [],
+        low: (res.low || []).map(sq => auto_flipped ? {...sq, square: rotate_square_180(sq.square)} : sq)};
+    if (!read.held) {   // nothing is analysed yet: the squares can be fixed here, or a box dragged
+        snap_follow_stop();   // it would write its next ply into the box the fixes go to
+        const input = PANEL_ROOT.getElementById('setup_fen_input');
+        if (input) input.value = flip_fen_turn(fen);
+        render_unsure(read, illegal_read_text());
+        request_drag_select();
+        return;
+    }
+    render_unsure(read, auto_flipped ? i18n('panel.fen.auto_flipped',
         'Read from screen - Black was at the bottom, so the board was turned round. Flip board undoes it.') : '');
-    // an auto-flip knows which way up it is; so does a read with Black to move, or the turn would decide
-    setup_view = auto_flipped ? 'black' : fen.split(' ')[1] === 'b' ? 'white' : null;
-    snap_flipped = auto_flipped;                // and so does its follow loop
-    snap_side_set = false;
-    orient_held_board(fen);
-    hold_position(fen);
+    hold_read(fen, read);
 }
 
 // drag-to-select overlay on the page; its rect goes through the recognise path with detection skipped
@@ -4855,9 +4869,9 @@ function request_drag_select() {
         const el = PANEL_ROOT.getElementById('setup_fen_msg');
         const note = i18n('panel.fen.drag_floating_only',
             'Drag-select works only in the floating panel: this popup closes when you click the page.');
-        // panel.fen.illegal_read ends with no full stop
+        // panel.fen.illegal_read ends with no full stop. Appended: the squares to fix may stand there too.
         const was = (el?.textContent || '').trim();
-        if (el) el.textContent = was ? `${was}${/[.!?。！？।…]$/.test(was) ? '' : '.'} ${note}` : note;
+        el?.appendChild(document.createTextNode(!was ? note : `${/[.!?。！？।…]$/.test(was) ? '' : '.'} ${note}`));
         return;
     }
     send_to_active_tab({dragSelect: true});
