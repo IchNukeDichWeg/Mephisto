@@ -414,7 +414,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
         + 'function humanize_thresholds() { return {}; }\nvar flags = {};\nfunction humanize_flag(k, d) { return k in flags ? flags[k] : d; }\n'
         + 'function playstyle_applies() { return config.variant === "chess"; }\n'   // a style lifts the floor only where it applies (POPUP3-5)
         + pj.match(/const HZ_MATCH_DEFAULT = (true|false);/)[0].replace('const', 'var') + '\n'
-        + (declsOf(pj, ['HUMANIZE_DEEP_MULTIPV', 'HUMANIZE_SHALLOW_REACH_CP', 'MULTIPV_FLOOR_MODES', 'style_needs_lines', 'BOOK_MULTIPV', 'multipv_floor', 'human_error_lines', 'HUMANIZE_ORDER', 'humanize_max_loss', 'engine_plays', 'effective_multipv']) + '\n'), m);
+        + (declsOf(pj, ['HUMANIZE_DEEP_MULTIPV', 'HUMANIZE_SHALLOW_REACH_CP', 'MULTIPV_FLOOR_MODES', 'style_needs_lines', 'BOOK_MULTIPV', 'multipv_floor', 'SAFETY_NET_LINES', 'drawn_only_lines', 'HUMANIZE_ORDER', 'humanize_max_loss', 'engine_plays', 'effective_multipv']) + '\n'), m);
     const mpv = (cfg) => { m.config = cfg; return m.effective_multipv(); };
     eq('nothing switched on: the slider is the line count', mpv({multiple_lines: 1}), 1);
     eq('Fighter cannot choose without a second line', mpv({multiple_lines: 1, playstyle: 'fighter', variant: 'chess'}), 2);
@@ -2469,11 +2469,13 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 {
     const psrc = panelSource();
     const c = vm.createContext({});
-    vm.runInContext(`const HUMANIZE_DEEP_MULTIPV = 20; var config = {};` + (declSrc(psrc, 'human_error_lines') + '\n'), c);
-    const f = (cfg) => vm.runInContext(`config = ${JSON.stringify(cfg)}; human_error_lines()`, c);
+    vm.runInContext(`const HUMANIZE_DEEP_MULTIPV = 20; var config = {};` + declsOf(psrc, ['SAFETY_NET_LINES', 'drawn_only_lines']), c);
+    const f = (cfg) => vm.runInContext(`config = ${JSON.stringify(cfg)}; drawn_only_lines()`, c);
     ok('plain Autoplay keeps its search', f({human_error: true, autoplay: true}) === 1);
     ok('Help Mode and Manual Mode draw only, so they get the wide list', f({human_error: true, autoplay: true, help_mode: true}) === 20 && f({human_error: true, autoplay: true, manual_mode: true}) === 20);
     ok('no Autoplay gets it too', f({human_error: true}) === 20);
+    ok('Playing with a Net compares moves, so at one line it asks for four; not while Autoplay plays',
+       f({safety_net: true}) === 4 && f({safety_net: true, autoplay: true, help_mode: true}) === 4 && f({safety_net: true, autoplay: true}) === 1 && f({safety_net: true, human_error: true}) === 20);
 }
 // ---- PLAY-8: a hazard of zero stays zero ------------------------------------------------------
 {
@@ -13755,12 +13757,13 @@ const G1 = (() => {
         return {log, row: row.text, before, paints: log.filter(l => l === 'redraw_after_flip').length, live: vm.runInContext('LIVE_CONFIG_KEYS', c)};
     };
     try {
-        const SHOWN = ['forced_lines', 'pv_walk', 'pv_walk_limit', 'threat_analysis', 'safety_net', 'safety_net_mode', 'safety_net_drop', 'live_classify', 'class_on_board', 'live_classify_which', 'move_reason', 'move_notation', 'session_stats', 'opp_prep'];
+        const SHOWN = ['forced_lines', 'pv_walk', 'pv_walk_limit', 'threat_analysis', 'safety_net_mode', 'safety_net_drop', 'live_classify', 'class_on_board', 'live_classify_which', 'move_reason', 'move_notation', 'session_stats', 'opp_prep'];
         const keys = [...SHOWN, ...run([]).live.filter(k => k.startsWith('arrow_'))];
         const bad = keys.filter(k => { const r = run([{[k]: 2}]); return r.paints !== 1 || !r.log.includes('render_alt_lines') || !r.log.includes('update_best_move_suffix') || !r.log.includes('render_move_reason e2e4'); });
         ok('BUG-09 (3.1.347): every display setting repaints the arrows, the lines, the readout and the reason once', keys.length > 30 && bad.length === 0, [keys.length, bad]);
         const searched = keys.filter(k => run([{[k]: 2}]).log.some(l => /^(abandon|request|on_new_pos|search|autoplay)/.test(l)));
         ok('BUG-09 (3.1.347): ...and none of them searches, asks for the position or plays a move', searched.length === 0, searched);
+        ok('...but Playing with a Net needs more lines, so switching it asks the engine again', run([{safety_net: true}]).log.some(l => /^abandon/.test(l)), run([{safety_net: true}]).log);
         const drag = run([1, 2, 3, 4].map(n => ({arrow_color_line1: '#00000' + n})).concat({arrow_opacity: 40, arrow_rank: true}));
         ok('BUG-09 (3.1.347): a dragged colour and two more keys are one repaint, after the events', drag.before === 0 && drag.paints === 1, [drag.before, drag.paints]);
         const none = ['last_eval.fen = ""', 'PANEL_BOOTED = false', 'fourpc = true'].map(s => run([{arrow_opacity: 40}], s).paints);

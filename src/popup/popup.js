@@ -6417,12 +6417,14 @@ function multipv_floor() {
     return (MULTIPV_FLOOR_MODES.some(k => config[k]) || style_needs_lines()) ? 2 : 1;
 }
 
-// Suggest a Human Error needs the wide list too (an inaccuracy ranks ~6-12). Not while Autoplay
-// plays: a wider list is a shallower search and could change the move played, for a feature that
-// only draws.
-function human_error_lines() {
-    const we_play = config.autoplay && !config.help_mode && !config.manual_mode;
-    return (config.human_error && !we_play) ? HUMANIZE_DEEP_MULTIPV : 1;
+// Suggest a Human Error needs the wide list too (an inaccuracy ranks ~6-12). Playing with a Net compares moves:
+// four, one more than SAFETY_NET_MAX, as its quiet mode speaks when fewer moves hold than are listed. Neither
+// while Autoplay plays: a wider list is a shallower search and could change the move played, for features that
+// only draw.
+const SAFETY_NET_LINES = 4;
+function drawn_only_lines() {
+    if (config.autoplay && !config.help_mode && !config.manual_mode) return 1;
+    return config.human_error ? HUMANIZE_DEEP_MULTIPV : config.safety_net ? SAFETY_NET_LINES : 1;
 }
 
 // Does the panel pick the move and play it? Only then does Humanize read its wide list.
@@ -6431,7 +6433,7 @@ function engine_plays() {
 }
 
 function effective_multipv() {
-    const floor = Math.max(multipv_floor(), human_error_lines());
+    const floor = Math.max(multipv_floor(), drawn_only_lines());
     if (!config.humanize || !engine_plays()) return Math.max(floor, parseInt(config.multiple_lines) || 1);
     // The list must reach the deepest band with a share: a third/fourth-line move ranks ~8-13 too,
     // and with 6 lines those rolls fell back to the top move (a 60%-non-top mix played at 96%).
@@ -8780,7 +8782,7 @@ function mark_config_resync() { last_eval.fen = ''; resync_after_config_change =
 
 // Settings that change only what the panel shows (and every arrow_* one). With the search over there may be
 // no next engine frame to show them: an arrow opacity, or a Safety Net switched off, stayed as drawn.
-const DISPLAY_KEYS = ['forced_lines', 'pv_walk', 'pv_walk_limit', 'threat_analysis', 'safety_net', 'safety_net_mode', 'safety_net_drop',
+const DISPLAY_KEYS = ['forced_lines', 'pv_walk', 'pv_walk_limit', 'threat_analysis', 'safety_net_mode', 'safety_net_drop',
     'live_classify', 'class_on_board', 'live_classify_which', 'move_reason', 'move_notation', 'session_stats', 'opp_prep'];
 const DISPLAY_REPAINT_MS = 50;   // one repaint per batch: a colour dragged in Settings sends an event per step
 let display_repaint_timer = null;
@@ -8913,7 +8915,7 @@ function apply_live_config_key(key, value) {
     // 4PC: the mode travels beside the FEN4, so the re-scraped board was skipped as unchanged
     if (key === 'fourpc_mode' || key === 'help_mode' || key === 'autoplay' || key === 'manual_mode') fourpc_forget_last();
     // these change the go mode, budget or width: restart under the new setting
-    if (['help_mode', 'autoplay', 'clock_mode', 'mirror_mode', 'manual_mode', 'human_error',
+    if (['help_mode', 'autoplay', 'clock_mode', 'mirror_mode', 'manual_mode', 'human_error', 'safety_net',
          'analysis_limit', 'analysis_limit_mode'].includes(key)) {
         abandon_search();
         mark_config_resync();
