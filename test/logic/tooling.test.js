@@ -1,7 +1,7 @@
 // Logic checks: release tools, docs and the manifest.
 // Run alone with: node test/logic/tooling.test.js
-const {fs, vm, ROOT, eq, suiteSource, declSrc, panelFiles, panelSource} = require('./harness');
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+const {fs, vm, ROOT, ok, eq, suiteSource, declSrc, panelFiles, panelSource} = require('./harness');
+{
     // the move classifier is injected into the page and Read from Screen captures the tab: both need host access to the page itself,
     // which lichess never had (Refute + class badges dead there) and captureVisibleTab only accepts as <all_urls> or a fresh toolbar click
     const man = JSON.parse(fs.readFileSync(ROOT + '/manifest.json', 'utf8'));
@@ -9,7 +9,6 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc, panelFiles, panelSource} = requir
        man.host_permissions.includes('<all_urls>') && man.content_scripts[0].matches.includes('<all_urls>')); }
 // ---- PAGE-1/SYS-2: the puzzle probe exists only while Puzzle Capture is on ----
 {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const man = JSON.parse(fs.readFileSync(ROOT + '/manifest.json', 'utf8'));
     ok('no static entry', !JSON.stringify(man.content_scripts).includes('puz-probe') && man.permissions.includes('scripting'));
     const src = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
@@ -48,7 +47,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- DIRECT-4: the Direct Moves probe exists only while Direct Moves is on ----
 {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const man = JSON.parse(fs.readFileSync(ROOT + '/manifest.json', 'utf8'));
     ok('DIRECT-4: no static entry for mv-probe.js', !JSON.stringify(man).includes('mv-probe'));
     const src = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
@@ -93,7 +91,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- NATIVE-1: the suite reports its verdict ----
 {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const self = suiteSource(__filename);
     ok('NATIVE-1: the suite sets a non-zero exit code and prints a summary when anything failed',
        /process\.on\('beforeExit', \(\) => \{[\s\S]{0,120}?FAILED[\s\S]{0,80}?process\.exitCode = fails \? 1 : 0;/.test(self));
@@ -101,7 +98,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- a block that never finishes fails its shard, whatever way it is written (audit 3.1.347) ----
 // Its checks after the endless wait print nothing, so the missing lines alone show nowhere.
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const path = require('path'), dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'mephisto-open-'));
     const run = (name, body) => {
         const file = path.join(dir, name + '.test.js');
@@ -134,7 +130,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL the open-block checks threw: ' + (e && e.stack || e)); });
 // ---- declSrc finds a declaration once per source text, and says the same the second time (audit 3.1.347) ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = `// a text of this check's own\nfunction one(a,\n    b) {\n    return \`}\n}\`;\n}\nconst two = 1\n    + 2;\nclass Three {\n}\nasync function twice() {}\nlet twice = 2;\n`;
     const Script = vm.Script, depth = Error.stackTraceLimit;
     let parses = 0;
@@ -155,7 +150,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- a busy machine does not fail the suite: the limits only end a hang (audit 3.1.347) ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const {CHILD_LIMIT_MS} = require('./harness'), cp = require('child_process');
     const slow = ['-e', 'setTimeout(() => console.log("done"), 300)'], opts = {encoding: 'utf8', timeout: 20};
     const out = [await new Promise(res => cp.execFile(process.execPath, slow, opts, (e, stdout) => res(stdout))), cp.spawnSync(process.execPath, slow, opts).stdout];
@@ -166,7 +160,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- every name the source uses is declared somewhere it can see (audit 3.1.347, test/undeclared.js) ----
 // Planted in every kind of place a file runs in, so the scan is known to see each of them.
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // [what, file, the function the line goes into (its first line), the line, what must be reported; null = nothing]
     const PLANTS = [
         ['an undeclared call in a settings page', 'src/options/pages/settings/general/general.js', 'function groupDigits(n) {', 'planted(1);', 'planted (options.html)'],
@@ -214,7 +207,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL UNDECLARED checks threw: ' + (e && e.stack || e)); });
 // ---- NATIVE-6 (audit 3.1.329): the Windows recipe gives the native Fairy its nets ----
 {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const readme = fs.readFileSync(ROOT + '/README.md', 'utf8');
     const win = readme.slice(readme.indexOf('**Windows** - native messaging'), readme.indexOf('The installer registers the host for every'));
     ok('NATIVE-6: the Windows recipe runs fetch-fairy-nets.py and names the folder in fairy-native.nnue-dir, the file the host reads',
@@ -227,7 +219,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.330 BOUNDARY-5: an assets release is never published as the repository's "Latest" ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rd = fs.readFileSync(ROOT + '/tools/release/README.md', 'utf8'), bm = fs.readFileSync(ROOT + '/tools/release/build-engines-manifest.mjs', 'utf8');
     const creates = rd.split('\n').filter(l => /gh release create (engines|models)-v/.test(l));
     ok('BOUNDARY-5: every documented assets-release command passes --latest=false', creates.length >= 1 && creates.every(l => /--latest=false/.test(l)), creates);
@@ -237,7 +228,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- NATIVEB-6 (audit 3.1.330): no release is cut by the pre-3.1.316 builder that skipped every gate ----
 {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rz = fs.readFileSync(ROOT + '/tools/release/release-zips.sh', 'utf8');
     ok('NATIVEB-6: tools/release/release-zips.sh no longer calls itself a PROPOSED replacement', !/PROPOSED/.test(rz.split('\n').slice(0, 5).join('\n')));
     const old = ROOT + '/release-zips.sh';
@@ -250,7 +240,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- NATIVEB-3 (audit 3.1.330): the README says where the public installers look for Tetrarch: beside the Mephisto folder ----
 {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const readme = fs.readFileSync(ROOT + '/README.md', 'utf8'), ps1 = fs.readFileSync(ROOT + '/native-host/install-tetrarch.ps1', 'utf8');
     // install-tetrarch.ps1: $src is native-host/, its parent the Mephisto folder, and ITS parent holds Tetrarch
     ok('NATIVEB-3: install-tetrarch.ps1 looks in the Mephisto folder\'s own parent folder',
@@ -261,7 +250,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- the README names settings by the labels the pages show ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const labels = new Set(Object.values(JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'))));
     const named = [...fs.readFileSync(ROOT + '/README.md', 'utf8').replace(/\s+/g, ' ').matchAll(/Settings → ([^|.,;:)*]+)/g)]
         .flatMap(m => m[1].split('→').map(x => x.trim()));
@@ -272,7 +260,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // This covers presence, {names}, html tags, order, the English at the call and unused keys for every text, so
 // a new text needs no check of its own. What a translation MEANS is still for a check beside its feature.
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     (async () => {
         const {check, problems, fillHtml, add, rename} = await import('file://' + ROOT + '/tools/i18n.mjs');
         const real = check();
@@ -348,14 +335,12 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.330 follow-up L44: the README's tablebase download line says DTZ needs WDL ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rd = fs.readFileSync(ROOT + '/README.md', 'utf8');
     const line = rd.slice(rd.indexOf('**WDL, DTZ or both**'), rd.indexOf('**WDL, DTZ or both**') + 260);
     ok('L44: the README offers "WDL, DTZ or both" and says DTZ only works beside the WDL files', /DTZ only works beside the WDL files/.test(line), line.slice(0, 200));
 }
 // ---- audit 3.1.331 RELEASETOOLS-1: an archived entry with its own `---` rule keeps the notes after it ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const cl = fs.readFileSync(ROOT + '/tools/changelog.mjs', 'utf8'), c = vm.createContext({});
     vm.runInContext(['versionOf', 'byVersionDesc', 'releaseBreaks', 'archiveEntries', 'renderChangelog'].map(n => declSrc(cl, n)).join('\n'), c);
     const entries = vm.runInContext('archiveEntries', c);
@@ -371,7 +356,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.331 RELEASETOOLS-2: with no earlier version tag the release script skips the glue diff instead of dying silently ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rz = fs.readFileSync(ROOT + '/tools/release/release-zips.sh', 'utf8');
     const line = rz.split('\n').find(l => /^PREV="\$\(git tag -l/.test(l)) || '';
     // the real PREV line, run under the script's own set -euo pipefail in a scratch repo (async: see NATIVEA-3)
@@ -393,7 +377,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL RELEASETOOLS-2 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 RELEASETOOLS-3: a missing .partN stops the manifest builder with the file and part it lacks ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const path = require('path');
     // the real builder in --check mode on a scratch root: collect() runs before any network call (async: see NATIVEA-3)
     const build = (root) => new Promise(res => require('child_process').execFile(process.execPath,
@@ -413,7 +396,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL RELEASETOOLS-3 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 RELEASETOOLS-4: the over-2-GiB split is staged by streaming, never one readFileSync of the whole net ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const path = require('path');
     const bm = fs.readFileSync(ROOT + '/tools/release/build-engines-manifest.mjs', 'utf8');
     const branch = bm.slice(bm.indexOf('if (e.parts) {', bm.indexOf('fs.mkdirSync(o.out')), bm.indexOf('} else if (src.length === 1)')).replace(/\/\/.*$/gm, '');
@@ -442,7 +424,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     } finally { fs.rmSync(tmp, {recursive: true, force: true}); }
 })().catch(e => { fails++; console.log('FAIL RELEASETOOLS-4 checks threw: ' + (e && e.stack || e)); });
 (() => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // The click table is compared against a hand's p50 line, so dwell and hold must be p50s too.
     // Drive the REAL row loop with canned clicks whose hold/dwell are right-skewed like a lognormal.
     const src = fs.readFileSync(ROOT + '/test/cursor-oracle.mjs', 'utf8');
@@ -468,7 +449,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     }).catch((e) => ok('CURSORORACLE-1 (3.1.335): row loop runs', false, String(e)));
 })();
 (() => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // A snap click sends ONE mouseMoved, so there are no gaps to measure. The row must say so, not
     // print dt 0.0 / sd 0.00, the very "perfect grid" signature the oracle exists to flag.
     const src = fs.readFileSync(ROOT + '/test/cursor-oracle.mjs', 'utf8');
@@ -498,7 +478,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     }).catch((e) => ok('CURSORORACLE-2 (3.1.335): row loop runs', false, String(e)));
 })();
 (() => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // 13 samples 16 ms apart, the first at t=0: 12 gaps over 192 ms is 62.5 events/s. Counting all 13
     // points over the span of 12 gaps read 67.7/s, n/(n-1) too high. Both instruments must agree.
     const decl = (file, name) => declSrc(fs.readFileSync(ROOT + '/' + file, 'utf8'), name);
@@ -516,7 +495,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // RECORDCURSOR-1: think_still_ms / think_max_still_ms must count the rest from the turn start to the
 // first sample and the rest before the approach, not only the gaps between drift samples.
 (() => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
     const fn = (name) => '\n' + declSrc(src, name);
     const PAUSE = Number((src.match(/const PAUSE_MS = (\d+);/) || [])[1]);
@@ -559,7 +537,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // RECORDCURSOR-2: a trimmed game flight is scored from where it set off, not from where the journey opened.
 (() => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
     const fn = (name) => '\n' + declSrc(src, name);
     const line = (re) => { const m = src.match(re); if (!m) throw new Error('missing ' + re); return m[0] + '\n'; };
@@ -606,7 +583,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // RECORDCURSOR-3: one human move records one think, however many times an own piece is pressed.
 (() => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
     const fn = (name) => '\n' + declSrc(src, name);
     const hs = src.indexOf("boardEl.addEventListener('pointerdown',");
@@ -645,7 +621,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // RECORDCURSOR-4: drag holds and drag-release dwells stay out of the click hold_ms / dwell_ms.
 (() => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
     const fn = (name) => '\n' + declSrc(src, name);
     const line = (re) => { const m = src.match(re); return m ? m[0] + '\n' : ''; };
@@ -681,7 +656,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // RECORDCURSOR-5: time spent outside Game mode is not charged to the side to move.
 (() => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
     const fn = (name) => '\n' + declSrc(src, name);
     let now = 0;
@@ -710,7 +684,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // RECORDCURSOR-6: resuming a live game repaints the board from the rules position and drops the selection.
 (() => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
     const fn = (name) => '\n' + declSrc(src, name);
     const el = {classList: {toggle() {}, remove() {}}};
@@ -739,7 +712,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // RECORDCURSOR-7: each side's time is charged before the turn flips; a flagged human cannot move.
 (() => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
     const fn = (name) => '\n' + declSrc(src, name);
     let now = 0;
@@ -779,7 +751,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // RECORDCURSOR-8: a game journey's move window and dt_ms_in_move cover the flight, not the think before it.
 (() => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
     const fn = (name) => '\n' + declSrc(src, name);
     const line = (re) => { const m = src.match(re); if (!m) throw new Error('missing ' + re); return m[0] + '\n'; };
@@ -808,7 +779,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // RECORDCURSOR-9: idle_rate_per_s counts mousemoves, the same unit as event_rate_per_s.
 (() => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
     const fn = (name) => '\n' + declSrc(src, name);
     const line = (re) => { const m = src.match(re); if (!m) throw new Error('missing ' + re); return m[0] + '\n'; };
@@ -838,7 +808,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // RECORDCURSOR-10: the Paused status line must not claim nothing is logged while record() still logs.
 (() => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
     const fn = (name) => '\n' + declSrc(src, name);
     let status = '';
@@ -862,7 +831,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // onInstalled, which stores theme "system"; the REAL SEED is layered on top of that, then the REAL
 // config-store.js reads it with prefers-color-scheme light (headless Chrome, CI).
 (() => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const T = 'TESTRIG-1 (3.1.335): ';
     const src = fs.readFileSync(ROOT + '/test/screenshots.mjs', 'utf8');
     let seed = null;
@@ -897,7 +865,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // it since HZ_RAIL_JITTER). Runs the REAL test/think-oracle.mjs against the REAL popup.js at a small
 // draw count and reads its first table back.
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const T = 'THINKORACLE-1 (3.1.335): ';
     let src = fs.readFileSync(ROOT + '/test/think-oracle.mjs', 'utf8');
     const rootLine = 'const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));';
@@ -933,7 +900,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // x 1.5. Runs the REAL test/think-oracle.mjs against the REAL popup.js at a small draw count and
 // reads its second table back.
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const T = 'THINKORACLE-2 (3.1.335): ';
     let src = fs.readFileSync(ROOT + '/test/think-oracle.mjs', 'utf8');
     const rootLine = 'const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));';
@@ -965,7 +931,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     // (bullet at 15% is under the flag guard's reserve at the oracle's fullmove 25, so it plays 0 by design)
     ok(T + 'blitz at 15%: =0 share is small once the travel is paced', col('blitz 15%', '=0') < 0.08, col('blitz 15%', '=0'));
 }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     // the action block holds only keys Chrome reads there; the options page comes from options_ui (BACKGROUND1-2)
     const man = JSON.parse(fs.readFileSync(ROOT + '/manifest.json', 'utf8'));
     const allowed = ['default_icon', 'default_title', 'default_popup', 'default_state'];
@@ -978,7 +944,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     // report the class factor off the draw BEFORE the rails. Runs the real statistics helpers and
     // the real section 5 against a stubbed drawCell whose emitted thinks are shaved 15% by a rail,
     // as hz_clock_rail's 12 s cap at a full 3+0 clock does to the longer classes.
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/test/think-oracle.mjs', 'utf8');
     const cut = (from, to) => { const a = src.indexOf(from), b = src.indexOf(to, a); if (a < 0 || b < 0) throw new Error('think-oracle anchor moved: ' + (a < 0 ? from : to)); return src.slice(a, b); };
     const stats = ['mean', 'q', 'logsd', 'lag1', 'share', 'RAIL_JITTER', 'onRail', 'tableMean', 'n0', 'pct', 'clk'].map(n => declSrc(src, n)).join('\n') + '\n';
@@ -1011,7 +976,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     // think-oracle's header points to "the report at the bottom of this header" for the inputs it
     // supplies (phase, kind mix, move class, slider). The report must exist there, and it must say
     // that the panel never passes a null class, the caveat sections 1-4 depend on.
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/test/think-oracle.mjs', 'utf8');
     const end = src.indexOf('\nimport ');
     const header = src.slice(0, end);
@@ -1031,7 +995,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('THINKORACLE-2 (3.1.337): humanize_pick passes a class, never null', call && call[1] === '0', call && call[0]);
 }
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // cdpMove waits for each point before sending it, so the first mousemove lands one slot after the
     // oracle's clock 0. The rate must be the cadence of the points themselves, (n-1) gaps over the
     // span from the first point to the last, as test/record-cursor.html measures it. Dividing by a
@@ -1073,7 +1036,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('CURSORORACLE-1 (3.1.337): oracle rate on the real 80px path is the points\' own cadence', worst < 1e-9, worst);
 })().catch((e) => { fails++; console.log('FAIL CURSORORACLE-1 (3.1.337): block threw  (got ' + JSON.stringify(String(e)) + ')'); });
 (() => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // The oracle's click-table comment quotes the hold and dwell medians. It said HOLD_MED_MS 85 after
     // the refit to 83, so a reader checking hold_p50 against it saw a drift that did not exist. Every
     // "<NAME>_MED_MS <n>" the oracle quotes must equal the constant in background-script.js.
@@ -1087,7 +1049,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // RECORDCURSOR-1 (audit 3.1.337): the board's drag threshold is travel from the press, not offset from the square centre.
 (() => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
     const fn = (name) => '\n' + declSrc(src, name);
     const handler = (type) => {
@@ -1130,7 +1091,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // RECORDCURSOR-2 (audit 3.1.337): a think in unbroken motion is left out of the think stats, not counted as a dead think.
 (() => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
     const fn = (name) => { try { return '\n' + declSrc(src, name); } catch (e) { return ''; } };
     const PAUSE = Number((src.match(/const PAUSE_MS = (\d+);/) || [])[1]);
@@ -1175,7 +1135,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // RECORDCURSOR-3 (audit 3.1.337): once the event cap stops the log, no trial or think row is added against the frozen log.
 (() => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
     const fn = (name) => '\n' + declSrc(src, name);
     const mk = () => {
@@ -1211,7 +1170,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // RECORDCURSOR-4 (audit 3.1.337): an abandoned target trial does not hand its id to the next trial.
 (() => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
     const fn = (name) => '\n' + declSrc(src, name);
     const board = {};
@@ -1239,7 +1197,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // RECORDCURSOR-5 (audit 3.1.337): the live redraw waits for a rest and sorts each spread array once.
 (() => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
     const fn = (name) => { try { return '\n' + declSrc(src, name); } catch (e) { return ''; } };
     const line = (re) => { const m = src.match(re); return m ? m[0] + '\n' : ''; };
@@ -1276,7 +1233,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // RECORDCURSOR-6 (audit 3.1.337): 'target trials' and its hit/miss tally count target trials only, not game journeys.
 (() => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
     const fn = (name) => '\n' + declSrc(src, name);
     const line = (re) => { const m = src.match(re); if (!m) throw new Error('missing ' + re); return m[0] + '\n'; };
@@ -1302,7 +1258,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // RECORDCURSOR-7 (audit 3.1.337): Clear log restarts recorded_at and clears the old game line.
 (() => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
     const fn = (name) => '\n' + declSrc(src, name);
     const hs = src.indexOf("document.getElementById('reset').addEventListener(");
@@ -1328,7 +1283,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // RECORDCURSOR-8 (audit 3.1.337): the level comment matches what the depth-0 level 2 search can see.
 (() => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
     const s = src.indexOf('// ---- the opponent'), e = src.indexOf('const VAL = ', s);
     const doc = src.slice(s, e);
@@ -1338,7 +1292,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // ---- G8: the humanize study's shared definitions and helpers (tools/humanize-study), against the JS they port ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const pyRun = (args, opts) => new Promise(res => require('child_process').execFile('python3', args,
         Object.assign({encoding: 'utf8', timeout: 60000}, opts),
         (e, stdout, stderr) => res({error: e && e.code === 'ENOENT' ? e : null, status: e ? e.code : 0, stdout, stderr})));
@@ -1564,7 +1517,6 @@ print(json.dumps(out))
 })().catch(e => { fails++; console.log('FAIL G8: humanize study checks threw: ' + (e && e.stack || e)); });
 // ---- G8: tools/changelog.mjs pure half: version parsing, ordering, release-note line breaks ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const cl = fs.readFileSync(ROOT + '/tools/changelog.mjs', 'utf8'), c = vm.createContext({});
     vm.runInContext(['versionOf', 'byVersionDesc', 'releaseBreaks', 'archiveEntries', 'renderChangelog'].map(n => declSrc(cl, n)).join('\n'), c);
     const J = JSON.stringify;
@@ -1584,7 +1536,6 @@ print(json.dumps(out))
 }
 // ---- G8: tools/release/build-engines-manifest.mjs end to end with the GitHub reads stubbed ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const path = require('path'), os = require('os'), crypto = require('crypto');
     const bm = fs.readFileSync(ROOT + '/tools/release/build-engines-manifest.mjs', 'utf8');
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'g8bm-'));
@@ -1634,7 +1585,6 @@ print(json.dumps(out))
 })().catch(e => { fails++; console.log('FAIL G8: build-engines-manifest checks threw: ' + (e && e.stack || e)); });
 // ---- G8: test/screenshots.mjs helpers: the closed-shadow-root walk, the clip box, the wait loop, the CLI ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/test/screenshots.mjs', 'utf8');
     const c = vm.createContext({setTimeout, Date, Math, fs: {readFileSync: (f) => 'tok-' + f + '\n'}, path: require('path'), ROOT: '/R'});
     vm.runInContext(['args', 'sleep', 'until', 'findNode', 'boxOf'].map(n => declSrc(src, n)).join('\n')
@@ -1662,7 +1612,6 @@ print(json.dumps(out))
 })().catch(e => { fails++; console.log('FAIL G8: screenshots checks threw: ' + (e && e.stack || e)); });
 // ---- G8: test/think-oracle.mjs: the seeded generator, the kind mix and the statistics it prints ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/test/think-oracle.mjs', 'utf8');
     const c = vm.createContext({Math, Number, vm: {runInContext: () => 0.25}, ctx: {hz_clock_bin: (f) => (f < 0.5 ? 0 : 1)},
         TBL: {mean: {bullet: {m: [100, 50]}, blitz: {m: [200, 80]}}}, rnd: null});
@@ -1689,7 +1638,6 @@ print(json.dumps(out))
 }
 // ---- G8: test/cursor-oracle.mjs statistics and the gap-shape histogram ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/test/cursor-oracle.mjs', 'utf8');
     const c = vm.createContext({Math});
     vm.runInContext(['mean', 'sd', 'median', 'f', 'dtShape'].map(n => declSrc(src, n)).join('\n')
@@ -1706,7 +1654,6 @@ print(json.dumps(out))
 }
 // ---- G8: test/harness.html check / finish (the verdict run-harness.js reads) ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const html = fs.readFileSync(ROOT + '/test/harness.html', 'utf8');
     const els = {results: {kids: [], appendChild(li) { this.kids.push(li); }}, summary: {textContent: ''}};
     const doc = {title: '', getElementById: (id) => els[id], createElement: () => ({className: '', textContent: ''})};
@@ -1724,7 +1671,6 @@ print(json.dumps(out))
 }
 // ---- STUDY-PY39: the humanize study tools run on Python 3.9 (macOS /usr/bin/python3); int.bit_count is 3.10+ ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const dir = ROOT + '/tools/humanize-study';
     const calls = fs.readdirSync(dir).filter(f => f.endsWith('.py')).filter(f => /\.bit_count\(\)/.test(fs.readFileSync(dir + '/' + f, 'utf8')));
     ok('STUDY-PY39: no study tool calls .bit_count() (Python 3.10+); they count bits through study_core.popcount', calls.length === 0, calls);
@@ -1755,7 +1701,6 @@ print(json.dumps([fast, slow, a == b, a[0]]))`;
 // Asynchronous: a synchronous run held this shard's event loop for up to 120 s, and on a busy machine the
 // other blocks' child processes (the G8 Python run) were cut off and failed with it.
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     let src = fs.readFileSync(ROOT + '/test/flag-oracle.mjs', 'utf8');
     const rootLine = 'const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));';
     ok('FLAGORACLE: the oracle still derives ROOT the way this check rewrites it', src.includes(rootLine));
@@ -1786,7 +1731,6 @@ console.log(JSON.stringify({on: pick(run(null, 'on', 60, ['H30+0', 'T30+0'])), o
 // A file that reads another before that one has loaded throws at load, in every page; this runs the
 // whole content-script list (bar content-script.js itself) in one context with inert stubs to catch it.
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const man = JSON.parse(fs.readFileSync(ROOT + '/manifest.json', 'utf8'));
     const files = man.content_scripts[0].js.filter(f => !f.endsWith('content-script.js'));
     const any = new Proxy(function () {}, {get: (t, k) => k === Symbol.toPrimitive ? () => '' : k === 'then' ? undefined : any,

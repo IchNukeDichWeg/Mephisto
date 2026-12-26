@@ -1,9 +1,8 @@
 // Logic checks: lib/ and the stores.
 // Run alone with: node test/logic/lib.test.js
-const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
+const {fs, vm, ROOT, ok} = require('./harness');
 // ---- audit 3.1.328 ANALYSIS-5: Polyglot castling is translated only for a king ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const c = {console}; c.self = c; vm.createContext(c);
     vm.runInContext(fs.readFileSync(ROOT + '/lib/polyglot-random.js', 'utf8'), c);
     vm.runInContext(fs.readFileSync(ROOT + '/src/options/util/polyglot.js', 'utf8'), c);
@@ -24,7 +23,6 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
 }
 // ---- audit 3.1.331 PUZZLEDB-1: a chess.com daily row whose SAN ends in the game result is imported, not dropped ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const c = vm.createContext({console}); c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/puzzle-db.js', 'utf8'), c);
@@ -43,7 +41,6 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
 }
 // ---- audit 3.1.331 PUZZLEDB-2: chess.js castling rooks are the back-rank rooks, not whichever rook the FEN reaches first ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const c = vm.createContext({}); c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
     const castles = (fen) => new c.Chess('chess', fen).moves().filter(m => m.startsWith('O-'));
@@ -62,7 +59,6 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
 }
 // ---- chess.js names a whole move list from ONE legal list, and every name stays what the full list gives ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const c = vm.createContext({}); c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
     const real = c.Chess.prototype._moves;
@@ -104,7 +100,6 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
 }
 // ---- Atomic: an explosion that takes a castling rook or the king takes the castling right with it ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const c = vm.createContext({}); c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
     // ...Bxb2 blows up the a1 rook: O-O-O stayed legal, and listing the moves put the rook back on a1
@@ -120,7 +115,6 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
 }
 // ---- audit 3.1.331 PUZZLEDB-3: an import or Remove whose transaction aborts (disk full, forced close) rejects instead of hanging ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // a fake IndexedDB whose readwrite transactions run every request, then abort at commit with
     // QuotaExceededError and NO error event -- what a commit-time quota failure dispatches
     const quota = Object.assign(new Error('quota'), {name: 'QuotaExceededError'});
@@ -150,7 +144,6 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
 })();
 // ---- audit 3.1.331 STORES-1: a refused Re-allow ('denied') reads as "needs re-allowing", not as an empty folder ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // the REAL tb-store.js over an in-memory IndexedDB that commits on the next tick
     const mem = new Map();
     const c = vm.createContext({setTimeout, indexedDB: {open() { const req = {}; setTimeout(() => {
@@ -173,7 +166,6 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
 })();
 // ---- audit 3.1.331 STORES-2: macOS '._' AppleDouble twins are not counted as tables (browser inventory and host tbinfo) ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const mem = new Map();
     const c = vm.createContext({setTimeout, indexedDB: {open() { const req = {}; setTimeout(() => {
         req.result = {close() {}, transaction() { const tx = {}; tx.objectStore = () => ({
@@ -207,7 +199,6 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
 })();
 // ---- audit 3.1.331 STORES-3: a book import whose transaction aborts at commit (disk full) is refused, not reported as saved ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // IndexedDB mock in Chrome's order: the request succeeds first, then the transaction commits or aborts
     const committed = new Map(); let abortNext = false;
     const c = vm.createContext({setTimeout, indexedDB: {open() { const req = {}; setTimeout(() => {
@@ -235,7 +226,6 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
 })();
 // ---- audit 3.1.331 STORES-4: one failed book read in the worker is retried on the next probe, not cached for the worker's life ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const committed = new Map(); let failGets = 0, gets = 0;
     const c = vm.createContext({setTimeout, indexedDB: {open() { const req = {}; setTimeout(() => {
         req.result = {close() {}, transaction() { const tx = {};
@@ -264,7 +254,6 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
 })();
 // ---- audit 3.1.331 MAIA-1: Maia-1 / Leela read the castling slot only for a king's castling, not a rook's Re1-c1 ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // the real maia.js, imports stubbed; the "net" puts all its policy on ONE lc0 slot
     const table = JSON.parse(fs.readFileSync(ROOT + '/lib/engine/maia/lc0_policy_index.json', 'utf8'));
     const src = fs.readFileSync(ROOT + '/src/offscreen/maia.js', 'utf8').replace(/^import [^\n]*\n/gm, '').replace(/^export /gm, '');
@@ -300,7 +289,6 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
 }
 // ---- audit 3.1.331 MAIA-2: Maia-1 / Leela can play b7-b8 (b2-b1 for Black) and knight promotions ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // the real maia.js and the shipped policy table, imports stubbed; the "net" puts all its policy on ONE slot
     const table = JSON.parse(fs.readFileSync(ROOT + '/lib/engine/maia/lc0_policy_index.json', 'utf8'));
     const src = fs.readFileSync(ROOT + '/src/offscreen/maia.js', 'utf8').replace(/^import [^\n]*\n/gm, '').replace(/^export /gm, '');
@@ -336,7 +324,6 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
 }
 // ---- audit 3.1.332 PUZZLEDB-2: a chess.com daily row whose SAN starts '.Nf4+' (from '1...Nf4+') or castles as '0-0' is imported, not dropped ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const c = vm.createContext({console}); c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/puzzle-db.js', 'utf8'), c);
@@ -357,7 +344,6 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
 }
 // ---- audit 3.1.333 MAIA-1: the lc0 repetition plane is set for a position seen before ----
 (async () => {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const table = JSON.parse(fs.readFileSync(ROOT + '/lib/engine/maia/lc0_policy_index.json', 'utf8'));
     const src = fs.readFileSync(ROOT + '/src/offscreen/maia.js', 'utf8').replace(/^import [^\n]*\n/gm, '').replace(/^export /gm, '');
     const c = vm.createContext({console: {log() {}}, performance: {now: () => 0}, TextDecoder, Float32Array, Promise, Math, JSON, Map,
@@ -383,7 +369,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     } catch (e) { fails++; console.log('FAIL MAIA-1 (3.1.333): threw ' + e.message); }
 })();
 // ---- audit 3.1.333 OPTIONSPAGES-10: polyglotKey against the format's own published keys ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const c = {console}; c.self = c; vm.createContext(c);
     vm.runInContext(fs.readFileSync(ROOT + '/lib/polyglot-random.js', 'utf8'), c);
     vm.runInContext(fs.readFileSync(ROOT + '/src/options/util/polyglot.js', 'utf8'), c);
@@ -398,7 +384,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        V.every(([, k], i) => c.MephistoPolyglot.polyglotKey(V[i][0]) === k), got); }
 // ---- audit 3.1.335 STORES-1: a tablebase-folder save or Forget whose commit aborts (disk full) rejects instead of hanging ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // IndexedDB mock in Chrome's order: the request succeeds first, then the transaction commits or aborts.
     // An aborted commit fires ONLY abort on the transaction, never error.
     const committed = new Map(); let abortNext = false, closes = 0;
@@ -438,7 +423,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // ---- audit 3.1.337 MAIA-1: an uncapturable en-passant square does not hide a repetition from the lc0 plane ----
 (async () => {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // lib/ is not in every checkout this block runs against: fall back to the sibling tree's copy
     const libRoot = fs.existsSync(ROOT + '/lib/chess.js') ? ROOT : ROOT.replace(/\/snap$/, '/tree');
     const table = JSON.parse(fs.readFileSync(libRoot + '/lib/engine/maia/lc0_policy_index.json', 'utf8'));
@@ -474,7 +458,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 
 // G5: puzzle-db.js pure helpers (the real file, whole, in a vm)
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const c = vm.createContext({});
     c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/puzzle-db.js', 'utf8'), c);
@@ -529,7 +512,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // G5: puzzle-db.js import, lookup, count and clear over an in-memory IndexedDB
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const stores = {p: new Map(), c: new Map()};
     const req = (fn) => { const r = {}; setTimeout(() => { r.result = fn(); r.onsuccess && r.onsuccess(); }); return r; };
     const db = {objectStoreNames: {contains: () => true}, close() {},
@@ -570,7 +552,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL G5: puzzle-db import checks threw: ' + (e && e.stack || e)); });
 // G5: book-store.js validate and the stored record, tb-store.js inventory and permission fallbacks
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const mem = new Map();
     const idb = {open() { const req = {}; setTimeout(() => {
         req.result = {close() {}, transaction() { const tx = {}; tx.objectStore = () => ({
@@ -625,7 +606,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL G5: store checks threw: ' + (e && e.stack || e)); });
 // ---- G6: polyglot.js, key, move decoding and the two lookups ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const c = {console}; c.self = c; vm.createContext(c);
     vm.runInContext(fs.readFileSync(ROOT + '/lib/polyglot-random.js', 'utf8'), c);
     vm.runInContext(fs.readFileSync(ROOT + '/src/options/util/polyglot.js', 'utf8'), c);
@@ -663,7 +643,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 
 // ---- G8: the native hosts' pure helpers, lifted with ast and run on real python-chess objects ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const pyRun = (args, opts) => new Promise(res => require('child_process').execFile('python3', args,
         Object.assign({encoding: 'utf8', timeout: 60000}, opts),
         (e, stdout, stderr) => res({error: e && e.code === 'ENOENT' ? e : null, status: e ? e.code : 0, stdout, stderr})));
@@ -909,7 +888,6 @@ print(json.dumps(out))
 })().catch(e => { fails++; console.log('FAIL G8: native host helper checks threw: ' + (e && e.stack || e)); });
 // ---- REVIEW-960: chess.com Chess960 castling letters (Shredder-FEN GCgc, HAha) keep their rights ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const c = vm.createContext({console}); c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
     // chess.com game 156242624749's start; the KQkq spelling of the same position is the reference
@@ -929,7 +907,6 @@ print(json.dumps(out))
 }
 // ---- audit 3.1.343 GENERALJS-VIS-20: a puzzle import reports raw bytes read of file.size (for % and ETA) ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const db = {objectStoreNames: {contains: () => true}, close() {},
         transaction() { const tx = {}; tx.objectStore = () => ({put() {}}); setTimeout(() => tx.oncomplete && tx.oncomplete()); return tx; }};
     // the real web streams: the counter has to sit BEFORE the decoder for the bytes to be raw bytes

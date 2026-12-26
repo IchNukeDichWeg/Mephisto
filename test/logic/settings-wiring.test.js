@@ -4,10 +4,8 @@
 // doubled binding, or a throw on the real markup leaves settings dead with every other check green
 // (they slice the pieces out and run them alone).
 // Run alone with: node test/logic/settings-wiring.test.js
-const {fs, vm, ROOT} = require('./harness');
+const {fs, vm, ROOT, ok, eq} = require('./harness');
 const {sink, fakePage, fakeWindow, listenerMap, moduleBody} = require('../fake-page');
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-const same = (name, got, want) => ok(name, JSON.stringify(got) === JSON.stringify(want), got);
 const read = (f) => fs.readFileSync(ROOT + '/' + f, 'utf8');
 const html = read('src/options/pages/settings/general/general.html');
 const strip = (src) => src.replace(/^import \{[^}]+\} from "[^"]+";$/gm, '').replace(/^export /gm, '');
@@ -47,19 +45,19 @@ function boot(stored = {}) {
     let threw = null;
     try { await B.c.__page.onInit(); } catch (e) { threw = e.stack || String(e); }
     ok('SETTINGS-WIRE: onInit runs to the end on the real general.html', threw === null, threw);
-    same('SETTINGS-WIRE: every registered setting finds its control, and nothing warns', B.warned, []);
+    eq('SETTINGS-WIRE: every registered setting finds its control, and nothing warns', B.warned, []);
     await new Promise(r => setImmediate(r));   // the tablebase row's first sync and the other async reads
     const map = listenerMap(B.P);
     // every control of the page is wired, bar the tablebase download's two selects, which the Download button reads
     const READ_ONLY = ['tb_download_men', 'tb_download_kind'];
     const controls = B.P.all.filter(e => e.id && ['button', 'select', 'input', 'textarea'].includes(e.tag)).map(e => e.id);
-    same('SETTINGS-WIRE: every button, select and box of the page has a listener, bar the ones only read', controls.filter(id => !map[id] && !READ_ONLY.includes(id)), []);
-    same('SETTINGS-WIRE: ...and the read-only ones still exist and have none', READ_ONLY.filter(id => !controls.includes(id) || map[id]), []);
+    eq('SETTINGS-WIRE: every button, select and box of the page has a listener, bar the ones only read', controls.filter(id => !map[id] && !READ_ONLY.includes(id)), []);
+    eq('SETTINGS-WIRE: ...and the read-only ones still exist and have none', READ_ONLY.filter(id => !controls.includes(id) || map[id]), []);
     const src = read('src/options/pages/settings/general/general.js');
     const names = [...src.matchAll(/registerFormElement\('(\w+)'/g)].map(m => m[1]);
-    same('SETTINGS-WIRE: every registerFormElement in the source runs, once', B.c.__page.formElements.map(f => f.name).sort(), names.sort());
+    eq('SETTINGS-WIRE: every registerFormElement in the source runs, once', B.c.__page.formElements.map(f => f.name).sort(), names.sort());
     // the listeners each control gets, pinned: a dropped binding or a doubled one changes this map
-    same('SETTINGS-WIRE: the listeners per control', map, {
+    eq('SETTINGS-WIRE: the listeners per control', map, {
         // "Changed only" listens where every control's events pass
         form_container: 'input:1 change:1 click:1 keyup:1', settings_filter: 'input:1', settings_changed: 'click:1', engine_select: 'change:2', rodent_personality_select: 'change:1', elo_input: 'change:1 input:1', threads_range: 'input:3',
         multiple_lines_range: 'input:2', search_mode_select: 'change:2', compute_time_input: 'change:1 input:1', compute_depth_input: 'change:1 input:1',
@@ -104,9 +102,9 @@ function boot(stored = {}) {
         const k = e.tag + '.' + [...e.classes].join('.') + ' ' + Object.entries(e.L).filter(([, l]) => l.length).map(([t, l]) => t + ':' + l.length).join(' ');
         anon[k] = (anon[k] || 0) + 1;
     }
-    same('SETTINGS-WIRE: the listeners of the controls with no id', Object.fromEntries(Object.entries(anon).sort()), {'button.set-adv-btn click:1': 9, 'button.set-step-btn click:1': 39, 'button.set-step-btn click:2': 3});
-    same('SETTINGS-WIRE: the storage line says what this profile uses', B.P.byId.storage_row.textContent.startsWith('Storage: 2.5'), true);
-    same('SETTINGS-WIRE: the page-level hooks: the hotkey recorder\'s keydown, once', [Object.keys(B.P.L).map(k => k + ':' + B.P.L[k].length), Object.keys(B.win.L)], [['keydown:1'], []]);
+    eq('SETTINGS-WIRE: the listeners of the controls with no id', Object.fromEntries(Object.entries(anon).sort()), {'button.set-adv-btn click:1': 9, 'button.set-step-btn click:1': 39, 'button.set-step-btn click:2': 3});
+    eq('SETTINGS-WIRE: the storage line says what this profile uses', B.P.byId.storage_row.textContent.startsWith('Storage: 2.5'), true);
+    eq('SETTINGS-WIRE: the page-level hooks: the hotkey recorder\'s keydown, once', [Object.keys(B.P.L).map(k => k + ':' + B.P.L[k].length), Object.keys(B.win.L)], [['keydown:1'], []]);
 
     // The rows the engine decides, through the real cascade: the stored engine is pulled into its select,
     // whose change runs initEngineRules (stockfish.online takes only a depth and has no Elo).
@@ -114,25 +112,25 @@ function boot(stored = {}) {
     await E.c.__page.onInit();
     await new Promise(r => setImmediate(r));
     const hid = (id) => E.P.byId[id].classes.has('hidden');
-    same('SETTINGS-WIRE: a stored stockfish.online moves the budget to Depth, hides Elo and keeps Rodent and four-player hidden',
+    eq('SETTINGS-WIRE: a stored stockfish.online moves the budget to Depth, hides Elo and keeps Rodent and four-player hidden',
         [E.P.byId.search_mode_select.value, E.store.search_mode, hid('elo_section'), hid('rodent_personality_section'), hid('fourpc_mode_section')],
         ['depth', '"depth"', true, true, true]);
     const R = boot({engine: '"rodent-native"'});
     await R.c.__page.onInit();
-    same('SETTINGS-WIRE: ...and a stored Rodent shows its personality row and the Elo', [R.P.byId.rodent_personality_section.classes.has('hidden'), R.P.byId.elo_section.classes.has('hidden')], [false, false]);
+    eq('SETTINGS-WIRE: ...and a stored Rodent shows its personality row and the Elo', [R.P.byId.rodent_personality_section.classes.has('hidden'), R.P.byId.elo_section.classes.has('hidden')], [false, false]);
     // the Analysis Limit readout, written by initAnalysisLimit from the stored mode and position
     const A = boot({analysis_limit_mode: '"depth"', analysis_limit: '"20"'});
     await A.c.__page.onInit();
     const readout = (P, id) => P.byId[id].closest('.set-row').querySelector('.set-val');
     const limitOut = readout(A.P, 'analysis_limit_range');
-    same('SETTINGS-WIRE: the stored analysis limit is pulled into the slider, its readout says it and is fitted to the widest label',
+    eq('SETTINGS-WIRE: the stored analysis limit is pulled into the slider, its readout says it and is fitted to the widest label',
         [A.P.byId.analysis_limit_mode_select.value, A.P.byId.analysis_limit_range.value, limitOut.innerText, /^\d+px$/.test(limitOut.style.minWidth || '')], ['depth', '20', 'Depth 20', true]);
     // A revisit builds a fresh page while the module lives on: its readout is fitted again (a fit
     // remembered across visits left the new readout at the CSS width).
     const fresh = fakePage(html);
     A.P.all.splice(0, A.P.all.length, ...fresh.all); Object.keys(A.P.byId).forEach(k => delete A.P.byId[k]); Object.assign(A.P.byId, fresh.byId);
     await A.c.__page.onInit();
-    same('SETTINGS-WIRE: a revisit fits the new page\'s readout too', /^\d+px$/.test(readout(A.P, 'analysis_limit_range').style.minWidth || ''), true);
+    eq('SETTINGS-WIRE: a revisit fits the new page\'s readout too', /^\d+px$/.test(readout(A.P, 'analysis_limit_range').style.minWidth || ''), true);
     // Choose Folder on a full disk: the save rejects, and the click seemed to do nothing (audit 3.1.347 GAP-24)
     const F = boot();
     F.c.MephistoTbStore = {permission: async () => 'missing', getHandle: async () => null, saveHandle: async () => { throw new Error('QuotaExceededError'); }};
@@ -144,13 +142,13 @@ function boot(stored = {}) {
     for (const f of F.P.byId.tb_choose.L.click) f({});
     await new Promise(r => setTimeout(r, 5));
     process.off('unhandledRejection', note);
-    same('SETTINGS-WIRE: a tablebase folder that cannot be saved is said in red', [escaped, /^MPH-T07: .*QuotaExceededError/.test(line.textContent), line.style.color], [null, true, 'var(--mp-bad)']);
+    eq('SETTINGS-WIRE: a tablebase folder that cannot be saved is said in red', [escaped, /^MPH-T07: .*QuotaExceededError/.test(line.textContent), line.style.color], [null, true, 'var(--mp-bad)']);
     // the slider readouts bind_range_readouts keeps, and the Playstyle row an engine without scored lines hides
     const T = boot({threads: '"3"', memory: '"256"'});
     await T.c.__page.onInit();
-    same('SETTINGS-WIRE: the Threads and Memory readouts show the stored values', [readout(T.P, 'threads_range').innerText, readout(T.P, 'memory_range').innerText], ['3', '256']);
+    eq('SETTINGS-WIRE: the Threads and Memory readouts show the stored values', [readout(T.P, 'threads_range').innerText, readout(T.P, 'memory_range').innerText], ['3', '256']);
     const playRow = (P) => P.byId.playstyle_select.closest('.set-row').classes.has('hidden');
-    same('SETTINGS-WIRE: Playstyle shows for Stockfish and hides for stockfish.online', [playRow(B.P), playRow(E.P)], [false, true]);
+    eq('SETTINGS-WIRE: Playstyle shows for Stockfish and hides for stockfish.online', [playRow(B.P), playRow(E.P)], [false, true]);
 })().catch(e => { fails++; console.log('FAIL SETTINGS-WIRE threw: ' + (e && e.stack || e)); });
 
 // ---- IDEA-12: "Changed only" shows the rows that differ from their defaults, with a Reset each ----
@@ -172,9 +170,9 @@ function boot(stored = {}) {
             resetIn: (id) => buttons().find(b => { for (let n = b; n !== sink; n = n.parentElement) if (ids(n) === id || kids(n).some(x => x.id === id) && (n.classes.has('set-row') || n.classes.has('set-mix'))) return true; return false; })};
     };
     const f = await page({});
-    same('IDEA-12: a fresh profile has nothing changed', [f.pg.changedRows('.set-row, .set-key, .set-mix').size, f.label()], [0, 'Changed only (0)']);
+    eq('IDEA-12: a fresh profile has nothing changed', [f.pg.changedRows('.set-row, .set-key, .set-mix').size, f.label()], [0, 'Changed only (0)']);
     f.press();
-    same('IDEA-12: ...the switch then leaves no row, and says why', [f.shown(), f.$('settings_filter_none').hidden, f.$('settings_filter_none').textContent], [[], false, 'Every setting shown on this page is at its default.']);
+    eq('IDEA-12: ...the switch then leaves no row, and says why', [f.shown(), f.$('settings_filter_none').hidden, f.$('settings_filter_none').textContent], [[], false, 'Every setting shown on this page is at its default.']);
     f.press();
     ok('IDEA-12: ...and off again every row is back', f.shown().length > 60 && f.$('settings_filter_none').hidden === true, f.shown().length);
 
@@ -185,22 +183,22 @@ function boot(stored = {}) {
     ok('IDEA-12: the switch off, no Reset is drawn', p.buttons().length === 0 && before > 60, p.buttons().length);
     p.press();
     const rows = p.shown();
-    same('IDEA-12: on, the changed rows and no others: a combined select, the chips, the Humanize table, one hotkey, a macro', [rows, p.label()],
+    eq('IDEA-12: on, the changed rows and no others: a combined select, the chips, the Humanize table, one hotkey, a macro', [rows, p.label()],
         [['multiple_lines_range', 'threat_row', 'live_classify_row', 'live_classify_which_row', 'lichess_token_input', 'humanize_model_row', 'humanize-mix', 'Toggle Autoplay', 'Macro 1'], 'Changed only (9)']);
-    same('IDEA-12: a changed setting whose row another setting hides (a Grind limit with Grind Mode off) is neither shown nor counted', [p.pg.changedRows('.set-row, .set-key, .set-mix').size, rows.includes('grind_max_games_row')], [10, false]);
-    same('IDEA-12: a Reset on each, but not on what the user supplied (the token) nor on a key', [p.buttons().length, !!p.resetIn('lichess_token_input'), !!p.resetIn('threat_row')], [7, false, true]);
+    eq('IDEA-12: a changed setting whose row another setting hides (a Grind limit with Grind Mode off) is neither shown nor counted', [p.pg.changedRows('.set-row, .set-key, .set-mix').size, rows.includes('grind_max_games_row')], [10, false]);
+    eq('IDEA-12: a Reset on each, but not on what the user supplied (the token) nor on a key', [p.buttons().length, !!p.resetIn('lichess_token_input'), !!p.resetIn('threat_row')], [7, false, true]);
     p.$('settings_filter').value = 'threat'; p.fire(p.$('settings_filter'), 'input');
     ok('IDEA-12: the search box narrows the changed rows', p.shown().includes('threat_row') && !p.shown().includes('multiple_lines_range') && !p.shown().includes('Macro 1'), p.shown());
     p.$('settings_filter').value = ''; p.fire(p.$('settings_filter'), 'input');
 
     const lines = p.resetIn('multiple_lines_range'), mix = p.resetIn('humanize-mix');
     p.fire(lines, 'click');
-    same('IDEA-12: Reset stores the default, takes its button away and leaves the row in view', [p.kept('multiple_lines'), p.buttons().includes(lines), p.shown().includes('multiple_lines_range'), p.label()], [1, false, true, 'Changed only (8)']);
+    eq('IDEA-12: Reset stores the default, takes its button away and leaves the row in view', [p.kept('multiple_lines'), p.buttons().includes(lines), p.shown().includes('multiple_lines_range'), p.label()], [1, false, true, 'Changed only (8)']);
     ok('IDEA-12: ...and the other buttons are the same elements, so the keyboard focus on one stays', p.buttons().includes(mix));
     p.fire(p.resetIn('threat_row'), 'click');
-    same('IDEA-12: Reset on a combined select puts back what it stands for', [p.kept('threat_analysis'), p.$('threat_view').value], [false, 'off']);
+    eq('IDEA-12: Reset on a combined select puts back what it stands for', [p.kept('threat_analysis'), p.$('threat_view').value], [false, 'off']);
     p.fire(mix, 'click');
-    same('IDEA-12: Reset on the Humanize table puts back every changed share and threshold', [p.kept('humanize_top'), p.kept('humanize_cp_second'), +p.$('humanize_top_mixnum').value], [50, 40, 50]);
+    eq('IDEA-12: Reset on the Humanize table puts back every changed share and threshold', [p.kept('humanize_top'), p.kept('humanize_cp_second'), +p.$('humanize_top_mixnum').value], [50, 40, 50]);
     p.fire(p.resetIn('live_classify_which_row'), 'click');
     ok('IDEA-12: Reset on the verdict chips shows them all again', p.kept('live_classify_which').length === 12, p.kept('live_classify_which'));
     p.$('ponder_checkbox').checked = true; p.fire(p.$('ponder_checkbox'), 'change');
@@ -212,15 +210,15 @@ function boot(stored = {}) {
     p.fire(p.resetIn('ponder_checkbox'), 'click'); p.fire(p.resetIn('humanize_model_row'), 'click'); p.fire(chips, 'click');
     p.$('ponder_checkbox').checked = true; p.fire(p.$('ponder_checkbox'), 'change');
     p.press(); p.press();
-    same('IDEA-12: switched off and on, only what is still changed is left', p.shown().sort(), ['Macro 1', 'Toggle Autoplay', 'lichess_token_input', 'live_classify_row', 'ponder_checkbox'].sort());
+    eq('IDEA-12: switched off and on, only what is still changed is left', p.shown().sort(), ['Macro 1', 'Toggle Autoplay', 'lichess_token_input', 'live_classify_row', 'ponder_checkbox'].sort());
 
     const off = await page({auto_resign: false, auto_resign_cp: 500, time_trouble: false, time_trouble_at: 40, safety_net: false, safety_net_mode: 'live', pv_walk: false, pv_walk_limit: 9,
         engine: 'cloud-stockfish-online', search_mode: 'depth'});
-    same('IDEA-12: a number kept behind Off, or the Depth an engine forces, is no change', [...off.pg.changedRows('.set-row, .set-key, .set-mix').keys()].map(r => r.id || r.querySelector('select')?.id), ['engine_select']);
+    eq('IDEA-12: a number kept behind Off, or the Depth an engine forces, is no change', [...off.pg.changedRows('.set-row, .set-key, .set-mix').keys()].map(r => r.id || r.querySelector('select')?.id), ['engine_select']);
     const h = await page({threat_analysis: true, grind_max_games: 3}); h.press();
     const went = []; for (const b of [...h.buttons(), h.$('settings_changed')]) b.focus = () => went.push(b.id || 'a Reset');
     h.fire(h.resetIn('threat_row'), 'click');
-    same('IDEA-12: after a Reset the focus skips the Reset of a row that is hidden', [went, h.kept('grind_max_games')], [['settings_changed'], 3]);
+    eq('IDEA-12: after a Reset the focus skips the Reset of a row that is hidden', [went, h.kept('grind_max_games')], [['settings_changed'], 3]);
     const u = await page({ui_mode: 'popup'}); u.press();
     ok('IDEA-12: Panel Style (a raw key) is listed too', u.shown().includes('ui_mode_select'), u.shown());
     u.fire(u.resetIn('ui_mode_select'), 'click');

@@ -2,10 +2,8 @@
 // onInit is a list of wiring calls; a call dropped from it, or a wiring function that throws on the real
 // markup, leaves buttons dead with every other check green (they run the named functions alone).
 // Run alone with: node test/logic/review-wiring.test.js
-const {fs, vm, ROOT} = require('./harness');
+const {fs, vm, ROOT, ok, eq} = require('./harness');
 const {sink, fakePage, fakeWindow, listenerMap, moduleBody} = require('../fake-page');
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-const same = (name, got, want) => ok(name, JSON.stringify(got) === JSON.stringify(want), got);
 const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
 const src = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
 
@@ -55,10 +53,10 @@ const putPage = (P, next = {all: [], byId: {}}) => { P.all.splice(0, P.all.lengt
     // when it opens (ccrConsent), and the fetch site, user name, Lichess study id and budget box are only read.
     const READ_ONLY = ['rv_ccr_accept', 'rv_ccr_decline', 'rv_fetch_site', 'rv_li_study', 'rv_limit_value', 'rv_user'];
     const controls = B.P.all.filter(e => e.id && ['button', 'select', 'input', 'textarea'].includes(e.tag)).map(e => e.id);
-    same('REVIEW-WIRE: every button, select and box of the page has a listener, bar the ones only read', controls.filter(id => !map[id] && !READ_ONLY.includes(id)), []);
-    same('REVIEW-WIRE: ...and the read-only ones still exist and have none', READ_ONLY.filter(id => !controls.includes(id) || map[id]), []);
+    eq('REVIEW-WIRE: every button, select and box of the page has a listener, bar the ones only read', controls.filter(id => !map[id] && !READ_ONLY.includes(id)), []);
+    eq('REVIEW-WIRE: ...and the read-only ones still exist and have none', READ_ONLY.filter(id => !controls.includes(id) || map[id]), []);
     // the listeners each control gets, pinned: a dropped wiring call or a doubled one changes this map
-    same('REVIEW-WIRE: the listeners per control', map, {
+    eq('REVIEW-WIRE: the listeners per control', map, {
         rv_pgn: 'input:1', rv_file_btn: 'click:1', rv_file: 'change:1', rv_clip_btn: 'click:1', rv_sample_btn: 'click:1', rv_clear_btn: 'click:1', rv_fetch_btn: 'click:1',
         rv_game_select: 'change:1', rv_mode: 'change:1', rv_depth_preset: 'change:1', rv_explain: 'change:1', rv_variant: 'change:1', rv_variant_which: 'change:1',
         rv_engine: 'change:1', rv_limit_kind: 'change:1', rv_limit_num: 'input:2 change:2', rv_multipv: 'change:1', rv_cpu: 'change:1', rv_human: 'change:1', rv_maia_band: 'change:1',
@@ -69,18 +67,18 @@ const putPage = (P, next = {all: [], byId: {}}) => { P.all.splice(0, P.all.lengt
         rv_prev_mistake: 'click:1', rv_next_mistake: 'click:1', rv_findable: 'click:1', rv_flip: 'click:1', rv_pgn_copy: 'click:1', rv_pgn_save: 'click:1', rv_card_copy: 'click:1', rv_card_save: 'click:1',
         rv_li_import: 'click:1', rv_li_study_btn: 'click:1',
         rv_keep: 'change:1', rv_me: 'change:1', rv_practise: 'click:1', rv_keep_clear: 'click:1', rv4_first: 'click:1', rv4_prev: 'click:1', rv4_next: 'click:1', rv4_last: 'click:1'});
-    same('REVIEW-WIRE: the drop zone, the Advanced folds, the keys and the page-leave hooks are wired once',
+    eq('REVIEW-WIRE: the drop zone, the Advanced folds, the keys and the page-leave hooks are wired once',
         [B.P.dropZone, B.advanced.length, (B.P.doc.L.keydown || []).length, (B.win.L.pagehide || []).length, (B.win.L.hashchange || []).length], [true, 1, 1, 1, 1]);
     // the calls that wire no listener: the tooltips, the contents list's watcher, the budget box filled
     // from the stored time, and the panel's Review Game asked for
     await new Promise(r => setImmediate(r));
-    same('REVIEW-WIRE: tooltips, the contents watcher, the budget box and the panel\'s game are set up',
+    eq('REVIEW-WIRE: tooltips, the contents watcher, the budget box and the panel\'s game are set up',
         [B.seen.tooltips, B.seen.observed > 0, B.P.byId.rv_limit_num.value, B.P.byId.rv_limit_value.value, B.seen.storage], [1, true, '2.5', 2500, ['mephisto_review_pgn']]);
     // the page rebuilds what applyLanguage built, so its own delay is the one a user waits: it was 1 s here, 250 ms elsewhere
     const shell = /M\.Tooltip\.init\([^;]*?\{enterDelay: (\d+)\}\)/.exec(fs.readFileSync(ROOT + '/src/options/options.js', 'utf8'));
-    same('REVIEW-WIRE: its tooltips open as fast as on every other options page', B.seen.delays, [Number(shell && shell[1])]);
+    eq('REVIEW-WIRE: its tooltips open as fast as on every other options page', B.seen.delays, [Number(shell && shell[1])]);
     const natives = vm.runInContext('self.MephistoEngines.ENGINES.filter(e => e.kind === "native" && !e.only).map(e => e.id)', B.c);
-    same('REVIEW-WIRE: the page asks every native engine host whether it is installed', [natives.length > 0, B.asked.slice().sort()], [true, natives.slice().sort()]);
+    eq('REVIEW-WIRE: the page asks every native engine host whether it is installed', [natives.length > 0, B.asked.slice().sort()], [true, natives.slice().sort()]);
 
     // Fetch games with this month refused: the older games load, and the line under them names what is missing
     const {byId} = B.P;
@@ -90,13 +88,13 @@ const putPage = (P, next = {all: [], byId: {}}) => { P.all.splice(0, P.all.lengt
     byId.rv_user.value = 'someone';
     byId.rv_fetch_btn.click();
     for (let i = 0; i < 10; i++) await new Promise(r => setImmediate(r));
-    same('REVIEW-WIRE: a fetch that lost a month keeps the "games read" line and adds the warning, in red',
+    eq('REVIEW-WIRE: a fetch that lost a month keeps the "games read" line and adds the warning, in red',
         [/e4 e5/.test(byId.rv_pgn.value), byId.rv_pgn_status.textContent, byId.rv_pgn_status.classes.has('rv-bad'), byId.rv_fetch_btn.disabled],
         [true, '1 game read - {n} moves. The games of {month} are missing: chess.com did not send them. Fetch again in a minute.', true, false]);
-    same('REVIEW-WIRE: the first name fetched fills My usernames, and is stored', [byId.rv_me.value, store.rv_me], ['someone', 'someone']);
+    eq('REVIEW-WIRE: the first name fetched fills My usernames, and is stored', [byId.rv_me.value, store.rv_me], ['someone', 'someone']);
     byId.rv_user.value = 'opponent'; byId.rv_fetch_btn.click();
     for (let i = 0; i < 10; i++) await new Promise(r => setImmediate(r));
-    same('REVIEW-WIRE: ...a later one does not replace it', [byId.rv_me.value, store.rv_me], ['someone', 'someone']);
+    eq('REVIEW-WIRE: ...a later one does not replace it', [byId.rv_me.value, store.rv_me], ['someone', 'someone']);
     byId.rv_clear_btn.click();
 
     // A revisit re-runs onInit on a fresh page while the module lives on: the page-level hooks are not doubled.
@@ -104,7 +102,7 @@ const putPage = (P, next = {all: [], byId: {}}) => { P.all.splice(0, P.all.lengt
     putPage(B.P, doc2);
     let threw2 = null;
     try { await B.c.__page.onInit(); } catch (e) { threw2 = e.stack || String(e); }
-    same('REVIEW-WIRE: a revisit wires the new page the same way, and the document and window hooks stay single',
+    eq('REVIEW-WIRE: a revisit wires the new page the same way, and the document and window hooks stay single',
         [threw2, JSON.stringify(listenerMap(B.P)) === JSON.stringify(map), (B.P.doc.L.keydown || []).length, (B.win.L.pagehide || []).length, (B.win.L.hashchange || []).length], [null, true, 1, 1, 1]);
 })().catch(e => { fails++; console.log('FAIL REVIEW-WIRE threw: ' + (e && e.stack || e)); });
 
@@ -200,7 +198,7 @@ const CLEAN = {live: [], late: [], after: []};
         ok(`REVIEW-SWEEP: ${kind}: ...at a time budget only after the last one, or it would cost depth`, firstSweep(serial) > lastSearch(serial), [firstSweep(serial), lastSearch(serial)]);
         const s = slow.G('report').strength;
         ok(`REVIEW-SWEEP: ${kind}: the report is the same in every order, estimate included`, s && s.moves.length === 15 && serial.result() === quick.result() && serial.result() === slow.result(), s && s.moves.length);
-        same(`REVIEW-SWEEP: ${kind}: a finished run leaves no engine behind`, [await slow.leftovers(), await serial.leftovers()], [CLEAN, CLEAN]);
+        eq(`REVIEW-SWEEP: ${kind}: a finished run leaves no engine behind`, [await slow.leftovers(), await serial.leftovers()], [CLEAN, CLEAN]);
     }
     // a position that came back unscored: assemble() leaves its move without book and forced flags
     for (const [what, blank] of [['theory', / 0 2$/], ['a forced move', / 0 4$/]]) {
@@ -239,7 +237,7 @@ const CLEAN = {live: [], late: [], after: []};
         const second = inits(), still = R.running();
         await R.end();
         const note = R.id.rv_pgn_status.textContent;
-        same(`REVIEW-SWEEP: ${how}, ${model}: both passes end at once, every engine is freed, nothing goes on`,
+        eq(`REVIEW-SWEEP: ${how}, ${model}: both passes end at once, every engine is freed, nothing goes on`,
             [still, second, note.replace(/ \(.*/, ''), R.G('report'), R.id.rv_run.disabled, R.id.rv_stop.disabled, await R.leftovers()],
             [true, 1, how === 'stop' ? 'Stopped.' : 'The engine crashed', null, false, true, CLEAN]);
         if (model !== 'maia2 at work' && model !== 'maia 1 at work') continue;
@@ -251,7 +249,7 @@ const CLEAN = {live: [], late: [], after: []};
     const broken = await reviewRun({rv_human: 'maia'}, {think: (id) => (isSearch(id) ? 0 : 3)});
     broken.B.c.MephistoReviewCore.accuracyFor = () => { throw new Error('planted'); };
     broken.start(); await broken.end();
-    same('REVIEW-SWEEP: an error in building the report ends the sweep too', [broken.sweeping(), broken.id.rv_pgn_status.textContent, await broken.leftovers()], [true, 'planted', CLEAN]);
+    eq('REVIEW-SWEEP: an error in building the report ends the sweep too', [broken.sweeping(), broken.id.rv_pgn_status.textContent, await broken.leftovers()], [true, 'planted', CLEAN]);
     // Stop once the search is done: the report stands, without its estimate, as before
     const tail = await reviewRun({}, {think: (id) => (isSearch(id) ? 0 : 3)});
     tail.start();
@@ -259,7 +257,7 @@ const CLEAN = {live: [], late: [], after: []};
     await tail.until('the sweep', tail.sweeping);
     tail.id.rv_stop.click();
     await tail.end();
-    same('REVIEW-SWEEP: Stop after the search keeps the report and says the estimate is missing',
+    eq('REVIEW-SWEEP: Stop after the search keeps the report and says the estimate is missing',
         [tail.G('report').moves.length, tail.G('report').strength, /strength estimate did not finish/.test(tail.id.rv_pgn_status.textContent), await tail.leftovers()], [20, null, true, CLEAN]);
 
     // the page is left in the overlap and opened again
@@ -269,13 +267,13 @@ const CLEAN = {live: [], late: [], after: []};
         await R.until('the sweep', R.sweeping);
         putPage(R.B.P);
         await tickMs(20);
-        if (then === 'closes') { for (const f of R.B.win.L.pagehide) f(); await R.end(); same('REVIEW-SWEEP: the tab closes in the overlap: every engine is freed', await R.leftovers(), CLEAN); continue; }
+        if (then === 'closes') { for (const f of R.B.win.L.pagehide) f(); await R.end(); eq('REVIEW-SWEEP: the tab closes in the overlap: every engine is freed', await R.leftovers(), CLEAN); continue; }
         putPage(R.B.P, fakePage(html, TOC));
         await R.B.c.__page.onInit();
         const buttons = [R.running(), R.id.rv_run.disabled, R.id.rv_stop.disabled];
         if (then === 'is stopped') R.id.rv_stop.click();
         await R.end();
-        same(`REVIEW-SWEEP: a page left and opened again in the overlap finds the run, which then ${then}`,
+        eq(`REVIEW-SWEEP: a page left and opened again in the overlap finds the run, which then ${then}`,
             [buttons, R.G('report')?.strength?.moves.length ?? null, R.id.rv_run.disabled, R.id.rv_stop.disabled, await R.leftovers()],
             [[true, true, false], then === 'goes on' ? 15 : null, false, true, CLEAN]);
     }
@@ -288,7 +286,7 @@ const CLEAN = {live: [], late: [], after: []};
     const reports = both.G('batchReports'), human = both.H.log.filter(l => l.startsWith('review-human '));
     const secondGame = human.lastIndexOf('review-human ucinewgame');
     const dialAt = (name) => human.slice(0, secondGame).filter(l => l.includes(`name ${name} `)).pop().split(' ').pop();
-    same('REVIEW-SWEEP: a batch: both games have their estimate, and the model is back at the run\'s rating and width between them',
+    eq('REVIEW-SWEEP: a batch: both games have their estimate, and the model is back at the run\'s rating and width between them',
         [reports.map(r => r.strength.moves.length), dialAt('SelfElo'), dialAt('OppoElo'), dialAt('MultiPV'), await both.leftovers()], [[15, 14], '1500', '1500', '5', CLEAN]);
 })().catch(e => { fails++; console.log('FAIL REVIEW-SWEEP threw: ' + (e && e.stack || e)); });
 
@@ -307,7 +305,7 @@ const CLEAN = {live: [], late: [], after: []};
     // the fake model's picks are random: pin one of each kind
     moves.forEach(m => { delete m.reach; }); big[0].reach = {kind: 'slip', at: 1500, move: r.positions[big[0].ply].lines[0].pv[0]}; if (big[1]) big[1].reach = {kind: 'hard', at: 1500, up: 2100};
     const every = stops(); btn.click(); const only = stops();
-    same('IDEA-08: on, the mistake buttons stop at the findable ones only', [every.length > 1, only, btn.getAttribute('aria-pressed')], [true, [big[0].ply], 'true']);
+    eq('IDEA-08: on, the mistake buttons stop at the findable ones only', [every.length > 1, only, btn.getAttribute('aria-pressed')], [true, [big[0].ply], 'true']);
     ok('IDEA-08: the move detail says Findable at 1500 and names the move in the tip', /class="rv-reach rv-reach-slip" title="The human model at 1500 plays [^"]+ here, a good move\."[^>]*>Findable at 1500</.test(html()), html());
     R.id.rv_first.click(); for (let i = 0; i <= big[1].ply; i++) R.id.rv_next.click();
     ok('IDEA-08: ...and Hard at 1500 with the ratings it was asked at', /rv-reach-hard" title="The human model finds no good move here, from 1500 up to 2100\.">Hard at 1500</.test(html()), html());
@@ -318,10 +316,10 @@ const CLEAN = {live: [], late: [], after: []};
 // ---- IDEA-03: a review from the evaluations the PGN carries; the engine is asked for what they leave open ----
 (async () => {
     const Core = boot().c.MephistoReviewCore;
-    same('IDEA-03: evalToCp: pawns, a mate either way, and nothing for what it cannot read',
+    eq('IDEA-03: evalToCp: pawns, a mate either way, and nothing for what it cannot read',
         ['0.31', '-1.5', '0', '#3', '#-3', '#0', '', null, 'x', '1.2.3'].map(Core.evalToCp), [31, -150, 0, Core.MATE_CP - 3, 3 - Core.MATE_CP, null, null, null, null, null]);
     const back = Core.parsePgn('1. e4 {[%eval 0.31] [%depth 22]} e5 {[%eval #-3]} 2. Nf3 *')[0].moves;
-    same('IDEA-03: the panel\'s own comment is read back, depth included', back.map(m => [m.eval, m.evalDepth ?? null]), [['0.31', 22], ['#-3', null], [null, null]]);
+    eq('IDEA-03: the panel\'s own comment is read back, depth included', back.map(m => [m.eval, m.evalDepth ?? null]), [['0.31', 22], ['#-3', null], [null, null]]);
 
     const SAN = GAME.split('\n\n')[1].split(' ').filter(t => !/^\d+\.$|^\*$/.test(t));
     const pgn = (evals) => '[White "a"]\n[Black "b"]\n\n' + SAN.map((san, i) => `${i % 2 ? '' : `${i / 2 + 1}. `}${san}${evals[i] ? ` {${evals[i]}}` : ''}`).join(' ') + ' *';
@@ -338,8 +336,8 @@ const CLEAN = {live: [], late: [], after: []};
         return Object.assign(R, {asked: asked.sort((a, b) => a - b), r: R.G('report'), bars: R.bar.map(t => +/^(\d+)%/.exec(t)[1])});
     };
     const full = await run(level({}), {rv_pgn_evals: false}), quick = await run(level({}));
-    same('IDEA-03: switched off, every position is searched', full.asked.length, 21);
-    same('IDEA-03: on, only the start (no comment carries it) and both ends of the bad move and of a brilliant one are', [quick.asked, quick.r.carried], [[0, 4, 5, 8, 9], {searched: 5, of: 21, min: 20, max: 20, known: true}]);
+    eq('IDEA-03: switched off, every position is searched', full.asked.length, 21);
+    eq('IDEA-03: on, only the start (no comment carries it) and both ends of the bad move and of a brilliant one are', [quick.asked, quick.r.carried], [[0, 4, 5, 8, 9], {searched: 5, of: 21, min: 20, max: 20, known: true}]);
     const bad = (R) => R.r.moves.map((m, i) => (Core.STOP_CLASSES.includes(m.klass) ? `${i} ${m.klass} ${m.best}` : '')).filter(Boolean);
     ok('IDEA-03: ...and the bad move, its better move and the accuracy are the full search\'s', bad(quick).length === 1 && bad(quick)[0].startsWith('8 blunder ') && bad(quick).join() === bad(full).join()
         && JSON.stringify(quick.r.accuracy) === JSON.stringify(full.r.accuracy), [bad(quick), bad(full), quick.r.accuracy, full.r.accuracy]);
@@ -349,17 +347,17 @@ const CLEAN = {live: [], late: [], after: []};
     ok('IDEA-03: the header says where the numbers come from', /evaluations from the PGN \(depth 20\), the engine searched 5 of 21 positions/.test(quick.id.rv_header.innerHTML) && !/from the PGN/.test(full.id.rv_header.innerHTML), quick.id.rv_header.innerHTML);
     ok('IDEA-03: the bar never steps back and ends full', quick.bars.every((p, i, a) => !i || p >= a[i - 1]) && quick.bars[quick.bars.length - 1] === 100, quick.bar);
     const second = await run(level({}), {}, {8: 900});
-    same('IDEA-03: an engine score that makes the move before look bad has that one asked too', second.asked, [0, 4, 5, 7, 8, 9]);
+    eq('IDEA-03: an engine score that makes the move before look bad has that one asked too', second.asked, [0, 4, 5, 7, 8, 9]);
     ok('IDEA-03: ...and the bar keeps room for that round: under 100% until the last position is back', second.bars.pop() === 100 && Math.max(...second.bars.slice(0, -1)) <= 90, second.bar);
-    same('IDEA-03: match rates say how many moves they are over, and too few give no verdict', [quick.r.indicators.w.rated, Core.estimate([], quick.r.indicators.w).confidence,
+    eq('IDEA-03: match rates say how many moves they are over, and too few give no verdict', [quick.r.indicators.w.rated, Core.estimate([], quick.r.indicators.w).confidence,
         Core.evidence({moves: 80, rated: 20, top1: 0.5}, {}).find(e => e.key === 'top1').text, Core.evidence({moves: 80, rated: 3, top1: 0.5}, {}).some(e => e.key === 'top1')],
         [0, 'none', 'Raw match rate 50% over all 20 moves.', false]);
     const coach = await run(level({}), {rv_explain: true});
     ok('IDEA-03: the coach reads lines, so it is not asked and the report says why', /the coach needs a full search/.test(coach.r.prose?.error), coach.r.prose);
-    same('IDEA-03: two evaluations of unlike depth are both asked, and one under depth 10 is no evaluation', [(await run(level({14: 28}))).asked, (await run(level({14: 6}))).asked], [[0, 4, 5, 8, 9, 14, 15, 16], [0, 4, 5, 8, 9, 15]]);
+    eq('IDEA-03: two evaluations of unlike depth are both asked, and one under depth 10 is no evaluation', [(await run(level({14: 28}))).asked, (await run(level({14: 6}))).asked], [[0, 4, 5, 8, 9, 14, 15, 16], [0, 4, 5, 8, 9, 15]]);
     const holes = level({}); holes[3] = holes[12] = holes[17] = '';
     const gap = level({}); gap[12] = '';
-    same('IDEA-03: a gap is searched; with more than one move in ten bare the whole game is', [(await run(gap)).asked, (await run(holes)).asked.length, (await run(holes)).r.carried ?? null], [[0, 4, 5, 8, 9, 13], 21, null]);
+    eq('IDEA-03: a gap is searched; with more than one move in ten bare the whole game is', [(await run(gap)).asked, (await run(holes)).asked.length, (await run(holes)).r.carried ?? null], [[0, 4, 5, 8, 9, 13], 21, null]);
     const lila = level({}).map(e => e.replace(/ \[%depth \d+]/, ''));
     ok('IDEA-03: lichess writes no depth: used all the same, and none is claimed', /from the PGN, the engine searched 5 of 21/.test((await run(lila)).id.rv_header.innerHTML));
 })().catch(e => { fails++; console.log('FAIL IDEA-03 threw: ' + (e && e.stack || e)); });
@@ -375,14 +373,14 @@ const CLEAN = {live: [], late: [], after: []};
     ok('IDEA-09: the usual share is a real one, highest in the middlegame', usual.middlegame > usual.endgame && usual.endgame > 0.03 && usual.middlegame < 0.25 && flat.n === 1600, usual);
     const verdicts = (gs) => Core.errorProfile(gs, hz).map(r => `${r.key} ${r.verdict}`).join(', '), near = row(games(40, p => usual[p]), 'all');
     ok('IDEA-09: as many errors as usual give a ratio of 1', Math.abs(near.ratio - 1) < 0.03 && near.verdict === 'same', near);
-    same('IDEA-09: twice as many are more, a third are fewer, and 25% more is about usual', [2, 1 / 3, 1.25].map(x => row(games(40, p => x * usual[p]), 'all').verdict), ['more', 'fewer', 'same']);
-    same('IDEA-09: only the bad phase is named', verdicts(games(40, p => (p === 'endgame' ? 2.5 : 1) * usual[p])).includes('opening same, middlegame same, endgame more'), true);
-    same('IDEA-09: chance explains the same gap over four games, and one game says nothing', [row(games(4, p => 1.5 * usual[p]), 'all').verdict, verdicts(games(1, p => 2 * usual[p]))], ['same', '']);
+    eq('IDEA-09: twice as many are more, a third are fewer, and 25% more is about usual', [2, 1 / 3, 1.25].map(x => row(games(40, p => x * usual[p]), 'all').verdict), ['more', 'fewer', 'same']);
+    eq('IDEA-09: only the bad phase is named', verdicts(games(40, p => (p === 'endgame' ? 2.5 : 1) * usual[p])).includes('opening same, middlegame same, endgame more'), true);
+    eq('IDEA-09: chance explains the same gap over four games, and one game says nothing', [row(games(4, p => 1.5 * usual[p]), 'all').verdict, verdicts(games(1, p => 2 * usual[p]))], ['same', '']);
     const low = row(games(10, () => 0.1, {clk: i => (i < 20 ? 300 : 50)}), 'lowclock');
-    same('IDEA-09: low clock counts the moves BEGUN under a tenth of the time, and needs a clock', [low.n, row(games(10, () => 0.1, {clk: () => null}), 'lowclock') ?? null, row(games(10, () => 0.1, {clk: i => (i % 2 ? 50 : null)}), 'lowclock').n], [190, null, 190]);
+    eq('IDEA-09: low clock counts the moves BEGUN under a tenth of the time, and needs a clock', [low.n, row(games(10, () => 0.1, {clk: () => null}), 'lowclock') ?? null, row(games(10, () => 0.1, {clk: i => (i % 2 ? 50 : null)}), 'lowclock').n], [190, null, 190]);
     const share = (ph, left) => { const s = hz.hz_match_shares(1800, Object.fromEntries(['inaccuracy', 'mistake', 'blunder'].map(c => [c, hz.hz_tc_mult(c, 'rapid', left, ph[0], 1800)]))); return s[3] + s[4]; };
-    same('IDEA-09: the usual share is the one Humanize plays by, brought to this page\'s scale per phase', ['middlegame', 'endgame'].map(k => (usual[k] / share(k, 500 / 600)).toFixed(2)), ['1.37', '0.83']);
-    same('IDEA-09: a move without an evaluation is left out', [Core.errorProfile(games(40, () => 1).map(g => ({...g, moves: g.moves.map(m => ({...m, winAfter: null}))})), hz)], [[]]);
+    eq('IDEA-09: the usual share is the one Humanize plays by, brought to this page\'s scale per phase', ['middlegame', 'endgame'].map(k => (usual[k] / share(k, 500 / 600)).toFixed(2)), ['1.37', '0.83']);
+    eq('IDEA-09: a move without an evaluation is left out', [Core.errorProfile(games(40, () => 1).map(g => ({...g, moves: g.moves.map(m => ({...m, winAfter: null}))})), hz)], [[]]);
     // errors just around the bands: a mistake starts where the tables' does
     ok('IDEA-09: an inaccuracy is not counted', row(games(40, () => 1).map(g => ({...g, moves: g.moves.map(m => ({...m, winAfter: 53}))})), 'all').errors === 0);
 
@@ -403,7 +401,7 @@ const CLEAN = {live: [], late: [], after: []};
     const none = [];
     for (const [i, change] of [`r.game.tags.TimeControl = '1/86400'`, `delete r.game.tags.WhiteElo; r.game.tags.BlackElo = '?'`, `r.game.tags.Variant = 'Atomic'`, `delete r.game.tags.TimeControl`, `r.game.tags.TimeControl = '0+1'`, `r.game.tags.Event = 'Casual Blitz game'`, `delete r.game.tags.Event; r.game.tags.White = r.game.tags.Black = '?'`, `Object.assign(r.game.tags, {White: 'a', Black: 'b'})`].entries())
         none.push(table(await shown((i ? `Object.assign(r.game.tags, {WhiteElo: '1500', BlackElo: '1700', TimeControl: '300+3'}); delete r.game.tags.Variant; ` : '') + change)).length);
-    same('IDEA-09: no table for a daily game, a game without ratings, a casual game, players without a name, a variant, or a PGN without a time control or with no starting time',
+    eq('IDEA-09: no table for a daily game, a game without ratings, a casual game, players without a name, a variant, or a PGN without a time control or with no starting time',
         none, [0, 0, 0, 0, 0, 0, 0, 2]);
     ok('IDEA-09: the title says when the table covers only some of the games', !/of 2 games/.test(await shown()));
     vm.runInContext(`delete batchReports[0].game.tags.TimeControl`, B.B.c); await B.B.c.__page.onInit();
@@ -426,47 +424,47 @@ const CLEAN = {live: [], late: [], after: []};
 
     const none = await reviewRun(quiet, {}, extra);
     none.start(); await none.end(); await settle();
-    same('PRACTICE: without a username that plays in the game nothing is kept, and the section says so', [kept().length, none.id.rv_keep_status.textContent, none.id.rv_practise.disabled],
+    eq('PRACTICE: without a username that plays in the game nothing is kept, and the section says so', [kept().length, none.id.rv_keep_status.textContent, none.id.rv_practise.disabled],
         [0, 'Not kept: your usernames do not tell which side of a - b was yours. No game kept yet.', true]);
     none.id.rv_me.value = ' x, B '; none.id.rv_me.dispatchEvent({type: 'change'});
     none.id.rv_keep.checked = false; none.id.rv_keep.dispatchEvent({type: 'change'});
     none.start(); await none.end(); await settle();
-    same('PRACTICE: ...nor with the switch off', kept().length, 0);
+    eq('PRACTICE: ...nor with the switch off', kept().length, 0);
     none.id.rv_keep.checked = true; none.id.rv_keep.dispatchEvent({type: 'change'});
     none.start(); await none.end(); await settle();
     const rep = none.G('report'), Core = none.G('self.MephistoReviewCore');
     const mine = rep.moves.filter(m => m.color === 'b' && Core.RETRY_CLASSES.includes(m.klass)).map(m => m.ply);
-    same('PRACTICE: the game of one of the names is kept, with that side\'s mistakes only', [mine.length > 2, kept().map(g => [g.side, g.mistakes.map(m => m.ply)])], [true, [['b', mine]]]);
+    eq('PRACTICE: the game of one of the names is kept, with that side\'s mistakes only', [mine.length > 2, kept().map(g => [g.side, g.mistakes.map(m => m.ply)])], [true, [['b', mine]]]);
     none.start(); await none.end(); await settle();
-    same('PRACTICE: ...reviewed again it stays one game', kept().length, 1);
+    eq('PRACTICE: ...reviewed again it stays one game', kept().length, 1);
 
     // practise them: the board shows the position before the mistake, from the player's side
     const R = none, P = R.id, all = mine.length;
     P.rv_practise.click(); await settle();
     const b1 = boards[boards.length - 1], m1 = kept()[0].mistakes[0];
-    same('PRACTICE: the first mistake is on its own board, turned to the player, and the answer is not given away',
+    eq('PRACTICE: the first mistake is on its own board, turned to the player, and the answer is not given away',
         [b1.host.id, b1.opts.orientation, b1.fen, P.rv_practice.classes.has('hidden'), P.rv_pr_lines.innerHTML, P.rv_pr_arrows.innerHTML, P.rv_pr_text.innerHTML.includes(`1 of ${all}`), P.rv_pr_text.innerHTML.includes(m1.san)],
         ['rv_pr_board', 'black', m1.fen, false, '', '', true, true]);
     const best = m1.lines[0].pv[0], searches = R.H.log.filter(l => / go /.test(l)).length;
-    same('PRACTICE: an illegal move is refused', b1.opts.onMove('a1', 'a1'), false);
-    same('PRACTICE: the engine\'s first move solves it without a search', [b1.opts.onMove(best.slice(0, 2), best.slice(2, 4), best[4]), R.H.log.filter(l => / go /.test(l)).length - searches], [true, 0]);
+    eq('PRACTICE: an illegal move is refused', b1.opts.onMove('a1', 'a1'), false);
+    eq('PRACTICE: the engine\'s first move solves it without a search', [b1.opts.onMove(best.slice(0, 2), best.slice(2, 4), best[4]), R.H.log.filter(l => / go /.test(l)).length - searches], [true, 0]);
     await settle();
-    same('PRACTICE: ...it is written down, and the lines and arrows appear', [kept()[0].mistakes[0].streak, kept()[0].mistakes[0].tried, /rv-line/.test(P.rv_pr_lines.innerHTML), /polygon/.test(P.rv_pr_arrows.innerHTML)], [1, 1, true, true]);
+    eq('PRACTICE: ...it is written down, and the lines and arrows appear', [kept()[0].mistakes[0].streak, kept()[0].mistakes[0].tried, /rv-line/.test(P.rv_pr_lines.innerHTML), /polygon/.test(P.rv_pr_arrows.innerHTML)], [1, 1, true, true]);
     const head = /points="([\d.]+),([\d.]+) /.exec(P.rv_pr_arrows.innerHTML), to = [best.charCodeAt(2) - 97, +best[3]];
-    same('PRACTICE: ...its arrow ends on the move\'s square as this board is turned, while the report\'s is not', [+head[1], +head[2], R.G('flipped')], [7.5 - to[0], to[1] - 0.5, false]);
+    eq('PRACTICE: ...its arrow ends on the move\'s square as this board is turned, while the report\'s is not', [+head[1], +head[2], R.G('flipped')], [7.5 - to[0], to[1] - 0.5, false]);
 
     // the page's buttons are drawn into the text, so they are pressed through their listeners
     const press = (id) => { const el = P[id] || R.B.P.doc.getElementById(id); el.click(); };
     press('rv_pr_next');
     const m2 = kept()[0].mistakes[1];
-    same('PRACTICE: Next shows the second one', boards[boards.length - 1].fen, m2.fen);
+    eq('PRACTICE: Next shows the second one', boards[boards.length - 1].fen, m2.fen);
     // the move from the game: known score, no search, not solved; a second try does not make it so
     boards[boards.length - 1].opts.onMove(m2.uci.slice(0, 2), m2.uci.slice(2, 4), m2.uci[4]);
     await settle();
     press('rv_pr_again');
     boards[boards.length - 1].opts.onMove(m2.lines[0].pv[0].slice(0, 2), m2.lines[0].pv[0].slice(2, 4), m2.lines[0].pv[0][4]);
     await settle();
-    same('PRACTICE: the first try counts, not the second', [kept()[0].mistakes[1].streak, kept()[0].mistakes[1].tried], [0, 1]);
+    eq('PRACTICE: the first try counts, not the second', [kept()[0].mistakes[1].streak, kept()[0].mistakes[1].tried], [0, 1]);
     press('rv_pr_next');
     // a move no stored line knows takes a search; leaving meanwhile frees the engine and writes nothing
     const m3 = kept()[0].mistakes[2], known = m3.lines.map(l => l.pv[0]).concat(m3.uci);
@@ -474,63 +472,63 @@ const CLEAN = {live: [], late: [], after: []};
     R.H.rules.think = () => 30;
     boards[boards.length - 1].opts.onMove(other.slice(0, 2), other.slice(2, 4), other[4]);
     await R.until('the practice search', () => R.H.log.some(l => /^review-practice go/.test(l)));
-    same('PRACTICE: a new move is searched, and meanwhile the answer stays hidden', [P.rv_pr_lines.innerHTML, /checking/.test(P.rv_pr_text.innerHTML)], ['', true]);
+    eq('PRACTICE: a new move is searched, and meanwhile the answer stays hidden', [P.rv_pr_lines.innerHTML, /checking/.test(P.rv_pr_text.innerHTML)], ['', true]);
     R.B.c.location.hash = '#analysis';
     R.B.win.L.hashchange.forEach(f => f({type: 'hashchange'}));
     await tickMs(60);
-    same('PRACTICE: leaving the page ends the search, frees the engine and counts nothing', [[...R.H.clients.keys()].length, kept()[0].mistakes[2].tried, P.rv_practice.classes.has('hidden')], [0, 0, true]);
+    eq('PRACTICE: leaving the page ends the search, frees the engine and counts nothing', [[...R.H.clients.keys()].length, kept()[0].mistakes[2].tried, P.rv_practice.classes.has('hidden')], [0, 0, true]);
     R.B.c.location.hash = '#review';
     P.rv_practise.click(); await settle();
     const open = !P.rv_practice.classes.has('hidden');
     R.start(); const closed = P.rv_practice.classes.has('hidden'); await R.end(); await settle();
-    same('PRACTICE: a new review closes it: two searches would share the cores', [open, closed], [true, true]);
+    eq('PRACTICE: a new review closes it: two searches would share the cores', [open, closed], [true, true]);
 
     // a search without a score, and a mistake whose own score is not known
     const row = kept()[0], store = idb.data('mephisto-reviews', 'games');
     store.set('p', {...row, id: 'p', side: 'w', mistakes: [{...m1, fen: '7k/P7/8/8/8/8/8/K1R5 w - - 0 1', uci: 'a1b1', after: null, lines: [{cp: 900, pv: ['a7a8q']}]}]}); store.delete(row.id);
     P.rv_practise.click(); await settle();
     const bp = boards[boards.length - 1];
-    same('PRACTICE: a pawn on its last step asks for the piece, any other move does not', [bp.opts.needsPromotion('a7', 'a8'), bp.opts.needsPromotion('c1', 'c8'), bp.opts.legalTargets('a7')], ['w', null, ['a8', 'a8', 'a8', 'a8']]);
+    eq('PRACTICE: a pawn on its last step asks for the piece, any other move does not', [bp.opts.needsPromotion('a7', 'a8'), bp.opts.needsPromotion('c1', 'c8'), bp.opts.legalTargets('a7')], ['w', null, ['a8', 'a8', 'a8', 'a8']]);
     R.H.rules.think = () => 0; R.H.rules.blank = () => true;
     bp.opts.onMove('a1', 'b1');
     await R.until('the unscored answer', () => /no score/.test(P.rv_pr_text.innerHTML));
     await settle();
-    same('PRACTICE: a move the engine gives no score for does not count as a try, and the game\'s move without a score is searched', [store.get('p').mistakes[0].tried, R.H.log.filter(l => /^review-practice go/.test(l)).length], [0, 2]);
+    eq('PRACTICE: a move the engine gives no score for does not count as a try, and the game\'s move without a score is searched', [store.get('p').mistakes[0].tried, R.H.log.filter(l => /^review-practice go/.test(l)).length], [0, 2]);
     press('rv_pr_next'); await settle();
-    same('PRACTICE: after the last one it closes with the result', [P.rv_practice.classes.has('hidden'), P.rv_keep_status.textContent], [true, 'Done. Solved: 0 of 0. Games kept: 1. Mistakes: 1, to practise now: 1.']);
+    eq('PRACTICE: after the last one it closes with the result', [P.rv_practice.classes.has('hidden'), P.rv_keep_status.textContent], [true, 'Done. Solved: 0 of 0. Games kept: 1. Mistakes: 1, to practise now: 1.']);
     delete R.H.rules.blank; store.delete('p'); store.set(row.id, row);
 
     for (let i = 0; i < 12; i++) store.set('h' + i, {...row, id: 'h' + i, date: `2026.${i < 2 ? '10' : '11'}.0${i % 9 + 1}`, opening: 'B00 <b>Odd</b> Defense', mistakes: []});
     P.rv_practise.click(); await settle(); press('rv_pr_stop'); await settle();
     const rowsOf = (html) => [...html.matchAll(/<tr>(.*?)<\/tr>/g)].map(m => m[1].replace(/<\/(td|th)>/g, '|').replace(/<[^>]*>/g, ' ').replace(/ +/g, ' ').trim());
     const acc = row.accuracy.toFixed(1);
-    same('PRACTICE: the history stands below: months and openings of 10 games or more, names escaped', rowsOf(P.rv_history.innerHTML),
+    eq('PRACTICE: the history stands below: months and openings of 10 games or more, names escaped', rowsOf(P.rv_history.innerHTML),
         ['Month| Games| Score %| Accuracy %| Mistakes per game|', `11.2026| 10| -| ${acc}| 0.0|`, 'Opening| Games| Score %| Accuracy %| Mistakes per game|', `&lt;b&gt;Odd&lt;/b&gt; Defense as Black | 12| -| ${acc}| 0.0|`]);
     for (let i = 0; i < 12; i++) store.delete('h' + i);
 
     // due: the solved one rests, the failed one and the new ones come first
     P.rv_practise.click(); await settle();
-    same('PRACTICE: next time the failed one comes first and the solved one rests', [boards[boards.length - 1].fen, P.rv_pr_text.innerHTML.includes(`1 of ${all - 1}`)], [m2.fen, true]);
+    eq('PRACTICE: next time the failed one comes first and the solved one rests', [boards[boards.length - 1].fen, P.rv_pr_text.innerHTML.includes(`1 of ${all - 1}`)], [m2.fen, true]);
     press('rv_pr_give'); await settle();
-    same('PRACTICE: showing the answer counts as not solved', [kept()[0].mistakes[1].streak, kept()[0].mistakes[1].tried, /rv-line/.test(P.rv_pr_lines.innerHTML)], [0, 2, true]);
+    eq('PRACTICE: showing the answer counts as not solved', [kept()[0].mistakes[1].streak, kept()[0].mistakes[1].tried, /rv-line/.test(P.rv_pr_lines.innerHTML)], [0, 2, true]);
     press('rv_pr_stop'); await settle();
-    same('PRACTICE: Stop closes it', [P.rv_practice.classes.has('hidden'), P.rv_keep_status.textContent], [true, `Games kept: 1. Mistakes: ${all}, to practise now: ${all - 1}.`]);
+    eq('PRACTICE: Stop closes it', [P.rv_practice.classes.has('hidden'), P.rv_keep_status.textContent], [true, `Games kept: 1. Mistakes: ${all}, to practise now: ${all - 1}.`]);
 
     extra.yes = R.B.c.yes = false;
     P.rv_keep_clear.click(); await settle();
-    same('PRACTICE: Delete asks first', [asked.length, kept().length], [1, 1]);
+    eq('PRACTICE: Delete asks first', [asked.length, kept().length], [1, 1]);
     extra.yes = true;
     P.rv_keep_clear.click(); await settle();
-    same('PRACTICE: ...the history with them', P.rv_history.innerHTML, '');
-    same('PRACTICE: ...and then removes every game', [kept().length, P.rv_keep_status.textContent, P.rv_practise.disabled], [0, 'No game kept yet.', true]);
+    eq('PRACTICE: ...the history with them', P.rv_history.innerHTML, '');
+    eq('PRACTICE: ...and then removes every game', [kept().length, P.rv_keep_status.textContent, P.rv_practise.disabled], [0, 'No game kept yet.', true]);
 
     const crazy = await reviewRun({...quiet, rv_me: 'b'}, {}, extra);
     crazy.id.rv_pgn.value = GAME.replace('\n\n', '\n[Variant "Crazyhouse"]\n\n'); crazy.id.rv_pgn.dispatchEvent({type: 'input'});
     crazy.start(); await crazy.end(); await settle();
-    same('PRACTICE: a variant game is not kept', [kept().length, crazy.G('report')?.opts.variant], [0, 'crazyhouse']);
+    eq('PRACTICE: a variant game is not kept', [kept().length, crazy.G('report')?.opts.variant], [0, 'crazyhouse']);
     // a database that refuses must not cost the review
     const broken = await reviewRun({...quiet, rv_me: 'b'}, {}, {...extra, indexedDB: {open() { throw new Error('no disk'); }}});
     broken.start(); await broken.end(); await settle();
-    same('PRACTICE: a store that fails says so and the report stands', [broken.G('report').moves.length, broken.id.rv_keep_status.textContent, broken.id.rv_keep_status.classes.has('rv-bad'), broken.id.rv_pgn_status.classes.has('rv-bad')],
+    eq('PRACTICE: a store that fails says so and the report stands', [broken.G('report').moves.length, broken.id.rv_keep_status.textContent, broken.id.rv_keep_status.classes.has('rv-bad'), broken.id.rv_pgn_status.classes.has('rv-bad')],
         [20, 'The kept games could not be read or saved: no disk', true, false]);
 })().catch(e => { fails++; console.log('FAIL PRACTICE threw: ' + (e && e.stack || e)); });

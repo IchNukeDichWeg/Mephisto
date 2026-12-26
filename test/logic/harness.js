@@ -1,5 +1,5 @@
 // Shared setup for the logic suite. Every shard in this folder starts with
-//   const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
+//   const {fs, vm, ROOT, ok, eq} = require('./harness');
 // and runs alone (node test/logic/<name>.test.js) or under the runner (node test_popup_logic.js).
 const fs = require('fs');
 const vm = require('vm');
@@ -98,10 +98,16 @@ process.on('beforeExit', () => {
     process.exitCode = fails ? 1 : 0;
 });
 
+// The two checks. `got` is shown when ok() fails; eq() compares by value and shows both sides.
+function ok(name, cond, got) {
+    if (cond) return console.log(`ok   ${name}`);
+    fails++;
+    console.log(`FAIL ${name}${got === undefined ? '' : `  (got ${JSON.stringify(got)})`}`);
+}
 function eq(name, got, want) {
-    const ok = JSON.stringify(got) === JSON.stringify(want);
-    if (!ok) { fails++; console.log(`FAIL ${name}\n       got  ${JSON.stringify(got)}\n       want ${JSON.stringify(want)}`); }
-    else console.log(`ok   ${name}`);
+    if (JSON.stringify(got) === JSON.stringify(want)) return console.log(`ok   ${name}`);
+    fails++;
+    console.log(`FAIL ${name}\n       got  ${JSON.stringify(got)}\n       want ${JSON.stringify(want)}`);
 }
 
 // A few checks read the suite's own text (its exit-code summary, another block's source). Split, that
@@ -111,4 +117,4 @@ const suiteSource = (shardFile) => fs.readFileSync(__filename, 'utf8') + '\n' + 
 // popup.js and the panel files split out of it, as one text (see test/panel-source.js)
 const {panelFiles, panelSource, declSrc, clickWiring} = require('../panel-source');
 
-module.exports = {fs, vm, ROOT, eq, suiteSource, declSrc, clickWiring, panelFiles, panelSource, CHILD_LIMIT_MS};
+module.exports = {fs, vm, ROOT, ok, eq, suiteSource, declSrc, clickWiring, panelFiles, panelSource, CHILD_LIMIT_MS};

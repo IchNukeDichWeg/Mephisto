@@ -1,6 +1,6 @@
 // Logic checks: the service worker and updater.
 // Run alone with: node test/logic/background.test.js
-const {fs, vm, ROOT, eq, suiteSource, declSrc, panelSource} = require('./harness');
+const {fs, vm, ROOT, ok, eq, declSrc, panelSource} = require('./harness');
 // The source of several whole declarations, in source order, as the vm runs them.
 const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 
@@ -8,7 +8,6 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 {
     console.log('\ndiagnostics wording:');
     const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
-    const ok = (name, cond) => { if (cond) console.log('ok   ' + name); else { fails++; console.log('FAIL ' + name); } };
     // The line lists OPEN PORTS. Read as "what is installed" it says the opposite of the truth: a
     // machine with every host installed shows one entry if only one engine has been used.
     ok('the hosts line says it lists connections, not installations',
@@ -17,7 +16,6 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 (async () => {
     // ensureOffscreen called twice while the document is still loading (the worker's own wake-up call
     // and the panel's request): the second caller must not resolve before the page has loaded.
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const bsrc = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const body = ['hasOffscreen', 'offscreenCreating', 'ensureOffscreen'].map(n => declSrc(bsrc, n)).join('\n');
     let doc = null;
@@ -35,7 +33,6 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 (async () => {
     // A tab our set believes attached (the post-restart reconciliation counts DevTools too) but Chrome
     // does not: the click attaches for real and goes through instead of failing for the session.
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     // The dispatcher now puts every event through withForce (CDP_FORCE), so the helper has to come
     // with it: slicing the dispatcher alone leaves a ReferenceError, not a passing test.
@@ -59,7 +56,6 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
     // minimised, covered) never answers one -- measured against a background tab on Chrome for Testing
     // 152, where mousePressed/mouseReleased on the same tab returned in 5-13 ms. Nothing rejected it, so
     // the click sequence parked until the window came back and then played the stale rest of itself.
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const region = b.slice(b.indexOf('const attached = new Set();'), b.indexOf('chrome.debugger.onDetach?.addListener'))
         .replace('CDP_MOVE_ACK_MS = 1000', 'CDP_MOVE_ACK_MS = ' + 'ACKMS')
@@ -160,7 +156,6 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
        /moveStalled\.delete\(src\.tabId\)/.test(b.slice(b.indexOf('chrome.debugger.onDetach?.addListener'), b.indexOf('chrome.debugger.onDetach?.addListener') + 300)));
 })().catch(e => { fails++; console.log('FAIL cdp hidden-tab check threw: ' + (e && e.stack || e)); });
 {
-    const ok = (name, cond) => { if (cond) console.log('ok   ' + name); else { fails++; console.log('FAIL ' + name); } };
     const u = fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8');
     const inst = declSrc(u, 'install').trimStart();
     const stagedLoop = inst.indexOf('await writeFile(staging, f.path, f.bytes);'), marker = inst.indexOf('await writeFile(staging, STAGED_MARKER');
@@ -171,7 +166,6 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
        && /finishStaged\([\s\S]{0,500}readFileAt\(staging, STAGED_MARKER\)[\s\S]{0,700}const \{version, paths, from: wentOver\} = parseJson\(raw\)/.test(u));
 }
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // ---- the updater: run the REAL verifyFolder / zip reader against a fake directory handle ----
     const upSrc = fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8');
     const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Blob, Response, Set, JSON, Promise,
@@ -231,7 +225,6 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 })().catch(e => { fails++; console.log('FAIL error-code checks threw: ' + (e && e.stack || e)); });
 // ---- SYS-10 / SYS-11: finishing an update ----
 {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const u = fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8');
     const c = vm.createContext({});
     vm.runInContext(declSrc(u, 'manifestLast').trimStart() + '\n', c);
@@ -243,7 +236,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- SYS-3: toolbar popup reaches its tab ----
 {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const w = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const c = vm.createContext({chrome: {runtime: {id: 'me'}, tabs: {get: async (id) => ({id})}}});
     vm.runInContext(decls(w, ['tabOfAsker']) + decls(w, ['askerTabId']), c);
@@ -263,8 +255,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ever running (audit 3.1.347). Here the file and all it imports run on a chrome stand-in with storage, tabs and a
 // debugger, on a clock of its own, and each check reads the answer or what the worker did.
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
-    const same = (name, got, want) => ok(name, JSON.stringify(got) === JSON.stringify(want), got);
     const {fakeClock} = require('../fake-world');
     const read = (f) => fs.readFileSync(ROOT + '/' + f.replace(/^\//, ''), 'utf8');
     async function worker({local = {}, tabs = []} = {}) {
@@ -312,17 +302,17 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     {
         const w = await worker();
         await w.ask({panelState: 'open'}, 5);
-        same('WORKER: a tab whose panel was open is told so after a page load, another tab is not',
+        eq('WORKER: a tab whose panel was open is told so after a page load, another tab is not',
             [await w.ask({panelWasOpen: true}, 5), await w.ask({panelWasOpen: true}, 6)], [{open: true}, {open: false}]);
         w.store.local.ui_mode = 'popup';   // a tab that missed the switch still has its entry
-        same('WORKER: ...in toolbar-popup mode the answer is no, even with the entry there', [await w.ask({panelWasOpen: true}, 5), w.store.session.panelTabs], [{open: false}, {5: 1}]);
+        eq('WORKER: ...in toolbar-popup mode the answer is no, even with the entry there', [await w.ask({panelWasOpen: true}, 5), w.store.session.panelTabs], [{open: false}, {5: 1}]);
         await w.set('ui_mode', 'popup');
-        same('WORKER: ...and the switch to toolbar-popup mode clears the entries', w.store.session.panelTabs, {});
+        eq('WORKER: ...and the switch to toolbar-popup mode clears the entries', w.store.session.panelTabs, {});
     }
     {
         const w = await worker(), before = Date.now();
         const open = [await w.ask({openUpdates: true}), w.store.local.mephisto_focus_updates, 'mephisto_autostart_update' in w.store.local, w.did.splice(0)];
-        same('WORKER: "what is new" opens Settings on the Updates section and arms no install', open, [{ok: true}, true, false, ['open chrome-extension://ext/src/options/options.html#settings/general']]);
+        eq('WORKER: "what is new" opens Settings on the Updates section and arms no install', open, [{ok: true}, true, false, ['open chrome-extension://ext/src/options/options.html#settings/general']]);
         const start = [await w.ask({startUpdate: true}), w.did.splice(0)], at = w.store.local.mephisto_autostart_update;
         ok('WORKER: "Update" opens Settings and arms the install with the time of the click', JSON.stringify(start) === '[{"ok":true},["open chrome-extension://ext/src/options/options.html#settings/general"]]'
             && at >= before && at <= Date.now(), [start, at]);
@@ -332,35 +322,34 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         const load = async (w, tab) => { w.fire('tabs.onUpdated', tab.id, {status: 'complete'}, tab); await w.clock.run(2000); return w.did.splice(0); };
         const body = async (w, url) => { w.fire('debugger.onEvent', {tabId: 7}, 'Network.responseReceived', {requestId: 'r', response: {url, mimeType: 'application/json'}}); await w.clock.run(2000); return w.did.splice(0); };
         const w = await worker({local: on, tabs: [storm]});
-        same('WORKER: a puzzle page that loads with the capture on is attached and its network watched', await load(w, storm), ['attach 7', 'Network.enable 7']);
-        same('WORKER: ...a puzzle answer it fetches is handed to the page on the panel\'s channel, another answer is not',
+        eq('WORKER: a puzzle page that loads with the capture on is attached and its network watched', await load(w, storm), ['attach 7', 'Network.enable 7']);
+        eq('WORKER: ...a puzzle answer it fetches is handed to the page on the panel\'s channel, another answer is not',
             [await body(w, 'https://lichess.org/api/storm/puzzles'), await body(w, 'https://lichess.org/api/timeline')], [['Network.getResponseBody 7', 'page 7 sidc {"puzzles":1}'], []]);
-        same('WORKER: ...a game page is left alone', await load(w, {id: 8, url: 'https://lichess.org/abcdefgh'}), []);
+        eq('WORKER: ...a game page is left alone', await load(w, {id: 8, url: 'https://lichess.org/abcdefgh'}), []);
         for (const key of Object.keys(on)) {
             const v = await worker({local: on, tabs: [storm]});
             await load(v, storm);
             await v.set(key, 'false');
             const off = v.did.splice(0);
             await v.set(key, 'true');
-            same(`WORKER: ...${key} switched off lets go of the open tab, and back on takes it again`, [off, v.did.splice(0)], [['detach 7'], ['attach 7', 'Network.enable 7']]);
+            eq(`WORKER: ...${key} switched off lets go of the open tab, and back on takes it again`, [off, v.did.splice(0)], [['detach 7'], ['attach 7', 'Network.enable 7']]);
         }
         const r = await worker({local: on, tabs: [storm]});
         await load(r, storm); r.store.local.puzzle_capture = 'false';
-        same('WORKER: ...and so does a reload after a switch the worker did not hear', await load(r, storm), ['detach 7']);
+        eq('WORKER: ...and so does a reload after a switch the worker did not hear', await load(r, storm), ['detach 7']);
     }
     {
         const tab = {id: 7, url: 'https://lichess.org/storm'}, w = await worker({local: {puzzle_mode: 'true', puzzle_capture: 'true', puzzle_capture_cdp: 'true'}, tabs: [tab]});
-        same('WORKER: the click warm-up attaches once and answers', [await w.ask({cdpWarm: true}, 7), await w.ask({cdpWarm: true}, 7), w.did.splice(0)], [{ok: true}, {ok: true}, ['attach 7']]);
+        eq('WORKER: the click warm-up attaches once and answers', [await w.ask({cdpWarm: true}, 7), await w.ask({cdpWarm: true}, 7), w.did.splice(0)], [{ok: true}, {ok: true}, ['attach 7']]);
         w.fire('tabs.onUpdated', 7, {status: 'complete'}, tab); await w.clock.run(2000); w.did.length = 0;
         await w.set('puzzle_capture', 'false');
-        same('WORKER: ...and marks the tab as Autoplay\'s, so the end of the capture keeps it attached', w.did.splice(0), ['Network.disable 7']);
+        eq('WORKER: ...and marks the tab as Autoplay\'s, so the end of the capture keeps it attached', w.did.splice(0), ['Network.disable 7']);
         w.fire('debugger.onDetach', {tabId: 7}); await w.set('puzzle_capture', 'true'); await w.set('puzzle_capture', 'false');
-        same('WORKER: ...until the debugger is detached', w.did.splice(0), ['attach 7', 'Network.enable 7', 'detach 7']);
+        eq('WORKER: ...until the debugger is detached', w.did.splice(0), ['attach 7', 'Network.enable 7', 'detach 7']);
     }
 })().catch(e => { fails++; console.log('FAIL WORKER checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.328 SYS-3 / PAGE-5: switching the debugger capture off stops it on open tabs ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const stop = decls(b, ['puzzleNetStop']);
     const cmds = [];
@@ -371,7 +360,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.328 SYS-6: the chess.com archive cut keeps the newest games ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const archive = decls(bg, ['fetchArchivePgn']);
     const month = (tag, n) => ({games: Array.from({length: n}, (_, i) => ({pgn: `${tag}${i}`}))});
@@ -390,7 +378,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.328 SYS-8: the streamer check honours the lichess budget and never caches a failure ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const lookup = decls(bg, ['streamerLookup']);
     const mk = (blocked, status) => {
@@ -412,7 +399,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.328 PAGE-7: the review socket never borrows a tab with a game in it ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const ccr = ['CCR_BUSY_PATH', 'ccrCalmTab', 'ccrEnsureTab'].map(n => declSrc(bg, n)).join('\n');
     const run = (urls) => {
@@ -433,7 +419,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.328 OPT-2: options-page native engines run on their own, neutral host process ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const a = bg.indexOf('function ensureNative(name) {'), b = bg.indexOf('\n});\n', bg.indexOf('chrome.runtime.onConnect.addListener(port => {', a)) + 4;
     const hosts = [], listeners = [];
@@ -454,7 +439,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- the engine list asks each native host once in 10 minutes, not on every panel open ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const {fakeClock} = require('../fake-world');
     const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8'), ps = panelSource(), clock = fakeClock();
     const a = bg.indexOf('function ensureNative(name) {'), b = bg.indexOf('\n});\n', bg.indexOf('chrome.runtime.onConnect.addListener(port => {', a)) + 4;
@@ -512,7 +496,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL NATIVE-SEEN threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.329 REVIEW-1 + ANALYSIS-7: two native engines on one options page get two host processes ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const a = bg.indexOf('function ensureNative(name) {'), b = bg.indexOf('\n});\n', bg.indexOf('chrome.runtime.onConnect.addListener(port => {', a)) + 4;
     const hosts = [], listeners = [];
@@ -540,7 +523,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.329 PAGE-1: switching the debugger capture off detaches a tab only the capture used ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const fn = (name) => declSrc(b, name) + '\n';
     const cmds = [], detached = [];
@@ -557,7 +539,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.329 SYS-4: a puzzle tab already in the set still gets Network.enable ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const enable = decls(b, ['puzzleNetEnable']);
     const cmds = [];
@@ -576,7 +557,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.329 PAGE-2: the puzzle probe is registered for the puzzle routes only ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const probe = decls(b, ['storedJson', 'PUZ_PROBE_ID', 'PUZZLE_ROUTES', 'PUZ_PROBE_MATCHES', 'PUZZLE_PAGE_URL', 'puzProbeChain', 'syncPuzProbe']);
@@ -619,7 +599,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.329 PAGE-4: no trace line keeps the extension id ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const i = b.indexOf('function traceLineBody('), j = b.indexOf('\n}\n', i) + 3;
     const c = vm.createContext({});
@@ -634,7 +613,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- NATIVE-3 (audit 3.1.329): an update zip is refused over an install with other engine glue ----
 {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const upSrc = fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8');
     const c = vm.createContext({console, TextDecoder, TextEncoder, DataView, Uint8Array, Blob, Response, Set, JSON, Promise,
         chrome: {runtime: {getManifest: () => ({name: 'Mephisto Chess Extension', version: '1.0.0'})}, storage: {local: {get: async () => ({}), set: async () => {}}}}});
@@ -668,7 +646,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.329 X2-1: the debugger capture and the probe use the puzzle routes isPuzzlePage() does ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const cs = fs.readFileSync(ROOT + '/src/scripts/content-script.js', 'utf8');
     const probe = decls(b, ['PUZ_PROBE_ID', 'PUZZLE_ROUTES', 'PUZ_PROBE_MATCHES', 'PUZZLE_PAGE_URL']);
@@ -694,7 +671,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.330 SWALLOW-3: a chess.com archive with a failed month is a failed lookup, not a partial book ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const archive = decls(bg, ['fetchArchivePgn']);
     const month = (tag, n) => ({games: Array.from({length: n}, (_, i) => ({pgn: `${tag}${i}`}))});
@@ -735,7 +711,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.330 SWALLOW-6: an hour-long native analysis keeps its owner past the ten-minute sweep ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const sw = ['NATIVE_OWNER_MAX_AGE_MS', 'sweepNativeOwners'].map(n => declSrc(bg, n)).join('\n');
     const a = bg.indexOf('function ensureNative(name) {'), b = bg.indexOf('\n});\n', bg.indexOf('chrome.runtime.onConnect.addListener(port => {', a)) + 4;
@@ -779,7 +754,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.330 SWALLOW-1: a debugger click Chrome refuses is shown (MPH-E10) and not re-issued in a loop ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const REFUSAL = 'Cannot access a chrome-extension:// URL of different extension';
     // worker: a refused attach is marked, and the click and drag answers carry it
     const bsrc = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
@@ -844,7 +818,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.330 SYSA-1 / PAGEB-2: switching the debugger capture on re-arms tabs already on a puzzle page ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const li = b.indexOf('chrome.storage.onChanged.addListener((changes, area) => {\n  if (area === \'local\' && changes.puzzle_capture) syncPuzProbe();');
     const lj = b.indexOf('\n});\n', li) + 5;
@@ -877,7 +850,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL SYSA-1 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 PAGEB-3: a capture attach that outlived its page or its setting is undone ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const enable = decls(b, ['puzzleNetEnable']);
     const routes = decls(b, ['PUZZLE_ROUTES', 'PUZ_PROBE_MATCHES', 'PUZZLE_PAGE_URL']);
@@ -904,7 +876,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL PAGEB-3 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 PAGEA-7: debugger-read puzzle bodies go to the probe's own channel, never a fixed name ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const pz = fs.readFileSync(ROOT + '/src/scripts/puz-probe.js', 'utf8');
     const i = b.indexOf('async function puzzleNetDeliver(');
@@ -938,7 +909,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL PAGEA-7 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 PAGEA-1: the page cannot read the panel palette off the host div, and close takes the host away ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const bsrc = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const c = vm.createContext({panelAssetCache: null, TEXTURED_THEMES: ['wood', 'marble', 'newspaper'],
         PANEL_CSS: ['src/popup/popup.css', 'lib/chessboard/chessboard.min.css', 'lib/materialize/materialize.min.css'],
@@ -972,7 +942,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.330 ANALYSISB-1: a WDL-only tablebase folder answers locally instead of silently going online ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const pj = panelSource();
     const c = vm.createContext({console: {log() {}, warn() {}}});
@@ -1024,7 +993,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.330 ANALYSISB-2: the in-browser prober never reads a 6-7 man table whole into the worker ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const c = vm.createContext({console: {log() {}, warn() {}}});
     c.self = c;
@@ -1059,7 +1027,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- a look at the local tablebase folder that failed (drive not mounted, no host yet) is made again a minute later ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const world = () => {
         const w = {T: 1e12, host: true, info: {error: 'folder not found'}, asked: []};
@@ -1099,7 +1066,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL TB-RETRY checks threw: ' + (e && e.stack || e)); });
 // ---- a local tablebase answer still asks lichess for what the files lack, and every text about it says so ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const asked = async (fen, dtz) => {
         const sent = [];
@@ -1127,7 +1093,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // ---- audit 3.1.330 CONTEXT-3: a chosen tablebase folder the worker cannot read is named, not skipped in silence ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const pj = panelSource();
     const F = '8/8/8/8/8/8/R7/K6k w - - 0 1';
@@ -1159,7 +1124,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.330 SYSB-1: Roll Back / Finish are not offered over a folder that moved on (a hand install of the full zip) ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const upSrc = fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8');
     const enc = (s) => new TextEncoder().encode(s), dec = (b) => new TextDecoder().decode(b);
     // An in-memory FileSystemDirectoryHandle: enough of the API for the updater's read/write/remove.
@@ -1246,7 +1210,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL SYSB-1 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 SYSB-2: a staged update with a missing file is dropped, so Install downloads again (and keeps the good backup) ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const upSrc = fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8');
     const enc = (s) => new TextEncoder().encode(s), dec = (b) => new TextDecoder().decode(b);
     // An in-memory FileSystemDirectoryHandle: enough of the API for the updater's read/write/remove.
@@ -1356,7 +1319,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL SYSB-2 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 NATIVEB-2: an update checks the glue FILES are on disk, not only the stamped glue id ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const upSrc = fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8');
     const enc = (s) => new TextEncoder().encode(s), dec = (b) => new TextDecoder().decode(b);
     // An in-memory FileSystemDirectoryHandle: enough of the API for the updater's read/write/remove.
@@ -1441,7 +1403,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL NATIVEB-2 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 SYSB-3: the bundled-asset check probes every listed glue file, so an update zip extracted over old glue is noticed ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const bsrc = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const bundled = decls(bsrc, ['bundledAssets', 'checkBundledAssets']);
     const LIST = 'src/offscreen/engine-glue-files.txt';
@@ -1470,7 +1431,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL SYSB-3 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 SYSB-4: MPH-U09 and the Settings note describe the ~12 MB slim full zip, not a 585 MB one ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const enc = (s) => new TextEncoder().encode(s);
     // A stored (method 0) zip, the shape readZip reads: local headers, central directory, end record.
     const zipOf = (entries) => {
@@ -1511,7 +1471,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL SYSB-4 checks threw: ' + (e && e.stack || e)); });
 // ---- L7 (audit 3.1.330 follow-up): after Chrome refuses the warm attach once, a page's later moves do not attach again for it ----
 (async () => {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const s = b.indexOf('  if (msg.cdpWarm) {'), e = b.indexOf('\n  }\n', s) + 4;
     if (s < 0) { fails++; console.log('FAIL L7: could not slice the cdpWarm handler'); return; }
@@ -1539,7 +1498,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // ---- L8 (audit 3.1.330 follow-up): a player with no public games is an answer, a failed fetch an error ----
 {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const ps = panelSource();
     const w = vm.createContext({list: null, archiveFetch: async (u) => w.list === 'down' ? {ok: false, status: 503} : {ok: true, json: async () => w.list},
@@ -1567,7 +1525,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- L29 (audit 3.1.330 follow-up): a corrupt staging marker is a coded error and is dropped, never a bare SyntaxError ----
 (async () => {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const upSrc = fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8');
     const enc = (s) => new TextEncoder().encode(s);
     const mkdir = () => {
@@ -1610,7 +1567,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL L29 checks threw: ' + (e && e.stack || e)); });
 // ---- L28 (audit 3.1.330 follow-up): a "Latest" release whose tag is no version is ignored by the update check ----
 (async () => {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const rel = (tag, extra) => ({tag_name: tag, html_url: 'u', name: tag, body: '', assets: [{name: `mephisto-${tag.replace(/^v/, '')}-update.zip`, browser_download_url: 'zip', size: 1}], ...extra});
     const run = (latest, list) => {
@@ -1633,7 +1589,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL L28 checks threw: ' + (e && e.stack || e)); });
 // ---- L47 (audit 3.1.330 follow-up): Roll Back over an unreadable backup manifest is a coded error and restores nothing ----
 (async () => {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const upSrc = fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8');
     const enc = (s) => new TextEncoder().encode(s);
     const mkdir = () => {
@@ -1675,7 +1630,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // The public build threw on !r.ok BEFORE lichess_note_response, so a 429/503 on an Opponent Prep or
 // Player Book fetch never started the shared lichess cooldown and the explorer and tablebase kept asking.
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const f = b.slice(b.indexOf('async function fetchArchivePgn('), b.indexOf("const arch = await archiveFetch("));
     const note = f.indexOf("lichess_note_response(r, 'archive')"), thr = f.indexOf('if (!r.ok) throw');
@@ -1683,7 +1637,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- L48 (audit 3.1.330 follow-up): a 404 for the player is "no such player", answered like no games; 5xx and network failures stay errors ----
 {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     // `ans` is the status every request gets, or 'net' for a fetch that throws
     const w = vm.createContext({ans: 404, archiveFetch: async () => { if (w.ans === 'net') throw new Error('Failed to fetch'); return {ok: false, status: w.ans, json: async () => ({message: 'x'})}; },
@@ -1702,7 +1655,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.331 BACKGROUND-2: an ownerless native frame that carries an id reaches no panel ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const a = bg.indexOf('function ensureNative(name) {'), b = bg.indexOf('\n});\n', bg.indexOf('chrome.runtime.onConnect.addListener(port => {', a)) + 4;
     const listeners = []; let host = null;
@@ -1732,7 +1684,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.331 BACKGROUND-3: a second cdpAttach inside the first one's settle waits for that settle ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const att = decls(b, ['attaching', 'cdpAttach']);
     const fnD = (name) => declSrc(b, name) + '\n';
@@ -1757,7 +1708,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL BACKGROUND-3 check threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 BACKGROUND-4: archiveFetch's timeout covers a body that stalls after the headers ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const fn = decls(b, ['archiveFetch']);
     const http = require('http');
@@ -1790,7 +1740,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL BACKGROUND-4 check threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 BACKGROUND-5: a Black mate in chess.com's review (a ten-byte negative varint) decodes negative ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const src = ['ccrWalk', 'ccrSub', 'ccrSubs', 'ccrNum', 'ccrStr', 'ccrAlg', 'ccrZig', 'ccrSigned', 'ccrIsMsg', 'ccrText', 'ccrDecodeReview', 'ccrDecodeFrames']
         .map(n => declSrc(b, n)).join('\n');
@@ -1812,7 +1761,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- chess.com review: every field of the request and of the answer sits where chess.com has it ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const block = (name) => b.slice(b.indexOf(`// >>> CCR_${name}_BEGIN`), b.indexOf(`// <<< CCR_${name}_END`));
     const d = new Function(block('PROTO') + block('DECODE') + '; return {ccrEncodeGameReview, ccrWalk, ccrDecodeFrames};')();
@@ -1864,7 +1812,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL CCR-FIELDS checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 SYZYGY-1: the local tablebase answer counts the halfmove clock (a 50-move save is blessed-loss, not loss) ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const c = vm.createContext({console: {log() {}, warn() {}}});
     c.self = c;
@@ -1933,7 +1880,6 @@ print(r['category'], r['moves'][0]['uci'] if r['moves'] else '-', ','.join(sorte
 }
 // ---- audit 3.1.331 UPDATER-1: only the folder Chrome runs Mephisto from is written, not another copy of the same name ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const upSrc = fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8');
     const enc = (s) => new TextEncoder().encode(s), dec = (b) => new TextDecoder().decode(b);
     const mkdir = () => {
@@ -2019,7 +1965,6 @@ print(r['category'], r['moves'][0]['uci'] if r['moves'] else '-', ','.join(sorte
 })().catch(e => { fails++; console.log('FAIL UPDATER-1 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 UPDATER-2: Roll Back after an interrupted update also drops its staging ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const upSrc = fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8');
     const enc = (s) => new TextEncoder().encode(s), dec = (b) => new TextDecoder().decode(b);
     const mkdir = () => {
@@ -2091,7 +2036,6 @@ print(r['category'], r['moves'][0]['uci'] if r['moves'] else '-', ','.join(sorte
 })().catch(e => { fails++; console.log('FAIL UPDATER-2 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 UPDATER-3: a re-download for a newer release keeps the good backup of the old version ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const upSrc = fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8');
     const enc = (s) => new TextEncoder().encode(s), dec = (b) => new TextDecoder().decode(b);
     const mkdir = () => {
@@ -2198,7 +2142,6 @@ print(r['category'], r['moves'][0]['uci'] if r['moves'] else '-', ','.join(sorte
 })().catch(e => { fails++; console.log('FAIL UPDATER-3 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 UPDATER-4: Install over an update written but not yet reloaded only reloads it ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const upSrc = fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8');
     const enc = (s) => new TextEncoder().encode(s), dec = (b) => new TextDecoder().decode(b);
     const mkdir = () => {
@@ -2274,7 +2217,6 @@ print(r['category'], r['moves'][0]['uci'] if r['moves'] else '-', ','.join(sorte
 })().catch(e => { fails++; console.log('FAIL UPDATER-4 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 UPDATER-6: a write failure part-way through putting files in place is MPH-U18, never "nothing was changed" ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const upSrc = fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8');
     const enc = (s) => new TextEncoder().encode(s), dec = (b) => new TextDecoder().decode(b);
     const mkdir = () => {
@@ -2368,7 +2310,6 @@ print(r['category'], r['moves'][0]['uci'] if r['moves'] else '-', ','.join(sorte
 })().catch(e => { fails++; console.log('FAIL UPDATER-6 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 BOTGAMES-1: Bot Tricks plays only from the standard start, and stops at the first desync ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const bsrc = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const at = bsrc.indexOf('func: (req) => {', bsrc.indexOf('async function botExploit('));
     const body = bsrc.slice(at + 'func: '.length, bsrc.indexOf('\n    },\n  });', at) + 6);
@@ -2423,7 +2364,6 @@ print(r['category'], r['moves'][0]['uci'] if r['moves'] else '-', ','.join(sorte
 })().catch(e => { fails++; console.log('FAIL BOTGAMES-1 check threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.332 BACKGROUND-1: one review ply without a commentary field costs one empty string, not the whole review ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const src = ['ccrWalk', 'ccrSub', 'ccrSubs', 'ccrNum', 'ccrStr', 'ccrAlg', 'ccrZig', 'ccrSigned', 'ccrIsMsg', 'ccrText', 'ccrDecodeReview', 'ccrDecodeFrames']
         .map(n => declSrc(b, n)).join('\n');
@@ -2443,7 +2383,6 @@ print(r['category'], r['moves'][0]['uci'] if r['moves'] else '-', ','.join(sorte
 }
 // ---- audit 3.1.332 BACKGROUND-2: concurrent panelTabs updates from different tabs are all kept ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     // the REAL worker, with its onMessage / onRemoved / storage.onChanged listeners captured; storage.session is
     // a FIFO queue like Chrome's (ops run in issue order, callbacks after), so get A, get B, set A, set B is possible
@@ -2489,7 +2428,6 @@ print(r['category'], r['moves'][0]['uci'] if r['moves'] else '-', ','.join(sorte
 })().catch(e => { fails++; console.log('FAIL BACKGROUND-2 check threw: ' + (e && e.stack || e)); });
 // ---- a tablebase probe reads each position once, and what it keeps is always the position on the board ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const c = vm.createContext({console: {log() {}, warn() {}}});
     c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
@@ -2530,7 +2468,6 @@ print(r['category'], r['moves'][0]['uci'] if r['moves'] else '-', ','.join(sorte
 }
 // ---- audit 3.1.332 SYZYGY-1: a checkmating move is a loss at any halfmove clock, so mate in 1 at halfmove 99 ranks first ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const c = vm.createContext({console: {log() {}, warn() {}}});
     c.self = c;
@@ -2599,7 +2536,6 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 }
 // ---- audit 3.1.332 UPDATER-1: another copy at the SAME version is not the loaded folder either: proven by a file it serves ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const upSrc = fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8');
     const enc = (s) => new TextEncoder().encode(s), dec = (b) => new TextDecoder().decode(b);
     const mkdir = () => {
@@ -2676,7 +2612,6 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 })().catch(e => { fails++; console.log('FAIL UPDATER-1 (3.1.332) checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.335 BACKGROUND1-1: the review socket never borrows a discarded or frozen tab ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const ccr = ['CCR_BUSY_PATH', 'ccrCalmTab', 'ccrEnsureTab'].map(n => declSrc(bg, n)).join('\n');
     const run = (tabs) => {
@@ -2703,7 +2638,6 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
     // CDP_MOVE_ACK_MS) leaves lastDrawn on the first waypoint, next to the PREVIOUS click's square,
     // and the press landed there: on autoplay's first click that selects the piece moved last turn.
     // The real click path is run against a fake debugger, as the CDP-move-ack block does.
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const region = b.slice(b.indexOf('const attached = new Set();'), b.indexOf('chrome.debugger.onDetach?.addListener'))
         .replace('CDP_MOVE_ACK_MS = 1000', 'CDP_MOVE_ACK_MS = 60')
@@ -2756,7 +2690,6 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 })();
 // ---- audit 3.1.335 UPDATER-1: Roll Back writes only the folder Chrome runs, like Install and Finish ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const upSrc = fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8');
     const enc = (s) => new TextEncoder().encode(s), dec = (b) => new TextDecoder().decode(b);
     const mkdir = () => {
@@ -2812,7 +2745,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
        good.ok && good.ok.version === '1.0' && await get(mine, 'src/a.js') === 'a 1.0' && !mine.kids.has('.mephisto-backup')
        && ![...mine.kids.keys()].some(k => /^mephisto-folder-probe-/.test(k)), good.ok || (good.e && [good.e.code, good.e.message]));
 })().catch(e => { fails++; console.log('FAIL UPDATER-1 (3.1.335) checks threw: ' + (e && e.stack || e)); });
-(() => { const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+(() => {
     // chess-api.com in Search Time mode: the panel sends depth null + thinkMs; the depth sent must not cap the time (BACKGROUND1-1)
     const bsrc = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const providers = decls(bsrc, ['CLOUD_PROVIDERS']);
@@ -2850,7 +2783,6 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
     // The press read the per-tab lastDrawn, which every waypoint of EITHER path writes, so the
     // from-click pressed on a waypoint of the to-click's path. Each click must press on the last
     // point of its OWN path. The real click path is run against a fake debugger.
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const DWELL = /const clickDwellMs = \(\) => [^\n]*;/;
     const region = b.slice(b.indexOf('const attached = new Set();'), b.indexOf('chrome.debugger.onDetach?.addListener'))
@@ -2897,7 +2829,6 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
     // mid-drift; the drift's next mouseMoved got "not attached", cdpDispatch's retry attached the
     // debugger again and the bar came straight back. A drift must stop on a detach and never attach
     // the debugger itself. The real worker path is run against a fake debugger.
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const det = b.indexOf('chrome.debugger.onDetach?.addListener');
     const region = b.slice(b.indexOf('const attached = new Set();'), b.indexOf('\n});\n', det) + 5)
@@ -2974,7 +2905,6 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 })();
 // ---- audit 3.1.337 UPDATER-1: Finish Interrupted Update backs up the version it goes over, not any older kept backup ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const upSrc = fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8');
     const enc = (s) => new TextEncoder().encode(s), dec = (b) => new TextDecoder().decode(b);
     // An in-memory FileSystemDirectoryHandle: enough of the API for the updater's read/write/remove.
@@ -3071,7 +3001,6 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 })().catch(e => { fails++; console.log('FAIL UPDATER-1 checks threw: ' + (e && e.stack || e)); });
 // G5: updater.js archive helpers (the real file in a vm)
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const enc = (s) => new TextEncoder().encode(s);
     const zipOf = (entries) => {
         const parts = [], cds = []; let off = 0;
@@ -3131,7 +3060,6 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 })().catch(e => { fails++; console.log('FAIL G5: updater checks threw: ' + (e && e.stack || e)); });
 // G5: background-script.js pure helpers, sliced by name
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const fn = (name) => declSrc(bg, name) + '\n';
     const c = vm.createContext({console: {warn() {}, log() {}}, Date, TextEncoder, TextDecoder, Map, Set,
@@ -3216,7 +3144,6 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 })().catch(e => { fails++; console.log('FAIL G5: background-script helper checks threw: ' + (e && e.stack || e)); });
 // G5: the cdpWarm handler finds its tab through askerTabId's own rules
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const s = b.indexOf('  if (msg.cdpWarm) {'), e = b.indexOf('\n  }\n', s) + 4;
     const asker = decls(b, ['askerTabId']);
@@ -3239,7 +3166,6 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
     // to carry PointerEvent.pressure 0 -- a value no mouse, pen or finger reports. Measured in
     // Chrome for Testing 152: no force field gives pointerdown.pressure 0, force 0.5 gives 0.5.
     // The real withForce is RUN here rather than grepped, so a rewrite that kept the shape is caught.
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const force = ['CDP_FORCE', 'PRESS_FORCE', 'withForce'].map(n => declSrc(b, n)).join('\n');
     ok('CDP-FORCE: the slice really holds the constant and the helper', /function withForce/.test(force));
@@ -3275,7 +3201,6 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
     // down and up carried the same millisecond. A real click holds the button 60-120 ms and the
     // hand settles before it presses. The draws are RUN here, not grepped, so a rewrite that kept
     // the shape is still caught.
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const model = ['CDP_CLICK_HOLD', 'CDP_PRESS_AT_PATH_END', 'HOLD_MED_MS', 'DWELL_MED_MS', 'logNormalMs', 'clickHoldMs', 'clickDwellMs', 'carvePath']
         .map(n => declSrc(b, n)).join('\n');
@@ -3332,7 +3257,6 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
     // a press always sat a fraction of a pixel off the last mousemove it followed. A hand cannot do
     // that: it presses where it already is. Drags never had it, because a drag lands a final
     // mouseMoved on the destination before releasing.
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     // audit 3.1.337 BACKGROUND2-1: the point is the path's OWN return value, not the per-tab
     // lastDrawn, which a second click in flight on the same tab also writes.
@@ -3357,7 +3281,6 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
     // model was an exact grid (sd 0.00), then a uniform +-35% smear; both are wrong shapes. The real
     // cdpMove is RUN here against a stubbed clock and the emitted stream is measured, the same way
     // test/cursor-oracle.mjs does it, so this is the shipped path.
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const path = ['pathSteps', 'CDP_SNAP_MS', 'CDP_STEP_JITTER', 'STEP_JITTER', 'STEP_SKIP', 'easeAim', 'bezPoint', 'cdpMove', 'hoverRuns', 'driftTargets', 'stopHover', 'cdpHover']
         .map(n => declSrc(b, n)).join('\n');
@@ -3398,7 +3321,6 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 
 // ---- REVIEW-GAME: the panel's Review Game hands the game to Game Review and starts the run ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const pj = panelSource();
@@ -3471,7 +3393,6 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 // Audit 3.1.343 POPUP2-VIS-2: explorerLookup tells the panel WHAT failed (kind), so the panel can say it in
 // the user's language instead of showing String(e) or the English 401 hint. Runs the REAL explorerLookup.
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     try {
         const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
         const lookup = async (respond, blocked = 0, blockedBy = 429) => {
@@ -3499,7 +3420,6 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 // read "Lichess rate limit" in the panel, neither on the 503 itself nor during the cooldown it starts.
 // Runs the REAL lichess_note_response and explorerLookup, sharing one cooldown between two lookups.
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     try {
         const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
         const pair = async (status) => {
@@ -3522,7 +3442,6 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 
 // ==== ensureOffscreen: a document in its idle countdown is asked to hold before the caller's init ====
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const bsrc = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     // OFFSCREEN_HOLD_MS scaled down from 5 s
     const body = ['hasOffscreen', 'OFFSCREEN_HOLD_MS', 'holdOffscreen', 'offscreenCreating', 'ensureOffscreen'].map(n => declSrc(bsrc, n)).join('\n')
@@ -3553,7 +3472,6 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 
 // ==== BACKGROUND1-RARE-1: the update notice opens Settings without taking over a Review tab ====
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const body = decls(b, ['KEEP_OPTIONS_PAGES', 'openSettingsTab']);
     const s = b.indexOf('  if (msg.openUpdates || msg.startUpdate) {'), e = b.indexOf('\n  }\n', s) + 4;
@@ -3581,7 +3499,6 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 
 // ==== BACKGROUND1-RARE-8: Copy Diagnostics says its times are UTC, and a cold start carries its day ====
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     let store = {mephisto_startup: []};
     const chrome = {storage: {local: {get: async (ks) => Object.fromEntries([ks].flat().map(k => [k, store[k]])), set: async (o) => { Object.assign(store, o); }}},
@@ -3599,7 +3516,6 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 
 // ==== the record of a browser restart is still there after a few minutes of browsing, with the panel's wait in it ====
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const store = {};
     let T = Date.UTC(2026, 11, 17, 18, 0, 0);
@@ -3656,7 +3572,6 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 
 // ==== BACKGROUND1-RARE-6: a provider error inside a 200 answer is not cached as an answer ====
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const bsrc = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const providers = decls(bsrc, ['CLOUD_PROVIDERS']);
     const ha = bsrc.indexOf('  if (msg.cloudAnalyse) {'), hb = bsrc.indexOf('\n    return true;\n  }\n', ha) + '\n    return true;\n  }\n'.length;
@@ -3686,7 +3601,6 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 
 // ==== BACKGROUND1-RARE-2: a tab switch during the Follow-screen capture drops the frame ====
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const s = b.indexOf('  if (msg.captureAndRecognize) {'), e = b.indexOf('\n  }\n', s) + 4;
     const handler = b.slice(s, e);
@@ -3713,7 +3627,6 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 
 // ==== BACKGROUND1-RARE-7: a double-click on Review Game opens one Review tab, not two racing for the game ====
 (() => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const ba = bg.indexOf('  if (msg.openReview) {');
     const urls = [], clock = {t: 5000};
@@ -3732,7 +3645,6 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 
 // ==== BACKGROUND1-RARE-1 (review): before Chrome 116 (no getContexts) the update notice still opens Settings ====
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const body = decls(b, ['KEEP_OPTIONS_PAGES', 'openSettingsTab']);
     const log = {created: null};
@@ -3746,7 +3658,6 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 
 // ==== BACKGROUND1-RARE-5: an update check cached while the clock ran ahead is not fresh once the clock is corrected ====
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const run = (at) => {
         const c = vm.createContext({AbortController, AbortSignal, setTimeout, clearTimeout, Date, String, Array, parseInt, UPDATE_REPO: 'o/r', UPDATE_TTL_MS: 12 * 3600e3,
@@ -3766,7 +3677,6 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 
 // ==== BACKGROUND1-RARE-4: the lichess cooldown survives a worker restart ====
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const session = {};   // chrome.storage.session outlives the worker, the module globals do not
     const worker = () => {
@@ -3786,7 +3696,6 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 
 // ==== BACKGROUND1-RARE-9: a short commentary piece that also parses as protobuf ("h6") is kept as text ====
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const d = new Function(decls(bg, ['ccrWalk', 'ccrIsMsg', 'ccrText']) + 'return {ccrText, ccrIsMsg};')();
     const vi = (n) => { const o = []; while (n > 127) { o.push((n & 127) | 128); n >>>= 7; } o.push(n); return o; };
@@ -3801,7 +3710,6 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 
 // ==== BACKGROUND1-RARE-3: a spawned chess.com review tab the user took over is left open ====
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     // `later` is the spawned tab as Chrome reports it when the review returns; `inject` throws for a tab the user navigated
     const run = async (later, injectFails = false) => {
@@ -3825,7 +3733,6 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 
 // ==== BACKGROUND2-RARE-3: a paced mouseMoved answered after its give-up is not a step-cost sample ====
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const held = [];   // the hidden tab's mouseMoved callbacks, answered when it "paints again"
     const chromeStub = {runtime: {lastError: null}, debugger: {sendCommand: (t, m, p, cb) => { if (p.hold) held.push(cb); else cb(); }}};
@@ -3845,7 +3752,6 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 
 // ==== BACKGROUND2-RARE-2: a snap click's hold starts at the press, not at an unanswered mouseMoved ====
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const region = b.slice(b.indexOf('const attached = new Set();'), b.indexOf('chrome.debugger.onDetach?.addListener'))
         .replace('CDP_MOVE_ACK_MS = 1000', 'CDP_MOVE_ACK_MS = 1500')
@@ -3869,7 +3775,6 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 
 // ==== BACKGROUND2-RARE-4: a toolbar click on a tab with no live content script says to reload ====
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const src = b.slice(b.indexOf('chrome.action.onClicked.addListener('), b.indexOf('// Native messaging, owned HERE'));
     const run = async (sendError, lang) => {
@@ -3907,7 +3812,6 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 
 // ==== BACKGROUND2-RARE-5: the lichess archive asks for standard chess at every time control, as chess.com's does ====
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const asked = [];
     const c = vm.createContext({URL, encodeURIComponent, Error, setTimeout, clearTimeout, AbortController,
@@ -3927,7 +3831,6 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 
 // ==== STORES-RARE-3: one updater writer at a time across pages (Web Locks) ====
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const upSrc = fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8');
     // Node's own navigator.locks is the real Web Locks API. Two pages = two loads of the updater.
     let held = [], asked = 0;
@@ -3961,7 +3864,6 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 
 // ---- audit 3.1.343 CONTENT1-VIS-17 (review): the popup's early theme tag stays out of the in-page markup ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const bsrc = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const c = vm.createContext({panelAssetCache: null, TEXTURED_THEMES: ['wood', 'marble', 'newspaper'], PANEL_CSS: [],
         text: async (p) => fs.readFileSync(ROOT + '/' + p, 'utf8'), inlineCssUrls: async (css) => css});
@@ -3974,7 +3876,6 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 }
 // ---- the panel's assets: one build for the warm-up and the click that overlaps it, and a failed one is not kept ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const bsrc = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const w = {reads: 0, fail: null};
     const c = vm.createContext({panelAssetCache: null, TEXTURED_THEMES: ['wood', 'marble', 'newspaper'], PANEL_CSS: ['a.css'],
@@ -4005,7 +3906,6 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 })().catch(e => { fails++; console.log('FAIL ASSETS checks threw: ' + (e && e.stack || e)); });
 // ---- a translated panel gets English for the keys its language lacks, not the whole English table ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const bsrc = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8'), isrc = fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8');
     const locale = (lang) => JSON.parse(fs.readFileSync(ROOT + `/src/i18n/locales/${lang}.json`, 'utf8'));
     const en = locale('en'), gone = 'panel.tab_play';
@@ -4043,7 +3943,6 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 })().catch(e => { fails++; console.log('FAIL I18N-SEND checks threw: ' + (e && e.stack || e)); });
 // ---- lists that only grew: the frame times of a native engine, the matched puzzle addresses ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     let T = 1e12, emit;
     const c = vm.createContext({NATIVE_HOSTS: {'sf-native': {app: 'com.x.sf', label: 'Stockfish'}}, nativePorts: {}, popupPortsByName: {}, nativeRequestOwner: new Map(),
@@ -4063,7 +3962,6 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 }
 // ---- CONTENT3-VIS-4 (3.1.343): the worker tells the content script to make its panel click-through only once the reach is over ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const b = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const region = b.slice(b.indexOf('const attached = new Set();'), b.indexOf('chrome.debugger.onDetach?.addListener'))
         .replace('CDP_MOVE_ACK_MS = 1000', 'CDP_MOVE_ACK_MS = 60000')
@@ -4108,7 +4006,6 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 
 // ---- a new install starts in the browser's language ----
 (() => {
-    const ok = (n, c, got) => { if (!c) fails++; console.log((c ? 'ok   ' : 'FAIL ') + n + (c ? '' : '  got ' + JSON.stringify(got))); };
     const bg = fs.readFileSync(ROOT + '/src/scripts/background-script.js', 'utf8');
     const at = bg.indexOf('chrome.runtime.onInstalled.addListener((details) => {');
     const listener = bg.slice(at, bg.indexOf('\n});\n', at) + 5);

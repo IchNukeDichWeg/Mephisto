@@ -1,9 +1,8 @@
 // Logic checks: blocks that read no source file the splitter recognises.
 // Run alone with: node test/logic/misc.test.js
-const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
+const {fs, vm, ROOT, ok, eq} = require('./harness');
 // G3: tt-probe.js against a fake React tree: what a bot game and an online game send
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const tt = fs.readFileSync(ROOT + '/src/scripts/tt-probe.js', 'utf8');
     const run = (tree) => {
         const ls = {}, ev = [];
@@ -62,7 +61,6 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
 }
 // G3: cb-probe.js: the query answer, a bad FEN, and the push on a position change
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const cb = fs.readFileSync(ROOT + '/src/scripts/cb-probe.js', 'utf8');
     let fen = '6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1', listener = null;
     const ls = {}, ev = [];
@@ -88,7 +86,6 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
 }
 // G3: key-guard.js: a hook that arrives after the guard is still called, and events pass whole
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const reg = [];
     const g = vm.createContext({window: {addEventListener: (t, f, cap) => reg.push([t, f, cap])}});
     g.self = g;
@@ -102,7 +99,6 @@ const {fs, vm, ROOT, eq, suiteSource} = require('./harness');
 }
 // G5: syzygy.js table names, dependency closure, the 50-move verdict and lichess ordering
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const c = vm.createContext({});
     c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/syzygy.js', 'utf8'), c);

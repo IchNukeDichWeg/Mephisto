@@ -1,6 +1,6 @@
 // Logic checks: the options pages, config store and locales.
 // Run alone with: node test/logic/settings.test.js
-const {fs, vm, ROOT, eq, suiteSource, declSrc, panelFiles, panelSource} = require('./harness');
+const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource} = require('./harness');
 
 // ---- EVERY setting carries a hover description (user call 2026-08-15) ------------------------
 // A setting whose control has no tooltip in its row fails here, so a new row cannot ship mute.
@@ -84,7 +84,6 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc, panelFiles, panelSource} = requir
     const eng = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
     const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
     const an = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.js', 'utf8');
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // Maia-2 was wired everywhere EXCEPT the two dropdowns -- KNOWN_HUMAN already accepted it and the
     // offscreen adapter already took its ratings, so the only thing missing was being offerable.
     ok('the review page offers Maia 2', /<option value="maia2"[ >]/.test(rv));
@@ -118,10 +117,9 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc, panelFiles, panelSource} = requir
 // by the sanitizer, so it can never fire.
 {
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
-    const ok2 = (n, c) => { if (c) console.log('ok   ' + n); else { fails++; console.log('FAIL ' + n); } };
-    ok2('new macro starts with an unchosen step', /macros\.push\(\{key: '', steps: \[''\]\}\)/.test(gj));
-    ok2('"+ Step" adds an unchosen step', /m\.steps\.push\(''\)/.test(gj));
-    ok2('no step defaults to ORDER[0] any more', !/steps: \[ORDER\[0\]\]|m\.steps\.push\(ORDER\[0\]\)/.test(gj));
+    ok('new macro starts with an unchosen step', /macros\.push\(\{key: '', steps: \[''\]\}\)/.test(gj));
+    ok('"+ Step" adds an unchosen step', /m\.steps\.push\(''\)/.test(gj));
+    ok('no step defaults to ORDER[0] any more', !/steps: \[ORDER\[0\]\]|m\.steps\.push\(ORDER\[0\]\)/.test(gj));
     // same stubbed context the hotkey block above uses for the real config-store.js
     const sctx = {console, location: {protocol: 'https:'}, navigator: {},
         chrome: {storage: {local: {get: async () => ({}), set() {}, remove() {}}, onChanged: {addListener() {}}}}};
@@ -132,7 +130,7 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc, panelFiles, panelSource} = requir
         const MC = sctx.MephistoConfig;
         MC.set('hotkey_macros', JSON.stringify([{key: 'j', steps: ['', 'eval_bar', '']}]));
         const got = MC.hotkeyMacros();
-        ok2('sanitizer drops unchosen steps, keeps the chosen one', got.length === 1 && got[0].steps.length === 1 && got[0].steps[0] === 'eval_bar');
+        ok('sanitizer drops unchosen steps, keeps the chosen one', got.length === 1 && got[0].steps.length === 1 && got[0].steps[0] === 'eval_bar');
     } catch (e) { fails++; console.log('FAIL sanitizer check could not run: ' + String(e).slice(0, 80)); }
 }
 
@@ -193,7 +191,6 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc, panelFiles, panelSource} = requir
 }
 {
     // FormElement.setValue on a select writes ONLY Materialize's own display input, never a neighbour
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/options/util/FormElement.js', 'utf8').replace(/^export /m, '');
     const mk = (wrapper) => {
         const neighbour = {value: '61'}, shown = {value: ''};
@@ -209,14 +206,12 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc, panelFiles, panelSource} = requir
        bare.neighbour === '61' && styled.shown === 'Time per move' && styled.neighbour === '61', {bare, styled});
 }
 {
-    const ok = (name, cond) => { if (cond) console.log('ok   ' + name); else { fails++; console.log('FAIL ' + name); } };
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     ok('Settings: the tablebase mini selects are browser-default, so Materialize does not draw a second dropdown over them',
        /id="tb_download_men" class="set-mini-select browser-default"/.test(gh) && /id="tb_download_kind" class="set-mini-select browser-default"/.test(gh));
 }
 {
     // 3.1.320: found by the fresh-install audit of the published zip
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const ids = (gh.match(/\bid="[^"]+"/g) || []), dup = ids.filter((v, i) => ids.indexOf(v) !== i);
     ok('Settings > General: no id appears twice (the page once shipped its last six sections two times)', dup.length === 0, dup.slice(0, 5));
@@ -228,14 +223,14 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc, panelFiles, panelSource} = requir
     const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
     ok('the panel palette is declared on :host too, so it exists inside the shadow root', /:root, :host \{\s*--mp-bg:/.test(css));
 }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const locs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')));
     ok('Humanize Guards: a settings row, registered ON by default, label and tip in all 14 locales',
        /id="humanize_guards_checkbox"/.test(gh) && /registerFormElement\('humanize_guards', 'Humanize Guards:', 'checkbox', true\)/.test(gj)
        && locs.length === 14 && locs.every(l => l['set.humanize_guards'] && l['set.tip.humanize_guards'])); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     // ONE MAIA ENTRY: the one-time move of an old Maia-1 / Maia-2 selection onto the Play-like rating
     const cs = fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8');
     const migrate = async (stored) => {
@@ -301,7 +296,7 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc, panelFiles, panelSource} = requir
        /id="maia3_elo_input"/.test(gh) && /registerFormElement\('maia3_elo', 'Play Like Rating:', 'input', 1500\)/.test(gj)
        && /'maia2_self_elo', 'maia2_oppo_elo', 'maia3_elo',/.test(psrc)
        && locs.every(l => l['set.play_like_rating'] && ['panel.maia_opp', 'panel.maia_opp_same', 'panel.maia_opp_theirs', 'panel.maia_opp_from_page', 'panel.maia_opp_fallback', 'panel.tip.maia_use_opp'].every(k => l[k]))); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     // ---- ERROR CODES: the registry in i18n.js, its 14 locales, the README, and where each code is wired ----
     const i18nSrc = fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8');
     const load = () => { const c = vm.createContext({TypeError, Error, Object, String, RegExp}); c.self = c; vm.runInContext(i18nSrc, c); return c; };
@@ -346,7 +341,6 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc, panelFiles, panelSource} = requir
 }
 // ---- OPT-2: a settings export imports ----
 {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const s = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8');
     ok('the raw keys leave the export, are skipped on import and are kept on this machine',
        /const MACHINE_KEYS = \[[^\]]*\.\.\.RAW_KEYS\];/.test(s) && /for \(const k of MACHINE_KEYS\) delete all\[k\];/.test(s) && /for \(const k of MACHINE_KEYS\) delete obj\[k\];/.test(s) && /\.\.\.RAW_KEYS\];/.test(s));
@@ -354,26 +348,22 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- SYS-15: the tablebase path stays on this machine ----
 {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const s = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8');
     ok('not exported, not cleared by an import', /for \(const k of MACHINE_KEYS\) delete all\[k\];/.test(s) && /'player_book_cache', 'tb_path', \.\.\.RAW_KEYS\]/.test(s));
 }
 // ---- SYS-7: a lapsed folder grant asks for a click ----
 {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const g = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     ok('the autostart checks the grant without prompting', /if \(await MephistoUpdater\.folder\(\)\) runInstall\(\);\s*else say\(t\('set\.upd_one_click', 'One click needed/.test(g));
 }
 // ---- OPT-6: a revisited page starts with no form elements ----
 {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8');
     ok('onInit resets the list before init() registers the page again',
        /async onInit\(.*\) \{[\s\S]*?this\.formElements = \[\];[\s\S]*?this\.init\(\);/.test(src));
 }
 // ---- SIMP-UPDBTN: each updater button shows only in the state that needs it; the three notes are one ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const fnsrc = declSrc(gj, 'updater_buttons');
@@ -400,7 +390,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- SIMP-ADV4: Hotkeys, Verbose Logging and the per-site puzzle database buttons sit behind their section's Advanced ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const sec = (id) => { const i = gh.indexOf(`<section id="${id}"`); return gh.slice(i, gh.indexOf('</section>', i)); };
     const inAdv = (id, needle) => { const s = sec(id), a = s.indexOf(`<div class="set-adv-body" id="${id}_adv" hidden>`); return a >= 0 && s.indexOf(needle) > a; };
@@ -413,7 +402,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- SIMP-PUZZLENEXT: the Auto-Next row shows only while Puzzle Mode is on ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const a = gj.indexOf("        follow([puzzle_mode], () => hideRow('puzzle_auto_next_row'"), wiring = a < 0 ? '' : ['$', 'hideRow', 'follow'].map(n => declSrc(gj, n)).join('\n') + '\n' + gj.slice(a, gj.indexOf('\n', a) + 1);
@@ -427,7 +415,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- SIMP-PUZZLESRC: Read Solutions From The Page + Use The Debugger are one Solution source select ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const i = gj.indexOf('    bindPairSelect(viewId, a, b, values) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', gj.indexOf('    bindViewSelect(viewId', i)) + 7).replace('\n    }\n', '\n    },\n');
@@ -459,7 +446,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.328 SYS-5: finishing a stopped update names the version it installed ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const g = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const a = g.indexOf('const res = await MephistoUpdater.finishStaged(say);'), b = g.indexOf('return true;', a);
     const block = g.slice(a, b);
@@ -468,7 +454,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.328 REVIEW-2: a native depth review is not capped at 8 s a position ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const en = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
     const cap = Number(/const NATIVE_DEPTH_CAP_MS = (\d+);/.exec(en)?.[1]);
     ok('the time sent beside a native depth is a backstop of minutes, not 8 s', cap >= 300000, cap);
@@ -477,7 +462,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.328 REVIEW-3: the WASM review backstop measures silence ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const en = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
     const a = en.indexOf('    once(pred, timeoutMs, alive = null) {'), b = en.indexOf('\n    }\n', a) + 7;
     const timers = [];
@@ -494,7 +478,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.328 OPT-9: Restore Defaults on General keeps the lichess token and the tablebase folder ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const sp = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8');
     const g = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const a = sp.indexOf('    clearConfigValues(keep = []) {'), b = sp.indexOf('\n    }\n', a) + 6;
@@ -510,7 +493,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // Memory and Line 1-3 Arrow rows showed another setting's tip), and no tag carries two class
 // attributes (the browser keeps the first, so the second class="tooltipped" never applied).
 {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const path = require('path');
     const locDir = path.join(ROOT, 'src/i18n/locales');
     const locs = fs.readdirSync(locDir).filter(f => f.endsWith('.json')).map(f => [f, JSON.parse(fs.readFileSync(path.join(locDir, f), 'utf8'))]);
@@ -541,7 +523,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.329 SYS-5: an extension page never reads back a key chrome.storage no longer has ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const mk = (getImpl) => {
         const ls = new Map([['search_mode_before_depth_only', '"time"'], ['search_mode', '"time"']]);
         const listeners = [];
@@ -573,7 +554,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.347 GAP-21: a failed settings read or write is never taken for the truth ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const csrc = fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8');
     const spsrc = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8').replace(/^import .*$/m, '').replace('export class', 'class');
     const osrc = fs.readFileSync(ROOT + '/src/options/options.js', 'utf8').replace(/^import .*$/m, '');
@@ -769,7 +749,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- X1-3: disposing a native engine settles the analyse in flight (rejects, as the WASM engine does) ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // a port that, like Chrome's, does NOT fire its own onDisconnect when this end disconnects
     const port = {posted: [], onMessage: {addListener() {}}, onDisconnect: {addListener() {}},
                   postMessage(m) { this.posted.push(m); }, disconnect() {}};
@@ -788,7 +767,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL X1-3 check threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.347 GAP-14: a WASM Stockfish on an options page is switched to Chess960 for a Chess960 game, and only then ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const sentTo = async (name, variant) => {
         const sent = []; let hear;
         const c = vm.createContext({console, setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {},
@@ -812,7 +790,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL GAP-14 Chess960 check threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 REVIEWA-3 / REGRESS-3: Stop on a native-engine review stops, it does not re-search ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // The real NativeEngine over a fake host that behaves like uci-native-host.py: a newer analyse
     // bumps the request counter and the running one answers `superseded` with the lines it had.
     const posted = [];
@@ -858,7 +835,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL REVIEWA-3 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 follow-up L31: Settings' "DTZ only" download says it needs WDL (a DTZ-only folder never answers) ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const dir = ROOT + '/src/i18n/locales';
     const bad = fs.readdirSync(dir).filter(f => f.endsWith('.json'))
         .filter(f => !/WDL/.test(JSON.parse(fs.readFileSync(dir + '/' + f, 'utf8'))['set.tb_kind_dtz'] || ''));
@@ -870,7 +846,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.330 follow-up L42: native-host setup text fits the OS (Windows has no installer script) and names no script ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8');
     const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
     const load = (navigator) => { const c = vm.createContext({TypeError, Error, Object, String, RegExp, navigator}); c.self = c;
@@ -894,7 +869,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.331 REVIEW4PC-4: a PGN4 the host refuses names the move that broke, not only its token ----
 (async () => {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const dir = ROOT + '/src/i18n/locales', locs = Object.fromEntries(fs.readdirSync(dir).map(f => [f.slice(0, -5), JSON.parse(fs.readFileSync(dir + '/' + f, 'utf8'))]));
     // the REAL review-4pc.js; the fake host answers the pgn4 the way tetrarch-host.py do_pgn4 does
     const shown = async (reply, lang) => {
@@ -930,7 +904,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // ---- audit 3.1.331 GENERAL-1: every settings -/+ stepper moves by exactly the input's own step ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const i = gj.indexOf('    initSteppers() {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', i) + 7);
@@ -972,7 +945,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.331 GENERAL-2: one tablebase download at a time (Stop then Download, double-click) ----
 (async () => {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     // the download's helpers and run, and its wiring in initTablebaseFolder
     const wire = (gj.match(/^ {8}\$\('tb_download'\)\?\.addEventListener\('click', \(\) => downloadTablebases\(say, notifyWorker\)\);\n {8}if \(tbDownload\.run\?\.started\)[^\n]*$/m) || [''])[0]
@@ -1047,7 +1019,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // ---- the six-man download says, before it starts, that the browser cannot read that set ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const body = ['TB_BASE', 'TB_DIRS', 'tbChosenDirs', 'groupDigits', 'fmtNum', 'tbParseIndex', 'tbBtn', 'TB_WAITS', 'TB_STALL_MS', 'tbSleep', 'tbGet', 'downloadTablebases'].map(n => declSrc(gj, n)).join('\n');
     const asked = async (men, kind) => {
@@ -1068,7 +1039,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // ---- audit 3.1.331 GENERAL-3: a tablebase download that runs out of space ends on MPH-T06, not a plain "Stopped." ----
 (async () => {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     // the download's helpers and run, and its wiring in initTablebaseFolder
     const wire = (gj.match(/^ {8}\$\('tb_download'\)\?\.addEventListener\('click', \(\) => downloadTablebases\(say, notifyWorker\)\);\n {8}if \(tbDownload\.run\?\.started\)[^\n]*$/m) || [''])[0]
@@ -1113,7 +1083,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // ---- audit 3.1.347 GAP-03: a tablebase download outlives a dropped connection ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const {fakeClock} = require('../fake-world');
     // what the source may not have yet is left out, so these checks also run against an older one
@@ -1188,7 +1157,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL GAP-03 threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 APPEARANCE-1: the colour-blind palette gives every arrow family its own colour ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const aj = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.js', 'utf8');
     // the table moved to config-store.js when the button became the Arrow Palette select (SIMP-PAL)
     const csrc = fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8');
@@ -1208,7 +1176,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.331 APPEARANCE-2 / OPTIONSFRAMEWORK-3: a language (re)apply keeps the 250 ms tooltip delay ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const osrc = fs.readFileSync(ROOT + '/src/options/options.js', 'utf8');
     const ssrc = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8');
     const delays = [];
@@ -1228,7 +1195,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.331 OPTIONSFRAMEWORK-1: an options-page load superseded by a newer one touches nothing ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const osrc = fs.readFileSync(ROOT + '/src/options/options.js', 'utf8').replace(/^import .*$/m, '');
     const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     // every pending step is a microtask or a 0 ms timer (the hashchange event), so a few 5 ms waits
@@ -1312,7 +1278,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.331 OPTIONSFRAMEWORK-2: browser Back/Forward on the options page loads the page the URL names ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const osrc = fs.readFileSync(ROOT + '/src/options/options.js', 'utf8').replace(/^import .*$/m, '');
     const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     const settle = async () => { for (let i = 0; i < 6; i++) await sleep(5); };   // microtasks and 0 ms hashchange timers only
@@ -1377,7 +1342,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.331 ENGINES-1: a native engine is configured for the variant it analyses, or refuses it ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const ports = [];
     const mkPort = () => {
         let listener = null;
@@ -1418,7 +1382,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL ENGINES-1 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 ENGINES-2: a failed native infinite search reaches the Analysis column instead of "thinking..." for ever ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     let listener = null, mode = 'error';
     const port = {onMessage: {addListener: (f) => { listener = f; }}, onDisconnect: {addListener() {}}, disconnect() {},
         postMessage: (m) => Promise.resolve().then(() => {
@@ -1476,7 +1439,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL ENGINES-2 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 ENGINES-3: after a {fatal} the relaunched host is configured again before it searches ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // the relay as ensureNative runs it: the page port stays, the next message after a host exit
     // starts a fresh process that knows none of the options
     let listener = null, host = null, down = false;
@@ -1527,7 +1489,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.331 UPDATER-5: the panel's click to install reaches an options tab already open, and a stale flag never installs ----
 // (that the worker arms it with the click's time: background.test.js, WORKER)
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const g = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const ga = g.indexOf('const AUTOSTART_MS'), gb = g.indexOf('render().then(autostart);', ga);
     if (ga < 0 || gb < 0) return ok('UPDATER-5: Settings > General has a time-bounded autostart', false);
@@ -1580,7 +1541,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL UPDATER-5 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 UPDATER-7: Roll Back rewrites the record of what is on disk, so the panel offers the release again ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const g = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const a = g.indexOf("rollbackBtn?.addEventListener('click', () => act(async () => {"), b = g.indexOf('\n        }, ', a);
     let noteDone = ''; try { noteDone = declSrc(g, 'noteDone') + '\n'; } catch (e) { /* the disk-full check below reports it */ }
@@ -1615,7 +1575,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL UPDATER-7 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 CONFIGSTORE-1: a hotkey added in a later version never takes a key the user already bound ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const c = {console, location: {protocol: 'https:'}, navigator: {},
         chrome: {storage: {local: {get: async () => ({}), set() {}, remove() {}}, onChanged: {addListener() {}}}}};
     c.self = c;
@@ -1655,7 +1614,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.331 CONFIGSTORE-2: the stockfish.online Budget memo never brings an old Budget back ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const c = {console, location: {protocol: 'https:'}, navigator: {},
         chrome: {storage: {local: {get: async () => ({__cfg_migrated: '1', __maia_merged: '1', __match_default: '1'}), set: async () => {}, remove: async () => {}},
             onChanged: {addListener() {}}}}};
@@ -1695,7 +1653,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.331 CONFIGSTORE-3: a second init() during the first read shares it, so the panel boots on the migrated engine ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // chrome.storage.local as Chrome orders it: each call answered in its own later task, in issue
     // order, and onChanged for a write delivered in a task after that
     const boot = async (lateSecond) => {
@@ -1729,7 +1686,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // ---- audit 3.1.331 I18N-1: with no locale table loaded, apply() keeps the markup's English instead of writing raw keys ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const isrc = fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8');
     // a minimal DOM: <label data-i18n="set.autoplay">Autoplay <i>info</i></label> plus a tooltip, a placeholder, a title and an html block
     const mk = () => {
@@ -1789,7 +1745,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- SIMP-ADV: the per-section Advanced disclosure (SettingsPage.wireAdvanced) ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const sp = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8');
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const fn = sp.slice(sp.indexOf('    wireAdvanced() {'), sp.indexOf('    wireFilter() {'));
@@ -1808,7 +1763,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- SIMP-MOVE: rows that left the Engine section sit in their own section (and Advanced where marked) ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const sec = (id) => { const i = gh.indexOf(`<section id="${id}"`); return i < 0 ? '' : gh.slice(i, gh.indexOf('</section>', i)); };
     const adv = (id) => { const s = sec(id), i = s.indexOf('<div class="set-adv"'); return i < 0 ? '' : s.slice(i); };
@@ -1839,7 +1793,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- SIMP-BUDGET: the settings page's Search Budget is one row, like the panel's ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const i = gh.indexOf('<div class="set-row" id="search_budget_row">'), row = i < 0 ? '' : gh.slice(i, gh.indexOf('\n                </div>\n', i));
@@ -1852,7 +1805,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- SIMP-OFF: toggle + number pairs are one "0 = off" stepper; the stored pair is unchanged ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const i = gj.indexOf('    bindOffStepper(toggle, number, viewId) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', i) + 7);
@@ -1893,7 +1845,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- SIMP-MODEL: the Error Model select is a view over humanize_match and humanize_target_acc ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const i = gj.indexOf('    bindViewSelect(viewId, elems, read, write, onShow) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', i) + 7);
@@ -1935,7 +1886,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- SIMP-PACE: the Clock Pacing select is a view over clock_mode and mirror_mode ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const psrc = panelSource();
@@ -1969,7 +1919,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- SIMP-MOVES: one Moves select over the four move owners; the panel keeps them exclusive ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const psrc = panelSource();
@@ -2020,7 +1969,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- GRIND-ROWS: Grind Mode and Accept Rematch are two switches of their own ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const a = gj.indexOf("        const grind_mode = this.registerFormElement('grind_mode',"), b = gj.indexOf('\n', gj.indexOf('        follow([grind_mode]', a)) + 1;
@@ -2048,7 +1996,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- SIMP-ADV2: the niche switches of Automated play, Timing and Humanize sit behind Advanced ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const where = (sec, marker) => {
         const i = gh.indexOf(`<section id="${sec}"`), j = gh.indexOf('</section>', i), b = gh.indexOf(`<div class="set-adv-body" id="${sec}_adv" hidden>`, i), m = gh.indexOf(marker, i);
@@ -2065,7 +2012,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- SIMP-SEL: one select over two switches writes the two existing keys (view only) ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const i = gj.indexOf('    bindPairSelect(viewId, a, b, values) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', gj.indexOf('    bindViewSelect(viewId', i)) + 7).replace('\n    }\n', '\n    },\n');
@@ -2092,7 +2038,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- SIMP-PVKEYS: Walk With Arrow Keys became two ordinary hotkeys, unbound by default ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const cs = fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8');
     const boot = async (stored) => {
         const c = vm.createContext({console, location: {protocol: 'https:'}, chrome: {storage: {local: {get: async () => ({...stored}), set() {}, remove() {}},
@@ -2123,7 +2068,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- SIMP-VARIANT: the variant is the panel's (auto-applied, its own select and Detect), not a settings row ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const ph = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
@@ -2137,7 +2081,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.332 GENERAL-1: a tablebase download / puzzle import survives a re-init of the General page ----
 (async () => {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     // (a) the real download handler, initialised twice over ONE folder and ONE module state, with the
@@ -2229,7 +2172,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // ---- audit 3.1.332 OPTIONSFRAMEWORK-1: a click on the nav entry of the page already shown re-runs nothing ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const osrc = fs.readFileSync(ROOT + '/src/options/options.js', 'utf8').replace(/^import .*$/m, '');
     const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     const settle = async () => { for (let i = 0; i < 6; i++) await sleep(5); };   // microtasks and 0 ms hashchange timers only
@@ -2287,7 +2229,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.332 OPTIONSFRAMEWORK-2: a modifier-click on a nav entry leaves the current tab where it is ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const osrc = fs.readFileSync(ROOT + '/src/options/options.js', 'utf8').replace(/^import .*$/m, '');
     const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     const settle = async () => { for (let i = 0; i < 6; i++) await sleep(5); };   // microtasks and 0 ms hashchange timers only
@@ -2348,7 +2289,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.332 PUZZLEDB-1: every Remove button is disabled while a puzzle import runs, so a removal cannot be silently undone ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const a = gj.indexOf('    initPuzzleDb() {'), b = gj.indexOf('\n    }\n', a);
     if (a < 0 || b < 0) { ok('PUZZLEDB-1 (3.1.332): initPuzzleDb slices out of general.js', false); return; }
@@ -2375,12 +2315,12 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('PUZZLEDB-1 (3.1.332): ...and all four are enabled again when it ends', dis().every((d) => !d), dis());
 })();
 // ---- audit 3.1.333 LOCALEWEST-1: German 'mated in' no longer reads as 'mate in' ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
     ok('LOCALEWEST-1 (3.1.333): de panel.tb.mated differs from panel.tb.mate beyond letter case',
        de['panel.tb.mated'].toLowerCase() !== de['panel.tb.mate'].toLowerCase(), [de['panel.tb.mate'], de['panel.tb.mated']]); }
 // ---- audit 3.1.333 POPUP1-1: the panel Move Time tooltip describes the mouse time, not the think pause ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
     const html = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
     // the key is panel.tip.move_time since the variance was folded into the time (SIMP-VAR)
@@ -2388,7 +2328,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        /mouse/.test(en['panel.tip.move_time']) && /Simulated Think Time/.test(en['panel.tip.move_time']) && !/search happens inside/.test(en['panel.tip.move_time']));
     ok('POPUP1-1 (3.1.333): the popup.html fallback matches en.json', html.includes('data-tooltip="' + en['panel.tip.move_time'] + '">Move Time')); }
 // ---- every page's English fallback is the en.json text: one that is edited alone shows old facts when no locale loads ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
     const CHARS = {quot: '"', '#39': "'", lt: '<', gt: '>', nbsp: '\u00a0', times: '\u00d7', lsaquo: '\u2039', rsaquo: '\u203a', hellip: '\u2026', minus: '\u2212', amp: '&'};
     const plain = (s) => s.replace(/&(#?\w+);/g, (m, x) => CHARS[x] ?? m).replace(/\s+/g, ' ').trim();
@@ -2408,7 +2348,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('HTML-ENGLISH: every translated label and tooltip in the html says what en.json says', seen > 800 && off.length === 0, [seen, off]);
 }
 // ---- audit 3.1.333 CONFIGSTORE-1: every hotkey label has a hk.<action> key, and the readers use it ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const cs = fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8');
     const blk = cs.slice(cs.indexOf('HOTKEY_LABELS: {'), cs.indexOf('},', cs.indexOf('HOTKEY_LABELS: {')));
     const pairs = [...blk.matchAll(/(\w+): '([^']*)'/g)].map(m => [m[1], m[2]]);
@@ -2423,7 +2363,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('CONFIGSTORE-1 (3.1.333): the settings page and the cheat sheet look labels up', /MephistoI18n\.t\('hk\.' \+ a, l\)/.test(gj) && /i18n\('hk\.' \+ a, l\)/.test(pj)); }
 // ---- audit 3.1.335 CONFIG-1: a custom hotkey slot on a removed switch reads as unassigned ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const mk = (stored) => {
         const c = {console, location: {protocol: 'chrome-extension:'}, navigator: {},
             chrome: {storage: {local: {get: async () => ({...stored}), set: async () => {}, remove: async () => {}},
@@ -2463,7 +2402,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     // move while the net will not load; each failed WasmEngine.start() used to leave its 15 s ping,
     // its lease port and its onMessage listener running, and a NativeEngine whose configure was
     // refused kept its host port open.
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
     const intervals = new Set(); let nextId = 1;
     const listeners = new Set(); const ports = [];
@@ -2545,7 +2483,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        [nerr && nerr.message, np.map(p => p.open)]);
 })().catch(e => { fails++; console.log('FAIL ENGINES-1 checks threw: ' + (e && e.stack || e)); });
 (() => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // the REAL rebind capture listener from general.js, run against an AltGr press
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const a = gj.indexOf("document.addEventListener('keydown', (e) => {\n            if (!capturing) return;");
@@ -2588,7 +2525,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // ---- audit 3.1.335 GENERALJS-2: the Settings Elo field can hold the panel's full-strength value ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const pj = panelSource();
     const max = +((gh.match(/<input id="elo_input"[^>]*max="(\d+)"/) || [])[1]);
@@ -2597,7 +2533,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.335 OPTIONSJS-1: a range value set from code (Restore Defaults) repaints its slider fill ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const osrc = fs.readFileSync(ROOT + '/src/options/options.js', 'utf8').replace(/^import .*$/m, '');
     const fsrc = fs.readFileSync(ROOT + '/src/options/util/FormElement.js', 'utf8').replace(/^export class/m, 'class');
     // the real options.js shell on a stub DOM; document listeners keep their capture flag so the
@@ -2641,7 +2576,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('...a user drag still repaints the fill live', range.props['--fill'] === '30%', range.props['--fill']);
 }
 (() => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/options/util/dragdrop.js', 'utf8');
     const start = src.indexOf('export function wirePgnDrop');
     const code = src.slice(start).replace(/^export\s+/, '');
@@ -2671,7 +2605,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     })();
 })();
 (() => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/options/framework/require.js', 'utf8');
     const code = src.replace(/^export\s+/gm, '');
     // Browser model per the HTML spec: a module that evaluates runs its define() and then fires 'load'
@@ -2717,7 +2650,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('OPTUTIL-2 (3.1.335): the cached good module still resolves after the failures', g2.v && g2.v.title === 'General', g2);
     })();
 })();
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const src = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8').replace(/^import .*$/m, '').replace('export class', 'class');
     const run = async (file) => { const set = {}, alerts = [];
         const c = vm.createContext({console, alert: (m) => alerts.push(String(m)), chrome: {storage: {local: {get: async () => ({elo: '"1500"'})}}},
@@ -2737,7 +2670,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('SETTINGSPAGE-1 (3.1.335): ...a file with no string value at all, or an array, is still refused as not ours (MPH-S02)',
            junk.refused && /^MPH-S02/.test(junk.alerts[0]) && junk.set.length === 0 && arr.refused && /^MPH-S02/.test(arr.alerts[0]), {junk, arr});
     })(); }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const sp = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8');
     const fa = sp.indexOf('    wireFilter() {'), fn = sp.slice(fa, sp.indexOf('\n    }\n', fa) + 7);
     // a small DOM: enough of Element for wireFilter (class/attr/tag selectors, comma lists, closest)
@@ -2784,7 +2717,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('SETTINGSPAGE-2 (3.1.335): ...a query that misses the bindings still hides them, and an empty box shows everything',
        mac.hotkeys && mac.keys.length === 0 && none.hotkeys && none.autoplay && none.keys.length === 2 && !none.advOpen, {mac, none});
 }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const sp = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8');
     const fa = sp.indexOf('    wireFilter() {'), fn = sp.slice(fa, sp.indexOf('\n    }\n', fa) + 7);
     // a small DOM: enough of Element for wireFilter (class/attr/tag selectors, comma lists, closest)
@@ -2823,7 +2756,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('SETTINGSPAGE-3 (3.1.335): ...labels and tooltip text still match',
        JSON.stringify(auto) === '["Autoplay"]' && JSON.stringify(eng) === '["Elo cap"]', {auto, eng});
 }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const src = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8').replace(/^import .*$/m, '').replace('export class', 'class');
     const run = async (file) => { const set = {}, alerts = [];
         const c = vm.createContext({console, alert: (m) => alerts.push(String(m)), chrome: {storage: {local: {get: async () => ({})}}},
@@ -2840,7 +2773,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
         ok('SETTINGSPAGE-4 (3.1.335): ...and the markers are still carried over', markers.every(k => r.set.includes(k)) && r.set.includes('elo'), r.set);
     })(); }
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // The settings search keeps a section open while any row in it matches. A match that sits inside a
     // `.hidden` block (Appearance's custom arrow colours under Palette = Default) is not on screen, so a
     // section whose only matches are there showed a bare heading.
@@ -2890,7 +2822,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('SMALLPAGES-2 (3.1.335): emptying the box unfolds every section', [board, arrows, selfHidden].every(s => !s.classList.contains('filter-hidden')));
 }
 (() => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // Materialize copies each <option>'s text into its own dropdown once, at FormSelect.init. A live
     // language change re-translates the hidden <option>s only, so the Theme and Arrow Palette
     // dropdowns stayed in the old language until the page was re-entered.
@@ -2924,7 +2855,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // ---- GENERALJS-2: a forced re-init of General ends the earlier init's hotkey capture ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const g0 = gj.indexOf('    initHotkeys() {'), g1 = gj.indexOf('    initUiMode() {');
     ok('GENERALJS-2 (3.1.337): initHotkeys found', g0 > 0 && g1 > g0, [g0, g1]);
@@ -2966,7 +2896,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // ---- ENGINES-1 (3.1.337): overlapping WasmEngine.analyse() calls each get their OWN position's answer ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const ej = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
     // A stub offscreen host shaped like maia.js: each `go` reads the position current at that moment and
     // answers it later with its own info line and its own bestmove, in order.
@@ -3019,7 +2948,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL ENGINES-1 (3.1.337) threw: ' + (e && e.stack || e)); });
 // ---- ENGINES-2 (3.1.337): two options tabs asking for the same engine slot get different offscreen clients ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const ej = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
     // each tab is its own JS realm: load the REAL class twice, once per "tab"
     const tab = () => {
@@ -3051,7 +2979,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- ENGINES-3 (3.1.337): a dispose() while start() waits for the offscreen document leaves nothing running ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
     const intervals = new Set(); let nextId = 1;
     const listeners = new Set(); const ports = []; const cmds = [];
@@ -3094,7 +3021,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL ENGINES-3 (3.1.337) threw: ' + (e && e.stack || e)); });
 // ---- CONFIG-1: a colour-blind set from an older version (pre-3.1.332 table, or 14 keys from before Human Error) is the Colour-blind palette ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const cs = fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8');
     const boot = async (stored) => {
         const c = vm.createContext({console, location: {protocol: 'https:'}, chrome: {storage: {local: {get: async () => ({...stored}), set() {}, remove() {}},
@@ -3135,7 +3061,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- SETTINGSPAGE-1 (3.1.337): a row the page un-hides while a search is active unfolds its block and section ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const sp = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8');
     // the real wireAdvanced + wireFilter, run together as the page runs them
     const aa = sp.indexOf('    wireAdvanced() {'), advFn = sp.slice(aa, sp.indexOf('\n    }\n', aa) + 7);
@@ -3251,7 +3176,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- SETTINGSPAGE-2 (3.1.337): an older backup that still carries this machine's own keys does not overwrite them ----
 (() => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8').replace(/^import .*$/m, '').replace('export class', 'class');
     const run = async (file, have) => { const removed = [], set = {}, alerts = [];
         const c = vm.createContext({console, alert: (m) => alerts.push(m), chrome: {storage: {local: {get: async () => have}}},
@@ -3280,7 +3204,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // ---- SETTINGSPAGE-3 (3.1.337): the one-time calibration and engine-advice flags describe this machine ----
 (() => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8').replace(/^import .*$/m, '').replace('export class', 'class');
     const FLAGS = ['calibrate_pending', 'calibrated', 'engine_advised'];
     const mk = (have, extra = {}) => { const removed = [], set = {}, alerts = [];
@@ -3313,7 +3236,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // ---- audit 3.1.337 OPTUTIL-1: a second require() of a page whose module is still loading shares the first load ----
 (() => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/options/framework/require.js', 'utf8');
     const code = src.replace(/^export\s+/gm, '');
     // Browser model per the HTML spec: a URL is evaluated once per document, but EVERY <script type=module>
@@ -3366,7 +3288,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 
 // G4: the explanation-engine sandbox relays boot / send / quit and wraps every reply with the request id.
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/options/ee-sandbox.js', 'utf8');
     const html = fs.readFileSync(ROOT + '/src/options/ee-sandbox.html', 'utf8');
     let handler = null;
@@ -3402,7 +3323,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // G5: i18n.js lookup, formatting, error registry (the real file, whole)
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const load = (extra = {}) => { const c = vm.createContext({...extra}); c.self = c; vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c); return c.MephistoI18n; };
     const I = load({navigator: {platform: 'MacIntel'}});
     ok('G5: format fills known placeholders, leaves unknown ones, and passes text through with no vars',
@@ -3445,7 +3365,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL G5: i18n checks threw: ' + (e && e.stack || e)); });
 // G5: config-store.js accessors (the real file, whole, over stubbed storage)
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const mk = (stored = {}, extra = {}) => {
         const area = {...stored}, writes = [];
         const c = vm.createContext({console, location: {protocol: 'https:'}, navigator: extra.navigator || {},
@@ -3523,7 +3442,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL G5: config-store checks threw: ' + (e && e.stack || e)); });
 // G5: config-store.js one-time migrations in loadOnce
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const boot = async (stored) => {
         const area = {...stored};
         const c = vm.createContext({console, location: {protocol: 'https:'}, navigator: {},
@@ -3567,7 +3485,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 
 // ---- G6: limits.js, the threads and hash warnings ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/options/util/limits.js', 'utf8').replace(/^export /gm, '');
     const load = (nav, i18n) => {
         const c = vm.createContext({navigator: nav, self: i18n ? {MephistoI18n: i18n} : {}});
@@ -3606,7 +3523,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // classList, an Event class, and loaders that run the real FormElement / SettingsPage / general.js
 // sources in a vm context with their imports stubbed out.
 const G7 = (() => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     class Event { constructor(type, o) { this.type = type; this.bubbles = !!(o && o.bubbles); } }
     const el = (props = {}) => {
         const cls = new Set(), handlers = {};
@@ -4328,7 +4244,6 @@ const G7 = (() => {
 // ==== END STALE BESTMOVE KEEPS THE NEW SEARCH LIVE ====
 // ---- SIMP-NEST: no settings row sits inside another row (a row left unclosed swallows the next) ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const nested = (file) => {
         const html = fs.readFileSync(ROOT + file, 'utf8').replace(/<!--[\s\S]*?-->/g, '');
         const stack = [], bad = [];
@@ -4347,7 +4262,6 @@ const G7 = (() => {
 }
 // ---- SIMP-PAL: one Arrow Palette select (Default / Colour-blind safe / Custom); custom colours survive ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const cs = fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8');
     const boot = async (stored) => {
         const c = vm.createContext({console, location: {protocol: 'https:'}, chrome: {storage: {local: {get: async () => ({...stored}), set() {}, remove() {}},
@@ -4396,7 +4310,6 @@ const G7 = (() => {
 }
 // ---- SIMP-DETAIL: one Panel Detail preset over the four display-only switches; any other mix reads Custom ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const i = gj.indexOf('    bindViewSelect(viewId, elems, read, write, onShow) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', i) + 7);
@@ -4431,7 +4344,6 @@ const G7 = (() => {
 }
 // ---- SIMP-THREAT: one Threat select over threat_analysis + threat_human ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const i = gj.indexOf('    bindPairSelect(viewId, a, b, values) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', gj.indexOf('    bindViewSelect(viewId', i)) + 7).replace('\n    }\n', '\n    },\n');
@@ -4464,7 +4376,6 @@ const G7 = (() => {
 }
 // ---- SIMP-NET: Playing with a Net is one Off / Quiet / Live select; the fallback count is fixed at 3 ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const psrc = panelSource();
@@ -4501,7 +4412,6 @@ const G7 = (() => {
 }
 // ---- SIMP-BOOK: one Opening Book select over explorer + book_play; the database row only while one is on ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const ph = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
@@ -4540,7 +4450,6 @@ const G7 = (() => {
 }
 // ---- SIMP-FIGHTER: Play For The Win is the Fighter playstyle, with a fixed 30cp ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const cs = fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8');
     const boot = async (stored) => {
         const removed = [];
@@ -4586,7 +4495,6 @@ const G7 = (() => {
 }
 // ---- SIMP-TBSHOW: Tablebase Display lives in the panel alone, which covers everything the settings row did ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const ph = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
@@ -4602,7 +4510,6 @@ const G7 = (() => {
 }
 // ---- SIMP-BEYOND-ADV: the token, own book, local tablebases and host path rows sit under Beyond's Advanced ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const sec = gh.slice(gh.indexOf('<section id="beyond"'), gh.indexOf('</section>', gh.indexOf('<section id="beyond"')));
     const adv = sec.slice(sec.indexOf('<div class="set-adv-body" id="beyond_adv" hidden>'));
@@ -4616,7 +4523,6 @@ const G7 = (() => {
 }
 // ---- SIMP-THEME: Dark Mode is a Light / Dark / System select; System follows prefers-color-scheme live ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const cs = fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8');
     const boot = async (stored, osDark = false) => {
         const removed = [];
@@ -4674,7 +4580,6 @@ const G7 = (() => {
 }
 // ---- REVIEW-NEWGAME: every review game starts its engines clean, so a batch game reads as it does alone ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const ej = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const sent = [];
@@ -4698,7 +4603,6 @@ const G7 = (() => {
 }
 // ---- BUDGET-FIT: the Search Budget block stays inside its 356px and never runs over its label ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const css = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8');
     // measured in the rig: Materialize's fixed 250/180px select input made the block 374-444px and it
     // covered the label at 800px; with these the block is 330px at 700-1440px in en, de and ru
@@ -4720,7 +4624,6 @@ const G7 = (() => {
 // Audit 3.1.343 VIS-FORMATS-4: the puzzle database counts are grouped like the panel's NPS readout
 // (3'456'789), never by the browser locale (3,456,789 on en-US). Runs the REAL initPuzzleDb and groupDigits.
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const a = gj.indexOf('    initPuzzleDb() {'), b = gj.indexOf('\n    }\n', a);
     if (a < 0 || b < 0) { ok('VIS-FORMATS-4 (3.1.343): initPuzzleDb slices out of general.js', false); return; }
@@ -4755,7 +4658,6 @@ const G7 = (() => {
     // VIS-FORMATS-9: a live decimal follows the UI language's separator, as the locale's own text does
     // (de.json writes '0,5 s'), and a byte count carries that language's unit (ru МБ, fr Mo). Keyed on the
     // UI language: a German page showed '65.1%' and 'Speicher: 1.25 GB' beside tooltips saying '0,5'.
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const loc = (l) => JSON.parse(fs.readFileSync(ROOT + `/src/i18n/locales/${l}.json`, 'utf8'));
     const c = vm.createContext({}); c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
@@ -4790,7 +4692,6 @@ const G7 = (() => {
     // SHOT-GEN-DARK-24: one name per concept in a locale. de called the puzzle database Taktik-Datenbank,
     // Aufgabendatenbank and Chess.com-Rätseldatenbank in one block, and mixed Rating with Wertung; ja mixed
     // 問題 with パズル; en had sentence-case labels and buttons among Title Case ones.
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const loc = (l) => JSON.parse(fs.readFileSync(ROOT + `/src/i18n/locales/${l}.json`, 'utf8'));
     const de = loc('de'), ja = loc('ja'), en = loc('en');
     const hits = (j, re) => Object.keys(j).filter(k => re.test(j[k]));
@@ -4810,7 +4711,6 @@ const G7 = (() => {
     // VIS-I18N-17: the panel toggle is translated (Humanisieren, Humaniser, Очеловечить...), so every other
     // string names the feature the same way; 8 locales kept the English "Humanize" in 15 Settings strings,
     // and ru/ja/ko/hi in the Humanize model tip.
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const dir = ROOT + '/src/i18n/locales/', left = [];
     for (const f of fs.readdirSync(dir)) {
         if (f === 'en.json') continue;
@@ -4826,7 +4726,6 @@ const G7 = (() => {
 {
     // SHOT-GEN-LIGHT-17: ja named the rating レート in the panel and レーティング in the Humanize rows right
     // below it. レート, the shorter: レーティング wrapped the panel's 「このレーティングで指す」 onto two lines.
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const ja = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/ja.json', 'utf8'));
     const long = Object.keys(ja).filter(k => /レーティング/.test(ja[k]));
     ok('SHOT-GEN-LIGHT-17: ja says レート for a rating, never レーティング', long.length === 0, long);
@@ -4836,7 +4735,6 @@ const G7 = (() => {
 {
     // VIS-CSS-29: section headings are sentence case ("Arrow colours" on the same page); this was the one
     // Title Case heading, in the page and in its section nav.
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
     const ah = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.html', 'utf8');
     ok('VIS-CSS-29: the Appearance heading reads "Board and pieces", in en.json, the heading and the section nav',
@@ -4847,7 +4745,6 @@ const G7 = (() => {
     // VIS-I18N-17 follow-up: in ko and hi the panel name is an adverb/adjective ('인간처럼', 'मानवीय'), so the
     // Humanize model tip has to quote it before it can be the sentence's subject: bare '인간처럼이' is not Korean.
     // ja and ru already quote it (「人間らしく」が, «Очеловечить»).
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const dir = ROOT + '/src/i18n/locales/', bad = [];
     for (const [l, open, close] of [['ko', "'", "'"], ['hi', "'", "'"], ['ja', '「', '」'], ['ru', '«', '»']]) {
         const j = JSON.parse(fs.readFileSync(dir + l + '.json', 'utf8'));
@@ -4859,7 +4756,6 @@ const G7 = (() => {
 {
     // SHOT-GEN-LIGHT-17 follow-up: the Diagnostics note read "... </b> -- ни полного URL" in ru (and "</b>--" in
     // zh) where en and every other locale write " - ". A "--" is only kept where the en source has one.
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const dir = ROOT + '/src/i18n/locales/', en = JSON.parse(fs.readFileSync(dir + 'en.json', 'utf8')), extra = [];
     for (const f of fs.readdirSync(dir)) {
         const j = JSON.parse(fs.readFileSync(dir + f, 'utf8'));
@@ -4872,7 +4768,6 @@ const G7 = (() => {
     // VIS-PANELBOARD-12: the panel's material line prints the English piece letters (material_label() never
     // localises them), and the tooltip says so; es, pl, pt, tr and ru still listed their own letters in the
     // value legend ("D 9" for the queen), so the reader was told D and then saw Q.
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const dir = ROOT + '/src/i18n/locales/', bad = [];
     for (const f of fs.readdirSync(dir)) {
         const t = JSON.parse(fs.readFileSync(dir + f, 'utf8'))['set.tip.material_balance'];
@@ -4896,7 +4791,6 @@ const G7 = (() => {
 }
 // ---- SHOT-SMALLPAGES-9 (3.1.343): the Custom colour rows never flash open on a Default palette ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // options.js paints the injected markup before init() runs (it awaits the page module, the config
     // and a locale fetch), so the 15 rows showed for a frame or two (rig: 1175 px tall) and the page jumped
     const ah = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.html', 'utf8');
@@ -4923,7 +4817,6 @@ const G7 = (() => {
 }
 // ---- SHOT-SMALLPAGES-8 (3.1.343): a typed arrow colour the panel cannot read is written out or flagged ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // the panel draws only #rrggbb; '#f00' or 'red' was stored, the swatch jumped to the shipped colour
     // and the arrow kept it, with nothing saying why
     const aj = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.js', 'utf8');
@@ -4974,7 +4867,6 @@ const G7 = (() => {
 }
 // ---- SHOT-GEN-LIGHT-12 (3.1.343): the settings search box has a readable placeholder and a translated accessible name ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // materialize's ::placeholder #d1d1d1 measured 1.5:1 on the white page (rig), and the box had no other label
     const css = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8');
     ok('SHOT-GEN-LIGHT-12: the placeholder uses the page\'s muted text colour (5.2:1 light, 5.5:1 dark)',
@@ -4991,7 +4883,6 @@ const G7 = (() => {
 }
 // ---- SHOT-GEN-DARK-16 (3.1.343): the hidden Maia-2 option is not offered in the Materialize dropdown ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // Materialize copies `disabled` into its <li> but never `hidden`, so "Maia (rating vs opponent)" was listed
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const c = vm.createContext({});
@@ -5008,7 +4899,6 @@ const G7 = (() => {
 }
 // ---- SHOT-GEN-LIGHT-15 (3.1.343): "0 is off" steppers say Off at 0, like PV Arrows beside them ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // Forced Lines Ahead showed a bare 0 under PV Arrows' "0 ... Off", for the same meaning
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
@@ -5037,7 +4927,6 @@ const G7 = (() => {
 }
 // ---- SHOT-GEN-LIGHT-18 (3.1.343): one case, one person and one dash style on the General page ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // "Solution source" sat among Title Case rows, "Refute My Mistakes" beside "Evals on Your Arrows",
     // and one Panel note used &mdash; under a note written with " - "
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
@@ -5051,7 +4940,6 @@ const G7 = (() => {
 }
 // ---- SHOT-GEN-LIGHT-13 / SHOT-GEN-DARK-23 (3.1.343): the Hotkeys section is not a bare Advanced bar ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // With every row and note behind Advanced the section showed its heading and one collapsed bar, and
     // the nav link and Diagnostics' "rebindable under Hotkeys" led to what looked like an empty section
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
@@ -5062,7 +4950,6 @@ const G7 = (() => {
 }
 // ---- SHOT-GEN-DARK-8 / GENERALJS-VIS-10 (3.1.343): error text reaches 4.5:1 in both themes ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // statusLine() used an undefined --mp-bad, so its #c0392b fallback was 3.3:1 on the dark page, and
     // the off Humanize mix total used a fixed #c25b5b (4.2:1 in both themes)
     const css = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8');
@@ -5085,7 +4972,6 @@ const G7 = (() => {
 }
 // ---- GENERALJS-VIS-19 (3.1.343): the Analysis Limit readout's slot fits the language's widest label ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // a fixed 92px slot fit "1.0B nodes" but not ru "Без ограничения" (15 characters, ~117px), so the
     // range track moved under the cursor at the No Limit stop
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
@@ -5122,7 +5008,6 @@ const G7 = (() => {
 }
 // ---- GENERALJS-VIS-8 (3.1.343): the Humanize Accuracy readouts are translated ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // the threshold rows and the Total row read "88% acc · 12% drop" in every language
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const loc = (l) => JSON.parse(fs.readFileSync(ROOT + `/src/i18n/locales/${l}.json`, 'utf8'));
@@ -5148,7 +5033,6 @@ const G7 = (() => {
 }
 // ---- SHOT-GEN-LIGHT-6 / SHOT-GEN-DARK-4 / GENERALJS-VIS-16 (3.1.343): one size format on the Settings page ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // the Storage row read "64.40 GB" / "620 KB" in every language (ru under a "7 МБ" note), floored 0 B to
     // "1 KB", and divided by 1e6 while the book, tablebase and update lines divided by 1048576 for the same "MB"
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
@@ -5174,7 +5058,6 @@ const G7 = (() => {
 }
 // ---- VIS-FORMATS-14 (3.1.343): a space before every size unit, and one Stockfish size ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // the hash warning read "4GB … 2049MB" while every other size has a space; the Stockfish 18 Lite
     // button said "7.3 MB" in its markup and tooltip, then sfSize relabelled it "7 MB" on sync
     const loc = (l) => JSON.parse(fs.readFileSync(ROOT + `/src/i18n/locales/${l}.json`, 'utf8'));
@@ -5311,7 +5194,6 @@ const G7 = (() => {
 }
 // ---- GENERALJS-RARE-3 (3.1.343): the host permission is asked while the click is still live ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // chrome.permissions.request came after the folder's write prompt; a user who read that prompt for
     // more than ~5 s had no activation left, the request threw, and the page showed MPH-T04
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
@@ -5348,7 +5230,6 @@ const G7 = (() => {
 })();
 // ---- GENERALJS-RARE-3 review (3.1.343): no host prompt when no folder is chosen ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // asking the host before the first await put a tablebase.lichess.ovh prompt in front of a user with no
     // folder at all, whose run then ended on "Choose a folder first"
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
@@ -5425,7 +5306,6 @@ const G7 = (() => {
 // Every click and capture rebuilt the rows with innerHTML and focus fell to <body>. The REAL initHotkeys
 // and initClassifyChips run here against a stub DOM that tracks attachment and document.activeElement.
 const HK = (() => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const slice = (a, b) => { const i = gj.indexOf(a), j = gj.indexOf(b, i); if (i < 0 || j < 0) throw new Error('slice ' + a); return gj.slice(i, j); };
     const methods = slice('    initClassifyChips() {', '    // Local Tablebases') + slice('    initHotkeys() {', '    initUiMode() {');
@@ -5856,7 +5736,6 @@ const HK = (() => {
 })().catch(e => { fails++; console.log('FAIL GENERALJS-RARE-4 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.343 GENERALJS-VIS-3: a Remove click on a loaded puzzle database asks first; Cancel keeps it ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const a = gj.indexOf('    initPuzzleDb() {'), b = gj.indexOf('\n    }\n', a);
     if (a < 0 || b < 0) { ok('GENERALJS-VIS-3: initPuzzleDb slices out of general.js', false); return; }
@@ -5891,7 +5770,6 @@ const HK = (() => {
 })().catch(e => { fails++; console.log('FAIL GENERALJS-VIS-3 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.343 GENERALJS-VIS-20: the half-hour puzzle import shows percentage, rate, elapsed and ETA ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     const a = gj.indexOf('    initPuzzleDb() {'), b = gj.indexOf('\n    }\n', a);
     if (a < 0 || b < 0) { ok('GENERALJS-VIS-20: initPuzzleDb slices out of general.js', false); return; }
@@ -5924,7 +5802,6 @@ const HK = (() => {
 // ---- audit 3.1.343 SHOT-SMALLPAGES-7: a search with no hit says so, the contents follow the folds, and a
 // custom colour row hidden behind the palette answers through the palette row with a hint ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const sp = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8');
     const fa = sp.indexOf('    wireFilter() {'), fn = sp.slice(fa, sp.indexOf('\n    }\n', fa) + 7);
     // a small DOM: tag, class, [attr] and [attr^="x"] selectors, comma lists, closest, ids
@@ -5984,7 +5861,6 @@ const HK = (() => {
 }
 // ---- audit 3.1.343 SHOT-SMALLPAGES-6: Restore Defaults on Appearance keeps the language ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const sp = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8').replace(/^import .*$/m, '').replace('export class', 'class');
     const ap = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.js', 'utf8').replace(/^import .*$/gm, '');
     const store = {language: '"de"', arrow_palette: '"custom"', arrow_color_threat: '"#123456"'};
@@ -6004,7 +5880,6 @@ const HK = (() => {
 // column's far right. Whitespace before the icon (legacy rows, a separate .set-tip) would let it wrap
 // alone onto a line of its own, so decorateTooltips removes it, inside .set-lbl only.
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const spsrc = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8').replace(/^import .*$/m, '').replace('export class', 'class');
     // a DOM just big enough for decorateTooltips
     class Node {
@@ -6054,7 +5929,6 @@ const HK = (() => {
 // active entry stays at weight 400 (bold re-wrapped de "Jenseits der Engine" at 820px). The Custom arrow
 // palette's last row sits in its own wrapper, so `.set-row:last-of-type` ate the hairline above Advanced.
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const css = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m, i) => ({i, sel: m[1].trim(), decl: Object.fromEntries(
         m[2].split(';').map(d => d.split(':')).filter(p => p.length > 1).map(([k, ...v]) => [k.trim(), v.join(':').trim()]))}));
@@ -6076,7 +5950,6 @@ const HK = (() => {
 // backgrounds, so a clicked stepper, Advanced fold, Key-moment chip or hand piece stayed solid teal until
 // focus moved on. Each class restates its background under :focus, before any :hover/:active background.
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const parse = (file) => [...fs.readFileSync(ROOT + file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)]
         .map((m, i) => ({i, sels: m[1].split(',').map(s => s.trim()), decl: Object.fromEntries(
             m[2].split(';').map(d => d.split(':')).filter(p => p.length > 1).map(([k, ...v]) => [k.trim(), v.join(':').trim()]))}));
@@ -6099,7 +5972,6 @@ const HK = (() => {
 // machine" at every width), and nothing put the full label anywhere. options.js titles the box at hover
 // time, only while it is clipped, so every writer of the value (Materialize, setValue, a language) is covered.
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const osrc = fs.readFileSync(ROOT + '/src/options/options.js', 'utf8');
     const titleClippedSelect = vm.runInNewContext(declSrc(osrc, 'titleClippedSelect') + '; titleClippedSelect');
     const box = (value, scrollWidth, clientWidth) => ({value, scrollWidth, clientWidth, attrs: {},
@@ -6124,7 +5996,6 @@ const HK = (() => {
 // the toggles and steppers. Both now read ONE width, --set-ctl-w, and the select is border-box, so its
 // label box keeps 250px (180px): the fr/es labels sized for it still fit.
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const raw = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     // rules with the media query they sit in ('' at top level)
     const rules = [];
@@ -6168,7 +6039,6 @@ const HK = (() => {
 // Only html.dark recoloured links, so light mode kept materialize's a{color:#039be5}: 3.0:1 on white, under
 // the 4.5:1 text needs, and the only cyan on the About, Getting Started and Disclaimers pages.
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const css = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m => ({sels: m[1].split(',').map(s => s.trim()), body: m[2]}));
     const linkColor = rules.filter(r => r.sels.includes('a')).map(r => /(?:^|;)\s*color:\s*([^;]+)/.exec(r.body)?.[1].trim()).filter(Boolean).pop();
@@ -6186,7 +6056,6 @@ const HK = (() => {
 // rule outranked li.selected, so the chosen row lost its green when the list opened. Each dark rule is
 // html.dark plus materialize's own selector, so it always wins.
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const css = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m => ({sels: m[1].split(',').map(s => s.trim()), body: m[2]}));
     const decl = (sel, prop) => rules.filter(r => r.sels.includes(sel)).map(r => new RegExp(`(?:^|;)\\s*${prop}:\\s*([^;]+)`).exec(r.body)?.[1].trim()).filter(Boolean).pop();
@@ -6209,7 +6078,6 @@ const HK = (() => {
 // html.dark's `.dropdown-content li > span` text colour (0,2,3) outranked materialize's li.disabled 30% black
 // (0,2,2), so Panel Detail's disabled "Custom" read as pickable as Minimal/Standard/Full and lit up on hover.
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const css = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m => ({sels: m[1].split(',').map(s => s.trim()), body: m[2]}));
     const decl = (sel, prop) => rules.filter(r => r.sels.includes(sel)).map(r => new RegExp(`(?:^|;)\\s*${prop}:\\s*([^;]+)`).exec(r.body)?.[1].trim()).filter(Boolean).pop();
@@ -6230,7 +6098,6 @@ const HK = (() => {
 // settings filter, hex field, PGN box or panel FEN box looked filled in. Both stylesheets now set --mp-mute
 // with a selector that outranks materialize's bare ::placeholder (popup.html loads materialize AFTER popup.css).
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const parse = (file) => [...fs.readFileSync(ROOT + file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m => ({sels: m[1].split(',').map(s => s.trim()), body: m[2]}));
     const elems = (sel) => (sel.replace(/::?[\w-]+/g, '').match(/(?:^|[\s>+~])[a-z]+/gi) || []).length;
     // the FIRST rule naming the selector that sets --mp-bg (popup.css has an earlier color-scheme-only one)
@@ -6255,7 +6122,6 @@ const HK = (() => {
 // ---- audit 3.1.343 SHOT-SMALLPAGES-19: the options tab names the page in the UI language ----
 // the static <title> read an English "Mephisto Options" on every page and in every language
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const osrc = fs.readFileSync(ROOT + '/src/options/options.js', 'utf8').replace(/^import .*$/m, '');
     const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     const settle = async () => { for (let i = 0; i < 6; i++) await sleep(5); };
@@ -6309,7 +6175,6 @@ const HK = (() => {
 // ScrollSpy lights the first section crossing 200 px below the top; the short last sections never get
 // there, so at the bottom Hotkeys kept the light while Diagnostics and Updates were on screen
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const osrc = fs.readFileSync(ROOT + '/src/options/options.js', 'utf8');
     let fn = null;
     try { fn = declSrc(osrc, 'fixTocAtBottom'); } catch (e) { /* reported below */ }
@@ -6340,7 +6205,6 @@ const HK = (() => {
 // ---- SHOT-GEN-LIGHT-9 follow-up: a resize at the bottom outlasts ScrollSpy's 200 ms resize throttle ----
 // ScrollSpy's throttled resize pass landed after the one-frame fix and put Hotkeys back, with no scroll to correct it
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const osrc = fs.readFileSync(ROOT + '/src/options/options.js', 'utf8').replace(/^import .*$/m, '');
     const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     const doc = {}, win = {};
@@ -6387,7 +6251,6 @@ const HK = (() => {
 // ---- audit 3.1.343 SHOT-SMALLPAGES-3: the About picture never runs past its text column ----
 // a fixed 500px cap on the 1259px source ran into the sticky contents nav at 820px and off a 600px window
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const css = fs.readFileSync(ROOT + '/src/options/pages/about/about.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     const rule = /(?:^|\})\s*img\s*\{([^}]*)\}/.exec(css)?.[1] || '';
     const max = /max-width:\s*([^;]+);/.exec(rule)?.[1].trim();
@@ -6399,7 +6262,6 @@ const HK = (() => {
 // ---- audit 3.1.343 VIS-CSS-27 / SHOT-SMALLPAGES-17: the About page is translated, not English around one translated line ----
 // only err.see_readme carried a key, so a German page read English, one German paragraph, English
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const path = require('path');
     const html = fs.readFileSync(ROOT + '/src/options/pages/about/about.html', 'utf8');
     const locDir = path.join(ROOT, 'src/i18n/locales');
@@ -6426,7 +6288,6 @@ const HK = (() => {
 // both pages had no key at all, and their page modules never ran apply(), so even keyed text stayed English
 // after an in-page navigation (the shell translates the document only before a page is injected)
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const path = require('path');
     const locDir = path.join(ROOT, 'src/i18n/locales');
     const locs = Object.fromEntries(fs.readdirSync(locDir).filter(f => f.endsWith('.json')).map(f => [f.slice(0, -5), JSON.parse(fs.readFileSync(path.join(locDir, f), 'utf8'))]));
@@ -6463,7 +6324,6 @@ const HK = (() => {
 // with no target the click took the options tab itself to lichess or GitHub; a data-i18n-html line rebuilds its
 // link from the locale string, so the locales must carry the target too, not just the markup
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const path = require('path');
     const locDir = path.join(ROOT, 'src/i18n/locales');
     const locs = Object.fromEntries(fs.readdirSync(locDir).filter(f => f.endsWith('.json')).map(f => [f.slice(0, -5), JSON.parse(fs.readFileSync(path.join(locDir, f), 'utf8'))]));
@@ -6483,7 +6343,6 @@ const HK = (() => {
 // it described a "Best Move" default the select never had, left Manual Mode out and called the panel a popup
 // window; checked per locale, since each heading must carry the select's own label in that language
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const path = require('path');
     const locDir = path.join(ROOT, 'src/i18n/locales');
     const locs = Object.fromEntries(fs.readdirSync(locDir).filter(f => f.endsWith('.json')).map(f => [f.slice(0, -5), JSON.parse(fs.readFileSync(path.join(locDir, f), 'utf8'))]));
@@ -6515,7 +6374,6 @@ const HK = (() => {
 }
 // ---- TRICKY-MIGRATE: a badge list saved before Tricky existed gets it once, nothing else turned back on ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const cs = fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8');
     // storage persists across boots, so a second load sees what the first one wrote
     const boot = async (disk) => {
@@ -6555,7 +6413,6 @@ const HK = (() => {
 // ---- audit 3.1.347 BUG-01: Download tables used a `num` that general.js never declared ----
 // The checks above handed the run its own `num`, so they passed while the button died on "Reading the file list...".
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const gj = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.js', 'utf8');
     // the whole module's top level, so an undeclared name stays undeclared; only the browser is stubbed
     const run = async (kind, over = {}) => {

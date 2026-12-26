@@ -1,6 +1,6 @@
 // Logic checks: Game Review and classify-core.js.
 // Run alone with: node test/logic/review.test.js
-const {fs, vm, ROOT, eq, suiteSource, declSrc, clickWiring, panelSource} = require('./harness');
+const {fs, vm, ROOT, ok, eq, declSrc, clickWiring, panelSource} = require('./harness');
 // onRun's slices: keeping the game is review-store.test.js's business
 const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 
@@ -237,7 +237,6 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
     console.log('\nreview depth ladder:');
     const rh = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // THE PRESET (P5 settings review): Quick / Standard / Deep as the main budget control. It used to be
     // chess.com's ladder 18/22/24/26, which the default depth 16 matched none of, so every fresh page
     // read Custom. Deep was 22 (chess.com's Standard depth) and is 18: 22 did not finish a 44-move game
@@ -271,7 +270,6 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 
 // ==== AGENT REVIEW CHECKS (coach grade shown, NAG export, lichess study export, share card) ====
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     // the WHOLE core, against the real chess.js: annotatedPgn writes, parsePgn (the extension's only
     // PGN reader -- lib/chess.js has none) reads it back, chess.js replays every move
@@ -600,7 +598,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
     eq('[%emt] is the think time itself, never a clock', emt, [[null, 5], [null, 3], [null, 12]]);
     eq('[%clk] keeps its meaning: the clock left, differenced per side', clk, [[180, null], [180, null], [170, 10]]);
 }
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     // three-check: Fairy wants "W+B" checks-left after the en-passant square; "+W+B" there shifted the move counters (start = mate in 6)
     for (const f of ['/src/options/pages/review/review.js', '/src/options/pages/analysis/analysis.js']) {
         const s = fs.readFileSync(ROOT + f, 'utf8');
@@ -614,7 +612,6 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
     } }
 // ---- OPT-3: Game Review keeps the chosen engine across a page open ----
 {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const body = declSrc(src, 'updateEngineOptions');
     const run = (nativeAvailable, stored) => {
@@ -633,7 +630,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- OPT-4: Fit Humanize turns off what would ignore it ----
 {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     ok('the fit switches Play-like matching off, and says so',
        /setCfg\('humanize_match', false\);\s*fitSay\(tr\('rv\.fit_done', 'Fitted from \{n\} moves - Play-like matching off', \{n: fit\.n\}\)\);/.test(src));
@@ -642,13 +638,11 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- OPT-8: the classifier search times out on silence, not on a slow position ----
 {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/options/pages/review/ee-host.js', 'utf8');
     ok('every engine line re-arms the timer', /if \(m\.type === 'line'\) \{[\s\S]{0,300}?bump\(\);\s*if \(onLine\) onLine\(String\(m\.line\)\);/.test(src));
 }
 // ---- OPT-9: Stop in a batch keeps the finished games ----
 {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     ok('a Stop inside a game ends the loop when a game is finished, and says how far it got',
        /catch \(e\) \{[\s\S]{0,200}?if \(cancel && done\.length\) break;[\s\S]{0,1200}?throw e;/.test(src)
@@ -656,7 +650,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- OPT-11: chess.com import is newest first ----
 {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const fetchSrc = declSrc(src, 'fetchChesscom');
     const fn = vm.runInNewContext('(' + fetchSrc + ')', {AbortSignal,
@@ -698,13 +691,11 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- OPT-12: a new run hides every section of the old report ----
 {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     ok('all five sections', /\['rv-report', 'rv-indicators', 'rv-human', 'rv-strength', 'rv-batch'\]\) \$\(id\)\?\.classList\.add\('hidden'\)/.test(src));
 }
 // ---- OPT-13: the Game type dropdown follows a 4-player switch ----
 {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const body = declSrc(src, 'detectVariantFrom') + '\n';
     const run = (variant, tag) => {
@@ -724,7 +715,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- OPT-14: a PGN with bare move numbers parses ----
 {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const c = {console: {log() {}}, URLSearchParams};
     c.self = c;
     vm.createContext(c);
@@ -739,7 +729,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- OPT-16: returning to Game Review keeps the batch and the run's rating ----
 {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     ok('the rating is stamped on the report and read back from it',
        /opts\.humanLevel = level;/.test(src) && /humanLevel: opts\.humanLevel,/.test(src) && /const band = report\.humanLevel \?\? /.test(src));
@@ -747,7 +736,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.328 REVIEW-1: the HTML export leaves hidden sections out ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const a = rv.indexOf("wrap.innerHTML = `<div class=\"row\">"), b = rv.indexOf('// the board\'s pieces are extension URLs', a);
     const block = rv.slice(a, b);
@@ -756,7 +744,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.328 REVIEW-4: a batch skips a game that will not replay and keeps the rest ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const onRunSrc = declSrc(rv, 'tr') + '\n' + declSrc(rv, 'onRun') + '\n' + declSrc(rv, 'addCoachProse') + '\n' + declSrc(rv, 'noteRunEnd') + KEEP;
     const el = () => ({disabled: false, value: '', classList: {add() {}, remove() {}}, scrollIntoView() {}});
@@ -777,7 +764,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.328 REVIEW-5: an unclaimed repetition mid-game is not a terminal draw ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const c = {console}; c.self = c; vm.createContext(c);
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
@@ -796,7 +782,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.328 REVIEW-6: a 4-player run hides and drops the previous two-player report ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const onRunSrc = declSrc(rv, 'tr') + '\n' + declSrc(rv, 'onRun') + '\n' + declSrc(rv, 'addCoachProse') + '\n' + declSrc(rv, 'noteRunEnd') + KEEP;
     const hidden = new Set();
@@ -810,7 +795,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.328 REVIEW-7: typing a fractional budget is not rewritten mid-entry ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const syncSrc = declSrc(rv, 'syncLimitUi');
     const els = {rv_limit_kind: {value: 'time'}, rv_limit_num: {value: ''}, rv_limit_value: {value: ''}};
@@ -828,7 +812,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.328 REVIEW-8: Fit Humanize counts the engine's own move as top ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const fitSrc = declSrc(rv, 'fitHumanize');
     const c = vm.createContext({MephistoConfig: {get: () => undefined}, Number, Math, parseFloat,
@@ -840,7 +823,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.328 REVIEW-9: a failed or stopped engine pass keeps its own status line ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     // runReview from the engine pass's end to its own
     const whole = declSrc(rv, 'runReview'), block = whole.slice(whole.indexOf('    let engineFailed = false;'), whole.lastIndexOf('}'));
@@ -859,7 +841,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.328 REVIEW-10: a fairy variant shows Fairy-Stockfish without saving it ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const body = declSrc(rv, 'rvModeSync');
     const m = /const esel = \$\('rv_engine'\);[\s\S]*?\n    \}\n/.exec(body);
@@ -875,7 +856,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.328 REVIEW-11: the exported Eval column is White's view on both sides' rows ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const exportSrc = ['LOSS_CAP', 'lossNum', 'exportMoveTable'].map(n => declSrc(rv, n)).join('\n') + '\n';
     const c = vm.createContext({esc: s => String(s), moveLabel: m => m.san, CLASS_LABEL: {}, scoreText: cp => (cp >= 0 ? '+' : '') + (cp / 100).toFixed(2),
@@ -897,7 +877,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.328 REVIEW-12: Review's key and resize handlers stand down on other pages ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const onKeySrc = declSrc(rv, 'boardOnScreen') + '\n' + declSrc(rv, 'onKey') + '\n';
     let present = false, stepped = 0, prevented = 0;
@@ -913,7 +892,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.328 REVIEW-13: a chess.com online review clears an earlier batch ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const a = rv.indexOf('const built = buildCcrReport(review, pgn);'), b = rv.indexOf('renderCcrReport($(\'rv_ccr_strength\').value);', a);
     ok('the online path drops batchReports and re-renders the batch section before drawing',
@@ -921,7 +899,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.328 REVIEW-14: the classifier fallback names the engine that searched ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const en = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
     const ee = /const EE_ENGINE = '([^']+)';/.exec(rv)?.[1];
@@ -931,7 +908,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.328 REVIEW-16: a lichess "From Position" game is reviewable ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const pgnVarSrc = declSrc(rv, 'RV_PGN_VARIANTS');
     const map = vm.runInNewContext(pgnVarSrc.replace('const RV_PGN_VARIANTS =', '(') .replace(/};$/, '})'));
@@ -939,7 +915,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.329 REVIEW-2: a batch skips only a game that will not replay; an engine failure ends it ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const fn = (name) => declSrc(rj, name) + '\n';
     const el = () => ({disabled: false, value: '', classList: {add() {}, remove() {}, toggle() {}}, scrollIntoView() {}});
@@ -986,7 +961,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.329 REVIEW-3: a new run drops the old report, so Export and a revisit cannot show it ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const onRunSrc = declSrc(rj, 'tr') + '\n' + declSrc(rj, 'onRun') + '\n' + declSrc(rj, 'addCoachProse') + '\n' + declSrc(rj, 'noteRunEnd') + KEEP + '\n';
     const run = (batch, runReview) => {
@@ -1016,7 +990,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.329 REVIEW-4: page load with a fairy Game type shows Fairy-Stockfish, without saving it ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const fnOf = (name) => declSrc(rj, name) + '\n';
     // a select that behaves like the real one: a value it has no option for leaves it on ''
@@ -1041,7 +1014,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- X1-4: a four-player run turns Export and Fit off with the old report, as the two-player lane does ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const onRunSrc = declSrc(rj, 'tr') + '\n' + declSrc(rj, 'onRun') + '\n' + declSrc(rj, 'addCoachProse') + '\n' + declSrc(rj, 'noteRunEnd') + KEEP + '\n';
     const els = {};
@@ -1060,7 +1032,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.330 REVIEWB-1: Game Review's crazyhouse engine FEN marks promoted pieces (Q~), and a Q~ start FEN loads ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const c = {console};
     c.self = c;
@@ -1092,7 +1063,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.330 REVIEWB-2: a promotion stakes the pawn it was, so a defended promotion is not a queen sacrifice ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const c = {console};
     c.self = c;
     vm.createContext(c);
@@ -1108,7 +1078,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.330 REVIEWB-3: a variant review does not use the standard-chess opening table ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const fn = (name) => declSrc(rj, name) + '\n';
     // the REAL runReview, with an engine that answers at once and a table that names every game
@@ -1136,7 +1105,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // ---- audit 3.1.330 REVIEWB-4: no sacrifice (so no Brilliant) is claimed under antichess or atomic rules ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const c = {console};
     c.self = c;
     vm.createContext(c);
@@ -1151,7 +1119,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.330 REVIEWB-5: one mate score in the lines does not decide the time-vs-difficulty correlation ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const c = {console: {log() {}}};
     c.self = c;
@@ -1186,7 +1153,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.330 REVIEWB-6: "Explain the moves" asks chess.com's coach about standard chess games only ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const fn = (name) => declSrc(rj, name) + '\n';
     const el = () => ({disabled: false, value: '', classList: {add() {}, remove() {}, toggle() {}}, scrollIntoView() {}});
@@ -1221,7 +1187,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // ---- audit 3.1.330 REVIEWB-7: an annotation glyph standing alone in the movetext is not read as a move ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const c = {console};
     c.self = c;
     vm.createContext(c);
@@ -1239,7 +1204,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.330 REVIEWA-1: a 4-player review can be started (Analyse, Stop and Budget stay on screen) ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
     // The real rvModeSync over the real page: every .rv-mode block and [data-for] row of review.html
@@ -1282,7 +1246,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.330 REVIEWA-2: the chess.com classifier run has a Stop button on screen ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
     // The real rvModeSync over the real page: every .rv-mode block and [data-for] row of review.html
@@ -1327,7 +1290,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.330 REVIEWA-4: a pool engine that fails to start is disposed (no lease ping left behind) ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const startRigSrc = declSrc(rj, 'tr') + '\n' + declSrc(rj, 'startRig') + '\n';
     // failAt: the engine indexes whose start fails. The pool is made first and started all at once,
@@ -1362,7 +1324,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL REVIEWA-4 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 REVIEWA-5: Stop during the strength estimate says so, the report does not read as finished ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const fn = (name) => declSrc(rj, name) + '\n';
     // the real strengthPass, Stop pressed on the third move of the sweep
@@ -1404,7 +1365,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL REVIEWA-5 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 REVIEWA-6: a run that ends on another options page keeps its note for the revisit ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const fn = (name) => declSrc(rj, name) + '\n';
     // the real onRun, note and renderReport; once the first game starts another options page is on screen ($ finds nothing),
@@ -1442,7 +1402,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL REVIEWA-6 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 REVIEWA-7: the depth preset shows the stored rung on page open and after Time -> Depth ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const fn = (name) => declSrc(rj, name) + '\n';
     // the real syncDepthPreset, syncLimitUi and Budget kind handler over a stored depth of 24 and time of 2 s
@@ -1471,7 +1430,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.330 REVIEWA-8: a non-chess Game type shows Mephisto's engine without saving it over the user's mode ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
     // The real rvModeSync over the real page: every .rv-mode block and [data-for] row of review.html
@@ -1513,7 +1471,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.330 REVIEWA-9: coming back to Game Review after a 4-player run shows it again ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const fn = (name) => declSrc(rj, name) + '\n';
     let dom = {};
@@ -1541,7 +1498,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL REVIEWA-9 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 follow-up L25: in 4-player the Budget row shows the time the review really searches ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const fn = (name) => declSrc(rj, name) + '\n';
     // a stored Depth 24 budget and a Time budget of 2 s, with the real Budget-row functions
@@ -1579,7 +1535,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.330 follow-up L45: the classifier's and chess.com's status lines survive another options page ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const has = rj.includes('const awayStatus = {};') && /\nfunction restoreStatusLines\(/.test(rj);
     if (!has) return ok('L45: Review keeps the status lines of a run that ended on another options page', false);
@@ -1630,7 +1585,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL L45 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 follow-up L54: a chess.com review still out keeps a revisited page's button off until it ends ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     // the revisit's status-line replay
     const el = (id) => ({id, value: '', textContent: id === 'rv_ccr_run' ? 'Ask chess.com' : '', disabled: false, scrollIntoView() {},
@@ -1663,7 +1617,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL L54 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 follow-up L52: Game Review's 4-player note points at the README, names no installer, and is translated ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
     const m = /<div id="rv_4pc_note"([^>]*)>([\s\S]*?)<\/div>/.exec(html) || [];
     const dir = ROOT + '/src/i18n/locales', locs = Object.fromEntries(fs.readdirSync(dir).map(f => [f.slice(0, -5), JSON.parse(fs.readFileSync(dir + '/' + f, 'utf8'))]));
@@ -1675,7 +1628,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.331 REVIEW-1: every game of a list is reviewed under its own rules, not game 1's ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const fn = (name) => declSrc(rj, name) + '\n';
     const el = () => ({disabled: false, value: '', classList: {add() {}, remove() {}, toggle() {}}, scrollIntoView() {}});
@@ -1729,7 +1681,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL REVIEW-1 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 REVIEW-2: Stop pressed while the last positions are searched is a Stop, not a finished report ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     // the REAL runReview + buildPositions + assemble, two WASM-like engines: a search takes 30 ms and
     // reaches depth 16, stopSearch() answers the one in flight at once at depth 2 (WasmEngine.stopSearch)
@@ -1769,7 +1720,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL REVIEW-2 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 REVIEW-3: a 4-player review that ends on another options page releases the host and leaves no TypeError behind ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     // the REAL note, run4pcReview and render4pc; the page goes away while the host searches
     const c = vm.createContext({console: {log() {}}, setTimeout}); c.self = c;
@@ -1800,7 +1750,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL REVIEW-3 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 REVIEW-4: a stopped 4-player run B does not leave game A's report under "Replaying..." or bring A back on a revisit ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     // the REAL note, run4pcReview and render4pc: run A succeeds, run B is stopped
     const c = vm.createContext({console: {log() {}}, setTimeout}); c.self = c;
@@ -1835,7 +1784,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL REVIEW-4 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 REVIEWCORE-1: the fast-and-right line counts only moves that were a real choice ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const c = vm.createContext({console}); c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
     vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
@@ -1860,7 +1808,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.331 REVIEWCORE-2: a ';' comment holding '(' or '{' does not cut the game short ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const c = vm.createContext({console}); c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
     vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
@@ -1878,7 +1825,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.331 REVIEWCORE-3: tagless games pasted together are read as separate games ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const c = vm.createContext({console}); c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
     vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
@@ -1896,7 +1842,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.331 REVIEWCORE-4: an exported clock never has a "60.0" seconds field ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const c = vm.createContext({console}); c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
     vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
@@ -1909,7 +1854,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.331 REVIEW4PC-1: a 4-player review scores Tetrarch's `mate N` lines and the mated end position ----
 (async () => {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // the REAL review-4pc.js and classifier, over a fake host port that answers the way
     // tetrarch-host.py does: a mate line carries `mate` and no `score`, a mated seat gets 0000
     const run = async (pgn4, analyse) => {
@@ -1965,7 +1909,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // ---- audit 3.1.331 REVIEW4PC-2: FFA, a seat taken out with no `#`/`S` token (chess.com) does not get the next seat's move ----
 (async () => {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // the REAL review-4pc.js over a fake host, with frames shaped like Tetrarch's pgn4.replay of a
     // chess.com export: Yellow mates Green, no terminator, so frame 3 still says Green to move and
     // the move out of it is Red's (Green is dead in frame 4)
@@ -2004,7 +1947,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // ---- audit 3.1.331 REVIEW4PC-3: the 4-player review tells Tetrarch the game's setup, so it searches on that setup's net ----
 (async () => {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // the REAL review-4pc.js over a fake host; the pgn4 reply carries `setup` as tetrarch-host.py sends it
     const configured = async (setup) => {
         const c = vm.createContext({console, setTimeout, Promise, Error, Map, Math, Array, Object, String, Number, JSON});
@@ -2039,7 +1981,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // ---- audit 3.1.331 EEHOST-1: an engine update keeps the installed engine readable until the new one is stored ----
 (async () => {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/options/pages/review/ee-host.js', 'utf8');
     const rsrc = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     // ee-host.js with an in-memory IndexedDB and a fetch that serves `JS of <ver>` / the version's bytes
@@ -2124,7 +2065,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // ---- audit 3.1.331 EEHOST-2: Check for update says it could not reach chess.com instead of "newest build" ----
 (async () => {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/options/pages/review/ee-host.js', 'utf8');
     const rsrc = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const isrc = fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8');
@@ -2152,7 +2092,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // ---- audit 3.1.331 CLASSIFYCORE-1: a double push that can be taken en passant is material offered ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const c = {console};
     c.self = c;
     vm.createContext(c);
@@ -2171,7 +2110,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.331 CLASSIFYCORE-2: a recapture that queens inside the exchange counts its promotion ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const c = {console};
     c.self = c;
     vm.createContext(c);
@@ -2190,7 +2128,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.332 REVIEW-1: a game picked from the list during a run gets its Game type when the run ends ----
 {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const c = {console: {log() {}}, URLSearchParams};
     c.self = c;
@@ -2241,7 +2178,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.332 REVIEW-2: a Maia-1 band engine whose start fails is disposed by the strength pass ----
 {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const strengthSrc = ['tr', 'STRENGTH_MULTIPV', 'strengthModel', 'humanJudgedBy', 'strengthBands', 'strengthUsable', 'STRENGTH_MIN_MOVES', 'strengthKind', 'strengthPass', 'strengthSweep'].map(n => declSrc(src, n)).join('\n');
     ok('the strength pass is found', /function strengthPass\(/.test(strengthSrc));
@@ -2295,7 +2231,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.332 REVIEW4PC-1: a Teams game ending on a terminator token (R/T/#/S) leaves that last frame unscored, not 0.00 ----
 (async () => {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // the REAL review-4pc.js over a fake host; the terminator frame is shaped like Tetrarch's pgn4.replay
     // (move null, the leaving seat dead, turn on the next seat) and the host refuses to search it
     const run = async (game) => {
@@ -2338,7 +2273,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // ---- audit 3.1.332 REVIEW4PC-2: the position before an explicit R/T/#/S token names the seat that leaves as the one to move ----
 (async () => {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // the REAL review-4pc.js over a fake host; the terminator frame is shaped like Tetrarch's pgn4.replay
     // (move null, the leaving seat dead, turn on the next seat)
     const run = async (game) => {
@@ -2380,7 +2314,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // ---- audit 3.1.332 EEHOST-1: Check for update stops after a bounded number of probes when every HEAD answers 200 ----
 (async () => {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/options/pages/review/ee-host.js', 'utf8');
     const isrc = fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8');
     const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
@@ -2416,7 +2349,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // ---- audit 3.1.332 CLASSIFYCORE-1: a pushed pawn taken free on its own square stays offered when en passant is also on ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const c = {console};
     c.self = c;
     vm.createContext(c);
@@ -2439,7 +2371,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('...a repeat call answers the same', sac(fen, 'c2c4') === knight);
 }
 // ---- audit 3.1.333 REVIEWCORE-1: the batch streak does not run across game boundaries ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const rsrc = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     ok('REVIEWCORE-1 (3.1.333): the batch keeps each game\'s moves apart and takes the longest per-game streak',
        rsrc.includes('p.perGame.push(mine)') && /ind\.streak = Math\.max\(0, \.\.\.p\.perGame\.map/.test(rsrc));
@@ -2452,7 +2384,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        K.indicators(mv(4).map((m, i) => ({...m, ply: i, color: 'w'})), 'w', 1, null, {}).streak === 4
        && K.indicators(mv(8).map((m, i) => ({...m, ply: i, color: 'w'})), 'w', 1, null, {}).streak === 8); }
 // ---- audit 3.1.333 REVIEWCORE-2: the confidence sentence names only what is missing ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const c = vm.createContext({console}); c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
     vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
@@ -2466,7 +2398,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const r = K.estimate([], {moves: 60, secCv: 0.5, maiaN: 20, sharpN: 10}).text;
     ok('REVIEWCORE-2 (3.1.333): a full picture keeps its sentence', /fullest picture/.test(r), r); }
 // ---- audit 3.1.333 REVIEWCORE-4: results written with an en dash are results, not moves ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const c = vm.createContext({console}); c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
     vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
@@ -2476,7 +2408,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('REVIEWCORE-4 (3.1.333): 1–0, 0—1, ½–½ and ½-½ end a 4-move game with the right result',
        JSON.stringify(got) === JSON.stringify([['1-0', 4], ['0-1', 4], ['1/2-1/2', 4], ['1/2-1/2', 4]]), got); }
 // ---- audit 3.1.333 REVIEWCORE-3: the win% window that differs from lila is said, not hidden ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const cc = fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8');
     ok('REVIEWCORE-3 (3.1.333): classify-core says its +-2000 window and mate=100 differ from lila\'s +-1000',
        /lila ceils the cp at \+-1000/.test(cc) && cc.includes('clamp(cp, -2000, 2000)'));
@@ -2484,7 +2416,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('REVIEWCORE-3 (3.1.333): the README says accuracy is Lichess\'s and only move quality has the wider ceiling',
        fs.readFileSync(ROOT + '/README.md', 'utf8').includes("**Accuracy** on Lichess's formula: the same evals give Lichess's number, within its rounding. **Move quality** uses Lichess's win% curve with a wider ceiling")); }
 // ---- audit 3.1.333 REVIEWCORE-5: top1, uniform and time need the same sample as the estimate ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const c = vm.createContext({console}); c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
     vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
@@ -2494,7 +2426,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('REVIEWCORE-5 (3.1.333): an 8-move side gets no top1, uniform or time line', !keys(8).some(k => ['top1', 'uniform', 'time'].includes(k)), keys(8));
     ok('REVIEWCORE-5 (3.1.333): ...a 12-move side gets all three', ['top1', 'uniform', 'time'].every(k => keys(12).includes(k)), keys(12)); }
 // ---- audit 3.1.333 REVIEWCORE-6: "Only 1 move." ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const c = vm.createContext({console}); c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
     vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
@@ -2504,7 +2436,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        t.startsWith('Only 1 move. ') && K.estimate([], {moves: 2}).text.startsWith('Only 2 moves. '), t); }
 // ---- audit 3.1.333 REVIEW4PC-1: FFA, the position before a '#'/'S' token names the next live seat (the engine searched for it) ----
 (async () => {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // the REAL review-4pc.js over a fake host; the terminator frame is shaped like Tetrarch's pgn4.replay
     // (move null, the leaving seat dead, turn on the next seat)
     const run = async (game) => {
@@ -2538,12 +2469,12 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     } catch (e) { fails++; console.log('FAIL REVIEW4PC-1 (3.1.333): threw ' + e.message); }
 })();
 // ---- audit 3.1.333 REVIEW-2: the human pass advances the progress bar its moves are counted in ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const rsrc = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const a = rsrc.indexOf('const humanPass = (async'), b = rsrc.indexOf('\n    })();', a);
     ok('REVIEW-2 (3.1.333): the human pass ticks once per move, as the total assumes', a > 0 && /tick\(tr\('rv\.p_human', 'human model, move/.test(rsrc.slice(a, b))); }
 // ---- audit 3.1.333 REVIEW-8: "Stopping after this position…" never outlives the run ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const rsrc = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const finals = rsrc.split('} finally {').length - 1, settled = (rsrc.match(/settleStopNote\(\);/g) || []).length;
     ok('REVIEW-8 (3.1.333): all three review runs settle the Stop note in their finally', settled === 3, {finals, settled});
@@ -2558,14 +2489,14 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.333 REVIEW-9: the threads/hash warning follows every change of them ----
 // The -/+ steppers are gone (P5: one CPU use select writes threads and memory), so the warning is
 // refreshed by the select's own sync, on page open and on every level picked.
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const rsrc = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const w = rsrc.slice(rsrc.indexOf('function wireCpuUse() {'), rsrc.indexOf('\n}\n', rsrc.indexOf('function wireCpuUse() {')));
     ok('REVIEW-9 (3.1.333): the warning is refreshed from the stored threads and memory on open and on every change',
        /refreshLimitWarnings\(\$\('rv_limits_warn'\), cfg\('rv_threads'\), cfg\('rv_hash'\)\)/.test(w)
        && /setCfg\(k, v\);\n\s*sync\(\);/.test(w) && /\n    sync\(\);$/.test(w)); }
 // ---- audit 3.1.333 REVIEW-10: every verdict review.css colours has an arrow and export colour ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const rsrc = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
     const kinds = [...css.matchAll(/^\.rv-c-(\w+)\s*\{ --rv-c: (#[0-9a-f]{6})/gm)].map(m => [m[1], m[2]]);
@@ -2577,18 +2508,18 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const darkMissing = kinds.map(([k]) => k).filter(k => !dark.includes('.rv-c-' + k + ' {'));
     ok('REVIEW-10 (3.1.333): ...and the exported dark block covers them all', !darkMissing.length, darkMissing); }
 // ---- audit 3.1.333 REVIEW-11/12/13: move count, think-time label, the rating a borrowed Maia gets back ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const rsrc = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     ok('REVIEW-11 (3.1.333): the "1 game read" note counts full moves, not plies', rsrc.includes("tr('rv.one_game_read', '1 game read - {n} moves.', {n: Math.ceil(games[0].moves.length / 2)})"));
     ok('REVIEW-12 (3.1.333): seconds spent on a move are not called "on the clock"', !rsrc.includes('s on the clock') && rsrc.includes("'{s}s spent'"));
     ok('REVIEW-13 (3.1.333): strengthPass hands Maia back at the run\'s own rating', /const back = rig\?\.opts\?\.humanLevel \?\? ratingFor/.test(rsrc)); }
 // ---- audit 3.1.333 REVIEW-14: Explain the moves shows only where it does something ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const h = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
     const i = h.indexOf('id="rv_explain"'), row = h.lastIndexOf('<div class="set-row', i);
     ok('REVIEW-14 (3.1.333): the rv_explain row is own-engine only', /data-for="own"[ >]/.test(h.slice(row, i)), h.slice(row, row + 80)); }
 // ---- audit 3.1.333 REVIEW-16: variant messages use the dropdown's names ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const rsrc = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const fn = (name) => declSrc(rsrc, name) + '\n';
     const c = vm.createContext({String, $: () => ({options: [{value: 'kingofthehill', textContent: 'King of the Hill'}, {value: '3check', textContent: 'Three-check'}]})});
@@ -2597,7 +2528,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('REVIEW-16 (3.1.333): no "switched to 4-player" note when it already was', /if \(current === '4pc'\) return '';\s*setCfg\('rv_variant', '4pc'\)/.test(rsrc)); }
 // ---- audit 3.1.335 EEHOST-1: the engine cache settles on the transaction commit, so an aborted write is not "stored" ----
 (async () => {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/options/pages/review/ee-host.js', 'utf8');
     // An IndexedDB that behaves like the spec on the point at issue: the request's success fires first,
     // the write lands only when the transaction commits, and a commit can still abort (disk full while
@@ -2670,7 +2600,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     } catch (e) { fails++; console.log('FAIL EEHOST-1 (3.1.335): threw ' + (e && e.message)); }
 })();
 (() => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const etaSrc = ['tr', 'eta', 'etaText', 'progress'].map(n => declSrc(rj, n)).join('\n') + '\n';
     const now = {t: 1e9};
@@ -2699,7 +2628,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('REVIEW1-1 (3.1.335): run4pcReview\'s catch ends the progress line (and its clock)', /progress\(0, ''\)/.test(r4catch));
 })();
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const fn = (name) => declSrc(rj, name) + '\n';
     // the run started Maia 1 at 1500; the dropdown was moved to Maia 3 while it ran
@@ -2733,7 +2661,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     // chess.com sends mate 0 on the mating move, and an integer 0 has no sign: buildCcrReport has to
     // sign it by the side that just moved, or a Black checkmate reads as White winning outright.
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const libChess = fs.existsSync(ROOT + '/lib/chess.js') ? ROOT + '/lib/chess.js' : ROOT + '/../tree/lib/chess.js';
     const c = {console};
@@ -2764,7 +2691,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     // Analyse with no game parsed: onRun bails before it drops the report, so a Retry on that report
     // must stay alive. Ending it first left a dead Retry panel whose Back button threw on retry.ply.
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const fn = (name) => declSrc(rv, name) + '\n';
     const handlers = rv.split('\n').filter(l => /\$\('rv_run(_all)?'\)\??\.addEventListener\('click'/.test(l)).join('\n');
@@ -2799,7 +2725,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 {
     // Flip during Retry: the board turns, so the player strips have to swap with it.
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const fn = (name) => declSrc(rv, name) + '\n';
     const a = rv.indexOf("$('rv_flip').addEventListener('click', () => {"), b = rv.indexOf('\n    });', a) + 8;
@@ -2823,7 +2748,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     // The Fit Humanize button is translated by data-i18n. Its result used to replace that label and a
     // timer put an English literal back; since SHOT-REVIEW-18 the label is never touched and the result
     // is a translated status line.
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const nl = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/nl.json', 'utf8'));
     const run = (fit) => {
@@ -2850,7 +2774,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 {
     // The export clones the board at ply 0 with the engine arrows; rankTag puts the rank digit in a
     // <text> inside the arrows SVG, so the export stylesheet must not hide that text.
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const css = vm.runInNewContext(declSrc(rv, 'EXPORT_RESET') + '\nEXPORT_RESET');
     const hiders = [];
@@ -2866,7 +2789,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.335 REVIEW4PC-1: an FFA move list scores each move in its mover's own terms, not the next seat's ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // the REAL review-4pc.js and classifier over a fake host port, answering as tetrarch-host.py does
     const run = async (pgn4, analyse) => {
         const c = vm.createContext({console, setTimeout, Promise, Error, Map, Math, Array, Object, String, Number, JSON});
@@ -2912,7 +2834,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     } catch (e) { fails++; console.log('FAIL REVIEW4PC-1 (3.1.335): threw ' + (e && e.stack || e)); }
 })();
 // ---- audit 3.1.335 REVIEWCORE-1: no banded evidence line under an estimate that says the sample is too small ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const c = vm.createContext({console}); c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
     vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
@@ -2939,7 +2861,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('REVIEWCORE-1 (3.1.335): 11 engine first choices print no Strong or Notable flag', real.moves === 11 && !ev.some(e => e.level !== 'normal'),
        ev.map(e => e.key + ':' + e.level)); }
 // ---- audit 3.1.335 REVIEWCORE-2: a coach sentence wraps inside its comment, every line stays under 80 columns ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const c = vm.createContext({console, URLSearchParams}); c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
     vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
@@ -2961,7 +2883,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const pct = K.annotatedPgn({tags: {}, moves: [{san: 'e4', commentary: 'x'.repeat(70) + ' %' + 'y'.repeat(20) + ' tail'}]});
     ok('REVIEWCORE-2 (3.1.335): no line starts with %', !pct.split('\n').some(l => l.startsWith('%')), pct); }
 (() => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
     const js = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     // The Explain row is own-mode only and the download row is local-mode only, so the tooltip
@@ -2982,7 +2903,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // ---- REVIEW1-1 (3.1.337): leaving 4-player chess still honours the pasted game's own Variant tag ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const fn = (name) => declSrc(rj, name) + '\n';
     const el = () => ({disabled: false, value: '', classList: {add() {}, remove() {}, toggle() {}}, scrollIntoView() {}});
@@ -3027,7 +2947,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // ---- REVIEW1-2 (3.1.337): the strength sweep stops at the first engine failure and never borrows a failed human engine ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const fn = (name) => declSrc(rj, name) + '\n';
     const moves = Array.from({length: 8}, (_, i) => ({uci: 'e2e4', ply: i, color: i % 2 ? 'b' : 'w'}));
@@ -3079,7 +2998,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL REVIEW1-2 (3.1.337) threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.337 REVIEW2-1: a one-field [FEN] makes buildCcrGame return an error, never throw ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const fn = (name) => declSrc(rj, name) + '\n';
     // snap has no lib/: fall back to the tree's chess.js (the bug is in review.js, not the lib)
@@ -3127,7 +3045,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.337 REVIEW2-2: a Review page revisited mid-run shows the box and pick the run started from ----
 (async () => {
   try {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const fn = (name) => declSrc(rj, name) + '\n';
     const libChess = fs.existsSync(ROOT + '/lib/chess.js') ? ROOT + '/lib/chess.js' : ROOT + '/../tree/lib/chess.js';
@@ -3230,7 +3147,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // ---- audit 3.1.337 REVIEW2-3: the exported report's "Generated" date is the local day, not UTC's ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     // the export's own statements from the start of its template to the end of the Generated expression
     const a = rj.indexOf('<p class="rv-status" lang="en">Generated ${'), b = rj.indexOf('\n by the Mephisto Chess Extension', a);
@@ -3254,7 +3170,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     // REVIEWHTML-1: the Budget tooltip promised a depth review is reproducible at every CPU use level,
     // but a native engine's newGame is a no-op, so its hash carries over between positions. The claim
     // must be limited to the WASM engines in the HTML fallback and in every locale.
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
     const at = html.indexOf('data-i18n-tip="rv.tip.budget"');
     const m = at >= 0 && /data-tooltip="([^"]*)"/.exec(html.slice(at, at + 3000));
@@ -3279,7 +3194,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     // tooltip called the card tier exact unconditionally. rv_ee_run searches with chess.com's own
     // Stockfish when cached, refuses the four SF16.1 tiers without it, and only falls back to our
     // engine on the post-game card. Check the tooltips against that and against EE_TIERS.
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
     const tipBefore = (label) => {
         const at = html.indexOf(label + ' <i class="material-icons info-tooltip"');   // aria-hidden since VIS-A11Y-8
@@ -3305,7 +3219,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.337 EEHOST-1: a remembered engine version below the EE_VERSION floor loses to it, and blobs below the floor are swept ----
 (async () => {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src0 = fs.readFileSync(ROOT + '/src/options/pages/review/ee-host.js', 'utf8');
     const anchor = /const EE_VERSION = '[\d.]+';/;
     ok('EEHOST-1 (3.1.337): ee-host.js still declares the EE_VERSION floor', anchor.test(src0));
@@ -3369,7 +3282,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // ---- audit 3.1.337 REVIEW4PC-1: FFA, the LAST frame names the seat the engine searched for, not a seat it took out on load ----
 (async () => {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // the REAL review-4pc.js over a fake host. Frames shaped like Tetrarch's pgn4.replay of a chess.com
     // FFA export that ends on Yellow mating Red, with no `#` token: the last frame still says Red to move
     // and Red alive (replay only applies an implied elimination when it reads the NEXT token), while the
@@ -3451,7 +3363,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     } catch (e) { fails++; console.log('FAIL REVIEW4PC-1 (3.1.337): reader threw ' + e.message); }
 })();
 (() => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const js = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     let indSrc = '';
     try { indSrc = declSrc(js, 'renderIndicators'); } catch (e) { /* reported just below */ }
@@ -3505,7 +3416,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 
 // G3: classify-core.js, the pure half: the win% curve, the rating scale and every branch of classify()
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const c = {console};
     c.self = c;
     vm.createContext(c);
@@ -3569,7 +3479,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // G4: Game Review core (review-core.js), every exported helper on real inputs. Pins current behaviour
 // before the g4 cleanup so a refactor that changes an answer shows up here.
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const c = vm.createContext({console: {log() {}}, URLSearchParams});
     c.self = c;
     for (const f of ['/lib/chess.js', '/src/scripts/classify-core.js', '/src/options/pages/review/review-core.js'])
@@ -3739,7 +3648,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 
 // G4: ee-host.js pure helpers and the update probe, run against a fake CDN.
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/options/pages/review/ee-host.js', 'utf8');
     const c = vm.createContext({console});
     c.self = c;
@@ -3780,7 +3688,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 
 // G4: review.js pure helpers, sliced by function name and run with the real core.
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const fnSrc = (name) => '\n' + declSrc(rj, name) + '\n';
     const constSrc = (name) => declSrc(rj, name) + '\n';
@@ -3933,7 +3840,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- G6: engines.js, the pure parts of the drivers ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const warned = [];
     const c = vm.createContext({console: {log() {}, warn: (m) => warned.push(m)}, navigator: {hardwareConcurrency: 8}, chrome: {runtime: {}}});
     c.self = c; c.window = c;
@@ -4009,7 +3915,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // Three analysed lichess games, evals as lichess served them (one per position after each move, a mate as #n),
 // with lichess's own accuracy. The old centred window read 8.4 points high on xBWsawNP; lila's reads within 0.5.
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const c = {console}; c.self = c; vm.createContext(c);
     for (const f of ['/lib/chess.js', '/src/scripts/classify-core.js', '/src/options/pages/review/review-core.js']) vm.runInContext(fs.readFileSync(ROOT + f, 'utf8'), c);
     const C = c.MephistoReviewCore, MATE = 100000;
@@ -4035,7 +3940,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- REVIEW-FAIRPLAY: repetition shuffles and decided positions are not counted as real choices ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const c = vm.createContext({console}); c.self = c;
     for (const f of ['/lib/chess.js', '/src/scripts/classify-core.js', '/src/options/pages/review/review-core.js']) vm.runInContext(fs.readFileSync(ROOT + f, 'utf8'), c);
@@ -4058,7 +3962,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- REVIEW-HUMANNAME: the human card and the strength note name the model that actually ran ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const ej = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
     const c = vm.createContext({});
@@ -4075,7 +3978,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- REVIEW-PROGRESS: the bar never goes back when the strength sweep starts ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const fn = (name) => declSrc(rj, name) + '\n';
     // the REAL runReview + strengthKind: 9 positions, 8 moves, a human model, a 3-band sweep over the 6 moves left after forced ones
@@ -4101,7 +4003,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL REVIEW-PROGRESS threw: ' + (e && e.stack || e)); });
 // ---- REVIEW-WORKERS: the review never starts more engines than the Threads setting ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const startRigSrc = declSrc(rj, 'tr') + '\n' + declSrc(rj, 'startRig') + '\n';
     const rig = async (store, override) => {
@@ -4122,7 +4023,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL REVIEW-WORKERS threw: ' + (e && e.stack || e)); });
 // ---- REVIEW-COSMETIC: the eval label never reads -0.0, and an unknown chess.com user is named ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const fn = (name) => declSrc(rj, name) + '\n';
     const c = vm.createContext({Math, Promise, Error, String, AbortSignal});
@@ -4135,7 +4035,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL REVIEW-COSMETIC threw: ' + (e && e.stack || e)); });
 // ---- REVIEW-LINES: Lines has a floor of 2, because Great is measured against the second line ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
     const startRigSrc = declSrc(rj, 'tr') + '\n' + declSrc(rj, 'startRig') + '\n';
@@ -4157,7 +4056,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL REVIEW-LINES threw: ' + (e && e.stack || e)); });
 // ---- REVIEW-ADV: a fresh page shows mode, preset, coach and Run; the rest sits in Advanced ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
     const a0 = html.indexOf('<div class="set-adv-body" id="review_adv" hidden>'), a1 = html.indexOf('<div class="rv-mode" data-mode="own local">');
@@ -4185,7 +4083,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- REVIEW-CCRTIER: the online review always asks for Standard; the tier select that did nothing is gone ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
     const tierSrc = ['CCR_TIER', 'CCR_TIER_SENT'].map(n => declSrc(rj, n)).join('\n');
@@ -4195,7 +4092,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- REVIEW-RUNALL: a batch is a button press, never a stored toggle ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
     const ej = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
@@ -4217,7 +4113,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- REVIEW-CPU: one CPU use control writes engines, threads and memory together ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
     const ej = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
@@ -4260,7 +4155,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- REVIEW-KEYS: key moments, the turning point and the mistake stops ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const c = {console};
     c.self = c;
     vm.createContext(c);
@@ -4305,7 +4199,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- REVIEW-PHASEACC: accuracy per phase on the report cards ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const c = {console};
     c.self = c;
     vm.createContext(c);
@@ -4342,7 +4235,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- REVIEW-BOOKEXIT: the header names the move that left theory ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const c = {console};
     c.self = c;
     vm.createContext(c);
@@ -4363,7 +4255,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- REVIEW-CLOCK: the per-move clock strip under the eval graph ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const fn = (name) => declSrc(rj, name) + '\n';
     const c = {console};
@@ -4403,7 +4294,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- RV-NARROW: Game Review's Game and Run rows drop their control under the label when it does not fit ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
     // measured in the rig at 800px: the fixed 440px block and the Run buttons ran 50-80px past their rows
     ok('RV-NARROW: the 440px Game block may shrink',
@@ -4414,7 +4304,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- RV-RESIZE: the review board redraws when its column narrows, and the narrow grid lets it ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
     // measured in the rig: drawn at 1500px, the board stayed 644px wide at 1000px, over the section menu
@@ -4443,7 +4332,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- RV-CELL-FIT: a move cell's loss number stays inside the 127 px cell of the wide layout ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
     const rule = (sel) => { const i = css.indexOf(sel + ' {'); return i < 0 ? '' : css.slice(i, css.indexOf('}', i)); };
     const cell = rule('.rv-mcell'), san = rule('.rv-mcell .rv-san'), loss = rule('.rv-mcell .rv-loss');
@@ -4459,7 +4347,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- VIS-FORMATS-12 (3.1.343): one stopwatch format for durations, hours included ----
 (() => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // "~95m 12s left" had no hours and the axis wrote decimal minutes as "1.5m" (the metre's symbol)
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const now = {t: 1e9};
@@ -4475,7 +4362,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // ---- COLOR-SCHEME (export): options.css states light on :root, so the exported file's dark block states dark ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const css = vm.runInNewContext(declSrc(rv, 'EXPORT_RESET') + '\nEXPORT_RESET');
     const i = css.indexOf('@media (prefers-color-scheme: dark)'), root = i < 0 ? '' : css.slice(css.indexOf(':root {', i), css.indexOf('}', css.indexOf(':root {', i)));
@@ -4485,7 +4371,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // the host forwards an abort / out-of-memory as {kind:'error'} and keeps the dead instance; no waiter read that
 // frame, so Review sat out 180 s and then blamed silence, and the Analysis column froze on its last depth
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const sent = [];
     // timers that never fire: a wait that is only bounded by its timeout stays pending, it does not hang the shard
     const c = vm.createContext({console: {log() {}, warn() {}}, navigator: {hardwareConcurrency: 8},
@@ -4546,7 +4431,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // the probe answered false after 1.2 s, Analysis started one host process per engine per select, and Review kept
 // the timeout as "host not installed" for the tab and replaced the saved engine with a fallback
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const ports = [], timers = [];
     const port = (name) => { const p = {name, msg: [], disc: [], onMessage: {addListener: (f) => p.msg.push(f)},
         onDisconnect: {addListener: (f) => p.disc.push(f)}, postMessage() {}, disconnect() {}}; ports.push(p); return p; };
@@ -4608,7 +4492,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // ---- TRICKY-SHOW: Tricky is a first-class class: tables, badge, colours both themes, PGN NAG, graph mark, hover text ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const c = {console: {log() {}}, URLSearchParams};
     c.self = c;
     vm.createContext(c);
@@ -4648,7 +4531,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- TRICKY-EE: chess.com's Tricky class is asked for and kept, from their local classifier and their server review ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/options/pages/review/ee-host.js', 'utf8');
     const c = vm.createContext({console});
     c.self = c;
@@ -4668,7 +4550,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- TRICKY-OWN: Mephisto's own Tricky rule (classify-core.js): threats on the board, the band, the exclusions, the switch ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const cc = fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8');
     const load = (src) => { const c = {}; c.self = c; vm.createContext(c); vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c); vm.runInContext(src, c); return c; };
     const off = load(cc), on = load(cc.replace('const TRICKY = false;', 'const TRICKY = true;'));
@@ -4717,7 +4598,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- CHARM: chess.com's human-move model, opt-in like their engines, loaded ahead of the game for Tricky ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/options/pages/review/ee-host.js', 'utf8');
     const store = new Map(), later = (f) => setTimeout(f, 0), fetched = [], listeners = [], posted = [];
     const indexedDB = {open() { const rq = {}; later(() => { rq.result = {close() {}, transaction() { const tx = {objectStore() {
@@ -4869,7 +4749,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        /else if \(eeSwept\(\) && !eeSweptSaid && \(eeSweptSaid = true\)\) eeSay\(tr\('rv\.ee_swept'/.test(rv), true);
 })();
 // ---- audit 3.1.343 VIS-FORMATS-17: the time-vs-complexity correlation never prints "-0.00" ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const c = vm.createContext({console}); c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
     vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
@@ -4883,7 +4763,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('VIS-FORMATS-17: an r just under zero prints 0.00, other values keep their sign and two decimals',
        JSON.stringify(got) === JSON.stringify(['0.00', '0.00', '0.00', '-0.01', '0.46', '-0.50']), got); }
 // ---- audit 3.1.343 SHOT-REVIEW-9 / VIS-CSS-6: every move-class label reads at 4.5:1 or more in both themes ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
     const rsrc = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const lum = (h) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255)
@@ -4906,7 +4786,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     const expMissing = dark.map(([k]) => k).filter(k => !new RegExp(`\\.rv-c-${k} \\{[^}]*--rv-t: #`).test(exp));
     ok('SHOT-REVIEW-9: ...and the exported dark block sets the text shade for every class', dark.length === 13 && !expMissing.length, expMissing); }
 // ---- audit 3.1.343 SHOT-REVIEW-5: each report grid collapses before its track minimums outgrow the column ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
     // the base rule's track minimums plus its column gaps, against the width the narrow rule takes over at
     const need = (sel) => { const i = css.indexOf('\n' + sel + ' {'); const body = css.slice(i, css.indexOf('}', i));
@@ -4924,7 +4804,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        got.every(([, n, a]) => n > 500 && a >= n) && got[1][1] === 644, got);
     ok('SHOT-REVIEW-5: ...the report and strength sections are the containers', /#rv-report, #rv-strength \{ container-type: inline-size; \}/.test(css)); }
 // ---- audit 3.1.343 SHOT-REVIEW-1: the board stops at the window's height; the export file sizes it to the board ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
     const rsrc = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const i = css.indexOf('\n.rv-boardrow {'), row = css.slice(i, css.indexOf('}', i));
@@ -4935,7 +4815,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        /^34px minmax\(300px, var\(--rv-board-cap\)\) minmax\(290px, 1fr\)$/.test(cols.trim()) && +cap >= 92, [cols, cap]);
     ok('SHOT-REVIEW-1: ...the export lifts the cap to the board it carries', /\.rv-boardrow \{ --rv-board-cap: max-content; \}/.test(declSrc(rsrc, 'EXPORT_RESET'))); }
 // ---- audit 3.1.343 SHOT-REVIEW-10: the player-colour dots and the title badge read in both themes ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
     const opt = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8');
     const rsrc = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
@@ -4954,14 +4834,14 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('SHOT-REVIEW-10: ...the dots\' ring is 3:1 or more on both pages (the white and black fills are not)', rings.every(r => r >= 3), [ring, rings]);
     ok('SHOT-REVIEW-10: ...and the exported dark block keeps the gold', /\.rv-player \.rv-p-title \{ color: #c9a227; \}/.test(declSrc(rsrc, 'EXPORT_RESET'))); }
 // ---- audit 3.1.343 SHOT-REVIEW-16: the board nav row wraps instead of squeezing its labels ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
     const rule = (sel) => { const i = css.indexOf('\n' + sel + ' {'); return i < 0 ? '' : css.slice(i, css.indexOf('}', i)); };
     // measured in the rig: Russian at an 820px window, "Перевернуть" ran past its border, "‹ Ошибка" left its 30px height
     ok('SHOT-REVIEW-16: .rv-nav wraps and its button labels stay on one line',
        /flex-wrap:\s*wrap/.test(rule('.rv-nav')) && /white-space:\s*nowrap/.test(rule('.rv-nav .set-btn')), [rule('.rv-nav'), rule('.rv-nav .set-btn')]); }
 // ---- audit 3.1.343 SHOT-REVIEW-12: an engine line cut by its ellipsis shows the whole line as its tooltip ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const rsrc = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     try {
         const c = vm.createContext({pvToSan: (fen, pv) => pv.map(u => u === 'q' ? 'Qxf7+' : u === 'x' ? '"<x>"' : u)});
@@ -4977,7 +4857,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('SHOT-REVIEW-12: ...the move view and the Retry view both draw their lines with it, and no rv-pv span lacks a title',
        (rsrc.match(/\$\{pvSpan\((?:pos\.fen, l\.pv|fen, l\.pv, variant)\)\}/g) || []).length === 2 && /lineHtml\(retry\.fen, l\)/.test(rsrc) && spans.every(s => /title=/.test(s)), spans); }
 // ---- audit 3.1.343 VIS-CSS-22 / SHOT-REVIEW-6: a three-digit move number fits its column ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     const rule = (sel) => { const i = css.indexOf('\n' + sel + ' {'); return i < 0 ? '' : css.slice(i, css.indexOf('}', i)); };
     const track = parseFloat((/grid-template-columns:\s*([\d.]+)px/.exec(rule('.rv-mrow')) || [])[1]);
@@ -4986,13 +4866,13 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     // measured in the rig: "100" in the 12px tabular digits is 23px wide; the cell clips with an ellipsis
     ok('VIS-CSS-22: the number column leaves room for "100"', track - side >= 23, {track, pad}); }
 // ---- audit 3.1.343 VIS-CSS-20: Game Review's toggles line up like the Settings ones, dot and word at the left ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     const opt = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     const tgl = (src) => [...src.matchAll(/([^{}]*label\.set-tgl[^{}]*)\{([^}]*)\}/g)].filter(m => /justify-content/.test(m[2])).map(m => m[1].trim());
     ok('VIS-CSS-20: no Game Review rule re-aligns a toggle label that Settings leaves at the left', tgl(css).length === 0 && tgl(opt).length === 0, [tgl(css), tgl(opt)]); }
 // ---- audit 3.1.343 SHOT-REVIEW-19: above 1100px every plain Analysis control shares the "Review with" width ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     const media = (q) => { const i = css.indexOf(`@media (${q}) {`); return i < 0 ? '' : css.slice(i, css.indexOf('\n}', i)); };
     const mode = +((/#rv-analysis \.set-ctl:has\(> #rv_mode\) \{ flex-basis: (\d+)px; \}/.exec(media('min-width: 761px')) || [])[1]);
@@ -5001,7 +4881,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('SHOT-REVIEW-19: the plain Analysis controls take the "Review with" width above 1100px', mode >= 290 && rest === mode, [mode, rest]);
     ok('SHOT-REVIEW-19: ...and #rv_mode has no fixed width of its own that would outgrow its cell', !/#rv_mode\s*\{[^}]*width/.test(css)); }
 // ---- audit 3.1.343 SHOT-REVIEW-3 / VIS-I18N-3: Game Review's controls, consent dialog and report follow the UI language ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const rsrc = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
     const LANGS = ['de', 'en', 'es', 'fr', 'hi', 'it', 'ja', 'ko', 'nl', 'pl', 'pt', 'ru', 'tr', 'zh'];
@@ -5056,7 +4936,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     } catch (e) { fails++; console.log('FAIL SHOT-REVIEW-3 threw: ' + (e && e.message || e)); }
 }
 // ---- audit 3.1.343 SHOT-REVIEW-11: the table of contents lists only the sections on screen, the 4-player one included ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const rsrc = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
     const toc = html.slice(html.indexOf('<ul id="toc"'), html.indexOf('</ul>', html.indexOf('<ul id="toc"')));
@@ -5088,7 +4968,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('SHOT-REVIEW-11: the page wires it on open', /M\.Tooltip\.init\([^\n]*\n\s*watchToc\(\);/.test(rsrc));
 }
 // ---- audit 3.1.343 REVIEW1-RARE-2: a fairy game decided on the board grades its deciding move from the PGN result ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     try {
         const c = {console: {log() {}}}; c.self = c; vm.createContext(c);
@@ -5120,7 +5000,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     } catch (e) { fails++; console.log('FAIL REVIEW1-RARE-2 threw: ' + (e && e.stack || e)); }
 }
 // ---- audit 3.1.343 REVIEW1-VIS-15: the review page's visible text uses one dash style, never a typewriter '--' or an em dash ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const bad = [];
     for (const f of ['review.js', 'review-core.js']) {
         fs.readFileSync(ROOT + '/src/options/pages/review/' + f, 'utf8').split('\n').forEach((l, i) => {
@@ -5132,7 +5012,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.343 REVIEW1-RARE-3: the bar plans only the strength sweep that can run, and a dead human pass leaves the total ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     // the REAL runReview and strengthKind; a 15-ply game, Maia 3's 21 bands, strength on
     const run = async ({bookPlies = 0, humanDiesAt = null, cfgStrength = true, runStrength = true, forced = 0} = {}) => {
@@ -5176,7 +5055,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     ok('REVIEW1-RARE-3: startRig snapshots the strength switch', /opts\.strength = !!cfg\('rv_strength'\);/.test(rj));
 })();
 // ---- audit 3.1.343 REVIEW1-VIS-5: the 4-player header names an eliminated seat, not its letter ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     try {
         const c = vm.createContext({console: {log() {}}}); c.self = c;
@@ -5196,7 +5075,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     } catch (e) { fails++; console.log('FAIL REVIEW1-VIS-5 threw: ' + (e && e.stack || e)); }
 }
 // ---- audit 3.1.343 SHOT-REVIEW-15 + REVIEW1-VIS-4: 4-player cards in the report's readable shades, labels not keys, a board that fits, signed scores ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     try {
         const c = vm.createContext({console: {log() {}}}); c.self = c;
@@ -5226,7 +5105,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        && !/\.rv4-board \{[^}]*height: 448px/.test(css) && /\.rv4-team \.rv4-count \{[^}]*color: var\(--rv-t\)/.test(css));
 }
 // ---- audit 3.1.343 SHOT-REVIEW-15 follow-up: the 4-player board redraws when its column changes width ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     try {
         // the REAL watch4pcBoardSize and show4pcPly over a fake host and ResizeObserver
@@ -5251,7 +5130,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     } catch (e) { fails++; console.log('FAIL SHOT-REVIEW-15 resize threw: ' + (e && e.stack || e)); }
 }
 // ---- audit 3.1.343 VIS-CSS-25: the 4-player move badge takes the 2-player report's rv-c palette, not chess.com's fills ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     try {
         const c = vm.createContext({console: {log() {}}}); c.self = c;
@@ -5279,7 +5158,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
        /border: 1px solid var\(--rv-c\)/.test(rule) && /color: var\(--rv-t\)/.test(rule) && !/#12210a/.test(rule), rule);
 }
 // ---- audit 3.1.343 REVIEW1-VIS-6: 4-player accuracy always one decimal, and the best move in the move list's PGN4 notation ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     // Tetrarch's classic start (rK h1, rQ g1, rN j1)
     const START = 'R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-0-3,yR,yN,yB,yK,yQ,yB,yN,yR,3/3,yP,yP,yP,yP,yP,yP,yP,yP,3/14/' +
@@ -5314,7 +5193,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.343 VIS-A11Y-11 + REVIEW1-RARE-5: the chess.com caution is a modal dialog, and its Run button is off while it counts down ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
     ok('VIS-A11Y-11: the caution is a <dialog> named by its heading and paragraph',
@@ -5373,7 +5251,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     } catch (e) { fails++; console.log('FAIL REVIEW1-RARE-5 onKey threw: ' + (e && e.stack || e)); }
 })().catch(e => { fails++; console.log('FAIL VIS-A11Y-11 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.343 REVIEW1-VIS-12: a long run's ETA reads in hours, and drops the seconds past ten minutes ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     try {
         const now = {t: 1e9};
@@ -5399,7 +5277,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     } catch (e) { fails++; console.log('FAIL REVIEW1-VIS-12 threw: ' + (e && e.stack || e)); }
 }
 // ---- audit 3.1.343 REVIEW1-VIS-14: the eval bar writes a mate as the lines do, and every minus is the same glyph ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     try {
         const el = () => ({textContent: '', style: {}, classList: {toggle() {}, remove() {}}, closest: () => null});
@@ -5421,7 +5299,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     } catch (e) { fails++; console.log('FAIL REVIEW1-VIS-14 threw: ' + (e && e.stack || e)); }
 }
 // ---- audit 3.1.343 REVIEW1-VIS-1: the graph is measured after the clock strip and Key moments take their room ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     try {
         // a fixed 400px column: the graph gets what the visible clock strip (56+8) and chip row (40+8) leave
@@ -5446,7 +5324,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     } catch (e) { fails++; console.log('FAIL REVIEW1-VIS-1 threw: ' + (e && e.stack || e)); }
 }
 // ---- audit 3.1.343 VIS-FORMATS-3: the header skips an unknown date, reads the time control as players say it, and drops Elo "?" ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     try {
         const dom = {rv_header: {innerHTML: ''}, rv_player_top: {innerHTML: ''}, rv_player_bottom: {innerHTML: ''}};
@@ -5471,7 +5349,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     } catch (e) { fails++; console.log('FAIL VIS-FORMATS-3 threw: ' + (e && e.stack || e)); }
 }
 // ---- audit 3.1.343 SHOT-REVIEW-23: minutes read "min" on the clock card, the clock strip and the English ETA ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     try {
         const ctx = vm.createContext({Math, String, Number, Infinity});
@@ -5490,7 +5368,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     } catch (e) { fails++; console.log('FAIL SHOT-REVIEW-23 threw: ' + (e && e.stack || e)); }
 }
 // ---- audit 3.1.343 REVIEW1-VIS-10: the header's time budget reads in seconds, as the Budget box edits it, and "lines" ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     try {
         const dom = {rv_header: {innerHTML: ''}};
@@ -5507,7 +5385,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     } catch (e) { fails++; console.log('FAIL REVIEW1-VIS-10 threw: ' + (e && e.stack || e)); }
 }
 // ---- audit 3.1.343 SHOT-REVIEW-20 + REVIEW1-VIS-11: "1 move", "1 line", and no blank centipawn-loss row ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     try {
         const dom = {rv_cards: {innerHTML: ''}, rv_header: {innerHTML: ''}};
@@ -5534,7 +5412,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     } catch (e) { fails++; console.log('FAIL SHOT-REVIEW-20 threw: ' + (e && e.stack || e)); }
 }
 // ---- audit 3.1.343 REVIEW1-VIS-9: the Retry line is one language, not German buttons around English prose ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     try {
         const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
@@ -5564,7 +5442,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     } catch (e) { fails++; console.log('FAIL REVIEW1-VIS-9 threw: ' + (e && e.stack || e)); }
 }
 // ---- audit 3.1.343 REVIEW1-RARE-1: leaving Review mid-Retry neither throws nor keeps the Retry engine alive ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     try {
         const els = {};
@@ -5591,7 +5469,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     } catch (e) { fails++; console.log('FAIL REVIEW1-RARE-1 threw: ' + (e && e.stack || e)); }
 }
 // ---- audit 3.1.343 REVIEW1-VIS-13: one think time, one spelling on the clock strip and the time cards ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     try {
         const els = {rv_time_wrap: {classList: {toggle() {}}}, rv_time_cards: {innerHTML: ''}};
@@ -5610,7 +5488,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     } catch (e) { fails++; console.log('FAIL REVIEW1-VIS-13 threw: ' + (e && e.stack || e)); }
 }
 // ---- audit 3.1.343 SHOT-REVIEW-13: the eval graph's phase labels neither overprint each other nor run off the right edge ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     try {
         const c = vm.createContext({Math, String});
@@ -5631,7 +5509,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     } catch (e) { fails++; console.log('FAIL SHOT-REVIEW-13 threw: ' + (e && e.stack || e)); }
 }
 // ---- audit 3.1.343 REVIEW1-VIS-7: phase labels stay readable over the advantage fill of a decided game ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     try {
         const c = vm.createContext({Math, String});
@@ -5647,7 +5525,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     } catch (e) { fails++; console.log('FAIL REVIEW1-VIS-7 threw: ' + (e && e.stack || e)); }
 }
 // ---- audit 3.1.343 REVIEW1-VIS-17: a strength-curve bar's tooltip reads as a chance per move, not a raw log-likelihood ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     try {
         const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
@@ -5672,7 +5550,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     } catch (e) { fails++; console.log('FAIL REVIEW1-VIS-17 threw: ' + (e && e.stack || e)); }
 }
 // ---- audit 3.1.343 REVIEW1-VIS-3: a rare move in the strength evidence shows two different chances, not "0%" and "0%" ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     try {
         const mk = () => ({innerHTML: '', value: '', dataset: {}, classList: {toggle() {}}, addEventListener() {}});
@@ -5691,7 +5569,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     } catch (e) { fails++; console.log('FAIL REVIEW1-VIS-3 threw: ' + (e && e.stack || e)); }
 }
 // ---- audit 3.1.343 REVIEW1-VIS-18: the two "Compare two ratings" selects have accessible names, translated ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     try {
         const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
@@ -5712,7 +5590,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     } catch (e) { fails++; console.log('FAIL REVIEW1-VIS-18 threw: ' + (e && e.stack || e)); }
 }
 // ---- audit 3.1.343 SHOT-REVIEW-8 / REVIEW1-VIS-2: the human-likeness bar is visible on the light theme and fits its row ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
     try {
@@ -5739,7 +5617,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     } catch (e) { fails++; console.log('FAIL SHOT-REVIEW-8 threw: ' + (e && e.stack || e)); }
 }
 // ---- audit 3.1.343 REVIEW1-VIS-16: the human-likeness cards and the chart beside them name the buckets the same way, translated ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     try {
         const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
@@ -5762,7 +5640,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     } catch (e) { fails++; console.log('FAIL REVIEW1-VIS-16 threw: ' + (e && e.stack || e)); }
 }
 // ---- audit 3.1.343 REVIEW2-VIS-15: PGN placeholders "?" and "-" show neither as a rating nor as a title ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     try {
         const dom = {rv_player_top: {innerHTML: ''}, rv_player_bottom: {innerHTML: ''}};
@@ -5781,7 +5659,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     } catch (e) { fails++; console.log('FAIL REVIEW2-VIS-15 threw: ' + (e && e.stack || e)); }
 }
 // ---- audit 3.1.343 SHOT-REVIEW-17: stepping through moves scrolls only the move list, never the page ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     try {
         // a 200px list (1px border) at y 900, below the fold; each cell 25px tall, laid out by the list's scrollTop
@@ -5812,7 +5690,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     } catch (e) { fails++; console.log('FAIL SHOT-REVIEW-17 threw: ' + (e && e.stack || e)); }
 }
 // ---- audit 3.1.343 SHOT-REVIEW-2 / REVIEW2-VIS-1: the eval bar turns with the board on Flip ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
     try {
@@ -5837,7 +5715,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     } catch (e) { fails++; console.log('FAIL SHOT-REVIEW-2 threw: ' + (e && e.stack || e)); }
 }
 // ---- audit 3.1.343 SHOT-REVIEW-22: a move's bare loss number says in its tooltip what it is and whose view ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     try {
         const mctx = vm.createContext({Math});
@@ -5858,7 +5736,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     } catch (e) { fails++; console.log('FAIL SHOT-REVIEW-22 threw: ' + (e && e.stack || e)); }
 }
 // ---- audit 3.1.343 REVIEW2-VIS-5: an engine line's rank digit never sits under the played move's class badge ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     try {
         const svg = {innerHTML: '', style: {}, parentElement: {getBoundingClientRect: () => ({left: 0, top: 0})}};
@@ -5887,7 +5765,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     } catch (e) { fails++; console.log('FAIL REVIEW2-VIS-5 threw: ' + (e && e.stack || e)); }
 }
 // ---- audit 3.1.343 REVIEW2-VIS-6: the engine rank digits stay opaque and at least 10 px on a small board ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     try {
         const svg = {innerHTML: '', style: {}, parentElement: {getBoundingClientRect: () => ({left: 0, top: 0})}};
@@ -5911,7 +5789,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     } catch (e) { fails++; console.log('FAIL REVIEW2-VIS-6 threw: ' + (e && e.stack || e)); }
 }
 // ---- audit 3.1.343 REVIEW2-VIS-3: the Review page's status, progress and share lines are translated, not English literals ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     try {
         // a status writer handed a quoted or template literal that starts with a letter is English the user sees as is
@@ -5933,7 +5811,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     } catch (e) { fails++; console.log('FAIL REVIEW2-VIS-3 threw: ' + (e && e.stack || e)); }
 }
 // ---- audit 3.1.343 REVIEW2-VIS-14: a loss at the 1000cp cap is not printed as an exact 1000, a missed mate says so ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     try {
         const dom = {rv_move_detail: {innerHTML: ''}, rv_lines: {innerHTML: ''}};
@@ -5957,7 +5835,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     } catch (e) { fails++; console.log('FAIL REVIEW2-VIS-14 threw: ' + (e && e.stack || e)); }
 }
 // ---- audit 3.1.343 REVIEW2-VIS-3 follow-up: the "explanation engine is not downloaded" commentary note is translated ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     try {
         // renderHeader prints prose.error as is under "No commentary:", so a literal there stays English in every locale
@@ -5973,7 +5851,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     } catch (e) { fails++; console.log('FAIL REVIEW2-VIS-3 follow-up threw: ' + (e && e.stack || e)); }
 }
 // ---- audit 3.1.343 SHOT-REVIEW-14: the exported report's dark palette and its graph/clock scale ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const oc = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8');
     try {
@@ -6000,7 +5878,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     } catch (e) { fails++; console.log('FAIL SHOT-REVIEW-14 threw: ' + (e && e.stack || e)); }
 }
 // ---- audit 3.1.343 REVIEW2-VIS-2: the exported move table's Eval is the position after the move ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     try {
         // 1. e4 (+0.30 after it), 1... f6 (+0.80 after it): the eval bar and [%eval] give the position after each move
@@ -6015,7 +5893,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     } catch (e) { fails++; console.log('FAIL REVIEW2-VIS-2 threw: ' + (e && e.stack || e)); }
 }
 // ---- audit 3.1.343 VIS-FORMATS-15: the exported move table names the units of Lost and Time ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     try {
         const ctx = vm.createContext({String, esc: String, moveLabel: (m) => m.san, shownClass: (m) => m.klass, shownLabel: String,
@@ -6032,7 +5910,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // It painted ply 0 through showPly (which ends Retry), then awaited the stylesheets and images before
 // cloning and painting back: a Retry attempt was lost, an arrow key moved another position into the file,
 // and Analyse game (report = null) or a classifier run (a new report) during the awaits threw or mixed two reviews.
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const exportSrc = ['exportHtml', 'exportDocument'].filter(n => new RegExp(`^async function ${n}\\(`, 'm').test(rj))
         .map(n => declSrc(rj, n)).join('\n');
@@ -6088,7 +5966,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     })();
 }
 // ---- audit 3.1.343 REVIEW2-VIS-18: the exported file carries the page's language, its English lines say so ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const fn = ['exportDocument', 'exportHtml'].find(n => new RegExp(`^async function ${n}\\(`, 'm').test(rj));
     (async () => {
@@ -6120,7 +5998,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     })();
 }
 // ---- audit 3.1.343 REVIEW2-VIS-16 / REVIEW2-RARE-14: download names keep non-Latin player names ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     try {
         const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
         const c = vm.createContext({});
@@ -6137,7 +6015,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     } catch (e) { fails++; console.log('FAIL REVIEW2-VIS-16 threw: ' + (e && e.stack || e)); }
 }
 // ---- audit 3.1.343 VIS-I18N-14 / VIS-FORMATS-2 / REVIEW2-VIS-4: the game picker shows DD.MM.YYYY dates ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     try {
         const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
         const c = {console};
@@ -6162,7 +6040,7 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
     } catch (e) { fails++; console.log('FAIL VIS-I18N-14 threw: ' + (e && e.stack || e)); }
 }
 // ---- audit 3.1.343 REVIEW2-RARE-6: a fetch that lands after the user left Review is dropped quietly ----
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     try {
         const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
         const c = vm.createContext({});
@@ -6185,7 +6063,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.343 REVIEW2-RARE-3: Stop during the coach / classifier step stops it ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     try {
         // 1. the real eeRun: a sandbox that never answers, Stop pressed 50 ms in
         const src = fs.readFileSync(ROOT + '/src/options/pages/review/ee-host.js', 'utf8');
@@ -6252,7 +6129,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // ---- audit 3.1.343 REVIEW2-VIS-12: the time budget names its unit and the arrow keys step like the buttons ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const els = {rv_limit_kind: {value: 'time'}, rv_limit_num: {value: ''}, rv_limit_value: {value: ''}, rv_limit_unit: {hidden: true}};
     const c = vm.createContext({$: id => els[id], isFinite, parseFloat, Math, String, storedFor: (k) => k === 'time' ? 1000 : 16,
@@ -6269,7 +6145,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.343 REVIEW2-RARE-9: a gone native host is replaced even while a fairy Game type shows Fairy-Stockfish ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
     const fnOf = (name) => declSrc(rj, name) + '\n';
     // like the real select: assigning a value picks a matching option even when it is disabled
@@ -6292,7 +6167,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.343 REVIEW2-RARE-7: two quick tier changes cannot leave the Stockfish row naming the old build ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     try {
         const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
         const el = () => ({textContent: '', hidden: false, classList: {toggle(c, on) { this.on = on; }}});
@@ -6317,7 +6191,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // ---- audit 3.1.343 REVIEW2-RARE-2: a second classifier click during the engine read starts no second run ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     try {
         const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
         const handlerSrc = clickWiring(rj, 'rv_ee_run');
@@ -6361,7 +6234,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // ---- audit 3.1.343 REVIEW2-RARE-4: an engine run and a chess.com review never overwrite each other's report ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     try {
         const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
         const el = () => ({disabled: false, value: '', textContent: '', focus() {}, classList: {add() {}, remove() {}, toggle() {}}, scrollIntoView() {}});
@@ -6399,7 +6271,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // ---- audit 3.1.343 SHOT-REVIEW-18: Fit Humanize asks with two named buttons, not a typed 1 or 2 ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     try {
         const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
         const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
@@ -6435,7 +6306,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.343 REVIEW2-VIS-11: browser shortcuts and page scrolling keys are not taken by the board ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     try {
         const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
         let rect = {top: 100, bottom: 500};
@@ -6463,7 +6333,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.343 VIS-A11Y-13: a focused toggle checkbox does not mute the board keys ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     try {
         const rj = fs.readFileSync(ROOT + '/src/options/pages/review/review.js', 'utf8');
         const c = vm.createContext({innerHeight: 800, $: () => ({getBoundingClientRect: () => ({top: 100, bottom: 500})})});

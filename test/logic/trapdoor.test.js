@@ -1,9 +1,8 @@
 // Logic checks: Trap Door Chess (its rules, the page reader, the panel, the Analysis page, its native host).
 // Run alone with: node test/logic/trapdoor.test.js
-const {fs, vm, ROOT, eq, declSrc} = require('./harness');
+const {fs, vm, ROOT, ok, eq, declSrc} = require('./harness');
 const {panelSource} = require('../panel-source'), {fakeWorld} = require('../fake-world');
 const crypto = require('crypto'), {execFile} = require('child_process');
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
 const DIR = ROOT + '/src/options/pages/analysis/';
 const an = fs.readFileSync(DIR + 'analysis.js', 'utf8');
 const decls = (...names) => names.map(n => declSrc(an, n)).join('\n') + '\n';

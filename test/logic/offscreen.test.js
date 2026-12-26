@@ -1,6 +1,6 @@
 // Logic checks: the offscreen document (engines, models, vision).
 // Run alone with: node test/logic/offscreen.test.js
-const {fs, vm, ROOT, eq, suiteSource, declSrc, panelSource} = require('./harness');
+const {fs, vm, ROOT, ok, eq, declSrc, panelSource} = require('./harness');
 
 // =================================================================================================
 // REBUILT 2026-09-05. The suite this file used to be was damaged beyond repair while reconciling it
@@ -18,7 +18,6 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc, panelSource} = require('./harness
     const off = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8');
     const pj = panelSource();
     const cs = fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8');
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const map = {};
     for (const m of declSrc(off, 'engineMap').matchAll(/'([\w-]+)':\s*'([^']+)'/g)) map[m[1]] = m[2];
 
@@ -90,7 +89,6 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc, panelSource} = require('./harness
 // byte for byte here, and the REAL fetchModel runs against a mocked network and Cache API.
 (async () => {
     const crypto = require('crypto'), path = require('path');
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
     console.log('\nengine assets manifest:');
     const man = JSON.parse(fs.readFileSync(ROOT + '/src/offscreen/engine-assets.json', 'utf8')).files || {};
@@ -218,7 +216,6 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc, panelSource} = require('./harness
     // THE OFFSCREEN HOST, executed on a simulated clock (the whole file, chrome stubbed): an engine
     // thrown away by the 5-minute abandon sweep comes back on its next command with its setoptions
     // replayed first; a client that pings keeps its search; one disposed on purpose stays gone.
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8').replace(/await import\(/g, 'await __imp(');
     let now = 0; const timers = [];
     const tick = () => new Promise(r => setImmediate(r));
@@ -264,7 +261,6 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc, panelSource} = require('./harness
     // A CLOSED OPTIONS PAGE FREES ITS ENGINE AT ONCE. The Analysis page's "No limit" search used to run
     // until the 60 s lease after its tab closed: a tab close sends no dispose. The page now holds a
     // lease port per engine and the host disposes on its unannounced close.
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8').replace(/await import\(/g, 'await __imp(');
     let listener, onConnect, inits = 0; const said = [];
     const c = {console: {log() {}}, Date, setTimeout: () => 0, setInterval: () => 0, clearTimeout() {}, window: {close() {}},
@@ -299,7 +295,7 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc, panelSource} = require('./harness
        /ensureOffscreen: true\}\);[\s\S]{0,900}chrome\.runtime\.connect\(\{name: `mephisto-engine-lease:\$\{this\.clientId\}`\}\)/.test(esrc)   // 900: room for the disposed check (ENGINES-3)
        && /this\.leasePort\?\.postMessage\(\{release: true\}\); this\.leasePort\?\.disconnect\(\);/.test(esrc));
 })().catch(e => { fails++; console.log('FAIL lease port checks threw: ' + (e && e.stack || e)); });
-{ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
+{
     // Maia-2 never trained on the first 10 plies (upstream first_n_moves: 10, counted in plies): those go to Maia-3
     const m2 = fs.readFileSync(ROOT + '/src/offscreen/maia2.js', 'utf8');
     const m2d = m2.replace(/^export /gm, ''), code = ['MAIA2_FIRST_PLY', 'plyOfFen'].map(n => declSrc(m2d, n)).join('\n');
@@ -311,7 +307,6 @@ const {fs, vm, ROOT, eq, suiteSource, declSrc, panelSource} = require('./harness
        /if \(openingPly\(board\.fen\(\)\) < MAIA2_FIRST_PLY\) \{[\s\S]*?createMaia3Engine\(listen, selfElo\)[\s\S]*?OppoElo value \$\{oppoElo\}[\s\S]*?net\.uci\('go'\);\s*return;/.test(m2) && /opening\?\.then\(net => net\.terminate\(\)\)/.test(m2)); }
 // ---- ENG-6: the lease counts searches ----
 {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const osrc = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8');
     ok('a go counts up, a bestmove counts down, a stop waits for its bestmove',
        /searching\[clientId\] = \(searching\[clientId\] \|\| 0\) \+ 1;/.test(osrc) && /searching\[clientId\] = Math\.max\(0, \(searching\[clientId\] \|\| 0\) - 1\);/.test(osrc)
@@ -323,7 +318,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- ENG-8: a disposed engine says nothing ----
 {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const osrc = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8');
     const c = vm.createContext({heard: []});
     vm.runInContext(`var epoch = {}, searching = {}, lastSeen = {}, engine = {uci() { this.listen('bestmove e2e4'); }, listen: (l) => heard.push(l)}, clients = {x: engine};
@@ -333,7 +327,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- a disposed WASM engine is FREED: its own pthread workers end, nobody else's ----
 (async () => {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // The whole host with a fake Worker and a fake build that, like the real glue, starts its pthreads
     // through the global Worker and hands each the Memory it was given. Dispose used to send only
     // `stop`, so every Game Review's re-init left the previous pool's workers and heap alive (three
@@ -386,7 +379,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL dispose contract checks threw: ' + (e && e.stack || e)); });
 // ---- ENG-10: a failed load is not retried per UCI line ----
 {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const osrc = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8');
     ok('every load goes through startEngine, and the respawn waits out the backoff',
        (osrc.match(/\.catch\(e => send\(clientId, \{kind: 'error'/g) || []).length === 0
@@ -395,13 +387,11 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- ENG-11: one Maia-3 session for Maia-2's openings ----
 {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const m = fs.readFileSync(ROOT + '/src/offscreen/maia2.js', 'utf8');
     ok('the session\'s promise is cached and terminate follows it', /opening = opening \|\| import\(/.test(m) && /opening\?\.then\(net => net\.terminate\(\)\)/.test(m));
 }
 // ---- audit 3.1.328 ENGINE-2: a disposed net engine is silenced too ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const o = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8');
     const a = o.indexOf("const emit = (line) =>"), b = o.indexOf("if (superseded()) return abandon(engine);", a);
     const block = o.slice(a, b);
@@ -409,19 +399,16 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.328 ENGINE-3: Maia-2's opening net is not cached as a failure ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const m = fs.readFileSync(ROOT + '/src/offscreen/maia2.js', 'utf8');
     ok('a rejected opening load clears the cached promise', /createMaia3Engine\(listen, selfElo\)\)\s*\.catch\(e => \{ opening = null; throw e; \}\);/.test(m));
 }
 // ---- audit 3.1.328 SYS-4: an offscreen document with no client arms its idle close at load ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const o = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8');
     ok('offscreen.js arms the idle timer once at top level', /\nmaybeGoIdle\(\);\n$/.test(o));
 }
 // ---- audit 3.1.329 SYS-1 / ENGINE-4: a screen read keeps the offscreen document open ----
 (async () => {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // The whole offscreen host on a simulated clock, with no engine client (a native/cloud/Remote
     // panel): a recognition that takes 45 s (a first-use model download) must not be closed under.
     const src = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8').replace(/import\(/g, '__imp(');
@@ -455,7 +442,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL SYS-1 offscreen checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.329 PLAY-2 / ENGINE-5: Maia-2 answers in the order asked; a premove reply must be legal where it was meant ----
 (async () => {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // The adapter itself, run with its nets stubbed: the opening (Maia-3) net takes 60 ms to load,
     // the Maia-2 session answers at once.
     const m2 = fs.readFileSync(ROOT + '/src/offscreen/maia2.js', 'utf8')
@@ -500,7 +486,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL PLAY-2 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 ENGINEB-1: a superseded load does not clear the newer load's "loading" mark ----
 (async () => {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // The whole offscreen host on a simulated clock. Load 1 takes 100 ms, load 2 (an engine switch
     // 10 ms later) 300 ms; a `position` sent at 200 ms, after load 1 settled but while load 2 runs.
     const src = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8').replace(/await import\(/g, 'await __imp(');
@@ -530,7 +515,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL ENGINEB-1 offscreen checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 ENGINEB-2: a superseded WASM load says nothing under the client id ----
 (async () => {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // The whole offscreen host on a simulated clock. Client 5: a Stockfish net download that reports
     // progress and then fails, superseded at 100 ms by a switch to SF 11. Client 6: a Fairy load whose
     // variant handshake answers after the switch, and does not list the variant asked for.
@@ -574,7 +558,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL ENGINEB-2 offscreen checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 ENGINEA-4: a lease ping from a panel with no engine here does not hold the document open ----
 (async () => {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // The whole offscreen host on a simulated clock: a panel on SF 11 switches to a native engine
     // (dispose) and keeps pinging every 15 s, as popup.js does for as long as it is open.
     const src = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8').replace(/await import\(/g, 'await __imp(');
@@ -604,7 +587,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL ENGINEA-4 offscreen checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 ENGINEB-4: one download per model however many loads ask at once; one recogniser pair ----
 (async () => {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const sha = (b) => require('crypto').createHash('sha256').update(b).digest('hex');
     const good = Buffer.from('maia3 net bytes. '.repeat(64));
     const files = {'m3.onnx': {size: good.length, sha256: sha(good), tag: 'models-v1'}, 'gone.onnx': {size: 9, sha256: 'x', tag: 'models-v1'}};
@@ -653,7 +635,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 // ---- audit 3.1.330 CONTEXT-1, superseded by SIMP-VISION: the screen reader runs on a fixed two threads ----
 // Screen Reader Cores is gone, so the offscreen document no longer asks the worker for it.
 (async () => {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // ort-env.js in the offscreen document's real world: chrome has runtime and nothing else
     const src = fs.readFileSync(ROOT + '/src/offscreen/ort-env.js', 'utf8').replace(/^import .*$/gm, '').replace(/^export .*$/gm, '');
     const env = (isolated) => {
@@ -677,7 +658,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL SIMP-VISION checks threw: ' + (e && e.stack || e)); });
 // ---- L9 (audit 3.1.330 follow-up): two reads waiting on the first vision-model download both hear its progress ----
 (async () => {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const vsrc = fs.readFileSync(ROOT + '/src/offscreen/vision.js', 'utf8').replace(/^import .*$/gm, '').replace(/^export /gm, '');
     const vctx = vm.createContext({console: {log() {}}, performance: {now: () => 0}, readyEnv: async () => {},
         fetch: async () => { throw new Error('stop after the load'); },
@@ -699,7 +679,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL L9 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 OFFSCREEN-1: a dispose for a client with no engine, or a queued line, re-arms the idle close ----
 (async () => {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // The whole offscreen host on a simulated clock, one fresh document per case.
     const src = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8').replace(/await import\(/g, 'await __imp(');
     const host = (opts = {}) => {
@@ -752,7 +731,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL OFFSCREEN-1 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 OFFSCREEN-2: a failed net download does not leave one more engine instance per retry ----
 (async () => {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // The whole offscreen host on a simulated clock; SF 19 recommends one net, and the download fails
     // until `netUp` (or setNnueBuffer throws when `badBuffer`).
     const src = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8').replace(/await import\(/g, 'await __imp(');
@@ -801,7 +779,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL OFFSCREEN-2 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 OFFSCREEN-3: an engine that is ready before its client's next line is not swept as abandoned ----
 (async () => {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // The whole offscreen host on a simulated clock. The arrow engine (':ua') sends its init and then
     // nothing until 'ready'; the init lands 10 ms before the 20 s sweep and the load takes 5 ms.
     const src = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8').replace(/await import\(/g, 'await __imp(');
@@ -833,7 +810,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL OFFSCREEN-3 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 VISION-2: a Read Position press re-detects the board instead of reusing the tab's cached box ----
 (async () => {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const vsrc = fs.readFileSync(ROOT + '/src/offscreen/vision.js', 'utf8').replace(/^import .*$/gm, '').replace(/^export /gm, '');
     // the board sits one square further right on every frame; detectBoard finds it, a box read decodes
     // whatever is under the box (a legal, king-bearing placement either way, so staleRead never fires)
@@ -885,7 +861,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL VISION-2 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 VISION-3: placement repair takes the flip that fixes the most, not the first that helps at all ----
 {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const v = fs.readFileSync(ROOT + '/src/offscreen/vision.js', 'utf8');
     const c = vm.createContext({});
     vm.runInContext(['placementViolations', 'repairPlacement', 'flood', 'placementOf'].map(n => declSrc(v, n)).join('\n'), c);
@@ -911,7 +886,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.331 MAIA-3: Maia-2's en-passant plane is set only when an en-passant capture is legal, as in its training ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // the real maia2.js, imports stubbed; the Tensor stub keeps the board planes the net was handed
     const m2 = fs.readFileSync(ROOT + '/src/offscreen/maia2.js', 'utf8')
         .replace(/^import [^\n]*\n/gm, '').replace(/^export /gm, '').replace("import('/src/offscreen/maia3.js')", 'Promise.reject(new Error("no opening net"))');
@@ -948,7 +922,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.331 MODELFETCH-1: a download that stops sending fails, so the next load (the panel's rebuild) fetches afresh ----
 (async () => {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const sha = (b) => require('crypto').createHash('sha256').update(b).digest('hex');
     const good = Buffer.from('stockfish net bytes. '.repeat(40));
     const files = {'s.nnue': {size: good.length, sha256: sha(good), tag: 'engines-v1'}, 'h.nnue': {size: good.length, sha256: sha(good), tag: 'engines-v1'},
@@ -996,7 +969,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL MODELFETCH-1 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 MODELFETCH-2: a connection cut mid-download reaches the panel as MPH-N02, not a bare TypeError ----
 (async () => {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const sha = (b) => require('crypto').createHash('sha256').update(b).digest('hex');
     const good = Buffer.from('maia3 net bytes. '.repeat(40));
     const files = {'cut.onnx': {size: good.length, sha256: sha(good), tag: 'models-v1'}};
@@ -1036,7 +1008,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL MODELFETCH-2 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.332 VISION-1: placement repair fixes a rule broken twice over (10 pawns, 3 kings, 2 back-rank pawns) ----
 {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const v = fs.readFileSync(ROOT + '/src/offscreen/vision.js', 'utf8');
     const c = vm.createContext({});
     vm.runInContext(['placementViolations', 'repairPlacement', 'flood', 'placementOf'].map(n => declSrc(v, n)).join('\n'), c);
@@ -1063,7 +1034,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.332 MODELFETCH-1: an unreadable cache entry is dropped and downloaded again, not a permanent failure ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const good = Buffer.from('cached net bytes. '.repeat(40));
     const sha = require('crypto').createHash('sha256').update(good).digest('hex');
     const REL = 'https://github.com/IchNukeDichWeg/Mephisto/releases/download/models-v1/x.onnx';
@@ -1098,7 +1068,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL MODELFETCH-1 block threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.347 GAP-25: a net the manifest replaced leaves the cache with the next download; nothing else does ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const good = Buffer.from('the new net. '.repeat(40)), REL = 'https://github.com/IchNukeDichWeg/Mephisto/releases/download/';
     const entry = (tag) => ({size: good.length, sha256: require('crypto').createHash('sha256').update(good).digest('hex'), tag});
     const files = {'nn-new.nnue': entry('engines-v2'), 'nn-same.nnue': entry('engines-v2'), 'maia.onnx': entry('models-v1')};
@@ -1139,7 +1108,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL GAP-25 block threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.335 MAIA-1: a Maia-1 / Leela go answers the position it encoded, not one set while its pass ran ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const lib = (f) => fs.existsSync(ROOT + '/lib/' + f) ? ROOT + '/lib/' + f : ROOT + '/../tree/lib/' + f;
     // the real maia.js and the shipped policy table, imports stubbed; the "net" puts all its policy on
     // lc0's e2e4 slot (e2e4 for White, e7e5 for Black after the rank flip) and takes a few ms per pass
@@ -1171,7 +1139,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- audit 3.1.347 GAP-14: Maia-2 and Maia-3 play a whole move as BLACK, whose board the nets see mirrored; a failed Maia-1 pass still answers ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const files = 'abcdefgh', all = [];
     for (let a = 0; a < 64; a++) for (let b = 0; b < 64; b++) all.push(files[a % 8] + (a / 8 + 1 | 0) + files[b % 8] + (b / 8 + 1 | 0));
     const lichess = JSON.parse(fs.readFileSync(ROOT + '/lib/engine/maia/lc0_policy_index.json', 'utf8'));
@@ -1206,7 +1173,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL GAP-14 Maia checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.347 GAP-14: what the loader tells each engine: Fairy its variant and that variant's net, Stockfish one net per slot, Maia-2 both ratings ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8').replace(/await import\(/g, 'await __imp(');
     const load = async (init) => {
         const said = []; let listener, ready;
@@ -1236,7 +1202,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL GAP-14 loader checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.335 OFFSCREEN-1: a disposed client's load whose net download then fails is freed, not parked ----
 (async () => {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // The whole offscreen host on a simulated clock. SF 19 recommends one net; each download waits
     // until the test rejects it. An engine records every uci line and whether terminate() reached it
     // (freeEngine calls terminate, the parking path only sends `stop`).
@@ -1285,7 +1250,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL OFFSCREEN-1 (3.1.335) checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.335 VISION-1: the corner-label verdict only runs on a detected box, never on a drag-select crop ----
 (async () => {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const vsrc = fs.readFileSync(ROOT + '/src/offscreen/vision.js', 'utf8').replace(/^import .*$/gm, '').replace(/^export /gm, '');
     const START = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR';
     let labelCalls = 0;
@@ -1313,7 +1277,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL VISION-1 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.337 VISION-1: a repaired square that is already in the unsure top 3 keeps its `repaired` tag ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const vsrc = fs.readFileSync(ROOT + '/src/offscreen/vision.js', 'utf8').replace(/^import .*$/gm, '').replace(/^export /gm, '');
     const vctx = vm.createContext({console: {log() {}}, performance: {now: () => 0}});
     vm.runInContext(vsrc, vctx);
@@ -1366,7 +1329,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL VISION-1 (3.1.337) checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.337 OFFSCREEN-1: a parked instance of another engine is freed, not kept beside the new one ----
 (async () => {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // The whole offscreen host on a simulated clock. Every engine recommends one net; the download
     // fails while st.netUp is false. An engine records whether terminate() reached it (freeEngine
     // calls terminate; parking only sends `stop`).
@@ -1437,7 +1399,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL OFFSCREEN-1 (3.1.337) checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.337 MAIA-2: Maia-2's no-vocabulary fallback names a move of the real board for Black ----
 (async () => {
-const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const libRoot = fs.existsSync(ROOT + '/lib/chess.js') ? ROOT : ROOT.replace(/\/snap$/, '/tree');
     // the real maia2.js, imports stubbed; a vocabulary with no legal move in it forces the fallback
     const m2 = fs.readFileSync(ROOT + '/src/offscreen/maia2.js', 'utf8')
@@ -1469,7 +1430,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })();
 // ---- G6: model-fetch.js, release URLs and the bundled .partN join ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/offscreen/model-fetch.js', 'utf8').replace(/^export /gm, '');
     const files = {'/d/f.bin.part0': [1, 2, 3], '/d/f.bin.part1': [4, 5], '/d/g.bin': [9], '/d/g.bin.part0': [7, 7]};
     const fetched = [];
@@ -1499,7 +1459,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL G6: model-fetch checks threw: ' + (e && e.stack || e)); });
 // ---- G6: maia.js, the lc0 112-plane encoder and the policy decoder ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/offscreen/maia.js', 'utf8').replace(/^import [^\n]*\n/gm, '').replace(/^export /gm, '');
     const c = vm.createContext({console: {log() {}}, fetchModel: async () => new ArrayBuffer(0), readyEnv: async () => {}, ort: {}});
     vm.runInContext(src, c);
@@ -1542,7 +1501,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- G6: maia2.js and maia3.js, the pure helpers ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const c = vm.createContext({console: {log() {}}, fetchModel: async () => new ArrayBuffer(0), readyEnv: async () => {}, ort: {}});
     c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
@@ -1580,7 +1538,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 }
 // ---- G6: vision.js, the pure board helpers ----
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const vsrc = fs.readFileSync(ROOT + '/src/offscreen/vision.js', 'utf8').replace(/^import .*$/gm, '').replace(/^export /gm, '');
     const c = vm.createContext({console: {log() {}}, performance: {now: () => 0}});
     vm.runInContext(vsrc, c);
@@ -1623,7 +1580,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 
 // ==== MAIA-2 SCORE IS FROM THE SIDE TO MOVE ====
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const m2 = fs.readFileSync(ROOT + '/src/offscreen/maia2.js', 'utf8');
     const go = m2.slice(m2.indexOf('const win = '), m2.indexOf('listen(`bestmove ${scored[0][0]}`)'));
     // UCI score is side-to-move and on_engine_response flips it for Black, so the adapter must not
@@ -1633,7 +1589,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 
 // ==== MAIA-2: A MADE-UP '0 1' COUNTER DOES NOT MAKE A MIDDLEGAME AN OPENING ====
 {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const m2 = fs.readFileSync(ROOT + '/src/offscreen/maia2.js', 'utf8').replace(/^export /gm, '');
     const c = vm.createContext({});
     vm.runInContext(['MAIA2_FIRST_PLY', 'plyOfFen', 'START_ROWS', 'expandRow', 'changedStartSquares', 'openingPly'].map(n => declSrc(m2, n)).join('\n'), c);
@@ -1655,7 +1610,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 
 // ==== MAIA SCORE IS THE POSITION'S, NOT THE RATING GAP ====
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // Stub nets whose value head reads ONLY the rating gap (self minus oppo), as the real ones mostly
     // did at the start position (+273 cp at 1900 v 1500): any gap leaking into the score shows as non-zero.
     const files = 'abcdefgh', all = [];
@@ -1694,7 +1648,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 
 // ==== A SYSTEM SLEEP DOES NOT READ AS EVERY PANEL GOING SILENT ====
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // The whole offscreen host on a simulated clock. A suspend is the wall clock jumping while no timer
     // runs; at wake the 20 s sweep fires before the client's next ping.
     const src = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8').replace(/await import\(/g, 'await __imp(');
@@ -1733,7 +1686,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 
 // ==== A HOLD FROM THE WORKER PUSHES THE IDLE CLOSE BACK ====
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     // The whole offscreen host on a simulated clock, no client: it arms its 30 s close at load. The worker
     // checks it exists 10 ms before that and asks it to hold; the client's init would land a few ms later.
     const src = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8');
@@ -1760,7 +1712,6 @@ const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { 
 })().catch(e => { fails++; console.log('FAIL OFFSCREEN-HOLD checks threw: ' + (e && e.stack || e)); });
 // ---- RESPAWN-QUEUE-1: a respawn after a failed load keeps the lines queued during the backoff ----
 (async () => {
-    const ok = (name, cond, got) => { if (cond) console.log('ok   ' + name); else { fails++; console.log(`FAIL ${name}${got === undefined ? '' : '  (got ' + JSON.stringify(got) + ')'}`); } };
     const src = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8').replace(/await import\(/g, 'await __imp(');
     let now = 1e6; const timers = [];
     const tick = () => new Promise(r => setImmediate(r));
