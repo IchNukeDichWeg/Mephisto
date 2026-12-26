@@ -435,7 +435,11 @@ function setLineRows(host, html) {
 // A click on a row plays it, and so does Enter or Space on a focused one
 function wireLineRows(host, play) {
     const uciAt = (ev) => ev.target.closest?.('[data-uci]')?.dataset.uci;
-    host?.addEventListener('click', (ev) => { const uci = uciAt(ev); if (uci) play(uci); });
+    // the move that was under the pointer at the press: a redraw before the release can put another one in the row.
+    // A click without a pointer (a screen reader's; detail 0) takes the row as it is.
+    let pressed;
+    host?.addEventListener('pointerdown', (ev) => { pressed = uciAt(ev); });
+    host?.addEventListener('click', (ev) => { const uci = uciAt(ev); if (uci) play(ev.detail && pressed || uci); });
     host?.addEventListener('keydown', (ev) => {
         const uci = (ev.key === 'Enter' || ev.key === ' ') && uciAt(ev);
         if (!uci) return;

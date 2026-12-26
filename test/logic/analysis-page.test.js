@@ -222,6 +222,22 @@ const fenOf = (line) => line.replace(/^.*? search /, '');
         played.push(last(), kept);
         eq('a click, Enter and Space play the row, another key nothing, and Space elsewhere the first row', played, ['d4', 'd5', 1, 'Nf3', 2, 'Nf6', 3]);
     }
+    // ---- a press on a row that another move takes before the release ----
+    {
+        const p = await visit();
+        await p.since();
+        const host = p.$('an_engine_lines'), draw = (...ucis) => p.built[0].emit({lines: ucis.map(u => ({pv: [u], cp: 10, depth: 9})), depth: 9});
+        const on = (type, target, detail) => host.dispatchEvent({type, target, detail}), last = () => p.run('treeNode.san ?? "start"');
+        draw('e2e4', 'g1f3');
+        on('pointerdown', host.children[1]);
+        draw('g1f3', 'd2d4');
+        on('click', host.children[1], 1);
+        const played = [last()];
+        p.run('go(0)'); await p.since();
+        draw('e2e4', 'd2d4');
+        on('click', host.children[1], 0);
+        eq('the move under the pointer at the press is played; a click without a pointer plays the row', [...played, last()], ['Nf3', 'd4']);
+    }
     // ---- three men on the board: the human answer draws the position a second time ----
     {
         const p = await visit({an_human: 'maia'}, {hold: (id) => id === 'tablebase'});
