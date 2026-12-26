@@ -2181,7 +2181,7 @@ function renderEvalBar(pos) {
     // a mate fills the bar outright; the 2..98 clamp is for huge but finite evals
     const pct = cp == null ? 50 : mated ? (cp > 0 ? 100 : 0)
         : Core.clamp(50 + 50 * Math.tanh(cp / 400), 2, 98);
-    if (fill) fill.style.height = `${pct}%`;
+    if (fill) fill.style.transform = `scaleY(${pct / 100})`;
     if (label) {
         // scoreText's '#3'/'#-3', as the lines beside the bar and the export print the same mate
         label.textContent = cp == null ? '' : (mated ? scoreText(cp) : evalLabel(cp));

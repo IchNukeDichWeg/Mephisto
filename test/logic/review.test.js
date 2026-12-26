@@ -5649,14 +5649,14 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
             clamp: (v, a, b) => Math.max(a, Math.min(b, v))}});
         vm.runInContext(['evalLabel', 'scoreText', 'renderEvalBar'].map(n => declSrc(rj, n)).join('\n'), ctx);
         const run = (flip, cp) => { ctx.flipped = flip; vm.runInContext(`renderEvalBar({lines: [{cp: ${cp}}]})`, ctx);
-            return [bar.classList.s.has('rv-bar-flip'), dom.rv_evallabel.classList.s.has('rv-num-top'), dom.rv_evalfill.style.height]; };
+            return [bar.classList.s.has('rv-bar-flip'), dom.rv_evallabel.classList.s.has('rv-num-top'), dom.rv_evalfill.style.transform]; };
         const got = [run(false, 200), run(true, 200), run(true, -200), run(false, -200)];
         ok('SHOT-REVIEW-2: Flip marks the bar flipped and unflip clears it; fill height and the leading-side class stay White-relative',
            got[0][0] === false && got[1][0] === true && got[2][0] === true && got[3][0] === false
-           && got[0][2] === got[1][2] && got[0][1] === false && got[2][1] === true, got);
+           && got[0][2] === got[1][2] && got[0][2] > 'scaleY(0.7' && got[2][2] < 'scaleY(0.3' && got[0][1] === false && got[2][1] === true, got);
         const rule = (sel) => (new RegExp(sel.replace(/[.]/g, '\\.') + '\\s*\\{([^}]*)\\}').exec(css) || [])[1] || '';
         ok('SHOT-REVIEW-2: a flipped bar anchors White\'s fill at the top and swaps both number positions',
-           /top:\s*0/.test(rule('.rv-bar.rv-bar-flip .rv-bar-fill')) && /bottom:\s*auto/.test(rule('.rv-bar.rv-bar-flip .rv-bar-fill'))
+           /transform-origin:\s*top/.test(rule('.rv-bar.rv-bar-flip .rv-bar-fill')) && /transition: transform /.test(rule('.rv-bar-fill'))
            && /top:\s*4px/.test(rule('.rv-bar.rv-bar-flip .rv-bar-num')) && /bottom:\s*4px/.test(rule('.rv-bar.rv-bar-flip .rv-bar-num.rv-num-top')),
            [rule('.rv-bar.rv-bar-flip .rv-bar-fill'), rule('.rv-bar.rv-bar-flip .rv-bar-num'), rule('.rv-bar.rv-bar-flip .rv-bar-num.rv-num-top')]);
     } catch (e) { fails++; console.log('FAIL SHOT-REVIEW-2 threw: ' + (e && e.stack || e)); }

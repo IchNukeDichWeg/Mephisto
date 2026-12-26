@@ -272,7 +272,8 @@ html.dark .rv-player .rv-p-title { color: #c9a227; }
 .rv-player.rv-p-white .rv-p-dot { background: #f0f0ea; }
 .rv-player.rv-p-black .rv-p-dot { background: #2b2b2b; }
 .rv-bar { position: relative; border: 1px solid var(--mp-line); border-radius: 4px; background: #2b2b2b; overflow: hidden; }
-.rv-bar-fill { position: absolute; left: 0; right: 0; bottom: 0; height: 50%; background: #e8e8e2; transition: height .18s ease; }
+/* scaled, because a height that moves costs a layout per screen frame */
+.rv-bar-fill { position: absolute; inset: 0; background: #e8e8e2; transform: scaleY(.5); transform-origin: bottom; transition: transform .18s ease; }
 .rv-bar-num {
     position: absolute;
     left: 0; right: 0;
@@ -286,7 +287,7 @@ html.dark .rv-player .rv-p-title { color: #c9a227; }
 }
 .rv-bar-num.rv-num-top { bottom: auto; top: 4px; color: #eee; }
 /* flipped board: White's fill hangs from the top, and each side's number moves with its end of the bar */
-.rv-bar.rv-bar-flip .rv-bar-fill { bottom: auto; top: 0; }
+.rv-bar.rv-bar-flip .rv-bar-fill { transform-origin: top; }
 .rv-bar.rv-bar-flip .rv-bar-num { bottom: auto; top: 4px; }
 .rv-bar.rv-bar-flip .rv-bar-num.rv-num-top { top: auto; bottom: 4px; }
 

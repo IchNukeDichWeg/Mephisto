@@ -2123,8 +2123,8 @@ function drawEvalBar({frac, text, winningWhite, history, phases, stats, bar: wan
         'background: #403d39; border-radius: 3px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.4);', (box) => {
             const fill = document.createElement('div');
             fill.className = 'mephisto-evalbar-white';
-            fill.style.cssText = 'position: absolute; left: 0; width: 100%; background: #f0f0f0; ' +
-                'transition: height 0.2s, top 0.2s, bottom 0.2s;';
+            // full height and scaled to the share: a height that moves costs the site a layout per screen frame
+            fill.style.cssText = 'position: absolute; inset: 0; background: #f0f0f0; transition: transform 0.2s;';
             const label = document.createElement('div');
             label.className = 'mephisto-evalbar-num';
             label.style.cssText = 'position: absolute; left: 0; width: 100%; text-align: center; ' +
@@ -2150,9 +2150,8 @@ function drawEvalBar({frac, text, winningWhite, history, phases, stats, bar: wan
     bar.style.height = `${bounds.height}px`;
 
     // white's share hangs from the bottom (or the top when the board is flipped for black)
-    white.style.height = `${Math.max(0, Math.min(1, frac)) * 100}%`;
-    white.style.top = flipped ? '0' : 'auto';
-    white.style.bottom = flipped ? 'auto' : '0';
+    white.style.transform = `scaleY(${Math.max(0, Math.min(1, frac))})`;
+    white.style.transformOrigin = flipped ? 'top' : 'bottom';
 
     // the number sits at the winning side's end, coloured to contrast that end (dark on white, light on black)
     const numAtBottom = winningWhite ? !flipped : flipped;

@@ -1751,7 +1751,7 @@ function renderEval(pos, ev) {
     // a mate fills the bar OUTRIGHT; the 2..98 clamp leaves a finite eval's losing side a sliver
     const pct = cp == null ? 50 : mated ? (cp > 0 ? 100 : 0)
         : Core.clamp(50 + 50 * Math.tanh(cp / 400), 2, 98);
-    if (fill) fill.style.height = `${pct}%`;
+    if (fill) fill.style.transform = `scaleY(${pct / 100})`;
     if (label) {
         const text = cp == null ? '' : evalBarText(cp);
         label.textContent = text;

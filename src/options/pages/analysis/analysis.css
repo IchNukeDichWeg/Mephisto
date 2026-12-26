@@ -119,8 +119,8 @@ html.dark .an-status.an-err { color: #f07a7a; }
     background: #2b2b2b;
     overflow: hidden;
 }
-/* white fills from the bottom, the way every eval bar is read */
-.an-bar-fill { position: absolute; left: 0; right: 0; bottom: 0; background: #e8e8e2; transition: height .18s ease; }
+/* white fills from the bottom, the way every eval bar is read; scaled, because a height that moves costs a layout per screen frame */
+.an-bar-fill { position: absolute; inset: 0; background: #e8e8e2; transform: scaleY(.5); transform-origin: bottom; transition: transform .18s ease; }
 .an-bar-num {
     position: absolute;
     left: 0; right: 0;
@@ -136,7 +136,7 @@ html.dark .an-status.an-err { color: #f07a7a; }
 .an-bar-num.an-num-top { bottom: auto; top: 4px; color: #eee; }
 /* Flip puts Black at the bottom of the board, and the bar follows: White fills from the top, and the
    number swaps ends with it (an-num-top still means Black is ahead, so it keeps its white text) */
-.an-bar-flip .an-bar-fill { bottom: auto; top: 0; }
+.an-bar-flip .an-bar-fill { transform-origin: top; }
 .an-bar-flip .an-bar-num { bottom: auto; top: 4px; }
 .an-bar-flip .an-bar-num.an-num-top { top: auto; bottom: 4px; }
 

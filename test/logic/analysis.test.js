@@ -391,7 +391,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
     const mate = {fen: 'rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3', turn: 'w'};
     vm.runInContext('renderEval', c)(mate, {lines: [], done: true});
     vm.runInContext('renderEngineLines', c)(mate, {lines: [], done: true});
-    ok('Fool\'s mate: the bar fills to Black, and the column says Checkmate', els.an_evalfill.style.height === '0%' && /Checkmate/.test(els.an_engine_lines.innerHTML), [els.an_evalfill.style.height, els.an_engine_lines.innerHTML]);
+    ok('Fool\'s mate: the bar fills to Black, and the column says Checkmate', els.an_evalfill.style.transform === 'scaleY(0)' && /Checkmate/.test(els.an_engine_lines.innerHTML), [els.an_evalfill.style.transform, els.an_engine_lines.innerHTML]);
     const stale = {fen: '7k/5Q2/6K1/8/8/8/8/8 b - - 0 1', turn: 'b'};
     ok('stalemate is named, a finished search with no lines is "game over", a running one still "thinking…"',
        c.emptyColumnWord(stale, false) === 'Stalemate' && c.emptyColumnWord({fen: '8/8/8/8/8/8/8/K6k w - - 0 1', turn: 'w'}, true) === 'game over'
@@ -2749,7 +2749,7 @@ globalThis.largeBoardTable = () => {
     ok('...a flipped board that is left and opened again comes back with its bar flipped too',
        shown === 'black' && els.cls.has('an-bar-flip'), {shown, bar: [...els.cls]});
     ok('...a flipped bar fills from the top and moves the number to the other end',
-       /\.an-bar-flip \.an-bar-fill \{ bottom: auto; top: 0; \}/.test(css)
+       /\.an-bar-flip \.an-bar-fill \{ transform-origin: top; \}/.test(css) && /\.an-bar-fill \{[^}]*transition: transform /.test(css)
        && /\.an-bar-flip \.an-bar-num \{ bottom: auto; top: 4px; \}/.test(css)
        && /\.an-bar-flip \.an-bar-num\.an-num-top \{ top: auto; bottom: 4px; \}/.test(css));
 }
@@ -3413,35 +3413,35 @@ globalThis.largeBoardTable = () => {
         + decls(an, 'numText', 'GAME_OVER_BY_RULES', 'HILL', 'ALL_SQUARES', 'variantEnd', 'gameOverAt', 'evalBarText', 'renderEval'), c);
     // the engine's answer at a finished position: a done search with no line (its pv-less mate 0 is dropped)
     const bar = (variant, fen, turn, extra = {}) => {
-        c.variant = variant; els.an_evalfill.style.height = ''; els.an_evallabel.textContent = '';
+        c.variant = variant; els.an_evalfill.style.transform = ''; els.an_evallabel.textContent = '';
         c.renderEval({fen, turn, ...extra}, {lines: [], done: true});
-        return [els.an_evalfill.style.height, els.an_evallabel.textContent];
+        return [els.an_evalfill.style.transform, els.an_evallabel.textContent];
     };
     const filled = (r, h) => r[0] === h && r[1] !== '';
     const koth = bar('kingofthehill', 'rnbq1bnr/pppppppp/8/8/4k3/8/PPPPPPPP/RNBQKBNR w KQ - 0 5', 'w');
-    ok('ANALYSIS-RARE-12: King of the Hill, Black\'s king on e4: the bar fills to Black, with a number', filled(koth, '0%'), koth);
+    ok('ANALYSIS-RARE-12: King of the Hill, Black\'s king on e4: the bar fills to Black, with a number', filled(koth, 'scaleY(0)'), koth);
     const atomic = bar('atomic', 'rnbqkbnr/pppp1ppp/8/8/8/8/PPPP1PPP/RNBQ1BNR w kq - 0 4', 'w');
-    ok('ANALYSIS-RARE-12: ...Atomic, White\'s king exploded: the same', filled(atomic, '0%'), atomic);
+    ok('ANALYSIS-RARE-12: ...Atomic, White\'s king exploded: the same', filled(atomic, 'scaleY(0)'), atomic);
     const third = bar('3check', 'rnbqkbnr/ppp2ppp/8/1B1pp3/4P3/8/PPPP1PPP/RNBQK1NR b KQkq - 1 3', 'b', {checksLeft: {w: 0, b: 3}});
-    ok('ANALYSIS-RARE-12: ...Three-check, White\'s third check (not a mate): the bar fills to White', filled(third, '100%'), third);
+    ok('ANALYSIS-RARE-12: ...Three-check, White\'s third check (not a mate): the bar fills to White', filled(third, 'scaleY(1)'), third);
     const rkB = bar('racingkings', '6k1/8/8/8/8/8/K7/8 w - - 0 20', 'w');
     const rkW = bar('racingkings', 'K7/8/8/8/8/6k1/8/8 b - - 0 20', 'b');
     const rkOpen = bar('racingkings', 'K7/6k1/8/8/8/8/8/8 b - - 0 20', 'b');
     const rkDraw = bar('racingkings', 'K5k1/8/8/8/8/8/8/8 w - - 0 21', 'w');
     ok('ANALYSIS-RARE-12: ...Racing Kings: Black home first wins, White home with Black unable to follow wins',
-       filled(rkB, '0%') && filled(rkW, '100%'), {rkB, rkW});
+       filled(rkB, 'scaleY(0)') && filled(rkW, 'scaleY(1)'), {rkB, rkW});
     ok('ANALYSIS-RARE-12: ...while Black can still follow it is not over, and both home is a scored draw',
-       rkOpen[0] === '50%' && rkOpen[1] === '' && rkDraw[0] === '50%' && rkDraw[1] !== '', {rkOpen, rkDraw});
+       rkOpen[0] === 'scaleY(0.5)' && rkOpen[1] === '' && rkDraw[0] === 'scaleY(0.5)' && rkDraw[1] !== '', {rkOpen, rkDraw});
     const fool = 'rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3';
     const zhMate = bar('crazyhouse', fool, 'w', {holdings: {w: '', b: ''}});
     const zhBlock = bar('crazyhouse', fool, 'w', {holdings: {w: 'n', b: ''}});
     ok('ANALYSIS-RARE-12: ...Crazyhouse mate with an empty pocket fills to Black; a knight in hand blocks on g3, so not over',
-       filled(zhMate, '0%') && zhBlock[0] === '50%' && zhBlock[1] === '', {zhMate, zhBlock});
+       filled(zhMate, 'scaleY(0)') && zhBlock[0] === 'scaleY(0.5)' && zhBlock[1] === '', {zhMate, zhBlock});
     const anti = bar('antichess', '8/8/8/8/8/8/8/7q w - - 0 1', 'w');
     const horde = bar('horde', 'rnbqkbnr/pppppppp/8/8/8/8/8/8 w kq - 0 1', 'w');
-    ok('ANALYSIS-RARE-12: ...Antichess out of pieces wins, Horde wiped out loses', filled(anti, '100%') && filled(horde, '0%'), {anti, horde});
+    ok('ANALYSIS-RARE-12: ...Antichess out of pieces wins, Horde wiped out loses', filled(anti, 'scaleY(1)') && filled(horde, 'scaleY(0)'), {anti, horde});
     const live = bar('kingofthehill', 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1', 'b');
-    ok('ANALYSIS-RARE-12: ...a running King of the Hill game is not over', live[0] === '50%' && live[1] === '', live);
+    ok('ANALYSIS-RARE-12: ...a running King of the Hill game is not over', live[0] === 'scaleY(0.5)' && live[1] === '', live);
 }
 // ---- SHOT-ANALYSIS-7 / VIS-FORMATS-6 / ANALYSIS-VIS-3: the eval bar never reads "-0.0" or "M0", and writes mates as the rows do ----
 {

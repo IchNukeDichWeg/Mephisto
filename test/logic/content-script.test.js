@@ -2897,6 +2897,11 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
         !!bar && bar.style.left === '164px' && bar.style.top === '150px' && bar.style.height === '480px', bar && bar.style);
     ok('CONTENT1-1 (3.1.337): the eval graph and Live Stats are drawn from the same frame',
         calls.hist === 1 && calls.stats === 1, calls);
+    const fill = () => { const w = bar.querySelector('.mephisto-evalbar-white').style; return [w.transform, w.transformOrigin].join(' '); };
+    const upright = fill(); c.getOrientation = () => 'black';
+    vm.runInContext("drawEvalBar({frac: 1.2, text: 'M3', winningWhite: true})", c);
+    ok('EVALBAR: White\'s share grows from White\'s side and never past the bar', upright === 'scaleY(0.6) bottom' && fill() === 'scaleY(1) top', [upright, fill()]);
+    ok('...and it moves by its transform alone: a height that is animated costs the site a layout per screen frame', /transition: transform [\d.]+s;$/.test(bar.querySelector('.mephisto-evalbar-white').style.cssText));
     vm.runInContext("showOppAlert('blunder', 12, 'Nf6', 'g8f6')", c);
     ok('CONTENT1-1 (3.1.337): the opponent-mistake toast is placed over the ChessBase board',
         !!placed.opp && placed.opp.style.cssText.includes('left: 440px') && placed.opp.style.cssText.includes('top: 60px'),
