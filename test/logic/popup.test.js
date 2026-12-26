@@ -1851,7 +1851,6 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 { const psrc = panelSource(); const csrc = contentSource();
     ok('the header turn switch follows every position, including one from the FEN box', /update_turn_badge\(fen\);\s*console\.log\("on_new_pos", fen, startFen, moves\);/.test(psrc)); }
 { const psrc = panelSource(); const csrc = contentSource();
-    ok('a click on the panel title bar is not a drag: it neither moves nor undocks the panel', /if \(!dragMoved\) return;/.test(csrc) && /dragMoved = true;\s*wrap\.style\.left/.test(csrc));
     ok('a page restored from the back/forward cache rebuilds its panel', /addEventListener\('pageshow', \(e\) => \{\s*if \(!e\.persisted \|\| !overlayEl\(PANEL_OVERLAY_ID\)\) return;\s*removeOverlay\(\);\s*toggleOverlay\(\);/.test(csrc)); }
 { const psrc = panelSource(); const csrc = contentSource();
     const src = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');

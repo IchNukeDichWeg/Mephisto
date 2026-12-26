@@ -2475,23 +2475,12 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
 {
     const csrc = contentSource();
     const psrc = panelSource();
-    // the real drag-end listener, run on a right-docked panel dragged to the middle of the screen
-    const a = csrc.lastIndexOf("window.addEventListener('mouseup', () => {", csrc.indexOf('if (!dragMoved) return;'));
-    const b = csrc.indexOf('}, {signal});', a);
-    const body = a < 0 || b < 0 ? '' : csrc.slice(csrc.indexOf('{', a) + 1, b);
-    let pushed = 0, saved = 0;
-    const c = {dragging: true, dragMoved: true, panelDock: 'right', frame: {style: {}},
-               wrap: {getBoundingClientRect: () => ({left: 700, right: 1154})}, saveOverlayBox: () => { saved++; }, overlayEl: () => null, RESTORE_BADGE_ID: "b",
-               panelViewW: () => 1500, applyPanelStyle() {},
-               self: {MephistoPanel: {panelStyleChanged: () => { pushed++; }}}};
-    vm.createContext(c);
-    try { vm.runInContext('(() => {' + body + '})()', c); } catch (e) { console.log('  threw ' + e.message); }
-    ok('CONTENT1-1 (3.1.335): a drag that undocks the panel stores it as free', c.panelDock === 'free' && saved === 1, c.panelDock);
-    ok('CONTENT1-1 (3.1.335): ...and tells the panel, so its Dock select stops saying Right', pushed === 1, pushed);
-    // a drag of an already-free panel has nothing to tell
-    pushed = 0; Object.assign(c, {dragging: true, dragMoved: true, panelDock: 'free'});
-    try { vm.runInContext('(() => {' + body + '})()', c); } catch (e) { /* */ }
-    ok('CONTENT1-1 (3.1.335): a free panel dragged again does not re-sync the select', pushed === 0, pushed);
+    const r = panelDragRig({dock: 'right'}), drag = (dx) => { const {left, top} = r.rect(); r.down(r.btn.slot, left + 50, top + 10); r.move(left + 50 + dx, top + 10); r.up(); };
+    drag(-300);
+    ok('CONTENT1-1 (3.1.335): a drag that undocks the panel stores it as free', r.c.panelDock === 'free' && r.state.saved === 1, r.c.panelDock);
+    ok('CONTENT1-1 (3.1.335): ...and tells the panel, so its Dock select stops saying Right', r.state.styleChanged === 1, r.state);
+    drag(-50);
+    ok('CONTENT1-1 (3.1.335): a free panel dragged again does not re-sync the select', r.state.styleChanged === 1 && r.state.saved === 2, r.state);
     // the panel side: the hook is exported and re-reads the dock into #qs_dock
     ok('CONTENT1-1 (3.1.335): MephistoPanel exports panelStyleChanged', /self\.MephistoPanel = \{[\s\S]*?panelStyleChanged: \(\) =>/.test(psrc));
     const s2 = psrc.indexOf('function sync_panel_style_rows()');
@@ -3791,9 +3780,9 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     g.at = {fromX: 1000, fromY: 500, startW: 454, top: 100, right: null};
     const fitW = Math.floor((950 - 100 - 24) / 646 * 568);   // 726: where the bottom meets the window
     ok('GRIP-FIT: the width is also capped where the aspect-locked height meets the window bottom, 340 still the floor',
-       vm.runInContext('gripResizeW(at, 1600, 500, 646)', g) === fitW && vm.runInContext('gripResizeW(at, 100, 500, 646)', g) === 340
-       && /const w = gripResizeW\(resizeAt, e\.clientX, e\.clientY, frameH\);/.test(cs)
-       && /wrap\.style\.height = `\$\{Math\.round\(24 \+ frameH \* scale\)\}px`;/.test(cs), vm.runInContext('gripResizeW(at, 1600, 500, 646)', g));
+       vm.runInContext('gripResizeW(at, 1600, 500, 646)', g) === fitW && vm.runInContext('gripResizeW(at, 100, 500, 646)', g) === 340, vm.runInContext('gripResizeW(at, 1600, 500, 646)', g));
+    const r = panelDragRig({left: 400, top: 100}); r.down(r.grip, 850, 636); r.move(1450, 636);
+    ok('GRIP-FIT: ...so the grip dragged far to the right stops with the panel in the window', r.rect().bottom <= 950 && r.rect().bottom > 940 && r.rect().width === fitW, r.rect());
 }
 // ---- PANEL-IN-VIEW: the panel's bottom (and the resize grip) is kept inside the window ----
 {
@@ -3812,8 +3801,8 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     ok('PANEL-IN-VIEW: a panel taller than the window goes to the top', run(100, 1200) === '0px');
     ok('PANEL-IN-VIEW: never during a drag, a grip resize or while minimized', run(85, 905, 'none') === '85px');
     ok('PANEL-IN-VIEW: a classic horizontal scrollbar is not window', run(30, 905, 'auto', 950, 935) === '30px');
-    ok('PANEL-IN-VIEW: the bar drag stops at the bottom too, and the click-through restore re-checks',
-       /const maxTop = Math\.max\(0, panelViewH\(\) - wrap\.getBoundingClientRect\(\)\.height\);\s*wrap\.style\.top = `\$\{Math\.min\(Math\.max\(0, startTop \+ e\.clientY - dragFromY\), maxTop\)\}px`;/.test(cs)
+    const r = panelDragRig({left: 400, top: 100}); r.down(r.btn.slot, 500, 110); r.move(500, 900);
+    ok('PANEL-IN-VIEW: the bar drag stops at the bottom too, and the click-through restore re-checks', r.rect().bottom === 950
        && /if \(s\.frame\) keepPanelInView\(s\.wrap, s\.frame\);/.test(cs));
     ok('PANEL-IN-VIEW: runs once the real height is set, and on a window resize; readOverlayBox stays as it was',
        /wrap\.style\.height = `\$\{Math\.round\(24 \+ h \* scale\)\}px`;\s*keepPanelInView\(wrap, frame\);/.test(cs)
@@ -4647,7 +4636,7 @@ const stretched = (box, content, more = {}) => ({...more, box, get scrollHeight(
             chrome: {runtime: {sendMessage: (m) => { if (m.getPanelAssets) { log.push(Number.isFinite(m.getPanelAssets.askedAt) ? 'assets asked' : 'assets asked, no time'); return Promise.resolve({html: '<div></div>'}); } }}},
             overlayEl: () => null, notePanelState() {}, getOverlayRoot: () => new El(), bgLogAlways() {}, loadSiteValues: async () => {},
             defaultPanelTop: () => 4, readOverlayBox: () => { log.push('build'); throw STOP; }});
-        vm.runInContext('const PANEL_OVERLAY_ID = "p"; const LANG_WAIT_MS = 40; let overlayOpenGen = 0;\n' + declSrc(cs, 'uiText') + '\n' + declSrc(cs, 'toggleOverlay'), c);
+        vm.runInContext('const PANEL_OVERLAY_ID = "p"; const LANG_WAIT_MS = 40; let overlayOpenGen = 0;\n' + declsOf(cs, ['uiText', 'loadPanelAssets', 'toggleOverlay']), c);
         try { await vm.runInContext('toggleOverlay()', c); } catch (e) { if (e !== STOP) throw e; }
         return log.join(',');
     };
@@ -4832,7 +4821,7 @@ const stretched = (box, content, more = {}) => ({...more, box, get scrollHeight(
        && x.attrs['aria-label'] === 'Close' && x.title === 'Close', {text: ph.textContent, x: x && {tag: x.tag, attrs: x.attrs}});
     x?.on?.click?.();
     ok('VIS-PANELFRAME-13: the button closes the panel the way the icon does (closePanel)', c.closed === 1, c.closed);
-    const tog = declSrc(cs, 'toggleOverlay');
+    const tog = declSrc(cs, 'loadPanelAssets');
     ok('CONTENT1-VIS-12: both failure paths (no answer, bad assets) put the close button up',
        (tog.match(/placeholderFailed\(placeholder, /g) || []).length === 2 && !/placeholder\.textContent = 'Mephisto could not/.test(tog));
 }
@@ -4874,7 +4863,7 @@ const stretched = (box, content, more = {}) => ({...more, box, get scrollHeight(
     Object.assign(c, {overlayEl: () => null, notePanelState() {}, closePanel() {}, getOverlayRoot: () => root,
         defaultPanelTop: () => 4, bgLogAlways() {}, loadSiteValues: async () => {}});
     vm.runInContext('let overlayOpenGen = 0;\n' +
-        ['uiText', 'placeholderFailed', 'toggleOverlay'].map(n => declSrc(cs, n)).join('\n'), c);
+        ['uiText', 'placeholderFailed', 'loadPanelAssets', 'toggleOverlay'].map(n => declSrc(cs, n)).join('\n'), c);
     (async () => {
         const run = vm.runInContext('toggleOverlay()', c);
         const ph = root.kids[0];
@@ -4987,7 +4976,7 @@ const stretched = (box, content, more = {}) => ({...more, box, get scrollHeight(
             defaultPanelTop: () => 4});
         vm.runInContext(`const PANEL_OVERLAY_ID = "p"; const LANG_WAIT_MS = 1; let overlayOpenGen = 0; let panelCompact = ${before};\n` +
             'function readOverlayBox() { globalThis.seen = panelCompact; throw globalThis.STOP; }\n' +
-            declSrc(cs, 'uiText') + '\n' + declSrc(cs, 'toggleOverlay'), c);
+            declsOf(cs, ['uiText', 'loadPanelAssets', 'toggleOverlay']), c);
         c.STOP = STOP;
         try { await vm.runInContext('toggleOverlay()', c); } catch (e) { if (e !== STOP) throw e; }
         seen = c.seen;
@@ -5050,21 +5039,21 @@ const stretched = (box, content, more = {}) => ({...more, box, get scrollHeight(
     g.at.right = null;
     ok('VIS-PANELFRAME-6: a panel away from the edge still follows the mouse across',
        vm.runInContext('gripResizeW(at, 1395, 565, 646)', g) === 354 && vm.runInContext('gripResizeW(at, 1495, 665, 646)', g) === 454);
-    const tog = declSrc(cs, 'toggleOverlay');
-    ok('VIS-PANELFRAME-6: a docked-right panel or one touching the right edge keeps that edge while it grows',
-       /right: panelDock === 'right' \|\| rect\.right >= vw - 1 \? rect\.right : null\}/.test(tog)
-       && /if \(resizeAt\.right !== null\) wrap\.style\.left = `\$\{Math\.round\(resizeAt\.right - w\)\}px`;/.test(tog));
+    for (const [how, opts, grow] of [['a right-docked panel', {dock: 'right'}, [0, 100]], ['a free one on the right edge', {left: 1046}, [0, 100]], ['one elsewhere', {left: 400}, [100, 0]]]) {
+        const r = panelDragRig(opts), was = r.rect();
+        r.down(r.grip, was.right - 5, was.bottom - 5);
+        r.move(was.right - 5 + grow[0], was.bottom - 5 + grow[1]);
+        const now = r.rect();
+        ok(`VIS-PANELFRAME-6: ${how} grows ${grow[1] ? 'to the left and keeps its right edge' : 'to the right and keeps its left edge'}`,
+           now.width > was.width && (grow[1] ? Math.abs(now.right - was.right) <= 1 : now.left === was.left), [was, now]);
+    }
 }
 
 // ---- audit 3.1.343: a rig for the panel's title-bar drag and grip resize ----
-// The listener section of toggleOverlay, run as it is on stub elements: the wrap's rect comes from
-// its inline left/top/width (or right: 0px), events go to the bar, the grip or the window.
+// The panel's own functions on stub elements: the wrap's rect comes from its inline left/top/width (or
+// right: 0px), events go to the bar, the grip or the window.
 function panelDragRig(opts = {}) {
     const cs = contentSource();
-    const tog = declSrc(cs, 'toggleOverlay');
-    const a = tog.indexOf('    let resizing = false');
-    const b = tog.lastIndexOf('    applyPanelStyle();', tog.indexOf("window.addEventListener('resize'"));
-    if (a < 0 || b < a) throw new Error('panelDragRig: the drag and resize listeners moved');
     const vw = opts.vw ?? 1500, vh = opts.vh ?? 950;
     const winL = {};
     class El {
@@ -5097,8 +5086,11 @@ function panelDragRig(opts = {}) {
     const state = {saved: 0, badge: false, styled: 0, styleChanged: 0};
     const c = {
         console, POPUP_W: 568, RESTORE_BADGE_ID: 'badge', panelDock: opts.dock || 'free', panelWantW: opts.width ?? 454,
-        wrap, frame, grip, bar, signal: {},
-        window: {innerWidth: vw, innerHeight: vh, addEventListener: (t, f) => { (winL[t] = winL[t] || []).push(f); }},
+        wrap, frame, grip, bar, AbortController, closing: new AbortController(),
+        window: {innerWidth: vw, innerHeight: vh, addEventListener: (t, f, {signal}) => {
+            (winL[t] = winL[t] || []).push(f);
+            signal.addEventListener('abort', () => { winL[t] = winL[t].filter(x => x !== f); });
+        }},
         document: {documentElement: {clientWidth: vw, clientHeight: vh}},
         panelViewW: () => vw, panelViewH: () => vh, panelH: () => 646,
         overlayEl: (id) => (id === 'badge' && state.badge ? {} : null),
@@ -5107,8 +5099,8 @@ function panelDragRig(opts = {}) {
         self: {MephistoPanel: {panelStyleChanged: () => { state.styleChanged++; }}},
     };
     vm.createContext(c);
-    vm.runInContext(declSrc(cs, 'gripResizeW') + '\n' + declSrc(cs, 'panelPress') +
-        '\n(() => { let scale = 0.8;\n' + tog.slice(a, b) + '\n})();', c);
+    vm.runInContext(declsOf(cs, ['gripResizeW', 'panelPress', 'pressDrag', 'startPanelResize', 'startPanelDrag'])
+        + '\npressDrag(grip, frame, closing.signal, (e) => startPanelResize(e, wrap, frame)); pressDrag(bar, frame, closing.signal, (e) => startPanelDrag(e, wrap));', c);
     const ev = (x, y, extra) => Object.assign({clientX: x, clientY: y, button: 0, ctrlKey: false,
         preventDefault() {}, stopPropagation() {}}, extra);
     let at = [0, 0];
@@ -5123,7 +5115,21 @@ function panelDragRig(opts = {}) {
         },
         move(x, y) { at = [x, y]; for (const f of winL.mousemove || []) f(ev(x, y)); },
         up() { for (const f of winL.mouseup || []) f(ev(at[0], at[1])); },
+        close() { c.closing.abort(); },
+        listeners: () => Object.values(winL).flat().length,
     };
+}
+
+// ---- the window is listened to only while the panel is dragged or resized ----
+{
+    for (const part of ['bar', 'grip']) {
+        const r = panelDragRig({left: 400, top: 100}), n = [r.listeners()];
+        r.down(r[part], 500, 110); n.push(r.listeners());
+        r.up(); n.push(r.listeners());
+        r.down(r[part], 500, 110); r.down(r[part], 500, 110); n.push(r.listeners());   // the first release never came
+        r.close(); n.push(r.listeners());
+        eq(`${part}: none before the press, two while it is held, none after the release or a close in the middle`, n, [0, 2, 0, 2, 0]);
+    }
 }
 
 // ---- audit 3.1.343 VIS-PANELFRAME-5: a right-click or Ctrl+click on the bar or grip starts nothing ----
@@ -5146,6 +5152,9 @@ function panelDragRig(opts = {}) {
     r.down(r.btn.slot, 500, 110);
     r.move(600, 210);
     r.up();
+    const click = panelDragRig({left: 400, top: 100});
+    click.down(click.btn.slot, 500, 110); click.move(502, 111); click.up();
+    ok('a click on the title bar with a hand tremor neither moves the panel nor stores its spot', click.rect().left === 400 && click.state.saved === 0, [click.rect().left, click.state.saved]);
     ok('VIS-PANELFRAME-5: a left-button drag still moves the panel', r.rect().left === 500 && r.rect().top === 200 && r.state.saved === 1,
        [r.rect().left, r.rect().top, r.state.saved]);
 }

@@ -1323,22 +1323,9 @@ function makeResizeGrip() {
     return grip;
 }
 
-async function toggleOverlay() {
-    if (overlayEl(PANEL_OVERLAY_ID)) return closePanel();
-    notePanelState('open');
-    // The panel's markup and CSS arrive as BYTES: a chrome-extension:// URL would hand the page our id
-    // and land in its Resource Timing.
-    const overlayRoot = getOverlayRoot();
-
-    // Something on screen before anything is awaited: a slow-waking worker meant ten seconds of nothing.
-    const placeholder = document.createElement('div');
-    placeholder.id = PANEL_OVERLAY_ID;
-    placeholder.style.cssText = `position: fixed; top: ${defaultPanelTop()}px; right: 0; z-index: 2147483646; ` +
-        'width: 220px; padding: 12px 14px; border-radius: 8px; background: #23242a; color: #e6e6e6; ' +
-        'font: 13px/18px -apple-system, "Roboto", system-ui, sans-serif; ' +
-        'box-shadow: 0 6px 24px rgba(0,0,0,0.45);';
-    placeholder.textContent = uiText('panel.boot.starting', 'Mephisto - starting…');
-    overlayRoot.appendChild(placeholder);
+// The panel's markup and CSS from the worker, once its language and its settings are in too. null when they did
+// not come (the placeholder says why) or the panel was closed meanwhile.
+async function loadPanelAssets(placeholder) {
     const assetsAsked = Date.now();
     const myOpen = ++overlayOpenGen;
     const slow = setTimeout(() => {
@@ -1365,7 +1352,7 @@ async function toggleOverlay() {
         bgLogAlways('panel assets failed', {ms: Date.now() - assetsAsked, why: String(e && e.message || e)});
         placeholderFailed(placeholder, uiText('panel.boot.failed_start', 'Mephisto could not start: {why}. ' +
             'Reload this page, or reload the extension on chrome://extensions.', {why: e && e.message || e}));
-        return;   // the placeholder stays, so the failure is visible
+        return null;   // the placeholder stays, so the failure is visible
     }
     clearTimeout(slow);
     bgLogAlways('panel assets', {ms: Date.now() - assetsAsked});
@@ -1376,7 +1363,7 @@ async function toggleOverlay() {
     // dismissed or reopened while the worker was answering
     if (myOpen !== overlayOpenGen || !placeholder.isConnected) {
         bgLogAlways('panel open cancelled while waiting for assets', {ms: Date.now() - assetsAsked});
-        return;
+        return null;
     }
     if (!assets || assets.error || !assets.html) {
         bgLogAlways('panel assets unavailable', {error: assets && assets.error});
@@ -1384,8 +1371,122 @@ async function toggleOverlay() {
             ? uiText('panel.boot.failed_load_why', 'Mephisto could not load its panel: {why}. Try reloading this page.',
                 {why: assets.error})
             : uiText('panel.boot.failed_load', 'Mephisto could not load its panel. Try reloading this page.'));
-        return;
+        return null;
     }
+    return assets;
+}
+
+// A left press on `handle` starts what onPress(e) returns, {move(e), end()} or null for none. The window is listened
+// to from the press to the release only, and not after `signal` (the panel is gone).
+function pressDrag(handle, frame, signal, onPress) {
+    let held = null;
+    signal.addEventListener('abort', () => held?.abort());
+    handle.addEventListener('mousedown', e => {
+        const drag = panelPress(e) && onPress(e);
+        if (!drag) return;
+        e.preventDefault();
+        held?.abort();   // the last release never came
+        held = new AbortController();
+        frame.style.pointerEvents = 'none';   // the panel must not eat mousemove mid-drag
+        window.addEventListener('mousemove', drag.move, {signal: held.signal});
+        window.addEventListener('mouseup', () => {
+            held.abort();
+            // the minimize hotkey works with the button held: a minimized panel stays click-through
+            if (!overlayEl(RESTORE_BADGE_ID)) frame.style.pointerEvents = 'auto';
+            drag.end();
+        }, {signal: held.signal});
+    });
+}
+
+// The corner grip: resizes, and stores the size as a drag stores the spot
+function startPanelResize(e, wrap, frame) {
+    e.stopPropagation();
+    const rect = wrap.getBoundingClientRect();
+    // a panel on the right edge (Dock Right, the fresh-install spot, or dragged there) keeps that
+    // edge and grows to the left, see gripResizeW
+    const from = {fromX: e.clientX, fromY: e.clientY, startW: rect.width, top: rect.top,
+                  right: panelDock === 'right' || rect.right >= panelViewW() - 1 ? rect.right : null};
+    // positioned by left and top from here: a right-anchored panel's left follows its width below
+    wrap.style.left = `${rect.left}px`;
+    wrap.style.top = `${rect.top}px`;
+    wrap.style.right = 'auto';
+    return {
+        move(e) {
+            // the frame's own height, which is panelH() or more: a grown panel lost its bottom rows
+            const frameH = parseFloat(frame.style.height) || panelH();
+            const w = panelWantW = gripResizeW(from, e.clientX, e.clientY, frameH), scale = w / POPUP_W;
+            wrap.style.width = `${w}px`;
+            wrap.style.height = `${Math.round(24 + frameH * scale)}px`;
+            frame.style.transform = `scale(${scale})`;
+            if (from.right !== null) wrap.style.left = `${Math.round(from.right - w)}px`;
+        },
+        end() {
+            // re-dock (no-op for `free`) before persisting the box: the resize placed it by its left edge,
+            // and a right-docked one goes back to `right: 0`
+            applyPanelStyle();
+            saveOverlayBox(wrap);
+        },
+    };
+}
+
+// The title bar: moves the panel
+function startPanelDrag(e, wrap) {
+    // A press anywhere on a bar button (its glyph and its shortcut hint are child spans) is that
+    // button's: a drag from it moved the panel under the cursor, the mouseup landed on the same
+    // button, and its click then toggled Compact or minimized the panel too.
+    if (e.target.closest('.mephisto-overlay-compact, .mephisto-overlay-min, .mephisto-overlay-close')) return null;
+    const {clientX: fromX, clientY: fromY} = e, start = wrap.getBoundingClientRect();
+    let moved = false;
+    return {
+        move(e) {
+            // a click is not a drag: a few pixels of hand tremor on a press must not move the panel
+            if (!moved && Math.abs(e.clientX - fromX) < 4 && Math.abs(e.clientY - fromY) < 4) return;
+            moved = true;
+            // Inside the window: Chrome keeps sending mousemove past its edge while the button is held. A
+            // panel dropped out there (close button included) stayed out of sight until a reopen, and one
+            // past the bottom had its grip out of reach. The same rule as a window resize: a wider one at 0.
+            const {width, height} = wrap.getBoundingClientRect();
+            const inside = (at, room) => `${Math.min(Math.max(0, at), Math.max(0, room))}px`;
+            wrap.style.left = inside(start.left + e.clientX - fromX, panelViewW() - width);
+            wrap.style.top = inside(start.top + e.clientY - fromY, panelViewH() - height);
+            wrap.style.right = 'auto';
+        },
+        end() {
+            // a click on the bar is not a drag: it would store a right-docked panel as undocked
+            if (!moved) return;
+            // dragging a docked panel undocks it, unless it still touches its edge: moved only up or down,
+            // a right-docked panel keeps its right edge as a left-docked one keeps left 0
+            const r = wrap.getBoundingClientRect();
+            if (panelDock === 'left' ? r.left === 0 : panelDock === 'right' && Math.abs(r.right - panelViewW()) <= 1) {
+                applyPanelStyle();   // anchored by right: 0 again, so it follows the next window resize
+            } else if (panelDock !== 'free') {
+                panelDock = 'free';
+                // the Dock select reads its value only on open; tell it
+                self.MephistoPanel?.panelStyleChanged?.();
+            }
+            saveOverlayBox(wrap);
+        },
+    };
+}
+
+async function toggleOverlay() {
+    if (overlayEl(PANEL_OVERLAY_ID)) return closePanel();
+    notePanelState('open');
+    // The panel's markup and CSS arrive as BYTES: a chrome-extension:// URL would hand the page our id
+    // and land in its Resource Timing.
+    const overlayRoot = getOverlayRoot();
+
+    // Something on screen before anything is awaited: a slow-waking worker meant ten seconds of nothing.
+    const placeholder = document.createElement('div');
+    placeholder.id = PANEL_OVERLAY_ID;
+    placeholder.style.cssText = `position: fixed; top: ${defaultPanelTop()}px; right: 0; z-index: 2147483646; ` +
+        'width: 220px; padding: 12px 14px; border-radius: 8px; background: #23242a; color: #e6e6e6; ' +
+        'font: 13px/18px -apple-system, "Roboto", system-ui, sans-serif; ' +
+        'box-shadow: 0 6px 24px rgba(0,0,0,0.45);';
+    placeholder.textContent = uiText('panel.boot.starting', 'Mephisto - starting…');
+    overlayRoot.appendChild(placeholder);
+    const assets = await loadPanelAssets(placeholder);
+    if (!assets) return;
     placeholder.remove();   // replaced by the real panel below
     // popup.js applies Compact only after its own config await, past the first resizePanelBox below.
     // Sized at the full 646 px first, a compact panel parked low was pushed up ~300 px by keepPanelInView
@@ -1395,7 +1496,7 @@ async function toggleOverlay() {
     // under the site's top bar
     const saved = readOverlayBox();
     const startW = panelWantW = saved ? saved.width : Math.round(POPUP_W * OVERLAY_SCALE);
-    let scale = startW / POPUP_W;
+    const scale = startW / POPUP_W;
     const wrap = document.createElement('div');
     wrap.id = PANEL_OVERLAY_ID;
     wrap.style.cssText = 'position: fixed; z-index: 2147483646; ' +
@@ -1446,108 +1547,12 @@ async function toggleOverlay() {
         console.warn('Mephisto: panel failed to start', e);
     }
 
-    // every window listener below goes under one signal, aborted by removeOverlay
+    // every window listener of the panel goes under one signal, aborted by removeOverlay
     overlayListeners?.abort();
     overlayListeners = new AbortController();
-    const signal = overlayListeners.signal;
-    // corner-drag resize; persists like drag does
-    let resizing = false, resizeAt = null;
-    grip.addEventListener('mousedown', e => {
-        if (!panelPress(e)) return;
-        resizing = true;
-        frame.style.pointerEvents = 'none'; // the panel must not eat mousemove mid-resize
-        const rect = wrap.getBoundingClientRect();
-        const vw = panelViewW();
-        // a panel on the right edge (Dock Right, the fresh-install spot, or dragged there) keeps that
-        // edge and grows to the left, see gripResizeW
-        resizeAt = {fromX: e.clientX, fromY: e.clientY, startW: rect.width, top: rect.top,
-                    right: panelDock === 'right' || rect.right >= vw - 1 ? rect.right : null};
-        // positioned by left and top from here: a right-anchored panel's left follows its width below
-        wrap.style.left = `${rect.left}px`;
-        wrap.style.top = `${rect.top}px`;
-        wrap.style.right = 'auto';
-        e.preventDefault();
-        e.stopPropagation();
-    });
-    window.addEventListener('mousemove', e => {
-        if (!resizing) return;
-        // the frame's own height, which is panelH() or more: a grown panel lost its bottom rows
-        const frameH = parseFloat(frame.style.height) || panelH();
-        const w = gripResizeW(resizeAt, e.clientX, e.clientY, frameH);
-        panelWantW = w;
-        scale = w / POPUP_W;
-        wrap.style.width = `${w}px`;
-        wrap.style.height = `${Math.round(24 + frameH * scale)}px`;
-        frame.style.transform = `scale(${scale})`;
-        if (resizeAt.right !== null) wrap.style.left = `${Math.round(resizeAt.right - w)}px`;
-    }, {signal});
-    window.addEventListener('mouseup', () => {
-        if (!resizing) return; // see the drag mouseup below for why this must be conditional
-        resizing = false;
-        // the minimize hotkey may have fired mid-resize: see the drag mouseup below
-        if (!overlayEl(RESTORE_BADGE_ID)) frame.style.pointerEvents = 'auto';
-        // re-dock (no-op for `free`) before persisting the box: the resize placed it by its left edge,
-        // and a right-docked one goes back to `right: 0`
-        applyPanelStyle();
-        saveOverlayBox(wrap);
-    }, {signal});
-
-    // drag by the title bar
-    let dragFromX, dragFromY, startLeft, startTop, dragging = false, dragMoved = false;
-    bar.addEventListener('mousedown', e => {
-        if (!panelPress(e)) return;
-        // A press anywhere on a bar button (its glyph and its shortcut hint are child spans) is that
-        // button's: a drag from it moved the panel under the cursor, the mouseup landed on the same
-        // button, and its click then toggled Compact or minimized the panel too.
-        if (e.target.closest('.mephisto-overlay-compact, .mephisto-overlay-min, .mephisto-overlay-close')) return;
-        dragging = true; dragMoved = false;
-        frame.style.pointerEvents = 'none';
-        const rect = wrap.getBoundingClientRect();
-        [dragFromX, dragFromY, startLeft, startTop] = [e.clientX, e.clientY, rect.left, rect.top];
-        e.preventDefault();
-    });
-    window.addEventListener('mousemove', e => {
-        if (!dragging) return;
-        // a click is not a drag: a few pixels of hand tremor on a press must not move the panel
-        if (!dragMoved && Math.abs(e.clientX - dragFromX) < 4 && Math.abs(e.clientY - dragFromY) < 4) return;
-        // Inside the window across too: Chrome keeps sending mousemove past the window's edge while
-        // the button is held, and a panel dropped out there (close button included) stayed out of
-        // sight until a reopen. The same rule as a window resize: the whole panel in, a wider one at 0.
-        const vw = panelViewW();
-        const maxLeft = Math.max(0, vw - wrap.getBoundingClientRect().width);
-        dragMoved = true;
-        wrap.style.left = `${Math.min(Math.max(0, startLeft + e.clientX - dragFromX), maxLeft)}px`;
-        // ...and not past the bottom either: dropped there, the grip was out of reach and the next
-        // content change snapped the panel up by itself
-        const maxTop = Math.max(0, panelViewH() - wrap.getBoundingClientRect().height);
-        wrap.style.top = `${Math.min(Math.max(0, startTop + e.clientY - dragFromY), maxTop)}px`;
-        wrap.style.right = 'auto';
-    }, {signal});
-    window.addEventListener('mouseup', () => {
-        // Only a real drag-end may touch the frame: this fires on every page mouseup, and an explicit
-        // 'auto' re-armed the invisible MINIMIZED panel to eat clicks.
-        if (!dragging) return;
-        dragging = false;
-        // ...nor may a drag that the minimize hotkey interrupted: the key works with the button held
-        if (!overlayEl(RESTORE_BADGE_ID)) frame.style.pointerEvents = 'auto';
-        // a click on the bar is not a drag: it would store a right-docked panel as undocked
-        if (!dragMoved) return;
-        // dragging a docked panel undocks it, unless it still touches its edge: moved only up or down,
-        // a right-docked panel keeps its right edge as a left-docked one keeps left 0 (the old check
-        // was left !== 0 alone, so every vertical move of a right-docked panel undocked it)
-        if (panelDock !== 'free') {
-            const r = wrap.getBoundingClientRect();
-            const vw = panelViewW();
-            if (panelDock === 'left' ? r.left !== 0 : Math.abs(r.right - vw) > 1) {
-                panelDock = 'free';
-                // the Dock select reads its value only on open; tell it
-                self.MephistoPanel?.panelStyleChanged?.();
-            } else {
-                applyPanelStyle(); // anchored by right: 0 again, so it follows the next window resize
-            }
-        }
-        saveOverlayBox(wrap);
-    }, {signal});
+    const {signal} = overlayListeners;
+    pressDrag(grip, frame, signal, (e) => startPanelResize(e, wrap, frame));
+    pressDrag(bar, frame, signal, (e) => startPanelDrag(e, wrap));
     applyPanelStyle();
     // the size first, then the spot: a narrower or shorter window can need both
     window.addEventListener('resize', () => { resizePanelBox(); applyPanelStyle(); }, {signal});
