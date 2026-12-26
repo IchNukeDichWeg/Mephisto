@@ -4322,10 +4322,13 @@ function follow_infer_ply(prevFen, placement, fits = (after) => after === placem
     if (!prevFen) return null;
     const from_side = (fen) => {
         try {
-            const chess = new Chess(config.variant, fen);
+            const chess = new Chess(config.variant, fen), was = fen_cells(fen.split(' ')[0]), now = fen_cells(placement);
             const hits = [];
-            for (const san of chess.moves()) {
-                chess.move(san);
+            for (const m of chess.moves({verbose: true})) {
+                // Playing a move is the dear part, so not while its man still stands where it starts. A king may
+                // castle on the spot, a Trap Door pawn promote there, and a dropped man starts nowhere.
+                if (m.from && m.from !== m.to && now[cell_of(m.from)] === was[cell_of(m.from)]) continue;
+                chess.move(m);
                 if (fits(chess.fen().split(' ')[0])) hits.push(chess.fen());
                 chess.undo();
                 if (hits.length > 1) return null; // ambiguous
@@ -4341,6 +4344,7 @@ function follow_infer_ply(prevFen, placement, fits = (after) => after === placem
     return with_rights === prevFen ? null : from_either(with_rights);
 }
 
+const cell_of = (square) => (8 - square[1]) * 8 + 'abcdefgh'.indexOf(square[0]);
 // 64 letters, '.' for an empty square
 const fen_cells = (placement) => placement.replace(/\d/g, d => '.'.repeat(d)).replace(/\//g, '');
 const cells_placement = (cells) => cells.join('').replace(/.{8}(?=.)/g, '$&/').replace(/\.+/g, dots => dots.length);
@@ -4418,7 +4422,10 @@ let snap_either = false;
 const snap_odd = new Map(), SNAP_ODD_MAX = 20;
 let snap_odd_ticks = 0;
 function snap_odd_clear() { snap_odd.clear(); snap_odd_ticks = 0; }
-function snap_line_clear() { snap_line = null; snap_either = false; snap_seen.clear(); snap_odd_clear(); }
+// The last read that no move explained, with all it was compared to. A menu over the board or a man held in the air
+// gives the same picture tick after tick, and looking for a move costs 29 ms (89 ms in Trap Door).
+let snap_nothing = '';
+function snap_line_clear() { snap_line = null; snap_either = false; snap_seen.clear(); snap_nothing = ''; snap_odd_clear(); }
 // The read with the held men put back where the same odd man is read again.
 function snap_odd_mended(held, placement) {
     const was = fen_cells(held), now = [...fen_cells(placement)];
@@ -4511,14 +4518,17 @@ function snap_next(placement, seen, prev, turned = null) {
     if (setup_fen !== snap_own) snap_line_clear();
     const from = trapdoor_follow_from(setup_fen, seen), before = snap_before();
     const mended = snap_odd.size ? snap_odd_mended(prev[0], placement) : placement;
-    const odd = mended !== placement;
-    let next = follow_explain(from, before, placement, snap_seen) || (odd && mended !== prev[0] ? follow_explain(from, before, mended, snap_seen) : null);
-    if (!next) {
-        const fen = follow_infer_ply(from, placement, (after) => follow_misread(prev[0], after, placement), !!before);
+    const odd = mended !== placement, second = odd && mended !== prev[0] ? mended : null;
+    const asked = [from, before, placement, second].join('|');
+    let next = null;
+    if (asked !== snap_nothing) {
+        next = follow_explain(from, before, placement, snap_seen) || (second && follow_explain(from, before, second, snap_seen));
+        const fen = next ? null : follow_infer_ply(from, placement, (after) => follow_misread(prev[0], after, placement), !!before);
         if (fen) {
             snap_misread = {read: placement, held: fen.split(' ')[0]};
             next = {fen, before: ply_before(from, fen)};
         }
+        if (!next) snap_nothing = asked;
     }
     if (next) {
         snap_unexplained = 0;
@@ -4729,7 +4739,7 @@ function apply_square_fix(sq, read) {
     const [placement, side, rights, ...rest] = (input?.value || setup_fen || '').trim().split(/\s+/);
     const cells = [...fen_cells(placement)];
     if (cells.length !== 64) return;
-    cells[(8 - sq.square[1]) * 8 + 'abcdefgh'.indexOf(sq.square[0])] = sq.alt || '.';
+    cells[cell_of(sq.square)] = sq.alt || '.';
     let next = apply_page_rights(apply_castling_rights([cells_placement(cells), side, rights, ...rest].join(' ')), rights);
     const other = flip_fen_turn(next);
     if (!read.held && !is_legal_position(next) && is_legal_position(other)) next = other;   // the side was only assumed

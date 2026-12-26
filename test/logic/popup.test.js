@@ -4910,7 +4910,7 @@ print(json.dumps(r))`;
             document: {createTextNode: t => ({textContent: t}), createElement: tag => ({tag, dataset: {}, classList: {add() {}}, addEventListener(t, f) { this.click = f; }})},
             PANEL_ROOT: {getElementById: id => ({setup_fen_msg: line, 'setup-fen-row': row, setup_fen_input: box})[id] ?? null}, board: {orientation: side => { st.side = side; }},
             resolve_click_tab: async () => 1, chrome: {runtime: {onMessage: {addListener() {}, removeListener() {}}, sendMessage: async () => ({low: [], unresolved: [], box: 'BOX', ...answer})}}, ...state};
-        await world(['snap_position', 'flip_fen_turn', 'render_unsure', 'apply_square_fix', 'illegal_read_text', 'hold_read', 'hold_position', 'orient_held_board', 'fen_cells', 'cells_placement', 'apply_page_rights', 'apply_castling_rights', 'setup_fen_msg', 'setup_fen_msg_builder', 'is_legal_position', 'trapdoor_possible', 'trapdoor_read_fen', 'trapdoor_least_move',
+        await world(['snap_position', 'flip_fen_turn', 'render_unsure', 'apply_square_fix', 'illegal_read_text', 'hold_read', 'hold_position', 'orient_held_board', 'fen_cells', 'cells_placement', 'cell_of', 'apply_page_rights', 'apply_castling_rights', 'setup_fen_msg', 'setup_fen_msg_builder', 'is_legal_position', 'trapdoor_possible', 'trapdoor_read_fen', 'trapdoor_least_move',
             'rotate_fen_180', 'rotate_square_180', 'FIX_GLYPHS', 'fix_piece_name', 'VISION_RULE_TEXT', 'vision_rule_text'], st).snap_position({x: 0});
         const said = st.log.filter(l => /^on_new_pos/.test(l)).map(l => l.split(' ').slice(1, 3).join(' '));
         return {st, box, line, said, chips: () => line.kids.filter(k => k.tag).map(k => k.textContent), text: () => line.textContent, tap: at => line.kids.find(k => k.click && k.textContent.startsWith(at)).click()};
@@ -4945,7 +4945,7 @@ print(json.dumps(r))`;
     const psrc = panelSource();
     const fn = (name) => declSrc(psrc, name) + '\n';
     const c = chessWorld();
-    vm.runInContext("var config = {variant: 'chess'};" + ['flip_fen_turn', 'apply_castling_rights', 'follow_infer_ply'].map(fn).join('\n'), c);
+    vm.runInContext("var config = {variant: 'chess'};" + ['flip_fen_turn', 'apply_castling_rights', 'cell_of', 'fen_cells', 'follow_infer_ply'].map(fn).join('\n'), c);
     const infer = (prev, placement) => vm.runInContext(`follow_infer_ply(${JSON.stringify(prev)}, ${JSON.stringify(placement)})`, c);
     // a screen read is seeded "w - - 0 1"; White then castles short, then Black castles long
     const seed = 'r3k1nr/pppq1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w - - 0 1';
@@ -8195,7 +8195,7 @@ const G1 = (() => {
 // ---- G1: follow_infer_ply works out which ply turned the held board into the read ----
 {
     const {ok, make, run} = G1;
-    const c = make(['flip_fen_turn', 'apply_castling_rights', 'follow_infer_ply'], `var config = {variant: 'chess'};`);
+    const c = make(['flip_fen_turn', 'apply_castling_rights', '=cell_of', '=fen_cells', 'follow_infer_ply'], `var config = {variant: 'chess'};`);
     const start = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
     ok('G1: follow_infer_ply finds 1.e4 and returns the full FEN after it',
         run(c, `follow_infer_ply(${JSON.stringify(start)}, 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR')`) === 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1');
@@ -8203,6 +8203,10 @@ const G1 = (() => {
         run(c, `follow_infer_ply(${JSON.stringify(start)}, 'rnbqkbnr/pppp1ppp/8/4p3/8/8/PPPPPPPP/RNBQKBNR')`) === 'rnbqkbnr/pppp1ppp/8/4p3/8/8/PPPPPPPP/RNBQKBNR w KQkq e6 0 2');
     ok('G1: follow_infer_ply is null when no single move explains it, and with no held position',
         run(c, `[String(follow_infer_ply(${JSON.stringify(start)}, '8/8/8/8/8/8/8/8')), String(follow_infer_ply(null, 'x'))].join()`) === 'null,null');
+    c.config.variant = 'fischerandom';
+    ok('G1: a castle that leaves the king where it stands is found too (Fischer Random)',
+        run(c, `follow_infer_ply('4k3/8/8/8/8/8/8/6KR w K - 0 1', '4k3/8/8/8/8/8/8/5RK1')`) === '4k3/8/8/8/8/8/8/5RK1 b - - 1 1');
+    c.config.variant = 'chess';
     ok('G1: follow_infer_ply retries with home-square castling rights to explain a castle',
         run(c, `follow_infer_ply('4k3/8/8/8/8/8/8/4K2R w - - 0 1', '4k3/8/8/8/8/8/8/5RK1')`) === '4k3/8/8/8/8/8/8/5RK1 b - - 1 1');
 }
@@ -11490,7 +11494,7 @@ const G1 = (() => {
             PANEL_ROOT: {getElementById: () => null}, is_legal_position: () => true, panel_line_reset() {}, apply_page_rights: f => f, apply_castling_rights: f => f,
             abandon_search() {}, snap_following: () => following, snap_follow_stop() { log.stops++; },
             render_unsure(read, lead) { log.msg = lead; }, on_new_pos(f) { log.pos = f; }, last_eval: {}});
-        vm.runInContext(['FIX_GLYPHS', 'fix_piece_name', 'apply_square_fix', 'forget_opponent_pace', 'forget_book', 'hold_position', 'fen_cells', 'cells_placement', 'flip_fen_turn'].map(n => declSrc(s, n)).join('\n') + "\napply_square_fix({square: 'e4', piece: 'n', alt: 'N'}, {low: [], held: true});", c);
+        vm.runInContext(['FIX_GLYPHS', 'fix_piece_name', 'apply_square_fix', 'forget_opponent_pace', 'forget_book', 'hold_position', 'fen_cells', 'cells_placement', 'cell_of', 'flip_fen_turn'].map(n => declSrc(s, n)).join('\n') + "\napply_square_fix({square: 'e4', piece: 'n', alt: 'N'}, {low: [], held: true});", c);
         return {...log, gen: c.snap_gen, fen: c.setup_fen};
     };
     let on, off, err = null;
@@ -14331,8 +14335,8 @@ const G1 = (() => {
         const mk = () => {
             const c = make(['=panel_line', '=panel_line_base', '=panel_line_idx', 'panel_line_reset', 'panel_line_push', 'panel_line_goto', 'pv_walk_back', 'pv_walk_forward',
                 'forget_book', 'pv_moves', 'flip_fen_turn', '=snap_last_error', '=snap_unexplained', '=SNAP_RESEED_AFTER', '=snap_fails',
-                '=SNAP_FAILS_TO_STOP', '=SNAP_ERRORS_TO_STOP', '=SNAP_PASSING_ERROR', '=snap_misread', '=snap_line', '=snap_before', '=snap_seen', '=snap_own', '=SNAP_PREMOVE_MAX', '=snap_premove_ticks', '=snap_either', '=snap_odd', '=snap_odd_ticks', '=snap_recount', 'snap_odd_clear', 'snap_line_clear', '=ply_before', 'snap_odd_mended', 'snap_odd_note', 'trapdoor_renumbered', 'trapdoor_recount',
-                '=snap_impossible', '=snap_reseeded', 'snap_say_impossible', 'rotate_fen_180', 'snap_turned', 'snap_next', 'snap_adopt', 'forget_opponent_pace', 'hold_position', 'snap_follow_tick', '=fen_cells', '=cells_placement', 'follow_infer_two', 'follow_explain', 'follow_misread', 'trapdoor_follow_from', 'follow_infer_ply', 'apply_castling_rights'], `
+                '=SNAP_FAILS_TO_STOP', '=SNAP_ERRORS_TO_STOP', '=SNAP_PASSING_ERROR', '=snap_misread', '=snap_line', '=snap_before', '=snap_seen', '=snap_own', '=SNAP_PREMOVE_MAX', '=snap_premove_ticks', '=snap_either', '=snap_odd', '=snap_odd_ticks', '=snap_recount', 'snap_odd_clear', '=snap_nothing', 'snap_line_clear', '=ply_before', 'snap_odd_mended', 'snap_odd_note', 'trapdoor_renumbered', 'trapdoor_recount',
+                '=snap_impossible', '=snap_reseeded', 'snap_say_impossible', 'rotate_fen_180', 'snap_turned', 'snap_next', 'snap_adopt', 'forget_opponent_pace', 'hold_position', 'snap_follow_tick', '=fen_cells', '=cells_placement', 'follow_infer_two', 'follow_explain', 'follow_misread', 'trapdoor_follow_from', '=cell_of', 'follow_infer_ply', 'apply_castling_rights'], `
                 var config = {variant: 'chess'}, setup_fen = null, snap_crop = null, setup_view = null, snap_flipped = false, snap_side_set = false, turn = 'w', prev_ply_count = 0, turn_override = null;
                 var last_eval = {fen: '', lines: []}, PV = '', read = '', snap_follow_busy = false, snap_follow_timer = 7, explorer_out_of_book, explorer_data, explorer_empty_streak;
                 var PANEL_ROOT = {getElementById: () => null}, board = {position() {}}, document = {hidden: false};

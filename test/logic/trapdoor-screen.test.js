@@ -240,7 +240,7 @@ const reader = (() => {
 {
     const src = panelSource(), fn = (...names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
     const c = vm.createContext({console: {log: console.log, warn() {}}, Chess, i18n: (k, d) => d, config: {variant: 'trapdoor'}});
-    vm.runInContext(fn('trapdoor_read_fen', 'trapdoor_least_move', 'trapdoor_follow_from', 'flip_fen_turn', 'apply_castling_rights', 'follow_infer_ply', 'fen_cells', 'cells_placement', 'follow_infer_two', 'ply_before', 'follow_explain', 'trapdoor_possible', 'is_legal_position', 'rotate_fen_180'), c);
+    vm.runInContext(fn('trapdoor_read_fen', 'trapdoor_least_move', 'trapdoor_follow_from', 'flip_fen_turn', 'apply_castling_rights', 'cell_of', 'follow_infer_ply', 'fen_cells', 'cells_placement', 'follow_infer_two', 'ply_before', 'follow_explain', 'trapdoor_possible', 'is_legal_position', 'rotate_fen_180'), c);
     const short = (fen) => { const f = fen.split(' '); return [f[0], f[1], f[2], f[5]].join(' '); };
     // the read of every ply: what the picture says of it
     const says = (i) => { const p = at(i); return {dropped: p.gone, movesLeft: p.count, mover: i ? (i % 2 ? 'w' : 'b') : null}; };
@@ -372,6 +372,11 @@ const reader = (() => {
             fresh(START + ' w KQkq - 0 1'); await tick(E4);
             const lifted = []; for (let i = 0; i < 19; i++) lifted.push(await tick(odd(E4, '.')));
             eq('...nor one that is lifted, and its move is still seen', [[...new Set(lifted)], await tick(E4.replace('rnbqkbnr/pppppppp/8', 'r1bqkbnr/pppppppp/2n5'))], [[E4 + ' b 1'], E4.replace('rnbqkbnr/pppppppp/8', 'r1bqkbnr/pppppppp/2n5') + ' w 2']);
+            // the same unexplained picture is looked up once while it stays, and again after another one; the wait counts on
+            vm.runInContext('var looked = 0, explain0; if (!explain0) { explain0 = follow_explain; follow_explain = (...a) => { looked++; return explain0(...a); }; }', c);
+            const JUNK = '4k3/8/8/8/3Q4/8/8/4K3', cost = async (...pics) => { const at = []; for (const x of pics) { c.looked = 0; await tick(x); at.push(c.looked); } return at; };
+            fresh(START + ' w KQkq - 0 1'); await tick(E4);
+            eq('...a picture that no move explains costs one search, not one per read', [await cost(JUNK, JUNK, JUNK), c.setup_fen.split(' ')[0], await cost(JUNK), c.setup_fen.split(' ')[0]], [[1, 0, 0], E4, [0], JUNK]);
             fresh(START + ' w KQkq - 0 1'); await tick(E4);
             const man = variant === 'chess' ? 'b' : '.';   // three bishops beside eight pawns: a Trap Door engine refuses that
             for (let i = 0; i < 20; i++) lifted.push(await tick(odd(E4, man)));
