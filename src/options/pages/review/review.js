@@ -3608,6 +3608,7 @@ async function runEeReview(eeSync, charmSync) {
         if (sf) {
             eeSay(tr('rv.ee_searching_theirs', 'Searching with chess.com\u2019s own Stockfish ({budget}, {n} lines)\u2026', {budget, n: EE_MULTIPV}));
             const {positions, moves} = buildPositions(game);
+            fillThinkTime(moves, incrementFromTimeControl(game.tags.TimeControl));
             // without `cancel`, Stop was inert here (up to `go depth 26` per position on four engines)
             await sfSearch(sf, positions, {isCancelled: () => cancel,
                                            workers: Math.max(1, Math.min(4, +cfg('rv_workers') || 1, +cfg('rv_threads') || 1)),

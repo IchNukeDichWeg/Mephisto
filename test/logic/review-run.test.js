@@ -83,3 +83,17 @@ const GRADE = ['LOSS_CAP', 'assemble', 'countClasses'];
     eq('...but not a run that is refused while chess.com\'s answer is on its way', busy.retry, {ply: 3});
     eq('a run that ends does not switch on the classifier\'s button while its engine is not downloaded', (await run('onRun', false)).end, ['rv_ee_run', 'rv_stop']);
 })().catch(e => ok('begin and end of a run: ' + e.stack, false));
+
+// ---- the classifier's report on chess.com's own Stockfish shows the seconds per move, as every other report does
+(async () => {
+    const c = reviewWorld([...REPLAY, ...GRADE, 'runEeReview'], {
+        cfg: {rv_book: false}, vars: `var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, retry = null, eeInstalled = '1',
+            EE_MULTIPV = 2, EE_DEPTH = 10, SF16_BUILD = 'sf16', games = Core.parsePgn('[TimeControl "180+2"]\\n\\n1. e4 {[%clk 0:03:00]} e5 {[%clk 0:03:00]} 2. Nf3 {[%clk 0:02:50]} *');`,
+        $: () => null, beginRun() {}, endRun() {}, eeSay(t, bad) { if (bad) c.said = t; }, progress() {}, renderReport() {}, renderBatch() {}, showPly() {}, note() {}, keepGame: async () => {}, addCoachProse: async () => {},
+        eeCached: async () => ({}), sfCached: async () => ({}), charmCached: async () => null, eeTier: () => ({build: 'sf18', depth: 10}), eeElo: () => 1500, sfNiceName: (b) => b,
+        sfSearch: async (sf, positions) => { for (const p of positions) p.lines = [{cp: 10, mate: null, pv: ['a2a3']}]; }, eeCommands: () => [], eeRun: async () => ({}), applyEeVerdict() {}, gameText: () => ''});
+    vm.runInContext('selectedGame = () => games[0]', c);
+    await vm.runInContext('runEeReview(() => {}, () => {})', c);
+    eq('a report on chess.com\'s Stockfish has the think times', vm.runInContext('report && report.moves.map(m => m.seconds)', c), [null, null, 12]);
+    eq('...and ends without an error', c.said, undefined);
+})().catch(e => ok('a report on chess.com\'s Stockfish: ' + e.stack, false));

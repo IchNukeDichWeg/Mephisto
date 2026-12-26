@@ -4,7 +4,7 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, declsOf, clickWiring, panelSou
 // onRun's slices: keeping the game is review-store.test.js's business
 const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}}, endRetry = typeof endRetry === "function" ? endRetry : () => {}, retry = typeof retry === "undefined" ? null : retry;\n';
 // how each kind of run begins and ends, for the contexts that start one; the classifier's engine is there
-const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'endRun']) + '\nvar eeHave = true, disposeRig = typeof disposeRig === "function" ? disposeRig : () => {};' + KEEP;
+const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'endRun']) + '\nvar eeHave = true, fillThinkTime = typeof fillThinkTime === "function" ? fillThinkTime : () => {}, incrementFromTimeControl = typeof incrementFromTimeControl === "function" ? incrementFromTimeControl : () => 0, disposeRig = typeof disposeRig === "function" ? disposeRig : () => {};' + KEEP;
 
 // ---- Game Review move classification, executed against the real core -------------------------
 // The published chess.com scheme (user call 2026-08-15): Brilliant, Great, Book, Best, Excellent,
