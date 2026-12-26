@@ -657,12 +657,12 @@ part('BOOT', async () => {
         [['redraw_user_arrows'], ['ua_dispose', 'redraw_user_arrows'], ['redraw_user_arrows'], ['redraw_user_arrows'], []]);
     eq('LIVE: another player or filter is another book: forgotten before it is asked for again', [['player_book', true], ['player_book_user', 'x'], ['player_book_wins', true], ['book_play', true]].map(a => told(/^\w*player_book\b/, ...a)),
         [...Array(3).fill(['reset_player_book', 'maybe_player_book']), []]);
-    const human = (...a) => { const {st, log} = live(...a); return [st.last_eval.humanReply, log.filter(l => /^\w*(human|human_replies|second_opinion_rating_changed)\b/.test(l))]; };
-    eq('LIVE: a new Human Reply rating forgets the old replies, asks again, and tells Second Opinion, which shares it', [human('threat_human_elo', 1800, {threat_human: true}), human('threat_human_elo', 1800, {threat_human: false}), human('threat_human', true), human('elo', 1500)],
-        [[null, ['forget_human_replies', 'request_threat_human F e2e4', 'second_opinion_rating_changed']], [null, ['forget_human_replies', 'second_opinion_rating_changed']], [null, ['forget_human_replies', 'request_threat_human F e2e4']], ['old', []]]);
+    const human = (...a) => { const {st, log} = live(...a); return [st.last_eval.humanReply, log.filter(l => /^\w*(human|second_opinion_rating_changed)\b/.test(l))]; };
+    eq('LIVE: a new Human Reply rating drops the reply on screen, asks again, and tells Second Opinion, which shares it', [human('threat_human_elo', 1800, {threat_human: true}), human('threat_human_elo', 1800, {threat_human: false}), human('threat_human', true), human('elo', 1500)],
+        [[null, ['request_threat_human F e2e4', 'second_opinion_rating_changed']], [null, ['second_opinion_rating_changed']], [null, ['request_threat_human F e2e4']], ['old', []]]);
     const second = (last_eval) => { const st = {log: [], popup: {last_eval: {secondOpinion: 'old', secondOpinionAt: 'F', ...last_eval}}}; world(['second_opinion_rating_changed'], st).second_opinion_rating_changed();
         return [st.log, st.popup.last_eval.secondOpinion, st.popup.last_eval.secondOpinionAt]; };
-    eq('LIVE: ...and Second Opinion drops its answer and the cached choices before it asks', [second({fen: 'F', bestmove: 'e2e4'}), second({fen: 'F'})], [[['forget_human_choices', 'request_second_opinion F e2e4'], null, ''], [['forget_human_choices'], null, '']]);
+    eq('LIVE: ...and Second Opinion drops its answer before it asks', [second({fen: 'F', bestmove: 'e2e4'}), second({fen: 'F'})], [[['request_second_opinion F e2e4'], null, ''], [[], null, '']]);
 }
 // ahead of the harness's own summary, once every async check is done
 process.prependOnceListener('beforeExit', () => {

@@ -319,9 +319,9 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
     const build = async (make) => {
         const heard = [];
         const engine = await make((l) => heard.push(l));
-        return {heard, end: () => engine.terminate(), ask: async (fen) => {
+        return {heard, end: () => engine.terminate(), ask: async (fen, go = 'go') => {
             const had = heard.filter(l => /^bestmove/.test(l)).length;
-            engine.uci(`position fen ${fen}`); engine.uci('go');
+            engine.uci(`position fen ${fen}`); engine.uci(go);
             for (let i = 0; i < 2000 && heard.filter(l => /^bestmove/.test(l)).length === had; i++) await new Promise(r => setTimeout(r, 1));
             return heard.at(-1);
         }};
@@ -333,6 +333,12 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
     const both = await Promise.all([a.ask(START), b.ask(START)]);
     ok('SESSIONS: ...both are answered, one pass at a time', both.every(l => /^bestmove [a-h]/.test(l)) && most === 1, {both, most});
     eq('SESSIONS: ...each at its own rating', runs.splice(0), [`${N3} 1500 v 1500`, `${N3} 1900 v 1900`]);
+    const had = a.heard.length;
+    await a.ask(START, 'go probs 800'); await a.ask(START);
+    const [said, best, usual] = a.heard.slice(had), odds = said.split(' ').slice(3);
+    eq('ONE-PASS: go probs is every legal move with its odds in one line, at the rating it names; the next go is the engine\'s own again',
+       [odds.length, new Set(odds.filter((x, i) => i % 2)).size, said.startsWith('info string maiaprobs '), best.split(' ')[1] === odds[0], /multipv 1 /.test(usual), a.heard.length - had, runs.splice(0)],
+       [40, 1, true, true, true, 4, [`${N3} 800 v 800`, `${N3} 1500 v 1500`]]);
     const two = await build(l => m2.createMaia2Engine(l, 1300, 1700));
     offline = true;
     const other = await build(l => m1.createMaiaEngine('1500', l)).catch(e => String(e));

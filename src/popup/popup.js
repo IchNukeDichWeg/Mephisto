@@ -34,10 +34,10 @@ const popup = {
     get eval_history() { return eval_history; },
     get eval_history_game() { return eval_history_game; },
     get fmt_num() { return fmt_num; },
-    get forget_human_choices() { return forget_human_choices; },
     get FOURPC_ENGINES() { return FOURPC_ENGINES; },
     get game_max_clock_s() { return game_max_clock_s; },
     get hide_notice() { return hide_notice; },
+    get human_probs() { return human_probs; },
     get i18n() { return i18n; },
     get installed_natives() { return installed_natives; },
     get IS_CONTENT_SCRIPT() { return IS_CONTENT_SCRIPT; },
@@ -50,7 +50,6 @@ const popup = {
     get PANEL_ROOT() { return PANEL_ROOT; },
     get pawns_text() { return pawns_text; },
     get pgn_san_tokens() { return pgn_san_tokens; },
-    get safety_human_choices() { return safety_human_choices; },
     get search_active() { return search_active; },
     get show_notice() { return show_notice; },
     get tablebase_data() { return tablebase_data; },
@@ -7347,12 +7346,10 @@ function safety_net_showing() {
     if (set.forced) return null;                     // a recapture is not a decision
     // order the set by Maia's probability, engine order for the rest
     const human = (last_eval.humanSelf && last_eval.humanSelf.fen === last_eval.fen)
-        ? last_eval.humanSelf.list : null;
+        ? last_eval.humanSelf.probs : null;
     if (human) {
-        const rank = new Map(human.map((h, i) => [h.uci, i]));
-        set.moves = set.moves.slice().sort((a, b) =>
-            (rank.has(a) ? rank.get(a) : 99) - (rank.has(b) ? rank.get(b) : 99));
-        set.likely = human[0]?.uci || null;
+        set.moves = set.moves.slice().sort((a, b) => (human.get(b) || 0) - (human.get(a) || 0));
+        set.likely = [...human.keys()][0];
     }
     if (config.safety_net_mode === 'live') return set;
     if (set.bestWp != null && set.bestWp < SAFETY_NET_FLOOR_WP) return null;   // unsavable
@@ -8714,7 +8711,6 @@ function apply_live_config_key(key, value) {
     // a reply at the old rating must not sit under the new label
     if (key === 'threat_human' || key === 'threat_human_elo') {
         last_eval.humanReply = null;
-        forget_human_replies();
         if (config.threat_human && last_eval.fen && last_eval.bestmove) {
             request_threat_human(last_eval.fen, last_eval.bestmove);
         } else {
@@ -9182,8 +9178,7 @@ function draw_book_moves(fen) {
     for (const a of book_arrow_specs(fen || last_eval.fen)) draw_move(a.move, a.color, layer, a.width);
 }
 
-const {threat_human_elo, ensure_threat_human, dispose_threat_human, human_once, threat_human_reply,
-    human_probs_pass, safety_human_choices, forget_human_replies, forget_human_choices} = self.MephistoParts.maiaClient(popup);
+const {threat_human_elo, dispose_threat_human, human_probs, known_human_probs} = self.MephistoParts.maiaClient(popup);
 
 // asked from the same branch that arms the threat arrow; drawn only if the position has not moved on
 function request_threat_human(fen, best) {
@@ -9196,10 +9191,12 @@ function request_threat_human(fen, best) {
         if (!c.move({from: best.slice(0, 2), to: best.slice(2, 4), promotion: best[4]})) return;
         fenAfter = c.fen();
     } catch (e) { return; }
-    threat_human_reply(fenAfter).then((r) => {
-        if (!r) return;
-        if (last_eval.fen !== fen || last_eval.bestmove !== best) return;
-        last_eval.humanReply = r;
+    const elo = threat_human_elo();
+    const wanted = () => last_eval.fen === fen && last_eval.bestmove === best && threat_human_elo() === elo;
+    human_probs(fenAfter, elo, wanted).then((probs) => {
+        if (!probs?.size || !wanted()) return;
+        const [uci, prob] = [...probs][0];
+        last_eval.humanReply = {uci, prob};
         if (config.threat_analysis) draw_human_reply();
         update_best_move_suffix();
     }).catch(() => {});
@@ -9214,33 +9211,19 @@ function draw_human_reply() {
     }
 }
 
-// Humanize's Maia read at the Play-like rating, on the same client in turn; its rating and width are set
-// before the pass and put back after. Keyed by rating AND fen, or a rating change read the old rating.
-const hz_maia_cache = new Map();   // `${elo}|${fen}` -> Map(uci -> p)
 let hz_think_rhythm = null;         // the last residual think draw (hz_think_z)
 let hz_match_state = null;          // Err Like Your Rating's owed errors this game
-function hz_maia_probs(fen) { return hz_maia_cache.get(`${hz_maia_elo()}|${fen}`) || null; }
+// Humanize's Maia read, at the Play-like rating
+function hz_maia_probs(fen) { return known_human_probs(fen, hz_maia_elo()); }
 function request_humanize_maia(fen) {
     if (!config.humanize && !config.human_error) return;
     // never asks for the 88 MB download on the natural-hang rule's behalf
     if (!humanize_flag('humanize_maia', HZ_MAIA_DEFAULT)) return;
     if (config.variant && config.variant !== 'chess') return;    // the nets know one game
-    const elo = hz_maia_elo();
-    if (hz_maia_cache.has(`${elo}|${fen}`)) return;
+    if (hz_maia_probs(fen)) return;
     // Suggest a Human Error waits for this answer, so tell it the moment it lands
-    human_once(`hz|${elo}|${fen}`, () => humanize_maia_ask(fen))
+    human_probs(fen, hz_maia_elo(), () => last_eval.fen === fen)
         .then(() => { if (last_eval.fen === fen) refresh_human_error(false); }).catch(() => {});
-}
-async function humanize_maia_ask(fen) {
-    const ready = ensure_threat_human();
-    await ready;
-    const elo = hz_maia_elo();
-    const answer = await human_probs_pass(ready, fen, elo);
-    if (answer?.size) {
-        if (hz_maia_cache.size >= 64) hz_maia_cache.clear();
-        hz_maia_cache.set(`${elo}|${fen}`, answer);
-    }
-    return answer;
 }
 function hz_maia_elo() { return Math.max(600, Math.min(2600, Math.round(Number(config.maia3_elo) || 1500))); }
 
@@ -9251,10 +9234,10 @@ function request_safety_net_human(fen) {
     if (config.variant && config.variant !== 'chess') return;    // the nets know one game
     if (!our_turn_now()) return;
     if (last_eval.humanSelf?.fen === fen) return;
-    safety_human_choices(fen).then((list) => {
-        if (!list.length) return;
-        if (last_eval.fen !== fen) return;    // the moment has passed
-        last_eval.humanSelf = {fen, list};
+    const wanted = () => last_eval.fen === fen;
+    human_probs(fen, threat_human_elo(), wanted).then((probs) => {
+        if (!probs?.size || !wanted()) return;    // the moment has passed
+        last_eval.humanSelf = {fen, probs};
         draw_safety_net();
         update_best_move_suffix();
     }).catch(() => {});

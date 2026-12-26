@@ -1489,7 +1489,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const fnS = (n) => declSrc(psrc, n) + '\n';
     const c = vm.createContext({});
     vm.runInContext('var config = {safety_net: true, multiple_lines: 3, safety_net_drop: 10}; var turn = "w"; var net_last_full = null; var last_eval = {}; var effective_multipv = () => config.multiple_lines;'
-        + fnS('win_percent') + fnS('line_cp_ours') + fnS('safety_net_set'), c);
+        + 'const SAFETY_NET_FLOOR_WP = 5;' + fnS('win_percent') + fnS('line_cp_ours') + fnS('safety_net_set') + fnS('safety_net_showing'), c);
     c.last_eval = {fen: 'F', lines: [{move: 'a1a2', score: 50}, {move: 'b1b2', mate: -3}, {move: 'c1c2', mate: -2}]};
     const set = vm.runInContext('safety_net_set()', c);
     ok('Safety Net: mated-in-N lines are counted, so one holding move among three is a real verdict, not "forced"',
@@ -1497,6 +1497,11 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     c.last_eval = {fen: 'G', lines: [{move: 'd1d8', mate: 2}, {move: 'e1e2', score: 300}]};
     const win = vm.runInContext('safety_net_set()', c);
     ok('Safety Net: our own mating move is in the "holds" set', win && win.moves.includes('d1d8'), win);
+    // what is drawn, by what a human would play
+    const shown = (...played) => { c.last_eval = {fen: 'H', humanSelf: {fen: 'H', probs: new Map(played)}, lines: [{move: 'a1a2', score: 50}, {move: 'b1b2', score: 40}, {move: 'c1c2', mate: -2}]};
+        const s = vm.runInContext('safety_net_showing()', c); return s && [s.moves, s.likely, !!s.likelyThrows]; };
+    eq('Safety Net: quiet while the likeliest human move holds; when it does not, the holding moves come likeliest first',
+       [shown(['b1b2', 0.6], ['c1c2', 0.3]), shown(['c1c2', 0.6], ['h1h2', 0.2], ['b1b2', 0.1], ['a1a2', 0.02])], [null, [['b1b2', 'a1a2'], 'c1c2', true]]);
 }
 {
     // a game whose first move is Black's: the blunder belongs to Black
@@ -1536,21 +1541,6 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     c.move_possible_here(START, 'e2e4');
     ok('...and the variant is part of the key (a new variant is a new board)', vm.runInContext('BUILT', c) === 3);
 }
-(async () => {
-    // one Maia question per position in flight: ten frames asking the same thing send it once
-    const psrc = panelSource();
-    const src_human_inflight = declsOf(psrc, ['human_inflight', 'human_once', 'threat_human_reply', 'human_serial', 'human_in_turn']) + '\n';
-    const c = vm.createContext({});
-    vm.runInContext('var threat_human_cache = new Map(); var ASKED = 0; var release;'
-        + 'function threat_human_ask(f) { ASKED++; return new Promise(r => { release = () => r({uci: "e7e5", prob: 0.5}); }); }'
-        + src_human_inflight, c);
-    const ps = Array.from({length: 10}, () => c.threat_human_reply('F'));
-    vm.runInContext('release()', c);
-    const answers = await Promise.all(ps);
-    ok('ten engine frames asking Maia about one position send ONE question and all get its answer',
-       vm.runInContext('ASKED', c) === 1 && answers.every(x => x && x.uci === 'e7e5') && vm.runInContext('human_inflight.size', c) === 0,
-       {asked: vm.runInContext('ASKED', c)});
-})().catch(e => { fails++; console.log('FAIL human in-flight check threw: ' + (e && e.stack || e)); });
 {
     const psrc = panelSource();
     const fn = declSrc(psrc, 'arrow_piece_src') + '\n';
@@ -1866,31 +1856,6 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('a click on the panel title bar is not a drag: it neither moves nor undocks the panel', /if \(!dragMoved\) return;/.test(csrc) && /dragMoved = true;\s*wrap\.style\.left/.test(csrc));
     ok('a page restored from the back/forward cache rebuilds its panel', /addEventListener\('pageshow', \(e\) => \{\s*if \(!e\.persisted \|\| !overlayEl\(PANEL_OVERLAY_ID\)\) return;\s*removeOverlay\(\);\s*toggleOverlay\(\);/.test(csrc)); }
 { const psrc = panelSource(); const csrc = contentSource();
-    // Human Reply and the Safety Net on their one shared client, executed: each gets the answer to ITS position
-    const cut = (from, to) => { const a = psrc.indexOf(from); return psrc.slice(a, psrc.indexOf(to, a)); };
-    const code = declsOf(psrc, ['human_serial', 'human_in_turn', 'human_list_pass', 'human_probs_pass', 'threat_human_ask', 'safety_human_ask',
-        'forget_human_replies', 'forget_human_choices', 'hz_maia_cache', 'hz_think_rhythm', 'hz_match_state', 'hz_maia_probs', 'request_humanize_maia',
-        'humanize_maia_ask', 'hz_maia_elo']);
-    const c = vm.createContext({setTimeout, clearTimeout, Promise, Number});
-    vm.runInContext(`var listeners = [], lastPos = '', threat_human_id = 'hr', threat_human_ready = Promise.resolve(), threat_human_cache = new Map(), safety_human_cache = new Map();
-        function ensure_threat_human() { return threat_human_ready; }
-        const moveFor = {A: 'a2a3', B: 'b2b3'};
-        const chrome = {runtime: {onMessage: {addListener: (f) => listeners.push(f), removeListener: (f) => { listeners = listeners.filter(x => x !== f); }},
-            sendMessage: (m) => { if (m.line.startsWith('position fen ')) lastPos = m.line.slice(13);
-                else { const pos = lastPos; setTimeout(() => { for (const l of [\`info depth 1 multipv 1 score cp 0 maiaprob 5000 pv \${moveFor[pos]}\`, \`bestmove \${moveFor[pos]}\`]) for (const f of [...listeners]) f({fromOffscreen: true, clientId: 'hr', kind: 'line', line: l}); }, 5); } }}};
-        ${code}`, c);
-    vm.runInContext('var got; Promise.all([threat_human_ask("A"), safety_human_ask("B")]).then(r => { got = r; })', c);
-    // polled, not read once at 120 ms: the replies ride 5 ms timers that only start once the rest of the
-    // suite's synchronous code is done, so a fixed wait failed whenever that took longer (a loaded box).
-    // The 10 s deadline starts at the first poll for the same reason: from here it also spent the rest
-    // of the shard's synchronous run, which took over 10 s at load 38 on 18 cores.
-    let t0 = null;
-    const check = () => { const g = c.got; if (t0 === null) t0 = Date.now();
-        if (!g && Date.now() - t0 < 10000) { setTimeout(check, 20); return; }
-        ok('Human Reply and the Safety Net each get the answer to their own position on the shared client',
-           !!g && g[0] && g[0].uci === 'a2a3' && g[1].length === 1 && g[1][0].uci === 'b2b3', g); };
-    setTimeout(check, 120); }
-{ const psrc = panelSource(); const csrc = contentSource();
     const src = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
     const i = src.indexOf('    once(pred, timeoutMs, alive = null) {'), fn = src.slice(i, src.indexOf('\n    }\n', i) + 6).replace('    once(', 'function once(');
     let now = 0; const timers = []; const c = vm.createContext({Number, Promise, Math, Error,
@@ -1900,11 +1865,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const tick = (to) => { now = to; for (const t of timers) if (t.on && t.at <= now) { t.on = false; t.f(); } };
     const say = (m) => { for (const f of c.self.listeners.slice()) f(m); };
     tick(100000); say({kind: 'line', line: 'info string mephisto-download nn.nnue 1 2'}); tick(200000); say({kind: 'line', line: 'info string mephisto-download nn.nnue 2 2'}); tick(250000); say({kind: 'ready'});
-    setTimeout(() => ok('an options-page engine load times out on 120 s of silence, not 120 s of downloading', c.out === 'ready', c.out), 20);
-    // forgotten, and retried after HUMAN_RETRY_MS rather than at once (POPUP5-RARE-1 runs the backoff)
-    ok('a failed Human Reply load is forgotten so a later ask retries, and its timeout is reset by download progress',
-       /mine\.catch\(\(\) => \{\s*if \(threat_human_ready !== mine\) return;\s*threat_human_ready = null;\s*threat_human_elo_loaded = null;\s*threat_human_failed_at = Date\.now\(\);\s*\}\);/.test(psrc)
-       && /mephisto-download\/\.test\(m\.line \|\| ''\)\) \{ clearTimeout\(timer\); timer = arm\(\); \}/.test(psrc)); }
+    setTimeout(() => ok('an options-page engine load times out on 120 s of silence, not 120 s of downloading', c.out === 'ready', c.out), 20); }
 { const psrc = panelSource(); const csrc = contentSource();
     const u = fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8');
     ok('Install finishes an interrupted update from its staged copy instead of starting over (which replaced the good backup)',
@@ -2239,9 +2200,8 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        draws.c2c3 === 0 && Math.abs(draws.b2b3 / (draws.b2b3 + draws.d2d3) - 0.30 / 0.395) < 0.01, draws);
     ok('B1: no candidate at 1% or more -> no pick (the best move stays)',
        v("hz_maia_weighted([{move:'c2c3'},{move:'h2h3'}], P, () => 0.5)") === null);
-    ok('...wired: Maia has its rating and list width set per ask and put back, the pick weighted only with the switch on',
-       /send\('setoption name MultiPV value 256'\);/.test(psrc) && /send\('setoption name MultiPV value 5'\);/.test(psrc)
-       && /const maiaWhich = !!probs && humanize_flag\('humanize_maia', HZ_MAIA_DEFAULT\);/.test(psrc)
+    ok('...wired: the pick weighted only with the switch on',
+       /const maiaWhich = !!probs && humanize_flag\('humanize_maia', HZ_MAIA_DEFAULT\);/.test(psrc)
        && /cand = maiaWhich \? hz_maia_weighted\(ok, probs\)/.test(psrc));
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const gj = generalSource();
@@ -5638,46 +5598,12 @@ print(json.dumps(r))`;
             ok(`POPUP3-2: a ply the classifier grades ${g} is not toasted as a blunder from the raw drop`, run(g).length === 0, run(g));
     } catch (e) { ok('POPUP3-2: harness ran', false, e.message); }
 }
-{ const psrc = panelSource();
-    // OFFSCREEN-1: the host threw ':hr' away (abandon sweep + idle close); a timed-out ask must make the
-    // next one re-run ensureOffscreen + init, for all three askers on the shared client
-    const cut = (from, to) => { const a = psrc.indexOf(from); return psrc.slice(a, psrc.indexOf(to, a)); };
-    const code = declsOf(psrc, ['threat_human_id', 'threat_human_elo_loaded', 'threat_human_ready', 'threat_human_cache', 'HUMAN_RETRY_MS',
-        'threat_human_failed_at', 'threat_human_elo', 'ensure_threat_human', 'dispose_threat_human', 'threat_human_lost', 'human_inflight', 'human_once',
-        'threat_human_reply', 'human_serial', 'human_in_turn', 'human_list_pass', 'human_probs_pass', 'threat_human_ask', 'safety_human_ask',
-        'forget_human_replies', 'forget_human_choices', 'humanize_maia_ask', 'hz_maia_elo']);
-    const timers = []; const sent = []; let listeners = [];
-    const c = vm.createContext({Promise, Number, Math, Error, Map, sent,
-        setTimeout: (f, ms) => { const t = {f, ms, on: true}; timers.push(t); return t; }, clearTimeout: (t) => { if (t) t.on = false; },
-        chrome: {runtime: {onMessage: {addListener: (f) => listeners.push(f), removeListener: (f) => { listeners = listeners.filter(x => x !== f); }},
-            sendMessage: async (m) => { sent.push(m);   // the host answers the init and nothing else: the client is gone
-                if (m.cmd === 'init') Promise.resolve().then(() => { for (const f of [...listeners]) f({fromOffscreen: true, clientId: m.clientId, kind: 'ready'}); }); }}}});
-    vm.runInContext(`var config = {threat_human_elo: 1500, maia3_elo: 1500}, ENGINE_CLIENT = '7', safety_human_cache = new Map();
-        ${code}`, c);
-    const flush = async () => { for (let i = 0; i < 20; i++) await new Promise(r => setImmediate(r)); };
-    const fire15 = () => { for (const t of timers) if (t.on && t.ms === 15000) { t.on = false; t.f(); } };
-    const inits = () => sent.filter(m => m.cmd === 'init').length;
-    (async () => {
-        try {
-            const res = [];
-            for (const ask of ['threat_human_ask', 'safety_human_ask', 'humanize_maia_ask']) {
-                const before = inits();
-                const p = c[ask]('8/8/8/8/8/8/8/K6k w - - 0 1');
-                await flush(); fire15(); await p; await flush();
-                const q = c[ask]('8/8/8/8/8/8/8/K6k b - - 0 1');
-                await flush(); fire15(); await q; await flush();
-                res.push([ask, inits() - before]);
-            }
-            ok('OFFSCREEN-1: after a timed-out ask, each of Human Reply, the Safety Net and Humanize\'s Maia read re-inits the lost :hr client',
-               res.every(([, n]) => n === 2) && sent.filter(m => m.ensureOffscreen).length === 6, res);
-        } catch (e) { ok('OFFSCREEN-1: ran', false, e.message); }
-    })(); }
 // ---- the small engines after a panel rebuild: a question whose client was disposed must not hold up, or answer for, the next one ----
 (async () => {
     const {fakeClock} = require('../fake-world');
     // the whole part file against a host that loads in 50 ms and answers a go in 300 ms; like offscreen.js, a
     // disposed client never speaks again, and the next one has the same id
-    const rig = (file, part, popup) => {
+    const rig = (file, part, popup, host = {}) => {
         const clock = fakeClock(), sent = [], hosts = {}; let listeners = [];
         const say = (clientId, m) => { for (const f of [...listeners]) f({fromOffscreen: true, clientId, ...m}); };
         const c = vm.createContext({console, URL, Date: {now: clock.now}, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout,
@@ -5686,9 +5612,15 @@ print(json.dumps(r))`;
                     if (m.ensureOffscreen) return new Promise(r => clock.setTimeout(r, 10));
                     sent.push({at: clock.at(), id: m.clientId, what: m.line || m.cmd});
                     if (m.cmd === 'dispose') delete hosts[m.clientId];
-                    if (m.cmd === 'init') { const h = hosts[m.clientId] = {}; clock.setTimeout(() => { if (hosts[m.clientId] === h) say(m.clientId, {kind: 'ready'}); }, 50); }
+                    if (m.cmd === 'init') { const h = hosts[m.clientId] = {}; if (host.fails) { say(m.clientId, {kind: 'error', error: host.fails}); return Promise.resolve(); }
+                        const loaded = () => { if (hosts[m.clientId] === h) say(m.clientId, {kind: 'ready'}); };
+                        for (let t = 50000; t < host.load; t += 50000) clock.setTimeout(() => say(m.clientId, {kind: 'line', line: 'info string mephisto-download n 1 2'}), t);
+                        clock.setTimeout(loaded, host.load || 50); }
                     const h = hosts[m.clientId]; if (!h || !m.line || c.deaf) return Promise.resolve();
                     if (m.line.startsWith('position fen ')) h.fen = m.line.slice(13);
+                    const elo = /^go probs (\d+)/.exec(m.line)?.[1];   // Maia-3: another move, and other odds, for a player under 1000
+                    if (elo) { const at = h.fen, side = at.split(' ')[1] === 'w' ? ['a2a3', 'b2b3'] : ['a7a6', 'b7b6'], [x, y] = elo < 1000 ? side.reverse() : side;
+                        clock.setTimeout(() => { if (hosts[m.clientId] === h) for (const l of [`info string maiaprobs ${x} 6000 ${y} 2500`, `bestmove ${x}`]) say(m.clientId, {kind: 'line', line: l}); }, 300); return Promise.resolve(); }
                     if (m.line.startsWith('go')) { const mv = h.fen.split(' ')[1] === 'w' ? 'a2a3' : 'a7a6';
                         clock.setTimeout(() => { if (hosts[m.clientId] === h) for (const l of [`info depth 1 multipv 1 score cp 30 maiaprob 5000 pv ${mv}`, `bestmove ${mv}`]) say(m.clientId, {kind: 'line', line: l}); }, 300); }
                     return Promise.resolve(); }}}});
@@ -5698,36 +5630,71 @@ print(json.dumps(r))`;
         return {clock, sent, world: c, P: c.MephistoParts[part](c.popup), popup: c.popup};
     };
     const W = '8/8/8/8/8/8/8/K6k w - - 0 1', B = '8/8/8/8/8/8/8/K6k b - - 0 1';
-    const human = () => rig('maia-client.js', 'maiaClient', {config: {threat_human_elo: 1500}});
-    const note = (r, log, name, p) => { p.then(v => log.push([name, v?.uci ?? v?.[0]?.uci ?? null, r.clock.at()]), e => log.push([name, e.message, r.clock.at()])); };
+    const human = (host) => rig('maia-client.js', 'maiaClient', {config: {threat_human_elo: 1500}}, host);
+    const always = () => true;
+    // [name, the likeliest move or what went wrong, when]
+    const note = (r, log, name, p) => { p.then(v => log.push([name, v ? [...v][0].join(' ') : v, r.clock.at()]), e => log.push([name, e.message, r.clock.at()])); };
+    const asked = (r) => r.sent.map(s => s.what);
     {
         const r = human(), log = [];
-        note(r, log, 'old reply', r.P.threat_human_reply(W)); note(r, log, 'old choices', r.P.safety_human_choices(W));
-        await r.clock.run(200);   // the first pass is out, the second waits its turn
+        for (let i = 0; i < 10; i++) note(r, log, 'W', r.P.human_probs(W, 1500, always));
+        note(r, log, 'B', r.P.human_probs(B, 1500, always)); note(r, log, 'W800', r.P.human_probs(W, 800, always));
+        await r.clock.run(2000);
+        eq('MAIA-CLIENT: ten engine frames asking one position are one question, and each position and rating gets its own answer',
+           [asked(r), log.filter(l => l[0] === 'W').length, [...new Set(log.map(l => l.slice(0, 2).join(' ')))]],
+           [['init', 'position fen ' + W, 'go probs 1500', 'position fen ' + B, 'go probs 1500', 'position fen ' + W, 'go probs 800'], 10, ['W a2a3 0.6', 'B a7a6 0.6', 'W800 b2b3 0.6']]);
+        const before = r.sent.length, again = await r.P.human_probs(W, 800, always);
+        eq('MAIA-CLIENT: ...an answered question is not asked again, and the whole answer is kept', [[...again], [...r.P.known_human_probs(W, 1500)][1], r.P.known_human_probs(B, 800), r.sent.length - before],
+           [[['b2b3', 0.6], ['a2a3', 0.25]], ['b2b3', 0.25], null, 0]);
+        for (let i = 0; i < 62; i++) { r.P.human_probs(`8/8/8/8/8/8/8/K6k w - - 0 ${i + 2}`, 1500, always); await r.clock.run(300); }
+        eq('MAIA-CLIENT: ...64 answers are kept, and the oldest goes first', [r.P.known_human_probs(W, 1500), !!r.P.known_human_probs(B, 1500), !!r.P.known_human_probs('8/8/8/8/8/8/8/K6k w - - 0 63', 1500)], [null, true, true]);
+    }
+    {
+        // twelve positions go by while the net loads; one of them comes back later
+        const r = human({load: 130000}), log = []; let now = 0;
+        const fen = (i) => `8/8/8/8/8/8/8/K6k w - - 0 ${i + 1}`;
+        for (; now < 12; now++) { const i = now; note(r, log, i, r.P.human_probs(fen(i), 1500, () => now === i)); await r.clock.run(1000); }
+        now = 11;
+        await r.clock.run(140000);
+        eq('MAIA-CLIENT: a position that is gone when its turn comes is not searched, and a long download is waited for', [asked(r), log.filter(l => l[1]).map(l => l[0])], [['init', 'position fen ' + fen(11), 'go probs 1500'], [11]]);
+        now = 3; note(r, log, 'back', r.P.human_probs(fen(3), 1500, () => now === 3)); await r.clock.run(400);
+        eq('MAIA-CLIENT: ...and it is asked when it is back on the board', log.at(-1).slice(0, 2), ['back', 'a2a3 0.6']);
+    }
+    {
+        const r = human(), log = []; r.world.deaf = true;
+        note(r, log, 'lost', r.P.human_probs(W, 1500, always)); await r.clock.run(15100);
+        note(r, log, 'next', r.P.human_probs(B, 1500, always)); await r.clock.run(1000);
+        eq('MAIA-CLIENT: 15 s without an answer means the net is gone: no answer, and the next question loads it again',
+           [log.map(l => l.slice(0, 2)), asked(r)], [[['lost', null]], ['init', 'position fen ' + W, 'go probs 1500', 'init', 'position fen ' + B, 'go probs 1500']]);
+    }
+    {
+        const r = human({fails: 'MPH-N01'}), log = [];
+        for (let i = 0; i < 6; i++) { note(r, log, i, r.P.human_probs(W, 1500, always)); await r.clock.run(4000); }
+        const first = asked(r).length;
+        await r.clock.run(10000); note(r, log, 'later', r.P.human_probs(W, 1500, always)); await r.clock.run(100);
+        eq('MAIA-CLIENT: a failed load is tried again after 30 s, not with every engine frame', [log.map(l => l[1]), first, asked(r).length],
+           [['MPH-N01', ...Array(5).fill('maia load failed, retrying later'), 'MPH-N01'], 1, 2]);
+    }
+    {
+        const r = human(), log = [];
+        note(r, log, 'old', r.P.human_probs(W, 1500, always)); note(r, log, 'old, waiting', r.P.human_probs(B, 900, always));
+        await r.clock.run(200);   // the first question is out, the second waits its turn
         const before = r.sent.length;
-        r.P.dispose_threat_human(); note(r, log, 'new reply', r.P.threat_human_reply(B));
+        r.P.dispose_threat_human(); note(r, log, 'new', r.P.human_probs(B, 1500, always));
         await r.clock.run(1000);
-        const from = r.sent.slice(before).map(s => s.what);
         ok('CLIENT-GONE: after a rebuild the next Maia question is asked at once and gets its own answer (it waited 15 s)',
-           log.length === 3 && log.find(l => l[0] === 'new reply')?.[1] === 'a7a6' && log.find(l => l[0] === 'new reply')[2] <= 600 && log.filter(l => l[0] !== 'new reply').every(l => l[1] === null), log);
-        ok('CLIENT-GONE: ...and neither old question is put to the new client', from.join() === ['dispose', 'init', 'setoption name MultiPV value 5', 'position fen ' + B, 'go nodes 1'].join(), from);
+           log.length === 3 && log.find(l => l[0] === 'new')?.[1] === 'a7a6 0.6' && log.find(l => l[0] === 'new')[2] <= 600 && log.filter(l => l[0] !== 'new').every(l => l[1] === null), log);
+        eq('CLIENT-GONE: ...and neither old question is put to the new client', asked(r).slice(before), ['dispose', 'init', 'position fen ' + B, 'go probs 1500']);
     }
     {
-        const r = human(), log = [], ready = r.P.ensure_threat_human(); await r.clock.run(100);
-        r.P.human_probs_pass(ready, W, 900).then(v => log.push(v)); await r.clock.run(100);
-        const before = r.sent.length; r.P.dispose_threat_human(); r.P.ensure_threat_human(); await r.clock.run(20000);
-        const after = r.sent.slice(before).map(s => s.what);
-        ok('CLIENT-GONE: a cancelled probability pass sends the next client none of its closing lines', log.length === 1 && log[0] === null && after.join() === 'dispose,init,setoption name MultiPV value 5', {log, after});
+        const r = human(); r.P.human_probs(W, 1500, always).catch(() => {}); await r.clock.run(5); r.P.dispose_threat_human(); await r.clock.run(1000);
+        ok('CLIENT-GONE: a panel closed before the host document is up loads no net', !asked(r).includes('init'), r.sent);
     }
     {
-        const r = human(); r.P.threat_human_reply(W).catch(() => {}); r.P.dispose_threat_human(); await r.clock.run(1000);
-        ok('CLIENT-GONE: a panel closed before the host document is up loads no net', !r.sent.some(s => s.what === 'init'), r.sent);
-    }
-    {
-        const r = human(), log = []; note(r, log, 'old', r.P.threat_human_reply(W)); await r.clock.run(30);   // still loading
-        r.P.dispose_threat_human(); note(r, log, 'new', r.P.threat_human_reply(B)); await r.clock.run(1000);
-        ok('CLIENT-GONE: a load cut short does not take the next client\'s ready for its own', r.sent.map(s => s.what).join() === ['init', 'dispose', 'init', 'setoption name MultiPV value 5', 'position fen ' + B, 'go nodes 1'].join()
-           && log.length === 2 && log[0].slice(0, 2).join() === 'old,disposed' && log[1][1] === 'a7a6', {log, sent: r.sent});
+        const r = human(), log = []; note(r, log, 'old', r.P.human_probs(W, 1500, always)); await r.clock.run(30);   // still loading
+        r.P.dispose_threat_human(); note(r, log, 'new', r.P.human_probs(B, 1500, always)); await r.clock.run(1000);
+        eq('CLIENT-GONE: a load cut short does not take the next client\'s ready for its own', [asked(r), log.map(l => l.slice(0, 2))],
+           [['init', 'dispose', 'init', 'position fen ' + B, 'go probs 1500'], [['old', 'disposed'], ['new', 'a7a6 0.6']]]);
     }
     const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
     const arrows = async (closeAt) => {
@@ -6480,7 +6447,7 @@ print(json.dumps(r))`;
     const a = psrc.indexOf('const SECOND_OPINION_LOW'), b = psrc.indexOf('const HUMAN_ERROR_MIN_DEPTH');
     const c = vm.createContext({});
     vm.runInContext(`var config = {second_opinion: true, variant: 'chess'}, last_eval = {fen: 'F', lines: []};
-        function safety_human_choices() { return Promise.resolve([{uci: 'g1f3', prob: 0.45}, {uci: 'e2e4', prob: 0.30}, {uci: 'd2d4', prob: 0.20}]); }
+        function human_probs() { return Promise.resolve(new Map([['g1f3', 0.45], ['e2e4', 0.30], ['d2d4', 0.20]])); }
         function update_best_move() {} function draw_moves() {} function notate(f, u) { return u; } function threat_human_elo() { return 1500; }
         ${declsOf(psrc, ['SECOND_OPINION_LOW', 'request_second_opinion', 'second_opinion_rating_changed', 'second_opinion_disagrees', 'second_opinion_label'])}`, c);
     return (async () => {
@@ -7356,18 +7323,14 @@ print(json.dumps(r))`;
     const c = vm.createContext({});
     // the stub net answers by the rating it is asked at, and keeps a per-fen cache like the real one
     vm.runInContext(`var config = {second_opinion: true, variant: 'chess', threat_human: false, threat_human_elo: 1500}, last_eval = {fen: 'F', lines: []};
-        var safety_human_cache = new Map(), threat_human_cache = new Map(), human_inflight = new Map(), asks = 0;
+        var known = new Map(), asks = 0;
         function threat_human_elo() { return config.threat_human_elo; }
-        function safety_human_choices(fen) {
-            if (safety_human_cache.has(fen)) return Promise.resolve(safety_human_cache.get(fen));
-            asks++;
-            const list = config.threat_human_elo === 1500 ? [{uci: 'g1f3', prob: 0.45}] : [{uci: 'e2e4', prob: 0.62}];
-            safety_human_cache.set(fen, list);
-            return Promise.resolve(list);
+        function human_probs(fen, elo) {
+            if (!known.has(elo + fen)) { asks++; known.set(elo + fen, new Map([elo === 1500 ? ['g1f3', 0.45] : ['e2e4', 0.62]])); }
+            return Promise.resolve(known.get(elo + fen));
         }
         function request_threat_human() {} function update_best_move_suffix() {}
         function update_best_move() {} function draw_moves() {} function notate(f, u) { return u; }
-        ${declsOf(psrc, ['forget_human_replies', 'forget_human_choices'])}
         ${declsOf(psrc, ['SECOND_OPINION_LOW', 'request_second_opinion', 'second_opinion_rating_changed', 'second_opinion_disagrees', 'second_opinion_label'])}
         function settings_changed(key) { ${psrc.slice(ha, hb)} }`, c);
     const turn = () => new Promise(r => setImmediate(r));
@@ -7383,7 +7346,7 @@ print(json.dumps(r))`;
         ok('POPUP5-1 (3.1.337): a same-position re-push gets its Second Opinion back', again === '1500-rated players play g1f3 (45%)', again);
         // still once per position while last_eval holds
         const before = vm.runInContext('asks', c);
-        vm.runInContext(`safety_human_cache.clear(); request_second_opinion('F', 'g1f3');`, c);
+        vm.runInContext(`known.clear(); request_second_opinion('F', 'g1f3');`, c);
         await turn();
         ok('POPUP5-1 (3.1.337): ...and it still latches within one position', vm.runInContext('asks', c) === before, vm.runInContext('asks', c) - before);
         // the Human Reply rating changes: the label must not show the new rating beside the old net's numbers
@@ -7394,7 +7357,7 @@ print(json.dumps(r))`;
         const after = vm.runInContext('second_opinion_label()', c);
         ok('POPUP5-1 (3.1.337): ...and asks again at the new rating', /^2200-rated players play e2e4 \(62%\)/.test(after), after);
         // an answer asked at the old rating that lands after the change is dropped
-        vm.runInContext(`last_eval = {fen: 'G', lines: [{move: 'g1f3'}], bestmove: 'g1f3'}; config.threat_human_elo = 1500; safety_human_cache.clear();
+        vm.runInContext(`last_eval = {fen: 'G', lines: [{move: 'g1f3'}], bestmove: 'g1f3'}; config.threat_human_elo = 1500; known.clear();
             request_second_opinion('G', 'g1f3'); config.threat_human_elo = 2200;`, c);
         await turn();
         const late = vm.runInContext('last_eval.secondOpinion', c);
@@ -7420,54 +7383,20 @@ print(json.dumps(r))`;
     ok('POPUP5-2 (3.1.337): reviewing the finished game adds no phantom games', c.session.games === 1, c.session.games);
     ok('POPUP5-2 (3.1.337): ...and no extra accuracy samples', c.session.acc.length === 1, c.session.acc);
 }
-// ---- POPUP5-3: Humanize's Maia distribution is cached per Play-like rating, not per position alone ----
+// ---- POPUP5-3: Humanize reads Maia at the Play-like rating, and asks for the position on the board only ----
 (() => {
-    const psrc = panelSource();
-    const a = psrc.indexOf('const hz_maia_cache = new Map();');
-    const b = psrc.indexOf('function request_safety_net_human(', a);
-    ok('POPUP5-3 (3.1.337): anchors found', a > 0 && b > a);
-    const c = vm.createContext({});
-    // the stub net answers with the rating it was set to: its top move is 'e2e4' at 800, 'd2d4' otherwise
-    vm.runInContext(`var config = {humanize: true, human_error: false, variant: 'chess', maia3_elo: 1500}, last_eval = {fen: ''};
-        var threat_human_id = 'x:hr', threat_human_elo_loaded = 1500, passes = 0, net_elo = 1500, listeners = [];
-        function threat_human_elo() { return 1500; } function humanize_flag() { return true; } var HZ_MAIA_DEFAULT = true;
-        var threat_human_ready = Promise.resolve(); function ensure_threat_human() { return threat_human_ready; } function threat_human_lost() {}
-        function refresh_human_error() {}
-        function setTimeout() { return 0; } function clearTimeout() {}   // the 15 s give-up timer never fires here
-        const inflight = new Map();
-        function human_once(key, ask) { if (inflight.has(key)) return inflight.get(key); const p = ask().finally(() => inflight.delete(key)); inflight.set(key, p); return p; }
-        function human_in_turn(f) { return f(); }
-        var chrome = {runtime: {
-            onMessage: {addListener: (f) => listeners.push(f), removeListener: (f) => { listeners = listeners.filter(g => g !== f); }},
-            sendMessage: (m) => {
-                const sel = /SelfElo value (\\d+)/.exec(m.line || ''); if (sel) net_elo = Number(sel[1]);
-                if (m.line === 'go nodes 1') {
-                    passes++;
-                    const top = net_elo === 800 ? 'e2e4' : 'd2d4';
-                    Promise.resolve().then(() => {
-                        for (const f of listeners.slice()) f({fromOffscreen: true, clientId: 'x:hr', kind: 'line', line: 'info multipv 1 maiaprob 7000 pv ' + top});
-                        for (const f of listeners.slice()) f({fromOffscreen: true, clientId: 'x:hr', kind: 'line', line: 'bestmove ' + top});
-                    });
-                }
-            }}};
-        ${declSrc(psrc, 'human_probs_pass')}
-        ${psrc.slice(a, b)}`, c);
-    const settle = async () => { for (let k = 0; k < 20; k++) await new Promise(r => setImmediate(r)); };
-    const top = () => { const m = vm.runInContext(`hz_maia_probs('F')`, c); return m ? [...m.keys()][0] : null; };
+    const asked = [], known = new Map(), c = vm.createContext({config: {humanize: true, human_error: false, variant: 'chess', maia3_elo: 1500}, last_eval: {fen: 'F'}, told: 0,
+        HZ_MAIA_DEFAULT: true, humanize_flag: () => true, refresh_human_error() { c.told++; }, known_human_probs: (fen, elo) => known.get(elo + fen) || null,
+        human_probs: (fen, elo, wanted) => { asked.push([fen, elo, wanted()]); return Promise.resolve(null); }});
+    vm.runInContext(declsOf(panelSource(), ['hz_maia_probs', 'request_humanize_maia', 'hz_maia_elo']), c);
     return (async () => {
-        vm.runInContext(`request_humanize_maia('F')`, c);
-        await settle();
-        ok('POPUP5-3 (3.1.337): the 1500 distribution is cached', top() === 'd2d4', top());
-        // the Play-like rating drops to 800 for the next game
-        vm.runInContext(`config.maia3_elo = 800;`, c);
-        ok('POPUP5-3 (3.1.337): the 1500 answer is not read under the 800 rating', top() !== 'd2d4', top());
-        vm.runInContext(`request_humanize_maia('F')`, c);
-        await settle();
-        ok('POPUP5-3 (3.1.337): the position is asked again at 800', top() === 'e2e4' && vm.runInContext('passes', c) === 2, [top(), vm.runInContext('passes', c)]);
-        // back to 1500: the old answer is still good, no new pass
-        vm.runInContext(`config.maia3_elo = 1500; request_humanize_maia('F')`, c);
-        await settle();
-        ok('POPUP5-3 (3.1.337): ...and a rating already asked at is served from the cache', top() === 'd2d4' && vm.runInContext('passes', c) === 2, [top(), vm.runInContext('passes', c)]);
+        known.set('1500F', 'at 1500');
+        c.request_humanize_maia('F'); const first = c.hz_maia_probs('F');
+        c.config.maia3_elo = 800;
+        const other = c.hz_maia_probs('F'); c.request_humanize_maia('F'); c.request_humanize_maia('G');
+        await new Promise(r => setImmediate(r));
+        eq('POPUP5-3 (3.1.337): an answer counts for its own rating only; a known one is not asked for, a gone position is not wanted, and Suggest a Human Error hears of the live one',
+           [first, other, asked, c.told], ['at 1500', null, [['F', 800, true], ['G', 800, false]], 1]);
     })().catch(e => { fails++; console.log('FAIL POPUP5-3 threw ' + e.message); });
 })();
 // ---- POPUP5-4: a promotion or drop arrow shows the piece of the side making that move ----
@@ -8551,20 +8480,15 @@ const G1 = (() => {
     {
         const c = mk({last_eval: {}}, [between('const SECOND_OPINION_LOW', 'function request_second_opinion'), fnSrc('second_opinion_disagrees')]);
         c.last_eval.lines = [{move: 'e2e4'}];
-        const sd = [c.second_opinion_disagrees(null), c.second_opinion_disagrees({uci: 'e2e4', list: []}),
-                    c.second_opinion_disagrees({uci: 'd2d4', list: [{uci: 'd2d4', prob: 0.6}, {uci: 'e2e4', prob: 0.1}]}),
-                    c.second_opinion_disagrees({uci: 'd2d4', list: [{uci: 'd2d4', prob: 0.9}, {uci: 'e2e4', prob: 0.0999}]}),
-                    c.second_opinion_disagrees({uci: 'd2d4', list: [{uci: 'd2d4', prob: 0.9}]})];
+        const sd = [c.second_opinion_disagrees(null), c.second_opinion_disagrees({uci: 'e2e4', probs: new Map([])}),
+                    c.second_opinion_disagrees({uci: 'd2d4', probs: new Map([['d2d4', 0.6], ['e2e4', 0.1]])}),
+                    c.second_opinion_disagrees({uci: 'd2d4', probs: new Map([['d2d4', 0.9], ['e2e4', 0.0999]])}),
+                    c.second_opinion_disagrees({uci: 'd2d4', probs: new Map([['d2d4', 0.9]])})];
         ok('G2: second_opinion_disagrees: only when the engine move is under a tenth (or absent) for the net',
             JSON.stringify(sd) === JSON.stringify([false, false, false, true, true]), sd);
         c.last_eval.lines = []; c.last_eval.bestmove = 'd2d4';
-        const flat = [0.16, 0.15, 0.15, 0.14, 0.14].map((prob, i) => ({uci: 'abcde'[i] + '2' + 'abcde'[i] + '4', prob}));
-        c.last_eval.lines = [{move: 'g1f3'}];
-        ok('a move outside the five listed is only "almost never" played when the list proves it',
-            !c.second_opinion_disagrees({uci: 'a2a4', list: flat}) && c.second_opinion_disagrees({uci: 'a2a4', list: [...flat.slice(0, 4), {uci: 'e2e4', prob: 0.09}]}));
-        c.last_eval.lines = [];
         ok('G2: second_opinion_disagrees: falls back to bestmove with no line on screen',
-            c.second_opinion_disagrees({uci: 'd2d4', list: []}) === false);
+            c.second_opinion_disagrees({uci: 'd2d4', probs: new Map([])}) === false);
     }
 
     // ---- game phases (lichess's Divider) ---------------------------------------------------------
@@ -9004,7 +8928,7 @@ const G1 = (() => {
     const rq = bodyOf('request_humanize_maia');
     ok('...and it never fetches the Maia net by itself: the request still needs a Maia option already on',
        rq.indexOf("if (!humanize_flag('humanize_maia', HZ_MAIA_DEFAULT)) return;") > 0
-       && rq.indexOf("if (!humanize_flag('humanize_maia', HZ_MAIA_DEFAULT)") < rq.indexOf('human_once('));
+       && rq.indexOf("if (!humanize_flag('humanize_maia', HZ_MAIA_DEFAULT)") < rq.indexOf('human_probs('));
 }
 // ==== END PANEL CLICK-THROUGH ONLY UNDER THE PANEL ====
 
@@ -12503,41 +12427,6 @@ const G1 = (() => {
     ok('VIS-PANELBOARD-5: up to 4 badges and labels on one square never overlap and stay on the board, either way up', bad.length === 0, bad.slice(0, 6));
     ok('VIS-PANELBOARD-5: ...slot 0 keeps the old spot', /cx='4.5' cy='4.16'/.test(vm.runInContext(`arrow_badge_svg(4.5, 4.5, '#000', 1, '', 0)`, c)));
 }
-// ---- audit 3.1.343 POPUP5-RARE-1: a failed Maia-3 load was retried on every engine frame, with no backoff ----
-{
-    const s = panelSource();
-    const c = vm.createContext({sent: [], listeners: new Set(), now: 1000000});
-    vm.runInContext(`const ENGINE_CLIENT = '7'; var config = {threat_human_elo: 1500};
-        const Date = {now: () => now};
-        const safety_human_cache = new Map(), human_inflight = new Map();
-        const chrome = {runtime: {sendMessage: (m) => { sent.push(m); return Promise.resolve(); },
-            onMessage: {addListener: (f) => listeners.add(f), removeListener: (f) => listeners.delete(f)}}};
-        ${['threat_human_id', 'threat_human_elo_loaded', 'threat_human_ready', 'threat_human_cache'].map(n => declSrc(s, n)).join('\n')}
-        ${declSrc(s, 'HUMAN_RETRY_MS')}
-        ${declSrc(s, 'threat_human_failed_at')}
-        ${declSrc(s, 'threat_human_elo')}
-        ${declSrc(s, 'ensure_threat_human')}`, c);
-    const inits = () => c.sent.filter(m => m.cmd === 'init').length;
-    const tick = () => new Promise(r => setImmediate(r));
-    (async () => {
-        // the offscreen document answers the init with an error, as an offline or blocked model download does
-        const first = vm.runInContext('ensure_threat_human()', c);
-        await tick();
-        for (const f of [...c.listeners]) f({fromOffscreen: true, clientId: '7:hr', kind: 'error', error: 'MPH-N01'});
-        let failed = false; await first.catch(() => { failed = true; }); await tick();
-        ok('POPUP5-RARE-1: the failed load rejects', failed && inits() === 1, inits());
-        // the next engine frames, a moment later: no new init, no new download
-        let rejected = 0;
-        for (let i = 0; i < 5; i++) { c.now += 200; await vm.runInContext('ensure_threat_human()', c).catch(() => { rejected++; }); }
-        ok('POPUP5-RARE-1: asks in the next 30 s reject at once and send no new init (was one init, and one download, per frame)',
-           rejected === 5 && inits() === 1, {rejected, inits: inits()});
-        // after the backoff, one new attempt
-        c.now += 30000;
-        vm.runInContext('ensure_threat_human()', c).catch(() => {});
-        await tick();
-        ok('POPUP5-RARE-1: ...after 30 s the load is tried again, once', inits() === 2, inits());
-    })();
-}
 // ---- audit 3.1.343 POPUP5-VIS-10: a failed arrow eval was labelled '?', the chess "mistake" glyph ----
 {
     const s = panelSource();
@@ -13733,7 +13622,7 @@ const G1 = (() => {
         const timers = [], log = [], row = {text: 'Score: 0.31', replaceChildren() { this.text = ''; }};
         const c = vm.createContext({console: {log() {}, warn() {}}, log, row, setTimeout: (f) => timers.push(f), clearTimeout() {}});
         const spies = ['redraw_after_flip', 'render_alt_lines', 'update_best_move_suffix', 'render_move_reason', 'draw_moves', 'update_evaluation', 'abandon_search', 'request_fen', 'on_new_pos', 'search_same_position',
-            'search_again_at_new_width', 'request_automove', 'autoplay_best_move', 'push_config', 'ensure_classifier', 'redraw_user_arrows', 'send_to_active_tab', 'render_explorer', 'render_panel_line', 'sync_quick_settings', 'keep_alive', 'keep_alive_wanted', 'forget_human_replies', 'request_threat_human', 'second_opinion_rating_changed'];
+            'search_again_at_new_width', 'request_automove', 'autoplay_best_move', 'push_config', 'ensure_classifier', 'redraw_user_arrows', 'send_to_active_tab', 'render_explorer', 'render_panel_line', 'sync_quick_settings', 'keep_alive', 'keep_alive_wanted', 'request_threat_human', 'second_opinion_rating_changed'];
         vm.runInContext(`var config = {computer_evaluation: true, autoplay: true}, PANEL_BOOTED = true, config_watch_on = false, listener = null, resync_after_config_change = false, setup_fen = null;
             var last_eval = {fen: 'F', bestmove: 'e2e4', lines: [{move: 'e2e4'}]}, last_eval_string = 'S', fourpc = false, fourpc_board_shown = () => fourpc, arrow_eval_side_of = (x) => x, ours = true, our_turn_now = () => ours;
             var chrome = {storage: {onChanged: {addListener: (f) => { listener = f; }}}}, PANEL_ROOT = {getElementById: (id) => (id === 'evaluation' ? row : null)};
@@ -14181,10 +14070,6 @@ const G1 = (() => {
        /if \(key === 'user_arrow_evals' \|\| key === 'user_arrow_replies' \|\| key === 'arrow_eval_side'\) \{\s*if \(key === 'user_arrow_evals' && !value\) ua_dispose\(\);\s*redraw_user_arrows\(\);/.test(watch));
     ok('PART-CALLS-1: a player-book setting resets the book before asking again',
        /if \(key === 'player_book' \|\| key === 'player_book_user' \|\| key === 'player_book_wins'\) \{\s*reset_player_book\(\);\s*maybe_player_book\(\);/.test(watch));
-    ok('PART-CALLS-1: a Human Reply rating change forgets the old replies',
-       /if \(key === 'threat_human' \|\| key === 'threat_human_elo'\) \{\s*last_eval\.humanReply = null;\s*forget_human_replies\(\);/.test(watch));
-    ok('PART-CALLS-1: a Second Opinion rating change forgets the old choices',
-       /forget_human_choices\(\);/.test(declSrc(psrc, 'second_opinion_rating_changed')));
     ok('PART-CALLS-1: the settings are wired in one call each, the toggles through on_toggle_changed and the slider fills last',
        QUICK_SETTINGS.length === 25 && QUICK_SETTINGS[21] === 'wire_range_fills'
        && /addEventListener\('change', \(\) => on_toggle_changed\(key, elem\.checked\)\);/.test(declSrc(psrc, 'wire_toggles')));
@@ -14232,12 +14117,12 @@ const G1 = (() => {
         const line = {innerHTML: ''};
         const c = make(['=last_best_move_line', 'update_best_move', 'update_best_move_suffix', 'readout_extras', 'apply_live_config_key'], `
             var config = {second_opinion: true, variant: 'chess', human_error: false}, PANEL_ROOT = {getElementById: () => line};
-            var last_eval = {fen: 'F', bestmove: 'e2e4', lines: [{move: 'e2e4'}]}, asked = 0, LIST = [{uci: 'd2d4', prob: 0.4}], prep = '';
+            var last_eval = {fen: 'F', bestmove: 'e2e4', lines: [{move: 'e2e4'}]}, asked = 0, LIST = new Map([['d2d4', 0.4]]), prep = '';
             var readout_text = (x) => (typeof x === 'function' ? x() : x), none = () => '';
             var puzzle_label = none, move_confidence_label = none, human_reply_label = none, human_error_label = none, player_book_label = none,
                 safety_net_label = none, session_stats_label = none, opp_prep_label = () => prep;
-            var threat_human_elo = () => 1500, forget_human_choices = () => {}, notate = (f, m) => m, i18n = (k, d, v) => String(d).replace(/\\{(\\w+)\\}/g, (m, x) => (v && x in v ? v[x] : m));
-            var reply = null, safety_human_choices = async () => { asked++; return reply ? reply(asked) : LIST; }, draw_moves = () => {}, apply_engine_strength_key = () => {};
+            var threat_human_elo = () => 1500, notate = (f, m) => m, i18n = (k, d, v) => String(d).replace(/\\{(\\w+)\\}/g, (m, x) => (v && x in v ? v[x] : m));
+            var reply = null, human_probs = async () => { asked++; return reply ? reply(asked) : LIST; }, draw_moves = () => {}, apply_engine_strength_key = () => {};
             var update_line_height = () => {}, abandon_search = () => {}, ensure_classifier = () => {}, mark_config_resync = () => {};`, {line});
         c.MephistoParts = {};
         run(c, fs.readFileSync(ROOT + '/src/popup/second-opinion.js', 'utf8'));
@@ -14264,7 +14149,7 @@ const G1 = (() => {
         // no answer: a load that failed is asked again on every later frame (the client holds it back), an empty list once
         const asks = async (reply, frames) => { c.reply = reply; run(c, `config.second_opinion = true; last_eval = {fen: 'F', bestmove: 'e2e4', lines: [{move: 'e2e4'}]}; asked = 0;`);
             for (let i = 0; i < frames; i++) { run(c, `request_second_opinion('F', 'e2e4')`); await new Promise(r => setTimeout(r, 0)); } return [c.asked, /d2d4/.test(line.innerHTML)].join(); };
-        const failed = await asks((n) => { if (n < 3) throw new Error('no net'); return [{uci: 'd2d4', prob: 0.4}]; }, 5), empty = await asks(() => [], 5);
+        const failed = await asks((n) => { if (n < 3) throw new Error('no net'); return new Map([['d2d4', 0.4]]); }, 5), empty = await asks(() => null, 5);
         ok('Second Opinion: a net that failed to load is asked again and shown; an empty answer is asked for once more', failed === '3,true' && empty.startsWith('2,'), [failed, empty]);
     } catch (e) { ok('BUG-04 (3.1.347): harness ran', false, String(e.stack || e)); }
 })();

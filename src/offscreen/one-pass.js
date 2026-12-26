@@ -29,7 +29,7 @@ export function onePassEngine({name, listen, elos = [], predict, eachPly = () =>
     const options = {MultiPV: 1, SelfElo: elos[0] || 1500, OppoElo: elos[1] || 1500};
     let position = [], over = false;
 
-    async function answer([fen, moves], {MultiPV, SelfElo, OppoElo}) {
+    async function answer([fen, moves], {MultiPV, SelfElo, OppoElo, probs}) {
         const board = new self.Chess('chess', fen);
         const plies = [eachPly(board)];
         for (const uci of (moves || '').split(/\s+/).filter(Boolean)) {
@@ -39,9 +39,10 @@ export function onePassEngine({name, listen, elos = [], predict, eachPly = () =>
         const legal = board.moves({verbose: true}).map(m => m.from + m.to + (m.promotion || ''));
         if (!legal.length) return listen('bestmove (none)');
         const {moves: ranked, cp} = await predict({board, plies, legal, black: board.turn() === 'b', selfElo: SelfElo, oppoElo: OppoElo});
+        if (probs) listen('info string maiaprobs ' + ranked.map(([uci, prob]) => `${uci} ${Math.round(prob * 10000)}`).join(' '));
         // Best first (multipv 1 resets the panel's lines), and `maiaprob` (ten-thousandths) before `pv`,
         // which parseInfo reads to the end.
-        ranked.slice(0, MultiPV).forEach(([uci, prob], i) =>
+        else ranked.slice(0, MultiPV).forEach(([uci, prob], i) =>
             listen(`info depth 1 multipv ${i + 1} score cp ${cp} maiaprob ${Math.round(prob * 10000)} pv ${uci}`));
         listen(`bestmove ${ranked[0][0]}`);
     }
@@ -61,7 +62,9 @@ export function onePassEngine({name, listen, elos = [], predict, eachPly = () =>
                 const m = /^position (?:fen (.+?)|startpos)(?: moves (.*))?$/.exec(line);
                 if (m) position = [m[1], m[2]];
             } else if (line.startsWith('go')) {
-                const asked = [position, {...options}];
+                // `go probs <elo>`: how likely each move is for a player of that rating, all in one line
+                const probs = Number(/^go probs (\d+)/.exec(line)?.[1]);
+                const asked = [position, probs ? {probs, SelfElo: probs, OppoElo: probs} : {...options}];
                 // A failed pass still owes a `bestmove`, or the panel sits on "calculating" for good (the
                 // watchdog stands down because `isready` is answered here).
                 served = served.then(() => over || answer(...asked)).catch(e => {
