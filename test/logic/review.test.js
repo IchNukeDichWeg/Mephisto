@@ -1,6 +1,8 @@
 // Logic checks: Game Review and classify-core.js.
 // Run alone with: node test/logic/review.test.js
-const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, declsOf, clickWiring, panelSource, reviewSource, analysisSource} = require('./harness');
+const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, declsOf, clickWiring, panelSource, reviewSource, analysisSource, source} = require('./harness');
+// ee-host.js with the store helper its page loads first
+const EE_HOST = source('src/scripts/idb-kv.js') + source('src/options/pages/review/ee-host.js');
 // onRun's slices: keeping the game is review-store.test.js's business
 const KEEP = '\nasync function keepGame() {}\nfunction showKept() {}\nvar batchRow = typeof batchRow === "undefined" ? (r) => r : batchRow;\nvar practice = {stop() {}}, endRetry = typeof endRetry === "function" ? endRetry : () => {}, retry = typeof retry === "undefined" ? null : retry;\n';
 // how each kind of run begins and ends, for the contexts that start one; the classifier's engine is there
@@ -631,7 +633,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
 }
 // ---- OPT-8: the classifier search times out on silence, not on a slow position ----
 {
-    const src = fs.readFileSync(ROOT + '/src/options/pages/review/ee-host.js', 'utf8');
+    const src = EE_HOST;
     ok('every engine line re-arms the timer', /if \(m\.type === 'line'\) \{[\s\S]{0,300}?bump\(\);\s*if \(onLine\) onLine\(String\(m\.line\)\);/.test(src));
 }
 // ---- OPT-9: Stop in a batch keeps the finished games ----
@@ -1957,7 +1959,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
 })();
 // ---- audit 3.1.331 EEHOST-1: an engine update keeps the installed engine readable until the new one is stored ----
 (async () => {
-    const src = fs.readFileSync(ROOT + '/src/options/pages/review/ee-host.js', 'utf8');
+    const src = EE_HOST;
     const rsrc = reviewSource();
     // ee-host.js with an in-memory IndexedDB and a fetch that serves `JS of <ver>` / the version's bytes
     const load = (fetchImpl) => {
@@ -2041,7 +2043,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
 })();
 // ---- audit 3.1.331 EEHOST-2: Check for update says it could not reach chess.com instead of "newest build" ----
 (async () => {
-    const src = fs.readFileSync(ROOT + '/src/options/pages/review/ee-host.js', 'utf8');
+    const src = EE_HOST;
     const rsrc = reviewSource();
     const isrc = fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8');
     const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
@@ -2290,7 +2292,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
 })();
 // ---- audit 3.1.332 EEHOST-1: Check for update stops after a bounded number of probes when every HEAD answers 200 ----
 (async () => {
-    const src = fs.readFileSync(ROOT + '/src/options/pages/review/ee-host.js', 'utf8');
+    const src = EE_HOST;
     const isrc = fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8');
     const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
     const check = async (answer) => {
@@ -2501,7 +2503,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     ok('REVIEW-16 (3.1.333): no "switched to 4-player" note when it already was', /if \(current === '4pc'\) return '';\s*setCfg\('rv_variant', '4pc'\)/.test(rsrc)); }
 // ---- audit 3.1.335 EEHOST-1: the engine cache settles on the transaction commit, so an aborted write is not "stored" ----
 (async () => {
-    const src = fs.readFileSync(ROOT + '/src/options/pages/review/ee-host.js', 'utf8');
+    const src = EE_HOST;
     // An IndexedDB that behaves like the spec on the point at issue: the request's success fires first,
     // the write lands only when the transaction commits, and a commit can still abort (disk full while
     // Chromium writes the big value out as a blob file). `abortKey` names the put whose commit aborts.
@@ -3186,7 +3188,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     const budget = tipBefore('Search budget');
     const clf = tipBefore('chess.com classifier (local)');
     ok('REVIEWHTML-2 (3.1.337): both tooltips found', !!budget && !!clf);
-    const src = fs.readFileSync(ROOT + '/src/options/pages/review/ee-host.js', 'utf8');
+    const src = EE_HOST;
     const tiersSrc = /const EE_TIERS = \{[\s\S]*?\n\};/.exec(src)[0];
     const T = vm.runInContext(tiersSrc.replace('const EE_TIERS =', '(') .replace(/;\s*$/, ')'),
                               vm.createContext({SF_BUILD: 'sf18', SF16_BUILD: 'sf16'}));
@@ -3202,7 +3204,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
 }
 // ---- audit 3.1.337 EEHOST-1: a remembered engine version below the EE_VERSION floor loses to it, and blobs below the floor are swept ----
 (async () => {
-    const src0 = fs.readFileSync(ROOT + '/src/options/pages/review/ee-host.js', 'utf8');
+    const src0 = EE_HOST;
     const anchor = /const EE_VERSION = '[\d.]+';/;
     ok('EEHOST-1 (3.1.337): ee-host.js still declares the EE_VERSION floor', anchor.test(src0));
     // ee-host.js as a later release would ship it (floor raised to `floor`), over an in-memory IndexedDB
@@ -3628,7 +3630,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
 
 // G4: ee-host.js pure helpers and the update probe, run against a fake CDN.
 (async () => {
-    const src = fs.readFileSync(ROOT + '/src/options/pages/review/ee-host.js', 'utf8');
+    const src = EE_HOST;
     const c = vm.createContext({console});
     c.self = c;
     const ee = vm.runInContext(src.replace(/^export \{[^}]*\};?\s*$/m, '')
@@ -4504,7 +4506,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
 }
 // ---- TRICKY-EE: chess.com's Tricky class is asked for and kept, from their local classifier and their server review ----
 {
-    const src = fs.readFileSync(ROOT + '/src/options/pages/review/ee-host.js', 'utf8');
+    const src = EE_HOST;
     const c = vm.createContext({console});
     c.self = c;
     const ee = vm.runInContext(src.replace(/^export \{[^}]*\};?\s*$/m, '') + '\n({eeCommands, EE_CLASS})', c);
@@ -4569,7 +4571,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
 }
 // ---- CHARM: chess.com's human-move model, opt-in like their engines, loaded ahead of the game for Tricky ----
 (async () => {
-    const src = fs.readFileSync(ROOT + '/src/options/pages/review/ee-host.js', 'utf8');
+    const src = EE_HOST;
     const store = new Map(), later = (f) => setTimeout(f, 0), fetched = [], listeners = [], posted = [];
     const indexedDB = {open() { const rq = {}; later(() => { rq.result = {close() {}, transaction() { const tx = {objectStore() {
         const op = (fn) => { const r = {}; later(() => { r.result = fn(); r.onsuccess && r.onsuccess(); later(() => tx.oncomplete && tx.oncomplete()); }); return r; };
@@ -4669,7 +4671,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
 // TRICKY FLOOR (17.12.2026): Tricky needs chess.com's Charm model. 1.130.70 asks for the model chess.com still
 // serves and grades Tricky; 1.124.57 asks for m-spiffy-emu and grades none (builds in between unchecked).
 {
-    const src = fs.readFileSync(ROOT + '/src/options/pages/review/ee-host.js', 'utf8');
+    const src = EE_HOST;
     const floor = (src.match(/^const EE_VERSION = '([\d.]+)';/m) || [])[1];
     const [ma, mi, pa] = String(floor).split('.').map(Number);
     eq('TRICKY-FLOOR: the classifier floor is at least 1.130.70, the first build that loads the Charm model',
@@ -4678,7 +4680,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
 
 // EE-SWEPT (17.12.2026): a build swept by a raised floor is named once, so the bare Download button has a reason.
 (async () => {
-    const src0 = fs.readFileSync(ROOT + '/src/options/pages/review/ee-host.js', 'utf8');
+    const src0 = EE_HOST;
     const load = (seed) => {
         const store = seed, later = (f) => setTimeout(f, 0);
         const indexedDB = {open() { const rq = {}; later(() => { rq.result = {close() {}, transaction() { const tx = {objectStore() {
@@ -6009,7 +6011,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
 (async () => {
     try {
         // 1. the real eeRun: a sandbox that never answers, Stop pressed 50 ms in
-        const src = fs.readFileSync(ROOT + '/src/options/pages/review/ee-host.js', 'utf8');
+        const src = EE_HOST;
         const listeners = new Set();
         let removed = 0;
         const c = vm.createContext({Promise, Error, String, Object, setTimeout, clearTimeout, setInterval, clearInterval, console,

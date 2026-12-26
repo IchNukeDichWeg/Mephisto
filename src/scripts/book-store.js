@@ -3,32 +3,9 @@
 // bufferLookup answers in O(log n) off the bytes with no parse. The panel asks the worker per position.
 // Requires /lib/polyglot-random.js and /src/options/util/polyglot.js first.
 (function () {
-    const DB_NAME = 'mephisto-books';
-    const STORE = 'books';
     const KEY = 'active';       // one book: loading another replaces it
     const PLAYER = 'player';    // the last Player Book the worker built, {key, at, book, used}
-
-    function openDb() {
-        return new Promise((resolve, reject) => {
-            const rq = indexedDB.open(DB_NAME, 1);
-            rq.onupgradeneeded = () => rq.result.createObjectStore(STORE);
-            rq.onsuccess = () => resolve(rq.result);
-            rq.onerror = () => reject(rq.error);
-        });
-    }
-
-    function idb(mode, fn) {
-        return openDb().then(db => new Promise((resolve, reject) => {
-            const tx = db.transaction(STORE, mode);
-            const rq = fn(tx.objectStore(STORE));
-            // Settled by the TRANSACTION: a put can succeed and its commit still abort (disk full),
-            // which fires only abort.
-            const fail = () => { reject(tx.error || rq.error || new Error('transaction aborted')); db.close(); };
-            tx.oncomplete = () => { resolve(rq.result); db.close(); };
-            tx.onerror = fail;
-            tx.onabort = fail;
-        }));
-    }
+    const idb = idbStore('mephisto-books', 'books');
 
     // A .bin is 16-byte entries sorted by key; junk would read as "out of book" forever. The sort
     // check samples pairs rather than scanning 200MB.

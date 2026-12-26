@@ -9,8 +9,6 @@
 const EE_VERSION = '1.130.70';
 let eeVer = EE_VERSION;
 const eeBase = (v = eeVer) => `https://www.chess.com/r2/assets-chess-engine/explanation-engine/${v}/default/`;
-const EE_DB = 'mephisto-ee';
-const EE_STORE = 'assets';
 
 // CHESS.COM'S OWN STOCKFISH, optional, downloaded the same way: their classifier is only as faithful as
 // its evals, and our closest build differs by 30-60cp here and there at depth 10. GPLv3, fetched anyway
@@ -51,27 +49,7 @@ const eeTier = (k) => EE_TIERS[k] || EE_TIERS.card;
 // their WASM reads `#<wasm>,<mode>`: `#wasm,` works, `#wasm,worker` never answers `uci` (measured)
 const SF_HASH_SUFFIX = ',';
 
-function eeOpenDb() {
-    return new Promise((resolve, reject) => {
-        const rq = indexedDB.open(EE_DB, 1);
-        rq.onupgradeneeded = () => rq.result.createObjectStore(EE_STORE);
-        rq.onsuccess = () => resolve(rq.result);
-        rq.onerror = () => reject(rq.error);
-    });
-}
-
-function eeIdb(mode, fn) {
-    return eeOpenDb().then(db => new Promise((resolve, reject) => {
-        const tx = db.transaction(EE_STORE, mode);
-        const rq = fn(tx.objectStore(EE_STORE));
-        // settled by the TRANSACTION: the commit of a 7-69 MB value can still abort on a full disk,
-        // and resolving on the request let eeUpdate drop the old engine for one that never landed
-        const fail = () => { reject(tx.error || rq.error || new Error('transaction aborted')); db.close(); };
-        tx.oncomplete = () => { resolve(rq.result); db.close(); };
-        tx.onerror = fail;
-        tx.onabort = fail;
-    }));
-}
+const eeIdb = idbStore('mephisto-ee', 'assets');
 
 // keyed by version: a newer engine is a different classifier
 const kJs = (v = eeVer) => `js:${v}`;

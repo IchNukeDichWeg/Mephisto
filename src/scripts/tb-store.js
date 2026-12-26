@@ -5,30 +5,8 @@
 
 (() => {
 
-const DB_NAME = 'mephisto-tablebases';
-const STORE = 'dir';
 const KEY = 'active';
-
-function openDb() {
-    return new Promise((resolve, reject) => {
-        const req = indexedDB.open(DB_NAME, 1);
-        req.onupgradeneeded = () => req.result.createObjectStore(STORE);
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => reject(req.error);
-    });
-}
-
-function idb(mode, fn) {
-    return openDb().then(db => new Promise((resolve, reject) => {
-        const tx = db.transaction(STORE, mode);
-        const out = fn(tx.objectStore(STORE));
-        // A failed commit (disk full) fires only abort; without onabort the buttons hung forever.
-        const fail = () => { db.close(); reject(tx.error || new Error('transaction aborted')); };
-        tx.oncomplete = () => { db.close(); resolve(out.result); };
-        tx.onerror = fail;
-        tx.onabort = fail;
-    }));
-}
+const idb = idbStore('mephisto-tablebases', 'dir');
 
 function saveHandle(handle) { return idb('readwrite', s => s.put(handle, KEY)); }
 

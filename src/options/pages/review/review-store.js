@@ -5,7 +5,6 @@
 'use strict';
 
 const Core = root.MephistoReviewCore;
-const DB_NAME = 'mephisto-reviews', STORE = 'games';
 const DAY = 24 * 60 * 60 * 1000;
 // solved n times in a row: back after this many days. A failed one is back at once.
 const REST_DAYS = [0, 1, 3, 7, 21, 60];
@@ -82,25 +81,7 @@ function history(games) {
 }
 
 // ---- the database -------------------------------------------------------------------------------
-function open() {
-    return new Promise((resolve, reject) => {
-        const rq = indexedDB.open(DB_NAME, 1);
-        rq.onupgradeneeded = () => rq.result.createObjectStore(STORE, {keyPath: 'id'});
-        rq.onsuccess = () => resolve(rq.result);
-        rq.onerror = () => reject(rq.error);
-    });
-}
-// `fn` gets the object store and may return a request; settled by the TRANSACTION, whose commit can still fail
-async function run(mode, fn) {
-    const db = await open();
-    try {
-        return await new Promise((resolve, reject) => {
-            const tx = db.transaction(STORE, mode), rq = fn(tx.objectStore(STORE));
-            tx.oncomplete = () => resolve(rq?.result);
-            tx.onerror = tx.onabort = () => reject(tx.error || rq?.error || new Error('transaction aborted'));
-        });
-    } finally { db.close(); }
-}
+const run = idbStore('mephisto-reviews', 'games', {keyPath: 'id'});
 const games = () => run('readonly', s => s.getAll());
 const clear = () => run('readwrite', s => s.clear());
 // read and written in one transaction: the practice may be marking the same game in another tab

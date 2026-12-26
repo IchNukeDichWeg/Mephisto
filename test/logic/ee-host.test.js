@@ -20,7 +20,7 @@ function eeWorld({sandbox = () => {}, ...state} = {}) {
         window: {addEventListener: (t, l) => heard.add(l), removeEventListener: (t, l) => heard.delete(l)}, ...state});
     c.self = c;
     const names = /export \{([^}]*)\}/.exec(source('src/options/pages/review/ee-host.js'))[1];
-    return {ee: vm.runInContext(source('src/options/pages/review/ee-host.js').replace(/^export \{[^}]*\};?\s*$/m, '') + `\n({${names}})`, c), heard, live, c};
+    return {ee: vm.runInContext(source('src/scripts/idb-kv.js') + source('src/options/pages/review/ee-host.js').replace(/^export \{[^}]*\};?\s*$/m, '') + `\n({${names}})`, c), heard, live, c};
 }
 const settle = (p) => p.then(() => 'done', (e) => e.message);
 const within = (p, ms) => Promise.race([p, new Promise(r => setTimeout(r, ms, 'still going'))]);

@@ -2,7 +2,7 @@
 const {vm, eq, chessWorld} = require('./harness');
 const {fakeIndexedDB} = require('../fake-page');
 const idb = fakeIndexedDB(), c = chessWorld({console, Promise, indexedDB: idb},
-    ['src/scripts/classify-core.js', 'src/options/pages/review/review-core.js', 'src/options/pages/review/review-store.js']);
+    ['src/scripts/idb-kv.js', 'src/scripts/classify-core.js', 'src/options/pages/review/review-core.js', 'src/options/pages/review/review-store.js']);
 const Store = c.MephistoReviewStore, DAY = 24 * 60 * 60 * 1000;
 
 // a report as assemble() leaves it, on real positions
