@@ -1070,13 +1070,28 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
         const c = vm.createContext({console: {log() {}, warn() {}}, AbortSignal, AbortController, setTimeout, clearTimeout,
             tbBrowserNeedsAllow: false, tablebaseBrowserLocal: async () => local, tablebaseLocal: async () => null,
             lichess_blocked: async () => false, lichess_note_response: () => false, fetch: async (u) => { sent.push(u); return {ok: false, status: 404}; }});
-        vm.runInContext(decls(bg, ['TABLEBASE_HOST', 'TABLEBASE_PATHS', 'tablebaseCache', 'TABLEBASE_CACHE_MAX', 'tbMergeOnlineDtm', 'tablebaseLookup', 'cacheAdd']) + '\nthis.ask = tablebaseLookup;', c);
+        vm.runInContext(decls(bg, ['TABLEBASE_HOST', 'TABLEBASE_PATHS', 'tablebaseCache', 'TABLEBASE_CACHE_MAX', 'TB_DTM_WAIT_MS', 'tbMergeOnlineDtm', 'tablebaseLookup', 'cacheAdd']) + '\nthis.ask = tablebaseLookup;', c);
         await c.ask({fen, variant: 'chess'});
         return sent.length;
     };
     const FIVE = '8/8/8/8/8/k7/8/KQ2n1n1 w - - 0 1', SIX = '8/8/8/8/8/k7/8/KQ1rn1n1 w - - 0 1';
     const got = [await asked(FIVE, 5), await asked(SIX, 5), await asked(SIX, null)];
     ok('TB-ONLINE: a position the local files answer still goes to lichess at 5 men or fewer, and above that only without DTZ', got.join() === '1,0,1', got);
+    // a request that never answers: the wait is counted in the deadline it was given, not in real time
+    const slow = async (dtz) => {
+        const waits = [];
+        const c = vm.createContext({console: {log() {}, warn() {}}, tbBrowserNeedsAllow: false, tablebaseLocal: async () => null,
+            AbortSignal: {timeout: (ms) => ms}, AbortController, setTimeout, clearTimeout,
+            tablebaseBrowserLocal: async () => ({category: 'win', dtz, moves: [{uci: 'a2a3', category: 'loss', dtz: dtz && -dtz}]}),
+            lichess_blocked: async () => false, lichess_note_response: () => false,
+            fetch: async (u, o) => { waits.push(o.signal); throw Object.assign(new Error('signal timed out'), {name: 'TimeoutError'}); }});
+        vm.runInContext(decls(bg, ['TABLEBASE_HOST', 'TABLEBASE_PATHS', 'tablebaseCache', 'TABLEBASE_CACHE_MAX', 'TB_DTM_WAIT_MS', 'tbMergeOnlineDtm', 'tablebaseLookup', 'cacheAdd']), c);
+        const r = [await c.tablebaseLookup({fen: FIVE, variant: 'chess'}), await c.tablebaseLookup({fen: FIVE, variant: 'chess'})];
+        return r.map(x => x.category).concat(waits).join();
+    };
+    const waited = [await slow(5), await slow(null)];
+    ok('TB-ONLINE: a complete local answer waits half a second for lichess at most, a WDL-only one 4 s, and lichess is asked again next time',
+       waited.join(' ') === 'win,win,500,500 win,win,4000,4000', waited);
     // every language names lichess for the lookup AND for this request; the old texts promised that nothing left the machine
     const bad = [];
     for (const f of fs.readdirSync(ROOT + '/src/i18n/locales')) {
@@ -1655,7 +1670,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
     try { vm.runInContext(`var TABLEBASE_HOST = 'https://tb', lichess_blocked = () => false, lichess_note_response = () => {};
         var fetch = async () => ({ok: true, json: async () => ({dtm: -21, dtz: -9, category: 'blessed-loss', moves: [
             {uci: 'b4b3', category: 'win', dtz: 7, dtm: 21}, {uci: 'a5a4', category: 'cursed-win', dtz: 8, dtm: 19}]})});\n`
-        + decls(bg, ['tbMergeOnlineDtm']) + 'this.merge = tbMergeOnlineDtm;', c); }
+        + decls(bg, ['TB_DTM_WAIT_MS', 'tbMergeOnlineDtm']) + 'this.merge = tbMergeOnlineDtm;', c); }
     catch (e) { console.log('slice threw: ' + e.message); }
     (async () => {
         const local = {category: 'loss', dtz: null, source: 'local', moves: [
@@ -2026,7 +2041,7 @@ print(r['category'], r['moves'][0]['uci'] if r['moves'] else '-', ','.join(sorte
         var fetch = async () => ({ok: true, json: async () => ({dtm: 1, dtz: 1, category: 'win', moves: [
             {uci: 'a7a8', category: 'loss', dtz: -1, dtm: null, checkmate: true}, {uci: 'd1d2', category: 'loss', dtz: -2, dtm: -2, zeroing: true},
             {uci: 'a7b7', category: 'loss', dtz: -2, dtm: -4}]})});\n`
-        + decls(bg, ['tbMergeOnlineDtm']) + 'this.merge = tbMergeOnlineDtm;', c); }
+        + decls(bg, ['TB_DTM_WAIT_MS', 'tbMergeOnlineDtm']) + 'this.merge = tbMergeOnlineDtm;', c); }
     catch (e) { console.log('slice threw: ' + e.message); }
     (async () => {
         const local = {category: 'win', dtz: null, source: 'local', moves: [

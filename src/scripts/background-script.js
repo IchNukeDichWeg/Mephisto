@@ -960,12 +960,16 @@ async function tablebaseLocal(fen) {
 
 // Borrow lichess's Gaviota dtm (<=5 men only) into a LOCAL answer and re-rank like lichess's
 // moves[0]; a WDL-only answer borrows dtz too. Every failure leaves the local answer untouched.
+// Returns true when lichess was too slow: ask again at the next lookup.
+// The verdict and the best move are known already, so the mate distance is worth only a short wait
+// (a good answer took 40-70 ms here); a WDL-only answer has no usable move without the borrowed dtz.
+const TB_DTM_WAIT_MS = 500;
 async function tbMergeOnlineDtm(local, fen, path) {
   try {
     const men = (fen.split(' ')[0].match(/[a-zA-Z]/g) || []).length;
     const noDtz = local.dtz == null || local.moves.some(m => m.dtz == null);
     if ((men > 5 && !noDtz) || await lichess_blocked()) return;
-    const r = await fetch(`${TABLEBASE_HOST}/${path}?fen=${encodeURIComponent(fen)}`, {signal: AbortSignal.timeout(4000)});
+    const r = await fetch(`${TABLEBASE_HOST}/${path}?fen=${encodeURIComponent(fen)}`, {signal: AbortSignal.timeout(noDtz ? 4000 : TB_DTM_WAIT_MS)});
     lichess_note_response(r, 'tablebase');
     const online = r.ok ? await r.json() : null;
     if (!online || !Array.isArray(online.moves)) return;
@@ -979,7 +983,7 @@ async function tbMergeOnlineDtm(local, fen, path) {
       if (m.dtz == null && typeof o?.dtz === 'number') m.dtz = o.dtz;
     }
     self.MephistoSyzygy.judgeAndRank(local, fen);   // again: a borrowed dtz can change a verdict
-  } catch { /* offline / aborted: the local answer stands alone */ }
+  } catch (e) { return e?.name === 'TimeoutError'; }   // offline or too slow: the local answer stands alone
 }
 
 // Settings' "Check": what the folder holds, or the error a user can fix (the probe path just goes online).
@@ -1393,9 +1397,9 @@ async function tablebaseLookup({fen, variant}) {
     if (needsAllow) console.warn('Mephisto: local tablebase folder needs Re-allow in Settings - asking elsewhere');
     if (!local) local = await tablebaseLocal(fen);
     if (local) {
-      await tbMergeOnlineDtm(local, fen, path);   // Syzygy has no mate distances
+      const late = await tbMergeOnlineDtm(local, fen, path);   // Syzygy has no mate distances
       console.log('[Tablebase] local', fen, `${local.category} (${local.moves?.length ?? 0} moves${local.dtm != null ? ', dtm merged' : ''})`);
-      cacheAdd(tablebaseCache, TABLEBASE_CACHE_MAX, key, local);
+      if (!late) cacheAdd(tablebaseCache, TABLEBASE_CACHE_MAX, key, local);
       return local;
     }
   }
