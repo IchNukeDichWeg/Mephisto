@@ -1890,7 +1890,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 { const psrc = panelSource(); const csrc = contentSource();
     ok('a standard-only engine never keeps a variant: at boot, and when it is selected',
        /if \(NO_CHESS960_ENGINES\.includes\(config\.engine\) && config\.variant !== 'chess'\) \{\s*config\.variant = 'chess';/.test(psrc)
-       && (/NO_CHESS960_ENGINES\.includes\(eng\) \|\| config\.variant === 'trapdoor'\) save_setting\('variant', 'chess'\);/.test(psrc) || /const keeps960 = !FAIRY_ENGINES\.includes\(eng\) && !NO_CHESS960_ENGINES\.includes\(eng\);/.test(psrc))); }
+       && /NO_CHESS960_ENGINES\.includes\(eng\) \|\| config\.variant === 'trapdoor'\) save_setting\('variant', 'chess'\);/.test(psrc)); }
 { const psrc = panelSource(); const csrc = contentSource();
     const osrc = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8');
     ok('an open panel keeps its engine lease between moves',
@@ -12362,8 +12362,7 @@ const G1 = (() => {
     const s = panelSource();
     // the live-config handler's own line, run for each key and board state
     const at = s.indexOf("if ((key === 'material_balance' || key === 'square_heatmap')");
-    const line = at < 0 ? s.slice(s.indexOf("if (key === 'material_balance' || key === 'square_heatmap')"), s.indexOf('\n', s.indexOf("if (key === 'material_balance' || key === 'square_heatmap')")))
-                        : s.slice(at, s.indexOf('\n', at));
+    const line = s.slice(at, s.indexOf('\n', at));
     const run = (key, fourpc) => {
         const c = vm.createContext({key, resized: 0});
         vm.runInContext(`var board = {resize() { resized++; }}, board4pc = ${fourpc ? '{}' : 'null'};\n${declSrc(s, 'fourpc_board_shown')}\n${line}`, c);

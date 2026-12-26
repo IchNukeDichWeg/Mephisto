@@ -221,8 +221,8 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     ok('Settings > General: each section heading appears once', (gh.match(/class="set-h"[^>]*>Puzzles</g) || gh.match(/>Puzzles<\/h3>/g) || []).length === 1);
     const psrc = panelSource();
     const fn = declSrc(psrc, 'request_remote_analysis');
-    ok('the native analyse call declares everything it uses (nodes is a parameter; ourTurn is declared or absent)',
-       /request_remote_analysis\(fen, time, moves = null, depth = null, nodes = null\)/.test(fn) && (!/\bourTurn\b/.test(fn) || /const ourTurn\b/.test(fn)));
+    ok('the native analyse call declares everything it uses (nodes is a parameter; ourTurn is absent)',
+       /request_remote_analysis\(fen, time, moves = null, depth = null, nodes = null\)/.test(fn) && !/\bourTurn\b/.test(fn));
     const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
     ok('the panel palette is declared on :host too, so it exists inside the shadow root', /:root, :host \{\s*--mp-bg:/.test(css));
 }
