@@ -860,7 +860,6 @@ function on_panel_message(response, sender) {
         else maia2_oppo_page_gone();
         // the longest clock seen is the base-time proxy Opponent Prep gates on (robust to joining late)
         if (last_clocks?.mine != null) game_max_clock_s = Math.max(game_max_clock_s, last_clocks.mine);
-        if (response.opponent) maybe_opponent_prep(response.opponent);
     }
     if (response.fenresponse && response.dom && response.dom !== 'no') {
         adopt_pushed_position(response);
@@ -888,6 +887,8 @@ function on_panel_message(response, sender) {
         return dispatch_drag_event(response.x1, response.y1, response.x2, response.y2,
                                    sender?.tab?.id, response.travelMs, response.backend, response.through);
     }
+    // after the adoption: a new game forgets the last opponent, and with it an answer asked for before
+    if (response.fenresponse && response.opponent) maybe_opponent_prep(response.opponent);
 }
 
 // The content script could not play a move: say why in the panel, held MOVE_DROPPED_HOLD_MS. A
@@ -5318,8 +5319,9 @@ function reset_for_new_game() {
     forget_opponent_pace();
     forget_book();
     last_pos_eval = opp_alert_armed = null;   // the last game's position is not the one before this one
-    // a new opponent and a new clock: a 15+10 base time must not reach the bullet game after it
-    game_max_clock_s = 0;
+    // a new opponent and a new clock: a 15+10 base time must not reach the bullet game after it. This push's
+    // clock is the new game's already
+    game_max_clock_s = last_clocks?.mine ?? 0;
     reset_opponent_prep();
     reset_end_game();
     session_note_game(eval_history, eval_history_game, eval_history_side);   // fold into the session totals first

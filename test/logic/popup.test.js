@@ -14122,7 +14122,7 @@ const G1 = (() => {
     ok('PART-CALLS-1: a new game resets Opponent Prep and the end-game rules',
        /if \(ply_count < prev_ply_count && ply_count <= 4\) reset_for_new_game\(\);/.test(declSrc(psrc, 'forget_previous_position'))
        && /const ply_count = forget_previous_position\(fen, startFen, moves\);/.test(newPos)
-       && /game_max_clock_s = 0;\s*reset_opponent_prep\(\);\s*reset_end_game\(\);/.test(declSrc(psrc, 'reset_for_new_game')));
+       && /reset_opponent_prep\(\);\s*reset_end_game\(\);/.test(declSrc(psrc, 'reset_for_new_game')));
     ok('PART-CALLS-1: a new position warms the clicks, paints, and starts the countdown on our turn',
        /\n    warm_click_path\(\);/.test(newPos) && /\n    paint_new_position\(fen\);/.test(newPos)
        && /search_start = Date\.now\(\);\s*if \(our_turn\) start_move_countdown\(fen\);/.test(newPos));
