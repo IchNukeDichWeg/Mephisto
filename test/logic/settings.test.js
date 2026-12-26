@@ -2644,14 +2644,12 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
         document: {getElementById: (id) => els[id] || (els[id] = el()), createElement: el,
                    addEventListener(t, f, {signal}) { if (t === 'keydown') { hc.keydown.push(f); signal.addEventListener('abort', () => hc.keydown.splice(hc.keydown.indexOf(f), 1)); } }}});
     vm.runInContext('class Base { handDrawn = []; formElements = []; pullConfigValues() {} }\nclass Page extends Base {\n' + HOTKEY_METHODS.map(generalMethod).join('\n') + '\n}\n'
-                    + 'var visit = new AbortController(), page = new Page(); page.visit = visit.signal; page.initHotkeys();', hc);
-    await Promise.resolve();                                        // initHotkeys renders in a microtask
+                    + 'var visit = new AbortController(), page = new Page(); page.visit = visit.signal; page.initHotkeys(); page.refreshHotkeys();', hc);
     // the button rows of the first init: ORDER starts manual_play, manual_mode, autoplay
     els.hotkey_rows.kids[2].kids[1].on.click();                     // capture Autoplay
     // the update flag lands: options.js injects fresh markup and re-runs init on the cached page
     els = {};
-    vm.runInContext('visit.abort(); page.visit = new AbortController().signal; page.initHotkeys();', hc);
-    await Promise.resolve();
+    vm.runInContext('visit.abort(); page.visit = new AbortController().signal; page.initHotkeys(); page.refreshHotkeys();', hc);
     const press = (key) => { let swallowed = false; for (const f of hc.keydown) f({key, preventDefault() { swallowed = true; }, stopPropagation() {}}); return swallowed; };
     const n = saves.length;
     const swallowed = press('k');                                   // typing in the filter box afterwards
@@ -5119,7 +5117,7 @@ const HK = (() => {
                 hotkeys: () => JSON.parse(store.hotkeys || '{"manual_play":" "}'), hotkeyMacros: () => JSON.parse(store.hotkey_macros || '[]'),
                 hotkeyString: (e) => e.key, hotkeyOwner: () => null,
                 hotkeyPretty: realHotkeyPretty(opts.navigator)}});
-        vm.runInContext('class Page { handDrawn = []; formElements = [];\n' + methods + '}\nvar page = new Page(); page.initHotkeys(); page.initClassifyChips();', c);
+        vm.runInContext('class Page { handDrawn = []; formElements = [];\n' + methods + '}\nvar page = new Page(); page.initHotkeys(); page.refreshHotkeys(); page.initClassifyChips();', c);
         const key = (k, extra) => { let prevented = false;
             doc.keydown.forEach(f => f(Object.assign({key: k, preventDefault() { prevented = true; }, stopPropagation() {}}, extra)));
             return prevented; };
@@ -5135,7 +5133,6 @@ const HK = (() => {
 (async () => {
     const {ok, make} = HK;
     const h = make();
-    await Promise.resolve();                                        // initHotkeys renders in a microtask
     const seen = [];
     h.press('a:manual_play');
     seen.push(h.focused(), h.find('a:manual_play')?.className, h.els.hotkey_macro_msg.textContent !== '');

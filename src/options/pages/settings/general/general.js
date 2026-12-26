@@ -515,7 +515,6 @@ class GeneralSettings extends SettingsPage {
             threads_range.getValue(), memory_range.getValue());
         threads_range.registerChangeListener(limitsWarn);
         memory_range.registerChangeListener(limitsWarn);
-        setTimeout(limitsWarn, 300);   // once the stored values have been pulled into the form
         show_storage_use();
         const computer_evaluation = this.registerFormElement('computer_evaluation', 'Show Computer Evaluation:', 'checkbox', true);
         const threat_analysis = this.registerFormElement('threat_analysis', 'Show Threat Analysis', 'checkbox', false);
@@ -670,7 +669,6 @@ class GeneralSettings extends SettingsPage {
             fit_analysis_limit(out);
             out.innerText = analysis_limit_label(analysis_limit_mode_select.getValue(), analysis_limit_range.getValue());
         };
-        document.getElementById('analysis_limit_range')?.addEventListener('input', sync_analysis_limit);
         follow([analysis_limit_mode_select, analysis_limit_range], sync_analysis_limit);
     }
 
@@ -830,7 +828,6 @@ class GeneralSettings extends SettingsPage {
         onBoard?.addEventListener('change', syncRow);
         paint();
         syncRow();
-        setTimeout(syncRow, 300);   // after the stored value has been pulled into the form
     }
 
     // Local Tablebases: the picked folder's handle (tb-store.js) feeds the in-browser decoder. The row
@@ -1121,28 +1118,27 @@ class GeneralSettings extends SettingsPage {
         // The i18n key of that name, stored beside it: the panel's shortcut sheet and toggle line say the
         // name in the CURRENT language, where the stored label stayed in the one it was picked in.
         // '' when the row's name is not one translated string (the panel then shows the label).
-        const rowKey = (fe) => {
+        const rowKey = (fe, name) => {
             if (fe.elem?.hidden && fe.elem.title) return fe.elem.dataset?.i18nTitle || '';
             const keyed = fe.elem?.closest?.('.set-row')?.querySelector('.set-lbl')?.querySelectorAll('[data-i18n]') || [];
             if (keyed.length !== 1) return '';
             const c = keyed[0].cloneNode(true);
             c.querySelectorAll('.material-icons').forEach(i => i.remove());
-            return c.textContent.replace(/\s+/g, ' ').trim() === rowName(fe) ? keyed[0].dataset.i18n || '' : '';
+            return c.textContent.replace(/\s+/g, ' ').trim() === name ? keyed[0].dataset.i18n || '' : '';
         };
         const choices = () => this.formElements.filter(fe => fe.type === 'checkbox' && fe.elem)
-            .map(fe => ({setting: fe.name, label: rowName(fe), key: rowKey(fe), def: fe.default === true}))
+            .map(fe => { const label = rowName(fe); return {setting: fe.name, label, key: rowKey(fe, label), def: fe.default === true}; })
             .sort((a, b) => a.label.localeCompare(b.label));
-        const customPicker = (i) => {
+        const customPicker = (i, all) => {
             const sel = document.createElement('select');
             sel.className = 'browser-default set-custom-pick';
             sel.add(new Option(t('set.custom_pick', 'Choose a setting…'), '', false, !customs[i].setting));
-            const all = choices();
             for (const c of all) sel.add(new Option(c.label, c.setting, false, c.setting === customs[i].setting));
             // a slot picked before keys were stored gets its key once, so its name follows the language too
             const now = customs[i].setting && !customs[i].key && all.find(x => x.setting === customs[i].setting);
             if (now?.key) { customs[i] = now; saveCustoms(); }
             sel.addEventListener('change', () => {
-                const c = choices().find(x => x.setting === sel.value);
+                const c = all.find(x => x.setting === sel.value);
                 customs[i] = c || {setting: '', label: '', key: '', def: false};
                 saveCustoms();
             });
@@ -1167,6 +1163,7 @@ class GeneralSettings extends SettingsPage {
             const inside = !!had && (had === macroAdd || container.contains(had) || !!macroBox?.contains(had));
             want = want || [had?.dataset?.hk];
             container.innerHTML = '';
+            const all = choices();
             for (const action of ORDER) {
                 const row = document.createElement('div');
                 row.className = 'set-key';
@@ -1178,7 +1175,7 @@ class GeneralSettings extends SettingsPage {
                 btn.className = (capturing === action) ? 'capturing' : '';
                 row.append(label, btn);
                 const ci = MephistoConfig.HOTKEY_CUSTOM.indexOf(action);
-                if (ci >= 0) { row.classList.add('set-custom'); row.appendChild(customPicker(ci)); }
+                if (ci >= 0) { row.classList.add('set-custom'); row.appendChild(customPicker(ci, all)); }
                 container.appendChild(row);
             }
             renderMacros();
@@ -1242,7 +1239,8 @@ class GeneralSettings extends SettingsPage {
             ...[...container.children].filter((row, i) => bindings[ORDER[i]] !== MephistoConfig.canonHotkey(MephistoConfig.HOTKEY_DEFAULTS[ORDER[i]])
                 || customs[MephistoConfig.HOTKEY_CUSTOM.indexOf(ORDER[i])]?.setting),
             ...(macroBox?.children || [])].map(el => ({el, reset: null})));
-        // called by pullConfigValues: a stale editor state would be saved back over an Import
+        // called by pullConfigValues, which draws the editor the first time too: every setting is registered
+        // by then. After an Import, a stale editor state would be saved back over it.
         this.refreshHotkeys = () => {
             bindings = MephistoConfig.hotkeys();
             macros = MephistoConfig.hotkeyMacros();
@@ -1250,13 +1248,11 @@ class GeneralSettings extends SettingsPage {
             capturing = null;
             render();
         };
-        // later: settings registered after initHotkeys() belong in the custom pickers too
-        queueMicrotask(() => { render(); this.refreshChanged?.(); });
     }
 
     pullConfigValues() {
+        this.refreshHotkeys?.();   // first: super counts the changed rows, the editor's too
         super.pullConfigValues();
-        this.refreshHotkeys?.();
     }
 
     // the token and the folder are not defaults: Import keeps both too
