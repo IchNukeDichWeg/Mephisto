@@ -1364,6 +1364,7 @@ async function toggleOverlay() {
     try { self.MephistoPanel?.preloadPieces?.(); } catch (e) { /* the panel asks for them itself */ }
     let assets;
     try {
+        await MephistoConfig.ready;   // an unreadable store leaves the defaults
         // only the chosen board theme's texture is inlined (784 KB of the old payload was the other two)
         let boardTheme = null;
         try { boardTheme = JSON.parse(MephistoConfig.get('board')) || null; } catch (e) { /* unset */ }
@@ -1383,7 +1384,6 @@ async function toggleOverlay() {
     // Built before the table landed, a German panel painted in English and switched a moment later, on
     // every open. Capped, so a slow locale costs a flash, never a panel.
     if (langReady) await Promise.race([langReady, new Promise(r => setTimeout(r, LANG_WAIT_MS))]);
-    try { await MephistoConfig.ready; } catch (e) { /* an empty cache: not compact, as before */ }
     await loadSiteValues();
     // dismissed or reopened while the worker was answering
     if (myOpen !== overlayOpenGen || !placeholder.isConnected) {

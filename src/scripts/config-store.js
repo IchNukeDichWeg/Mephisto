@@ -1,7 +1,8 @@
 // Mephisto config store: a synchronous CACHE over chrome.storage.local (the single source of truth,
 // readable from every context), filled once by init() and kept live by onChanged. Values are the JSON
 // strings localStorage held: get()==getItem, set(k, jsonString)==setItem. Synchronous readers must
-// await `MephistoConfig.ready`, or they read an empty cache and can push stale values back.
+// await `MephistoConfig.ready`, or they read an empty cache and can push stale values back. In a web page
+// that is also what starts the load: a tab with no panel reads nothing and holds nothing.
 // A FAILED READ (`unread`) resolves `ready` all the same: the page runs on its defaults, nothing is
 // written, and the next get, set, change event or init() reads again (`recovered` resolves then).
 (function () {
@@ -443,7 +444,9 @@
         init() {
             return initP || (initP = api.loadOnce().then((read) => { if (!read) initP = null; return read; }));
         },
+        get ready() { return api.init(); },
         async loadOnce() {
+            follow();   // before the read, so no change falls between the two
             let all;
             try { all = await chrome.storage.local.get(null); } catch (e) {
                 console.warn('Mephisto: the settings could not be read', e);
@@ -475,17 +478,22 @@
         },
     };
 
-    try {
-        chrome.storage.onChanged.addListener((changes, area) => {
-            if (area !== 'local') return;
-            for (const k in changes) {
-                if ('newValue' in changes[k] || !loaded) CACHE[k] = changes[k].newValue;
-                else delete CACHE[k];
-            }
-            if (unread) api.init();
-        });
-    } catch { /* chrome.storage unavailable -> get() falls back to localStorage */ }
+    let following = false;
+    function follow() {
+        if (following) return;
+        following = true;
+        try {
+            chrome.storage.onChanged.addListener((changes, area) => {
+                if (area !== 'local') return;
+                for (const k in changes) {
+                    if ('newValue' in changes[k] || !loaded) CACHE[k] = changes[k].newValue;
+                    else delete CACHE[k];
+                }
+                if (unread) api.init();
+            });
+        } catch { /* chrome.storage unavailable -> get() falls back to localStorage */ }
+    }
 
-    api.ready = api.init();
+    if (EXT_PAGE) api.init();
     self.MephistoConfig = api;
 })();

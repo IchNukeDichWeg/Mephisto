@@ -609,8 +609,9 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
         const c = vm.createContext({console, location: {protocol: 'https:'}, navigator: {}, chrome: {storage: {onChanged: {addListener: f => heard.push(f)},
             local: {get: () => new Promise(r => { answer = r; }), set: async () => {}, remove: async () => {}}}}});
         c.self = c; vm.runInContext(csrc, c);
+        const reading = c.MephistoConfig.ready;
         heard[0]({elo: {newValue: '9'}, autoplay: {oldValue: 'true'}}, 'local');
-        answer({...DONE, elo: '1', autoplay: 'true', theme: '"dark"'}); await c.MephistoConfig.ready;
+        answer({...DONE, elo: '1', autoplay: 'true', theme: '"dark"'}); await reading;
         ok('GAP-21: ...a value set or removed during a read is not put back by its older answer', c.MephistoConfig.get('elo') === '9'
            && c.MephistoConfig.get('autoplay') === null && c.MephistoConfig.get('theme') === '"dark"', [c.MephistoConfig.get('elo'), c.MephistoConfig.get('autoplay')]);
         // (e) a first run after the update that moved the settings: only the copied keys are written
@@ -3410,6 +3411,24 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     ok('G5: a budget chosen while on the depth-only engine stays, and the memo goes', chosen === 'nodes' && B.get(B.BUDGET_MEMO_KEY) === null && B.get('search_mode') === '"nodes"', chosen);
     ok('G5: with no memo the stored budget is left alone', B.applyEngineBudgetRule('stockfish-19-nnue') === 'nodes');
 })().catch(e => { fails++; console.log('FAIL G5: config-store checks threw: ' + (e && e.stack || e)); });
+// A web page reads the store when a panel opens in it; our own pages read it at once.
+(async () => {
+    const page = (protocol) => {
+        const c = vm.createContext({console, location: {protocol}, navigator: {}, calls: [], localStorage: {length: 0, getItem: () => null, setItem() {}, removeItem() {}},
+            chrome: {storage: {local: {get: async () => { c.calls.push('get'); return {__cfg_migrated: '1', board: '"wood"'}; }, set: async () => {}, remove: async () => {}},
+                               onChanged: {addListener: (f) => { c.calls.push('follow'); c.changed = f; }}}}});
+        c.self = c;
+        vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8'), c);
+        return c;
+    };
+    const web = page('https:'), own = page('chrome-extension:'), idle = [...web.calls];
+    eq('STORE: a web page makes no storage call until it is asked, our own page loads at once', [idle, own.calls], [[], ['follow', 'get']]);
+    const first = web.MephistoConfig.ready;
+    web.changed({board: {newValue: '"marble"'}}, 'local');   // while the read is under way
+    await first; await web.MephistoConfig.ready;
+    eq('STORE: ...then it follows changes from before the read on, and reads once', [web.calls, web.MephistoConfig.get('board')], [['follow', 'get'], '"marble"']);
+})().catch(e => ok('STORE: the checks ran', false, String(e && e.stack || e)));
+
 // G5: config-store.js one-time migrations in loadOnce
 (async () => {
     const boot = async (stored) => {
