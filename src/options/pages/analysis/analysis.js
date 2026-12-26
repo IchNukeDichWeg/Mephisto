@@ -1911,10 +1911,11 @@ function arrowShifts(ucis) {
     });
 }
 
+// Solid beside its faded arrow, with a black digit: white, and faded with it, the digit was 1.6:1 on line 4.
 function rankBadge(px, py, colour, rank) {
-    return `<circle cx="${px}" cy="${py}" r="0.19" fill="${colour}" stroke="#00000055" stroke-width="0.02"/>`
+    return `<circle cx="${px}" cy="${py}" r="0.19" fill="${colour}" stroke="#fff" stroke-width="0.03"/>`
         + `<text x="${px}" y="${py + 0.072}" font-size="0.24" font-weight="700" text-anchor="middle" `
-        + `fill="#fff" font-family="system-ui,sans-serif">${rank}</text>`;
+        + `fill="#000" font-family="system-ui,sans-serif">${rank}</text>`;
 }
 
 // `shift`: squares to move the whole arrow sideways (arrowShifts)
@@ -1928,7 +1929,7 @@ function arrow(uci, colour, width, opacity, rank, shift = 0) {
     if (drop) {
         const c = sq(drop[1]);
         return `<g opacity="${opacity}"><circle cx="${c.x}" cy="${c.y}" r="0.36" fill="none" stroke="${colour}" `
-            + `stroke-width="${width}"/>${rank ? rankBadge(Core.clamp(c.x + 0.3, 0.2, 7.8), Core.clamp(c.y - 0.3, 0.2, 7.8), colour, rank) : ''}</g>`;
+            + `stroke-width="${width}"/></g>${rank ? rankBadge(Core.clamp(c.x + 0.3, 0.2, 7.8), Core.clamp(c.y - 0.3, 0.2, 7.8), colour, rank) : ''}`;
     }
     const m = /^([a-h][1-8])([a-h][1-8])/.exec(uci || '');
     if (!m) return '';
@@ -1953,7 +1954,7 @@ function arrow(uci, colour, width, opacity, rank, shift = 0) {
     }
     return `<g opacity="${opacity}" stroke-linejoin="round">`
         + `<line x1="${sx}" y1="${sy}" x2="${bx}" y2="${by}" stroke="${colour}" stroke-width="${width}" stroke-linecap="round"/>`
-        + `<polygon points="${pts}" fill="${colour}"/>${tag}</g>`;
+        + `<polygon points="${pts}" fill="${colour}"/></g>${tag}`;
 }
 
 // ---- moves by rating: ONE chart, every move a named line in the same axes

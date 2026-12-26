@@ -284,6 +284,10 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
     const svg = c.arrow('N@f3', '#111', 0.1, 0.8, 2);
     ok('a drop draws a ring on the target (f3 = 5.5, 5.5) with its rank', /<circle cx="5.5" cy="5.5" r="0.36"/.test(svg) && />2<\/text>/.test(svg), svg);
     ok('a normal move still draws an arrow with its badge', /<polygon/.test(c.arrow('e2e4', '#111', 0.1, 0.8, 1)) && />1<\/text>/.test(c.arrow('e2e4', '#111', 0.1, 0.8, 1)));
+    const outside = (u) => c.arrow(u, '#3fa45b', 0.1, 0.4, 4).split('</g>');
+    ok('the rank number is solid beside its faded arrow or ring, a black digit in a white ring',
+       ['e2e4', 'N@f3'].every(u => /^<g opacity="0.4"/.test(outside(u)[0]) && !/<text/.test(outside(u)[0])
+           && /fill="#3fa45b" stroke="#fff"/.test(outside(u)[1]) && /fill="#000"[^>]*>4<\/text>$/.test(outside(u)[1])), outside('e2e4'));
     ok('every line click and the space key go through playUci',
        /row\.addEventListener\('click', \(\) => playUci\(uci\)\)/.test(src) && /if \(uci\) \{ playUci\(uci\); e\.preventDefault\(\); \}/.test(src));
 }
