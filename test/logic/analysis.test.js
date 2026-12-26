@@ -1,6 +1,6 @@
 // Logic checks: the Analysis page.
 // Run alone with: node test/logic/analysis.test.js
-const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, workerSource, reviewSource, analysisSource, generalSource} = require('./harness');
+const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, declsOf, workerSource, reviewSource, analysisSource, generalSource} = require('./harness');
 // Whole declarations by name, in source order, so a check does not hang on comment text.
 const decls = (src, ...names) => names.map((n) => declSrc(src, n)).join('\n') + '\n';
 // The declaration a source head such as 'function name(' starts.
@@ -49,7 +49,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
     // board with no click listeners. The REAL wire() runs against two fresh DOMs here.
     console.log('\nlarge board rewires a re-injected page:');
     const lj = fs.readFileSync(ROOT + '/src/options/pages/analysis/large-board.js', 'utf8');
-    const w0 = lj.indexOf('function wire()'), w1 = lj.indexOf('// Show the large board');
+    const w0 = lj.indexOf('function wire()'), w1 = lj.indexOf('function showLargeGame(');
     const dom = () => {
         const els = {};
         return {els, getElementById: (id) => els[id] || (els[id] = {n: 0, addEventListener() { this.n++; }})};
@@ -110,7 +110,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
     // a game and what gets written down about it.
     console.log('\nengine vs engine match:');
     const aj = analysisSource();
-    const s0 = aj.indexOf('// ENGINE VS ENGINE'), s1 = aj.indexOf('const matchStatus =');
+    const s0 = aj.indexOf('const MATCH_VARIANTS'), s1 = aj.indexOf('const matchStatus =');
     ok('the match block can be sliced', s0 > 0 && s1 > s0);
     const mctx = {console};
     mctx.self = mctx;
@@ -172,11 +172,9 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
     // mapping. The REAL pure block of large-board.js runs here; the wiring is pinned from the sources.
     console.log('\nshogi / xiangqi (large board):');
     const lj = fs.readFileSync(ROOT + '/src/options/pages/analysis/large-board.js', 'utf8');
-    const p0 = lj.indexOf('// ---- PURE'), p1 = lj.indexOf('// ---- END PURE');
-    ok('large: the pure block can be sliced', p0 > 0 && p1 > p0);
     const lctx = {};
     vm.createContext(lctx);
-    vm.runInContext(lj.slice(p0, p1) + ';this.P = {LARGE_GAMES, parseLargeFen, parseLargeMove, largeCandidates};', lctx);
+    vm.runInContext(declsOf(lj, ['LARGE_GAMES', 'parseLargeFen', 'parseLargeMove', 'sqName', 'kingEnPrise', 'largeCandidates']) + ';this.P = {LARGE_GAMES, parseLargeFen, parseLargeMove, largeCandidates};', lctx);
     const P = lctx.P;
     const pieces = (v) => P.parseLargeFen(v, P.LARGE_GAMES[v].start).cells.flat().filter(Boolean).length;
     eq('large: both start positions parse, 40 shogi pieces and 32 xiangqi pieces, first player to move',
@@ -353,7 +351,7 @@ const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const
         return vm.runInContext('sweepBands({fen: "y", turn: "w"}, "maia3", 1, null)', c);
     }).then(r => ok('a sweep queued under an older run builds nothing', r === null && c.built === 0, [r, c.built]));
     ok('teardown, reloadHuman and the large-game switch all bump bandRun',
-       /function teardown\(\) \{\s*pageGen\+\+;\s*bandRun\+\+;/.test(an) && /async function reloadHuman\(\) \{\s*bandRun\+\+;/.test(an) && /bandRun\+\+;   \/\/ see reloadHuman\s*showLargeGame/.test(an));
+       /function teardown\(\) \{\s*pageGen\+\+;\s*bandRun\+\+;/.test(an) && /async function reloadHuman\(\) \{\s*bandRun\+\+;/.test(an) && /bandRun\+\+;[^\n]*\n\s*showLargeGame/.test(an));
 }
 // ---- audit 3.1.328 ANALYSIS-8: a human-model build asked for before leaving Analysis builds nothing after ----
 {

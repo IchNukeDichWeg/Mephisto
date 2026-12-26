@@ -839,7 +839,7 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
     const fn = (head, end) => { const i = s.indexOf(head), j = s.indexOf(end, i); return i < 0 || j < 0 ? '' : s.slice(i, j); };
     const code = declSrc(s, 'panel_hide') + '\n' + declSrc(s, 'with_panel_hidden') + '\n'
         + declSrc(s, 'download_progress_text') + '\n'
-        + fn('async function snap_position(', '\n    // The recogniser reports placement only') + '\n}\n';
+        + fn('async function snap_position(', '\n    let placement = res.placement') + '\n}\n';
     const sent = async (inPage) => {
         const wrap = {style: {opacity: '1'}}, out = [];
         const pc = vm.createContext({config: {variant: 'chess'}, console, Promise, Date, Math, String, setImmediate, ENGINE_CLIENT: '7', PANEL_BOOTED: true, snap_gen: 0,

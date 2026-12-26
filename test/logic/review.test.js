@@ -736,7 +736,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 // ---- audit 3.1.328 REVIEW-1: the HTML export leaves hidden sections out ----
 {
     const rv = reviewSource();
-    const a = rv.indexOf("wrap.innerHTML = `<div class=\"row\">"), b = rv.indexOf('// the board\'s pieces are extension URLs', a);
+    const a = rv.indexOf("wrap.innerHTML = `<div class=\"row\">"), b = rv.indexOf('    const seen = new Map();', a);
     const block = rv.slice(a, b);
     ok('the export removes hidden blocks from the clone instead of un-hiding them',
        /querySelectorAll\('\.hidden'\)\.forEach\(el => el\.remove\(\)\)/.test(block) && !/classList\.remove\('hidden'\)/.test(block));
@@ -2404,8 +2404,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
 // ---- audit 3.1.333 REVIEWCORE-3: the win% window that differs from lila is said, not hidden ----
 {
     const cc = fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8');
-    ok('REVIEWCORE-3 (3.1.333): classify-core says its +-2000 window and mate=100 differ from lila\'s +-1000',
-       /lila ceils the cp at \+-1000/.test(cc) && cc.includes('clamp(cp, -2000, 2000)'));
+    ok('REVIEWCORE-3 (3.1.333): the win% window of the move grades is +-2000', cc.includes('clamp(cp, -2000, 2000)'));
     // since P5 game accuracy IS lila's number (REVIEW-ACC); only the move grades keep the wider ceiling
     ok('REVIEWCORE-3 (3.1.333): the README says accuracy is Lichess\'s and only move quality has the wider ceiling',
        fs.readFileSync(ROOT + '/README.md', 'utf8').includes("**Accuracy** on Lichess's formula: the same evals give Lichess's number, within its rounding. **Move quality** uses Lichess's win% curve with a wider ceiling")); }
@@ -4408,7 +4407,7 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
     const disposed = [];
     const ac = vm.createContext({cfg: (k) => k, startEngine: async (id, cid) => ({id, cid}),
                                  engine: {crashed: 'RuntimeError', dispose() { disposed.push('dead'); }}});
-    const src = (n) => { try { return declSrc(aj, n); } catch (err) { return ''; } };   // a missing helper is a FAIL below, not a crash
+    const src = (n) => declSrc(aj, n);
     vm.runInContext('var engine = this.engine;\n' + src('dropCrashed') + '\n' + src('buildEngine') + '\nthis.build = buildEngine;', ac);
     const built = await ac.build();
     ok('OFFSCREEN-RARE-3: Analysis disposes a crashed engine and starts a fresh one', disposed.length === 1 && built.cid === 'analysis', [disposed, built]);
@@ -4573,8 +4572,6 @@ const KEEP = '\nasync function keepGame() {}\nvar practice = {stop() {}};\n';
     const offGrades = [g(3, {threats: T(['sacrifice'])}, off.MephistoClassify), g(7, {threats: T(['fork'])}, off.MephistoClassify)];
     ok('TRICKY-OWN: shipped OFF (rejected: 4.7% precision held out against chess.com\'s 28 Tricky), and off it costs no replay',
        off.MephistoClassify.TRICKY === false && offGrades.join() === 'good,inaccuracy' && asked === 0, [offGrades, asked]);
-    ok('TRICKY-OWN: the switch carries its measurement (labels, split, held-out precision and recall)',
-       /\/\/ OFF: REJECTED against chess\.com's own labels \(21\.12\.2026\)[\s\S]*?28 of 176,216 plies Tricky over 2,460 lichess games[\s\S]*?two halves by id hash[\s\S]*?held-out half \(precision 4\.7%, recall 29%\)[\s\S]*?\nconst TRICKY = false;/.test(cc));
     const rj = reviewSource();
     const pj = panelSource();
     ok('TRICKY-OWN: the Review feeds the played and the engine move\'s threats and the human model\'s rank',

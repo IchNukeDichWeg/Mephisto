@@ -1,6 +1,6 @@
 // Logic checks: the content scripts (content-script.js, panel-board.js, bot-games.js).
 // Run alone with: node test/logic/content-script.test.js
-const {fs, vm, ROOT, ok, chessWorld, fakeChrome, eq, suiteSource, declSrc, panelSource, contentSource, workerSource} = require('./harness');
+const {fs, vm, ROOT, ok, chessWorld, fakeChrome, eq, declSrc, panelSource, contentSource, workerSource} = require('./harness');
 
 // From-Position start capture (content-script): the page's initialFen -- or, on vs-AI pages that
 // ship no round JSON, the variant-link editor href (turn included!) -- must win over the piece
@@ -690,7 +690,7 @@ const {fs, vm, ROOT, ok, chessWorld, fakeChrome, eq, suiteSource, declSrc, panel
     const a = s.indexOf("await simulateClickSquare(getBoundsFromCoords(move.substring(0, 2)), 0.8, pathA);"), b = s.indexOf('const dueEnd = (approachMs + travelMs)', a);
     const body = s.slice(a, b);
     const set = body.indexOf('halfClicked = move.substring(0, 2);'), wait = body.indexOf('await promiseTimeout(dueSecond)');
-    ok('click pair: halfClicked is set before the between-clicks wait and cleared after the to-click', set > 0 && set < wait && /halfClicked = null;\s*\/\/ both clicks landed/.test(body));
+    ok('click pair: halfClicked is set before the between-clicks wait and cleared after the to-click', set > 0 && set < wait && body.lastIndexOf('halfClicked = null;') > body.indexOf('move.substring(2'));
 }
 // ---- audit 3.1.328 CLICK-5: overlays follow the ChessBase canvas board too ----
 {
@@ -2486,20 +2486,11 @@ const {fs, vm, ROOT, ok, chessWorld, fakeChrome, eq, suiteSource, declSrc, panel
     jitter('e4');
     ok('...and a jittery click on the selected piece itself plays nothing', log.length === 0, log);
 }
-// ---- audit 3.1.335 BOTGAMES-1: the suite really replays every bot line, as bot-games.js says ----
-{
-    const header = fs.readFileSync(ROOT + '/src/scripts/bot-games.js', 'utf8');
-    ok('BOTGAMES-1 (3.1.335): bot-games.js still points at the suite pin',
-       header.includes('pinned in the suite by replaying each line through chess.js'));
-    const suite = suiteSource(__filename);
-    ok('BOTGAMES-1 (3.1.335): test_popup_logic.js has a block that replays every MephistoBotGames line',
-       suite.includes('// ---- audit 3.1.335 BOTGAMES-1: every bot line is replayed through chess.js'));
-}
 {
     const csrc = contentSource();
     const psrc = panelSource();
     // the real drag-end listener, run on a right-docked panel dragged to the middle of the screen
-    const a = csrc.indexOf("window.addEventListener('mouseup', () => {\n        // Only a real drag-end");
+    const a = csrc.lastIndexOf("window.addEventListener('mouseup', () => {", csrc.indexOf('if (!dragMoved) return;'));
     const b = csrc.indexOf('}, {signal});', a);
     const body = a < 0 || b < 0 ? '' : csrc.slice(csrc.indexOf('{', a) + 1, b);
     let pushed = 0, saved = 0;
@@ -4175,7 +4166,7 @@ const {fs, vm, ROOT, ok, chessWorld, fakeChrome, eq, suiteSource, declSrc, panel
     const s = contentSource();
     const lru = fs.readFileSync(ROOT + '/lib/lru.min.js', 'utf8');
     const from = s.indexOf('function mergeStoredStarts(');
-    const merge = from < 0 ? '' : s.slice(from, s.indexOf('/* extension context not ready */ }', from) + 36);
+    const merge = from < 0 ? '' : s.slice(from, s.indexOf('const DEFAULT_POSITION', from));   // the function and the listener that calls it
     const body = lru + ';\nlet startPosCache;\n' + ['SITE_KEYS', 'SITE_LEGACY', 'siteValues', 'loadSiteValues', 'saveSiteValue', 'DEFAULT_POSITION'].map(n => declSrc(s, n)).join('\n')
         + '\n' + merge + '\n' + s.slice(s.indexOf('function loadStartPosCache()'), s.indexOf('\n}\n', s.indexOf('function writeStartPos(')) + 3);
     const KEY = 'site.cache.www.chess.com';
@@ -5024,8 +5015,8 @@ const {fs, vm, ROOT, ok, chessWorld, fakeChrome, eq, suiteSource, declSrc, panel
 function panelDragRig(opts = {}) {
     const cs = contentSource();
     const tog = declSrc(cs, 'toggleOverlay');
-    const a = tog.indexOf('    // corner-drag resize');
-    const b = tog.indexOf('    applyPanelStyle();\n    // the size first');
+    const a = tog.indexOf('    let resizing = false');
+    const b = tog.lastIndexOf('    applyPanelStyle();', tog.indexOf("window.addEventListener('resize'"));
     if (a < 0 || b < a) throw new Error('panelDragRig: the drag and resize listeners moved');
     const vw = opts.vw ?? 1500, vh = opts.vh ?? 950;
     const winL = {};
@@ -6265,8 +6256,7 @@ function panelDragRig(opts = {}) {
        /const firstAttempt = before === null;[\s\S]{0,2000}?if \(await simulateMove\(move, ds, think, sessionGen, firstAttempt\) === false\) return;/.test(s)
        && (s.match(/simulateMove\(move, ds, think, sessionGen, /g) || []).length === 1
        && (s.match(/simulateMove\([^)]*\b(true|firstAttempt)\)/g) || []).length === 1);
-    ok('DIRECT-2: a pending answer plays nothing (no clicks)', /if \(played === false\) \{[\s\S]{0,900}?return false;/.test(s)
-       && !/if \(played === false\) \{[\s\S]{0,900}?performSimulatedMoveClicks[\s\S]{0,50}?return false;/.test(s));
+    ok('DIRECT-2: a pending answer plays nothing (no clicks)', /if \(played === false\) \{(?:(?!performSimulatedMoveClicks)[\s\S])*?return false;\n/.test(s));
     // the echo it waits for never coming left the turn sitting: asked again once the probe would send
     const probe = fs.readFileSync(ROOT + '/src/scripts/mv-probe.js', 'utf8');
     const pendingMs = +(/const PENDING_MS = (\d+);/.exec(probe) || [])[1], retryMs = +(/const DIRECT_PENDING_RETRY_MS = (\d+);/.exec(s) || [])[1];

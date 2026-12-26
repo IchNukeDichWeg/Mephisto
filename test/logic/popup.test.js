@@ -6,9 +6,17 @@ const HZ_GUARD_NAMES = ['HZ_PIECE', 'HZ_HANG_MIN', 'HZ_NATURAL_HANG', 'HZ_WIN_CP
     'HZ_LONG_MATE', 'HZ_LONG_MATE_SKIP', 'HZ_LONG_MATE_KEEP_CP', 'hz_swap', 'hz_exposure', 'hz_loss', 'hz_hangs', 'hz_win_floor', 'hz_punish_keep', 'hz_mate_in',
     'HZ_SIMPLIFY_HI', 'HZ_SIMPLIFY_HOLD', 'hz_simplifies', 'hz_simplify_hold', 'HZ_OPENING_MAIA_MIN', 'hz_opening_ok', 'HZ_MAIA_MIN', 'hz_natural_hang', 'hz_maia_weighted'];
 const HZ_TC_NAMES = ['HZ_TC_TABLES', 'HZ_TCS', 'HZ_CLOCK_EDGES', 'HZ_TC_MULT_MAX', 'hz_tc_class', 'hz_clock_bin', 'hz_band', 'hz_tc_mult', 'hz_scale_rates'];
+const HZ_THINK_NAMES = ['HZ_TCS', 'HZ_CLOCK_EDGES', 'HZ_TC_MULT_MAX', 'hz_tc_class', 'hz_clock_bin', 'hz_band', 'HZ_THINK_MEAN', 'HZ_THINK_SD', 'HZ_THINK_KIND',
+    'HZ_THINK_KIND_MEAN', 'HZ_THINK_MAX_K', 'HZ_THINK_CLASS', 'HZ_THINK_RHO', 'hz_think_z', 'hz_think_ms', 'HZ_THINK_LEFT_MAX', 'hz_think_cap'];
 const HZ_MATCH_NAMES = ['HZ_MATCH_DEFAULT', 'HZ_MAIA_DEFAULT', 'HZ_HUMAN_DROP', 'HZ_DROP_EDGES', 'HZ_MATCH_LABEL', 'hz_match_shares', 'hz_drop_class', 'HZ_TYPE_MIX',
     'HZ_TYPES', 'hz_type_mix', 'hz_type_classifier', 'HZ_SHALLOW_DEPTH', 'hz_hidden_of', 'HZ_TYPE_STRICT', 'hz_type_pick', 'hz_match_pick', 'HZ_DEBT_PAY',
     'hz_match_with_debt', 'hz_match_settle'];
+// Panel.suspend, as the line `    suspend: () => { ... },` of its object
+const suspendOf = (s) => {
+    const a = s.indexOf('    suspend: () => {');
+    if (a < 0) throw new Error('Panel.suspend is gone');
+    return s.slice(a, s.indexOf('\n    },\n', a) + 8);
+};
 // the open panel's Settings-page listener and the functions it calls
 const WATCH_FNS = ['watch_config_changes', 'mark_config_resync', 'DISPLAY_KEYS', 'on_config_storage_changed', 'apply_live_config_key', 'apply_engine_strength_key'];
 // the 4PC lane's own interface, for harnesses that hold its state as context globals
@@ -782,9 +790,6 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('it runs only FOR a one-pass net, not only against one', /if \(!is_one_pass\(\)\) return;/.test(body), body.slice(0, 80));
     ok('...and it is still the first thing the function asks',
        body.indexOf('is_one_pass()') < body.indexOf('config.premove'));
-    // the reason it can skip ensureOffscreen at all -- if this comment goes, the guard above matters
-    ok('it still relies on the main engine being that net',
-       /the MAIN engine is Maia right now/.test(body));
 }
 
 // ---- every engine is listed beside its own native twin ---------------------------------------------
@@ -1005,7 +1010,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const hzBlock = ['HUMANIZE_ORDER', 'HUMANIZE_LABEL', 'humanize_get', 'humanize_flag', 'humanize_rates', 'humanize_thresholds', 'humanize_band_bounds', 'category_for_roll',
         'HUMANIZE_TARGET_MIN', 'HUMANIZE_TARGET_HORIZON', 'HUMANIZE_TARGET_TOL', 'HUMANIZE_TARGET_FLOOR_CP', 'HUMANIZE_TARGET_MIN_MOVES', 'humanize_target', 'humanize_target_need',
         'humanize_target_pick', 'humanize_max_loss', 'humanize_band_of'].map(n => declSrc(psrc, n)).join('\n');
-    const fnSrc = (name) => { try { return declSrc(psrc, name) + '\n'; } catch (e) { return ''; } };
+    const fnSrc = (name) => declSrc(psrc, name) + '\n';
     if (!fnSrc('win_percent') || !fnSrc('accuracy_from_drop')) {
         fails++; console.log('FAIL could not slice the humanize target block');
     } else {
@@ -1301,8 +1306,8 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     c.el = el;
     vm.runInContext('const Core = self.MephistoReviewCore; const RV_FAIRY_ONLY = []; let report = null;'
         + 'const $ = () => el; function moveCell(m) { return m ? `[${m.san}]` : "[]"; }\n'
-        + cut(rj, 'function buildPositions', '// Seconds spent') + cut(rj, 'function moveLabel', '// chess.com\'s coach grade')
-        + cut(rj, 'function gameText', '// The budget is a -/+ BOX'), c);
+        + cut(rj, 'function buildPositions', 'function fillThinkTime(') + cut(rj, 'function moveLabel', 'function coachGrade(')
+        + cut(rj, 'function gameText', 'const PER_KIND_KEY'), c);
     const FEN = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 30';
     const pgn = `[White "A \\"Q\\" B"]\n[Black "C\\\\D"]\n[SetUp "1"]\n[FEN "${FEN}"]\n\n30... e5 31. Nf3 Nc6 *`;
     c.pgn = pgn;
@@ -1647,7 +1652,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     {
         // a cold engine: start-up chatter restarts the flush clock, so the owed stops still eat their zero-node bestmoves
         const i = psrc.indexOf('function on_engine_response(message) {');
-        const head = psrc.slice(i, psrc.indexOf('last_info_at = Date.now();   // the panel is HEARING', i));
+        const head = psrc.slice(i, psrc.indexOf('\n    last_info_at = Date.now();', i) + 1);
         const c3 = vm.createContext({console: {log() {}, warn() {}}, Date});
         vm.runInContext(`var pending_stops = 2, stop_charged_at = Date.now() - 5000, search_active = true, last_info_at = 0, passed = [];
             const STOP_FLUSH_MS = 1500; function is_remote() { return false; } function is_one_pass() { return false; } function note_unsupported_variant() {}
@@ -1672,7 +1677,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const missing = ['grind_mode', 'grind_delay', 'grind_max_games', 'grind_max_day', 'grind_idle_min', 'accept_rematch', 'streamer_alert', 'puzzle_capture', 'puzzle_capture_cdp'].filter(k => !live.includes(`'${k}'`));
     ok('Grind Mode, its delay, Accept Rematch, the streaming notice and page-solution capture reach an open panel from the Settings page', missing.length === 0, missing);
     const cs = contentSource();
-    const rm = cs.slice(cs.indexOf('// --- ACCEPT A REMATCH'), cs.indexOf('setInterval(rematchTick, GRIND_POLL_MS);'));
+    const rm = cs.slice(cs.indexOf('const REMATCH_SITES'), cs.indexOf('setInterval(rematchTick, GRIND_POLL_MS);'));
     ok('Accept Rematch: only the opponent\'s glowing offer on lichess, only with the setting AND Autoplay on, re-checked after the pause',
        /const REMATCH_SITES = \{lichess: \(\) => document\.querySelector\('\.follow-up button\.rematch\.glowing'\)\};/.test(rm)
        && (rm.match(/!config\.accept_rematch \|\| !config\.autoplay/g) || []).length === 2
@@ -1896,7 +1901,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 { const psrc = panelSource(); const csrc = contentSource();
     ok('the header turn switch follows every position, including one from the FEN box', /update_turn_badge\(fen\);\s*console\.log\("on_new_pos", fen, startFen, moves\);/.test(psrc)); }
 { const psrc = panelSource(); const csrc = contentSource();
-    ok('a click on the panel title bar is not a drag: it neither moves nor undocks the panel', /if \(!dragMoved\) return;\s*\/\/ dragging a docked panel undocks it/.test(csrc) && /dragMoved = true;\s*wrap\.style\.left/.test(csrc));
+    ok('a click on the panel title bar is not a drag: it neither moves nor undocks the panel', /if \(!dragMoved\) return;/.test(csrc) && /dragMoved = true;\s*wrap\.style\.left/.test(csrc));
     ok('a page restored from the back/forward cache rebuilds its panel', /addEventListener\('pageshow', \(e\) => \{\s*if \(!e\.persisted \|\| !overlayEl\(PANEL_OVERLAY_ID\)\) return;\s*removeOverlay\(\);\s*toggleOverlay\(\);/.test(csrc)); }
 { const psrc = panelSource(); const csrc = contentSource();
     ok('Maia-2 premove: the second client is initialised with the two ratings and rebuilt when either changes',
@@ -2059,7 +2064,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('...in all 14 languages', fs.readdirSync(ROOT + '/src/i18n/locales').every(f => { const d = loc(f.replace('.json', '')); return ['panel.tb.win', 'panel.tb.loss', 'panel.tb.cursed_nodtz'].every(k => typeof d[k] === 'string' && !/DTZ|\{n\}/.test(d[k])); })); }
 { const psrc = panelSource();
     ok('Session Stats times a move from the start of our turn, plus the delay still to come, not the configured think alone',
-       /our_turn_at = Date\.now\(\);\s*\/\/ THEIR CLOCK IS FROZEN/.test(psrc) && /const searched = our_turn_at \? Math\.max\(0, Date\.now\(\) - our_turn_at\) : 0;[\s\S]{0,400}?session_note_move\(Number\.isFinite\(delay\) \? searched \+ delay : \(searched \|\| delay\)\);/.test(psrc)); }
+       /our_turn_at = Date\.now\(\);/.test(psrc) && /const searched = our_turn_at \? Math\.max\(0, Date\.now\(\) - our_turn_at\) : 0;[\s\S]{0,400}?session_note_move\(Number\.isFinite\(delay\) \? searched \+ delay : \(searched \|\| delay\)\);/.test(psrc)); }
 { const psrc = panelSource();
     // PV walk: two steps forward from the page's own position, then back twice, must land on the position it started from
     const a = psrc.indexOf('let panel_line = [];'), code = psrc.slice(a, psrc.indexOf('\n}\n', psrc.indexOf('function pv_walk_forward()')) + 3);
@@ -2258,7 +2263,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        && /increment: inc \? parseInt\(inc\[1\]\) : null, base: tcBaseSeconds\(tcText\)/.test(csrc));
     ok('...and the panel falls back to the longest clock this game showed, and scales the mix only with the switch on',
        /const base = last_clocks\.base > 0 \? last_clocks\.base : game_max_clock_s;/.test(psrc)
-       && /let rates = humanize_rates_now\(fen, true\); \/\/ the mix, scaled to the clock when that is on/.test(psrc));
+       && /let rates = humanize_rates_now\(fen, true\);/.test(psrc));
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const gj = generalSource();
     ok('Scale Errors to the Clock: a settings row, registered OFF by default',
@@ -2303,7 +2308,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     // Err Like Your Rating: the real HUMANIZE MATCH block (it calls hz_maia_weighted from the guards block)
     const sl = (a, b) => psrc.slice(psrc.indexOf(a), psrc.indexOf(b));
     const g = vm.createContext({});
-    vm.runInContext(sl('// ==== HUMANIZE GUARDS ====', '// ==== END HUMANIZE GUARDS ====') + sl('// ==== HUMANIZE MATCH ====', '// ==== END HUMANIZE MATCH ===='), g);
+    vm.runInContext(declsOf(psrc, [...HZ_GUARD_NAMES, ...HZ_MATCH_NAMES]), g);
     const v = (e) => JSON.parse(vm.runInContext(`JSON.stringify(${e})`, g));
     const s15 = v('hz_match_shares(1500)'), s16 = v('hz_match_shares(1600)'), h = v('HZ_HUMAN_DROP');
     const near = (a, b, t = 1e-9) => Math.abs(a - b) < t;
@@ -2323,8 +2328,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        && v(`hz_match_pick(C, ${sh}, 0.1, () => 0).cand.move`) === 'a');
     { // what kind of error: the real guards + match + time-control blocks on the real chess.js
         const tg = chessWorld();
-        vm.runInContext(sl('// ==== HUMANIZE GUARDS ====', '// ==== END HUMANIZE GUARDS ====') + sl('// ==== HUMANIZE MATCH ====', '// ==== END HUMANIZE MATCH ====')
-            + sl('// ==== HUMANIZE TIME CONTROL ====', '// ==== END HUMANIZE TIME CONTROL ===='), tg);
+        vm.runInContext(declsOf(psrc, [...HZ_GUARD_NAMES, ...HZ_MATCH_NAMES, ...HZ_TC_NAMES]), tg);
         const tv = (e) => JSON.parse(vm.runInContext(`JSON.stringify(${e})`, tg));
         const fen = '4k3/8/8/3p4/8/2b5/3P4/R3K3 w - - 0 1';   // d2xc3 wins a loose bishop
         const ty = (u) => tv(`hz_type_classifier(Chess, 'chess', ${JSON.stringify(fen)})(${JSON.stringify(u)})`);
@@ -2379,7 +2383,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        && near(w.reduce((a, b) => a + b, 0), 1) && w[0] / w[1] - 3 < 1e-9, w);
     // Think Like People at This Time Control: the real HUMANIZE THINK block (+ the clock bins)
     const t = vm.createContext({});
-    vm.runInContext(sl('const HZ_TCS', '// The multiplier on one class') + sl('// ==== HUMANIZE THINK ====', '// ==== END HUMANIZE THINK ===='), t);
+    vm.runInContext(declsOf(psrc, HZ_THINK_NAMES), t);
     // seeded, and small enough not to hold up the timer-driven checks around it
     const mean = vm.runInContext("(() => { let a = 7; const rnd = () => { a = (a * 1103515245 + 12345) % 2147483648; return a / 2147483648; }; let s = 0; const N = 6000; for (let i = 0; i < N; i++) s += hz_think_ms('blitz', 'm', 0.6, 180, 'normal', rnd); return s / N; })()", t);
     ok('think: a normal blitz middlegame move at 60% clock (the 50-75% bin) averages the measured 3.11% of the game (5.6 s of 3+0) over the kind mix, within 6%',
@@ -2480,13 +2484,13 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 // ---- ENG-5: a crash on a held position analyses it again ----
 {
     const psrc = panelSource();
-    ok('the crash path re-drives a held position', /force re-analysis on next fen poll[\s\S]{0,120}if \(setup_fen\) on_new_pos\(setup_fen, setup_fen, ''\);/.test(psrc));
+    ok('the crash path re-drives a held position', /last_eval = \{fen: '', activeLines: 0, lines: \[\]\};[^\n]*\n[\s\S]{0,120}if \(setup_fen\) on_new_pos\(setup_fen, setup_fen, ''\);/.test(psrc));
 }
 // ---- ENG-7: a one-pass answer cannot be taken for the next position ----
 {
     const psrc = panelSource();
     const i = psrc.indexOf('function on_engine_response(message) {');
-    const head = psrc.slice(i, psrc.indexOf('last_info_at = Date.now();   // the panel is HEARING', i));
+    const head = psrc.slice(i, psrc.indexOf('\n    last_info_at = Date.now();', i) + 1);
     const c = vm.createContext({console: {log() {}, warn() {}}});
     vm.runInContext(`var pending_stops = 0, stop_charged_at = 0, search_active = false, last_info_at = 0, one_pass_owed = 0, passed = [];
         const STOP_FLUSH_MS = 1500; function is_remote() { return false; } function is_one_pass() { return true; }
@@ -3102,7 +3106,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     vm.runInContext(`new_pos('S b'); new_pos('P w'); request_automove('e2e4')`, c);
     ok('...and a position repeated after others (a new game from the same start) counts again', c.counted.length === 3, c.counted);
     ok('...wired: on_new_pos clears the key only for a different position, after the misread return',
-       clr > s.indexOf("return;   // deliberately WITHOUT promoting incoming_push_key") && clr > s.indexOf('function on_new_pos(')
+       clr > s.indexOf('restore_held_turn();\n        return;') && s.includes('restore_held_turn();\n        return;') && clr > s.indexOf('function on_new_pos(')
        && clr < s.indexOf('last_eval = {fen, activeLines: 0'));
 }
 // ---- audit 3.1.329 OPT-1: a Settings-page Four-player Mode / Help Mode / Autoplay change re-analyses the 4PC board ----
@@ -3132,7 +3136,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 {
     const psrc = panelSource();
     const i = psrc.indexOf('function on_engine_response(message) {');
-    const head = psrc.slice(i, psrc.indexOf('last_info_at = Date.now();   // the panel is HEARING', i));
+    const head = psrc.slice(i, psrc.indexOf('\n    last_info_at = Date.now();', i) + 1);
     const a = psrc.indexOf('chrome.runtime.onMessage.addListener((msg) => {\n    if (!PANEL_BOOTED || !msg || !msg.fromOffscreen) return;');
     const lsn = psrc.slice(a, psrc.indexOf('\n});\n', a) + 4);
     const run = (frames, opts) => {
@@ -3408,8 +3412,8 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
     const cut = (a, b) => { const i = psrc.indexOf(a), j = psrc.indexOf(b, i); return i < 0 || j < 0 ? '' : psrc.slice(i, j); };
     const c = chessWorld();
     vm.runInContext("var config = {variant: 'crazyhouse'}; var premove_tracker = {fen: ''};"
-        + cut('// Premove certification window.', 'function premove_reply_playable')
-        + cut('function premove_is_safe', '\n// Don\'t wait for the opponent'), c);
+        + cut('const PREMOVE_CERT_DEPTH', 'function premove_reply_playable')
+        + cut('function premove_is_safe', 'function maybe_premove_forced_reply('), c);
     const run = (variant, expr) => vm.runInContext(`config.variant = ${JSON.stringify(variant)}; ${expr}`, c);
     // black is in check from a8 with one king step on the board, but a knight in hand could block on b8-g8
     const zh = 'R6k/6p1/8/8/8/8/8/K7[n] b - - 0 1', std = 'R6k/6p1/8/8/8/8/8/K7 b - - 0 1';
@@ -3430,7 +3434,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
 // ---- audit 3.1.330 PLAYA-2: a premove reply yields to the tablebase and the books ----
 {
     const psrc = panelSource();
-    const fn = (name) => { try { return declSrc(psrc, name) + '\n'; } catch (e) { return ''; } };
+    const fn = (name) => declSrc(psrc, name) + '\n';
     const c = chessWorld({console: {log() {}, warn() {}}});
     vm.runInContext(`var config, premove_tracker, last_eval, premove_lines = 1, explorer_out_of_book = false, own_book = null,
         own_book_absent = false, player_book = null, detected_prefix = 'lc', sent = [];
@@ -3470,7 +3474,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
 // ---- audit 3.1.330 PLAYA-5: explorer castling is stored as the engine writes it ----
 {
     const psrc = panelSource();
-    const fn = (name) => { try { return declSrc(psrc, name) + '\n'; } catch (e) { return ''; } };
+    const fn = (name) => declSrc(psrc, name) + '\n';
     let answer = null;
     const c = vm.createContext({explorer_enabled: () => true, explorer_out_of_book: false, document: {hidden: false}, console: {warn() {}},
         config: {book_play: true}, explorer_wanted: null, explorer_data: null, explorer_error: null, explorer_empty_streak: 0,
@@ -3496,7 +3500,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
 // ---- audit 3.1.330 PLAYA-6: Manual Mode's key plays the tablebase move on a WASM engine too ----
 {
     const psrc = panelSource();
-    const fn = (name) => { try { return declSrc(psrc, name) + '\n'; } catch (e) { return ''; } };
+    const fn = (name) => declSrc(psrc, name) + '\n';
     const fen = '8/8/8/4k3/8/8/4P3/4K3 w - - 0 1';
     const c = vm.createContext({config: {manual_mode: true}, our_side: () => 'white', premove_reply_playable: () => true,
         tablebase_data: null, tablebase_enabled: () => true, sent: [], last_eval: null});
@@ -3692,7 +3696,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
     const fn = (head, end) => { const a = s.indexOf(head), b = s.indexOf(end, a); return a < 0 || b < 0 ? '' : s.slice(a, b); };
     const code = declSrc(s, 'panel_hide') + '\n' + fn('async function with_panel_hidden(', '\n}\n') + '\n}\n'
         + fn('function download_progress_text(', '\n}\n') + '\n}\n'
-        + fn('async function snap_position(', '\n    // The recogniser reports placement only') + '\n}\n';
+        + fn('async function snap_position(', '\n    let placement = res.placement') + '\n}\n';
     const wrap = {style: {opacity: '0.9'}}, msgs = [], listeners = new Set(), seen = {};
     const c = vm.createContext({config: {variant: 'chess'}, console, Promise, Date, Math, String, setImmediate, ENGINE_CLIENT: '7', PANEL_BOOTED: true, snap_gen: 0,
         PANEL_ROOT: {getElementById: (id) => id === 'mephisto-overlay' ? wrap : id === 'setup-fen-row' ? {style: {}} : null},
@@ -3801,7 +3805,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
 {
     const s = panelSource();
     const a = s.indexOf('if (!IS_CONTENT_SCRIPT) chrome.runtime.onMessage.addListener(');
-    const b = s.indexOf('// FALLBACK poll only', a);
+    const b = s.indexOf('\n    });\n', a) + 9;
     const c = vm.createContext({IS_CONTENT_SCRIPT: false, listeners: [],
         chrome: {runtime: {onMessage: {addListener: f => c.listeners.push(f)}}}});
     (async () => {
@@ -3941,7 +3945,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
             function drawUserArrows(items) { calls.push('arrows ' + items.length); }
             function removeOverlay() { calls.push('removeOverlay'); }
             ${cut(cs, 'function clearPageDraws() {', '\nfunction removeOverlay')}
-            ${cut(cs, "chrome.runtime.onConnect.addListener((port) => {\n    if (port.name !== 'mephisto-toolbar-popup')", '\n// Page unload')}`, c);
+            ${cut(cs, "chrome.runtime.onConnect.addListener((port) => {\n    if (port.name !== 'mephisto-toolbar-popup')", '\nwindow.addEventListener(\'pagehide\'')}`, c);
         let gone = null;
         const port = {name, onDisconnect: {addListener: f => { gone = f; }}};
         c.listeners.forEach(f => f(port));
@@ -4006,7 +4010,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
 // ---- audit 3.1.330 ENGINEA-2: an error answer from remote-engine.py is shown, not taken for a finished game ----
 {
     const psrc = panelSource();
-    const fn = (head) => { try { return declSrc(psrc, headName(head)) + '\n'; } catch (e) { return ''; } };
+    const fn = (head) => declSrc(psrc, headName(head)) + '\n';
     const e1 = psrc.indexOf('const err_line = '), e2 = psrc.indexOf('\n};\n', psrc.indexOf('const err_fail = ', e1)) + 4;
     const c = vm.createContext({console: {log() {}, warn() {}, error() {}}, shown: [], answer: null});
     c.self = c;
@@ -4078,7 +4082,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
 {
     const psrc = panelSource();
     const i = psrc.indexOf('function on_engine_response(message) {');
-    const head = psrc.slice(i, psrc.indexOf('last_info_at = Date.now();   // the panel is HEARING', i));
+    const head = psrc.slice(i, psrc.indexOf('\n    last_info_at = Date.now();', i) + 1);
     // the real maia2.js, its imports replaced by stubs and the Maia-3 import by a load the test releases
     const m2 = fs.readFileSync(ROOT + '/src/offscreen/maia2.js', 'utf8')
         .replace(/^import [^\n]*\n/gm, '').replace(/^export /gm, '')
@@ -4231,7 +4235,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
     const psrc = panelSource();
     const fnSrc = (head) => declSrc(psrc, headName(head)) + '\n';
     const onpA = psrc.indexOf('function on_new_pos(');
-    const clr = psrc.indexOf('if (config.help_mode) request_clear_hint(); // position changed', onpA);
+    const clr = psrc.indexOf('if (config.help_mode) request_clear_hint();', onpA);
     const sixty = psrc.indexOf('const ply_count', clr);   // the clear and its neighbours, up to the new-game reset
     const sent = [];
     const c = vm.createContext({config: {help_mode: true}, explorer_data: null, last_eval: {fen: 'A'},
@@ -4299,7 +4303,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
 // ---- audit 3.1.330 PLAYB-2: a turn searched twice advances Humanize's per-move state once, and Session Stats counts it once ----
 {
     const s = panelSource();
-    const fnS = (n) => { try { return declSrc(s, n) + '\n'; } catch (e) { return ''; } };
+    const fnS = (n) => declSrc(s, n) + '\n';
     const has = s.includes('function hz_turn_begin(');
     const c = vm.createContext({console: {log() {}, warn() {}}, Math, Date, Map, String, parseInt, Number, Infinity});
     // the real humanize_pick with the real debt arithmetic, the roll stubbed to a mistake on the second line
@@ -4364,7 +4368,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
 // ---- audit 3.1.330 PLAYB-3: the punish swing is measured from the eval of the move we played, not the best line's ----
 {
     const s = panelSource();
-    const fnS = (n) => { try { return declSrc(s, n) + '\n'; } catch (e) { return ''; } };
+    const fnS = (n) => declSrc(s, n) + '\n';
     const has = s.includes('function hz_note_played(');
     const c = vm.createContext({console: {log() {}, warn() {}}, Math, Date, Map, String, parseInt, Number, Infinity});
     // the real humanize_pick with the real debt arithmetic, the roll stubbed to a mistake on the second line
@@ -4478,7 +4482,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
     const c = vm.createContext({console, config: {book_play: true, variant: 'chess'}, PANEL_BOOTED: true, last_eval: {fen: F},
         chrome: {runtime: {lastError: null, onMessage: {addListener: (f) => listeners.push(f)},
             sendMessage: (msg, cb) => { if (msg.bookLookup) { asked++; cb({moves: book}); } }}}});
-    try { vm.runInContext(cut(pj, 'let own_book = null;', '// Fire-and-forget. Never awaited by the move path (see the note above).\nfunction request_explorer'), c); }
+    try { vm.runInContext(cut(pj, 'let own_book = null;', 'function request_explorer('), c); }
     catch (e) { console.log('slice threw: ' + e.message); }
     c.request_own_book(F);
     c.request_own_book(F);
@@ -4509,8 +4513,8 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
         vm.runInContext('var explorer_wanted = null, explorer_data = null, explorer_out_of_book = false, explorer_error = null, explorer_empty_streak = 0;\n'
             + cut('const esc_html = ', '\n\n') + '\n'   // render_explorer escapes the explorer's text (audit 3.1.335 POPUP1-2)
             + declSrc(pj, 'group_digits') + '\n'          // and groups its counts (audit 3.1.343 VIS-I18N-7)
-            + cut('function render_explorer()', '// The panel is a fixed-size box')
-            + cut('// Fire-and-forget. Never awaited by the move path (see the note above).\nfunction request_explorer', '// Weighted-random pick'), c);
+            + cut('function render_explorer()', 'function apply_explorer(')
+            + cut('function request_explorer(', 'function book_pick('), c);
     } catch (e) { console.log('slice threw: ' + e.message); }
     const A = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
     const B = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1';
@@ -4621,9 +4625,9 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
 // ---- L12 (audit 3.1.330 follow-up): a chess tab whose panel never booted does not dispose the toolbar popup's engine ----
 {
     const slice = (a, b) => { const s = src.indexOf(a); const e = src.indexOf(b, s); return s < 0 || e < 0 ? '' : src.slice(s, e); };
-    const sus = slice('    suspend: () => {', '\n    // King-switch tap');
+    const sus = suspendOf(src);
     const stop = slice('function stop_current_engine() {', '\nfunction native_bg() {');
-    const m2 = slice('function maia2_client() {', '\n// Fire the second inference');
+    const m2 = slice('function maia2_client() {', '\nfunction maia2_kick(');
     if (!sus || !stop || !m2) { fails++; console.log('FAIL L12: could not slice suspend / stop_current_engine / maia2_dispose'); }
     else {
         const sent = [];
@@ -4647,7 +4651,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
     const fn = (head, end) => { const a = s.indexOf(head), b = s.indexOf(end, a); return a < 0 || b < 0 ? '' : s.slice(a, b); };
     const code = declSrc(s, 'panel_hide') + '\n' + fn('async function with_panel_hidden(', '\n}\n') + '\n}\n'
         + fn('function download_progress_text(', '\n}\n') + '\n}\n'
-        + fn('async function snap_position(', '\n    // The recogniser reports placement only') + '\n}\n';
+        + fn('async function snap_position(', '\n    let placement = res.placement') + '\n}\n';
     const read = async (inPage) => {
         const wrap = {style: {opacity: '1'}}, sent = [];
         const c = vm.createContext({config: {variant: 'chess'}, console, Promise, Date, Math, String, setImmediate, ENGINE_CLIENT: 'toolbar', PANEL_BOOTED: true, snap_gen: 0,
@@ -4805,7 +4809,7 @@ print(json.dumps(r))`;
     const c = vm.createContext({console: {log() {}, warn() {}}, store, clearInterval, clearTimeout, JSON});
     c.self = c;
     try {
-        const susp = sl('    suspend: () => {', '    // King-switch tap').replace(/^    suspend: /, 'var suspend = ').replace(/},\s*$/, '};');
+        const susp = suspendOf(psrc).replace(/^    suspend: /, 'var suspend = ').replace(/},\s*$/, '};');
         vm.runInContext(`var MephistoConfig = {set: (k, v) => { store[k] = v; }, get: (k) => store[k]};
             var setup_fen = null, snap_crop = null, setup_view = null, snap_flipped = false, snap_side_set = false, PANEL_BOOTED = true, fen_poll_timer = null,
                 puzzle_move_timer = null, puzzle_retry_timer = null, puzzle_defer_timer = null, puzzle_deferred = null, puzzle_last_sent = {key: null, at: 0}, snap_gen = 0;
@@ -4827,7 +4831,7 @@ print(json.dumps(r))`;
     const d = vm.createContext({console: {log() {}, warn() {}}, uci, calls, Worker: class {}, Promise, JSON, Date, Math, setTimeout});
     d.chrome = {runtime: {sendMessage: (m) => { if (m.cmd === 'uci') uci.push(m.line); return Promise.resolve(); }}};
     try {
-        const refetch = sl('    // wired, force one clean re-fetch', '    fen_request_inflight = false;');
+        const refetch = sl('    if (!setup_fen) last_eval.fen = \'\';', '    fen_request_inflight = false;');
         vm.runInContext(`var config = {engine: 'stockfish-18-nnue', variant: 'chess', memory: 64, threads: 1, elo: 0, premove: false, maia_level: '1500', skill_level: 40, rodent_personality: '---', maia3_elo: 1500, maia2_self_elo: 1500, maia2_oppo_elo: 1500};
             var engine, engine_ready = false, last_init_engine = null, last_init_variant = null, last_init_maia = null, last_init_fp = null;
             var pending_stops = 0, one_pass_owed = 0, pending_engine_options = {}, search_active = false, stop_charged_at = 0, remote_gen = 0, native_inflight = null;
@@ -4837,7 +4841,7 @@ print(json.dumps(r))`;
             var NO_ELO_ENGINES = [], ELO_RANGE = {}, SKILL_ENGINES = [], RODENT_ENGINES = [];
             var is_remote = () => false, effective_multipv = () => 1, engine_elo = () => 0, update_engine_id = () => {}, on_engine_error = (e) => { throw new Error(e); };`
             + sl('const WASM_ENGINES =', 'const offscreen_engine =') + sl('async function ensure_offscreen_engine', 'function send_engine_uci(')
-            + sl('function send_engine_uci(', '// Engine options that can only be set') + sl('function abandon_search()', '// Claim the current generation') + `
+            + sl('function send_engine_uci(', 'let pending_engine_options') + sl('function abandon_search()', 'function remote_result_gate(') + `
             // on_new_pos reduced to its held branch and its last_eval assignment
             function on_new_pos(fen) {
                 calls.push(fen);
@@ -4866,8 +4870,8 @@ print(json.dumps(r))`;
     try {
         vm.runInContext(`var config = {tablebase: true, variant: 'chess', book_play: true, puzzle_mode: false}, PANEL_BOOTED = true, last_eval = {fen: ''};
             var update_best_move_suffix = () => {}, move_possible_here = () => true;`
-            + declSrc(psrc, 'piece_count') + '\n' + sl('const TABLEBASE_MAX_MEN = 7;', '// 50 is the panel stepper') + sl('function tablebase_pick(fen)', '\n}\n') + '\n}\n'
-            + sl('let own_book = null;', '// Fire-and-forget, exactly like request_explorer') + sl('function request_own_book(fen)', '\n}\n') + '\n}\n' + `
+            + declSrc(psrc, 'piece_count') + '\n' + sl('const TABLEBASE_MAX_MEN = 7;', 'function clamp_compute_time(') + sl('function tablebase_pick(fen)', '\n}\n') + '\n}\n'
+            + sl('let own_book = null;', 'function request_own_book(') + sl('function request_own_book(fen)', '\n}\n') + '\n}\n' + `
             var A = '8/8/8/4k3/8/8/4P3/4K3 b - - 0 1', B = '8/8/8/3k4/8/8/4P3/4K3 w - - 1 2';
             var ans = (p) => p.m.tablebaseLookup ? {category: 'win', dtz: 1, moves: [{uci: p.m.tablebaseLookup.fen === A ? 'd5d4' : 'e2e4'}]}
                                                  : {moves: [{uci: p.m.bookLookup.fen === A ? 'd5d4' : 'e2e4', weight: 1}]};`, c);
@@ -4896,7 +4900,7 @@ print(json.dumps(r))`;
 // ---- audit 3.1.331 POPUP1-4: Three-check is recognised as won on the third check, counted over the move list ----
 {
     const psrc = panelSource();
-    const fn = (name) => { try { return declSrc(psrc, name) + '\n'; } catch (e) { return ''; } };
+    const fn = (name) => declSrc(psrc, name) + '\n';
     const shown = [];
     const c = vm.createContext({console: {log() {}, warn() {}}, shown, JSON}); c.self = c;
     try {
@@ -4937,7 +4941,7 @@ print(json.dumps(r))`;
 // ---- audit 3.1.331 POPUP2-1 / VISION-1: after Read Position auto-turns a Black-side board, the unsure chips name the turned squares ----
 (async () => {
     const psrc = panelSource();
-    const fn = (name) => { try { return declSrc(psrc, name) + '\n'; } catch (e) { return ''; } };
+    const fn = (name) => declSrc(psrc, name) + '\n';
     const c = chessWorld({config: {variant: 'chess'}, console, Promise, String, Number, Math, Date});
     // 1.e4 e5 2.Nf3 imaged from Black's side: in the image the white knight on f3 sits at c6
     const real = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R';
@@ -4970,7 +4974,7 @@ print(json.dumps(r))`;
 // ---- audit 3.1.331 POPUP2-2: Follow Screen explains a castle from a screen-read seed, so the side to move passes on ----
 {
     const psrc = panelSource();
-    const fn = (name) => { try { return declSrc(psrc, name) + '\n'; } catch (e) { return ''; } };
+    const fn = (name) => declSrc(psrc, name) + '\n';
     const c = chessWorld();
     vm.runInContext("var config = {variant: 'chess'};" + ['flip_fen_turn', 'apply_castling_rights', 'follow_infer_ply'].map(fn).join('\n'), c);
     const infer = (prev, placement) => vm.runInContext(`follow_infer_ply(${JSON.stringify(prev)}, ${JSON.stringify(placement)})`, c);
@@ -5009,7 +5013,7 @@ print(json.dumps(r))`;
 // ---- audit 3.1.331 POPUP2-4: a pasted bot-trick PGN keeps its moves past a ';' in a brace comment, a full from-square and an '='-less promotion ----
 {
     const psrc = panelSource();
-    const fn = (name) => { try { return declSrc(psrc, name) + '\n'; } catch (e) { return ''; } };
+    const fn = (name) => declSrc(psrc, name) + '\n';
     const c = chessWorld();
     vm.runInContext(['pgn_san_tokens', 'bot_pgn_line'].map(fn).join('\n'), c);
     const toks = (p) => vm.runInContext(`pgn_san_tokens(${JSON.stringify(p)})`, c);
@@ -5028,7 +5032,7 @@ print(json.dumps(r))`;
 // ---- audit 3.1.331 POPUP2-5: Time Trouble caps the simulated move time at its floor and never raises a faster one ----
 {
     const psrc = panelSource();
-    const fn = (name) => { try { return declSrc(psrc, name) + '\n'; } catch (e) { return ''; } };
+    const fn = (name) => declSrc(psrc, name) + '\n';
     const c = vm.createContext({Date, Number, Math});
     vm.runInContext(`var config = {time_trouble: true, time_trouble_at: 30}, last_clocks = {mine: 12, at: Date.now()};
         const TIME_TROUBLE_MOVE_MS = 200; function clock_move_budget_ms() { return null; }`
@@ -5046,7 +5050,7 @@ print(json.dumps(r))`;
 // ---- PACE-FLOOR: Pace to Clock only ever shortens; its 150 ms travel floor never raises a faster Move Time ----
 {
     const psrc = panelSource();
-    const fn = (name) => { try { return declSrc(psrc, name) + '\n'; } catch (e) { return ''; } };
+    const fn = (name) => declSrc(psrc, name) + '\n';
     const consts = psrc.match(/^const CLOCK_PACE_SHARE = [^\n]*\n^const CLOCK_PACE_FLOOR_MS = [^\n]*$/m)?.[0] || '';
     const c = vm.createContext({Number, Math});
     // a 1000 ms budget: the human-looking part may spend 350 ms of it
@@ -5071,7 +5075,7 @@ print(json.dumps(r))`;
 // ---- audit 3.1.331 POPUP2-6: walking the panel line stashes the walked-to position, so a panel rebuild restores it ----
 {
     const psrc = panelSource();
-    const fn = (name) => { try { return declSrc(psrc, name) + '\n'; } catch (e) { return ''; } };
+    const fn = (name) => declSrc(psrc, name) + '\n';
     const store = {};
     const c = vm.createContext({JSON, MephistoConfig: {get: (k) => store[k], set: (k, v) => { store[k] = v; }}});
     const base = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -5099,7 +5103,7 @@ print(json.dumps(r))`;
 // ---- audit 3.1.331 POPUP3-1: a puzzle move waiting out its pre-move pause is not played after Close/Panic or a toggle change ----
 (async () => {
     const psrc = panelSource();
-    const fn = (name) => { try { return declSrc(psrc, name) + '\n'; } catch (e) { return ''; } };
+    const fn = (name) => declSrc(psrc, name) + '\n';
     const sl = (from, to) => { const a = psrc.indexOf(from); return psrc.slice(a, psrc.indexOf(to, a)); };
     const run = async (path, act, after) => {
         const sent = [];
@@ -5118,7 +5122,7 @@ print(json.dumps(r))`;
             turn_override: null, turn_detected_prev: null, turn_detected_board: null, panel_rebuild_pending: false});
         vm.runInContext(fn('puzzle_send_still_wanted') + sl('function request_automove(', 'function request_double_premove(')
             + fn('abandon_search') + fn('maybe_play_puzzle_move') + fn('watch_puzzle_move')
-            + 'var Panel = {' + sl('    suspend: () => {', '    // King-switch tap') + '};', c);
+            + 'var Panel = {' + suspendOf(psrc) + '};', c);
         vm.runInContext(path === 'db' ? "maybe_play_puzzle_move(last_eval.fen)" : "request_automove('a1a8')", c);
         await new Promise(r => setTimeout(r, 10));
         if (act) vm.runInContext(act, c);
@@ -5234,7 +5238,7 @@ print(json.dumps(r))`;
     const c = vm.createContext({console}); c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
     vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
-    const body = (src, name) => { try { return declSrc(src, name) + '\n'; } catch (e) { return ''; } };
+    const body = (src, name) => declSrc(src, name) + '\n';
     const psrc = panelSource();
     const gsrc = generalSource();
     vm.runInContext(body(psrc, 'accuracy_from_drop') + body(gsrc, 'moveQuality'), c);
@@ -5320,9 +5324,9 @@ print(json.dumps(r))`;
             var MephistoConfig = {get: k => k === 'puzzle_delay' ? '300' : null}; function our_side() { return 'white'; } function abandon_search() {}
             function show_puzzle_answer() {} function watch_puzzle_move() {} function bgTrace() {} function safe_deselect_square() { return null; }
             function fresh_timing() { return {}; } function move_situation() {} function session_note_move() {} function send_to_active_tab(m) { sent.push(m); }`, c);
-        for (const [a, b] of [['const PUZZLE_DB_SITES', '// Walk the solution'], ['function puzzle_expand', '// --- Puzzle Storm'],
-            ['function premove_reply_playable', '// A physical premove is SAFE'], ['function puzzle_pick', '// Called at the end of on_new_pos'],
-            ['const PUZZLE_MOVE_DELAY_MS', '// WHICH SCRAPE THIS PANEL'], ['const PUZZLE_MOVE_RETRY_MS', '// Did the move we just sent'],
+        for (const [a, b] of [['const PUZZLE_DB_SITES', 'function puzzle_expand'], ['function puzzle_expand', 'function puzzle_capture_enabled'],
+            ['function premove_reply_playable', 'function premove_is_safe'], ['function puzzle_pick', 'const PUZZLE_MOVE_DELAY_MS'],
+            ['const PUZZLE_MOVE_DELAY_MS', 'let incoming_push_key'], ['const PUZZLE_MOVE_RETRY_MS', 'function watch_puzzle_move'],
             ['let puzzle_last_sent', 'function request_double_premove(']]) vm.runInContext(cut(a, b), c);
         vm.runInContext(declSrc(psrc, 'puzzle_key'), c);
         const fen = 'r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR w KQkq - 2 3';
@@ -5364,7 +5368,7 @@ print(json.dumps(r))`;
 // ---- SIMP-PACE2: Pace to Clock is always on; its switch, panel toggle, hotkey and strings are gone ----
 {
     const psrc = panelSource();
-    const fn = (name) => { try { return declSrc(psrc, name) + '\n'; } catch (e) { return ''; } };
+    const fn = (name) => declSrc(psrc, name) + '\n';
     const consts = psrc.match(/^const CLOCK_PACE_SHARE = [^\n]*\n^const CLOCK_PACE_FLOOR_MS = [^\n]*$/m)?.[0] || '';
     const run = (budget) => {
         const c = vm.createContext({Number, Math});
@@ -5382,7 +5386,7 @@ print(json.dumps(r))`;
     const csrc = contentSource();
     // RETIRED_SETTINGS may name it: that list keeps a custom hotkey slot off it (audit 3.1.335 CONFIG-1)
     const strip = (s) => s.replace(/RETIRED_SETTINGS: \[[^\]]*\]/, '').replace(/clock_pace_timing|CLOCK_PACE_\w+|__clock_pace_retired/g, '');
-    const csLive = cs.slice(0, cs.indexOf('// PACE TO CLOCK IS ALWAYS ON'));
+    const csLive = cs.slice(0, cs.indexOf('function retireClockPace()'));
     ok('SIMP-PACE2: no clock_pace switch is read, registered, toggled or bound anywhere; the panel row is gone',
        !/clock_pace|qs_clockpace|pace_to_clock/.test(strip(psrc).replace(/It was the Pace to Clock switch \(`clock_pace`, off by default\);/, '') + ph + gh + gj + csrc + strip(csLive)));
     const boot = async (stored) => {
@@ -5403,7 +5407,7 @@ print(json.dumps(r))`;
 // ---- SIMP-VAR: the two Variance settings are folded into their times, keeping the average ----
 {
     const psrc = panelSource();
-    const fn = (name) => { try { return declSrc(psrc, name) + '\n'; } catch (e) { return ''; } };
+    const fn = (name) => declSrc(psrc, name) + '\n';
     const timing = (stored, human) => {
         const c = vm.createContext({JSON, Math, Number});
         c.MephistoConfig = {get: (k) => (k in stored ? stored[k] : null)};
@@ -5496,7 +5500,7 @@ print(json.dumps(r))`;
 (async () => {
     const psrc = panelSource();
     const fn = (name) => declSrc(psrc, name) + '\n';
-    const a = psrc.indexOf('// One man read as another kind'), b = psrc.indexOf('\n}\n', psrc.indexOf('async function snap_follow_tick()')) + 3;
+    const a = psrc.indexOf('function follow_misread('), b = psrc.indexOf('\n}\n', psrc.indexOf('async function snap_follow_tick()')) + 3;
     const screen = 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R';
     const held = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2';
     const c = vm.createContext({config: {variant: 'chess'}, console: {log: console.log, warn() {}}, i18n: (k, d) => d, setTimeout: () => 99, clearTimeout: () => {}});
@@ -5772,7 +5776,7 @@ print(json.dumps(r))`;
 // ---- audit 3.1.332 MAIA-1: Maia-2's SelfElo is the rating of the side to move, so the opponent's turn swaps the pair ----
 {
     const psrc = panelSource();
-    const fnSrc = (head) => { try { return declSrc(psrc, headName(head)) + '\n'; } catch (e) { return ''; } };
+    const fnSrc = (head) => declSrc(psrc, headName(head)) + '\n';
     const sent = [];
     const c = vm.createContext({config: {engine: 'maia2', maia2_self_elo: 1500, maia2_oppo_elo: 1900},
         search_multipv_set: 1, search_maia2_elos_set: null, one_pass_owed: 0, search_active: false,
@@ -5819,7 +5823,7 @@ print(json.dumps(r))`;
 // ---- audit 3.1.333 POPUP1-2/POPUP1-3: horde and racing kings game-over rules ----
 {
     const psrc = panelSource();
-    const fn = (name) => { try { return declSrc(psrc, name) + '\n'; } catch (e) { return ''; } };
+    const fn = (name) => declSrc(psrc, name) + '\n';
     const c = chessWorld({console: {log() {}, warn() {}}, JSON});
     vm.runInContext(fn('variant_result'), c);
     const vr = (fen, v) => vm.runInContext(`variant_result(${JSON.stringify(fen)}, ${JSON.stringify(v)})`, c);
@@ -6054,7 +6058,7 @@ print(json.dumps(r))`;
 
     // 3. the cloud reply is rejected at the door when a move is not UCI
     {
-        const at = src.indexOf('    if (uses_cloud()) {\n        // Moves mode:');
+        const at = src.lastIndexOf('    if (uses_cloud()) {', src.indexOf('const target = cloud_fen_after(fen, moves);'));
         if (at < 0) throw new Error('POPUP1-1 test: no cloud branch');
         const body = src.slice(at, src.indexOf('\n    }\n', at) + 7);
         let reply = null;
@@ -6146,11 +6150,11 @@ print(json.dumps(r))`;
     const cut = (from, to) => { const a = src.indexOf(from), b = src.indexOf(to, a); if (a < 0 || b < 0) throw new Error('anchor ' + from); return src.slice(a, b); };
     // the REAL on_new_pos, request_puzzle_solution, release_deferred_search, puzzle_in_line, puzzle_pick, puzzle_key
     const code = [
-        cut('function puzzle_db_enabled() {', '// Walk the solution from the position'),
+        cut('function puzzle_db_enabled() {', 'function puzzle_expand('),
         declSrc(src, 'puzzle_key'),
-        cut('function request_puzzle_solution(fen) {', '// The position we have a definitive database answer'),
-        cut('function release_deferred_search(fen) {', '// Play the known move NOW'),
-        cut('function on_new_pos(fen, startFen, moves) {', '\n// THE PAGE\'S OWN WORD'),
+        cut('function request_puzzle_solution(fen) {', 'let puzzle_answered'),
+        cut('function release_deferred_search(fen) {', 'function puzzle_move_ready('),
+        cut('function on_new_pos(fen, startFen, moves) {', '\nfunction apply_page_rights('),
     ].join('\n');
     // P0 ours (e2e4), T theirs (in the line, null), O1 ours (g1f3)
     const P0 = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -6580,7 +6584,7 @@ print(json.dumps(r))`;
     const isrc = fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8');
     const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
     const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
-    const fn = (head) => { try { return declSrc(src, headName(head)) + '\n'; } catch (e) { return ''; } };
+    const fn = (head) => declSrc(src, headName(head)) + '\n';
     const code = ['function apply_language() {', 'function update_best_move(line1) {', 'function update_best_move_suffix() {'].map(fn).join('\n')
         + declSrc(src, 'readout_text') + '\n';
     const mk = () => {
@@ -6624,7 +6628,7 @@ print(json.dumps(r))`;
     const isrc = fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8');
     const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
     const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
-    const fn = (head) => { try { return declSrc(src, headName(head)) + '\n'; } catch (e) { return ''; } };
+    const fn = (head) => declSrc(src, headName(head)) + '\n';
     const code = ['function apply_language() {', 'function set_turn_switch(turn) {', 'function repaint_turn_switch() {',
                   'function update_snap_follow_button() {'].map(fn).join('\n');
     // the post-locale-load block of initPanel, run as-is
@@ -6749,7 +6753,7 @@ print(json.dumps(r))`;
         .replace('CDP_CLICK_GRACE_MS = 3000', 'CDP_CLICK_GRACE_MS = 60000')
         .replace('ATTACH_SETTLE_MS = 450', 'ATTACH_SETTLE_MS = 0');
     ok('THINK DRIFT: a click and a drag stop a running drift before they read the cursor',
-       /await stopHover\(tabId\);   \/\/ a think-time drift ends/.test(region) && /await stopHover\(tabId\);   \/\/ as in cdpClick/.test(region));
+       ['cdpClick', 'cdpDrag'].every(n => { const f = declSrc(b, n), at = f.indexOf('await stopHover(tabId);'); return at > 0 && at < f.indexOf('lastPos.get(tabId)'); }));
     ok('THINK DRIFT: the worker harness can see where each path starts', region.includes('async function cdpMove(target, fromX, fromY, x, y, travelMs, held = false, expired = () => false) {'));
     const quiet = (f, ms) => { const t = setTimeout(f, ms); t.unref && t.unref(); return t; };
     const sent = [];
@@ -6806,7 +6810,7 @@ print(json.dumps(r))`;
     const psrc = panelSource();
     const sl = (a, b) => { const i = psrc.indexOf(a); return psrc.slice(i, psrc.indexOf(b, i)); };
     const t = vm.createContext({});
-    vm.runInContext(sl('const HZ_TCS', '// The multiplier on one class') + sl('// ==== HUMANIZE THINK ====', '// ==== END HUMANIZE THINK ===='), t);
+    vm.runInContext(declsOf(psrc, HZ_THINK_NAMES), t);
     // the residual spread of one cell, seeded: ultrabullet and bullet at the same inputs (a full clock, middlegame, normal kind)
     const spread = (tc, est) => vm.runInContext(`(() => { let a = 11; const rnd = () => { a = (a * 1103515245 + 12345) % 2147483648; return a / 2147483648; };
         const L = []; for (let i = 0; i < 6000; i++) L.push(Math.log(hz_think_ms('${tc}', 'm', 0.6, ${est}, 'normal', rnd)));
@@ -6821,7 +6825,7 @@ print(json.dumps(r))`;
 // ---- audit 3.1.337 POPUP1-1: closing the panel silences the keep-alive tone, and page clicks do not re-arm it ----
 (() => {
     const src = panelSource();
-    const fn = (head) => { try { return declSrc(src, headName(head)) + '\n'; } catch (e) { return ''; } };
+    const fn = (head) => declSrc(src, headName(head)) + '\n';
     const g0 = src.indexOf('const on_gesture = () =>'), gesture = g0 < 0 ? '' : src.slice(g0, src.indexOf('\n', g0));
     const s0 = src.indexOf('    suspend: () => {'), s1 = src.indexOf('\n    },\n', s0);
     const suspendBody = s0 < 0 || s1 < 0 ? '' : src.slice(src.indexOf('{', s0) + 1, s1);
@@ -6921,7 +6925,7 @@ print(json.dumps(r))`;
     const html = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
     const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
     const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
-    const fn = (head) => { try { return declSrc(src, headName(head)) + '\n'; } catch (e) { return ''; } };
+    const fn = (head) => declSrc(src, headName(head)) + '\n';
     // the post-locale-load block of initPanel, run as-is
     const t0 = src.indexOf('load_language(wantLang).then(() => {'), t1 = src.indexOf('\n        });', t0);
     const thenBody = t0 < 0 || t1 < 0 ? '' : src.slice(src.indexOf('{', t0) + 1, t1);
@@ -7063,7 +7067,7 @@ print(json.dumps(r))`;
         const reads = [], stash = [], pos = [];
         const c = vm.createContext({config: {variant: 'chess'}, console: {log() {}, warn() {}}, Promise, String, Math, Date, clearInterval() {}, clearTimeout() {}});
         c.self = c; c.reads = reads; c.stash = stash; c.pos = pos;
-        const susp = sl('    suspend: () => {', '    // King-switch tap').replace(/^    suspend: /, 'var suspend = ').replace(/},\s*$/, '};');
+        const susp = suspendOf(psrc).replace(/^    suspend: /, 'var suspend = ').replace(/},\s*$/, '};');
         const recheck = fn('redetect_position') + 'var recheck = redetect_position;';
         vm.runInContext(`var config = {variant: 'chess', help_mode: false}, setup_fen = null, snap_crop = null, setup_view = null, snap_flipped = false, snap_side_set = false,
                 PANEL_BOOTED = true, snap_gen = 0, fen_poll_timer = null, puzzle_move_timer = null, puzzle_retry_timer = null, puzzle_defer_timer = null, puzzle_deferred = null,
@@ -7171,13 +7175,13 @@ print(json.dumps(r))`;
     const cut = (from, to) => { const a = src.indexOf(from), b = src.indexOf(to, a); if (a < 0 || b < 0) throw new Error('anchor ' + from); return src.slice(a, b); };
     // the REAL on_new_pos, puzzle_misread, expand_placement and the puzzle helpers
     const code = [
-        cut('function puzzle_db_enabled() {', '// Walk the solution from the position'),
+        cut('function puzzle_db_enabled() {', 'function puzzle_expand('),
         declSrc(src, 'puzzle_key'),
-        cut('function request_puzzle_solution(fen) {', '// The position we have a definitive database answer'),
-        cut('function release_deferred_search(fen) {', '// Play the known move NOW'),
+        cut('function request_puzzle_solution(fen) {', 'let puzzle_answered'),
+        cut('function release_deferred_search(fen) {', 'function puzzle_move_ready('),
         declSrc(src, 'expand_placement'),
-        cut('const MISREAD_TOLERANCE_MS', '// Everything the panel SHOWS for a database answer'),
-        cut('function on_new_pos(fen, startFen, moves) {', '\n// THE PAGE\'S OWN WORD'),
+        cut('const MISREAD_TOLERANCE_MS', 'let last_puzzle_answer'),
+        cut('function on_new_pos(fen, startFen, moves) {', '\nfunction apply_page_rights('),
     ].join('\n');
     const key = f => f.split(' ').slice(0, 2).join(' ');
     // P: the line's position, White (us) to move. Q: an unrelated position the panel holds.
@@ -7292,11 +7296,6 @@ print(json.dumps(r))`;
             }
         }
         ok('POPUP4-2 (3.1.337): at every clock the no-pacing rail, Clock Mode\'s 2.5 x budget and Mirror\'s T/8 all cut below half the clock left', bad.length === 0, bad.slice(0, 3));
-        const note = psrc.slice(psrc.indexOf('// The clock left caps one think'), psrc.indexOf('const HZ_THINK_LEFT_MAX'));
-        ok('POPUP4-2 (3.1.337): ...and the comment on HZ_THINK_LEFT_MAX says it is a backstop that does not bind',
-           /backstop that does not bind/i.test(note));
-        const oracle = fs.readFileSync(ROOT + '/test/think-oracle.mjs', 'utf8').slice(0, 600);
-        ok('POPUP4-2 (3.1.337): ...and the think oracle\'s header no longer lists it as a stage that shapes the think', /a cap at half the clock left \(a backstop/.test(oracle));
     } catch (e) { fails++; console.log('FAIL POPUP4-2 checks threw: ' + (e && e.stack || e)); }
 })();
 // ---- audit 3.1.337 POPUP4-3: the toolbar popup keeps the 4-player engine follow across its reloads ----
@@ -7425,7 +7424,7 @@ print(json.dumps(r))`;
 (() => {
     const psrc = panelSource();
     const a = psrc.indexOf('const hz_maia_cache = new Map();');
-    const b = psrc.indexOf('// asked whenever the net is watching our turn', a);
+    const b = psrc.indexOf('function request_safety_net_human(', a);
     ok('POPUP5-3 (3.1.337): anchors found', a > 0 && b > a);
     const c = vm.createContext({});
     // the stub net answers with the rating it was set to: its top move is 'e2e4' at 800, 'd2d4' otherwise
@@ -7634,7 +7633,7 @@ print(json.dumps(ns['panel_owned'](json.loads(sys.argv[2]))))`;
     const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
     const tag = (html.match(/<div[^>]*id="game-detection"[^>]*>/) || [''])[0];
     const markupKey = (tag.match(/data-i18n="([^"]+)"/) || [])[1];
-    const fnOf = (name) => { try { return declSrc(psrc, name) + '\n'; } catch (e) { return ''; } };
+    const fnOf = (name) => declSrc(psrc, name) + '\n';
     const idleA = psrc.indexOf('const IDLE_DETECTION_EN');
     const idleSrc = idleA < 0 ? 'function paint_idle_detection() {}' : psrc.slice(idleA, psrc.indexOf('\n}\n', idleA) + 3);
     // A minimal DOM: one element whose data-i18n comes from the real markup, a single text node
@@ -7694,7 +7693,7 @@ print(json.dumps(ns['panel_owned'](json.loads(sys.argv[2]))))`;
         ok(`POPUPHTML-2 (3.1.337): #${id} stays a focusable button (role="button" tabindex="0")`,
            /\srole="button"/.test(tag) && /\stabindex="0"/.test(tag), tag);
     }
-    const fnOf = (name) => { try { return declSrc(psrc, name) + '\n'; } catch (e) { return ''; } };
+    const fnOf = (name) => declSrc(psrc, name) + '\n';
     const mkEl = () => { const el = {hidden: true, textContent: '', click() { el.onclick && el.onclick({preventDefault() {}}); }}; return el; };
     const key = (el, k) => { let prevented = false; el.onkeydown && el.onkeydown({key: k, currentTarget: el, preventDefault() { prevented = true; }}); return prevented; };
     // the one-notice slot (show_notice / hide_notice) the notices go through
@@ -8501,7 +8500,7 @@ const G1 = (() => {
 
     // ---- static exchange and exposure (the Humanize guards) ---------------------------------------
     {
-        const c = mk({}, [between('const HZ_PIECE', '// SIMPLIFY WHEN WINNING')]);
+        const c = mk({}, [declsOf(src, HZ_GUARD_NAMES)]);
         const swap = (fen, sq) => run(c, `(() => { const b = new Chess('chess', ${JSON.stringify(fen)}); const v = hz_swap(b, '${sq}'); return [v, b.fen()]; })()`);
         const loose = '4k3/8/8/3p4/4N3/8/8/4K3 b - - 0 1';
         const a = swap(loose, 'e4');
@@ -8881,8 +8880,8 @@ const G1 = (() => {
 {
     const psrc = panelSource();
     const sl = (a, b) => psrc.slice(psrc.indexOf(a), psrc.indexOf(b));
-    const blocks = sl('// ==== HUMANIZE GUARDS ====', '// ==== END HUMANIZE GUARDS ====') + sl('// ==== HUMANIZE MATCH ====', '// ==== END HUMANIZE MATCH ====')
-        + sl('// ==== HUMAN ERROR ====', '// ==== END HUMAN ERROR ====');
+    const blocks = declsOf(psrc, [...HZ_GUARD_NAMES, ...HZ_MATCH_NAMES,
+        'HZ_ERR_MIN_DROP', 'HZ_ERR_MARK', 'HZ_ERR_NAME', 'HZ_ERR_KIND_RANK', 'hz_seeded', 'hz_human_error_pick']);
     // ---- the chooser, pure
     const g = chessWorld();
     vm.runInContext(blocks, g);
@@ -9157,7 +9156,7 @@ const G1 = (() => {
 {
     const psrc = panelSource();
     const i = psrc.indexOf('function on_engine_response(message) {');
-    const head = psrc.slice(i, psrc.indexOf('last_info_at = Date.now();   // the panel is HEARING', i));
+    const head = psrc.slice(i, psrc.indexOf('\n    last_info_at = Date.now();', i) + 1);
     const run = (onePass) => {
         const c = vm.createContext({console: {log() {}, warn() {}}, Date});
         vm.runInContext(`var pending_stops = 0, stop_charged_at = 0, search_active = false, last_info_at = 0, one_pass_owed = 0, passed = [];
@@ -9540,7 +9539,7 @@ const G1 = (() => {
        && /const our_turn = \(\(turn === 'w'\) \? 'white' : 'black'\) === our_side\(\);\s*const \{movetime, depth_ceiling\} = size_search\(fen, our_turn\);/.test(declSrc(s, 'on_new_pos')));
     ok('PACE-GUARD: Clock Mode and Mirror Time cap their search on OUR autoplay move too (not in Puzzle, Help or Manual Mode)',
        /if \(our_turn && config\.autoplay && !config\.puzzle_mode && !config\.help_mode && !config\.manual_mode\) clock_cap = pace_search_cap_ms\(fen\);/.test(s)
-       && s.indexOf('clock_cap = pace_search_cap_ms(fen)') < s.indexOf('} else {\n        // humanize without a clock mode'));
+       && s.indexOf('clock_cap = pace_search_cap_ms(fen)') < s.indexOf('const hz = humanize_presearch_ms(fen);'));
     try {
         const src = declsOf(s, ['MOVE_MARGIN', 'HZ_CLOCK_SHARE_MAX', 'HZ_RAIL_JITTER', 'hz_rail_cap', 'HZ_MOVES_LEFT_P90', 'HZ_FLOOR_MS',
             'HZ_GUARD_SHARE', 'hz_moves_left', 'hz_flag_guard_ms', 'hz_flag_guard', 'HZ_INC_THINK_SHARE', 'hz_inc_think_ms', 'pace_search_cap_ms',
@@ -10987,7 +10986,7 @@ const G1 = (() => {
 // restore and panel_reload.
 (async () => {
     const s = panelSource();
-    const fn = (name) => { try { return declSrc(s, name) + '\n'; } catch (e) { return ''; } };
+    const fn = (name) => declSrc(s, name) + '\n';
     const A = '8/8/8/4k3/8/8/4P3/4K3 w - - 0 1', B = '8/8/8/4k3/8/8/3P4/4K3 b - - 0 1', CLOCK = 1e12;
     const boot = (inPage, tab, store) => {
         // a fixed clock: the shard's synchronous tests can hold this await past the 10 s park age
@@ -11498,12 +11497,12 @@ const G1 = (() => {
     let err = null, r = {};
     try {
         // suspend: the watchdog is cleared and the deferral dropped, for a booted panel and a never-booted one alike
-        const a = s.indexOf('    suspend: () => {'), b = s.indexOf('\n    // King-switch tap', a);
+        const susp = suspendOf(s);
         const cleared = [];
         const sc = vm.createContext({clearInterval() {}, clearTimeout: (t) => cleared.push(t)});
         vm.runInContext(`var PANEL_BOOTED = false, fen_poll_timer = null, panel_rebuild_pending = false, puzzle_move_timer = null,
             puzzle_retry_timer = null, puzzle_defer_timer = 'watchdog', puzzle_deferred = {fen: 'x'};
-            function keep_alive() {}\nvar P = {${s.slice(a, b)}};\nP.suspend();`, sc);
+            function keep_alive() {}\nvar P = {${susp}};\nP.suspend();`, sc);
         r.suspend = {cleared: cleared.includes('watchdog'), deferred: vm.runInContext('puzzle_deferred', sc)};
         // the watchdog or a miss firing anyway: release_deferred_search starts nothing on a closed panel
         const reentered = [];
@@ -11924,7 +11923,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 POPUP4-RARE-4: with no move list (move 1 on every scrape) the board, not the move number, tells the next move from a new game ----
 {
     const s = panelSource();
-    const fnS = (n) => { try { return declSrc(s, n) + '\n'; } catch (e) { return ''; } };
+    const fnS = (n) => declSrc(s, n) + '\n';
     const c = vm.createContext({console: {log() {}, warn() {}}, Math, Date, Map, String, parseInt, Number, Infinity});
     // the real humanize_pick: Err Like Your Rating rolls a mistake each move, Think-by-TC reads a blitz clock
     vm.runInContext(`var config = {humanize: true, variant: 'chess', maia3_elo: 1500, engine: 'stockfish'};
@@ -11978,7 +11977,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 SHOT-PANEL-4 / POPUP4-VIS-1 / POPUP4-RARE-5: the move countdown speaks the panel's language, words and decimals ----
 {
     const s = panelSource();
-    const fnS = (n) => { try { return declSrc(s, n) + '\n'; } catch (e) { return ''; } };
+    const fnS = (n) => declSrc(s, n) + '\n';
     const loc = (l) => JSON.parse(fs.readFileSync(`${ROOT}/src/i18n/locales/${l}.json`, 'utf8'));
     const run = (lang, target, source, category) => {
         const dict = loc(lang), el = {textContent: ''};
@@ -13494,7 +13493,7 @@ const G1 = (() => {
 // ---- audit 3.1.343 CONTENT2-RARE-1: a close calls off a puzzle move in its think, so the reopened panel may send it again ----
 (async () => {
     const psrc = panelSource();
-    const fn = (name) => { try { return declSrc(psrc, name) + '\n'; } catch (e) { return ''; } };
+    const fn = (name) => declSrc(psrc, name) + '\n';
     const sl = (from, to) => { const a = psrc.indexOf(from); return psrc.slice(a, psrc.indexOf(to, a)); };
     const run = async (rebuild) => {
         const sent = [];
@@ -13513,7 +13512,7 @@ const G1 = (() => {
             snap_crop: null, setup_view: null, snap_follow_stop() {}, stash_setup_state() {}, stop_current_engine() {},
             turn_override: null, turn_detected_prev: null, turn_detected_board: null, panel_rebuild_pending: false});
         vm.runInContext(fn('puzzle_send_still_wanted') + sl('function request_automove(', 'function request_double_premove(')
-            + fn('abandon_search') + 'var Panel = {' + sl('    suspend: () => {', '    // King-switch tap') + '};', c);
+            + fn('abandon_search') + 'var Panel = {' + suspendOf(psrc) + '};', c);
         vm.runInContext("request_automove('a1a8')", c);
         await new Promise(r => setTimeout(r, 80));   // past the pause: the move is with the content script, in its think
         // the X or Panic (closePanel calls the session off), or an engine change (the session plays on)
@@ -13533,7 +13532,7 @@ const G1 = (() => {
     const isrc = fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8');
     const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
     const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
-    const fn = (n) => { try { return declSrc(src, n) + '\n'; } catch (e) { return ''; } };
+    const fn = (n) => declSrc(src, n) + '\n';
     const asked = [];
     const c = vm.createContext({Promise, setTimeout, MephistoConfig: {init: async () => {}, get: (k) => (k === 'language' ? '"de"' : null)},
         chrome: {runtime: {sendMessage: (m, cb) => { asked.push(m.i18nStrings.lang); setTimeout(() => cb({strings: de, en}), 5); }}}});
@@ -13940,7 +13939,7 @@ const G1 = (() => {
             panel_body: () => body, i18n: (k, d, v) => String(d).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? v[x] : m)),
             hotkey_pretty: (k) => k || '', shortcut_sheet_rows: () => [['Toggle Autoplay', 'A']],
             MephistoConfig: {hotkeys: () => ({shortcuts: '?'}), HOTKEY_LABELS: {}, hotkeyCustom: () => [], hotkeyMacros: () => [], HOTKEY_CUSTOM: []}});
-        const a = src.indexOf('let shortcut_sheet_esc'), b = src.indexOf('// true if handled: only then does the content script swallow');
+        const a = src.indexOf('let shortcut_sheet_esc'), b = src.indexOf('function do_hotkey(');
         vm.runInContext(src.slice(a, b), c);
         vm.runInContext('toggle_shortcut_sheet()', c);
         const sheet = byId(body, 'mp-shortcuts');
@@ -14038,7 +14037,7 @@ const G1 = (() => {
     ok('REMOTE-RETRY-1: the never-passing throws are marked permanent',
        /err_fail\('MPH-E08'[^\n]*\{permanent: true\}\);/.test(psrc) && /cloud_no_position[\s\S]{0,160}\{permanent: true\}\);/.test(psrc));
     ok('REMOTE-RETRY-1: the no-answer release is wired to it',
-       /native_inflight = null;\s*\/\/[^\n]*\n\s*retry_search_later\('no answer'\);/.test(psrc));
+       /native_inflight = null;\s*(?:\/\/[^\n]*\n\s*)*retry_search_later\('no answer'\);/.test(psrc));
 })();
 // ---- DECIDE-GUARD-1: a throw in the final move decision searches the position once more, not never ----
 {
@@ -14082,7 +14081,7 @@ const G1 = (() => {
 // ---- NET-RETRY-1: a one-pass net's failed pass is asked once more, not never ----
 {
     const psrc = panelSource();
-    const fn = (name) => { try { return declSrc(psrc, name) + '\n'; } catch (e) { return ''; } };
+    const fn = (name) => declSrc(psrc, name) + '\n';
     const shown = [], timers = [];
     const c = vm.createContext({console: {log() {}, warn() {}}, shown, JSON, setTimeout: (f, ms) => timers.push({f, ms}), searched: 0}); c.self = c;
     try {
@@ -14175,7 +14174,7 @@ const G1 = (() => {
     ok('PART-CALLS-1: a bestmove runs a deferred engine-advice bench once idle',
        /if \(advice_bench_owed\(\)\) \{\s*setTimeout\(\(\) => \{ if \(!search_active\) maybe_advise_engine\(\); \}, 0\);/.test(declSrc(psrc, 'on_search_bestmove')));
     ok('PART-CALLS-1: closing the panel frees the Maia client and the arrow engine',
-       /try \{ abandon_search\(\); \} catch \(e\) \{ \/\* ignore \*\/ \}\s*try \{ dispose_threat_human\(\); \} catch \(e\) \{ \/\* ignore \*\/ \}\s*try \{ close_user_arrows\(\); \}/.test(psrc));
+       /try \{ abandon_search\(\); \} catch \(e\) \{[^}]*\}\s*try \{ dispose_threat_human\(\); \} catch \(e\) \{[^}]*\}\s*try \{ close_user_arrows\(\); \}/.test(psrc));
     const init = declSrc(psrc, 'initPanel'), handler = declSrc(psrc, 'on_panel_message'), adopt = declSrc(psrc, 'adopt_pushed_position');
     ok('PART-CALLS-1: initPanel installs the message handler', /PANEL_MSG_HANDLER = on_panel_message;/.test(init));
     ok('PART-CALLS-1: initPanel wires the page gestures, waits for the board, then starts the engine and wires the buttons',

@@ -1,6 +1,6 @@
 // Logic checks: the service worker and updater.
 // Run alone with: node test/logic/background.test.js
-const {fs, vm, ROOT, ok, chessWorld, fakeChrome, eq, declSrc, panelSource, contentSource, workerSource, reviewSource, generalSource} = require('./harness');
+const {fs, vm, ROOT, ok, chessWorld, fakeChrome, eq, declSrc, declsOf, panelSource, contentSource, workerSource, reviewSource, generalSource} = require('./harness');
 // The source of several whole declarations, in source order, as the vm runs them.
 const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 
@@ -457,7 +457,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
                         clock.setTimeout(() => { if (!live.has(h) || host[app] === 'silent') return;
                             if (host[app] === 'missing') { live.delete(h); h.onDisconnect.fire(); } else h.onMessage.fire({id: m.id, ok: true, protocol: 2}); }, 60); }};
                     live.add(h); return h; }}}});
-        vm.runInContext(['NATIVE_HOSTS', 'NATIVE_SEEN_MS', 'nativeSeenKey', 'noteNativeSeen', 'nativeHostsSeen'].map(n => { try { return declSrc(bg, n); } catch (e) { return ''; } }).join('\n') + '\n' + bg.slice(a, b), w);
+        vm.runInContext(['NATIVE_HOSTS', 'NATIVE_SEEN_MS', 'nativeSeenKey', 'noteNativeSeen', 'nativeHostsSeen'].map(n => declSrc(bg, n)).join('\n') + '\n' + bg.slice(a, b), w);
         return w;
     };
     let worker = boot();
@@ -1033,7 +1033,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
         const c = vm.createContext({console: {warn() {}}, Date: {now: () => w.T}, chrome: {runtime}, storedJson: async () => '/Volumes/tables',
             tbBrowserReset() {}, tablebaseCache: new Map(), MephistoTbStore: {permission: async () => 'missing'}, MephistoI18n: {}});
         const changed = bg.slice(bg.indexOf('  if (msg.tbChanged) {'), bg.indexOf('\n  }\n', bg.indexOf('  if (msg.tbChanged) {')) + 5);
-        vm.runInContext(bg.slice(bg.indexOf('const TB_HOST_APPS = '), bg.indexOf('// Borrow lichess\'s Gaviota')) + declSrc(bg, 'tbInfoForSettings')
+        vm.runInContext(bg.slice(bg.indexOf('const TB_HOST_APPS = '), bg.indexOf('async function tbMergeOnlineDtm(')) + declSrc(bg, 'tbInfoForSettings')
             + '\nfunction changed(msg, sendResponse) {' + changed + '}', c);
         w.probe = async (fen) => { w.asked.length = 0; const r = await c.tablebaseLocal(fen); return `${r?.category || r} ${w.asked.join()}`; };
         w.check = () => c.tbInfoForSettings();
@@ -1756,8 +1756,8 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 // ---- chess.com review: every field of the request and of the answer sits where chess.com has it ----
 (async () => {
     const b = workerSource();
-    const block = (name) => b.slice(b.indexOf(`// >>> CCR_${name}_BEGIN`), b.indexOf(`// <<< CCR_${name}_END`));
-    const d = new Function(block('PROTO') + block('DECODE') + '; return {ccrEncodeGameReview, ccrWalk, ccrDecodeFrames};')();
+    const d = new Function(declsOf(b, ['ccrVarint', 'ccrTag', 'ccrVf', 'ccrBf', 'ccrSf', 'ccrMf', 'ccrEncodeGameReview', 'ccrWalk', 'ccrSub', 'ccrSubs', 'ccrNum', 'ccrStr', 'ccrAlg',
+        'ccrZig', 'ccrSigned', 'ccrIsMsg', 'ccrText', 'ccrDecodeReview', 'ccrDecodeFrames']) + '; return {ccrEncodeGameReview, ccrWalk, ccrDecodeFrames};')();
     const sq = (s) => 'abcdefgh'.indexOf(s[0]) + 1 + 8 * (s[1] - 1);   // a1 = 1 to h8 = 64
     // a message as [field, value] pairs in wire order; `s` names the fields that are messages or text
     const read = (bytes, s) => d.ccrWalk(bytes).map(({f, v}) => [f, s[f] === 'text' ? new TextDecoder().decode(v) : s[f] ? read(v, s[f]) : v]);
@@ -3757,7 +3757,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
 // ==== BACKGROUND2-RARE-4: a toolbar click on a tab with no live content script says to reload ====
 (async () => {
     const b = workerSource();
-    const src = b.slice(b.indexOf('chrome.action.onClicked.addListener('), b.indexOf('// Native messaging, owned HERE'));
+    const src = b.slice(b.indexOf('chrome.action.onClicked.addListener('), b.indexOf('function nativeTrace('));
     const run = async (sendError, lang) => {
         let click = null; const injected = [];
         const chrome = {runtime: {lastError: null},
@@ -3935,7 +3935,7 @@ print(r['moves'][0]['uci'], r['moves'][0]['category'], m['category'])`;
     let hear;
     const p = vm.createContext({self: {}, puzzleNetTabs: new Set([7]), setTimeout() {}, chrome: {debugger: {onEvent: {addListener(f) { hear = f; }}}}});
     const from = b.indexOf('chrome.debugger.onEvent?.addListener(');
-    vm.runInContext(b.slice(b.indexOf('const PUZZLE_BODY_URL ='), b.indexOf('// Both toggles, read fresh')) + b.slice(from, b.indexOf('\n});\n', from) + 5), p);
+    vm.runInContext(b.slice(b.indexOf('const PUZZLE_BODY_URL ='), b.indexOf('async function puzzleNetWanted(')) + b.slice(from, b.indexOf('\n});\n', from) + 5), p);
     for (let i = 0; i < 40; i++) hear({tabId: 7}, 'Network.responseReceived', {requestId: 'r' + i, response: {url: 'https://lichess.org/training/' + i, mimeType: 'application/json'}});
     const seen = p.self.puzzleNetDebug();
     ok('GROWTH: of the matched puzzle addresses the last six are kept, and all are counted',

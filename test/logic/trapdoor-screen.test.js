@@ -254,7 +254,7 @@ const reader = (() => {
     eq('...a side in check is the one to move', [checked.split(' ')[1], checked.split(' ')[5]], ['b', '13']);
 
     // Follow Screen from a wrong number through the drop
-    const a = src.indexOf('// One man read as another kind'), b = src.indexOf('\n}\n', src.indexOf('async function snap_follow_tick()')) + 3;
+    const a = src.indexOf('function follow_misread('), b = src.indexOf('\n}\n', src.indexOf('async function snap_follow_tick()')) + 3;
     vm.runInContext(`var setup_fen = null, snap_crop = {x: 1}, snap_follow_timer = 7, snap_follow_busy = false, snap_flipped = false, turn = 'w', last_eval = {fen: ''}, shown = [], msg = '', answer = null;
         var document = {hidden: false}, PANEL_ROOT = {getElementById: () => null}, sides = [], snap_side_set = false, setup_view = null, board = {position() {}, orientation(v) { sides.push(v); }}, chrome = {runtime: {sendMessage: async () => answer}};
         var resolve_click_tab = async () => 1, stash_setup_state = () => {}, panel_line_reset = () => {}, update_turn_badge = () => {}, on_new_pos = (f) => { shown.push(f); },

@@ -1,6 +1,10 @@
 // Logic checks: the options pages, config store and locales.
 // Run alone with: node test/logic/settings.test.js
-const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource, source, contentSource, workerSource, reviewSource, analysisSource, generalSource, WORKER_FILES} = require('./harness');
+const {fs, vm, ROOT, ok, eq, declSrc, methodSrc, panelFiles, panelSource, source, contentSource, workerSource, reviewSource, analysisSource, generalSource, WORKER_FILES} = require('./harness');
+// one method of the General page's class, or of the class every settings page extends
+const generalMethod = (name) => methodSrc(generalSource(), 'GeneralSettings', name);
+const pageMethod = (name) => methodSrc(source('src/options/util/SettingsPage.js'), 'SettingsPage', name);
+const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'];
 
 // ---- EVERY setting carries a hover description (user call 2026-08-15) ------------------------
 // A setting whose control has no tooltip in its row fails here, so a new row cannot ship mute.
@@ -140,7 +144,6 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource, source, contentSo
     // over the import. The REAL initHotkeys + pullConfigValues run here against a stub DOM and store.
     console.log('\nhotkey editor after a settings import:');
     const gj = generalSource();
-    const g0 = gj.indexOf('    initHotkeys() {'), g1 = gj.indexOf('    initUiMode() {');
     const el = () => ({kids: [], on: {}, className: '', textContent: '', set innerHTML(v) { this.kids = []; },
         classList: {add() {}}, value: '', dataset: {},
         appendChild(c) { this.kids.push(c); }, append(...c) { this.kids.push(...c); },
@@ -161,7 +164,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource, source, contentSo
     vm.runInContext('class Base { handDrawn = []; formElements = [{name: "background_play", desc: "Background Play:", type: "checkbox", default: false, elem: {}},'
                     + ' {name: "humanize_guards", desc: "Guards:", type: "checkbox", default: true, elem: {}},'
                     + ' {name: "move_time", desc: "Move Time:", type: "input", default: 400, elem: {}}]; pullConfigValues() {} }\n'
-                    + 'class Page extends Base {\n' + gj.slice(g0, g1) + '}\n'
+                    + 'class Page extends Base {\n' + HOTKEY_METHODS.map(generalMethod).join('\n') + '\n}\n'
                     + 'var page = new Page(); page.initHotkeys();', hc);
     // Import: the file's hotkeys land in storage, then the page re-reads the form
     store.hotkeys = JSON.stringify({autoplay: 'z', copy_fen: 'q'});
@@ -171,7 +174,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource, source, contentSo
     els.hotkey_rows.kids[0].kids[1].on.click();
     hc.keydown[0]({key: 'm', preventDefault() {}, stopPropagation() {}});
     const saved = JSON.parse(store.hotkeys);
-    const okH = g0 > 0 && g1 > g0 && saved.autoplay === 'z' && saved.copy_fen === 'q' && saved.manual_play === 'm'
+    const okH = saved.autoplay === 'z' && saved.copy_fen === 'q' && saved.manual_play === 'm'
         && JSON.parse(store.hotkey_macros)[0].key === 'y';
     if (!okH) fails++;
     console.log(`${okH ? 'ok  ' : 'FAIL'} a rebind after Import keeps the imported hotkeys and macros (got ${store.hotkeys})`);
@@ -413,7 +416,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource, source, contentSo
 {
     const gj = generalSource();
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
-    const i = gj.indexOf('    bindPairSelect(viewId, a, b, values) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', gj.indexOf('    bindViewSelect(viewId', i)) + 7).replace('\n    }\n', '\n    },\n');
+    const body = generalMethod('bindPairSelect') + ',\n' + generalMethod('bindViewSelect');
     const a = gj.indexOf("        this.bindPairSelect('puzzle_source_view',"), wiring = a < 0 ? '' : gj.slice(a, gj.indexOf('});\n', a) + 4);
     const fe = (v) => { const ls = []; const o = {missing: false, v, getValue: () => o.v, setValue: (x) => { o.v = x; ls.forEach(f => f()); }, registerChangeListener: (f) => ls.push(f)}; return o; };
     const run = (st, steps = []) => {
@@ -456,10 +459,9 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource, source, contentSo
 // ---- audit 3.1.328 REVIEW-3: the WASM review backstop measures silence ----
 {
     const en = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
-    const a = en.indexOf('    once(pred, timeoutMs, alive = null) {'), b = en.indexOf('\n    }\n', a) + 7;
     const timers = [];
     const c = vm.createContext({Number, Error, Promise, setTimeout: (f, ms) => { timers.push({f, ms, live: true}); return timers.length; }, clearTimeout: (id) => { timers[id - 1].live = false; }});
-    vm.runInContext('class E { constructor() { this.waiters = new Set(); this.listeners = []; }\n' + en.slice(a, b) + '\n}; e = new E();', c);
+    vm.runInContext('class E { constructor() { this.waiters = new Set(); this.listeners = []; }\n' + methodSrc(en, 'WasmEngine', 'once') + '\n}; e = new E();', c);
     let state = 'pending';
     vm.runInContext("p = e.once(m => /^bestmove/.test(m.line), 180000, m => /^info/.test(m.line))", c).then(() => { state = 'done'; }, () => { state = 'failed'; });
     for (let i = 0; i < 5; i++) c.e.listeners.forEach(f => f({kind: 'line', line: 'info depth ' + (20 + i)}));
@@ -473,10 +475,9 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource, source, contentSo
 {
     const sp = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8');
     const g = generalSource();
-    const a = sp.indexOf('    clearConfigValues(keep = []) {'), b = sp.indexOf('\n    }\n', a) + 6;
     const removed = [];
     const c = vm.createContext({MephistoConfig: {remove: k => removed.push(k)}});
-    vm.runInContext('page = {formElements: [{name: "autoplay"}, {name: "lichess_token"}, {name: "tb_path"}, {name: "threads"}],\n' + sp.slice(a, b).trim() + '\n};', c);
+    vm.runInContext('page = {formElements: [{name: "autoplay"}, {name: "lichess_token"}, {name: "tb_path"}, {name: "threads"}],\n' + pageMethod('clearConfigValues').trim() + '\n};', c);
     c.page.clearConfigValues(['lichess_token', 'tb_path']);
     ok('the kept names survive, the rest are cleared', removed.join() === 'autoplay,threads', removed);
     ok('General\'s reset keeps exactly the two names Import keeps', /onResetConfigValues\(\) \{[\s\S]{0,500}?this\.clearConfigValues\(this\.supplied\);/.test(g) && /get supplied\(\) \{ return \['lichess_token', 'tb_path'\]; \}/.test(g));
@@ -890,7 +891,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource, source, contentSo
 {
     const gj = generalSource();
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
-    const i = gj.indexOf('    initSteppers() {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', i) + 7);
+    const body = generalMethod('initSteppers');
     const attr = (tag, a) => (new RegExp(`\\b${a}="([^"]*)"`).exec(tag) || [])[1];
     // every <span class="set-step"> on the page: its two buttons and the number input between them
     const rows = [...gh.matchAll(/<span class="set-step">([\s\S]*?)<\/span>/g)].map(m => {
@@ -1069,9 +1070,8 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource, source, contentSo
 (async () => {
     const gj = generalSource();
     const {fakeClock} = require('../fake-world');
-    // what the source may not have yet is left out, so these checks also run against an older one
     const NAMES = ['TB_BASE', 'TB_DIRS', 'tbChosenDirs', 'tbParallel', 'tbEta', 'tbPct', 'groupDigits', 'fmtNum', 'clockTime', 'tbParseIndex', 'TB_WAITS', 'TB_STALL_MS', 'tbSleep', 'tbGet', 'tbBtn', 'downloadTablebases'];
-    const body = NAMES.map(n => { try { return declSrc(gj, n); } catch (e) { return ''; } }).join('\n') + '\nreturn () => downloadTablebases(say, () => {});';
+    const body = NAMES.map(n => declSrc(gj, n)).join('\n') + '\nreturn () => downloadTablebases(say, () => {});';
     const named = (name) => Object.assign(new Error(name), {name});
     // the real download over 40 files of 100 bytes on a clock of its own. A request takes 100 ms; serve(name, at, n)
     // may answer it otherwise: a status, 'drop', 'silent' (nothing after the first byte), 'slow', or a body size
@@ -1731,7 +1731,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource, source, contentSo
 {
     const sp = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8');
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
-    const fn = sp.slice(sp.indexOf('    wireAdvanced() {'), sp.indexOf('    wireFilter() {'));
+    const fn = pageMethod('wireAdvanced');
     ok('SIMP-ADV: onInit wires the Advanced blocks before the filter', /this\.wireAdvanced\(\);\s*this\.wireFilter\(\);/.test(sp));
     ok('SIMP-ADV: open state is per section in localStorage, every access guarded',
        /try \{ open = localStorage\.getItem\(key\) === '1'; \} catch/.test(fn) && /try \{ localStorage\.setItem\(key, open \? '1' : '0'\); \} catch/.test(fn));
@@ -1791,7 +1791,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource, source, contentSo
 {
     const gj = generalSource();
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
-    const i = gj.indexOf('    bindOffStepper(toggle, number, viewId) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', i) + 7);
+    const body = generalMethod('bindOffStepper');
     // a fake toggle/number pair with the FormElement surface the binder uses
     const fe = (v, extra) => { const ls = []; const o = {missing: false, v, elem: extra || {}, getValue: () => o.v,
         setValue: (x) => { o.v = typeof o.v === 'boolean' ? x : String(x); ls.forEach(f => f()); }, registerChangeListener: (f) => ls.push(f)}; return o; };
@@ -1831,9 +1831,8 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource, source, contentSo
 {
     const gj = generalSource();
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
-    const i = gj.indexOf('    bindViewSelect(viewId, elems, read, write, onShow) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', i) + 7);
-    const a = gj.indexOf('    bindHumanizeModel(humanize_match, humanize_target) {'), b = gj.indexOf('\n    }\n', a) + 6;
-    const wiring = a < 0 ? '' : gj.slice(a, b);
+    const body = generalMethod('bindViewSelect');
+    const wiring = generalMethod('bindHumanizeModel');
     const fe = (v) => { const ls = []; const o = {missing: false, v, getValue: () => o.v, setValue: (x) => { o.v = x; ls.forEach(f => f()); }, registerChangeListener: (f) => ls.push(f)}; return o; };
     // match, target as stored (target a string, as a number input's FormElement returns it)
     const run = (m0, t0, picks = []) => {
@@ -1870,7 +1869,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource, source, contentSo
     const gj = generalSource();
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const psrc = panelSource();
-    const i = gj.indexOf('    bindViewSelect(viewId, elems, read, write, onShow) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', i) + 7);
+    const body = generalMethod('bindViewSelect');
     const a = gj.indexOf("        this.bindViewSelect('clock_pacing_view',"), b = gj.indexOf('});\n', a) + 4;
     const wiring = a < 0 ? '' : gj.slice(a, b);
     const fe = (v) => { const ls = []; const o = {missing: false, v, getValue: () => o.v, setValue: (x) => { o.v = x; ls.forEach(f => f()); }, registerChangeListener: (f) => ls.push(f)}; return o; };
@@ -1899,7 +1898,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource, source, contentSo
     const gj = generalSource();
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const psrc = panelSource();
-    const i = gj.indexOf('    bindViewSelect(viewId, elems, read, write, onShow) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', i) + 7);
+    const body = generalMethod('bindViewSelect');
     const a = gj.indexOf("        this.bindViewSelect('moves_view',"), b = gj.indexOf("classList.toggle('hidden', v !== 'autoplay'));\n", a) + 47;
     const wiring = a < 0 ? '' : gj.slice(a, b);
     const fe = (v) => { const ls = []; const o = {missing: false, v, getValue: () => o.v, setValue: (x) => { o.v = x; ls.forEach(f => f()); }, registerChangeListener: (f) => ls.push(f)}; return o; };
@@ -1937,7 +1936,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource, source, contentSo
        && off('simon_says_mode', true, {manual_mode: true, autoplay: false}).join() === 'manual_mode'
        && off('autoplay', false, all).length === 0 && off('premove', true, all).length === 0, [off('autoplay', true, all), off('help_mode', true, {autoplay: true})]);
     ok('SIMP-MOVES: the quick toggles (and so their hotkeys) and the custom toggles both apply it, before the keep-alive reads the owners',
-       /save_setting\(key, on\);\n(\s*\/\/[^\n]*\n)+\s*for \(const o of move_owners_off\(key, on, config\)\) \{\n\s*config\[o\] = false;\n\s*save_setting\(o, false\);[\s\S]{0,260}\n\s*\}\n\s*keep_alive\(keep_alive_wanted\(\), true\);/.test(psrc)
+       /save_setting\(key, on\);\n(\s*\/\/[^\n]*\n)*\s*for \(const o of move_owners_off\(key, on, config\)\) \{\n\s*config\[o\] = false;\n\s*save_setting\(o, false\);[\s\S]{0,260}\n\s*\}\n\s*keep_alive\(keep_alive_wanted\(\), true\);/.test(psrc)
        && /for \(const o of move_owners_off\(c\.setting, on, config\)\) \{\n\s*const ob = PANEL_ROOT\.getElementById\(HOTKEY_TOGGLES\[o\] \|\| ''\);\n\s*if \(ob\) \{ ob\.checked = false; ob\.dispatchEvent\(new Event\('change'\)\); \}/.test(psrc));
 }
 // ---- GRIND-ROWS: Grind Mode and Accept Rematch are two switches of their own ----
@@ -1986,7 +1985,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource, source, contentSo
 {
     const gj = generalSource();
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
-    const i = gj.indexOf('    bindPairSelect(viewId, a, b, values) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', gj.indexOf('    bindViewSelect(viewId', i)) + 7).replace('\n    }\n', '\n    },\n');
+    const body = generalMethod('bindPairSelect') + ',\n' + generalMethod('bindViewSelect');
     const fe = (v) => { const ls = []; const o = {missing: false, v, getValue: () => o.v, setValue: (x) => { o.v = x; ls.forEach(f => f()); }, registerChangeListener: (f) => ls.push(f)}; return o; };
     const VALUES = {off: [false, false], panel: [true, false], board: [false, true], both: [true, true]};
     const run = (a0, b0, pick) => {
@@ -2114,8 +2113,6 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource, source, contentSo
     }
     // (b) the real initPuzzleDb, initialised twice while one import is still running
     {
-        const a = gj.indexOf('    initPuzzleDb() {'), b = gj.indexOf('\n}\n', a);   // the class's closing brace
-        if (a < 0 || b < 0) { ok('GENERAL-1: initPuzzleDb slices out of general.js', false); return; }
         let els = {};
         const el = (id) => (els[id] = els[id] || {id, textContent: '', disabled: false, files: [], value: '', handlers: {},
                                                   addEventListener(ev, fn) { this.handlers[ev] = fn; }, click() {}});
@@ -2124,7 +2121,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource, source, contentSo
             importCsv: (f, progress) => { progress({rows: 10, kept: 5}); return new Promise(r => { finish = () => r({kept: 5, rows: 10, site: 'li'}); }); }};
         const c = vm.createContext({PuzzleDB, Chess: function () {}, MephistoI18n: {errText: (k) => `ERR ${k}`, t: (k, d, v) => d.replace(/\{(\w+)\}/g, (m, x) => v[x]), num: (x, d) => Number(x).toFixed(d)}, console: {warn() {}},
             document: {getElementById: (id) => el(id)}, puzzleImport: {running: false, line: ''}, Date});
-        vm.runInContext(declSrc(gj, 'groupDigits') + '\nvar P = class {\n' + gj.slice(a, b) + '\n};', c);
+        vm.runInContext(declSrc(gj, 'groupDigits') + '\nvar P = class {\n' + generalMethod('initPuzzleDb') + '\n};', c);
         const init = () => { els = {}; vm.runInContext('new P().initPuzzleDb()', c); return els; };
         const p1 = init();
         p1.puzzle_db_file.files = [{name: 'lichess_db_puzzle.csv'}];
@@ -2262,8 +2259,6 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource, source, contentSo
 // ---- audit 3.1.332 PUZZLEDB-1: every Remove button is disabled while a puzzle import runs, so a removal cannot be silently undone ----
 (async () => {
     const gj = generalSource();
-    const a = gj.indexOf('    initPuzzleDb() {'), b = gj.indexOf('\n    }\n', a);
-    if (a < 0 || b < 0) { ok('PUZZLEDB-1 (3.1.332): initPuzzleDb slices out of general.js', false); return; }
     const el = (id) => { const h = {}; return {id, disabled: false, textContent: '', value: '', files: [],
         addEventListener: (t, f) => { h[t] = f; }, fire: (t) => h[t](), click() {}}; };
     const els = {};
@@ -2274,7 +2269,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource, source, contentSo
         PuzzleDB: {count: async () => ({li: 1, cc: 0}), clear: async () => {},
                    importCsv: () => new Promise((r) => { finish = r; })}});
     vm.runInContext(declSrc(gj, 'groupDigits'), c);
-    const init = vm.runInContext('(function ' + gj.slice(a + 4, b + 6) + ')', c);
+    const init = vm.runInContext('(function ' + generalMethod('initPuzzleDb').trim() + ')', c);
     init.call({});
     const dis = () => ['puzzle_db_btn', 'puzzle_db_clear_btn', 'puzzle_db_clear_li_btn', 'puzzle_db_clear_cc_btn'].map((id) => els[id].disabled);
     els.puzzle_db_file.files = [{name: 'lichess_db_puzzle.csv'}];
@@ -2623,7 +2618,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource, source, contentSo
     })(); }
 {
     const sp = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8');
-    const fa = sp.indexOf('    wireFilter() {'), fn = sp.slice(fa, sp.indexOf('\n    }\n', fa) + 7);
+    const fn = pageMethod('wireFilter');
     // a small DOM: enough of Element for wireFilter (class/attr/tag selectors, comma lists, closest)
     class El {
         constructor(tag, cls = '', attrs = {}, kids = []) { this.tag = tag; this.cls = new Set(cls.split(' ').filter(Boolean)); this.attrs = attrs; this.parent = null; this.childNodes = [];
@@ -2670,7 +2665,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource, source, contentSo
 }
 {
     const sp = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8');
-    const fa = sp.indexOf('    wireFilter() {'), fn = sp.slice(fa, sp.indexOf('\n    }\n', fa) + 7);
+    const fn = pageMethod('wireFilter');
     // a small DOM: enough of Element for wireFilter (class/attr/tag selectors, comma lists, closest)
     class El {
         constructor(tag, cls = '', attrs = {}, kids = []) { this.tag = tag; this.cls = new Set(cls.split(' ').filter(Boolean)); this.attrs = attrs; this.parent = null; this.childNodes = [];
@@ -2728,8 +2723,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource, source, contentSo
     // `.hidden` block (Appearance's custom arrow colours under Palette = Default) is not on screen, so a
     // section whose only matches are there showed a bare heading.
     const sp = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8');
-    const a = sp.indexOf('    wireFilter() {'), b = sp.indexOf('\n    }\n', a);
-    const body = sp.slice(a, b + 7);
+    const body = pageMethod('wireFilter');
     class CL { constructor(a) { this.s = new Set(a); } contains(c) { return this.s.has(c); } toggle(c, f) { f ? this.s.add(c) : this.s.delete(c); } }
     const node = (cls, parent, text = '', tip = '') => {
         const n = { nodeType: 1, classList: new CL(cls), parent, kids: [], textContent: text, style: {}, tip };
@@ -2777,8 +2771,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource, source, contentSo
     // language change re-translates the hidden <option>s only, so the Theme and Arrow Palette
     // dropdowns stayed in the old language until the page was re-entered.
     const src = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.js', 'utf8');
-    const a = src.indexOf('    init() {'), b = src.indexOf('\n}\n\ndefine(', a);
-    const body = src.slice(a, b);
+    const body = methodSrc(src, 'AppearanceSettings', 'init');
     const inits = [];
     const listeners = {};
     const sel = (id) => ({ id, value: '', options: [{}], add() {}, addEventListener() {}, dispatchEvent() {}, setAttribute() {}, classList: { toggle() {} } });
@@ -2807,9 +2800,6 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource, source, contentSo
 // ---- GENERALJS-2: a forced re-init of General ends the earlier init's hotkey capture ----
 (async () => {
     const gj = generalSource();
-    const g0 = gj.indexOf('    initHotkeys() {'), g1 = gj.indexOf('    initUiMode() {');
-    ok('GENERALJS-2 (3.1.337): initHotkeys found', g0 > 0 && g1 > g0, [g0, g1]);
-    if (!(g0 > 0 && g1 > g0)) return;
     const el = () => ({kids: [], on: {}, className: '', textContent: '', set innerHTML(v) { this.kids = []; },
         classList: {add() {}}, value: '', dataset: {},
         appendChild(c) { this.kids.push(c); }, append(...c) { this.kids.push(...c); },
@@ -2826,7 +2816,7 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource, source, contentSo
             hotkeyPretty: (k, t, sep = '+') => k.split(/\+(?=.)/).map(p => p === ' ' ? t('key.space', 'Space') : (p.length === 1 ? p.toUpperCase() : p)).join(sep)},
         document: {getElementById: (id) => els[id] || (els[id] = el()), createElement: el,
                    addEventListener(t, f) { if (t === 'keydown') hc.keydown.push(f); }}});
-    vm.runInContext('class Base { handDrawn = []; formElements = []; pullConfigValues() {} }\nclass Page extends Base {\n' + gj.slice(g0, g1) + '}\n'
+    vm.runInContext('class Base { handDrawn = []; formElements = []; pullConfigValues() {} }\nclass Page extends Base {\n' + HOTKEY_METHODS.map(generalMethod).join('\n') + '\n}\n'
                     + 'var page = new Page(); page.initHotkeys();', hc);
     await Promise.resolve();                                        // initHotkeys renders in a microtask
     // the button rows of the first init: ORDER starts manual_play, manual_mode, autoplay
@@ -3014,8 +3004,8 @@ const {fs, vm, ROOT, ok, eq, declSrc, panelFiles, panelSource, source, contentSo
 {
     const sp = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8');
     // the real wireAdvanced + wireFilter, run together as the page runs them
-    const aa = sp.indexOf('    wireAdvanced() {'), advFn = sp.slice(aa, sp.indexOf('\n    }\n', aa) + 7);
-    const fa = sp.indexOf('    wireFilter() {'), filterFn = sp.slice(fa, sp.indexOf('\n    }\n', fa) + 7);
+    const advFn = pageMethod('wireAdvanced');
+    const filterFn = pageMethod('wireFilter');
     // A small DOM whose class changes queue MutationRecords the way a browser does: only a real change
     // makes a record, and a callback runs later (flush), not inside the change.
     const queue = [];
@@ -4259,7 +4249,7 @@ const G7 = (() => {
 {
     const gj = generalSource();
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
-    const i = gj.indexOf('    bindViewSelect(viewId, elems, read, write, onShow) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', i) + 7);
+    const body = generalMethod('bindViewSelect');
     const top = ['PANEL_DETAIL', 'panel_detail_of'].map(n => declSrc(gj, n)).join('\n');
     const a = gj.indexOf('        const detail = [computer_evaluation'), wiring = a < 0 ? '' : gj.slice(a, gj.indexOf('\n', gj.indexOf("PANEL_DETAIL[v][i]); }); });", a)) + 1);
     const fe = (v) => { const ls = []; const o = {missing: false, v, getValue: () => o.v, setValue: (x) => { o.v = x; ls.forEach(f => f()); }, registerChangeListener: (f) => ls.push(f)}; return o; };
@@ -4290,7 +4280,7 @@ const G7 = (() => {
 {
     const gj = generalSource();
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
-    const i = gj.indexOf('    bindPairSelect(viewId, a, b, values) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', gj.indexOf('    bindViewSelect(viewId', i)) + 7).replace('\n    }\n', '\n    },\n');
+    const body = generalMethod('bindPairSelect') + ',\n' + generalMethod('bindViewSelect');
     const a = gj.indexOf("        this.bindPairSelect('threat_view',"), wiring = a < 0 ? '' : gj.slice(a, gj.indexOf('});\n', a) + 4);
     const fe = (v) => { const ls = []; const o = {missing: false, v, getValue: () => o.v, setValue: (x) => { o.v = x; ls.forEach(f => f()); }, registerChangeListener: (f) => ls.push(f)}; return o; };
     const run = (st, picks = []) => {
@@ -4319,7 +4309,7 @@ const G7 = (() => {
     const gj = generalSource();
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const psrc = panelSource();
-    const i = gj.indexOf('    bindViewSelect(viewId, elems, read, write, onShow) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', i) + 7);
+    const body = generalMethod('bindViewSelect');
     const a = gj.indexOf("        this.bindViewSelect('safety_net_view',"), wiring = a < 0 ? '' : gj.slice(a, gj.indexOf("v === 'off'));\n", a) + 15);
     const fe = (v) => { const ls = []; const o = {missing: false, v, getValue: () => o.v, setValue: (x) => { o.v = x; ls.forEach(f => f()); }, registerChangeListener: (f) => ls.push(f)}; return o; };
     const run = (st, picks = []) => {
@@ -4351,7 +4341,7 @@ const G7 = (() => {
     const gj = generalSource();
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const ph = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
-    const i = gj.indexOf('    bindPairSelect(viewId, a, b, values) {'), body = i < 0 ? '' : gj.slice(i, gj.indexOf('\n    }\n', gj.indexOf('    bindViewSelect(viewId', i)) + 7).replace('\n    }\n', '\n    },\n');
+    const body = generalMethod('bindPairSelect') + ',\n' + generalMethod('bindViewSelect');
     const a = gj.indexOf("        this.bindPairSelect('opening_book_view',"), wiring = a < 0 ? '' : ['$', 'hideRow', 'follow'].map(n => declSrc(gj, n)).join('\n') + '\n' + gj.slice(a, gj.indexOf('\n', gj.indexOf('        follow([explorer, book_play]', a)) + 1);
     const fe = (v) => { const ls = []; const o = {missing: false, v, getValue: () => o.v, setValue: (x) => { o.v = x; ls.forEach(f => f()); }, registerChangeListener: (f) => ls.push(f)}; return o; };
     const run = (st, steps = []) => {
@@ -4554,8 +4544,6 @@ const G7 = (() => {
 // (3'456'789), never by the browser locale (3,456,789 on en-US). Runs the REAL initPuzzleDb and groupDigits.
 (async () => {
     const gj = generalSource();
-    const a = gj.indexOf('    initPuzzleDb() {'), b = gj.indexOf('\n    }\n', a);
-    if (a < 0 || b < 0) { ok('VIS-FORMATS-4 (3.1.343): initPuzzleDb slices out of general.js', false); return; }
     const el = (id) => { const h = {}; return {id, disabled: false, textContent: '', value: '', files: [],
         addEventListener: (t, f) => { h[t] = f; }, fire: (t) => h[t](), click() {}}; };
     const els = {};
@@ -4570,7 +4558,7 @@ const G7 = (() => {
                    importCsv: async (f, progress) => { progress({rows: 5678, kept: 1234}); return {rows: 2000000, kept: 1500000, site: 'li'}; }}});
     try {
         vm.runInContext(declSrc(gj, 'groupDigits'), c);
-        const init = vm.runInContext('(function ' + gj.slice(a + 4, b + 6) + ')', c);
+        const init = vm.runInContext('(function ' + generalMethod('initPuzzleDb').trim() + ')', c);
         init.call({});
         await new Promise((r) => setImmediate(r));
         const idle = els.puzzle_db_status.textContent;
@@ -4726,7 +4714,6 @@ const G7 = (() => {
     const aj = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.js', 'utf8');
     const tag = (ah.match(/<div id="arrow_custom_block"[^>]*>/) || [''])[0];
     const shipped = ((tag.match(/class="([^"]*)"/) || [])[1] || '').split(/\s+/).filter(Boolean);
-    const a = aj.indexOf('    init() {'), b = aj.indexOf('\n}\n\ndefine(', a);
     const run = (pal) => {
         const cls = new Set(shipped);
         const block = {classList: {toggle: (k, on) => { if (on) cls.add(k); else cls.delete(k); }}};
@@ -4735,7 +4722,7 @@ const G7 = (() => {
             document: {getElementById: (id) => id === 'arrow_custom_block' ? block : stub(id), querySelectorAll: () => []},
             window: {},
             Base: class { registerFormElement(name) { return {name, missing: false, elem: null, getValue: () => name === 'arrow_palette' ? pal : '', registerChangeListener() {}}; } }};
-        new (vm.runInNewContext('(class extends Base {\n' + aj.slice(a, b) + '\n})', ctx))().init();
+        new (vm.runInNewContext('(class extends Base {\n' + methodSrc(aj, 'AppearanceSettings', 'init') + '\n})', ctx))().init();
         return cls.has('hidden');
     };
     ok('SHOT-SMALLPAGES-9: the Custom colour block ships hidden, so the first paint before init() shows no rows',
@@ -4749,7 +4736,6 @@ const G7 = (() => {
     // the panel draws only #rrggbb; '#f00' or 'red' was stored, the swatch jumped to the shipped colour
     // and the arrow kept it, with nothing saying why
     const aj = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.js', 'utf8');
-    const a = aj.indexOf('    init() {'), b = aj.indexOf('\n}\n\ndefine(', a);
     const el = (id) => ({id, value: '', title: '', attrs: {}, on: {}, options: [{}], add() {}, classList: {toggle() {}},
         setAttribute(k, v) { this.attrs[k] = String(v); }, getAttribute(k) { return this.attrs[k] ?? null; },
         addEventListener(t, f) { (this.on[t] = this.on[t] || []).push(f); },
@@ -4766,7 +4752,7 @@ const G7 = (() => {
             return {name, missing: false, elem: null, getValue: () => name === 'arrow_palette' ? 'custom' : '',
                 registerChangeListener: (fn) => { if (name.startsWith('arrow_color_')) e.addEventListener('input', fn); }}; } }};
     let err = null;
-    try { new (vm.runInNewContext('(class extends Base {\n' + aj.slice(a, b) + '\n})', ctx))().init(); } catch (e) { err = String(e); }
+    try { new (vm.runInNewContext('(class extends Base {\n' + methodSrc(aj, 'AppearanceSettings', 'init') + '\n})', ctx))().init(); } catch (e) { err = String(e); }
     const text = els.arrow_color_threat_input, picker = els.arrow_color_threat_picker;
     const type = (v) => { doc.activeElement = text; text.value = v; text.dispatchEvent(new ctx.Event('input')); };
     const leave = () => { doc.activeElement = null; text.dispatchEvent(new ctx.Event('change')); };
@@ -4831,7 +4817,6 @@ const G7 = (() => {
     // Forced Lines Ahead showed a bare 0 under PV Arrows' "0 ... Off", for the same meaning
     const gj = generalSource();
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
-    const a = gj.indexOf('    bindZeroOff(number) {'), b = gj.indexOf('\n    }\n', a);
     const unit = {dataset: {unit: ''}, textContent: ''};
     let val = '0', fire = null, err = null;
     const number = {missing: false, elem: {closest: (s) => s === '.set-ctl' ? {querySelector: (q) => q === '.set-unit' ? unit : null} : null},
@@ -4840,7 +4825,7 @@ const G7 = (() => {
     try {
         const c = vm.createContext({MephistoI18n: {t: (k, d) => k === 'ui.off' ? 'Aus' : d}});
         vm.runInContext(declSrc(gj, 'follow'), c);
-        const P = vm.runInContext('(class {\n' + (a < 0 ? '' : gj.slice(a, b + 6)) + '\n})', c);
+        const P = vm.runInContext('(class {\n' + generalMethod('bindZeroOff') + '\n})', c);
         new P().bindZeroOff(number);
         seen.push(unit.textContent);
         val = '2'; fire(); seen.push(unit.textContent);
@@ -5101,7 +5086,7 @@ const G7 = (() => {
            && /über den nativen Host\.$/.test(have.check), have);
     }).catch(e => ok('GENERALJS-VIS-5: the tablebase status runs', false, String(e)));
     const gj = generalSource();
-    const body = gj.slice(gj.indexOf('initTablebaseFolder() {'), gj.indexOf('// ONE SELECT OVER TWO SWITCHES')) + declSrc(gj, 'downloadTablebases');
+    const body = generalMethod('initTablebaseFolder') + declSrc(gj, 'downloadTablebases');
     ok('GENERALJS-VIS-5: the tablebase code hands say(), confirm() and the button no English literal',
        !/(say|confirm|tbBtn)\((['"]|`\w)/.test(body), body.match(/(say|confirm|tbBtn)\((['"]|`\w).{0,40}/g));
     const K = Object.keys(en).filter(k => /^set\.tb_(none|men_count|tables_|checking|no_host|old_host|choose_first|stop$|reading_list|confirm_big|cancelled|progress|stopped|done|summary)/.test(k));
@@ -5237,7 +5222,7 @@ const G7 = (() => {
 const HK = (() => {
     const gj = generalSource();
     const slice = (a, b) => { const i = gj.indexOf(a), j = gj.indexOf(b, i); if (i < 0 || j < 0) throw new Error('slice ' + a); return gj.slice(i, j); };
-    const methods = slice('    initClassifyChips() {', '    // Local Tablebases') + slice('    initHotkeys() {', '    initUiMode() {');
+    const methods = ['initClassifyChips', ...HOTKEY_METHODS].map(generalMethod).join('\n');
     const make = (opts = {}) => {
         const store = Object.assign({}, opts.store);
         const doc = {activeElement: null, keydown: []};
@@ -5490,7 +5475,7 @@ const HK = (() => {
        nofolder[0].includes('„' + de['set.choose_extension_folder'] + '“') && avail[0].includes(de['set.install_update']), nofolder);
     const g = generalSource();
     const up = fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8');
-    const body = g.slice(g.indexOf('    initUpdater() {'), g.indexOf('    initPuzzleDb() {'));
+    const body = generalMethod('initUpdater');
     ok('SHOT-GEN-DARK-1: no updater line is an English literal any more (Settings and the install progress)',
        !/say\(['`]/.test(body) && !/textContent = `/.test(body) && !/onStatus\(['`]/.test(up), [body.match(/say\(['`][^)]{0,40}/), up.match(/onStatus\(['`][^)]{0,40}/)]);
     const keys = Object.keys(en).filter(k => k.startsWith('set.upd_') || k === 'set.roll_back_to');
@@ -5539,7 +5524,7 @@ const HK = (() => {
        [removing, els.puzzle_db_status.textContent]);
     const g = generalSource();
     const slice = (a, b) => g.slice(g.indexOf(a), g.indexOf(b));
-    const diag = slice('    initCopyDiagnostics() {', '    initUpdater() {'), pz = g.slice(g.indexOf('    initPuzzleDb() {'));
+    const diag = generalMethod('initCopyDiagnostics'), pz = generalMethod('initPuzzleDb');
     const pop = panelSource();
     ok('GENERALJS-RARE-9: no English template left in the diagnostics and puzzle lines, and no bare toLocaleString() on the page or the book counts',
        !/textContent = [`']/.test(diag) && !/textContent = `/.test(pz) && !/say\([`']/.test(pz) && !/toLocaleString\(\)/.test(g) && !/toLocaleString\(\)/.test(pop),
@@ -5666,8 +5651,6 @@ const HK = (() => {
 // ---- audit 3.1.343 GENERALJS-VIS-3: a Remove click on a loaded puzzle database asks first; Cancel keeps it ----
 (async () => {
     const gj = generalSource();
-    const a = gj.indexOf('    initPuzzleDb() {'), b = gj.indexOf('\n    }\n', a);
-    if (a < 0 || b < 0) { ok('GENERALJS-VIS-3: initPuzzleDb slices out of general.js', false); return; }
     const el = (id) => { const h = {}; return {id, disabled: false, textContent: '', value: '', files: [],
         addEventListener: (t, f) => { h[t] = f; }, fire: (t) => h[t](), click() {}}; };
     const els = {};
@@ -5681,7 +5664,7 @@ const HK = (() => {
         PuzzleDB: {count: async (site) => site ? stored[site] : {...stored, total: stored.li + stored.cc},
                    clear: async (site) => { cleared.push(site || 'all'); if (site) stored[site] = 0; else stored.li = stored.cc = 0; }}});
     vm.runInContext(declSrc(gj, 'groupDigits'), c);   // the counts are grouped like the page (VIS-FORMATS-4)
-    const init = vm.runInContext('(function ' + gj.slice(a + 4, b + 6) + ')', c);
+    const init = vm.runInContext('(function ' + generalMethod('initPuzzleDb').trim() + ')', c);
     init.call({});
     const flush = () => new Promise((r) => setTimeout(r, 5));
     await flush();
@@ -5700,8 +5683,6 @@ const HK = (() => {
 // ---- audit 3.1.343 GENERALJS-VIS-20: the half-hour puzzle import shows percentage, rate, elapsed and ETA ----
 (async () => {
     const gj = generalSource();
-    const a = gj.indexOf('    initPuzzleDb() {'), b = gj.indexOf('\n    }\n', a);
-    if (a < 0 || b < 0) { ok('GENERALJS-VIS-20: initPuzzleDb slices out of general.js', false); return; }
     const el = (id) => { const h = {}; return {id, disabled: false, textContent: '', value: '', files: [],
         addEventListener: (t, f) => { h[t] = f; }, fire: (t) => h[t](), click() {}}; };
     const els = {};
@@ -5718,7 +5699,7 @@ const HK = (() => {
                        lines.push(els.puzzle_db_status.textContent);
                        return new Promise((r) => { finish = () => r({rows: 500, kept: 0, site: 'li'}); }); }}});
     vm.runInContext(declSrc(gj, 'groupDigits'), c);
-    const init = vm.runInContext('(function ' + gj.slice(a + 4, b + 6) + ')', c);
+    const init = vm.runInContext('(function ' + generalMethod('initPuzzleDb').trim() + ')', c);
     init.call({});
     els.puzzle_db_file.files = [{name: 'lichess_db_puzzle.csv', size: 1000}];
     const run = els.puzzle_db_file.fire('change');
@@ -5732,7 +5713,7 @@ const HK = (() => {
 // custom colour row hidden behind the palette answers through the palette row with a hint ----
 {
     const sp = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8');
-    const fa = sp.indexOf('    wireFilter() {'), fn = sp.slice(fa, sp.indexOf('\n    }\n', fa) + 7);
+    const fn = pageMethod('wireFilter');
     // a small DOM: tag, class, [attr] and [attr^="x"] selectors, comma lists, closest, ids
     class El {
         constructor(tag, cls = '', attrs = {}, kids = []) { this.tag = tag; this.cls = new Set(cls.split(' ').filter(Boolean)); this.attrs = attrs; this.parent = null; this.childNodes = []; this.hidden = false; this.style = {};

@@ -1125,7 +1125,7 @@ const {fs, vm, ROOT, ok, eq, fakeChrome, suiteSource, declSrc, methodSrc, panelF
 // RECORDCURSOR-2 (audit 3.1.337): a think in unbroken motion is left out of the think stats, not counted as a dead think.
 (() => {
     const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
-    const fn = (name) => { try { return '\n' + declSrc(src, name); } catch (e) { return ''; } };
+    const fn = (name) => '\n' + declSrc(src, name);
     const PAUSE = Number((src.match(/const PAUSE_MS = (\d+);/) || [])[1]);
     const run = (log, turnStart) => {
         const ctx = {log, gJourney: {startIdx: 0, ox: 0, oy: 0, tOpen: turnStart}, gTurnStart: turnStart, gThinks: [], gMoveNo: 0,
@@ -1231,7 +1231,7 @@ const {fs, vm, ROOT, ok, eq, fakeChrome, suiteSource, declSrc, methodSrc, panelF
 // RECORDCURSOR-5 (audit 3.1.337): the live redraw waits for a rest and sorts each spread array once.
 (() => {
     const src = fs.readFileSync(ROOT + '/test/record-cursor.html', 'utf8');
-    const fn = (name) => { try { return '\n' + declSrc(src, name); } catch (e) { return ''; } };
+    const fn = (name) => '\n' + declSrc(src, name);
     const line = (re) => { const m = src.match(re); return m ? m[0] + '\n' : ''; };
     // the timer: no redraw while the hand moved within PAUSE_MS, a redraw once it rests
     let now = 0, draws = 0;

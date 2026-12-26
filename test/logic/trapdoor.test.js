@@ -318,7 +318,7 @@ const decls = (...names) => declsOf(an, names) + '\n';
     {
         // the Settings page's Engine menu: the engine sets the variant with it
         const gj = generalSource();
-        const rule = gj.slice(gj.indexOf("const eng = engine_select.getValue(), had"), gj.indexOf("// LAST: the block above"));
+        const at = gj.indexOf("const eng = engine_select.getValue(), had"), rule = gj.slice(at, gj.indexOf("sync_playstyle_row();", at));
         const pick = (engine, had, populating = false, was = 'maia3') => { const set = {}, page = {populating, engineWas: was}; new Function('engine_select', 'stored_variant', 'MephistoConfig', rule).call(page, {getValue: () => engine}, () => had, {set: (k, v) => { set[k] = JSON.parse(v); }}); return Object.assign(set, {was: page.engineWas}); };
         eq('Settings: the engine brings its variant and takes it along', [pick('trapdoor-native', 'chess'), pick('sf-native', 'trapdoor'), pick('fairy-native', 'trapdoor'), pick('fairy-native', 'atomic'), pick('sf-native', 'atomic'), pick('sf-native', 'fischerandom'), pick('trapdoor-native', 'trapdoor'), pick('sf-native', 'trapdoor', true)].map(x => x.variant ?? null),
            ['trapdoor', 'chess', 'chess', null, 'chess', null, null, null]);
