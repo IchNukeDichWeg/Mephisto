@@ -1547,14 +1547,14 @@ function relay(extra = {}, src = '') {
 }
 // ---- a page's port carries only the commands and the options the extension itself sends to a native host ----
 {
-    const traced = [], {c, hosts, open} = relay({nativeTrace: (...x) => traced.push(x)}), port = open('sf-native', 'https://lichess.org/abc'), got = hosts[0].got;
+    const traced = [], {c, hosts, open} = relay({nativeTrace: (...x) => traced.push(x)}), port = open('sf-native', 'https://lichess.org/abc'), got = () => hosts[0]?.got || [];
     for (const cmd of ['tbinfo', 'tbprobe', undefined]) port.hear({id: 1, cmd, path: '/home/u'});
     port.hear(null);
     ok('HOST-LIST: a command no page needs never reaches the host, and is answered with an error',
-       got.length === 0 && port.sent.length === 4 && port.sent.every(m => /cannot send/.test(m.error)) && c.nativeRequestOwner.size === 0, [got, port.sent]);
+       got().length === 0 && port.sent.length === 4 && port.sent.every(m => /cannot send/.test(m.error)) && c.nativeRequestOwner.size === 0, [got(), port.sent]);
     port.hear({id: 2, cmd: 'configure', options: {Hash: 64, 'Debug Log File': '/home/u/.profile', EvalFile: '/x', MultiPV: 2}});
-    ok('HOST-LIST: an option that names a file is dropped and logged, the others arrive', got.length === 1 && JSON.stringify(got[0].options) === '{"Hash":64,"MultiPV":2}'
-       && traced.some(t => /dropped options/.test(t[0]) && Object.keys(t[2].options).join() === 'Debug Log File,EvalFile'), [got, traced]);
+    ok('HOST-LIST: an option that names a file is dropped and logged, the others arrive', got().length === 1 && JSON.stringify(got()[0].options) === '{"Hash":64,"MultiPV":2}'
+       && traced.some(t => /dropped options/.test(t[0]) && Object.keys(t[2].options).join() === 'Debug Log File,EvalFile'), [got(), traced]);
     // every option key and every command the pages send is in the lists, or it would silently do nothing
     const lists = vm.runInContext('({options: HOST_OPTIONS, commands: HOST_COMMANDS})', c), read = (f) => fs.readFileSync(ROOT + '/src/' + f, 'utf8');
     const pages = panelSource() + ['options/util/engines.js', 'options/pages/review/review-4pc.js'].map(read).join('\n');
@@ -1567,15 +1567,15 @@ function relay(extra = {}, src = '') {
 }
 // ---- a `stop` names its search: the worker puts in the host's number for it, and stops the searches of a page that left ----
 {
-    const {hosts, open} = relay(), page = 'https://lichess.org/abc', A = open('sf-native', page), B = open('sf-native', page), host = hosts[0], brief = (m) => [m.cmd, m.id, m.search];
+    const {hosts, open} = relay(), page = 'https://lichess.org/abc', A = open('sf-native', page), B = open('sf-native', page), brief = (m) => [m.cmd, m.id, m.search];
     A.hear({id: 7, cmd: 'analyse', fen: 'a', time: 9}); B.hear({id: 7, cmd: 'analyse', fen: 'b', time: 9});   // 1 and 2 at the host
-    B.hear({id: 8, cmd: 'stop', search: 7}); host.say({id: 3, ok: true});
+    B.hear({id: 8, cmd: 'stop', search: 7}); hosts[0].say({id: 3, ok: true});
     ok('STOP: two pages with the same number of their own: only the asker\'s search is stopped, and it gets the answer',
-       JSON.stringify(brief(host.got[2])) === '["stop",3,2]' && JSON.stringify(B.sent) === '[{"id":8,"ok":true}]' && !A.sent.length, [host.got[2], B.sent]);
-    host.say({id: 2, done: true, superseded: true}); B.hear({id: 9, cmd: 'stop', search: 7});
-    ok('STOP: a search that is answered already needs no stop at the host', host.got.length === 3 && JSON.stringify(B.sent[2]) === '{"id":9,"ok":true}', [host.got.length, B.sent]);
+       JSON.stringify(brief(hosts[0].got[2])) === '["stop",3,2]' && JSON.stringify(B.sent) === '[{"id":8,"ok":true}]' && !A.sent.length, [hosts[0].got[2], B.sent]);
+    hosts[0].say({id: 2, done: true, superseded: true}); B.hear({id: 9, cmd: 'stop', search: 7});
+    ok('STOP: a search that is answered already needs no stop at the host', hosts[0].got.length === 3 && JSON.stringify(B.sent[2]) === '{"id":9,"ok":true}', [hosts[0].got.length, B.sent]);
     A.hear({id: 8, cmd: 'configure', options: {}}); A.bye();
-    ok('STOP: a page that leaves while another stays has its search stopped, and only that', host.got.length === 5 && host.got[4].cmd === 'stop' && host.got[4].search === 1, host.got.slice(3));
+    ok('STOP: a page that leaves while another stays has its search stopped, and only that', hosts[0].got.length === 5 && hosts[0].got[4].cmd === 'stop' && hosts[0].got[4].search === 1, hosts[0].got.slice(3));
 }
 // ---- audit 3.1.331 BACKGROUND-3: a second cdpAttach inside the first one's settle waits for that settle ----
 (async () => {
