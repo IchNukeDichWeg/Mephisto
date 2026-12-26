@@ -1449,8 +1449,7 @@ function endRetry(rebuild = true) {
 
 function retryAgain() {
     if (!retry) return;
-    // a search still out is abandoned, not awaited: its engine goes and the next attempt starts one
-    if (retry.attempt?.pending) retryJudge.stop();
+    retryJudge.cancel();
     retry.attempt = null;
     board?.position(retry.fen);
     renderRetry();

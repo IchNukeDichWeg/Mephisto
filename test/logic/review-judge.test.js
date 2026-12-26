@@ -2,7 +2,7 @@
 const {vm, eq, chessWorld, source} = require('./harness');
 const engines = [], c = chessWorld({console, Promise}, ['src/scripts/classify-core.js', 'src/options/pages/review/review-core.js']);
 let boot = null, answer = async () => ({lines: [{cp: 100}]});
-c.MephistoEngines = {LIMIT_INFINITE: 1e9, makeEngine: (id, opts, client) => { const e = {id, opts, client, asked: [], disposed: 0, start: async () => { await boot; e.started = true; }, analyse: async (fen, turn) => { if (!e.started) throw new Error('not started'); e.asked.push(turn); e.fen = fen; return answer(fen); }, dispose() { e.disposed++; }}; engines.push(e); return e; }};
+c.MephistoEngines = {LIMIT_INFINITE: 1e9, makeEngine: (id, opts, client) => { const e = {id, opts, client, asked: [], disposed: 0, stopped: 0, stopSearch: () => { e.stopped++; }, start: async () => { await boot; e.started = true; }, analyse: async (fen, turn) => { if (!e.started) throw new Error('not started'); e.asked.push(turn); e.fen = fen; return answer(fen); }, dispose() { e.disposed++; }}; engines.push(e); return e; }};
 vm.runInContext(source('src/options/pages/review/review-judge.js'), c, {filename: 'review-judge.js'});
 const Core = c.MephistoReviewCore, Chess = vm.runInContext('Chess', c), {createJudge} = c.MephistoReviewJudge;
 
@@ -47,6 +47,20 @@ const brief = (g) => g && [g.klass, g.rank, g.cp];
         const a = s.judge(Q, mv, chess).later, b = s.judge(Q, mv, chess).later; chess.move('Nxh5'); up(); boot = null;
         eq('JUDGE: a move made while the engine starts waits for it, and is searched as it was played', [(await a) === undefined, (await b)?.cp, engines.length - at, engines[at].fen === played], [true, 100, 1, true]);
         s.stop();
+    }
+    {   // practising: one mistake after the other, from games reviewed on different budgets
+        answer = async () => ({lines: [{cp: 100}]});
+        const p = createJudge('review-practice'), at = engines.length;
+        await ask(p, 'Nf3').later; p.cancel(); await ask(p, 'a3').later;
+        eq('JUDGE: cancel() between two questions keeps the engine, and stops nothing where no search is out', [engines.length - at, engines[at].asked.length, engines[at].stopped, engines[at].disposed], [1, 2, 0, 0]);
+        answer = () => new Promise(r => { free = () => r({lines: [{cp: 100}]}); });
+        const out = ask(p, 'Nf3').later; await new Promise(r => setTimeout(r, 0)); p.cancel(); free();
+        eq('JUDGE: ...and a search under way is stopped, its answer dropped', [await out, engines[at].stopped, engines[at].disposed], [undefined, 1, 0]);
+        answer = async () => ({lines: [{cp: 100}]});
+        await ask(p, 'Nf3', {...Q, opts: {...Q.opts, limitValue: 18}}).later;
+        eq('JUDGE: a game with another budget gets its own engine, and the old one is freed', [engines.length - at, engines[at].disposed, engines[at + 1].opts.limitValue], [2, 1, 18]);
+        p.stop();
+        eq('JUDGE: leaving the practice frees it', engines[at + 1].disposed, 1);
     }
     answer = async () => { throw new Error('dead'); };
     const before = engines.length, dead = await ask(k, 'Nf3').later, held = engines[before - 1].disposed; answer = async () => ({lines: []});

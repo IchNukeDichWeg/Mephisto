@@ -72,7 +72,7 @@ function createPractice(page) {
 
     // the next mistake on the board, playable
     function show() {
-        judge.stop();
+        judge.cancel();
         attempt = null; counted = false;
         const host = $('rv_pr_board');
         board = page.makeBoard(host, now().game.side === 'b', {onMove: move, needsPromotion: promotes, legalTargets: targets});
@@ -111,8 +111,8 @@ function createPractice(page) {
         Store.mark(game.id, m, good).catch(failed);
     }
 
-    function again() { judge.stop(); attempt = null; board.position(now().m.fen); render(); }
-    function give() { judge.stop(); attempt = {given: true}; count(false); render(); }
+    function again() { judge.cancel(); attempt = null; board.position(now().m.fen); render(); }
+    function give() { judge.cancel(); attempt = {given: true}; count(false); render(); }
     function next() {
         if (++at < queue.length) return show();
         const note = tr('rv.pr_done', 'Done. Solved: {solved} of {n}. ', {solved, n: tried});

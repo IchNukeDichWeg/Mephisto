@@ -33,34 +33,52 @@ function knownScore(q, uci, chess) {
     return chess.isGameOver() ? 0 : undefined;
 }
 
-// One per board that asks. Its engine starts on the first move that needs a search and is reused until stop().
+// One per board that asks. Its engine starts on the first move that needs a search and is kept until stop(),
+// or until a question of a game reviewed with another engine or budget.
 function createJudge(client = 'review-retry') {
     let engine = null, started = null;   // `started`: a second move waits for the same start
+    let builtFor = '', searching = false;
     let seq = 0;   // a stale search's answer (Try again, Back, a new run) is dropped by this
+
+    // Drops the answer under way; the engine stays for the next question.
+    function cancel() {
+        seq++;
+        if (searching) engine.stopSearch();
+        searching = false;
+    }
 
     function stop() {
         seq++;
         try { engine?.dispose(); } catch (e) { /* already gone */ }
         engine = null;
+        searching = false;
     }
 
-    // The score after the move, by one search; undefined = overtaken by stop() or a later move.
+    // The score after the move, by one search; undefined = overtaken by cancel(), stop() or a later move.
     async function search(q, chess) {
-        const mine = ++seq, fen = chess.fen(), turn = chess.turn();   // now: the caller may play on with this board
+        cancel();
+        const mine = seq, fen = chess.fen(), turn = chess.turn();   // now: the caller may play on with this board
         try {
             const o = q.opts || {};
             // an unbounded review (`go infinite`) has no budget to reuse: one search gets depth 16
             const bounded = o.limitKind === 'depth' || (o.limitValue && o.limitValue < LIMIT_INFINITE);
+            const opts = {variant: 'chess', multipv: 1,
+                limitKind: bounded ? o.limitKind : 'depth', limitValue: bounded ? o.limitValue : 16,
+                threads: Math.max(1, +o.threads || 1), hash: Math.max(16, +o.hash || 64)};
+            const key = JSON.stringify([q.engineId, opts]);
+            if (engine && key !== builtFor) { engine.dispose(); engine = null; }
             if (!engine) {
-                engine = makeEngine(q.engineId, {variant: 'chess', multipv: 1,
-                    limitKind: bounded ? o.limitKind : 'depth', limitValue: bounded ? o.limitValue : 16,
-                    threads: Math.max(1, +o.threads || 1), hash: Math.max(16, +o.hash || 64)}, client);
+                engine = makeEngine(q.engineId, opts, client);
+                builtFor = key;
                 started = engine.start();
             }
             await started;
             if (mine !== seq) return undefined;
+            searching = true;
             const cp = (await engine.analyse(fen, turn))?.lines?.[0]?.cp ?? null;
-            return mine === seq ? cp : undefined;
+            if (mine !== seq) return undefined;
+            searching = false;
+            return cp;
         } catch (e) {
             if (mine !== seq) return undefined;
             stop();
@@ -75,7 +93,7 @@ function createJudge(client = 'review-retry') {
         return {later: search(q, chess).then(cp => (cp == null ? cp : grade(cp)))};
     }
 
-    return {judge, stop};
+    return {judge, cancel, stop};
 }
 
 root.MephistoReviewJudge = {createJudge};
