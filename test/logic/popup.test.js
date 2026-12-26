@@ -2045,7 +2045,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        /our_turn_at = Date\.now\(\);/.test(psrc) && /const searched = our_turn_at \? Math\.max\(0, Date\.now\(\) - our_turn_at\) : 0;[\s\S]{0,400}?session_note_move\(Number\.isFinite\(delay\) \? searched \+ delay : \(searched \|\| delay\)\);/.test(psrc)); }
 { const psrc = panelSource();
     // PV walk: two steps forward from the page's own position, then back twice, must land on the position it started from
-    const a = psrc.indexOf('let panel_line = [];'), code = psrc.slice(a, psrc.indexOf('\n}\n', psrc.indexOf('function pv_walk_forward()')) + 3) + declSrc(psrc, 'forget_book');
+    const a = psrc.indexOf('let panel_line = [];'), code = psrc.slice(a, psrc.indexOf('\n}\n', psrc.indexOf('function pv_walk_forward()')) + 3) + declSrc(psrc, 'forget_book') + '\n' + declSrc(psrc, 'forget_opponent_pace');
     const c = chessWorld({console});
     const START = 'r1bq1rk1/pp2bppp/2n1pn2/2pp4/3P4/2PBPN2/PP1N1PPP/R1BQ1RK1 w - - 0 8';
     vm.runInContext(`var config = {variant: 'chess'}, setup_fen = null, turn = 'w', prev_ply_count = 0, shown = [];
@@ -4894,7 +4894,7 @@ print(json.dumps(r))`;
                 resolve_click_tab = async () => 1, err_line = (k) => k, err_code_line = () => '', download_progress_text = () => '',
                 render_unsure = (low) => { chips = low; };
             function snap_line_clear() {}
-            ` + ['forget_book', 'forget_opponent_pace', 'rotate_fen_180', 'rotate_square_180', 'snap_position'].map(fn).join(''), c);
+            ` + ['forget_book', 'forget_opponent_pace', 'rotate_fen_180', 'rotate_square_180', 'snap_position'].map(fn).join('') + fn('hold_position') + fn('orient_held_board'), c);
         const image = vm.runInContext(`rotate_fen_180(${JSON.stringify(real + ' w - - 0 1')}).split(' ')[0]`, c);
         c.chrome = {runtime: {onMessage: {addListener() {}, removeListener() {}},
             sendMessage: async () => ({placement: image, upsideDown: true, unresolved: [],
@@ -4918,7 +4918,7 @@ print(json.dumps(r))`;
             document: {createTextNode: t => ({textContent: t}), createElement: tag => ({tag, dataset: {}, classList: {add() {}}, addEventListener(t, f) { this.click = f; }})},
             PANEL_ROOT: {getElementById: id => ({setup_fen_msg: line, 'setup-fen-row': row, setup_fen_input: box})[id] ?? null}, board: {orientation: side => { st.side = side; }},
             resolve_click_tab: async () => 1, chrome: {runtime: {onMessage: {addListener() {}, removeListener() {}}, sendMessage: async () => ({low: [], unresolved: [], box: 'BOX', ...answer})}}, ...state};
-        await world(['snap_position', 'flip_fen_turn', 'render_unsure', 'apply_square_fix', 'setup_fen_msg', 'setup_fen_msg_builder', 'is_legal_position', 'trapdoor_possible', 'trapdoor_read_fen', 'trapdoor_least_move',
+        await world(['snap_position', 'flip_fen_turn', 'render_unsure', 'apply_square_fix', 'hold_position', 'orient_held_board', 'setup_fen_msg', 'setup_fen_msg_builder', 'is_legal_position', 'trapdoor_possible', 'trapdoor_read_fen', 'trapdoor_least_move',
             'rotate_fen_180', 'rotate_square_180', 'FIX_GLYPHS', 'fix_piece_name', 'VISION_RULE_TEXT', 'vision_rule_text'], st).snap_position({x: 0});
         const said = st.log.filter(l => /^on_new_pos/.test(l)).map(l => l.split(' ').slice(1, 3).join(' '));
         return {st, box, line, said, chips: () => line.kids.filter(k => k.tag).map(k => k.textContent), text: () => line.textContent + line.kids.map(k => k.textContent).join('')};
@@ -4929,7 +4929,7 @@ print(json.dumps(r))`;
     const never = await read({placement: '4k3/8/8/8/8/8/8/8'}); eq('READ: a board that neither side can be on move in is refused, and a box can be dragged', [never.st.setup_fen, never.said, never.st.log.includes('request_drag_select')], [null, [], true]);
     const fix = await read({placement: '4k3/8/8/8/4B3/8/8/4K3', low: [{square: 'e4', piece: 'B', prob: 0.6, alt: 'P', altProb: 0.3}]});
     fix.box.value = fix.box.value.replace(' w ', ' b '); fix.line.kids.find(k => k.click).click();
-    eq('READ: a fixed square keeps the side to move that stands in the box', [fix.st.setup_fen, fix.st.turn], ['4k3/8/8/8/4P3/8/8/4K3 b - - 0 1', 'b']);
+    eq('READ: a fixed square keeps the side to move that stands in the box', [fix.st.setup_fen, fix.st.log.findLast(l => /^on_new_pos/.test(l)).split(' ')[2]], ['4k3/8/8/8/4P3/8/8/4K3 b - - 0 1', 'b']);
 })().catch(e => { fails++; console.log('FAIL READ threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 POPUP2-2: Follow Screen explains a castle from a screen-read seed, so the side to move passes on ----
 {
@@ -5050,7 +5050,7 @@ print(json.dumps(r))`;
             var PANEL_ROOT = {getElementById: () => null}, board = {position() {}, orientation() {}};
             var setup_fen_msg = () => {}, abandon_search = () => {}, update_turn_badge = () => {}, render_panel_line = () => {},
                 update_snap_follow_button = () => {}, is_legal_position = () => true, on_new_pos = (f) => { shown = f; }, snap_follow_stop = () => {};`
-            + ['stash_setup_state', 'restore_setup_state', 'panel_line_goto', 'show_setup_fen', 'forget_book'].map(fn).join('\n'), c);
+            + ['stash_setup_state', 'restore_setup_state', 'panel_line_goto', 'hold_position', 'orient_held_board', 'forget_book', 'forget_opponent_pace'].map(fn).join('\n'), c);
         vm.runInContext('panel_line_goto(0); stash_setup_state(); setup_fen = null; shown = null; snap_flipped = snap_side_set = false; restore_setup_state();', c);
     } catch (e) { err = e.message; }
     const back = err ? err : vm.runInContext('[setup_fen, shown]', c);
@@ -5434,7 +5434,7 @@ print(json.dumps(r))`;
             function panel_line_push(san, uci, fen) { panel_line.push({san, uci, fen}); panel_line_idx = panel_line.length - 1; }
             function panel_line_reset(base) { panel_line = []; panel_line_base = base; panel_line_idx = -1; }
             var follow = (fen) => { setup_fen = fen; snap_follow_timer = 7; snap_crop = {x: 1}; };`
-            + ['forget_book', 'forget_opponent_pace', 'snap_following', 'snap_follow_stop', 'play_on_panel_board', 'panel_line_goto', 'apply_setup_fen', 'show_setup_fen'].map(fn).join('\n'), c);
+            + ['forget_book', 'forget_opponent_pace', 'snap_following', 'snap_follow_stop', 'play_on_panel_board', 'panel_line_goto', 'apply_setup_fen', 'hold_position', 'orient_held_board'].map(fn).join('\n'), c);
     } catch (e) { err = e.message; }
     const run = (code) => { if (err) return err; try { return vm.runInContext(code, c); } catch (e) { return 'threw: ' + e.message; } };
     ok('POPUP2-1: a move played on the panel board while following stops the follow (it read the paused screen back over it)',
@@ -5473,9 +5473,9 @@ print(json.dumps(r))`;
             var document = {hidden: false}, PANEL_ROOT = {getElementById: () => null}, board = {position() {}};
             var chrome = {runtime: {sendMessage: async () => { during(); return {placement: ${JSON.stringify(screen)}}; }}};
             var resolve_click_tab = async () => 1, follow_infer_ply = () => null, trapdoor_follow_from = (f) => f, is_legal_position = () => true, flip_fen_turn = (f) => f,
-                rotate_fen_180 = (f) => f, stash_setup_state = () => {}, panel_line_reset = () => {}, update_turn_badge = () => {}, update_snap_follow_button = () => {},
+                rotate_fen_180 = (f) => f, panel_line_reset = () => {}, abandon_search = () => {}, update_snap_follow_button = () => {},
                 on_new_pos = (f) => { shown.push(f); }, setup_fen_msg = (m) => { msg = m; }, err_line = (x) => x;`
-            + ['fen_cells', 'cells_placement', 'follow_infer_two', 'ply_before', 'follow_explain', 'snap_follow_gen', 'snap_following', 'snap_follow_stop', 'snap_follow_start'].map(fn).join('\n') + '\n' + psrc.slice(a, b), c);
+            + ['fen_cells', 'cells_placement', 'follow_infer_two', 'ply_before', 'follow_explain', 'snap_follow_gen', 'snap_following', 'snap_follow_stop', 'snap_follow_start', 'forget_opponent_pace', 'forget_book', 'hold_position'].map(fn).join('\n') + '\n' + psrc.slice(a, b), c);
     } catch (e) { err = e.message; }
     const run = async (code) => { if (err) return err; try { return await vm.runInContext(code, c); } catch (e) { return 'threw: ' + e.message; } };
     const arm = `setup_fen = ${JSON.stringify(held)}; snap_crop = {x: 1}; snap_follow_timer = 7; shown = []; msg = ''; snap_unexplained = 3;`;
@@ -7086,7 +7086,7 @@ print(json.dumps(r))`;
             var chrome = {runtime: {onMessage: {addListener() {}, removeListener() {}},
                 sendMessage: () => new Promise(r => reads.push(r))}};
             function snap_line_clear() {}
-            ` + ['forget_book', 'forget_opponent_pace', 'snap_position', 'clear_setup_fen'].map(fn).join('') + susp + '\n' + recheck, c);
+            ` + fn('hold_position') + fn('orient_held_board') + ['forget_book', 'forget_opponent_pace', 'snap_position', 'clear_setup_fen'].map(fn).join('') + susp + '\n' + recheck, c);
         return c;
     };
     const turns = async (n = 5) => { for (let i = 0; i < n; i++) await Promise.resolve(); };
@@ -7164,7 +7164,7 @@ print(json.dumps(r))`;
             panel_line_reset = () => {}, abandon_search = () => {}, clear_setup_fen = () => {}, render_explorer = () => {},
             explorer_enabled = () => true, on_new_pos = (f) => request_explorer(f);
         var chrome = {runtime: {lastError: null, sendMessage: (m, cb) => cb({moves: []})}};
-        ` + ['forget_book', 'forget_opponent_pace', 'apply_setup_fen', 'request_explorer'].map(fn).join(''), c);
+        ` + fn('hold_position') + fn('orient_held_board') + ['forget_book', 'forget_opponent_pace', 'apply_setup_fen', 'request_explorer'].map(fn).join(''), c);
     vm.runInContext('apply_setup_fen()', c);
     const st = vm.runInContext('({latched: explorer_out_of_book, streak: explorer_empty_streak, fen: setup_fen})', c);
     ok('POPUP2-4 (3.1.337): a typed FEN after a game that left book does not latch Out of book on its first empty answer',
@@ -10205,7 +10205,7 @@ const G1 = (() => {
         const c = vm.createContext({navigator: {platform: 'MacIntel'}, JSON,
             PANEL_ROOT: {getElementById: (id) => id === 'setup_fen_msg' ? msg : null, querySelectorAll: () => []},
             MephistoConfig: {get: () => JSON.stringify({fen, view: 'white'})}, SETUP_STASH_KEY: 'k', is_legal_position: () => true,
-            show_setup_fen() {}, update_snap_follow_button() {}, update_turn_badge() {}, board: {orientation() {}, position() {}},
+            hold_position() {}, orient_held_board() {}, update_snap_follow_button() {}, update_turn_badge() {}, board: {orientation() {}, position() {}},
             sync_elo_slider() {}, annotate_hotkey_labels() {}, repaint_turn_switch() {}, paint_idle_detection() {}, show_maia2_oppo_source() {},
             update_best_move_suffix() {}, update_evaluation() {}, last_eval_string: null, sync_bot_row() {}, rebuild_bot_row() {}, paint_relay_status() {}});
         c.self = c;
@@ -10997,10 +10997,10 @@ const G1 = (() => {
         vm.runInContext(`var IS_CONTENT_SCRIPT = ${inPage}, MY_TAB_ID = ${tab}, setup_carry = null, setup_fen = null, snap_crop = null, setup_view = null,
                 snap_flipped = false, snap_side_set = false, turn = 'w', panel_rebuild_pending = false, shown = null;
             var board = {position() {}, orientation() {}}, location = {reload: () => reloads.push(1)}, self = {};
-            var is_legal_position = () => true, show_setup_fen = () => {}, setup_fen_msg = () => {}, update_snap_follow_button = () => {},
-                update_turn_badge = () => {}, i18n = (k, d) => d, on_new_pos = (f) => { shown = f; };
+            var is_legal_position = () => true, setup_fen_msg = () => {}, update_snap_follow_button = () => {}, abandon_search = () => {}, i18n = (k, d) => d, on_new_pos = (f) => { shown = f; },
+                PANEL_ROOT = {getElementById: () => null}, last_eval = {}, prev_ply_count;
             const SETUP_STASH_KEY = 'setup_fen_stash', SETUP_STASH_MAX_AGE_MS = 10000;`
-            + ['stash_setup_state', 'park_setup_state', 'restore_setup_state', 'panel_reload'].map(fn).join(''), c);
+            + ['stash_setup_state', 'park_setup_state', 'restore_setup_state', 'panel_reload', 'forget_opponent_pace', 'forget_book', 'hold_position', 'orient_held_board'].map(fn).join(''), c);
         return c;
     };
     const r = {};
@@ -11472,10 +11472,10 @@ const G1 = (() => {
         const c = vm.createContext({config: {variant: 'chess'}, setup_fen: '4k3/8/8/8/4n3/8/8/4K3 w - - 0 1', snap_gen: 5,
             PANEL_ROOT: {getElementById: () => null}, is_legal_position: () => true, stash_setup_state() {}, panel_line_reset() {},
             abandon_search() {}, snap_following: () => following, snap_follow_stop() { log.stops++; },
-            setup_fen_msg(m) { log.msg = m; }, on_new_pos(f) { log.pos = f; }});
+            setup_fen_msg(m) { log.msg = m; }, on_new_pos(f) { log.pos = f; }, last_eval: {}});
         c.self = c;
         vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
-        vm.runInContext(['FIX_GLYPHS', 'fix_piece_name', 'apply_square_fix'].map(n => declSrc(s, n)).join('\n') + "\napply_square_fix('e4', 'N');", c);
+        vm.runInContext(['FIX_GLYPHS', 'fix_piece_name', 'apply_square_fix', 'forget_opponent_pace', 'forget_book', 'hold_position'].map(n => declSrc(s, n)).join('\n') + "\napply_square_fix('e4', 'N');", c);
         return {...log, gen: c.snap_gen, fen: c.setup_fen};
     };
     let on, off, err = null;
@@ -14317,12 +14317,12 @@ const G1 = (() => {
             const c = make(['=panel_line', '=panel_line_base', '=panel_line_idx', 'panel_line_reset', 'panel_line_push', 'panel_line_goto', 'pv_walk_back', 'pv_walk_forward',
                 'forget_book', 'pv_moves', 'flip_fen_turn', '=snap_last_error', '=snap_unexplained', '=SNAP_RESEED_AFTER', '=snap_fails',
                 '=SNAP_FAILS_TO_STOP', '=snap_misread', '=snap_line', '=snap_before', '=snap_seen', '=snap_own', '=SNAP_PREMOVE_MAX', '=snap_premove_ticks', '=snap_either', '=snap_odd', '=snap_odd_ticks', '=snap_recount', 'snap_odd_clear', 'snap_line_clear', '=ply_before', 'snap_odd_mended', 'snap_odd_note', 'trapdoor_renumbered', 'trapdoor_recount',
-                '=snap_impossible', '=snap_reseeded', 'snap_say_impossible', 'rotate_fen_180', 'snap_turned', 'snap_next', 'snap_adopt', 'snap_follow_tick', '=fen_cells', '=cells_placement', 'follow_infer_two', 'follow_explain', 'follow_misread', 'trapdoor_follow_from', 'follow_infer_ply', 'apply_castling_rights'], `
+                '=snap_impossible', '=snap_reseeded', 'snap_say_impossible', 'rotate_fen_180', 'snap_turned', 'snap_next', 'snap_adopt', 'forget_opponent_pace', 'hold_position', 'snap_follow_tick', '=fen_cells', '=cells_placement', 'follow_infer_two', 'follow_explain', 'follow_misread', 'trapdoor_follow_from', 'follow_infer_ply', 'apply_castling_rights'], `
                 var config = {variant: 'chess'}, setup_fen = null, snap_crop = null, setup_view = null, snap_flipped = false, snap_side_set = false, turn = 'w', prev_ply_count = 0, turn_override = null;
                 var last_eval = {fen: '', lines: []}, PV = '', read = '', snap_follow_busy = false, snap_follow_timer = 7, explorer_out_of_book, explorer_data, explorer_empty_streak;
                 var PANEL_ROOT = {getElementById: () => null}, board = {position() {}}, document = {hidden: false};
                 var chrome = {runtime: {sendMessage: async () => ({placement: read})}}, resolve_click_tab = async () => 1;
-                var render_panel_line = () => {}, snap_follow_stop = () => {}, show_setup_fen = () => {}, setup_fen_msg = () => {}, i18n = (k, d) => d, err_line = (x) => x;
+                var render_panel_line = () => {}, snap_follow_stop = () => {}, setup_fen_msg = () => {}, i18n = (k, d) => d, err_line = (x) => x;
                 var abandon_search = () => {}, update_turn_badge = () => {}, set_turn_switch = () => {}, is_legal_position = () => true, push_config = () => {};
                 var on_new_pos = (fen) => { last_eval = {fen, lines: [{pv: PV, move: PV.split(' ')[0]}]}; };`);
             run(c, `var P = {${flip}};`);

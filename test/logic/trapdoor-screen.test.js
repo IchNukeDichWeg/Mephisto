@@ -262,8 +262,8 @@ const reader = (() => {
     const a = src.indexOf('function follow_misread('), b = src.indexOf('\n}\n', src.indexOf('async function snap_follow_tick()')) + 3;
     vm.runInContext(`var setup_fen = null, snap_crop = {x: 1}, snap_follow_timer = 7, snap_follow_busy = false, snap_flipped = false, turn = 'w', last_eval = {fen: ''}, shown = [], msg = '', answer = null;
         var document = {hidden: false}, PANEL_ROOT = {getElementById: () => null}, sides = [], snap_side_set = false, setup_view = null, board = {position() {}, orientation(v) { sides.push(v); }}, chrome = {runtime: {sendMessage: async () => answer}};
-        var resolve_click_tab = async () => 1, stash_setup_state = () => {}, panel_line_reset = () => {}, update_turn_badge = () => {}, on_new_pos = (f) => { shown.push(f); },
-            setup_fen_msg = (m) => { msg = m; }, err_line = (x) => x, snap_follow_stop = () => {};\n` + src.slice(a, b), c);
+        var resolve_click_tab = async () => 1, panel_line_reset = () => {}, abandon_search = () => {}, on_new_pos = (f) => { shown.push(f); },
+            setup_fen_msg = (m) => { msg = m; }, err_line = (x) => x, snap_follow_stop = () => {};\n` + ['forget_opponent_pace', 'forget_book', 'hold_position'].map(n => declSrc(src, n)).join('\n') + '\n' + src.slice(a, b), c);
     const follow = async (from, seen, to, held) => {
         c.setup_fen = held || at(from).fen; c.msg = ''; vm.runInContext('snap_misread = null; snap_unexplained = snap_recount = snap_premove_ticks = 0; snap_line_clear()', c);
         const out = [];
@@ -431,10 +431,10 @@ const reader = (() => {
     const src = panelSource(), views = [], c = vm.createContext({console, Chess, i18n: (k, d) => d, views});
     vm.runInContext(`var config = {variant: 'trapdoor'}, setup_fen = '', snap_crop = null, last_eval = {}, prev_ply_count, opp_spend, opp_clock_mark, last_our_eval, opp_turn_at,
         explorer_out_of_book, explorer_data, explorer_empty_streak, turn, setup_view, snap_flipped, PANEL_BOOTED = true, snap_gen = 0, ENGINE_CLIENT = 'x', PANEL_ROOT = {getElementById: () => null},
-        board = {orientation(v) { views.push(v); }}, setup_fen_msg = () => {}, request_drag_select = () => { drags++; }, stash_setup_state = () => {}, update_snap_follow_button = () => {}, panel_line_reset = () => {},
-        abandon_search = () => {}, on_new_pos = () => {}, resolve_click_tab = async () => 1, err_line = (k) => k, err_code_line = () => '', download_progress_text = () => '', render_unsure = () => {};
+        board = {orientation(v) { views.push(v); }}, setup_fen_msg = () => {}, request_drag_select = () => { drags++; }, snap_follow_stop = () => {}, update_snap_follow_button = () => {}, panel_line_reset = () => {},
+        abandon_search = () => {}, on_new_pos = (f) => { turn = f.split(' ')[1]; }, resolve_click_tab = async () => 1, err_line = (k) => k, err_code_line = () => '', download_progress_text = () => '', render_unsure = () => {};
         var snap_impossible = true, drags = 0, cleared = 0; function snap_line_clear() { cleared++; }
-        ` + ['forget_book', 'forget_opponent_pace', 'rotate_fen_180', 'rotate_square_180', 'flip_fen_turn', 'trapdoor_possible', 'is_legal_position', 'trapdoor_least_move', 'trapdoor_read_fen', 'snap_position'].map(n => declSrc(src, n)).join('\n'), c);
+        ` + ['forget_book', 'forget_opponent_pace', 'rotate_fen_180', 'rotate_square_180', 'flip_fen_turn', 'trapdoor_possible', 'is_legal_position', 'trapdoor_least_move', 'trapdoor_read_fen', 'snap_position', 'hold_position', 'orient_held_board'].map(n => declSrc(src, n)).join('\n'), c);
     const asked = [], press = async (answer) => { c.chrome = {runtime: {onMessage: {addListener() {}, removeListener() {}}, sendMessage: async (m) => { asked.push(m.captureAndRecognize.variant); return {low: [], unresolved: [], ...answer}; }}};
         await vm.runInContext('snap_position({x: 0, y: 0, w: 8, h: 8})', c); return [c.setup_fen.split(' ').slice(0, 2).join(' '), c.setup_fen.split(' ')[5], c.turn, c.setup_view, c.snap_flipped, views.at(-1)]; };
     const p = at(11), q = at(26);

@@ -483,6 +483,13 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
     const P = wasm({}, {one_pass: true}, theirs), T = wasm({}, {}, {...theirs, want_multipv: 3}); eq('WASM: a net gets no Threads and owes one answer; what was sent is remembered', [P.opts, P.st.one_pass_owed, P.st.search_active, T.st.search_threads_set, T.st.search_multipv_set, T.st.one_pass_owed], ['', 1, true, 2, 3, 0]);
     const E = (e, s) => wasm({engine: e}, {one_pass: true}, s), m2 = E('maia2', theirs); eq('WASM: Maia-2 gets the pair of the side to move, when it changes', [m2.opts, m2.st.search_maia2_elos_set, E('maia2').opts, E('maia3', theirs).opts], ['SelfElo value 2,OppoElo value 1', '2/1', '', '']);
 }
+// ---- a position the panel holds itself: read, typed, played or walked to ----
+{
+    const hold = (opts) => { const row = {style: {display: 'none'}}, box = {value: ''}, st = {log: [], last_eval: {fen: 'L'}, prev_ply_count: 30, opp_spend: 5, opp_clock_mark: 60, opp_turn_at: 7, last_our_eval: 1, explorer_out_of_book: true, explorer_data: 'old', explorer_empty_streak: 3, PANEL_ROOT: {getElementById: id => ({'setup-fen-row': row, setup_fen_input: box})[id]}};
+        world(['hold_position', 'forget_opponent_pace', 'forget_book'], st).hold_position('N b', opts); return [st.log, st.setup_fen, box.value, row.style.display, st.last_eval.fen, st.prev_ply_count, [st.opp_spend, st.opp_clock_mark, st.opp_turn_at, st.last_our_eval].join(), [st.explorer_out_of_book, st.explorer_data, st.explorer_empty_streak].join()]; };
+    eq('HOLD: a new position restarts the move line, the pace and the book, and goes in as the one held', hold(), [['panel_line_reset N b', 'abandon_search', 'on_new_pos N b N b'], 'N b', 'N b', '', '', 0, ',,0,', 'false,,0']);
+    eq('HOLD: a followed ply keeps the pace and the book; a move on the panel board keeps the line', [hold({same_game: true}).slice(-2), hold({keep_line: true})[0]], [['5,60,7,1', 'true,old,3'], ['abandon_search', 'on_new_pos N b N b']]);
+}
 // ---- a new position, start to finish ----
 {
     const go = (over = {}, moves = 'e2e4 e7e5') => {

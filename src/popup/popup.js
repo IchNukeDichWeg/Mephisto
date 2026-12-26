@@ -3512,21 +3512,14 @@ function restore_setup_state() {
             if (parked && parked.tab === MY_TAB_ID && Date.now() - parked.at < SETUP_STASH_MAX_AGE_MS) raw = parked;
         }
         if (!raw?.fen || !is_legal_position(raw.fen)) return false;
-        setup_fen = raw.fen;
         snap_crop = raw.crop || null;
         setup_view = (raw.view === 'white' || raw.view === 'black') ? raw.view : null;
         snap_flipped = !!raw.flipped;
         snap_side_set = !!raw.by_hand;
-        show_setup_fen(setup_fen);
         setup_fen_msg(() => i18n('panel.fen.restored', 'Restored the position you had set - Re-detect to follow the page again'));
         update_snap_follow_button();
-        try {
-            turn = setup_fen.split(' ')[1] || 'w';
-            board.orientation(setup_view || (turn === 'w' ? 'white' : 'black'));
-            board.position(setup_fen);
-            update_turn_badge(setup_fen);
-        } catch (e) { /* board not ready yet */ }
-        on_new_pos(setup_fen, setup_fen, '');
+        orient_held_board(raw.fen);
+        hold_position(raw.fen, {keep_line: true, same_game: true});
         return true;
     } catch (e) {
         return false;
@@ -4107,12 +4100,26 @@ function panel_line_push(san, uci, fen) {
     render_panel_line();
 }
 
-// open the set-position row with this FEN in its box
-function show_setup_fen(fen) {
+// Every position the panel holds itself (read from the screen, typed, played or walked to on its board) comes
+// through here: the page is not followed again until Re-detect. `keep_line`: the move line stays, it led here.
+// `same_game`: what is known of the opponent's pace and of the opening book still counts.
+function hold_position(fen, {keep_line = false, same_game = false} = {}) {
+    setup_fen = fen;
+    if (!keep_line) panel_line_reset(fen);
     const row = PANEL_ROOT.getElementById('setup-fen-row');
     if (row) row.style.display = '';
     const input = PANEL_ROOT.getElementById('setup_fen_input');
     if (input) input.value = fen;
+    last_eval.fen = '';
+    prev_ply_count = 0;   // there is no move list to count; on_new_pos's own new-game reset stays out of it
+    if (!same_game) { forget_opponent_pace(); forget_book(); }
+    abandon_search();
+    on_new_pos(fen, fen, '');
+}
+
+// The view is sticky once chosen (Flip, a read with Black at the bottom); from the side to move only when never set.
+function orient_held_board(fen) {
+    board.orientation(setup_view || (fen.split(' ')[1] === 'b' ? 'black' : 'white'));
 }
 
 // jump to a point in the line; -1 is the base
@@ -4121,22 +4128,12 @@ function panel_line_goto(idx) {
     const fen = (idx === -1) ? panel_line_base : panel_line[idx].fen;
     if (!fen) return;
     panel_line_idx = idx;
-    setup_fen = fen;
     // The panel takes over from Follow Screen (a running follow re-adopted the paused screen); snap_crop is
     // kept so Follow can be switched back on.
     snap_follow_stop();
-    show_setup_fen(fen);
     setup_fen_msg(i18n('panel.fen.walking_line', 'Walking the panel line - play a move to continue from here, Re-detect to follow the page'));
-    last_eval.fen = ''; prev_ply_count = 0;
-    forget_book();   // walking back can be in book again
-    abandon_search();
-    try {
-        turn = fen.split(' ')[1] || 'w';
-        board.position(fen);
-        update_turn_badge(fen);
-    } catch (e) { /* board not ready */ }
     render_panel_line();
-    on_new_pos(fen, fen, '');
+    hold_position(fen, {keep_line: true});
 }
 
 // Arrow keys walk the line. Forward at the tip plays the engine's best move for the position you are
@@ -4223,20 +4220,11 @@ function play_on_panel_board(from, to, promotion) {
     // record it in the line BEFORE setup_fen moves on: the base is where we were
     if (!panel_line.length && !panel_line_base) panel_line_base = base;
     panel_line_push(san, `${from}${to}${promotion || ''}`, next);
-    setup_fen = next;
     // Playing on the panel board ends Follow Screen (it read the paused screen back with the wrong side
     // to move); snap_crop is kept so Follow can resume. The row shows the "not following" message and FEN.
     snap_follow_stop();
-    show_setup_fen(next);
     setup_fen_msg(i18n('panel.fen.panel_board', 'Playing on the panel board - Re-detect to follow the page again'));
-    last_eval.fen = ''; prev_ply_count = 0;
-    forget_opponent_pace();
-    forget_book();
-    abandon_search();
-    turn = next.split(' ')[1];
-    // the header switch is refreshed only on the scrape path
-    update_turn_badge(next);
-    on_new_pos(next, next, '');
+    hold_position(next, {keep_line: true});
     return true;
 }
 
@@ -4591,23 +4579,16 @@ function snap_adopt(fen, before) {
         snap_reseeded = false;
         setup_fen_msg(i18n('panel.fen.following', 'Following the screen'));
     }
-    setup_fen = snap_own = fen;
+    snap_own = fen;
     snap_premove_ticks = 0;
     snap_line = before ? {at: fen, before} : null;
-    if (!before) {   // another game, as far as is known: it may be in book again
-        explorer_out_of_book = false; explorer_data = null; explorer_empty_streak = 0;
-    } else {
+    if (before) {
         const from = before.split(' ')[0];
         if (!snap_seen.has(from)) snap_seen.set(from, {fen: before, before: ''});
         snap_seen.set(fen.split(' ')[0], {fen, before});
     }
     snap_recount = 0;
-    panel_line_reset(fen);   // the line starts here: a stale base left the forward key dead
-    const input = PANEL_ROOT.getElementById('setup_fen_input');
-    if (input) input.value = fen;
-    last_eval.fen = '';
-    try { turn = fen.split(' ')[1] || 'w'; board.position(fen); update_turn_badge(fen); } catch (e) { /* */ }
-    on_new_pos(fen, fen, '');
+    hold_position(fen, {same_game: !!before});   // no `before`: another game, as far as is known
 }
 
 async function snap_follow_tick() {
@@ -4785,15 +4766,9 @@ function apply_square_fix(square, piece) {
     const was_following = snap_following();
     if (was_following) snap_follow_stop();
     snap_gen++;
-    setup_fen = next;
-    const input = PANEL_ROOT.getElementById('setup_fen_input');
-    if (input) input.value = next;
-    panel_line_reset(next);
-    abandon_search();
-    turn = next.split(' ')[1];   // the box may hold a side to move that was typed and not set yet
     setup_fen_msg(i18n('panel.fen.fix_done', '{square} is {piece} now.', {square, piece: fix_piece_name(piece)})
         + (was_following ? ` · ${i18n('panel.fen.stopped_following', 'Stopped following')}` : ''));
-    on_new_pos(next, next, '');
+    hold_position(next, {same_game: true});
 }
 
 async function snap_position(crop) {
@@ -4853,32 +4828,23 @@ async function snap_position(crop) {
         request_drag_select();
         return;
     }
-    setup_fen = fen;
     snap_own = fen;
     snap_line_clear();
     snap_impossible = snap_reseeded = false;   // or a following loop would write over the squares to fix, shown below
     snap_crop = res.box || crop || null; // WHERE it was read from
     update_snap_follow_button();
-    panel_line_reset(fen);
-    const input = PANEL_ROOT.getElementById('setup_fen_input');
-    if (input) input.value = fen;
     // The least-sure squares, each a one-click fix to the model's second choice (a misread is usually
     // still legal). The flip notice leads, so it never replaces the chips. Chips are named in the image
     // frame, so after an auto-flip they are rotated to the square they now stand on.
     const low = (res.low || []).map(sq => auto_flipped ? {...sq, square: rotate_square_180(sq.square)} : sq);
     render_unsure(low, res.unresolved || [], auto_flipped ? i18n('panel.fen.auto_flipped',
         'Read from screen - Black was at the bottom, so the board was turned round. Flip board undoes it.') : '');
-    last_eval.fen = ''; prev_ply_count = 0;
-    forget_opponent_pace();
-    forget_book();
-    abandon_search();
-    turn = fen.split(' ')[1];
     // an auto-flip knows which way up it is; so does a read with Black to move, or the turn would decide
-    setup_view = auto_flipped ? 'black' : turn === 'b' ? 'white' : null;
+    setup_view = auto_flipped ? 'black' : fen.split(' ')[1] === 'b' ? 'white' : null;
     snap_flipped = auto_flipped;                // and so does its follow loop
     snap_side_set = false;
-    board.orientation(auto_flipped ? 'black' : 'white');
-    on_new_pos(fen, fen, '');
+    orient_held_board(fen);
+    hold_position(fen);
 }
 
 // drag-to-select overlay on the page; its rect goes through the recognise path with detection skipped
@@ -4942,19 +4908,9 @@ function apply_setup_fen(keep_follow = false) {
         snap_crop = null;
     }
     snap_gen++;   // a read in flight must not land over this position
-    setup_fen = parsed;
-    panel_line_reset(parsed);
     setup_fen_msg(i18n('panel.fen.set', 'Set - the panel is no longer following the page'));
-    // a brand-new game: no stale pacing/premove/book state (the streak too, hidden from the new-game reset)
-    last_eval.fen = ''; prev_ply_count = 0;
-    forget_opponent_pace();
-    // the streak too: prev_ply_count = 0 above hides this from on_new_pos's new-game reset
-    forget_book();
-    abandon_search();
-    turn = parsed.split(' ')[1];
-    // the view is sticky once chosen (Flip); derived from the turn only when never set
-    board.orientation(setup_view || (turn === 'w' ? 'white' : 'black'));
-    on_new_pos(parsed, parsed, '');
+    orient_held_board(parsed);
+    hold_position(parsed);
 }
 
 function clear_setup_fen() {
@@ -10272,15 +10228,7 @@ self.MephistoPanel = {
         if (setup_fen) {
             const flipped = flip_fen_turn(setup_fen);
             if (!is_legal_position(flipped)) return; // handing the move over would be illegal
-            setup_fen = flipped;
-            panel_line_reset(flipped);   // the old line's moves were made with the other side to move
-            const input = PANEL_ROOT.getElementById('setup_fen_input');
-            if (input) input.value = flipped;
-            turn = flipped.split(' ')[1];
-            set_turn_switch(turn);
-            try { abandon_search(); } catch (e) { /* */ }
-            last_eval.fen = '';
-            on_new_pos(flipped, flipped, '');
+            hold_position(flipped, {same_game: true});
             return;
         }
         // A pending override is the side on screen: the flip empties last_eval.fen until the re-scrape lands,
