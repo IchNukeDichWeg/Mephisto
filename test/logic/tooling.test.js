@@ -4,8 +4,9 @@ const {contentSource, fs, vm, ROOT, ok, eq, skip, fakeChrome, suiteSource, declS
 const {python} = require('../python');
 // one of the repo's own node scripts, run beside the other checks: a synchronous run holds this shard's event loop,
 // and on a busy machine the child processes of its other blocks are cut off with it
-const runNode = (...args) => new Promise(res => require('child_process').execFile(process.execPath, args,
-    {encoding: 'utf8', timeout: 60000}, (e, stdout, stderr) => res({status: e ? e.code : 0, stdout, stderr})));
+const runNode = (...args) => runNodeEnv({}, ...args);
+const runNodeEnv = (env, ...args) => new Promise(res => require('child_process').execFile(process.execPath, args,
+    {encoding: 'utf8', timeout: 60000, env: {...process.env, ...env}}, (e, stdout, stderr) => res({status: e ? e.code : 0, stdout, stderr})));
 {
     // the move classifier is injected into the page and Read from Screen captures the tab: both need host access to the page itself,
     // which lichess never had (Refute + class badges dead there) and captureVisibleTab only accepts as <all_urls> or a fresh toolbar click
@@ -1813,3 +1814,17 @@ console.log(JSON.stringify({on: flags({len: 60, only: ['H30+0', 'T30+0']}), on75
     }
     ok('PANEL-LOAD-1: every name a factory part takes from popup.js is on the popup object it is handed', unwired.length === 0, [...new Set(unwired)]);
 }
+// ---- the Humanize study starts with Maia-3: its net reaches the runtime as bytes the runtime takes ----
+(async () => {
+    const path = require('path'), tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'mephisto-ort-'));
+    try {
+        fs.mkdirSync(tmp + '/onnxruntime-node');
+        // the runtime's own test of the argument (onnxruntime-common, InferenceSession.create)
+        fs.writeFileSync(tmp + '/onnxruntime-node/index.js', `exports.InferenceSession = {create: async (net) => {
+            if (!(net instanceof Uint8Array)) throw new TypeError("must be 'path' or 'buffer'");
+            console.log('net of ' + net.length); return {}; }};`);
+        const r = await runNodeEnv({NODE_PATH: tmp}, ROOT + '/tools/humanize-study/sim-human.mjs', '--maia', ROOT + '/manifest.json', '--games', '0');
+        ok('STUDY-MAIA: sim-human.mjs --maia loads the net and gets to its games',
+           r.status === 0 && r.stdout.includes('net of ' + fs.statSync(ROOT + '/manifest.json').size) && /Maia natural hangs/.test(r.stdout), r);
+    } finally { fs.rmSync(tmp, {recursive: true, force: true}); }
+})();

@@ -76,7 +76,7 @@ let maia = null;
 if (A.maia) {
     const ort = createRequire(import.meta.url)('onnxruntime-node');
     const model = A.maia === 'true' ? ROOT + '/lib/engine/maia3/maia3-23m.onnx' : A.maia;
-    const mctx = vm.createContext({console, Float32Array, BigInt64Array,
+    const mctx = vm.createContext({console, Uint8Array, Float32Array, BigInt64Array,   // the runtime takes arrays of its own realm only
         ort: {Tensor: ort.Tensor, InferenceSession: {create: (net) => ort.InferenceSession.create(net, {intraOpNumThreads: 1})}},
         fetchModel: async () => fs.readFileSync(model)});
     vm.runInContext(offscreenSource('maia3.js'), mctx);
