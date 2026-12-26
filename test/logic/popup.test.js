@@ -5286,7 +5286,7 @@ print(json.dumps(r))`;
     const outdated = vm.runInNewContext(psrc.match(/const native_host_outdated = [^\n]+/)[0] + '; native_host_outdated', {NATIVE_HOST_PROTOCOL: want, Number});
     // 3.1.331 hosts answered protocol 1; 3.1.332 changed the Tetrarch host contract (abandoned-search discard,
     // one ordered worker, `search failed` as an error frame review-4pc.js relies on), so 1 must now be stale
-    ok('TETRARCHHOST-1: the panel expects host protocol 2 or later', want >= 2, want);
+    ok('TETRARCHHOST-1: the panel expects a host that knows `stop` (protocol 3)', want >= 3, want);
     ok('TETRARCHHOST-1: a 3.1.331 host (ping protocol 1) is out of date', outdated({id: 1, ok: true, protocol: 1}) === true);
     ok('TETRARCHHOST-1: a host at the current protocol is not', outdated({id: 1, ok: true, protocol: want}) === false);
 }

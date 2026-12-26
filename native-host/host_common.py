@@ -7,8 +7,9 @@ import collections, json, os, queue, struct, sys, threading, time
 # THE HOSTS' PROTOCOL REVISION. The installer COPIES the hosts out of the extension, so updating the
 # extension never updates the hosts Chrome runs. `ping` reports this number; the panel calls a host
 # below its NATIVE_HOST_PROTOCOL (or one that reports none) out of date and says to re-run the
-# installer. Bump it here and in popup.js together.
-HOST_PROTOCOL = 2
+# installer. Bump it here and in popup.js together. 3: a `stop` names its search, and a tablebase answer
+# leaves its order to the worker.
+HOST_PROTOCOL = 3
 
 DIR = os.path.dirname(os.path.abspath(__file__))
 NAME = os.path.basename(sys.argv[0])

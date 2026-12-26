@@ -541,7 +541,7 @@ print(json.dumps(out))`;
         (e, out, err) => { if (e && e.code === 'ENOENT') return res(null); try { res(JSON.parse(out)); } catch (x) { res({log: [], failed: (err || '').slice(-400)}); } }));
     const [h, multi, plain, noNet] = await Promise.all([host('trapdoor', ''), host('trapdoor', '', 'True'), host('chess', ''), host('trapdoor', '/missing.nnue')]);
     if (!h) { console.log('ok   Trap Door host: skipped (no python3 here)'); return; }
-    ok('the host answers a ping without starting the engine', h.ping?.ok === true && h.ping.protocol === 2 && h.started === false, h.failed || h.ping);
+    ok('the host answers a ping without starting the engine', h.ping?.ok === true && h.ping.protocol >= 3 && h.started === false, h.failed || h.ping);
     ok('the engine gets the variant and only the options it declares', h.configure?.ok === true && h.log.includes('setoption name UCI_Variant value trapdoor')
        && h.log.includes('setoption name Threads value 2') && !h.log.some(l => /MultiPV/.test(l)), h.log);
     ok('lines arrive while it searches, and the last one ends the answer', h.info?.info.score === 30 && h.info.info.pv.join() === 'e2e4,e7e5' && h.white?.done === true && h.white.lines.length === 1 && h.white.lines[0].mate === 3, [h.info, h.white]);

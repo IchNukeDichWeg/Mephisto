@@ -8458,8 +8458,8 @@ function native_host_available(portName) {
 }
 // The installer copies each host out of the extension, so an update never updates a host. Every host
 // reports `protocol` in its ping; below this (or none) it is out of date. Bump with HOST_PROTOCOL in
-// native-host/host_common.py (the suite pins that they agree). 2: a protocol-1 Tetrarch host desyncs.
-const NATIVE_HOST_PROTOCOL = 2;
+// native-host/host_common.py. Before 3 a host knows no `stop`; a protocol-1 Tetrarch host desyncs.
+const NATIVE_HOST_PROTOCOL = 3;
 const native_host_outdated = (frame) => !(Number(frame && frame.protocol) >= NATIVE_HOST_PROTOCOL);
 // The setup step for this OS (Windows has no script for the engine hosts). Never throws.
 function native_setup_hint() {
