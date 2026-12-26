@@ -5065,9 +5065,11 @@ function on_new_pos(fen, startFen, moves, push_key = null) {
     const our_turn = ((turn === 'w') ? 'white' : 'black') === our_side();
     const {movetime, depth_ceiling, total} = size_search(fen, our_turn);
     search_start = Date.now();
-    if (our_turn) start_move_countdown(fen, total);
-    // Humanize's Maia read for this move, while the engine searches
-    if (our_turn && (config.autoplay || config.human_error)) request_humanize_maia(fen);
+    if (our_turn && !board_over) {
+        start_move_countdown(fen, total);
+        // Humanize's Maia read for this move, while the engine searches
+        if (config.autoplay || config.human_error) request_humanize_maia(fen);
+    }
     // ponder width is engine-agnostic, so it is set above the engine branch
     const ponder_now = config.ponder && !our_turn;
     premove_lines = ponder_now ? ponder_line_count(fen, moves ? moves.trim().split(' ').pop() : null) : 2;
@@ -5084,7 +5086,7 @@ function on_new_pos(fen, startFen, moves, push_key = null) {
         defer_for_puzzle_database({fen, startFen, moves, push_key}, deferred_here);
         return;
     }
-    start_position_search({fen, startFen, moves, our_turn, movetime, depth_ceiling, want_multipv}, puzzle_have);
+    start_position_search({fen, startFen, moves, our_turn, movetime, depth_ceiling, want_multipv}, puzzle_have || board_over);
 
     if (config.simon_says_mode && ((turn === 'w') ? 'white' : 'black') !== our_side()) {
         draw_moves();
@@ -5127,14 +5129,15 @@ function request_position_lookups(fen) {
     request_puzzle_solution(fen);
 }
 
-// One position's search, or the reason there is none: a known puzzle answer, their turn in Puzzle Mode,
-// or a WASM engine still loading (it drives the position itself once ready).
-function start_position_search(job, puzzle_have) {
+// One position's search, or the reason there is none: `decided` (a known puzzle answer, a finished board), their
+// turn in Puzzle Mode, or a WASM engine still loading (it drives the position itself once ready).
+function start_position_search(job, decided) {
     const {fen, our_turn} = job;
     if (config.variant === 'trapdoor') job = {...job, ...since_last_promotion(job)};
-    if (puzzle_have) {
-        // THE MOVE IS ALREADY DECIDED: nothing is searched (Help Mode shows the database answer too).
-        // No "display only" search for the score: its unplayable latch swallowed the NEXT position's move.
+    if (decided) {
+        // Nothing is searched (Help Mode shows the database answer too). No "display only" search for the
+        // score: its unplayable latch swallowed the NEXT position's move. And on a mated board Stockfish under
+        // `go infinite` waits for `stop` in a busy loop.
         abandon_search();
     } else if (config.puzzle_mode && (!our_turn || puzzle_in_line(fen))) {
         // their turn, or inside the held line: nothing to decide, so nothing is searched

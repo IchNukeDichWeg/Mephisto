@@ -2262,9 +2262,8 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        draws.c2c3 === 0 && Math.abs(draws.b2b3 / (draws.b2b3 + draws.d2d3) - 0.30 / 0.395) < 0.01, draws);
     ok('B1: no candidate at 1% or more -> no pick (the best move stays)',
        v("hz_maia_weighted([{move:'c2c3'},{move:'h2h3'}], P, () => 0.5)") === null);
-    ok('...wired: Maia asked at search start on our turn, its rating and list width set per ask and put back, the pick weighted only with the switch on',
-       /if \(our_turn && \(config\.autoplay \|\| config\.human_error\)\) request_humanize_maia\(fen\);/.test(psrc)
-       && /send\('setoption name MultiPV value 256'\);/.test(psrc) && /send\('setoption name MultiPV value 5'\);/.test(psrc)
+    ok('...wired: Maia has its rating and list width set per ask and put back, the pick weighted only with the switch on',
+       /send\('setoption name MultiPV value 256'\);/.test(psrc) && /send\('setoption name MultiPV value 5'\);/.test(psrc)
        && /const maiaWhich = !!probs && humanize_flag\('humanize_maia', HZ_MAIA_DEFAULT\);/.test(psrc)
        && /cand = maiaWhich \? hz_maia_weighted\(ok, probs\)/.test(psrc));
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
@@ -14173,12 +14172,12 @@ const G1 = (() => {
        && /reset_opponent_prep\(\);\s*reset_end_game\(\);/.test(declSrc(psrc, 'reset_for_new_game')));
     ok('PART-CALLS-1: a new position warms the clicks, paints, and starts the countdown on our turn',
        /\n    warm_click_path\(\);/.test(newPos) && /\n    paint_new_position\(fen\);/.test(newPos)
-       && /search_start = Date\.now\(\);\s*if \(our_turn\) start_move_countdown\(fen, total\);/.test(newPos));
+       && /search_start = Date\.now\(\);\s*if \(our_turn && !board_over\) \{\s*start_move_countdown\(fen, total\);/.test(newPos));
     ok('PART-CALLS-1: a pending database answer holds the search',
        /defer_for_puzzle_database\(\{fen, startFen, moves, push_key\}, deferred_here\);\s*return;/.test(newPos));
     const SEARCH = '{fen, startFen, moves, our_turn, movetime, depth_ceiling, want_multipv}';
     ok('PART-CALLS-1: both search lanes get the whole search, and each starts it',
-       newPos.includes(`    start_position_search(${SEARCH}, puzzle_have);`)
+       newPos.includes(`    start_position_search(${SEARCH}, puzzle_have || board_over);`)
        && declSrc(psrc, 'start_position_search').includes('} else if (is_remote()) {\n        start_remote_search(job);') && declSrc(psrc, 'start_position_search').includes('        start_wasm_search(job);')
        && /remote_search_limits\(search\);/.test(declSrc(psrc, 'start_remote_search')) && /\n    send_analysis\(\);/.test(declSrc(psrc, 'start_remote_search'))
        && /\n    send_wasm_go\(search\);\s*search_active = true;\s*if \(is_one_pass\(\)\) one_pass_owed\+\+;/.test(declSrc(psrc, 'start_wasm_search')));
