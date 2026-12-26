@@ -259,10 +259,10 @@ class AnalysisPage extends SettingsPage {
         $('an_book_btn')?.addEventListener('click', () => $('an_book_file')?.click());
         $('an_cmp')?.addEventListener('click', () => compareNets().catch(e => status(String(e.message || e), 'err')));
         $('an_book_file')?.addEventListener('change', onBookFile);
-        $('an_first')?.addEventListener('click', () => go(0));
-        $('an_prev')?.addEventListener('click', () => go(cursor - 1));
-        $('an_next')?.addEventListener('click', () => go(cursor + 1));
-        $('an_last')?.addEventListener('click', () => go(positions.length - 1));
+        $('an_first')?.addEventListener('click', () => step(0));
+        $('an_prev')?.addEventListener('click', () => step(cursor - 1));
+        $('an_next')?.addEventListener('click', () => step(cursor + 1));
+        $('an_last')?.addEventListener('click', () => step(positions.length - 1));
         // renderPockets too: render() does not draw the pocket strips
         $('an_flip')?.addEventListener('click', () => { flipped = !flipped; buildBoard(); render(); renderPockets(); });
         $('an_copy_fen')?.addEventListener('click', () => copyOut(fullFen(positions[cursor]), 'FEN'));
@@ -340,8 +340,8 @@ function onKey(e) {
     if (largeGame()) return;   // the chess board is only HIDDEN under shogi/xiangqi
     // Alt/Cmd+arrow is the browser's Back/Forward: stepping the board and preventDefault blocked it (as in Review)
     if (e.altKey || e.metaKey || e.ctrlKey) return;
-    if (e.key === 'ArrowLeft') { go(cursor - 1); e.preventDefault(); }
-    else if (e.key === 'ArrowRight') { go(cursor + 1); e.preventDefault(); }
+    if (e.key === 'ArrowLeft') { step(cursor - 1); e.preventDefault(); }
+    else if (e.key === 'ArrowRight') { step(cursor + 1); e.preventDefault(); }
     // Space plays the engine's first choice, read off the rendered row (legal HERE); with no move to
     // play, space still scrolls. On a focused button or link Space is that control's own press: Chrome
     // keeps focus on a clicked button, so Flip then Space played a move and swallowed the press.
@@ -1064,9 +1064,16 @@ function go(ply) {
     analyseCurrent();
 }
 
+// The buttons and arrow keys: past either end nothing moves, and the running search goes on. go(cursor) is
+// the "analyse this again" of the reloads.
+function step(ply) {
+    const to = Core.clamp(ply, 0, positions.length - 1);
+    if (to !== cursor) go(to);
+}
+
 // jump to any node in the tree (a variation cell in the move list)
 function goNode(n) {
-    if (!n || match?.running) return;
+    if (!n || n === treeNode || match?.running) return;
     treeNode = n;
     relinkLine();
     render();

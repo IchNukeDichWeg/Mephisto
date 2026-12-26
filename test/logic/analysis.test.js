@@ -456,13 +456,13 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
     const an = analysisSource();
     let large = 'shogi';
     const did = [];
-    const c = vm.createContext({$: () => ({}), largeGame: () => large, cursor: 3, go: (i) => did.push('go' + i), playUci: (u) => did.push(u), topEngineUci: () => 'e2e4'});
+    const c = vm.createContext({$: () => ({}), largeGame: () => large, cursor: 3, step: (i) => did.push('step' + i), playUci: (u) => did.push(u), topEngineUci: () => 'e2e4'});
     vm.runInContext(decls(an, 'onKey'), c);
     const key = (k) => c.onKey({key: k, target: {tagName: 'BODY'}, preventDefault() {}});
     key('ArrowLeft'); key(' ');
     const onLarge = did.length;
     large = null; key('ArrowLeft');
-    ok('on shogi/xiangqi the keys do nothing; on chess they still step', onLarge === 0 && did.join() === 'go2', did);
+    ok('on shogi/xiangqi the keys do nothing; on chess they still step', onLarge === 0 && did.join() === 'step2', did);
     // Alt+Left (Cmd+Left on a Mac) is Back: the page swallowed it and stepped the board instead of leaving
     did.length = 0;
     let stopped = 0;

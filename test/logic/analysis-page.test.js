@@ -92,6 +92,23 @@ const fenOf = (line) => line.replace(/^.*? search /, '');
         ok('...load no engine again, and sweep the ratings of that position only', !log.some(l => / load| dispose/.test(l))
            && log.filter(l => /maia3 ask/.test(l)).length <= 22, log.filter(l => /maia3 ask/.test(l)).length);
     }
+    // ---- a step past either end, or a click on the current move, leaves the running search alone ----
+    {
+        const p = await visit();
+        p.$('an_pgn').value = '1. e4 e5';
+        p.$('an_load').click();
+        await p.since();
+        const key = (key) => p.P.L.keydown.forEach(f => f({key, target: p.P.doc.body, preventDefault() {}}));
+        p.$('an_prev').click(); p.$('an_first').click(); key('ArrowLeft');
+        eq('back from the start position does nothing', await p.since(), []);
+        p.$('an_last').click();
+        eq('...and End goes to the last move', (await p.since()).map(l => / search /.test(l) && fenOf(l)).filter(Boolean), [p.run('positions[2].fen')]);
+        p.$('an_next').click(); p.$('an_last').click(); key('ArrowRight');
+        p.$('an_moves').querySelector(`[data-node="${p.run('treeNode.id')}"]`).click();
+        eq('forward from the last move, or a click on it in the list, does nothing', await p.since(), []);
+        key('ArrowLeft');
+        eq('an arrow key that moves still searches', (await p.since()).filter(l => / search /.test(l)).length, 1);
+    }
     {
         const p = await visit({an_game: 'shogi'});
         await p.tick(300);
