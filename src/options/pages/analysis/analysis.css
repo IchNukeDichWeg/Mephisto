@@ -70,7 +70,7 @@ html.dark .an-status.an-err { color: #f07a7a; }
 .an-bar-eval   { grid-column: 1; grid-row: 1; }
 .an-board-wrap { grid-column: 2; grid-row: 1; }
 /* as high as the board, whatever is in it: a long move list or an open Setup scrolls in here and stretches nothing */
-.an-movescell, .an-lg-side { height: 0; min-height: 100%; max-width: 520px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+.an-movescell, .an-lg-side { height: 0; min-height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
 .an-movescell { grid-column: 3; grid-row: 1; }
 .an-movescell > *, .an-lg-side > * { flex: 0 0 auto; }
 /* in a low window, or with Setup open, the moves stay in view and the rest scrolls behind them */
@@ -399,6 +399,6 @@ html.dark .an-band-svg .an-axis-t { fill: #e08a7a; }
     .an-top .set-ta { flex-basis: 100%; }
     .an-boardrow { grid-template-columns: var(--an-bar-w) minmax(0, var(--an-board-cap)); }
     .an-lg-main { grid-template-columns: minmax(0, var(--an-lg-w, var(--an-lg-h))); }
-    .an-movescell, .an-lg-side { grid-column: 1 / -1; grid-row: 4; height: auto; min-height: 0; max-width: none; overflow: visible; }
+    .an-movescell, .an-lg-side { grid-column: 1 / -1; grid-row: 4; height: auto; min-height: 0; overflow: visible; }
     .an-movescell .an-moves { flex: 0 0 auto; max-height: 420px; position: static; }
 }

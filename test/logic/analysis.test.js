@@ -2708,6 +2708,9 @@ globalThis.largeBoardTable = () => {
     ok('...the board stops at the window\'s height, less the rows around it, and the export lifts that to the board it carries',
        /minmax\(360px, var\(--an-board-cap\)\)/.test(track) && px(/--an-board-cap: calc\(100vh - (\d+)px\)/) >= 150
        && /\.an-boardrow \{ grid-template-columns: var\(--an-bar-w\) max-content; \}/.test(declSrc(analysisSource(), 'AN_EXPORT_RESET')), track);
+    // a 520 px cap left a blank strip of 260 px beside it at 1920 px, under a load line that spans the page
+    ok('...the column beside the board ends where the load line and the sections below it end, on a wide window too',
+       /--an-side: minmax\(\d+px, 1fr\)/.test(css) && !(css.match(/[^{}]*\{[^}]*\}/g) || []).some(r => /\.an-(movescell|lg-side)(?![\w-])[^{]*\{[^}]*max-width/.test(r)));
     ok('...beside the board the column is as high as the board and scrolls in itself, below it the page scrolls',
        /\.an-movescell, \.an-lg-side \{ height: 0; min-height: 100%;[^}]*overflow-y: auto;/.test(css)
        && !!cq && /\.an-movescell, \.an-lg-side \{ grid-column: 1 \/ -1; grid-row: 4; height: auto; min-height: 0;[^}]*overflow: visible;/.test(cq[2]));
