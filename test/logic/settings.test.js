@@ -497,10 +497,10 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
            c.MephistoConfig.get('search_mode_before_depth_only'));
         ok('SYS-5: an engine switch in Settings keeps Budget at Nodes', c.MephistoConfig.applyEngineBudgetRule('stockfish-19-nnue') === 'nodes'
            && c.MephistoConfig.get('search_mode') === '"nodes"');
-        // chrome.storage unreadable: the old localStorage backend is still the fallback
+        // chrome.storage unreadable: localStorage answers for the theme alone
         const bad = mk(async () => { throw new Error('no storage'); });
         await bad.c.MephistoConfig.ready;
-        ok('SYS-5: with chrome.storage unreadable the localStorage fallback still answers', bad.c.MephistoConfig.get('search_mode') === '"time"');
+        ok('SYS-5: with chrome.storage unreadable an old copy in localStorage is not taken for a setting', bad.c.MephistoConfig.get('search_mode') === null);
     })();
 }
 // ---- audit 3.1.347 GAP-21: a failed settings read or write is never taken for the truth ----
@@ -594,6 +594,17 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
         await a.C.ready; await idle();
         ok('GAP-21: the localStorage migration writes the keys storage lacks, and no other', P.disk.elo === '2100' && P.disk.engine === STALE.engine
            && !a.st.written.includes('elo') && !('mephisto.cache' in P.disk), a.st.written);
+        // localStorage keeps the theme for the first paint, and how the pages were left; the old copies go once they are in storage
+        const left = (pg) => Object.fromEntries([...pg.ls].sort());
+        eq('MIRROR: the first load moves the old copies out of localStorage in the one write of the migrations', [a.st.sets, left(a), P.disk.autoplay], [1, {'mephisto.cache': 'x', theme: '"dark"'}, 'true']);
+        const full = profile({}), stuck = full.page({mirror: STALE, badWrites: 'set'}); await stuck.C.ready; await idle();
+        eq('MIRROR: ...on a full disk they stay, and this session follows them', [left(stuck).engine, stuck.C.get('elo')], [STALE.engine, '1500']);
+        P = profile({...REAL, theme: '"dark"', lichess_token: '"t"'}); const m = P.page({mirror: {...STALE, theme: '"light"', lichess_token: '"t"'}}), site = P.page({protocol: 'https:', mirror: {theme: 'its own'}}), themes = [m.C.get('theme')];
+        await m.C.ready; await site.C.ready; await idle(); themes.push(left(m));
+        m.C.set('theme', '"light"'); m.C.set('lichess_token', '"u"'); themes.push(left(m)); site.C.set('theme', '"system"'); await idle(); themes.push(left(m)); m.C.remove('theme'); await idle(); themes.push(left(m));
+        eq('MIRROR: a page has the theme before the read, and only the theme is kept, whoever changes it; unset is System', themes, ['"light"', {theme: '"dark"'}, {theme: '"light"'}, {theme: '"system"'}, {theme: '"system"'}]);
+        eq('MIRROR: in a web page nothing is written to its localStorage', left(site), {theme: 'its own'});
+        P = profile({elo: '2100'}); a = P.page({mirror: {...STALE}}); await a.C.ready; await idle();
         // chrome reports the changes of every storage area here; only `local` holds settings
         for (const area of ['session', 'sync', 'managed']) for (const f of P.heard) f({elo: {newValue: '1'}, engine: {oldValue: '"x"'}}, area);
         ok('GAP-11: a change in another storage area is not taken for a setting', a.C.get('elo') === '2100' && a.C.get('engine') === STALE.engine, [a.C.get('elo'), a.C.get('engine')]);
@@ -674,7 +685,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
         ok('GAP-21: the options page asks storage once more before it builds a page: one failed read is never seen', JSON.stringify(S.calls) === '[["settings","2100"]]' && S.notice.hidden, S.calls);
         a = P.page({badReads: 2, mirror: STALE}); S = await shell('#settings/general', a);
         ok('GAP-21: a page opened on defaults is built again with the real settings as soon as they can be read, and the notice goes',
-           JSON.stringify(S.calls) === '[["settings","1500"],["settings","2100"]]' && S.notice.hidden, S.calls);
+           JSON.stringify(S.calls) === '[["settings",null],["settings","2100"]]' && S.notice.hidden, S.calls);
         a = P.page({badReads: 9, mirror: STALE}); S = await shell('#settings/general', a);
         ok('GAP-21: with storage down the page still opens, under MPH-S05', S.calls.length === 1 && !S.notice.hidden && S.span.textContent === 'MPH-S05', [S.calls, S.span]);
         a = P.page({badReads: 2, mirror: STALE}); S = await shell('#review', a);

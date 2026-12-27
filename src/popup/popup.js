@@ -5180,10 +5180,6 @@ function apply_theme() {
     const dark = MephistoConfig.themeIsDark(config.theme);
     panel_body()?.classList.toggle('mephisto-dark', dark);
     self.MephistoContent?.setPanelDark?.(dark);
-    // The toolbar popup's first paint reads this mirror (theme-early.js). Only MephistoConfig.set on an
-    // extension page writes it, so a theme the worker stored (the install default) never reached it.
-    // Never in-page: that localStorage is the SITE's.
-    if (!IS_CONTENT_SCRIPT) { try { localStorage.setItem('theme', JSON.stringify(config.theme)); } catch (e) { /* this open only */ } }
 }
 let theme_mq = null;
 function watch_system_theme() {

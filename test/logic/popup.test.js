@@ -13148,22 +13148,9 @@ const G1 = (() => {
     const ph = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
     ok('CONTENT1-VIS-17: it is the first thing in <body>, ahead of the markup it colours',
        /<body>\s*<script src="theme-early\.js"><\/script>\s*</.test(ph) && ph.indexOf('theme-early.js') < ph.indexOf('<button'));
-    // apply_theme keeps the mirror current on the popup page, and never writes the site's storage in-page
-    const src = panelSource();
     let frame_dark = null;
-    const mirror = (isContent) => {
-        const ls = {};
-        const body = {classList: {toggle: () => {}}};
-        const c = vm.createContext({JSON, IS_CONTENT_SCRIPT: isContent, config: {theme: 'dark'}, panel_body: () => body,
-            self: isContent ? {MephistoContent: {setPanelDark: (on) => { frame_dark = on; }}} : {},
-            MephistoConfig: {themeIsDark: (t) => t === 'dark'}, localStorage: {setItem: (k, v) => { ls[k] = v; }}});
-        vm.runInContext(declSrc(src, 'apply_theme'), c);
-        vm.runInContext('apply_theme()', c);
-        return ls;
-    };
-    ok('CONTENT1-VIS-17: apply_theme refreshes the mirror on the popup page (a worker-stored theme never reached it)',
-       mirror(false).theme === '"dark"', mirror(false));
-    ok('CONTENT1-VIS-17: ...and never in-page, where localStorage is the site\'s', !('theme' in mirror(true)), mirror(true));
+    const c = vm.createContext({config: {theme: 'dark'}, panel_body: () => null, self: {MephistoContent: {setPanelDark: (on) => { frame_dark = on; }}}, MephistoConfig: settings});
+    vm.runInContext(declSrc(panelSource(), 'apply_theme') + '; apply_theme()', c);
     ok('in the page the title bar and the badge get the theme too', frame_dark === true);
 }
 

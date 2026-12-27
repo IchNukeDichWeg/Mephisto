@@ -8,19 +8,21 @@
 (function () {
     const CACHE = {};
     let initP = null;   // the one in-flight/finished load, see init(); null again after a failed read
-    let unread = false; // the last read failed: what get() answers is a default or the stale mirror
+    let unread = false; // the last read failed: get() answers null, and the page shows defaults
     let recover;        // resolves api.recovered
-    // Once storage was read, a key missing from CACHE does not exist: the localStorage mirror misses
-    // removals made from a content script.
-    let loaded = false;
+    let loaded = false; // storage was read: what CACHE lacks does not exist
 
-    // localStorage is a migration source and mirror only on OUR pages; in a content script it is the
-    // SITE's, and writing config there would be a fingerprint.
+    // On OUR pages localStorage holds one setting, the theme: a page paints in it before storage is read. In a content
+    // script it is the SITE's, and writing config there would be a fingerprint.
     const EXT_PAGE = (location.protocol === 'chrome-extension:');
-
-    function lsGet(key) { if (!EXT_PAGE) return null; try { return localStorage.getItem(key); } catch { return null; } }
-    function lsSet(key, val) { if (!EXT_PAGE) return; try { localStorage.setItem(key, val); } catch { /* */ } }
-    function lsRemove(key) { if (!EXT_PAGE) return; try { localStorage.removeItem(key); } catch { /* */ } }
+    const mirrorTheme = () => {
+        if (EXT_PAGE) try { localStorage.setItem('theme', JSON.stringify(api.theme())); } catch { /* light until the read is in */ }
+    };
+    // The settings lived in localStorage once, and each was written there too until 27.12.2026, the Lichess token
+    // included. The mephisto.* keys are no settings: how the pages were left.
+    const oldCopies = () => {
+        try { return EXT_PAGE ? Array.from({length: localStorage.length}, (_, i) => localStorage.key(i)).filter(k => !k.startsWith('mephisto.')) : []; } catch { return []; }
+    };
 
     // A stored value, or `d` when it is unset or corrupt.
     const cached = (k, d) => { try { return JSON.parse(CACHE[k] ?? JSON.stringify(d)); } catch { return d; } };
@@ -173,8 +175,9 @@
             if (successor) write.engine = JSON.stringify(successor);
         }],
     ];
-    function migrate() {
-        const all = {}, retired = [];
+    // `all`: what the first load copied out of localStorage, for the same write
+    function migrate(all) {
+        const retired = [];
         for (const [flag, step] of MIGRATIONS) {
             if (flag && CACHE[flag]) continue;
             const write = flag ? {[flag]: '1'} : {};
@@ -182,11 +185,14 @@
             Object.assign(CACHE, write);
             Object.assign(all, write);
         }
-        if (!Object.keys(all).length) return;
-        for (const k in all) lsSet(k, all[k]);
-        // The retired keys go only once that write is in: on a full disk a removal still works, and the old
+        // What is retired goes only once that write is in: on a full disk a removal still works, and the old
         // value was lost with no new one. Kept, the next load migrates it.
-        store('set', all).then((ok) => { if (ok) for (const k of retired) if (k in CACHE) api.remove(k); });
+        const saved = Object.keys(all).length ? store('set', all) : Promise.resolve(true);
+        saved.then((ok) => {
+            if (!ok) return;
+            for (const k of retired) if (k in CACHE) api.remove(k);
+            for (const k of oldCopies()) if (k !== 'theme') localStorage.removeItem(k);
+        });
     }
 
     // THE ENGINES OF THE PANEL, a row each:
@@ -361,20 +367,21 @@
             if (key in CACHE) return CACHE[key] ?? null;   // undefined: removed before the load was in
             if (loaded) return null;
             if (unread) api.init();   // reads storage again; this answer cannot wait for it
-            return lsGet(key); // extension origin only; null in the isolated world
+            if (EXT_PAGE && key === 'theme') try { return localStorage.getItem(key); } catch { /* none yet */ }
+            return null;
         },
         // set() and remove() resolve to false when storage did not take it (see onUnsaved)
         set(key, val) {
             if (unread) return refuse();
             const s = String(val);
             CACHE[key] = s;
-            lsSet(key, s);
+            if (key === 'theme') mirrorTheme();
             return store('set', {[key]: s});
         },
         remove(key) {
             if (unread) return refuse();
             if (loaded) delete CACHE[key]; else CACHE[key] = undefined;
-            lsRemove(key);
+            if (key === 'theme') mirrorTheme();
             return store('remove', key);
         },
         // The last read failed. A user's own change waits for init() and is then saved alone; a page built
@@ -609,24 +616,19 @@
                 unread = true;
                 return false;
             }
-            if (!all.__cfg_migrated && EXT_PAGE) {
-                const old = {__cfg_migrated: '1'};
-                try {
-                    for (let i = 0; i < localStorage.length; i++) {
-                        const k = localStorage.key(i);
-                        // config keys only -- skip the content-script's page caches (mephisto.*)
-                        if (k && !k.startsWith('mephisto.') && !(k in all)) old[k] = localStorage.getItem(k);
-                    }
-                } catch { /* no localStorage here */ }
-                Object.assign(all, old);
-                await store('set', old);   // the copied keys only: a snapshot of the rest may be old by now
-            }
             // what was set, removed or reported changed while this read was under way is newer than it
             for (const k in all) if (!(k in CACHE)) CACHE[k] = all[k];
+            const moved = {};
+            if (EXT_PAGE && !CACHE.__cfg_migrated) {
+                for (const k of oldCopies()) if (!(k in CACHE)) moved[k] = localStorage.getItem(k);
+                moved.__cfg_migrated = '1';
+                Object.assign(CACHE, moved);
+            }
             for (const k in CACHE) if (CACHE[k] === undefined) delete CACHE[k];
-            loaded = true;   // only once CACHE holds what was read: the migration above awaits
+            loaded = true;
             unread = false;
-            migrate();
+            migrate(moved);
+            mirrorTheme();
             recover();
             return true;
         },
@@ -645,9 +647,10 @@
                     if ('newValue' in changes[k] || !loaded) CACHE[k] = changes[k].newValue;
                     else delete CACHE[k];
                 }
+                if ('theme' in changes) mirrorTheme();
                 if (unread) api.init();
             });
-        } catch { /* chrome.storage unavailable -> get() falls back to localStorage */ }
+        } catch { /* no chrome.storage: the read says so */ }
     }
 
     if (EXT_PAGE) api.init();
