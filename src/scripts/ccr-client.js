@@ -1,10 +1,11 @@
+// Classic script of the service worker (importScripts), which answers with chesscomAnalyze and lends toB64.
+//
 // chess.com's game review v2 (wss://analysis.chess.com/v2/game-review) speaks PROTOBUF. The encoder
 // reproduced a captured hello BYTE-FOR-BYTE (the capture stays out of the repo, the suite pins each field); promotion and castling were each
 // mapped from captures. THE GAME LEAVES THIS MACHINE: it goes to chess.com, as on their own page.
 // The strength tier is `.2.3.1` (1-4), the only field that moved across captures of their Strength
 // select (depths 18/22/24/26). f3 is 10 in every capture and changed nothing. No player UUIDs.
 
-// >>> CCR_PROTO_BEGIN  (pure; the suite slices this block and reads back what it encodes)
 function ccrVarint(n) {
   const o = []; n = Math.trunc(n);
   while (n > 127) { o.push((n & 0x7f) | 0x80); n = Math.floor(n / 128); }
@@ -58,9 +59,7 @@ function ccrEncodeGameReview(g) {
     ccrMf(7, [].concat(ccrSf(1, g.coach || 'Generic_coach'), ccrSf(2, g.locale || 'en-US'))),
   );
 }
-// <<< CCR_PROTO_END
 
-// >>> CCR_DECODE_BEGIN  (pure; the suite slices this and decodes an invented answer)
 function ccrWalk(b) {
   const out = []; let i = 0;
   // A ten-byte varint is a sign-extended negative: re-read exactly as int64 (a double made -1 1.8e19).
@@ -169,7 +168,6 @@ function ccrDecodeFrames(rawFrames) {
   }
   return {progress, review};
 }
-// <<< CCR_DECODE_END
 
 function b64ToU8(b64) {
   const bin = atob(b64); const u = new Uint8Array(bin.length);
