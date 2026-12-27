@@ -1658,5 +1658,6 @@
   "set.upd_reading_backup": "v{version} のバックアップを読み込んでいます…",
   "set.upd_restoring": "復元中… {n}/{total}",
   "set.upd_reading_staged": "準備済みの v{version} を読み込んでいます…",
+  "set.help": "ヘルプ",
   "err.see_readme": "失敗すると、メッセージの前に MPH-U02 のようなコードが表示されます。すべてのコードと対処法は README の <a href=\"https://github.com/IchNukeDichWeg/Mephisto#error-codes\" target=\"_blank\" rel=\"noopener\">Error codes</a> に載っています。"
 }

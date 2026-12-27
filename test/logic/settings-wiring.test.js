@@ -33,6 +33,7 @@ function boot(stored = {}) {
     for (const f of ['src/scripts/config-store.js', 'src/i18n/i18n.js', 'src/scripts/bot-games.js'])
         vm.runInContext(read(f), c, {filename: f});
     const {body} = moduleBody(generalSource());
+    vm.runInContext(`(() => { 'use strict';\n${strip(read('src/options/util/rows.js'))}\nbuildRows(document);\n})();`, c, {filename: 'rows.js'});
     vm.runInContext(`(() => { 'use strict';\n${strip(read('src/options/util/limits.js'))}\n${strip(read('src/options/util/FormElement.js'))}\n${strip(read('src/options/util/SettingsPage.js'))}\n${body}\n})();`,
         c, {filename: 'general.js'});
     return {P, win, c, chrome, warned, store};
@@ -71,7 +72,7 @@ function boot(stored = {}) {
         const own = new Set(Object.values(elems));
         const look = () => new Map(P.all.filter(e => !own.has(e) && e.id !== 'settings_changed').map(e => {
             const id = e.id || ['set-val', 'set-unit'].filter(k => e.classes.has(k)).map(k => e.closest('.set-ctl').querySelector('input').id + ' ' + k)[0];
-            return [id, {off: e.classes.has('hidden') || e.style.display === 'none', says: ['select', 'input'].includes(e.tag) ? e.value : e.innerText || e.textContent}];
+            return [id, {off: e.classes.has('hidden') || e.style.display === 'none', says: ['select', 'input'].includes(e.tag) ? e.value : e.innerText || e.own}];
         }).filter(([id]) => id));
         for (const name of only || Object.keys(elems)) {
             const el = elems[name], {value, checked} = el, was = look();
@@ -113,7 +114,7 @@ function boot(stored = {}) {
     const controls = B.P.all.filter(e => e.id && ['button', 'select', 'input', 'textarea'].includes(e.tag)).map(e => e.id);
     eq('SETTINGS-WIRE: every other button, select and box of the page has a listener, bar the ones only read', controls.filter(id => !registered.has(id) && !map[id] && !READ_ONLY.includes(id)), []);
     eq('SETTINGS-WIRE: ...and the read-only ones still exist and have none', READ_ONLY.filter(id => !controls.includes(id) || map[id]), []);
-    eq('SETTINGS-WIRE: ...as many as it needs', Object.fromEntries(Object.entries(map).filter(([id]) => !registered.has(id))), {
+    eq('SETTINGS-WIRE: ...as many as it needs', Object.fromEntries(Object.entries(map).filter(([id]) => !registered.has(id) && !id.startsWith('set_help_'))), {
         // "Changed only" listens where every control's events pass
         form_container: 'input:1 change:1 click:1 keyup:1', settings_filter: 'input:1', settings_changed: 'click:1', ui_mode_select: 'change:1',
         panel_detail_view: 'change:1', threat_view: 'change:1', safety_net_view: 'change:1', class_where_view: 'change:1', arrow_label_view: 'change:1',
@@ -134,7 +135,7 @@ function boot(stored = {}) {
         const k = e.tag + '.' + [...e.classes].join('.') + ' ' + Object.entries(e.L).filter(([, l]) => l.length).map(([t, l]) => t + ':' + l.length).join(' ');
         anon[k] = (anon[k] || 0) + 1;
     }
-    eq('SETTINGS-WIRE: the listeners of the controls with no id', Object.fromEntries(Object.entries(anon).sort()), {'button.set-adv-btn click:1': 9, 'button.set-step-btn click:1': 39, 'button.set-step-btn click:2': 3});
+    eq('SETTINGS-WIRE: the listeners of the controls with no id', Object.fromEntries(Object.entries(anon).sort()), {'button. click:1': 29, 'button.set-adv-btn click:1': 9, 'button.set-step-btn click:1': 39, 'button.set-step-btn click:2': 3, 'select.set-custom-pick change:1': 2});
     eq('SETTINGS-WIRE: the storage line says what this profile uses', B.P.byId.storage_row.textContent.startsWith('Storage: 2.5'), true);
     eq('SETTINGS-WIRE: the page-level hooks: the hotkey recorder\'s keydown, once', [Object.keys(B.P.L).map(k => k + ':' + B.P.L[k].length), Object.keys(B.win.L)], [['keydown:1'], []]);
     const heard = () => [B.P.L.keydown.length, B.chrome.storage.onChanged.count()], before = heard();
@@ -226,6 +227,28 @@ function boot(stored = {}) {
     }
 })().catch(e => { fails++; console.log('FAIL the control names threw: ' + e.stack); });
 
+// ---- the parts every row has alike (rows.js): the switch, the [-] [+], the help under the row ----
+(async () => {
+    const {P, c} = boot(), help = (id) => P.byId[id].closest('.set-row');
+    const names = P.all.filter(e => 'data-i18n-help' in e.attrs), en = JSON.parse(read('src/i18n/locales/en.json')), de = JSON.parse(read('src/i18n/locales/de.json'));
+    await c.__page.onInit(); await new Promise(r => setImmediate(r));
+    const boxes = P.all.filter(e => e.classes.has('set-cb')), steps = P.all.filter(e => e.classes.has('set-step'));
+    ok('ROWS: every switch has its drawn label, every number its [-] before and its [+] behind', boxes.length > 30 && boxes.every(b => b.parentElement.children.some(l => l.htmlFor === b.id))
+        && steps.length > 20 && steps.every(s => s.children.length === 3 && s.children.map(k => k.attrs['data-step']).join() === '-1,,1'), [boxes.length, steps.length]);
+    const row = help('threads_range'), btn = row.querySelector('.set-help-btn'), note = row.querySelector('.set-help');
+    ok('ROWS: every name with a help text has one (i) button, and the text stands closed in the same row', names.length > 90 && names.every(n => n.querySelectorAll('.set-help-btn').length === 1)
+        && P.all.filter(e => e.classes.has('set-help')).every(n => n.hidden && (n.closest('.set-row') || n.closest('table'))), names.length);
+    c.MephistoI18n.setStrings('en', en); c.MephistoI18n.apply(P.doc);
+    btn.click();
+    eq('ROWS: the (i) opens the text and says so, and is named after its row', [note.hidden, btn.attrs['aria-expanded'], note.textContent, btn.attrs['aria-labelledby'].split(' ').map(id => P.doc.getElementById(id)).map(e => e.attrs['aria-label'] || e.textContent)],
+        [false, 'true', en['panel.tip.threads'], ['Help', 'Threads']]);
+    c.MephistoI18n.setStrings('de', de); c.MephistoI18n.apply(P.doc);
+    eq('ROWS: ...a change of language finds the open text', note.textContent, de['panel.tip.threads']);
+    P.byId.settings_filter.value = de['panel.tip.threads'].slice(5, 25); P.byId.settings_filter.fire('input');
+    ok('ROWS: ...and the search finds a row by it, open or not', !row.classes.has('filter-hidden') && help('ponder_checkbox').classes.has('filter-hidden'));
+    btn.click();
+    ok('ROWS: a second click closes it', note.hidden && btn.attrs['aria-expanded'] === 'false');
+})().catch(e => { fails++; console.log('FAIL ROWS threw: ' + e.stack); });
 // ---- IDEA-12: "Changed only" shows the rows that differ from their defaults, with a Reset each ----
 (async () => {
     const page = async (stored) => {
@@ -234,7 +257,7 @@ function boot(stored = {}) {
         const pg = B.c.__page, $ = (id) => B.P.byId[id], root = B.P.doc.body;
         const kids = (e) => e.children.flatMap(c => (c.classes ? [c, ...kids(c)] : []));
         B.P.doc.querySelectorAll = (q) => kids(root).filter(B.P.match(q));   // rows a script built (hotkeys) included
-        const ids = (r) => r.id || kids(r).map(x => x.id).find(id => id && !id.startsWith('set_name_')) || kids(r).find(x => x.tag === 'span')?.textContent;
+        const ids = (r) => r.id || kids(r).map(x => x.id).find(id => id && !/^set_(name|help)_/.test(id)) || kids(r).find(x => x.tag === 'span')?.textContent;
         const inView = (e) => { for (let n = e; n !== sink; n = n.parentElement) if (n.classes.has('filter-hidden') || n.classes.has('hidden') || n.style.display === 'none') return false; return true; };
         const shown = () => kids(root).filter(e => ['set-row', 'set-key', 'set-mix'].some(k => e.classes.has(k)) && inView(e)).map(ids);
         const buttons = () => kids(root).filter(e => e.classes.has('set-reset'));

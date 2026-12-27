@@ -1,4 +1,5 @@
 import {showContents, markInView, onContentsClick} from './util/contents.js';
+import {buildRows} from './util/rows.js';
 
 function applyTheme() {
     document.documentElement.classList.toggle('dark', MephistoConfig.themeIsDark());
@@ -97,6 +98,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (signal.aborted) return;
         document.getElementById('toc')?.remove();   // the page left had its own
         contentElem.innerHTML = markup;
+        buildRows(contentElem);
         toc = document.getElementById('toc');
         placeContents(navEntry);
         showContents();

@@ -1658,5 +1658,6 @@
   "set.upd_reading_backup": "正在读取 v{version} 的备份…",
   "set.upd_restoring": "正在恢复… {n}/{total}",
   "set.upd_reading_staged": "正在读取已准备好的 v{version}…",
+  "set.help": "帮助",
   "err.see_readme": "出现故障时，消息前会显示类似 MPH-U02 的代码。所有代码及对应的处理办法都列在 README 的 <a href=\"https://github.com/IchNukeDichWeg/Mephisto#error-codes\" target=\"_blank\" rel=\"noopener\">Error codes</a> 一节。"
 }

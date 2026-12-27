@@ -1281,8 +1281,8 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 
     // --- settings page: the macro UI exists and carries a tooltip
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
-    ok('Hotkeys section has the macro list, add button, message line and a tooltip',
-        ['id="hotkey_macros"', 'id="hotkey_macro_add_btn"', 'id="hotkey_macro_msg"', 'data-i18n-tip="set.tip.hotkey_macros"'].every(s => gh.includes(s)));
+    ok('Hotkeys section has the macro list, add button, message line and its help',
+        ['id="hotkey_macros"', 'id="hotkey_macro_add_btn"', 'id="hotkey_macro_msg"', 'data-i18n-help="set.tip.hotkey_macros"'].every(s => gh.includes(s)));
     const gj = generalSource();
     ok('Show shortcuts is a row in the Hotkeys settings list', /const ORDER = \[[^\]]*'shortcuts'/.test(gj));
     reset();
@@ -1373,7 +1373,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('panel and settings agree on which engines take a Personality',
        JSON.stringify(pr) === JSON.stringify(gr) && pr && pr.includes('rodent-native'), [pr, gr]);
     ok('the row starts hidden and is toggled on that list',
-       /class="set-row section hidden" id="rodent_personality_section"/.test(gh)
+       /class="set-row hidden" id="rodent_personality_section"/.test(gh)
        && /hideRow\('rodent_personality_section', !RODENT\.includes\(engine_select\.getValue\(\)\)\)/.test(gj));
     ok('the setting defaults to the engine\'s own default',
        /registerFormElement\('rodent_personality', [^)]*'select', '---'\)/.test(gj)
@@ -1862,8 +1862,8 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        /const marker = staged && await readFileAt\(staged, STAGED_MARKER\);\s*if \(marker && !\(await stagingStale\(dir, staged, marker\)\)\) return finishStaged\(onStatus\);\s*if \(marker\) await removeEntry\(dir, STAGING\);\s*const installed = await folderManifest\(dir\);/.test(u)); }
 { const psrc = panelSource(); const csrc = contentSource();
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
-    ok('Settings: the Engine dropdown is an ordinary row under an ordinary heading, in the wide column',
-       /<h3 data-i18n="panel\.engine" class="set-h">Engine<\/h3>/.test(gh) && /<div class="set-ctl">\s*<select name="engine" id="engine_select">/.test(gh) && /<div class="col s12 m9 xl9">/.test(gh)); }
+    ok('Settings: the Engine dropdown is an ordinary row under an ordinary heading',
+       /<h3 data-i18n="panel\.engine" class="set-h">Engine<\/h3>/.test(gh) && /<div class="set-ctl">\s*<select id="engine_select">/.test(gh)); }
 { const psrc = panelSource(); const csrc = contentSource();
     ok('the click path is warmed on the first position of a panel with Autoplay on, once', /if \(!clicker_warmed && config\.autoplay && !config\.help_mode && !config\.manual_mode && !config\.python_autoplay_backend\) \{\s*clicker_warmed = true;\s*try \{ chrome\.runtime\.sendMessage\(\{cdpWarm: true\}/.test(psrc)); }
 { const psrc = panelSource(); const csrc = contentSource();
@@ -5912,10 +5912,6 @@ print(json.dumps(r))`;
     // So the Simulated Move Time tooltip must not say Human Move Times replaces it, in the HTML
     // fallback or in any locale; Time Trouble Mode (which does replace it) stays named.
     const html = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
-    const m = html.match(/data-i18n-tip="set\.tip\.mephisto_will_always_take_at"[^>]*data-tooltip="([^"]*)"/);
-    const fallback = m ? m[1].replace(/\s+/g, ' ') : '';
-    ok('GENERALHTML-1 (3.1.335): HTML fallback no longer names Human Move Times',
-       !!m && !/Human Move Times/.test(fallback) && /Time Trouble Mode/.test(fallback), fallback);
     const dir = ROOT + '/src/i18n/locales';
     const bad = [];
     for (const f of fs.readdirSync(dir).filter(f => f.endsWith('.json'))) {
@@ -5934,10 +5930,6 @@ print(json.dumps(r))`;
     const html = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     ok('GENERALHTML-2 (3.1.335): the options page has no Variance control',
        !/id="[a-z_]*variance[a-z_]*"/i.test(html));
-    const m = html.match(/data-i18n-tip="set\.tip\.human_times"[^>]*data-tooltip="([^"]*)"/);
-    const fallback = m ? m[1].replace(/\s+/g, ' ') : '';
-    ok('GENERALHTML-2 (3.1.335): Human Move Times HTML fallback no longer names a Variance value',
-       !!m && !/Variance/i.test(fallback) && /Think Time/.test(fallback), fallback);
     // The word each locale used for the removed Variance setting in this tooltip.
     const word = {en: 'Variance', de: 'Varianz', es: 'Varianza', fr: 'Variance', hi: 'विचरण', it: 'Varianza',
                   ja: 'ばらつき', ko: '편차', nl: 'Variantie', pl: 'Wariancja', pt: 'Variância', ru: 'разброс',
@@ -8853,7 +8845,7 @@ const G1 = (() => {
     const live = psrc.slice(psrc.indexOf('const LIVE_CONFIG_KEYS = ['), psrc.indexOf('];', psrc.indexOf('const LIVE_CONFIG_KEYS = [')));
     ok('Suggest a Human Error is OFF by default (page and panel), has its settings row, and applies live to an open panel',
        /registerFormElement\('human_error', '[^']+:', 'checkbox', false\)/.test(gj) && /id="human_error_checkbox"/.test(gh)
-       && /data-i18n-tip="set\.tip\.human_error"/.test(gh) && /data-i18n="set\.human_error"/.test(gh)
+       && /data-i18n-help="set\.tip\.human_error"/.test(gh) && /data-i18n="set\.human_error"/.test(gh)
        && /\.\.\.Object\.fromEntries\(\[[^\]]*'human_error'[^\]]*\]\.map\(k => \[k, stored\(k\) \|\| false\]\)\)/.test(psrc) && /'human_error'/.test(live));
     ok('...its arrow colour is a real family: in ARROW_COLOR_KEYS, with a picker and a default on the Appearance page',
        /ARROW_COLOR_KEYS = \[[^\]]*'arrow_color_human_error'/.test(psrc) && /id="arrow_color_human_error_picker"/.test(ah)
@@ -9002,7 +8994,7 @@ const G1 = (() => {
     const live = psrc.slice(psrc.indexOf('const LIVE_CONFIG_KEYS = ['), psrc.indexOf('];', psrc.indexOf('const LIVE_CONFIG_KEYS = [')));
     ok('...wired: White by default (page and panel), its select with the three values, live in an open panel, and the drawn-arrow label uses it',
        /registerFormElement\('arrow_eval_side', '[^']+:', 'select', 'white'\)/.test(gj)
-       && /<select name="arrow_eval_side" id="arrow_eval_side_select">[\s\S]*?value="white"[\s\S]*?value="mine"[\s\S]*?value="mover"[\s\S]*?<\/select>/.test(gh)
+       && /<select id="arrow_eval_side_select">[\s\S]*?value="white"[\s\S]*?value="mine"[\s\S]*?value="mover"[\s\S]*?<\/select>/.test(gh)
        && /arrow_eval_side: arrow_eval_side_of\(stored\('arrow_eval_side'\)\),/.test(psrc) && /'arrow_eval_side'/.test(live)
        && /label = ua_label\(arrow_pov\(hit\.white, fen\.split\(' '\)\[1\]\)\)/.test(psrc));
     const keys = ['set.arrow_eval_side', 'set.tip.arrow_eval_side', 'set.arrow_eval_side.white', 'set.arrow_eval_side.mine', 'set.arrow_eval_side.mover'];

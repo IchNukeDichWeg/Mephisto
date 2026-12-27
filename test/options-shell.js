@@ -52,7 +52,7 @@ function optionsShell({hash = '#settings/general', hold = [], world = {}, doc = 
         fetch: load, importPage: load, ...given});
     (c.chrome.runtime ||= {}).getManifest ||= () => ({version: '9.9.9'});
     c.window = c; c.addEventListener = on(heard.win);
-    vm.runInContext(fs.readFileSync(ROOT + '/src/options/util/contents.js', 'utf8').replace(/^export /gm, '')
+    vm.runInContext('function buildRows() {}\n' + fs.readFileSync(ROOT + '/src/options/util/contents.js', 'utf8').replace(/^export /gm, '')
         + fs.readFileSync(ROOT + '/src/options/options.js', 'utf8').replace(/^import .*$/gm, '').replace('await import(', 'await importPage('), c);
     fire(heard.doc, 'DOMContentLoaded');
     // options.js's handler first, then the link's own navigation, which a modifier key sends to a new tab

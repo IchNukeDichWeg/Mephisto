@@ -11,10 +11,11 @@ class El {
     constructor(tag, attrs, page) {
         this.tag = tag; this.tagName = tag.toUpperCase(); this.attrs = attrs; this.page = page; this.L = {}; this.options = []; this.children = [];
         this.checked = 'checked' in attrs; this.disabled = 'disabled' in attrs; this.hidden = 'hidden' in attrs;
-        this.id = attrs.id || ''; this.value = attrs.value ?? ''; this.textContent = ''; this.html = ''; this.innerText = ''; this.style = Object.defineProperties({}, {setProperty: {value(k, v) { this[k] = v; }}, getPropertyValue: {value(k) { return this[k] ?? ''; }}, removeProperty: {value(k) { delete this[k]; }}}); this.files = [];
+        this.id = attrs.id || ''; this.value = attrs.value ?? ''; this.own = ''; this.html = ''; this.innerText = ''; this.style = Object.defineProperties({}, {setProperty: {value(k, v) { this[k] = v; }}, getPropertyValue: {value(k) { return this[k] ?? ''; }}, removeProperty: {value(k) { delete this[k]; }}}); this.files = [];
         this.parentElement = sink;
         for (const k of ['min', 'max', 'step', 'type', 'href', 'title', 'placeholder']) this[k] = attrs[k] ?? '';
-        this.dataset = Object.fromEntries(Object.entries(attrs).filter(([k]) => k.startsWith('data-')).map(([k, v]) => [k.slice(5).replace(/-(\w)/g, (m, c) => c.toUpperCase()), v]));
+        this.dataset = new Proxy(Object.fromEntries(Object.entries(attrs).filter(([k]) => k.startsWith('data-')).map(([k, v]) => [k.slice(5).replace(/-(\w)/g, (m, c) => c.toUpperCase()), v])), {
+            set: (d, k, v) => { d[k] = String(v); attrs['data-' + k.replace(/[A-Z]/g, c => '-' + c.toLowerCase())] = String(v); return true; }});
         const cls = this.classes = new Set((attrs.class || '').split(/\s+/).filter(Boolean));
         this.classList = {toggle: (c, on) => ((on ?? !cls.has(c)) ? (cls.add(c), true) : (cls.delete(c), false)), add: (...c) => c.forEach(x => cls.add(x)),
             remove: (...c) => c.forEach(x => cls.delete(x)), contains: c => cls.has(c)};
@@ -28,10 +29,13 @@ class El {
         for (const e of gone) if (e.id && P.byId[e.id] === e) delete P.byId[e.id];
         this.html = String(v); this.children = []; this.options = []; parseInto(this, this.html, P);
     }
+    // its own words, then those of its children (the markup's order between the two is not kept)
+    get textContent() { return !this.children.length ? this.own : [this.own, ...this.children.map(c => c.textContent)].filter(Boolean).join(' '); }
+    set textContent(v) { this.replaceChildren(); this.own = v; }
     get className() { return [...this.classes].join(' '); }
     set className(v) { this.classes.clear(); String(v).split(/\s+/).filter(Boolean).forEach(c => this.classes.add(c)); }
     get nodeType() { return 1; }
-    get childNodes() { return [{nodeType: 3, nodeValue: String(this.textContent)}, ...this.children]; }
+    get childNodes() { const e = this; return [{nodeType: 3, get nodeValue() { return String(e.own); }, get textContent() { return String(e.own); }, set textContent(v) { e.own = v; }}, ...this.children]; }
     get firstChild() { return this.children[0] || null; }
     get logName() { return '#' + this.id; }   // how a fake world writes this element down
     get text() { return this.textContent; }
@@ -39,10 +43,12 @@ class El {
     get selectedOptions() { return this.options.filter(o => o.value === this.value); }
     // a node has one parent: adding it somewhere takes it out of where it was, as in the DOM
     detach() { const p = this.parentElement; if (p instanceof El) p.children = p.children.filter(c => c !== this); }
-    insertBefore(e) { if (e instanceof El) e.detach(); e.parentElement = this; this.children.unshift(e); return e; }
+    insertBefore(e) { this.appendChild(e); this.children.unshift(this.children.pop()); return e; }
     appendChild(e) {
         if (e instanceof El) e.detach();
         e.parentElement = this; this.children.push(e);
+        // drawn by a script: in the page's list from here on, as what innerHTML writes is
+        if (e instanceof El && this.page.drawn) for (const x of [e, ...e.descendants()]) if (!this.page.all.includes(x)) { this.page.all.push(x); if (x.id) this.page.byId[x.id] = x; }
         if (this.tag === 'select' && e.tag === 'option') { this.options.push(e); if (this.options.length === 1) this.value = e.value; }
         return e;
     }
@@ -50,9 +56,9 @@ class El {
     append(...es) { es.forEach(e => typeof e === 'object' && this.appendChild(e)); }
     prepend(...es) { es.forEach(e => typeof e === 'object' && this.insertBefore(e)); }
     replaceChildren(...es) { this.children = []; this.append(...es); }
-    remove() { this.detach(); this.parentElement = sink; }
+    remove() { this.detach(); this.parentElement = sink; const gone = new Set([this, ...this.descendants()]); this.page.all = this.page.all.filter(e => !gone.has(e)); }
     cloneNode() { return new El(this.tag, {...this.attrs}, this.page); }
-    setAttribute(k, v) { this.attrs[k] = String(v); if (k.startsWith('data-')) this.dataset[k.slice(5)] = String(v); }
+    setAttribute(k, v) { this.attrs[k] = String(v); if (k.startsWith('data-')) this.dataset[k.slice(5).replace(/-(\w)/g, (m, c) => c.toUpperCase())] = String(v); }
     getAttribute(k) { return this.attrs[k] ?? null; }
     hasAttribute(k) { return k in this.attrs; }
     removeAttribute(k) { delete this.attrs[k]; }
@@ -91,7 +97,7 @@ function parseInto(root, html, P) {
     for (const {0: all, 1: close, 2: tag, 3: rest, 4: selfClose, 5: text, index} of markup.matchAll(/<(\/?)(\w+)((?:\s+[\w-]+(?:="[^"]*")?)*)\s*(\/?)>([^<]*)/g)) {
         if (close) { const at = stack.map(e => e.tag).lastIndexOf(tag); if (at > 0) { stack[at].html = markup.slice(stack[at].from, index); stack.length = at; } continue; }
         const attrs = Object.fromEntries([...rest.matchAll(/([\w-]+)(?:="([^"]*)")?/g)].map(([, k, v]) => [k, v ?? '']));
-        const e = new El(tag, attrs, P); e.textContent = text.trim(); P.all.push(e);
+        const e = new El(tag, attrs, P); e.own = text.trim(); P.all.push(e);
         e.from = index + all.length - text.length;
         stack[stack.length - 1].appendChild(e);
         if (!VOID.has(tag) && !selfClose) stack.push(e);
@@ -107,6 +113,7 @@ function fakePage(html, extra = {}) {
     const P = {all: [], byId: {}, L: {}};
     const root = new El('body', {}, P);
     parseInto(root, html, P);
+    P.drawn = true;
     // CSS selectors: lists (a, b), descendant and child (>) combinators, and compounds of tag, #id,
     // .class and [attr], [attr=v], [attr^=v]; anything else throws
     const compound = (c) => {
@@ -153,7 +160,7 @@ function fakePage(html, extra = {}) {
         return e => alts.some(f => f(e));
     };
     P.doc = {L: P.L, body: root, documentElement: new El('html', {}, P), activeElement: null,
-        getElementById: id => P.byId[id] ?? null, querySelectorAll: q => P.all.filter(match(q)), querySelector: q => P.all.find(match(q)) ?? null,
+        getElementById: id => P.byId[id] ?? P.all.find(e => e.id === id) ?? null, querySelectorAll: q => P.all.filter(match(q)), querySelector: q => P.all.find(match(q)) ?? null,
         addEventListener(t, f, o) { (P.L[t] ||= []).push(f); o?.signal?.addEventListener('abort', () => P.doc.removeEventListener(t, f)); }, removeEventListener(t, f) { P.L[t] = (P.L[t] || []).filter(g => g !== f); },
         createElement: tag => new El(tag, {}, P), createTextNode: text => ({nodeType: 3, textContent: text})};
     return P;

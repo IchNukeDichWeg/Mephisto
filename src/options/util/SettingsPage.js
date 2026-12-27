@@ -194,7 +194,7 @@ export class SettingsPage {
         this.pullConfigValues([f]);
     }
 
-    // A SEARCH BOX OVER THE ROWS. A row matches on its label AND its tooltip; a section whose heading
+    // A SEARCH BOX OVER THE ROWS. A row matches on its name AND its help; a section whose heading
     // matches keeps all its rows. Sections with no surviving row fold away, and so do their entries in
     // the side contents (#toc); a search with no hit at all says so (#settings_filter_none).
     wireFilter() {
@@ -247,9 +247,7 @@ export class SettingsPage {
             }
             // EVERY row on the page: not every row sits inside a .set-sec
             for (const row of document.querySelectorAll(ROWS)) {
-                const hay = (row.textContent + ' ' +
-                    [...row.querySelectorAll('[data-tooltip]')].map(el => el.getAttribute('data-tooltip')).join(' '))
-                    .toLowerCase();
+                const hay = row.textContent.toLowerCase();
                 row.classList.toggle('filter-hidden', (!!q && !hay.includes(q) && !headHit.has(row.closest('.set-sec')))
                     || (changedOnly && !kept.has(keyOf(row))));
             }
@@ -295,7 +293,7 @@ export class SettingsPage {
             apply();
         });
         // whatever a person does to a control ends in one of these, after its own handlers ran
-        for (const type of ['input', 'change', 'click', 'keyup']) if (only) box.closest('.big-section')?.addEventListener(type, (e) => { if (e.target !== box) changed(); });
+        for (const type of ['input', 'change', 'click', 'keyup']) if (only) box.closest('.set-page')?.addEventListener(type, (e) => { if (e.target !== box) changed(); });
         this.refreshChanged = changed;
         // The folds are a snapshot: a row the page later un-hides re-runs the filter while it is in use.
         if (typeof MutationObserver === 'function') {

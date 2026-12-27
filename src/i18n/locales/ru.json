@@ -1658,5 +1658,6 @@
   "set.upd_reading_backup": "Чтение резервной копии v{version}…",
   "set.upd_restoring": "Восстановление… {n}/{total}",
   "set.upd_reading_staged": "Чтение подготовленной v{version}…",
+  "set.help": "Справка",
   "err.see_readme": "При сбоях перед сообщением показывается код вроде MPH-U02. Все коды с указанием, что делать, перечислены в README в разделе <a href=\"https://github.com/IchNukeDichWeg/Mephisto#error-codes\" target=\"_blank\" rel=\"noopener\">Error codes</a>."
 }

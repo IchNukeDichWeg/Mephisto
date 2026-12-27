@@ -98,22 +98,22 @@ main .row > .col.m9 { float: none; width: auto; margin: 0; padding: 0; }
 
 .set-row {
     display: flex;
+    flex-wrap: wrap;   /* the help stands under the row */
     align-items: center;
-    gap: 16px;
+    gap: 0 16px;
     padding: 7px 0;
     border-bottom: 1px solid var(--mp-hair);
     min-height: 44px;
 }
 .set-row:last-of-type { border-bottom: 0; }
-.set-row.set-wide, .set-row.set-mix { max-width: none; }
 .set-block { border-bottom: 0; padding-bottom: 0; min-height: 0; }
 /* The Custom palette's pickers sit in their own wrapper, so its last row (Tablebase Arrow) matched the
    rule above and lost the hairline above "Advanced". When the block is hidden, the palette row keeps its own. */
 #arrow_custom_block > .set-row:last-of-type { border-bottom: 1px solid var(--mp-hair); }
 
 .set-lbl {
-    flex: 1 1 auto;
-    min-width: 0;
+    flex: 1 1 0;
+    min-width: 130px;
     font-size: var(--fs-row);
     font-weight: 500;
     color: var(--mp-text);
@@ -143,8 +143,6 @@ main .row > .col.m9 { float: none; width: auto; margin: 0; padding: 0; }
 /* the Search Budget row holds the unit select AND its stepper; where the two do not fit beside the name they drop
    under it */
 .set-sec .set-ctl.set-budget:not(.rv-oneline):not(:has(> .set-btn)):not(:has(> .set-ta)) { flex-basis: 356px; }   /* 330 clipped fr "Temps de recherche (ms)" by 19 px, es by 23 */
-#search_budget_row { flex-wrap: wrap; row-gap: 4px; }
-#search_budget_row > .set-ctl { margin-inline-start: auto; }
 #search_budget_row .set-ctl > select { flex: 1 1 0; }
 #search_budget_row .set-ctl > .set-step { flex: 0 0 auto; }
 
@@ -158,6 +156,12 @@ main .row > .col.m9 { float: none; width: auto; margin: 0; padding: 0; }
     cursor: help;
 }
 .info-tooltip::before { content: '\2060'; }
+/* the (i) of a settings row opens its help under the row */
+button.set-help-btn { margin: -2px 0 -2px -4px; padding: 4px 5px; border: 0; background: none; font: inherit; line-height: 16px; cursor: pointer; }
+.set-help-btn .info-tooltip { margin: 0; cursor: pointer; }
+.set-help-btn:hover .info-tooltip, .set-help-btn[aria-expanded="true"] .info-tooltip { color: var(--mp-on); }
+.set-help { flex: 1 1 100%; margin: 2px 0 6px; max-width: 620px; overflow-wrap: anywhere; }
+.set-mix-notes { caption-side: bottom; padding: 0; text-align: left; }
 .set-tip { display: inline-flex; align-items: center; cursor: help; }
 .set-tip:hover .info-tooltip, .tooltipped:hover .info-tooltip { color: var(--mp-on); }
 
@@ -384,7 +388,7 @@ tr.set-mix-total td { border-bottom: 0; font-weight: 600; padding-top: 8px; }
 .set-chip.on i { opacity: 1; }
 
 /* Local Tablebases' five controls wrap rather than squeeze the label to zero width */
-.set-row:has(#tb_choose) { flex-wrap: wrap; row-gap: 6px; }
+.set-row:has(#tb_choose) { row-gap: 6px; }
 .set-row:has(#tb_choose) > .set-lbl { flex: 1 0 170px; }
 .set-row:has(#tb_choose) > .set-ctl { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; }
 
@@ -403,7 +407,7 @@ tr.set-mix-total td { border-bottom: 0; font-weight: 600; padding-top: 8px; }
 }
 /* no room for two columns: the control drops under its label */
 @media (max-width: 760px) {
-    .set-row { flex-wrap: wrap; gap: 4px 16px; }
+    .set-row { row-gap: 4px; }
     .set-sec .set-ctl:not(.rv-oneline):not(:has(> .set-btn)):not(:has(> .set-ta)) {
         flex: 1 1 100%;
         justify-content: flex-start;

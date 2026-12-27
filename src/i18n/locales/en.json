@@ -1658,5 +1658,6 @@
   "set.upd_reading_backup": "Reading the backup of v{version}…",
   "set.upd_restoring": "Restoring… {n}/{total}",
   "set.upd_reading_staged": "Reading the staged v{version}…",
+  "set.help": "Help",
   "err.see_readme": "Failures show a code such as MPH-U02 in front of the message. Every code is listed, with what to do, in the README under <a href=\"https://github.com/IchNukeDichWeg/Mephisto#error-codes\" target=\"_blank\" rel=\"noopener\">Error codes</a>."
 }

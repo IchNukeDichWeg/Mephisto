@@ -20,9 +20,9 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
         const start = Math.max(...['<div class="set-row', '<div class="section',
                                    '<div class="input-field', '<div class="row']
             .map(tok => html.lastIndexOf(tok, ctl.index)));
-        return /data-tooltip|info-tooltip/.test(html.slice(start < 0 ? 0 : start, ctl.index));
+        return /data-tooltip|data-i18n-help/.test(html.slice(start < 0 ? 0 : start, ctl.index));
     };
-    const WITH = '<div class="set-row"><div class="set-lbl"><span class="tooltipped" data-tooltip="x">L</span></div><input id="demo_checkbox">';
+    const WITH = '<div class="set-row"><div class="set-lbl" data-i18n-help="x"><span>L</span></div><input id="demo_checkbox">';
     const WITHOUT = '<div class="set-row"><div class="set-lbl"><span>L</span></div><input id="demo_checkbox">';
     const OLD_SHAPE = '<div class="section"><label><span class="tooltipped" data-tooltip="x">L</span><input id="demo_input">';
     if (rowHasTip(WITH, 'demo') === true && rowHasTip(WITHOUT, 'demo') === false
@@ -380,7 +380,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     vm.runInContext(wiring, vm.createContext({document: {getElementById: (id) => id === 'puzzle_auto_next_row' ? {classList: {toggle: (cl, on) => { if (cl === 'hidden') hidden = on; }}} : null}, puzzle_mode}));
     const seq = [hidden]; puzzle_mode.v = true; ls.forEach(f => f()); seq.push(hidden); puzzle_mode.v = false; ls.forEach(f => f()); seq.push(hidden);
     ok('SIMP-PUZZLENEXT: hidden with Puzzle Mode off, shown with it on, hidden again when it goes off', seq.join() === 'true,false,true', seq);
-    ok('SIMP-PUZZLENEXT: the row carries the id the wiring toggles, and its switch is still bound', /<div class="set-row set-toggle" id="puzzle_auto_next_row">[\s\S]*?id="puzzle_auto_next_checkbox"/.test(gh)
+    ok('SIMP-PUZZLENEXT: the row carries the id the wiring toggles, and its switch is still bound', /<div class="set-row" id="puzzle_auto_next_row">[\s\S]*?id="puzzle_auto_next_checkbox"/.test(gh)
        && /registerFormElement\('puzzle_auto_next'/.test(gj));
 }
 // ---- SIMP-PUZZLESRC: Read Solutions From The Page + Use The Debugger are one Solution source select ----
@@ -462,7 +462,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
         .filter(p => fs.existsSync(path.join(ROOT, p)));
     const ap = fs.readFileSync(path.join(ROOT, 'src/options/pages/settings/appearance/appearance.html'), 'utf8');
     const gen = fs.readFileSync(path.join(ROOT, 'src/options/pages/settings/general/general.html'), 'utf8');
-    const tipFor = (src, label) => (src.match(new RegExp(`data-i18n-tip="([^"]+)"[^>]*><span data-i18n="${label.replace(/\./g, '\\.')}"`)) || [])[1];
+    const tipFor = (src, label) => (src.match(new RegExp(`data-i18n-help="([^"]+)"[^>]*><span data-i18n="${label.replace(/\./g, '\\.')}"`)) || [])[1];
     ok('OPT-10: Line 1-3 Arrow rows use their own tips',
         [1, 2, 3].every(i => tipFor(ap, `set.arrow_color_line${i}`) === `set.tip.arrow_color_line${i}`),
         [1, 2, 3].map(i => tipFor(ap, `set.arrow_color_line${i}`)));
@@ -880,8 +880,8 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     const rows = [...gh.matchAll(/<span class="set-step">([\s\S]*?)<\/span>/g)].map(m => {
         const inTag = (/<input[^>]*>/.exec(m[1]) || [''])[0];
         const input = {id: attr(inTag, 'id'), min: attr(inTag, 'min') ?? '', max: attr(inTag, 'max') ?? '', step: attr(inTag, 'step') ?? '', value: '', dispatchEvent() {}};
-        const btns = [...m[1].matchAll(/<button[^>]*class="set-step-btn"[^>]*>/g)].map(b => {
-            const btn = {dataset: {step: attr(b[0], 'data-step')}, parentElement: {querySelector: () => input}, addEventListener: (t, f) => { btn.click = f; }};
+        const btns = ['-1', '1'].map(step => {
+            const btn = {dataset: {step}, parentElement: {querySelector: () => input}, addEventListener: (t, f) => { btn.click = f; }};
             return btn;
         });
         return {input, btns};
@@ -1821,7 +1821,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     ok('SIMP-MOVES: one row holds the four hidden switches (named for the custom-hotkey picker) and the select; the old rows are gone; Premove has its id',
        /<div class="set-row" id="moves_row">[\s\S]*?<input id="autoplay_checkbox" type="checkbox" hidden title="Autoplay" data-i18n-title="panel\.autoplay">\s*<input id="help_mode_checkbox" type="checkbox" hidden[^>]*>\s*<input id="manual_mode_checkbox" type="checkbox" hidden[^>]*>\s*<input id="simon_says_mode_checkbox" type="checkbox" hidden[^>]*>\s*<select id="moves_view">/.test(gh)
        && ['autoplay', 'help_mode', 'manual_mode', 'simon_says_mode'].every(k => (gh.match(new RegExp(`id="${k}_checkbox"`, 'g')) || []).length === 1)
-       && /<div class="set-row set-toggle" id="premove_row">/.test(gh));
+       && /<div class="set-row" id="premove_row">/.test(gh));
     // the panel: pure rule, and both write paths use it
     const f = declSrc(psrc, 'move_owners_off');
     const c = vm.createContext({}); vm.runInContext(f, c);
@@ -1853,7 +1853,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     const st = [run(false), run(true)];
     ok('GRIND-ROWS: the delay and the three limits show only while Grind Mode is on, and no other row is hidden by it',
        JSON.stringify(st) === JSON.stringify([[true, false, true], [false, true, false]].map(r => r.map(h => ({grind_delay_row: h, grind_max_games_row: h, grind_max_day_row: h, grind_idle_min_row: h})))), st);
-    const row = (k) => new RegExp(`<div class="set-row set-toggle" id="${k}_row">(?:(?!<div class="set-row)[\\s\\S])*?data-i18n-tip="set\\.tip\\.${k}"(?:(?!<div class="set-row)[\\s\\S])*?<span data-i18n="set\\.${k}">(?:(?!<div class="set-row)[\\s\\S])*?<input id="${k}_checkbox" type="checkbox" class="set-cb">`).exec(gh)?.index ?? -1;
+    const row = (k) => new RegExp(`<div class="set-row" id="${k}_row">(?:(?!<div class="set-row)[\\s\\S])*?data-i18n-help="set\\.tip\\.${k}"(?:(?!<div class="set-row)[\\s\\S])*?<span data-i18n="set\\.${k}">(?:(?!<div class="set-row)[\\s\\S])*?<input id="${k}_checkbox" type="checkbox" class="set-cb">`).exec(gh)?.index ?? -1;
     const at = [row('grind_mode'), gh.indexOf('<div class="set-row" id="grind_delay_row">'), row('accept_rematch')];
     ok('GRIND-ROWS: Grind Mode, its delay under it, then Accept Rematch: visible switches with their own names and tips, and no After the Game select',
        at[0] > 0 && at[0] < at[1] && at[1] < at[2] && !gh.includes('after_game'), at);
@@ -2390,7 +2390,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
         cloneNode() { throw new Error('not needed'); }
     }
     const E = (tag, cls, attrs, ...kids) => new El(tag, cls, attrs, kids);
-    const tip = (t) => E('span', 'tooltipped', {'data-tooltip': t}, E('i', 'info-tooltip'));
+    const tip = (t) => E('div', 'set-help', {}, t);
     const keyRow = (label, key) => E('div', 'set-key', {}, E('span', '', {}, label), E('button', '', {}, key));
     const box = E('input', '', {}); box.value = '';
     let listener = null; box.addEventListener = (t, f) => { listener = f; };
@@ -2437,7 +2437,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
         cloneNode() { throw new Error('not needed'); }
     }
     const E = (tag, cls, attrs, ...kids) => new El(tag, cls, attrs, kids);
-    const tip = (t) => E('span', 'tooltipped', {'data-tooltip': t}, E('i', 'info-tooltip'));
+    const tip = (t) => E('div', 'set-help', {}, t);
     const box = E('input', '', {}); box.value = '';
     let listener = null; box.addEventListener = (t, f) => { listener = f; };
     const a = E('div', 'set-row', {}, E('div', 'set-lbl', {}, E('span', '', {}, 'Autoplay'), tip('Plays the move for you.')));
@@ -2805,7 +2805,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
         closest(sel) { for (let e = this; e && e.nodeType === 1; e = e.parent) if (e.matches(sel)) return e; return null; }
     }
     const E = (tag, cls, attrs, ...kids) => new El(tag, cls, attrs, kids);
-    const tip = (t) => E('span', 'tooltipped', {'data-tooltip': t}, E('i', 'info-tooltip'));
+    const tip = (t) => E('div', 'set-help', {}, t);
     const row = (label, t, cls = '') => E('div', 'set-row ' + cls, {}, E('div', 'set-lbl', {}, E('span', '', {}, label), ...(t ? [tip(t)] : [])));
     // A made-up section (its rows are the page as it was at 3.1.337): one row outside the Advanced block
     // whose tooltip names the Grind Delay, and the Grind Delay inside it, hidden by the page.
@@ -3951,7 +3951,7 @@ const G7 = (() => {
     const aj = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.js', 'utf8');
     const blk = ah.slice(ah.indexOf('<div id="arrow_custom_block"'), ah.indexOf('<div class="set-adv" data-adv="arrow_colours">'));
     ok('SIMP-PAL: one select row; the fifteen pickers sit in the Custom block; the Apply button is gone; Arrow Opacity is under Advanced',
-       /<select name="arrow_palette" id="arrow_palette_select">\s*<option value="default"[^>]*>[^<]*<\/option>\s*<option value="colorblind"[^>]*>[^<]*<\/option>\s*<option value="custom"/.test(ah)
+       /<select id="arrow_palette_select">\s*<option value="default"[^>]*>[^<]*<\/option>\s*<option value="colorblind"[^>]*>[^<]*<\/option>\s*<option value="custom"/.test(ah)
        && (blk.match(/type="color"/g) || []).length === 15 && !/arrow_colorblind|set\.apply/.test(ah + aj)
        && /<div class="set-adv-body" id="arrow_colours_adv" hidden>[\s\S]*id="arrow_opacity_range"/.test(ah));
     ok('SIMP-PAL: the page registers the palette and shows the block only under Custom',
@@ -4043,7 +4043,7 @@ const G7 = (() => {
     ok('SIMP-NET: picking writes the switch and the mode; Off keeps the mode; the tolerance row shows only while it is on',
        JSON.stringify(st) === JSON.stringify([['off', F, 'live', T], ['quiet', T, 'quiet', F], ['live', T, 'live', F], ['off', F, 'live', T], ['live', T, 'live', F]]), st);
     ok('SIMP-NET: one row holds the hidden switch, a hidden browser-default mode select and the view; the tolerance row sits under Panel Advanced',
-       /<div class="set-row" id="safety_net_row">[\s\S]*?<input id="safety_net_checkbox" type="checkbox" hidden title="Playing with a Net" data-i18n-title="set\.safety_net">\s*<select name="safety_net_mode" id="safety_net_mode_select" class="browser-default hidden" hidden>[\s\S]*?<select id="safety_net_view">/.test(gh)
+       /<div class="set-row" id="safety_net_row">[\s\S]*?<input id="safety_net_checkbox" type="checkbox" hidden title="Playing with a Net" data-i18n-title="set\.safety_net">\s*<select id="safety_net_mode_select" class="browser-default hidden" hidden>[\s\S]*?<select id="safety_net_view">/.test(gh)
        && /<div class="set-adv-body" id="panel_adv" hidden>[\s\S]*<div class="set-row" id="safety_net_drop_row">[\s\S]*<\/section>\s*<section id="autoplay"/.test(gh) && !/safety_net_mode_row/.test(gh + gj));
     const all = gj + gh + psrc + fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8');
     ok('SIMP-NET: Warn When At Most is no setting any more; quiet mode falls back on SAFETY_NET_MAX = 3',
@@ -4207,7 +4207,7 @@ const G7 = (() => {
        /theme: MephistoConfig\.theme\(\),/.test(pj) && /\['pieces', 'board', 'coordinates', 'theme'\]\.some/.test(pj) && !/dark_mode/.test(pj));
     ok('SIMP-THEME: a fresh install is written System; the Appearance page has the three-way select and no Dark Mode toggle',
        /if \(details\.reason !== 'install'\) return;[\s\S]{0,400}chrome\.storage\.local\.set\(\{theme: '"system"'\}\)/.test(bg)
-       && /<select name="theme" id="theme_select">\s*<option value="light"[^>]*>Light<\/option>\s*<option value="dark"[^>]*>Dark<\/option>\s*<option value="system"[^>]*>System<\/option>/.test(ah)
+       && /<select id="theme_select">\s*<option value="light"[^>]*>Light<\/option>\s*<option value="dark"[^>]*>Dark<\/option>\s*<option value="system"[^>]*>System<\/option>/.test(ah)
        && /registerFormElement\('theme', 'Theme:', 'select', 'system'\)/.test(aj) && !/dark_mode/.test(ah + aj));
 }
 // ---- REVIEW-NEWGAME: every review game starts its engines clean, so a batch game reads as it does alone ----
@@ -4240,7 +4240,7 @@ const G7 = (() => {
        /#search_budget_row \.set-ctl > select \{ flex: 1 1 0; \}/.test(css) && /> select,\n[^{]*> \.set-step \{ flex: 1 1 auto; min-width: 0; \}/.test(css)
        && /#search_budget_row \.set-ctl > \.set-step \{ flex: 0 0 auto; \}/.test(css));
     ok('BUDGET-FIT: the row wraps the block under the label rather than squashing the label',
-       /#search_budget_row \{ flex-wrap: wrap;/.test(css) && /#search_budget_row > \.set-ctl \{ margin-inline-start: auto; \}/.test(css));
+       /\.set-row \{\s*display: flex;\s*flex-wrap: wrap;/.test(css) && /\.set-lbl \{\s*flex: 1 1 0;\s*min-width: 130px;/.test(css));
     // OPT-SELECT-FIT (round 4 locale audit): 330px clipped fr "Temps de recherche (ms)" by 19 px and es by 23;
     // 356 fits both (measured at 1500 and 1000 px). Any other over-long select label ends in an ellipsis.
     const basis = +((css.match(/\.set-ctl\.set-budget[^{]*\{ flex-basis: (\d+)px; \}/) || [])[1] || 0);
@@ -4329,8 +4329,6 @@ const G7 = (() => {
     const small = /^(a|an|the|and|or|to|of|in|on|for|with)$/;
     const lower = keys.filter(k => en[k].split(' ').slice(1).some(w => !small.test(w) && w[0] !== w[0].toUpperCase()));
     ok('...en Puzzles and Hotkeys labels and buttons are Title Case', lower.length === 0, lower);
-    const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
-    ok('...and the markup\'s English matches', /Solution Source <i/.test(gh) && />Remove All<\/button>/.test(gh) && />Remove One Database</.test(gh) && />Reset Hotkeys to Defaults<\/button>/.test(gh));
 }
 
 {
@@ -4539,7 +4537,7 @@ const G7 = (() => {
     const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'));
     const got = [en['set.puzzle_solution_source'], en['set.refute']];
     ok('SHOT-GEN-LIGHT-18: Solution Source is Title Case and Refute Your Mistakes matches "Your Arrows", in the locale and the markup',
-       JSON.stringify(got) === '["Solution Source","Refute Your Mistakes"]' && /\n\s*Solution Source <i/.test(gh) && />Refute Your Mistakes</.test(gh), got);
+       JSON.stringify(got) === '["Solution Source","Refute Your Mistakes"]' && />Solution Source</.test(gh) && />Refute Your Mistakes</.test(gh), got);
     const dashed = fs.readdirSync(ROOT + '/src/i18n/locales').filter(f => /&mdash;|—/.test(JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8'))['set.note.the_panel_button_row_bottom']));
     ok('SHOT-GEN-LIGHT-18: the General page markup and the set-up-position note carry no em dash in any locale',
        !/&mdash;|—/.test(gh) && !dashed.length, dashed);
