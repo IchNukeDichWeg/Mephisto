@@ -1,5 +1,5 @@
 // Game Review: the small helpers its files share - settings, texts, and the names of players, moves and classes.
-// The review they read (`report`) is a global of util/engines.js.
+// The review they read (`report`) is a global of review-state.js.
 const Core = self.MephistoReviewCore;
 
 const tr = (key, dflt, vars) => (typeof MephistoI18n !== 'undefined' ? MephistoI18n.t(key, dflt, vars)

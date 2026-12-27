@@ -251,7 +251,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     const opts = [...rh.slice(rh.indexOf('id="rv_depth_preset"'), rh.indexOf('</select>', rh.indexOf('id="rv_depth_preset"')))
                     .matchAll(/<option value="(\d*)"/g)].map(m => m[1]);
     eq('the presets are Quick 12, Standard 16, Deep 18, then Custom', opts, ['12', '16', '18', '']);
-    const ej0 = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
+    const ej0 = fs.readFileSync(ROOT + '/src/options/pages/review/review-state.js', 'utf8');
     const dd = /rv_limit_depth: (\d+),/.exec(ej0)?.[1];
     ok('the default depth is a preset, so a fresh page names it instead of reading Custom', opts.includes(dd) && dd !== '', dd);
     ok('picking a preset switches the budget to depth', /\$\('rv_limit_kind'\)\.value = 'depth';/.test(rj));
@@ -3913,7 +3913,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     const rj = reviewSource();
     const ej = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
     const c = vm.createContext({});
-    vm.runInContext(['MAIA_RATING_KINDS', 'takesRating', 'HUMAN_LABELS', 'humanLabel', 'reviewEngines', 'REVIEW_NORMAL'].map(n => declSrc(ej, n)).join('\n')
+    vm.runInContext(['MAIA_RATING_KINDS', 'takesRating', 'HUMAN_LABELS', 'humanLabel'].map(n => declSrc(ej, n)).join('\n')
         + '\n' + ['strengthModel', 'humanJudgedBy'].map(n => declSrc(rj, n)).join('\n'), c);
     const say = (k, b) => vm.runInContext(`humanJudgedBy(${JSON.stringify(k)}, ${JSON.stringify(b)})`, c);
     ok('REVIEW-HUMANNAME: Maia 3 and Maia 1 are named with their rating, Elite Leela without one',
@@ -4098,7 +4098,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     ok('REVIEW-CPU: Normal and High scale with the cores (2..4 and up to 8)',
        JSON.stringify(counts) === JSON.stringify([[2, 2, 2], [4, 2, 3], [8, 2, 4], [12, 3, 6], [16, 4, 8], [18, 4, 8], [64, 4, 8]]), counts);
     ok('REVIEW-CPU: the stored defaults are the Normal level',
-       /rv_threads: REVIEW_NORMAL,\n\s*rv_workers: REVIEW_NORMAL,\n\s*rv_hash: 256,/.test(ej) && /const REVIEW_NORMAL = reviewEngines\(/.test(ej)
+       /rv_threads: REVIEW_NORMAL,\n\s*rv_workers: REVIEW_NORMAL,\n\s*rv_hash: 256,/.test(source('src/options/pages/review/review-state.js'))
        && /normal: \{rv_workers: normal, rv_threads: normal, rv_hash: 256\}/.test(rj));
     ok('REVIEW-CPU: the pool cap is High\'s ceiling of 8', /const wantWorkers = Math\.max\(1, Math\.min\(8, override/.test(rj));
     ok('REVIEW-CPU: the three boxes are gone from the page', !/id="rv_(workers|threads|hash)"/.test(html) && /id="rv_cpu"/.test(html));

@@ -30,7 +30,7 @@ function boot(more = {}) {
         chrome: {storage: {local: {get: async (k) => { seen.storage.push(k); return {}; }}}, runtime: {sendMessage: async () => ({})}}, __stubs: stubs, __define: d => { c.__page = d.page; }, ...more});
     c.self = c; c.globalThis = c;
     vm.runInContext(`(() => { ${fs.readFileSync(ROOT + '/src/options/util/rows.js', 'utf8').replace('export function', 'function')}\nbuildRows(document); })()`, c, {filename: 'rows.js'});   // as options.js does with every page
-    for (const f of ['src/scripts/idb-kv.js', 'lib/chess.js', 'src/scripts/lru.js', 'src/scripts/classify-core.js', 'src/popup/parts.js', 'src/popup/chess-utils.js', 'src/popup/humanize-core.js', 'src/options/pages/review/review-core.js', 'src/options/util/engines.js', 'src/options/pages/review/review-judge.js', 'src/options/pages/review/review-store.js', 'src/options/pages/review/review-practice.js'])
+    for (const f of ['src/scripts/idb-kv.js', 'lib/chess.js', 'src/scripts/lru.js', 'src/scripts/classify-core.js', 'src/popup/parts.js', 'src/popup/chess-utils.js', 'src/popup/humanize-core.js', 'src/options/pages/review/review-core.js', 'src/options/util/engines.js', 'src/options/pages/review/review-state.js', 'src/options/pages/review/review-judge.js', 'src/options/pages/review/review-store.js', 'src/options/pages/review/review-practice.js'])
         vm.runInContext(fs.readFileSync(ROOT + '/' + f, 'utf8'), c, {filename: f});
     // the native host probe asks through this; counted, and answered "not installed"
     const asked = [];
