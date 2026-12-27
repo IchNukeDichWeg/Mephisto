@@ -732,7 +732,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     console.log('\nillegal scrape:');
     const pj = panelSource();
     const ctx = {console};
-    ctx.self = ctx.popup = ctx;
+    ctx.self = ctx;
     vm.createContext(ctx);
     vm.runInContext('var config = {variant: "chess"};\n'
         + declSrc(pj, 'illegal_scrape_reason'), ctx);
@@ -7705,7 +7705,7 @@ const G1 = (() => {
     // parts: 'name' = a function, '=NAME' = a top-level const/let; pre = stubs run first
     const make = (parts, pre = '', globals = {}) => {
         const c = vm.createContext({console: {log() {}, warn() {}, error() {}}, ...globals});
-        c.self = c.popup = c;   // popup: a part split out of popup.js reads the state there
+        c.self = c;
         vm.runInContext(chessSrc, c);
         vm.runInContext(pre + '\n' + parts.map(p => p.startsWith('=') ? decl(p.slice(1)) : fn(p)).join('\n'), c);
         return c;
@@ -10598,7 +10598,6 @@ const G1 = (() => {
     const el = {innerText: '', classList: {add() {}, remove() {}}};
     const c = vm.createContext({config: {variant: 'chess'}, CHESSJS_VARIANTS: ['chess'], i18n: (k, d, v) => `[${k}${v ? ' ' + Object.values(v).join(',') : ''}]`,
         PANEL_ROOT: {getElementById: (id) => id === 'qs_variant' ? {options: [{value: 'janggi', innerText: 'Janggi'}]} : el}});
-    c.popup = c;
     let r = {};
     try {
         vm.runInContext(['note_unsupported_variant', 'variant_label', 'show_detection', 'illegal_scrape_reason', 'set_detection_status'].map(n => declSrc(s, n)).join('\n'), c);
@@ -10747,7 +10746,7 @@ const G1 = (() => {
 {
     const s = panelSource();
     const c = vm.createContext({console, config: {variant: 'fischerandom'}});
-    c.self = c.popup = c;
+    c.self = c;
     const r = {};
     try {
         vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
@@ -13610,7 +13609,7 @@ const G1 = (() => {
     const loc = (l) => JSON.parse(fs.readFileSync(ROOT + `/src/i18n/locales/${l}.json`, 'utf8'));
     // the real lookup (i18n.js) and the real panel wrapper, in German
     const c = vm.createContext({console, i18n: undefined});
-    c.self = c.popup = c;
+    c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
     vm.runInContext('var config = {variant: "chess"};\n' + declSrc(pj, 'i18n') + '\n' + declSrc(pj, 'move_dropped_text')
         + '\n' + declSrc(pj, 'illegal_scrape_reason') + '\nthis.t = (r) => move_dropped_text(r); this.ill = (f) => illegal_scrape_reason(f);', c);

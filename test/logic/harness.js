@@ -125,7 +125,7 @@ const sources = require('../panel-source');
 // chess.js, then `files`. Each file is compiled once for the shard.
 const compiled = new Map();
 function chessWorld(state = {}, files = []) {
-    const c = vm.createContext(state); c.self = c.popup = c;   // popup: a panel part reads popup.js's state there
+    const c = vm.createContext(state); c.self = c;
     for (const f of ['lib/chess.js', ...files]) {
         if (!compiled.has(f)) compiled.set(f, new vm.Script(sources.source(f), {filename: f}));
         compiled.get(f).runInContext(c);
