@@ -1388,7 +1388,7 @@
   "rv.copy_failed": "コピー失敗",
   "rv.ccr_ticket_copied": "コピーしました ✓ - チケットを開いています",
   "rv.fit_none": "評価できる手がありません",
-  "rv.fit_done": "{n} 手から調整 - レート相応のミスはオフ",
+  "rv.fit_done": "{n} 手から調整 - ミスのモデル: カスタム構成",
   "rv.building": "作成中…",
   "rv.cmp_same": "異なるレートを2つ選んでください。",
   "rv.human_unavailable": "人間モデルを使えません ({e})。レポートの他の部分には影響しません。",

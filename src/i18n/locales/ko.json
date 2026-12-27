@@ -1388,7 +1388,7 @@
   "rv.copy_failed": "복사 실패",
   "rv.ccr_ticket_copied": "복사됨 ✓ - 티켓 여는 중",
   "rv.fit_none": "평가할 수 있는 수 없음",
-  "rv.fit_done": "{n}수로 맞춤 - 레이팅만큼 실수하기 꺼짐",
+  "rv.fit_done": "{n}수로 맞춤 - 실수 모델: 사용자 구성",
   "rv.building": "만드는 중…",
   "rv.cmp_same": "서로 다른 레이팅 두 개를 고르세요.",
   "rv.human_unavailable": "인간 모델을 사용할 수 없습니다 ({e}). 보고서의 나머지는 영향이 없습니다.",

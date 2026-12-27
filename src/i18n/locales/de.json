@@ -1388,7 +1388,7 @@
   "rv.copy_failed": "Kopieren fehlgeschlagen",
   "rv.ccr_ticket_copied": "Kopiert ✓ - Ticket wird geöffnet",
   "rv.fit_none": "Keine bewertbaren Züge",
-  "rv.fit_done": "Aus {n} Zügen angepasst - Fehler wie deine Wertung aus",
+  "rv.fit_done": "Aus {n} Zügen angepasst - Fehlermodell: Eigene Mischung",
   "rv.building": "Wird erstellt…",
   "rv.cmp_same": "Wähle zwei verschiedene Wertungen.",
   "rv.human_unavailable": "Menschenmodell nicht verfügbar ({e}) - der Rest des Berichts ist nicht betroffen.",

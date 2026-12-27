@@ -619,8 +619,8 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
 // ---- OPT-4: Fit Humanize turns off what would ignore it ----
 {
     const src = reviewSource();
-    ok('the fit switches Play-like matching off, and says so',
-       /setCfg\('humanize_match', false\);\s*fitSay\(tr\('rv\.fit_done', 'Fitted from \{n\} moves - Play-like matching off', \{n: fit\.n\}\)\);/.test(src));
+    ok('the fit switches to the Custom mix, and says so',
+       /setCfg\('humanize_match', false\);\s*fitSay\(tr\('rv\.fit_done', 'Fitted from \{n\} moves - Error Model: Custom mix', \{n: fit\.n\}\)\);/.test(src));
     ok('SIMP-MODEL: ...and clears a target accuracy, so the settings page\'s Error Model reads Custom mix',
        /setCfg\('humanize_target_acc', 0\);\s*setCfg\('humanize_match', false\);/.test(src));
 }
@@ -2724,7 +2724,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
         ok('REVIEW2-4 (3.1.335): "No gradeable moves" is a translated status line and the button keeps its label',
            none[0] === nl['rv.fit_none'] && none[1] === want, none);
         ok('REVIEW2-4 (3.1.335): a fit\'s result is a translated status line and the button keeps its label',
-           /12/.test(done[0]) && done[0] !== 'Fitted from 12 moves - Play-like matching off' && done[1] === want, done);
+           /12/.test(done[0]) && done[0] !== 'Fitted from 12 moves - Error Model: Custom mix' && done[1] === want, done);
     } catch (e) { fails++; console.log('FAIL REVIEW2-4 threw: ' + (e && e.message || e)); }
 }
 {

@@ -1388,7 +1388,7 @@
   "rv.copy_failed": "Copia non riuscita",
   "rv.ccr_ticket_copied": "Copiato ✓ - apertura del ticket",
   "rv.fit_none": "Nessuna mossa valutabile",
-  "rv.fit_done": "Adattato su {n} mosse - Sbaglia come il tuo rating disattivato",
+  "rv.fit_done": "Adattato su {n} mosse - Modello di errore: Mix personalizzato",
   "rv.building": "Creazione…",
   "rv.cmp_same": "Scegli due rating diversi.",
   "rv.human_unavailable": "Modello umano non disponibile ({e}) - il resto del report non cambia.",

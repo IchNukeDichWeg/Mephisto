@@ -1388,7 +1388,7 @@
   "rv.copy_failed": "Kopyalanamadı",
   "rv.ccr_ticket_copied": "Kopyalandı ✓ - kayıt açılıyor",
   "rv.fit_none": "Değerlendirilebilir hamle yok",
-  "rv.fit_done": "{n} hamleden uyarlandı - Puanın Kadar Hata kapalı",
+  "rv.fit_done": "{n} hamleden uyarlandı - Hata Modeli: Özel karışım",
   "rv.building": "Oluşturuluyor…",
   "rv.cmp_same": "İki farklı reyting seçin.",
   "rv.human_unavailable": "İnsan modeli kullanılamıyor ({e}) - raporun geri kalanı etkilenmez.",

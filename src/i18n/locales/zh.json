@@ -1388,7 +1388,7 @@
   "rv.copy_failed": "复制失败",
   "rv.ccr_ticket_copied": "已复制 ✓ - 正在打开工单",
   "rv.fit_none": "没有可评级的着法",
-  "rv.fit_done": "已根据 {n} 步拟合 - 按你的等级分犯错已关闭",
+  "rv.fit_done": "已根据 {n} 步拟合 - 失误模式: 自定义组合",
   "rv.building": "正在生成…",
   "rv.cmp_same": "请选择两个不同的等级分。",
   "rv.human_unavailable": "人类模型不可用（{e}），报告的其余部分不受影响。",

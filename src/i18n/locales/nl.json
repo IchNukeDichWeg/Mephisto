@@ -1388,7 +1388,7 @@
   "rv.copy_failed": "Kopiëren mislukt",
   "rv.ccr_ticket_copied": "Gekopieerd ✓ - ticket wordt geopend",
   "rv.fit_none": "Geen beoordeelbare zetten",
-  "rv.fit_done": "Afgestemd op {n} zetten - Fouten zoals je rating uit",
+  "rv.fit_done": "Afgestemd op {n} zetten - Foutmodel: Eigen mix",
   "rv.building": "Bezig met maken…",
   "rv.cmp_same": "Kies twee verschillende ratings.",
   "rv.human_unavailable": "Menselijk model niet beschikbaar ({e}) - de rest van het rapport blijft ongewijzigd.",

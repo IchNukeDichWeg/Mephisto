@@ -1388,7 +1388,7 @@
   "rv.copy_failed": "Copy failed",
   "rv.ccr_ticket_copied": "Copied ✓ - opening ticket",
   "rv.fit_none": "No gradeable moves",
-  "rv.fit_done": "Fitted from {n} moves - Play-like matching off",
+  "rv.fit_done": "Fitted from {n} moves - Error Model: Custom mix",
   "rv.building": "Building…",
   "rv.cmp_same": "Pick two different ratings.",
   "rv.human_unavailable": "Human model unavailable ({e}) - the rest of the report is unaffected.",

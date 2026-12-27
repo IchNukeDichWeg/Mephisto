@@ -1388,7 +1388,7 @@
   "rv.copy_failed": "Échec de la copie",
   "rv.ccr_ticket_copied": "Copié ✓ - ouverture du ticket",
   "rv.fit_none": "Aucun coup évaluable",
-  "rv.fit_done": "Ajusté sur {n} coups - Erreurs de votre classement désactivé",
+  "rv.fit_done": "Ajusté sur {n} coups - Modèle d'erreurs: Mélange personnalisé",
   "rv.building": "Création…",
   "rv.cmp_same": "Choisissez deux classements différents.",
   "rv.human_unavailable": "Modèle humain indisponible ({e}) - le reste du rapport n’est pas affecté.",

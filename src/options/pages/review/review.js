@@ -2913,7 +2913,7 @@ function wireFit() {
         // changed nothing. The pair is the Error Model "Custom mix".
         setCfg('humanize_target_acc', 0);
         setCfg('humanize_match', false);
-        fitSay(tr('rv.fit_done', 'Fitted from {n} moves - Play-like matching off', {n: fit.n}));
+        fitSay(tr('rv.fit_done', 'Fitted from {n} moves - Error Model: Custom mix', {n: fit.n}));
     };
     $('rv_fit_w')?.addEventListener('click', () => fitTo('w'));
     $('rv_fit_b')?.addEventListener('click', () => fitTo('b'));

@@ -1388,7 +1388,7 @@
   "rv.copy_failed": "Error al copiar",
   "rv.ccr_ticket_copied": "Copiado ✓ - abriendo incidencia",
   "rv.fit_none": "No hay jugadas calificables",
-  "rv.fit_done": "Ajustado con {n} jugadas - Errar como tu rating desactivado",
+  "rv.fit_done": "Ajustado con {n} jugadas - Modelo de errores: Mezcla propia",
   "rv.building": "Creando…",
   "rv.cmp_same": "Elige dos ratings distintos.",
   "rv.human_unavailable": "Modelo humano no disponible ({e}): el resto del informe no se ve afectado.",

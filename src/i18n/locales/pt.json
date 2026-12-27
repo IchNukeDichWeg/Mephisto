@@ -1388,7 +1388,7 @@
   "rv.copy_failed": "Falha ao copiar",
   "rv.ccr_ticket_copied": "Copiado ✓ - abrindo chamado",
   "rv.fit_none": "Nenhum lance avaliável",
-  "rv.fit_done": "Ajustado a partir de {n} lances - Errar como o teu rating desligado",
+  "rv.fit_done": "Ajustado a partir de {n} lances - Modelo de erros: Mistura própria",
   "rv.building": "Criando…",
   "rv.cmp_same": "Escolha dois ratings diferentes.",
   "rv.human_unavailable": "Modelo humano indisponível ({e}) - o resto do relatório não é afetado.",

@@ -1388,7 +1388,7 @@
   "rv.copy_failed": "Kopiowanie nie powiodło się",
   "rv.ccr_ticket_copied": "Skopiowano ✓ - otwieranie zgłoszenia",
   "rv.fit_none": "Brak ruchów do oceny",
-  "rv.fit_done": "Dopasowano z {n} ruchów - Błędy jak przy twoim rankingu wył.",
+  "rv.fit_done": "Dopasowano z {n} ruchów - Model błędów: Własny miks",
   "rv.building": "Tworzenie…",
   "rv.cmp_same": "Wybierz dwa różne rankingi.",
   "rv.human_unavailable": "Model ludzki niedostępny ({e}) - reszta raportu bez zmian.",
