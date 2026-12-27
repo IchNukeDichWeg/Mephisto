@@ -14,25 +14,19 @@ import {STRENGTH_MIN_MOVES, strengthKind, strengthBands, strengthSweep, strength
 
 const Core = self.MephistoReviewCore;
 const {scoreText, evalLabel} = Core;
+const {FAIRY_ONLY: RV_FAIRY_ONLY, PGN_VARIANTS} = Core;
 
 const {ENGINES, MAIA_BANDS, makeEngine, nativeHostAvailable,
        takesRating, ratingSteps, ratingFor, reviewEngines} = self.MephistoEngines;
 
 // The chess.com paths (classifier, Game Review) are standard chess only; any other game type forces
 // the own-engine review.
-const RV_FAIRY_ONLY = ['crazyhouse', '3check', 'kingofthehill', 'antichess', 'atomic', 'horde', 'racingkings'];
 const RV_FAIRY_ENGINE = 'fairy-stockfish-14-nnue';
-const RV_PGN_VARIANTS = {
-    'standard': 'chess', 'chess960': 'fischerandom', 'fischerandom': 'fischerandom',
-    'fischerrandom': 'fischerandom', 'crazyhouse': 'crazyhouse', 'three-check': '3check',
-    'threecheck': '3check', 'three check': '3check', 'king of the hill': 'kingofthehill',
-    'kingofthehill': 'kingofthehill', 'antichess': 'antichess', 'giveaway': 'antichess',
-    'atomic': 'atomic', 'horde': 'horde', 'racing kings': 'racingkings', 'racingkings': 'racingkings',
-    // lichess's custom-start games: standard rules, and the [FEN] tag already carries the start
-    'from position': 'chess',
-    // the panel's own Copy PGN writes its config ids
-    'chess': 'chess', '3check': '3check',
-};
+// The rules a [Variant] tag names, null when this page cannot review them (Trap Door only plays on Analysis)
+function taggedRules(tag) {
+    const rules = PGN_VARIANTS[tag.toLowerCase()];
+    return rules && rules !== 'trapdoor' ? rules : null;
+}
 
 // chess.com puts the MODE in the Variant tag ("Teams", "FFA"); FFA is reviewed too (PROTOCOL.md).
 const RV_PGN4_VARIANTS = {'teams': 'teams', 'ffa': 'ffa', 'free-for-all': 'ffa', 'solo': 'ffa'};
@@ -81,7 +75,7 @@ function detectVariantFrom(game) {
     if (!game) return '';
     let current = String(cfg('rv_variant') || 'chess');
     const rawTag = game.tags?.Variant ? String(game.tags.Variant).trim() : '';
-    const mapped = rawTag ? RV_PGN_VARIANTS[rawTag.toLowerCase()] : null;
+    const mapped = rawTag ? taggedRules(rawTag) : null;
     if (rawTag && RV_PGN4_VARIANTS[rawTag.toLowerCase()]) {
         // The parse decides the lane: a config read at click time races the cache write.
         is4pcGame = true;
@@ -131,7 +125,7 @@ function detectVariantFrom(game) {
 function markGameRules(list) {
     const own = list.map(g => {
         const tag = g.tags?.Variant ? String(g.tags.Variant).trim() : '';
-        if (tag) return RV_PGN_VARIANTS[tag.toLowerCase()] || null;
+        if (tag) return taggedRules(tag);
         return g.startFen && looks960(g.startFen) ? 'fischerandom' : null;
     });
     const decides = own.some(Boolean);

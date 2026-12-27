@@ -684,7 +684,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
     const run = (variant, tag) => {
         let store = variant, syncs = 0;
         const ctx = {cfg: () => store, setCfg: (k, v) => { store = v; }, syncGameTypeUi: () => { syncs++; },
-            RV_PGN_VARIANTS: {}, RV_PGN4_VARIANTS: {'4pc': true}, looks960: () => false};
+            taggedRules: () => null, RV_PGN4_VARIANTS: {'4pc': true}, looks960: () => false};
         vm.runInNewContext('var is4pcGame = false;' + body + '; this.out = detectVariantFrom(game);',
             Object.assign(ctx, {game: {tags: tag ? {Variant: tag} : {}}}));
         return {store, syncs};
@@ -890,9 +890,8 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
 // ---- audit 3.1.328 REVIEW-16: a lichess "From Position" game is reviewable ----
 {
     const rv = reviewSource();
-    const pgnVarSrc = declSrc(rv, 'RV_PGN_VARIANTS');
-    const map = vm.runInNewContext(pgnVarSrc.replace('const RV_PGN_VARIANTS =', '(') .replace(/};$/, '})'));
-    ok('"From Position" maps to standard chess', map['from position'] === 'chess', map['from position']);
+    const rules = vm.runInNewContext(declsOf(rv, ['PGN_VARIANTS', 'taggedRules']) + 'taggedRules');
+    eq('"From Position" is standard chess; Review has no Trap Door, which Analysis plays', ['From Position', 'Three-check', 'Trap Door', 'Duck'].map(rules), ['chess', '3check', null, null]);
 }
 // ---- audit 3.1.329 REVIEW-2: a batch skips only a game that will not replay; an engine failure ends it ----
 {
@@ -1602,7 +1601,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
             eeCached: async () => null,
             runReview: async (g, rig) => { seen.push(rig.opts.variant); return {positions: [], moves: [], opts: rig.opts}; }});
         vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, games = [];\n'
-            + ['RV_FAIRY_ONLY', 'RV_FAIRY_ENGINE', 'RV_PGN_VARIANTS', 'RV_PGN4_VARIANTS', 'is4pcGame', 'rvChessVariant', 'reportVariant', 'syncGameTypeUi', 'looks960', 'variantLabel', 'spaced', 'detectVariantFrom', 'markGameRules'].map(n => declSrc(rj, n)).join('\n') + '\n'
+            + ['RV_FAIRY_ONLY', 'RV_FAIRY_ENGINE', 'PGN_VARIANTS', 'taggedRules', 'RV_PGN4_VARIANTS', 'is4pcGame', 'rvChessVariant', 'reportVariant', 'syncGameTypeUi', 'looks960', 'variantLabel', 'spaced', 'detectVariantFrom', 'markGameRules'].map(n => declSrc(rj, n)).join('\n') + '\n'
             + fn('selectedGame') + fn('tr') + fn('onRun') + fn('addCoachProse') + fn('noteRunEnd') + RUN()
             + 'var startRig = async (o, rules) => { starts.push(rules || null); return {opts: {variant: o ? "chess" : (rules || rvChessVariant())}}; };', c);
         c.starts = starts;
@@ -1648,7 +1647,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
             const MephistoConfig = {get: k => store[k]}; function cfg(k){ return CFG_DEFAULTS[k]; } function setCfg(){}
             let report = null, running = false, cancel = false; const ENGINES = [];
             function note(){} async function lookupOpening(){ return {name: null, plies: 0}; } async function strengthPass(){ return null; } function strengthKind(){ return null; }
-            ` + ['RV_FAIRY_ONLY', 'RV_FAIRY_ENGINE', 'RV_PGN_VARIANTS', 'RV_PGN4_VARIANTS', 'is4pcGame', 'rvChessVariant', 'reportVariant', 'syncGameTypeUi'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['tr', 'buildPositions', 'tryMove', 'fillThinkTime', 'incrementFromTimeControl', ...RUN_REVIEW_PARTS].map(n => declSrc(rj, n)).join('\n') + '\n'
+            ` + ['RV_FAIRY_ONLY', 'RV_FAIRY_ENGINE', 'PGN_VARIANTS', 'taggedRules', 'RV_PGN4_VARIANTS', 'is4pcGame', 'rvChessVariant', 'reportVariant', 'syncGameTypeUi'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['tr', 'buildPositions', 'tryMove', 'fillThinkTime', 'incrementFromTimeControl', ...RUN_REVIEW_PARTS].map(n => declSrc(rj, n)).join('\n') + '\n'
             + ['LOSS_CAP', 'scoreFinished', 'gradeMoves', 'assemble', 'countClasses'].map(n => declSrc(rj, n)).join('\n') + '\n' + `
             class Fake { analyse(){ return new Promise(res => { const r = (d) => { clearTimeout(t); this.cur = null;
                     res({lines: [{cp: d === 16 ? 30 : -250, mate: null, pv: ['e2e4'], depth: d}], depth: d}); };
@@ -2102,7 +2101,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
         note: t => { status.textContent = t || ''; }});
     vm.runInContext('var games = [], running = false;'
         + 'function selectedGame() { return games[+$("rv_game_select").value] || games[0]; }'
-        + ['tr', 'cfg', 'setCfg', 'RV_FAIRY_ONLY', 'RV_FAIRY_ENGINE', 'RV_PGN_VARIANTS', 'RV_PGN4_VARIANTS', 'is4pcGame', 'rvChessVariant', 'reportVariant', 'syncGameTypeUi', 'looks960', 'variantLabel', 'spaced', 'detectVariantFrom', 'markGameRules'].map(n => declSrc(src, n)).join('\n') + '\n'
+        + ['tr', 'cfg', 'setCfg', 'RV_FAIRY_ONLY', 'RV_FAIRY_ENGINE', 'PGN_VARIANTS', 'taggedRules', 'RV_PGN4_VARIANTS', 'is4pcGame', 'rvChessVariant', 'reportVariant', 'syncGameTypeUi', 'looks960', 'variantLabel', 'spaced', 'detectVariantFrom', 'markGameRules'].map(n => declSrc(src, n)).join('\n') + '\n'
         + ';(function () {' + wiring + '})();', c);
     const drain = () => { while (timers.length) timers.shift()(); };
     const scenario = (pgn) => {
@@ -2875,7 +2874,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
             disposeRig() {}, settleStopNote() {}, eeCached: async () => null,
             runReview: async (g, rig) => { seen.push(rig.opts.variant); return {positions: [], moves: [], opts: rig.opts}; }});
         vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, games = [];\n'
-            + ['RV_FAIRY_ONLY', 'RV_FAIRY_ENGINE', 'RV_PGN_VARIANTS', 'RV_PGN4_VARIANTS', 'is4pcGame', 'rvChessVariant', 'reportVariant', 'syncGameTypeUi', 'looks960', 'variantLabel', 'spaced', 'detectVariantFrom', 'markGameRules'].map(n => declSrc(rj, n)).join('\n') + '\n'
+            + ['RV_FAIRY_ONLY', 'RV_FAIRY_ENGINE', 'PGN_VARIANTS', 'taggedRules', 'RV_PGN4_VARIANTS', 'is4pcGame', 'rvChessVariant', 'reportVariant', 'syncGameTypeUi', 'looks960', 'variantLabel', 'spaced', 'detectVariantFrom', 'markGameRules'].map(n => declSrc(rj, n)).join('\n') + '\n'
             + fn('selectedGame') + fn('tr') + fn('onRun') + fn('addCoachProse') + fn('noteRunEnd') + RUN()
             + 'var startRig = async (o, rules) => ({opts: {variant: o ? "chess" : (rules || rvChessVariant())}});', c);
         c.syncGameTypeUi = () => { syncs++; };
@@ -3661,7 +3660,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
     vm.runInContext('const Core = self.MephistoReviewCore, {scoreText, evalLabel} = Core;\nvar CFG = {}; var SYNCS = 0; var syncGameTypeUi = () => { SYNCS++; }; var is4pcGame = false; var eeInstalled = "9.9.9";\n'
         + 'function cfg(k) { return CFG[k]; } function setCfg(k, v) { CFG[k] = v; } function $() { return null; } function takesRating(k) { return k === "maia3"; }\n'
         + "const EE_CLASS = {greatFind: 'great', best: 'best', blunder: 'blunder', mistake: 'mistake'};\n"
-        + ['RV_FAIRY_ONLY', 'RV_PGN_VARIANTS', 'RV_PGN4_VARIANTS', 'CCR_CLASS', 'CCR_TIER', 'CCR_TIER_SENT', 'esc'].map(constSrc).join('\n')
+        + ['RV_FAIRY_ONLY', 'PGN_VARIANTS', 'taggedRules', 'RV_PGN4_VARIANTS', 'CCR_CLASS', 'CCR_TIER', 'CCR_TIER_SENT', 'esc'].map(constSrc).join('\n')
         + ['tr', 'looks960', 'fillThinkTime', 'incrementFromTimeControl', 'markGameRules', 'variantLabel', 'buildPositions', 'tryMove', 'detectVariantFrom',
            'maiaBuckets', 'cpuLevelOf', 'localPgnDate', 'ccrLines', 'eeElo', 'countClasses', 'strengthEstimateOver', 'strengthForSide',
            'strengthUsable', 'strengthKind', 'strengthModel', 'humanJudgedBy', 'gameText', 'buildCcrReport', 'buildCcrGame', 'eachVerdict', 'applyEeVerdict', 'applyEeProse'].map(fnSrc).join('\n'), r);

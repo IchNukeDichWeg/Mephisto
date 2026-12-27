@@ -815,11 +815,11 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
        && JSON.stringify(res.duckStd.last) === JSON.stringify(res.duck.last), [res?.duck, res?.duckStd]);
     ok('...the lichess spelling still maps', res?.lichess?.variant === '3check', res?.lichess);
     const rv = reviewSource();
-    const rmap = vm.runInNewContext(declSrc(rv, 'RV_PGN_VARIANTS').replace('const RV_PGN_VARIANTS =', '(').replace(/};$/, '})'));
+    const rules = vm.runInNewContext(declsOf(rv, ['PGN_VARIANTS', 'taggedRules']) + 'taggedRules');
     const amap = vm.runInContext('PGN_VARIANTS', c);
     const ids = ['chess', 'fischerandom', 'crazyhouse', '3check', 'kingofthehill', 'antichess', 'atomic', 'horde', 'racingkings'];
     ok('...every variant id the panel writes maps to itself on Analysis and on Review',
-       ids.every(id => amap?.[id] === id && rmap[id] === id), ids.map(id => [id, amap?.[id], rmap[id]]));
+       ids.every(id => amap?.[id] === id && rules(id) === id), ids.map(id => [id, amap?.[id], rules(id)]));
 }
 // ---- audit 3.1.330 ANALYSISA-2: a human net loading when Shogi / Xiangqi is picked is not rebuilt and swept ----
 {

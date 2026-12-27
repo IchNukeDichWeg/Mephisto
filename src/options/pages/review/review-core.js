@@ -626,6 +626,20 @@ function pgnClock(sec) {
     return `${h}:${String(m).padStart(2, '0')}:${s.padStart(4, '0')}`;
 }
 
+// Variants that only Fairy-Stockfish plays: a mainline build reads the pocket or check-counter FEN as standard chess.
+const FAIRY_ONLY = ['crazyhouse', '3check', 'kingofthehill', 'antichess', 'atomic', 'horde', 'racingkings'];
+// A PGN's [Variant] tag, in lower case -> the rules chess.js knows them by
+const PGN_VARIANTS = {
+    'standard': 'chess', 'chess960': 'fischerandom', 'fischerandom': 'fischerandom',
+    'fischerrandom': 'fischerandom', 'crazyhouse': 'crazyhouse', 'three-check': '3check',
+    'threecheck': '3check', 'three check': '3check', 'king of the hill': 'kingofthehill',
+    'kingofthehill': 'kingofthehill', 'antichess': 'antichess', 'giveaway': 'antichess',
+    'atomic': 'atomic', 'horde': 'horde', 'racing kings': 'racingkings', 'racingkings': 'racingkings',
+    // the panel's own Copy PGN writes its config ids; lichess's custom-start games are standard
+    'chess': 'chess', '3check': '3check', 'from position': 'chess',
+    'trap door': 'trapdoor', 'trapdoor': 'trapdoor', 'trap door chess': 'trapdoor',
+};
+
 // how every PGN and move list numbers its moves (here for the pages, which read it from this file)
 const {ply_move: plyMove} = self.MephistoParts.chess;
 
@@ -1064,7 +1078,7 @@ root.MephistoReviewCore = {
     whiteSwings, turningPoint, keyMoments, mistakeStops, stepToStop, reviewSide, bookExit, STOP_CLASSES, reachOf, markReach, errorProfile,
     RETRY_CLASSES, gradeAttempt, mayBeBrilliant, moverRating, prevLoss,
     evalToCp, carriedEvals, recheckPlies,
-    NAG_FOR_CLASS, annotatedPgn, plyMove, pgnTag, lichessStudyId, lichessRequest, lichessResultUrl, lichessFailure,
+    FAIRY_ONLY, PGN_VARIANTS, NAG_FOR_CLASS, annotatedPgn, plyMove, pgnTag, lichessStudyId, lichessRequest, lichessResultUrl, lichessFailure,
     keyOf, openingBook, scoreText, evalLabel,
     splitGames, liftVariantState, nextVariantState, variantFen,
 };

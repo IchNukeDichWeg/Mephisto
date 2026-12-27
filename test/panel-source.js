@@ -73,12 +73,12 @@ function indexed(src) {
     return s;
 }
 
-// A name the file takes from the settings store or the texts (`const {A, b: c} = MephistoConfig;`) comes back as its
+// A name the file takes from the settings store, the texts or the review core (`const {A, b: c} = MephistoConfig;`) comes back as its
 // value there. A function taken so may use nothing around it.
-const TAKEN = /^const \{([^}]*)\} = (MephistoConfig|MephistoI18n);/gm;
+const TAKEN = /^const \{([^}]*)\} = (MephistoConfig|MephistoI18n|Core);/gm;
 function takenSrc(src, name) {
     for (const [, names, from] of src.matchAll(TAKEN)) for (const [, key, as] of names.matchAll(/(\w+)(?:: (\w+))?/g)) {
-        const value = (as || key) === name && (from === 'MephistoConfig' ? settings : texts)[key];
+        const value = (as || key) === name && ({MephistoConfig: settings, MephistoI18n: texts, Core: reviewCore()})[from][key];
         if (value) return `const ${name} = ${typeof value === 'function' ? value : JSON.stringify(value)};`;
     }
 }
@@ -147,16 +147,18 @@ function clickWiring(src, id) {
 
 // The real settings store without a browser: its table of settings (SETTINGS, settingDefault) and its rules. Give
 // Object.create(settings, {get: {value: ...}}) a store of your own to read by them.
-const loaded = (file) => {
+const loaded = (...files) => {
     const c = vm.createContext({location: {protocol: 'https:'}, navigator: {}, console});
     c.self = c;
-    vm.runInContext(source(file), c);
+    for (const f of files) vm.runInContext(source(f), c);
     return c;
 };
 const settings = loaded('src/scripts/config-store.js').MephistoConfig, texts = loaded('src/i18n/i18n.js').MephistoI18n;
+let core = null;
+const reviewCore = () => core ||= loaded('src/popup/parts.js', 'src/popup/chess-utils.js', 'src/scripts/classify-core.js', 'src/options/pages/review/review-core.js').MephistoReviewCore;
 // the settings an open panel takes at once, and their declaration for a slice of the panel
 const liveKeys = () => vm.runInNewContext(declSrc(panelSource(), 'LIVE_CONFIG_KEYS') + '; LIVE_CONFIG_KEYS', {MephistoConfig: settings});
 const liveKeysDecl = () => `const LIVE_CONFIG_KEYS = ${JSON.stringify(liveKeys())};\n`;
 
-module.exports = {settings, texts, liveKeys, liveKeysDecl, largeBoardSource, source, CONTENT_FILES, WORKER_FILES, REVIEW_FILES, ANALYSIS_FILES, GENERAL_FILES, pageScripts, panelScripts, panelFiles, panelSource, contentSource,
+module.exports = {settings, texts, reviewCore, liveKeys, liveKeysDecl, largeBoardSource, source, CONTENT_FILES, WORKER_FILES, REVIEW_FILES, ANALYSIS_FILES, GENERAL_FILES, pageScripts, panelScripts, panelFiles, panelSource, contentSource,
     workerSource, reviewSource, analysisSource, generalSource, offscreenSource, declSrc, declsOf, methodSrc, clickWiring};

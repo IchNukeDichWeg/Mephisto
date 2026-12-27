@@ -11,7 +11,7 @@ import {moveText, MATCH_VARIANTS, MATCH_HASH, MATCH_MAX_MS, matchRefusal, matchO
 import {showLargeGame, hideLargeGame, pauseLargeGame, resumeLargeGame} from "./large-board.js";
 
 const Core = self.MephistoReviewCore;
-const {scoreText, evalLabel} = Core;
+const {scoreText, evalLabel, FAIRY_ONLY, PGN_VARIANTS} = Core;
 const {ENGINES, MAIA_BANDS, makeEngine, retune, nativeHostAvailable,
        takesRating, ratingSteps, ratingFor, humanLabel} = self.MephistoEngines;
 
@@ -68,8 +68,7 @@ const AN_VARIANTS = [
     ['atomic', 'Atomic', 'panel.atomic'], ['horde', 'Horde', 'panel.horde'], ['racingkings', 'Racing Kings', 'panel.racing_kings'],
     ['trapdoor', 'Trap Door', 'an.trap_door'],
 ];
-// the variants only Fairy-Stockfish can analyse; chess + 960 run on any mainline SF (UCI_Chess960)
-const FAIRY_ONLY = ['crazyhouse', '3check', 'kingofthehill', 'antichess', 'atomic', 'horde', 'racingkings'];
+// the only engine for FAIRY_ONLY; chess and 960 run on any mainline Stockfish (UCI_Chess960)
 const FAIRY_ENGINE = 'fairy-stockfish-14-nnue';
 // Trap Door Chess has rules of its own (lib/trapdoor.js) and an engine of its own, which plays nothing else
 const TRAPDOOR_ENGINE = 'trapdoor-native';
@@ -407,18 +406,6 @@ function rootFrom(fen, v = anVariant()) {
     if (fen) checkStartPos(c, fen.split(/\s+/)[0], v);
     return {c, root: mkNode(c.fen(), c.turn(), null, null, null, state)};
 }
-
-// lichess/PGN variant names -> this chess.js's ids. Unknown names load as standard with a note.
-const PGN_VARIANTS = {
-    'standard': 'chess', 'chess960': 'fischerandom', 'fischerandom': 'fischerandom',
-    'fischerrandom': 'fischerandom', 'crazyhouse': 'crazyhouse', 'three-check': '3check',
-    'threecheck': '3check', 'three check': '3check', 'king of the hill': 'kingofthehill',
-    'kingofthehill': 'kingofthehill', 'antichess': 'antichess', 'giveaway': 'antichess',
-    'atomic': 'atomic', 'horde': 'horde', 'racing kings': 'racingkings', 'racingkings': 'racingkings',
-    // the panel's own Copy PGN writes its config ids; lichess's custom-start games are standard
-    'chess': 'chess', '3check': '3check', 'from position': 'chess',
-    'trap door': 'trapdoor', 'trapdoor': 'trapdoor', 'trap door chess': 'trapdoor',
-};
 
 // The [Variant] tag of the game that LOADS, the first in the text: searched for in the whole text, a tag on
 // a later game of the same file switched the first one to the wrong rules.
