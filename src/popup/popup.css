@@ -171,7 +171,7 @@ body, #mephisto-panel-body { display: flex; }
 #extras .human-error { color: var(--he-light, inherit); }
 body.mephisto-dark #extras .human-error { color: var(--he-dark, inherit); }
 /* why nothing is happening: the one note that must be seen */
-#idle-reason { padding: 4px 8px; border-left: 3px solid var(--mp-warn); border-radius: 3px; background: var(--mp-raised); color: var(--mp-text); }
+#idle-reason { padding: 4px 8px; border-left: 3px solid var(--mp-warn); border-radius: 4px; background: var(--mp-raised); color: var(--mp-text); }
 
 #eval-bar {
     position: absolute;
@@ -185,7 +185,7 @@ body.mephisto-dark #extras .human-error { color: var(--he-dark, inherit); }
        border-box keeps the bar the board's 344px. */
     box-sizing: border-box;
     border: 1px solid #868b93;
-    border-radius: 3px;
+    border-radius: 4px;
     overflow: hidden;
     box-shadow: 0 2px 2px 0 rgb(0 0 0 / 14%);
 }
@@ -264,8 +264,7 @@ body.mephisto-dark #extras .human-error { color: var(--he-dark, inherit); }
     height: 20px;
     margin-top: 4px;
     margin-bottom: 2px;
-    font: 14px 'Roboto', sans-serif;
-    line-height: 18px;
+    font: var(--fs-row)/18px 'Roboto', sans-serif;
     text-align: center;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -410,7 +409,7 @@ body.mephisto-dark #answer .turn-switch.black .turn-thumb {
     margin: 0 -6px;
     padding: 6px;
     border: 0;
-    border-radius: 6px;
+    border-radius: 4px;
     background: none;
     color: var(--mp-text);
     font: inherit;
@@ -438,7 +437,7 @@ body.mephisto-dark #answer .turn-switch.black .turn-thumb {
     height: 32px;
     padding: 0;
     border: 0;
-    border-radius: 6px;
+    border-radius: 4px;
     background: none;
     color: var(--mp-dim);
     font: 600 var(--fs-row)/32px 'Roboto', sans-serif;
@@ -482,7 +481,7 @@ body.mephisto-dark #answer .turn-switch.black .turn-thumb {
     min-height: 32px;
     margin: 0 -6px;
     padding: 0 6px;
-    border-radius: 6px;
+    border-radius: 4px;
 }
 #quick-settings .qs-row.qs-toggle:hover { background: var(--mp-hair); }
 #quick-settings .qs-cb {
@@ -531,9 +530,8 @@ body.mephisto-dark #answer .turn-switch.black .turn-thumb {
     color: var(--mp-text);
 }
 
-/* The search budget's label IS its selector, styled as a label with a caret. Both classes make this
-   (1,2,1), beating `select.browser-default` below (1,1,1); the dark field rules exclude it with :not(). */
-#quick-settings select.browser-default.qs-inline-select {
+/* The search budget's label IS its selector, styled as a label with a caret. */
+#quick-settings select.qs-inline-select {
     width: auto;
     height: auto;
     padding: 0 18px 0 0;
@@ -587,11 +585,6 @@ body.mephisto-dark #answer .turn-switch.black .turn-thumb {
     padding: 0;
     font-size: 15px;
     line-height: 1;
-    background: #fff;
-    color: #000;
-    border: 1px solid var(--mp-ctl);
-    border-radius: 3px;
-    cursor: pointer;
 }
 
 /* Label left, control right, on one line, for rows whose control is a bare value (a
@@ -621,29 +614,31 @@ body.mephisto-dark #answer .turn-switch.black .turn-thumb {
     flex: 1 1 0;
     min-height: 28px;
     padding: 0 12px;
-    font: inherit;
-    background: #fff;
-    color: #000;
+}
+#quick-settings #qs_variant_detect,
+#quick-settings #qs_bot_play,
+#quick-settings #qs_bot_draw {
+    background: var(--mp-bg);
+    color: var(--mp-text);
     border: 1px solid var(--mp-ctl);
     border-radius: 4px;
-    cursor: pointer;
 }
 #quick-settings #qs_variant_detect:hover,
 #quick-settings #qs_bot_play:hover,
-#quick-settings #qs_bot_draw:hover { background: #f0f0f0; }
+#quick-settings #qs_bot_draw:hover { background: var(--mp-hair); }
 #quick-settings #qs_variant_detect:disabled,
 #quick-settings #qs_bot_play:disabled,
 #quick-settings #qs_bot_draw:disabled { opacity: .55; cursor: default; }
 
-#quick-settings select.browser-default,
-#quick-settings input.browser-default {
+#quick-settings select,
+#quick-settings input:not([type=checkbox]) {
     width: 100%;
     height: 28px;
     font-size: var(--fs-row);
-    background: #fff;
-    color: #000;
+    background: var(--mp-bg);
+    color: var(--mp-text);
     border: 1px solid var(--mp-ctl);
-    border-radius: 3px;
+    border-radius: 4px;
     padding: 0 4px;
     margin: 0;
     box-sizing: border-box;
@@ -651,12 +646,12 @@ body.mephisto-dark #answer .turn-switch.black .turn-thumb {
 }
 
 /* the slider is base.css's; above 6px the bottom margin stretches the 6px row gap it collapses into (measured) */
-#quick-settings input[type=range].browser-default {
+#quick-settings input[type=range] {
     height: 6px;
     margin: 10px 0 6px;
     padding: 0;
     border: 0;
-    border-radius: 3px;
+    border-radius: 4px;
     background: linear-gradient(to right, var(--mp-on) var(--fill, 0%), var(--mp-ctl) var(--fill, 0%));
 }
 
@@ -689,24 +684,12 @@ body.mephisto-dark #answer .turn-switch.black .turn-thumb {
 #snap_follow.following { color: var(--mp-on); }   /* colour only: a bolder label was wider and moved the FEN box */
 
 /* Dark mode (Appearance settings -> class `mephisto-dark` on body) */
-body.mephisto-dark #game-detection {
-    color: #fff;
-}
-/* :not([type=range]) and :not(.qs-inline-select): both are painted on the element (a gradient track,
-   a drawn caret), and this more specific background would wipe them. */
-body.mephisto-dark #quick-settings select.browser-default:not(.qs-inline-select),
-body.mephisto-dark #quick-settings input.browser-default:not([type=range]),
-body.mephisto-dark #quick-settings #qs_variant_detect {
-    background: #16171b;
-    color: #fff;
-}
-body.mephisto-dark #quick-settings #qs_variant_detect:hover { background: #202127; }
 /* dark, slim scrollbar for the settings panel (default is a bright light bar) */
 body.mephisto-dark #quick-settings .qs-panels::-webkit-scrollbar {
     width: 8px;
 }
 body.mephisto-dark #quick-settings .qs-panels::-webkit-scrollbar-thumb {
-    background: #34353d;
+    background: var(--mp-line);
     border-radius: 4px;
 }
 body.mephisto-dark #eval-bar {
@@ -714,7 +697,7 @@ body.mephisto-dark #eval-bar {
     border-color: #70757e;
 }
 body.mephisto-dark #alt-lines::-webkit-scrollbar { width: 8px; }
-body.mephisto-dark #alt-lines::-webkit-scrollbar-thumb { background: #34353d; border-radius: 4px; }
+body.mephisto-dark #alt-lines::-webkit-scrollbar-thumb { background: var(--mp-line); border-radius: 4px; }
 
 .mp-svg-icon { display: block; }
 
@@ -777,7 +760,7 @@ body.mephisto-dark #alt-lines::-webkit-scrollbar-thumb { background: #34353d; bo
     margin: 0 2px;
     padding: 0 5px;
     border: 1px solid var(--mp-line);
-    border-radius: 3px;
+    border-radius: 4px;
     background: var(--mp-hair);
     color: var(--mp-text);
     cursor: pointer;
@@ -792,7 +775,7 @@ body.mephisto-dark #alt-lines::-webkit-scrollbar-thumb { background: #34353d; bo
     height: 26px;        /* the FEN box's height, on its line */
     line-height: 26px;
     padding: 0 8px;
-    border-radius: 3px;
+    border-radius: 4px;
     color: var(--mp-dim);
     font-size: var(--fs-row);
 }
@@ -868,7 +851,7 @@ body.mephisto-compact #alt-lines:has(.alt-head) { max-height: 84px; }   /* and a
     white-space: normal;
     padding: 5px 30px 5px 10px;   /* room for #notice-close */
     border-left: 3px solid var(--mp-on);
-    border-radius: 3px;
+    border-radius: 4px;
     background: var(--mp-on-soft);
     color: var(--mp-text);
     text-decoration: none;
@@ -894,10 +877,6 @@ body.mephisto-compact #alt-lines:has(.alt-head) { max-height: 84px; }   /* and a
 }
 #notice-close:hover, #notice-close:focus-visible { color: var(--mp-text); background: var(--mp-bg); }
 #notice-close[hidden] { display: none; }
-body.mephisto-dark #quick-settings #qs_bot_play,
-body.mephisto-dark #quick-settings #qs_bot_draw { background: #2a2b31; color: #e6e6e6; }
-body.mephisto-dark #quick-settings #qs_bot_play:hover,
-body.mephisto-dark #quick-settings #qs_bot_draw:hover { background: #363740; }
 
 #material[hidden], #trap-line[hidden], body.mephisto-compact #material, body.mephisto-compact #trap-line { display: none; }
 #trap-line .trap-count { width: 24px; height: 24px; margin: 0 0 0 4px; padding: 0; border: 1px solid currentColor; border-radius: 4px;
@@ -968,7 +947,7 @@ body.mephisto-dark #quick-settings #qs_bot_draw:hover { background: #363740; }
     gap: 4px;
     margin-top: 5px;     /* the space between the two lines, and above the first */
 }
-#quick-settings .qs-stepper input.browser-default {
+#quick-settings .qs-stepper input {
     flex: 1;
     min-width: 0;
     text-align: center;
@@ -976,18 +955,18 @@ body.mephisto-dark #quick-settings #qs_bot_draw:hover { background: #363740; }
     -moz-appearance: textfield;
     appearance: textfield;   /* the native spinner would be a second, tinier pair doing the same job */
 }
-#quick-settings .qs-stepper input.browser-default::-webkit-outer-spin-button,
-#quick-settings .qs-stepper input.browser-default::-webkit-inner-spin-button {
+#quick-settings .qs-stepper input::-webkit-outer-spin-button,
+#quick-settings .qs-stepper input::-webkit-inner-spin-button {
     -webkit-appearance: none;
     margin: 0;
 }
 #quick-settings .qs-step {
     flex: none;
     width: 28px;
-    height: 28px;        /* matches input.browser-default */
+    height: 28px;        /* matches input */
     padding: 0;
     border: 1px solid var(--mp-line);
-    border-radius: 3px;
+    border-radius: 4px;
     background: var(--mp-bg);
     color: var(--mp-dim);
     font: 15px/1 -apple-system, 'Roboto', system-ui, sans-serif;

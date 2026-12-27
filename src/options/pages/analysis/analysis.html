@@ -10,12 +10,12 @@
         </div>
         <div class="an-load an-load-large">
             <label for="an_lg_fen" data-i18n-tip="an.tip.lg_fen" class="tooltipped an-load-l" data-position="top" data-tooltip="Use Fairy-Stockfish's FEN, not SFEN: w means Sente or Red to move."><span data-i18n="an.lg_fen">FEN (Fairy-Stockfish notation)</span></label>
-            <input id="an_lg_fen" class="rv-input browser-default set-ta" type="text" spellcheck="false">
+            <input id="an_lg_fen" class="rv-input set-ta" type="text" spellcheck="false">
             <button id="an_lg_load" class="set-btn" type="button" data-i18n="an.load_btn">Load</button>
             <button id="an_lg_start" class="set-btn" type="button" data-i18n="an.start_btn">Start position</button>
         </div>
         <label class="an-f an-f-game"><span data-i18n-tip="an.tip.game" class="tooltipped" data-position="top" data-tooltip="Chess uses the board below. Shogi and xiangqi get their own board, analysed by the large-board build of Fairy-Stockfish."><span data-i18n="an.game">Game</span></span>
-            <select id="an_game_select" class="browser-default">
+            <select id="an_game_select">
                 <option value="chess" data-i18n="an.game_chess">Chess</option>
                 <option value="shogi" data-i18n="an.game_shogi">Shogi</option>
                 <option value="xiangqi" data-i18n="an.game_xiangqi">Xiangqi</option>
@@ -45,12 +45,12 @@
                             <button id="an_play_off" class="set-btn" type="button" data-i18n="ui.off">Off</button></div>
                         <div class="an-rows">
                             <label class="an-f an-f-chess"><span data-i18n-tip="an.tip.engine" class="tooltipped" data-position="top" data-tooltip="Which engine analyses the position, for as long as the budget below allows."><span data-i18n="an.engine">Engine</span></span>
-                                <select id="an_engine_select" class="browser-default"></select></label>
+                                <select id="an_engine_select"></select></label>
                             <label class="an-f an-f-chess"><span data-i18n-tip="an.tip.variant" class="tooltipped" data-position="top" data-tooltip="Which rules this board plays by. Loading a PGN with a Variant tag sets it for you. Fairy-only variants switch the engine to Fairy-Stockfish; the human model and the tablebase are standard chess only."><span data-i18n="an.variant">Variant</span></span>
-                                <select id="an_variant_select" class="browser-default"></select></label>
+                                <select id="an_variant_select"></select></label>
                             <label class="an-f an-f-budget"><span data-i18n-tip="an.tip.time" class="tooltipped" data-position="top" data-tooltip="How hard the engine works on each position. Time: it thinks that many seconds, and the last notch is no limit at all -- it keeps thinking until you move on. Depth: it searches exactly that many plies deep and stops, the same answer on any machine. Until you set a time it is 30 seconds, and a search without a limit pauses while the tab is hidden for more than a minute."><span data-i18n="rv.budget">Budget</span></span>
                                 <span class="an-budget-row">
-                                    <select id="an_limit_kind_select" class="browser-default an-kind">
+                                    <select id="an_limit_kind_select" class="an-kind">
                                         <option value="time" data-i18n="rv.time_per_move">Time per move</option>
                                         <option value="depth" data-i18n="rv.depth">Depth</option>
                                     </select>
@@ -63,17 +63,17 @@
                             <button type="button" class="set-adv-btn" aria-expanded="false" aria-controls="an_setup_body"><i></i><span data-i18n="an.setup">Setup</span></button>
                             <div id="an_setup_body" class="set-adv-body an-rows" hidden>
                                 <label class="an-f an-f-chess"><span data-i18n-tip="an.tip.play" class="tooltipped" data-position="top" data-tooltip="Play a game against the engine on the board below. It answers with the search time or depth set here (2 seconds when no time is set, or it has no limit). Its lines and the evaluation stay hidden while you play. To take a move back, step back and play another one."><span data-i18n="an.play">Play against the engine</span></span>
-                                    <select id="an_play_select" class="browser-default">
+                                    <select id="an_play_select">
                                         <option value="" data-i18n="ui.off">Off</option>
                                         <option value="w" data-i18n="an.play_white">I play White</option>
                                         <option value="b" data-i18n="an.play_black">I play Black</option>
                                     </select></label>
                                 <label class="an-f an-f-chess"><span data-i18n-tip="an.tip.engine2" class="tooltipped" data-position="top" data-tooltip="A second engine on the same position, beside the first. The question it answers: does the small net see what the big one sees?"><span data-i18n="an.engine2">Second engine</span></span>
-                                    <select id="an_engine2_select" class="browser-default"></select></label>
+                                    <select id="an_engine2_select"></select></label>
                                 <label class="an-f an-f-chess"><span data-i18n-tip="an.tip.human" class="tooltipped" data-position="top" data-tooltip="The human model shown beside the engine: what a player of this rating would most likely play here."><span data-i18n="an.human">Human model</span></span>
-                                    <select id="an_human_select" class="browser-default"></select></label>
+                                    <select id="an_human_select"></select></label>
                                 <label class="an-f an-f-chess" id="an_band_row"><span data-i18n-tip="an.tip.band" class="tooltipped" data-position="top" data-tooltip="Which rating the human model plays at. Maia 1 has a net per band; Maia 3 is one net with a dial."><span data-i18n="an.band">Rating</span></span>
-                                    <select id="an_band_select" class="browser-default"></select></label>
+                                    <select id="an_band_select"></select></label>
                                 <!-- for= on the number rows, or a click on the name presses the stepper's minus button -->
                                 <label class="an-f an-f-num" for="an_lines_input"><span data-i18n-tip="an.tip.lines" class="tooltipped" data-position="top" data-tooltip="How many engine lines to list and draw on the board."><span data-i18n="an.lines">Multi Lines</span></span>
                                     <span class="set-step"><input id="an_lines_input" type="number" min="1" max="5" step="1"></span></label>
@@ -184,19 +184,19 @@
         <div id="an_match_body" class="set-adv-body" hidden>
             <div class="an-rows">
                 <label class="an-f"><span data-i18n-tip="an.tip.match" class="tooltipped" data-position="top" data-tooltip="Two engines play each other from the chosen position, colours alternating each game, one thread each. The games play out on the board above."><span data-i18n="an.match_a">Engine A</span></span>
-                    <select id="an_match_a" class="browser-default"></select></label>
+                    <select id="an_match_a"></select></label>
                 <label class="an-f"><span data-i18n-tip="an.tip.match" class="tooltipped" data-position="top" data-tooltip="Two engines play each other from the chosen position, colours alternating each game, one thread each. The games play out on the board above."><span data-i18n="an.match_b">Engine B</span></span>
-                    <select id="an_match_b" class="browser-default"></select></label>
+                    <select id="an_match_b"></select></label>
                 <label class="an-f"><span data-i18n-tip="an.tip.match_budget" class="tooltipped" data-position="top" data-tooltip="Depth: every move is searched exactly that many plies deep. Milliseconds: every move gets that much thinking time."><span data-i18n="an.match_budget">Budget per move</span></span>
                     <span class="an-pair">
-                        <select id="an_match_kind" class="browser-default">
+                        <select id="an_match_kind">
                             <option value="depth" data-i18n="rv.depth">Depth</option>
                             <option value="time" data-i18n="an.match_ms">Milliseconds</option>
                         </select>
                         <input id="an_match_value" type="number" min="1" max="40" step="1" value="8">
                     </span></label>
                 <label class="an-f"><span data-i18n="an.match_start">Start from</span>
-                    <select id="an_match_from" class="browser-default">
+                    <select id="an_match_from">
                         <option value="standard" data-i18n="an.match_std">Standard start</option>
                         <option value="current" data-i18n="an.match_cur">Current position</option>
                     </select></label>

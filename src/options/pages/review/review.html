@@ -25,11 +25,11 @@
                         </span>
                     </div>
                     <div class="set-ctl rv-btns">
-                        <select id="rv_fetch_site" class="rv-select browser-default">
+                        <select id="rv_fetch_site" class="rv-select">
                             <option value="chesscom">chess.com</option>
                             <option value="lichess">lichess</option>
                         </select>
-                        <input id="rv_user" class="rv-input browser-default" type="text" data-i18n-ph="rv.user_ph" placeholder="username" spellcheck="false">
+                        <input id="rv_user" class="rv-input" type="text" data-i18n-ph="rv.user_ph" placeholder="username" spellcheck="false">
                         <button id="rv_fetch_btn" class="set-btn" type="button" data-i18n="rv.fetch">Fetch games</button>
                     </div>
                 </div>
@@ -45,7 +45,7 @@
                         </span>
                     </div>
                     <div class="set-ctl">
-                        <textarea id="rv_pgn" class="rv-pgn browser-default" spellcheck="false"
+                        <textarea id="rv_pgn" class="rv-pgn" spellcheck="false"
                                   placeholder="[Event &quot;Live Chess&quot;] ... 1. e4 e5 2. Nf3 ..."></textarea>
                     </div>
                 </div>
@@ -53,7 +53,7 @@
                 <div id="rv_games_row" class="set-row hidden">
                     <div class="set-lbl"><span data-i18n="rv.which_game">Which game</span></div>
                     <div class="set-ctl rv-wide">
-                        <select id="rv_game_select" class="rv-select browser-default"></select>
+                        <select id="rv_game_select" class="rv-select"></select>
                     </div>
                 </div>
 
@@ -109,7 +109,7 @@
                         </span>
                     </div>
                     <div class="set-ctl">
-                        <select id="rv_mode" class="rv-select browser-default">
+                        <select id="rv_mode" class="rv-select">
                             <option value="own" data-i18n="rv.mode_own">Mephisto's engine - offline, configurable</option>
                             <option value="local" data-i18n="rv.mode_local">chess.com's classifier - offline, on this machine</option>
                             <option value="online" data-i18n="rv.mode_online">chess.com Game Review - sends the game to chess.com</option>
@@ -133,7 +133,7 @@
                         </span>
                     </div>
                     <div class="set-ctl">
-                        <select id="rv_depth_preset" class="rv-select browser-default">
+                        <select id="rv_depth_preset" class="rv-select">
                             <option value="12" data-i18n="rv.preset_quick">Quick - depth 12</option>
                             <option value="16" data-i18n="rv.preset_standard">Standard - depth 16</option>
                             <option value="18" data-i18n="rv.preset_deep">Deep - depth 18</option>
@@ -178,7 +178,7 @@
                         </span>
                     </div>
                     <div class="set-ctl">
-                        <select id="rv_ee_tier" class="rv-select browser-default"></select>
+                        <select id="rv_ee_tier" class="rv-select"></select>
                     </div>
                 </div>
                 </div>
@@ -282,13 +282,13 @@
                                 </span>
                             </div>
                             <div class="set-ctl rv-btns">
-                                <select id="rv_variant" class="rv-select browser-default">
+                                <select id="rv_variant" class="rv-select">
                                     <option value="chess" data-i18n="an.game_chess">Chess</option>
                                     <option value="chess960" data-i18n="panel.chess960">Chess960</option>
                                     <option value="variant" data-i18n="rv.variant_variants">Chess variants</option>
                                     <option value="4pc" data-i18n="rv.variant_4pc">4-player chess</option>
                                 </select>
-                                <select id="rv_variant_which" class="rv-select browser-default hidden">
+                                <select id="rv_variant_which" class="rv-select hidden">
                                     <option value="crazyhouse" data-i18n="panel.crazyhouse">Crazyhouse</option>
                                     <option value="3check" data-i18n="panel.three_check">Three-check</option>
                                     <option value="kingofthehill" data-i18n="panel.king_of_the_hill">King of the Hill</option>
@@ -313,7 +313,7 @@
                                 </span>
                             </div>
                             <div class="set-ctl">
-                                <select id="rv_engine" class="rv-select browser-default"></select>
+                                <select id="rv_engine" class="rv-select"></select>
                             </div>
                         </div>
 
@@ -333,7 +333,7 @@
                                 </span>
                             </div>
                             <div class="set-ctl rv-budget">
-                                <select id="rv_limit_kind" class="rv-select rv-narrow browser-default">
+                                <select id="rv_limit_kind" class="rv-select rv-narrow">
                                     <option value="depth" data-i18n="rv.depth">Depth</option>
                                     <option value="time" data-i18n="rv.time_per_move">Time per move</option>
                                 </select>
@@ -376,7 +376,7 @@
                                 </span>
                             </div>
                             <div class="set-ctl">
-                                <select id="rv_cpu" class="rv-select browser-default">
+                                <select id="rv_cpu" class="rv-select">
                                     <option value="low" data-i18n="rv.cpu_low">Low - 1 engine</option>
                                     <!-- wireCpuUse writes these labels: the engine count depends on the cores -->
                                     <option value="normal">Normal</option>
@@ -399,13 +399,13 @@
                                 </span>
                             </div>
                             <div class="set-ctl rv-btns">
-                                <select id="rv_human" class="rv-select browser-default">
+                                <select id="rv_human" class="rv-select">
                                     <option value="" data-i18n="rv.off">Off</option>
                                     <option value="maia" data-i18n="rv.maia1">Maia 1 (band)</option>
                                     <option value="maia2" data-i18n="rv.maia2">Maia 2 (you vs opponent)</option>
                                     <option value="maia3" data-i18n="rv.maia3">Maia 3 (rating)</option>
                                 </select>
-                                <select id="rv_maia_band" class="rv-select rv-narrow browser-default hidden">
+                                <select id="rv_maia_band" class="rv-select rv-narrow hidden">
                                 </select>
                                 <span id="rv_maia3_wrap" class="set-step hidden"><input id="rv_maia3_elo" type="number" min="600" max="2600" step="100"></span>
                             </div>
@@ -572,7 +572,7 @@
                     </div>
                     <div class="rv-btns">
                         <button id="rv_li_import" class="set-btn" type="button" data-i18n="rv.lichess_import">Import to lichess</button>
-                        <input id="rv_li_study" class="rv-input rv-study-url browser-default" type="text" spellcheck="false" autocomplete="off"
+                        <input id="rv_li_study" class="rv-input rv-study-url" type="text" spellcheck="false" autocomplete="off"
                                data-i18n-ph="rv.study_url_ph" placeholder="lichess study URL">
                         <button id="rv_li_study_btn" class="set-btn" type="button" data-i18n="rv.add_to_study">Add to my study</button>
                     </div>
@@ -627,7 +627,7 @@
                         </span>
                     </div>
                     <div class="set-ctl">
-                        <input id="rv_me" class="rv-input rv-me browser-default" type="text" spellcheck="false" autocomplete="off"
+                        <input id="rv_me" class="rv-input rv-me" type="text" spellcheck="false" autocomplete="off"
                                data-i18n-ph="rv.me_ph" placeholder="name1, name2">
                     </div>
                 </div>

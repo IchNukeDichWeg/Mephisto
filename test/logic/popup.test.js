@@ -1804,7 +1804,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 { const psrc = panelSource(); const csrc = contentSource();
     const rh = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8'), rc = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
     ok('Game Review: the study URL field is styled like its neighbours',
-       /id="rv_li_study" class="rv-input rv-study-url browser-default"/.test(rh)); }
+       /id="rv_li_study" class="rv-input rv-study-url"/.test(rh)); }
 
 { const psrc = panelSource(); const csrc = contentSource();
     const dir = ROOT + '/src/i18n/locales/', bad = [];
@@ -5869,17 +5869,16 @@ print(json.dumps(r))`;
     ok('CSS-2 (3.1.335): the inline select rule (with its caret) is found', !!inline);
     if (!inline) return;
     const isel = inline.sels.find(s => /qs-inline-select$/.test(s)), is = spec(isel);
-    // #qs_search_mode carries browser-default too; every browser-default select rule must lose to the
-    // inline rule or not match it at all
-    const boxy = rs.filter(r => r !== inline && r.sels.some(s => /select\.browser-default/.test(s) && !/(:hover|::|option)/.test(s)));
-    ok('CSS-2 (3.1.335): the browser-default select rules are found (light, dark)', boxy.length >= 2, boxy.length);
+    // #qs_search_mode is a list as well; every rule for all lists must lose to the inline rule or not match it
+    const boxy = rs.filter(r => r !== inline && r.sels.some(s => /#quick-settings select(?![\w.])/.test(s) && !/(:hover|::|option)/.test(s)));
+    ok('CSS-2 (3.1.335): the rule for every list is found, one for both themes', boxy.length === 1, boxy.length);
     for (const r of boxy) {
-        const s = r.sels.find(x => /select\.browser-default/.test(x));
+        const s = r.sels.find(x => /#quick-settings select(?![\w.])/.test(x));
         const excluded = /:not\(\.qs-inline-select\)/.test(s);
         ok(`CSS-2 (3.1.335): "${s}" does not restyle the inline search-budget select`, excluded || gt(is, spec(s), inline.at > r.at), { inline: is, other: spec(s) });
     }
-    const pl = rs.find(r => r.sels.includes('#quick-settings select.browser-default'));
-    ok('CSS-2 (3.1.335): other selects keep the full-width box', !!pl && !/:not/.test(pl.sels.join()) && /width: 100%/.test(pl.body));
+    const pl = rs.find(r => r.sels.includes('#quick-settings select'));
+    ok('CSS-2 (3.1.335): other selects keep the full-width box', !!pl && !/select:not/.test(pl.sels.join()) && /width: 100%/.test(pl.body));
 })();
 (() => {
     // The premise: Human Move Times rewrites only the think time in fresh_timing; the move time

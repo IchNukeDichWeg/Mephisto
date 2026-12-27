@@ -3963,8 +3963,8 @@ const G7 = (() => {
     const st = run([F, 'live'], ['quiet', 'live', 'off', 'live']);
     ok('SIMP-NET: picking writes the switch and the mode; Off keeps the mode; the tolerance row shows only while it is on',
        JSON.stringify(st) === JSON.stringify([['off', F, 'live', T], ['quiet', T, 'quiet', F], ['live', T, 'live', F], ['off', F, 'live', T], ['live', T, 'live', F]]), st);
-    ok('SIMP-NET: one row holds the hidden switch, a hidden browser-default mode select and the view; the tolerance row sits under Panel Advanced',
-       /<div class="set-row" id="safety_net_row">[\s\S]*?<input id="safety_net_checkbox" type="checkbox" hidden title="Playing with a Net" data-i18n-title="set\.safety_net">\s*<select id="safety_net_mode_select" class="browser-default hidden" hidden>[\s\S]*?<select id="safety_net_view">/.test(gh)
+    ok('SIMP-NET: one row holds the hidden switch, a hidden mode select and the view; the tolerance row sits under Panel Advanced',
+       /<div class="set-row" id="safety_net_row">[\s\S]*?<input id="safety_net_checkbox" type="checkbox" hidden title="Playing with a Net" data-i18n-title="set\.safety_net">\s*<select id="safety_net_mode_select" class="hidden" hidden>[\s\S]*?<select id="safety_net_view">/.test(gh)
        && /<div class="set-adv-body" id="panel_adv" hidden>[\s\S]*<div class="set-row" id="safety_net_drop_row">[\s\S]*<\/section>\s*<section id="autoplay"/.test(gh) && !/safety_net_mode_row/.test(gh + gj));
     const all = gj + gh + psrc + fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8');
     ok('SIMP-NET: Warn When At Most is no setting any more; quiet mode falls back on SAFETY_NET_MAX = 3',

@@ -247,7 +247,7 @@ function strengthEvidence(color, s) {
 
 // Compare two ratings: arithmetic over the stored sweep
 function renderCompareControl(bands) {
-    const pick = (id, sel, name) => `<select id="${id}" class="rv-select browser-default" aria-label="${esc(name)}">`
+    const pick = (id, sel, name) => `<select id="${id}" class="rv-select" aria-label="${esc(name)}">`
         + bands.map(b => `<option value="${b}"${b === sel ? ' selected' : ''}>${b}</option>`).join('') + '</select>';
     $('rv_strength_compare').innerHTML = `<details class="set-details"><summary>${esc(tr('rv.cmp_h', 'Compare two ratings'))}</summary>
         <div class="rv-str-cmp-ctl">${pick('rv_cmp_a', bands[0], tr('rv.cmp_first', 'First rating'))}
