@@ -10,7 +10,7 @@ The full detail behind the [Automated play](../README.md#automated-play) section
   Forced moves and true recaptures queue as a real site premove.
 - **Pondering** - searches the opponent's top 5 replies at full threads during their think. Off, their turn is capped at
   two threads (premove certification needs depth 14).
-- **Play Book Moves** - the opening from the Explorer, weighted-random among replies with 20+ games and within 40cp of
+- **Book Moves** - the opening from the Explorer, weighted-random among replies with 20+ games and within 40cp of
   best. **Your own opening book** - load a Polyglot `.bin` to play from that instead.
 - **Player book** - an opening book built from a real person's public games and *played*, weighted by how often they
   played each move. Use your own username for your repertoire or anyone else's to borrow theirs (`lichess:name` or

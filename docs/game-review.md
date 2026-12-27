@@ -4,7 +4,7 @@ The full detail behind the [Game Review](../README.md#game-review) section of th
 
 ## Game review (offline)
 
-**Settings → Game Review.** Paste a PGN, load a `.pgn`, or fetch recent games from Chess.com's or Lichess's public API.
+**Game Review** in the menu of the options page. Paste a PGN, load a `.pgn`, or fetch recent games from Chess.com's or Lichess's public API.
 The game you are playing gets there in one click: **Review Game** on the panel's Tools tab.
 **Nothing leaves your machine**: the search runs in the extension's own engine.
 
@@ -84,14 +84,14 @@ The game you are playing gets there in one click: **Review Game** on the panel's
   drops every glyph, eval and comment (measured), so use **Add to my study** (a token with the `study:write` scope) to
   keep them.
 - **Fit Humanize to a player** - counts a player's centipawn losses in the Humanize bands to get the move mix that
-  reproduces them. It sets sliders that play only with **Err Like Your Rating** off.
+  reproduces them. It sets the shares of the **Custom mix** and switches the **Error Model** to it.
 
 <img src="game-review.png" alt="The game review page" width="70%">
 
 ## chess.com Game Review
 
 **chess.com's own Game Review, on Mephisto's board:** the real service, not an imitation. Load a game, press **Ask
-Chess.com**, and every move comes back with chess.com's verdict, the coach's commentary, both accuracies and the named
+chess.com**, and every move comes back with chess.com's verdict, the coach's commentary, both accuracies and the named
 opening, plus the centipawn score behind the eval bar and graph.
 
 It runs on **your own chess.com account**, as their site does (Diamond reviews without limit; a free account gets the

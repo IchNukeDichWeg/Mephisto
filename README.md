@@ -95,9 +95,9 @@ most every 12 hours, from the service worker, so the chess page never makes the 
 
 ### Automatic updates (opt-in)
 
-Chrome never updates an extension you loaded yourself, so Mephisto can: **Settings → Updates**, **off by default**.
-Switch it on, choose your extension folder
-once, and updating is one button that fetches the ~3 MB archive, writes it over that folder and reloads the extension.
+Chrome never updates an extension you loaded yourself, so Mephisto can: **Settings → Updates and diagnostics**, **off by
+default**. Switch on **Automatic Updates**, choose your extension folder once, and updating is one
+button that fetches the ~3 MB archive, writes it over that folder and reloads the extension.
 
 It never installs by itself, never touches the bundled engines, refuses any folder that isn't this extension, and
 checks the whole archive in memory before writing anything. Updating by hand still works as before.
@@ -116,12 +116,12 @@ the one exception, and it is opt-in.
 | **Stockfish 18 NNUE** | The previous mainline, kept so a review can be repeated against the engine that produced it. |
 | **Stockfish 11 HCE** | Classical eval, no NNUE. Light and fast. |
 | **Fairy-Stockfish 14 NNUE** | Required for [variants](#variants); each has its own bundled net. |
-| **Maia** | Plays like a person of the rating you set in **Play like** (600-2600, changed live; Maia-3, a transformer conditioned on the rating). **Use opponent's rating** switches to Maia-2, which also takes the opponent's rating (read off the page on Lichess, or typed in), so a 1200 facing a 2000 plays differently from a 1200 facing a 1200. Maia-3 plays the first ten plies, which Maia-2 was never trained on; after them Maia-2 reads ratings in bands of 100, with one band under 1100 and one from 2000 up. A saved Maia-1 or Maia-2 pick moves across at its rating. Maia-1's per-band nets are still in the Analysis page's **Compare nets**. |
+| **Maia** | Plays like a person of the rating you set in **Play like** (600-2600, changed live; Maia-3, a transformer conditioned on the rating). **Opponent's rating** set to **Theirs** switches to Maia-2, which also takes the opponent's rating (read off the page on Lichess, or typed in), so a 1200 facing a 2000 plays differently from a 1200 facing a 1200. Maia-3 plays the first ten plies, which Maia-2 was never trained on; after them Maia-2 reads ratings in bands of 100, with one band under 1100 and one from 2000 up. A saved Maia-1 or Maia-2 pick moves across at its rating. Maia-1's per-band nets are still in the Analysis page's **Compare nets**. |
 | **Elite Leela** | A Leela net trained on the **Lichess Elite Database** (human games at 2200+). One forward pass: policy for the move, its own WDL head for the score. |
 | **Tetrarch (4-player)** | Four-player chess only; see [four-player chess](#four-player-chess). One-time install. |
 | **Trap Door engine (local)** | Trap Door Chess only, for example [TrapDoorEngine](https://github.com/IchNukeDichWeg/trapdoor-chess); see [Trap Door Chess](#trap-door-chess). |
-| **Remote / native** | A real engine binary outside the browser; see [full-power engines](#full-power-native-engines-optional). |
-| **Rodent IV (native)** | A character engine with 36 personalities (Tal, Petrosian, Pawnsacker...) picked in Settings. Build once with `native-host/build-rodent.sh`, then run the installer. |
+| **Stockfish (local)**, **Fairy (local)**, **Remote Engine** | A real engine binary outside the browser; see [full-power engines](#full-power-native-engines-optional). |
+| **Rodent IV (local)** | A character engine with 36 personalities (Tal, Petrosian, Pawnsacker...) picked in Settings. Build once with `native-host/build-rodent.sh`, then run the installer. |
 | **Stockfish 18 / 17.1 (online)** | Server-side Stockfish over HTTPS for a machine that cannot run one locally. **The position leaves your machine on every move** (one line only), so a local engine is faster and private. |
 
 <img src="https://raw.githubusercontent.com/IchNukeDichWeg/Mephisto/master/docs/maia3.png" alt="Maia with the 600-2600 rating slider" width="49%"> <img src="https://raw.githubusercontent.com/IchNukeDichWeg/Mephisto/master/docs/variants.png" alt="Atomic on Lichess, analysed by Fairy-Stockfish" width="49%">
@@ -129,8 +129,8 @@ the one exception, and it is opt-in.
 *Maia's live rating slider · Atomic analysed by Fairy-Stockfish*
 
 Illegal scraped positions are blocked before they can crash the engine, and a crashed engine restarts automatically (3
-attempts). **Strength cap** limits any Stockfish or Fairy engine to a target Elo on a slider that follows that engine's
-real `UCI_Elo` range.
+attempts). The **Elo** slider caps any Stockfish or Fairy engine at a target strength, within that engine's real
+`UCI_Elo` range.
 
 ### Variants
 
@@ -150,7 +150,7 @@ own sections below.
 
 ### Analysis in the panel
 
-- **Multiple lines** (MultiPV), each drawn with its rank and score (on a human net, its probability instead).
+- **Multi Lines** (MultiPV), each drawn with its rank and score (on a human net, its probability instead).
 - **Eval bar** and a Lichess-style **eval history graph** marking opening, middlegame and endgame.
 - **Threat analysis** (the opponent's strongest reply), **Move confidence** (how much better best is than second) and
   **Explain moves** (names the tactic, and stays quiet when it cannot be sure).
@@ -185,7 +185,7 @@ least-confident squares.*
 
 ### The Analysis page
 
-A page of its own (**Settings → Analysis**) for studying rather than playing: a board you play on with a move list and
+A page of its own (**Analysis** in the menu of the options page) for studying rather than playing: a board you play on with a move list and
 Copy FEN/PGN, the engine's lines next to what a human of a chosen rating would play, a search budget in time or depth
 (or `go infinite`), W/D/L, and the moves of a loaded Polyglot book. The budget starts at 30 seconds; a search without
 a limit pauses while its tab is hidden for more than a minute.
@@ -200,7 +200,7 @@ a limit pauses while its tab is hidden for more than a minute.
 
 ### Game Review
 
-**Settings → Game Review.** Paste a PGN, load a `.pgn`, or fetch recent games from Chess.com's or Lichess's public API.
+**Game Review** in the menu of the options page. Paste a PGN, load a `.pgn`, or fetch recent games from Chess.com's or Lichess's public API.
 The game you are playing gets there in one click: **Review Game** on the panel's Tools tab.
 
 - **Offline review** - the search runs in the extension's own engine, and nothing leaves your machine. It takes chess,
@@ -225,7 +225,7 @@ How each part works and what it was measured against: [docs/game-review.md](http
   **Manual Mode** plays on your key, and **Hand & Brain** names the piece and leaves the move to you.
 - **Premove** - has a checked answer to the opponent's predicted move ready. A wrong guess costs nothing.
 - **Pondering** - searches the opponent's top 5 replies during their think.
-- **Play Book Moves** - the opening from the Explorer, or from your own Polyglot `.bin`.
+- **Book Moves** - the opening from the Explorer, or from your own Polyglot `.bin`.
 - **Player book** - an opening book built from a real person's public games.
 - **Opponent prep** - what this opponent has played in the position, from their recent public games.
 - **Endgame tablebase** (off by default) - solved positions at 7 pieces or fewer, from your own Syzygy files or from
@@ -543,7 +543,7 @@ Any other UCI engine that lists `trapdoor` under its `UCI_Variant` option works 
 
 ## Languages
 
-**Settings → Appearance → Language**, applied immediately without a reload. English, Deutsch, Español, Français,
+**Appearance → Language** on the options page, applied immediately without a reload. English, Deutsch, Español, Français,
 Português, Italiano, Nederlands, Polski, Türkçe, Русский, 中文, हिन्दी, 日本語, 한국어, each listed in its own language. A new
 install starts in your browser's language if it is one of these, and in English if not.
 
@@ -558,8 +558,8 @@ are left alone on purpose. `node tools/i18n.mjs` adds, renames and deletes texts
 
 ## Settings reference
 
-Right-click the toolbar icon → **Options**, or use the gear in the panel. Most of Quick Settings in the panel is also on
-that page and writes to the same storage; Eval Bar, Eval History, Variant, Tablebase Display, Panel Opacity, Dock and
+Right-click the toolbar icon → **Options**, or use the gear in the panel. Most of the settings in the panel are also on
+that page and write to the same storage; Eval Bar, Eval History, Variant, Tablebase Display, Panel Opacity, Dock and
 the Maia opponent's rating are only in the panel. Everything but the engine applies to the next move without
 a reload; for a new engine, close the panel in an open game tab and open it again. **Every setting
 has a short help behind its (i), in all fourteen languages.** Where the short help leaves something out, its More link
@@ -585,13 +585,13 @@ is translated into your language; the code never is, so it can be searched for a
 technical detail (a file name, an HTTP status, the browser's own text) is in the console, and in the text **Copy error &
 open ticket** prepares. A code is never reused: a retired one stays retired.
 
-### Automatic updates (Settings → Updates)
+### Automatic updates (Settings → Updates and diagnostics)
 
 | Code | What happened | What to do |
 |---|---|---|
 | `MPH-U01` | The folder you picked has no `manifest.json`, so it is not an unpacked extension. | Pick the folder you loaded in `chrome://extensions` with **Load unpacked**. |
 | `MPH-U02` | The folder holds a different extension, not Mephisto. | Pick the folder you loaded in `chrome://extensions` with **Load unpacked**. Nothing is written to a folder that fails this check. |
-| `MPH-U03` | Install was pressed while Automatic Updates is switched off. | Switch it on under Settings → Updates. |
+| `MPH-U03` | Install was pressed while Automatic Updates is switched off. | Switch it on under Settings → Updates and diagnostics. |
 | `MPH-U04` | Chrome withholds the extension's access to the release hosts (its site access is restricted in `chrome://extensions`). | Switch automatic updates off and on again to ask for it, or set Mephisto's site access back to *On all sites* in `chrome://extensions`. |
 | `MPH-U05` | No extension folder is saved, or Chrome stopped allowing writes to it (it can lapse across restarts). | Press **Choose Extension Folder** and allow access. |
 | `MPH-U06` | GitHub, or the extension's own release lookup, did not answer, or the download broke off or was silent for 30 s. | Check your connection and try again. Updating by hand still works. |
@@ -608,16 +608,16 @@ open ticket** prepares. A code is never reused: a retired one stays retired.
 | `MPH-U18` | A file write failed while an update, a finish or a roll back was putting files in place (a file locked by antivirus, a disk error), so the folder holds parts of two versions. The browser's own message is in the console. | Press **Finish Interrupted Update** or **Roll Back**, whichever Settings shows, before the extension is next loaded. |
 | `MPH-U19` | The folder holds Mephisto, but not the copy Chrome is running (the zip extracted twice, say, or an older extracted zip): a check file written into it is not served by the running extension, or its manifest key is another one. Nothing else is written to it. | Pick the folder `chrome://extensions` shows for Mephisto. |
 
-### Puzzle database (Settings → Puzzle Database)
+### Puzzle database (Settings → Puzzles → Puzzle Database)
 
 | Code | What happened | What to do |
 |---|---|---|
 | `MPH-P01` | You picked the `.zst` file; browsers cannot decompress zstd. | Run `unzstd lichess_db_puzzle.csv.zst`, then pick the `.csv`. |
 | `MPH-P02` | The import stopped with an error (details in the console). Positions already written are kept. | Run the import again; it continues over the same keys. |
 | `MPH-P03` | The file was read but no puzzle in it was recognised (wrong CSV, or empty). | Pick `lichess_db_puzzle.csv` or a Chess.com puzzle CSV. |
-| `MPH-P04` | The stored database could not be read. | Reload the page; if it persists press **Remove** and import again. |
+| `MPH-P04` | The stored database could not be read. | Reload the page; if it persists press **Remove All** and import again. |
 
-### Settings import (Settings → Import Settings)
+### Settings import (Settings → Updates and diagnostics → Import Settings)
 
 | Code | What happened | What to do |
 |---|---|---|
@@ -627,13 +627,13 @@ open ticket** prepares. A code is never reused: a retired one stays retired.
 | `MPH-S04` | Chrome refused to write a setting, usually because the disk is full (the browser's own message is in the console). The page shows the new value, but the old one comes back after a restart. | Free some space, then make the change again. |
 | `MPH-S05` | Chrome could not read the stored settings. Mephisto runs on defaults, saves no change over the real ones, and refuses Export, Import and Restore Defaults. It reads again on the next change and then shows your settings by itself; Game Review and Analysis keep what is on screen until you reload. | Reload the page. If it stays, restart the browser. |
 
-### Opening book (Settings → Own Opening Book)
+### Opening book (Settings → Beyond the engine → Own Opening Book)
 
 | Code | What happened | What to do |
 |---|---|---|
 | `MPH-B01` | The file is not a Polyglot book: empty, a length that is not a multiple of 16 bytes, or entries out of order. | Pick a `.bin` in the Polyglot format. |
 
-### Endgame tablebase (Settings → Tablebase)
+### Endgame tablebase (Settings → Beyond the engine → Local Tablebases)
 
 | Code | What happened | What to do |
 |---|---|---|

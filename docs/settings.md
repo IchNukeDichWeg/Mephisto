@@ -7,9 +7,9 @@ The help under a setting is short. This page has the long text for the settings 
 <a id="mephisto_communicates_with_a_chess"></a>
 ### Engine
 
-Which engine evaluates positions. WASM engines run inside this browser; the local ones need their native host installed; Remote Engine needs remote-engine.py (in "src/scripts") running. The two Cloud entries are a real Stockfish on somebody else's server: they need nothing installed, which is the point on a machine that cannot run a strong engine, but THE POSITION LEAVES YOUR MACHINE on every move.
+Which engine evaluates positions. WASM engines run inside this browser; the local ones need their native host installed; Remote Engine needs remote-engine.py (in "src/scripts") running. The two online entries are a real Stockfish on somebody else's server: they need nothing installed, which is the point on a machine that cannot run a strong engine, but THE POSITION LEAVES YOUR MACHINE on every move.
 
-A local engine is both faster and private, so cloud is a fallback, not an upgrade. chess-api.com follows Search Time or Search Depth (depth 18 at most), stockfish.online only Search Depth (15 at most); both return one line. A game tab that is already open keeps its engine until you close the panel there and open it again.
+A local engine is both faster and private, so the online entries are a fallback, not an upgrade. chess-api.com follows Search Time or Search Depth (depth 18 at most), stockfish.online only Search Depth (15 at most); both return one line. A game tab that is already open keeps its engine until you close the panel there and open it again.
 
 <a id="four_player_mode"></a>
 ### Four-player Mode
@@ -357,7 +357,7 @@ On chess.com it is used only against the computer and on puzzle pages, not in li
 <a id="humanize_target_acc"></a>
 ### Target Accuracy
 
-Aim the game's accuracy at this number, 50 to 99 (0 = off). Each move is picked by the accuracy it will itself score (the win chance it gives away, the Lichess formula Live Stats and the Game Review use), so the game closes on the target.
+Aim the game's accuracy at this number, 50 to 99 (0 = off), with **Error Model** on Target accuracy. Each move is picked by the accuracy it will itself score (the win chance it gives away, the Lichess formula Live Stats and the Game Review use), so the game closes on the target.
 
 The custom mix's values still set the limits: no move past the worst band you gave a share, no blunders in a decided game, and never a move that leaves you worse than -2.5 while the game is still alive. The Humanize Guards win over the target, so a won game can finish above it. With Maia or Elite Leela as the engine the target stands down: the rating sets the strength there. Starts once four of your moves are graded.
 

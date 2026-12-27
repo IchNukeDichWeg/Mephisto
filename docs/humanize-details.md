@@ -2,7 +2,7 @@
 
 The full detail behind the [Humanize](../README.md#humanize) section of the README: how each option works and what it was measured against. Moved here from the README unchanged.
 
-**Target accuracy (optional)** aims the game's accuracy at a number you set. Each move is picked by the accuracy it
+**Target accuracy**, one of the three choices of **Error Model**, aims the game's accuracy at a number you set. Each move is picked by the accuracy it
 will itself score (the win chance it gives away, graded the way Live Stats and the Game Review grade it), so the game
 closes on the target. Your thresholds still set the limits, and while the game is alive it never plays into a position
 worse than -2.5. Measured over 144 simulated games against Stockfish at 1500 and 2200 Elo, scored by the Game Review:
@@ -10,7 +10,7 @@ targets of 85 to 95 land within about a point (90 -> 90.0 and 89.8). Lower targe
 back: 75 reached 75.5 against the 1500 but only 83.7 against the 2200. Live on Lichess, targets 90 and 80 came out at
 91.4% and 78.8%.
 
-**Guards (on by default)** keep a planned deviation from doing what nobody plays on purpose: hanging a minor piece or
+**Humanize Guards (on by default)** keep a planned deviation from doing what nobody plays on purpose: hanging a minor piece or
 more by exchange count (a pawn en prise stays allowed - that is the error people make), giving back a winning position
 (from +3.00 no mistakes or blunders, and nothing below 60% of the eval), or skipping the punishment of a blunder (after
 a two-pawn gift the deviation rate drops to a fifth, after a five-pawn one to a twentieth, and a deviation must still
@@ -31,7 +31,7 @@ Maia gives under 1%, against 3% for players). Before move 8 a deviation needs Ma
 stays a repertoire; without a Maia read the engine's move is played there. It uses the 88 MB Maia-3 net (downloaded the
 first time) and standard chess only; until it has answered, the plain pick stands in.
 
-**Err Like Your Rating (on by default)** replaces the sliders with what players of the Play-like rating actually do: each
+**Like your rating**, the default **Error Model**, replaces the custom mix with what players of the Play-like rating actually do: each
 move's quality is drawn from their measured spread, graded the way the Game Review grades (win% given away), and a
 mistake the position cannot offer is owed and played later where one exists. Measured with
 `tools/humanize-study/sim-human.mjs` at 1500: 10.0% inaccuracies, 5.4% mistakes, 1.9% blunders per move against the
@@ -45,9 +45,8 @@ the drawn kind plays a milder move and owes the error: at 1500, hung pawns went 
 (players 14%) and from 39% to 24% of the mistakes (players 22%); blunders are still about half hung pawns (players 26%). Inside that kind it prefers
 an error that still looks fine two moves deep, the miss a person makes: players' errors are like that far more often
 than an engine list's (1400: 28 / 16 / 10% of inaccuracies / mistakes / blunders, more at higher ratings), and at 1500
-ours went from 18 / 5 / 0% to 18 / 9 / 5%. The default sliders,
-for comparison, measure 1.0 / 0.0 / 0.4; they still apply with this option off, and an install whose mix was tuned
-before 3.1.323 keeps it off. **Think Like Your Time
+ours went from 18 / 5 / 0% to 18 / 9 / 5%. The default **Custom mix**,
+for comparison, measures 1.0 / 0.0 / 0.4, and an install whose mix was tuned before 3.1.323 stays on it. **Think Like Your Time
 Control (optional)** draws each think from how long players spent per move at that time control, phase and clock
 left, about 2% of the game per blitz move, much less with the clock running out - with a person's spread. A move it is
 about to get wrong takes longer, as people's do: in blitz a blunder about 1.4x an average move, a good move 0.9x. And
