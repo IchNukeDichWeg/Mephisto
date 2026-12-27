@@ -731,6 +731,8 @@ part('BOOT', async () => {
     eq('CONFIG: every setting has its default on a new install, and a stored value of its own is read', [off('empty'), off('full'), keys(want.full).filter(k => JSON.stringify(want.full[k]) === JSON.stringify(want.empty[k]))], [[], [], []]);
     const key = 'arrow_color_line1', col = v => read(v === undefined ? {} : {[key]: v})[key];
     eq('CONFIG: an arrow colour is read; a missing or damaged one is the default', [col('"#112233"'), col(), col('{bad')], ['#112233', '', '']);
+    const cut = read(Object.fromEntries(keys(want.full).map(k => [k, '7{'])));
+    eq('CONFIG: a cut-off value is the default for every setting, and the panel still opens', keys(want.empty).filter(k => JSON.stringify(cut[k]) !== JSON.stringify(got.empty[k])).map(k => [k, cut[k]]), []);
     // a choice the table does not know would be read as the default: the pick would not hold
     const pages = html + source('src/options/pages/settings/general/general.html') + source('src/options/pages/settings/appearance/appearance.html'), lists = {};
     for (const [k, rule] of Object.entries(settings.SETTINGS)) if (Array.isArray(rule) && typeof rule[0] === 'string')

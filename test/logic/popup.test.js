@@ -8419,9 +8419,9 @@ const G1 = (() => {
     {
         const st = {};
         const c = mk({MephistoConfig: store(st), config: {}}, [fnSrc('read_arrow_opacity'), fnSrc('arrow_alpha')]);
-        const op = [undefined, '0.5', '1', '0.004', '150', '-3', '42.6', '0', '"x"'].map(v => { if (v === undefined) delete st.arrow_opacity; else st.arrow_opacity = v; return c.read_arrow_opacity(); });
-        ok('G2: read_arrow_opacity: unset/zero/negative -> 75, an old fraction is a percent, clamped 1..100',
-            JSON.stringify(op) === JSON.stringify([75, 50, 1, 1, 100, 75, 43, 75, 75]), op);
+        const op = [undefined, '0.5', '1', '0.004', '150', '-3', '42.6', '0', '"x"', '7{'].map(v => { if (v === undefined) delete st.arrow_opacity; else st.arrow_opacity = v; return c.read_arrow_opacity(); });
+        ok('G2: read_arrow_opacity: unset/zero/negative/damaged -> 75, an old fraction is a percent, clamped 1..100',
+            JSON.stringify(op) === JSON.stringify([75, 50, 1, 1, 100, 75, 43, 75, 75, 75]), op);
         const al = [75, 100, 0, undefined, 'x', 300].map(p => { c.config.arrow_opacity = p; return c.arrow_alpha(0.4); });
         ok('G2: arrow_alpha: 75 keeps the baseline, floored at 0.05 and capped at 1, three decimals',
             JSON.stringify(al) === JSON.stringify(['0.400', '0.533', '0.050', '0.400', '0.400', '1.000']), al);

@@ -7,7 +7,8 @@ const {our_side, pawns_text, IS_CONTENT_SCRIPT, arrow_badge_ink} = popup;
 
 // Values under 1 are the pre-3.1.229 fraction, everything else is a percentage.
 function read_arrow_opacity() {
-    const raw = JSON.parse(MephistoConfig.get('arrow_opacity'));
+    let raw;
+    try { raw = JSON.parse(MephistoConfig.get('arrow_opacity')); } catch { /* corrupt */ }
     if (!Number.isFinite(raw) || raw <= 0) return 75;
     // < 1, not <= 1: the slider's stop 1 (1%) must not read as the old fraction 1.0, full strength
     return Math.max(1, Math.min(100, raw < 1 ? Math.round(raw * 100) : Math.round(raw)));
