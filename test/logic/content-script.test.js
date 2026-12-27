@@ -4646,6 +4646,33 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     })().catch(e => { fails++; console.log('FAIL PANEL-ASK checks threw: ' + (e && e.stack || e)); });
 }
 
+// ---- the placeholder of the first open takes the chosen theme: in a web page the settings are read only then ----
+{
+    const run = async (stored, systemDark) => {
+        const log = [];
+        let read = null, answer;
+        class El { constructor() { this.style = {}; this.isConnected = true; } appendChild() {} }
+        const box = new El();
+        const c = vm.createContext({console, Date, setTimeout: (f, ms) => setTimeout(f, ms).unref(), clearTimeout, Promise, Error,
+            document: {createElement: () => box},
+            MephistoConfig: {themeIsDark: () => (read ?? (systemDark ? 'dark' : 'light')) === 'dark', get: () => null,
+                             ready: new Promise(r => { answer = () => { read = stored; r(); }; })},
+            self: {MephistoPanel: {preloadLanguage() {}, preloadPieces() {}}}, chrome: {runtime: {sendMessage: () => new Promise(() => {})}},
+            overlayEl: () => null, notePanelState() {}, getOverlayRoot: () => ({appendChild: () => log.push('shown')}), bgLogAlways() {}, placeholderFailed() {}, defaultPanelTop: () => 4});
+        vm.runInContext('const PANEL_OVERLAY_ID = "p"; let overlayOpenGen = 0;\n'
+            + declsOf(contentSource(), ['uiText', 'panelLoad', 'loadPanelScripts', 'loadPanelAssets', 'toggleOverlay']), c);
+        vm.runInContext('toggleOverlay()', c);   // the worker never answers: the placeholder stays
+        log.push(box.style.background); answer();
+        await new Promise(r => setTimeout(r, 5));
+        return [...log, box.style.background, box.style.color];
+    };
+    (async () => {
+        eq('PANEL-WAIT-THEME: Dark chosen on a light system: on screen at once, and dark as soon as the settings are read, not when the worker answers',
+           await run('dark', false), ['shown', '#f7f8f9', '#1c1e22', '#e8eaec']);
+        eq('PANEL-WAIT-THEME: ...and Light chosen on a dark system is light', await run('light', true), ['shown', '#1c1e22', '#f7f8f9', '#14171a']);
+    })().catch(e => { fails++; console.log('FAIL PANEL-WAIT-THEME checks threw: ' + (e && e.stack || e)); });
+}
+
 // ---- the panel follows its content through one observer, which its own new height does not fire ----
 {
     const c = vm.createContext({resizes: 0, seen: []});

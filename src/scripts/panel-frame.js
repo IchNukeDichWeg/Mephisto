@@ -590,8 +590,8 @@ function loadPanelScripts() {
 }
 
 // The panel's markup and CSS from the worker, once its scripts, its language and its settings are in too. null when
-// they did not come (the placeholder says why) or the panel was closed meanwhile.
-async function loadPanelAssets(placeholder) {
+// they did not come (the placeholder says why) or the panel was closed meanwhile. `paint` colours the placeholder.
+async function loadPanelAssets(placeholder, paint) {
     const assetsAsked = Date.now();
     const myOpen = ++overlayOpenGen;
     const slow = setTimeout(() => {
@@ -605,6 +605,7 @@ async function loadPanelAssets(placeholder) {
     let assets;
     try {
         await MephistoConfig.ready;   // an unreadable store leaves the defaults
+        paint();
         // only the chosen board theme's texture is inlined (784 KB of the old payload was the other two)
         let boardTheme = null;
         try { boardTheme = JSON.parse(MephistoConfig.get('board')) || null; } catch (e) { /* unset */ }
@@ -744,14 +745,18 @@ async function toggleOverlay() {
     // Something on screen before anything is awaited: a slow-waking worker meant ten seconds of nothing.
     const placeholder = document.createElement('div');
     placeholder.id = PANEL_OVERLAY_ID;
-    const dark = MephistoConfig.themeIsDark();   // inline, in the theme's colours: the styles come with the panel
+    // Inline: the styles come with the panel. The first open in a page has the system's theme here, as the settings are
+    // not read yet, and loadPanelAssets paints again in the chosen one.
+    const paint = () => Object.assign(placeholder.style, MephistoConfig.themeIsDark()
+        ? {background: '#1c1e22', color: '#e8eaec'} : {background: '#f7f8f9', color: '#14171a'});
     placeholder.style.cssText = `position: fixed; top: ${defaultPanelTop()}px; right: 0; z-index: 2147483646; ` +
-        `width: 220px; padding: 12px 14px; border-radius: 8px; background: ${dark ? '#1c1e22' : '#f7f8f9'}; color: ${dark ? '#e8eaec' : '#14171a'}; ` +
+        'width: 220px; padding: 12px 14px; border-radius: 8px; ' +
         'font: 13px/18px -apple-system, "Roboto", system-ui, sans-serif; ' +
         'box-shadow: 0 6px 24px rgba(0,0,0,.3);';
+    paint();
     placeholder.textContent = uiText('panel.boot.starting', 'Mephisto - starting…');
     overlayRoot.appendChild(placeholder);
-    const assets = await loadPanelAssets(placeholder);
+    const assets = await loadPanelAssets(placeholder, paint);
     if (!assets) return;
     placeholder.remove();   // replaced by the real panel below
     // popup.js applies Compact only after its own config await, past the first resizePanelBox below. Sized in full
