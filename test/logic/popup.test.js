@@ -732,7 +732,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     console.log('\nillegal scrape:');
     const pj = panelSource();
     const ctx = {console};
-    ctx.self = ctx;
+    ctx.self = ctx.popup = ctx;
     vm.createContext(ctx);
     vm.runInContext('var config = {variant: "chess"};\n'
         + declSrc(pj, 'illegal_scrape_reason'), ctx);
@@ -6097,7 +6097,7 @@ print(json.dumps(r))`;
         declSrc(src, 'puzzle_key'),
         cut('function request_puzzle_solution(fen) {', 'let puzzle_answered'),
         cut('function release_deferred_search(fen) {', 'function puzzle_move_ready('),
-        cut('function on_new_pos(fen, startFen, moves, push_key = null) {', '\nfunction apply_page_rights('),
+        cut('function on_new_pos(fen, startFen, moves, push_key = null) {', '\nlet last_eval_string = null;'),
     ].join('\n');
     // P0 ours (e2e4), T theirs (in the line, null), O1 ours (g1f3)
     const P0 = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -7149,7 +7149,7 @@ print(json.dumps(r))`;
         cut('function release_deferred_search(fen) {', 'function puzzle_move_ready('),
         declSrc(src, 'expand_placement'),
         cut('const MISREAD_TOLERANCE_MS', 'let last_puzzle_answer'),
-        cut('function on_new_pos(fen, startFen, moves, push_key = null) {', '\nfunction apply_page_rights('),
+        cut('function on_new_pos(fen, startFen, moves, push_key = null) {', '\nlet last_eval_string = null;'),
     ].join('\n');
     const key = f => f.split(' ').slice(0, 2).join(' ');
     // P: the line's position, White (us) to move. Q: an unrelated position the panel holds.
@@ -7705,7 +7705,7 @@ const G1 = (() => {
     // parts: 'name' = a function, '=NAME' = a top-level const/let; pre = stubs run first
     const make = (parts, pre = '', globals = {}) => {
         const c = vm.createContext({console: {log() {}, warn() {}, error() {}}, ...globals});
-        c.self = c;
+        c.self = c.popup = c;   // popup: a part split out of popup.js reads the state there
         vm.runInContext(chessSrc, c);
         vm.runInContext(pre + '\n' + parts.map(p => p.startsWith('=') ? decl(p.slice(1)) : fn(p)).join('\n'), c);
         return c;
@@ -10597,6 +10597,7 @@ const G1 = (() => {
     const el = {innerText: '', classList: {add() {}, remove() {}}};
     const c = vm.createContext({config: {variant: 'chess'}, CHESSJS_VARIANTS: ['chess'], i18n: (k, d, v) => `[${k}${v ? ' ' + Object.values(v).join(',') : ''}]`,
         PANEL_ROOT: {getElementById: (id) => id === 'qs_variant' ? {options: [{value: 'janggi', innerText: 'Janggi'}]} : el}});
+    c.popup = c;
     let r = {};
     try {
         vm.runInContext(['note_unsupported_variant', 'variant_label', 'show_detection', 'illegal_scrape_reason', 'set_detection_status'].map(n => declSrc(s, n)).join('\n'), c);
@@ -10745,7 +10746,7 @@ const G1 = (() => {
 {
     const s = panelSource();
     const c = vm.createContext({console, config: {variant: 'fischerandom'}});
-    c.self = c;
+    c.self = c.popup = c;
     const r = {};
     try {
         vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
@@ -13608,7 +13609,7 @@ const G1 = (() => {
     const loc = (l) => JSON.parse(fs.readFileSync(ROOT + `/src/i18n/locales/${l}.json`, 'utf8'));
     // the real lookup (i18n.js) and the real panel wrapper, in German
     const c = vm.createContext({console, i18n: undefined});
-    c.self = c;
+    c.self = c.popup = c;
     vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
     vm.runInContext('var config = {variant: "chess"};\n' + declSrc(pj, 'i18n') + '\n' + declSrc(pj, 'move_dropped_text')
         + '\n' + declSrc(pj, 'illegal_scrape_reason') + '\nthis.t = (r) => move_dropped_text(r); this.ill = (f) => illegal_scrape_reason(f);', c);

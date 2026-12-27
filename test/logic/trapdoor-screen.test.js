@@ -252,6 +252,7 @@ const reader = (() => {
 {
     const src = panelSource(), fn = (...names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
     const c = vm.createContext({console: {log: console.log, warn() {}}, Chess, i18n: (k, d) => d, config: {variant: 'trapdoor'}});
+    c.popup = c;
     vm.runInContext(fn('trapdoor_read_fen', 'trapdoor_least_move', 'trapdoor_follow_from', 'flip_fen_turn', 'apply_castling_rights', 'cell_of', 'follow_infer_ply', 'fen_cells', 'cells_placement', 'follow_infer_two', 'ply_before', 'follow_explain', 'trapdoor_possible', 'is_legal_position', 'rotate_fen_180'), c);
     const short = (fen) => { const f = fen.split(' '); return [f[0], f[1], f[2], f[5]].join(' '); };
     // the read of every ply: what the picture says of it
@@ -434,6 +435,7 @@ const reader = (() => {
     const line = {hidden: true, kids: [], set textContent(v) { this.text = v; this.kids = []; }, get textContent() { return this.text; }, append(...k) { this.kids.push(...k); }};
     const ui = vm.createContext({Chess, config: {variant: 'trapdoor'}, setup_fen: '', trap_ring_fen: '', i18n: (k, d, v) => d.replace(/\{(\w+)\}/g, (_, n) => v[n]), document: {createElement: el},
         PANEL_ROOT: {getElementById: id => ({board: {classList: {toggle() {}}}, 'trap-line': line, setup_fen_input: box})[id] || null}, apply_setup_fen: (keep) => applied.push([box.value, keep])});
+    ui.popup = ui;
     vm.runInContext(fn('paint_trap_ring', 'trap_count_button', 'trapdoor_possible', 'is_legal_position'), ui);
     const paint = (fen, held = true) => { ui.setup_fen = held ? fen : ''; ui.trap_ring_fen = ''; ui.paint_trap_ring(fen); return line.kids.map(k => !k.disabled); };
     const possible = (placement) => ui.is_legal_position(placement + ' w - - 0 9');
@@ -449,6 +451,7 @@ const reader = (() => {
 // ---- the camera button from the capture to the held position ----
 (async () => {
     const src = panelSource(), views = [], c = vm.createContext({console, Chess, i18n: (k, d) => d, views});
+    c.popup = c;
     vm.runInContext(`var config = {variant: 'trapdoor'}, setup_fen = '', snap_crop = null, last_eval = {}, prev_ply_count, opp_spend, opp_clock_mark, last_our_eval, opp_turn_at,
         explorer_out_of_book, explorer_data, explorer_empty_streak, turn, setup_view, snap_flipped, PANEL_BOOTED = true, snap_gen = 0, ENGINE_CLIENT = 'x', PANEL_ROOT = {getElementById: () => null},
         board = {orientation(v) { views.push(v); }}, setup_fen_msg = () => {}, request_drag_select = () => { drags++; }, snap_follow_stop = () => {}, update_snap_follow_button = () => {}, panel_line_reset = () => {},

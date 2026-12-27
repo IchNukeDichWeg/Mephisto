@@ -2,7 +2,7 @@
 const vm = require('vm'), {declSrc, source} = require('./panel-source');
 
 // fakeWorld(src): world(names, state) compiles the named declarations of `src` with `state` as their globals and
-// returns them. A name that is neither declared nor in state is a no-op that logs its call in state.log; typos()
+// returns them; `popup.NAME`, as a panel part reads popup.js's state, is that state. A name that is neither declared nor in state is a no-op that logs its call in state.log; typos()
 // lists those the source declares nowhere, and blanks() those it declares as a plain value (state the test forgot).
 function fakeWorld(src) {
     const decls = (names) => names.map(n => declSrc(src, n)).join('\n');
@@ -13,7 +13,7 @@ function fakeWorld(src) {
     const word = x => typeof x === 'string' ? x : typeof x === 'function' ? 'fn' : x?.logName ?? JSON.stringify(x);
     function world(names, state) {
         const log = state.log ||= [];
-        const S = new Proxy(state, {has: (t, k) => typeof k === 'string' && (k in t || !(k in globalThis)), get: (t, k) => k === Symbol.unscopables ? undefined : k in t ? t[k]
+        const S = new Proxy(state, {has: (t, k) => typeof k === 'string' && (k in t || !(k in globalThis)), get: (t, k) => k === Symbol.unscopables ? undefined : k in t ? t[k] : k === 'popup' ? S
             : stubbed.add(k) && ((...a) => { log.push([k, ...a.map(word)].join(' ').trim()); })});
         return compile(names)(S);
     }
