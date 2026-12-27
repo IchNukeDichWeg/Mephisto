@@ -2520,8 +2520,6 @@ function render_explorer() {
     if (!panel) return;
     const show = config.explorer && (explorer_data?.moves?.length || explorer_error || explorer_out_of_book);
     panel.style.display = show ? '' : 'none';
-    // grow/shrink the fixed-size panel box to match: a status alone is one row, not the 6-row book block
-    apply_explorer(!show ? false : explorer_data?.moves?.length ? 'book' : 'note');
     panel.onclick = null;
     if (!show) { panel.innerHTML = ''; return; }
     if (!explorer_data?.moves?.length) { // say WHY there is no book data
@@ -2567,16 +2565,6 @@ function render_explorer() {
         `${esc_html(i18n('panel.col_book', 'White / Draw / Black (games)'))}</div>`);
     panel.innerHTML = rows.concat(moves).join('');
     draw_book_moves();
-}
-
-// The panel is a fixed-size box the content script scales: the overlay needs it enlarged (see setPanelBook).
-// mode: false, 'book' (heading + 5 moves) or 'note' (the one-line Out of book / unavailable status, which
-// held the whole 132px book block open, about 105px of it empty, for the rest of every game).
-function apply_explorer(mode) {
-    const body = panel_body();
-    body?.classList.toggle('mephisto-book', mode === 'book');
-    body?.classList.toggle('mephisto-book-note', mode === 'note');
-    self.MephistoContent?.setPanelBook?.(mode || false);
 }
 
 // A line's number as shown and copied. Maia puts one eval on every line, so there it is the move's probability
@@ -5192,8 +5180,7 @@ function watch_system_theme() {
 
 function apply_compact() {
     panel_body()?.classList.toggle('mephisto-compact', !!config.compact);
-    // The panel is a fixed-size box the content script scales, so it must resize it too (no-op in
-    // the toolbar popup).
+    // the in-page box is the content script's to size
     self.MephistoContent?.setPanelCompact?.(!!config.compact);
 }
 

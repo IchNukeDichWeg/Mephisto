@@ -416,16 +416,14 @@ self.MephistoContent = {
         `scrape=${scrapeCount} avg ${scrapeCount ? (scrapeMs / scrapeCount).toFixed(1) : 0}ms`,
     ].filter(Boolean).join('  '),
     detectVariant: () => variantFacts(),
-    // apply_explorer: the fixed-size box grows to fit the book block or its one-line status (the overlay never scrolls)
-    setPanelBook: (mode) => setPanelBook(mode),
     // the title bar's minimize button lives out here, so its hotkey is answered here too
     toggleMinimize: () => toggleMinimizeOverlay(),
     // apply_language: the title bar's tooltips and accessible names follow a language switch
     labelBar: () => labelPanelBar(),
-    // apply_compact: the panel is a fixed-size scaled box (see setPanelCompact); popup.css turns the title-bar icon
+    // apply_compact: popup.css turns the title-bar icon, and the box takes its new height at once
     setPanelCompact: (on) => {
         overlayEl(PANEL_OVERLAY_ID)?.classList.toggle('mephisto-is-compact', on);
-        setPanelCompact(on);
+        resizePanelBox();
     },
     // apply_theme: the title bar and the restore badge are outside the panel's body
     setPanelDark: (dark) => setPanelDark(dark),
@@ -526,20 +524,8 @@ const UCI_RE = /^[a-h][1-8][a-h][1-8][qrbnk]?$/;
 const SQ4 = '[a-n](?:1[0-4]|[1-9])';
 const PANEL_OVERLAY_ID = 'mephisto-overlay';
 const RESTORE_BADGE_ID = 'mephisto-restore-badge';
-const COMPACT_H = 280;     // compact's ceiling: status/move/score, up to 3 lines and the pinned quick
-                           // settings (board, tabs and panels hidden). Keep in sync with popup.css .mephisto-compact
-const COMPACT_MIN_H = 150; // compact's floor; compactContentH() fits the box between the two
-let panelCompact = false;  // popup.js owns the setting; this mirrors it for the sizing math below (read
-                           // from the store at each open too, see toggleOverlay)
-const BOOK_H = 146;        // extra height for the opening-explorer overlay (heading, the 14px W/D/L header
-                           // and 5 book moves at 21px, no scrolling). Keep in sync with popup.css body.mephisto-book.
-const BOOK_NOTE_H = 27;    // the explorer's one-line status alone (Out of book, unavailable): the 6px gap
-                           // + one 21px row. Keep in sync with popup.css body.mephisto-book-note.
-let panelBook = false;     // likewise mirrored (false, 'book' or 'note'): the overlay only grows the panel while it's shown
-const panelH = () => panelCompact ? COMPACT_H
-    : (POPUP_H + (panelBook === 'book' ? BOOK_H : panelBook === 'note' ? BOOK_NOTE_H : 0));
-const POPUP_W = 568;       // the popup page's fixed layout size (popup.css html,body)
-const POPUP_H = 646; // matches popup.css body height (whichever column is taller)
+const POPUP_W = 568;       // the popup page's fixed layout width (popup.css html,body)
+const POPUP_H = 520;       // its height until the content is in: popup.css #left-col's floor
 const OVERLAY_SCALE = 0.8; // default render scale for fresh installs; resizing the panel persists a width
 const LANG_WAIT_MS = 1000; // cap on the wait for the locale table after the assets; it lands first (rig: German from the first frame, 3 of 3 opens)
 
@@ -899,59 +885,23 @@ window.addEventListener('pageshow', (e) => {
     toggleOverlay();
 });
 
-// The box grows to its CONTENT (measured: 648px of content in a 540px box clipped the bottom rows),
-// with panelH() as the floor and the viewport as the ceiling, past which popup.css lets the body scroll.
-// scrollHeight is never less than the box itself, so a box that has grown is put back to panelH() for the
-// reading: at its own height it read itself as content and never got shorter again.
+// The height the panel's content asks for: the left column's (popup.css gives it a floor), or in Compact that of the
+// quick settings beside it, whose scrolling part takes the room there is and asks for none.
 function panelContentH(frame) {
-    const body = frame.querySelector('#mephisto-panel-body');
-    if (!body) return 0;
-    const now = frame.style.height;
-    if (!(parseFloat(now) > panelH())) return body.scrollHeight;
-    frame.style.height = `${panelH()}px`;
-    const content = body.scrollHeight;
-    frame.style.height = now;
-    return content;
+    const left = frame.querySelector('#left-col'), right = frame.querySelector('#quick-settings');
+    if (!left || !right) return POPUP_H;
+    const rightH = [...right.children].reduce((h, el) => h + (el.classList.contains('qs-panels') ? 0 : el.offsetHeight), 0);
+    return Math.ceil(Math.max(left.offsetHeight, rightH));
 }
 
-// Compact fits its content: the fixed 280px left about 150px blank in both columns with no engine lines
-// (rig, lichess at 1580x1020: the left column ended at 91px, the pinned quick settings at 134px). The
-// height each column needs, in unscaled px: the left column's rows, then a visible notice and the button
-// row, which are absolute at the bottom; the pinned quick settings on the right.
-function compactContentH(frame) {
-    const body = frame.querySelector('#mephisto-panel-body');
-    if (!body) return COMPACT_H;
-    const fitScale = frame.getBoundingClientRect().height / (frame.offsetHeight || 1) || 1;
-    const bodyTop = body.getBoundingClientRect().top;
-    const bottomOf = (el) => (el.getBoundingClientRect().bottom - bodyTop) / fitScale + body.scrollTop;
-    const isShown = (el) => el && !el.hidden && el.offsetHeight > 0;
-    let leftEnd = 0;
-    for (const el of body.children) {
-        const pos = getComputedStyle(el).position;
-        if (isShown(el) && pos !== 'absolute' && pos !== 'fixed') leftEnd = Math.max(leftEnd, bottomOf(el));
-    }
-    const underH = (el) => isShown(el) ? el.offsetHeight + (parseFloat(getComputedStyle(el).bottom) || 0) : 0;
-    let belowH = underH(body.querySelector('#config'));
-    for (const id of ['#update-notice', '#calibrate-notice', '#engine-notice']) belowH = Math.max(belowH, underH(body.querySelector(id)));
-    const pinnedEl = body.querySelector('#quick-settings .qs-pinned');
-    const needH = Math.max(leftEnd + 6 + belowH, isShown(pinnedEl) ? bottomOf(pinnedEl) + 8 : 0);
-    return Math.ceil(Math.min(COMPACT_H, Math.max(COMPACT_MIN_H, needH)));
-}
-// Grow-only while compact stays on: the line count and the reason row change every move, and a box that
-// shrank and grew with them would move the button row under the cursor. setPanelCompact() starts over.
-let compactFitH = 0;
-
-// The frame height resizePanelBox sets at the panel's live scale. One copy for it and the content
-// watcher: the watcher's own max(panelH, content) never matched a ceiling-capped height, so content
-// taller than the ceiling re-ran the resize on every mutation burst (~7 a second while lines stream).
-function panelTargetH(wrap, frame) {
-    if (panelCompact) return Math.max(compactFitH, compactContentH(frame));   // grow-only, see compactFitH
-    let h = panelH();
-    const scale = panelWantW / POPUP_W;   // the scale the user chose, not one cut to a small window
-    const content = panelContentH(frame);
-    const ceiling = Math.floor(Math.max(240, (window.innerHeight - 60) / (scale || 1)));
-    if (content > h) h = Math.min(content, Math.max(h, ceiling));
-    return h;
+// The height the box gets, at the scale the user chose: its content's, up to the window's, past which popup.css lets
+// it scroll. The column's floor is never cut: in a window too low for that much resizePanelBox draws it smaller. A box up to PANEL_SLACK taller than its content stays: a reason or a fifth line comes and goes with
+// every move, and the buttons at the foot must not go up and down under the cursor with it.
+const PANEL_SLACK = 48;
+function panelTargetH(frame) {
+    const ceiling = Math.floor(Math.max(POPUP_H, (window.innerHeight - 60) / (panelWantW / POPUP_W || 1)));
+    const content = panelContentH(frame), h = Math.min(content, ceiling), now = parseFloat(frame.style.height) || 0;
+    return now > h && now - content <= PANEL_SLACK && now <= ceiling ? now : h;
 }
 
 function resizePanelBox() {
@@ -959,8 +909,7 @@ function resizePanelBox() {
     const frame = wrap?.querySelector('.mephisto-panel-box');
     if (!wrap || !frame) return;
     let scale = wrap.offsetWidth / POPUP_W; // the live scale: the user may have resized the panel
-    const h = panelTargetH(wrap, frame);
-    if (panelCompact) compactFitH = h;
+    const h = panelTargetH(frame);
     // The height follows the width, so a width saved in a taller window (or a window made shorter)
     // stood taller than the window: a 681 px panel was 799 px in a 700 px window, its last rows and
     // the only resize grip below the fold. The width is cut to where the box fits, the grip's rule
@@ -990,7 +939,7 @@ function panelViewH() {
 
 // The bottom, where the resize grip is, stays inside the window: a box saved lower or in a taller
 // window, or grown by its content, reopened with its grip out of reach (rig: grip at y 980 of 950).
-// Here, not in readOverlayBox: only now are compact, book and the content height known. It moves the
+// Here, not in readOverlayBox: only now is the content's height known. It moves the
 // box up and keeps its size. It saves nothing itself, but the next drag, resize or Opacity/Dock change
 // stores the spot it moved to. A box taller than the window goes to the top. The right edge the same
 // way, a wider box stopping at 0: a panel dragged to x 1200 sat wholly outside a window snapped to
@@ -1004,38 +953,11 @@ function keepPanelInView(wrap, frame) {
     if (r.right > vw && r.left > 0 && wrap.style.right !== '0px') wrap.style.left = `${Math.max(0, Math.round(vw - r.width))}px`;
 }
 
-// Re-size when the content changes shape: debounced, and only when the height would differ.
-let panelGrowTimer = null;
+// Re-size when the content changes its height: the observer fires for that only, and once at the start. The box's own
+// height changes none of what it watches.
 function watchPanelContent(frame) {
-    const body = frame.querySelector('#mephisto-panel-body');
-    if (!body || body.dataset.mephistoGrowWatched) return;
-    body.dataset.mephistoGrowWatched = '1';
-    const obs = new MutationObserver((changes) => {
-        // the arrow layers lie on the board and never change the height, but most changes of a search are theirs
-        if (panelGrowTimer || changes.every(({target}) => target.closest('[id$="-annotations"]'))) return;
-        panelGrowTimer = setTimeout(() => {
-            panelGrowTimer = null;
-            const wrap = overlayEl(PANEL_OVERLAY_ID);
-            const f = wrap?.querySelector('.mephisto-panel-box');
-            if (!f) return;
-            if (Math.abs(parseFloat(f.style.height) - panelTargetH(wrap, f)) > 1) resizePanelBox();
-        }, 150);
-    });
-    obs.observe(body, {childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class']});
-}
-
-// Compact mode's resize half: the panel is a fixed POPUP_W x POPUP_H box that we scale, so hiding
-// content cannot shrink it by itself. No-op in the toolbar popup (no overlay there).
-function setPanelCompact(on) {
-    panelCompact = !!on;
-    compactFitH = 0;
-    resizePanelBox();
-}
-
-// the opening-explorer overlay adds a block under the alternative lines
-function setPanelBook(mode) {
-    panelBook = mode === 'note' ? 'note' : mode ? 'book' : false;   // a bare true is the full book block
-    resizePanelBox();
+    const obs = new ResizeObserver(() => resizePanelBox());
+    for (const el of frame.querySelectorAll('#left-col, #quick-settings > :not(.qs-panels)')) obs.observe(el);
 }
 
 // Undo a minimize: one copy for the restore badge and the hotkey, so neither leaves pointer-events off.
@@ -1389,8 +1311,7 @@ function startPanelResize(e, wrap, frame) {
     wrap.style.right = 'auto';
     return {
         move(e) {
-            // the frame's own height, which is panelH() or more: a grown panel lost its bottom rows
-            const frameH = parseFloat(frame.style.height) || panelH();
+            const frameH = parseFloat(frame.style.height) || POPUP_H;   // the frame's own height: it follows the content
             const w = panelWantW = gripResizeW(from, e.clientX, e.clientY, frameH), scale = w / POPUP_W;
             wrap.style.width = `${w}px`;
             wrap.style.height = `${Math.round(24 + frameH * scale)}px`;
@@ -1466,10 +1387,11 @@ async function toggleOverlay() {
     const assets = await loadPanelAssets(placeholder);
     if (!assets) return;
     placeholder.remove();   // replaced by the real panel below
-    // popup.js applies Compact only after its own config await, past the first resizePanelBox below.
-    // Sized at the full 646 px first, a compact panel parked low was pushed up ~300 px by keepPanelInView
-    // and stayed there once it shrank (and the next drag saved that spot). Read here, it starts right.
-    try { panelCompact = !!JSON.parse(MephistoConfig.get('compact')); } catch (e) { panelCompact = false; }
+    // popup.js applies Compact only after its own config await, past the first resizePanelBox below. Sized in full
+    // first, a compact panel parked low was pushed up ~300 px by keepPanelInView and stayed there once it shrank
+    // (and the next drag saved that spot). Read here, it starts right.
+    let compact = false;
+    try { compact = !!JSON.parse(MephistoConfig.get('compact')); } catch (e) { /* unreadable reads as off */ }
     // saved geometry wins (drag/resize persists it); fresh installs get the scaled default at top-right,
     // under the site's top bar
     const saved = readOverlayBox();
@@ -1491,6 +1413,7 @@ async function toggleOverlay() {
     frame.style.cssText = `width: ${POPUP_W}px; height: ${POPUP_H}px; transform: scale(${scale}); transform-origin: top left;`;
     const panelBody = document.createElement('div');
     panelBody.id = 'mephisto-panel-body'; // stands in for popup.html's <body> (CSS is rehomed onto it)
+    panelBody.classList.toggle('mephisto-compact', compact);
     panelBody.innerHTML = assets.html;
     frame.appendChild(panelBody);
 
@@ -1517,8 +1440,8 @@ async function toggleOverlay() {
     try {
         self.MephistoPanel.initPanel(overlayRoot, assets.tabId);
         // the markup is in place: from then on the box follows its content
-        watchPanelContent(frame);
         resizePanelBox();
+        watchPanelContent(frame);
     } catch (e) {
         console.warn('Mephisto: panel failed to start', e);
     }

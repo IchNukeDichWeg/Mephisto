@@ -491,7 +491,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
 // ---- PAGE-20: the resize grip keeps a grown panel's height ----
 {
     const src = contentSource();
-    ok('the wrapper follows the frame', /const frameH = parseFloat\(frame\.style\.height\) \|\| panelH\(\);/.test(src)
+    ok('the wrapper follows the frame', /const frameH = parseFloat\(frame\.style\.height\) \|\| POPUP_H;/.test(src)
        && /wrap\.style\.height = `\$\{Math\.round\(24 \+ frameH \* scale\)\}px`/.test(src));
 }
 // ---- PAGE-6: a lichess custom start survives the URL changing ----
@@ -3885,37 +3885,6 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     }
 }
 
-// Audit 3.1.343 POPUP2-VIS-4: the explorer's one-line status grows the panel by BOOK_NOTE_H, the book by
-// BOOK_H, and popup.css sizes the body to the same totals. Runs the REAL panelH and setPanelBook.
-{
-    try {
-    const s = contentSource();
-    const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
-    const c = vm.createContext({resizePanelBox: () => {}});
-    vm.runInContext(['COMPACT_H', 'panelCompact', 'BOOK_H', 'BOOK_NOTE_H', 'panelBook', 'panelH', 'POPUP_H', 'setPanelBook'].map(n => declSrc(s, n)).join('\n')
-        + '\nvar H = (m) => { setPanelBook(m); return panelH(); };', c);
-    const h = (m) => vm.runInContext(`H(${JSON.stringify(m)})`, c);
-    const P = vm.runInContext('POPUP_H', c), B = vm.runInContext('BOOK_H', c), N = vm.runInContext('BOOK_NOTE_H', c);
-    ok('POPUP2-VIS-4 (3.1.343): the one-line status adds one row (27px), not the 132px book block', h('note') === P + N && N === 27 && h('book') === P + B, [h('note'), h('book')]);
-    ok('POPUP2-VIS-4 (3.1.343): a bare true is still the book block, false nothing', h(true) === P + B && h(false) === P, [h(true), h(false)]);
-    const cssH = (sel) => Number((css.match(new RegExp(sel.replace(/[.:()]/g, '\\$&') + '\\s*\\{\\s*(?:min-)?height:\\s*(\\d+)px')) || [])[1]);
-    ok('POPUP2-VIS-4 (3.1.343): popup.css body heights match POPUP_H + BOOK_H and + BOOK_NOTE_H',
-       cssH('body.mephisto-book:not(.mephisto-compact)') === P + B && cssH('body.mephisto-book-note:not(.mephisto-compact)') === P + N,
-       [cssH('body.mephisto-book:not(.mephisto-compact)'), cssH('body.mephisto-book-note:not(.mephisto-compact)')]);
-    } catch (e) { fails++; console.log('FAIL POPUP2-VIS-4 (3.1.343) threw: ' + (e && e.message || e)); }
-}
-
-// Audit 3.1.343 POPUP2-VIS-5: the book box gained a 14px W/D/L header, so BOOK_H is its 6px top margin plus
-// popup.css #book-lines max-height (name + header + 5 moves), or the panel cuts the 5th move.
-{
-    try {
-    const s = contentSource();
-    const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
-    const B = vm.runInContext(declSrc(s, 'BOOK_H') + '\nBOOK_H', vm.createContext({}));
-    const max = Number((css.match(/\n#book-lines \{[^}]*?max-height:\s*(\d+)px/) || [])[1]);
-    ok('POPUP2-VIS-5 (3.1.343): BOOK_H = 6px margin + #book-lines max-height = 6 + 21 + 14 + 5 x 21', B === 6 + max && max === 21 + 14 + 5 * 21, [B, max]);
-    } catch (e) { fails++; console.log('FAIL POPUP2-VIS-5 (3.1.343) threw: ' + (e && e.message || e)); }
-}
 // ---- audit 3.1.343 VIS-PANELBOARD-8: the page overlay's rank digit was white on every badge ----
 {
     const p = panelSource(), c = vm.createContext({self: CHESS_PART, arrowAlpha: () => 0.6});
@@ -3953,58 +3922,24 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     ok('VIS-PANELBOARD-4: ...and e7-e5 keeps the label below and the badge above', ty(down, '+0.2') > 175 && ty(down, '1') < 175, down);
 }
 
-// SHOT-LIVE-11: compact was a fixed 280px box, and with no engine lines both columns ended about 150px
-// above its button row (rig: left column 91px, pinned quick settings 134px). It now fits the taller
-// column, the absolute notice and button row included, between a 150px floor and the 280px ceiling,
-// and it only grows while compact stays on, so a per-move line count cannot bounce the button row.
+// ---- the panel is as tall as its content, and does not shake with it ----
 {
-    try {
-        const cs = contentSource();
-        const S = 0.8, TOP = 100;   // the panel's scale, and the body's top on screen
-        const el = (id, {end = 0, h = 20, pos = 'static', bottom = 'auto', hidden = false} = {}) =>
-            ({id, hidden, pos, bottom, offsetHeight: h, getBoundingClientRect: () => ({bottom: TOP + end * S})});
-        const make = ({left = 91, notice = 0, pinned = 134} = {}) => {
-            const kids = {
-                config: el('config', {h: 28, pos: 'absolute', bottom: '5px'}),
-                calibrate: el('calibrate-notice', {h: notice || 30, pos: 'absolute', bottom: '58px', hidden: !notice}),
-                qs: el('quick-settings', {h: 280, pos: 'absolute'}),
-                board: el('board-area', {h: 0, end: 0}),
-                moves: el('moves', {end: 40}),
-                evaluation: el('evaluation', {end: left}),
-                wdl: el('wdl', {end: 0, h: 0}),
-            };
-            const pin = el('pinned', {end: pinned, h: 120});
-            const body = {scrollTop: 0, children: Object.values(kids), getBoundingClientRect: () => ({top: TOP}),
-                querySelector: (s) => s === '#config' ? kids.config : s === '#calibrate-notice' ? kids.calibrate
-                    : s === '#quick-settings .qs-pinned' ? pin : null};
-            return {offsetHeight: 280, getBoundingClientRect: () => ({height: 280 * S}),
-                    querySelector: (s) => s === '#mephisto-panel-body' ? body : null, style: {}};
-        };
-        const c = vm.createContext({getComputedStyle: (e) => ({position: e.pos, bottom: e.bottom}), POPUP_W: 568,
-            keepPanelInView: () => {}, panelContentH: () => 0, panelH: () => 280, panelWantW: 568 * S, PANEL_OVERLAY_ID: 'x', window: {innerHeight: 1000, innerWidth: 1600},
-            document: {documentElement: {clientHeight: 1000}}});   // panelViewH: the width-to-fit rule (CONTENT1-RARE-1)
-        vm.runInContext(['COMPACT_H', 'COMPACT_MIN_H', 'compactContentH', 'compactFitH', 'panelCompact', 'panelTargetH', 'resizePanelBox', 'panelViewH', 'setPanelCompact']
-            .map(n => declSrc(cs, n)).join('\n') + '\nthis.fitH = () => compactFitH;', c);
-        const fit = (o) => c.compactContentH(make(o));
-        ok('SHOT-LIVE-11: no lines, no notice: the floor (150), not the fixed 280', fit({}) === 150, fit({}));
-        ok('...a notice above the button row is room the box keeps (91 + 6 + 30 + 58)', fit({notice: 30}) === 185, fit({notice: 30}));
-        ok('...three lines fit their column (171 + 6 + 28 + 5)', fit({left: 171}) === 210, fit({left: 171}));
-        ok('...the pinned quick settings set the height when they are the taller column', fit({left: 60, pinned: 170}) === 178, fit({left: 60, pinned: 170}));
-        ok('...and 280 stays the ceiling', fit({left: 400}) === 280, fit({left: 400}));
-        let frame = make({left: 171});
-        const wrap = {offsetWidth: 568 * S, style: {}, querySelector: () => frame};
-        c.overlayEl = () => wrap;
-        c.setPanelCompact(true);
-        ok('...the box takes the fitted height', frame.style.height === '210px', frame.style.height);
-        frame = make({left: 60});
-        c.resizePanelBox();
-        ok('...and keeps it when the next move shows fewer lines (grow-only while compact is on)', frame.style.height === '210px', frame.style.height);
-        c.setPanelCompact(false); c.setPanelCompact(true);
-        ok('...until compact is switched again', frame.style.height === '150px', frame.style.height);
-        ok('...the content watcher wants the fitted height in compact, not panelH()\'s 280 (one helper, panelTargetH, since CONTENT1-RARE-11)',
-           /panelTargetH\(wrap, f\)/.test(declSrc(cs, 'watchPanelContent'))
-           && /if \(panelCompact\) return Math\.max\(compactFitH, compactContentH\(frame\)\)/.test(declSrc(cs, 'panelTargetH')));
-    } catch (e) { fails++; console.log('FAIL SHOT-LIVE-11 threw: ' + (e && e.stack || e)); }
+    const cs = contentSource();
+    const el = (h, cls = '') => ({offsetHeight: h, classList: {contains: (c) => c === cls}});
+    const c = vm.createContext({POPUP_W: 568, POPUP_H: 520, panelWantW: 568 * 0.8, window: {innerHeight: 950}});
+    vm.runInContext(['panelContentH', 'PANEL_SLACK', 'panelTargetH'].map(n => declSrc(cs, n)).join('\n'), c);
+    // the left column, the fixed rows beside it, and the settings under them, which scroll
+    const box = (left, now = 0) => ({style: {height: `${now}px`}, querySelector: (s) => (s === '#left-col' ? el(left)
+        : {children: [el(60), el(90), el(29), el(961, 'qs-panels'), el(40)]})});
+    eq('PANEL-H: the left column sets the height; long settings do not', c.panelContentH(box(631)), 631);
+    eq('...in Compact the fixed rows beside it are the floor', c.panelContentH(box(120)), 60 + 90 + 29 + 40);
+    eq('...before the markup is in, it is the column\'s own floor', c.panelContentH({querySelector: () => null}), 520);
+    eq('...it grows at once, stays up to 48 px too tall, and shrinks past that', [[631, 600], [600, 631], [583, 631], [582, 631]].map(([left, now]) => c.panelTargetH(box(left, now))), [631, 631, 631, 582]);
+    c.window.innerHeight = 500;   // (500 - 60) / 0.8 = 550
+    eq('...and the window is its ceiling, also for a box that was taller', [c.panelTargetH(box(631)), c.panelTargetH(box(540, 560))], [550, 540]);
+    c.window.innerHeight = 300; eq('...but the floor stands, and is drawn smaller', c.panelTargetH(box(631)), 520);
+    const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
+    ok('...POPUP_H is the floor popup.css gives the column', new RegExp(`#left-col \\{[^}]*min-height: ${/const POPUP_H = (\d+);/.exec(cs)[1]}px;`).test(css));
 }
 
 {
@@ -4351,53 +4286,49 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     ok('CONTENT1-RARE-9: Dock Right still pins right', dock('free', 'right').right === '0px');
 }
 
-// The panel's body in its box: 100% of the box high, so its scrollHeight is never less than the box.
-const stretched = (box, content, more = {}) => ({...more, box, get scrollHeight() { return Math.max(content, parseFloat(this.box.style.height) || 0); }});
-
 // ---- audit 3.1.343 CONTENT1-RARE-1: a panel saved in a taller window is cut to fit a shorter one ----
 // Shot live_1024x700: a 681 px panel stood 799 px tall in a 700 px window, its last rows and the
 // resize grip below the fold.
 {
     const cs = contentSource();
-    const c = vm.createContext({POPUP_W: 568, POPUP_H: 646, COMPACT_H: 280, BOOK_H: 132, panelCompact: false, panelBook: false,
+    const c = vm.createContext({POPUP_W: 568, POPUP_H: 520,
         PANEL_OVERLAY_ID: 'p', window: {innerWidth: 1024, innerHeight: 700}, document: {documentElement: {clientHeight: 700}},
-        keepPanelInView() {}, wrap: null, overlayEl: (id) => id === 'p' ? c.wrap : null,
-        compactFitH: 0, compactContentH: () => 280});   // compact sizes by its content since SHOT-LIVE-11
-    vm.runInContext(['panelH', 'panelContentH', 'panelTargetH', 'resizePanelBox', 'panelViewH'].map(n => declSrc(cs, n)).join('\n'), c);
-    const run = (width, {vh = 700, iw = 1024, content = 600, pe = 'auto', compact = false} = {}) => {
-        c.window.innerHeight = vh; c.document.documentElement.clientHeight = vh; c.window.innerWidth = iw; c.panelCompact = compact;
-        const frame = {style: {pointerEvents: pe, transform: `scale(${width / 568})`}, querySelector: () => stretched(frame, content)};
+        keepPanelInView() {}, wrap: null, overlayEl: (id) => id === 'p' ? c.wrap : null, panelContentH: () => c.content});
+    vm.runInContext(['PANEL_SLACK', 'panelTargetH', 'resizePanelBox', 'panelViewH'].map(n => declSrc(cs, n)).join('\n'), c);
+    const run = (width, {vh = 700, iw = 1024, content = 600, pe = 'auto'} = {}) => {
+        c.window.innerHeight = vh; c.document.documentElement.clientHeight = vh; c.window.innerWidth = iw; c.content = content;
+        const frame = {style: {pointerEvents: pe, transform: `scale(${width / 568})`}, querySelector: () => null};
         const wrap = {style: {width: `${width}px`}, get offsetWidth() { return parseFloat(this.style.width); }, querySelector: () => frame};
         c.wrap = wrap; c.panelWantW = width;
         vm.runInContext('resizePanelBox()', c);
         return {w: parseFloat(wrap.style.width), h: parseFloat(wrap.style.height), t: frame.style.transform};
     };
-    const r = run(681);
-    ok('CONTENT1-RARE-1: the 681 px panel in a 700 px window is cut until its bottom is inside, scale to match',
-       r.w === 594 && r.h <= 700 && r.t === `scale(${594 / 568})`, r);
-    ok('CONTENT1-RARE-1: a panel that fits keeps its width', run(454).w === 454 && run(681, {vh: 950}).w === 681);
+    const r = run(900);
+    ok('CONTENT1-RARE-1: a 900 px panel in a 700 px window is cut until its bottom is inside, scale to match',
+       r.w === 738 && r.h <= 700 && r.t === `scale(${738 / 568})`, r);
+    ok('CONTENT1-RARE-1: a panel that fits keeps its width', run(454).w === 454 && run(900, {vh: 950}).w === 900);
     ok('CONTENT1-RARE-1: 340 stays the floor in a very short window, and 95% of the width the cap',
        run(681, {vh: 300}).w === 340 && run(900, {vh: 1400, iw: 800}).w === 760);
     ok('CONTENT1-RARE-1: compact fits as it is; never during a drag, a grip resize or a minimize',
-       run(681, {compact: true}).w === 681 && run(681, {pe: 'none'}).w === 681);
+       run(900, {content: 233}).w === 900 && run(900, {pe: 'none'}).w === 900);
     // The Explorer on, then the end of the book; the same for a notice that is closed.
-    const grown = {style: {height: '646px', pointerEvents: 'auto'}, querySelector: () => stretched(grown, c.content)};
+    const grown = {style: {height: '646px', pointerEvents: 'auto'}};
     Object.assign(c, {content: 792, panelWantW: 454, wrap: {style: {width: '454px'}, offsetWidth: 454, querySelector: () => grown}});
-    Object.assign(c.window, {innerHeight: 950, innerWidth: 1500}); c.document.documentElement.clientHeight = 950; c.panelCompact = false;
+    Object.assign(c.window, {innerHeight: 950, innerWidth: 1500}); c.document.documentElement.clientHeight = 950;
     const heights = [792, 700, 500].map(content => { c.content = content; vm.runInContext('resizePanelBox()', c); return grown.style.height; });
-    ok('the box follows its content down as well as up', heights.join() === '792px,700px,646px', heights);
-    // A 681 px panel in an 800 px window: the Explorer opens and closes, the window is short for a moment.
-    const box = {style: {pointerEvents: 'auto'}, querySelector: () => stretched(box, c.content)};
-    const panel = {style: {width: '681px'}, get offsetWidth() { return parseFloat(this.style.width); }, querySelector: () => box};
-    Object.assign(c, {wrap: panel, panelWantW: 681});
-    const widths = [[800, 600], [800, 600, 'book'], [800, 600], [500, 600], [800, 600], [950, 1000], [950, 1000]].map(([vh, content, book = false]) => {
-        c.content = content; c.panelBook = book; c.window.innerHeight = c.document.documentElement.clientHeight = vh;
+    ok('the box follows its content down as well as up', heights.join() === '792px,700px,500px', heights);
+    // A 900 px panel in an 800 px window: the window is short for a moment, then high enough.
+    const box = {style: {pointerEvents: 'auto'}};
+    const panel = {style: {width: '900px'}, get offsetWidth() { return parseFloat(this.style.width); }, querySelector: () => box};
+    Object.assign(c, {wrap: panel, panelWantW: 900});
+    const widths = [[950, 520], [800, 600], [500, 600], [800, 600], [950, 1000], [950, 1000]].map(([vh, content]) => {
+        c.content = content; c.window.innerHeight = c.document.documentElement.clientHeight = vh;
         vm.runInContext('resizePanelBox()', c);
         return panel.offsetWidth;
     });
-    eq('a width cut to the room comes back with it, in one step', [widths, box.style.transform], [[681, 566, 681, 418, 681, 681, 681], `scale(${681 / 568})`]);
+    eq('a width cut to the room comes back with it, in one step', [widths, box.style.transform], [[900, 847, 519, 847, 900, 900], `scale(${900 / 568})`]);
     // Opened in a 420 px window with 646 px stored, then the window is made wide again.
-    Object.assign(c, {siteValues: {box: {left: 10, top: 10, width: 646}}, panelOpacity: 100, panelDock: 'free', content: 600, panelBook: false});
+    Object.assign(c, {siteValues: {box: {left: 10, top: 10, width: 646}}, panelOpacity: 100, panelDock: 'free', content: 600});
     const opened = [420, 1500].map(iw => {
         Object.assign(c.window, {innerWidth: iw, innerHeight: 950}); c.document.documentElement.clientHeight = 950;
         if (iw === 420) { c.panelWantW = vm.runInContext(`(${declSrc(cs, 'readOverlayBox')})()`, c).width; panel.style.width = `${c.panelWantW}px`; }
@@ -4714,37 +4645,16 @@ const stretched = (box, content, more = {}) => ({...more, box, get scrollHeight(
     })().catch(e => { fails++; console.log('FAIL PANEL-ASK checks threw: ' + (e && e.stack || e)); });
 }
 
-// ---- audit 3.1.343 CONTENT1-RARE-11: the content watcher wants the height resizePanelBox sets ----
-// Content taller than the ceiling: the watcher's own max(panelH, content) never matched the capped
-// height, so every mutation burst ran the resize again (~7 a second while engine lines stream).
+// ---- the panel follows its content through one observer, which its own new height does not fire ----
 {
-    const cs = contentSource();
-    const c = vm.createContext({POPUP_W: 568, POPUP_H: 646, COMPACT_H: 280, BOOK_H: 132, panelCompact: false, panelBook: false,
-        PANEL_OVERLAY_ID: 'p', window: {innerWidth: 1024, innerHeight: 700}, resizes: 0, timer: null, obsCb: null,
-        setTimeout: (f) => { c.timer = f; return 1; }, wrap: null, overlayEl: (id) => id === 'p' ? c.wrap : null,
-        compactFitH: 0, compactContentH: () => 280});   // compact fits its content (SHOT-LIVE-11)
-    c.MutationObserver = class { constructor(cb) { c.obsCb = cb; } observe() {} };
-    vm.runInContext('let panelGrowTimer = null; function resizePanelBox() { resizes++; }\n'
-        + ['panelH', 'panelContentH', 'panelTargetH', 'watchPanelContent'].map(n => declSrc(cs, n)).join('\n'), c);
-    const node = (layer) => ({closest: (sel) => (sel === '[id$="-annotations"]' && layer ? {} : null)});
-    const tick = (frameH, content, {scale = 0.8, compact = false} = {}) => {
-        c.panelCompact = compact; c.resizes = 0;
-        const frame = {style: {height: `${frameH}px`}, querySelector: () => body}, body = stretched(frame, content, {dataset: {}});
-        c.wrap = {querySelector: () => frame}; c.panelWantW = 568 * scale;
-        vm.runInContext('watchPanelContent(wrap.querySelector())', c);
-        c.obsCb([{target: node(false)}]); c.timer();
-        return c.resizes;
-    };
-    // scale 0.8 in a 700 px window: ceiling floor((700 - 60) / 0.8) = 800; content 1000 is capped there
-    ok('CONTENT1-RARE-11: content taller than the ceiling, the box already at the cap: no resize', tick(800, 1000) === 0, tick(800, 1000));
-    ok('CONTENT1-RARE-11: a real change still resizes (taller content, shorter content)',
-       tick(700, 1000) === 1 && tick(800, 700) === 1);
-    ok('CONTENT1-RARE-11: content that fits, and compact, settle as before',
-       tick(700, 700) === 0 && tick(646, 500) === 0 && tick(280, 1000, {compact: true}) === 0);
-    c.timer = null; c.obsCb([{target: node(true)}, {target: node(true)}]);
-    const arrows = c.timer; c.obsCb([{target: node(true)}, {target: node(false)}]);
-    ok('arrows drawn on the board do not make the panel measure itself, the lines under it do', arrows === null && typeof c.timer === 'function', [arrows, c.timer]);
-    ok('a grown box whose content got shorter is resized once more', tick(792, 500) === 1 && c.wrap.querySelector().style.height === '792px', c.wrap.querySelector().style.height);
+    const c = vm.createContext({resizes: 0, seen: []});
+    c.ResizeObserver = class { constructor(f) { c.fire = f; } observe(el) { c.seen.push(el); } };
+    vm.runInContext('function resizePanelBox() { resizes++; }\n' + declSrc(contentSource(), 'watchPanelContent'), c);
+    let asked = '';
+    c.watchPanelContent({querySelectorAll: (s) => { asked = s; return ['left', 'pinned']; }});
+    c.fire(); c.fire();
+    eq('PANEL-H: it watches the column and the fixed rows, and every change of one of them is a resize', [c.seen, c.resizes], [['left', 'pinned'], 2]);
+    ok('...not the box, the body or the settings that take what is left', asked === '#left-col, #quick-settings > :not(.qs-panels)', asked);
 }
 
 // ---- audit 3.1.343 VIS-PANELFRAME-7 / CONTENT1-VIS-4: an autoplay click under the restore badge goes through it ----
@@ -5029,9 +4939,9 @@ const stretched = (box, content, more = {}) => ({...more, box, get scrollHeight(
 {
     const cs = contentSource();
     const STOP = new Error('built');
-    const run = async (stored, before) => {
-        class El { constructor() { this.style = {}; this.isConnected = true; } remove() {} appendChild() {} }
-        let seen = null, cacheIn = false;
+    const run = async (stored) => {
+        class El { constructor() { this.style = {}; this.isConnected = true; this.classList = {toggle: (k, on) => { this[k] = on; }}; } remove() {} appendChild() {} }
+        let cacheIn = false;
         const c = vm.createContext({console: {warn() {}}, Date, setTimeout, clearTimeout, Promise, Error, JSON,
             document: {createElement: () => new El()},
             // the cache fills a tick after the assets: the panel must wait for it, not read it empty
@@ -5041,21 +4951,18 @@ const stretched = (box, content, more = {}) => ({...more, box, get scrollHeight(
             chrome: {runtime: {sendMessage: (m) => m.getPanelAssets ? Promise.resolve({html: '<div></div>'}) : undefined}},
             overlayEl: () => null, notePanelState() {}, getOverlayRoot: () => new El(), bgLogAlways() {}, loadSiteValues: async () => {},
             defaultPanelTop: () => 4});
-        vm.runInContext(`const PANEL_OVERLAY_ID = "p"; const LANG_WAIT_MS = 1; let overlayOpenGen = 0; let panelCompact = ${before};\n` +
-            'function readOverlayBox() { globalThis.seen = panelCompact; throw globalThis.STOP; }\n' +
+        vm.runInContext('const PANEL_OVERLAY_ID = "p", LANG_WAIT_MS = 1, POPUP_W = 568, POPUP_H = 520, OVERLAY_SCALE = 0.8; let overlayOpenGen = 0, panelWantW;\n' +
+            'function readOverlayBox() { return null; } function buildPanelBar() {}\n' +
+            'function movePanelStatusIntoBar(bar, body) { globalThis.seen = body["mephisto-compact"]; throw globalThis.STOP; }\n' +
             declsOf(cs, ['uiText', 'panelLoad', 'loadPanelScripts', 'loadPanelAssets', 'toggleOverlay']), c);
         c.STOP = STOP;
         try { await vm.runInContext('toggleOverlay()', c); } catch (e) { if (e !== STOP) throw e; }
-        seen = c.seen;
-        return seen;
+        return c.seen;
     };
     (async () => {
-        const on = await run('true', false), off = await run('false', true), unset = await run(null, true);
-        ok('VIS-PANELFRAME-3: a stored Compact is in force before the box is built and first sized', on === true, on);
-        ok('VIS-PANELFRAME-3: ...and an Off (or unset) one too, over a value left from an earlier open', off === false && unset === false, [off, unset]);
-        const tog = declSrc(cs, 'toggleOverlay');
-        ok('VIS-PANELFRAME-3: the compact read comes before the first resizePanelBox',
-           tog.indexOf("MephistoConfig.get('compact')") > 0 && tog.indexOf("MephistoConfig.get('compact')") < tog.indexOf('resizePanelBox()'));
+        const on = await run('true'), off = await run('false'), unset = await run(null);
+        ok('VIS-PANELFRAME-3: the panel is built in a stored Compact, before it is first sized', on === true, on);
+        ok('VIS-PANELFRAME-3: ...and an Off (or unset) one in full', off === false && unset === false, [off, unset]);
     })().catch(e => { fails++; console.log('FAIL VIS-PANELFRAME-3 checks threw: ' + (e && e.stack || e)); });
 }
 

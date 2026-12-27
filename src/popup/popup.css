@@ -4,6 +4,7 @@
 html.toolbar-popup {
     zoom: 0.7;
 }
+html.toolbar-popup body { max-height: 857px; overflow-y: auto; }   /* a popup window is at most 600px tall */
 /* ...but the zoom took the panel's 11px text (column head, notices, FEN/PGN, notes) to
    7.7px on screen. Floor it at 13px, 9.1px after the zoom, the size of the panel's body text there. */
 html.toolbar-popup #alt-lines .alt-head,
@@ -17,9 +18,7 @@ body.mephisto-dark {
 }
 
 html, body {
-    width: 568px; /* 378px left column (14px eval bar + 4px gap + 350px board + margins) + 190px quick settings */
-    height: 646px; /* fits the taller left column: board + score/WDL + alt-lines, the button row
-                      below it (the status line lives in the title bar) */
+    width: 568px; /* the 378px left column + 190px quick settings */
     overflow: hidden;
     background-color: var(--mp-bg);
     color: #000; /* stark: pure black in light mode (user: "no grey") */
@@ -30,6 +29,19 @@ html, body {
     text-align: center;
     white-space: nowrap;
 }
+
+body, #mephisto-panel-body { display: flex; }
+/* The left column is as tall as what it shows, from a floor that keeps a short one from looking cut. The panel
+   takes its height (content-script.js, panelContentH), the toolbar popup's window by itself. */
+#left-col {
+    flex: none;
+    align-self: flex-start;
+    display: flex;
+    flex-direction: column;
+    width: 378px;
+    min-height: 520px;
+}
+#left-col > * { flex: none; }
 
 #board {
     width: 350px !important;
@@ -98,12 +110,8 @@ html, body {
 
 /* The board, its eval bar and the arrow layers share one positioned box. Against the panel's outer
    box (the transformed frame, outside the scrolling body) the layers and the bar stayed put when an
-   overflowing in-page panel scrolled, so the arrows pointed at the wrong squares. 378px, the left
-   column: a positioned box painted over quick settings would take its clicks. */
-#board-area {
-    position: relative;
-    width: 378px;
-}
+   overflowing in-page panel scrolled, so the arrows pointed at the wrong squares. */
+#board-area { position: relative; }
 
 /* Arrow layers over the board's box. Decoration only: without pointer-events: none they swallow
    every click. Book arrows sit under the engine's; the net has its own layer so a revised verdict
@@ -119,11 +127,6 @@ html, body {
 }
 #move-annotations { z-index: 51; }
 
-/* The left column. Anything not listed spans the 568px body and is clipped under quick settings. */
-#game-detection, #moves, #evaluation, #next-move, #nps, #wdl, #move-reason {
-    width: 378px;
-}
-
 /* Why nothing is happening. Wraps (body is nowrap) and is muted so it never competes with a move. */
 #idle-reason {
     font: 13px/16px -apple-system, 'Roboto', system-ui, sans-serif;
@@ -131,7 +134,7 @@ html, body {
     background: rgba(255, 214, 102, 0.16);
     border-radius: 5px;
     padding: 4px 8px;
-    margin: 6px 190px 0 8px;   /* the right margin clears the quick-settings column, so it centres under the board */
+    margin: 6px 8px 0;
     text-align: center;
     white-space: normal;
 }
@@ -199,8 +202,7 @@ html, body {
 }
 
 /* Engine lines and the opening explorer under the board. Alt lines: 14px header + 5 x 21px rows fit
-   without scrolling; book: opening name + 14px W/D/L header + 5 moves (6 x 21px + 14px). The panel
-   grows by BOOK_H for the book, by BOOK_NOTE_H for its one-line status alone. */
+   without scrolling; book: opening name + 14px W/D/L header + 5 moves (6 x 21px + 14px). */
 #alt-lines, #book-lines {
     width: 368px;
     margin: 6px 0 0 5px;
@@ -292,35 +294,26 @@ html, body {
     white-space: nowrap;
 }
 
-/* The bottom button row: one 4px gap and a 5px inset at both ends of the 378px column (5..373 holds
-   6x42 + 2x44 + 7x4 = 368). Mixed 48/46/42 widths on gaps of 5/2/4/3px read as uneven, and the gear
-   ended on the quick-settings border. FEN/PGN keep 2px more for their text; the icons sit on a 46px
-   pitch (left edges 147/193/239/285/331). */
+/* the button row at the foot of the column */
+#tool-row {
+    display: flex;
+    gap: 4px;
+    margin: auto 5px 0;
+    padding: 8px 0 5px;
+}
 #config, #recheck, #selftest, #setupfen, #snapfen, #analyze, #copyfen, #copypgn {
-    position: absolute;
-    bottom: 5px;
-    width: 42px;
+    flex: 1;
     min-width: 0;
     padding: 0;
     display: flex;
     align-items: center;
     justify-content: center;
 }
-#config   { right: 195px; }
-#recheck  { right: 241px; } /* beside the settings gear */
-#selftest { right: 287px; } /* beside re-detect */
-#setupfen { right: 333px; } /* set up a position by FEN */
-#snapfen  { right: 379px; } /* read the position off the screen */
-#analyze { left: 5px; }
-#copyfen, #copypgn { width: 44px; }
-#copyfen { left: 51px; }
-#copypgn { left: 99px; }
 
 #quick-settings {
-    position: absolute;
+    flex: none;
+    position: sticky;   /* in a window too low for the panel the left column scrolls and this one stays */
     top: 0;
-    bottom: 0;   /* NOT height:100% -- with no positioned ancestor that resolves to auto */
-    right: 0;
     width: 190px;
     box-sizing: border-box;
     background: var(--mp-raised);
@@ -447,7 +440,7 @@ body.mephisto-dark #quick-settings .turn-switch.black .turn-thumb {
 }
 
 #quick-settings .qs-panels {
-    flex: 1;
+    flex: 1 1 0;   /* takes the room there is: long settings scroll, they do not stretch the panel */
     min-height: 0;
     overflow-y: auto;   /* the ONLY scroller; the Engine tab overflows this box (measured 961px of content in 482px) */
     padding: 6px 10px 10px;
@@ -710,7 +703,6 @@ body.mephisto-dark .line1-extra .human-error { color: var(--he-dark, inherit); }
     line-height: 20px;
     padding: 0 6px;
     text-align: left;
-    margin-right: 196px;   /* stop before quick settings, or a long line overflows the panel, not the strip */
     /* the scrollbar would eat a third of a 20px row; the strip scrolls programmatically anyway */
     scrollbar-width: none;
 }
@@ -766,9 +758,8 @@ body.mephisto-dark #alt-lines::-webkit-scrollbar-thumb { background: #34353d; bo
    The gear and Analysis Board glyphs drew visibly smaller than the 20px SVGs beside them. */
 .mp-svg-icon { display: block; }
 
-/* The in-page panel is a fixed-height box (measured 646px of content in a 540px box with every row
-   on), so it scrolls. height: 100% fills a box resizePanelBox() grew past the rehomed 646px, which
-   otherwise showed a bright band in dark mode; it must stay after the rehomed `html, body` rule. */
+/* In a window too low for its content the in-page panel scrolls. height: 100% fills the box while it stands taller
+   than its content; it must stay after the rehomed `html, body` rule. */
 #mephisto-panel-body {
     height: 100%;
     overflow-y: auto;
@@ -869,23 +860,8 @@ body.mephisto-dark #alt-lines::-webkit-scrollbar-thumb { background: #34353d; bo
     overflow-wrap: anywhere;
 }
 
-/* min-height, not height: rehomed in-page this rule outranks #mephisto-panel-body's height: 100%, so
-   a box grown past 778px by a notice row showed the frame's light #f0f0f0 under the dark body. Both
-   explorer heights are floors for that reason. */
-body.mephisto-book:not(.mephisto-compact) {
-    min-height: 792px; /* 646 + BOOK_H (146) -- keep in sync with content-script.js */
-}
-body.mephisto-book-note:not(.mephisto-compact) {
-    min-height: 673px; /* 646 + BOOK_NOTE_H (27): the explorer's one-line status -- keep in sync with content-script.js */
-}
-
 /* Compact mode (apply_compact): status, move, score, 3 lines and the pinned quick settings. */
-body.mephisto-compact {
-    height: 280px; /* keep in sync with COMPACT_H in content-script.js */
-}
-/* The toolbar popup window is sized from html, which kept its 646px, so a compact popup stayed full
-   height with a light html band under the 280px body (dark theme paints only body). */
-html.toolbar-popup:has(> body.mephisto-compact) { height: 280px; }
+body.mephisto-compact #left-col { min-height: 0; }
 body.mephisto-compact #board,
 body.mephisto-compact #eval-bar,
 body.mephisto-compact #wdl,
@@ -910,7 +886,7 @@ body.mephisto-compact #alt-lines {
 #engine-health {
     position: absolute;
     top: 8px;
-    right: 198px; /* top-right of the LEFT column: right:0 would sit inside the 190px quick-settings */
+    right: 8px;
     width: 9px;
     height: 9px;
     border-radius: 50%;
@@ -924,14 +900,12 @@ body.mephisto-compact #alt-lines {
 /* A variant chess.js can't replay: say so rather than showing a confident wrong analysis. */
 #game-detection.unsupported { color: var(--mp-bad); font-weight: 500; }
 
-/* Update / calibration / engine notices, hidden unless there is something to say. Absolute on
-   purpose: in the flow a notice pushed the board down, out of line with its arrow overlay. */
+/* Update / calibration / engine notices, hidden unless there is something to say: under all that belongs to
+   the move, so one that comes or goes moves nothing above it. */
+#notices { position: relative; }
 #update-notice, #calibrate-notice, #engine-notice {
-    position: absolute;
-    left: 6px;
-    right: 196px; /* 190px quick-settings column + the same 6px gutter as the left */
-    bottom: 58px;
-    z-index: 20;
+    display: block;
+    margin: 8px 6px 0;
     text-align: center;
     font-size: 11px;
     line-height: 1.35;
@@ -939,20 +913,18 @@ body.mephisto-compact #alt-lines {
     padding: 4px 28px;   /* room for #notice-close, and the text stays centred */
     border-left: 3px solid var(--mp-on);
     border-radius: 3px;
-    background: var(--mp-on-soft);   /* opaque: the flow underneath is not always empty */
+    background: var(--mp-on-soft);
     color: var(--mp-text);
     text-decoration: none;
     cursor: pointer;
 }
 #update-notice[hidden], #calibrate-notice[hidden], #engine-notice[hidden] { display: none; }
 #update-notice:hover { text-decoration: underline; }
-/* Dismisses the shown notice. Pinned to the slot's bottom-right corner, which is fixed (the slot is
-   anchored by bottom and right), so it sits on a notice of any height. */
+/* Dismisses the shown notice, from its bottom-right corner. */
 #notice-close {
     position: absolute;
-    right: 197px;
-    bottom: 59px;
-    z-index: 21;
+    right: 7px;
+    bottom: 1px;
     width: 24px;    /* a miss lands on the notice, itself a button that opens a page */
     height: 24px;
     padding: 0;
@@ -966,24 +938,6 @@ body.mephisto-compact #alt-lines {
 }
 #notice-close:hover, #notice-close:focus-visible { color: var(--mp-text); background: var(--mp-bg); }
 #notice-close[hidden] { display: none; }
-/* An open set-up row is where the user is working, so a notice in its slot yields until it closes.
-   Keyed on the row's inline display, and sibling-relative: a bare `body` selector is not rehomed. */
-#update-notice:has(~ #setup-fen-row:not([style*="display: none"])),
-#calibrate-notice:has(~ #setup-fen-row:not([style*="display: none"])),
-#engine-notice:has(~ #setup-fen-row:not([style*="display: none"])),
-#notice-close:has(~ #setup-fen-row:not([style*="display: none"])) { display: none; }
-/* The line lists make room for a notice, not the other way round: showing it spends
-   `calibrate_pending`, so a CSS-hidden notice is never seen. 56px measured: 66px still overlapped 4px. */
-#update-notice:not([hidden]) ~ #alt-lines,
-#calibrate-notice:not([hidden]) ~ #alt-lines,
-#engine-notice:not([hidden]) ~ #alt-lines { max-height: 56px; }
-#update-notice:not([hidden]) ~ #book-lines,
-#calibrate-notice:not([hidden]) ~ #book-lines,
-#engine-notice:not([hidden]) ~ #book-lines { max-height: 42px; overflow-y: hidden; }
-/* ...and there the W/D/L header yields, so the 42px still show the opening name and the top move */
-#update-notice:not([hidden]) ~ #book-lines .bk-head,
-#calibrate-notice:not([hidden]) ~ #book-lines .bk-head,
-#engine-notice:not([hidden]) ~ #book-lines .bk-head { display: none; }
 body.mephisto-dark #idle-reason { color: #e8c76a; background: rgba(232, 199, 106, 0.12); }
 body.mephisto-dark #quick-settings #qs_bot_play,
 body.mephisto-dark #quick-settings #qs_bot_draw,
@@ -1027,7 +981,6 @@ body.mephisto-dark #quick-settings .qs-oneline > button:hover { background: #363
 #nps, #wdl { color: var(--mp-mute); height: 20px; line-height: 20px; }
 /* Material balance (Settings > Panel): clipped, never wrapped, since a second line would push the panel down. */
 #material {
-    width: 378px;
     height: 20px;
     margin: 4px 0 0 0;
     font: 13px/20px -apple-system, 'Roboto', system-ui, sans-serif;
@@ -1039,7 +992,7 @@ body.mephisto-dark #quick-settings .qs-oneline > button:hover { background: #363
     white-space: nowrap;
 }
 #material[hidden], body.mephisto-compact #material { display: none; }
-#trap-line { width: 378px; margin: 4px 0 0 0; white-space: normal; font: 12px/16px -apple-system, 'Roboto', system-ui, sans-serif;
+#trap-line { margin: 4px 0 0 0; white-space: normal; font: 12px/16px -apple-system, 'Roboto', system-ui, sans-serif;
              color: var(--mp-mute); text-align: center; }
 #trap-line[hidden], body.mephisto-compact #trap-line { display: none; }
 #trap-line .trap-count { width: 24px; height: 24px; margin: 0 0 0 4px; padding: 0; border: 1px solid currentColor; border-radius: 4px;

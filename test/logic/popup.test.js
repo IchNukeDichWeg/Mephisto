@@ -869,24 +869,16 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        wrappers.filter(r => !r.includes('qs-oneline')).map(r => r.slice(0, 80)));
 }
 
-// ---- the notice strip does not sit on the answer ----------------------------------------------------
+// ---- the notices stand in the flow, under all that belongs to the move ----
 {
-    console.log('\nnotice overlap:');
-    const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
-    for (const notice of ['#update-notice', '#calibrate-notice', '#engine-notice']) {
-        ok(`${notice} yields to the set-up row`, css.includes(`${notice}:has(~ #setup-fen-row:not([style*="display: none"]))`));
-        for (const block of ['#alt-lines', '#book-lines']) {
-            ok(`${block} makes room while ${notice} is showing`, css.includes(`${notice}:not([hidden]) ~ ${block}`));
-        }
-    }
-    ok('...and no notice paints a see-through strip over what is under it',
-        ['#update-notice', '#calibrate-notice', '#engine-notice'].every(n =>
-            [...css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)].some(m => m[1].split(',').map(s => s.trim()).includes(n) && /background: var\(--mp-on-soft\)/.test(m[2]))));
-    ok('the room made is less than the list takes on its own (measured at 56px)',
-        /#engine-notice:not\(\[hidden\]\) ~ #alt-lines \{ max-height: 56px; \}/.test(css)
-        && /#alt-lines \{[^}]*max-height: 122px;/.test(css));
+    const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const html = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8'), ids = ['#update-notice', '#calibrate-notice', '#engine-notice'];
+    const own = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(m => m[1].split(',').some(s => ids.includes(s.trim()))).map(m => m[2]).join();
+    ok('NOTICE-FLOW: no notice is laid over what is under it', own && !/position:/.test(own), own);
+    const at = (id) => html.indexOf(`id="${id}"`);
+    ok('...they come after every line of the readout and before the buttons',
+       ids.every(id => at(id.slice(1)) > Math.max(at('next-move'), at('move-reason'), at('alt-lines'), at('setup-fen-row')) && at(id.slice(1)) < at('tool-row')));
 }
-
 
 // ---- line_stroke, executed: EVERY listed line gets an arrow ------------------------------------
 // The panel colour-matches each eval row to its own arrow, so a row the board omits points at
@@ -4308,13 +4300,13 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
     let pending = [];
     const c = vm.createContext({console: {log() {}, warn() {}}, config: {explorer: true}, document: {hidden: false},
         PANEL_ROOT: {getElementById: (id) => id === 'book-lines' ? box : null},
-        apply_explorer: () => {}, draw_book_moves: () => {}, explorer_enabled: () => true,
+        draw_book_moves: () => {}, explorer_enabled: () => true,
         chrome: {runtime: {lastError: null, sendMessage: (msg, cb) => { if (msg.explorerLookup) pending.push({fen: msg.explorerLookup.fen, cb}); }}}});
     try {
         vm.runInContext('var explorer_wanted = null, explorer_data = null, explorer_out_of_book = false, explorer_error = null, explorer_empty_streak = 0;\n'
             + cut('const esc_html = ', '\n\n') + '\n'   // render_explorer escapes the explorer's text (audit 3.1.335 POPUP1-2)
             + declSrc(pj, 'group_digits') + '\n'          // and groups its counts (audit 3.1.343 VIS-I18N-7)
-            + cut('function render_explorer()', 'function apply_explorer(')
+            + declSrc(src, 'render_explorer')
             + cut('function request_explorer(', 'function book_pick('), c);
     } catch (e) { console.log('slice threw: ' + e.message); }
     const A = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -6027,7 +6019,7 @@ print(json.dumps(r))`;
         const c = vm.createContext({
             PANEL_ROOT: {getElementById: () => panel}, config: {explorer: true},
             explorer_data: data, explorer_error: error, explorer_error_kind: null, explorer_out_of_book: false, explorer_wanted: null,
-            apply_explorer: () => {}, draw_book_moves: () => {},
+            draw_book_moves: () => {},
         });
         vm.runInContext(esc + declSrc(src, 'group_digits') + '\n' + declSrc(src, 'explorer_note') + '\n' + fn('function render_explorer() {') + 'render_explorer();', c);
         return panel.innerHTML;
@@ -7000,7 +6992,7 @@ print(json.dumps(r))`;
         const c = vm.createContext({
             PANEL_ROOT: {getElementById: () => panel}, config: {explorer: true},
             explorer_data: data, explorer_error: null, explorer_out_of_book: false, explorer_wanted: null,
-            apply_explorer: () => {}, draw_book_moves: () => {},
+            draw_book_moves: () => {},
         });
         vm.runInContext(esc + fn('function group_digits(n) {') + fn('function render_explorer() {') + 'render_explorer();', c);
         return panel.innerHTML;
@@ -10451,35 +10443,6 @@ const G1 = (() => {
     ok('SHOT-PANEL-6: ...also as the first item with the board flipped', el.textContent === 'Black 0.0% | Draw 0.1% | White 99.9%', el.textContent);
 }
 
-// Audit 3.1.343 POPUP2-VIS-4: Out of book (or an unavailable explorer) is one line, so it grows the panel
-// by one row, not the 132px book block that stood ~105px empty for the rest of every game. Runs the REAL
-// render_explorer and apply_explorer.
-{
-    const s = panelSource();
-    const escAt = s.indexOf('const esc_html = ');
-    const esc = s.slice(escAt, s.indexOf(');\n', escAt) + 3);
-    const run = (state) => {
-        const panel = {style: {}, innerHTML: ''}, cls = new Set(), sent = [];
-        const c = vm.createContext(Object.assign({
-            PANEL_ROOT: {getElementById: () => panel}, config: {explorer: true},
-            explorer_data: null, explorer_error: null, explorer_error_kind: null, explorer_out_of_book: false, explorer_wanted: null, draw_book_moves: () => {},
-            panel_body: () => ({classList: {toggle: (k, on) => { if (on) cls.add(k); else cls.delete(k); }}}),
-            MephistoContent: {setPanelBook: (m) => sent.push(m)},
-        }, state));
-        c.self = c;
-        vm.runInContext(esc + ['group_digits', 'explorer_note', 'apply_explorer', 'render_explorer'].map(n => declSrc(s, n)).join('\n') + '\nrender_explorer();', c);
-        return {cls: [...cls].sort().join(' '), sent: sent[sent.length - 1]};
-    };
-    const book = run({explorer_data: {fen: 'f', moves: [{san: 'e4', white: 5, draws: 3, black: 2}]}});
-    ok('POPUP2-VIS-4 (3.1.343): book moves still grow the full book block', book.cls === 'mephisto-book' && book.sent === 'book', book);
-    const oob = run({explorer_out_of_book: true});
-    ok('POPUP2-VIS-4 (3.1.343): Out of book grows one row, not the book block', oob.cls === 'mephisto-book-note' && oob.sent === 'note', oob);
-    const err = run({explorer_error: 'HTTP 500'});
-    ok('POPUP2-VIS-4 (3.1.343): an unavailable explorer grows one row too', err.cls === 'mephisto-book-note' && err.sent === 'note', err);
-    const off = run({config: {explorer: false}, explorer_out_of_book: true});
-    ok('POPUP2-VIS-4 (3.1.343): Explorer off grows nothing', off.cls === '' && off.sent === false, off);
-}
-
 // Audit 3.1.343 VIS-I18N-7 / POPUP2-VIS-2: the explorer's status line is translated and never the
 // background's raw English error, and its game counts are grouped like the NPS readout, not by the
 // browser locale. Runs the REAL group_digits, explorer_note and render_explorer under a key-echo i18n.
@@ -10491,7 +10454,7 @@ const G1 = (() => {
         const panel = {style: {}, innerHTML: ''};
         const c = vm.createContext(Object.assign({
             PANEL_ROOT: {getElementById: () => panel}, config: {explorer: true}, explorer_data: null, explorer_error: null, explorer_error_kind: null,
-            explorer_out_of_book: false, explorer_wanted: null, draw_book_moves: () => {}, apply_explorer: () => {},
+            explorer_out_of_book: false, explorer_wanted: null, draw_book_moves: () => {}, 
             // the key, and the vars it was given: a missing i18n() call shows up as bare English
             i18n: (k, d, v) => `[${k}${v ? ' ' + Object.values(v).join(',') : ''}]`,
         }, state));
@@ -10537,7 +10500,7 @@ const G1 = (() => {
         const panel = {style: {}, innerHTML: '', onclick: 'stale'}, sent = [];
         const c = vm.createContext(Object.assign({
             PANEL_ROOT: {getElementById: () => panel}, config: {explorer: true}, explorer_data: null, explorer_error: null, explorer_error_kind: null,
-            explorer_out_of_book: false, explorer_wanted: null, draw_book_moves: () => {}, apply_explorer: () => {},
+            explorer_out_of_book: false, explorer_wanted: null, draw_book_moves: () => {}, 
             chrome: {runtime: {sendMessage: (m) => sent.push(m)}},
         }, state));
         try {
@@ -10617,7 +10580,7 @@ const G1 = (() => {
         const panel = {style: {}, innerHTML: ''};
         const c = vm.createContext(Object.assign({
             PANEL_ROOT: {getElementById: () => panel}, config: {explorer: true}, explorer_data: null, explorer_error: null, explorer_error_kind: null,
-            explorer_out_of_book: false, explorer_wanted: null, draw_book_moves: () => {}, apply_explorer: () => {},
+            explorer_out_of_book: false, explorer_wanted: null, draw_book_moves: () => {}, 
             i18n: (k) => `[${k}]`,
         }, state));
         try {
@@ -10637,8 +10600,6 @@ const G1 = (() => {
        /display:\s*inline-block/.test(cell) && /min-width:\s*52px/.test(cell) && /display:\s*inline-block/.test(wdl) && /min-width:\s*\d+px/.test(wdl), [cell, wdl]);
     const font = (rule('#book-lines').match(/font:\s*([^;]+);/) || [])[1], alt = ((css.match(/\n#alt-lines \{\s*font:\s*([^;]+?);/) || [])[1]);
     ok('POPUP2-VIS-5 (3.1.343): the book box uses the alt lines\' type (13.5px/21px), not 17px', font && alt && font === alt, [font, alt]);
-    ok('POPUP2-VIS-5 (3.1.343): the box fits name + 14px header + 5 moves, and the header yields when a notice shrinks it to 42px',
-       /max-height:\s*140px/.test(rule('#book-lines')) && /#engine-notice:not\(\[hidden\]\) ~ #book-lines \.bk-head \{ display: none; \}/.test(css), rule('#book-lines'));
     const dir = ROOT + '/src/i18n/locales/', en = JSON.parse(fs.readFileSync(dir + 'en.json', 'utf8'));
     const gaps = fs.readdirSync(dir).filter(f => f.endsWith('.json')).flatMap(f => {
         const d = JSON.parse(fs.readFileSync(dir + f, 'utf8'));
@@ -10905,7 +10866,7 @@ const G1 = (() => {
     const A = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', B = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1';
     const panel = {style: {}, innerHTML: ''}, asked = [];
     const c = vm.createContext({console: {log() {}, warn() {}}, panel, asked, document: {hidden: false}, PANEL_ROOT: {getElementById: () => panel},
-        i18n: (k, d) => d, draw_book_moves: () => {}, apply_explorer: () => {}, keep_alive: () => {}, watch_absence: () => {}, keep_alive_wanted: () => false});
+        i18n: (k, d) => d, draw_book_moves: () => {}, keep_alive: () => {}, watch_absence: () => {}, keep_alive_wanted: () => false});
     c.chrome = {runtime: {lastError: null, sendMessage: (m, cb) => { asked.push(m.explorerLookup.fen);
         cb({moves: [{san: m.explorerLookup.fen === A ? 'e4' : 'e5', uci: 'e7e5', white: 5, draws: 3, black: 2}]}); }}};
     const r = {};
@@ -10962,7 +10923,7 @@ const G1 = (() => {
         const c = vm.createContext({PANEL_ROOT: {getElementById: () => panel}, config: {explorer: true, move_notation: notation},
             explorer_data: {fen: 'f', opening: null, moves: [{san: 'Nf3', uci: 'g1f3', white: 5, draws: 3, black: 2}, {san: 'O-O', uci: 'e1g1', white: 1, draws: 1, black: 1}]},
             explorer_error: null, explorer_error_kind: null, explorer_out_of_book: false, explorer_wanted: 'f',
-            draw_book_moves: () => {}, apply_explorer: () => {}, i18n: (k, d) => d});
+            draw_book_moves: () => {}, i18n: (k, d) => d});
         try { vm.runInContext(esc + ['group_digits', 'explorer_note', 'render_explorer'].map(n => declSrc(s, n)).join('\n') + '\nrender_explorer();', c); }
         catch (e) { return 'threw ' + e.message; }
         return (panel.innerHTML.match(/<b>([^<]*)<\/b>/g) || []).join(' ');
@@ -12506,7 +12467,6 @@ const G1 = (() => {
     const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'))['panel.notice_dismiss'];
     const missing = locales.filter(f => { const v = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8'))['panel.notice_dismiss']; return !v || (f !== 'en.json' && v === en); });
     ok('POPUP5-VIS-2: ...in all 14 locales', locales.length === 14 && missing.length === 0, missing);
-    ok('POPUP5-VIS-2: ...and it yields to the set-up row with the notices', css.includes('#notice-close:has(~ #setup-fen-row:not([style*="display: none"]))'));
 }
 // ---- audit 3.1.343 POPUP5-VIS-8: desktop notices said "Tap", and English wrote "{want}ms" ----
 {
@@ -12717,30 +12677,11 @@ const G1 = (() => {
         const areaRule = rules.find(r => r.sels.includes('#board-area'));
         ok('...which is positioned, so it is their containing block and scrolls with the panel body',
            !!areaRule && /position:\s*relative/.test(areaRule.body), areaRule && areaRule.body);
-        ok('...and no wider than the 378px left column, or it would take quick settings\' clicks',
-           !!areaRule && /width:\s*378px/.test(areaRule.body), areaRule && areaRule.body);
         const tops = ['#eval-bar', '#move-annotations'].map(id => rules.filter(r => r.sels.includes(id) && /(^|[;\s])top:/.test(r.body))
             .map(r => r.body.match(/(?:^|[;\s])top:\s*([^;]+)/)[1].trim()));
         ok('...with the eval bar and the layers at the box\'s top (0), not the old 26px below a status row',
            tops.every(t => t.length > 0 && t.every(v => v === '0')), tops);
     } catch (e) { fails++; console.log('FAIL VIS-PANELBOARD-2 threw: ' + (e && e.stack || e)); }
-}
-
-{
-    // VIS-PANELFRAME-10: rehomed in-page, `body.mephisto-book:not(.mephisto-compact)` is (1,2,0) and beat
-    // #mephisto-panel-body's height: 100% (1,0,0). A box grown past 778px kept a 778px body, and the
-    // frame's light #f0f0f0 showed under the dark theme (rig: frame 809px, body 778px). It is a floor now.
-    try {
-        const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-        const rules = []; const re = /([^{}]+)\{([^{}]*)\}/g; let m;
-        while ((m = re.exec(css))) rules.push({sels: m[1].split(',').map(s => s.trim()), body: m[2]});
-        const book = rules.filter(r => r.sels.some(s => /^body\.mephisto-book\b/.test(s)));
-        ok('VIS-PANELFRAME-10: the explorer keeps its 792px (646 + BOOK_H 146) as a min-height', book.some(r => /min-height:\s*792px/.test(r.body)), book.map(r => r.body.trim()));
-        ok('...and no body.mephisto-book rule sets a fixed height that outranks the panel body\'s 100%',
-           book.length > 0 && book.every(r => !/(^|[;\s])height\s*:/.test(r.body)), book.map(r => r.body.trim()));
-        const fill = rules.find(r => r.sels.includes('#mephisto-panel-body') && /height:\s*100%/.test(r.body));
-        ok('...which is still there', !!fill);
-    } catch (e) { fails++; console.log('FAIL VIS-PANELFRAME-10 threw: ' + (e && e.stack || e)); }
 }
 
 {
@@ -12790,27 +12731,6 @@ const G1 = (() => {
         ok('...and set at boot, which an English panel needs (it never reaches apply_language)',
            /set_panel_lang\(\);[^\n]*\n(\s*\/\/[^\n]*\n)*\s*const wantLang = config\.language/.test(s));
     } catch (e) { fails++; console.log('FAIL SHOT-PANEL-15 threw: ' + (e && e.stack || e)); }
-}
-
-{
-    // VIS-A11Y-7: the bottom button row is placed by id (absolute left/right offsets), so its markup order is
-    // only the Tab order. It was gear, re-detect, set-up, screen read, self-test, then a jump back to the
-    // left end: keyboard focus zig-zagged across the row. Tab now follows the drawn left-to-right order.
-    try {
-        const html = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
-        const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-        const ids = ['config', 'recheck', 'selftest', 'setupfen', 'snapfen', 'analyze', 'copyfen', 'copypgn'];
-        // the drawn left edge in the 568px panel (popup.css html,body): `left: N` as is, `right: N` as 568 - N - its 42px width
-        const x = Object.fromEntries(ids.map(id => {
-            const l = new RegExp(`#${id}\\s*\\{[^}]*?(?:^|[;\\s{])left:\\s*(\\d+)px`).exec(css);
-            const r = new RegExp(`#${id}\\s*\\{[^}]*?(?:^|[;\\s{])right:\\s*(\\d+)px`).exec(css);
-            return [id, l ? +l[1] : r ? 568 - +r[1] - 42 : NaN];
-        }));
-        ok('VIS-A11Y-7: every button of the row has a drawn position in popup.css', ids.every(id => Number.isFinite(x[id])), x);
-        const dom = ids.map(id => [id, html.indexOf(`id="${id}"`)]).sort((a, b) => a[1] - b[1]).map(([id]) => id);
-        const drawn = [...ids].sort((a, b) => x[a] - x[b]);
-        ok('...and the markup (Tab) order is the drawn left-to-right order', JSON.stringify(dom) === JSON.stringify(drawn), {dom, drawn});
-    } catch (e) { fails++; console.log('FAIL VIS-A11Y-7 threw: ' + (e && e.stack || e)); }
 }
 
 {
@@ -12989,7 +12909,7 @@ const G1 = (() => {
         const s = psrc.indexOf('function render_explorer() {');
         const panel = {style: {}, innerHTML: ''};
         const c = vm.createContext({PANEL_ROOT: {getElementById: () => panel}, config: {explorer: true}, explorer_error: null, explorer_out_of_book: false,
-            explorer_wanted: null, apply_explorer: () => {}, draw_book_moves: () => {},
+            explorer_wanted: null, draw_book_moves: () => {},
             explorer_data: {fen: 'f', moves: [{san: 'e4', white: 1, draws: 1, black: 1}, {san: 'd4', white: 1, draws: 0, black: 2}, {san: 'c4', white: 5, draws: 3, black: 2}]}});
         vm.runInContext(esc + fnS('group_digits') + psrc.slice(s, psrc.indexOf('\n}\n', s) + 3) + 'render_explorer();', c);   // the game counts are grouped
         const shares = [...panel.innerHTML.matchAll(/<span class="bk-pct">(\d+)\/(\d+)\/(\d+)%<\/span>/g)].map(m => [+m[1], +m[2], +m[3]]);

@@ -51,9 +51,55 @@
 
 <body>
 <script src="theme-early.js"></script>
-<!-- The bottom button row, in the order it is DRAWN left to right: popup.css places each by id, so the
-     markup order is only the Tab order (it ran gear, re-detect, set-up, screen read, self-test, then back
-     to the left end). -->
+<!-- The left column: board, answer and lines. It is as tall as what it shows, and the panel with it. -->
+<div id="left-col">
+<span id="engine-health" title="" style="display: none"></span>
+<!-- NO data-i18n: apply() would overwrite a detected game; paint_idle_detection() translates it. -->
+<div id="game-detection">No Chess Game Detected</div>
+<!-- the arrow layers and the eval bar are positioned against #board-area, so they move with the board -->
+<div id="board-area">
+<div id="board"></div>
+<div id="eval-bar"><div id="eval-bar-white"></div></div>
+<div id="book-annotations"></div>
+<div id="move-annotations"></div>
+<div id="response-annotations"></div>
+<div id="net-annotations"></div>
+</div>
+
+<div id="moves">
+    <div id="chess_line_1" data-i18n-html="panel.not_detected_hint">If your chess game is not detected<br>try reloading the page</div>
+</div>
+<div id="idle-reason" hidden></div>
+<div id="nps"></div>
+<div id="evaluation"></div>
+<div id="wdl" style="display: none"></div>
+<div id="material" hidden></div>
+<div id="trap-line" hidden></div>
+<div id="alt-lines" style="display: none"></div>
+<div id="book-lines" style="display: none"></div>
+<div id="panel-line" hidden></div>
+<div id="setup-fen-row" style="display: none">
+    <input id="setup_fen_input" class="browser-default" type="text" spellcheck="false"
+           data-i18n-ph="panel.fen.placeholder" placeholder="Paste a FEN, then press Enter">
+    <span id="setup_fen_msg"></span>
+    <button data-i18n="panel.flip_board" id="setup_fen_flip" type="button"
+            data-i18n-title="panel.tip.flip_board" title="Rotate the position 180 degrees. The board reader assumes White is at the bottom; if the board on screen was shown from Black's side, the position comes out upside down.">Flip board</button>
+    <button id="snap_follow" type="button" hidden
+            data-i18n-title="panel.tip.follow_screen" title="Re-read the same area of the screen twice a second, so a board that is playing there -- a video, a stream, another app -- keeps the panel in step without capturing each move by hand. Only available after a screen capture, since it needs the area that capture found.">Follow screen</button>
+</div>
+<div id="move-reason" hidden></div>
+<div id="next-move"></div>
+<div id="notices">
+<!-- NO href on these: injected into the game page, href="#" opened the game in a new tab on any
+     click the handler missed. check_for_update() sets the real URL; the other two use keydown. -->
+<a id="update-notice" target="_blank" rel="noreferrer noopener" hidden></a>
+<a id="calibrate-notice" role="button" tabindex="0" hidden></a>
+<a id="engine-notice" role="button" tabindex="0" hidden></a>
+<!-- one for whichever notice is shown (show_notice keeps it to one); a sibling, not a child, as a
+     button inside the notice's own role=button would be nested controls -->
+<button id="notice-close" type="button" hidden data-i18n-title="panel.notice_dismiss" title="Dismiss this notice">&times;</button>
+</div>
+<div id="tool-row">
 <button data-i18n-tip="panel.tip.analysis_board" id="analyze" data-i18n-aria="panel.tip.analysis_board" aria-label="Analysis Board" class="tooltipped" data-position="right" data-tooltip="Analysis Board">
     <svg class="mp-svg-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
          stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -102,7 +148,8 @@
         <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
     </svg>
 </button>
-<span id="engine-health" title="" style="display: none"></span>
+</div>
+</div>
 
 <div id="quick-settings">
 <div class="qs-title-row">
@@ -432,51 +479,6 @@
     </div>
     </div>
 </div>
-
-<!-- NO data-i18n: apply() would overwrite a detected game; paint_idle_detection() translates it. -->
-<div id="game-detection">No Chess Game Detected</div>
-<!-- NO href on these: injected into the game page, href="#" opened the game in a new tab on any
-     click the handler missed. check_for_update() sets the real URL; the other two use keydown. -->
-<a id="update-notice" target="_blank" rel="noreferrer noopener" hidden></a>
-<a id="calibrate-notice" role="button" tabindex="0" hidden></a>
-<a id="engine-notice" role="button" tabindex="0" hidden></a>
-<!-- one for whichever notice is shown (show_notice keeps it to one); a sibling, not a child, as a
-     button inside the notice's own role=button would be nested controls -->
-<button id="notice-close" type="button" hidden data-i18n-title="panel.notice_dismiss" title="Dismiss this notice">&times;</button>
-
-<!-- the arrow layers and the eval bar are positioned against #board-area, so they move with the board -->
-<div id="board-area">
-<div id="board"></div>
-<div id="eval-bar"><div id="eval-bar-white"></div></div>
-<div id="book-annotations"></div>
-<div id="move-annotations"></div>
-<div id="response-annotations"></div>
-<div id="net-annotations"></div>
-</div>
-
-<div id="moves">
-    <div id="chess_line_1" data-i18n-html="panel.not_detected_hint">If your chess game is not detected<br>try reloading the page</div>
-</div>
-<div id="idle-reason" hidden></div>
-<div id="nps"></div>
-<div id="evaluation"></div>
-<div id="wdl" style="display: none"></div>
-<div id="material" hidden></div>
-<div id="trap-line" hidden></div>
-<div id="alt-lines" style="display: none"></div>
-<div id="book-lines" style="display: none"></div>
-<div id="panel-line" hidden></div>
-<div id="setup-fen-row" style="display: none">
-    <input id="setup_fen_input" class="browser-default" type="text" spellcheck="false"
-           data-i18n-ph="panel.fen.placeholder" placeholder="Paste a FEN, then press Enter">
-    <span id="setup_fen_msg"></span>
-    <button data-i18n="panel.flip_board" id="setup_fen_flip" type="button"
-            data-i18n-title="panel.tip.flip_board" title="Rotate the position 180 degrees. The board reader assumes White is at the bottom; if the board on screen was shown from Black's side, the position comes out upside down.">Flip board</button>
-    <button id="snap_follow" type="button" hidden
-            data-i18n-title="panel.tip.follow_screen" title="Re-read the same area of the screen twice a second, so a board that is playing there -- a video, a stream, another app -- keeps the panel in step without capturing each move by hand. Only available after a screen capture, since it needs the area that capture found.">Follow screen</button>
-</div>
-<div id="move-reason" hidden></div>
-<div id="next-move"></div>
 </body>
 
 </html>
