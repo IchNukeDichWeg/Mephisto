@@ -147,7 +147,7 @@ export class SettingsPage {
                 body.hidden = !shown;
             };
             const refreshEmpty = () => {
-                const any = [...body.querySelectorAll('.set-row')]
+                const any = [...body.querySelectorAll('.set-row, .an-f')]
                     .some(r => !r.classList.contains('hidden') && r.style.display !== 'none');
                 adv.classList.toggle('set-adv-empty', !any);
             };

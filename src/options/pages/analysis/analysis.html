@@ -1,231 +1,216 @@
-<!-- The Analysis page: the controls sit ABOVE the board, and the board is the largest thing on the page. -->
-<div class="row">
-    <div class="col s12 m9 xl9">
-        <div id="an-form" class="big-section">
+<!-- The Analysis page: one line to load a position, then the board with its side column, as high as the window. -->
+<div id="an-form">
+    <div class="an-top an-lock">
+        <div class="an-load an-load-chess">
+            <textarea id="an_pgn" class="set-ta" rows="1" spellcheck="false" aria-label="PGN or FEN" data-i18n-aria="an.pgn" data-i18n-ph="an.pgn_ph"
+                      placeholder="Paste a game (1. e4 e5 2. Nf3) or a position (rnbq… w KQkq - 0 1)"></textarea>
+            <button id="an_load" class="set-btn" type="button" data-i18n="an.load_btn">Load</button>
+            <button id="an_paste" class="set-btn" type="button" data-i18n="an.paste_btn">Paste</button>
+            <button id="an_start" class="set-btn" type="button" data-i18n="an.start_btn">Start position</button>
+        </div>
+        <div class="an-load an-load-large">
+            <label for="an_lg_fen" data-i18n-tip="an.tip.lg_fen" class="tooltipped an-load-l" data-position="top" data-tooltip="Use Fairy-Stockfish's FEN, not SFEN: w means Sente or Red to move."><span data-i18n="an.lg_fen">FEN (Fairy-Stockfish notation)</span></label>
+            <input id="an_lg_fen" class="set-ta" type="text" spellcheck="false">
+            <button id="an_lg_load" class="set-btn" type="button" data-i18n="an.load_btn">Load</button>
+            <button id="an_lg_start" class="set-btn" type="button" data-i18n="an.start_btn">Start position</button>
+        </div>
+        <label class="an-f an-f-game"><span data-i18n-tip="an.tip.game" class="tooltipped" data-position="top" data-tooltip="Chess uses the board below. Shogi and xiangqi get their own board, analysed by the large-board build of Fairy-Stockfish."><span data-i18n="an.game">Game</span></span>
+            <select id="an_game_select" class="browser-default">
+                <option value="chess" data-i18n="an.game_chess">Chess</option>
+                <option value="shogi" data-i18n="an.game_shogi">Shogi</option>
+                <option value="xiangqi" data-i18n="an.game_xiangqi">Xiangqi</option>
+            </select></label>
+    </div>
+    <div id="an_status" class="an-status" data-i18n="an.idle">Set up a position, or just start playing on the board.</div>
+    <div id="an_lg_status" class="an-status"></div>
 
-            <section id="an-setup" class="set-sec scrollspy">
-                <h3 data-i18n="an.setup" class="set-h">Setup</h3>
-
-                <div class="an-grid">
-                    <label class="an-f an-f-game"><span data-i18n-tip="an.tip.game" class="tooltipped" data-position="top" data-tooltip="Chess uses the board below. Shogi and xiangqi get their own board, analysed by the large-board build of Fairy-Stockfish."><span data-i18n="an.game">Game</span></span>
-                        <select id="an_game_select" class="browser-default">
-                            <option value="chess" data-i18n="an.game_chess">Chess</option>
-                            <option value="shogi" data-i18n="an.game_shogi">Shogi</option>
-                            <option value="xiangqi" data-i18n="an.game_xiangqi">Xiangqi</option>
-                        </select></label>
+    <section id="an-board">
+        <div class="an-chess">
+            <div id="an_pocket_top" class="an-pocket hidden"></div>
+            <div class="an-boardrow">
+                <div class="an-bar an-bar-eval" title="Evaluation" data-i18n-title="an.eval_title">
+                    <div id="an_evalfill" class="an-bar-fill"></div>
+                    <span id="an_evallabel" class="an-bar-num">0.0</span>
                 </div>
-
-                <div class="an-grid">
-                    <label class="an-f an-f-engine"><span data-i18n-tip="an.tip.engine" class="tooltipped" data-position="top" data-tooltip="Which engine analyses the position, for as long as the budget below allows."><span data-i18n="an.engine">Engine</span></span>
-                        <select id="an_engine_select" class="browser-default"></select></label>
-                    <label class="an-f an-f-engine"><span data-i18n-tip="an.tip.variant" class="tooltipped" data-position="top" data-tooltip="Which rules this board plays by. Loading a PGN with a Variant tag sets it for you. Fairy-only variants switch the engine to Fairy-Stockfish; the human model and the tablebase are standard chess only."><span data-i18n="an.variant">Variant</span></span>
-                        <select id="an_variant_select" class="browser-default"></select></label>
-                    <label class="an-f an-f-engine"><span data-i18n-tip="an.tip.play" class="tooltipped" data-position="top" data-tooltip="Play a game against the engine on the board below. It answers with the search time or depth set here (2 seconds when the time has no limit). Its lines and the evaluation stay hidden while you play. To take a move back, step back and play another one."><span data-i18n="an.play">Play against the engine</span></span>
-                        <select id="an_play_select" class="browser-default">
-                            <option value="" data-i18n="ui.off">Off</option>
-                            <option value="w" data-i18n="an.play_white">I play White</option>
-                            <option value="b" data-i18n="an.play_black">I play Black</option>
-                        </select></label>
-                    <label class="an-f an-f-engine"><span data-i18n-tip="an.tip.engine2" class="tooltipped" data-position="top" data-tooltip="A second engine on the same position, beside the first. The question it answers: does the small net see what the big one sees?"><span data-i18n="an.engine2">Second engine</span></span>
-                        <select id="an_engine2_select" class="browser-default"></select></label>
-                    <label class="an-f an-f-human"><span data-i18n-tip="an.tip.human" class="tooltipped" data-position="top" data-tooltip="The human model shown beside the engine: what a player of this rating would most likely play here."><span data-i18n="an.human">Human model</span></span>
-                        <select id="an_human_select" class="browser-default"></select></label>
-                    <label class="an-f an-f-band" id="an_band_row"><span data-i18n-tip="an.tip.band" class="tooltipped" data-position="top" data-tooltip="Which rating the human model plays at. Maia 1 has a net per band; Maia 3 is one net with a dial."><span data-i18n="an.band">Rating</span></span>
-                        <select id="an_band_select" class="browser-default"></select></label>
-                    <!-- for= on the number rows, or a click on the name presses the stepper's minus button -->
-                    <label class="an-f an-f-num" for="an_lines_input"><span data-i18n-tip="an.tip.lines" class="tooltipped" data-position="top" data-tooltip="How many engine lines to list and draw on the board."><span data-i18n="an.lines">Multi Lines</span></span>
-                        <span class="set-step"><button type="button" class="set-step-btn" data-step="-1">&minus;</button><input id="an_lines_input" type="number" min="1" max="5" step="1"><button type="button" class="set-step-btn" data-step="1">+</button></span></label>
-                    <label class="an-f an-f-num" for="an_threads_input"><span data-i18n-tip="an.tip.threads" class="tooltipped" data-position="top" data-tooltip="CPU threads the analysis engine may use."><span data-i18n="an.threads">Threads</span></span>
-                        <span class="set-step"><button type="button" class="set-step-btn" data-step="-1">&minus;</button><input id="an_threads_input" type="number" min="1" max="16" step="1"><button type="button" class="set-step-btn" data-step="1">+</button></span></label>
-                    <label class="an-f an-f-num" for="an_hash_input"><span data-i18n-tip="an.tip.hash" class="tooltipped" data-position="top" data-tooltip="Hash memory for the analysis engine. More helps a long search on one position."><span data-i18n="an.hash">Memory (MB)</span></span>
-                        <span class="set-step"><button type="button" class="set-step-btn" data-step="-1">&minus;</button><input id="an_hash_input" type="number" min="16" max="1024" step="16"><button type="button" class="set-step-btn" data-step="1">+</button></span></label>
-                    <label class="an-f an-f-check"><span data-i18n-tip="an.tip.wdl" class="tooltipped" data-position="top" data-tooltip="Show the engine's win, draw and loss percentages beside the board."><span data-i18n="an.wdl">Win / draw / loss</span></span>
-                        <input id="an_wdl_checkbox" type="checkbox" class="set-cb">
-                        <label for="an_wdl_checkbox" class="set-tgl">
-                            <span data-i18n="ui.on" class="set-on">On</span><span data-i18n="ui.off" class="set-off">Off</span>
-                        </label></label>
-                    <label class="an-f an-f-check"><span data-i18n-tip="an.tip.book" class="tooltipped" data-position="top" data-tooltip="Show book moves for the position from a book you load below."><span data-i18n="an.book">Opening book</span></span>
-                        <input id="an_book_checkbox" type="checkbox" class="set-cb">
-                        <label for="an_book_checkbox" class="set-tgl">
-                            <span data-i18n="ui.on" class="set-on">On</span><span data-i18n="ui.off" class="set-off">Off</span>
-                        </label></label>
+                <div class="an-board-wrap">
+                    <div id="an_board" class="an-board"></div>
+                    <div id="an_ring" class="an-ring hidden"></div>
+                    <svg id="an_arrows" class="an-arrows" viewBox="0 0 8 8" preserveAspectRatio="none"></svg>
                 </div>
-
-                <div class="an-grid an-grid-budget">
-                    <label class="an-f"><span data-i18n-tip="an.tip.time" class="tooltipped" data-position="top" data-tooltip="How hard the engine works on each position. Time: it thinks that many seconds, and the last notch is no limit at all -- it keeps thinking until you move on. Depth: it searches exactly that many plies deep and stops, the same answer on any machine."><span data-i18n="rv.budget">Budget</span></span>
-                        <div class="an-budget-row">
-                            <select id="an_limit_kind_select" class="browser-default an-kind">
-                                <option value="time" data-i18n="rv.time_per_move">Time per move</option>
-                                <option value="depth" data-i18n="rv.depth">Depth</option>
-                            </select>
-                            <input id="an_time_range" class="an-slider" type="range" min="1" max="61" step="1">
-                            <input id="an_depth_range" class="an-slider hidden" type="range" min="1" max="40" step="1">
-                            <span id="an_time_unit" class="an-unit"></span>
-                        </div></label>
-                </div>
-
-                <div class="an-grid an-grid-load">
-                    <label class="an-f an-f-wide"><span data-i18n="an.pgn">PGN or FEN</span>
-                        <textarea id="an_pgn" class="set-ta" rows="2" spellcheck="false" data-i18n-ph="an.pgn_ph"
-                                  placeholder="Paste a game (1. e4 e5 2. Nf3) or a position (rnbq… w KQkq - 0 1)"></textarea></label>
-                    <div class="an-f an-f-btns">
-                        <button id="an_load" class="set-btn" type="button" data-i18n="an.load_btn">Load</button>
-                        <button id="an_paste" class="set-btn" type="button" data-i18n="an.paste_btn">Paste</button>
-                        <button id="an_start" class="set-btn" type="button" data-i18n="an.start_btn">Start position</button>
-                        <button id="an_book_btn" class="set-btn" type="button" data-i18n="an.book_btn">Load book…</button>
-                        <input id="an_book_file" type="file" accept=".bin,.json,.pgn" hidden>
+                <!-- the side column; an exported position leaves it out by this class -->
+                <div id="an_side" class="an-movescell">
+                    <!-- applyGame moves the controls to the Shogi/Xiangqi board's column and back -->
+                    <div id="an_controls" class="an-lock">
+                        <div class="an-playnote"><span id="an_play_text"></span>
+                            <button id="an_play_off" class="set-btn" type="button" data-i18n="ui.off">Off</button></div>
+                        <div class="an-rows">
+                            <label class="an-f an-f-chess"><span data-i18n-tip="an.tip.engine" class="tooltipped" data-position="top" data-tooltip="Which engine analyses the position, for as long as the budget below allows."><span data-i18n="an.engine">Engine</span></span>
+                                <select id="an_engine_select" class="browser-default"></select></label>
+                            <label class="an-f an-f-chess"><span data-i18n-tip="an.tip.variant" class="tooltipped" data-position="top" data-tooltip="Which rules this board plays by. Loading a PGN with a Variant tag sets it for you. Fairy-only variants switch the engine to Fairy-Stockfish; the human model and the tablebase are standard chess only."><span data-i18n="an.variant">Variant</span></span>
+                                <select id="an_variant_select" class="browser-default"></select></label>
+                            <label class="an-f an-f-budget"><span data-i18n-tip="an.tip.time" class="tooltipped" data-position="top" data-tooltip="How hard the engine works on each position. Time: it thinks that many seconds, and the last notch is no limit at all -- it keeps thinking until you move on. Depth: it searches exactly that many plies deep and stops, the same answer on any machine."><span data-i18n="rv.budget">Budget</span></span>
+                                <span class="an-budget-row">
+                                    <select id="an_limit_kind_select" class="browser-default an-kind">
+                                        <option value="time" data-i18n="rv.time_per_move">Time per move</option>
+                                        <option value="depth" data-i18n="rv.depth">Depth</option>
+                                    </select>
+                                    <input id="an_time_range" class="an-slider" type="range" min="1" max="61" step="1">
+                                    <input id="an_depth_range" class="an-slider hidden" type="range" min="1" max="40" step="1">
+                                    <span id="an_time_unit" class="an-unit"></span>
+                                </span></label>
+                        </div>
+                        <div class="set-adv" data-adv="analysis_setup">
+                            <button type="button" class="set-adv-btn" aria-expanded="false" aria-controls="an_setup_body"><i></i><span data-i18n="an.setup">Setup</span></button>
+                            <div id="an_setup_body" class="set-adv-body an-rows" hidden>
+                                <label class="an-f an-f-chess"><span data-i18n-tip="an.tip.play" class="tooltipped" data-position="top" data-tooltip="Play a game against the engine on the board below. It answers with the search time or depth set here (2 seconds when the time has no limit). Its lines and the evaluation stay hidden while you play. To take a move back, step back and play another one."><span data-i18n="an.play">Play against the engine</span></span>
+                                    <select id="an_play_select" class="browser-default">
+                                        <option value="" data-i18n="ui.off">Off</option>
+                                        <option value="w" data-i18n="an.play_white">I play White</option>
+                                        <option value="b" data-i18n="an.play_black">I play Black</option>
+                                    </select></label>
+                                <label class="an-f an-f-chess"><span data-i18n-tip="an.tip.engine2" class="tooltipped" data-position="top" data-tooltip="A second engine on the same position, beside the first. The question it answers: does the small net see what the big one sees?"><span data-i18n="an.engine2">Second engine</span></span>
+                                    <select id="an_engine2_select" class="browser-default"></select></label>
+                                <label class="an-f an-f-chess"><span data-i18n-tip="an.tip.human" class="tooltipped" data-position="top" data-tooltip="The human model shown beside the engine: what a player of this rating would most likely play here."><span data-i18n="an.human">Human model</span></span>
+                                    <select id="an_human_select" class="browser-default"></select></label>
+                                <label class="an-f an-f-chess" id="an_band_row"><span data-i18n-tip="an.tip.band" class="tooltipped" data-position="top" data-tooltip="Which rating the human model plays at. Maia 1 has a net per band; Maia 3 is one net with a dial."><span data-i18n="an.band">Rating</span></span>
+                                    <select id="an_band_select" class="browser-default"></select></label>
+                                <!-- for= on the number rows, or a click on the name presses the stepper's minus button -->
+                                <label class="an-f an-f-num" for="an_lines_input"><span data-i18n-tip="an.tip.lines" class="tooltipped" data-position="top" data-tooltip="How many engine lines to list and draw on the board."><span data-i18n="an.lines">Multi Lines</span></span>
+                                    <span class="set-step"><button type="button" class="set-step-btn" data-step="-1">&minus;</button><input id="an_lines_input" type="number" min="1" max="5" step="1"><button type="button" class="set-step-btn" data-step="1">+</button></span></label>
+                                <label class="an-f an-f-num" for="an_threads_input"><span data-i18n-tip="an.tip.threads" class="tooltipped" data-position="top" data-tooltip="CPU threads the analysis engine may use."><span data-i18n="an.threads">Threads</span></span>
+                                    <span class="set-step"><button type="button" class="set-step-btn" data-step="-1">&minus;</button><input id="an_threads_input" type="number" min="1" max="16" step="1"><button type="button" class="set-step-btn" data-step="1">+</button></span></label>
+                                <label class="an-f an-f-num" for="an_hash_input"><span data-i18n-tip="an.tip.hash" class="tooltipped" data-position="top" data-tooltip="Hash memory for the analysis engine. More helps a long search on one position."><span data-i18n="an.hash">Memory (MB)</span></span>
+                                    <span class="set-step"><button type="button" class="set-step-btn" data-step="-1">&minus;</button><input id="an_hash_input" type="number" min="16" max="1024" step="16"><button type="button" class="set-step-btn" data-step="1">+</button></span></label>
+                                <label class="an-f an-f-chess"><span data-i18n-tip="an.tip.wdl" class="tooltipped" data-position="top" data-tooltip="Show the engine's win, draw and loss percentages beside the board."><span data-i18n="an.wdl">Win / draw / loss</span></span>
+                                    <input id="an_wdl_checkbox" type="checkbox" class="set-cb">
+                                    <label for="an_wdl_checkbox" class="set-tgl">
+                                        <span data-i18n="ui.on" class="set-on">On</span><span data-i18n="ui.off" class="set-off">Off</span>
+                                    </label></label>
+                                <label class="an-f an-f-chess" for="an_book_checkbox"><span data-i18n-tip="an.tip.book" class="tooltipped" data-position="top" data-tooltip="Show book moves for the position from a book you load below."><span data-i18n="an.book">Opening book</span></span>
+                                    <span class="an-pair">
+                                        <button id="an_book_btn" class="set-btn" type="button" data-i18n="an.book_btn">Load book…</button>
+                                        <input id="an_book_file" type="file" accept=".bin,.json,.pgn" hidden>
+                                        <input id="an_book_checkbox" type="checkbox" class="set-cb">
+                                        <label for="an_book_checkbox" class="set-tgl">
+                                            <span data-i18n="ui.on" class="set-on">On</span><span data-i18n="ui.off" class="set-off">Off</span>
+                                        </label>
+                                    </span></label>
+                            </div>
+                        </div>
+                        <div id="an_limits_warn" class="limit-warn"></div>
                     </div>
-                </div>
-                <div id="an_limits_warn" class="limit-warn"></div>
-                <div id="an_status" class="an-status" data-i18n="an.idle">Set up a position, or just start playing on the board.</div>
-            </section>
-
-            <section id="an-board" class="set-sec scrollspy">
-                <h3 data-i18n="an.board" class="set-h">Board</h3>
-
-                <div class="an-main">
-                    <div class="an-left">
-                        <div class="an-topbar">
-                            <div class="an-topbar-info">
-                                <div id="an_wdl_line" class="an-wdl"></div>
-                                <div class="an-extras"><span id="an_opening"></span><span id="an_tb"></span><span id="an_trap"></span></div>
-                            </div>
-                            <div class="an-topbar-btns">
-                                <button id="an_copy_fen" class="set-btn" type="button" data-i18n="an.copy_fen">Copy FEN</button>
-                                <button id="an_copy_pgn" class="set-btn" type="button" data-i18n="an.copy_pgn">Copy PGN</button>
-                                <button id="an_export" class="set-btn" type="button" data-i18n="an.export">Export…</button>
-                            </div>
+                    <div class="an-cols">
+                        <div class="an-col">
+                            <div class="an-col-h"><span id="an_engine_title">Engine moves</span><span id="an_engine_meta" class="an-col-sub"></span></div>
+                            <div id="an_engine_lines" class="an-lines"></div>
                         </div>
-                        <div id="an_pocket_top" class="an-pocket hidden"></div>
-                        <div class="an-boardrow">
-                            <div class="an-bar an-bar-eval" title="Evaluation" data-i18n-title="an.eval_title">
-                                <div id="an_evalfill" class="an-bar-fill"></div>
-                                <span id="an_evallabel" class="an-bar-num">0.0</span>
-                            </div>
-                            <div class="an-board-wrap">
-                                <div id="an_board" class="an-board"></div>
-                                <div id="an_ring" class="an-ring hidden"></div>
-                                <svg id="an_arrows" class="an-arrows" viewBox="0 0 8 8" preserveAspectRatio="none"></svg>
-                            </div>
-                            <div class="an-movescell">
-                                <div id="an_moves" class="an-moves"></div>
-                            </div>
-                            <div class="an-nav">
-                                <button id="an_first" class="set-btn" type="button" title="Start" data-i18n-title="an.nav_start">&laquo;</button>
-                                <button id="an_prev" class="set-btn" type="button" title="Previous" data-i18n-title="an.nav_prev">&lsaquo;</button>
-                                <button id="an_next" class="set-btn" type="button" title="Next" data-i18n-title="an.nav_next">&rsaquo;</button>
-                                <button id="an_last" class="set-btn" type="button" title="End" data-i18n-title="an.nav_end">&raquo;</button>
-                                <button id="an_flip" class="set-btn" type="button" data-i18n="an.flip">Flip</button>
-                            </div>
+                        <div class="an-col hidden" id="an_engine2_col">
+                            <div class="an-col-h"><span id="an_engine2_title">Second engine</span><span id="an_engine2_meta" class="an-col-sub"></span></div>
+                            <div id="an_engine2_lines" class="an-lines"></div>
                         </div>
-                        <div id="an_pocket_bottom" class="an-pocket hidden"></div>
-                        <div class="an-cols">
-                            <div class="an-col">
-                                <div class="an-col-h"><span id="an_human_title">Human moves</span><span class="an-col-sub" data-i18n="an.prob">Probability</span></div>
-                                <div id="an_human_lines" class="an-lines"></div>
-                            </div>
-                            <div class="an-col">
-                                <div class="an-col-h"><span id="an_engine_title">Engine moves</span><span id="an_engine_meta" class="an-col-sub"></span></div>
-                                <div id="an_engine_lines" class="an-lines"></div>
-                            </div>
-                            <div class="an-col hidden" id="an_engine2_col">
-                                <div class="an-col-h"><span id="an_engine2_title">Second engine</span><span id="an_engine2_meta" class="an-col-sub"></span></div>
-                                <div id="an_engine2_lines" class="an-lines"></div>
-                            </div>
-                        </div>
-                        <div id="an_bands_wrap" class="an-bands">
-                            <div class="an-col-h"><span data-i18n="an.by_rating">Moves by rating</span><span id="an_bands_meta" class="an-col-sub"></span></div>
-                            <div id="an_bands"></div>
-                        </div>
-                        <div class="an-book">
-                            <div class="an-col-h"><span data-i18n="an.cmp_nets">Compare nets</span><span id="an_cmp_meta" class="an-col-sub"></span>
-                                <button id="an_cmp" class="set-btn" type="button" data-i18n="an.cmp_run">Run</button></div>
-                            <div id="an_cmp_out" class="an-lines"></div>
-                        </div>
-                        <div id="an_book_wrap" class="an-book hidden">
-                            <div class="an-col-h"><span data-i18n="an.book_moves">Book moves</span><span id="an_book_meta" class="an-col-sub"></span></div>
-                            <div id="an_book_lines" class="an-lines"></div>
+                        <div class="an-col">
+                            <div class="an-col-h"><span id="an_human_title">Human moves</span><span class="an-col-sub" data-i18n="an.prob">Probability</span></div>
+                            <div id="an_human_lines" class="an-lines"></div>
                         </div>
                     </div>
+                    <div id="an_moves" class="an-moves"></div>
+                    <div class="an-names">
+                        <div id="an_wdl_line" class="an-wdl"></div>
+                        <div class="an-extras"><span id="an_opening"></span><span id="an_tb"></span><span id="an_trap"></span></div>
+                    </div>
                 </div>
-            </section>
+                <div id="an_pocket_bottom" class="an-pocket hidden"></div>
+                <div class="an-nav">
+                    <button id="an_first" class="set-btn" type="button" title="Start" data-i18n-title="an.nav_start">&laquo;</button>
+                    <button id="an_prev" class="set-btn" type="button" title="Previous" data-i18n-title="an.nav_prev">&lsaquo;</button>
+                    <button id="an_next" class="set-btn" type="button" title="Next" data-i18n-title="an.nav_next">&rsaquo;</button>
+                    <button id="an_last" class="set-btn" type="button" title="End" data-i18n-title="an.nav_end">&raquo;</button>
+                    <button id="an_flip" class="set-btn" type="button" data-i18n="an.flip">Flip</button>
+                    <span class="an-nav-end">
+                        <button id="an_copy_fen" class="set-btn" type="button" data-i18n="an.copy_fen">Copy FEN</button>
+                        <button id="an_copy_pgn" class="set-btn" type="button" data-i18n="an.copy_pgn">Copy PGN</button>
+                        <button id="an_export" class="set-btn" type="button" data-i18n="an.export">Export…</button>
+                    </span>
+                </div>
+            </div>
+            <div class="an-more">
+                <div id="an_bands_wrap" class="an-bands">
+                    <div class="an-col-h"><span data-i18n="an.by_rating">Moves by rating</span><span id="an_bands_meta" class="an-col-sub"></span></div>
+                    <div id="an_bands"></div>
+                </div>
+                <div class="an-book">
+                    <div class="an-col-h"><span data-i18n="an.cmp_nets">Compare nets</span><span id="an_cmp_meta" class="an-col-sub"></span>
+                        <button id="an_cmp" class="set-btn" type="button" data-i18n="an.cmp_run">Run</button></div>
+                    <div id="an_cmp_out" class="an-lines"></div>
+                </div>
+                <div id="an_book_wrap" class="an-book hidden">
+                    <div class="an-col-h"><span data-i18n="an.book_moves">Book moves</span><span id="an_book_meta" class="an-col-sub"></span></div>
+                    <div id="an_book_lines" class="an-lines"></div>
+                </div>
+            </div>
+        </div>
 
-            <!-- Shogi / xiangqi, instead of the chess board and the match (large-board.js) -->
-            <section id="an-large" class="set-sec">
-                <h3 data-i18n="an.board" class="set-h">Board</h3>
-                <div class="an-grid-load">
-                    <label class="an-f an-f-wide"><span data-i18n-tip="an.tip.lg_fen" class="tooltipped" data-position="top" data-tooltip="Use Fairy-Stockfish's FEN, not SFEN: w means Sente or Red to move."><span data-i18n="an.lg_fen">FEN (Fairy-Stockfish notation)</span></span>
-                        <input id="an_lg_fen" class="set-ta" type="text" spellcheck="false"></label>
-                    <div class="an-f an-f-btns">
-                        <button id="an_lg_load" class="set-btn" type="button" data-i18n="an.load_btn">Load</button>
-                        <button id="an_lg_start" class="set-btn" type="button" data-i18n="an.start_btn">Start position</button>
+        <!-- Shogi / xiangqi, instead of the chess board and the match (large-board.js) -->
+        <div id="an-large">
+            <div class="an-lg-main">
+                <div class="an-lg-boardcol">
+                    <div id="an_lg_hand_top" class="an-lg-hand hidden"></div>
+                    <svg id="an_lg_board" class="an-lg-board" viewBox="0 0 9 10"></svg>
+                    <div id="an_lg_hand_bottom" class="an-lg-hand hidden"></div>
+                    <div class="an-nav">
+                        <button id="an_lg_prev" class="set-btn" type="button" title="Previous" data-i18n-title="an.nav_prev">&lsaquo;</button>
+                        <button id="an_lg_next" class="set-btn" type="button" title="Next" data-i18n-title="an.nav_next">&rsaquo;</button>
                         <button id="an_lg_flip" class="set-btn" type="button" data-i18n="an.flip">Flip</button>
+                        <span id="an_lg_turn" class="an-nav-end"></span>
                     </div>
                 </div>
-                <div id="an_lg_status" class="an-status"></div>
-                <div class="an-lg-main">
-                    <div class="an-lg-boardcol">
-                        <div id="an_lg_hand_top" class="an-lg-hand hidden"></div>
-                        <svg id="an_lg_board" class="an-lg-board" viewBox="0 0 9 10"></svg>
-                        <div id="an_lg_hand_bottom" class="an-lg-hand hidden"></div>
-                    </div>
-                    <div class="an-lg-side">
-                        <div class="an-lg-turnrow"><span id="an_lg_turn" class="an-lg-turn"></span>
-                            <span class="an-lg-nav">
-                                <button id="an_lg_prev" class="set-btn" type="button" title="Previous" data-i18n-title="an.nav_prev">&lsaquo;</button>
-                                <button id="an_lg_next" class="set-btn" type="button" title="Next" data-i18n-title="an.nav_next">&rsaquo;</button>
-                            </span></div>
+                <div id="an_lg_side" class="an-lg-side">
+                    <div>
                         <div class="an-col-h"><span id="an_lg_lines_h">Engine lines</span><span id="an_lg_meta" class="an-col-sub"></span></div>
                         <div id="an_lg_lines" class="an-lines"></div>
-                        <div class="an-col-h an-lg-moves-h"><span data-i18n="an.lg_moves">Moves</span></div>
+                    </div>
+                    <div>
+                        <div class="an-col-h"><span data-i18n="an.lg_moves">Moves</span></div>
                         <div id="an_lg_moves" class="an-lg-moves"></div>
                     </div>
                 </div>
-            </section>
-
-            <!-- Engine against engine, played out on the board above; the analysis stands down meanwhile -->
-            <section id="an-match" class="set-sec scrollspy">
-                <h3 data-i18n="an.match" class="set-h">Engine match</h3>
-                <div class="an-grid">
-                    <label class="an-f an-f-engine"><span data-i18n-tip="an.tip.match" class="tooltipped" data-position="top" data-tooltip="Two engines play each other from the chosen position, colours alternating each game, one thread each. The games play out on the board above."><span data-i18n="an.match_a">Engine A</span></span>
-                        <select id="an_match_a" class="browser-default"></select></label>
-                    <label class="an-f an-f-engine"><span data-i18n-tip="an.tip.match" class="tooltipped" data-position="top" data-tooltip="Two engines play each other from the chosen position, colours alternating each game, one thread each. The games play out on the board above."><span data-i18n="an.match_b">Engine B</span></span>
-                        <select id="an_match_b" class="browser-default"></select></label>
-                    <label class="an-f an-f-engine"><span data-i18n-tip="an.tip.match_budget" class="tooltipped" data-position="top" data-tooltip="Depth: every move is searched exactly that many plies deep. Milliseconds: every move gets that much thinking time."><span data-i18n="an.match_budget">Budget per move</span></span>
-                        <span class="an-match-budget">
-                            <select id="an_match_kind" class="browser-default">
-                                <option value="depth" data-i18n="rv.depth">Depth</option>
-                                <option value="time" data-i18n="an.match_ms">Milliseconds</option>
-                            </select>
-                            <input id="an_match_value" type="number" min="1" max="40" step="1" value="8">
-                        </span></label>
-                    <label class="an-f an-f-engine"><span data-i18n="an.match_start">Start from</span>
-                        <select id="an_match_from" class="browser-default">
-                            <option value="standard" data-i18n="an.match_std">Standard start</option>
-                            <option value="current" data-i18n="an.match_cur">Current position</option>
-                        </select></label>
-                    <label class="an-f an-f-num" for="an_match_games"><span data-i18n-tip="an.tip.match_games" class="tooltipped" data-position="top" data-tooltip="How many games. Colours alternate, so an even number gives both engines each colour equally often."><span data-i18n="an.match_games">Games</span></span>
-                        <span class="set-step"><button type="button" class="set-step-btn" data-step="-1">&minus;</button><input id="an_match_games" type="number" min="1" max="100" step="1" value="2"><button type="button" class="set-step-btn" data-step="1">+</button></span></label>
-                </div>
-                <div class="an-grid-load">
-                    <button id="an_match_run" class="set-btn set-btn-go" type="button" data-i18n="an.match_run">Start match</button>
-                    <button id="an_match_stop" class="set-btn" type="button" data-i18n="an.match_stop" disabled>Stop</button>
-                    <button id="an_match_copy" class="set-btn" type="button" data-i18n="an.copy_pgn">Copy PGN</button>
-                </div>
-                <div id="an_match_status" class="an-status"></div>
-                <div id="an_match_games_out"></div>
-                <textarea id="an_match_pgn" class="set-ta an-match-pgn hidden" rows="6" spellcheck="false" readonly></textarea>
-            </section>
+            </div>
         </div>
-    </div>
+    </section>
 
-    <div class="col hide-on-small-only m3 xl3 sticky-top">
-        <div class="toc-wrapper pin-top">
-            <ul id="toc" class="section table-of-contents">
-                <li><a data-i18n="an.setup" href="#an-setup">Setup</a></li>
-                <li><a data-i18n="an.board" href="#an-board">Board</a></li>
-                <li><a data-i18n="an.match" href="#an-match">Engine match</a></li>
-            </ul>
+    <!-- Engine against engine, played out on the board above; the analysis stands down meanwhile -->
+    <section id="an-match" class="set-adv an-more" data-adv="analysis_match">
+        <button type="button" class="set-adv-btn" aria-expanded="false" aria-controls="an_match_body"><i></i><span data-i18n="an.match">Engine match</span></button>
+        <div id="an_match_body" class="set-adv-body" hidden>
+            <div class="an-rows">
+                <label class="an-f"><span data-i18n-tip="an.tip.match" class="tooltipped" data-position="top" data-tooltip="Two engines play each other from the chosen position, colours alternating each game, one thread each. The games play out on the board above."><span data-i18n="an.match_a">Engine A</span></span>
+                    <select id="an_match_a" class="browser-default"></select></label>
+                <label class="an-f"><span data-i18n-tip="an.tip.match" class="tooltipped" data-position="top" data-tooltip="Two engines play each other from the chosen position, colours alternating each game, one thread each. The games play out on the board above."><span data-i18n="an.match_b">Engine B</span></span>
+                    <select id="an_match_b" class="browser-default"></select></label>
+                <label class="an-f"><span data-i18n-tip="an.tip.match_budget" class="tooltipped" data-position="top" data-tooltip="Depth: every move is searched exactly that many plies deep. Milliseconds: every move gets that much thinking time."><span data-i18n="an.match_budget">Budget per move</span></span>
+                    <span class="an-pair">
+                        <select id="an_match_kind" class="browser-default">
+                            <option value="depth" data-i18n="rv.depth">Depth</option>
+                            <option value="time" data-i18n="an.match_ms">Milliseconds</option>
+                        </select>
+                        <input id="an_match_value" type="number" min="1" max="40" step="1" value="8">
+                    </span></label>
+                <label class="an-f"><span data-i18n="an.match_start">Start from</span>
+                    <select id="an_match_from" class="browser-default">
+                        <option value="standard" data-i18n="an.match_std">Standard start</option>
+                        <option value="current" data-i18n="an.match_cur">Current position</option>
+                    </select></label>
+                <label class="an-f an-f-num" for="an_match_games"><span data-i18n-tip="an.tip.match_games" class="tooltipped" data-position="top" data-tooltip="How many games. Colours alternate, so an even number gives both engines each colour equally often."><span data-i18n="an.match_games">Games</span></span>
+                    <span class="set-step"><button type="button" class="set-step-btn" data-step="-1">&minus;</button><input id="an_match_games" type="number" min="1" max="100" step="1" value="2"><button type="button" class="set-step-btn" data-step="1">+</button></span></label>
+            </div>
+            <div class="an-load">
+                <button id="an_match_run" class="set-btn set-btn-go" type="button" data-i18n="an.match_run">Start match</button>
+                <button id="an_match_stop" class="set-btn" type="button" data-i18n="an.match_stop" disabled>Stop</button>
+                <button id="an_match_copy" class="set-btn" type="button" data-i18n="an.copy_pgn">Copy PGN</button>
+            </div>
+            <div id="an_match_status" class="an-status"></div>
+            <div id="an_match_games_out"></div>
+            <textarea id="an_match_pgn" class="set-ta an-match-pgn hidden" rows="6" spellcheck="false" readonly></textarea>
         </div>
-    </div>
+    </section>
 </div>

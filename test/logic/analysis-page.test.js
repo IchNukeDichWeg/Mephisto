@@ -429,7 +429,16 @@ const fenOf = (line) => line.replace(/^.*? search /, '');
         await p.settle();
         p.pick('an_game_select', 'shogi');
         await p.settle();
-        eq('Shogi lists the chosen number of lines also when the chess board is set to play', p.built.map(e => [/large/.test(e.id), e.opts.multipv]), [[false, 1], [true, 4]]);
+        const loaded = p.built.map(e => [/large/.test(e.id), e.opts.multipv]);
+        const beside = () => p.$('an_controls').parentElement.id, shogi = beside();
+        p.pick('an_game_select', 'chess');
+        await p.settle();
+        eq('the budget and the engine settings stand beside the board that is shown', [shogi, beside()], ['an_lg_side', 'an_side']);
+        const note = p.$('an_play_text').textContent;
+        p.$('an_play_off').click();
+        eq('a game against the engine is named over the controls, and its Off button ends it',
+           [note, p.$('an_play_select').value, p.$('an-board').classList.contains('an-playing')], ['Play against the engine: I play Black', '', false]);
+        eq('Shogi lists the chosen number of lines also when the chess board is set to play', loaded, [[false, 1], [true, 4]]);
     }
     {
         const p = await visit({an_engine2: 'stockfish-11-hce'});

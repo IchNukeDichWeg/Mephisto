@@ -421,7 +421,8 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
     ok('three-check: the copied FEN carries the counts and reads back to the same counts',
        out === 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 2+3 0 1' && c.threeCheckCounts(out).left.w === 2 && c.threeCheckCounts(out).fen === START, out);
     ok('Copy FEN and the export use the full FEN, and the export picture includes the pockets',
-       /copyOut\(fullFen\(positions\[cursor\]\), 'FEN'\)/.test(an) && /an-export-fen">\$\{esc\(fullFen\(pos\)\)\}/.test(an) && /\$\('an_pocket_top'\), document\.querySelector\('\.an-boardrow'\), \$\('an_pocket_bottom'\)/.test(an));
+       /copyOut\(fullFen\(positions\[cursor\]\), 'FEN'\)/.test(an) && /an-export-fen">\$\{esc\(fullFen\(pos\)\)\}/.test(an) && /\$\('an_pocket_top'\), document\.querySelector\('\.an-boardrow'\)\]/.test(an)
+       && /class="an-boardrow">[\s\S]*id="an_pocket_bottom"[\s\S]*class="an-nav"/.test(fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.html', 'utf8')));
 }
 // ---- audit 3.1.328 ANALYSIS-4: a native engine on a Chess960 board runs as its WASM build ----
 {
@@ -2650,12 +2651,10 @@ globalThis.largeBoardTable = () => {
 // ---- AN-BUDGET-FIT: the Analysis page's Budget row shrinks with the window instead of running past it ----
 {
     const css = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.css', 'utf8');
-    // measured in the rig: fixed 150 + 360 + 165 ran 198px past an 800px window; now 360px at 1440, 80px at 760
-    // (the floor was 100px until SHOT-ANALYSIS-6 gave the budget label's info icon its own line)
-    ok('AN-BUDGET-FIT: the row has a 570px basis that may shrink; the slider gives way down to 80px; the readout is a fixed 36px',
-       /\.an-budget-row \{ display: flex; align-items: center; gap: 12px; flex: 0 1 570px; min-width: 0;/.test(css)
-       && /\.an-slider \{ flex: 1 1 360px; min-width: 80px; outline: none; \}/.test(css)
-       && /\.an-unit \{[^}]*flex: 0 0 36px;/.test(css));
+    ok('AN-BUDGET-FIT: the row shrinks; the slider gives way down to 60px; the unit and the readout keep their widths',
+       /\.an-budget-row \{ display: flex; align-items: center; gap: 10px; flex: 1 1 0; min-width: 0; \}/.test(css)
+       && /\.an-slider \{ flex: 1 1 0; width: 0; min-width: 60px; outline: none; \}/.test(css)
+       && /\.an-unit \{[^}]*flex: 0 0 30px;/.test(css));
 }
 // ---- AN-BAND-COLOURS: every move's colour reads as text on its own theme's page (the green ramp was 1.2:1) ----
 {
@@ -2694,28 +2693,24 @@ globalThis.largeBoardTable = () => {
     ok('AN-MATE-DIST: White mates in 1 reads #1, Black mates in 3 reads #-3, a cp line keeps its signed number',
        out === '[#1][#-3][-1.51][+0.44]', out);
 }
-// ---- SHOT-ANALYSIS-1: the board row turns two-column when ITS column is too narrow for three, not at a viewport width ----
+// ---- SHOT-ANALYSIS-1: the side column drops below the board when the PAGE is too narrow for both, not at a viewport width ----
 {
     const css = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     const html = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.html', 'utf8');
-    const base = css.match(/\.an-boardrow \{[^}]*grid-template-columns:\s*([^;]+);[^}]*gap:\s*(\d+)px/);
-    const barW = +(css.match(/--an-bar-w:\s*(\d+)px/) || [, NaN])[1];
-    // the three tracks' minimums plus two gaps: the narrowest the three-column row can be
-    const mins = base ? base[1].replace('var(--an-bar-w)', barW + 'px').replace(/minmax\((\d+px),[^)]*\)+/g, '$1').split(' ').map(parseFloat) : [];
-    const need = mins.reduce((a, b) => a + b, 0) + 2 * (base ? +base[2] : NaN);
-    const cq = css.match(/@container an-left \(width < (\d+)px\) \{([\s\S]*?)\n\}/);
-    ok('SHOT-ANALYSIS-1: the board column is a named inline-size container, and the board row sits in it',
-       /\.an-left \{[^}]*container:\s*an-left\s*\/\s*inline-size/.test(css)
-       && /class="an-left">[\s\S]*class="an-boardrow"/.test(html), mins);
-    ok('...the narrow layout starts exactly where three tracks no longer fit (618px)',
-       !!cq && need === 618 && +cq[1] === need, { need, at: cq && +cq[1] });
+    const track = (/\.an-boardrow \{ grid-template-columns: ([^;]+);/.exec(css) || [])[1] || '';
+    const px = (re) => +(re.exec(css) || [])[1];
+    // the narrowest the three columns can be, with their two gaps
+    const need = px(/--an-bar-w:\s*(\d+)px/) + +(/minmax\((\d+)px/.exec(track) || [])[1] + px(/--an-side: minmax\((\d+)px/) + 2 * px(/--an-side:[^}]*gap: (\d+)px/);
+    const cq = css.match(/@container an-page \(width < (\d+)px\) \{([\s\S]*?)\n\}/);
+    ok('SHOT-ANALYSIS-1: the page is a named inline-size container with the board row in it',
+       /#an-form \{[^}]*container: an-page \/ inline-size;/.test(css) && /id="an-form">[\s\S]*class="an-boardrow"/.test(html));
+    ok('...the narrow layout starts before the three columns stop fitting', !!cq && need > 700 && +cq[1] >= need, {need, at: cq && +cq[1]});
     ok('...the board stops at the window\'s height, less the rows around it, and the export lifts that to the board it carries',
-       /minmax\(360px, var\(--an-board-cap\)\)/.test(base?.[1]) && +/--an-board-cap: calc\(100vh - (\d+)px\)/.exec(css)?.[1] >= 150
-       && /\.an-boardrow \{ --an-board-cap: max-content; \}/.test(declSrc(analysisSource(), 'AN_EXPORT_RESET')), base?.[1]);
-    ok('...and it is the full narrow layout: two tracks, the move list and the nav row below the board',
-       !!cq && /\.an-boardrow \{ grid-template-columns: var\(--an-bar-w\) 1fr; \}/.test(cq[2])
-       && /\.an-movescell \{[^}]*grid-row: 3;[^}]*position: static;/.test(cq[2])
-       && /\.an-boardrow \.an-nav \{ grid-column: 1 \/ -1; grid-row: 4; \}/.test(cq[2]));
+       /minmax\(360px, var\(--an-board-cap\)\)/.test(track) && px(/--an-board-cap: calc\(100vh - (\d+)px\)/) >= 150
+       && /\.an-boardrow \{ grid-template-columns: var\(--an-bar-w\) max-content; \}/.test(declSrc(analysisSource(), 'AN_EXPORT_RESET')), track);
+    ok('...beside the board the column is as high as the board and scrolls in itself, below it the page scrolls',
+       /\.an-movescell, \.an-lg-side \{ height: 0; min-height: 100%;[^}]*overflow-y: auto;/.test(css)
+       && !!cq && /\.an-movescell, \.an-lg-side \{ grid-column: 1 \/ -1; grid-row: 4; height: auto; min-height: 0;[^}]*overflow: visible;/.test(cq[2]));
 }
 // ---- SHOT-ANALYSIS-22: the board coordinates on Analysis and Game Review are AA on their own square (were 1.9:1) ----
 {
@@ -2789,11 +2784,10 @@ globalThis.largeBoardTable = () => {
 // ---- SHOT-ANALYSIS-6: the budget label keeps its info icon on its own line at narrow windows ----
 {
     const css = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-    // the generic label rule lets every setup label wrap; the budget's must win it (same specificity, later)
-    const generic = css.indexOf('.an-grid:not(.an-grid-load) > .an-f > span:first-child {');
-    const m = css.match(/\.an-grid\.an-grid-budget > \.an-f > span:first-child \{([^}]*)\}/);
+    // the general label rule lets a label wrap; the budget's is more specific
+    const m = css.match(/\.an-rows > \.an-f\.an-f-budget > span:first-child \{([^}]*)\}/);
     ok('SHOT-ANALYSIS-6: the budget label neither shrinks nor wraps, so the (i) stays beside "Budget"',
-       !!m && /flex-shrink: 0;/.test(m[1]) && /white-space: nowrap;/.test(m[1]) && generic >= 0 && css.indexOf(m[0]) > generic, m && m[1]);
+       !!m && /flex: 0 0 auto;/.test(m[1]) && /white-space: nowrap;/.test(m[1]), m && m[1]);
     // every locale's label is one word, so nowrap never pushes a long phrase past the column
     const oneWord = fs.readdirSync(ROOT + '/src/i18n/locales').filter(f => f.endsWith('.json'))
         .map(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8'))['rv.budget'] || '').filter(t => /\s/.test(t.trim()));
@@ -2805,7 +2799,7 @@ globalThis.largeBoardTable = () => {
     const css = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     ok('SHOT-ANALYSIS-27: Games sits between a - and a + in a .set-step, as Multi Lines and Threads do',
        /<span class="set-step"><button type="button" class="set-step-btn" data-step="-1">&minus;<\/button><input id="an_match_games"[^>]*><button type="button" class="set-step-btn" data-step="1">\+<\/button><\/span>/.test(ah));
-    ok('...the budget number is centred like the stepper fields', /\.an-match-budget > input \{[^}]*text-align: center;/.test(css));
+    ok('...the budget number is centred like the stepper fields', /\.an-pair > input\[type=number\] \{[^}]*text-align: center;/.test(css));
 }
 // ---- ANALYSIS-RARE-1: filling the form from the store is not a pick: no engine is rebuilt by it ----
 {

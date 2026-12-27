@@ -737,7 +737,6 @@
   "nav.analysis": "分析",
   "nav.load_failed": "此页面未能加载。请刷新标签页；如果仍不行，请在 chrome://extensions 中重新加载 Mephisto。",
   "nav.skip": "跳到正文",
-  "an.board": "棋盘",
   "an.pgn": "PGN 或 FEN",
   "an.load_btn": "载入",
   "an.start_btn": "初始局面",

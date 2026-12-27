@@ -1,42 +1,36 @@
-/* The Analysis page. The board is the subject and gets the width; control frames come from options.css. */
+/* The Analysis page: the board fills the window's height, everything that belongs to it is in the column
+   beside it. Control frames come from options.css. */
 
-.an-status { margin: 10px 0 0; font-size: 13px; color: var(--mp-dim); min-height: 18px; }
+#an-form { container: an-page / inline-size; padding-top: 14px; }
+
+.an-status { margin: 6px 0; font-size: 13px; color: var(--mp-dim); min-height: 18px; }
 .an-status.an-err { color: #c34141; }
 /* #c34141 is 5.1:1 on white but 3.5:1 on the dark page; #f07a7a is 6.6:1 there (AA wants 4.5:1) */
 html.dark .an-status.an-err { color: #f07a7a; }
 
-/* THE SETUP CONTROLS ARE STACKED, one per line, label left and the control in the settings pages'
-   fixed right-hand block. These grids are display:block, so no flex weight on their rows applies. */
-.an-grid:not(.an-grid-load) { display: block; }
-.an-grid:not(.an-grid-load) > .an-f {
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    gap: 16px;
-    padding: 9px 2px;
-    min-height: 46px;
-    border-bottom: 1px solid var(--mp-hair);
-    font-size: 13.5px;
-    color: var(--mp-text);
-}
-.an-grid:not(.an-grid-budget):not(.an-grid-load) > .an-f:last-child { border-bottom: 0; }
-/* the label takes the slack, the control keeps the 234px block used everywhere else */
-.an-grid:not(.an-grid-load) > .an-f > span:first-child { flex: 1 1 auto; white-space: normal; overflow: visible; font-weight: 500; }
-.an-grid:not(.an-grid-budget):not(.an-grid-load) > .an-f > *:not(span:first-child, .set-tgl) { flex: 0 0 234px; }
-/* the budget: the SAME row shape as every settings slider, hairlines above and below */
-.an-grid-budget { margin-top: 14px; }
-.an-grid-budget > .an-f { border-top: 1px solid var(--mp-hair); }
-/* the budget row's 570px basis squeezed its label to one word's width, and the info icon wrapped under
-   "Budget" below about a 1130px window. One word in every locale, so it holds its line, and the ~19px
-   the icon needs comes out of the slider (.an-slider's 80px floor). */
-.an-grid.an-grid-budget > .an-f > span:first-child { flex-shrink: 0; white-space: nowrap; }
-.an-grid-load { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; align-items: center; }
-.an-grid-load > * { flex: 0 0 auto; }
-.an-f { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--mp-dim); min-width: 0; }
-.an-f > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* decorateTooltips appends the icon right after the label text; the settings rows space it with
-   .set-lbl > span's 5px gap, these bare spans have none */
-.an-f .tooltipped .info-tooltip { margin-left: 5px; }
+/* one line over the board: a game or a position to load, and which game is on the board */
+.an-top { display: flex; align-items: flex-start; gap: 8px; }
+.an-load { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.an-top > .an-load { flex: 1 1 auto; min-width: 0; }
+.an-top .set-ta { flex: 1 1 280px; width: auto; min-width: 0; min-height: 32px; height: 32px; margin: 0; padding: 6px 10px; box-sizing: border-box; }
+/* one line of the placeholder, not the upper half of a second one */
+.an-top .set-ta:placeholder-shown { white-space: pre; overflow: hidden; }
+.an-load-l { font-size: var(--fs-s); color: var(--mp-dim); }
+.an-f-game { flex: 0 0 auto; margin-left: auto; padding-left: 12px; }
+.an-f-game > select { width: 110px !important; }
+
+/* a control's row: its name on the left, the control in one block on the right */
+.an-f { display: flex; align-items: center; gap: 12px; min-width: 0; font-size: var(--fs-m); color: var(--mp-text); }
+.an-rows > .an-f { min-height: 38px; padding: 3px 2px; box-sizing: border-box; border-bottom: 1px solid var(--mp-hair); }
+.an-rows > .an-f > span:first-child { flex: 1 1 0; min-width: 0; }
+.an-rows > .an-f > :not(span:first-child, .set-tgl) { flex: 0 0 min(234px, 60%); }
+.an-f .tooltipped .info-tooltip, .an-load-l .info-tooltip { margin-left: 5px; }
+/* two controls in the one block */
+.an-pair { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.an-pair > select { flex: 1 1 auto; }
+.an-pair > input[type=number] { flex: 0 0 76px; width: 76px !important; text-align: center; }
+#an-match .an-rows { max-width: 620px; }
+#an-match .an-load { margin: 10px 0; }
 
 /* EVERY CONTROL IS THE SAME 30px FRAME as .set-ctl; !important because Materialize's rules are more specific */
 .an-f input[type=number],
@@ -61,39 +55,34 @@ html.dark .an-status.an-err { color: #f07a7a; }
 .an-f .set-step-btn:disabled { opacity: .45; cursor: default; pointer-events: none; }
 .an-f input[type=number]:focus,
 .an-f select:focus { border-color: var(--mp-on) !important; outline: none; box-shadow: none !important; }
-.an-f-wide { flex: 1 1 420px; }
-.an-f-wide .set-ta { min-height: 52px; }
-.an-f-btns { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; padding-bottom: 1px; }
-/* the button row may shrink to the column and wrap: in ru the four load buttons need ~483px and ran
-   60px past the section into the sticky contents column at an 820px window */
-.an-grid-load > .an-f-btns { flex-shrink: 1; }
 
-/* the board column is the query container for the narrow layout at the end of this file */
-.an-left { container: an-left / inline-size; }
-
-/* eval bar + board + move list. ONE bar width for the board row and the crazyhouse pockets, so the
-   pieces in hand line up with the a-file. */
+/* eval bar, board, side column. ONE bar width for the board row and the crazyhouse pockets, so the pieces
+   in hand line up with the a-file. */
 .an-boardrow, .an-pocket { --an-bar-w: 38px; }
-.an-boardrow {
-    /* The board stops where the page would have to scroll: header, buttons, status line and gaps take 194px.
-       Uncapped it was 1084px square in a 1920x1000 window, two ranks always off screen. */
+.an-boardrow, .an-lg-main {
+    /* what stands over and under the board: the load line, the status line, the buttons and the gaps */
     --an-board-cap: calc(100vh - 194px);
+    --an-side: minmax(340px, 1fr);
     display: grid;
-    grid-template-columns: var(--an-bar-w) minmax(360px, var(--an-board-cap)) minmax(196px, 260px);
-    grid-template-rows: auto auto;
     gap: 12px;
-    align-items: stretch;
 }
-.an-pocket:not(.hidden) + .an-boardrow { --an-board-cap: calc(100vh - 254px); }   /* the two rows of pieces in hand */
+.an-boardrow { grid-template-columns: var(--an-bar-w) minmax(360px, var(--an-board-cap)) var(--an-side); }
+.an-pocket:not(.hidden) + .an-boardrow { --an-board-cap: calc(100vh - 278px); }   /* the two rows of pieces in hand */
 .an-bar-eval   { grid-column: 1; grid-row: 1; }
 .an-board-wrap { grid-column: 2; grid-row: 1; }
-/* The move list is absolutely positioned in an empty cell so it is EXACTLY the board's height; as a
-   grid item a long game would stretch the board. */
-.an-movescell  { grid-column: 3; grid-row: 1; position: relative; }
-.an-movescell .an-moves { position: absolute; inset: 0; }
-.an-boardrow .an-nav { grid-column: 3; grid-row: 2; margin-top: 0; }
+/* as high as the board, whatever is in it: a long move list or an open Setup scrolls in here and stretches nothing */
+.an-movescell, .an-lg-side { height: 0; min-height: 100%; max-width: 520px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+.an-movescell { grid-column: 3; grid-row: 1; }
+.an-movescell > *, .an-lg-side > * { flex: 0 0 auto; }
+.an-movescell .an-moves { flex: 1 0 120px; }
+.an-boardrow > .an-pocket { grid-column: 1 / 3; grid-row: 2; }
+.an-boardrow > .an-nav { grid-column: 1 / 3; grid-row: 2; }
+.an-boardrow > .an-pocket:not(.hidden) + .an-nav { grid-row: 3; }
 .an-board-wrap { position: relative; width: 100%; aspect-ratio: 1; }
 .an-board { width: 100%; height: 100%; }
+/* a game against the engine is on: said over the controls, with the way out */
+.an-playnote { display: none; align-items: center; justify-content: space-between; gap: 12px; padding: 0 2px 8px; font-weight: 600; font-size: var(--fs-m); }
+.an-playing .an-playnote { display: flex; }
 /* Trap Door Chess: the outer ring of squares, tinted while it stands and dark once it has dropped */
 .an-ring { position: absolute; inset: 0; pointer-events: none; background: rgba(176, 58, 46, .22);
            clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0,
@@ -126,7 +115,7 @@ html.dark .an-status.an-err { color: #f07a7a; }
     left: 0; right: 0;
     bottom: 4px;
     text-align: center;
-    font-size: 10px;
+    font-size: var(--fs-xs);
     font-weight: 700;
     font-variant-numeric: tabular-nums;
     color: #111;
@@ -140,21 +129,9 @@ html.dark .an-status.an-err { color: #f07a7a; }
 .an-bar-flip .an-bar-num { bottom: auto; top: 4px; }
 .an-bar-flip .an-bar-num.an-num-top { top: auto; bottom: 4px; }
 
-.an-nav { display: flex; gap: 6px; margin-top: 10px; align-items: center; flex-wrap: wrap; }
-.an-nav .set-btn { min-width: 42px; }
-
-/* readouts and copy buttons ABOVE the board, so the board and the engine columns fit one screen */
-.an-topbar {
-    display: flex;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: 14px;
-    flex-wrap: wrap;
-    margin-bottom: 10px;
-    min-height: 34px;
-}
-.an-topbar-info { min-width: 0; }
-.an-topbar-btns { display: flex; gap: 6px; flex: 0 0 auto; }
+.an-nav { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.an-nav > .set-btn { min-width: 42px; }
+.an-nav-end { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; font-size: var(--fs-m); }
 
 /* WDL, each number NAMED */
 .an-wdl { display: flex; gap: 14px; font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -166,21 +143,19 @@ html.dark .an-status.an-err { color: #f07a7a; }
 
 /* the opening's name and the tablebase's verdict, in the WDL row's style */
 .an-extras { display: flex; gap: 16px; margin-top: 4px; font-size: 12px; color: var(--mp-dim); }
+.an-names { min-height: 36px; }
 .an-extras span:empty { display: none; }
 /* an engine match owns the board: the analysis position's chart, book and names are not on it */
 .an-matching #an_bands_wrap, .an-matching #an_book_wrap, .an-matching .an-extras { display: none !important; }
 /* the move list stays (the analysis game comes back after the match) but greys and takes no clicks:
    it looked live beside a board showing another game, and goNode refuses every cell meanwhile */
 .an-matching .an-moves { opacity: .45; pointer-events: none; }
-/* Setup and Compare nets are locked while a match runs (syncMatchUi) */
-.an-grid[inert], #an_cmp[inert] { opacity: .45; }
+/* what works on the analysis position is locked while a match runs (syncMatchUi) */
+.an-lock[inert], #an_cmp[inert] { opacity: .45; }
 #an_opening { font-weight: 600; color: var(--mp-text); }
 
-.an-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 14px; }
-/* three columns with a second engine on, so the two engines sit side by side */
-.an-cols.an-cols-3 { grid-template-columns: 1fr 1fr 1fr; }
-@media (max-width: 980px) { .an-cols.an-cols-3 { grid-template-columns: 1fr 1fr; } }
-@media (max-width: 620px) { .an-cols, .an-cols.an-cols-3 { grid-template-columns: 1fr; } }
+/* one under the other beside the board, next to each other below it */
+.an-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(270px, 100%), 1fr)); gap: 12px 16px; }
 /* a meta too long to share the line (a long search's node count, a long locale) drops below the title
    whole, right-aligned, instead of squeezing both into two-line halves */
 .an-col-h {
@@ -240,7 +215,8 @@ html.dark .an-status.an-err { color: #f07a7a; }
 .an-lmove { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .an-lpv { color: var(--mp-mute); font-size: var(--fs-s); font-weight: 400; }
 
-.an-book { margin-top: 16px; }
+.an-more { margin-top: 24px; }
+.an-book { margin-top: 24px; }
 /* a Compare nets table for a position no longer on the board: kept (it took tens of seconds) but faded */
 .an-cmp-stale { opacity: .45; }
 /* compact like the match table: Materialize's defaults gave 50px rows, left-aligned percentages and a
@@ -254,7 +230,7 @@ html.dark .an-status.an-err { color: #f07a7a; }
 .an-note { margin-top: 8px; font-size: 13px; color: var(--mp-dim); }
 
 /* Moves by rating: ONE chart, each line named at its end, a readout that follows the pointer */
-.an-bands { margin-top: 18px; position: relative; }
+.an-bands { position: relative; }
 .an-band-svg { display: block; width: 100%; height: auto; color: var(--mp-text); }
 .an-band-svg .an-hit { fill: transparent; cursor: crosshair; }
 /* the previous position's chart while this one's sweep runs (renderBands): faded, its readout off */
@@ -274,7 +250,7 @@ html.dark .an-status.an-err { color: #f07a7a; }
     border-radius: 5px;
     background: var(--mp-bg);
     box-shadow: 0 6px 18px rgba(0, 0, 0, .35);
-    font-size: 10.5px;
+    font-size: var(--fs-xs);
     opacity: 0;
     transition: opacity .1s;
 }
@@ -322,23 +298,18 @@ html.dark .an-band-svg .an-axis-t { fill: #e08a7a; }
 /* the empty list's hint ("play a move"): muted page text over the whole row, no number column */
 .an-mempty span { grid-column: 1 / -1; padding: 5px 8px; font-size: 12.5px; color: var(--mp-dim); }
 
-/* the search budget, pushed to the row's right edge. Fixed widths for the select and the readout,
-   so the slider never jumps under the pointer mid-drag. The paint is options.css's range rule. */
-.an-budget-row { display: flex; align-items: center; gap: 12px; flex: 0 1 570px; min-width: 0;
-                 margin-left: auto; }
-.an-budget-row > .an-kind { flex: 0 0 150px; width: 150px; }
-/* the slider gives way down to 80px: at a fixed 360 (and a 165px readout) the row ran 198px past an
-   800px window. 80, not 100, pays for the budget label's unwrapped info icon: with "Presupuesto" (es)
-   the slider measured 93px at an 820px window. The readout is "60s", "∞" or a depth, so 36px holds it and stays
-   fixed. The row's 570px basis is 150 + 360 + 36 + the gaps: from `auto` it sized to the range input's
-   129px default. */
-.an-slider { flex: 1 1 360px; min-width: 80px; outline: none; }
+/* the search budget. Fixed widths for the select and the readout, so the slider never jumps under the pointer
+   mid-drag; it is the slider that gives way in a narrow column. The paint is options.css's range rule. */
+.an-rows > .an-f.an-f-budget > span:first-child { flex: 0 0 auto; white-space: nowrap; }
+.an-rows > .an-f.an-f-budget > .an-budget-row { display: flex; align-items: center; gap: 10px; flex: 1 1 0; min-width: 0; }
+.an-budget-row > .an-kind { flex: 0 0 150px; width: 150px !important; }
+.an-slider { flex: 1 1 0; width: 0; min-width: 60px; outline: none; }
 .an-unit {
-    font-size: 11.5px;
+    font-size: var(--fs-s);
     color: var(--mp-dim);
     white-space: nowrap;
-    flex: 0 0 36px;
-    text-align: left;
+    flex: 0 0 30px;
+    text-align: right;
     font-variant-numeric: tabular-nums;
 }
 
@@ -364,11 +335,6 @@ html.dark .an-band-svg .an-axis-t { fill: #e08a7a; }
 /* --mp-dim on --mp-bg stays above 8:1 in both themes (--mp-line + #fff was 1.35:1 in light) */
 .an-pk-none { font-size: 12px; color: var(--mp-dim, #9aa0a6); }
 
-/* the match budget's unit and number share the one 234px control block */
-.an-match-budget { display: flex; gap: 6px; }
-.an-match-budget > select { flex: 1 1 auto; }
-/* centred like the -/+ fields above it; no stepper here, a 1 ms step would take hundreds of clicks */
-.an-match-budget > input { flex: 0 0 76px; width: 76px !important; text-align: center; }
 .an-match-t { border-collapse: collapse; font-size: 12.5px; margin-top: 10px; width: 100%; }
 .an-match-t th, .an-match-t td { border-bottom: 1px solid var(--mp-hair); padding: 4px 8px; text-align: left;
                                  font-variant-numeric: tabular-nums; }
@@ -377,41 +343,18 @@ html.dark .an-band-svg .an-axis-t { fill: #e08a7a; }
 .an-match-pgn { margin-top: 10px; width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
                 font-size: 12px; }
 
-/* Too narrow for three columns: the move list drops below the board. Last, because a media or
-   container query adds no specificity. On the page the switch is the board column's own width: the
-   three tracks and two gaps need 38 + 360 + 196 + 24 = 618px, and a viewport breakpoint missed the
-   981-1127px windows (column = window - 494..509px beside the 250px contents column), where the move
-   list ran up to 120px into the sticky contents links. The media query stays for the exported file,
-   which has no .an-left container. */
-@container an-left (width < 618px) {
-    .an-boardrow { grid-template-columns: var(--an-bar-w) 1fr; }
-    .an-movescell { grid-column: 1 / -1; grid-row: 3; position: static; }
-    .an-movescell .an-moves { position: static; max-height: 420px; }
-    .an-boardrow .an-nav { grid-column: 1 / -1; grid-row: 4; }
-}
-@media (max-width: 980px) {
-    .an-boardrow { grid-template-columns: var(--an-bar-w) 1fr; }
-    .an-movescell { grid-column: 1 / -1; grid-row: 3; position: static; }
-    .an-movescell .an-moves { position: static; max-height: 420px; }
-    .an-boardrow .an-nav { grid-column: 1 / -1; grid-row: 4; }
-}
-
-/* shogi / xiangqi (large-board.js) replace the chess board, its engine controls and the match;
-   Lines, Threads, Hash and the budget stay */
-#an-large { display: none; }
-#an-form.an-large-on #an-large { display: block; }
-#an-form.an-large-on #an-board,
-#an-form.an-large-on #an-match,
-#an-form.an-large-on #an-setup .an-f-engine,
-#an-form.an-large-on #an-setup .an-f-human,
-#an-form.an-large-on #an-setup .an-f-band,
-#an-form.an-large-on #an-setup .an-f-check,
-#an-form.an-large-on #an-setup .an-grid-load,
-#an-form.an-large-on #an_status { display: none !important; }
-#an_lg_fen { min-height: 0; height: 36px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
-.an-lg-main { display: grid; grid-template-columns: minmax(0, 560px) minmax(220px, 1fr); gap: 20px; margin-top: 12px; }
-@media (max-width: 860px) { .an-lg-main { grid-template-columns: 1fr; } }
-.an-lg-board { width: 100%; height: auto; display: block; user-select: none; }
+/* shogi / xiangqi (large-board.js) replace the chess board, its engine controls and the match; budget,
+   lines, threads and memory stay */
+#an-large, .an-load-large, #an_lg_status { display: none; }
+.an-large-on #an-large, .an-large-on #an_lg_status { display: block; }
+.an-large-on .an-load-large { display: flex; }
+.an-large-on :is(.an-chess, #an-match, .an-f-chess, .an-load-chess, #an_status) { display: none !important; }
+/* the board's column is as wide as a board of the full height: Shogi is square with two rows of pieces in
+   hand, Xiangqi is 9 : 10 and has none */
+.an-lg-main { --an-lg-h: calc(var(--an-board-cap) - 84px); grid-template-columns: minmax(360px, var(--an-lg-w, var(--an-lg-h))) var(--an-side); }
+.an-lg-main:has(.an-lg-hand.hidden) { --an-lg-h: var(--an-board-cap); --an-lg-w: calc(var(--an-board-cap) * .91); }
+.an-lg-boardcol > .an-nav { margin-top: 10px; }
+.an-lg-board { width: 100%; max-height: var(--an-lg-h); display: block; user-select: none; }
 /* the board is its own wooden object, the same in light and dark themes, like a real one */
 .an-lg-wood { fill: #e3bf7a; }
 .an-lg-grid { stroke: #4a3515; stroke-width: 0.03; }
@@ -440,11 +383,22 @@ html.dark .an-band-svg .an-axis-t { fill: #e08a7a; }
 .an-lg-handpc { display: inline-flex; align-items: center; gap: 2px; padding: 2px 4px; border: 1px solid var(--mp-line); border-radius: 4px; background: var(--mp-bg); color: var(--mp-text); cursor: pointer; }
 .an-lg-handpc svg { width: 30px; height: 30px; }
 .an-lg-handpc.an-lg-on { border-color: var(--mp-on); box-shadow: 0 0 0 2px var(--mp-on); }
-.an-lg-turnrow { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
-.an-lg-turn { font-weight: 600; color: var(--mp-text); }
-.an-lg-nav { display: inline-flex; gap: 6px; }
-.an-lg-moves-h { margin-top: 16px; }
+#an_lg_turn { font-weight: 600; }
 .an-lg-moves { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; line-height: 1.8; color: var(--mp-text); }
 .an-lg-mv { cursor: pointer; padding: 1px 3px; border-radius: 3px; }
 .an-lg-mv:hover { background: var(--mp-hair); }
 .an-lg-mv.an-lg-cur { background: var(--mp-on-soft); font-weight: 600; }
+
+/* Too narrow for a column beside the board: it goes below. Last, because a container query adds no
+   specificity. The three tracks and two gaps need 38 + 360 + 340 + 24 = 762px; from there to 860px the
+   board would be smaller than it is with the column below it. */
+@container an-page (width < 860px) {
+    /* the box on a line of its own, the buttons and the game under it */
+    .an-top { flex-wrap: wrap; }
+    .an-load-chess, .an-large-on .an-load-large { display: contents; }
+    .an-top .set-ta { flex-basis: 100%; }
+    .an-boardrow { grid-template-columns: var(--an-bar-w) minmax(0, var(--an-board-cap)); }
+    .an-lg-main { grid-template-columns: minmax(0, var(--an-lg-w, var(--an-lg-h))); }
+    .an-movescell, .an-lg-side { grid-column: 1 / -1; grid-row: 4; height: auto; min-height: 0; max-width: none; overflow: visible; }
+    .an-movescell .an-moves { flex: 0 0 auto; max-height: 420px; }
+}

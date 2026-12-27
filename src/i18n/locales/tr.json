@@ -737,7 +737,6 @@
   "nav.analysis": "Analiz",
   "nav.load_failed": "Bu sayfa yüklenmedi. Sekmeyi yenile; işe yaramazsa Mephisto'yu chrome://extensions sayfasında yeniden yükle.",
   "nav.skip": "İçeriğe geç",
-  "an.board": "Tahta",
   "an.pgn": "PGN veya FEN",
   "an.load_btn": "Yükle",
   "an.start_btn": "Başlangıç konumu",

@@ -737,7 +737,6 @@
   "nav.analysis": "Analyse",
   "nav.load_failed": "Deze pagina is niet geladen. Laad het tabblad opnieuw; helpt dat niet, laad Mephisto dan opnieuw in chrome://extensions.",
   "nav.skip": "Naar de inhoud",
-  "an.board": "Bord",
   "an.pgn": "PGN of FEN",
   "an.load_btn": "Laden",
   "an.start_btn": "Beginstelling",

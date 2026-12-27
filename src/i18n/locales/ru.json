@@ -737,7 +737,6 @@
   "nav.analysis": "Анализ",
   "nav.load_failed": "Эта страница не загрузилась. Перезагрузите вкладку; если не поможет, перезагрузите Mephisto в chrome://extensions.",
   "nav.skip": "Перейти к содержимому",
-  "an.board": "Доска",
   "an.pgn": "PGN или FEN",
   "an.load_btn": "Загрузить",
   "an.start_btn": "Начальная позиция",

@@ -3433,7 +3433,7 @@ const G7 = (() => {
     // one Advanced block: button, body and two rows; the storage key comes from data-adv, else the section id, else 'page'
     const mk = (dataAdv, secId) => {
         const rows = [el(), el()];
-        const btn = el(), body = el({querySelectorAll: (q) => q === '.set-row' ? rows : []});
+        const btn = el(), body = el({querySelectorAll: (q) => q === '.set-row, .an-f' ? rows : []});
         const adv = el({dataset: dataAdv ? {adv: dataAdv} : {},
             querySelector: (q) => q === ':scope > .set-adv-btn' ? btn : q === ':scope > .set-adv-body' ? body : null,
             closest: (q) => q === '.set-sec' && secId ? {id: secId} : null});

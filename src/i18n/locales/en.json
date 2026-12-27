@@ -737,7 +737,6 @@
   "nav.analysis": "Analysis",
   "nav.load_failed": "This page did not load. Reload the tab; if that does not help, reload Mephisto in chrome://extensions.",
   "nav.skip": "Skip to content",
-  "an.board": "Board",
   "an.pgn": "PGN or FEN",
   "an.load_btn": "Load",
   "an.start_btn": "Start position",

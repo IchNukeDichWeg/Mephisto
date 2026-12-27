@@ -737,7 +737,6 @@
   "nav.analysis": "Analiza",
   "nav.load_failed": "Ta strona się nie wczytała. Odśwież kartę; jeśli to nie pomoże, przeładuj Mephisto w chrome://extensions.",
   "nav.skip": "Przejdź do treści",
-  "an.board": "Szachownica",
   "an.pgn": "PGN lub FEN",
   "an.load_btn": "Wczytaj",
   "an.start_btn": "Pozycja startowa",

@@ -218,6 +218,7 @@ class AnalysisPage extends SettingsPage {
         $('an_game_select')?.addEventListener('change', picked(() => applyGame()));
         $('an_variant_select')?.addEventListener('change', picked(() => onVariantChange()));
         $('an_play_select')?.addEventListener('change', (e) => setPlaying(e.target.value));
+        $('an_play_off')?.addEventListener('click', () => setPlaying(''));
         $('an_engine2_select')?.addEventListener('change', picked(() => {
             const refused = refuseFairyOnly('an_engine2', '');
             reloadColumns('engine2');
@@ -303,6 +304,8 @@ function largeOpts() {
 function applyGame(initial) {
     const g = largeGame();
     $('an-form')?.classList.toggle('an-large-on', !!g);
+    // the budget, the lines, threads and memory serve both boards: they stand beside the one that is shown
+    if (g || !initial) $(g ? 'an_lg_side' : 'an_side')?.prepend($('an_controls'));
     if (g) {
         stopMatch();
         // through the analysis queue, like reloadColumns, or a starting search lands on a disposed engine
@@ -720,11 +723,11 @@ const AN_EXPORT_RESET = `
   body { padding: 28px 22px 40px; }
   header, main, footer { padding-left: 0 !important; }
   main > .container { width: 100%; max-width: 1100px; margin: 0 auto; }
-  .an-boardrow { --an-board-cap: max-content; }
+  .an-boardrow { grid-template-columns: var(--an-bar-w) max-content; }
   .an-board-wrap { width: max-content; aspect-ratio: auto; }
   .an-board { width: auto; height: auto; }
-  .an-export-grid { display: grid; grid-template-columns: max-content 1fr; gap: 28px; align-items: start; }
-  @media (max-width: 820px) { .an-export-grid { grid-template-columns: 1fr; } }
+  /* the chart goes below the board: it was drawn for the page's whole width, and its text shrinks with it */
+  .an-export-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; }
   .an-export-fen { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px;
                    word-break: break-all; color: var(--mp-dim); }
   .an-export-t { border-collapse: collapse; font-size: 12.5px; margin-top: 10px; }
@@ -779,7 +782,7 @@ async function exportPosition(btn) {
         const bands = bandsFor(pos);
         const wrap = document.createElement('div');
         wrap.innerHTML = `<div class="an-export-grid">`
-            + `<div>${[$('an_pocket_top'), document.querySelector('.an-boardrow'), $('an_pocket_bottom')]
+            + `<div>${[$('an_pocket_top'), document.querySelector('.an-boardrow')]
                 .filter(el => el && !el.classList.contains('hidden')).map(el => el.outerHTML).join('')}</div>`
             + `<div>${bands ? $('an_bands_wrap')?.outerHTML || '' : ''}</div></div>`;
         // the nav buttons are dead in a file with no scripts, and the move list repeats the Moves section
@@ -1170,6 +1173,7 @@ async function analyseNow(gen) {
 function setPlaying(side) {
     playing = side === 'w' || side === 'b' ? side : '';
     if ($('an_play_select')) $('an_play_select').value = playing;
+    if ($('an_play_text')) $('an_play_text').textContent = `${tr('an.play', 'Play against the engine')}: ${playing === 'b' ? tr('an.play_black', 'I play Black') : tr('an.play_white', 'I play White')}`;
     $('an-board')?.classList.toggle('an-playing', !!playing);
     if (playing) { flipped = playing === 'b'; buildBoard(); }
     else status(tr('an.idle', 'Set up a position, or just start playing on the board.'));
@@ -1525,6 +1529,9 @@ function watchBoardSize() {
     if (!wrap) return;
     let last = Math.round(wrap.getBoundingClientRect().width);
     boardResizeObs = new ResizeObserver(() => {
+        // the move list gets what the engines' lines leave of the column: the move shown stays in it
+        const sel = document.querySelector('.an-mcell.an-sel');
+        if (sel) scrollListTo(sel);
         const w = Math.round(wrap.getBoundingClientRect().width);
         if (!w || Math.abs(w - last) < 3) return;
         last = w;
@@ -1532,6 +1539,7 @@ function watchBoardSize() {
         render();
     });
     boardResizeObs.observe(wrap);
+    if ($('an_moves')) boardResizeObs.observe($('an_moves'));
 }
 
 // The renderer sizes itself from its host at build time, so it is rebuilt rather than resized.
@@ -1595,7 +1603,6 @@ function render() {
     renderEngineLines(columns.engine, pos, ev);
     const col2 = $('an_engine2_col');
     if (col2) col2.classList.toggle('hidden', !cfg('an_engine2'));
-    col2?.parentElement?.classList.toggle('an-cols-3', !!cfg('an_engine2'));
     if (cfg('an_engine2')) renderEngineLines(columns.engine2, pos, columns.engine2.cache.get(key));
     renderHumanLines(pos, hum);
     renderArrows(pos, ev, hum);
@@ -2605,9 +2612,9 @@ function syncMatchUi() {
         const el = $(id);
         if (el) el.disabled = running;
     }
-    // and Setup, with Compare nets: each works on the analysis position, so its arrows, loaded game or
+    // and the controls, with Compare nets: each works on the analysis position, so its arrows, loaded game or
     // variant would land on the match's board, and a net it loads takes the players' cores
-    for (const el of document.querySelectorAll('#an-setup .an-grid, #an_cmp')) el.toggleAttribute('inert', running);
+    for (const el of document.querySelectorAll('.an-lock, #an_cmp')) el.toggleAttribute('inert', running);
     const stop = $('an_match_stop');
     if (stop) stop.disabled = !running;
     // a match shows what its engines say; a game against the engine goes on after it

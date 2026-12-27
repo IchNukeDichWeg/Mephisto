@@ -737,7 +737,6 @@
   "nav.analysis": "분석",
   "nav.load_failed": "이 페이지를 불러오지 못했습니다. 탭을 새로고침하세요. 그래도 안 되면 chrome://extensions에서 Mephisto를 새로고침하세요.",
   "nav.skip": "본문으로 건너뛰기",
-  "an.board": "보드",
   "an.pgn": "PGN 또는 FEN",
   "an.load_btn": "불러오기",
   "an.start_btn": "시작 포지션",

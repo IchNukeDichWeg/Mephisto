@@ -737,7 +737,6 @@
   "nav.analysis": "Análise",
   "nav.load_failed": "Esta página não carregou. Recarrega o separador; se não resultar, recarrega o Mephisto em chrome://extensions.",
   "nav.skip": "Ir para o conteúdo",
-  "an.board": "Tabuleiro",
   "an.pgn": "PGN ou FEN",
   "an.load_btn": "Carregar",
   "an.start_btn": "Posição inicial",

@@ -737,7 +737,6 @@
   "nav.analysis": "Analyse",
   "nav.load_failed": "Cette page ne s'est pas chargée. Rechargez l'onglet ; si cela ne suffit pas, rechargez Mephisto dans chrome://extensions.",
   "nav.skip": "Aller au contenu",
-  "an.board": "Échiquier",
   "an.pgn": "PGN ou FEN",
   "an.load_btn": "Charger",
   "an.start_btn": "Position initiale",

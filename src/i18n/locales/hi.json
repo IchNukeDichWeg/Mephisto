@@ -737,7 +737,6 @@
   "nav.analysis": "विश्लेषण",
   "nav.load_failed": "यह पेज लोड नहीं हुआ। टैब रीलोड करें; इससे मदद न मिले तो chrome://extensions में Mephisto को रीलोड करें।",
   "nav.skip": "सामग्री पर जाएँ",
-  "an.board": "बोर्ड",
   "an.pgn": "PGN या FEN",
   "an.load_btn": "लोड करें",
   "an.start_btn": "प्रारंभिक स्थिति",
