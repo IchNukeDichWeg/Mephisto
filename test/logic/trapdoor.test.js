@@ -222,7 +222,7 @@ const decls = (...names) => declsOf(an, names) + '\n';
     // ---- the panel: variant and engine follow the page together, beside the 4-player lane's own switch ----
     {
         const NAMES = ['on_settled_change', 'wire_engine_menu', 'wire_variant_menu', 'needs_fairy_engine', 'engine_plays_variant', 'variant_prev_engine', 'stored_engine', 'engine_to_return_to', 'remember_variant_engine', 'apply_detected_variant', 'maybe_autodetect_variant', 'stored_flag', 'set_stored_flag', 'own_variant_pick',
-            'switch_variant', 'settle_engine_variant', 'sync_trapdoor_to_page', 'trapdoor_choice', 'trapdoor_off', 'autodetected_urls', 'SETTLE_KEY_MS', 'ONE_PASS_ENGINES', 'NO_CHESS960_ENGINES', 'FOURPC_ENGINES', 'DEFAULT_ENGINE', 'FAIRY_ENGINES', 'TRAPDOOR_ENGINES'];
+            'switch_variant', 'settle_engine_variant', 'sync_trapdoor_to_page', 'trapdoor_choice', 'trapdoor_off', 'autodetected_urls', 'SETTLE_KEY_MS', 'ONE_PASS_ENGINES', 'is_one_pass', 'FOURPC_ENGINES', 'DEFAULT_ENGINE', 'FAIRY_ENGINES', 'TRAPDOOR_ENGINES'];
         const popupSrc = fs.readFileSync(ROOT + '/src/popup/popup.js', 'utf8'), code = NAMES.map(n => declSrc(popupSrc, n)).join('\n'), lane = fs.readFileSync(ROOT + '/src/popup/four-player.js', 'utf8');
         const PAGES = {home: ['/home', null], c960: ['/game/live/3', 'fischerandom'], std: ['/game/live/1', 'chess'], zh: ['/variants/crazyhouse/game/1', 'crazyhouse'], zh2: ['/variants/crazyhouse/game/2', 'crazyhouse'], td: ['/variants/trap-door/game/2', 'trapdoor'], td2: ['/variants/trap-door/analysis', 'trapdoor'], four: ['/variants/4-player-chess/game/4', null]};
         // One tab: the panel's real switching code and the real 4-player lane, on a made-up clock. The in-page
@@ -305,7 +305,7 @@ const decls = (...names) => declsOf(an, names) + '\n';
         const hand = tab(true, 'trapdoor-native'); ok('the engine picked by hand elsewhere, with nothing remembered, falls back to a standard one', /^stockfish-\S+ chess$/.test(await hand.go('home')), hand.store);
         const own = tab(true); await own.go('td'); own.setup = 'a position'; ok('a position of your own keeps it', await own.go('home') === TD);
         const calm = tab(true); await calm.go('td'); const before = calm.reloads; await calm.go('td'); ok('no reload while nothing changes', calm.reloads === before, [before, calm.reloads]);
-        const plays = panelWorld.world(['FAIRY_ENGINES', 'TRAPDOOR_ENGINES', 'ONE_PASS_ENGINES', 'NO_CHESS960_ENGINES', 'needs_fairy_engine', 'engine_plays_variant'], {}).engine_plays_variant;
+        const plays = panelWorld.world(['FAIRY_ENGINES', 'TRAPDOOR_ENGINES', 'ONE_PASS_ENGINES', 'is_one_pass', 'needs_fairy_engine', 'engine_plays_variant'], {}).engine_plays_variant;
         eq('which engine plays what', [['trapdoor-native', 'trapdoor'], ['trapdoor-native', 'chess'], ['fairy-native', 'trapdoor'], ['fairy-native', 'atomic'], ['sf-native', 'atomic'], ['sf-native', 'fischerandom'], ['fairy-native', 'fischerandom'], ['maia3', 'fischerandom'], ['elite-leela', 'fischerandom'], ['maia3', 'chess']].map(([e, v]) => !!plays(e, v)), [true, false, false, true, false, true, true, false, false, true]);
         // settle_engine_variant is in the boot here as in the panel: a net and Chess960 never stay together
         const maia = tab(true, 'maia3'), seen960 = [await maia.load('std')], at0 = maia.reloads;

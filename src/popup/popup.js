@@ -318,11 +318,10 @@ let clicker_warmed = false; // the click path has been warmed for this panel (se
 let opp_spend = null;      // ...so their spend on their LAST move = mark - now (Clock Mode mirroring)
 let prev_ply_count = 0;    // plies in the last-seen position; a drop back to the start = a NEW GAME
 
-// Nets that answer in one forward pass: no depth, Threads or pondering.
+// Nets that answer in one forward pass: no depth, Threads or pondering, and standard chess only (a Chess960 game goes
+// to Fairy, see apply_detected_variant).
 const ONE_PASS_ENGINES = ['maia', 'maia2', 'maia3', 'elite-leela'];
 const is_one_pass = (eng) => ONE_PASS_ENGINES.includes(eng === undefined ? config.engine : eng);
-// These nets know standard chess only: a Chess960 game goes to Fairy (apply_detected_variant).
-const NO_CHESS960_ENGINES = [...ONE_PASS_ENGINES];
 // Must match UPDATE_REPO in background-script.js; the ladder asserts they agree.
 const UPDATE_REPO_SLUG = 'IchNukeDichWeg/Mephisto';
 // No UCI_Elo: the cap field is hidden. Maia's strength is its net, Tetrarch speaks 4PC, cloud engines take FEN+depth only.
@@ -478,7 +477,7 @@ async function bind_toolbar_tab() {
 
 function settle_engine_variant() {
     // a variant saved under another engine must not reach a standard-only engine's host
-    if (NO_CHESS960_ENGINES.includes(config.engine) && config.variant !== 'chess') {
+    if (is_one_pass() && config.variant !== 'chess') {
         config.variant = 'chess';
         MephistoConfig.set('variant', JSON.stringify('chess'));
     }
@@ -1263,10 +1262,10 @@ function wire_engine_menu() {
         show_selected_name(elem);
         const eng = elem.value;
         // only Fairy plays fairy variants; mainline Stockfish keeps Chess960 (UCI_Chess960), standard-only engines drop it
-        // (NO_CHESS960_ENGINES): left selected under one, Chess960 had its Variant row hidden and no way to change it
+        // (is_one_pass): left selected under one, Chess960 had its Variant row hidden and no way to change it
         own_variant_pick(TRAPDOOR_ENGINES.includes(eng));
         if (TRAPDOOR_ENGINES.includes(eng)) { remember_variant_engine(); save_setting('variant', 'trapdoor'); }
-        else if (NO_CHESS960_ENGINES.includes(eng) || config.variant === 'trapdoor') save_setting('variant', 'chess');
+        else if (is_one_pass(eng) || config.variant === 'trapdoor') save_setting('variant', 'chess');
         else if (!FAIRY_ENGINES.includes(eng) && !['chess', 'fischerandom'].includes(config.variant)) save_setting('variant', 'chess');
         // your own choice of a standard engine ends what a variant page remembered (4-player pages hand theirs back)
         if (![...FAIRY_ENGINES, ...TRAPDOOR_ENGINES, ...FOURPC_ENGINES].includes(eng)) MephistoConfig.set('variant_prev_engine', JSON.stringify(''));
@@ -1393,7 +1392,7 @@ function show_engine_rows() {
     const variantRow = PANEL_ROOT.getElementById('qs_variant_row');
     if (variantRow) {
         // Tetrarch too: its 4PC Mode row takes this row's place
-        if (isMaia || NO_CHESS960_ENGINES.includes(config.engine) || FOURPC_ENGINES.includes(config.engine)) {
+        if (is_one_pass() || FOURPC_ENGINES.includes(config.engine)) {
             variantRow.style.display = 'none';
         } else {
             const fairy = FAIRY_ENGINES.includes(config.engine) || TRAPDOOR_ENGINES.includes(config.engine);
@@ -7214,7 +7213,7 @@ function needs_fairy_engine(v) {
 }
 function engine_plays_variant(engine, v) {
     if (v === 'trapdoor' || TRAPDOOR_ENGINES.includes(engine)) return v === 'trapdoor' && TRAPDOOR_ENGINES.includes(engine);
-    if (v === 'fischerandom') return !NO_CHESS960_ENGINES.includes(engine);
+    if (v === 'fischerandom') return !is_one_pass(engine);
     return !needs_fairy_engine(v) || FAIRY_ENGINES.includes(engine);
 }
 
@@ -7284,7 +7283,7 @@ async function apply_detected_variant(v) {
     const standing_in = [...FAIRY_ENGINES, ...TRAPDOOR_ENGINES].includes(config.engine);
     // Your engine may play Chess960 itself; where it does not, Fairy stands in for it as in the other variants.
     const yours = standing_in && variant_prev_engine() || config.engine;
-    if (v === 'trapdoor' || needs_fairy_engine(v) || (v === 'fischerandom' && NO_CHESS960_ENGINES.includes(yours))) {
+    if (v === 'trapdoor' || needs_fairy_engine(v) || (v === 'fischerandom' && is_one_pass(yours))) {
         if (!engine_plays_variant(config.engine, v)) {
             remember_variant_engine();
             next = v === 'trapdoor' ? TRAPDOOR_ENGINES[0] : await preferred_fairy_engine();

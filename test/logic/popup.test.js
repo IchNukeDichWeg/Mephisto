@@ -1843,8 +1843,8 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        [res('1. e4 e5 2. Nf3 1-0'), res('1. e4 e5')]); }
 { const psrc = panelSource(); const csrc = contentSource();
     ok('a standard-only engine never keeps a variant: at boot, and when it is selected',
-       /if \(NO_CHESS960_ENGINES\.includes\(config\.engine\) && config\.variant !== 'chess'\) \{\s*config\.variant = 'chess';/.test(psrc)
-       && /NO_CHESS960_ENGINES\.includes\(eng\) \|\| config\.variant === 'trapdoor'\) save_setting\('variant', 'chess'\);/.test(psrc)); }
+       /if \(is_one_pass\(\) && config\.variant !== 'chess'\) \{\s*config\.variant = 'chess';/.test(psrc)
+       && /is_one_pass\(eng\) \|\| config\.variant === 'trapdoor'\) save_setting\('variant', 'chess'\);/.test(psrc)); }
 { const psrc = panelSource(); const csrc = contentSource();
     const osrc = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8');
     // lines queued while the engine loads are the panel's own stops and gos: an init must NOT drop them,
@@ -2749,7 +2749,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 // ---- audit 3.1.328 PAGE-1: variant auto-detect leaves nothing in the site's sessionStorage ----
 {
     const src = panelSource();
-    const src_maybe_autodetect_variant = declsOf(src, ['maybe_autodetect_variant', 'switch_variant', 'engine_plays_variant', 'TRAPDOOR_ENGINES', 'FOURPC_ENGINES', 'ONE_PASS_ENGINES', 'NO_CHESS960_ENGINES']) + '\n';
+    const src_maybe_autodetect_variant = declsOf(src, ['maybe_autodetect_variant', 'switch_variant', 'engine_plays_variant', 'TRAPDOOR_ENGINES', 'FOURPC_ENGINES', 'ONE_PASS_ENGINES', 'is_one_pass']) + '\n';
     const run = (inPage) => {
         const store = new Map(), applied = [];
         const c = vm.createContext({IS_CONTENT_SCRIPT: inPage, autodetected_urls: new Set(), config: {variant: 'chess', engine: 'stockfish'},
