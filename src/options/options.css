@@ -1,6 +1,9 @@
 /* The shell AND the shared settings UI: options.js DISABLES the previous page's stylesheet on every
    route change, so anything General and Appearance share sits here. Colours: src/theme.css. */
 
+/* the height of the bar a narrow window has at the top: what sticks there sticks below it */
+:root { --bar-h: 0px; }
+
 body {
     background-color: var(--mp-bg);
     color: var(--mp-text);
@@ -25,7 +28,7 @@ main .row > .col.m9 { float: none; width: auto; margin: 0; padding: 0; }
 
 /* options.js showNotice: sticky, so a setting changed far down the page shows it too */
 #options_notice {
-    position: sticky; top: 0; z-index: 5;
+    position: sticky; top: var(--bar-h); z-index: 5;
     display: flex; align-items: flex-start; gap: 12px;
     margin: 0 -32px;
     padding: 10px 12px 10px 32px;
@@ -425,8 +428,9 @@ tr.set-mix-total td { border-bottom: 0; font-weight: 600; padding-top: 8px; }
     #nav-mobile #toc a[aria-current] { border-bottom-color: var(--mp-on); }
     #version { display: none; }   /* About says it */
     #content { padding: 0 16px 32px; }
-    #options_notice { top: 45px; margin: 0 -16px; padding-left: 16px; }
-    body:has(#toc) #options_notice { top: 80px; }
+    :root { --bar-h: 45px; }
+    :root:has(#toc) { --bar-h: 82px; }   /* with its second line */
+    #options_notice { margin: 0 -16px; padding-left: 16px; }
     [id] { scroll-margin-top: 90px; }
 }
 /* no room for two columns: a select drops under its label, a switch or a number still fits beside it */

@@ -1,6 +1,6 @@
 /* The board follows every setting under it, so it stays in view while they are changed. */
 #look_preview { display: block; width: 100%; height: 200px; padding: 8px 0 16px; margin: -8px 0 4px; background: var(--mp-bg); }
-@media (min-height: 700px) { #look_preview { position: sticky; top: 0; z-index: 1; } }
+@media (min-height: 700px) { #look_preview { position: sticky; top: var(--bar-h); z-index: 1; } }
 .filtering #look_preview { display: none; }
 /* arrow colour rows: a native swatch and the hex text */
 .set-color { display: inline-flex; align-items: center; gap: 8px; }

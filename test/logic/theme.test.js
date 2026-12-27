@@ -67,6 +67,15 @@ ok('each theme states its scheme, so scrollbars and select lists follow it', /:r
     const popup = read('src/popup/popup.html');
     ok('the panel uses nothing of Materialize', !/materialize|waves-|class="[^"]*(?<![\w-])btn\b/.test(popup) && !/materialize/.test(panelCssList));
 }
+// ---- the bar of a narrow window ----
+{
+    // the board of Appearance stuck under it, so its top row could not be seen
+    const sheets = fs.readdirSync(ROOT + '/src/options', {recursive: true}).filter(f => f.endsWith('.css')).map(f => plain(read('src/options/' + f))).join('\n');
+    const stuck = [...sheets.matchAll(/([^{}]+)\{([^{}]*position: sticky[^{}]*)\}/g)].filter(([, , body]) => !/bottom: 0/.test(body)).map(([, sel, body]) => [sel.trim(), /[\s;]top: ([^;]+)/.exec(body)?.[1] || 'the bar']);
+    eq('BAR: what sticks to the top of an options page sticks below the bar', Object.fromEntries(stuck), {'#options_notice': 'var(--bar-h)', '#nav-mobile': 'the bar', '#look_preview': 'var(--bar-h)'});
+    ok('BAR: ...whose height is set where the sidebar becomes one, with and without the contents line',
+       /:root \{ --bar-h: 0px; \}/.test(sheets) && /@media \(max-width: 760px\) \{\s*#nav-mobile \{ position: sticky;[\s\S]*:root \{ --bar-h: 45px; \}\s*:root:has\(#toc\) \{ --bar-h: 82px; \}/.test(sheets));
+}
 // ---- the switch and the main button of the options pages ----
 {
     const opt = plain(read('src/options/options.css')), rule = (sel) => opt.split(sel + ' {')[1]?.split('}')[0] ?? '';
