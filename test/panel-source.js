@@ -18,7 +18,7 @@ function source(file, root = ROOT) {
 // The files of each part, in load order. A file split out of one of them is added to its list here.
 const CONTENT_FILES = ['src/scripts/content-script.js'];
 const WORKER_FILES = ['src/scripts/background-script.js'];
-const REVIEW_FILES = ['src/options/pages/review/review-util.js', 'src/options/pages/review/review.js'];
+const REVIEW_FILES = ['src/options/pages/review/review-util.js', 'src/options/pages/review/review-export.js', 'src/options/pages/review/review.js'];
 const ANALYSIS_FILES = ['src/options/pages/analysis/lines.js', 'src/options/pages/analysis/analysis.js'];
 const GENERAL_FILES = ['src/options/pages/settings/general/general.js'];
 // what Chrome puts into every chess page, and what the worker adds there when a panel opens
