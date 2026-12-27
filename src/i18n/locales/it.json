@@ -1191,7 +1191,7 @@
   "set.custom_pick": "Scegli un'impostazione…",
   "panel.msg.custom_hotkey": "{name}: {state}",
   "panel.msg.custom_hotkey_reload": "{name}: {state} - riapro il pannello per applicarlo",
-  "panel.msg.analysis_stopped": "Fermata dopo {time}",
+  "panel.msg.analysis_stopped": "Stop dopo {time}",
   "panel.shortcuts_custom": "Attiva/disattiva {name}",
   "set.macro_n": "Macro {n}",
   "set.macro_add_step": "+ Passo",

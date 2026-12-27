@@ -1191,7 +1191,7 @@
   "set.custom_pick": "Escolhe uma definição…",
   "panel.msg.custom_hotkey": "{name}: {state}",
   "panel.msg.custom_hotkey_reload": "{name}: {state} - a reabrir o painel para aplicar",
-  "panel.msg.analysis_stopped": "Parado após {time}",
+  "panel.msg.analysis_stopped": "Fim aos {time}",
   "panel.shortcuts_custom": "Alternar {name}",
   "set.macro_n": "Macro {n}",
   "set.macro_add_step": "+ Passo",

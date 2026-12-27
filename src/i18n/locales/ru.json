@@ -1191,7 +1191,7 @@
   "set.custom_pick": "Выберите настройку…",
   "panel.msg.custom_hotkey": "{name}: {state}",
   "panel.msg.custom_hotkey_reload": "{name}: {state} - панель переоткрывается, чтобы применить",
-  "panel.msg.analysis_stopped": "Остановлено через {time}",
+  "panel.msg.analysis_stopped": "Стоп на {time}",
   "panel.shortcuts_custom": "Переключить {name}",
   "set.macro_n": "Макрос {n}",
   "set.macro_add_step": "+ Шаг",

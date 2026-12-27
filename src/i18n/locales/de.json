@@ -1191,7 +1191,7 @@
   "set.custom_pick": "Einstellung wählen…",
   "panel.msg.custom_hotkey": "{name}: {state}",
   "panel.msg.custom_hotkey_reload": "{name}: {state} - Panel wird neu geöffnet, damit es wirkt",
-  "panel.msg.analysis_stopped": "Nach {time} beendet",
+  "panel.msg.analysis_stopped": "Stopp nach {time}",
   "panel.shortcuts_custom": "{name} umschalten",
   "set.macro_n": "Makro {n}",
   "set.macro_add_step": "+ Schritt",
