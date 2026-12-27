@@ -108,6 +108,8 @@
 @container an-page (width >= 860px) {
     @media (max-height: 790px) { .an-cols { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); } }
 }
+/* lists side by side share a line for their heads: one whose meta wraps must not push only its own rows down */
+.an-col { display: grid; grid-row: span 2; grid-template: subgrid / minmax(0, 1fr); row-gap: 0; }
 /* a meta too long to share the line (a long search's node count, a long locale) drops below the title
    whole, right-aligned, instead of squeezing both into two-line halves */
 .an-col-h {

@@ -2717,6 +2717,10 @@ globalThis.largeBoardTable = () => {
     ok('...the board stops at the window\'s height, less the rows around it; the board of an exported file follows its column, with the rules of the review\'s',
        /minmax\(360px, var\(--an-board-cap\)\)/.test(track) && px(/--an-board-cap: calc\(100vh - (\d+)px\)/) >= 150
        && /`\$\{FILE_BOARD_CSS\}\n[\s\S]*\.an-boardrow \{ grid-template-columns: var\(--an-bar-w\) minmax\(0, \d+px\); \}/.test(declSrc(analysisSource(), 'AN_EXPORT_RESET')), track);
+    // measured at 1440x750: the engine's rows stood 18 px under the human ones, its meta being on a second line
+    ok('...lists side by side begin at one height, whatever wraps in their heads: each column takes its two rows from the lists\' grid',
+       /\.an-col \{ display: grid; grid-row: span 2; grid-template: subgrid \/ minmax\(0, 1fr\);/.test(css)
+       && [...html.matchAll(/<div class="an-col( hidden)?"[^>]*>([\s\S]*?)\n {24}<\/div>/g)].map(m => (m[2].match(/\n {28}<div /g) || []).length).join() === '2,2,2');
     // a 520 px cap left a blank strip of 260 px beside it at 1920 px, under a load line that spans the page
     ok('...the column beside the board ends where the load line and the sections below it end, on a wide window too',
        /--an-side: minmax\(\d+px, 1fr\)/.test(css) && !(css.match(/[^{}]*\{[^}]*\}/g) || []).some(r => /\.an-(movescell|lg-side)(?![\w-])[^{]*\{[^}]*max-width/.test(r)));
