@@ -81,7 +81,7 @@ ok('each theme states its scheme, so scrollbars and select lists follow it', /:r
     // a drawn board are pictures; a corner of 2px or less belongs to a mark, not to a box.
     const files = fs.readdirSync(ROOT + '/src/options', {recursive: true}).filter(f => f.endsWith('.css'));
     const off = files.flatMap(f => [...plain(read('src/options/' + f)).matchAll(/([^{}]+)\{([^{}]*)\}/g)].flatMap(([, sel, body]) => [
-        ...[...body.matchAll(/(?:^|[\s;])font(?:-size)?:[^;]*?([\d.]+)px(?!\/)/g)].filter(([d, n]) => !/var\(--fs-/.test(d) && n >= 1 && !/user-select: none/.test(body)),
+        ...[...body.matchAll(/(?:^|[\s;])font(?:-size)?:[^;]*?([\d.]+)px/g)].filter(([d, n]) => !/var\(--fs-/.test(d) && n >= 1 && !/user-select: none/.test(body)),
         ...[...body.matchAll(/border-radius:([^;]+)/g)].filter(([, r]) => r.match(/[\d.]+px/g)?.some(v => parseFloat(v) > 2 && v !== '4px' && v !== '999px')),
     ].map(m => `${f} ${sel.trim()}: ${m[0].trim()}`)));
     eq('SIZES: the options pages write every text size from the list and round a box by 4px or fully', off, []);
