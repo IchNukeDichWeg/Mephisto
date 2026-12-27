@@ -2800,7 +2800,8 @@ globalThis.largeBoardTable = () => {
 {
     const rule = /\.an-top \.set-ta \{([^}]*)\}/.exec(fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.css', 'utf8'))?.[1] || '';
     const height = +/ height: (\d+)px/.exec(rule)?.[1], line = +/font: [^;/]*\/(\d+)px/.exec(rule)?.[1];
-    ok('ANALYSIS: a line of the PGN box fills it inside its two borders, so no half of a second line shows', height === line + 2 && / padding: 0 \d+px;/.test(rule) && /white-space: pre;/.test(rule), rule);
+    ok('ANALYSIS: a line of the PGN box fills it inside its two borders, so no half of a second line shows', height === line + 2 && / padding: 0 \d+px;/.test(rule), rule);
+    ok('...and the rest of a loaded text can still be read: it wraps, scrolls, and the box can be dragged taller', !!rule && !/overflow|resize|white-space/.test(rule), rule);
 }
 // ---- SHOT-ANALYSIS-27: the match's Games field is a -/+ stepper like the setup numbers, locked with it mid-match ----
 {
