@@ -1,6 +1,6 @@
 // Logic checks: Game Review and classify-core.js.
 // Run alone with: node test/logic/review.test.js
-const {fs, vm, ROOT, ok, SCORES, theme, contrast, chessWorld, eq, declSrc, declsOf, clickWiring, panelSource, reviewSource, analysisSource, source} = require('./harness');
+const {fs, vm, ROOT, ok, SCORES, theme, contrast, chessWorld, eq, declSrc, declsOf, clickWiring, panelSource, REVIEW_FILES, reviewSource, analysisSource, source} = require('./harness');
 // ee-host.js with the store helper its page loads first
 const EE_HOST = source('src/scripts/idb-kv.js') + source('src/options/pages/review/ee-host.js');
 // onRun's slices: keeping the game is review-store.test.js's business
@@ -4954,8 +4954,8 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
 // ---- audit 3.1.343 REVIEW1-VIS-15: the review page's visible text uses one dash style, never a typewriter '--' or an em dash ----
 {
     const bad = [];
-    for (const f of ['review.js', 'review-core.js']) {
-        fs.readFileSync(ROOT + '/src/options/pages/review/' + f, 'utf8').split('\n').forEach((l, i) => {
+    for (const f of [...REVIEW_FILES, 'src/options/pages/review/review-core.js']) {
+        source(f).split('\n').forEach((l, i) => {
             const code = l.replace(/^\s*(\/\/|\*|\/\*).*$/, '').replace(/\s\/\/\s.*$/, '');   // comments may keep their '--'
             if (/[\w)] -- \w/.test(code) || /—/.test(code)) bad.push(`${f}:${i + 1}`);
         });

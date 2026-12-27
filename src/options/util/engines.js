@@ -111,7 +111,7 @@ const SAMPLE_PGN = `[Event "Immortal Game"]
 15. Bxf4 Qf6 16. Nc3 Bc5 17. Nd5 Qxb2 18. Bd6 Bxg1 19. e5 Qxa1+ 20. Ke2 Na6
 21. Nxg7+ Kd8 22. Qf6+ Nxf6 23. Be7# 1-0`;
 
-// Game Review's module state, read as globals by review.js (survives a route change; the DOM does not)
+// Game Review's module state, read as globals by its page files (survives a route change; the DOM does not)
 let games = [];         // every game in the pasted PGN
 let report = null;      // the finished review, or null
 let running = false;

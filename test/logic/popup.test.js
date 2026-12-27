@@ -1307,8 +1307,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     c.el = el;
     vm.runInContext('const Core = self.MephistoReviewCore; const RV_FAIRY_ONLY = []; let report = null;'
         + 'const $ = () => el; function moveCell(m) { return m ? `[${m.san}]` : "[]"; }\n'
-        + cut(rj, 'function buildPositions', 'function fillThinkTime(') + cut(rj, 'function moveLabel', 'function coachGrade(')
-        + cut(rj, 'function gameText', 'const PER_KIND_KEY'), c);
+        + declsOf(rj, ['buildPositions', 'tryMove', 'moveLabel', 'renderMoves', 'gameText']), c);
     const FEN = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 30';
     const pgn = `[White "A \\"Q\\" B"]\n[Black "C\\\\D"]\n[SetUp "1"]\n[FEN "${FEN}"]\n\n30... e5 31. Nf3 Nc6 *`;
     c.pgn = pgn;

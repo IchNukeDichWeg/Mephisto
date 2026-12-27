@@ -196,8 +196,11 @@ function wronglyStored(controls, config) {
 
 // the module's imports as names, and its body with them taken out and its default export handed to __define(), for a vm run
 function moduleBody(src) {
-    const imports = [...src.matchAll(/^import \{([^}]+)\} from "[^"]+";$/gm)].flatMap(m => m[1].split(',').map(s => s.trim()));
-    const body = src.replace(/^import \{[^}]+\} from "[^"]+";$/gm, '').replace(/^export default (\{[\s\S]*\});/m, '__define($1);');
+    const lists = (re) => [...src.matchAll(re)].flatMap(m => m[1].split(',').map(s => s.trim()));
+    // several files of one page as one text: what they export stands in it, and each may name the same shared objects
+    const own = new Set(lists(/^export \{([^}]+)\};$/gm)), imports = lists(/^import \{([^}]+)\} from "[^"]+";$/gm).filter(n => !own.has(n));
+    const body = src.replace(/^import \{[^}]+\} from "[^"]+";$|^export \{[^}]+\};$/gm, '').replace(/^const (?=(?:\w+|\{[^}]+\}) = (?:self\.Mephisto\w+|Core);)/gm, 'var ')
+        .replace(/^export default (\{[\s\S]*\});/m, '__define($1);');
     return {imports, body};
 }
 
