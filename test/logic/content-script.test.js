@@ -3319,7 +3319,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
 (() => {
     const rules = (css) => { css = css.replace(/\/\*[\s\S]*?\*\//g, ''); const out = []; const re = /([^{}]+)\{([^{}]*)\}/g; let m;
         while ((m = re.exec(css))) out.push({ sels: m[1].trim().replace(/^@[^{]*$/, '').split(',').map(s => s.trim()), body: m[2], at: m.index }); return out; };
-    const cs = contentSource();
+    const cs = declsOf(contentSource(), ['movePanelStatusIntoBar', 'buildPanelBar']);
     // The real move into the title bar: which slot class it lands in and which inline props it gets.
     const slotCls = (cs.match(/bar\.querySelector\('\.([\w-]+)'\)/) || [])[1];
     const mv = cs.match(/barStatus\.style\.cssText = ([\s\S]*?);\n/);
