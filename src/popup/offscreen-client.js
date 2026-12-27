@@ -29,8 +29,9 @@ function hear(m) {
     else if (m.kind === 'error') free();   // it died between two questions
 }
 
-// Until `last(message)` is true. Throws on an error of the engine, after `ms` without an answer and on dispose.
-function wait(last, ms) {
+// Sends `lines` and waits until `last(message)` is true. Throws on an error of the engine, after `ms` without an
+// answer, on dispose and on a dead port.
+function wait(last, ms, lines = []) {
     return new Promise((resolve, reject) => {
         const end = (settle, value) => {
             clearTimeout(timer);
@@ -47,6 +48,7 @@ function wait(last, ms) {
                 else if (/mephisto-download/.test(m.line || '')) { clearTimeout(timer); timer = arm(); }
             },
         };
+        for (const line of lines) port?.postMessage({uci: line});
     });
 }
 
@@ -59,6 +61,8 @@ function load(init, options = []) {
         if (loading !== mine) throw new Error('disposed');   // or it loads a net for no panel
         if (made?.error) throw new Error(made.error);
         port = self.MephistoParts.openEngine(name(), init, hear);
+        // the engine document died: without this every later question would go to the dead port
+        port.onDisconnect.addListener(() => hear({kind: 'error', error: 'the engine document is gone'}));
         await wait(m => m.kind === 'ready', LOAD_SILENCE_MS);
         for (const line of options) port.postMessage({uci: line});
     })();
@@ -69,9 +73,7 @@ function load(init, options = []) {
 // One question to a loaded engine; `on_line` gets what it says up to its bestmove. An engine that failed or
 // fell silent is freed, and the next question loads it again.
 async function ask(lines, on_line, ms) {
-    const answered = wait(m => { if (m.kind === 'line') on_line(m.line); return /^bestmove\b/.test(m.line || ''); }, ms);
-    for (const line of lines) port?.postMessage({uci: line});
-    try { await answered; }
+    try { await wait(m => { if (m.kind === 'line') on_line(m.line); return /^bestmove\b/.test(m.line || ''); }, ms, lines); }
     catch (e) {
         if (e.message !== 'disposed') {
             dispose();

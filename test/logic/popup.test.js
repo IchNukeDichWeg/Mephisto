@@ -5526,7 +5526,7 @@ print(json.dumps(r))`;
     // disposed engine never speaks again, and the next one has the same name
     const rig = (file, part, popup, host = {}) => {
         const clock = fakeClock(), sent = []; let last;
-        const say = (m) => last.say(m);   // the newest engine
+        const say = (m) => last.say(m), die = (heard) => last.die(heard);   // the newest engine
         const c = vm.createContext({console, URL, Date: {now: clock.now}, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout,
             chrome: {runtime: {sendMessage: () => new Promise(r => clock.setTimeout(r, 10)),
                 connect: enginePorts((h, m) => {
@@ -5546,7 +5546,7 @@ print(json.dumps(r))`;
         c.self = c; c.MephistoParts = {}; c.popup = {ENGINE_CLIENT: '7', ...popup};
         vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
         for (const f of ['offscreen-client.js', file]) vm.runInContext(source('src/popup/' + f), c);
-        return {clock, sent, say, world: c, P: c.MephistoParts[part](c.popup), popup: c.popup};
+        return {clock, sent, say, die, world: c, P: c.MephistoParts[part](c.popup), popup: c.popup};
     };
     const W = '8/8/8/8/8/8/8/K6k w - - 0 1', B = '8/8/8/8/8/8/8/K6k b - - 0 1';
     const human = (host) => rig('maia-client.js', 'maiaClient', {config: {threat_human_elo: 1500}}, host);
@@ -5603,6 +5603,17 @@ print(json.dumps(r))`;
         eq('MAIA-CLIENT: a crash ends the question at once, not after 15 s, and the net is loaded again after 30 s, not with every engine frame',
            [log.map(l => l.slice(0, 2)), log[0][2] <= 201, asked(r)[at - 1], soon - at, asked(r).slice(at)],
            [[['crash', null], ['soon', 'engine load failed, retrying later'], ['later', 'a2a3 0.6']], true, 'dispose', 0, ['init', 'position fen ' + W, 'go probs 1500']]);
+    }
+    {
+        const r = human(), log = [], lost = [], keep = (e) => lost.push(e.message); process.on('unhandledRejection', keep);
+        const ask = async (name, fen) => { note(r, log, name, r.P.human_probs(fen, 1500, always)); await r.clock.run(1000); };
+        await ask('first', W); r.die(); await ask('next', B);
+        eq('CLIENT-DEAD: an engine document that died between two questions costs none: the next one loads the net again', log.map(l => l[1]), ['a2a3 0.6', 'a7a6 0.6']);
+        r.die(false); await ask('dead', '8/8/8/8/8/8/8/K6k w - - 0 9'); await r.clock.run(30000); await ask('later', '8/8/8/8/8/8/8/K6k w - - 0 9');
+        eq('CLIENT-DEAD: a port found dead only when it is written to is given up, and the net is back after 30 s', [log.slice(2).map(l => l[1]), asked(r).filter(l => l === 'init').length], [[null, 'a2a3 0.6'], 3]);
+        r.world.deaf = true; note(r, log, 'cut', r.P.human_probs('8/8/8/8/8/8/8/K6k w - - 0 10', 1500, always)); await r.clock.run(200); r.die(); await r.clock.run(1);
+        eq('CLIENT-DEAD: ...and a question it dies under ends at once', [log.at(-1).slice(0, 2), lost], [['cut', null], []]);
+        process.off('unhandledRejection', keep);
     }
     {
         const r = human(), log = []; r.world.deaf = true;

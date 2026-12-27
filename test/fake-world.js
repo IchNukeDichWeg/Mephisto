@@ -67,10 +67,10 @@ function offscreenHost(load, {heard = () => {}, ...extra} = {}) {
         run: (code) => vm.runInContext(code, c)};
 }
 // chrome.runtime.connect as an engine's page uses it: on(port, message) gets what the page posts, null when it closes
-// the port; port.id is the engine's name, port.say(message) what the host answers.
+// the port; port.id is the engine's name, port.say(message) what the host answers, port.die() the end of the host.
 const enginePorts = (on) => ({name}) => {
-    const hears = [], port = {id: name.replace('mephisto-engine:', ''), open: true, say: m => { if (port.open) for (const f of hears) f(m); },
-        onMessage: {addListener: f => hears.push(f)}, onDisconnect: {addListener() {}},
+    const hears = [], byes = [], port = {id: name.replace('mephisto-engine:', ''), open: true, say: m => { if (port.open) for (const f of hears) f(m); },
+        onMessage: {addListener: f => hears.push(f)}, onDisconnect: {addListener: f => byes.push(f)}, die: (heard = true) => { port.open = false; if (heard) for (const f of byes) f(); },
         postMessage: m => { if (!port.open) throw new Error('Attempting to use a disconnected port object'); on(port, m); },
         disconnect: () => { if (port.open) { port.open = false; on(port, null); } }};
     return port;
