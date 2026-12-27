@@ -564,7 +564,7 @@ const HOTKEY_METHODS = ['pullConfigValues', 'onResetConfigValues'];
         const {hotkeys: keys, hotkey_custom: slots, ...rest} = P.disk, sorted = (o) => Object.fromEntries(Object.entries(o).sort());
         eq('MIGRATE: all of them make one write, and one that meets corrupt storage writes nothing and stays open', [a.st.sets, at_once, JSON.parse(keys), JSON.parse(slots), sorted(rest)],
            [1, '"fighter"', {panic: 'q', pv_back: 'ArrowLeft', pv_forward: 'ArrowRight'}, [{setting: ''}, {setting: ''}], sorted({...Object.fromEntries(Object.entries(DONE).filter(([k]) => k !== '__maia_merged')), engine: '{bad', maia_level: '"1300"', pv_keys: 'true',
-               playstyle: '"fighter"', theme: '"dark"', fourpc_prev_engine: '"maia3"', fourpc_follow: 'switched'})]);
+               playstyle: '"fighter"', theme: '"dark"', fourpc_prev_engine: '"maia3"', fourpc_follow: '"switched"'})]);
         const again = P.page({protocol: 'https:'}); await again.C.ready; await idle();
         eq('MIGRATE: the next load has nothing to write', [again.st.sets, again.st.written], [0, []]);
         // (c) what a page writes from values it could not read is refused, a whole map (the hotkeys) included
@@ -657,6 +657,14 @@ const HOTKEY_METHODS = ['pullConfigValues', 'onResetConfigValues'];
         await f.page.onExportConfigValues();
         ok('GAP-21: Export after a failed read saves no file; the next one holds the real settings, not the mirror', none[0] === undefined && none[1] === 'MPH-S05'
            && JSON.parse(a.c.exported).engine === '"maia3"' && JSON.parse(a.c.exported).elo === '1750', [none, a.c.exported]);
+        // an update rewrites what the toolbar popup kept of 4-player chess, and one value that is not JSON fails the whole file
+        for (const [was, now] of [['{"prev":null,"off":false}', '""'], ['{"prev":null,"off":true}', '"off"'], ['{"prev":"maia3","off":false}', '"switched"']]) {
+            P = profile({...REAL, fourpc_follow: was}); a = P.page(); f = form(a); await a.C.ready; await idle(); await f.page.onExportConfigValues();
+            const file = a.c.exported; P = profile({...DONE}); a = P.page(); f = form(a); await a.C.ready; f.page.init();
+            await f.page.onImportConfigValues({text: async () => file}); await idle();
+            eq(`a backup made after the update can be imported (4-player state ${was})`, [f.alerts.length, a.st.reloads, P.disk.fourpc_follow, P.disk.engine], [1, 1, now, '"maia3"']);
+        }
+        P = profile({...REAL, elo: '1750'});
         a = P.page({badReads: 1, mirror: STALE}); f = form(a); await a.C.ready; f.page.init();
         await f.page.onImportConfigValues({text: async () => JSON.stringify({elo: '1111', hotkeys: '{"panic":"p"}'})}); await idle();
         ok('GAP-21: Import after a failed read reads first, then restores in full', P.disk.elo === '1111' && P.disk.hotkeys === '{"panic":"p"}' && !('engine' in P.disk) && a.st.reloads === 1, P.disk);

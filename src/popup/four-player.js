@@ -38,10 +38,12 @@ function set_fourpc_prev_engine(engine) {
 // it), else ''. In storage for the toolbar popup, a new page on every open and engine change.
 let fourpc_follow_state = '';
 function fourpc_follow(next) {
-    if (!IS_CONTENT_SCRIPT) fourpc_follow_state = MephistoConfig.get('fourpc_follow') || '';
+    if (!IS_CONTENT_SCRIPT) {
+        try { fourpc_follow_state = JSON.parse(MephistoConfig.get('fourpc_follow')) || ''; } catch (e) { fourpc_follow_state = ''; }   // never set
+    }
     if (next === undefined || next === fourpc_follow_state) return fourpc_follow_state;   // no write per poll
     fourpc_follow_state = next;
-    if (!IS_CONTENT_SCRIPT) MephistoConfig.set('fourpc_follow', next);
+    if (!IS_CONTENT_SCRIPT) MephistoConfig.set('fourpc_follow', JSON.stringify(next));
     return next;
 }
 let fourpc_switch_pending = false;   // a deferred switch is queued; a second poll must not queue another

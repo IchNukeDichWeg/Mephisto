@@ -297,6 +297,8 @@ const decls = (...names) => declsOf(an, names) + '\n';
         eq('an update between a 4-player page and a normal game: the toolbar popup still gives your engine back', await updated('tetrarch-native', '{"prev":"sf-native","off":false}', 'std'), SF);
         eq('...and leaves the engine you picked on the 4-player page alone', [await updated('sf-native', '{"prev":null,"off":true}', 'four'), await updated('sf-native', '{"prev":"stockfish-18-nnue","off":false}', 'four')], [SF, SF]);
         eq('...nothing remembered is followed as before', await updated('sf-native', '{"prev":null,"off":false}', 'four'), FOUR);
+        const kept = tab(false), values = []; for (const x of ['four', 'home', 'four']) { await kept.go(x); values.push(kept.store.fourpc_follow); } await kept.pick('qs_engine', 'sf-native'); await kept.go('four'); values.push(kept.store.fourpc_follow);
+        eq('what the toolbar popup keeps of a 4-player page is JSON, like every setting: Import refuses a file with anything else', values, ['"switched"', '""', '"switched"', '"off"']);
         const shut = tab(false); await shut.go('td'); await shut.pick('qs_engine', 'sf-native');
         eq('the toolbar popup, closed and opened again on the page, keeps your pick; the next visit is followed', [await shut.load('td'), await shut.load('home'), await shut.load('td')], [SF, SF, TD]);
         const quick = tab(true); await quick.go('td', 300); eq('a pick made while the switch is still waiting wins', [await quick.pick('qs_engine', 'stockfish-18-nnue'), await quick.go('home')], ['stockfish-18-nnue chess', 'stockfish-18-nnue chess']);

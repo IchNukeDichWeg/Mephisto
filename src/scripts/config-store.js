@@ -166,7 +166,7 @@
             if (!CACHE.fourpc_follow?.startsWith('{')) return;
             const {prev, off} = JSON.parse(CACHE.fourpc_follow);
             write.fourpc_prev_engine = JSON.stringify(prev || '');
-            write.fourpc_follow = off ? 'off' : prev ? 'switched' : '';
+            write.fourpc_follow = JSON.stringify(off ? 'off' : prev ? 'switched' : '');
         }],
 
         // an engine that no longer ships: an imported backup can bring one back
