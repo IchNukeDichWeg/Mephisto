@@ -14,7 +14,7 @@ const searchLimitIn = (i18n) => vm.runInNewContext(`(${declSrc(fs.readFileSync(R
 const PAGE_CLASS = 'function wireFilter() {}\n' + source('src/options/util/SettingsPage.js').replace(/^import .*$/gm, '').replace('export class', 'class');
 // the search, as the method of a page that a small DOM can run
 const filterMethod = `wireFilter() {\nconst MephistoI18n = globalThis.MephistoI18n || {t: (k, d) => d};\n${source('src/options/util/settings-filter.js').replace(/^export /gm, '')}\nwireFilter(this); }`;
-const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'];
+const HOTKEY_METHODS = ['pullConfigValues', 'onResetConfigValues'];
 
 // ---- EVERY setting carries a hover description (user call 2026-08-15) ------------------------
 // A setting whose control has no tooltip in its row fails here, so a new row cannot ship mute.
@@ -169,11 +169,11 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
             hotkeyPretty: (k, t, sep = '+') => k.split(/\+(?=.)/).map(p => p === ' ' ? t('key.space', 'Space') : (p.length === 1 ? p.toUpperCase() : p)).join(sep)},
         document: {getElementById: (id) => els[id] || (els[id] = el()), createElement: el,
                    addEventListener(t, f) { if (t === 'keydown') hc.keydown.push(f); }}});
-    vm.runInContext('class Base { handDrawn = []; formElements = [{name: "background_play", desc: "Background Play:", type: "checkbox", default: false, elem: {}},'
+    vm.runInContext(declSrc(gj, 'initHotkeys') + '\nclass Base { handDrawn = []; formElements = [{name: "background_play", desc: "Background Play:", type: "checkbox", default: false, elem: {}},'
                     + ' {name: "humanize_guards", desc: "Guards:", type: "checkbox", default: true, elem: {}},'
                     + ' {name: "move_time", desc: "Move Time:", type: "input", default: 400, elem: {}}]; pullConfigValues() {} }\n'
                     + 'class Page extends Base {\n' + HOTKEY_METHODS.map(generalMethod).join('\n') + '\n}\n'
-                    + 'var page = new Page(); page.initHotkeys();', hc);
+                    + 'var page = new Page(); initHotkeys(page);', hc);
     // Import: the file's hotkeys land in storage, then the page re-reads the form
     store.hotkeys = JSON.stringify({autoplay: 'z', copy_fen: 'q'});
     store.hotkey_macros = JSON.stringify([{key: 'y', steps: ['copy_fen']}]);
@@ -1504,7 +1504,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     ok('CONFIGSTORE-1: a macro key made before Bot Tricks existed stays the macro\'s', b.bot_trick === '' && C.hotkeyOwner('w') === 'macro:0', b.bot_trick);
     // Settings > Hotkeys > Reset still restores every default and clears the clashing macro key (the real handler)
     const gj = generalSource();
-    const i = gj.indexOf("resetBtn.addEventListener('click', () => {"), body = gj.slice(gj.indexOf('{', i + 30) + 1, gj.indexOf('\n        });', i));
+    const i = gj.indexOf("resetBtn.addEventListener('click', () => {"), body = gj.slice(gj.indexOf('{', i + 30) + 1, gj.indexOf('\n    });', i));
     C.set('hotkey_macros', JSON.stringify([{key: 'a', steps: ['humanize']}, {key: 'j', steps: ['premove']}]));
     const rc = vm.createContext({MephistoConfig: C, macros: C.hotkeyMacros(), bindings: null, capturing: 'x', said: []});
     vm.runInContext(`var saveMacros = () => MephistoConfig.set('hotkey_macros', JSON.stringify(macros)), say = (s) => said.push(s),
@@ -2237,10 +2237,10 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
        [nerr && nerr.message, np.map(p => p.open)]);
 })().catch(e => { fails++; console.log('FAIL ENGINES-1 checks threw: ' + (e && e.stack || e)); });
 (() => {
-    // the REAL rebind capture listener from general.js, run against an AltGr press
+    // the REAL rebind capture listener from hotkey-editor.js, run against an AltGr press
     const gj = generalSource();
-    const a = gj.indexOf("document.addEventListener('keydown', (e) => {\n            if (!capturing) return;");
-    const b = gj.indexOf('}, {capture: true, signal: this.visit});', a);
+    const a = gj.indexOf("document.addEventListener('keydown', (e) => {\n        if (!capturing) return;");
+    const b = gj.indexOf('}, {capture: true, signal: page.visit});', a);
     ok('GENERALJS-1 (3.1.335): capture listener found', a > 0 && b > a, [a, b]);
     if (!(a > 0 && b > a)) return;
     const body = gj.slice(gj.indexOf('(e) => {', a), b + 1);
@@ -2556,13 +2556,13 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
             hotkeyPretty: (k, t, sep = '+') => k.split(/\+(?=.)/).map(p => p === ' ' ? t('key.space', 'Space') : (p.length === 1 ? p.toUpperCase() : p)).join(sep)},
         document: {getElementById: (id) => els[id] || (els[id] = el()), createElement: el,
                    addEventListener(t, f, {signal}) { if (t === 'keydown') { hc.keydown.push(f); signal.addEventListener('abort', () => hc.keydown.splice(hc.keydown.indexOf(f), 1)); } }}});
-    vm.runInContext('class Base { handDrawn = []; formElements = []; pullConfigValues() {} }\nclass Page extends Base {\n' + HOTKEY_METHODS.map(generalMethod).join('\n') + '\n}\n'
-                    + 'var visit = new AbortController(), page = new Page(); page.visit = visit.signal; page.initHotkeys(); page.refreshHotkeys();', hc);
+    vm.runInContext(declSrc(generalSource(), 'initHotkeys') + '\nclass Base { handDrawn = []; formElements = []; pullConfigValues() {} }\nclass Page extends Base {\n' + HOTKEY_METHODS.map(generalMethod).join('\n') + '\n}\n'
+                    + 'var visit = new AbortController(), page = new Page(); page.visit = visit.signal; initHotkeys(page); page.refreshHotkeys();', hc);
     // the button rows of the first init: ORDER starts manual_play, manual_mode, autoplay
     els.hotkey_rows.kids[2].kids[1].on.click();                     // capture Autoplay
     // the update flag lands: options.js injects fresh markup and re-runs init on the cached page
     els = {};
-    vm.runInContext('visit.abort(); page.visit = new AbortController().signal; page.initHotkeys(); page.refreshHotkeys();', hc);
+    vm.runInContext('visit.abort(); page.visit = new AbortController().signal; initHotkeys(page); page.refreshHotkeys();', hc);
     const press = (key) => { let swallowed = false; for (const f of hc.keydown) f({key, preventDefault() { swallowed = true; }, stopPropagation() {}}); return swallowed; };
     const n = saves.length;
     const swallowed = press('k');                                   // typing in the filter box afterwards
@@ -3251,7 +3251,8 @@ const G7 = (() => {
         c.self = c;
         vm.runInContext('var __mod; const __define = (m) => { __mod = m; }; const refreshLimitWarnings = () => {};'
             + ' class SettingsPage { constructor() { this.formElements = []; this.handDrawn = []; } pullConfigValues() {} nameControls() {} };\n' + moduleBody(generalSrc).body, c);
-        return {c, page: vm.runInContext('__mod.page', c), mod: vm.runInContext('__mod', c)};
+        return {c, page: vm.runInContext('__mod.page', c), mod: vm.runInContext('__mod', c),
+            tool: (name) => vm.runInContext(`${name}(__mod.page)`, c)};   // one of the tools that stand on the page, started
     };
     // a slice of general.js between two exact anchors (the start anchor included)
     return {ok, Event, el, i18n, form, page, general, generalSrc, classes};
@@ -4805,7 +4806,7 @@ const HK = (() => {
                 hotkeys: () => JSON.parse(store.hotkeys || '{"manual_play":" "}'), hotkeyMacros: () => JSON.parse(store.hotkey_macros || '[]'),
                 hotkeyString: (e) => e.key, hotkeyOwner: () => null,
                 hotkeyPretty: realHotkeyPretty(opts.navigator)}});
-        vm.runInContext('class Page { handDrawn = []; formElements = [];\n' + methods + '}\nvar page = new Page(); page.initHotkeys(); page.refreshHotkeys(); page.initClassifyChips();', Object.assign(c, {MephistoClassify: G7.classes.MephistoClassify}));
+        vm.runInContext(declSrc(gj, 'initHotkeys') + '\nclass Page { handDrawn = []; formElements = [];\n' + methods + '}\nvar page = new Page(); initHotkeys(page); page.refreshHotkeys(); page.initClassifyChips();', Object.assign(c, {MephistoClassify: G7.classes.MephistoClassify}));
         const key = (k, extra) => { let prevented = false;
             doc.keydown.forEach(f => f(Object.assign({key: k, preventDefault() { prevented = true; }, stopPropagation() {}}, extra)));
             return prevented; };
