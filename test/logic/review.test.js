@@ -1,6 +1,6 @@
 // Logic checks: Game Review and classify-core.js.
 // Run alone with: node test/logic/review.test.js
-const {fs, vm, ROOT, ok, SCORES, theme, contrast, chessWorld, eq, declSrc, declsOf, clickWiring, panelSource, REVIEW_FILES, reviewSource, analysisSource, source} = require('./harness');
+const {fs, vm, ROOT, ok, SCORES, theme, contrast, chessWorld, eq, declSrc, declsOf, clickWiring, panelSource, REVIEW_FILES, reviewSource, analysisSource, source, settings} = require('./harness');
 // ee-host.js with the store helper its page loads first
 const EE_HOST = source('src/scripts/idb-kv.js') + source('src/options/pages/review/ee-host.js');
 // onRun's slices: keeping the game is review-store.test.js's business
@@ -3816,7 +3816,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
 // ---- G6: engines.js, the pure parts of the drivers ----
 {
     const warned = [];
-    const c = vm.createContext({console: {log() {}, warn: (m) => warned.push(m)}, navigator: {hardwareConcurrency: 8}, chrome: {runtime: {}}});
+    const c = vm.createContext({MephistoConfig: settings, console: {log() {}, warn: (m) => warned.push(m)}, navigator: {hardwareConcurrency: 8}, chrome: {runtime: {}}});
     c.self = c; c.window = c;
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
     vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
@@ -4342,7 +4342,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     const sent = [];
     // timers that never fire: a wait that is only bounded by its timeout stays pending, it does not hang the shard. Only
     // the 180 ms of a screen update pass, at once.
-    const c = vm.createContext({console: {log() {}, warn() {}}, navigator: {hardwareConcurrency: 8},
+    const c = vm.createContext({MephistoConfig: settings, console: {log() {}, warn() {}}, navigator: {hardwareConcurrency: 8},
         setTimeout: (f, ms) => (ms === 180 ? setTimeout(f, 1) : {}), clearTimeout, setInterval: () => ({}), clearInterval() {},
         chrome: {runtime: {sendMessage: (m) => { sent.push(m); }, onMessage: {addListener() {}, removeListener() {}}}}});
     c.self = c; c.window = c;
@@ -4414,7 +4414,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     const ports = [], timers = [];
     const port = (name) => { const p = {name, msg: [], disc: [], onMessage: {addListener: (f) => p.msg.push(f)},
         onDisconnect: {addListener: (f) => p.disc.push(f)}, postMessage() {}, disconnect() {}}; ports.push(p); return p; };
-    const c = vm.createContext({console: {log() {}, warn() {}}, navigator: {hardwareConcurrency: 8},
+    const c = vm.createContext({MephistoConfig: settings, console: {log() {}, warn() {}}, navigator: {hardwareConcurrency: 8},
         setTimeout: (f, ms) => { timers.push({f, ms}); return timers.length; }, clearTimeout() {},
         chrome: {runtime: {connect: ({name}) => port(name), sendMessage() {}, onMessage: {addListener() {}}}}});
     c.self = c; c.window = c;

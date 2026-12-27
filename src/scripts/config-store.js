@@ -225,12 +225,42 @@
     const MIGRATIONS = [mergeMaiaEntries, matchByDefault, pvKeysToHotkeys, retireClockPace, foldVariances,
         detectArrowPalette, contemptToFighter, darkModeToTheme, addTrickyBadge, splitFourpcFollow];
 
+    // THE ENGINES OF THE PANEL, a row each:
+    //   on       where it runs: 'browser', 'native' (a host on this machine, the id is its port; see NATIVE_HOSTS),
+    //            'cloud' (the position leaves this machine; the worker fetches, see CLOUD_PROVIDERS), 'server' (Remote Engine)
+    //   elo      the range of its UCI_Elo, from its source (Stockfish ignores a value outside). None: it has no such option
+    //   onePass  a net that answers in one forward pass: no depth, Threads or pondering, and standard chess only
+    //   fairy    full Fairy-Stockfish: every variant
+    //   only     the one game it plays: 'fourpc' (14x14, which chess.js can't represent), 'trapdoor' (lib/trapdoor.js)
+    const ENGINES = {
+        'stockfish-19-nnue': {on: 'browser', elo: [1320, 3190]},
+        'stockfish-19-small-nnue': {on: 'browser', elo: [1320, 3190]},
+        'stockfish-18-nnue': {on: 'browser', elo: [1320, 3190]},
+        'stockfish-11-hce': {on: 'browser', elo: [1350, 2850]},
+        'fairy-stockfish-14-nnue': {on: 'browser', elo: [500, 2850], fairy: true},
+        'maia': {on: 'browser', onePass: true},
+        'maia2': {on: 'browser', onePass: true},
+        'maia3': {on: 'browser', onePass: true},
+        'elite-leela': {on: 'browser', onePass: true},
+        'sf-native': {on: 'native', elo: [1320, 3190]},
+        'fairy-native': {on: 'native', elo: [500, 2850], fairy: true},
+        'rodent-native': {on: 'native', elo: [800, 2800]},   // 2800 is unweakened; its cap starts on, so off must be sent
+        'tetrarch-native': {on: 'native', only: 'fourpc'},
+        'trapdoor-native': {on: 'native', only: 'trapdoor'},
+        'cloud-chessapi': {on: 'cloud'},
+        'cloud-stockfish-online': {on: 'cloud'},
+        'remote': {on: 'server', elo: [1320, 3190]},         // unknown engine: assume the modern Stockfish range
+    };
+    const enginesWith = (is) => Object.keys(ENGINES).filter(id => is(ENGINES[id]));
+    // of a new install, also given back where none is remembered: bundled, standard chess
+    const DEFAULT_ENGINE = 'stockfish-19-nnue';
+
     // EVERY SETTING OF THE PANEL AND ITS DEFAULT, once: the panel reads its config by this table, and the Settings
     // pages take their defaults from it. [5, 1, 50] is a number with its limits, ['time', 'depth'] a choice (both
     // start with the default), null is "not set", which the reader has to handle.
     const SETTINGS = {
         // ---- the engine and its search ----
-        engine: 'stockfish-19-nnue', variant: 'chess',
+        engine: DEFAULT_ENGINE, variant: 'chess',
         // 'auto' reads chess.com's mode chip; the mode changes the rules, so a wrong read needs a manual fix
         fourpc_mode: 'auto',
         elo: 0,                       // strength cap; 0 is full strength (no UCI_LimitStrength)
@@ -307,6 +337,30 @@
     };
 
     const api = {
+        DEFAULT_ENGINE, ENGINES,
+        WASM_ENGINES: enginesWith(e => e.on === 'browser'),
+        NATIVE_ENGINES: enginesWith(e => e.on === 'native'),
+        CLOUD_ENGINES: enginesWith(e => e.on === 'cloud'),
+        ONE_PASS_ENGINES: enginesWith(e => e.onePass),
+        NO_ELO_ENGINES: enginesWith(e => !e.elo),
+        FAIRY_ENGINES: enginesWith(e => e.fairy),
+        FOURPC_ENGINES: enginesWith(e => e.only === 'fourpc'),
+        TRAPDOOR_ENGINES: enginesWith(e => e.only === 'trapdoor'),
+        // A Playstyle chooses between scored lines that chess.js replays: not from a cloud or remote engine (one
+        // line), not in 4-player chess, not in a fairy variant.
+        playstyleApplies(engine, variant) {
+            const {on, only} = ENGINES[engine] || {};
+            return on !== 'cloud' && on !== 'server' && !only && ['chess', 'fischerandom'].includes(variant);
+        },
+        // The variant left after a pick of `engine`: Trap Door Chess and its engine go together, a one-pass net plays
+        // standard chess, and only Fairy-Stockfish plays more than Chess960.
+        variantFor(engine, variant) {
+            const {only, onePass, fairy} = ENGINES[engine] || {};
+            if (only === 'trapdoor') return 'trapdoor';
+            if (onePass || variant === 'trapdoor') return 'chess';
+            return fairy || variant === 'fischerandom' ? variant : 'chess';
+        },
+
         SETTINGS,
         // A setting's default, and its value: the default when it is unset, unreadable or of another type. Import
         // checks only that a value is JSON, and a hand-edited "pieces": 1 left the panel dead on every site.
@@ -366,7 +420,7 @@
         // thread busy for as long as it stood still. 61 is No Limit; a host has its own ceiling, and a unit of
         // plies or nodes picked without an amount stays unlimited.
         engineDefaults(engine, limit_mode = 'time') {
-            const in_browser = !/^(remote$|cloud-)|-native$/.test(engine);
+            const in_browser = (ENGINES[engine]?.on ?? 'browser') === 'browser';
             return {memory: in_browser ? 256 : 512, analysis_limit: in_browser && limit_mode === 'time' ? 30 : 61};
         },
         // Engines that no longer ship -> their successor. A stored one is rewritten on every load, not once:

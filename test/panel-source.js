@@ -73,10 +73,17 @@ function indexed(src) {
     return s;
 }
 
+// A name the file takes from the settings store (`const {A, B} = MephistoConfig;`) comes back as the store's value.
+const TAKEN = /^const \{([^}]*)\} = MephistoConfig;/gm;
+
 function declSrc(src, name) {
     const {lines, at, cut} = indexed(src);
     if (cut.has(name)) return cut.get(name);
     const hits = at.get(name) || [];
+    if (!hits.length && [...src.matchAll(TAKEN)].some(m => m[1].split(/[\s,]+/).includes(name))) {
+        cut.set(name, `const ${name} = ${JSON.stringify(settings[name])};`);
+        return cut.get(name);
+    }
     if (hits.length !== 1) throw new Error(`declSrc: ${name} is declared ${hits.length} times`);
     const i = hits[0];
     const continues = (j) => {

@@ -91,12 +91,12 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     const eng = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
     const rv = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
     const an = analysisSource();
-    // Maia-2 was wired everywhere EXCEPT the two dropdowns -- KNOWN_HUMAN already accepted it and the
+    // Maia-2 was wired everywhere EXCEPT the two dropdowns -- makeEngine already accepted it and the
     // offscreen adapter already took its ratings, so the only thing missing was being offerable.
     ok('the review page offers Maia 2', /<option value="maia2"[ >]/.test(rv));
     ok('...and so does the analysis page', /\['maia', 'maia2', 'maia3'\]\.map\(k => `<option value="\$\{k\}">/.test(an));
     for (const kind of ['maia', 'maia2', 'maia3']) {
-        ok(`${kind} is a known human model`, new RegExp(`KNOWN_HUMAN = \\[[^\\]]*'${kind}'`).test(eng));
+        ok(`${kind} is a known human model`, settings.ONE_PASS_ENGINES.includes(kind) && /!ONE_PASS_ENGINES\.includes\(id\)/.test(eng));
     }
     const ctx = {console};
     ctx.self = ctx;
@@ -689,7 +689,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     // a port that, like Chrome's, does NOT fire its own onDisconnect when this end disconnects
     const port = {posted: [], onMessage: {addListener() {}}, onDisconnect: {addListener() {}},
                   postMessage(m) { this.posted.push(m); }, disconnect() {}};
-    const c = {console, self: {MephistoReviewCore: {MATE_CP: 100000}}, chrome: {runtime: {connect: () => port}},
+    const c = {MephistoConfig: settings, console, self: {MephistoReviewCore: {MATE_CP: 100000}}, chrome: {runtime: {connect: () => port}},
                setTimeout: (f, ms) => setTimeout(f, Math.min(ms, 50)), clearTimeout, setInterval, clearInterval, Promise};
     vm.createContext(c);
     vm.runInContext(fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8'), c);
@@ -707,7 +707,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     const running = new Set();
     let frame, gone;
     const port = {onMessage: {addListener(f) { frame = f; }}, onDisconnect: {addListener(f) { gone = f; }}, postMessage() {}, disconnect() {}};
-    const c = {console, self: {MephistoReviewCore: {MATE_CP: 100000}}, chrome: {runtime: {connect: () => port}},
+    const c = {MephistoConfig: settings, console, self: {MephistoReviewCore: {MATE_CP: 100000}}, chrome: {runtime: {connect: () => port}},
                setTimeout: () => { const t = {}; running.add(t); return t; }, clearTimeout: (t) => running.delete(t), setInterval, clearInterval, Promise};
     vm.createContext(c);
     vm.runInContext(fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8'), c);
@@ -729,7 +729,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
 (async () => {
     const sentTo = async (name, variant) => {
         const sent = []; let hear;
-        const c = vm.createContext({console, setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {},
+        const c = vm.createContext({MephistoConfig: settings, console, setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {},
             chrome: {runtime: {connect: () => ({postMessage() {}, disconnect() {}}), onMessage: {addListener: f => { hear = f; }, removeListener() {}},
                 sendMessage: async (m) => {
                     if (m.cmd === 'uci') sent.push(m.line);
@@ -770,7 +770,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
             answer({id: m.id, lines: [{score: 20, pv: ['d2d4'], depth: 30}]});
         },
     };
-    const c = vm.createContext({console, Promise, Map, Error, Math, Array, Object, JSON, String, Number,
+    const c = vm.createContext({MephistoConfig: settings, console, Promise, Map, Error, Math, Array, Object, JSON, String, Number,
         // the 1 s retry pause runs at once; the long backstops never fire in this test
         setTimeout: (f, ms) => (ms <= 1000 ? setTimeout(f, 1) : 0), clearTimeout() {}, setInterval: () => 0, clearInterval() {},
         chrome: {runtime: {connect: () => port}}});
@@ -1193,7 +1193,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
         ports.push(p);
         return p;
     };
-    const c = vm.createContext({console, Promise, Map, Error, Math, Array, Object, JSON, String, Number,
+    const c = vm.createContext({MephistoConfig: settings, console, Promise, Map, Error, Math, Array, Object, JSON, String, Number,
         setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {},
         chrome: {runtime: {connect: mkPort}}});
     c.self = c; c.MephistoReviewCore = {MATE_CP: 100000};
@@ -1238,7 +1238,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
             /* 'hold': the search runs until the kill switch, then answers superseded */
             if (m.time === 1) listener({id: m.id - 1, superseded: true, lines: []});
         })};
-    const c = vm.createContext({console, Promise, Map, Error, Math, Array, Object, JSON, String, Number,
+    const c = vm.createContext({MephistoConfig: settings, console, Promise, Map, Error, Math, Array, Object, JSON, String, Number,
         setTimeout: (f, ms) => (ms <= 8000 ? setTimeout(f, 1) : 0), clearTimeout() {}, setInterval: () => 0, clearInterval() {},
         chrome: {runtime: {connect: () => port}}});
     c.self = c; c.MephistoReviewCore = {MATE_CP: 100000};
@@ -1322,7 +1322,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
                 listener(m.cmd === 'configure' ? {id: m.id, ok: true} : {id: m.id, lines: [{score: 20, pv: ['d2d4'], depth: 12, multipv: 1}]});
             });
         }};
-    const c = vm.createContext({console, Promise, Map, Error, Math, Array, Object, JSON, String, Number,
+    const c = vm.createContext({MephistoConfig: settings, console, Promise, Map, Error, Math, Array, Object, JSON, String, Number,
         setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {},
         chrome: {runtime: {connect: () => port}}});
     c.self = c; c.MephistoReviewCore = {MATE_CP: 100000};
@@ -1901,7 +1901,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
        /id="qs_variant"/.test(ph) && /id="qs_variant_detect"/.test(ph) && /\n    (if \(!unread\) )?maybe_autodetect_variant\(\);/.test(pj)
        && /on_settled_change\(elem, \(\) => \{ .*apply_detected_variant\(elem\.value\); \}\);/.test(pj));
     ok('SIMP-VARIANT: the settings page has no Variant row, reads the stored variant for Playstyle, and still resets a Fairy-only one on an engine change (never while populating)',
-       !/variant_select"/.test(gh) && !/variant_select/.test(gj) && /\['chess', 'fischerandom'\]\.includes\(stored_variant\(\)\);/.test(gj)
+       !/variant_select"/.test(gh) && !/variant_select/.test(gj) && /playstyleApplies\(engine_select\.getValue\(\), stored_variant\(\)\);/.test(gj)
        && /if \(!this\.populating && variant !== had\) MephistoConfig\.set\('variant', JSON\.stringify\(variant\)\);/.test(gj));
 }
 // ---- audit 3.1.332 GENERAL-1: a tablebase download / puzzle import survives a re-init of the General page ----
@@ -2132,7 +2132,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
         onMessage: {addListener: (f) => listeners.add(f), removeListener: (f) => listeners.delete(f)},
         connect: ({name}) => mkPort(name),
     }};
-    const ctx = {console: {log() {}, warn() {}}, chrome,
+    const ctx = {MephistoConfig: settings, console: {log() {}, warn() {}}, chrome,
         setInterval: () => { const id = nextId++; intervals.add(id); return id; },
         clearInterval: (id) => intervals.delete(id),
         setTimeout: () => 0, clearTimeout() {}};
@@ -2557,7 +2557,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     };
     const pump = () => { while (!hold && jobs.length) { const f = jobs.shift(); Promise.resolve().then(() => answer(f)); } };
     c = vm.createContext({console, setTimeout, clearTimeout, clearInterval, Promise, Error, Map, Math, Number,
-        ONE_PASS_NETS: ['maia'],
+        ONE_PASS_ENGINES: ['maia'],
         Core: {
             parseInfo: (l) => { const m = /^info depth (\d+) multipv (\d+) score cp (-?\d+) pv (\S+)/.exec(l); return m ? {depth: +m[1], multipv: +m[2], score: +m[3], pv: [m[4]], nodes: 0} : null; },
             toWhiteCp: (s) => s,
@@ -2642,7 +2642,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
         onMessage: {addListener: (f) => listeners.add(f), removeListener: (f) => listeners.delete(f)},
         connect: ({name}) => { const p = {name, open: true, postMessage() {}, disconnect() { p.open = false; }}; ports.push(p); return p; },
     }};
-    const ctx = {console: {log() {}, warn() {}}, chrome,
+    const ctx = {MephistoConfig: settings, console: {log() {}, warn() {}}, chrome,
         setInterval: () => { const id = nextId++; intervals.add(id); return id; },
         clearInterval: (id) => intervals.delete(id),
         setTimeout: () => 0, clearTimeout() {}};

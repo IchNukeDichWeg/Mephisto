@@ -711,11 +711,8 @@ class GeneralSettings extends SettingsPage {
     // What the engine choice decides on this page: the budget kind stockfish.online forces, the Elo,
     // Rodent and four-player rows, a Fairy-only variant reset, and the Playstyle row.
     initEngineRules(engine_select, search_mode_select, sync_budget_rows) {
-        // Playstyle needs scored lines chess.js can replay. FULL mirror of playstyle_applies() in popup.js.
-        const NO_STYLE = ['cloud-chessapi', 'cloud-stockfish-online', 'remote', 'tetrarch-native', 'trapdoor-native'];
         const sync_playstyle_row = () => {
-            const applies = !NO_STYLE.includes(engine_select.getValue())
-                && ['chess', 'fischerandom'].includes(stored_variant());
+            const applies = MephistoConfig.playstyleApplies(engine_select.getValue(), stored_variant());
             // `hidden`, NOT `filter-hidden`, which the search box re-toggles per keystroke
             document.getElementById('playstyle_select')?.closest('.set-row')
                 ?.classList.toggle('hidden', !applies);
@@ -731,25 +728,18 @@ class GeneralSettings extends SettingsPage {
                 search_mode_select.setValue(budget);
                 sync_budget_rows();
             }
-            // Keep in step with NO_ELO_ENGINES and ONE_PASS_ENGINES in popup.js (the ladder checks).
-            const ONE_PASS = ['maia', 'maia2', 'maia3', 'elite-leela'];
-            const NO_ELO = [...ONE_PASS, 'tetrarch-native', 'trapdoor-native', 'cloud-chessapi', 'cloud-stockfish-online'];
-            hideRow('elo_section', NO_ELO.includes(engine_select.getValue()));
-            // keep in step with RODENT_ENGINES in popup.js (the ladder pins it)
-            const RODENT = ['rodent-native'];
-            hideRow('rodent_personality_section', !RODENT.includes(engine_select.getValue()));
-            hideRow('fourpc_mode_section', engine_select.getValue() !== 'tetrarch-native');
-            // only Fairy-only variants reset (every Stockfish plays Chess960), never while populating
-            // Trap Door Chess and its engine go together
-            const eng = engine_select.getValue(), had = stored_variant();
-            const variant = eng === 'trapdoor-native' ? 'trapdoor'
-                : had === 'trapdoor' || !(['fairy-stockfish-14-nnue', 'fairy-native'].includes(eng) || ['chess', 'fischerandom'].includes(had)) ? 'chess' : had;
+            const {ENGINES} = MephistoConfig, eng = engine_select.getValue();
+            hideRow('elo_section', MephistoConfig.NO_ELO_ENGINES.includes(eng));
+            hideRow('rodent_personality_section', eng !== 'rodent-native');
+            hideRow('fourpc_mode_section', eng !== 'tetrarch-native');
+            // never while populating
+            const had = stored_variant(), variant = MephistoConfig.variantFor(eng, had);
             if (!this.populating && variant !== had) MephistoConfig.set('variant', JSON.stringify(variant));
             // as the panel's Engine menu: the engine that a variant's own one replaces is given back when you leave it
             if (!this.populating && eng !== this.engineWas) {
-                const own = ['trapdoor-native', 'fairy-stockfish-14-nnue', 'fairy-native', 'tetrarch-native'];
-                if (eng === 'trapdoor-native' && !own.includes(this.engineWas)) MephistoConfig.set('variant_prev_engine', JSON.stringify(this.engineWas || ''));
-                else if (!own.includes(eng)) MephistoConfig.set('variant_prev_engine', JSON.stringify(''));
+                const own = (id) => ENGINES[id]?.fairy || ENGINES[id]?.only;   // a variant's own
+                if (variant === 'trapdoor' && !own(this.engineWas)) MephistoConfig.set('variant_prev_engine', JSON.stringify(this.engineWas || ''));
+                else if (!own(eng)) MephistoConfig.set('variant_prev_engine', JSON.stringify(''));
             }
             this.engineWas = eng;
             // LAST: the block above can reset the variant, which the Playstyle row depends on

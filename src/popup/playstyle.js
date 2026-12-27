@@ -3,7 +3,7 @@
 // calls this with its `popup` object (the panel state it reads, live) and takes what it returns.
 self.MephistoParts.playstyle = function (popup) {
 
-const {CLOUD_ENGINES, FOURPC_ENGINES, line_cp_ours} = popup;
+const {line_cp_ours} = popup;
 
 // PLAYSTYLE: a character, not a strength. Picks between the lines the search already produced, only
 // inside a small tolerance, so the character never costs a real move.
@@ -89,13 +89,8 @@ function style_score(fen, uci, style, cp, bestCp) {
     } catch (e) { return null; }                    // a variant chess.js cannot replay: no opinion
 }
 
-// Where a style can choose: more than one scored line (not cloud/remote), not four-player, and moves
-// chess.js replays. Elsewhere the row is hidden and every picker stands down, so they cannot disagree.
-function playstyle_applies() {
-    if (CLOUD_ENGINES.includes(popup.config.engine) || popup.config.engine === 'remote') return false;
-    if (FOURPC_ENGINES.includes(popup.config.engine)) return false;
-    return popup.config.variant === 'chess' || popup.config.variant === 'fischerandom';
-}
+// Elsewhere the row is hidden and every picker stands down, so they cannot disagree.
+function playstyle_applies() { return MephistoConfig.playstyleApplies(popup.config.engine, popup.config.variant); }
 
 function update_playstyle_row() {
     const row = popup.PANEL_ROOT.getElementById('qs_playstyle_row');

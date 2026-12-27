@@ -4,7 +4,7 @@
 // and takes what it returns.
 self.MephistoParts.speedAdvice = function (popup) {
 
-const {i18n, fmt_num, push_config, NATIVE_ENGINES} = popup;
+const {i18n, fmt_num, push_config} = popup;
 
 // MACHINE CALIBRATION: equal nodes travel between machines, equal milliseconds do not. The NPS seen in
 // normal play gives the search time for a reference node count, OFFERED once per install, applied only on
@@ -96,7 +96,7 @@ function engine_advice({engine, cores, nativeSf, currentNps, candidateNps}) {
 
 // The first native Stockfish whose host answered.
 function installed_native_sf() {
-    return NATIVE_ENGINES.find(e => /^sf/.test(e) && popup.installed_natives.has(e)) || null;
+    return MephistoConfig.NATIVE_ENGINES.find(e => /^sf/.test(e) && popup.installed_natives.has(e)) || null;
 }
 
 // One fixed-depth search on an engine of its own: the nps at the target depth, or null on any failure.

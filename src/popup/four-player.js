@@ -3,7 +3,8 @@
 // calls this with its `popup` object (the panel state it reads, live) and takes what it returns.
 self.MephistoParts.fourPlayer = function (popup) {
 
-const {FOURPC_ENGINES, IS_CONTENT_SCRIPT, DEFAULT_ENGINE, stored_engine, send_to_active_tab, fresh_timing, line_color,
+const {FOURPC_ENGINES, DEFAULT_ENGINE} = MephistoConfig;
+const {IS_CONTENT_SCRIPT, stored_engine, send_to_active_tab, fresh_timing, line_color,
     pawns_text, i18n, request_clear_hint, clear_idle_reason, set_detection_status, update_best_move,
     request_remote_configure, update_evaluation, toggle_calculating, native_send, format_nps, request_draw_hint,
     request_console_log, native_host_missing, err_line, native_error_detail, esc_html} = popup;

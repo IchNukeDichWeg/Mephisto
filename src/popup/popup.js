@@ -27,9 +27,7 @@ const popup = {
     get arrow_pov() { return arrow_pov; },
     get board() { return board; },
     get clear_idle_reason() { return clear_idle_reason; },
-    get CLOUD_ENGINES() { return CLOUD_ENGINES; },
     get config() { return config; },
-    get DEFAULT_ENGINE() { return DEFAULT_ENGINE; },
     get detected_prefix() { return detected_prefix; }, set detected_prefix(v) { detected_prefix = v; },
     get ENGINE_CLIENT() { return ENGINE_CLIENT; },
     get err_line() { return err_line; },
@@ -37,7 +35,6 @@ const popup = {
     get fen_cache() { return fen_cache; },
     get FEN_PLACEMENT_RE() { return FEN_PLACEMENT_RE; },
     get fmt_num() { return fmt_num; },
-    get FOURPC_ENGINES() { return FOURPC_ENGINES; },
     get game_max_clock_s() { return game_max_clock_s; },
     get graded_game() { return graded_game; },
     get hide_notice() { return hide_notice; },
@@ -51,7 +48,6 @@ const popup = {
     get LIVE_CONFIG_KEYS() { return LIVE_CONFIG_KEYS; },
     get live_stats() { return live_stats; },
     get MY_TAB_ID() { return MY_TAB_ID; },
-    get NATIVE_ENGINES() { return NATIVE_ENGINES; },
     get notice_key() { return notice_key; },
     get on_computer_play_page() { return on_computer_play_page; },
     get page_published_placement() { return page_published_placement; },
@@ -318,14 +314,13 @@ let clicker_warmed = false; // the click path has been warmed for this panel (se
 let opp_spend = null;      // ...so their spend on their LAST move = mark - now (Clock Mode mirroring)
 let prev_ply_count = 0;    // plies in the last-seen position; a drop back to the start = a NEW GAME
 
-// Nets that answer in one forward pass: no depth, Threads or pondering, and standard chess only (a Chess960 game goes
-// to Fairy, see apply_detected_variant).
-const ONE_PASS_ENGINES = ['maia', 'maia2', 'maia3', 'elite-leela'];
+// what each engine is and can do stands in config-store.js, for the Settings page too
+const {DEFAULT_ENGINE, ENGINES, WASM_ENGINES, NATIVE_ENGINES, CLOUD_ENGINES, ONE_PASS_ENGINES, NO_ELO_ENGINES, FAIRY_ENGINES,
+    FOURPC_ENGINES, TRAPDOOR_ENGINES} = MephistoConfig;
+// no depth, Threads or pondering, and standard chess only: a Chess960 game goes to Fairy (see apply_detected_variant)
 const is_one_pass = (eng) => ONE_PASS_ENGINES.includes(eng === undefined ? config.engine : eng);
 // Must match UPDATE_REPO in background-script.js; the ladder asserts they agree.
 const UPDATE_REPO_SLUG = 'IchNukeDichWeg/Mephisto';
-// No UCI_Elo: the cap field is hidden. Maia's strength is its net, Tetrarch speaks 4PC, cloud engines take FEN+depth only.
-const NO_ELO_ENGINES = [...ONE_PASS_ENGINES, 'tetrarch-native', 'trapdoor-native', 'cloud-chessapi', 'cloud-stockfish-online'];
 // The net that actually answered (blank until the engine says so), shown beside the engine asked for.
 let engine_net_seen = '';
 // The engine as the Engine dropdown names it ("SF 19 Small WASM"), or its stored key when no option matches.
@@ -343,42 +338,15 @@ function update_engine_id() {
     el.title = `${engine_label()} (${config.engine})${net}`;
 }
 
-// Native-messaging engines; port name == engine value (see NATIVE_HOSTS).
-const NATIVE_ENGINES = ['sf-native', 'fairy-native', 'rodent-native', 'tetrarch-native', 'trapdoor-native'];
-// Rodent IV `Personality` styles; '---' = engine default. Keep in step with RODENT in general.js (the ladder pins it).
-const RODENT_ENGINES = ['rodent-native'];
-// Cloud Stockfish over HTTPS: the position LEAVES this machine. Remote path; the worker fetches (CLOUD_PROVIDERS).
-const CLOUD_ENGINES = ['cloud-chessapi', 'cloud-stockfish-online'];
-// 14x14 4PC: chess.js can't represent it, so Tetrarch drives the bypass lane on chess.com 4PC pages only.
-const FOURPC_ENGINES = ['tetrarch-native'];
-// The engine of a new install, also given back where none is remembered: bundled, standard chess.
-const DEFAULT_ENGINE = 'stockfish-19-nnue';
-// native engines that ARE full Fairy-Stockfish -> offer the whole variant list, like the WASM Fairy
-const FAIRY_ENGINES = ['fairy-stockfish-14-nnue', 'fairy-native'];
-// Trap Door Chess: an engine of its own, which plays nothing else. Its rules are lib/trapdoor.js.
-const TRAPDOOR_ENGINES = ['trapdoor-native'];
-
 // Variants chess.js can replay. `new Chess(<unknown>)` silently gives the standard start, so the others
 // (Duck, Minihouse, Seirawan, Chaturanga) would be analysed wrong; set_detection_status says so.
 const CHESSJS_VARIANTS = ['chess', 'fischerandom', 'crazyhouse', 'kingofthehill', '3check',
                           'antichess', 'atomic', 'horde', 'racingkings', 'trapdoor'];
 
-// UCI_Elo [min, max] from each engine's source (Stockfish ignores out-of-range values).
-const ELO_RANGE = {
-    'stockfish-19-nnue': [1320, 3190],
-    'stockfish-19-small-nnue': [1320, 3190],
-    'stockfish-18-nnue': [1320, 3190],
-    'stockfish-11-hce': [1350, 2850],
-    'fairy-stockfish-14-nnue': [500, 2850],
-    'fairy-native': [500, 2850],
-    // Rodent: 2800 = unweakened; LimitStrength starts ON, so turning the cap off must be SENT.
-    'rodent-native': [800, 2800],
-    'remote': [1320, 3190], // unknown engine; assume the modern SF range
-};
 // Above every ceiling, so it reads as full strength (both slider ends, 0 and this, mean no cap).
 const FULL_STRENGTH_ELO = 3200;
 function elo_range(engine) {
-    return ELO_RANGE[engine] || [1320, 3190];
+    return ENGINES[engine]?.elo || ENGINES.remote.elo;
 }
 
 // Stops: 0 (Off), the range in 50-Elo steps incl. the max, then the "3200+" stop.
@@ -1261,12 +1229,10 @@ function wire_engine_menu() {
     on_settled_change(elem, () => {
         show_selected_name(elem);
         const eng = elem.value;
-        // only Fairy plays fairy variants; mainline Stockfish keeps Chess960 (UCI_Chess960), standard-only engines drop it
-        // (is_one_pass): left selected under one, Chess960 had its Variant row hidden and no way to change it
-        own_variant_pick(TRAPDOOR_ENGINES.includes(eng));
-        if (TRAPDOOR_ENGINES.includes(eng)) { remember_variant_engine(); save_setting('variant', 'trapdoor'); }
-        else if (is_one_pass(eng) || config.variant === 'trapdoor') save_setting('variant', 'chess');
-        else if (!FAIRY_ENGINES.includes(eng) && !['chess', 'fischerandom'].includes(config.variant)) save_setting('variant', 'chess');
+        const variant = MephistoConfig.variantFor(eng, config.variant);
+        own_variant_pick(variant === 'trapdoor');
+        if (variant === 'trapdoor') remember_variant_engine();
+        if (variant !== config.variant) save_setting('variant', variant);
         // your own choice of a standard engine ends what a variant page remembered (4-player pages hand theirs back)
         if (![...FAIRY_ENGINES, ...TRAPDOOR_ENGINES, ...FOURPC_ENGINES].includes(eng)) MephistoConfig.set('variant_prev_engine', JSON.stringify(''));
         // Picking Tetrarch by hand remembers the engine it replaced, so leaving 4PC goes back to it
@@ -1381,13 +1347,10 @@ function wire_playstyle() {
     }
 }
 
-// Which rows the engine has a use for. The Elo cap works on every real chess engine; NO_ELO_ENGINES lack
-// the UCI option.
+// which rows the engine has a use for
 function show_engine_rows() {
-    const isMaia = config.engine === 'maia';
-    const isMaiaEntry = config.engine === 'maia3' || config.engine === 'maia2';
     const eloRow = PANEL_ROOT.getElementById('qs_elo_row');
-    if (eloRow) eloRow.style.display = (isMaia || isMaiaEntry || NO_ELO_ENGINES.includes(config.engine)) ? 'none' : '';
+    if (eloRow) eloRow.style.display = NO_ELO_ENGINES.includes(config.engine) ? 'none' : '';
     // Variant: full list for Fairy, Standard + Chess960 for UCI_Chess960 engines, hidden for standard-only ones.
     const variantRow = PANEL_ROOT.getElementById('qs_variant_row');
     if (variantRow) {
@@ -1463,8 +1426,6 @@ function wire_range_fills() {
 // The WASM engine lives in the offscreen document (cross-origin isolated); `offscreen_engine` is the
 // `.uci(line)` proxy, and output comes back over chrome.runtime.
 let ENGINE_CLIENT = (MY_TAB_ID != null) ? String(MY_TAB_ID) : 'toolbar'; // one engine per panel
-const WASM_ENGINES = ['stockfish-19-nnue', 'stockfish-19-small-nnue', 'stockfish-18-nnue',
-                      'fairy-stockfish-14-nnue', 'stockfish-11-hce', 'maia', 'maia2', 'maia3', 'elite-leela'];
 const offscreen_engine = {
     uci: (line) => { try { chrome.runtime.sendMessage({toOffscreen: true, clientId: ENGINE_CLIENT, cmd: 'uci', line}); } catch (e) { /* SW/offscreen gone */ } },
 };
@@ -7659,7 +7620,7 @@ function apply_engine_strength_key(key, value) {
         search_maia2_elos_set = null;   // re-sent for the turn by the next search (MAIA-1)
         mark_config_resync();
     }
-    if (key === 'rodent_personality' && RODENT_ENGINES.includes(config.engine)) {
+    if (key === 'rodent_personality' && config.engine === 'rodent-native') {
         request_remote_configure({'Personality': config.rodent_personality}).catch(() => {});
         abandon_search();
         mark_config_resync();
@@ -8747,7 +8708,7 @@ function remote_engine_options() {
         "UCI_Variant": config.variant || 'chess',
         ...elo_options(),
         // Always sent for Rodent, '---' included: the host keeps the last configure it was given.
-        ...(RODENT_ENGINES.includes(config.engine) ? {"Personality": config.rodent_personality} : {}),
+        ...(config.engine === 'rodent-native' ? {"Personality": config.rodent_personality} : {}),
     };
 }
 

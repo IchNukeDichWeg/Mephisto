@@ -2,7 +2,7 @@
 // onInit is a list of wiring calls; a call dropped from it, or a wiring function that throws on the real
 // markup, leaves buttons dead with every other check green (they run the named functions alone).
 // Run alone with: node test/logic/review-wiring.test.js
-const {fs, vm, ROOT, ok, eq, reviewSource} = require('./harness');
+const {fs, vm, ROOT, ok, eq, reviewSource, settings} = require('./harness');
 const {sink, fakePage, fakeWindow, listenerMap, wronglyStored, moduleBody} = require('../fake-page');
 const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
 const src = reviewSource();
@@ -26,7 +26,7 @@ function boot(more = {}) {
     const c = vm.createContext({console, Promise, Math, JSON, String, Number, Object, Array, Set, Map, Error, Symbol, isFinite, parseInt, parseFloat, URL, Blob: function () {},
         setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {}, document: P.doc, window: win, navigator: {hardwareConcurrency: 8, clipboard: sink},
         MutationObserver: function () { return {observe() { seen.observed++; }}; }, MephistoI18n: {t: (k, d) => d, errMsg: e => String(e), errText: k => k},
-        MephistoConfig: {ready: Promise.resolve(), get: k => (k in kept ? JSON.stringify(kept[k]) : null), set: (k, v) => { kept[k] = JSON.parse(v); }},
+        MephistoConfig: {ONE_PASS_ENGINES: settings.ONE_PASS_ENGINES, ready: Promise.resolve(), get: k => (k in kept ? JSON.stringify(kept[k]) : null), set: (k, v) => { kept[k] = JSON.parse(v); }},
         chrome: {storage: {local: {get: async (k) => { seen.storage.push(k); return {}; }}}, runtime: {sendMessage: async () => ({})}}, __stubs: stubs, __define: d => { c.__page = d.page; }, ...more});
     c.self = c; c.globalThis = c;
     vm.runInContext(`(() => { ${fs.readFileSync(ROOT + '/src/options/util/rows.js', 'utf8').replace('export function', 'function')}\nbuildRows(document); })()`, c, {filename: 'rows.js'});   // as options.js does with every page

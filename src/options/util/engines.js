@@ -253,7 +253,7 @@ class WasmEngine {
     }
 
     // Every net that answers in ONE forward pass (Maia, Maia-2, Elite Leela): no threads, hash or depth.
-    isMaia() { return ONE_PASS_NETS.includes(this.name); }
+    isMaia() { return ONE_PASS_ENGINES.includes(this.name); }
 
     send(line) {
         chrome.runtime.sendMessage({toOffscreen: true, clientId: this.clientId, cmd: 'uci', line});
@@ -667,15 +667,13 @@ class NativeEngine {
 }
 
 // The human nets are engines too, which makeEngine must not replace with Stockfish as unknown ids.
-// Keep in step with ONE_PASS_ENGINES in popup.js.
-const KNOWN_HUMAN = ['maia', 'maia2', 'maia3', 'elite-leela'];
-const ONE_PASS_NETS = KNOWN_HUMAN;
+const {ONE_PASS_ENGINES} = MephistoConfig;
 
 function makeEngine(id, opts, clientId) {
     const spec = ENGINES.find(e => e.id === id);
     // AN UNKNOWN ID (a stale stored selection, a panel-only engine) would have the offscreen loader
     // fetch `/lib/engine/undefined`. Fall back to a shipped engine and SAY so.
-    if (!spec && !KNOWN_HUMAN.includes(id)) {
+    if (!spec && !ONE_PASS_ENGINES.includes(id)) {
         console.warn(`Mephisto: unknown engine "${id}" - falling back to ${ENGINE_FALLBACK}`);
         id = ENGINE_FALLBACK;
     }

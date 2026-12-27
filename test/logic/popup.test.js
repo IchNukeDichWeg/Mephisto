@@ -351,13 +351,12 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 {
     console.log('\ncontempt (the Fighter playstyle):');
     const pj = panelSource();
-    const c = {console};
+    const c = {console, MephistoConfig: settings};
     c.self = c;
     vm.createContext(c);
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
     // contempt_pick stands down where playstyle_applies() hides the row (POPUP3-5), so the real one rides along
     vm.runInContext('var config = {variant: "chess"}; var last_eval = {}; var last_pos = {};\n'
-        + 'var CLOUD_ENGINES = ["cloud-chessapi"], FOURPC_ENGINES = ["tetrarch-native"];\n'
         + 'function line_cp_ours(l) { return l.cp; }\n' + (declSrc(pj, 'playstyle_applies') + '\n') + (declSrc(pj, 'pv_moves') + '\n')
         + declsOf(pj, ['replay_holds', 'kept_game', 'game_replay']) + pj.slice(pj.indexOf('const CONTEMPT_CP'), pj.indexOf('function humanize_pick(best')), c);
     const setup = (cfg, fen, moves, lines, startFen) => {
@@ -1368,7 +1367,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('the settings page offers it', /<option value="rodent-native"[ >]/.test(gh));
     ok('the review/analysis list has it as a native', /\{id: 'rodent-native', [^}]*kind: 'native'\}/.test(ej));
     ok('the panel routes it over native messaging',
-       /'rodent-native'/.test(lineOf(pj, /const NATIVE_ENGINES = \[[^\]]*\]/)));
+       settings.NATIVE_ENGINES.includes('rodent-native'));
     // host names allow no hyphens: the worker's app id and the installer's derived one must meet
     ok('the worker knows its host', /'rodent-native': \{app: 'com\.rodent_native\.host'/.test(bg));
     ok('the installer registers it, personalities/ copied beside the binary',
@@ -1376,25 +1375,20 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        /"rodent-native\|[^\n]*\|\|[^\n]*(engines\/rodent-iv|\$RODENT_DIR)(\|[^"|\n]*)?"/.test(inst)
            && /engines\/rodent-iv/.test(inst));
 
-    // the two copies of "which engines have a Personality" agree
-    const list = (src, re) => { const m = src.match(re); return m ? JSON.parse(m[1].replace(/'/g, '"')) : null; };
-    const pr = list(pj, /const RODENT_ENGINES = (\[[^\]]*\])/), gr = list(gj, /const RODENT = (\[[^\]]*\])/);
-    ok('panel and settings agree on which engines take a Personality',
-       JSON.stringify(pr) === JSON.stringify(gr) && pr && pr.includes('rodent-native'), [pr, gr]);
-    ok('the row starts hidden and is toggled on that list',
+    ok('the row starts hidden and is shown for this engine only',
        /class="set-row hidden" id="rodent_personality_section"/.test(gh)
-       && /hideRow\('rodent_personality_section', !RODENT\.includes\(engine_select\.getValue\(\)\)\)/.test(gj));
+       && /hideRow\('rodent_personality_section', eng !== 'rodent-native'\)/.test(gj));
     ok('the setting defaults to the engine\'s own default',
        /registerFormElement\('rodent_personality', [^)]*'select', '---'\)/.test(gj)
        && settings.settingDefault('rodent_personality') === '---');
     ok('a change on the settings page reaches an open panel',
-       liveKeys().includes('rodent_personality') && /key === 'rodent_personality' && RODENT_ENGINES\.includes/.test(pj));
+       liveKeys().includes('rodent_personality') && /key === 'rodent_personality' && config\.engine === 'rodent-native'/.test(pj));
 
     // THE REAL configure object, executed: the Personality always travels for Rodent (the host keeps
     // the last value it was given), never for anything else, and the Elo cap stays in each engine's
     // own range with its removal SENT -- Rodent boots with UCI_LimitStrength on.
     const cc = vm.createContext({effective_multipv: () => 1});
-    vm.runInContext(declsOf(pj, ['ONE_PASS_ENGINES', 'NO_ELO_ENGINES', 'RODENT_ENGINES', 'ELO_RANGE', 'elo_range', 'elo_cap', 'elo_options', 'remote_engine_options'])
+    vm.runInContext(declsOf(pj, ['ONE_PASS_ENGINES', 'NO_ELO_ENGINES', 'ENGINES', 'elo_range', 'elo_cap', 'elo_options', 'remote_engine_options'])
         + '\nvar config; var build = (c) => { config = c; const {UCI_LimitStrength, UCI_Elo, Personality} = remote_engine_options(); return {UCI_LimitStrength, UCI_Elo, Personality}; };', cc);
     const opts = (c) => JSON.parse(JSON.stringify(cc.build(c)));
     const eq = (name, got, want) => ok(name, JSON.stringify(got) === JSON.stringify(want), got);
@@ -1843,7 +1837,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 { const psrc = panelSource(); const csrc = contentSource();
     ok('a standard-only engine never keeps a variant: at boot, and when it is selected',
        /if \(is_one_pass\(\) && config\.variant !== 'chess'\) \{\s*config\.variant = 'chess';/.test(psrc)
-       && /is_one_pass\(eng\) \|\| config\.variant === 'trapdoor'\) save_setting\('variant', 'chess'\);/.test(psrc)); }
+       && settings.variantFor('maia3', 'fischerandom') === 'chess'); }
 { const psrc = panelSource(); const csrc = contentSource();
     const osrc = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8');
     // lines queued while the engine loads are the panel's own stops and gos: an init must NOT drop them,
@@ -3946,18 +3940,9 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
 }
 // ---- audit 3.1.330 OPT-1: no Elo cap is offered for the cloud engines, which cannot apply one ----
 {
-    const psrc = panelSource();
-    const gsrc = generalSource();
-    const cut = (s, from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); return a < 0 || b < 0 ? '' : s.slice(a, b + to.length); };
-    const c = vm.createContext({});
-    vm.runInContext([cut(psrc, 'const ONE_PASS_ENGINES', ';'), cut(psrc, 'const NO_ELO_ENGINES', ';'), cut(psrc, 'const CLOUD_ENGINES', ';'),
-                     cut(gsrc, 'const ONE_PASS = ', ';'), cut(gsrc, 'const NO_ELO = ', ';'),
-                     'this.r = {panel: NO_ELO_ENGINES, cloud: CLOUD_ENGINES, settings: NO_ELO};'].join('\n'), c);
-    const r = c.r || {};
-    ok('OPT-1: every cloud engine is in the panel\'s NO_ELO_ENGINES, so its Elo row hides and no cap is claimed',
-       (r.cloud || []).length === 2 && r.cloud.every(e => r.panel.includes(e)), r);
-    ok('...and in the Settings page\'s NO_ELO, which stays a subset of the panel list', r.cloud.every(e => r.settings.includes(e))
-       && r.settings.every(e => r.panel.includes(e)), r.settings);
+    const {CLOUD_ENGINES: cloud, NO_ELO_ENGINES: none} = settings;
+    ok('OPT-1: no cloud engine takes an Elo cap, so its Elo row hides in the panel and on the Settings page',
+       cloud.length === 2 && cloud.every(e => none.includes(e)), none);
 }
 // ---- audit 3.1.330 OPT-3: Tablebase, Opening Explorer or Play Book Moves turned on in Settings looks up the position on screen ----
 {
@@ -4643,7 +4628,7 @@ print(json.dumps(r))`;
             var last_eval = {fen: ''}, last_pos = {startFen: null, moves: ''}, setup_fen = null, analysed_push_key = null;
             var offscreen_engine = {uci: (l) => uci.push(l)}; var ENGINE_CLIENT = 'toolbar', IS_CONTENT_SCRIPT = true;
             var is_remote = () => false, effective_multipv = () => 1, send_elo_options = () => {}, wasm_hash_mb = () => 64, search_hash_set = null, update_engine_id = () => {}, on_engine_error = (e) => { throw new Error(e); };`
-            + sl('const WASM_ENGINES =', 'const offscreen_engine =') + sl('let engine_start = 0;', 'function send_engine_uci(')
+            + declSrc(psrc, 'WASM_ENGINES') + sl('let engine_start = 0;', 'function send_engine_uci(')
             + sl('function send_engine_uci(', '// The WASM heap is capped') + sl('function abandon_search()', 'function remote_result_gate(') + `
             // on_new_pos reduced to its held branch and its last_eval assignment
             function on_new_pos(fen) {
@@ -5111,7 +5096,7 @@ print(json.dumps(r))`;
         const FEN = '8/8/8/4k3/8/8/4P3/4K3 w - - 0 1';
         const st = {PANEL_ROOT: {getElementById: (id) => ids.includes(id) ? el(id) : null, querySelectorAll: () => []},
             config: {help_mode: false, autoplay: false, clock_mode: false, mirror_mode: false, manual_mode: false, engine, maia3_elo: 1500},
-            setup_fen: held ? FEN : null, last_eval: {fen: FEN}, search_active: true, resync_after_config_change: false, NO_ELO_ENGINES: [], RODENT_ENGINES: [], MephistoConfig: {set() {}}, MephistoControls: {paintRange() {}}, navigator: {hardwareConcurrency: 8},
+            setup_fen: held ? FEN : null, last_eval: {fen: FEN}, search_active: true, resync_after_config_change: false, NO_ELO_ENGINES: [], MephistoConfig: {set() {}}, MephistoControls: {paintRange() {}}, navigator: {hardwareConcurrency: 8},
             search_same_position() { calls.push('search_same_position'); st.last_eval.fen = ''; }};
         const known = new Set(Object.keys(st));
         const S = new Proxy(st, {has: (t, k) => !(k in globalThis) || known.has(k),
@@ -6048,14 +6033,14 @@ print(json.dumps(r))`;
 })();
 // A stored Elo above the selected engine's ceiling runs UNCAPPED (every configure caps only at
 // elo <= max); the panel slider and label must say full strength, not the ceiling as a cap.
-// Runs the REAL ELO_RANGE, elo_stops, elo_options, sync_elo_slider and paint_elo_slider.
+// Runs the REAL elo_range, elo_stops, elo_options, sync_elo_slider and paint_elo_slider.
 (() => {
     const s = panelSource();
     const cut = (from, to) => { const a = s.indexOf(from), b = s.indexOf(to, a); if (a < 0 || b < 0) throw new Error('POPUP1-3 test: no ' + from); return s.slice(a, b); };
     const label = {textContent: ''}, slider = {value: '0', max: '1', style: {setProperty() {}}};
     const c = vm.createContext({PANEL_ROOT: {getElementById: (id) => id === 'qs_elo_val' ? label : id === 'qs_elo' ? slider : null},
         MephistoControls, config: {}});
-    vm.runInContext(cut('const ELO_RANGE = {', 'let turn = ') + cut('function elo_cap() {', 'function abandon_search() {')
+    vm.runInContext(declSrc(s, 'ENGINES') + cut('const FULL_STRENGTH_ELO', 'let turn = ') + cut('function elo_cap() {', 'function abandon_search() {')
         + ';var remote_elo_refused = false, NO_ELO_ENGINES = [];', c);
     const capped = (engine, elo) => vm.runInContext(`config.engine = ${JSON.stringify(engine)}; config.elo = ${elo}; elo_options().UCI_LimitStrength`, c);
     const show = (engine, elo) => {
@@ -6259,9 +6244,8 @@ print(json.dumps(r))`;
     const psrc = panelSource();
     const fn = (name) => declSrc(psrc, name) + '\n';
     const src_MULTIPV_FLOOR_MODES = declsOf(psrc, ['MULTIPV_FLOOR_MODES', 'style_needs_lines', 'BOOK_MULTIPV', 'multipv_floor']) + '\n';
-    const c = vm.createContext({});
+    const c = vm.createContext({MephistoConfig: settings});
     vm.runInContext(`var config = {}, explorer_out_of_book = false, explorer_error = null, document = {hidden: false}, last_eval = {};
-        var CLOUD_ENGINES = ['cloud-chessapi'], FOURPC_ENGINES = ['tetrarch-native'];
         const CONTEMPT_CP = 30;
         function explorer_enabled() { return false; }
         function line_cp_ours(l) { return l.cp; }
@@ -6478,9 +6462,9 @@ print(json.dumps(r))`;
 })();
 // ---- the engine advice compares speeds at one thread count, and names a native engine only when its host answered ----
 (async () => {
-    const sent = [], box = {textContent: ''}, state = {config: {engine: 'stockfish-19-nnue', threads: 2}, ENGINE_CLIENT: '7', NATIVE_ENGINES: ['sf-native', 'rodent-native'], installed_natives: null, search_active: false,
+    const sent = [], box = {textContent: ''}, state = {config: {engine: 'stockfish-19-nnue', threads: 2}, ENGINE_CLIENT: '7', installed_natives: null, search_active: false,
         PANEL_ROOT: {getElementById: id => id === 'engine-notice' ? box : {options: [{value: 'sf-native', textContent: 'SF native'}]}}, show_notice() {}, i18n: (k, d, v) => d.replace(/\{(\w+)\}/g, (m, x) => v[x])};
-    const stored = {}, c = {console: {log() {}}, navigator: {hardwareConcurrency: 4}, setTimeout, clearTimeout, MephistoParts: {}, MephistoConfig: {get: k => stored[k], set: (k, v) => { stored[k] = v; }}, 
+    const stored = {}, c = {console: {log() {}}, navigator: {hardwareConcurrency: 4}, setTimeout, clearTimeout, MephistoParts: {}, MephistoConfig: {__proto__: settings, get: k => stored[k], set: (k, v) => { stored[k] = v; }}, 
         chrome: {runtime: {sendMessage: async m => { if (m.toOffscreen) sent.push(m.line ?? m.cmd); }, onMessage: {addListener: f => hears.add(f), removeListener: f => hears.delete(f)}}}};
     const hears = new Set(), say = (m) => { for (const f of [...hears]) f({fromOffscreen: true, clientId: '7:bn', ...m}); };
     c.self = c; vm.createContext(c); for (const f of ['offscreen-client.js', 'speed-advice.js']) vm.runInContext(source('src/popup/' + f), c);
@@ -7492,7 +7476,7 @@ print(json.dumps(r))`;
     // the Remote engine is neither a Skill nor a Rodent engine, so those keys never ride along; both Elo states are walked
     for (const elo of [0, 1800]) {
         const ctx = {config: {memory: 64, threads: 2, premove: false, variant: 'chess', engine: 'remote', elo},
-            effective_multipv: () => 3, NO_ELO_ENGINES: [], ELO_RANGE: {}, SKILL_ENGINES: [], RODENT_ENGINES: []};
+            effective_multipv: () => 3, NO_ELO_ENGINES: [], ENGINES: settings.ENGINES};
         vm.createContext(ctx);
         vm.runInContext(declsOf(popup, ['elo_range', 'elo_cap', 'elo_options']) + popup.slice(start, end) + '\nthis.out = remote_engine_options();', ctx);
         Object.keys(ctx.out).forEach(k => keys.add(k));
@@ -7684,7 +7668,7 @@ const G1 = (() => {
     };
     const decl = (name) => {
         const m = new RegExp(`^(?:const|let) ${name}\\b`, 'm').exec(src);
-        if (!m) throw new Error('G1: no declaration ' + name);
+        if (!m) return declSrc(src, name) + '\n';   // taken from the settings store, or an error
         const firstLine = src.slice(m.index, src.indexOf('\n', m.index));
         if (/\(\(\) => \{$/.test(firstLine)) return src.slice(m.index, src.indexOf('\n})();\n', m.index) + 6);
         const end = /;[ \t]*(?:\/\/[^\n]*)?\n/g;
@@ -7739,7 +7723,7 @@ const G1 = (() => {
 // ---- G1: strength dials: elo_stops, elo_options ----
 {
     const {ok, make, run} = G1;
-    const c = make(['=ONE_PASS_ENGINES', '=NO_ELO_ENGINES', '=ELO_RANGE', '=FULL_STRENGTH_ELO', 'elo_range', 'elo_stops', 'elo_cap', 'elo_options'],
+    const c = make(['=ONE_PASS_ENGINES', '=NO_ELO_ENGINES', '=ENGINES', '=FULL_STRENGTH_ELO', 'elo_range', 'elo_stops', 'elo_cap', 'elo_options'],
         `var config = {engine: 'stockfish-18-nnue', elo: 0};`);
     const sf = run(c, `elo_stops('stockfish-18-nnue')`);
     ok('G1: elo_stops starts at Off, walks 50s from the floor, keeps the true max, ends at 3200',
@@ -9051,9 +9035,8 @@ const G1 = (() => {
     const gj = generalSource();
     const fn = (name) => declSrc(psrc, name) + '\n';
     const src_MULTIPV_FLOOR_MODES = declsOf(psrc, ['MULTIPV_FLOOR_MODES', 'style_needs_lines', 'BOOK_MULTIPV', 'multipv_floor']) + '\n';
-    const c = vm.createContext({});
+    const c = vm.createContext({MephistoConfig: settings});
     vm.runInContext(`var config = {}, explorer_out_of_book = false, explorer_error = null, document = {hidden: false};
-        var CLOUD_ENGINES = ['cloud-chessapi'], FOURPC_ENGINES = ['tetrarch-native'];
         function explorer_enabled() { return false; }` + src_MULTIPV_FLOOR_MODES + fn('playstyle_applies'), c);
     const f = (cfg, expr) => vm.runInContext(`config = ${JSON.stringify(cfg)}; ${expr}`, c);
     // in standard chess on a local engine, where a style applies (POPUP3-5: elsewhere it stands down)
@@ -11637,12 +11620,11 @@ const G1 = (() => {
 // missed a repetition further down a native engine's level line. Runs the REAL contempt_pick.
 {
     const pj = panelSource();
-    const c = {console};
+    const c = {console, MephistoConfig: settings};
     c.self = c;
     vm.createContext(c);
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
     vm.runInContext('var config = {variant: "chess"}; var last_eval = {}; var last_pos = {};\n'
-        + 'var CLOUD_ENGINES = ["cloud-chessapi"], FOURPC_ENGINES = ["tetrarch-native"];\n'
         + 'function line_cp_ours(l) { return l.cp; }\n' + declSrc(pj, 'playstyle_applies') + '\n' + declSrc(pj, 'pv_moves') + '\n'
         + declsOf(pj, ['replay_holds', 'kept_game', 'game_replay']) + pj.slice(pj.indexOf('const CONTEMPT_CP'), pj.indexOf('function humanize_pick(best')), c);
     const five = 'g1f3 g8f6 f3g1 f6g8 g1f3';
@@ -13449,7 +13431,7 @@ const G1 = (() => {
         vm.runInContext(`var config = {engine: ${JSON.stringify(engine)}, elo: 0, maia3_elo: 1500}, PANEL_BOOTED = true, config_watch_on = false, listener = null;
             var last_eval = {fen: 'F'}, resync_after_config_change = false, setup_fen = null, search_maia2_elos_set = 'x';
             const chrome = {storage: {onChanged: {addListener: (f) => { listener = f; }}}};
-            const NO_ELO_ENGINES = ['maia3', 'maia2']; const ELO_RANGE = {}; const RODENT_ENGINES = [];
+            const NO_ELO_ENGINES = ['maia3', 'maia2']; const ENGINES = {remote: {elo: [1320, 3190]}};
             const PANEL_ROOT = {getElementById: () => null};
             function is_remote() { return /native$/.test(config.engine); } function sync_elo_slider() {} function note_remote_elo() {}
             function request_remote_configure(o) { log.push('configure ' + JSON.stringify(o)); return Promise.resolve(); }

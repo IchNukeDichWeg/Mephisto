@@ -1,6 +1,6 @@
 // Logic checks: Trap Door Chess (its rules, the page reader, the panel, the Analysis page, its native host).
 // Run alone with: node test/logic/trapdoor.test.js
-const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, declsOf, panelSource, contentSource, reviewSource, analysisSource, generalSource} = require('./harness');
+const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, declsOf, panelSource, contentSource, reviewSource, analysisSource, generalSource, settings} = require('./harness');
 const {fakeWorld} = require('../fake-world'), {python} = require('../python');
 const crypto = require('crypto'), {execFile} = require('child_process');
 const DIR = ROOT + '/src/options/pages/analysis/', an = analysisSource();
@@ -234,12 +234,12 @@ const decls = (...names) => declsOf(an, names) + '\n';
             const open = () => {
                 const menus = {}, menu = id => menus[id] ??= {value: '', on: {}, addEventListener(k, f) { (this.on[k] ??= []).push(f); }, dispatchEvent(e) { (this.on[e.type] || []).forEach(f => f(e)); }};
                 const me = {console: {log() {}, warn(...a) { throw new Error(a.join(' ')); }}, Event: class { constructor(type) { this.type = type; } }, IS_CONTENT_SCRIPT: inPage, setTimeout: (f, ms) => later(() => { if (inPage || c === me) f(); }, ms), clearTimeout: id => { jobs = jobs.filter(j => j.n !== id); }, menu,
-                    sessionStorage: {getItem: k => session[k] ?? null, setItem: (k, v) => { session[k] = v; }, removeItem: k => { delete session[k]; }}, MephistoConfig: {get unread() { return !!w.unread; }, get: k => (w.unread ? null : store[k] ?? null), set: (k, v) => { if (!w.unread) store[k] = v; }, applyEngineBudgetRule: () => 'time'},
+                    sessionStorage: {getItem: k => session[k] ?? null, setItem: (k, v) => { session[k] = v; }, removeItem: k => { delete session[k]; }}, MephistoConfig: {__proto__: settings, get unread() { return !!w.unread; }, get: k => (w.unread ? null : store[k] ?? null), set: (k, v) => { if (!w.unread) store[k] = v; }, applyEngineBudgetRule: () => 'time'},
                     save_setting: (k, v) => { store[k] = JSON.stringify(v); }, show_selected_name() {}, stop_current_engine() {}, apply_search_mode_ui() {}, abandon_search() {}, search_same_position() {}, preferred_fairy_engine: async () => 'fairy-stockfish-14-nnue',
                     request_detect_variant: cb => { const p = page; later(() => cb(p.variant, p.href, !!p.variant), 5); }, reload: () => { w.reloads++; if (inPage) boot(me); else open(); }};
                 me.self = me; vm.createContext(me);
                 vm.runInContext(`let config = {}, PANEL_BOOTED = false, variant_switch_pending = false, variant_switch_to = '', variant_switch_timer = 0, setup_fen = null; const PANEL_ROOT = {getElementById: menu}; self.MephistoParts = {};\n${code}\n${lane}
-                    const {sync_fourpc_engine_to_page, fourpc_remember_engine} = self.MephistoParts.fourPlayer(new Proxy({}, {get: (t, k) => ({config, PANEL_ROOT, FOURPC_ENGINES, IS_CONTENT_SCRIPT, DEFAULT_ENGINE, stored_engine, engine_to_return_to})[k] ?? (() => {})}));
+                    const {sync_fourpc_engine_to_page, fourpc_remember_engine} = self.MephistoParts.fourPlayer(new Proxy({}, {get: (t, k) => ({config, PANEL_ROOT, IS_CONTENT_SCRIPT, stored_engine, engine_to_return_to})[k] ?? (() => {})}));
                     function panel_reload() { PANEL_BOOTED = false; reload(); }
                     self.boot = () => { PANEL_BOOTED = true; variant_switch_pending = false; config = {engine: JSON.parse(MephistoConfig.get('engine')) || 'stockfish-19-nnue', variant: JSON.parse(MephistoConfig.get('variant')) || 'chess'}; if (!MephistoConfig.unread) settle_engine_variant(); for (const m of [menu('qs_engine'), menu('qs_variant')]) m.on = {}; wire_engine_menu(); wire_variant_menu(); if (!MephistoConfig.unread) maybe_autodetect_variant(); };
                     self.poll = (four, td, setup) => { if (!PANEL_BOOTED) return; setup_fen = setup; sync_fourpc_engine_to_page(four); sync_trapdoor_to_page(td, four); };
@@ -350,8 +350,8 @@ const decls = (...names) => declsOf(an, names) + '\n';
     {
         // the Settings page's Engine menu: the engine sets the variant with it
         const gj = generalSource();
-        const at = gj.indexOf("const eng = engine_select.getValue(), had"), rule = gj.slice(at, gj.indexOf("sync_playstyle_row();", at));
-        const pick = (engine, had, populating = false, was = 'maia3') => { const set = {}, page = {populating, engineWas: was}; new Function('engine_select', 'stored_variant', 'MephistoConfig', rule).call(page, {getValue: () => engine}, () => had, {set: (k, v) => { set[k] = JSON.parse(v); }}); return Object.assign(set, {was: page.engineWas}); };
+        const at = gj.indexOf("const {ENGINES} = MephistoConfig, eng"), rule = gj.slice(at, gj.indexOf("sync_playstyle_row();", at));
+        const pick = (engine, had, populating = false, was = 'maia3') => { const set = {}, page = {populating, engineWas: was}; new Function('engine_select', 'stored_variant', 'MephistoConfig', 'hideRow', rule).call(page, {getValue: () => engine}, () => had, {__proto__: settings, set: (k, v) => { set[k] = JSON.parse(v); }}, () => {}); return Object.assign(set, {was: page.engineWas}); };
         eq('Settings: the engine brings its variant and takes it along', [pick('trapdoor-native', 'chess'), pick('sf-native', 'trapdoor'), pick('fairy-native', 'trapdoor'), pick('fairy-native', 'atomic'), pick('sf-native', 'atomic'), pick('sf-native', 'fischerandom'), pick('trapdoor-native', 'trapdoor'), pick('sf-native', 'trapdoor', true)].map(x => x.variant ?? null),
            ['trapdoor', 'chess', 'chess', null, 'chess', null, null, null]);
         const prev = (...a) => pick(...a).variant_prev_engine;
