@@ -216,7 +216,7 @@ html.dark .an-status.an-err { color: #f07a7a; }
     transition: opacity .1s;
 }
 .an-band-tip.on { opacity: 1; }
-/* the moves' colours, one hue each (analysis.js BAND_COLOURS is the light set): every one is 4.8:1 or more
+/* the moves' colours, one hue each (bands-chart.js BAND_COLOURS is the light set): every one is 4.8:1 or more
    on its own theme's page, so the end labels and the key read as text. The brown is darker than the
    green, orange and red, which share a lightness and blur together for red-green colour blindness. */
 .an-s0 { --an-c: #2f7d41; } .an-s1 { --an-c: #1f6fb5; } .an-s2 { --an-c: #b35900; } .an-s3 { --an-c: #7b4fb0; }
