@@ -158,7 +158,6 @@ async function ensureEngine() {
     disposeEngine();
     const o = getOpts();
     const E = self.MephistoEngines;
-    // its own client id: the offscreen host disposes on id reuse
     const e = new E.WasmEngine(LARGE_ENGINE,
         {variant: game, multipv: o.multipv, threads: o.threads, hash: o.hash}, 'analysis-large');
     let unsupported = false;

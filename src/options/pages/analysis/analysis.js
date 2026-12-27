@@ -1228,7 +1228,6 @@ async function compareNets() {
             // Maia-2 hands its first plies to Maia-3 (offscreen/opening-ply.js)
             const label = netBand !== band ? `${net.label} (${netBand})`
                 : (net.id === 'maia2' && openingPly(pos.fen) < MAIA2_FIRST_PLY) ? tr('an.cmp_maia3_opening', '{net} (Maia 3 in the opening)', {net: net.label}) : net.label;
-            // its own client id per net, or the second init replaces the first (see WasmEngine)
             const h = makeEngine(net.id, {...engineOpts(), multipv: 5, maiaLevel: netBand,
                                           elos: [netBand, netBand]}, `analysis-cmp-${net.id}`);
             try {
