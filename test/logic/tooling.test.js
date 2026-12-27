@@ -1583,36 +1583,34 @@ print(json.dumps(out))
            reuse.status === 0 && man.repo === 'IchNukeDichWeg/Mephisto' && JSON.stringify(man.files) === JSON.stringify({'a.nnue': {dir: 'lib/engine/x', size: 3, sha256: sha('abc'), tag: 'm-v1'}}), [reuse, man]);
     } finally { fs.rmSync(tmp, {recursive: true, force: true}); }
 })().catch(e => { fails++; console.log('FAIL G8: build-engines-manifest checks threw: ' + (e && e.stack || e)); });
-// ---- G8: test/screenshots.mjs helpers: the closed-shadow-root walk, the clip box, the wait loop, the CLI ----
+// ---- G8: test/screenshots.mjs helpers: the closed-shadow-root walk, the wait loop, the CLI, the shots ----
 (async () => {
     const src = fs.readFileSync(ROOT + '/test/screenshots.mjs', 'utf8');
-    const c = vm.createContext({setTimeout, Date, Math, fs: {readFileSync: (f) => 'tok-' + f + '\n'}, path: require('path'), ROOT: '/R'});
-    vm.runInContext(['args', 'sleep', 'until', 'findNode', 'boxOf'].map(n => declSrc(src, n)).join('\n')
-        + '\nthis.args = args; this.until = until; this.findNode = findNode; this.boxOf = boxOf;', c);
+    const c = vm.createContext({setTimeout, Date, path: require('path'), ROOT: '/R'});
+    vm.runInContext(['args', 'sleep', 'until', 'findNode'].map(n => declSrc(src, n)).join('\n')
+        + '\nthis.args = args; this.until = until; this.findNode = findNode;', c);
     const tree = {nodeId: 1, children: [
         {nodeId: 2, attributes: ['class', 'x', 'id', 'top'], children: [{nodeId: 3, attributes: ['id', 'mephisto-panel-body']}]},
         {nodeId: 4, shadowRoots: [{nodeId: 5, children: [{nodeId: 6, attributes: ['data-id', 'mephisto-overlay', 'id', 'mephisto-overlay']}]}]},
         {nodeId: 7, contentDocument: {nodeId: 8, children: [{nodeId: 9, attributes: ['id', 'in-frame']}]}}]};
-    const cdp = {send: async (m, p) => m === 'DOM.getDocument' ? {root: tree}
-        : {model: {border: p.nodeId === 6 ? [30, 10, 130, 20, 120, 220, 20, 210] : [0, 0, 0, 0, 0, 0, 0, 0]}}};
+    const cdp = {send: async () => ({root: tree})};
     const ids = await Promise.all(['top', 'mephisto-panel-body', 'mephisto-overlay', 'in-frame', 'missing', 'x'].map(id => c.findNode(cdp, id)));
     ok('G8: screenshots findNode walks children, closed shadow roots and frames, by id only', JSON.stringify(ids) === JSON.stringify([2, 3, 6, 9, null, null]), ids);
-    ok('G8: ...boxOf turns the border quad into its bounding box, and null for a missing node',
-       JSON.stringify(await c.boxOf(cdp, 'mephisto-overlay')) === JSON.stringify({x: 20, y: 10, x2: 130, y2: 220}) && (await c.boxOf(cdp, 'missing')) === null);
     let n = 0;
     const got = await c.until('x', async () => (++n >= 3 ? 'ready' : (n === 2 ? Promise.reject(new Error('flaky')) : null)), 5000, 0);
     const late = await c.until('the panel', async () => null, 0, 0).then(() => 'resolved', e => e.message);
     ok('G8: ...until retries through falsy values and rejections, then times out naming what it waited for',
        got === 'ready' && n === 3 && late === 'timed out waiting for the panel', [got, n, late]);
-    const a = c.args(['--out', '/tmp/o', '--only', 'hotkeys,maia3', '--chrome', '/c', '--headless', '--lichess-token-file', '/t']);
-    ok('G8: ...args reads --out, --only, --chrome, --headless and the token FILE', a.out === '/tmp/o' && JSON.stringify(a.only) === '["hotkeys","maia3"]'
-       && a.chrome === '/c' && a.headless === true && a.token === 'tok-/t' && c.args([]).out === '/R/docs' && c.args([]).only === null, a);
+    const a = c.args(['--out', '/tmp/o', '--only', 'hotkeys,maia3', '--chrome', '/c', '--headless', '--tetrarch', '/t', '--trapdoor', '/d/engine']);
+    ok('G8: ...args reads --out, --only, --chrome, --headless and the two engines', a.out === '/tmp/o' && JSON.stringify(a.only) === '["hotkeys","maia3"]'
+       && a.chrome === '/c' && a.headless === true && a.tetrarch === '/t' && a.trapdoor === '/d/engine' && c.args([]).out === '/R/docs' && c.args([]).only === null, a);
     let threw = ''; try { c.args(['--nope']); } catch (e) { threw = e.message; }
     ok('G8: ...and refuses an unknown option', threw === 'unknown option --nope', threw);
 
     // The panel shows the move alone and keeps the sentence as its title; the hint before it has no title.
-    vm.runInContext(['panelRead', 'panelText', 'answer', 'jsonValues', 'optionsShot', 'SEED', 'VIEWPORT', 'SHOTS'].map(n => declSrc(src, n)).join('\n')
-        .replace(/\blichess\(/g, 'String(') + '\nthis.answer = answer; this.optionsShot = optionsShot; this.SHOTS = SHOTS;', c);
+    for (const f of ['analysis', 'canvasBoard', 'fourPlayer', 'puzzles', 'video', 'readScreen', 'puzzleClip', 'trapDoor', 'review', 'seed']) c[f] = () => {};
+    vm.runInContext(['inPanel', 'answer', 'optionsShot', 'VIEWPORT', 'COLLE', 'CASTLED', 'SHOTS'].map(n => declSrc(src, n)).join('\n')
+        + '\nthis.answer = answer; this.optionsShot = optionsShot; this.SHOTS = SHOTS;', c);
     const line = {title: '', innerText: 'try reloading the page'};
     const panel = {send: async (m, p) => m === 'DOM.getDocument' ? {root: {nodeId: 1, attributes: ['id', 'chess_line_1']}} : m === 'DOM.resolveNode' ? {object: {objectId: 'x'}}
         : {result: {value: vm.runInNewContext('(' + p.functionDeclaration + ')').call(line)}}};
@@ -1628,12 +1626,15 @@ print(json.dumps(out))
         let open = 'basics';
         const doc = {querySelector: (q) => q === shot.section ? {closest: () => ({dataset: {tab}})}
             : q.startsWith('#toc') ? {click: () => { open = /#(\w+)"\]$/.exec(q)[1]; }} : {click() {}}};
-        const page = {setViewport() {}, goto() {}, close() {}, evaluate: async (f, a) => { c.document = doc; return f(a); },
-            waitForSelector: async (q, o) => { if (o.visible && open !== tab) throw new Error('hidden'); return {screenshot: async () => taken.push(open)}; }};
+        const page = {setViewport() {}, goto() {}, close() {}, mouse: {move() {}}, evaluate: async (f, a) => { c.document = doc; return f(a); },
+            waitForSelector: async (q, o) => { if (o.visible && open !== tab) throw new Error('hidden'); return {evaluate() {}, screenshot: async () => taken.push(open)}; }};
         c.sleep = () => {};
-        await c.optionsShot({newPage: async () => page}, {evaluate: async () => {}}, 'id', shot, 'f').catch(e => taken.push(`${shot.name}: ${e.message}`));
+        await c.optionsShot({browser: {newPage: async () => page}, sw: {}, ext: {id: 'id'}}, shot, 'f').catch(e => taken.push(`${shot.name}: ${e.message}`));
     }
     ok('G8: ...and a settings shot opens the section it is of', JSON.stringify(taken) === '["timing","hotkeys"]', taken);
+    const text = ['README.md', ...fs.readdirSync(ROOT + '/docs').filter(f => f.endsWith('.md')).map(f => 'docs/' + f)].map(f => fs.readFileSync(`${ROOT}/${f}`, 'utf8')).join('\n');
+    const shown = new Set([...text.matchAll(/<img src="(?:[^"]*\/docs\/)?([\w-]+)\.(?:png|gif)"/g)].map(m => m[1])), shot = c.SHOTS.map(s => s.name);
+    ok('G8: every picture the README and the docs show is one the script takes', shown.size > 10 && [...shown].every(n => shot.includes(n)), [[...shown], shot]);
 })().catch(e => { fails++; console.log('FAIL G8: screenshots checks threw: ' + (e && e.stack || e)); });
 // ---- G8: the oracles' seeded generator and kind mix, and the statistics think-oracle prints ----
 {

@@ -52,21 +52,13 @@ jobs:
       - name: Fixture harness
         run: node test/run-harness.js
 
-      # --headless: the mode the script was actually proven in (8 shots in 82 s on a local run, 2026-09-23);
-      # no virtual display needed. The Opening Explorer answers 401 without a Lichess token, and the
-      # script FAILS that shot rather than ship a picture of the error -- so with no LICHESS_TOKEN secret
-      # the shot is left out instead of turning every run red. The token goes through a file, never argv.
+      # The pages behind the panel are stand-ins, so no site is contacted and no token is needed. Two shots need an
+      # engine that is not in this repo (four-player, trap-door); the script leaves them out.
+      - name: Install ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+
       - name: Screenshots
-        env:
-          LICHESS_TOKEN: ${{ secrets.LICHESS_TOKEN }}
-        run: |
-          if [ -n "$LICHESS_TOKEN" ]; then
-            printf '%s' "$LICHESS_TOKEN" > "$RUNNER_TEMP/lichess.token"
-            node test/screenshots.mjs --out shots --headless --lichess-token-file "$RUNNER_TEMP/lichess.token"
-          else
-            node test/screenshots.mjs --out shots --headless \
-              --only analysis-lines,multiple-lines,maia3,variants,game-review,humanize,hotkeys
-          fi
+        run: node test/screenshots.mjs --out shots --headless
 
       - name: Upload screenshots
         if: always()
