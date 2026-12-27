@@ -63,6 +63,7 @@
         "src/scripts/clocks.js",
         "src/scripts/start-positions.js",
         "src/scripts/variants-board.js",
+        "src/scripts/move-list.js",
         "src/scripts/content-script.js"
       ]
     },
