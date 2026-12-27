@@ -12,9 +12,9 @@ Players with no verdict yet (accounts.py still running) are handled by --uncheck
 the only setting for a real result) or `keep` (pipeline smoke tests on samples nobody has checked).
 
 Outputs in --out (all CSV, rates with their binomial standard error):
-  cells_strict.csv / cells_tosonly.csv / cells_strict_rw.csv   fit.py input: counts of moves and of
-      errors >= inaccuracy / mistake / blunder per (band, tc, duration bucket, phase, win bin, clock
-      bin); _rw = strict reweighted to the unanalysed games' mix (see bias below)
+  cells_strict_rw.csv    tables.py input: counts of moves and of errors >= inaccuracy / mistake /
+      blunder per (band, tc, duration bucket, phase, win bin, clock bin), strict accounts, reweighted
+      to the unanalysed games' mix (see bias below)
   rates_band_tc.csv      P(error >= class) per mover band x TC, strict and tosonly side by side
   rates_tc_clock.csv     per TC x clock-fraction bin, and rates_tc_abs_clock.csv per absolute seconds
   rates_phase.csv, rates_movenum.csv, rates_winbin.csv
@@ -188,7 +188,7 @@ def main():
 
     # ---- moves ----
     variants = ('strict', 'tosonly', 'strict_rw')
-    cells = {v: collections.defaultdict(Acc) for v in variants}
+    cells = collections.defaultdict(Acc)
     band_tc = {v: collections.defaultdict(Acc) for v in variants}
     tc_clock = collections.defaultdict(Acc)
     tc_abs = collections.defaultdict(Acc)
@@ -241,13 +241,8 @@ def main():
                     berserk_t[(band, tc)].add(sev)
                 continue            # berserk is its own time control (doc); kept out of every other table
             mate_on_board = wb in ('M+', 'M-')
-            if not mate_on_board and cf is not None:
-                key = (band, tc, sc.duration_bucket(int(r[I_EST])), ph, wb, sc.clock_bin(cf))
-                if strict:
-                    cells['strict'][key].add(sev)
-                    cells['strict_rw'][key].add(sev, rw)
-                if tosonly:
-                    cells['tosonly'][key].add(sev)
+            if strict and not mate_on_board and cf is not None:
+                cells[(band, tc, sc.duration_bucket(int(r[I_EST])), ph, wb, sc.clock_bin(cf))].add(sev, rw)
             if tosonly:
                 band_tc['tosonly'][(band, tc)].add(sev)
             if not strict:
@@ -294,13 +289,12 @@ def main():
 
     rate_hdr = ['n', 'p_inacc+', 'se_inacc+', 'p_mistake+', 'se_mistake+', 'p_blunder', 'se_blunder']
 
-    for v in variants:
-        with open(os.path.join(args.out, f'cells_{v}.csv'), 'w', newline='') as f:
-            w = csv.writer(f)
-            w.writerow(['band', 'tc', 'dbucket', 'phase', 'winbin', 'clockbin', 'n', 'e1', 'e2', 'e3'])
-            for key in sorted(cells[v], key=str):
-                a = cells[v][key]
-                w.writerow([*key, f'{a.n:.3f}', f'{a.e[1]:.3f}', f'{a.e[2]:.3f}', f'{a.e[3]:.3f}'])
+    with open(os.path.join(args.out, 'cells_strict_rw.csv'), 'w', newline='') as f:
+        w = csv.writer(f)
+        w.writerow(['band', 'tc', 'dbucket', 'phase', 'winbin', 'clockbin', 'n', 'e1', 'e2', 'e3'])
+        for key in sorted(cells, key=str):
+            a = cells[key]
+            w.writerow([*key, f'{a.n:.3f}', f'{a.e[1]:.3f}', f'{a.e[2]:.3f}', f'{a.e[3]:.3f}'])
 
     def write_rates(name, table, keynames, keysort=str):
         with open(os.path.join(args.out, name), 'w', newline='') as f:

@@ -1,4 +1,4 @@
-"""Shared definitions for the Stage C humanize study (extract / accounts / aggregate / fit).
+"""Shared definitions for the Stage C humanize study (extract / accounts / aggregate / tables).
 
 Everything that decides what a study number MEANS lives here once, so the four tools cannot drift
 apart, and so the classes match the extension's own: the win% formula and the 5/10/20 drop bands
@@ -208,9 +208,6 @@ def win_bin(cp_before):
     return '0' if w < 20 else '1' if w < 40 else '2' if w < 60 else '3' if w < 80 else '4'
 
 
-WIN_BINS = ('0', '1', '2', '3', '4')
-WIN_BIN_MID = {'0': 10, '1': 30, '2': 50, '3': 70, '4': 90}
-
 # clock left as a fraction of the mover's base. Finer at the bottom, where the doc's question
 # ("rapid with 1 min left > rapid with 7 min left") lives.
 CLOCK_EDGES = (0.05, 0.10, 0.20, 0.35, 0.50, 0.75, 1.0)
@@ -227,7 +224,7 @@ def clock_bin(frac):
 
 
 def duration_bucket(est):
-    """Half-octave bucket of the estimated duration, so the fit gets log(duration) finer than the
+    """Half-octave bucket of the estimated duration: log(duration) finer than the
     5 TC classes without one cell per TimeControl string. Returns the bucket's log2 midpoint * 2."""
     return int(round(2 * math.log2(max(est, 1))))
 

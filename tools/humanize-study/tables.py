@@ -2,8 +2,8 @@
 
 usage: python3 tables.py <agg dir> [<holdout agg dir>] [--js]
 
-The logistic fit (fit.py) misses the TC x clock and TC x phase shape badly on hold-out (chi2/dof
-60-120), because it has no interaction terms. This fits the multiplicative model those margins
+A logistic regression came first and is gone: it misses the TC x clock and TC x phase shape badly on
+hold-out (chi2/dof 60-120), because it has no interaction terms. This fits the multiplicative model those margins
 actually need, by iterative proportional fitting over the per-move cells:
 
     rate(band, tc, phase, winbin, clock) = A[band,tc] * P[tc,phase] * W[tc,winbin] * C[tc,clock]
