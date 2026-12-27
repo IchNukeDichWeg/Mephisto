@@ -180,12 +180,13 @@ const one_pass_expected = (cp) => 1 / (1 + Math.pow(10, -cp / 400));
 const one_pass_pct = (cp) => Math.min(99, Math.max(1, Math.round(one_pass_expected(cp) * 100)));
 // A readout cached as a builder (see update_best_move) is formatted on each paint, so it follows the language.
 const readout_text = (x) => typeof x === 'function' ? x() : x;
-// THE ANSWER over the board shows the move and the score alone, big; the sentence each stands for is its tooltip.
+// THE ANSWER over the board shows the move and the score alone, big; the sentence each stands for is its tooltip,
+// and a score's `about` the few words over it.
 // Texts, unlike a readout that is a plain string, which is markup and is drawn as a message.
 function move_answer(move, full = move, note = '') { return {move, full, note}; }
 function score_answer(cp, depth) {
     const score = pawns_text(cp);
-    return {score, depth, full: i18n('panel.msg.score_at_depth', 'Score: {score} at depth {depth}', {score, depth})};
+    return {score, about: depth == null ? '' : i18n('an.meta_depth', 'depth {depth}', {depth}), full: i18n('panel.msg.score_at_depth', 'Score: {score} at depth {depth}', {score, depth})};
 }
 function mate_answer(mate, full = mate_text(mate)) { return mate === 0 ? full : {score: `#${mate}`, full}; }
 
@@ -2321,7 +2322,7 @@ function on_engine_evaluation(info) {
     // a one-pass net has no depth (it always says 1) and no pawn score: its number is an expected score
     const pct = is_one_pass() ? one_pass_pct(score) : null;
     update_evaluation(('mate' in l0) ? () => mate_answer(mate)
-        : (pct !== null) ? () => ({score: `${pct}%`, full: i18n('panel.msg.expected_score', 'Expected score for White: {pct}%', {pct})})
+        : (pct !== null) ? () => ({score: `${pct}%`, about: i18n('panel.expected_white', 'Expected score for White'), full: i18n('panel.msg.expected_score', 'Expected score for White: {pct}%', {pct})})
         : () => score_answer(score, depth));
     render_wdl(l0);
     render_alt_lines();
@@ -4767,13 +4768,13 @@ function update_evaluation(eval_src) {
     if (eval_src != null) last_eval_string = eval_src;
     const said = readout_text(eval_src);
     if (said == null || !config.computer_evaluation) return;
-    const {score, full, depth} = said.score != null ? said : {score: said, full: said};
+    const {score, full, about = ''} = said.score != null ? said : {score: said, full: said};
     const tb = tb_show_tb() ? tablebase_label() : '', engine = !tb || tb_show_engine();
-    paint_evaluation(engine ? score : '', full, engine && depth != null ? i18n('an.meta_depth', 'depth {depth}', {depth}) : '', tb);
+    paint_evaluation(engine ? score : '', full, engine ? about : '', tb);
 }
-function paint_evaluation(score, full, depth, tb) {
+function paint_evaluation(score, full, about, tb) {
     set_text(PANEL_ROOT.getElementById('evaluation'), score, full === score ? '' : full);
-    set_text(PANEL_ROOT.getElementById('depth'), depth);
+    set_text(PANEL_ROOT.getElementById('depth'), about);
     set_text(PANEL_ROOT.getElementById('tb-line'), tb);
 }
 

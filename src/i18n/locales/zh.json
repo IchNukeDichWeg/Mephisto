@@ -623,6 +623,7 @@
   "set.tip.puzzle_auto_next": "谜题结束时替你按下一题按钮,让练习自动进行:Chess.com 计分和学习页面上的下一题,lichess 训练中的继续训练,以及 ChessBase Tactics(Solve)的下一局面。",
   "panel.msg.no_eval": "无评估 - 答案早已知晓",
   "panel.col_prob": "概率",
+  "panel.expected_white": "白方预期得分",
   "panel.col_book": "白胜 / 和棋 / 黑胜 (局数)",
   "set.drag_moves": "拖动棋子",
   "set.tip.drag_moves": "拖动棋子走棋,而不是点击两个格子。若某棋盘接受你的安静着法却默默忽略吃子,请开启。拖动需要时间,因此着法用时低于 250 毫秒时此设置会被忽略,改用两次点击。",

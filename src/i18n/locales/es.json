@@ -623,6 +623,7 @@
   "set.tip.puzzle_auto_next": "Pulsa por ti el botón de siguiente puzle cuando un puzle termina, para que una sesión corra sin ti: Siguiente puzle de Chess.com en las páginas con rating y de aprendizaje, y Seguir entrenando en el entrenamiento de lichess, y Siguiente posición en ChessBase Tactics (Solve).",
   "panel.msg.no_eval": "Sin evaluación - la respuesta ya era conocida",
   "panel.col_prob": "Probabilidad",
+  "panel.expected_white": "Puntos esperados, blancas",
   "panel.col_book": "Blancas / Tablas / Negras (partidas)",
   "set.drag_moves": "Arrastrar piezas",
   "set.tip.drag_moves": "Jugar arrastrando la pieza en vez de pulsar las dos casillas. Actívalo si un tablero acepta tus jugadas tranquilas e ignora en silencio tus capturas. Arrastrar necesita tiempo, así que con un tiempo de jugada inferior a 250 ms este ajuste se ignora y se usan los dos clics.",

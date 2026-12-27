@@ -9575,7 +9575,7 @@ const G1 = (() => {
     const dir = ROOT + '/src/i18n/locales';
     const en = JSON.parse(fs.readFileSync(dir + '/en.json', 'utf8')), de = JSON.parse(fs.readFileSync(dir + '/de.json', 'utf8'));
     try {
-        const el = {chess_line_1: {classList: {toggle() {}}, innerHTML: ''}, evaluation: {textContent: ''}};
+        const el = {chess_line_1: {classList: {toggle() {}}, innerHTML: ''}, evaluation: {textContent: ''}, depth: {textContent: ''}};
         const root = {getElementById: (id) => el[id] || null, querySelectorAll: () => []};
         const c = vm.createContext({console: {log() {}, warn() {}}, JSON, Date, Math, PANEL_ROOT: root}); c.self = c; c.window = c;
         vm.runInContext(isrc, c);
@@ -9612,9 +9612,13 @@ const G1 = (() => {
         ok('SHOT-LIVE-5: the readout painted in English before the locale loaded is re-formatted in German by the language pass',
            enLine.startsWith('White to play') && el.chess_line_1.title === want && el.chess_line_1.innerHTML === 'e2e4', [enLine, el.chess_line_1.title]);
         ok('SHOT-LIVE-5: ...and so is the Score line', enEval.startsWith('Expected score for White: 78%') && el.evaluation.title === wantEval && el.evaluation.textContent === '78%', [enEval, el.evaluation.title]);
+        // beside "Bg5 42.6%" in the list a bare 53% read as the chance of the move: the words over it say whose score it is
+        ok('...the words over a one-pass net\'s number say what it counts, in the loaded language too', el.depth.textContent === de['panel.expected_white'], el.depth.textContent);
         // a later engine frame for another position still wins over the rebuilt one
         vm.runInContext(`last_eval = {fen: 'x', lines: [{score: -50, depth: 9}]}; on_engine_evaluation(last_eval);`, c);
         ok('SHOT-LIVE-5: ...a new frame replaces it, in the loaded language', el.evaluation.title === de['panel.msg.expected_score'].replace('{pct}', '43') && el.evaluation.textContent === '43%', el.evaluation.title);
+        vm.runInContext(`is_one_pass = () => false; on_engine_evaluation(last_eval);`, c);
+        ok('...and over a searching engine\'s score stands its depth', el.depth.textContent === de['an.meta_depth'].replace('{depth}', '9') && el.evaluation.textContent === '-0.50', [el.depth.textContent, el.evaluation.textContent]);
     } catch (e) { fails++; console.log('FAIL SHOT-LIVE-5 threw: ' + (e && e.stack || e)); }
 }
 // ---- audit 3.1.343 SHOT-PANEL-16 / POPUP1-VIS-12: the Loaded row names the engine as the Engine dropdown does ----

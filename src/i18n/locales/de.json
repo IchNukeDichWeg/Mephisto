@@ -623,6 +623,7 @@
   "set.tip.puzzle_auto_next": "Drückt den Weiter-Knopf für dich, wenn eine Aufgabe endet, damit eine Sitzung ohne dich läuft: Chess.coms Nächstes Puzzle auf den gewerteten und Lern-Aufgabenseiten und Weiter trainieren im lichess-Training sowie Nächste Stellung in ChessBase Tactics (Solve).",
   "panel.msg.no_eval": "Keine Bewertung - die Antwort war bekannt",
   "panel.col_prob": "Wahrscheinlichkeit",
+  "panel.expected_white": "Erwartete Punkte, Weiß",
   "panel.col_book": "Weiß / Remis / Schwarz (Partien)",
   "set.drag_moves": "Figuren ziehen",
   "set.tip.drag_moves": "Züge durch Ziehen der Figur spielen statt durch Klicken der zwei Felder. Schalte es ein, wenn ein Brett deine stillen Züge nimmt und deine Schlagzüge stumm ignoriert. Ein Ziehen braucht Zeit, daher wird diese Einstellung unter 250 ms Zugzeit ignoriert und es gibt die zwei Klicks.",

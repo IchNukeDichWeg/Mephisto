@@ -623,6 +623,7 @@
   "set.tip.puzzle_auto_next": "Wciska za ciebie przycisk następnego zadania, gdy zadanie się kończy, by sesja biegła bez ciebie: Następne zadanie Chess.com na stronach rankingowych i nauki oraz Kontynuuj trening w treningu lichess oraz Następna pozycja w ChessBase Tactics (Solve).",
   "panel.msg.no_eval": "Brak oceny - odpowiedź była już znana",
   "panel.col_prob": "Prawdopodobieństwo",
+  "panel.expected_white": "Oczekiwany wynik białych",
   "panel.col_book": "Białe / Remis / Czarne (partie)",
   "set.drag_moves": "Przeciągaj figury",
   "set.tip.drag_moves": "Graj ruchy przeciągając bierkę zamiast klikać dwa pola. Włącz, jeśli szachownica przyjmuje twoje ciche ruchy, a bicia po cichu ignoruje. Przeciąganie wymaga czasu, więc przy czasie ruchu poniżej 250 ms to ustawienie jest ignorowane i używane są dwa kliknięcia.",

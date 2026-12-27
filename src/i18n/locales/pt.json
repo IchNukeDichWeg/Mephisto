@@ -623,6 +623,7 @@
   "set.tip.puzzle_auto_next": "Carrega por ti no botão de próximo puzzle quando um puzzle termina, para uma sessão correr sem ti: Próximo puzzle do Chess.com nas páginas ranqueadas e de aprendizado, e Continuar treinando no treino do lichess, e Próxima posição no ChessBase Tactics (Solve).",
   "panel.msg.no_eval": "Sem avaliação - a resposta já era conhecida",
   "panel.col_prob": "Probabilidade",
+  "panel.expected_white": "Pontos esperados, brancas",
   "panel.col_book": "Brancas / Empate / Pretas (partidas)",
   "set.drag_moves": "Arrastar peças",
   "set.tip.drag_moves": "Jogar arrastando a peça em vez de clicar nas duas casas. Liga se um tabuleiro aceita os teus lances quietos e ignora em silêncio as tuas capturas. Arrastar leva tempo, então com um tempo de lance abaixo de 250 ms este ajuste é ignorado e usam-se os dois cliques.",

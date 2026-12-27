@@ -623,6 +623,7 @@
   "set.tip.puzzle_auto_next": "パズル終了時に「次のパズル」ボタンを代わりに押し、セッションを無人で回します:Chess.comのレート付き・学習ページでは「次のパズル」、lichessのトレーニングでは「トレーニングを続ける」、ChessBase Tactics(Solve)では「Next Position」。",
   "panel.msg.no_eval": "評価なし - 答えは既知でした",
   "panel.col_prob": "確率",
+  "panel.expected_white": "白の期待スコア",
   "panel.col_book": "白勝 / 引分 / 黒勝 (局数)",
   "set.drag_moves": "ドラッグで指す",
   "set.tip.drag_moves": "2マスをクリックする代わりに駒をドラッグして指します。静かな手は通るのに駒取りが黙って無視される盤があればオンにしてください。ドラッグには時間がかかるため、指し手の時間が250ms未満のときはこの設定は無視され、2クリックで指します。",

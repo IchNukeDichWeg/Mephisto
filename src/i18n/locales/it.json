@@ -623,6 +623,7 @@
   "set.tip.puzzle_auto_next": "Preme per te il pulsante del puzzle successivo quando un puzzle finisce, così una sessione gira da sola: Prossimo puzzle di Chess.com sulle pagine classificate e di apprendimento, e Continua l'allenamento nell'allenamento di lichess, e Posizione successiva su ChessBase Tactics (Solve).",
   "panel.msg.no_eval": "Nessuna valutazione - la risposta era già nota",
   "panel.col_prob": "Probabilità",
+  "panel.expected_white": "Punteggio atteso, Bianco",
   "panel.col_book": "Bianco / Patta / Nero (partite)",
   "set.drag_moves": "Trascina i pezzi",
   "set.tip.drag_moves": "Gioca trascinando il pezzo invece di cliccare le due case. Attivalo se una scacchiera prende le tue mosse tranquille e ignora in silenzio le catture. Il trascinamento richiede tempo: sotto i 250 ms di tempo di mossa questa impostazione viene ignorata e si usano i due clic.",

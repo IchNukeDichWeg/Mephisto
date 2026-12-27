@@ -623,6 +623,7 @@
   "set.tip.puzzle_auto_next": "Presse pour vous le bouton de puzzle suivant quand un puzzle se termine, pour qu'une session tourne sans vous : Puzzle suivant de Chess.com sur les pages de puzzles classés et d'apprentissage, et Continuer l'entraînement sur l'entraînement lichess, et Position suivante sur ChessBase Tactics (Solve).",
   "panel.msg.no_eval": "Pas d'évaluation - la réponse était connue",
   "panel.col_prob": "Probabilité",
+  "panel.expected_white": "Score attendu, Blancs",
   "panel.col_book": "Blancs / Nulle / Noirs (parties)",
   "set.drag_moves": "Glisser les pièces",
   "set.tip.drag_moves": "Jouer en glissant la pièce plutôt qu'en cliquant les deux cases. Activez-le si un échiquier prend vos coups tranquilles et ignore en silence vos prises. Un glissement demande du temps : sous 250 ms de temps de coup, ce réglage est ignoré et les deux clics sont utilisés.",

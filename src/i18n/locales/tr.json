@@ -623,6 +623,7 @@
   "set.tip.puzzle_auto_next": "Bulmaca bitince sonraki bulmaca düğmesine sizin yerinize basar, böylece oturum sizsiz akar: puanlı ve öğrenme sayfalarında Chess.com'un Sonraki Bulmaca'sı, lichess Antrenman'da Antrenmana devam et, ChessBase Tactics'te (Solve) Sonraki Pozisyon.",
   "panel.msg.no_eval": "Değerlendirme yok - cevap zaten biliniyordu",
   "panel.col_prob": "Olasılık",
+  "panel.expected_white": "Beyazın beklenen skoru",
   "panel.col_book": "Beyaz / Beraberlik / Siyah (oyun)",
   "set.drag_moves": "Taşları sürükle",
   "set.tip.drag_moves": "Hamleyi iki kareye tıklamak yerine taşı sürükleyerek oyna. Bir tahta sessiz hamlelerinizi alıp almalarınızı sessizce yok sayıyorsa açın. Sürükleme zaman alır; bu yüzden hamle süresi 250 ms'nin altındaysa bu ayar yok sayılır ve iki tıklama kullanılır.",
