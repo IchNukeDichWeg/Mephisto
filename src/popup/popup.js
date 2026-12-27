@@ -685,6 +685,7 @@ async function initPanel(root, tabId) {
             sync_bot_row(); // chess.com is an SPA: re-decide the bot row on navigation
             // Chrome can suspend the AudioContext in a hidden tab without a visibilitychange: re-assert (resume-only)
             keep_alive(keep_alive_wanted());
+            watch_absence();
         }, FEN_POLL_MS),
         setInterval(() => { stop_if_orphaned(); revive_if_engine_silent(); }, 2000),
         // a native, Remote or cloud engine has no lease to renew, and each ping wakes the worker
@@ -724,6 +725,7 @@ function wire_page_gestures() {
         document.addEventListener('keydown', on_gesture, true);     // ...and so is a hotkey
         document.addEventListener('visibilitychange', () => {
             keep_alive(keep_alive_wanted());
+            watch_absence();
             // request_explorer skips the lookup in a hidden tab: ask on return, or the box stayed on '…'
             if (!document.hidden && PANEL_BOOTED && explorer_wanted) request_explorer(explorer_wanted);
         });
@@ -1857,7 +1859,7 @@ function paint_elo_slider() {
 // engine ignores a stop with no `go`, and counting it would eat the next real bestmove).
 function abandon_search() {
     if (search_active) { pending_stops++; stop_charged_at = Date.now(); }
-    search_active = false;
+    search_active = search_paused = false;
     remote_gen++; // a remote/native request in flight is now for a position we've left
     // and free its in-flight slot, which nothing else would on the analysis rail (both settle paths re-check posKey)
     native_inflight = null;
@@ -5181,6 +5183,8 @@ function start_wasm_search(search) {
     const {fen, startFen, moves, our_turn, want_multipv} = search;
     // discards the superseded search's flushed bestmove, which could be the opponent's
     abandon_search();
+    open_search = no_move_owed(our_turn) ? search : null;
+    if (open_search && away_ms() >= AWAY_PAUSE_MS) { search_paused = true; return; }
     // Options go here, in the stop/go gap (UCI forbids setoption mid-search), and only when they changed.
     // the opponent's turn is background work: capped unless Pondering (Maia has no Threads)
     if (!is_one_pass()) {
@@ -5220,9 +5224,34 @@ function start_wasm_search(search) {
     if (is_one_pass()) one_pass_owed++;
 }
 
+// Manual Mode and pondering are open-ended too; abandon_search cuts a ponder off when they move
+function no_move_owed(our_turn) {
+    return config.help_mode || !config.autoplay || config.manual_mode || (config.ponder && !our_turn);
+}
+
+// NOBODY LOOKS: the tab is hidden and Background Play is off, so nothing is read and nothing is played. A search
+// that ends only when the position changes kept every engine thread busy there for good (870 % CPU on nine). After
+// ten seconds it is dropped, a new position's is not started, and the last one starts when the tab is back: the
+// hash is still there, so the depth returns fast. Searches with a time of their own (Autoplay) run as before.
+const AWAY_PAUSE_MS = 10000;
+let hidden_since = 0;       // 0 = somebody looks, or Background Play is on
+let open_search = null;     // the last search on the browser engine, when no move is owed
+let search_paused = false;  // open_search waits for the tab to come back
+const away_ms = () => hidden_since ? Date.now() - hidden_since : 0;
+
+// On every change of visibility and on the poll, which also sees Background Play change and the seconds pass.
+function watch_absence() {
+    hidden_since = PANEL_BOOTED && document.hidden && !config.background_play ? hidden_since || Date.now() : 0;
+    if (!hidden_since) {
+        if (search_paused) start_wasm_search(open_search);
+    } else if (away_ms() >= AWAY_PAUSE_MS && search_active && open_search && !is_remote()) {
+        abandon_search();
+        search_paused = true;
+    }
+}
+
 function send_wasm_go({our_turn, movetime, depth_ceiling}) {
-    // Manual Mode and pondering are open-ended too; abandon_search cuts a ponder off when they move
-    if (config.help_mode || !config.autoplay || config.manual_mode || (config.ponder && !our_turn)) {
+    if (no_move_owed(our_turn)) {
         // no move is owed: search to the Analysis Limit, infinite unless set
         send_engine_uci(`go ${analysis_go_args() || 'infinite'}`);
     } else if (searching_by_depth() && !in_time_trouble()) {

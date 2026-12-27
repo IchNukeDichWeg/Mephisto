@@ -311,7 +311,7 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
     eq('LIMIT: the Trap Door host streams all its lines, so several of them do not shorten an open search', [lim({engine: 'trapdoor-native', help_mode: true}, {want_multipv: 3}, {native: true}), lim({engine: 'trapdoor-native', help_mode: true}, {want_multipv: 3}, {native: true, depth: true}), lim({engine: 'trapdoor-native'}, {want_multipv: 3}, {native: true})].map(r => r[0]), [120000, 120000, 300]);
     eq('LIMIT: an Analysis Limit replaces the hour: time as typed, depth and nodes under a ceiling', [lim({help_mode: true, analysis_limit_mode: 'time'}, {}, {limit: 5000}), lim({help_mode: true, analysis_limit_mode: 'depth'}, {}, {limit: 22}), lim({help_mode: true, analysis_limit_mode: 'nodes'}, {}, {limit: 900, native: true})], [[5000, null, null], [3600000, 22, null], [60000, null, 900]]);
     eq('LIMIT: by depth the time is only the ceiling, except in time trouble and on a cloud engine', [lim({}, {}, {depth: true, native: true}), lim({}, {depth_ceiling: 2000}, {depth: true, native: true}), lim({engine: 'remote'}, {}, {depth: true}), lim({}, {}, {depth: true, trouble: true}), lim({}, {}, {depth: true, cloud: true})].map(r => r[0]), [120000, 2000, 25000, 300, 300]);
-    const wasm = (config = {}, over = {}, s = {}) => { const st = {log: [], config: {autoplay: true, compute_depth: 15, ...config}, analysis_go_args: () => over.limit, searching_by_depth: () => !!over.depth, in_time_trouble: () => !!over.trouble}; world(['send_wasm_go'], st).send_wasm_go({our_turn: true, movetime: 300, depth_ceiling: null, ...s}); return st.log.join('|').replace(/send_engine_uci /g, ''); };
+    const wasm = (config = {}, over = {}, s = {}) => { const st = {log: [], config: {autoplay: true, compute_depth: 15, ...config}, analysis_go_args: () => over.limit, searching_by_depth: () => !!over.depth, in_time_trouble: () => !!over.trouble}; world(['send_wasm_go', 'no_move_owed'], st).send_wasm_go({our_turn: true, movetime: 300, depth_ceiling: null, ...s}); return st.log.join('|').replace(/send_engine_uci /g, ''); };
     eq('LIMIT: the same rules as a WASM go', [wasm(), wasm({help_mode: true}), wasm({manual_mode: true}, {limit: 'nodes 900'}), wasm({ponder: true}, {}, {our_turn: false}), wasm({ponder: true}), wasm({}, {depth: true}), wasm({}, {depth: true}, {depth_ceiling: 2000}), wasm({}, {depth: true, trouble: true}, {movetime: 120})],
         ['go movetime 300', 'go infinite', 'go nodes 900', 'go infinite', 'go movetime 300', 'go depth 15', 'go depth 15 movetime 2000', 'go movetime 120']);
 }
@@ -368,7 +368,7 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
     const live = again(null), held = again('H');
     ok('PLAY: Re-analyse drops the old search and the old tablebase answer, then asks for the same position',
        live.log.join() === 'abandon_search,on_new_pos L S m K' && held.log.join() === 'abandon_search,on_new_pos H H  null' && live.st.tablebase_data === null && live.st.last_eval.fen === '', [live, held]);
-    const wasm = (s, set = {}) => run(['start_wasm_search', 'wasm_hash_mb'], {config: {engine: 'x', threads: 4, memory: 1024}, is_one_pass: () => false, search_threads_set: 1, search_hash_set: 64, search_multipv_set: 1, search_active: false, ...set},
+    const wasm = (s, set = {}) => run(['start_wasm_search', 'wasm_hash_mb', 'no_move_owed'], {away_ms: () => 0, AWAY_PAUSE_MS: 10000, config: {engine: 'x', threads: 4, memory: 1024}, is_one_pass: () => false, search_threads_set: 1, search_hash_set: 64, search_multipv_set: 1, search_active: false, ...set},
         `start_wasm_search(${JSON.stringify({startFen: 'S', our_turn: true, want_multipv: 2, ...s})})`).log.map(l => l.replace(/^send_engine_uci /, '').replace(/^send_wasm_go .*/, 'go')).join('|');
     const sends = [wasm({fen: 'F', moves: ''}), wasm({fen: 'F', moves: 'e2e4'})];
     ok('PLAY: a WASM search sends the options, then THIS position, then the go',
@@ -555,7 +555,36 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
     const gesture = (over = {}) => { const on = {}, st = {log: [], page_listeners_on: false, user_has_gestured: false, keep_alive_wanted: () => 'W', document: {hidden: false, addEventListener: (t, f, c) => { on[t] = [f, c]; }}, PANEL_BOOTED: true, explorer_wanted: 'X', ...over}; world(['wire_page_gestures'], st).wire_page_gestures(); return {st, on, fire: t => { st.log.length = 0; on[t][0]({}); return st.log.slice(); }}; };
     const G = gesture(); eq('GESTURE: a click or a key is the gesture that may start the keep-alive sound', [G.st.user_has_gestured, G.fire('pointerdown'), G.st.user_has_gestured, G.fire('keydown'), G.on.pointerdown[1], G.on.keydown[1]], [false, ['keep_alive W true'], true, ['keep_alive W true'], true, true]);
     eq('GESTURE: coming back to the tab asks for the book lookup it missed', [G.fire('visibilitychange'), ...[{document: {...G.st.document, hidden: true}}, {PANEL_BOOTED: false}, {explorer_wanted: null}].map(o => { const on = {}; const st = {log: [], page_listeners_on: false, keep_alive_wanted: () => 'W', PANEL_BOOTED: true, explorer_wanted: 'X', ...o, document: {hidden: !!o.document, addEventListener: (t, f) => { on[t] = f; }}}; world(['wire_page_gestures'], st).wire_page_gestures(); on.visibilitychange(); return st.log; })],
-        [['keep_alive W', 'request_explorer X'], ['keep_alive W'], ['keep_alive W'], ['keep_alive W']]);
+        [['keep_alive W', 'watch_absence', 'request_explorer X'], ['keep_alive W', 'watch_absence'], ['keep_alive W', 'watch_absence'], ['keep_alive W', 'watch_absence']]);
+}
+// ---- nobody looks: a hidden tab with Background Play off ----
+{
+    // the real search functions and the real watch on a clock of their own; `sent` is what reached the engine
+    const panel = (config = {}, over = {}) => {
+        let now = 1e6; const sent = [];
+        const st = {log: [], config: {engine: 'stockfish-19-nnue', threads: 1, memory: 256, compute_depth: 15, ...config}, document: {hidden: false}, PANEL_BOOTED: true, Date: {now: () => now},
+            search_active: false, search_paused: false, open_search: null, hidden_since: 0, pending_stops: 0, stop_charged_at: 0, remote_gen: 0, native_inflight: null, one_pass_owed: 0,
+            search_threads_set: 1, search_hash_set: 256, search_multipv_set: 1, is_one_pass: () => false, is_remote: () => false, analysis_go_args: () => null, searching_by_depth: () => false, in_time_trouble: () => false,
+            wasm_engine_loading: false, puzzle_in_line: () => false, send_engine_uci: l => { sent.push(l); }, ...over};
+        const f = world(['start_position_search', 'start_wasm_search', 'send_wasm_go', 'no_move_owed', 'abandon_search', 'watch_absence', 'AWAY_PAUSE_MS', 'away_ms'], st);
+        const P = {st, f, said: () => sent.splice(0).filter(l => !/^setoption/.test(l)),
+            pos: (fen, our_turn = true, decided = false) => { f.start_position_search({fen, moves: '', our_turn, movetime: 300, want_multipv: 1}, decided); return P; },
+            hide: (hidden = true) => { st.document.hidden = hidden; f.watch_absence(); return P; }, wait: s => { for (; s > 0; s--) { now += 1000; f.watch_absence(); } return P; }};
+        return P;
+    };
+    const A = panel().pos('F'), start = A.said(), nine = A.hide().wait(9).said(), ten = A.wait(1).said(), later = A.wait(60).said();
+    eq('AWAY: a search with no move to play stops ten seconds after the tab is hidden, once, and owes the engine one bestmove', [start, nine, ten, later, A.st.pending_stops, A.st.search_active], [['stop', 'position fen F', 'go infinite'], [], ['stop'], [], 1, false]);
+    eq('AWAY: ...and goes on where it was when the tab is back', [A.hide(false).said(), A.st.search_active, A.wait(5).said()], [['stop', 'position fen F', 'go infinite'], true, []]);
+    A.hide().wait(10).said(); const passed = A.pos('G').pos('H').wait(3).said();
+    eq('AWAY: a position that comes meanwhile is not searched; the last one is, on return', [passed.filter(l => l !== 'stop'), A.hide(false).said()], [[], ['stop', 'position fen H', 'go infinite']]);
+    A.hide().wait(10); A.pos('G').pos('M', true, true).said(); eq('AWAY: ...unless the board there is a finished one', A.hide(false).wait(2).said(), []);
+    eq('AWAY: a short look at another tab stops nothing', panel().pos('F').hide().wait(8).hide(false).hide().wait(8).said().filter(l => l === 'stop').length, 1);
+    const other = (config, ours, over) => { const P = panel(config, over).pos('F', ours); P.said(); return P.hide().wait(30).said(); };
+    eq('AWAY: Pondering stops; a move Autoplay works on, a wait with its own time, Background Play and a native engine go on', [other({autoplay: true, ponder: true}, false), other({autoplay: true}, true), other({autoplay: true}, false), other({background_play: true}, true), other({}, true, {search_active: true, is_remote: () => true})],
+        [['stop'], [], [], [], []]);
+    const B = panel().pos('F').hide().wait(12); B.said(); B.st.config.background_play = true;
+    eq('AWAY: Background Play switched on meanwhile wakes it, a changed setting drops what waited, and a closed panel starts nothing', [B.wait(1).said(), (() => { const P = panel().pos('F').hide().wait(12); P.f.abandon_search(); P.said(); return P.hide(false).said(); })(), (() => { const P = panel().pos('F').hide().wait(12); P.f.abandon_search(); P.st.PANEL_BOOTED = false; P.said(); return P.hide(false).said(); })()],
+        [['stop', 'position fen F', 'go infinite'], [], []]);
 }
 // ---- which move Humanize ends up playing ----
 {
@@ -628,7 +657,7 @@ part('BOOT', async () => {
         'request_fen handler true', 'clearInterval OLD', 'check_for_update', 'watch_config_changes', 'watch_config_store', 'restore_setup_state', 'wire_panel_buttons', 'wire_pick_blur true', 'annotate_hotkey_labels', 'wireTooltips true true', 'set_panel_lang', "push_config fen ''", 'request_fen handler true', 'refresh_engine_health', 'hide_unavailable_natives']);
     eq('BOOT: in the page the panel lives in its own root, talks for its own tab and hears the page directly', [A.st.PANEL_ROOT === ROOT_EL, A.st.PANEL_TIP_HOST === ROOT_EL, A.st.MY_TAB_ID, A.st.ENGINE_CLIENT, A.st.PANEL_MSG_HANDLER === A.st.on_panel_message, A.heard.length, A.st.fen_cache.size], [true, true, 7, '7', true, 0, 100]);
     eq('BOOT: nothing of the panel that was open before is left', [A.st.variant_switch_pending, A.st.last_best_move_line, A.st.last_eval_string, A.st.panel_timers], [false, null, null, ['NEW', 'NEW', 'NEW']]);
-    A.log.length = 0; A.polls[0][0](); eq('BOOT: the slow poll asks for the position, re-checks the bot row and keeps the sound alive', [A.polls[0][1], A.log], [999, ['request_fen handler true', 'sync_bot_row', 'keep_alive W']]);
+    A.log.length = 0; A.polls[0][0](); eq('BOOT: the slow poll asks for the position, re-checks the bot row and keeps the sound alive', [A.polls[0][1], A.log], [999, ['request_fen handler true', 'sync_bot_row', 'keep_alive W', 'watch_absence']]);
     A.log.length = 0; A.polls[1][0](); A.polls[2][0]();
     eq('BOOT: every 2 s it looks for a reload of the extension and a silent engine, every 15 s it keeps a bundled engine alive; another engine needs no 15 s', [A.polls.slice(1).map(p => p[1]), A.log, (await boot({config: {engine: 'sf19-native'}})).polls.map(p => p[1])], [[2000, 15000], ['stop_if_orphaned', 'revive_if_engine_silent', 'renew_engine_lease'], [999, 2000]]);
     const shut = async (close) => { const b = await boot({close}); return [b.log.at(-1), b.polls.length, b.st.panel_timers, b.st.PANEL_MSG_HANDLER]; };

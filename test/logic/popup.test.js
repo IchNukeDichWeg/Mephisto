@@ -5735,7 +5735,7 @@ print(json.dumps(r))`;
     const sent = [];
     const c = vm.createContext({config: {engine: 'maia2', maia3_elo: 1500, maia2_oppo_elo: 1900},
         search_multipv_set: 1, search_maia2_elos_set: null, one_pass_owed: 0, search_active: false,
-        wasm_hash_mb: () => 64, search_hash_set: 64, is_one_pass: () => true, send_wasm_go() {},
+        no_move_owed: () => false, away_ms: () => 0, AWAY_PAUSE_MS: 10000, wasm_hash_mb: () => 64, search_hash_set: 64, is_one_pass: () => true, send_wasm_go() {},
         send_engine_uci: (l) => sent.push(l), MephistoConfig: {set() {}}, PANEL_ROOT: null,
         push_config() {}, abandon_search() {}, last_eval: {fen: 'x'}, maia2_oppo_from_page: false, show_maia2_oppo_source() {}});
     vm.runInContext(fnSrc('function maia2_turn_elos(our_turn) {') + fnSrc('function set_maia2_oppo(v, store = true) {')
@@ -9569,7 +9569,7 @@ const G1 = (() => {
             'paced_move_target_ms', 'humanize_presearch_ms', 'HZ_CLOCK_SHARE_MAX', 'HZ_RAIL_JITTER', 'hz_rail_cap', 'HZ_MOVES_LEFT_P90', 'HZ_FLOOR_MS',
             'HZ_GUARD_SHARE', 'clock_left_s', 'hz_moves_left', 'hz_flag_guard_ms', 'hz_flag_guard', 'HZ_LOW_CLOCK_SEARCH_MS', 'hz_search_ms', 'HZ_INC_THINK_SHARE',
             'hz_inc_think_ms', 'pace_search_cap_ms', 'hz_clock_rail', 'clock_aware', 'clock_budget_ms', 'clock_move_budget_ms', 'MIRROR_RATIO_DEFAULT',
-            'mirror_ratio', 'mirror_spend_ms', 'TIME_TROUBLE_SEARCH_MS', 'searching_by_depth', 'size_search', 'send_wasm_go']) + '\n'
+            'mirror_ratio', 'mirror_spend_ms', 'TIME_TROUBLE_SEARCH_MS', 'searching_by_depth', 'size_search', 'no_move_owed', 'send_wasm_go']) + '\n'
             + `var sent = []; function send_engine_uci(c) { sent.push(c); }
                function in_time_trouble() { return !!config.tt; }
                function size(fen, ours) { const {movetime, depth_ceiling} = size_search(fen, ours);
@@ -10932,7 +10932,7 @@ const G1 = (() => {
     const A = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', B = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1';
     const panel = {style: {}, innerHTML: ''}, asked = [];
     const c = vm.createContext({console: {log() {}, warn() {}}, panel, asked, document: {hidden: false}, PANEL_ROOT: {getElementById: () => panel},
-        i18n: (k, d) => d, draw_book_moves: () => {}, apply_explorer: () => {}, keep_alive: () => {}, keep_alive_wanted: () => false});
+        i18n: (k, d) => d, draw_book_moves: () => {}, apply_explorer: () => {}, keep_alive: () => {}, watch_absence: () => {}, keep_alive_wanted: () => false});
     c.chrome = {runtime: {lastError: null, sendMessage: (m, cb) => { asked.push(m.explorerLookup.fen);
         cb({moves: [{san: m.explorerLookup.fen === A ? 'e4' : 'e5', uci: 'e7e5', white: 5, draws: 3, black: 2}]}); }}};
     const r = {};

@@ -388,7 +388,8 @@ software did not change, the measurement did.
   centipawns.
 - **Session Stats** - games, moves, the average delay each move really waited, and your accuracy across the session.
 - **Manual Mode** thinks indefinitely and plays only on your key. **Background Play** (off) defers moves that come due
-  while the tab is hidden.
+  while the tab is hidden. With it off, an analysis on an in-browser engine pauses after ten seconds in a hidden tab
+  and goes on when you come back, so positions passed meanwhile get no evaluation.
 
 ### Humanize
 
