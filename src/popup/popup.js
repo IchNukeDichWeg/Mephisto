@@ -284,6 +284,7 @@ function apply_language() {
     html_of.delete(PANEL_ROOT.getElementById('chess_line_1'));
     update_best_move_suffix();
     update_evaluation(last_eval_string);
+    schedule_display_repaint();   // the lines under the board, their heading, W/D/L and the reason: words and decimal commas
     rebuild_bot_row();        // the bot dropdown's labels are written in code
     const engine_sel = PANEL_ROOT.getElementById('qs_engine');
     if (engine_sel) show_selected_name(engine_sel);   // the options were just translated, the title was not
