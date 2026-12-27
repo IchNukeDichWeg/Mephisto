@@ -220,6 +220,7 @@ button.set-btn, a.set-btn, .set-step-btn, .set-key button {
     font-size: var(--fs-m);
 }
 select { width: 100%; text-overflow: ellipsis; cursor: pointer; }   /* of its place, not of its longest option */
+#player_book_user_input { width: 100%; }
 .set-ctl select:focus, .rv-select:focus, .rv-input:focus, .rv-pgn:focus, .set-ta:focus, .set-filter input:focus,
 .set-ctl input:focus, .set-mix input:focus, .an-f select:focus, .an-f input[type=number]:focus { border-color: var(--mp-on); }
 

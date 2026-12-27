@@ -109,6 +109,15 @@ ok('each theme states its scheme, so scrollbars and select lists follow it', /:r
     const pages = ['review/review', 'analysis/analysis'].map(p => (read(`src/options/pages/${p}.html`).match(/<button[^>]*set-btn-go/g) || []).length);
     ok('MAIN BUTTON: Analyse game and the engine match have one', pages.every(n => n >= 1), pages);
 }
+// ---- the text fields of the options pages ----
+{
+    // the browser gives a field 20 letters whatever its column is, so one without a width stands narrower than the lists around it
+    const pages = fs.readdirSync(ROOT + '/src/options/pages', {recursive: true}).filter(f => f.endsWith('.html')).map(f => read('src/options/pages/' + f));
+    const sheets = fs.readdirSync(ROOT + '/src/options', {recursive: true}).filter(f => f.endsWith('.css')).map(f => plain(read('src/options/' + f))).join('\n');
+    const sized = new Set([...sheets.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, , body]) => /(?:^|[\s;])width:/.test(body)).flatMap(([, sel]) => sel.match(/[#.][\w-]+(?=\s*(?:,|$))/g) || []));
+    const fields = pages.flatMap(h => h.match(/<input[^>]*type="(?:text|password)"[^>]*>/g) || []), at = (f, k) => new RegExp(` ${k}="([^"]*)"`).exec(f)?.[1] ?? '';
+    eq('FIELDS: every text field has a width of ours', [fields.length > 5, fields.filter(f => !['#' + at(f, 'id'), ...at(f, 'class').split(' ').map(c => '.' + c)].some(n => sized.has(n))).map(f => at(f, 'id'))], [true, []]);
+}
 // ---- the sliders of the options pages ----
 {
     // each took what its value and unit left, so three sliders under each other began and ended at three places
