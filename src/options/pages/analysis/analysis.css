@@ -74,7 +74,8 @@ html.dark .an-status.an-err { color: #f07a7a; }
 .an-movescell, .an-lg-side { height: 0; min-height: 100%; max-width: 520px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
 .an-movescell { grid-column: 3; grid-row: 1; }
 .an-movescell > *, .an-lg-side > * { flex: 0 0 auto; }
-.an-movescell .an-moves { flex: 1 0 120px; }
+/* in a low window, or with Setup open, the moves stay in view and the rest scrolls behind them */
+.an-movescell .an-moves { flex: 1 0 120px; position: sticky; bottom: 0; z-index: 1; background: var(--mp-bg); box-shadow: 0 -12px var(--mp-bg); }
 .an-boardrow > .an-pocket { grid-column: 1 / 3; grid-row: 2; }
 .an-boardrow > .an-nav { grid-column: 1 / 3; grid-row: 2; }
 .an-boardrow > .an-pocket:not(.hidden) + .an-nav { grid-row: 3; }
@@ -400,5 +401,5 @@ html.dark .an-band-svg .an-axis-t { fill: #e08a7a; }
     .an-boardrow { grid-template-columns: var(--an-bar-w) minmax(0, var(--an-board-cap)); }
     .an-lg-main { grid-template-columns: minmax(0, var(--an-lg-w, var(--an-lg-h))); }
     .an-movescell, .an-lg-side { grid-column: 1 / -1; grid-row: 4; height: auto; min-height: 0; max-width: none; overflow: visible; }
-    .an-movescell .an-moves { flex: 0 0 auto; max-height: 420px; }
+    .an-movescell .an-moves { flex: 0 0 auto; max-height: 420px; position: static; }
 }
