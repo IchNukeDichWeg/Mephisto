@@ -291,7 +291,7 @@ function apply_page_counters(fen, pageCounters) {
 }
 
 // Lichess's accuracy curve (AccuracyPercent.scala), the one Game Review uses, on the win% drop for the
-// side that played; the +1 is lila's uncertainty bonus (review-core.js moveAccuracy).
+// side that played; the +1 is lila's uncertainty bonus (classify-core.js moveAccuracy).
 function accuracy_from_drop(drop) {
     return Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * Math.max(0, drop)) - 3.1669 + 1));
 }

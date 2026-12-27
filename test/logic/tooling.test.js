@@ -253,8 +253,20 @@ const runNodeEnv = (env, ...args) => new Promise(res => require('child_process')
     const said = [`\\b${FILE}(?:'s)?,? ${NAME}`, `\\b${NAME} \\(${FILE}\\)`, `\\b${NAME} (?:in|of|out of|from) ${FILE}`].map(re => new RegExp(re, 'g'));
     const pointers = files.flatMap(([f, text]) => said.flatMap(re => [...text.matchAll(re)].map(m => ({f, says: m[0], ...m.groups}))))
         .map(p => ({...p, at: files.filter(([f]) => f.endsWith('/' + p.file))})).filter(p => p.at.length);   // a file of a library is not ours to check
-    eq('POINTER: every "name (file.js)" in a comment names a file that has it',
-       pointers.filter(p => !p.at.some(([, text]) => text.match(/[\w$]+/g).includes(p.name))).map(p => `${p.f}: ${p.says}`), []);
+    // The old file often still calls or takes in what moved, so the name alone proves nothing: the file must define it.
+    // Only a name src/ defines nowhere (a browser API) need just be there.
+    const code = files.map(([f, text]) => [f, text.replace(/\/\*[\s\S]*?\*\/|(?<=^|\s)\/\/.*/gm, '')]);
+    const defines = (text, name) => {
+        const n = name.replace(/\$/g, '\\$&');
+        return new RegExp(`\\b(?:function\\*?|class) ${n}\\b|(?<![\\w$.])${n}\\s*=(?![=>])|(?<=[{,]\\s*)${n}(?:\\s*:|\\([^()]*\\) \\{)|\\b(?:let|var) (?:[\\w$]+,\\s*)*${n}\\b`).test(text);
+    };
+    const stale = (list) => list.filter(({name, file}) => {
+        const ours = code.some(([f, text]) => f.startsWith('src/') && defines(text, name));
+        return !code.some(([f, text]) => f.endsWith('/' + file) && (ours ? defines(text, name) : text.match(/[\w$]+/g).includes(name)));
+    });
+    eq('POINTER: every "name (file.js)" in a comment names the file that defines it', stale(pointers).map(p => `${p.f}: ${p.says}`), []);
+    const planted = [{name: 'game_log_comment', file: 'popup.js'}, {name: 'trapdoor_read_fen', file: 'popup.js'}, {name: 'game_log_comment', file: 'game-grades.js'}];
+    eq('...and a file that only calls what has moved is not enough', stale(planted), planted.slice(0, 2));
     ok('...and there are such pointers to check', pointers.length > 30, pointers.length);
 }
 // ---- NATIVEB-3 (audit 3.1.330): the README says where the public installers look for Tetrarch: beside the Mephisto folder ----
