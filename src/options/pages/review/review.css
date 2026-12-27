@@ -137,7 +137,7 @@ html.dark .rv-status.rv-bad { color: #e06060; }   /* #d15050 was 4.2:1 on the da
 
 .rv-summary {
     display: grid;
-    /* an explicit track: `auto` against the graph's 1fr collapsed to a sliver */
+    /* an explicit track: `auto` against the clocks' 1fr collapsed to a sliver */
     grid-template-columns: minmax(300px, 430px) minmax(280px, 1fr);
     gap: 12px;
     align-items: stretch;
@@ -145,11 +145,7 @@ html.dark .rv-status.rv-bad { color: #e06060; }   /* #d15050 was 4.2:1 on the da
 }
 .rv-summary .rv-cards { margin-bottom: 0; }
 .rv-summary #rv_cards { grid-template-columns: repeat(2, minmax(150px, 205px)); }
-/* The graph is out of flow so the CARDS size the row. In flow, the SVG's viewBox ratio fed its
-   height back into the row and a wide window grew the summary on every resize. */
-.rv-summary .rv-graph-wrap { margin: 0; min-width: 0; position: relative; display: flex; flex-direction: column; gap: 8px; }
-.rv-summary #rv_graph { position: relative; flex: 1 1 0; min-height: 140px; }
-.rv-summary #rv_graph svg { position: absolute; inset: 0; display: block; height: 100%; width: 100%; }
+.rv-clocks { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 /* The report's grids switch on the COLUMN's width, not the window's: the column is the window less the
    sidebar and the 250px section nav (about V-516px), so the old window breakpoints left 1001-1189px
    windows with a grid wider than its column, running under the section nav. */
@@ -239,7 +235,6 @@ html.dark .rv-status.rv-bad { color: #e06060; }   /* #d15050 was 4.2:1 on the da
     white-space: pre;
 }
 
-#rv_graph svg { cursor: pointer; }
 
 /* The board leads: its column takes up to what it can, the move list narrows down the side. The
    eval bar spans the board's row only, so its midpoint is the board's. The board stops at the window's
@@ -261,6 +256,9 @@ html.dark .rv-status.rv-bad { color: #e06060; }   /* #d15050 was 4.2:1 on the da
 /* The right column is absolutely positioned inside its grid cell: as a normal item a long move list
    sized the row and stretched the board wrapper; out of flow it scrolls inside the board's height. */
 .rv-rightcell     { grid-column: 3; grid-row: 2; position: relative; }
+/* the map of the game, over the moves it belongs to; a fixed height, as the SVG is drawn to its box */
+#rv_graph { flex: 0 0 88px; height: 88px; }
+#rv_graph svg { display: block; width: 100%; height: 100%; cursor: pointer; }
 /* min-height:0, or the flex item refuses to shrink below its content and scrolls nothing */
 .rv-right         { position: absolute; inset: 0; display: flex; flex-direction: column; min-height: 0; }
 
@@ -344,7 +342,7 @@ html.dark .rv-player .rv-p-title { color: #c9a227; }
 /* Five lines (29px each) at most, the rest a scroll away, and it gives way before the move list does: at
    Lines 10 on a 1200px window the 289px of lines left the move list 2px of a 340px column and pushed
    the column 46px past the board. */
-.rv-lines { flex: 0 1 auto; margin-top: 10px; max-height: 146px; overflow-y: auto; }
+.rv-lines { flex: 0 0 auto; margin-top: 10px; max-height: 146px; overflow-y: auto; }
 .rv-line {
     display: flex;
     gap: 10px;
@@ -368,7 +366,7 @@ html.dark .rv-player .rv-p-title { color: #c9a227; }
     white-space: nowrap;
 }
 
-.rv-right #rv_moves { flex: 1 1 auto; min-height: 0; }
+.rv-right #rv_moves { flex: 1 1 0; min-height: 0; }
 
 .rv-moves {
     font-size: 12.5px;
@@ -567,9 +565,10 @@ html.dark .rv-ev-strong  { color: #e06060; }
 .rv-mrow > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Narrow: the move list drops below the board. At the END on purpose: a container query adds no
-   specificity, so placed above the base rules it would lose to them. 660px: the wide row needs
-   34 + 300 + 290 + 2 x 10 = 644px. */
-@container (max-width: 660px) {
+   specificity, so placed above the base rules it would lose to them. The wide row needs
+   34 + 300 + 290 + 2 x 10 = 644px; under 760px its board is lower than 416px and the graph, the move's
+   text and the lines beside it left no room for the moves. */
+@container (max-width: 760px) {
     /* minmax(0, ...): a bare 1fr has the board's drawn width as its minimum, so a board drawn at 1500px
        stayed 644px wide at 1000px, under the section menu */
     .rv-boardrow { grid-template-columns: 26px minmax(0, 1fr); }

@@ -11,9 +11,9 @@ const {scoreText} = Core;
 // The report as it looks on this page, cloned rather than re-rendered (a second renderer drifted
 // within a day). Everything is inlined (stylesheets, piece images, no script) so it opens anywhere.
 
-// The export's graph and clock canvas, scaled evenly to the file's column (EXPORT_RESET): the file's
-// 954px graph column at a 1440px window draws it at 1.19x, the 11px labels at 13px.
-const EXPORT_GRAPH = {w: 800, h: 220}, EXPORT_CLOCK = {w: 800, h: 56};
+// The export's graph and clock canvas, about as wide as the columns they stand in at a 1440px window and scaled
+// evenly to them (EXPORT_RESET): so the 11px labels stay readable.
+const EXPORT_GRAPH = {w: 380, h: 100}, EXPORT_CLOCK = {w: 800, h: 56};
 
 const EXPORT_CSS = ['/src/theme.css', '/src/options/options.css', '/src/options/pages/review/review.css',
                     '/lib/chessboard/chessboard.min.css'];
@@ -38,11 +38,11 @@ const EXPORT_RESET = `
   #rv_graph svg, .rv-mcell { cursor: default; }
   .rv-mcell:hover { background: none; }
   .rv-moves { max-height: none; }
-  /* The graph and clock are redrawn on a fixed canvas (exportDocument) and sit in flow here, the column's
-     width with the height from their viewBox, so they scale evenly. Filled to the page's box, they
+  /* The graph and clock are redrawn on a fixed canvas (exportDocument) and take their column's
+     width, with the height from their viewBox, so they scale evenly. Filled to the page's box, they
      stretched: a 280x199 graph drawn 954x259 at 1440px turned its circles into 2.6:1 ellipses. */
-  .rv-summary #rv_graph { flex: 0 0 auto; min-height: 0; }
-  .rv-summary #rv_graph svg, .rv-clock svg { position: static; height: auto; }
+  #rv_graph { flex: 0 0 auto; height: auto; }
+  #rv_graph svg, .rv-clock svg { position: static; height: auto; }
   .rv-clock { flex: 0 0 auto; height: auto; }
 `;
 

@@ -902,9 +902,8 @@ function renderReport() {
     renderHeader();
     renderCards();
     renderTurning();
-    // the think times first: they share the graph's column, and renderGraph sizes its viewBox to what is left
-    renderTimeCards();
     renderGraph();
+    renderTimeCards();
     renderMoves();
     renderIndicators();
     renderHumanReport();
@@ -1236,9 +1235,6 @@ function renderTimeCards() {
 // The eval graph, clamped so one mate cannot flatten the rest; a click jumps the board there.
 function renderGraph() {
     const host = $('rv_graph');
-    // The clock strip shares the column: shown before the graph is measured, or the viewBox keeps the
-    // height the strip then takes and preserveAspectRatio="none" squashes the graph (~100px of ~250).
-    $('rv_clock')?.classList.toggle('hidden', !clockMoves().length);
     const r = host.getBoundingClientRect();
     const svg = buildGraphSvg(true, {w: r.width, h: r.height});
     if (!svg) return;
