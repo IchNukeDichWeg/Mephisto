@@ -329,6 +329,11 @@ const runNodeEnv = (env, ...args) => new Promise(res => require('child_process')
         const real = check();
         ok('I18N: every text is in all 14 languages with the same {names} and tags, is used, and its English stands in src as in en.json', real.length === 0, real.slice(0, 20));
 
+        // Korean and Turkish had lost "Never fires in a wrong position"
+        const premove = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => [f, JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8'))['set.tip.while_the_opponent_thinks_certify']]);
+        const short = premove.filter(([, t]) => t.split(/[.。।](?:\s|$|(?=[^\x00-\x7f]))/).filter(x => x.trim()).length !== 4);
+        ok('I18N: the Premove help has its four sentences in every language', premove.length === 14 && short.length === 0, short);
+
         // a small tree of its own: every fault is planted once and found by name
         const en = {'panel.a': 'Depth {n}', 'panel.b': 'Bold <b>x</b>', 'panel.tip.c': 'Read & "go" 30%'};
         const families = ['hk.', 'set.arrow_color_', 'set.tip.arrow_color_', 'rv.class.', 'rv.phase.', 'panel.live.', 'panel.why.', 'panel.msg.variant_reason.', 'piece.'].map(f => `'${f}' + x;`).join('\n');
