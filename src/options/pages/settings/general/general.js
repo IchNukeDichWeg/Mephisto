@@ -877,14 +877,11 @@ class GeneralSettings extends SettingsPage {
         $('tb_check')?.addEventListener('click', () => {
             say(t('set.tb_checking', 'Checking…'));
             chrome.runtime.sendMessage({tbInfo: true}, (res) => {
-                const err = res?.error || '';
-                if (/re-allowing/.test(err)) { say(MephistoI18n.errText('MPH-T02'), true); return; }
-                if (/holds no Syzygy/.test(err)) { say(MephistoI18n.errText('MPH-T01'), true); return; }
-                // the worker words these two in English; the fix itself comes from the same i18n helpers
-                if (/no native engine host/.test(err)) { say(t('set.tb_no_host', 'No native engine host is installed: {fix}.', {fix: MephistoI18n.nativeSetup()}), true); return; }
-                if (/predates tablebase/.test(err)) { say(t('set.tb_old_host', 'The installed native host is too old to read tablebases: {fix}.', {fix: MephistoI18n.nativeUpdate()}), true); return; }
-                if (/native (engine )?host/.test(err)) { say(err, true); return; }
-                if (err === 'no folder chosen') { say(t('set.tb_none', 'No folder chosen: Tablebase uses the online lookup.')); return; }
+                const code = res?.code;   // from the worker's tbInfoForSettings
+                if (code === 'no_folder') { say(t('set.tb_none', 'No folder chosen: Tablebase uses the online lookup.')); return; }
+                if (code === 'no_host') { say(t('set.tb_no_host', 'No native engine host is installed: {fix}.', {fix: MephistoI18n.nativeSetup()}), true); return; }
+                if (code === 'old_host') { say(t('set.tb_old_host', 'The installed native host is too old to read tablebases: {fix}.', {fix: MephistoI18n.nativeUpdate()}), true); return; }
+                if (code) { say(MephistoI18n.errText(code), true); return; }
                 if (!res || res.error) { say(MephistoI18n.errText('MPH-T07', {detail: res?.error || 'no answer'}), true); return; }
                 if (!res.tables) { say(MephistoI18n.errText('MPH-T01'), true); return; }
                 say(tablesLine(res.tables, res.men, res.route === 'browser') + (res.route === 'browser' ? bigNote(res.men) : ''));

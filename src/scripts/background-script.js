@@ -811,23 +811,24 @@ async function tbMergeOnlineDtm(local, fen, men, path) {
   return false;
 }
 
-// Settings' "Check": what the folder holds, or the error a user can fix (the probe path just goes online).
+// Settings' "Check": what the folder holds, or the error a user can fix (the probe path just goes online). The page
+// words an error by its `code`; one without is shown as it is.
 async function tbInfoForSettings() {
   const perm = await MephistoTbStore.permission();   // the in-browser route first
   if (perm === 'granted') {
     const inv = await MephistoTbStore.inventory();
     if (inv && inv.tables) return {tables: inv.tables, men: inv.men, route: 'browser'};
-    if (inv) return {error: 'the chosen folder holds no Syzygy files (.rtbw)'};
+    if (inv) return {error: 'the chosen folder holds no Syzygy files (.rtbw)', code: 'MPH-T01'};
   } else if (perm === 'prompt') {
-    return {error: 'folder access needs re-allowing - use the Re-allow button'};
+    return {error: 'folder access needs re-allowing - use the Re-allow button', code: 'MPH-T02'};
   }
   const folder = await tbLocalFolder();
-  if (!folder) return perm === 'missing' ? {error: 'no folder chosen'} : {error: 'no folder set'};
+  if (!folder) return perm === 'missing' ? {error: 'no folder chosen', code: 'no_folder'} : {error: 'no folder set'};
   tbHost = null;                         // a just-installed host should be found NOW, not a minute later
   const found = await tbHostInfo(folder);
-  if (!found) return {error: 'no native engine host installed - ' + MephistoI18n.nativeSetup()};
+  if (!found) return {error: 'no native engine host installed - ' + MephistoI18n.nativeSetup(), code: 'no_host'};
   if (found.info.error?.startsWith('unknown cmd')) {
-    return {error: 'the installed native host predates tablebase probing - ' + MephistoI18n.nativeUpdate()};
+    return {error: 'the installed native host predates tablebase probing - ' + MephistoI18n.nativeUpdate(), code: 'old_host'};
   }
   return found.info;
 }

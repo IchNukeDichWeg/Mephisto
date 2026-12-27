@@ -1083,15 +1083,15 @@ function relay(extra = {}, src = '') {
 (async () => {
     const bg = workerSource();
     const world = () => {
-        const w = {T: 1e12, host: true, info: {error: 'folder not found'}, asked: [], answer: {category: 'win', dtz: 3, moves: []}};
+        const w = {T: 1e12, host: true, folder: '/Volumes/tables', perm: 'missing', held: null, info: {error: 'folder not found'}, asked: [], answer: {category: 'win', dtz: 3, moves: []}};
         const runtime = {lastError: null, sendNativeMessage: (app, m, cb) => {
             w.asked.push(m.cmd);
             runtime.lastError = w.host ? null : {message: 'Specified native messaging host not found.'};
             cb(!w.host ? undefined : m.cmd === 'tbinfo' ? w.info : w.answer);
             runtime.lastError = null;
         }};
-        const c = chessWorld({console: {warn() {}}, Date: {now: () => w.T}, chrome: {runtime}, storedJson: async () => '/Volumes/tables',
-            tbBrowserReset() {}, tablebaseCache: new Map(), MephistoTbStore: {permission: async () => 'missing'},
+        const c = chessWorld({console: {warn() {}}, Date: {now: () => w.T}, chrome: {runtime}, storedJson: async () => w.folder,
+            tbBrowserReset() {}, tablebaseCache: new Map(), MephistoTbStore: {permission: async () => w.perm, inventory: async () => w.held},
             MephistoI18n: {nativeSetup: () => 'SETUP', nativeUpdate: () => 'UPDATE'}}, ['src/scripts/syzygy.js']);
         vm.runInContext(bg.slice(bg.indexOf('const TB_HOST_APPS = '), bg.indexOf('async function tbMergeOnlineDtm(')) + decls(bg, ['tbInfoForSettings', 'tablebaseFolderChanged']), c);
         w.probe = async (fen) => { w.asked.length = 0; const r = await w.full(fen); return `${r?.category || r} ${w.asked.join()}`; };
@@ -1115,10 +1115,13 @@ function relay(extra = {}, src = '') {
     const said = [];
     for (const [host, info] of [[false, {}], [true, {error: 'unknown cmd: tbinfo'}], [true, {error: 'folder not found'}], [true, {men: {3: 5}, tables: 5}]]) {
         const w = world(); Object.assign(w, {host, info});
-        const r = await w.check(); said.push(r.error || r.tables);
+        const r = await w.check(); said.push([r.error || r.tables, r.code].join(' ').trim());
     }
     ok('TB-RETRY: Settings, Check tells a missing host, a host too old for tablebases and a wrong folder apart',
-       said.join('|') === 'no native engine host installed - SETUP|the installed native host predates tablebase probing - UPDATE|folder not found|5', said);
+       said.join('|') === 'no native engine host installed - SETUP no_host|the installed native host predates tablebase probing - UPDATE old_host|folder not found|5', said);
+    const own = [];
+    for (const o of [{perm: 'granted', held: {tables: 0}}, {perm: 'prompt'}, {folder: null}, {perm: 'granted', held: {tables: 7, men: {3: 7}}}]) { const w = Object.assign(world(), o), r = await w.check(); own.push(r.code ?? r.tables); }
+    eq('TB-RETRY: ...and names the state of a folder chosen in the browser by the code the page words it with', own, ['MPH-T01', 'MPH-T02', 'no_folder', 7]);
     for (const how of ['check', 'changed']) {
         const w = world(); await w.probe(F3); w.info = {men: {3: 5}}; await w[how]();
         const got = await w.probe(F3);

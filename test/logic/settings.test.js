@@ -4753,8 +4753,11 @@ const G7 = (() => {
         return {first, check: els.tb_path_status.textContent};
     };
     const nb = (s) => String(s).replace(/[  ]/g, ' ');
-    Promise.all([run('missing', null, {error: 'no native engine host installed - x'}), run('missing', null, {error: 'no folder chosen'}),
-                 run('granted', {tables: 1234, men: {3: 5, 4: 30}}, {tables: 1234, men: {3: 5, 4: 30}, route: 'native'})]).then(([none, unset, have]) => {
+    Promise.all([run('missing', null, {error: 'whatever it is', code: 'no_host'}), run('missing', null, {error: 'whatever it is', code: 'no_folder'}),
+                 run('granted', {tables: 1234, men: {3: 5, 4: 30}}, {tables: 1234, men: {3: 5, 4: 30}, route: 'native'}),
+                 ...[{code: 'old_host'}, {code: 'MPH-T01'}, {code: 'MPH-T02'}, {}, {error: undefined}].map(e => run('missing', null, {error: 'raw words', ...e}))]).then(([none, unset, have, ...rest]) => {
+        eq('TB-CHECK: every other answer has its line: a host too old, an empty folder, one to allow again, an error with no code, a folder with no table',
+           rest.map(r => r.check), ['Der installierte native Host ist zu alt, um Tablebases zu lesen: UPDATE.', 'ERR MPH-T01', 'ERR MPH-T02', 'ERR MPH-T07', 'ERR MPH-T01']);
         ok('GENERALJS-VIS-5: no folder reads in German, and so does a missing native host on Check',
            none.first === de['set.tb_none'] && none.check === 'Kein nativer Engine-Host installiert: SETUP.', none);
         ok('GENERALJS-VIS-5: Check with no folder and no Host Path says so in German, not "(no folder chosen)" inside MPH-T07',
