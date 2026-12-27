@@ -263,7 +263,8 @@ button.set-step-btn { flex: none; display: grid; place-items: center; width: 30p
 button.set-step-btn:hover { background: var(--mp-hair); color: var(--mp-text); }
 button.set-step-btn:active { background: var(--mp-on-soft); border-color: var(--mp-on); }
 
-.set-ctl input[type=range] { width: 190px; margin: 0; accent-color: var(--mp-on); }
+/* A track starts where the column does and leaves the same room for value and unit on every row, so tracks line up */
+.set-ctl input[type=range] { width: calc(100% - 84px); margin: 0 auto 0 0; accent-color: var(--mp-on); }
 .set-val {
     min-width: 46px;
     font: var(--fs-m) ui-monospace, Menlo, monospace;
