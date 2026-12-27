@@ -2797,8 +2797,8 @@ globalThis.largeBoardTable = () => {
 {
     const ah = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.html', 'utf8');
     const css = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-    ok('SHOT-ANALYSIS-27: Games sits between a - and a + in a .set-step, as Multi Lines and Threads do',
-       /<span class="set-step"><button type="button" class="set-step-btn" data-step="-1">&minus;<\/button><input id="an_match_games"[^>]*><button type="button" class="set-step-btn" data-step="1">\+<\/button><\/span>/.test(ah));
+    ok('SHOT-ANALYSIS-27: Games is a .set-step, as Multi Lines and Threads are; the shell gives each its - and +, so the page brings none',
+       ['an_match_games', 'an_lines_input', 'an_threads_input', 'an_hash_input'].every(id => new RegExp(`<span class="set-step"><input id="${id}"[^>]*></span>`).test(ah)) && !/set-step-btn/.test(ah));
     ok('...the budget number is centred like the stepper fields', /\.an-pair > input\[type=number\] \{[^}]*text-align: center;/.test(css));
 }
 // ---- ANALYSIS-RARE-1: filling the form from the store is not a pick: no engine is rebuilt by it ----

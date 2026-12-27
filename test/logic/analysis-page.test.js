@@ -73,6 +73,7 @@ async function visit(conf = {}, {hold = () => false} = {}) {
     w.MephistoEngines = {...w.MephistoEngines, WasmEngine: Fairy, makeEngine: (id, opts, client) => new Engine(id, opts, client), nativeHostAvailable: async () => true};
     const shared = 'showLargeGame, hideLargeGame, pauseLargeGame, resumeLargeGame, $, tr, esc, nodesText, lineRow, noteRow, setLineRows, wireLineRows';
     vm.runInContext(`var {${shared}} = (() => { ${largeBoardSource()}; return {${shared}}; })();`, w);
+    vm.runInContext(`(() => { ${source('src/options/util/rows.js').replace('export function', 'function')}\nbuildRows(document); })()`, w);   // as options.js does with every page
     vm.runInContext(source('src/i18n/i18n.js'), w);
     w.MephistoI18n.apply = () => {};
     // the real base class; only what the store would fill in is left out
@@ -434,6 +435,7 @@ const fenOf = (line) => line.replace(/^.*? search /, '');
         const p = await visit({an_lines: 4}), box = p.$('an_lines_input'), [less, more] = box.closest('.set-step').querySelectorAll('.set-step-btn');
         box.value = 4;
         await p.since();
+        eq('a number has one - and one +', box.closest('.set-step').querySelectorAll('.set-step-btn').length, 2);
         more.click();
         const one = [box.value, (await p.since()).filter(l => / search /.test(l)).length];
         more.click();

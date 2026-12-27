@@ -12,12 +12,12 @@ html.dark .an-status.an-err { color: #f07a7a; }
 .an-top { display: flex; align-items: flex-start; gap: 8px; }
 .an-load { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .an-top > .an-load { flex: 1 1 auto; min-width: 0; }
-.an-top .set-ta { flex: 1 1 280px; width: auto; min-width: 0; min-height: 32px; height: 32px; margin: 0; padding: 6px 10px; box-sizing: border-box; }
+.an-top .set-ta { flex: 1 1 280px; width: auto; min-width: 0; min-height: 32px; height: 32px; margin: 0; padding: 6px 10px; box-sizing: border-box; font: var(--fs-s)/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
 /* one line of the placeholder, not the upper half of a second one */
 .an-top .set-ta:placeholder-shown { white-space: pre; overflow: hidden; }
 .an-load-l { font-size: var(--fs-s); color: var(--mp-dim); }
 .an-f-game { flex: 0 0 auto; margin-left: auto; padding-left: 12px; }
-.an-f-game > select { width: 110px !important; }
+.an-f-game > select { width: 110px; }
 
 /* a control's row: its name on the left, the control in one block on the right */
 .an-f { display: flex; align-items: center; gap: 12px; min-width: 0; font-size: var(--fs-m); color: var(--mp-text); }
@@ -28,33 +28,33 @@ html.dark .an-status.an-err { color: #f07a7a; }
 /* two controls in the one block */
 .an-pair { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 .an-pair > select { flex: 1 1 auto; }
-.an-pair > input[type=number] { flex: 0 0 76px; width: 76px !important; text-align: center; }
+.an-pair > input[type=number] { flex: 0 0 76px; width: 76px; text-align: center; }
 #an-match .an-rows { max-width: 620px; }
 #an-match .an-load { margin: 10px 0; }
 
-/* EVERY CONTROL IS THE SAME 30px FRAME as .set-ctl; !important because Materialize's rules are more specific */
+/* every control has the frame of the settings rows */
 .an-f input[type=number],
 .an-f select {
-    box-sizing: border-box !important;
-    height: 30px !important;
-    width: 100% !important;
+    box-sizing: border-box;
+    height: 30px;
+    width: 100%;
     min-width: 0;
-    margin: 0 !important;
-    padding: 0 8px !important;
-    border: 1px solid var(--mp-ctl) !important;
-    border-radius: 4px !important;
-    background: var(--mp-bg) !important;
-    color: var(--mp-text) !important;
-    font-size: 13px !important;
+    margin: 0;
+    padding: 0 8px;
+    border: 1px solid var(--mp-ctl);
+    border-radius: 4px;
+    background: var(--mp-bg);
+    color: var(--mp-text);
+    font-size: 13px;
 }
 .an-f input[type=number] { min-width: 46px; }
 /* the -/+ stepper fills the block, the field in its middle, as on the settings pages */
 .an-f .set-step { display: inline-flex; align-items: stretch; gap: 4px; width: 100%; }
-.an-f .set-step input[type=number] { flex: 1 1 auto; width: auto !important; text-align: center; }
+.an-f .set-step input[type=number] { flex: 1 1 auto; width: auto; text-align: center; }
 /* the match's Games -/+ while a match runs, dimmed like the locked field between them */
 .an-f .set-step-btn:disabled { opacity: .45; cursor: default; pointer-events: none; }
 .an-f input[type=number]:focus,
-.an-f select:focus { border-color: var(--mp-on) !important; outline: none; box-shadow: none !important; }
+.an-f select:focus { border-color: var(--mp-on); outline: none; box-shadow: none; }
 
 /* eval bar, board, side column. ONE bar width for the board row and the crazyhouse pockets, so the pieces
    in hand line up with the a-file. */
@@ -302,7 +302,7 @@ html.dark .an-band-svg .an-axis-t { fill: #e08a7a; }
    mid-drag; it is the slider that gives way in a narrow column. The paint is options.css's range rule. */
 .an-rows > .an-f.an-f-budget > span:first-child { flex: 0 0 auto; white-space: nowrap; }
 .an-rows > .an-f.an-f-budget > .an-budget-row { display: flex; align-items: center; gap: 10px; flex: 1 1 0; min-width: 0; }
-.an-budget-row > .an-kind { flex: 0 0 150px; width: 150px !important; }
+.an-budget-row > .an-kind { flex: 0 0 150px; width: 150px; }
 .an-slider { flex: 1 1 0; width: 0; min-width: 60px; outline: none; }
 .an-unit {
     font-size: var(--fs-s);
