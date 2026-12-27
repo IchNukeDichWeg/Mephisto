@@ -5377,6 +5377,8 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
             + ['tr', 'fmtThink', 'TIME_BUCKETS', 'buildClockSvg', 'renderTimeCards'].map(n => declSrc(rj, n)).join('\n'), ctx);
         const strip = /text-anchor="end"[^>]*>([^<]*)</.exec(vm.runInContext('buildClockSvg({w: 400, h: 56})', ctx))[1];
         vm.runInContext('renderTimeCards()', ctx);
+        const rule = /\.rv-time-labels span \{([^}]*)\}/.exec(fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8'))[1];
+        ok('the labels under the think-time bars stay on one line, centred on their bar', /white-space: nowrap/.test(rule) && /display: flex; justify-content: center/.test(rule) && /min-width: 0/.test(rule), rule);
         const longest = (/Longest think<\/span><span>([^<]*)</.exec(els.rv_time_cards.innerHTML) || [])[1];
         ok('REVIEW1-VIS-13: a 90 s think reads the same on the clock strip and in "Longest think"', strip === longest && longest === '1:30 min', {strip, longest});
         const f = vm.runInContext('[fmtThink(59.4), fmtThink(59.6), fmtThink(125), fmtThink(2.34, 1), fmtThink(3600)]', ctx);
