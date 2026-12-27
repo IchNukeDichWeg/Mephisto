@@ -263,7 +263,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
         const chrome = {
             runtime: rest({id: 'ext', lastError: undefined, getURL: (f) => 'chrome-extension://ext/' + f, getManifest: () => ({version: '0'}), getContexts: async () => [], sendMessage: async () => {}}, 'runtime'),
             tabs: rest({query: (q, cb) => answer(tabs, cb), get: async (id) => tabs.find(t => t.id === id), create: async (o) => { did.push('open ' + o.url); return {id: 99}; },
-                update: async () => {}, sendMessage: (id, m, cb) => { if (m.fromOffscreen || m.bookChanged) did.push(`tab ${id} ${m.kind || 'bookChanged'}`); return answer(undefined, cb); }}, 'tabs'),
+                update: async () => {}, sendMessage: (id, m, cb) => { if (m.visionProgress || m.bookChanged) did.push(`tab ${id} ${Object.keys(m)[0]}`); return answer(undefined, cb); }}, 'tabs'),
             storage: {local: area('local'), session: area('session'), onChanged: event('changed')},
             debugger: rest({getTargets: (cb) => answer([], cb), attach: (t, v, cb) => { did.push('attach ' + t.tabId); chrome.runtime.lastError = refuse && {message: refuse}; cb(); chrome.runtime.lastError = undefined; }, detach: (t, cb) => { did.push('detach ' + t.tabId); answer(undefined, cb); },
                 sendCommand: (t, m, o, cb) => { did.push(`${m} ${t.tabId}`); return answer(m === 'Network.getResponseBody' ? {body: '{"puzzles":1}', base64Encoded: false} : {}, cb); }}, 'debugger'),
@@ -312,21 +312,22 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
             && at >= before && at <= Date.now(), [start, at]);
     }
     {
-        const w = await worker(), out = (clientId, more) => w.ask({fromOffscreen: true, clientId, kind: 'line', line: 'info depth 1', ...more});
-        eq('WORKER: engine output goes to the tab whose id starts its client id, and gets no answer', [await out('7'), await out('8:m2'), w.did.splice(0)], [...Array(2).fill('no answer'), ['tab 7 line', 'tab 8 line']]);
-        eq('WORKER: ...the toolbar popup\'s, and output with no client, go to no tab', [await out('toolbar'), await out(undefined), w.did.splice(0)], [...Array(2).fill('no answer'), []]);
-        eq('WORKER: ...and nothing in it is read as a request', [await out('7', {openReview: '1. e4', startUpdate: true}), w.did.splice(0)], ['no answer', ['tab 7 line']]);
+        const w = await worker();
+        eq('WORKER: the download of a screen read\'s model is told to the tab that reads, and gets no answer', [await w.ask({visionProgress: {tabId: 7, note: 'n'}}), w.did.splice(0)], ['no answer', ['tab 7 visionProgress']]);
+        // the worker hears of every engine port as well; a disconnect() here would close it for the page too
+        let cut = 0; w.fire('runtime.onConnect', {name: 'mephisto-engine:7', onMessage: {addListener() { cut++; }}, onDisconnect: {addListener() {}}, postMessage() { cut++; }, disconnect() { cut++; }});
+        eq('WORKER: a port to the engine document is left alone', cut, 0);
     }
     {
         // a message is named by its first key, {explorerLookup: {...}}; those of the engine document and of a tab are not the worker's
         const w = workerSource(), table = (name) => Object.keys(vm.runInNewContext(declSrc(w, name) + `;${name}`)), told = table('NOTICES'), asked = table('ANSWERS');
         const walk = (dir) => fs.readdirSync(ROOT + '/' + dir, {withFileTypes: true}).flatMap(e => e.isDirectory() ? walk(`${dir}/${e.name}`) : /\.m?js$/.test(e.name) ? [`${dir}/${e.name}`] : []);
         const pages = walk('src').filter(f => f !== 'src/scripts/background-script.js').map(f => source(f)).join('\n');
-        const sent = [...new Set([...pages.matchAll(/runtime\.sendMessage\(\s*\{(\w+)/g)].map(m => m[1]))].filter(k => !['toOffscreen', 'fromOffscreen'].includes(k));
+        const sent = [...new Set([...pages.matchAll(/runtime\.sendMessage\(\s*\{(\w+)/g)].map(m => m[1]))];
         eq('WORKER: every message a page sends has a handler, in one table', [sent.length > 30, sent.filter(k => told.includes(k) === asked.includes(k))], [true, []]);
         eq('WORKER: ...and every handler has a message that is sent', [...told, ...asked].filter(k => !new RegExp(`[{ (,]${k}[:}]`).test(pages)), []);
         const v = await worker();
-        eq('WORKER: a message for somebody else, an empty one and an inherited name get no answer', [await v.ask({toOffscreen: true, cmd: 'ping'}), await v.ask({offscreenHold: true}), await v.ask({}), await v.ask({getZoom: false, openOptions: 0}), await v.ask({constructor: 1, toString: 1}), v.did], [...Array(5).fill('no answer'), []]);
+        eq('WORKER: a message for somebody else, an empty one and an inherited name get no answer', [await v.ask({offscreenHold: true}), await v.ask({}), await v.ask({getZoom: false, openOptions: 0}), await v.ask({constructor: 1, toString: 1}), v.did], [...Array(4).fill('no answer'), []]);
         eq('WORKER: a handler that throws at once (this Chrome has no idle) answers with the error', await v.ask({idleSeconds: 60}), {error: "TypeError: Cannot read properties of undefined (reading 'queryState')"});
         // the promise form came with Chrome 116; before that a call without a callback throws
         const secs = [], old = await worker({idle: {queryState: (n, cb) => { if (!cb) throw new TypeError('No matching signature.'); secs.push(n); cb('active'); }}});
@@ -3185,7 +3186,7 @@ print(json.dumps([g['do_tbprobe']({'fen': f, 'path': '/'}) for f in sys.argv[2:]
     });
     const stay = await run([7, 7]), away = await run([7, 9]), before = await run([9]);
     ok('BACKGROUND1-RARE-2: the asker still in front after the capture: the frame is recognised', stay.r.fen === 'x' && stay.log.recognised === 1, stay);
-    eq('BACKGROUND1-RARE-2: ...with the crop and the variant the panel named, under the tab\'s own id', stay.log.asked, {recognizeBoard: {dataUri: 'data:image/jpeg;base64,AAAA', crop: 'C', variant: 'trapdoor', clientId: '7'}});
+    eq('BACKGROUND1-RARE-2: ...with the crop and the variant the panel named, under the tab\'s own id', stay.log.asked, {recognizeBoard: {dataUri: 'data:image/jpeg;base64,AAAA', crop: 'C', variant: 'trapdoor', tabId: 7}});
     ok('BACKGROUND1-RARE-2: a switch to another tab during the capture drops the frame unread',
        away.r.error === 'tab is not visible' && away.log.recognised === 0, away);
     ok('BACKGROUND1-RARE-2: ...and so does a switch made before the capture (sender.tab still says active)',

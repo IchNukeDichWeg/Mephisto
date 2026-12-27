@@ -243,7 +243,7 @@ const ANSWERS = {
   needPage: (msg, sender) => ensurePage(askerTabId(msg, sender)).then(ok => ({ok})),   // the toolbar popup is about to talk to its tab
   nativeHostsSeen: () => nativeHostsSeen(),
   getZoom: (msg, sender, tabId) => pageZoom(tabId),
-  // answered when the document is ready, so 'init' only goes to a live listener
+  // answered when the document is ready, so an engine's port finds it listening
   ensureOffscreen: () => ensureOffscreen().then(() => ({ok: true})),
   getPanelAssets: (msg, sender, tabId) => answerPanelAssets(msg.getPanelAssets, tabId),
   // the panel's scripts, into the document that opens a panel: it asks once
@@ -304,16 +304,11 @@ const NOTICES = {
   openUrl: (msg) => openUrl(msg.openUrl),
   openOptions: () => chrome.runtime.openOptionsPage(),
   openReview: (msg) => openReview(msg.openReview),
+  // the engine document reaches pages of ours only, not the panel in a tab
+  visionProgress: (msg) => chrome.tabs.sendMessage(msg.visionProgress.tabId, msg, () => void chrome.runtime.lastError),
 };
 
 chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
-  // Engine output, by far the most frequent message. It reaches extension pages only: relayed to the panel's tab,
-  // whose id starts the clientId (the toolbar popup hears the engine document itself).
-  if (msg.fromOffscreen) {
-    const tabId = parseInt(msg.clientId, 10);
-    if (tabId) chrome.tabs.sendMessage(tabId, msg, () => void chrome.runtime.lastError);
-    return;
-  }
   const tabId = sender.tab?.id;
   const known = (table) => Object.keys(msg).find(key => msg[key] && Object.hasOwn(table, key));
   const notice = known(NOTICES);
@@ -499,7 +494,7 @@ async function offscreenStat() {   // tells a silent engine from a missing one
     if (!r) return 'document open, NO ANSWER (host wedged)';
     const q = Object.entries(r.queued || {}).filter(([, n]) => n).map(([k, n]) => `${k}:${n}`).join(' ');
     return `document open  engines=${r.clients.join(',') || 'NONE'}`
-         + `  searching=${Object.keys(r.searching || {}).filter(k => r.searching[k]).join(',') || 'none'}`
+         + `  searching=${r.searching.join(',') || 'none'}`
          + `${r.loading?.length ? '  loading=' + r.loading.join(',') : ''}`
          + `${q ? '  queued=' + q : ''}`;
   } catch (e) { return 'unavailable: ' + String(e).slice(0, 60); }
@@ -1766,17 +1761,11 @@ chrome.debugger.onEvent?.addListener((src, method, params) => {
   } catch { /* a diagnostic path must never break the worker */ }
 });
 
-// Free a closed tab's offscreen engines: the panel's (clientId == String(tabId), ENGINE_CLIENT in
-// popup.js) and its sub-clients (Maia second inference, Human Reply, :bn, Evals on Your Arrows).
 chrome.tabs.onRemoved.addListener((tabId) => {
   warmRefused.delete(tabId);
   editPanelTabs((panelTabs) => {
     if (panelTabs[tabId]) { delete panelTabs[tabId]; return panelTabs; }
   });
-  for (const sub of ['', ':m2', ':hr', ':bn', ':ua']) {
-    chrome.runtime.sendMessage({toOffscreen: true, clientId: String(tabId) + sub, cmd: 'dispose'},
-      () => void chrome.runtime.lastError);
-  }
 });
 
 // The offscreen engine host: an extension-origin page (SharedArrayBuffer via COEP/COOP) that no site
@@ -1787,7 +1776,7 @@ async function hasOffscreen() {
   return ctx.length > 0;
 }
 // A document that exists can be in its 30 s idle countdown (after its last client, or before its first) and
-// close before the caller's `init` lands: a Review pool starting then lost every engine. Asked to hold,
+// close before the caller's engine port lands: a Review pool starting then lost every engine. Asked to hold,
 // it re-arms the countdown; no answer means it is gone, so a new one is made.
 // 'held', 'gone' (no listener: closing or not there) or 'silent': the document is there and did not
 // answer. A hung main thread (an engine wedged under it) answered nothing for good, and every caller,
@@ -1802,7 +1791,7 @@ const holdOffscreen = () => Promise.race([
 // Made only for a panel, a page or a screen read that asks. At every cold start, which any page load can
 // be, it was made for nobody.
 // ONE CREATE IN FLIGHT, SHARED: an overlapping call resolved at once (21 ms against a 251 ms load)
-// and the panel's `init` reached no listener.
+// and the panel's engine port reached nobody.
 let offscreenCreating = null;
 async function ensureOffscreen() {
   if (offscreenCreating) return offscreenCreating;
@@ -1857,10 +1846,9 @@ async function captureAndRecognize(msg, sender) {
   if (!(await shown())) return {error: 'tab is not visible'};
   await ensureOffscreen();
   const t1 = Date.now();
-  // clientId: the cached board box is per panel, or same-sized windows shared one crop
   const res = await chrome.runtime.sendMessage({recognizeBoard: {
       dataUri, crop: want.crop, variant: want.variant,
-      clientId: String(tab.id)}});
+      tabId: tab.id}});   // where a first use's download progress goes
   // Split: the encoder and the model need different fixes. Bytes, not base64 characters.
   snapCaptureMs = tCap; snapRecogniseMs = Date.now() - t1;
   snapStages = res?.timing || null;

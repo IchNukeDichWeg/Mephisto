@@ -101,7 +101,7 @@ async function strengthSweep(positions, usable, bands, prog, rig) {
             let e = shared;
             if (!e) {
                 e = prog.engine = makeEngine('maia', sweepOpts(band), `review-strength-${band}`);
-                // a failed start disposes here, or its 15 s lease ping outlives the run
+                // a failed start disposes here, or its port outlives the run
                 try { await e.start(); } catch (err) { try { e.dispose(); } catch (e2) { /* */ } throw err; }
             } else {
                 e.send(`setoption name SelfElo value ${band}`);   // NOT UCI_Elo -- see maia3.js

@@ -108,19 +108,12 @@ async function retune(engine, want) {
     return true;
 }
 
-// The WASM engines, over the offscreen document's UCI relay. clientId is a STRING that does not
-// parse as a tab id, so the service worker never tries to deliver ours to a tab.
+// The WASM engines, in the offscreen document (offscreen.js has the protocol).
 class WasmEngine {
-    // ONE TAG PER PAGE: every options tab shares the one offscreen host, so without it a second
-    // Review or Analysis tab's init would dispose the first tab's engine.
-    static PAGE_TAG = Math.random().toString(36).slice(2, 8);
-
     constructor(name, opts, clientId) {
         this.name = name;
         this.opts = opts;
-        // ONE ID PER ENGINE. A second `init` with the same id DISPOSES the first engine, and both
-        // listeners then see the survivor's output (Maia answering in Stockfish's place).
-        this.clientId = `${clientId || 'review'}@${WasmEngine.PAGE_TAG}`;
+        this.clientId = clientId || 'review';   // names it in the diagnostics
         this.listeners = [];
         this.waiters = new Set();   // the reject halves of pending once() promises -- see dispose()
         // THE CRASH TEXT, '' while alive. A dead instance never sends bestmove or readyok, and the host
@@ -128,7 +121,6 @@ class WasmEngine {
         // later stop() its 8 s. Set before the listeners run, so they all see it.
         this.crashed = '';
         this.onMessage = (msg) => {
-            if (!msg || !msg.fromOffscreen || msg.clientId !== this.clientId) return;
             if (msg.kind === 'error' && WASM_CRASH.test(String(msg.error))) this.crashed = String(msg.error);
             for (const fn of this.listeners.slice()) fn(msg);
         };
@@ -139,8 +131,8 @@ class WasmEngine {
         this.crashed = '';
         try { await this.boot(); }
         catch (e) {
-            // A FAILED START CLEANS UP AFTER ITSELF: boot() arms the listener, lease port and ping
-            // before the engine loads, and most callers just drop an engine whose start threw.
+            // A FAILED START CLEANS UP AFTER ITSELF: boot() opens the port before the engine loads, and most
+            // callers just drop an engine whose start threw.
             if (!this.disposed) this.dispose();
             throw e;
         }
@@ -151,27 +143,18 @@ class WasmEngine {
         if (made?.error) throw new Error(made.error);   // else its silence was waited out for 120 s
         // a dispose() while the document was being created had no waiter to reject
         if (this.disposed) throw new Error('engine disposed');
-        chrome.runtime.onMessage.addListener(this.onMessage);
-        // THE PAGE'S HANDLE: the browser closes this port with the page and the host frees the
-        // engine on that (offscreen.js, LEASE_PORT). Opened after the document exists.
-        try { this.leasePort = chrome.runtime.connect({name: `mephisto-engine-lease:${this.clientId}`}); }
-        catch (e) { /* no runtime: the ping lease below still ends a search */ }
-        // THE LEASE: the host stops a search after 60 s of client silence and drops the engine after
-        // 5 minutes (offscreen.js, LEASE_MS / ABANDON_MS).
-        this.keepAlive = setInterval(() => {
-            try { chrome.runtime.sendMessage({toOffscreen: true, clientId: this.clientId, cmd: 'ping'}); }
-            catch (e) { /* the worker or the offscreen doc is gone */ }
-        }, 15000);
+        // The engine lives as long as this port, which the browser closes with the page.
+        this.port = chrome.runtime.connect({name: `mephisto-engine:${this.clientId}`});
+        this.port.onMessage.addListener(this.onMessage);
         // 120 s of SILENCE, not in total: the Stockfish 18 nets are a 112 MB download, longer than
         // 120 s under about 7.5 Mbit/s.
         const ready = this.once(m => m.kind === 'ready' || m.kind === 'error', 120000,
                                 m => m.kind === 'line' && /mephisto-download/.test(m.line || ''));
-        chrome.runtime.sendMessage({
-            toOffscreen: true, clientId: this.clientId, cmd: 'init',
+        this.port.postMessage({init: {
             engine: this.name, variant: this.opts.variant || 'chess', maiaLevel: this.opts.maiaLevel,
             // Maia-2 answers a MATCHUP of both ratings; the loader drops what an engine does not use
             elos: this.opts.elos || [this.opts.maiaLevel || 1500, this.opts.maiaLevel || 1500],
-        });
+        }});
         const r = await ready;
         if (r.kind === 'error') throw new Error(r.error);
         this.configure(this.opts);
@@ -197,7 +180,7 @@ class WasmEngine {
     isMaia() { return ONE_PASS_ENGINES.includes(this.name); }
 
     send(line) {
-        chrome.runtime.sendMessage({toOffscreen: true, clientId: this.clientId, cmd: 'uci', line});
+        try { this.port.postMessage({uci: line}); } catch (e) { /* disposed */ }
     }
 
     crashError() {
@@ -370,15 +353,8 @@ class WasmEngine {
     }
 
     dispose() {
-        clearInterval(this.keepAlive);
         this.disposed = true;   // start() reads it: a dispose during the start already cleaned up
-        try { chrome.runtime.onMessage.removeListener(this.onMessage); } catch (e) { /* gone */ }
-        // `release` first: a port closed from this end is a dispose on purpose, not a closed page
-        try { this.leasePort?.postMessage({release: true}); this.leasePort?.disconnect(); } catch (e) { /* gone */ }
-        this.leasePort = null;
-        try {
-            chrome.runtime.sendMessage({toOffscreen: true, clientId: this.clientId, cmd: 'dispose'});
-        } catch (e) { /* the worker or the offscreen doc is already gone */ }
+        this.port?.disconnect();
         // Reject, do not abandon: every waiting promise settles NOW, so no chain hangs on it.
         for (const bail of [...this.waiters]) { try { bail(); } catch (e) { /* */ } }
         this.waiters.clear();
@@ -405,7 +381,7 @@ function hostGone(why) {
 }
 
 class NativeEngine {
-    constructor(name, opts, clientId) {   // clientId is the WASM host's business; a port is its own
+    constructor(name, opts, clientId) {   // clientId names a WASM engine; a native one needs no name
         this.name = name;
         this.opts = opts;
         this.client = null;

@@ -1,8 +1,10 @@
 // Mephisto offscreen engine host. The WASM builds are pthread (SharedArrayBuffer) builds and need a
 // cross-origin-isolated extension-origin context that the game page cannot see (issue #35 §3.1/§3.3).
-// One engine per panel, keyed by clientId. Protocol (chrome.runtime.sendMessage):
-//   popup -> offscreen: {toOffscreen, clientId, cmd: 'init' (engine, variant, maiaLevel?) | 'uci' (line) | 'dispose'}
-//   offscreen -> popup: {fromOffscreen, clientId, kind: 'ready' | 'line' (line) | 'error' (error)}
+// One engine per port: the page that wants one connects as `mephisto-engine:<name>` when this document stands (the
+// worker's ensureOffscreen), and the engine lives as long as the port. The page closes it, or the browser does with
+// the page, so a tab that is closed, left or crashed leaves no search behind.
+//   page -> host: {init: {engine, variant, maiaLevel?, elos?}} first, then {uci: line}
+//   host -> page: {kind: 'ready' | 'line' (line) | 'error' (error)}
 
 const engineMap = {
     'stockfish-19-nnue': 'stockfish-19/sf_19.js',
@@ -33,89 +35,45 @@ const variantNnueMap = {
     'xiangqi': 'xiangqi-c07e94a5c7cb.nnue',
 };
 
-const clients = {}; // clientId -> engine instance
-const pending = {}; // clientId -> uci lines sent before the engine finished loading
-// What a client asked for, so an engine the abandon sweep threw away respawns on its next `uci` line
-// with the same init and its setoptions (Threads, Hash, MultiPV...) replayed first.
-const initArgs = {}; // clientId -> [engine, variant, maiaLevel, elos]
-const sticky = {};   // clientId -> {option name: its last `setoption` line}
-// clientId -> load generation. Two inits in a row (a Fairy net takes seconds) finish in completion
-// order, so each load abandons itself once a newer init or a dispose has bumped this.
-const epoch = {};
+const ENGINE_PORT = 'mephisto-engine:';
+const clients = new Set();   // one for each open port
 
-function send(clientId, payload) {
+function send(client, payload) {
+    if (client.closed) return;
     // every engine's output funnels through here, so this is the one place that sees a search end
-    if (payload && payload.kind === 'line' && /^bestmove/.test(payload.line || '')) searching[clientId] = Math.max(0, (searching[clientId] || 0) - 1);
-    try { chrome.runtime.sendMessage({fromOffscreen: true, clientId, ...payload}); } catch (e) { /* no receiver */ }
+    if (payload.kind === 'line' && /^bestmove/.test(payload.line || '')) client.searching = Math.max(0, client.searching - 1);
+    client.port.postMessage(payload);
 }
 
-// Orphaned searches. Nothing tears this document down when a panel dies without a goodbye (navigation,
-// reload, crash), and `go infinite` on a pthread build then pins every core (seen: ~400% CPU with
-// everything closed). A panel pings every 15 s; a search whose owner went quiet is stopped.
-const LEASE_MS = 60000;
-const ABANDON_MS = 300000;   // 5 min of silence: the panel is gone, not just thinking
-const LEASE_SWEEP_MS = 20000;
-const lastSeen = {};   // clientId -> when its panel last spoke to us
-// clientId -> gos not yet answered by a bestmove. A count: a superseded search's bestmove lands after
-// the new go, and a flag cleared there would lose sight of the live search.
-const searching = {};
-
-function orphanedSearches(now, lease = LEASE_MS) {
-    return Object.keys(searching).filter(id => searching[id] && now - (lastSeen[id] || 0) > lease);
-}
-
-// A sweep far later than LEASE_SWEEP_MS means the machine slept: timers stop in suspend, Date.now() does
-// not, so every silence measured now includes the sleep. The first sweep after wake can run before the
-// panels' 15 s pings, and it stopped every search and, after 5 min, disposed every engine with its
-// bestmove swallowed (a running Game Review then failed after 180 s). Such a sweep re-stamps every client
-// and stops nothing. LEASE_MS + one sweep stays above the ~60 s spacing hidden-page throttling can give.
-const SLEEP_GAP_MS = LEASE_MS + LEASE_SWEEP_MS;
-let lastSweepAt = Date.now();
-
-function stopOrphanedSearches(now = Date.now()) {
-    const gap = now - lastSweepAt;
-    lastSweepAt = now;
-    if (gap > SLEEP_GAP_MS) {
-        console.log(`[Mephisto] offscreen: ${Math.round(gap / 1000)} s without a sweep -- woke from sleep, leases renewed`);
-        for (const id of Object.keys(lastSeen)) lastSeen[id] = now;
-        return;
-    }
-    for (const id of orphanedSearches(now)) {
-        console.log(`[Mephisto] offscreen: lease expired for ${id} -- stopping an orphaned search`);
-        searching[id] = 0;
-        try { clients[id]?.uci('stop'); } catch (e) { /* engine already gone */ }
-    }
-    for (const id of Object.keys(clients)) {
-        if (now - (lastSeen[id] || 0) <= ABANDON_MS) continue;
-        console.log(`[Mephisto] offscreen: ${id} abandoned -- disposing its engine`);
-        disposeClient(id);
-        delete pending[id];   // lines meant for the engine just thrown away; a respawn starts clean
-        delete lastSeen[id];
-    }
-}
-setInterval(stopOrphanedSearches, LEASE_SWEEP_MS);
-
-// A closed options page or toolbar popup sends no dispose. Its engines hold a port that the browser
-// closes with the page, so an unannounced close frees the engine at once. Only the NEWEST port
-// of a client id counts (a rebuilt engine re-inits the same id); a deliberate dispose says `release`.
-const LEASE_PORT = 'mephisto-engine-lease:';
-const leaseOwner = {};   // clientId -> the port of the page holding it now
-chrome.runtime.onConnect?.addListener(port => {
-    if (!port.name?.startsWith(LEASE_PORT)) return;
-    const clientId = port.name.slice(LEASE_PORT.length);
-    leaseOwner[clientId] = port;
-    let released = false;
-    port.onMessage.addListener(m => { if (m && m.release) released = true; });
-    port.onDisconnect.addListener(() => {
-        if (leaseOwner[clientId] !== port) return;
-        delete leaseOwner[clientId];
-        if (released) return;
-        console.log(`[Mephisto] offscreen: the page holding ${clientId} closed -- disposing its engine`);
-        // with the panel's helpers, named after it: Maia's second pass, Human Reply, user arrows, bench
-        for (const sub of ['', ':m2', ':hr', ':ua', ':bn']) forgetClient(clientId + sub);
-        maybeGoIdle();
+chrome.runtime.onConnect.addListener(port => {
+    if (!port.name.startsWith(ENGINE_PORT)) return;
+    const client = {
+        name: port.name.slice(ENGINE_PORT.length),   // for the diagnostics only
+        port,
+        init: null,      // the engine it asked for
+        engine: null,    // that engine, once it is loaded with its nets
+        loading: false,
+        failedAt: 0,     // when its last load failed
+        queue: [],       // uci lines that came before the engine was ready
+        searching: 0,    // gos without a bestmove yet: a superseded search's bestmove lands after the new go
+        closed: false,
+    };
+    clients.add(client);
+    port.onMessage.addListener(msg => {
+        if (!msg.init) return hearUci(client, msg.uci);
+        client.init = msg.init;
+        startEngine(client);
     });
+    port.onDisconnect.addListener(() => closeClient(client));
 });
+
+function closeClient(client) {
+    client.closed = true;   // first: the engine's last words, and a load still under way, belong to nobody now
+    clients.delete(client);
+    freeEngine(client.engine);
+    client.engine = null;
+    maybeGoIdle();
+}
 
 // Nets may be absent from the build and are then fetched on first use (model-fetch.js: bundled ->
 // .partN -> cache -> the assets release, SHA-256 checked). Progress arrives as `info string mephisto-download`.
@@ -169,7 +127,7 @@ async function instantiate(module) {
     return engine;
 }
 
-// Silence it BEFORE calling this: the stop flushes a bestmove. Maia adapters release via terminate().
+// The stop flushes a bestmove, which send() keeps from a closed client. Maia adapters release via terminate().
 function freeEngine(engine) {
     if (!engine) return;
     try { engine.uci?.('stop'); } catch (e) { /* */ }
@@ -184,37 +142,14 @@ function freeEngine(engine) {
     }, QUIT_GRACE_MS);
 }
 
-// Disposed on purpose: everything goes, so a late command never brings it back.
-function forgetClient(clientId) {
-    disposeClient(clientId);
-    for (const map of [pending, lastSeen, initArgs, sticky]) delete map[clientId];
-}
-
-function disposeClient(clientId) {
-    epoch[clientId] = (epoch[clientId] || 0) + 1; // invalidate any load still in flight
-    const engine = clients[clientId];
-    delete searching[clientId];
-    // lastSeen stays: initEngine disposes right after the init stamped it, and a client silent until
-    // 'ready' would otherwise lose its fresh engine to the next sweep.
-    if (!engine) return;
-    // silenced first: its flushed bestmove would read as an answer to the panel's current position
-    engine.listen = () => {};
-    freeEngine(engine);
-    delete clients[clientId];
-    maybeGoIdle();
-}
-
 // Closing this document is what reclaims the workers; only after a while, since the panel re-inits on
 // every engine switch.
 const IDLE_CLOSE_MS = 30000;
 let idleTimer = null;
-// Loads in flight count as busy (a loading engine is not in clients[] yet). Valued by the generation
-// of the NEWEST load, so a superseded load cannot clear the mark of the one that replaced it.
-const loading = new Map();
 // A screen read counts too: with a native or cloud engine there is no client here, and a close
 // mid-read loses the read and any first-use model download.
 let recognizing = 0;
-const busy = () => Object.keys(clients).length > 0 || loading.size > 0 || recognizing > 0;
+const busy = () => clients.size > 0 || recognizing > 0;
 function maybeGoIdle() {
     clearTimeout(idleTimer);
     if (busy()) return;
@@ -226,31 +161,36 @@ function maybeGoIdle() {
     }, IDLE_CLOSE_MS);
 }
 
-// Create (or replace) the engine for one panel and load its net(s); Hash/Threads/MultiPV/ucinewgame
-// arrive later as 'uci' commands. A failed load blocks the respawn for RELOAD_BACKOFF_MS, or every
-// following line would refetch the net and raise the error again.
-const RELOAD_BACKOFF_MS = 30000;
-const loadFailedAt = {};
-function startEngine(clientId, ...args) {
-    const run = initEngine(clientId, ...args);
-    const gen = epoch[clientId];   // initEngine bumped it synchronously, before its first await
-    return run.catch(e => {
-        if (epoch[clientId] !== gen) return;   // a superseded load's failure belongs to nobody
-        loadFailedAt[clientId] = Date.now();
-        send(clientId, {kind: 'error', error: String(e)});
-    });
+// Create a client's engine and load its net(s); Hash/Threads/MultiPV/ucinewgame arrive later as uci lines.
+async function startEngine(client) {
+    client.loading = true;
+    try {
+        const engine = await loadEngine(client);
+        if (client.closed) return freeEngine(engine);
+        client.engine = engine;
+        // everything the page sent meanwhile, in order
+        for (const line of client.queue.splice(0)) tell(client, line);
+        send(client, {kind: 'ready'});
+    } catch (e) {
+        client.failedAt = Date.now();
+        send(client, {kind: 'error', error: String(e)});
+    } finally {
+        client.loading = false;
+    }
 }
 
-async function initEngine(clientId, engineName, variant, maiaLevel, elos) {
-    disposeClient(clientId); // also bumps the generation, so ours is the newest from here on
-    const gen = epoch[clientId];
-    loading.set(clientId, gen);
-    try {
-        return await loadEngine(clientId, engineName, variant, maiaLevel, elos);
-    } finally {
-        if (loading.get(clientId) === gen) loading.delete(clientId);   // a newer load owns the mark
-        maybeGoIdle();   // a FAILED load leaves nothing behind, and this document must still be able to close
-    }
+function tell(client, line) {
+    try { client.engine.uci(line); } catch (e) { send(client, {kind: 'error', error: String(e)}); }
+}
+
+// A failed load is tried again with the next line, but not for this long: every line would fetch the net anew and
+// raise the error again. The lines sent meanwhile wait, options, position and go, or the engine came back idle.
+const RELOAD_BACKOFF_MS = 30000;
+function hearUci(client, line) {
+    if (/^go\b/.test(line)) client.searching++;
+    if (client.engine) return tell(client, line);
+    client.queue.push(line);
+    if (!client.loading && !/^(stop|quit)\b/.test(line) && Date.now() - client.failedAt > RELOAD_BACKOFF_MS) startEngine(client);
 }
 
 // The nets that play without a search, each behind a UCI adapter driven like any engine.
@@ -263,38 +203,29 @@ const MAIA_LOADERS = {
     'elite-leela': (listen) => lc0(listen, null, {dir: '/lib/engine/elite', file: 'elite-leela.onnx'}),
 };
 
-async function loadEngine(clientId, engineName, variant, maiaLevel, elos) {
-    const gen = epoch[clientId];
-    // checked after every await, and again immediately before publishing
-    const superseded = () => epoch[clientId] !== gen;
-    // a replaced load's progress, handshake and lines must not reach the engine that replaced it
-    const say = (payload) => { if (!superseded()) send(clientId, payload); };
-    const listen = (line) => say({kind: 'line', line});
-    let engine;
-    if (MAIA_LOADERS[engineName]) {
-        engine = await MAIA_LOADERS[engineName](listen, maiaLevel, elos);
-    } else {
-        // a name with no file is a bug upstream: say which engine, not a module-fetch TypeError
-        if (!engineMap[engineName]) return say({kind: 'error', error: `no such engine: ${engineName}`});
-        const path = `/lib/engine/${engineMap[engineName]}`;
-        engine = await instantiate(await import(path));
-        engine.listen = listen;
-        engine.onError = (e) => say({kind: 'error', error: String(e)});
-        // Not published to clients[] yet: uci arriving mid-load queues, so a 'go' cannot search with no net.
-        try {
-            if (!superseded() && engineName.includes('nnue')) await loadNets(engine, engineName, path.slice(0, path.lastIndexOf('/')), variant, superseded);
-        } catch (e) {
-            // silenced first: the bestmove its stop flushes would pass for an answer
-            engine.listen = engine.onError = () => {};
-            freeEngine(engine);
-            throw e;
-        }
+async function loadEngine(client) {
+    const {engine: engineName, variant, maiaLevel, elos} = client.init;
+    const listen = (line) => send(client, {kind: 'line', line});
+    if (MAIA_LOADERS[engineName]) return MAIA_LOADERS[engineName](listen, maiaLevel, elos);
+    // a name with no file is a bug upstream: say which engine, not a module-fetch TypeError
+    if (!engineMap[engineName]) throw new Error(`no such engine: ${engineName}`);
+    const path = `/lib/engine/${engineMap[engineName]}`;
+    const engine = await instantiate(await import(path));
+    engine.listen = listen;
+    engine.onError = (e) => send(client, {kind: 'error', error: String(e)});
+    // Not the client's engine yet: uci arriving mid-load queues, so a 'go' cannot search with no net.
+    try {
+        if (!client.closed && engineName.includes('nnue')) await loadNets(engine, engineName, path.slice(0, path.lastIndexOf('/')), variant, client);
+    } catch (e) {
+        // silenced first: the bestmove its stop flushes would pass for an answer
+        engine.listen = engine.onError = () => {};
+        freeEngine(engine);
+        throw e;
     }
-    if (superseded()) return freeEngine(engine);
-    publishEngine(clientId, engine);
+    return engine;
 }
 
-async function loadNets(engine, engineName, dir, variant, superseded) {
+async function loadNets(engine, engineName, dir, variant, client) {
     const note = (m) => engine.listen(`info string ${m}`);
     if (!engineName.startsWith('fairy-')) {
         const nets = [];
@@ -307,7 +238,7 @@ async function loadNets(engine, engineName, dir, variant, superseded) {
     // Declaring duck is not enough: this build's move list holds about 1,000 moves, duck positions
     // often have more, and the engine then crashes. It needs a rebuild with a longer list.
     const declared = await fairyVariants(engine);
-    if (superseded()) return;   // and do not start its net download
+    if (client.closed) return;   // and do not start its net download
     const supported = !declared.length || declared.includes(variant);
     if (!supported) note(`mephisto-unsupported-variant ${variant}`);
     engine.uci(`setoption name UCI_Variant value ${variant}`);
@@ -332,24 +263,14 @@ function fairyVariants(engine) {
     });
 }
 
-// Fully loaded: publish and flush everything the panel sent meanwhile, in order.
-function publishEngine(clientId, engine) {
-    clients[clientId] = engine;
-    const queued = pending[clientId] || [];
-    delete pending[clientId];
-    for (const line of queued) { try { engine.uci(line); } catch (e) { send(clientId, {kind: 'error', error: String(e)}); } }
-    send(clientId, {kind: 'ready'});
-}
-
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     // Screenshot -> FEN, here because onnxruntime-web and the same-origin .onnx bytes are.
     if (msg && msg.recognizeBoard) {
         recognizing++;
         clearTimeout(idleTimer);
         import('/src/offscreen/vision.js')
-            // kind 'vision', not 'line': the panel's engine parser must never take it for engine output
             .then(m => m.recognize(msg.recognizeBoard,
-                (note) => send(msg.recognizeBoard.clientId, {kind: 'vision', line: `info string ${note}`})))
+                (note) => chrome.runtime.sendMessage({visionProgress: {tabId: msg.recognizeBoard.tabId, note}})))
             .then(sendResponse)
             .catch(e => sendResponse({error: String(e)}))
             .finally(() => { recognizing--; maybeGoIdle(); });
@@ -357,58 +278,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     }
     // what the host actually holds, for the diagnostics the panel cannot see from its side
     if (msg && msg.offscreenStat) {
-        sendResponse({clients: Object.keys(clients), searching: {...searching},
-                      loading: [...loading.keys()], queued: Object.fromEntries(
-                          Object.entries(pending).map(([k, v]) => [k, v.length]))});
-        return true;
+        const names = (which) => [...clients].filter(which).map(c => c.name);
+        sendResponse({clients: names(c => c.engine), searching: names(c => c.searching), loading: names(c => c.loading),
+                      queued: Object.fromEntries([...clients].map(c => [c.name, c.queue.length]))});
+        return;
     }
     // The worker found this document and is about to hand it a client: push a pending idle close back,
-    // or the close can land between its check and the client's `init`, which then reaches no listener.
-    if (msg && msg.offscreenHold) { maybeGoIdle(); sendResponse({held: true}); return; }
-    if (!msg || !msg.toOffscreen) return;
-    const {clientId, cmd} = msg;
-    // A line for a client that was disposed, or never opened: nothing here can answer it, and queued it
-    // would hold this document open (a panel on a native engine still sends `stop` to its old one).
-    if (cmd === 'uci' && !clients[clientId] && !loading.has(clientId) && !initArgs[clientId]) return;
-    lastSeen[clientId] = Date.now();   // any word from the panel renews its lease
-    // A ping renews the lease only: re-arming the idle timer would keep a document with no engine
-    // open forever behind a native, Remote or cloud panel.
-    if (cmd === 'ping') return;
-    if (cmd === 'init') {
-        initArgs[clientId] = [msg.engine, msg.variant, msg.maiaLevel, msg.elos];
-        sticky[clientId] = {};
-        // lines queued for the replaced load would run in the new engine ahead of its own
-        delete pending[clientId];
-        delete loadFailedAt[clientId];
-        startEngine(clientId, msg.engine, msg.variant, msg.maiaLevel, msg.elos);
-    } else if (cmd === 'uci') {
-        const engine = clients[clientId];
-        const line = msg.line || '';
-        if (/^go\b/.test(line)) searching[clientId] = (searching[clientId] || 0) + 1;
-        if (/^quit\b/.test(line)) searching[clientId] = 0;
-        const opt = /^setoption name (.+?) value /.exec(line);
-        if (opt && sticky[clientId]) sticky[clientId][opt[1]] = line;
-        if (engine) {
-            try { engine.uci(line); } catch (e) { send(clientId, {kind: 'error', error: String(e)}); }
-        } else if (!loading.has(clientId) && initArgs[clientId] && !/^(stop|quit)\b/.test(line)
-                   && Date.now() - (loadFailedAt[clientId] || 0) > RELOAD_BACKOFF_MS) {
-            // thrown away by the abandon sweep, and wanted again: respawn it (see initArgs)
-            console.log(`[Mephisto] offscreen: ${clientId} is back -- respawning its engine`);
-            // Lines queued during a failed load's backoff are KEPT: dropping them lost the position and go,
-            // and a respawn set off by the panel's isready probe came back idle ("Searching" for good).
-            const queued = pending[clientId] || [];
-            pending[clientId] = [...Object.values(sticky[clientId] || {}).filter(l => l !== line && !queued.includes(l)),
-                                 ...queued, line];
-            startEngine(clientId, ...initArgs[clientId]);
-        } else {
-            (pending[clientId] ??= []).push(line); // still loading -> queue
-        }
-    } else if (cmd === 'dispose') {
-        forgetClient(clientId);
-    }
-    // Re-arm, not just clear: a tab close disposes several client ids, and a clear on the second would
-    // cancel the close the first armed. A busy() client cannot be closed by this.
-    maybeGoIdle();
+    // or the close can land between its check and the client's port, which then reaches nobody.
+    if (msg && msg.offscreenHold) { maybeGoIdle(); sendResponse({held: true}); }
 });
 
 // a document nobody uses closes too (a panel with a native engine opens one and starts nothing in it)

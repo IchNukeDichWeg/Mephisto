@@ -168,7 +168,7 @@ const reader = (() => {
         shot.ghost = ghost;
         shot.img = picture(opts);
         shot.found = opts.gone ? {x: 170 + 88, y: 80 + 88, w: 528, h: 528} : {x: 170, y: 80, w: 704, h: 704};
-        const r = await c.recognize({dataUri: String.fromCharCode(65 + n++).repeat(64), crop, clientId: '1', variant});
+        const r = await c.recognize({dataUri: String.fromCharCode(65 + n++).repeat(64), crop, variant});
         return {...JSON.parse(JSON.stringify(r)), seen: shot.seen, searches};
     };
 })();

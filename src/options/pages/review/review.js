@@ -446,7 +446,7 @@ async function startRig(override, rules) {
     let firstErr = null, failed = 0;
     started.forEach((r, w) => {
         if (r.status === 'fulfilled') { engines.push(pending[w]); return; }
-        // disposed here or nowhere: in no rig, its lease ping would keep the offscreen document alive
+        // disposed here or nowhere: in no rig, its port would keep the offscreen document alive
         try { pending[w].dispose(); } catch (e2) { /* */ }
         firstErr = firstErr || r.reason;
         failed++;
@@ -3054,7 +3054,7 @@ async function takePanelGame(visit) {
     if (games.length === 1 && run && !run.disabled && !run.classList.contains('hidden')) run.click();
 }
 
-// On leaving the page: a Retry engine (the review's full hash) otherwise lived on, lease kept alive, until
+// On leaving the page: a Retry engine (the review's full hash) otherwise lived on until
 // the user came back to Review. A run is not stopped here: it is meant to go on meanwhile.
 function leaveRetry() {
     endRetry(false);

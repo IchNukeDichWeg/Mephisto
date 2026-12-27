@@ -1268,7 +1268,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
     ok('REVIEWA-2: Export and Fit stand in the report, off and hidden until a report offers them', ['rv_export', 'rv_fit'].every(id => html.indexOf(`id="${id}"`) > html.indexOf('id="rv_share"')
         && !shown(id) && /\bdisabled\b/.test($(id).tag)));
 }
-// ---- audit 3.1.330 REVIEWA-4: a pool engine that fails to start is disposed (no lease ping left behind) ----
+// ---- audit 3.1.330 REVIEWA-4: a pool engine that fails to start is disposed (no port left behind) ----
 (async () => {
     const rj = reviewSource();
     const startRigSrc = ['tr', 'PER_KIND_KEY', 'storedFor', 'startRig'].map(n => declSrc(rj, n)).join('\n') + '\n';
@@ -3831,9 +3831,8 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
        d.goCommand() === 'go depth 18' && t.goCommand() === 'go movetime 500' && maia.goCommand() === 'go');
     ok('G6: engines: WasmEngine.searchTimeout: 180 s for depth, 20x the movetime with a 30 s floor',
        d.searchTimeout() === 180000 && t.searchTimeout() === 30000 && t2.searchTimeout() === 40000);
-    ok('G6: engines: the client id is the slot name plus the page tag, "review" by default; one-pass nets are recognised by name',
-       /^g6@[a-z0-9]+$/.test(d.clientId) && /^review@/.test(new E.WasmEngine('x', {}).clientId)
-       && ['maia', 'maia2', 'maia3', 'elite-leela'].every(n => W({}, n).isMaia()) && !d.isMaia());
+    ok('G6: engines: one-pass nets are recognised by name',
+       ['maia', 'maia2', 'maia3', 'elite-leela'].every(n => W({}, n).isMaia()) && !d.isMaia());
     const heard = E.lineCollector();
     const took = [d.absorb(heard, 'info depth 10 seldepth 12 multipv 1 score cp 30 nodes 1000 pv e2e4 e7e5', 'b'),
                   d.absorb(heard, 'info depth 9 multipv 1 score cp 99 nodes 50 pv d2d4', 'b'),
@@ -4337,7 +4336,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
     // the 180 ms of a screen update pass, at once.
     const c = vm.createContext({MephistoConfig: settings, console: {log() {}, warn() {}}, navigator: {hardwareConcurrency: 8},
         setTimeout: (f, ms) => (ms === 180 ? setTimeout(f, 1) : {}), clearTimeout, setInterval: () => ({}), clearInterval() {},
-        chrome: {runtime: {sendMessage: (m) => { sent.push(m); }, onMessage: {addListener() {}, removeListener() {}}}}});
+        chrome: {runtime: {sendMessage: async () => {}}}});
     c.self = c; c.window = c;
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
     vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
@@ -4346,7 +4345,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
     const tick = () => new Promise(r => setImmediate(r));
     const settle = (p) => { const s = {state: 'pending'}; p.then(v => { s.state = 'resolved'; s.v = v; }, e => { s.state = 'rejected'; s.e = String(e.message || e); }); return s; };
     const eng = (id) => new E.WasmEngine('stockfish-18-nnue', {limitKind: 'depth', limitValue: 18, multipv: 1}, id);
-    const frame = (e, f) => e.onMessage({fromOffscreen: true, clientId: e.clientId, ...f});
+    const frame = (e, f) => e.onMessage(f);
     const FEN = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1';
 
     // a non-crash error frame (a failed load, a stray stderr line) is not a dead instance

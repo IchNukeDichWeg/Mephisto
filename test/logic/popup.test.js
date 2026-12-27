@@ -2,7 +2,7 @@
 // Run alone with: node test/logic/popup.test.js
 const {fs, vm, ROOT, ok, CHESS_PART, MephistoControls, theme, contrast, skip, chessWorld, eq, declSrc, clickWiring, panelFiles, panelSource, source, contentSource, workerSource, reviewSource, analysisSource, generalSource, declsOf, CONTENT_FILES, WORKER_FILES, REVIEW_FILES, ANALYSIS_FILES, GENERAL_FILES, offscreenSource, settings, liveKeys, liveKeysDecl} = require('./harness');
 const {python} = require('../python');
-const {fakeWorld} = require('../fake-world');
+const {fakeWorld, enginePorts} = require('../fake-world');
 // The humanize guard, time-control and match helpers in popup.js, by name: several vm checks below run them.
 const HZ_GUARD_NAMES = ['HZ_PIECE', 'HZ_HANG_MIN', 'HZ_NATURAL_HANG', 'HZ_WIN_CP', 'HZ_WIN_KEEP', 'HZ_PUNISH_CP', 'HZ_PUNISH_BLATANT_CP', 'HZ_PUNISH_KEEP',
     'HZ_LONG_MATE', 'HZ_LONG_MATE_SKIP', 'HZ_LONG_MATE_KEEP_CP', 'hz_take', 'hz_swap', 'hz_best_swap', 'hz_walked', 'hz_exposure', 'hz_loss', 'hz_hangs', 'hz_win_floor', 'hz_punish_keep', 'hz_mate_in',
@@ -785,10 +785,10 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     // was dead on all of them. Measured 2026-09-12 over a 24-move Maia-3 game: zero premove lines
     // before, sixteen after.
     const sent = [], c = chessWorld({setTimeout: () => 0, clearTimeout() {}, one_pass: false,
-        chrome: {runtime: {sendMessage: (m) => sent.push(m.cmd === 'uci' ? m.line : [m.cmd, m.maiaLevel, m.elos].flat().join(' ').trim())}}});
+        openEngine: (name, m, hear) => { sent.push(['init', m.maiaLevel, m.elos].flat().join(' ').trim()); hears.push(hear); return {postMessage: ({uci}) => sent.push(uci), disconnect: () => sent.push('dispose')}; }}), hears = [];
     vm.runInContext(`var ENGINE_CLIENT = '7', maia2 = null, premove_tracker = {}, is_one_pass = () => one_pass,
         config = {premove: true, autoplay: true, variant: 'chess', engine: 'maia3', maia3_elo: 1500, maia_level: '1500', maia2_oppo_elo: 1600};
-        ${declsOf(pj, ['maia2_client', 'maia2_dispose', 'maia2_kick'])}
+        ${declsOf(pj, ['maia2_dispose', 'maia2_kick'])}
         function ask(n, change) { Object.assign(config, change); premove_tracker = {fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 ' + n}; maia2_kick({pred: 'e7e5'}); }`, c);
     const ask = (n, change) => { sent.length = 0; c.ask(n, change); return sent.map(l => l.split(' ').filter(w => !/^(fen|setoption|name|value)$/.test(w)).slice(0, 4).join(' ')); };
     const reply = () => ['position rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq', 'go'];
@@ -802,6 +802,8 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     eq('...with Maia-2 both ratings', [ask(4, {engine: 'maia2', maia3_elo: 1700}), ask(5, {maia2_oppo_elo: 1650})], [['init 1700 1700 1600', ...reply()], ['SelfElo 1700', 'OppoElo 1650', ...reply()]]);
     c.maia2_dispose(); ask(6, {engine: 'maia'});
     eq('...a Maia-1 band is another net', ask(7, {maia_level: '1900'}), ['dispose', 'init 1900', ...reply()]);
+    sent.length = 0; hears.at(-1)({kind: 'error', error: 'net fetch failed'});
+    eq('...one whose load failed is freed, and the next position loads it again', [sent.slice(), ask(8)], [['dispose'], ['init 1900', ...reply()]]);
 }
 
 // ---- every engine is listed beside its own native twin ---------------------------------------------
@@ -1831,11 +1833,6 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        /if \(is_one_pass\(\) && config\.variant !== 'chess'\) \{\s*config\.variant = 'chess';/.test(psrc)
        && settings.variantFor('maia3', 'fischerandom') === 'chess'); }
 { const psrc = panelSource(); const csrc = contentSource();
-    const osrc = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8');
-    // lines queued while the engine loads are the panel's own stops and gos: an init must NOT drop them,
-    // or the bestmoves the panel is waiting to discard never come and it discards the real one instead
-    ok('...and a client init keeps the lines queued for it', !/sticky\[clientId\] = \{\};[\s\S]{0,420}delete pending\[clientId\];\s*initEngine\(clientId/.test(osrc)); }
-{ const psrc = panelSource(); const csrc = contentSource();
     ok('the header turn switch follows every position, including one from the FEN box', /update_turn_badge\(fen\);\s*console\.log\("on_new_pos", fen, startFen, moves\);/.test(psrc)); }
 { const psrc = panelSource(); const csrc = contentSource();
     ok('a page restored from the back/forward cache rebuilds its panel', /addEventListener\('pageshow', \(e\) => \{\s*if \(!e\.persisted \|\| !overlayEl\(PANEL_OVERLAY_ID\)\) return;\s*removeOverlay\(\);\s*toggleOverlay\(\);/.test(csrc)); }
@@ -2674,7 +2671,6 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     vm.runInContext('revive_if_engine_silent()', c);
     ok('REVIVE-FIRST-1: ...but nothing heard and nothing loading is not silence (no engine yet)', c.probes === 0, c.probes);
     ok('ready ends the load and restarts the silence clock', /if \(msg\.kind === 'ready'\) \{ engine_loading_since = 0; last_info_at = Date\.now\(\); return; \}/.test(s));
-    ok('offscreen: init drops lines queued for the load it replaces', /if \(cmd === 'init'\) \{[\s\S]{0,400}delete pending\[clientId\];[\s\S]{0,80}startEngine/.test(o));
 }
 // ---- audit 3.1.328 ENGINE-4: a Maia premove answer is paired with the kick that asked it ----
 {
@@ -2947,25 +2943,22 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const psrc = panelSource();
     const i = psrc.indexOf('function on_engine_response(message) {');
     const head = psrc.slice(i, psrc.indexOf('\n    last_info_at = Date.now();', i) + 1);
-    const a = psrc.indexOf('chrome.runtime.onMessage.addListener((msg) => {\n    if (!PANEL_BOOTED || !msg || !msg.fromOffscreen) return;');
-    const lsn = psrc.slice(a, psrc.indexOf('\n});\n', a) + 4);
+    const lsn = declSrc(psrc, 'hear_engine');
     const run = (frames, opts) => {
         let now = 0;
         const c = vm.createContext({console: {log() {}, warn() {}}, Date: {now: () => now}, setNow: (t) => { now = t; }});
         vm.runInContext(`var config = {}, pending_stops = 0, stop_charged_at = 0, search_active = false, last_info_at = 0, one_pass_owed = 0, passed = [];
-            var engine_loading_since = 0, listener = null; const ENGINE_LOAD_GRACE_MS = 60000;
-            const STOP_FLUSH_MS = 1500, PANEL_BOOTED = true, ENGINE_CLIENT = '7';
-            function maia2_client() { return '7:m2'; }
+            var engine_loading_since = 0; const ENGINE_LOAD_GRACE_MS = 60000;
+            const STOP_FLUSH_MS = 1500;
             function is_remote() { return false; } function is_one_pass() { return ${!!opts.onePass}; } function note_unsupported_variant() {}
             function download_progress_text() { return null; } function update_best_move() {} function on_engine_error() {}
-            const chrome = {runtime: {onMessage: {addListener: (f) => { listener = f; }}}};
             ${head} passed.push(message); }
             ${lsn}
             function abandon() { if (search_active) { pending_stops++; stop_charged_at = Date.now(); } search_active = false; }
             function go() { search_active = true; if (is_one_pass()) one_pass_owed++; }`, c);
         vm.runInContext(opts.load ? 'engine_loading_since = Date.now(); go();' : 'go();', c);   // (load starts,) go A
         c.setNow(200); vm.runInContext('abandon(); go();', c);                            // re-search: stop + go A2 queued
-        for (const [t, f] of frames) { c.setNow(t); vm.runInContext('listener', c)(Object.assign({fromOffscreen: true, clientId: '7'}, f)); }
+        for (const [t, f] of frames) { c.setNow(t); c.hear_engine(f); }
         return vm.runInContext('passed', c);
     };
     const L = (line) => ({kind: 'line', line});
@@ -3509,8 +3502,8 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
         const say = (x) => { for (const f of [...listeners]) f(x); };
         say({snapCaptured: m.captureAndRecognize.notify});           // the worker: the frame is taken
         seen.afterCapture = wrap.style.opacity;
-        say({fromOffscreen: true, clientId: '7', kind: 'vision', line: 'info string mephisto-download position.onnx 31000000 62000000'});
-        say({fromOffscreen: true, clientId: '8', kind: 'vision', line: 'info string mephisto-download bbox.onnx 1 2'});   // another tab's read
+        say({visionProgress: {tabId: 7, note: 'mephisto-download position.onnx 31000000 62000000'}});
+        say({visionProgress: {tabId: 8, note: 'mephisto-download bbox.onnx 1 2'}});   // another tab's read
         await new Promise(r => setImmediate(r));
         seen.duringRead = wrap.style.opacity;
         return {error: 'no board found'};
@@ -3522,20 +3515,18 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
     ok('...the recogniser\'s download progress is shown in the read line, only for this tab\'s read',
        msgs.includes('Downloading position.onnx: 50% of 62.0 MB (first use only)') && !msgs.some(t => /bbox/.test(t)), msgs);
     ok('...and the read\'s listener is gone afterwards', listeners.size === 0, listeners.size);
-    ok('...the engine listener ignores a screen read\'s progress', /if \(!PANEL_BOOTED \|\| !msg \|\| !msg\.fromOffscreen\) return;\n\s*if \(msg\.kind === 'vision'\) return;/.test(s));
     const bg = workerSource();
     ok('...the worker tells the asking tab right after captureVisibleTab, before the recognise',
        /captureVisibleTab\([\s\S]{0,600}chrome\.tabs\.sendMessage\(tab\.id, \{snapCaptured: notify\}[\s\S]{0,200}await ensureOffscreen\(\);[\s\S]{0,600}recognizeBoard/.test(bg));
-    // the offscreen host relays the recogniser's notes under the asking tab's id, as kind 'vision'
+    // the offscreen host sends the recogniser's notes with the asking tab's id; the worker passes them on
     const src = fs.readFileSync(ROOT + '/src/offscreen/offscreen.js', 'utf8').replace(/import\(/g, '__imp(');
     let listener; const out = [];
     const oc = {console: {log() {}}, Date, setTimeout: () => 0, setInterval: () => 0, clearTimeout() {}, window: {close() {}},
         __imp: async () => ({recognize: async (a, onNote) => { onNote?.('mephisto-download bbox.onnx 5 10'); return {placement: '8/8/8/8/8/8/8/8'}; }}),
-        chrome: {runtime: {sendMessage: (m) => out.push(m), onMessage: {addListener: (f) => listener = f}}}};
+        chrome: {runtime: {sendMessage: (m) => out.push(m), onMessage: {addListener: (f) => listener = f}, onConnect: {addListener() {}}}}};
     vm.createContext(oc); vm.runInContext(src, oc);
-    await new Promise(r => listener({recognizeBoard: {dataUri: 'x', clientId: '7'}}, {}, r));
-    ok('...and the offscreen host relays the recogniser\'s progress to the asking tab as kind vision',
-       out.some(m => m.fromOffscreen && m.clientId === '7' && m.kind === 'vision' && m.line === 'info string mephisto-download bbox.onnx 5 10'), out);
+    await new Promise(r => listener({recognizeBoard: {dataUri: 'x', tabId: 7}}, {}, r));
+    eq('...and the offscreen host names the asking tab with the recogniser\'s progress', out, [{visionProgress: {tabId: 7, note: 'mephisto-download bbox.onnx 5 10'}}]);
 })().catch(e => { fails++; console.log('FAIL ENGINEB-3 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 STUBS-3: the toolbar popup's orphan detector calls a healthy tab dead ----
 (async () => {
@@ -4279,7 +4270,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
        asked === 2 && vm.runInContext('own_book && own_book.fen === last_eval.fen && own_book.moves[0].uci', c) === 'e2e4',
        {asked, own_book: vm.runInContext('own_book', c)});
     const before = asked;
-    listeners.forEach(f => { try { f({fromOffscreen: true, kind: 'line', line: 'x'}); } catch (e) { /* */ } });
+    listeners.forEach(f => { try { f({visionProgress: {tabId: 1, note: 'x'}}); } catch (e) { /* */ } });
     ok('ANALYSISB-6: other messages do not touch the book state', asked === before);
 }
 // ---- audit 3.1.330 ANALYSISB-7: the panel's explorer box never shows the previous position's book moves ----
@@ -4399,17 +4390,17 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
     const tier = vm.runInContext('report && report.ccrStrength', ccr.c);
     ok('L24: ...and keeps its strength tier for the revisit\'s header', tier === 'Standard', tier);
 })();
-// ---- L12 (audit 3.1.330 follow-up): a chess tab whose panel never booted does not dispose the toolbar popup's engine ----
+// ---- L12 (audit 3.1.330 follow-up): a chess tab whose panel never booted has nothing to dispose ----
 {
     const slice = (a, b) => { const s = src.indexOf(a); const e = src.indexOf(b, s); return s < 0 || e < 0 ? '' : src.slice(s, e); };
     const sus = suspendOf(src);
     const stop = declSrc(src, 'stop_current_engine');
-    const m2 = slice('function maia2_client() {', '\nfunction maia2_kick(');
+    const m2 = declsOf(src, ['maia2_dispose', 'close_engine_port']);
     if (!sus || !stop || !m2) { fails++; console.log('FAIL L12: could not slice suspend / stop_current_engine / maia2_dispose'); }
     else {
         const sent = [];
-        const c = vm.createContext({chrome: {runtime: {sendMessage: (m) => sent.push(m.clientId + ' ' + m.cmd)}}, clearInterval: (t) => cleared.push(t), clearTimeout() {}}), cleared = [];
-        vm.runInContext(`var PANEL_BOOTED = false, panel_boot = 0, engine_start = 0, wasm_engine_loading = false, wasm_search_held = false, ENGINE_CLIENT = 'toolbar', panel_timers = [], maia2 = null, native_host = null,
+        const c = vm.createContext({port: (name) => ({disconnect: () => sent.push(name)}), clearInterval: (t) => cleared.push(t), clearTimeout() {}}), cleared = [];
+        vm.runInContext(`var PANEL_BOOTED = false, panel_boot = 0, engine_start = 0, wasm_engine_loading = false, wasm_search_held = false, engine_port = null, panel_timers = [], maia2 = null, native_host = null,
             engine_hint_arrows = [], user_arrows = [], ua_last_sent = '',
             setup_fen = null, snap_crop = null, setup_view = null, turn_override = null, turn_detected_prev = null, turn_detected_board = null, panel_rebuild_pending = false,
             puzzle_move_timer = null, puzzle_retry_timer = null, puzzle_defer_timer = null, puzzle_deferred = null, snap_gen = 0;
@@ -4417,10 +4408,9 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
             ${stop}\n${m2}\nvar P = {${sus}};`, c);
         vm.runInContext('panel_timers = [7, 8, 9]; P.suspend()', c);
         ok('L12: a panel closed before it stood stops everything it runs on a clock', cleared.join() === '7,8,9' && vm.runInContext('panel_timers.length', c) === 0, cleared);
-        ok('L12: suspend() in a never-booted copy (ENGINE_CLIENT still "toolbar") sends nothing to the offscreen host', sent.length === 0, sent);
-        vm.runInContext("PANEL_BOOTED = true; ENGINE_CLIENT = '42'; P.suspend()", c);
-        ok('...while a booted panel still disposes its own client and its :m2 on close',
-           sent.includes('42 dispose') && sent.includes('42:m2 dispose') && !sent.some(s => /^toolbar/.test(s)), sent);
+        ok('L12: suspend() in a never-booted copy closes no engine', sent.length === 0, sent);
+        vm.runInContext("PANEL_BOOTED = true; engine_port = port('main'); maia2 = {port: port('m2')}; P.suspend(); P.suspend()", c);
+        eq('...while a booted panel closes its engine and the one for Maia\'s reply, once', sent, ['main', 'm2']);
     }
 }
 // ---- L10 (audit 3.1.330 follow-up): the toolbar popup's Read Position asks for no snapCaptured notice ----
@@ -4596,7 +4586,7 @@ print(json.dumps(r))`;
     // engine loads, then initPanel's REAL re-fetch statement. The held search must still be driven.
     const uci = [], calls = [];
     const d = vm.createContext({console: {log() {}, warn() {}}, uci, calls, Worker: class {}, Promise, JSON, Date, Math, setTimeout});
-    d.chrome = {runtime: {sendMessage: (m) => { if (m.cmd === 'uci') uci.push(m.line); return Promise.resolve(); }}};
+    d.chrome = {runtime: {sendMessage: async () => {}}};
     try {
         const refetch = sl('    if (!setup_fen) last_eval.fen = \'\';', '    push_config();  // resets');
         vm.runInContext(`var config = {engine: 'stockfish-18-nnue', variant: 'chess', memory: 64, threads: 1, elo: 0, premove: false, maia_level: '1500', skill_level: 40, rodent_personality: '---', maia3_elo: 1500, maia2_oppo_elo: 1500};
@@ -4604,7 +4594,7 @@ print(json.dumps(r))`;
             var pending_stops = 0, one_pass_owed = 0, search_active = false, stop_charged_at = 0, remote_gen = 0, native_inflight = null;
             var search_threads_set = null, search_multipv_set = null, remote_multipv_set = null, engine_loading_since = 0, last_go = '', engine_net_seen = '';
             var last_eval = {fen: ''}, last_pos = {startFen: null, moves: ''}, setup_fen = null, analysed_push_key = null;
-            var offscreen_engine = {uci: (l) => uci.push(l)}; var ENGINE_CLIENT = 'toolbar', IS_CONTENT_SCRIPT = true;
+            var offscreen_engine = {uci: (l) => uci.push(l)}; var ENGINE_CLIENT = '7', openEngine = () => ({}), hear_engine = () => {}, close_engine_port = () => {}, engine_port;
             var is_remote = () => false, effective_multipv = () => 1, send_elo_options = () => {}, wasm_hash_mb = () => 64, search_hash_set = null, update_engine_id = () => {}, on_engine_error = (e) => { throw new Error(e); };`
             + declSrc(psrc, 'WASM_ENGINES') + sl('let engine_start = 0;', 'function send_engine_uci(')
             + sl('function send_engine_uci(', '// The WASM heap is capped') + sl('function abandon_search()', 'function remote_result_gate(') + `
@@ -5426,8 +5416,8 @@ print(json.dumps(r))`;
     const c = vm.createContext({console, setTimeout: (f, ms) => { timers.push({f, ms}); }, clearTimeout() {},
         chrome: {runtime: {sendMessage() {}, connect: () => ({onMessage: {addListener() {}}, onDisconnect: {addListener() {}},   // like Chrome: our own disconnect fires nothing here
             postMessage: (m) => posted.push(m.cmd), disconnect() { closed++; }})}}});
-    vm.runInContext(`var self = globalThis, engine_start = 0, wasm_engine_loading = false, wasm_search_held = false, ENGINE_CLIENT = '7';
-        function native_port_name() { return 'tetrarch-native'; } function abandon_search() {} function maia2_dispose() {}
+    vm.runInContext(`var self = globalThis, engine_start = 0, wasm_engine_loading = false, wasm_search_held = false;
+        function close_engine_port() {} function native_port_name() { return 'tetrarch-native'; } function abandon_search() {} function maia2_dispose() {}
         ${source('src/scripts/native-client.js')}\n${declsOf(s, ['native_host', 'native_client', 'stop_current_engine'])}`, c);
     const ask = (name) => c.native_client().send('analyse', {fen4: name}, {timeoutMs: 41000}).then(() => settled.push(name + ' answered'), e => settled.push(name + ' ' + e.message));
     const flush = () => new Promise(r => setImmediate(r));
@@ -5460,8 +5450,8 @@ print(json.dumps(r))`;
     let hear, bye, last;
     const c = vm.createContext({console, Map, Promise, setTimeout() {}, clearTimeout() {}, chrome: {runtime: {sendMessage() {}, connect: () => ({onMessage: {addListener(f) { hear = f; }}, onDisconnect: {addListener(f) { bye = f; }},
         postMessage: m => { sent.push(m); last = m.id; }, disconnect() {}})}}});
-    vm.runInContext(`var config = {engine: 'fairy-native'}, premove_tracker = {fen: 'F'}, remote_multipv_set = 2, remote_gen = 0, wasm_engine_loading, wasm_search_held, engine_start = 0, ENGINE_CLIENT = '7', self = globalThis;
-        function uses_native() { return true; } function native_port_name() { return 'fairy-native'; } function abandon_search() {} function maia2_dispose() {} function err_fail(code) { return new Error(code); } function on_native_info() {}
+    vm.runInContext(`var config = {engine: 'fairy-native'}, premove_tracker = {fen: 'F'}, remote_multipv_set = 2, remote_gen = 0, wasm_engine_loading, wasm_search_held, engine_start = 0, self = globalThis;
+        function close_engine_port() {} function uses_native() { return true; } function native_port_name() { return 'fairy-native'; } function abandon_search() {} function maia2_dispose() {} function err_fail(code) { return new Error(code); } function on_native_info() {}
         function remote_engine_options() { return {UCI_Elo: 1600, UCI_Variant: 'atomic'}; }
         ${source('src/scripts/native-client.js')}\n${declsOf(s, ['native_host', 'native_client', 'native_send', 'NATIVE_BOARDLESS_VARIANTS', 'stop_current_engine', 'request_remote_analysis'])}`, c);
     const failed = [], ask = () => { c.request_remote_analysis('F', 100).catch(e => failed.push(!!e.permanent)); return flush(); };
@@ -5533,28 +5523,26 @@ print(json.dumps(r))`;
 (async () => {
     const {fakeClock} = require('../fake-world');
     // the whole part file against a host that loads in 50 ms and answers a go in 300 ms; like offscreen.js, a
-    // disposed client never speaks again, and the next one has the same id
+    // disposed engine never speaks again, and the next one has the same name
     const rig = (file, part, popup, host = {}) => {
-        const clock = fakeClock(), sent = [], hosts = {}; let listeners = [];
-        const say = (clientId, m) => { for (const f of [...listeners]) f({fromOffscreen: true, clientId, ...m}); };
+        const clock = fakeClock(), sent = []; let last;
+        const say = (m) => last.say(m);   // the newest engine
         const c = vm.createContext({console, URL, Date: {now: clock.now}, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout,
-            chrome: {runtime: {onMessage: {addListener: (f) => listeners.push(f), removeListener: (f) => { listeners = listeners.filter(x => x !== f); }},
-                sendMessage: (m) => {
-                    if (m.ensureOffscreen) return new Promise(r => clock.setTimeout(r, 10));
-                    sent.push({at: clock.at(), id: m.clientId, what: m.line || m.cmd});
-                    if (m.cmd === 'dispose') delete hosts[m.clientId];
-                    if (m.cmd === 'init') { const h = hosts[m.clientId] = {}; if (host.fails) { say(m.clientId, {kind: 'error', error: host.fails}); return Promise.resolve(); }
-                        const loaded = () => { if (hosts[m.clientId] === h) say(m.clientId, {kind: 'ready'}); };
-                        for (let t = 50000; t < host.load; t += 50000) clock.setTimeout(() => say(m.clientId, {kind: 'line', line: 'info string mephisto-download n 1 2'}), t);
-                        clock.setTimeout(loaded, host.load || 50); }
-                    const h = hosts[m.clientId]; if (!h || !m.line || c.deaf) return Promise.resolve();
-                    if (m.line.startsWith('position fen ')) h.fen = m.line.slice(13);
-                    const elo = /^go probs (\d+)/.exec(m.line)?.[1];   // Maia-3: another move, and other odds, for a player under 1000
+            chrome: {runtime: {sendMessage: () => new Promise(r => clock.setTimeout(r, 10)),
+                connect: enginePorts((h, m) => {
+                    const line = m?.uci; last = h;
+                    sent.push({at: clock.at(), id: h.id, what: !m ? 'dispose' : line || 'init'});
+                    if (m?.init) { if (host.fails) { clock.setTimeout(() => h.say({kind: 'error', error: host.fails}), 0); return; }
+                        for (let t = 50000; t < host.load; t += 50000) clock.setTimeout(() => h.say({kind: 'line', line: 'info string mephisto-download n 1 2'}), t);
+                        clock.setTimeout(() => h.say({kind: 'ready'}), host.load || 50); }
+                    if (!line || c.deaf) return;
+                    if (line.startsWith('position fen ')) h.fen = line.slice(13);
+                    const elo = /^go probs (\d+)/.exec(line)?.[1];   // Maia-3: another move, and other odds, for a player under 1000
                     if (elo) { const at = h.fen, side = at.split(' ')[1] === 'w' ? ['a2a3', 'b2b3'] : ['a7a6', 'b7b6'], [x, y] = elo < 1000 ? side.reverse() : side;
-                        clock.setTimeout(() => { if (hosts[m.clientId] === h) for (const l of [`info string maiaprobs ${x} 6000 ${y} 2500`, `bestmove ${x}`]) say(m.clientId, {kind: 'line', line: l}); }, 300); return Promise.resolve(); }
-                    if (m.line.startsWith('go')) { const mv = h.fen.split(' ')[1] === 'w' ? 'a2a3' : 'a7a6';
-                        clock.setTimeout(() => { if (hosts[m.clientId] === h) for (const l of [`info depth 1 multipv 1 score cp 30 maiaprob 5000 pv ${mv}`, `bestmove ${mv}`]) say(m.clientId, {kind: 'line', line: l}); }, 300); }
-                    return Promise.resolve(); }}}});
+                        clock.setTimeout(() => { for (const l of [`info string maiaprobs ${x} 6000 ${y} 2500`, `bestmove ${x}`]) h.say({kind: 'line', line: l}); }, 300); return; }
+                    if (line.startsWith('go')) { const mv = h.fen.split(' ')[1] === 'w' ? 'a2a3' : 'a7a6';
+                        clock.setTimeout(() => { for (const l of [`info depth 1 multipv 1 score cp 30 maiaprob 5000 pv ${mv}`, `bestmove ${mv}`]) h.say({kind: 'line', line: l}); }, 300); }
+                })}}});
         c.self = c; c.MephistoParts = {}; c.popup = {ENGINE_CLIENT: '7', ...popup};
         vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
         for (const f of ['offscreen-client.js', file]) vm.runInContext(source('src/popup/' + f), c);
@@ -5603,13 +5591,13 @@ print(json.dumps(r))`;
         for (let i = 0; i < 6; i++) { note(r, log, i, r.P.human_probs(W, 1500, always)); await r.clock.run(4000); }
         const first = asked(r).length;
         await r.clock.run(10000); note(r, log, 'later', r.P.human_probs(W, 1500, always)); await r.clock.run(100);
-        eq('MAIA-CLIENT: a failed load is tried again after 30 s, not with every engine frame', [log.map(l => l[1]), first, asked(r).length],
-           [['MPH-N01', ...Array(5).fill('engine load failed, retrying later'), 'MPH-N01'], 1, 2]);
+        eq('MAIA-CLIENT: a failed load is tried again after 30 s, not with every engine frame', [log.map(l => l[1]), first, asked(r)],
+           [['MPH-N01', ...Array(5).fill('engine load failed, retrying later'), 'MPH-N01'], 2, ['init', 'dispose', 'init', 'dispose']]);
     }
     {
         const r = human(), log = []; r.world.deaf = true;
         note(r, log, 'crash', r.P.human_probs(W, 1500, always)); await r.clock.run(200);
-        r.say('7:hr', {kind: 'error', error: 'RuntimeError: unreachable'}); await r.clock.run(1); const at = asked(r).length;
+        r.say({kind: 'error', error: 'RuntimeError: unreachable'}); await r.clock.run(1); const at = asked(r).length;
         r.world.deaf = false; note(r, log, 'soon', r.P.human_probs(W, 1500, always)); await r.clock.run(1000); const soon = asked(r).length;
         await r.clock.run(30000); note(r, log, 'later', r.P.human_probs(W, 1500, always)); await r.clock.run(1000);
         eq('MAIA-CLIENT: a crash ends the question at once, not after 15 s, and the net is loaded again after 30 s, not with every engine frame',
@@ -5619,7 +5607,7 @@ print(json.dumps(r))`;
     {
         const r = human(), log = []; r.world.deaf = true;
         note(r, log, 'crash', r.P.human_probs(W, 1500, always)); await r.clock.run(200);
-        r.say('7:hr', {kind: 'error', error: 'RuntimeError: unreachable'}); await r.clock.run(1);
+        r.say({kind: 'error', error: 'RuntimeError: unreachable'}); await r.clock.run(1);
         r.world.deaf = false; r.P.dispose_threat_human(); note(r, log, 'new', r.P.human_probs(W, 1500, always)); await r.clock.run(1000);
         eq('CLIENT-GONE: a panel rebuilt after a crash loads the net at once, not 30 s after the crash', log.map(l => l.slice(0, 2)), [['crash', null], ['new', 'a2a3 0.6']]);
     }
@@ -5702,7 +5690,7 @@ print(json.dumps(r))`;
         eq('ARROWS: a failed load is marked on every arrow after one download, not one for each, and tried again 30 s later', [down, labels.at(-1), inits()], [['\u2013,\u2013', 1], '-30,-30', 2]);
         // it crashes in a search; an arrow drawn 28 s later waits the 2 s that are left, not 30 s of its own
         r.world.deaf = true; r.P.set_user_arrows(['c2c4']); await r.clock.run(200);
-        r.say('7:ua', {kind: 'error', error: 'RuntimeError: unreachable'}); r.world.deaf = false; await r.clock.run(28000);
+        r.say({kind: 'error', error: 'RuntimeError: unreachable'}); r.world.deaf = false; await r.clock.run(28000);
         r.P.set_user_arrows(['c2c4', 'b2b4']); await r.clock.run(1000); const refused = [labels.at(-1), inits()]; await r.clock.run(2000);
         eq('ARROWS: an arrow drawn while a failed engine is not loaded again yet gets its eval when that time is over', [refused, labels.at(-1), inits()], [['\u2013,\u2013', 2], '-30,-30', 3]);
         r.P.close_user_arrows();
@@ -6467,8 +6455,8 @@ print(json.dumps(r))`;
     const sent = [], box = {textContent: ''}, state = {config: {engine: 'stockfish-19-nnue', threads: 2}, ENGINE_CLIENT: '7', installed_natives: null, search_active: false,
         PANEL_ROOT: {getElementById: id => id === 'engine-notice' ? box : {options: [{value: 'sf-native', textContent: 'SF native'}]}}, show_notice() {}, i18n: (k, d, v) => d.replace(/\{(\w+)\}/g, (m, x) => v[x])};
     const stored = {}, c = {console: {log() {}}, navigator: {hardwareConcurrency: 4}, setTimeout, clearTimeout, MephistoParts: {}, MephistoConfig: {__proto__: settings, get: k => stored[k], set: (k, v) => { stored[k] = v; }}, 
-        chrome: {runtime: {sendMessage: async m => { if (m.toOffscreen) sent.push(m.line ?? m.cmd); }, onMessage: {addListener: f => hears.add(f), removeListener: f => hears.delete(f)}}}};
-    const hears = new Set(), say = (m) => { for (const f of [...hears]) f({fromOffscreen: true, clientId: '7:bn', ...m}); };
+        chrome: {runtime: {sendMessage: async () => {}, connect: enginePorts((p, m) => { port = p; sent.push(!m ? 'dispose' : m.uci ?? 'init'); })}}};
+    let port; const say = (m) => port.say(m);
     c.self = c; vm.createContext(c); for (const f of ['offscreen-client.js', 'speed-advice.js']) vm.runInContext(source('src/popup/' + f), c);
     const tick = () => new Promise(r => setImmediate(r)), P = c.MephistoParts.speedAdvice(state);
     for (let i = 0; i < 4; i++) P.record_advice_nps(400000);
@@ -6476,10 +6464,10 @@ print(json.dumps(r))`;
     state.installed_natives = new Set(['rodent-native']); P.maybe_advise_engine(); await tick(); say({kind: 'ready'}); await tick();
     eq('ADVICE: the bench runs at the Threads setting, as the live samples did', sent, ['init', 'setoption name Threads value 2', 'position startpos', 'go depth 12']);
     say({kind: 'line', line: 'info depth 11 nps 100000'}); say({kind: 'line', line: 'info depth 12 nps 900000'}); say({kind: 'line', line: 'bestmove e2e4'}); await tick();
-    ok('ADVICE: ...a faster small net is named, and its engine is freed', /900k/.test(box.textContent) && stored.engine_advised === 'true' && sent.at(-1) === 'dispose' && !hears.size, [box.textContent, sent]);
+    ok('ADVICE: ...a faster small net is named, and its engine is freed', /900k/.test(box.textContent) && stored.engine_advised === 'true' && sent.at(-1) === 'dispose', [box.textContent, sent]);
     const R = c.MephistoParts.speedAdvice(state); box.textContent = stored.engine_advised = ''; sent.length = 0; for (let i = 0; i < 4; i++) R.record_advice_nps(400000);
     await tick(); say({kind: 'ready'}); await tick(); say({kind: 'line', line: 'info depth 12 nps 900000'}); say({kind: 'error', error: 'RuntimeError: unreachable'}); await tick();
-    ok('ADVICE: ...one that crashed is not, and is freed too', box.textContent === '' && sent.at(-1) === 'dispose' && !hears.size, [box.textContent, sent]);
+    ok('ADVICE: ...one that crashed is not, and is freed too', box.textContent === '' && sent.at(-1) === 'dispose', [box.textContent, sent]);
     const Q = c.MephistoParts.speedAdvice({...state, installed_natives: new Set(['sf-native'])}); stored.engine_advised = ''; for (let i = 0; i < 4; i++) Q.record_advice_nps(400000);
     await tick(); ok('ADVICE: an installed native Stockfish is named', /^SF native is installed/.test(box.textContent), box.textContent);
 })().catch(e => { fails++; console.log('FAIL ADVICE threw: ' + (e && e.stack || e)); });
@@ -8933,8 +8921,8 @@ const G1 = (() => {
        /registerFormElement\('user_arrow_evals', '[^']+:', 'checkbox'\)/.test(gj) && /registerFormElement\('user_arrow_replies', '[^']+:', 'input'\)/.test(gj) && settings.settingDefault('user_arrow_replies') === 0
        && /id="user_arrow_evals_checkbox"/.test(gh) && /id="user_arrow_replies_input"/.test(gh)
        && settings.settingDefault('user_arrow_evals') === false && live.includes('user_arrow_evals') && live.includes('user_arrow_replies'));
-    ok('...the arrow engine is freed with the tab, and closing the panel closes the arrows',
-       /for \(const sub of \[[^\]]*':ua'[^\]]*\]\) \{\s*chrome\.runtime\.sendMessage\(\{toOffscreen: true, clientId: String\(tabId\) \+ sub, cmd: 'dispose'\}/.test(bg) && /try \{ close_user_arrows\(\); \}/.test(psrc));
+    ok('...closing the panel closes the arrows',
+       /try \{ close_user_arrows\(\); \}/.test(psrc));
     const MOVE_PATHS = ['on_engine_best_move', 'resolve_best', 'show_best', 'decide_best', 'autoplay_best_move', 'choose_move', 'humanize_pick', 'hz_reflex', ...HZ_DEVIATION, 'hz_tc_think', 'hz_pace_think', 'request_automove', 'premove_certified', 'premove_reply_playable'];
     ok('DISPLAY ONLY: no move path reads the arrows or their evals',
        MOVE_PATHS.every(n => !/user_arrow|ua_/.test(fnOf(psrc, n))));

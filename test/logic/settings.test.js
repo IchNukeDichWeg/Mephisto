@@ -1,6 +1,7 @@
 // Logic checks: the options pages, config store and locales.
 // Run alone with: node test/logic/settings.test.js
 const {fs, vm: nodeVm, ROOT, ok, eq, declSrc, methodSrc, panelFiles, panelSource, source, contentSource, workerSource, reviewSource, analysisSource, generalSource, WORKER_FILES, theme, contrast, settings, texts, liveKeys} = require('./harness');
+const {enginePorts} = require('../fake-world');
 // general.js takes `t` off MephistoI18n once at its top; a context for one piece of it, given the one, has the other
 const vm = {...nodeVm, createContext: (o = {}) => nodeVm.createContext(o.MephistoI18n && !o.t ? Object.assign(o, {t: (...a) => o.MephistoI18n.t(...a)}) : o)};
 const {optionsShell} = require('../options-shell');
@@ -754,14 +755,13 @@ const HOTKEY_METHODS = ['pullConfigValues', 'onResetConfigValues'];
 // ---- audit 3.1.347 GAP-14: a WASM Stockfish on an options page is switched to Chess960 for a Chess960 game, and only then ----
 (async () => {
     const sentTo = async (name, variant) => {
-        const sent = []; let hear;
-        const c = vm.createContext({MephistoConfig: settings, console, setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {},
-            chrome: {runtime: {connect: () => ({postMessage() {}, disconnect() {}}), onMessage: {addListener: f => { hear = f; }, removeListener() {}},
-                sendMessage: async (m) => {
-                    if (m.cmd === 'uci') sent.push(m.line);
-                    const back = m.cmd === 'init' ? {kind: 'ready'} : m.line === 'isready' ? {kind: 'line', line: 'readyok'} : null;
-                    if (back) setImmediate(() => hear({fromOffscreen: true, clientId: m.clientId, ...back}));
-                }}}});
+        const sent = [];
+        const c = vm.createContext({MephistoConfig: settings, console, setTimeout, clearTimeout, chrome: {runtime: {sendMessage: async () => {},
+            connect: enginePorts((port, m) => {
+                if (m?.uci) sent.push(m.uci);
+                const back = m?.init ? {kind: 'ready'} : m?.uci === 'isready' ? {kind: 'line', line: 'readyok'} : null;
+                if (back) setImmediate(() => port.say(back));
+            })}}});
         c.self = c; c.MephistoReviewCore = {MATE_CP: 100000};
         vm.runInContext(source('src/scripts/native-client.js') + source('src/options/util/engines.js'), c);
         const e = new c.MephistoEngines.WasmEngine(name, {variant, threads: 1, hash: 16, multipv: 1});
@@ -2143,13 +2143,16 @@ const HOTKEY_METHODS = ['pullConfigValues', 'onResetConfigValues'];
 }
 (async () => {
     // A FAILED ENGINE START FREES WHAT IT ARMED. The Analysis page rebuilds its engine on every cursor
-    // move while the net will not load; each failed WasmEngine.start() used to leave its 15 s ping,
-    // its lease port and its onMessage listener running, and a NativeEngine whose configure was
-    // refused kept its host port open.
+    // move while the net will not load; an engine lives as long as its port, so a failed start that left its port
+    // open would keep the document and its memory, and a NativeEngine whose configure was refused its host.
     const src = source('src/scripts/native-client.js') + source('src/options/util/engines.js');
-    const intervals = new Set(); let nextId = 1;
-    const listeners = new Set(); const ports = [];
+    const ports = [], lines = [];
     let initReply = {kind: 'error', error: 'net fetch failed'};
+    const engines = enginePorts((port, m) => {
+        if (m?.init) { ports.push(port); if (initReply) Promise.resolve().then(() => port.say(initReply)); }
+        if (m?.uci) lines.push(m.uci);
+        if (m?.uci === 'isready') Promise.resolve().then(() => port.say({kind: 'line', line: 'readyok'}));
+    });
     const mkPort = (name) => {
         const p = {name, open: true, msg: [], disc: [], sent: [],
             onMessage: {addListener: (f) => p.msg.push(f)}, onDisconnect: {addListener: (f) => p.disc.push(f)},
@@ -2158,20 +2161,10 @@ const HOTKEY_METHODS = ['pullConfigValues', 'onResetConfigValues'];
         ports.push(p); return p;
     };
     const chrome = {runtime: {
-        sendMessage: async (m) => {
-            if (m && m.toOffscreen && m.cmd === 'init') {
-                const r = {fromOffscreen: true, clientId: m.clientId, ...initReply};
-                Promise.resolve().then(() => [...listeners].forEach(f => f(r)));
-            }
-            return undefined;
-        },
-        onMessage: {addListener: (f) => listeners.add(f), removeListener: (f) => listeners.delete(f)},
-        connect: ({name}) => mkPort(name),
+        sendMessage: async () => {},
+        connect: ({name}) => /^mephisto-engine:/.test(name) ? engines({name}) : mkPort(name),
     }};
-    const ctx = {MephistoConfig: settings, console: {log() {}, warn() {}}, chrome,
-        setInterval: () => { const id = nextId++; intervals.add(id); return id; },
-        clearInterval: (id) => intervals.delete(id),
-        setTimeout: () => 0, clearTimeout() {}};
+    const ctx = {MephistoConfig: settings, console: {log() {}, warn() {}}, chrome, setTimeout: () => 0, clearTimeout() {}};
     ctx.self = ctx;
     ctx.self.MephistoReviewCore = {parseInfo: () => null};
     vm.createContext(ctx);
@@ -2182,52 +2175,36 @@ const HOTKEY_METHODS = ['pullConfigValues', 'onResetConfigValues'];
     for (let i = 0; i < 3; i++) {
         try { await makeEngine('stockfish-18-nnue', opts, 'analysis').start(); } catch (e) { threw++; }
     }
-    const leaseOpen = ports.filter(p => p.open && /^mephisto-engine-lease:/.test(p.name)).length;
     ok('ENGINES-1 (3.1.335): three failed WASM starts all throw', threw === 3, threw);
-    ok('ENGINES-1 (3.1.335): a failed WASM start leaves no keepAlive interval, lease port or onMessage listener behind',
-       intervals.size === 0 && leaseOpen === 0 && listeners.size === 0,
-       {intervals: intervals.size, ports: leaseOpen, listeners: listeners.size});
+    eq('ENGINES-1 (3.1.335): ...and none leaves its port open', ports.map(p => p.open), [false, false, false]);
 
-    // a start that works keeps all three, and its dispose frees them
+    // a start that works keeps its port, and its dispose closes it
     initReply = {kind: 'ready'};
     const good = makeEngine('stockfish-18-nnue', opts, 'analysis');
-    const started = good.start();
-    // isready: answer readyok once the engine asks for it
-    const origSend = chrome.runtime.sendMessage;
-    chrome.runtime.sendMessage = async (m) => {
-        if (m && m.cmd === 'uci' && m.line === 'isready') Promise.resolve().then(() => [...listeners].forEach(f => f({fromOffscreen: true, clientId: m.clientId, kind: 'line', line: 'readyok'})));
-        return origSend(m);
-    };
-    await started;
-    ok('ENGINES-1 (3.1.335): a WASM start that succeeds keeps its ping, port and listener',
-       intervals.size === 1 && listeners.size === 1 && ports.filter(p => p.open).length === 1);
+    await good.start();
+    eq('ENGINES-1 (3.1.335): a WASM start that succeeds keeps its port', ports.filter(p => p.open).map(p => p.id), ['analysis']);
+    lines.length = 0;
     // ---- new numbers for an engine that is up ----
-    const {retune} = ctx.self.MephistoEngines, lines = [];
-    const send1 = chrome.runtime.sendMessage;
-    chrome.runtime.sendMessage = async (m) => { if (m?.cmd === 'uci') lines.push(m.line); return send1(m); };
+    const {retune} = ctx.self.MephistoEngines;
     const tuned = [await retune(good, {...opts, threads: 2, hash: 64, wdl: true}), await retune(good, {...opts, threads: 2, hash: 64})];
     eq('a running engine is sent the numbers that changed and nothing else', [tuned, lines.splice(0)],
        [[true, true], ['setoption name Threads value 2', 'setoption name Hash value 64', 'setoption name UCI_ShowWDL value true']]);
     eq('...less memory asks for a new engine and sends nothing', [await retune(good, {...opts, hash: 16, threads: 1}), lines.splice(0)], [false, []]);
-    const net = makeEngine('maia', {...opts}, 'analysis-human');
+    const net = makeEngine('maia', {...opts}, 'analysis-human'); net.port = engines({name: 'mephisto-engine:x'});
     net.configure({threads: 1, hash: 16, multipv: 5});
     eq('a human net is told how many lines to answer with, not threads or memory', lines.splice(0), ['setoption name MultiPV value 5']);
-    chrome.runtime.sendMessage = send1;
     good.dispose();
-    ok('ENGINES-1 (3.1.335): ...and its dispose frees them', intervals.size === 0 && listeners.size === 0);
+    ok('ENGINES-1 (3.1.335): ...and its dispose closes it', ports.every(p => !p.open));
 
-    // a dispose DURING start (Stop pressed while the net loads) is not followed by a second one
+    // a dispose DURING start (Stop pressed while the net loads)
     initReply = null;
-    let disposes = 0;
-    const send2 = chrome.runtime.sendMessage;
-    chrome.runtime.sendMessage = async (m) => { if (m && m.cmd === 'dispose') disposes++; if (m && m.cmd === 'init') return; return send2(m); };
     const mid = makeEngine('stockfish-18-nnue', opts, 'analysis');
     const p = mid.start().catch(e => e);
     for (let i = 0; i < 5; i++) await Promise.resolve();
     mid.dispose();
     const err = await p;
-    ok('ENGINES-1 (3.1.335): a start cancelled by dispose rejects once and sends one dispose',
-       /disposed/.test(String(err && err.message)) && disposes === 1, [String(err && err.message), disposes]);
+    ok('ENGINES-1 (3.1.335): a start cancelled by dispose rejects and leaves no port open',
+       /disposed/.test(String(err && err.message)) && ports.length === 5 && ports.every(p => !p.open), [String(err && err.message), ports.length]);
 
     // native: a refused configure closes the host port
     const nat = makeEngine('sf-native', opts, 'analysis');
@@ -2588,7 +2565,7 @@ const HOTKEY_METHODS = ['pullConfigValues', 'onResetConfigValues'];
         const mv = 'mv-' + fen;
         sent.push('answered ' + fen);
         for (const line of [`info depth 1 multipv 1 score cp 10 pv ${mv}`, `bestmove ${mv}`]) {
-            c.E.onMessage({fromOffscreen: true, clientId: c.E.clientId, kind: 'line', line});
+            c.E.onMessage({kind: 'line', line});
         }
     };
     const pump = () => { while (!hold && jobs.length) { const f = jobs.shift(); Promise.resolve().then(() => answer(f)); } };
@@ -2598,14 +2575,14 @@ const HOTKEY_METHODS = ['pullConfigValues', 'onResetConfigValues'];
             parseInfo: (l) => { const m = /^info depth (\d+) multipv (\d+) score cp (-?\d+) pv (\S+)/.exec(l); return m ? {depth: +m[1], multipv: +m[2], score: +m[3], pv: [m[4]], nodes: 0} : null; },
             toWhiteCp: (s) => s,
         },
-        chrome: {runtime: {sendMessage: (m) => {
-            sent.push(m.line || m.cmd);
-            if (m.cmd !== 'uci') return;
-            if (/^position fen /.test(m.line)) cur = m.line.slice(13);
-            else if (m.line === 'go') { jobs.push(cur); pump(); }
-        }}}});
+        });
     vm.runInContext(['lineCollector', 'WasmEngine', 'NATIVE_DEPTH_CAP_MS', 'NATIVE_INFINITE_MS', 'NATIVE_VARIANT_ENGINES'].map(n => declSrc(ej, n)).join('\n')
         + ';this.E = new WasmEngine("maia", {multipv: 1}, "analysis-human"); this.E.disposed = false;', c);
+    c.E.port = {disconnect() {}, postMessage: ({uci}) => {
+        sent.push(uci);
+        if (/^position fen /.test(uci)) cur = uci.slice(13);
+        else if (uci === 'go') { jobs.push(cur); pump(); }
+    }};
     // the burst after ensureHuman(): three positions asked back to back, none awaited before the next
     const ps = ['F1', 'F2', 'F3'].map(f => c.E.analyse(f, 'w'));
     const got = (await Promise.all(ps)).map(r => r.lines.map(l => l.pv[0]).join());
@@ -2627,61 +2604,23 @@ const HOTKEY_METHODS = ['pullConfigValues', 'onResetConfigValues'];
     ok('ENGINES-1 (3.1.337): dispose() rejects the running AND the queued analyse(), and the queued one sends nothing',
        r[0] === 'engine disposed' && r[1] === 'engine disposed' && !sent.includes('position fen F6'), [r, sent]);
 })().catch(e => { fails++; console.log('FAIL ENGINES-1 (3.1.337) threw: ' + (e && e.stack || e)); });
-// ---- ENGINES-2 (3.1.337): two options tabs asking for the same engine slot get different offscreen clients ----
-{
-    const ej = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
-    // each tab is its own JS realm: load the REAL class twice, once per "tab"
-    const tab = () => {
-        const sent = [];
-        const c = vm.createContext({console, setTimeout, clearTimeout, clearInterval, Math, Promise, Error, Map, String,
-            chrome: {runtime: {sendMessage: (m) => { sent.push(m); }}}});
-        vm.runInContext(['WasmEngine', 'NATIVE_DEPTH_CAP_MS', 'NATIVE_INFINITE_MS', 'NATIVE_VARIANT_ENGINES'].map(n => declSrc(ej, n)).join('\n')
-            + ';this.A = new WasmEngine("stockfish-18-nnue", {}, "analysis"); this.B = new WasmEngine("stockfish-18-nnue", {}, "analysis-b");'
-            + 'this.R = new WasmEngine("stockfish-18-nnue", {});', c);
-        return {c, sent};
-    };
-    const t1 = tab(), t2 = tab();
-    ok('ENGINES-2 (3.1.337): the same slot in two tabs is two offscreen clients',
-       t1.c.A.clientId !== t2.c.A.clientId && t1.c.R.clientId !== t2.c.R.clientId, [t1.c.A.clientId, t2.c.A.clientId]);
-    ok('ENGINES-2 (3.1.337): two slots in one tab stay two clients (one id per engine)',
-       t1.c.A.clientId !== t1.c.B.clientId, [t1.c.A.clientId, t1.c.B.clientId]);
-    ok('ENGINES-2 (3.1.337): the id keeps its slot name and never parses as a tab id (the worker relays numeric ids to tabs)',
-       [t1.c.A, t1.c.B, t1.c.R].every(e => Number.isNaN(parseInt(e.clientId, 10)))
-       && t1.c.A.clientId.startsWith('analysis') && t1.c.B.clientId.startsWith('analysis-b') && t1.c.R.clientId.startsWith('review'),
-       [t1.c.A.clientId, t1.c.B.clientId, t1.c.R.clientId]);
-    // tab 2's lines must not reach tab 1's listener, and tab 1's dispose must not name tab 2's client
-    let heard = 0;
-    t1.c.A.listeners.push(() => { heard++; });
-    t1.c.A.onMessage({fromOffscreen: true, clientId: t2.c.A.clientId, kind: 'line', line: 'bestmove e2e4'});
-    t1.c.A.dispose();
-    const disp = t1.sent.filter(m => m.cmd === 'dispose').map(m => m.clientId);
-    ok('ENGINES-2 (3.1.337): one tab neither hears nor disposes the other tab\'s engine',
-       heard === 0 && disp.length === 1 && disp[0] !== t2.c.A.clientId, [heard, disp]);
-}
 // ---- ENGINES-3 (3.1.337): a dispose() while start() waits for the offscreen document leaves nothing running ----
 (async () => {
     const src = source('src/scripts/native-client.js') + source('src/options/util/engines.js');
-    const intervals = new Set(); let nextId = 1;
-    const listeners = new Set(); const ports = []; const cmds = [];
+    let opened = 0;
     let openDoc = null;   // resolves the ensureOffscreen round trip (the slow one: the document has to be created)
     const chrome = {runtime: {
         sendMessage: (m) => {
             if (m && m.ensureOffscreen) return new Promise(r => { openDoc = r; });
-            if (m && m.toOffscreen) {
-                cmds.push(m.cmd);
-                // a live host: init answers ready, isready answers readyok
-                const reply = m.cmd === 'init' ? {kind: 'ready'} : (m.cmd === 'uci' && m.line === 'isready') ? {kind: 'line', line: 'readyok'} : null;
-                if (reply) Promise.resolve().then(() => [...listeners].forEach(f => f({fromOffscreen: true, clientId: m.clientId, ...reply})));
-            }
             return Promise.resolve();
         },
-        onMessage: {addListener: (f) => listeners.add(f), removeListener: (f) => listeners.delete(f)},
-        connect: ({name}) => { const p = {name, open: true, postMessage() {}, disconnect() { p.open = false; }}; ports.push(p); return p; },
+        // a live host: init answers ready, isready answers readyok
+        connect: (o) => { opened++; return enginePorts((port, m) => {
+            const reply = m?.init ? {kind: 'ready'} : m?.uci === 'isready' ? {kind: 'line', line: 'readyok'} : null;
+            if (reply) Promise.resolve().then(() => port.say(reply));
+        })(o); },
     }};
-    const ctx = {MephistoConfig: settings, console: {log() {}, warn() {}}, chrome,
-        setInterval: () => { const id = nextId++; intervals.add(id); return id; },
-        clearInterval: (id) => intervals.delete(id),
-        setTimeout: () => 0, clearTimeout() {}};
+    const ctx = {MephistoConfig: settings, console: {log() {}, warn() {}}, chrome, setTimeout: () => 0, clearTimeout() {}};
     ctx.self = ctx;
     ctx.self.MephistoReviewCore = {parseInfo: () => null};
     vm.createContext(ctx);
@@ -2689,16 +2628,12 @@ const HOTKEY_METHODS = ['pullConfigValues', 'onResetConfigValues'];
     const e = ctx.self.MephistoEngines.makeEngine('stockfish-18-nnue', {variant: 'chess', threads: 1, hash: 16, multipv: 1}, 'review-retry');
     const started = e.start().then(() => 'resolved', err => String(err && err.message));
     for (let i = 0; i < 3; i++) await Promise.resolve();
-    ok('ENGINES-3 (3.1.337): the start is parked on ensureOffscreen', typeof openDoc === 'function' && cmds.length === 0, cmds);
+    ok('ENGINES-3 (3.1.337): the start is parked on ensureOffscreen', typeof openDoc === 'function' && !opened, opened);
     e.dispose();   // Try again / Back while the offscreen document is still being created
-    const disposesBefore = cmds.filter(c => c === 'dispose').length;
     openDoc();
     const res = await started;
     ok('ENGINES-3 (3.1.337): a start cancelled before the document existed rejects as disposed', res === 'engine disposed', res);
-    ok('ENGINES-3 (3.1.337): ...and arms no listener, lease port or ping, and sends no init',
-       listeners.size === 0 && intervals.size === 0 && ports.filter(p => p.open).length === 0 && !cmds.includes('init'),
-       {listeners: listeners.size, intervals: intervals.size, ports: ports.filter(p => p.open).length, cmds});
-    ok('ENGINES-3 (3.1.337): ...and sends no second dispose', cmds.filter(c => c === 'dispose').length === disposesBefore, cmds);
+    ok('ENGINES-3 (3.1.337): ...and opens no port, so no engine', opened === 0, opened);
 })().catch(e => { fails++; console.log('FAIL ENGINES-3 (3.1.337) threw: ' + (e && e.stack || e)); });
 // ---- CONFIG-1: a colour-blind set from an older version (pre-3.1.332 table, or 14 keys from before Human Error) is the Colour-blind palette ----
 {
@@ -4135,11 +4070,12 @@ const G7 = (() => {
     const ej = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
     const rj = reviewSource();
     const sent = [];
-    const c = vm.createContext({console, setTimeout, clearTimeout, chrome: {runtime: {sendMessage: (m) => { sent.push(m.line); }}}});
+    const c = vm.createContext({console, setTimeout, clearTimeout});
     vm.runInContext(['WasmEngine', 'NATIVE_DEPTH_CAP_MS', 'NATIVE_INFINITE_MS', 'NATIVE_VARIANT_ENGINES'].map(n => declSrc(ej, n)).join('\n') + ';this.E = new WasmEngine("sf", {}, "r1");', c);
+    c.E.port = {postMessage: ({uci}) => { sent.push(uci); }};
     const done = vm.runInContext('E.newGame().then(() => "resolved")', c);
     const before = sent.slice();
-    c.E.onMessage({fromOffscreen: true, clientId: c.E.clientId, kind: 'line', line: 'readyok'});   // the id carries a per-page tag (ENGINES-2)
+    c.E.onMessage({kind: 'line', line: 'readyok'});
     done.then((v) => {
         ok('REVIEW-NEWGAME: newGame sends ucinewgame then isready, and resolves on readyok', JSON.stringify(before) === '["ucinewgame","isready"]' && v === 'resolved', [before, v]);
     }).catch(e => { fails++; console.log('FAIL REVIEW-NEWGAME threw: ' + e); });

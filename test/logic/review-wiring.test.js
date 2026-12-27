@@ -3,6 +3,7 @@
 // markup, leaves buttons dead with every other check green (they run the named functions alone).
 // Run alone with: node test/logic/review-wiring.test.js
 const {fs, vm, ROOT, ok, eq, reviewSource, settings} = require('./harness');
+const {enginePorts} = require('../fake-world');
 const {sink, fakePage, fakeWindow, listenerMap, wronglyStored, moduleBody} = require('../fake-page');
 const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
 const src = reviewSource();
@@ -120,8 +121,8 @@ const hash = (text) => { let h = 2166136261; for (const ch of text) h = Math.imu
 // rules.think(id, n, fen): ms before the nth answer of engine `id` (0 = at once, Infinity = never, 'crash' =
 // the instance dies); rules.cp(fen): its first line's score, White-relative; rules.load(id): the same for the load; rules.blank(id, fen): bestmove with no line
 function engineHost(rules) {
-    const H = {clients: new Map(), log: [], late: [], hung: 0, rules}, heard = new Set(), counts = {}, legal = new Map();
-    const say = (key, m) => { if (H.clients.has(key)) for (const f of [...heard]) f({fromOffscreen: true, clientId: key, ...m}); };
+    const H = {clients: new Map(), log: [], hung: 0, rules}, counts = {}, legal = new Map();
+    const say = (port, m) => port.say(m);
     const after = (ms, f) => { if (ms === Infinity) H.hung++; else if (ms) setTimeout(f, ms); else setImmediate(f); };
     const movesOf = (fen) => { if (!legal.has(fen)) legal.set(fen, new H.Chess('chess', fen).moves({verbose: true}).map(m => m.from + m.to + (m.promotion || ''))); return legal.get(fen); };
     const answer = (key, e, depth) => {
@@ -133,16 +134,13 @@ function engineHost(rules) {
             + `${human ? ` maiaprob ${Math.round(h / 2 ** 32 * 10000 / best.length)}` : ''} pv ${u}`}));
         say(key, {kind: 'line', line: `bestmove ${best[0]?.[0] || '(none)'}`});
     };
-    H.runtime = {getURL: p => p, connect: () => ({postMessage() {}, disconnect() {}}),
-        onMessage: {addListener: f => heard.add(f), removeListener: f => heard.delete(f)},
-        sendMessage: async (m) => {
-            if (!m.toOffscreen || m.cmd === 'ping') return {};
-            const key = m.clientId, id = key.split('@')[0], line = m.line || '';
-            H.log.push(`${id} ${line || m.cmd}`);
-            if (m.cmd === 'init') { H.clients.set(key, {id, opt: {}, engine: m.engine, level: m.maiaLevel}); after(H.rules.load?.(id) ?? 0, () => say(key, {kind: 'ready'})); return; }
-            if (m.cmd === 'dispose') { H.clients.delete(key); return; }
+    H.runtime = {getURL: p => p, sendMessage: async () => ({}), onMessage: {addListener() {}, removeListener() {}},
+        connect: enginePorts((key, m) => {
+            const id = key.id, line = m?.uci || '';
+            H.log.push(`${id} ${!m ? 'dispose' : line || 'init'}`);
+            if (!m) { H.clients.delete(key); return; }
+            if (m.init) { H.clients.set(key, {id, opt: {}, engine: m.init.engine, level: m.init.maiaLevel}); after(H.rules.load?.(id) ?? 0, () => say(key, {kind: 'ready'})); return; }
             const e = H.clients.get(key);
-            if (!e) { H.late.push(`${id} ${line}`); return; }   // the real host would queue or respawn for it
             const set = /^setoption name (.+?) value (.+)$/.exec(line);
             if (set) e.opt[set[1]] = set[2];
             else if (line === 'isready') after(0, () => say(key, {kind: 'line', line: 'readyok'}));
@@ -154,7 +152,7 @@ function engineHost(rules) {
                 if (ms === 'crash') after(0, () => say(key, {kind: 'error', error: 'RuntimeError: unreachable'}));
                 else after(ms, () => answer(key, e, 12));
             }
-        }};
+        })};
     return H;
 }
 const isSearch = (id) => /^review(-\d+)?$/.test(id);
@@ -184,12 +182,12 @@ async function reviewRun(settings, rules, extra = {}) {
     R.until = async (what, f) => { for (let t = Date.now(); !f();) { if (Date.now() - t > 20000) throw new Error(`waited 20 s for ${what}`); await tickMs(1); } };
     R.end = () => R.until('the end of the run', () => !R.running());
     R.sweeping = () => H.log.filter(l => /^review-strength|^review-human setoption name MultiPV value 64/.test(l)).length > 0;
-    // what a run must leave behind: no engine, no word to a disposed one, and nothing that starts later
-    R.leftovers = async () => { const at = H.log.length, live = [...H.clients.values()].map(e => e.id); await tickMs(40); return {live, late: H.late.slice(), after: H.log.slice(at)}; };
+    // what a run must leave behind: no engine, and nothing that starts later
+    R.leftovers = async () => { const at = H.log.length, live = [...H.clients.values()].map(e => e.id); await tickMs(40); return {live, after: H.log.slice(at)}; };
     R.result = () => { const r = G('report'); return JSON.stringify(r && [r.moves, r.positions, r.accuracy, r.counts, r.indicators, r.strength], (k, v) => (typeof v === 'function' ? undefined : v)); };
     return R;
 }
-const CLEAN = {live: [], late: [], after: []};
+const CLEAN = {live: [], after: []};
 
 (async () => {
     const whole = async (settings, rules) => { const R = await reviewRun(settings, rules); R.start(); await R.end(); return R; };
@@ -254,7 +252,7 @@ const CLEAN = {live: [], late: [], after: []};
         ok(`REVIEW-SWEEP: ...and the next run gives the whole report`, R.G('report')?.strength?.moves.length === 15 && inits() === 2, R.id.rv_pgn_status.textContent);
     }
     // an error while the report is built, the sweep still going on an engine of its own
-    const broken = await reviewRun({rv_human: 'maia'}, {think: (id) => (isSearch(id) ? 0 : 3)});
+    const broken = await reviewRun({rv_human: 'maia'}, {think: (id) => (isSearch(id) ? 15 : 3)});
     broken.B.c.MephistoReviewCore.accuracyFor = () => { throw new Error('planted'); };
     broken.start(); await broken.end();
     eq('REVIEW-SWEEP: an error in building the report ends the sweep too', [broken.sweeping(), broken.id.rv_pgn_status.textContent, await broken.leftovers()], [true, 'planted', CLEAN]);

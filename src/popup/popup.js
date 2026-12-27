@@ -471,7 +471,6 @@ function read_config() {
 }
 
 // Toolbar popup: bind to the active tab before listeners go on, else the cross-tab guard fails open.
-// ENGINE_CLIENT stays 'toolbar' (the worker routes numeric clients to the tab).
 async function bind_toolbar_tab() {
     try {
         const [t] = await chrome.tabs.query({active: true, currentWindow: true});
@@ -576,8 +575,6 @@ async function initPanel(root, tabId) {
             watch_absence();
         }, FEN_POLL_MS),
         setInterval(() => { stop_if_orphaned(); revive_if_engine_silent(); }, 2000),
-        // a native, Remote or cloud engine has no lease to renew, and each ping wakes the worker
-        ...(WASM_ENGINES.includes(config.engine) ? [setInterval(renew_engine_lease, 15000)] : []),
     ];
 
     // Update check: the worker caches 12h; silent unless a newer release exists.
@@ -1463,19 +1460,14 @@ function wire_range_fills() {
     }
 }
 
-// The WASM engine lives in the offscreen document (cross-origin isolated); `offscreen_engine` is the
-// `.uci(line)` proxy, and output comes back over chrome.runtime.
-let ENGINE_CLIENT = (MY_TAB_ID != null) ? String(MY_TAB_ID) : 'toolbar'; // one engine per panel
+// The WASM engine lives in the offscreen document (cross-origin isolated), at the other end of engine_port.
+let ENGINE_CLIENT = (MY_TAB_ID != null) ? String(MY_TAB_ID) : 'toolbar'; // names the engines in the diagnostics
+const {openEngine} = self.MephistoParts;
+let engine_port = null;
 const offscreen_engine = {
-    uci: (line) => { try { chrome.runtime.sendMessage({toOffscreen: true, clientId: ENGINE_CLIENT, cmd: 'uci', line}); } catch (e) { /* SW/offscreen gone */ } },
+    uci: (line) => { try { engine_port?.postMessage({uci: line}); } catch (e) { /* the extension was reloaded under this page */ } },
 };
-// engine output -> handlers, filtered to THIS panel's engine
-chrome.runtime.onMessage.addListener((msg) => {
-    if (!PANEL_BOOTED || !msg || !msg.fromOffscreen) return;
-    if (msg.kind === 'vision') return;   // a screen read's model download, shown by snap_position
-    // a failed :m2 load never answers its queued gos: start over with a fresh client
-    if (msg.clientId === maia2_client()) { if (msg.kind === 'line') maia2_on_line(msg.line); else if (msg.kind === 'error') maia2_dispose(); return; }
-    if (msg.clientId !== ENGINE_CLIENT) return;
+function hear_engine(msg) {
     // A stop charged during a load is still paid once the net is in, after `readyok`: the load, its
     // 'ready' and `readyok` restart the flush clock so STOP_FLUSH_MS doesn't write the debt off early.
     if (pending_stops > 0 && ((engine_loading_since && Date.now() - engine_loading_since < ENGINE_LOAD_GRACE_MS)
@@ -1483,26 +1475,21 @@ chrome.runtime.onMessage.addListener((msg) => {
     if (msg.kind === 'ready') { engine_loading_since = 0; last_info_at = Date.now(); return; }
     if (msg.kind === 'line') on_engine_response(msg.line);
     else if (msg.kind === 'error') on_engine_error(msg.error);
-});
-// Maia second inference: Maia's line is only a PREDICTION of the opponent's move, so the same net is asked,
-// on an isolated :m2 client (never touching last_eval or the tracker), what we'd answer; that becomes
-// line.reply. Safety is unchanged: maybe_premove_forced_reply still requires premove_is_safe.
-let maia2 = null; // {level, doneFen, pending: {fen, line, timer}} -- lazily created per panel
-
-// Renew this panel's lease on the offscreen engine while the panel is open: the host can't see a vanished
-// panel, and with Autoplay's short searches it would drop the engine after five quiet minutes otherwise.
-function renew_engine_lease() {
-    if (engine_freed) return;
-    try { chrome.runtime.sendMessage({toOffscreen: true, clientId: ENGINE_CLIENT, cmd: 'ping'}); }
-    catch (e) { /* SW/offscreen gone: let the lease expire */ }
 }
-
-function maia2_client() { return ENGINE_CLIENT + ':m2'; }
+function close_engine_port() {
+    engine_port?.disconnect();
+    engine_port = null;
+}
+// Maia second inference: Maia's line is only a PREDICTION of the opponent's move, so the same net is asked,
+// on an engine of its own (never touching last_eval or the tracker), what we'd answer; that becomes
+// line.reply. Safety is unchanged: maybe_premove_forced_reply still requires premove_is_safe.
+let maia2 = null; // {port, level, doneFen, pending: {fen, line, timer}} -- lazily created per panel
 
 function maia2_dispose() {
-    if (maia2?.pending) clearTimeout(maia2.pending.timer);
+    if (!maia2) return;
+    if (maia2.pending) clearTimeout(maia2.pending.timer);
+    maia2.port.disconnect();
     maia2 = null;
-    try { chrome.runtime.sendMessage({toOffscreen: true, clientId: maia2_client(), cmd: 'dispose'}); } catch (e) { /* gone */ }
 }
 
 // Fire the second inference for a reply-less Maia line, at most once per position (from the parser).
@@ -1527,16 +1514,17 @@ function maia2_kick(line) {
         fen2 = c.fen();
     } catch (e) { return; } // prediction not legal by chess.js -> nothing to ask
     if (!maia2) {
-        maia2 = {level};
         // no ensureOffscreen: the MAIN engine is Maia right now, so the document exists
-        try { chrome.runtime.sendMessage({toOffscreen: true, clientId: maia2_client(), cmd: 'init',
-                                          engine: config.engine, variant: config.variant, maiaLevel: elos ? elos[0] : level,
-                                          elos}); } catch (e) { maia2 = null; return; }
+        const port = openEngine(ENGINE_CLIENT + ':m2', {engine: config.engine, variant: config.variant, maiaLevel: elos ? elos[0] : level, elos}, (msg) => {
+            // a failed load never answers its queued gos: start over with a fresh one
+            if (msg.kind === 'line') maia2_on_line(msg.line); else if (msg.kind === 'error') maia2_dispose();
+        });
+        maia2 = {level, port};
     }
-    const send = (line) => chrome.runtime.sendMessage({toOffscreen: true, clientId: maia2_client(), cmd: 'uci', line});
+    const send = (line) => maia2.port.postMessage({uci: line});
     if (maia2.pending) clearTimeout(maia2.pending.timer);
     maia2.doneFen = fen;
-    // The timer only frees the slot (the fen check decides staleness); 12 s covers the :m2 net load, 5 s lost the
+    // The timer only frees the slot (the fen check decides staleness); 12 s covers its net load, 5 s lost the
     // first premove. Numbered: answers come back in order but carry no position.
     maia2.sent = (maia2.sent || 0) + 1;
     maia2.pending = {fen, line, seq: maia2.sent, timer: setTimeout(() => { if (maia2) maia2.pending = null; }, 12000)};
@@ -1570,28 +1558,19 @@ function maia2_on_line(text) {
 // Counts engine starts and stops: a start that waited for the document while the panel closed (or while a
 // newer start began) loads nothing.
 let engine_start = 0;
-// The toolbar popup closes on any click beside it, without a word. The browser closes this port with it, and
-// the host frees the popup's engines on that (offscreen.js, LEASE_PORT); else they searched on for a minute.
-let engine_lease = null;
-function hold_engine_lease() {
-    if (IS_CONTENT_SCRIPT || engine_lease) return;
-    try {
-        engine_lease = chrome.runtime.connect({name: 'mephisto-engine-lease:' + ENGINE_CLIENT});
-        engine_lease.onDisconnect.addListener(() => { engine_lease = null; });
-    } catch (e) { /* no worker: the ping lease still ends a search */ }
-}
 // Create/replace this panel's offscreen engine and load its net; the setoption lines that follow are queued
 // in order. False when start `mine` was overtaken.
 async function ensure_offscreen_engine(engineName, mine) {
+    close_engine_port();   // a rebuild frees the engine it replaces
     try { await chrome.runtime.sendMessage({ensureOffscreen: true}); } catch (e) { /* SW spinning up */ }
     if (mine !== engine_start) return false;
-    hold_engine_lease();   // after the document stands, or the port reaches nobody
     // not awaited: the host queues uci sent while it loads, so a slow load doesn't stall the panel
     engine_loading_since = Date.now();
-    chrome.runtime.sendMessage({toOffscreen: true, clientId: ENGINE_CLIENT, cmd: 'init',
-                                engine: engineName, variant: config.variant,
-                                maiaLevel: engineName === 'maia3' ? config.maia3_elo : config.maia_level,
-                                elos: [config.maia3_elo, config.maia2_oppo_elo]});
+    engine_port = openEngine(ENGINE_CLIENT, {
+        engine: engineName, variant: config.variant,
+        maiaLevel: engineName === 'maia3' ? config.maia3_elo : config.maia_level,
+        elos: [config.maia3_elo, config.maia2_oppo_elo],
+    }, hear_engine);
     return true;
 }
 
@@ -3794,16 +3773,16 @@ async function snap_position(crop) {
     if (row) row.style.display = '';
     setup_fen_msg(i18n('panel.fen.reading', 'Reading the board from the screen…'));
     let res;
-    // the worker says when the frame is taken (a hidden panel comes back) and the offscreen host relays the
-    // recogniser's download progress ('vision', under the asking tab's id)
+    // the worker says when the frame is taken (a hidden panel comes back) and passes on the recogniser's
+    // download progress
     const token = `snap-${Date.now()}-${Math.random()}`;
     let tab_id = null, show = null;
     const variant = config.variant;
     const on_snap_msg = (m) => {
         if (!m) return;
         if (m.snapCaptured === token) show?.();
-        else if (m.fromOffscreen && m.kind === 'vision' && m.clientId === String(tab_id ?? ENGINE_CLIENT)) {
-            const text = download_progress_text(m.line);
+        else if (m.visionProgress && m.visionProgress.tabId === tab_id) {
+            const text = download_progress_text(`info string ${m.visionProgress.note}`);
             if (text) setup_fen_msg(text);
         }
     };
@@ -7096,10 +7075,8 @@ function stop_current_engine() {
     engine_start++;
     wasm_engine_loading = wasm_search_held = false;
     try { abandon_search(); } catch (e) { /* */ }
-    try {
-        chrome.runtime.sendMessage({toOffscreen: true, clientId: ENGINE_CLIENT, cmd: 'dispose'});
-    } catch (e) { /* SW/offscreen already gone */ }
-    engine = null;   // a native engine may be next: every later `stop` woke the worker for an engine that is gone
+    close_engine_port();
+    engine = null;
     maia2_dispose(); // the second-inference client shares the main engine's lifetime
     // Forgotten, not rejected: a 4-player search still out wrote its error over whatever the panel showed by then.
     native_host?.close();
@@ -7309,8 +7286,6 @@ self.MephistoPanel = {
         clearTimeout(puzzle_retry_timer);
         // a position waiting on the puzzle database: its watchdog re-entered on_new_pos on the closed panel
         clearTimeout(puzzle_defer_timer); puzzle_deferred = null;
-        // A panel that never booted still has ENGINE_CLIENT 'toolbar', so tearing down here killed an open
-        // toolbar popup's engine.
         if (!PANEL_BOOTED) return;
         try { abandon_search(); } catch (e) { /* ignore */ }
         try { dispose_threat_human(); } catch (e) { /* ignore */ }

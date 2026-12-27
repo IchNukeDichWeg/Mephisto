@@ -47,19 +47,34 @@ function fakeClock(start = 1e6) {
         }};
 }
 // The whole offscreen document, the host of every engine, on a clock of its own. `load(path)` gives what a dynamic
-// import brings; `heard` gets every message the host sends; the rest of `extra` are more globals.
+// import finds; `open(name, init)` is a page that opens an engine, and `heard(message, name)` what it hears.
 function offscreenHost(load, {heard = () => {}, ...extra} = {}) {
     const clock = fakeClock(), {setTimeout, clearTimeout} = clock;
     let listener, connect, closed = null;
     const c = vm.createContext({console: {log() {}, warn() {}, error() {}}, Date: {now: clock.now}, setTimeout, clearTimeout, setInterval: clock.setInterval, clearInterval: clearTimeout,
         window: {close() { closed ??= clock.now(); }}, __imp: async (path) => load(path),
-        chrome: {runtime: {sendMessage: heard, onMessage: {addListener: (f) => listener = f}, onConnect: {addListener: (f) => connect = f}}}, ...extra});
+        chrome: {runtime: {sendMessage: m => heard(m), onMessage: {addListener: (f) => listener = f}, onConnect: {addListener: (f) => connect = f}}}, ...extra});
     vm.runInContext(source('src/offscreen/offscreen.js').replace(/\bimport\(/g, '__imp('), c);
-    return {c, clock, advance: clock.run, now: clock.now, closedAt: () => closed, connect: (port) => connect(port),
-        msg: (clientId, m) => listener({toOffscreen: true, clientId, ...m}, {}, () => {}),
+    return {c, clock, advance: clock.run, now: clock.now, closedAt: () => closed,
+        open(name, init, prefix = 'mephisto-engine:') {
+            let get = () => {}, bye = () => {}, up = true;
+            connect({name: prefix + name, onMessage: {addListener: f => get = f}, onDisconnect: {addListener: f => bye = f},
+                postMessage: m => { heard(up ? m : {kind: 'after the end'}, name); if (!up) throw new Error('Attempting to use a disconnected port object'); }});
+            get({init});
+            return {uci: line => get({uci: line}), close() { up = false; bye(); }};
+        },
         ask: (m) => new Promise(r => listener(m, {}, r)),
         run: (code) => vm.runInContext(code, c)};
 }
+// chrome.runtime.connect as an engine's page uses it: on(port, message) gets what the page posts, null when it closes
+// the port; port.id is the engine's name, port.say(message) what the host answers.
+const enginePorts = (on) => ({name}) => {
+    const hears = [], port = {id: name.replace('mephisto-engine:', ''), open: true, say: m => { if (port.open) for (const f of hears) f(m); },
+        onMessage: {addListener: f => hears.push(f)}, onDisconnect: {addListener() {}},
+        postMessage: m => { if (!port.open) throw new Error('Attempting to use a disconnected port object'); on(port, m); },
+        disconnect: () => { if (port.open) { port.open = false; on(port, null); } }};
+    return port;
+};
 // An engine build as the host drives it; `over` is what this one does of its own
 const fakeEngine = (over) => ({uci() {}, getRecommendedNnue: () => null, setNnueBuffer() {}, ...over});
 // sections(): part(name, f) runs an async block and fails the shard when it throws; stuck() lists the parts that never
@@ -71,4 +86,4 @@ function sections() {
         return f().finally(() => open.delete(name)).catch(e => { fails++; console.log(`FAIL ${name} threw: ` + (e && e.stack || e)); });
     }};
 }
-module.exports = {fakeWorld, fakeClock, offscreenHost, fakeEngine, sections};
+module.exports = {fakeWorld, fakeClock, offscreenHost, enginePorts, fakeEngine, sections};

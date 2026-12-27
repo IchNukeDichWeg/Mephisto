@@ -1823,7 +1823,7 @@ async function sweepBands(pos, kind, run, onStep) {
                 acc[band] = [];
             }
             // A MAIA 1 BAND'S OWN NET GOES ON EVERY PATH: dropped after a failed analyse (the 180 s
-            // backstop), its keepAlive ping and lease port held the net loaded until the tab closed
+            // backstop), its port held the net loaded until the tab closed
             finally { if (e !== shared && e !== lent) e?.dispose?.(); }
         }
     } finally {
