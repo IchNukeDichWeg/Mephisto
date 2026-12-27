@@ -61,6 +61,7 @@
         "src/scripts/page-captures.js",
         "src/scripts/board-overlay.js",
         "src/scripts/clocks.js",
+        "src/scripts/start-positions.js",
         "src/scripts/content-script.js"
       ]
     },
