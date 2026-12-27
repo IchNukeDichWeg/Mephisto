@@ -272,6 +272,7 @@ html.dark .rv-status.rv-bad { color: #e06060; }   /* #d15050 was 4.2:1 on the da
 html.dark .rv-player .rv-p-title { color: #c9a227; }
 .rv-player .rv-p-name { font-weight: 600; }
 .rv-player .rv-p-elo { color: var(--mp-dim); font-size: 12px; }
+.rv-player .rv-p-acc { margin-inline-start: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
 .rv-player .rv-p-dot {
     width: 10px; height: 10px; border-radius: 50%;
     /* --mp-mute, not --mp-line: the white dot on the light page and the black one on the dark page are

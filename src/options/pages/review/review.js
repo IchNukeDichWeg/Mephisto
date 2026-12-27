@@ -1622,10 +1622,11 @@ function renderPlayers() {
     const strip = (id, color) => {
         const el = $(id);
         if (!el) return;
-        const {title, name, elo} = playerParts(color);
+        const {title, name, elo} = playerParts(color), acc = report.accuracy[color];
         el.className = 'rv-player rv-p-' + (color === 'w' ? 'white' : 'black');
         el.innerHTML = '<span class="rv-p-dot"></span>' + [['title', title], ['name', name], ['elo', elo]]
-            .map(([part, text]) => (text ? `<span class="rv-p-${part}">${esc(text)}</span>` : '')).join('');
+            .map(([part, text]) => (text ? `<span class="rv-p-${part}">${esc(text)}</span>` : '')).join('')
+            + (acc == null ? '' : `<span class="rv-p-acc" title="${esc(tr('rv.4pc_accuracy', 'accuracy'))}">${acc.toFixed(1)}%</span>`);
     };
     strip('rv_player_top', flipped ? 'w' : 'b');
     strip('rv_player_bottom', flipped ? 'b' : 'w');

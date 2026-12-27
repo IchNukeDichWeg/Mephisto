@@ -2693,7 +2693,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
     const c = vm.createContext({console, String, retried: 0, plied: 0,
         $: (id) => (els[id] = els[id] || {id, className: '', innerHTML: '', on: {}, addEventListener(ev, f) { this.on[ev] = f; }})});
     vm.runInContext('let orient = "white"; const board = {orientation(o) { if (o) orient = o; return orient; }};\n'
-        + 'var flipped = false, cursor = 3, retry = {ply: 4}, report = {game: {tags: {White: "Alice", Black: "Bob"}}};\n'
+        + 'var flipped = false, cursor = 3, retry = {ply: 4}, report = {game: {tags: {White: "Alice", Black: "Bob"}}, accuracy: {}};\n'
         + 'const esc = (s) => String(s);\n'
         + 'function renderRetry() { retried++; }\nfunction showPly() { plied++; }\n'
         + fn('playerParts') + fn('renderPlayers') + '\nrenderPlayers();\n' + handler, c);
@@ -5257,7 +5257,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
         vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
         vm.runInContext('const Core = self.MephistoReviewCore; var report = null, flipped = false; const ENGINES = [{id: "sf", label: "Stockfish"}];\n'
             + ['tr', 'esc', 'playerName', 'playerParts', 'playerLine', 'formatTimeControl', 'renderHeader', 'renderPlayers'].map(n => declSrc(rj, n)).join('\n'), c);
-        const head = (tags) => { c.__t = tags; vm.runInContext('report = {game: {tags: __t, result: "1-0"}, book: {}, moves: [], opts: {limitKind: "depth", limitValue: 12, multipv: 3}, engineId: "sf"}; renderHeader(); renderPlayers();', c);
+        const head = (tags) => { c.__t = tags; vm.runInContext('report = {game: {tags: __t, result: "1-0"}, accuracy: {}, book: {}, moves: [], opts: {limitKind: "depth", limitValue: 12, multipv: 3}, engineId: "sf"}; renderHeader(); renderPlayers();', c);
             return dom.rv_header.innerHTML; };
         const meta = (tags) => /<div class="rv-meta">([^<]*)<\/div>/.exec(head(tags))[1];
         ok('VIS-FORMATS-3: Date "????.??.??" leaves no empty slot between two dots',
@@ -5537,17 +5537,19 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
     try {
         const dom = {rv_player_top: {innerHTML: ''}, rv_player_bottom: {innerHTML: ''}};
         const c = vm.createContext({String, $: (id) => dom[id]});
-        vm.runInContext('var report = null, flipped = false;\n' + ['esc', 'playerName', 'playerParts', 'playerLine', 'renderPlayers'].map(n => declSrc(rj, n)).join('\n'), c);
+        vm.runInContext('var report = null, flipped = false;\n' + ['tr', 'esc', 'playerName', 'playerParts', 'playerLine', 'renderPlayers'].map(n => declSrc(rj, n)).join('\n'), c);
         c.__t = {White: 'Smith', WhiteElo: '-', WhiteTitle: '?', Black: 'Anonymous', BlackElo: '?', BlackTitle: '-'};
-        vm.runInContext('report = {game: {tags: __t}}; renderPlayers();', c);
+        vm.runInContext('report = {game: {tags: __t}, accuracy: {w: 74.06, b: null}}; renderPlayers();', c);
         const lines = vm.runInContext('[playerLine("w"), playerLine("b")]', c);
         const strips = dom.rv_player_bottom.innerHTML + dom.rv_player_top.innerHTML;
         ok('REVIEW2-VIS-15: the strip and the names line drop a "?" or "-" rating and title',
            JSON.stringify(lines) === '["Smith","Anonymous"]' && !/rv-p-elo|rv-p-title/.test(strips), {lines, strips});
         c.__t = {White: 'Carlsen', WhiteElo: '2839', WhiteTitle: 'GM', Black: 'B'};
-        vm.runInContext('report = {game: {tags: __t}}; renderPlayers();', c);
+        vm.runInContext('report = {game: {tags: __t}, accuracy: {w: 74.06, b: null}}; renderPlayers();', c);
         ok('REVIEW2-VIS-15: a real title and rating still show', vm.runInContext('playerLine("w")', c) === 'GM Carlsen (2839)'
            && /rv-p-title">GM<.*rv-p-elo">2839</.test(dom.rv_player_bottom.innerHTML), dom.rv_player_bottom.innerHTML);
+        ok('the strip ends with the accuracy, and has none where the report has none',
+           / class="rv-p-acc" title="accuracy">74\.1%<\/span>$/.test(dom.rv_player_bottom.innerHTML) && !/rv-p-acc/.test(dom.rv_player_top.innerHTML), [dom.rv_player_bottom.innerHTML, dom.rv_player_top.innerHTML]);
     } catch (e) { fails++; console.log('FAIL REVIEW2-VIS-15 threw: ' + (e && e.stack || e)); }
 }
 // ---- audit 3.1.343 SHOT-REVIEW-17: stepping through moves scrolls only the move list, never the page ----
