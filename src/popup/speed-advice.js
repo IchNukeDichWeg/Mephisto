@@ -76,7 +76,7 @@ const ENGINE_ADVICE_CORES = 4;        // above this the heavy net is fine; say n
 const ENGINE_ADVICE_MARGIN = 1.5;     // measured speed-up worth interrupting someone for
 const ENGINE_ADVICE_DEPTH = 12;       // the live samples' depth floor, so both numbers compare
 const ENGINE_ADVICE_SAMPLES = 4;      // live readings before the current engine's speed is settled
-const ENGINE_ADVICE_TIMEOUT = 30000;  // a bench that never finishes must not leave a client behind
+const ENGINE_ADVICE_TIMEOUT = 30000;  // for the search of the bench
 const BIG_NET_WASM = ['stockfish-19-nnue', 'stockfish-18-nnue'];
 // SF19's 1.2MB small net benches more nodes than the full build (SF18 Small's is 15MB).
 const SMALL_NET_WASM = 'stockfish-19-small-nnue';
@@ -99,52 +99,21 @@ function installed_native_sf() {
     return NATIVE_ENGINES.find(e => /^sf/.test(e) && popup.installed_natives.has(e)) || null;
 }
 
-// One fixed-depth search on an isolated offscreen client: the nps at the target depth, or null on any
-// failure.
-let bench_sink = null;
-const bench_client = () => popup.ENGINE_CLIENT + ':bn';
-function bench_engine(engine, depth) {
-    return new Promise((resolve) => {
-        let done = false, nps = 0, timer = null;
-        const finish = (v) => {
-            if (done) return;
-            done = true;
-            clearTimeout(timer);
-            bench_sink = null;
-            try { chrome.runtime.sendMessage({toOffscreen: true, clientId: bench_client(), cmd: 'dispose'}); }
-            catch (e) { /* the offscreen document is already gone */ }
-            resolve(v);
-        };
-        bench_sink = (msg) => {
-            if (msg.kind === 'error') return finish(null);
-            if (msg.kind === 'ready') {
-                // the live samples ran at this count, and an engine starts with one
-                send_bench_uci(`setoption name Threads value ${popup.config.threads}`);
-                send_bench_uci('position startpos');
-                send_bench_uci(`go depth ${depth}`);
-                return;
-            }
-            if (msg.kind !== 'line') return;
-            const line = msg.line || '';
-            const d = /\bdepth (\d+)/.exec(line), n = /\bnps (\d+)/.exec(line);
-            if (d && n && Number(d[1]) >= depth) nps = Number(n[1]);
-            if (/^bestmove\b/.test(line)) finish(nps || null);
-        };
-        timer = setTimeout(() => finish(null), ENGINE_ADVICE_TIMEOUT);
-        try {
-            chrome.runtime.sendMessage({toOffscreen: true, clientId: bench_client(), cmd: 'init',
-                                        engine, variant: 'chess'});
-        } catch (e) { finish(null); }
-    });
-}
-// a message from the bench client, for the bench running now (if any)
-function bench_on_message(msg) {
-    bench_sink?.(msg);
-}
-
-function send_bench_uci(line) {
-    try { chrome.runtime.sendMessage({toOffscreen: true, clientId: bench_client(), cmd: 'uci', line}); }
-    catch (e) { /* offscreen gone; the timeout closes the bench */ }
+// One fixed-depth search on an engine of its own: the nps at the target depth, or null on any failure.
+const bench = self.MephistoParts.offscreenClient(() => popup.ENGINE_CLIENT + ':bn');
+async function bench_engine(engine, depth) {
+    let nps = 0;
+    const on_line = (line) => {
+        const d = /\bdepth (\d+)/.exec(line), n = /\bnps (\d+)/.exec(line);
+        if (d && n && Number(d[1]) >= depth) nps = Number(n[1]);
+    };
+    try {
+        await bench.load({engine, variant: 'chess'});
+        // the live samples ran at this count, and an engine starts with one
+        await bench.ask([`setoption name Threads value ${popup.config.threads}`, 'position startpos', `go depth ${depth}`], on_line, ENGINE_ADVICE_TIMEOUT);
+    } catch (e) { nps = 0; }
+    bench.dispose();
+    return nps || null;
 }
 
 // enough live readings are in, and the advice has not been given yet
@@ -215,6 +184,6 @@ function show_engine_advice(advice) {
     el.onkeydown = popup.notice_key;
 }
 
-return {record_nps_sample, bench_client, bench_on_message, advice_bench_owed, record_advice_nps,
+return {record_nps_sample, advice_bench_owed, record_advice_nps,
     maybe_advise_engine};
 };

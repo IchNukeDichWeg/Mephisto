@@ -2997,7 +2997,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
         vm.runInContext(`var config = {}, pending_stops = 0, stop_charged_at = 0, search_active = false, last_info_at = 0, one_pass_owed = 0, passed = [];
             var engine_loading_since = 0, listener = null; const ENGINE_LOAD_GRACE_MS = 60000;
             const STOP_FLUSH_MS = 1500, PANEL_BOOTED = true, ENGINE_CLIENT = '7';
-            function maia2_client() { return '7:m2'; } function bench_client() { return '7:bn'; }
+            function maia2_client() { return '7:m2'; }
             function is_remote() { return false; } function is_one_pass() { return ${!!opts.onePass}; } function note_unsupported_variant() {}
             function download_progress_text() { return null; } function update_best_move() {} function on_engine_error() {}
             const chrome = {runtime: {onMessage: {addListener: (f) => { listener = f; }}}};
@@ -6484,15 +6484,20 @@ print(json.dumps(r))`;
 (async () => {
     const sent = [], box = {textContent: ''}, state = {config: {engine: 'stockfish-19-nnue', threads: 2}, ENGINE_CLIENT: '7', NATIVE_ENGINES: ['sf-native', 'rodent-native'], installed_natives: null, search_active: false,
         PANEL_ROOT: {getElementById: id => id === 'engine-notice' ? box : {options: [{value: 'sf-native', textContent: 'SF native'}]}}, show_notice() {}, i18n: (k, d, v) => d.replace(/\{(\w+)\}/g, (m, x) => v[x])};
-    const stored = {}, c = {console: {log() {}}, navigator: {hardwareConcurrency: 4}, setTimeout, clearTimeout, MephistoParts: {}, MephistoConfig: {get: k => stored[k], set: (k, v) => { stored[k] = v; }}, chrome: {runtime: {sendMessage: m => sent.push(m.line ?? m.cmd)}}};
-    c.self = c; vm.createContext(c); vm.runInContext(source('src/popup/speed-advice.js'), c);
+    const stored = {}, c = {console: {log() {}}, navigator: {hardwareConcurrency: 4}, setTimeout, clearTimeout, MephistoParts: {}, MephistoConfig: {get: k => stored[k], set: (k, v) => { stored[k] = v; }}, 
+        chrome: {runtime: {sendMessage: async m => { if (m.toOffscreen) sent.push(m.line ?? m.cmd); }, onMessage: {addListener: f => hears.add(f), removeListener: f => hears.delete(f)}}}};
+    const hears = new Set(), say = (m) => { for (const f of [...hears]) f({fromOffscreen: true, clientId: '7:bn', ...m}); };
+    c.self = c; vm.createContext(c); for (const f of ['offscreen-client.js', 'speed-advice.js']) vm.runInContext(source('src/popup/' + f), c);
     const tick = () => new Promise(r => setImmediate(r)), P = c.MephistoParts.speedAdvice(state);
     for (let i = 0; i < 4; i++) P.record_advice_nps(400000);
     await tick(); eq('ADVICE: nothing is said, spent or benched before the native hosts have been asked', [box.textContent, sent, stored.engine_advised ?? null], ['', [], null]);
-    state.installed_natives = new Set(['rodent-native']); P.maybe_advise_engine(); await tick(); P.bench_on_message({kind: 'ready'});
+    state.installed_natives = new Set(['rodent-native']); P.maybe_advise_engine(); await tick(); say({kind: 'ready'}); await tick();
     eq('ADVICE: the bench runs at the Threads setting, as the live samples did', sent, ['init', 'setoption name Threads value 2', 'position startpos', 'go depth 12']);
-    P.bench_on_message({kind: 'line', line: 'info depth 12 nps 900000'}); P.bench_on_message({kind: 'line', line: 'bestmove e2e4'}); await tick();
-    ok('ADVICE: ...and a faster small net is named', /900k/.test(box.textContent) && stored.engine_advised === 'true', box.textContent);
+    say({kind: 'line', line: 'info depth 11 nps 100000'}); say({kind: 'line', line: 'info depth 12 nps 900000'}); say({kind: 'line', line: 'bestmove e2e4'}); await tick();
+    ok('ADVICE: ...a faster small net is named, and its engine is freed', /900k/.test(box.textContent) && stored.engine_advised === 'true' && sent.at(-1) === 'dispose' && !hears.size, [box.textContent, sent]);
+    const R = c.MephistoParts.speedAdvice(state); box.textContent = stored.engine_advised = ''; sent.length = 0; for (let i = 0; i < 4; i++) R.record_advice_nps(400000);
+    await tick(); say({kind: 'ready'}); await tick(); say({kind: 'line', line: 'info depth 12 nps 900000'}); say({kind: 'error', error: 'RuntimeError: unreachable'}); await tick();
+    ok('ADVICE: ...one that crashed is not, and is freed too', box.textContent === '' && sent.at(-1) === 'dispose' && !hears.size, [box.textContent, sent]);
     const Q = c.MephistoParts.speedAdvice({...state, installed_natives: new Set(['sf-native'])}); stored.engine_advised = ''; for (let i = 0; i < 4; i++) Q.record_advice_nps(400000);
     await tick(); ok('ADVICE: an installed native Stockfish is named', /^SF native is installed/.test(box.textContent), box.textContent);
 })().catch(e => { fails++; console.log('FAIL ADVICE threw: ' + (e && e.stack || e)); });
@@ -13925,8 +13930,6 @@ const G1 = (() => {
         ok('PART-CALLS-1: a flipped switch is stored, and so is the move owner it replaces',
            store.autoplay === 'true' && store.help_mode === 'false' && c2.config.autoplay === true && box.checked === false, store);
     }
-    ok('PART-CALLS-1: the engine router hands the bench client its messages',
-       /if \(msg\.clientId === bench_client\(\)\) \{ bench_on_message\(msg\); return; \}/.test(psrc));
     ok('PART-CALLS-1: a bestmove runs a deferred engine-advice bench once idle',
        /if \(advice_bench_owed\(\)\) \{\s*setTimeout\(\(\) => \{ if \(!search_active\) maybe_advise_engine\(\); \}, 0\);/.test(declSrc(psrc, 'on_search_bestmove')));
     ok('PART-CALLS-1: closing the panel frees the Maia client and the arrow engine',

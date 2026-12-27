@@ -1474,7 +1474,6 @@ chrome.runtime.onMessage.addListener((msg) => {
     if (msg.kind === 'vision') return;   // a screen read's model download, shown by snap_position
     // a failed :m2 load never answers its queued gos: start over with a fresh client
     if (msg.clientId === maia2_client()) { if (msg.kind === 'line') maia2_on_line(msg.line); else if (msg.kind === 'error') maia2_dispose(); return; }
-    if (msg.clientId === bench_client()) { bench_on_message(msg); return; }   // engine-recommendation bench
     if (msg.clientId !== ENGINE_CLIENT) return;
     // A stop charged during a load is still paid once the net is in, after `readyok`: the load, its
     // 'ready' and `readyok` restart the flush clock so STOP_FLUSH_MS doesn't write the debt off early.
@@ -8458,8 +8457,7 @@ async function request_backend_drag(x0, y0, x1, y1, ms) {
     return call_backend('http://localhost:8080/performDrag', {x0, y0, x1, y1, ms: Number.isFinite(ms) ? ms : 0}).then(backend_clicked);
 }
 
-const {record_nps_sample, bench_client, bench_on_message, advice_bench_owed, record_advice_nps,
-    maybe_advise_engine} = self.MephistoParts.speedAdvice(popup);
+const {record_nps_sample, advice_bench_owed, record_advice_nps, maybe_advise_engine} = self.MephistoParts.speedAdvice(popup);
 
 const {notice_key, show_notice, hide_notice} = self.MephistoParts.notices(popup);
 
