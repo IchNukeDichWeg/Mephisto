@@ -274,7 +274,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
             action: rest({setPopup() {}}, 'action'), offscreen: {createDocument: async () => {}, closeDocument: async () => {}}, windows: {update: async () => {}},
         };
         const c = vm.createContext({chrome, console: {log() {}, warn() {}, error() {}, debug() {}, info() {}}, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout, setInterval: () => 0, clearInterval() {},
-            URL, TextDecoder, TextEncoder, AbortController, AbortSignal, navigator: {userAgent: ''}, fetch: async () => { throw new Error('no net'); }, structuredClone});
+            URL, TextDecoder, TextEncoder, AbortController, AbortSignal, navigator: {userAgent: ''}, fetch: async () => { throw new Error('no net'); }, structuredClone, atob, btoa});
         c.self = c;
         c.importScripts = (...files) => files.forEach(f => vm.runInContext(read(f), c, {filename: f}));
         vm.runInContext(read('src/scripts/background-script.js'), c, {filename: 'background-script.js'});
@@ -327,6 +327,12 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
         const v = await worker();
         eq('WORKER: a message for somebody else, an empty one and an inherited name get no answer', [await v.ask({toOffscreen: true, cmd: 'ping'}), await v.ask({offscreenHold: true}), await v.ask({}), await v.ask({getZoom: false, openOptions: 0}), await v.ask({constructor: 1, toString: 1}), v.did], [...Array(5).fill('no answer'), []]);
         eq('WORKER: a handler that throws at once (this Chrome has no idle) answers with the error', await v.ask({idleSeconds: 60}), {error: "TypeError: Cannot read properties of undefined (reading 'queryState')"});
+    }
+    {
+        const tab = {id: 9, url: 'https://www.chess.com/home'}, w = await worker({tabs: [tab]}), move = {san: 'e4', from: 'e2', to: 'e4', fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1'};
+        const r = await w.ask({chesscomAnalyze: {game: {moves: [move], startFen: 'x', white: {}, black: {}}}}), sent = w.did.splice(0);
+        eq('WORKER: a chess.com review is encoded, sent from an open calm chess.com tab and answered', [r.error, r.viaTab, r.spawnedTab, atob(r.sentB64 || '').length === r.sentBytes && r.sentBytes > 20, sent], [undefined, tab.url, false, true, ['page 9 ' + r.sentB64]]);
+        eq('WORKER: ...a game with no moves goes nowhere', [await w.ask({chesscomAnalyze: {game: {moves: []}}}), w.did], [{error: 'no game to send'}, []]);
     }
     {
         const w = await worker({tabs: [{id: 3}, {id: 4}]});
