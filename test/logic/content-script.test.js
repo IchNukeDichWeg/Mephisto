@@ -434,13 +434,13 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
 // ---- PAGE-4/SYS-1: the probe rendezvous listens only where a probe can exist ----
 {
     const src = contentSource();
-    const a = src.indexOf('function onProbeAnnounce(e)');
+    const a = src.indexOf('const siteProbe = ');
     const body = declsOf(src, PUZZLE_ROUTES) + '\n' + src.slice(a, src.indexOf('const puzzleCaptures = new Map();'));
     const run = (hostname, stored, detail) => {
         const added = [], fired = [];
         const document = {addEventListener: (n, f) => added.push([n, f]), dispatchEvent: (ev) => fired.push(ev.type)};
         const chrome = {storage: {local: {get: (k, cb) => cb(stored)}}};
-        vm.runInNewContext(`let ttState, ttSid = null, cbState, cbSid = null, puzSid = null; ${body}`,
+        vm.runInNewContext(`let puzSid = null; ${body}`,
             // on a puzzle route: lichess and chess.com listen on those only (3.1.330 PAGEB-1)
             {document, chrome, location: {hostname, pathname: /lichess/.test(hostname) ? '/training' : '/puzzles'}, config: null, CustomEvent: class { constructor(t) { this.type = t; } }, acceptPuzzleCaptures() {}, schedulePush() {}});
         const rdv = added.find(x => x[0] === 'm9');
@@ -756,7 +756,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
 // ---- audit 3.1.328 PAGE-6: the m9 rendezvous takes only the host's own probe type ----
 {
     const cs = contentSource();
-    const a = cs.indexOf('let ttState = null, ttSid = null;'), b = cs.indexOf('const puzzleCaptures = new Map();', a);
+    const a = cs.indexOf('const siteProbe = '), b = cs.indexOf('const puzzleCaptures = new Map();', a);
     const run = (host) => {
         const listening = [], sent = [];
         // a puzzle route: on lichess the puz type is taken only where its listener went on (DIRECT-3)
@@ -1417,7 +1417,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
 // ---- audit 3.1.330 PAGEB-1 / PAGEA-3: the m9 rendezvous is not answered on lichess/chess.com game pages ----
 {
     const cs = contentSource();
-    const a = cs.indexOf('let ttState = null, ttSid = null;'), b = cs.indexOf('const puzzleCaptures = new Map();', a);
+    const a = cs.indexOf('const siteProbe = '), b = cs.indexOf('const puzzleCaptures = new Map();', a);
     // a page script's own announce, the install check: does anything answer on the name it chose?
     const answers = (url) => {
         const u = new URL(url), listening = [], sent = [];
@@ -2203,11 +2203,11 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     const c = vm.createContext({document, CustomEvent, window: {V35s: {gameKernel}}, setInterval: () => 0, clearInterval() {}, setTimeout: () => 0,
         DOMRect: class { constructor(x, y, w, h) { Object.assign(this, {x, y, width: w, height: h, left: x, top: y}); } },
         config: null, schedulePush() {}, site: 'chessbase', getBoard: () => null});
-    vm.runInContext(`let ttState = null, ttSid = null, puzSid = null, cbState = null, cbSid = null; const PROBE_TYPES = ['cb'];`
-        + ['onProbeAnnounce', 'cbQuery', 'cbFen', 'cbGeometry', 'clickableBoardBounds'].map(n => declSrc(csrc, n) + '\n').join('\n')
+    vm.runInContext(`let puzSid = null; const PROBE_TYPES = ['cb'];`
+        + ['siteProbe', 'onProbeAnnounce', 'probeQuery', 'cbGeometry', 'clickableBoardBounds'].map(n => declSrc(csrc, n) + '\n').join('\n')
         + `document.addEventListener('m9', onProbeAnnounce);`, c);
     vm.runInContext(probe, c);
-    vm.runInContext('cbQuery()', c);   // the scrape the move was computed from
+    vm.runInContext('probeQuery()', c);   // the scrape the move was computed from
     const before = vm.runInContext('clickableBoardBounds()', c);
     ok('CBPROBE-1: the board rectangle at arrival is the live one', before && before.y === 314, before && before.y);
     scroll = 300;   // the user scrolls during the think: no DOM change, so no push re-scrapes
@@ -2544,8 +2544,8 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
 {
     const csrc = contentSource();
     // the real onProbeAnnounce wires the tt/cb update listeners; fire them with the panel open and closed
-    const code = 'let ttState = null, ttSid = null, cbState = null, cbSid = null, puzSid = null;\n'
-        + declSrc(csrc, 'onProbeAnnounce') + '\n;globalThis.announce = onProbeAnnounce;';
+    const code = 'let puzSid = null;\n' + declsOf(csrc, ['siteProbe', 'onProbeAnnounce'])
+        + '\n;globalThis.announce = onProbeAnnounce; globalThis.anotherPage = () => { siteProbe.sid = null; };';
     const listeners = {};
     let pushes = 0;
     const c = {PROBE_TYPES: ['tt', 'cb'], config: {engine: 'sf'}, positionObserver: {},
@@ -2558,7 +2558,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     const fire = (n) => (listeners[n] || []).forEach(f => f({detail: '{"fen":"x"}'}));
     if (built) {
         for (const [t, sid] of [['tt', 'T1'], ['cb', 'C1']]) {
-            c.announce({detail: JSON.stringify({t, s: sid})});
+            c.anotherPage(); c.announce({detail: JSON.stringify({t, s: sid})});
             c.positionObserver = {}; pushes = 0;
             fire(sid + 'u');
             ok(`CONTENT1-3 (3.1.335): an open panel scrapes on a ${t} probe update`, pushes === 1, pushes);
@@ -6469,7 +6469,7 @@ function panelDragRig(opts = {}) {
 // ---- DIRECT-3: Direct Moves on, a game page still answers nothing on m9 (no install check) ----
 {
     const cs = contentSource();
-    const a = cs.indexOf('let ttState = null, ttSid = null;'), b = cs.indexOf('const puzzleCaptures = new Map();', a);
+    const a = cs.indexOf('const siteProbe = '), b = cs.indexOf('const puzzleCaptures = new Map();', a);
     const run = (url, stored) => {
         const u = new URL(url), listening = [], sent = [];
         const c = vm.createContext({location: {hostname: u.hostname, pathname: u.pathname}, JSON, puzSid: null, mvSid: null,

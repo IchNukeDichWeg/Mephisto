@@ -2217,13 +2217,12 @@ function boardFlippedFromSide() {
 function getOrientation() {
     let orientedBlack = true;
     // the last answer will do (every scrape asks afresh, every new move is pushed): asking walks the page's React tree
-    if (site === 'taketaketake') return ((ttState || ttQuery())?.myColor === 'black') ? 'black' : 'white';
+    if (site === 'taketaketake') return ((siteProbe.state || probeQuery())?.myColor === 'black') ? 'black' : 'white';
     if (site === 'chessbase') {
         // from the model, else from the side to move
         const geo = cbGeometry();
         if (geo) return geo.flipped ? 'black' : 'white';
-        const fen = cbFen();
-        return fen?.split(' ')[1] === 'b' ? 'black' : 'white';
+        return siteProbe.state?.fen?.split(' ')[1] === 'b' ? 'black' : 'white';
     }
     // 4PC never uses this answer, and the variants branch would decode a sprite per piece for it
     if (is4PC()) return 'white';
@@ -2356,37 +2355,23 @@ function labelGeometry(n) {
 
 // the probe's SAN move list, through the same 'fen***' path as lichess and chess.com
 function scrapePositionTT() {
-    const st = ttQuery();
+    const st = probeQuery();
     if (!st) return; // no active game on this page
     let res = '***ttfen***';
     for (const m of st.moves) res += m.san + '*****';
     return res.replace(/[^\w-+=#*@&]/g, '');
 }
 
-// ChessBase Tactics: the position comes from cb-probe.js (see onProbeAnnounce); cbQuery fires a query
-// on the captured channel and reads the synchronous answer.
-function cbQuery() {
-    if (cbSid) { try { document.dispatchEvent(new CustomEvent(cbSid + 'q')); } catch (e) { /* stale */ } }
-    return cbFen();
-}
-
-// {fen, geo}, or a bare FEN from an older probe still in the page after an update
-function cbFen() {
-    if (cbState && typeof cbState === 'object') return cbState.fen || null;
-    return cbState || null;
-}
-
 // the board's rectangle in CSS pixels, from ChessBase's own model: {x, y, size, flipped, dragOnly} or null
 function cbGeometry() {
-    if (!cbState || typeof cbState !== 'object') return null;
-    const g = cbState.geo;
+    const g = siteProbe.state?.geo;
     return g?.size > 0 ? g : null;
 }
 
-// the FEN shipped WHOLE (no sanitizer): puzzles start from arbitrary positions
+// ChessBase Tactics: the FEN from the probe, shipped WHOLE (no sanitizer): puzzles start from arbitrary positions
 function scrapePositionCB() {
-    const fen = cbQuery();
-    return (fen) ? '***cbfen***' + fen : undefined;
+    const fen = probeQuery()?.fen;
+    return fen ? '***cbfen***' + fen : undefined;
 }
 
 // Clocks: both players' remaining time and the increment, with every push, for Clock Mode; missing
@@ -2449,7 +2434,7 @@ function sideClock(side) {
 
 function scrapeClocks() {
     if (site === 'taketaketake') { // exact server clocks (ms) from the probe, no DOM parsing
-        const st = ttQuery();
+        const st = probeQuery();
         if (!st || st.whiteClockMs == null || st.blackClockMs == null) return null;
         const black = (st.myColor === 'black');
         return {
@@ -2858,7 +2843,7 @@ function lichessTreePath() {
 
 function getMoveRecords() {
     let moves;
-    if (site === 'taketaketake') return ttQuery()?.moves || []; // move-count verification reads .length
+    if (site === 'taketaketake') return probeQuery()?.moves || []; // move-count verification reads .length
     if (isChesscomVariants()) {
         // one cell per ply; real moves only (no placeholders or result markers)
         return Array.from(document.querySelectorAll('.moves-table-cell.moves-move')).filter(hasSanText);
@@ -3766,7 +3751,7 @@ function clickableBoardBounds() {
     if (site === 'chessbase') {
         // Ask the probe first (answered synchronously, in viewport pixels): the cached rectangle is
         // from the last scrape, and a scroll during the think changes no DOM (a 300 px miss measured).
-        cbQuery();
+        probeQuery();
         const g = cbGeometry();
         return g ? new DOMRect(g.x, g.y, g.size, g.size) : null;
     }

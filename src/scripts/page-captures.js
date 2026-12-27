@@ -15,28 +15,27 @@ function isPuzzlePage() {
     return site === 'chessbase';
 }
 
-// TakeTakeTake (a WebGPU canvas) and ChessBase (a canvas) are read from MAIN-world probes
-// (tt-probe.js, cb-probe.js), which answer a query SYNCHRONOUSLY, so ttQuery() is a plain read. Each
-// probe announces a random per-session channel id on the fixed 'm9' rendezvous. State = the query
-// response (never schedulePush, or it self-loops); update = the probe's push, which schedules a scrape.
-// PUSH from the probe's subscription, which refreshes + schedules a scrape.)
-let ttState = null, ttSid = null;
-let cbState = null, cbSid = null;
+// TakeTakeTake (a WebGPU canvas) and ChessBase (a canvas) are read from MAIN-world probes (tt-probe.js, cb-probe.js),
+// which answer a query SYNCHRONOUSLY, so probeQuery() is a plain read. Each probe announces a random per-session channel
+// id on the fixed 'm9' rendezvous; a page can have one of the two at most. An answer only sets the state (one that
+// scheduled a scrape would never end); the probe's own push schedules it.
+const siteProbe = {sid: null, state: null};
+function probeQuery() {
+    if (siteProbe.sid) { try { document.dispatchEvent(new CustomEvent(siteProbe.sid + 'q')); } catch (e) { /* stale */ } }
+    return siteProbe.state;
+}
 function onProbeAnnounce(e) {
     let d;
     try { d = JSON.parse(e.detail); } catch (err) { return; }
     if (!d || !d.s) return;
     if (!PROBE_TYPES.includes(d.t)) return;   // only the probe this host can have (see below)
     // one channel per probe per document, or every name a page offered stacked another listener
-    if (d.t === 'tt' && !ttSid) {
-        ttSid = d.s;
-        document.addEventListener(ttSid + 's', ev => { try { ttState = JSON.parse(ev.detail); } catch (err) { ttState = null; } });
+    if ((d.t === 'tt' || d.t === 'cb') && !siteProbe.sid) {
+        const sid = siteProbe.sid = d.s;
+        const take = (ev) => { try { siteProbe.state = JSON.parse(ev.detail); } catch (err) { siteProbe.state = null; } };
+        document.addEventListener(sid + 's', take);
         // gated on the observer too: a closed panel keeps its config but must not scrape per move
-        document.addEventListener(ttSid + 'u', ev => { try { ttState = JSON.parse(ev.detail); } catch (err) { return; } if (config && positionObserver) schedulePush(); });
-    } else if (d.t === 'cb' && !cbSid) {
-        cbSid = d.s;
-        document.addEventListener(cbSid + 's', ev => { try { cbState = JSON.parse(ev.detail); } catch (err) { cbState = null; } });
-        document.addEventListener(cbSid + 'u', ev => { try { cbState = JSON.parse(ev.detail); } catch (err) { return; } if (config && positionObserver) schedulePush(); });   // gated as tt above
+        document.addEventListener(sid + 'u', ev => { take(ev); if (config && positionObserver) schedulePush(); });
     } else if (d.t === 'puz' && !puzSid) {
         puzSid = d.s;
         document.addEventListener(puzSid + 'p', ev => {
@@ -345,8 +344,3 @@ self.puzzleCaptureDebug = () => ({
     probe: puzSid ? 'connected' : 'no',
     seen: puzzleSeen, unread: puzzleUnread, rejected: puzzleRejected, last: puzzleSample,
 });
-
-function ttQuery() {
-    if (ttSid) { try { document.dispatchEvent(new CustomEvent(ttSid + 'q')); } catch (e) { /* stale */ } }
-    return ttState;
-}
