@@ -1,5 +1,5 @@
-/* The shell AND the shared settings UI: options.js DISABLES the previous page's stylesheet on every
-   route change, so anything General and Appearance share sits here. Colours: src/theme.css. */
+/* The shell, the shared settings UI and the small pages. Game Review and Analysis bring a sheet of their own
+   (options.js). Colours: src/theme.css. */
 
 /* the height of the bar a narrow window has at the top: what sticks there sticks below it */
 :root { --bar-h: 0px; }
@@ -399,6 +399,62 @@ tr.set-mix-total td { border-bottom: 0; font-weight: 600; padding-top: 8px; }
 
 /* the Analysis toolbar's own input rule is declared later and had replaced the font */
 .an-f input[type=number] { font-family: ui-monospace, Menlo, monospace !important; }
+
+/* SETTINGS */
+.set-status { margin: 2px 0 8px; color: var(--mp-dim); font-size: var(--fs-m); min-height: 18px; }
+/* an empty line (Copy Diagnostics before its first click) left a blank 28px band above the next note */
+.set-status:empty { min-height: 0; margin: 0; }
+/* the download progress separates its fields with two spaces, which white-space: normal collapsed to
+   one ("45% 120/290 files 420/900 MB 10.0 MB/s ..."); tabular digits keep it from jittering per tick */
+#tb_path_status { white-space: pre-wrap; font-variant-numeric: tabular-nums; }
+
+/* APPEARANCE */
+/* The board follows every setting under it, so it stays in view while they are changed. */
+#look_preview { display: block; width: 100%; height: 200px; padding: 8px 0 16px; margin: -8px 0 4px; background: var(--mp-bg); }
+@media (min-height: 700px) { #look_preview { position: sticky; top: var(--bar-h); z-index: 1; } }
+.filtering #look_preview { display: none; }
+/* arrow colour rows: a native swatch and the hex text */
+.set-color { display: inline-flex; align-items: center; gap: 8px; }
+.set-color-swatch { width: 36px; height: 26px; padding: 0; border: none; background: none; cursor: pointer; }
+.set-color-hex { width: 92px; }
+/* a typed colour the panel cannot draw; the red of Humanize's "off" total */
+.set-ctl input.set-color-hex[aria-invalid="true"] { border-color: var(--mp-bad) !important; }
+
+/* ABOUT */
+.about-version { font-size: var(--fs-sec); font-weight: 600; }
+.about-version span { margin-left: 6px; font-weight: 400; color: var(--mp-mute); }
+/* beside the story; under 600px of column there is no room for both */
+.about-picture { float: right; width: 240px; max-width: 100%; height: auto; margin: 4px 0 16px 24px; border-radius: 6px; }
+.about-copy { clear: both; color: var(--mp-mute); font-size: var(--fs-s); }
+@media (max-width: 560px) { .about-picture { float: none; margin: 4px 0 12px; } }
+
+/* GETTING STARTED */
+/* the steps: the number in a column of its own */
+.gs-steps { margin: 20px 0 0; padding: 0; counter-reset: step; }
+.gs-steps > li { position: relative; margin-bottom: 20px; padding-left: 40px; list-style: none; counter-increment: step; }
+.gs-steps > li::before {
+    content: counter(step);
+    position: absolute;
+    left: 0;
+    width: 24px;
+    border-radius: 12px;
+    background: var(--mp-on-soft);
+    color: var(--mp-on);
+    font-size: var(--fs-s);
+    font-weight: 600;
+    line-height: 24px;
+    text-align: center;
+}
+.gs-steps h2 { margin: 0 0 4px; }
+.gs-steps .set-btn { display: inline-block; margin-top: 4px; }
+
+/* the modes: name left, what it does right */
+.gs-modes { display: grid; grid-template-columns: 160px 1fr; gap: 12px 16px; margin: 0; }
+.gs-modes dt { font-weight: 600; }
+.gs-modes dd { margin: 0; }
+.gs-modes dd p:last-child { margin-bottom: 0; }
+.gs-modes .gs-sub { padding-left: 14px; border-left: 2px solid var(--mp-line); font-weight: 400; }
+@media (max-width: 560px) { .gs-modes { grid-template-columns: 1fr; gap: 2px; } .gs-modes dd { margin-bottom: 12px; } }
 
 @media (max-width: 992px) {
     #content { padding: 0 18px 32px 228px; }

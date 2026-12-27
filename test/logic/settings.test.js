@@ -1202,6 +1202,8 @@ const HOTKEY_METHODS = ['pullConfigValues', 'onResetConfigValues'];
     S.traverse('#analysis'); await S.settle();
     eq('...Back from Analysis puts General on screen under its own title, Forward brings Analysis back',
        [S.calls.length, back, shown()], [4, ['settings/general', 'General Settings', 'html:settings/general'], ['analysis', 'Analysis', 'html:analysis']]);
+    S.click('review'); await S.settle(); S.click('about'); await S.settle(); S.click('analysis'); await S.settle();
+    eq('a page with a sheet of its own loads it once, the other pages load none', S.sheets.map(s => s.href), ['pages/analysis/analysis.css', 'pages/review/review.css']);
     const pushes = S.loc.pushes;
     S.traverse('#no-such-page'); await S.settle();
     eq('...Back onto a hash no page has shows the default and REPLACES that entry, so the next Back is not bounced forward',
@@ -4380,7 +4382,7 @@ const G7 = (() => {
        && got.typing.bad === 'false' && got.fixing.bad === 'true', got);
     ok('SHOT-SMALLPAGES-8: a valid or emptied field clears the flag, and a stored bad value shows flagged on load',
        got.fixed.bad === 'false' && !got.fixed.tip && got.empty.v === '' && got.empty.bad === 'false' && got.loaded.bad === 'true', got);
-    const css = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.css', 'utf8');
+    const css = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8');
     const loc = (f) => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8'))['set.arrow_color_bad'];
     const en = loc('en.json'), others = fs.readdirSync(ROOT + '/src/i18n/locales').filter(f => f !== 'en.json').map(loc);
     ok('SHOT-SMALLPAGES-8: the flag shows as a red border, and its reason is translated in all 14 locales',
@@ -4748,7 +4750,7 @@ const G7 = (() => {
 // ---- GENERALJS-VIS-15 (3.1.343): the tablebase progress keeps its two-space field gaps ----
 {
     const {ok} = G7;
-    const css = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.css', 'utf8');
+    const css = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8');
     const rule = (css.match(/#tb_path_status\s*\{([^}]*)\}/) || [])[1] || '';
     ok('GENERALJS-VIS-15: #tb_path_status keeps its double spaces (pre-wrap) and steady digits (tabular-nums)',
        /white-space:\s*pre-wrap/.test(rule) && /font-variant-numeric:\s*tabular-nums/.test(rule), rule);
@@ -5381,7 +5383,7 @@ const HK = (() => {
 })();
 // ---- audit 3.1.343 SHOT-SMALLPAGES-3: the About picture never runs past its text column ----
 {
-    const css = fs.readFileSync(ROOT + '/src/options/pages/about/about.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const css = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     const rule = /\.about-picture \{([^}]*)\}/.exec(css)?.[1] || '';
     ok('SHOT-SMALLPAGES-3: the About picture is 240px at most, never wider than its column, and keeps its shape',
        /width: 240px; max-width: 100%; height: auto;/.test(rule) && /class="about-picture"/.test(fs.readFileSync(ROOT + '/src/options/pages/about/about.html', 'utf8')), rule);

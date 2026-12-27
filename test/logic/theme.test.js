@@ -67,12 +67,20 @@ ok('each theme states its scheme, so scrollbars and select lists follow it', /:r
     const popup = read('src/popup/popup.html');
     ok('the panel uses nothing of Materialize', !/materialize|waves-|class="[^"]*(?<![\w-])btn\b/.test(popup) && !/materialize/.test(panelCssList));
 }
+// ---- the sheets of the two big pages stay loaded under every other page ----
+{
+    const own = {'review/review.css': /rv|ccr/, 'analysis/analysis.css': /\ban[-_]/};
+    // the commas inside :is() and :not() do not end a selector
+    const strays = Object.entries(own).flatMap(([f, name]) => [...plain(read('src/options/pages/' + f)).matchAll(/([^{}]+)\{/g)]
+        .flatMap(m => m[1].split(/,(?![^(]*\))/)).map(s => s.trim()).filter(s => !s.startsWith('@') && !name.test(s)));
+    eq('SHEETS: every rule of Game Review\'s and Analysis\'s sheet names something of its page', strays, []);
+}
 // ---- the bar of a narrow window ----
 {
     // the board of Appearance stuck under it, so its top row could not be seen
     const sheets = fs.readdirSync(ROOT + '/src/options', {recursive: true}).filter(f => f.endsWith('.css')).map(f => plain(read('src/options/' + f))).join('\n');
     const stuck = [...sheets.matchAll(/([^{}]+)\{([^{}]*position: sticky[^{}]*)\}/g)].filter(([, , body]) => !/bottom: 0/.test(body)).map(([, sel, body]) => [sel.trim(), /[\s;]top: ([^;]+)/.exec(body)?.[1] || 'the bar']);
-    eq('BAR: what sticks to the top of an options page sticks below the bar', Object.fromEntries(stuck), {'#options_notice': 'var(--bar-h)', '#nav-mobile': 'the bar', '#look_preview': 'var(--bar-h)'});
+    eq('BAR: what sticks to the top of an options page sticks below the bar', Object.fromEntries(stuck), {'#options_notice': 'var(--bar-h)', '#look_preview': 'var(--bar-h)', '#nav-mobile': 'the bar'});
     ok('BAR: ...whose height is set where the sidebar becomes one, with and without the contents line',
        /:root \{ --bar-h: 0px; \}/.test(sheets) && /@media \(max-width: 760px\) \{\s*#nav-mobile \{ position: sticky;[\s\S]*:root \{ --bar-h: 45px; \}\s*:root:has\(#toc\) \{ --bar-h: 82px; \}/.test(sheets));
 }

@@ -13,7 +13,7 @@ const {fs, ROOT, MephistoControls, settings} = require('./logic/harness');
 const TITLES = {'settings/general': 'General Settings', 'settings/appearance': 'Appearance', analysis: 'Analysis', review: 'Game Review', about: 'About'};
 
 function optionsShell({hash = '#settings/general', stored = {}, hold = [], world = {}, doc = {}, elements = {}, wrap = (load) => load, onInit = (page) => page} = {}) {
-    const heard = {doc: {}, win: {}}, calls = [], held = new Set(hold), waiting = [];
+    const heard = {doc: {}, win: {}}, calls = [], sheets = [], held = new Set(hold), waiting = [];
     const on = (map) => (type, f, o) => (map[type] ||= []).push(Object.assign(e => f(e), {capture: o === true || !!o?.capture}));
     const fire = (map, type, e = {}) => (map[type] || []).forEach(f => f(e));
     const cls = () => { const set = new Set(); return {add: k => set.add(k), remove: k => set.delete(k), contains: k => set.has(k), toggle: (k, v = !set.has(k)) => { v ? set.add(k) : set.delete(k); return v; }}; };
@@ -46,10 +46,10 @@ function optionsShell({hash = '#settings/general', stored = {}, hold = [], world
         chrome: {storage: {onChanged: {addListener() {}}}},
         MephistoI18n: {use: async () => {}, apply() {}, lang: 'en', t: (k, en) => en, errText: k => k},
         document: {addEventListener: on(heard.doc), documentElement: {classList: cls()},
-            getElementById: (id) => ({title, options_notice: notice, version: {}, skip_nav: {addEventListener() {}}, ...elements})[id] || null,
+            getElementById: (id) => ({title, options_notice: notice, version: {}, skip_nav: {addEventListener() {}}, ...elements})[id] || sheets.find(s => s.id === id) || null,
             querySelector: () => content,
             querySelectorAll: (s) => s === '#nav-mobile a.menu-item' ? Object.values(anchors) : [],
-            getElementsByClassName: () => [], head: {append() {}},
+            head: {append: (link) => sheets.push(link)},
             createElement: () => ({dataset: {}, style: {}, setAttribute(k, v) { this[k] = v; }}), ...doc},
         fetch: load, importPage: load, ...given});
     (c.chrome.runtime ||= {}).getManifest ||= () => ({version: '9.9.9'});
@@ -63,7 +63,7 @@ function optionsShell({hash = '#settings/general', stored = {}, hold = [], world
     const release = () => { held.clear(); waiting.splice(0).forEach(r => r()); };
     // every pending step is a microtask or a 0 ms timer, so a few short waits drain it whatever else runs
     const settle = async () => { for (let i = 0; i < 6; i++) await new Promise(r => setTimeout(r, 5)); };
-    return {c, calls, anchors, content, title, notice, span, dismiss, loc, heard, fire, click, traverse, release, settle};
+    return {c, calls, sheets, anchors, content, title, notice, span, dismiss, loc, heard, fire, click, traverse, release, settle};
 }
 
 module.exports = {optionsShell};

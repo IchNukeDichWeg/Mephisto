@@ -1,6 +1,0 @@
-.about-version { font-size: var(--fs-sec); font-weight: 600; }
-.about-version span { margin-left: 6px; font-weight: 400; color: var(--mp-mute); }
-/* beside the story; under 600px of column there is no room for both */
-.about-picture { float: right; width: 240px; max-width: 100%; height: auto; margin: 4px 0 16px 24px; border-radius: 6px; }
-.about-copy { clear: both; color: var(--mp-mute); font-size: var(--fs-s); }
-@media (max-width: 560px) { .about-picture { float: none; margin: 4px 0 12px; } }

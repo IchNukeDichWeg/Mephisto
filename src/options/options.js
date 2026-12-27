@@ -105,11 +105,10 @@ document.addEventListener('DOMContentLoaded', function () {
         bringIntoLine(navEntry);
         scrollTo(0, 0);
 
-        for (const sheet of document.getElementsByClassName('page-stylesheet')) sheet.disabled = true;
-        const id = `${componentPath}-stylesheet`, stylesheet = document.getElementById(id);
-        if (stylesheet) stylesheet.disabled = false;
-        else document.head.append(Object.assign(document.createElement('link'),
-            {id, rel: 'stylesheet', href: `${componentPath}.css`, className: 'page-stylesheet'}));
+        // the two big pages have a sheet of their own; once loaded it stays, its names are used nowhere else
+        const id = `${componentPath}-stylesheet`;
+        if (KEEP_PAGES.includes(pagePath) && !document.getElementById(id))
+            document.head.append(Object.assign(document.createElement('link'), {id, rel: 'stylesheet', href: `${componentPath}.css`}));
 
         const {default: page} = await import(`./${componentPath}.js`);   // {title, page}
         await MephistoConfig.ready;
