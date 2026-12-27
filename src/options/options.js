@@ -1,4 +1,4 @@
-import {showContents, markInView, onContentsClick} from './util/contents.js';
+import {bringIntoLine, showContents, markInView, onContentsClick} from './util/contents.js';
 import {buildRows} from './util/rows.js';
 
 function applyTheme() {
@@ -102,7 +102,7 @@ document.addEventListener('DOMContentLoaded', function () {
         toc = document.getElementById('toc');
         placeContents(navEntry);
         showContents();
-        navEntry.scrollIntoView?.({block: 'nearest', inline: 'nearest'});
+        bringIntoLine(navEntry);
         scrollTo(0, 0);
 
         for (const sheet of document.getElementsByClassName('page-stylesheet')) sheet.disabled = true;

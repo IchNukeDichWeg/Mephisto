@@ -5,11 +5,18 @@ const TAB_KEY = 'mephisto.set_tab';
 const links = () => [...document.querySelectorAll('#toc a[href^="#"]')];
 const idOf = (a) => a.getAttribute('href').slice(1);
 
+// In the bar of a narrow window the entries are one line that scrolls sideways; where nothing scrolls this does
+// nothing. Not scrollIntoView: the next Tab would then start from the entry, past "Skip to content".
+export function bringIntoLine(a) {
+    const line = a.closest('ul');
+    line.scrollLeft += a.getBoundingClientRect().left - line.getBoundingClientRect().left - 40;   // 40: some of the one before
+}
+
 function mark(id) {
     for (const a of links()) {
         if (idOf(a) === id) {
             a.setAttribute('aria-current', 'true');
-            a.scrollIntoView?.({block: 'nearest', inline: 'nearest'});   // the bar of a narrow window is wider than it
+            bringIntoLine(a);
         } else a.removeAttribute('aria-current');
     }
 }

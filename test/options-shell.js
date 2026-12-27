@@ -16,7 +16,8 @@ function optionsShell({hash = '#settings/general', hold = [], world = {}, doc = 
     const on = (map) => (type, f, o) => (map[type] ||= []).push(Object.assign(e => f(e), {capture: o === true || !!o?.capture}));
     const fire = (map, type, e = {}) => (map[type] || []).forEach(f => f(e));
     const cls = () => { const set = new Set(); return {add: k => set.add(k), remove: k => set.delete(k), contains: k => set.has(k), toggle: (k, v = !set.has(k)) => { v ? set.add(k) : set.delete(k); return v; }}; };
-    const anchors = Object.fromEntries(Object.keys(TITLES).map(p => [p, {hash: '#' + p, dataset: {page: p, i18n: 'nav_' + p}, attrs: {},
+    const navLine = {scrollLeft: 0, getBoundingClientRect: () => ({left: 0})};
+    const anchors = Object.fromEntries(Object.keys(TITLES).map(p => [p, {hash: '#' + p, dataset: {page: p, i18n: 'nav_' + p}, attrs: {}, closest: () => navLine, getBoundingClientRect: () => ({left: 0}),
         setAttribute(k, v) { this.attrs[k] = v; }, removeAttribute(k) { delete this.attrs[k]; }, addEventListener(t, f) { this.onclick = f; }}]));
     // innerText and textContent are one text, as in the DOM
     const title = {dataset: {}, text: '', get innerText() { return this.text; }, set innerText(v) { this.text = v; }, get textContent() { return this.text; }, set textContent(v) { this.text = v; }};

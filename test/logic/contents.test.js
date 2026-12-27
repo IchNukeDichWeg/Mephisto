@@ -40,10 +40,11 @@ const toc = (...ids) => `<ul id="toc">${ids.map(i => `<li><a href="#${i}">${i}</
 }
 // ---- in a narrow window the contents are one line that scrolls sideways: the marked entry comes into it ----
 {
-    const p = page(toc('basics', 'timing') + '<section id="basics" data-tab="basics"></section><section id="timing" data-tab="timing"></section>'), seen = [];
-    for (const a of p.P.all.filter(e => e.attrs.href)) a.scrollIntoView = (how) => seen.push([a.attrs.href, how.block, how.inline]);
+    const p = page(toc('basics', 'timing') + '<section id="basics" data-tab="basics"></section><section id="timing" data-tab="timing"></section>'), line = p.P.all.find(e => e.attrs.id === 'toc');
+    line.scrollLeft = 0; line.getBoundingClientRect = () => ({left: 10});
+    p.P.all.filter(e => e.attrs.href).forEach((a, i) => { a.getBoundingClientRect = () => ({left: 10 + 300 * i - line.scrollLeft}); });
     p.click('timing');
-    eq('contents: the entry that is marked is brought into view, and no further than that', seen, [['#timing', 'nearest', 'nearest']]);
+    eq('contents: the line scrolls to the entry that is marked, with a part of the one before', line.scrollLeft, 260);
 }
 // ---- while the search shows matches of every block, an entry goes to its own ----
 {
