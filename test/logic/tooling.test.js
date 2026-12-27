@@ -209,8 +209,8 @@ const runNodeEnv = (env, ...args) => new Promise(res => require('child_process')
     // get shorter: a new case wants a function in the file that owns the variable.
     eq('PAGE-SCOPE: only these variables of a page script are written by another one', shared, [
         'userArrowsWatched of board-overlay.js < content-script.js',
-        'lastScrapeFail of content-script.js < four-player-board.js',
-        'scrapeFail4pc of content-script.js < four-player-board.js']);
+        'lastScrapeFail of board-readers.js < four-player-board.js',
+        'scrapeFail4pc of board-readers.js < four-player-board.js']);
     eq('PAGE-SCOPE: ...and each planted write is found', planted.map(p => p.filter(x => !shared.includes(x)).join()),
        [...['config', 'moving', 'site', 'moveGen'].map(n => `${n} of content-script.js < game-end.js`), '']);
 })().catch(e => { fails++; console.log('FAIL UNDECLARED checks threw: ' + (e && e.stack || e)); });
