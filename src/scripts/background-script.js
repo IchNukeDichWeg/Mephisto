@@ -287,7 +287,8 @@ const ANSWERS = {
   botExploit: (msg, sender) => tabOfAsker(msg, sender).then(tab => botExploit(tab, msg.botExploit)).catch(e => ({ok: false, why: String(e)})),
   captureAndRecognize: (msg, sender) => captureAndRecognize(msg, sender),
   // Is somebody at the computer? Grind Mode asks before it starts a game; 15 s is the least Chrome takes.
-  idleSeconds: (msg) => chrome.idle.queryState(Math.max(15, msg.idleSeconds)).then(state => ({state})),
+  // With a callback: chrome.idle gives a promise only from Chrome 116 on, and the manifest sets no minimum.
+  idleSeconds: (msg) => new Promise(resolve => chrome.idle.queryState(Math.max(15, msg.idleSeconds), state => resolve({state}))),
   // the debugger's mouse, on the asker's tab
   cdpClick: (msg, sender) => answerClick(msg, askerTabId(msg, sender)),
   cdpDrag: (msg, sender) => answerDrag(msg, askerTabId(msg, sender)),

@@ -249,7 +249,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 (async () => {
     const {fakeClock} = require('../fake-world');
     const read = (f) => fs.readFileSync(ROOT + '/' + f.replace(/^\//, ''), 'utf8');
-    async function worker({local = {}, tabs = [], page, refuse} = {}) {   // page: the document a script in the page's own world finds; refuse: Chrome's words when it takes no debugger
+    async function worker({local = {}, tabs = [], page, refuse, idle} = {}) {   // page: the document a script in the page's own world finds; refuse: Chrome's words when it takes no debugger
         const clock = fakeClock(), heard = {}, did = [], store = {local: {...local}, session: {}};
         const event = (name) => ({addListener: (f) => (heard[name] ||= []).push(f), removeListener() {}, hasListener: () => false});
         const fire = (name, ...a) => (heard[name] || []).forEach(f => f(...a));
@@ -271,7 +271,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
                 // the two reads of a delivery: the content script's channel id, then the page's own world
                 executeScript: async (o) => { if (page && !o.args) return [{result: vm.runInNewContext(`(${o.func})()`, {document: page})}];
                     if (o.world === 'MAIN') did.push(`page ${o.target.tabId} ${o.args.join(' ')}`); return [{result: 'sid', documentId: 'doc'}]; }},
-            action: rest({setPopup() {}}, 'action'), offscreen: {createDocument: async () => {}, closeDocument: async () => {}}, windows: {update: async () => {}},
+            action: rest({setPopup() {}}, 'action'), offscreen: {createDocument: async () => {}, closeDocument: async () => {}}, windows: {update: async () => {}}, idle,
         };
         const c = vm.createContext({chrome, console: {log() {}, warn() {}, error() {}, debug() {}, info() {}}, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout, setInterval: () => 0, clearInterval() {},
             URL, TextDecoder, TextEncoder, AbortController, AbortSignal, navigator: {userAgent: ''}, fetch: async () => { throw new Error('no net'); }, structuredClone, atob, btoa});
@@ -327,6 +327,9 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
         const v = await worker();
         eq('WORKER: a message for somebody else, an empty one and an inherited name get no answer', [await v.ask({toOffscreen: true, cmd: 'ping'}), await v.ask({offscreenHold: true}), await v.ask({}), await v.ask({getZoom: false, openOptions: 0}), await v.ask({constructor: 1, toString: 1}), v.did], [...Array(5).fill('no answer'), []]);
         eq('WORKER: a handler that throws at once (this Chrome has no idle) answers with the error', await v.ask({idleSeconds: 60}), {error: "TypeError: Cannot read properties of undefined (reading 'queryState')"});
+        // the promise form came with Chrome 116; before that a call without a callback throws
+        const secs = [], old = await worker({idle: {queryState: (n, cb) => { if (!cb) throw new TypeError('No matching signature.'); secs.push(n); cb('active'); }}});
+        eq('WORKER: "is somebody there" is answered in a Chrome before 116 too, and never asks for under 15 s', [await old.ask({idleSeconds: 600}), await old.ask({idleSeconds: 5}), secs], [{state: 'active'}, {state: 'active'}, [600, 15]]);
     }
     {
         const tab = {id: 9, url: 'https://www.chess.com/home'}, w = await worker({tabs: [tab]}), move = {san: 'e4', from: 'e2', to: 'e4', fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1'};
