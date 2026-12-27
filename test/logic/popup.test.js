@@ -2831,7 +2831,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
     c.MephistoI18n.setFallback(JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8')));
-    vm.runInContext(`var remote_multipv_set = null; var config = {engine: 'fairy-native', variant: 'duck'}, premove_tracker = {fen: ''}, turn = 'w', board = null;
+    vm.runInContext(`var remote_multipv_set = null, remote_gen = 0; var config = {engine: 'fairy-native', variant: 'duck'}, premove_tracker = {fen: ''}, turn = 'w', board = null;
         const i18n = (k, d) => MephistoI18n.t(k, d);
         function uses_native() { return true; } function our_side() { return 'white'; } function on_native_info() {} function native_client() { return {ready() {}}; } function remote_engine_options() {}
         function native_send(cmd, data) { sent.push([cmd, data]); return Promise.resolve({ok: true}); }
@@ -5461,7 +5461,7 @@ print(json.dumps(r))`;
     let hear, bye, last;
     const c = vm.createContext({console, Map, Promise, setTimeout() {}, clearTimeout() {}, chrome: {runtime: {sendMessage() {}, connect: () => ({onMessage: {addListener(f) { hear = f; }}, onDisconnect: {addListener(f) { bye = f; }},
         postMessage: m => { sent.push(m); last = m.id; }, disconnect() {}})}}});
-    vm.runInContext(`var config = {engine: 'fairy-native'}, premove_tracker = {fen: 'F'}, remote_multipv_set = 2, wasm_engine_loading, wasm_search_held, engine_start = 0, ENGINE_CLIENT = '7', self = globalThis;
+    vm.runInContext(`var config = {engine: 'fairy-native'}, premove_tracker = {fen: 'F'}, remote_multipv_set = 2, remote_gen = 0, wasm_engine_loading, wasm_search_held, engine_start = 0, ENGINE_CLIENT = '7', self = globalThis;
         function uses_native() { return true; } function native_port_name() { return 'fairy-native'; } function abandon_search() {} function maia2_dispose() {} function err_fail(code) { return new Error(code); } function on_native_info() {}
         function remote_engine_options() { return {UCI_Elo: 1600, UCI_Variant: 'atomic'}; }
         ${source('src/scripts/native-client.js')}\n${declsOf(s, ['native_host', 'native_client', 'native_send', 'NATIVE_BOARDLESS_VARIANTS', 'stop_current_engine', 'request_remote_analysis'])}`, c);
@@ -5486,7 +5486,7 @@ print(json.dumps(r))`;
     const c = vm.createContext({console: {log() {}}, setTimeout: () => 0, clearTimeout() {}, chrome: {runtime: {connect: () => ({onMessage: {addListener(f) { hear = f; }}, onDisconnect: {addListener() {}}, postMessage: m => sent.push(m), disconnect() {}})}}});
     vm.runInContext(`var self = globalThis, config = {engine: 'sf-native'}, premove_tracker = {fen: 'F'}, remote_multipv_set = 1, remote_gen = 0, native_inflight = null, search_active = false, search_paused = false, results = [], errors = [];
         function uses_native() { return true; } function native_port_name() { return 'sf-native'; } function remote_search_limits() { return {rt: 300}; } function searching_by_depth() { return false; } function send_engine_uci() {} function remote_engine_options() {}
-        function on_remote_result(r) { results.push(r); } function on_remote_error(e) { errors.push(e.message); }
+        function on_remote_result(r) { results.push(r); } function on_remote_error(e) { errors.push(e.message); } function err_fail(code) { return new Error(code); }
         ${source('src/scripts/native-client.js')}\n${declsOf(s, ['native_host', 'native_client', 'native_send', 'NATIVE_BOARDLESS_VARIANTS', 'request_remote_analysis', 'remote_result_gate', 'start_remote_search', 'abandon_search'])}`, c);
     const search = async (fen) => { c.start_remote_search({fen, moves: '', want_multipv: 1}); await flush(); };
     await search('A'); c.abandon_search(); c.abandon_search();
@@ -5498,6 +5498,10 @@ print(json.dumps(r))`;
     eq('NATIVE-END: ...nor does it touch the four-player search', sent.map(m => m.cmd), ['analyse', 'stop', 'analyse', 'analyse']);
     await search('C'); c.abandon_search(); hear({id: 6, error: "unknown cmd 'stop'"}); await flush();
     eq('NATIVE-END: a host from before `stop` says so to nobody', [sent.at(-1).cmd, c.errors], ['stop', []]);
+    hear({fatal: 'gone'}); await flush(); sent.length = c.results.length = c.errors.length = 0;
+    await search('D'); c.abandon_search(); hear({id: sent[0].id, ok: true}); await flush();
+    eq('NATIVE-END: a search left while a new host is configured is never sent', [sent.map(m => m.cmd), c.results, c.errors], [['configure'], [], []]);
+    await search('E'); eq('NATIVE-END: ...and the next one is', sent.map(m => m.cmd), ['configure', 'analyse']);
 })().catch(e => { fails++; console.log('FAIL NATIVE-END threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.332 POPUP3-2: the opponent alert stays silent when the classifier grades the move outside the alert classes ----
 {

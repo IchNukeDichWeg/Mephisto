@@ -7634,8 +7634,10 @@ async function request_remote_analysis(fen, time, moves = null, depth = null, no
         const boardless = config.engine === 'fairy-native' && NATIVE_BOARDLESS_VARIANTS[config.variant];
         if (boardless) throw Object.assign(err_fail('MPH-E08', {variant: i18n(boardless, config.variant)}, `no python-chess board for ${config.variant}`), {permanent: true});
         // guard frames by the real current fen (moves-mode passes startFen as `fen`)
-        const posFen = premove_tracker.fen;
+        const posFen = premove_tracker.fen, gen = remote_gen;
         await native_client().ready(remote_engine_options);
+        // left while a new host was being configured: abandon_search had no search to stop yet
+        if (gen !== remote_gen) return null;
         // `time` travels with a depth: the host applies both as one Limit, and an old host cannot end an
         // unbounded depth (see NATIVE_MAX_RT). An older host ignores
         // `nodes` (searching to the time) and `multipv`, which stops a search running at the previous
