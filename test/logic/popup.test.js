@@ -5641,6 +5641,13 @@ print(json.dumps(r))`;
            [[['crash', null], ['soon', 'engine load failed, retrying later'], ['later', 'a2a3 0.6']], true, 'dispose', 0, ['init', 'position fen ' + W, 'go probs 1500']]);
     }
     {
+        const r = human(), log = []; r.world.deaf = true;
+        note(r, log, 'crash', r.P.human_probs(W, 1500, always)); await r.clock.run(200);
+        r.say('7:hr', {kind: 'error', error: 'RuntimeError: unreachable'}); await r.clock.run(1);
+        r.world.deaf = false; r.P.dispose_threat_human(); note(r, log, 'new', r.P.human_probs(W, 1500, always)); await r.clock.run(1000);
+        eq('CLIENT-GONE: a panel rebuilt after a crash loads the net at once, not 30 s after the crash', log.map(l => l.slice(0, 2)), [['crash', null], ['new', 'a2a3 0.6']]);
+    }
+    {
         const r = human(), log = [];
         note(r, log, 'old', r.P.human_probs(W, 1500, always)); note(r, log, 'old, waiting', r.P.human_probs(B, 900, always));
         await r.clock.run(200);   // the first question is out, the second waits its turn

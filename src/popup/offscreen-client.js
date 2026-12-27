@@ -75,11 +75,11 @@ async function ask(lines, on_line, ms) {
 }
 
 function dispose() {
+    failed_at = 0;   // also when ask() freed the engine already: the next panel does not wait for this one's crash
     if (!id) return;
     end_wait?.();
     post({cmd: 'dispose'});
     id = loading = null;
-    failed_at = 0;
 }
 
 return {load, ask, dispose};
