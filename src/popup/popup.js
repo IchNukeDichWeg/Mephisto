@@ -3261,18 +3261,15 @@ function forget_book() {
 // network by the service worker (the tables are hundreds of GB). Opt-in: it tells a third party the
 // position. Never on the critical path: never awaited, a late answer is skipped for that move.
 const TABLEBASE_MAX_MEN = 7;   // the largest Syzygy set lichess serves (standard chess)
+// The variants lichess has tables for. Not Chess960: a 960 position can carry castling rights Syzygy does not model.
 // atomic/antichess stop at 6: a 7-man probe answered 'unknown' and moves[0] was played as solved
 const TABLEBASE_VARIANT_MEN = {chess: 7, atomic: 6, antichess: 6};
 function tablebase_max_men() { return TABLEBASE_VARIANT_MEN[config?.variant || 'chess'] ?? TABLEBASE_MAX_MEN; }
 let tablebase_data = null;     // {fen, category, dtz, dtm, moves:[...]} for the last position probed
 let tablebase_wanted = null;   // the position last asked about
 
-// lichess serves standard, atomic and antichess only. Not Chess960: a 960 position can carry castling
-// rights Syzygy does not model.
-const TABLEBASE_VARIANTS = ['chess', 'atomic', 'antichess'];
-
 function tablebase_enabled() {
-    return config.tablebase && TABLEBASE_VARIANTS.includes(config.variant || 'chess');
+    return config.tablebase && (config.variant || 'chess') in TABLEBASE_VARIANT_MEN;
 }
 
 // Fire-and-forget. Never awaited by the move path (see the note above).

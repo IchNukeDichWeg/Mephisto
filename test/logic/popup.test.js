@@ -3299,7 +3299,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
     const c = chessWorld({console: {log() {}, warn() {}}});
     vm.runInContext(`var config, premove_tracker, last_eval, premove_lines = 1, explorer_out_of_book = false, own_book = null,
         own_book_absent = false, player_book = null, detected_prefix = 'lc', sent = [];
-        const PLAYER_BOOK_MIN = 2, TABLEBASE_MAX_MEN = 7, TABLEBASE_VARIANTS = ['chess', 'atomic', 'antichess'];
+        const PLAYER_BOOK_MIN = 2, TABLEBASE_MAX_MEN = 7, TABLEBASE_VARIANT_MEN = {chess: 7, atomic: 6, antichess: 6};
         var tablebase_max_men = () => TABLEBASE_MAX_MEN;
         var our_side = () => 'white', premove_certified = () => true, premove_is_safe = () => true,
             premove_human_reflex = () => true, request_automove = (m) => sent.push(m), request_double_premove = () => {},
@@ -7910,7 +7910,7 @@ const G1 = (() => {
 // ---- G1: tablebase helpers: tb_show*, tablebase_pick, tablebase_category_for_us, tablebase_label ----
 {
     const {ok, make, run} = G1;
-    const c = make(['tb_show_tb', 'tb_show_engine', '=TABLEBASE_VARIANTS', 'tablebase_enabled',
+    const c = make(['tb_show_tb', 'tb_show_engine', '=TABLEBASE_VARIANT_MEN', 'tablebase_enabled',
                     'tablebase_pick', '=TB_FLIP', 'tablebase_category_for_us', 'tablebase_label'],
         `var config = {tablebase: true, variant: 'chess', tablebase_show: 'both'}; var side = 'white'; var our_side = () => side;
          var last_eval = {fen: 'F w'}; var tablebase_data = null;`);

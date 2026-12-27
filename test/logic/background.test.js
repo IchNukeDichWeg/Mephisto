@@ -1017,7 +1017,7 @@ function relay(extra = {}, src = '') {
                                                {uci: 'h1h3', category: 'win', dtz: 1, zeroing: false}]).map(m => m.uci) : [];
     // the panel's pick over each kind of answer
     const pc = vm.createContext({config: {tablebase: true, variant: 'chess'}, tablebase_data: null});
-    try { vm.runInContext(decls(pj, ['TABLEBASE_VARIANTS', 'tablebase_enabled']) + decls(pj, ['tablebase_pick']), pc); }
+    try { vm.runInContext(decls(pj, ['TABLEBASE_VARIANT_MEN', 'tablebase_enabled']) + decls(pj, ['tablebase_pick']), pc); }
     catch (e) { console.log('slice threw: ' + e.message); }
     const F = '8/8/8/8/8/8/R7/K6k w - - 0 1';
     const pick = (data) => { pc.tablebase_data = {fen: F, ...data}; try { return pc.tablebase_pick(F); } catch (e) { return 'threw ' + e.message; } };
