@@ -7645,6 +7645,9 @@ print(json.dumps(r))`;
     if (!hide) return;
     const missing = layers.filter(l => !hide.sels.includes('body.mephisto-compact ' + l));
     ok('CSS-2 (3.1.337): compact hides every arrow layer, Explorer book arrows included', missing.length === 0, missing);
+    const strip = rs.filter(r => r.sels.some(x => x.endsWith('#quick-settings .qs-tabs')) && /border-bottom:/.test(r.body)).map(r => [r.sels.join(), /border-bottom:\s*0/.test(r.body)].join(' '));
+    ok('...and the shut tabs have no line of their own right over the foot\'s, the open ones keep it',
+       strip.join() === '#quick-settings .qs-tabs false,body.mephisto-compact:not(.mephisto-compact-open) #quick-settings .qs-tabs true', strip);
 })();
 // G1 harness: slices the REAL top-level functions/declarations of popup.js by name into a fresh
 // context with the real chess.js, so every check below runs the shipped code, not a retyped copy.

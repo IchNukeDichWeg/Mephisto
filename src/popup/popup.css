@@ -834,6 +834,7 @@ body.mephisto-compact:not(.mephisto-compact-open) #quick-settings .qs-panels {
     display: none !important;
 }
 body.mephisto-compact:not(.mephisto-compact-open) .qs-tab[aria-selected="true"] { border-bottom-color: transparent !important; }
+body.mephisto-compact:not(.mephisto-compact-open) #quick-settings .qs-tabs { border-bottom: 0; }   /* the foot's line is right under it */
 body.mephisto-compact.mephisto-compact-open #left-col { min-height: 440px; }
 
 body.mephisto-compact #alt-lines { min-height: calc(min(var(--lines, 0), 3) * 21px); max-height: 63px; }   /* three lines */
