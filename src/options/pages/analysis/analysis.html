@@ -48,7 +48,7 @@
                                 <select id="an_engine_select" class="browser-default"></select></label>
                             <label class="an-f an-f-chess"><span data-i18n-tip="an.tip.variant" class="tooltipped" data-position="top" data-tooltip="Which rules this board plays by. Loading a PGN with a Variant tag sets it for you. Fairy-only variants switch the engine to Fairy-Stockfish; the human model and the tablebase are standard chess only."><span data-i18n="an.variant">Variant</span></span>
                                 <select id="an_variant_select" class="browser-default"></select></label>
-                            <label class="an-f an-f-budget"><span data-i18n-tip="an.tip.time" class="tooltipped" data-position="top" data-tooltip="How hard the engine works on each position. Time: it thinks that many seconds, and the last notch is no limit at all -- it keeps thinking until you move on. Depth: it searches exactly that many plies deep and stops, the same answer on any machine."><span data-i18n="rv.budget">Budget</span></span>
+                            <label class="an-f an-f-budget"><span data-i18n-tip="an.tip.time" class="tooltipped" data-position="top" data-tooltip="How hard the engine works on each position. Time: it thinks that many seconds, and the last notch is no limit at all -- it keeps thinking until you move on. Depth: it searches exactly that many plies deep and stops, the same answer on any machine. Until you set a time it is 30 seconds, and a search without a limit pauses while the tab is hidden for more than a minute."><span data-i18n="rv.budget">Budget</span></span>
                                 <span class="an-budget-row">
                                     <select id="an_limit_kind_select" class="browser-default an-kind">
                                         <option value="time" data-i18n="rv.time_per_move">Time per move</option>
@@ -62,7 +62,7 @@
                         <div class="set-adv" data-adv="analysis_setup">
                             <button type="button" class="set-adv-btn" aria-expanded="false" aria-controls="an_setup_body"><i></i><span data-i18n="an.setup">Setup</span></button>
                             <div id="an_setup_body" class="set-adv-body an-rows" hidden>
-                                <label class="an-f an-f-chess"><span data-i18n-tip="an.tip.play" class="tooltipped" data-position="top" data-tooltip="Play a game against the engine on the board below. It answers with the search time or depth set here (2 seconds when the time has no limit). Its lines and the evaluation stay hidden while you play. To take a move back, step back and play another one."><span data-i18n="an.play">Play against the engine</span></span>
+                                <label class="an-f an-f-chess"><span data-i18n-tip="an.tip.play" class="tooltipped" data-position="top" data-tooltip="Play a game against the engine on the board below. It answers with the search time or depth set here (2 seconds when no time is set, or it has no limit). Its lines and the evaluation stay hidden while you play. To take a move back, step back and play another one."><span data-i18n="an.play">Play against the engine</span></span>
                                     <select id="an_play_select" class="browser-default">
                                         <option value="" data-i18n="ui.off">Off</option>
                                         <option value="w" data-i18n="an.play_white">I play White</option>

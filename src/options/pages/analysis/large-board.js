@@ -562,4 +562,8 @@ function hideLargeGame() {
     return chain;
 }
 
-export {showLargeGame, hideLargeGame};
+// The tab has been hidden for a while (watchAway in analysis.js).
+const pauseLargeGame = () => { chain = chain.then(stopSearch); };
+const resumeLargeGame = () => { refresh(); };
+
+export {showLargeGame, hideLargeGame, pauseLargeGame, resumeLargeGame};

@@ -71,7 +71,7 @@ async function visit(conf = {}, {hold = () => false} = {}) {
         once(pred) { return new Promise(r => { const f = (m) => { if (pred(m)) { this.listeners.splice(this.listeners.indexOf(f), 1); r(m); } }; this.listeners.push(f); }); }
     }
     w.MephistoEngines = {...w.MephistoEngines, WasmEngine: Fairy, makeEngine: (id, opts, client) => new Engine(id, opts, client), nativeHostAvailable: async () => true};
-    const shared = 'showLargeGame, hideLargeGame, $, tr, esc, nodesText, lineRow, noteRow, setLineRows, wireLineRows';
+    const shared = 'showLargeGame, hideLargeGame, pauseLargeGame, resumeLargeGame, $, tr, esc, nodesText, lineRow, noteRow, setLineRows, wireLineRows';
     vm.runInContext(`var {${shared}} = (() => { ${largeBoardSource()}; return {${shared}}; })();`, w);
     vm.runInContext(source('src/i18n/i18n.js'), w);
     w.MephistoI18n.apply = () => {};
@@ -114,6 +114,24 @@ const fenOf = (line) => line.replace(/^.*? search /, '');
            [['1:stockfish-18-nnue', true], ['2:stockfish-11-hce', true]]);
         ok('...load no engine again, and sweep the ratings of that position only', !log.some(l => / load| dispose/.test(l))
            && log.filter(l => /maia3 ask/.test(l)).length <= 22, log.filter(l => /maia3 ask/.test(l)).length);
+    }
+    // ---- nobody looks: the budget of a page that was only opened, and a search without a limit in a hidden tab ----
+    {
+        const searches = (log) => log.map(l => l.split(' ')[1]).filter(w => w === 'search' || w === 'stop');
+        const p = await visit();
+        p.built[0].emit({depth: 18, lines: [{pv: ['e2e4'], cp: 30, depth: 18}]});
+        await p.since(); await p.tick(29000); const early = searches(await p.since()); await p.tick(1500);
+        eq('with no search time stored the search ends after 30 s and says so', [early, searches(await p.since()), p.$('an_engine_meta').textContent], [[], ['stop'], 'depth 18 · done (30s)']);
+        const hide = async (q, hidden, ms = 0) => { q.w.document.hidden = hidden; q.P.L.visibilitychange.forEach(f => f({})); await q.tick(ms); return searches(await q.since()); };
+        const away = async (conf, before = () => {}) => { const q = await visit(conf); before(q); await q.since(); return [await hide(q, true, 59000), await hide(q, false), await hide(q, true, 61000), await hide(q, false), await hide(q, false)]; };
+        eq('without a limit it stops a minute after the tab is hidden, on both columns, and goes on when it is back; a shorter look away changes nothing',
+           [await away({an_time: 61}), await away({an_time: 61, an_engine2: 'stockfish-11-hce'})], [[[], [], ['stop'], ['search'], []], [[], [], ['stop', 'stop'], ['search', 'search'], []]]);
+        const quiet = [[], [], [], [], []];
+        eq('a depth, a time that is still running and a match are left alone', [await away({an_time: 61, an_limit_kind: 'depth', an_depth: 30}), (await away({an_time: 60})).flat().includes('search'), (await away({an_time: 61}, q => q.run('match = {running: true, engines: []}'))).flat()], [quiet, false, []]);
+        const g = await away({an_game: 'shogi', an_time: 61}, q => q.tick(300));
+        eq('shogi and xiangqi pause and go on the same way', g.map(l => l.join()), ['', '', 'stop', 'search', '']);
+        const left = await visit({an_time: 61}); await left.since(); left.w.document.hidden = true; left.P.L.visibilitychange.forEach(f => f({})); left.leave(); await left.since(); await left.tick(61000);
+        eq('a page that was left has nothing to pause', await left.since(), []);
     }
     // ---- an engine that cannot start: its column stops claiming a search, the status line says why, a later step tries again ----
     for (const [id, col] of [['stockfish-18-nnue', 'an_engine'], ['stockfish-11-hce', 'an_engine2']]) {

@@ -6,7 +6,7 @@ const {bufferLookup: lookupPolyglot} = self.MephistoPolyglot;
 import {wirePgnDrop} from "../../util/dragdrop.js";
 import {refreshLimitWarnings} from "../../util/limits.js";
 import {$, tr, esc, nodesText, lineRow, noteRow, setLineRows, wireLineRows} from "./lines.js";
-import {showLargeGame, hideLargeGame} from "./large-board.js";
+import {showLargeGame, hideLargeGame, pauseLargeGame, resumeLargeGame} from "./large-board.js";
 
 const Core = self.MephistoReviewCore, {scoreText, evalLabel} = Core;
 const {ENGINES, MAIA_BANDS, makeEngine, retune, nativeHostAvailable,
@@ -35,7 +35,7 @@ const CFG = {
     an_wdl: true,
     an_book: true,
     an_limit_kind: 'time',// time | depth -- which slider the budget row shows and spends
-    an_time: 61,          // AN_INFINITE
+    an_time: 30,          // seconds: a page that was only opened searched for good at AN_INFINITE
     an_depth: 22,         // plies; its own key so a kind switch never reads seconds as plies
 };
 
@@ -271,6 +271,9 @@ class AnalysisPage extends SettingsPage {
         });
         for (const id of ['an_engine_lines', 'an_engine2_lines', 'an_human_lines', 'an_book_lines']) wireLineRows($(id), playUci);
         document.addEventListener('keydown', onKey, {signal: this.visit});
+        document.addEventListener('visibilitychange', watchAway, {signal: this.visit});
+        this.visit.addEventListener('abort', () => { clearTimeout(awayTimer); paused = false; });
+        watchAway();   // opened in a background tab
         this.visit.addEventListener('abort', teardown);
         syncBandRow();
         syncTimeUi();
@@ -1026,6 +1029,25 @@ function stopSearch() {
     }));
 }
 
+// NOBODY LOOKS: a search without a limit kept its cores busy in a hidden tab for as long as the tab was open. After
+// a minute it stops, on either board, and the position is searched on when the tab is back; the engine keeps its
+// hash. A budget, a game against the engine and a match end by themselves and go on.
+const AWAY_MS = 60000;
+let awayTimer = null, paused = false;
+function watchAway() {
+    clearTimeout(awayTimer);
+    if (document.hidden) { awayTimer = setTimeout(pauseSearch, AWAY_MS); return; }
+    if (!paused) return;
+    paused = false;
+    if (largeGame()) resumeLargeGame(); else analyseCurrent();
+}
+function pauseSearch() {
+    if (String(cfg('an_limit_kind')) === 'depth' || +cfg('an_time') < AN_INFINITE) return;
+    if (!largeGame() && (playing || match?.running)) return;
+    paused = true;
+    if (largeGame()) pauseLargeGame(); else analyseChain = analyseChain.then(stopSearch, stopSearch);
+}
+
 function go(ply) {
     if (!positions.length || match?.running) return;   // the match owns the board while it plays
     treeNode = positions[Core.clamp(ply, 0, positions.length - 1)];
@@ -1212,10 +1234,10 @@ function engineToMove(pos) {
     return false;
 }
 
-const PLAY_DEFAULT_S = 2;   // per move, when the search time is the infinite notch
+const PLAY_DEFAULT_S = 2;   // per move, when the search time is the infinite notch, or was never set
 function engineReplies(e, pos) {
     status(tr('an.play_thinking', '{engine} is thinking…', {engine: engineLabel(engineFor(cfg('an_engine')))}));
-    const depth = String(cfg('an_limit_kind')) === 'depth', secs = +cfg('an_time');
+    const depth = String(cfg('an_limit_kind')) === 'depth', secs = MephistoConfig.get('an_time') ? +cfg('an_time') : 0;
     e.opts.limitKind = depth ? 'depth' : 'time';
     e.opts.limitValue = depth ? Math.max(1, Math.min(AN_DEPTH_MAX, +cfg('an_depth') || CFG.an_depth))
         : 1000 * (secs > 0 && secs < AN_INFINITE ? secs : PLAY_DEFAULT_S);

@@ -186,7 +186,8 @@ least-confident squares.*
 
 A page of its own (**Settings → Analysis**) for studying rather than playing: a board you play on with a move list and
 Copy FEN/PGN, the engine's lines next to what a human of a chosen rating would play, a search budget in time or depth
-(or `go infinite`), W/D/L, and the moves of a loaded Polyglot book.
+(or `go infinite`), W/D/L, and the moves of a loaded Polyglot book. The budget starts at 30 seconds; a search without
+a limit pauses while its tab is hidden for more than a minute.
 
 - **Moves by rating** charts every candidate across the whole rating range, so you can watch e4 fall away and d4 climb.
 - **Compare nets** runs one position through Maia-1, Maia-2, Maia-3 and Elite Leela and tabulates what each would play.

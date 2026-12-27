@@ -364,7 +364,7 @@ const decls = (...names) => declsOf(an, names) + '\n';
     const conf = {}, els = {}, log = [];
     const $ = (id) => (els[id] ??= {id, value: '', textContent: '', dataset: {}, cls: new Set(), classList: {toggle(k, on) { on ? els[id].cls.add(k) : els[id].cls.delete(k); }}});
     const world = (names, extra = {}) => {
-        const c = vm.createContext({console, Promise, Math, String, Number, Set, Error, Chess, $, cfg: (k) => conf[k], setCfg: (k, v) => { conf[k] = v; },
+        const c = vm.createContext({console, Promise, Math, String, Number, Set, Error, Chess, $, cfg: (k) => conf[k] ?? {an_time: 30}[k], setCfg: (k, v) => { conf[k] = v; }, MephistoConfig: {get: (k) => (k in conf ? JSON.stringify(conf[k]) : null)},
             CFG: {an_engine: 'stockfish-18-nnue', an_engine2: '', an_depth: 20}, AN_DEPTH_MAX: 99, AN_INFINITE: 999,
             MephistoI18n: {t: (k, d, vars) => d.replace(/\{(\w+)\}/g, (_, n) => vars[n])},
             ENGINES: [{id: 'stockfish-18-nnue', label: 'Stockfish 18', kind: 'wasm'}, {id: 'fairy-stockfish-14-nnue', label: 'Fairy', kind: 'wasm'}, {id: 'sf18-native', label: 'SF native', kind: 'native'},
@@ -429,6 +429,9 @@ const decls = (...names) => declsOf(an, names) + '\n';
         ok('...and does not answer a second time when you step back', R('engineToMove(pos)') === false && /your own moves/.test(said.pop()));
         c.pos = line('e4', 'e5'); R('engineReplies(e, pos)');
         ok('an endless budget means two seconds a move here', engine.opts.limitKind === 'time' && engine.opts.limitValue === 2000, engine.opts);
+        const pace = () => { R('engineReplies(e, pos)'); return engine.opts.limitValue; };
+        delete conf.an_time; const unset = pace(); conf.an_time = 30;
+        eq('...and so does one that was never set; 30 s that were set are 30 s', [unset, pace()], [2000, 30000]);
         ask.res({lines: [{pv: ['e1e5']}, {pv: ['e1e2']}]}); await settle();
         eq('the first legal line is played', played.splice(0), ['e1e2']);
         conf.an_limit_kind = 'depth'; R('engineReplies(e, pos)'); ok('a depth budget is kept', engine.opts.limitKind === 'depth' && engine.opts.limitValue === 12, engine.opts);
