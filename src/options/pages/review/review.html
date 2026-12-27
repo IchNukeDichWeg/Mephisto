@@ -6,36 +6,7 @@
         <div class="big-section">
 
             <section id="rv-game" class="set-sec scrollspy">
-                <h2 data-i18n="rv.game" class="set-h">Game</h2>
-
-                <div class="set-row rv-stack">
-                    <div class="set-lbl">
-                        <span data-i18n="rv.pgn" data-i18n-tip="rv.tip.pgn" class="tooltipped" data-position="right"
-                              data-tooltip="Paste a PGN, or load a .pgn file. Chess.com and Lichess exports both work,
-                                            including the clock comments -- those are where the time-usage numbers come
-                                            from. A file holding several games gives you a list to pick from. Nothing
-                                            is uploaded: the text stays in this page and the analysis runs here.">
-                            PGN <i class="info-tooltip" aria-hidden="true"></i>
-                        </span>
-                    </div>
-                    <div class="set-ctl rv-wide">
-                        <textarea id="rv_pgn" class="rv-pgn browser-default" spellcheck="false"
-                                  placeholder="[Event &quot;Live Chess&quot;] ... 1. e4 e5 2. Nf3 ..."></textarea>
-                    </div>
-                </div>
-
-                <div class="set-row">
-                    <div class="set-lbl"><span data-i18n="rv.load" >Load</span></div>
-                    <div class="set-ctl rv-btns">
-                        <button id="rv_file_btn" class="set-btn" type="button" data-i18n="rv.from_file">From file</button>
-                        <input id="rv_file" type="file" accept=".pgn,.txt,text/plain" hidden>
-                        <button id="rv_clip_btn" class="set-btn" type="button" data-i18n="rv.from_clipboard">From clipboard</button>
-                        <button id="rv_sample_btn" class="set-btn" type="button" data-i18n="rv.sample">Sample game</button>
-                        <button id="rv_clear_btn" class="set-btn" type="button" data-i18n="rv.clear">Clear</button>
-                    </div>
-                </div>
-
-                <div class="set-row">
+                <div class="set-row rv-fetch">
                     <div class="set-lbl">
                         <span data-i18n="rv.fetch_from" data-i18n-tip="rv.tip.fetch_from" class="tooltipped" data-position="right"
                               data-tooltip="Fetch a player's recent games from the site's public API. Public
@@ -55,6 +26,22 @@
                     </div>
                 </div>
 
+                <div class="set-row rv-paste">
+                    <div class="set-lbl">
+                        <span data-i18n="rv.pgn" data-i18n-tip="rv.tip.pgn" class="tooltipped" data-position="right"
+                              data-tooltip="Paste a PGN, or load a .pgn file. Chess.com and Lichess exports both work,
+                                            including the clock comments -- those are where the time-usage numbers come
+                                            from. A file holding several games gives you a list to pick from. Nothing
+                                            is uploaded: the text stays in this page and the analysis runs here.">
+                            PGN <i class="info-tooltip" aria-hidden="true"></i>
+                        </span>
+                    </div>
+                    <div class="set-ctl">
+                        <textarea id="rv_pgn" class="rv-pgn browser-default" spellcheck="false"
+                                  placeholder="[Event &quot;Live Chess&quot;] ... 1. e4 e5 2. Nf3 ..."></textarea>
+                    </div>
+                </div>
+
                 <div id="rv_games_row" class="set-row hidden">
                     <div class="set-lbl"><span data-i18n="rv.which_game">Which game</span></div>
                     <div class="set-ctl rv-wide">
@@ -62,12 +49,34 @@
                     </div>
                 </div>
 
+                <div class="rv-runrow">
+                    <div class="rv-btns">
+                        <button id="rv_file_btn" class="set-btn" type="button" data-i18n="rv.from_file">From file</button>
+                        <input id="rv_file" type="file" accept=".pgn,.txt,text/plain" hidden>
+                        <button id="rv_clip_btn" class="set-btn" type="button" data-i18n="rv.from_clipboard">From clipboard</button>
+                        <button id="rv_sample_btn" class="set-btn" type="button" data-i18n="rv.sample">Sample game</button>
+                        <button id="rv_clear_btn" class="set-btn" type="button" data-i18n="rv.clear">Clear</button>
+                    </div>
+                    <!-- one button for the review chosen below, and Stop in its place while it runs -->
+                    <div class="rv-btns rv-go">
+                        <button id="rv_run_all" class="set-btn hidden" type="button" data-i18n="rv.analyse_all" data-i18n-title="rv.tip.batch"
+                                title="Analyse EVERY game in the box rather than the one picked above, and add a summary that pools each player's numbers across all of them. One game cannot answer a fair-play question; a season of them starts to. The engine is loaded once for the whole batch, so it is much cheaper than running them one at a time.">Analyse all games</button>
+                        <button id="rv_run" class="set-btn set-btn-go" type="button" data-i18n="rv.analyse">Analyse game</button>
+                        <button id="rv_ee_run" class="set-btn set-btn-go hidden" type="button" disabled data-i18n="rv.ee_run">Classify like chess.com</button>
+                        <button id="rv_ccr_run" class="set-btn set-btn-go hidden" type="button" data-i18n="rv.ccr_ask">Ask chess.com</button>
+                        <button id="rv_stop" class="set-btn hidden" type="button" disabled data-i18n="rv.stop">Stop</button>
+                    </div>
+                </div>
+
+                <div id="rv_progress_wrap" class="rv-progress-wrap hidden">
+                    <div class="rv-progress"><div id="rv_progress_bar"></div></div>
+                    <div id="rv_progress_text" class="rv-status"></div>
+                </div>
+
                 <div id="rv_pgn_status" class="rv-status"></div>
             </section>
 
-            <section id="rv-analysis" class="set-sec scrollspy">
-                <h2 data-i18n="rv.analysis" class="set-h">Analysis</h2>
-
+            <section id="rv-analysis" class="set-sec">
                 <!-- the Game type row lives in Advanced on Chess; rvModeSync moves it here for other types -->
                 <div id="rv_variant_slot"></div>
                 <!-- the host's setup is pointed at, not spelled: the installer differs by OS and by build -->
@@ -78,6 +87,7 @@
                     each seat played the engine's move -- the engine prices one line in FFA today. No human model
                     or strength estimate for 4-player.</div>
 
+                <div class="rv-fields">
                 <div class="set-row">
                     <div class="set-lbl">
                         <span data-i18n="rv.review_with" data-i18n-tip="rv.tip.review_with" class="tooltipped" data-position="right"
@@ -142,6 +152,107 @@
                     <div class="set-ctl">
                         <input id="rv_explain" type="checkbox" class="set-cb">
                     </div>
+                </div>
+
+                <div class="set-row" data-for="local">
+                    <div class="set-lbl">
+                        <span data-i18n="rv.ee_budget" data-i18n-tip="rv.tip.ee_budget" class="tooltipped" data-position="right"
+                              data-tooltip="How hard the engine looks before their classifier judges the move.
+                                            The first setting reproduces chess.com's free post-game card: exactly,
+                                            with their engine at their depth, once their Stockfish 18 Lite is
+                                            downloaded; without it our Stockfish 19 searches at the same settings and a
+                                            few moves land in a neighbouring class. The other four mirror the strength
+                                            tiers their Game Review offers, which are search depths (18/22/24/26), with
+                                            chess.com's own advertised ratings, and run only on their Stockfish 16.1.
+                                            Deeper is slower: a 40-move game at
+                                            Maximum is over an hour of searching.">
+                            Search budget <i class="info-tooltip" aria-hidden="true"></i>
+                        </span>
+                    </div>
+                    <div class="set-ctl">
+                        <select id="rv_ee_tier" class="rv-select browser-default"></select>
+                    </div>
+                </div>
+                </div>
+
+                <div class="rv-mode hidden" data-mode="local">
+                <!-- chess.com's own classifier, downloaded on request (their licensed Torch build) -->
+                <p class="set-note" data-i18n="rv.files">chess.com files on this computer</p>
+                <div class="set-row rv-file">
+                    <div class="set-lbl">
+                        <span data-i18n="rv.ee_label" data-i18n-tip="rv.tip.ee_label" class="tooltipped" data-position="right"
+                              data-tooltip="chess.com's own move classifier -- the one behind the Book/Best/Excellent
+                                            card you get after a game -- running HERE, offline. It is fed searches at
+                                            their settings (depth 10, 2 lines on the post-game card; the Search
+                                            budget's depth on the other four), made by chess.com's own Stockfish once
+                                            it is downloaded (the four Game Review tiers need their Stockfish 16.1) or,
+                                            on the post-game card only, by our Stockfish 19. Their explanation engine
+                                            decides the verdicts, so the labels and the accuracy match theirs rather
+                                            than ours. Their explanation engine is a 28.7 MB download from chess.com the
+                                            first time, kept afterwards; the game itself never leaves this machine.">
+                            chess.com classifier (local) <i class="info-tooltip" aria-hidden="true"></i>
+                        </span>
+                        <div id="rv_ee_status" class="rv-status"></div>
+                    </div>
+                    <div class="set-ctl rv-oneline">
+                        <button id="rv_ee_get" class="set-btn" type="button" data-i18n="rv.ee_get">Download engine (28.7 MB)</button>
+                        <button id="rv_ee_update" class="set-btn hidden" type="button">Check for update</button>
+                        <button id="rv_ee_forget" class="set-btn hidden" type="button" data-i18n="rv.ee_forget">Remove engine</button>
+                    </div>
+                </div>
+                <div class="set-row rv-file">
+                    <div class="set-lbl">
+                        <span data-i18n="rv.sf_label" data-i18n-tip="rv.tip.sf_label" class="tooltipped" data-position="right"
+                              data-tooltip="chess.com's own search engine - the exact one their review searches with, and the row follows the Search budget. For the post-game card it is their Stockfish 18 Lite (7.3 MB) and optional: without it the classifier is fed our Stockfish 19 (WASM) instead, which agrees on most moves but differs by 30-60 centipawns here and there, enough to move a move between Good and Excellent. Fast, Standard, Deep and Maximum need their Stockfish 16.1 (69 MB) and do not run without it. Kept afterwards. GPLv3.">
+                            chess.com search engine <i class="info-tooltip" aria-hidden="true"></i>
+                        </span>
+                        <div id="rv_sf_status" class="rv-status"></div>
+                    </div>
+                    <div class="set-ctl rv-oneline">
+                        <button id="rv_sf_get" class="set-btn" type="button">Download Stockfish (7.3 MB)</button>
+                        <button id="rv_sf_forget" class="set-btn hidden" type="button" data-i18n="rv.sf_forget">Remove</button>
+                    </div>
+                </div>
+                <div class="set-row rv-file">
+                    <div class="set-lbl">
+                        <span data-i18n="rv.charm" data-i18n-tip="rv.tip.charm" class="tooltipped" data-position="right"
+                              data-tooltip="chess.com's Charm model of how people play at each rating. Their classifier needs it for Tricky: without it no move is graded Tricky. Over 150 test games it changed 4 of 9,819 grades (2 Tricky, 2 Best to Great). An 11.4 MB download from chess.com, kept on this machine until you remove it; the game never leaves this machine. Needs their explanation engine 1.130.70 or newer (Check for update).">
+                            Chess.com human-move model <i class="info-tooltip" aria-hidden="true"></i>
+                        </span>
+                        <div id="rv_charm_status" class="rv-status"></div>
+                    </div>
+                    <div class="set-ctl rv-oneline">
+                        <button id="rv_charm_get" class="set-btn" type="button" data-i18n="rv.charm_get">Download model (11.4 MB)</button>
+                        <button id="rv_charm_forget" class="set-btn hidden" type="button" data-i18n="rv.charm_forget">Remove model</button>
+                    </div>
+                </div>
+                </div>
+
+                <div class="rv-mode hidden" data-mode="online">
+                <!-- chess.com's own review, run in a chess.com tab on your session -->
+                <div class="set-row rv-file">
+                    <div class="set-lbl">
+                        <span data-i18n="rv.ccr_label" data-i18n-tip="rv.tip.ccr" class="tooltipped" data-position="right"
+                              data-tooltip="chess.com's OWN Game Review -- the real one from their site, not a
+                                            Mephisto imitation. It uses YOUR chess.com session: if a chess.com tab is open
+                                            it runs there, otherwise it opens one in the background and closes it again --
+                                            you just need to be signed in to chess.com in this browser. This is the one
+                                            part of Game Review that leaves your machine: the PGN goes to chess.com.
+                                            It asks at their Standard strength: their server returned the same review for
+                                            all four strength tiers, verified on a Diamond account with their cache
+                                            defeated, so there is no choice to make here. For tiers that really change the
+                                            search, use the offline classifier.">
+                            chess.com Game Review <i class="info-tooltip" aria-hidden="true"></i>
+                        </span>
+                        <div id="rv_ccr_status" class="rv-status"></div>
+                    </div>
+                    <div class="set-ctl rv-oneline">
+                        <button id="rv_ccr_copy" class="set-btn hidden" type="button" data-i18n="rv.ccr_copy_json">Copy JSON</button>
+                        <button id="rv_ccr_save" class="set-btn hidden" type="button" data-i18n="rv.ccr_save">Save .json</button>
+                        <button id="rv_ccr_ticket" class="set-btn hidden" type="button" data-i18n="rv.ccr_ticket">Copy error &amp; open ticket</button>
+                    </div>
+                </div>
+                <pre id="rv_ccr_out" class="rv-ccr-out hidden"></pre>
                 </div>
 
                 <!-- ADVANCED: closed by default, remembered per profile (SettingsPage.wireAdvanced) -->
@@ -355,145 +466,9 @@
                     </div>
                 </div>
 
-                <!-- `own local`: the classifier run is stopped with this Stop too -->
-                <div class="rv-mode" data-mode="own local">
-                <div class="set-row">
-                    <div class="set-lbl"><span data-i18n="rv.run">Run</span></div>
-                    <div class="set-ctl rv-btns">
-                        <button id="rv_run" class="set-btn set-btn-go" type="button" data-i18n="rv.analyse">Analyse game</button>
-                        <button id="rv_run_all" class="set-btn hidden" type="button" data-i18n="rv.analyse_all" data-i18n-title="rv.tip.batch"
-                                title="Analyse EVERY game in the box rather than the one picked above, and add a summary that pools each player's numbers across all of them. One game cannot answer a fair-play question; a season of them starts to. The engine is loaded once for the whole batch, so it is much cheaper than running them one at a time.">Analyse all games</button>
-                        <button id="rv_stop" class="set-btn" type="button" disabled data-i18n="rv.stop">Stop</button>
-                        <button id="rv_export" class="set-btn" type="button" disabled data-i18n="rv.export">Export report</button>
-                        <button id="rv_fit" class="set-btn" type="button" disabled data-i18n="rv.fit_humanize">Fit Humanize to a player</button>
-                    </div>
-                </div>
-                <!-- Fit's player choice; the buttons get the game's names when it opens -->
-                <div id="rv_fit_pick" class="set-row hidden">
-                    <div class="set-lbl"><span data-i18n="rv.fit_which">Fit the Humanize move mix to</span></div>
-                    <div class="set-ctl rv-btns">
-                        <button id="rv_fit_w" class="set-btn" type="button" data-i18n="color.white">White</button>
-                        <button id="rv_fit_b" class="set-btn" type="button" data-i18n="color.black">Black</button>
-                        <button id="rv_fit_cancel" class="set-btn" type="button" data-i18n="rv.cancel">Cancel</button>
-                    </div>
-                </div>
-                <div id="rv_fit_status" class="rv-status hidden"></div>
-
-                </div>
-
-                <!-- outside the mode blocks: every path searches, the classifier slowest of all -->
-                <div id="rv_progress_wrap" class="rv-progress-wrap hidden">
-                    <div class="rv-progress"><div id="rv_progress_bar"></div></div>
-                    <div id="rv_progress_text" class="rv-status"></div>
-                </div>
-
-                <div class="rv-mode hidden" data-mode="online">
-                <!-- chess.com's own review, run in a chess.com tab on your session -->
-                <div class="set-row">
-                    <div class="set-lbl">
-                        <span data-i18n="rv.ccr_label" data-i18n-tip="rv.tip.ccr" class="tooltipped" data-position="right"
-                              data-tooltip="chess.com's OWN Game Review -- the real one from their site, not a
-                                            Mephisto imitation. It uses YOUR chess.com session: if a chess.com tab is open
-                                            it runs there, otherwise it opens one in the background and closes it again --
-                                            you just need to be signed in to chess.com in this browser. This is the one
-                                            part of Game Review that leaves your machine: the PGN goes to chess.com.
-                                            It asks at their Standard strength: their server returned the same review for
-                                            all four strength tiers, verified on a Diamond account with their cache
-                                            defeated, so there is no choice to make here. For tiers that really change the
-                                            search, use the offline classifier.">
-                            chess.com Game Review <i class="info-tooltip" aria-hidden="true"></i>
-                        </span>
-                    </div>
-                    <div class="set-ctl rv-oneline">
-                        <button id="rv_ccr_run" class="set-btn set-btn-go" type="button" data-i18n="rv.ccr_ask">Ask chess.com</button>
-                        <button id="rv_ccr_copy" class="set-btn hidden" type="button" data-i18n="rv.ccr_copy_json">Copy JSON</button>
-                        <button id="rv_ccr_save" class="set-btn hidden" type="button" data-i18n="rv.ccr_save">Save .json</button>
-                        <button id="rv_ccr_ticket" class="set-btn hidden" type="button" data-i18n="rv.ccr_ticket">Copy error &amp; open ticket</button>
-                    </div>
-                </div>
-                </div>
-
-                <div class="rv-mode hidden" data-mode="local">
-                <!-- chess.com's own classifier, downloaded on request (their licensed Torch build) -->
-                <div class="set-row">
-                    <div class="set-lbl">
-                        <span data-i18n="rv.ee_budget" data-i18n-tip="rv.tip.ee_budget" class="tooltipped" data-position="right"
-                              data-tooltip="How hard the engine looks before their classifier judges the move.
-                                            The first setting reproduces chess.com's free post-game card: exactly,
-                                            with their engine at their depth, once their Stockfish 18 Lite is
-                                            downloaded; without it our Stockfish 19 searches at the same settings and a
-                                            few moves land in a neighbouring class. The other four mirror the strength
-                                            tiers their Game Review offers, which are search depths (18/22/24/26), with
-                                            chess.com's own advertised ratings, and run only on their Stockfish 16.1.
-                                            Deeper is slower: a 40-move game at
-                                            Maximum is over an hour of searching.">
-                            Search budget <i class="info-tooltip" aria-hidden="true"></i>
-                        </span>
-                    </div>
-                    <div class="set-ctl">
-                        <select id="rv_ee_tier" class="rv-select browser-default"></select>
-                    </div>
-                </div>
-                <p class="set-note" data-i18n="rv.files">chess.com files on this computer</p>
-                <div class="set-row rv-file">
-                    <div class="set-lbl">
-                        <span data-i18n="rv.ee_label" data-i18n-tip="rv.tip.ee_label" class="tooltipped" data-position="right"
-                              data-tooltip="chess.com's own move classifier -- the one behind the Book/Best/Excellent
-                                            card you get after a game -- running HERE, offline. It is fed searches at
-                                            their settings (depth 10, 2 lines on the post-game card; the Search
-                                            budget's depth on the other four), made by chess.com's own Stockfish once
-                                            it is downloaded (the four Game Review tiers need their Stockfish 16.1) or,
-                                            on the post-game card only, by our Stockfish 19. Their explanation engine
-                                            decides the verdicts, so the labels and the accuracy match theirs rather
-                                            than ours. Their explanation engine is a 28.7 MB download from chess.com the
-                                            first time, kept afterwards; the game itself never leaves this machine.">
-                            chess.com classifier (local) <i class="info-tooltip" aria-hidden="true"></i>
-                        </span>
-                        <div id="rv_ee_status" class="rv-status"></div>
-                    </div>
-                    <div class="set-ctl rv-oneline">
-                        <button id="rv_ee_get" class="set-btn" type="button" data-i18n="rv.ee_get">Download engine (28.7 MB)</button>
-                        <button id="rv_ee_run" class="set-btn set-btn-go" type="button" disabled data-i18n="rv.ee_run">Classify like chess.com</button>
-                        <button id="rv_ee_update" class="set-btn hidden" type="button">Check for update</button>
-                        <button id="rv_ee_forget" class="set-btn hidden" type="button" data-i18n="rv.ee_forget">Remove engine</button>
-                    </div>
-                </div>
-                <div class="set-row rv-file">
-                    <div class="set-lbl">
-                        <span data-i18n="rv.sf_label" data-i18n-tip="rv.tip.sf_label" class="tooltipped" data-position="right"
-                              data-tooltip="chess.com's own search engine - the exact one their review searches with, and the row follows the Search budget. For the post-game card it is their Stockfish 18 Lite (7.3 MB) and optional: without it the classifier is fed our Stockfish 19 (WASM) instead, which agrees on most moves but differs by 30-60 centipawns here and there, enough to move a move between Good and Excellent. Fast, Standard, Deep and Maximum need their Stockfish 16.1 (69 MB) and do not run without it. Kept afterwards. GPLv3.">
-                            chess.com search engine <i class="info-tooltip" aria-hidden="true"></i>
-                        </span>
-                        <div id="rv_sf_status" class="rv-status"></div>
-                    </div>
-                    <div class="set-ctl rv-oneline">
-                        <button id="rv_sf_get" class="set-btn" type="button">Download Stockfish (7.3 MB)</button>
-                        <button id="rv_sf_forget" class="set-btn hidden" type="button" data-i18n="rv.sf_forget">Remove</button>
-                    </div>
-                </div>
-                <div class="set-row rv-file">
-                    <div class="set-lbl">
-                        <span data-i18n="rv.charm" data-i18n-tip="rv.tip.charm" class="tooltipped" data-position="right"
-                              data-tooltip="chess.com's Charm model of how people play at each rating. Their classifier needs it for Tricky: without it no move is graded Tricky. Over 150 test games it changed 4 of 9,819 grades (2 Tricky, 2 Best to Great). An 11.4 MB download from chess.com, kept on this machine until you remove it; the game never leaves this machine. Needs their explanation engine 1.130.70 or newer (Check for update).">
-                            Chess.com human-move model <i class="info-tooltip" aria-hidden="true"></i>
-                        </span>
-                        <div id="rv_charm_status" class="rv-status"></div>
-                    </div>
-                    <div class="set-ctl rv-oneline">
-                        <button id="rv_charm_get" class="set-btn" type="button" data-i18n="rv.charm_get">Download model (11.4 MB)</button>
-                        <button id="rv_charm_forget" class="set-btn hidden" type="button" data-i18n="rv.charm_forget">Remove model</button>
-                    </div>
-                </div>
-                </div>
-
-                <div class="rv-mode hidden" data-mode="online">
-                    <div id="rv_ccr_status" class="rv-status"></div>
-                    <pre id="rv_ccr_out" class="rv-ccr-out hidden"></pre>
-                </div>
-
                 <dialog id="rv_ccr_consent" class="ccr-modal" aria-labelledby="rv_ccr_consent_h" aria-describedby="rv_ccr_consent_p">
                     <div class="ccr-modal-box">
-                        <h3 id="rv_ccr_consent_h" data-i18n="rv.consent_h">Heads up</h3>
+                        <h2 id="rv_ccr_consent_h" data-i18n="rv.consent_h">Heads up</h2>
                         <p id="rv_ccr_consent_p" data-i18n="rv.consent_body">chess.com Game Review sends the loaded game to chess.com from your own
                            session, the same way their site does. There's a small chance chess.com
                            could flag automated requests, so use it at your own discretion - Mephisto
@@ -589,6 +564,20 @@
                                data-i18n-ph="rv.study_url_ph" placeholder="lichess study URL">
                         <button id="rv_li_study_btn" class="set-btn" type="button" data-i18n="rv.add_to_study">Add to my study</button>
                     </div>
+                    <div class="rv-btns">
+                        <button id="rv_export" class="set-btn hidden" type="button" disabled data-i18n="rv.export">Export report</button>
+                        <button id="rv_fit" class="set-btn hidden" type="button" disabled data-i18n="rv.fit_humanize">Fit Humanize to a player</button>
+                    </div>
+                    <!-- Fit's player choice; the buttons get the game's names when it opens -->
+                    <div id="rv_fit_pick" class="set-row hidden">
+                        <div class="set-lbl"><span data-i18n="rv.fit_which">Fit the Humanize move mix to</span></div>
+                        <div class="set-ctl rv-btns">
+                            <button id="rv_fit_w" class="set-btn" type="button" data-i18n="color.white">White</button>
+                            <button id="rv_fit_b" class="set-btn" type="button" data-i18n="color.black">Black</button>
+                            <button id="rv_fit_cancel" class="set-btn" type="button" data-i18n="rv.cancel">Cancel</button>
+                        </div>
+                    </div>
+                    <div id="rv_fit_status" class="rv-status hidden"></div>
                     <div id="rv_share_status" class="rv-status"></div>
                 </div>
             </section>
@@ -708,7 +697,6 @@
         <!-- review.js syncToc hides an entry while its section is hidden; these start as their sections do -->
         <ul id="toc" class="section table-of-contents">
             <li><a href="#rv-game" data-i18n="rv.game">Game</a></li>
-            <li><a href="#rv-analysis" data-i18n="rv.analysis">Analysis</a></li>
             <li class="hidden"><a href="#rv-report" data-i18n="rv.report">Report</a></li>
             <li class="hidden"><a href="#rv-batch" data-i18n="rv.across_games">Across games</a></li>
             <li><a href="#rv-practice" data-i18n="rv.practice_h">My mistakes</a></li>

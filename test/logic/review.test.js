@@ -9,7 +9,9 @@ const EE_HOST = source('src/scripts/idb-kv.js') + source('src/options/pages/revi
 // onRun's slices: keeping the game is review-store.test.js's business
 const KEEP = '\nasync function keepGame() {}\nfunction showKept() {}\nvar batchRow = typeof batchRow === "undefined" ? (r) => r : batchRow;\nvar practice = {stop() {}}, endRetry = typeof endRetry === "function" ? endRetry : () => {}, retry = typeof retry === "undefined" ? null : retry;\n';
 // how each kind of run begins and ends, for the contexts that start one; the classifier's engine is there
-const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'endRun', 'askClassifier']) + '\nvar eeHave = true, fillThinkTime = typeof fillThinkTime === "function" ? fillThinkTime : () => {}, incrementFromTimeControl = typeof incrementFromTimeControl === "function" ? incrementFromTimeControl : () => 0, disposeRig = typeof disposeRig === "function" ? disposeRig : () => {}, picked4pcText = (box) => box;' + KEEP;
+// rvModeSync with the buttons it shows, no game loaded and no run going
+const MODE_SYNC = () => 'var running = false, eeHave = true, games = [], is4pcGame = false;\n' + declsOf(reviewSource(), ['reviewMode', 'runButtons', 'rvModeSync']);
+const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', 'runButtons', 'beginRun', 'endRun', 'askClassifier']) + '\nvar eeHave = true, fillThinkTime = typeof fillThinkTime === "function" ? fillThinkTime : () => {}, incrementFromTimeControl = typeof incrementFromTimeControl === "function" ? incrementFromTimeControl : () => 0, disposeRig = typeof disposeRig === "function" ? disposeRig : () => {}, picked4pcText = (box) => box;' + KEEP;
 
 // ---- Game Review move classification, executed against the real core -------------------------
 // The published chess.com scheme (user call 2026-08-15): Brilliant, Great, Book, Best, Excellent,
@@ -492,7 +494,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     const rj = reviewSource();
     const s0 = rj.indexOf('await sfSearch(sf, positions'), s1 = rj.indexOf('built = assemble(', s0);
     const okS = s0 > 0 && s1 > s0 && /if \(cancel\) throw new Error\('stopped'\);/.test(rj.slice(s0, s1))
-        && /eeSay\(cancel \? stoppedNote\(\)/.test(rj.slice(s1));
+        && /note\(cancel \? stoppedNote\(\)/.test(rj.slice(s1));
     if (!okS) fails++;
     console.log(`${okS ? 'ok  ' : 'FAIL'} a cancelled search throws before assemble, and the catch reports "Stopped."`);
 }
@@ -514,11 +516,11 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     c.els = els;
     vm.runInContext('const Core = self.MephistoReviewCore; const MephistoConfig = {get: () => null};'
         + 'let report = null; const calls = [];'
-        + 'const $ = (id) => els[id] || (els[id] = {disabled: false, classList: {add() {}, remove() {}}, scrollIntoView() {}});'
+        + 'const $ = (id) => els[id] || (els[id] = {disabled: false, classList: {add() {}, remove() {}, toggle() {}}, scrollIntoView() {}});'
         + 'const document = {querySelector: () => null};'
         + 'for (const f of ["renderHeader", "renderCards", "renderGraph", "renderTurning", "renderTimeCards", "renderMoves",'
         + ' "renderIndicators", "renderHumanReport", "renderStrength", "ensureBoard", "showPly"]) this[f] = () => calls.push(f);\n'
-        + ['FIT_ORDER', 'fitHumanize'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['renderReport'].map(n => declSrc(rj, n)).join('\n') + '\n'
+        + ['FIT_ORDER', 'fitHumanize'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['offerExport', 'renderReport'].map(n => declSrc(rj, n)).join('\n') + '\n'
         + ['RV_FAIRY_ONLY', 'CCR_CLASS', 'ccrLines', 'tryMove', 'buildPositions', 'gameText', 'buildCcrReport'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['renderCcrReport'].map(n => declSrc(rj, n)).join('\n') + '\n'
         + ['countClasses'].map(n => declSrc(rj, n)).join('\n') + '\n', c);
     const pgn = '[White "A"]\n[Black "B"]\n\n1. e4 e5 2. Nf3 Nc6 *';
@@ -725,7 +727,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
 {
     const rv = reviewSource();
     const onRunSrc = declSrc(rv, 'tr') + '\n' + declSrc(rv, 'onRun') + '\n' + declSrc(rv, 'addCoachProse') + '\n' + declSrc(rv, 'noteRunEnd') + RUN();
-    const el = () => ({disabled: false, value: '', classList: {add() {}, remove() {}}, scrollIntoView() {}});
+    const el = () => ({disabled: false, value: '', classList: {add() {}, remove() {}, toggle() {}}, scrollIntoView() {}});
     const run = (bad) => {
         const c = vm.createContext({notes: [], rendered: 0, String, Error, console,
             $: () => el(), note: (t, err) => c.notes.push([t, !!err]), progress() {}, startRig: async () => ({}), disposeRig() {}, settleStopNote() {},
@@ -761,7 +763,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     const rv = reviewSource();
     const onRunSrc = declSrc(rv, 'tr') + '\n' + declSrc(rv, 'onRun') + '\n' + declSrc(rv, 'addCoachProse') + '\n' + declSrc(rv, 'noteRunEnd') + RUN();
     const hidden = new Set();
-    const c = vm.createContext({String, $: (id) => ({classList: {add: (k) => hidden.add(id)}}), cfg: () => 'chess', note() {}, ran4: 0});
+    const c = vm.createContext({String, $: (id) => ({classList: {add: (k) => hidden.add(id), toggle() {}}}), cfg: () => 'chess', note() {}, ran4: 0});
     vm.runInContext('var running = false, cancel = false, ccrInFlight = false, is4pcGame = true, batchReports = [1], report = {old: 1}; var games = [{}];\n'
         + 'function run4pcReview() { ran4++; }\n' + onRunSrc, c);
     vm.runInContext('onRun()', c);
@@ -943,12 +945,12 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     const run = (batch, runReview) => {
         const els = {};
         const c = vm.createContext({console, Promise, Error, String, notes: [], seenDuringRun: null,
-            $: (id) => (els[id] = els[id] || {disabled: false, value: 'B', classList: {add() {}, remove() {}}, scrollIntoView() {}}),
+            $: (id) => (els[id] = els[id] || {disabled: false, value: 'B', classList: {add() {}, remove() {}, toggle() {}}, scrollIntoView() {}}),
             cfg: (k) => (k === 'rv_variant' ? 'chess' : false), note: (t, e) => c.notes.push([t, !!e]),
             progress() {}, renderReport() {}, renderBatch() {}, disposeRig() {}, settleStopNote() {}, gameText: () => 'B', run4pcReview() {}, startRig: async () => ({}),
             selectedGame: () => ({id: 'B'}), runReview: async (g) => { c.seenDuringRun = {report: vm.runInContext('report', c), exp: els.rv_export.disabled}; return runReview(g); }});
-        els.rv_export = {disabled: false, classList: {add() {}, remove() {}}};   // game A's report is on screen: Export is live
-        els.rv_fit = {disabled: false, classList: {add() {}, remove() {}}};
+        els.rv_export = {disabled: false, classList: {add() {}, remove() {}, toggle() {}}};   // game A's report is on screen: Export is live
+        els.rv_fit = {disabled: false, classList: {add() {}, remove() {}, toggle() {}}};
         vm.runInContext('var running = false, cancel = false, ccrInFlight = false, is4pcGame = false, report = {game: "A", pgnText: "A"}, batchReports = [{game: "A"}];\n'
             + 'var games = [{id: 1}, {id: 2}];\n' + onRunSrc, c);
         return vm.runInContext(`onRun(${batch})`, c).then(() => ({c, els}));
@@ -981,7 +983,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
         $: (id) => (id === 'rv_engine' ? sel : null), document: {querySelectorAll: () => []},
         RV_FAIRY_ONLY: ['crazyhouse', '3check'], RV_FAIRY_ENGINE: 'fairy-stockfish-14-nnue', syncLimitUi() {}, syncBudgetFor4pc() {}, nativeHostAvailable: async () => true});
     vm.runInContext(fnOf('rvChessVariant') + fnOf('updateEngineOptions')
-        + declSrc(rj, 'rvModeSync') + '\nrvModeSync();\n' + declSrc(rj, 'wireEngineSelect') + '\nwireEngineSelect();\n', c);
+        + MODE_SYNC() + '\nrvModeSync();\n' + declSrc(rj, 'wireEngineSelect') + '\nwireEngineSelect();\n', c);
     ok('REVIEW-4: with crazyhouse saved, a fresh page shows Fairy-Stockfish in Review with', sel.value === 'fairy-stockfish-14-nnue', sel.value);
     ok('...and the stored engine is not overwritten', store.rv_engine === 'sf19-native' && !writes.includes('rv_engine'), [store.rv_engine, writes]);
     vm.runInContext("nativeAvailable = {'sf19-native': true}; updateEngineOptions();", c);   // the host probe lands
@@ -995,11 +997,11 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     const onRunSrc = declSrc(rj, 'tr') + '\n' + declSrc(rj, 'onRun') + '\n' + declSrc(rj, 'addCoachProse') + '\n' + declSrc(rj, 'noteRunEnd') + RUN() + '\n';
     const els = {};
     const c = vm.createContext({console, Promise, Error, String, seen: null,
-        $: (id) => (els[id] = els[id] || {disabled: false, value: '', classList: {add() {}, remove() {}}}),
+        $: (id) => (els[id] = els[id] || {disabled: false, value: '', classList: {add() {}, remove() {}, toggle() {}}}),
         cfg: (k) => (k === 'rv_variant' ? '4pc' : false), note() {},
         run4pcReview: () => { c.seen = {report: vm.runInContext('report', c), exp: els.rv_export.disabled, fit: els.rv_fit.disabled}; }});
-    els.rv_export = {disabled: false, classList: {add() {}, remove() {}}};   // a two-player report is on screen: Export is live
-    els.rv_fit = {disabled: false, classList: {add() {}, remove() {}}};
+    els.rv_export = {disabled: false, classList: {add() {}, remove() {}, toggle() {}}};   // a two-player report is on screen: Export is live
+    els.rv_fit = {disabled: false, classList: {add() {}, remove() {}, toggle() {}}};
     vm.runInContext('var running = false, cancel = false, ccrInFlight = false, is4pcGame = true, report = {game: "A"}, batchReports = null;\n'
         + 'var games = [{id: 1}];\n' + onRunSrc, c);
     vm.runInContext('onRun()', c).then(() => {
@@ -1212,8 +1214,9 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     const c = vm.createContext({String, cfg: (k) => store[k], setCfg: (k, v) => { store[k] = v; }, $,
         document: {querySelectorAll: (q) => q === '.rv-mode' ? blocks.filter(b => b.dataset.mode) : blocks.filter(b => b.dataset.for)},
         RV_FAIRY_ONLY: [], RV_FAIRY_ENGINE: 'fairy', rvChessVariant: () => 'chess', syncBudgetFor4pc() {}});
-    vm.runInContext(declSrc(rj, 'rvModeSync') + '\nrvModeSync();\n', c);
-    ok('REVIEWA-1: 4-player shows the Analyse and Stop buttons', shown('rv_run') && shown('rv_stop'), [shown('rv_run'), shown('rv_stop')]);
+    vm.runInContext(MODE_SYNC() + '\nrvModeSync();\n', c);
+    ok('REVIEWA-1: 4-player shows the Analyse button, and Stop in its place during a run', shown('rv_run') && !shown('rv_stop')
+       && (() => { vm.runInContext('running = true; rvModeSync()', c); const r = !shown('rv_run') && shown('rv_stop'); vm.runInContext('running = false; rvModeSync()', c); return r; })());
     ok('REVIEWA-1: ...and the Budget row run4pcReview reads its movetime from', shown('rv_limit_kind') && shown('rv_limit_num'));
     ok('REVIEWA-1: ...but not the two-player settings (engine, CPU use, human model)',
        !shown('rv_engine') && !shown('rv_cpu') && !shown('rv_human') && !shown('rv_multipv'));
@@ -1254,16 +1257,15 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     const c = vm.createContext({String, cfg: (k) => store[k], setCfg: (k, v) => { store[k] = v; }, $,
         document: {querySelectorAll: (q) => q === '.rv-mode' ? blocks.filter(b => b.dataset.mode) : blocks.filter(b => b.dataset.for)},
         RV_FAIRY_ONLY: [], RV_FAIRY_ENGINE: 'fairy', rvChessVariant: () => 'chess', syncBudgetFor4pc() {}});
-    vm.runInContext(declSrc(rj, 'rvModeSync') + '\nrvModeSync();\n', c);
-    ok('REVIEWA-2: Review with the classifier shows Stop beside its own run button', shown('rv_stop') && shown('rv_ee_run'), [shown('rv_stop'), shown('rv_ee_run')]);
-    ok('REVIEWA-2: ...but not Analyse game, which starts a different review', !shown('rv_run'));
-    ok('REVIEWA-2: ...and Export and Fit, which the classifier report enables, are reachable', shown('rv_export') && shown('rv_fit'));
-    store.rv_mode = 'own'; vm.runInContext('rvModeSync()', c);
-    ok('REVIEWA-2: Mephisto\'s engine still shows Analyse and Stop, and no classifier button', shown('rv_run') && shown('rv_stop') && !shown('rv_ee_run'));
-    store.rv_mode = 'online'; vm.runInContext('rvModeSync()', c);
-    ok('REVIEWA-2: chess.com\'s own review (no Stop of its own) shows neither', !shown('rv_run') && !shown('rv_stop') && shown('rv_ccr_run'));
-    store.rv_variant = '4pc'; vm.runInContext('rvModeSync()', c);
-    ok('REVIEWA-2: 4-player keeps Analyse and Stop', shown('rv_run') && shown('rv_stop'));
+    vm.runInContext(MODE_SYNC() + '\nrvModeSync();\n', c);
+    const buttons = ['rv_run', 'rv_run_all', 'rv_ee_run', 'rv_ccr_run', 'rv_stop'];
+    const look = (mode, variant, n, going) => { Object.assign(store, {rv_mode: mode, rv_variant: variant}); vm.runInContext(`games = new Array(${n}).fill({}); running = ${going}; rvModeSync()`, c); return buttons.filter(shown).join(); };
+    const picks = [['own', 'chess', 1], ['own', 'chess', 3], ['local', 'chess', 3], ['online', 'chess', 3], ['local', 'chess960', 1], ['own', '4pc', 3]];
+    eq('REVIEWA-2: one main button for each review, and Analyse all only beside Analyse game with several chess games', picks.map(p => look(...p, false)),
+        ['rv_run', 'rv_run_all,rv_run'.split(',').reverse().join(), 'rv_ee_run', 'rv_ccr_run', 'rv_run', 'rv_run']);
+    eq('REVIEWA-2: ...and while any run goes on only Stop, whatever the select says by then', picks.map(p => look(...p, true)), picks.map(() => 'rv_stop'));
+    ok('REVIEWA-2: Export and Fit stand in the report, off and hidden until a report offers them', ['rv_export', 'rv_fit'].every(id => html.indexOf(`id="${id}"`) > html.indexOf('id="rv_share"')
+        && !shown(id) && /\bdisabled\b/.test($(id).tag)));
 }
 // ---- audit 3.1.330 REVIEWA-4: a pool engine that fails to start is disposed (no lease ping left behind) ----
 (async () => {
@@ -1326,7 +1328,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     const run = (batch) => {
         const els = {};
         const c = vm.createContext({console, Promise, Error, String, notes: [],
-            $: (id) => (els[id] = els[id] || {disabled: false, value: 'B', classList: {add() {}, remove() {}}, scrollIntoView() {}}),
+            $: (id) => (els[id] = els[id] || {disabled: false, value: 'B', classList: {add() {}, remove() {}, toggle() {}}, scrollIntoView() {}}),
             cfg: (k) => (k === 'rv_variant' ? 'chess' : false), note: (t, e) => c.notes.push(t),
             progress() {}, renderReport() {}, renderBatch() {}, disposeRig() {}, settleStopNote() {}, gameText: () => 'B', run4pcReview() {}, startRig: async () => ({}),
             selectedGame: () => ({id: 'B'}),
@@ -1432,7 +1434,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     const c = vm.createContext({String, cfg: (k) => store[k], setCfg: (k, v) => { store[k] = v; }, $,
         document: {querySelectorAll: (q) => q === '.rv-mode' ? blocks.filter(b => b.dataset.mode) : blocks.filter(b => b.dataset.for)},
         RV_FAIRY_ONLY: [], RV_FAIRY_ENGINE: 'fairy', rvChessVariant: () => 'chess', syncBudgetFor4pc() {}});
-    vm.runInContext(declSrc(rj, 'rvModeSync') + '\nrvModeSync();\n', c);
+    vm.runInContext(MODE_SYNC() + '\nrvModeSync();\n', c);
     ok('REVIEWA-8: a Chess960 game shows Mephisto\'s engine (the classifier is chess-only)',
        $('rv_mode').value === 'own' && shown('rv_run') && !shown('rv_ee_run'), [$('rv_mode').value, shown('rv_run'), shown('rv_ee_run')]);
     ok('REVIEWA-8: ...without overwriting the saved choice', store.rv_mode === 'local', store.rv_mode);
@@ -1451,7 +1453,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
         self: {Mephisto4PC: {runReview: async () => ({frames: [{}, {}, {}]}), disconnect() {}}}, awayStatus: {},
         drawn: [], render4pc: () => { c.drawn.push({box: dom.rv_pgn?.value, board: vm.runInContext('typeof board4pc === "undefined" ? null : board4pc', c)}); },
         parsePgnBox() {}, renderReport() {}, renderBatch() {}});
-    vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null;\n'
+    vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, games = [], is4pcGame = true;\n'
         + 'var fourpcReport = null, fourpcPly = 0, fourpcText = "", board4pc = null, boxText = "", boxPick = "0";\n' + fn('tr') + fn('PER_KIND_KEY') + fn('storedFor') + fn('run4pcReview') + RUN(), c);
     // the real 4-player run, then the board it drew with is left behind on the old page
     el('rv_pgn').value = '[Variant "Teams"]\n1. h2-h3 .. ';
@@ -1493,28 +1495,27 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
 // ---- audit 3.1.330 follow-up L45: the classifier's and chess.com's status lines survive another options page ----
 (async () => {
     const rj = reviewSource();
-    const has = rj.includes('const awayStatus = {};') && /\nfunction restoreStatusLines\(/.test(rj);
+    const has = rj.includes('const awayStatus = {};') && /\nfunction restoreChesscomReview\(/.test(rj);
     if (!has) return ok('L45: Review keeps the status lines of a run that ended on another options page', false);
     const fn = (name) => declSrc(rj, name) + '\n';
     const el = (hidden) => { const s = new Set(hidden ? ['hidden'] : []);
         return {value: '', textContent: '', disabled: false, scrollIntoView() {}, addEventListener(ev, f) { this.click = f; },
                 classList: {add: (k) => s.add(k), remove: (k) => s.delete(k), toggle: (k, on) => (on ? s.add(k) : s.delete(k)), contains: (k) => s.has(k)}}; };
     // the Review page as review.html ships it: the raw pane, its buttons and the ticket start hidden
-    const fresh = () => Object.fromEntries(['rv_ee_run', 'rv_run', 'rv_stop', 'rv_ee_status', 'rv_ccr_run', 'rv_game_select', 'rv_ccr_status',
+    const fresh = () => Object.fromEntries(['rv_ee_run', 'rv_run', 'rv_stop', 'rv_pgn_status', 'rv_ccr_run', 'rv_game_select', 'rv_ccr_status',
         'rv_ccr_strength', 'rv_pgn', 'rv-report', 'rv_export', 'rv_fit', 'rv_ccr_out', 'rv_ccr_copy', 'rv_ccr_save', 'rv_ccr_ticket']
         .map(id => [id, el(/^rv_ccr_(out|copy|save|ticket)$/.test(id))]));
     let dom = fresh();
     const c = vm.createContext({console: {warn() {}}, JSON, Math, String, Promise, $: (id) => (dom && dom[id]) || null,
         renderBatch() {}, progress() {}, renderReport() {}, games: [{tags: {}}], gameText: () => '1. e4 *', selectedGame: () => ({tags: {}}),
-        eeCached: async () => ({}), eeSync() {}, charmSync() {}, eeRow: {sync() {}}, charmRow: {sync() {}}, eeTier: () => ({depth: 18, build: 'x', label: 'Card'}), sfCached: async () => ({}),
+        eeCached: async () => ({}), eeSync() {}, charmSync() {}, eeTier: () => ({depth: 18, build: 'x', label: 'Card'}), sfCached: async () => ({}),
         buildPositions: () => ({positions: [], moves: []}), sfSearch: async () => { dom = null; }, EE_MULTIPV: 2, EE_DEPTH: 10,
         cfg: () => false, lookupOpening: async () => ({}), assemble: () => ({}), sfNiceName: () => 'SF', SF16_BUILD: 'y',
         eeRun: async () => ({}), eeCommands: () => [], eeElo: () => null, applyEeVerdict() {}, charmCached: async () => null, eeEngineLabel: () => '', eeInstalled: 1, disposeRig() {}, settleStopNote() {},
         ccrConsent: async () => true, buildCcrGame: () => ({}), MephistoI18n: {errText: (k) => k, t: (k, d, v) => String(d).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? v[x] : m))}, CCR_TIER_SENT: 'Standard',
         chrome: {runtime: {sendMessage: async () => { dom = null; return {frames: ['AAA', 'BBB'], closeCode: 1000}; }}}});
     vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, ccrJson = "", ccrLastError = "", ccrLastDetail = "";\n'
-        + ['tr', 'awayStatus', 'statusLine', 'ccrPaneAway', 'ccrPane'].map(n => declSrc(rj, n)).join('\n') + '\n\n'
-        + declSrc(rj, 'eeSay') + '\n'
+        + ['tr', 'awayStatus', 'statusLine', 'note', 'ccrPaneAway', 'ccrPane'].map(n => declSrc(rj, n)).join('\n') + '\n\n'
         + RUN() + clickWiring(rj, 'rv_ee_run')
         + clickWiring(rj, 'rv_ccr_run'), c);
     const ee = dom.rv_ee_run.click, ccr = dom.rv_ccr_run.click;
@@ -1522,11 +1523,10 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     dom = fresh(); await ccr();      // back, then chess.com answers on another options page
     // the revisit: a fresh Review page, this visit's eeSync writes its idle line, then the real replay
     dom = fresh();
-    vm.runInContext('eeRow.ready = Promise.resolve().then(() => eeSay("Engine ready (v1, kept on this machine)."));\n'
-        + declSrc(rj, 'restoreStatusLines') + '\nrestoreStatusLines(eeRow.ready, charmRow.ready);\n', c);
+    vm.runInContext(declSrc(rj, 'restoreChesscomReview') + '\nrestoreChesscomReview();\n', c);
     await new Promise(r => setTimeout(r, 0));
-    ok('L45: the classifier\'s "Classified by" line is back on the revisit, over this visit\'s "Engine ready"',
-       /^Classified by/.test(dom.rv_ee_status.textContent), dom.rv_ee_status.textContent);
+    ok('L45: the classifier\'s "Classified by" line is kept for the revisit, which says it under the button',
+       /^Classified by/.test(vm.runInContext('awayStatus.rv_pgn_status', c)?.text), vm.runInContext('awayStatus', c));
     ok('L45: chess.com\'s answer line is back on the revisit', /protobuf frames back: 2 \(closed/.test(dom.rv_ccr_status.textContent),
        dom.rv_ccr_status.textContent);
     ok('L45: ...with the raw pane it points at, its Copy and Save, and no error ticket',
@@ -1535,10 +1535,9 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
        && dom.rv_ccr_ticket.classList.contains('hidden'));
     // shown once: the next revisit has nothing to replay
     dom = fresh();
-    vm.runInContext(declSrc(rj, 'restoreStatusLines') + '\nrestoreStatusLines(eeRow.ready, charmRow.ready);\n', c);
+    vm.runInContext(declSrc(rj, 'restoreChesscomReview') + '\nrestoreChesscomReview();\n', c);
     await new Promise(r => setTimeout(r, 0));
-    ok('L45: ...once: the next revisit does not replay them', !dom.rv_ccr_status.textContent && !dom.rv_ee_status.textContent,
-       [dom.rv_ccr_status.textContent, dom.rv_ee_status.textContent]);
+    ok('L45: ...once: the next revisit does not replay them', !dom.rv_ccr_status.textContent, dom.rv_ccr_status.textContent);
 })().catch(e => { fails++; console.log('FAIL L45 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 follow-up L54: a chess.com review still out keeps a revisited page's button off until it ends ----
 (async () => {
@@ -1560,7 +1559,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     await new Promise(r => setTimeout(r, 0));
     // another options page, then back to Review while chess.com has not answered
     dom = fresh();
-    vm.runInContext(declSrc(rj, 'restoreStatusLines') + '\nrestoreStatusLines(eeRow.ready, charmRow.ready);\n', c);
+    vm.runInContext(declSrc(rj, 'restoreChesscomReview') + '\nrestoreChesscomReview();\n', c);
     ok('L54: a Review page revisited while a chess.com review is out shows its button disabled',
        dom.rv_ccr_run.disabled === true, dom.rv_ccr_run.disabled);
     answer({frames: ['AAA'], closeCode: 1000});
@@ -1569,7 +1568,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
        dom.rv_ccr_run.disabled === false && dom.rv_ccr_run.textContent === 'Ask chess.com', [dom.rv_ccr_run.disabled, dom.rv_ccr_run.textContent]);
     // the next revisit has no review out
     dom = fresh();
-    vm.runInContext(declSrc(rj, 'restoreStatusLines') + '\nrestoreStatusLines(eeRow.ready, charmRow.ready);\n', c);
+    vm.runInContext(declSrc(rj, 'restoreChesscomReview') + '\nrestoreChesscomReview();\n', c);
     ok('L54: ...and a later revisit leaves it enabled', dom.rv_ccr_run.disabled === false);
 })().catch(e => { fails++; console.log('FAIL L54 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 follow-up L52: Game Review's 4-player note points at the README, names no installer, and is translated ----
@@ -1713,7 +1712,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
         const mk = (id) => ({disabled: false, textContent: '', value: '', innerHTML: '', scrollIntoView(){}, querySelectorAll(){ return []; },
             classList: {add(k){ if (k === 'hidden') hidden.add(id); }, remove(k){ if (k === 'hidden') hidden.delete(id); }, toggle(){}}});
         const $ = (id) => (els[id] ||= mk(id));
-        let running = false, cancel = false, report = null, call = 0;
+        let running = false, cancel = false, report = null, call = 0; const games = [], is4pcGame = true;
         const store = {rv_limit_kind: 'time', rv_limit_time: 1000};
         function cfg(k){ return store[k]; } function storedFor(){ return 1000; } function progress(){} const esc = s => String(s);
         self.Mephisto4PC = {
@@ -2650,7 +2649,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
         const els = {};
         const c = vm.createContext({String, console, notes: [], ran4: 0, rebuilt: 0, disposed: 0,
             cfg: () => 'chess', note: (t) => { c.notes.push(t); }, ensureBoard: () => { c.rebuilt++; }, run4pcReview: () => { c.ran4++; },
-            $: (id) => (els[id] = els[id] || {id, disabled: false, value: '', classList: {add() {}, remove() {}}, on: {},
+            $: (id) => (els[id] = els[id] || {id, disabled: false, value: '', classList: {add() {}, remove() {}, toggle() {}}, on: {},
                 addEventListener(ev, f) { this.on[ev] = f; }})});
         c.els = els;
         vm.runInContext('var running = false, cancel = false, ccrInFlight = false, batchReports = null;\n'
@@ -3021,10 +3020,10 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
             + 'function renderReport() {} function renderBatch() {} function render4pc() {} function run4pcReview() {}'
             + 'function eeSay() {} const eeCached = async () => ({}); function eeSync() {} function charmSync() {} const eeRow = {sync: () => eeSync()}, charmRow = {sync: () => charmSync()}; const eeTier = () => ({movetime: 1000, build: "x", label: "Card"});'
             + 'const sfCached = pending;\n'
-            + fn('tr') + fn('boxText') + fn('parsePgnBox') + fn('syncRunAll') + fn('selectedGame')
+            + fn('tr') + fn('boxText') + fn('parsePgnBox') + fn('selectedGame')
             + fn('onRun') + RUN()
             + fn('restoreReport') + 'function revisit() { restoreReport(); }\n'
-            + RUN() + clickWiring(rj, 'rv_ee_run'), c);
+            + clickWiring(rj, 'rv_ee_run'), c);
         vm.runInContext('$("rv_pgn")', c).value = pgn;
         vm.runInContext('parsePgnBox()', c);
         vm.runInContext('$("rv_game_select").value = boxPick = ' + JSON.stringify(pick), c);   // the change listener's own line
@@ -4008,7 +4007,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
 {
     const rj = reviewSource();
     const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
-    const a0 = html.indexOf('<div class="set-adv-body" id="review_adv" hidden>'), a1 = html.indexOf('<div class="rv-mode" data-mode="own local">');
+    const a0 = html.indexOf('<div class="set-adv-body" id="review_adv" hidden>'), a1 = html.indexOf('</section>', a0);
     const inAdv = (id) => { const i = html.indexOf(`id="${id}"`); return i > a0 && i < a1; };
     const adv = ['rv_variant_row', 'rv_engine', 'rv_limit_kind', 'rv_multipv', 'rv_cpu', 'rv_human', 'rv_human_report', 'rv_strength', 'rv_book'];
     const main = ['rv_mode', 'rv_depth_preset', 'rv_explain', 'rv_run'];
@@ -4025,7 +4024,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     const store = {rv_variant: 'chess960', rv_mode: 'own', rv_engine: 'x'};
     const c = vm.createContext({String, cfg: (k) => store[k], setCfg() {}, $: (id) => els[id] || null, document: {querySelectorAll: () => []},
         RV_FAIRY_ONLY: [], RV_FAIRY_ENGINE: 'f', rvChessVariant: () => 'chess', syncBudgetFor4pc() {}});
-    vm.runInContext(declSrc(rj, 'rvModeSync') + '\nrvModeSync();\n', c);
+    vm.runInContext(MODE_SYNC() + '\nrvModeSync();\n', c);
     const on960 = els.rv_variant_row.parentElement.id;
     store.rv_variant = 'chess'; vm.runInContext('rvModeSync()', c);
     ok('REVIEW-ADV: Chess960 puts the Game type row on the page, back on Chess it returns to Advanced',
@@ -4046,15 +4045,6 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
     const ej = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
     const fn = (name) => declSrc(rj, name) + '\n';
-    const cls = (on) => { const s = new Set(on ? ['hidden'] : []); return {toggle: (k, v) => (v ? s.add(k) : s.delete(k)), contains: (k) => s.has(k)}; };
-    const els = {rv_run_all: {classList: cls(true)}, rv_run: {classList: cls(false)}};
-    const c = vm.createContext({$: (id) => els[id]});
-    vm.runInContext('var games = [], is4pcGame = false, cfg = () => "chess";' + fn('syncRunAll'), c);
-    const look = (n, runHidden) => { vm.runInContext(`games = new Array(${n}).fill({})`, c); els.rv_run.classList.toggle('hidden', runHidden);
-                                     vm.runInContext('syncRunAll()', c); return els.rv_run_all.classList.contains('hidden'); };
-    const got = [look(1, false), look(3, false), look(3, true)];
-    ok('REVIEW-RUNALL: Analyse all games shows for 3 games beside a shown Analyse game, not for 1, not where Analyse game is hidden',
-       JSON.stringify(got) === '[true,false,true]', got);
     ok('REVIEW-RUNALL: Analyse game runs one game (the click event is not the flag), the new button runs all',
        (() => { const wire = rj.split('\n').filter(l => /\$\('rv_run(_all)?'\)\??\.addEventListener\('click'/.test(l)).join('\n'), args = [];
            new Function('$', 'onRun', wire)(() => ({addEventListener: (ev, f) => f({type: ev})}), (...a) => args.push(a));
@@ -4244,15 +4234,13 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
        /id="rv_graph"><\/div>[\s\S]*id="rv_clock" class="rv-clock hidden"[\s\S]*id="rv_turning"/.test(html)
        && /\['rv_graph_cursor', 'rv_clock_cursor'\]/.test(rj) && /renderClock\(\);\n\}/.test(rj));
 }
-// ---- RV-NARROW: Game Review's Game and Run rows drop their control under the label when it does not fit ----
+// ---- RV-NARROW: a control that does not fit beside its label drops under it ----
 {
     const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
     // measured in the rig at 800px: the fixed 440px block and the Run buttons ran 50-80px past their rows
-    ok('RV-NARROW: the 440px Game block may shrink',
-       /#rv-game \.set-ctl\.rv-wide, #rv-game \.set-ctl\.rv-btns \{ flex: 0 1 440px; min-width: 0; \}/.test(css));
-    ok('RV-NARROW: those rows and every button row wrap, and a button block may shrink',
-       /#rv-game \.set-row, \.set-row:has\(> \.set-ctl\.rv-btns\) \{ flex-wrap: wrap; row-gap: 6px; \}/.test(css)
-       && /\.set-row > \.set-ctl\.rv-btns \{ flex-shrink: 1; min-width: 0; \}/.test(css));
+    ok('RV-NARROW: every button row wraps, and a button block may shrink',
+       /\.set-row:has\(> \.set-ctl\.rv-btns\) \{ flex-wrap: wrap; row-gap: 6px; \}/.test(css)
+       && /\.set-row > \.set-ctl\.rv-btns \{ flex-shrink: 1; min-width: 0; \}/.test(css) && /\.rv-runrow \{ display: flex; flex-wrap: wrap;/.test(css));
 }
 // ---- RV-RESIZE: the review board redraws when its column narrows, and the narrow grid lets it ----
 {
@@ -4645,8 +4633,6 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     ok('CHARM: the classify run reads the cached model and hands it to eeCommands; an unused model is reported',
        /const charm = await charmCached\(\);\s*const verdict = await askClassifier\(assets, built, game, await charm\?\.model\.arrayBuffer\(\)\);/.test(rj)
        && /if \(verdict\.charmUnused\) charmSay\(tr\('rv\.charm_unused'[^\n]*\n\s*else if \(charm\) charmSync\(\);/.test(rj));
-    ok('CHARM: a model warning or failed download said while the page was away comes back on the revisit',
-       /const charmSaid = awayStatus\.rv_charm_status;\s*if \(charmSaid\?\.bad\) charmReady\.finally\(\(\) => statusLine\('rv_charm_status', charmSaid\.text, true\)\);/.test(rj));
 })();
 
 // TRICKY FLOOR (17.12.2026): Tricky needs chess.com's Charm model. 1.130.70 asks for the model chess.com still
@@ -4809,15 +4795,6 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     const opt = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     const tgl = (src) => [...src.matchAll(/([^{}]*label\.set-tgl[^{}]*)\{([^}]*)\}/g)].filter(m => /justify-content/.test(m[2])).map(m => m[1].trim());
     ok('VIS-CSS-20: no Game Review rule re-aligns a toggle label that Settings leaves at the left', tgl(css).length === 0 && tgl(opt).length === 0, [tgl(css), tgl(opt)]); }
-// ---- audit 3.1.343 SHOT-REVIEW-19: above 1100px every plain Analysis control shares the "Review with" width ----
-{
-    const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-    const media = (q) => { const i = css.indexOf(`@media (${q}) {`); return i < 0 ? '' : css.slice(i, css.indexOf('\n}', i)); };
-    const mode = +((/#rv-analysis \.set-ctl:has\(> #rv_mode\) \{ flex-basis: (\d+)px; \}/.exec(media('min-width: 761px')) || [])[1]);
-    const rest = +((/#rv-analysis \.set-ctl:not\(\.rv-oneline\):not\(\.rv-budget\):not\(:has\(> \.set-btn\)\):not\(:has\(> \.set-ta\)\) \{ flex-basis: (\d+)px; \}/.exec(media('min-width: 1101px')) || [])[1]);
-    // measured in the rig at 1440: "Review with" started at x 883, Preset and Explain at 939
-    ok('SHOT-REVIEW-19: the plain Analysis controls take the "Review with" width above 1100px', mode >= 290 && rest === mode, [mode, rest]);
-    ok('SHOT-REVIEW-19: ...and #rv_mode has no fixed width of its own that would outgrow its cell', !/#rv_mode\s*\{[^}]*width/.test(css)); }
 // ---- audit 3.1.343 SHOT-REVIEW-3 / VIS-I18N-3: Game Review's controls, consent dialog and report follow the UI language ----
 {
     const rsrc = reviewSource();
@@ -4839,14 +4816,14 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
         .filter(m => /[A-Za-z]/.test(m[2].replace(/&\w+;/g, '')) && !['rv_ee_update', 'rv_sf_get', 'rv_ccr_accept'].includes(m[1])).map(m => m[1]);
     ok('VIS-I18N-3: every worded button has a key, apart from the three review.js labels', !bareBtns.length, bareBtns);
     ok('VIS-I18N-3: the consent dialog, the username box, the eval bar, the nav arrows and the 4-player header are keyed',
-       /<h3 [^>]*data-i18n="rv\.consent_h">/.test(html) && /<p [^>]*data-i18n="rv\.consent_body">/.test(html) && /data-i18n-ph="rv\.user_ph"/.test(html)
+       /<h2 [^>]*data-i18n="rv\.consent_h">/.test(html) && /<p [^>]*data-i18n="rv\.consent_body">/.test(html) && /data-i18n-ph="rv\.user_ph"/.test(html)
        && /data-i18n-title="rv\.evaluation"/.test(html) && ['start', 'prev', 'next', 'end'].every(k => html.includes(`data-i18n-title="rv.nav_${k}"`))
        && /<h2 data-i18n="rv\.4pc_h"/.test(html));
     // run the real code under a German lookup: the consent countdown and the grade names follow the language
     const deT = (k, d, v) => String(k in de ? de[k] : d).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? v[x] : m));
     try {
         const timers = [];
-        const el = () => ({disabled: false, textContent: '', onclick: null, classList: {add() {}, remove() {}}, showModal() {}, close() {}, focus() {}});
+        const el = () => ({disabled: false, textContent: '', onclick: null, classList: {add() {}, remove() {}, toggle() {}}, showModal() {}, close() {}, focus() {}});
         const dom = {rv_ccr_consent: el(), rv_ccr_accept: el(), rv_ccr_decline: el()};
         const c = vm.createContext({MephistoI18n: {t: deT}, String, $: (id) => dom[id], cfg: () => false, setCfg() {},
             setInterval: (f) => { timers.push(f); return 1; }, clearInterval() {}, Promise});
@@ -4878,20 +4855,20 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     try {
         const mkCls = (on) => { const s = new Set(on ? ['hidden'] : []); return {toggle: (k, v) => (v ? s.add(k) : s.delete(k)), add: (k) => s.add(k), remove: (k) => s.delete(k), contains: (k) => s.has(k)}; };
         const ids = links.map(l => l[0]);
-        const secs = Object.fromEntries(ids.map(id => [id, {id, classList: mkCls(id !== 'rv-game' && id !== 'rv-analysis')}]));
+        const secs = Object.fromEntries(ids.map(id => [id, {id, classList: mkCls(id !== 'rv-game')}]));
         const anchors = ids.map(id => ({getAttribute: () => '#' + id, parentElement: {classList: mkCls(false)}}));
         let observer = null; const watched = [];
         const c = vm.createContext({document: {querySelectorAll: () => anchors, getElementById: (id) => secs[id] || null},
             MutationObserver: class { constructor(f) { observer = f; } observe(el, o) { watched.push([el.id, o.attributeFilter.join()]); } }});
         vm.runInContext(declSrc(rsrc, 'syncToc') + '\n' + declSrc(rsrc, 'watchToc') + '\nwatchToc();', c);
         const shown = () => anchors.filter(a => !a.parentElement.classList.contains('hidden')).map(a => a.getAttribute().slice(1));
-        ok('SHOT-REVIEW-11: before a run only Game and Analysis are listed', shown().join() === 'rv-game,rv-analysis', shown());
+        ok('SHOT-REVIEW-11: before a run only Game is listed', shown().join() === 'rv-game', shown());
         ok('SHOT-REVIEW-11: ...and every listed section is watched for its class', watched.length === ids.length && watched.every(w => w[1] === 'class'), watched);
         secs['rv-report'].classList.remove('hidden'); secs['rv-indicators'].classList.remove('hidden'); observer();
         ok('SHOT-REVIEW-11: a plain review adds Report and Fair-play, not Across games or Strength',
-           shown().join() === 'rv-game,rv-analysis,rv-report,rv-indicators', shown());
+           shown().join() === 'rv-game,rv-report,rv-indicators', shown());
         secs['rv-report'].classList.add('hidden'); secs['rv-indicators'].classList.add('hidden'); secs['rv-4pc'].classList.remove('hidden'); observer();
-        ok('SHOT-REVIEW-11: a 4-player run lists its own section instead', shown().join() === 'rv-game,rv-analysis,rv-4pc', shown());
+        ok('SHOT-REVIEW-11: a 4-player run lists its own section instead', shown().join() === 'rv-game,rv-4pc', shown());
     } catch (e) { fails++; console.log('FAIL SHOT-REVIEW-11 threw: ' + (e && e.message || e)); }
     ok('SHOT-REVIEW-11: the page wires it on open', /\n        watchToc\(\);/.test(rsrc));
 }
@@ -4986,7 +4963,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
         const c = vm.createContext({console: {log() {}}}); c.self = c;
         vm.runInContext(`
             const els = {};
-            const $ = (id) => (els[id] ||= {textContent: '', innerHTML: '', classList: {add(){}, remove(){}}, querySelectorAll(){ return []; }});
+            const $ = (id) => (els[id] ||= {textContent: '', innerHTML: '', classList: {add(){}, remove(){}, toggle(){}}, querySelectorAll(){ return []; }});
             const esc = s => String(s); function show4pcPly(){}
             self.Mephisto4PC = {scoreText: (cp) => cp == null ? null : String(cp)};
             ` + ['tr', 'fourpcReport', 'render4pc'].map(n => declSrc(rj, n)).join('\n') + `
@@ -5008,7 +4985,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
         vm.runInContext(source('src/scripts/native-client.js') + source('src/options/pages/review/review-4pc.js'), c);
         vm.runInContext(`
             const els = {};
-            const $ = (id) => (els[id] ||= {textContent: '', innerHTML: '', classList: {add(){}, remove(){}}, querySelectorAll(){ return []; }});
+            const $ = (id) => (els[id] ||= {textContent: '', innerHTML: '', classList: {add(){}, remove(){}, toggle(){}}, querySelectorAll(){ return []; }});
             const esc = s => String(s); function show4pcPly(){}
             ` + ['tr', 'CLASS_LABEL', 'classLabel', 'fourpcReport', 'render4pc'].map(n => declSrc(rj, n)).join('\n') + `
             fourpcReport = {variant: 'Teams', frames: [{}, {}], tags: {}, teamNames: ['Red & Yellow', 'Blue & Green'],
@@ -5039,7 +5016,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
             let width = 448, connected = true, resized = 0, observers = [];
             const host = {get isConnected() { return connected; }, getBoundingClientRect: () => ({width})};
             const els = {rv4_board: host};
-            const $ = (id) => (els[id] ||= {textContent: '', innerHTML: '', classList: {add(){}, remove(){}}, querySelectorAll: () => []});
+            const $ = (id) => (els[id] ||= {textContent: '', innerHTML: '', classList: {add(){}, remove(){}, toggle(){}}, querySelectorAll: () => []});
             class ResizeObserver { constructor(cb) { this.cb = cb; observers.push(this); } observe() {} }
             const tr = (k, d) => d; const esc = s => String(s);
             self.MephistoBoard4PC = function () { return {position() {}, resize() { resized++; }}; };
@@ -5063,7 +5040,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
         vm.runInContext(source('src/scripts/native-client.js') + source('src/options/pages/review/review-4pc.js'), c);
         vm.runInContext(`
             const els = {};
-            const $ = (id) => (els[id] ||= {textContent: '', innerHTML: '', classList: {add(){}, remove(){}}, querySelectorAll(){ return []; }});
+            const $ = (id) => (els[id] ||= {textContent: '', innerHTML: '', classList: {add(){}, remove(){}, toggle(){}}, querySelectorAll(){ return []; }});
             const esc = s => String(s); function show4pcPly(){}
             ` + ['tr', 'CLASS_LABEL', 'classLabel', 'fourpcReport', 'render4pc'].map(n => declSrc(rj, n)).join('\n') + `
             fourpcReport = {variant: 'Teams', frames: [{}, {}, {}], tags: {}, teamNames: ['Red & Yellow', 'Blue & Green'],
@@ -5102,7 +5079,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
            [M.moveToken(START, 'h1h2'), M.moveToken(START.replace('bR,bP,10,gP,gR/bN', 'bR,bP,10,gP,dR/bN'), 'm11n11')]);
         vm.runInContext(`
             const els = {};
-            const $ = (id) => (els[id] ||= {textContent: '', innerHTML: '', classList: {add(){}, remove(){}}, querySelectorAll(){ return []; }});
+            const $ = (id) => (els[id] ||= {textContent: '', innerHTML: '', classList: {add(){}, remove(){}, toggle(){}}, querySelectorAll(){ return []; }});
             const esc = s => String(s);
             self.MephistoBoard4PC = function () { return {position() {}, resize() {}}; };
             ` + ['tr', 'CLASS_LABEL', 'classLabel', 'fourpcReport', 'board4pc', 'watch4pcBoardSize', 'show4pcPly', 'render4pc'].map(n => declSrc(rj, n)).join('\n') + `
@@ -5122,7 +5099,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
     ok('VIS-A11Y-11: the caution is a <dialog> named by its heading and paragraph',
        /<dialog id="rv_ccr_consent" [^>]*aria-labelledby="rv_ccr_consent_h"[^>]*aria-describedby="rv_ccr_consent_p"/.test(html)
-       && /<h3 id="rv_ccr_consent_h"/.test(html) && /<p id="rv_ccr_consent_p"/.test(html) && !/class="ccr-modal hidden"/.test(html));
+       && /<h2 id="rv_ccr_consent_h"/.test(html) && /<p id="rv_ccr_consent_p"/.test(html) && !/class="ccr-modal hidden"/.test(html));
     try {
         // the real gate over a fake dialog: showModal, focus on Cancel, Esc declines
         const timers = [], log = [];
@@ -5241,7 +5218,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
             + 'function buildGraphSvg(live, box) { __measured.push(box.h); return "<svg></svg>"; }\nfunction buildClockSvg() { return "<svg></svg>"; }\n'
             + ['renderHeader', 'renderCards', 'renderTimeCards', 'renderMoves', 'renderIndicators', 'renderHumanReport', 'renderStrength', 'ensureBoard', 'showPly', 'paintPly', 'setGraphCursor']
                 .map(n => `function ${n}() {}`).join('\n') + '\n'
-            + ['renderReport', 'renderGraph', 'clockMoves', 'renderClock'].map(n => declSrc(rj, n)).join('\n'), Object.assign(ctx, {__measured: measured}));
+            + ['offerExport', 'renderReport', 'renderGraph', 'clockMoves', 'renderClock'].map(n => declSrc(rj, n)).join('\n'), Object.assign(ctx, {__measured: measured}));
         vm.runInContext('renderReport()', ctx);
         const final = dom.rv_graph.getBoundingClientRect().height;
         ok('REVIEW1-VIS-1: the first report sizes the graph to the room left once the clock strip and Key moments show',
@@ -5939,7 +5916,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
         vm.runInContext(`const Core = self.MephistoReviewCore; let games = [], boxText = '', boxPick = '0';
             const els = {};
             const $ = (id) => els[id] || (els[id] = {value: '', innerHTML: '', classList: {add() {}, remove() {}, toggle() {}, contains: () => false}});
-            const esc = (s) => String(s); function markGameRules() {} function note() {} function syncRunAll() {}
+            const esc = (s) => String(s); function markGameRules() {} function note() {} function runButtons() {}
             const tr = (k, d) => d; const detectVariantFrom = () => ''; const selectedGame = () => games[0];
             ${declSrc(rj, 'parsePgnBox')}`, c);
         const g = (w, b, d) => `[White "${w}"]\n[Black "${b}"]\n[Date "${d}"]\n[Result "1-0"]\n\n1. e4 e5 1-0\n\n`;
@@ -5960,7 +5937,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
             const Core = {parsePgn: () => [], formatDate: String};
             const $ = () => null;   // another options page is up: no review element exists
             const esc = String, tr = (k, d) => d, detectVariantFrom = () => '', selectedGame = () => games[0];
-            function markGameRules() {} function syncRunAll() {}
+            function markGameRules() {} function runButtons() {}
             ${declsOf(rj, ['awayStatus', 'statusLine', 'note'])}
             ${declSrc(rj, 'parsePgnBox')}
             ${declSrc(rj, 'loadPgnText')}
@@ -6024,7 +6001,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
         let rendered = 0;
         const e = vm.createContext({console: {warn() {}}, JSON, Math, String, Promise, Error, $: (id) => (dom[id] = dom[id] || Object.assign(el(), {addEventListener(ev, f) { this.click = f; }})),
             renderBatch() {}, progress() {}, renderReport() { rendered++; }, games: [{tags: {}}], gameText: () => '1. e4 *', selectedGame: () => ({tags: {}}),
-            eeCached: async () => ({}), charmCached: async () => null, eeSync() {}, charmSync() {}, eeRow: {sync() {}}, charmRow: {sync() {}}, eeTier: () => ({depth: 18, build: 'x', label: 'Card'}), sfCached: async () => ({}),
+            eeCached: async () => ({}), charmCached: async () => null, eeSync() {}, charmSync() {}, eeTier: () => ({depth: 18, build: 'x', label: 'Card'}), sfCached: async () => ({}),
             buildPositions: () => ({positions: [], moves: []}), sfSearch: async () => {}, EE_MULTIPV: 2, EE_DEPTH: 10,
             cfg: () => false, lookupOpening: async () => ({}), assemble: () => ({}), sfNiceName: () => 'SF', SF16_BUILD: 'y',
             eeCommands: () => [], eeElo: () => null, applyEeVerdict() {}, eeEngineLabel: () => '', eeInstalled: 1, disposeRig() {}});
@@ -6035,8 +6012,8 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
             + RUN() + clickWiring(rj, 'rv_ee_run'), e);
         await dom.rv_ee_run.click();
         ok('REVIEW2-RARE-3: the classifier run stopped by Stop renders no report and says Stopped, not "Classified by"',
-           rendered === 0 && vm.runInContext('report', e) === null && dom.rv_ee_status.textContent === 'Stopped.',
-           {rendered, status: dom.rv_ee_status.textContent});
+           rendered === 0 && vm.runInContext('report', e) === null && dom.rv_pgn_status.textContent === 'Stopped.',
+           {rendered, status: dom.rv_pgn_status.textContent});
     } catch (e) { fails++; console.log('FAIL REVIEW2-RARE-3 threw: ' + (e && e.stack || e)); }
 })();
 // ---- audit 3.1.343 REVIEW2-VIS-12: the time budget names its unit and the arrow keys step like the buttons ----
@@ -6070,7 +6047,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
         nativeAvailable: null, esc: (s) => s, tr: (k, d) => d, cfg: (k) => store[k], setCfg: (k, v) => { store[k] = v; },
         $: (id) => (id === 'rv_engine' ? sel : null), document: {querySelectorAll: () => []},
         RV_FAIRY_ONLY: ['crazyhouse', '3check'], RV_FAIRY_ENGINE: 'fairy-stockfish-14-nnue', syncLimitUi() {}, syncBudgetFor4pc() {}});
-    vm.runInContext(fnOf('rvChessVariant') + fnOf('updateEngineOptions') + declSrc(rj, 'rvModeSync') + '\nrvModeSync();\n' + declSrc(rj, 'wireEngineSelect') + '\nwireEngineSelect();\n', c);
+    vm.runInContext(fnOf('rvChessVariant') + fnOf('updateEngineOptions') + MODE_SYNC() + '\nrvModeSync();\n' + declSrc(rj, 'wireEngineSelect') + '\nwireEngineSelect();\n', c);
     vm.runInContext("nativeAvailable = {'sf19-native': false}; updateEngineOptions();", c);   // the probe finds the host gone
     ok('REVIEW2-RARE-9: the probe replaces a stored engine whose host is gone while crazyhouse shows Fairy-Stockfish',
        store.rv_engine === 'sf18' && sel.value === 'fairy-stockfish-14-nnue', [store.rv_engine, sel.value]);
@@ -6090,7 +6067,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
             away: false, $: (id) => e.away ? null : (dom[id] = dom[id] || Object.assign(el(), {addEventListener(ev, f) { this.click = f; }})),
             progress() {}, renderReport() {}, renderBatch() {}, games: [{tags: {}}], gameText: () => '', selectedGame: () => ({tags: {}}),
             eeCached: () => { reads++; return new Promise(res => pending.push(res)); },
-            eeSync() {}, charmSync() {}, eeRow: {sync() {}}, charmRow: {sync() {}}, eeTier: () => ({depth: 18, build: 'sf16', label: 'Card'}), SF16_BUILD: 'sf16',
+            eeSync() {}, charmSync() {}, eeTier: () => ({depth: 18, build: 'sf16', label: 'Card'}), SF16_BUILD: 'sf16',
             sfCached: async () => { searches++; return null; }, cfg: () => false, eeInstalled: 1, disposeRig() {}});
         vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null;\n'
             + ['tr', 'awayStatus', 'statusLine', 'stoppingNote', 'stoppedNote', 'settleStopNote', 'note'].map(n => declSrc(rj, n)).join('\n') + '\n\n'
@@ -6135,7 +6112,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
             games: [{tags: {}}], gameText: () => '1. e4 e5', selectedGame: () => ({tags: {}}), cfg: () => false,
             ccrConsent: async () => { consents++; return true; }, buildCcrGame: () => ({}), ccrPane() {},
             chrome: {runtime: {sendMessage: async () => { sent++; return {error: 'x'}; }}}, MephistoI18n: {errText: (c) => c, t: (k, d, v) => String(d).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? v[x] : m))},
-            startRig: async () => { starts++; return null; }, eeCached: async () => { reads++; return null; }, eeSync() {}, charmSync() {}, eeRow: {sync() {}}, charmRow: {sync() {}}, progress() {}});
+            startRig: async () => { starts++; return null; }, eeCached: async () => { reads++; return null; }, eeSync() {}, charmSync() {}, progress() {}});
         vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null,'
             + ' is4pcGame = false, ccrLastError = "", ccrLastDetail = "", CCR_TIER_SENT = "t";\n'
             + ['tr', 'awayStatus', 'stoppingNote', 'stoppedNote', 'settleStopNote', 'note', 'onRun'].map(n => declSrc(rj, n)).join('\n') + '\n\n'
@@ -6153,7 +6130,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
         await dom.rv_ee_run.click();
         ok('REVIEW2-RARE-4: ...and Analyse game or the classifier while a chess.com review is out starts nothing and keeps its board',
            starts === 0 && reads === 0 && vm.runInContext('report', e) === prior && vm.runInContext('running', e) === false
-           && said.some(s => s.id === 'rv_pgn_status' && /still on its way/.test(s.t)) && said.some(s => s.id === 'rv_ee_status' && /still on its way/.test(s.t)),
+           && said.filter(s => s.id === 'rv_pgn_status' && /still on its way/.test(s.t)).length === 2,
            {starts, reads, kept: vm.runInContext('report', e) === prior, said});
     } catch (err) { fails++; console.log('FAIL REVIEW2-RARE-4 threw: ' + (err && err.stack || err)); }
 })();

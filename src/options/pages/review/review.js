@@ -882,6 +882,11 @@ function fitHumanize(moves, colour) {
     return {pct, n};
 }
 
+// Export and Fit stand in the report's Share block, each only where this report can do it
+function offerExport(...can) {
+    ['rv_export', 'rv_fit'].forEach((id, i) => { const b = $(id); if (b) { b.disabled = !can[i]; b.classList.toggle('hidden', !can[i]); } });
+}
+
 function renderReport() {
     // no Review DOM (ended on another options page): the revisit renders it
     if (!report || !$('rv-report')) return;
@@ -890,10 +895,9 @@ function renderReport() {
     $('rv-report').classList.remove('hidden');
     $('rv-indicators').classList.remove('hidden');
     document.querySelector('.rv-graph-wrap')?.classList.remove('hidden');
-    $('rv_export').disabled = false;
     // Fit reads cp losses; a report with none would write a 100%-best mix into the panel
     // ...and one from the PGN's evaluations does not know which moves were the engine's first
-    $('rv_fit').disabled = !!report.carried || !report.moves.some(m => m.cpLoss != null);
+    offerExport(true, !report.carried && report.moves.some(m => m.cpLoss != null));
     renderHeader();
     renderCards();
     // the chips first: they share the graph's column, and renderGraph sizes its viewBox to what is left
@@ -2055,14 +2059,7 @@ function parsePgnBox(pick, restoring) {
         + (restoring ? '' : detectVariantFrom(selectedGame())));
     boxText = text;
     boxPick = games.length > 1 ? sel.value || '0' : '0';
-    syncRunAll();
-}
-
-// shown only with more than one game and only where Analyse game shows; 4-player reviews one game at a time
-function syncRunAll() {
-    const all = $('rv_run_all');
-    if (!all) return;
-    all.classList.toggle('hidden', games.length < 2 || is4pcGame || cfg('rv_variant') === '4pc' || !!$('rv_run')?.classList.contains('hidden'));
+    runButtons();
 }
 
 function selectedGame() {
@@ -2155,9 +2152,24 @@ function wirePractice() {
 // Every kind of run (our engine, chess.com's classifier, 4-player) begins and ends here. The page is
 // re-injected per route while a run goes on, so a button may be missing, or new and as review.html ships it.
 let eeHave = false;   // the classifier's engine is downloaded: its button has nothing to run without it
+
+// The review on screen. Non-chess types force our own engine, never saved: saving lost the user's classifier
+// after one variant paste.
+const reviewMode = () => (String(cfg('rv_variant') || 'chess') === 'chess' && cfg('rv_mode')) || 'own';
+
+// ONE BUTTON for the chosen review, and Stop in its place while any run goes on. Off as well as hidden: a
+// click that is already on its way finds it so.
 function runButtons() {
+    const mode = reviewMode(), shown = running ? 'rv_stop' : {own: 'rv_run', local: 'rv_ee_run', online: 'rv_ccr_run'}[mode];
     const off = {rv_run: running, rv_run_all: running, rv_ee_run: running || !eeHave, rv_stop: !running};
-    for (const id in off) if ($(id)) $(id).disabled = off[id];
+    for (const id of ['rv_run', 'rv_ee_run', 'rv_ccr_run', 'rv_stop', 'rv_run_all']) {
+        const b = $(id);
+        if (!b) continue;
+        if (id in off) b.disabled = off[id];
+        // several chess games can be analysed in one go; 4-player reviews one at a time
+        const all = id === 'rv_run_all' && shown === 'rv_run' && games.length > 1 && !is4pcGame && cfg('rv_variant') !== '4pc';
+        b.classList.toggle('hidden', id !== shown && !all);
+    }
 }
 function beginRun() {
     running = true; cancel = false;
@@ -2185,8 +2197,7 @@ async function onRun(all = false) {
     for (const id of ['rv-report', 'rv-indicators', 'rv-human', 'rv-strength', 'rv-batch']) $(id)?.classList.add('hidden');
     report = null; batchReports = null;   // nothing left for Export, Share or the arrow keys
     endRetry(false);   // with its report gone, "Back to the game" has nothing to go back to
-    if ($('rv_export')) $('rv_export').disabled = true;
-    if ($('rv_fit')) $('rv_fit').disabled = true;
+    offerExport(false, false);
     if (is4pcGame || String(cfg('rv_variant')) === '4pc') return run4pcReview();
     const batch = all === true && games.length > 1;
     const list = batch ? games : [selectedGame()];
@@ -2387,8 +2398,7 @@ function renderCcrReport(strengthLabel) {
     // no Review DOM: the revisit's renderReport comes back here
     if (!$('rv-report')) return;
     $('rv-report').classList.remove('hidden');
-    $('rv_export').disabled = true;                                    // no engine export
-    $('rv_fit').disabled = true;                                       // no cp losses to fit
+    offerExport(false, false);   // not ours to export, and no cp losses to fit
     for (const id of ['rv-indicators', 'rv-strength', 'rv-human', 'rv_turning', 'rv_time_wrap', 'rv_clock'])
         $(id)?.classList.add('hidden');                                // engine-only readings
     renderHeader();
@@ -2633,22 +2643,25 @@ function wireAsset(row, say, file, after) {
         if (failed) say(tr('rv.dl_failed', 'Could not download it: {e}', {e: MephistoI18n.errMsg(failed)}), true);
     });
     forget()?.addEventListener('click', async () => { await file().forget(); say(''); await sync(); });
-    return {sync, ready: sync()};
+    // a warning or a failed download said while the page was away, over this visit's idle line
+    const left = awayStatus[`${row}_status`];
+    sync().then(() => { if (left?.bad) say(left.text, true); });
+    return sync;
 }
 
-// Run on the classifier's row: chess.com's classifier on this machine, its positions searched by their
-// Stockfish when it is downloaded, else by ours at their settings
+// chess.com's classifier on this machine, its positions searched by their Stockfish when it is
+// downloaded, else by ours at their settings
 async function runEeReview(eeSync, charmSync) {
     if (running) return;
-    if (ccrInFlight) return eeSay(tr('rv.ccr_wait', 'A chess.com review is still on its way. Wait for its answer first.'), true);
-    if (!games.length) return eeSay(tr('rv.paste_pgn', 'Paste a PGN first.'), true);
+    if (ccrInFlight) return note(tr('rv.ccr_wait', 'A chess.com review is still on its way. Wait for its answer first.'), true);
+    if (!games.length) return note(tr('rv.paste_pgn', 'Paste a PGN first.'), true);
     // Claimed BEFORE the engine read: eeCached reads the 28.7 MB wasm from IndexedDB, and a second
     // click (or Analyse game) in that window passed the `running` check and started a second run.
     beginRun();
     if (retry) showPly(retry.ply + 1);   // its engine would search beside the run; the old report stays on the board
     let assets = null;
     try { assets = await eeCached(); } finally { if (!assets) endRun(); }
-    if (!assets) { eeSay(tr('rv.ee_need_engine', 'Download the engine first.'), true); return eeSync(); }
+    if (!assets) { note(tr('rv.ee_need_engine', 'Download the engine first.'), true); return eeSync(); }
     let rig = null;
     try {
         const game = selectedGame();
@@ -2659,7 +2672,7 @@ async function runEeReview(eeSync, charmSync) {
         const sf = await sfCached(tier.build);
         let built;
         if (sf) {
-            eeSay(tr('rv.ee_searching_theirs', 'Searching with chess.com\u2019s own Stockfish ({budget}, {n} lines)\u2026', {budget, n: EE_MULTIPV}));
+            note(tr('rv.ee_searching_theirs', 'Searching with chess.com\u2019s own Stockfish ({budget}, {n} lines)\u2026', {budget, n: EE_MULTIPV}));
             const {positions, moves} = buildPositions(game);
             fillThinkTime(moves, incrementFromTimeControl(game.tags.TimeControl));
             // without `cancel`, Stop was inert here (up to `go depth 26` per position on four engines)
@@ -2675,10 +2688,10 @@ async function runEeReview(eeSync, charmSync) {
                 engineName: `chess.com's ${sfNiceName(tier.build)}`});
         } else if (tier.build === SF16_BUILD) {
             // the Game Review tiers ARE their engine at a fixed depth; ours at that depth is unmeasured
-            eeSay(tr('rv.ee_needs_sf16', '{tier} needs chess.com\u2019s Stockfish 16.1: press Download Stockfish 16.1 first.', {tier: tier.label}), true);
+            note(tr('rv.ee_needs_sf16', '{tier} needs chess.com\u2019s Stockfish 16.1: press Download Stockfish 16.1 first.', {tier: tier.label}), true);
             return;
         } else {
-            eeSay(tr('rv.ee_searching_ours', 'Searching at chess.com\u2019s settings (depth 10, 2 lines, 1 thread)\u2026'));
+            note(tr('rv.ee_searching_ours', 'Searching at chess.com\u2019s settings (depth 10, 2 lines, 1 thread)\u2026'));
             rig = await startRig({depth: EE_DEPTH, multipv: EE_MULTIPV, threads: EE_THREADS, engineId: EE_ENGINE});
             built = await runReview(game, rig, (frac, what) => progress(frac * 0.9, what));
         }
@@ -2695,7 +2708,7 @@ async function runEeReview(eeSync, charmSync) {
         renderReport();
         renderBatch();
         progress(1, tr('rv.p_done', 'done'));
-        eeSay(sf ? tr('rv.ee_by_theirs', 'Classified by their engine and their classifier, v{v}.', {v: eeInstalled})
+        note(sf ? tr('rv.ee_by_theirs', 'Classified by their engine and their classifier, v{v}.', {v: eeInstalled})
             : tr('rv.ee_by_ours', 'Classified by their classifier, our engine ({engine}), v{v}.', {engine: eeEngineLabel(), v: eeInstalled}));   // the game's sentence renders in the header
         // an older engine's warning stays until a run that used the model clears it
         if (verdict.charmUnused) charmSay(tr('rv.charm_unused', 'Tricky was not graded: v{v} of the explanation engine could not use this model. Check for update.', {v: eeInstalled}), true);
@@ -2703,7 +2716,7 @@ async function runEeReview(eeSync, charmSync) {
         // optional: ended on another options page, there is no report to scroll to
         $('rv-report')?.scrollIntoView({behavior: 'smooth', block: 'start'});
     } catch (e) {
-        eeSay(cancel ? stoppedNote() : String(e.message || e), !cancel);
+        note(cancel ? stoppedNote() : String(e.message || e), !cancel);
         progress(0, '');
         $('rv_progress_wrap')?.classList.add('hidden');
     } finally {
@@ -2794,7 +2807,7 @@ function wireEeRow() {
         return tr('rv.ee_swept', 'chess.com\u2019s classifier now needs v{v} or newer, so v{old} was removed. Download it again.', {v: eeInstalled, old: eeSwept()});
     };
     const known = eeVersion().then(v => { eeInstalled = v; });
-    const row = wireAsset('rv_ee', eeSay, () => ({
+    const sync = wireAsset('rv_ee', eeSay, () => ({
         key: 'ee', cached: async () => { await known; return eeCached(); }, download: eeDownload, forget: eeForget, none,
         ready: (have) => tr('rv.ee_ready', 'Engine ready ({mb} MB, v{v}, kept on this machine).', {mb: mb(have.bytes), v: eeInstalled})
             + (eeFound ? tr('rv.ee_available', ' v{v} is available.', {v: eeFound}) : ''),
@@ -2814,7 +2827,7 @@ function wireEeRow() {
                 const latest = await eeCheckUpdate(eeInstalled);
                 if (!eeNewer(eeInstalled, latest)) { eeFound = ''; eeSay(tr('rv.ee_newest', 'v{v} is the newest build chess.com is serving.', {v: eeInstalled})); return; }
                 eeFound = latest;
-                await row.sync();
+                await sync();
                 return;
             }
             const target = eeFound;
@@ -2823,12 +2836,12 @@ function wireEeRow() {
             await eeUpdate(target, (got, total) => eeSay(downloading(got, total)));
             eeInstalled = target;
             eeFound = '';
-            await row.sync();
+            await sync();
         } catch (e) {
             eeSay(tr('rv.ee_update_failed', 'Could not update: {e}', {e: MephistoI18n.errMsg(e)}), true);
         } finally { btn.disabled = false; if (forget) forget.disabled = false; }
     });
-    return row;
+    return sync;
 }
 
 // chess.com's Stockfish. The row follows the search budget: the post-game card needs their SF 18 Lite, the Game
@@ -2861,10 +2874,7 @@ function wireCharmRow() {
 // which of the three reviews is on screen, and what the Game type allows of it
 function rvModeSync() {
     const variant = String(cfg('rv_variant') || 'chess');
-    // Non-chess types force 'own' on SCREEN, never saved: saving lost the user's classifier after one
-    // variant paste. No run reads rv_mode; each mode has its own button.
-    let m = cfg('rv_mode') || 'own';
-    if (variant !== 'chess') m = 'own';
+    const m = reviewMode();
     const sel = $('rv_mode');
     if (sel) {
         if (sel.value !== m) sel.value = m;
@@ -2895,12 +2905,9 @@ function rvModeSync() {
     $('rv_4pc_note')?.classList.toggle('hidden', !fourPc);
     syncBudgetFor4pc(fourPc);   // the Budget row says what a 4-player run searches
     if (!fourPc) $('rv-4pc')?.classList.add('hidden');
-    // Run stays enabled and visible for 4pc (its row is in the `own` block, and m is 'own' for every
-    // non-chess type). Stop, Export and Fit also serve the local classifier; Analyse game is `own` only.
     document.querySelectorAll('.rv-mode').forEach(el =>
         el.classList.toggle('hidden', !el.dataset.mode.split(' ').includes(m)));
-    $('rv_run')?.classList.toggle('hidden', m !== 'own');
-    if (typeof syncRunAll === 'function') syncRunAll();
+    runButtons();
     // Settings that cannot affect the selected review stand down: data-chess-only rows for non-chess
     // types, and in 4pc everything but data-4pc rows (the Budget row).
     document.querySelectorAll('[data-for]').forEach(el =>
@@ -3020,7 +3027,7 @@ function wireBudget() {
     bindHumanUi();
 }
 
-function wireTierSelect(sfRow) {
+function wireTierSelect(sfSync) {
     // built from EE_TIERS, so a label never claims an unrun budget or an unmeasured match %
     const tierSel = $('rv_ee_tier');
     if (tierSel) {
@@ -3031,7 +3038,7 @@ function wireTierSelect(sfRow) {
             return `<option value="${k}">${t.label} - ${bits.join(', ')}</option>`;
         }).join('');
         tierSel.value = cfg('rv_ee_tier') || 'card';
-        tierSel.addEventListener('change', () => { setCfg('rv_ee_tier', tierSel.value); sfRow.sync(); });
+        tierSel.addEventListener('change', () => { setCfg('rv_ee_tier', tierSel.value); sfSync(); });
     }
 }
 
@@ -3092,9 +3099,8 @@ function wireRunButtons() {
 function wireFit() {
     // Asks which player with two buttons named after the game's players; it writes a real change to the
     // panel, so it says what it measured and from how many moves. A native prompt took a typed 1 or 2
-    // (" 2" or a name did nothing), and the result rewrote this button's label, which doubled its width
-    // and re-wrapped the Run row: the result goes to a status line under the row instead (the PGN one
-    // is a screen above, out of sight from here).
+    // (" 2" or a name did nothing), and the result rewrote this button's label, which doubled its width and
+    // re-wrapped its row: it goes to a line of its own.
     let fitFor = null;   // the report the chooser was opened for
     const fitPick = (show) => { $('rv_fit_pick')?.classList.toggle('hidden', !show); if (!show) fitFor = null; };
     const fitSay = (t, bad) => { statusLine('rv_fit_status', t, bad); $('rv_fit_status')?.classList.toggle('hidden', !t); };
@@ -3186,22 +3192,15 @@ function restoreReport() {
     runButtons();
 }
 
-// ...and the download rows' and chess.com's status lines, said while the page was away
-function restoreStatusLines(eeReady, charmReady) {
-    // The classifier's and chess.com's lines. The classifier's waits for this visit's eeSync (eeReady).
+// ...and chess.com's own review: its line with the raw answer, and the button of one still out
+function restoreChesscomReview() {
     const ccrSaid = awayStatus.rv_ccr_status, ccrSaidPane = ccrPaneAway;
     if (ccrSaid?.text && ccrSaid.report === report) {
         statusLine('rv_ccr_status', ccrSaid.text, ccrSaid.bad);
         $('rv_ccr_ticket')?.classList.toggle('hidden', !ccrSaid.bad);
         if (ccrSaidPane) ccrPane(...ccrSaidPane);
     }
-    const eeSaid = awayStatus.rv_ee_status;
-    if (!running && eeSaid?.text && eeSaid.report === report)
-        eeReady.finally(() => { if (!running) statusLine('rv_ee_status', eeSaid.text, eeSaid.bad); });
-    // the model's warning or failed download, said while away, over this visit's idle line
-    const charmSaid = awayStatus.rv_charm_status;
-    if (charmSaid?.bad) charmReady.finally(() => statusLine('rv_charm_status', charmSaid.text, true));
-    // ...and a chess.com review still out: this button would send a second game
+    // this button would send a second game
     const ccrBtn = $('rv_ccr_run');
     if (ccrInFlight && ccrBtn) { ccrBtn.disabled = true; ccrBtn.textContent = tr('rv.ccr_asking', 'Asking\u2026'); }
 }
@@ -3219,14 +3218,14 @@ class ReviewPage {
 
         // ---- chess.com's classifier, their Stockfish and their human-move model, on this machine ----
         // nothing downloads until asked (ee-host.js)
-        const eeRow = wireEeRow(), sfRow = wireSfRow(), charmRow = wireCharmRow();
+        const eeSync = wireEeRow(), sfSync = wireSfRow(), charmSync = wireCharmRow();
 
-        $('rv_ee_run')?.addEventListener('click', () => runEeReview(eeRow.sync, charmRow.sync));
+        $('rv_ee_run')?.addEventListener('click', () => runEeReview(eeSync, charmSync));
         wireChesscomReview();
 
         wireBudget();
         wireModeUi();
-        wireTierSelect(sfRow);
+        wireTierSelect(sfSync);
         wireReportOptions();
         wireEngineSelect();
         SettingsPage.prototype.wireSteppers.call(null);
@@ -3248,7 +3247,7 @@ class ReviewPage {
         takePanelGame(visit);
 
         restoreReport();
-        restoreStatusLines(eeRow.ready, charmRow.ready);
+        restoreChesscomReview();
     }
 }
 

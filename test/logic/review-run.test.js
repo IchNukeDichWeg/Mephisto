@@ -57,14 +57,14 @@ const GRADE = ['LOSS_CAP', 'scoreFinished', 'gradeMoves', 'assemble', 'countClas
     const row = () => { const get = c.$('rv_sf_get'); return [get.textContent, get.hidden ? 'hidden' : get.disabled ? 'off' : 'on', c.$('rv_sf_status').textContent.slice(0, 40)]; };
     // two quick changes of the budget: the larger file's answer comes last
     const sf = vm.runInContext('wireSfRow()', c);
-    store.rv_ee_tier = 'card'; sf.sync();
+    store.rv_ee_tier = 'card'; sf();
     reads[1].res(null); await tick(); reads[0].res({bytes: 72351744}); await tick(); reads.length = 0;
     eq('files: a late answer about another file leaves the row alone', row(), ['Download Stockfish 18 Lite (7.3 MB)', 'on', 'Optional. Without it the classifier is f']);
     // a download, a look at another budget and back, and the page opened again meanwhile
     c.$('rv_sf_get').click(); await tick();
     loads.sf18.say(1048576, 7654605);
     eq('files: a download shows its progress and its button is off', row(), ['Download Stockfish 18 Lite (7.3 MB)', 'off', 'Downloading\u2026 1.0 MB of 7.3 MB']);
-    store.rv_ee_tier = 'fast'; sf.sync(); await answer(); loads.sf18.say(2097152, 7654605);
+    store.rv_ee_tier = 'fast'; sf(); await answer(); loads.sf18.say(2097152, 7654605);
     eq('files: another budget has its own button and line meanwhile', row(), ['Download Stockfish 16.1 (69 MB)', 'on', 'Stockfish 16.1 is required for this budg']);
     store.rv_ee_tier = 'card'; c.$ = page(); vm.runInContext('wireSfRow()', c); await answer();
     eq('files: a page opened meanwhile offers no second download and calls nothing optional', row(), ['Download Stockfish 18 Lite (7.3 MB)', 'off', '']);
@@ -76,12 +76,15 @@ const GRADE = ['LOSS_CAP', 'scoreFinished', 'gradeMoves', 'assemble', 'countClas
     // an engine too old for this version was removed: the row says so once, and a run's own line stays after that
     Object.assign(c, {eeVersion: async () => '1.130.70', eeSwept: () => '1.124.57', eeCached: async () => null, eeDownload: null, eeForget: null, runButtons() {}, eeHave: null, eeInstalled: null});
     vm.runInContext(declsOf(rv, ['eeSay', 'wireEeRow']), c);
-    const ee = vm.runInContext('wireEeRow()', c); await ee.ready;
-    const first = c.$('rv_ee_status').textContent; vm.runInContext("eeSay('Download the engine first.')", c); await ee.sync();
+    const ee = vm.runInContext('wireEeRow()', c); await ee();
+    const first = c.$('rv_ee_status').textContent; vm.runInContext("eeSay('Download the engine first.')", c); await ee();
     eq('files: a removed old classifier is named once', [first, c.$('rv_ee_status').textContent, c.eeHave],
         ['chess.com\u2019s classifier now needs v1.130.70 or newer, so v1.124.57 was removed. Download it again.', 'Download the engine first.', false]);
     c.$('rv_sf_get').click(); await tick(); loads.sf18.no(new Error('sf.wasm: HTTP 403')); await tick(); await answer();
     eq('files: a failed download says why and can be tried again', [row()[1], c.$('rv_sf_status').textContent], ['on', 'Could not download it: sf.wasm: HTTP 403']);
+    c.$('rv_sf_get').click(); await tick(); c.$ = () => null; loads.sf18.no(new Error('sf.wasm: HTTP 403')); await tick(); await answer();
+    c.$ = page(); vm.runInContext('wireSfRow()', c); await tick(); await answer();
+    eq('files: ...also when it fails while the page is away', c.$('rv_sf_status').textContent, 'Could not download it: sf.wasm: HTTP 403');
 })();
 
 // ---- every kind of run begins and ends the same way: the buttons, Practise, Fit's lines, the Stop note
@@ -93,7 +96,7 @@ const GRADE = ['LOSS_CAP', 'scoreFinished', 'gradeMoves', 'assemble', 'countClas
             classList: {add(k) { els[id].hidden = true; }, remove() { els[id].hidden = false; }, toggle(k, on) { els[id].hidden = on; }}}); };
         let fail, stopped = 0;
         const wait = () => new Promise((_, no) => { fail = no; });
-        const c = reviewWorld(['runButtons', 'beginRun', 'endRun', 'onRun', 'PER_KIND_KEY', 'storedFor', 'picked4pcText', 'run4pcReview', 'runEeReview', 'restoreReport',
+        const c = reviewWorld(['offerExport', 'reviewMode', 'runButtons', 'beginRun', 'endRun', 'onRun', 'PER_KIND_KEY', 'storedFor', 'picked4pcText', 'run4pcReview', 'runEeReview', 'restoreReport',
             'awayStatus', 'statusLine', 'eeSay', 'stoppingNote', 'stoppedNote', 'settleStopNote', 'note'], {
             cfg: {rv_limit_kind: 'time', rv_limit_time: 1000}, vars: `var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, is4pcGame = false,
                 retry = {ply: 3}, shown = [], boxText = '', games = [{}], eeHave = ${eeHave}, fourpcReport = null, fourpcText = '', board4pc = null;`,
@@ -131,7 +134,7 @@ const GRADE = ['LOSS_CAP', 'scoreFinished', 'gradeMoves', 'assemble', 'countClas
     const c = reviewWorld([...REPLAY, ...GRADE, 'askClassifier', 'runEeReview'], {
         cfg: {rv_book: false}, vars: `var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, retry = null, eeInstalled = '1',
             EE_MULTIPV = 2, EE_DEPTH = 10, SF16_BUILD = 'sf16', games = Core.parsePgn('[TimeControl "180+2"]\\n\\n1. e4 {[%clk 0:03:00]} e5 {[%clk 0:03:00]} 2. Nf3 {[%clk 0:02:50]} *');`,
-        $: () => null, beginRun() {}, endRun() {}, eeSay(t, bad) { if (bad) c.said = t; }, progress() {}, renderReport() {}, renderBatch() {}, showPly() {}, note() {}, keepGame: async () => {}, addCoachProse: async () => {},
+        $: () => null, beginRun() {}, endRun() {}, note(t, bad) { if (bad) c.said = t; }, progress() {}, renderReport() {}, renderBatch() {}, showPly() {}, keepGame: async () => {}, addCoachProse: async () => {},
         eeCached: async () => ({}), sfCached: async () => ({}), charmCached: async () => null, eeTier: () => ({build: 'sf18', depth: 10}), eeElo: () => 1500, sfNiceName: (b) => b,
         sfSearch: async (sf, positions) => { for (const p of positions) p.lines = [{cp: 10, mate: null, pv: ['a2a3']}]; }, eeCommands: () => [], eeRun: async () => ({}), applyEeVerdict() {}, gameText: () => ''});
     vm.runInContext('selectedGame = () => games[0]', c);
@@ -144,8 +147,8 @@ const GRADE = ['LOSS_CAP', 'scoreFinished', 'gradeMoves', 'assemble', 'countClas
 (async () => {
     const PGN4 = (red, line) => `[Variant "Teams"]\n[Red "${red}"]\n\n${line}`, A = PGN4('A', '1. h2-h3 .. g13-g12 .. b7-c7 .. m8-l8'), B = PGN4('B', '1. g2-g3 .. h13-h12 .. b8-c8 .. m7-l7');
     const sent = [], els = {rv_pgn: {value: A + '\n\n' + B + '\n'}, rv_game_select: {value: '1'}};
-    const c = reviewWorld(['selectedGame', 'picked4pcText', 'run4pcReview', 'syncRunAll', 'PER_KIND_KEY', 'storedFor'], {
-        cfg: {rv_variant: '4pc', rv_limit_time: 500}, vars: `var running = false, cancel = false, is4pcGame = true, boxPick = '0', fourpcReport = null, fourpcPly = 0, fourpcText = '', games = [];`,
+    const c = reviewWorld(['selectedGame', 'picked4pcText', 'run4pcReview', 'reviewMode', 'runButtons', 'PER_KIND_KEY', 'storedFor'], {
+        cfg: {rv_variant: '4pc', rv_limit_time: 500}, vars: `var running = false, cancel = false, eeHave = false, is4pcGame = true, boxPick = '0', fourpcReport = null, fourpcPly = 0, fourpcText = '', games = [];`,
         $: (id) => els[id] || null, Mephisto4PC: {runReview: async (t) => { sent.push(t.trim()); return {frames: [{}]}; }, disconnect() {}},
         beginRun() {}, endRun() {}, note() {}, progress() {}, render4pc() {}});
     vm.runInContext('games = Core.parsePgn($("rv_pgn").value)', c);
@@ -154,7 +157,7 @@ const GRADE = ['LOSS_CAP', 'scoreFinished', 'gradeMoves', 'assemble', 'countClas
     eq('4-player: ...and the box keeps both for a page opened again', c.fourpcText, (A + '\n\n' + B));
     const cls = () => { const s = {hidden: false}; return {toggle(k, v) { s[k] = v; }, contains: k => s[k]}; };
     els.rv_run = {classList: cls()}; els.rv_run_all = {classList: cls()};
-    const hidden = () => { vm.runInContext('syncRunAll()', c); return els.rv_run_all.classList.contains('hidden'); };
+    const hidden = () => { vm.runInContext('runButtons()', c); return els.rv_run_all.classList.contains('hidden'); };
     const four = hidden(); c.is4pcGame = false; c.store.rv_variant = 'chess';
     eq('4-player: no Analyse all, which chess still has', [four, hidden()], [true, false]);
 })().catch(e => ok('4-player games in one box: ' + e.stack, false));
@@ -252,7 +255,7 @@ const GRADE = ['LOSS_CAP', 'scoreFinished', 'gradeMoves', 'assemble', 'countClas
 (async () => {
     const batch = async (names, {store = {}, stopAt = 0} = {}) => {
         const said = [], kept = [];
-        const c = reviewWorld(['myNames', 'keepGame', 'showKept', 'batchRow', 'noteRunEnd', 'onRun', 'stoppedNote'], {
+        const c = reviewWorld(['myNames', 'keepGame', 'showKept', 'batchRow', 'noteRunEnd', 'onRun', 'stoppedNote', 'offerExport'], {
             cfg: {rv_keep: true, rv_me: 'me', ...store}, vars: `var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, is4pcGame = false, games = [];`,
             $: () => null, note() {}, progress() {}, beginRun() {}, endRun() {}, endRetry() {}, renderReport() {}, renderBatch() {}, gameText: () => 'pgn', addCoachProse: async () => {}, startRig: async () => ({opts: {}}), disposeRig() {},
             MephistoReviewStore: {mySide: (t, [me]) => (t.White === me ? 'w' : null), keep: async (r) => { if (store.full) throw new Error('disk full'); kept.push(r.positions.length); }},

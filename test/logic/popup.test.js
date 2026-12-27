@@ -1798,8 +1798,8 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        && run(new TypeError('x'), true) === 'MPH-E05: Engine error - x' && run(new Error('Native engine: bad option'), true) === 'MPH-E05: Engine error - bad option'); }
 { const psrc = panelSource(); const csrc = contentSource();
     const rh = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8'), rc = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
-    ok('Game Review: the study URL field is styled like its neighbours and "Review with" is as wide as its text',
-       /id="rv_li_study" class="rv-input rv-study-url browser-default"/.test(rh) && /#rv-analysis \.set-ctl:has\(> #rv_mode\) \{ flex-basis: 290px; \}/.test(rc)); }
+    ok('Game Review: the study URL field is styled like its neighbours',
+       /id="rv_li_study" class="rv-input rv-study-url browser-default"/.test(rh)); }
 
 { const psrc = panelSource(); const csrc = contentSource();
     const dir = ROOT + '/src/i18n/locales/', bad = [];
@@ -4380,9 +4380,9 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
 
     // chess.com's classifier: the run ends while another options page is open
     const said = [];
-    const ee = await run(fn('const tr =') + declsOf(rj, ['runButtons', 'beginRun', 'endRun', 'askClassifier']) + '\nvar eeHave = true, practice = {stop() {}}, fillThinkTime = () => {}, incrementFromTimeControl = () => 0;\n' + clickWiring(rj, 'rv_ee_run'),
+    const ee = await run(fn('const tr =') + declsOf(rj, ['offerExport', 'reviewMode', 'runButtons', 'beginRun', 'endRun', 'askClassifier']) + '\nvar eeHave = true, practice = {stop() {}}, fillThinkTime = () => {}, incrementFromTimeControl = () => 0;\n' + clickWiring(rj, 'rv_ee_run'),
         ['rv_ee_run', 'rv_run', 'rv_stop'], (away) => ({
-            games: [{tags: {}}], eeSay: (t, bad) => said.push([t, !!bad]), eeCached: async () => ({}), eeSync() {}, charmSync() {}, eeRow: {sync() {}}, charmRow: {sync() {}},
+            games: [{tags: {}}], note: (t, bad) => said.push([t, !!bad]), eeCached: async () => ({}), eeSync() {}, charmSync() {},
             selectedGame: () => ({tags: {}}), eeTier: () => ({depth: 18, build: 'x', label: 'Card'}),
             sfCached: async () => ({}), buildPositions: () => ({positions: [], moves: []}),
             sfSearch: async () => away(), EE_MULTIPV: 2, EE_DEPTH: 10,
@@ -4393,7 +4393,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
        !ee.thrown && said.length > 0 && /^Classified by/.test(said[said.length - 1][0]) && !said.some(s => s[1]), said);
 
     // chess.com Game Review online: the answer lands while another options page is open
-    const ccr = await run(clickWiring(rj, 'rv_ccr_run') + fn('function renderCcrReport(')
+    const ccr = await run(clickWiring(rj, 'rv_ccr_run') + fn('function renderCcrReport(') + fn('function offerExport(')
                           + (declsOf(rj, ['tr', 'awayStatus', 'statusLine', 'ccrPaneAway', 'ccrPane']) + '\n'),
         ['rv_ccr_run', 'rv_game_select', 'rv_ccr_out', 'rv_ccr_status', 'rv_ccr_strength', 'rv_ccr_copy',
          'rv_ccr_save', 'rv_ccr_ticket', 'rv_pgn', 'rv-report', 'rv_export', 'rv_fit'], (away) => ({
