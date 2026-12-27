@@ -1,4 +1,4 @@
-import {bringIntoLine, showContents, markInView, onContentsClick} from './util/contents.js';
+import {bringIntoLine, onBarFocus, showContents, markInView, onContentsClick} from './util/contents.js';
 import {buildRows} from './util/rows.js';
 
 function applyTheme() {
@@ -169,6 +169,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!loadingPath && location.hash === a.hash) openPage(a.dataset.page);
     }));
     document.addEventListener('click', onContentsClick);
+    document.addEventListener('focusin', onBarFocus);
     document.getElementById('skip_nav').addEventListener('click', () => document.getElementById('content').focus());
 
     // a click on a switch's name flips it: its label is only the switch. One on the info icon only asks for help.

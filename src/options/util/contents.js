@@ -12,6 +12,15 @@ export function bringIntoLine(a) {
     line.scrollLeft += a.getBoundingClientRect().left - line.getBoundingClientRect().left - 40;   // 40: some of the one before
 }
 
+// The browser leaves an entry that the Tab key reaches where it is when part of it shows. Only for the keyboard:
+// under a mouse button the entry would move away before the click.
+export function onBarFocus(e) {
+    const a = e.target.closest('#nav-mobile ul a:focus-visible');
+    if (!a) return;
+    const line = a.closest('ul').getBoundingClientRect(), at = a.getBoundingClientRect();
+    if (at.left < line.left || at.right > line.right) bringIntoLine(a);
+}
+
 function mark(id) {
     for (const a of links()) {
         if (idOf(a) === id) {

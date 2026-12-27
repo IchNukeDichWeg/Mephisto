@@ -46,6 +46,15 @@ const toc = (...ids) => `<ul id="toc">${ids.map(i => `<li><a href="#${i}">${i}</
     p.click('timing');
     eq('contents: the line scrolls to the entry that is marked, with a part of the one before', line.scrollLeft, 260);
 }
+// ---- the Tab key reaches an entry that is partly out of the line ----
+{
+    const c = vm.createContext({document: {}}); vm.runInContext(src, c);
+    const line = {scrollLeft: 0, getBoundingClientRect: () => ({left: 0, right: 400})};
+    const focus = (left, keyboard = true) => { line.scrollLeft = 0; const a = {getBoundingClientRect: () => ({left, right: left + 97}), closest: () => line};
+        c.onBarFocus({target: {closest: (s) => !keyboard && /:focus-visible/.test(s) ? null : a}}); return line.scrollLeft; };
+    eq('contents: an entry the Tab key reaches comes whole into the line, one that is in it stays, and so does one the mouse presses',
+       [focus(312), focus(200), focus(312, false)], [272, 0, 0]);
+}
 // ---- while the search shows matches of every block, an entry goes to its own ----
 {
     const p = page('<div class="set-page filtering">' + toc('basics', 'timing') + '<section id="basics" data-tab="basics"></section><section id="timing" data-tab="timing"></section></div>',
