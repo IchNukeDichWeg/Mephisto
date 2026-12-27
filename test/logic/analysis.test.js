@@ -2613,8 +2613,8 @@ globalThis.largeBoardTable = () => {
     vm.runInNewContext(['tr', 'BAND_PX_PER_UNIT', 'bandGeo', 'BAND_GLYPH', 'bandSanWidth', 'bandX', 'BAND_LABEL_GAP', 'bandsChart', 'drawBands'].map(n => declSrc(src, n)).join('\n')
         + ';this.drawBands = drawBands; this.bandGeo = bandGeo; this.bandsChart = bandsChart; this.GAP = BAND_LABEL_GAP;', c);
     // measured: a fixed 340-unit box in the 924 px column drew 8.5-unit text at 21 px
-    ok('BAND-CHART: the box is ~1.5 px a unit, 340 the floor, 960 the cap',
-       c.bandGeo(924).W === 616 && c.bandGeo(0).W === 340 && c.bandGeo(3000).W === 960 && c.bandGeo(924).X1 === 576);
+    ok('BAND-CHART: the box is ~1.5 px a unit, 960 the cap, and its floor keeps the 8.5-unit text at 11 px in a phone\'s column (356 px)',
+       c.bandGeo(924).W === 616 && 8.5 * 356 / c.bandGeo(0).W >= 11 && c.bandGeo(3000).W === 960 && c.bandGeo(924).X1 === 576);
     // Maia 1's bands: 1900 then 2200. Eight lines, the start position's shape: two clear leaders, six near 0%.
     const steps = ['1100', '1200', '1300', '1400', '1500', '1600', '1700', '1800', '1900', '2200'];
     const ends = [0.50, 0.33, 0.06, 0.04, 0.03, 0.02, 0.01, 0.005];
@@ -3747,7 +3747,8 @@ globalThis.largeBoardTable = () => {
     const steps = ['1100', '1500', '1900', '2200'];
     measured['exd8=N'] = 37.51 - 7.57 + 7.36;                                    // Q swapped for N
     const sets = [['e4', 'O-O-O', 'Nbxd7', 'exd8=Q', 'Raxd1+', 'Nbxd7+', 'Nf3', 'exd8=Q+'],
-                  ['exd8=Q+', 'Raxd1+', 'O-O-O', 'Nbxd7+', 'Bxf7+', 'Nbxd7', 'exd8=N', 'Qxh7#']];
+                  ['exd8=Q+', 'Raxd1+', 'O-O-O', 'Nbxd7+', 'Bxf7+', 'Nbxd7', 'exd8=N', 'Qxh7#'],
+                  ['Nbxd7+', 'Raxd1+', 'exd8=Q', 'e4', 'Nf3', 'e4', 'Nf3', 'e4']];                       // fits a narrow box only without the 30-unit step
     for (const hw of [924, 0]) for (const sans of sets) {
         const series = sans.map((san, i) => ({san, cls: 'an-ser an-s' + i, colour: '#000', ys: steps.map(() => 0.9 - i * 0.11)}));
         const geo = c.bandGeo(hw, sans), svg = c.bandsChart(steps, series, geo);
@@ -3756,7 +3757,7 @@ globalThis.largeBoardTable = () => {
         const boxes = key.map(k => [k.end - measured[k.san] * k.fs / 9.5, k.end]);
         const apart = boxes.every((b, i) => i === 0 || b[0] - boxes[i - 1][1] >= 2);
         ok(`SHOT-ANALYSIS-11: at ${geo.W} units the key labels (measured widths) keep a gap and stay inside the box (${sans[0]}...)`,
-           key.length === 8 && apart && boxes[0][0] >= 0 && boxes[7][1] <= geo.W && key.every(k => k.fs >= 7), {boxes, fs: key[0]?.fs});
+           key.length === 8 && apart && boxes[0][0] >= 0 && boxes[7][1] <= geo.W && key.every(k => k.fs * (hw || 356) / geo.W >= 8.5), {boxes, fs: key[0]?.fs});
         if (sans !== sets[0]) continue;
         const endLabels = [...svg.matchAll(new RegExp(`<text x="${geo.X1 + 5}" y="[\\d.]+"[^>]*>([^<]+)</text>`, 'g'))].map(m => m[1]);
         ok(`SHOT-ANALYSIS-11: at ${geo.W} units a labelled 'exd8=Q+' ends inside the box`,

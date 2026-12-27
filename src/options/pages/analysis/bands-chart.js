@@ -10,12 +10,12 @@ const Core = self.MephistoReviewCore;
 // or more on white, also the export's fallback); analysis.css swaps in the dark theme's set by class an-sN.
 const BAND_COLOURS = ['#2f7d41', '#1f6fb5', '#b35900', '#7b4fb0', '#b8333a', '#0f7a7a', '#6b4f1a', '#b03a7d'];
 // The width follows the column at about 1.5 px a unit: a fixed 340-unit box stretched to an 830 px
-// column drew its 8.5-unit text at 21 px. 340 is the floor (a narrow column scales it down as before).
+// column drew its 8.5-unit text at 21 px. 270 is the floor: a phone's 356 px column still draws it at 11 px.
 const BAND_PX_PER_UNIT = 1.5;
 // `sans`: the moves drawn. The right margin holds the end labels (at X1 + 5): 40 units clipped a long SAN
 // ('exd8=Q+' is 43.9 units), so it grows to fit the widest one, up to 70.
 function bandGeo(hostWidth, sans = []) {
-    const W = Core.clamp(Math.round((hostWidth || 0) / BAND_PX_PER_UNIT), 340, 960);
+    const W = Core.clamp(Math.round((hostWidth || 0) / BAND_PX_PER_UNIT), 270, 960);
     const right = Core.clamp(Math.ceil(Math.max(0, ...sans.map(bandSanWidth)) + 9), 40, 70);
     return {X0: 46, X1: W - right, Y0: 26, Y1: 152, W, H: 178};
 }
@@ -91,16 +91,17 @@ function bandsChart(steps, series, geo) {
 
     // the key sits above the plot, in reading order, ending at X1. A fixed 30-unit step ran 'O-O-O' (32.1)
     // and 'Nbxd7' (30.5) into their left neighbour: each label now steps by its own width plus a gap, 30
-    // at least. A key that would run off the left edge moves right, into the margin above the end labels.
-    // Eight long SANs (about 300 units) do not fit a 340-unit chart at all: only then the key's text
-    // shrinks to fit the box's width.
+    // at least where the box has the room. A key that would run off the left edge moves right, into the
+    // margin above the end labels. Eight long SANs (about 300 units) do not fit a narrow chart at all: only
+    // then the key's text shrinks to fit the box's width.
     const ws = series.map(s => bandSanWidth(s.san));
     const tight = ws.reduce((a, w) => a + w + 6, -6);
     const fit = tight > W - 8 ? (W - 8 - 6 * (series.length - 1)) / (tight - 6 * (series.length - 1)) : 1;
+    const step = ws.reduce((a, w) => a + Math.max(30, w + 6), -6) <= W - 8 ? 30 : 0;
     const ends = [];
     for (let i = series.length - 1, e = X1; i >= 0; i--) {
         ends[i] = e;
-        e -= fit < 1 ? ws[i] * fit + 6 : Math.max(30, ws[i] + 6);
+        e -= fit < 1 ? ws[i] * fit + 6 : Math.max(step, ws[i] + 6);
     }
     const start = series.length ? ends[0] - ws[0] * fit : 4;
     const nudge = Core.clamp(4 - start, 0, Math.max(0, W - 4 - X1));
