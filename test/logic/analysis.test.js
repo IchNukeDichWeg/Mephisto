@@ -3083,6 +3083,17 @@ globalThis.largeBoardTable = () => {
     ok('SHOT-ANALYSIS-3: ...the move arrows and the eval bar carry data-i18n-title, translated in all 14 locales',
        titled.every(Boolean) && evalTitle && !missing.length, [titled, evalTitle, missing.slice(0, 8)]);
 }
+// ---- the controls stand beside the board, or under it in a narrow window, and Load book beside its switch: no help sends the eye "below" ----
+{
+    const dir = ROOT + '/src/i18n/locales/', BELOW = /\b(below|under it|unten|hieronder|abajo|ci-dessous|sotto|abaixo|em baixo|poniżej)\b|ниже|aşağı|下(方|面|の|で|に)|아래|नीचे/i;
+    const html = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.html', 'utf8');
+    for (const k of ['an.tip.play', 'an.tip.book']) {
+        const loc = fs.readdirSync(dir).map(f => [f, JSON.parse(fs.readFileSync(dir + f, 'utf8'))[k] || 'below']);
+        const bad = loc.filter(([, v]) => BELOW.test(v)).map(([f]) => f);
+        ok(`${k} says "below" in none of the 14 locales`, loc.length === 14 && !bad.length, bad);
+        eq(`${k}: the text in the page is the English one`, (html.match(new RegExp(`data-i18n-tip="${k}"[^>]*data-tooltip="([^"]*)"`)) || [])[1], Object.fromEntries(loc)['en.json']);
+    }
+}
 // ---- audit 3.1.343 SHOT-ANALYSIS-24: Start position and an empty Load bring the idle hint back, not a blank line ----
 {
     const aj = analysisSource();
