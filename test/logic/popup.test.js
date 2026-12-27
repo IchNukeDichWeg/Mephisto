@@ -5616,8 +5616,8 @@ print(json.dumps(r))`;
                     return Promise.resolve(); }}}});
         c.self = c; c.MephistoParts = {}; c.popup = {ENGINE_CLIENT: '7', ...popup};
         vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
-        vm.runInContext(fs.readFileSync(ROOT + '/src/popup/' + file, 'utf8'), c);
-        return {clock, sent, world: c, P: c.MephistoParts[part](c.popup), popup: c.popup};
+        for (const f of ['offscreen-client.js', file]) vm.runInContext(source('src/popup/' + f), c);
+        return {clock, sent, say, world: c, P: c.MephistoParts[part](c.popup), popup: c.popup};
     };
     const W = '8/8/8/8/8/8/8/K6k w - - 0 1', B = '8/8/8/8/8/8/8/K6k b - - 0 1';
     const human = (host) => rig('maia-client.js', 'maiaClient', {config: {threat_human_elo: 1500}}, host);
@@ -5654,8 +5654,8 @@ print(json.dumps(r))`;
         const r = human(), log = []; r.world.deaf = true;
         note(r, log, 'lost', r.P.human_probs(W, 1500, always)); await r.clock.run(15100);
         note(r, log, 'next', r.P.human_probs(B, 1500, always)); await r.clock.run(1000);
-        eq('MAIA-CLIENT: 15 s without an answer means the net is gone: no answer, and the next question loads it again',
-           [log.map(l => l.slice(0, 2)), asked(r)], [[['lost', null]], ['init', 'position fen ' + W, 'go probs 1500', 'init', 'position fen ' + B, 'go probs 1500']]);
+        eq('MAIA-CLIENT: 15 s without an answer means the net is gone: no answer, it is freed, and the next question loads it again',
+           [log.map(l => l.slice(0, 2)), asked(r)], [[['lost', null]], ['init', 'position fen ' + W, 'go probs 1500', 'dispose', 'init', 'position fen ' + B, 'go probs 1500']]);
     }
     {
         const r = human({fails: 'MPH-N01'}), log = [];
@@ -5663,7 +5663,17 @@ print(json.dumps(r))`;
         const first = asked(r).length;
         await r.clock.run(10000); note(r, log, 'later', r.P.human_probs(W, 1500, always)); await r.clock.run(100);
         eq('MAIA-CLIENT: a failed load is tried again after 30 s, not with every engine frame', [log.map(l => l[1]), first, asked(r).length],
-           [['MPH-N01', ...Array(5).fill('maia load failed, retrying later'), 'MPH-N01'], 1, 2]);
+           [['MPH-N01', ...Array(5).fill('engine load failed, retrying later'), 'MPH-N01'], 1, 2]);
+    }
+    {
+        const r = human(), log = []; r.world.deaf = true;
+        note(r, log, 'crash', r.P.human_probs(W, 1500, always)); await r.clock.run(200);
+        r.say('7:hr', {kind: 'error', error: 'RuntimeError: unreachable'}); await r.clock.run(1); const at = asked(r).length;
+        r.world.deaf = false; note(r, log, 'soon', r.P.human_probs(W, 1500, always)); await r.clock.run(1000); const soon = asked(r).length;
+        await r.clock.run(30000); note(r, log, 'later', r.P.human_probs(W, 1500, always)); await r.clock.run(1000);
+        eq('MAIA-CLIENT: a crash ends the question at once, not after 15 s, and the net is loaded again after 30 s, not with every engine frame',
+           [log.map(l => l.slice(0, 2)), log[0][2] <= 201, asked(r)[at - 1], soon - at, asked(r).slice(at)],
+           [[['crash', null], ['soon', 'engine load failed, retrying later'], ['later', 'a2a3 0.6']], true, 'dispose', 0, ['init', 'position fen ' + W, 'go probs 1500']]);
     }
     {
         const r = human(), log = [];

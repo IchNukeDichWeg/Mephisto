@@ -14,6 +14,7 @@ const PANEL_FILES = [
     'src/popup/opponent-prep.js',
     'src/popup/session-stats.js',
     'src/popup/end-game.js',
+    'src/popup/offscreen-client.js',
     'src/popup/user-arrows.js',
     'src/popup/maia-client.js',
     'src/popup/notices.js',
