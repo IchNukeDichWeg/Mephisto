@@ -698,10 +698,7 @@ body.mephisto-dark #quick-settings .turn-switch.black .turn-thumb {
 body.mephisto-dark .line1-extra .human-error { color: var(--he-dark, inherit); }
 
 /* "Why this move": its own line, away from the opponent-mistake toast over the board. */
-#move-reason {
-    opacity: 0.8;
-    white-space: normal;
-}
+#move-reason { white-space: normal; }
 #move-reason[hidden] { display: none; }
 
 /* The walkable panel line scrolls sideways: wrapping would change the height of a positioned panel. */
@@ -726,18 +723,12 @@ body.mephisto-dark .line1-extra .human-error { color: var(--he-dark, inherit); }
     border-radius: 2px;
 }
 #panel-line .pl-move:focus-visible { outline-offset: -2px; }   /* the strip clips a ring outside it */
-#panel-line .pl-move:hover { background: rgba(0, 0, 0, 0.08); }
-#panel-line .pl-current { background: #0b7285; color: #fff; }
-/* the green ring all but vanished on the teal current move, which is where focus sits after a jump:
-   a ring in the move's own text colour (white in light, dark in dark) stands out on that fill */
-#panel-line .pl-current:focus-visible { outline: 1px solid currentColor; outline-offset: -2px; }
-body.mephisto-dark #panel-line .pl-move:hover { background: rgba(255, 255, 255, 0.12); }
-body.mephisto-dark #panel-line .pl-current { background: #4dd0e1; color: #10201f; }
+#panel-line .pl-move:hover { background: var(--mp-hair); }
+#panel-line .pl-current { background: var(--mp-on-soft); box-shadow: inset 0 -2px var(--mp-on); }
 
 /* Follow-screen button: hidden until a capture gives it an area to re-scan. */
 #snap_follow[hidden] { display: none; }
-#snap_follow.following { color: #0b7285; }   /* colour only: a bolder label was wider and moved the FEN box */
-body.mephisto-dark #snap_follow.following { color: #4dd0e1; }
+#snap_follow.following { color: var(--mp-on); }   /* colour only: a bolder label was wider and moved the FEN box */
 
 /* Dark mode (Appearance settings -> class `mephisto-dark` on body) */
 body.mephisto-dark #alt-lines .alt-eval { color: #fff; }
@@ -948,10 +939,11 @@ body.mephisto-compact #alt-lines {
     font-size: 11px;
     line-height: 1.35;
     white-space: normal;
-    padding: 4px 20px;   /* 20px each side: room for #notice-close, and the text stays centred */
+    padding: 4px 28px;   /* room for #notice-close, and the text stays centred */
+    border-left: 3px solid var(--mp-on);
     border-radius: 3px;
-    background: #e7f4f7;   /* opaque: the flow underneath is not always empty */
-    color: #0b7285;
+    background: var(--mp-on-soft);   /* opaque: the flow underneath is not always empty */
+    color: var(--mp-text);
     text-decoration: none;
     cursor: pointer;
 }
@@ -961,21 +953,21 @@ body.mephisto-compact #alt-lines {
    anchored by bottom and right), so it sits on a notice of any height. */
 #notice-close {
     position: absolute;
-    right: 198px;
-    bottom: 61px;
+    right: 197px;
+    bottom: 59px;
     z-index: 21;
-    width: 16px;
-    height: 16px;
+    width: 24px;    /* a miss lands on the notice, itself a button that opens a page */
+    height: 24px;
     padding: 0;
     border: 0;
     border-radius: 2px;
     background: transparent;
-    color: #0b7285;
+    color: var(--mp-dim);
     font-size: 15px;
-    line-height: 16px;
+    line-height: 24px;
     cursor: pointer;
 }
-#notice-close:hover, #notice-close:focus-visible { background: rgba(11, 114, 133, 0.15); }
+#notice-close:hover, #notice-close:focus-visible { color: var(--mp-text); background: var(--mp-bg); }
 #notice-close[hidden] { display: none; }
 /* An open set-up row is where the user is working, so a notice in its slot yields until it closes.
    Keyed on the row's inline display, and sibling-relative: a bare `body` selector is not rehomed. */
@@ -995,9 +987,6 @@ body.mephisto-compact #alt-lines {
 #update-notice:not([hidden]) ~ #book-lines .bk-head,
 #calibrate-notice:not([hidden]) ~ #book-lines .bk-head,
 #engine-notice:not([hidden]) ~ #book-lines .bk-head { display: none; }
-body.mephisto-dark #update-notice, body.mephisto-dark #calibrate-notice, body.mephisto-dark #engine-notice { color: #4dd0e1; background: #16323a; }
-body.mephisto-dark #notice-close { color: #4dd0e1; }
-body.mephisto-dark #notice-close:hover, body.mephisto-dark #notice-close:focus-visible { background: rgba(77, 208, 225, 0.18); }
 body.mephisto-dark #idle-reason { color: #e8c76a; background: rgba(232, 199, 106, 0.12); }
 body.mephisto-dark #quick-settings #qs_bot_play,
 body.mephisto-dark #quick-settings #qs_bot_draw,
@@ -1057,8 +1046,8 @@ body.mephisto-dark #game-detection.unsupported { color: #ff7a70; }
 #trap-line { width: 378px; margin: 4px 0 0 0; white-space: normal; font: 12px/16px -apple-system, 'Roboto', system-ui, sans-serif;
              color: var(--mp-mute); text-align: center; }
 #trap-line[hidden], body.mephisto-compact #trap-line { display: none; }
-#trap-line .trap-count { width: 20px; height: 16px; margin: 0 0 0 4px; padding: 0; border: 1px solid currentColor; border-radius: 4px;
-                         background: none; color: inherit; font: inherit; line-height: 14px; cursor: pointer; vertical-align: top; }
+#trap-line .trap-count { width: 24px; height: 24px; margin: 0 0 0 4px; padding: 0; border: 1px solid currentColor; border-radius: 4px;
+                         background: none; color: inherit; font: inherit; line-height: 22px; cursor: pointer; vertical-align: middle; }
 #trap-line .trap-count:disabled { opacity: 0.35; cursor: default; }
 #next-move { font: 13px/20px -apple-system, 'Roboto', system-ui, sans-serif !important;
              color: var(--mp-dim) !important; height: 20px; margin: 4px 0 0 0; }

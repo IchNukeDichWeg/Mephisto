@@ -883,8 +883,8 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
         }
     }
     ok('...and no notice paints a see-through strip over what is under it',
-        !/rgba\(11, 114, 133, 0\.10\)/.test(css) && ['#update-notice', '#calibrate-notice', '#engine-notice'].every(n =>
-            [...css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)].some(m => m[1].split(',').map(s => s.trim()).includes(n) && /background: #e7f4f7/.test(m[2]))));
+        ['#update-notice', '#calibrate-notice', '#engine-notice'].every(n =>
+            [...css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)].some(m => m[1].split(',').map(s => s.trim()).includes(n) && /background: var\(--mp-on-soft\)/.test(m[2]))));
     ok('the room made is less than the list takes on its own (measured at 56px)',
         /#engine-notice:not\(\[hidden\]\) ~ #alt-lines \{ max-height: 56px; \}/.test(css)
         && /#alt-lines \{[^}]*max-height: 122px;/.test(css));
@@ -7656,10 +7656,8 @@ print(json.dumps(r))`;
     }
     const plain = rs.find(x => x.sels.includes('#snap_follow') && /color:/.test(x.body));
     const fol = rs.find(x => x.sels.includes('#snap_follow.following'));
-    const dfol = rs.find(x => x.sels.includes('body.mephisto-dark #snap_follow.following'));
-    ok('CSS-1 (3.1.337): the following state still outranks the plain colour (light and dark)',
-       !!plain && !!fol && !!dfol && gt(spec('#snap_follow.following'), spec('#snap_follow'), fol.at > plain.at)
-       && gt(spec('body.mephisto-dark #snap_follow.following'), spec('#snap_follow'), dfol.at > plain.at));
+    ok('CSS-1 (3.1.337): the following state still outranks the plain colour',
+       !!plain && !!fol && gt(spec('#snap_follow.following'), spec('#snap_follow'), fol.at > plain.at));
 })();
 (() => {
     const rules = (css) => { css = css.replace(/\/\*[\s\S]*?\*\//g, ''); const out = []; const re = /([^{}]+)\{([^{}]*)\}/g; let m;

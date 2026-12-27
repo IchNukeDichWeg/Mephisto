@@ -1943,7 +1943,7 @@ function bandsChart(steps, series, geo) {
         `<line x1="${X0}" y1="${yOf(p)}" x2="${X1}" y2="${yOf(p)}" stroke="currentColor" stroke-opacity=".14"
                stroke-width="1" stroke-dasharray="3 3"/>`
       + `<text x="${X0 - 6}" y="${yOf(p) + 3}" font-size="8.5" text-anchor="end" fill="currentColor"
-              fill-opacity=".55">${p * 100}%</text>`).join('');
+              fill-opacity=".65">${p * 100}%</text>`).join('');
 
     // at most six band labels, whatever the model's step count is (10 for Maia 1, 21 for Maia 3)
     const every = Math.max(1, Math.round((steps.length - 1) / 5));
@@ -1955,7 +1955,7 @@ function bandsChart(steps, series, geo) {
         .map(i => `<line x1="${xOf(i)}" y1="${Y0}" x2="${xOf(i)}" y2="${Y1}" stroke="currentColor"
                          stroke-opacity=".10" stroke-width="1" stroke-dasharray="3 3"/>`
                 // the last one ends AT the plot's edge: centred, it ran into the end labels
-                + `<text x="${xOf(i)}" y="${Y1 + 13}" font-size="8.5" fill="currentColor" fill-opacity=".55"
+                + `<text x="${xOf(i)}" y="${Y1 + 13}" font-size="8.5" fill="currentColor" fill-opacity=".65"
                         text-anchor="${i === last ? 'end' : 'middle'}">${steps[i]}</text>`).join('');
 
     // the leader's area, as a haze that does not hide the lines
