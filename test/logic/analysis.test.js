@@ -1,6 +1,6 @@
 // Logic checks: the Analysis page.
 // Run alone with: node test/logic/analysis.test.js
-const {fs, vm, ROOT, ok, chessWorld, eq, source, declSrc, declsOf, workerSource, reviewSource, analysisSource, generalSource, theme, contrast} = require('./harness');
+const {fs, vm, ROOT, ok, SCORES, chessWorld, eq, source, declSrc, declsOf, workerSource, reviewSource, analysisSource, generalSource, theme, contrast} = require('./harness');
 // Whole declarations by name, in source order, so a check does not hang on comment text.
 const decls = (src, ...names) => names.map((n) => declSrc(src, n)).join('\n') + '\n';
 // The declaration a source head such as 'function name(' starts.
@@ -12,6 +12,8 @@ const FREE = decls(analysisSource(), 'freeEngine', 'freeHuman');
 const COLUMNS = declSrc(analysisSource(), 'columns').replace(/^const |;$/g, '');
 const engineColumns = () => vm.runInNewContext(`(${COLUMNS.replace(/^columns = /, '')})`);
 
+// The large board's module as a script, for the blocks that run it against a stub DOM and a stub engine.
+const LARGE = source('src/options/pages/analysis/large-board.js').replace(/^export \{[^}]*\};?\s*$/m, '');
 // The book key, which Analysis takes from the review core, put on a context's own `Core`.
 const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf') + '\nCore.keyOf = keyOf;\n';
 
@@ -386,9 +388,9 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
     vm.runInContext('var Chess = self.Chess || Chess;', c);
     const els = {an_evalfill: {style: {}}, an_evallabel: {textContent: '', classList: {toggle() {}}}, an_engine_lines: {innerHTML: '', querySelectorAll: () => []}};
     Object.assign(c, {setLineRows: (host, html) => { host.innerHTML = html; }, esc: String, $: id => els[id] || null, cfg: () => 3, anVariant: () => 'chess', Core: {MATE_CP: 100000, isMateScore: cp => Math.abs(cp) > 90000, clamp: (v, a, b) => Math.max(a, Math.min(b, v)), winPercent: () => 50}});
-    vm.runInContext(decls(an, 'tr', 'newChess')
+    vm.runInContext(SCORES + decls(an, 'tr', 'newChess')
         + decls(an, 'numText', 'GAME_OVER_BY_RULES', 'HILL', 'ALL_SQUARES', 'variantEnd', 'gameOverAt', 'emptyColumnWord', 'evalBarText', 'renderEval') + '\n'
-        + decls(an, 'legalHere', 'scoreText', 'engineRowsHtml', 'renderEngineLines'), c);
+        + decls(an, 'legalHere', 'engineRowsHtml', 'renderEngineLines'), c);
     const mate = {fen: 'rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3', turn: 'w'};
     vm.runInContext('renderEval', c)(mate, {lines: [], done: true});
     vm.runInContext('renderEngineLines', c)(mate, {lines: [], done: true});
@@ -1239,7 +1241,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
             ${decls(aj, 'variantTag', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}
             let playing = '';
             ${decls(aj, 'playMove')}
-            ${decls(aj, 'legalHere', 'scoreText', 'engineRowsHtml')}`, c);
+            ${SCORES}${decls(aj, 'legalHere', 'engineRowsHtml')}`, c);
         const drop = (fen, piece, sq) => { c.box.value = fen; vm.runInContext('loadFromInput()', c);
             return {played: vm.runInContext(`playMove(null, ${JSON.stringify(sq)}, null, ${JSON.stringify(piece)})`, c), fen: vm.runInContext('treeNode.fen', c)}; };
         const check = '4r2k/8/8/8/8/8/8/4K3[N] w - - 0 1';   // white in check from e8, a knight in hand
@@ -1294,7 +1296,6 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
 // lists that position's moves. Answers are queued, so a check can land a click between two of them.
 // The harness is shared with the LARGEBOARD-2/3/4 blocks below.
 globalThis.largeBoardHarness = (table, {failStart = false} = {}) => {
-    const src = fs.readFileSync(ROOT + '/src/options/pages/analysis/large-board.js', 'utf8').replace(/^export \{[^}]*\};?\s*$/m, '');
     const els = {};
     const el = (id) => els[id] || (els[id] = {id, h: {}, value: '', textContent: '', innerHTML: '', className: '', dataset: {},
         classList: {toggle() {}}, querySelectorAll: () => [], setAttribute() {}, addEventListener(t, f) { (this.h[t] = this.h[t] || []).push(f); },
@@ -1325,10 +1326,10 @@ globalThis.largeBoardHarness = (table, {failStart = false} = {}) => {
                                   setTimeout, clearTimeout, console});
     ctx.self = ctx;
     ctx.MephistoEngines = {WasmEngine: Eng};
-    ctx.MephistoReviewCore = {isMateScore: () => false};
+    ctx.MephistoReviewCore = {scoreText: String};
     // the real i18n layer (no locale loaded, so English): the meta's node count is its nodes()
     vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), ctx);
-    vm.runInContext(src + '\n;this.L = {showLargeGame, hideLargeGame};', ctx);
+    vm.runInContext(LARGE + '\n;this.L = {showLargeGame, hideLargeGame};', ctx);
     const tick = () => new Promise(r => setTimeout(r, 0));
     return {
         L: ctx.L, el, queue, sent, tick,
@@ -1716,7 +1717,6 @@ globalThis.largeBoardTable = () => {
 // ---- audit 3.1.335 LARGEBOARD-1: a Load or a game switch clears the old move list, and a stale click cannot set ply past the line ----
 (async () => {
     // the REAL large-board.js against a stub DOM and a stub Fairy (the same shape as the 3.1.331 LARGEBOARD harness)
-    const src = fs.readFileSync(ROOT + '/src/options/pages/analysis/large-board.js', 'utf8').replace(/^export \{[^}]*\};?\s*$/m, '');
     const S0 = 'lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL[] w - - 0 1';
     const S1 = 'lnsgkgsnl/1r5b1/ppppppppp/9/9/2P6/PP1PPPPPP/1B5R1/LNSGKGSNL[] b - - 1 1';
     const S2 = 'lnsgkgsnl/1r5b1/pppppp1pp/6p2/9/2P6/PP1PPPPPP/1B5R1/LNSGKGSNL[] w - - 0 2';
@@ -1753,9 +1753,9 @@ globalThis.largeBoardTable = () => {
         const ctx = vm.createContext({document: {getElementById: el, activeElement: null, createElement: () => el('_row')}, window: {confirm: () => false}, setTimeout, clearTimeout, console});
         ctx.self = ctx;
         ctx.MephistoEngines = {WasmEngine: Eng};
-        ctx.MephistoReviewCore = {isMateScore: () => false};
+        ctx.MephistoReviewCore = {scoreText: String};
         vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), ctx);
-        vm.runInContext(src + '\n;this.L = {showLargeGame, hideLargeGame};', ctx);
+        vm.runInContext(LARGE + '\n;this.L = {showLargeGame, hideLargeGame};', ctx);
         const tick = () => new Promise(r => setTimeout(r, 0));
         return {L: ctx.L, el, sent,
             settle: async () => { for (let idle = 0, i = 0; idle < 5 && i < 500; i++) { await tick(); if (queue.length) { queue.shift()(); idle = 0; } else idle++; } },
@@ -1795,7 +1795,6 @@ globalThis.largeBoardTable = () => {
 (async () => {
     // the REAL large-board.js against a stub DOM and a stub engine whose search behaves like WasmEngine.startInfinite:
     // it streams one info frame, and once stop() has been called the bestmove's done frame is never delivered
-    const src = fs.readFileSync(ROOT + '/src/options/pages/analysis/large-board.js', 'utf8').replace(/^export \{[^}]*\};?\s*$/m, '');
     const S0 = 'lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL[] w - - 0 1';
     const harness = (opts) => {
         const els = {};
@@ -1827,9 +1826,9 @@ globalThis.largeBoardTable = () => {
         const ctx = vm.createContext({document: {getElementById: el, activeElement: null, createElement: () => el('_row')}, window: {confirm: () => false}, setTimeout, clearTimeout, console});
         ctx.self = ctx;
         ctx.MephistoEngines = {WasmEngine: Eng};
-        ctx.MephistoReviewCore = {isMateScore: () => false};
+        ctx.MephistoReviewCore = {scoreText: String};
         vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), ctx);
-        vm.runInContext(src + '\n;this.L = {showLargeGame, hideLargeGame};', ctx);
+        vm.runInContext(LARGE + '\n;this.L = {showLargeGame, hideLargeGame};', ctx);
         return {L: ctx.L, el, searches, opts: () => opts};
     };
     const wait = (ms) => new Promise(r => setTimeout(r, ms));
@@ -2133,7 +2132,6 @@ globalThis.largeBoardTable = () => {
     // WasmEngine's contract: dispose() rejects every pending once() with "engine disposed". A killed
     // stub answers nothing, and its once() rejects at once with the timeout text instead of after 20 s,
     // so no check waits on a clock.
-    const src = fs.readFileSync(ROOT + '/src/options/pages/analysis/large-board.js', 'utf8').replace(/^export \{[^}]*\};?\s*$/m, '');
     const S0 = 'lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL[] w - - 0 1';
     const harness = () => {
         const els = {};
@@ -2176,9 +2174,9 @@ globalThis.largeBoardTable = () => {
         const ctx = vm.createContext({document: {getElementById: el, activeElement: null, createElement: () => el('_row')}, window: {confirm: () => false}, setTimeout, clearTimeout, console});
         ctx.self = ctx;
         ctx.MephistoEngines = {WasmEngine: Eng};
-        ctx.MephistoReviewCore = {isMateScore: () => false};
+        ctx.MephistoReviewCore = {scoreText: String};
         vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), ctx);
-        vm.runInContext(src + '\n;this.L = {showLargeGame, hideLargeGame};', ctx);
+        vm.runInContext(LARGE + '\n;this.L = {showLargeGame, hideLargeGame};', ctx);
         const tick = () => new Promise(r => setTimeout(r, 0));
         return {L: ctx.L, el, engines, stops, queue,
             settle: async () => { for (let idle = 0, i = 0; idle < 5 && i < 500; i++) { await tick(); if (queue.length) { queue.shift()(); idle = 0; } else idle++; } },
@@ -2229,7 +2227,6 @@ globalThis.largeBoardTable = () => {
     // The REAL large-board.js against a stub DOM and a stub Fairy that answers `d` and `go perft 1` from a
     // table. The page knows no rules, so the table's perft lists stand in for the engine's: with the wrong
     // turn letter the side to move can take the king, which Fairy lists like any other capture.
-    const src = fs.readFileSync(ROOT + '/src/options/pages/analysis/large-board.js', 'utf8').replace(/^export \{[^}]*\};?\s*$/m, '');
     const X0 = 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 0 1';
     const WRONG = '4k4/9/9/9/9/4R4/9/9/9/3K5 w - - 0 1';      // Red to move, its chariot already checks Black's king on e10
     const FACING = '4k4/9/9/9/9/9/9/9/9/4K4 w - - 0 1';       // the two generals face each other on an open file
@@ -2260,9 +2257,9 @@ globalThis.largeBoardTable = () => {
         const ctx = vm.createContext({document: {getElementById: el, activeElement: null, createElement: () => el('_row')}, window: {confirm: () => false}, setTimeout, clearTimeout, console});
         ctx.self = ctx;
         ctx.MephistoEngines = {WasmEngine: Eng};
-        ctx.MephistoReviewCore = {isMateScore: () => false};
+        ctx.MephistoReviewCore = {scoreText: String};
         vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), ctx);
-        vm.runInContext(src + '\n;this.L = {showLargeGame, hideLargeGame};', ctx);
+        vm.runInContext(LARGE + '\n;this.L = {showLargeGame, hideLargeGame};', ctx);
         const tick = () => new Promise(r => setTimeout(r, 0));
         return {L: ctx.L, el, searched,
             settle: async () => { for (let idle = 0, i = 0; idle < 5 && i < 500; i++) { await tick(); if (queue.length) { queue.shift()(); idle = 0; } else idle++; } },
@@ -2298,7 +2295,6 @@ globalThis.largeBoardTable = () => {
 // ---- audit 3.1.337 LARGEBOARD-3: the move list numbers from the FEN's side to move and move number ----
 (async () => {
     // The REAL large-board.js against a stub DOM and a stub Fairy answering from a table keyed by the moves played.
-    const src = fs.readFileSync(ROOT + '/src/options/pages/analysis/large-board.js', 'utf8').replace(/^export \{[^}]*\};?\s*$/m, '');
     const X0 = 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 0 1';
     const XB = 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR b - - 0 30';
     const XW = 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 0 12';
@@ -2329,9 +2325,9 @@ globalThis.largeBoardTable = () => {
         const ctx = vm.createContext({document: {getElementById: el, activeElement: null, createElement: () => el('_row')}, window: {confirm: () => false}, setTimeout, clearTimeout, console});
         ctx.self = ctx;
         ctx.MephistoEngines = {WasmEngine: Eng};
-        ctx.MephistoReviewCore = {isMateScore: () => false};
+        ctx.MephistoReviewCore = {scoreText: String};
         vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), ctx);
-        vm.runInContext(src + '\n;this.L = {showLargeGame, hideLargeGame};', ctx);
+        vm.runInContext(LARGE + '\n;this.L = {showLargeGame, hideLargeGame};', ctx);
         const tick = () => new Promise(r => setTimeout(r, 0));
         return {L: ctx.L, el,
             settle: async () => { for (let idle = 0, i = 0; idle < 5 && i < 500; i++) { await tick(); if (queue.length) { queue.shift()(); idle = 0; } else idle++; } },
@@ -2438,7 +2434,7 @@ globalThis.largeBoardTable = () => {
         function anVariant() { return variant; } function newChess(fen) { return fen === undefined ? new Chess(anVariant()) : new Chess(anVariant(), fen); }
         const AN_DEPTH_MAX = 40; const $ = () => null;
         ${['function threeCheckCounts(', 'function liftHoldings(', 'function polyglotPositions(', 'const tr =', 'function tbLabel(',
-           'function nearestMaia1Band(', 'function scoreText(', 'function fmtCp(', 'function uciOfMove(', 'function nodeExtras(', 'function playDrop(', 'function engineFen('].map(fn).join('\n')}
+           'function nearestMaia1Band(', 'function uciOfMove(', 'function nodeExtras(', 'function playDrop(', 'function engineFen('].map(fn).join('\n')}
         ${KEYOF}
         ${decls(an, 'MAIA2_FIRST_PLY', 'fenPly')}
         ${decls(an, 'MATCH_VARIANTS', 'MATCH_MAX_PLIES', 'MATCH_HASH', 'MATCH_MAX_MS', 'match', 'matchRefusal', 'matchOutcome', 'matchMove', 'matchScore', 'matchPgn')}`, c);
@@ -2480,8 +2476,8 @@ globalThis.largeBoardTable = () => {
     const MATE = R('Core.MATE_CP');
     // ANALYSIS-VIS-3 (3.1.343): mates were "M3" here and "#3" in the engine rows; one notation now.
     // VIS-FORMATS-11: Black's mate is "#-2" and a level score "+0.00", as Game Review's scoreText writes them.
-    ok('G6: analysis: fmtCp signs pawns to two places and writes mates as #<n> / #-<n>, as the engine rows do',
-       j([null, 123, -50, 0, MATE - 3, -(MATE - 2)].map(v => R(`fmtCp(${v})`))) === j(['', '+1.23', '-0.50', '+0.00', '#3', '#-2']));
+    ok('G6: analysis: scoreText signs pawns to two places and writes mates as #<n> / #-<n>, as the engine rows do',
+       j([123, -50, 0, MATE - 3, -(MATE - 2)].map(v => R(`Core.scoreText(${v})`))) === j(['+1.23', '-0.50', '+0.00', '#3', '#-2']));
     ok('G6: analysis: uciOfMove: a drop is its SAN without check marks, a move is from+to+promotion',
        R(`uciOfMove({san: 'N@f3+'})`) === 'N@f3' && R(`uciOfMove({from: 'e7', to: 'e8', promotion: 'q', san: 'e8=Q+'})`) === 'e7e8q'
        && R(`uciOfMove({from: 'g1', to: 'f3', san: 'Nf3'})`) === 'g1f3');
@@ -2670,7 +2666,7 @@ globalThis.largeBoardTable = () => {
     Object.assign(c, {cfg: () => 4, anVariant: () => 'chess', RANK_COLOURS: ['a', 'b', 'c', 'd', 'e'], RANK_COLOURS_B: ['a', 'b', 'c', 'd', 'e'],
         sanOf: () => 'x', pvText: () => '', lineRow: (i, col, san, pv, val) => `[${val}]`,
         Core: {MATE_CP: 100000, isMateScore: cp => Math.abs(cp) > 99000, clamp: (v, a, b) => Math.max(a, Math.min(b, v)), winPercent: () => 50}});
-    vm.runInContext(declSrc(an, 'newChess') + '\n' + decls(an, 'legalHere', 'scoreText', 'engineRowsHtml'), c);
+    vm.runInContext(SCORES + declSrc(an, 'newChess') + '\n' + decls(an, 'legalHere', 'engineRowsHtml'), c);
     const pos = {fen: 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4'};
     const out = c.engineRowsHtml(pos, {lines: [{cp: 99999, pv: ['h5f7']}, {cp: -99997, pv: ['h5h4']}, {cp: -151, pv: ['h5e2']}, {cp: 44, pv: ['h5e5']}]});
     // SHOT-ANALYSIS-8 / VIS-FORMATS-11: Black's mate is "#-3" and White's edge "+0.44", as Game Review,
@@ -3408,7 +3404,7 @@ globalThis.largeBoardTable = () => {
     const els = {an_evalfill: {style: {}}, an_evallabel: {textContent: '', classList: {toggle() {}}}};
     Object.assign(c, {$: id => els[id] || null, esc: String, cfg: () => 0, anVariant: () => c.variant,
         Core: {MATE_CP: 100000, isMateScore: cp => Math.abs(cp) > 90000, clamp: (v, a, b) => Math.max(a, Math.min(b, v))}});
-    vm.runInContext(decls(an, 'tr', 'newChess', 'playDrop', 'legalHere')
+    vm.runInContext(SCORES + decls(an, 'tr', 'newChess', 'playDrop', 'legalHere')
         + decls(an, 'numText', 'GAME_OVER_BY_RULES', 'HILL', 'ALL_SQUARES', 'variantEnd', 'gameOverAt', 'evalBarText', 'renderEval'), c);
     // the engine's answer at a finished position: a done search with no line (its pv-less mate 0 is dropped)
     const bar = (variant, fen, turn, extra = {}) => {
@@ -3451,9 +3447,9 @@ globalThis.largeBoardTable = () => {
     const els = {an_evalfill: {style: {}}, an_evallabel: {textContent: '', classList: {toggle: (k, on) => (on ? top.add(k) : top.delete(k))}}};
     Object.assign(c, {$: id => els[id] || null, esc: String, cfg: () => 0, anVariant: () => 'chess',
         Core: {MATE_CP: 100000, isMateScore: cp => Math.abs(cp) > 90000, clamp: (v, a, b) => Math.max(a, Math.min(b, v))}});
-    vm.runInContext(decls(an, 'tr', 'newChess', 'playDrop', 'legalHere')
+    vm.runInContext(SCORES + decls(an, 'tr', 'newChess', 'playDrop', 'legalHere')
         + decls(an, 'GAME_OVER_BY_RULES', 'HILL', 'ALL_SQUARES', 'variantEnd', 'kingCanExplode', 'gameOverAt')
-        + (an.includes('function evalBarText(') ? declSrc(an, 'evalBarText') + '\n' : '') + declSrc(an, 'renderEval'), c);
+        + decls(an, 'evalBarText', 'renderEval'), c);
     const START = {fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', turn: 'w'};
     const bar = (cp, pos = START) => {
         c.renderEval(pos, cp === undefined ? {lines: [], done: true} : {lines: [{cp, pv: ['e2e4']}]});
@@ -3478,27 +3474,6 @@ globalThis.largeBoardTable = () => {
     // the rook on f3 takes f2 and White's king is gone; with the pawn on e2 it cannot reach it; the king itself may not take
     ok('...a mate that a capture beside the other king answers is none', atomic('R5rk/5Npp/8/8/8/8/5P2/4Kr2 b - - 0 1') === null
        && atomic('R6k/5Npp/8/8/8/8/3P4/2K5 b - - 0 1')?.word === 'Checkmate', [atomic('R5rk/5Npp/8/8/8/8/5P2/4Kr2 b - - 0 1'), atomic('R6k/5Npp/8/8/8/8/3P4/2K5 b - - 0 1')]);
-}
-// ---- SHOT-ANALYSIS-8 / VIS-FORMATS-11: the analysis rows, the match and the large board write a score as Game Review does ----
-{
-    const an = analysisSource();
-    const rv = reviewSource();
-    const lb = fs.readFileSync(ROOT + '/src/options/pages/analysis/large-board.js', 'utf8');
-    const MATE = 100000;
-    const Core = {MATE_CP: MATE, isMateScore: cp => Math.abs(cp) > 90000};
-    const run = (src) => { const c = {Core}; vm.createContext(c); vm.runInContext(src, c); return c; };
-    const A = run(decls(an, 'scoreText', 'fmtCp')), R = run(declSrc(rv, 'scoreText'));
-    const cps = [44, -44, 0, -1, 123, -151, MATE - 3, -(MATE - 3), MATE - 1];
-    const a = cps.map(cp => A.scoreText(cp)), r = cps.map(cp => R.scoreText(cp));
-    ok('VIS-FORMATS-11: the analysis rows write every score exactly as Game Review\'s scoreText ("+0.44", "#-3")',
-       JSON.stringify(a) === JSON.stringify(r) && a[0] === '+0.44' && a[7] === '#-3', {a, r});
-    ok('VIS-FORMATS-11: ...and the engine match status (fmtCp) the same way', cps.every((cp, i) => A.fmtCp(cp) === a[i]), cps.map(cp => A.fmtCp(cp)));
-    // the large board's row value, run from its source: the mate distance comes from l.mate there
-    const expr = lb.match(/const val = (Core\.isMateScore\(l\.cp\)[\s\S]*?);\n/)?.[1];
-    const L = expr && run(`function val(l) { return ${expr}; }`);
-    const lg = L ? [{cp: 44}, {cp: -151}, {cp: 0}, {cp: MATE - 3, mate: 3}, {cp: -(MATE - 3), mate: -3}].map(l => L.val(l)) : null;
-    ok('VIS-FORMATS-11: ...and the shogi/xiangqi rows too ("+0.44", "-1.51", "+0.00", "#3", "#-3")',
-       JSON.stringify(lg) === JSON.stringify(['+0.44', '-1.51', '+0.00', '#3', '#-3']), lg);
 }
 // ---- SHOT-ANALYSIS-18 / ANALYSIS-VIS-7: every move cell is a keyboard button, and a redraw keeps its focus ----
 {
@@ -3553,7 +3528,6 @@ globalThis.largeBoardTable = () => {
 }
 // ---- SHOT-ANALYSIS-18 / ANALYSIS-VIS-7 (review): the shogi/xiangqi line rows are keyboard buttons too ----
 (async () => {
-    const src = fs.readFileSync(ROOT + '/src/options/pages/analysis/large-board.js', 'utf8').replace(/^export \{[^}]*\};?\s*$/m, '');
     // Enter or Space through the REAL wiring, against a stub Fairy whose perft lists the rows' moves
     const X0 = 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 0 1';
     const els = {};
@@ -3576,12 +3550,12 @@ globalThis.largeBoardTable = () => {
     const ctx = vm.createContext({document: {getElementById: el, activeElement: null, createElement: () => el('_row')}, window: {confirm: () => false}, setTimeout, clearTimeout, console});
     ctx.self = ctx;
     ctx.MephistoEngines = {WasmEngine: Eng};
-    ctx.MephistoReviewCore = {isMateScore: () => false};
+    ctx.MephistoReviewCore = {scoreText: String};
     const tick = () => new Promise(res => setTimeout(res, 0));
     const settle = async () => { for (let idle = 0, i = 0; idle < 5 && i < 500; i++) { await tick(); if (queue.length) { queue.shift()(); idle = 0; } else idle++; } };
     try {
         vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), ctx);
-        vm.runInContext(src + '\n;this.L = {showLargeGame};', ctx);
+        vm.runInContext(LARGE + '\n;this.L = {showLargeGame};', ctx);
         ctx.L.showLargeGame('xiangqi', () => ({multipv: 2, threads: 1, hash: 16, depth: 0, secs: 0})); await settle();
         const press = (key, move) => { let prevented = false;
             el('an_lg_lines').fire('keydown', {key, preventDefault() { prevented = true; },
@@ -3640,7 +3614,7 @@ globalThis.largeBoardTable = () => {
     const c = chessWorld({console}, ['src/scripts/classify-core.js']);
     vm.runInContext('var Chess = self.Chess || Chess; var Core = self.MephistoClassify;', c);
     Object.assign(c, {esc: String, cfg: () => 4, anVariant: () => 'chess', sanOf: (f, u) => u, pvText: () => '', emptyColumnWord: () => ''});
-    vm.runInContext(decls(an, 'tr', 'newChess') + decls(an, 'RANK_COLOURS', 'lineRow', 'legalHere', 'scoreText', 'engineRowsHtml', 'RANK_COLOURS_B'), c);
+    vm.runInContext(SCORES + decls(an, 'tr', 'newChess') + decls(an, 'RANK_COLOURS', 'lineRow', 'legalHere', 'engineRowsHtml', 'RANK_COLOURS_B'), c);
     const bars = (pos, lines) => [...c.engineRowsHtml(pos, {lines}, false).matchAll(/<i style="width:([\d.]+)%"><\/i>/g)].map(m => +m[1]);
     // after 1.e4, Black's lines best first: White-relative cp RISES down the list
     const afterE4 = {fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1', turn: 'b'};
@@ -4029,7 +4003,7 @@ globalThis.largeBoardTable = () => {
         Object.assign(c, {$: id => els[id] || null, cfg: () => 4, anVariant: () => 'chess', RANK_COLOURS: ['a', 'b', 'c', 'd', 'e'], RANK_COLOURS_B: ['a', 'b', 'c', 'd', 'e'],
             sanOf: () => 'x', pvText: () => '', lineRow: (i, col, san, pv, val) => val,
             Core: {MATE_CP: 100000, isMateScore: cp => Math.abs(cp) > 99000, clamp: (v, a, b) => Math.max(a, Math.min(b, v)), winPercent: () => 50}});
-        vm.runInContext(declSrc(an, 'newChess') + '\n' + decls(an, 'GAME_OVER_BY_RULES', 'gameOverAt', 'legalHere', 'scoreText', 'evalBarText', 'engineRowsHtml', 'renderEval'), c);
+        vm.runInContext(SCORES + declSrc(an, 'newChess') + '\n' + decls(an, 'GAME_OVER_BY_RULES', 'gameOverAt', 'legalHere', 'evalBarText', 'engineRowsHtml', 'renderEval'), c);
         const pos = {fen: 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4', turn: 'w'};
         const got = [99997, -99997, -151].map(cp => {
             const ev = {lines: [{cp, pv: ['h5f7']}]};

@@ -389,6 +389,14 @@ const fenOf = (line) => line.replace(/^.*? search /, '');
         drained(); await p.settle();
         eq('...and goes to it once the search has ended', sent(), ['position ... moves c3c4', 'd', 'position ... moves c3c4', 'go perft 1']);
     }
+    // ---- a score reads the same in both boards' lines, on the bar and in Game Review: "+0.44", "#-3" ----
+    for (const [game, id, pv] of [['chess', 'an_engine_lines', ['e2e4', 'd2d4', 'c2c4', 'g1f3']], ['shogi', 'an_lg_lines', ['c3c4', 'c3c4', 'c3c4', 'c3c4']]]) {
+        const p = await visit({an_game: game});
+        await p.tick(300);
+        p.built.at(-1).emit({depth: 9, lines: [44, -151, 0, -99997].map((cp, i) => ({pv: [pv[i]], cp, depth: 9}))});
+        eq(`${game}: the lines' scores`, p.$(id).querySelectorAll('.an-lval').map(e => e.textContent), ['+0.44', '-1.51', '+0.00', '#-3']);
+        if (game === 'chess') eq('...and the bar has one decimal and no plus', p.$('an_evallabel').textContent, '0.4');
+    }
     {
         const p = await visit({an_lines: 4});
         p.pick('an_play_select', 'b');

@@ -194,4 +194,8 @@ function themedPanelCss() {
 // ui/controls.js as a page gets it; only its paintRange works without a document
 const MephistoControls = (() => { const self = {}; vm.runInNewContext(sources.source('src/ui/controls.js'), {self, WeakMap}); return self.MephistoControls; })();
 
-module.exports = {fs, vm, ROOT, ok, MephistoControls, theme, contrast, themedPanelCss, eq, skip, suiteSource, chessWorld, fakeChrome, CHILD_LIMIT_MS, ...sources};
+// scoreText and evalLabel of review-core.js, for a context without the review core: its text declares both.
+const SCORES = `var {scoreText, evalLabel} = (() => { ${sources.declsOf(sources.source('src/scripts/classify-core.js'), ['MATE_CP', 'isMateScore'])}
+${sources.declsOf(sources.source('src/options/pages/review/review-core.js'), ['scoreText', 'evalLabel'])} return {scoreText, evalLabel}; })();\n`;
+
+module.exports = {fs, vm, SCORES, ROOT, ok, MephistoControls, theme, contrast, themedPanelCss, eq, skip, suiteSource, chessWorld, fakeChrome, CHILD_LIMIT_MS, ...sources};

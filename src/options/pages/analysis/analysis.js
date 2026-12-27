@@ -7,7 +7,7 @@ import {wirePgnDrop} from "../../util/dragdrop.js";
 import {refreshLimitWarnings} from "../../util/limits.js";
 import {showLargeGame, hideLargeGame, esc, nodesText, setLineRows, wireLineRows} from "./large-board.js";
 
-const Core = self.MephistoReviewCore;
+const Core = self.MephistoReviewCore, {scoreText, evalLabel} = Core;
 const {ENGINES, MAIA_BANDS, makeEngine, retune, nativeHostAvailable,
        takesRating, ratingSteps, ratingFor, humanLabel} = self.MephistoEngines;
 
@@ -1692,22 +1692,10 @@ function emptyColumnWord(pos, done) {
     return gameOverAt(pos)?.word || (done ? tr('an.game_over', 'game over') : tr('an.thinking', 'thinking…'));
 }
 
-// One score format for the engine rows and the match, as Game Review's scoreText and the panel's
-// lines write it (PGN's [%eval] convention): signed pawns to two places, a mate as "#3" / "#-3".
-function scoreText(cp) {
-    if (Core.isMateScore(cp)) return `${cp > 0 ? '#' : '#-'}${Core.MATE_CP - Math.abs(cp)}`;
-    return `${cp >= 0 ? '+' : ''}${(cp / 100).toFixed(2)}`;
-}
-
-// The bar's number, written as Game Review writes its own: one decimal, no sign, and -0.01..-0.05
-// is "0.0", never "-0.0". A mate is "#3" / "#-3" as in the rows; a mate already on the board is the result.
+// The bar's number, as Game Review writes its own; a mate already on the board is the result.
 function evalBarText(cp) {
-    if (Core.isMateScore(cp)) {
-        const n = Core.MATE_CP - Math.abs(cp);
-        return n === 0 ? (cp > 0 ? '1-0' : '0-1') : `${cp > 0 ? '#' : '#-'}${n}`;
-    }
-    const v = Math.round(cp / 10) / 10;
-    return (v === 0 ? 0 : v).toFixed(1);
+    if (Math.abs(cp) === Core.MATE_CP) return cp > 0 ? '1-0' : '0-1';
+    return Core.isMateScore(cp) ? scoreText(cp) : evalLabel(cp);
 }
 
 function renderEval(pos, ev) {
@@ -1766,13 +1754,11 @@ function engineRowsHtml(pos, ev, second) {
     return lines.length ? lines.map((l, i) => {
         // White's perspective: l.cp is ALREADY white-relative (engines.js)
         const cp = l.cp;
-        // a mate names its distance ("#3"): a bare "#" said only that one was there
-        const val = scoreText(cp);
         // the BAR is the mover's win chance: the rows are ranked best-first for the side to move, so a
         // White-relative bar shrank toward line 1 whenever Black was to move
         const pct = Core.clamp(Core.winPercent(pos.turn === 'b' ? -cp : cp), 2, 100);
         return lineRow(i, (second ? RANK_COLOURS_B : RANK_COLOURS)[Math.min(i, 4)], sanOf(pos.fen, l.pv?.[0]),
-                       pvText(pos.fen, l.pv, 4), val, pct, l.pv?.[0] || '');
+                       pvText(pos.fen, l.pv, 4), scoreText(cp), pct, l.pv?.[0] || '');
     }).join('') : `<div class="an-lrow"><span></span><span class="an-lval">${esc(emptyColumnWord(pos, ev?.done))}</span><span></span></div>`;
 }
 
@@ -2716,11 +2702,6 @@ function renderMatch() {
     }
 }
 
-function fmtCp(cp) {
-    // the engine rows' format, so a match result and a line read alike
-    return cp == null ? '' : scoreText(cp);
-}
-
 // MID-MATCH THE COLUMNS STEP ASIDE: they describe the analysis position, which the board no longer
 // shows, and their rows looked playable while playMove refuses. The class hides the rating chart, the
 // book and the opening name, late async draws included; go(cursor) after the match redraws them all.
@@ -2812,7 +2793,7 @@ async function runMatch() {
                 const cp = res.lines[0].cp;
                 const line = tr('an.match_move', 'Game {game}/{games} - move {move}: {engine} played {san}',
                                 {game: i + 1, games: n, move: Math.ceil(g.sans.length / 2), engine: who[turn], san: mv.san})
-                    + (cp != null ? ` (${fmtCp(cp)})` : '');
+                    + (cp != null ? ` (${scoreText(cp)})` : '');
                 matchStatus(line);
                 status(line);
             }

@@ -798,6 +798,19 @@ function markPromoted(placement, squares) {
     }).join('/');
 }
 
+// THE SCORE IN A LINE, on both pages (PGN's [%eval] convention): signed pawns to two places, a mate as "#3" /
+// "#-3". toWhiteCp keeps a mate's distance in the cp; chess.com's reports give it apart, 0 on the mating move.
+function scoreText(cp, mate) {
+    if (mate != null) return (mate >= 0 ? '#' : '#-') + Math.abs(mate);
+    if (isMateScore(cp)) return (cp > 0 ? '#' : '#-') + (MATE_CP - Math.abs(cp));
+    return (cp >= 0 ? '+' : '') + (cp / 100).toFixed(2);
+}
+// The number on the eval bar: one decimal, no plus, and -0.05..0 is "0.0", not "-0.0"
+function evalLabel(cp) {
+    const v = Math.round(cp / 10) / 10;
+    return (v === 0 ? 0 : v).toFixed(1);
+}
+
 // A book position's key: the en-passant square ONLY when a pawn of the side to move stands beside it
 // (the polyglotKey rule), so a key agrees whatever move led there and whoever wrote the FEN.
 function keyOf(fen) {
@@ -993,7 +1006,7 @@ root.MephistoReviewCore = {
     RETRY_CLASSES, gradeAttempt, moverRating, prevLoss,
     evalToCp, carriedEvals, recheckPlies,
     NAG_FOR_CLASS, annotatedPgn, plyMove, lichessStudyId, lichessRequest, lichessResultUrl, lichessFailure,
-    keyOf, openingBook,
+    keyOf, openingBook, scoreText, evalLabel,
     splitGames, bracketPocket, liftPromoted, markPromoted,
 };
 

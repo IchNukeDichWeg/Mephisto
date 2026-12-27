@@ -9,6 +9,7 @@ import {EE_VERSION, EE_CLASS, eeCached, eeDownload, eeForget, eeRun, eeCommands,
 // position's own score, so the played and the engine's moves are measured by the same search.
 
 const Core = self.MephistoReviewCore;
+const {scoreText, evalLabel} = Core;
 
 const {ENGINES, MAIA_BANDS, makeEngine, nativeHostAvailable,
        takesRating, ratingSteps, ratingFor, humanLabel, reviewEngines} = self.MephistoEngines;
@@ -1130,22 +1131,6 @@ function ccrPane(outText, copy, save) {
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
     ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
-
-// -0.05..0 reads 0.0, not "-0.0".
-function evalLabel(cp) {
-    const v = Math.round(cp / 10) / 10;
-    return (v === 0 ? 0 : v).toFixed(1);
-}
-
-function scoreText(cp, mate) {
-    // >= 0: chess.com reports mate 0 on the mating move itself
-    if (mate != null) return (mate >= 0 ? '#' : '#-') + Math.abs(mate);
-    // no mate field here, but toWhiteCp encodes the distance in the cp
-    if (Core.isMateScore(cp)) {
-        return (cp > 0 ? '#' : '#-') + (Core.MATE_CP - Math.abs(cp));
-    }
-    return (cp >= 0 ? '+' : '') + (cp / 100).toFixed(2);
-}
 
 // assemble's ceiling on a move's cp loss. A missed mate (a ~99,500 gap) and a real 10-pawn drop both land
 // on it, so lossNum prints it as "≥1000", never as an exact 1000.

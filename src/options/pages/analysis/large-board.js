@@ -460,15 +460,11 @@ function renderLines(res, idle) {
     const h = $('an_lg_lines_h');
     if (h && game) h.textContent = t('an.lg_lines', 'Engine lines, scored for {side}', {side: sideName('w')});
     if (!host) return;
-    const Core = self.MephistoReviewCore;
     setLineRows(host, lastLines.length ? lastLines.map((l, i) => {
-        // the chess rows' format (analysis.js scoreText): "+0.44", a mate "#3" / "#-3"
-        const val = Core.isMateScore(l.cp) ? (l.cp > 0 ? '#' : '#-') + (Math.abs(l.mate ?? 0) || '')
-            : (l.cp >= 0 ? '+' : '') + (l.cp / 100).toFixed(2);
         return `<div class="an-lrow${i === 0 ? ' an-top' : ''}" data-uci="${esc(l.pv[0])}" role="button" tabindex="0">
             <span class="an-lrank">${i + 1}</span>
             <span class="an-lmove">${esc(l.pv[0])} <span class="an-lpv">${esc(l.pv.slice(1, 10).join(' '))}</span></span>
-            <span class="an-lval">${esc(val)}</span></div>`;
+            <span class="an-lval">${esc(self.MephistoReviewCore.scoreText(l.cp))}</span></div>`;
     }).join('') : `<div class="an-lrow"><span></span><span class="an-lval">${esc(idle || t('an.thinking', 'thinking…'))}</span><span></span></div>`);
 }
 
