@@ -323,7 +323,7 @@ const runNodeEnv = (env, ...args) => new Promise(res => require('child_process')
 
         // a small tree of its own: every fault is planted once and found by name
         const en = {'panel.a': 'Depth {n}', 'panel.b': 'Bold <b>x</b>', 'panel.tip.c': 'Read & "go"'};
-        const families = ['hk.', 'set.verdict.', 'set.arrow_color_', 'set.tip.arrow_color_', 'rv.class.', 'rv.phase.', 'panel.live.', 'panel.why.', 'panel.msg.variant_reason.', 'piece.'].map(f => `'${f}' + x;`).join('\n');
+        const families = ['hk.', 'set.arrow_color_', 'set.tip.arrow_color_', 'rv.class.', 'rv.phase.', 'panel.live.', 'panel.why.', 'panel.msg.variant_reason.', 'piece.'].map(f => `'${f}' + x;`).join('\n');
         const js = families + "\nt('panel.a', 'Depth ' + '{n}', {n}); const T = {top: ['panel.a', 'Depth {n}'], b: 'panel.b', 'other name': 1};";
         const page = '<p data-i18n-html="panel.b">Bold <b>x</b></p> <i data-i18n="panel.a" class="k"> Depth {n}\n </i><a data-i18n-tip="panel.tip.c" data-tooltip="Read &amp; &quot;go&quot;"></a>';
         const found = (de, code = js, html = page) => problems({en, de}, {'/a.js': code, '/a.html': html}).join('; ');

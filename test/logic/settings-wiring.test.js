@@ -31,7 +31,7 @@ function boot(stored = {}, page = 'general') {
         confirm: () => false, alert() {}, MutationObserver: function () { return {observe() {}, disconnect() {}, takeRecords() { return []; }}; },
         __define: d => { c.__page = d.page; }});
     c.self = c; c.globalThis = c;
-    for (const f of ['src/scripts/config-store.js', 'src/i18n/i18n.js', 'src/scripts/bot-games.js'])
+    for (const f of ['src/scripts/config-store.js', 'src/scripts/classify-core.js', 'src/i18n/i18n.js', 'src/scripts/bot-games.js'])
         vm.runInContext(read(f), c, {filename: f});
     const {body} = moduleBody(page === 'general' ? generalSource() : strip(read(at + 'color-rows.js')) + '\n' + strip(read(at + 'board-preview.js')) + '\n' + read(at + page + '.js'));
     vm.runInContext(`(() => { 'use strict';\n${strip(read('src/options/util/rows.js'))}\nglobalThis.buildRows = buildRows; buildRows(document);\n})();`, c, {filename: 'rows.js'});

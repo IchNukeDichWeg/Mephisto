@@ -3185,6 +3185,8 @@ const G7 = (() => {
     const formSrc = fs.readFileSync(ROOT + '/src/options/util/FormElement.js', 'utf8').replace(/^export /m, '');
     const pageSrc = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8').replace(/^import .*$/m, '').replace('export class', 'class');
     const generalSrc = generalSource();
+    const classes = vm.createContext({});   // the real class table
+    vm.runInContext('self = this;' + fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), classes);
     // a FormElement over one element; `extra` lands in the context (document.activeElement, ...)
     const form = (elem, name, type, dflt, extra = {}) => {
         const warns = [];
@@ -3210,7 +3212,7 @@ const G7 = (() => {
     };
     // the whole real general.js, imports stubbed; `doc` is the document it sees
     const general = (doc = {}, extra = {}) => {
-        const c = vm.createContext(Object.assign({console: {warn() {}, log() {}}, Event, Promise, JSON, Math, setTimeout: () => 0,
+        const c = vm.createContext(Object.assign({console: {warn() {}, log() {}}, Event, Promise, JSON, Math, setTimeout: () => 0, MephistoClassify: classes.MephistoClassify,
             MephistoI18n: i18n, document: Object.assign({getElementById: () => null, querySelectorAll: () => [], addEventListener() {}}, doc)}, extra));
         c.self = c;
         const body = generalSrc.replace(/^import .*$/mg, '').replace(/^export default (\{[\s\S]*\});/m, 'define($1);');
@@ -3219,7 +3221,7 @@ const G7 = (() => {
         return {c, page: vm.runInContext('__mod.page', c), mod: vm.runInContext('__mod', c)};
     };
     // a slice of general.js between two exact anchors (the start anchor included)
-    return {ok, Event, el, i18n, form, page, general, generalSrc};
+    return {ok, Event, el, i18n, form, page, general, generalSrc, classes};
 })();
 
 // ---- G7: FormElement ----
@@ -3700,7 +3702,7 @@ const G7 = (() => {
     ok('G7: a stored value that is not a list reads as all verdicts on', (els2.live_classify_which.innerHTML.match(/set-chip on/g) || []).length === 12);
 }
 {
-    // every verdict has a name in every language: a class added without its keys showed "set.verdict.tricky"
+    // every verdict has a name in every language: a class added without its keys showed the key
     const {ok, el, general} = G7;
     const load = (l) => JSON.parse(fs.readFileSync(ROOT + `/src/i18n/locales/${l}.json`, 'utf8'));
     const en = load('en'), K = vm.createContext({});
@@ -3712,7 +3714,7 @@ const G7 = (() => {
             MephistoI18n: Object.assign({}, G7.i18n, {t: (k, d) => loc[k] ?? en[k] ?? d ?? k})}).page.initClassifyChips();
         const names = [...els.live_classify_which.innerHTML.matchAll(/<\/i>([^<]*)<\/button>/g)].map(m => m[1]);
         if (names.length !== K.out.CLASS_ORDER.length || names.some(x => !x || /^set\.|^undefined$/.test(x))) raw.push([l, names]);
-        const want = K.out.CLASS_ORDER.flatMap(k => ['set.verdict.' + k, 'rv.class.' + k])
+        const want = K.out.CLASS_ORDER.map(k => 'rv.class.' + k)
             .concat(K.out.CLASS_NOTABLE.flatMap(k => [`panel.live.${k}_one`, `panel.live.${k}_many`]));
         lacking.push(...want.filter(k => !loc[k]).map(k => `${l} ${k}`));
     }
@@ -4647,13 +4649,13 @@ const G7 = (() => {
     const chips = [...els.live_classify_which.innerHTML.matchAll(/<button[^>]*data-k="(\w+)" aria-pressed="(true|false)"><i [^>]*><\/i>([^<]*)<\/button>/g)]
         .map(m => `${m[1]}=${m[3]}:${m[2]}`);
     ok('SHOT-GEN-DARK-18: in German each chip carries the translated verdict name, not its key',
-       chips.length === 11 && chips[0].startsWith('brilliant=Brillant:') && chips[7].startsWith('inaccuracy=Ungenauigkeit:') && chips[10].startsWith('blunder=Patzer:'), chips);
+       chips.length === 11 && chips[0].startsWith('brilliant=Brillant:') && chips[7].startsWith('inaccuracy=Ungenauigkeit:') && chips[10].startsWith('blunder=Grober Fehler:'), chips);
     ok('GENERALJS-VIS-12: aria-pressed says which chips are on', chips.filter(c => c.endsWith(':true')).map(c => c.split('=')[0]).join() === 'brilliant,blunder'
        && chips.filter(c => c.endsWith(':false')).length === 9, chips);
     const K = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'forced', 'inaccuracy', 'mistake', 'miss', 'blunder'];
     const bad = fs.readdirSync(ROOT + '/src/i18n/locales').filter(f => f.endsWith('.json')).map(f => f.slice(0, -5)).filter(l => {
-        const v = K.map(k => loc(l)[`set.verdict.${k}`]);
-        return v.some(x => !x) || new Set(v).size !== K.length || (l !== 'en' && v.filter((x, i) => x === loc('en')[`set.verdict.${K[i]}`]).length > 1);
+        const v = K.map(k => loc(l)[`rv.class.${k}`]);
+        return v.some(x => !x) || new Set(v).size !== K.length || (l !== 'en' && v.filter((x, i) => x === loc('en')[`rv.class.${K[i]}`]).length > 1);
     });
     ok('VIS-A11Y-14: every locale names all eleven verdicts, eleven distinct names, translated', !bad.length, bad);
 }
@@ -4876,7 +4878,7 @@ const HK = (() => {
                 hotkeys: () => JSON.parse(store.hotkeys || '{"manual_play":" "}'), hotkeyMacros: () => JSON.parse(store.hotkey_macros || '[]'),
                 hotkeyString: (e) => e.key, hotkeyOwner: () => null,
                 hotkeyPretty: realHotkeyPretty(opts.navigator)}});
-        vm.runInContext('class Page { handDrawn = []; formElements = [];\n' + methods + '}\nvar page = new Page(); page.initHotkeys(); page.refreshHotkeys(); page.initClassifyChips();', c);
+        vm.runInContext('class Page { handDrawn = []; formElements = [];\n' + methods + '}\nvar page = new Page(); page.initHotkeys(); page.refreshHotkeys(); page.initClassifyChips();', Object.assign(c, {MephistoClassify: G7.classes.MephistoClassify}));
         const key = (k, extra) => { let prevented = false;
             doc.keydown.forEach(f => f(Object.assign({key: k, preventDefault() { prevented = true; }, stopPropagation() {}}, extra)));
             return prevented; };

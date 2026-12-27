@@ -14,8 +14,8 @@ import {fileURLToPath} from 'node:url';
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'src');
 const LOCALES = SRC + '/i18n/locales/';
 
-// built at run time: 'hk.' + action, `set.verdict.${k}` and the like. A family counts only while src builds it.
-const FAMILIES = ['hk.', 'set.verdict.', 'set.arrow_color_', 'set.tip.arrow_color_', 'rv.class.', 'rv.phase.', 'panel.live.', 'panel.why.', 'panel.msg.variant_reason.', 'piece.'];
+// built at run time: 'hk.' + action, `rv.class.${k}` and the like. A family counts only while src builds it.
+const FAMILIES = ['hk.', 'set.arrow_color_', 'set.tip.arrow_color_', 'rv.class.', 'rv.phase.', 'panel.live.', 'panel.why.', 'panel.msg.variant_reason.', 'piece.'];
 // quoted names in src that look like keys and are none: two storage keys and a CSS selector
 const NO_KEYS = ['ui.pnl.box', 'ui.sp.cache', 'piece.anim'];
 const ATTRS = {'data-i18n-tip': 'data-tooltip', 'data-i18n-title': 'title', 'data-i18n-ph': 'placeholder', 'data-i18n-aria': 'aria-label'};
