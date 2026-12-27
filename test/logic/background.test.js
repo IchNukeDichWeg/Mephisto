@@ -3112,7 +3112,7 @@ print(json.dumps([g['do_tbprobe']({'fen': f, 'path': '/'}) for f in sys.argv[2:]
 
 // ==== the panel's scripts go into the document that asked, and into no other ====
 (async () => {
-    const b = workerSource(), from = b.indexOf('chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {');
+    const b = workerSource(), from = b.indexOf('const ANSWERS = {');   // the tables, then the listener that reads them
     const listener = b.slice(from, b.indexOf('\n});', from) + 4);
     const run = async (refuse) => {
         const put = []; let hear;
