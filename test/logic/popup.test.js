@@ -6627,11 +6627,10 @@ print(json.dumps(r))`;
 })();
 (() => {
     const rj = reviewSource();
-    const cj = fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8');
     const fnOf = (src, head) => declSrc(src, headName(head)) + '\n';
     const els = {rv_move_detail: {innerHTML: ''}, rv_lines: {innerHTML: ''}};
     const c = vm.createContext({String, Math, parseInt, $: (id) => els[id] || null});
-    vm.runInContext(fnOf(cj, 'function plyMove(fen, i) {') + 'const Core = {plyMove};'
+    vm.runInContext('const Core = {plyMove: ply_move};'
         + 'const esc = (s) => String(s); const tr = (k, d) => d; const shownLabel = (k) => k; const scoreText = String;'
         + 'const pvToSan = () => []; const uciToSan = (f, u) => u; const drawArrows = () => {}; const renderEvalBar = () => {};'
         + 'var report = null, retry = null;'
@@ -7442,7 +7441,7 @@ print(json.dumps(r))`;
     const fnOf = (src, head) => declSrc(src, headName(head)) + '\n';
     const c = vm.createContext({String, Math, parseInt, Object, Number});
     vm.runInContext('const NAG_FOR_CLASS = {}; const pgnEval = () => null;'
-        + fnOf(cj, 'function pgnClock(sec) {') + fnOf(cj, 'function plyMove(fen, i) {')
+        + fnOf(cj, 'function pgnClock(sec) {') + 'const plyMove = ply_move;'
         + fnOf(cj, 'function pgnTag(k, v) {') + fnOf(cj, 'function annotatedPgn(game) {'), c);
     const X = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 2+3 4 20';
     const L = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 4 20 +1+0';

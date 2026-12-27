@@ -11,8 +11,8 @@ const v8 = require('v8');
 // load the locale layer, so every context gets the passthrough the real one falls back to when a key
 // is missing: English with its placeholders filled in.
 const createContext = vm.createContext.bind(vm);
-// the two chess helpers that nearly every part of the panel uses: a slice has them without naming them
-const {is_uci, win_percent} = (() => {
+// the chess helpers of the panel; the ones that nearly every part uses, a slice has without naming them
+const CHESS_PART = (() => {
     const c = createContext({MephistoParts: {}}); c.self = c;
     return vm.runInContext(fs.readFileSync(path.resolve(__dirname, '../../src/popup/chess-utils.js'), 'utf8') + ';MephistoParts.chess', c);
 })();
@@ -25,8 +25,8 @@ vm.createContext = (o) => {
     // A panel part split out of popup.js reads popup.js's state as `popup.NAME` (see the `popup` object
     // there). A slice under test has its state as the context's globals, so `popup` is the context.
     if (!('popup' in o)) o.popup = o;
-    if (!('is_uci' in o)) o.is_uci = is_uci;
-    if (!('win_percent' in o)) o.win_percent = win_percent;
+    for (const name of ['is_uci', 'win_percent', 'ply_move']) if (!(name in o)) o[name] = CHESS_PART[name];
+    if (!('MephistoParts' in o)) o.MephistoParts = {chess: CHESS_PART};   // review-core.js reads it as it loads
     if (!('AbortController' in o)) o.AbortController = AbortController;   // every page and worker has it
     return createContext(o);
 };

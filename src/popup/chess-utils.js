@@ -215,6 +215,16 @@ function pgn_san_tokens(pgn) {
         .filter(tok => /^(?:[KQRBN][a-h]?[1-8]?x?[a-h][1-8]|[a-h]x?[a-h]?[1-8](?:=?[QRBN])?|O-O(?:-O)?)[+#]?$/.test(tok));
 }
 
+// Move number and colour of ply `i` of a game from its start FEN: a set-up game can begin on move 30, Black to
+// move. Every PGN and move list, in the panel and on the pages, numbers through this.
+function ply_move(fen, i) {
+    const f = String(fen || '').split(' ');
+    // an X-FEN three-check counter ("2+3") after the ep square pushes the move number to field 7
+    if (/^[0-3]\+[0-3]$/.test(f[4] || '')) f.splice(4, 1);
+    const k = i + (f[1] === 'b' ? 1 : 0);          // plies since white's move of the first number
+    return {num: (parseInt(f[5], 10) || 1) + Math.floor(k / 2), white: k % 2 === 0};
+}
+
 function rotate_fen_180(fen) {
     try {
         const parts = fen.split(' ');
@@ -311,6 +321,6 @@ function arrow_badge_ink(fill) {
 
 self.MephistoParts.chess = {flip_fen_turn, weighted_pick, chess_memoized, VARIANT_REASONS, variant_result,
     material_balance, square_control, pv_moves, is_uci, FEN_PLACEMENT_RE, page_published_placement, INITIAL_PLACEMENT,
-    piece_count, puzzle_key, pgn_san_tokens, rotate_fen_180, rotate_square_180, expand_placement,
+    piece_count, puzzle_key, pgn_san_tokens, ply_move, rotate_fen_180, rotate_square_180, expand_placement,
     apply_page_counters, accuracy_from_drop, win_percent, contrast_hex, arrow_badge_ink};
 })();

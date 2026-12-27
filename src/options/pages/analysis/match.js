@@ -86,7 +86,7 @@ function matchPgn(g, names, event, variant, standardFen) {
     const body = moveText(g.startFen, g.sans);
     if (g.reason) body.push(`{${g.reason}}`);
     body.push(g.result);
-    return tags.map(([k, v]) => `[${k} "${String(v).replace(/"/g, "'")}"]`).join('\n') + '\n\n' + body.join(' ');
+    return tags.map(([k, v]) => Core.pgnTag(k, v)).join('\n') + '\n\n' + body.join(' ');
 }
 
 // How a game ended, in the page's language. The PGN keeps the English reason, as it keeps its tags.

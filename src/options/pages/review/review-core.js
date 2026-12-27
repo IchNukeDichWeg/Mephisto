@@ -626,15 +626,8 @@ function pgnClock(sec) {
     return `${h}:${String(m).padStart(2, '0')}:${s.padStart(4, '0')}`;
 }
 
-// Move number and colour of ply `i` from the start FEN (a set-up game can start on move 30, Black to
-// move). The export, the move list and the analysis page's PGN all number through this.
-function plyMove(fen, i) {
-    const f = String(fen || '').split(' ');
-    // an X-FEN three-check counter ("2+3") after the ep square pushes the move number to field 7
-    if (/^[0-3]\+[0-3]$/.test(f[4] || '')) f.splice(4, 1);
-    const k = i + (f[1] === 'b' ? 1 : 0);          // plies since white's move of the first number
-    return {num: (parseInt(f[5], 10) || 1) + Math.floor(k / 2), white: k % 2 === 0};
-}
+// how every PGN and move list numbers its moves (here for the pages, which read it from this file)
+const {ply_move: plyMove} = self.MephistoParts.chess;
 
 function pgnTag(k, v) {
     return `[${k} "${String(v ?? '').replace(/[\\"]/g, c => '\\' + c)}"]`;
@@ -1071,7 +1064,7 @@ root.MephistoReviewCore = {
     whiteSwings, turningPoint, keyMoments, mistakeStops, stepToStop, reviewSide, bookExit, STOP_CLASSES, reachOf, markReach, errorProfile,
     RETRY_CLASSES, gradeAttempt, mayBeBrilliant, moverRating, prevLoss,
     evalToCp, carriedEvals, recheckPlies,
-    NAG_FOR_CLASS, annotatedPgn, plyMove, lichessStudyId, lichessRequest, lichessResultUrl, lichessFailure,
+    NAG_FOR_CLASS, annotatedPgn, plyMove, pgnTag, lichessStudyId, lichessRequest, lichessResultUrl, lichessFailure,
     keyOf, openingBook, scoreText, evalLabel,
     splitGames, liftVariantState, nextVariantState, variantFen,
 };

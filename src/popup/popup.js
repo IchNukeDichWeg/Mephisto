@@ -9,7 +9,7 @@ const {hz_exposure, hz_hangs, HZ_MATCH_LABEL, hz_type_classifier,
 
 const {flip_fen_turn, weighted_pick, chess_memoized, VARIANT_REASONS, variant_result, material_balance,
     square_control, pv_moves, is_uci, FEN_PLACEMENT_RE, page_published_placement, INITIAL_PLACEMENT, piece_count,
-    puzzle_key, pgn_san_tokens, rotate_fen_180, rotate_square_180, expand_placement, apply_page_counters,
+    puzzle_key, pgn_san_tokens, ply_move, rotate_fen_180, rotate_square_180, expand_placement, apply_page_counters,
     accuracy_from_drop, win_percent, contrast_hex, arrow_badge_ink} = self.MephistoParts.chess;
 
 // What the parts split out of popup.js take from it (see src/popup/*.js): functions as they are, state
@@ -3856,12 +3856,8 @@ function render_panel_line() {
     // buttons, so Tab and Enter reach a move as a click does; a strip that had focus keeps it on the new current move
     const refocus = !!PANEL_ROOT.activeElement && el.contains(PANEL_ROOT.activeElement);
     const parts = [`<button type="button" class="pl-move${panel_line_idx === -1 ? ' pl-current' : ''}" data-idx="-1">${i18n('panel.line_start', 'Start')}</button>`];
-    // numbered from the base's side to move and move number, as current_pgn
-    const bf = String(panel_line_base || '').split(' ');
-    const black0 = bf[1] === 'b', move0 = Math.max(1, parseInt(bf[5], 10) || 1);
     panel_line.forEach((m, i) => {
-        const ply = i + (black0 ? 1 : 0), n = move0 + Math.floor(ply / 2);
-        const num = ply % 2 === 0 ? `${n}.` : (i === 0 ? `${n}...` : '');
+        const {num: n, white} = ply_move(panel_line_base, i), num = white ? `${n}.` : i ? '' : `${n}...`;
         const mv = (config.move_notation === 'uci' && m.uci) ? m.uci : m.san;   // the configured notation, as notate()
         parts.push(`<button type="button" class="pl-move${i === panel_line_idx ? ' pl-current' : ''}" data-idx="${i}">${num}${mv}</button>`);
     });
@@ -5157,25 +5153,13 @@ function current_pgn(evals = config.game_log) {
     // A non-standard start needs SetUp+FEN, or the PGN reads back as a different game.
     if (startFen) tags.push('[SetUp "1"]', `[FEN "${startFen}"]`);
 
-    // Number from the start position: a From-Position game can begin at any move, black to play.
-    const fields = (startFen || '').split(' ');
-    let num = parseInt(fields[5]) || 1;
-    let black = fields[1] === 'b';
-    let body = '';
-    for (let i = 0; i < san.length; i++) {
-        if (!black) body += `${num}. `;
-        else if (i === 0) body += `${num}... `; // black to move at the start needs the ellipsis once
-        body += san[i] + ' ';
-        // The panel's live eval after each measured ply, as `{[%eval 0.31] [%depth 22]}` (lichess and
-        // chess.com read it). Filler plies get no comment.
-        if (evals) {
-            const c = game_log_comment(i + 1);
-            if (c) body += c + ' ';
-        }
-        if (black) num++;
-        black = !black;
-    }
-    return `${tags.join('\n')}\n\n${body.trim()}`;
+    // The panel's live eval after each measured ply, as `{[%eval 0.31] [%depth 22]}` (lichess and
+    // chess.com read it). Filler plies get no comment.
+    const body = san.flatMap((move, i) => {
+        const {num, white} = ply_move(startFen, i);
+        return [white ? `${num}.` : i ? '' : `${num}...`, move, evals && game_log_comment(i + 1)].filter(Boolean);
+    });
+    return `${tags.join('\n')}\n\n${body.join(' ')}`;
 }
 
 // Copy PGN's PGN into Game Review: the worker opens the tab, as the panel cannot open an extension

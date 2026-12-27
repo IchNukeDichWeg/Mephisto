@@ -172,7 +172,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
         const r = new Chess('chess', back.startFen);
         const ok = back.moves.every(m => r.move(typeof m === 'string' ? m : m.san));
         return {ok, n: r.history().length, fen: back.startFen === start, num: /\\n1\\.\\.\\. e5 2\\. Nf3/.test(pgn),
-                white: /\\[White "SF B"\\]/.test(pgn), reason: /\\{stopped\\} \\*$/.test(pgn), quote: /\\[Black "SF 'A'"\\]/.test(pgn)};
+                white: /\\[White "SF B"\\]/.test(pgn), reason: /\\{stopped\\} \\*$/.test(pgn), quote: back.tags.Black === 'SF "A"'};
     })()`);
     eq('match: a game\'s PGN round-trips through the page\'s parser', rt, {ok: true, n: 4, fen: true, num: true, white: true, reason: true, quote: true});
 }
@@ -2598,8 +2598,8 @@ globalThis.largeBoardTable = () => {
     const g2 = {round: 2, white: 'B', startFen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 7', sans: ['e5', 'Nf3'], result: '1-0', reason: ''};
     c.g1 = g1; c.g2 = g2;
     const pg1 = R(`matchPgn(g1, {A: 'X', B: 'Y "q"'}, 'Ev', 'chess', ${j(START)})`), pg2 = R(`matchPgn(g2, {A: 'X', B: 'Y'}, 'Ev', 'fischerandom', ${j(START)})`);
-    ok('G6: analysis: matchPgn writes the seven tags (a standard game tagged Standard), quotes swapped for apostrophes, numbered moves and the reason as a closing comment',
-       pg1 === '[Event "Ev"]\n[Site "Mephisto Analysis"]\n[Round "1"]\n[White "X"]\n[Black "Y \'q\'"]\n[Result "*"]\n[Variant "Standard"]\n\n1. e4 e5 2. Nf3 {stopped} *', pg1);
+    ok('G6: analysis: matchPgn writes the seven tags (a standard game tagged Standard), quotes escaped, numbered moves and the reason as a closing comment',
+       pg1 === '[Event "Ev"]\n[Site "Mephisto Analysis"]\n[Round "1"]\n[White "X"]\n[Black "Y \\"q\\""]\n[Result "*"]\n[Variant "Standard"]\n\n1. e4 e5 2. Nf3 {stopped} *', pg1);
     ok('G6: analysis: matchPgn from a set-up Black-to-move position: Chess960 tag, SetUp/FEN tags and "7... e5"',
        pg2 === '[Event "Ev"]\n[Site "Mephisto Analysis"]\n[Round "2"]\n[White "Y"]\n[Black "X"]\n[Result "1-0"]\n[Variant "Chess960"]\n[SetUp "1"]\n'
             + '[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 7"]\n\n7... e5 8. Nf3 1-0', pg2);
