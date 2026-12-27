@@ -4742,7 +4742,7 @@ print(json.dumps(r))`;
                 resolve_click_tab = async () => 1, err_line = (k) => k, err_code_line = () => '', download_progress_text = () => '',
                 render_unsure = (read) => { chips = read.low; };
             function snap_line_clear() {}
-            ` + ['forget_book', 'forget_opponent_pace', 'rotate_fen_180', 'rotate_square_180', 'snap_position'].map(fn).join('') + fn('hold_read') + fn('hold_position') + fn('orient_held_board'), c);
+            ` + ['forget_book', 'forget_opponent_pace', 'rotate_fen_180', 'rotate_square_180', 'snap_position'].map(fn).join('') + fn('hold_read') + fn('snap_seeded') + fn('hold_position') + fn('orient_held_board'), c);
         const image = vm.runInContext(`rotate_fen_180(${JSON.stringify(real + ' w - - 0 1')}).split(' ')[0]`, c);
         c.chrome = {runtime: {onMessage: {addListener() {}, removeListener() {}},
             sendMessage: async () => ({placement: image, upsideDown: true, unresolved: [],
@@ -4766,7 +4766,7 @@ print(json.dumps(r))`;
             document: {createTextNode: t => ({textContent: t}), createElement: tag => ({tag, dataset: {}, classList: {add() {}}, addEventListener(t, f) { this.click = f; }})},
             PANEL_ROOT: {getElementById: id => ({setup_fen_msg: line, 'setup-fen-row': row, setup_fen_input: box})[id] ?? null}, board: {orientation: side => { st.side = side; }},
             resolve_click_tab: async () => 1, chrome: {runtime: {onMessage: {addListener() {}, removeListener() {}}, sendMessage: async () => ({low: [], unresolved: [], box: 'BOX', ...answer})}}, ...state};
-        await world(['snap_position', 'flip_fen_turn', 'render_unsure', 'apply_square_fix', 'illegal_read_text', 'hold_read', 'hold_position', 'orient_held_board', 'fen_cells', 'cells_placement', 'cell_of', 'apply_page_rights', 'apply_castling_rights', 'setup_fen_msg', 'setup_fen_msg_builder', 'is_legal_position', 'trapdoor_possible', 'trapdoor_read_fen', 'trapdoor_least_move',
+        await world(['snap_position', 'flip_fen_turn', 'render_unsure', 'apply_square_fix', 'illegal_read_text', 'hold_read', 'snap_seeded', 'hold_position', 'orient_held_board', 'fen_cells', 'cells_placement', 'cell_of', 'apply_page_rights', 'apply_castling_rights', 'setup_fen_msg', 'setup_fen_msg_builder', 'is_legal_position', 'trapdoor_possible', 'trapdoor_read_fen', 'trapdoor_least_move',
             'rotate_fen_180', 'rotate_square_180', 'FIX_GLYPHS', 'fix_piece_name', 'VISION_RULE_TEXT', 'vision_rule_text'], st).snap_position({x: 0});
         const said = st.log.filter(l => /^on_new_pos/.test(l)).map(l => l.split(' ').slice(1, 3).join(' '));
         return {st, box, line, said, chips: () => line.kids.filter(k => k.tag).map(k => k.textContent), text: () => line.textContent, tap: at => line.kids.find(k => k.click && k.textContent.startsWith(at)).click()};
@@ -7043,7 +7043,7 @@ print(json.dumps(r))`;
             var chrome = {runtime: {onMessage: {addListener() {}, removeListener() {}},
                 sendMessage: () => new Promise(r => reads.push(r))}};
             function snap_line_clear() {}
-            ` + fn('hold_position') + fn('orient_held_board') + fn('hold_read') + ['forget_book', 'forget_opponent_pace', 'snap_position', 'clear_setup_fen'].map(fn).join('') + susp + '\n' + recheck, c);
+            ` + fn('hold_position') + fn('orient_held_board') + fn('hold_read') + fn('snap_seeded') + ['forget_book', 'forget_opponent_pace', 'snap_position', 'clear_setup_fen'].map(fn).join('') + susp + '\n' + recheck, c);
         return c;
     };
     const turns = async (n = 5) => { for (let i = 0; i < n; i++) await Promise.resolve(); };

@@ -4099,6 +4099,12 @@ function snap_odd_clear() { snap_odd.clear(); snap_odd_ticks = 0; }
 // gives the same picture tick after tick, and looking for a move costs 29 ms (89 ms in Trap Door).
 let snap_nothing = '';
 function snap_line_clear() { snap_line = null; snap_either = false; snap_seen.clear(); snap_nothing = ''; snap_odd_clear(); }
+// A read taken outside the loop (Read Position) is what following goes on from.
+function snap_seeded(fen) {
+    snap_own = fen;
+    snap_line_clear();
+    snap_impossible = snap_reseeded = false;   // or a running loop would write over the squares to fix
+}
 // The read with the held men put back where the same odd man is read again.
 function snap_odd_mended(held, placement) {
     const was = fen_cells(held), now = [...fen_cells(placement)];
@@ -4435,9 +4441,7 @@ const illegal_read_text = () => i18n('panel.fen.illegal_read', 'Read a position 
 
 // a read that can be a position is held from here on, with the box it was read from
 function hold_read(fen, {crop, flipped}) {
-    snap_own = fen;
-    snap_line_clear();
-    snap_impossible = snap_reseeded = false;   // or a following loop would write over the squares to fix
+    snap_seeded(fen);
     snap_crop = crop;
     update_snap_follow_button();
     // an auto-flip knows which way up it is; so does a read with Black to move, or the turn would decide
