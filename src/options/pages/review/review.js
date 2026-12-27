@@ -73,6 +73,9 @@ function variantLabel(id) {
     return opt ? opt.textContent.trim() : String(id);
 }
 
+// A sentence that follows another on the same line.
+const spaced = (text) => (text ? ' ' + text : '');
+
 // A parse-note sentence when the game changed (or could not honour) the Game type, else ''.
 function detectVariantFrom(game) {
     if (!game) return '';
@@ -84,7 +87,7 @@ function detectVariantFrom(game) {
         is4pcGame = true;
         if (current === '4pc') return '';
         setCfg('rv_variant', '4pc'); syncGameTypeUi();
-        return ' Four-player game - switched Game type to 4-player chess.';
+        return tr('rv.v_four', 'Four-player game: the Game type is now 4-player chess.');
     }
     is4pcGame = false;
     // A game the two-player parser read is not a PGN4, so 4-player is left automatically. No early
@@ -94,10 +97,10 @@ function detectVariantFrom(game) {
         setCfg('rv_variant', 'chess');
         current = 'chess';
         syncGameTypeUi();
-        leftFourPc = ' Standard PGN - switched Game type back from 4-player chess.';
+        leftFourPc = tr('rv.v_left_four', 'Standard PGN: the Game type is no longer 4-player chess.');
     }
     if (rawTag && !mapped) {
-        return leftFourPc + ` The PGN says Variant "${rawTag}", which this page cannot review.`;
+        return `${leftFourPc} ${tr('rv.v_unknown', 'The PGN says Variant "{tag}", which this page cannot review.', {tag: rawTag})}`.trim();
     }
     let want = null, which = null;
     if (mapped === 'chess') want = 'chess';
@@ -112,15 +115,14 @@ function detectVariantFrom(game) {
     if (!want) {
         // nothing decisive: remind when a non-chess type is in force
         return current !== 'chess' && current !== '4pc'
-            ? ` Reviewing under the ${current === 'chess960' ? 'Chess960' : variantLabel(String(cfg('rv_variant_which')))} rules set above.`
+            ? tr('rv.v_under', 'Reviewing under the {rules} rules set as Game type.', {rules: variantLabel(current === 'chess960' ? current : String(cfg('rv_variant_which')))})
             : leftFourPc;
     }
     if (current === want && (!which || String(cfg('rv_variant_which')) === which)) return leftFourPc;
     setCfg('rv_variant', want);
     if (which) setCfg('rv_variant_which', which);
     syncGameTypeUi();
-    const label = want === 'chess' ? 'Chess' : want === 'chess960' ? 'Chess960' : variantLabel(which);
-    return ` Game type set to ${label} from the PGN.`;
+    return tr('rv.v_set', 'Game type set to {type} from the PGN.', {type: variantLabel(which || want)});
 }
 
 // Every game of a list keeps its own rules: a standard game is legal under crazyhouse and 960, so a
@@ -159,9 +161,9 @@ function buildPositions(game, variant = 'chess') {
         const mv = tryMove(chess, san);
         if (!mv) {
             const {num, white} = Core.plyMove(positions[0].fen, i);
-            const rules = variant === 'chess' ? 'standard chess' : variantLabel(variant);
-            throw new Error(`Move ${num}${white ? '.' : '...'} ${san} is not legal in this position `
-                + `(ply ${i + 1}) under ${rules}. Check the Game type at the top of Analysis.`);
+            const rules = variant === 'chess' ? tr('rv.rules_standard', 'standard chess') : variantLabel(variant);
+            throw new Error(tr('rv.illegal', 'Move {move} is not legal in this position (ply {ply}) under {rules}. Check the Game type, under Advanced for standard chess.',
+                {move: `${num}${white ? '.' : '...'} ${san}`, ply: i + 1, rules}));
         }
         state = {...state, ...Core.nextVariantState(state, mv, variant)};
         moves.push({
@@ -2019,7 +2021,7 @@ function parsePgnBox(pick, restoring) {
     else note((games.length === 1
             ? tr('rv.one_game_read', '1 game read - {n} moves.', {n: Math.ceil(games[0].moves.length / 2)})
             : tr('rv.games_read', '{n} games read.', {n: games.length}))
-        + (restoring ? '' : detectVariantFrom(selectedGame())));
+        + (restoring ? '' : spaced(detectVariantFrom(selectedGame()))));
     boxText = text;
     boxPick = games.length > 1 ? sel.value || '0' : '0';
     runButtons();
@@ -2905,7 +2907,7 @@ function wirePgnInput() {
         pickTimer = null;
         if (running) { pickTimer = setTimeout(syncPick, 250, true); return; }
         if (games.length < 2) return;
-        const said = detectVariantFrom(selectedGame());
+        const said = spaced(detectVariantFrom(selectedGame()));
         if (!late) note(tr('rv.games_read', '{n} games read.', {n: games.length}) + said);
         else if (said && $('rv_pgn_status')) $('rv_pgn_status').textContent += said;
     };

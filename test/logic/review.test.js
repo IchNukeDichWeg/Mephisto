@@ -679,7 +679,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
 // ---- OPT-13: the Game type dropdown follows a 4-player switch ----
 {
     const src = reviewSource();
-    const body = declSrc(src, 'detectVariantFrom') + '\n';
+    const body = declSrc(src, 'tr') + '\n' + declSrc(src, 'detectVariantFrom') + '\n';
     const run = (variant, tag) => {
         let store = variant, syncs = 0;
         const ctx = {cfg: () => store, setCfg: (k, v) => { store = v; }, syncGameTypeUi: () => { syncs++; },
@@ -1601,7 +1601,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
             eeCached: async () => null,
             runReview: async (g, rig) => { seen.push(rig.opts.variant); return {positions: [], moves: [], opts: rig.opts}; }});
         vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, games = [];\n'
-            + ['RV_FAIRY_ONLY', 'RV_FAIRY_ENGINE', 'RV_PGN_VARIANTS', 'RV_PGN4_VARIANTS', 'is4pcGame', 'rvChessVariant', 'reportVariant', 'syncGameTypeUi', 'looks960', 'variantLabel', 'detectVariantFrom', 'markGameRules'].map(n => declSrc(rj, n)).join('\n') + '\n'
+            + ['RV_FAIRY_ONLY', 'RV_FAIRY_ENGINE', 'RV_PGN_VARIANTS', 'RV_PGN4_VARIANTS', 'is4pcGame', 'rvChessVariant', 'reportVariant', 'syncGameTypeUi', 'looks960', 'variantLabel', 'spaced', 'detectVariantFrom', 'markGameRules'].map(n => declSrc(rj, n)).join('\n') + '\n'
             + fn('selectedGame') + fn('tr') + fn('onRun') + fn('addCoachProse') + fn('noteRunEnd') + RUN()
             + 'var startRig = async (o, rules) => { starts.push(rules || null); return {opts: {variant: o ? "chess" : (rules || rvChessVariant())}}; };', c);
         c.starts = starts;
@@ -1632,7 +1632,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
     ok('REVIEW-GAMETYPE: an untagged standard game under a Chess960 Game type switches back to Chess', r.seen.join() === 'chess' && r.store.rv_variant === 'chess', [r.seen, r.store.rv_variant]);
     r = await run([''], false, 'variant');
     ok('REVIEW-GAMETYPE: ...while an untagged game under a Fairy variant keeps that variant', r.seen.join() === 'crazyhouse', r.seen);
-    ok('REVIEW-1: ...and the list wires that pick to the detection', /const said = detectVariantFrom\(selectedGame\(\)\);[\s\S]{0,300}\$\('rv_game_select'\)\?\.addEventListener\('change', \(\) => \{ boxPick = \$\('rv_game_select'\)\.value; clearTimeout\(pickTimer\); syncPick\(false\); \}\);/.test(rj));
+    ok('REVIEW-1: ...and the list wires that pick to the detection', /const said = spaced\(detectVariantFrom\(selectedGame\(\)\)\);[\s\S]{0,300}\$\('rv_game_select'\)\?\.addEventListener\('change', \(\) => \{ boxPick = \$\('rv_game_select'\)\.value; clearTimeout\(pickTimer\); syncPick\(false\); \}\);/.test(rj));
     ok('REVIEW-1: the real startRig takes a game\'s own rules ahead of the dropdown', /const variant = override \? 'chess' : \(rules \|\| rvChessVariant\(\)\);/.test(rj));
     ok('REVIEW-1: parsePgnBox marks every game\'s rules', /games = text\.trim\(\) \? Core\.parsePgn\(text\) : \[\];\s*markGameRules\(games\);/.test(rj));
 })().catch(e => { fails++; console.log('FAIL REVIEW-1 checks threw: ' + (e && e.stack || e)); });
@@ -2105,7 +2105,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
         note: t => { status.textContent = t || ''; }});
     vm.runInContext('var games = [], running = false;'
         + 'function selectedGame() { return games[+$("rv_game_select").value] || games[0]; }'
-        + ['tr', 'cfg', 'setCfg', 'RV_FAIRY_ONLY', 'RV_FAIRY_ENGINE', 'RV_PGN_VARIANTS', 'RV_PGN4_VARIANTS', 'is4pcGame', 'rvChessVariant', 'reportVariant', 'syncGameTypeUi', 'looks960', 'variantLabel', 'detectVariantFrom', 'markGameRules'].map(n => declSrc(src, n)).join('\n') + '\n'
+        + ['tr', 'cfg', 'setCfg', 'RV_FAIRY_ONLY', 'RV_FAIRY_ENGINE', 'RV_PGN_VARIANTS', 'RV_PGN4_VARIANTS', 'is4pcGame', 'rvChessVariant', 'reportVariant', 'syncGameTypeUi', 'looks960', 'variantLabel', 'spaced', 'detectVariantFrom', 'markGameRules'].map(n => declSrc(src, n)).join('\n') + '\n'
         + ';(function () {' + wiring + '})();', c);
     const drain = () => { while (timers.length) timers.shift()(); };
     const scenario = (pgn) => {
@@ -2870,7 +2870,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
             disposeRig() {}, settleStopNote() {}, eeCached: async () => null,
             runReview: async (g, rig) => { seen.push(rig.opts.variant); return {positions: [], moves: [], opts: rig.opts}; }});
         vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, games = [];\n'
-            + ['RV_FAIRY_ONLY', 'RV_FAIRY_ENGINE', 'RV_PGN_VARIANTS', 'RV_PGN4_VARIANTS', 'is4pcGame', 'rvChessVariant', 'reportVariant', 'syncGameTypeUi', 'looks960', 'variantLabel', 'detectVariantFrom', 'markGameRules'].map(n => declSrc(rj, n)).join('\n') + '\n'
+            + ['RV_FAIRY_ONLY', 'RV_FAIRY_ENGINE', 'RV_PGN_VARIANTS', 'RV_PGN4_VARIANTS', 'is4pcGame', 'rvChessVariant', 'reportVariant', 'syncGameTypeUi', 'looks960', 'variantLabel', 'spaced', 'detectVariantFrom', 'markGameRules'].map(n => declSrc(rj, n)).join('\n') + '\n'
             + fn('selectedGame') + fn('tr') + fn('onRun') + fn('addCoachProse') + fn('noteRunEnd') + RUN()
             + 'var startRig = async (o, rules) => ({opts: {variant: o ? "chess" : (rules || rvChessVariant())}});', c);
         c.syncGameTypeUi = () => { syncs++; };
@@ -2891,7 +2891,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
        r.seen.join() === 'fischerandom' && r.store.rv_variant === 'chess960', [r.seen, r.store]);
     r = await run('', undefined, '4pc');
     ok('REVIEW1-1 (3.1.337): a plain standard paste still switches back with the same note',
-       r.seen.join() === 'chess' && r.store.rv_variant === 'chess' && /switched Game type back from 4-player chess/.test(r.said) && r.syncs >= 1,
+       r.seen.join() === 'chess' && r.store.rv_variant === 'chess' && /no longer 4-player chess/.test(r.said) && r.syncs >= 1,
        [r.seen, r.store, r.said, r.syncs]);
     r = await run('Bughouse', undefined, '4pc');
     ok('REVIEW1-1 (3.1.337): an unsupported tag after 4-player chess still leaves the 4-player lane and says why',
@@ -3021,7 +3021,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
             + 'function renderReport() {} function renderBatch() {} function render4pc() {} function run4pcReview() {}'
             + 'function eeSay() {} const eeCached = async () => ({}); function eeSync() {} function charmSync() {} const eeRow = {sync: () => eeSync()}, charmRow = {sync: () => charmSync()}; const eeTier = () => ({movetime: 1000, build: "x", label: "Card"});'
             + 'const sfCached = pending;\n'
-            + fn('tr') + fn('boxText') + fn('parsePgnBox') + fn('selectedGame')
+            + fn('tr') + fn('boxText') + fn('spaced') + fn('parsePgnBox') + fn('selectedGame')
             + fn('onRun') + RUN()
             + fn('restoreReport') + 'function revisit() { restoreReport(); }\n'
             + clickWiring(rj, 'rv_ee_run'), c);
@@ -3657,7 +3657,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
         + 'function cfg(k) { return CFG[k]; } function setCfg(k, v) { CFG[k] = v; } function $() { return null; } function takesRating(k) { return k === "maia3"; }\n'
         + "const EE_CLASS = {greatFind: 'great', best: 'best', blunder: 'blunder', mistake: 'mistake'};\n"
         + ['RV_FAIRY_ONLY', 'RV_PGN_VARIANTS', 'RV_PGN4_VARIANTS', 'CCR_CLASS', 'CCR_TIER', 'CCR_TIER_SENT', 'esc'].map(constSrc).join('\n')
-        + ['looks960', 'fillThinkTime', 'incrementFromTimeControl', 'markGameRules', 'variantLabel', 'buildPositions', 'tryMove', 'detectVariantFrom',
+        + ['tr', 'looks960', 'fillThinkTime', 'incrementFromTimeControl', 'markGameRules', 'variantLabel', 'buildPositions', 'tryMove', 'detectVariantFrom',
            'maiaBuckets', 'cpuLevelOf', 'localPgnDate', 'ccrLines', 'eeElo', 'countClasses', 'strengthEstimateOver', 'strengthForSide',
            'strengthUsable', 'strengthKind', 'strengthModel', 'humanJudgedBy', 'gameText', 'buildCcrReport', 'buildCcrGame', 'eachVerdict', 'applyEeVerdict', 'applyEeProse'].map(fnSrc).join('\n'), r);
     const E = (s) => vm.runInContext(s, r);
@@ -3686,7 +3686,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
               ['d5d8', false, false, null], ['c3b1', false, false, null], ['d8d5', false, true, null], ['b1c3', false, true, null]], null, null]);
     eq('G4: buildPositions names the illegal move, its ply and the rules',
         E(`(() => { try { buildPositions({moves: [{san: 'e4'}, {san: 'e4'}]}); } catch (e) { return e.message; } })()`),
-        'Move 1... e4 is not legal in this position (ply 2) under standard chess. Check the Game type at the top of Analysis.');
+        'Move 1... e4 is not legal in this position (ply 2) under standard chess. Check the Game type, under Advanced for standard chess.');
     eq('G4: buildPositions marks a mate as terminal and clears a draw that the game played past',
         [E(`buildPositions({moves: ['f3','e5','g4','Qh4#'].map(san => ({san}))}).positions.map(p => p.over)`),
          E(`buildPositions({moves: ['Nf3','Nf6','Ng1','Ng8','Nf3','Nf6','Ng1','Ng8','e4'].map(san => ({san}))}).positions.map(p => p.over)`)],
@@ -3707,24 +3707,24 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
     const dv = (cfg0, game) => E(`(() => { CFG = ${JSON.stringify(cfg0)}; SYNCS = 0; const s = detectVariantFrom(${JSON.stringify(game)}); return [s, CFG, is4pcGame, SYNCS]; })()`);
     eq('G4: detectVariantFrom switches into and out of 4-player from the Variant tag',
         [dv({rv_variant: 'chess'}, {tags: {Variant: 'Teams'}}), dv({rv_variant: '4pc'}, {tags: {Variant: 'FFA'}}), dv({rv_variant: '4pc'}, {tags: {}})],
-        [[' Four-player game - switched Game type to 4-player chess.', {rv_variant: '4pc'}, true, 1], ['', {rv_variant: '4pc'}, true, 0],
-         [' Standard PGN - switched Game type back from 4-player chess.', {rv_variant: 'chess'}, false, 1]]);
+        [['Four-player game: the Game type is now 4-player chess.', {rv_variant: '4pc'}, true, 1], ['', {rv_variant: '4pc'}, true, 0],
+         ['Standard PGN: the Game type is no longer 4-player chess.', {rv_variant: 'chess'}, false, 1]]);
     eq('G4: detectVariantFrom leaving 4-player still applies the new game\'s own Variant tag',
         dv({rv_variant: '4pc'}, {tags: {Variant: 'Crazyhouse'}}),
-        [' Game type set to crazyhouse from the PGN.', {rv_variant: 'variant', rv_variant_which: 'crazyhouse'}, false, 2]);
+        ['Game type set to crazyhouse from the PGN.', {rv_variant: 'variant', rv_variant_which: 'crazyhouse'}, false, 2]);
     eq('G4: detectVariantFrom sets Chess960 from the tag or a 960 start, and back to Chess for a standard start',
         [dv({rv_variant: 'chess'}, {tags: {Variant: 'Chess960'}}), dv({rv_variant: 'chess960'}, {tags: {}}), dv({rv_variant: 'chess960'}, {tags: {}, startFen: S960}),
          dv({rv_variant: 'chess'}, {tags: {}, startFen: S960})],
-        [[' Game type set to Chess960 from the PGN.', {rv_variant: 'chess960'}, false, 1], [' Game type set to Chess from the PGN.', {rv_variant: 'chess'}, false, 1],
-         ['', {rv_variant: 'chess960'}, false, 0], [' Game type set to Chess960 from the PGN.', {rv_variant: 'chess960'}, false, 1]]);
+        [['Game type set to Chess960 from the PGN.', {rv_variant: 'chess960'}, false, 1], ['Game type set to Chess from the PGN.', {rv_variant: 'chess'}, false, 1],
+         ['', {rv_variant: 'chess960'}, false, 0], ['Game type set to Chess960 from the PGN.', {rv_variant: 'chess960'}, false, 1]]);
     eq('G4: detectVariantFrom reminds about non-chess rules in force, and refuses an unknown Variant',
         [dv({rv_variant: 'variant', rv_variant_which: 'atomic'}, {tags: {}}), dv({rv_variant: 'variant', rv_variant_which: 'atomic'}, {tags: {Variant: 'Atomic'}}),
          dv({rv_variant: 'variant', rv_variant_which: 'atomic'}, {tags: {}, rules: 'chess'}), dv({rv_variant: 'chess'}, {tags: {Variant: 'Weird'}}),
          dv({rv_variant: 'chess'}, {tags: {Variant: 'From Position'}}), dv({rv_variant: 'chess'}, null)],
-        [[' Reviewing under the atomic rules set above.', {rv_variant: 'variant', rv_variant_which: 'atomic'}, false, 0],
+        [['Reviewing under the atomic rules set as Game type.', {rv_variant: 'variant', rv_variant_which: 'atomic'}, false, 0],
          ['', {rv_variant: 'variant', rv_variant_which: 'atomic'}, false, 0],
-         [' Game type set to Chess from the PGN.', {rv_variant: 'chess', rv_variant_which: 'atomic'}, false, 1],
-         [' The PGN says Variant "Weird", which this page cannot review.', {rv_variant: 'chess'}, false, 0],
+         ['Game type set to Chess from the PGN.', {rv_variant: 'chess', rv_variant_which: 'atomic'}, false, 1],
+         ['The PGN says Variant "Weird", which this page cannot review.', {rv_variant: 'chess'}, false, 0],
          ['', {rv_variant: 'chess'}, false, 0], ['', {rv_variant: 'chess'}, false, 0]]);
 
     eq('G4: evalLabel never prints -0.0; scoreText prints +/- pawns and mates by distance or by the mate field',
@@ -3773,6 +3773,15 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
          {from: 61, to: 63, clockMs: 0, castle: {rookFrom: 64, rookTo: 62}}, {elo: 1500, name: 'W'}, {elo: 0, name: 'B'}, 180000, 12345, 2, 2, 10, 'Botez_coach', 'U']);
     const asked = (pgn) => E(`buildCcrGame(Core.parsePgn(${JSON.stringify(pgn)})[0])`);
     ok('G4: buildCcrGame names an illegal move', /^Move 1\.\.\. e4 is not legal/.test(asked('1. e4 e4').error), asked('1. e4 e4'));
+    r.MephistoI18n = {t: (k, en, v) => String(JSON.parse(source('src/i18n/locales/de.json'))[k]).replace(/\{(\w+)\}/g, (m, x) => String(v?.[x] ?? m))};
+    eq('the Game type notes and the illegal move come in the page\'s language',
+        [dv({rv_variant: '4pc'}, {tags: {Variant: 'Weird'}})[0], dv({rv_variant: 'chess960'}, {tags: {}})[0], dv({rv_variant: 'variant', rv_variant_which: 'atomic'}, {tags: {}})[0],
+         asked('1. e4 e4').error],
+        ['Normales PGN: Die Spielart ist nicht mehr 4-Spieler-Schach. Im PGN steht Variant "Weird"; das kann diese Seite nicht analysieren.', 'Spielart nach dem PGN auf Schach gestellt.',
+         'Analysiert wird nach den atomic-Regeln, die als Spielart eingestellt sind.',
+         'Zug 1... e4 ist in dieser Stellung (Halbzug 2) nach den Regeln normales Schach nicht erlaubt. Prüfe die Spielart, bei normalem Schach unter Erweitert.']);
+    delete r.MephistoI18n;
+
     eq('G4: buildCcrGame encodes an underpromotion, and the winner also where only the moves end with the result',
         [asked('1. h4 g5 2. hxg5 h6 3. gxh6 a6 4. h7 a5 5. hxg8=N').moves.pop(), asked('1. e4 e5 1-0').winner], [{from: 56, to: 63, clockMs: 0, promo: 1}, 1]);
     eq('G4: applyEeVerdict replaces classes, per-move accuracy, counts, CAPS and the book name with theirs',
@@ -3916,12 +3925,14 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
     const ej = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
     const c = vm.createContext({});
     vm.runInContext(['MAIA_RATING_KINDS', 'takesRating', 'HUMAN_LABELS', 'humanLabel'].map(n => declSrc(ej, n)).join('\n')
-        + '\n' + ['strengthModel', 'humanJudgedBy'].map(n => declSrc(rj, n)).join('\n'), c);
+        + '\n' + ['tr', 'strengthModel', 'humanJudgedBy'].map(n => declSrc(rj, n)).join('\n'), c);
     const say = (k, b) => vm.runInContext(`humanJudgedBy(${JSON.stringify(k)}, ${JSON.stringify(b)})`, c);
     ok('REVIEW-HUMANNAME: Maia 3 and Maia 1 are named with their rating, Elite Leela without one',
        say('maia3', '1700').startsWith('Judged against Maia 3 at 1700.') && say('maia', '1500').startsWith('Judged against Maia 1 at 1500.')
        && say('elite-leela', '1500').startsWith('Judged against Elite Leela. ') && /human games it learned from\.$/.test(say('elite-leela', '1500')),
        [say('maia3', '1700'), say('elite-leela', '1500')]);
+    c.MephistoI18n = {t: (k, en, v) => String(JSON.parse(source('src/i18n/locales/de.json'))[k]).replace(/\{(\w+)\}/g, (m, x) => String(v[x]))};
+    ok('REVIEW-HUMANNAME: ...in the page\'s language', say('maia3', '1700').startsWith('Verglichen mit Maia 3 bei 1700. ') && say('elite-leela', '1500').startsWith('Verglichen mit Elite Leela. '), say('maia3', '1700'));
     ok('REVIEW-HUMANNAME: a strength sweep for a model without a dial is reported as Maia 1, the one that ran',
        vm.runInContext(`[strengthModel('elite-leela'), strengthModel('maia'), strengthModel('maia3'), strengthModel('maia2')].join()`, c) === 'maia,maia,maia3,maia2'
        && /return \{kind: strengthModel\(kind\), asked: kind,/.test(rj) && /has no rating dial, so this estimate uses/.test(rj));
@@ -5894,6 +5905,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
             const $ = (id) => els[id] || (els[id] = {value: '', innerHTML: '', classList: {add() {}, remove() {}, toggle() {}, contains: () => false}});
             const esc = (s) => String(s); function markGameRules() {} function note() {} function runButtons() {}
             const tr = (k, d) => d; const detectVariantFrom = () => ''; const selectedGame = () => games[0];
+            ${declSrc(rj, 'spaced')}
             ${declSrc(rj, 'parsePgnBox')}`, c);
         const g = (w, b, d) => `[White "${w}"]\n[Black "${b}"]\n[Date "${d}"]\n[Result "1-0"]\n\n1. e4 e5 1-0\n\n`;
         vm.runInContext('$("rv_pgn")', c).value = g('alice', 'bob', '2026.12.17') + g('carol', 'dave', '????.??.??') + g('eve', 'fay', '2026.03.??');
@@ -5915,6 +5927,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
             const esc = String, tr = (k, d) => d, detectVariantFrom = () => '', selectedGame = () => games[0];
             function markGameRules() {} function runButtons() {}
             ${declsOf(rj, ['awayStatus', 'statusLine', 'note'])}
+            ${declSrc(rj, 'spaced')}
             ${declSrc(rj, 'parsePgnBox')}
             ${declSrc(rj, 'loadPgnText')}
             // the rv_fetch_btn handler's body after its await

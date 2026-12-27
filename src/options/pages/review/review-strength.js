@@ -16,10 +16,10 @@ function strengthModel(kind) { return takesRating(kind) ? kind : 'maia'; }
 
 // The human card's sentence: the model that ran, with a rating only where the model has one.
 function humanJudgedBy(kind, band) {
-    const rated = kind === 'maia' || takesRating(kind);
-    return `Judged against ${humanLabel(kind) || 'the human model'}${rated ? ` at ${band}` : ''}. This says nothing`
-        + ` about whether a move was GOOD: it is how expected the move was from `
-        + (rated ? 'a human at that rating.' : 'the human games it learned from.');
+    const model = humanLabel(kind) || tr('rv.human_model', 'Human model');
+    return kind === 'maia' || takesRating(kind)
+        ? tr('rv.judged_rated', 'Judged against {model} at {band}. This does not say whether a move was good, only how expected it was from a human at that rating.', {model, band})
+        : tr('rv.judged', 'Judged against {model}. This does not say whether a move was good, only how expected it was from the human games it learned from.', {model});
 }
 
 function strengthBands(kind) {
