@@ -36,9 +36,9 @@ const GRADE = ['LOSS_CAP', 'scoreFinished', 'gradeMoves', 'assemble', 'countClas
 
 // ---- a chess.com report exports the PGN with the clocks it came with, as an engine report does
 {
-    const c = reviewWorld(['CCR_CLASS', 'ccrLines', 'tryMove', 'buildCcrReport', 'countClasses', 'reportPgn'], {vars: 'var report = null;'});
+    const c = reviewWorld(['CCR_CLASS', 'ccrLines', ...REPLAY, 'gameText', 'buildCcrReport', 'countClasses', 'reportPgn'], {vars: 'var report = null;'});
     c.pgn = '1. e4 {[%clk 0:02:59]} e5 {[%clk 0:02:58]} 2. Nf3 {[%clk 0:02:50]} *';
-    vm.runInContext('report = buildCcrReport({moves: [{classification: 1, cp: 30}, {classification: 1, cp: 25}, {classification: 1, cp: 28}]}, pgn)', c);
+    vm.runInContext('report = buildCcrReport({moves: [{classification: 1, cp: 30}, {classification: 1, cp: 25}, {classification: 1, cp: 28}]}, Core.parsePgn(pgn)[0])', c);
     eq('a chess.com report: Copy PGN keeps the clocks', vm.runInContext('reportPgn()', c).match(/%clk [\d:]+/g), ['%clk 0:02:59', '%clk 0:02:58', '%clk 0:02:50']);
 }
 

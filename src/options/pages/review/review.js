@@ -2291,40 +2291,20 @@ function ccrLines(rm, mover) {
     return rm.cp == null ? [] : [{cp: rm.cp, mate: null, pv: []}];
 }
 
-// A decoded chess.com review in the engine path's report shape, so the same widgets draw it.
-// Positions come from replaying the PGN (they send squares, not FENs), zipped by ply.
-function buildCcrReport(review, pgnText) {
-    const parsed = Core.parsePgn(pgnText)[0];
-    if (!parsed || !parsed.moves.length) return null;
-    const t = parsed.tags || {};
-    let chess;
-    try { chess = new Chess('chess', parsed.startFen || undefined); } catch (e) { return null; }
-    // review.moves[0] is the position AFTER move 1, so the start gets no line
-    const positions = [{fen: chess.fen(), lines: []}];
-    const moves = [];
-    parsed.moves.forEach((rec, i) => {
-        const san = typeof rec === 'string' ? rec : rec.san;
-        const mv = tryMove(chess, san);
-        if (!mv) return;
-        const rm = review.moves[i] || {};
-        moves.push({
-            ply: i,
-            color: mv.color === 'w' ? 'w' : 'b',
-            san: mv.san,
-            uci: mv.from + mv.to + (mv.promotion || ''),
-            klass: CCR_CLASS[rm.classification] || 'good',
-            commentary: rm.commentary || '',
-            // null, not 0: Fit Humanize reads 0 as "found the best move"
-            cpLoss: null,
-        });
-        // their score for a move is the eval of the position it leads to, white-relative
-        positions.push({fen: chess.fen(), lines: ccrLines(rm, mv.color)});
+// A decoded chess.com review in the engine path's report shape, so the same widgets draw it. The positions come
+// from the game (they send squares, not FENs), zipped by ply.
+function buildCcrReport(review, game) {
+    const {positions: at, moves: played} = buildPositions(game);
+    const moves = played.map(({ply, color, san, uci}) => {
+        const rm = review.moves[ply] || {};
+        // no loss: null, not 0, which Fit Humanize reads as "found the best move"
+        return {ply, color, san, uci, klass: CCR_CLASS[rm.classification] || 'good', commentary: rm.commentary || '', cpLoss: null};
     });
-    if (!moves.length) return null;
+    // their score for a move is the eval of the position it leads to, white-relative; the start gets none
+    const positions = at.map(({fen}, i) => ({fen, lines: i ? ccrLines(review.moves[i - 1], moves[i - 1].color) : []}));
     const stub = (color) => ({moves: moves.filter(m => m.color === color).length, acpl: null, top1: null, secMedian: null});
     return {
-        game: {...parsed, tags: t, result: parsed.result || t.Result || '*'},   // its moves keep the clocks, for reportPgn
-        positions, moves,
+        game, positions, moves,
         book: {plies: 0, name: review.opening?.name || ''},
         opts: {multipv: 1, variant: 'chess'},
         phases: {},
@@ -2333,7 +2313,7 @@ function buildCcrReport(review, pgnText) {
         counts: {w: countClasses(moves, 'w'), b: countClasses(moves, 'b')},
         indicators: {w: stub('w'), b: stub('b')},
         ccr: true, ccrStrength: null,
-        pgnText,   // so a revisit refills the PGN box instead of emptying it
+        pgnText: gameText(game),   // so a revisit refills the PGN box instead of emptying it
         at: new Date().toISOString(),
     };
 }
@@ -2429,36 +2409,26 @@ function renderCcrReport(strengthLabel) {
     showPly(report.moves.length);
 }
 
-function buildCcrGame(pgnText) {
-    const parsed = Core.parsePgn(pgnText)[0];
-    if (!parsed || !parsed.moves.length) return {error: 'no game in that text'};
-    const t = parsed.tags || {};
-    const idx = (sq) => (sq.charCodeAt(0) - 96) + (Number(sq[1]) - 1) * 8;
-    const PROMO = {n: 1, b: 2, r: 3, q: 4};   // n, r, q each verified from a capture; b bracketed between
-    // guarded as in buildCcrReport: a board-only [FEN] throws in chess.js, which left the button
-    // stuck on "Asking…"
-    let chess;
-    try { chess = new Chess('chess', parsed.startFen || undefined); } catch (e) {
-        return {error: 'could not read the start position ([FEN] tag) - is it a full FEN?'};
-    }
+// The game as chess.com's own page asks for it, or {error}: what to say instead.
+function buildCcrGame(game) {
+    const t = game.tags;
     // The request has no field for a start position, so theirs would replay these moves from the normal one:
     // a wrong review, and one of the account's daily few. The normal FEN written out is fine, whatever its counters.
-    if (parsed.startFen && parsed.startFen.trim().split(/\s+/).slice(0, 4).join(' ') !== 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -')
+    if (game.startFen && game.startFen.trim().split(/\s+/).slice(0, 4).join(' ') !== 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -')
         return {error: tr('rv.ccr_custom_start', 'This game has its own start position, which cannot be sent to chess.com, so nothing was sent. Review it with Mephisto\u2019s engine instead.')};
-    const moves = [];
-    for (const rec of parsed.moves) {
-        const san = typeof rec === 'string' ? rec : rec.san;
-        const mv = tryMove(chess, san);
-        if (!mv) return {error: `could not replay "${san}" - is this legal, standard chess?`};
-        const m = {from: idx(mv.from), to: idx(mv.to), clockMs: (rec && rec.clk != null) ? Math.round(rec.clk * 1000) : 0};
-        if (mv.promotion) m.promo = PROMO[mv.promotion] || PROMO.q;
-        if (mv.flags && (mv.flags.includes('k') || mv.flags.includes('q'))) {
-            const rank = mv.from[1];
-            const king = mv.flags.includes('k');
+    let played;
+    try { played = buildPositions(game).moves; } catch (e) { return {error: String(e.message || e)}; }
+    const idx = (sq) => (sq.charCodeAt(0) - 96) + (Number(sq[1]) - 1) * 8;
+    const PROMO = {n: 1, b: 2, r: 3, q: 4};   // n, r, q each verified from a capture; b bracketed between
+    const moves = played.map(({uci, san, clk}) => {
+        const m = {from: idx(uci), to: idx(uci.slice(2)), clockMs: clk != null ? Math.round(clk * 1000) : 0};
+        if (uci[4]) m.promo = PROMO[uci[4]];
+        if (/^O-O/.test(san)) {
+            const rank = uci[1], king = !san.startsWith('O-O-O');
             m.castle = {rookFrom: idx((king ? 'h' : 'a') + rank), rookTo: idx((king ? 'f' : 'd') + rank)};
         }
-        moves.push(m);
-    }
+        return m;
+    });
     const now = Date.now();
     return {
         moves,
@@ -2466,7 +2436,7 @@ function buildCcrGame(pgnText) {
         black: {elo: Number(t.BlackElo) || 0, name: t.Black || 'Black'},
         tcMs: Number(/^(\d+)/.exec(t.TimeControl || '')?.[1] || 0) * 1000,
         gameId: Number(/chess\.com\/game\/live\/(\d+)/.exec(t.Link || '')?.[1] || 0),
-        winner: t.Result === '1-0' ? 1 : t.Result === '0-1' ? 2 : 0,
+        winner: game.result === '1-0' ? 1 : game.result === '0-1' ? 2 : 0,
         reqUuid: (crypto.randomUUID ? crypto.randomUUID() : `${now}-${Math.random()}`),
         ts: Math.floor(now / 1000),
         ns: (now % 1000) * 1e6,
@@ -2731,9 +2701,7 @@ async function runEeReview(eeSync, charmSync) {
 // ---- chess.com review: sends EXACTLY the game the engine run would analyse ----
 async function askChesscomReview() {
     const btn = $('rv_ccr_run');
-    const sel = +($('rv_game_select')?.value || 0);
-    const pgn = (games.length ? gameText(games[sel] || games[0]) : '')
-        || ($('rv_pgn')?.value || '');
+    const game = selectedGame();
     // errors show the ticket button; the line is found by id (the answer can land on another page)
     const say = (t, bad, detail) => {
         statusLine('rv_ccr_status', t, bad);
@@ -2741,7 +2709,7 @@ async function askChesscomReview() {
         ccrLastDetail = bad ? (detail || '') : '';
         $('rv_ccr_ticket')?.classList.toggle('hidden', !bad);
     };
-    if (!pgn.trim()) return say(tr('rv.ccr_no_game', 'Load a game first - paste a PGN or fetch one above.'), true);
+    if (!game) return say(tr('rv.ccr_no_game', 'Load a game first - paste a PGN or fetch one above.'), true);
     // the run's end sets its own report: a review landing mid-run was shown, then silently replaced,
     // and it had spent one of the account's limited daily reviews
     if (running) return say(tr('rv.ccr_busy', 'An analysis is running. Wait for it to end or press Stop, then ask chess.com.'), false);
@@ -2754,8 +2722,8 @@ async function askChesscomReview() {
     }
     ccrPane(null, false, false);
     // built before the line that says the game has left: a refused one goes nowhere
-    const game = buildCcrGame(pgn);
-    if (game.error) { btn.disabled = false; return say(game.error, true); }
+    const asked = buildCcrGame(game);
+    if (asked.error) { btn.disabled = false; return say(asked.error, true); }
     const was = btn.textContent;
     btn.textContent = tr('rv.ccr_asking', 'Asking\u2026');
     // a constant, so it cannot vanish in the round trip like a select on a closed page
@@ -2764,7 +2732,7 @@ async function askChesscomReview() {
     let res;
     ccrInFlight = true;
     try {
-        res = await chrome.runtime.sendMessage({chesscomAnalyze: {game}});
+        res = await chrome.runtime.sendMessage({chesscomAnalyze: {game: asked}});
     } catch (e) { res = {error: String(e.message || e)}; }
     ccrInFlight = false;
     // by id: the user may be on a new Review page, whose button the revisit turned off
@@ -2781,18 +2749,13 @@ async function askChesscomReview() {
     ccrJson = JSON.stringify(res, null, 2);
     const review = res.decoded && res.decoded.review;
     if (review?.moves?.length) {
-        const built = buildCcrReport(review, pgn);
-        if (built) {
-            // one game's report: an earlier batch's table must not stay under it
-            batchReports = null;
-            report = built;
-            renderBatch();
-            renderCcrReport(tier);
-            $('rv-report')?.scrollIntoView({behavior: 'smooth', block: 'start'});
-            ccrPane(null, true, true);
-        } else {
-            ccrPane(ccrJson, false, true);   // no board for it: the raw answer
-        }
+        // one game's report: an earlier batch's table must not stay under it
+        batchReports = null;
+        report = buildCcrReport(review, game);
+        renderBatch();
+        renderCcrReport(tier);
+        $('rv-report')?.scrollIntoView({behavior: 'smooth', block: 'start'});
+        ccrPane(null, true, true);
         const rt = review.ratings && review.ratings.white != null
             ? tr('rv.ccr_rating', ', ~{w}/{b} rating', {w: review.ratings.white, b: review.ratings.black}) : '';
         say(tr('rv.ccr_done', 'Reviewed by chess.com via your logged-in tab{rating}. The board below is playable; Save for the raw protobuf.', {rating: rt}));

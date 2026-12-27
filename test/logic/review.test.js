@@ -519,13 +519,13 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
         + 'for (const f of ["renderHeader", "renderCards", "renderGraph", "renderTurning", "renderTimeCards", "renderMoves",'
         + ' "renderIndicators", "renderHumanReport", "renderStrength", "ensureBoard", "showPly"]) this[f] = () => calls.push(f);\n'
         + ['FIT_ORDER', 'fitHumanize'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['renderReport'].map(n => declSrc(rj, n)).join('\n') + '\n'
-        + ['CCR_CLASS', 'ccrLines', 'tryMove', 'buildCcrReport'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['renderCcrReport'].map(n => declSrc(rj, n)).join('\n') + '\n'
+        + ['RV_FAIRY_ONLY', 'CCR_CLASS', 'ccrLines', 'tryMove', 'buildPositions', 'gameText', 'buildCcrReport'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['renderCcrReport'].map(n => declSrc(rj, n)).join('\n') + '\n'
         + ['countClasses'].map(n => declSrc(rj, n)).join('\n') + '\n', c);
     const pgn = '[White "A"]\n[Black "B"]\n\n1. e4 e5 2. Nf3 Nc6 *';
     const review = {moves: [{classification: 1, cp: 30}, {classification: 1, cp: 25}, {classification: 1, cp: 30}, {classification: 1, cp: 20}]};
     c.review = review; c.pgn = pgn;
-    const r = vm.runInContext('report = buildCcrReport(review, pgn); report', c);
-    const okA = r && r.moves.length === 4 && r.moves.every(m => m.cpLoss == null) && r.pgnText === pgn
+    const r = vm.runInContext('report = buildCcrReport(review, Core.parsePgn(pgn)[0]); report', c);
+    const okA = r && r.moves.length === 4 && r.moves.every(m => m.cpLoss == null) && /^\[White "A"\][\s\S]*1\. e4 e5 2\. Nf3 Nc6 \*/.test(r.pgnText)
         && vm.runInContext('fitHumanize(report.moves, "w")', c) === null;
     if (!okA) fails++;
     console.log(`${okA ? 'ok  ' : 'FAIL'} a ccr report carries no fake cp losses (Fit finds nothing to fit) and keeps its PGN`);
@@ -866,12 +866,12 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
 // ---- audit 3.1.328 REVIEW-13: a chess.com online review clears an earlier batch ----
 {
     const rv = reviewSource();
-    const last = 'renderCcrReport(tier);', a = rv.indexOf('const built = buildCcrReport(review, pgn);'), b = rv.indexOf(last, a);
+    const last = 'renderCcrReport(tier);', a = rv.indexOf('batchReports = null;\n        report = buildCcrReport(review, game);'), b = rv.indexOf(last, a);
     if (a < 0 || b < 0) throw new Error('REVIEW-13: the online path moved');
     const calls = [];
-    new Function('calls', `let batchReports = ['old'], report = 'old'; const review = {}, pgn = '', tier = 'T', buildCcrReport = () => 'new';
+    new Function('calls', `let batchReports = ['old'], report = 'old'; const review = {}, game = {}, tier = 'T', buildCcrReport = () => 'new';
         const renderBatch = () => calls.push(['batch', batchReports, report]), renderCcrReport = (t) => calls.push(['report', t, report]);
-        ${rv.slice(a, b + last.length)} }`)(calls);
+        ${rv.slice(a, b + last.length)}`)(calls);
     eq('the online path drops batchReports and re-renders the batch section before drawing', calls, [['batch', null, 'new'], ['report', 'T', 'new']]);
 }
 // ---- audit 3.1.328 REVIEW-14: the classifier fallback names the engine that searched ----
@@ -1549,7 +1549,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     const fresh = () => { const d = {}; return new Proxy(d, {get: (o, k) => (o[k] = o[k] || el(k))}); };
     let dom = fresh(), answer;
     const c = vm.createContext({console: {warn() {}}, JSON, Math, String, Promise, $: (id) => dom[id],
-        games: [{}], gameText: () => '1. e4 *', ccrConsent: async () => true, buildCcrGame: () => ({}), renderBatch() {},
+        selectedGame: () => ({}), ccrConsent: async () => true, buildCcrGame: () => ({}), renderBatch() {},
         MephistoI18n: {errText: (k) => k, t: (k, d, v) => String(d).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? v[x] : m))}, eeRow: {ready: Promise.resolve()}, charmRow: {ready: Promise.resolve()}, CCR_TIER_SENT: 'Standard',
         chrome: {runtime: {sendMessage: () => new Promise(r => { answer = r; })}}});
     vm.runInContext('var running = false, report = null, batchReports = null, ccrJson = "", ccrLastError = "", ccrLastDetail = "";\n'
@@ -2622,11 +2622,11 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
     vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
     vm.runInContext('const Core = self.MephistoReviewCore;\n'
-        + ['CCR_CLASS'].map(n => declSrc(rj, n)).join('\n') + '\n' + '\n' + ['ccrLines', 'tryMove', 'buildCcrReport', 'EE_DEPTH', 'EE_MULTIPV', 'EE_THREADS', 'EE_ENGINE', 'eeEngineLabel', 'eeElo', 'eachVerdict', 'applyEeVerdict', 'applyEeProse', 'renderCcrReport'].map(n => declSrc(rj, n)).join('\n') + '\n'
+        + ['CCR_CLASS'].map(n => declSrc(rj, n)).join('\n') + '\n' + '\n' + ['RV_FAIRY_ONLY', 'ccrLines', 'tryMove', 'buildPositions', 'gameText', 'buildCcrReport', 'EE_DEPTH', 'EE_MULTIPV', 'EE_THREADS', 'EE_ENGINE', 'eeEngineLabel', 'eeElo', 'eachVerdict', 'applyEeVerdict', 'applyEeProse', 'renderCcrReport'].map(n => declSrc(rj, n)).join('\n') + '\n'
         + ['countClasses'].map(n => declSrc(rj, n)).join('\n') + '\n', c);
     const lastCp = (pgn, moves) => {
         c.pgn = pgn; c.review = {moves};
-        const r = vm.runInContext('buildCcrReport(review, pgn)', c);
+        const r = vm.runInContext('buildCcrReport(review, Core.parsePgn(pgn)[0])', c);
         return r?.positions?.[r.positions.length - 1]?.lines?.[0]?.cp;
     };
     const MATE = c.self.MephistoReviewCore.MATE_CP;
@@ -2960,8 +2960,8 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     vm.runInContext(fs.readFileSync(libChess, 'utf8'), c);
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
     vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
-    vm.runInContext('const Core = self.MephistoReviewCore; const CCR_TIER = {Standard: 2}; const CCR_TIER_SENT = "Standard";\n' + fn('tr') + fn('tryMove') + fn('buildCcrGame'), c);
-    const call = (pgn) => { c.pgn = pgn; try { return vm.runInContext('buildCcrGame(pgn)', c); } catch (e) { return {thrown: String(e)}; } };
+    vm.runInContext('const Core = self.MephistoReviewCore; const CCR_TIER = {Standard: 2}; const CCR_TIER_SENT = "Standard";\n' + declsOf(rj, ['RV_FAIRY_ONLY', 'variantLabel', 'tr', 'tryMove', 'buildPositions', 'buildCcrGame']), c);
+    const call = (pgn) => { c.pgn = pgn; try { return vm.runInContext('buildCcrGame(Core.parsePgn(pgn)[0])', c); } catch (e) { return {thrown: String(e)}; } };
     const bad = call('[SetUp "1"]\n[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR"]\n\n1... e5 *');
     ok('REVIEW2-1 (3.1.337): a board-only [FEN] gives an error the handler can show, not a TypeError',
        bad && !bad.thrown && typeof bad.error === 'string' && bad.error.length > 0, bad);
@@ -2982,14 +2982,14 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     (async () => {
         const els = {}, said = [], sent = [];
         Object.assign(c, {$: (id) => (els[id] = els[id] || {value: '0', textContent: 'Ask chess.com', disabled: false, classList: {toggle() {}, remove() {}}, scrollIntoView() {}}),
-            games: [{}], gameText: () => '[SetUp "1"]\n[FEN "4k3/4p3/8/8/8/8/4P3/4K3 w - - 0 1"]\n\n1. e4 e5 *', running: false, ccrConsent: async () => true,
+            selectedGame: () => vm.runInContext('Core', c).parsePgn('[SetUp "1"]\n[FEN "4k3/4p3/8/8/8/8/4P3/4K3 w - - 0 1"]\n\n1. e4 e5 *')[0], running: false, ccrConsent: async () => true,
             statusLine: (id, t, bad) => said.push([t, !!bad]), ccrPane() {}, chrome: {runtime: {sendMessage: async (m) => { sent.push(m); return {error: 'x'}; }}},
             MephistoI18n: {errText: (k) => k, t: (k, d, v) => String(d).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? v[x] : m))}});
         vm.runInContext('var ccrInFlight = false, ccrLastError = "", ccrLastDetail = "", ccrJson = "";\n' + fn('askChesscomReview'), c);
         await c.askChesscomReview();
         ok('CCR-FEN: pressing Ask sends nothing, says only why, and gives the button back',
            sent.length === 0 && said.length === 1 && said[0][1] && /own start position/.test(said[0][0]) && !els.rv_ccr_run.disabled && els.rv_ccr_run.textContent === 'Ask chess.com', [sent.length, said]);
-        c.gameText = () => '1. e4 e5 *';
+        c.selectedGame = () => vm.runInContext('Core', c).parsePgn('1. e4 e5 *')[0];
         await c.askChesscomReview();
         ok('CCR-FEN: ...and a normal game is still sent', sent.length === 1 && sent[0].chesscomAnalyze.game.moves.length === 2, sent.length);
     })().catch(e => { fails++; console.log('FAIL CCR-FEN threw: ' + (e && e.stack || e)); });
@@ -3659,7 +3659,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
         + ['RV_FAIRY_ONLY', 'RV_PGN_VARIANTS', 'RV_PGN4_VARIANTS', 'CCR_CLASS', 'CCR_TIER', 'CCR_TIER_SENT', 'esc'].map(constSrc).join('\n')
         + ['looks960', 'fillThinkTime', 'incrementFromTimeControl', 'markGameRules', 'variantLabel', 'buildPositions', 'tryMove', 'detectVariantFrom',
            'maiaBuckets', 'cpuLevelOf', 'localPgnDate', 'ccrLines', 'eeElo', 'countClasses', 'strengthEstimateOver', 'strengthForSide',
-           'strengthUsable', 'strengthKind', 'strengthModel', 'humanJudgedBy', 'buildCcrReport', 'buildCcrGame', 'eachVerdict', 'applyEeVerdict', 'applyEeProse'].map(fnSrc).join('\n'), r);
+           'strengthUsable', 'strengthKind', 'strengthModel', 'humanJudgedBy', 'gameText', 'buildCcrReport', 'buildCcrGame', 'eachVerdict', 'applyEeVerdict', 'applyEeProse'].map(fnSrc).join('\n'), r);
     const E = (s) => vm.runInContext(s, r);
     const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
     const S960 = 'bbqnnrkr/pppppppp/8/8/8/8/PPPPPPPP/BBQNNRKR w KQkq - 0 1';
@@ -3759,23 +3759,22 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     eq('G4: strengthForSide names the rival band and the moves that separated them, and needs three moves a side',
         [st.s, st.none, st.empty], [[1500, 2000, [[2, 0.5108], [6, 0.5108]], {opening: null, middlegame: null, endgame: null}], null, null]);
     eq('G4: buildCcrReport maps their classes, keeps no cp loss and puts each score on the position after the move',
-        E(`(() => { const rep = buildCcrReport({moves: [{classification: 1}, {classification: 9, commentary: 'ugh', cp: 300}, {classification: 99, mateIn: 1}], accuracy: {white: '88.5', black: 70}, opening: {name: 'KP'}}, '1. e4 e5 2. Qh5');
+        E(`(() => { const rep = buildCcrReport({moves: [{classification: 1}, {classification: 9, commentary: 'ugh', cp: 300}, {classification: 99, mateIn: 1}], accuracy: {white: '88.5', black: 70}, opening: {name: 'KP'}}, Core.parsePgn('1. e4 e5 2. Qh5')[0]);
             return [rep.moves.map(m => [m.uci, m.klass, m.commentary, m.cpLoss]), rep.positions.map(p => p.lines), rep.counts.w.book, rep.counts.b.blunder, rep.counts.w.good, rep.accuracy, rep.indicators.b, rep.book, rep.game.result, rep.ccr]; })()`),
         [[['e2e4', 'book', '', null], ['e7e5', 'blunder', 'ugh', null], ['d1h5', 'good', '', null]], [[], [], [{cp: 300, mate: null, pv: []}], [{cp: 99999, mate: 1, pv: []}]],
          1, 1, 1, {w: 88.5, b: 70}, {moves: 1, acpl: null, top1: null, secMedian: null}, {plies: 0, name: 'KP'}, '*', true]);
-    ok('G4: buildCcrReport returns null for text with no game', E(`buildCcrReport({moves: []}, 'no pgn')`) === null);
     eq('CCR-START: the start position carries no score; move 1\'s score lands on the position after move 1',
-        E(`(() => { const rep = buildCcrReport({moves: [{classification: 1, cp: 150}, {classification: 1, cp: 40}]}, '1. e4 e5');
+        E(`(() => { const rep = buildCcrReport({moves: [{classification: 1, cp: 150}, {classification: 1, cp: 40}]}, Core.parsePgn('1. e4 e5')[0]);
             return rep.positions.map(p => p.lines.map(l => l.cp)); })()`), [[], [150], [40]]);
     eq('G4: buildCcrGame encodes squares 1-64, clocks in ms, castles as their rook pair and the PGN metadata',
-        E(`(() => { const g = buildCcrGame('[White "W"]\\n[Black "B"]\\n[WhiteElo "1500"]\\n[Result "0-1"]\\n[TimeControl "180+2"]\\n[Link "https://www.chess.com/game/live/12345"]\\n\\n1. e4 {[%clk 0:02:59.5]} e5 2. Nf3 Nc6 3. Bc4 Nf6 4. O-O d5 5. exd5 Nxd5 6. d4 exd4 7. Re1+ Be7 8. Nxd4 O-O 0-1');
+        E(`(() => { const g = buildCcrGame(Core.parsePgn('[White "W"]\\n[Black "B"]\\n[WhiteElo "1500"]\\n[Result "0-1"]\\n[TimeControl "180+2"]\\n[Link "https://www.chess.com/game/live/12345"]\\n\\n1. e4 {[%clk 0:02:59.5]} e5 2. Nf3 Nc6 3. Bc4 Nf6 4. O-O d5 5. exd5 Nxd5 6. d4 exd4 7. Re1+ Be7 8. Nxd4 O-O 0-1')[0]);
             return [g.moves.slice(0, 2), g.moves[6], g.moves[15], g.white, g.black, g.tcMs, g.gameId, g.winner, g.tier, g.strength, g.coach, g.reqUuid]; })()`),
         [[{from: 13, to: 29, clockMs: 179500}, {from: 53, to: 37, clockMs: 0}], {from: 5, to: 7, clockMs: 0, castle: {rookFrom: 8, rookTo: 6}},
          {from: 61, to: 63, clockMs: 0, castle: {rookFrom: 64, rookTo: 62}}, {elo: 1500, name: 'W'}, {elo: 0, name: 'B'}, 180000, 12345, 2, 2, 10, 'Botez_coach', 'U']);
-    eq('G4: buildCcrGame reports a bad FEN, an illegal move and an empty box as errors, and encodes an underpromotion',
-        [E(`buildCcrGame('[FEN "8/8/8/8/8/8/8/8"]\\n\\n1. e4')`), E(`buildCcrGame('1. e4 e4')`), E(`buildCcrGame('')`), E(`buildCcrGame('1. h4 g5 2. hxg5 h6 3. gxh6 a6 4. h7 a5 5. hxg8=N').moves.pop()`)],
-        [{error: 'could not read the start position ([FEN] tag) - is it a full FEN?'}, {error: 'could not replay "e4" - is this legal, standard chess?'},
-         {error: 'no game in that text'}, {from: 56, to: 63, clockMs: 0, promo: 1}]);
+    const asked = (pgn) => E(`buildCcrGame(Core.parsePgn(${JSON.stringify(pgn)})[0])`);
+    ok('G4: buildCcrGame names an illegal move', /^Move 1\.\.\. e4 is not legal/.test(asked('1. e4 e4').error), asked('1. e4 e4'));
+    eq('G4: buildCcrGame encodes an underpromotion, and the winner also where only the moves end with the result',
+        [asked('1. h4 g5 2. hxg5 h6 3. gxh6 a6 4. h7 a5 5. hxg8=N').moves.pop(), asked('1. e4 e5 1-0').winner], [{from: 56, to: 63, clockMs: 0, promo: 1}, 1]);
     eq('G4: applyEeVerdict replaces classes, per-move accuracy, counts, CAPS and the book name with theirs',
         E(`(() => { const b = {moves: [{klass: 'good', color: 'w'}, {klass: 'good', color: 'b'}, {klass: 'best', color: 'w'}], book: {name: 'x', plies: 2}};
             applyEeVerdict(b, {positions: [{}, {classificationName: 'greatFind', caps2: 90, playedMove: {speech: {impersonal: 'imp'}}}, {classificationName: 'zzz'}, {classificationName: 'zzz'}],
@@ -5150,7 +5149,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
         const d = {}; const dom = new Proxy(d, {get: (o, k) => (o[k] = o[k] || el(k))});
         let offAtGate = null;
         const c = vm.createContext({console: {warn() {}}, JSON, Math, String, Promise, $: (id) => dom[id],
-            games: [{}], gameText: () => '1. e4 *', ccrConsent: async () => { offAtGate = dom.rv_ccr_run.disabled; return false; },
+            selectedGame: () => ({}), ccrConsent: async () => { offAtGate = dom.rv_ccr_run.disabled; return false; },
             buildCcrGame: () => ({}), renderBatch() {}, CCR_TIER_SENT: 'Standard',
             MephistoI18n: {errText: (k) => k, t: (k, dd, v) => String(dd).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? v[x] : m))},
             chrome: {runtime: {sendMessage: async () => ({})}}});
