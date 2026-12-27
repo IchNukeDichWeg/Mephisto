@@ -519,6 +519,9 @@ html.dark .rv-ev-strong  { color: #e06060; }
 
 /* practice: a board of its own beside what it says; below each other when the column is narrow */
 .rv-me { width: 220px; }
+.rv-kept { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.rv-kept > .rv-status { margin: 0; }
+#rv_keep_clear { margin: 8px 0; }
 .rv-pr { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 12px; }
 .rv-pr-board { flex: 0 1 440px; width: auto; min-width: min(260px, 100%); align-self: flex-start; }
 .rv-pr-side { flex: 1 1 260px; min-width: 0; }

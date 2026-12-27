@@ -19,7 +19,7 @@ function createPractice(page) {
     const say = (text, bad = false) => { const el = $('rv_keep_status'); if (el) { el.textContent = text; el.classList.toggle('rv-bad', bad); } };
     const failed = (e) => say(tr('rv.keep_failed', 'The kept games could not be read or saved: {e}', {e: String(e?.message || e)}), true);
 
-    // the line above the button: what is kept, and how much of it is due
+    // the line beside the button: what is kept, and how much of it is due
     async function refresh(note = '') {
         let games;
         try { games = await Store.games(); } catch (e) { return failed(e); }
@@ -27,8 +27,7 @@ function createPractice(page) {
         const all = Store.practiceQueue(games, Date.now(), true).length, due = Store.practiceQueue(games).length;
         say(note + (games.length ? tr('rv.keep_count', 'Games kept: {games}. Mistakes: {all}, to practise now: {due}.', {games: games.length, all, due})
                                  : tr('rv.keep_none', 'No game kept yet.')));
-        $('rv_practise').disabled = !all;
-        $('rv_keep_clear').disabled = !games.length;
+        for (const [id, on] of [['rv_practise', all], ['rv_keep_clear', games.length]]) { $(id).disabled = !on; $(id).classList.toggle('hidden', !on); }
         $('rv_history').innerHTML = historyHtml(games);
     }
 

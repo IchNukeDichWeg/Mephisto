@@ -590,20 +590,22 @@
 
             <section id="rv-practice" class="set-sec scrollspy">
                 <h2 data-i18n="rv.practice_h" class="set-h">My mistakes</h2>
-                <div class="set-row">
-                    <div class="set-lbl">
-                        <span data-i18n="rv.keep" data-i18n-tip="rv.tip.keep" class="tooltipped" data-position="right"
-                              data-tooltip="Every game of yours that you review here is kept on this computer, with your mistakes
-                                            in it, so that you can practise them later. Nothing is sent anywhere. Standard chess
-                                            only, and only games where one of your names below is a player. Reviews by
-                                            chess.com's classifier are not kept.">
-                            Keep my reviewed games <i class="info-tooltip" aria-hidden="true"></i>
-                        </span>
+                <!-- rv_practise shows once a game is kept (review-practice.js refresh) -->
+                <div class="rv-kept">
+                    <button id="rv_practise" class="set-btn set-btn-go hidden" type="button" disabled data-i18n="rv.practise">Practise my mistakes</button>
+                    <div id="rv_keep_status" class="rv-status"></div>
+                </div>
+                <div id="rv_practice" class="rv-pr hidden">
+                    <div class="rv-board-wrap rv-pr-board">
+                        <div id="rv_pr_board" class="rv-board"></div>
+                        <svg id="rv_pr_arrows" class="rv-arrows" viewBox="0 0 8 8" preserveAspectRatio="none"></svg>
                     </div>
-                    <div class="set-ctl">
-                        <input id="rv_keep" type="checkbox" class="set-cb">
+                    <div class="rv-pr-side">
+                        <div id="rv_pr_text" class="rv-pr-text"></div>
+                        <div id="rv_pr_lines" class="rv-lines"></div>
                     </div>
                 </div>
+                <div id="rv_history"></div>
                 <div class="set-row">
                     <div class="set-lbl">
                         <span data-i18n="rv.me" data-i18n-tip="rv.tip.me" class="tooltipped" data-position="right"
@@ -617,22 +619,26 @@
                                data-i18n-ph="rv.me_ph" placeholder="name1, name2">
                     </div>
                 </div>
-                <div class="rv-btns">
-                    <button id="rv_practise" class="set-btn set-btn-go" type="button" disabled data-i18n="rv.practise">Practise my mistakes</button>
-                    <button id="rv_keep_clear" class="set-btn" type="button" disabled data-i18n="rv.keep_clear">Delete kept games</button>
-                </div>
-                <div id="rv_keep_status" class="rv-status"></div>
-                <div id="rv_practice" class="rv-pr hidden">
-                    <div class="rv-board-wrap rv-pr-board">
-                        <div id="rv_pr_board" class="rv-board"></div>
-                        <svg id="rv_pr_arrows" class="rv-arrows" viewBox="0 0 8 8" preserveAspectRatio="none"></svg>
+                <div class="set-adv" data-adv="review-kept">
+                    <button type="button" class="set-adv-btn" aria-expanded="false" aria-controls="review_kept_adv"><i aria-hidden="true"></i><span data-i18n="set.advanced">Advanced</span></button>
+                    <div class="set-adv-body" id="review_kept_adv" hidden>
+                        <div class="set-row">
+                            <div class="set-lbl">
+                                <span data-i18n="rv.keep" data-i18n-tip="rv.tip.keep" class="tooltipped" data-position="right"
+                                      data-tooltip="Every game of yours that you review here is kept on this computer, with your mistakes
+                                                    in it, so that you can practise them later. Nothing is sent anywhere. Standard chess
+                                                    only, and only games where one of your names below is a player. Reviews by
+                                                    chess.com's classifier are not kept.">
+                                    Keep my reviewed games <i class="info-tooltip" aria-hidden="true"></i>
+                                </span>
+                            </div>
+                            <div class="set-ctl">
+                                <input id="rv_keep" type="checkbox" class="set-cb">
+                            </div>
+                        </div>
+                        <button id="rv_keep_clear" class="set-btn hidden" type="button" disabled data-i18n="rv.keep_clear">Delete kept games</button>
                     </div>
-                    <div class="rv-pr-side">
-                        <div id="rv_pr_text" class="rv-pr-text"></div>
-                        <div id="rv_pr_lines" class="rv-lines"></div>
-                    </div>
                 </div>
-                <div id="rv_history"></div>
             </section>
 
             <section id="rv-human" class="set-sec scrollspy hidden">

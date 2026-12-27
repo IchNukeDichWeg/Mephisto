@@ -433,10 +433,11 @@ const CLEAN = {live: [], late: [], after: []};
     const kept = () => [...idb.data('mephisto-reviews', 'games').values()];
     const quiet = {rv_strength: false, rv_human: '', rv_workers: 1};
 
+    const off = (b) => b.disabled && b.classes.has('hidden'), on = (b) => !b.disabled && !b.classes.has('hidden');
     const none = await reviewRun(quiet, {}, extra);
     none.start(); await none.end(); await settle();
-    eq('PRACTICE: without a username that plays in the game nothing is kept, and the section says so', [kept().length, none.id.rv_keep_status.textContent, none.id.rv_practise.disabled],
-        [0, 'Not kept: your usernames do not tell which side of a - b was yours. No game kept yet.', true]);
+    eq('PRACTICE: without a username that plays in the game nothing is kept, and the section says so', [kept().length, none.id.rv_keep_status.textContent, off(none.id.rv_practise), off(none.id.rv_keep_clear)],
+        [0, 'Not kept: your usernames do not tell which side of a - b was yours. No game kept yet.', true, true]);
     none.id.rv_me.value = ' x, B '; none.id.rv_me.dispatchEvent({type: 'change'});
     none.id.rv_keep.checked = false; none.id.rv_keep.dispatchEvent({type: 'change'});
     none.start(); await none.end(); await settle();
@@ -446,6 +447,7 @@ const CLEAN = {live: [], late: [], after: []};
     const rep = none.G('report'), Core = none.G('self.MephistoReviewCore');
     const mine = rep.moves.filter(m => m.color === 'b' && Core.RETRY_CLASSES.includes(m.klass)).map(m => m.ply);
     eq('PRACTICE: the game of one of the names is kept, with that side\'s mistakes only', [mine.length > 2, kept().map(g => [g.side, g.mistakes.map(m => m.ply)])], [true, [['b', mine]]]);
+    eq('PRACTICE: ...and only now there is something to practise and to delete', [none.id.rv_practise, none.id.rv_keep_clear].map(on), [true, true]);
     none.start(); await none.end(); await settle();
     eq('PRACTICE: ...reviewed again it stays one game', kept().length, 1);
 
@@ -529,7 +531,7 @@ const CLEAN = {live: [], late: [], after: []};
     extra.yes = true;
     P.rv_keep_clear.click(); await settle();
     eq('PRACTICE: ...the history with them', P.rv_history.innerHTML, '');
-    eq('PRACTICE: ...and then removes every game', [kept().length, P.rv_keep_status.textContent, P.rv_practise.disabled], [0, 'No game kept yet.', true]);
+    eq('PRACTICE: ...and then removes every game', [kept().length, P.rv_keep_status.textContent, off(P.rv_practise), off(P.rv_keep_clear)], [0, 'No game kept yet.', true, true]);
 
     const crazy = await reviewRun({...quiet, rv_me: 'b'}, {}, extra);
     crazy.id.rv_pgn.value = GAME.replace('\n\n', '\n[Variant "Crazyhouse"]\n\n'); crazy.id.rv_pgn.dispatchEvent({type: 'input'});
