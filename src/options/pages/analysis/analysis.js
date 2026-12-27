@@ -2077,7 +2077,7 @@ function schedulePrefetch() {
     }, 500);
 }
 
-// Draws at the host's width. A resize redraws the chart on screen (lastBands): scaled instead, a
+// Draws at the host's width. A resize redraws the chart on screen (__bands): scaled instead, a
 // window widened after the draw brought the oversized text back.
 function drawBands(host, steps, series) {
     // NO LINE TO DRAW (mate, stalemate, or every band's analyse failed): the bare grid with its axes and
@@ -2093,11 +2093,10 @@ function drawBands(host, steps, series) {
     wireBandsHover(host, steps, series, geo);
     if (focused) host.querySelector('.an-band-svg')?.focus();
     host.__bandW = geo.W;
+    host.__bands = [steps, series];
     if (!host.__bandRO && typeof ResizeObserver === 'function') {
         host.__bandRO = new ResizeObserver(() => {
-            if (lastBands && host.querySelector('.an-band-svg') && bandGeo(host.clientWidth).W !== host.__bandW) {
-                drawBands(host, lastBands.steps, lastBands.series);
-            }
+            if (host.querySelector('.an-band-svg') && bandGeo(host.clientWidth).W !== host.__bandW) drawBands(host, ...host.__bands);
         });
         host.__bandRO.observe(host);
     }

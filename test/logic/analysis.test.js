@@ -2613,8 +2613,8 @@ globalThis.largeBoardTable = () => {
 {
     const src = analysisSource();
     const c = {Core: {clamp: (v, a, b) => Math.min(b, Math.max(a, v))}, esc: (x) => String(x)};
-    vm.runInNewContext(['tr', 'BAND_PX_PER_UNIT', 'bandGeo', 'BAND_GLYPH', 'bandSanWidth', 'bandX', 'BAND_LABEL_GAP', 'bandsChart'].map(n => declSrc(src, n)).join('\n')
-        + ';this.bandGeo = bandGeo; this.bandsChart = bandsChart; this.GAP = BAND_LABEL_GAP;', c);
+    vm.runInNewContext(['tr', 'BAND_PX_PER_UNIT', 'bandGeo', 'BAND_GLYPH', 'bandSanWidth', 'bandX', 'BAND_LABEL_GAP', 'bandsChart', 'drawBands'].map(n => declSrc(src, n)).join('\n')
+        + ';this.drawBands = drawBands; this.bandGeo = bandGeo; this.bandsChart = bandsChart; this.GAP = BAND_LABEL_GAP;', c);
     // measured: a fixed 340-unit box in the 924 px column drew 8.5-unit text at 21 px
     ok('BAND-CHART: the box is ~1.5 px a unit, 340 the floor, 960 the cap',
        c.bandGeo(924).W === 616 && c.bandGeo(0).W === 340 && c.bandGeo(3000).W === 960 && c.bandGeo(924).X1 === 576);
@@ -2646,11 +2646,19 @@ globalThis.largeBoardTable = () => {
     // 1900 is 300 points (on the axis, three slots) from 2200 since the axis is spaced by rating (SHOT-ANALYSIS-10)
     ok('BAND-CHART: no axis tick sits against the last, which ends at the plot edge',
        JSON.stringify(ticks) === JSON.stringify([['1100', 'middle'], ['1300', 'middle'], ['1500', 'middle'], ['1700', 'middle'], ['1900', 'middle'], ['2200', 'end']]), ticks);
-    ok('BAND-CHART: the render and the hover share one geometry from the host width, redrawn on resize',
-       /const geo = bandGeo\(host\.clientWidth, series\.map\(s => s\.san\)\);[^\n]*\n(?:\s*\/\/[^\n]*\n)?\s*const focused = [^\n]*\n\s*host\.innerHTML = bandsChart\(steps, series, geo\);\s*wireBandsHover\(host, steps, series, geo\);/.test(src)
-       && /new ResizeObserver\(\(\) => \{\s*if \(lastBands && host\.querySelector\('\.an-band-svg'\) && bandGeo\(host\.clientWidth\)\.W !== host\.__bandW\) \{\s*drawBands\(host, lastBands\.steps, lastBands\.series\);/.test(src)
-       && /drawBands\(host, steps, series\);\s*lastBands = \{pos, steps, series, kind\};/.test(src)
-       && /function wireBandsHover\(host, steps, series, geo\) \{[\s\S]{0,300}const \{X0, X1, Y0, Y1\} = geo;/.test(src));
+    // drawn at the host's width, the readout on the same geometry; another width draws the same moves again, the same one nothing
+    const drawn = [], host = {clientWidth: 924, innerHTML: '', querySelector: () => (/an-band-svg/.test(host.innerHTML) ? {} : null)};
+    const width = () => +/viewBox="0 0 (\d+) /.exec(host.innerHTML)?.[1], names = () => [...host.innerHTML.matchAll(/>(m\d)</g)].map(m => m[1]).join();
+    let resized = null;
+    c.wireBandsHover = (h, st, se, g) => drawn.push([g.W, width()]);
+    c.ResizeObserver = class { constructor(f) { resized = f; } observe() {} };
+    c.drawBands(host, steps, series);
+    const first = names();
+    resized(); host.clientWidth = 1200; resized();
+    eq('BAND-CHART: the render and the hover share one geometry from the host width, redrawn on resize', [drawn, first !== '' && names() === first], [[[616, 616], [800, 800]], true]);
+    host.innerHTML = ''; host.clientWidth = 600; resized();
+    eq('BAND-CHART: a chart that was taken away is not drawn again by a resize', [host.innerHTML, drawn.length], ['', 2]);
+    ok('BAND-CHART: what is drawn is what an export describes', /drawBands\(host, steps, series\);\s*lastBands = \{pos, steps, series, kind\};/.test(src));
 }
 // ---- AN-BUDGET-FIT: the Analysis page's Budget row shrinks with the window instead of running past it ----
 {
