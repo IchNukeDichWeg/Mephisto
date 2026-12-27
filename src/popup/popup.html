@@ -351,7 +351,7 @@
                             shows; native engines take the full value."><span data-i18n="panel.memory">Memory</span> (<span id="qs_memory_val">256 MB</span>)</span>
         <input id="qs_memory" aria-labelledby="qs_memory_lbl" class="browser-default" type="range" min="32" max="4096" step="32">
     </div>
-<div class="qs-row qs-nums">
+<div class="qs-row qs-nums" id="qs_search_row">
         <select id="qs_search_mode" class="browser-default qs-label qs-inline-select tooltipped"
                 data-position="left" data-i18n-tip="panel.tip.search_budget" data-tooltip="How the search is budgeted. Time is what the clock allows; a Depth is reproducible -- the same depth is the same answer on any machine. Each keeps its own number.">
             <option value="time" data-i18n="set.search_time_ms">Search Time (ms)</option>
@@ -362,6 +362,11 @@
             <input id="qs_search" aria-labelledby="qs_search_mode" class="browser-default" type="number" min="50" step="25">
             <button class="qs-step" type="button" tabindex="-1" data-for="qs_search" data-d="1" aria-label="Increase" data-i18n-aria="panel.aria.increase">+</button>
         </div>
+    </div>
+    <div class="qs-row" id="qs_limit_row" hidden>
+        <span id="qs_limit_lbl" class="qs-label tooltipped" data-i18n-tip="set.tip.analysis_limit" data-position="left"
+              data-tooltip="What bounds the search when there is no move to play: Autoplay off, Help Mode, Manual Mode, or a ponder on the opponent's turn. Until you set a limit, an engine in the browser stops after 30 seconds on a position you only look at; Manual Mode and a ponder go on until the position changes. The slider's far right is No Limit in every mode. Depth and Nodes are reproducible (the same search on any machine), Time is not. On a native engine the budget is capped at 60 seconds whatever the unit, so a nodes limit that cannot be reached in a minute ends there."><span data-i18n="set.analysis_limit">Analysis Limit</span> (<span id="qs_limit_val">30s</span>)</span>
+        <input id="qs_limit" aria-labelledby="qs_limit_lbl" class="browser-default" type="range" min="1" max="61" step="1">
     </div>
     <div class="qs-row qs-toggle">
         <input id="qs_explorer" type="checkbox" class="qs-cb">

@@ -632,9 +632,9 @@ body.mephisto-dark #quick-settings .turn-switch.black .turn-thumb {
     font-size: 12px;
     color: var(--mp-mute);
 }
-/* Bot game: label, dropdown, then the two actions side by side. The [hidden] rule is needed: the
-   row's own display would otherwise beat the UA's, and the opt-in row would always show. */
-#quick-settings #qs_bot_row[hidden] { display: none; }
+/* The row's own display would otherwise beat the UA's, and an opt-in row would always show. */
+#quick-settings .qs-row[hidden] { display: none; }
+/* Bot game: label, dropdown, then the two actions side by side. */
 #quick-settings .qs-bot-actions { display: flex; gap: 6px; margin-top: 5px; }
 /* One pill for every button at the right of its row, and for the bot actions. */
 #quick-settings #qs_bot_play,

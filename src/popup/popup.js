@@ -254,6 +254,7 @@ function apply_language() {
     paint_relay_status();     // the toolbar popup's dead-relay line is usually painted before the locale lands
     show_maia2_oppo_source();
     paint_memory_label();
+    paint_limit_label();
     // apply() overwrote #chess_line_1 with the hint: repaint the cached move. Readout and score are cached as
     // builders, so both come back in the language just loaded (the first engine answer often beats the locale).
     html_of.delete(PANEL_ROOT.getElementById('chess_line_1'));
@@ -1270,7 +1271,7 @@ function on_toggle_changed(key, on) {
         if (o === 'help_mode') request_clear_hint();
     }
     keep_alive(keep_alive_wanted(), true); // a user gesture: may (re)start the tone
-    if (key === 'help_mode' || key === 'manual_mode' || key === 'autoplay') mark_autoplay_overridden();
+    if (key === 'help_mode' || key === 'manual_mode' || key === 'autoplay') { mark_autoplay_overridden(); show_limit_row(); }
     // Autoplay ON during an already-running `go infinite` on our turn: `stop` and keep its (deeper)
     // bestmove instead of discarding it. WASM only (a native analyse is time-bounded), our turn
     // only, and only when no other mode forces the infinite search.
@@ -1326,6 +1327,11 @@ function wire_search_limit() {
             change_setting('search_mode', (searchModeEl.value === 'depth') ? 'depth' : 'time');
             apply_search_mode_ui();
         });
+    }
+    const limitEl = PANEL_ROOT.getElementById('qs_limit');
+    if (limitEl) {
+        limitEl.addEventListener('input', paint_limit_label);
+        limitEl.addEventListener('change', () => change_setting('analysis_limit', parseInt(limitEl.value)));
     }
 }
 
@@ -2608,6 +2614,26 @@ function apply_search_mode_ui() {
     if (sel) sel.value = config.search_mode;
     box.min = b.min; box.max = Number.isFinite(b.max) ? b.max : ''; box.step = b.step;
     box.value = config[b.key];
+    show_limit_row();
+}
+
+// While no move is owed the search has no time or depth of its own: the Search row did nothing then, and the
+// Analysis Limit ended the search unseen. So that one takes its place, in the unit picked in Settings. A host
+// keeps the Search row (its own ceiling comes first), and so does a one-pass net, which has nothing to end.
+function show_limit_row() {
+    const row = PANEL_ROOT.getElementById('qs_limit_row'), slider = PANEL_ROOT.getElementById('qs_limit');
+    if (!row || !slider) return;
+    const shown = (config.help_mode || !config.autoplay || config.manual_mode) && !is_remote() && !is_one_pass();
+    row.hidden = !shown;
+    const search = PANEL_ROOT.getElementById('qs_search_row');
+    if (search) search.hidden = shown;
+    slider.value = String(analysis_limit_position());
+    MephistoControls.paintRange(slider);
+    paint_limit_label();
+}
+function paint_limit_label() {
+    const slider = PANEL_ROOT.getElementById('qs_limit'), label = PANEL_ROOT.getElementById('qs_limit_val'), mode = config.analysis_limit_mode;
+    if (slider && label) label.textContent = MephistoI18n.searchLimit(mode, analysis_limit_value(mode, slider.value));
 }
 
 // for innerHTML: notate() and san_preview() pass unparseable engine text through verbatim

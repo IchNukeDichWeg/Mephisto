@@ -5,6 +5,8 @@ const {optionsShell} = require('../options-shell');
 // one method of the General page's class, or of the class every settings page extends
 const generalMethod = (name) => methodSrc(generalSource(), 'GeneralSettings', name);
 const pageMethod = (name) => methodSrc(source('src/options/util/SettingsPage.js'), 'SettingsPage', name);
+// the Analysis Limit's words, on a table of the test's own
+const searchLimitIn = (i18n) => vm.runInNewContext(`(${declSrc(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), 'searchLimit')})`, {t: (...a) => i18n.t(...a), nodes: (n) => i18n.nodes(n)});
 const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'];
 
 // ---- EVERY setting carries a hover description (user call 2026-08-15) ------------------------
@@ -3604,7 +3606,7 @@ const G7 = (() => {
 {
     const {ok, i18n, generalSrc} = G7;
     const code = ['ANALYSIS_LIMIT_MAX', 'analysis_limit_value', 'analysis_limit_label'].map(n => declSrc(generalSrc, n)).join('\n');
-    const c = vm.createContext({MephistoI18n: i18n, Math, Number});
+    const c = vm.createContext({MephistoI18n: {...i18n, searchLimit: searchLimitIn(i18n)}, Math, Number});
     vm.runInContext(code + '\nthis.v = analysis_limit_value; this.l = analysis_limit_label;', c);
     ok('G7: General analysis_limit_value: position 61 (and above, and junk) is no limit; time is seconds, depth is plies',
        c.v('time', 61) === null && c.v('time', 99) === null && c.v('time', 'x') === null && c.v('time', 1) === 1000 && c.v('time', 30) === 30000 && c.v('depth', 20) === 20,
@@ -4543,7 +4545,7 @@ const G7 = (() => {
     const out = {style: {}, cloneNode: (deep) => ({style: {}, deep, textContent: '',
         getBoundingClientRect() { measured++; return {width: 8 * Math.max(...this.textContent.split('\n').map(l => [...l].length))}; }, remove() { attached--; }})};
     try {
-        const c = vm.createContext({MephistoI18n: i18n, Math, Number,
+        const c = vm.createContext({MephistoI18n: Object.assign(i18n, {searchLimit: searchLimitIn(i18n)}), Math, Number,
             document: {body: {appendChild: (e) => { attached++; return e; }}}});
         const code = ['ANALYSIS_LIMIT_MAX', 'analysis_limit_value', 'analysis_limit_label', 'analysis_limit_fitted', 'fit_analysis_limit']
             .map(n => declSrc(gj, n)).join('\n');

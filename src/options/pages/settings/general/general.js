@@ -108,15 +108,7 @@ const analysis_limit_value = (mode, pos) => {
     if (mode === 'nodes') return Math.round(1e6 * Math.pow(1000, (p - 1) / 59));
     return p * 1000;
 };
-// nodes as 1.0M / 47M / 1.0B (MephistoI18n.nodes, the analysis readouts' format): two digits
-// on a log slider, and a steady width
-const analysis_limit_label = (mode, pos) => {
-    const v = analysis_limit_value(mode, pos);
-    if (v == null) return MephistoI18n.t('set.no_limit', 'No Limit');
-    if (mode === 'depth') return MephistoI18n.t('set.limit_depth_at', 'Depth {n}', {n: v});
-    if (mode === 'time') return `${v / 1000}s`;
-    return MephistoI18n.nodes(v);
-};
+const analysis_limit_label = (mode, pos) => MephistoI18n.searchLimit(mode, analysis_limit_value(mode, pos));
 // The readout's slot is as wide as the widest label of every mode in the active language, so the
 // slider's edge stays still while dragged and across modes. The CSS 92px fits "1.0B nodes" but not
 // ru "Без ограничения" or pt "Profundidade 60" (~117px): the track jumped at those stops.

@@ -6544,7 +6544,7 @@ print(json.dumps(r))`;
                       querySelectorAll: (s) => s === '[data-i18n-html]' ? [line] : []};
         const c = vm.createContext({navigator: {platform: 'MacIntel'}, PANEL_ROOT: root, readout_extras: () => '',
             sync_elo_slider() {}, annotate_hotkey_labels() {}, repaint_turn_switch() {}, update_snap_follow_button() {}, set_turn_switch() {}, repaint_setup_fen_msg() {},
-            paint_trap_ring() {}, paint_idle_detection() {}, paint_relay_status() {}, show_maia2_oppo_source() {}, rebuild_bot_row() {}, update_evaluation() {}, last_eval_string: null, sync_bot_row() {}, set_panel_lang() {}, paint_memory_label() {}});   // the status line has its own check (audit 3.1.337 POPUPHTML-1)
+            paint_trap_ring() {}, paint_idle_detection() {}, paint_relay_status() {}, show_maia2_oppo_source() {}, rebuild_bot_row() {}, update_evaluation() {}, last_eval_string: null, sync_bot_row() {}, set_panel_lang() {}, paint_memory_label() {}, paint_limit_label() {}});   // the status line has its own check (audit 3.1.337 POPUPHTML-1)
         c.self = c;
         vm.runInContext(isrc, c);
         c.MephistoI18n.setFallback(en); c.MephistoI18n.setStrings('de', de);
@@ -6601,7 +6601,7 @@ print(json.dumps(r))`;
                       querySelectorAll: (s) => s === '[data-i18n]' ? [side, follow].filter(n => n.dataset.i18n) : []};
         const c = vm.createContext({navigator: {platform: 'MacIntel'}, PANEL_ROOT: root, PANEL_TIP_HOST: root,
             sync_elo_slider() {}, annotate_hotkey_labels() {}, update_best_move_suffix() {}, update_best_move() {}, update_evaluation() {}, last_eval_string: null,
-            paint_trap_ring() {}, paint_idle_detection() {}, paint_relay_status() {}, show_maia2_oppo_source() {}, rebuild_bot_row() {}, sync_bot_row() {}, set_panel_lang() {}, paint_memory_label() {},   // the status line has its own check (audit 3.1.337 POPUPHTML-1)
+            paint_trap_ring() {}, paint_idle_detection() {}, paint_relay_status() {}, show_maia2_oppo_source() {}, rebuild_bot_row() {}, sync_bot_row() {}, set_panel_lang() {}, paint_memory_label() {}, paint_limit_label() {},   // the status line has its own check (audit 3.1.337 POPUPHTML-1)
             repaint_setup_fen_msg() {}, snap_crop: {x: 1}, snap_following: () => true});
         c.self = c;
         vm.runInContext(isrc, c);
@@ -6893,7 +6893,7 @@ print(json.dumps(r))`;
                       querySelectorAll: (s) => s === '[data-i18n-html]' ? [line] : []};
         const c = vm.createContext({PANEL_ROOT: root, PANEL_TIP_HOST: root, last_best_move_line: painted,
             sync_elo_slider() {}, annotate_hotkey_labels() {}, repaint_turn_switch() {}, update_snap_follow_button() {}, repaint_setup_fen_msg() {},
-            paint_trap_ring() {}, paint_idle_detection() {}, paint_relay_status() {}, show_maia2_oppo_source() {}, rebuild_bot_row() {}, sync_bot_row() {}, set_panel_lang() {}, paint_memory_label() {}, readout_extras: () => '', update_evaluation() {}, last_eval_string: null,
+            paint_trap_ring() {}, paint_idle_detection() {}, paint_relay_status() {}, show_maia2_oppo_source() {}, rebuild_bot_row() {}, sync_bot_row() {}, set_panel_lang() {}, paint_memory_label() {}, paint_limit_label() {}, readout_extras: () => '', update_evaluation() {}, last_eval_string: null,
             readout_text: (x) => typeof x === 'function' ? x() : x});
         c.self = c;
         vm.runInContext(isrc, c);
@@ -7541,7 +7541,7 @@ print(json.dumps(r))`;
         vm.runInContext(`const i18n = (k, d, v) => MephistoI18n.t(k, d, v);
             function sync_elo_slider() {} function annotate_hotkey_labels() {} function repaint_turn_switch() {}
             function update_snap_follow_button() {} function update_best_move_suffix() {} function show_maia2_oppo_source() {}
-            function set_panel_lang() {} function paint_memory_label() {} function sync_bot_row() {} function rebuild_bot_row() {}
+            function set_panel_lang() {} function paint_memory_label() {} function paint_limit_label() {} function sync_bot_row() {} function rebuild_bot_row() {}
             function repaint_setup_fen_msg() {} function update_evaluation() {} function paint_relay_status() {} var last_eval_string = null;
             ${idleSrc}${declSrc(src, 'html_of')}\n${fnOf('apply_language')}${fnOf('set_detection_status')}${fnOf('show_detection')}${fnOf('variant_label')}`, c);
         steps(c);
@@ -9626,7 +9626,7 @@ const G1 = (() => {
             + psrc.slice(psrc.indexOf('const esc_html = '), psrc.indexOf('\n\n', psrc.indexOf('const esc_html = '))) + '\n'
             + ['html_of', 'set_html', 'set_text', 'color_name', 'to_play_best', 'readout_text', 'update_best_move', 'update_best_move_suffix', 'update_evaluation', 'apply_language',
                'pawns_text', 'one_pass_expected', 'one_pass_pct', 'on_engine_evaluation', 'our_turn_now', 'show_best_move', 'on_engine_best_move', 'show_variant_over', 'show_no_move', 'say_why_not_autoplaying', 'autoplay_best_move', 'choose_move'].map(n => declSrc(psrc, n)).join('\n')
-            + '\nfunction set_panel_lang() {} function paint_memory_label() {}', c);   // apply_language sets the panel lang (SHOT-PANEL-15, own check)
+            + '\nfunction set_panel_lang() {} function paint_memory_label() {} function paint_limit_label() {}', c);   // apply_language sets the panel lang (SHOT-PANEL-15, own check)
         // a one-pass engine (Maia) answers once, in English, before the German table arrives
         vm.runInContext(`on_engine_evaluation(last_eval); on_engine_best_move('e2e4', null, true);`, c);
         const enLine = el.chess_line_1.innerHTML, enEval = el.evaluation.innerHTML;
@@ -9979,7 +9979,7 @@ const G1 = (() => {
         vm.runInContext(isrc, c);
         c.i18n = (k, d, v) => c.MephistoI18n.t(k, d, v);
         vm.runInContext(['setup_fen_msg_builder', 'setup_fen_msg', 'repaint_setup_fen_msg', 'html_of', 'apply_language'].map(n => declSrc(psrc, n)).join('\n')
-            + '\nfunction set_panel_lang() {} function paint_memory_label() {}'   // SHOT-PANEL-15 has its own check
+            + '\nfunction set_panel_lang() {} function paint_memory_label() {} function paint_limit_label() {}'   // SHOT-PANEL-15 has its own check
             // the held position arrives as the in-page carry (POPUP2: one carry per tab, no global stash)
             + '\nvar setup_fen = null, snap_crop = null, setup_view = null, snap_flipped = false, snap_side_set = false, turn = "w", IS_CONTENT_SCRIPT = true;\n'
             + `var setup_carry = {fen: '${fen}', view: 'white'};\n` + declSrc(psrc, 'restore_setup_state'), c);
@@ -11037,7 +11037,7 @@ const G1 = (() => {
             function update_snap_follow_button() {} function paint_idle_detection() {} function paint_relay_status() {} function show_maia2_oppo_source() {}
             function update_best_move_suffix() {} function repaint_setup_fen_msg() {} function update_evaluation() {} var last_eval_string = null;
             ${['bot_result', 'on_computer_play_page', 'bot_select_title', 'bot_row_signature', 'bot_custom', 'sync_bot_row', 'rebuild_bot_row', 'html_of', 'apply_language'].map(n => declSrc(s, n)).join('\n')}
-            function set_panel_lang() {} function paint_memory_label() {}
+            function set_panel_lang() {} function paint_memory_label() {} function paint_limit_label() {}
             sync_bot_row();`, c);
     } catch (e) { err = e.message; }
     const text = (id) => (sel.options.find(o => o.value === id) || {}).text;
@@ -11549,7 +11549,7 @@ const G1 = (() => {
             var i18n = (k, d, v) => MephistoI18n.t(k, d, v);
             var config = {variant: 'chess'}, CHESSJS_VARIANTS = ['chess'], MY_TAB_ID = 7, last_eval_string = null, bot_row_signature = null;
             var PANEL_ROOT = {getElementById: (id) => id === 'game-detection' ? EL : null, querySelectorAll: () => []};
-            function set_panel_lang() {} function paint_memory_label() {}   // SHOT-PANEL-15 has its own check
+            function set_panel_lang() {} function paint_memory_label() {} function paint_limit_label() {}   // SHOT-PANEL-15 has its own check
             var chrome = {runtime: {sendMessage: async () => ({error: 'x'})}, tabs: {get: (id, cb) => cb({id, url: URL}), connect: () => ({onDisconnect: {addListener() {}}})}};
             function sync_elo_slider() {} function annotate_hotkey_labels() {} function repaint_turn_switch() {} function update_snap_follow_button() {}
             function show_maia2_oppo_source() {} function rebuild_bot_row() {} function update_best_move_suffix() {} function update_evaluation() {} function sync_bot_row() {}
@@ -13003,7 +13003,7 @@ const G1 = (() => {
             PANEL_ROOT: {getElementById: (id) => id === 'qs_engine' ? sel : null},
             MephistoI18n: {apply: () => { opt[1].textContent = 'Maia (spielt wie eine Wertung)'; }},
             sync_elo_slider: noop, annotate_hotkey_labels: noop, repaint_turn_switch: noop, update_snap_follow_button: noop,
-            paint_idle_detection: noop, show_maia2_oppo_source: noop, update_best_move_suffix: noop, set_panel_lang: noop, paint_memory_label: noop,
+            paint_idle_detection: noop, show_maia2_oppo_source: noop, update_best_move_suffix: noop, set_panel_lang: noop, paint_memory_label: noop, paint_limit_label: noop,
             repaint_setup_fen_msg: noop, sync_bot_row: noop, rebuild_bot_row: noop, paint_relay_status: noop, update_evaluation: noop, last_eval_string: null,   // lane1-3 repaints
             paint_memory_label: noop,
         });
@@ -13931,7 +13931,7 @@ const G1 = (() => {
         const store = {}, box = {checked: true};
         const c2 = vm.createContext({JSON, store, MephistoConfig: {set: (k, v) => { store[k] = v; }}, PANEL_ROOT: {getElementById: () => box}, HOTKEY_TOGGLES: {help_mode: 'qs_help'},
             config: {help_mode: true, autoplay: false}, last_eval: {fen: ''}, setup_fen: null, search_active: false});
-        for (const n of ['request_clear_hint', 'keep_alive', 'keep_alive_wanted', 'mark_autoplay_overridden', 'our_side', 'is_remote', 'apply_live_config_key', 'push_config_and_resync']) c2[n] = () => {};
+        for (const n of ['request_clear_hint', 'keep_alive', 'keep_alive_wanted', 'mark_autoplay_overridden', 'show_limit_row', 'our_side', 'is_remote', 'apply_live_config_key', 'push_config_and_resync']) c2[n] = () => {};
         vm.runInContext(declsOf(psrc, ['move_owners_off', 'save_setting', 'on_toggle_changed']) + "; on_toggle_changed('autoplay', true);", c2);
         ok('PART-CALLS-1: a flipped switch is stored, and so is the move owner it replaces',
            store.autoplay === 'true' && store.help_mode === 'false' && c2.config.autoplay === true && box.checked === false, store);

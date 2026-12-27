@@ -5,8 +5,8 @@ const {fs, vm, ROOT, ok, MephistoControls, eq, declSrc, source, panelSource, fak
 const {fakeWorld, sections} = require('../fake-world'), {fakePage} = require('../fake-page');
 const src = panelSource(), html = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
 const page = vm.createContext({location: {protocol: 'https:'}, navigator: {}, console, chrome: fakeChrome({})}); page.self = page;
-vm.runInContext(source('src/scripts/config-store.js'), page);
-const {engineDefaults} = page.MephistoConfig;   // the real one
+for (const f of ['src/scripts/config-store.js', 'src/i18n/i18n.js']) vm.runInContext(source(f), page);
+const {engineDefaults} = page.MephistoConfig, {MephistoI18n} = page;   // the real ones
 const {world, decls, typos} = fakeWorld(src), {part, stuck} = sections();
 
 // ---- the fake panel: popup.html as a fake page, which writes down where the focus goes ----
@@ -17,11 +17,11 @@ function fake_root(log) {
 }
 
 const WIRES = [...declSrc(src, 'init_quick_settings').matchAll(/^    (\w+)\(\);/gm)].map(m => m[1]);
-const REAL = ['init_quick_settings', ...WIRES, 'on_toggle_changed', 'save_setting', 'change_setting', 'push_config_and_resync', 'HOTKEY_TOGGLES', 'SEARCH_BOUNDS', 'move_owners_off', 'apply_search_mode_ui',
+const REAL = ['init_quick_settings', ...WIRES, 'on_toggle_changed', 'save_setting', 'change_setting', 'push_config_and_resync', 'HOTKEY_TOGGLES', 'SEARCH_BOUNDS', 'move_owners_off', 'apply_search_mode_ui', 'is_one_pass', 'show_limit_row', 'paint_limit_label', 'analysis_limit_position', 'analysis_limit_value', 'ANALYSIS_LIMIT_MAX',
     'ONE_PASS_ENGINES', 'NO_CHESS960_ENGINES', 'NO_ELO_ENGINES', 'FAIRY_ENGINES', 'TRAPDOOR_ENGINES', 'FOURPC_ENGINES', 'TB_SHOW_MODES', 'PLAYSTYLE_STYLES', 'step_number_input', 'show_selected_name',
     'wire_opacity_slider', 'set_maia2_oppo', 'show_maia2_oppo_source', 'sync_elo_slider', 'paint_elo_slider', 'elo_range', 'elo_stops', 'elo_cap', 'ELO_RANGE', 'FULL_STRENGTH_ELO', 'bot_select_title', 'update_tb_show_row',
     'on_config_storage_changed', 'ARROW_COLOR_KEYS', 'LIVE_CONFIG_KEYS', 'DISPLAY_KEYS', 'apply_live_config_key', 'apply_engine_strength_key', 'mark_config_resync', 'sync_quick_settings', 'apply_engine_size', 'clamp_compute_time', 'read_config', 'DEFAULT_ENGINE', 'ANALYSIS_LIMIT_MODES', 'RODENT_ENGINES'];
-const CONFIG = {engine: 'stockfish-19-nnue', variant: 'chess', search_mode: 'time', compute_time: 300, compute_depth: 15, autoplay: false, help_mode: false, manual_mode: false, simon_says_mode: false, threads: 2, memory: 64,
+const CONFIG = {engine: 'stockfish-19-nnue', variant: 'chess', search_mode: 'time', analysis_limit_mode: 'time', analysis_limit: null, compute_time: 300, compute_depth: 15, autoplay: false, help_mode: false, manual_mode: false, simon_says_mode: false, threads: 2, memory: 64,
     multiple_lines: 1, move_time: 200, elo: 0, maia3_elo: 1500, maia2_oppo_elo: 1600, playstyle: 'balanced', fourpc_mode: 'ffa', tablebase_show: 'both', tablebase: true, bot_trick_game: ''};
 function panel(config = {}, more = {}) {
     const log = [], root = fake_root(log), store = {...more.store}, width = {now: 1}, timers = new Map(); let timer = 0;
@@ -30,7 +30,7 @@ function panel(config = {}, more = {}) {
         own_book: 'old', tablebase_data: 'old', i18n: (k, d) => d, self: {MephistoPanel: {flipTurn: () => log.push('flipTurn')}}, setTimeout: f => { timers.set(++timer, f); return timer; }, clearTimeout: i => timers.delete(i), PANEL_BOOTED: true, read_arrow_opacity: () => 80, arrow_eval_side_of: v => v,
         resync_after_config_change: false, on_settled_change: (el, f) => el.addEventListener('change', f), our_side: () => 'white', is_remote: () => !!more.remote, effective_multipv: () => width.now, tb_show: () => st.config.tablebase_show,
         read_panel_style: () => more.style === undefined ? {opacity: 80, dock: 'left'} : more.style, keep_alive_wanted: () => false, request_remote_configure: (o) => { log.push('configure ' + JSON.stringify(o)); return Promise.resolve(); },
-        MephistoControls, MephistoConfig: {get: k => store[k] ?? null, set: (k, v) => { store[k] = v; }, defaultThreads: () => 4, engineDefaults, liveEngine: e => e, theme: () => 'light', ARROW_PALETTES: ['default', 'colorblind', 'custom'], applyEngineBudgetRule: e => (e === 'cloud-stockfish-online' ? 'depth' : 'time')},
+        MephistoControls, MephistoI18n, MephistoConfig: {get: k => store[k] ?? null, set: (k, v) => { store[k] = v; }, defaultThreads: () => 4, engineDefaults, liveEngine: e => e, theme: () => 'light', ARROW_PALETTES: ['default', 'colorblind', 'custom'], applyEngineBudgetRule: e => (e === 'cloud-stockfish-online' ? 'depth' : 'time')},
         // the page and the reload read the settings at this moment: a value written after them is lost
         push_config: () => { log.push('push'); P.pushed = {...st.config}; }, panel_reload: () => { log.push('reload'); P.reloaded = {...store}; }, stop_current_engine: () => { log.push('stop_current_engine'); P.stopped = {...store}; }, ...more.state};
     const P = {log, root, store, st, width, el: id => root.byId[id], fns: world(REAL, st), pushed: null, reloaded: null,
@@ -87,6 +87,16 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
     eq('WIRE-LIMIT: switching to Depth stores it, pushes it and gives the box the depth and its bounds', [L.st.config.search_mode, L.stored('search_mode'), L.pushed.search_mode, L.el('qs_search').value, L.el('qs_search').max, lim('99')],
         ['depth', 'depth', 'depth', 15, 60, [60, 60, 60, 60]]);
     L.set('qs_search_mode', 'junk'); ok('WIRE-LIMIT: anything but depth is time', L.st.config.search_mode === 'time');
+    // While no move is owed the row is the Analysis Limit, which ends that search; the Search row did nothing then
+    const row = P => [P.el('qs_limit_row').hidden ? '' : 'limit', P.el('qs_search_row').hidden ? '' : 'search', P.el('qs_limit').value, P.el('qs_limit_val').textContent].join(' ').trim();
+    const R = panel({analysis_limit: null}), flip = (key, on) => { R.fns.on_toggle_changed(key, on); return row(R); };
+    eq('WIRE-LIMIT: only looking at a board, the row is the Analysis Limit in force; with Autoplay it is the search again', [row(R), flip('autoplay', true), flip('help_mode', true), flip('help_mode', false)],
+        ['limit  30 30s', 'search 61 No Limit', 'limit  30 30s', 'limit  30 30s']);
+    eq('WIRE-LIMIT: Manual Mode has no limit until one is set; a host and a one-pass net keep the Search row', [row(panel({manual_mode: true, analysis_limit: null})), row(panel({engine: 'sf-native'}, {remote: true})), row(panel({engine: 'maia3'}))].map(r => r.trim().split(' ')[0]).concat(panel({manual_mode: true, analysis_limit: null}).el('qs_limit_val').textContent),
+        ['limit', 'search', 'search', 'No Limit']);
+    R.set('qs_limit', '45', 'input'); const dragged = [R.el('qs_limit_val').textContent, R.st.config.analysis_limit]; R.set('qs_limit', '45');
+    eq('WIRE-LIMIT: dragging shows the limit, letting go stores, pushes and applies it', [dragged, R.st.config.analysis_limit, R.stored('analysis_limit'), R.pushed.analysis_limit], [['45s', null], 45, 45, 45]);
+    R.live({analysis_limit_mode: 'depth', analysis_limit: 20}); eq('WIRE-LIMIT: a change in Settings shows in the open panel', row(R), 'limit  20 Depth 20');
 }
 // ---- Threads, Memory, Multi Lines ----
 {

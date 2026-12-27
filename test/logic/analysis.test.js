@@ -3217,7 +3217,8 @@ globalThis.largeBoardTable = () => {
        JSON.stringify(got.de) === JSON.stringify(['950 Knoten', '91 Tsd. Knoten', '1,0 Mio. Knoten', '4,2 Mio. Knoten', '245 Mio. Knoten', '1,0 Mrd. Knoten']), got.de);
     // every reader goes through it: the two analysis metas and the Settings Analysis Limit
     ok('...the analysis meta, the large board meta and the Settings readout all use it, none builds its own "k"',
-       /nodesText\(res\.nodes\)/.test(aj) && !/nodes \/ 1000\)\.toFixed/.test(aj + gj) && /return MephistoI18n\.nodes\(v\);/.test(gj));
+       /nodesText\(res\.nodes\)/.test(aj) && !/nodes \/ 1000\)\.toFixed/.test(aj + gj) && /MephistoI18n\.searchLimit\(mode, /.test(gj)
+       && /: nodes\(value\);/.test(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8')));
 }
 // ---- audit 3.1.343 ANALYSIS-VIS-15: a loaded book's size is grouped in the page's language ----
 (async () => {

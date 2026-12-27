@@ -282,10 +282,17 @@ function nodes(count) {
     return t(unit[1], unit[2], {n: num(x, x < 9.95 ? 1 : 0)});
 }
 
+// An Analysis Limit in the words of its unit: plies, milliseconds or nodes; null is No Limit.
+function searchLimit(mode, value) {
+    if (value == null) return t('set.no_limit', 'No Limit');
+    if (mode === 'depth') return t('set.limit_depth_at', 'Depth {n}', {n: value});
+    return mode === 'time' ? `${value / 1000}s` : nodes(value);
+}
+
 root.MephistoI18n = {
     LANGUAGES, LANG_CODES, DEFAULT_LANG, pickLanguage,
     t, apply, use, setStrings, setFallback, fetchLocale, localeTable, format, num, bytes,
-    ERRORS, errText, errMsg, fail, nativeSetup, nativeUpdate, nodes,
+    ERRORS, errText, errMsg, fail, nativeSetup, nativeUpdate, nodes, searchLimit,
     get lang() { return current; },
 };
 
