@@ -102,7 +102,9 @@ export function wireFilter(page) {
             next.focus({preventScroll: true});
         });
         resetButtons.set(row, b);
-        (row.querySelector('.set-mix-reset') || row).appendChild(b);
+        // beside the control: the help and the "Needs ..." line under it each take a whole line
+        const under = [...row.children].find(e => e.matches('.set-help, .set-needs'));
+        (row.querySelector('.set-mix-reset') || row).insertBefore(b, under || null);
         return b;
     };
     const apply = () => {

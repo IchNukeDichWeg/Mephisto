@@ -379,6 +379,9 @@ function boot(stored = {}, page = 'general') {
         [['multiple_lines_range', 'threat_row', 'live_classify_row', 'live_classify_which_row', 'lichess_token_input', 'humanize_model_row', 'humanize-mix', 'Toggle Autoplay', 'Macro 1'].sort(), 'Changed only (9)']);
     eq('IDEA-12: a changed setting whose row another setting hides (a Grind limit with Grind Mode off) is neither shown nor counted', [p.pg.changedRows('.set-row, .set-key, .set-mix').size, rows.includes('grind_max_games_row')], [10, false]);
     eq('IDEA-12: a Reset on each, but not on what the user supplied (the token) nor on a key', [p.buttons().length, !!p.resetIn('lichess_token_input'), !!p.resetIn('threat_row')], [7, false, true]);
+    const spot = (id) => p.resetIn(id).parentElement.children.map(e => ['set-lbl', 'set-ctl', 'set-reset', 'set-help', 'set-needs'].find(k => e.classes.has(k)));
+    eq('IDEA-12: a Reset stands beside the control, before the lines under it', [spot('multiple_lines_range'), spot('humanize_model_row')],
+        [['set-lbl', 'set-ctl', 'set-reset', 'set-help'], ['set-lbl', 'set-ctl', 'set-reset', 'set-help', 'set-needs']]);
     p.$('settings_filter').value = 'threat'; p.$('settings_filter').fire('input');
     ok('IDEA-12: the search box narrows the changed rows', p.shown().includes('threat_row') && !p.shown().includes('multiple_lines_range') && !p.shown().includes('Macro 1'), p.shown());
     p.$('settings_filter').value = ''; p.$('settings_filter').fire('input');

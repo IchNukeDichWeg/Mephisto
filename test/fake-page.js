@@ -43,7 +43,7 @@ class El {
     get selectedOptions() { return this.options.filter(o => o.value === this.value); }
     // a node has one parent: adding it somewhere takes it out of where it was, as in the DOM
     detach() { const p = this.parentElement; if (p instanceof El) p.children = p.children.filter(c => c !== this); }
-    insertBefore(e) { this.appendChild(e); this.children.unshift(this.children.pop()); return e; }
+    insertBefore(e, before) { this.appendChild(e); if (before) { this.children.pop(); this.children.splice(this.children.indexOf(before), 0, e); } return e; }
     appendChild(e) {
         if (e instanceof El) e.detach();
         e.parentElement = this; this.children.push(e);
@@ -54,7 +54,7 @@ class El {
     }
     add(o) { this.appendChild(o); if (o.selected) this.value = o.value; }
     append(...es) { es.forEach(e => typeof e === 'object' && this.appendChild(e)); }
-    prepend(...es) { es.forEach(e => typeof e === 'object' && this.insertBefore(e)); }
+    prepend(...es) { es.forEach(e => typeof e === 'object' && this.insertBefore(e, this.children[0])); }
     replaceChildren(...es) { this.children = []; this.append(...es); }
     remove() { this.detach(); this.parentElement = sink; const gone = new Set([this, ...this.descendants()]); this.page.all = this.page.all.filter(e => !gone.has(e)); }
     cloneNode() { return new El(this.tag, {...this.attrs}, this.page); }
@@ -83,6 +83,7 @@ class El {
     scoped(q) { const m = q.match(/^:scope\s*>\s*(.+)$/); return m ? this.children.filter(c => c instanceof El && this.page.match(m[1])(c)) : this.descendants().filter(this.page.match(q)); }
     querySelector(q) { return this.scoped(q)[0] ?? null; }
     querySelectorAll(q) { return this.scoped(q); }
+    matches(q) { return this.page.match(q)(this); }
     contains(o) { return o === this || this.descendants().includes(o); }
     closest(q) { const m = this.page.match(q); for (let e = this; e instanceof El; e = e.parentElement) if (m(e)) return e; return null; }
     focus() { this.page.doc.activeElement = this; } blur() {} click() { this.fire('click'); } select() {} scrollIntoView() {} showModal() {} close() {}
