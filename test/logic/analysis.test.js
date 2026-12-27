@@ -3233,21 +3233,18 @@ globalThis.largeBoardTable = () => {
        /nodesText\(res\.nodes\)/.test(aj) && !/nodes \/ 1000\)\.toFixed/.test(aj + gj) && /MephistoI18n\.searchLimit\(mode, /.test(gj)
        && /: nodes\(value\);/.test(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8')));
 }
-// ---- audit 3.1.343 ANALYSIS-VIS-15: a loaded book's size is grouped in the page's language ----
+// ---- audit 3.1.343 ANALYSIS-VIS-15: a loaded book's size is grouped, as in Settings and in the panel ----
 (async () => {
     const an = analysisSource();
     const said = [];
-    const c = vm.createContext({console, Intl, $: () => null, cfg: () => false, anVariant: () => 'chess', status: (t) => said.push(t),
+    const c = vm.createContext({console, $: () => null, cfg: () => false, anVariant: () => 'chess', status: (t) => said.push(t),
         positions: [], cursor: 0, Core: {clamp: (x) => x, parsePgn: () => []}});
     vm.runInContext('var bookMoves = null; const lookupPolyglot = () => [];\n' + decls(an, 'tr', 'countText', 'onBookFile', 'noteRow', 'renderBook') + KEYOF, c);
     // 12,345 distinct (made-up but distinct) position keys
     const book = {};
     for (let i = 0; i < 12345; i++) book[`8/8/8/8/8/8/8/${i} w - - 0 1`] = ['e2e4'];
     await c.onBookFile({target: {files: [{name: 'big.json', text: async () => JSON.stringify(book)}], value: 'x'}});
-    ok('ANALYSIS-VIS-15: a 12345-position book reads "12,345 positions" in English, not "12345"', /big\.json, 12,345 positions/.test(said[0] || ''), said[0]);
-    c.MephistoI18n = {lang: 'de', t: (k, d, v) => String(d).replace(/\{(\w+)\}/g, (m, x) => String(v[x]))};
-    ok('ANALYSIS-VIS-15: ...and the grouping follows the page language, not the browser (German 12.345)',
-       vm.runInContext('countText(12345)', c) === '12.345', vm.runInContext('countText(12345)', c));
+    ok('ANALYSIS-VIS-15: a 12345-position book reads "12\'345 positions", not "12345"', /big\.json, 12'345 positions/.test(said[0] || ''), said[0]);
 })().catch(e => { fails++; console.log('FAIL ANALYSIS-VIS-15 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.343 ANALYSIS-VIS-18: Compare nets names the nets as the Human model select does ----
 (async () => {

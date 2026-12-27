@@ -2256,11 +2256,7 @@ function nps_is_trustworthy(line) {
     return (line.nodes / line.nps) * 1000 >= NPS_MIN_MS;
 }
 
-// grouped Swiss-style, the one grouping in the panel (never toLocaleString: it gave 1,234,567 next to
-// 1'019'100 NPS): 1019100 -> "1'019'100"
-function group_digits(n) {
-    return Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, "'");
-}
+const {count: group_digits} = MephistoI18n;
 
 // 1019100 -> "1'019'100 NPS"
 function format_nps(n) {

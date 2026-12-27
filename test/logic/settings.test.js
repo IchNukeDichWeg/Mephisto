@@ -1,6 +1,6 @@
 // Logic checks: the options pages, config store and locales.
 // Run alone with: node test/logic/settings.test.js
-const {fs, vm: nodeVm, ROOT, ok, eq, declSrc, methodSrc, panelFiles, panelSource, source, contentSource, workerSource, reviewSource, analysisSource, generalSource, WORKER_FILES, theme, contrast, settings, liveKeys} = require('./harness');
+const {fs, vm: nodeVm, ROOT, ok, eq, declSrc, methodSrc, panelFiles, panelSource, source, contentSource, workerSource, reviewSource, analysisSource, generalSource, WORKER_FILES, theme, contrast, settings, texts, liveKeys} = require('./harness');
 // general.js takes `t` off MephistoI18n once at its top; a context for one piece of it, given the one, has the other
 const vm = {...nodeVm, createContext: (o = {}) => nodeVm.createContext(o.MephistoI18n && !o.t ? Object.assign(o, {t: (...a) => o.MephistoI18n.t(...a)}) : o)};
 const {optionsShell} = require('../options-shell');
@@ -3213,7 +3213,7 @@ const G7 = (() => {
     const general = (doc = {}, extra = {}) => {
         const c = vm.createContext(Object.assign({console: {warn() {}, log() {}}, Event, Promise, JSON, Math, setTimeout: () => 0, MephistoClassify: classes.MephistoClassify,
             MephistoI18n: i18n, MephistoConfig: settings, document: Object.assign({getElementById: () => null, querySelectorAll: () => [], addEventListener() {}}, doc)}, extra));
-        c.MephistoConfig = {__proto__: settings, ...c.MephistoConfig};
+        c.MephistoI18n = {count: texts.count, ...c.MephistoI18n}; c.MephistoConfig = {__proto__: settings, ...c.MephistoConfig};
         c.self = c;
         const body = generalSrc.replace(/^import .*$/mg, '').replace(/^export default (\{[\s\S]*\});/m, 'define($1);');
         vm.runInContext('var __mod; const define = (m) => { __mod = m; }; const refreshLimitWarnings = () => {};'

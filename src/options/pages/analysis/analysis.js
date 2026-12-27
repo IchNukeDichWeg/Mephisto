@@ -12,12 +12,7 @@ const Core = self.MephistoReviewCore, {scoreText, evalLabel} = Core;
 const {ENGINES, MAIA_BANDS, makeEngine, retune, nativeHostAvailable,
        takesRating, ratingSteps, ratingFor, humanLabel} = self.MephistoEngines;
 
-// A count grouped in the page's language: a Polyglot book holds millions of positions, and
-// "2345678 positions" cannot be read at a glance. Never the browser's own locale.
-const countText = (n) => {
-    const lang = typeof MephistoI18n !== 'undefined' && MephistoI18n.lang || 'en';
-    try { return new Intl.NumberFormat(lang, {maximumFractionDigits: 0}).format(n); } catch (e) { return String(n); }
-};
+const {count: countText} = MephistoI18n;
 // A decimal in the page's language (41,2 in German), with the same no-MephistoI18n fallback as tr() in lines.js
 const numText = (x, digits) => (typeof MephistoI18n !== 'undefined' ? MephistoI18n.num(x, digits) : Number(x).toFixed(digits));
 

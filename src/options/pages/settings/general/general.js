@@ -3,6 +3,7 @@ import {refreshLimitWarnings} from "../../../util/limits.js";
 import {openSection} from "../../../util/contents.js";
 
 const {t} = MephistoI18n;
+const {count: groupDigits} = MephistoI18n;
 
 // What a move losing `lossCp` from an equal position is worth, with lila's WinPercent.scala (PR #11148)
 // and AccuracyPercent.scala: 110cp = 10% win-drop, 230cp = 20%, 377cp = 30%, where the defaults sit.
@@ -43,12 +44,6 @@ function offWord(input) {
     const word = Object.assign(document.createElement('span'), {className: 'set-unit'});
     input.closest('.set-ctl').prepend(word);
     return (off) => { word.textContent = off ? t('ui.off', 'Off') : ''; };
-}
-
-// A visible count, grouped like the panel's NPS readout (popup.js group_digits): 3456789 -> "3'456'789".
-// Never the bare toLocaleString: it follows the browser locale, 3,456,789 on an en-US browser.
-function groupDigits(n) {
-    return Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, "'");
 }
 
 function statusLine(id) {

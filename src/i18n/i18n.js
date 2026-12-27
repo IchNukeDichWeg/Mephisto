@@ -58,6 +58,12 @@ function num(x, digits = 0) {
     return DECIMAL_COMMA.has(current) ? s.replace('.', ',') : s;
 }
 
+// A count of positions, games or nodes per second, grouped the Swiss way wherever one is shown: 3456789 is 3'456'789.
+// Never the bare toLocaleString, which follows the browser's locale.
+function count(n) {
+    return Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, "'");
+}
+
 // a byte count with the UI language's unit (ru МБ, fr Mo)
 function bytes(b) {
     return b >= 1e9 ? t('unit.gb', '{n} GB', {n: num(b / 1e9, 2)})
@@ -291,7 +297,7 @@ function searchLimit(mode, value) {
 
 root.MephistoI18n = {
     LANGUAGES, LANG_CODES, DEFAULT_LANG, pickLanguage,
-    t, apply, use, setStrings, setFallback, fetchLocale, localeTable, format, num, bytes,
+    t, apply, use, setStrings, setFallback, fetchLocale, localeTable, format, num, count, bytes,
     ERRORS, errText, errMsg, fail, nativeSetup, nativeUpdate, nodes, searchLimit,
     get lang() { return current; },
 };
