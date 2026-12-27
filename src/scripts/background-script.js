@@ -232,6 +232,75 @@ function askerTabId(msg, sender) {
   return sender.tab?.id ?? ((own && Number.isInteger(msg.tabId)) ? msg.tabId : undefined);
 }
 
+// WHO ANSWERS WHAT. A message names itself with one key that holds something, {explorerLookup: {fen, db}}; keys beside
+// it are details. A handler gets the message, its sender and the sender's tab id (undefined for a page of ours).
+// Its result, or {error} when it throws or rejects, is the answer.
+const ANSWERS = {
+  panelWasOpen: (msg, sender, tabId) => panelWasOpen(tabId, msg.askedAt),
+  needPage: (msg, sender) => ensurePage(askerTabId(msg, sender)).then(ok => ({ok})),   // the toolbar popup is about to talk to its tab
+  nativeHostsSeen: () => nativeHostsSeen(),
+  getZoom: (msg, sender, tabId) => pageZoom(tabId),
+  // answered when the document is ready, so 'init' only goes to a live listener
+  ensureOffscreen: () => ensureOffscreen().then(() => ({ok: true})),
+  getPanelAssets: (msg, sender, tabId) => answerPanelAssets(msg.getPanelAssets, tabId),
+  // the panel's scripts, into the document that opens a panel: it asks once
+  needPanel: (msg, sender, tabId) => chrome.scripting.executeScript({target: {tabId, documentIds: [sender.documentId]}, files: PANEL_FILES})
+    .then(() => ({ok: true})),
+  // The panel cannot fetch extension URLs (web_accessible_resources is empty).
+  i18nStrings: (msg) => panelStrings(msg.i18nStrings.lang),
+  getPieces: (msg) => buildPieces(msg.pieceSet, msg.pieceExt).then(pieces => ({pieces})),
+  needClassifier: (msg, sender, tabId) => injectClassifier(tabId),
+
+  // Every lookup about the game or the opponent is fetched HERE, never from the page's isolated
+  // world, so the game tab's network log never carries it.
+  explorerLookup: (msg) => explorerLookup(msg.explorerLookup),
+  streamerLookup: (msg) => streamerLookup(msg.streamerLookup),
+  oppPrepLookup: (msg) => oppPrepLookup(msg.oppPrepLookup),
+  playerBookLookup: (msg) => playerBookLookup(msg.playerBookLookup),
+  tablebaseLookup: (msg) => tablebaseLookup(msg.tablebaseLookup),
+  cloudAnalyse: (msg) => cloudAnalyse(msg.cloudAnalyse),
+  chesscomAnalyze: (msg) => chesscomAnalyze(msg.chesscomAnalyze),
+  backendFetch: (msg) => backendFetch(msg.backendFetch),
+  // `moves: null` = NO BOOK LOADED (the panel stops asking); [] = loaded, nothing here.
+  bookLookup: (msg) => MephistoBooks.probe(msg.bookLookup.fen).then(moves => ({moves})),
+  puzzleLookup: ({puzzleLookup: {fen, site}}) => PuzzleDB.lookup(fen, site).then(rec => ({solution: rec?.s || null, rating: rec?.r ?? null})),
+
+  // the options pages: a book or a tablebase folder that changed, what the folder holds
+  bookChanged: () => bookChanged(),
+  tbChanged: () => tablebaseFolderChanged(),
+  tbInfo: () => tbInfoForSettings(),
+  diagnostics: (msg) => buildDiagnostics(msg.diagnostics),
+  // Is this a COMPLETE install? The update-only archive omits lib/engine and lib/ort.
+  assetsCheck: () => checkBundledAssets(),
+  updateReady: () => updateReady(),
+  updateCheck: (msg) => updateCheck(msg.updateCheck.force),   // `true` from the panel (cached), `{force}` from the Updates page
+  openUpdates: () => openUpdates({mephisto_focus_updates: true}),
+  startUpdate: () => openUpdates({mephisto_autostart_update: Date.now()}),
+
+  // A /practice/custom drill with no fen in the URL.
+  ccPracticeFen: (msg, sender) => chesscomHeaderFen(sender.tab, /^https:\/\/www\.chess\.com\/practice\/custom/, 'not a practice tab'),
+  // chess.com /analysis: a position loaded through Set Up Position states its side to move nowhere in
+  // the DOM or the URL, so the panel took White. Analysis pages only, never a live game.
+  ccStartFen: (msg, sender) => chesscomHeaderFen(sender.tab, /^https:\/\/www\.chess\.com\/analysis(\/|\?|#|$)/, 'not an analysis tab'),
+  botExploit: (msg, sender) => tabOfAsker(msg, sender).then(tab => botExploit(tab, msg.botExploit)).catch(e => ({ok: false, why: String(e)})),
+  captureAndRecognize: (msg, sender) => captureAndRecognize(msg, sender),
+  // Is somebody at the computer? Grind Mode asks before it starts a game; 15 s is the least Chrome takes.
+  idleSeconds: (msg) => chrome.idle.queryState(Math.max(15, msg.idleSeconds)).then(state => ({state})),
+  // the debugger's mouse, on the asker's tab
+  cdpClick: (msg, sender) => answerClick(msg, askerTabId(msg, sender)),
+  cdpDrag: (msg, sender) => answerDrag(msg, askerTabId(msg, sender)),
+  cdpHover: (msg, sender) => answerHover(msg, askerTabId(msg, sender)),
+  cdpWarm: (msg, sender) => answerWarm(msg, sender, askerTabId(msg, sender)),
+};
+// Told, not asked: no answer.
+const NOTICES = {
+  panelState: (msg, sender, tabId) => notePanelState(tabId, msg.panelState),
+  bgTrace: (msg) => noteTrace(msg.bgTrace),
+  openUrl: (msg) => openUrl(msg.openUrl),
+  openOptions: () => chrome.runtime.openOptionsPage(),
+  openReview: (msg) => openReview(msg.openReview),
+};
+
 chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
   // Engine output, by far the most frequent message. It reaches extension pages only: relayed to the panel's tab,
   // whose id starts the clientId (the toolbar popup hears the engine document itself).
@@ -241,71 +310,13 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
     return;
   }
   const tabId = sender.tab?.id;
-  // answers with the result, or {error} when it rejects
-  const reply = (p) => { Promise.resolve(p).then(sendResponse).catch(e => sendResponse({error: String(e)})); return true; };
-  if (msg.panelState) return void notePanelState(tabId, msg.panelState);
-  if (msg.panelWasOpen) return reply(panelWasOpen(tabId, msg.askedAt));
-  // the toolbar popup is about to talk to its tab
-  if (msg.needPage) return reply(ensurePage(askerTabId(msg, sender)).then(ok => ({ok})));
-  if (msg.nativeHostsSeen) return reply(nativeHostsSeen());
-  if (msg.getZoom) return reply(pageZoom(tabId));
-  // answered when the document is ready, so 'init' only goes to a live listener; {error} when there is none
-  if (msg.ensureOffscreen) return reply(ensureOffscreen().then(() => ({ok: true})));
-  if (msg.getPanelAssets) return reply(answerPanelAssets(msg.getPanelAssets, tabId));
-  // The panel's scripts, into the document that opens a panel: it asks once.
-  if (msg.needPanel) {
-    return reply(chrome.scripting.executeScript({target: {tabId: sender.tab.id, documentIds: [sender.documentId]}, files: PANEL_FILES})
-      .then(() => ({ok: true})));
-  }
-  // Every lookup about the game or the opponent is fetched HERE, never from the page's isolated
-  // world, so the game tab's network log never carries it.
-  if (msg.explorerLookup) return reply(explorerLookup(msg.explorerLookup));
-  if (msg.streamerLookup) return reply(streamerLookup(msg.streamerLookup));
-  if (msg.oppPrepLookup) return reply(oppPrepLookup(msg.oppPrepLookup));
-  if (msg.playerBookLookup) return reply(playerBookLookup(msg.playerBookLookup));
-  // Is this a COMPLETE install? The update-only archive omits lib/engine and lib/ort.
-  if (msg.assetsCheck) return reply(checkBundledAssets());
-  if (msg.updateReady) return reply(updateReady());
-  if (msg.openUpdates) return reply(openUpdates({mephisto_focus_updates: true}));
-  if (msg.startUpdate) return reply(openUpdates({mephisto_autostart_update: Date.now()}));
-  // `true` from the panel (cached), `{force}` from the Updates page
-  if (msg.updateCheck) return reply(updateCheck(msg.updateCheck.force));
-  if (msg.chesscomAnalyze) return reply(chesscomAnalyze(msg.chesscomAnalyze));
-  if (msg.botExploit) return reply(tabOfAsker(msg, sender).then(tab => botExploit(tab, msg.botExploit)).catch(e => ({ok: false, why: String(e)})));
-  if (msg.tablebaseLookup) return reply(tablebaseLookup(msg.tablebaseLookup));
-  if (msg.tbInfo) return reply(tbInfoForSettings());
-  if (msg.tbChanged) return reply(tablebaseFolderChanged());   // from the options page
-  if (msg.needClassifier) return reply(injectClassifier(tabId));
-  // A /practice/custom drill with no fen in the URL.
-  if (msg.ccPracticeFen) return reply(chesscomHeaderFen(sender.tab, /^https:\/\/www\.chess\.com\/practice\/custom/, 'not a practice tab'));
-  // chess.com /analysis: a position loaded through Set Up Position states its side to move nowhere in
-  // the DOM or the URL, so the panel took White. Analysis pages only, never a live game.
-  if (msg.ccStartFen) return reply(chesscomHeaderFen(sender.tab, /^https:\/\/www\.chess\.com\/analysis(\/|\?|#|$)/, 'not an analysis tab'));
-  // `moves: null` = NO BOOK LOADED (the panel stops asking); [] = loaded, nothing here.
-  if (msg.bookLookup) return reply(MephistoBooks.probe(msg.bookLookup.fen).then(moves => ({moves})));
-  if (msg.bookChanged) return reply(bookChanged());
-  if (msg.bgTrace) return void noteTrace(msg.bgTrace);
-  if (msg.diagnostics) return reply(buildDiagnostics(msg.diagnostics));
-  if (msg.puzzleLookup) {
-    return reply(PuzzleDB.lookup(msg.puzzleLookup.fen, msg.puzzleLookup.site)
-      .then(rec => ({solution: rec?.s || null, rating: rec?.r ?? null})));
-  }
-  // The panel cannot fetch extension URLs (web_accessible_resources is empty).
-  if (msg.i18nStrings) return reply(panelStrings(msg.i18nStrings.lang));
-  if (msg.cloudAnalyse) return reply(cloudAnalyse(msg.cloudAnalyse));
-  if (msg.captureAndRecognize) return reply(captureAndRecognize(msg, sender));
-  if (msg.getPieces) return reply(buildPieces(msg.pieceSet, msg.pieceExt).then(pieces => ({pieces})));
-  if (msg.backendFetch) return reply(backendFetch(msg.backendFetch));
-  // Is somebody at the computer? Grind Mode asks before it starts a game; 15 s is the least Chrome takes.
-  if (msg.idleSeconds) return reply(chrome.idle.queryState(Math.max(15, msg.idleSeconds)).then(state => ({state})));
-  // Tab rules: askerTabId.
-  if (msg.cdpClick) return reply(answerClick(msg, askerTabId(msg, sender)));
-  if (msg.cdpDrag) return reply(answerDrag(msg, askerTabId(msg, sender)));
-  if (msg.cdpHover) return reply(answerHover(msg, askerTabId(msg, sender)));
-  if (msg.cdpWarm) return reply(answerWarm(msg, sender, askerTabId(msg, sender)));
-  if (msg.openUrl) return void openUrl(msg.openUrl);
-  if (msg.openOptions) return void chrome.runtime.openOptionsPage();
-  if (msg.openReview) return void openReview(msg.openReview);
+  const known = (table) => Object.keys(msg).find(key => msg[key] && Object.hasOwn(table, key));
+  const notice = known(NOTICES);
+  if (notice) return void NOTICES[notice](msg, sender, tabId);
+  const question = known(ANSWERS);
+  if (!question) return;   // meant for the engine document or an options page
+  (async () => ANSWERS[question](msg, sender, tabId))().then(sendResponse).catch(e => sendResponse({error: String(e)}));
+  return true;
 });
 
 // Panel assets, fetched extension-side and inlined (no page-visible extension URLs)

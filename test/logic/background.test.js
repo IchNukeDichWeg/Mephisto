@@ -317,6 +317,18 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
         eq('WORKER: ...and nothing in it is read as a request', [await out('7', {openReview: '1. e4', startUpdate: true}), w.did.splice(0)], ['no answer', ['tab 7 line']]);
     }
     {
+        // a message is named by its first key, {explorerLookup: {...}}; those of the engine document and of a tab are not the worker's
+        const w = workerSource(), table = (name) => Object.keys(vm.runInNewContext(declSrc(w, name) + `;${name}`)), told = table('NOTICES'), asked = table('ANSWERS');
+        const walk = (dir) => fs.readdirSync(ROOT + '/' + dir, {withFileTypes: true}).flatMap(e => e.isDirectory() ? walk(`${dir}/${e.name}`) : /\.m?js$/.test(e.name) ? [`${dir}/${e.name}`] : []);
+        const pages = walk('src').filter(f => f !== 'src/scripts/background-script.js').map(f => source(f)).join('\n');
+        const sent = [...new Set([...pages.matchAll(/runtime\.sendMessage\(\s*\{(\w+)/g)].map(m => m[1]))].filter(k => !['toOffscreen', 'fromOffscreen'].includes(k));
+        eq('WORKER: every message a page sends has a handler, in one table', [sent.length > 30, sent.filter(k => told.includes(k) === asked.includes(k))], [true, []]);
+        eq('WORKER: ...and every handler has a message that is sent', [...told, ...asked].filter(k => !new RegExp(`[{ (,]${k}[:}]`).test(pages)), []);
+        const v = await worker();
+        eq('WORKER: a message for somebody else, an empty one and an inherited name get no answer', [await v.ask({toOffscreen: true, cmd: 'ping'}), await v.ask({offscreenHold: true}), await v.ask({}), await v.ask({getZoom: false, openOptions: 0}), await v.ask({constructor: 1, toString: 1}), v.did], [...Array(5).fill('no answer'), []]);
+        eq('WORKER: a handler that throws at once (this Chrome has no idle) answers with the error', await v.ask({idleSeconds: 60}), {error: "TypeError: Cannot read properties of undefined (reading 'queryState')"});
+    }
+    {
         const w = await worker({tabs: [{id: 3}, {id: 4}]});
         eq('WORKER: a changed opening book is answered at once and told to every tab', [await w.ask({bookChanged: true}), w.did.splice(0)], [{ok: true}, ['tab 3 bookChanged', 'tab 4 bookChanged']]);
     }
