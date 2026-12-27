@@ -261,10 +261,10 @@ const runNodeEnv = (env, ...args) => new Promise(res => require('child_process')
 // ---- the README names settings by the labels the pages show ----
 {
     const labels = new Set(Object.values(JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'))));
-    const named = [...fs.readFileSync(ROOT + '/README.md', 'utf8').replace(/\s+/g, ' ').matchAll(/Settings → ([^|.,;:)*]+)/g)]
+    const named = [...['/README.md', '/.github/ISSUE_TEMPLATE/bug.yml'].map(f => fs.readFileSync(ROOT + f, 'utf8')).join('\n').replace(/\s+/g, ' ').matchAll(/Settings → ([^|.,;:)*]+)/g)]
         .flatMap(m => m[1].split('→').map(x => x.trim()));
     const wrong = named.filter(x => !labels.has(x));
-    ok('README-LABELS: every "Settings → X" in the README is a label of the English pages', named.length > 10 && wrong.length === 0, [named.length, wrong]);
+    ok('README-LABELS: every "Settings → X" in the README and the bug form is a label of the English pages', named.length > 10 && wrong.length === 0, [named.length, wrong]);
 }
 // ---- the 14 language files, the html and the calls in src fit together (node tools/i18n.mjs check) ----
 // This covers presence, {names}, html tags, order, the English at the call and unused keys for every text, so

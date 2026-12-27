@@ -24,10 +24,8 @@ both zips. The loader (`src/offscreen/model-fetch.js`) tries the bundled file fi
 
        tools/release/release-zips.sh 3.1.316
 
-   | zip                          | before  | after   |
-   |------------------------------|---------|---------|
-   | `mephisto-<v>.zip` (full)    | 689.7 MB | 11.9 MB |
-   | `mephisto-<v>-update.zip`    | 6.8 MB  | 6.8 MB (unchanged) |
+   It writes `mephisto-<v>.zip` (full, about 8 MB) and `mephisto-<v>-update.zip` (about 3 MB) beside the
+   checkout. What both leave out is listed in `.gitattributes`.
 
 3. Upload both zips to the version's release as before.
 
@@ -67,9 +65,8 @@ A file over GitHub's limit of 2 GiB per release file stops the build. The larges
 ## The trade-off
 
 A fresh install from the slim zip has no nets on disk. The first time each engine runs, it downloads
-its net and keeps it in the Cache API. The panel's move line shows the progress. The download
-needs the optional download-host permission (Settings, Updates), the same one the self-updater uses.
-Without it, or offline, that engine does not start and the panel says why.
+its net and keeps it in the Cache API. The panel's move line shows the progress. No
+setting gates the download; offline, that engine does not start and the panel says why.
 
 | engine / feature            | first-use download |
 |-----------------------------|--------------------|

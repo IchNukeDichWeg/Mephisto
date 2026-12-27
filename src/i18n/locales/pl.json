@@ -502,7 +502,7 @@
   "set.sec.updates": "Aktualizacje",
   "set.automatic_updates": "Automatyczne aktualizacje",
   "set.tip.chrome_never_updates_an_unpacked": "Chrome nigdy nie aktualizuje rozszerzenia wczytanego samodzielnie, więc może to zrobić Mephisto: pobiera małe archiwum aktualizacji ze strony wydań i zapisuje je wprost do własnego folderu tego rozszerzenia. Pobiera tylko z tego jednego repozytorium i nic nie zostanie zainstalowane, dopóki nie naciśniesz Zainstaluj.",
-  "set.note.updates": "Aktualizacja podmienia pliki na miejscu, więc identyfikator rozszerzenia i natywne hosty silników pozostają bez zmian. Pobieranie to około 7 MB. Każdą aktualizację można cofnąć przyciskiem <b>Przywróć</b>.",
+  "set.note.updates": "Aktualizacja podmienia pliki na miejscu, więc identyfikator rozszerzenia i natywne hosty silników pozostają bez zmian. Pobieranie to około 3 MB. Każdą aktualizację można cofnąć przyciskiem <b>Przywróć</b>.",
   "set.check_for_updates": "Sprawdź aktualizacje",
   "set.choose_extension_folder": "Wybierz folder rozszerzenia",
   "set.install_update": "Zainstaluj aktualizację",

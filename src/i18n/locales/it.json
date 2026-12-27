@@ -502,7 +502,7 @@
   "set.sec.updates": "Aggiornamenti",
   "set.automatic_updates": "Aggiornamenti automatici",
   "set.tip.chrome_never_updates_an_unpacked": "Chrome non aggiorna mai un'estensione caricata da te, quindi può farlo Mephisto: scarica il piccolo archivio di aggiornamento dalla sua pagina delle versioni e lo scrive direttamente nella cartella di questa estensione. Scarica solo da quel repository, e non viene installato nulla senza che tu prema Installa.",
-  "set.note.updates": "Un aggiornamento sostituisce i file sul posto, quindi l'ID dell'estensione e i tuoi host nativi restano gli stessi. Il download è di circa 7 MB. Ogni aggiornamento si può annullare con <b>Ripristina</b>.",
+  "set.note.updates": "Un aggiornamento sostituisce i file sul posto, quindi l'ID dell'estensione e i tuoi host nativi restano gli stessi. Il download è di circa 3 MB. Ogni aggiornamento si può annullare con <b>Ripristina</b>.",
   "set.check_for_updates": "Cerca aggiornamenti",
   "set.choose_extension_folder": "Scegli la cartella dell'estensione",
   "set.install_update": "Installa aggiornamento",

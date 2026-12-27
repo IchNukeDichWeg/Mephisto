@@ -15,9 +15,9 @@
 #                because the harness is a gate: without the flag, a harness that cannot run stops the
 #                build rather than waving it through on one warning line.
 #
-# FULL     mephisto-<v>.zip          ~11 MB   everything EXCEPT the nets/models listed in
+# FULL     mephisto-<v>.zip          ~8 MB    everything EXCEPT the nets/models listed in
 #                                             src/offscreen/engine-assets.json. New installs use this.
-# UPDATE   mephisto-<v>-update.zip   ~6 MB    the same without lib/engine and lib/ort.
+# UPDATE   mephisto-<v>-update.zip   ~3 MB    the same without lib/engine and lib/ort.
 #
 # Both leave out what an install never reads (tests, tools, docs, store pictures): .gitattributes lists it.
 #
@@ -27,8 +27,8 @@
 # then from the Cache API, then from that release, and checks its SHA-256 against the manifest.
 #
 # THE COST, stated once: a fresh install from the slim zip has no nets on disk, so the first use of
-# each engine is a download (98.5 MB for Stockfish 19) and needs the download-host permission. An
-# existing install, a git checkout and every update keep working offline, unchanged.
+# each engine is a download (98.5 MB for Stockfish 19). An existing install, a git checkout and every
+# update keep working offline, unchanged.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 

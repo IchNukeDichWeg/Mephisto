@@ -502,7 +502,7 @@
   "set.sec.updates": "Güncellemeler",
   "set.automatic_updates": "Otomatik güncellemeler",
   "set.tip.chrome_never_updates_an_unpacked": "Chrome kendi yüklediğin bir uzantıyı asla güncellemez, bu yüzden bunu Mephisto yapabilir: küçük güncelleme arşivini sürümler sayfasından indirip doğrudan bu uzantının kendi klasörüne yazar. Yalnızca o tek depodan indirir ve Yükle'ye basmadan hiçbir şey kurulmaz.",
-  "set.note.updates": "Güncelleme dosyaları yerinde değiştirir; uzantı kimliği ve yerel motor ana bilgisayarların olduğu gibi kalır. İndirme yaklaşık 7 MB'dir. Her güncelleme <b>Geri al</b> ile geri alınabilir.",
+  "set.note.updates": "Güncelleme dosyaları yerinde değiştirir; uzantı kimliği ve yerel motor ana bilgisayarların olduğu gibi kalır. İndirme yaklaşık 3 MB'dir. Her güncelleme <b>Geri al</b> ile geri alınabilir.",
   "set.check_for_updates": "Güncellemeleri denetle",
   "set.choose_extension_folder": "Uzantı klasörünü seç",
   "set.install_update": "Güncellemeyi yükle",

@@ -502,7 +502,7 @@
   "set.sec.updates": "Atualizações",
   "set.automatic_updates": "Atualizações automáticas",
   "set.tip.chrome_never_updates_an_unpacked": "O Chrome nunca atualiza uma extensão que carregaste tu, por isso o Mephisto pode fazê-lo: descarrega o pequeno ficheiro de atualização da tua página de versões e escreve-o diretamente na pasta desta extensão. Só descarrega desse repositório, e nada é instalado sem premires Instalar.",
-  "set.note.updates": "Uma atualização substitui os ficheiros no lugar, por isso o ID da extensão e os teus hosts nativos ficam iguais. A transferência tem cerca de 7 MB. Cada atualização pode ser desfeita com <b>Reverter</b>.",
+  "set.note.updates": "Uma atualização substitui os ficheiros no lugar, por isso o ID da extensão e os teus hosts nativos ficam iguais. A transferência tem cerca de 3 MB. Cada atualização pode ser desfeita com <b>Reverter</b>.",
   "set.check_for_updates": "Procurar atualizações",
   "set.choose_extension_folder": "Escolher pasta da extensão",
   "set.install_update": "Instalar atualização",

@@ -502,7 +502,7 @@
   "set.sec.updates": "Updates",
   "set.automatic_updates": "Automatische updates",
   "set.tip.chrome_never_updates_an_unpacked": "Chrome werkt een zelf geladen extensie nooit bij, dus kan Mephisto dat doen: het kleine update-archief van de releasespagina downloaden en rechtstreeks in de eigen map van deze extensie schrijven. Het downloadt alleen van die ene repository, en er wordt niets geïnstalleerd zonder dat je op Installeren drukt.",
-  "set.note.updates": "Een update vervangt de bestanden ter plaatse, dus de extensie-ID en je native engine-hosts blijven zoals ze zijn. De download is ongeveer 7 MB. Elke update is terug te draaien met <b>Terugdraaien</b>.",
+  "set.note.updates": "Een update vervangt de bestanden ter plaatse, dus de extensie-ID en je native engine-hosts blijven zoals ze zijn. De download is ongeveer 3 MB. Elke update is terug te draaien met <b>Terugdraaien</b>.",
   "set.check_for_updates": "Controleren op updates",
   "set.choose_extension_folder": "Extensiemap kiezen",
   "set.install_update": "Update installeren",

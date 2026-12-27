@@ -76,8 +76,8 @@ Every [release](https://github.com/IchNukeDichWeg/Mephisto/releases) carries two
 
 | Archive | Size | Use it when |
 |---|---|---|
-| `mephisto-<version>.zip` | **~12 MB** | **First install.** Everything except the engine nets, which download on first use. |
-| `mephisto-<version>-update.zip` | **~7 MB** | **Already installed.** Code only; extract *over* your existing folder. Not if you skipped a release whose notes say it needs the full zip (its engine files changed): use the full zip then. |
+| `mephisto-<version>.zip` | **~8 MB** | **First install.** Everything except the engine nets, which download on first use. |
+| `mephisto-<version>-update.zip` | **~3 MB** | **Already installed.** Code only; extract *over* your existing folder. Not if you skipped a release whose notes say it needs the full zip (its engine files changed): use the full zip then. |
 
 The engine nets and models (about 1 GB) are in neither archive. They live on two fixed releases,
 [`engines-v1`](https://github.com/IchNukeDichWeg/Mephisto/releases/tag/engines-v1) and
@@ -96,7 +96,7 @@ most every 12 hours, from the service worker, so the chess page never makes the 
 
 Chrome never updates an extension you loaded yourself, so Mephisto can: **Settings → Updates**, **off by default**.
 Switch it on, choose your extension folder
-once, and updating is one button that fetches the ~7 MB archive, writes it over that folder and reloads the extension.
+once, and updating is one button that fetches the ~3 MB archive, writes it over that folder and reloads the extension.
 
 It never installs by itself, never touches the bundled engines, refuses any folder that isn't this extension, and
 checks the whole archive in memory before writing anything. Updating by hand still works as before.
@@ -778,7 +778,7 @@ open ticket** prepares. A code is never reused: a retired one stays retired.
 | `MPH-U06` | GitHub, or the extension's own release lookup, did not answer, or the download broke off or was silent for 30 s. | Check your connection and try again. Updating by hand still works. |
 | `MPH-U07` | The newest release has no update archive attached. | Download the full zip from the Releases page. |
 | `MPH-U08` | GitHub answered the download with an HTTP error (the status is in the console). | Wait a minute and try again. |
-| `MPH-U09` | The download is the full archive (it holds `lib/engine`), not the ~7 MB update one. It is refused before anything is written. | Update by hand with the full zip. |
+| `MPH-U09` | The download is the full archive (it holds `lib/engine`), not the update one. It is refused before anything is written. | Update by hand with the full zip. |
 | `MPH-U10` | The archive is damaged: another size or SHA-256 than GitHub lists for it, not a zip, a bad record, an unsupported compression method, or a file that inflated to the wrong size. The folder was not touched. | Try again; if it repeats, install the full zip and report the code with the console line. |
 | `MPH-U11` | The archive is intact but is not the release it was published as: a missing core file, a wrong version, or a path outside the extension. The folder was not touched. | Try again later, or install the full zip. |
 | `MPH-U12` | Roll back was pressed with no backup on disk. | Nothing to do; a backup exists only after an update installed through this feature. |

@@ -502,7 +502,7 @@
   "set.sec.updates": "Mises à jour",
   "set.automatic_updates": "Mises à jour automatiques",
   "set.tip.chrome_never_updates_an_unpacked": "Chrome ne met jamais à jour une extension que vous avez chargée vous-même, alors Mephisto peut s'en charger : télécharger la petite archive de mise à jour depuis sa page de versions et l'écrire directement dans le dossier de cette extension. Il ne télécharge que depuis ce seul dépôt, et rien n'est installé sans que vous appuyiez sur Installer.",
-  "set.note.updates": "Une mise à jour remplace les fichiers sur place : l'ID de l'extension et vos hôtes natifs restent les mêmes. Le téléchargement fait environ 7 Mo. Chaque mise à jour s'annule avec <b>Revenir en arrière</b>.",
+  "set.note.updates": "Une mise à jour remplace les fichiers sur place : l'ID de l'extension et vos hôtes natifs restent les mêmes. Le téléchargement fait environ 3 Mo. Chaque mise à jour s'annule avec <b>Revenir en arrière</b>.",
   "set.check_for_updates": "Rechercher des mises à jour",
   "set.choose_extension_folder": "Choisir le dossier de l'extension",
   "set.install_update": "Installer la mise à jour",

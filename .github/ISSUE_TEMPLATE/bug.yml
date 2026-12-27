@@ -1,18 +1,18 @@
 name: Something is broken
-description: A bug, a site that stopped working, an engine misbehaving — no diagnosis needed.
+description: A bug, a site that stopped working, an engine misbehaving. No diagnosis needed.
 labels: [bug]
 body:
   - type: markdown
     attributes:
       value: |
         You don't need to know what caused it. Several of the worst bugs here were silent rather
-        than loud — autoplay skipping a move with nothing logged, an engine that never loaded — so
+        than loud (autoplay skipping a move with nothing logged, an engine that never loaded), so
         "it did nothing" is a real report, not a vague one.
 
         **The most useful thing you can attach is a diagnostics report.** Press **D** on the page,
-        or open the panel's **Engine** tab and click **Copy Diagnostics**, then paste it below. It
+        or use **Settings → Updates and diagnostics → Copy Diagnostics**, then paste it below. It
         contains no addresses, no account, no API token and nothing identifying. Copy it *while the
-        problem is happening* — reloading to get a clean one throws away the state that explains it.
+        problem is happening*: reloading to get a clean one throws away the state that explains it.
   - type: textarea
     id: what
     attributes:
@@ -25,16 +25,16 @@ body:
     attributes:
       label: Diagnostics report
       description: >
-        Press D on the page, or panel → Engine → Copy Diagnostics, and paste. Carries the build,
+        Press D on the page, or use Settings → Updates and diagnostics → Copy Diagnostics, and paste. Carries the build,
         the engine, what was detected, whether the last move played and why not if it didn't, and
-        the recent trace. Turning on Verbose Logging (Settings → Engine) before reproducing makes
+        the recent trace. Turning on Verbose Logging (Settings → Updates and diagnostics) before reproducing makes
         it considerably more useful.
       render: text
   - type: input
     id: version
     attributes:
       label: Version
-      description: Skip this if you pasted a diagnostics report — it already says.
+      description: Skip this if you pasted a diagnostics report: it already says.
       placeholder: "3.1.200"
   - type: input
     id: where
@@ -47,8 +47,8 @@ body:
     attributes:
       label: Is this the Windows four-player setup?
       description: >
-        If so, which stage failed? Native-messaging failures on Windows are silent — Chrome reports
-        the host as unavailable and says nothing about why — so the stage is most of the diagnosis.
+        If so, which stage failed? Native-messaging failures on Windows are silent. Chrome reports
+        the host as unavailable and says nothing about why, so the stage is most of the diagnosis.
       options:
         - "No, not four-player on Windows"
         - "1. setup.sh does not produce build/tetrarch.dll"

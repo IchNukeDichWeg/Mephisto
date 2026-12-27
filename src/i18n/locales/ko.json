@@ -502,7 +502,7 @@
   "set.sec.updates": "업데이트",
   "set.automatic_updates": "자동 업데이트",
   "set.tip.chrome_never_updates_an_unpacked": "Chrome은 직접 불러온 확장 프로그램을 절대 업데이트하지 않으므로 Mephisto가 대신할 수 있습니다. 릴리스 페이지에서 작은 업데이트 압축 파일을 내려받아 이 확장 프로그램 자신의 폴더에 곧바로 씁니다. 그 저장소 한 곳에서만 내려받으며, 설치를 누르지 않으면 아무것도 설치되지 않습니다.",
-  "set.note.updates": "업데이트는 파일을 그 자리에서 바꾸므로 확장 프로그램 ID와 네이티브 엔진 호스트는 그대로입니다. 다운로드는 약 7 MB입니다. 모든 업데이트는 <b>되돌리기</b>로 되돌릴 수 있습니다.",
+  "set.note.updates": "업데이트는 파일을 그 자리에서 바꾸므로 확장 프로그램 ID와 네이티브 엔진 호스트는 그대로입니다. 다운로드는 약 3 MB입니다. 모든 업데이트는 <b>되돌리기</b>로 되돌릴 수 있습니다.",
   "set.check_for_updates": "업데이트 확인",
   "set.choose_extension_folder": "확장 프로그램 폴더 선택",
   "set.install_update": "업데이트 설치",

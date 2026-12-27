@@ -6,7 +6,7 @@
 // missing. Measured (Chrome 151, 06.08.2026): an extension page reads any cross-origin URL with no
 // grant, so the grant only records intent and covers a build that enforces CORS.
 //
-// ONLY THE UPDATE ARCHIVE (~7 MB) IS APPLIED. The full one (~12 MB, passes the size cap) is refused on
+// ONLY THE UPDATE ARCHIVE IS APPLIED. The full one (a few MB more, passes the size cap) is refused on
 // its contents: it carries lib/engine.
 const MephistoUpdater = (function () {
     const REPO = 'IchNukeDichWeg/Mephisto';
@@ -16,7 +16,7 @@ const MephistoUpdater = (function () {
         `https://github.com/${REPO}/releases/download/*`,
         'https://release-assets.githubusercontent.com/*',
     ];
-    const MAX_ZIP = 64 * 1024 * 1024; // the update archive is ~7 MB
+    const MAX_ZIP = 64 * 1024 * 1024; // the update archive is ~3 MB
     // Every visible failure carries an MPH-U.. code (registry in i18n.js); `detail` is for the console.
     const fail = (code, vars, detail) => MephistoI18n.fail(code, vars, detail);
     // the progress lines land in Settings' status line, in the panel's language

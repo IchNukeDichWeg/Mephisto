@@ -502,7 +502,7 @@
   "set.sec.updates": "更新",
   "set.automatic_updates": "自动更新",
   "set.tip.chrome_never_updates_an_unpacked": "Chrome 从不更新你自行加载的扩展程序，因此可以让 Mephisto 代劳：从发布页下载小体积的更新压缩包，直接写入本扩展自己的文件夹。只从该仓库下载，不按下“安装”就不会安装任何东西。",
-  "set.note.updates": "更新会就地替换文件，因此扩展 ID 和已安装的本地引擎宿主保持不变。下载约 7 MB。每次更新都可以用<b>回滚</b>撤销。",
+  "set.note.updates": "更新会就地替换文件，因此扩展 ID 和已安装的本地引擎宿主保持不变。下载约 3 MB。每次更新都可以用<b>回滚</b>撤销。",
   "set.check_for_updates": "检查更新",
   "set.choose_extension_folder": "选择扩展文件夹",
   "set.install_update": "安装更新",

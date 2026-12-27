@@ -1359,7 +1359,7 @@ function relay(extra = {}, src = '') {
     ok('SYSB-3: the README archive table says when the update zip is the wrong one',
        /`mephisto-<version>-update\.zip` \|[^\n]*skipped a release whose notes say it needs the full zip[^\n]*use the full zip then/.test(readme));
 })().catch(e => { fails++; console.log('FAIL SYSB-3 checks threw: ' + (e && e.stack || e)); });
-// ---- audit 3.1.330 SYSB-4: MPH-U09 and the Settings note describe the ~12 MB slim full zip, not a 585 MB one ----
+// ---- audit 3.1.330 SYSB-4: MPH-U09 and the Settings note describe the slim zips, not the 585 MB full one of long ago ----
 (async () => {
     const U = rig.updater();
     const P = 'Mephisto-1.0.0/';
@@ -1372,8 +1372,8 @@ function relay(extra = {}, src = '') {
        /lib\/engine/.test(row) && !/585/.test(row) && /before anything is written/.test(row), row);
     const bad = fs.readdirSync(ROOT + '/src/i18n/locales').filter(f => {
         const v = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8'))['set.note.updates'] || '';
-        return /585/.test(v) || !/\b7 (MB|Mo|МБ)/.test(v); });
-    ok('SYSB-4: no locale\'s Updates note compares the download with 585 MB any more; each says about 7 MB', bad.length === 0, bad);
+        return /585/.test(v) || !/\b3 (MB|Mo|МБ)/.test(v); });
+    ok('SYSB-4: no locale\'s Updates note compares the download with 585 MB any more; each says about 3 MB', bad.length === 0, bad);
     ok('SYSB-4: ...nor does the page\'s own fallback text', !/585/.test(fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8')));
 })().catch(e => { fails++; console.log('FAIL SYSB-4 checks threw: ' + (e && e.stack || e)); });
 // ---- L7 (audit 3.1.330 follow-up): after Chrome refuses the warm attach once, a page's later moves do not attach again for it ----
