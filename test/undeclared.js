@@ -162,10 +162,10 @@ function scan(acorn, {read, files}) {
     const seen = new Set(), found = [], sent = [];
     // where: what the finding says; has: the browser's names there; scripts: classic, sharing one scope;
     // modules: with one scope each, over the scripts'
-    function check({where, has, scripts, modules = []}) {
+    function check({where, has, scripts, modules = [], sends = []}) {   // sends: loaded there too, but as functions for a page
         const queue = [...modules], graph = new Set();
         const base = new Set([...LANGUAGE, ...EVERYWHERE, ...has]);
-        for (const f of scripts) for (const n of parse(f, false).gives) base.add(n);
+        for (const f of [...scripts, ...sends]) for (const n of parse(f, false).gives) base.add(n);
         const follow = (file, node) => {
             const from = node.source.value;
             if (!from) return;   // a computed import: an engine of lib/
@@ -206,9 +206,10 @@ function scan(acorn, {read, files}) {
     }
     // the service worker, what it imports, and the probes it registers
     const worker = manifest.background.service_worker, source = read(worker);
-    check({where: 'service worker', has: [...WORKER, ...EXTENSION],
-        scripts: [...[...source.matchAll(/^importScripts\(([^)]*)\)/gm)].flatMap(m => quoted(m[1])), worker]});
-    for (const m of source.matchAll(/\bjs: \[('[^\]]*)\]/g)) check({where: 'page world', has: PAGE, scripts: quoted(m[1])});
+    const imported = [...source.matchAll(/^importScripts\(([^)]*)\)/gm)].flatMap(m => quoted(m[1])), probe = (f) => /-probe\.js$/.test(f);
+    check({where: 'service worker', has: [...WORKER, ...EXTENSION], scripts: [...imported.filter(f => !probe(f)), worker], sends: imported.filter(probe)});
+    const registered = [...source.matchAll(/\bjs: \[('[^\]]*)\]/g)].flatMap(m => quoted(m[1]));
+    for (const f of [...registered, ...imported.filter(probe)]) check({where: 'page world', has: PAGE, scripts: [f]});
     // the extension's own pages; the options page also loads the module of each of its pages by name
     const html = ['src/popup/popup.html', 'src/offscreen/offscreen.html', manifest.options_ui.page, ...manifest.sandbox.pages];
     for (const file of html) {

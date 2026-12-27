@@ -1,20 +1,20 @@
 // Logic checks: blocks that read no source file the splitter recognises.
 // Run alone with: node test/logic/misc.test.js
-const {fs, vm, ROOT, ok, eq} = require('./harness');
+const {fs, vm, ROOT, ok, eq, declSrc} = require('./harness');
+// a probe as a page gets it: the function's text alone, called with the random name
+const probeIn = (world, file, name) => vm.runInContext(`(${declSrc(fs.readFileSync(ROOT + '/src/scripts/' + file, 'utf8'), name)})('S')`, world);
 // G3: tt-probe.js against a fake React tree: what a bot game and an online game send
 {
-    const tt = fs.readFileSync(ROOT + '/src/scripts/tt-probe.js', 'utf8');
     const run = (tree) => {
         const ls = {}, ev = [];
         const doc = {addEventListener: (t, f) => (ls[t] = ls[t] || []).push(f),
             querySelector: (s) => { tree.walks = (tree.walks ?? 0) + 1; return s === 'canvas' ? tree.canvas : null; },
             dispatchEvent: (e) => { ev.push(e); for (const f of ls[e.type] || []) f(e); return true; }};
-        const w = vm.createContext({document: doc, JSON, Map, Set, Object, CustomEvent: function (t, o) { this.type = t; this.detail = o && o.detail; },
-            setInterval: () => 0, clearInterval() {}, setTimeout: () => 0});
-        vm.runInContext(tt, w);
-        const sid = JSON.parse(ev[0].detail).s;
+        const w = vm.createContext({document: doc, JSON, Map, Set, Object, CustomEvent: function (t, o) { this.type = t; this.detail = o && o.detail; }});
+        probeIn(w, 'tt-probe.js', 'ttProbe');
+        const sid = 'S', quiet = !ev.length && Object.keys(ls).join() === 'Sq';
         const ask = () => { const n = ev.length; doc.dispatchEvent({type: sid + 'q'}); const s = ev.slice(n).find(e => e.type === sid + 's'); return s && JSON.parse(s.detail); };
-        return {ev, sid, ask};
+        return {ev, sid, ask, quiet};
     };
     const gameTree = (sans) => {
         const positions = new Map([['root', {childIds: sans.length ? ['n0'] : []}]]);
@@ -36,7 +36,7 @@ const {fs, vm, ROOT, ok, eq} = require('./harness');
                             moves: [{san: 'e4', uci: 'e2e4'}], viewer: {color: 'white', canMove: true}, variant: 'standard'},
                      matchmakingConfig: {increment: '2'}},
         boardCtx: {gameTree: gameTree([['e4', 'e2e4'], ['e5', 'e7e5']])}}));
-    ok('G3: tt-probe announces on m9 as type tt', JSON.parse(bot.ev[0].detail).t === 'tt');
+    ok('G3: tt-probe sends nothing before it is asked, and listens on its random name only', bot.quiet);
     const bp = bot.ask();
     ok('G3: a bot game sends the longer optimistic move list, ms clocks, increment and colour',
        bp && bp.moves.length === 2 && bp.moves[1].uci === 'e7e5' && bp.whiteClockMs === 60000
@@ -77,18 +77,21 @@ const {fs, vm, ROOT, ok, eq} = require('./harness');
 }
 // G3: cb-probe.js: the query answer, a bad FEN, and the push on a position change
 {
-    const cb = fs.readFileSync(ROOT + '/src/scripts/cb-probe.js', 'utf8');
     let fen = '6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1', listener = null;
     const ls = {}, ev = [];
     const doc = {addEventListener: (t, f) => (ls[t] = ls[t] || []).push(f),
         dispatchEvent: (e) => { ev.push(e); for (const f of ls[e.type] || []) f(e); return true; }};
     const gameKernel = {game: {addOnCurPosChangedListener(f) { listener = f; }}, getCurPos: () => ({toFEN: () => fen})};
     const w = vm.createContext({document: doc, JSON, CustomEvent: function (t, o) { this.type = t; this.detail = o && o.detail; },
-        window: {V35s: {gameKernel}}, setInterval: () => 0, clearInterval() {}, setTimeout: () => 0});
-    vm.runInContext(cb, w);
-    const ann = JSON.parse(ev[0].detail);
-    ok('G3: cb-probe announces on m9 as type cb', ev[0].type === 'm9' && ann.t === 'cb' && /^n/.test(ann.s));
-    const ask = () => { const n = ev.length; doc.dispatchEvent({type: ann.s + 'q'}); return JSON.parse(ev.slice(n).find(e => e.type === ann.s + 's').detail); };
+        window: {}, setInterval: (f) => { boot = f; return 1; }, clearInterval: () => { stopped = true; }});
+    let boot, stopped = false;
+    probeIn(w, 'cb-probe.js', 'cbProbe');
+    boot();
+    const early = [ev.length, stopped, Object.keys(ls).join()];
+    w.window.V35s = {gameKernel};
+    boot();
+    eq('G3: cb-probe is silent until the page has its board model, then pushes it once', [early, ev.map(e => e.type), stopped], [[0, false, 'Sq'], ['Su'], true]);
+    const ask = () => { const n = ev.length; doc.dispatchEvent({type: 'Sq'}); return JSON.parse(ev.slice(n).find(e => e.type === 'Ss').detail); };
     const a = ask();
     ok('G3: a query answers {fen, geo}, geo null without a board window', a && a.fen === fen && a.geo === null, a);
     ok('G3: ...and subscribes to the model once', typeof listener === 'function');
@@ -97,7 +100,7 @@ const {fs, vm, ROOT, ok, eq} = require('./harness');
     fen = '8/8/8/8/8/8/8/k6K b - - 0 1';
     const n = ev.length;
     listener();
-    const pushed = ev.slice(n).filter(e => e.type === ann.s + 'u').map(e => JSON.parse(e.detail));
+    const pushed = ev.slice(n).filter(e => e.type === 'Su').map(e => JSON.parse(e.detail));
     ok('G3: a position change pushes the new fen on the update channel', pushed.length === 1 && pushed[0].fen === fen, pushed);
 }
 // G3: key-guard.js: a hook that arrives after the guard is still called, and events pass whole

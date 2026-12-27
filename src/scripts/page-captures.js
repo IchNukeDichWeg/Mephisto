@@ -15,28 +15,42 @@ function isPuzzlePage() {
     return site === 'chessbase';
 }
 
-// TakeTakeTake (a WebGPU canvas) and ChessBase (a canvas) are read from MAIN-world probes (tt-probe.js, cb-probe.js),
-// which answer a query SYNCHRONOUSLY, so probeQuery() is a plain read. Each probe announces a random per-session channel
-// id on the fixed 'm9' rendezvous; a page can have one of the two at most. An answer only sets the state (one that
-// scheduled a scrape would never end); the probe's own push schedules it.
-const siteProbe = {sid: null, state: null};
+// TakeTakeTake (a WebGPU canvas) and ChessBase (a canvas) are read by a probe in the page's own world (tt-probe.js,
+// cb-probe.js), which the worker puts there when a panel first reads the board: a page without one has no trace of it.
+// It answers a query SYNCHRONOUSLY, on names made of one random id, so probeQuery() is a plain read. An answer only
+// sets the state (one that scheduled a scrape would never end); the probe's own push schedules it.
+const siteProbe = {sid: null, state: null, asked: false};
 function probeQuery() {
-    if (siteProbe.sid) { try { document.dispatchEvent(new CustomEvent(siteProbe.sid + 'q')); } catch (e) { /* stale */ } }
+    if (!siteProbe.sid) startSiteProbe();
+    else try { document.dispatchEvent(new CustomEvent(siteProbe.sid + 'q')); } catch (e) { /* stale */ }
     return siteProbe.state;
 }
+async function startSiteProbe() {
+    if (siteProbe.asked) return;
+    siteProbe.asked = true;
+    const sid = 'm' + Math.random().toString(36).slice(2, 10);
+    let r;
+    try { r = await chrome.runtime.sendMessage({needSiteProbe: sid}); } catch (e) { r = {error: String(e)}; }
+    if (!r?.ok) {   // the next scrape asks again
+        siteProbe.asked = false;
+        return bgLogAlways('the board probe did not start', {why: r?.error});
+    }
+    siteProbe.sid = sid;
+    const take = (ev) => { try { siteProbe.state = JSON.parse(ev.detail); } catch (err) { siteProbe.state = null; } };
+    // gated on the observer too: a closed panel keeps its config but must not scrape per move
+    const push = () => { if (config && positionObserver) schedulePush(); };
+    document.addEventListener(sid + 's', take);
+    document.addEventListener(sid + 'u', ev => { take(ev); push(); });
+    push();   // the scrape that asked came back empty
+}
+// The two probes that a setting registers (puz-probe.js, mv-probe.js) announce their random id on the fixed name 'm9'.
 function onProbeAnnounce(e) {
     let d;
     try { d = JSON.parse(e.detail); } catch (err) { return; }
     if (!d || !d.s) return;
-    if (!PROBE_TYPES.includes(d.t)) return;   // only the probe this host can have (see below)
+    if (!PROBE_TYPES.includes(d.t)) return;   // only a probe its setting turned on (see below)
     // one channel per probe per document, or every name a page offered stacked another listener
-    if ((d.t === 'tt' || d.t === 'cb') && !siteProbe.sid) {
-        const sid = siteProbe.sid = d.s;
-        const take = (ev) => { try { siteProbe.state = JSON.parse(ev.detail); } catch (err) { siteProbe.state = null; } };
-        document.addEventListener(sid + 's', take);
-        // gated on the observer too: a closed panel keeps its config but must not scrape per move
-        document.addEventListener(sid + 'u', ev => { take(ev); if (config && positionObserver) schedulePush(); });
-    } else if (d.t === 'puz' && !puzSid) {
+    if (d.t === 'puz' && !puzSid) {
         puzSid = d.s;
         document.addEventListener(puzSid + 'p', ev => {
             let got;
@@ -56,29 +70,20 @@ function onProbeAnnounce(e) {
     }
 }
 
-// Listen only where a probe can exist, only for that host's probe type, and for `puz` only on a
-// puzzle route of the URL loaded: anything else made one synthetic announce an install check (the
-// `puz` reply goes to a name the caller chooses). isPuzzlePage() cannot run here: `site` is set at load.
-const PUZ_ROUTE_AT_LOAD = /(^|\.)lichess\.org$/.test(location.hostname) ? LI_PUZZLE_ROUTE : CC_PUZZLE_ROUTE;
-// On lichess and chess.com each probe's type is added as its listener goes on, so a page announcing on
-// m9 is answered only by the probe that setting turned on (a `puz` reply on a game page was an install check).
-const PROBE_TYPES = /(^|\.)taketaketake\.com$/.test(location.hostname) ? ['tt']
-    : location.hostname === 'tactics.chessbase.com' ? ['cb'] : [];
-if (/(^|\.)taketaketake\.com$/.test(location.hostname) || location.hostname === 'tactics.chessbase.com') {
-    document.addEventListener('m9', onProbeAnnounce);
-} else if (/^(www\.)?(chess\.com|lichess\.org)$/.test(location.hostname)
-        && PUZ_ROUTE_AT_LOAD.test(location.pathname || '')) {
-    chrome.storage.local.get('puzzle_capture', ({puzzle_capture: v}) => {
-        if (v === 'true') { PROBE_TYPES.push('puz'); document.addEventListener('m9', onProbeAnnounce); }
+// Listen only where such a probe can exist and while its setting is on, for `puz` only on a puzzle route of the URL
+// loaded, and take only that type: anything else made one synthetic announce an install check (the `puz` reply goes to
+// a name the caller chooses; `mv` gets none). isPuzzlePage() cannot run here: `site` is set at load.
+const PROBE_TYPES = [];
+function listenForProbe(type, setting) {
+    chrome.storage.local.get(setting, ({[setting]: v}) => {
+        // the same listener twice counts once, so a puzzle page with both probes listens once
+        if (v === 'true') { PROBE_TYPES.push(type); document.addEventListener('m9', onProbeAnnounce); }
     });
 }
-// Direct Moves (mv-probe.js) on every lichess and chess.com page, only while the setting is on. A second
-// addEventListener of the same function is a no-op, so a puzzle page with both probes listens once.
 if (/^(www\.)?(chess\.com|lichess\.org)$/.test(location.hostname)) {
-    chrome.storage.local.get('direct_moves', ({direct_moves: v}) => {
-        // `mv` only: nothing is sent back on an announce, the probe is only listened to
-        if (v === 'true') { PROBE_TYPES.push('mv'); document.addEventListener('m9', onProbeAnnounce); }
-    });
+    const puzzles = location.hostname.endsWith('lichess.org') ? LI_PUZZLE_ROUTE : CC_PUZZLE_ROUTE;
+    if (puzzles.test(location.pathname || '')) listenForProbe('puz', 'puzzle_capture');
+    listenForProbe('mv', 'direct_moves');
 }
 
 // --- captured puzzle solutions ---------------------------------------------------------------

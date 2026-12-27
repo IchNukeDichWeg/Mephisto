@@ -451,7 +451,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     ok('lichess and chess.com with the setting off do not listen', !run('lichess.org', {puzzle_capture: 'false'}).listens && !run('www.chess.com', {}).listens);
     const on = run('lichess.org', {puzzle_capture: 'true'});
     ok('with it on, the first channel is taken and a second is ignored', on.listens && on.fired.join() === 'ar' && on.added === 2, on);
-    ok('the probe sites still listen', run('taketaketake.com', {}).listens && run('tactics.chessbase.com', {}).listens);
+    ok('TakeTakeTake and ChessBase never listen: a page cannot ask there whether the extension is installed', ['taketaketake.com', 'tactics.chessbase.com'].every(h => run(h, {puzzle_capture: 'true', direct_moves: 'true'}).added === 0));
 }
 // ---- PAGE-9: a minimized panel stays hidden and restores at its Opacity ----
 {
@@ -752,25 +752,6 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
        ['keydown', 'keyup', 'keypress'].every(t => fire(t, {tagName: 'INPUT'})) && fire('keydown', {tagName: 'TEXTAREA'}));
     ok('a focused panel button, or nothing focused, lets the key through to the site',
        !fire('keydown', {tagName: 'BUTTON'}) && !fire('keydown', null));
-}
-// ---- audit 3.1.328 PAGE-6: the m9 rendezvous takes only the host's own probe type ----
-{
-    const cs = contentSource();
-    const a = cs.indexOf('const siteProbe = '), b = cs.indexOf('const puzzleCaptures = new Map();', a);
-    const run = (host) => {
-        const listening = [], sent = [];
-        // a puzzle route: on lichess the puz type is taken only where its listener went on (DIRECT-3)
-        const c = vm.createContext({location: {hostname: host, pathname: '/training'}, JSON, puzSid: null, config: null, schedulePush() {}, acceptPuzzleCaptures() {},
-            CustomEvent: function (n) { this.type = n; }, chrome: {storage: {local: {get: (k, cb) => cb({puzzle_capture: 'true'})}}},
-            document: {addEventListener: (n) => listening.push(n), dispatchEvent: (e) => sent.push(e.type)}});
-        vm.runInContext(declsOf(cs, PUZZLE_ROUTES) + '\n' + cs.slice(a, b), c);
-        for (const t of ['puz', 'tt', 'cb']) vm.runInContext(`onProbeAnnounce({detail: JSON.stringify({t: '${t}', s: 'x${t}'})})`, c);
-        return {listening, sent};
-    };
-    const tt = run('taketaketake.com'), cb = run('tactics.chessbase.com'), li = run('lichess.org');
-    ok('TakeTakeTake wires only tt, and answers no puz replay', tt.listening.includes('xtts') && !tt.listening.some(n => /^x(puz|cb)/.test(n)) && tt.sent.length === 0, tt);
-    ok('ChessBase wires only cb', cb.listening.includes('xcbs') && !cb.listening.some(n => /^x(puz|tt)/.test(n)) && cb.sent.length === 0, cb);
-    ok('lichess on a puzzle route with Puzzle Capture still takes puz and replays on it, and nothing else', li.listening.includes('xpuzp') && li.sent.includes('xpuzr') && !li.listening.some(n => /^x(tt|cb)/.test(n)), li);
 }
 // ---- audit 3.1.329 CLICK-3: a 4PC move held back is held before the from-click only ----
 {
@@ -2203,16 +2184,19 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     const c = vm.createContext({document, CustomEvent, window: {V35s: {gameKernel}}, setInterval: () => 0, clearInterval() {}, setTimeout: () => 0,
         DOMRect: class { constructor(x, y, w, h) { Object.assign(this, {x, y, width: w, height: h, left: x, top: y}); } },
         config: null, schedulePush() {}, site: 'chessbase', getBoard: () => null});
-    vm.runInContext(`let puzSid = null; const PROBE_TYPES = ['cb'];`
-        + ['siteProbe', 'onProbeAnnounce', 'probeQuery', 'cbGeometry', 'clickableBoardBounds'].map(n => declSrc(csrc, n) + '\n').join('\n')
-        + `document.addEventListener('m9', onProbeAnnounce);`, c);
-    vm.runInContext(probe, c);
+    // the worker puts the function the page asks for into the page
+    c.chrome = {runtime: {sendMessage: async (m) => { vm.runInContext(`(${declSrc(probe, 'cbProbe')})`, c)(m.needSiteProbe); return {ok: true}; }}};
+    vm.runInContext('const positionObserver = null;' + declsOf(csrc, ['siteProbe', 'probeQuery', 'startSiteProbe', 'cbGeometry', 'clickableBoardBounds']), c);
+    (async () => {
+    ok('CBPROBE-1: before the probe is there, there is no rectangle to click into', vm.runInContext('clickableBoardBounds()', c) === null);
+    await new Promise(r => setTimeout(r));
     vm.runInContext('probeQuery()', c);   // the scrape the move was computed from
     const before = vm.runInContext('clickableBoardBounds()', c);
     ok('CBPROBE-1: the board rectangle at arrival is the live one', before && before.y === 314, before && before.y);
     scroll = 300;   // the user scrolls during the think: no DOM change, so no push re-scrapes
     const late = vm.runInContext('clickableBoardBounds()', c);   // what refreshBoardGeometry reads
     ok('CBPROBE-1: the late re-measure follows a 300 px scroll (board top 14, not the cached 314)', late && late.y === 14 && late.x === 154, late && [late.x, late.y]);
+    })().catch(e => ok('CBPROBE-1 ran', false, String(e && e.stack || e)));
 }
 // ---- audit 3.1.332 CONTENT1-1 / PUZPROBE-1: a Daily Puzzle SAN capture with a result or move-number token still decodes ----
 {
@@ -2543,31 +2527,32 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
 }
 {
     const csrc = contentSource();
-    // the real onProbeAnnounce wires the tt/cb update listeners; fire them with the panel open and closed
-    const code = 'let puzSid = null;\n' + declsOf(csrc, ['siteProbe', 'onProbeAnnounce'])
-        + '\n;globalThis.announce = onProbeAnnounce; globalThis.anotherPage = () => { siteProbe.sid = null; };';
-    const listeners = {};
-    let pushes = 0;
-    const c = {PROBE_TYPES: ['tt', 'cb'], config: {engine: 'sf'}, positionObserver: {},
-               schedulePush: () => { pushes++; }, acceptPuzzleCaptures: () => {},
-               document: {addEventListener: (n, f) => { (listeners[n] = listeners[n] || []).push(f); }, dispatchEvent: () => {}},
-               CustomEvent: function () {}};
-    vm.createContext(c);
-    let built = true;
-    try { vm.runInContext(code, c); } catch (e) { built = false; console.log('  threw ' + e.message); }
-    const fire = (n) => (listeners[n] || []).forEach(f => f({detail: '{"fen":"x"}'}));
-    if (built) {
-        for (const [t, sid] of [['tt', 'T1'], ['cb', 'C1']]) {
-            c.anotherPage(); c.announce({detail: JSON.stringify({t, s: sid})});
-            c.positionObserver = {}; pushes = 0;
-            fire(sid + 'u');
-            ok(`CONTENT1-3 (3.1.335): an open panel scrapes on a ${t} probe update`, pushes === 1, pushes);
-            // removeOverlay / the toolbar-popup disconnect: observer stopped, config kept
-            c.positionObserver = null; pushes = 0;
-            fire(sid + 'u');
-            ok(`CONTENT1-3 (3.1.335): ...a closed panel does not on a ${t} update (no scrape, no worker wake per move)`, pushes === 0, pushes);
-        }
-    } else ok('CONTENT1-3 (3.1.335): slice built', false);
+    // TakeTakeTake and ChessBase: the first scrape has the probe put into the page, then its answers are the position
+    const page = (reply) => {
+        const listeners = {}, asked = [], did = [];
+        const c = vm.createContext({config: {}, positionObserver: {}, schedulePush: () => did.push('scrape'), bgLogAlways: (...a) => did.push(a),
+            document: {addEventListener: (n, f) => { listeners[n] = f; }, dispatchEvent: (e) => { did.push('ask'); listeners[e.type.slice(0, -1) + 's']?.({detail: '{"fen":"A"}'}); }},
+            CustomEvent: function (type) { this.type = type; }, chrome: {runtime: {sendMessage: (m) => { asked.push(m.needSiteProbe); return reply(asked.length); }}}});
+        vm.runInContext(declsOf(csrc, ['siteProbe', 'probeQuery', 'startSiteProbe']), c);
+        return {c, asked, did, query: () => vm.runInContext('probeQuery()?.fen ?? null', c), tell: (d) => listeners[asked[0] + 'u']({detail: d}), settle: () => new Promise(r => setTimeout(r)), names: () => Object.keys(listeners).map(n => n.replace(asked.at(-1), '<id>'))};
+    };
+    (async () => {
+        const p = page(async () => ({ok: true}));
+        const first = [p.query(), p.query(), p.names()];
+        await p.settle();
+        eq('SITEPROBE: the first read asks the worker, once, on a random name', [p.asked.length, /^[a-z][a-z0-9]{5,}$/.test(p.asked[0]), first], [1, true, [null, null, []]]);
+        eq('SITEPROBE: ...once the probe is there the board is scraped, and a query is answered at once', [p.did.splice(0), p.names(), p.query(), p.did.splice(0), p.asked.length], [['scrape'], ['<id>s', '<id>u'], 'A', ['ask'], 1]);
+        p.tell('{"fen":"B"}');
+        const open = [p.did.splice(0), vm.runInContext('siteProbe.state.fen', p.c)];
+        p.c.positionObserver = null; p.tell('{"fen":"C"}');   // removeOverlay / the toolbar popup gone: observer stopped, config kept
+        eq('SITEPROBE: ...a push is scraped with the panel open, not with it closed', [open, p.did], [[['scrape'], 'B'], []]);
+        const shut = page(async () => ({ok: true}));
+        shut.query(); shut.c.positionObserver = null; await shut.settle();
+        eq('SITEPROBE: ...nor is a probe that arrives after the panel closed', shut.did, []);
+        const f = page((n) => { if (n === 1) throw new Error('no worker'); return Promise.resolve(n === 2 ? {error: 'no page'} : {ok: true}); });
+        for (let i = 0; i < 4; i++) { f.query(); await f.settle(); }
+        eq('SITEPROBE: ...one that did not start is said, and asked for again by the next read', [f.asked.length, f.did.map(d => d[1]?.why ?? d), f.query()], [3, ['Error: no worker', 'no page', 'scrape', 'ask'], 'A']);
+    })().catch(e => ok('SITEPROBE ran', false, String(e && e.stack || e)));
 }
 {
     const csrc = contentSource();

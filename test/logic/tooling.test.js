@@ -171,6 +171,7 @@ const runNodeEnv = (env, ...args) => new Promise(res => require('child_process')
         ['...also as a named arrow function', 'src/scripts/background-script.js', null, "const planted = () => mark(document.title); chrome.scripting.executeScript({target: {}, func: planted});", 'mark (sent to the content script)'],
         ['...and from another file than the worker', 'src/popup/popup.js', 'function feature_rows() {', "chrome.scripting.executeScript({target: {}, world: 'MAIN', func: () => last_eval});", 'last_eval (sent to the page)'],
         ['chrome in a script of the page\'s own world', 'src/scripts/mv-probe.js', null, 'const f = () => chrome.runtime;', 'chrome (page world)'],
+        ['...also in one the worker holds as a function', 'src/scripts/cb-probe.js', 'function cbProbe(sid) {', 'chrome.runtime;', 'chrome (page world)'],
         ['chrome in the sandboxed page', 'src/options/ee-sandbox.js', null, 'const f = () => chrome.runtime;', 'chrome (ee-sandbox.html)'],
         ['an import the other file does not export', 'src/options/pages/about/about.js', null, 'import {planted} from "../../util/limits.js";', 'planted (not exported by src/options/util/limits.js)'],
         ['an everyday window name', 'src/popup/popup.js', 'function feature_rows() {', 'log(name);', 'name (content script)'],

@@ -23,6 +23,7 @@ importScripts('/src/scripts/updater.js');
 importScripts('/src/scripts/panel-files.js');
 // Chess.com's game review (chesscomAnalyze); it uses toB64 from this file.
 importScripts('/src/scripts/ccr-client.js');
+importScripts('/src/scripts/tt-probe.js', '/src/scripts/cb-probe.js');   // for startSiteProbe: they run in the page
 mark('updater');
 
 // The browser itself started: its record is kept apart, and written now too, in case a later step hangs.
@@ -248,6 +249,7 @@ const ANSWERS = {
   // the panel's scripts, into the document that opens a panel: it asks once
   needPanel: (msg, sender, tabId) => chrome.scripting.executeScript({target: {tabId, documentIds: [sender.documentId]}, files: PANEL_FILES})
     .then(() => ({ok: true})),
+  needSiteProbe: (msg, sender, tabId) => startSiteProbe(msg.needSiteProbe, sender, tabId),   // it asks once too
   // The panel cannot fetch extension URLs (web_accessible_resources is empty).
   i18nStrings: (msg) => panelStrings(msg.i18nStrings.lang),
   getPieces: (msg) => buildPieces(msg.pieceSet, msg.pieceExt).then(pieces => ({pieces})),
@@ -1634,6 +1636,14 @@ chrome.storage.onChanged.addListener((changes, area) => {
     });
   }
 });
+
+// The reader of a canvas board, on the two sites that have one. No setting controls it, so it goes into a page when a
+// panel first reads the board there; as a function, because a script file cannot be given its random name.
+function startSiteProbe(sid, {documentId, url}, tabId) {
+  const func = new URL(url).hostname === 'tactics.chessbase.com' ? cbProbe : ttProbe;
+  return chrome.scripting.executeScript({target: {tabId, documentIds: [documentId]}, world: 'MAIN', func, args: [sid]})
+    .then(() => ({ok: true}));
+}
 
 // Tabs already on a puzzle page when the capture comes on (a Rush run is one page): otherwise only a
 // page load arms them. Enabling an armed tab is a no-op.

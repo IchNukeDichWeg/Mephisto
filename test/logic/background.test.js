@@ -250,7 +250,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
     const {fakeClock} = require('../fake-world');
     const read = (f) => fs.readFileSync(ROOT + '/' + f.replace(/^\//, ''), 'utf8');
     async function worker({local = {}, tabs = [], page, refuse, idle, scripts = {}} = {}) {   // scripts: the registered page scripts by id; page: the document a script in the page's own world finds; refuse: Chrome's words when it takes no debugger
-        const clock = fakeClock(), heard = {}, did = [], store = {local: {...local}, session: {}};
+        const clock = fakeClock(), heard = {}, did = [], ran = [], store = {local: {...local}, session: {}};
         const event = (name) => ({addListener: (f) => (heard[name] ||= []).push(f), removeListener() {}, hasListener: () => false});
         const fire = (name, ...a) => (heard[name] || []).forEach(f => f(...a));
         // answers to the callback and as a promise, like chrome's own
@@ -270,7 +270,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
             scripting: {getRegisteredContentScripts: async ({ids}) => ids.filter(id => scripts[id]).map(id => structuredClone(scripts[id])), registerContentScripts: async (l) => { await new Promise(r => clock.setTimeout(r, 50)); l.forEach(s => { did.push('register ' + s.id); scripts[s.id] = structuredClone(s); }); },
                 unregisterContentScripts: async ({ids}) => ids.forEach(id => { did.push('unregister ' + id); delete scripts[id]; }), updateContentScripts: async (l) => l.forEach(s => { did.push('update ' + s.id); Object.assign(scripts[s.id], structuredClone(s)); }),
                 // the two reads of a delivery: the content script's channel id, then the page's own world
-                executeScript: async (o) => { if (page && !o.args) return [{result: vm.runInNewContext(`(${o.func})()`, {document: page})}];
+                executeScript: async (o) => { ran.push(o); if (page && !o.args) return [{result: vm.runInNewContext(`(${o.func})()`, {document: page})}];
                     if (o.world === 'MAIN') did.push(`page ${o.target.tabId} ${o.args.join(' ')}`); return [{result: 'sid', documentId: 'doc'}]; }},
             action: rest({setPopup() {}}, 'action'), offscreen: {createDocument: async () => {}, closeDocument: async () => {}}, windows: {update: async () => {}}, idle,
         };
@@ -281,7 +281,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
         vm.runInContext(read('src/scripts/background-script.js'), c, {filename: 'background-script.js'});
         await clock.run(20000);
         did.length = 0;
-        return {store, did, fire, clock, scripts,
+        return {store, did, fire, clock, scripts, ran,
             // the reply, or 'no answer' when the worker neither replies nor promises to
             async ask(msg, tab = 5, url) {   // tab: the asking tab's id, or the whole sender of a page that is no tab's
                 let got = 'no answer';
@@ -385,6 +385,15 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
         const r = await worker({local: on, tabs: [storm]});
         await load(r, storm); r.store.local.puzzle_capture = 'false';
         eq('WORKER: ...and so does a reload after a switch the worker did not hear', await load(r, storm), ['detach 7']);
+    }
+    {
+        const w = await worker();
+        for (const [url, fn] of [['https://taketaketake.com/play', 'ttProbe'], ['https://www.taketaketake.com/', 'ttProbe'], ['https://tactics.chessbase.com/en/solve', 'cbProbe']]) {
+            w.ran.length = 0;
+            const r = await w.ask({needSiteProbe: 'mx1'}, {id: 'ext', url, tab: {id: 5}, documentId: 'd5'});
+            eq(`PROBE: ${new URL(url).hostname} gets its own probe, in the page's world and in the document that asked`, [r, w.ran.map(o => [o.func.name, o.world, o.args, o.target])], [{ok: true}, [[fn, 'MAIN', ['mx1'], {tabId: 5, documentIds: ['d5']}]]]);
+        }
+        eq('PROBE: ...and no page gets one by itself', JSON.parse(read('manifest.json')).content_scripts.filter(s => s.world === 'MAIN' || s.js.some(f => /probe/.test(f))), []);
     }
     {
         // The probes in the page's own world, which the page can see: registered exactly while their setting is on

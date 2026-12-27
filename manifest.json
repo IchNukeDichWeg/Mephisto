@@ -65,27 +65,6 @@
     },
     {
       "matches": [
-        "*://taketaketake.com/*",
-        "*://www.taketaketake.com/*"
-      ],
-      "js": [
-        "src/scripts/tt-probe.js"
-      ],
-      "world": "MAIN",
-      "run_at": "document_idle"
-    },
-    {
-      "matches": [
-        "*://tactics.chessbase.com/*"
-      ],
-      "js": [
-        "src/scripts/cb-probe.js"
-      ],
-      "world": "MAIN",
-      "run_at": "document_idle"
-    },
-    {
-      "matches": [
         "<all_urls>"
       ],
       "js": [

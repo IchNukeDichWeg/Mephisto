@@ -3,16 +3,10 @@
 //   - the BOARD actor (gameTree + parentRef, on every surface): the optimistic move tree, which gains our
 //     own move ~10ms after the click, ~500ms before the server acknowledges it;
 //   - the GAME MACHINE: context.game (fen, moves, ms clocks, viewer) on bot games only.
-// Bridged to the isolated content script like cb-probe.js: <sid>q answered synchronously on <sid>s,
-// <sid>u pushed on the board actor's subscription (the canvas repaints without any DOM mutation).
-(() => {
-    // No window flag and no mephisto-* event names: the channel id is random per load, and the only
-    // fixed string is the rendezvous that hands it over.
-    const SID = 'm' + Math.random().toString(36).slice(2, 10);
-    const TT_Q = SID + 'q', TT_S = SID + 's', TT_U = SID + 'u';
-    const RDV = 'm9';
-    let acked = false;
-
+// startSiteProbe (page-captures.js) has the worker run this function in the page once a panel reads its board, so it may
+// use nothing from outside itself. It answers on names made of the random `sid`: <sid>q synchronously on <sid>s, and
+// <sid>u is pushed on the board actor's subscription (the canvas repaints without any DOM mutation).
+function ttProbe(sid) {
     const serverGame = (actor) => {
         try {
             return typeof actor?._snapshot?.context?.game?.state?.fen === 'string' ? actor : null;
@@ -128,21 +122,14 @@
                 const p = buildPayload(found.machine, found.board), key = keyOf(p);
                 if (key === lastKey) return;
                 lastKey = key;
-                send(TT_U, p);
+                send(sid + 'u', p);
             });
         } catch (e) { /* no subscribe support -- queries + fallback poll still work */ }
     }
 
-    document.addEventListener(TT_Q, () => {
-        acked = true;
+    document.addEventListener(sid + 'q', () => {
         found = findActors();
         ensureSubscribed(found.machine, found.board);
-        send(TT_S, buildPayload(found.machine, found.board));
+        send(sid + 's', buildPayload(found.machine, found.board));
     });
-
-    // Announce the channel id until the content script queries on it (either injection order).
-    const announce = () => document.dispatchEvent(new CustomEvent(RDV, {detail: JSON.stringify({t: 'tt', s: SID})}));
-    announce();
-    const annInt = setInterval(() => acked ? clearInterval(annInt) : announce(), 100);
-    setTimeout(() => clearInterval(annInt), 5000);
-})();
+}
