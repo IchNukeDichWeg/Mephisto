@@ -14,7 +14,7 @@ html.dark .an-status.an-err { color: #f07a7a; }
 .an-top { display: flex; align-items: flex-start; gap: 8px; }
 .an-load { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .an-top > .an-load { flex: 1 1 auto; min-width: 0; }
-.an-top .set-ta { flex: 1 1 280px; width: auto; min-width: 0; min-height: 32px; height: 32px; margin: 0; padding: 0 10px; box-sizing: border-box; font: var(--fs-s)/30px ui-monospace, SFMono-Regular, Menlo, monospace; }
+.an-top .set-ta { flex: 1 1 280px; width: auto; min-width: 0; min-height: 32px; height: 32px; padding: 0 10px; font: var(--fs-s)/30px ui-monospace, SFMono-Regular, Menlo, monospace; }
 /* the placeholder is one line too, cut off instead of wrapped */
 .an-top .set-ta:placeholder-shown { white-space: pre; overflow: hidden; }
 .an-load-l { font-size: var(--fs-s); color: var(--mp-dim); }
@@ -22,8 +22,8 @@ html.dark .an-status.an-err { color: #f07a7a; }
 .an-f-game > select { width: 110px; }
 
 /* a control's row: its name on the left, the control in one block on the right */
-.an-f { display: flex; align-items: center; gap: 12px; min-width: 0; font-size: var(--fs-m); color: var(--mp-text); }
-.an-rows > .an-f { min-height: 38px; padding: 3px 2px; box-sizing: border-box; border-bottom: 1px solid var(--mp-hair); }
+.an-f { display: flex; align-items: center; gap: 12px; min-width: 0; font-size: var(--fs-m); }
+.an-rows > .an-f { min-height: 38px; padding: 3px 2px; border-bottom: 1px solid var(--mp-hair); }
 .an-rows > .an-f > span:first-child { flex: 1 1 0; min-width: 0; }
 .an-rows > .an-f > :not(span:first-child, .set-tgl) { flex: 0 0 min(234px, 60%); }
 .an-f .tooltipped .info-tooltip, .an-load-l .info-tooltip { margin-left: 5px; }
@@ -34,29 +34,14 @@ html.dark .an-status.an-err { color: #f07a7a; }
 #an-match .an-rows { max-width: 620px; }
 #an-match .an-load { margin: 10px 0; }
 
-/* every control has the frame of the settings rows */
-.an-f input[type=number],
-.an-f select {
-    box-sizing: border-box;
-    height: 30px;
-    width: 100%;
-    min-width: 0;
-    margin: 0;
-    padding: 0 8px;
-    border: 1px solid var(--mp-ctl);
-    border-radius: 4px;
-    background: var(--mp-bg);
-    color: var(--mp-text);
-    font-size: 13px;
-}
-.an-f input[type=number] { min-width: 46px; }
+/* a control fills its block; its frame is that of the settings rows (options.css) */
+.an-f select { min-width: 0; }
+.an-f input[type=number] { width: 100%; min-width: 46px; font-family: ui-monospace, Menlo, monospace; }
 /* the -/+ stepper fills the block, the field in its middle, as on the settings pages */
-.an-f .set-step { display: inline-flex; align-items: stretch; gap: 4px; width: 100%; }
-.an-f .set-step input[type=number] { flex: 1 1 auto; width: auto; text-align: center; }
+.an-f .set-step { width: 100%; }
+.an-f .set-step input[type=number] { flex: 1 1 auto; width: auto; }
 /* the match's Games -/+ while a match runs, dimmed like the locked field between them */
 .an-f .set-step-btn:disabled { opacity: .45; cursor: default; pointer-events: none; }
-.an-f input[type=number]:focus,
-.an-f select:focus { border-color: var(--mp-on); outline: none; box-shadow: none; }
 
 /* eval bar, board, side column. ONE bar width for the board row and the crazyhouse pockets, so the pieces
    in hand line up with the a-file. */
@@ -130,7 +115,6 @@ html.dark .an-status.an-err { color: #f07a7a; }
     align-items: baseline;
     font-size: 12px;
     font-weight: 600;
-    color: var(--mp-text);
     padding-bottom: 4px;
     border-bottom: 1px solid var(--mp-line);
 }
@@ -192,7 +176,7 @@ html.dark .an-status.an-err { color: #f07a7a; }
 
 /* Moves by rating: ONE chart, each line named at its end, a readout that follows the pointer */
 .an-bands { position: relative; }
-.an-band-svg { display: block; width: 100%; height: auto; color: var(--mp-text); }
+.an-band-svg { display: block; width: 100%; height: auto; }
 .an-band-svg .an-hit { fill: transparent; cursor: crosshair; }
 /* the previous position's chart while this one's sweep runs (renderBands): faded, its readout off */
 .an-bands-busy .an-band-svg { opacity: .3; transition: opacity .15s; }
@@ -234,7 +218,7 @@ html.dark .an-band-svg .an-axis-t { fill: #e08a7a; }
 .an-band-tip div { display: flex; justify-content: space-between; gap: 12px; line-height: 1.45; color: var(--mp-text); }
 .an-band-tip span { display: flex; align-items: center; gap: 5px; }
 .an-band-tip i { width: 7px; height: 7px; border-radius: 2px; display: inline-block; flex: none; }
-.an-band-tip b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.an-band-tip b { font-variant-numeric: tabular-nums; }
 
 .an-moves {
     overflow-y: auto;
@@ -277,7 +261,7 @@ html.dark .an-band-svg .an-axis-t { fill: #e08a7a; }
 /* variations are quieter than the mainline: smaller, dimmer, indented. A variation row has only the
    empty number cell and this line; auto-placed, the line got the White column alone and wrapped every
    2-3 moves in 115px of the 260px list, so it spans both move columns (230px). */
-.an-vrow .an-vline { grid-column: 2 / -1; font-size: 12px; color: var(--mp-dim, #9aa0a6); padding: 1px 6px 3px; line-height: 1.55; }
+.an-vrow .an-vline { grid-column: 2 / -1; font-size: 12px; color: var(--mp-dim); padding: 1px 6px 3px; line-height: 1.55; }
 .an-vcell { cursor: pointer; border-radius: 3px; padding: 0 2px; }
 .an-vcell:hover { background: rgba(127, 127, 127, 0.18); }
 .an-vcell.an-sel { background: rgba(63, 164, 91, 0.28); }
@@ -294,15 +278,14 @@ html.dark .an-band-svg .an-axis-t { fill: #e08a7a; }
 .an-pk i { font-style: normal; font-size: 11px; position: absolute; right: -2px; bottom: -2px;
            background: var(--mp-dim); color: var(--mp-bg); border-radius: 7px; padding: 0 4px; }
 /* --mp-dim on --mp-bg stays above 8:1 in both themes (--mp-line + #fff was 1.35:1 in light) */
-.an-pk-none { font-size: 12px; color: var(--mp-dim, #9aa0a6); }
+.an-pk-none { font-size: 12px; color: var(--mp-dim); }
 
 .an-match-t { border-collapse: collapse; font-size: 12.5px; margin-top: 10px; width: 100%; }
 .an-match-t th, .an-match-t td { border-bottom: 1px solid var(--mp-hair); padding: 4px 8px; text-align: left;
                                  font-variant-numeric: tabular-nums; }
 .an-match-t th { font-weight: 600; color: var(--mp-dim); }
 .an-match-t .set-btn { padding: 0 8px; height: 22px; line-height: 20px; font-size: 11.5px; }
-.an-match-pgn { margin-top: 10px; width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-                font-size: 12px; }
+.an-match-pgn { margin-top: 10px; }
 
 /* shogi / xiangqi (large-board.js) replace the chess board, its engine controls and the match; budget,
    lines, threads and memory stay */
@@ -345,7 +328,7 @@ html.dark .an-band-svg .an-axis-t { fill: #e08a7a; }
 .an-lg-handpc svg { width: 30px; height: 30px; }
 .an-lg-handpc.an-lg-on { border-color: var(--mp-on); box-shadow: 0 0 0 2px var(--mp-on); }
 #an_lg_turn { font-weight: 600; }
-.an-lg-moves { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; line-height: 1.8; color: var(--mp-text); }
+.an-lg-moves { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; line-height: 1.8; }
 .an-lg-mv { cursor: pointer; padding: 1px 3px; border-radius: 3px; }
 .an-lg-mv:hover { background: var(--mp-hair); }
 .an-lg-mv.an-lg-cur { background: var(--mp-on-soft); font-weight: 600; }

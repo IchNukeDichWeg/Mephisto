@@ -4164,7 +4164,7 @@ const G7 = (() => {
     // 356 fits both (measured at 1500 and 1000 px). Any other over-long select label ends in an ellipsis.
     const basis = +((css.match(/\.set-ctl\.set-budget[^{]*\{ flex-basis: (\d+)px; \}/) || [])[1] || 0);
     ok('...the block is wide enough for the fr and es unit labels (356px or more)', basis >= 356, basis);
-    ok('...an option select\'s over-long label ends in an ellipsis', /\.set-page select \{[^}]*text-overflow: ellipsis;/.test(css));
+    ok('...an option select\'s over-long label ends in an ellipsis', /\nselect \{[^}]*text-overflow: ellipsis;/.test(css));
     const fr = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/fr.json', 'utf8'))['set.floating_panel_over_the_board'];
     ok('...the French panel placement fits its 250px select (was 12 px over)', [...fr].length <= 36, fr);
 }
@@ -5352,13 +5352,13 @@ const HK = (() => {
     const css = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     const frame = /([^{}]*button\.set-btn[^{}]*)\{[^}]*border: 1px solid var\(--mp-ctl\)/.exec(css)?.[1] || '';
     ok('VIS-A11Y-5: a list is as wide as its place, and the token field has the frame of every other field',
-       /(^|\})\s*select \{ width: 100%; \}/m.test(css) && /input\.set-secret\b/.test(frame), frame);
+       /(^|\})\s*select \{ width: 100%;/m.test(css) && /input\.set-secret\b/.test(frame), frame);
 }
 // ---- audit 3.1.343 SHOT-SMALLPAGES-12 / VIS-CSS-8: options links are the accent green in both themes ----
 // Only html.dark recoloured links, so light mode kept materialize's a{color:#039be5}: 3.0:1 on white, under
 // the 4.5:1 text needs, and the only cyan on the About, Getting Started and Disclaimers pages.
 {
-    const css = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const css = ['ui/base', 'options/options'].map(f => fs.readFileSync(`${ROOT}/src/${f}.css`, 'utf8')).join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
     const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m => ({sels: m[1].split(',').map(s => s.trim()), body: m[2]}));
     const linkColor = rules.filter(r => r.sels.includes('a')).map(r => /(?:^|;)\s*color:\s*([^;]+)/.exec(r.body)?.[1].trim()).filter(Boolean).pop();
     ok('SHOT-SMALLPAGES-12: a plain link takes --mp-on in every theme, not only under html.dark', linkColor === 'var(--mp-on)', linkColor);

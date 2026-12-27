@@ -608,7 +608,7 @@ async function copyOut(text, what) {
 
 // THE POSITION, NOT A PICTURE OF IT: one self-contained file (board, line, chart and the table
 // behind it), stylesheets inlined and pieces embedded, as the review page exports. No scripts.
-const AN_EXPORT_CSS = ['/src/theme.css', '/src/options/options.css', '/src/options/pages/analysis/analysis.css',
+const AN_EXPORT_CSS = ['/src/theme.css', '/src/ui/base.css', '/src/options/options.css', '/src/options/pages/analysis/analysis.css',
                        '/lib/chessboard/chessboard.min.css'];
 
 const AN_EXPORT_RESET = `

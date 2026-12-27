@@ -16,7 +16,7 @@ const {scoreText} = Core;
 // evenly to them (EXPORT_RESET): so the 11px labels stay readable.
 const EXPORT_GRAPH = {w: 380, h: 100}, EXPORT_CLOCK = {w: 800, h: 56};
 
-const EXPORT_CSS = ['/src/theme.css', '/src/options/options.css', '/src/options/pages/review/review.css',
+const EXPORT_CSS = ['/src/theme.css', '/src/ui/base.css', '/src/options/options.css', '/src/options/pages/review/review.css',
                     '/lib/chessboard/chessboard.min.css'];
 
 // options.css styles the whole options shell; undo its sidebar assumptions here, not in that sheet.

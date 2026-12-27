@@ -1861,8 +1861,8 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 { const psrc = panelSource(); const csrc = contentSource();
     ok('the click path is warmed on the first position of a panel with Autoplay on, once', /if \(!clicker_warmed && config\.autoplay && !config\.help_mode && !config\.manual_mode && !config\.python_autoplay_backend\) \{\s*clicker_warmed = true;\s*try \{ chrome\.runtime\.sendMessage\(\{cdpWarm: true\}/.test(psrc)); }
 { const psrc = panelSource(); const csrc = contentSource();
-    const ocss = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8');
-    ok('Analysis number fields use the same monospace figures as the other stepper fields', /\.an-f input\[type=number\] \{ font-family: ui-monospace, Menlo, monospace !important; \}/.test(ocss)); }
+    const acss = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.css', 'utf8');
+    ok('Analysis number fields use the same monospace figures as the other stepper fields', /\.an-f input\[type=number\] \{[^}]*font-family: ui-monospace, Menlo, monospace;/.test(acss)); }
 { const psrc = panelSource(); const csrc = contentSource();
     const dir = ROOT + '/src/i18n/locales/', bad = [];
     const same = {'set.multiple_lines': 'panel.multi_lines', 'an.lines': 'panel.multi_lines', 'rv.lines': 'panel.multi_lines',

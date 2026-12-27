@@ -12,7 +12,6 @@ body {
     font-family: -apple-system, "Segoe UI", system-ui, sans-serif;
     -webkit-font-smoothing: antialiased;
 }
-a { color: var(--mp-on); }
 h1, h2, h3, h6 { margin: 0; font-weight: 600; line-height: 1.4; }   /* the size comes from the place */
 
 /* the 210px sidebar in BOTH places: the nav's width and the content's inset */
@@ -33,7 +32,7 @@ h1, h2, h3, h6 { margin: 0; font-weight: 600; line-height: 1.4; }   /* the size 
 }
 #options_notice[hidden] { display: none; }
 #options_notice span { flex: 1; }
-#options_notice button { border: 0; background: none; color: var(--mp-dim); font-size: var(--fs-title); line-height: 1.2; cursor: pointer; }
+#options_notice button { color: var(--mp-dim); font-size: var(--fs-title); line-height: 1.2; }
 
 .hidden { display: none !important; }
 
@@ -113,18 +112,14 @@ h1, h2, h3, h6 { margin: 0; font-weight: 600; line-height: 1.4; }   /* the size 
 .set-lbl {
     flex: 1 1 0;
     min-width: 130px;
-    font-size: var(--fs-row);
     font-weight: 500;
-    color: var(--mp-text);
     display: flex;
     align-items: center;
     gap: 6px;
-    margin: 0;
 }
 /* The label and its icon flow as text, so a wrapped label ends in its icon: as flex items the icon floated
    at the far right of the lines. The icon is a WORD JOINER with the drawing behind it, so no line breaks
    between it and the last word (ja broke after the "）" of "ボット技（コンピュータと対戦）"). */
-.set-lbl > span { color: var(--mp-text); }
 .set-lbl .info-tooltip { margin-inline-start: 6px; }
 
 /* ONE CONTROL COLUMN, fixed width and right-aligned, so controls line up down the page. A select fills it. */
@@ -155,14 +150,14 @@ h1, h2, h3, h6 { margin: 0; font-weight: 600; line-height: 1.4; }   /* the size 
 .info-tooltip::before { content: '\2060'; }
 /* what a row that is on still waits for */
 .set-needs { flex-basis: 100%; margin: 0; }
-button.set-link { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline var(--mp-ctl); text-underline-offset: 3px; cursor: pointer; }
+button.set-link { padding: 0; text-decoration: underline var(--mp-ctl); text-underline-offset: 3px; }
 button.set-link:hover { color: var(--mp-text); }
 /* the (i) of a settings row opens its help under the row */
-button.set-help-btn { margin: -2px 0 -2px -4px; padding: 4px 5px; border: 0; background: none; font: inherit; line-height: 16px; cursor: pointer; }
+button.set-help-btn { margin: -2px 0 -2px -4px; padding: 4px 5px; line-height: 16px; }
 .set-help-btn .info-tooltip { margin: 0; cursor: pointer; }
 .set-help-btn:hover .info-tooltip, .set-help-btn[aria-expanded="true"] .info-tooltip { color: var(--mp-on); }
 .set-help { flex: 1 1 100%; margin: 2px 0 6px; max-width: 620px; overflow-wrap: anywhere; }
-.set-mix-notes { caption-side: bottom; padding: 0; text-align: left; }
+.set-mix-notes { caption-side: bottom; text-align: left; }
 .tooltipped:hover .info-tooltip { color: var(--mp-on); }
 
 /* SWITCH: the label is the switch, the checkbox before it stays the real control, off-screen rather than hidden
@@ -173,7 +168,6 @@ button.set-help-btn { margin: -2px 0 -2px -4px; padding: 4px 5px; border: 0; bac
     opacity: 0;
     width: 1px;
     height: 1px;
-    margin: 0;
     pointer-events: none;
 }
 label.set-tgl {
@@ -214,22 +208,19 @@ label.set-tgl > span { position: absolute; width: 1px; height: 1px; overflow: hi
 /* ONE FRAME for every field and button of the pages, Game Review's and Analysis's included */
 .set-ctl select, select.set-mini-select, select.rv-select, .set-macro-steps > select, select.set-custom-pick,
 .set-ctl input[type=number], .set-mix input[type=number], .set-ctl input[type=text], input.set-secret, .rv-input, .set-filter input,
-textarea.rv-pgn, textarea.set-ta,
+textarea.rv-pgn, textarea.set-ta, .an-f select, .an-f input[type=number],
 button.set-btn, a.set-btn, .set-step-btn, .set-key button {
     height: 30px;
-    margin: 0;
     padding: 0 8px;
     border: 1px solid var(--mp-ctl);
     border-radius: 4px;
     background: var(--mp-bg);
-    box-shadow: none;
     color: var(--mp-text);
     font-size: var(--fs-m);
 }
-select { width: 100%; }   /* of its place, not of its longest option */
-.set-page select { display: inline-block; text-overflow: ellipsis; cursor: pointer; }
+select { width: 100%; text-overflow: ellipsis; cursor: pointer; }   /* of its place, not of its longest option */
 .set-ctl select:focus, .rv-select:focus, .rv-input:focus, .rv-pgn:focus, .set-ta:focus, .set-filter input:focus,
-.set-ctl input:focus, .set-mix input:focus { border-color: var(--mp-on); }
+.set-ctl input:focus, .set-mix input:focus, .an-f select:focus, .an-f input[type=number]:focus { border-color: var(--mp-on); }
 
 .set-ctl input[type=number], .set-mix input[type=number] { width: 78px; font-family: ui-monospace, Menlo, monospace; text-align: right; }
 input.set-secret, input.set-path { width: 230px; font: var(--fs-s)/1 ui-monospace, SFMono-Regular, Menlo, monospace; }
@@ -356,13 +347,10 @@ tr.set-mix-total td { border-bottom: 0; font-weight: 600; padding-top: 8px; }
     width: 100%;
     min-height: 44px;
     padding: 6px 0;
-    border: 0;
-    background: none;
     color: var(--mp-mute);
     font-size: var(--fs-m);
     font-weight: 600;
     text-align: left;
-    cursor: pointer;
 }
 .set-adv-btn:hover { color: var(--mp-text); }
 .set-adv-btn > i {
@@ -388,7 +376,7 @@ tr.set-mix-total td { border-bottom: 0; font-weight: 600; padding-top: 8px; }
     font-size: var(--fs-s);
     line-height: 1.4;
 }
-.set-chip i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; opacity: .35; }
+.set-chip i { width: 9px; height: 9px; border-radius: 50%; opacity: .35; }
 .set-chip.on { color: var(--mp-text); border-color: var(--mp-on); }
 .set-chip.on i { opacity: 1; }
 
@@ -396,9 +384,6 @@ tr.set-mix-total td { border-bottom: 0; font-weight: 600; padding-top: 8px; }
 .set-row:has(#tb_choose) { row-gap: 6px; }
 .set-row:has(#tb_choose) > .set-lbl { flex: 1 0 170px; }
 .set-row:has(#tb_choose) > .set-ctl { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; }
-
-/* the Analysis toolbar's own input rule is declared later and had replaced the font */
-.an-f input[type=number] { font-family: ui-monospace, Menlo, monospace !important; }
 
 /* THE BOARD of Game Review and Analysis, with its eval bar and its arrows */
 .mp-board-wrap { position: relative; width: 100%; aspect-ratio: 1; }
@@ -448,7 +433,7 @@ tr.set-mix-total td { border-bottom: 0; font-weight: 600; padding-top: 8px; }
 .filtering #look_preview { display: none; }
 /* arrow colour rows: a native swatch and the hex text */
 .set-color { display: inline-flex; align-items: center; gap: 8px; }
-.set-color-swatch { width: 36px; height: 26px; padding: 0; border: none; background: none; cursor: pointer; }
+.set-color-swatch { width: 36px; height: 26px; padding: 0; background: none; cursor: pointer; }
 .set-color-hex { width: 92px; }
 /* a typed colour the panel cannot draw; the red of Humanize's "off" total */
 .set-ctl input.set-color-hex[aria-invalid="true"] { border-color: var(--mp-bad) !important; }

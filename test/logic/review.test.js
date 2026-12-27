@@ -4267,7 +4267,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
     const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
     // measured in the rig at 800px: the fixed 440px block and the Run buttons ran 50-80px past their rows
     ok('RV-NARROW: every button row wraps, and a button block may shrink',
-       /\.set-row:has\(> \.set-ctl\.rv-btns\) \{ flex-wrap: wrap; row-gap: 6px; \}/.test(css)
+       /\.set-row \{\s*display: flex;\s*flex-wrap: wrap;/.test(fs.readFileSync(ROOT + '/src/options/options.css', 'utf8'))
        && /\.set-row > \.set-ctl\.rv-btns \{ flex-shrink: 1; min-width: 0; \}/.test(css) && /\.rv-runrow \{ display: flex; flex-wrap: wrap;/.test(css));
 }
 // ---- RV-RESIZE: the review board redraws when its column narrows, and the narrow grid lets it ----
@@ -4302,7 +4302,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
 {
     const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
     const rule = (sel) => { const i = css.indexOf(sel + ' {'); return i < 0 ? '' : css.slice(i, css.indexOf('}', i)); };
-    const cell = rule('.rv-mcell'), san = rule('.rv-mcell .rv-san'), loss = rule('.rv-mcell .rv-loss');
+    const cell = rule('.rv-mcell'), san = rule('.rv-mcell .rv-san');
     const px = (b, prop) => (b.match(new RegExp(`\\n\\s*${prop}:\\s*([^;]+);`)) || [])[1] || '';
     const pad = parseFloat(px(cell, 'padding').split(/\s+/)[1] ?? px(cell, 'padding'));
     const gap = parseFloat(px(cell, 'gap').split(/\s+/).pop());
@@ -4311,7 +4311,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
     const need = 2 * pad + 15 + 2 * gap + Math.max(sanMin, 45) + 36;
     ok('RV-CELL-FIT: icon, a five-letter move and "+1000" fit the 127 px cell (was 136)', need <= 127, need);
     ok('...a longer pair wraps its number to a second line instead of overlapping the next cell',
-       /flex-wrap:\s*wrap/.test(cell) && /white-space:\s*nowrap/.test(loss) && /flex:\s*none/.test(san) && /white-space:\s*nowrap/.test(san), [cell, san, loss]);
+       /flex-wrap:\s*wrap/.test(cell) && /flex:\s*none/.test(san) && /white-space:\s*nowrap/.test(rule('.rv-mrow > *')), [cell, san]);
 }
 // ---- VIS-FORMATS-12 (3.1.343): one stopwatch format for durations, hours included ----
 (() => {
@@ -5022,7 +5022,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
     } catch (e) { fails++; console.log('FAIL SHOT-REVIEW-15 threw: ' + (e && e.stack || e)); }
     const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
     ok('SHOT-REVIEW-15: the board shrinks with its column (max 448px) and the counts take the --rv-t shade',
-       /\.rv4-boardwrap \{[^}]*flex: 0 1 448px;[^}]*min-width: 0;/.test(css) && /\.rv4-board \{[^}]*width: 100%;[^}]*max-width: 448px;[^}]*aspect-ratio: 1;/.test(css)
+       /\.rv4-boardwrap \{[^}]*flex: 0 1 448px;[^}]*min-width: 0;/.test(css) && /\.rv4-board \{[^}]*max-width: 448px;[^}]*aspect-ratio: 1;/.test(css)
        && !/\.rv4-board \{[^}]*height: 448px/.test(css) && /\.rv4-team \.rv4-count \{[^}]*color: var\(--rv-t\)/.test(css));
 }
 // ---- audit 3.1.343 SHOT-REVIEW-15 follow-up: the 4-player board redraws when its column changes width ----

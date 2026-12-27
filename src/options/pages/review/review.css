@@ -41,7 +41,7 @@ html.dark .rv-c-blunder    { --rv-c: #d15050; --rv-t: #e06060; }   /* #d15050 is
 #rv-game .rv-paste { padding: 0; }
 #rv-game .rv-paste > .set-lbl { flex: 1 1 100%; margin-bottom: 4px; }
 #rv-game .rv-paste > .set-ctl { flex: 1 1 100%; }
-#rv-game .rv-pgn { width: 100%; height: 160px; min-height: 80px; }
+#rv-game .rv-pgn { height: 160px; min-height: 80px; }
 .rv-runrow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: 10px; }
 .rv-go { margin-inline-start: auto; }
 
@@ -93,7 +93,6 @@ html.dark .rv-status.rv-bad { color: #e06060; }   /* #d15050 was 4.2:1 on the da
     align-items: baseline;
     gap: 6px 14px;
     margin: 4px 0 16px;
-    font-size: 14px;
 }
 .rv-header .rv-vs { font-weight: 600; font-size: 16px; }
 .rv-header .rv-meta { color: var(--mp-mute); font-size: 12.5px; }
@@ -121,7 +120,6 @@ html.dark .rv-status.rv-bad { color: #e06060; }   /* #d15050 was 4.2:1 on the da
 .rv-card h3 {
     margin: 0 0 8px;
     font-size: 12px;
-    font-weight: 600;
     letter-spacing: .04em;
     text-transform: uppercase;
     color: var(--mp-mute);
@@ -132,7 +130,7 @@ html.dark .rv-status.rv-bad { color: #e06060; }   /* #d15050 was 4.2:1 on the da
 
 /* a control that does not fit beside its label drops under it: at 800px the button blocks ran past the row, over
    their labels */
-.set-row:has(> .set-ctl.rv-btns) { flex-wrap: wrap; row-gap: 6px; }
+.set-row:has(> .set-ctl.rv-btns) { row-gap: 6px; }
 .set-row > .set-ctl.rv-btns { flex-shrink: 1; min-width: 0; }
 
 .rv-summary {
@@ -162,23 +160,23 @@ html.dark .rv-status.rv-bad { color: #e06060; }   /* #d15050 was 4.2:1 on the da
 .rv-phases { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: 2px; }
 .rv-phases span { display: flex; flex-direction: column; padding: 3px 0 2px; border-top: 1px solid var(--mp-hair); }
 .rv-phases i { font-style: normal; font-size: 11px; color: var(--mp-mute); }
-.rv-phases b { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.rv-phases b { font-size: 13px; font-variant-numeric: tabular-nums; }
 .rv-sub { color: var(--mp-dim); font-size: 12.5px; margin-top: 2px; }
 
 /* the likelihood curve: a sharp peak and a flat line are different claims behind the same number */
 .rv-str-curve { display: flex; align-items: flex-end; gap: 2px; height: 34px; margin-top: 10px; }
 .rv-str-bar { flex: 1 1 0; height: 100%; display: flex; align-items: flex-end; }
-.rv-str-bar i { display: block; width: 100%; background: var(--mp-on, #3fa45b); border-radius: 1px; opacity: .75; }
+.rv-str-bar i { width: 100%; background: var(--mp-on); border-radius: 1px; opacity: .75; }
 .rv-kv { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; padding: 1px 0; }
 .rv-kv span:last-child { color: var(--mp-dim); font-variant-numeric: tabular-nums; }
-.rv-kv b { font-weight: 600; color: var(--rv-t, var(--mp-text)); }
+.rv-kv b { color: var(--rv-t, var(--mp-text)); }
 
 .rv-str-phase { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px;
     padding-top: 9px; border-top: 1px solid var(--mp-line); font-size: 12.5px; color: var(--mp-dim); }
-.rv-str-phase b { font-weight: 600; color: var(--mp-mute); margin-right: 3px; }
+.rv-str-phase b { color: var(--mp-mute); margin-right: 3px; }
 
 .rv-str-ev { margin-bottom: 14px; }
-.rv-str-ev h3 { margin: 0 0 6px; font-size: 12.5px; font-weight: 600; color: var(--mp-mute); }
+.rv-str-ev h3 { margin: 0 0 6px; font-size: 12.5px; color: var(--mp-mute); }
 .rv-str-ev ol { margin: 0; padding-left: 20px; }
 .rv-str-ev li { font-size: 13px; padding: 2px 0; }
 .rv-str-ev a, .rv-str-cmp-tbl a { color: var(--mp-text); text-decoration: none; font-weight: 600; }
@@ -203,16 +201,15 @@ html.dark .rv-status.rv-bad { color: #e06060; }   /* #d15050 was 4.2:1 on the da
 .rv-turning { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 6px; margin: 14px 0 0; font-size: 12.5px; color: var(--mp-dim); }
 .rv-keys-h { font-weight: 600; color: var(--mp-mute); margin-right: 2px; }
 .rv-key { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px 1px 4px; border: 1px solid var(--mp-line);
-    border-radius: 12px; background: var(--mp-raised); color: var(--mp-text); font: inherit; line-height: 20px; cursor: pointer; }
+    border-radius: 12px; background: var(--mp-raised); color: var(--mp-text); line-height: 20px; }
 .rv-key:hover { border-color: var(--mp-mute); }
-.rv-key .rv-mic { width: 15px; height: 15px; margin: 0; }
-.rv-key b { font-weight: 600; color: var(--rv-t, var(--mp-text)); }
+.rv-key b { color: var(--rv-t, var(--mp-text)); }
 .rv-key-sw { color: var(--mp-dim); font-variant-numeric: tabular-nums; }
 .rv-key-turn { border-color: var(--rv-c, var(--mp-line)); box-shadow: inset 0 0 0 1px var(--rv-c, transparent); }
 .rv-key-g { display: inline-flex; }
 .rv-key-g .rv-key { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .rv-key-retry { padding: 1px 7px; border: 1px solid var(--mp-line); border-left: 0; border-radius: 0 12px 12px 0;
-    background: var(--mp-raised); color: var(--rv-t, var(--mp-text)); font: inherit; line-height: 20px; cursor: pointer; }
+    background: var(--mp-raised); color: var(--rv-t, var(--mp-text)); line-height: 20px; }
 .rv-key-retry:hover { border-color: var(--mp-mute); }
 
 .rv-time-labels { display: flex; gap: 2px; margin-top: 3px; }
@@ -228,9 +225,7 @@ html.dark .rv-status.rv-bad { color: #e06060; }   /* #d15050 was 4.2:1 on the da
     border: 1px solid var(--mp-line);
     border-radius: 4px;
     background: var(--mp-bg);
-    color: var(--mp-text);
     font: 11.5px ui-monospace, SFMono-Regular, Menlo, monospace;
-    white-space: pre;
 }
 
 
@@ -243,9 +238,7 @@ html.dark .rv-status.rv-bad { color: #e06060; }   /* #d15050 was 4.2:1 on the da
     display: grid;
     --rv-board-cap: calc(100vh - 212px);
     grid-template-columns: 34px minmax(300px, var(--rv-board-cap)) minmax(290px, 1fr);
-    grid-template-rows: auto auto auto;   /* strip / board / strip */
     gap: 6px 10px;
-    align-items: stretch;
 }
 #rv_player_top    { grid-column: 2; grid-row: 1; }
 .rv-boardrow > .mp-bar { grid-column: 1; grid-row: 2; }
@@ -266,7 +259,6 @@ html.dark .rv-status.rv-bad { color: #e06060; }   /* #d15050 was 4.2:1 on the da
     gap: 8px;
     min-height: 20px;
     font-size: 13px;
-    color: var(--mp-text);
 }
 /* #c9a227 was 2.4:1 on white; #8a6d0b is 4.9:1 there, and the gold stays on the dark page (7.4:1) */
 .rv-player .rv-p-title { font-size: 11px; font-weight: 700; color: #8a6d0b; letter-spacing: .3px; }
@@ -340,7 +332,6 @@ html.dark .rv-player .rv-p-title { color: #c9a227; }
 .rv-mrow {
     display: grid;
     grid-template-columns: 34px 1fr 1fr;
-    min-width: 0;
     border-top: 1px solid var(--mp-hair);
 }
 .rv-mrow:first-child { border-top: none; }
@@ -362,19 +353,17 @@ html.dark .rv-player .rv-p-title { color: #c9a227; }
     flex-wrap: wrap;
     gap: 0 5px;
     padding: 5px 6px;
-    min-width: 0;
     cursor: pointer;
     border-left: 1px solid var(--mp-hair);
     font-size: 13px;
 }
 .rv-mcell:hover { background: var(--mp-hair); }
 .rv-mcell.rv-sel { background: var(--mp-on-soft); }
-.rv-mcell .rv-san { flex: none; font-weight: 600; min-width: 44px; white-space: nowrap; }
+.rv-mcell .rv-san { flex: none; font-weight: 600; min-width: 44px; }
 .rv-mic { width: 15px; height: 15px; flex: 0 0 auto; vertical-align: -3px; }
 .rv-kv .rv-mic { margin-right: 5px; }
 .rv-mcell .rv-loss {
     margin-left: auto;
-    white-space: nowrap;
     color: var(--mp-mute);
     font-size: 11.5px;
     font-variant-numeric: tabular-nums;
@@ -397,7 +386,6 @@ html.dark .rv-player .rv-p-title { color: #c9a227; }
 .rv-ind-col h3 {
     margin: 0 0 10px;
     font-size: 13px;
-    font-weight: 600;
 }
 .rv-ev {
     padding: 9px 0;
@@ -492,7 +480,7 @@ html.dark .rv-ev-strong  { color: #e06060; }
 .rv-pr-side { flex: 1 1 260px; min-width: 0; }
 .rv-pr-text { font-size: 13.5px; line-height: 1.55; }
 .rv-pr-text .rv-btns { margin: 10px 0; }
-.rv-hist-h { margin: 18px 0 0; font-size: 14px; font-weight: 600; }
+.rv-hist-h { margin: 18px 0 0; font-size: 14px; }
 #rv_history { overflow-x: auto; }   /* five columns are wider than a phone-size column */
 #rv_history th.n { text-align: right; }
 #rv_history > .rv-sub { margin-top: 6px; }
@@ -500,7 +488,6 @@ html.dark .rv-ev-strong  { color: #e06060; }
 
 /* the only row with three controls: sized for itself, or the fixed control column (options.css)
    crushed the number box to a digit and a half (measured at 1400px) */
-.rv-budget { flex-wrap: nowrap; }
 #rv-analysis .set-ctl.rv-budget { flex: 0 0 auto; gap: 6px; }
 #rv-analysis .set-ctl.rv-budget > #rv_limit_kind { flex: 0 0 auto; width: 110px; max-width: 110px; }
 #rv-analysis .set-ctl.rv-budget > .set-step { flex: 0 0 auto; }
@@ -509,18 +496,16 @@ html.dark .rv-ev-strong  { color: #e06060; }
 /* a <dialog> shown with showModal(): the UA centres it in the top layer, the box draws the card */
 .ccr-modal { padding: 0; border: none; background: transparent; max-width: 472px; overflow: visible; }
 .ccr-modal::backdrop { background: rgba(0, 0, 0, 0.55); }
-.ccr-modal-box { background: var(--mp-raised, #1c1e20); color: var(--mp-text); border: 1px solid var(--mp-hair); border-radius: 10px; max-width: 440px; margin: 16px; padding: 20px 22px; box-shadow: 0 12px 44px rgba(0, 0, 0, 0.5); }
-.ccr-modal-box h2 { margin: 0 0 10px; color: var(--mp-warn); font-size: 16px; font-weight: 700; }
+.ccr-modal-box { background: var(--mp-raised); color: var(--mp-text); border: 1px solid var(--mp-hair); border-radius: 10px; max-width: 440px; margin: 16px; padding: 20px 22px; box-shadow: 0 12px 44px rgba(0, 0, 0, 0.5); }
+.ccr-modal-box h2 { margin: 0 0 10px; color: var(--mp-warn); font-size: 16px; }
 .ccr-modal-box p { margin: 0 0 16px; font-size: 13.5px; line-height: 1.55; }
 .ccr-modal-btns { display: flex; gap: 10px; justify-content: flex-end; }
 .ccr-modal-btns .set-btn[disabled] { opacity: 0.45; cursor: not-allowed; }
 
 /* a control row that never stacks its buttons */
-.rv-oneline { flex-wrap: nowrap; }
 .rv-oneline .set-btn { flex: 0 0 auto; }
 
 /* every simple control fills the uniform control column, except rows carrying their own buttons */
-#rv-analysis .set-ctl:not(.rv-oneline):not(:has(> .set-btn)) > select { flex: 1 1 auto; min-width: 0; max-width: 100%; }
 #rv-analysis .set-ctl:not(.rv-oneline):not(:has(> .set-btn)) > .set-step { flex: 1 1 auto; }
 
 /* cells clip rather than widen the row: a grid item defaults to min-content */
@@ -587,15 +572,15 @@ html.dark .rv-h3 { background: #2f7d41; }
 .rv4-boardwrap { flex: 0 1 448px; min-width: 0; }
 /* At most 448px, and never wider than the column: at an 820px window it is ~420px and a fixed board
    ran 25px into the table of contents. The renderer sizes its squares from this width. */
-.rv4-board { width: 100%; max-width: 448px; aspect-ratio: 1; }
+.rv4-board { max-width: 448px; aspect-ratio: 1; }
 .rv4-nav { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
 .rv4-ply { color: var(--mp-mute); font-size: 12.5px; min-width: 120px; text-align: center; }
-.rv4-evalline { color: var(--mp-text); font-size: 13px; margin-top: 6px; min-height: 20px; }
+.rv4-evalline { font-size: 13px; margin-top: 6px; min-height: 20px; }
 .rv4-side { flex: 1 1 340px; min-width: 300px; }
 .rv4-teams { display: flex; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
 .rv4-team { flex: 1 1 160px; border: 1px solid var(--mp-line); border-radius: 8px; padding: 10px 12px; }
-.rv4-team h3 { margin: 0 0 4px; font-size: 13px; color: var(--mp-text); }
-.rv4-team .rv4-acc { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--mp-text); }
+.rv4-team h3 { margin: 0 0 4px; font-size: 13px; }
+.rv4-team .rv4-acc { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .rv4-team .rv4-sub { color: var(--mp-mute); font-size: 11.5px; }
 .rv4-team .rv4-count { color: var(--rv-t); font-weight: 600; }
 .rv4-moves { max-height: 420px; overflow-y: auto; border: 1px solid var(--mp-line); border-radius: 8px; }
