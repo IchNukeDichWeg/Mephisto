@@ -5939,7 +5939,7 @@ print(json.dumps(r))`;
 
     // 1. the alternative-lines panel
     {
-        const panel = {style: {}, innerHTML: ''};
+        const panel = {style: {setProperty(k, v) { this[k] = v; }}, innerHTML: ''};
         const c = vm.createContext({
             config: {multiple_lines: 2, move_notation: 'san', variant: 'chess'},
             PANEL_ROOT: {getElementById: () => panel},
@@ -10285,7 +10285,7 @@ const G1 = (() => {
 {
     const psrc = panelSource();
     try {
-        const shown = [], panel = {style: {}, innerHTML: ''};
+        const shown = [], panel = {style: {setProperty(k, v) { this[k] = v; }}, innerHTML: ''};
         const c = vm.createContext({
             PANEL_ROOT: {getElementById: (id) => id === 'alt-lines' ? panel : null}, config: {threads: 1, multiple_lines: 1, arrow_labels: true, arrow_eval_side: 'white'},
             update_eval_bar() {}, render_wdl() {}, update_evaluation: (t) => shown.push(t), opp_alert_maybe_fire() {},
@@ -10631,7 +10631,7 @@ const G1 = (() => {
     const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
     const escAt = s.indexOf('const esc_html = ');
     const esc = s.slice(escAt, s.indexOf(');\n', escAt) + 3);
-    const panel = {style: {}, innerHTML: ''};
+    const panel = {style: {setProperty(k, v) { this[k] = v; }}, innerHTML: ''};
     const c = vm.createContext({
         config: {multiple_lines: 2, move_notation: 'uci', variant: 'chess'}, PANEL_ROOT: {getElementById: () => panel},
         line_color: (i) => ['#0a5bd3', '#e0a400'][i], chess_memoized: (k, f) => f(), i18n: (k, d) => d,
@@ -10654,6 +10654,14 @@ const G1 = (() => {
     ok('POPUP2-VIS-7 (3.1.343): popup.css draws --line as a chip before the eval, and the eval keeps the text colour',
        /background:\s*var\(--line/.test(before) && /content:\s*''/.test(before)
        && /\n#alt-lines \.alt-eval \{[^}]*color:\s*var\(--mp-text\)/.test(css), before);
+    // the list keeps the room of its lines before they come in, in full and in compact mode, and a heading takes none of it
+    const rows = (sel, prop, lines) => { const v = [...css.matchAll(/\n([^\n{}]+) \{([^}]*)\}/g)].filter(m => m[1] === sel).map(m => new RegExp(prop + ':([^;]*)').exec(m[2])?.[1]).filter(Boolean).pop();
+        return v && Function('min', `return ${v.replace(/calc|px/g, '').replace(/var\(--lines, 0\)/g, lines)}`)(Math.min) / 21; };
+    const small = 'body.mephisto-compact #alt-lines';
+    ok('...the room is that of the lines wanted, three at most in compact mode, by the style sheet alone: the switch does not draw the list again',
+       panel.style['--lines'] === 2 && panel.style.minHeight === undefined && [1, 5, 12].map(n => rows('#alt-lines', 'min-height', n)).join() === '1,5,10' && [2, 5].map(n => rows(small, 'min-height', n)).join() === '2,3', panel.style);
+    ok('...and a human model\'s heading stands over the last line, not in its place',
+       rows('#alt-lines', 'max-height') === 11 && rows(small, 'max-height') === 3 && rows(small + ':has(.alt-head)', 'max-height') === 4);
 }
 
 // Audit 3.1.343 POPUP2-RARE-9: the piece-count guard (>16 a side, >8 pawns, one king each) ran for standard
@@ -13117,7 +13125,7 @@ const G1 = (() => {
     const writes = [], els = {};
     for (const id of ['nps', 'depth', 'wdl', 'evaluation', 'alt-lines', 'chess_line_1', 'move-reason', 'move-annotations', 'response-annotations', 'net-annotations', 'book-annotations']) {
         let text = '', html = '';
-        els[id] = {style: {}, classList: {toggle() {}}, hidden: false, querySelector: () => null, get textContent() { return text; }, set textContent(v) { text = v; writes.push(id); }, get innerHTML() { return html; }, set innerHTML(v) { html = v; writes.push(id); }};
+        els[id] = {style: {setProperty(k, v) { this[k] = v; }}, classList: {toggle() {}}, hidden: false, querySelector: () => null, get textContent() { return text; }, set textContent(v) { text = v; writes.push(id); }, get innerHTML() { return html; }, set innerHTML(v) { html = v; writes.push(id); }};
     }
     const c = make(['=html_of', 'set_html', 'set_text', 'set_minimized', 'paint_layer', 'on_engine_evaluation', 'update_evaluation', 'paint_evaluation', 'move_answer', 'score_answer', 'render_wdl', 'line_score_text', 'render_alt_lines', 'render_move_reason', '=move_reason_key', '=last_eval_string', '=last_best_move_line',
         'update_best_move', 'update_best_move_suffix', 'show_best_move', 'our_turn_now', 'pv_moves', 'format_nps', 'group_digits', 'nps_is_trustworthy', '=NPS_MIN_MS', '=NPS_MAX', '=mate_text', '=pawns_text', '=last_draw_trace', 'draw_moves', 'pv_walk_arrows',

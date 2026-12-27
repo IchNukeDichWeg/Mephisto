@@ -209,7 +209,7 @@ body.mephisto-dark #extras .human-error { color: var(--he-dark, inherit); }
     font: var(--fs-row)/21px -apple-system, 'Roboto', system-ui, sans-serif;
     font-variant-numeric: tabular-nums;
 }
-#alt-lines { max-height: 231px; overflow-y: auto; color: var(--mp-dim); }   /* a heading and ten lines */
+#alt-lines { min-height: calc(min(var(--lines, 0), 10) * 21px); max-height: 231px; overflow-y: auto; color: var(--mp-dim); }   /* a heading and ten lines */
 #book-lines .bk-opening, #book-lines .bk-line {
     overflow: hidden;
     text-overflow: ellipsis;
@@ -836,9 +836,8 @@ body.mephisto-compact:not(.mephisto-compact-open) #quick-settings .qs-panels {
 body.mephisto-compact:not(.mephisto-compact-open) .qs-tab[aria-selected="true"] { border-bottom-color: transparent !important; }
 body.mephisto-compact.mephisto-compact-open #left-col { min-height: 440px; }
 
-body.mephisto-compact #alt-lines {
-    max-height: 63px;   /* three lines */
-}
+body.mephisto-compact #alt-lines { min-height: calc(min(var(--lines, 0), 3) * 21px); max-height: 63px; }   /* three lines */
+body.mephisto-compact #alt-lines:has(.alt-head) { max-height: 84px; }   /* and a human model's heading */
 
 /* Native-engine health dot: a missing native host otherwise shows only as a panel that never evaluates. */
 #engine-health {

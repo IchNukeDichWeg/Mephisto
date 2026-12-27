@@ -2599,7 +2599,7 @@ function render_alt_lines() {
     }
     panel.style.display = '';
     // the room of all lines from the first one on: they come in one by one, and what is under them would walk down
-    panel.style.minHeight = `${Math.min(config.multiple_lines, config.compact ? 3 : 10) * 21}px`;
+    panel.style.setProperty('--lines', config.multiple_lines);
     const rows = [];
     for (let i = 0; i < config.multiple_lines; i++) {
         const line = last_eval.lines?.[i];
