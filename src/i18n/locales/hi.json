@@ -1651,5 +1651,6 @@
   "set.upd_restoring": "बहाल हो रहा है… {n}/{total}",
   "set.upd_reading_staged": "तैयार की गई v{version} पढ़ी जा रही है…",
   "set.help": "मदद",
+  "set.filter_in_panel": "{name} पैनल में, {tab} के नीचे है।",
   "err.see_readme": "विफलता होने पर संदेश के आगे MPH-U02 जैसा कोड दिखता है। सभी कोड, क्या करना है के साथ, README के <a href=\"https://github.com/IchNukeDichWeg/Mephisto#error-codes\" target=\"_blank\" rel=\"noopener\">Error codes</a> में सूचीबद्ध हैं।"
 }

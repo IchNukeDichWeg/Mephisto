@@ -1651,5 +1651,6 @@
   "set.upd_restoring": "Geri yükleniyor… {n}/{total}",
   "set.upd_reading_staged": "Hazırlanan v{version} okunuyor…",
   "set.help": "Yardım",
+  "set.filter_in_panel": "{name} panelde, {tab} sekmesinde.",
   "err.see_readme": "Hatalarda iletinin önünde MPH-U02 gibi bir kod görünür. Tüm kodlar, ne yapılacağıyla birlikte README'de <a href=\"https://github.com/IchNukeDichWeg/Mephisto#error-codes\" target=\"_blank\" rel=\"noopener\">Error codes</a> altında listelenir."
 }

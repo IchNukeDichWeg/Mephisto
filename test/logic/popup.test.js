@@ -1770,7 +1770,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const missing = ['live_classify_which', 'hotkeys', 'hotkey_macros', 'ui_mode'].filter(k => !fn.includes(`'${k}'`));
     ok('Restore Defaults on General also clears what the page draws by hand: chips, hotkeys, macros, Panel Style', i > 0 && missing.length === 0, missing); }
 { const psrc = panelSource(); const csrc = contentSource();
-    const src = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8').replace(/^import .*$/m, '').replace('export class', 'class');
+    const src = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8').replace(/^import .*$/gm, '').replace('export class', 'class');
     const run = async (file, have) => { const removed = [], set = {}, alerts = [];
         const c = vm.createContext({console, alert: (m) => alerts.push(m), chrome: {storage: {local: {get: async () => have}}},
             MephistoConfig: {set: (k, v) => { set[k] = v; }, remove: (k) => removed.push(k)}});

@@ -1651,5 +1651,6 @@
   "set.upd_restoring": "Ripristino… {n}/{total}",
   "set.upd_reading_staged": "Lettura della v{version} preparata…",
   "set.help": "Aiuto",
+  "set.filter_in_panel": "{name} è nel pannello, in {tab}.",
   "err.see_readme": "Gli errori mostrano un codice come MPH-U02 davanti al messaggio. Tutti i codici, con cosa fare, sono nel README sotto <a href=\"https://github.com/IchNukeDichWeg/Mephisto#error-codes\" target=\"_blank\" rel=\"noopener\">Error codes</a>."
 }

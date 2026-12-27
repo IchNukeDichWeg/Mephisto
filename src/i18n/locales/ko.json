@@ -1651,5 +1651,6 @@
   "set.upd_restoring": "복원 중… {n}/{total}",
   "set.upd_reading_staged": "준비된 v{version}을(를) 읽는 중…",
   "set.help": "도움말",
+  "set.filter_in_panel": "{name}: 패널의 {tab} 탭에 있습니다.",
   "err.see_readme": "실패하면 메시지 앞에 MPH-U02 같은 코드가 표시됩니다. 모든 코드와 대처 방법은 README의 <a href=\"https://github.com/IchNukeDichWeg/Mephisto#error-codes\" target=\"_blank\" rel=\"noopener\">Error codes</a>에 있습니다."
 }

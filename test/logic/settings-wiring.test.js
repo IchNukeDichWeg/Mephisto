@@ -35,7 +35,7 @@ function boot(stored = {}, page = 'general') {
         vm.runInContext(read(f), c, {filename: f});
     const {body} = moduleBody(page === 'general' ? generalSource() : strip(read(at + 'color-rows.js')) + '\n' + strip(read(at + 'board-preview.js')) + '\n' + read(at + page + '.js'));
     vm.runInContext(`(() => { 'use strict';\n${strip(read('src/options/util/rows.js'))}\nglobalThis.buildRows = buildRows; buildRows(document);\n})();`, c, {filename: 'rows.js'});
-    vm.runInContext(`(() => { 'use strict';\n${strip(read('src/options/util/limits.js'))}\n${strip(read('src/options/util/contents.js'))}\n${strip(read('src/options/util/FormElement.js'))}\n${strip(read('src/options/util/SettingsPage.js'))}\n${body}\n})();`,
+    vm.runInContext(`(() => { 'use strict';\n${strip(read('src/options/util/limits.js'))}\n${strip(read('src/options/util/contents.js'))}\n${strip(read('src/options/util/FormElement.js'))}\n${strip(read('src/options/util/settings-filter.js'))}\n${strip(read('src/options/util/SettingsPage.js'))}\n${body}\n})();`,
         c, {filename: 'general.js'});
     return {P, win, c, chrome, warned, store};
 }
@@ -69,7 +69,7 @@ function boot(stored = {}, page = 'general') {
         eq('HUMANIZE TABLE: a share taken out is 0, not the default again', [type('humanize_top_input', ''), store.humanize_top], ['0', '0']);
         for (const k of ['second', 'third', 'mistake', 'blunder']) type(`humanize_${k}_input`, '0');
         const none = text('humanize_mix_summary');
-        type('humanize_top_input', '50'); type('humanize_mistake_input', '50');
+        type('humanize_top_input', '40'); type('humanize_mistake_input', '40');
         eq('HUMANIZE TABLE: the last row weighs by the sum there is (half top, half 377 cp: 15% drop); with no share it is empty', [none, / 15% drop$/.test(text('humanize_mix_summary'))], [' - ', true]);
     }
     // + on a number resting on Off: back to the remembered number, not to one step above 0
@@ -142,10 +142,7 @@ function boot(stored = {}, page = 'general') {
         own_book_load: 'click:1', own_book_remove: 'click:1', own_book_file: 'change:1', tb_choose: 'click:1', tb_allow: 'click:1', tb_forget: 'click:1',
         tb_check: 'click:1', tb_download: 'click:1', puzzle_source_view: 'change:1', puzzle_db_btn: 'click:1', puzzle_db_clear_btn: 'click:1', puzzle_db_file: 'change:1',
         puzzle_db_clear_li_btn: 'click:1', puzzle_db_clear_cc_btn: 'click:1', clock_pacing_view: 'change:1', time_trouble_view: 'input:1 change:1',
-        humanize_model_view: 'change:1',
-
-
- hotkey_macro_add_btn: 'click:1', hotkey_reset_btn: 'click:1', copy_diag_btn: 'click:1',
+        humanize_model_view: 'change:1', hotkey_macro_add_btn: 'click:1', hotkey_reset_btn: 'click:1', copy_diag_btn: 'click:1',
         auto_update_checkbox: 'change:1', update_check_btn: 'click:1', update_folder_btn: 'click:1', update_install_btn: 'click:1', update_rollback_btn: 'click:1',
         update_resume_btn: 'click:1', reset_btn: 'click:1', export_btn: 'click:1', import_btn: 'click:1', import_file: 'change:1'}));
     // the controls with no id, counted by kind: the -/+ steppers (a stepper of an Off-able row has a second
@@ -299,6 +296,16 @@ function boot(stored = {}, page = 'general') {
     btn.click();
     ok('ROWS: a second click closes it', note.hidden && btn.attrs['aria-expanded'] === 'false');
 })().catch(e => { fails++; console.log('FAIL ROWS threw: ' + e.stack); });
+// ---- the search finds every setting by its name, and says where one of the panel is ----
+(async () => {
+    const {P, c} = boot(); await c.__page.onInit(); await new Promise(r => setImmediate(r));
+    const box = P.byId.settings_filter, none = P.byId.settings_filter_none, type = (q) => { box.value = q; box.fire('input'); };
+    const rows = P.all.filter(e => e.classes.has('set-lbl')).map(l => [l.closest('.set-row'), l.children.find(x => x.tag === 'span')?.textContent.trim()]);
+    eq('SEARCH: every row of Settings is found by its name', [rows.length > 60, rows.filter(([row, name]) => { type(name); return row.classes.has('filter-hidden'); }).map(r => r[1])], [true, []]);
+    const said = (q) => { type(q); return none.hidden ? '' : none.textContent; };
+    eq('SEARCH: a setting that only the panel has is named with its place; a word nothing has is said so', [said('Eval Bar'), said('panel op'), said('threads'), said('qqq'), said('')],
+        ['Eval Bar is in the panel, under Play.', 'Panel Opacity is in the panel, under Engine.', '', 'No setting on this page matches this search.', '']);
+})().catch(e => { fails++; console.log('FAIL SEARCH threw: ' + e.stack); });
 // ---- IDEA-12: "Changed only" shows the rows that differ from their defaults, with a Reset each ----
 (async () => {
     const page = async (stored) => {

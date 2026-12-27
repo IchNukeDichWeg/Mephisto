@@ -1651,5 +1651,6 @@
   "set.upd_restoring": "Herstellen… {n}/{total}",
   "set.upd_reading_staged": "Klaargezette v{version} lezen…",
   "set.help": "Uitleg",
+  "set.filter_in_panel": "{name} staat in het paneel, onder {tab}.",
   "err.see_readme": "Bij fouten staat een code zoals MPH-U02 voor de melding. Alle codes, met wat je moet doen, staan in de README onder <a href=\"https://github.com/IchNukeDichWeg/Mephisto#error-codes\" target=\"_blank\" rel=\"noopener\">Error codes</a>."
 }

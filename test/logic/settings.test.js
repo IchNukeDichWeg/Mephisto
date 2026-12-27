@@ -7,6 +7,10 @@ const generalMethod = (name) => methodSrc(generalSource(), 'GeneralSettings', na
 const pageMethod = (name) => methodSrc(source('src/options/util/SettingsPage.js'), 'SettingsPage', name);
 // the Analysis Limit's words, on a table of the test's own
 const searchLimitIn = (i18n) => vm.runInNewContext(`(${declSrc(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), 'searchLimit')})`, {t: (...a) => i18n.t(...a), nodes: (n) => i18n.nodes(n)});
+// the class every settings page extends, for a context of its own; the search is run by its own checks
+const PAGE_CLASS = 'function wireFilter() {}\n' + source('src/options/util/SettingsPage.js').replace(/^import .*$/gm, '').replace('export class', 'class');
+// the search, as the method of a page that a small DOM can run
+const filterMethod = `wireFilter() {\nconst MephistoI18n = globalThis.MephistoI18n || {t: (k, d) => d};\n${source('src/options/util/settings-filter.js').replace(/^export /gm, '')}\nwireFilter(this); }`;
 const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'];
 
 // ---- EVERY setting carries a hover description (user call 2026-08-15) ------------------------
@@ -496,7 +500,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
 // ---- audit 3.1.347 GAP-21: a failed settings read or write is never taken for the truth ----
 {
     const csrc = fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8');
-    const spsrc = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8').replace(/^import .*$/m, '').replace('export class', 'class');
+    const spsrc = PAGE_CLASS;
     const idle = async () => { for (let i = 0; i < 12; i++) await new Promise(r => setImmediate(r)); };
     const DONE = Object.fromEntries(['__cfg_migrated', '__maia_merged', '__match_default', '__pv_keys_hotkeys', '__clock_pace_retired',
         '__variance_folded', '__arrow_palette', '__arrow_palette2', '__contempt_fighter', '__theme', '__tricky_badge'].map(k => [k, '1']));
@@ -1140,7 +1144,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
            [b.calls, b.title.innerText, b.content.innerHTML], [['settings/general on html:settings/general'], 'General Settings', 'html:settings/general']);
     })();
     // SettingsPage.onInit: a load superseded during its awaits wires no listener and builds nothing
-    const spsrc = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8').replace(/^import .*$/m, '').replace('export class', 'class');
+    const spsrc = PAGE_CLASS;
     (async () => {
         const wired = [];
         const el = (id) => ({addEventListener: (t) => wired.push(id + ':' + t)});
@@ -1618,8 +1622,6 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
        /try \{ open = localStorage\.getItem\(key\) === '1'; \} catch/.test(fn) && /try \{ localStorage\.setItem\(key, open \? '1' : '0'\); \} catch/.test(fn));
     ok('SIMP-ADV: the button carries aria-expanded and the body is hidden while closed',
        /btn\.setAttribute\('aria-expanded', String\(shown\)\)/.test(fn) && /body\.hidden = !shown/.test(fn));
-    ok('SIMP-ADV: the filter opens a block that holds a match and folds one that holds none',
-       /adv\.classList\.toggle\('set-adv-match', hit\)/.test(sp) && /adv\.classList\.toggle\('filter-hidden', active && !hit\)/.test(sp));
     // every block in the markup: a closed button that names its body, translated label
     const blocks = [...gh.matchAll(/<div class="set-adv" data-adv="(\w+)">\s*<button type="button" class="set-adv-btn" aria-expanded="false" aria-controls="(\w+)">[^\n]*data-i18n="set\.advanced"[^\n]*\n\s*<div class="set-adv-body" id="(\w+)" hidden>/g)];
     ok('SIMP-ADV: every Advanced block starts closed, its button names its body', blocks.length >= 1 && blocks.length === (gh.match(/class="set-adv"/g) || []).length && blocks.every(m => m[2] === m[3]), blocks.map(m => m[1]));
@@ -2308,7 +2310,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     })();
 })();
 {
-    const src = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8').replace(/^import .*$/m, '').replace('export class', 'class');
+    const src = PAGE_CLASS;
     const run = async (file) => { const set = {}, alerts = [];
         const c = vm.createContext({console, alert: (m) => alerts.push(String(m)), chrome: {storage: {local: {get: async () => ({elo: '"1500"'})}}},
             MephistoConfig: {set: (k, v) => { set[k] = v; }, remove: () => {}}});
@@ -2329,7 +2331,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     })(); }
 {
     const sp = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8');
-    const fn = pageMethod('wireFilter');
+    const fn = filterMethod;
     // a small DOM: enough of Element for wireFilter (class/attr/tag selectors, comma lists, closest)
     class El {
         constructor(tag, cls = '', attrs = {}, kids = []) { this.tag = tag; this.cls = new Set(cls.split(' ').filter(Boolean)); this.attrs = attrs; this.parent = null; this.childNodes = [];
@@ -2376,7 +2378,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
 }
 {
     const sp = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8');
-    const fn = pageMethod('wireFilter');
+    const fn = filterMethod;
     // a small DOM: enough of Element for wireFilter (class/attr/tag selectors, comma lists, closest)
     class El {
         constructor(tag, cls = '', attrs = {}, kids = []) { this.tag = tag; this.cls = new Set(cls.split(' ').filter(Boolean)); this.attrs = attrs; this.parent = null; this.childNodes = [];
@@ -2414,7 +2416,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
        JSON.stringify(auto) === '["Autoplay"]' && JSON.stringify(eng) === '["Elo cap"]', {auto, eng});
 }
 {
-    const src = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8').replace(/^import .*$/m, '').replace('export class', 'class');
+    const src = PAGE_CLASS;
     const run = async (file) => { const set = {}, alerts = [];
         const c = vm.createContext({console, alert: (m) => alerts.push(String(m)), chrome: {storage: {local: {get: async () => ({})}}},
             MephistoConfig: {set: (k, v) => { set[k] = v; }, remove: () => {}}});
@@ -2434,7 +2436,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     // `.hidden` block (Appearance's custom arrow colours under Palette = Default) is not on screen, so a
     // section whose only matches are there showed a bare heading.
     const sp = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8');
-    const body = pageMethod('wireFilter');
+    const body = filterMethod;
     class CL { constructor(a) { this.s = new Set(a); } contains(c) { return this.s.has(c); } toggle(c, f) { f ? this.s.add(c) : this.s.delete(c); } }
     const node = (cls, parent, text = '', tip = '') => {
         const n = { nodeType: 1, classList: new CL(cls), parent, kids: [], textContent: text, style: {}, tip };
@@ -2710,7 +2712,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     const sp = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8');
     // the real wireAdvanced + wireFilter, run together as the page runs them
     const advFn = pageMethod('wireAdvanced');
-    const filterFn = pageMethod('wireFilter');
+    const filterFn = filterMethod;
     // A small DOM whose class changes queue MutationRecords the way a browser does: only a real change
     // makes a record, and a callback runs later (flush), not inside the change.
     const queue = [];
@@ -2822,7 +2824,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
 }
 // ---- SETTINGSPAGE-2 (3.1.337): an older backup that still carries this machine's own keys does not overwrite them ----
 (() => {
-    const src = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8').replace(/^import .*$/m, '').replace('export class', 'class');
+    const src = PAGE_CLASS;
     const run = async (file, have) => { const removed = [], set = {}, alerts = [];
         const c = vm.createContext({console, alert: (m) => alerts.push(m), chrome: {storage: {local: {get: async () => have}}},
             MephistoConfig: {set: (k, v) => { set[k] = v; }, remove: (k) => removed.push(k)}});
@@ -2850,7 +2852,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
 })();
 // ---- SETTINGSPAGE-3 (3.1.337): the one-time calibration and engine-advice flags describe this machine ----
 (() => {
-    const src = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8').replace(/^import .*$/m, '').replace('export class', 'class');
+    const src = PAGE_CLASS;
     const FLAGS = ['calibrate_pending', 'calibrated', 'engine_advised'];
     const mk = (have, extra = {}) => { const removed = [], set = {}, alerts = [];
         const c = vm.createContext({console, alert: (m) => alerts.push(m), chrome: {storage: {local: {get: async () => ({...have})}}},
@@ -3183,7 +3185,7 @@ const G7 = (() => {
     i18n.nodes = realI18n.MephistoI18n.nodes;
     i18n.bytes = realI18n.MephistoI18n.bytes;   // the own-book size (MephistoI18n.bytes)
     const formSrc = fs.readFileSync(ROOT + '/src/options/util/FormElement.js', 'utf8').replace(/^export /m, '');
-    const pageSrc = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8').replace(/^import .*$/m, '').replace('export class', 'class');
+    const pageSrc = PAGE_CLASS;
     const generalSrc = generalSource();
     const classes = vm.createContext({});   // the real class table
     vm.runInContext('self = this;' + fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), classes);
@@ -5270,7 +5272,7 @@ const HK = (() => {
 // custom colour row hidden behind the palette answers through the palette row with a hint ----
 {
     const sp = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8');
-    const fn = pageMethod('wireFilter');
+    const fn = filterMethod;
     // a small DOM: tag, class, [attr] and [attr^="x"] selectors, comma lists, closest, ids
     class El {
         constructor(tag, cls = '', attrs = {}, kids = []) { this.tag = tag; this.cls = new Set(cls.split(' ').filter(Boolean)); this.attrs = attrs; this.parent = null; this.childNodes = []; this.hidden = false; this.style = {};
@@ -5328,7 +5330,7 @@ const HK = (() => {
 }
 // ---- audit 3.1.343 SHOT-SMALLPAGES-6: Restore Defaults on Appearance keeps the language ----
 {
-    const sp = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8').replace(/^import .*$/m, '').replace('export class', 'class');
+    const sp = PAGE_CLASS;
     const ap = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.js', 'utf8').replace(/^import .*$/gm, '');
     const store = {language: '"de"', arrow_palette: '"custom"', arrow_color_threat: '"#123456"'};
     const shown = {};
@@ -5347,7 +5349,7 @@ const HK = (() => {
 // column's far right. Whitespace before the icon (legacy rows, a separate .set-tip) would let it wrap
 // alone onto a line of its own, so decorateTooltips removes it, inside .set-lbl only.
 {
-    const spsrc = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8').replace(/^import .*$/m, '').replace('export class', 'class');
+    const spsrc = PAGE_CLASS;
     // a DOM just big enough for decorateTooltips
     class Node {
         constructor(type, cls, text) { this.nodeType = type; this.className = cls || ''; this.childNodes = []; this.parentNode = null; this._text = text || ''; this.attrs = {}; }
