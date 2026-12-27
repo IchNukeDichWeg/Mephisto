@@ -33,7 +33,7 @@ function boot(stored = {}, page = 'general') {
     c.self = c; c.globalThis = c;
     for (const f of ['src/scripts/config-store.js', 'src/scripts/classify-core.js', 'src/i18n/i18n.js', 'src/scripts/bot-games.js'])
         vm.runInContext(read(f), c, {filename: f});
-    const {body} = moduleBody(page === 'general' ? generalSource() : strip(read(at + 'color-rows.js')) + '\n' + strip(read(at + 'board-preview.js')) + '\n' + read(at + page + '.js'));
+    const {body} = moduleBody(page === 'general' ? generalSource().replace('const {t} = MephistoI18n;', '') : strip(read(at + 'color-rows.js')) + '\n' + strip(read(at + 'board-preview.js')) + '\n' + read(at + page + '.js'));
     vm.runInContext(`(() => { 'use strict';\n${strip(read('src/options/util/rows.js'))}\nglobalThis.buildRows = buildRows; buildRows(document);\n})();`, c, {filename: 'rows.js'});
     vm.runInContext(`(() => { 'use strict';\n${strip(read('src/options/util/limits.js'))}\n${strip(read('src/options/util/contents.js'))}\n${strip(read('src/options/util/FormElement.js'))}\n${strip(read('src/options/util/settings-filter.js'))}\n${strip(read('src/options/util/SettingsPage.js'))}\n${body}\n})();`,
         c, {filename: 'general.js'});

@@ -2,6 +2,8 @@ import {SettingsPage} from "../../../util/SettingsPage.js";
 import {refreshLimitWarnings} from "../../../util/limits.js";
 import {openSection} from "../../../util/contents.js";
 
+const {t} = MephistoI18n;
+
 // What a move losing `lossCp` from an equal position is worth, with lila's WinPercent.scala (PR #11148)
 // and AccuracyPercent.scala: 110cp = 10% win-drop, 230cp = 20%, 377cp = 30%, where the defaults sit.
 function moveQuality(lossCp) {
@@ -14,7 +16,7 @@ function moveQuality(lossCp) {
 // the Accuracy column's "88% acc · 12% drop": a translated template, so word order, the % position (tr "%88")
 // and the abbreviations follow the language
 function qualityText(acc, drop) {
-    return MephistoI18n.t('set.hz_readout', '{acc}% acc · {drop}% drop', {acc: Math.round(acc), drop: Math.round(drop)});
+    return t('set.hz_readout', '{acc}% acc · {drop}% drop', {acc: Math.round(acc), drop: Math.round(drop)});
 }
 
 // the seven mix categories and the threshold that defines each (the top move gives up nothing), then
@@ -40,7 +42,7 @@ const showRow = (id, on) => { if ($(id)) $(id).style.display = on ? '' : 'none';
 function offWord(input) {
     const word = Object.assign(document.createElement('span'), {className: 'set-unit'});
     input.closest('.set-ctl').prepend(word);
-    return (off) => { word.textContent = off ? MephistoI18n.t('ui.off', 'Off') : ''; };
+    return (off) => { word.textContent = off ? t('ui.off', 'Off') : ''; };
 }
 
 // A visible count, grouped like the panel's NPS readout (popup.js group_digits): 3456789 -> "3'456'789".
@@ -61,7 +63,6 @@ function fill_bot_games() {
     const sel = document.getElementById('bot_trick_game_select');
     if (!sel || sel.options.length) return;
     const add = (value, label) => { const o = document.createElement('option'); o.value = value; o.textContent = label; sel.appendChild(o); };
-    const t = (k, d, v) => (self.MephistoI18n ? MephistoI18n.t(k, d, v) : d);
     add('auto', t('panel.bot.auto', 'Auto (fits your colour)'));
     for (const g of (self.MephistoBotGames || [])) {
         const res = g.winner === 'white' ? '1-0' : g.winner === 'black' ? '0-1' : '\u00bd-\u00bd';
@@ -140,10 +141,10 @@ function show_storage_use() {
             // ja wrapped "619 | KB" across lines
             const fmt = (b) => MephistoI18n.bytes(b).replace(/ /g, '\u00a0');
             const idb = est.usageDetails?.indexedDB;
-            storEl.textContent = MephistoI18n.t('set.storage',
+            storEl.textContent = t('set.storage',
                 'Storage: {used} used{idb} of {quota} available to this browser profile.', {
                     used: fmt(est.usage || 0),
-                    idb: idb > 1e6 ? ` (${MephistoI18n.t('set.storage_idb', '{size} of it in IndexedDB: puzzles, opening book, Game Review engines', {size: fmt(idb)})})` : '',
+                    idb: idb > 1e6 ? ` (${t('set.storage_idb', '{size} of it in IndexedDB: puzzles, opening book, Game Review engines', {size: fmt(idb)})})` : '',
                     quota: fmt(est.quota || 0),
                 });
         }).catch(() => {});
@@ -244,7 +245,6 @@ const tbBtn = (text, disabled) => {
 // each with its OWN stop flag: a shared one let Stop-then-Download revive the old workers. The run is
 // claimed before the first await (no double start).
 async function downloadTablebases(say, notifyWorker) {
-    const t = (k, d, v) => MephistoI18n.t(k, d, v);
     const live = tbDownload.run;
     if (live) {
         // still in the permission checks below: the second half of a double-click, not a Stop
@@ -634,7 +634,6 @@ class GeneralSettings extends SettingsPage {
     initNeeds() {
         const setting = Object.fromEntries(this.formElements.map(f => [f.name, f]));
         const on = (name) => () => !!setting[name].getValue();
-        const t = (k, d, v) => MephistoI18n.t(k, d, v);
         // the control to go to, its name, whether it is as needed
         const autoplay = ['moves_view', () => t('panel.autoplay', 'Autoplay'), () => on('autoplay')() && !['help_mode', 'manual_mode', 'simon_says_mode'].some(k => on(k)())];
         const humanize = ['humanize_checkbox', () => t('panel.humanize', 'Humanize'), on('humanize')];
@@ -768,9 +767,9 @@ class GeneralSettings extends SettingsPage {
             // names the control on THIS page (Opening Book, under its two play modes): "Book Moves" is a
             // hidden checkbox here. The count follows the panel's language, not the browser's locale.
             say(info
-                ? MephistoI18n.t('set.own_book_loaded', '{name}: {count} book moves ({size}). Opening Book plays from this book under "Show + play" and "Play silently".',
+                ? t('set.own_book_loaded', '{name}: {count} book moves ({size}). Opening Book plays from this book under "Show + play" and "Play silently".',
                     {name: info.name, count: groupDigits(info.entries), size: MephistoI18n.bytes(info.bytes).replace(/ /g, '\u00a0')})
-                : MephistoI18n.t('set.own_book_none', 'No book loaded: Opening Book plays from the online database.'));
+                : t('set.own_book_none', 'No book loaded: Opening Book plays from the online database.'));
         };
         $('own_book_load')?.addEventListener('click', () => $('own_book_file')?.click());
         $('own_book_file')?.addEventListener('change', async (e) => {
@@ -778,14 +777,14 @@ class GeneralSettings extends SettingsPage {
             e.target.value = '';
             if (!file) return;
             try {
-                say(MephistoI18n.t('set.own_book_reading', 'Reading {name}…', {name: file.name}));
+                say(t('set.own_book_reading', 'Reading {name}…', {name: file.name}));
                 const buffer = await file.arrayBuffer();
                 await self.MephistoBooks.save(file.name, buffer);
                 try { chrome.runtime.sendMessage({bookChanged: true}); } catch (e2) { /* SW asleep: it re-reads on wake */ }
                 await sync();
             } catch (err) {
                 console.warn('Mephisto book import:', err);
-                say(err && err.code ? MephistoI18n.errMsg(err) : MephistoI18n.t('set.own_book_refused', 'Refused: {why}', {why: err.message || err}), true);
+                say(err && err.code ? MephistoI18n.errMsg(err) : t('set.own_book_refused', 'Refused: {why}', {why: err.message || err}), true);
             }
         });
         $('own_book_remove')?.addEventListener('click', async () => {
@@ -807,7 +806,7 @@ class GeneralSettings extends SettingsPage {
         if (!host || !row) return;
         const {CLASS_ORDER: ORDER, CLASS_COLOR: COLOR, CLASS_LABEL: LABEL} = MephistoClassify;
         // the one class nobody knows yet says what it means
-        const TIP = {tricky: MephistoI18n.t('rv.tip.class_tricky', 'Tricky: a Good move or an Inaccuracy that sets the opponent a hard problem, a sacrifice or a threat (a fork, a mate threat) most players at that rating would not play.')};
+        const TIP = {tricky: t('rv.tip.class_tricky', 'Tricky: a Good move or an Inaccuracy that sets the opponent a hard problem, a sacrifice or a threat (a fork, a mate threat) most players at that rating would not play.')};
         let shown = ORDER.slice();
         try {
             const raw = JSON.parse(MephistoConfig.get('live_classify_which'));
@@ -818,7 +817,7 @@ class GeneralSettings extends SettingsPage {
         const paint = () => {
             host.innerHTML = ORDER.map(k =>
                 `<button type="button" class="set-chip${shown.includes(k) ? ' on' : ''}" data-k="${k}" aria-pressed="${shown.includes(k)}"${TIP[k] ? ` title="${TIP[k].replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`)}"` : ''}>`
-                + `<i style="background:${COLOR[k]}"></i>${MephistoI18n.t(`rv.class.${k}`, LABEL[k])}</button>`).join('');
+                + `<i style="background:${COLOR[k]}"></i>${t(`rv.class.${k}`, LABEL[k])}</button>`).join('');
         };
         host.addEventListener('click', (e) => {
             const btn = e.target.closest('.set-chip');
@@ -850,11 +849,10 @@ class GeneralSettings extends SettingsPage {
         const notifyWorker = () => { try { chrome.runtime.sendMessage({tbChanged: true}); } catch (e) { /* SW asleep */ } };
         // the in-browser prober stops at 5 men (TB_JS_MAX_MEN)
         const bigNote = (men) => Object.keys(men || {}).some(n => +n > 5)
-            ? ' ' + MephistoI18n.t('set.tb_big_online', '6- and 7-man tables are too large to read in the browser: those positions use the native host path below, or the online lookup.')
+            ? ' ' + t('set.tb_big_online', '6- and 7-man tables are too large to read in the browser: those positions use the native host path below, or the online lookup.')
             : '';
         // every line here follows the panel's language; the counts are grouped as every other count on
         // this page (groupDigits, 1'234): Intl grouped them 1,234 / 1.234 / 1 234 by language
-        const t = (k, d, v) => MephistoI18n.t(k, d, v);
         const menList = (men) => Object.keys(men).sort().map(n => t('set.tb_men_count', '{n}-man: {count}', {n, count: groupDigits(men[n])})).join(', ');
         const tablesLine = (count, men, browser) => browser
             ? t('set.tb_tables_browser', '{count} tables ({men}). Tablebase answers from this folder first, in the browser.', {count: groupDigits(count), men: menList(men)})
@@ -1003,13 +1001,13 @@ class GeneralSettings extends SettingsPage {
         const resetBtn = document.getElementById('hotkey_reset_btn');
         if (!container || !resetBtn) return; // stale cached page html
         const LABELS = Object.fromEntries(Object.entries(MephistoConfig.HOTKEY_LABELS)
-            .map(([a, l]) => [a, MephistoI18n.t('hk.' + a, l)]));
+            .map(([a, l]) => [a, t('hk.' + a, l)]));
         const ORDER = ['manual_play', 'manual_mode', 'autoplay', 'premove', 'explorer', 'book_play',
             // only actions the panel can perform: one with no LABELS entry renders as "undefined"
             'help_mode', 'humanize', 'clock_mode', 'mirror_mode', 'eval_bar', 'eval_history', 'live_stats', 'tablebase', 'puzzle_mode',
             'copy_fen', 'copy_pgn', 'review_game', 'copy_diagnostics', 'redetect', 'compact', 'minimize', 'bot_trick', 'panic',
             'pv_back', 'pv_forward', 'shortcuts', ...MephistoConfig.HOTKEY_CUSTOM];
-        const pretty = (k) => !k ? ' - ' : MephistoConfig.hotkeyPretty(k, (key, d) => MephistoI18n.t(key, d), ' + ');
+        const pretty = (k) => !k ? ' - ' : MephistoConfig.hotkeyPretty(k, (key, d) => t(key, d), ' + ');
         const save = (obj) => MephistoConfig.set('hotkeys', JSON.stringify(obj));
         let bindings = MephistoConfig.hotkeys();
         // the action being rebound, or 'macro:<index>' (hotkeyOwner's format)
@@ -1019,7 +1017,6 @@ class GeneralSettings extends SettingsPage {
         const macroBox = document.getElementById('hotkey_macros');
         const macroAdd = document.getElementById('hotkey_macro_add_btn');
         const macroMsg = document.getElementById('hotkey_macro_msg');
-        const t = (k, d, v) => MephistoI18n.t(k, d, v);
         const MAX_STEPS = MephistoConfig.HOTKEY_MACRO_MAX_STEPS;
         let macros = MephistoConfig.hotkeyMacros();
         const saveMacros = () => MephistoConfig.set('hotkey_macros', JSON.stringify(macros));
@@ -1251,9 +1248,9 @@ class GeneralSettings extends SettingsPage {
     // A reload kills a running import or download, and importCsv commits in batches: the rows written
     // so far stayed and the status line then read as a complete database.
     longJobWarning() {
-        return [puzzleImport.running && MephistoI18n.t('set.busy_puzzle_import',
+        return [puzzleImport.running && t('set.busy_puzzle_import',
                     'A puzzle import is still running. It stops if you go on, and only the positions read so far are kept.'),
-                tbDownload.run?.started && !tbDownload.run.stop && MephistoI18n.t('set.busy_tb_download',
+                tbDownload.run?.started && !tbDownload.run.stop && t('set.busy_tb_download',
                     'A tablebase download is still running. It stops if you go on, and the file in progress is lost.')]
             .filter(Boolean).join(' ');
     }
@@ -1300,7 +1297,6 @@ class GeneralSettings extends SettingsPage {
         const btn = document.getElementById('copy_diag_btn');
         const status = document.getElementById('copy_diag_status');
         if (!btn || !status) return; // stale cached page html
-        const t = (k, d, v) => MephistoI18n.t(k, d, v);
         btn.addEventListener('click', () => {
             status.textContent = t('set.diag_collecting', 'Collecting…');
             chrome.runtime.sendMessage({diagnostics: {site: 'settings page'}}, async (res) => {
@@ -1329,7 +1325,6 @@ class GeneralSettings extends SettingsPage {
         if (!cb || !checkBtn || !folderBtn || !installBtn || !status) return; // stale cached page html
 
         const say = (line) => { status.textContent = line; };
-        const t = (k, d, v) => MephistoI18n.t(k, d, v);
         // the lines name buttons by their translated label: a German reader was told to press
         // "Install Update" next to a button reading "Update installieren"
         const btn = {
@@ -1343,7 +1338,7 @@ class GeneralSettings extends SettingsPage {
             console.warn('Mephisto updater:', e);
             if (!(e && e.code)) return `${fallback}: ${e?.message || e}`;
             return MephistoI18n.errMsg(e)
-                + (changed && !e.partial ? ' ' + MephistoI18n.t('err.nothing_changed', 'Nothing was changed.') : '');
+                + (changed && !e.partial ? ' ' + t('err.nothing_changed', 'Nothing was changed.') : '');
         };
         // a partial write leaves Finish or Roll Back on offer, so redraw before the line
         const failed = async (line) => { st.forceFolder = true; await render().catch(() => {}); say(line); };
@@ -1564,7 +1559,6 @@ class GeneralSettings extends SettingsPage {
         const file = document.getElementById('puzzle_db_file');
         const status = document.getElementById('puzzle_db_status');
         if (!btn || !file || !status) return; // stale cached page html
-        const t = (k, d, v) => MephistoI18n.t(k, d, v);
         // counts grouped as the panel's NPS readout (VIS-FORMATS-4); minutes with the language's decimal mark
         const n = (x, d = 0) => d ? MephistoI18n.num(x, d) : groupDigits(x);
         // by id, so a running import reaches the page on screen after a re-init

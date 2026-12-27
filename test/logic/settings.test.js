@@ -1,6 +1,8 @@
 // Logic checks: the options pages, config store and locales.
 // Run alone with: node test/logic/settings.test.js
-const {fs, vm, ROOT, ok, eq, declSrc, methodSrc, panelFiles, panelSource, source, contentSource, workerSource, reviewSource, analysisSource, generalSource, WORKER_FILES, theme, contrast} = require('./harness');
+const {fs, vm: nodeVm, ROOT, ok, eq, declSrc, methodSrc, panelFiles, panelSource, source, contentSource, workerSource, reviewSource, analysisSource, generalSource, WORKER_FILES, theme, contrast} = require('./harness');
+// general.js takes `t` off MephistoI18n once at its top; a context for one piece of it, given the one, has the other
+const vm = {...nodeVm, createContext: (o = {}) => nodeVm.createContext(o.MephistoI18n && !o.t ? Object.assign(o, {t: (...a) => o.MephistoI18n.t(...a)}) : o)};
 const {optionsShell} = require('../options-shell');
 // one method of the General page's class, or of the class every settings page extends
 const generalMethod = (name) => methodSrc(generalSource(), 'GeneralSettings', name);
@@ -939,7 +941,6 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
         const ctx = {$: mk, say: (t, bad) => log.push((bad ? '[BAD] ' : '') + t), notifyWorker() {}, fetch: fetchFn, confirm: () => true,
             console: {warn() {}, log() {}}, AbortController, self: {MephistoTbStore: {getHandle: async () => handle}},
             t: (k, d, v) => d.replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? String(v[x]) : m)), chrome: {permissions: {request: async () => true}}, MephistoI18n: {errText: (c) => `ERR ${c}`, num: (x, d = 0) => x.toFixed(d)}, tbDownload: {run: null}};
-        ctx.MephistoI18n.t = ctx.t;   // downloadTablebases translates through MephistoI18n.t
         new Function(...Object.keys(ctx), body)(...Object.values(ctx));
         const btn = els.tb_download;
         return {log, st, files, btn, click: () => (btn.disabled ? Promise.resolve() : btn.handlers.click())};
@@ -986,7 +987,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
             confirm: (q) => { said.push(q); return false; }, tbDownload: {run: null},
             self: {MephistoTbStore: {getHandle: async () => ({requestPermission: async () => 'granted'})}},
             fetch: async () => ({ok: true, text: async () => '<a href="KQvK.rtbw">KQvK.rtbw</a>   07-Dec-2013 02:14   20000000000'}),
-            MephistoI18n: {t, errText: (c) => c, num: (x, d = 0) => x.toFixed(d)}};
+            t, MephistoI18n: {errText: (c) => c, num: (x, d = 0) => x.toFixed(d)}};
         await new Function(...Object.keys(ctx), body + '\nreturn downloadTablebases(() => {}, () => {});')(...Object.values(ctx));
         return said;
     };
@@ -1031,7 +1032,6 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     const ctx = {$: mk, say: (t, bad) => log.push((bad ? '[BAD] ' : '') + t), notifyWorker() {}, fetch: fetchFn, confirm: () => true,
         console: {warn() {}, log() {}}, AbortController, self: {MephistoTbStore: {getHandle: async () => handle}},
         t: (k, d, v) => d.replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? String(v[x]) : m)), chrome: {permissions: {request: async () => true}}, MephistoI18n: {errText: (c) => `ERR ${c}`, num: (x, d = 0) => x.toFixed(d)}, tbDownload: {run: null}};
-    ctx.MephistoI18n.t = ctx.t;   // downloadTablebases translates through MephistoI18n.t
     new Function(...Object.keys(ctx), body)(...Object.values(ctx));
     await els.tb_download.handlers.click();
     await sleep(10);
@@ -1069,7 +1069,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
                 move: async (to) => { disk[to] = disk[name]; delete disk[name]; }}; }};
         const env = {$: id => els[id] ||= {}, say: (x, bad) => log.push((bad ? '[BAD] ' : '') + x), fetch, confirm: () => true, console: {warn() {}}, AbortController, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout,
             Date: {now: clock.now}, self: {MephistoTbStore: {getHandle: async () => handle}}, chrome: {permissions: {request: async () => true}}, tbDownload: {run: null},
-            MephistoI18n: {errText: c => `ERR ${c}`, num: (x, d = 0) => x.toFixed(d), t: (k, d, v) => d.replace(/\{(\w+)\}/g, (m, x) => v && x in v ? String(v[x]) : m)}};
+            MephistoI18n: {errText: c => `ERR ${c}`, num: (x, d = 0) => x.toFixed(d)}, t: (k, d, v) => d.replace(/\{(\w+)\}/g, (m, x) => v && x in v ? String(v[x]) : m)};
         const click = new Function(...Object.keys(env), body)(...Object.values(env));
         const whole = () => Object.entries(disk).filter(([k, v]) => k.endsWith('.rtbw') && v === 100).length, wrong = () => Object.entries(disk).filter(([k, v]) => k.endsWith('.rtbw') && v !== 100).length;
         return {clock, log, disk, reqs, sent, click, whole, wrong, last: () => log.at(-1), tally: () => (/(\d+) downloaded.*?(\d+) already there(?:, (\d+) failed)?/.exec(log.at(-1)) || []).slice(1).map(x => +x || 0)};
@@ -1946,7 +1946,6 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
             const ctx = {$: mk, say: (t) => log.push(t), notifyWorker() {}, fetch: fetchFn, confirm: () => true,
                 console: {warn() {}, log() {}}, AbortController, self: {MephistoTbStore: {getHandle: async () => handle}},
                 t: (k, d, v) => d.replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? String(v[x]) : m)), chrome: {permissions: {request: async () => true}}, MephistoI18n: {errText: (c) => `ERR ${c}`, num: (x, d = 0) => x.toFixed(d)}, tbDownload};
-            ctx.MephistoI18n.t = ctx.t;   // downloadTablebases translates through MephistoI18n.t
             new Function(...Object.keys(ctx), body)(...Object.values(ctx));
             return els.tb_download;
         };
@@ -2069,7 +2068,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     ok('CONFIGSTORE-1 (3.1.333): en.json says what HOTKEY_LABELS says', pairs.every(([a, l]) => en['hk.' + a] === l));
     const gj = generalSource();
     const pj = panelSource();
-    ok('CONFIGSTORE-1 (3.1.333): the settings page and the cheat sheet look labels up', /MephistoI18n\.t\('hk\.' \+ a, l\)/.test(gj) && /i18n\('hk\.' \+ a, l\)/.test(pj)); }
+    ok('CONFIGSTORE-1 (3.1.333): the settings page and the cheat sheet look labels up', /\[a, t\('hk\.' \+ a, l\)\]/.test(gj) && /i18n\('hk\.' \+ a, l\)/.test(pj)); }
 // ---- audit 3.1.335 CONFIG-1: a custom hotkey slot on a removed switch reads as unassigned ----
 {
     const mk = (stored) => {
@@ -3581,9 +3580,9 @@ const G7 = (() => {
     ok('G7: ...or on a page without the select', threw === null, threw);
     const opts2 = [];
     const sel2 = el({options: opts2, appendChild(o) { opts2.push(o); }});
-    const noLib = general({getElementById: () => sel2, createElement: () => ({})}, {MephistoI18n: undefined});
+    const noLib = general({getElementById: () => sel2, createElement: () => ({})});
     vm.runInContext('fill_bot_games()', noLib.c);
-    ok('G7: ...without the game library or the i18n layer it still offers Auto and the pasted game, in English',
+    ok('G7: ...without the game library it still offers Auto and the pasted game, in English',
        opts2.map(o => o.value).join() === 'auto,pgn' && opts2[0].textContent === 'Auto (fits your colour)', opts2.map(o => o.value));
 }
 {
@@ -4452,8 +4451,8 @@ const G7 = (() => {
     let got = null, err = null;
     try {
         const c = vm.createContext({MephistoI18n: i18n, Math});
-        vm.runInContext(['moveQuality', 'qualityText'].map(n => declSrc(gj, n)).join('\n') + '\nthis.q = moveQuality; this.t = qualityText;', c);
-        const at = (cp) => { const {acc, drop} = c.q(cp); return c.t(acc, drop); };
+        vm.runInContext(['moveQuality', 'qualityText'].map(n => declSrc(gj, n)).join('\n') + '\nthis.q = moveQuality; this.text = qualityText;', c);
+        const at = (cp) => { const {acc, drop} = c.q(cp); return c.text(acc, drop); };
         got = [at(0), at(377)];
     } catch (e) { err = String(e); }
     ok('GENERALJS-VIS-8: German reads "100% Gen. · 0% Verlust" and the 377cp default "… · 30% Verlust"',
@@ -4643,7 +4642,6 @@ const G7 = (() => {
             self: {MephistoTbStore: {getHandle: async () => { order.push('getHandle'); return handle; }}},
             chrome: {permissions: {request: (o) => { order.push('host request'); return request(o); }}},
             t: (k, d) => d, MephistoI18n: {num: (x) => String(x), errText: (c) => `ERR ${c}`}, tbDownload: {run: null}};
-        ctx.MephistoI18n.t = ctx.t;   // downloadTablebases translates through MephistoI18n.t
         new Function(...Object.keys(ctx), body)(...Object.values(ctx));
         return {order, log, click: () => els.tb_download.handlers.click()};
     };
@@ -4678,7 +4676,6 @@ const G7 = (() => {
             self: {MephistoTbStore: {getHandle: async () => { order.push('getHandle'); return handle; }}},
             chrome: {permissions: {request: async () => { order.push('host request'); return true; }}},
             t: (k, d) => d, MephistoI18n: {num: (x) => String(x), errText: (c) => `ERR ${c}`}, tbDownload: {run: null, folder}};
-        ctx.MephistoI18n.t = ctx.t;   // downloadTablebases translates through MephistoI18n.t
         new Function(...Object.keys(ctx), body)(...Object.values(ctx));
         return {order, log, click: () => els.tb_download.handlers.click()};
     };

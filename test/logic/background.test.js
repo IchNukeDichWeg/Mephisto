@@ -2055,7 +2055,7 @@ print(json.dumps(g['do_tbprobe']({'fen': sys.argv[2], 'path': '/'})))`;
     // Settings: no "Nothing was changed." after a partial failure, the section drawn again, then the line
     const g = generalSource();
     const said = [], c = vm.createContext({console: {warn() {}}, said, renders: 0,
-        MephistoI18n: {errMsg: (e) => e.code + ': msg', t: (k, en) => en}});
+        t: (k, en) => en, MephistoI18n: {errMsg: (e) => e.code + ': msg'}});
     vm.runInContext('var st = {}; var say = (t) => said.push(t); var render = async () => { renders++; say("drawn"); };\n' + ['oops', 'failed'].map(n => declSrc(g, n)).join('\n') + '\nvar o = oops, f = failed;', c);
     const coded = c.o({code: 'MPH-U16'}, 'x', true), part = c.o({code: 'MPH-U18', partial: true}, 'x', true);
     await c.f(part);
