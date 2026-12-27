@@ -26,5 +26,6 @@ const PANEL_FILES = [
     'src/popup/position-check.js',
     'src/popup/hotkeys.js',
     'src/popup/game-grades.js',
+    'src/popup/screen-follow.js',
     'src/popup/popup.js',
 ];
