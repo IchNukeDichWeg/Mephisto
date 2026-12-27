@@ -1673,8 +1673,8 @@ globalThis.largeBoardTable = () => {
     ok('ANALYSIS-3 (3.1.335): mid-match render() (Flip, resize, band change) puts the match position back on the board', during.includes('position MATCH') && !during.includes('position ANALYSIS'), during);
     ok('ANALYSIS-3 (3.1.335): ...and draws no analysis eval or arrows over it', !during.includes('arrows') && !during.includes('eval'), during);
     // runMatch records the position it shows, so render() has something to put back
-    const rm = fn('async function runMatch() {');
-    ok('ANALYSIS-3 (3.1.335): runMatch keeps the board\'s position on `match` at each game start and each move',
+    const rm = fn('async function runMatch() {') + fn('async function playMatchGame(');
+    ok('ANALYSIS-3 (3.1.335): a match keeps the board\'s position on `match` at each game start and each move',
        /match\.fen = startFen;/.test(rm) && /match\.fen = c\.fen\(\);/.test(rm), null);
     vm.runInContext('match = {running: false, fen: "MATCH"}; render()', c);
     const after = calls.splice(0);
@@ -3423,7 +3423,7 @@ globalThis.largeBoardTable = () => {
     let calls = 0;
     c.matchOutcome = () => (calls++ === 0 ? null : (seen = c.snap(), {result: '1/2-1/2', reason: 'stopped'}));
     vm.runInContext('let match = null, analyseChain = Promise.resolve();\n' + decls(aj, 'tr', 'setMeta')
-        + (aj.includes('function matchColumns(') ? declSrc(aj, 'noteRow') + '\n' + declSrc(aj, 'matchColumns') + '\n' : '') + 'function renderRing() {}\n' + declSrc(aj, 'newChess') + '\n' + FREE + declSrc(aj, 'runMatch'), c);
+        + (aj.includes('function matchColumns(') ? declSrc(aj, 'noteRow') + '\n' + declSrc(aj, 'matchColumns') + '\n' : '') + 'function renderRing() {}\n' + declSrc(aj, 'newChess') + '\n' + FREE + decls(aj, 'playMatchGame', 'runMatch'), c);
     await vm.runInContext('runMatch()', c);
     ok('SHOT-ANALYSIS-14: mid-match every line column says the match is running, no stale playable row',
        !!seen && seen.lines.every(h => /engine match running/.test(h) && !/data-uci/.test(h)), seen);

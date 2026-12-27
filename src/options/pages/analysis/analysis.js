@@ -2510,6 +2510,37 @@ function matchColumns(on) {
     if (wdl) wdl.innerHTML = '';
 }
 
+// One game to its end, or to the Stop: `side` and `who` give each colour its engine and its name, `c` stands at the start.
+async function playMatchGame(g, side, who, c, games) {
+    while (!match.stopped) {
+        const end = matchOutcome(c, g.sans.length);
+        if (end) { Object.assign(g, end); return; }
+        const turn = c.turn(), fenBefore = c.fen();
+        const res = await side[turn].analyse(fenBefore, turn);
+        if (match.stopped) return;
+        const uci = res?.lines?.[0]?.pv?.[0];
+        const mv = uci ? matchMove(c, uci) : null;
+        if (!mv) {
+            // a move that is not legal here loses, the rule every match tool plays by
+            g.result = turn === 'w' ? '0-1' : '1-0';
+            g.reason = `${who[turn]} gave no legal move (${uci || 'none'})`;
+            g.noMove = {engine: who[turn], uci: uci || '-'};
+            return;
+        }
+        g.sans.push(mv.san);
+        match.fen = c.fen();
+        board?.position(match.fen);
+        renderRing(match.fen);
+        renderEval({fen: fenBefore, turn}, res);
+        const cp = res.lines[0].cp;
+        const line = tr('an.match_move', 'Game {game}/{games} - move {move}: {engine} played {san}',
+                        {game: g.round, games, move: Math.ceil(g.sans.length / 2), engine: who[turn], san: mv.san})
+            + (cp != null ? ` (${scoreText(cp)})` : '');
+        matchStatus(line);
+        status(line);
+    }
+}
+
 async function runMatch() {
     if (match?.running) return;
     const a = $('an_match_a')?.value, b = $('an_match_b')?.value;
@@ -2560,33 +2591,7 @@ async function runMatch() {
             board?.position(startFen);
             renderRing(startFen);
             renderMatch();
-            while (!match.stopped) {
-                const end = matchOutcome(c, g.sans.length);
-                if (end) { Object.assign(g, end); break; }
-                const turn = c.turn(), fenBefore = c.fen();
-                const res = await side[turn].analyse(fenBefore, turn);
-                if (match.stopped) break;
-                const uci = res?.lines?.[0]?.pv?.[0];
-                const mv = uci ? matchMove(c, uci) : null;
-                if (!mv) {
-                    // a move that is not legal here loses, the rule every match tool plays by
-                    g.result = turn === 'w' ? '0-1' : '1-0';
-                    g.reason = `${who[turn]} gave no legal move (${uci || 'none'})`;
-                    g.noMove = {engine: who[turn], uci: uci || '-'};
-                    break;
-                }
-                g.sans.push(mv.san);
-                match.fen = c.fen();
-                board?.position(match.fen);
-                renderRing(match.fen);
-                renderEval({fen: fenBefore, turn}, res);
-                const cp = res.lines[0].cp;
-                const line = tr('an.match_move', 'Game {game}/{games} - move {move}: {engine} played {san}',
-                                {game: i + 1, games: n, move: Math.ceil(g.sans.length / 2), engine: who[turn], san: mv.san})
-                    + (cp != null ? ` (${scoreText(cp)})` : '');
-                matchStatus(line);
-                status(line);
-            }
+            await playMatchGame(g, side, who, c, n);
             if (match.stopped && g.result === '*') g.reason = 'stopped';
         }
     } catch (e) {
