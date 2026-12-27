@@ -384,6 +384,15 @@ const fenOf = (line) => line.replace(/^.*? search /, '');
         const log = await p.since();
         eq('back from Shogi the chess engine is loaded once', log.filter(l => /18-nnue load/.test(l)).length, 1);
     }
+    // ---- the letters and numbers of the large board stand on its wood: below it they were dark on the dark page ----
+    for (const game of ['shogi', 'xiangqi']) {
+        const p = await visit({an_game: game});
+        await p.tick(300);
+        const svg = p.$('an_lg_board').innerHTML, [x, y, w, h] = /<rect x="(\S+)" y="(\S+)" width="(\S+)" height="(\S+)" class="an-lg-wood"/.exec(svg).slice(1).map(Number);
+        const marks = [...svg.matchAll(/<text x="(\S+)" y="(\S+)" class="an-lg-coord">(\w+)</g)].map(m => [+m[1], +m[2], m[3]]), half = 0.13;   // of the letters' size in analysis.css
+        eq(`${game}: every file letter and rank number is drawn on the wood`, [marks.length, marks.filter(([mx, my, t]) =>
+            my + half > y + h || my - half < y || mx - 0.57 * half * t.length < x || mx + half > x + w)], [game === 'shogi' ? 18 : 19, []]);
+    }
     {
         // the shogi net (159 MB) is still being read when the user picks another game
         const p = await visit({}, {hold: (id) => /large/.test(id)}), large = 'fairy-stockfish-14-large-nnue';

@@ -350,8 +350,8 @@ function render() {
         parts.push(`<text x="2.5" y="5.12" class="an-lg-river">楚 河</text><text x="6.5" y="5.12" class="an-lg-river">漢 界</text>`);
     }
     // coordinates in Fairy's notation, the same letters and numbers the engine lines use
-    for (let f = 0; f < W; f++) { const [x] = xy(f, 0); parts.push(`<text x="${x}" y="${H + 0.24}" class="an-lg-coord">${String.fromCharCode(97 + f)}</text>`); }
-    for (let r = 0; r < H; r++) { const [, y] = xy(0, r); parts.push(`<text x="-0.17" y="${y + 0.06}" class="an-lg-coord">${r + 1}</text>`); }
+    for (let f = 0; f < W; f++) { const [x] = xy(f, 0); parts.push(`<text x="${x}" y="${H + 0.15}" class="an-lg-coord">${String.fromCharCode(97 + f)}</text>`); }
+    for (let r = 0; r < H; r++) { const [, y] = xy(0, r); parts.push(`<text x="-0.15" y="${y + 0.06}" class="an-lg-coord">${r + 1}</text>`); }
     // what a click would select, and where it could go -- straight off the engine's perft list
     const targets = selected ? legal.map(parseLargeMove).filter(m => m && (typeof selected === 'string'
         ? m.drop === selected : m.from && m.from[0] === selected[0] && m.from[1] === selected[1])).map(m => m.to) : [];
