@@ -209,7 +209,7 @@ const runNodeEnv = (env, ...args) => new Promise(res => require('child_process')
     // the file that owns the variable.
     eq('PAGE-SCOPE: no page script writes a variable of another one', shared, []);
     eq('PAGE-SCOPE: ...and each planted write is found', planted.map(p => p.join()),
-       [...['config', 'moving', 'site', 'moveGen'].map(n => `${n} of content-script.js < game-end.js`), '']);
+       ['config of content-script.js', 'moving of page-moves.js', 'site of content-script.js', 'moveGen of page-moves.js', ''].map(n => n && `${n} < game-end.js`));
 })().catch(e => { fails++; console.log('FAIL UNDECLARED checks threw: ' + (e && e.stack || e)); });
 // ---- NATIVE-6 (audit 3.1.329): the Windows recipe gives the native Fairy its nets ----
 {
