@@ -1577,9 +1577,9 @@ function relay(extra = {}, src = '') {
     const objects = [...pages.matchAll(/(?:request_remote_configure\(|this\.configured = |options: )(\{[^}]*\})/g)].map(m => m[1]);
     objects.push(declSrc(panelSource(), 'remote_engine_options').replace(/^.*?return /s, ''), declSrc(panelSource(), 'elo_options').replace(/^.*?null \? /s, ''));
     const keys = new Set(objects.flatMap(o => [...o.matchAll(/["']?\b([A-Z][A-Za-z_0-9]*)["']?: /g)].map(m => m[1])));
-    const commands = new Set([...pages.matchAll(/(?:native_send|\.request)\('(\w+)'/g), ...read('options/pages/review/review-4pc.js').matchAll(/\bsend\('(\w+)'/g)].map(m => m[1]));
+    const commands = new Set([...pages.matchAll(/(?:native_send|\.request)\('(\w+)'/g), ...(read('options/pages/review/review-4pc.js') + read('scripts/native-client.js')).matchAll(/\bsend\('(\w+)'/g)].map(m => m[1]));
     ok('HOST-LIST: every option the pages send is on the list', keys.size >= 10 && [...keys].every(k => lists.options.includes(k)), [...keys]);
-    ok('HOST-LIST: every command the pages send is on the list', commands.has('analyse') && commands.has('pgn4') && [...commands].every(k => lists.commands.includes(k)), [...commands]);
+    ok('HOST-LIST: every command the pages send is on the list', commands.has('analyse') && commands.has('pgn4') && commands.has('stop') && [...commands].every(k => lists.commands.includes(k)), [...commands]);
 }
 // ---- a `stop` names its search: the worker puts in the host's number for it, and stops the searches of a page that left ----
 {

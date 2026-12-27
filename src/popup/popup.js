@@ -278,11 +278,11 @@ function search_state() {
 }
 // pending_stops only guards WASM: remote analyses carry a generation, and older answers are dropped.
 let remote_gen = 0;
-// Ceiling on how long an abandoned native search (nothing stops it at the host) can block the live one.
+// Ceiling on a native search, as nothing stops an abandoned one at a host from before protocol 3.
 const NATIVE_MAX_RT = 8000;
 // Chrome cuts the worker's fetch at 30 s; 25 s leaves room to overshoot. The worker relay times out at 28 s (MPH-E09).
 const REMOTE_HTTP_MAX_RT = 25000;
-// The native analyse that is out, {posKey}: the host can't cancel, so one request per position. An object
+// The native analyse that is out, {posKey}: one request per position. An object
 // per search, so a search can tell its own slot from a later one's for the same position.
 let native_inflight = null;
 // One-pass gos not yet answered: without it, a fast A, B, C sequence took B's answer as C's (ENG-7).
@@ -1710,13 +1710,15 @@ function abandon_search() {
     if (search_active) { pending_stops++; stop_charged_at = Date.now(); }
     search_active = search_paused = false;
     remote_gen++; // a remote/native request in flight is now for a position we've left
-    // and free its in-flight slot, which nothing else would on the analysis rail (both settle paths re-check posKey)
+    // The host ends its search too, or it ran on for up to 8 s on every chosen core. Its slot is freed here:
+    // nothing else would on the analysis rail (both settle paths re-check posKey).
+    if (native_inflight) native_client().stop();
     native_inflight = null;
     send_engine_uci('stop');
 }
 
 // Claim the current generation for a remote/native analysis; the returned wrapper runs a callback only if
-// it is still current (a host request can't be cancelled, and its answer must not play into a newer position).
+// it is still current (a stopped or superseded request still answers, and must not play into a newer position).
 function remote_result_gate() {
     const gen = ++remote_gen;
     return (fn) => (v) => {
@@ -4972,8 +4974,8 @@ function remote_search_limits({our_turn, movetime, depth_ceiling, want_multipv})
     const http_remote = config.engine === 'remote';
     let rt = (open_ended && !http_remote && !lines_at_end) ? 3600000 : movetime;
     if (limit != null) rt = (config.analysis_limit_mode === 'time') ? limit : Math.max(rt, 60000);
-    // A NATIVE SEARCH CANNOT BE CALLED BACK (UCI `stop` is a no-op there): an hour-long orphan kept
-    // the host busy into the next game, so it is capped. A typed limit is honoured up to a minute.
+    // Capped, because a host from before protocol 3 cannot be told to stop: an hour-long orphan kept it
+    // busy into the next game. A typed limit is honoured up to a minute.
     if (uses_native()) rt = Math.min(rt, limit != null ? 60000 : NATIVE_MAX_RT);
     // Chrome ends a service worker whose fetch response takes over 30 s
     if (http_remote) rt = Math.min(rt, REMOTE_HTTP_MAX_RT);
@@ -8629,8 +8631,8 @@ async function request_remote_analysis(fen, time, moves = null, depth = null, no
         // guard frames by the real current fen (moves-mode passes startFen as `fen`)
         const posFen = premove_tracker.fen;
         await native_client().ready(remote_engine_options);
-        // `time` travels with a depth: the host applies both as one Limit, and a native search cannot be
-        // called back, so an unbounded depth is unstoppable (see NATIVE_MAX_RT). An older host ignores
+        // `time` travels with a depth: the host applies both as one Limit, and an old host cannot end an
+        // unbounded depth (see NATIVE_MAX_RT). An older host ignores
         // `nodes` (searching to the time) and `multipv`, which stops a search running at the previous
         // width when the host's threads take the configure second.
         return native_send('analyse', {fen, time, moves, depth, nodes, multipv: remote_multipv_set ?? undefined},

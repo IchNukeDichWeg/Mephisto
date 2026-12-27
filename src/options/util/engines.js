@@ -453,9 +453,11 @@ class NativeEngine {
     // `onInfo` receives every streamed `{info}` frame for THIS request; `timeoutMs` overrides the backstop.
     async request(cmd, data, {onInfo, timeoutMs} = {}) {
         if (!this.client) throw new Error('the native host is not connected');
-        const first = cmd === 'configure' ? null : this.client.ready(() => this.configured);
+        const first = cmd === 'configure' ? null : this.client.ready(() => this.configured), stops = this.stops;
         if (first) {
             await first;
+            // stopped while it waited: the host has not heard of it, so there was nothing to stop
+            if (stops !== this.stops) return {superseded: true, lines: []};
             return this.request(cmd, data, {onInfo, timeoutMs});
         }
         return this.client.send(cmd, data, {onInfo, timeoutMs: timeoutMs || (this.opts.limitKind === 'depth' ? NATIVE_DEPTH_CAP_MS + 30000
@@ -480,7 +482,7 @@ class NativeEngine {
         // BOTH budgets go over the wire: a host that predates `depth` uses `time` as before. In depth
         // mode `time` is the safety cap.
         const depthMode = this.opts.limitKind === 'depth';
-        this.lastFen = fen;   // stopSearch's kill switch: a position the variant's board accepts
+        this.lastFen = fen;   // for stopSearch: a position the variant's board accepts
         const ask = () => this.request('analyse', {
             fen,
             time: depthMode ? NATIVE_DEPTH_CAP_MS : this.opts.limitValue,
@@ -510,6 +512,7 @@ class NativeEngine {
         const lines = lineCollector(onUpdate);
         const said = (l, slot) => [l.multipv || slot, this.toLine(l, turn), l.nodes];
         const capDepth = Math.max(0, Math.floor(+opts.depth || 0));
+        this.lastFen = fen;
         const req = this.request('analyse', {
             fen,
             time: NATIVE_INFINITE_MS,
@@ -530,16 +533,14 @@ class NativeEngine {
             if (!stopped) opts.onError?.(err);
         });
         return {
-            // STOPPING A HOST: no installed host understands `{cmd:'stop'}`. A NEWER analyse interrupts
-            // one (the host's request counter bumps), so the kill switch is a 1ms analyse of the same
-            // position. The wait is ORDERING: the abandoned request's terminal frame proves the bump
-            // happened, so the caller's next search cannot be the one the kill supersedes.
+            // The wait is ORDERING: the abandoned request's terminal frame proves that it has ended, so the
+            // caller's next search cannot be the one that an old host's 1 ms analyse supersedes.
             stop: () => {
                 if (stopped) return Promise.resolve();
                 stopped = true;
                 lines.end();
                 if (settled) return Promise.resolve();
-                this.request('analyse', {fen, time: 1}, {timeoutMs: 30000}).catch(() => {});
+                this.stopSearch();
                 return Promise.race([
                     req.then(() => {}, () => {}),
                     new Promise(r => setTimeout(r, 8000)),
@@ -548,13 +549,12 @@ class NativeEngine {
         };
     }
 
-    // Game Review's Stop: the same kill switch as startInfinite's stop(). `stops` tells analyse()
-    // not to re-ask the superseded position.
-    stopSearch() {
+    // Game Review's Stop. `stops` tells analyse() not to re-ask the superseded position. A host from before
+    // protocol 3 knows no `stop`: there a newer analyse ends the running one, so it gets one of 1 ms.
+    async stopSearch() {
         this.stops++;
-        this.request('analyse', {
-            fen: this.lastFen || 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', time: 1,
-        }, {timeoutMs: 30000}).catch(() => { /* port already gone -- nothing left to stop */ });
+        if (await this.client?.stop() !== false) return;
+        this.request('analyse', {fen: this.lastFen, time: 1}, {timeoutMs: 30000}).catch(() => { /* host gone: nothing left to stop */ });
     }
 
     dispose() {

@@ -5504,6 +5504,26 @@ print(json.dumps(r))`;
     hear({fatal: 'gone'}); await flush(); await ask(); eq('NATIVE-RELAUNCH: a host that dies on the configure gets it again', did(), ['configure 1600 atomic']);
     c.stop_current_engine(); await ask(); eq('NATIVE-RELAUNCH: a stopped engine owes nothing to the next one', did(), ['analyse']);
 })().catch(e => { fails++; console.log('FAIL NATIVE-RELAUNCH threw: ' + (e && e.stack || e)); });
+// ---- a native search the panel leaves is stopped at the host, by its own number, and nobody else's is ----
+(async () => {
+    const s = panelSource(), sent = [], flush = () => new Promise(r => setImmediate(r));
+    let hear;
+    const c = vm.createContext({console: {log() {}}, setTimeout: () => 0, clearTimeout() {}, chrome: {runtime: {connect: () => ({onMessage: {addListener(f) { hear = f; }}, onDisconnect: {addListener() {}}, postMessage: m => sent.push(m), disconnect() {}})}}});
+    vm.runInContext(`var self = globalThis, config = {engine: 'sf-native'}, premove_tracker = {fen: 'F'}, remote_multipv_set = 1, remote_gen = 0, native_inflight = null, search_active = false, search_paused = false, results = [], errors = [];
+        function uses_native() { return true; } function native_port_name() { return 'sf-native'; } function remote_search_limits() { return {rt: 300}; } function searching_by_depth() { return false; } function send_engine_uci() {} function remote_engine_options() {}
+        function on_remote_result(r) { results.push(r); } function on_remote_error(e) { errors.push(e.message); }
+        ${source('src/scripts/native-client.js')}\n${declsOf(s, ['native_host', 'native_client', 'native_send', 'NATIVE_BOARDLESS_VARIANTS', 'request_remote_analysis', 'remote_result_gate', 'start_remote_search', 'abandon_search'])}`, c);
+    const search = async (fen) => { c.start_remote_search({fen, moves: '', want_multipv: 1}); await flush(); };
+    await search('A'); c.abandon_search(); c.abandon_search();
+    eq('NATIVE-END: leaving a position stops its search, once', sent.map(m => [m.cmd, m.search]), [['analyse', undefined], ['stop', sent[0].id]]);
+    hear({id: 1, superseded: true, bestmove: 'a2a3'}); hear({id: 2, ok: true}); await flush();
+    await search('B'); hear({id: 3, bestmove: 'e2e4'}); await flush(); c.abandon_search();
+    eq('NATIVE-END: ...its short answer is dropped, and a search that has answered needs no stop', [c.results.map(r => r.bestmove), sent.length], [['e2e4'], 3]);
+    c.native_send('analyse', {fen4: 'x'}).catch(() => {}); c.abandon_search();
+    eq('NATIVE-END: ...nor does it touch the four-player search', sent.map(m => m.cmd), ['analyse', 'stop', 'analyse', 'analyse']);
+    await search('C'); c.abandon_search(); hear({id: 6, error: "unknown cmd 'stop'"}); await flush();
+    eq('NATIVE-END: a host from before `stop` says so to nobody', [sent.at(-1).cmd, c.errors], ['stop', []]);
+})().catch(e => { fails++; console.log('FAIL NATIVE-END threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.332 POPUP3-2: the opponent alert stays silent when the classifier grades the move outside the alert classes ----
 {
     const s = panelSource();
@@ -10790,6 +10810,7 @@ const G1 = (() => {
     // leaving a position: a request answered late, a bestmove still to be flushed, the one-request-per-position slot
     let c = make(['abandon_search', 'remote_result_gate'],
         `var pending_stops = 0, search_active = true, stop_charged_at = 0, remote_gen = 0, native_inflight = 'F', sent = [], got = [];
+         function native_client() { return {stop() {}}; }
          var send_engine_uci = (l) => sent.push(l);`);
     run(c, `const late = remote_result_gate()((v) => got.push(v)); late('in time'); abandon_search(); late('too late');`);
     ok('a native or remote answer that arrives after the panel left the position is dropped', run(c, 'got.join()') === 'in time', run(c, 'got.join()'));

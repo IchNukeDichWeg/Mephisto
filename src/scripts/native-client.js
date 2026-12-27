@@ -5,6 +5,7 @@ self.MephistoNative = (() => {
 'use strict';
 
 const CONFIGURE_MS = 60000;   // chosen, not measured: a new host loads its engine first
+const STOP_MS = 30000;
 
 // `errors` makes what a request is rejected with, in the page's own words:
 //   gone(why, answered)  the host did not start (never installed, as a rule), or went away after it had `answered`
@@ -12,8 +13,8 @@ const CONFIGURE_MS = 60000;   // chosen, not measured: a new host loads its engi
 //   refused(frame)       the host's own {error}
 //   silent(ms)           no answer in the time the request was given
 function client(name, errors) {
-    let port = null, seq = 0;   // the worker renumbers, so every client may count from 1
-    const pending = new Map();              // id -> {resolve, reject, onInfo, timer}
+    let port = null, seq = 0, search = 0;     // `search`: the newest analyse. The worker renumbers, so every client may count from 1
+    const pending = new Map();                // id -> {resolve, reject, onInfo, timer}
     let answered = false, bare = false, configuring = null;
 
     function take(id) {
@@ -53,6 +54,7 @@ function client(name, errors) {
     // Resolves with the host's last frame for this request; `onInfo` hears the ones before it.
     function send(cmd, data, {onInfo, timeoutMs} = {}) {
         const id = ++seq;
+        if (cmd === 'analyse') search = id;
         return new Promise((resolve, reject) => {
             const timer = timeoutMs ? setTimeout(() => { if (take(id)) reject(errors.silent(timeoutMs)); }, timeoutMs) : undefined;
             pending.set(id, {resolve, reject, onInfo, timer});
@@ -72,6 +74,15 @@ function client(name, errors) {
         return configuring;
     }
 
+    // Ends the analyse that is out; it then answers `superseded`, with the lines it has. False from a host
+    // that knows no `stop` (before protocol 3): there only a newer analyse ends one.
+    function stop() {
+        const id = search;
+        if (!pending.has(id)) return Promise.resolve(true);
+        return send('stop', {search: id}, {timeoutMs: STOP_MS})
+            .then(() => true, (e) => !(/unknown cmd/.test(e?.message) && pending.has(id) && search === id));
+    }
+
     // Chrome does not tell the side that disconnects, so what is out ends here: rejected with `why`, or forgotten.
     function close(why) {
         try { port?.disconnect(); } catch (e) { /* already gone */ }
@@ -79,7 +90,7 @@ function client(name, errors) {
         if (why) fail_all(() => why); else [...pending.keys()].forEach(take);
     }
 
-    return {send, ready, close};
+    return {send, ready, stop, close};
 }
 
 // Is the host there? Its ping's frame, false when it is not installed, or null when nothing came in time.

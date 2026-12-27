@@ -750,21 +750,20 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
 })().catch(e => { fails++; console.log('FAIL GAP-14 Chess960 check threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 REVIEWA-3 / REGRESS-3: Stop on a native-engine review stops, it does not re-search ----
 (async () => {
-    // The real NativeEngine over a fake host that behaves like uci-native-host.py: a newer analyse
-    // bumps the request counter and the running one answers `superseded` with the lines it had.
-    const posted = [];
+    // The real NativeEngine over a fake host that behaves like uci-native-host.py: a `stop` that names the search
+    // ends it, or on a host from before protocol 3 a newer analyse; it answers `superseded` with the lines it had.
+    for (const old of [false, true]) {
+    const posted = [], cut = () => { if (held != null) answer({id: held, superseded: true, lines: [{score: 31, pv: ['e2e4'], depth: 9}]}); held = null; };
     let held = null, listener = null;
     const answer = (f) => Promise.resolve().then(() => listener(f));
     const port = {
         onMessage: {addListener: (f) => { listener = f; }}, onDisconnect: {addListener() {}},
         postMessage: (m) => {
             posted.push(m);
+            if (m.cmd === 'stop' && old) return answer({id: m.id, error: "unknown cmd 'stop'"});
+            if (m.cmd === 'stop' && m.search === held) cut();
             if (m.cmd !== 'analyse') return answer({id: m.id, ok: true});
-            if (m.time === 1) {   // the kill switch: supersede the running search
-                if (held != null) answer({id: held, superseded: true, lines: [{score: 31, pv: ['e2e4'], depth: 9}]});
-                held = null;
-                return answer({id: m.id, lines: []});
-            }
+            if (m.time === 1) { cut(); return answer({id: m.id, lines: []}); }
             if (port.holdNext) { held = m.id; port.holdNext = false; return; }
             if (port.supersedeNext) { port.supersedeNext = false; return answer({id: m.id, superseded: true, lines: []}); }
             answer({id: m.id, lines: [{score: 20, pv: ['d2d4'], depth: 30}]});
@@ -786,10 +785,15 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     const res = await Promise.race([run, new Promise(r => setTimeout(() => r('hung'), 200))]);
     ok('REVIEWA-3: Stop resolves the running analyse with the lines it had', res !== 'hung' && res.lines?.[0]?.pv?.[0] === 'e2e4', res);
     ok('REVIEWA-3: ...and the stopped position is not searched again at full budget', full() === 1, full());
+    eq(`REVIEWA-3: ${old ? 'a host from before `stop` gets a 1 ms search in its place' : 'a host that knows `stop` gets nothing else'}`,
+        posted.slice(2).map(m => [m.cmd, m.search ?? m.time]), [['stop', 2], ...(old ? [['analyse', 1]] : [])]);
+    e.stopSearch(); await new Promise(r => setTimeout(r, 5));
+    ok('REVIEWA-3: a Stop with no search out sends nothing', posted.length === (old ? 4 : 3), posted.length);
     // a supersede that is not this engine's Stop (a configure cut) is still asked again
     port.supersedeNext = true;
     const again = await e.analyse('8/8/8/8/8/8/8/K6k w - - 0 1', 'w');
     ok('REVIEWA-3: a supersede that was not a Stop still re-asks the position', again.lines?.[0]?.pv?.[0] === 'd2d4' && full() === 3, [again, full()]);
+    }
     const src = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
     ok('REGRESS-3: the error no longer blames another tab, which per-port hosts ruled out', !/another tab is using this native engine/.test(src));
 })().catch(e => { fails++; console.log('FAIL REVIEWA-3 checks threw: ' + (e && e.stack || e)); });
@@ -1189,7 +1193,8 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     const mkPort = () => {
         let listener = null;
         const p = {posted: [], onMessage: {addListener: (f) => { listener = f; }}, onDisconnect: {addListener() {}}, disconnect() {},
-            postMessage: (m) => { p.posted.push(m); Promise.resolve().then(() => listener({id: m.id, ok: true, lines: []})); }};
+            postMessage: (m) => { p.posted.push(m); if (p.hold && m.cmd === 'analyse') return;
+                Promise.resolve().then(() => listener(m.cmd === 'stop' ? {id: m.id, error: "unknown cmd 'stop'"} : {id: m.id, ok: true, lines: []})); }};
         ports.push(p);
         return p;
     };
@@ -1205,10 +1210,9 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     const conf = ports[0].posted[0];
     ok('ENGINES-1: Fairy-Stockfish (native) under Crazyhouse is configured with UCI_Variant crazyhouse, not chess',
        conf.cmd === 'configure' && conf.options.UCI_Variant === 'crazyhouse', conf);
-    await fairy.analyse(zh, 'w');
-    fairy.stopSearch();
+    ports[0].hold = true; fairy.analyse(zh, 'w'); await fairy.stopSearch();
     const kill = ports[0].posted[ports[0].posted.length - 1];
-    ok('ENGINES-1: ...and its Stop kill switch asks the position it was analysing, which the variant\'s board accepts',
+    ok('ENGINES-1: ...and the 1 ms search that stops an old host asks the position it was analysing, which the variant\'s board accepts',
        kill.time === 1 && kill.fen === zh, kill);
     const std = c.MephistoEngines.makeEngine('sf-native', opts('chess'));
     await std.start();
@@ -1232,11 +1236,11 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     const sent = [];
     const port = {onMessage: {addListener: (f) => { listener = f; }}, onDisconnect: {addListener() {}}, disconnect() {},
         postMessage: (m) => sent.push(m) && Promise.resolve().then(() => {
+            if (m.cmd === 'stop') listener({id: m.search, superseded: true, lines: []});
             if (m.cmd !== 'analyse') return listener({id: m.id, ok: true});
             if (mode === 'error') return listener({id: m.id, error: "invalid character in position part of fen: 'x'"});
             if (mode === 'fatal') return listener({fatal: 'Stockfish 19 (native) native host unavailable -- run the native-host installer once'});
-            /* 'hold': the search runs until the kill switch, then answers superseded */
-            if (m.time === 1) listener({id: m.id - 1, superseded: true, lines: []});
+            /* 'hold': the search runs until its `stop`, then answers superseded */
         })};
     const c = vm.createContext({MephistoConfig: settings, console, Promise, Map, Error, Math, Array, Object, JSON, String, Number,
         setTimeout: (f, ms) => (ms <= 8000 ? setTimeout(f, 1) : 0), clearTimeout() {}, setInterval: () => 0, clearInterval() {},
@@ -1341,6 +1345,10 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
        && conf.options.MultiPV === 3 && conf.options.UCI_LimitStrength === false && fresh.got[1]?.cmd === 'analyse', fresh.got.map(m => m.cmd));
     ok('ENGINES-3: ...and the analyse is sent only after the configure was answered (the host runs messages on threads)',
        fresh.answered[0] === 'configure', fresh.answered);
+    await e.analyse(fen, 'w');
+    host = null; listener({fatal: 'gone'});
+    const held = e.analyse(fen, 'w'); e.stopSearch();
+    eq('ENGINES-3: a search stopped while that configure is out is never sent', [(await held).lines, hosts[2].got.map(m => m.cmd)], [[], ['configure']]);
     await e.analyse(fen, 'w');
     ok('ENGINES-3: one configure per relaunch, not one per request', fresh.got.filter(m => m.cmd === 'configure').length === 1, fresh.got.map(m => m.cmd));
     // a relaunch that fails again: the request fails with the reason, and the next one configures again
