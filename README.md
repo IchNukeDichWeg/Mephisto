@@ -97,7 +97,7 @@ most every 12 hours, from the service worker, so the chess page never makes the 
 
 Chrome never updates an extension you loaded yourself, so Mephisto can: **Settings → Updates and diagnostics**, **off by
 default**. Switch on **Automatic Updates**, choose your extension folder once, and updating is one
-button that fetches the ~3 MB archive, writes it over that folder and reloads the extension.
+button that fetches the ~3 MB archive, writes it over that folder and reloads the extension. **Roll Back** in the same place undoes the last one.
 
 It never installs by itself, never touches the bundled engines, refuses any folder that isn't this extension, and
 checks the whole archive in memory before writing anything. Updating by hand still works as before.
@@ -129,17 +129,19 @@ the one exception, and it is opt-in.
 *Maia's live rating slider · Atomic analysed by Fairy-Stockfish*
 
 Illegal scraped positions are blocked before they can crash the engine, and a crashed engine restarts automatically (3
-attempts). The **Elo** slider caps any Stockfish or Fairy engine at a target strength, within that engine's real
-`UCI_Elo` range.
+attempts). The **Elo** slider caps Stockfish, Fairy-Stockfish, Rodent and the Remote Engine at a target strength,
+within the range each of them allows.
 
 ### Variants
 
 **Chess960** works on every mainline Stockfish. Fairy-Stockfish adds all of Lichess's variants (Crazyhouse, King of the
-Hill, Three-Check, Antichess, Atomic, Horde, Racing Kings) plus Chess.com's **Minihouse, Seirawan and Chaturanga**. The
-↻ button beside the variant selector detects the variant and switches engine for you. Maia and Elite Leela know standard
-chess only, so a Chess960 game switches to Fairy as well, and your net is back for the next standard game. The bundled
-chess.js can't replay the last three, so the panel says so rather than analysing the wrong position. Duck is in the
-variant list, but no bundled engine can play it (see the [roadmap](#roadmap)).
+Hill, Three-Check, Antichess, Atomic, Horde, Racing Kings). The ↻ button beside the variant selector detects the variant
+and switches engine for you. Maia and Elite Leela know standard chess only, so a Chess960 game switches to Fairy as well,
+and your net is back for the next standard game.
+
+Chess.com's **Minihouse, Seirawan and Chaturanga** are in the variant list, and Fairy-Stockfish has nets for them. The
+bundled chess.js can't replay their games, so the panel says that analysis is not supported. Duck is in the list too, but
+no bundled engine can play it (see the [roadmap](#roadmap)).
 
 **[Trap Door Chess](#trap-door-chess)** and **[four-player chess](#four-player-chess)** have their own engines and their
 own sections below.
@@ -150,8 +152,12 @@ own sections below.
 
 ### Analysis in the panel
 
-- **Multi Lines** (MultiPV), each drawn with its rank and score (on a human net, its probability instead).
+- **Multi Lines** (MultiPV), each arrow numbered by its rank. **Arrow Labels** can write the score on it as well, or
+  instead; on a human net it is the move's probability.
 - **Eval bar** and a Lichess-style **eval history graph** marking opening, middlegame and endgame.
+- **Live Stats** and **Move Classification** (both off by default) - grade each move as it is played, as Game Review
+  does: a running accuracy for both sides under the eval history, and a badge for the verdict on the panel's board, on
+  the site's board or on both.
 - **Threat analysis** (the opponent's strongest reply), **Move confidence** (how much better best is than second) and
   **Explain moves** (names the tactic, and stays quiet when it cannot be sure).
 - **Opening Explorer** - the Lichess database: opening name, most-played replies with W/D/L, coloured arrows. Masters,
@@ -170,6 +176,9 @@ own sections below.
   **Replies on Your Arrows** (0 to 5) also draws the opponent's best answers. It uses its own one-thread Stockfish, so
   the main analysis is untouched. **Arrow Evals From** sets whose side the numbers are written from: White (default),
   your side, or the side to move.
+- **Playing with a Net** (off by default) - for the moves you play yourself: it warns when the move you are likely to
+  play would drop the game, or always shows the moves that keep the result. **Opponent Mistake Alert** (off by default)
+  tells you when your opponent slips.
 - **Copy Analysis** copies the position, score, depth and every line as text. **Re-analyse** searches again from
   scratch, and **Loaded** names the engine build and net that answered. **Review Game** opens the game so far in
   Game Review in a new tab and starts the review.
@@ -302,6 +311,9 @@ database*, *Read from the page* and *Read from the page (debugger)*. A solution 
 *and* belongs to the position on the board. Some chess.com modes fetch puzzles too early to watch; the debugger option
 catches them through Chrome's debugger, at the cost of the yellow "being debugged" bar.
 
+**Auto-Next Puzzle** (off by default) presses the button for the next puzzle when one ends: on Chess.com's rated and
+learning pages, Lichess Training and ChessBase Tactics. It works only with Puzzle Mode and Autoplay on.
+
 How to import the Lichess database, and the format of a Chess.com puzzle file: [docs/puzzles.md](https://github.com/IchNukeDichWeg/Mephisto/blob/master/docs/puzzles.md).
 
 ### The panel
@@ -326,7 +338,7 @@ carries the panel's own `{[%eval] [%depth]}`. An **engine health dot** shows whe
 
 | Site | Analysis | Autoplay | Premove | Puzzles | Online | Variants |
 |---|:---:|:---:|:---:|:---:|:---:|---|
-| **Chess.com** | ✅ | ✅ incl. Play Bots | ✅ | ✅ Rated · Rush · Learning + page-read solutions | ✅ | 3-Check, KotH, Crazyhouse, Antichess, Atomic, Horde, Racing Kings, **Minihouse, Seirawan, Chaturanga** + Chess960, **4-player**, **Trap Door** (engine installed separately) |
+| **Chess.com** | ✅ | ✅ incl. Play Bots | ✅ | ✅ Rated · Rush · Learning + page-read solutions | ✅ | 3-Check, KotH, Crazyhouse, Antichess, Atomic, Horde, Racing Kings + Chess960, **4-player**, **Trap Door** (engine installed separately). Minihouse, Seirawan and Chaturanga are recognised, but their analysis is not supported |
 | **Lichess** | ✅ | ✅ incl. AI & From Position | ✅ | ✅ Training · Storm · Racer · Streak | ✅ live & correspondence | All Lichess variants + Chess960 |
 | **TakeTakeTake** | ✅ | ✅ bot games | ✅ | - | ✅ Lichess-backed | - |
 | **BlitzTactics** | ✅ | ✅ | - | ✅ puzzle streams | - | - |
@@ -561,8 +573,9 @@ are left alone on purpose. `node tools/i18n.mjs` adds, renames and deletes texts
 
 Right-click the toolbar icon → **Options**, or use the gear in the panel. Most of the settings in the panel are also on
 that page and write to the same storage; Eval Bar, Eval History, Variant, Tablebase Display, Panel Opacity, Dock and
-the Maia opponent's rating are only in the panel. Everything but the engine applies to the next move without
-a reload; for a new engine, close the panel in an open game tab and open it again. **Every setting
+the Maia opponent's rating are only in the panel. Nearly everything applies to the next move without
+a reload. For a new engine, close the panel in an open game tab and open it again; after a change to **Direct Moves** or
+**Solution Source**, reload the game page. **Every setting
 has a short help behind its (i), in all fourteen languages.** Where the short help leaves something out, its More link
 goes to the long text in [docs/settings.md](https://github.com/IchNukeDichWeg/Mephisto/blob/master/docs/settings.md).
 
@@ -571,8 +584,8 @@ Five are worth knowing before you go looking:
 | Setting | Why it matters |
 |---|---|
 | **Threads** / **Memory** | A fresh install takes half your cores. In-browser engines start with 256 MB and are clamped to 512 MB by the WebAssembly heap limit; native and remote engines start with 512 MB and get the full value. |
-| **Panel Style** | **Floating panel** lives in the page and is required for Autoplay and Premove. **Toolbar popup** leaves zero page footprint unless an on-board drawing is on (see [Footprint](#page-footprint)) and closes when you click the board. |
-| **Arrow Palette** | Default, Colour-blind safe or Custom, on the Appearance page. Colour-blind safe is the Okabe-Ito set, which stays distinguishable under the common forms of colour blindness; the shipped colours separate lines by red against green, the one pair that collapses. Custom shows a colour picker per arrow family, and those colours are kept when you switch to another palette and back. |
+| **Panel Style** | **Floating panel** lives in the page and is required for Autoplay and Premove. **Toolbar popup** leaves zero page footprint with the default settings (see [Footprint](#page-footprint) for what changes that) and closes when you click the board. |
+| **Arrow Palette** | Default, Colour-blind safe or Custom, on the Appearance page. Colour-blind safe is the Okabe-Ito set, which stays distinguishable under the common forms of colour blindness. Custom shows a colour picker per arrow family, and those colours are kept when you switch to another palette and back. |
 | **Playstyle** | Eleven characters chosen among lines the engine already called equal: *Attacking*, *Quiet*, *Greedy*, *Space*, *Sacrifice*, *Safe*, *Drawish*, *Ultra attacking*, *Disrespect*, *Fighter* (turns down a draw for up to 30cp), and *Balanced* (the engine's own pick). Never at a cost: **35cp**, or two thirds of the top move's probability on a human net. Any style but Balanced searches two lines even at **Multi Lines 1**; the row hides itself where it cannot apply. |
 | **Lichess API token** | The Opening Explorer is behind OAuth now, so without a token it answers 401. Make a personal token with **no scopes** ticked. It is sent nowhere but lichess and is left out of diagnostics and exports. |
 
@@ -583,8 +596,8 @@ Five are worth knowing before you go looking:
 When something you started fails, Mephisto shows a short message with a stable code in front of it, for example
 `MPH-U02: That isn't Mephisto's folder. Pick the folder you loaded in chrome://extensions (Load unpacked).` The message
 is translated into your language; the code never is, so it can be searched for and quoted in a bug report. The
-technical detail (a file name, an HTTP status, the browser's own text) is in the console, and in the text **Copy error &
-open ticket** prepares. A code is never reused: a retired one stays retired.
+technical detail (a file name, an HTTP status, the browser's own text) is in the console; for a chess.com review, it
+is also in the text **Copy error & open ticket** prepares. A code is never reused: a retired one stays retired.
 
 ### Automatic updates (Settings → Updates and diagnostics)
 
@@ -654,11 +667,11 @@ open ticket** prepares. A code is never reused: a retired one stays retired.
 | `MPH-E01` | The native engine host is not installed, was removed, or could not start. | Run `native-host/install-native.sh` once (on Windows, the manual steps; see [Full-power native engines](#full-power-native-engines-optional)), then reload the page. Hosts are per browser. |
 | `MPH-E02` | The Remote Engine is selected but nothing answers on `localhost:9090`. | Start `remote-engine.py`, or pick another engine. |
 | `MPH-E03` | Something answers on `localhost:9090` that is not `remote-engine.py` (it returned HTML, not JSON). | Stop it or start `remote-engine.py` there. |
-| `MPH-E04` | The in-browser engine crashed three times in a row. | Pick a different engine in Settings. |
+| `MPH-E04` | The in-browser engine crashed again after three restarts. | Pick a different engine in Settings. |
 | `MPH-E05` | An engine failed to load or run for a reason with no code of its own. The panel shows the first 120 characters; the console has all of it. | Reload the page; if it repeats, report the code with the console line. |
 | `MPH-E06` | The online (cloud) engine did not answer: offline, rate-limited, or it refused the position. | Check your connection, or pick another engine. |
 | `MPH-E07` | Tetrarch (four-player chess) is not installed. | Follow the [Four-player chess](#four-player-chess) setup. |
-| `MPH-E08` | The native Fairy-Stockfish was asked for Duck, Minihouse, Seirawan or Chaturanga. Its host builds positions with python-chess, which has no board for those four. | Pick the built-in Fairy-Stockfish for Minihouse, Seirawan and Chaturanga. No bundled engine plays Duck. |
+| `MPH-E08` | The native Fairy-Stockfish was asked for Duck, Minihouse, Seirawan or Chaturanga. Its host builds positions with python-chess, which has no board for those four. | The built-in Fairy-Stockfish has nets for Minihouse, Seirawan and Chaturanga, but the panel cannot follow those games correctly (see [Variants](#variants)). No bundled engine plays Duck. |
 | `MPH-E09` | `remote-engine.py` (or `mephisto-clicker.py`) took more than 28 seconds to answer, so the request was dropped before Chrome's 30-second limit could stop the extension's background worker. | Check that program's window for errors, or restart it. |
 | `MPH-E10` | Chrome refused to attach its debugger to the game tab, so Autoplay could not click (Chrome's reason is in the brackets). Usually another extension's frame in the page (a password manager, a writing assistant) or a browser policy. The move is not retried on that position. | Play the move yourself, or try with other extensions switched off. |
 
@@ -702,12 +715,27 @@ open ticket** prepares. A code is never reused: a retired one stays retired.
 
 ## Page footprint
 
-**Toolbar popup** leaves **zero page footprint**: it renders in the browser's own chrome. There are two exceptions:
-**Solution Source: Read from the page**, which adds a page-world script on puzzle pages that wraps `fetch`, XHR and
-`WebSocket` (whichever panel style you use), and drawing on the site's board (Help Mode, Eval Bar, Eval History, Live
-Stats, Move Classification or Evals on Your Arrows), which the open popup does under the same closed shadow root the
-floating panel uses. The popup closes when you click the board, so it is analysis only; Autoplay and Premove need the
-floating panel (**Settings → Basics → Panel Style**). While the floating panel is in use:
+**Toolbar popup** leaves **zero page footprint** with the default settings, except on TakeTakeTake and ChessBase Tactics:
+it renders in the browser's own chrome. The popup closes when you click the board, so it is analysis only; Autoplay and
+Premove need the floating panel (**Settings → Basics → Panel Style**).
+
+These reach the page with either panel style:
+
+- **Solution Source: Read from the page** (off by default) adds a page-world script on puzzle pages that wraps `fetch`,
+  XHR and `WebSocket`.
+- **Direct Moves** (**Settings → Timing and Humanize**, off by default) adds a page-world script on every lichess and
+  chess.com page. On lichess it wraps the WebSocket `send` and puts the move on the game's own socket; on chess.com it
+  calls the board's own move function. The move for your own turn then arrives without a click or a cursor path, in about
+  20-30 ms on lichess. Premoves still click, and a move the site does not confirm within 1.5 s is clicked as before. On
+  chess.com it is used only against the computer and on puzzle pages; live games keep clicking, because a direct move
+  there is untested.
+- **TakeTakeTake and ChessBase Tactics** draw their boards on a canvas, so a page-world script reads the position once a
+  panel looks at the board.
+- **Drawing on the site's board** - Help Mode, Eval Bar, Eval History, Live Stats, Move Classification, Evals on Your
+  Arrows and Opponent Mistake Alert - happens under the same closed shadow root the floating panel uses.
+- **Hide Opponent Name** blurs the name with a style on the page.
+
+While the floating panel is in use:
 
 - **No iframe.** An iframe is counted by `window.length` and a closed shadow root cannot hide it. The panel renders in
   the page's isolated world, and the WASM engine lives in an offscreen document.
@@ -721,12 +749,6 @@ floating panel (**Settings → Basics → Panel Style**). While the floating pan
   shape is measured, not assumed: `test/cursor-oracle.mjs` records the `mousemove` stream a click emits, which is all a
   site can see. Its numbers stay in its output, because a published table of where a path peaks is a signature to match
   against.
-- **Direct Moves is the exception to all of the above** (**Settings → Timing and Humanize**, off by default). It adds a page-world
-  script on every lichess and chess.com page. On lichess it wraps the WebSocket `send` and puts the move on the game's
-  own socket; on chess.com it calls the board's own move function. The move for your own turn then arrives without a
-  click or a cursor path, in about 20-30 ms on lichess. Premoves still click, and a move the site does not confirm within
-  1.5 s is clicked as before. On chess.com it is used only against the computer and on puzzle pages; live games keep
-  clicking, because a direct move there is untested.
 - **Opponent lookups leave from the worker, never the tab**, so they are not attributable to the page.
 - **Nothing loads where it isn't needed**, and **nothing goes in the site's storage**: the panel's position and the
   custom-start cache live in extension storage, per site.
@@ -742,7 +764,8 @@ No schedule; things get added whenever I feel like it. **Shipped work lives in t
 
 **Worth real work.**
 
-- [ ] **Turn your own blunders into puzzles** - the review finds them and Puzzle Mode serves them; the bridge is missing.
+- [ ] **Your own mistakes in Puzzle Mode** - Game Review's **Practise my mistakes** replays them, but Puzzle Mode does not
+  serve them yet.
 - [ ] **A command palette** - one key and a search box over the actions the hotkey system already names.
 - [ ] **Talking Mode - why this move and not that one.** A running explanation of the live board instead of a number and
   an arrow, once the search settles. Three layers that each stand on their own: the facts from our own engine (where the
@@ -770,9 +793,9 @@ No schedule; things get added whenever I feel like it. **Shipped work lives in t
   holds about 1,000 moves, and duck positions often have more.
 - [ ] **Better board reading from the screen** - unusual piece sets, low resolution, boards at an angle. That means
   retraining the model.
-- [ ] **A speed and polish pass on the panel**, **shrinking the footprint further** (the client side is nearly
-  exhausted, and it was never what catches people), **more engines** (lc0 in WASM, for comparing styles), **short videos
-  and more screenshots**, and **translating the README**.
+- [ ] **Shrinking the footprint further** (the client side is nearly exhausted, and it was never what catches people),
+  **more engines** (lc0 in WASM, for comparing styles), **short videos and more screenshots**, and **translating the
+  README**.
 
 **Speculative.** Mirroring another bot (doubles the footprint, and the shape of the moves is what catches people
 anyway).
