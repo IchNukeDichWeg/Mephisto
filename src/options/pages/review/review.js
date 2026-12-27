@@ -1427,7 +1427,7 @@ function renderIndicators() {
         + `<span>${esc(l.what)}</span></div>`).join('');
     const col = (color) => {
         const ind = report.indicators[color];
-        const evid = Core.evidence(ind, {});
+        const evid = Core.evidence(ind);
         const est = Core.estimate(evid, ind);
         const items = evid.map(e => `<div class="rv-ev">
             <span class="rv-ev-flag rv-ev-${e.level}">${e.level}</span>${esc(e.text)}
@@ -1570,7 +1570,7 @@ function renderBatch() {
         const ind = Core.indicators(asOne(p.moves), 'w', report.opts.multipv, null, {});
         // streaks end with their game
         ind.streak = Math.max(0, ...p.perGame.map(g => Core.indicators(asOne(g), 'w', report.opts.multipv, null, {}).streak));
-        const ev = Core.evidence(ind, {});
+        const ev = Core.evidence(ind);
         return {...p, ind, ev, est: Core.estimate(ev, ind),
                 acc: p.accs.length ? p.accs.reduce((a, b) => a + b, 0) / p.accs.length : null};
     }).sort((a, b) => b.games - a.games);

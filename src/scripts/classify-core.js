@@ -15,6 +15,10 @@ function winPercent(cp) {
     return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * clamp(cp, -2000, 2000))) - 1);
 }
 
+// lila's move accuracy (AccuracyPercent.scala) from the mover's win% before and after; the +1 is its
+// "uncertainty bonus". The panel's copy (accuracy_from_drop) is pinned to this one by the suite.
+const moveAccuracy = (before, after) => clamp(103.1668 * Math.exp(-0.04354 * Math.max(0, before - after)) - 3.1669 + 1, 0, 100);
+
 const BLUNDER = 20, MISTAKE = 10, INACCURACY = 5, GOOD = 2;
 // A move that gives up under 0.1 win% is Best even when it is not the engine's first line. Fitted
 // against chess.com's classifier on half of 42 games / 3,298 plies, scored on the other half
@@ -227,6 +231,6 @@ const CLASS_COLOR = {brilliant: '#26c2a3', great: '#5c8bb0', best: '#96bc4b', ex
 const CLASS_NOTABLE = ['blunder', 'miss', 'mistake', 'inaccuracy', 'brilliant', 'great', 'tricky'];
 
 root.MephistoClassify = {CLASS_LABEL, CLASS_GLYPH, CLASS_COLOR, CLASS_NOTABLE,
-                         TRICKY, winPercent, classify, lossScale, sacrificesMaterial, threatsOf, onlyLegalMove, CLASS_ORDER, isMateScore, MATE_CP, clamp};
+                         TRICKY, winPercent, moveAccuracy, classify, lossScale, sacrificesMaterial, threatsOf, onlyLegalMove, CLASS_ORDER, isMateScore, MATE_CP, clamp};
 
 })(typeof self !== 'undefined' ? self : globalThis);

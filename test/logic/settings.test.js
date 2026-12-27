@@ -4436,7 +4436,8 @@ const G7 = (() => {
     let got = null, err = null;
     try {
         const c = vm.createContext({MephistoI18n: i18n, Math});
-        vm.runInContext(['moveQuality', 'qualityText'].map(n => declSrc(gj, n)).join('\n') + '\nthis.q = moveQuality; this.text = qualityText;', c);
+        c.self = c;
+        vm.runInContext(source('src/scripts/classify-core.js') + ['moveQuality', 'qualityText'].map(n => declSrc(gj, n)).join('\n') + '\nthis.q = moveQuality; this.text = qualityText;', c);
         const at = (cp) => { const {acc, drop} = c.q(cp); return c.text(acc, drop); };
         got = [at(0), at(377)];
     } catch (e) { err = String(e); }

@@ -234,21 +234,12 @@ function phaseOf(ply, phases) {
 
 // ---- eval bookkeeping. Scores are WHITE-POSITIVE cp unless said otherwise. The classifier lives
 // in classify-core.js, shared with the panel.
-const {winPercent, classify, lossScale, sacrificesMaterial, threatsOf, onlyLegalMove, CLASS_ORDER, isMateScore, MATE_CP, clamp} = root.MephistoClassify;
+const {winPercent, moveAccuracy, classify, lossScale, sacrificesMaterial, threatsOf, onlyLegalMove, CLASS_ORDER, isMateScore, MATE_CP, clamp} = root.MephistoClassify;
 
 // a UCI score -> white-positive cp; `turn` is whose move it was
 function toWhiteCp(score, mate, turn) {
     const stm = mate != null ? (mate > 0 ? 1 : -1) * (MATE_CP - Math.abs(mate)) : score;
     return turn === 'w' ? stm : -stm;
-}
-
-// lila's move accuracy (AccuracyPercent.scala), +1 being its "uncertainty bonus". The panel's copy
-// is pinned to this one by the suite.
-function moveAccuracy(before, after) {
-    const drop = Math.max(0, before - after);
-    if (drop <= 0) return 100;
-    const acc = 103.1668 * Math.exp(-0.04354 * drop) - 3.1669 + 1;
-    return clamp(acc, 0, 100);
 }
 
 // ---- per-game statistics
@@ -434,7 +425,7 @@ function band(value, strong, high, notable) {
 
 // Evidence lines: what was measured and what it is worth. Deliberately NOT a score.
 const MIN_MOVES = 12;
-function evidence(ind, opts) {
+function evidence(ind) {
     const out = [];
     const pct = (x) => (x * 100).toFixed(0) + '%';
     const add = (key, level, text, note) => out.push({key, level, text, note});

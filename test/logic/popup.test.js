@@ -5067,16 +5067,12 @@ print(json.dumps(r))`;
     const psrc = panelSource();
     const gsrc = generalSource();
     vm.runInContext(body(psrc, 'accuracy_from_drop') + body(gsrc, 'moveQuality'), c);
-    // the 4-player report's own copy, as the expression it evaluates per move
-    const q = fs.readFileSync(ROOT + '/src/options/pages/review/review-4pc.js', 'utf8');
-    const m4 = /=>\s*(Math\.max\(0, Math\.min\(100, 103\.1668 [^\n]*\))\);\s*$/m.exec(q);   // the line ends ")));": the last ")" closes the map
-    const fpc = (before, after) => vm.runInContext(`(m => ${m4 ? m4[1] : 'NaN'})({winBefore: ${before}, winAfter: ${after}})`, c);
     // Settings' readout is driven by a cp loss from equal; take its own win-drop and score it everywhere
     const rows = [30, 110, 230, 600].map(cp => {
         const g = c.moveQuality(cp);
-        return [g.acc, c.MephistoReviewCore.moveAccuracy(50, 50 - g.drop), c.accuracy_from_drop(g.drop), fpc(50, 50 - g.drop)];
+        return [g.acc, c.MephistoReviewCore.moveAccuracy(50, 50 - g.drop), c.accuracy_from_drop(g.drop)];
     });
-    ok('REVIEWCORE-5: Game Review, the panel, the 4-player report and the Settings readout score the same drop the same',
+    ok('REVIEWCORE-5: Game Review, the panel and the Settings readout score the same drop the same',
        rows.every(r => r.every(x => Math.abs(x - r[0]) < 1e-9)), rows);
     const d10 = c.MephistoReviewCore.moveAccuracy(50, 40);
     ok('REVIEWCORE-5: ...a 10% win drop scores lichess\'s 64.6, not 63.6', Math.abs(d10 - 64.58) < 0.01, d10);

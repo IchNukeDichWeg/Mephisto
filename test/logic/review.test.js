@@ -1757,8 +1757,8 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     };
     const pre = game(0.4), slow = game(6);
     ok('REVIEWCORE-1: premoved book moves are not counted among the quickest moves', pre.fastN === 5 && pre.fastTop1 === 0.4, [pre.fastN, pre.fastTop1]);
-    ok('REVIEWCORE-1: ...so the fast line does not read Strong off the opening', !Core.evidence(pre, {}).some(e => e.key === 'fast' && e.level !== 'normal'),
-       Core.evidence(pre, {}).filter(e => e.key === 'fast'));
+    ok('REVIEWCORE-1: ...so the fast line does not read Strong off the opening', !Core.evidence(pre).some(e => e.key === 'fast' && e.level !== 'normal'),
+       Core.evidence(pre).filter(e => e.key === 'fast'));
     ok('REVIEWCORE-1: ...and the same game with the opening at normal speed counts the same quick real moves', slow.fastN === 5 && slow.fastTop1 === 0.4, [slow.fastN, slow.fastTop1]);
 }
 // ---- audit 3.1.331 REVIEWCORE-2: a ';' comment holding '(' or '{' does not cut the game short ----
@@ -1857,6 +1857,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
         const fa = {f0: {bestmove: 'r1', lines: [{move: 'r1', mate: 2}, {move: 'r2', score: 0}]}, f1: {bestmove: 'b1', lines: [{move: 'b1', score: 10}]}};
         const f = (await run(ffa, fa)).r;
         ok('REVIEW4PC-1: FFA: a move that lets a forced mate go is graded (a miss), not left blank', f.moves[0].klass === 'miss', f.moves[0]);
+        ok('...and FFA claims no accuracy, only how many engine moves each seat played', f.accuracy.every(a => a === null) && f.matched[0].of === 1 && f.matched[0].hit === 0, [f.accuracy, f.matched]);
     } catch (e) { fails++; console.log('FAIL REVIEW4PC-1: threw ' + e.message); }
     const rv = reviewSource();
     ok('REVIEW4PC-1: the 4-player move list and eval line print through scoreText, not cp/100',
@@ -2376,7 +2377,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
     const K = c.MephistoReviewCore;
     const ind = (moves) => ({moves, top1: 1, top3: 1, accStdev: 0, accMean: 99, secCv: 0.01, secMedian: 1, secMean: 1});
-    const keys = (n) => K.evidence(ind(n), {}).map(e => e.key);
+    const keys = (n) => K.evidence(ind(n)).map(e => e.key);
     ok('REVIEWCORE-5 (3.1.333): an 8-move side gets no top1, uniform or time line', !keys(8).some(k => ['top1', 'uniform', 'time'].includes(k)), keys(8));
     ok('REVIEWCORE-5 (3.1.333): ...a 12-move side gets all three', ['top1', 'uniform', 'time'].every(k => keys(12).includes(k)), keys(12)); }
 // ---- audit 3.1.333 REVIEWCORE-6: "Only 1 move." ----
@@ -2796,9 +2797,9 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
         secCv: 0.01, secMedian: 1, timeVsComplexity: -1, fastTop1: 1, fastN: 4, maiaTop1: 0, maiaTop3: 0,
         maiaN: 8, engineNotHuman: 8, acpl: 5, mcpl: 0});
     const banded = ['real', 'top1', 'sharp', 'streak', 'phase-middlegame', 'phase-endgame', 'uniform', 'time', 'effort', 'fast', 'maia', 'divergent'];
-    const keys = (n) => K.evidence(ind(n), {}).map(e => e.key);
+    const keys = (n) => K.evidence(ind(n)).map(e => e.key);
     ok('REVIEWCORE-1 (3.1.335): an 11-move side gets only the acpl line, no banded one', JSON.stringify(keys(11)) === '["acpl"]', keys(11));
-    ok('REVIEWCORE-1 (3.1.335): ...and its estimate says the sample is too small', K.estimate(K.evidence(ind(11), {}), ind(11)).confidence === 'none');
+    ok('REVIEWCORE-1 (3.1.335): ...and its estimate says the sample is too small', K.estimate(K.evidence(ind(11)), ind(11)).confidence === 'none');
     ok('REVIEWCORE-1 (3.1.335): a 12-move side gets every banded line', banded.every(k => keys(12).includes(k)), keys(12));
     // the auditor's case through the real indicators(): 11 out-of-book first choices, a pawn gap each
     const moves = [];
@@ -2808,7 +2809,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
         moves.push({color: 'b', ply: 2 * k + 1});
     }
     const real = K.indicators(moves, 'w', 3, {mid: 0, end: null}, {});
-    const ev = K.evidence(real, {});
+    const ev = K.evidence(real);
     ok('REVIEWCORE-1 (3.1.335): 11 engine first choices print no Strong or Notable flag', real.moves === 11 && !ev.some(e => e.level !== 'normal'),
        ev.map(e => e.key + ':' + e.level)); }
 // ---- audit 3.1.335 REVIEWCORE-2: a coach sentence wraps inside its comment, every line stays under 80 columns ----
@@ -3588,7 +3589,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
         && ind.realN === 20 && ind.sharpN === 20 && ind.streak === 1 && ind.byPhase.middlegame.n === 10, ind);
     ok('G4: ...top3 needs three engine lines, the Elo tag needs 3-4 digits', R.indicators(game, 'w', 2, null, {WhiteElo: '99'}).top3 === null
         && R.indicators(game, 'w', 2, null, {WhiteElo: '99'}).elo === null);
-    const ev = R.evidence(ind, {});
+    const ev = R.evidence(ind);
     eq('G4: evidence emits one banded line per measured key it has a sample for, acpl last and unbanded',
         ev.map(e => [e.key, e.level]), [['real', 'normal'], ['top1', 'normal'], ['sharp', 'normal'], ['phase-middlegame', 'normal'],
                                         ['uniform', 'normal'], ['time', 'high'], ['effort', 'normal'], ['acpl', 'normal']]);
@@ -3598,7 +3599,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
         ['normal', 0.058, 'limited', 'Nothing here stands out from ordinary play. On a partial picture. More moves or the human model would sharpen it.']);
     const few = R.estimate([], {moves: 1});
     ok('G4: estimate says nothing for a tiny sample', few.level === 'normal' && few.confidence === 'none' && few.text.startsWith('Only 1 move.'), few);
-    ok('G4: evidence stays silent on every banded line under 12 moves', J(R.evidence({...ind, moves: 11}, {}).map(e => e.key)) === J(['acpl']));
+    ok('G4: evidence stays silent on every banded line under 12 moves', J(R.evidence({...ind, moves: 11}).map(e => e.key)) === J(['acpl']));
     const pa = R.phaseAccuracy(game, 'w', {mid: 10, end: 30});
     ok('G4: phaseAccuracy splits the side\'s moves by phase with a count each',
         pa.opening.n === 5 && pa.middlegame.n === 10 && pa.endgame.n === 5 && pa.opening.acc > 0 && pa.opening.acc <= 100, pa);
@@ -4703,7 +4704,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
         byPhase: {middlegame: {n: 8, top1: 1}, endgame: {n: 8, top1: 1}}, accStdev: 0, accMean: 99,
         secCv: 0.5, secMedian: 1, timeVsComplexity: r, fastTop1: 1, fastN: 4, maiaTop1: 0, maiaTop3: 0,
         maiaN: 8, engineNotHuman: 8, acpl: 5, mcpl: 0});
-    const num = (r) => (/got: (\S+)\.$/.exec((K.evidence(ind(r), {}).find(e => e.key === 'effort') || {}).text || '') || [])[1];
+    const num = (r) => (/got: (\S+)\.$/.exec((K.evidence(ind(r)).find(e => e.key === 'effort') || {}).text || '') || [])[1];
     const got = [-0.003, -0.0049, 0.002, -0.006, 0.456, -0.5].map(num);
     ok('VIS-FORMATS-17: an r just under zero prints 0.00, other values keep their sign and two decimals',
        JSON.stringify(got) === JSON.stringify(['0.00', '0.00', '0.00', '-0.01', '0.46', '-0.50']), got); }

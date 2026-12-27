@@ -10,8 +10,7 @@ const {count: groupDigits} = MephistoI18n;
 function moveQuality(lossCp) {
     const winPct = (cp) => 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
     const drop = 50 - winPct(-lossCp); // our win% after a move that loses this much, from equal
-    const acc = Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * drop) - 3.1669 + 1));
-    return {acc, drop};
+    return {acc: self.MephistoClassify.moveAccuracy(50, 50 - drop), drop};
 }
 
 // the Accuracy column's "88% acc · 12% drop": a translated template, so word order, the % position (tr "%88")

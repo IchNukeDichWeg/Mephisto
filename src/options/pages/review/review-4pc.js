@@ -28,7 +28,7 @@ function connect() {
         const p = frame && pending.get(frame.id);
         if (!p) return;
         if (frame.error) { pending.delete(frame.id); p.reject(new Error(errorText(frame))); return; }
-        if (frame.info) { if (p.onInfo) p.onInfo(frame.info); return; }   // streamed depth update
+        if (frame.info) return;   // a streamed depth update, not the answer
         pending.delete(frame.id);
         p.resolve(frame);
     });
@@ -53,10 +53,10 @@ function errorText(frame) {
     return tr('rv.4pc_error_at_ply', "{error} (move {n}, counting every player's move from the start)", {error: frame.error, n: frame.ply + 1});
 }
 
-function send(cmd, data, onInfo) {
+function send(cmd, data) {
     const id = ++seq;
     return new Promise((resolve, reject) => {
-        pending.set(id, {resolve, reject, onInfo});
+        pending.set(id, {resolve, reject});
         try { connect().postMessage({id, cmd, ...data}); }
         catch (e) { pending.delete(id); reject(e); }
     });
@@ -75,9 +75,9 @@ async function replay(pgn4Text) {
 }
 
 // one position, searched; a position Tetrarch refuses goes ungraded instead of ending the review
-async function analyse(fen4, movetime, onInfo) {
+async function analyse(fen4, movetime) {
     try {
-        return (await send('analyse', {fen4, time: movetime}, onInfo)) || {};
+        return (await send('analyse', {fen4, time: movetime})) || {};
     } catch (e) {
         if (/^Tetrarch: search failed/.test(String(e && e.message))) return {};
         throw e;
@@ -171,29 +171,14 @@ function scoreText(cp) {
     return (cp >= 0 ? '+' : '') + (cp / 100).toFixed(2);
 }
 
-// Search every position, then grade each move with the SHARED classifier. No human model or
-// strength estimate: Maia knows one game and it is not this one.
-//   Teams: zero-sum, so before/after evals flip into the mover's team's terms (verified live).
-//   FFA: paranoid search, consecutive evals belong to different seats, so a move is graded WITHIN
-//        one search (best line vs the played move's line); outside the lines it gets no verdict.
-async function runReview(pgn4Text, {movetime = 1000, onProgress, isCancelled} = {}) {
+// Every position searched: {teamCp, best, lines, mover} per frame.
+async function searchFrames(frames, isFfa, {movetime, onProgress, isCancelled}) {
     const C = self.MephistoClassify;
-    if (!C) throw new Error('the classifier is not loaded');
-    const {frames, terminations, tags, variant, mode, setup} = await replay(pgn4Text);
-    if (frames.length < 2) throw new Error('that PGN4 has no moves to review');
-    const isFfa = /ffa/i.test(String(variant)) || String(mode) === '0';
-    // MultiPV 1: above 1 Teams switches to a full-window search (~3 plies less) for lines nobody reads.
-    // Setup picks the net with Mode; without it a modern-setup game ran on the classic net (~22 Elo
-    // worse there). Every search sends the whole position, so the setup's board reset is harmless.
-    const options = {Mode: isFfa ? 'ffa' : 'teams', MultiPV: 1};
-    if (typeof setup === 'string' && setup) options.Setup = setup;
-    await send('configure', {options}).catch(() => {});
-
-    const evals = new Array(frames.length).fill(null);
-    for (let i = 0; i < frames.length; i++) {
+    const evals = [];
+    for (const [i, f] of frames.entries()) {
         if (isCancelled?.()) throw new Error('stopped');
         onProgress?.(i / frames.length, tr('rv.p_position', 'position {i} of {n}', {i: i + 1, n: frames.length}));
-        const res = await analyse(frames[i].fen4, movetime);
+        const res = await analyse(f.fen4, movetime);
         // `0000` is the engine's "no legal move": the seat to move is mated or stalemated
         const lines = (res.lines || []).map(l => ({
             move: l.move || (l.pv || [])[0] || null,
@@ -204,37 +189,35 @@ async function runReview(pgn4Text, {movetime = 1000, onProgress, isCancelled} = 
         // A finished Teams position gets no engine score, so the rules fill it (Teams: the first mate
         // wins, RULES.md 7), from the host's `check` flags only. Not on a terminator frame: `turn` is
         // already the next seat, not in check, and a won game would read 0.00.
-        const f = frames[i], seatIdx = SEATS.indexOf(f.turn);
+        const seatIdx = SEATS.indexOf(f.turn);
         const ended = (f.move == null && !!f.token) || (Array.isArray(f.alive) && f.alive.includes(false));
         if (!isFfa && cp == null && !lines.length && !bestmove && !ended && Array.isArray(f.check) && seatIdx >= 0) {
             cp = f.check[seatIdx] ? -C.MATE_CP : 0;
         }
-        evals[i] = {
-            teamCp: isFfa ? cp : toTeamCp(cp, f.turn),
-            best: bestmove || lines[0]?.move || null,
-            lines,
-            mover: moverOf(f, frames[i + 1], isFfa, bestmove || lines[0]?.move),   // whose search this is
-        };
+        const best = bestmove || lines[0]?.move || null;
+        evals.push({teamCp: isFfa ? cp : toTeamCp(cp, f.turn), best, lines,
+            mover: moverOf(f, frames[i + 1], isFfa, best)});   // whose search this is
     }
+    return evals;
+}
 
+// The moves, each graded with the SHARED classifier.
+//   Teams: zero-sum, so before/after evals flip into the mover's team's terms (verified live).
+//   FFA: paranoid search, consecutive evals belong to different seats, so a move is graded WITHIN
+//        one search (best line vs the played move's line); outside the lines it gets no verdict.
+function gradeMoves(frames, evals, isFfa) {
+    const C = self.MephistoClassify;
     const moves = [];
     for (let i = 0; i + 1 < frames.length; i++) {
-        const f = frames[i], next = frames[i + 1];
+        const next = frames[i + 1], here = evals[i];
         if (!next.move) continue;                       // a terminator, not a move
-        const seat = moverOf(f, next, isFfa);
-        const rank = evals[i]?.lines?.findIndex(l => l.move === next.move);
-        const playedCp = rank >= 0 ? evals[i].lines[rank].cp : null;
-        let winBefore, winAfter;
-        if (isFfa) {
-            const s1 = evals[i]?.lines?.[0]?.cp;
-            winBefore = (typeof s1 === 'number') ? C.winPercent(s1) : null;
-            winAfter = (typeof playedCp === 'number') ? C.winPercent(playedCp) : null;
-        } else {
-            const before = evals[i]?.teamCp, after = evals[i + 1]?.teamCp;
-            const sign = TEAM_OF[seat] === 0 ? 1 : -1;
-            winBefore = (before == null) ? null : C.winPercent(before * sign);
-            winAfter = (after == null) ? null : C.winPercent(after * sign);
-        }
+        const seat = moverOf(frames[i], next, isFfa);
+        const rank = here.lines.findIndex(l => l.move === next.move);
+        const playedCp = here.lines[rank]?.cp ?? null;
+        const sign = isFfa || TEAM_OF[seat] === 0 ? 1 : -1;
+        const win = (cp) => (typeof cp === 'number' ? C.winPercent(cp * sign) : null);
+        const winBefore = win(isFfa ? here.lines[0]?.cp : here.teamCp);
+        const winAfter = win(isFfa ? playedCp : evals[i + 1].teamCp);
         const klass = (winBefore == null || winAfter == null) ? null
             : C.classify({
                 winBefore, winAfter,
@@ -247,38 +230,48 @@ async function runReview(pgn4Text, {movetime = 1000, onProgress, isCancelled} = 
         moves.push({
             ply: i, seat, seatName: SEAT_NAME[seat] || seat,
             group: isFfa ? SEATS.indexOf(seat) : TEAM_OF[seat],
-            move: next.move, token: next.token, klass,
-            winBefore, winAfter, best: evals[i]?.best || null,
+            move: next.move, token: next.token, klass, winBefore, winAfter, best: here.best,
             // FFA: the played move's line from the mover's own search (evals[i + 1] is another seat's view)
-            teamCpAfter: (isFfa ? playedCp : evals[i + 1]?.teamCp) ?? null,
+            teamCpAfter: isFfa ? playedCp : evals[i + 1].teamCp,
         });
     }
+    return moves;
+}
 
-    // Accuracy per group on the two-player curve. FFA prices ONE line, so a win gap exists only for
-    // moves that matched and would read 100% for everyone: FFA reports the engine-move rate instead
-    // until the engine prices more lines.
+// The numbers of one group (a team, or an FFA seat).
+function groupStats(mine, isFfa) {
+    // FFA prices ONE line, so a win gap exists only for moves that matched and would read 100% for everyone:
+    // it reports the engine-move rate instead until the engine prices more lines.
+    const priced = isFfa ? [] : mine.filter(m => m.winBefore != null && m.winAfter != null);
+    const sum = priced.reduce((a, m) => a + self.MephistoClassify.moveAccuracy(m.winBefore, m.winAfter), 0);
+    const counts = {};
+    for (const m of mine) if (m.klass) counts[m.klass] = (counts[m.klass] || 0) + 1;
+    return {accuracy: priced.length ? Math.round(sum / priced.length * 10) / 10 : null, counts,
+        matched: {hit: mine.filter(m => m.move === m.best).length, of: mine.length}};
+}
+
+// No human model or strength estimate: Maia knows one game and it is not this one.
+async function runReview(pgn4Text, {movetime = 1000, onProgress, isCancelled} = {}) {
+    if (!self.MephistoClassify) throw new Error('the classifier is not loaded');
+    const {frames, terminations, tags, variant, mode, setup} = await replay(pgn4Text);
+    if (frames.length < 2) throw new Error('that PGN4 has no moves to review');
+    const isFfa = /ffa/i.test(String(variant)) || String(mode) === '0';
+    // MultiPV 1: above 1 Teams switches to a full-window search (~3 plies less) for lines nobody reads.
+    // Setup picks the net with Mode; without it a modern-setup game ran on the classic net (~22 Elo
+    // worse there). Every search sends the whole position, so the setup's board reset is harmless.
+    const options = {Mode: isFfa ? 'ffa' : 'teams', MultiPV: 1};
+    if (typeof setup === 'string' && setup) options.Setup = setup;
+    await send('configure', {options}).catch(() => {});
+
+    const evals = await searchFrames(frames, isFfa, {movetime, onProgress, isCancelled});
+    const moves = gradeMoves(frames, evals, isFfa);
     const groupNames = isFfa ? SEATS.map(x => SEAT_NAME[x]) : TEAM_NAME.slice();
-    const sawChoice = moves.some(m => m.winAfter != null && m.winBefore !== m.winAfter);
-    const accuracy = groupNames.map((_, g) => {
-        if (isFfa && !sawChoice) return null;
-        const mine = moves.filter(m => m.group === g && m.winBefore != null && m.winAfter != null);
-        if (!mine.length) return null;
-        const each = mine.map(m => Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * Math.max(0, m.winBefore - m.winAfter)) - 3.1669 + 1)));
-        return Math.round(each.reduce((a, b) => a + b, 0) / each.length * 10) / 10;
-    });
-    const matched = groupNames.map((_, g) => {
-        const mine = moves.filter(m => m.group === g);
-        return {hit: mine.filter(m => m.move === m.best).length, of: mine.length};
-    });
-    const counts = groupNames.map((_, g) => {
-        const out = {};
-        for (const m of moves) if (m.group === g && m.klass) out[m.klass] = (out[m.klass] || 0) + 1;
-        return out;
-    });
+    const stats = groupNames.map((_, g) => groupStats(moves.filter(m => m.group === g), isFfa));
 
     onProgress?.(1, tr('rv.p_done', 'done'));
-    return {frames, terminations, tags, variant, mode, isFfa, evals, moves, accuracy, counts,
-            matched, groupNames, teamNames: TEAM_NAME, seatName: SEAT_NAME};
+    return {frames, terminations, tags, variant, mode, isFfa, evals, moves, groupNames,
+            accuracy: stats.map(s => s.accuracy), counts: stats.map(s => s.counts), matched: stats.map(s => s.matched),
+            teamNames: TEAM_NAME, seatName: SEAT_NAME};
 }
 
 root.Mephisto4PC = {replay, analyse, runReview, disconnect, toTeamCp, scoreText, moveToken,

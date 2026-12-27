@@ -359,7 +359,7 @@ const CLEAN = {live: [], late: [], after: []};
     eq('IDEA-03: an engine score that makes the move before look bad has that one asked too', second.asked, [0, 4, 5, 7, 8, 9]);
     ok('IDEA-03: ...and the bar keeps room for that round: under 100% until the last position is back', second.bars.pop() === 100 && Math.max(...second.bars.slice(0, -1)) <= 90, second.bar);
     eq('IDEA-03: match rates say how many moves they are over, and too few give no verdict', [quick.r.indicators.w.rated, Core.estimate([], quick.r.indicators.w).confidence,
-        Core.evidence({moves: 80, rated: 20, top1: 0.5}, {}).find(e => e.key === 'top1').text, Core.evidence({moves: 80, rated: 3, top1: 0.5}, {}).some(e => e.key === 'top1')],
+        Core.evidence({moves: 80, rated: 20, top1: 0.5}).find(e => e.key === 'top1').text, Core.evidence({moves: 80, rated: 3, top1: 0.5}).some(e => e.key === 'top1')],
         [0, 'none', 'Raw match rate 50% over all 20 moves.', false]);
     const coach = await run(level({}), {rv_explain: true});
     ok('IDEA-03: the coach reads lines, so it is not asked and the report says why', /the coach needs a full search/.test(coach.r.prose?.error), coach.r.prose);
