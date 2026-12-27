@@ -2017,6 +2017,11 @@ print(json.dumps(g['do_tbprobe']({'fen': sys.argv[2], 'path': '/'})))`;
     await c.f(part);
     ok('UPDATER-6: Settings drops "Nothing was changed." for a partial failure only, and shows the line after drawing the section again',
        /Nothing was changed\.$/.test(coded) && part === 'MPH-U18: msg' && c.renders === 1 && said.join('|') === 'drawn|MPH-U18: msg', [coded, part, said]);
+    const BELOW = /\b(below|under it|unten|hieronder|abajo|ci-dessous|sotto|abaixo|em baixo|poniżej)\b|ниже|aşağı|下(方|面|の|で|に)|아래|नीचे/i;
+    const texts = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => [f, JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8'))['err.U18'] || 'below']);
+    const wrong = texts.filter(([, v]) => BELOW.test(v)).map(([f]) => f), page = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
+    ok('MPH-U18 stands under the buttons it names, so no locale says they are below it',
+       page.indexOf('id="update_resume_btn"') < page.indexOf('id="update_status"') && texts.length === 14 && !wrong.length, wrong);
     ok('UPDATER-6: a failure also puts Choose Folder back on offer (SIMP-UPDBTN), the likeliest fix for a failed write', c.st.forceFolder === true);
     ok('UPDATER-6: ...for Install, Roll Back and Finish alike',
        ["t('set.upd_install_failed', 'Update failed, and nothing was changed')", "t('set.upd_rollback_failed', 'Roll back failed, and nothing was changed')",

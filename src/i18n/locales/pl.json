@@ -1573,7 +1573,7 @@
   "err.U14": "Nie ma przerwanej aktualizacji do dokończenia.",
   "err.U15": "Przygotowana aktualizacja jest niekompletna. Naciśnij „Zainstaluj aktualizację”, aby pobrać ją ponownie.",
   "err.U16": "To wydanie zbudowano dla innych plików silnika niż te w tej instalacji, a aktualizacja nie może ich dostarczyć. Pobierz pełny zip ze strony Releases i zainstaluj go ręcznie.",
-  "err.U18": "Zapis do folderu rozszerzenia przerwał się w połowie, więc zawiera on teraz części dwóch wersji. Naciśnij poniżej Dokończ przerwaną aktualizację albo Przywróć, zależnie od tego, co jest widoczne, aby wrócić do jednej wersji.",
+  "err.U18": "Zapis do folderu rozszerzenia przerwał się w połowie, więc zawiera on teraz części dwóch wersji. Naciśnij Dokończ przerwaną aktualizację albo Przywróć, zależnie od tego, co jest widoczne, aby wrócić do jednej wersji.",
   "err.U19": "Ten folder zawiera kopię Mephisto, ale nie tę, którą uruchamia Chrome. Wybierz folder, który chrome://extensions pokazuje dla Mephisto.",
   "err.P01": "To plik skompresowany. Najpierw go rozpakuj (unzstd lichess_db_puzzle.csv.zst), a potem wybierz plik .csv.",
   "err.P02": "Import bazy zadań nie powiódł się. To, co już zaimportowano, zostaje; uruchom import ponownie, aby kontynuować.",
