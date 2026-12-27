@@ -29,11 +29,6 @@ const HUMANIZE_BANDS = [
     ['humanize_blunder', 'humanize_cp_blunder', 1, 600],
 ];
 
-function storedNumber(key, fallback) {
-    try { const v = JSON.parse(MephistoConfig.get(key)); return (v != null && isFinite(+v)) ? +v : fallback; }
-    catch (e) { return fallback; }
-}
-
 // run `fn` now and whenever one of `elems` changes
 function follow(elems, fn) { for (const e of elems) e.registerChangeListener(fn); fn(); }
 const $ = (id) => document.getElementById(id);
@@ -603,8 +598,7 @@ class GeneralSettings extends SettingsPage {
         this.initClassifyChips();
         this.initOwnBook();
         this.initTablebaseFolder();
-        this.initHumanizeMix();
-        this.initHumanizeThresholds();
+        this.initHumanizeTable();
         this.initUiMode();
         this.initHotkeys();
         this.initPuzzleDb();
@@ -1204,11 +1198,8 @@ class GeneralSettings extends SettingsPage {
 
     // Restore Defaults also clears what the page draws by hand, then reloads to redraw it all
     onResetConfigValues() {
-        this.clearConfigValues(this.supplied);
-        for (const k of ['humanize_top', 'humanize_second', 'humanize_third', 'humanize_fourth', 'humanize_inaccuracy',
-            'humanize_mistake', 'humanize_blunder', 'humanize_cp_second', 'humanize_cp_third', 'humanize_cp_fourth',
-            'humanize_cp_inaccuracy', 'humanize_cp_mistake', 'humanize_cp_blunder',
-            'live_classify_which', 'hotkeys', 'hotkey_macros', 'hotkey_custom',
+        this.clearConfigValues();
+        for (const k of ['live_classify_which', 'hotkeys', 'hotkey_macros', 'hotkey_custom',
             'variant', 'variant_prev_engine',            // picked in the panel; the default engine plays few variants
             MephistoConfig.BUDGET_MEMO_KEY]) MephistoConfig.remove(k);   // the memo, or the old Budget comes back
         this.leaving = true;    // the Restore Defaults question already named a running job
@@ -1240,86 +1231,27 @@ class GeneralSettings extends SettingsPage {
         }}]);
     }
 
-    // Humanize move mix: seven number fields, NOT FormElements. No auto-rescaling: the Total shows what
-    // is off ("90 (-10)"); the popup normalizes by the sum when picking.
-    initHumanizeMix() {
-        const rows = HUMANIZE_BANDS.map(([key, , dflt]) => ({key, dflt, num: document.getElementById(`${key}_mixnum`)}));
-        const total = document.getElementById('humanize_mix_total');
-        if (!rows.every(r => r.num) || !total) return; // stale cached page html
-        const updateTotal = () => {
-            const sum = rows.reduce((a, r) => a + (+r.num.value || 0), 0);
-            const diff = sum - 100;
-            total.textContent = (diff === 0) ? '100 ✓' : `${sum} (${diff > 0 ? '+' : ''}${diff})`;
-            total.classList.toggle('ok', diff === 0);
-            total.classList.toggle('off', diff !== 0);
-        };
-
-        const set = (row, val, persist = true) => {
-            val = Math.min(100, Math.max(0, Math.round(+val) || 0));
-            row.num.value = val;
-            if (persist) MephistoConfig.set(row.key, val);
-            updateTotal();
-            this.updateHumanizeSummary();
-        };
-
-        rows.forEach(r => {
-            set(r, storedNumber(r.key, r.dflt), false); // opening the page writes nothing
-            r.num.addEventListener('change', () => set(r, r.num.value));
+    // The Humanize table: a share per quality of move, and how much a move of that quality may lose. No
+    // rescaling: the Total shows what is off ("90 (-10)"); the panel divides by the sum when it picks.
+    initHumanizeTable() {
+        const bands = HUMANIZE_BANDS.map(([mix, cp, share, loss]) => ({readout: $(`${cp || mix}_readout`),
+            share: this.registerFormElement(mix, mix, 'input', share), loss: cp ? this.registerFormElement(cp, cp, 'input', loss) : null}));
+        const fields = bands.flatMap(b => b.loss ? [b.share, b.loss] : [b.share]);
+        for (const f of fields) f.whenEmpty = 0;   // a share taken out is no share, not the default one
+        follow(fields, () => {
+            let sum = 0, acc = 0, drop = 0;
+            for (const {readout, share, loss} of bands) {
+                const n = +share.getValue(), q = moveQuality(loss ? +loss.getValue() : 0);
+                readout.textContent = qualityText(q.acc, q.drop);
+                sum += n; acc += n * q.acc; drop += n * q.drop;
+            }
+            const total = $('humanize_mix_total'), off = sum - 100;
+            total.textContent = off ? `${sum} (${off > 0 ? '+' : ''}${off})` : '100 ✓';
+            total.classList.toggle('ok', !off);
+            total.classList.toggle('off', !!off);
+            // the whole mix, by the sum it really has: that is what the panel plays
+            $('humanize_mix_summary').textContent = sum ? qualityText(acc / sum, drop / sum) : ' - ';
         });
-        this.handDrawn.push(() => rows.filter(r => +r.num.value !== r.dflt).map(r => ({el: r.num, reset: () => set(r, r.dflt)})));
-    }
-
-    // The whole mix's accuracy, weighted by share and normalized by the ACTUAL sum, not 100: the popup
-    // picks proportionally, so this is what an off-100 mix will really play.
-    updateHumanizeSummary() {
-        const cell = document.getElementById('humanize_mix_summary');
-        if (!cell) return; // stale cached page html
-        const num = (id) => +document.getElementById(id)?.value || 0;
-        let share = 0, acc = 0, drop = 0;
-        for (const [mixKey, cpKey] of HUMANIZE_BANDS) {
-            const s = num(`${mixKey}_mixnum`);
-            if (s <= 0) continue; // a category never played contributes nothing, not a zero
-            const q = moveQuality(cpKey ? num(`${cpKey}_num`) : 0);
-            share += s;
-            acc += s * q.acc;
-            drop += s * q.drop;
-        }
-        cell.textContent = share > 0
-            ? qualityText(acc / share, drop / share)
-            : ' - ';
-    }
-
-    // per-category centipawn thresholds, each with a live moveQuality() readout
-    initHumanizeThresholds() {
-        const rows = HUMANIZE_BANDS.slice(1).map(([, key, , dflt]) => ({
-            key, dflt,
-            num: document.getElementById(`${key}_num`),
-            readout: document.getElementById(`${key}_readout`),
-        }));
-        if (!rows.every(r => r.num && r.readout)) return; // stale cached page html
-
-        const readoutText = (loss) => {
-            const {acc, drop} = moveQuality(loss);
-            return qualityText(acc, drop);
-        };
-        const set = (row, val, persist = true) => {
-            // whole centipawns: a 5cp snap showed the 377 default as 375, a boundary nobody could type
-            val = Math.min(800, Math.max(0, Math.round(+val) || 0));
-            row.num.value = val;
-            row.readout.textContent = readoutText(val);
-            if (persist) MephistoConfig.set(row.key, val);
-            this.updateHumanizeSummary();
-        };
-        rows.forEach(r => {
-            set(r, storedNumber(r.key, r.dflt), false);
-            r.num.addEventListener('change', () => set(r, r.num.value));
-        });
-        this.handDrawn.push(() => rows.filter(r => +r.num.value !== r.dflt).map(r => ({el: r.num, reset: () => set(r, r.dflt)})));
-        // the top move gives up nothing, but reads in the same "acc · drop" form as the rows under it
-        const top = document.getElementById('humanize_top_readout');
-        if (top) top.textContent = readoutText(0);
-        // the mix populates first, so its summary saw empty cp fields
-        this.updateHumanizeSummary();
     }
 
     initCopyDiagnostics() {

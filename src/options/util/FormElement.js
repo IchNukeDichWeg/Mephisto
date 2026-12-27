@@ -20,10 +20,10 @@ export class FormElement {
         }
     }
 
-    // clamped to min/max (whole when the step is); an empty or unreadable entry is the default
+    // clamped to min/max (whole when the step is); an empty or unreadable entry is the default, or `whenEmpty`
     clampNumber(raw) {
         const n = Number(raw);
-        if (raw === '' || raw == null || !Number.isFinite(n)) return String(this.default);
+        if (raw === '' || raw == null || !Number.isFinite(n)) return String(this.whenEmpty ?? this.default);
         const lo = this.elem.min !== '' ? Number(this.elem.min) : -Infinity;
         const hi = this.elem.max !== '' ? Number(this.elem.max) : Infinity;
         const whole = !String(this.elem.step || '1').includes('.');

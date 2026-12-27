@@ -437,10 +437,10 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     const g = generalSource();
     const removed = [];
     const c = vm.createContext({MephistoConfig: {remove: k => removed.push(k)}});
-    vm.runInContext('page = {formElements: [{name: "autoplay"}, {name: "lichess_token"}, {name: "tb_path"}, {name: "threads"}],\n' + pageMethod('clearConfigValues').trim() + '\n};', c);
-    c.page.clearConfigValues(['lichess_token', 'tb_path']);
+    vm.runInContext('page = {formElements: [{name: "autoplay"}, {name: "lichess_token"}, {name: "tb_path"}, {name: "threads"}],supplied: ["lichess_token", "tb_path"],\n' + pageMethod('clearConfigValues').trim() + '\n};', c);
+    c.page.clearConfigValues();
     ok('the kept names survive, the rest are cleared', removed.join() === 'autoplay,threads', removed);
-    ok('General\'s reset keeps exactly the two names Import keeps', /onResetConfigValues\(\) \{[\s\S]{0,500}?this\.clearConfigValues\(this\.supplied\);/.test(g) && /get supplied\(\) \{ return \['lichess_token', 'tb_path'\]; \}/.test(g));
+    ok('General\'s reset keeps exactly the two names Import keeps', /onResetConfigValues\(\) \{[\s\S]{0,500}?this\.clearConfigValues\(\);/.test(g) && /get supplied\(\) \{ return \['lichess_token', 'tb_path'\]; \}/.test(g));
 }
 // ---- OPT-10: settings rows show their own tooltip ----
 // OPT-10: every settings row's tooltip key matches its row (the Threads,
@@ -3349,7 +3349,8 @@ const G7 = (() => {
     ok('G7: ...and cleared even when a setValue throws', threw && p.page.populating === false);
     const q = page({store: {a: '1', b: '2', c: '3'}});
     q.page.formElements = ['a', 'b', 'c'].map(name => ({name}));
-    q.page.clearConfigValues(['b']);
+    Object.defineProperty(q.page, 'supplied', {value: ['b']});
+    q.page.clearConfigValues();
     ok('G7: clearConfigValues removes every registered key except the kept ones', q.removes.join() === 'a,c', q.removes);
     const order = [];
     q.page.clearConfigValues = () => order.push('clear');
@@ -3627,60 +3628,6 @@ const G7 = (() => {
 // ---- G7: general.js, the hand-drawn rows ----
 {
     const {ok, el, general} = G7;
-    const els = {}, set = [];
-    const mix = {humanize_top: 50, humanize_second: 40, humanize_third: 4, humanize_fourth: 0, humanize_inaccuracy: 0, humanize_mistake: 5, humanize_blunder: 1};
-    for (const k of Object.keys(mix)) els[`${k}_mixnum`] = el({type: 'number'});
-    els.humanize_mix_total = el();
-    els.humanize_mix_summary = el();
-    const store = {humanize_second: '30', humanize_third: 'junk'};
-    const {page} = general({getElementById: (id) => els[id] || null},
-        {MephistoConfig: {get: (k) => store[k], set: (k, v) => set.push([k, v])}});
-    page.initHumanizeMix();
-    ok('G7: Humanize mix: stored shares fill the table, junk falls back to the default, and opening writes nothing',
-       els.humanize_second_mixnum.value === 30 && els.humanize_third_mixnum.value === 4 && els.humanize_top_mixnum.value === 50 && set.length === 0,
-       [els.humanize_second_mixnum.value, els.humanize_third_mixnum.value]);
-    ok('G7: Humanize mix: the total shows the sum and what is off ("90 (-10)")', els.humanize_mix_total.textContent === '90 (-10)'
-       && els.humanize_mix_total.classList.contains('off') && !els.humanize_mix_total.classList.contains('ok'), els.humanize_mix_total.textContent);
-    els.humanize_second_mixnum.value = '40.4'; els.humanize_second_mixnum.fire('change');
-    ok('G7: Humanize mix: an edit is rounded, saved as a number, and a 100 total reads "100 ✓"',
-       JSON.stringify(set) === JSON.stringify([['humanize_second', 40]]) && els.humanize_mix_total.textContent === '100 ✓' && els.humanize_mix_total.classList.contains('ok'), [set, els.humanize_mix_total.textContent]);
-    els.humanize_top_mixnum.value = '250'; els.humanize_top_mixnum.fire('change');
-    els.humanize_blunder_mixnum.value = '-4'; els.humanize_blunder_mixnum.fire('change');
-    ok('G7: Humanize mix: a share is clamped to 0..100', els.humanize_top_mixnum.value === 100 && els.humanize_blunder_mixnum.value === 0 && els.humanize_mix_total.textContent === '149 (+49)',
-       els.humanize_mix_total.textContent);
-    const missing = general({getElementById: (id) => id === 'humanize_mix_total' ? null : els[id] || null}, {MephistoConfig: {get: () => null, set: () => set.push('x')}});
-    let threw = null;
-    try { missing.page.initHumanizeMix(); } catch (e) { threw = e.message; }
-    ok('G7: Humanize mix: a stale page without the total row builds nothing', threw === null && !set.includes('x'), threw);
-}
-{
-    const {ok, el, general} = G7;
-    const els = {}, set = [];
-    const CP = ['humanize_cp_second', 'humanize_cp_third', 'humanize_cp_fourth', 'humanize_cp_inaccuracy', 'humanize_cp_mistake', 'humanize_cp_blunder'];
-    for (const k of CP) { els[`${k}_num`] = el({type: 'number'}); els[`${k}_readout`] = el(); }
-    els.humanize_top_mixnum = el({value: '100'});
-    els.humanize_mix_summary = el();
-    const {page} = general({getElementById: (id) => els[id] || null},
-        {MephistoConfig: {get: (k) => (k === 'humanize_cp_blunder' ? '9999' : null), set: (k, v) => set.push([k, v])}});
-    page.initHumanizeThresholds();
-    ok('G7: Humanize thresholds: defaults fill in, a stored value over 800 is clamped, and opening writes nothing',
-       els.humanize_cp_second_num.value === 40 && els.humanize_cp_mistake_num.value === 377 && els.humanize_cp_blunder_num.value === 800 && set.length === 0,
-       [els.humanize_cp_second_num.value, els.humanize_cp_blunder_num.value]);
-    ok('G7: Humanize thresholds: each row reads out its accuracy and win drop', els.humanize_cp_inaccuracy_readout.textContent === '41% acc · 20% drop'
-       && /^\d+% acc · \d+% drop$/.test(els.humanize_cp_second_readout.textContent), els.humanize_cp_inaccuracy_readout.textContent);
-    els.humanize_cp_third_num.value = '-20'; els.humanize_cp_third_num.fire('change');
-    ok('G7: Humanize thresholds: an edit is clamped at 0 and saved', JSON.stringify(set) === JSON.stringify([['humanize_cp_third', 0]]) && els.humanize_cp_third_readout.textContent === '100% acc · 0% drop', set);
-    ok('G7: Humanize summary: a mix of only top moves reads 100% acc, 0% drop', els.humanize_mix_summary.textContent === '100% acc · 0% drop', els.humanize_mix_summary.textContent);
-    els.humanize_top_mixnum.value = '0';
-    page.updateHumanizeSummary();
-    ok('G7: Humanize summary: a mix whose shares are all 0 reads " - "', els.humanize_mix_summary.textContent === ' - ', els.humanize_mix_summary.textContent);
-    els.humanize_top_mixnum.value = '50'; els.humanize_mistake_mixnum = el({value: '50'});
-    page.updateHumanizeSummary();
-    ok('G7: Humanize summary: shares are weighted by the actual sum (half top, half 377 cp mistakes: 30/2 = 15% drop)',
-       / 15% drop$/.test(els.humanize_mix_summary.textContent), els.humanize_mix_summary.textContent);
-}
-{
-    const {ok, el, general} = G7;
     const els = {live_classify_which: el(), live_classify_which_row: el(), live_classify_checkbox: el({checked: false}), class_on_board_checkbox: el({checked: false})};
     const store = {}, set = [];
     const {page} = general({getElementById: (id) => els[id] || null}, {MephistoConfig: {get: (k) => store[k], set: (k, v) => { store[k] = v; set.push(k); }}});
@@ -3742,12 +3689,10 @@ const G7 = (() => {
     let rawRemoved = null, reloaded = 0;
     const {page} = general({}, {MephistoConfig: {remove: (k) => removed.push(k), BUDGET_MEMO_KEY: 'memo_key'},
         chrome: {storage: {local: {remove: (k, cb) => { rawRemoved = k; cb(); }}}}, location: {reload: () => reloaded++}});
-    let kept = null;
-    page.clearConfigValues = (keep) => { kept = keep; };
+    page.clearConfigValues = () => {};
     page.onResetConfigValues();
-    ok('G7: General Restore Defaults keeps the lichess token and the tablebase folder', JSON.stringify(kept) === JSON.stringify(['lichess_token', 'tb_path']), kept);
-    ok('G7: ...clears the mix, thresholds, chips, hotkeys, macros, custom toggles, the variant and the budget memo',
-       removed.length === 20 && removed.includes('variant') && removed.includes('variant_prev_engine') && removed.includes('humanize_top') && removed.includes('humanize_cp_blunder') && removed.includes('hotkey_custom') && removed.at(-1) === 'memo_key', removed);
+    ok('G7: General Restore Defaults clears the chips, hotkeys, macros, custom toggles, the variant and the budget memo',
+       removed.length === 7 && removed.includes('variant') && removed.includes('variant_prev_engine') && removed.includes('hotkey_custom') && removed.at(-1) === 'memo_key', removed);
     ok('G7: ...then removes the raw Panel Style key and reloads', rawRemoved === 'ui_mode' && reloaded === 1);
     let refreshed = 0;
     page.refreshHotkeys = () => refreshed++;
@@ -4542,11 +4487,6 @@ const G7 = (() => {
     } catch (e) { err = String(e); }
     ok('GENERALJS-VIS-8: German reads "100% Gen. · 0% Verlust" and the 377cp default "… · 30% Verlust"',
        !err && got[0] === '100% Gen. · 0% Verlust' && /^\d+% Gen\. · 30% Verlust$/.test(got[1]), err || got);
-    const body = (name) => { const i = gj.indexOf(name); return gj.slice(i, gj.indexOf('\n    }\n', i)); };
-    ok('GENERALJS-VIS-8: both the threshold readout and the mix summary go through qualityText, no English template left',
-       !/\}% acc · \$\{/.test(gj)
-       && /qualityText\(acc \/ share, drop \/ share\)/.test(body('updateHumanizeSummary() {'))
-       && /return qualityText\(acc, drop\)/.test(body('initHumanizeThresholds() {')));
     const bad = fs.readdirSync(ROOT + '/src/i18n/locales').filter(f => f.endsWith('.json')).map(f => f.slice(0, -5))
         .filter(l => { const v = loc(l)['set.hz_readout'] || ''; return !v.includes('{acc}') || !v.includes('{drop}') || (l !== 'en' && v === loc('en')['set.hz_readout']); });
     ok('GENERALJS-VIS-8: every locale translates the readout and keeps both placeholders', !bad.length, bad);
@@ -5038,20 +4978,6 @@ const HK = (() => {
        && asked[1] === 'BUSY\n\nImport the settings file anyway?' && p.sets.length === 1 && p.page.leaving === true && asked.at(-1) === 'reload',
        {cancelled, asked, sets: p.sets, leaving: p.page.leaving});
 })().catch(e => { fails++; console.log('FAIL GENERALJS-RARE-2 checks threw: ' + (e && e.stack || e)); });
-// ---- GENERALJS-VIS-18 (3.1.343): the Top move row reads in the same "acc · drop" form as the others ----
-{
-    const {ok, el, general} = G7;
-    const els = {humanize_top_readout: el(), humanize_mix_summary: el()};
-    for (const k of ['humanize_cp_second', 'humanize_cp_third', 'humanize_cp_fourth', 'humanize_cp_inaccuracy', 'humanize_cp_mistake', 'humanize_cp_blunder']) {
-        els[`${k}_num`] = el({type: 'number'}); els[`${k}_readout`] = el();
-    }
-    const {page} = general({getElementById: (id) => els[id] || null}, {MephistoConfig: {get: () => null, set() {}}});
-    page.initHumanizeThresholds();
-    const html = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
-    ok('GENERALJS-VIS-18: the Top move readout is filled as "100% acc · 0% drop", not a bare static "100%"',
-       els.humanize_top_readout.textContent === '100% acc · 0% drop' && /id="humanize_top_readout"><\/td>/.test(html),
-       els.humanize_top_readout.textContent);
-}
 // ---- SHOT-GEN-DARK-1 / GENERALJS-VIS-1 (3.1.343): the updater status line follows the page language ----
 (async () => {
     const {ok, el, general} = G7;

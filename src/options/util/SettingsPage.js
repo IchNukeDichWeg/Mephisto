@@ -309,10 +309,9 @@ export class SettingsPage {
         }
     }
 
-    // `keep`: registered names that are things the user supplied, not settings to reset
-    clearConfigValues(keep = []) {
+    clearConfigValues() {
         for (const {name} of this.formElements) {
-            if (!keep.includes(name)) MephistoConfig.remove(name);
+            if (!this.supplied.includes(name)) MephistoConfig.remove(name);
         }
     }
 

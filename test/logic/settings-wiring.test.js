@@ -50,11 +50,28 @@ function boot(stored = {}, page = 'general') {
     await new Promise(r => setImmediate(r));   // the tablebase row's first sync and the other async reads
     const src = generalSource();
     const names = [...src.matchAll(/registerFormElement\('(\w+)'/g)].map(m => m[1]);
-    eq('SETTINGS-WIRE: every registerFormElement in the source runs, once', B.c.__page.formElements.map(f => f.name).sort(), names.sort());
+    eq('SETTINGS-WIRE: every registerFormElement in the source runs, once', B.c.__page.formElements.map(f => f.name).filter(n => !B.P.byId[n + '_input']?.closest('.set-mix')).sort(), names.sort());
     // A setting is changed as a person does it, and must be stored once, as it reads. How its row does that is its own affair.
     const S = boot(); await S.c.__page.onInit(); await new Promise(r => setImmediate(r));
     const settings = Object.fromEntries(S.c.__page.formElements.map(f => [f.name, f.elem]));
     eq('SETTINGS-WIRE: every setting a person changes is stored, once and as it reads', wronglyStored(settings, S.c.MephistoConfig), []);
+    // the Humanize table: typed as a person does, read as the panel plays it
+    {
+        const {P, c, store} = boot({humanize_second: '30', humanize_third: 'junk', humanize_cp_blunder: '9999'}); await c.__page.onInit();
+        const text = (id) => P.byId[id].textContent, total = () => [text('humanize_mix_total'), P.byId.humanize_mix_total.classes.has('ok')];
+        const type = (id, v) => { const e = P.byId[id]; e.value = v; e.fire('input'); e.fire('change'); return e.value; };
+        eq('HUMANIZE TABLE: stored shares fill it, junk is the default, and opening writes nothing', [P.byId.humanize_second_input.value, P.byId.humanize_third_input.value, P.byId.humanize_cp_blunder_input.value].map(Number).concat(total(), store.humanize_third),
+            [30, 4, 9999, '90 (-10)', false, 'junk']);
+        eq('HUMANIZE TABLE: each row says what its loss is worth, the top move too', ['humanize_top', 'humanize_cp_inaccuracy', 'humanize_cp_mistake'].map(k => text(k + '_readout').replace(/^\d+% acc . /, '')), ['0% drop', '20% drop', '30% drop']);
+        eq('HUMANIZE TABLE: an edit is rounded and held to 0 to 100, a loss to 0 to 800, and 100 in all is right',
+            [type('humanize_second_input', '40.4'), total(), store.humanize_second, type('humanize_top_input', '250'), type('humanize_cp_third_input', '-20'), type('humanize_cp_third_input', '900'), total()],
+            ['40', ['100 \u2713', true], '40', '100', '0', '800', ['150 (+50)', false]]);
+        eq('HUMANIZE TABLE: a share taken out is 0, not the default again', [type('humanize_top_input', ''), store.humanize_top], ['0', '0']);
+        for (const k of ['second', 'third', 'mistake', 'blunder']) type(`humanize_${k}_input`, '0');
+        const none = text('humanize_mix_summary');
+        type('humanize_top_input', '50'); type('humanize_mistake_input', '50');
+        eq('HUMANIZE TABLE: the last row weighs by the sum there is (half top, half 377 cp: 15% drop); with no share it is empty', [none, / 15% drop$/.test(text('humanize_mix_summary'))], [' - ', true]);
+    }
     // + on a number resting on Off: back to the remembered number, not to one step above 0
     for (const [toggle, number, view] of [['time_trouble', 'time_trouble_at', 'time_trouble_view'], ['auto_resign', 'auto_resign_cp', 'auto_resign_view'], ['pv_walk', 'pv_walk_limit', 'pv_walk_view']]) {
         const {P, c} = boot(), stored = (k) => JSON.parse(c.MephistoConfig.get(k));
@@ -71,7 +88,7 @@ function boot(stored = {}, page = 'general') {
     const moves = async (stored, only) => {
         const {P, c} = boot(stored), moved = {}, elems = {};
         await c.__page.onInit(); await new Promise(r => setImmediate(r));
-        for (const {name, elem} of c.__page.formElements) elems[name] = elem;
+        for (const {name, elem} of c.__page.formElements) if (!elem.closest('.set-mix')) elems[name] = elem;   // the table: above
         const own = new Set(Object.values(elems));
         const look = () => new Map(P.all.filter(e => !own.has(e) && e.id !== 'settings_changed').map(e => {
             const id = e.id || ['set-val', 'set-unit'].filter(k => e.classes.has(k)).map(k => e.closest('.set-ctl').querySelector('input').id + ' ' + k)[0];
@@ -125,10 +142,10 @@ function boot(stored = {}, page = 'general') {
         own_book_load: 'click:1', own_book_remove: 'click:1', own_book_file: 'change:1', tb_choose: 'click:1', tb_allow: 'click:1', tb_forget: 'click:1',
         tb_check: 'click:1', tb_download: 'click:1', puzzle_source_view: 'change:1', puzzle_db_btn: 'click:1', puzzle_db_clear_btn: 'click:1', puzzle_db_file: 'change:1',
         puzzle_db_clear_li_btn: 'click:1', puzzle_db_clear_cc_btn: 'click:1', clock_pacing_view: 'change:1', time_trouble_view: 'input:1 change:1',
-        humanize_model_view: 'change:1', humanize_top_mixnum: 'change:1', humanize_second_mixnum: 'change:1', humanize_cp_second_num: 'change:1',
-        humanize_third_mixnum: 'change:1', humanize_cp_third_num: 'change:1', humanize_fourth_mixnum: 'change:1', humanize_cp_fourth_num: 'change:1',
-        humanize_inaccuracy_mixnum: 'change:1', humanize_cp_inaccuracy_num: 'change:1', humanize_mistake_mixnum: 'change:1', humanize_cp_mistake_num: 'change:1',
-        humanize_blunder_mixnum: 'change:1', humanize_cp_blunder_num: 'change:1', hotkey_macro_add_btn: 'click:1', hotkey_reset_btn: 'click:1', copy_diag_btn: 'click:1',
+        humanize_model_view: 'change:1',
+
+
+ hotkey_macro_add_btn: 'click:1', hotkey_reset_btn: 'click:1', copy_diag_btn: 'click:1',
         auto_update_checkbox: 'change:1', update_check_btn: 'click:1', update_folder_btn: 'click:1', update_install_btn: 'click:1', update_rollback_btn: 'click:1',
         update_resume_btn: 'click:1', reset_btn: 'click:1', export_btn: 'click:1', import_btn: 'click:1', import_file: 'change:1'}));
     // the controls with no id, counted by kind: the -/+ steppers (a stepper of an Off-able row has a second
@@ -256,7 +273,7 @@ function boot(stored = {}, page = 'general') {
         const ids = P.all.map(e => e.id).filter(Boolean);
         eq(`${f}: ...and no id was given twice`, ids.filter((id, i) => ids.indexOf(id) !== i), []);
         if (f.endsWith('general')) eq('the Humanize table: a box is named by its row and its column',
-            P.byId.humanize_cp_second_num.attrs['aria-labelledby'].split(' ').map(id => [P.all.find(e => e.id === id)].flatMap(l => [l, ...l.descendants()]).map(e => e.dataset.i18n).find(Boolean)), ['set.second_line', 'set.threshold_cp']);
+            P.byId.humanize_cp_second_input.attrs['aria-labelledby'].split(' ').map(id => [P.all.find(e => e.id === id)].flatMap(l => [l, ...l.descendants()]).map(e => e.dataset.i18n).find(Boolean)), ['set.second_line', 'set.threshold_cp']);
     }
 })().catch(e => { fails++; console.log('FAIL the control names threw: ' + e.stack); });
 
@@ -330,7 +347,7 @@ function boot(stored = {}, page = 'general') {
     p.resetIn('threat_row').click();
     eq('IDEA-12: Reset on a combined select puts back what it stands for', [p.kept('threat_analysis'), p.$('threat_view').value], [false, 'off']);
     mix.click();
-    eq('IDEA-12: Reset on the Humanize table puts back every changed share and threshold', [p.kept('humanize_top'), p.kept('humanize_cp_second'), +p.$('humanize_top_mixnum').value], [50, 40, 50]);
+    eq('IDEA-12: Reset on the Humanize table puts back every changed share and threshold', [p.kept('humanize_top'), p.kept('humanize_cp_second'), +p.$('humanize_top_input').value], [50, 40, 50]);
     p.resetIn('live_classify_which_row').click();
     ok('IDEA-12: Reset on the verdict chips shows them all again', p.kept('live_classify_which').length === 12, p.kept('live_classify_which'));
     p.$('ponder_checkbox').checked = true; p.$('ponder_checkbox').fire('change');
