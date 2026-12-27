@@ -390,7 +390,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
     Object.assign(c, {setLineRows: (host, html) => { host.innerHTML = html; }, esc: String, $: id => els[id] || null, cfg: () => 3, anVariant: () => 'chess', Core: {MATE_CP: 100000, isMateScore: cp => Math.abs(cp) > 90000, clamp: (v, a, b) => Math.max(a, Math.min(b, v)), winPercent: () => 50}});
     vm.runInContext(SCORES + decls(an, 'tr', 'newChess')
         + decls(an, 'numText', 'GAME_OVER_BY_RULES', 'HILL', 'ALL_SQUARES', 'variantEnd', 'gameOverAt', 'emptyColumnWord', 'evalBarText', 'renderEval') + '\n'
-        + decls(an, 'legalHere', 'noteRow', 'engineRowsHtml', 'renderEngineLines'), c);
+        + decls(an, 'legalHere', 'RANK_COLOURS', 'noteRow', 'engineRowsHtml', 'renderEngineLines'), c);
     const mate = {fen: 'rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3', turn: 'w'};
     vm.runInContext('renderEval', c)(mate, {lines: [], done: true});
     vm.runInContext('renderEngineLines', c)({key: 'an_engine'}, mate, {lines: [], done: true});
@@ -1707,7 +1707,7 @@ globalThis.largeBoardTable = () => {
 (() => {
     const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
     const acss = strip(fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.css', 'utf8'));
-    const bg = (sel) => { const m = acss.match(new RegExp(sel.replace(/[.]/g, '\\.') + '\\s*\\{([^}]*)\\}')); return m && (m[1].match(/background:\s*([^;]+);/) || [])[1]; };
+    const bg = (sel) => { const m = acss.match(new RegExp(sel.replace(/[.]/g, '\\.') + '\\s*\\{([^}]*)\\}')); return m && (m[1].match(/background(?:-color)?:\s*([^;]+);/) || [])[1]; };
     ok('CSS-3 (3.1.335): the current mainline move is washed like Game Review\'s selected move', bg('.an-mcell.an-sel') === 'var(--mp-on-soft)', bg('.an-mcell.an-sel'));
     ok('CSS-3 (3.1.335): the current large-board move is marked the same way', bg('.an-lg-mv.an-lg-cur') === 'var(--mp-on-soft)', bg('.an-lg-mv.an-lg-cur'));
     ok('CSS-3 (3.1.335): hovering a move or an engine line shows the hairline wash',
@@ -3004,7 +3004,7 @@ globalThis.largeBoardTable = () => {
             .map(t => load(t)?.[0]);
         res.tb = [{category: 'win', dtm: 9}, {category: 'maybe-loss'}, {category: 'syzygy-win', dtz: 3}, {category: 'draw'}]
             .map(tb => vm.runInContext(`tbLabel(${JSON.stringify(tb)})`, c));
-        res.titles = vm.runInContext(`lineRow(0, '#000', 'e4', '', '+0.3', 50, 'e2e4') + pocketHtml('w', 'n', true) + pocketHtml('b', 'q', false)`, c);
+        res.titles = vm.runInContext(`lineRow(0, '#000', 'e4', '', '+0.3', 'e2e4') + pocketHtml('w', 'n', true) + pocketHtml('b', 'q', false)`, c);
         const g = (round, white, result, reason, extra = {}) => ({round, white, startFen: new c.Chess().fen(), sans: ['e4', 'e5'], result, reason, ...extra});
         vm.runInContext(`match = ${JSON.stringify({running: false, stopped: true, names: {A: 'SF', B: 'Fairy'}, variant: 'chess', budget: {kind: 'depth', value: 8},
             games: [g(1, 'A', '1/2-1/2', 'move cap (200 moves)'), g(2, 'B', '0-1', 'Fairy gave no legal move (e1e9)', {noMove: {engine: 'Fairy', uci: 'e1e9'}}),
@@ -3607,26 +3607,6 @@ globalThis.largeBoardTable = () => {
        /tabindex="0"/.test(chart) && /<div class="an-band-tip" aria-live="polite">/.test(an)
        && /\.an-band-svg:focus-visible\s*\{[^}]*outline:\s*2px/.test(css)
        && /querySelectorAll\('\.an-band-svg'\)\.forEach\(el => el\.removeAttribute\('tabindex'\)\)/.test(an), chart);
-}
-// ---- SHOT-ANALYSIS-28 / ANALYSIS-VIS-1: an engine line's bar is the MOVER's win chance, so line 1 is the longest ----
-{
-    const an = analysisSource();
-    const c = chessWorld({console}, ['src/scripts/classify-core.js']);
-    vm.runInContext('var Chess = self.Chess || Chess; var Core = self.MephistoClassify;', c);
-    Object.assign(c, {esc: String, cfg: () => 4, anVariant: () => 'chess', sanOf: (f, u) => u, pvText: () => '', emptyColumnWord: () => ''});
-    vm.runInContext(SCORES + decls(an, 'tr', 'newChess') + decls(an, 'RANK_COLOURS', 'lineRow', 'legalHere', 'engineRowsHtml', 'RANK_COLOURS_B'), c);
-    const bars = (pos, lines) => [...c.engineRowsHtml({key: 'an_engine'}, pos, {lines}).matchAll(/<i style="width:([\d.]+)%"><\/i>/g)].map(m => +m[1]);
-    // after 1.e4, Black's lines best first: White-relative cp RISES down the list
-    const afterE4 = {fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1', turn: 'b'};
-    const b = bars(afterE4, [{cp: 20, pv: ['c7c5']}, {cp: 35, pv: ['e7e5']}, {cp: 60, pv: ['g8f6']}, {cp: 120, pv: ['a7a5']}]);
-    ok('SHOT-ANALYSIS-28: with Black to move the bars shrink down the list (line 1 longest) and sit under 50%',
-       b.length === 4 && b[0] > b[1] && b[1] > b[2] && b[2] > b[3] && b[0] < 50, b);
-    const start = {fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', turn: 'w'};
-    const w = bars(start, [{cp: 40, pv: ['e2e4']}, {cp: 30, pv: ['d2d4']}, {cp: -10, pv: ['a2a3']}]);
-    ok('SHOT-ANALYSIS-28: ...and with White to move they still shrink down the list',
-       w.length === 3 && w[0] > w[1] && w[1] > w[2] && w[0] > 50, w);
-    const m = bars(afterE4, [{cp: -(100000 - 3), pv: ['e7e5']}]);   // a Black mate in 3, White-relative
-    ok('SHOT-ANALYSIS-28: a mate for Black fills Black\'s bar', m[0] === 100, m);
 }
 // ---- ANALYSIS-VIS-19: with a second engine on, column 1 names its engine as column 2 does ----
 {

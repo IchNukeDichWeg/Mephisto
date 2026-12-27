@@ -5,7 +5,7 @@ import {SettingsPage} from "../../util/SettingsPage.js";
 const {bufferLookup: lookupPolyglot} = self.MephistoPolyglot;
 import {wirePgnDrop} from "../../util/dragdrop.js";
 import {refreshLimitWarnings} from "../../util/limits.js";
-import {$, tr, esc, nodesText, noteRow, setLineRows, wireLineRows} from "./lines.js";
+import {$, tr, esc, nodesText, lineRow, noteRow, setLineRows, wireLineRows} from "./lines.js";
 import {showLargeGame, hideLargeGame} from "./large-board.js";
 
 const Core = self.MephistoReviewCore, {scoreText, evalLabel} = Core;
@@ -1701,15 +1701,6 @@ function renderEval(pos, ev) {
 
 const RANK_COLOURS = ['#3fa45b', '#5c8bb0', '#a88865', '#8f8f8f', '#7f8b95'];
 
-function lineRow(i, colour, move, pv, value, barPct, uci) {
-    return `<div class="an-lrow ${i === 0 ? 'an-top' : ''}" style="--an-rank:${colour}" data-uci="${esc(uci)}" role="button" tabindex="0" title="${esc(tr('an.click_to_play', 'Click to play {move}', {move}))}">
-        <span class="an-lrank">${i + 1}</span>
-        <span class="an-lmove">${esc(move)}${pv ? ` <span class="an-lpv">${esc(pv)}</span>` : ''}</span>
-        <span class="an-lval">${esc(value)}</span>
-        <span class="an-lbar"><i style="width:${barPct}%"></i></span>
-    </div>`;
-}
-
 // A line whose first move is not legal HERE belongs to another position (a stopped search's tail),
 // and must never be shown as a recommendation.
 function legalHere(fen, uci) {
@@ -1720,19 +1711,14 @@ function legalHere(fen, uci) {
     } catch (e) { return false; }
 }
 
-// One engine column's rows; `second` picks the second engine's palette.
 function engineRowsHtml(col, pos, ev) {
     const lines = (ev?.lines || []).filter(l => legalHere(pos.fen, l.pv?.[0]))
         .slice(0, Math.max(1, +cfg('an_lines')));
-    return lines.length ? lines.map((l, i) => {
-        // White's perspective: l.cp is ALREADY white-relative (engines.js)
-        const cp = l.cp;
-        // the BAR is the mover's win chance: the rows are ranked best-first for the side to move, so a
-        // White-relative bar shrank toward line 1 whenever Black was to move
-        const pct = Core.clamp(Core.winPercent(pos.turn === 'b' ? -cp : cp), 2, 100);
-        return lineRow(i, (col.key === 'an_engine2' ? RANK_COLOURS_B : RANK_COLOURS)[Math.min(i, 4)], sanOf(pos.fen, l.pv?.[0]),
-                       pvText(pos.fen, l.pv, 4), scoreText(cp), pct, l.pv?.[0] || '');
-    }).join('') : noteRow(col.failed === pos ? tr('an.not_running', 'not running') : emptyColumnWord(pos, ev?.done));
+    const colours = col.key === 'an_engine2' ? RANK_COLOURS_B : RANK_COLOURS;
+    // White's perspective: l.cp is ALREADY white-relative (engines.js)
+    return lines.length ? lines.map((l, i) =>
+        lineRow(i, colours[Math.min(i, 4)], sanOf(pos.fen, l.pv[0]), pvText(pos.fen, l.pv, 10), scoreText(l.cp), l.pv[0])).join('')
+        : noteRow(col.failed === pos ? tr('an.not_running', 'not running') : emptyColumnWord(pos, ev?.done));
 }
 
 // The second engine's column is titled with the engine that runs. Next to it the first column
@@ -1759,8 +1745,7 @@ function renderHumanLines(pos, hum) {
         : (cfg('an_human') && anVariant() !== 'chess' ? tr('an.human_std_only', 'Human model (standard chess only)')
             : tr('an.human_off', 'Human model off'));
     setLineRows(host, (hum && hum.length) ? hum.map((h, i) =>
-        lineRow(i, '#a8657f', sanOf(pos.fen, h.uci), '', `${numText(h.prob * 100, 1)}%`,
-                Core.clamp(h.prob * 100, 2, 100), h.uci)).join('')
+        lineRow(i, '#a8657f', sanOf(pos.fen, h.uci), '', `${numText(h.prob * 100, 1)}%`, h.uci, h.prob * 100)).join('')
         : noteRow(kind ? emptyColumnWord(pos, !!hum) : tr('an.col_off', 'off')));
 }
 
@@ -2407,8 +2392,7 @@ function renderBook() {
     // a share of the whole book entry, not of the five rows shown
     const total = raw.reduce((a, b) => a + b.weight, 0) || 1;
     setLineRows(host, list.length ? list.map((m, i) =>
-        lineRow(i, '#7d8a91', sanOf(pos.fen, m.uci), '', `${Math.round(m.weight / total * 100)}%`,
-                Core.clamp(m.weight / total * 100, 2, 100), m.uci)).join('')
+        lineRow(i, '#7d8a91', sanOf(pos.fen, m.uci), '', `${Math.round(m.weight / total * 100)}%`, m.uci, m.weight / total * 100)).join('')
         : noteRow(tr('an.out_of_book', 'out of book')));
 }
 

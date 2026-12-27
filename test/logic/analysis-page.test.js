@@ -71,7 +71,7 @@ async function visit(conf = {}, {hold = () => false} = {}) {
         once(pred) { return new Promise(r => { const f = (m) => { if (pred(m)) { this.listeners.splice(this.listeners.indexOf(f), 1); r(m); } }; this.listeners.push(f); }); }
     }
     w.MephistoEngines = {...w.MephistoEngines, WasmEngine: Fairy, makeEngine: (id, opts, client) => new Engine(id, opts, client), nativeHostAvailable: async () => true};
-    const shared = 'showLargeGame, hideLargeGame, $, tr, esc, nodesText, noteRow, setLineRows, wireLineRows';
+    const shared = 'showLargeGame, hideLargeGame, $, tr, esc, nodesText, lineRow, noteRow, setLineRows, wireLineRows';
     vm.runInContext(`var {${shared}} = (() => { ${largeBoardSource()}; return {${shared}}; })();`, w);
     vm.runInContext(source('src/i18n/i18n.js'), w);
     w.MephistoI18n.apply = () => {};
@@ -403,6 +403,14 @@ const fenOf = (line) => line.replace(/^.*? search /, '');
         p.built.at(-1).emit({depth: 9, lines: [44, -151, 0, -99997].map((cp, i) => ({pv: [pv[i]], cp, depth: 9}))});
         eq(`${game}: the lines' scores`, p.$(id).querySelectorAll('.an-lval').map(e => e.textContent), ['+0.44', '-1.51', '+0.00', '#-3']);
         if (game === 'chess') eq('...and the bar has one decimal and no plus', p.$('an_evallabel').textContent, '0.4');
+    }
+    {
+        const p = await visit({an_human: 'maia3', an_band: 1500}), share = (id) => p.$(id).querySelectorAll('.an-lrow').map(e => +(/--an-share:([\d.]+)%/.exec(e.attrs.style) || [])[1]);
+        await p.tick(300);
+        p.built[0].emit({depth: 9, lines: [{pv: ['e2e4'], cp: 30, depth: 9}, {pv: ['d2d4'], cp: 20, depth: 9}]});
+        eq('a human row draws how often people play the move, an engine row does not', [share('an_human_lines').map(Math.round), share('an_engine_lines')], [[5, 5, 5, 5, 5], [NaN, NaN]]);
+        p.run("setLineRows($('an_human_lines'), [60, 30, 5, 3, 2].map((n, i) => lineRow(i, '#a8657f', 'e4', '', `${n}%`, 'e2e4', n)).join(''))");
+        eq('...also when the next position has as many rows', share('an_human_lines'), [60, 30, 5, 3, 2]);
     }
     {
         const p = await visit({an_lines: 4}), box = p.$('an_lines_input'), [less, more] = box.closest('.set-step').querySelectorAll('.set-step-btn');

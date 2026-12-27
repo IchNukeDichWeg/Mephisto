@@ -9,7 +9,7 @@
 // ponytail: no move tree, no PGN/KIF/PXF import, no clocks. A move played off the middle of the line
 // truncates it. Add a tree when someone studies variations here.
 
-import {$, tr, esc, nodesText, noteRow, setLineRows, wireLineRows} from "./lines.js";
+import {$, tr, esc, nodesText, lineRow, noteRow, setLineRows, wireLineRows} from "./lines.js";
 
 const LARGE_ENGINE = 'fairy-stockfish-14-large-nnue';
 
@@ -419,12 +419,9 @@ function renderLines(res, idle) {
     const h = $('an_lg_lines_h');
     if (h && game) h.textContent = tr('an.lg_lines', 'Engine lines, scored for {side}', {side: sideName('w')});
     if (!host) return;
-    setLineRows(host, lastLines.length ? lastLines.map((l, i) => {
-        return `<div class="an-lrow${i === 0 ? ' an-top' : ''}" data-uci="${esc(l.pv[0])}" role="button" tabindex="0">
-            <span class="an-lrank">${i + 1}</span>
-            <span class="an-lmove">${esc(l.pv[0])} <span class="an-lpv">${esc(l.pv.slice(1, 10).join(' '))}</span></span>
-            <span class="an-lval">${esc(self.MephistoReviewCore.scoreText(l.cp))}</span></div>`;
-    }).join('') : noteRow(idle || tr('an.thinking', 'thinking…')));
+    // blue: the first line's arrow on the board
+    setLineRows(host, lastLines.length ? lastLines.map((l, i) => lineRow(i, i ? '#7f8b95' : '#5c8bb0', l.pv[0], l.pv.slice(1, 10).join(' '),
+        self.MephistoReviewCore.scoreText(l.cp), l.pv[0])).join('') : noteRow(idle || tr('an.thinking', 'thinking…')));
 }
 
 function renderMoves() {
