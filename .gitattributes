@@ -18,7 +18,6 @@ lib/engine/fairy-stockfish-14-large/nnue/*.nnue -filter -diff -merge -text
 /.github/ export-ignore
 /.gitattributes export-ignore
 /.gitignore export-ignore
-/release-zips.sh export-ignore
 /test_popup_logic.js export-ignore
 /native-host/test-hung-engine.py export-ignore
 /native-host/test-supersede.py export-ignore

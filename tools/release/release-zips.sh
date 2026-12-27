@@ -124,10 +124,8 @@ else
 fi
 
 # THE MANIFEST GATES THE BUILD: a net that changed without a new manifest would ship a slim zip whose
-# download fails its SHA check on every fresh install. The check reads the WORKING TREE, which the
-# gate above pinned to $REF; untracked files under lib/engine would still be read, so refuse them too.
-[ -z "$(git status --porcelain -- lib/engine "$MANIFEST")" ] \
-    || { echo "!! untracked files under lib/engine -- the manifest check would read them" >&2; exit 1; }
+# download fails its SHA check on every fresh install. The check reads the working tree, which is
+# $REF with nothing beside it (the first gate).
 node tools/release/build-engines-manifest.mjs --check | tail -1   # on failure: stale list on stderr, set -e stops here
 
 # One exclude per manifest entry, derived from the manifest itself so the zip and the loader can

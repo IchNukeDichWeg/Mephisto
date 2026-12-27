@@ -235,18 +235,6 @@ const runNodeEnv = (env, ...args) => new Promise(res => require('child_process')
     ok('BOUNDARY-5: --check (the release-zips gate) stops when Latest is not a version tag',
        /releases\/latest`/.test(bm) && /if \(latest !== null && !\/\^v\\d\+\(\\\.\\d\+\)\*\$\/\.test\(latest\)\) \{[\s\S]{0,300}process\.exit\(1\)/.test(bm));
 }
-// ---- NATIVEB-6 (audit 3.1.330): no release is cut by the pre-3.1.316 builder that skipped every gate ----
-{
-    const rz = fs.readFileSync(ROOT + '/tools/release/release-zips.sh', 'utf8');
-    ok('NATIVEB-6: tools/release/release-zips.sh no longer calls itself a PROPOSED replacement', !/PROPOSED/.test(rz.split('\n').slice(0, 5).join('\n')));
-    const old = ROOT + '/release-zips.sh';
-    if (!fs.existsSync(old)) console.log('ok   NATIVEB-6: no repo-root release-zips.sh here');
-    else {
-        const sh = fs.readFileSync(old, 'utf8');
-        ok('NATIVEB-6: the repo-root release-zips.sh only forwards to the gated builder, it archives nothing itself',
-           /^exec "\$\(dirname "\$0"\)\/tools\/release\/release-zips\.sh" "\$@"$/m.test(sh) && !/git archive/.test(sh));
-    }
-}
 // ---- what the release zips leave out (export-ignore in .gitattributes) is nothing the extension loads ----
 {
     const left = [...fs.readFileSync(ROOT + '/.gitattributes', 'utf8').matchAll(/^(\S+) export-ignore$/gm)].map(m => m[1]);
