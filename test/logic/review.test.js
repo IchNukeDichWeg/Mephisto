@@ -4147,9 +4147,9 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
        JSON.stringify([C.reviewSide(tags, 'hikaru'), C.reviewSide(tags, ' liamputnam2008 '), C.reviewSide(tags, 'someone'), C.reviewSide(tags, '')]) === JSON.stringify(['w', 'b', null, null]));
     const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
     const rj = reviewSource();
-    ok('REVIEW-KEYS: the two buttons sit in the board nav and Shift+arrows reach them',
+    ok('REVIEW-KEYS: the two buttons sit in the board nav',
        /class="rv-nav">[\s\S]*id="rv_prev_mistake"[\s\S]*id="rv_next_mistake"[\s\S]*id="rv_flip"/.test(html)
-       && /e\.key === 'ArrowLeft' && e\.shiftKey\) \{ stepMistake\(-1\)/.test(rj) && /syncMistakeNav\(\);/.test(rj));
+       && /syncMistakeNav\(\);/.test(rj));
 }
 // ---- REVIEW-PHASEACC: accuracy per phase on the report cards ----
 {
@@ -6176,14 +6176,42 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
         const mod = ['altKey', 'metaKey', 'ctrlKey'].map(m => [m, press('ArrowLeft', {[m]: true}), press('ArrowRight', {[m]: true})]);
         ok('REVIEW2-VIS-11: Alt, Cmd or Ctrl with an arrow is left to the browser (Back/Forward), the board does not step',
            mod.every(([, l, r]) => !l.steps && !l.prevented && !r.steps && !r.prevented), mod);
-        const plain = [press('ArrowLeft'), press('ArrowRight', {shiftKey: true}), press('Home'), press('End')];
+        const plain = [press('ArrowLeft'), press('ArrowRight', {shiftKey: true}), press('ArrowLeft', {shiftKey: true}), press('Home'), press('End')];
         ok('REVIEW2-VIS-11: ...plain and Shift arrows still step, and Home/End step while the board is on screen',
-           plain.map(p => p.steps).join('|') === '0|m1|0|3' && plain.every(p => p.prevented), plain);
+           plain.map(p => p.steps).join('|') === '0|m1|m-1|0|3' && plain.every(p => p.prevented), plain);
+        const calm = press('Escape');
+        vm.runInContext('retry = {ply: 7}', c);
+        const leave = press('Escape');
+        vm.runInContext('retry = null', c);
+        ok('REVIEW-RETRY: Escape leaves a Retry for the position after its move, and is the page\'s own key otherwise', leave.steps === '8' && leave.prevented && !calm.steps && !calm.prevented, [leave, calm]);
         rect = {top: 1400, bottom: 1800};   // scrolled up to the settings: the board is below the fold
         const off = [press('Home'), press('End')];
         ok('REVIEW2-VIS-11: ...with the board off screen Home/End scroll the page instead',
            off.every(p => !p.steps && !p.prevented), off);
     } catch (e) { fails++; console.log('FAIL REVIEW2-VIS-11 threw: ' + (e && e.stack || e)); }
+}
+// ---- the 4-player report steps with the same keys as the two-player one ----
+{
+    const rj = reviewSource();
+    let top = 100, present = true;
+    const asked = [], c = vm.createContext({innerHeight: 800, $: (id) => { asked.push(id); return present ? {getBoundingClientRect: () => ({top, bottom: top + 400})} : null; }});
+    vm.runInContext('var report = null, retry = null, cursor = 0, fourpcReport = {frames: [1, 2, 3, 4, 5]}, fourpcPly = 2, steps = [];\n'
+        + 'const show4pcPly = (n) => steps.push(n); const showPly = () => steps.push("two"); const stepMistake = showPly;\n'
+        + declSrc(rj, 'boardOnScreen') + '\n' + declSrc(rj, 'onKey'), c);
+    const press = (key, extra = {}) => { let stopped = 0; c.steps.length = 0;
+        c.onKey({key, target: {matches: () => false, closest: () => null}, preventDefault() { stopped++; }, ...extra});
+        return `${c.steps.join()}/${stopped}`; };
+    const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End', 'Escape', 'a'];
+    eq('4-player report: arrows, Home and End step its board; other keys stay with the page', keys.map(k => press(k)), ['1/1', '3/1', '0/1', '4/1', '/0', '/0']);
+    ok('4-player report: ...asking for its own board only', asked.every(id => id === 'rv4_board'), asked);
+    const typing = {target: {matches: () => true, closest: () => null}};
+    eq('4-player report: not while typing, not with Alt', [press('ArrowLeft', typing), press('ArrowLeft', {altKey: true})], ['/0', '/0']);
+    top = 1400;
+    eq('4-player report: with the board off screen Home and End scroll the page', [press('Home'), press('End'), press('ArrowLeft')], ['/0', '/0', '1/1']);
+    present = false;
+    eq('4-player report: on another options page nothing steps', press('ArrowLeft'), '/0');
+    present = true; top = 100; c.report = {positions: [1, 2]};
+    eq('4-player report: a two-player report after it gets the keys', press('ArrowLeft'), 'two/1');
 }
 // ---- audit 3.1.343 VIS-A11Y-13: a focused toggle checkbox does not mute the board keys ----
 {

@@ -3245,13 +3245,15 @@ function stopOnUnload() {
     activeEngines = [];
 }
 
-function boardOnScreen() {
-    const r = $('rv_board').getBoundingClientRect();
+function boardOnScreen(id) {
+    const r = $(id).getBoundingClientRect();
     return r.bottom > 0 && r.top < innerHeight;
 }
 function onKey(e) {
+    // the 4-player review has its own board, and the page shows one of the two reports
+    const four = !report && fourpcReport, id = four ? 'rv4_board' : 'rv_board';
     // ...and the keys: on another options page they stepped a detached board
-    if (!report || !$('rv_board')) return;
+    if (!(report || four) || !$(id)) return;
     // optional call: a key dispatched at the document has no matches(). A checkbox keeps focus after its
     // label is clicked (the Explain/Strength toggles) and has no use for these keys, so it must not mute them
     if (e.target.matches?.('textarea, select, input:not([type=checkbox])')) return;
@@ -3261,14 +3263,15 @@ function onKey(e) {
     // and preventDefault on them blocked Back
     if (e.altKey || e.metaKey || e.ctrlKey) return;
     // Home/End scroll this long page to its top or bottom; they step the board only while it is on screen
-    if ((e.key === 'Home' || e.key === 'End') && !boardOnScreen()) return;
-    if (e.key === 'Escape' && retry) { showPly(retry.ply + 1); e.preventDefault(); return; }
-    if (e.key === 'ArrowLeft' && e.shiftKey) { stepMistake(-1); e.preventDefault(); return; }
-    if (e.key === 'ArrowRight' && e.shiftKey) { stepMistake(1); e.preventDefault(); return; }
-    if (e.key === 'ArrowLeft') { showPly(cursor - 1); e.preventDefault(); }
-    if (e.key === 'ArrowRight') { showPly(cursor + 1); e.preventDefault(); }
-    if (e.key === 'Home') { showPly(0); e.preventDefault(); }
-    if (e.key === 'End') { showPly(report.positions.length - 1); e.preventDefault(); }
+    if ((e.key === 'Home' || e.key === 'End') && !boardOnScreen(id)) return;
+    const at = four ? fourpcPly : cursor, last = (four ? four.frames : report.positions).length - 1;
+    const to = {ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: last}[e.key];
+    if (four) { if (to == null) return; show4pcPly(to); }
+    else if (e.key === 'Escape' && retry) showPly(retry.ply + 1);
+    else if (to == null) return;
+    else if (e.shiftKey && e.key.startsWith('Arrow')) stepMistake(e.key === 'ArrowLeft' ? -1 : 1);
+    else showPly(to);
+    e.preventDefault();
 }
 
 export {statusLine, paintPly, buildGraphSvg, buildClockSvg, clockMoves, graphCps, retry, paintRetry};

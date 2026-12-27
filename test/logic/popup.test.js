@@ -9290,8 +9290,8 @@ const G1 = (() => {
         ok('REVIEW-RETRY: no Retry on a chess.com review, a variant, or a move better than a Mistake',
            !run('canRetry(report.moves[6])') && (c.report.ccr = false, c.report.opts.variant = 'atomic', !run('canRetry(report.moves[6])'))
            && (c.report.opts.variant = 'chess', !run('canRetry(report.moves[5])')) && run('canRetry(report.moves[6])'));
-        ok('REVIEW-RETRY: any step through the game, Escape and closing the tab all leave it',
-           /function showPly\(ply\) \{\n    endRetry\(\);/.test(rj) && /e\.key === 'Escape' && retry\) \{ showPly\(retry\.ply \+ 1\)/.test(rj)
+        ok('REVIEW-RETRY: any step through the game and closing the tab leave it',
+           /function showPly\(ply\) \{\n    endRetry\(\);/.test(rj)
            && /function stopOnUnload\(\) \{\n    cancel = true;\n    endRetry\(false\);/.test(rj)
            && /playable \? \{onMove: retryMove, needsPromotion: retryPromotes, legalTargets: retryTargets\}/.test(rj));
         ok('REVIEW-RETRY: the move detail and the key-moment chips carry the Retry button',
