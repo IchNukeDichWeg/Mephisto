@@ -1100,12 +1100,13 @@ async function analyseNow(gen) {
     if (playing && !engineToMove(pos)) return stopSearch();
     setMeta($('an_engine_meta'), tr('an.thinking', 'thinking…'));
     const {engine: one, engine2: two} = columns;
-    // a column whose engine failed stops claiming a search
+    // a column whose engine failed stops claiming a search, also when the page is drawn again
     const notRunning = (col) => {
-        const m = $(`${col.key}_meta`), l = $(`${col.key}_lines`);
-        setMeta(m, tr('an.not_running', 'not running'));
-        if (l) l.innerHTML = `<div class="an-lrow"><span></span><span class="an-lval">${esc(tr('an.not_running', 'not running'))}</span><span></span></div>`;
+        col.failed = pos;
+        setMeta($(`${col.key}_meta`), tr('an.not_running', 'not running'));
+        renderEngineLines(col, pos, col.cache.get(engineFen(pos)));
     };
+    one.failed = two.failed = null;
     await stopSearch();                 // the previous search must be finished, not merely told to stop
     if (gen !== pageGen) return;
     let e;
@@ -1146,7 +1147,7 @@ async function analyseNow(gen) {
     };
     const search = one.live = startColumn(one, e, (res) => {
         renderEval(pos, res);
-        renderEngineLines(pos, res);
+        renderEngineLines(one, pos, res);
         renderArrows(pos, res, humanCache.get(humanCacheKey(pos.fen)));
     }, (err) => String(err.message || err));
     if (cfg('an_engine2')) {
@@ -1154,7 +1155,7 @@ async function analyseNow(gen) {
             const e2 = await ensureColumn(two);
             if (e2 && cursor === at && positions[at]?.fen === pos.fen) {
                 setMeta($('an_engine2_meta'), tr('an.thinking', 'thinking…'));
-                two.live = startColumn(two, e2, (res) => renderEngineLines(pos, res, true), (err) => engine2Unavailable(err));
+                two.live = startColumn(two, e2, (res) => renderEngineLines(two, pos, res), (err) => engine2Unavailable(err));
             }
         } catch (err) {
             notRunning(two);
@@ -1619,11 +1620,11 @@ function render() {
     const key = engineFen(pos), ev = columns.engine.cache.get(key);
     const hum = humanCache.get(humanCacheKey(pos.fen));
     renderEval(pos, ev);
-    renderEngineLines(pos, ev);
+    renderEngineLines(columns.engine, pos, ev);
     const col2 = $('an_engine2_col');
     if (col2) col2.classList.toggle('hidden', !cfg('an_engine2'));
     col2?.parentElement?.classList.toggle('an-cols-3', !!cfg('an_engine2'));
-    if (cfg('an_engine2')) renderEngineLines(pos, columns.engine2.cache.get(key), true);
+    if (cfg('an_engine2')) renderEngineLines(columns.engine2, pos, columns.engine2.cache.get(key));
     renderHumanLines(pos, hum);
     renderArrows(pos, ev, hum);
     renderBook();
@@ -1748,7 +1749,7 @@ function legalHere(fen, uci) {
 }
 
 // One engine column's rows; `second` picks the second engine's palette.
-function engineRowsHtml(pos, ev, second) {
+function engineRowsHtml(col, pos, ev) {
     const lines = (ev?.lines || []).filter(l => legalHere(pos.fen, l.pv?.[0]))
         .slice(0, Math.max(1, +cfg('an_lines')));
     return lines.length ? lines.map((l, i) => {
@@ -1757,21 +1758,21 @@ function engineRowsHtml(pos, ev, second) {
         // the BAR is the mover's win chance: the rows are ranked best-first for the side to move, so a
         // White-relative bar shrank toward line 1 whenever Black was to move
         const pct = Core.clamp(Core.winPercent(pos.turn === 'b' ? -cp : cp), 2, 100);
-        return lineRow(i, (second ? RANK_COLOURS_B : RANK_COLOURS)[Math.min(i, 4)], sanOf(pos.fen, l.pv?.[0]),
+        return lineRow(i, (col.key === 'an_engine2' ? RANK_COLOURS_B : RANK_COLOURS)[Math.min(i, 4)], sanOf(pos.fen, l.pv?.[0]),
                        pvText(pos.fen, l.pv, 4), scoreText(cp), pct, l.pv?.[0] || '');
-    }).join('') : `<div class="an-lrow"><span></span><span class="an-lval">${esc(emptyColumnWord(pos, ev?.done))}</span><span></span></div>`;
+    }).join('') : `<div class="an-lrow"><span></span><span class="an-lval">${esc(col.failed === pos ? tr('an.not_running', 'not running') : emptyColumnWord(pos, ev?.done))}</span><span></span></div>`;
 }
 
-// `second`: the second engine's column, titled with the engine that runs. Next to it the first column
+// The second engine's column is titled with the engine that runs. Next to it the first column
 // names its engine too: a generic "Engine moves" beside "Stockfish 11 HCE (WASM)" left the reader to
 // scroll up to the Engine select to learn what column 1 runs.
-function renderEngineLines(pos, ev, second = false) {
-    const host = $(second ? 'an_engine2_lines' : 'an_engine_lines');
+function renderEngineLines(col, pos, ev) {
+    const host = $(`${col.key}_lines`);
     if (!host) return;
-    const title = $(second ? 'an_engine2_title' : 'an_engine_title');
-    if (title) title.textContent = second ? ENGINES.find(x => x.id === engineFor(cfg('an_engine2')))?.label || tr('an.engine2', 'Second engine')
+    const title = $(`${col.key}_title`);
+    if (title) title.textContent = col.key === 'an_engine2' ? ENGINES.find(x => x.id === engineFor(cfg('an_engine2')))?.label || tr('an.engine2', 'Second engine')
         : cfg('an_engine2') ? engineLabel(engineFor(cfg('an_engine'))) : tr('an.engine_moves', 'Engine moves');
-    setLineRows(host, engineRowsHtml(pos, ev, second));
+    setLineRows(host, engineRowsHtml(col, pos, ev));
 }
 
 // the second engine's column: same rows, its own palette

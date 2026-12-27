@@ -117,7 +117,8 @@ const fenOf = (line) => line.replace(/^.*? search /, '');
         await p.since();
         eq(`${col}: the column of an engine that did not start says so`, [p.$(`${col}_meta`).textContent,
             /no memory/.test(p.$('an_status').textContent), p.$('an_status').className], ['not running', true, 'an-status an-err']);
-        if (col === 'an_engine') ok('...in its lines too', /not running/.test(p.$('an_engine_lines').innerHTML));
+        p.run('render()');
+        ok('...in its lines too, also when the page is drawn again', /not running/.test(p.$(`${col}_lines`).innerHTML), p.$(`${col}_lines`).innerHTML);
         hold = false;
         p.run("playUci('e2e4')");
         ok('...and the next position loads it again', (await p.since()).some(l => l.endsWith(`${id} load`)));

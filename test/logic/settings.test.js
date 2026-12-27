@@ -1324,22 +1324,22 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     const aj = analysisSource();
     const body = "let playing = '';\n" + ['tr', 'setMeta', 'engine2Unavailable', 'analyseNow'].map(n => declSrc(aj, n)).join('\n') + '\nconst esc = String;';
     const els = {}, $ = (id) => (els[id] = els[id] || {id, textContent: '', innerHTML: '', dataset: {}, classList: {toggle() {}}});
-    const st = [];
+    const st = [], drawn = new Set();
     const fake = (msg) => ({startInfinite: (fen, turn, onUpdate, o) => { Promise.resolve().then(() => o.onError?.(new Error(msg))); return {stop: () => Promise.resolve()}; }});
     const store = {an_time: 999, an_limit_kind: 'time', an_depth: 20, an_engine2: 'sf18-native'};
     const pc = vm.createContext({Math, String, Promise, Error, console, $, cfg: (k) => store[k], CFG: {an_depth: 20}, AN_DEPTH_MAX: 99, AN_INFINITE: 999,
         pageGen: 1, match: null, largeGame: () => false, cursor: 0, positions: [{fen: 'f', turn: 'w'}], stopSearch: () => Promise.resolve(),
         ensureColumn: async (col) => fake(col.key === 'an_engine' ? 'engine event loop dead' : 'second host gone'),
         status: (t, k) => st.push([t, k]), engineFen: (p) => p.fen, columns: {engine: {key: 'an_engine', cache: new Map()}, engine2: {key: 'an_engine2', cache: new Map()}}, humanCache: new Map(),
-        humanCacheKey: (f) => f, renderEval() {}, renderEngineLines() {}, renderEngine2Lines() {}, renderArrows() {},
+        humanCacheKey: (f) => f, renderEval() {}, renderEngineLines: (col, pos) => { if (col.failed === pos) drawn.add(col.key); }, renderArrows() {},
         humanFor: () => Promise.resolve(), render() {}, renderBands() {}, renderBook() {}, searchTimer: null});
     vm.runInContext(body, pc);
     await vm.runInContext('analyseNow(1)', pc);
     await new Promise(r => setTimeout(r, 20));
     ok('ENGINES-2: the Analysis column says "not running" and the status line gives the host\'s reason',
-       els.an_engine_meta.textContent === 'not running' && /not running/.test(els.an_engine_lines?.innerHTML || '')
+       els.an_engine_meta.textContent === 'not running' && drawn.has('an_engine')
        && st.some(([t, k]) => /engine event loop dead/.test(t) && k === 'err'), [els.an_engine_meta?.textContent, st]);
-    ok('ENGINES-2: ...and the second column says it too', els.an_engine2_meta?.textContent === 'not running'
+    ok('ENGINES-2: ...and the second column says it too', els.an_engine2_meta?.textContent === 'not running' && drawn.has('an_engine2')
        && st.some(([t]) => /Second engine unavailable \(second host gone\)/.test(t)), [els.an_engine2_meta?.textContent, st]);
 })().catch(e => { fails++; console.log('FAIL ENGINES-2 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 ENGINES-3: after a {fatal} the relaunched host is configured again before it searches ----

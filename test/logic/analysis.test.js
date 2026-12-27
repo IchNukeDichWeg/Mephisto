@@ -393,7 +393,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
         + decls(an, 'legalHere', 'engineRowsHtml', 'renderEngineLines'), c);
     const mate = {fen: 'rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3', turn: 'w'};
     vm.runInContext('renderEval', c)(mate, {lines: [], done: true});
-    vm.runInContext('renderEngineLines', c)(mate, {lines: [], done: true});
+    vm.runInContext('renderEngineLines', c)({key: 'an_engine'}, mate, {lines: [], done: true});
     ok('Fool\'s mate: the bar fills to Black, and the column says Checkmate', els.an_evalfill.style.transform === 'scaleY(0)' && /Checkmate/.test(els.an_engine_lines.innerHTML), [els.an_evalfill.style.transform, els.an_engine_lines.innerHTML]);
     const stale = {fen: '7k/5Q2/6K1/8/8/8/8/8 b - - 0 1', turn: 'b'};
     ok('stalemate is named, a finished search with no lines is "game over", a running one still "thinking…"',
@@ -2668,7 +2668,7 @@ globalThis.largeBoardTable = () => {
         Core: {MATE_CP: 100000, isMateScore: cp => Math.abs(cp) > 99000, clamp: (v, a, b) => Math.max(a, Math.min(b, v)), winPercent: () => 50}});
     vm.runInContext(SCORES + declSrc(an, 'newChess') + '\n' + decls(an, 'legalHere', 'engineRowsHtml'), c);
     const pos = {fen: 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4'};
-    const out = c.engineRowsHtml(pos, {lines: [{cp: 99999, pv: ['h5f7']}, {cp: -99997, pv: ['h5h4']}, {cp: -151, pv: ['h5e2']}, {cp: 44, pv: ['h5e5']}]});
+    const out = c.engineRowsHtml({key: 'an_engine'}, pos, {lines: [{cp: 99999, pv: ['h5f7']}, {cp: -99997, pv: ['h5h4']}, {cp: -151, pv: ['h5e2']}, {cp: 44, pv: ['h5e5']}]});
     // SHOT-ANALYSIS-8 / VIS-FORMATS-11: Black's mate is "#-3" and White's edge "+0.44", as Game Review,
     // the panel and the large board write them (the rows were the one place with "-#3" and no "+")
     ok('AN-MATE-DIST: White mates in 1 reads #1, Black mates in 3 reads #-3, a cp line keeps its signed number',
@@ -3615,7 +3615,7 @@ globalThis.largeBoardTable = () => {
     vm.runInContext('var Chess = self.Chess || Chess; var Core = self.MephistoClassify;', c);
     Object.assign(c, {esc: String, cfg: () => 4, anVariant: () => 'chess', sanOf: (f, u) => u, pvText: () => '', emptyColumnWord: () => ''});
     vm.runInContext(SCORES + decls(an, 'tr', 'newChess') + decls(an, 'RANK_COLOURS', 'lineRow', 'legalHere', 'engineRowsHtml', 'RANK_COLOURS_B'), c);
-    const bars = (pos, lines) => [...c.engineRowsHtml(pos, {lines}, false).matchAll(/<i style="width:([\d.]+)%"><\/i>/g)].map(m => +m[1]);
+    const bars = (pos, lines) => [...c.engineRowsHtml({key: 'an_engine'}, pos, {lines}).matchAll(/<i style="width:([\d.]+)%"><\/i>/g)].map(m => +m[1]);
     // after 1.e4, Black's lines best first: White-relative cp RISES down the list
     const afterE4 = {fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1', turn: 'b'};
     const b = bars(afterE4, [{cp: 20, pv: ['c7c5']}, {cp: 35, pv: ['e7e5']}, {cp: 60, pv: ['g8f6']}, {cp: 120, pv: ['a7a5']}]);
@@ -3638,13 +3638,13 @@ globalThis.largeBoardTable = () => {
         ENGINES: [{id: 'stockfish-18-nnue', label: 'Stockfish 18 NNUE (WASM)'}, {id: 'stockfish-11-hce', label: 'Stockfish 11 HCE (WASM)'}]});
     vm.runInContext(decls(an, 'tr', 'engineLabel', 'engineFor', 'renderEngineLines'), c);
     const pos = {fen: '', turn: 'w'};
-    c.renderEngineLines(pos, null);
+    c.renderEngineLines({key: 'an_engine'}, pos, null);
     const off = els.an_engine_title.textContent;
     store.an_engine2 = 'stockfish-11-hce';
-    c.renderEngineLines(pos, null); c.renderEngineLines(pos, null, true);
+    c.renderEngineLines({key: 'an_engine'}, pos, null); c.renderEngineLines({key: 'an_engine2'}, pos, null);
     const on = [els.an_engine_title.textContent, els.an_engine2_title.textContent];
     store.an_engine2 = '';
-    c.renderEngineLines(pos, null);
+    c.renderEngineLines({key: 'an_engine'}, pos, null);
     ok('ANALYSIS-VIS-19: one engine keeps "Engine moves"; with two, each column is titled with its engine; turning the second off restores it',
        off === 'Engine moves' && on[0] === 'Stockfish 18 NNUE (WASM)' && on[1] === 'Stockfish 11 HCE (WASM)' && els.an_engine_title.textContent === 'Engine moves', {off, on});
     ok('ANALYSIS-VIS-19: the column-1 title carries no data-i18n, so the page\'s i18n pass after init() cannot write "Engine moves" back over the engine name',
@@ -4008,7 +4008,7 @@ globalThis.largeBoardTable = () => {
         const got = [99997, -99997, -151].map(cp => {
             const ev = {lines: [{cp, pv: ['h5f7']}]};
             c.renderEval(pos, ev);
-            return [els.an_evallabel.textContent, c.engineRowsHtml(pos, ev)];
+            return [els.an_evallabel.textContent, c.engineRowsHtml({key: 'an_engine'}, pos, ev)];
         });
         // Black's mate is "#-3", the house form since VIS-FORMATS-11 (Game Review's scoreText)
         ok('REVIEW1-VIS-14: the analysis bar reads #3 / #-3 exactly as the engine line beside it, a cp eval keeps its number',
