@@ -130,8 +130,6 @@ main .row > .col.m9 { float: none; width: auto; margin: 0; padding: 0; }
    at the far right of the lines. The icon is a WORD JOINER with the drawing behind it, so no line breaks
    between it and the last word (ja broke after the "）" of "ボット技（コンピュータと対戦）"). */
 .set-lbl > span { color: var(--mp-text); }
-.set-lbl:has(> .set-tip) { display: block; }
-.set-lbl > .set-tip { display: inline; }
 .set-lbl .info-tooltip { margin-inline-start: 6px; }
 
 /* ONE CONTROL COLUMN, fixed width and right-aligned, so controls line up down the page. A select fills it. */
@@ -160,18 +158,17 @@ main .row > .col.m9 { float: none; width: auto; margin: 0; padding: 0; }
     cursor: help;
 }
 .info-tooltip::before { content: '\2060'; }
-/* the (i) of a settings row opens its help under the row */
 /* what a row that is on still waits for */
 .set-needs { flex-basis: 100%; margin: 0; }
 button.set-link { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline var(--mp-ctl); text-underline-offset: 3px; cursor: pointer; }
 button.set-link:hover { color: var(--mp-text); }
+/* the (i) of a settings row opens its help under the row */
 button.set-help-btn { margin: -2px 0 -2px -4px; padding: 4px 5px; border: 0; background: none; font: inherit; line-height: 16px; cursor: pointer; }
 .set-help-btn .info-tooltip { margin: 0; cursor: pointer; }
 .set-help-btn:hover .info-tooltip, .set-help-btn[aria-expanded="true"] .info-tooltip { color: var(--mp-on); }
 .set-help { flex: 1 1 100%; margin: 2px 0 6px; max-width: 620px; overflow-wrap: anywhere; }
 .set-mix-notes { caption-side: bottom; padding: 0; text-align: left; }
-.set-tip { display: inline-flex; align-items: center; cursor: help; }
-.set-tip:hover .info-tooltip, .tooltipped:hover .info-tooltip { color: var(--mp-on); }
+.tooltipped:hover .info-tooltip { color: var(--mp-on); }
 
 /* SWITCH: the label is the switch, the checkbox before it stays the real control, off-screen rather than hidden
    so it keeps keyboard focus. On and off differ in the knob's place as well as in colour; in a high-contrast

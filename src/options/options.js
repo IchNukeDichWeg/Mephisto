@@ -174,7 +174,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // a click on a switch's name flips it: its label is only the switch. One on the info icon only asks for help.
     document.addEventListener('click', (e) => {
-        if (e.target.closest('a, button, .set-tip, .info-tooltip')) return;
+        if (e.target.closest('a, button, .info-tooltip')) return;
         e.target.closest('.set-row > .set-lbl')?.parentElement.querySelector(':scope > .set-ctl > .set-cb')?.click();
     });
 

@@ -610,7 +610,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
                 document: {activeElement: null, createElement: () => ({click() {}}), getElementById: id => els[id] ||= {on: {}, addEventListener(t, f) { this.on[t] = f; }}},
                 FormElement: class { constructor(name, d, type, dflt) { Object.assign(this, {name, default: dflt, valueType: 'number', elem: {type: 'text'}}); }
                     registerChangeListener(f) { this.changed = f; } getValue() { return this.v; } setValue(v) { this.v = v; }}, ...over});
-            vm.runInContext(spsrc + `; class P extends SettingsPage { init() { this.elo = this.registerFormElement('elo', '', 'input', 0); } decorateTooltips() {} wireSteppers() {} nameControls() {} wireAdvanced() {} wireFilter() {} }; var page = new P();`, c);
+            vm.runInContext(spsrc + `; class P extends SettingsPage { init() { this.elo = this.registerFormElement('elo', '', 'input', 0); } wireSteppers() {} nameControls() {} wireAdvanced() {} wireFilter() {} }; var page = new P();`, c);
             return {page: vm.runInContext('page', c), alerts, els};
         };
         // the race: the read failed, and the user changes a setting before anything else asked storage again
@@ -3383,15 +3383,14 @@ const G7 = (() => {
     const p = page({els: btns, ctx: {confirm: () => true}});
     const order = [];
     p.page.init = () => order.push('init');
-    p.page.decorateTooltips = () => order.push('tooltips');
     p.page.wireAdvanced = () => order.push('advanced');
     p.page.wireFilter = () => order.push('filter');
     p.page.pullConfigValues = () => order.push('pull');
     p.c.mephistoApplyLanguage = async () => order.push('language');
     p.page.formElements = ['stale'];
     await p.page.onInit();
-    ok('G7: onInit translates, builds, then decorates, wires Advanced and the filter, then fills the form',
-       order.join() === 'language,init,tooltips,advanced,filter,pull' && p.page.formElements.length === 0, order);
+    ok('G7: onInit translates, builds, then wires Advanced and the filter, then fills the form',
+       order.join() === 'language,init,advanced,filter,pull' && p.page.formElements.length === 0, order);
     btns.import_btn.fire('click');
     ok('G7: the Import button opens the hidden file input', btns.import_file.clicked === true);
     let imported = null;
@@ -3404,15 +3403,6 @@ const G7 = (() => {
     btns.reset_btn.fire('click');
     ok('G7: Restore Defaults, once confirmed, is wired to onResetConfigValues', reset === 1);
 })();
-{
-    const {ok, el, page} = G7;
-    const legacy = el({querySelector: (q) => q === '.info-tooltip' ? {} : null});
-    const plain = el({querySelector: () => null});
-    const p = page({doc: {querySelectorAll: (q) => q === '.tooltipped[data-tooltip]' ? [legacy, plain] : []}});
-    p.page.decorateTooltips();
-    ok('G7: decorateTooltips adds one info icon to a tooltipped label that has none, and none to one that has its own',
-       legacy.children.length === 0 && plain.children.length === 1 && plain.children[0].className === 'info-tooltip');
-}
 {
     const {ok, el, page} = G7;
     // one Advanced block: button, body and two rows; the storage key comes from data-adv, else the section id, else 'page'
@@ -3754,7 +3744,7 @@ const G7 = (() => {
     ok('SWITCH: a click on the name of a row with a switch flips it', flips === 1, flips);
     S.fire(S.heard.doc, 'click', at('a')); S.fire(S.heard.doc, 'click', at(null, null)); S.fire(S.heard.doc, 'click', {target: {closest: () => null}});
     ok('SWITCH: ...not one on a link in the name, in a row without a switch, or elsewhere', flips === 1, flips);
-    S.fire(S.heard.doc, 'click', at('.set-tip')); S.fire(S.heard.doc, 'click', at('.info-tooltip'));
+    S.fire(S.heard.doc, 'click', at('.info-tooltip'));
     ok('SWITCH: ...nor one on the info icon, which only shows its tip', flips === 1, flips);
 }
 // ---- G7: options.js, dragdrop.js ----
@@ -4287,15 +4277,9 @@ const G7 = (() => {
 {
     // VIS-A11Y-8: the options pages' info icons are a ligature font whose text is the word "info", with no
     // aria-hidden, so a screen reader read "info" after every label.
-    const {ok, el, page} = G7;
-    const plain = el({querySelector: () => null});
-    const p = page({doc: {querySelectorAll: (q) => q === '.tooltipped[data-tooltip]' ? [plain] : []}});
-    p.page.decorateTooltips();
-    ok('VIS-A11Y-8: an info icon added by decorateTooltips is hidden from screen readers',
-       plain.children.length === 1 && plain.children[0].attrs['aria-hidden'] === 'true', plain.children[0] && plain.children[0].attrs);
     const files = ['src/options/pages/settings/general/general.html', 'src/options/pages/settings/appearance/appearance.html', 'src/options/pages/review/review.html'];
     const icons = files.flatMap(f => fs.readFileSync(ROOT + '/' + f, 'utf8').match(/<i class="info-tooltip"[^>]*>/g) || []);
-    ok('...and so is every info icon written in the pages\' markup', icons.length > 0 && icons.every(t => /aria-hidden="true"/.test(t)), icons.filter(t => !/aria-hidden/.test(t)).length);
+    ok('VIS-A11Y-8: every info icon written in the pages\' markup is hidden from screen readers', icons.length > 0 && icons.every(t => /aria-hidden="true"/.test(t)), icons.filter(t => !/aria-hidden/.test(t)).length);
 }
 // ---- SHOT-SMALLPAGES-9 (3.1.343): the Custom colour rows never flash open on a Default palette ----
 {
@@ -5310,52 +5294,6 @@ const HK = (() => {
        store.language === '"de"' && shown.language === 'de', [store, shown]);
     ok('SHOT-SMALLPAGES-6: ...and still resets the palette and the custom colours', !('arrow_palette' in store) && !('arrow_color_threat' in store)
        && shown.arrow_palette === 'default' && shown.arrow_color_threat === '', [store, shown]);
-}
-// ---- audit 3.1.343 SHOT-GEN-LIGHT-11: a settings label's info icon follows its last word ----
-// The label flows as text (options.css), so the icon ends a wrapped label instead of floating at the
-// column's far right. Whitespace before the icon (legacy rows, a separate .set-tip) would let it wrap
-// alone onto a line of its own, so decorateTooltips removes it, inside .set-lbl only.
-{
-    const spsrc = PAGE_CLASS;
-    // a DOM just big enough for decorateTooltips
-    class Node {
-        constructor(type, cls, text) { this.nodeType = type; this.className = cls || ''; this.childNodes = []; this.parentNode = null; this._text = text || ''; this.attrs = {}; }
-        setAttribute(k, v) { this.attrs[k] = String(v); }   // the added icon is aria-hidden
-        get classList() { return {contains: (c) => this.className.split(/\s+/).includes(c)}; }
-        get textContent() { return this.nodeType === 3 ? this._text : this.childNodes.map(n => n.textContent).join(''); }
-        set textContent(v) { if (this.nodeType === 3) this._text = v; else { this.childNodes = []; this.appendChild(new Node(3, '', v)); } }
-        get previousSibling() { const s = this.parentNode && this.parentNode.childNodes; const i = s ? s.indexOf(this) : -1; return i > 0 ? s[i - 1] : null; }
-        appendChild(n) { n.parentNode = this; this.childNodes.push(n); return n; }
-        remove() { const s = this.parentNode.childNodes; s.splice(s.indexOf(this), 1); this.parentNode = null; }
-        all() { return this.childNodes.flatMap(n => n.nodeType === 1 ? [n, ...n.all()] : []); }
-        querySelector(sel) { return this.all().find(n => n.classList.contains(sel.slice(1))) || null; }
-        closest(sel) { for (let n = this; n; n = n.parentNode) if (n.nodeType === 1 && n.classList.contains(sel.slice(1))) return n; return null; }
-    }
-    const el = (cls, ...kids) => { const n = new Node(1, cls); for (const k of kids) n.appendChild(typeof k === 'string' ? new Node(3, '', k) : k); return n; };
-    const icon = () => el('info-tooltip');
-    const tip = (...kids) => { const n = el('tooltipped', ...kids); n.attrs.tip = 1; return n; };
-    const legacy = tip(el('', 'Personality'), ' ', icon());                  // <span>Personality</span> <i>
-    const textFirst = tip('\n      Elo ', icon());                           // untranslated "Elo <i>"
-    const fresh = tip(el('', 'Tablebase Arrow'));                            // the icon is added here
-    const setTip = tip(icon()); setTip.className = 'set-tip tooltipped';
-    const pondering = el('set-lbl', el('', 'Pondering'), '\n         ', setTip);
-    const outside = tip('Foo ', icon());                                     // not a settings label
-    const body = el('', el('set-lbl', legacy), el('set-lbl', textFirst), el('set-lbl', fresh), pondering, el('rv-head', outside));
-    const c = vm.createContext({
-        document: {querySelectorAll: (sel) => sel === '.tooltipped[data-tooltip]' ? body.all().filter(n => n.classList.contains('tooltipped') && n.attrs.tip) : [],
-                   createElement: () => new Node(1)},
-    });
-    vm.runInContext(spsrc + '; SettingsPage.prototype.decorateTooltips.call(null);', c);
-    const before = (n) => { const p = n.previousSibling; return p ? (p.nodeType === 3 ? JSON.stringify(p.textContent) : '<' + (p.className || 'span') + '>') : null; };
-    ok('SHOT-GEN-LIGHT-11: a legacy icon after "<span>Personality</span> " follows the span directly', before(legacy.querySelector('.info-tooltip')) === '<span>', before(legacy.querySelector('.info-tooltip')));
-    ok('SHOT-GEN-LIGHT-11: ..."Elo <i>" loses only the trailing space', before(textFirst.querySelector('.info-tooltip')) === '"\\n      Elo"', before(textFirst.querySelector('.info-tooltip')));
-    ok('SHOT-GEN-LIGHT-11: ...an added icon follows its label', before(fresh.querySelector('.info-tooltip')) === '<span>' && fresh.childNodes.length === 2);
-    ok('SHOT-GEN-LIGHT-11: ...a separate .set-tip follows "Pondering" directly', before(setTip) === '<span>' && pondering.childNodes.length === 2, before(setTip));
-    ok('SHOT-GEN-LIGHT-11: ...a tooltip outside a settings label keeps its space', before(outside.querySelector('.info-tooltip')) === '"Foo "', before(outside.querySelector('.info-tooltip')));
-    const css = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8');
-    ok('SHOT-GEN-LIGHT-11: ...and the label flows as text with an inline, joined icon',
-       !/\.set-lbl > span \{[^}]*inline-flex/.test(css) && /\.set-lbl:has\(> \.set-tip\) \{ display: block; \}/.test(css)
-       && /\.info-tooltip::before \{ content: '\\2060'; \}/.test(css));
 }
 // ---- SHOT-SMALLPAGES-10: the Custom arrow palette's last row sits in its own wrapper, so `.set-row:last-of-type`
 // ate the hairline above Advanced ----

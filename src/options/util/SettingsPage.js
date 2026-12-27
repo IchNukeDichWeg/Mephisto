@@ -56,32 +56,9 @@ export class SettingsPage {
         this.wireSteppers();
         this.nameControls();
         MephistoI18n.apply(document); // markup init() built
-        this.decorateTooltips();
         this.wireAdvanced();
         this.wireFilter();
         this.pullConfigValues();
-    }
-
-    // An info icon (options.css draws it) on every tooltipped label, after translation, which writes the label.
-    // A settings label flows as text, so a wrapped label ends in its icon; whitespace before the icon (a
-    // legacy row's, or before a separate .set-tip) would let it wrap alone onto a line of its own, so it
-    // goes (the CSS margin is the gap).
-    decorateTooltips() {
-        for (const el of document.querySelectorAll('.tooltipped[data-tooltip]')) {
-            let icon = el.querySelector('.info-tooltip');      // legacy rows already have one
-            if (!icon) {
-                icon = document.createElement('i');
-                icon.className = 'info-tooltip';
-                icon.setAttribute('aria-hidden', 'true');
-                el.appendChild(icon);
-            }
-            if (!el.closest('.set-lbl')) continue;
-            const glued = el.classList.contains('set-tip') ? el : icon;
-            for (let t = glued.previousSibling; t && t.nodeType === 3; t = glued.previousSibling) {
-                if (t.textContent.trim()) { t.textContent = t.textContent.trimEnd(); break; }
-                t.remove();
-            }
-        }
     }
 
     // [-] value [+]: one step of the input's OWN `step` (data-step is the direction), inside its limits. Fires
