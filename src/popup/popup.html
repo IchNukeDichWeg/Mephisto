@@ -116,56 +116,6 @@
      button inside the notice's own role=button would be nested controls -->
 <button id="notice-close" type="button" hidden data-i18n-title="panel.notice_dismiss" title="Dismiss this notice">&times;</button>
 </div>
-<div id="tool-row">
-<button data-i18n-tip="panel.tip.analysis_board" id="analyze" data-i18n-aria="panel.tip.analysis_board" aria-label="Analysis Board" class="tooltipped" data-position="right" data-tooltip="Analysis Board">
-    <svg class="mp-svg-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
-         stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <rect x="3" y="3" width="13" height="13" rx="1"/><rect x="8" y="8" width="13" height="13" rx="1"/>
-    </svg>
-</button>
-<button data-i18n-tip="panel.tip.copy_the_current_fen" id="copyfen" data-i18n-aria="hk.copy_fen" aria-label="Copy FEN" class="tooltipped" data-position="right" data-tooltip="Copy the current FEN">
-    <i class="mp-icon mp-label">FEN</i>
-</button>
-<button data-i18n-tip="panel.tip.copy_the_game_so_far" id="copypgn" data-i18n-aria="hk.copy_pgn" aria-label="Copy PGN" class="tooltipped" data-position="right"
-        data-tooltip="Copy the game so far as PGN">
-    <i class="mp-icon mp-label">PGN</i>
-</button>
-<button data-i18n-tip="panel.tip.read_the_position_off_the" id="snapfen" aria-label="Read the position off the screen" data-i18n-aria="panel.aria.read_screen" class="tooltipped" data-position="left"
-        data-tooltip="Read the position off the screen: captures this tab, finds the board and loads it into the panel. Works on any site (a video, a diagram, an image). If no board is found you can drag a box around it.">
-    <svg class="mp-svg-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
-         stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
-        <circle cx="12" cy="13" r="4"/>
-    </svg>
-</button>
-<button data-i18n-tip="panel.tip.set_up_a_position_paste" id="setupfen" aria-label="Set up a position" data-i18n-aria="panel.aria.setup_fen" class="tooltipped" data-position="left"
-        data-tooltip="Set up a position: paste a FEN to analyse it instead of the board on the page. While a position is set the panel stops following the page; click again (or Re-detect) to go back to the live game.">
-    <svg class="mp-svg-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
-         stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>
-    </svg>
-</button>
-<button data-i18n-tip="panel.tip.self_test_check_scraping_the" id="selftest" aria-label="Self-test" data-i18n-aria="panel.aria.self_test" class="tooltipped" data-position="left"
-        data-tooltip="Self-test: check scraping, the engine, and the native host">
-    <!-- inline SVG, not a glyph or emoji: those show as a tofu box in many panel fonts -->
-    <svg class="mp-svg-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
-         stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h4l2-6 3 12 2-6h5"/></svg>
-</button>
-<button data-i18n-tip="panel.tip.re_detect_the_game_rescan" id="recheck" data-i18n-aria="hk.redetect" aria-label="Re-detect game" class="tooltipped" data-position="left"
-        data-tooltip="Re-detect the game: rescan the page and restart the analysis">
-    <svg class="mp-svg-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
-         stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M23 4v6h-6"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
-    </svg>
-</button>
-<button data-i18n-tip="panel.tip.settings" id="config" data-i18n-aria="panel.tip.settings" aria-label="Settings" class="tooltipped" data-position="left" data-tooltip="Settings">
-    <svg class="mp-svg-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
-         stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <circle cx="12" cy="12" r="3"/>
-        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
-    </svg>
-</button>
-</div>
 </div>
 
 <div id="quick-settings">
@@ -203,6 +153,7 @@
     <div class="qs-tabs" role="tablist">
         <button class="qs-tab" role="tab" id="qst_play"   data-panel="qsp_play"   aria-controls="qsp_play"   aria-selected="true"  data-i18n="panel.tab_play">Play</button>
         <button class="qs-tab" role="tab" id="qst_engine" data-panel="qsp_engine" aria-controls="qsp_engine" aria-selected="false" tabindex="-1" data-i18n="panel.tab_engine">Engine</button>
+        <button class="qs-tab" role="tab" id="qst_tools"  data-panel="qsp_tools"  aria-controls="qsp_tools"  aria-selected="false" tabindex="-1" data-i18n="panel.tab_tools">Tools</button>
     </div>
 
     <div class="qs-panels">
@@ -367,21 +318,6 @@
               data-tooltip="What is actually loaded right now: the engine build the panel asked for, and the neural net it reported loading. A build and a net are two different things - a dev Stockfish with an old net is not the engine you think you are running, and nothing else on this panel would tell you.">Loaded</span>
         <span id="qs_engine_id" class="qs-value">-</span>
     </div>
-    <div class="qs-row qs-oneline">
-        <span data-i18n="panel.copy_analysis" data-i18n-tip="panel.tip.copy_analysis" class="qs-label tooltipped" data-position="left"
-              data-tooltip="Copy the position and what the engine says about it as plain text: the FEN, the score and depth, and every candidate line with its own score. For a note, a message or an issue - it is the panel's answer in a form you can paste.">Copy Analysis</span>
-        <button id="qs_copyanalysis" type="button" data-i18n="panel.copy">Copy</button>
-    </div>
-    <div class="qs-row qs-oneline">
-        <span data-i18n="panel.reanalyse" data-i18n-tip="panel.tip.reanalyse" class="qs-label tooltipped" data-position="left"
-              data-tooltip="Throw away the current answer and search this same position again from scratch. For when a setting changed under a search, or the readout looks stale and you would rather not move a piece to find out. The board is not touched.">Re-analyse</span>
-        <button id="qs_reanalyse" type="button" data-i18n="panel.run">Run</button>
-    </div>
-    <div class="qs-row qs-oneline">
-        <span data-i18n="panel.review_game" data-i18n-tip="panel.tip.review_game" class="qs-label tooltipped" data-position="left"
-              data-tooltip="Open the game so far in Game Review and start analysing it there, in a new tab. The same PGN Copy PGN gives you, without the copy, paste and click.">Review Game</span>
-        <button id="qs_review" type="button" data-i18n="panel.open">Open</button>
-    </div>
 <button id="qs_more_engine" class="qs-more-btn" type="button" aria-expanded="false" aria-controls="qs_more_engine_body"><span class="qs-more-chev" aria-hidden="true">&#9656;</span><span data-i18n="panel.more">More</span></button>
 <div class="qs-more" id="qs_more_engine_body" hidden>
     <!-- Threads and lines STEP rather than slide: small counts a slider cannot hit reliably. Threads' max
@@ -469,6 +405,25 @@
             <option data-i18n="set.style_fighter" value="fighter">Fighter</option>
         </select>
     </div>
+</div>
+    </div>
+      <div class="qs-panel" id="qsp_tools" role="tabpanel" aria-labelledby="qst_tools">
+    <div class="qs-tools">
+        <button id="qs_copyanalysis" type="button" class="qs-tool tooltipped" data-position="left" data-i18n="panel.copy_analysis" data-i18n-tip="panel.tip.copy_analysis"
+            data-tooltip="Copy the position and what the engine says about it as plain text: the FEN, the score and depth, and every candidate line with its own score. For a note, a message or an issue - it is the panel's answer in a form you can paste.">Copy Analysis</button>
+        <button id="qs_reanalyse" type="button" class="qs-tool tooltipped" data-position="left" data-i18n="panel.reanalyse" data-i18n-tip="panel.tip.reanalyse"
+            data-tooltip="Throw away the current answer and search this same position again from scratch. For when a setting changed under a search, or the readout looks stale and you would rather not move a piece to find out. The board is not touched.">Re-analyse</button>
+        <button id="qs_review" type="button" class="qs-tool tooltipped" data-position="left" data-i18n="panel.review_game" data-i18n-tip="panel.tip.review_game"
+            data-tooltip="Open the game so far in Game Review and start analysing it there, in a new tab. The same PGN Copy PGN gives you, without the copy, paste and click.">Review Game</button>
+        <button id="analyze" type="button" class="qs-tool tooltipped" data-position="left" data-i18n="panel.tip.analysis_board" data-i18n-tip="panel.tip.analysis_board_lichess"
+            data-tooltip="Open the position on screen on the analysis board of Lichess, in a new tab.">Analysis Board</button>
+    </div>
+    <div class="qs-tools">
+        <button id="setupfen" type="button" class="qs-tool tooltipped" data-position="left" data-i18n="panel.aria.setup_fen" data-i18n-tip="panel.tip.set_up_a_position_paste"
+            data-tooltip="Set up a position: paste a FEN to analyse it instead of the board on the page. While a position is set the panel stops following the page; click again (or Re-detect) to go back to the live game.">Set up a position</button>
+        <button id="snapfen" type="button" class="qs-tool tooltipped" data-position="left" data-i18n="panel.aria.read_screen" data-i18n-tip="panel.tip.read_the_position_off_the"
+            data-tooltip="Read the position off the screen: captures this tab, finds the board and loads it into the panel. Works on any site (a video, a diagram, an image). If no board is found you can drag a box around it.">Read the position off the screen</button>
+    </div>
     <div class="qs-row" id="qs_opacity_row">
         <span id="qs_opacity_lbl" data-i18n-tip="panel.tip.opacity" class="qs-label tooltipped" data-position="left"
               data-tooltip="How solid the panel itself is drawn, 40-100%. Below 100 the board underneath shows through, which is the point: the panel can sit over the game instead of beside it. Remembered per site, along with where you dragged it."><span data-i18n="panel.opacity">Panel Opacity</span> (<span id="qs_opacity_val">100</span>%)</span>
@@ -483,8 +438,32 @@
             <option data-i18n="panel.dock_right" value="right">Right edge</option>
         </select>
     </div>
-</div>
+    <div class="qs-tools">
+        <button id="selftest" type="button" class="qs-tool tooltipped" data-position="left" data-i18n="panel.aria.self_test" data-i18n-tip="panel.tip.self_test_check_scraping_the"
+            data-tooltip="Self-test: check scraping, the engine, and the native host">Self-test</button>
     </div>
+      </div>
+    </div>
+    <!-- what is wanted in the middle of a game, in every tab and in compact mode; the rest is under Tools -->
+    <div id="panel-foot">
+        <button id="recheck" type="button" class="tooltipped" data-position="left" data-i18n-aria="hk.redetect" aria-label="Re-detect game" data-i18n-tip="panel.tip.re_detect_the_game_rescan"
+            data-tooltip="Re-detect the game: rescan the page and restart the analysis">
+            <svg class="mp-svg-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
+                 stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M23 4v6h-6"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+            </svg>
+        </button>
+        <button id="copyfen" type="button" class="tooltipped" data-position="left" data-i18n-aria="hk.copy_fen" aria-label="Copy FEN" data-i18n-tip="panel.tip.copy_the_current_fen"
+            data-tooltip="Copy the current FEN"><span class="mp-label">FEN</span></button>
+        <button id="copypgn" type="button" class="tooltipped" data-position="left" data-i18n-aria="hk.copy_pgn" aria-label="Copy PGN" data-i18n-tip="panel.tip.copy_the_game_so_far"
+            data-tooltip="Copy the game so far as PGN"><span class="mp-label">PGN</span></button>
+        <button id="config" type="button" class="tooltipped" data-position="left" data-i18n-aria="panel.tip.settings" aria-label="Settings" data-i18n-tip="panel.tip.settings" data-tooltip="Settings">
+            <svg class="mp-svg-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
+                 stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="3"/>
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+            </svg>
+        </button>
     </div>
 </div>
 </body>

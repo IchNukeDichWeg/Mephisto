@@ -9,7 +9,6 @@ html.toolbar-popup body { max-height: 857px; overflow-y: auto; }   /* a popup wi
    7.7px on screen. Floor it at 13px, 9.1px after the zoom, the size of the panel's body text there. */
 html.toolbar-popup #alt-lines .alt-head,
 html.toolbar-popup #update-notice, html.toolbar-popup #calibrate-notice, html.toolbar-popup #engine-notice,
-html.toolbar-popup #copyfen .mp-label, html.toolbar-popup #copypgn .mp-label,
 html.toolbar-popup #quick-settings .qs-note { font-size: 13px; }
 
 body.mephisto-dark {
@@ -296,22 +295,6 @@ body.mephisto-dark #extras .human-error { color: var(--he-dark, inherit); }
     white-space: nowrap;
 }
 
-/* the button row at the foot of the column */
-#tool-row {
-    display: flex;
-    gap: 4px;
-    margin: auto 5px 0;
-    padding: 8px 0 5px;
-}
-#config, #recheck, #selftest, #setupfen, #snapfen, #analyze, #copyfen, #copypgn {
-    flex: 1;
-    min-width: 0;
-    padding: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-
 #quick-settings {
     flex: none;
     position: sticky;   /* in a window too low for the panel the left column scrolls and this one stays */
@@ -416,9 +399,9 @@ body.mephisto-dark #answer .turn-switch.black .turn-thumb {
     border-bottom: 1px solid var(--mp-line);
 }
 #quick-settings .qs-tab {
-    flex: 1;
-    height: 28px;
-    padding: 0;
+    flex: 1 1 auto;   /* as wide as its word: "Инструменты" is three times "Игра" */
+    height: 32px;
+    padding: 0 3px;
     border: 0;
     background: none;
     cursor: pointer;
@@ -439,6 +422,55 @@ body.mephisto-dark #answer .turn-switch.black .turn-thumb {
     overflow-y: auto;   /* the ONLY scroller; the Engine tab overflows this box (measured 961px of content in 482px) */
     padding: 6px 10px 10px;
 }
+
+/* TOOLS: what is wanted now and then, by its name, in groups with a hairline between them */
+#quick-settings .qs-tools { padding: 2px 0; border-bottom: 1px solid var(--mp-hair); }
+#quick-settings .qs-tools:last-child { border-bottom: 0; }
+#quick-settings .qs-tools + .qs-row { margin-top: 8px; }
+#quick-settings .qs-row + .qs-tools { border-top: 1px solid var(--mp-hair); }
+#quick-settings .qs-tool {
+    display: block;
+    box-sizing: border-box;
+    width: calc(100% + 12px);
+    min-height: 30px;
+    margin: 0 -6px;
+    padding: 6px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--mp-text);
+    font: var(--fs-row)/18px 'Roboto', sans-serif;
+    text-align: left;
+    white-space: normal;
+    cursor: pointer;
+}
+#quick-settings .qs-tool:hover, #panel-foot > button:hover { background: var(--mp-hair); color: var(--mp-text); }
+
+/* the four buttons under every tab */
+#panel-foot {
+    flex: none;
+    display: flex;
+    gap: 2px;
+    margin-top: auto;
+    padding: 4px 6px;
+    border-top: 1px solid var(--mp-line);
+}
+#panel-foot > button {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--mp-dim);
+    font: 600 var(--fs-row)/32px 'Roboto', sans-serif;
+    cursor: pointer;
+}
+
 #quick-settings .qs-panel { display: none; }
 #quick-settings .qs-panel.qs-on { display: block; }
 
@@ -593,7 +625,7 @@ body.mephisto-dark #answer .turn-switch.black .turn-thumb {
     cursor: pointer;
 }
 
-/* Label left, control right, on one line, for rows whose control is a button or a bare value (a
+/* Label left, control right, on one line, for rows whose control is a bare value (a
    plain .qs-row has no layout and wraps). Only the value gives way: it carries its text in a title. */
 #quick-settings .qs-row.qs-oneline {
     display: flex;
@@ -603,13 +635,6 @@ body.mephisto-dark #answer .turn-switch.black .turn-thumb {
     min-height: 28px;
 }
 #quick-settings .qs-row.qs-oneline > .qs-label { margin-bottom: 0; flex: 0 0 auto; }
-/* Beside a button the label gives way, wrapping at its spaces; when even its longest word and the
-   button do not fit, the button drops to its own line, right-aligned. At 0 0 auto the longer
-   translations ("Проанализировать заново", "Analyse kopieren") pushed the button up to 69px past the
-   column. A basis of 0 makes the wrap decision on the longest word (min-content), not the whole label. */
-#quick-settings .qs-row.qs-oneline:has(> button) { flex-wrap: wrap; row-gap: 4px; }
-#quick-settings .qs-row.qs-oneline:has(> button) > .qs-label { flex: 1 1 0; min-width: min-content; }
-#quick-settings .qs-row.qs-oneline:has(> button) > button { margin-left: auto; }
 #quick-settings .qs-value {
     flex: 0 1 auto;
     min-width: 0;            /* without this a flex item refuses to shrink and the ellipsis never shows */
@@ -623,11 +648,9 @@ body.mephisto-dark #answer .turn-switch.black .turn-thumb {
 #quick-settings .qs-row[hidden] { display: none; }
 /* Bot game: label, dropdown, then the two actions side by side. */
 #quick-settings .qs-bot-actions { display: flex; gap: 6px; margin-top: 5px; }
-/* One pill for every button at the right of its row, and for the bot actions. */
 #quick-settings #qs_bot_play,
-#quick-settings #qs_bot_draw,
-#quick-settings .qs-oneline > button {
-    flex: 0 0 auto;
+#quick-settings #qs_bot_draw {
+    flex: 1 1 0;
     height: 28px;
     padding: 0 12px;
     font-size: 12px;
@@ -638,11 +661,9 @@ body.mephisto-dark #answer .turn-switch.black .turn-thumb {
     border-radius: 4px;
     cursor: pointer;
 }
-#quick-settings #qs_bot_play, #quick-settings #qs_bot_draw { flex: 1 1 0; }
 #quick-settings #qs_variant_detect:hover,
 #quick-settings #qs_bot_play:hover,
-#quick-settings #qs_bot_draw:hover,
-#quick-settings .qs-oneline > button:hover { background: #f0f0f0; }
+#quick-settings #qs_bot_draw:hover { background: #f0f0f0; }
 #quick-settings #qs_variant_detect:disabled,
 #quick-settings #qs_bot_play:disabled,
 #quick-settings #qs_bot_draw:disabled { opacity: .55; cursor: default; }
@@ -728,11 +749,6 @@ body.mephisto-dark #eval-bar {
 body.mephisto-dark #alt-lines::-webkit-scrollbar { width: 8px; }
 body.mephisto-dark #alt-lines::-webkit-scrollbar-thumb { background: #34353d; border-radius: 4px; }
 
-/* Panel button labels (FEN/PGN), not the Material-Icons webfont: a page's CSP can block that remote
-   fetch. Their size is pinned per button id below. */
-.mp-icon { font-style: normal; }
-/* inline-SVG button icon (every icon button): vertically centred, inherits the button's text colour.
-   The gear and Analysis Board glyphs drew visibly smaller than the 20px SVGs beside them. */
 .mp-svg-icon { display: block; }
 
 /* In a window too low for its content the in-page panel scrolls. height: 100% fills the box while it stands taller
@@ -837,7 +853,8 @@ body.mephisto-dark #alt-lines::-webkit-scrollbar-thumb { background: #34353d; bo
     overflow-wrap: anywhere;
 }
 
-/* Compact mode (apply_compact): status, move, score, 3 lines and the pinned quick settings. */
+/* Compact mode (apply_compact): status, move, score, 3 lines, the pinned quick settings and the shut tabs. A
+   click on a tab opens it for as long as it is wanted (wire_tab_strip); it needs the height the board had. */
 body.mephisto-compact #left-col { min-height: 0; }
 body.mephisto-compact #board,
 body.mephisto-compact #eval-bar,
@@ -848,11 +865,11 @@ body.mephisto-compact #book-annotations,
 body.mephisto-compact #move-annotations,
 body.mephisto-compact #response-annotations,
 body.mephisto-compact #net-annotations,
-body.mephisto-compact #quick-settings .qs-tabs,
-body.mephisto-compact #quick-settings .qs-panels {
+body.mephisto-compact:not(.mephisto-compact-open) #quick-settings .qs-panels {
     display: none !important;
 }
-body.mephisto-compact #quick-settings .qs-pinned { border-bottom: 0; }
+body.mephisto-compact:not(.mephisto-compact-open) .qs-tab[aria-selected="true"] { border-bottom-color: transparent !important; }
+body.mephisto-compact.mephisto-compact-open #left-col { min-height: 440px; }
 
 body.mephisto-compact #alt-lines {
     max-height: 63px;   /* three lines */
@@ -915,34 +932,9 @@ body.mephisto-compact #alt-lines {
 #notice-close:hover, #notice-close:focus-visible { color: var(--mp-text); background: var(--mp-bg); }
 #notice-close[hidden] { display: none; }
 body.mephisto-dark #quick-settings #qs_bot_play,
-body.mephisto-dark #quick-settings #qs_bot_draw,
-body.mephisto-dark #quick-settings .qs-oneline > button { background: #2a2b31; color: #e6e6e6; }
+body.mephisto-dark #quick-settings #qs_bot_draw { background: #2a2b31; color: #e6e6e6; }
 body.mephisto-dark #quick-settings #qs_bot_play:hover,
-body.mephisto-dark #quick-settings #qs_bot_draw:hover,
-body.mephisto-dark #quick-settings .qs-oneline > button:hover { background: #363740; }
-
-/* Button row: flat and outlined, so it never outshouts the move. */
-#config, #recheck, #selftest, #setupfen, #snapfen, #analyze, #copyfen, #copypgn {
-    background: var(--mp-bg);
-    color: var(--mp-dim);
-    border: 1px solid var(--mp-ctl);
-    border-radius: 3px;
-    height: 28px;        /* ONE height (and baseline) for the whole row */
-    line-height: 26px;
-    transition: background .09s, color .09s;
-}
-#config:hover, #recheck:hover, #selftest:hover, #setupfen:hover, #snapfen:hover,
-#analyze:hover, #copyfen:hover, #copypgn:hover {
-    background: var(--mp-hair);
-    color: var(--mp-text);
-}
-/* the glyphs sit on the button's text size, not the page's */
-#copyfen .mp-label, #copypgn .mp-label {
-    font-size: 11px;
-    line-height: 26px;
-    font-weight: 600;
-    letter-spacing: .3px;
-}
+body.mephisto-dark #quick-settings #qs_bot_draw:hover { background: #363740; }
 
 #material[hidden], #trap-line[hidden], body.mephisto-compact #material, body.mephisto-compact #trap-line { display: none; }
 #trap-line .trap-count { width: 24px; height: 24px; margin: 0 0 0 4px; padding: 0; border: 1px solid currentColor; border-radius: 4px;
@@ -1053,9 +1045,9 @@ body.mephisto-dark #quick-settings .qs-oneline > button:hover { background: #363
     font-family: -apple-system, 'Roboto', system-ui, sans-serif !important;
 }
 
-/* The tabs span the column edge to edge and #quick-settings clips overflow, so a ring 2px outside
+/* The tabs, the tools and the foot span the column edge to edge and it clips overflow, so a ring 2px outside
    lost Play's left side and Engine's right side; drawn inside the tab it shows all four. */
-#quick-settings .qs-tab:focus-visible { outline-offset: -2px; }
+#quick-settings .qs-tab:focus-visible, .qs-tool:focus-visible, #panel-foot > button:focus-visible { outline-offset: -2px; }
 
 /* THE FRAME of the in-page panel, built by content-script.js: title bar, resize grip, restore badge. They are
    outside the scaled box, so these are screen px. */

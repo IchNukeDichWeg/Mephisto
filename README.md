@@ -155,7 +155,7 @@ own sections below.
   **Explain moves** (names the tactic, and stays quiet when it cannot be sure).
 - **Opening Explorer** - the Lichess database: opening name, most-played replies with W/D/L, coloured arrows. Masters,
   all Lichess, or a club band. Needs a personal API token (see [Settings reference](#settings-reference)).
-- **Read a position off the screen** - the camera button captures the tab, finds the board and loads it, on any site.
+- **Read a position off the screen** - from the Tools tab: captures the tab, finds the board and loads it, on any site.
   **Follow screen** re-reads twice a second. Nothing is uploaded.
 - **Playable panel board** - click or drag to walk a line, with underpromotion.
 - **Second opinion** - a human-trained net answers the same position beside the engine, and says so when the engine's
@@ -200,7 +200,7 @@ a limit pauses while its tab is hidden for more than a minute.
 ### Game review (offline)
 
 **Settings → Game Review.** Paste a PGN, load a `.pgn`, or fetch recent games from Chess.com's or Lichess's public API.
-The game you are playing gets there in one click: **Review Game** on the panel's Engine tab.
+The game you are playing gets there in one click: **Review Game** on the panel's Tools tab.
 **Nothing leaves your machine**: the search runs in the extension's own engine.
 
 - **Any game type** - chess, Chess960, the Fairy variants, and **4-player** PGN4 through Tetrarch.
@@ -487,11 +487,15 @@ and branch on `id` before choosing an encoding. Unreadable rows are skipped, not
 
 ### The panel
 
-Drag by the title bar, close with ✕. **Compact (▣)** collapses it to the status line; **minimize (–)** hides it behind a
-badge while autoplay keeps running. Quick Settings edits the common settings inline. **Re-detect (↻)** rescans the page.
+The best move and its score stand above the board. Hover over them for the whole sentence. Drag the panel by its title
+bar, close it with ✕. **Compact (⌃)** folds it to the answer and three lines, and a click on a tab opens that tab;
+**minimize (–)** hides it behind a badge while autoplay keeps running.
+
+The tabs **Play** and **Engine** hold the common settings. **Tools** has Copy Analysis, Re-analyse, Review Game, the
+Lichess analysis board, setting up a position from a FEN, reading one off the screen, opacity, docking and the self-test.
+Under every tab are **Re-detect (↻)**, which rescans the page, **FEN**, **PGN** and the settings.
 **Copy FEN / PGN** exports a custom start with `SetUp`/`FEN` tags; switch on **Evals In Copied PGN** and every ply
-carries the panel's own `{[%eval] [%depth]}`. A **grid button** takes a pasted FEN, **⧉** opens the position on Lichess,
-and an **engine health dot** shows whether a native host answered.
+carries the panel's own `{[%eval] [%depth]}`. An **engine health dot** shows whether a native host answered.
 
 ---
 
@@ -678,15 +682,15 @@ there. Its board tints the ring and counts down, and Help Mode, Autoplay and the
 On chess.com's analysis board it follows the move you step to. In a sideline it reads the position off the pieces, so it
 does not see an en passant there. The [fair play](#fair-play---read-this-first) rules apply here too.
 
-**On any other site**, a video for example, set the panel's variant to **Trap Door** and press the camera button. It
-reads the 8x8 board and also the 6x6 board after the drop, and **Follow screen** goes on through the drop. When the next
-game is played from the other side, the panel's board turns round with it, unless you turned it yourself with **Flip
-board** since the last camera read. If chess.com's "moves left" box is in the picture, the move number comes from it. If
-not, the number is a guess: set it with the **−** and **+** buttons under the board. The side to move comes from the
-highlighted last move, so check it when the board shows none. Turn off a video's subtitles when they cover the board,
-because the reader takes them for pieces. This was tested with chess.com's own Trap Door board, on screenshots, on two
-games in a video and on about 1,700 pictures from a three-hour stream. Positions drawn in 19 of chess.com's other board
-and piece themes are read as well, except the Newspaper board after the drop.
+**On any other site**, a video for example, set the panel's variant to **Trap Door** and read the position off the
+screen (Tools tab). It reads the 8x8 board and also the 6x6 board after the drop, and **Follow screen** goes on through
+the drop. When the next game is played from the other side, the panel's board turns round with it, unless you turned it
+yourself with **Flip board** since the last read. If chess.com's "moves left" box is in the picture, the move number
+comes from it. If not, the number is a guess: set it with the **−** and **+** buttons under the board. The side to move
+comes from the highlighted last move, so check it when the board shows none. Turn off a video's subtitles when they
+cover the board, because the reader takes them for pieces. This was tested with chess.com's own Trap Door board, on
+screenshots, on two games in a video and on about 1,700 pictures from a three-hour stream. Positions drawn in 19 of
+chess.com's other board and piece themes are read as well, except the Newspaper board after the drop.
 
 **Multiple lines** work here too, in the panel and on the Analysis page, if the engine lists the `MultiPV` option. An
 engine without it shows one line.

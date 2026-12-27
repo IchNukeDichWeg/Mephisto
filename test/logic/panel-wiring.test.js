@@ -51,9 +51,9 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
 {
     const P = panel({}, {store: {panel_tab: '"qsp_engine"'}}), tabs = P.root.querySelectorAll('.qs-tab'), on = () => tabs.map(t => [t.getAttribute('aria-selected'), t.tabIndex, P.el(t.dataset.panel).classes.has('qs-on')].join()).join('|');
     const start = on(); tabs[0].click();
-    ok('WIRE-TABS: the panel opens on the tab it was left on, and a click shows and stores another', start === 'false,-1,false|true,0,true' && on() === 'true,0,true|false,-1,false' && P.stored('panel_tab') === 'qsp_play', [start, on(), P.store]);
+    ok('WIRE-TABS: the panel opens on the tab it was left on, and a click shows and stores another', start === 'false,-1,false|true,0,true|false,-1,false' && on() === 'true,0,true|false,-1,false|false,-1,false' && P.stored('panel_tab') === 'qsp_play', [start, on(), P.store]);
     const walk = ['ArrowRight', 'ArrowRight', 'ArrowLeft', 'Home', 'End', 'x'].map(key => { const i = tabs.findIndex(t => t.getAttribute('aria-selected') === 'true'); P.log.length = 0; const e = tabs[i].fire('keydown', {key}); return `${tabs.findIndex(t => t.getAttribute('aria-selected') === 'true')}${e.prevented && e.stopped ? 'p' : ''}${P.log.filter(l => /^focus/.test(l)).length}`; });
-    eq('WIRE-TABS: arrows, Home and End move the tab and the focus; another key does neither', walk, ['1p1', '0p1', '1p1', '0p1', '1p1', '10']);
+    eq('WIRE-TABS: arrows, Home and End move the tab and the focus; another key does neither', walk, ['1p1', '2p1', '1p1', '0p1', '2p1', '20']);
     const bad = panel({}, {store: {panel_tab: '{bad', panel_more: '{bad'}});
     ok('WIRE-TABS: a damaged stored tab or fold leaves the markup as it is', bad.el('qs_more_play').getAttribute('aria-expanded') === 'false' && bad.el('qst_play').getAttribute('aria-selected') === 'true');
     const folds = p => ['play', 'engine'].map(k => [p.el('qs_more_' + k).getAttribute('aria-expanded'), p.el(`qs_more_${k}_body`).hidden].join()).join('|');

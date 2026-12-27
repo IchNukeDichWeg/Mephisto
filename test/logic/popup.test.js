@@ -840,18 +840,15 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     }
 }
 
-// ---- a row with a button is a row on ONE line ------------------------------------------------------
+// ---- a row with a bare value is a row on ONE line ------------------------------------------------------
 {
     console.log('\none-line rows:');
     const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
     const html = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
-    // The rule used to be tied to ONE button's id, so the three rows added after it wrapped into two
-    // cramped lines exactly as that one had. A class cannot be outgrown the same way.
+    // The rule used to be tied to ONE row's id, so the rows added after it wrapped into two cramped lines
+    // exactly as that one had. A class cannot be outgrown the same way.
     ok('the one-line layout is a class, not one button\'s id',
        /#quick-settings \.qs-row\.qs-oneline \{/.test(css) && !/\.qs-row:has\(#qs_copydiag\) \{/.test(css));
-    ok('...and the pill belongs to every button in such a row',
-       /#quick-settings \.qs-oneline > button \{/.test(css) && !/#quick-settings #qs_copydiag \{/.test(css));
-    ok('...in dark mode too', /body\.mephisto-dark #quick-settings \.qs-oneline > button \{/.test(css));
     ok('the value shrinks rather than the label, and shows it was cut',
        /#quick-settings \.qs-value \{[^}]*text-overflow: ellipsis;/.test(css)
        && /#quick-settings \.qs-value \{[^}]*min-width: 0;/.test(css));
@@ -864,7 +861,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
         .filter(r => !/qs-bot-actions/.test(r))              // the bot row stacks on purpose
         .filter(r => !/qs-seg/.test(r));                     // a two-way choice stacks under its label on purpose
     ok(`every bare-button / bare-value row is marked (${wrappers.length} of them)`,
-       wrappers.length >= 3 && wrappers.every(r => r.includes('qs-oneline')),
+       wrappers.length >= 1 && wrappers.every(r => r.includes('qs-oneline')),
        wrappers.filter(r => !r.includes('qs-oneline')).map(r => r.slice(0, 80)));
 }
 
@@ -875,8 +872,8 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const own = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(m => m[1].split(',').some(s => ids.includes(s.trim()))).map(m => m[2]).join();
     ok('NOTICE-FLOW: no notice is laid over what is under it', own && !/position:/.test(own), own);
     const at = (id) => html.indexOf(`id="${id}"`);
-    ok('...they come after every line of the readout and before the buttons',
-       ids.every(id => at(id.slice(1)) > Math.max(at('next-move'), at('move-reason'), at('alt-lines'), at('setup-fen-row')) && at(id.slice(1)) < at('tool-row')));
+    ok('...they come after every line of the readout',
+       ids.every(id => at(id.slice(1)) > Math.max(at('next-move'), at('move-reason'), at('alt-lines'), at('setup-fen-row')) && at(id.slice(1)) < at('quick-settings')));
 }
 
 // ---- line_stroke, executed: EVERY listed line gets an arrow ------------------------------------
@@ -2497,11 +2494,11 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const ids = (s) => [...s.matchAll(/<(?:input|select|span|button)[^>]*\bid="(qs_[a-z0-9_]+)"/g)].map(m => m[1]);
     const play = body('qs_more_play_body'), eng = body('qs_more_engine_body');
     const folded = {play: ['qs_premove', 'qs_manual', 'qs_clock', 'qs_mirror', 'qs_move', 'qs_evalhist', 'qs_livestats'],
-        eng: ['qs_threads', 'qs_lines', 'qs_memory', 'qs_search_mode', 'qs_search', 'qs_explorer', 'qs_book', 'qs_tablebase', 'qs_tb_show', 'qs_playstyle', 'qs_opacity', 'qs_dock']};
+        eng: ['qs_threads', 'qs_lines', 'qs_memory', 'qs_search_mode', 'qs_search', 'qs_explorer', 'qs_book', 'qs_tablebase', 'qs_tb_show', 'qs_playstyle']};
     ok('SIMP-MORE: the Play tab folds Premove, Manual, Clock, Mirror, Move Time, Eval History and Live Stats', folded.play.every(i => ids(play).includes(i)) && play.includes('id="qs_move"'), ids(play));
-    ok('SIMP-MORE: the Engine tab folds Threads, Lines, Memory, Search, Explorer, Book, Tablebase (+ display), Playstyle, Opacity and Dock', folded.eng.every(i => ids(eng).includes(i)), ids(eng));
-    const stay = ['qs_autoplay', 'qs_engine', 'qs_humanize', 'qs_help', 'qs_evalbar', 'qs_puzzle', 'qs_elo', 'qs_variant', 'qs_copyanalysis', 'qs_reanalyse'];
-    ok('SIMP-MORE: Autoplay, Engine, Humanize, Help, Eval Bar, Puzzle, the strength and variant rows and Copy/Run stay out of the fold, and every control id is still present once',
+    ok('SIMP-MORE: the Engine tab folds Threads, Lines, Memory, Search, Explorer, Book, Tablebase (+ display) and Playstyle', folded.eng.every(i => ids(eng).includes(i)), ids(eng));
+    const stay = ['qs_autoplay', 'qs_engine', 'qs_humanize', 'qs_help', 'qs_evalbar', 'qs_puzzle', 'qs_elo', 'qs_variant', 'qs_copyanalysis', 'qs_reanalyse', 'qs_opacity', 'qs_dock'];
+    ok('SIMP-MORE: Autoplay, Engine, Humanize, Help, Eval Bar, Puzzle, the strength and variant rows and the tools stay out of the fold, and every control id is still present once',
        stay.every(i => !ids(play + eng).includes(i) && (ph.match(new RegExp(`id="${i}"`, 'g')) || []).length === 1)
        && [...folded.play, ...folded.eng].every(i => (ph.match(new RegExp(`id="${i}"`, 'g')) || []).length === 1));
     ok('SIMP-MORE: two buttons, closed in the markup, each naming its body; the fold is a hidden div with no display of its own',
@@ -9321,17 +9318,6 @@ const G1 = (() => {
     ok('LIMIT-ZERO: the panel keeps a stored 0; only a value that is not there gets the default',
        ['0', null].map(v => Object.create(settings, {get: {value: () => v}}).setting('analysis_limit')).join('|') === '0|' && /config\.analysis_limit != null\) return config\.analysis_limit;/.test(declSrc(src, 'analysis_limit_position')));
 }
-// ---- ONELINE-FIT: a button row's label gives way instead of pushing the button out of the column ----
-{
-    const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
-    // measured in the rig, 14 languages: at 0 0 auto "Проанализировать заново" pushed Run 69px past the column
-    ok('ONELINE-FIT: beside a button the label wraps at its spaces and the row wraps on the longest word',
-       /#quick-settings \.qs-row\.qs-oneline:has\(> button\) \{ flex-wrap: wrap; row-gap: 4px; \}/.test(css)
-       && /#quick-settings \.qs-row\.qs-oneline:has\(> button\) > \.qs-label \{ flex: 1 1 0; min-width: min-content; \}/.test(css)
-       && /#quick-settings \.qs-row\.qs-oneline:has\(> button\) > button \{ margin-left: auto; \}/.test(css));
-    ok('ONELINE-FIT: rows without a button keep the fixed label (their value is what gives way)',
-       /#quick-settings \.qs-row\.qs-oneline > \.qs-label \{ margin-bottom: 0; flex: 0 0 auto; \}/.test(css));
-}
 // ---- HZ-SEARCH-CAP: at a low clock Humanize's search shrinks to what the clock allows, down to 50 ms ----
 {
     const s = panelSource();
@@ -9799,7 +9785,7 @@ const G1 = (() => {
         ok('POPUP2-VIS-11: the FEN box keeps a usable minimum width', /min-width:\s*120px/.test(rule('#setup_fen_input')), rule('#setup_fen_input'));
     } catch (e) { fails++; console.log('FAIL POPUP2-VIS-11 threw: ' + (e && e.stack || e)); }
 }
-// ---- audit 3.1.343 POPUP1-VIS-18: icon-only panel buttons and the +/- steppers carry a translated accessible name ----
+// ---- audit 3.1.343 POPUP1-VIS-18: the +/- steppers carry a translated accessible name ----
 {
     const html = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
     const isrc = fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8');
@@ -9808,12 +9794,6 @@ const G1 = (() => {
     try {
         const tagOf = (re) => (html.match(re) || [''])[0];
         const used = new Set();
-        for (const id of ['setupfen', 'snapfen', 'selftest']) {
-            const tag = tagOf(new RegExp(`<button[^>]*\\bid="${id}"[^>]*>`));
-            const key = (/\bdata-i18n-aria="([^"]+)"/.exec(tag) || [])[1], en = (/\baria-label="([^"]+)"/.exec(tag) || [])[1];
-            ok(`POPUP1-VIS-18: #${id} (an SVG only) has an English aria-label matching its key`, !!key && en === loc.en[key], [key, en]);
-            if (key) used.add(key);
-        }
         // HTML keeps the first of two equal attributes: the second one's key is translated for nobody
         const twice = (html.match(/<[a-z][^>]*>/g) || []).filter(t => { const n = (t.replace(/"[^"]*"/g, '""').match(/[\w-]+(?==)/g) || []); return new Set(n).size !== n.length; });
         ok('no tag of the panel says an attribute twice', twice.length === 0, twice.map(t => t.slice(0, 60)));
@@ -9823,7 +9803,7 @@ const G1 = (() => {
             return key !== (d === '-1' ? 'panel.aria.decrease' : 'panel.aria.increase') || (/aria-label="([^"]+)"/.exec(t) || [])[1] !== loc.en[key]; });
         ok('POPUP1-VIS-18: every stepper names its direction through a locale key', steps.length >= 10 && bad.length === 0, bad);
         const missing = [...used].flatMap(k => LANGS.filter(l => !loc[l][k] || (l !== 'en' && loc[l][k] === loc.en[k])).map(l => `${l}:${k}`));
-        ok('POPUP1-VIS-18: ...and each name is translated in all 14 locales', used.size === 5 && missing.length === 0, missing);
+        ok('POPUP1-VIS-18: ...and each name is translated in all 14 locales', used.size === 2 && missing.length === 0, missing);
         // apply() writes data-i18n-aria into aria-label, as it does -tip and -title
         const c = vm.createContext({navigator: {platform: 'MacIntel'}}); c.self = c; vm.runInContext(isrc, c);
         const I = c.MephistoI18n;
@@ -9996,11 +9976,11 @@ const G1 = (() => {
         const store = {};
         // one panel build: the markup opens on Play; returns the tabs, the panels and the saves
         const build = () => {
-            const tab = (panel, sel) => ({dataset: {panel}, attrs: {'aria-selected': String(sel)}, ev: {}, setAttribute(k, v) { this.attrs[k] = v; }, addEventListener(t, f) { this.ev[t] = f; }});
+            const tab = (panel, sel) => ({dataset: {panel}, attrs: {'aria-selected': String(sel)}, ev: {}, setAttribute(k, v) { this.attrs[k] = v; }, getAttribute(k) { return this.attrs[k]; }, addEventListener(t, f) { this.ev[t] = f; }});
             const cls = (on) => ({s: new Set(on ? ['qs-on'] : []), toggle(c, v) { v ? this.s.add(c) : this.s.delete(c); }});
             const tabs = [tab('qsp_play', true), tab('qsp_engine', false)];
             const panels = {qsp_play: {classList: cls(true)}, qsp_engine: {classList: cls(false)}};
-            const c = vm.createContext({PANEL_ROOT: {querySelectorAll: () => tabs, getElementById: (i) => panels[i]},
+            const c = vm.createContext({config: {}, panel_body: () => null, PANEL_ROOT: {querySelectorAll: () => tabs, getElementById: (i) => panels[i]},
                 MephistoConfig: {get: (k) => store[k]}, save_setting: (k, v) => { store[k] = JSON.stringify(v); }, JSON});
             vm.runInContext(wiring + '; wire_tab_strip()', c);
             const open = () => tabs.filter(t => t.attrs['aria-selected'] === 'true').map(t => t.dataset.panel).join()
@@ -11291,16 +11271,16 @@ const G1 = (() => {
        got.maia === '' && got.stockfish === 'Several equal' && got.onlyMove === 'Only move', got);
 }
 // Audit 3.1.343 POPUP3-VIS-9 / POPUP3-RARE-6 / POPUP3-VIS-3 / POPUP3-RARE-3: copy_to_button gave Copy Analysis
-// (a text button, no .mp-icon) no receipt at all, did nothing visible with nothing to copy, and a second
+// (a text button, no .mp-label) no receipt at all, did nothing visible with nothing to copy, and a second
 // click inside the 900 ms flash saved the ✓ as the label, so FEN/PGN read ✓ for good. Runs the REAL
 // copy_to_button with a fake clock.
 (async () => {
     const {ok, make, run} = G1;
     const label = (t) => { const n = {textContent: t, dataset: {}}; return n; };
     const fenIcon = label('FEN');
-    const els = {copyfen: {querySelector: (s) => s === '.mp-icon' ? fenIcon : null},
-                 qs_copyanalysis: Object.assign(label('Copy'), {querySelector: () => null})};
-    els.qs_copyanalysis.dataset.i18n = 'panel.copy';
+    const els = {copyfen: {querySelector: (s) => s === '.mp-label' ? fenIcon : null},
+                 qs_copyanalysis: Object.assign(label('Copy Analysis'), {querySelector: () => null})};
+    els.qs_copyanalysis.dataset.i18n = 'panel.copy_analysis';
     const timers = [];
     let next = 1, copyOk = true, copied = [];
     const c = make(['=copy_receipt_timers', 'copy_to_button'], `var i18n = (k, d) => d;`, {
@@ -11328,8 +11308,8 @@ const G1 = (() => {
         got.fenFlash = fenIcon.textContent; flush(); got.fenBack = fenIcon.textContent;
         await click('copyfen', '8/8/8/8/8/8/8/K6k w - - 0 1'); flush(); got.fenThird = fenIcon.textContent;
     } catch (e) { err = e.message; }
-    ok('POPUP3-VIS-9 (3.1.343): Copy Analysis flashes "Copied" on its own text, then reads "Copy" again',
-       !err && got.analysis === 'Copied' && got.analysisBack === 'Copy', err || got);
+    ok('POPUP3-VIS-9 (3.1.343): Copy Analysis flashes "Copied" on its own text, then its name again',
+       !err && got.analysis === 'Copied' && got.analysisBack === 'Copy Analysis', err || got);
     ok('POPUP3-VIS-9 (3.1.343): ...and a failed copy says "Failed" instead of nothing', !err && got.analysisFail === 'Failed', err || got);
     ok('POPUP3-RARE-6 (3.1.343): nothing to copy shows a receipt (✕ on FEN, "Nothing" on Copy Analysis) and copies nothing',
        !err && got.fenEmpty === '✕' && got.analysisEmpty === 'Nothing' && got.copiedEmpty === 0, err || got);
@@ -12694,15 +12674,15 @@ const G1 = (() => {
 }
 
 {
-    // SHOT-LIVE-18 / VIS-A11Y-8: the bottom-row buttons are icons (or FEN/PGN) whose text lived only in the
+    // SHOT-LIVE-18 / VIS-A11Y-8: the buttons under the tabs are icons (or FEN/PGN) whose text lived only in the
     // hover tooltip, so a screen reader announced nothing, a gear glyph or "FEN". Each has a translated name now.
     try {
         const html = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
-        const ids = ['analyze', 'copyfen', 'copypgn', 'snapfen', 'setupfen', 'selftest', 'recheck', 'config'];
+        const ids = ['copyfen', 'copypgn', 'recheck', 'config'];
         const tag = (id) => (html.match(new RegExp(`<button[^>]*\\bid="${id}"[^>]*>`)) || [''])[0];
         const key = (id) => (/\bdata-i18n-aria="([^"]+)"/.exec(tag(id)) || [])[1];
         const label = (id) => (/\baria-label="([^"]+)"/.exec(tag(id)) || [])[1];
-        ok('SHOT-LIVE-18: every bottom-row button has an English aria-label and a key to translate it',
+        ok('SHOT-LIVE-18: every button under the tabs has an English aria-label and a key to translate it',
            ids.every(id => key(id) && label(id)), ids.filter(id => !key(id) || !label(id)));
         const langs = ['de', 'en', 'es', 'fr', 'hi', 'it', 'ja', 'ko', 'nl', 'pl', 'pt', 'ru', 'tr', 'zh'];
         const loc = Object.fromEntries(langs.map(l => [l, JSON.parse(fs.readFileSync(`${ROOT}/src/i18n/locales/${l}.json`, 'utf8'))]));
@@ -12736,18 +12716,21 @@ const G1 = (() => {
             const id = /\bid="([^"]+)"/.exec(t)?.[1], panel = /\baria-controls="([^"]+)"/.exec(t)?.[1];
             return id && panel && new RegExp(`id="${panel}" role="tabpanel" aria-labelledby="${id}"`).test(html);
         });
-        ok('...each tab controls its panel, and the panel is labelled by its tab', tabTags.length === 2 && wired, tabTags);
+        ok('...each tab controls its panel, and the panel is labelled by its tab', tabTags.length === 3 && wired, tabTags);
+        const tools = [...(html.match(/<div class="qs-panel" id="qsp_tools"[\s\S]*?<div id="panel-foot">/)?.[0] ?? '').matchAll(/<button id="(\w+)"[^>]*\bdata-i18n="[^"]+"[^>]*>[^<]+</g)].map(m => m[1]);
+        ok('...the tools are buttons that say their name', tools.join() === 'qs_copyanalysis,qs_reanalyse,qs_review,analyze,setupfen,snapfen,selftest', tools);
         ok('...only the selected tab is a Tab stop in the markup',
            tabTags.filter(t => /aria-selected="true"/.test(t)).every(t => !/tabindex/.test(t)) && tabTags.filter(t => /aria-selected="false"/.test(t)).every(t => /tabindex="-1"/.test(t)), tabTags);
         // the strip's own code, run on two fake tabs and their panels
         const strip = declSrc(s, 'wire_tab_strip') + '; wire_tab_strip()';
         const mk = (name, sel) => ({dataset: {panel: 'qsp_' + name}, attrs: {'aria-selected': String(sel)}, tabIndex: sel ? 0 : -1, h: {}, focused: 0,
-            setAttribute(k, v) { this.attrs[k] = v; }, addEventListener(t, f) { this.h[t] = f; }, focus() { this.focused++; }, click() { this.h.click(); }});
+            setAttribute(k, v) { this.attrs[k] = v; }, getAttribute(k) { return this.attrs[k]; }, addEventListener(t, f) { this.h[t] = f; }, focus() { this.focused++; }, click() { this.h.click(); }});
         const play = mk('play', true), eng = mk('engine', false);
         const panels = {qsp_play: new Set(['qs-on']), qsp_engine: new Set()};
         const root = {querySelectorAll: () => [play, eng],
             getElementById: (id) => ({classList: {toggle: (c, on) => on ? panels[id].add(c) : panels[id].delete(c)}})};
-        vm.runInContext(strip, vm.createContext({PANEL_ROOT: root, MephistoConfig: {get: () => null}, save_setting() {}}));   // the open tab is remembered (panel_tab)
+        const body = {on: new Set(['mephisto-compact']), classList: {contains: (n) => body.on.has(n), toggle: (n, v) => (v ? body.on.add(n) : body.on.delete(n))}}, config = {compact: false};
+        vm.runInContext(strip, vm.createContext({config, panel_body: () => body, PANEL_ROOT: root, MephistoConfig: {get: () => null}, save_setting() {}}));   // the open tab is remembered (panel_tab)
         const key = (t, k) => { const e = {key: k, stopped: false, prevented: false, preventDefault() { this.prevented = true; }, stopPropagation() { this.stopped = true; }}; t.h.keydown(e); return e; };
         const right = key(play, 'ArrowRight');
         ok('...ArrowRight moves focus to the next tab and shows its panel',
@@ -12758,6 +12741,11 @@ const G1 = (() => {
         ok('...it wraps from the last tab to the first', play.focused === 1 && play.attrs['aria-selected'] === 'true', play.attrs);
         key(play, 'End');
         ok('...End goes to the last tab', eng.attrs['aria-selected'] === 'true');
+        // compact mode: shut until a tab is clicked, and a second click on the same one shuts it
+        const open = () => body.on.has('mephisto-compact-open'), seen = [open()];
+        config.compact = true;
+        for (const t of [eng, eng, play, eng, eng]) { t.click(); seen.push(open()); }
+        ok('...in compact mode a click opens the tab, a click on another changes to it, one on the open tab shuts it', seen.join() === 'false,true,false,true,true,false', seen);
         const other = key(eng, 'a');
         ok('...and any other key is left alone', !other.prevented && !other.stopped && eng.attrs['aria-selected'] === 'true', other);
     } catch (e) { fails++; console.log('FAIL VIS-A11Y-8 threw: ' + (e && e.stack || e)); }

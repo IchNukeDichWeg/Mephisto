@@ -1064,6 +1064,9 @@ function wire_tab_strip() {
     if (start_tab) show_tab(start_tab);
     for (const tab of tabs) {
         tab.addEventListener('click', () => {
+            // compact mode shows the strip alone: a click opens the tab, a second one on it closes it again
+            const body = panel_body(), again = tab.getAttribute('aria-selected') === 'true' && body?.classList.contains('mephisto-compact-open');
+            body?.classList.toggle('mephisto-compact-open', !!config.compact && !again);
             show_tab(tab);
             save_setting('panel_tab', tab.dataset.panel);
         });
@@ -5054,7 +5057,7 @@ async function copy_to_button(id, text) {
     const btn = PANEL_ROOT.getElementById(id);
     const ok = text ? await copy_text(text) : false;
     if (!btn) return;
-    const icon = btn.querySelector('.mp-icon');
+    const icon = btn.querySelector('.mp-label');
     const el = icon || btn;
     if (!copy_receipt_timers.has(id)) el.dataset.copyLabel = el.textContent;
     el.textContent = icon ? (ok ? '✓' : '✕')
@@ -5177,7 +5180,7 @@ function panel_body() {
     return (PANEL_ROOT === document) ? document.body : PANEL_ROOT.getElementById('mephisto-panel-body');
 }
 
-// Compact mode: status, move lines and score only. Its toggle is in the title bar, not among the
+// Compact mode: status, move lines and score only, the tabs shut (wire_tab_strip opens one). Its toggle is in the title bar, not among the
 // contents it hides.
 function toggle_compact() {
     config.compact = !config.compact;
@@ -5202,6 +5205,7 @@ function watch_system_theme() {
 
 function apply_compact() {
     panel_body()?.classList.toggle('mephisto-compact', !!config.compact);
+    panel_body()?.classList.remove('mephisto-compact-open');
     // the in-page box is the content script's to size
     self.MephistoContent?.setPanelCompact?.(!!config.compact);
 }
