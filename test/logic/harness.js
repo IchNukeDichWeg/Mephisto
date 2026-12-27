@@ -25,7 +25,7 @@ vm.createContext = (o) => {
     // A panel part split out of popup.js reads popup.js's state as `popup.NAME` (see the `popup` object
     // there). A slice under test has its state as the context's globals, so `popup` is the context.
     if (!('popup' in o)) o.popup = o;
-    for (const name of ['is_uci', 'win_percent', 'ply_move', 'std_normal']) if (!(name in o)) o[name] = CHESS_PART[name];
+    for (const name of ['is_uci', 'win_percent', 'ply_move', 'std_normal', 'PILL_H', 'arrow_disc', 'arrow_pill']) if (!(name in o)) o[name] = CHESS_PART[name];
     if (!('MephistoParts' in o)) o.MephistoParts = {chess: CHESS_PART};   // review-core.js reads it as it loads
     if (!('AbortController' in o)) o.AbortController = AbortController;   // every page and worker has it
     return createContext(o);

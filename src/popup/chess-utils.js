@@ -325,8 +325,26 @@ function arrow_badge_ink(fill) {
     return contrast_hex(fill, '#000000') > contrast_hex(fill, '#ffffff') ? '#000' : '#fff';
 }
 
+// The two marks at the head of an arrow, on the panel's board and on the site's: a disc with the line's rank and a
+// pill with its eval, both in the arrow's colour, centred on x, y. `s` is the width of a square in the drawing's
+// units. Coloured text with a thin outline instead of the pill read about 1.9:1 on a dark square.
+const PILL_H = 0.28;   // the pill's height, in squares
+const mark_text = (x, y, size, color, text) => `<text x='${x}' y='${y}' text-anchor='middle' dominant-baseline='central'` +
+    ` font-size='${size}' font-weight='700' fill='${arrow_badge_ink(color)}'>${text}</text>`;
+function arrow_disc(x, y, s, color, rank) {
+    return `<circle cx='${x}' cy='${y}' r='${0.17 * s}' fill='${color}' opacity='0.92'/>` + mark_text(x, y, 0.24 * s, color, rank);
+}
+function arrow_pill(x, y, s, color, label) {
+    const text = String(label), h = PILL_H * s, w = (0.12 + 0.16 * text.length) * s;   // ~0.6 em a character, plus a margin
+    // escaped, not stripped: a Maia '<1%' must keep its '<'
+    const safe = text.replace(/[<>&]/g, (c) => ({'<': '&lt;', '>': '&gt;', '&': '&amp;'})[c]);
+    return `<rect x='${x - w / 2}' y='${y - h / 2}' width='${w}' height='${h}' rx='${h / 2}' fill='${color}' opacity='0.92'/>` +
+        mark_text(x, y, 0.26 * s, color, safe);
+}
+
 self.MephistoParts.chess = {flip_fen_turn, weighted_pick, chess_memoized, VARIANT_REASONS, variant_result,
     material_balance, square_control, pv_moves, is_uci, FEN_PLACEMENT_RE, page_published_placement, INITIAL_PLACEMENT,
     piece_count, puzzle_key, pgn_san_tokens, ply_move, rotate_fen_180, rotate_square_180, expand_placement,
-    apply_page_counters, accuracy_from_drop, win_percent, std_normal, contrast_hex, arrow_badge_ink};
+    apply_page_counters, accuracy_from_drop, win_percent, std_normal, contrast_hex, arrow_badge_ink, PILL_H,
+    arrow_disc, arrow_pill};
 })();

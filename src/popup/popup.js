@@ -10,7 +10,7 @@ const {hz_exposure, hz_hangs, HZ_MATCH_LABEL, hz_type_classifier,
 const {flip_fen_turn, weighted_pick, chess_memoized, VARIANT_REASONS, variant_result, material_balance,
     square_control, pv_moves, is_uci, FEN_PLACEMENT_RE, page_published_placement, INITIAL_PLACEMENT, piece_count,
     puzzle_key, pgn_san_tokens, ply_move, rotate_fen_180, rotate_square_180, expand_placement, apply_page_counters,
-    accuracy_from_drop, win_percent, contrast_hex, arrow_badge_ink} = self.MephistoParts.chess;
+    accuracy_from_drop, win_percent, contrast_hex} = self.MephistoParts.chess;
 
 // What the parts split out of popup.js take from it (see src/popup/*.js): functions as they are, state
 // and constants through getters, so a part always reads the current value; setters where a part writes.
@@ -18,7 +18,6 @@ const popup = {
     get accuracy_from_drop() { return accuracy_from_drop; },
     get apply_castling_rights() { return apply_castling_rights; },
     get apply_page_counters() { return apply_page_counters; },
-    get arrow_badge_ink() { return arrow_badge_ink; },
     get arrow_pov() { return arrow_pov; },
     get board() { return board; },
     get clear_idle_reason() { return clear_idle_reason; },

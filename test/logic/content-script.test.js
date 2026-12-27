@@ -3891,7 +3891,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     vm.runInContext(declsOf(p, ['LINE_COLORS']) + declsOf(contentSource(), ['HINT_LABEL_Y', 'svgText', 'hintItemSvg']), c);
     const drawn = vm.runInContext(`LINE_COLORS.map(color => hintItemSvg({arrow: {color, rank: 1}, from: 'e2', to: 'e4', side: 1, text: '+1', disc: 0, row: 0},
         {e41: 1}, {bounds: {height: 800}, square: 100, squareCenter: (sq) => [450, sq === 'e4' ? 450 : 650]}, () => 'm'))`, c);
-    const inks = drawn.map(svg => [...svg.matchAll(/<text[^>]* fill="([^"]+)"/g)].map(m => m[1]).join());
+    const inks = drawn.map(svg => [...svg.matchAll(/<text[^>]* fill='([^']+)'/g)].map(m => m[1]).join());
     eq('VIS-PANELBOARD-8: digit and label on the page are dark on green and amber, white on blue', inks.slice(0, 3), ['#fff,#fff', '#000,#000', '#000,#000']);
 }
 // ---- audit 3.1.343 VIS-PANELBOARD-4 / SHOT-LIVE-12 / VIS-CSS-24: the page overlay drew a label on its own shaft ----
@@ -3911,13 +3911,13 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
         ${declSrc(s, 'svgText')}
         ${['SQ4', 'hintArrowItems', 'stackHintMarks', 'hintItemSvg', 'drawHintArrows'].map(n => declSrc(s, n)).join('\n')}`, c);
     const draw = (move, label) => { vm.runInContext(`lastHintKey = null; drawHintArrows([{move: '${move}', width: 0.25, color: '#0a5bd3', rank: 1, label: '${label}'}])`, c); return c.out; };
-    const ty = (h, txt) => Number(new RegExp(`<text[^>]*y="([-\\d.]+)"[^>]*>${txt.replace(/[+.]/g, '\\$&')}<`).exec(h)?.[1]);
+    const ty = (h, txt) => Number(new RegExp(`<text[^>]*y='([-\\d.]+)'[^>]*>${txt.replace(/[+.]/g, '\\$&')}<`).exec(h)?.[1]);
     const up = draw('e2e4', '70%');
     // e4's centre is y 225; the e2-e4 shaft fills the column below it
     ok('VIS-PANELBOARD-4: on the page, e2-e4 puts "70%" above the head, clear of its shaft, and the badge below',
        ty(up, '70%') < 225 - 50 * 0.25 && ty(up, '1') > 225, up);
     ok('VIS-PANELBOARD-4: ...as a pill in the arrow colour with readable text',
-       /<rect[^>]*fill="#0a5bd3"[^>]*\/><text[^>]*fill="#fff"[^>]*>70%</.test(up), up);
+       /<rect[^>]*fill='#0a5bd3'[^>]*\/><text[^>]*fill='#fff'[^>]*>70%</.test(up), up);
     const down = draw('e7e5', '+0.2');
     ok('VIS-PANELBOARD-4: ...and e7-e5 keeps the label below and the badge above', ty(down, '+0.2') > 175 && ty(down, '1') < 175, down);
 }
@@ -5291,7 +5291,7 @@ function panelDragRig(opts = {}) {
     ok('VIS-OVERLAYS-8: walk, forced line and tablebase arrows go down first in push order, line 1 last',
        JSON.stringify(seq) === JSON.stringify(['#walk1', '#walk2', '#chain', '#tb', '#human', '#line2', '#line1']), seq);
     ok('VIS-OVERLAYS-8: ...so line 1\'s rank disc is drawn after the walk\'s numbered discs',
-       svg.lastIndexOf('fill="#line1" opacity="0.92"') > svg.lastIndexOf('fill="#walk2" opacity="0.92"'), seq);
+       svg.lastIndexOf("fill='#line1' opacity='0.92'") > svg.lastIndexOf("fill='#walk2' opacity='0.92'"), seq);
 }
 
 // ---- audit 3.1.343 VIS-OVERLAYS-7: arrows ending on one square share its marks instead of overprinting ----
@@ -5310,7 +5310,7 @@ function panelDragRig(opts = {}) {
         boardSvg: (id) => ({id}), getOverlayRoot: () => ({appendChild: (svg) => { drawn[svg.id] = svg.innerHTML; }})});
     vm.runInContext(['DROP_RE', 'HINT_LABEL_Y', 'hintLabelRows', 'svgText', 'SQ4', 'hintArrowItems', 'stackHintMarks', 'hintItemSvg', 'drawHintArrows', 'drawUserArrows'].map(n => declSrc(csrc, n)).join('\n') +
         '\nvar userArrowItems = [];', c);
-    const texts = (svg) => [...svg.matchAll(/<text x="([\d.]+)" y="([\d.]+)"[^>]*>([^<]*)<\/text>/g)].map(m => [m[3], +m[1], +m[2]]);
+    const texts = (svg) => [...svg.matchAll(/<text x=.([\d.]+). y=.([\d.]+).[^>]*>([^<]*)<\/text>/g)].map(m => [m[3], +m[1], +m[2]]);
     // e5 is at (450, 350): Nxe5 is line 1, dxe5 line 2. Both shafts climb into e5, so the discs go
     // below the head and the labels above it (the mirrored side: a label below sat on its own shaft).
     c.drawHintArrows([{move: 'f3e5', width: 0.2, color: '#a', rank: 1, label: '+1.20'},

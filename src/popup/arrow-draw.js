@@ -3,7 +3,8 @@
 // calls this with its `popup` object (the panel state it reads, live) and takes what it returns.
 self.MephistoParts.arrowDraw = function (popup) {
 
-const {our_side, pawns_text, IS_CONTENT_SCRIPT, arrow_badge_ink} = popup;
+const {our_side, pawns_text, IS_CONTENT_SCRIPT} = popup;
+const {PILL_H, arrow_disc, arrow_pill} = self.MephistoParts.chess;
 
 // Values under 1 are the pre-3.1.229 fraction, everything else is a percentage.
 function read_arrow_opacity() {
@@ -129,9 +130,7 @@ function arrow_html({move, color, width = 0.225, rank = 0, label = '', side = po
 // Rank badge and eval at the arrow's head, in board units (viewBox 0..8) so it scales with the board.
 // The badge sits above the head and the label below it; `from_below` (the shaft climbs into the head
 // square, every forward move of the side at the bottom) mirrors the two, because a label below was
-// drawn on its own shaft: blue '70%' on the blue e2-e4 line. The label is a pill in the arrow colour
-// with black or white text (arrow_badge_ink), as the badge is: arrow-coloured text with a thin outline
-// read about 1.9:1 on a dark square.
+// drawn on its own shaft: blue '70%' on the blue e2-e4 line.
 // The pill is 0.28 tall at 0.36 from the centre, so a mirrored label and the one of the square next to
 // it (or a badge and the label of the square above) only touch.
 // `slot` k > 0 is the k-th labelled arrow on the same target: its badge moves sideways towards the
@@ -139,31 +138,14 @@ function arrow_html({move, color, width = 0.225, rank = 0, label = '', side = po
 // where that leaves the board).
 function arrow_badge_svg(x1, y1, color, rank, label, slot = 0, from_below = false) {
     if (!rank && !label) return '';
-    const parts = [];
     const side = from_below ? -1 : 1;   // +1: badge above the head, label below
-    const PILL_H = 0.28, STEP = 0.3;   // a step taller than the pill, so stacked labels never touch
+    const STEP = 0.3;   // a step taller than the pill, so stacked labels never touch
     const bx = x1 + (x1 < 4 ? 1 : -1) * 0.38 * slot;
     const by = y1 - side * 0.34;
     let ly = y1 + side * (0.36 + STEP * slot);
     if (slot && (ly - PILL_H / 2 < 0 || ly + PILL_H / 2 > 8)) ly = y1 - side * (0.66 + STEP * (slot - 1));
     ly = Math.min(8 - PILL_H / 2, Math.max(PILL_H / 2, ly));   // the edge rank's label stays on the board
-    const ink = arrow_badge_ink(color);
-    if (rank) {
-        parts.push(`<circle cx='${bx}' cy='${by}' r='0.17' fill='${color}' opacity='0.92'/>` +
-            `<text x='${bx}' y='${by}' text-anchor='middle' dominant-baseline='central'` +
-            ` font-size='0.24' font-weight='700' fill='${ink}'>${rank}</text>`);
-    }
-    if (label) {
-        const text = String(label);
-        // escaped, not stripped: the label is interpolated into markup, and a Maia '<1%' must keep its '<'
-        const safe = text.replace(/[<>&]/g, (c) => ({'<': '&lt;', '>': '&gt;', '&': '&amp;'})[c]);
-        const w = 0.12 + 0.16 * text.length;   // ~0.6 em a character at 0.26 bold, plus a margin
-        parts.push(`<rect x='${x1 - w / 2}' y='${ly - PILL_H / 2}' width='${w}' height='${PILL_H}' rx='${PILL_H / 2}'` +
-            ` fill='${color}' opacity='0.92'/>` +
-            `<text x='${x1}' y='${ly}' text-anchor='middle' dominant-baseline='central'` +
-            ` font-size='0.26' font-weight='700' fill='${ink}'>${safe}</text>`);
-    }
-    return parts.join('');
+    return (rank ? arrow_disc(bx, by, 1, color, rank) : '') + (label ? arrow_pill(x1, ly, 1, color, label) : '');
 }
 
 // An arrow layer over the panel's board (move-, response-, net- or book-annotations), written whole: the arrows

@@ -12317,12 +12317,7 @@ const G1 = (() => {
     // both renderers used to STRIP '<' from labels, which turned '<1%' into a wrong '1%'
     const svg = vm.runInContext(`arrow_badge_svg(3.5, 3.5, '#fff', 0, '<1%')`, c);
     ok('POPUP5-VIS-11: the panel board escapes the label, keeping its "<"', />&lt;1%<\/text>/.test(svg), svg);
-    const cs = contentSource();
-    const hc = vm.createContext({});
-    const hint = declSrc(cs, 'hintItemSvg');
-    const line = /const safe = text\.replace\(.*$/m.exec(hint)?.[0];
-    const safe = line ? vm.runInContext(`(() => { const text = String('<1%'); ${line} return safe; })()`, hc) : null;
-    ok('POPUP5-VIS-11: ...and so does the page overlay', safe === '&lt;1%', safe);
+    ok('POPUP5-VIS-11: ...and the page overlay takes the same pill', /svg \+= arrow_pill\(x1, ly, square, color, text\);/.test(declSrc(contentSource(), 'hintItemSvg')));
 }
 // ---- audit 3.1.343 VIS-PANELBOARD-9: a crazyhouse drop line had no rank badge and no eval label ----
 {

@@ -79,14 +79,14 @@ function boardSvg(id, {bounds, scroll}) {
     svg.setAttribute('width', bounds.width);
     svg.setAttribute('height', bounds.height);
     svg.style.cssText = `position: absolute; left: ${bounds.left + scroll.x}px; ` +
-        `top: ${bounds.top + scroll.y}px; z-index: ${BOARD_OVERLAY_Z}; pointer-events: none; overflow: visible;`;
+        `top: ${bounds.top + scroll.y}px; z-index: ${BOARD_OVERLAY_Z}; pointer-events: none; overflow: visible; font-family: system-ui, sans-serif;`;
     return svg;
 }
 
 // Text centred on a point of a board layer. `outline`: the width of a black edge, for text with no disc behind it.
 function svgText(x, y, size, fill, text, outline = 0) {
     return `<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-size="${size}"` +
-        ` font-weight="${outline ? 800 : 700}" fill="${fill}" font-family="system-ui, sans-serif"` +
+        ` font-weight="${outline ? 800 : 700}" fill="${fill}"` +
         `${outline ? ` stroke="#000" stroke-width="${outline}" paint-order="stroke"` : ''}>${text}</text>`;
 }
 
@@ -132,9 +132,9 @@ function stackHintMarks(items) {
 
 // One arrow's marks as SVG: the shaft and head (a ring and letter for a drop), its rank disc and its label pill.
 function hintItemSvg({arrow, from, to, side, text, disc, row}, discs, {bounds, square, squareCenter}, markerId) {
-    const r = square * 0.17;
+    const {PILL_H, arrow_disc, arrow_pill} = self.MephistoParts.chess;
     let svg = '';
-    const color = arrow.color || '#15781b', ink = self.MephistoParts.chess.arrow_badge_ink(color);
+    const color = arrow.color || '#15781b';
     const stroke = Math.max(2, (arrow.width || 0.2) * square);
     const [x1, y1] = squareCenter(to);
     if (!from) {
@@ -150,25 +150,18 @@ function hintItemSvg({arrow, from, to, side, text, disc, row}, discs, {bounds, s
         svg += `<line x1="${x0}" y1="${y0}" x2="${xh}" y2="${yh}" stroke="${color}" stroke-width="${stroke}"
             stroke-linecap="round" opacity="${arrowAlpha()}" marker-end="url(#${markerId(color)})"/>`;
     }
-    // the rank and the line's eval at the head of the arrow; the label is a pill in the arrow colour
-    // like the badge (arrow_badge_svg in popup.js draws the panel's the same way)
-    if (arrow.rank) {
-        const cx = x1 + (disc - (discs[to + side] - 1) / 2) * r * 2.1, by = y1 - side * square * 0.34;
-        svg += `<circle cx="${cx}" cy="${by}" r="${r}" fill="${color}" opacity="0.92"/>` +
-            svgText(cx, by, square * 0.24, ink, arrow.rank);
-    }
+    // the rank and the line's eval at the head of the arrow
+    // (discs of one square side by side, 0.36 squares apart)
+    if (arrow.rank) svg += arrow_disc(x1 + (disc - (discs[to + side] - 1) / 2) * 0.357 * square, y1 - side * square * 0.34, square, color, arrow.rank);
     if (text) {
-        // escaped, not stripped: a Maia '<1%' must keep its '<'
-        const safe = text.replace(/[<>&]/g, (c) => ({'<': '&lt;', '>': '&gt;', '&': '&amp;'})[c]);
-        const h = square * 0.28, w = square * (0.12 + 0.16 * text.length);
+        const h = square * PILL_H;
         // rows that would leave the board (a target on the edge the labels point at) fold back
         // inward past the first one: clamped, rows 1, 2.. all landed on row 0's spot
         const room = side > 0 ? bounds.height - h / 2 - y1 : y1 - h / 2;   // to the edge, in px
         const fits = Math.floor((room / square - HINT_LABEL_Y) / HINT_LABEL_STEP + 1e-9);
         const at = row <= fits ? row : 2 * Math.max(fits, 0) - row;
         const ly = Math.min(bounds.height - h / 2, Math.max(h / 2, y1 + side * square * (HINT_LABEL_Y + at * HINT_LABEL_STEP)));
-        svg += `<rect x="${x1 - w / 2}" y="${ly - h / 2}" width="${w}" height="${h}" rx="${h / 2}"` +
-            ` fill="${color}" opacity="0.92"/>` + svgText(x1, ly, square * 0.26, ink, safe);
+        svg += arrow_pill(x1, ly, square, color, text);
     }
     return svg;
 }
