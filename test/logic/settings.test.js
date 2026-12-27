@@ -1444,7 +1444,7 @@ const HOTKEY_METHODS = ['pullConfigValues', 'onResetConfigValues'];
 // ---- audit 3.1.331 UPDATER-7: Roll Back rewrites the record of what is on disk, so the panel offers the release again ----
 (async () => {
     const g = generalSource();
-    const a = g.indexOf("rollbackBtn?.addEventListener('click', () => act(async () => {"), b = g.indexOf('\n        }, ', a);
+    const a = g.indexOf("rollbackBtn?.addEventListener('click', () => act(async () => {"), b = g.indexOf('\n    }, ', a);
     let noteDone = ''; try { noteDone = declSrc(g, 'noteDone') + '\n'; } catch (e) { /* the disk-full check below reports it */ }
     if (a < 0 || b < 0) return ok('UPDATER-7: the Roll Back handler is where the check expects it', false);
     const store = {mephisto_installed_version: '3.1.332'}, reloads = [], self = {MephistoBooks: {forOlderVersion: async () => { store.book = 'as before'; }}};
@@ -1462,7 +1462,7 @@ const HOTKEY_METHODS = ['pullConfigValues', 'onResetConfigValues'];
     const btn = (id) => { const o = {addEventListener: (ev, f) => { o.click = f; }}; return o; };
     for (const [what, name, head] of [['Install', 'install', 'const runInstall = () => act('], ['Roll Back', 'rollback', "rollbackBtn?.addEventListener('click', () => act("],
                                       ['Finish Interrupted Update', 'finishStaged', "resumeBtn?.addEventListener('click', () => act("]]) {
-        const said = [], went = [], i = g.indexOf(head), j = g.indexOf('\n', g.indexOf('\n        }, ', i) + 1);
+        const said = [], went = [], i = g.indexOf(head), j = g.indexOf('\n', g.indexOf('\n    }, ', i) + 1);
         const d = vm.createContext({console: {warn() {}}, buttons: [], say: (x) => said.push(x), oops: (e, f) => f, failed: async (l) => said.push('FAILED ' + l), t: (k, x) => x, reloading: () => '',
             setTimeout: (f) => f(), Date, self: {MephistoBooks: {forOlderVersion: async () => { throw new Error('No space left on device'); }}}, rollbackBtn: btn(), resumeBtn: btn(), MephistoUpdater: {[name]: async () => ({version: '3.1.348', installed: '3.1.348', from: '3.1.347', files: 5})},
             chrome: {runtime: {reload: () => went.push(1)}, storage: {local: {set: async () => { throw new Error('No space left on device'); }}}}});
@@ -4982,9 +4982,9 @@ const HK = (() => {
         els.update_rollback_btn.textContent = de['set.roll_back'];
         const MephistoUpdater = Object.assign({enabled: async () => true, hasPermission: async () => true, savedFolder: async () => ({name: 'mephisto'}),
             rollbackInfo: async () => null, pendingInstall: async () => null, check: async () => null, isReady: async () => false, folder: async () => null}, up);
-        const {page} = general({getElementById: (id) => els[id] || null}, {MephistoI18n: i18n, MephistoUpdater, navigator: {},
+        const {tool} = general({getElementById: (id) => els[id] || null}, {MephistoI18n: i18n, MephistoUpdater, navigator: {},
             chrome: {runtime: {getManifest: () => ({version: '3.1.343'})}, storage: {local: {get: async () => ({}), remove: async () => {}}}}});
-        page.initUpdater();
+        tool('initUpdater');
         for (let i = 0; i < 20; i++) await Promise.resolve();
         return [els.update_status.textContent, els.update_rollback_btn.textContent];
     };
@@ -5002,7 +5002,7 @@ const HK = (() => {
        nofolder[0].includes('„' + de['set.choose_extension_folder'] + '“') && avail[0].includes(de['set.install_update']), nofolder);
     const g = generalSource();
     const up = fs.readFileSync(ROOT + '/src/scripts/updater.js', 'utf8');
-    const body = generalMethod('initUpdater');
+    const body = declSrc(g, 'initUpdater');
     ok('SHOT-GEN-DARK-1: no updater line is an English literal any more (Settings and the install progress)',
        !/say\(['`]/.test(body) && !/textContent = `/.test(body) && !/onStatus\(['`]/.test(up), [body.match(/say\(['`][^)]{0,40}/), up.match(/onStatus\(['`][^)]{0,40}/)]);
     const keys = Object.keys(en).filter(k => k.startsWith('set.upd_') || k === 'set.roll_back_to');
@@ -5081,9 +5081,9 @@ const HK = (() => {
             rollbackInfo: async () => null, pendingInstall: async () => null, isReady: async () => false, folder: async () => null,
             setEnabled: async (v) => { on = v; }, dropPermission: async () => {},
             check: (o) => (viaCheck && !(o && o.force)) ? Promise.resolve(null) : new Promise(r => { answer = r; })};
-        const {page} = general({getElementById: (id) => els[id] || null}, {MephistoI18n: i18n, MephistoUpdater, navigator: {},
+        const {tool} = general({getElementById: (id) => els[id] || null}, {MephistoI18n: i18n, MephistoUpdater, navigator: {},
             chrome: {runtime: {getManifest: () => ({version: '3.1.343'})}, storage: {local: {get: async () => ({}), remove: async () => {}}}}});
-        page.initUpdater();
+        tool('initUpdater');
         await flush();
         if (viaCheck) { els.update_check_btn.fire('click'); await flush(); }
         els.auto_update_checkbox.checked = false;
@@ -5106,7 +5106,7 @@ const HK = (() => {
     let on = false;
     const MephistoUpdater = {enabled: async () => on, setEnabled: async (v) => { on = v; }, requestPermission: async () => false, isReady: async () => false};
     general({getElementById: (id) => els[id] || null}, {MephistoI18n: i18n, MephistoUpdater, navigator: {},
-        chrome: {runtime: {getManifest: () => ({version: '3.1.343'})}, storage: {local: {get: async () => ({}), remove: async () => {}}}}}).page.initUpdater();
+        chrome: {runtime: {getManifest: () => ({version: '3.1.343'})}, storage: {local: {get: async () => ({}), remove: async () => {}}}}}).tool('initUpdater');
     await new Promise(r => setImmediate(r));
     els.auto_update_checkbox.checked = true;
     els.auto_update_checkbox.fire('change');
@@ -5127,9 +5127,9 @@ const HK = (() => {
             rollbackInfo: async () => null, pendingInstall: async () => null, isReady: async () => false, folder: async () => null,
             pickFolder: async () => ({name: 'mephisto', version: '3.1.343'}),
             check: async () => ({latest: '3.1.344', newer: true, asset: true, size: 7.1e6})};
-        const {page} = general({getElementById: (id) => els[id] || null}, {MephistoI18n: i18n, MephistoUpdater, navigator: {},
+        const {tool} = general({getElementById: (id) => els[id] || null}, {MephistoI18n: i18n, MephistoUpdater, navigator: {},
             chrome: {runtime: {getManifest: () => ({version: '3.1.343'})}, storage: {local: {get: async () => ({}), remove: async () => {}}}}});
-        page.initUpdater();
+        tool('initUpdater');
         await flush();
         if (checkFirst) { els.update_check_btn.fire('click'); await flush(); }
         els.update_folder_btn.fire('click');
@@ -5168,10 +5168,10 @@ const HK = (() => {
             check: async () => ({latest: '3.1.344', newer: true, asset: true, size: 7.1e6}),
             install: () => { starts.push(1); return new Promise(r => finish.push(r)); },
             rollback: () => starts.push('rollback'), finishStaged: () => starts.push('finish')};
-        const {page} = general({getElementById: (id) => els[id] || null}, {MephistoI18n: i18n, MephistoUpdater, navigator: {locks},
+        const {tool} = general({getElementById: (id) => els[id] || null}, {MephistoI18n: i18n, MephistoUpdater, navigator: {locks},
             chrome: {runtime: {getManifest: () => ({version: '3.1.343'}), reload() {}},
                      storage: {local: {get: async () => ({}), remove: async () => {}, set: async () => {}}}}});
-        page.initUpdater();
+        tool('initUpdater');
         return els;
     };
     const a = tab(), b = tab();

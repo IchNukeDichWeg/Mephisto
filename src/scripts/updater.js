@@ -573,7 +573,7 @@ const MephistoUpdater = (function () {
         enabled, setEnabled, isReady,
         // `folder` is null when the write grant lapsed; `savedFolder` says whether one was ever chosen
         pickFolder, folder, savedFolder: handleGet,
-        // ONE WRITER AT A TIME: Settings runs install, rollback and finishStaged under its lock (`act` in general.js)
+        // ONE WRITER AT A TIME: Settings runs install, rollback and finishStaged under its lock (`act` in updater-ui.js)
         check, install, isNewer, rollback, rollbackInfo, pendingInstall, finishStaged,
         // for the test suite
         _readZip: readZip, _readUpdateArchive: readUpdateArchive,

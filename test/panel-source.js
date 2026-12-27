@@ -21,7 +21,7 @@ const WORKER_FILES = ['src/scripts/background-script.js', 'src/scripts/ccr-clien
 const REVIEW_FILES = ['src/options/pages/review/review-util.js', 'src/options/pages/review/review-export.js', 'src/options/pages/review/review-strength.js',
     'src/options/pages/review/review.js'];
 const ANALYSIS_FILES = ['src/options/pages/analysis/lines.js', 'src/options/pages/analysis/analysis.js'];
-const GENERAL_FILES = ['src/options/util/page.js', ...['hotkey-editor.js', 'general.js'].map(f => 'src/options/pages/settings/general/' + f)];
+const GENERAL_FILES = ['src/options/util/page.js', ...['hotkey-editor.js', 'updater-ui.js', 'general.js'].map(f => 'src/options/pages/settings/general/' + f)];
 // what Chrome puts into every chess page, and what the worker adds there when a panel opens
 const pageScripts = (root = ROOT) => JSON.parse(source('manifest.json', root)).content_scripts[0].js;
 const panelScripts = (root = ROOT) => vm.runInNewContext(source('src/scripts/panel-files.js', root) + '; [...PANEL_FILES]');
