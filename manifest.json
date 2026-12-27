@@ -56,6 +56,7 @@
         "src/i18n/i18n.js",
         "src/popup/parts.js",
         "src/popup/chess-utils.js",
+        "src/scripts/game-end.js",
         "src/scripts/content-script.js"
       ]
     },
