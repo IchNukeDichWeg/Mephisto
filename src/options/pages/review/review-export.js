@@ -1,7 +1,7 @@
 // Game Review: the report as a file - HTML page, annotated PGN, picture - and its way to lichess.
 // It draws the page's own board and graph again for the copy, so it takes those functions from review.js, which
 // loads this file: they are only there once the page runs, so nothing here may use them while it loads.
-import {esc, saveBlob, inlineText, inlineImage} from "../../util/page.js";
+import {esc, saveBlob, inlineText, inlineImage, FILE_BOARD_CSS} from "../../util/page.js";
 import {tr, lossNum, CLASS_COLOUR, CLASS_LABEL, shownClass, shownLabel, playerName, playerLine, moveLabel, uciToSan} from "./review-util.js";
 import {statusLine, paintPly, buildGraphSvg, buildClockSvg, clockMoves, graphCps, retry, paintRetry} from "./review.js";
 
@@ -21,7 +21,7 @@ const EXPORT_CSS = ['/src/theme.css', '/src/ui/base.css', '/src/options/options.
                     '/lib/chessboard/chessboard.min.css'];
 
 // options.css styles the whole options shell; undo its sidebar assumptions here, not in that sheet.
-const EXPORT_RESET = `
+const EXPORT_RESET = `${FILE_BOARD_CSS}
   html, body { margin: 0; padding: 0; }
   body { padding: 28px 22px 40px; }
   header, main, footer { padding-left: 0 !important; }
@@ -30,16 +30,8 @@ const EXPORT_RESET = `
   /* The arrows' text stays: the only text in that SVG is rankTag's rank digit, and hiding it (a rule
      older than the digits) exported a blank green disc on every engine arrow. */
   .rv-nav { display: none; }
-  /* The board carries the pixel size it had on the page in every square's style, and nothing in a file sizes
-     it again: one exported at 1440px was 350px too wide for a phone. Here the squares are eighths of the
-     column. The page's cap follows the page's window height, which says nothing about the file's. */
+  /* the page's cap follows the page's window height, which says nothing about the file's */
   .rv-boardrow { --rv-board-cap: 640px; }
-  .mp-board-wrap { aspect-ratio: auto; }
-  .mp-board, .mp-board > div { width: auto !important; height: auto !important; }
-  .mp-board > div > div { display: flex; }
-  .mp-board .square-55d63 { width: 12.5% !important; height: auto !important; aspect-ratio: 1; }
-  .mp-board img { position: absolute; inset: 0; width: 100% !important; height: 100% !important; }
-  .mp-arrows { width: calc(100% - 4px) !important; height: calc(100% - 4px) !important; }   /* the board's 2px border */
   #rv_graph svg, .rv-mcell { cursor: default; }
   .rv-mcell:hover { background: none; }
   .rv-moves { max-height: none; }

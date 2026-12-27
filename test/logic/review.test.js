@@ -2454,7 +2454,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
     ok('REVIEW-10 (3.1.333): CLASS_COLOUR has every review.css verdict colour', kinds.length === 13 && !missing.length, missing);
     // the file's own dark block, built from the same sheets the page loads
     const c = vm.createContext({});
-    vm.runInContext(declSrc(rsrc, 'EXPORT_RESET') + '\n' + declSrc(rsrc, 'exportCss') + '\n' + declSrc(rsrc, 'EXPORT_CSS').replace('const ', 'var '), c);
+    vm.runInContext(declSrc(rsrc, 'FILE_BOARD_CSS') + '\n' + declSrc(rsrc, 'EXPORT_RESET') + '\n' + declSrc(rsrc, 'exportCss') + '\n' + declSrc(rsrc, 'EXPORT_CSS').replace('const ', 'var '), c);
     const sheets = c.EXPORT_CSS.map(p => source(p.slice(1)));
     const out = c.exportCss(sheets), at = out.lastIndexOf('@media (prefers-color-scheme: dark) {'), block = out.slice(at);
     const rules = (text) => [...text.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]*html(?:\.dark|:root)[^{}]*)\{([^{}]*)\}/g)].map(m => [m[1].trim().replace(/html(\.dark|:root)/g, 'H'), m[2].trim()]);
@@ -2731,7 +2731,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
     // The export clones the board at ply 0 with the engine arrows; rankTag puts the rank digit in a
     // <text> inside the arrows SVG, so the export stylesheet must not hide that text.
     const rv = reviewSource();
-    const css = vm.runInNewContext(declSrc(rv, 'EXPORT_RESET') + '\nEXPORT_RESET');
+    const css = vm.runInNewContext(declSrc(rv, 'FILE_BOARD_CSS') + '\n' + declSrc(rv, 'EXPORT_RESET') + '\nEXPORT_RESET');
     const hiders = [];
     for (const m of css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
         if (!/display\s*:\s*none/.test(m[2])) continue;
@@ -4767,7 +4767,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
     ok('SHOT-REVIEW-1: the board track is capped by the window height, with room for the strips, the nav row (92px) and the names (108px)',
        /^34px minmax\(300px, var\(--rv-board-cap\)\) minmax\(290px, 1fr\)$/.test(cols.trim()) && +cap >= 200, [cols, cap]);
     // the file's board follows its column: every pixel size chessboard.js wrote into the clone is overruled
-    const file = declSrc(rsrc, 'EXPORT_RESET').replace(/\/\*[\s\S]*?\*\//g, '');
+    const file = (declSrc(rsrc, 'FILE_BOARD_CSS') + declSrc(rsrc, 'EXPORT_RESET')).replace(/\/\*[\s\S]*?\*\//g, '');
     ok('SHOT-REVIEW-1: ...the export caps the board by itself and fits it into the column, so a phone does not scroll sideways',
        /\.rv-boardrow \{ --rv-board-cap: \d+px; \}/.test(file) && !/max-content/.test(file)
        && ['.mp-board, .mp-board > div', '.mp-board .square-55d63', '.mp-board img', '.mp-arrows'].every(sel => {
@@ -5731,7 +5731,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
 {
     const rj = reviewSource();
     try {
-        const reset = vm.runInContext(declSrc(rj, 'EXPORT_RESET') + '; EXPORT_RESET', vm.createContext({}));
+        const reset = vm.runInContext(declSrc(rj, 'FILE_BOARD_CSS') + '\n' + declSrc(rj, 'EXPORT_RESET') + '; EXPORT_RESET', vm.createContext({}));
         // the file's graph and clock: redrawn on a fixed canvas and laid out at the column's width with
         // the viewBox's height, so they scale evenly; the page's own pixel box under preserveAspectRatio="none" stretched them
         const ex = declSrc(rj, 'exportDocument');

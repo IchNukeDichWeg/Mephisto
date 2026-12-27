@@ -2717,9 +2717,9 @@ globalThis.largeBoardTable = () => {
     ok('SHOT-ANALYSIS-1: the page is a named inline-size container with the board row in it',
        /#an-form \{[^}]*container: an-page \/ inline-size;/.test(css) && /id="an-form">[\s\S]*class="an-boardrow"/.test(html));
     ok('...the narrow layout starts before the three columns stop fitting', !!cq && need > 700 && +cq[1] >= need, {need, at: cq && +cq[1]});
-    ok('...the board stops at the window\'s height, less the rows around it, and the export lifts that to the board it carries',
+    ok('...the board stops at the window\'s height, less the rows around it; the board of an exported file follows its column, with the rules of the review\'s',
        /minmax\(360px, var\(--an-board-cap\)\)/.test(track) && px(/--an-board-cap: calc\(100vh - (\d+)px\)/) >= 150
-       && /\.an-boardrow \{ grid-template-columns: var\(--an-bar-w\) max-content; \}/.test(declSrc(analysisSource(), 'AN_EXPORT_RESET')), track);
+       && /`\$\{FILE_BOARD_CSS\}\n[\s\S]*\.an-boardrow \{ grid-template-columns: var\(--an-bar-w\) minmax\(0, \d+px\); \}/.test(declSrc(analysisSource(), 'AN_EXPORT_RESET')), track);
     // a 520 px cap left a blank strip of 260 px beside it at 1920 px, under a load line that spans the page
     ok('...the column beside the board ends where the load line and the sections below it end, on a wide window too',
        /--an-side: minmax\(\d+px, 1fr\)/.test(css) && !(css.match(/[^{}]*\{[^}]*\}/g) || []).some(r => /\.an-(movescell|lg-side)(?![\w-])[^{]*\{[^}]*max-width/.test(r)));

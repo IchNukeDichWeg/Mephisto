@@ -71,7 +71,7 @@ async function visit(conf = {}, {hold = () => false} = {}) {
         once(pred) { return new Promise(r => { const f = (m) => { if (pred(m)) { this.listeners.splice(this.listeners.indexOf(f), 1); r(m); } }; this.listeners.push(f); }); }
     }
     w.MephistoEngines = {...w.MephistoEngines, WasmEngine: Fairy, makeEngine: (id, opts, client) => new Engine(id, opts, client), nativeHostAvailable: async () => true};
-    const shared = 'showLargeGame, hideLargeGame, pauseLargeGame, resumeLargeGame, $, esc, storedOr, setCfg, saveBlob, inlineText, inlineImage, tr, nodesText, numText, lineRow, noteRow, setLineRows, wireLineRows';
+    const shared = 'showLargeGame, hideLargeGame, pauseLargeGame, resumeLargeGame, $, esc, storedOr, setCfg, saveBlob, inlineText, inlineImage, FILE_BOARD_CSS, tr, nodesText, numText, lineRow, noteRow, setLineRows, wireLineRows';
     vm.runInContext(`var {${shared}} = (() => { ${largeBoardSource()}; return {${shared}}; })();`, w);
     vm.runInContext(`(() => { ${source('src/options/util/rows.js').replace('export function', 'function')}\nbuildRows(document); })()`, w);   // as options.js does with every page
     vm.runInContext(source('src/i18n/i18n.js'), w);

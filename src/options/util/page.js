@@ -43,4 +43,16 @@ async function inlineImage(url) {
     } catch (e) { return null; }
 }
 
-export {$, esc, sayIn, storedOr, setCfg, saveBlob, inlineText, inlineImage};
+// The board of such a file. The copy carries the pixel size it had on the page in every square's style, and no
+// script sizes it again: one exported from a 1440px window was 350px too wide for a phone. Here the squares are
+// eighths of the column.
+const FILE_BOARD_CSS = `
+  .mp-board-wrap { aspect-ratio: auto; }
+  .mp-board, .mp-board > div { width: auto !important; height: auto !important; }
+  .mp-board > div > div { display: flex; }
+  .mp-board .square-55d63 { width: 12.5% !important; height: auto !important; aspect-ratio: 1; }
+  .mp-board img { position: absolute; inset: 0; width: 100% !important; height: 100% !important; }
+  .mp-arrows { width: calc(100% - 4px) !important; height: calc(100% - 4px) !important; }   /* the board's 2px border */
+`;
+
+export {$, esc, sayIn, storedOr, setCfg, saveBlob, inlineText, inlineImage, FILE_BOARD_CSS};
