@@ -114,18 +114,22 @@ export function wireFilter(page) {
         mo?.takeRecords(); // the folds just written are this filter's own, not the page's
     };
     const changed = () => { markChanged(); if (state.only) apply(); };
+    const showOnly = (on) => {
+        state.only = on;
+        onlySwitch?.setAttribute('aria-pressed', String(on));
+        markChanged();
+        apply();
+    };
 
     box.addEventListener('input', apply);
     onlySwitch?.addEventListener('click', (e) => {
         e.stopPropagation();
-        state.only = !state.only;
-        onlySwitch.setAttribute('aria-pressed', String(state.only));
-        markChanged();
-        apply();
+        showOnly(!state.only);
     });
     // whatever a person does to a control ends in one of these, after its own handlers ran
     for (const type of ['input', 'change', 'click', 'keyup']) if (onlySwitch) document.getElementById('form_container')?.addEventListener(type, (e) => { if (e.target !== box) changed(); });
     page.refreshChanged = changed;
+    page.showEveryRow = () => { box.value = ''; showOnly(false); };
     // The folds are a snapshot: a row the page later un-hides re-runs the filter while it is in use.
     if (typeof MutationObserver === 'function') {
         mo = new MutationObserver((records) => {

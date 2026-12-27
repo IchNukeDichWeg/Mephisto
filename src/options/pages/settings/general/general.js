@@ -635,6 +635,7 @@ class GeneralSettings extends SettingsPage {
             const [first] = needs;
             link.addEventListener('click', () => {
                 const goal = $(first[0]);
+                this.showEveryRow();   // the search may have folded that row
                 openSection(goal.closest('[data-tab]').dataset.tab);
                 goal.focus();
             });

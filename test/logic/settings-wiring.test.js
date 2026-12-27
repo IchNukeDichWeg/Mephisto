@@ -324,6 +324,14 @@ function boot(stored = {}, page = 'general') {
     const {P} = all.B, line = P.byId.grind_mode_checkbox.closest('.set-row').querySelector('.set-needs');
     line.querySelector('button').click();
     const at = [P.byId.basics.classes.has('set-away'), P.byId.autoplay.classes.has('set-away'), P.doc.activeElement === P.byId.moves_view];
+    // focus() does nothing on a row that the search or "Changed only" has folded away
+    const box = P.byId.settings_filter, only = P.byId.settings_changed, row = P.byId.moves_view.closest('.set-row'), folded = () => row.classes.has('filter-hidden');
+    const found = [];
+    for (const narrow of [() => only.click(), () => { box.value = 'grind'; box.fire('input'); }]) {
+        narrow(); const was = folded(); line.querySelector('button').click();
+        found.push([was, folded(), box.value, only.getAttribute('aria-pressed'), P.byId.form_container.classes.has('filtering')]);
+    }
+    eq('NEEDS: ...and shows every row again first, or the way there would end at a folded one', found, Array(2).fill([true, false, '', 'false', false]));
     P.byId.moves_view.value = 'autoplay'; P.byId.moves_view.fire('change');
     eq('NEEDS: the line opens Basics at Moves; Autoplay picked there, it is gone', [at, line.hidden], [[false, true, true], true]);
 })().catch(e => { fails++; console.log('FAIL NEEDS threw: ' + e.stack); });
