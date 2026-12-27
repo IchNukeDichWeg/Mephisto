@@ -8,7 +8,7 @@ import {refreshLimitWarnings} from "../../util/limits.js";
 import {$, esc, storedOr, setCfg, saveBlob, inlineText, inlineImage, FILE_BOARD_CSS} from "../../util/page.js";
 import {MAIA2_FIRST_PLY, openingPly} from "../../../offscreen/opening-ply.js";
 import {tr, nodesText, numText, lineRow, noteRow, setLineRows, wireLineRows} from "./lines.js";
-import {BAND_COLOURS, drawBands} from "./bands-chart.js";
+import {BAND_COLOURS, drawBands, bandsChart, bandGeo} from "./bands-chart.js";
 import {moveText, MATCH_VARIANTS, MATCH_HASH, MATCH_MAX_MS, matchRefusal, matchOutcome, matchMove, matchScore, matchPgn, matchReasonText} from "./match.js";
 import {showLargeGame, hideLargeGame, pauseLargeGame, resumeLargeGame} from "./large-board.js";
 
@@ -618,7 +618,8 @@ const AN_EXPORT_RESET = `${FILE_BOARD_CSS}
   header, main, footer { padding-left: 0 !important; }
   main > .container { width: 100%; max-width: 1100px; margin: 0 auto; }
   .an-boardrow { grid-template-columns: var(--an-bar-w) minmax(0, 640px); }
-  /* the chart goes below the board: it was drawn for the page's whole width, and its text shrinks with it */
+  /* the chart goes below the board: it was drawn for the page's whole width, and its text shrinks with it.
+     A window too narrow for that gets the one drawn small (exportSmallChart). */
   .an-export-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; }
   .an-export-fen { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px;
                    word-break: break-all; color: var(--mp-dim); }
@@ -628,8 +629,18 @@ const AN_EXPORT_RESET = `${FILE_BOARD_CSS}
                                      font-variant-numeric: tabular-nums; }
   .an-export-t th:first-child, .an-export-t td:first-child { text-align: left;
                                      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
-  .an-band-tip { display: none; }
+  .an-band-tip, .an-export-small { display: none; }
+  @media (max-width: 1050px) {
+    #an_bands { display: none; }
+    .an-export-small { display: block; max-width: 480px; }
+  }
 `;
+
+// the chart again, at its narrowest. Its fill has a name of its own: a browser may not paint with one that stands in the hidden chart.
+function exportSmallChart({steps, series}) {
+    const svg = bandsChart(steps, series, bandGeo(0, series.map(s => s.san)));
+    return `<div class="an-export-small">${svg.replaceAll('anBandFade', 'anBandFadeSmall')}</div>`;
+}
 
 // the chart's numbers as a table
 function exportBandTable(bands) {
@@ -661,7 +672,7 @@ async function exportPosition(btn) {
         wrap.innerHTML = `<div class="an-export-grid">`
             + `<div>${[$('an_pocket_top'), document.querySelector('.an-boardrow')]
                 .filter(el => el && !el.classList.contains('hidden')).map(el => el.outerHTML).join('')}</div>`
-            + `<div>${bands ? $('an_bands_wrap')?.outerHTML || '' : ''}</div></div>`;
+            + `<div>${bands ? ($('an_bands_wrap')?.outerHTML || '') + exportSmallChart(bands) : ''}</div></div>`;
         // the nav buttons are dead in a file with no scripts, and the move list repeats the Moves section
         wrap.querySelectorAll('.an-hit, .an-band-cursor, .tooltipped .info-tooltip, .an-nav, .an-movescell')
             .forEach(el => el.remove());

@@ -308,7 +308,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
     ok('...and a variant position with the same FEN as the chess one swept before', run(mine, 'maia') === null);
     variant = 'chess';
     ok('the export reads that, for the picture and the table',
-       /const bands = bandsFor\(pos\);/.test(src) && /\$\{bands \? \$\('an_bands_wrap'\)/.test(src) && /exportBandTable\(bands\)/.test(src));
+       /const bands = bandsFor\(pos\);/.test(src) && /\$\{bands \? \(\$\('an_bands_wrap'\)/.test(src) && /exportBandTable\(bands\)/.test(src));
 }
 // ---- OPT-19: one bad move ends one book game ----
 {
@@ -3193,7 +3193,8 @@ globalThis.largeBoardTable = () => {
         setTimeout: () => 0,
     });
     vm.runInContext(`const tr = (key, dflt, vars) => MephistoI18n.t(key, dflt, vars);\n`
-        + decls(aj, 'numText', 'exportBandTable', 'saveBlob', 'exportPosition'), c);
+        + 'const Core = {clamp: (v, lo, hi) => Math.max(lo, Math.min(hi, v))};\n'
+        + decls(aj, 'numText', 'exportBandTable', 'exportSmallChart', 'BAND_PX_PER_UNIT', 'bandGeo', 'BAND_GLYPH', 'bandSanWidth', 'bandX', 'BAND_LABEL_GAP', 'bandsChart', 'saveBlob', 'exportPosition'), c);
     {
         // numText: the page's language when MephistoI18n is loaded, plain toFixed when it is not (the logic tests)
         const n1 = vm.runInContext(decls(aj, 'numText') + '\nnumText(41.25, 1)', vm.createContext({}));
@@ -3204,6 +3205,11 @@ globalThis.largeBoardTable = () => {
         await vm.runInContext('exportPosition(null)', c);
         ok('SHOT-ANALYSIS-25: the export drops the nav buttons and the move list, which do nothing in a file with no scripts',
            removed.includes('.an-nav') && removed.includes('.an-movescell'), removed);
+        // measured at 400 px: the page-wide chart alone drew its text at 4 px there
+        ok('the export has the chart a second time, drawn small, with a fill of its own, and one of the two at any width',
+           (wrap.innerHTML.match(/class="an-export-small"><svg class="an-band-svg" viewBox="0 0 270 /g) || []).length === 1
+           && wrap.innerHTML.includes('id="anBandFadeSmall"') && wrap.innerHTML.includes('url(#anBandFadeSmall)') && !/anBandFade["')]/.test(wrap.innerHTML)
+           && /\.an-export-small \{ display: none; \}\s*@media \(max-width: \d+px\) \{\s*#an_bands \{ display: none; \}\s*\.an-export-small \{ display: block;/.test(declSrc(aj, 'AN_EXPORT_RESET')), wrap.innerHTML.slice(0, 300));
         const english = ['>Position<', '>Moves<', 'How often each move', 'Human model:', 'Written by', '<th>Rating</th>', 'lang="en"']
             .filter(s => html.includes(s));
         ok('ANALYSIS-VIS-12: a German export has no English headings, table header or footer, and says lang="de"',

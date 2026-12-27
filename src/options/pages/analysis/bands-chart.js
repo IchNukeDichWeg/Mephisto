@@ -201,4 +201,4 @@ function drawBands(host, steps, series) {
     }
 }
 
-export {BAND_COLOURS, drawBands};
+export {BAND_COLOURS, drawBands, bandsChart, bandGeo};
