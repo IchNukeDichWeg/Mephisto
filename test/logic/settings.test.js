@@ -406,10 +406,9 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     const st = run([F, T], ['page', 'cdp', 'off', 'cdp']);
     ok('SIMP-PUZZLESRC: picking writes both legacy keys (page clears the debugger, off clears both)',
        JSON.stringify(st) === JSON.stringify([['off', F, T], ['page', T, F], ['cdp', T, T], ['off', F, F], ['cdp', T, T]]), st);
-    ok('SIMP-PUZZLESRC: one row holds both hidden switches and the select; the worker keeps reading the two keys raw',
+    ok('SIMP-PUZZLESRC: one row holds both hidden switches and the select (the worker reads the two keys: background.test.js)',
        /<div class="set-row" id="puzzle_source_row">[\s\S]*?<input id="puzzle_capture_checkbox" type="checkbox" hidden[^>]*>\s*<input id="puzzle_capture_cdp_checkbox" type="checkbox" hidden[^>]*>\s*<select id="puzzle_source_view">/.test(gh)
-       && ['puzzle_capture', 'puzzle_capture_cdp'].every(k => (gh.match(new RegExp(`id="${k}_checkbox"`, 'g')) || []).length === 1)
-       && /on\('puzzle_mode'\) && on\('puzzle_capture'\) && on\('puzzle_capture_cdp'\)/.test(workerSource()));
+       && ['puzzle_capture', 'puzzle_capture_cdp'].every(k => (gh.match(new RegExp(`id="${k}_checkbox"`, 'g')) || []).length === 1));
 }
 // ---- audit 3.1.328 SYS-5: finishing a stopped update names the version it installed ----
 {

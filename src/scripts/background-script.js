@@ -1569,12 +1569,11 @@ const puzzleNet = {matched: 0, forwarded: 0, urls: []};   // urls: the last few 
 const PUZZLE_URLS_KEPT = 6;
 self.puzzleNetDebug = () => ({tabs: [...puzzleNetTabs], ...puzzleNet});
 
-// Both toggles, read fresh: values are JSON strings in this store, and "false" is a truthy string.
+// All three toggles, read fresh.
 async function puzzleNetWanted() {
   try {
-    const c = await chrome.storage.local.get(['puzzle_mode', 'puzzle_capture', 'puzzle_capture_cdp']);
-    const on = (k) => { try { return JSON.parse(c[k] ?? 'false') === true; } catch { return false; } };
-    return on('puzzle_mode') && on('puzzle_capture') && on('puzzle_capture_cdp');
+    const set = await Promise.all(['puzzle_mode', 'puzzle_capture', 'puzzle_capture_cdp'].map(k => storedJson(k, false)));
+    return set.every(v => v === true);
   } catch { return false; }
 }
 
@@ -1955,11 +1954,8 @@ chrome.action.onClicked.addListener((tab) => { if (tab.id) clickTab(tab.id); });
 // is no fix: the orphaned script's overlay and page listeners are still there.
 async function showReloadHint(tabId) {
   const KEY = 'panel.reload_the_page';
-  let lang = MephistoI18n.DEFAULT_LANG;
-  try { lang = JSON.parse((await chrome.storage.local.get('language')).language ?? 'null') || lang; } catch { /* unset */ }
-  const [own, en] = await Promise.all([lang, MephistoI18n.DEFAULT_LANG]
-    .map(l => MephistoI18n.fetchLocale(l).catch(() => null)));
-  const text = own?.[KEY] || en?.[KEY] || 'Reload this page - the extension was updated';
+  const {strings, en} = await panelStrings(await storedJson('language', MephistoI18n.DEFAULT_LANG).catch(() => MephistoI18n.DEFAULT_LANG));
+  const text = strings?.[KEY] || en?.[KEY] || 'Reload this page - the extension was updated';
   chrome.scripting.executeScript({target: {tabId}, args: [text], func: (msg) => {
     // the panel's own "starting" placeholder look, gone after 6 s or on a click
     const el = document.createElement('div');

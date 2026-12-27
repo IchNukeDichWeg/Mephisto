@@ -375,6 +375,9 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
             await v.set(key, 'true');
             eq(`WORKER: ...${key} switched off lets go of the open tab, and back on takes it again`, [off, v.did.splice(0)], [['detach 7'], ['attach 7', 'Network.enable 7']]);
         }
+        const odd = [];
+        for (const v of ['"true"', 'oops']) odd.push(await load(await worker({local: {...on, puzzle_capture_cdp: v}, tabs: [storm]}), storm));
+        eq('WORKER: ...a stored value that is no switch, or no JSON, counts as off', odd, [[], []]);
         const r = await worker({local: on, tabs: [storm]});
         await load(r, storm); r.store.local.puzzle_capture = 'false';
         eq('WORKER: ...and so does a reload after a switch the worker did not hear', await load(r, storm), ['detach 7']);
@@ -3399,8 +3402,9 @@ print(json.dumps([g['do_tbprobe']({'fen': f, 'path': '/'}) for f in sys.argv[2:]
 
 // ==== a toolbar click: the panel opens on every page, and an old tab says to reload (BACKGROUND2-RARE-4) ====
 (async () => {
+    const {fakeClock} = require('../fake-world');
     const b = workerSource();
-    const src = b.slice(b.indexOf('const PAGE_WAIT_MS = '), b.indexOf('function nativeTrace('));
+    const src = decls(b, ['storedJson', 'panelStrings']) + b.slice(b.indexOf('const PAGE_WAIT_MS = '), b.indexOf('function nativeTrace('));
     const MANIFEST = JSON.parse(source('manifest.json')), GONE = 'Could not establish connection. Receiving end does not exist.';
     // `world` is the tab's isolated world; its page scripts are in once `live`, `soon` asks later or after a load
     const tabWith = (world, {host = 'example.org', live = false, soon = Infinity, lang, sendError = GONE, loads = true} = {}) => {
@@ -3418,9 +3422,9 @@ print(json.dumps([g['do_tbprobe']({'fen': f, 'path': '/'}) for f in sys.argv[2:]
                 return [{documentId: 'D1', result: new Function('self', 'location', 'chrome', `return (${o.func})(...arguments[3])`)(world, {hostname: host}, {runtime: {id: 'x'}}, o.args)}];
             }}};
         const loc = {en: {'panel.reload_the_page': 'Reload this page - the extension was updated'}, de: {'panel.reload_the_page': 'Seite neu laden - die Erweiterung wurde aktualisiert'}};
-        const MephistoI18n = {DEFAULT_LANG: 'en', fetchLocale: async (l) => loc[l] || null};
-        t.ensurePage = new Function('chrome', 'MephistoI18n', 'setTimeout', src + '; return ensurePage;')(chrome, MephistoI18n, (f) => setTimeout(f, 0));
-        t.click = async (n = 1) => { while (n--) click({id: 7}); await new Promise(r => setTimeout(r, 40)); return [t.files.length, t.toggles, t.hints.length]; };
+        const MephistoI18n = {DEFAULT_LANG: 'en', localeTable: async (l) => loc[l] || null}, clock = fakeClock();
+        t.ensurePage = new Function('chrome', 'MephistoI18n', 'setTimeout', src + '; return ensurePage;')(chrome, MephistoI18n, clock.setTimeout);
+        t.click = async (n = 1) => { while (n--) click({id: 7}); await clock.run(); return [t.files.length, t.toggles, t.hints.length]; };
         return t;
     };
     const fresh = () => ({MephistoKeyGuard: true}), plain = tabWith(fresh());
