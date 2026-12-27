@@ -709,7 +709,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
             ok('GAP-24 (3.1.347): ...and a click on its nav entry tries again', S.calls.length === 1, S.calls);
             // the failure of a page already left must not replace the one on screen
             let fail; S = await shell('#review', P.page(), (real) => async (path, t = 'js') => { if (/review/.test(path)) await new Promise((r, j) => { fail = j; }); return real(path, t); });
-            S.click('settings/general'); await idle(); fail(new Error('late')); await idle();
+            S.click('settings/general'); await S.settle(); fail(new Error('late')); await S.settle();
             ok('GAP-24 (3.1.347): ...a late failure of a page already left touches nothing', S.calls.length === 1 && !S.content.kids, S.calls);
         }
     })().catch(e => { fails++; console.log('FAIL GAP-21 threw: ' + (e && e.stack || e)); }).finally(() => process.off('unhandledRejection', note));
