@@ -2799,6 +2799,9 @@ globalThis.largeBoardTable = () => {
     const css = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     ok('SHOT-ANALYSIS-27: Games is a .set-step, as Multi Lines and Threads are; the shell gives each its - and +, so the page brings none',
        ['an_match_games', 'an_lines_input', 'an_threads_input', 'an_hash_input'].every(id => new RegExp(`<span class="set-step"><input id="${id}"[^>]*></span>`).test(ah)) && !/set-step-btn/.test(ah));
+    // the note stands in #an_controls, which moves to the Shogi/Xiangqi column while the chess game waits
+    ok('"Play against the engine: ..." is a chess control: it goes with the others while Shogi or Xiangqi is on the board',
+       /<div class="an-playnote an-f-chess">/.test(ah) && /\.an-large-on :is\([^)]*\.an-f-chess[^)]*\) \{ display: none !important; \}/.test(css));
     ok('...the budget number is centred like the stepper fields', /\.an-pair > input\[type=number\] \{[^}]*text-align: center;/.test(css));
 }
 // ---- ANALYSIS-RARE-1: filling the form from the store is not a pick: no engine is rebuilt by it ----
