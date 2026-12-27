@@ -720,7 +720,15 @@ part('BOOT', async () => {
     eq('BOOT: a message with an answer keeps the line open for it; a failure is an answer too', [await say(() => Promise.resolve('V')), await say(() => Promise.reject(new Error('bad'))), await say(() => undefined), await say(() => 'plain')], [[true, ['V']], [true, [{error: 'bad'}]], [null, []], [null, []]]);
 });
 {
-    const read = (stored = {}) => world(['read_config', 'DEFAULT_ENGINE', 'ARROW_COLOR_KEYS', 'PLAYSTYLE_STYLES', 'ANALYSIS_LIMIT_MODES', 'clamp_compute_time'], {log: [], read_arrow_opacity: () => 80, arrow_eval_side_of: v => v, MephistoConfig: {get: k => stored[k] ?? null, defaultThreads: () => 4, engineDefaults, theme: () => 'dark', ARROW_COLORS: page.MephistoConfig.ARROW_COLORS, ARROW_PALETTES: ['default', 'colorblind', 'custom']}}).read_config();
+    // the real store over `stored`
+    const read = (stored = {}) => world(['read_config', 'DEFAULT_ENGINE', 'ARROW_COLOR_KEYS', 'PLAYSTYLE_STYLES', 'ANALYSIS_LIMIT_MODES', 'clamp_compute_time', 'read_arrow_opacity', 'arrow_eval_side_of'],
+        {log: [], MephistoConfig: Object.create(page.MephistoConfig, {get: {value: k => stored[k] ?? null}})}).read_config();
+    // Every setting of the panel: what a new install gets, and a stored value of its own for each. A setting that
+    // read_config does not name comes out as undefined and does nothing. "empty" changes only when a default does.
+    const want = JSON.parse(source('test/fixtures/panel-config.json')), keys = o => Object.keys(o).sort();
+    const got = {empty: read(), full: read(Object.fromEntries(Object.entries(want.full).map(([k, v]) => [k, JSON.stringify(v)])))};
+    const off = which => [...new Set([...keys(want[which]), ...keys(got[which])])].filter(k => JSON.stringify(got[which][k]) !== JSON.stringify(want[which][k])).map(k => [k, got[which][k], want[which][k]]);
+    eq('CONFIG: every setting has its default on a new install, and a stored value of its own is read', [off('empty'), off('full'), keys(want.full).filter(k => JSON.stringify(want.full[k]) === JSON.stringify(want.empty[k]))], [[], [], []]);
     const key = 'arrow_color_line1', col = v => read(v === undefined ? {} : {[key]: v})[key];
     eq('CONFIG: an arrow colour is read; a missing or damaged one is the default', [col('"#112233"'), col(), col('{bad')], ['#112233', '', '']);
     const eng = v => read({engine: v}).engine; eq('CONFIG: an engine that is gone, or not a name at all, is the default one', [eng('"maia3"'), eng('"lc0"'), eng('5'), read().engine], ['maia3', 'stockfish-19-nnue', 'stockfish-19-nnue', 'stockfish-19-nnue']);
