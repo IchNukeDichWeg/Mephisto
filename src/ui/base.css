@@ -55,4 +55,6 @@ input[type=range]::-webkit-slider-thumb {
     transition: opacity .12s, visibility .12s;
 }
 .mp-tip.on { visibility: visible; opacity: 1; transition-delay: .15s; }
-@media (prefers-reduced-motion: reduce) { .mp-tip { transition: none; } }
+
+/* the eval bar moves with each engine line; in the page the panel is in a shadow root, so * stops at its edge */
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; } }

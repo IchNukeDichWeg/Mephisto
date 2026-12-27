@@ -3388,7 +3388,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     for (const [label, evid] of [['with evidence', [{ level: 'low', text: 'a', note: 'n' }, { level: 'low', text: 'b', note: 'n' }]], ['with no data', []]]) {
         const list = kids(mk(evid));
         const evs = list.map((k, i) => i).filter(i => hasCls(list[i], 'rv-ev'));
-        ok(`CSS-7 (3.1.337): the column is h4, estimate box, then evidence rows (${label})`, list[0] && list[0].tag === 'h4' && hasCls(list[1], 'rv-est') && evs[0] === 2, list);
+        ok(`CSS-7 (3.1.337): the column is a heading, estimate box, then evidence rows (${label})`, list[0] && list[0].tag === 'h3' && hasCls(list[1], 'rv-est') && evs[0] === 2, list);
         if (!evs.length) continue;
         const first = none.some(s => matches(s, list, evs[0]));
         const later = evs.slice(1).some(i => none.some(s => matches(s, list, i)));
@@ -4866,9 +4866,9 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
         .filter(m => /[A-Za-z]/.test(m[2].replace(/&\w+;/g, '')) && !['rv_ee_update', 'rv_sf_get', 'rv_ccr_accept'].includes(m[1])).map(m => m[1]);
     ok('VIS-I18N-3: every worded button has a key, apart from the three review.js labels', !bareBtns.length, bareBtns);
     ok('VIS-I18N-3: the consent dialog, the username box, the eval bar, the nav arrows and the 4-player header are keyed',
-       /<h4 [^>]*data-i18n="rv\.consent_h">/.test(html) && /<p [^>]*data-i18n="rv\.consent_body">/.test(html) && /data-i18n-ph="rv\.user_ph"/.test(html)
+       /<h3 [^>]*data-i18n="rv\.consent_h">/.test(html) && /<p [^>]*data-i18n="rv\.consent_body">/.test(html) && /data-i18n-ph="rv\.user_ph"/.test(html)
        && /data-i18n-title="rv\.evaluation"/.test(html) && ['start', 'prev', 'next', 'end'].every(k => html.includes(`data-i18n-title="rv.nav_${k}"`))
-       && /<h3 data-i18n="rv\.4pc_h"/.test(html));
+       && /<h2 data-i18n="rv\.4pc_h"/.test(html));
     // run the real code under a German lookup: the consent countdown and the grade names follow the language
     const deT = (k, d, v) => String(k in de ? de[k] : d).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? v[x] : m));
     try {
@@ -5149,7 +5149,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
     ok('VIS-A11Y-11: the caution is a <dialog> named by its heading and paragraph',
        /<dialog id="rv_ccr_consent" [^>]*aria-labelledby="rv_ccr_consent_h"[^>]*aria-describedby="rv_ccr_consent_p"/.test(html)
-       && /<h4 id="rv_ccr_consent_h"/.test(html) && /<p id="rv_ccr_consent_p"/.test(html) && !/class="ccr-modal hidden"/.test(html));
+       && /<h3 id="rv_ccr_consent_h"/.test(html) && /<p id="rv_ccr_consent_p"/.test(html) && !/class="ccr-modal hidden"/.test(html));
     try {
         // the real gate over a fake dialog: showModal, focus on Cancel, Esc declines
         const timers = [], log = [];
@@ -5930,7 +5930,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
             const html = fn === 'exportDocument' ? await c.exportDocument() : (await c.exportHtml(null), c.saved[0]);
             ok('REVIEW2-VIS-18: a German export declares <html lang="de">, not "en"', /<html lang="de">/.test(html), html.slice(0, 80));
             ok('REVIEW2-VIS-18: ...and its English title, table heading, column names, phases and footer are marked lang="en"',
-               /<title lang="en">Game review/.test(html) && /<h3 class="set-h" lang="en">Every move/.test(html) && /<thead lang="en">/.test(html)
+               /<title lang="en">Game review/.test(html) && /<h2 class="set-h" lang="en">Every move/.test(html) && /<thead lang="en">/.test(html)
                && /<td lang="en">opening<\/td>/.test(html) && /<p class="rv-status" lang="en">Generated/.test(html)
                && /<b>Bester<\/b>/.test(html), html);
         } catch (e) { fails++; console.log('FAIL REVIEW2-VIS-18 threw: ' + (e && e.stack || e)); }

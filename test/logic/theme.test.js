@@ -45,6 +45,16 @@ ok('each theme states its scheme, so scrollbars and select lists follow it', /:r
        && /#mephisto-panel-body\.mephisto-dark, :host > \.mephisto-dark\s*\{[^}]*--mp-bg:\s*#16171b[^}]*color-scheme: dark;/.test(shadow)
        && !/:host(?!\s*>)/.test(shadow));
 }
+// ---- no heading level is skipped, and nothing slides for a reader who asked for less motion ----
+{
+    const dir = 'src/options/pages/', skipped = [];
+    for (const f of ['about/about', 'analysis/analysis', 'disclaimers/disclaimers', 'getting-started/getting-started', 'review/review', 'settings/general/general', 'settings/appearance/appearance']) {
+        let last = 1;   // the page title of options.html
+        for (const [, n] of read(`${dir}${f}.html`).matchAll(/<h([1-6])\b/g)) { if (+n > last + 1) skipped.push(`${f}: h${last} to h${n}`); last = +n; }
+    }
+    eq('HEADINGS: every options page goes down one level at a time', skipped, []);
+    ok('MOTION: the shared sheet stops every transition under prefers-reduced-motion', /@media \(prefers-reduced-motion: reduce\) \{ \*, ::before, ::after \{ transition: none !important; \} \}/.test(read('src/ui/base.css')));
+}
 // ---- the plain controls (src/ui/base.css) ----
 {
     const base = plain(read('src/ui/base.css')), shadow = plain(themedPanelCss()), sheets = ['src/options/options.css', 'src/popup/popup.css'];

@@ -235,7 +235,7 @@ function renderStrength() {
             .filter(k => s.phases[k])
             .map(k => `<span><b>${esc(phaseLabel(k))}</b> ${s.phases[k].best}</span>`).join('');
         return `<div class="rv-card">
-            <h4>${esc(playerName(color))}</h4>
+            <h3>${esc(playerName(color))}</h3>
             <div class="rv-big">${s.best}</div>
             <div class="rv-kv"><span>Ratings this game cannot tell apart</span><span>${spread}</span></div>
             <div class="rv-kv"><span>Decisions it is drawn from</span><span>${s.n}</span></div>
@@ -271,7 +271,7 @@ function renderStrength() {
                  + `${alt}</li>`;
         }).join('');
         return `<div class="rv-str-ev">
-            <h4>${esc(playerName(color))} reads as ${s.best}, not ${s.rival} - because of these</h4>
+            <h3>${esc(playerName(color))} reads as ${s.best}, not ${s.rival} - because of these</h3>
             <ol>${rows}</ol></div>`;
     };
     $('rv_strength_evidence').innerHTML = evidence('w', st.w) + evidence('b', st.b);
@@ -280,7 +280,7 @@ function renderStrength() {
     const opt = (sel) => st.bands.map(b => `<option value="${b}"${b === sel ? ' selected' : ''}>${b}</option>`).join('');
     const a0 = st.bands[0], b0 = st.bands[st.bands.length - 1];
     $('rv_strength_compare').innerHTML = `
-        <h4>Compare two ratings</h4>
+        <h3>Compare two ratings</h3>
         <div class="rv-str-cmp-ctl">
             <select id="rv_cmp_a" class="browser-default" aria-label="${esc(tr('rv.cmp_first', 'First rating'))}">${opt(a0)}</select>
             <span>vs</span>

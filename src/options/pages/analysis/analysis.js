@@ -813,12 +813,12 @@ async function exportPosition(btn) {
 <title>${esc(posH)} - ${esc(pos.fen.split(' ')[0].slice(0, 24))}</title>
 <style>${css}</style>
 </head><body><main><div class="container">
-<h3 class="set-h">${esc(posH)}</h3>
+<h2 class="set-h">${esc(posH)}</h2>
 ${wrap.innerHTML}
-<h3 class="set-h">FEN</h3>
+<h2 class="set-h">FEN</h2>
 <p class="an-export-fen">${esc(fullFen(pos))}</p>
-${pgn ? `<h3 class="set-h">${esc(tr('an.lg_moves', 'Moves'))}</h3><p class="an-export-fen">${esc(pgn)}</p>` : ''}
-${bands ? `<h3 class="set-h">${esc(tr('an.export_h_bands', 'How often each move is played, by rating'))}</h3>
+${pgn ? `<h2 class="set-h">${esc(tr('an.lg_moves', 'Moves'))}</h2><p class="an-export-fen">${esc(pgn)}</p>` : ''}
+${bands ? `<h2 class="set-h">${esc(tr('an.export_h_bands', 'How often each move is played, by rating'))}</h2>
 <p class="an-status">${esc(tr('an.export_human_note', 'Human model: {model}. Each figure is that move\'s share of ALL legal moves at that rating, so a row summing to under 100% is the rest of the moves, not a rounding error.', {model: human}))}</p>
 ${exportBandTable(bands)}` : ''}
 <p class="an-status">${esc(tr('an.export_footer', 'Written by the Mephisto Chess Extension. Everything in this file was computed on the machine that wrote it; nothing was uploaded.'))}</p>

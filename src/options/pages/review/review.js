@@ -617,7 +617,7 @@ function render4pc() {
         const byMatch = r.accuracy[t] == null && m && r.isFfa;
         // one decimal always, as the 2-player cards: side by side, '90%' and '87.3%' read as two precisions
         const headline = r.accuracy[t] != null ? r.accuracy[t].toFixed(1) + '%' : (byMatch ? `${m.hit}/${m.of}` : ' - ');
-        return `<div class="rv4-team"><h4>${esc(name)}</h4>`
+        return `<div class="rv4-team"><h3>${esc(name)}</h3>`
              + `<div class="rv4-acc">${headline}</div>`
              + `<div class="rv4-sub">${esc(byMatch ? tr('rv.4pc_engine_move', 'engine\'s move') : tr('rv.4pc_accuracy', 'accuracy'))} · ${named || esc(tr('rv.4pc_clean', 'clean'))}</div></div>`;
     }).join('');
@@ -1054,7 +1054,7 @@ function renderCards() {
                 + `<b>${ph[k].acc == null ? '-' : ph[k].acc.toFixed(0) + '%'}</b></span>`).join('')}</div>`
             : '';
         return `<div class="rv-card">
-            <h4>${esc(playerLine(color))}</h4>
+            <h3>${esc(playerLine(color))}</h3>
             <div class="rv-big">${acc == null ? ' - ' : acc.toFixed(1) + '%'}</div>
             <div class="rv-sub">${esc(ind.moves === 1 ? tr('rv.card_accuracy_one', 'accuracy over 1 move')
                 : tr('rv.card_accuracy', 'accuracy over {n} moves', {n: ind.moves}))}</div>
@@ -1283,7 +1283,7 @@ function renderTimeCards() {
         const labels = TIME_BUCKETS.map(([, lab], i) =>
             `<span>${i % 2 === 0 ? lab : ''}</span>`).join('');
         return `<div class="rv-card">
-            <h4>${esc(playerName(color))} - clock</h4>
+            <h3>${esc(playerName(color))} - clock</h3>
             <div class="rv-str-curve">${bars}</div>
             <div class="rv-time-labels">${labels}</div>
             <div class="rv-kv" style="margin-top:8px"><span>Longest think</span><span>${fmtThink(Math.max(...secs))}</span></div>
@@ -1492,7 +1492,7 @@ function renderIndicators() {
             <span class="rv-ev-flag rv-ev-${est.level}">${esc(est.level)}</span>
             <b>Overall estimate</b>
             <span class="rv-est-text">${esc(est.text)}</span></div>`;
-        return `<div class="rv-ind-col"><h4>${esc(playerName(color))}</h4>${head}`
+        return `<div class="rv-ind-col"><h3>${esc(playerName(color))}</h3>${head}`
             + `${items || '<div class="rv-ev">Not enough data.</div>'}</div>`;
     };
     $('rv_indicators').innerHTML = col('w') + col('b');
@@ -1565,7 +1565,7 @@ function renderHumanReport() {
             ? `<div class="rv-sub" style="margin-top:10px">Engine's move, not the human model's: `
               + odd.map(m => `<a href="#" data-ply="${m.ply}">${esc(moveLabel(m))}</a>`).join(', ') + '</div>'
             : '';
-        return `<div class="rv-card"><h4>${esc(playerName(color))}</h4>${rows}${oddList}</div>`;
+        return `<div class="rv-card"><h3>${esc(playerName(color))}</h3>${rows}${oddList}</div>`;
     };
     $('rv_human_cards').innerHTML = col('w') + col('b');
     renderHumanChart();
@@ -1631,7 +1631,7 @@ function renderBatch() {
     }).sort((a, b) => b.games - a.games);
 
     $('rv_batch_players').innerHTML = pooled.map(p => `<div class="rv-card">
-        <h4>${esc(p.name)}</h4>
+        <h3>${esc(p.name)}</h3>
         <div class="rv-big">${p.acc == null ? ' - ' : p.acc.toFixed(1) + '%'}</div>
         <div class="rv-sub">mean accuracy over ${p.games} game${p.games === 1 ? '' : 's'},
             ${p.ind.moves} move${p.ind.moves === 1 ? '' : 's'}</div>

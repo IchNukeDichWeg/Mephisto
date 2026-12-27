@@ -100,7 +100,7 @@ function exportMoveTable() {
               + (m.maiaRank ? ` (#${m.maiaRank})` : '') : ''}</td>
         <td lang="en">${esc(Core.phaseOf(m.ply, report.phases || {}))}</td>
     </tr>`).join('\n');
-    return `<section class="set-sec"><h3 class="set-h" lang="en">Every move</h3>
+    return `<section class="set-sec"><h2 class="set-h" lang="en">Every move</h2>
       <table class="rv-table"><thead lang="en"><tr>
         <th>Move</th><th>Quality</th><th>Eval</th><th>Lost (cp)</th><th>Rank</th><th>Time (s)</th>
         <th>Engine</th><th>Human model</th><th>Phase</th>
@@ -166,7 +166,7 @@ async function exportDocument() {
 </head><body><main><div class="container">
 ${wrap.innerHTML}
 ${exportMoveTable()}
-<section class="set-sec"><h3 class="set-h">PGN</h3>
+<section class="set-sec"><h2 class="set-h">PGN</h2>
   <pre class="rv-pgn-out">${esc(report.pgnText || '')}</pre></section>
 <p class="rv-status" lang="en">Generated ${esc(Core.formatDate(localPgnDate(new Date())))}
  by the Mephisto Chess Extension. The analysis in this file was produced on the machine that wrote it;

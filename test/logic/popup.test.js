@@ -1871,7 +1871,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 { const psrc = panelSource(); const csrc = contentSource();
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     ok('Settings: the Engine dropdown is an ordinary row under an ordinary heading',
-       /<h3 data-i18n="panel\.engine" class="set-h">Engine<\/h3>/.test(gh) && /<div class="set-ctl">\s*<select id="engine_select">/.test(gh)); }
+       /<h2 data-i18n="panel\.engine" class="set-h">Engine<\/h2>/.test(gh) && /<div class="set-ctl">\s*<select id="engine_select">/.test(gh)); }
 { const psrc = panelSource(); const csrc = contentSource();
     ok('the click path is warmed on the first position of a panel with Autoplay on, once', /if \(!clicker_warmed && config\.autoplay && !config\.help_mode && !config\.manual_mode && !config\.python_autoplay_backend\) \{\s*clicker_warmed = true;\s*try \{ chrome\.runtime\.sendMessage\(\{cdpWarm: true\}/.test(psrc)); }
 { const psrc = panelSource(); const csrc = contentSource();

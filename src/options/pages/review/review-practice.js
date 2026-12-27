@@ -41,7 +41,7 @@ function createPractice(page) {
             + rows.map(r => `<tr><td>${esc(r.key)}${r.side ? `<div class="rv-sub">${esc(side[r.side])}</div>` : ''}</td>${num(r.games, 0)}${num(r.score, 0)}${num(r.accuracy, 1)}${num(r.mistakes, 1)}</tr>`).join('') + '</tbody></table>' : '');
         const notes = [tr('rv.hist_min', 'A month or an opening shows up here from {n} games on.', {n: Store.HISTORY_MIN})];
         if (h.used < h.of) notes.push(tr('rv.hist_same', 'Accuracy and mistakes come from {n} of {of} games, the ones reviewed with the same engine and search limit; another depth does not compare.', {n: h.used, of: h.of}));
-        return `<h4 class="rv-hist-h">${esc(tr('rv.hist_h', 'My history'))}</h4>${table(tr('rv.hist_month', 'Month'), h.months)}${table(tr('rv.hist_opening', 'Opening'), h.openings)}<div class="rv-sub">${esc(notes.join(' '))}</div>`;
+        return `<h3 class="rv-hist-h">${esc(tr('rv.hist_h', 'My history'))}</h3>${table(tr('rv.hist_month', 'Month'), h.months)}${table(tr('rv.hist_opening', 'Opening'), h.openings)}<div class="rv-sub">${esc(notes.join(' '))}</div>`;
     }
 
     // With nothing due the button still practises: the resting ones, longest wait first.

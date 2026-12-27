@@ -98,7 +98,7 @@ html.dark .rv-status.rv-bad { color: #e06060; }   /* #d15050 was 4.2:1 on the da
     border-radius: 4px;
     background: var(--mp-raised);
 }
-.rv-card h4 {
+.rv-card h3 {
     margin: 0 0 8px;
     font-size: 12px;
     font-weight: 600;
@@ -143,7 +143,7 @@ html.dark .rv-status.rv-bad { color: #e06060; }   /* #d15050 was 4.2:1 on the da
 @container (max-width: 600px) { .rv-summary { grid-template-columns: 1fr; } }
 
 #rv_cards .rv-card { padding: 9px 11px; }
-#rv_cards .rv-card h4 { margin: 0 0 4px; font-size: 11px; }
+#rv_cards .rv-card h3 { margin: 0 0 4px; font-size: 11px; }
 #rv_cards .rv-big { font-size: 21px; }
 #rv_cards .rv-sub { font-size: 11.5px; margin-top: 1px; margin-bottom: 6px; }
 #rv_cards .rv-kv { font-size: 12px; padding: 0; line-height: 1.45; }
@@ -167,7 +167,7 @@ html.dark .rv-status.rv-bad { color: #e06060; }   /* #d15050 was 4.2:1 on the da
 .rv-str-phase b { font-weight: 600; color: var(--mp-mute); margin-right: 3px; }
 
 .rv-str-ev { margin-bottom: 14px; }
-.rv-str-ev h4 { margin: 0 0 6px; font-size: 12.5px; font-weight: 600; color: var(--mp-mute); }
+.rv-str-ev h3 { margin: 0 0 6px; font-size: 12.5px; font-weight: 600; color: var(--mp-mute); }
 .rv-str-ev ol { margin: 0; padding-left: 20px; }
 .rv-str-ev li { font-size: 13px; padding: 2px 0; }
 .rv-str-ev a, .rv-str-cmp-tbl a { color: var(--mp-text); text-decoration: none; font-weight: 600; }
@@ -177,7 +177,7 @@ html.dark .rv-status.rv-bad { color: #e06060; }   /* #d15050 was 4.2:1 on the da
 .rv-str-alt { color: var(--mp-dim); font-style: italic; }
 
 .rv-str-compare { margin-top: 8px; }
-.rv-str-compare h4 { margin: 0 0 8px; font-size: 12.5px; font-weight: 600; color: var(--mp-mute); }
+.rv-str-compare h3 { margin: 0 0 8px; font-size: 12.5px; font-weight: 600; color: var(--mp-mute); }
 .rv-str-cmp-ctl { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--mp-dim); }
 .rv-str-cmp-ctl select { padding: 3px 6px; border: 1px solid var(--mp-ctl); border-radius: 4px;
     background: var(--mp-raised); color: var(--mp-text); font: inherit; }
@@ -419,7 +419,7 @@ html.dark .rv-player .rv-p-title { color: #c9a227; }
 }
 
 .rv-indicators { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; }
-.rv-ind-col h4 {
+.rv-ind-col h3 {
     margin: 0 0 10px;
     font-size: 13px;
     font-weight: 600;
@@ -532,8 +532,8 @@ html.dark .rv-ev-strong  { color: #e06060; }
 .ccr-modal { padding: 0; border: none; background: transparent; max-width: 472px; overflow: visible; }
 .ccr-modal::backdrop { background: rgba(0, 0, 0, 0.55); }
 .ccr-modal-box { background: var(--mp-raised, #1c1e20); color: var(--mp-text); border: 1px solid var(--mp-hair); border-radius: 10px; max-width: 440px; margin: 16px; padding: 20px 22px; box-shadow: 0 12px 44px rgba(0, 0, 0, 0.5); }
-/* #e0a53f was 2.1:1 on the light box, #9a5d00 is 5.0:1; dark mode takes html.dark h4 (var(--mp-text)) */
-.ccr-modal-box h4 { margin: 0 0 10px; color: var(--mp-warn); font-size: 16px; font-weight: 700; }
+/* #e0a53f was 2.1:1 on the light box, #9a5d00 is 5.0:1; dark mode takes html.dark h3 (var(--mp-text)) */
+.ccr-modal-box h3 { margin: 0 0 10px; color: var(--mp-warn); font-size: 16px; font-weight: 700; }
 .ccr-modal-box p { margin: 0 0 16px; font-size: 13.5px; line-height: 1.55; }
 .ccr-modal-btns { display: flex; gap: 10px; justify-content: flex-end; }
 .ccr-modal-btns .set-btn[disabled] { opacity: 0.45; cursor: not-allowed; }
@@ -619,7 +619,7 @@ html.dark .rv-h3 { background: #2f7d41; }
 .rv4-side { flex: 1 1 340px; min-width: 300px; }
 .rv4-teams { display: flex; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
 .rv4-team { flex: 1 1 160px; border: 1px solid var(--mp-line); border-radius: 8px; padding: 10px 12px; }
-.rv4-team h4 { margin: 0 0 4px; font-size: 13px; color: var(--mp-text); }
+.rv4-team h3 { margin: 0 0 4px; font-size: 13px; color: var(--mp-text); }
 .rv4-team .rv4-acc { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--mp-text); }
 .rv4-team .rv4-sub { color: var(--mp-mute); font-size: 11.5px; }
 .rv4-team .rv4-count { color: var(--rv-t); font-weight: 600; }
