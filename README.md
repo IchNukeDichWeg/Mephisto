@@ -17,7 +17,8 @@ move on the board or plays it for you with human timing, and it reviews finished
 **chess.com's own Game Review**. It also has a **[Trap Door Chess analysis board](#trap-door-chess)** for chess.com's
 variant with the shrinking board.
 
-Click the toolbar icon for a floating panel that stays open while you play.
+Click the toolbar icon for a floating panel that stays open while you play. The pictures below show the real panel
+in front of a stand-in page with invented games and puzzles.
 
 <img src="https://raw.githubusercontent.com/IchNukeDichWeg/Mephisto/master/docs/analysis-lines.png" alt="Analysis with five candidate lines drawn on the board" width="82%">
 
@@ -177,9 +178,9 @@ own sections below.
 
 <img src="https://raw.githubusercontent.com/IchNukeDichWeg/Mephisto/master/docs/multiple-lines.png" alt="Three candidate lines, each with its own coloured arrow" width="49%"> <img src="https://raw.githubusercontent.com/IchNukeDichWeg/Mephisto/master/docs/opening-explorer.png" alt="The opening explorer, with each book move drawn on the board" width="49%">
 
-<img src="https://raw.githubusercontent.com/IchNukeDichWeg/Mephisto/master/docs/read-from-screen.png" alt="Reading a position straight off a YouTube video" width="70%">
+<img src="https://raw.githubusercontent.com/IchNukeDichWeg/Mephisto/master/docs/read-from-screen.png" alt="Reading a position off a video, with the squares it is least sure of named" width="70%">
 
-*Three candidate lines · the explorer's book moves · reading a position off a YouTube video, naming its
+*Three candidate lines · the explorer's book moves · reading a position off a video, naming its
 least-confident squares.*
 
 ### The Analysis page
@@ -280,11 +281,11 @@ between that number and twice it, at random.
 
 ### Puzzles
 
-<img src="https://raw.githubusercontent.com/IchNukeDichWeg/Mephisto/master/docs/puzzle-database.png" alt="3999 - as high as the Lichess puzzle rating goes" width="49%"> <img src="https://raw.githubusercontent.com/IchNukeDichWeg/Mephisto/master/docs/hotkeys.png" alt="The hotkeys page, each action rebindable" width="49%">
+<img src="https://raw.githubusercontent.com/IchNukeDichWeg/Mephisto/master/docs/puzzle-database.png" alt="A puzzle answered from the puzzle database, its solution drawn on the board" width="49%"> <img src="https://raw.githubusercontent.com/IchNukeDichWeg/Mephisto/master/docs/hotkeys.png" alt="The hotkeys page, each action rebindable" width="49%">
 
-<img src="https://raw.githubusercontent.com/IchNukeDichWeg/Mephisto/master/docs/puzzle-database.gif" alt="Hardest (+600) puzzles solved back to back, from the database rather than searched" width="70%">
+<img src="https://raw.githubusercontent.com/IchNukeDichWeg/Mephisto/master/docs/puzzle-database.gif" alt="Five puzzles solved back to back, from the database rather than searched" width="70%">
 
-*3999 is the ceiling · every action rebindable · hardest (+600) puzzles back to back, from the database rather than
+*A solution from the database · every action rebindable · five puzzles back to back, from the database rather than
 searched ([full clip](https://github.com/IchNukeDichWeg/Mephisto/blob/master/docs/puzzle-database.mp4)).*
 
 **Puzzle Mode** optimises for solving speed. It turns itself on when you open a puzzle page and off when you leave;
