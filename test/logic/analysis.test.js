@@ -2793,6 +2793,12 @@ globalThis.largeBoardTable = () => {
         .map(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8'))['rv.budget'] || '').filter(t => /\s/.test(t.trim()));
     ok('...every locale\'s "Budget" is one word', oneWord.length === 0, oneWord);
 }
+// ---- the box to load from is one line high, whatever is in it: a PGN has line breaks of its own ----
+{
+    const rule = /\.an-top \.set-ta \{([^}]*)\}/.exec(fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.css', 'utf8'))?.[1] || '';
+    const height = +/ height: (\d+)px/.exec(rule)?.[1], line = +/font: [^;/]*\/(\d+)px/.exec(rule)?.[1];
+    ok('ANALYSIS: a line of the PGN box fills it inside its two borders, so no half of a second line shows', height === line + 2 && / padding: 0 \d+px;/.test(rule) && /white-space: pre;/.test(rule), rule);
+}
 // ---- SHOT-ANALYSIS-27: the match's Games field is a -/+ stepper like the setup numbers, locked with it mid-match ----
 {
     const ah = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.html', 'utf8');
