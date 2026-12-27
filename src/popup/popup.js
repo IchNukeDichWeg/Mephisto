@@ -33,8 +33,6 @@ const popup = {
     get ENGINE_CLIENT() { return ENGINE_CLIENT; },
     get err_line() { return err_line; },
     get esc_html() { return esc_html; },
-    get eval_history() { return eval_history; },
-    get eval_history_game() { return eval_history_game; },
     get fen_cache() { return fen_cache; },
     get FEN_PLACEMENT_RE() { return FEN_PLACEMENT_RE; },
     get fmt_num() { return fmt_num; },
@@ -66,9 +64,9 @@ const popup = {
     get threat_human_elo() { return threat_human_elo; },
     get turn() { return turn; },
     copy_diagnostics, copy_to_button, current_pgn, draw_moves, engine_to_return_to, format_nps, fresh_timing,
-    game_fullmove, hold_idle_reason, line_color, line_cp_ours, live_stats, lookup_cooling, manual_play,
-    move_owners_off, native_error_detail, native_host_missing, native_send, notate, other_rules, our_side,
-    panel_body, panel_reload, push_config, pv_walk_back, pv_walk_forward, request_clear_hint,
+    game_fullmove, graded_game, hold_idle_reason, line_color, line_cp_ours, live_stats, lookup_cooling,
+    manual_play, move_owners_off, native_error_detail, native_host_missing, native_send, notate, other_rules,
+    our_side, panel_body, panel_reload, push_config, pv_walk_back, pv_walk_forward, request_clear_hint,
     request_console_log, request_draw_hint, request_remote_configure, resolve_click_tab, review_game,
     send_engine_uci, send_to_active_tab, set_detection_status, set_html, set_idle_reason, set_text,
     stored_engine, tablebase_category_for_us, toggle_calculating, toggle_compact, update_best_move,
@@ -2336,9 +2334,10 @@ function send_eval_overlay() {
     const r = eval_overlay_last;
     // the graph and Live Stats ride this message too, so it is not gated on the bar's own toggle
     if (!r || !(config.eval_bar || config.eval_history || config.live_stats)) return;
+    const {evals} = graded_game();
     request_draw_eval_bar({frac: r.frac, text: r.text, winningWhite: r.winningWhite, bar: !!config.eval_bar,
-                           history: config.eval_history ? eval_history : null,
-                           stats: config.live_stats ? live_stats(eval_history) : null,
+                           history: config.eval_history ? evals : null,
+                           stats: config.live_stats ? live_stats(evals) : null,
                            phases: (r.phases && config.eval_history)
                                ? game_phases(premove_tracker.startFen, premove_tracker.moves) : null});
 }
@@ -3419,9 +3418,7 @@ function request_tablebase(fen) {
         if (res.category === 'unknown') return;
         if (fen !== tablebase_wanted) return;
         tablebase_data = {fen, ...res};
-        // for the grades too: after the last engine frame record_eval_history would never copy it
-        const facts = ply_facts.findLast(p => p?.fen === fen);
-        if (facts) facts.tb = res.category;
+        grade_with_tablebase(fen, res.category);
         console.log(`Tablebase: ${res.category} (dtz ${res.dtz}, dtm ${res.dtm}) -> ${res.moves[0].uci}`);
         // The engine answered first: rewrite the readout and redraw with the tablebase move (a move
         // already played stays played; this repairs the announcement).
@@ -5078,9 +5075,9 @@ function reset_for_new_game() {
     game_max_clock_s = last_clocks?.mine ?? 0;
     reset_opponent_prep();
     reset_end_game();
-    session_note_game(eval_history, eval_history_game, eval_history_side);   // fold into the session totals first
-    eval_history = []; eval_seen = []; ply_facts = [];   // the facts too: left behind, they graded the new game
-    last_logged_class = [];
+    const {evals, start, side} = graded_game();
+    session_note_game(evals, start, side);   // fold into the session totals first
+    reset_game_grades();
 }
 
 // SIZE THE SEARCH TO THE PACE: a clock-aware mode's think time becomes a deeper search, never under
@@ -6017,7 +6014,7 @@ const HUMANIZE_LABEL = {
 // graded (book moves score 100%, so the first few say nothing).
 function humanize_game_run() {
     try {
-        const s = live_stats(eval_history)[our_side()];
+        const s = live_stats(graded_game().evals)[our_side()];
         return (s && s.moves >= HUMANIZE_TARGET_MIN_MOVES && Number.isFinite(s.accuracy))
             ? {acc: s.accuracy, n: s.moves} : null;
     } catch (e) { return null; }
@@ -7273,6 +7270,16 @@ function request_clear_hint() {
 let eval_history = [];
 let eval_history_game = null; // the startFen this history belongs to; a new game resets it
 let eval_history_side = null; // the side we played while it was recorded, for the session fold
+
+// The history as the rest of the panel reads it: the evals so far, their start position and our side in that game
+function graded_game() { return {evals: eval_history, start: eval_history_game, side: eval_history_side}; }
+// A new game. The facts go too: left behind, they graded the new game.
+function reset_game_grades() { eval_history = []; eval_seen = []; ply_facts = []; last_logged_class = []; }
+// A tablebase answer that came after the last engine frame: record_eval_history would never copy it.
+function grade_with_tablebase(fen, category) {
+    const facts = ply_facts.findLast(p => p?.fen === fen);
+    if (facts) facts.tb = category;
+}
 
 // Game phases, ported from scalachess Divider.scala so the dividers land where lichess puts them:
 //   midgame = first position where  majorsAndMinors <= 10  OR  backrankSparse  OR  mixedness > 150

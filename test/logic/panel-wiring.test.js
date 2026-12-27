@@ -283,7 +283,7 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
 }
 // ---- a new position: the paint, the clicks, the fresh game, the countdown ----
 {
-    const go = (name, state, ...args) => { const st = {log: [], config: {}, ...state}; const r = world([name, 'forget_book', 'forget_opponent_pace'], st)[name](...args); return {st, log: st.log, r}; };
+    const go = (name, state, ...args) => { const st = {log: [], config: {}, ...state}; const r = world([name, 'forget_book', 'forget_opponent_pace', 'graded_game', 'reset_game_grades'], st)[name](...args); return {st, log: st.log, r}; };
     const paint = (config, board) => go('paint_new_position', {config, board: board ?? {position(f) { B.push(f); }}}, 'F').log, B = [];
     eq('POS: a new position gives the board back from 4PC, then clears the arrows and the page badge', [paint({class_on_board: true}), paint({}), B], [['hide_4pc_board', 'clear_annotations', 'send_to_active_tab {"clearMoveClass":true}'], ['hide_4pc_board', 'clear_annotations'], ['F', 'F']]);
     eq('POS: a board that is not built yet does not stop the position', go('paint_new_position', {board: null}, 'F').log, ['hide_4pc_board']);

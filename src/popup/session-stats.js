@@ -3,7 +3,7 @@
 // (the panel state it reads, live) and takes what it returns.
 self.MephistoParts.sessionStats = function (popup) {
 
-const {our_side, live_stats, fmt_num, i18n} = popup;
+const {our_side, live_stats, graded_game, fmt_num, i18n} = popup;
 
 // SESSION STATS: games, moves and real think time, to check the pacing settings against. Kept in
 // chrome.storage.local with its local DAY so a reload does not reset it; a new day starts a new count.
@@ -28,7 +28,7 @@ function session_fresh() {
 function session_game_id() {
     let page = '';
     try { page = location.host + location.pathname.replace(/\/(white|black)\/?$/, ''); } catch (e) { /* no page */ }
-    return `${page}|${popup.eval_history_game || ''}`;
+    return `${page}|${graded_game().start || ''}`;
 }
 
 function session_fold(g) {
@@ -102,7 +102,7 @@ function session_note_game(history, gameKey, side = our_side()) {
 function session_live_accuracy() {
     try {
         // no "already folded" check: every normal game shares a start FEN; the history is cleared at the fold
-        const acc = live_stats(popup.eval_history)[our_side()]?.accuracy;
+        const acc = live_stats(graded_game().evals)[our_side()]?.accuracy;
         return Number.isFinite(acc) ? acc : null;
     } catch (e) { return null; }
 }

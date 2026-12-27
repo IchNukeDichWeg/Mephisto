@@ -38,8 +38,8 @@ const FOURPC_SEARCH = ['fourpc_team', 'fourpc_position', 'on_new_pos_4pc', 'four
 // the panel's settings wiring: init_quick_settings and every function it calls that is declared for it
 const QUICK_SETTINGS = ['init_quick_settings', ...[...declSrc(panelSource(), 'init_quick_settings').matchAll(/^    (\w+)\(\);/gm)].map(m => m[1]),
     'on_toggle_changed', 'save_setting', 'change_setting'];
-// Session Stats, whole (src/popup/session-stats.js)
-const SESSION_BLOCK = ['SESSION_KEY', 'SESSION_OPEN_MAX', 'session_day', 'session_fresh', 'session_game_id', 'session_fold', 'session',
+// Session Stats, whole (src/popup/session-stats.js), and what it reads of the game's evals
+const SESSION_BLOCK = ['graded_game', 'SESSION_KEY', 'SESSION_OPEN_MAX', 'session_day', 'session_fresh', 'session_game_id', 'session_fold', 'session',
     'session_my_game', 'session_restore', 'session_save', 'session_note_move', 'session_note_game', 'session_live_accuracy',
     'session_stats_label'];
 // opponent prep, the session line, the end-game rules and the player book: several blocks run them together
@@ -639,7 +639,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
         + 'function live_stats(h) { return (h && h.length) ? STATS : {white: {accuracy: null}, black: {accuracy: null}}; }\n'
         + 'var STORE = {};\n'
         + 'var MephistoConfig = {get: (k) => (k in STORE) ? STORE[k] : null, set: (k, v) => { STORE[k] = v; }};\n'
-        + 'var eval_history = [0.5, 0.5]; var eval_history_game = "game-1";\n'
+        + 'var eval_history = [0.5, 0.5]; var eval_history_game = "game-1", eval_history_side = null;\n'
         + declsOf(pj, SESSION_BLOCK), s2);
     vm.runInContext('session = session_fresh();', s2);
     eq('nothing has happened, so nothing is said', s2.session_stats_label(), '');
@@ -1532,7 +1532,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 {
     const psrc = panelSource();
     ok('session: the finished game is folded and its history cleared, and the live game always counts (no start-FEN "folded" check)',
-       /session_note_game\(eval_history, eval_history_game, eval_history_side\);[\s\S]{0,400}eval_history = \[\];/.test(psrc) && !/session\.folded/.test(psrc));
+       /session_note_game\(evals, start, side\);[^\n]*\n\s*reset_game_grades\(\);/.test(psrc) && !/session\.folded/.test(psrc));
 }
 {
     const psrc = panelSource();
@@ -4703,7 +4703,7 @@ print(json.dumps(r))`;
         vm.runInContext(`var config = {tablebase: true, variant: 'chess', book_play: true, puzzle_mode: false}, PANEL_BOOTED = true, last_eval = {fen: ''}, ply_facts = [];
             var update_best_move_suffix = () => {}, move_possible_here = () => true;`
             + declSrc(psrc, 'piece_count') + '\n' + sl('const TABLEBASE_MAX_MEN = 7;', 'function clamp_compute_time(') + sl('function tablebase_pick(fen)', '\n}\n') + '\n}\n'
-            + sl('let own_book = null;', 'function request_own_book(') + sl('function request_own_book(fen)', '\n}\n') + '\n}\n' + `
+            + declSrc(psrc, 'grade_with_tablebase') + '\n' + sl('let own_book = null;', 'function request_own_book(') + sl('function request_own_book(fen)', '\n}\n') + '\n}\n' + `
             var A = '8/8/8/4k3/8/8/4P3/4K3 b - - 0 1', B = '8/8/8/3k4/8/8/4P3/4K3 w - - 1 2';
             var ans = (p) => p.m.tablebaseLookup ? {category: 'win', dtz: 1, moves: [{uci: p.m.tablebaseLookup.fen === A ? 'd5d4' : 'e2e4'}]}
                                                  : {moves: [{uci: p.m.bookLookup.fen === A ? 'd5d4' : 'e2e4', weight: 1}]};`, c);
@@ -6163,7 +6163,7 @@ print(json.dumps(r))`;
     vm.runInContext('var eval_history_game = "", eval_history = [], eval_seen = [], ply_facts = [], eval_history_side = null;'
         + 'const HUMANIZE_TARGET_MIN_MOVES = 4;'
         + fnS('accuracy_from_drop') + fnS('win_drop_label') + fnS('live_stats')
-        + fnS('record_eval_history') + fnS('humanize_game_run'), c);
+        + fnS('record_eval_history') + fnS('graded_game') + fnS('humanize_game_run'), c);
     // the panel opens at ply 30 and measures plies 30, 31, 32 (each move about even)
     const mv = (n) => Array.from({length: n}, () => 'e2e4').join(' ');
     for (const [ply, frac] of [[30, 0.55], [31, 0.54], [32, 0.55]]) {
@@ -6370,9 +6370,8 @@ print(json.dumps(r))`;
     // the two reset sites drop the per-ply facts together with the history
     ok('POPUP4-1 (3.1.335): a start-position change clears eval_seen and ply_facts with the history',
        /eval_history_game = startFen; eval_history = \[\]; eval_seen = \[\]; ply_facts = \[\];/.test(psrc));
-    const ng = psrc.slice(psrc.indexOf('session_note_game(eval_history, eval_history_game, eval_history_side);'));
     ok('POPUP4-1 (3.1.335): the new-game branch clears eval_seen and ply_facts with the history',
-       /^[^]*?eval_history = \[\]; eval_seen = \[\]; ply_facts = \[\];/.test(ng.slice(0, 600)));
+       /eval_history = \[\]; eval_seen = \[\]; ply_facts = \[\];/.test(declSrc(psrc, 'reset_game_grades')));
 }
 // ---- POPUP4-2: a tablebase verdict that lands after the reference reading still regrades the move ----
 {
@@ -6502,7 +6501,7 @@ print(json.dumps(r))`;
             + `var STATS = {white: {accuracy: ${acc}}, black: {accuracy: 10}};\n`
             + 'function live_stats(h) { return (h && h.length) ? STATS : {white: {accuracy: null}, black: {accuracy: null}}; }\n'
             + 'var MephistoConfig = {get: (k) => (k in STORE) ? STORE[k] : null, set: (k, v) => { STORE[k] = v; }};\n'
-            + `var eval_history = [0.5, 0.5]; var eval_history_game = "start"; var location = {host: "lichess.org", pathname: "${path}"};\n`
+            + `var eval_history = [0.5, 0.5]; var eval_history_game = "start", eval_history_side = null; var location = {host: "lichess.org", pathname: "${path}"};\n`
             + block + '\nsession_restore();', c);
         return c;
     };
@@ -9908,11 +9907,11 @@ const G1 = (() => {
         const sent = [];
         const c = vm.createContext({
             PANEL_ROOT: {getElementById: () => ({style: {}})}, config: {eval_bar: true, eval_history: false, live_stats: false},
-            last_eval: {fen: 'F1'}, turn: 'w', eval_history: [0.6], premove_tracker: {startFen: 'S', moves: ['e4']}, board4pc: null,
+            last_eval: {fen: 'F1'}, turn: 'w', eval_history: [0.6], eval_history_game: 'S', eval_history_side: 'white', premove_tracker: {startFen: 'S', moves: ['e4']}, board4pc: null,
             is_one_pass: () => false, set_eval_bar_fill() {}, record_eval_history() {},
             live_stats: () => ({n: 1}), game_phases: () => ['opening'],
             request_draw_eval_bar: (d) => sent.push({draw: d}), request_clear_eval_bar: () => sent.push('clear')});
-        vm.runInContext(['EVAL_MIN_DEPTH', 'eval_bar_fen', 'held_eval_line', 'eval_overlay_last', 'send_eval_overlay', 'redraw_eval_overlay',
+        vm.runInContext(['EVAL_MIN_DEPTH', 'eval_bar_fen', 'held_eval_line', 'eval_overlay_last', 'graded_game', 'send_eval_overlay', 'redraw_eval_overlay',
             'eval_bar_text', 'update_eval_bar', 'draw_eval_bar_unevaluated', 'fourpc_board_shown'].map(n => declSrc(psrc, n)).join('\n'), c);
         c.update_eval_bar({score: 150, depth: 20});
         ok('VIS-OVERLAYS-14: an engine line draws the bar as before', sent.length === 1 && sent[0].draw.text === '1.5' && sent[0].draw.bar === true && sent[0].draw.history === null, sent);
@@ -10245,7 +10244,7 @@ const G1 = (() => {
         const sent = [], fills = [];
         const c = vm.createContext({
             PANEL_ROOT: {getElementById: () => ({style: {}})}, config: {eval_bar: true, eval_history: false, live_stats: false},
-            eval_history: [], premove_tracker: {startFen: 'S', moves: []}, set_eval_bar_fill: (b, f) => fills.push(f),
+            graded_game: () => ({evals: []}), premove_tracker: {startFen: 'S', moves: []}, set_eval_bar_fill: (b, f) => fills.push(f),
             live_stats: () => null, game_phases: () => null, request_draw_eval_bar: (d) => sent.push(d)});
         vm.runInContext(['eval_overlay_last', 'send_eval_overlay', 'draw_eval_bar_unevaluated'].map(n => declSrc(psrc, n)).join('\n'), c);
         c.draw_eval_bar_unevaluated();
@@ -12342,7 +12341,7 @@ const G1 = (() => {
         var config = {session_stats: true}; var STORE = {};
         var MephistoConfig = {get: (k) => (k in STORE) ? STORE[k] : null, set: (k, v) => { STORE[k] = v; }};
         function our_side() { return 'white'; } function live_stats() { return {white: {accuracy: null}}; }
-        var eval_history = []; var eval_history_game = 'g'; var fmt_num = (x, d) => Number(x).toFixed(d);   // popup.js's, without a locale
+        var eval_history = []; var eval_history_game = 'g', eval_history_side = null; var fmt_num = (x, d) => Number(x).toFixed(d);   // popup.js's, without a locale
         ${declsOf(s, SESSION_BLOCK)}
         session = session_fresh();`, c);
     c.session_note_move(2000); c.session_note_move(2000);
@@ -14015,7 +14014,7 @@ const G1 = (() => {
         const answer = (setup, uci = 'e2e4') => {
             const el = {evaluation: {innerHTML: 'old'}, 'move-annotations': {querySelector: () => null}}, log = [];
             let cb = null;
-            const c = make(['=TABLEBASE_MAX_MEN', '=tablebase_wanted', '=tablebase_data', '=last_eval_string', 'piece_count', 'request_tablebase', '=html_of', 'set_html', 'set_text', 'update_evaluation',
+            const c = make(['=TABLEBASE_MAX_MEN', '=tablebase_wanted', '=tablebase_data', '=last_eval_string', 'piece_count', 'request_tablebase', 'grade_with_tablebase', '=html_of', 'set_html', 'set_text', 'update_evaluation',
                 'redraw_after_flip', 'our_turn_now', '=PIECE_WORD', 'piece_of_move', 'show_best_move'], `
                 var config = {tablebase: true, computer_evaluation: true, variant: 'chess', threat_analysis: true, simon_says_mode: false}, turn = 'w', our_side = () => 'white', board = {position: () => ({e1: 'wK'})}, i18n = (k, d) => d, esc_html = (x) => x;
                 var last_eval = {fen: ${JSON.stringify(FEN)}, bestmove: 'e2e4', threat: 'e5e4', lines: [{move: 'e2e4'}]}, ply_facts = [{fen: ${JSON.stringify(FEN)}, tb: null}, {fen: 'x', tb: null}, undefined];
