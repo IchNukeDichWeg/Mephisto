@@ -2499,9 +2499,9 @@ globalThis.largeBoardTable = () => {
        && j(['1500', 2050, 2600, 1000, 'x', 1949, 2051].map(b => R(`nearestMaia1Band(${j(b)})`))) === j(['1500', '1900', '2200', '1100', '1100', '1900', '2200']));
     const MATE = R('Core.MATE_CP');
     // ANALYSIS-VIS-3 (3.1.343): mates were "M3" here and "#3" in the engine rows; one notation now.
-    // VIS-FORMATS-11: Black's mate is "#-2" and a level score "+0.00", as Game Review's scoreText writes them.
+    // VIS-FORMATS-11: Black's mate is "#-2" and a level score "0.00", as Game Review's scoreText writes them.
     ok('G6: analysis: scoreText signs pawns to two places and writes mates as #<n> / #-<n>, as the engine rows do',
-       j([123, -50, 0, MATE - 3, -(MATE - 2)].map(v => R(`Core.scoreText(${v})`))) === j(['+1.23', '-0.50', '+0.00', '#3', '#-2']));
+       j([123, -50, 0, MATE - 3, -(MATE - 2)].map(v => R(`Core.scoreText(${v})`))) === j(['+1.23', '-0.50', '0.00', '#3', '#-2']));
     ok('G6: analysis: uciOfMove: a drop is its SAN without check marks, a move is from+to+promotion',
        R(`uciOfMove({san: 'N@f3+'})`) === 'N@f3' && R(`uciOfMove({from: 'e7', to: 'e8', promotion: 'q', san: 'e8=Q+'})`) === 'e7e8q'
        && R(`uciOfMove({from: 'g1', to: 'f3', san: 'Nf3'})`) === 'g1f3');

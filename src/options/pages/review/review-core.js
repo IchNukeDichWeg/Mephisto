@@ -857,12 +857,13 @@ function variantFen(fen, state, variant) {
     return parts.join(' ');
 }
 
-// THE SCORE IN A LINE, on both pages (PGN's [%eval] convention): signed pawns to two places, a mate as "#3" /
+// THE SCORE IN A LINE, on both pages (PGN's [%eval] convention): signed pawns to two places (an equal score has no
+// sign, as in the panel), a mate as "#3" /
 // "#-3". toWhiteCp keeps a mate's distance in the cp; chess.com's reports give it apart, 0 on the mating move.
 function scoreText(cp, mate) {
     if (mate != null) return (mate >= 0 ? '#' : '#-') + Math.abs(mate);
     if (isMateScore(cp)) return (cp > 0 ? '#' : '#-') + (MATE_CP - Math.abs(cp));
-    return (cp >= 0 ? '+' : '') + (cp / 100).toFixed(2);
+    return (cp > 0 ? '+' : '') + (cp / 100).toFixed(2);
 }
 // The number on the eval bar: one decimal, no plus, and -0.05..0 is "0.0", not "-0.0"
 function evalLabel(cp) {

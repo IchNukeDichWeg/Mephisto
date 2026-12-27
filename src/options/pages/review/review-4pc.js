@@ -135,14 +135,6 @@ function moveToken(fen4, move) {
          + (m[3] ? '=' + m[3].toUpperCase() : '');
 }
 
-function scoreText(cp) {
-    if (typeof cp !== 'number') return null;
-    const C = self.MephistoClassify;
-    if (C && C.isMateScore(cp)) return (cp > 0 ? '#' : '#-') + (C.MATE_CP - Math.abs(cp));
-    // signed, as the two-player report prints it
-    return (cp >= 0 ? '+' : '') + (cp / 100).toFixed(2);
-}
-
 // Every position searched: {teamCp, best, lines, mover} per frame.
 async function searchFrames(frames, isFfa, {movetime, onProgress, isCancelled}) {
     const C = self.MephistoClassify;
@@ -246,7 +238,7 @@ async function runReview(pgn4Text, {movetime = 1000, onProgress, isCancelled} = 
             teamNames: TEAM_NAME, seatName: SEAT_NAME};
 }
 
-root.Mephisto4PC = {replay, analyse, runReview, disconnect, toTeamCp, scoreText, moveToken,
+root.Mephisto4PC = {replay, analyse, runReview, disconnect, toTeamCp, moveToken,
                     SEATS, SEAT_NAME, TEAM_OF, TEAM_NAME};
 
 })(typeof self !== 'undefined' ? self : globalThis);

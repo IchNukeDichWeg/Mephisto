@@ -420,7 +420,7 @@ const fenOf = (line) => line.replace(/^.*? search /, '');
         const p = await visit({an_game: game});
         await p.tick(300);
         p.built.at(-1).emit({depth: 9, lines: [44, -151, 0, -99997].map((cp, i) => ({pv: [pv[i]], cp, depth: 9}))});
-        eq(`${game}: the lines' scores`, p.$(id).querySelectorAll('.an-lval').map(e => e.textContent), ['+0.44', '-1.51', '+0.00', '#-3']);
+        eq(`${game}: the lines' scores`, p.$(id).querySelectorAll('.an-lval').map(e => e.textContent), ['+0.44', '-1.51', '0.00', '#-3']);
         if (game === 'chess') eq('...and the bar has one decimal and no plus', p.$('an_evallabel').textContent, '0.4');
     }
     {

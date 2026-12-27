@@ -1722,9 +1722,8 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
                 return {frames: [{fen4: 'x', turn: 'r'}, {fen4: 'y', turn: 'b'}], tags: {Red: 'GameA-red'}, teamNames: ['RY', 'BG'],
                         counts: [{}, {}], accuracy: [90, 80], moves: [{ply: 0, seatName: 'Red', token: 'e2-e4', klass: 'best', teamCpAfter: 10}],
                         evals: [{}, {}], seatName: {r: 'Red', b: 'Blue'}}; },
-            scoreText: (cp) => cp == null ? null : String(cp),   // render4pc prints through it (REVIEW4PC-1)
             disconnect(){} };
-        ` + ['tr', 'awayStatus', 'statusLine', 'stoppingNote', 'stoppedNote', 'settleStopNote', 'note'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['CLASS_LABEL', 'classLabel', 'fourpcReport', 'fourpcText', 'run4pcReview', 'board4pc', 'render4pc', 'watch4pcBoardSize', 'show4pcPly'].map(n => declSrc(rj, n)).join('\n') + RUN() + `
+        ` + SCORES + ['tr', 'awayStatus', 'statusLine', 'stoppingNote', 'stoppedNote', 'settleStopNote', 'note'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['CLASS_LABEL', 'classLabel', 'fourpcReport', 'fourpcText', 'run4pcReview', 'board4pc', 'render4pc', 'watch4pcBoardSize', 'show4pcPly'].map(n => declSrc(rj, n)).join('\n') + RUN() + `
         self.st = () => ({head: $('rv4_head').textContent, hidden: hidden.has('rv-4pc'), status: $('rv_pgn_status').textContent,
                           report: !!fourpcReport, text: fourpcText});
         self.paste = (t) => { $('rv_pgn').value = t; };`, c);
@@ -1850,9 +1849,6 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
         ok('REVIEW4PC-1: ...so Red/Yellow\'s accuracy counts the blunder', r.accuracy[0] != null && r.accuracy[0] < 60 && r.counts[0].blunder === 1,
            [r.accuracy, r.counts]);
         ok('REVIEW4PC-1: the mated position names no best move (not "0000")', r.evals[4].best === null && r.evals[4].lines.length === 0, r.evals[4]);
-        ok('REVIEW4PC-1: a mate score prints as one (#N / #-N), a plain one in pawns',
-           M.scoreText && M.scoreText(-(MATE - 1)) === '#-1' && M.scoreText(MATE - 2) === '#2' && M.scoreText(-MATE) === '#-0'
-           && M.scoreText(-130) === '-1.30' && M.scoreText(null) === null, M.scoreText && [-(MATE - 1), MATE - 2, -130].map(M.scoreText));
         // FFA grades within one search: a missed mate-in-2 is now priced against the move played
         const ffa = {variant: 'FFA', mode: '0', setup: 'classic', tags: {}, terminations: [], frames: [fr(0, 'R', null), fr(1, 'B', 'r2')]};
         const fa = {f0: {bestmove: 'r1', lines: [{move: 'r1', mate: 2}, {move: 'r2', score: 0}]}, f1: {bestmove: 'b1', lines: [{move: 'b1', score: 10}]}};
@@ -3738,7 +3734,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
 
     eq('G4: evalLabel never prints -0.0; scoreText prints +/- pawns and mates by distance or by the mate field',
         E(`[evalLabel(0), evalLabel(-4), evalLabel(-5), evalLabel(-6), evalLabel(149), evalLabel(-151), scoreText(0), scoreText(-34), scoreText(99997), scoreText(-99998), scoreText(5, 0), scoreText(5, -2), scoreText(5, 3)]`),
-        ['0.0', '0.0', '0.0', '-0.1', '1.5', '-1.5', '+0.00', '-0.34', '#3', '#-2', '#0', '#-2', '#3']);
+        ['0.0', '0.0', '0.0', '-0.1', '1.5', '-1.5', '0.00', '-0.34', '#3', '#-2', '#0', '#-2', '#3']);
     eq('G4: esc escapes the five HTML characters and prints null as empty', E(`esc('<a href="x">&\\'</a>') + '|' + esc(null) + '|' + esc(0)`),
         '&lt;a href=&quot;x&quot;&gt;&amp;&#39;&lt;/a&gt;||0');
     eq('G4: maiaBuckets counts 1st, 2nd-3rd, 4th-5th and further', E(`maiaBuckets([{maiaRank: 1}, {maiaRank: 2}, {maiaRank: 3}, {maiaRank: 4}, {maiaRank: 5}, {maiaRank: 6}, {maiaRank: 99}])`), [1, 2, 2, 2]);
@@ -4992,8 +4988,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
             const els = {};
             const $ = (id) => (els[id] ||= {textContent: '', innerHTML: '', classList: {add(){}, remove(){}, toggle(){}}, querySelectorAll(){ return []; }});
             const esc = s => String(s); function show4pcPly(){}
-            self.Mephisto4PC = {scoreText: (cp) => cp == null ? null : String(cp)};
-            ` + ['tr', 'fourpcReport', 'render4pc'].map(n => declSrc(rj, n)).join('\n') + `
+            ` + SCORES + ['tr', 'fourpcReport', 'render4pc'].map(n => declSrc(rj, n)).join('\n') + `
             fourpcReport = {variant: 'FFA', frames: [{}, {}, {}], tags: {}, groupNames: [], counts: [], accuracy: [], moves: [],
                             terminations: [{seat: 'G', reason: 'checkmate'}, {seat: 'R', reason: 'resign'}, {seat: '?', reason: 'timeout'}],
                             seatName: {R: 'Red', B: 'Blue', Y: 'Yellow', G: 'Green'}};
@@ -5014,19 +5009,17 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
             const els = {};
             const $ = (id) => (els[id] ||= {textContent: '', innerHTML: '', classList: {add(){}, remove(){}, toggle(){}}, querySelectorAll(){ return []; }});
             const esc = s => String(s); function show4pcPly(){}
-            ` + ['tr', 'CLASS_LABEL', 'classLabel', 'fourpcReport', 'render4pc'].map(n => declSrc(rj, n)).join('\n') + `
+            ` + SCORES + ['tr', 'CLASS_LABEL', 'classLabel', 'fourpcReport', 'render4pc'].map(n => declSrc(rj, n)).join('\n') + `
             fourpcReport = {variant: 'Teams', frames: [{}, {}], tags: {}, teamNames: ['Red & Yellow', 'Blue & Green'],
                             counts: [{blunder: 2, inaccuracy: 1}, {}], accuracy: [80, 90], seatName: {},
-                            moves: [{ply: 0, seatName: 'Red', token: 'h2-h3', klass: 'inaccuracy', teamCpAfter: 35}]};
+                            moves: [35, null, 0, -99999].map((teamCpAfter, ply) => ({ply, seatName: 'Red', token: 'h2-h3', klass: 'inaccuracy', teamCpAfter}))};
             render4pc();
             self.teams = $('rv4_teams').innerHTML; self.moves = $('rv4_moves').innerHTML;`, c);
         ok('SHOT-REVIEW-15: the team card counts read "Blunder 2" in the report\'s rv-c text shade, no inline chess.com colour',
            /<span class="rv4-count rv-c-blunder">Blunder 2<\/span> · <span class="rv4-count rv-c-inaccuracy">Inaccuracy 1<\/span>/.test(c.teams)
            && !/style="color:/.test(c.teams), c.teams);
         ok('SHOT-REVIEW-15: the move badge shows the class label, and the score its sign',
-           />Inaccuracy<\/span>/.test(c.moves) && /rv4-cp">\+0\.35</.test(c.moves), c.moves);
-        const M = c.Mephisto4PC;
-        ok('SHOT-REVIEW-15: scoreText signs pawns as the two-player report does', M.scoreText(35) === '+0.35' && M.scoreText(0) === '+0.00' && M.scoreText(-130) === '-1.30', [35, 0, -130].map(M.scoreText));
+           />Inaccuracy<\/span>/.test(c.moves) && [...c.moves.matchAll(/rv4-cp">([^<]*)</g)].map(m => m[1]).join() === '+0.35,,0.00,#-1', c.moves);
     } catch (e) { fails++; console.log('FAIL SHOT-REVIEW-15 threw: ' + (e && e.stack || e)); }
     const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
     ok('SHOT-REVIEW-15: the board shrinks with its column (max 448px) and the counts take the --rv-t shade',
@@ -5047,8 +5040,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
             class ResizeObserver { constructor(cb) { this.cb = cb; observers.push(this); } observe() {} }
             const tr = (k, d) => d; const esc = s => String(s);
             self.MephistoBoard4PC = function () { return {position() {}, resize() { resized++; }}; };
-            self.Mephisto4PC = {scoreText: () => null};
-            ` + ['fourpcReport', 'board4pc', 'watch4pcBoardSize', 'show4pcPly'].map(n => declSrc(rj, n)).join('\n') + `
+            ` + SCORES + ['fourpcReport', 'board4pc', 'watch4pcBoardSize', 'show4pcPly'].map(n => declSrc(rj, n)).join('\n') + `
             fourpcReport = {frames: [{fen4: 'x', turn: 'r'}, {fen4: 'y', turn: 'b'}], evals: [{}, {}], seatName: {r: 'Red', b: 'Blue'}, moves: []};
             show4pcPly(0); show4pcPly(1);
             const fire = (w) => { width = w; observers.forEach(o => o.cb()); return resized; };
@@ -5069,7 +5061,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
             const els = {};
             const $ = (id) => (els[id] ||= {textContent: '', innerHTML: '', classList: {add(){}, remove(){}, toggle(){}}, querySelectorAll(){ return []; }});
             const esc = s => String(s); function show4pcPly(){}
-            ` + ['tr', 'CLASS_LABEL', 'classLabel', 'fourpcReport', 'render4pc'].map(n => declSrc(rj, n)).join('\n') + `
+            ` + SCORES + ['tr', 'CLASS_LABEL', 'classLabel', 'fourpcReport', 'render4pc'].map(n => declSrc(rj, n)).join('\n') + `
             fourpcReport = {variant: 'Teams', frames: [{}, {}, {}], tags: {}, teamNames: ['Red & Yellow', 'Blue & Green'],
                             counts: [{}, {}], accuracy: [80, 90], seatName: {},
                             moves: [{ply: 0, seatName: 'Red', token: 'h2-h3', klass: 'blunder', teamCpAfter: -300},
@@ -5109,7 +5101,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
             const $ = (id) => (els[id] ||= {textContent: '', innerHTML: '', classList: {add(){}, remove(){}, toggle(){}}, querySelectorAll(){ return []; }});
             const esc = s => String(s);
             self.MephistoBoard4PC = function () { return {position() {}, resize() {}}; };
-            ` + ['tr', 'CLASS_LABEL', 'classLabel', 'fourpcReport', 'board4pc', 'watch4pcBoardSize', 'show4pcPly', 'render4pc'].map(n => declSrc(rj, n)).join('\n') + `
+            ` + SCORES + ['tr', 'CLASS_LABEL', 'classLabel', 'fourpcReport', 'board4pc', 'watch4pcBoardSize', 'show4pcPly', 'render4pc'].map(n => declSrc(rj, n)).join('\n') + `
             fourpcReport = {variant: 'Teams', frames: [{fen4: ${JSON.stringify(START)}, turn: 'R'}, {fen4: ${JSON.stringify(START)}, turn: 'B'}],
                             evals: [{teamCp: 20, best: 'j1i3', mover: 'R'}, {}], tags: {}, teamNames: ['Red & Yellow', 'Blue & Green'],
                             counts: [{}, {}], accuracy: [90, 87.3], seatName: {R: 'Red', B: 'Blue'}, moves: []};

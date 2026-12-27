@@ -565,7 +565,7 @@ function render4pc() {
     $('rv4_moves').innerHTML = r.moves.map(m => {
         // the 2-player report's rv-c palette, not chess.com's fills: one verdict, one colour on both screens
         const badge = m.klass ? `<span class="rv4-klass rv-c-${m.klass}">${esc(classLabel(m.klass))}</span>` : '';
-        const cp = self.Mephisto4PC.scoreText(m.teamCpAfter) ?? '';   // a mate prints #N
+        const cp = m.teamCpAfter == null ? '' : scoreText(m.teamCpAfter);   // a mate prints #N
         return `<div class="rv4-mv" data-ply="${m.ply + 1}">`
              + `<span class="rv4-seat">${esc(m.seatName)}</span>`
              + `<span class="rv4-tok">${esc(m.token || m.move || '')}</span>${badge}`
@@ -604,7 +604,7 @@ function show4pcPly(ply) {
     watch4pcBoardSize();
     board4pc?.position(f.fen4);
     const ev = r.evals[fourpcPly] || {};
-    const cp = self.Mephisto4PC.scoreText(ev.teamCp);
+    const cp = ev.teamCp == null ? null : scoreText(ev.teamCp);
     $('rv4_ply').textContent = tr('rv.4pc_ply', 'ply {n} of {of}', {n: fourpcPly, of: r.frames.length - 1});
     // FFA scores are the mover's own (paranoid search); Teams scores are one fixed team's. `ev.mover`:
     // after an implied elimination `f.turn` is the stuck seat.

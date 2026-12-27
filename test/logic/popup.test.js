@@ -8708,7 +8708,7 @@ const G1 = (() => {
     }
 }
 
-// G4: review-4pc.js internals (score reading, mover resolution, seat lookup, error text).
+// G4: review-4pc.js internals (line scores, mover resolution, seat lookup, error text).
 {
     const q = fs.readFileSync(ROOT + '/src/options/pages/review/review-4pc.js', 'utf8');
     const fnSrc = (src, name) => '\n' + declSrc(src, name) + '\n';
@@ -8716,15 +8716,14 @@ const G1 = (() => {
     c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
     vm.runInContext((declsOf(q, ['SEATS', 'SEAT_NAME', 'TEAM_OF', 'TEAM_NAME']) + '\n')
-        + ['lineCp', 'moverOf', 'cellAt', 'seatOfMove', 'tr', 'errorText', 'toTeamCp', 'scoreText'].map(n => fnSrc(q, n)).join('\n')
-        + '\nthis.T = {lineCp, moverOf, seatOfMove, errorText, toTeamCp, scoreText};', c);
+        + ['lineCp', 'moverOf', 'cellAt', 'seatOfMove', 'tr', 'errorText', 'toTeamCp'].map(n => fnSrc(q, n)).join('\n')
+        + '\nthis.T = {lineCp, moverOf, seatOfMove, errorText, toTeamCp};', c);
     const T = c.T;
     eq('G4: 4PC lineCp prefers score, then cp, then a mate encoded by distance',
         [T.lineCp({score: 5, cp: 9}, 100000), T.lineCp({cp: 9}, 100000), T.lineCp({mate: 2}, 100000), T.lineCp({mate: -3}, 100000), T.lineCp({mate: 0}, 100000), T.lineCp({}, 100000)],
         [5, 9, 99998, -99997, 100000, null]);
     eq('G4: 4PC toTeamCp flips Blue and Green to Red/Yellow\'s terms and refuses a non-number',
         [T.toTeamCp(50, 'R'), T.toTeamCp(50, 'B'), T.toTeamCp(50, 'Y'), T.toTeamCp(50, 'G'), T.toTeamCp('50', 'R'), T.toTeamCp(null, 'R')], [50, -50, 50, -50, null, null]);
-    eq('G4: 4PC scoreText prints signed pawns (as the two-player report) or #N', [T.scoreText(123), T.scoreText(99997), T.scoreText(-99995), T.scoreText(null), T.scoreText(0)], ['+1.23', '#3', '#-5', null, '+0.00']);
     eq('G4: 4PC errorText names the move a bad PGN4 broke at', [T.errorText({error: 'bad'}), T.errorText({error: 'bad', ply: 4})],
         ['bad', "bad (move 5, counting every player's move from the start)"]);
     const fen4 = 'R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-0-' + ['14', '14', '14', '14', '14', '14', '14', '14', '14', '14', '14', '3,rP,10', '3,bK,dyQ,9', '14'].join('/');
