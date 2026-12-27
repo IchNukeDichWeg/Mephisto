@@ -176,6 +176,26 @@ const GRADE = ['LOSS_CAP', 'scoreFinished', 'gradeMoves', 'assemble', 'countClas
     eq('the retry arrow of a key moment starts Retry there, and a click beside them does nothing', [click('rv_turning', 'BUTTON', 'rv-key-retry'), click('rv_moves')], [[['retry', 6]], []]);
 }
 
+// ---- the strength section in the page's language, its long lists behind closed folds
+{
+    const de = JSON.parse(source('src/i18n/locales/de.json')), els = {};
+    const c = reviewWorld(['CLOSEST', 'strengthForSide', 'strengthEstimateOver', 'strengthCard', 'strengthEvidence', 'renderCompareControl', 'renderStrength', 'renderStrengthCompare'], {vars: 'var report = null;',
+        $: (id) => (els[id] ||= {id, value: '', innerHTML: '', textContent: '', addEventListener() {}, classList: {toggle() {}}}), esc: String, playerName: () => 'Anna', phaseLabel: (k) => de['rv.phase.' + k],
+        humanLabel: (k) => k, moveLabel: (r) => 'Zug ' + r.ply, uciToSan: (fen, u) => u,
+        MephistoI18n: {t: (k, d, v) => String(de[k]).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? v[x] : m))}});
+    const rec = Array.from({length: 8}, (_, i) => ({ply: 2 * i, color: 'w', san: 'x', uci: 'a', prob: {1000: 0.1, 2000: 0.4}, rank: {1000: 2, 2000: 1}, top: {1000: {uci: 'b', prob: 0.5}, 2000: {uci: i ? 'a' : 'c', prob: 0.4}}}));
+    vm.runInContext('make = (rec) => { report = {positions: rec.flatMap(() => [{}, {}]), strength: {kind: "Maia", asked: "Leela", bands: [1000, 2000], moves: rec, w: strengthForSide(rec, "w", [1000, 2000], {mid: 5, end: 99}), b: null}}; };', c);
+    c.make(rec); els.rv_cmp_a = c.$('rv_cmp_a'); els.rv_cmp_a.value = '1000'; c.$('rv_cmp_b').value = '2000';
+    vm.runInContext('renderStrength()', c);
+    const text = (id) => c.$(id).innerHTML.replace(/<[^>]*>/g, '|').replace(/[\s|]*\|[\s|]*/g, '|');
+    eq('strength: a player\'s card', text('rv_strength_cards'), '|Anna|2000|Wertungen, die diese Partie nicht unterscheidet|2000|Züge, auf denen sie beruht|8|1000 bis 2000, höher passt besser|Eröffnung|2000|Mittelspiel|2000|Nächste Wertungen|'
+        + 'Gleicher Zug|1. 2000|8/8 &middot; 100%|2. 1000|0/8 &middot; 0%|Unter den ersten 2|1. 2000|8/8 &middot; 100%|2. 1000|8/8 &middot; 100%|Unter den ersten 3|1. 2000|8/8 &middot; 100%|2. 1000|8/8 &middot; 100%|');
+    ok('strength: the evidence, the note and the comparison', /^\|Anna: warum 2000 und nicht 1000\|Zug 0\|2000: 40%\|1000: 10%\|2000 würde c spielen\|/.test(text('rv_strength_evidence')) && /^Leela hat keine .* Maia\. Die Wertung, /.test(c.$('rv_strength_note').textContent)
+        && /^\|Zwei Wertungen vergleichen\|/.test(text('rv_strength_compare')) && /^\|Stellung\|1000 spielt\|2000 spielt\|/.test(text('rv_cmp_out')), [text('rv_strength_evidence'), c.$('rv_strength_note').textContent, text('rv_strength_compare'), text('rv_cmp_out')]);
+    const folds = c.$('rv_strength_cards').innerHTML + c.$('rv_strength_compare').innerHTML;
+    eq('strength: two folds, both closed', [folds.split('<details class="set-details">').length - 1, /<details[^>]*open/.test(folds)], [2, false]);
+}
+
 // ---- Compare two ratings: only rows with a difference, and the line for none is not the line for no data
 {
     const out = {}, c = reviewWorld(['renderStrengthCompare'], {vars: 'var report = null;', $: () => out, esc: String, moveLabel: (r) => 'move ' + r.ply, uciToSan: (fen, u) => u});

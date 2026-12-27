@@ -194,8 +194,70 @@ function strengthForSide(rec, side, bands, phases) {
     return {...overall, phases: phase, winner, rival, evidence};
 }
 
-// The best-fitting rating with its support interval as the headline's equal: a peak alone claims
-// a precision twenty-odd moves do not carry.
+// The three ways a rating can be close to the moves played, one list each; behind a fold, as the headline above
+// already weighs all of it.
+const CLOSEST = [['top3', 'match', 'hit', () => tr('rv.str_same', 'Same move')], ['top3in2', 'match2', 'hit2', () => tr('rv.str_top2', 'In its top 2')],
+                 ['top3in3', 'match3', 'hit3', () => tr('rv.str_top3', 'In its top 3')]];
+
+// The best-fitting rating with its support interval as the headline's equal: a peak alone claims a precision
+// twenty-odd moves do not carry.
+function strengthCard(color, s, bands) {
+    if (!s) return '';
+    const kv = (name, value) => `<div class="rv-kv"><span>${esc(name)}</span><span>${value}</span></div>`;
+    // the curve: a sharp peak and a flat line give the same headline
+    const lls = s.curve.map(r => r.ll), max = Math.max(...lls), min = Math.min(...lls);
+    const bars = s.curve.map(r => {
+        const h = max === min ? 100 : Math.round(((r.ll - min) / (max - min)) * 100);
+        // the per-move geometric mean, not the summed log-likelihood: "1500: -45.3" said nothing.
+        // Same order as the bars (n is shared), and on the scale of the evidence rows below.
+        const avg = Math.exp(r.ll / s.n) * 100;
+        const title = tr('rv.str_bar_title', 'At {band}, a move played got {pct}% on average', {band: r.band, pct: avg.toFixed(avg < 10 ? 1 : 0)});
+        return `<span class="rv-str-bar" title="${esc(title)}"><i style="height:${Math.max(3, h)}%"></i></span>`;
+    }).join('');
+    const phases = ['opening', 'middlegame', 'endgame'].filter(k => s.phases[k])
+        .map(k => `<span><b>${esc(phaseLabel(k))}</b> ${s.phases[k].best}</span>`).join('');
+    const closest = CLOSEST.filter(([key]) => s[key]?.length).map(([key, share, count, what]) => `<div class="rv-str-top3"><span class="rv-str-top3-h">${esc(what())}</span>`
+        + s[key].map((r, i) => kv(`${i + 1}. ${r.band}`, `${r[count]}/${s.n} &middot; ${(r[share] * 100).toFixed(0)}%`)).join('') + '</div>').join('');
+    return `<div class="rv-card">
+        <h3>${esc(playerName(color))}</h3>
+        <div class="rv-big">${s.best}</div>
+        ${kv(tr('rv.str_spread', 'Ratings this game cannot tell apart'), s.low === s.high ? s.low : `${s.low}&ndash;${s.high}`)}
+        ${kv(tr('rv.str_from', 'Moves it is drawn from'), s.n)}
+        <div class="rv-str-curve">${bars}</div>
+        <div class="rv-sub">${esc(tr('rv.str_axis', '{from} to {to}, taller is a better fit', {from: bands[0], to: bands[bands.length - 1]}))}</div>
+        ${phases ? `<div class="rv-str-phase">${phases}</div>` : ''}
+        ${closest ? `<details class="set-details"><summary>${esc(tr('rv.str_closest', 'Closest ratings'))}</summary>${closest}</details>` : ''}
+    </div>`;
+}
+
+// the moves that pushed the winner past its nearest rival, so the estimate can be argued with
+function strengthEvidence(color, s) {
+    if (!s || !s.evidence.length) return '';
+    // The rows rank by log ratio, so rare moves (0.4% vs 0.2%) lead the list: whole percents printed both
+    // as "0%". Under 10% two significant digits keep the pair apart; under 0.01% it is "<0.01" (HTML-escaped).
+    const pct = (p) => { const v = p * 100; return v >= 10 ? v.toFixed(0) : v < 0.01 ? '&lt;0.01' : String(Number(v.toPrecision(2))); };
+    const rows = s.evidence.map(e => `<li><a href="#" data-ply="${e.ply}">${esc(moveLabel(e))}</a> `
+        + `<span class="rv-str-pct">${s.winner}: ${pct(e.pWin)}%</span> <span class="rv-str-pct rv-str-dim">${s.rival}: ${pct(e.pRival)}%</span>`
+        + (e.top && e.top.uci !== e.uci
+            ? ` <span class="rv-str-alt">${esc(tr('rv.str_would', '{band} would play {move}', {band: s.winner, move: uciToSan(report.positions[e.ply].fen, e.top.uci)}))}</span>` : '')
+        + '</li>').join('');
+    return `<div class="rv-str-ev"><h3>${esc(tr('rv.str_because', '{name}: why {best} and not {rival}', {name: playerName(color), best: s.best, rival: s.rival}))}</h3><ol>${rows}</ol></div>`;
+}
+
+// Compare two ratings: arithmetic over the stored sweep
+function renderCompareControl(bands) {
+    const pick = (id, sel, name) => `<select id="${id}" class="rv-select browser-default" aria-label="${esc(name)}">`
+        + bands.map(b => `<option value="${b}"${b === sel ? ' selected' : ''}>${b}</option>`).join('') + '</select>';
+    $('rv_strength_compare').innerHTML = `<details class="set-details"><summary>${esc(tr('rv.cmp_h', 'Compare two ratings'))}</summary>
+        <div class="rv-str-cmp-ctl">${pick('rv_cmp_a', bands[0], tr('rv.cmp_first', 'First rating'))}
+            ${pick('rv_cmp_b', bands[bands.length - 1], tr('rv.cmp_second', 'Second rating'))}</div>
+        <div id="rv_cmp_out" class="rv-str-cmp-out"></div></details>`;
+    const reRun = () => renderStrengthCompare(+$('rv_cmp_a').value, +$('rv_cmp_b').value);
+    $('rv_cmp_a').addEventListener('change', reRun);
+    $('rv_cmp_b').addEventListener('change', reRun);
+    reRun();
+}
+
 function renderStrength() {
     const sec = $('rv-strength');
     if (!sec) return;
@@ -203,92 +265,12 @@ function renderStrength() {
     const on = !!(st && (st.w || st.b));
     sec.classList.toggle('hidden', !on);
     if (!on) return;
-
-    const model = humanLabel(st.kind);
-    const swapped = st.asked && st.asked !== st.kind
-        ? `${esc(humanLabel(st.asked))} has no rating dial, so this estimate uses ${esc(model)}. ` : '';
-    $('rv_strength_note').innerHTML = swapped
-      + `Each rating the ${esc(model)} model has was asked what it would play in every position where there `
-      + `was a real choice - book moves and forced moves are left out, because everyone plays those the same `
-      + `way. The rating shown is the one that was least surprised by what actually happened. `
-      + `<b>This is a strength estimate, not a fair-play measurement</b>: a player using an engine reads as `
-      + `STRONGER here, not as suspicious, and one game is a small sample however it is counted.`;
-
-    const card = (color, s) => {
-        if (!s) return '';
-        const spread = s.low === s.high ? `${s.low}` : `${s.low}–${s.high}`;
-        // the curve: a sharp peak and a flat line give the same headline
-        const max = Math.max(...s.curve.map(r => r.ll));
-        const min = Math.min(...s.curve.map(r => r.ll));
-        const bars = s.curve.map(r => {
-            const h = max === min ? 100 : Math.round(((r.ll - min) / (max - min)) * 100);
-            // the per-move geometric mean, not the summed log-likelihood: "1500: -45.3" said nothing.
-            // Same order as the bars (n is shared), and on the scale of the evidence rows below.
-            const avg = Math.exp(r.ll / s.n) * 100;
-            const title = tr('rv.str_bar_title', 'At {band}, a move played got {pct}% on average', {band: r.band, pct: avg.toFixed(avg < 10 ? 1 : 0)});
-            return `<span class="rv-str-bar" title="${esc(title)}">`
-                 + `<i style="height:${Math.max(3, h)}%"></i></span>`;
-        }).join('');
-        const ph = ['opening', 'middlegame', 'endgame']
-            .filter(k => s.phases[k])
-            .map(k => `<span><b>${esc(phaseLabel(k))}</b> ${s.phases[k].best}</span>`).join('');
-        return `<div class="rv-card">
-            <h3>${esc(playerName(color))}</h3>
-            <div class="rv-big">${s.best}</div>
-            <div class="rv-kv"><span>Ratings this game cannot tell apart</span><span>${spread}</span></div>
-            <div class="rv-kv"><span>Decisions it is drawn from</span><span>${s.n}</span></div>
-            ${[['top3', 'match', 'hit', 'played the same move'],
-                ['top3in2', 'match2', 'hit2', 'had it in its top 2'],
-                ['top3in3', 'match3', 'hit3', 'had it in its top 3']]
-                .filter(([key]) => s[key]?.length)
-                .map(([key, pct, cnt, what]) => `<div class="rv-str-top3">
-                    <span class="rv-str-top3-h">Closest ratings &mdash; ${what}</span>${
-                    s[key].map((r, i) => `<div class="rv-kv"><span>${i + 1}. ${r.band}</span>`
-                        + `<span>${r[cnt]}/${s.n} &middot; ${(r[pct] * 100).toFixed(0)}%</span></div>`).join('')
-                }</div>`).join('')}
-            <div class="rv-str-curve">${bars}</div>
-            <div class="rv-sub">${st.bands[0]} to ${st.bands[st.bands.length - 1]}, taller is a better fit</div>
-            ${ph ? `<div class="rv-str-phase">${ph}</div>` : ''}
-        </div>`;
-    };
-    $('rv_strength_cards').innerHTML = card('w', st.w) + card('b', st.b);
-
-    // The rows rank by log ratio, so rare moves (0.4% vs 0.2%) lead the list: whole percents printed both
-    // as "0%". Under 10% two significant digits keep the pair apart; under 0.01% it is "<0.01" (HTML-escaped).
-    const pct = (p) => { const v = p * 100; return v >= 10 ? v.toFixed(0) : v < 0.01 ? '&lt;0.01' : String(Number(v.toPrecision(2))); };
-    // the moves that pushed the winner past its nearest rival, so the estimate can be argued with
-    const evidence = (color, s) => {
-        if (!s || !s.evidence.length) return '';
-        const rows = s.evidence.map(e => {
-            const alt = e.top && e.top.uci !== e.uci
-                ? ` <span class="rv-str-alt">${esc(s.winner)} would play ${esc(uciToSan(report.positions[e.ply].fen, e.top.uci))}</span>`
-                : '';
-            return `<li><a href="#" data-ply="${e.ply}">${esc(moveLabel(e))}</a> `
-                 + `<span class="rv-str-pct">${s.winner}: ${pct(e.pWin)}%</span> `
-                 + `<span class="rv-str-pct rv-str-dim">${s.rival}: ${pct(e.pRival)}%</span>`
-                 + `${alt}</li>`;
-        }).join('');
-        return `<div class="rv-str-ev">
-            <h3>${esc(playerName(color))} reads as ${s.best}, not ${s.rival} - because of these</h3>
-            <ol>${rows}</ol></div>`;
-    };
-    $('rv_strength_evidence').innerHTML = evidence('w', st.w) + evidence('b', st.b);
-
-    // compare two ratings: arithmetic over the stored sweep
-    const opt = (sel) => st.bands.map(b => `<option value="${b}"${b === sel ? ' selected' : ''}>${b}</option>`).join('');
-    const a0 = st.bands[0], b0 = st.bands[st.bands.length - 1];
-    $('rv_strength_compare').innerHTML = `
-        <h3>Compare two ratings</h3>
-        <div class="rv-str-cmp-ctl">
-            <select id="rv_cmp_a" class="browser-default" aria-label="${esc(tr('rv.cmp_first', 'First rating'))}">${opt(a0)}</select>
-            <span>vs</span>
-            <select id="rv_cmp_b" class="browser-default" aria-label="${esc(tr('rv.cmp_second', 'Second rating'))}">${opt(b0)}</select>
-        </div>
-        <div id="rv_cmp_out" class="rv-str-cmp-out"></div>`;
-    const reRun = () => renderStrengthCompare(+$('rv_cmp_a').value, +$('rv_cmp_b').value);
-    $('rv_cmp_a').addEventListener('change', reRun);
-    $('rv_cmp_b').addEventListener('change', reRun);
-    reRun();
+    $('rv_strength_note').textContent = (st.asked && st.asked !== st.kind
+        ? tr('rv.str_swapped', '{model} has no rating dial, so this estimate uses {used}.', {model: humanLabel(st.asked), used: humanLabel(st.kind)}) + ' ' : '')
+        + tr('rv.str_note', 'The rating that the moves of this game surprised least. Book moves and forced moves are left out, as everyone plays those the same way. It is a strength estimate, not a fair-play measurement: a player using an engine reads as stronger, and one game is a small sample.');
+    $('rv_strength_cards').innerHTML = strengthCard('w', st.w, st.bands) + strengthCard('b', st.b, st.bands);
+    $('rv_strength_evidence').innerHTML = strengthEvidence('w', st.w) + strengthEvidence('b', st.b);
+    renderCompareControl(st.bands);
 }
 
 // Two ratings side by side where they disagree most. No engine, so instant on every change.
@@ -312,7 +294,7 @@ function renderStrengthCompare(a, b) {
              + `<td>${pick(fen, ta)}</td><td>${pick(fen, tb)}</td></tr>`;
     }).join('');
     out.innerHTML = body
-        ? `<table class="rv-str-cmp-tbl"><thead><tr><th>Position</th><th>${a} plays</th><th>${b} plays</th></tr></thead><tbody>${body}</tbody></table>`
+        ? `<table class="rv-str-cmp-tbl"><thead><tr><th>${esc(tr('rv.cmp_position', 'Position'))}</th>${[a, b].map(x => `<th>${esc(tr('rv.cmp_plays', '{band} plays', {band: x}))}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>`
         : `<p class="rv-sub">${esc(known.length ? tr('rv.cmp_alike', 'These two ratings played this game the same way.')
                                                 : tr('rv.cmp_none', 'There is no data for one of these ratings.'))}</p>`;
 }

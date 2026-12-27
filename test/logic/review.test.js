@@ -9,6 +9,7 @@ const EE_HOST = source('src/scripts/idb-kv.js') + source('src/options/pages/revi
 // onRun's slices: keeping the game is review-store.test.js's business
 const KEEP = '\nasync function keepGame() {}\nfunction showKept() {}\nvar batchRow = typeof batchRow === "undefined" ? (r) => r : batchRow;\nvar practice = {stop() {}}, endRetry = typeof endRetry === "function" ? endRetry : () => {}, retry = typeof retry === "undefined" ? null : retry;\n';
 // how each kind of run begins and ends, for the contexts that start one; the classifier's engine is there
+const STRENGTH_VIEW = ['tr', 'esc', 'CLOSEST', 'strengthCard', 'strengthEvidence', 'renderCompareControl', 'renderStrength'];
 // rvModeSync with the buttons it shows, no game loaded and no run going
 const MODE_SYNC = () => 'var running = false, eeHave = true, games = [], is4pcGame = false;\n' + declsOf(reviewSource(), ['reviewMode', 'runButtons', 'rvModeSync']);
 const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', 'runButtons', 'beginRun', 'endRun', 'askClassifier']) + '\nvar eeHave = true, fillThinkTime = typeof fillThinkTime === "function" ? fillThinkTime : () => {}, incrementFromTimeControl = typeof incrementFromTimeControl === "function" ? incrementFromTimeControl : () => 0, disposeRig = typeof disposeRig === "function" ? disposeRig : () => {}, picked4pcText = (box) => box;' + KEEP;
@@ -5435,7 +5436,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
         vm.runInContext('const humanLabel = String; const playerName = String; const phaseLabel = String; const uciToSan = () => ""; const moveLabel = () => "";'
             + 'const renderStrengthCompare = () => {}; const showPly = () => {};\n'
             + 'var report = {positions: [], strength: {kind: "maia3", bands: [1000, 1500, 2000], moves: [], w: ' + JSON.stringify(side) + ', b: null}};\n'
-            + ['tr', 'esc', 'renderStrength'].map(n => declSrc(rj, n)).join('\n'), c);
+            + STRENGTH_VIEW.map(n => declSrc(rj, n)).join('\n'), c);
         const titles = () => { vm.runInContext('renderStrength()', c); return [...els.rv_strength_cards.innerHTML.matchAll(/class="rv-str-bar" title="([^"]*)"/g)].map(m => m[1]); };
         const en = titles();
         ok('REVIEW1-VIS-17: each bar names its rating and the average chance a played move got there, no negative log number',
@@ -5457,7 +5458,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
         vm.runInContext('const humanLabel = String; const playerName = String; const phaseLabel = String; const uciToSan = () => ""; const moveLabel = (m) => m.san;'
             + 'const renderStrengthCompare = () => {}; const showPly = () => {};\n'
             + 'var report = {positions: [], strength: {kind: "maia3", bands: [1000, 1500], moves: [], w: ' + JSON.stringify(side) + ', b: null}};\n'
-            + ['tr', 'esc', 'renderStrength'].map(n => declSrc(rj, n)).join('\n'), c);
+            + STRENGTH_VIEW.map(n => declSrc(rj, n)).join('\n'), c);
         vm.runInContext('renderStrength()', c);
         const rows = [...els.rv_strength_evidence.innerHTML.matchAll(/<li>.*?<\/li>/gs)].map(m => [...m[0].matchAll(/class="rv-str-pct[^"]*">([^<]*)</g)].map(x => x[1]));
         ok('REVIEW1-VIS-3: chances under 10% keep two significant digits, so 0.4% vs 0.2% no longer both read 0%',
@@ -5477,7 +5478,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
         vm.runInContext('const humanLabel = String; const playerName = String; const phaseLabel = String; const uciToSan = () => ""; const moveLabel = () => "";'
             + 'const renderStrengthCompare = () => {}; const showPly = () => {};\n'
             + 'var report = {positions: [], strength: {kind: "maia3", bands: [1000, 1500], moves: [], w: ' + JSON.stringify(side) + ', b: null}};\n'
-            + ['tr', 'esc', 'renderStrength'].map(n => declSrc(rj, n)).join('\n'), c);
+            + STRENGTH_VIEW.map(n => declSrc(rj, n)).join('\n'), c);
         const names = () => { vm.runInContext('renderStrength()', c); const h = els.rv_strength_compare.innerHTML;
             return ['rv_cmp_a', 'rv_cmp_b'].map(id => (new RegExp(`<select id="${id}"[^>]*aria-label="([^"]+)"`).exec(h) || [])[1] || null); };
         const en = names(); c.__lang = de; const ger = names();

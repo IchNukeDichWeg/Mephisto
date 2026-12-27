@@ -187,10 +187,8 @@ html.dark .rv-status.rv-bad { color: #e06060; }   /* #d15050 was 4.2:1 on the da
 .rv-str-alt { color: var(--mp-dim); font-style: italic; }
 
 .rv-str-compare { margin-top: 8px; }
-.rv-str-compare h3 { margin: 0 0 8px; font-size: 12.5px; font-weight: 600; color: var(--mp-mute); }
-.rv-str-cmp-ctl { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--mp-dim); }
-.rv-str-cmp-ctl select { padding: 3px 6px; border: 1px solid var(--mp-ctl); border-radius: 4px;
-    background: var(--mp-raised); color: var(--mp-text); font: inherit; }
+.rv-str-cmp-ctl { display: flex; gap: 8px; margin-top: 10px; }
+.rv-str-cmp-ctl select { width: auto; }
 .rv-str-cmp-out { margin-top: 10px; }
 .rv-str-cmp-tbl { border-collapse: collapse; width: 100%; font-size: 13px; }
 .rv-str-cmp-tbl th { text-align: left; font-weight: 600; color: var(--mp-mute); padding: 3px 10px 5px 0;
@@ -584,6 +582,7 @@ html.dark .rv-ev-strong  { color: #e06060; }
 .rv-hbar { display: flex; gap: 2px; height: 10px; margin: 12px 0 8px; }
 #rv_human_cards .rv-kv i { display: inline-block; width: 8px; height: 8px; margin-inline-end: 7px; border-radius: 2px; }
 .rv-hodd { margin-top: 10px; }
+.rv-hodd a { white-space: nowrap; }
 /* first choice carries the most contrast in both themes, so the light ramp runs dark to light.
    Palette check (CIEDE2000, protan by Machado 2009): light on #ffffff every step >= 3.4:1, adjacent
    steps >= 13.8 normal / 13.6 protan; dark on #16171b every step >= 3.5:1, >= 13.6 / 12.1 */
@@ -606,8 +605,9 @@ html.dark .rv-h3 { background: #2f7d41; }
     grid-template-columns: minmax(320px, 560px) minmax(320px, 1fr);
     gap: 16px;
     align-items: start;
+    margin-top: 12px;
 }
-.rv-strength-row #rv_strength_cards { margin-bottom: 0; }
+.rv-strength-row #rv_strength_cards { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); margin-bottom: 0; }
 .rv-strength-row .rv-str-evidence { min-width: 0; }
 /* 320 + 16 + 320 = 656px of track minimums */
 @container (max-width: 670px) { .rv-strength-row { grid-template-columns: 1fr; } }
