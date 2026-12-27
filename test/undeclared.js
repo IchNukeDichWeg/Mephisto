@@ -34,8 +34,6 @@ const KNOWN = {
     // the kept puzzle totals: only the options page counts, and a place without localStorage counts each time
     'src/scripts/puzzle-db.js localStorage (service worker)': true,
 };
-// A library that hands its name on in a way of its own
-const LIBRARY = {'lib/materialize/materialize.min.js': ['M']};
 
 // Every name a pattern binds
 function bound(pattern, out = []) {
@@ -127,7 +125,7 @@ function scan(acorn, {read, files}) {
         const text = read(file), key = `${file} ${module} ${text}`;
         if (!parsed.has(key)) {
             const ast = acorn.parse(text, {ecmaVersion: 'latest', sourceType: module ? 'module' : 'script', locations: true});
-            const assigned = new Set(LIBRARY[file]), injected = [], imports = [], self = new Set(['self', 'window', 'globalThis']);
+            const assigned = new Set(), injected = [], imports = [], self = new Set(['self', 'window', 'globalThis']);
             walk(ast, (n) => {
                 // self.X = ... makes X a name of the whole page, also as root.X in (function (root) {...})(self)
                 if (n.type === 'CallExpression' && n.callee.type === 'FunctionExpression') n.arguments.forEach((a, i) => {

@@ -29,7 +29,6 @@ export class SettingsPage {
 
         // reading before the cache is ready gave stale values, which the next change wrote back
         await MephistoConfig.ready;
-        // translate first: Materialize snapshots select options at init
         await window.mephistoApplyLanguage?.();
         if (visit.aborted) return;
 
@@ -105,8 +104,7 @@ export class SettingsPage {
 
     // EACH CONTROL IS NAMED BY ITS ROW, for screen readers and voice control: the row's text has no tie to it,
     // so a number box was "edit, 0" and a switch only "On" or "Off". By id, so the name follows the language.
-    // To be called again when Materialize rebuilds a select: the box it shows is a new input. Uses no `this`:
-    // Game Review calls it with null.
+    // Uses no `this`: Game Review calls it with null.
     nameControls() {
         const name = (controls, ...labels) => {
             for (const c of controls) {

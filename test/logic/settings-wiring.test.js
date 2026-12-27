@@ -23,7 +23,6 @@ function boot(stored = {}) {
         setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {}, requestAnimationFrame: () => 0,
         document: P.doc, window: win, navigator: {storage: {estimate: async () => ({usage: 2.5e6, quota: 1e9})}, hardwareConcurrency: 8, deviceMemory: 1, language: 'en', languages: ['en'], clipboard: sink, platform: 'MacIntel', userAgent: 'Chrome'},
         location: {protocol: 'chrome-extension:', hash: '', href: 'chrome-extension://x/src/options/options.html'}, localStorage: {getItem: () => null, setItem() {}, removeItem() {}}, chrome, fetch: async () => ({ok: false, json: async () => ({})}),
-        M: {FormSelect: {init: () => []}},
         Option: function (text, value = text, defSel = false, sel = false) { return Object.assign(P.doc.createElement('option'), {textContent: text, value, selected: sel}); },
         queueMicrotask: (f) => Promise.resolve().then(f),
         // the stores and the updater: every method answers nothing, as on a profile that never used them

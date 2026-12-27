@@ -37,17 +37,12 @@ function syncTabTitle() {
     document.title = name ? `Mephisto: ${name}` : 'Mephisto';
 }
 
-// A select's chosen label that ends in an ellipsis shows in full on hover ("Stockfish 18 (online -
-// chess-api.com, position leaves your machine)" lost its privacy half at every width, de/ru Panel Style
-// at 820px). Read at hover time: Materialize, FormElement.setValue, bindViewSelect and a language change
-// all rewrite the input's value, and a label that fits keeps no stray tooltip.
-function titleClippedSelect(e) {
-    const shown = e.target?.closest?.('.select-wrapper input.select-dropdown');
-    if (!shown) return;
-    if (shown.scrollWidth > shown.clientWidth) shown.title = shown.value;
-    else shown.removeAttribute('title');
-}
-document.addEventListener('mouseover', titleClippedSelect);
+// A select cuts off an option longer than itself ("Stockfish 18 (online - chess-api.com, position leaves your
+// machine)" lost its second half): pointed at, it says the whole.
+document.addEventListener('mouseover', (e) => {
+    const sel = e.target?.closest?.('select:not([data-i18n-title])');
+    if (sel) sel.title = sel.selectedOptions[0]?.textContent.trim() || '';
+});
 
 document.addEventListener('DOMContentLoaded', function () {
     applyTheme();
@@ -102,8 +97,6 @@ document.addEventListener('DOMContentLoaded', function () {
         if (signal.aborted) return;
         document.getElementById('toc')?.remove();   // the page left had its own
         contentElem.innerHTML = markup;
-        // Materialize would keep the page left alive in its list of dressed selects
-        M.Dropdown._dropdowns.length = 0;
         toc = document.getElementById('toc');
         placeContents(navEntry);
         showContents();

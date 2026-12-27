@@ -8,22 +8,16 @@ class AppearanceSettings extends SettingsPage {
                 langSelect.add(new Option(name, code));
             }
         }
-        M.FormSelect.init(document.querySelectorAll('select'), {});
         this.registerFormElement('pieces', 'Pieces:', 'select', 'wikipedia.svg');
         this.registerFormElement('board', 'Board:', 'select', 'brown');
         this.registerFormElement('coordinates', 'Coordinates:', 'checkbox', false);
         const theme = this.registerFormElement('theme', 'Theme:', 'select', 'system');
         theme.registerChangeListener(() => window.mephistoApplyTheme?.());
-        // Materialize copied the option text at init, so the selects with translated options are rebuilt
         const lang = this.registerFormElement('language', 'Language:', 'select', MephistoI18n.DEFAULT_LANG);
         lang.registerChangeListener(() => {
             if (this.populating) return;   // the stored language, which the page is already in
             Promise.resolve(window.mephistoApplyLanguage?.(lang.getValue()))
-                .then(() => {
-                    M.FormSelect.init(document.querySelectorAll('#theme_select, #arrow_palette_select'), {});
-                    this.nameControls();
-                    this.refreshChanged?.();   // "Changed only (3)" and the Reset buttons are written by script
-                })
+                .then(() => this.refreshChanged?.())   // "Changed only (3)" and the Reset buttons are written by script
                 .catch(() => { /* the old language stays */ });
         });
         // the hex field is the SETTING (empty = shipped default); the colour picker mirrors it

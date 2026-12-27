@@ -1764,9 +1764,6 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const missing = ['humanize_top', 'humanize_blunder', 'humanize_cp_second', 'humanize_cp_blunder', 'live_classify_which', 'hotkeys', 'hotkey_macros', 'ui_mode'].filter(k => !fn.includes(`'${k}'`));
     ok('Restore Defaults on General also clears what the page draws by hand: the Humanize mix and thresholds, chips, hotkeys, macros, Panel Style', i > 0 && missing.length === 0, missing); }
 { const psrc = panelSource(); const csrc = contentSource();
-    const g = generalSource();
-    ok('Panel Style: the styled dropdown is rebuilt once the stored value has arrived', /sel\.value = ui_mode \|\| 'floating';[\s\S]{0,260}M\.FormSelect\.init\(sel\)/.test(g)); }
-{ const psrc = panelSource(); const csrc = contentSource();
     const src = fs.readFileSync(ROOT + '/src/options/util/SettingsPage.js', 'utf8').replace(/^import .*$/m, '').replace('export class', 'class');
     const run = async (file, have) => { const removed = [], set = {}, alerts = [];
         const c = vm.createContext({console, alert: (m) => alerts.push(m), chrome: {storage: {local: {get: async () => have}}},
@@ -1872,9 +1869,6 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        /<h3 data-i18n="panel\.engine" class="set-h">Engine<\/h3>/.test(gh) && /<div class="set-ctl">\s*<select name="engine" id="engine_select">/.test(gh) && /<div class="col s12 m9 xl9">/.test(gh)); }
 { const psrc = panelSource(); const csrc = contentSource();
     ok('the click path is warmed on the first position of a panel with Autoplay on, once', /if \(!clicker_warmed && config\.autoplay && !config\.help_mode && !config\.manual_mode && !config\.python_autoplay_backend\) \{\s*clicker_warmed = true;\s*try \{ chrome\.runtime\.sendMessage\(\{cdpWarm: true\}/.test(psrc)); }
-{ const psrc = panelSource(); const csrc = contentSource();
-    const ocss = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8');
-    ok('the styled dropdowns on Settings show their arrow (in front of the filled box, and click-through)', /\.set-ctl \.select-wrapper \.caret \{ fill: var\(--mp-mute\); right: 8px; z-index: 1; pointer-events: none; \}/.test(ocss)); }
 { const psrc = panelSource(); const csrc = contentSource();
     const ocss = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8');
     ok('Analysis number fields use the same monospace figures as the other stepper fields', /\.an-f input\[type=number\] \{ font-family: ui-monospace, Menlo, monospace !important; \}/.test(ocss)); }
@@ -7425,7 +7419,6 @@ print(json.dumps(r))`;
     const bind = cut(gj, '    bindViewSelect(viewId, elems, read, write, onShow) {', '\n    }\n');
     const reg = cut(sp, '    serializeValue(formElement) {', '\n    }\n') + ',\n' + cut(sp, '    registerFormElement(name, description, type, defaultValue) {', '\n    }\n');
     const wiring = cut(gj, '    bindHumanizeModel(humanize_match, humanize_target) {', '\n    }\n');
-    const show = cut(gj, 'function showInSelect(sel) {', '\n}\n');
     const mk = (props) => { const ls = {}; return Object.assign({min: '', max: '', step: '', value: '',
         addEventListener(t, f) { (ls[t] = ls[t] || []).push(f); }, dispatchEvent(ev) { (ls[ev.type] || []).forEach(f => f(ev)); }}, props); };
     const run = () => {
@@ -7439,7 +7432,7 @@ print(json.dumps(r))`;
         const c = vm.createContext({document, console, Number, String, JSON, Math,
             Event: class { constructor(t) { this.type = t; } },
             MephistoConfig: {set: (k, v) => stored.push([k, v])}});
-        vm.runInContext(`${fsrc}\n${show}\nvar page = {populating: false, formElements: [], ${reg}, ${bind}, ${wiring}};
+        vm.runInContext(`${fsrc}\nvar page = {populating: false, formElements: [], ${reg}, ${bind}, ${wiring}};
             (function () { const humanize_target = this.registerFormElement('humanize_target_acc', 'T:', 'input', 0);
               const humanize_match = this.registerFormElement('humanize_match', 'M:', 'checkbox', true);
               this.bindHumanizeModel(humanize_match, humanize_target); }).call(page);`, c);
@@ -13143,9 +13136,10 @@ const G1 = (() => {
 // ---- CTL-OUTLINE: every control draws its edge in the colour that is strong enough for one ----
 {
     const ocss = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8');
-    const rule = (css, sel) => { const i = css.indexOf('\n' + sel + ' {'); return i < 0 ? '' : css.slice(i, css.indexOf('}', i)); };
-    const ctl = ['label.set-tgl', 'button.set-btn', '.set-step-btn', 'select.set-mini-select', '.set-chip'].map(s => rule(ocss, s));
-    ok('CTL-OUTLINE: the toggles, buttons, steppers and selects draw --mp-ctl (3:1, theme.test.js)', ctl.every(r => /border: 1px solid var\(--mp-ctl\)/.test(r)), ctl.map(r => r.slice(0, 40)));
+    // one rule frames every field and button, the switch and the chips draw their own
+    const framed = [...ocss.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(m => /border: 1px solid var\(--mp-ctl\)/.test(m[2])).flatMap(m => m[1].split(',').map(s => s.trim().split('\n').pop()));
+    const lacking = ['label.set-tgl', 'button.set-btn', '.set-step-btn', '.set-ctl select', 'select.set-mini-select', 'select.rv-select', '.set-chip', 'textarea.rv-pgn', '.set-filter input'].filter(s => !framed.includes(s));
+    ok('CTL-OUTLINE: the toggles, buttons, steppers and selects draw --mp-ctl (3:1, theme.test.js)', lacking.length === 0, lacking);
 }
 // ---- audit 3.1.343 VIS-OVERLAYS-16: the toolbar popup says where drag-select works instead of raising a dead veil ----
 // The popup closes on the click that starts the drag, so the veil swallowed the drag and nothing happened.

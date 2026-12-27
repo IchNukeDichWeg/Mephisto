@@ -92,21 +92,9 @@ main .row > .col.m9 { float: none; width: auto; margin: 0; padding: 0; }
 
 .set-h { margin: 0 0 8px; font-size: var(--fs-sec); font-weight: 600; line-height: 1.4; color: var(--mp-text); }
 
-.set-note {
-    color: var(--mp-mute);
-    font-size: var(--fs-m);
-    line-height: 1.5;
-    margin: 8px 0 4px;
-}
+.set-note { margin: 8px 0 4px; font-size: var(--fs-m); line-height: 1.5; color: var(--mp-mute); }
 .set-note b { color: var(--mp-dim); }
-.set-note code {
-    font: var(--fs-s) ui-monospace, Menlo, monospace;
-    background: var(--mp-hair);
-    padding: 1px 5px;
-    border-radius: 3px;
-}
-/* a status line's link (All releases, under Updates) fell back to Materialize's #039be5, 3.1:1 on white */
-.set-note a, .set-status a { color: var(--mp-on); }
+.set-note code { padding: 1px 5px; border-radius: 3px; background: var(--mp-hair); font: var(--fs-s) ui-monospace, Menlo, monospace; }
 
 .set-row {
     display: flex;
@@ -116,29 +104,9 @@ main .row > .col.m9 { float: none; width: auto; margin: 0; padding: 0; }
     border-bottom: 1px solid var(--mp-hair);
     min-height: 44px;
 }
-/* ONE CONTROL COLUMN, fixed width and right-aligned, so controls line up down the page. Its width IS a
-   select's: the 250px label box plus 26/9px padding and 1px borders. At 234px the selects stuck 53px out
-   left of every toggle and stepper (886 vs 939 at 1440px, 17px at 820px). */
-:root { --set-ctl-w: 287px; }
-.set-sec .set-ctl:not(.rv-oneline):not(:has(> .set-btn)):not(:has(> .set-ta)) {
-    flex: 0 0 var(--set-ctl-w);
-    justify-content: flex-end;
-    gap: 7px;
-}
-.set-sec .set-ctl:not(.rv-oneline):not(:has(> .set-btn)) > select,
-.set-sec .set-ctl:not(.rv-oneline):not(:has(> .set-btn)) > .set-step { flex: 1 1 auto; min-width: 0; }
-.set-row.set-wide, .set-row.set-mix { max-width: none; }
-/* the Search Budget row holds the unit select AND its stepper */
-.set-sec .set-ctl.set-budget:not(.rv-oneline):not(:has(> .set-btn)):not(:has(> .set-ta)) { flex-basis: 356px; }   /* 330 clipped fr "Temps de recherche (ms)" by 19 px, es by 23 */
-/* Materialize's fixed 250px (180px under 992px) select input made that block 374-444px, wider than its
-   330px, and it spilled left over the label ("Sear / Budg" at 800px). The select now takes what the
-   stepper leaves, and when label and block do not fit side by side the block drops under the label. */
-#search_budget_row { flex-wrap: wrap; row-gap: 4px; }
-#search_budget_row > .set-ctl { margin-inline-start: auto; }
-#search_budget_row .set-ctl > .select-wrapper { flex: 1 1 0; min-width: 0; }
-#search_budget_row .set-ctl > .set-step { flex: 0 0 auto; }
-#search_budget_row .set-ctl > .select-wrapper input.select-dropdown { width: 100%; box-sizing: border-box; }
 .set-row:last-of-type { border-bottom: 0; }
+.set-row.set-wide, .set-row.set-mix { max-width: none; }
+.set-block { border-bottom: 0; padding-bottom: 0; min-height: 0; }
 /* The Custom palette's pickers sit in their own wrapper, so its last row (Tablebase Arrow) matched the
    rule above and lost the hairline above "Advanced". When the block is hidden, the palette row keeps its own. */
 #arrow_custom_block > .set-row:last-of-type { border-bottom: 1px solid var(--mp-hair); }
@@ -162,9 +130,23 @@ main .row > .col.m9 { float: none; width: auto; margin: 0; padding: 0; }
 .set-lbl > .set-tip { display: inline; }
 .set-lbl .info-tooltip { margin-inline-start: 6px; }
 
+/* ONE CONTROL COLUMN, fixed width and right-aligned, so controls line up down the page. A select fills it. */
+:root { --set-ctl-w: 287px; }
 .set-ctl { flex: 0 0 auto; display: flex; align-items: center; gap: 9px; }
-
-.set-block { border-bottom: 0; padding-bottom: 0; min-height: 0; }
+.set-sec .set-ctl:not(.rv-oneline):not(:has(> .set-btn)):not(:has(> .set-ta)) {
+    flex: 0 0 var(--set-ctl-w);
+    justify-content: flex-end;
+    gap: 7px;
+}
+.set-sec .set-ctl:not(.rv-oneline):not(:has(> .set-btn)) > select,
+.set-sec .set-ctl:not(.rv-oneline):not(:has(> .set-btn)) > .set-step { flex: 1 1 auto; min-width: 0; }
+/* the Search Budget row holds the unit select AND its stepper; where the two do not fit beside the name they drop
+   under it */
+.set-sec .set-ctl.set-budget:not(.rv-oneline):not(:has(> .set-btn)):not(:has(> .set-ta)) { flex-basis: 356px; }   /* 330 clipped fr "Temps de recherche (ms)" by 19 px, es by 23 */
+#search_budget_row { flex-wrap: wrap; row-gap: 4px; }
+#search_budget_row > .set-ctl { margin-inline-start: auto; }
+#search_budget_row .set-ctl > select { flex: 1 1 0; }
+#search_budget_row .set-ctl > .set-step { flex: 0 0 auto; }
 
 /* icons: a drawing in the colour of the text, no font to load */
 .info-tooltip, .set-adv-btn > i, .set-filter > i { background: currentColor; mask: var(--icon) center / contain no-repeat; }
@@ -225,294 +207,109 @@ label.set-tgl > span { position: absolute; width: 1px; height: 1px; overflow: hi
 /* its name flips it too (options.js) */
 .set-row:has(> .set-ctl > .set-cb) > .set-lbl { cursor: pointer; }
 
-.set-ctl input[type=number],
-.set-mix input[type=number] {
-    height: 30px !important;
-    width: 78px;
-    margin: 0 !important;
-    padding: 0 8px !important;
-    border: 1px solid var(--mp-ctl) !important;
-    border-radius: 4px;
-    background: var(--mp-bg);
-    color: var(--mp-text);
-    font: var(--fs-m) ui-monospace, Menlo, monospace;
-    text-align: right;
-    box-shadow: none !important;
-    box-sizing: border-box;
-}
-.set-ctl input[type=number]:focus,
-.set-mix input[type=number]:focus { border-color: var(--mp-on) !important; }
-
-input.set-secret,
-input.set-path {
-    width: 230px;
+/* ONE FRAME for every field and button of the pages, Game Review's and Analysis's included */
+.set-ctl select, select.set-mini-select, select.rv-select, .set-macro-steps > select, select.set-custom-pick,
+.set-ctl input[type=number], .set-mix input[type=number], .set-ctl input[type=text], .rv-input, .set-filter input,
+textarea.rv-pgn, textarea.set-ta,
+button.set-btn, .set-step-btn, .set-key button {
     height: 30px;
+    margin: 0;
     padding: 0 8px;
     border: 1px solid var(--mp-ctl);
     border-radius: 4px;
-    background: var(--mp-raised);
+    background: var(--mp-bg);
+    box-shadow: none;
     color: var(--mp-text);
-    font: var(--fs-s)/1 ui-monospace, SFMono-Regular, Menlo, monospace;
-    letter-spacing: .08em;
+    font-size: var(--fs-m);
 }
-input.set-secret:focus, input.set-path:focus { border-color: var(--mp-on); }
+.set-page select { display: inline-block; text-overflow: ellipsis; cursor: pointer; }
+.set-ctl select:focus, .rv-select:focus, .rv-input:focus, .rv-pgn:focus, .set-ta:focus, .set-filter input:focus,
+.set-ctl input:focus, .set-mix input:focus { border-color: var(--mp-on); }
 
-/* stepper: [-] value [+], the buttons exactly as tall as the field */
-/* flex-end: in the control column the stepper grows to the free width, and packed left its [+] ended
-   85px short of the toggles and selects above it (1089 vs 1173 at 1440px) */
-.set-step { display: inline-flex; align-items: stretch; justify-content: flex-end; gap: 4px; }
-.set-step input[type=number] {
-    text-align: center;
-    width: 82px;
-    -moz-appearance: textfield;
-    appearance: textfield;
+.set-ctl input[type=number], .set-mix input[type=number] { width: 78px; font-family: ui-monospace, Menlo, monospace; text-align: right; }
+input.set-secret, input.set-path { width: 230px; font: var(--fs-s)/1 ui-monospace, SFMono-Regular, Menlo, monospace; }
+/* the multi-line inputs hold notation, so monospace */
+textarea.rv-pgn, textarea.set-ta {
+    width: 100%;
+    height: auto;
+    min-height: 96px;
+    max-height: 320px;
+    padding: 8px 10px;
+    font: var(--fs-s)/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+    resize: vertical;
 }
+/* .set-ctl's flex:0 0 auto would size a 100%-wide textarea to nothing */
+.set-row .set-ctl:has(> .set-ta) { flex: 1 1 auto; min-width: 0; }
+textarea.drop-ready { border-color: var(--mp-on); box-shadow: 0 0 0 2px var(--mp-on-soft); }
+
+/* stepper: [-] value [+], at the right edge like every other control */
+.set-step { display: inline-flex; align-items: stretch; justify-content: flex-end; gap: 4px; }
+.set-step input[type=number] { width: 82px; text-align: center; appearance: textfield; }
 .set-step input[type=number]::-webkit-outer-spin-button,
 .set-step input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-
-.set-step-btn {
-    width: 30px;
-    height: 30px;
-    flex: none;
-    border: 1px solid var(--mp-ctl);
-    border-radius: 4px;
-    background: var(--mp-bg);
-    color: var(--mp-dim);
-    font-size: 15px;
-    line-height: 1;
-    cursor: pointer;
-    display: grid;
-    place-items: center;
-    padding: 0;
-}
-.set-step-btn:hover { background: var(--mp-hair); color: var(--mp-text); }
-.set-step-btn:active { background: var(--mp-on-soft); border-color: var(--mp-on); }
+button.set-step-btn { flex: none; display: grid; place-items: center; width: 30px; padding: 0; color: var(--mp-dim); font-size: 15px; line-height: 1; }
+button.set-step-btn:hover { background: var(--mp-hair); color: var(--mp-text); }
+button.set-step-btn:active { background: var(--mp-on-soft); border-color: var(--mp-on); }
 
 .set-ctl input[type=range] { width: 190px; margin: 0; accent-color: var(--mp-on); }
 .set-val {
-    font: var(--fs-m) ui-monospace, Menlo, monospace;
-    color: var(--mp-dim) !important;
     min-width: 46px;
-    text-align: right;
+    font: var(--fs-m) ui-monospace, Menlo, monospace;
     font-variant-numeric: tabular-nums;
-    font-weight: 400 !important;
+    text-align: right;
+    color: var(--mp-dim);
 }
-/* room for the widest English readout (German "1,0 Mrd. Knoten", 15 characters of this monospace font); general.js measures the active language's
-   widest label and widens it, so
-   the slider's edge stays still while dragged */
+/* room for the widest English readout (German "1,0 Mrd. Knoten", 15 characters of this monospace font); general.js
+   measures the active language's widest label and widens it, so the slider's edge stays still while dragged */
 .set-val-wide { min-width: 16ch; }
 .set-unit { font-size: var(--fs-s); color: var(--mp-mute); }
 
-.set-ctl .select-wrapper { margin: 0; }
-.set-ctl .select-wrapper input.select-dropdown {
-    height: 30px !important;
-    line-height: 28px !important;
-    margin: 0 !important;
-    padding: 0 26px 0 9px !important;
-    width: var(--set-ctl-w);   /* the control column, border-box: a 250px label box */
-    box-sizing: border-box;
-    border: 1px solid var(--mp-ctl) !important;
-    border-radius: 4px;
-    background: var(--mp-bg);
-    color: var(--mp-text) !important;
-    font-size: var(--fs-m);
-    box-shadow: none !important;
-    /* a label longer than the box ends in an ellipsis, not mid-letter (fr "Panneau flottant (au-dessus de
-       l'échiquier)" ran 12 px past 250) */
-    text-overflow: ellipsis;
-}
-.set-ctl .select-wrapper input.select-dropdown:focus { border-color: var(--mp-on) !important; }
-/* z-index: the arrow sat BEHIND the dropdown's filled text box */
-.set-ctl .select-wrapper .caret { fill: var(--mp-mute); right: 8px; z-index: 1; pointer-events: none; }
-
-.set-btnrow { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; }
-.set-btnrow-end { margin-top: 26px; padding-top: 18px; border-top: 1px solid var(--mp-line); }
-
-/* a select in a button row (the Syzygy set chooser), shaped like the buttons beside it */
-select.set-mini-select {
-    height: 30px;
-    margin: 0 6px 0 0;
-    padding: 0 8px;
-    width: auto;
-    border: 1px solid var(--mp-ctl);
-    border-radius: 4px;
-    background: var(--mp-bg);
-    color: var(--mp-dim);
-    font-size: var(--fs-m);
-    font-family: inherit;
-    display: inline-block;
-}
-
-button.set-btn {
-    height: 30px;
-    padding: 0 12px;
-    border: 1px solid var(--mp-ctl);
-    border-radius: 4px;
-    background: var(--mp-bg);
-    color: var(--mp-dim);
-    font-size: var(--fs-m);
-    font-family: inherit;
-    cursor: pointer;
-    text-transform: none;
-    letter-spacing: 0;
-    line-height: 28px;
-    box-shadow: none;
-}
+button.set-btn { padding: 0 12px; color: var(--mp-dim); line-height: 28px; }
 button.set-btn:hover { background: var(--mp-hair); color: var(--mp-text); }
 /* the one main button of a block */
 button.set-btn-go { border-color: var(--mp-go); background: var(--mp-go); color: var(--mp-go-text); font-weight: 600; }
 button.set-btn-go:hover { background: var(--mp-go); color: var(--mp-go-text); filter: brightness(1.1); }
 button.set-btn:disabled { opacity: .5; cursor: default; }
+.set-btnrow { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; }
+.set-btnrow-end { margin-top: 26px; padding-top: 18px; border-top: 1px solid var(--mp-line); }
 
 table.set-mix { width: 100%; border-collapse: collapse; margin: 6px 0 0; font-size: var(--fs-m); }
 table.set-mix th {
-    text-align: right;
-    font-size: var(--fs-xs);
-    font-weight: 600;
-    line-height: 1;
-    color: var(--mp-mute);
     padding: 0 0 7px;
     border-bottom: 1px solid var(--mp-line);
+    font-size: var(--fs-s);
+    font-weight: 600;
+    line-height: 1;
+    text-align: right;
+    color: var(--mp-mute);
     white-space: nowrap;
 }
 table.set-mix th:first-child { text-align: left; }
-table.set-mix td {
-    padding: 5px 0;
-    border-bottom: 1px solid var(--mp-hair);
-    text-align: right;
-    color: var(--mp-text);
-}
+table.set-mix td { padding: 5px 0; border-bottom: 1px solid var(--mp-hair); text-align: right; color: var(--mp-text); }
 table.set-mix td:first-child { text-align: left; font-weight: 500; }
 table.set-mix input[type=number] { width: 70px; }
-
 .set-dash { color: var(--mp-mute); }
-.set-readout {
-    font: var(--fs-s) ui-monospace, Menlo, monospace;
-    color: var(--mp-mute);
-    white-space: nowrap;
-    padding-left: 10px !important;
-}
-
+.set-mix .set-readout { padding-left: 10px; font: var(--fs-s) ui-monospace, Menlo, monospace; color: var(--mp-mute); white-space: nowrap; }
 tr.set-mix-total td { border-bottom: 0; font-weight: 600; padding-top: 8px; }
 #humanize_mix_total { font-size: var(--fs-row); font-weight: 600; }
 #humanize_mix_total.ok  { color: var(--mp-on); }
 #humanize_mix_total.off { color: var(--mp-bad); }
 
 /* hotkeys: two columns, one line each */
-.set-keys { display: grid; grid-template-columns: 1fr 1fr; gap: 0 26px; }
-.set-keys .set-key {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 5px 0;
-    border-bottom: 1px solid var(--mp-hair);
-    font-size: var(--fs-m);
-}
-.set-keys .set-key > span { flex: 1 1 auto; min-width: 0; color: var(--mp-text); }
-.set-keys .set-key > button {
-    flex: none;
-    min-width: 78px;
-    height: 26px;
-    padding: 0 8px;
-    border: 1px solid var(--mp-ctl);
-    border-radius: 3px;
-    background: var(--mp-bg);
-    color: var(--mp-dim);
-    font: var(--fs-s) ui-monospace, Menlo, monospace;
-    line-height: 24px;
-    cursor: pointer;
-    text-transform: none;
-    letter-spacing: 0;
-    box-shadow: none;
-}
-.set-keys .set-key > button:hover { border-color: var(--mp-on); color: var(--mp-on); }
-.set-keys .set-key > button.capturing {
-    border-color: var(--mp-on);
-    background: var(--mp-on-soft);
-    color: var(--mp-text);
-}
+.set-keys { display: grid; grid-template-columns: 1fr 1fr; gap: 0 32px; }
+.set-key { display: flex; align-items: center; gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--mp-hair); font-size: var(--fs-m); }
+.set-key > span { flex: 1 1 auto; min-width: 0; color: var(--mp-text); }
+.set-key button { height: 26px; color: var(--mp-dim); }
+.set-key > button { flex: none; min-width: 78px; font: var(--fs-s) ui-monospace, Menlo, monospace; }
+.set-key button:hover { border-color: var(--mp-on); color: var(--mp-on); }
+.set-key > button.capturing { border-color: var(--mp-on); background: var(--mp-on-soft); color: var(--mp-text); }
 /* macros and custom toggles: one per line */
 .set-keys.set-macros { grid-template-columns: 1fr; }
-.set-keys .set-macro > span:first-child { flex: none; }
+.set-macro > span:first-child, .set-custom > span { flex: none; }
 .set-macro-steps { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
-.set-macro-steps > select,
-.set-macro-steps > button,
-.set-keys .set-key > select.set-custom-pick {
-    width: auto;
-    height: 26px;
-    padding: 0 6px;
-    border: 1px solid var(--mp-ctl);
-    border-radius: 3px;
-    background: var(--mp-bg);
-    color: var(--mp-text);
-    font-size: var(--fs-m);
-    cursor: pointer;
-}
-.set-macro-steps > button { color: var(--mp-dim); }
-.set-keys .set-key.set-custom { grid-column: 1 / -1; }
-.set-keys .set-key.set-custom > span { flex: none; }
-.set-keys .set-key > select.set-custom-pick { flex: 1 1 auto; min-width: 0; }
-.set-macro-steps > button:hover { border-color: var(--mp-on); color: var(--mp-on); }
-
-/* Dark mode: the leftovers materialize paints directly */
-html.dark .dropdown-content { background-color: var(--mp-raised); }
-html.dark .dropdown-content li > a, html.dark .dropdown-content li > span { color: var(--mp-text); }
-html.dark .dropdown-content li.selected { background-color: var(--mp-on-soft); }
-/* the hovered and the arrow-key row: materialize paints them 8% black, which on --mp-raised is 1.03:1, so
-   no row lit up, and its focus rule outranks li.selected, so the chosen row lost its green on opening.
-   --mp-line is 1.37:1 (light mode's 8% on white is 1.2:1); keyboard focus also gets an accent bar, since
-   materialize drops the li outline. */
-html.dark .select-dropdown.dropdown-content li:hover,
-html.dark body.keyboard-focused .select-dropdown.dropdown-content li:focus { background-color: var(--mp-line); }
-html.dark .select-dropdown.dropdown-content li.selected:hover,
-html.dark body.keyboard-focused .select-dropdown.dropdown-content li.selected:focus { background-color: var(--mp-on-soft); }
-html.dark body.keyboard-focused .select-dropdown.dropdown-content li:focus { box-shadow: inset 3px 0 0 var(--mp-on); }
-/* a disabled row (Panel Detail's "Custom"): the li > span rule above outranks materialize's 30% black, so
-   it read as pickable as its neighbours and lit up on hover; 30% black would vanish on --mp-raised anyway */
-html.dark .select-dropdown.dropdown-content li.disabled > span { color: var(--mp-mute); }
-html.dark .select-dropdown.dropdown-content li.disabled:hover { background-color: transparent; }
-.select-dropdown.dropdown-content li.disabled { cursor: default; }
-html.dark input:not([type]), html.dark input[type=text], html.dark input[type=number],
-html.dark textarea.materialize-textarea, html.dark .select-wrapper input.select-dropdown {
-    color: var(--mp-text);
-}
-/* ONE CONTROL LOOK for the settings rows and the plain controls of Game Review and Analysis.
-   !important: Materialize's bare `input[type=number] { height: 3rem }` wins otherwise. */
-.rv-input, .rv-select,
-.set-ctl input[type=text], .set-ctl select.browser-default {
-    height: 30px !important;
-    margin: 0 !important;
-    padding: 0 8px !important;
-    border: 1px solid var(--mp-ctl) !important;
-    border-radius: 4px !important;
-    background: var(--mp-bg);
-    color: var(--mp-text);
-    font-size: var(--fs-m);
-    box-shadow: none !important;
-}
-.rv-select, .set-ctl select.browser-default { padding-right: 22px; }
-.rv-input:focus, .rv-select:focus,
-.set-ctl input[type=text]:focus, .set-ctl select.browser-default:focus {
-    border-color: var(--mp-on);
-}
-/* the multi-line inputs hold notation, so monospace */
-.rv-pgn, .set-ta, textarea.set-ta {
-    width: 100%;
-    min-height: 96px;
-    max-height: 320px;
-    padding: 8px 10px;
-    border: 1px solid var(--mp-ctl);
-    border-radius: 4px;
-    background: var(--mp-bg);
-    color: var(--mp-text);
-    font: var(--fs-s)/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
-    resize: vertical;
-}
-.rv-pgn:focus, .set-ta:focus { border-color: var(--mp-on); }
-/* .set-ctl's flex:0 0 auto would size a 100%-wide textarea to nothing */
-.set-row .set-ctl:has(> .set-ta) { flex: 1 1 auto; min-width: 0; }
-
-textarea.drop-ready { border-color: var(--mp-on) !important; box-shadow: 0 0 0 2px var(--mp-on-soft, rgba(63, 164, 91, .25)) !important; }
+.set-macro-steps > select, .set-key > select { height: 26px; }
+.set-key.set-custom { grid-column: 1 / -1; }
+.set-key > select.set-custom-pick { flex: 1 1 auto; min-width: 0; }
 
 .limit-warn { margin: 6px 0 0; font-size: var(--fs-m); color: var(--mp-warn); }
 .limit-warn:empty { margin: 0; }
@@ -534,19 +331,7 @@ textarea.drop-ready { border-color: var(--mp-on) !important; box-shadow: 0 0 0 2
     color: var(--mp-mute);
     pointer-events: none;
 }
-.set-filter input {
-    box-sizing: border-box;
-    width: 100%;
-    height: 30px !important;
-    margin: 0 !important;
-    padding: 0 10px 0 31px !important;
-    border: 1px solid var(--mp-ctl) !important;
-    border-radius: 4px;
-    background: var(--mp-bg);
-    color: var(--mp-text);
-    font-size: var(--fs-m);
-}
-.set-filter input:focus { border-color: var(--mp-on) !important; box-shadow: none !important; }
+.set-filter input { width: 100%; padding: 0 10px 0 31px; }
 .filter-hidden { display: none !important; }
 /* a section of another contents entry (util/contents.js); a search looks at all of them */
 .set-away { display: none; }
@@ -581,16 +366,38 @@ textarea.drop-ready { border-color: var(--mp-on) !important; box-shadow: 0 0 0 2
 .set-adv-body { padding-left: 18px; }
 .set-adv-body > .set-row:last-child { border-bottom: 0; }
 
+.set-chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; max-width: 420px; }
+.set-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 10px;
+    border: 1px solid var(--mp-ctl);
+    border-radius: 999px;
+    background: var(--mp-raised);
+    color: var(--mp-mute);
+    font-size: var(--fs-s);
+    line-height: 1.4;
+}
+.set-chip i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; opacity: .35; }
+.set-chip.on { color: var(--mp-text); border-color: var(--mp-on); }
+.set-chip.on i { opacity: 1; }
+
+/* Local Tablebases' five controls wrap rather than squeeze the label to zero width */
+.set-row:has(#tb_choose) { flex-wrap: wrap; row-gap: 6px; }
+.set-row:has(#tb_choose) > .set-lbl { flex: 1 0 170px; }
+.set-row:has(#tb_choose) > .set-ctl { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; }
+
+/* the Analysis toolbar's own input rule is declared later and had replaced the font */
+.an-f input[type=number] { font-family: ui-monospace, Menlo, monospace !important; }
+
 @media (max-width: 992px) {
     #content { padding: 0 18px 32px 228px; }
     #options_notice { margin: 0 -18px; padding-left: 18px; }
     .set-keys { grid-template-columns: 1fr; }
 }
-
-/* the control column (and with it every select, a 180px label box) gives ground before the label does.
-   One breakpoint for both: at 992-1100px the 287px selects stuck 87px out of a 200px column. Keeping 287
-   there instead wrapped 9 more ru labels at 1050px; 180 clips de/ru Panel Style, whose full label is the
-   box's hover title (options.js titleClippedSelect). */
+/* the control column (and with it every select) gives ground before the label does; a clipped option is shown whole
+   on hover (options.js) */
 @media (max-width: 1100px) {
     :root { --set-ctl-w: 217px; }
 }
@@ -603,19 +410,3 @@ textarea.drop-ready { border-color: var(--mp-on) !important; box-shadow: 0 0 0 2
     }
     .set-lbl { flex: 1 1 100%; }
 }
-
-.set-chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; max-width: 420px; }
-.set-chip { border: 1px solid var(--mp-ctl); background: var(--mp-raised); color: var(--mp-mute);
-            border-radius: 999px; padding: 3px 10px; font-size: var(--fs-s); line-height: 1.4;
-            cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
-.set-chip i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; opacity: .35; }
-.set-chip.on { color: var(--mp-text); border-color: var(--mp-on); }
-.set-chip.on i { opacity: 1; }
-
-/* Local Tablebases' five controls wrap rather than squeeze the label to zero width */
-.set-row:has(#tb_choose) { flex-wrap: wrap; row-gap: 6px; }
-.set-row:has(#tb_choose) > .set-lbl { flex: 1 0 170px; }
-.set-row:has(#tb_choose) > .set-ctl { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; }
-
-/* the Analysis toolbar's own input rule is declared later and had replaced the font */
-.an-f input[type=number] { font-family: ui-monospace, Menlo, monospace !important; }

@@ -188,27 +188,6 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     console.log(`${okC ? 'ok  ' : 'FAIL'} Custom 1/2 rows pick an on/off setting and save it with its label and default, never an input setting (got ${store.hotkey_custom})`);
 }
 {
-    // FormElement.setValue on a select writes ONLY Materialize's own display input, never a neighbour
-    const src = fs.readFileSync(ROOT + '/src/options/util/FormElement.js', 'utf8').replace(/^export /m, '');
-    const mk = (wrapper) => {
-        const neighbour = {value: '61'}, shown = {value: ''};
-        const parent = {classList: {contains: (k) => wrapper && k === 'select-wrapper'},
-                        querySelector: (q) => q === 'input.select-dropdown' ? (wrapper ? shown : null) : neighbour};
-        const sel = {options: [{value: 'time', innerText: 'Time per move'}], value: '', parentElement: parent, dispatchEvent() {}};
-        const c = vm.createContext({console, Event: class {}, document: {getElementById: () => sel}});
-        vm.runInContext(src + '; var fe = new FormElement("an_limit_kind", "", "select", "time"); fe.setValue("time");', c);
-        return {neighbour: neighbour.value, shown: shown.value};
-    };
-    const bare = mk(false), styled = mk(true);
-    ok('a browser-default select leaves the slider beside it alone; a styled one shows its option text',
-       bare.neighbour === '61' && styled.shown === 'Time per move' && styled.neighbour === '61', {bare, styled});
-}
-{
-    const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
-    ok('Settings: the tablebase mini selects are browser-default, so Materialize does not draw a second dropdown over them',
-       /id="tb_download_men" class="set-mini-select browser-default"/.test(gh) && /id="tb_download_kind" class="set-mini-select browser-default"/.test(gh));
-}
-{
     // 3.1.320: found by the fresh-install audit of the published zip
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const ids = (gh.match(/\bid="[^"]+"/g) || []), dup = ids.filter((v, i) => ids.indexOf(v) !== i);
@@ -415,7 +394,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
         const puzzle_capture = fe(st[0]), puzzle_capture_cdp = fe(st[1]);
         const sel = {value: '', ev: {}, parentElement: null, selectedOptions: [], addEventListener(t, f) { this.ev[t] = f; }};
         const c = vm.createContext({document: {getElementById: () => sel}, puzzle_capture, puzzle_capture_cdp});
-        vm.runInContext(`${declSrc(gj, 'showInSelect')}\nconst page = {${body}}; (function () { ${wiring} }).call(page);`, c);
+        vm.runInContext(`const page = {${body}}; (function () { ${wiring} }).call(page);`, c);
         const snap = () => [sel.value, puzzle_capture.v, puzzle_capture_cdp.v];
         const out = [snap()];
         for (const p of steps) { sel.value = p; sel.ev.change(); out.push(snap()); }
@@ -1759,7 +1738,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
         const document = {getElementById: (id) => id === 'humanize_model_view' ? sel
             : {classList: {toggle: (c, on) => { hidden[id] = on; }}}};
         const c = vm.createContext({document, humanize_match, humanize_target, Number, String});
-        vm.runInContext(`${declSrc(gj, 'showInSelect')}\nconst page = {${body}, ${wiring}}; page.bindHumanizeModel(humanize_match, humanize_target);`, c);
+        vm.runInContext(`const page = {${body}, ${wiring}}; page.bindHumanizeModel(humanize_match, humanize_target);`, c);
         const out = [{sel: sel.value, m: humanize_match.v, t: humanize_target.v, hid: {...hidden}}];
         for (const p of picks) { sel.value = p; sel.ev.change(); out.push({sel: sel.value, m: humanize_match.v, t: humanize_target.v, hid: {...hidden}}); }
         return out;
@@ -1795,7 +1774,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
         const clock_mode = fe(c0), mirror_mode = fe(m0);
         const sel = {value: '', ev: {}, parentElement: null, selectedOptions: [], addEventListener(t, f) { this.ev[t] = f; }};
         const c = vm.createContext({document: {getElementById: () => sel}, clock_mode, mirror_mode});
-        vm.runInContext(`${declSrc(gj, 'showInSelect')}\nconst page = {${body}}; (function () { ${wiring} }).call(page);`, c);
+        vm.runInContext(`const page = {${body}}; (function () { ${wiring} }).call(page);`, c);
         const out = [[sel.value, clock_mode.v, mirror_mode.v]];
         for (const p of picks) { sel.value = p; sel.ev.change(); out.push([sel.value, clock_mode.v, mirror_mode.v]); }
         return out;
@@ -1826,7 +1805,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
         const sel = {value: '', ev: {}, parentElement: null, selectedOptions: [], addEventListener(t, f) { this.ev[t] = f; }};
         const document = {getElementById: (id) => id === 'moves_view' ? sel : {classList: {toggle: (c, on) => { premoveHidden = on; }}}};
         const c = vm.createContext({document, autoplay, help_mode, manual_mode, simon_says_mode});
-        vm.runInContext(`${declSrc(gj, 'showInSelect')}\nconst page = {${body}}; (function () { ${wiring} }).call(page);`, c);
+        vm.runInContext(`const page = {${body}}; (function () { ${wiring} }).call(page);`, c);
         const snap = () => [sel.value, autoplay.v, help_mode.v, manual_mode.v, simon_says_mode.v, premoveHidden];
         const out = [snap()];
         for (const p of picks) { sel.value = p; sel.ev.change(); out.push(snap()); }
@@ -1909,7 +1888,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     const run = (a0, b0, pick) => {
         const a = fe(a0), b = fe(b0), sel = {value: '', ev: {}, parentElement: null, selectedOptions: [], addEventListener(t, f) { this.ev[t] = f; }};
         const c = vm.createContext({document: {getElementById: () => sel}, a, b, VALUES});
-        vm.runInContext(`${declSrc(gj, 'showInSelect')}\n({${body}}).bindPairSelect('x', a, b, VALUES)`, c);
+        vm.runInContext(`({${body}}).bindPairSelect('x', a, b, VALUES)`, c);
         const shown = sel.value;
         if (pick) { sel.value = pick; sel.ev.change(); }
         return {shown, a: a.v, b: b.v, after: sel.value};
@@ -2059,14 +2038,11 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
 })();
 // ---- leaving a page ends its visit: what it left behind (listeners, observers, engines) goes with it ----
 (async () => {
-    const visits = [], drops = [{}, {}], order = [];
-    const S = optionsShell({world: {M: {Dropdown: {_dropdowns: drops}}},
-        onInit: (p, [visit]) => { visits.push(visit); visit.addEventListener('abort', () => order.push(`${p} left, on screen ${S.content.innerHTML}`)); return p; }});
+    const visits = [], order = [];
+    const S = optionsShell({onInit: (p, [visit]) => { visits.push(visit); visit.addEventListener('abort', () => order.push(`${p} left, on screen ${S.content.innerHTML}`)); return p; }});
     await S.settle();
-    drops.push({}, {});
     S.click('about'); await S.settle();
     eq('VISIT: a page is told it was left while its own markup still stands', order[0], 'settings/general left, on screen html:settings/general');
-    eq('VISIT: ...and Materialize forgets the selects of the page', drops.length, 0);
     S.click('analysis'); await S.settle(); S.traverse('#about'); await S.settle();
     eq('VISIT: of all visits only the page on screen is still running', visits.map(v => v.aborted), [true, true, true, false]);
 })();
@@ -2545,18 +2521,15 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     ok('SMALLPAGES-2 (3.1.335): emptying the box unfolds every section', [board, arrows, selfHidden].every(s => !s.classList.contains('filter-hidden')));
 }
 (() => {
-    // Materialize copies each <option>'s text into its own dropdown once, at FormSelect.init. A live
-    // language change re-translates the hidden <option>s only, so the Theme and Arrow Palette
-    // dropdowns stayed in the old language until the page was re-entered.
+    // a language change re-translates the options where they stand; what the script writes itself has to follow
     const src = fs.readFileSync(ROOT + '/src/options/pages/settings/appearance/appearance.js', 'utf8');
     const body = methodSrc(src, 'AppearanceSettings', 'init');
-    const inits = []; let applied = 0;
+    let applied = 0;
     const listeners = {};
     const sel = (id) => ({ id, value: '', options: [{}], add() {}, addEventListener() {}, dispatchEvent() {}, setAttribute() {}, classList: { toggle() {} } });
     const ctx = {
         console,
         MephistoI18n: { LANGUAGES: [], DEFAULT_LANG: 'en' },
-        M: { FormSelect: { init: (els) => inits.push([...(els.length !== undefined ? els : [els])].map(e => e.id)) } },
         document: {
             getElementById: (id) => sel(id),
             querySelectorAll: (q) => q.split(',').map(s => s.trim()).map(s => s.startsWith('#') ? sel(s.slice(1)) : sel(s)),
@@ -2568,13 +2541,9 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     try { Page = vm.runInNewContext('(class extends Base {\n' + body + '\n})', ctx); } catch (e) { ok('SMALLPAGES-3 (3.1.335): appearance init slices and compiles', false, String(e)); return; }
     const page = Object.assign(new Page(), {refreshChanged() { refreshed++; }, nameControls() {}}); page.init();
     page.populating = true; for (const fn of listeners.language) fn(); page.populating = false;
-    const before = inits.length;
     for (const fn of listeners.language) fn();
     setTimeout(() => {
-        const after = inits.slice(before).flat();
-        ok('SMALLPAGES-3 (3.1.335): a language change rebuilds the Theme dropdown', after.includes('theme_select'), inits);
-        ok('SMALLPAGES-3 (3.1.335): a language change rebuilds the Arrow Palette dropdown', after.includes('arrow_palette_select'), inits);
-        eq('...and writes "Changed only" and the Reset buttons again', refreshed, 1);
+        eq('SMALLPAGES-3 (3.1.335): a language change writes "Changed only" and the Reset buttons again', refreshed, 1);
         eq('OP: filling the page with the stored language does not load it a second time', applied, 1);
     }, 20);
 })();
@@ -3362,28 +3331,23 @@ const G7 = (() => {
 }
 {
     const {ok, el, form} = G7;
-    const mkSel = (vals, wrap) => {
-        const shown = {value: ''};
-        const parent = {classList: {contains: (k) => wrap && k === 'select-wrapper'}, querySelector: (q) => q === 'input.select-dropdown' ? shown : null};
-        const s = el({type: 'select-one', options: vals.map(v => ({value: v, innerText: 'T:' + v})), value: vals[0], parentElement: parent});
-        return {s, shown};
-    };
-    const {s, shown} = mkSel(['a', 'b', 'q"x'], true);
+    const mkSel = (vals) => el({type: 'select-one', options: vals.map(v => ({value: v, innerText: 'T:' + v})), value: vals[0]});
+    const s = mkSel(['a', 'b', 'q"x']);
     const fe = form(s, 'sel', 'select', 'b').fe;
     const changes = [];
     s.addEventListener('change', () => changes.push(s.value));
     fe.setValue('q"x');
-    ok('G7: select setValue finds a value holding a quote and shows its text in the Materialize box', s.value === 'q"x' && shown.value === 'T:q"x', [s.value, shown.value]);
+    ok('G7: select setValue finds a value holding a quote', s.value === 'q"x', s.value);
     fe.setValue('gone');
-    ok('G7: a stored value with no option falls back to the default option', s.value === 'b' && shown.value === 'T:b');
+    ok('G7: a stored value with no option falls back to the default option', s.value === 'b');
     fe.setValue(3);
     ok('G7: ...a number is compared as a string (no option "3": default again)', s.value === 'b');
-    const bad = mkSel(['a'], false);
-    const fe2 = form(bad.s, 'sel2', 'select', 'zz').fe;
+    const bad = mkSel(['a']);
+    const fe2 = form(bad, 'sel2', 'select', 'zz').fe;
     const ch2 = [];
-    bad.s.addEventListener('change', () => ch2.push(1));
+    bad.addEventListener('change', () => ch2.push(1));
     fe2.setValue('nope');
-    ok('G7: no stored option and no default option keeps the markup\'s value and fires no change', bad.s.value === 'a' && ch2.length === 0);
+    ok('G7: no stored option and no default option keeps the markup\'s value and fires no change', bad.value === 'a' && ch2.length === 0);
     ok('G7: setValue on a select fires change once per successful write', changes.length === 3, changes);
     ok('G7: a select reads its value as is', fe.getValue() === 'b');
 }
@@ -3804,10 +3768,9 @@ const G7 = (() => {
     const writes = [];
     let reply = {};
     const {page} = general({getElementById: (id) => id === 'ui_mode_select' ? sel : null},
-        {M: {FormSelect: {init: () => { throw new Error('browser-default'); }}},
-         chrome: {storage: {local: {get: (k, cb) => cb(reply), set: (o) => writes.push(o)}}}});
+        {chrome: {storage: {local: {get: (k, cb) => cb(reply), set: (o) => writes.push(o)}}}});
     page.initUiMode();
-    ok('G7: Panel Style reads Floating when nothing is stored, even when Materialize refuses the select', sel.value === 'floating');
+    ok('G7: Panel Style reads Floating when nothing is stored', sel.value === 'floating');
     reply = {ui_mode: 'popup'};
     page.initUiMode();
     ok('G7: Panel Style shows a stored Toolbar popup', sel.value === 'popup');
@@ -4008,7 +3971,7 @@ const G7 = (() => {
         const [computer_evaluation, material_balance, square_heatmap, move_reason] = st.map(fe);
         const sel = {value: '', ev: {}, parentElement: null, selectedOptions: [], addEventListener(t, f) { this.ev[t] = f; }};
         const c = vm.createContext({document: {getElementById: () => sel}, computer_evaluation, material_balance, square_heatmap, move_reason});
-        vm.runInContext(`${declSrc(gj, 'showInSelect')}\n${top}\nconst page = {${body}}; (function () { ${wiring} }).call(page);`, c);
+        vm.runInContext(`${top}\nconst page = {${body}}; (function () { ${wiring} }).call(page);`, c);
         const snap = () => [sel.value, ...[computer_evaluation, material_balance, square_heatmap, move_reason].map(e => e.v)];
         const out = [snap()];
         for (const p of picks) { sel.value = p; sel.ev.change(); out.push(snap()); }
@@ -4038,7 +4001,7 @@ const G7 = (() => {
         const threat_analysis = fe(st[0]), threat_human = fe(st[1]);
         const sel = {value: '', ev: {}, parentElement: null, selectedOptions: [], addEventListener(t, f) { this.ev[t] = f; }};
         const c = vm.createContext({document: {getElementById: () => sel}, threat_analysis, threat_human});
-        vm.runInContext(`${declSrc(gj, 'showInSelect')}\nconst page = {${body}}; (function () { ${wiring} }).call(page);`, c);
+        vm.runInContext(`const page = {${body}}; (function () { ${wiring} }).call(page);`, c);
         const snap = () => [sel.value, threat_analysis.v, threat_human.v];
         const out = [snap()];
         for (const p of picks) { sel.value = p; sel.ev.change(); out.push(snap()); }
@@ -4068,7 +4031,7 @@ const G7 = (() => {
         let dropHidden = null;
         const sel = {value: '', ev: {}, parentElement: null, selectedOptions: [], addEventListener(t, f) { this.ev[t] = f; }};
         const c = vm.createContext({document: {getElementById: (id) => id === 'safety_net_view' ? sel : {classList: {toggle: (cl, on) => { dropHidden = on; }}}}, safety_net, safety_net_mode});
-        vm.runInContext(`${declSrc(gj, 'showInSelect')}\nconst page = {${body}}; (function () { ${wiring} }).call(page);`, c);
+        vm.runInContext(`const page = {${body}}; (function () { ${wiring} }).call(page);`, c);
         const snap = () => [sel.value, safety_net.v, safety_net_mode.v, dropHidden];
         const out = [snap()];
         for (const p of picks) { sel.value = p; sel.ev.change(); out.push(snap()); }
@@ -4100,7 +4063,7 @@ const G7 = (() => {
         let dbHidden = null;
         const sel = {value: '', ev: {}, parentElement: null, selectedOptions: [], addEventListener(t, f) { this.ev[t] = f; }};
         const c = vm.createContext({document: {getElementById: (id) => id === 'opening_book_view' ? sel : {classList: {toggle: (cl, on) => { dbHidden = on; }}}}, explorer, book_play});
-        vm.runInContext(`${declSrc(gj, 'showInSelect')}\nconst page = {${body}}; (function () { ${wiring} }).call(page);`, c);
+        vm.runInContext(`const page = {${body}}; (function () { ${wiring} }).call(page);`, c);
         const snap = () => [sel.value, explorer.v, book_play.v, dbHidden];
         const out = [snap()];
         for (const p of steps) {
@@ -4274,11 +4237,8 @@ const G7 = (() => {
 // ---- BUDGET-FIT: the Search Budget block stays inside its 356px and never runs over its label ----
 {
     const css = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8');
-    // measured in the rig: Materialize's fixed 250/180px select input made the block 374-444px and it
-    // covered the label at 800px; with these the block is 330px at 700-1440px in en, de and ru
     ok('BUDGET-FIT: the unit select shrinks to what the stepper leaves',
-       /#search_budget_row \.set-ctl > \.select-wrapper \{ flex: 1 1 0; min-width: 0; \}/.test(css)
-       && /#search_budget_row \.set-ctl > \.select-wrapper input\.select-dropdown \{ width: 100%; box-sizing: border-box; \}/.test(css)
+       /#search_budget_row \.set-ctl > select \{ flex: 1 1 0; \}/.test(css) && /> select,\n[^{]*> \.set-step \{ flex: 1 1 auto; min-width: 0; \}/.test(css)
        && /#search_budget_row \.set-ctl > \.set-step \{ flex: 0 0 auto; \}/.test(css));
     ok('BUDGET-FIT: the row wraps the block under the label rather than squashing the label',
        /#search_budget_row \{ flex-wrap: wrap;/.test(css) && /#search_budget_row > \.set-ctl \{ margin-inline-start: auto; \}/.test(css));
@@ -4286,8 +4246,7 @@ const G7 = (() => {
     // 356 fits both (measured at 1500 and 1000 px). Any other over-long select label ends in an ellipsis.
     const basis = +((css.match(/\.set-ctl\.set-budget[^{]*\{ flex-basis: (\d+)px; \}/) || [])[1] || 0);
     ok('...the block is wide enough for the fr and es unit labels (356px or more)', basis >= 356, basis);
-    const sel = (css.match(/\.set-ctl \.select-wrapper input\.select-dropdown \{[^}]*\}/) || [''])[0];
-    ok('...an option select\'s over-long label ends in an ellipsis', /text-overflow: ellipsis;/.test(sel));
+    ok('...an option select\'s over-long label ends in an ellipsis', /\.set-page select \{[^}]*text-overflow: ellipsis;/.test(css));
     const fr = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/fr.json', 'utf8'))['set.floating_panel_over_the_board'];
     ok('...the French panel placement fits its 250px select (was 12 px over)', [...fr].length <= 36, fr);
 }
@@ -4469,7 +4428,7 @@ const G7 = (() => {
         const cls = new Set(shipped);
         const block = {classList: {toggle: (k, on) => { if (on) cls.add(k); else cls.delete(k); }}};
         const stub = (id) => ({id, value: '', options: [{}], add() {}, addEventListener() {}, dispatchEvent() {}, setAttribute() {}, classList: {toggle() {}}});
-        const ctx = {console, MephistoI18n: {LANGUAGES: [], DEFAULT_LANG: 'en'}, M: {FormSelect: {init() {}}},
+        const ctx = {console, MephistoI18n: {LANGUAGES: [], DEFAULT_LANG: 'en'},
             document: {getElementById: (id) => id === 'arrow_custom_block' ? block : stub(id), querySelectorAll: () => []},
             window: {},
             Base: class { registerFormElement(name) { return {name, missing: false, elem: null, getValue: () => name === 'arrow_palette' ? pal : '', registerChangeListener() {}}; } }};
@@ -4495,7 +4454,7 @@ const G7 = (() => {
     const saves = [];
     const doc = {activeElement: null, getElementById: (id) => els[id] || (els[id] = el(id)), querySelectorAll: () => []};
     const ctx = {console, Event: class { constructor(type) { this.type = type; } },
-        MephistoI18n: {LANGUAGES: [], DEFAULT_LANG: 'en', t: (k, d) => d}, M: {FormSelect: {init() {}}},
+        MephistoI18n: {LANGUAGES: [], DEFAULT_LANG: 'en', t: (k, d) => d},
         document: doc, window: {},
         Base: class { registerFormElement(name) {
             const e = doc.getElementById(name + '_input');
@@ -4545,22 +4504,6 @@ const G7 = (() => {
     const box = {dataset: {i18nAria: 'set.filter_ph'}, attrs: {'aria-label': 'Search these settings…'}, setAttribute(k, v) { this.attrs[k] = v; }};
     c.MephistoI18n.apply({querySelectorAll: (s) => s === '[data-i18n-aria]' ? [box] : []});
     ok('SHOT-GEN-LIGHT-12: apply() translates data-i18n-aria into aria-label', box.attrs['aria-label'] === 'Diese Einstellungen durchsuchen…', box.attrs);
-}
-// ---- SHOT-GEN-DARK-16 (3.1.343): the hidden Maia-2 option is not offered in the Materialize dropdown ----
-{
-    // Materialize copies `disabled` into its <li> but never `hidden`, so "Maia (rating vs opponent)" was listed
-    const gj = generalSource();
-    const c = vm.createContext({});
-    let err = null;
-    try { vm.runInContext(declSrc(gj, 'hide_hidden_options') + '\nthis.run = hide_hidden_options;', c); } catch (e) { err = String(e); }
-    const li = () => ({style: {display: ''}, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }});
-    const items = {a: {el: {hidden: false}, optionEl: li()}, b: {el: {hidden: true}, optionEl: li()}, c: {el: {hidden: false}, optionEl: li()}};
-    try { c.run([{_valueDict: items}, {}]); c.run(undefined); } catch (e) { err = err || String(e); }
-    const got = Object.fromEntries(Object.entries(items).map(([k, v]) => [k, v.optionEl.style.display + '/' + (v.optionEl.attrs.tabindex ?? '')]));
-    ok('SHOT-GEN-DARK-16: a hidden option\'s list item is hidden and taken out of the arrow-key order; the others are untouched',
-       !err && JSON.stringify(got) === '{"a":"/","b":"none/-1","c":"/"}', err || got);
-    ok('SHOT-GEN-DARK-16: init() applies it to the selects FormSelect builds',
-       /hide_hidden_options\(M\.FormSelect\.init\(document\.querySelectorAll\('select'\)/.test(gj));
 }
 // ---- SHOT-GEN-LIGHT-15 (3.1.343): "0 is off" steppers say Off at 0, like PV Arrows beside them ----
 {
@@ -5605,74 +5548,6 @@ const HK = (() => {
     const names = html.match(/materialize[\w.-]*\.css[^\n]*/g) || [];
     ok('VIS-A11Y-5: the options pages load Materialize\'s sheet once, in a layer', names.length === 1 && /^materialize\.min\.css"\) layer\(materialize\);<\/style>/.test(names[0]), names);
 }
-// ---- audit 3.1.343 SHOT-GEN-LIGHT-10: a clipped select label shows in full on hover ----
-// The select's text box ends a long label in an ellipsis (the cloud engines lost "position leaves your
-// machine" at every width), and nothing put the full label anywhere. options.js titles the box at hover
-// time, only while it is clipped, so every writer of the value (Materialize, setValue, a language) is covered.
-{
-    const osrc = fs.readFileSync(ROOT + '/src/options/options.js', 'utf8');
-    const titleClippedSelect = vm.runInNewContext(declSrc(osrc, 'titleClippedSelect') + '; titleClippedSelect');
-    const box = (value, scrollWidth, clientWidth) => ({value, scrollWidth, clientWidth, attrs: {},
-        set title(v) { this.attrs.title = v; }, get title() { return this.attrs.title ?? ''; },
-        removeAttribute(k) { delete this.attrs[k]; },
-        closest(sel) { return sel === '.select-wrapper input.select-dropdown' ? this : null; }});
-    const long = 'Stockfish 18 (online - chess-api.com, position leaves your machine)';
-    const clipped = box(long, 430, 213);
-    titleClippedSelect({target: clipped});
-    ok('SHOT-GEN-LIGHT-10: a clipped select label is its own hover title', clipped.title === long, clipped.attrs);
-    clipped.value = 'Stockfish 18'; clipped.scrollWidth = 90;
-    titleClippedSelect({target: clipped});
-    ok('SHOT-GEN-LIGHT-10: ...and drops it once the chosen label fits', !('title' in clipped.attrs), clipped.attrs);
-    const other = {closest: () => null, attrs: {}};
-    titleClippedSelect({target: other}); titleClippedSelect({target: {}}); titleClippedSelect({target: null});
-    ok('SHOT-GEN-LIGHT-10: ...anything else under the mouse is left alone', Object.keys(other.attrs).length === 0);
-    ok('SHOT-GEN-LIGHT-10: ...on every options page, from one document listener', /document\.addEventListener\('mouseover', titleClippedSelect\)/.test(osrc));
-}
-// ---- audit 3.1.343 SHOT-SMALLPAGES-4 / SHOT-GEN-DARK-11: selects line up with the control column ----
-// The column was 234px (200px under 1100px) while Materialize's content-box select input was 250px +
-// 26/9px padding + 2px border = 287px (217px under 992px), so every select stuck 53px (17px) out left of
-// the toggles and steppers. Both now read ONE width, --set-ctl-w, and the select is border-box, so its
-// label box keeps 250px (180px): the fr/es labels sized for it still fit.
-{
-    const raw = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-    // rules with the media query they sit in ('' at top level)
-    const rules = [];
-    const walk = (src, media) => {
-        for (let i = 0; i < src.length;) {
-            const open = src.indexOf('{', i); if (open < 0) break;
-            const head = src.slice(i, open).trim();
-            let depth = 1, j = open + 1;
-            for (; j < src.length && depth; j++) depth += src[j] === '{' ? 1 : src[j] === '}' ? -1 : 0;
-            const body = src.slice(open + 1, j - 1);
-            if (head.startsWith('@media')) walk(body, head);
-            else rules.push({media, sels: head.split(',').map(s => s.trim()), decl: Object.fromEntries(
-                body.split(';').map(d => d.split(':')).filter(p => p.length > 1).map(([k, ...v]) => [k.trim(), v.join(':').trim().replace(/\s*!important$/, '')]))});
-            i = j;
-        }
-    };
-    walk(raw, '');
-    const COL = '.set-sec .set-ctl:not(.rv-oneline):not(:has(> .set-btn)):not(:has(> .set-ta))';
-    const SEL = '.set-ctl .select-wrapper input.select-dropdown';
-    const px = (v) => parseFloat(v) || 0;
-    const at = (vw) => {   // the cascade for these two rules at viewport width vw (max-width queries only)
-        const on = (m) => !m || (/max-width:\s*(\d+)px/.test(m) && vw <= +m.match(/max-width:\s*(\d+)px/)[1] && !/min-width/.test(m));
-        const live = rules.filter(r => on(r.media));
-        const get = (sel, prop) => live.filter(r => r.sels.includes(sel) && r.decl[prop] !== undefined).map(r => r.decl[prop]).pop();
-        const vars = {}; for (const r of live) if (r.sels.includes(':root') && r.decl['--set-ctl-w']) vars.w = r.decl['--set-ctl-w'];
-        const res = (v) => v && v.replace(/var\(--set-ctl-w\)/, vars.w);
-        const col = res(get(COL, 'flex-basis')) || res((get(COL, 'flex') || '').split(/\s+/)[2]);
-        const pad = (get(SEL, 'padding') || '').split(/\s+/).map(px);
-        const border = px((get(SEL, 'border') || '').split(/\s+/)[0]) * 2;
-        const w = px(res(get(SEL, 'width')));
-        const outer = get(SEL, 'box-sizing') === 'border-box' ? w : w + pad[1] + pad[3] + border;
-        return {col: px(col), outer, box: outer - pad[1] - pad[3] - border};
-    };
-    for (const vw of [1440, 1150, 1050, 900, 820]) {
-        const g = at(vw);
-        ok(`SHOT-SMALLPAGES-4: at ${vw}px a select is exactly as wide as the control column`, g.col > 0 && g.outer === g.col, g);
-    }
-    ok('SHOT-GEN-DARK-11: ...with a 250px label box on wide windows and 180px under 1100px', at(1440).box === 250 && at(1050).box === 180 && at(820).box === 180, [at(1440), at(1050)]);
-}
 // ---- audit 3.1.343 SHOT-SMALLPAGES-12 / VIS-CSS-8: options links are the accent green in both themes ----
 // Only html.dark recoloured links, so light mode kept materialize's a{color:#039be5}: 3.0:1 on white, under
 // the 4.5:1 text needs, and the only cyan on the About, Getting Started and Disclaimers pages.
@@ -5681,46 +5556,6 @@ const HK = (() => {
     const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m => ({sels: m[1].split(',').map(s => s.trim()), body: m[2]}));
     const linkColor = rules.filter(r => r.sels.includes('a')).map(r => /(?:^|;)\s*color:\s*([^;]+)/.exec(r.body)?.[1].trim()).filter(Boolean).pop();
     ok('SHOT-SMALLPAGES-12: a plain link takes --mp-on in every theme, not only under html.dark', linkColor === 'var(--mp-on)', linkColor);
-}
-// ---- audit 3.1.343 SHOT-GEN-DARK-6: dark mode shows the hovered and the arrow-key row of a select list ----
-// Materialize paints both 8% black, 1.03:1 on --mp-raised, so no row lit up in dark mode, and its focus
-// rule outranked li.selected, so the chosen row lost its green when the list opened. Each dark rule is
-// html.dark plus materialize's own selector, so it always wins.
-{
-    const css = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-    const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m => ({sels: m[1].split(',').map(s => s.trim()), body: m[2]}));
-    const decl = (sel, prop) => rules.filter(r => r.sels.includes(sel)).map(r => new RegExp(`(?:^|;)\\s*${prop}:\\s*([^;]+)`).exec(r.body)?.[1].trim()).filter(Boolean).pop();
-    const {dark} = theme();
-    const res = (v) => (/^var\((--mp-[\w-]+)\)$/.exec(v || '') || [])[1];
-    const D = 'html.dark ', HOV = '.select-dropdown.dropdown-content li:hover', KEY = 'body.keyboard-focused .select-dropdown.dropdown-content li:focus';
-    for (const [what, sel] of [['hovered', D + HOV], ['arrow-key', D + KEY]]) {
-        const v = res(decl(sel, 'background-color')), c = v ? contrast(dark[v.slice(5)], dark.raised) : 0;
-        ok(`SHOT-GEN-DARK-6: the ${what} row stands out from the dark list (1.3:1 or more, was 1.03:1)`, c >= 1.3, [v, c.toFixed(2)]);
-    }
-    ok('SHOT-GEN-DARK-6: ...the chosen row keeps its green while hovered or focused',
-        res(decl(D + HOV.replace('li:', 'li.selected:'), 'background-color')) === '--mp-on-soft'
-        && res(decl(D + KEY.replace('li:', 'li.selected:'), 'background-color')) === '--mp-on-soft');
-    ok('SHOT-GEN-DARK-6: ...and keyboard focus draws an accent bar, as materialize removes the li outline',
-        /var\(--mp-on\)/.test(decl(D + KEY, 'box-shadow') || ''), decl(D + KEY, 'box-shadow'));
-}
-// ---- audit 3.1.343 SHOT-GEN-DARK-7: dark mode greys out a disabled select row ----
-// html.dark's `.dropdown-content li > span` text colour (0,2,3) outranked materialize's li.disabled 30% black
-// (0,2,2), so Panel Detail's disabled "Custom" read as pickable as Minimal/Standard/Full and lit up on hover.
-{
-    const css = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-    const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m => ({sels: m[1].split(',').map(s => s.trim()), body: m[2]}));
-    const decl = (sel, prop) => rules.filter(r => r.sels.includes(sel)).map(r => new RegExp(`(?:^|;)\\s*${prop}:\\s*([^;]+)`).exec(r.body)?.[1].trim()).filter(Boolean).pop();
-    // specificity of a plain compound selector list: [ids, classes + pseudo-classes, elements]
-    const spec = (sel) => [(sel.match(/#/g) || []).length, (sel.match(/\.|:(?!:)/g) || []).length, (sel.match(/(?:^|[\s>+~])[a-z]+/gi) || []).length];
-    const beats = (a, b) => { const x = spec(a), y = spec(b); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return true; };
-    const DIS = 'html.dark .select-dropdown.dropdown-content li.disabled > span';
-    ok('SHOT-GEN-DARK-7: a disabled row reads --mp-mute in dark mode', decl(DIS, 'color') === 'var(--mp-mute)', decl(DIS, 'color'));
-    ok('SHOT-GEN-DARK-7: ...and that rule outranks the dark li > span text colour', beats(DIS, 'html.dark .dropdown-content li > span'), [spec(DIS)]);
-    const HOV = 'html.dark .select-dropdown.dropdown-content li.disabled:hover';
-    ok('SHOT-GEN-DARK-7: ...a hovered disabled row is not lit like a pickable one',
-        decl(HOV, 'background-color') === 'transparent' && beats(HOV, 'html.dark .select-dropdown.dropdown-content li:hover') && spec(HOV).join() !== spec('html.dark .select-dropdown.dropdown-content li:hover').join(),
-        decl(HOV, 'background-color'));
-    ok('SHOT-GEN-DARK-7: ...and it shows the default cursor, not the pointer', decl('.select-dropdown.dropdown-content li.disabled', 'cursor') === 'default');
 }
 // ---- audit 3.1.343 SHOT-SMALLPAGES-19: the options tab names the page in the UI language ----
 // the static <title> read an English "Mephisto Options" on every page and in every language

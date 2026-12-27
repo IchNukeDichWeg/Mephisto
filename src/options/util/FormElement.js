@@ -62,11 +62,6 @@ export class FormElement {
             const opt = optionFor(val) || optionFor(this.default);
             if (!opt) return; // no default option either: keep the markup's own
             this.elem.value = opt.value;
-            // Materialize's text input over the select: ONLY the wrapper's (on Analysis the first input
-            // beside it was the time slider)
-            const wrap = this.elem.parentElement;
-            const shown = wrap?.classList.contains('select-wrapper') ? wrap.querySelector('input.select-dropdown') : null;
-            if (shown) shown.value = opt.innerText;
             this.elem.dispatchEvent(new Event('change'));
         }
     }

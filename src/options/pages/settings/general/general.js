@@ -37,12 +37,6 @@ function storedNumber(key, fallback) {
 function follow(elems, fn) { for (const e of elems) e.registerChangeListener(fn); fn(); }
 const $ = (id) => document.getElementById(id);
 const hideRow = (id, hide) => $(id)?.classList.toggle('hidden', hide);
-// Materialize's own text input over a select set by code (as in FormElement.setValue)
-function showInSelect(sel) {
-    const wrap = sel.parentElement;
-    const shown = wrap?.classList.contains('select-wrapper') ? wrap.querySelector('input.select-dropdown') : null;
-    if (shown) shown.value = sel.selectedOptions[0]?.innerText || '';
-}
 const showRow = (id, on) => { if ($(id)) $(id).style.display = on ? '' : 'none'; };
 
 // A visible count, grouped like the panel's NPS readout (popup.js group_digits): 3456789 -> "3'456'789".
@@ -71,19 +65,6 @@ function fill_bot_games() {
         add(g.id, t('panel.bot.opt', '{name} - {n} moves ({res})', {name, n: Math.ceil(g.moves.length / 2), res}));
     }
     add('pgn', t('panel.bot.pgn_name', 'Your pasted game'));
-}
-
-// Materialize copies an option's `disabled` into its list item but not `hidden`, so the retired Maia-2
-// entry (kept so a stored choice still shows its name) was offered in the dropdown. tabindex -1 also
-// keeps the arrow keys off it: Materialize only makes items without a tabindex focusable.
-function hide_hidden_options(instances) {
-    for (const inst of [].concat(instances || [])) {
-        for (const {el, optionEl} of Object.values(inst?._valueDict || {})) {
-            if (!el?.hidden || !optionEl) continue;
-            optionEl.style.display = 'none';
-            optionEl.setAttribute('tabindex', '-1');
-        }
-    }
 }
 
 // The long jobs outlive a re-init on new markup, so their state lives at module scope (loaded once per tab).
@@ -463,8 +444,7 @@ async function downloadTablebases(say, notifyWorker) {
 
 class GeneralSettings extends SettingsPage {
     init() {
-        fill_bot_games();   // before Materialize snapshots the options
-        hide_hidden_options(M.FormSelect.init(document.querySelectorAll('select'), {}));
+        fill_bot_games();
         const engine_select = this.registerFormElement('engine', 'Engine:', 'select', 'stockfish-19-nnue');
         this.registerFormElement('fourpc_mode', 'Four-player Mode:', 'select', 'auto');
         this.registerFormElement('elo', 'Elo:', 'input', 0);
@@ -930,10 +910,7 @@ class GeneralSettings extends SettingsPage {
             // an emptied number field mid-edit reads as its default (Error Model target 0): wait for the commit
             if (elems.some(e => e.elem?.type === 'number' && e.elem.value === '' && document.activeElement === e.elem)) return;
             const want = read() ?? sel.value;
-            if (sel.value !== want) {
-                sel.value = want;
-                showInSelect(sel);
-            }
+            if (sel.value !== want) sel.value = want;
             onShow?.(want);
         };
         sel.addEventListener('change', () => { write(sel.value); show(); });
@@ -1042,7 +1019,6 @@ class GeneralSettings extends SettingsPage {
                 steps.className = 'set-macro-steps';
                 m.steps.forEach((step, j) => {
                     const sel = document.createElement('select');
-                    sel.className = 'browser-default'; // Materialize would hide a select it did not init
                     sel.dataset.hk = `p:${i}:${j}`;
                     sel.add(new Option(t('set.macro_pick_step', 'Choose an action…'), '', false, !step));
                     for (const a of ORDER) sel.add(new Option(LABELS[a] || a, a, false, a === step));
@@ -1103,7 +1079,7 @@ class GeneralSettings extends SettingsPage {
             .sort((a, b) => a.label.localeCompare(b.label));
         const customPicker = (i, all) => {
             const sel = document.createElement('select');
-            sel.className = 'browser-default set-custom-pick';
+            sel.className = 'set-custom-pick';
             sel.add(new Option(t('set.custom_pick', 'Choose a setting…'), '', false, !customs[i].setting));
             for (const c of all) sel.add(new Option(c.label, c.setting, false, c.setting === customs[i].setting));
             // a slot picked before keys were stored gets its key once, so its name follows the language too
@@ -1259,14 +1235,11 @@ class GeneralSettings extends SettingsPage {
         if (!sel) return; // stale cached page html
         chrome.storage.local.get('ui_mode', ({ui_mode}) => {
             sel.value = ui_mode || 'floating';
-            try { M.FormSelect.init(sel); } catch (e) { /* a browser-default select needs nothing */ }
-            this.nameControls();
             this.refreshChanged?.();
         });
         sel.addEventListener('change', () => chrome.storage.local.set({ui_mode: sel.value}));
         this.handDrawn.push(() => sel.value === 'floating' ? [] : [{el: sel, reset: () => {
             sel.value = 'floating';
-            showInSelect(sel);
             sel.dispatchEvent(new Event('change'));
         }}]);
     }
