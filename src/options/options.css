@@ -92,7 +92,7 @@ h1, h2, h3, h6 { margin: 0; font-weight: 600; line-height: 1.4; }   /* the size 
 .set-details { margin: 8px 0; font-size: var(--fs-m); color: var(--mp-mute); }
 .set-details > summary { width: fit-content; cursor: pointer; }
 .set-details > summary:hover { color: var(--mp-text); }
-.set-note code { padding: 1px 5px; border-radius: 3px; background: var(--mp-hair); font: var(--fs-s) ui-monospace, Menlo, monospace; }
+.set-note code { padding: 1px 5px; border-radius: 4px; background: var(--mp-hair); font: var(--fs-s) ui-monospace, Menlo, monospace; }
 
 .set-row {
     display: flex;
@@ -177,7 +177,7 @@ label.set-tgl {
     height: 20px;
     margin: 5px 0;
     border: 1px solid var(--mp-ctl);
-    border-radius: 10px;
+    border-radius: 999px;
     background: var(--mp-ctl);
     cursor: pointer;
     forced-color-adjust: none;
@@ -243,7 +243,7 @@ textarea.drop-ready { border-color: var(--mp-on); box-shadow: 0 0 0 2px var(--mp
 .set-step input[type=number] { width: 82px; text-align: center; appearance: textfield; }
 .set-step input[type=number]::-webkit-outer-spin-button,
 .set-step input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-button.set-step-btn { flex: none; display: grid; place-items: center; width: 30px; padding: 0; color: var(--mp-dim); font-size: 15px; line-height: 1; }
+button.set-step-btn { flex: none; display: grid; place-items: center; width: 30px; padding: 0; color: var(--mp-dim); font-size: var(--fs-sec); line-height: 1; }
 button.set-step-btn:hover { background: var(--mp-hair); color: var(--mp-text); }
 button.set-step-btn:active { background: var(--mp-on-soft); border-color: var(--mp-on); }
 
@@ -442,7 +442,7 @@ tr.set-mix-total td { border-bottom: 0; font-weight: 600; padding-top: 8px; }
 .about-version { font-size: var(--fs-sec); font-weight: 600; }
 .about-version span { margin-left: 6px; font-weight: 400; color: var(--mp-mute); }
 /* beside the story; under 600px of column there is no room for both */
-.about-picture { float: right; width: 240px; max-width: 100%; height: auto; margin: 4px 0 16px 24px; border-radius: 6px; }
+.about-picture { float: right; width: 240px; max-width: 100%; height: auto; margin: 4px 0 16px 24px; border-radius: 4px; }
 .about-copy { clear: both; color: var(--mp-mute); font-size: var(--fs-s); }
 @media (max-width: 560px) { .about-picture { float: none; margin: 4px 0 12px; } }
 
@@ -455,7 +455,7 @@ tr.set-mix-total td { border-bottom: 0; font-weight: 600; padding-top: 8px; }
     position: absolute;
     left: 0;
     width: 24px;
-    border-radius: 12px;
+    border-radius: 999px;
     background: var(--mp-on-soft);
     color: var(--mp-on);
     font-size: var(--fs-s);
