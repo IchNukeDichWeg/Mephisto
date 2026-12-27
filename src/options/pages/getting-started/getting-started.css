@@ -1,22 +1,26 @@
-.section {
-    padding-bottom: 0;
-}
-
-.section p:last-child {
-    margin-bottom: 0;
-}
-
-/* Autoplay's own options sit indented under it. As bare <b> labels they read as more modes, and their
-   text started 34px below the label against 29px under a mode's h5 (measured at 1440px); the h6
-   takes the h5's 4px bottom margin so both gaps are 29px. */
-#content .gs-sub {
-    margin-left: 4px;
-    padding-left: 14px;
-    border-left: 2px solid var(--mp-line);
-}
-#content .gs-sub h6 {
-    font-size: 13.5px;
+/* the steps: the number in a column of its own */
+.gs-steps { margin: 20px 0 0; padding: 0; counter-reset: step; }
+.gs-steps > li { position: relative; margin-bottom: 20px; padding-left: 40px; list-style: none; counter-increment: step; }
+.gs-steps > li::before {
+    content: counter(step);
+    position: absolute;
+    left: 0;
+    width: 24px;
+    border-radius: 12px;
+    background: var(--mp-on-soft);
+    color: var(--mp-on);
+    font-size: var(--fs-s);
     font-weight: 600;
-    line-height: 110%;
-    margin: 14px 0 4px;
+    line-height: 24px;
+    text-align: center;
 }
+#content .gs-steps h2 { margin: 0 0 4px; }
+.gs-steps .set-btn { display: inline-block; margin-top: 4px; }
+
+/* the modes: name left, what it does right */
+.gs-modes { display: grid; grid-template-columns: 160px 1fr; gap: 12px 16px; margin: 0; }
+.gs-modes dt { font-weight: 600; }
+.gs-modes dd { margin: 0; }
+.gs-modes dd p:last-child { margin-bottom: 0; }
+.gs-modes .gs-sub { padding-left: 14px; border-left: 2px solid var(--mp-line); font-weight: 400; }
+@media (max-width: 560px) { .gs-modes { grid-template-columns: 1fr; gap: 2px; } .gs-modes dd { margin-bottom: 12px; } }

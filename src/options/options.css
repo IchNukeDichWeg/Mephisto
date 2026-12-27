@@ -80,10 +80,9 @@ main .row > .col.m9 { float: none; width: auto; margin: 0; padding: 0; }
 
 #title { margin: 0; padding: 20px 0 14px; font-size: var(--fs-title); font-weight: 600; line-height: 1.4; color: var(--mp-text); }
 
-/* the prose pages (About, Disclaimers, Getting Started); Materialize's h3 is 48px */
+/* the prose pages (About, Disclaimers, Getting Started); Materialize's h2 is 57px */
 .prose { max-width: 680px; }
-#content .prose h3 { margin: 28px 0 8px; font-size: var(--fs-sec); font-weight: 600; line-height: 1.4; color: var(--mp-text); }
-#content .prose h5 { margin: 16px 0 4px; font-size: var(--fs-row); font-weight: 600; line-height: 1.5; }
+#content .prose h2 { margin: 28px 0 8px; font-size: var(--fs-sec); font-weight: 600; line-height: 1.4; color: var(--mp-text); }
 
 /* SETTINGS UI: a heading, then rows with one hairline between two. A name and its control stay close enough to
    be read together. */
@@ -223,7 +222,7 @@ label.set-tgl > span { position: absolute; width: 1px; height: 1px; overflow: hi
 .set-ctl select, select.set-mini-select, select.rv-select, .set-macro-steps > select, select.set-custom-pick,
 .set-ctl input[type=number], .set-mix input[type=number], .set-ctl input[type=text], .rv-input, .set-filter input,
 textarea.rv-pgn, textarea.set-ta,
-button.set-btn, .set-step-btn, .set-key button {
+button.set-btn, a.set-btn, .set-step-btn, .set-key button {
     height: 30px;
     margin: 0;
     padding: 0 8px;
@@ -276,8 +275,8 @@ button.set-step-btn:active { background: var(--mp-on-soft); border-color: var(--
 .set-val-wide { min-width: 16ch; }
 .set-unit { font-size: var(--fs-s); color: var(--mp-mute); }
 
-button.set-btn { padding: 0 12px; color: var(--mp-dim); line-height: 28px; }
-button.set-btn:hover { background: var(--mp-hair); color: var(--mp-text); }
+button.set-btn, a.set-btn { padding: 0 12px; color: var(--mp-dim); line-height: 28px; }
+button.set-btn:hover, a.set-btn:hover { background: var(--mp-hair); color: var(--mp-text); }
 /* the one main button of a block */
 button.set-btn-go { border-color: var(--mp-go); background: var(--mp-go); color: var(--mp-go-text); font-weight: 600; }
 button.set-btn-go:hover { background: var(--mp-go); color: var(--mp-go-text); filter: brightness(1.1); }

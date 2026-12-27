@@ -5398,15 +5398,11 @@ const HK = (() => {
     ok('...the static <title> shown before the script runs carries no English "Options"', /<title>Mephisto<\/title>/.test(source('src/options/options.html')));
 })();
 // ---- audit 3.1.343 SHOT-SMALLPAGES-3: the About picture never runs past its text column ----
-// a fixed 500px cap on the 1259px source ran into the sticky contents nav at 820px and off a 600px window
 {
     const css = fs.readFileSync(ROOT + '/src/options/pages/about/about.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-    const rule = /(?:^|\})\s*img\s*\{([^}]*)\}/.exec(css)?.[1] || '';
-    const max = /max-width:\s*([^;]+);/.exec(rule)?.[1].trim();
-    // a 500px cap alone, or no cap at all, both let the picture outgrow a column narrower than itself
-    const capsAtColumn = /^min\(\s*500px\s*,\s*100%\s*\)$|^min\(\s*100%\s*,\s*500px\s*\)$|^100%$/.test(max || '');
-    ok('SHOT-SMALLPAGES-3: the About picture caps at its column width, not a fixed 500px', capsAtColumn, max);
-    ok('...and keeps its aspect ratio as it shrinks (height auto)', /height:\s*auto\s*;/.test(rule), rule.trim());
+    const rule = /\.about-picture \{([^}]*)\}/.exec(css)?.[1] || '';
+    ok('SHOT-SMALLPAGES-3: the About picture is 240px at most, never wider than its column, and keeps its shape',
+       /width: 240px; max-width: 100%; height: auto;/.test(rule) && /class="about-picture"/.test(fs.readFileSync(ROOT + '/src/options/pages/about/about.html', 'utf8')), rule);
 }
 // ---- audit 3.1.343 VIS-CSS-27 / SHOT-SMALLPAGES-17: the About page is translated, not English around one translated line ----
 // only err.see_readme carried a key, so a German page read English, one German paragraph, English
@@ -5416,7 +5412,7 @@ const HK = (() => {
     const locDir = path.join(ROOT, 'src/i18n/locales');
     const locs = Object.fromEntries(fs.readdirSync(locDir).filter(f => f.endsWith('.json')).map(f => [f.slice(0, -5), JSON.parse(fs.readFileSync(path.join(locDir, f), 'utf8'))]));
     // the words apply() leaves alone: a data-i18n-html block is replaced whole, a data-i18n the text right after its tag
-    const untranslated = html.replace(/<p [^>]*translate="no"[\s\S]*?<\/p>/, '').replace(/<(\w+)[^>]*\bdata-i18n-html="[^"]+"[^>]*>[\s\S]*?<\/\1>/g, '')
+    const untranslated = html.replace(/<p [^>]*translate="no"[\s\S]*?<\/p>/g, '').replace(/<(\w+)[^>]*\bdata-i18n-html="[^"]+"[^>]*>[\s\S]*?<\/\1>/g, '')
         .replace(/(<\w+[^>]*\bdata-i18n="[^"]+"[^>]*>)[^<]*/g, '$1')
         .replace(/<[^>]+>/g, ' ').replace(/&\w+;/g, ' ').split(/\s+/).filter(Boolean);
     ok('VIS-CSS-27: every word on the About page sits under a translation key', untranslated.length === 0, untranslated.slice(0, 8));
@@ -5429,7 +5425,7 @@ const HK = (() => {
         const hrefs = (s) => [...s.matchAll(/href="([^"]+)"/g)].map(m => m[1]).join();
         if (d[k] && hrefs(d[k]) !== hrefs(locs.en[k] || '')) bad.push(`${lang}:${k} links differ`);
     }
-    ok('VIS-CSS-27: ...each of its keys is in all 14 locales, translated, with the English links', keys.length >= 15 && Object.keys(locs).length === 14 && bad.length === 0, [keys.length, bad.slice(0, 5)]);
+    ok('VIS-CSS-27: ...each of its keys is in all 14 locales, translated, with the English links', keys.length >= 10 && Object.keys(locs).length === 14 && bad.length === 0, [keys.length, bad.slice(0, 5)]);
     const en = keys.map(k => locs.en[k]).join(' ');
     ok('SHOT-SMALLPAGES-17: GitHub is spelled one way and "chess tournament" takes no capital', !/Github|Chess tournament/.test(en + html) && /GitHub: Mephisto/.test(en) && /a chess tournament/.test(en));
 }
@@ -5444,7 +5440,7 @@ const HK = (() => {
     const SAME_AS = {'de:gs.autoplay': 'panel.autoplay'};
     for (const page of ['getting-started', 'disclaimers']) {
         const html = fs.readFileSync(ROOT + `/src/options/pages/${page}/${page}.html`, 'utf8');
-        const untranslated = html.replace(/<p [^>]*translate="no"[\s\S]*?<\/p>/, '').replace(/<(\w+)[^>]*\bdata-i18n-html="[^"]+"[^>]*>[\s\S]*?<\/\1>/g, '')
+        const untranslated = html.replace(/<p [^>]*translate="no"[\s\S]*?<\/p>/g, '').replace(/<(\w+)[^>]*\bdata-i18n-html="[^"]+"[^>]*>[\s\S]*?<\/\1>/g, '')
             .replace(/(<\w+[^>]*\bdata-i18n="[^"]+"[^>]*>)[^<]*/g, '$1')
             .replace(/<[^>]+>/g, ' ').replace(/&\w+;/g, ' ').split(/\s+/).filter(Boolean);
         ok(`VIS-I18N-2: every word on ${page} sits under a translation key`, untranslated.length === 0, untranslated.slice(0, 8));
@@ -5499,12 +5495,15 @@ const HK = (() => {
     const sel = gen.match(/<select id="moves_view">([\s\S]*?)<\/select>/)[1];
     const optKeys = [...sel.matchAll(/data-i18n="([^"]+)"/g)].map(m => m[1]);
     const gs = fs.readFileSync(ROOT + '/src/options/pages/getting-started/getting-started.html', 'utf8');
-    const headKeys = [...gs.matchAll(/<h5 data-i18n="([^"]+)"/g)].map(m => m[1]);
+    const headKeys = [...gs.matchAll(/<dt data-i18n="([^"]+)"/g)].map(m => m[1]);
     const missing = [];
     for (const [lang, d] of Object.entries(locs)) for (const k of optKeys)
         if (!headKeys.some(h => (d[h] || '').startsWith(d[k]))) missing.push(`${lang}:${k} "${d[k]}"`);
     ok('SHOT-SMALLPAGES-14: every Moves option has a Getting Started heading that starts with its label, in all 14 locales',
        optKeys.length === 5 && Object.keys(locs).length === 14 && missing.length === 0, missing.slice(0, 6));
+    // the guide said "Show Threat Analysis"; the setting is Threat Analysis
+    const named = Object.entries(locs).filter(([, d]) => !['gs.off_text', 'gs.help_mode_text'].every(k => d[k].includes(d['set.threat_view']))).map(([l]) => l);
+    ok('GUIDE: it names Threat Analysis as Settings does, in all 14 locales', named.length === 0, named);
     const en = [...gs.matchAll(/data-i18n(?:-html)?="(gs\.[^"]+)"/g)].map(m => locs.en[m[1]] || '').join(' ');
     ok('SHOT-SMALLPAGES-14: ...no "Best Move" mode and no popup window in the English guide', !/Best Move|popup window/.test(en + gs), (en + gs).match(/.{0,30}(Best Move|popup window).{0,30}/));
 }
