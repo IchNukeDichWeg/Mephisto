@@ -205,13 +205,10 @@ const runNodeEnv = (env, ...args) => new Promise(res => require('child_process')
         const {line, found} = out[i + 1], fresh = found.filter(f => !out[0].includes(f));
         ok(`UNDECLARED: planted, ${what}`, want === null ? fresh.length === 0 : fresh.includes(`${file}:${line} ${want}`), fresh.slice(0, 5));
     });
-    // A page script that assigns another's `let` ties the two together where neither shows it. This list may only
-    // get shorter: a new case wants a function in the file that owns the variable.
-    eq('PAGE-SCOPE: only these variables of a page script are written by another one', shared, [
-        'userArrowsWatched of board-overlay.js < content-script.js',
-        'lastScrapeFail of board-readers.js < four-player-board.js',
-        'scrapeFail4pc of board-readers.js < four-player-board.js']);
-    eq('PAGE-SCOPE: ...and each planted write is found', planted.map(p => p.filter(x => !shared.includes(x)).join()),
+    // A page script that assigns another's `let` ties the two together where neither shows it: it wants a function in
+    // the file that owns the variable.
+    eq('PAGE-SCOPE: no page script writes a variable of another one', shared, []);
+    eq('PAGE-SCOPE: ...and each planted write is found', planted.map(p => p.join()),
        [...['config', 'moving', 'site', 'moveGen'].map(n => `${n} of content-script.js < game-end.js`), '']);
 })().catch(e => { fails++; console.log('FAIL UNDECLARED checks threw: ' + (e && e.stack || e)); });
 // ---- NATIVE-6 (audit 3.1.329): the Windows recipe gives the native Fairy its nets ----

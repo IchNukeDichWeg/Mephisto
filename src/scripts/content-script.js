@@ -60,6 +60,7 @@ function repushAfterRefusal() {
         if (!moving && (key === null || lastPushKey === key)) repushAsResume();
     }, wait);
 }
+const holdForReturn = () => { deferredWhileHidden = true; };   // resumeIfDeferred asks for the move again
 function resumeIfDeferred() {
     if (deferredWhileHidden && tabActive()) {
         deferredWhileHidden = false;
@@ -164,7 +165,7 @@ function playAutomove(response) {
     // counts as inactive.
     if (!config.background_play && !tabActive()) {
         alog('DEFERRED: tab inactive and Background Play is off');
-        deferredWhileHidden = true;
+        holdForReturn();
         return;
     }
     // The board must still be the analysed position, or the move is dropped and the board
@@ -405,8 +406,7 @@ function closePanel() {
     // a close, and in Puzzle Mode the new panel will not resend a move it already sent. Before
     // removeOverlay, whose clearPageDraws cancels the push endMoving schedules. Not on the toolbar
     // popup's disconnect: that bubble closes on every page click.
-    moveGen++;
-    endMoving();
+    callOffMove();
     removeOverlay();
     endDragSelect?.();   // Panic with "Drag a box" up left its layer over the page, taking every click
     notePanelState('closed');
@@ -538,6 +538,14 @@ function getOverlayRoot() {
     root.addEventListener('click', dropPointerFocus);
     root.addEventListener('change', dropPointerFocus);
     return overlayRoot;
+}
+
+// The host div and its closed root leave the page, except while a screen-select veil is up: its own
+// tear-down clears dragVeil.
+function dropOverlayRoot() {
+    if (dragVeil) return;
+    overlayHost?.remove();
+    overlayHost = overlayRoot = null;
 }
 
 // Does a key pressed here type text? A checkbox or select keeps focus after a click but takes no
@@ -808,12 +816,10 @@ function applyHideOpponent(on) {
     }
 }
 
-// Clear everything drawn on the board and stop scraping. The host div and its closed root go too,
-// except while a screen-select veil is up: its own tear-down clears dragVeil.
+// Clear everything drawn on the page and stop scraping.
 function clearPageDraws() {
-    userArrowsWatched = false;
-    for (const kind in LAYERS) clearLayer(kind);
-    if (!dragVeil) { overlayHost?.remove(); overlayHost = null; overlayRoot = null; }
+    clearLayers();
+    dropOverlayRoot();
     positionObserver?.disconnect(); positionObserver = null;
     clearTimeout(pushDebounce); pushDebounce = null;
 }
@@ -1485,6 +1491,12 @@ function endMoving(gen) {
     schedulePush(); // catch up: board mutations during the automove were suppressed
 }
 
+// The move in progress clicks nothing more: it is superseded at its next click.
+function callOffMove() {
+    moveGen++;
+    endMoving();
+}
+
 // Asked once, as the page boots: an open toolbar popup answers when its page was reloaded. Any panel that
 // starts later pushes its settings itself.
 function pullConfig() {
@@ -2110,7 +2122,7 @@ function recheckOverLater(n = 0, key = lastPushKey) {
 // moveHeldBack, with what follows from its answer
 function heldBackNow() {
     const held = moveHeldBack();
-    if (held === 'hidden') deferredWhileHidden = true;   // resumeIfDeferred re-issues it on return
+    if (held === 'hidden') holdForReturn();
     if (held === 'over') { sayGameOver(); recheckOverLater(); }
     return held;
 }

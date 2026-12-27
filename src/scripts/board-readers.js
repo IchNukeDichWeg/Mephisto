@@ -48,6 +48,15 @@ function animationStalled() {
 let lastScrapeFail = '';
 // the 4-player lane's reason for THIS scrape's failure
 let scrapeFail4pc = null;
+// ...which goes to the PAGE console too, once per reason: bgLog is quiet while you watch.
+const fourPCSeen = new Set();
+function fourPCFail(reason) {
+    lastScrapeFail = '4PC: ' + reason;
+    scrapeFail4pc = reason;
+    if (fourPCSeen.has(reason)) return;
+    fourPCSeen.add(reason);
+    console.warn(`Mephisto 4PC: ${reason}`);
+}
 
 function tryScrapePosition() {
     try {

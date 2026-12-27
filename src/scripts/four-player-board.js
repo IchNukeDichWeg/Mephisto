@@ -26,16 +26,6 @@ function fourPCResetIfNavigated() {
     fourPCPrev = fourPCPrevKey = fourPCEp = fourPCTurn = fourPCLastMover = fourPCCastleMem = null;
 }
 
-// The 4PC lane's failure reason, to the PAGE console once per reason: bgLog is quiet while you watch.
-const fourPCSeen = new Set();
-function fourPCFail(reason) {
-    lastScrapeFail = '4PC: ' + reason;
-    scrapeFail4pc = reason;
-    if (fourPCSeen.has(reason)) return;
-    fourPCSeen.add(reason);
-    console.warn(`Mephisto 4PC: ${reason}`);
-}
-
 function is4PC() {
     return !!ccVariantSlug()?.startsWith('4-player');
 }

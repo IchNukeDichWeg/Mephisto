@@ -3749,7 +3749,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
             function overlayEl(id) { return panelOpen ? {} : null; }
             function clearLayer(k) { calls.push('clear ' + k + (userArrowsWatched ? ' and go on reading' : '')); }
             function removeOverlay() { calls.push('removeOverlay'); }
-            ${cut(cs, 'function clearPageDraws() {', '\nfunction removeOverlay')}
+            ${declsOf(cs, ['clearLayers', 'dropOverlayRoot', 'clearPageDraws'])}
             ${cut(cs, "chrome.runtime.onConnect.addListener((port) => {\n    if (port.name !== 'mephisto-toolbar-popup')", '\nwindow.addEventListener(\'pagehide\'')}`, c);
         let gone = null;
         const port = {name, onDisconnect: {addListener: f => { gone = f; }}};

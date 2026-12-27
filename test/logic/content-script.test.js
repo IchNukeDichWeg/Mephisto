@@ -756,7 +756,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
 // ---- audit 3.1.329 CLICK-3: a 4PC move held back is held before the from-click only ----
 {
     const s = contentSource();
-    const fnText = ['SQ4', 'heldBackNow', 'moveTiming', 'pacing', 'plannedThinkMs', 'plannedMoveMs', 'simulateMove4PC'].map(n => declSrc(s, n)).join('\n') + '\n';
+    const fnText = ['SQ4', 'heldBackNow', 'holdForReturn', 'moveTiming', 'pacing', 'plannedThinkMs', 'plannedMoveMs', 'simulateMove4PC'].map(n => declSrc(s, n)).join('\n') + '\n';
     const c = vm.createContext({console: {warn() {}}, Math, RegExp, Promise, clicks: [], asks: [],
         window: {innerHeight: 800}, DOMRect: function (x, y, w, h) { Object.assign(this, {x, y, width: w, height: h, left: x, top: y}); }});
     vm.runInContext(`var config = {think_time: 0, think_variance: 0, move_time: 0, move_variance: 0}, moveGen = 1, deferredWhileHidden = false, heldAt = [];
@@ -1605,7 +1605,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
             c.host = host;
             vm.runInContext(`var overlayHost = host, overlayRoot = {}, dragVeil = ${veil ? '{}' : 'null'}, userArrowsWatched = false, LAYERS = {}, positionObserver = null, pushDebounce = null;
                 var PANEL_OVERLAY_ID = 'p'; function overlayEl(id) { return ${panelOpen ? '{}' : 'null'}; }
-                ${declSrc(csrc, 'clearPageDraws')}
+                ${['clearLayers', 'dropOverlayRoot', 'clearPageDraws'].map(n => declSrc(csrc, n)).join('\n')}
                 ${csrc.slice(s, e)}`, c);
             onConn({name: 'mephisto-toolbar-popup', onDisconnect: {addListener: (f) => onDisc = f}});
             onDisc();
@@ -2559,7 +2559,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     // the real getOverlayRoot + startDragSelect, on a tiny fake DOM
     const code = 'let overlayHost = null, overlayRoot = null, dragVeil = null, endDragSelect = null, moveGen = 0;\n'
         + 'function endMoving() {} function notePanelState() {} function applyHideOpponent() {} function removeOverlay() { closeWhileVeil(); }\n'
-        + ['uiText', 'getOverlayRoot', 'startDragSelect', 'closePanel'].map(n => declSrc(csrc, n) + '\n').join('')
+        + ['uiText', 'getOverlayRoot', 'startDragSelect', 'callOffMove', 'closePanel'].map(n => declSrc(csrc, n) + '\n').join('')
         + ';globalThis.start = startDragSelect; globalThis.close = closePanel; globalThis.st = () => ({host: overlayHost, root: overlayRoot, veil: dragVeil});'
         + 'globalThis.closeWhileVeil = () => { if (!dragVeil) { overlayHost?.remove(); overlayHost = null; overlayRoot = null; } };';
     class El {
@@ -4477,7 +4477,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
         let moveGen = 0; function endMoving() {}
         function notePanelState(s) { notes.push(s); }
         let endDragSelect = null;
-        ${['hideOppSelector', 'applyHideOpponent', 'closePanel'].map(n => declSrc(cs, n)).join('\n')}`, c);
+        ${['hideOppSelector', 'applyHideOpponent', 'callOffMove', 'closePanel'].map(n => declSrc(cs, n)).join('\n')}`, c);
     vm.runInContext('applyHideOpponent(true)', c);
     const before = head.kids.length;
     vm.runInContext('closePanel()', c);
@@ -4522,7 +4522,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
         async function simulateDragSquares() { inputs.push('drag'); }
         ${half.replace('let halfClicked', 'var halfClicked').replace('let fromClickInFlight', 'var fromClickInFlight')}
         let endDragSelect = null;
-        ${['beginMoving', 'endMoving', 'removeOverlay', 'closePanel', 'squareIndex8', 'refuseUnplayable', 'squareRect', 'FITTS_REF_ID', 'fittsScale', 'moveTiming', 'pacing', 'plannedThinkMs', 'plannedMoveMs', 'waitUntil', 'simulateMove'].map(n => declSrc(s, n)).join('\n')}`, c);
+        ${['beginMoving', 'endMoving', 'callOffMove', 'removeOverlay', 'closePanel', 'squareIndex8', 'refuseUnplayable', 'squareRect', 'FITTS_REF_ID', 'fittsScale', 'moveTiming', 'pacing', 'plannedThinkMs', 'plannedMoveMs', 'waitUntil', 'simulateMove'].map(n => declSrc(s, n)).join('\n')}`, c);
     const play = async (close) => {
         c.inputs.length = 0; c.closeInThink = close;
         const gen = vm.runInContext('beginMoving(0)', c);
@@ -6557,7 +6557,7 @@ function panelDragRig(opts = {}) {
     timers.length = 0; vm.runInContext(`lastPushKey = 'k'; recheckOverLater(); lastPushKey = 'next game'`, c); c.over = false; timers.shift().f();
     ok('OVER-RECHECK-1: ...and a position pushed the normal way meanwhile (a new game) owes nothing', c.pushes === 0, c.pushes);
     ok('OVER-RECHECK-1: the after-think "over" drop starts it',
-       /if \(held === 'hidden'\) deferredWhileHidden = true;[^\n]*\n\s*if \(held === 'over'\) \{ sayGameOver\(\); recheckOverLater\(\); \}/.test(src));
+       /if \(held === 'hidden'\) holdForReturn\(\);[^\n]*\n\s*if \(held === 'over'\) \{ sayGameOver\(\); recheckOverLater\(\); \}/.test(src));
 }
 // ---- the 8x8 variants boards without their coordinate labels: which side is at the bottom, and the squares ----
 {

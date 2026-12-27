@@ -427,6 +427,10 @@ function drawQueuedLayers() {
     hideUnderSitePopovers();   // a fresh draw under an open picker must not flash over it
     followLayers();
 }
+function clearLayers() {
+    userArrowsWatched = false;   // first, or clearing them would go on reading your arrows
+    for (const kind in LAYERS) clearLayer(kind);
+}
 function clearLayer(kind) {
     delete layersQueued[kind];
     delete layersShown[kind];
