@@ -5715,6 +5715,11 @@ print(json.dumps(r))`;
         r.P.set_user_arrows(['e2e4', 'd2d4']); await r.clock.run(20000); const down = [labels.at(-1), inits()];
         host.fails = null; await r.clock.run(20000);
         eq('ARROWS: a failed load is marked on every arrow after one download, not one for each, and tried again 30 s later', [down, labels.at(-1), inits()], [['\u2013,\u2013', 1], '-30,-30', 2]);
+        // it crashes in a search; an arrow drawn 28 s later waits the 2 s that are left, not 30 s of its own
+        r.world.deaf = true; r.P.set_user_arrows(['c2c4']); await r.clock.run(200);
+        r.say('7:ua', {kind: 'error', error: 'RuntimeError: unreachable'}); r.world.deaf = false; await r.clock.run(28000);
+        r.P.set_user_arrows(['c2c4', 'b2b4']); await r.clock.run(1000); const refused = [labels.at(-1), inits()]; await r.clock.run(2000);
+        eq('ARROWS: an arrow drawn while a failed engine is not loaded again yet gets its eval when that time is over', [refused, labels.at(-1), inits()], [['\u2013,\u2013', 2], '-30,-30', 3]);
         r.P.close_user_arrows();
         eq('ARROWS: they have an engine of their own (<tab>:ua, never the main search), freed with the panel', [[...new Set(r.sent.map(s => s.id))], r.sent.at(-1).what], [['7:ua'], 'dispose']);
     }

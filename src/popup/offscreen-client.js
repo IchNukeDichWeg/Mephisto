@@ -44,7 +44,7 @@ function wait(last, ms) {
 // `init` names the engine; `options` are the UCI lines it gets once. An engine that is up is not loaded again.
 function load(init, options = []) {
     if (loading) return loading;
-    if (Date.now() - failed_at < RETRY_MS) return Promise.reject(new Error('engine load failed, retrying later'));
+    if (Date.now() - failed_at < RETRY_MS) return Promise.reject(Object.assign(new Error('engine load failed, retrying later'), {failed_at}));
     id = client_id();
     const mine = loading = (async () => {
         const made = await chrome.runtime.sendMessage({ensureOffscreen: true});

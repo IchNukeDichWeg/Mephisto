@@ -72,12 +72,13 @@ function ua_dispose() {
 }
 
 // The label goes up for UA_RETRY_MS, then the arrow is asked about once more; failing again, it stays.
-function ua_note_failure(key) {
+// `at` is the time of the failure: an arrow refused for an earlier one waits only for the rest of that time.
+function ua_note_failure(key, at = Date.now()) {
     if (!ua_failed.has(key)) {
         clearTimeout(ua_retry_timer);
-        ua_retry_timer = setTimeout(refresh_user_arrows, UA_RETRY_MS);
+        ua_retry_timer = setTimeout(refresh_user_arrows, at + UA_RETRY_MS - Date.now());
     }
-    ua_failed.set(key, Date.now());
+    ua_failed.set(key, at);
 }
 
 // One question at a time; one nobody wants any more is skipped when its turn comes.
@@ -94,7 +95,7 @@ function ua_ask(after, replies, wanted) {
             await ua_client.load({engine: UA_ENGINE, variant: 'chess'}, ['setoption name Threads value 1', 'setoption name Hash value 16']);
             await ua_client.ask([`setoption name MultiPV value ${Math.max(1, replies)}`, `position fen ${after.fenAfter}`, `go movetime ${UA_MOVETIME_MS}`],
                 on_line, UA_TIMEOUT_MS);
-        } catch (e) { if (e.message !== 'disposed') ua_note_failure(key); return; }
+        } catch (e) { if (e.message !== 'disposed') ua_note_failure(key, e.failed_at); return; }
         const res = ua_result(lines, after.sideAfter);
         if (res) {
             if (ua_cache.size >= 200) { ua_cache.clear(); ua_failed.clear(); }
