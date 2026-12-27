@@ -13,6 +13,8 @@ const HZ_THINK_NAMES = ['HZ_TCS', 'HZ_CLOCK_EDGES', 'HZ_TC_MULT_MAX', 'hz_tc_cla
 const HZ_MATCH_NAMES = ['HZ_MATCH_DEFAULT', 'HZ_MAIA_DEFAULT', 'HZ_HUMAN_DROP', 'HZ_DROP_EDGES', 'HZ_MATCH_LABEL', 'hz_match_shares', 'hz_drop_class', 'HZ_TYPE_MIX',
     'HZ_TYPES', 'hz_type_mix', 'hz_type_classifier', 'HZ_SHALLOW_DEPTH', 'hz_hidden_of', 'HZ_TYPE_STRICT', 'hz_type_pick', 'hz_match_pick', 'HZ_DEBT_PAY',
     'hz_match_with_debt', 'hz_match_settle'];
+// which move Humanize plays: the four pickers and the function that asks one of them
+const HZ_DEVIATION = ['HZ_KEPT', 'HZ_HELD', 'pick_long_mate', 'pick_target', 'pick_match', 'pick_mix', 'humanize_deviation'];
 // Panel.suspend, as the line `    suspend: () => { ... },` of its object
 const suspendOf = (s) => {
     const a = s.indexOf('    suspend: () => {');
@@ -2125,10 +2127,10 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('...wired: guards only, it stops the match pick and the slider pick from deviating',
        /const simplifyHold = guards && hz_simplify_hold\(bestCp, \(\) => hz_simplifies\(Chess, popup\.config\.variant, fen, best\), Math\.random\(\)\);/.test(psrc)
        && /const res = \(!simplifyHold && Math\.random\(\) < keep\) \? hz_match_pick\(/.test(psrc)
-       && /if \(cat !== 'top' && !barred && !simplifyHold && Math\.random\(\) < keep\) \{/.test(psrc));
-    { const hb = psrc.indexOf("humanize_flag('humanize_match', HZ_MATCH_DEFAULT) && is_one_pass() && !maiaWhich"), mb = psrc.indexOf("} else if (humanize_flag('humanize_match', HZ_MATCH_DEFAULT)) {", hb);
+       && /if \(barred \|\| simplifyHold \|\| Math\.random\(\) >= keep\) return /.test(declSrc(psrc, 'pick_mix')));
+    { const pm = declSrc(psrc, 'pick_match');
       ok('...a policy net with no Maia probabilities plays its own move, ahead of the pick that would be uniform over its list',
-         hb > 0 && mb > hb && !/\bcand = /.test(psrc.slice(hb, mb)) && /is_one_pass = \(eng\) => ONE_PASS_ENGINES\.includes/.test(psrc)); }
+         /^[^\n]*\n    if \(is_one_pass\(\) && !maiaWhich\) \{(\s*\/\/.*)*\s*console\.log\(.*\);\s*return HZ_KEPT;\n    \}/.test(pm) && /is_one_pass = \(eng\) => ONE_PASS_ENGINES\.includes/.test(psrc)); }
     // wiring: both modes go through the guards, the target stands down for a policy-net engine
     ok('...the mix pool and the target candidates both pass safe(), the long mate needs a still-winning non-hanging line, and Maia/Leela skip the target',
        /const ok = pool\.filter\(l => safe\(l\) && \(keep === 1 \|\| takes\(l\)\)\);/.test(psrc)
@@ -2166,7 +2168,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        && /increment: inc \? parseInt\(inc\[1\]\) : null, base: tcBaseSeconds\(tcText\)/.test(csrc));
     ok('...and the panel falls back to the longest clock this game showed, and scales the mix only with the switch on',
        /const base = popup\.last_clocks\.base > 0 \? popup\.last_clocks\.base : popup\.game_max_clock_s;/.test(psrc)
-       && /let rates = humanize_rates_now\(fen, true\);/.test(psrc));
+       && ['pick_long_mate', 'pick_target', 'pick_mix'].every(n => /humanize_rates_now\(fen, true\)/.test(declSrc(psrc, n))));
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const gj = generalSource();
     ok('Scale Errors to the Clock: a settings row, registered OFF by default',
@@ -2183,7 +2185,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('B1: no candidate at 1% or more -> no pick (the best move stays)',
        v("hz_maia_weighted([{move:'c2c3'},{move:'h2h3'}], P, () => 0.5)") === null);
     ok('...wired: the pick weighted only with the switch on',
-       /const maiaWhich = !!probs && humanize_flag\('humanize_maia', HZ_MAIA_DEFAULT\);/.test(psrc)
+       /maiaWhich: !!probs && humanize_flag\('humanize_maia', HZ_MAIA_DEFAULT\),/.test(psrc)
        && /cand = maiaWhich \? hz_maia_weighted\(ok, probs\)/.test(psrc));
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const gj = generalSource();
@@ -2306,7 +2308,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        /const cls = played \? hz_drop_class\(Math\.max\(0, win_percent\(bestCp\) - win_percent\(line_cp_ours\(played\)\)\)\) : 0;/.test(psrc)
        && /hz_think_ms\(x\.tc, x\.phase, x\.frac, x\.est, reelOff \? 'normal' : kind, Math\.random, cls, z\)/.test(psrc));
     ok('...wired: the match branch sits ahead of the slider mix, owes and pays errors per game, and asks for the wide list; the think replaces the draw only with a clock read',
-       /\} else if \(humanize_flag\('humanize_match', HZ_MATCH_DEFAULT\)\) \{/.test(psrc)
+       /: humanize_flag\('humanize_match', HZ_MATCH_DEFAULT\) \? pick_match\(turn\) : pick_mix\(turn\);/.test(psrc)
        && /hz_match_state = \{debt: hz_match_settle\(hz_match_state\.debt, base, res\.played\), \.\.\.mark\};/.test(psrc)
        && /humanize_flag\('humanize_match', HZ_MATCH_DEFAULT\);\n/.test(psrc.slice(psrc.indexOf('const wantsDeep')))
        && /if \(kind !== 'instant' && humanize_flag\('humanize_think_tc', false\)\) \{/.test(psrc)
@@ -2891,7 +2893,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
         function clock_budget_ms() { return null; } function hz_clock_rail(t) { return t; } function in_time_trouble() { return false; }
         function hz_match_pick(cands) { return {cand: cands[1], rolled: 3, played: 3}; }
         ${fnS('lines_share_one_eval')}function game_fullmove() { return parseInt(String(last_eval.fen).split(' ')[5]) || 0; }
-        ${s.includes('function hz_same_game(') ? fnS('hz_game_mark') + fnS('hz_same_game') : ''}${['hz_reflex', 'humanize_deviation', 'hz_tc_think', 'cursor_travel_ms', 'hz_less_travel', 'hz_pace_think', 'humanize_pick'].map(fnS).join('')}`, c);
+        ${s.includes('function hz_same_game(') ? fnS('hz_game_mark') + fnS('hz_same_game') : ''}${['hz_reflex', ...HZ_DEVIATION, 'hz_tc_think', 'cursor_travel_ms', 'hz_less_travel', 'hz_pace_think', 'humanize_pick'].map(fnS).join('')}`, c);
     const run = (decided) => { vm.runInContext('hz_match_state = null', c); const p = vm.runInContext(`humanize_pick('g1f3', ${decided})`, c); return {p, debt: vm.runInContext('hz_match_state.debt', c)}; };
     const free = run(false), book = run(true);
     ok('PLAY-1 control: with no book move the rolled mistake is played and paid', free.p.move === 'a2a3' && free.p.category === 'mistake' && free.debt[3] < 0, [free.p.move, free.p.category, free.debt]);
@@ -4125,7 +4127,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
         var swings = []; function hz_punish_keep(swing) { swings.push(swing); return 1; }
         ${has ? declSrc(s, 'hz_turn') + '\n' + fnS('hz_turn_begin') : 'function hz_turn_begin() {}'}
         ${fnS('lines_share_one_eval')}function game_fullmove() { return parseInt(String(last_eval.fen).split(' ')[5]) || 0; }
-        ${s.includes('function hz_same_game(') ? fnS('hz_game_mark') + fnS('hz_same_game') : ''}${['hz_reflex', 'humanize_deviation', 'hz_tc_think', 'cursor_travel_ms', 'hz_less_travel', 'hz_pace_think', 'humanize_pick'].map(fnS).join('')}`, c);
+        ${s.includes('function hz_same_game(') ? fnS('hz_game_mark') + fnS('hz_same_game') : ''}${['hz_reflex', ...HZ_DEVIATION, 'hz_tc_think', 'cursor_travel_ms', 'hz_less_travel', 'hz_pace_think', 'humanize_pick'].map(fnS).join('')}`, c);
     // the opponent just hung their queen: we were at -300 after our move, the best line now reads +30
     vm.runInContext(`last_our_eval = -300; hz_turn_begin(); humanize_pick('c4f7')`, c);
     const once = vm.runInContext('JSON.stringify(hz_match_state.debt)', c);
@@ -4190,7 +4192,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
         var swings = []; function hz_punish_keep(swing) { swings.push(swing); return 1; }
         ${has ? fnS('hz_note_played') : 'function hz_note_played() {}'}
         ${fnS('lines_share_one_eval')}function game_fullmove() { return parseInt(String(last_eval.fen).split(' ')[5]) || 0; }
-        ${s.includes('function hz_same_game(') ? fnS('hz_game_mark') + fnS('hz_same_game') : ''}${['hz_reflex', 'humanize_deviation', 'hz_tc_think', 'cursor_travel_ms', 'hz_less_travel', 'hz_pace_think', 'humanize_pick'].map(fnS).join('')}`, c);
+        ${s.includes('function hz_same_game(') ? fnS('hz_game_mark') + fnS('hz_same_game') : ''}${['hz_reflex', ...HZ_DEVIATION, 'hz_tc_think', 'cursor_travel_ms', 'hz_less_travel', 'hz_pace_think', 'humanize_pick'].map(fnS).join('')}`, c);
     // our move: Humanize plays the rolled mistake c3d1 (-150) over c4f7 (+30)
     vm.runInContext(`last_our_eval = 0; var p = humanize_pick('c4f7'); hz_note_played(p.move)`, c);
     const played = vm.runInContext('p.move', c), after = vm.runInContext('last_our_eval', c);
@@ -8846,7 +8848,7 @@ const G1 = (() => {
     ok(`...${keys.length} strings in all ${files.length} locales, translated, placeholders identical to English`, files.length === 14 && !bad.length, bad.join(' '));
     const bodyOf = (name) => { try { return declSrc(psrc, name) + '\n'; } catch (e) { return null; } };
     const DISPLAY = /human_error|HZ_ERR_|hz_human_error|hz_seeded/;
-    const readers = ['on_engine_best_move', 'autoplay_best_move', 'choose_move', 'humanize_pick', 'hz_reflex', 'humanize_deviation', 'hz_tc_think', 'hz_pace_think', 'request_automove', 'maybe_premove_forced_reply', 'premove_certified', 'premove_reply_playable',
+    const readers = ['on_engine_best_move', 'autoplay_best_move', 'choose_move', 'humanize_pick', 'hz_reflex', ...HZ_DEVIATION, 'hz_tc_think', 'hz_pace_think', 'request_automove', 'maybe_premove_forced_reply', 'premove_certified', 'premove_reply_playable',
                      'premove_instant_reply', 'playstyle_pick', 'contempt_pick', 'draw_safety_net', 'humanize_target_pick'];
     ok('DISPLAY ONLY: the move paths (autoplay decision, humanize pick, premove, playstyle, contempt, safety net) never mention the suggestion',
        readers.every(n => bodyOf(n) !== null && !DISPLAY.test(bodyOf(n))), readers.filter(n => bodyOf(n) === null || DISPLAY.test(bodyOf(n))));
@@ -8922,9 +8924,9 @@ const G1 = (() => {
        && settings.settingDefault('user_arrow_evals') === false && live.includes('user_arrow_evals') && live.includes('user_arrow_replies'));
     ok('...the arrow engine is freed with the tab, and closing the panel closes the arrows',
        /for \(const sub of \[[^\]]*':ua'[^\]]*\]\) \{\s*chrome\.runtime\.sendMessage\(\{toOffscreen: true, clientId: String\(tabId\) \+ sub, cmd: 'dispose'\}/.test(bg) && /try \{ close_user_arrows\(\); \}/.test(psrc));
-    const MOVE_PATHS = ['on_engine_best_move', 'autoplay_best_move', 'choose_move', 'humanize_pick', 'hz_reflex', 'humanize_deviation', 'hz_tc_think', 'hz_pace_think', 'request_automove', 'premove_certified', 'premove_reply_playable'];
+    const MOVE_PATHS = ['on_engine_best_move', 'autoplay_best_move', 'choose_move', 'humanize_pick', 'hz_reflex', ...HZ_DEVIATION, 'hz_tc_think', 'hz_pace_think', 'request_automove', 'premove_certified', 'premove_reply_playable'];
     ok('DISPLAY ONLY: no move path reads the arrows or their evals',
-       MOVE_PATHS.every(n => psrc.indexOf(`function ${n}(`) >= 0 && !/user_arrow|ua_/.test(fnOf(psrc, n))));
+       MOVE_PATHS.every(n => !/user_arrow|ua_/.test(fnOf(psrc, n))));
     ok('...the board only reads the user brushes and polls only while the setting is on',
        /userArrowsWatched = !!config\?\.user_arrow_evals && \(site === 'lichess' \|\| site === 'chesscom'\);/.test(csrc));
     const keys = ['set.user_arrow_evals', 'set.tip.user_arrow_evals', 'set.user_arrow_replies', 'set.tip.user_arrow_replies'];
@@ -9001,7 +9003,7 @@ const G1 = (() => {
        && v("hz_opening_ok(true, null, 'g1f3')") === false
        && v("hz_opening_ok(false, null, 'a2a4')") === true && v('HZ_OPENING_MAIA_MIN') === 0.05);
     ok('...applied to every deviation path: the alternatives list itself is filtered, with the opening read from in_opening',
-       /const probs = hz_maia_probs\(fen\);\s*const opening = in_opening\(fen\);\s*const alts = lines\.filter\(l => l !== bestLine && line_cp_ours\(l\) > -90000[^\n]*\n\s*&& hz_opening_ok\(opening, probs, l\.move\)\);/.test(psrc)
+       /const probs = hz_maia_probs\(fen\), opening = in_opening\(fen\);\s*const alts = lines\.filter\(l => l !== bestLine && line_cp_ours\(l\) > -90000[^\n]*\n\s*&& hz_opening_ok\(opening, probs, l\.move\)\);/.test(psrc)
        && (psrc.match(/const alts = /g) || []).length === 1);
 }
 // ==== END OPENING REPERTOIRE ====
@@ -11566,7 +11568,7 @@ const G1 = (() => {
         function first_move() { return false; } function in_opening() { return false; }
         function humanize_flag(k, d) { return d; } function humanize_tc_inputs() { return null; }
         function clock_budget_ms() { return null; } function hz_clock_rail(t) { return t; } function in_time_trouble() { return false; }
-        ${fnS('lines_share_one_eval')}${declSrc(s, 'COMPLEXITY_STEPS')}\n${declSrc(s, 'COMPLEXITY_OBVIOUS_K')}\n${fnS('complexity_k')}${['hz_reflex', 'humanize_deviation', 'hz_tc_think', 'cursor_travel_ms', 'hz_less_travel', 'hz_pace_think', 'humanize_pick'].map(fnS).join('')}`, c);
+        ${fnS('lines_share_one_eval')}${declSrc(s, 'COMPLEXITY_STEPS')}\n${declSrc(s, 'COMPLEXITY_OBVIOUS_K')}\n${fnS('complexity_k')}${['hz_reflex', ...HZ_DEVIATION, 'hz_tc_think', 'cursor_travel_ms', 'hz_less_travel', 'hz_pace_think', 'humanize_pick'].map(fnS).join('')}`, c);
     const fen = 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 14';
     const maia = [{move: 'f1b5', pv: 'f1b5', score: 10, maiaprob: 6200}, {move: 'h2h3', pv: 'h2h3', score: 10, maiaprob: 300}];
     const sf = [{move: 'f1b5', pv: 'f1b5 a7a6', score: 10}, {move: 'f1c4', pv: 'f1c4 g8f6', score: 5}];
@@ -11624,7 +11626,7 @@ const G1 = (() => {
         function first_move() { return false; } function in_opening() { return false; } function complexity_k() { return 1; }
         function humanize_flag(k, d) { return d; } function humanize_tc_inputs() { return null; }
         function clock_budget_ms() { return null; } function hz_clock_rail(t) { return t; } function in_time_trouble() { return false; }
-        ${fnS('lines_share_one_eval')}${['hz_reflex', 'humanize_deviation', 'hz_tc_think', 'cursor_travel_ms', 'hz_less_travel', 'hz_pace_think', 'humanize_pick'].map(fnS).join('')}`, c);
+        ${fnS('lines_share_one_eval')}${['hz_reflex', ...HZ_DEVIATION, 'hz_tc_think', 'cursor_travel_ms', 'hz_less_travel', 'hz_pace_think', 'humanize_pick'].map(fnS).join('')}`, c);
     vm.runInContext(['replay_holds', 'kept_game', 'game_replay', 'last_capture_from'].map(fnS).join(''), c);
     const pick = (fen, moves, best, side, start = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1') => {
         c.turn = side; c.last_capture_square = c.last_capture_from(start, moves);
@@ -11680,7 +11682,7 @@ const G1 = (() => {
         function hz_think_ms() { return 1000; } function hz_think_cap(h) { return h; } function fresh_timing() { return {}; }
         function lognormal_ms() { return 500; } function lines_share_one_eval() { return false; }   // a score engine (POPUP3)
         ${fnS('game_board')}${fnS('replay_holds')}${fnS('kept_game')}${fnS('game_replay')}${fnS('game_fullmove')}${fnS('hz_game_mark')}${fnS('hz_same_game')}
-        ${['hz_reflex', 'humanize_deviation', 'hz_tc_think', 'cursor_travel_ms', 'hz_less_travel', 'hz_pace_think', 'humanize_pick'].map(fnS).join('')}`, c);
+        ${['hz_reflex', ...HZ_DEVIATION, 'hz_tc_think', 'cursor_travel_ms', 'hz_less_travel', 'hz_pace_think', 'humanize_pick'].map(fnS).join('')}`, c);
     // a pieces-only scrape: the FEN ends "0 1" and no move list rides along, every move
     const pick = (placement, side = 'w') => {
         vm.runInContext(`last_eval = {fen: ${JSON.stringify(placement + ' ' + side + ' - - 0 1')},
