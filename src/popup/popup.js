@@ -4517,9 +4517,7 @@ async function with_panel_hidden(fn) {
 const FIX_GLYPHS = {K: '♔', Q: '♕', R: '♖', B: '♗', N: '♘', P: '♙', k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟\uFE0E'};
 const fix_piece_name = (p) => p ? (FIX_GLYPHS[p] || p) : i18n('panel.fen.empty', 'empty');
 
-// vision.js names a broken placement rule in one fixed English grammar ('two white kings', 'no black king',
-// '9 white pawns', 'white pawn on the back rank', '17 black pieces'); sent as is it put English into every
-// translated sentence. Turned into the UI language here; a rule this does not know is shown as sent.
+// The words for the placement rules a screen read can break, by the id vision.js gives them.
 const VISION_RULE_TEXT = {
     kings_w: ['panel.fen.rule_kings_w', '{n} white kings'], kings_b: ['panel.fen.rule_kings_b', '{n} black kings'],
     pawns_w: ['panel.fen.rule_pawns_w', '{n} white pawns'], pawns_b: ['panel.fen.rule_pawns_b', '{n} black pawns'],
@@ -4528,14 +4526,7 @@ const VISION_RULE_TEXT = {
     back_rank_w: ['panel.fen.rule_back_rank_w', 'a white pawn on the back rank'],
     back_rank_b: ['panel.fen.rule_back_rank_b', 'a black pawn on the back rank'],
 };
-function vision_rule_text(rule) {
-    const m = /^(?:(two|\d+) (white|black) (kings|pawns|pieces)|no (white|black) king|(white|black) pawn on the back rank)$/.exec(String(rule));
-    if (!m) return String(rule);
-    const [id, n] = m[1] ? [`${m[3]}_${m[2][0]}`, m[1] === 'two' ? 2 : Number(m[1])]
-        : m[4] ? [`no_king_${m[4][0]}`, 0] : [`back_rank_${m[5][0]}`, 0];
-    const [key, en] = VISION_RULE_TEXT[id];
-    return i18n(key, en, {n});
-}
+function vision_rule_text({id, n}) { return i18n(...VISION_RULE_TEXT[id], {n}); }
 
 // The "least sure" squares as chips: a click swaps the square to the model's runner-up and re-analyses.
 // `read`: {low, unresolved, crop, flipped, held}; `held` says the read could be a position and is analysed.

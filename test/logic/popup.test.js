@@ -4836,7 +4836,7 @@ print(json.dumps(r))`;
     const no = await read({placement: '4k3/8/8/8/4B3/8/8/4K3', low: [{square: 'e1', piece: 'K', prob: 0.5, alt: 'Q', altProb: 0.4}]}); no.tap('e1');
     eq('CHIPS: a piece the board cannot have is refused, and the list stays', [no.st.setup_fen, no.said.length, no.text()], ['4k3/8/8/8/4B3/8/8/4K3 w - - 0 1', 1, 'Making e1 ♕ would not be a legal position. · least sure: e1 ♔ 50%']);
     // a read that cannot be a position is not analysed, but its squares can be put right
-    const kings = await read({placement: '4k3/8/8/8/4K3/8/8/4K2B', upsideDown: false, unresolved: ['two white kings'], low: [{square: 'h1', piece: 'B', prob: 0.6, alt: 'R', altProb: 0.3}, {square: 'e4', piece: 'K', prob: 0.5, alt: 'R', altProb: 0.4}]}, {setup_fen: 'HELD'});
+    const kings = await read({placement: '4k3/8/8/8/4K3/8/8/4K2B', upsideDown: false, unresolved: [{id: 'kings_w', n: 2}], low: [{square: 'h1', piece: 'B', prob: 0.6, alt: 'R', altProb: 0.3}, {square: 'e4', piece: 'K', prob: 0.5, alt: 'R', altProb: 0.4}]}, {setup_fen: 'HELD'});
     eq('CHIPS: a read that is no position shows its squares and says why, and a box can be dragged; the held position stays', [kings.st.setup_fen, kings.said, kings.box.value, kings.text(), kings.st.log.filter(l => /^(snap_follow_stop|request_drag_select)/.test(l))],
         ['HELD', [], '4k3/8/8/8/4K3/8/8/4K2B w - - 0 1', 'Read a position that is not legal - try dragging a box around the board · could not fix: 2 white kings · least sure: h1 ♗ 60%, e4 ♔ 50%', ['snap_follow_stop', 'request_drag_select']]);
     kings.tap('h1'); const still = [kings.st.setup_fen, kings.box.value, kings.chips()]; kings.tap('e4');
@@ -11190,7 +11190,7 @@ const G1 = (() => {
 // Audit 3.1.343 POPUP2-VIS-10: the screen-read fix chips showed raw FEN letters ('e4 n 55%': lowercase is
 // Black, n a knight), and the rule a repair fixed ('two white kings') went into the translated sentences in
 // English. Pieces are figurines now and every rule vision.js can emit is turned into the UI language. The
-// rules come from the REAL placementViolations, so a new or reworded rule there fails here.
+// rules come from the REAL placementViolations, so a rule there with no words here fails.
 {
     const s = panelSource();
     const vsrc = fs.readFileSync(ROOT + '/src/offscreen/vision.js', 'utf8');
@@ -11215,18 +11215,15 @@ const G1 = (() => {
             'KQQQQQQQ/QQQQQQQQ/Q7/8/8/8/8/4k3'];
         const mirror = (p) => p.split('/').reverse().join('/').replace(/[a-z]/gi, (ch) => ch === ch.toUpperCase() ? ch.toLowerCase() : ch.toUpperCase());
         for (const b of boards.flatMap(b => [b, mirror(b)])) rules.push(...c.placementViolations(sq(b)).map(v => v.rule));
-        rules = [...new Set(rules)];
     } catch (e) { err = e.message; }
     const said = err ? [] : rules.map(r => [r, c.vision_rule_text(r)]);
-    const ids = new Set(said.map(([, t]) => (t.match(/^<panel\.fen\.rule_(\w+)>( \d+)?$/) || [])[1]));
+    const ids = new Set(said.map(([r, t]) => t.startsWith(`<panel.fen.rule_${r.id}>`) && r.id));
     ok('POPUP2-VIS-10 (3.1.343): every placement rule vision.js emits is translated, for both sides',
        !err && rules.length >= 12 && said.every(([, t]) => /^<panel\.fen\.rule_/.test(t)) && ids.size === 10, err || said);
-    ok('POPUP2-VIS-10 (3.1.343): ...with its count ("two" is 2), and a rule the panel does not know is shown as sent',
-       !err && c.vision_rule_text('two white kings') === '<panel.fen.rule_kings_w> 2' && c.vision_rule_text('9 black pawns') === '<panel.fen.rule_pawns_b> 9'
-       && c.vision_rule_text('something new') === 'something new', said);
+    ok('POPUP2-VIS-10 (3.1.343): ...with its count', !err && ['kings_w> 2', 'kings_b> 3', 'pawns_b> 9', 'pieces_w> 17'].every(t => said.some(([, s]) => s === '<panel.fen.rule_' + t)), said);
     try {
         vm.runInContext(`render_unsure({low: [{square: 'e4', piece: 'n', prob: 0.55, alt: 'N', altProb: 0.3},
-            {square: 'e2', piece: '', prob: 0.4, alt: 'K', altProb: 0.6, repaired: 'two white kings'}], unresolved: ['no black king', '9 white pawns']}, 'lead')`, c);
+            {square: 'e2', piece: '', prob: 0.4, alt: 'K', altProb: 0.6, repaired: {id: 'kings_w', n: 2}}], unresolved: [{id: 'no_king_b', n: 0}, {id: 'pawns_w', n: 9}]}, 'lead')`, c);
     } catch (e) { err = e.message; }
     const [a, b] = made;
     ok('POPUP2-VIS-10 (3.1.343): a chip and its tooltip name the piece as a figurine, not a FEN letter',

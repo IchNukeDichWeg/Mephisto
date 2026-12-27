@@ -87,23 +87,23 @@ function cropHash(d) {
 // Some misreads cannot be chess (two white kings, nine pawns, a pawn on the back rank), and each
 // square's runner-up is often the correction. Placement-only rules: side to move, castling and ep are
 // unknown here. Each square flips at most once, so two kings cannot trade places forever; a violation
-// no runner-up resolves is left for chess.js validation downstream to reject. The rule text is a fixed
-// English grammar the panel translates by pattern (popup.js vision_rule_text): change both together.
+// no runner-up resolves is left for chess.js validation downstream to reject. A rule is named
+// {id, n: how many}; the panel has the words (popup.js VISION_RULE_TEXT).
 // `needKings` false: a missing king is no violation (Trap Door Chess, where a king falls with the ring).
 function placementViolations(squares, needKings = true) {
     const bySym = {};
     for (const sq of squares) if (sq.piece) (bySym[sq.piece] ||= []).push(sq);
     const v = [];
-    for (const [K, P, side] of [['K', 'P', 'white'], ['k', 'p', 'black']]) {
+    for (const [K, P, side] of [['K', 'P', 'w'], ['k', 'p', 'b']]) {
         const kings = bySym[K] || [], pawns = bySym[P] || [];
         // excess = how many squares away from legal the rule is (3 kings: 2), what repairPlacement scores
-        if (kings.length > 1) v.push({rule: `${kings.length === 2 ? 'two' : kings.length} ${side} kings`, offenders: kings, excess: kings.length - 1});
-        if (needKings && kings.length === 0) v.push({rule: `no ${side} king`, missing: K, excess: 1});
-        if (pawns.length > 8) v.push({rule: `${pawns.length} ${side} pawns`, offenders: pawns, excess: pawns.length - 8});
+        if (kings.length > 1) v.push({rule: {id: `kings_${side}`, n: kings.length}, offenders: kings, excess: kings.length - 1});
+        if (needKings && kings.length === 0) v.push({rule: {id: `no_king_${side}`, n: 0}, missing: K, excess: 1});
+        if (pawns.length > 8) v.push({rule: {id: `pawns_${side}`, n: pawns.length}, offenders: pawns, excess: pawns.length - 8});
         const backRank = pawns.filter(sq => sq.square[1] === '1' || sq.square[1] === '8');
-        if (backRank.length) v.push({rule: `${side} pawn on the back rank`, offenders: backRank, excess: backRank.length});
+        if (backRank.length) v.push({rule: {id: `back_rank_${side}`, n: backRank.length}, offenders: backRank, excess: backRank.length});
         const mine = squares.filter(sq => sq.piece && (sq.piece === sq.piece.toUpperCase()) === (K === 'K'));
-        if (mine.length > 16) v.push({rule: `${mine.length} ${side} pieces`, excess: mine.length - 16, offenders: mine});
+        if (mine.length > 16) v.push({rule: {id: `pieces_${side}`, n: mine.length}, excess: mine.length - 16, offenders: mine});
     }
     return v;
 }

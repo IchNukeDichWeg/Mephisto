@@ -802,7 +802,7 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
     // nothing that helps: reported, nothing flipped
     const d = run({e1: {piece: 'K', prob: 0.50, alt: null, altProb: 0}, e4: {piece: 'K', prob: 0.70, alt: null, altProb: 0},
                    e8: {piece: 'k', prob: 0.9, alt: '', altProb: 0.05}});
-    ok('...and a violation no runner-up reduces is left alone and reported', d.r.fixed.length === 0 && d.r.unresolved.join() === 'two white kings', d);
+    ok('...and a violation no runner-up reduces is left alone and reported', d.r.fixed.length === 0 && JSON.stringify(d.r.unresolved) === '[{"id":"kings_w","n":2}]', d);
 }
 // ---- audit 3.1.331 MAIA-3: Maia-2's en-passant plane is set only when an en-passant capture is legal, as in its training ----
 {
@@ -949,7 +949,7 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
        d.p === '4k3/8/8/8/8/8/8/4K3' && d.r.unresolved.length === 0 && d.r.fixed.length === 2, d);
     // no runner-up helps: three kings reported with their real count, nothing flipped
     const e = run('4k3/8/8/8/8/8/8/K3K2K', {a1: {alt: null}, e1: {alt: null}, h1: {alt: null}});
-    ok('...and three kings no runner-up can fix are reported as three, not two', e.r.fixed.length === 0 && e.r.unresolved.join() === '3 white kings', e);
+    ok('...and three kings no runner-up can fix are reported as three, not two', e.r.fixed.length === 0 && JSON.stringify(e.r.unresolved) === '[{"id":"kings_w","n":3}]', e);
 }
 // ---- audit 3.1.332 MODELFETCH-1: an unreadable cache entry is dropped and downloaded again, not a permanent failure ----
 (async () => {
@@ -1219,7 +1219,7 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
        res.placement.startsWith('rnbqkbnr/') && res.fixed.some(fx => fx.square === 'e8') && e8.length === 1 && e8[0].piece === 'k' && e8[0].alt === 'K',
        [res.placement, res.fixed, e8]);
     ok('VISION-1 (3.1.337): a repaired square already in the low-confidence top 3 is listed once and carries its rule',
-       e8.length === 1 && typeof e8[0].repaired === 'string' && /white kings|black king/.test(e8[0].repaired), e8);
+       e8.length === 1 && /^(kings_w|no_king_b)$/.test(e8[0].repaired?.id), e8);
     // a repaired square that is NOT in the top 3 is still appended with its tag (the existing path)
     const logits2 = makeLogits('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR',
         {e8: ['K', 'k', 0.55, 0.44], a2: ['P', 'p', 0.35, 0.1], b2: ['P', 'p', 0.35, 0.1], c2: ['P', 'p', 0.35, 0.1]});
@@ -1229,7 +1229,7 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
     const res2 = await readBoard({width: 256, height: 256}, {x: 0, y: 0, w: 256, h: 256});
     const e8b = res2.low.filter(sq => sq.square === 'e8');
     ok('VISION-1 (3.1.337): ...and one outside the top 3 is still appended with its rule',
-       res2.low.length === 4 && e8b.length === 1 && typeof e8b[0].repaired === 'string', res2.low.map(sq => [sq.square, sq.prob, sq.repaired]));
+       res2.low.length === 4 && e8b.length === 1 && !!e8b[0].repaired?.id, res2.low.map(sq => [sq.square, sq.prob, sq.repaired]));
 })().catch(e => { fails++; console.log('FAIL VISION-1 (3.1.337) checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.337 MAIA-2: Maia-2's no-vocabulary fallback names a move of the real board for Black ----
 (async () => {
@@ -1404,9 +1404,9 @@ const {fs, vm, ROOT, ok, chessWorld, eq, declSrc, panelSource, workerSource, gen
     const pr = V.squareProbs([0, 0, 1000, ...Array(11).fill(0), 5], 2);
     ok('G6: vision: squareProbs is a stable softmax over the 13 logits from `base` (no NaN on a huge logit)',
        pr.length === 13 && Math.abs(pr.reduce((a, b) => a + b, 0) - 1) < 1e-12 && pr[0] === 1 && pr.every(x => Number.isFinite(x)), pr.slice(0, 3));
-    const rules = V.placementViolations(sq({0: 'K', 1: 'K', 8: 'P', 63: 'p'})).map(v => `${v.rule}:${v.excess}`);
+    const rules = V.placementViolations(sq({0: 'K', 1: 'K', 8: 'P', 63: 'p'})).map(v => `${v.rule.id} ${v.rule.n}:${v.excess}`);
     ok('G6: vision: placementViolations names each broken rule with how far off legal it is',
-       JSON.stringify(rules) === JSON.stringify(['two white kings:1', 'no black king:1', 'black pawn on the back rank:1']), rules);
+       JSON.stringify(rules) === JSON.stringify(['kings_w 2:1', 'no_king_b 0:1', 'back_rank_b 1:1']), rules);
 }
 // ==== END EVALS ON ARROWS ARE WHITE'S VIEW ====
 
