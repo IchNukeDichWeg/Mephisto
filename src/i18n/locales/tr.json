@@ -1337,6 +1337,8 @@
   "rv.prof_note": "Olağan, bu puandaki ve bu tempodaki lichess oyuncuları demektir. chess.com puanı farklı bir ölçektir, orada yalnızca kaba bir fikir verir. Şansla açıklanabilen bir fark olağana yakın sayılır.",
   "rv.card_top1": "Motorun ilk tercihi",
   "rv.card_think": "Ortanca düşünme süresi",
+  "rv.time_card": "{name} - saat",
+  "rv.time_longest": "En uzun düşünme",
   "rv.key_moments": "Kilit anlar",
   "rv.key_tip": "{move} {grade}: Beyaz %{a} → %{b}",
   "rv.key_turned": " - oyun burada döndü",

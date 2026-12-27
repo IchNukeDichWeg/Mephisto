@@ -1337,6 +1337,8 @@
   "rv.prof_note": "Üblich heißt: lichess-Spieler mit dieser Wertung bei dieser Bedenkzeit. Eine chess.com-Wertung ist eine andere Skala, dort ist es nur ein grober Anhaltspunkt. Ein Unterschied, den der Zufall erklären kann, zählt als etwa üblich.",
   "rv.card_top1": "Erste Wahl der Engine",
   "rv.card_think": "Median der Bedenkzeit",
+  "rv.time_card": "{name} - Bedenkzeit",
+  "rv.time_longest": "Längste Bedenkzeit",
   "rv.key_moments": "Schlüsselmomente",
   "rv.key_tip": "{move} {grade}: Weiß {a}% auf {b}%",
   "rv.key_turned": " - hier kippte die Partie",

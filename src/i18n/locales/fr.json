@@ -1337,6 +1337,8 @@
   "rv.prof_note": "Habituel désigne les joueurs de lichess avec ce classement à cette cadence. Le classement chess.com est une autre échelle, ce n'est donc là qu'un repère approximatif. Un écart que le hasard peut expliquer compte comme à peu près habituel.",
   "rv.card_top1": "Premier choix du moteur",
   "rv.card_think": "Temps de réflexion médian",
+  "rv.time_card": "{name} - pendule",
+  "rv.time_longest": "Plus longue réflexion",
   "rv.key_moments": "Moments clés",
   "rv.key_tip": "{move} {grade} : Blancs de {a} % à {b} %",
   "rv.key_turned": " - la partie a basculé ici",

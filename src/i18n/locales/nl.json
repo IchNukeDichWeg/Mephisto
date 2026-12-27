@@ -1337,6 +1337,8 @@
   "rv.prof_note": "Gebruikelijk betekent lichess-spelers met deze rating bij dit tempo. Een chess.com-rating is een andere schaal, dus daar is het een ruwe indicatie. Een verschil dat door toeval kan komen, telt als ongeveer gebruikelijk.",
   "rv.card_top1": "Eerste keus van de engine",
   "rv.card_think": "Mediane bedenktijd",
+  "rv.time_card": "{name} - klok",
+  "rv.time_longest": "Langste bedenktijd",
   "rv.key_moments": "Sleutelmomenten",
   "rv.key_tip": "{move} {grade}: wit van {a}% naar {b}%",
   "rv.key_turned": " - hier kantelde de partij",

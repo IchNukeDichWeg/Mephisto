@@ -1337,6 +1337,8 @@
   "rv.prof_note": "Zwykle oznacza graczy lichess z tym rankingiem przy tym tempie gry. Ranking chess.com to inna skala, więc tam jest to tylko przybliżenie. Różnica, którą może wyjaśnić przypadek, liczy się jako mniej więcej jak zwykle.",
   "rv.card_top1": "Pierwszy wybór silnika",
   "rv.card_think": "Mediana czasu namysłu",
+  "rv.time_card": "{name} - zegar",
+  "rv.time_longest": "Najdłuższy namysł",
   "rv.key_moments": "Kluczowe momenty",
   "rv.key_tip": "{move} {grade}: białe z {a}% na {b}%",
   "rv.key_turned": " - tu partia się odwróciła",

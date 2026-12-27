@@ -1337,6 +1337,8 @@
   "rv.prof_note": "Usual means lichess players with this rating at this speed. A chess.com rating is a different scale, so read it as a rough guide there. A gap that chance can explain counts as about usual.",
   "rv.card_top1": "Engine's first choice",
   "rv.card_think": "Median think time",
+  "rv.time_card": "{name} - clock",
+  "rv.time_longest": "Longest think",
   "rv.key_moments": "Key moments",
   "rv.key_tip": "{move} {grade}: White {a}% to {b}%",
   "rv.key_turned": " - the game turned here",

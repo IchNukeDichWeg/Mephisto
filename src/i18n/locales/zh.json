@@ -1337,6 +1337,8 @@
   "rv.prof_note": "常见水平指同等级分、同时限的lichess棋手。chess.com的等级分是另一种尺度，在那里只能粗略参考。可以用偶然解释的差距视为与常见水平相近。",
   "rv.card_top1": "引擎首选",
   "rv.card_think": "思考时间中位数",
+  "rv.time_card": "{name} - 用时",
+  "rv.time_longest": "最长思考时间",
   "rv.key_moments": "关键时刻",
   "rv.key_tip": "{move} {grade}：白方 {a}% → {b}%",
   "rv.key_turned": " - 局势在此逆转",

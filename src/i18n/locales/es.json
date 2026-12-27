@@ -1337,6 +1337,8 @@
   "rv.prof_note": "Habitual se refiere a jugadores de lichess con esta puntuación y este ritmo. La puntuación de chess.com es otra escala, así que ahí sirve solo como orientación. Una diferencia que el azar puede explicar cuenta como más o menos lo habitual.",
   "rv.card_top1": "Primera opción del motor",
   "rv.card_think": "Tiempo de reflexión mediano",
+  "rv.time_card": "{name} - reloj",
+  "rv.time_longest": "Reflexión más larga",
   "rv.key_moments": "Momentos clave",
   "rv.key_tip": "{move} {grade}: blancas del {a}% al {b}%",
   "rv.key_turned": " - aquí cambió la partida",

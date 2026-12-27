@@ -1209,16 +1209,17 @@ function renderTimeCards() {
         const counts = TIME_BUCKETS.map(() => 0);
         for (const sec of secs) counts[TIME_BUCKETS.findIndex(([cap]) => sec <= cap)]++;
         const top = Math.max(...counts) || 1;
-        const bars = counts.map((n, i) => `<span class="rv-str-bar" title="${TIME_BUCKETS[i][1]}: ${n} move${n === 1 ? '' : 's'}">`
+        const tip = (n, phase) => n === 1 ? tr('rv.phase_move_one', '{phase}: 1 move', {phase}) : tr('rv.phase_moves', '{phase}: {n} moves', {phase, n});
+        const bars = counts.map((n, i) => `<span class="rv-str-bar" title="${esc(tip(n, TIME_BUCKETS[i][1]))}">`
             + `<i style="height:${Math.max(3, Math.round(n / top * 100))}%"></i></span>`).join('');
         // ten labels do not fit: label alternate buckets, the hover title carries the rest
         const labels = TIME_BUCKETS.map(([, lab], i) =>
             `<span>${i % 2 === 0 ? lab : ''}</span>`).join('');
         return `<div class="rv-card">
-            <h3>${esc(playerName(color))} - clock</h3>
+            <h3>${esc(tr('rv.time_card', '{name} - clock', {name: playerName(color)}))}</h3>
             <div class="rv-str-curve">${bars}</div>
             <div class="rv-time-labels">${labels}</div>
-            <div class="rv-kv" style="margin-top:8px"><span>Longest think</span><span>${fmtThink(Math.max(...secs))}</span></div>
+            <div class="rv-kv" style="margin-top:8px"><span>${esc(tr('rv.time_longest', 'Longest think'))}</span><span>${fmtThink(Math.max(...secs))}</span></div>
         </div>`;
     };
     host.innerHTML = card('w') + card('b');

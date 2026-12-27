@@ -1337,6 +1337,8 @@
   "rv.prof_note": "평균은 같은 레이팅과 같은 시간 방식의 lichess 플레이어를 뜻합니다. chess.com 레이팅은 척도가 다르므로 대략적인 참고로만 보세요. 우연으로 설명되는 차이는 평균과 비슷한 것으로 봅니다.",
   "rv.card_top1": "엔진 최선수 일치",
   "rv.card_think": "생각 시간 중앙값",
+  "rv.time_card": "{name} - 시계",
+  "rv.time_longest": "가장 긴 생각 시간",
   "rv.key_moments": "핵심 순간",
   "rv.key_tip": "{move} {grade}: 백 {a}% → {b}%",
   "rv.key_turned": " - 여기서 승부가 갈림",

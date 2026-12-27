@@ -1337,6 +1337,8 @@
   "rv.prof_note": "Normale indica i giocatori di lichess con questo punteggio a questa cadenza. Il punteggio di chess.com è un'altra scala, quindi lì vale solo come indicazione di massima. Una differenza che il caso può spiegare conta come circa normale.",
   "rv.card_top1": "Prima scelta del motore",
   "rv.card_think": "Tempo di riflessione mediano",
+  "rv.time_card": "{name} - orologio",
+  "rv.time_longest": "Riflessione più lunga",
   "rv.key_moments": "Momenti chiave",
   "rv.key_tip": "{move} {grade}: Bianco dal {a}% al {b}%",
   "rv.key_turned": " - qui la partita è cambiata",

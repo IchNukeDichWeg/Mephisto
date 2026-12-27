@@ -1337,6 +1337,8 @@
   "rv.prof_note": "標準とは、同じレートと同じ持ち時間のlichessプレイヤーのことです。chess.comのレートは尺度が違うため、大まかな目安です。偶然で説明できる差は「ほぼ標準」とします。",
   "rv.card_top1": "エンジンの第一候補",
   "rv.card_think": "思考時間の中央値",
+  "rv.time_card": "{name} - 持ち時間",
+  "rv.time_longest": "最長の思考時間",
   "rv.key_moments": "重要局面",
   "rv.key_tip": "{move} {grade}: 白 {a}% → {b}%",
   "rv.key_turned": " - ここで形勢が逆転",

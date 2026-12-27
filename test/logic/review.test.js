@@ -5373,6 +5373,14 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
         ok('the labels under the think-time bars stay on one line, centred on their bar', /white-space: nowrap/.test(rule) && /display: flex; justify-content: center/.test(rule) && /min-width: 0/.test(rule), rule);
         const longest = (/Longest think<\/span><span>([^<]*)</.exec(els.rv_time_cards.innerHTML) || [])[1];
         ok('REVIEW1-VIS-13: a 90 s think reads the same on the clock strip and in "Longest think"', strip === longest && longest === '1:30 min', {strip, longest});
+        // in another language no English word is left on the cards; the units s and min are the same everywhere
+        const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
+        ctx.MephistoI18n = {t: (k, d, v) => Object.entries(v || {}).reduce((s, [n, x]) => s.replaceAll(`{${n}}`, x), de[k] || d)};
+        vm.runInContext('renderTimeCards()', ctx);
+        const card = els.rv_time_cards.innerHTML.split('</h3>');
+        eq('the think-time cards are in the language of the page', [card[0].replace(/<[^>]*>/g, '').trim(), /title="(1–2 min[^"]*)"/.exec(card[1])[1], /title="(3–5s[^"]*)"/.exec(card[1])[1], /<span>([^<]*)<\/span><span>1:30/.exec(card[1])[1]],
+           ['w - Bedenkzeit', '1–2 min: 1 Zug', '3–5s: 1 Zug', 'Längste Bedenkzeit']);
+        delete ctx.MephistoI18n;
         const f = vm.runInContext('[fmtThink(59.4), fmtThink(59.6), fmtThink(125), fmtThink(2.34, 1), fmtThink(3600)]', ctx);
         ok('REVIEW1-VIS-13: under a minute stays seconds, a minute or more is m:ss with no 1:60',
            JSON.stringify(f) === JSON.stringify(['59s', '1:00 min', '2:05 min', '2.3s', '60:00 min']), f);
