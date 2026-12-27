@@ -3,10 +3,8 @@
 
 #an-form { container: an-page / inline-size; padding-top: 14px; }
 
-.an-status { margin: 6px 0; font-size: 13px; color: var(--mp-dim); min-height: 18px; }
-.an-status.an-err { color: #c34141; }
-/* #c34141 is 5.1:1 on white but 3.5:1 on the dark page; #f07a7a is 6.6:1 there (AA wants 4.5:1) */
-html.dark .an-status.an-err { color: #f07a7a; }
+.an-status { margin: 6px 0; font-size: var(--fs-m); color: var(--mp-dim); min-height: 18px; }
+.an-status.an-err { color: var(--mp-bad); }
 
 /* one line over the board: a game or a position to load, and which game is on the board. The box
    shows one line: the text's lines are as high as the box, so the top of the next one cannot stand under it.
@@ -83,7 +81,7 @@ html.dark .an-status.an-err { color: #f07a7a; }
 .an-nav-end { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; font-size: var(--fs-m); }
 
 /* WDL, each number NAMED */
-.an-wdl { display: flex; gap: 14px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.an-wdl { display: flex; gap: 14px; font-size: var(--fs-s); font-variant-numeric: tabular-nums; }
 .an-wdl-seg { display: flex; align-items: center; gap: 5px; color: var(--mp-dim); }
 .an-wdl-seg::before { content: ''; width: 8px; height: 8px; border-radius: 2px; border: 1px solid var(--mp-line); }
 .an-wdl-w::before { background: #e8e8e2; }
@@ -91,7 +89,7 @@ html.dark .an-status.an-err { color: #f07a7a; }
 .an-wdl-b::before { background: #2b2b2b; }
 
 /* the opening's name and the tablebase's verdict, in the WDL row's style */
-.an-extras { display: flex; gap: 16px; margin-top: 4px; font-size: 12px; color: var(--mp-dim); }
+.an-extras { display: flex; gap: 16px; margin-top: 4px; font-size: var(--fs-s); color: var(--mp-dim); }
 .an-names { min-height: 36px; }
 .an-extras span:empty { display: none; }
 /* an engine match owns the board: the analysis position's chart, book and names are not on it */
@@ -113,12 +111,12 @@ html.dark .an-status.an-err { color: #f07a7a; }
     column-gap: 8px;
     justify-content: space-between;
     align-items: baseline;
-    font-size: 12px;
+    font-size: var(--fs-s);
     font-weight: 600;
     padding-bottom: 4px;
     border-bottom: 1px solid var(--mp-line);
 }
-.an-col-sub { font-weight: 400; font-size: 11px; color: var(--mp-dim); text-align: right; }
+.an-col-sub { font-weight: 400; font-size: var(--fs-xs); color: var(--mp-dim); text-align: right; }
 /* only a trailing meta: Compare nets has its Run button after the meta, and an auto margin there would
    pull the meta off the middle and against the button */
 .an-col-sub:last-child { margin-left: auto; }
@@ -132,7 +130,7 @@ html.dark .an-status.an-err { color: #f07a7a; }
     height: 28px;
     padding: 0 4px;
     border-top: 1px solid var(--mp-hair);
-    border-radius: 3px;
+    border-radius: 4px;
     font-size: var(--fs-m);
     cursor: pointer;
     /* how often people play it: 65% beside 3% is worth seeing, the engine's +0.43 beside +0.35 is not */
@@ -172,7 +170,7 @@ html.dark .an-status.an-err { color: #f07a7a; }
 .an-cmp-table th { font-weight: 600; color: var(--mp-dim); }
 .an-cmp-table th + th, .an-cmp-table td.n { text-align: right; font-variant-numeric: tabular-nums; }
 /* a net that failed, or no net answered: said like a status line */
-.an-note { margin-top: 8px; font-size: 13px; color: var(--mp-dim); }
+.an-note { margin-top: 8px; font-size: var(--fs-m); color: var(--mp-dim); }
 
 /* Moves by rating: ONE chart, each line named at its end, a readout that follows the pointer */
 .an-bands { position: relative; }
@@ -192,7 +190,7 @@ html.dark .an-status.an-err { color: #f07a7a; }
     min-width: 104px;
     padding: 6px 8px;
     border: 1px solid var(--mp-line);
-    border-radius: 5px;
+    border-radius: 4px;
     background: var(--mp-bg);
     box-shadow: 0 6px 18px rgba(0, 0, 0, .35);
     font-size: var(--fs-xs);
@@ -214,7 +212,7 @@ html.dark .an-s6 { --an-c: #d9b54a; } html.dark .an-s7 { --an-c: #e88ac0; }
 .an-band-tip i.an-ser { background: var(--an-c); }
 /* the axis title: #a84a3a is 5.7:1 on white, the old #e08a7a only 2.6:1; the dark page keeps the light salmon */
 html.dark .an-band-svg .an-axis-t { fill: #e08a7a; }
-.an-band-tip h6 { margin: 0 0 3px; font-size: 11px; font-weight: 600; color: var(--mp-text); }
+.an-band-tip h6 { margin: 0 0 3px; font-size: var(--fs-xs); font-weight: 600; color: var(--mp-text); }
 .an-band-tip div { display: flex; justify-content: space-between; gap: 12px; line-height: 1.45; color: var(--mp-text); }
 .an-band-tip span { display: flex; align-items: center; gap: 5px; }
 .an-band-tip i { width: 7px; height: 7px; border-radius: 2px; display: inline-block; flex: none; }
@@ -227,10 +225,10 @@ html.dark .an-band-svg .an-axis-t { fill: #e08a7a; }
 }
 .an-mrow { display: grid; grid-template-columns: 28px 1fr 1fr; border-top: 1px solid var(--mp-hair); }
 .an-mrow:first-child { border-top: none; }
-.an-mnum { padding: 5px 8px; color: var(--mp-dim); font-size: 12px; font-variant-numeric: tabular-nums; }
+.an-mnum { padding: 5px 8px; color: var(--mp-dim); font-size: var(--fs-s); font-variant-numeric: tabular-nums; }
 .an-mcell {
     padding: 5px 8px;
-    font-size: 12.5px;
+    font-size: var(--fs-m);
     cursor: pointer;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
@@ -241,7 +239,7 @@ html.dark .an-band-svg .an-axis-t { fill: #e08a7a; }
 .an-mcell:not([data-node]):hover { background: none; }
 .an-mcell.an-sel { background: var(--mp-on-soft); font-weight: 600; }
 /* the empty list's hint ("play a move"): muted page text over the whole row, no number column */
-.an-mempty span { grid-column: 1 / -1; padding: 5px 8px; font-size: 12.5px; color: var(--mp-dim); }
+.an-mempty span { grid-column: 1 / -1; padding: 5px 8px; font-size: var(--fs-m); color: var(--mp-dim); }
 
 /* the search budget. Fixed widths for the select and the readout, so the slider never jumps under the pointer
    mid-drag; it is the slider that gives way in a narrow column. The paint is options.css's range rule. */
@@ -261,8 +259,8 @@ html.dark .an-band-svg .an-axis-t { fill: #e08a7a; }
 /* variations are quieter than the mainline: smaller, dimmer, indented. A variation row has only the
    empty number cell and this line; auto-placed, the line got the White column alone and wrapped every
    2-3 moves in 115px of the 260px list, so it spans both move columns (230px). */
-.an-vrow .an-vline { grid-column: 2 / -1; font-size: 12px; color: var(--mp-dim); padding: 1px 6px 3px; line-height: 1.55; }
-.an-vcell { cursor: pointer; border-radius: 3px; padding: 0 2px; }
+.an-vrow .an-vline { grid-column: 2 / -1; font-size: var(--fs-s); color: var(--mp-dim); padding: 1px 6px 3px; line-height: 1.55; }
+.an-vcell { cursor: pointer; border-radius: 4px; padding: 0 2px; }
 .an-vcell:hover { background: rgba(127, 127, 127, 0.18); }
 .an-vcell.an-sel { background: rgba(63, 164, 91, 0.28); }
 .an-var { opacity: 0.85; }
@@ -272,19 +270,19 @@ html.dark .an-band-svg .an-axis-t { fill: #e08a7a; }
              font-size: 22px; line-height: 1; user-select: none; }
 .an-pocket::before { content: ''; }
 .an-pk-row { display: flex; gap: 6px; align-items: center; padding: 2px 4px; }
-.an-pk { cursor: pointer; border-radius: 5px; padding: 1px 5px; position: relative; }
+.an-pk { cursor: pointer; border-radius: 4px; padding: 1px 5px; position: relative; }
 .an-pk:hover { background: rgba(127, 127, 127, 0.18); }
 .an-pk-armed { background: rgba(63, 164, 91, 0.35); outline: 2px solid #3fa45b; }
-.an-pk i { font-style: normal; font-size: 11px; position: absolute; right: -2px; bottom: -2px;
-           background: var(--mp-dim); color: var(--mp-bg); border-radius: 7px; padding: 0 4px; }
+.an-pk i { font-style: normal; font-size: var(--fs-xs); position: absolute; right: -2px; bottom: -2px;
+           background: var(--mp-dim); color: var(--mp-bg); border-radius: 999px; padding: 0 4px; }
 /* --mp-dim on --mp-bg stays above 8:1 in both themes (--mp-line + #fff was 1.35:1 in light) */
-.an-pk-none { font-size: 12px; color: var(--mp-dim); }
+.an-pk-none { font-size: var(--fs-s); color: var(--mp-dim); }
 
-.an-match-t { border-collapse: collapse; font-size: 12.5px; margin-top: 10px; width: 100%; }
+.an-match-t { border-collapse: collapse; font-size: var(--fs-s); margin-top: 10px; width: 100%; }
 .an-match-t th, .an-match-t td { border-bottom: 1px solid var(--mp-hair); padding: 4px 8px; text-align: left;
                                  font-variant-numeric: tabular-nums; }
 .an-match-t th { font-weight: 600; color: var(--mp-dim); }
-.an-match-t .set-btn { padding: 0 8px; height: 22px; line-height: 20px; font-size: 11.5px; }
+.an-match-t .set-btn { padding: 0 8px; height: 22px; line-height: 20px; font-size: var(--fs-xs); }
 .an-match-pgn { margin-top: 10px; }
 
 /* shogi / xiangqi (large-board.js) replace the chess board, its engine controls and the match; budget,
@@ -322,14 +320,14 @@ html.dark .an-band-svg .an-axis-t { fill: #e08a7a; }
 .an-lg-best-drop { fill: none; stroke: rgba(21, 101, 192, 0.85); stroke-width: 0.08; pointer-events: none; }
 .an-lg-hit { fill: transparent; cursor: pointer; }
 .an-lg-choice { fill: var(--mp-bg); stroke: var(--mp-on); stroke-width: 0.05; }
-.an-lg-hand { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 40px; padding: 4px 0; font-size: 12px; color: var(--mp-dim); }
+.an-lg-hand { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 40px; padding: 4px 0; font-size: var(--fs-s); color: var(--mp-dim); }
 .an-lg-hand-label { margin-right: 6px; }
 .an-lg-handpc { display: inline-flex; align-items: center; gap: 2px; padding: 2px 4px; border: 1px solid var(--mp-line); border-radius: 4px; background: var(--mp-bg); color: var(--mp-text); cursor: pointer; }
 .an-lg-handpc svg { width: 30px; height: 30px; }
 .an-lg-handpc.an-lg-on { border-color: var(--mp-on); box-shadow: 0 0 0 2px var(--mp-on); }
 #an_lg_turn { font-weight: 600; }
-.an-lg-moves { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; line-height: 1.8; }
-.an-lg-mv { cursor: pointer; padding: 1px 3px; border-radius: 3px; }
+.an-lg-moves { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--fs-s); line-height: 1.8; }
+.an-lg-mv { cursor: pointer; padding: 1px 3px; border-radius: 4px; }
 .an-lg-mv:hover { background: var(--mp-hair); }
 .an-lg-mv.an-lg-cur { background: var(--mp-on-soft); font-weight: 600; }
 
