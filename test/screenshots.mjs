@@ -47,16 +47,17 @@ const SHOTS = [
      url: lichess('rnbqkb1r/pp2pppp/3p1n2/8/3NP3/8/PPP2PPP/RNBQKB1R w KQkq - 1 5')},
     {name: 'variants', cfg: {engine: 'fairy-stockfish-14-nnue', variant: 'atomic', multiple_lines: 2},
      url: lichess('rnbqkb1r/pppppppp/5n2/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 1 2', 'atomic')},
-    // The explorer is behind OAuth and answers 401 without a token, while the engine line still
-    // reads "best move is": `refuse` fails the shot on that text instead of shipping a picture of the
+    // The explorer is behind OAuth and answers 401 without a token, while the engine still
+    // answers: `refuse` fails the shot on that text instead of shipping a picture of the
     // error. Pass --lichess-token-file (a personal token, no scopes) to make it answer.
     {name: 'opening-explorer', cfg: {explorer: true, multiple_lines: 3}, refuse: /Explorer unavailable|Explorer needs a Lichess API token/,
      url: lichess('r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3')},
     {name: 'game-review', options: 'review'},
-    {name: 'humanize', options: 'settings/general', section: '#humanize'},
+    // the custom mix: the other two error models hide the table of shares and thresholds
+    {name: 'humanize', cfg: {humanize: true, humanize_match: false, humanize_target_acc: 0}, options: 'settings/general', section: '#humanize'},
     {name: 'hotkeys', options: 'settings/general', section: '#hotkeys'},
 ];
-const SETTLE_MS = 4000;          // after "best move is": let the depth climb and the arrows land
+const SETTLE_MS = 4000;          // after the first move: let the depth climb and the arrows land
 const PANEL_TIMEOUT_MS = 120000; // a cold engine plus a first search
 const REVIEW_TIMEOUT_MS = 600000;
 const VIEWPORT = {width: 1440, height: 900, deviceScaleFactor: 2};
@@ -107,14 +108,18 @@ async function boxOf(cdp, id) {
     return {x: Math.min(...xs), y: Math.min(...ys), x2: Math.max(...xs), y2: Math.max(...ys)};
 }
 
-async function panelText(cdp) {
-    const nodeId = await findNode(cdp, 'mephisto-panel-body');
+// `field` of the panel's element `id`, '' while it is not there
+async function panelRead(cdp, id, field) {
+    const nodeId = await findNode(cdp, id);
     if (!nodeId) return '';
     const {object} = await cdp.send('DOM.resolveNode', {nodeId});
     const {result} = await cdp.send('Runtime.callFunctionOn', {objectId: object.objectId, returnByValue: true,
-        functionDeclaration: 'function () { return this.innerText; }'});
+        functionDeclaration: `function () { return this.${field}; }`});
     return result.value || '';
 }
+const panelText = (cdp) => panelRead(cdp, 'mephisto-panel-body', 'innerText');
+// The answer box shows the move alone. The whole sentence is its title, which is empty while it shows a hint.
+const answer = async (cdp) => (await panelRead(cdp, 'chess_line_1', 'title')).match(/.*best move is.*/)?.[0] || '';
 
 async function panelShot(browser, sw, shot, file) {
     await sw.evaluate(async (kv) => { await chrome.storage.local.set(kv); }, jsonValues({...SEED, ...shot.cfg}));
@@ -137,7 +142,7 @@ async function panelShot(browser, sw, shot, file) {
             await sleep(3000);
             return !!(await findNode(cdp, 'mephisto-overlay'));
         }, 30000, 0);
-        await until('"best move is" in the panel', async () => /best move is/.test(await panelText(cdp)), PANEL_TIMEOUT_MS);
+        await until('a best move in the panel', () => answer(cdp), PANEL_TIMEOUT_MS);
         await sleep(SETTLE_MS);
         if (shot.refuse && shot.refuse.test(await panelText(cdp))) {
             throw new Error(`panel shows ${shot.refuse} - not a usable picture (see the comment on this shot)`);
@@ -150,7 +155,7 @@ async function panelShot(browser, sw, shot, file) {
         const x = Math.max(0, Math.min(panel.x, board.x) - pad), y = Math.max(0, Math.min(panel.y, board.y) - pad);
         const x2 = Math.min(VIEWPORT.width, Math.max(panel.x2, board.x2) + pad), y2 = Math.min(VIEWPORT.height, Math.max(panel.y2, board.y2) + pad);
         await page.screenshot({path: file, clip: {x, y, width: x2 - x, height: y2 - y}});
-        return (await panelText(cdp)).split('\n').find(l => /best move is/.test(l));
+        return await answer(cdp);
     } finally {
         await page.close();
     }
@@ -159,7 +164,7 @@ async function panelShot(browser, sw, shot, file) {
 // The options page scrolls an INNER container, so a page clip would miss anything below the fold;
 // ElementHandle.screenshot scrolls the element itself into view.
 async function optionsShot(browser, sw, extId, shot, file) {
-    await sw.evaluate(async (kv) => { await chrome.storage.local.set(kv); }, jsonValues(SEED));
+    await sw.evaluate(async (kv) => { await chrome.storage.local.set(kv); }, jsonValues({...SEED, ...shot.cfg}));
     const page = await browser.newPage();
     try {
         await page.setViewport(VIEWPORT);
@@ -167,6 +172,9 @@ async function optionsShot(browser, sw, extId, shot, file) {
         // the router is driven by the nav link, not by a #hash in the address bar
         await page.evaluate((id) => document.querySelector(`#nav-mobile [data-page="${id}"]`).click(), shot.options);
         if (shot.section) {
+            // the page shows one entry of its contents at a time
+            await page.waitForSelector(shot.section, {timeout: 30000});
+            await page.evaluate((sel) => document.querySelector(`#toc a[href="#${document.querySelector(sel).closest('[data-tab]').dataset.tab}"]`).click(), shot.section);
             const el = await page.waitForSelector(shot.section, {visible: true, timeout: 30000});
             await sleep(1000);
             await el.screenshot({path: file});

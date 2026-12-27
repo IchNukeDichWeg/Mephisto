@@ -1602,6 +1602,31 @@ print(json.dumps(out))
        && a.chrome === '/c' && a.headless === true && a.token === 'tok-/t' && c.args([]).out === '/R/docs' && c.args([]).only === null, a);
     let threw = ''; try { c.args(['--nope']); } catch (e) { threw = e.message; }
     ok('G8: ...and refuses an unknown option', threw === 'unknown option --nope', threw);
+
+    // The panel shows the move alone and keeps the sentence as its title; the hint before it has no title.
+    vm.runInContext(['panelRead', 'panelText', 'answer', 'jsonValues', 'optionsShot', 'SEED', 'VIEWPORT', 'SHOTS'].map(n => declSrc(src, n)).join('\n')
+        .replace(/\blichess\(/g, 'String(') + '\nthis.answer = answer; this.optionsShot = optionsShot; this.SHOTS = SHOTS;', c);
+    const line = {title: '', innerText: 'try reloading the page'};
+    const panel = {send: async (m, p) => m === 'DOM.getDocument' ? {root: {nodeId: 1, attributes: ['id', 'chess_line_1']}} : m === 'DOM.resolveNode' ? {object: {objectId: 'x'}}
+        : {result: {value: vm.runInNewContext('(' + p.functionDeclaration + ')').call(line)}}};
+    const hint = await c.answer(panel);
+    Object.assign(line, {title: 'White to play, best move is c3', innerText: 'c3'});
+    ok('G8: a panel shot waits for the move and not for the hint before it', hint === '' && await c.answer(panel) === line.title, [hint, await c.answer(panel)]);
+
+    // Settings shows one entry of its contents at a time: a section has to be opened before it can be photographed
+    const html = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
+    const sections = c.SHOTS.filter(s => s.section), taken = [];
+    for (const shot of sections) {
+        const tab = new RegExp(`id="${shot.section.slice(1)}"[^>]*data-tab="(\\w+)"`).exec(html)?.[1];
+        let open = 'basics';
+        const doc = {querySelector: (q) => q === shot.section ? {closest: () => ({dataset: {tab}})}
+            : q.startsWith('#toc') ? {click: () => { open = /#(\w+)"\]$/.exec(q)[1]; }} : {click() {}}};
+        const page = {setViewport() {}, goto() {}, close() {}, evaluate: async (f, a) => { c.document = doc; return f(a); },
+            waitForSelector: async (q, o) => { if (o.visible && open !== tab) throw new Error('hidden'); return {screenshot: async () => taken.push(open)}; }};
+        c.sleep = () => {};
+        await c.optionsShot({newPage: async () => page}, {evaluate: async () => {}}, 'id', shot, 'f').catch(e => taken.push(`${shot.name}: ${e.message}`));
+    }
+    ok('G8: ...and a settings shot opens the section it is of', JSON.stringify(taken) === '["timing","hotkeys"]', taken);
 })().catch(e => { fails++; console.log('FAIL G8: screenshots checks threw: ' + (e && e.stack || e)); });
 // ---- G8: the oracles' seeded generator and kind mix, and the statistics think-oracle prints ----
 {
