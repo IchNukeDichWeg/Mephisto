@@ -6,6 +6,8 @@
 // loaded through createRequire). Headed by default; CI passes --headless, with no virtual display
 // (.github/workflows/screenshots.yml). Output names are the README's docs/*.png.
 // About 3-6 min: ~30 s per panel shot, and the review shot analyses a whole sample game.
+// The panel shots need lichess to let the browser in: on 27.12.2026 it answered a headless one with a bot
+// check, and every panel shot stopped at "Waiting for selector `cg-board`".
 //
 // NOT automated, because each needs something a clean profile does not have: read-from-screen (a
 // video playing), puzzle-database (the imported DB), taketaketake (an account), four-player (a
