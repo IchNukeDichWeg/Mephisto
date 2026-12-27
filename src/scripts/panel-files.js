@@ -1,6 +1,6 @@
 // The panel's scripts, in load order. The worker puts them into a page when the panel is first opened there (needPanel):
 // they are 60% of the code, and most chess tabs never open one. popup.html loads the same files for the toolbar popup.
-// parts.js and chess-utils.js are in the manifest instead: content-script.js draws with them for the toolbar popup too.
+// parts.js and chess-utils.js are in the manifest instead: board-overlay.js draws with them for the toolbar popup too.
 // One quoted path per entry: the updater reads this list as text out of a downloaded archive.
 const PANEL_FILES = [
     'src/scripts/panel-board.js',
