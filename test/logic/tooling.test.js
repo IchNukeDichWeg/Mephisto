@@ -1777,6 +1777,26 @@ console.log(JSON.stringify({on: flags({len: 60, only: ['H30+0', 'T30+0']}), on75
            r.status === 0 && r.stdout.includes('net of ' + fs.statSync(ROOT + '/manifest.json').size) && /Maia natural hangs/.test(r.stdout), r);
     } finally { fs.rmSync(tmp, {recursive: true, force: true}); }
 })();
+// ---- the study plays a game through: every panel function a move of ours needs is in its context ----
+(async () => {
+    const path = require('path'), tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'mephisto-sim-'));
+    try {
+        // an engine that gives every legal move the same small score
+        fs.writeFileSync(tmp + '/engine.js', `#!${process.execPath}
+            globalThis.self = globalThis; require(${JSON.stringify(ROOT + '/lib/chess.js')}); let fen;
+            require('readline').createInterface({input: process.stdin}).on('line', l => {
+                if (l === 'isready') console.log('readyok');
+                if (l === 'quit') process.exit();
+                if (l.startsWith('position fen ')) fen = l.slice(13);
+                if (!l.startsWith('go')) return;
+                const moves = new Chess(undefined, fen).moves({verbose: true}).map(m => m.from + m.to + (m.promotion || ''));
+                moves.forEach((m, i) => console.log('info depth ' + l.split(' ')[2] + ' multipv ' + (i + 1) + ' score cp ' + (20 - i) + ' nodes 1 pv ' + m));
+                console.log('bestmove ' + moves[0]); });`, {mode: 0o755});
+        const r = await runNodeEnv({}, ROOT + '/tools/humanize-study/sim-human.mjs', '--sf', tmp + '/engine.js', '--games', '1', '--max-moves', '6', '--workers', '1');
+        ok('STUDY-GAME: sim-human.mjs plays a game to its end and draws a think for our moves',
+           r.status === 0 && !/failed/.test(r.stdout) && /think vs the table mean: all \d/.test(r.stdout), r);
+    } finally { fs.rmSync(tmp, {recursive: true, force: true}); }
+})();
 // ---- the help under a setting is short; what it leaves out stands in docs/settings.md, one anchor for each More link ----
 {
     const html = ['general/general', 'appearance/appearance'].map(f => fs.readFileSync(`${ROOT}/src/options/pages/settings/${f}.html`, 'utf8')).join('');

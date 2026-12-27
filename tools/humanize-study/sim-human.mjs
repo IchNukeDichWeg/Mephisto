@@ -65,7 +65,7 @@ vm.runInContext([
     block('// ==== HUMANIZE MATCH ====', '// ==== END HUMANIZE MATCH ===='),
     block('// ==== HUMANIZE TIME CONTROL ====', '// ==== END HUMANIZE TIME CONTROL ===='),   // hz_clock_bin, for the think
     src.includes('// ==== HUMANIZE THINK ====') ? block('// ==== HUMANIZE THINK ====', '// ==== END HUMANIZE THINK ====') : '',
-    ...(src.includes('function humanize_get(') ? ['humanize_get'] : []).map(fn),   // an older tree reads the store by itself
+    ...['humanize_get', 'std_normal'].filter(f => src.includes(`function ${f}(`)).map(fn),   // an older tree may lack these
     ...['win_percent', 'humanize_rates', 'humanize_thresholds', 'humanize_band_bounds', 'category_for_roll'].map(fn),
 ].join('\n').replace(/^const /gm, 'var '), ctx);
 const H = ctx;
