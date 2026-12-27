@@ -555,7 +555,7 @@ function relay(extra = {}, src = '') {
         started = []; const options = engines.map(value => ({value, hidden: false}));
         const c = vm.createContext({console: {log() {}}, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout, NATIVE_ENGINES: engines, installed_natives: null, config: {engine: 'stockfish-19-nnue'}, PANEL_ROOT: {getElementById: () => ({options})},
             chrome: {runtime: {connect: ({name}) => port(name, 'https://lichess.org/abc'), sendMessage: async (m) => m.nativeHostsSeen ? worker.nativeHostsSeen() : undefined}}});
-        vm.runInContext(['hide_unavailable_natives', 'native_host_available', 'native_host_probe', 'native_ping'].map(n => declSrc(ps, n)).join('\n'), c);
+        vm.runInContext('var self = globalThis;' + source('src/scripts/native-client.js') + declsOf(ps, ['hide_unavailable_natives', 'native_host_available', 'native_host_probe']), c);
         c.probe = () => c.native_host_probe('sf-native');
         const early = c.hide_unavailable_natives() && c.installed_natives; await clock.run(5000);
         return {started: started.filter((x, i) => started.indexOf(x) === i).sort().join(), shown: options.filter(o => !o.hidden).map(o => o.value).join(), up: [early, [...c.installed_natives].join()], c};

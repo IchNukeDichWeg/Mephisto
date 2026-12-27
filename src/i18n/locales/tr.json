@@ -281,7 +281,6 @@
   "panel.msg.variant_reason.no_moves_left": "hamle kalmadı",
   "panel.msg.variant_reason.three_checks": "üç şah çekildi",
   "panel.msg.engine_error": "Motor hatası - {detail}",
-  "panel.msg.engine_switched": "motor değiştirildi",
   "panel.msg.engine_port_closed": "motorla bağlantı kapandı. Sayfayı yeniden yükleyin",
   "panel.msg.cloud_no_position": "bulut motoru için mevcut konum belirlenemedi",
   "panel.msg.engine_keeps_crashing": "Motor sürekli çöküyor - ayarlardan başka bir tane seç.",

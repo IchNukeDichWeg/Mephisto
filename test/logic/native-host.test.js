@@ -1,6 +1,6 @@
 // Logic checks: the native hosts and Python helpers.
 // Run alone with: node test/logic/native-host.test.js
-const {fs, vm, ROOT, ok, MephistoControls, skip, declSrc, panelSource, workerSource} = require('./harness');
+const {fs, vm, ROOT, ok, MephistoControls, skip, declSrc, panelSource, workerSource, source} = require('./harness');
 const {lacks, python} = require('../python');
 const UCI_HOST = ROOT + '/native-host/uci-native-host.py', TETRARCH_HOST = ROOT + '/native-host/tetrarch-host.py', REMOTE = ROOT + '/src/scripts/remote-engine.py',
     HOST_COMMON = ROOT + '/native-host/host_common.py', UCI_ENGINE = ROOT + '/native-host/uci_engine.py';
@@ -947,9 +947,9 @@ print(json.dumps(out))`;
         const ls = [];
         return {onMessage: {addListener: f => ls.push(f)}, onDisconnect: {addListener: () => {}},
                 postMessage: m => setTimeout(() => ls.forEach(f => f({id: m.id, error: replyFor.analyse}))), disconnect() {}};
-    }}}, setTimeout};
+    }}}, setTimeout, clearTimeout};
     vm.createContext(sb);
-    vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-4pc.js', 'utf8'), sb);
+    vm.runInContext(source('src/scripts/native-client.js') + source('src/options/pages/review/review-4pc.js'), sb);
     const A = sb.self.Mephisto4PC;
     replyFor.analyse = 'Tetrarch: search failed: ValueError: Teams ends when a seat is mated';
     const a = await A.analyse('DEAD', 100).then(v => JSON.stringify(v), e => 'rejected: ' + e.message);

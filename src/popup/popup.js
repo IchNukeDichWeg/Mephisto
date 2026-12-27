@@ -7177,19 +7177,8 @@ function native_update_hint() {
 // The ping's answer frame, or false when no host answered. A cold worker can miss the second after an extension
 // reload, so silence is asked once more; a host that is not installed says so at once.
 async function native_host_probe(portName) {
-    return await native_ping(portName) ?? await native_ping(portName) ?? false;
-}
-// null: nothing came within the second
-function native_ping(portName) {
-    return new Promise(resolve => {
-        let done = false, port;
-        const finish = (ok) => { if (done) return; done = true; clearTimeout(timer); try { port.disconnect(); } catch (e) { /* */ } resolve(ok); };
-        const timer = setTimeout(() => finish(null), 1000);
-        try { port = chrome.runtime.connect({name: portName}); } catch (e) { return finish(false); }
-        port.onMessage.addListener(frame => finish(!frame.fatal && frame)); // a non-fatal frame = the host answered
-        port.onDisconnect.addListener(() => finish(false));
-        try { port.postMessage({id: -1, cmd: 'ping'}); } catch (e) { finish(false); }
-    });
+    const {ping} = self.MephistoNative;
+    return await ping(portName, 1000) ?? await ping(portName, 1000) ?? false;
 }
 
 // The native Fairy when its host answers, else the bundled WASM Fairy.
@@ -8549,26 +8538,21 @@ function uses_cloud() {
     return CLOUD_ENGINES.includes(config.engine);
 }
 
-// Native messaging over a Port to the background worker (connectNative from the in-page iframe is torn
-// down by Chrome). The host streams 'info' frames to onInfo; the promise resolves on 'done'.
-let native_bg_port = null;
-let native_bg_port_name = null; // which engine that port was opened for
-// Panel-local: the worker renumbers every request onto its own sequence and back, so two panels may both
-// count from 1.
-let native_seq = 0;
-const native_pending = new Map(); // id -> {resolve, reject, onInfo}
-// The host process went away: the next message starts a new one, which has no Elo cap, no variant and every
-// core until it is configured. So the next analyse sends the configure first, and all of them wait for it.
-let native_bare = false, native_reconfigured = null;
-let native_answered = false;   // this host has spoken: a {fatal} now is a death, not a missing install
-const NATIVE_CONFIGURE_MS = 60000;   // chosen, not measured: a new host loads its engine first
-function native_configured() {
-    if (native_bare) {
-        native_bare = false;
-        native_reconfigured = native_send('configure', {options: remote_engine_options()}, null, NATIVE_CONFIGURE_MS)
-            .catch((e) => { native_bare = true; throw e; });
-    }
-    return native_reconfigured;
+// The client of the chosen engine's host, made on first use (native-client.js).
+let native_host = null;
+function native_client() {
+    return native_host ||= self.MephistoNative.client(native_port_name(), {
+        // a host that died starts again on the next message, so its search is worth asking again; a missing one is not
+        gone: (why, answered) => Object.assign(err_fail('MPH-E01', null, why), {permanent: !answered}),
+        // the log detail keeps "port closed" in the message: native_host_missing reads it
+        closed: () => err_fail('MPH-E05', {detail: i18n('panel.msg.engine_port_closed', 'the connection to the engine closed. Reload the page')},
+            'Native engine background port closed'),
+        refused: (frame) => new Error(`Native engine: ${frame.error}`),
+        silent: (ms) => new Error(`no answer from the engine in ${Math.round(ms / 1000)} s`),
+    });
+}
+function native_send(cmd, data, onInfo, timeoutMs) {
+    return native_client().send(cmd, data, {onInfo, timeoutMs});
 }
 
 function uses_native() {
@@ -8589,79 +8573,9 @@ function stop_current_engine() {
     } catch (e) { /* SW/offscreen already gone */ }
     engine = null;   // a native engine may be next: every later `stop` woke the worker for an engine that is gone
     maia2_dispose(); // the second-inference client shares the main engine's lifetime
-    if (native_bg_port) {
-        try { native_bg_port.disconnect(); } catch (e) { /* */ }
-        native_bg_port = null;
-        native_bg_port_name = null;
-    }
-    // Forgotten, not rejected: Chrome tells the side that disconnects nothing, so a 4-player search still out
-    // ran into its timeout and wrote "no answer from the engine" over whatever the panel showed by then.
-    native_pending.clear();
-    native_bare = native_answered = false; native_reconfigured = null;
-}
-
-function native_bg() {
-    // The port is per engine: a switch does not reload this script, and a cached port kept the old host
-    // searching and took the new engine's requests.
-    const want = native_port_name();
-    if (native_bg_port && native_bg_port_name !== want) {
-        try { native_bg_port.disconnect(); } catch (e) { /* already gone */ }
-        native_bg_port = null;
-        for (const pend of native_pending.values()) {
-            pend.reject(err_fail('MPH-E05', {detail: i18n('panel.msg.engine_switched', 'the engine was switched')}, 'engine switched'));
-        }
-        native_pending.clear();
-    }
-    if (native_bg_port) return native_bg_port;
-    native_bg_port_name = want;
-    native_bg_port = chrome.runtime.connect({name: want});
-    native_bg_port.onMessage.addListener(frame => {
-        if (frame.fatal) {
-            // `fatal`: the host could not start or went away (in practice: never installed)
-            native_bare = true;
-            // a host that died starts again on the next message, so its search is worth asking again
-            const permanent = !native_answered;
-            native_answered = false;
-            for (const p of native_pending.values()) p.reject(Object.assign(err_fail('MPH-E01', null, frame.fatal), {permanent}));
-            native_pending.clear();
-            return;
-        }
-        native_answered = true;
-        const p = native_pending.get(frame.id);
-        if (!p) return;
-        if (frame.error) { native_pending.delete(frame.id); p.reject(new Error(`Native engine: ${frame.error}`)); return; }
-        if (frame.info) { if (p.onInfo) p.onInfo(frame.info); return; } // streamed per-depth update
-        native_pending.delete(frame.id); // terminal frame (analyse 'done', or configure 'ok')
-        p.resolve(frame);
-    });
-    native_bg_port.onDisconnect.addListener(() => {
-        native_bg_port = null;
-        native_bare = true;
-        // the log detail keeps "port closed" in the message: native_host_missing reads it
-        const why = i18n('panel.msg.engine_port_closed', 'the connection to the engine closed. Reload the page');
-        for (const p of native_pending.values()) p.reject(err_fail('MPH-E05', {detail: why}, 'Native engine background port closed'));
-        native_pending.clear();
-    });
-    return native_bg_port;
-}
-
-// `timeoutMs`: a host that never answers rejects the call then (a late answer finds nothing to settle)
-function native_send(cmd, data, onInfo, timeoutMs) {
-    const id = ++native_seq;
-    return new Promise((resolve, reject) => {
-        native_pending.set(id, {resolve, reject, onInfo});
-        if (timeoutMs) setTimeout(() => {
-            if (!native_pending.has(id)) return;
-            native_pending.delete(id);
-            reject(new Error(`no answer from the engine in ${Math.round(timeoutMs / 1000)} s`));
-        }, timeoutMs);
-        try {
-            native_bg().postMessage({id, cmd, ...data});
-        } catch (e) {
-            native_pending.delete(id);
-            reject(e);
-        }
-    });
+    // Forgotten, not rejected: a 4-player search still out wrote its error over whatever the panel showed by then.
+    native_host?.close();
+    native_host = null;
 }
 
 // A native engine's streamed line. Late frames from a superseded search are dropped: the position moved on.
@@ -8714,7 +8628,7 @@ async function request_remote_analysis(fen, time, moves = null, depth = null, no
         if (boardless) throw Object.assign(err_fail('MPH-E08', {variant: i18n(boardless, config.variant)}, `no python-chess board for ${config.variant}`), {permanent: true});
         // guard frames by the real current fen (moves-mode passes startFen as `fen`)
         const posFen = premove_tracker.fen;
-        await native_configured();
+        await native_client().ready(remote_engine_options);
         // `time` travels with a depth: the host applies both as one Limit, and a native search cannot be
         // called back, so an unbounded depth is unstoppable (see NATIVE_MAX_RT). An older host ignores
         // `nodes` (searching to the time) and `multipv`, which stops a search running at the previous

@@ -281,7 +281,6 @@
   "panel.msg.variant_reason.no_moves_left": "कोई चाल नहीं बची",
   "panel.msg.variant_reason.three_checks": "तीन शह दी गईं",
   "panel.msg.engine_error": "इंजन त्रुटि - {detail}",
-  "panel.msg.engine_switched": "इंजन बदल दिया गया",
   "panel.msg.engine_port_closed": "इंजन से कनेक्शन बंद हो गया। पेज को फिर से लोड करें",
   "panel.msg.cloud_no_position": "क्लाउड इंजन के लिए वर्तमान स्थिति का पता नहीं लगाया जा सका",
   "panel.msg.engine_keeps_crashing": "इंजन बार-बार क्रैश हो रहा है - सेटिंग्स में दूसरा चुनें।",

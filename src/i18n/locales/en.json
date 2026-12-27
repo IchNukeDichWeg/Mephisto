@@ -281,7 +281,6 @@
   "panel.msg.variant_reason.no_moves_left": "no moves left",
   "panel.msg.variant_reason.three_checks": "three checks delivered",
   "panel.msg.engine_error": "Engine error - {detail}",
-  "panel.msg.engine_switched": "the engine was switched",
   "panel.msg.engine_port_closed": "the connection to the engine closed. Reload the page",
   "panel.msg.cloud_no_position": "could not work out the current position for the cloud engine",
   "panel.msg.engine_keeps_crashing": "Engine keeps crashing - pick a different engine in Settings.",

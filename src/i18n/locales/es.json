@@ -281,7 +281,6 @@
   "panel.msg.variant_reason.no_moves_left": "no quedan jugadas",
   "panel.msg.variant_reason.three_checks": "tres jaques dados",
   "panel.msg.engine_error": "Error del motor - {detail}",
-  "panel.msg.engine_switched": "se cambió el motor",
   "panel.msg.engine_port_closed": "se cerró la conexión con el motor. Recarga la página",
   "panel.msg.cloud_no_position": "no se pudo determinar la posición actual para el motor en la nube",
   "panel.msg.engine_keeps_crashing": "El motor se bloquea continuamente - elige otro en los ajustes.",

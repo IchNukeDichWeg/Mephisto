@@ -687,14 +687,14 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
 // ---- X1-3: disposing a native engine settles the analyse in flight (rejects, as the WASM engine does) ----
 (async () => {
     // a port that, like Chrome's, does NOT fire its own onDisconnect when this end disconnects
-    const port = {posted: [], onMessage: {addListener() {}}, onDisconnect: {addListener() {}},
-                  postMessage(m) { this.posted.push(m); }, disconnect() {}};
+    let hear;
+    const port = {onMessage: {addListener(f) { hear = f; }}, onDisconnect: {addListener() {}}, postMessage() {}, disconnect() {}};
     const c = {MephistoConfig: settings, console, self: {MephistoReviewCore: {MATE_CP: 100000}}, chrome: {runtime: {connect: () => port}},
                setTimeout: (f, ms) => setTimeout(f, Math.min(ms, 50)), clearTimeout, setInterval, clearInterval, Promise};
     vm.createContext(c);
-    vm.runInContext(fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8'), c);
+    vm.runInContext(source('src/scripts/native-client.js') + source('src/options/util/engines.js'), c);
     const eng = new c.self.MephistoEngines.NativeEngine('stockfish18-native#options', {multipv: 1, threads: 1, hash: 16, limitKind: 'time', limitValue: 300});
-    eng.port = port;   // connected; start()'s configure is not under test
+    const started = eng.start(); hear({id: 1, ok: true}); await started;
     const verdict = eng.analyse('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', 'w')
         .then(() => 'resolved', (e) => 'rejected: ' + e.message);
     eng.dispose();
@@ -710,7 +710,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     const c = {MephistoConfig: settings, console, self: {MephistoReviewCore: {MATE_CP: 100000}}, chrome: {runtime: {connect: () => port}},
                setTimeout: () => { const t = {}; running.add(t); return t; }, clearTimeout: (t) => running.delete(t), setInterval, clearInterval, Promise};
     vm.createContext(c);
-    vm.runInContext(fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8'), c);
+    vm.runInContext(source('src/scripts/native-client.js') + source('src/options/util/engines.js'), c);
     const left = {};
     for (const [how, end] of [['answered', () => frame({id: 2, lines: []})], ['refused', () => frame({id: 2, error: 'no'})],
         ['host gone', () => frame({fatal: 'gone'})], ['disconnected', () => gone()], ['disposed', (e) => e.dispose()]]) {
@@ -737,7 +737,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
                     if (back) setImmediate(() => hear({fromOffscreen: true, clientId: m.clientId, ...back}));
                 }}}});
         c.self = c; c.MephistoReviewCore = {MATE_CP: 100000};
-        vm.runInContext(fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8'), c);
+        vm.runInContext(source('src/scripts/native-client.js') + source('src/options/util/engines.js'), c);
         const e = new c.MephistoEngines.WasmEngine(name, {variant, threads: 1, hash: 16, multipv: 1});
         await e.start(); e.dispose();
         return sent;
@@ -775,7 +775,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
         setTimeout: (f, ms) => (ms <= 1000 ? setTimeout(f, 1) : 0), clearTimeout() {}, setInterval: () => 0, clearInterval() {},
         chrome: {runtime: {connect: () => port}}});
     c.self = c; c.MephistoReviewCore = {MATE_CP: 100000};
-    vm.runInContext(fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8'), c);
+    vm.runInContext(source('src/scripts/native-client.js') + source('src/options/util/engines.js'), c);
     const e = new c.MephistoEngines.NativeEngine('sf19-native', {limitKind: 'time', limitValue: 300000, multipv: 1, threads: 1, hash: 16});
     await e.start();
     const full = () => posted.filter(m => m.cmd === 'analyse' && m.time !== 1).length;
@@ -832,7 +832,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     const dir = ROOT + '/src/i18n/locales', locs = Object.fromEntries(fs.readdirSync(dir).map(f => [f.slice(0, -5), JSON.parse(fs.readFileSync(dir + '/' + f, 'utf8'))]));
     // the REAL review-4pc.js; the fake host answers the pgn4 the way tetrarch-host.py do_pgn4 does
     const shown = async (reply, lang) => {
-        const c = vm.createContext({console, setTimeout, Promise, Error, Map, Math, Array, Object, String, Number, JSON});
+        const c = vm.createContext({console, setTimeout, clearTimeout, Promise, Error, Map, Math, Array, Object, String, Number, JSON});
         c.self = c;
         c.chrome = {runtime: {connect() {
             const L = [];
@@ -844,7 +844,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
             c.MephistoI18n.setFallback(locs.en); c.MephistoI18n.setStrings(lang, locs[lang]);
         }
         vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
-        vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-4pc.js', 'utf8'), c);
+        vm.runInContext(source('src/scripts/native-client.js') + source('src/options/pages/review/review-4pc.js'), c);
         try { await c.Mephisto4PC.runReview('x'); return 'no error'; } catch (e) { return e.message; }
     };
     const exp = (lang) => locs[lang]['rv.4pc_error_at_ply'] ? locs[lang]['rv.4pc_error_at_ply'].replace('{error}', 'Qn8-m3 is not legal for G here').replace('{n}', '8') : 'no key';
@@ -1197,7 +1197,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
         setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {},
         chrome: {runtime: {connect: mkPort}}});
     c.self = c; c.MephistoReviewCore = {MATE_CP: 100000};
-    vm.runInContext(fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8'), c);
+    vm.runInContext(source('src/scripts/native-client.js') + source('src/options/util/engines.js'), c);
     const opts = (variant) => ({variant, limitKind: 'depth', limitValue: 22, multipv: 3, threads: 1, hash: 16});
     const zh = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR[] w KQkq - 0 1';
     const fairy = c.MephistoEngines.makeEngine('fairy-native', opts('crazyhouse'));
@@ -1242,7 +1242,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
         setTimeout: (f, ms) => (ms <= 8000 ? setTimeout(f, 1) : 0), clearTimeout() {}, setInterval: () => 0, clearInterval() {},
         chrome: {runtime: {connect: () => port}}});
     c.self = c; c.MephistoReviewCore = {MATE_CP: 100000};
-    vm.runInContext(fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8'), c);
+    vm.runInContext(source('src/scripts/native-client.js') + source('src/options/util/engines.js'), c);
     const e = new c.MephistoEngines.NativeEngine('sf19-native', {variant: 'chess', limitKind: 'depth', limitValue: 22, multipv: 1, threads: 1, hash: 16});
     await e.start();
     const run = async () => {
@@ -1326,7 +1326,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
         setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {},
         chrome: {runtime: {connect: () => port}}});
     c.self = c; c.MephistoReviewCore = {MATE_CP: 100000};
-    vm.runInContext(fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8'), c);
+    vm.runInContext(source('src/scripts/native-client.js') + source('src/options/util/engines.js'), c);
     const e = new c.MephistoEngines.NativeEngine('sf19-native', {variant: 'chess', limitKind: 'depth', limitValue: 22, multipv: 3, threads: 2, hash: 64});
     await e.start();
     const fen = '8/8/8/8/8/8/8/K6k w - - 0 1';
@@ -2110,7 +2110,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     // move while the net will not load; each failed WasmEngine.start() used to leave its 15 s ping,
     // its lease port and its onMessage listener running, and a NativeEngine whose configure was
     // refused kept its host port open.
-    const src = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
+    const src = source('src/scripts/native-client.js') + source('src/options/util/engines.js');
     const intervals = new Set(); let nextId = 1;
     const listeners = new Set(); const ports = [];
     let initReply = {kind: 'error', error: 'net fetch failed'};
@@ -2199,7 +2199,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     try { await nat.start(); } catch (e) { nerr = e; }
     const np = ports.filter(p => p.name === 'sf-native');
     ok('ENGINES-1 (3.1.335): a native start whose configure is refused throws and disconnects its port',
-       nerr && /configure refused/.test(nerr.message) && np.length === 1 && !np[0].open && nat.port === null,
+       nerr && /configure refused/.test(nerr.message) && np.length === 1 && !np[0].open && nat.client === null,
        [nerr && nerr.message, np.map(p => p.open)]);
 })().catch(e => { fails++; console.log('FAIL ENGINES-1 checks threw: ' + (e && e.stack || e)); });
 (() => {
@@ -2624,7 +2624,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
 }
 // ---- ENGINES-3 (3.1.337): a dispose() while start() waits for the offscreen document leaves nothing running ----
 (async () => {
-    const src = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
+    const src = source('src/scripts/native-client.js') + source('src/options/util/engines.js');
     const intervals = new Set(); let nextId = 1;
     const listeners = new Set(); const ports = []; const cmds = [];
     let openDoc = null;   // resolves the ensureOffscreen round trip (the slow one: the document has to be created)

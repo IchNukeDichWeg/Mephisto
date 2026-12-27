@@ -281,7 +281,6 @@
   "panel.msg.variant_reason.no_moves_left": "无棋可走",
   "panel.msg.variant_reason.three_checks": "已将军三次",
   "panel.msg.engine_error": "引擎错误 - {detail}",
-  "panel.msg.engine_switched": "引擎已切换",
   "panel.msg.engine_port_closed": "与引擎的连接已关闭。请重新加载页面",
   "panel.msg.cloud_no_position": "无法确定要发送给云引擎的当前局面",
   "panel.msg.engine_keeps_crashing": "引擎反复崩溃 - 请在设置中换一个引擎。",

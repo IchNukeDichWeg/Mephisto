@@ -13,31 +13,18 @@ const TEAM_NAME = ['Red & Yellow', 'Blue & Green'];
 
 // The native host, one port per review run (run4pcReview disconnects at the end). A disconnect
 // rejects everything in flight rather than leave a run hanging.
-let port = null, seq = 0;
-const pending = new Map();
-
-function connect() {
-    if (port) return port;
-    port = chrome.runtime.connect({name: 'tetrarch-native'});
-    port.onMessage.addListener((frame) => {
-        if (frame?.fatal) {
-            for (const p of pending.values()) p.reject(new Error(frame.fatal));
-            pending.clear();
-            return;
-        }
-        const p = frame && pending.get(frame.id);
-        if (!p) return;
-        if (frame.error) { pending.delete(frame.id); p.reject(new Error(errorText(frame))); return; }
-        if (frame.info) return;   // a streamed depth update, not the answer
-        pending.delete(frame.id);
-        p.resolve(frame);
+let host = null;
+function send(cmd, data) {
+    host ||= self.MephistoNative.client('tetrarch-native', {
+        gone: (why) => new Error(why),
+        closed: () => new Error('Tetrarch host disconnected'),
+        refused: (frame) => new Error(errorText(frame)),
     });
-    port.onDisconnect.addListener(() => {
-        port = null;
-        for (const p of pending.values()) p.reject(new Error('Tetrarch host disconnected'));
-        pending.clear();
-    });
-    return port;
+    return host.send(cmd, data);
+}
+function disconnect() {
+    host?.close();
+    host = null;
 }
 
 // The page's translation when the i18n script is loaded, the English with its {vars} filled otherwise.
@@ -51,21 +38,6 @@ function tr(key, en, vars) {
 function errorText(frame) {
     if (typeof frame.ply !== 'number') return frame.error;
     return tr('rv.4pc_error_at_ply', "{error} (move {n}, counting every player's move from the start)", {error: frame.error, n: frame.ply + 1});
-}
-
-function send(cmd, data) {
-    const id = ++seq;
-    return new Promise((resolve, reject) => {
-        pending.set(id, {resolve, reject});
-        try { connect().postMessage({id, cmd, ...data}); }
-        catch (e) { pending.delete(id); reject(e); }
-    });
-}
-
-function disconnect() {
-    try { port?.disconnect(); } catch (e) { /* already gone */ }
-    port = null;
-    pending.clear();
 }
 
 async function replay(pgn4Text) {

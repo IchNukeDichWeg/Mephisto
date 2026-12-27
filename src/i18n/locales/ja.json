@@ -281,7 +281,6 @@
   "panel.msg.variant_reason.no_moves_left": "指せる手がない",
   "panel.msg.variant_reason.three_checks": "3回チェックした",
   "panel.msg.engine_error": "エンジンエラー - {detail}",
-  "panel.msg.engine_switched": "エンジンが切り替えられました",
   "panel.msg.engine_port_closed": "エンジンとの接続が切れました。ページを再読み込みしてください",
   "panel.msg.cloud_no_position": "クラウドエンジン用に現在の局面を特定できませんでした",
   "panel.msg.engine_keeps_crashing": "エンジンが繰り返し停止します - 設定で別のものを選んでください。",

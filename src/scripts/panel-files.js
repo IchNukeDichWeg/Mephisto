@@ -6,6 +6,7 @@ const PANEL_FILES = [
     'src/scripts/panel-board.js',
     'src/ui/controls.js',
     'src/scripts/bot-games.js',
+    'src/scripts/native-client.js',
     'src/popup/humanize-core.js',
     'src/popup/humanize-model.js',
     'src/popup/playstyle.js',

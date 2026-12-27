@@ -1812,7 +1812,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     // the REAL review-4pc.js and classifier, over a fake host port that answers the way
     // tetrarch-host.py does: a mate line carries `mate` and no `score`, a mated seat gets 0000
     const run = async (pgn4, analyse) => {
-        const c = vm.createContext({console, setTimeout, Promise, Error, Map, Math, Array, Object, String, Number, JSON});
+        const c = vm.createContext({console, setTimeout, clearTimeout, Promise, Error, Map, Math, Array, Object, String, Number, JSON});
         c.self = c;
         c.chrome = {runtime: {connect() {
             const L = [];
@@ -1823,7 +1823,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
                 }, 0); }};
         }}};
         vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
-        vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-4pc.js', 'utf8'), c);
+        vm.runInContext(source('src/scripts/native-client.js') + source('src/options/pages/review/review-4pc.js'), c);
         return {r: await c.Mephisto4PC.runReview('x', {movetime: 50}), M: c.Mephisto4PC, MATE: c.MephistoClassify.MATE_CP};
     };
     const nc = [false, false, false, false];
@@ -1868,7 +1868,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     // the REAL review-4pc.js over a fake host, with frames shaped like Tetrarch's pgn4.replay of a
     // chess.com export: Yellow mates Green, no terminator, so frame 3 still says Green to move and
     // the move out of it is Red's (Green is dead in frame 4)
-    const c = vm.createContext({console, setTimeout, Promise, Error, Map, Math, Array, Object, String, Number, JSON});
+    const c = vm.createContext({console, setTimeout, clearTimeout, Promise, Error, Map, Math, Array, Object, String, Number, JSON});
     c.self = c;
     const T = [true, true, true, true], nc = [false, false, false, false];
     const fr = (i, turn, move, alive, check) => ({ply: i, fen4: 'f' + i, turn, alive: alive || T, move, token: move, check: check || nc});
@@ -1887,7 +1887,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     }}};
     try {
         vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
-        vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-4pc.js', 'utf8'), c);
+        vm.runInContext(source('src/scripts/native-client.js') + source('src/options/pages/review/review-4pc.js'), c);
         const r = await c.Mephisto4PC.runReview('x', {movetime: 50});
         ok('REVIEW4PC-2: the move after an implied elimination is credited to the seat that played it (Red), not the dead one (Green)',
            r.moves[3].seat === 'R' && r.moves[3].seatName === 'Red' && r.moves[3].group === 0, r.moves.map(m => m.seat));
@@ -1905,7 +1905,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
 (async () => {
     // the REAL review-4pc.js over a fake host; the pgn4 reply carries `setup` as tetrarch-host.py sends it
     const configured = async (setup) => {
-        const c = vm.createContext({console, setTimeout, Promise, Error, Map, Math, Array, Object, String, Number, JSON});
+        const c = vm.createContext({console, setTimeout, clearTimeout, Promise, Error, Map, Math, Array, Object, String, Number, JSON});
         c.self = c;
         const sent = [];
         const nc = [false, false, false, false], T = [true, true, true, true];
@@ -1920,7 +1920,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
                 }, 0); }};
         }}};
         vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
-        vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-4pc.js', 'utf8'), c);
+        vm.runInContext(source('src/scripts/native-client.js') + source('src/options/pages/review/review-4pc.js'), c);
         await c.Mephisto4PC.runReview('x', {movetime: 50});
         const cf = sent.filter(m => m.cmd === 'configure');
         return {n: cf.length, opts: cf[0] && cf[0].options, firstAnalyse: sent.findIndex(m => m.cmd === 'analyse'), at: sent.indexOf(cf[0])};
@@ -2190,7 +2190,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     // the REAL review-4pc.js over a fake host; the terminator frame is shaped like Tetrarch's pgn4.replay
     // (move null, the leaving seat dead, turn on the next seat) and the host refuses to search it
     const run = async (game) => {
-        const c = vm.createContext({console, setTimeout, Promise, Error, Map, Math, Array, Object, String, Number, JSON});
+        const c = vm.createContext({console, setTimeout, clearTimeout, Promise, Error, Map, Math, Array, Object, String, Number, JSON});
         c.self = c;
         c.chrome = {runtime: {connect() {
             const L = [];
@@ -2204,7 +2204,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
                 }, 0); }};
         }}};
         vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
-        vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-4pc.js', 'utf8'), c);
+        vm.runInContext(source('src/scripts/native-client.js') + source('src/options/pages/review/review-4pc.js'), c);
         const r = await c.Mephisto4PC.runReview('x', {movetime: 50});
         r.MATE = c.MephistoClassify.MATE_CP;
         return r;
@@ -2232,7 +2232,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     // the REAL review-4pc.js over a fake host; the terminator frame is shaped like Tetrarch's pgn4.replay
     // (move null, the leaving seat dead, turn on the next seat)
     const run = async (game) => {
-        const c = vm.createContext({console, setTimeout, Promise, Error, Map, Math, Array, Object, String, Number, JSON});
+        const c = vm.createContext({console, setTimeout, clearTimeout, Promise, Error, Map, Math, Array, Object, String, Number, JSON});
         c.self = c;
         c.chrome = {runtime: {connect() {
             const L = [];
@@ -2245,7 +2245,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
                 }, 0); }};
         }}};
         vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
-        vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-4pc.js', 'utf8'), c);
+        vm.runInContext(source('src/scripts/native-client.js') + source('src/options/pages/review/review-4pc.js'), c);
         return c.Mephisto4PC.runReview('x', {movetime: 50});
     };
     const T = [true, true, true, true], nc = [false, false, false, false];
@@ -2394,7 +2394,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     // the REAL review-4pc.js over a fake host; the terminator frame is shaped like Tetrarch's pgn4.replay
     // (move null, the leaving seat dead, turn on the next seat)
     const run = async (game) => {
-        const c = vm.createContext({console, setTimeout, Promise, Error, Map, Math, Array, Object, String, Number, JSON});
+        const c = vm.createContext({console, setTimeout, clearTimeout, Promise, Error, Map, Math, Array, Object, String, Number, JSON});
         c.self = c;
         c.chrome = {runtime: {connect() {
             const L = [];
@@ -2407,7 +2407,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
                 }, 0); }};
         }}};
         vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
-        vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-4pc.js', 'utf8'), c);
+        vm.runInContext(source('src/scripts/native-client.js') + source('src/options/pages/review/review-4pc.js'), c);
         return c.Mephisto4PC.runReview('x', {movetime: 50});
     };
     const T = [true, true, true, true], nc = [false, false, false, false];
@@ -2743,7 +2743,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
 (async () => {
     // the REAL review-4pc.js and classifier over a fake host port, answering as tetrarch-host.py does
     const run = async (pgn4, analyse) => {
-        const c = vm.createContext({console, setTimeout, Promise, Error, Map, Math, Array, Object, String, Number, JSON});
+        const c = vm.createContext({console, setTimeout, clearTimeout, Promise, Error, Map, Math, Array, Object, String, Number, JSON});
         c.self = c;
         c.chrome = {runtime: {connect() {
             const L = [];
@@ -2754,7 +2754,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
                 }, 0); }};
         }}};
         vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
-        vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-4pc.js', 'utf8'), c);
+        vm.runInContext(source('src/scripts/native-client.js') + source('src/options/pages/review/review-4pc.js'), c);
         return c.Mephisto4PC.runReview('x', {movetime: 50});
     };
     const nc = [false, false, false, false];
@@ -3274,7 +3274,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
                      fr(4, 'B', 'r2'), fr(5, 'Y', 'b2'), fr(6, 'R', 'y2', [true, false, false, false], last)]};
         const best = {f0: 'r1', f1: 'b1', f2: 'y1', f3: 'r2', f4: 'b2', f5: 'y2'};
         best[last] = bestLast;
-        const c = vm.createContext({console, setTimeout, Promise, Error, Map, Math, Array, Object, String, Number, JSON});
+        const c = vm.createContext({console, setTimeout, clearTimeout, Promise, Error, Map, Math, Array, Object, String, Number, JSON});
         c.self = c;
         c.chrome = {runtime: {connect() {
             const L = [];
@@ -3287,7 +3287,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
                 }, 0); }};
         }}};
         vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
-        vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-4pc.js', 'utf8'), c);
+        vm.runInContext(source('src/scripts/native-client.js') + source('src/options/pages/review/review-4pc.js'), c);
         return c.Mephisto4PC.runReview('x', {movetime: 50});
     };
     try {
@@ -3795,7 +3795,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     c.self = c; c.window = c;
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
     vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
-    vm.runInContext(fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8'), c);
+    vm.runInContext(source('src/scripts/native-client.js') + source('src/options/util/engines.js'), c);
     const E = c.MephistoEngines, Core = c.MephistoReviewCore;
     const steps2 = E.ratingSteps('maia2'), steps3 = E.ratingSteps('maia3');
     ok('G6: engines: Maia-2 offers its eleven buckets 1000-2000, Maia-3 (and anything else) 600-2600 in 100s',
@@ -3846,16 +3846,18 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
        && l4.cp === 0 && l4.wdl === null && l4.mate === null && N.toLine({wdl: [1, 2, 3]}, 'w').wdl.join() === '1,2,3');
     // the request of one position: a dropped depth sends every position to the ten-minute cap
     c.setTimeout = () => 0; c.clearTimeout = () => {};   // the request's backstop, not wanted here
-    const wire = (opts) => {
+    const wire = async (opts) => {
         const e = new E.NativeEngine('sf-native', opts), sent = [];
-        e.port = {postMessage: (m) => sent.push(m), disconnect() {}};
+        let hear;
+        c.chrome.runtime.connect = () => ({onMessage: {addListener: (f) => { hear = f; }}, onDisconnect: {addListener() {}}, postMessage: (m) => sent.push(m), disconnect() {}});
+        const up = e.start(); hear({id: 1, ok: true}); await up; sent.length = 0;
         e.analyse('8/8/8/8/8/8/8/K6k w - - 0 1', 'w').catch(() => {});
         e.dispose();
         return sent.map(m => [m.cmd, m.depth ?? null, m.time]);
     };
-    ok('G6: engines: a native search at a depth budget is asked for that depth, with the ten minutes only as a cap; a time budget sends its time',
-       JSON.stringify([wire({limitKind: 'depth', limitValue: 14}), wire({limitKind: 'time', limitValue: 700})])
-       === JSON.stringify([[['analyse', 14, E.NATIVE_DEPTH_CAP_MS]], [['analyse', null, 700]]]), wire({limitKind: 'depth', limitValue: 14}));
+    Promise.all([{limitKind: 'depth', limitValue: 14}, {limitKind: 'time', limitValue: 700}].map(wire)).then(sent =>
+        eq('G6: engines: a native search at a depth budget is asked for that depth, with the ten minutes only as a cap; a time budget sends its time',
+            sent, [[['analyse', 14, E.NATIVE_DEPTH_CAP_MS]], [['analyse', null, 700]]]));
     const fb = E.makeEngine('no-such-engine', {}), nat = E.makeEngine('sf-native', {}), hum = E.makeEngine('maia2', {});
     ok('G6: engines: makeEngine: an unknown id falls back to Stockfish 19 Small (with a warning), a native id is a NativeEngine, a human net a WasmEngine',
        fb instanceof E.WasmEngine && fb.name === 'stockfish-19-small-nnue' && warned.length === 1 && nat instanceof E.NativeEngine
@@ -4323,7 +4325,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     c.self = c; c.window = c;
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
     vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
-    vm.runInContext(fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8'), c);
+    vm.runInContext(source('src/scripts/native-client.js') + source('src/options/util/engines.js'), c);
     const E = c.MephistoEngines;
     const tick = () => new Promise(r => setImmediate(r));
     const settle = (p) => { const s = {state: 'pending'}; p.then(v => { s.state = 'resolved'; s.v = v; }, e => { s.state = 'rejected'; s.e = String(e.message || e); }); return s; };
@@ -4395,7 +4397,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     c.self = c; c.window = c;
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
     vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
-    vm.runInContext(fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8'), c);
+    vm.runInContext(source('src/scripts/native-client.js') + source('src/options/util/engines.js'), c);
     const E = c.MephistoEngines;
     const tick = () => new Promise(r => setImmediate(r));
     const four = [1, 2, 3, 4].map(() => E.nativeHostAvailable('sf-native'));
@@ -5007,7 +5009,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     try {
         const c = vm.createContext({console: {log() {}}}); c.self = c;
         vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
-        vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-4pc.js', 'utf8'), c);
+        vm.runInContext(source('src/scripts/native-client.js') + source('src/options/pages/review/review-4pc.js'), c);
         vm.runInContext(`
             const els = {};
             const $ = (id) => (els[id] ||= {textContent: '', innerHTML: '', classList: {add(){}, remove(){}}, querySelectorAll(){ return []; }});
@@ -5062,7 +5064,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     try {
         const c = vm.createContext({console: {log() {}}}); c.self = c;
         vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
-        vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-4pc.js', 'utf8'), c);
+        vm.runInContext(source('src/scripts/native-client.js') + source('src/options/pages/review/review-4pc.js'), c);
         vm.runInContext(`
             const els = {};
             const $ = (id) => (els[id] ||= {textContent: '', innerHTML: '', classList: {add(){}, remove(){}}, querySelectorAll(){ return []; }});
@@ -5094,7 +5096,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     try {
         const c = vm.createContext({console: {log() {}}}); c.self = c;
         vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
-        vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-4pc.js', 'utf8'), c);
+        vm.runInContext(source('src/scripts/native-client.js') + source('src/options/pages/review/review-4pc.js'), c);
         const M = c.Mephisto4PC;
         const got = [['j1i3'], ['h2h4'], ['b4c4'], ['g1g5'], ['h2h3r'], ['h7h12'], ['a1a2'], ['zz'], [null]].map(([mv]) => M.moveToken(START, mv));
         ok('REVIEW1-VIS-6: moveToken writes the engine move as PGN4 long algebraic (piece, -/x, =promotion), raw when the square is empty',

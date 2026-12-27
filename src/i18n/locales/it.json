@@ -281,7 +281,6 @@
   "panel.msg.variant_reason.no_moves_left": "nessuna mossa rimasta",
   "panel.msg.variant_reason.three_checks": "tre scacchi dati",
   "panel.msg.engine_error": "Errore del motore - {detail}",
-  "panel.msg.engine_switched": "il motore è stato cambiato",
   "panel.msg.engine_port_closed": "la connessione al motore si è chiusa. Ricarica la pagina",
   "panel.msg.cloud_no_position": "impossibile ricostruire la posizione attuale per il motore cloud",
   "panel.msg.engine_keeps_crashing": "Il motore continua a bloccarsi - scegline un altro nelle impostazioni.",

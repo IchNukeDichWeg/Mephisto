@@ -408,8 +408,7 @@ class NativeEngine {
     constructor(name, opts, clientId) {   // clientId is the WASM host's business; a port is its own
         this.name = name;
         this.opts = opts;
-        this.seq = 0;
-        this.pending = new Map();
+        this.client = null;
         this.stops = 0;   // stopSearch() calls, so analyse() can tell its own Stop from other supersedes
     }
 
@@ -425,26 +424,11 @@ class NativeEngine {
             throw new Error(self.MephistoI18n?.t?.('native.chess_only', '{engine} plays standard chess only; pick Fairy-Stockfish for {variant}', {engine: label, variant})
                 || `${label} plays standard chess only; pick Fairy-Stockfish for ${variant}`);
         }
-        this.port = chrome.runtime.connect({name: this.name});
-        this.port.onMessage.addListener((frame) => {
-            if (frame && frame.fatal) {
-                this.failAll(hostGone(frame.fatal));
-                // THE HOST PROCESS IS GONE, the port is not: the relay launches a fresh, unconfigured
-                // host on our next message, so request() sends the configure again first.
-                if (this.configured) this.reconfigure = true;
-                return;
-            }
-            if (!frame || frame.id == null) return;
-            const p = this.pending.get(frame.id);
-            if (!p) return;
-            if (frame.info) { p.onInfo?.(frame.info); return; }   // a streamed depth update, not the answer
-            this.settle(frame.id);
-            if (frame.error) p.reject(new Error(frame.error));
-            else p.resolve(frame);
-        });
-        this.port.onDisconnect.addListener(() => {
-            this.failAll(hostGone('the native host disconnected -- run the native-host installer once (see the README)'));
-            this.port = null;
+        this.client = self.MephistoNative.client(this.name, {
+            gone: hostGone,
+            closed: () => hostGone('the native host disconnected -- run the native-host installer once (see the README)'),
+            refused: (frame) => new Error(frame.error),
+            silent: () => new Error('the native host did not answer this position'),
         });
         // A NEUTRAL ENGINE, said out loud: the host keeps its last configure and Rodent IV boots with
         // UCI_LimitStrength on. No Skill Level: its top differs by engine.
@@ -466,42 +450,16 @@ class NativeEngine {
     // games. Add a host command if batch reproducibility on a native engine ever matters.
     async newGame() {}
 
-    // `extra.onInfo` receives every streamed `{info}` frame for THIS request; `extra.timeoutMs`
-    // overrides the backstop.
-    request(cmd, data, extra = {}) {
-        // After a {fatal}: the configure goes first and every request waits on it, or an analyse
-        // could build its board before UCI_Variant is set. A failed configure leaves the flag.
-        if (this.reconfigure && cmd !== 'configure') {
-            this.reconfigure = false;
-            this.reconfiguring = this.request('configure', {options: this.configured}).then(
-                () => { this.reconfiguring = null; },
-                (err) => { this.reconfiguring = null; this.reconfigure = true; throw err; });
+    // `onInfo` receives every streamed `{info}` frame for THIS request; `timeoutMs` overrides the backstop.
+    async request(cmd, data, {onInfo, timeoutMs} = {}) {
+        if (!this.client) throw new Error('the native host is not connected');
+        const first = cmd === 'configure' ? null : this.client.ready(() => this.configured);
+        if (first) {
+            await first;
+            return this.request(cmd, data, {onInfo, timeoutMs});
         }
-        if (this.reconfiguring && cmd !== 'configure') {
-            return this.reconfiguring.then(() => this.request(cmd, data, extra));
-        }
-        return new Promise((resolve, reject) => {
-            if (!this.port) return reject(new Error('the native host is not connected'));
-            const id = ++this.seq;
-            // the host has no cancel: a request it never answers must not hold the whole run
-            const timer = setTimeout(() => {
-                this.settle(id);
-                reject(new Error('the native host did not answer this position'));
-            }, extra.timeoutMs || (this.opts.limitKind === 'depth' ? NATIVE_DEPTH_CAP_MS + 30000
-                : Math.max(30000, (this.opts.limitValue || 300) * 20)));
-            this.pending.set(id, {resolve, reject, onInfo: extra.onInfo, timer});
-            try { this.port.postMessage({id, cmd, ...data}); } catch (e) { this.settle(id); reject(e); }
-        });
-    }
-
-    // The timer goes with its request: left running it kept the answer in memory for up to an hour.
-    settle(id) {
-        clearTimeout(this.pending.get(id)?.timer);
-        this.pending.delete(id);
-    }
-
-    failAll(err) {
-        for (const [id, {reject}] of [...this.pending]) { this.settle(id); reject(err); }
+        return this.client.send(cmd, data, {onInfo, timeoutMs: timeoutMs || (this.opts.limitKind === 'depth' ? NATIVE_DEPTH_CAP_MS + 30000
+            : Math.max(30000, (this.opts.limitValue || 300) * 20))});
     }
 
     // The host's line shape -> the page's. cp is already white-relative (python-chess `.white()`),
@@ -600,10 +558,8 @@ class NativeEngine {
     }
 
     dispose() {
-        try { this.port?.disconnect(); } catch (e) { /* already gone */ }
-        this.port = null;
-        // a port closed from THIS end never fires our onDisconnect
-        this.failAll(new Error('engine disposed'));
+        this.client?.close(new Error('engine disposed'));
+        this.client = null;
     }
 }
 
@@ -637,15 +593,7 @@ const NATIVE_PROBE_MS = 8000;
 const nativeProbes = new Map();
 function nativeHostAvailable(portName) {
     if (nativeProbes.has(portName)) return nativeProbes.get(portName);
-    const probe = new Promise(resolve => {
-        let done = false, port;
-        const finish = (ok) => { if (done) return; done = true; try { port.disconnect(); } catch (e) { /* */ } resolve(ok); };
-        try { port = chrome.runtime.connect({name: portName}); } catch (e) { return resolve(false); }
-        port.onMessage.addListener(frame => finish(!frame.fatal));
-        port.onDisconnect.addListener(() => finish(false));
-        try { port.postMessage({id: -1, cmd: 'ping'}); } catch (e) { return finish(false); }
-        setTimeout(() => finish(null), NATIVE_PROBE_MS);
-    });
+    const probe = self.MephistoNative.ping(portName, NATIVE_PROBE_MS).then(frame => frame && true);
     nativeProbes.set(portName, probe);
     probe.then(() => nativeProbes.delete(portName));
     return probe;

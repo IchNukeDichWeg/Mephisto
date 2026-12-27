@@ -281,7 +281,6 @@
   "panel.msg.variant_reason.no_moves_left": "ходов не осталось",
   "panel.msg.variant_reason.three_checks": "дано три шаха",
   "panel.msg.engine_error": "Ошибка движка - {detail}",
-  "panel.msg.engine_switched": "движок был переключён",
   "panel.msg.engine_port_closed": "соединение с движком закрыто. Перезагрузите страницу",
   "panel.msg.cloud_no_position": "не удалось определить текущую позицию для облачного движка",
   "panel.msg.engine_keeps_crashing": "Движок постоянно падает - выберите другой в настройках.",

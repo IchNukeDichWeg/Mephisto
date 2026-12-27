@@ -2849,7 +2849,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     c.MephistoI18n.setFallback(JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8')));
     vm.runInContext(`var remote_multipv_set = null; var config = {engine: 'fairy-native', variant: 'duck'}, premove_tracker = {fen: ''}, turn = 'w', board = null;
         const i18n = (k, d) => MephistoI18n.t(k, d);
-        function uses_native() { return true; } function our_side() { return 'white'; } function on_native_info() {} function native_configured() {}
+        function uses_native() { return true; } function our_side() { return 'white'; } function on_native_info() {} function native_client() { return {ready() {}}; } function remote_engine_options() {}
         function native_send(cmd, data) { sent.push([cmd, data]); return Promise.resolve({ok: true}); }
         ${helpers}
         ${fn}
@@ -4348,8 +4348,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
     ok('BOUNDARY-2: the hosts answer a ping with the number the panel expects',
        +((fs.readFileSync(ROOT + '/native-host/host_common.py', 'utf8').match(/^HOST_PROTOCOL = (\d+)$/m) || [])[1]) === want);
     // the real probe + health dot, against a fake port answering a given ping frame
-    const a = psrc.indexOf('function native_host_available('), b = psrc.indexOf('\n}\n', psrc.indexOf('function native_ping(')) + 3;
-    const refresh_engine_health_src = declSrc(psrc, 'refresh_engine_health') + '\n';
+    const probe = 'var self = globalThis;' + source('src/scripts/native-client.js') + declsOf(psrc, ['native_host_available', 'NATIVE_HOST_PROTOCOL', 'native_host_outdated', 'native_setup_hint', 'native_update_hint', 'native_host_probe', 'refresh_engine_health']);
     const dot = async (reply) => {
         const el = {style: {}, className: '', title: ''}, traced = [];
         const c = vm.createContext({Promise, Number, Boolean, setTimeout, clearTimeout, console,
@@ -4358,7 +4357,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
             chrome: {runtime: {connect: () => { const l = {}; return {
                 onMessage: {addListener: (f) => { l.msg = f; }}, onDisconnect: {addListener: (f) => { l.dis = f; }},
                 postMessage: () => setTimeout(() => reply ? l.msg(reply) : l.dis()), disconnect() {}}; }}}});
-        vm.runInContext(psrc.slice(a, b) + refresh_engine_health_src, c);
+        vm.runInContext(probe, c);
         await vm.runInContext('refresh_engine_health()', c);
         return {cls: el.className, title: el.title, traced: traced.length};
     };
@@ -4424,14 +4423,14 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
 {
     const slice = (a, b) => { const s = src.indexOf(a); const e = src.indexOf(b, s); return s < 0 || e < 0 ? '' : src.slice(s, e); };
     const sus = suspendOf(src);
-    const stop = slice('function stop_current_engine() {', '\nfunction native_bg() {');
+    const stop = declSrc(src, 'stop_current_engine');
     const m2 = slice('function maia2_client() {', '\nfunction maia2_kick(');
     if (!sus || !stop || !m2) { fails++; console.log('FAIL L12: could not slice suspend / stop_current_engine / maia2_dispose'); }
     else {
         const sent = [];
         const c = vm.createContext({chrome: {runtime: {sendMessage: (m) => sent.push(m.clientId + ' ' + m.cmd)}}, clearInterval: (t) => cleared.push(t), clearTimeout() {}}), cleared = [];
-        vm.runInContext(`var PANEL_BOOTED = false, panel_boot = 0, engine_start = 0, wasm_engine_loading = false, wasm_search_held = false, ENGINE_CLIENT = 'toolbar', panel_timers = [], maia2 = null, native_bg_port = null, native_pending = new Map(),
-            native_bg_port_name = null, engine_hint_arrows = [], user_arrows = [], ua_last_sent = '',
+        vm.runInContext(`var PANEL_BOOTED = false, panel_boot = 0, engine_start = 0, wasm_engine_loading = false, wasm_search_held = false, ENGINE_CLIENT = 'toolbar', panel_timers = [], maia2 = null, native_host = null,
+            engine_hint_arrows = [], user_arrows = [], ua_last_sent = '',
             setup_fen = null, snap_crop = null, setup_view = null, turn_override = null, turn_detected_prev = null, turn_detected_board = null, panel_rebuild_pending = false,
             puzzle_move_timer = null, puzzle_retry_timer = null, puzzle_defer_timer = null, puzzle_deferred = null, snap_gen = 0;
             function abandon_search() {} function dispose_threat_human() {} function ua_dispose() {} function snap_follow_stop() {} function stash_setup_state() {}
@@ -4479,7 +4478,7 @@ r = h.ask(id=1, cmd='analyse', fen4='x', time=200); h.close()
 print(json.dumps(r))`;
     const frame = await python('L35', run, [ROOT + '/native-host/tetrarch-host.py']);
     if (frame) {
-        // what native_bg makes of an error frame
+        // what native_client makes of an error frame
         const err = new Error(`Native engine: ${frame.error}`), d = detail(err);
         ok('L35: a Tetrarch that dies at start is not read as "not installed"', typeof frame.error === 'string' && !c.native_host_missing(err), frame);
         ok('L35: ...and the panel line keeps the host\'s reason, capped', d.length <= 120 && /^Tetrarch did not start under /.test(d)
@@ -4516,8 +4515,7 @@ print(json.dumps(r))`;
     const psrc = panelSource(), isrc = fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8');
     const dir = ROOT + '/src/i18n/locales', locs = Object.fromEntries(fs.readdirSync(dir).map(f => [f.slice(0, -5), JSON.parse(fs.readFileSync(dir + '/' + f, 'utf8'))]));
     // the real probe + dot (as BOUNDARY-2 runs them) with i18n.js loaded as Windows, a host reporting no protocol
-    const a = psrc.indexOf('function native_host_available('), b = psrc.indexOf('\n}\n', psrc.indexOf('function native_ping(')) + 3;
-    const refresh_engine_health_src = declSrc(psrc, 'refresh_engine_health') + '\n';
+    const probe = 'var self = globalThis;' + source('src/scripts/native-client.js') + declsOf(psrc, ['native_host_available', 'NATIVE_HOST_PROTOCOL', 'native_host_outdated', 'native_setup_hint', 'native_update_hint', 'native_host_probe', 'refresh_engine_health']);
     const el = {style: {}, className: '', title: ''};
     const c = vm.createContext({Promise, Number, Boolean, setTimeout, clearTimeout, console, TypeError, Error, Object, String, RegExp, navigator: {platform: 'Win32'},
         PANEL_ROOT: {getElementById: () => el}, NATIVE_ENGINES: ['tetrarch-native'], config: {engine: 'tetrarch-native'},
@@ -4529,7 +4527,7 @@ print(json.dumps(r))`;
     try {
         vm.runInContext(isrc, c); c.MephistoI18n.setFallback(locs.en);
         c.i18n = (k, d, v) => c.MephistoI18n.t(k, d, v);
-        vm.runInContext(psrc.slice(a, b) + refresh_engine_health_src, c);
+        vm.runInContext(probe, c);
         await vm.runInContext('refresh_engine_health()', c);
     } catch (e) { el.title = 'threw ' + e.message; }
     ok('L55: on Windows the out-of-date tooltip gives the README\'s Windows update step, not "copy the host files" (Tetrarch re-runs its installer)',
@@ -5430,9 +5428,10 @@ print(json.dumps(r))`;
     const s = panelSource();
     // a fake timer: a real 40 ms one lost the race against its guard on a loaded machine
     const timers = [];
-    const c = vm.createContext({Promise, Map, Math, setTimeout: (f, ms) => { timers.push({f, ms}); }, Error, posted: 0});
-    vm.runInContext(`var native_seq = 0; const native_pending = new Map(); function native_bg() { return {postMessage() { posted++; }}; }
-        ${declSrc(s, 'native_send')}`, c);
+    let hear;
+    const c = vm.createContext({setTimeout: (f, ms) => { timers.push({f, ms}); }, clearTimeout() {}, native_port_name: () => 'tetrarch-native',
+        chrome: {runtime: {connect: () => ({onMessage: {addListener: f => { hear = f; }}, onDisconnect: {addListener() {}}, postMessage() {}})}}});
+    vm.runInContext('var self = globalThis;' + source('src/scripts/native-client.js') + declsOf(s, ['native_host', 'native_client', 'native_send']), c);
     let settled = null;
     vm.runInContext(`native_send('analyse', {fen4: 'x'}, null, 40)`, c).then(() => { settled = 'answered'; }, e => { settled = e.message; });
     const flush = () => new Promise(r => setImmediate(r));
@@ -5441,8 +5440,7 @@ print(json.dumps(r))`;
     timers[0]?.f();
     await flush();
     ok('FOURPC-TIMEOUT-1: a host that never answers rejects the call once the timeout is up', /no answer/.test(settled), settled);
-    ok('FOURPC-TIMEOUT-1: ...and its pending entry is gone, so a late answer settles nothing', vm.runInContext('native_pending.size', c) === 0);
-    const quick = vm.runInContext(`const p = native_send('configure', {}); native_pending.get(native_seq).resolve({ok: true}); p`, c);
+    const quick = c.native_client().send('configure', {}); hear({id: 1, ok: false}); hear({id: 2, ok: true});   // the late answer first: it settles nothing
     ok('FOURPC-TIMEOUT-1: a call without a timeout still resolves on its answer', (await quick).ok === true && timers.length === 1);
     ok('FOURPC-TIMEOUT-1: the 4PC analyse passes its movetime plus the grace as the timeout',
        /native_send\('analyse', \{fen4, time: fourpcTime\}, \(info\) => \{[\s\S]{0,400}?\}, fourpcTime \+ FOURPC_GRACE_MS\)/.test(s));
@@ -5451,16 +5449,16 @@ print(json.dumps(r))`;
 (async () => {
     const s = panelSource(), timers = [], posted = [], settled = [];
     let closed = 0;
-    const c = vm.createContext({console, setTimeout: (f, ms) => { timers.push({f, ms}); },
+    const c = vm.createContext({console, setTimeout: (f, ms) => { timers.push({f, ms}); }, clearTimeout() {},
         chrome: {runtime: {sendMessage() {}, connect: () => ({onMessage: {addListener() {}}, onDisconnect: {addListener() {}},   // like Chrome: our own disconnect fires nothing here
             postMessage: (m) => posted.push(m.cmd), disconnect() { closed++; }})}}});
-    vm.runInContext(`var native_seq = 0, native_bg_port = null, native_bg_port_name = null, engine_start = 0, wasm_engine_loading = false, wasm_search_held = false, ENGINE_CLIENT = '7';
-        const native_pending = new Map(); function native_port_name() { return 'tetrarch-native'; } function abandon_search() {} function maia2_dispose() {}
-        ${['native_send', 'native_bg', 'stop_current_engine'].map(n => declSrc(s, n)).join('\n')}`, c);
-    const ask = (name) => c.native_send('analyse', {fen4: name}, null, 41000).then(() => settled.push(name + ' answered'), e => settled.push(name + ' ' + e.message));
+    vm.runInContext(`var self = globalThis, engine_start = 0, wasm_engine_loading = false, wasm_search_held = false, ENGINE_CLIENT = '7';
+        function native_port_name() { return 'tetrarch-native'; } function abandon_search() {} function maia2_dispose() {}
+        ${source('src/scripts/native-client.js')}\n${declsOf(s, ['native_host', 'native_client', 'stop_current_engine'])}`, c);
+    const ask = (name) => c.native_client().send('analyse', {fen4: name}, {timeoutMs: 41000}).then(() => settled.push(name + ' answered'), e => settled.push(name + ' ' + e.message));
     const flush = () => new Promise(r => setImmediate(r));
     ask('old'); c.stop_current_engine(); await flush();
-    ok('NATIVE-STOP: stopping the engine closes its port and forgets its request, without an error', closed === 1 && vm.runInContext('native_pending.size', c) === 0 && settled.length === 0, {closed, settled});
+    ok('NATIVE-STOP: stopping the engine closes its port and forgets its request, without an error', closed === 1 && settled.length === 0, {closed, settled});
     ask('new'); timers[0].f(); await flush();
     ok('NATIVE-STOP: ...so its timeout says nothing while the next search runs', settled.length === 0 && posted.length === 2, settled);
     timers[1].f(); await flush();
@@ -5485,20 +5483,19 @@ print(json.dumps(r))`;
 // ---- a native host that died is configured again before it searches: the new one had no Elo cap and no variant ----
 (async () => {
     const s = panelSource(), sent = [], flush = () => new Promise(r => setImmediate(r));
-    let hear, bye;
-    const c = vm.createContext({console, Map, Promise, setTimeout() {}, chrome: {runtime: {sendMessage() {}, connect: () => ({onMessage: {addListener(f) { hear = f; }}, onDisconnect: {addListener(f) { bye = f; }},
-        postMessage: m => sent.push(m), disconnect() {}})}}});
-    vm.runInContext(`var config = {engine: 'fairy-native'}, premove_tracker = {fen: 'F'}, remote_multipv_set = 2, wasm_engine_loading, wasm_search_held, engine_start = 0, ENGINE_CLIENT = '7';
+    let hear, bye, last;
+    const c = vm.createContext({console, Map, Promise, setTimeout() {}, clearTimeout() {}, chrome: {runtime: {sendMessage() {}, connect: () => ({onMessage: {addListener(f) { hear = f; }}, onDisconnect: {addListener(f) { bye = f; }},
+        postMessage: m => { sent.push(m); last = m.id; }, disconnect() {}})}}});
+    vm.runInContext(`var config = {engine: 'fairy-native'}, premove_tracker = {fen: 'F'}, remote_multipv_set = 2, wasm_engine_loading, wasm_search_held, engine_start = 0, ENGINE_CLIENT = '7', self = globalThis;
         function uses_native() { return true; } function native_port_name() { return 'fairy-native'; } function abandon_search() {} function maia2_dispose() {} function err_fail(code) { return new Error(code); } function on_native_info() {}
         function remote_engine_options() { return {UCI_Elo: 1600, UCI_Variant: 'atomic'}; }
-        ${declsOf(s, ['native_seq', 'native_bg_port', 'native_bg_port_name', 'native_pending', 'NATIVE_BOARDLESS_VARIANTS', 'native_bare', 'native_answered', 'NATIVE_CONFIGURE_MS', 'native_configured', 'native_send', 'native_bg', 'stop_current_engine', 'request_remote_analysis'])}`, c);
+        ${source('src/scripts/native-client.js')}\n${declsOf(s, ['native_host', 'native_client', 'native_send', 'NATIVE_BOARDLESS_VARIANTS', 'stop_current_engine', 'request_remote_analysis'])}`, c);
     const failed = [], ask = () => { c.request_remote_analysis('F', 100).catch(e => failed.push(!!e.permanent)); return flush(); };
     const did = () => sent.splice(0).map(m => m.cmd + (m.options ? ' ' + m.options.UCI_Elo + ' ' + m.options.UCI_Variant : ''));
-    const answer = async () => { hear({id: c.native_last(), ok: true}); await flush(); };
-    vm.runInContext('function native_last() { return Math.min(...native_pending.keys()); }', c);
+    const answer = async () => { hear({id: last, ok: true}); await flush(); };
     await ask(); hear({fatal: 'not found'}); await flush(); c.stop_current_engine(); did();
     await ask(); eq('NATIVE-RELAUNCH: a living host is only asked to analyse', did(), ['analyse']);
-    hear({id: c.native_last(), info: {depth: 1}});
+    hear({id: last, info: {depth: 1}});
     hear({fatal: 'gone'}); await flush(); await ask(); await ask(); const before = did(); await answer();
     eq('NATIVE-RELAUNCH: after a death the whole configure goes first, once, and every analyse waits for its answer', [before, did()], [['configure 1600 atomic'], ['analyse', 'analyse']]);
     eq('NATIVE-RELAUNCH: a search lost to a host that had answered may be asked again, one to a host that is not there may not', failed, [true, false]);
@@ -12572,33 +12569,28 @@ const G1 = (() => {
     const psrc = panelSource();
     const loc = (l) => JSON.parse(fs.readFileSync(`${ROOT}/src/i18n/locales/${l}.json`, 'utf8'));
     const de = loc('de');
-    const port = {msg: null, gone: null, disconnect() {}, onMessage: {addListener: (f) => { port.msg = f; }}, onDisconnect: {addListener: (f) => { port.gone = f; }}};
-    const c = vm.createContext({console: {log() {}, warn() {}, error() {}}, shown: [], want: 'n1', Map, Error, TypeError, String, RegExp, Object,
+    const port = {msg: null, gone: null, postMessage() {}, disconnect() {}, onMessage: {addListener: (f) => { port.msg = f; }}, onDisconnect: {addListener: (f) => { port.gone = f; }}};
+    const c = vm.createContext({console: {log() {}, warn() {}, error() {}}, shown: [], setTimeout, clearTimeout, Map, Error, TypeError, String, RegExp, Object,
         chrome: {runtime: {connect: () => port}}});
     c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8'), c);
     c.MephistoI18n.setFallback(loc('en'));
     c.MephistoI18n.setStrings('de', de);
     delete c.i18n;   // the panel's own wrapper, not the harness passthrough
-    vm.runInContext(`var native_bg_port = null, native_bg_port_name = null, native_pending = new Map();
-        var config = {engine: 'cloud'}; function native_port_name() { return want; } function retry_search_later() {}
+    vm.runInContext(`var config = {engine: 'cloud'}; function native_port_name() { return 'n1'; } function retry_search_later() {}
         function uses_native() { return false; } function uses_cloud() { return true; } function cloud_fen_after() { return null; }
         function update_best_move(t) { shown.push(t); } function toggle_calculating() {}
-        ${['i18n', 'esc_html', 'err_line', 'err_code_line', 'err_fail', 'native_error_detail', 'native_host_missing', 'native_bg', 'on_remote_error', 'request_remote_analysis'].map(n => declSrc(psrc, n)).join('\n')}`, c);
-    const pend = () => new Promise((resolve) => { const id = c.native_pending.size + 1; c.native_pending.set(id, {resolve, reject: resolve}); });
+        ${['i18n', 'esc_html', 'err_line', 'err_code_line', 'err_fail', 'native_error_detail', 'native_host_missing', 'native_host', 'native_client', 'on_remote_error', 'request_remote_analysis'].map(n => declSrc(psrc, n)).join('\n')}\n${source('src/scripts/native-client.js')}`, c);
+    const pend = () => c.native_client().send('analyse', {}).catch(e => e);
     const show = (err) => { c.shown.length = 0; c.on_remote_error(err); return c.shown[0]; };
     const frame = (k) => `MPH-E05: ${de['panel.msg.engine_error'].replace('{detail}', de[k])}`;
-    c.native_bg();
     let p = pend();
     port.gone();
     const closed = await p;
     ok('POPUP5-VIS-6: a dropped engine port shows a translated line, not "Native engine background port closed"',
        show(closed) === frame('panel.msg.engine_port_closed'), show(closed));
     ok('POPUP5-VIS-6: ...and the 4PC lane still reads it as "host missing"', c.native_host_missing(closed) === true, closed.message);
-    c.native_bg(); p = pend(); c.want = 'n2'; c.native_bg();
-    const switched = await p;
-    ok('POPUP5-VIS-6: ...an engine switch mid-search is translated too', show(switched) === frame('panel.msg.engine_switched'), show(switched));
-    p = pend(); port.msg({id: 1, error: 'Unknown option: Foo'});
+    p = pend(); port.msg({id: 2, error: 'Unknown option: Foo'});
     const host = await p;
     ok('POPUP5-VIS-6: ...a host error frame keeps the host\'s words inside the translated frame',
        show(host) === `MPH-E05: ${de['panel.msg.engine_error'].replace('{detail}', 'Unknown option: Foo')}`, show(host));
@@ -12608,7 +12600,7 @@ const G1 = (() => {
     const en = loc('en'), bad = [];
     for (const f of fs.readdirSync(ROOT + '/src/i18n/locales').filter(f => f.endsWith('.json'))) {
         const j = loc(f.slice(0, -5));
-        for (const k of ['panel.msg.engine_switched', 'panel.msg.engine_port_closed', 'panel.msg.cloud_no_position'])
+        for (const k of ['panel.msg.engine_port_closed', 'panel.msg.cloud_no_position'])
             if (!j[k] || (f !== 'en.json' && j[k] === en[k])) bad.push(`${f} ${k}`);
     }
     ok('POPUP5-VIS-6: ...in all 14 locales', bad.length === 0, bad);

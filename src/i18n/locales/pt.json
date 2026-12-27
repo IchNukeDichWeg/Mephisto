@@ -281,7 +281,6 @@
   "panel.msg.variant_reason.no_moves_left": "sem lances restantes",
   "panel.msg.variant_reason.three_checks": "três xeques dados",
   "panel.msg.engine_error": "Erro do motor - {detail}",
-  "panel.msg.engine_switched": "o motor foi trocado",
   "panel.msg.engine_port_closed": "a ligação ao motor foi fechada. Recarrega a página",
   "panel.msg.cloud_no_position": "não foi possível determinar a posição atual para o motor na nuvem",
   "panel.msg.engine_keeps_crashing": "O motor está sempre a falhar - escolhe outro nas definições.",
