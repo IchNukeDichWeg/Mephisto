@@ -2672,7 +2672,7 @@ async function runEeReview(eeSync, charmSync) {
         // Their downloaded Stockfish makes every classifier input theirs (engine, depth, lines); without
         // it our closest build searches, and the status says so.
         const tier = eeTier(cfg('rv_ee_tier'));
-        const budget = tier.movetime ? tr('rv.ee_budget_s', '{s}s a position', {s: tier.movetime / 1000}) : tr('rv.ee_budget_depth', 'depth {n}', {n: tier.depth});
+        const budget = tr('rv.ee_budget_depth', 'depth {n}', {n: tier.depth});
         const sf = await sfCached(tier.build);
         let built;
         if (sf) {
@@ -2681,17 +2681,14 @@ async function runEeReview(eeSync, charmSync) {
             fillThinkTime(moves, incrementFromTimeControl(game.tags.TimeControl));
             // without `cancel`, Stop was inert here (up to `go depth 26` per position on four engines)
             await sfSearch(sf, positions, {isCancelled: () => cancel,
-                                           workers: Math.max(1, Math.min(4, +cfg('rv_workers') || 1, +cfg('rv_threads') || 1)),
-                                           depth: tier.depth || EE_DEPTH, movetime: tier.movetime,
-                multipv: EE_MULTIPV,
-                uciMoves: moves.map(m => m.uci),
+                workers: Math.max(1, Math.min(4, +cfg('rv_workers') || 1, +cfg('rv_threads') || 1)),
+                depth: tier.depth, multipv: EE_MULTIPV, uciMoves: moves.map(m => m.uci),
                 onProgress: (frac, i, n) => progress(frac * 0.9, tr('rv.p_position', 'position {i} of {n}', {i, n}))});
             // a cancelled sfSearch resolves like a finished one: fed on, it rendered a fake complete report
             if (cancel) throw new Error('stopped');
             const book = cfg('rv_book') ? await lookupOpening(positions) : {name: null, plies: 0};
             built = assemble(game, positions, moves, book, {variant: 'chess', multipv: EE_MULTIPV,
-                limitKind: tier.movetime ? 'movetime' : 'depth',
-                limitValue: tier.movetime || tier.depth,
+                limitKind: 'depth', limitValue: tier.depth,
                 engineName: `chess.com's ${sfNiceName(tier.build)}`});
         } else if (tier.build === SF16_BUILD) {
             // the Game Review tiers ARE their engine at a fixed depth; ours at that depth is unmeasured
@@ -3104,7 +3101,7 @@ function wireTierSelect(sfRow) {
     const tierSel = $('rv_ee_tier');
     if (tierSel) {
         tierSel.innerHTML = Object.entries(EE_TIERS).map(([k, t]) => {
-            const bits = [t.movetime ? `${t.movetime / 1000}s a move` : `depth ${t.depth}`];
+            const bits = [`depth ${t.depth}`];
             if (t.rating) bits.push(`~${t.rating} Elo`);
             if (t.match != null) bits.push(`${t.match.toFixed(1)}% match to ${t.matchOf}`);
             return `<option value="${k}">${t.label} - ${bits.join(', ')}</option>`;

@@ -1453,7 +1453,6 @@
   "rv.sf_downloading": "正在下载 chess.com 的 {name}…",
   "rv.sf_removed": "已删除。分析将重新使用我们自己的引擎搜索。",
   "rv.ee_need_engine": "请先下载引擎。",
-  "rv.ee_budget_s": "每个局面 {s} 秒",
   "rv.ee_budget_depth": "深度 {n}",
   "rv.ee_searching_theirs": "正在用 chess.com 自己的 Stockfish 搜索（{budget}，{n} 条线路）…",
   "rv.ee_needs_sf16": "{tier} 需要 chess.com 的 Stockfish 16.1：请先点击下载 Stockfish 16.1。",

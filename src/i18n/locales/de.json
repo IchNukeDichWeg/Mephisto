@@ -1453,7 +1453,6 @@
   "rv.sf_downloading": "{name} von chess.com wird geladen…",
   "rv.sf_removed": "Entfernt. Die Analyse sucht wieder mit unserer eigenen Engine.",
   "rv.ee_need_engine": "Lade zuerst die Engine herunter.",
-  "rv.ee_budget_s": "{s} s pro Stellung",
   "rv.ee_budget_depth": "Tiefe {n}",
   "rv.ee_searching_theirs": "Suche mit chess.coms eigenem Stockfish ({budget}, {n} Linien)…",
   "rv.ee_needs_sf16": "{tier} braucht den Stockfish 16.1 von chess.com: drücke zuerst Stockfish 16.1 herunterladen.",

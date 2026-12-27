@@ -1,7 +1,8 @@
 // Logic checks: ee-host.js, chess.com's own engines on this machine: their sandboxes and their downloads.
 // Run alone with: node test/logic/ee-host.test.js
-const {vm, ok, eq, source} = require('./harness');
+const {vm, ok, eq, source, chessWorld} = require('./harness');
 
+const CORE = chessWorld({}, ['src/scripts/classify-core.js', 'src/options/pages/review/review-core.js']).self.MephistoReviewCore;
 // The module in a world of its own. `sandbox(line, reply)` plays the engine in the hidden frame.
 function eeWorld({sandbox = () => {}, ...state} = {}) {
     const heard = new Set(), live = new Set();
@@ -14,7 +15,7 @@ function eeWorld({sandbox = () => {}, ...state} = {}) {
         return f;
     };
     const c = vm.createContext({console, setTimeout, clearTimeout, setInterval, clearInterval, Promise, Error, URL, Blob, TextDecoder, AbortController, AbortSignal,
-        MephistoReviewCore: {toWhiteCp: (cp) => cp},
+        MephistoReviewCore: CORE,
         chrome: {runtime: {getURL: (p) => p}},
         document: {createElement: frame, body: {appendChild(f) { live.add(f); f.onload(); }}},
         window: {addEventListener: (t, l) => heard.add(l), removeEventListener: (t, l) => heard.delete(l)}, ...state});
@@ -36,6 +37,38 @@ const within = (p, ms) => Promise.race([p, new Promise(r => setTimeout(r, ms, 's
     stop = true;
     eq('Stockfish of chess.com: Stop ends the position under way', await within(run, 5000), 'stopped');
     ok('Stockfish of chess.com: ...and every sandbox and listener is gone', !w.live.size && !w.heard.size, [w.live.size, w.heard.size]);
+})();
+
+// ---- what one position of that search is asked, and what is kept of the answer
+(async () => {
+    const said = [];
+    const w = eeWorld({sandbox: (line, reply) => {
+        said.push(line);
+        if (line === 'uci') reply('uciok');
+        if (line === 'isready') reply('readyok');
+        if (line.startsWith('go')) ['info depth 9 multipv 1 score cp 70 pv a7a6', 'info depth 10 multipv 1 score cp 25 pv e7e5 g1f3', 'info depth 10 multipv 2 score mate -3 pv g8h6',
+            'info depth 11 multipv 1 score cp 90 pv b8c6', 'bestmove e7e5'].forEach(reply);
+    }});
+    const positions = [{fen: 'START', turn: 'w'}, {fen: 'AFTER', turn: 'b'}];
+    await w.ee.sfSearch({js: '', wasm: new ArrayBuffer(4)}, positions, {depth: 10, workers: 1, multipv: 2, uciMoves: ['e2e4']});
+    eq('Stockfish of chess.com: a position is asked with the moves that led to it, at the tier\'s depth',
+       said.filter(l => /^(position|go)/.test(l)), ['position fen START moves', 'go depth 10', 'position fen START moves e2e4', 'go depth 10']);
+    eq('Stockfish of chess.com: ...and keeps the two lines of that depth, from White\'s side', positions.map(p => [p.depth, p.lines.map(l => [Math.sign(l.cp), l.pv.join(' ')])]),
+       [[10, [[1, 'e7e5 g1f3'], [-1, 'g8h6']]], [10, [[-1, 'e7e5 g1f3'], [1, 'g8h6']]]]);
+})().catch((e) => ok('Stockfish of chess.com: one position threw ' + e, false));
+
+// ---- the limits: their Stockfish may be slow but not silent, the classifier has one limit for the whole answer
+(async () => {
+    const talking = (lines) => (line, reply) => {
+        if (line === 'uci') reply('uciok');
+        if (line === 'isready') reply('readyok');
+        if (!/^go/.test(line)) return;
+        for (let i = 1; i <= lines; i++) setTimeout(reply, i * 60, i < 15 ? 'info string still here' : 'bestmove e2e4');
+    };
+    const search = (lines) => settle(eeWorld({sandbox: talking(lines)}).ee.sfSearch({js: '', wasm: new ArrayBuffer(4)}, [{fen: 'F', turn: 'w'}], {depth: 26, workers: 1, uciMoves: [], timeoutMs: 450}));
+    const grade = (lines) => settle(eeWorld({sandbox: talking(lines)}).ee.eeRun({js: '', wasm: new ArrayBuffer(4)}, ['go'], {timeoutMs: 450}));
+    eq('time limits of chess.com\'s engines', await Promise.all([search(15), search(3), search(0), grade(15)]),
+       ['done', 'Stockfish stopped answering', 'Stockfish stopped answering', 'the explanation engine did not answer']);
 })();
 
 // ---- the downloads: a server that goes silent ends one, and a file cut short is not stored

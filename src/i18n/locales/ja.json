@@ -1453,7 +1453,6 @@
   "rv.sf_downloading": "chess.com の {name} をダウンロード中…",
   "rv.sf_removed": "削除しました。分析は再び当方のエンジンで探索します。",
   "rv.ee_need_engine": "先にエンジンをダウンロードしてください。",
-  "rv.ee_budget_s": "1局面 {s} 秒",
   "rv.ee_budget_depth": "深さ {n}",
   "rv.ee_searching_theirs": "chess.com 自身の Stockfish で探索中 ({budget}、{n} 本)…",
   "rv.ee_needs_sf16": "{tier} には chess.com の Stockfish 16.1 が必要です。先に「Stockfish 16.1 をダウンロード」を押してください。",

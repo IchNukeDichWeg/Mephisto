@@ -1453,7 +1453,6 @@
   "rv.sf_downloading": "chess.com의 {name} 다운로드 중…",
   "rv.sf_removed": "삭제했습니다. 분석은 다시 우리 엔진으로 탐색합니다.",
   "rv.ee_need_engine": "먼저 엔진을 다운로드하세요.",
-  "rv.ee_budget_s": "포지션당 {s}초",
   "rv.ee_budget_depth": "깊이 {n}",
   "rv.ee_searching_theirs": "chess.com 자체 Stockfish로 탐색 중 ({budget}, {n}개 라인)…",
   "rv.ee_needs_sf16": "{tier}에는 chess.com의 Stockfish 16.1이 필요합니다. 먼저 Stockfish 16.1 다운로드를 누르세요.",

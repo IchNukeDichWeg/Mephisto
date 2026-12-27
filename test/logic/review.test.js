@@ -620,11 +620,6 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     ok('SIMP-MODEL: ...and clears a target accuracy, so the settings page\'s Error Model reads Custom mix',
        /setCfg\('humanize_target_acc', 0\);\s*setCfg\('humanize_match', false\);/.test(src));
 }
-// ---- OPT-8: the classifier search times out on silence, not on a slow position ----
-{
-    const src = EE_HOST;
-    ok('every engine line re-arms the timer', /if \(m\.type === 'line'\) \{[\s\S]{0,300}?bump\(\);\s*if \(onLine\) onLine\(String\(m\.line\)\);/.test(src));
-}
 // ---- OPT-9: Stop in a batch keeps the finished games ----
 {
     const src = reviewSource();
@@ -1511,7 +1506,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     let dom = fresh();
     const c = vm.createContext({console: {warn() {}}, JSON, Math, String, Promise, $: (id) => (dom && dom[id]) || null,
         renderBatch() {}, progress() {}, renderReport() {}, games: [{tags: {}}], gameText: () => '1. e4 *', selectedGame: () => ({tags: {}}),
-        eeCached: async () => ({}), eeSync() {}, charmSync() {}, eeRow: {sync() {}}, charmRow: {sync() {}}, eeTier: () => ({movetime: 1000, build: 'x', label: 'Card'}), sfCached: async () => ({}),
+        eeCached: async () => ({}), eeSync() {}, charmSync() {}, eeRow: {sync() {}}, charmRow: {sync() {}}, eeTier: () => ({depth: 18, build: 'x', label: 'Card'}), sfCached: async () => ({}),
         buildPositions: () => ({positions: [], moves: []}), sfSearch: async () => { dom = null; }, EE_MULTIPV: 2, EE_DEPTH: 10,
         cfg: () => false, lookupOpening: async () => ({}), assemble: () => ({}), sfNiceName: () => 'SF', SF16_BUILD: 'y',
         eeRun: async () => ({}), eeCommands: () => [], eeElo: () => null, applyEeVerdict() {}, charmCached: async () => null, eeEngineLabel: () => '', eeInstalled: 1, disposeRig() {}, settleStopNote() {},
@@ -6031,7 +6026,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
         let rendered = 0;
         const e = vm.createContext({console: {warn() {}}, JSON, Math, String, Promise, Error, $: (id) => (dom[id] = dom[id] || Object.assign(el(), {addEventListener(ev, f) { this.click = f; }})),
             renderBatch() {}, progress() {}, renderReport() { rendered++; }, games: [{tags: {}}], gameText: () => '1. e4 *', selectedGame: () => ({tags: {}}),
-            eeCached: async () => ({}), charmCached: async () => null, eeSync() {}, charmSync() {}, eeRow: {sync() {}}, charmRow: {sync() {}}, eeTier: () => ({movetime: 1000, build: 'x', label: 'Card'}), sfCached: async () => ({}),
+            eeCached: async () => ({}), charmCached: async () => null, eeSync() {}, charmSync() {}, eeRow: {sync() {}}, charmRow: {sync() {}}, eeTier: () => ({depth: 18, build: 'x', label: 'Card'}), sfCached: async () => ({}),
             buildPositions: () => ({positions: [], moves: []}), sfSearch: async () => {}, EE_MULTIPV: 2, EE_DEPTH: 10,
             cfg: () => false, lookupOpening: async () => ({}), assemble: () => ({}), sfNiceName: () => 'SF', SF16_BUILD: 'y',
             eeCommands: () => [], eeElo: () => null, applyEeVerdict() {}, eeEngineLabel: () => '', eeInstalled: 1, disposeRig() {}});
@@ -6121,7 +6116,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
             away: false, $: (id) => e.away ? null : (dom[id] = dom[id] || Object.assign(el(), {addEventListener(ev, f) { this.click = f; }})),
             progress() {}, renderReport() {}, renderBatch() {}, games: [{tags: {}}], gameText: () => '', selectedGame: () => ({tags: {}}),
             eeCached: () => { reads++; return new Promise(res => pending.push(res)); },
-            eeSync() {}, charmSync() {}, eeRow: {sync() {}}, charmRow: {sync() {}}, eeTier: () => ({movetime: 1000, build: 'sf16', label: 'Card'}), SF16_BUILD: 'sf16',
+            eeSync() {}, charmSync() {}, eeRow: {sync() {}}, charmRow: {sync() {}}, eeTier: () => ({depth: 18, build: 'sf16', label: 'Card'}), SF16_BUILD: 'sf16',
             sfCached: async () => { searches++; return null; }, cfg: () => false, eeInstalled: 1, disposeRig() {}});
         vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, lastNote = null;\n'
             + ['tr', 'awayStatus', 'statusLine', 'stoppingNote', 'stoppedNote', 'settleStopNote', 'note'].map(n => declSrc(rj, n)).join('\n') + '\n\n'

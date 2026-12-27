@@ -1453,7 +1453,6 @@
   "rv.sf_downloading": "chess.com’un {name} motoru indiriliyor…",
   "rv.sf_removed": "Kaldırıldı. Analiz yeniden kendi motorumuzla arama yapacak.",
   "rv.ee_need_engine": "Önce motoru indirin.",
-  "rv.ee_budget_s": "konum başına {s} sn",
   "rv.ee_budget_depth": "derinlik {n}",
   "rv.ee_searching_theirs": "chess.com’un kendi Stockfish’iyle aranıyor ({budget}, {n} varyant)…",
   "rv.ee_needs_sf16": "{tier} için chess.com’un Stockfish 16.1’i gerekli: önce Stockfish 16.1’i indir’e basın.",

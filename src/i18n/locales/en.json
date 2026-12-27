@@ -1453,7 +1453,6 @@
   "rv.sf_downloading": "Downloading chess.com’s {name}…",
   "rv.sf_removed": "Removed. The review will search with our own engine again.",
   "rv.ee_need_engine": "Download the engine first.",
-  "rv.ee_budget_s": "{s}s a position",
   "rv.ee_budget_depth": "depth {n}",
   "rv.ee_searching_theirs": "Searching with chess.com’s own Stockfish ({budget}, {n} lines)…",
   "rv.ee_needs_sf16": "{tier} needs chess.com’s Stockfish 16.1: press Download Stockfish 16.1 first.",

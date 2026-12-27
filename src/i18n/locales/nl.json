@@ -1453,7 +1453,6 @@
   "rv.sf_downloading": "{name} van chess.com downloaden…",
   "rv.sf_removed": "Verwijderd. De analyse zoekt weer met onze eigen engine.",
   "rv.ee_need_engine": "Download eerst de engine.",
-  "rv.ee_budget_s": "{s} s per stelling",
   "rv.ee_budget_depth": "diepte {n}",
   "rv.ee_searching_theirs": "Zoeken met de eigen Stockfish van chess.com ({budget}, {n} varianten)…",
   "rv.ee_needs_sf16": "{tier} heeft de Stockfish 16.1 van chess.com nodig: klik eerst op Stockfish 16.1 downloaden.",

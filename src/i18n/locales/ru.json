@@ -1453,7 +1453,6 @@
   "rv.sf_downloading": "Загрузка {name} от chess.com…",
   "rv.sf_removed": "Удалено. Анализ снова будет считать нашим собственным движком.",
   "rv.ee_need_engine": "Сначала скачайте движок.",
-  "rv.ee_budget_s": "{s} с на позицию",
   "rv.ee_budget_depth": "глубина {n}",
   "rv.ee_searching_theirs": "Поиск собственным Stockfish chess.com ({budget}, линий: {n})…",
   "rv.ee_needs_sf16": "Для {tier} нужен Stockfish 16.1 от chess.com: сначала нажмите «Скачать Stockfish 16.1».",

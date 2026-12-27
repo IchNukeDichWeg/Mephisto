@@ -1453,7 +1453,6 @@
   "rv.sf_downloading": "chess.com का {name} डाउनलोड हो रहा है…",
   "rv.sf_removed": "हटाया गया। विश्लेषण फिर से हमारे अपने इंजन से खोजेगा।",
   "rv.ee_need_engine": "पहले इंजन डाउनलोड करें।",
-  "rv.ee_budget_s": "प्रति पोज़िशन {s} s",
   "rv.ee_budget_depth": "डेप्थ {n}",
   "rv.ee_searching_theirs": "chess.com के अपने Stockfish से खोज रहा है ({budget}, {n} लाइनें)…",
   "rv.ee_needs_sf16": "{tier} के लिए chess.com का Stockfish 16.1 चाहिए: पहले Stockfish 16.1 डाउनलोड करें दबाएँ।",

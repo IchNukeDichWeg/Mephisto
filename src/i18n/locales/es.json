@@ -1453,7 +1453,6 @@
   "rv.sf_downloading": "Descargando {name} de chess.com…",
   "rv.sf_removed": "Eliminado. El análisis volverá a buscar con nuestro propio motor.",
   "rv.ee_need_engine": "Descarga primero el motor.",
-  "rv.ee_budget_s": "{s} s por posición",
   "rv.ee_budget_depth": "profundidad {n}",
   "rv.ee_searching_theirs": "Buscando con el propio Stockfish de chess.com ({budget}, {n} líneas)…",
   "rv.ee_needs_sf16": "{tier} necesita el Stockfish 16.1 de chess.com: pulsa primero Descargar Stockfish 16.1.",
