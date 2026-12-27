@@ -1579,10 +1579,6 @@ async function puzzleNetWanted() {
   } catch { return false; }
 }
 
-// The page-world puzzle probe (it wraps fetch, XHR, WebSocket and Response, all readable by the page)
-// is registered only while Puzzle Capture is on, on PUZZLE PAGES only, reconciled at every worker start.
-// Not gated on Puzzle Mode: that switches on too late for a document_start script.
-const PUZ_PROBE_ID = 'pz';
 // ONE route table for the probe and the debugger capture, pinned against the content script's
 // isPuzzlePage(). /daily is chess.com's Daily Puzzle; daily GAMES live under /game/daily.
 const PUZZLE_ROUTES = {
@@ -1599,63 +1595,37 @@ const PUZZLE_PAGE_URL = (url) => {
   const rs = /^https?:$/.test(u.protocol) && PUZZLE_ROUTES[u.hostname];
   return !!rs && rs.some(r => u.pathname === '/' + r || u.pathname.startsWith('/' + r + '/'));
 };
-let puzProbeChain = Promise.resolve();   // one at a time: a quick off-on must not race its own register
-function syncPuzProbe() {
-  puzProbeChain = puzProbeChain.then(async () => {
-    try {
-      const want = (await storedJson('puzzle_capture', false)) === true;
-      const reg = await chrome.scripting.getRegisteredContentScripts({ids: [PUZ_PROBE_ID]});
-      const have = reg.length > 0;
-      const sameMatches = have && [...(reg[0].matches || [])].sort().join() === [...PUZ_PROBE_MATCHES].sort().join();
-      if (want && !have) {
-        await chrome.scripting.registerContentScripts([{
-          id: PUZ_PROBE_ID, matches: PUZ_PROBE_MATCHES,
-          js: ['src/scripts/puz-probe.js'], world: 'MAIN', runAt: 'document_start', persistAcrossSessions: true,
-        }]);
-      } else if (want && !sameMatches) {
-        await chrome.scripting.updateContentScripts([{id: PUZ_PROBE_ID, matches: PUZ_PROBE_MATCHES}]);
-      } else if (!want && have) {
-        await chrome.scripting.unregisterContentScripts({ids: [PUZ_PROBE_ID]});
-      }
-    } catch (e) { console.warn('Puzzle probe registration failed:', e); }
-  });
-  return puzProbeChain;
+// The probes that run in the page's own world, where the page can see them: each is registered only while its setting
+// is on. puz-probe.js wraps fetch, XHR, WebSocket and Response, so it goes on puzzle pages only; Puzzle Mode is not
+// asked for, it is switched on too late for a script that must be there first. mv-probe.js wraps WebSocket.prototype.send
+// on lichess and calls chess.com's board API, on every page of both sites: a game cannot be told from the URL.
+const PAGE_PROBES = [
+  {id: 'pz', key: 'puzzle_capture', name: 'Puzzle Capture', js: ['src/scripts/puz-probe.js'], matches: PUZ_PROBE_MATCHES},
+  {id: 'mv', key: 'direct_moves', name: 'Direct Moves', js: ['src/scripts/mv-probe.js'],
+    matches: ['*://lichess.org/*', '*://www.chess.com/*', '*://chess.com/*']},
+];
+function syncPageProbe(p) {
+  const ids = [p.id], matches = p.matches;
+  // one at a time: a quick off-on must not race its own register
+  return p.chain = (p.chain || Promise.resolve()).then(async () => {
+    const want = (await storedJson(p.key, false)) === true;
+    const [reg] = await chrome.scripting.getRegisteredContentScripts({ids});
+    if (want && !reg) {
+      await chrome.scripting.registerContentScripts([{
+        id: p.id, matches, js: p.js, world: 'MAIN', runAt: 'document_start', persistAcrossSessions: true,
+      }]);
+    } else if (want && [...(reg.matches || [])].sort().join() !== [...matches].sort().join()) {
+      await chrome.scripting.updateContentScripts([{id: p.id, matches}]);
+    } else if (!want && reg) {
+      await chrome.scripting.unregisterContentScripts({ids});
+    }
+  }).catch(e => console.warn(`${p.name}: probe registration failed:`, e));
 }
-// Direct Moves' page-world probe (mv-probe.js wraps WebSocket.prototype.send on lichess and calls chess.com's
-// board API, both visible to the page) is registered only while Direct Moves is on, reconciled like the
-// puzzle probe. Every page of both sites: a game is not a route that can be told from the URL.
-const MV_PROBE_ID = 'mv';
-const MV_PROBE_MATCHES = ['*://lichess.org/*', '*://www.chess.com/*', '*://chess.com/*'];
-let mvProbeChain = Promise.resolve();
-function syncMvProbe() {
-  mvProbeChain = mvProbeChain.then(async () => {
-    try {
-      const want = (await storedJson('direct_moves', false)) === true;
-      const reg = await chrome.scripting.getRegisteredContentScripts({ids: [MV_PROBE_ID]});
-      const have = reg.length > 0;
-      const sameMatches = have && [...(reg[0].matches || [])].sort().join() === [...MV_PROBE_MATCHES].sort().join();
-      if (want && !have) {
-        await chrome.scripting.registerContentScripts([{
-          id: MV_PROBE_ID, matches: MV_PROBE_MATCHES,
-          js: ['src/scripts/mv-probe.js'], world: 'MAIN', runAt: 'document_start', persistAcrossSessions: true,
-        }]);
-      } else if (want && !sameMatches) {
-        await chrome.scripting.updateContentScripts([{id: MV_PROBE_ID, matches: MV_PROBE_MATCHES}]);
-      } else if (!want && have) {
-        await chrome.scripting.unregisterContentScripts({ids: [MV_PROBE_ID]});
-      }
-    } catch (e) { console.warn('Direct Moves probe registration failed:', e); }
-  });
-  return mvProbeChain;
-}
-syncMvProbe();
-chrome.runtime.onInstalled.addListener(() => { syncMvProbe(); });
-
-syncPuzProbe();
-chrome.runtime.onInstalled.addListener(() => { syncPuzProbe(); });
+const syncPageProbes = () => { for (const p of PAGE_PROBES) syncPageProbe(p); };
+syncPageProbes();
+chrome.runtime.onInstalled.addListener(syncPageProbes);
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && changes.puzzle_capture) syncPuzProbe();
-  if (area === 'local' && changes.direct_moves) syncMvProbe();
+  if (area === 'local') for (const p of PAGE_PROBES) if (changes[p.key]) syncPageProbe(p);
   // any of the three off stops the capture on watched tabs; back on re-arms open puzzle pages
   if (area === 'local' && (changes.puzzle_mode || changes.puzzle_capture || changes.puzzle_capture_cdp)) {
     puzzleNetWanted().then(want => {

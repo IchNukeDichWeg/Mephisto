@@ -208,7 +208,7 @@ function scan(acorn, {read, files}) {
     const worker = manifest.background.service_worker, source = read(worker);
     check({where: 'service worker', has: [...WORKER, ...EXTENSION],
         scripts: [...[...source.matchAll(/^importScripts\(([^)]*)\)/gm)].flatMap(m => quoted(m[1])), worker]});
-    for (const m of source.matchAll(/js: \[([^\]]*)\], world: 'MAIN'/g)) check({where: 'page world', has: PAGE, scripts: quoted(m[1])});
+    for (const m of source.matchAll(/\bjs: \[('[^\]]*)\]/g)) check({where: 'page world', has: PAGE, scripts: quoted(m[1])});
     // the extension's own pages; the options page also loads the module of each of its pages by name
     const html = ['src/popup/popup.html', 'src/offscreen/offscreen.html', manifest.options_ui.page, ...manifest.sandbox.pages];
     for (const file of html) {

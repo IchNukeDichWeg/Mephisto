@@ -249,7 +249,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 (async () => {
     const {fakeClock} = require('../fake-world');
     const read = (f) => fs.readFileSync(ROOT + '/' + f.replace(/^\//, ''), 'utf8');
-    async function worker({local = {}, tabs = [], page, refuse, idle} = {}) {   // page: the document a script in the page's own world finds; refuse: Chrome's words when it takes no debugger
+    async function worker({local = {}, tabs = [], page, refuse, idle, scripts = {}} = {}) {   // scripts: the registered page scripts by id; page: the document a script in the page's own world finds; refuse: Chrome's words when it takes no debugger
         const clock = fakeClock(), heard = {}, did = [], store = {local: {...local}, session: {}};
         const event = (name) => ({addListener: (f) => (heard[name] ||= []).push(f), removeListener() {}, hasListener: () => false});
         const fire = (name, ...a) => (heard[name] || []).forEach(f => f(...a));
@@ -267,7 +267,8 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
             storage: {local: area('local'), session: area('session'), onChanged: event('changed')},
             debugger: rest({getTargets: (cb) => answer([], cb), attach: (t, v, cb) => { did.push('attach ' + t.tabId); chrome.runtime.lastError = refuse && {message: refuse}; cb(); chrome.runtime.lastError = undefined; }, detach: (t, cb) => { did.push('detach ' + t.tabId); answer(undefined, cb); },
                 sendCommand: (t, m, o, cb) => { did.push(`${m} ${t.tabId}`); return answer(m === 'Network.getResponseBody' ? {body: '{"puzzles":1}', base64Encoded: false} : {}, cb); }}, 'debugger'),
-            scripting: {getRegisteredContentScripts: async () => [], registerContentScripts: async () => {}, unregisterContentScripts: async () => {}, updateContentScripts: async () => {},
+            scripting: {getRegisteredContentScripts: async ({ids}) => ids.filter(id => scripts[id]).map(id => structuredClone(scripts[id])), registerContentScripts: async (l) => { await new Promise(r => clock.setTimeout(r, 50)); l.forEach(s => { did.push('register ' + s.id); scripts[s.id] = structuredClone(s); }); },
+                unregisterContentScripts: async ({ids}) => ids.forEach(id => { did.push('unregister ' + id); delete scripts[id]; }), updateContentScripts: async (l) => l.forEach(s => { did.push('update ' + s.id); Object.assign(scripts[s.id], structuredClone(s)); }),
                 // the two reads of a delivery: the content script's channel id, then the page's own world
                 executeScript: async (o) => { if (page && !o.args) return [{result: vm.runInNewContext(`(${o.func})()`, {document: page})}];
                     if (o.world === 'MAIN') did.push(`page ${o.target.tabId} ${o.args.join(' ')}`); return [{result: 'sid', documentId: 'doc'}]; }},
@@ -280,7 +281,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
         vm.runInContext(read('src/scripts/background-script.js'), c, {filename: 'background-script.js'});
         await clock.run(20000);
         did.length = 0;
-        return {store, did, fire, clock,
+        return {store, did, fire, clock, scripts,
             // the reply, or 'no answer' when the worker neither replies nor promises to
             async ask(msg, tab = 5, url) {   // tab: the asking tab's id, or the whole sender of a page that is no tab's
                 let got = 'no answer';
@@ -371,12 +372,12 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
             [await body(w, 'https://lichess.org/api/storm/puzzles'), await body(w, 'https://lichess.org/api/timeline')], [['Network.getResponseBody 7', 'page 7 sidc {"puzzles":1}'], []]);
         eq('WORKER: ...a game page is left alone', await load(w, {id: 8, url: 'https://lichess.org/abcdefgh'}), []);
         for (const key of Object.keys(on)) {
-            const v = await worker({local: on, tabs: [storm]});
+            const v = await worker({local: on, tabs: [storm, {id: 8, url: 'https://lichess.org/abcdefgh'}]});
             await load(v, storm);
             await v.set(key, 'false');
-            const off = v.did.splice(0);
+            const off = v.did.splice(0).filter(d => !d.includes('register'));
             await v.set(key, 'true');
-            eq(`WORKER: ...${key} switched off lets go of the open tab, and back on takes it again`, [off, v.did.splice(0)], [['detach 7'], ['attach 7', 'Network.enable 7']]);
+            eq(`WORKER: ...${key} switched off lets go of the open tab, and back on takes it again, a game page not`, [off, v.did.splice(0).filter(d => !d.includes('register'))], [['detach 7'], ['attach 7', 'Network.enable 7']]);
         }
         const odd = [];
         for (const v of ['"true"', 'oops']) odd.push(await load(await worker({local: {...on, puzzle_capture_cdp: v}, tabs: [storm]}), storm));
@@ -386,13 +387,32 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
         eq('WORKER: ...and so does a reload after a switch the worker did not hear', await load(r, storm), ['detach 7']);
     }
     {
+        // The probes in the page's own world, which the page can see: registered exactly while their setting is on
+        const PZ = vm.runInNewContext(decls(workerSource(), ['PUZZLE_ROUTES', 'PUZ_PROBE_MATCHES']) + 'PUZ_PROBE_MATCHES'), MV = ['*://lichess.org/*', '*://www.chess.com/*', '*://chess.com/*'];
+        for (const [id, key, file, matches] of [['pz', 'puzzle_capture', 'puz-probe', PZ], ['mv', 'direct_moves', 'mv-probe', MV]]) {
+            const want = {id, matches, js: [`src/scripts/${file}.js`], world: 'MAIN', runAt: 'document_start', persistAcrossSessions: true}, start = async (v, list) => {
+                const w = await worker({local: v == null ? {} : {[key]: v}, scripts: {other: {id: 'other'}, ...(list && {[id]: {...want, matches: list}})}}); delete w.scripts.other; return w; };
+            eq(`PROBE: ${file} is not there before ${key} was ever on, nor after it was off`, [(await start(null)).scripts, (await start('false', matches)).scripts, (await start('"true"')).scripts], [{}, {}, {}]);
+            eq('PROBE: ...an older list of pages is put right at the start', [(await start('true')).scripts, (await start('true', ['*://lichess.org/*'])).scripts], [{[id]: want}, {[id]: want}]);
+            const w = await start('true', [...matches].reverse());
+            await w.set(key, 'true');
+            eq('PROBE: ...a right one is left alone, whatever its order', [w.did, w.scripts[id].matches], [[], [...matches].reverse()]);
+            await w.set(key, 'false');
+            const off = {...w.scripts}, installed = async (v) => { w.store.local[key] = v; w.fire('runtime.onInstalled', {reason: 'update'}); await w.clock.run(2000); return {...w.scripts}; };
+            eq('PROBE: ...it goes with the switch, and an update of the extension looks again', [off, await installed('true'), await installed('false')], [{}, {[id]: want}, {}]);
+            w.store.local[key] = 'true'; w.fire('changed', {[key]: {}}, 'local'); await w.clock.run(10);
+            await w.set(key, 'false');
+            eq('PROBE: ...switched on and off again before Chrome has registered it, it is off', w.scripts, {});
+        }
+    }
+    {
         const tab = {id: 7, url: 'https://lichess.org/storm'}, w = await worker({local: {puzzle_mode: 'true', puzzle_capture: 'true', puzzle_capture_cdp: 'true'}, tabs: [tab]});
         eq('WORKER: the click warm-up attaches once and answers', [await w.ask({cdpWarm: true}, 7), await w.ask({cdpWarm: true}, 7), w.did.splice(0)], [{ok: true}, {ok: true}, ['attach 7']]);
         w.fire('tabs.onUpdated', 7, {status: 'complete'}, tab); await w.clock.run(2000); w.did.length = 0;
         await w.set('puzzle_capture', 'false');
-        eq('WORKER: ...and marks the tab as Autoplay\'s, so the end of the capture keeps it attached', w.did.splice(0), ['Network.disable 7']);
+        eq('WORKER: ...and marks the tab as Autoplay\'s, so the end of the capture keeps it attached', w.did.splice(0).filter(d => !d.includes('register')), ['Network.disable 7']);
         w.fire('debugger.onDetach', {tabId: 7}); await w.set('puzzle_capture', 'true'); await w.set('puzzle_capture', 'false');
-        eq('WORKER: ...until the debugger is detached', w.did.splice(0), ['attach 7', 'Network.enable 7', 'detach 7']);
+        eq('WORKER: ...until the debugger is detached', w.did.splice(0).filter(d => !d.includes('register')), ['attach 7', 'Network.enable 7', 'detach 7']);
     }
 })().catch(e => { fails++; console.log('FAIL WORKER checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.328 SYS-3 / PAGE-5: switching the debugger capture off stops it on open tabs ----
@@ -624,48 +644,6 @@ function relay(extra = {}, src = '') {
     (async () => eq('SYS-4: a worker restart takes back the tabs that answer us, not one that only DevTools is on, and for the capture only while it is wanted',
         [await adopt(true), await adopt(false)], [['1,2', '1'], ['1,2', '']]))();
 }
-// ---- audit 3.1.329 PAGE-2: the puzzle probe is registered for the puzzle routes only ----
-{
-    const b = workerSource();
-    const cs = contentSource();
-    const probe = decls(b, ['storedJson', 'PUZ_PROBE_ID', 'PUZZLE_ROUTES', 'PUZ_PROBE_MATCHES', 'PUZZLE_PAGE_URL', 'puzProbeChain', 'syncPuzProbe']);
-    const calls = [];
-    const mk = (existing) => {
-        calls.length = 0;
-        const c = vm.createContext({console, chrome: {
-            storage: {local: {get: async () => ({puzzle_capture: 'true'})}},
-            scripting: {getRegisteredContentScripts: async () => existing,
-                registerContentScripts: async (x) => calls.push(['register', x[0].matches]),
-                updateContentScripts: async (x) => calls.push(['update', x[0].matches]),
-                unregisterContentScripts: async () => calls.push(['unregister'])}}});
-        vm.runInContext(probe.replace(/^const /gm, 'var ').replace(/^let /gm, 'var '), c);
-        return c;
-    };
-    // Chrome match pattern -> RegExp: scheme *, exact host, path glob.
-    const toRe = (p) => { const m = p.match(/^\*:\/\/([^/]+)(\/.*)$/); return new RegExp('^https?://' + m[1].replace(/\./g, '\\.') + m[2].replace(/[.?+]/g, '\\$&').replace(/\*/g, '.*') + '$'); };
-    const isPuzSrc = decls(cs, ['LI_PUZZLE_ROUTE', 'CC_PUZZLE_ROUTE', 'isPuzzlePage']);
-    const isPuz = (url) => { const u = new URL(url); const c = vm.createContext({site: /lichess/.test(u.host) ? 'lichess' : 'chesscom', location: {pathname: u.pathname}}); vm.runInContext(isPuzSrc, c); return vm.runInContext('isPuzzlePage()', c); };
-    const urls = ['https://lichess.org/training', 'https://lichess.org/training/mateIn2', 'https://lichess.org/storm', 'https://lichess.org/racer/abcd',
-        'https://lichess.org/streak', 'https://www.chess.com/puzzles/rated', 'https://www.chess.com/puzzles/rush', 'https://chess.com/puzzles',
-        'https://www.chess.com/lessons/practice/foo', 'https://www.chess.com/daily-chess-puzzle', 'https://www.chess.com/daily',
-        'https://lichess.org/abcdEFGH', 'https://lichess.org/', 'https://lichess.org/tv', 'https://www.chess.com/game/live/123456789',
-        'https://www.chess.com/game/daily/123', 'https://www.chess.com/play/online', 'https://www.chess.com/home'];
-    (async () => {
-        let c = mk([]);
-        await vm.runInContext('syncPuzProbe()', c);
-        const m = calls[0] && calls[0][1] || [];
-        const res = (url) => m.some(p => toRe(p).test(url));
-        const wrong = urls.filter(u => res(u) !== isPuz(u));
-        ok('PAGE-2: a fresh registration matches exactly the pages isPuzzlePage() calls puzzle pages (no game page)',
-           calls.length === 1 && calls[0][0] === 'register' && wrong.length === 0 && !res('https://www.chess.com/game/live/123456789'), wrong);
-        c = mk([{id: 'pz', matches: ['*://lichess.org/*', '*://www.chess.com/*', '*://chess.com/*']}]);
-        await vm.runInContext('syncPuzProbe()', c);
-        ok('PAGE-2: an older whole-site registration is narrowed in place', calls.length === 1 && calls[0][0] === 'update' && calls[0][1].length === m.length, calls);
-        c = mk([{id: 'pz', matches: [...m].reverse()}]);
-        await vm.runInContext('syncPuzProbe()', c);
-        ok('PAGE-2: an up-to-date registration is left alone', calls.length === 0, calls);
-    })();
-}
 // ---- audit 3.1.329 PAGE-4: no trace line keeps the extension id ----
 {
     const b = workerSource();
@@ -713,7 +691,7 @@ function relay(extra = {}, src = '') {
 {
     const b = workerSource();
     const cs = contentSource();
-    const probe = decls(b, ['PUZ_PROBE_ID', 'PUZZLE_ROUTES', 'PUZ_PROBE_MATCHES', 'PUZZLE_PAGE_URL']);
+    const probe = decls(b, ['PUZZLE_ROUTES', 'PUZ_PROBE_MATCHES', 'PUZZLE_PAGE_URL']);
     const c = vm.createContext({URL});
     try { vm.runInContext(probe + ';this.page = PUZZLE_PAGE_URL; this.M = PUZ_PROBE_MATCHES;', c); } catch (err) { console.log('slice threw: ' + err.message); }
     const toRe = (p) => { const m = p.match(/^\*:\/\/([^/]+)(\/.*)$/); return new RegExp('^https?://' + m[1].replace(/\./g, '\\.') + m[2].replace(/[.?+]/g, '\\$&').replace(/\*/g, '.*') + '$'); };
@@ -872,38 +850,6 @@ function relay(extra = {}, src = '') {
     vm.runInContext('askAgain(new Error("backend click refused"), 1)', c);
     ok('SWALLOW-1: any other failed click still re-pushes the position as a resume', c.pushes === 1 && vm.runInContext('resumePush', c) === true);
 }
-// ---- audit 3.1.330 SYSA-1 / PAGEB-2: switching the debugger capture on re-arms tabs already on a puzzle page ----
-(async () => {
-    const b = workerSource();
-    const li = b.indexOf('chrome.storage.onChanged.addListener((changes, area) => {\n  if (area === \'local\' && changes.puzzle_capture) syncPuzProbe();');
-    const lj = b.indexOf('\n});\n', li) + 5;
-    const ri = b.indexOf('function puzzleNetRearm() {');
-    const rearm = ri < 0 ? '' : b.slice(ri, b.indexOf('\n}\n', ri) + 3);
-    const routes = decls(b, ['PUZZLE_ROUTES', 'PUZ_PROBE_MATCHES', 'PUZZLE_PAGE_URL']);
-    const run = async (want, tabs) => {
-        const enabled = [], stopped = [];
-        let listener = null;
-        const c = vm.createContext({console, Promise, URL,
-            puzzleNetTabs: new Set([5]), syncPuzProbe: () => {},
-            puzzleNetWanted: async () => want,
-            puzzleNetStop: (id) => stopped.push(id),
-            puzzleNetEnable: async (id) => { enabled.push(id); },
-            chrome: {runtime: {}, storage: {onChanged: {addListener: (f) => { listener = f; }}},
-                tabs: {query: (q, cb) => cb(tabs)}}});
-        vm.runInContext(routes.replace(/^const /gm, 'var ') + rearm + b.slice(li, lj), c);
-        listener({puzzle_capture_cdp: {newValue: want ? 'true' : 'false'}}, 'local');
-        for (let k = 0; k < 5; k++) await new Promise(r => setTimeout(r, 0));
-        return {enabled, stopped};
-    };
-    const tabs = [{id: 1, url: 'https://www.chess.com/puzzles/rush'}, {id: 2, url: 'https://lichess.org/storm'},
-        {id: 3, url: 'https://www.chess.com/game/live/123'}, {id: 4, url: 'https://lichess.org/abcdEFGH'}];
-    const on = await run(true, tabs);
-    ok('SYSA-1: switching the capture on attaches every tab already on a puzzle page, and no other',
-       on.enabled.join() === '1,2' && on.stopped.length === 0, on);
-    const off = await run(false, tabs);
-    ok('SYSA-1: switching it off still stops the watched tabs and attaches nothing',
-       off.enabled.length === 0 && off.stopped.join() === '5', off);
-})().catch(e => { fails++; console.log('FAIL SYSA-1 checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.330 PAGEB-3: a capture attach that outlived its page or its setting is undone ----
 (async () => {
     const b = workerSource();
