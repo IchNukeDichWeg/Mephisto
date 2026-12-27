@@ -6,6 +6,8 @@ const decls = (src, ...names) => names.map((n) => declSrc(src, n)).join('\n') + 
 // The declaration a source head such as 'function name(' starts.
 const declOf = (src, head) => declSrc(src, head.match(/\b(?:function\*?\s+|const\s+|let\s+|var\s+|class\s+)([\w$]+)/)[1]) + '\n';
 
+const {moduleBody} = require('../fake-page');
+
 // What frees the page's engines, for a context that runs a function which does
 const FREE = decls(analysisSource(), 'freeEngine', 'freeHuman');
 // The page's two engine columns, as text for a context and as an object for its globals
@@ -115,20 +117,18 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
 
 // ==== AGENT ANALYSIS CHECKS (engine vs engine, shogi / xiangqi) ====
 {
-    // The match's rules, executed: the REAL block sliced out of analysis.js, the real chess.js, and
+    // The match's rules, executed: the REAL file match.js, the real chess.js, and
     // the real PGN parser for the round trip. The loop itself needs engines; this pins what decides
     // a game and what gets written down about it.
     console.log('\nengine vs engine match:');
     const aj = analysisSource();
-    const s0 = aj.indexOf('const MATCH_VARIANTS'), s1 = aj.indexOf('const matchStatus =');
-    ok('the match block can be sliced', s0 > 0 && s1 > s0);
     const mctx = {console};
     mctx.self = mctx;
     vm.createContext(mctx);
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), mctx);
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), mctx);
     vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), mctx);
-    vm.runInContext('const Core = self.MephistoReviewCore;' + decls(aj, 'tr', 'moveText') + aj.slice(s0, s1), mctx);
+    vm.runInContext(decls(aj, 'tr') + moduleBody(source('src/options/pages/analysis/match.js')).body, mctx);
     const run = (code) => vm.runInContext(code, mctx);
     const out = (fen, moves, plies = 0, v = 'chess') => run(`(() => { const c = new Chess('${v}'${fen ? `, '${fen}'` : ''});
         for (const m of ${JSON.stringify(moves)}) c.move(m); return matchOutcome(c, ${plies}); })()`);

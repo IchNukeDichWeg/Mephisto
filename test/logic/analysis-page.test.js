@@ -1,7 +1,7 @@
 // Logic checks: the Analysis page as a whole. The real analysis.js and large-board.js run on the page's real
 // HTML (test/fake-page.js) with stand-in engines that write down every load, search, stop and dispose.
 // Run alone with: node test/logic/analysis-page.test.js
-const {vm, source, largeBoardSource, chessWorld, ok, eq} = require('./harness');
+const {vm, source, largeBoardSource, ANALYSIS_FILES, chessWorld, ok, eq} = require('./harness');
 const {fakePage, fakeWindow, moduleBody, sink} = require('../fake-page');
 
 const PAGE = 'src/options/pages/analysis/', HTML = source(PAGE + 'analysis.html');
@@ -79,7 +79,7 @@ async function visit(conf = {}, {hold = () => false} = {}) {
     // the real base class; only what the store would fill in is left out
     vm.runInContext(moduleBody(source('src/options/util/SettingsPage.js')).body.replace('export class SettingsPage', 'var SettingsPage = class'), w);
     vm.runInContext('Object.assign(SettingsPage.prototype, {registerFormElement() {}, pullConfigValues() {}, wireFilter() {}});', w);
-    vm.runInContext(moduleBody(source(PAGE + 'analysis.js')).body, w);
+    vm.runInContext(moduleBody(ANALYSIS_FILES.slice(1).map(f => source(f)).join('\n')).body, w);
     const run = (code) => vm.runInContext(code, w);
     const settle = async () => { for (let i = 0; i < 30; i++) await new Promise(r => setImmediate(r)); };
     const page = {leave: () => visiting.abort(), w, P, log, built, run, settle, $: (id) => P.byId[id],
