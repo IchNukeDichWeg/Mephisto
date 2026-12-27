@@ -1,6 +1,6 @@
 // Logic checks: the content scripts (content-script.js, panel-board.js, bot-games.js).
 // Run alone with: node test/logic/content-script.test.js
-const {fs, vm, ROOT, ok, chessWorld, fakeChrome, eq, declSrc, declsOf, source, panelSource, contentSource, workerSource} = require('./harness');
+const {fs, vm, ROOT, ok, chessWorld, fakeChrome, eq, declSrc, declsOf, source, panelSource, contentSource} = require('./harness');
 // what isPuzzlePage reads
 const PUZZLE_ROUTES = ['LI_PUZZLE_ROUTE', 'CC_PUZZLE_ROUTE'];
 // the panel's chess helpers, as the page's drawings take them
@@ -3847,7 +3847,6 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
 // ---- CC-SETUP: a chess.com /analysis position set up for Black is Black to move (it was analysed for White) ----
 {
     const cs = contentSource();
-    const bg = workerSource();
     try {
         let now = 1e6, sent = 0, answer = null;
         const c = vm.createContext({Date: {now: () => now}, String, URL, location: {pathname: '/analysis'},
@@ -3895,8 +3894,6 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     const fn = declSrc(cs, 'turnFromContext');
     ok('...the move-list parity starts from it too, ahead of the URL ?fen= (the page may have been set up since)', /firstTurn = chesscomSetupTurn\(\) \|\| chesscomUrlFenTurn\(\) \|\| 'w';/.test(fn));
     ok('...the navigate hook is registered', /self\.navigation\?\.addEventListener\('navigate', ccSetupOnNavigate\)/.test(cs));
-    ok('...the worker reads the header on chess.com /analysis tabs only, in the MAIN world',
-       /if \(msg\.ccStartFen\) \{[^]{0,200}chess\\\.com\\\/analysis\(/.test(bg) && /msg\.ccStartFen[^]{0,700}world: 'MAIN'[^]{0,250}getHeaders\?\.\(\)\?\.FEN/.test(bg));
 }
 
 // Issue 3: chess.com's coordinate options, as its board renders them (shared.eager bundle, read

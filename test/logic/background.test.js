@@ -250,7 +250,7 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
 (async () => {
     const {fakeClock} = require('../fake-world');
     const read = (f) => fs.readFileSync(ROOT + '/' + f.replace(/^\//, ''), 'utf8');
-    async function worker({local = {}, tabs = []} = {}) {
+    async function worker({local = {}, tabs = [], page} = {}) {   // page: the document a script in the page's own world finds
         const clock = fakeClock(), heard = {}, did = [], store = {local: {...local}, session: {}};
         const event = (name) => ({addListener: (f) => (heard[name] ||= []).push(f), removeListener() {}, hasListener: () => false});
         const fire = (name, ...a) => (heard[name] || []).forEach(f => f(...a));
@@ -270,7 +270,8 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
                 sendCommand: (t, m, o, cb) => { did.push(`${m} ${t.tabId}`); return answer(m === 'Network.getResponseBody' ? {body: '{"puzzles":1}', base64Encoded: false} : {}, cb); }}, 'debugger'),
             scripting: {getRegisteredContentScripts: async () => [], registerContentScripts: async () => {}, unregisterContentScripts: async () => {}, updateContentScripts: async () => {},
                 // the two reads of a delivery: the content script's channel id, then the page's own world
-                executeScript: async (o) => { if (o.world === 'MAIN') did.push(`page ${o.target.tabId} ${o.args.join(' ')}`); return [{result: 'sid', documentId: 'doc'}]; }},
+                executeScript: async (o) => { if (page && !o.args) return [{result: vm.runInNewContext(`(${o.func})()`, {document: page})}];
+                    if (o.world === 'MAIN') did.push(`page ${o.target.tabId} ${o.args.join(' ')}`); return [{result: 'sid', documentId: 'doc'}]; }},
             action: rest({setPopup() {}}, 'action'), offscreen: {createDocument: async () => {}, closeDocument: async () => {}}, windows: {update: async () => {}},
         };
         const c = vm.createContext({chrome, console: {log() {}, warn() {}, error() {}, debug() {}, info() {}}, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout, setInterval: () => 0, clearInterval() {},
@@ -282,9 +283,9 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
         did.length = 0;
         return {store, did, fire, clock,
             // the reply, or 'no answer' when the worker neither replies nor promises to
-            async ask(msg, tab = 5) {
+            async ask(msg, tab = 5, url) {
                 let got = 'no answer';
-                fire('runtime.onMessage', msg, {id: 'ext', tab: {id: tab}, documentId: 'd' + tab}, (r) => { got = r; });
+                fire('runtime.onMessage', msg, {id: 'ext', tab: {id: tab, url}, documentId: 'd' + tab}, (r) => { got = r; });
                 await clock.run(2000);
                 return got;
             },
@@ -309,6 +310,16 @@ const decls = (src, names) => names.map(n => declSrc(src, n)).join('\n') + '\n';
         const start = [await w.ask({startUpdate: true}), w.did.splice(0)], at = w.store.local.mephisto_autostart_update;
         ok('WORKER: "Update" opens Settings and arms the install with the time of the click', JSON.stringify(start) === '[{"ok":true},["open chrome-extension://ext/src/options/options.html#settings/general"]]'
             && at >= before && at <= Date.now(), [start, at]);
+    }
+    {
+        const FEN = 'r3k2r/pp3ppp/2n1bn2/3pp3/3P4/2N1PN2/PP3PPP/R1BQ1RK1 b kq - 0 1', board = (game) => ({querySelector: (q) => q === 'wc-chess-board' ? {game} : null});
+        const start = await worker({page: board({getHeaders: () => ({FEN})})}), drill = {ccPracticeFen: true}, setup = {ccStartFen: true}, cc = 'https://www.chess.com/';
+        eq('WORKER: a practice drill and an analysis board on chess.com give the start position their board holds',
+            [await start.ask(drill, 5, cc + 'practice/custom?a=1'), await start.ask(setup, 5, cc + 'analysis'), await start.ask(setup, 5, cc + 'analysis/game/live/9')], [{fen: FEN}, {fen: FEN}, {fen: FEN}]);
+        eq('WORKER: ...a game page, the other one\'s page and a look-alike address are not read', [await start.ask(setup, 5, cc + 'game/live/9'), await start.ask(setup, 5, cc + 'practice/custom'), await start.ask(setup, 5, cc + 'analysis-board'),
+            await start.ask(drill, 5, cc + 'analysis'), await start.ask(drill, 5, 'https://evil.example/www.chess.com/practice/custom')].map(r => r.error), [...Array(3).fill('not an analysis tab'), ...Array(2).fill('not a practice tab')]);
+        eq('WORKER: ...a normal game has no such header, and a board that throws is an error', [await (await worker({page: board({getHeaders: () => ({})})})).ask(setup, 5, cc + 'analysis'),
+            await (await worker({page: board({getHeaders() { throw new Error('gone'); }})})).ask(setup, 5, cc + 'analysis')], [{fen: null}, {error: 'Error: gone'}]);
     }
     {
         const storm = {id: 7, url: 'https://lichess.org/storm'}, on = {puzzle_mode: 'true', puzzle_capture: 'true', puzzle_capture_cdp: 'true'};
