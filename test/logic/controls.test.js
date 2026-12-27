@@ -38,6 +38,7 @@ function world({width = 1200, height = 800, zoom = 1} = {}) {
     w.over(a); eq('...and the text is read then, so a change of language needs nothing', tip.up, 'Zuerst');
     w.over(w.el(null)); eq('...an element without one hides it', tip.up, null);
     w.over(a); w.root.fire('mouseout', {relatedTarget: 'outside'}); eq('...and so does leaving the root', tip.up, null);
+    b.dataset.key = 'A'; w.over(b); eq('...a hotkey stands at its end', tip.up, 'Second (A)');
     w.over(w.el('')); eq('...an empty text shows nothing', tip.up, null);
     w.wire(); w.wire(); eq('a second call adds no tip and no listener', [w.tips.length, w.root.on.mouseover.length, w.document.on.keydown.length], [1, 1, 1]);
     tip.isConnected = false; w.wire(); eq('...it puts back one that left the page', [w.host.kids.length, tip.isConnected], [2, true]);

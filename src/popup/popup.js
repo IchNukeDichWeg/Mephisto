@@ -248,7 +248,7 @@ function apply_language() {
     MephistoI18n.apply(PANEL_ROOT);
     sync_elo_slider();        // its label is written in code, in the language now loaded
     try { self.MephistoContent?.labelBar?.(); } catch (e) { /* toolbar bubble: no title bar */ }
-    annotate_hotkey_labels(); // the "(A)" suffixes are appended to label text -- redo them after
+    annotate_hotkey_labels(); // "Space" is a word too
     repaint_turn_switch();    // these two are written in code, so they follow the language only when repainted
     update_snap_follow_button();
     repaint_setup_fen_msg();
@@ -585,7 +585,7 @@ async function initPanel(root, tabId) {
     wire_panel_buttons();
     wire_pick_blur(PANEL_ROOT);
 
-    annotate_hotkey_labels(); // show each toggle's shortcut next to it, e.g. "Autoplay (A)"
+    annotate_hotkey_labels(); // each toggle's shortcut at the end of its tooltip
     MephistoControls.wireTooltips(PANEL_ROOT, PANEL_TIP_HOST);
     translate_panel();
 

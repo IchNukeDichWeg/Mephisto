@@ -53,7 +53,7 @@ ok('each theme states its scheme, so scrollbars and select lists follow it', /:r
     ok('one ring for the keyboard focus, for every control', /:focus-visible \{ outline: 2px solid var\(--mp-on\); outline-offset: 2px; \}/.test(base));
     const off = sheets.concat('src/options/pages/review/review.css', 'src/options/pages/analysis/analysis.css').flatMap(f =>
         [...plain(read(f)).matchAll(/([^{}]+:focus(?:-visible)?[^{}]*)\{([^{}]*outline:\s*(?:none|0)\b[^{}]*)\}/g)].filter(m => !/border-color|box-shadow/.test(m[2])).map(m => m[1].trim()));
-    eq('...and no sheet takes it away without another sign (a toggle in the panel rings its whole row)', off, ['#quick-settings .qs-cb:focus-visible']);
+    eq('...and no sheet takes it away without another sign', off, []);
     const popup = read('src/popup/popup.html');
     ok('the panel uses nothing of Materialize', !/materialize|waves-|class="[^"]*(?<![\w-])btn\b/.test(popup) && !/materialize/.test(panelCssList));
 }

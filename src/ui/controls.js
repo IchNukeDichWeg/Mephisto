@@ -20,7 +20,7 @@
         const show = (el) => {
             const text = el.getAttribute('data-tooltip');
             if (!text) return hide();
-            tip.textContent = text;
+            tip.textContent = el.dataset.key ? `${text} (${el.dataset.key})` : text;   // the hotkey, where one is bound
             // The toolbar popup zooms its page. A rect is in screen px, but a zoomed tip scales its own left, top
             // and text once more: undone here, its px are the screen's.
             tip.style.zoom = '';

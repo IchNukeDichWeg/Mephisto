@@ -2837,21 +2837,6 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('English config with a German table in memory reloads English; English over English does nothing; German loads',
        !!m && cond(undefined, 'de') === true && cond(undefined, 'en') === false && cond('de', 'en') === true, m && m[1]);
 }
-// ---- audit 3.1.328 OPT-8: clearing a hotkey removes its hint from the panel ----
-{
-    const src = panelSource();
-    const annotate_hotkey_labels_src = declSrc(src, 'annotate_hotkey_labels') + '\n';
-    const removed = [];
-    const hk = {remove: () => removed.push('row')};
-    const label = {querySelector: (s) => (s === '.qs-hk' ? hk : null)};
-    const input = {closest: () => ({querySelector: () => label})};
-    const btn = {dataset: {baseTitle: 'Minimise'}, title: 'Minimise (M)'};
-    const c = vm.createContext({MephistoConfig: {hotkeys: () => ({autoplay: '', compact: '', minimize: ''})}, HOTKEY_TOGGLES: {autoplay: 'qs_autoplay'},
-        PANEL_ROOT: {getElementById: () => input, querySelector: (s) => (s === '.mephisto-overlay-min' ? btn : null)}, hotkey_pretty: k => k});
-    vm.runInContext(annotate_hotkey_labels_src, c);
-    c.annotate_hotkey_labels();
-    ok('the row hint goes, and the title-bar button\'s title loses its key', removed.join() === 'row' && btn.title === 'Minimise', [removed, btn.title]);
-}
 // ---- NATIVE-3: the native analyse carries its MultiPV ----
 {
     const src = panelSource();
@@ -5843,8 +5828,8 @@ print(json.dumps(r))`;
         while ((m = re.exec(css))) out.push({ sels: m[1].trim().replace(/^@[^{]*$/, '').split(',').map(s => s.trim()), body: m[2], at: m.index }); return out; };
     const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
     const rs = rules(css);
-    const green = rs.find(r => r.sels.includes('#quick-settings .qs-row.qs-toggle:has(.qs-cb:checked)') && /background: var\(--mp-on-soft\)/.test(r.body));
-    const hollow = rs.find(r => r.sels.some(s => /\.qs-row\.qs-toggle\.qs-overridden/.test(s) && !/\s\.qs-(cb|label)/.test(s)) && /background: var\(--mp-bg\)/.test(r.body));
+    const green = rs.find(r => r.sels.includes('#quick-settings .qs-pinned .qs-row.qs-toggle:has(.qs-cb:checked)') && /background: var\(--mp-on-soft\)/.test(r.body));
+    const hollow = rs.find(r => r.sels.some(s => /\.qs-row\.qs-toggle\.qs-overridden/.test(s) && !/\s\.qs-(cb|label)/.test(s)) && /background: none/.test(r.body));
     ok('CSS-1 (3.1.335): both rules are found', !!green && !!hollow);
     if (!green || !hollow) return;
     const hs = hollow.sels.find(s => /qs-overridden/.test(s)), gs = spec(green.sels[0]), os = spec(hs);
@@ -5853,7 +5838,7 @@ print(json.dumps(r))`;
     const hover = rs.find(r => r.sels.includes('#quick-settings .qs-row.qs-toggle:hover'));
     const hv = spec(hover.sels[0]);
     ok('CSS-1 (3.1.335): ...and hovering does not repaint it either', (os[0] - hv[0] || os[1] - hv[1] || os[2] - hv[2] || 1) > 0, { overridden: os, hover: hv });
-    ok('CSS-1 (3.1.335): the spec helper agrees with the hunter\'s arithmetic', JSON.stringify(gs) === '[1,4,0]' && JSON.stringify(spec('#quick-settings .qs-row.qs-toggle.qs-overridden')) === '[1,3,0]');
+    ok('CSS-1 (3.1.335): the spec helper agrees with the hunter\'s arithmetic', JSON.stringify(gs) === '[1,5,0]' && JSON.stringify(spec('#quick-settings .qs-row.qs-toggle.qs-overridden')) === '[1,3,0]');
 })();
 (() => {
     // Specificity per Selectors 4: :is/:not/:has take their most specific argument, :where counts 0.
@@ -11899,72 +11884,19 @@ const G1 = (() => {
     ok('...the settings page\'s rebind list prints keys through the same helper, not its own English copy',
        /const pretty = \(k\) => !k \? ' - ' : MephistoConfig\.hotkeyPretty\(k, /.test(gj) && !/'Space'/.test(gj));
 }
-// ---- audit 3.1.343 SHOT-PANEL-12: the "(A)" hotkey hints reach 4.5:1 in every row state and on the title bar ----
+// ---- the hotkey of a switch and of a title-bar button is named at the end of its tooltip ----
 {
-    const psrc = panelSource();
-    const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
-    // an opacity on the hint blends its colour into the background first
-    const blend = (fg, bg, a) => '#' + [1, 3, 5].map(i => Math.round(parseInt(fg.slice(i, i + 2), 16) * a + parseInt(bg.slice(i, i + 2), 16) * (1 - a)).toString(16).padStart(2, '0')).join('');
-    const ratio = contrast;
-    const pal = theme();
-    // the hint's colour per row state, as the stylesheet resolves it (the label's colour when no hint rule sets one)
-    const hintRule = sel => { const m = new RegExp(sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\{([^}]*)\\}').exec(css); return m && (/color:\s*var\(--mp-(\w+)\)/.exec(m[1]) || [])[1]; };
-    const unchecked = hintRule('#quick-settings .qs-toggle .qs-label .qs-hk') || 'dim';
-    const checked = hintRule('#quick-settings .qs-toggle:has(.qs-cb:checked) .qs-label .qs-hk') || (unchecked !== 'dim' ? unchecked : 'text');
-    const hintCss = /const HOTKEY_HINT_CSS = '([^']*)'/.exec(psrc)[1];
-    const op = +((/opacity:\s*([\d.]+)/.exec(hintCss) || [])[1] ?? 1);
-    const rows = [];
-    for (const th of ['light', 'dark']) {
-        const p = pal[th];
-        for (const [state, key, bg] of [['unchecked', unchecked, p.bg], ['hovered', unchecked, p.hair], ['checked', checked, p['on-soft']]])
-            rows.push([th, state, +ratio(blend(p[key], bg, op), bg).toFixed(2)]);
-    }
-    ok('SHOT-PANEL-12: every quick-settings hotkey hint is at least 4.5:1 on its row in both themes (opacity 0.5 left 2.4:1 light, 3.2:1 dark)',
-       rows.every(r => r[2] >= 4.5), rows);
-    // the title-bar buttons say theirs in the tooltip
-    const btn = {dataset: {baseTitle: 'Minimise'}, title: 'Minimise'};
-    const c = vm.createContext({MephistoConfig: {hotkeys: () => ({minimize: 'i'})}, HOTKEY_TOGGLES: {},
-        PANEL_ROOT: {getElementById: () => null, querySelector: s => (s === '.mephisto-overlay-min' ? btn : null)}, hotkey_pretty: k => k.toUpperCase()});
-    vm.runInContext(declSrc(psrc, 'annotate_hotkey_labels'), c);
-    c.annotate_hotkey_labels();
-    c.annotate_hotkey_labels();
-    eq('...a title-bar button has its key in the tooltip, once', btn.title, 'Minimise (I)');
-}
-// ---- audit 3.1.343 SHOT-PANEL-11: the row hints sit at the right edge, no inline margin beats the CSS ----
-{
-    const psrc = panelSource();
-    const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
-    const made = [];
-    const mk = () => { const s = {style: {}, hidden: false}; made.push(s); return s; };
-    const label = {querySelector: () => null, appendChild() {}};
-    const input = {closest: () => ({querySelector: () => label})};
-    const c = vm.createContext({MephistoConfig: {hotkeys: () => ({autoplay: 'a'})}, HOTKEY_TOGGLES: {autoplay: 'qs_autoplay'},
-        document: {createElement: mk}, fit_hotkey_hint() {},
-        PANEL_ROOT: {getElementById: () => input}, hotkey_pretty: k => k.toUpperCase()});
-    vm.runInContext(declSrc(psrc, 'HOTKEY_HINT_CSS') + '\n' + declSrc(psrc, 'annotate_hotkey_labels'), c);
-    c.annotate_hotkey_labels();
-    const [row] = made;
-    ok('SHOT-PANEL-11: the row hint carries no inline margin, so the stylesheet\'s float:right puts it at the right edge (one-line labels, lane 4)',
-       !!row && !/margin/.test(row.style.cssText || '') && /\.qs-label \.qs-hk \{ float: right;/.test(css), row && row.style.cssText);
-}
-// ---- audit 3.1.343 POPUP4-VIS-9: a hint that wraps its label goes, one that is not the cause stays ----
-{
-    const psrc = panelSource();
-    // a fake layout: the text takes `w` px, the hint 30 px unless hidden, the label line is 110 px
-    const fit = (w) => {
-        const hk = {hidden: false};
-        const text = {nodeType: 3, textContent: 'Режим подсказки'};
-        const label = {querySelector: s => (s === '.qs-hk' ? hk : null), childNodes: [text], getClientRects: () => [{}]};
-        const c = vm.createContext({document: {createRange: () => ({selectNodeContents() {},
-            getClientRects: () => (w + (hk.hidden ? 0 : 30) > 110 ? [{top: 0}, {top: 16}] : [{top: 0}])})}});
-        vm.runInContext(declSrc(psrc, 'fit_hotkey_hint'), c);
-        c.fit_hotkey_hint(label);
-        return hk.hidden;
-    };
-    ok('POPUP4-VIS-9: a label that fits alone but wraps with its "(H)" loses the hint', fit(100) === true);
-    ok('POPUP4-VIS-9: ...one that fits with it keeps it, and one that wraps anyway keeps it too', fit(60) === false && fit(140) === false);
-    ok('POPUP4-VIS-9: every row hint is fitted when made and again when its row first gets a size',
-       /fit_hotkey_hint\(label\);\s*if \(typeof ResizeObserver === 'function'\)\s*\(hotkey_hint_fit_obs \|\|= new ResizeObserver\(es => es\.forEach\(e => fit_hotkey_hint\(e\.target\)\)\)\)\.observe\(label\);/.test(declSrc(psrc, 'annotate_hotkey_labels')));
+    let keys = {autoplay: 'a', minimize: 'i'};
+    const label = {dataset: {}}, bare = {dataset: {key: 'H'}}, btn = {dataset: {baseTitle: 'Minimise'}, title: 'Minimise'};
+    const input = (l) => ({closest: () => ({querySelector: () => l})});
+    const c = vm.createContext({MephistoConfig: {hotkeys: () => keys}, HOTKEY_TOGGLES: {autoplay: 'qs_autoplay', help_mode: 'qs_help', premove: 'gone'},
+        PANEL_ROOT: {getElementById: id => ({qs_autoplay: input(label), qs_help: input(bare)})[id] ?? null, querySelector: s => (s === '.mephisto-overlay-min' ? btn : null)},
+        hotkey_pretty: k => k.toUpperCase()});
+    vm.runInContext(declSrc(panelSource(), 'annotate_hotkey_labels'), c);
+    c.annotate_hotkey_labels(); c.annotate_hotkey_labels();
+    eq('HOTKEY-TIP: a bound key is on the switch and on the button, once; an unbound switch has none', [label.dataset.key, 'key' in bare.dataset, btn.title], ['A', false, 'Minimise (I)']);
+    keys = {autoplay: '', minimize: ''}; c.annotate_hotkey_labels();
+    eq('OPT-8 (3.1.328): ...a cleared key goes from both', ['key' in label.dataset, btn.title], [false, 'Minimise']);
 }
 // ---- audit 3.1.343 POPUP4-RARE-7: a stale sheet listener cannot close a freshly opened sheet ----
 {
@@ -12812,17 +12744,12 @@ const G1 = (() => {
 }
 
 {
-    // A toggle's ring sat on its 6px status dot (a 10px square, lost on a checked row's green); it is on the row.
-    try {
-        const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-        const rules = []; const re = /([^{}]+)\{([^{}]*)\}/g; let m;
-        while ((m = re.exec(css))) rules.push({sels: m[1].split(',').map(s => s.trim()), body: m[2]});
-        const row = rules.find(r => r.sels.some(s => /^#quick-settings \.qs-row\.qs-toggle:has\(\.qs-cb:focus-visible\)$/.test(s)));
-        ok('VIS-A11Y-6: a focused toggle rings its whole row', !!row && /outline:\s*2px solid var\(--mp-on\)/.test(row.body), row && row.body.trim());
-        const dot = rules.filter(r => r.sels.includes('#quick-settings .qs-cb:focus-visible'));
-        ok('...and the 6px dot itself draws no ring of its own',
-           dot.length > 0 && dot.every(r => /outline:\s*none/.test(r.body)), dot.map(r => r.body.trim()));
-    } catch (e) { fails++; console.log('FAIL SHOT-PANEL-13 threw: ' + (e && e.stack || e)); }
+    // on and off differ in the knob's place, not in colour alone, in a high-contrast theme too; a screen reader says switch
+    const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8'), html = fs.readFileSync(ROOT + '/src/popup/popup.html', 'utf8');
+    ok('SWITCH: a panel switch moves its knob when on, and keeps its own colours in a high-contrast theme',
+       /\.qs-cb:checked::before \{ transform: translateX\(14px\); \}/.test(css) && /#quick-settings \.qs-cb \{[^}]*forced-color-adjust: none;/.test(css));
+    const boxes = html.match(/<input [^>]*class="qs-cb"[^>]*>/g) || [];
+    ok('...and every one of them is announced as a switch', boxes.length === 14 && boxes.every(b => /role="switch"/.test(b)), boxes.length);
 }
 
 {
