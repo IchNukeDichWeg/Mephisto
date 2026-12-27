@@ -579,15 +579,11 @@ html.dark .rv-ev-strong  { color: #e06060; }
 .rv-str-top3 { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--mp-hair); }
 .rv-str-top3-h { display: block; font-size: 11px; color: var(--mp-dim); margin-bottom: 3px; }
 
-/* human likeness: headline share in text, one thin bar carrying the shape */
-.rv-human-row { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
-.rv-human-row #rv_human_cards { flex: 0 0 auto; margin-bottom: 0; }
-.rv-hchart { flex: 1 1 340px; min-width: 300px; padding: 14px 16px; }
-.rv-hrow { margin-bottom: 16px; }
-.rv-hhead { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; color: var(--mp-text); font-size: 13px; }
-.rv-hnum { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.rv-hsub { color: var(--mp-mute); font-size: 11.5px; }
-.rv-hbar { display: flex; gap: 2px; height: 10px; }
+/* human likeness: a player's card, whose rows are the legend of its bar */
+#rv_human_cards { grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 380px)); margin-top: 12px; }
+.rv-hbar { display: flex; gap: 2px; height: 10px; margin: 12px 0 8px; }
+#rv_human_cards .rv-kv i { display: inline-block; width: 8px; height: 8px; margin-inline-end: 7px; border-radius: 2px; }
+.rv-hodd { margin-top: 10px; }
 /* first choice carries the most contrast in both themes, so the light ramp runs dark to light.
    Palette check (CIEDE2000, protan by Machado 2009): light on #ffffff every step >= 3.4:1, adjacent
    steps >= 13.8 normal / 13.6 protan; dark on #16171b every step >= 3.5:1, >= 13.6 / 12.1 */
@@ -602,9 +598,6 @@ html.dark .rv-h3 { background: #2f7d41; }
 .rv-hseg { border-radius: 1px; }
 .rv-hseg:first-child { border-radius: 4px 1px 1px 4px; }
 .rv-hseg:last-child { border-radius: 1px 4px 4px 1px; }
-.rv-hlegend { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--mp-mute); font-size: 11.5px; margin-top: 2px; }
-.rv-hlegend span { display: inline-flex; align-items: center; gap: 5px; }
-.rv-hlegend i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
 
 /* strength: cards and their evidence side by side; a grid, as a flex row the cards' max-content
    width pushed the evidence below the fold */

@@ -1453,35 +1453,26 @@ function maiaBuckets(mine) {
 
 // Ordered buckets, so one sequential hue; the colours are per theme in review.css (.rv-h0..3), as an
 // inline hex cannot follow the theme and the dark ramp's first step was 1.07:1 on the light page.
-// Direct-labelled and legended, so identity is never colour alone. One set of names for the chart, its
-// legend and the cards beside it, which named the same buckets in other words.
 const humanBucketLabels = () => [tr('rv.human_b_first', 'Its first choice'), tr('rv.human_b_next', 'Its next two'),
                                  tr('rv.human_b_further', 'Further down'), tr('rv.human_b_outside', 'Outside its list')];
 
-function renderHumanChart() {
-    const el = $('rv_human_chart');
-    if (!el) return;
-    const rows = ['w', 'b'].map(color => {
-        const mine = report.moves.filter(m => m.color === color && m.maiaRank != null);
-        if (!mine.length) return '';
-        const buckets = maiaBuckets(mine), names = humanBucketLabels();
-        // the headline is the share the model played itself, in text; the thin bar carries the shape
-        const segs = buckets.map((n, i) => n
-            // grow by the count from a zero basis: percentages plus the bar's 2px gaps ran 6px past the row
-            ? `<div class="rv-hseg rv-h${i}" style="flex: ${n} 1 0"`
-              + ` title="${esc(names[i])}: ${n} of ${mine.length} (${Math.round(n / mine.length * 100)}%)"></div>`
-            : '').join('');
-        return `<div class="rv-hrow">
-            <div class="rv-hhead"><b>${esc(playerName(color))}</b>
-                <span class="rv-hnum">${Math.round(buckets[0] / mine.length * 100)}%</span>
-                <span class="rv-hsub">played the model's own move &middot; ${mine.length} moves</span></div>
-            <div class="rv-hbar">${segs}</div>
-        </div>`;
-    }).join('');
-    if (!rows) { el.innerHTML = ''; return; }
-    const legend = humanBucketLabels().map((t, i) =>
-        `<span><i class="rv-h${i}"></i>${esc(t)}</span>`).join('');
-    el.innerHTML = rows + `<div class="rv-hlegend">${legend}</div>`;
+// One card per player: the share of the model's own first choice, the bar with its shape, and a row per bucket
+// that is the bar's legend too.
+function humanCard(color) {
+    const mine = report.moves.filter(m => m.color === color && m.maiaRank != null);
+    if (!mine.length) return '';
+    const buckets = maiaBuckets(mine), share = (n) => `${Math.round(n / mine.length * 100)}%`;
+    // grow by the count from a zero basis: percentages plus the bar's 2px gaps ran 6px past the row
+    const bar = buckets.map((n, i) => (n ? `<div class="rv-hseg rv-h${i}" style="flex: ${n} 1 0"></div>` : '')).join('');
+    const rows = humanBucketLabels().map((name, i) => `<div class="rv-kv"><span><i class="rv-h${i}"></i>${esc(name)}</span>`
+        + `<span>${buckets[i]} (${share(buckets[i])})</span></div>`).join('');
+    // the engine's first choice, nowhere near the human model's
+    const odd = mine.filter(m => m.rank === 1 && m.maiaRank > 3 && !m.isBook && !m.onlyMove).slice(0, 8)
+        .map(m => `<a href="#" data-ply="${m.ply}">${esc(moveLabel(m))}</a>`).join(', ');
+    return `<div class="rv-card"><h3>${esc(playerName(color))}</h3><div class="rv-big">${share(buckets[0])}</div>`
+        + `<div class="rv-sub">${esc(tr('rv.human_own', 'played the model\'s first choice, over {n} moves', {n: mine.length}))}</div>`
+        + `<div class="rv-hbar">${bar}</div>${rows}`
+        + (odd ? `<div class="rv-sub rv-hodd">${esc(tr('rv.human_odd', 'The engine\'s move, which the model did not expect:'))} ${odd}</div>` : '') + '</div>';
 }
 
 function renderHumanReport() {
@@ -1492,23 +1483,7 @@ function renderHumanReport() {
     if (!on) return;
     const band = report.humanLevel ?? (takesRating(report.humanKind) ? ratingFor(report.humanKind, cfg('rv_maia3_elo'))
                                                                      : cfg('rv_maia_band'));
-    const col = (color) => {
-        const mine = report.moves.filter(m => m.color === color && m.maiaRank != null);
-        if (!mine.length) return '';
-        const names = humanBucketLabels();
-        const rows = maiaBuckets(mine).map((n, i) => `<div class="rv-kv"><span>${esc(names[i])}</span>`
-            + `<span>${n} (${Math.round(n / mine.length * 100)}%)</span></div>`).join('');
-        // the engine's first choice, nowhere near the human model's
-        const odd = report.moves.filter(m => m.color === color && m.rank === 1 && m.maiaRank > 3
-            && !m.isBook && !m.onlyMove).slice(0, 8);
-        const oddList = odd.length
-            ? `<div class="rv-sub" style="margin-top:10px">Engine's move, not the human model's: `
-              + odd.map(m => `<a href="#" data-ply="${m.ply}">${esc(moveLabel(m))}</a>`).join(', ') + '</div>'
-            : '';
-        return `<div class="rv-card"><h3>${esc(playerName(color))}</h3>${rows}${oddList}</div>`;
-    };
-    $('rv_human_cards').innerHTML = col('w') + col('b');
-    renderHumanChart();
+    $('rv_human_cards').innerHTML = humanCard('w') + humanCard('b');
     $('rv_human_note').textContent = humanJudgedBy(report.humanKind, band);
 }
 

@@ -1452,6 +1452,8 @@
   "rv.li_no_answer": "lichess から1分以内に応答がありませんでした。対局は届いている可能性があります。もう一度送る前に lichess で確認してください。",
   "rv.keep_not_mine_n": "{n}局を保存していません: ユーザー名からはどちらが自分か分かりません。 ",
   "rv.files": "このコンピュータにある chess.com のファイル",
+  "rv.human_own": "がモデルの第一候補と一致（{n}手中）",
+  "rv.human_odd": "モデルの予想外だったエンジンの手：",
   "set.rodent_personality": "パーソナリティ",
   "set.rodent_personality_default": "エンジンの既定",
   "set.tip.rodent_personality": "Rodent IV の棋風。UCI オプション `Personality` として送信されます。それぞれがエンジン同梱のパーソナリティファイルを読み込みます: 駒の価値、攻撃とポーン構造の重み、一部は意図的に弱めた探索。エンジンの既定では何も読み込みません。この設定を読むのは Rodent IV だけで、次の探索から適用されます。",

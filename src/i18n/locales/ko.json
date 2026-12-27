@@ -1452,6 +1452,8 @@
   "rv.li_no_answer": "lichess에서 1분 동안 응답이 없습니다. 게임이 도착했을 수 있으니 다시 보내기 전에 lichess에서 확인하세요.",
   "rv.keep_not_mine_n": "게임 {n}개를 보관하지 않음: 사용자 이름으로는 어느 쪽이 나인지 알 수 없습니다. ",
   "rv.files": "이 컴퓨터에 있는 chess.com 파일",
+  "rv.human_own": "모델의 1순위 수를 둔 비율, {n}수 기준",
+  "rv.human_odd": "모델이 예상하지 못한 엔진의 수:",
   "set.rodent_personality": "성격",
   "set.rodent_personality_default": "엔진 기본값",
   "set.tip.rodent_personality": "Rodent IV의 플레이 스타일로, UCI 옵션 `Personality`로 전송됩니다. 각 항목은 엔진에 포함된 성격 파일을 불러옵니다: 기물 가치, 공격과 폰 구조 가중치, 일부는 의도적으로 약하게 만든 탐색. 엔진 기본값은 아무것도 불러오지 않습니다. 이 설정은 Rodent IV만 읽으며 다음 탐색부터 적용됩니다.",

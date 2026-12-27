@@ -5485,55 +5485,30 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
            JSON.stringify(en) === '["First rating","Second rating"]' && JSON.stringify(ger) === '["Erste Wertung","Zweite Wertung"]', {en, ger});
     } catch (e) { fails++; console.log('FAIL REVIEW1-VIS-18 threw: ' + (e && e.stack || e)); }
 }
-// ---- audit 3.1.343 SHOT-REVIEW-8 / REVIEW1-VIS-2: the human-likeness bar is visible on the light theme and fits its row ----
+// ---- Human likeness: one card per player, whose rows are the legend of its bar, in the page's language ----
 {
-    const rj = reviewSource();
-    const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
-    try {
-        const el = {innerHTML: ''};
-        const c = vm.createContext({String, Math, $: (id) => (id === 'rv_human_chart' ? el : null)});
-        const moves = [1, 1, 1, 2, 4, 99].map((r, i) => ({color: 'w', maiaRank: r, ply: i}));
-        vm.runInContext('const esc = String; const playerName = String;\n'
-            + 'var report = {moves: ' + JSON.stringify(moves) + '};\n'
-            + ['tr', 'maiaBuckets', 'humanBucketLabels', 'renderHumanChart'].map(n => declSrc(rj, n)).join('\n'), c);
-        vm.runInContext('renderHumanChart()', c);
-        const segs = [...el.innerHTML.matchAll(/<div class="rv-hseg ([^"]*)" style="([^"]*)"/g)].map(m => [m[1], m[2]]);
-        const swatches = [...el.innerHTML.matchAll(/<i ([^>]*)><\/i>/g)].map(m => m[1]);
-        ok('SHOT-REVIEW-8: segments and legend swatches take a themed class, never an inline colour',
-           JSON.stringify(segs.map(s => s[0])) === '["rv-h0","rv-h1","rv-h2","rv-h3"]' && !/background/.test(el.innerHTML)
-           && JSON.stringify(swatches) === '["class=\\"rv-h0\\"","class=\\"rv-h1\\"","class=\\"rv-h2\\"","class=\\"rv-h3\\""]', {segs, swatches});
-        ok('REVIEW1-VIS-2: segments grow by their count from a zero basis, so the 2px gaps no longer push the bar past its row',
-           JSON.stringify(segs.map(s => s[1])) === '["flex: 3 1 0","flex: 1 1 0","flex: 1 1 0","flex: 1 1 0"]', segs);
-        const lum = (h) => { const [r, g, b] = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(x => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-        const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
-        const light = [0, 1, 2, 3].map(i => (new RegExp(`^\\.rv-h${i} \\{ background: (#[0-9a-f]{6}); \\}`, 'm').exec(css) || [])[1]);
-        const dark = [0, 1, 2, 3].map(i => (new RegExp(`^html\\.dark \\.rv-h${i} \\{ background: (#[0-9a-f]{6}); \\}`, 'm').exec(css) || [])[1]);
-        ok('SHOT-REVIEW-8: every step clears 3:1 on its own theme surface (#ffffff light, #16171b dark)',
-           light.every(h => h && ratio(h, '#ffffff') >= 3) && dark.every(h => h && ratio(h, '#16171b') >= 3), {light, dark});
-    } catch (e) { fails++; console.log('FAIL SHOT-REVIEW-8 threw: ' + (e && e.stack || e)); }
-}
-// ---- audit 3.1.343 REVIEW1-VIS-16: the human-likeness cards and the chart beside them name the buckets the same way, translated ----
-{
-    const rj = reviewSource();
-    try {
-        const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
-        const mk = () => ({innerHTML: '', textContent: '', onclick: null, classList: {toggle() {}}});
-        const els = Object.fromEntries(['rv-human', 'rv_human_cards', 'rv_human_chart', 'rv_human_note'].map(id => [id, mk()]));
-        const c = vm.createContext({String, Math, $: (id) => els[id] || null, __lang: null,
-            MephistoI18n: {t: (k, d, v) => String((c.__lang && c.__lang[k]) ?? d).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? String(v[x]) : m))}});
-        const moves = [1, 2, 4, 99].map((r, i) => ({color: 'w', maiaRank: r, rank: 2, ply: i}));
-        vm.runInContext('const esc = String; const playerName = String; const moveLabel = () => ""; const showPly = () => {};'
-            + 'const cfg = () => true; const takesRating = () => false; const ratingFor = () => 0; const humanJudgedBy = () => "";\n'
-            + 'var report = {humanLevel: 1500, moves: ' + JSON.stringify(moves) + '};\n'
-            + ['tr', 'maiaBuckets', 'humanBucketLabels', 'renderHumanChart', 'renderHumanReport'].map(n => declSrc(rj, n)).join('\n'), c);
-        const names = () => { vm.runInContext('renderHumanReport()', c);
-            return {cards: [...els.rv_human_cards.innerHTML.matchAll(/<div class="rv-kv"><span>([^<]*)<\/span>/g)].map(m => m[1]),
-                    legend: [...els.rv_human_chart.innerHTML.matchAll(/<\/i>([^<]*)<\/span>/g)].map(m => m[1])}; };
-        const en = names(); c.__lang = de; const ger = names();
-        ok('REVIEW1-VIS-16: the cards use the legend\'s four names, in English and in German',
-           en.cards.length === 4 && JSON.stringify(en.cards) === JSON.stringify(en.legend) && en.cards[0] === 'Its first choice'
-           && JSON.stringify(ger.cards) === JSON.stringify(ger.legend) && ger.cards[0] === 'Seine erste Wahl', {en, ger});
-    } catch (e) { fails++; console.log('FAIL REVIEW1-VIS-16 threw: ' + (e && e.stack || e)); }
+    const rj = reviewSource(), css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
+    const de = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/de.json', 'utf8'));
+    const els = Object.fromEntries(['rv-human', 'rv_human_cards', 'rv_human_note'].map(id => [id, {innerHTML: '', textContent: '', classList: {toggle() {}}}]));
+    const c = vm.createContext({String, Math, $: (id) => els[id] || null, __lang: null,
+        MephistoI18n: {t: (k, d, v) => String((c.__lang && c.__lang[k]) ?? d).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? String(v[x]) : m))}});
+    // the sixth is the engine's first choice and outside the model's list
+    const moves = [1, 1, 1, 2, 4, 99].map((r, i) => ({color: 'w', maiaRank: r, rank: i === 5 ? 1 : 2, ply: i})).concat({color: 'b', maiaRank: null, ply: 6});
+    vm.runInContext('const esc = String, playerName = (c) => "player " + c, moveLabel = (m) => "move " + m.ply, cfg = () => true, takesRating = () => false, ratingFor = () => 0, humanJudgedBy = () => "";\n'
+        + 'var report = {humanLevel: 1500, moves: ' + JSON.stringify(moves) + '};\n' + ['tr', 'maiaBuckets', 'humanBucketLabels', 'humanCard', 'renderHumanReport'].map(n => declSrc(rj, n)).join('\n'), c);
+    const look = () => { vm.runInContext('renderHumanReport()', c); const h = els.rv_human_cards.innerHTML;
+        return {bar: [...h.matchAll(/<div class="rv-hseg ([^"]*)" style="([^"]*)"/g)].map(m => m[1] + ' ' + m[2]), text: h.replace(/<\/(h3|div|span)>/g, '|').replace(/<[^>]*>/g, '').replace(/\|+/g, '|'),
+            swatches: [...h.matchAll(/<i class="([^"]*)"><\/i>/g)].map(m => m[1]), h}; };
+    const en = look(); c.__lang = de; const ger = look();
+    eq('human card: the share, the number of moves, a row per bucket and the engine\'s move it did not expect; none for a player without a reading', en.text,
+        '|player w|50%|played the model\'s first choice, over 6 moves|Its first choice|3 (50%)|Its next two|1 (17%)|Further down|1 (17%)|Outside its list|1 (17%)|The engine\'s move, which the model did not expect: move 5|'.slice(1));
+    ok('human card: in German too', ger.text.includes('|Seine erste Wahl|3 (50%)|') && ger.text.includes(de['rv.human_own'].replace('{n}', 6)) && !/Its|move, /.test(ger.text), ger.text);
+    eq('human card: the bar grows by the counts, and bar and rows take themed classes', [en.bar, en.swatches, /background/.test(en.h)],
+        [['rv-h0 flex: 3 1 0', 'rv-h1 flex: 1 1 0', 'rv-h2 flex: 1 1 0', 'rv-h3 flex: 1 1 0'], ['rv-h0', 'rv-h1', 'rv-h2', 'rv-h3'], false]);
+    const lum = (h) => { const [r, g, b] = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(x => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+    const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+    const steps = (dark) => [0, 1, 2, 3].map(i => (new RegExp(`^${dark ? 'html\\.dark ' : ''}\\.rv-h${i} \\{ background: (#[0-9a-f]{6}); \\}`, 'm').exec(css) || [])[1]);
+    ok('human card: every step clears 3:1 on a card (#f7f8f9 light, #1c1e22 dark)', steps(false).every(h => h && ratio(h, '#f7f8f9') >= 3) && steps(true).every(h => h && ratio(h, '#1c1e22') >= 3), [steps(false), steps(true)]);
 }
 // ---- audit 3.1.343 REVIEW2-VIS-15: PGN placeholders "?" and "-" show neither as a rating nor as a title ----
 {

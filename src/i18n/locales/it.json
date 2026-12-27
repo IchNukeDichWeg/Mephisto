@@ -1452,6 +1452,8 @@
   "rv.li_no_answer": "lichess non ha risposto entro un minuto. La partita potrebbe essere arrivata: controlla su lichess prima di inviarla di nuovo.",
   "rv.keep_not_mine_n": "{n} partite non conservate: i tuoi nomi non dicono quale parte era la tua. ",
   "rv.files": "File di chess.com su questo computer",
+  "rv.human_own": "ha giocato la prima scelta del modello, su {n} mosse",
+  "rv.human_odd": "La mossa del motore, che il modello non si aspettava:",
   "set.rodent_personality": "Personalità",
   "set.rodent_personality_default": "Predefinita del motore",
   "set.tip.rodent_personality": "Lo stile di gioco di Rodent IV, inviato come sua opzione UCI `Personality`. Ognuna carica un file di personalità fornito con il motore: valori dei pezzi, pesi di attacco e struttura pedonale e, per alcune, una ricerca volutamente più debole. La predefinita del motore non ne carica nessuno. Solo Rodent IV legge questa impostazione; si applica dalla ricerca successiva.",

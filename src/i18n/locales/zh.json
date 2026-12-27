@@ -1452,6 +1452,8 @@
   "rv.li_no_answer": "lichess 在一分钟内没有响应。对局可能已经送达：再次发送之前，请先到 lichess 上查看。",
   "rv.keep_not_mine_n": "{n} 局未保存：根据你的用户名无法判断哪一方是你。 ",
   "rv.files": "此电脑上的 chess.com 文件",
+  "rv.human_own": "走了模型的首选，共 {n} 步",
+  "rv.human_odd": "模型没有预料到的引擎着法：",
   "set.rodent_personality": "个性",
   "set.rodent_personality_default": "引擎默认",
   "set.tip.rodent_personality": "Rodent IV 的棋风，作为其 UCI 选项 `Personality` 发送。每种个性加载引擎自带的一个个性文件：子力价值、进攻与兵形结构的权重，部分还会刻意减弱搜索。引擎默认不加载任何文件。只有 Rodent IV 读取此设置；从下一次搜索起生效。",
