@@ -69,6 +69,7 @@
         "src/scripts/puzzle-next.js",
         "src/scripts/clicks.js",
         "src/scripts/page-moves.js",
+        "src/scripts/panel-frame.js",
         "src/scripts/content-script.js"
       ]
     },
