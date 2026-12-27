@@ -3,7 +3,7 @@ import {SettingsPage} from "../../util/SettingsPage.js";
 import {refreshLimitWarnings} from "../../util/limits.js";
 import {EE_VERSION, EE_CLASS, eeCached, eeDownload, eeForget, eeRun, eeCommands, eeVersion, eeSwept, eeNewer, eeCheckUpdate, eeUpdate, SF16_BUILD, EE_TIERS, eeTier, sfCached, sfDownload, sfForget, sfSearch, charmCached, charmDownload, charmForget} from "./ee-host.js";
 import {tr, cfg, setCfg, reportVariant, tryMove, esc, LOSS_CAP, lossNum, CLASS_COLOUR, CLASS_LABEL, CLASS_TIP, classLabel, UNGRADED, shownClass,
-        shownLabel, phaseLabel, playerName, playerElo, playerLine, moveLabel, pvToSan, uciToSan} from "./review-util.js";
+        shownLabel, phaseLabel, playerName, playerParts, playerLine, moveLabel, pvToSan, uciToSan} from "./review-util.js";
 import {saveBlob, exportHtml, copyPgn, savePgn, sendToLichess, copyCard, saveCard} from "./review-export.js";
 import {STRENGTH_MIN_MOVES, strengthKind, strengthBands, strengthSweep, strengthPass, humanJudgedBy, renderStrength} from "./review-strength.js";
 
@@ -909,6 +909,7 @@ function renderReport() {
     renderHumanReport();
     renderStrength();
     ensureBoard();
+    renderPlayers();
     showPly(report.moves.length);
 }
 
@@ -1642,24 +1643,16 @@ function makeBoard(host, turned, handlers) {
 
 // Black on top unless flipped; title, name and rating from the PGN tags.
 function renderPlayers() {
-    const top = $('rv_player_top'), bottom = $('rv_player_bottom');
-    if (!top || !bottom) return;
-    const flipped = board && board.orientation && board.orientation() === 'black';
-    const strip = (color) => {
-        const t = report.game.tags;
-        const title = color === 'w' ? t.WhiteTitle : t.BlackTitle;
-        const elo = playerElo(color);
-        const name = (color === 'w' ? t.White : t.Black) || (color === 'w' ? 'White' : 'Black');
-        return `<span class="rv-p-dot"></span>`
-            + (title && title !== '-' && title !== '?' ? `<span class="rv-p-title">${esc(title)}</span>` : '')
-            + `<span class="rv-p-name">${esc(name)}</span>`
-            + (elo ? `<span class="rv-p-elo">${esc(String(elo))}</span>` : '');
+    const strip = (id, color) => {
+        const el = $(id);
+        if (!el) return;
+        const {title, name, elo} = playerParts(color);
+        el.className = 'rv-player rv-p-' + (color === 'w' ? 'white' : 'black');
+        el.innerHTML = '<span class="rv-p-dot"></span>' + [['title', title], ['name', name], ['elo', elo]]
+            .map(([part, text]) => (text ? `<span class="rv-p-${part}">${esc(text)}</span>` : '')).join('');
     };
-    const topColor = flipped ? 'w' : 'b';
-    top.className = 'rv-player rv-p-' + (topColor === 'w' ? 'white' : 'black');
-    bottom.className = 'rv-player rv-p-' + (topColor === 'w' ? 'black' : 'white');
-    top.innerHTML = strip(topColor);
-    bottom.innerHTML = strip(topColor === 'w' ? 'b' : 'w');
+    strip('rv_player_top', flipped ? 'w' : 'b');
+    strip('rv_player_bottom', flipped ? 'b' : 'w');
 }
 
 function showPly(ply) {
@@ -1670,7 +1663,6 @@ function showPly(ply) {
 // showPly without leaving Retry: exportDocument paints the start position for its copy and then puts the
 // page back as it was, a Retry attempt and its pending search included (paintRetry).
 function paintPly(ply) {
-    renderPlayers();
     if (!report) return;
     cursor = Core.clamp(ply, 0, report.positions.length - 1);
     const pos = report.positions[cursor];
@@ -1939,18 +1931,14 @@ function renderDetail(pos, played) {
             ? ` <button type="button" class="set-btn rv-retry-btn" id="rv_retry" title="${esc(tr('rv.tip.retry', 'Go back to the position before this move and play your own'))}">${esc(tr('rv.retry', 'Retry'))}</button>` : '');
         $('rv_retry')?.addEventListener('click', () => startRetry(played.ply));
     }
-    const lines = (pos.lines || []).slice(0, report.opts.multipv);
-    $('rv_lines').innerHTML = lines.map((l, i) => {
-        // White's perspective, matching the bar and graph. From cp alone: `mate` is side-to-move relative
-        // from WASM but white-relative from a native host; cp is white-relative everywhere.
-        return `<div class="rv-line"><span class="rv-score">${esc(scoreText(l.cp))}</span>
-            ${pvSpan(pos.fen, l.pv)}</div>`;
-    }).join('');
+    $('rv_lines').innerHTML = (pos.lines || []).slice(0, report.opts.multipv).map(l => lineHtml(pos.fen, l)).join('');
 }
 
 // An engine line, cut with an ellipsis where its column ends (about six moves of twelve in the 290px
 // move column): the full line is its tooltip.
 // one engine line: its score and its moves
+// White's perspective, matching the bar and graph. From cp alone: `mate` is side-to-move relative from WASM but
+// white-relative from a native host; cp is white-relative everywhere.
 function lineHtml(fen, l, variant) {
     return `<div class="rv-line"><span class="rv-score">${esc(scoreText(l.cp))}</span>
             ${pvSpan(fen, l.pv, variant)}</div>`;
@@ -2250,7 +2238,6 @@ async function onRun(all = false) {
         if (!done.length) throw new Error(skipped.length ? tr('rv.none_reviewed', 'No game could be reviewed: {list}', {list: skipped.join('; ')}) : 'stopped');
         batchReports = batch ? done : null;
         report = done[done.length - 1];
-        report.pgnText = report.pgnText || ($('rv_pgn')?.value || '');
         renderReport();
         renderBatch();
         progress(1, batch ? tr('rv.p_games_done', '{n} games analysed', {n: done.length}) : tr('rv.p_done', 'done'));
@@ -2406,6 +2393,7 @@ function renderCcrReport(strengthLabel) {
     renderGraph();
     renderMoves();
     ensureBoard();
+    renderPlayers();
     showPly(report.moves.length);
 }
 
@@ -3162,8 +3150,8 @@ function wireBoardNav() {
     $('rv_flip').addEventListener('click', () => {
         flipped = !flipped;
         board?.orientation(flipped ? 'black' : 'white');
-        // renderRetry does not redraw the name strips
-        if (retry) { renderPlayers(); renderRetry(); } else showPly(cursor);
+        if (report) renderPlayers();
+        if (retry) renderRetry(); else showPly(cursor);
     });
     document.removeEventListener('keydown', onKey); // re-injected page: never bind twice
     document.addEventListener('keydown', onKey);

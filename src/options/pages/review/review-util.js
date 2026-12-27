@@ -57,22 +57,19 @@ const shownLabel = (k) => (k === UNGRADED ? tr('rv.class.ungraded', 'Not graded'
 // "Opening" / "Middlegame" / "Endgame": the cards, the strength cards and the graph's dividers
 const phaseLabel = (k) => tr(`rv.phase.${k}`, k.charAt(0).toUpperCase() + k.slice(1));
 
-// "GM Carlsen (2839)", the title from the PGN's own tag; "-" and the PGN unknown "?" are no title.
+// "GM Carlsen (2839)" from the PGN's own tags. "-" and the PGN unknown "?" are no title, and a rating is one only
+// when it is a number: lichess writes "?" for an anonymous player or the AI.
+function playerParts(color) {
+    const side = color === 'w' ? 'White' : 'Black', t = report.game.tags;
+    const title = t[side + 'Title'], elo = String(t[side + 'Elo'] ?? '').trim();
+    return {title: title && title !== '-' && title !== '?' ? title : '', name: t[side] || side, elo: /^\d+$/.test(elo) ? elo : ''};
+}
 function playerName(color) {
-    const t = report.game.tags;
-    const title = color === 'w' ? t.WhiteTitle : t.BlackTitle;
-    const name = (color === 'w' ? t.White : t.Black) || (color === 'w' ? 'White' : 'Black');
-    return (title && title !== '-' && title !== '?' ? `${title} ` : '') + name;
+    const {title, name} = playerParts(color);
+    return (title ? `${title} ` : '') + name;
 }
-
-// A rating only when it is one: lichess writes "?" for an anonymous player or the AI.
-function playerElo(color) {
-    const elo = String((color === 'w' ? report.game.tags.WhiteElo : report.game.tags.BlackElo) ?? '').trim();
-    return /^\d+$/.test(elo) ? elo : '';
-}
-
 function playerLine(color) {
-    const elo = playerElo(color);
+    const {elo} = playerParts(color);
     return playerName(color) + (elo ? ` (${elo})` : '');
 }
 
@@ -108,4 +105,4 @@ function uciToSan(fen, uci, variant) {
 }
 
 export {tr, cfg, setCfg, reportVariant, tryMove, esc, LOSS_CAP, lossNum, CLASS_COLOUR, CLASS_LABEL, CLASS_TIP, classLabel, UNGRADED, shownClass,
-        shownLabel, phaseLabel, playerName, playerElo, playerLine, moveLabel, pvToSan, uciToSan};
+        shownLabel, phaseLabel, playerParts, playerName, playerLine, moveLabel, pvToSan, uciToSan};

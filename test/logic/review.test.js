@@ -519,7 +519,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
         + 'const $ = (id) => els[id] || (els[id] = {disabled: false, classList: {add() {}, remove() {}, toggle() {}}, scrollIntoView() {}});'
         + 'const document = {querySelector: () => null};'
         + 'for (const f of ["renderHeader", "renderCards", "renderGraph", "renderTurning", "renderTimeCards", "renderMoves",'
-        + ' "renderIndicators", "renderHumanReport", "renderStrength", "ensureBoard", "showPly"]) this[f] = () => calls.push(f);\n'
+        + ' "renderIndicators", "renderHumanReport", "renderStrength", "ensureBoard", "renderPlayers", "showPly"]) this[f] = () => calls.push(f);\n'
         + ['FIT_ORDER', 'fitHumanize'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['offerExport', 'renderReport'].map(n => declSrc(rj, n)).join('\n') + '\n'
         + ['RV_FAIRY_ONLY', 'CCR_CLASS', 'ccrLines', 'tryMove', 'buildPositions', 'gameText', 'buildCcrReport'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['renderCcrReport'].map(n => declSrc(rj, n)).join('\n') + '\n'
         + ['countClasses'].map(n => declSrc(rj, n)).join('\n') + '\n', c);
@@ -2686,8 +2686,8 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
     vm.runInContext('let orient = "white"; const board = {orientation(o) { if (o) orient = o; return orient; }};\n'
         + 'var flipped = false, cursor = 3, retry = {ply: 4}, report = {game: {tags: {White: "Alice", Black: "Bob"}}};\n'
         + 'const esc = (s) => String(s);\n'
-        + 'function renderRetry() { retried++; }\nfunction showPly() { plied++; renderPlayers(); }\n'
-        + fn('playerElo') + fn('renderPlayers') + '\nrenderPlayers();\n' + handler, c);
+        + 'function renderRetry() { retried++; }\nfunction showPly() { plied++; }\n'
+        + fn('playerParts') + fn('renderPlayers') + '\nrenderPlayers();\n' + handler, c);
     const before = els.rv_player_top.innerHTML.includes('Bob');
     els.rv_flip.on.click();
     const top = els.rv_player_top.innerHTML, bottom = els.rv_player_bottom.innerHTML;
@@ -4779,7 +4779,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
     } catch (e) { fails++; console.log('FAIL SHOT-REVIEW-12 threw: ' + (e && e.message || e)); }
     const spans = [...rsrc.matchAll(/class="rv-pv"[^>]*>/g)].map(m => m[0]);
     ok('SHOT-REVIEW-12: ...the move view and the Retry view both draw their lines with it, and no rv-pv span lacks a title',
-       (rsrc.match(/\$\{pvSpan\((?:pos\.fen, l\.pv|fen, l\.pv, variant)\)\}/g) || []).length === 2 && /lineHtml\(retry\.fen, l\)/.test(rsrc) && spans.every(s => /title=/.test(s)), spans); }
+       (rsrc.match(/\$\{pvSpan\(/g) || []).length === 1 && /lineHtml\(retry\.fen, l\)/.test(rsrc) && /lineHtml\(pos\.fen, l\)/.test(rsrc) && spans.every(s => /title=/.test(s)), spans); }
 // ---- audit 3.1.343 VIS-CSS-22 / SHOT-REVIEW-6: a three-digit move number fits its column ----
 {
     const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
@@ -5216,7 +5216,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
         vm.runInContext('var report = {moves: [{seconds: 3}, {seconds: 5}], positions: [{}, {}, {}], book: {}};\n'
             + 'function renderTurning() { $("rv_turning").classList.remove("hidden"); }\n'
             + 'function buildGraphSvg(live, box) { __measured.push(box.h); return "<svg></svg>"; }\nfunction buildClockSvg() { return "<svg></svg>"; }\n'
-            + ['renderHeader', 'renderCards', 'renderTimeCards', 'renderMoves', 'renderIndicators', 'renderHumanReport', 'renderStrength', 'ensureBoard', 'showPly', 'paintPly', 'setGraphCursor']
+            + ['renderHeader', 'renderCards', 'renderTimeCards', 'renderMoves', 'renderIndicators', 'renderHumanReport', 'renderStrength', 'ensureBoard', 'renderPlayers', 'showPly', 'paintPly', 'setGraphCursor']
                 .map(n => `function ${n}() {}`).join('\n') + '\n'
             + ['offerExport', 'renderReport', 'renderGraph', 'clockMoves', 'renderClock'].map(n => declSrc(rj, n)).join('\n'), Object.assign(ctx, {__measured: measured}));
         vm.runInContext('renderReport()', ctx);
@@ -5234,8 +5234,8 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
         c.self = c; vm.createContext(c);
         vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
         vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
-        vm.runInContext('const Core = self.MephistoReviewCore; var report = null, board = null; const ENGINES = [{id: "sf", label: "Stockfish"}];\n'
-            + ['tr', 'esc', 'playerName', 'playerElo', 'playerLine', 'formatTimeControl', 'renderHeader', 'renderPlayers'].map(n => declSrc(rj, n)).join('\n'), c);
+        vm.runInContext('const Core = self.MephistoReviewCore; var report = null, flipped = false; const ENGINES = [{id: "sf", label: "Stockfish"}];\n'
+            + ['tr', 'esc', 'playerName', 'playerParts', 'playerLine', 'formatTimeControl', 'renderHeader', 'renderPlayers'].map(n => declSrc(rj, n)).join('\n'), c);
         const head = (tags) => { c.__t = tags; vm.runInContext('report = {game: {tags: __t, result: "1-0"}, book: {}, moves: [], opts: {limitKind: "depth", limitValue: 12, multipv: 3}, engineId: "sf"}; renderHeader(); renderPlayers();', c);
             return dom.rv_header.innerHTML; };
         const meta = (tags) => /<div class="rv-meta">([^<]*)<\/div>/.exec(head(tags))[1];
@@ -5275,7 +5275,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
     try {
         const dom = {rv_header: {innerHTML: ''}};
         const c = vm.createContext({String, Number, $: (id) => dom[id], Core: {formatDate: () => ''}, ENGINES: [{id: 'sf', label: 'Stockfish'}]});
-        vm.runInContext('var report = null;\n' + ['tr', 'esc', 'playerName', 'playerElo', 'playerLine', 'formatTimeControl', 'renderHeader'].map(n => declSrc(rj, n)).join('\n'), c);
+        vm.runInContext('var report = null;\n' + ['tr', 'esc', 'playerName', 'playerParts', 'playerLine', 'formatTimeControl', 'renderHeader'].map(n => declSrc(rj, n)).join('\n'), c);
         const meta = (opts) => { c.__o = opts; vm.runInContext('report = {game: {tags: {TimeControl: "1/259200"}, result: "*"}, book: {}, moves: [], opts: __o, engineId: "sf"}; renderHeader();', c);
             return /<div class="rv-meta">([^<]*)<\/div>/.exec(dom.rv_header.innerHTML)[1]; };
         const got = [meta({limitKind: 'time', limitValue: 1500, multipv: 2}), meta({limitKind: 'time', limitValue: 100, multipv: 3}), meta({limitKind: 'depth', limitValue: 18, multipv: 2})];
@@ -5294,7 +5294,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
         const c = vm.createContext({String, Number, Object, $: (id) => dom[id], ENGINES: [{id: 'sf', label: 'Stockfish'}],
             Core: {formatDate: () => '', CLASS_ORDER: ['best'], phaseAccuracy: () => ({opening: {acc: null, n: 0}, middlegame: {acc: null, n: 0}, endgame: {acc: null, n: 0}})}});
         vm.runInContext('var report = null; const classIcon = () => ""; const classLabel = (k) => k; const phaseLabel = (k) => k; const CLASS_TIP = {};\n'
-            + ['tr', 'esc', 'playerName', 'playerElo', 'playerLine', 'formatTimeControl', 'renderHeader', 'renderCards'].map(n => declSrc(rj, n)).join('\n'), c);
+            + ['tr', 'esc', 'playerName', 'playerParts', 'playerLine', 'formatTimeControl', 'renderHeader', 'renderCards'].map(n => declSrc(rj, n)).join('\n'), c);
         const cards = (w, b) => { c.__i = {w, b}; vm.runInContext('report = {game: {tags: {White: "A", Black: "B"}, result: "1-0"}, accuracy: {w: 90, b: null}, indicators: __i, counts: {w: {best: 1}, b: {}}, moves: [], phases: {}}; renderCards();', c);
             return dom.rv_cards.innerHTML; };
         const html = cards({moves: 1, acpl: 12, top1: null, secMedian: null}, {moves: 0, acpl: null, top1: null, secMedian: null});
@@ -5541,7 +5541,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
     try {
         const dom = {rv_player_top: {innerHTML: ''}, rv_player_bottom: {innerHTML: ''}};
         const c = vm.createContext({String, $: (id) => dom[id]});
-        vm.runInContext('var report = null, board = null;\n' + ['esc', 'playerName', 'playerElo', 'playerLine', 'renderPlayers'].map(n => declSrc(rj, n)).join('\n'), c);
+        vm.runInContext('var report = null, flipped = false;\n' + ['esc', 'playerName', 'playerParts', 'playerLine', 'renderPlayers'].map(n => declSrc(rj, n)).join('\n'), c);
         c.__t = {White: 'Smith', WhiteElo: '-', WhiteTitle: '?', Black: 'Anonymous', BlackElo: '?', BlackTitle: '-'};
         vm.runInContext('report = {game: {tags: __t}}; renderPlayers();', c);
         const lines = vm.runInContext('[playerLine("w"), playerLine("b")]', c);
@@ -5570,7 +5570,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
         const document = {querySelectorAll: () => cells.filter(x => x.classList.has('rv-sel')),
             querySelector: (q) => cells[+/data-ply="(-?\d+)"/.exec(q)[1]] || null};
         const c = vm.createContext({document, Math});
-        vm.runInContext('const endRetry = () => {}; const renderPlayers = () => {}; const drawArrows = () => {}; const renderEvalBar = () => {};'
+        vm.runInContext('const endRetry = () => {}; const drawArrows = () => {}; const renderEvalBar = () => {};'
             + 'const renderDetail = () => {}; const setGraphCursor = () => {}; const syncMistakeNav = () => {}; var board = null, cursor = 0;'
             + 'const Core = {clamp: (v, a, b) => Math.max(a, Math.min(b, v))};\n'
             + 'var report = {positions: new Array(41).fill({fen: ""}), moves: new Array(40).fill({})};\n'

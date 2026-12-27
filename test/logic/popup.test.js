@@ -4390,7 +4390,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
             chrome: {runtime: {sendMessage: async () => { away(); return {decoded: {review: {moves: [{}]}}}; }}},
             buildCcrReport: () => ({ccr: true, ccrStrength: null, moves: []}),
             ccrJson: '', ccrLastError: '', ccrLastDetail: '', MephistoI18n: {errText: (k) => k, t: (k, d, v) => String(d).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? v[x] : m))}, CCR_TIER_SENT: 'Standard',
-            renderHeader() {}, renderCards() {}, renderGraph() {}, renderMoves() {}, ensureBoard() {}, showPly() {}}));
+            renderHeader() {}, renderCards() {}, renderGraph() {}, renderMoves() {}, ensureBoard() {}, renderPlayers() {}, showPly() {}}));
     ok('L24: a chess.com review answered on another options page does not throw', !ccr.thrown, ccr.thrown);
     const tier = vm.runInContext('report && report.ccrStrength', ccr.c);
     ok('L24: ...and keeps its strength tier for the revisit\'s header', tier === 'Standard', tier);
