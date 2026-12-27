@@ -766,7 +766,7 @@ function parseInfo(line) {
 
 // ---- crazyhouse promoted pieces. Fairy and lichess write "Q~"; this chess.js would read the "~" as
 // placement, so the pages track promoted SQUARES. Without the mark Fairy pockets a captured promoted
-// queen as a queen (Fairy-Stockfish 14.0.1: [Nnp] with it, [Nqn] without). Analysis and Review share these.
+// queen as a queen (Fairy-Stockfish 14.0.1: [Nnp] with it, [Nqn] without).
 // The pocket as a ninth field ("RNBQKBNR/Nn", also empty) -> the bracket form. chess.js accepts nine
 // fields and drops the pocket without a word.
 const bracketPocket = (fen) => fen.replace(/^((?:[^/\s]+\/){7}[^/\s[]+)\/([a-zA-Z]*)(?=\s|$)/, '$1[$2]');
@@ -796,6 +796,74 @@ function markPromoted(placement, squares) {
         }
         return out;
     }).join('/');
+}
+
+// WHAT chess.js DOES NOT KEEP, for both pages: crazyhouse's pockets and promoted squares, three-check's checks
+// left. A state is {holdings: {w, b} (piece letters), promoted: 'a8,b1', checksLeft: {w, b}}; a node of the
+// Analysis tree is one too.
+// A FEN with all of it lifted out, so chess.js can read it, and the state it named. Three-check counts come in
+// both spellings Fairy reads: "3+3" after the en-passant square = checks still NEEDED (X-FEN), "+0+0" at the
+// end = checks GIVEN (lichess).
+function liftVariantState(fen, variant) {
+    const lifted = liftPromoted(variant === 'crazyhouse' ? bracketPocket(fen) : fen);
+    const held = /\[([a-zA-Z]*)\]/.exec(lifted.fen)?.[1] || '';
+    const state = {holdings: {w: held.replace(/[a-z]/g, '').toLowerCase(), b: held.replace(/[A-Z]/g, '')},
+                   promoted: lifted.promoted.join(','), checksLeft: {w: 3, b: 3}};
+    fen = lifted.fen.replace(/\[[a-zA-Z]*\]/, '');
+    if (variant === '3check') {
+        const needed = /^(\S+ \S+ \S+ \S+) ([0-3])\+([0-3])(?=\s|$)/.exec(fen), given = /\s\+([0-3])\+([0-3])\s*$/.exec(fen);
+        if (needed) {
+            state.checksLeft = {w: +needed[2], b: +needed[3]};
+            fen = fen.replace(` ${needed[2]}+${needed[3]}`, '');
+        } else if (given) {
+            state.checksLeft = {w: 3 - given[1], b: 3 - given[2]};
+            fen = fen.slice(0, given.index);
+        }
+    }
+    return {fen, state};
+}
+
+// The part of a state that a move changes: crazyhouse's pockets and promoted squares, or three-check's counts
+function nextVariantState(state, mv, variant) {
+    if (variant === '3check') {
+        const left = {w: 3, b: 3, ...state.checksLeft};
+        if (/[+#]$/.test(mv.san || '')) left[mv.color] = Math.max(0, left[mv.color] - 1);
+        return {checksLeft: left};
+    }
+    if (variant !== 'crazyhouse') return {};
+    const holdings = {w: '', b: '', ...state.holdings};
+    let squares = (state.promoted || '').split(',').filter(Boolean);
+    if (mv.san?.includes('@')) {   // a drop spends one piece
+        const type = mv.san[1] === '@' ? mv.san[0].toLowerCase() : 'p';
+        holdings[mv.color] = holdings[mv.color].replace(type, '');
+    } else {
+        if (mv.captured) {
+            // en passant: the pawn is not on `to`. The flag is a letter, or a bit where a caller has numbers.
+            const at = mv.flags?.includes?.('e') || (mv.flags & 8) ? mv.to[0] + (mv.color === 'w' ? '5' : '4') : mv.to;
+            holdings[mv.color] += squares.includes(at) ? 'p' : mv.captured;   // a promoted piece goes back as a pawn
+            squares = squares.filter(s => s !== at);
+        }
+        // the mark travels with its piece, and a promotion makes one
+        if (squares.includes(mv.from)) squares = [...squares.filter(s => s !== mv.from), mv.to];
+        if (mv.promotion) squares.push(mv.to);
+    }
+    return {holdings, promoted: squares.join(',')};
+}
+
+// The position AS THE ENGINE MUST SEE IT: pockets in brackets after the placement, checks left as "W+B" after the
+// en-passant square (both verified on the shipped Fairy-Stockfish 14.0.1).
+function variantFen(fen, state, variant) {
+    const parts = fen.split(' ');
+    if (variant === 'crazyhouse') {
+        // without the "~" marks Fairy pockets a captured promoted queen as a queen
+        const {w = '', b = ''} = state.holdings || {};
+        parts[0] = `${markPromoted(parts[0], (state.promoted || '').split(',').filter(Boolean))}[${w.toUpperCase()}${b}]`;
+    } else if (variant === '3check') {
+        // no leading "+": Fairy then shifts the move counters onto the check field (start = mate in 6)
+        const {w = 3, b = 3} = state.checksLeft || {};
+        parts.splice(4, 0, `${w}+${b}`);
+    }
+    return parts.join(' ');
 }
 
 // THE SCORE IN A LINE, on both pages (PGN's [%eval] convention): signed pawns to two places, a mate as "#3" /
@@ -1007,7 +1075,7 @@ root.MephistoReviewCore = {
     evalToCp, carriedEvals, recheckPlies,
     NAG_FOR_CLASS, annotatedPgn, plyMove, lichessStudyId, lichessRequest, lichessResultUrl, lichessFailure,
     keyOf, openingBook, scoreText, evalLabel,
-    splitGames, bracketPocket, liftPromoted, markPromoted,
+    splitGames, liftVariantState, nextVariantState, variantFen,
 };
 
 })(typeof self !== 'undefined' ? self : globalThis);

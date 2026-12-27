@@ -138,57 +138,17 @@ function markGameRules(list) {
 
 // ---- the run ----------------------------------------------------------------------------------
 
-// Three-check counters in a FEN, either spelling Fairy reads: "3+3" after the ep square = checks still
-// NEEDED (X-FEN), "+0+0" at the end = checks GIVEN (lichess). Returns checks left and the plain FEN.
-function threeCheckCounts(fen) {
-    let m = /^(\S+ \S+ \S+ \S+) ([0-3])\+([0-3])(?=\s|$)/.exec(fen);
-    if (m) return {left: {w: +m[2], b: +m[3]}, fen: fen.replace(` ${m[2]}+${m[3]}`, '')};
-    m = /\s\+([0-3])\+([0-3])\s*$/.exec(fen);
-    if (m) return {left: {w: 3 - m[1], b: 3 - m[2]}, fen: fen.slice(0, m.index)};
-    return {left: {w: 3, b: 3}, fen};
-}
-
 // Replay once for every position; a bad PGN is rejected here, naming the move and the rules.
 // `uci` is chess.js's `lan` (king-takes-rook for a 960 castle, 'N@f3' for a drop), so it compares
 // equal to the engine's pv. `efen` is the position as the ENGINE sees it (pockets, checks left);
 // `fen` stays the plain board every cache and display reads.
 function buildPositions(game, variant = 'chess') {
     let startFen = game.startFen || undefined;
-    let hold = {w: '', b: ''};
-    const checks = {w: 3, b: 3};
-    let promoted = [];
-    if (startFen && variant === 'crazyhouse') {
-        // lift a "Q~" promoted mark: chess.js reads "~" as a placement character and shifts the rank
-        ({promoted, fen: startFen} = Core.liftPromoted(Core.bracketPocket(startFen)));
-        const held = /\[([a-zA-Z]*)\]/.exec(startFen);
-        if (held) {
-            hold = {w: (held[1].match(/[A-Z]/g) || []).join('').toLowerCase(),
-                    b: (held[1].match(/[a-z]/g) || []).join('')};
-            startFen = startFen.replace(/\[[a-zA-Z]*\]/, '');
-        }
-    }
-    if (startFen && variant === '3check') {
-        const t = threeCheckCounts(startFen);
-        checks.w = t.left.w; checks.b = t.left.b; startFen = t.fen;
-    }
+    let state = {};
+    if (startFen) ({fen: startFen, state} = Core.liftVariantState(startFen, variant));
     const chess = new Chess(variant, startFen);
     const fairy = RV_FAIRY_ONLY.includes(variant);
-    const efenOf = () => {
-        if (variant === 'crazyhouse') {
-            const parts = chess.fen().split(' ');
-            // "~" marks promoted pieces, or capturing one pockets a piece instead of a pawn
-            parts[0] = Core.markPromoted(parts[0], promoted) + `[${hold.w.toUpperCase()}${hold.b}]`;
-            return parts.join(' ');
-        }
-        if (variant === '3check') {
-            // "W+B" (checks needed) after the ep square, NOT "+W+B": Fairy shifts the move counters onto it
-            // (start = one check to go each, move 3, mate in 6; native Fairy-Stockfish 14.0.1).
-            const parts = chess.fen().split(' ');
-            parts.splice(4, 0, `${checks.w}+${checks.b}`);
-            return parts.join(' ');
-        }
-        return undefined;
-    };
+    const efenOf = () => (['crazyhouse', '3check'].includes(variant) ? Core.variantFen(chess.fen(), state, variant) : undefined);
     const positions = [{fen: chess.fen(), turn: chess.turn(), over: null, efen: efenOf()}];
     const moves = [];
     // positions met so far, without the move counters: a move that returns to one is a repetition
@@ -203,26 +163,7 @@ function buildPositions(game, variant = 'chess') {
             throw new Error(`Move ${num}${white ? '.' : '...'} ${san} is not legal in this position `
                 + `(ply ${i + 1}) under ${rules}. Check the Game type at the top of Analysis.`);
         }
-        if (variant === 'crazyhouse') {
-            // captures feed the capturer's pocket (a promoted piece reverts to a pawn), drops spend one
-            if (mv.san.includes('@')) {
-                const type = mv.san[1] === '@' ? mv.san[0].toLowerCase() : 'p';
-                hold[mv.color] = hold[mv.color].replace(type, '');
-            } else {
-                if (mv.captured) {
-                    const capSq = String(mv.flags || '').includes('e')
-                        ? mv.to[0] + (mv.color === 'w' ? '5' : '4') : mv.to;
-                    const wasPromoted = promoted.includes(capSq);
-                    const type = wasPromoted ? 'p' : mv.captured;
-                    hold[mv.color] += type;
-                    if (wasPromoted) promoted = promoted.filter(s => s !== capSq);
-                }
-                const at = promoted.indexOf(mv.from);
-                if (at >= 0) { promoted.splice(at, 1); promoted.push(mv.to); }
-                if (mv.promotion) promoted.push(mv.to);
-            }
-        }
-        if (variant === '3check' && /[+#]$/.test(mv.san)) checks[mv.color] = Math.max(0, checks[mv.color] - 1);
+        state = {...state, ...Core.nextVariantState(state, mv, variant)};
         moves.push({
             san: mv.san,
             uci: mv.lan || (mv.from + mv.to + (mv.promotion || '')),

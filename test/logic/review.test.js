@@ -591,17 +591,6 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     eq('the increment of a TimeControl tag, also of the first of several periods',
         ['180+2', '600', '40/5400+30:1800+30', '40/7200:3600', '1/86400', '?', undefined].map(c.incrementFromTimeControl), [2, 0, 30, 0, 0, 0, 0]);
 }
-{
-    // three-check: Fairy wants "W+B" checks-left after the en-passant square; "+W+B" there shifted the move counters (start = mate in 6)
-    for (const [f, s] of [['review.js', reviewSource()], ['analysis.js', analysisSource()]]) {
-        const c = vm.createContext({}); vm.runInContext(declSrc(s, 'threeCheckCounts') + '\n', c);
-        const t = (fen) => JSON.stringify(vm.runInContext(`threeCheckCounts(${JSON.stringify(fen)})`, c));
-        const S = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -';
-        ok(`${f}: three-check counters read as checks LEFT from both spellings, and stripped for chess.js`,
-           t(S + ' 2+3 0 1') === JSON.stringify({left: {w: 2, b: 3}, fen: S + ' 0 1'}) && t(S + ' 0 1 +1+0') === JSON.stringify({left: {w: 2, b: 3}, fen: S + ' 0 1'})
-           && t(S + ' 0 1') === JSON.stringify({left: {w: 3, b: 3}, fen: S + ' 0 1'}), [t(S + ' 2+3 0 1'), t(S + ' 0 1 +1+0')]);
-        ok(`${f}: the engine FEN carries the counter without a leading plus`, /parts\.splice\(4, 0, `\$\{c?h?e?c?k?s?\.?w\}\+\$\{c?h?e?c?k?s?\.?b\}`\)/.test(s) && !/parts\.splice\(4, 0, `\+/.test(s));
-    } }
 // ---- OPT-3: Game Review keeps the chosen engine across a page open ----
 {
     const src = reviewSource();
@@ -1035,7 +1024,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     let res = null;
     try {
         vm.runInContext("const Core = self.MephistoReviewCore; const RV_FAIRY_ONLY = ['crazyhouse'];\n"
-            + ['threeCheckCounts', 'buildPositions', 'tryMove'].map(n => declSrc(rj, n)).join('\n'), c);
+            + ['buildPositions', 'tryMove'].map(n => declSrc(rj, n)).join('\n'), c);
         const efens = (pgn) => vm.runInContext(`buildPositions(Core.parsePgn(${JSON.stringify(pgn)})[0], 'crazyhouse').positions.map(p => p.efen)`, c);
         // b7xa8=Q: Fairy-Stockfish 14.0.1 itself answers "Q~6k/8/8/8/8/8/8/K7[R] b - - 0 1" for this line
         const promo = efens('[Variant "Crazyhouse"]\n[SetUp "1"]\n[FEN "r6k/1P6/8/8/8/8/8/K7[] w - - 0 1"]\n\n1. bxa8=Q Kh7 2. Qb7 *');
@@ -1053,10 +1042,6 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     ok('...a start FEN with Q~ replays from the right board, keeps the mark, and capturing that queen pockets a pawn',
        JSON.stringify(res?.loaded) === JSON.stringify(['r1bqkbnr/pppp1ppp/2n1p3/3Q~4/8/8/PPPP1PPP/RNB1KBNR[Nn] b KQkq - 0 1',
            'r1bqkbnr/pppp1ppp/2n5/3p4/8/8/PPPP1PPP/RNB1KBNR[Nnp] w KQkq - 0 2', 'r1bqkbnr/pppp1ppp/2n5/3p4/8/2N5/PPPP1PPP/RNB1KBNR[np] b KQkq - 1 2']), res);
-    ok('...Analysis and Review share one copy of the mark logic (Core.liftPromoted / Core.markPromoted)',
-       /Core\.liftPromoted\(/.test(rj) && /Core\.markPromoted\(/.test(rj)
-       && /Core\.liftPromoted\(/.test(analysisSource())
-       && /Core\.markPromoted\(/.test(analysisSource()));
 }
 // ---- audit 3.1.330 REVIEWB-2: a promotion stakes the pawn it was, so a defended promotion is not a queen sacrifice ----
 {
@@ -1667,7 +1652,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
             const MephistoConfig = {get: k => store[k]}; function cfg(k){ return CFG_DEFAULTS[k]; } function setCfg(){}
             let report = null, running = false, cancel = false; const ENGINES = [];
             function note(){} async function lookupOpening(){ return {name: null, plies: 0}; } async function strengthPass(){ return null; } function strengthKind(){ return null; }
-            ` + ['RV_FAIRY_ONLY', 'RV_FAIRY_ENGINE', 'RV_PGN_VARIANTS', 'RV_PGN4_VARIANTS', 'is4pcGame', 'rvChessVariant', 'reportVariant', 'syncGameTypeUi'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['tr', 'threeCheckCounts', 'buildPositions', 'tryMove', 'fillThinkTime', 'incrementFromTimeControl', 'runReview'].map(n => declSrc(rj, n)).join('\n') + '\n'
+            ` + ['RV_FAIRY_ONLY', 'RV_FAIRY_ENGINE', 'RV_PGN_VARIANTS', 'RV_PGN4_VARIANTS', 'is4pcGame', 'rvChessVariant', 'reportVariant', 'syncGameTypeUi'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['tr', 'buildPositions', 'tryMove', 'fillThinkTime', 'incrementFromTimeControl', 'runReview'].map(n => declSrc(rj, n)).join('\n') + '\n'
             + ['LOSS_CAP', 'assemble', 'countClasses'].map(n => declSrc(rj, n)).join('\n') + '\n' + `
             class Fake { analyse(){ return new Promise(res => { const r = (d) => { clearTimeout(t); this.cur = null;
                     res({lines: [{cp: d === 16 ? 30 : -250, mate: null, pv: ['e2e4'], depth: d}], depth: d}); };
@@ -3536,11 +3521,10 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
         [{depth: 20, multipv: 2, nodes: 100, nps: 50, score: -34, pv: ['e2e4', 'e7e5'], bound: false},
          {depth: 5, multipv: 1, nodes: null, nps: null, mate: -3, pv: ['a1a2'], bound: true, wdl: [10, 20, 970]},
          {depth: 5, multipv: 1, nodes: null, nps: null, score: 3, pv: ['a1a2'], bound: false, prob: 0.25}, null, null, null]);
-    eq('G4: liftPromoted / markPromoted move the crazyhouse "~" marks off and back onto the placement',
-        [R.liftPromoted('rnbqkbnr/pppp1ppp/8/8/8/8/PPPPQ~PPP/RNB1KBNR[Pp] w KQkq - 0 1'), R.liftPromoted('8/8/8/8/8/8/8/8 w - - 0 1'),
-         R.markPromoted('rnbqkbnr/pppp1ppp/8/8/8/8/PPPPQPPP/RNB1KBNR', ['e2']), R.markPromoted('8/8', []), R.markPromoted('8/8', null)],
-        [{promoted: ['e2'], fen: 'rnbqkbnr/pppp1ppp/8/8/8/8/PPPPQPPP/RNB1KBNR[Pp] w KQkq - 0 1'}, {promoted: [], fen: '8/8/8/8/8/8/8/8 w - - 0 1'},
-         'rnbqkbnr/pppp1ppp/8/8/8/8/PPPPQ~PPP/RNB1KBNR', '8/8', '8/8']);
+    const Q2 = 'rnbqkbnr/pppp1ppp/8/8/8/8/PPPPQ~PPP/RNB1KBNR[Pp] w KQkq - 0 1', lifted = R.liftVariantState(Q2, 'crazyhouse');
+    eq('G4: the crazyhouse "~" marks and pockets come off a FEN and go back onto it',
+        [lifted.fen, lifted.state.promoted, R.variantFen(lifted.fen, lifted.state, 'crazyhouse'), R.variantFen('8/8 w', {}, 'crazyhouse'), R.variantFen('8/8 w', lifted.state, 'chess')],
+        ['rnbqkbnr/pppp1ppp/8/8/8/8/PPPPQPPP/RNB1KBNR w KQkq - 0 1', 'e2', Q2, '8/8[] w', '8/8 w']);
     eq('G4: toWhiteCp flips Black\'s score and encodes a mate by its distance',
         [R.toWhiteCp(30, null, 'w'), R.toWhiteCp(30, null, 'b'), R.toWhiteCp(null, 3, 'b'), R.toWhiteCp(null, -2, 'w')], [30, -30, -99997, -99998]);
     eq('G4: moveAccuracy is 100 for no loss and falls with the win% lost',
@@ -3678,7 +3662,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
         + 'function cfg(k) { return CFG[k]; } function setCfg(k, v) { CFG[k] = v; } function $() { return null; } function takesRating(k) { return k === "maia3"; }\n'
         + "const EE_CLASS = {greatFind: 'great', best: 'best', blunder: 'blunder', mistake: 'mistake'};\n"
         + ['RV_FAIRY_ONLY', 'RV_PGN_VARIANTS', 'RV_PGN4_VARIANTS', 'CCR_CLASS', 'CCR_TIER', 'CCR_TIER_SENT', 'esc'].map(constSrc).join('\n')
-        + ['looks960', 'threeCheckCounts', 'fillThinkTime', 'incrementFromTimeControl', 'markGameRules', 'variantLabel', 'buildPositions', 'tryMove', 'detectVariantFrom',
+        + ['looks960', 'fillThinkTime', 'incrementFromTimeControl', 'markGameRules', 'variantLabel', 'buildPositions', 'tryMove', 'detectVariantFrom',
            'maiaBuckets', 'cpuLevelOf', 'localPgnDate', 'ccrLines', 'eeElo', 'countClasses', 'strengthEstimateOver', 'strengthForSide',
            'strengthUsable', 'strengthKind', 'strengthModel', 'humanJudgedBy', 'buildCcrReport', 'buildCcrGame', 'eachVerdict', 'applyEeVerdict', 'applyEeProse'].map(fnSrc).join('\n'), r);
     const E = (s) => vm.runInContext(s, r);
@@ -3689,9 +3673,6 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
         E(`[looks960(${JSON.stringify(START)}), looks960(${JSON.stringify(S960)}), looks960('bbqnnrkr/pppppppp/8/8/8/8/PPPPPPPP/BBQNNRKR w - - 0 1'),
             looks960('bbqnnrkr/pppppppp/8/8/8/8/PPPPPPPP/BBNQNRKR w KQ - 0 1'), looks960(null), looks960('bbqnnrkr/ppppppp1/8/8/8/8/PPPPPPPP/BBQNNRKR w KQ - 0 1')]`),
         [false, true, false, true, false, false]);
-    eq('G4: threeCheckCounts reads the X-FEN checks-left and the lichess checks-given counters',
-        E(`[threeCheckCounts('${START.replace(' 0 1', '')} 3+2 0 1'), threeCheckCounts('${START} +1+0'), threeCheckCounts('8/8 w - - 0 1')]`),
-        [{left: {w: 3, b: 2}, fen: START}, {left: {w: 2, b: 3}, fen: START}, {left: {w: 3, b: 3}, fen: '8/8 w - - 0 1'}]);
     eq('G4: fillThinkTime subtracts clocks per side, adds the increment, prefers [%emt], and leaves a side\'s first move and the move after a gap open',
         E(`(() => { const ms = [{color:'w', clk: 60}, {color:'b', clk: 60}, {color:'w', clk: 55}, {color:'b', clk: 61, emt: 2}, {color:'w', clk: null}, {color:'b', clk: 50}, {color:'w', clk: 50}];
             fillThinkTime(ms, 2); return ms.map(m => m.seconds); })()`), [null, null, 7, 2, null, 13, null]);

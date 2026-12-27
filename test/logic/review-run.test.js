@@ -14,7 +14,7 @@ function reviewWorld(names, state = {}) {
         + declsOf(rv, ['tr', ...names]), c);
     return c;
 }
-const REPLAY = ['RV_FAIRY_ONLY', 'variantLabel', 'threeCheckCounts', 'buildPositions', 'tryMove', 'fillThinkTime', 'incrementFromTimeControl'];
+const REPLAY = ['RV_FAIRY_ONLY', 'variantLabel', 'buildPositions', 'tryMove', 'fillThinkTime', 'incrementFromTimeControl'];
 const GRADE = ['LOSS_CAP', 'assemble', 'countClasses'];
 
 // ---- the PGN's own evaluations stand in for the search of a normal review, not for chess.com's classifier

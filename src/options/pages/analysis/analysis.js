@@ -85,28 +85,6 @@ function setPick(key, value) {
     const sel = $(`${key}_select`);
     if (sel) sel.value = value;
 }
-// Three-check counters in a FEN, in either spelling Fairy reads: "3+3" after the en-passant square is
-// the checks each side still NEEDS (X-FEN), "+0+0" at the end is the checks each side has GIVEN
-// (lichess). Returns what is left to give and the FEN without the counter, which chess.js can read.
-function threeCheckCounts(fen) {
-    let m = /^(\S+ \S+ \S+ \S+) ([0-3])\+([0-3])(?=\s|$)/.exec(fen);
-    if (m) return {left: {w: +m[2], b: +m[3]}, fen: fen.replace(` ${m[2]}+${m[3]}`, '')};
-    m = /\s\+([0-3])\+([0-3])\s*$/.exec(fen);
-    if (m) return {left: {w: 3 - m[1], b: 3 - m[2]}, fen: fen.slice(0, m.index)};
-    return {left: {w: 3, b: 3}, fen};
-}
-// chess.js keeps no crazyhouse pockets and misreads the "~" promoted mark (Q~), so both are lifted
-// out of a FEN here and tracked on the node. The FEN box and a PGN's [FEN] tag both come through.
-function liftHoldings(fen, v) {
-    const lifted = Core.liftPromoted(v === 'crazyhouse' ? Core.bracketPocket(fen) : fen);
-    const promoted = lifted.promoted.join(',');
-    fen = lifted.fen;
-    const held = /\[([a-zA-Z]*)\]/.exec(fen);
-    if (!held) return {holdings: {w: '', b: ''}, promoted, fen};
-    return {holdings: {w: (held[1].match(/[A-Z]/g) || []).join('').toLowerCase(),
-                       b: (held[1].match(/[a-z]/g) || []).join('')},
-            promoted, fen: fen.replace(/\[[a-zA-Z]*\]/, '')};
-}
 function newChess(fen, v = anVariant()) {
     return fen === undefined ? new Chess(v) : new Chess(v, fen);
 }
@@ -131,28 +109,8 @@ function relinkLine() {
     cursor = back.length - 1;
 }
 
-// The position AS THE ENGINE MUST SEE IT: Fairy reads holdings in brackets after the placement and
-// checks left as a W+B field after the en-passant square (both verified on the shipped build).
-function engineFen(pos) {
-    const v = anVariant();
-    if (v === 'crazyhouse') {
-        const parts = pos.fen.split(' ');
-        // without the "~" mark Fairy pockets a captured promoted queen as a queen (measured, 14.0.1)
-        const marks = (pos.promoted || '').split(',').filter(Boolean);
-        if (marks.length) parts[0] = Core.markPromoted(parts[0], marks);
-        const held = (pos.holdings?.w || '').toUpperCase() + (pos.holdings?.b || '').toLowerCase();
-        parts[0] = `${parts[0]}[${held}]`;
-        return parts.join(' ');
-    }
-    if (v === '3check') {
-        const parts = pos.fen.split(' ');
-        const c = pos.checksLeft || {w: 3, b: 3};
-        // no leading "+": Fairy then shifts the move counters onto the check field (start = mate in 6)
-        parts.splice(4, 0, `${c.w}+${c.b}`);
-        return parts.join(' ');
-    }
-    return pos.fen;
-}
+// The position as the engine must see it: a node carries its own pockets and check counts
+const engineFen = (pos) => Core.variantFen(pos.fen, pos, anVariant());
 // THE TWO ENGINE COLUMNS. The second (off by default) runs on the same position under the same budget: does the
 // small net see what the big one sees? Each has its own client id and answers (engineFen(pos) -> result: pockets
 // and check counts are not in the plain fen); its elements are named after `key`. Their engines are built, tuned
@@ -438,17 +396,16 @@ function openTree(root, ...line) {
 // The first node of a tree under rules `v`, and its chess.js game, from the FEN of the box or of a PGN or from
 // the start position. Pockets, promoted marks and check counts are lifted off first: chess.js reads none of them.
 function rootFrom(fen, v = anVariant()) {
-    const extra = {};
+    let state;
     if (fen) {
-        ({holdings: extra.holdings, promoted: extra.promoted, fen} = liftHoldings(fen, v));
+        ({fen, state} = Core.liftVariantState(fen, v));
         // chess.js does NOT reliably throw on junk
         const parts = fen.split(/\s+/);
         if (parts[0].split('/').length !== 8 || parts.length < 4) throw new Error(tr('an.err_not_fen', 'That does not look like a FEN.'));
-        if (v === '3check') ({left: extra.checksLeft, fen} = threeCheckCounts(fen));
     }
     const c = newChess(fen || undefined, v);
     if (fen) checkStartPos(c, fen.split(/\s+/)[0], v);
-    return {c, root: mkNode(c.fen(), c.turn(), null, null, null, extra)};
+    return {c, root: mkNode(c.fen(), c.turn(), null, null, null, state)};
 }
 
 // lichess/PGN variant names -> this chess.js's ids. Unknown names load as standard with a note.
@@ -564,7 +521,7 @@ function loadFromInput() {
             try { mv = san.includes('@') ? playDrop(c, san) : c.move(san); } catch (e) { /* illegal here */ }
             if (!mv) throw new Error(tr('an.err_illegal_move', 'Illegal move in the PGN: {san}', {san}));
             if (mv.half) continue;   // Trap Door: `c7=Q` is played by the queen's move after it
-            const child = mkNode(c.fen(), c.turn(), mv.san, uciOfMove(mv), at, nodeExtras(at, mv, v));
+            const child = mkNode(c.fen(), c.turn(), mv.san, uciOfMove(mv), at, Core.nextVariantState(at, mv, v));
             at.children.push(child);
             at = child;
         }
@@ -640,45 +597,6 @@ function playDrop(c, san) {
     if ((san[0] === '@' || san[0].toLowerCase() === 'p') && /[18]$/.test(sq)) return null;
     const mv = c.move(san);
     return mv && !c._isKingAttacked(side) ? mv : null;
-}
-
-// The node state a move carries forward under rules `v`: crazyhouse pockets + promoted squares,
-// three-check counts.
-function nodeExtras(parent, mv, v = anVariant()) {
-    const out = {};
-    if (v === 'crazyhouse') {
-        let {w, b} = parent.holdings || {w: '', b: ''};
-        const squares = (parent.promoted || '').split(',').filter(Boolean);
-        const drop = mv.san?.includes('@');
-        if (drop) {
-            const type = mv.san[1] === '@' ? mv.san[0].toLowerCase() : 'p';
-            if (mv.color === 'w') w = w.replace(type, '');
-            else b = b.replace(type, '');
-        } else {
-            if (mv.captured) {
-                const capSq = mv.flags?.includes?.('e') || (mv.flags & 8)   // ep: the pawn is not on `to`
-                    ? mv.to[0] + (mv.color === 'w' ? '5' : '4') : mv.to;
-                const wasPromoted = squares.includes(capSq);
-                const type = wasPromoted ? 'p' : mv.captured;
-                if (mv.color === 'w') w += type; else b += type;
-                if (wasPromoted) squares.splice(squares.indexOf(capSq), 1);
-            }
-            // the promoted mark travels with its piece, and a promotion creates one
-            const fromIdx = squares.indexOf(mv.from);
-            if (fromIdx >= 0) { squares.splice(fromIdx, 1); squares.push(mv.to); }
-            if (mv.promotion) squares.push(mv.to);
-        }
-        out.holdings = {w, b};
-        out.promoted = squares.join(',');
-    }
-    if (v === '3check') {
-        const c = {...(parent.checksLeft || {w: 3, b: 3})};
-        if (/[+#]$/.test(mv.san || '')) {
-            if (mv.color === 'w') c.w = Math.max(0, c.w - 1); else c.b = Math.max(0, c.b - 1);
-        }
-        out.checksLeft = c;
-    }
-    return out;
 }
 
 // The line as it stands, ready to paste somewhere else; a set-up start carries its FEN tags.
@@ -1440,7 +1358,7 @@ function playMove(from, to, promotion, drop, byEngine) {
     if (existing) {
         treeNode = existing;                       // walking back INTO a branch follows it
     } else {
-        const child = mkNode(fenAfter, turnAfter, mv.san, uci, treeNode, nodeExtras(treeNode, mv));
+        const child = mkNode(fenAfter, turnAfter, mv.san, uci, treeNode, Core.nextVariantState(treeNode, mv, anVariant()));
         treeNode.children.push(child);             // children[0] stays the mainline
         treeNode = child;
     }

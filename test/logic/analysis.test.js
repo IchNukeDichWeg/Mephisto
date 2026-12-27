@@ -12,6 +12,8 @@ const FREE = decls(analysisSource(), 'freeEngine', 'freeHuman');
 const COLUMNS = declSrc(analysisSource(), 'columns').replace(/^const |;$/g, '');
 const engineColumns = () => vm.runInNewContext(`(${COLUMNS.replace(/^columns = /, '')})`);
 
+// What Analysis shares with Game Review, for a world of the harness
+const REVIEW_CORE = ['src/scripts/classify-core.js', 'src/options/pages/review/review-core.js'];
 // The large board, for the blocks that run it against a stub DOM and a stub engine.
 const LARGE = largeBoardSource();
 // The book key, which Analysis takes from the review core, put on a context's own `Core`.
@@ -406,8 +408,8 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
     let variant = 'crazyhouse';
     const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
     const c = vm.createContext({anVariant: () => variant, AN_VARIANTS: [['crazyhouse', 'Crazyhouse'], ['3check', 'Three-check']],
-        newChess: () => ({fen: () => START}), Core: {plyMove: () => ({num: 1, white: true})}, positions: []});
-    vm.runInContext(decls(an, 'threeCheckCounts', 'liftHoldings') + decls(an, 'engineFen')
+        newChess: () => ({fen: () => START}), Core: chessWorld({}, REVIEW_CORE).MephistoReviewCore, positions: []});
+    vm.runInContext(decls(an, 'engineFen')
         + decls(an, 'variantName') + decls(an, 'fullFen', 'moveText', 'pgnText'), c);
     const zh = {fen: 'rnbqkb1r/pppppppp/8/8/8/8/PPPPPPPP/RNBQKB1R w KQkq - 0 4', holdings: {w: 'n', b: 'n'}, checksLeft: {w: 3, b: 3}};
     ok('crazyhouse: the copied FEN carries both pockets', c.fullFen(zh) === 'rnbqkb1r/pppppppp/8/8/8/8/PPPPPPPP/RNBQKB1R[Nn] w KQkq - 0 4', c.fullFen(zh));
@@ -419,7 +421,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
     const tc = {fen: START, holdings: {w: '', b: ''}, checksLeft: {w: 2, b: 3}};
     const out = c.fullFen(tc);
     ok('three-check: the copied FEN carries the counts and reads back to the same counts',
-       out === 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 2+3 0 1' && c.threeCheckCounts(out).left.w === 2 && c.threeCheckCounts(out).fen === START, out);
+       out === 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 2+3 0 1' && c.Core.liftVariantState(out, '3check').state.checksLeft.w === 2 && c.Core.liftVariantState(out, '3check').fen === START, out);
     ok('Copy FEN and the export use the full FEN, and the export picture includes the pockets',
        /copyOut\(fullFen\(positions\[cursor\]\), 'FEN'\)/.test(an) && /an-export-fen">\$\{esc\(fullFen\(pos\)\)\}/.test(an) && /\$\('an_pocket_top'\), document\.querySelector\('\.an-boardrow'\)\]/.test(an)
        && /class="an-boardrow">[\s\S]*id="an_pocket_bottom"[\s\S]*class="an-nav"/.test(fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.html', 'utf8')));
@@ -491,10 +493,10 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
             const ${COLUMNS}, humanCache = new Map(), bandCache = new Map();
             function relinkLine() {} function buildBoard() {} function renderMoves() {} function renderPockets() {} function go() {}
             function setCfg() {} function onVariantChange() {} const PGN_VARIANTS = {crazyhouse: 'crazyhouse'};
-            ${decls(aj, 'threeCheckCounts', 'liftHoldings', 'newChess')}
+            ${decls(aj, 'newChess')}
             ${decls(aj, 'mkNode')}
             ${decls(aj, 'tr', 'variantName', 'engineLabel', 'setPick')}
-            ${decls(aj, 'variantTag', 'openTree', 'rootFrom', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}`, c);
+            ${decls(aj, 'variantTag', 'openTree', 'rootFrom', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop')}`, c);
         const fen = 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R[Nq] w KQkq - 0 1';
         const load = (text) => { c.box.value = text; vm.runInContext('loadFromInput()', c); return vm.runInContext('treeRoot', c); };
         const pgnRoot = load(`[Variant "Crazyhouse"]\n[SetUp "1"]\n[FEN "${fen}"]\n\n1. N@d5 Q@h4 *`);
@@ -514,7 +516,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
         const ${COLUMNS}, humanCache = new Map(), bandCache = new Map();
         function relinkLine() {} function buildBoard() {} function renderMoves() {} function renderPockets() {} function go() {}
         function setCfg() {} function onVariantChange() {}
-        ${decls(aj, 'PGN_VARIANTS', 'threeCheckCounts', 'liftHoldings', 'newChess', 'mkNode', 'tr', 'variantName', 'engineLabel', 'setPick', 'variantTag', 'openTree', 'rootFrom', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}`;
+        ${decls(aj, 'PGN_VARIANTS', 'newChess', 'mkNode', 'tr', 'variantName', 'engineLabel', 'setPick', 'variantTag', 'openTree', 'rootFrom', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop')}`;
     const both = [trap('12... Ke5 13. c7=Q,Qc5 Ke6'), trap('12... Ke5 13. c7=Q+ Qc5+ Ke6')];
     ok('Trap Door: a promotion on the spot loads from a PGN as one move, in one part or two',
        both.every(b => JSON.stringify(b) === JSON.stringify(['Ke5 e6e5', 'c7=Q,Qc5+ c7c5q', 'Ke6 e5e6'])), both);
@@ -678,10 +680,10 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
             const ${COLUMNS}, humanCache = new Map(), bandCache = new Map();
             function relinkLine() {} function buildBoard() {} function renderMoves() {} function renderPockets() {} function go() {}
             function setCfg() {} function onVariantChange() {} const PGN_VARIANTS = {crazyhouse: 'crazyhouse'};
-            ${decls(aj, 'threeCheckCounts', 'liftHoldings', 'newChess')}
+            ${decls(aj, 'newChess')}
             ${decls(aj, 'mkNode')}
             ${decls(aj, 'tr', 'variantName', 'engineLabel', 'setPick')}
-            ${decls(aj, 'variantTag', 'openTree', 'rootFrom', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}`, c);
+            ${decls(aj, 'variantTag', 'openTree', 'rootFrom', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop')}`, c);
         const fen = 'r1bqkbnr/pppp1ppp/2n1p3/3Q~4/8/8/PPPP1PPP/RNB1KBNR[Nn] b KQkq - 0 1';
         const load = (text) => { c.st.length = 0; c.box.value = text; vm.runInContext('treeRoot = null; loadFromInput()', c); return vm.runInContext('treeRoot', c); };
         const fr = load(fen);
@@ -715,10 +717,10 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
             const ${COLUMNS}, humanCache = new Map(), bandCache = new Map();
             function relinkLine() {} function buildBoard() {} function renderMoves() {} function renderPockets() {} function go() {}
             function setCfg() {} function onVariantChange() {} const PGN_VARIANTS = {crazyhouse: 'crazyhouse'};
-            ${decls(aj, 'threeCheckCounts', 'liftHoldings', 'newChess')}
+            ${decls(aj, 'newChess')}
             ${decls(aj, 'mkNode')}
             ${decls(aj, 'tr', 'variantName', 'engineLabel', 'setPick')}
-            ${decls(aj, 'variantTag', 'openTree', 'rootFrom', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}`, c);
+            ${decls(aj, 'variantTag', 'openTree', 'rootFrom', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop')}`, c);
         // a promoted queen on d5, taken by the e6 pawn; then the pawn that took it moves on to d4
         c.box.value = '[Variant "Crazyhouse"]\n[SetUp "1"]\n[FEN "r1bqkbnr/pppp1ppp/2n1p3/3Q~4/8/8/PPPP1PPP/RNB1KBNR[Nn] b KQkq - 0 1"]\n\n1... exd5 2. N@c3 d4 *';
         vm.runInContext('loadFromInput()', c);
@@ -745,11 +747,11 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
             const ${COLUMNS}, humanCache = new Map(), bandCache = new Map();
             function relinkLine() {} function buildBoard() {} function renderMoves() {} function renderPockets() {} function go() {}
             function setCfg() {} function onVariantChange() {} const PGN_VARIANTS = {crazyhouse: 'crazyhouse'};
-            ${decls(aj, 'threeCheckCounts', 'liftHoldings', 'newChess')}
+            ${decls(aj, 'newChess')}
             ${decls(aj, 'mkNode')}
             ${decls(aj, 'engineFen')}
             ${decls(aj, 'tr', 'variantName', 'engineLabel', 'setPick')}
-            ${decls(aj, 'variantTag', 'openTree', 'rootFrom', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}`, c);
+            ${decls(aj, 'variantTag', 'openTree', 'rootFrom', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop')}`, c);
         // b7xa8=Q: Fairy-Stockfish 14.0.1 itself answers "Q~6k/8/8/8/8/8/8/K7[R] b - - 0 1" for this line
         c.box.value = '[Variant "Crazyhouse"]\n[SetUp "1"]\n[FEN "r6k/1P6/8/8/8/8/8/K7[] w - - 0 1"]\n\n1. bxa8=Q *';
         vm.runInContext('loadFromInput()', c);
@@ -787,10 +789,10 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
             function relinkLine() {} function buildBoard() {} function renderMoves() {} function renderPockets() {} function go() {}
             function setCfg(k, v) { conf[k] = v; } function onVariantChange() { loadFromInput(); }
             ${declSrc(aj, 'PGN_VARIANTS')}
-            ${decls(aj, 'threeCheckCounts', 'liftHoldings', 'newChess')}
+            ${decls(aj, 'newChess')}
             ${decls(aj, 'mkNode')}
             ${decls(aj, 'tr', 'variantName', 'engineLabel', 'setPick')}
-            ${decls(aj, 'variantTag', 'openTree', 'rootFrom', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}`, c);
+            ${decls(aj, 'variantTag', 'openTree', 'rootFrom', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop')}`, c);
         const load = (from, text) => { c.conf.an_variant = from; c.st.length = 0; c.box.value = text; vm.runInContext('loadFromInput()', c);
             return {variant: c.conf.an_variant, last: c.st[c.st.length - 1]}; };
         res = {
@@ -892,11 +894,11 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
             ${declSrc(aj, 'status')}
             ${declSrc(aj, 'PGN_VARIANTS')}
             ${decls(aj, 'NATIVE_960_WASM', 'engineFor')}
-            ${decls(aj, 'threeCheckCounts', 'liftHoldings', 'newChess')}
+            ${decls(aj, 'newChess')}
             ${decls(aj, 'mkNode')}
             ${decls(aj, 'tr', 'variantName', 'engineLabel', 'setPick')}
             ${decls(aj, 'onVariantChange', 'refuseFairyOnly', 'swapNote')}
-            ${decls(aj, 'variantTag', 'openTree', 'rootFrom', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}`, c);
+            ${decls(aj, 'variantTag', 'openTree', 'rootFrom', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop')}`, c);
         const pick = (variant, engine, text) => {
             Object.assign(c.conf, {an_variant: variant, an_engine: engine, an_engine2: ''});
             c.box.value = text; c.el.textContent = '';
@@ -1159,10 +1161,10 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
             function relinkLine() {} function buildBoard() {} function renderMoves() {} function renderPockets() {} function go() {}
             function setCfg() {} function onVariantChange() {} const PGN_VARIANTS = {};
             ${declSrc(aj, 'newChess')}
-            ${decls(aj, 'threeCheckCounts', 'liftHoldings', 'newChess')}
+            ${decls(aj, 'newChess')}
             ${decls(aj, 'mkNode')}
             ${decls(aj, 'tr', 'variantName', 'engineLabel', 'setPick')}
-            ${decls(aj, 'variantTag', 'openTree', 'rootFrom', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}`, c);
+            ${decls(aj, 'variantTag', 'openTree', 'rootFrom', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop')}`, c);
         const load = (text) => { c.st.length = 0; c.box.value = text; vm.runInContext('loadFromInput()', c); return vm.runInContext('[treeRoot, treeNode]', c); };
         const [good] = load('1. e4 e5 2. Nf3 Nc6 3. Bb5 a6');
         const [root, node] = load('1. e4 f6 2. Qh5 a6');
@@ -1195,10 +1197,10 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
             function go() { sent.push(treeRoot.fen); }
             function setCfg() {} function onVariantChange() {} const PGN_VARIANTS = {};
             function newChess(fen) { return fen === undefined ? new Chess(anVariant()) : new Chess(anVariant(), fen); }
-            ${decls(aj, 'threeCheckCounts', 'liftHoldings', 'newChess')}
+            ${decls(aj, 'newChess')}
             ${decls(aj, 'mkNode')}
             ${decls(aj, 'tr', 'variantName', 'engineLabel', 'setPick')}
-            ${decls(aj, 'variantTag', 'openTree', 'rootFrom', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}`, c);
+            ${decls(aj, 'variantTag', 'openTree', 'rootFrom', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop')}`, c);
         const enPrise = '4k3/8/8/8/8/8/8/4R1K1 w - - 0 1';   // white to move with the black king in check from e1
         res = {fen: load('chess', enPrise), pgn: load('chess', `[SetUp "1"]\n[FEN "${enPrise}"]\n\n1. Kf2 *`),
                pgnNoKing: load('chess', '[SetUp "1"]\n[FEN "8/8/8/8/8/8/8/4K3 w - - 0 1"]\n\n1. Kf2 *'),
@@ -1236,10 +1238,10 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
             function relinkLine() { positions = [treeNode]; cursor = 0; } function buildBoard() {} function renderMoves() {} function renderPockets() {}
             function go() {} function armDrop() {} function setCfg() {} function onVariantChange() {} const PGN_VARIANTS = {crazyhouse: 'crazyhouse'};
             function newChess(fen) { return fen === undefined ? new Chess(anVariant()) : new Chess(anVariant(), fen); }
-            ${decls(aj, 'threeCheckCounts', 'liftHoldings', 'newChess')}
+            ${decls(aj, 'newChess')}
             ${decls(aj, 'mkNode')}
             ${decls(aj, 'tr', 'variantName', 'engineLabel', 'setPick')}
-            ${decls(aj, 'variantTag', 'openTree', 'rootFrom', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}
+            ${decls(aj, 'variantTag', 'openTree', 'rootFrom', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop')}
             let playing = '';
             ${decls(aj, 'playMove')}
             ${SCORES}${decls(aj, 'legalHere', 'engineRowsHtml')}`, c);
@@ -2454,23 +2456,24 @@ globalThis.largeBoardTable = () => {
     vm.runInContext(`const Core = self.MephistoReviewCore; const MAIA_BANDS = ['1100', '1200', '1300', '1400', '1500', '1600', '1700', '1800', '1900', '2200'];
         function anVariant() { return variant; } function newChess(fen) { return fen === undefined ? new Chess(anVariant()) : new Chess(anVariant(), fen); }
         const AN_DEPTH_MAX = 40; const $ = () => null;
-        ${['function threeCheckCounts(', 'function liftHoldings(', 'function polyglotPositions(', 'const tr =', 'function tbLabel(',
-           'function nearestMaia1Band(', 'function uciOfMove(', 'function nodeExtras(', 'function playDrop(', 'function engineFen('].map(fn).join('\n')}
+        ${['function polyglotPositions(', 'const tr =', 'function tbLabel(',
+           'function nearestMaia1Band(', 'function uciOfMove(', 'function playDrop(', 'const engineFen ='].map(fn).join('\n')}
         ${KEYOF}
         ${decls(an, 'MAIA2_FIRST_PLY', 'fenPly')}
         ${decls(an, 'MATCH_VARIANTS', 'MATCH_MAX_PLIES', 'MATCH_HASH', 'MATCH_MAX_MS', 'match', 'matchRefusal', 'matchOutcome', 'matchMove', 'matchScore', 'moveText', 'matchPgn')}`, c);
     const R = (s) => vm.runInContext(s, c);
     const j = (x) => JSON.stringify(x);
     const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
-    ok('G6: analysis: threeCheckCounts reads the X-FEN "checks left" field and the lichess "+given" tail, and strips either',
-       j(R(`threeCheckCounts('${START.replace(' 0 1', '')} 2+3 0 1')`)) === j({left: {w: 2, b: 3}, fen: START})
-       && j(R(`threeCheckCounts('${START} +1+0')`)) === j({left: {w: 2, b: 3}, fen: START})
-       && j(R(`threeCheckCounts('${START}')`)) === j({left: {w: 3, b: 3}, fen: START}));
-    const zh = R(`liftHoldings('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR[QNpp] w KQkq - 0 1')`);
-    const zhp = R(`liftHoldings('rnbQ~kbnr/ppppp1pp/8/8/8/8/PPPPPPPP/RNB1KBNR[] b KQkq - 0 1')`);
-    ok('G6: analysis: liftHoldings lifts the crazyhouse pockets (white lower-cased) and the promoted "~" marks out of a FEN',
-       j(zh) === j({holdings: {w: 'qn', b: 'pp'}, promoted: '', fen: START}) && zhp.promoted === 'd8' && zhp.fen === 'rnbQkbnr/ppppp1pp/8/8/8/8/PPPPPPPP/RNB1KBNR b KQkq - 0 1'
-       && j(R(`liftHoldings('${START}')`).holdings) === j({w: '', b: ''}), [zh, zhp]);
+    const PLAIN = {holdings: {w: '', b: ''}, promoted: '', checksLeft: {w: 3, b: 3}};
+    const lift = (fen, v) => R(`Core.liftVariantState('${fen}', '${v}')`);
+    ok('G6: three-check: the X-FEN "checks left" field and the lichess "+given" tail are read, and either is stripped',
+       ['2+3 0 1', '0 1 +1+0'].every(t => j(lift(START.replace('0 1', t), '3check')) === j({fen: START, state: {...PLAIN, checksLeft: {w: 2, b: 3}}}))
+       && j(lift(START, '3check')) === j({fen: START, state: PLAIN}));
+    const zh = lift('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR[QNpp] w KQkq - 0 1', 'crazyhouse');
+    const zhp = lift('rnbQ~kbnr/ppppp1pp/8/8/8/8/PPPPPPPP/RNB1KBNR[] b KQkq - 0 1', 'crazyhouse');
+    ok('G6: crazyhouse: the pockets (white lower-cased) and the promoted "~" marks are lifted out of a FEN',
+       j(zh) === j({fen: START, state: {...PLAIN, holdings: {w: 'qn', b: 'pp'}}}) && zhp.state.promoted === 'd8' && zhp.fen === 'rnbQkbnr/ppppp1pp/8/8/8/8/PPPPPPPP/RNB1KBNR b KQkq - 0 1'
+       && j(lift(START, 'crazyhouse')) === j({fen: START, state: PLAIN}), [zh, zhp]);
     ok('G6: analysis: keyOf keeps an en-passant square only with a capturing pawn beside it, and drops the move counters',
        R(`keyOf('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1')`) === 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq -'
        && R(`keyOf('rnbqkbnr/ppp1pppp/8/8/3pP3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 3')`) === 'rnbqkbnr/ppp1pppp/8/8/3pP3/8/PPPP1PPP/RNBQKBNR b KQkq e3'
@@ -2548,20 +2551,21 @@ globalThis.largeBoardTable = () => {
     ok('...a rook that may not castle is not marked, nor any rook in standard chess',
        dots(F1.replace('KQkq', '-'), 'f1') === 'e1,g1' && (c.variant = 'chess', dots(E1, 'e1')) === 'c1,d1,f1,g1', [dots(E1, 'e1')]);
     c.variant = 'crazyhouse';
-    const ext = (parent, mv) => R(`nodeExtras(${j(parent)}, ${j(mv)})`);
-    ok('G6: analysis: nodeExtras (crazyhouse): a capture pockets the piece, a captured promoted piece goes back as a pawn',
+    const ext = (parent, mv) => R(`Core.nextVariantState(${j(parent)}, ${j(mv)}, variant)`);
+    ok('G6: a move\'s state (crazyhouse): a capture pockets the piece, a captured promoted piece goes back as a pawn',
        j(ext({holdings: {w: '', b: 'n'}, promoted: 'd8'}, {color: 'w', from: 'e7', to: 'd8', captured: 'q', flags: 'c', san: 'Bxd8'})) === j({holdings: {w: 'p', b: 'n'}, promoted: ''})
        && j(ext({holdings: {w: 'q', b: ''}, promoted: ''}, {color: 'b', from: 'd8', to: 'd1', captured: 'q', flags: 'c', san: 'Qxd1'})) === j({holdings: {w: 'q', b: 'q'}, promoted: ''}));
-    ok('G6: analysis: nodeExtras (crazyhouse): a drop spends one piece, a promotion and a promoted piece\'s move carry the mark',
+    ok('G6: a move\'s state (crazyhouse): a drop spends one piece, a promotion and a promoted piece\'s move carry the mark',
        j(ext({holdings: {w: '', b: 'nn'}, promoted: ''}, {color: 'b', san: 'N@f3'})) === j({holdings: {w: '', b: 'n'}, promoted: ''})
        && j(ext({holdings: {w: 'p', b: ''}, promoted: ''}, {color: 'w', san: 'P@e4'})) === j({holdings: {w: '', b: ''}, promoted: ''})
        && ext({holdings: {w: '', b: ''}, promoted: 'd8'}, {color: 'w', from: 'a7', to: 'a8', promotion: 'q', flags: 'p', san: 'a8=Q'}).promoted === 'd8,a8'
        && ext({holdings: {w: '', b: ''}, promoted: 'd8,a8'}, {color: 'w', from: 'd8', to: 'd1', flags: 'n', san: 'Qd1'}).promoted === 'a8,d1');
-    ok('G6: analysis: nodeExtras (crazyhouse): an en-passant capture looks for a promoted piece on the pawn\'s square, not on `to`',
+    ok('G6: a move\'s state (crazyhouse): an en-passant capture looks for a promoted piece on the pawn\'s square, not on `to`',
        j(ext({holdings: {w: '', b: ''}, promoted: 'd5'}, {color: 'w', from: 'e5', to: 'd6', captured: 'p', flags: 'e', san: 'exd6'})) === j({holdings: {w: 'p', b: ''}, promoted: ''})
+       && j(ext({promoted: 'd5'}, {color: 'w', from: 'e5', to: 'd6', captured: 'p', flags: 8, san: 'exd6'})) === j({holdings: {w: 'p', b: ''}, promoted: ''})
        && ext({holdings: {w: '', b: ''}, promoted: 'd6'}, {color: 'w', from: 'e5', to: 'd6', captured: 'p', flags: 'e', san: 'exd6'}).promoted === 'd6');
     c.variant = '3check';
-    ok('G6: analysis: nodeExtras (three-check): the mover\'s count drops on + or #, never below 0, and a quiet move copies the counts',
+    ok('G6: a move\'s state (three-check): the mover\'s count drops on + or #, never below 0, and a quiet move copies the counts',
        j(ext({checksLeft: {w: 3, b: 1}}, {color: 'b', san: 'Qh4+'})) === j({checksLeft: {w: 3, b: 0}})
        && j(ext({checksLeft: {w: 0, b: 1}}, {color: 'w', san: 'Qf7#'})) === j({checksLeft: {w: 0, b: 1}})
        && j(ext({checksLeft: {w: 2, b: 2}}, {color: 'w', san: 'e4'})) === j({checksLeft: {w: 2, b: 2}}) && j(ext({}, {color: 'w', san: 'Bb5+'})) === j({checksLeft: {w: 2, b: 3}}));
@@ -3021,9 +3025,9 @@ globalThis.largeBoardTable = () => {
             const ${COLUMNS}, humanCache = new Map(), bandCache = new Map();
             function relinkLine() {} function buildBoard() {} function renderMoves() {} function renderPockets() {} function go() {}
             function setCfg() {} function onVariantChange() {} const PGN_VARIANTS = {};
-            ${decls(aj, 'threeCheckCounts', 'liftHoldings', 'newChess', 'mkNode')}
+            ${decls(aj, 'newChess', 'mkNode')}
             ${decls(aj, 'tr', 'variantName', 'engineLabel', 'setPick')}
-            ${decls(aj, 'variantTag', 'openTree', 'rootFrom', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras', 'tbLabel', 'lineRow', 'POCKET_GLYPHS', 'pocketHtml')}
+            ${decls(aj, 'variantTag', 'openTree', 'rootFrom', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'tbLabel', 'lineRow', 'POCKET_GLYPHS', 'pocketHtml')}
             ${decls(aj, 'MATCH_MAX_PLIES', 'matchScore', 'moveText', 'matchPgn', 'MATCH_REASONS', 'matchReasonText', 'matchStatus', 'matchEvent', 'renderMatch')}`, c);
         const load = (text) => { c.st.length = 0; c.box.value = text; vm.runInContext('treeRoot = null; loadFromInput()', c); return c.st[0]; };
         c.MephistoI18n = MARK;
@@ -3122,9 +3126,9 @@ globalThis.largeBoardTable = () => {
             function relinkLine() {} function buildBoard() {} function renderMoves() {} function renderPockets() {} function go() { went++; }
             function setCfg(k, v) { conf[k] = v; } function onVariantChange() { switches.push([conf.an_variant, treeRoot]); loadFromInput(); }
             ${declSrc(aj, 'PGN_VARIANTS')}
-            ${decls(aj, 'threeCheckCounts', 'liftHoldings', 'newChess', 'mkNode')}
+            ${decls(aj, 'newChess', 'mkNode')}
             ${decls(aj, 'tr', 'variantName', 'engineLabel', 'setPick')}
-            ${decls(aj, 'variantTag', 'openTree', 'rootFrom', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras')}`, c);
+            ${decls(aj, 'variantTag', 'openTree', 'rootFrom', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop')}`, c);
         const load = (text) => { c.st.length = 0; c.box.value = text; vm.runInContext('loadFromInput()', c); return vm.runInContext('treeRoot', c); };
         const std = load('1. e4 e5 2. Nf3 Nc6 3. Bb5 a6');
         const went = c.went;
@@ -3361,11 +3365,11 @@ globalThis.largeBoardTable = () => {
     Object.defineProperty(host, 'innerHTML', {set() { host.children = []; }});
     Object.defineProperty(host, 'firstChild', {get() { return host.children[0]; }});
     const c = chessWorld({console, Math, host, requestAnimationFrame() {}, window: {addEventListener() {}, removeEventListener() {}},
-        document: {createElement: el, body: el('body')}}, ['src/scripts/panel-board.js']);
-    vm.runInContext(`let nodeSeq = 0, treeNode = null, positions = [], cursor = 0, match = null, flipped = false, board = null;
+        document: {createElement: el, body: el('body')}}, ['src/scripts/panel-board.js', ...REVIEW_CORE]);
+    vm.runInContext(`const Core = self.MephistoReviewCore; let nodeSeq = 0, treeNode = null, positions = [], cursor = 0, match = null, flipped = false, board = null;
         const anVariant = () => 'crazyhouse'; function renderMoves() {} function renderPockets() {}
         let playing = '';
-        ${decls(aj, 'newChess', 'mkNode', 'relinkLine', 'uciOfMove', 'playDrop', 'nodeExtras', 'playMove', 'legalTargets', 'armedDrop', 'armDrop', 'wireDropClicks')}
+        ${decls(aj, 'newChess', 'mkNode', 'relinkLine', 'uciOfMove', 'playDrop', 'playMove', 'legalTargets', 'armedDrop', 'armDrop', 'wireDropClicks')}
         function go() { board.position(positions[cursor].fen); }
         wireDropClicks(host);
         board = self.MephistoBoard(host, {position: 'start', onMove: playMove, legalTargets});

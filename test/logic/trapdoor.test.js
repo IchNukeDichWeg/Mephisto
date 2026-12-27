@@ -391,7 +391,7 @@ const decls = (...names) => declsOf(an, names) + '\n';
     }
     {
         const c = world(['HILL', 'variantEnd', 'MATCH_VARIANTS', 'MATCH_MAX_PLIES', 'matchRefusal', 'matchOutcome', 'moveText', 'matchPgn', 'renderRing', 'legalTargets', 'panelPromotes'].filter(n => new RegExp(`(const|let|function) ${n}\\b`).test(an)),
-                        {engineOptsFor: null, uciOfMove: (m) => m.lan, positions: [{fen: '8/2P1k3/3P4/8/8/3K4/8/8 w - - 0 13'}], cursor: 0, liftHoldings: (f) => ({fen: f}), threeCheckCounts: (f) => ({fen: f}), MATCH_REASONS: {}});
+                        {engineOptsFor: null, uciOfMove: (m) => m.lan, positions: [{fen: '8/2P1k3/3P4/8/8/3K4/8/8 w - - 0 13'}], cursor: 0, MATCH_REASONS: {}});
         const R = (x) => vm.runInContext(x, c);
         conf.an_variant = 'trapdoor';
         const outcome = (fen, m) => { c.t = new T(fen); c.t.move(m); return R('matchOutcome(t, 0)'); };
@@ -415,7 +415,7 @@ const decls = (...names) => declsOf(an, names) + '\n';
         const said = [], played = []; let ask = null, stopped = 0;
         const c = world(['MATCH_VARIANTS', 'MATCH_MAX_PLIES', 'matchOutcome', 'setPlaying', 'playedOutcome', 'engineToMove', 'PLAY_DEFAULT_S', 'engineReplies', 'engineFor', 'NATIVE_960_WASM', 'legalHere'], {
             playing: '', flipped: false, columns: {engine: {}}, buildBoard() {}, retuneEngines() {}, bandRun: 0, prefetchTimer: null, clearTimeout() {}, status: (t) => said.push(t), matchReasonText: (o) => o.reason, engineFen: (p) => p.fen,
-            playUci: (u) => played.push(u), positions: [], cursor: 0, gameOverAt: () => null, liftHoldings: (f) => ({fen: f}), threeCheckCounts: (f) => ({fen: f})});
+            playUci: (u) => played.push(u), positions: [], cursor: 0, gameOverAt: () => null});
         const R = (x) => vm.runInContext(x, c), settle = () => new Promise(r => setTimeout(r, 5));
         const line = (...sans) => { const g = new T(); const out = [{fen: g.fen(), turn: 'w', children: []}]; sans.forEach(s => { g.move(s); out[out.length - 1].children.push(1); out.push({fen: g.fen(), turn: g.turn(), san: s, children: []}); }); c.positions = out; c.cursor = out.length - 1; return out[out.length - 1]; };
         const engine = {opts: {}, analyse: (fen, turn) => new Promise((res, rej) => { ask = {fen, turn, res, rej}; }), stopSearch: () => { stopped++; ask.res({lines: [{pv: ['e1e2']}]}); }};
@@ -455,8 +455,8 @@ const decls = (...names) => declsOf(an, names) + '\n';
     }
     {
         const said = [];
-        const c = world(['MATCH_VARIANTS', 'MATCH_MAX_PLIES', 'matchOutcome', 'mkNode', 'relinkLine', 'playUci', 'playMove', 'playedOutcome'], {match: null, uciOfMove: (m) => m.lan, nodeExtras: () => ({}), rookSquares: () => null,
-            legalTargets: () => [], renderMoves() {}, renderPockets() {}, armDrop() {}, go: (i) => { c.cursor = i; said.push(i); }, gameOverAt: () => null, liftHoldings: (f) => ({fen: f}), threeCheckCounts: (f) => ({fen: f})});
+        const c = world(['MATCH_VARIANTS', 'MATCH_MAX_PLIES', 'matchOutcome', 'mkNode', 'relinkLine', 'playUci', 'playMove', 'playedOutcome'], {Core: {nextVariantState: () => ({})}, match: null, uciOfMove: (m) => m.lan, rookSquares: () => null,
+            legalTargets: () => [], renderMoves() {}, renderPockets() {}, armDrop() {}, go: (i) => { c.cursor = i; said.push(i); }, gameOverAt: () => null});
         const R = (x) => vm.runInContext(x, c);
         conf.an_variant = 'trapdoor';
         R(`var nodeSeq = 0, treeNode = null, positions = [], cursor = 0, playing = 'b'; { const g = newChess(); treeNode = mkNode(g.fen(), g.turn(), null, null, null); relinkLine(); }`);
