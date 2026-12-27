@@ -34,7 +34,7 @@ body:
     id: version
     attributes:
       label: Version
-      description: Skip this if you pasted a diagnostics report: it already says.
+      description: Skip this if you pasted a diagnostics report. It says the version.
       placeholder: "3.1.200"
   - type: input
     id: where

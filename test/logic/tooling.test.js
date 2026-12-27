@@ -279,6 +279,23 @@ const runNodeEnv = (env, ...args) => new Promise(res => require('child_process')
     const wrong = named.filter(x => !labels.has(x));
     ok('README-LABELS: every "Settings → X" in the README, the bug form and the docs is a label of the English pages', named.length > 10 && wrong.length === 0, [named.length, wrong]);
 }
+// ---- GitHub reads the forms and workflows as YAML, and drops a file it cannot read without a word ----
+{
+    // no YAML parser here: this finds the slip prose makes, a second "x: y" in a value without quotes
+    const slips = (text) => {
+        let block = -1;
+        return text.split('\n').filter(line => {
+            const indent = line.search(/\S/);
+            if (indent < 0 || block >= 0 && indent > block) return false;
+            block = /(^|\s)[|>][+-]?$/.test(line) ? indent : -1;
+            const value = line.match(/^\s*(?:- )?[\w-]+:\s+([^\s"'#|>[{].*)$/)?.[1];
+            return !!value && /:(\s|$)/.test(value.replace(/\s#.*$/, ''));
+        });
+    };
+    const files = ['ISSUE_TEMPLATE', 'workflows'].flatMap(d => fs.readdirSync(`${ROOT}/.github/${d}`).filter(f => /\.ya?ml$/.test(f)).map(f => `${d}/${f}`));
+    const bad = files.flatMap(f => slips(fs.readFileSync(`${ROOT}/.github/${f}`, 'utf8')).map(l => `${f}: ${l.trim()}`));
+    ok('GITHUB-YAML: no value without quotes in the issue forms and workflows holds a second colon', files.length > 3 && bad.length === 0, [files.length, bad]);
+}
 // ---- the 14 language files, the html and the calls in src fit together (node tools/i18n.mjs check) ----
 // This covers presence, {names}, html tags, order, the English at the call and unused keys for every text, so
 // a new text needs no check of its own. What a translation MEANS is still for a check beside its feature.
