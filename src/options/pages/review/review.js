@@ -1575,7 +1575,7 @@ function renderBatch() {
 // The renderer sizes its squares from the host when it draws, so a board drawn in a wide window stayed
 // that wide after the window narrowed (644px at 1000px, over the section menu). Redraw it, and the
 // arrows measured from it, when its wrapper changes width. One observer per wrapper: the page is rebuilt.
-function watchBoardSize(wrap = document.querySelector('.rv-board-wrap'), redraw = redrawBoard) {
+function watchBoardSize(wrap = document.querySelector('.mp-board-wrap'), redraw = redrawBoard) {
     if (!wrap || wrap.__rvResize || typeof ResizeObserver === 'undefined') return;
     let last = Math.round(wrap.getBoundingClientRect().width);
     wrap.__rvResize = new ResizeObserver(() => {
@@ -1667,10 +1667,10 @@ function renderEvalBar(pos) {
     const fill = $('rv_evalfill'), label = $('rv_evallabel');
     if (!fill && !label) return;
     const cp = pos?.lines?.[0]?.cp;
-    const bar = (fill || label)?.closest('.rv-bar');
+    const bar = (fill || label)?.closest('.mp-bar');
     bar?.classList.remove('hidden');
     // Flip turns the bar with the board, as lichess and chess.com do: White's fill grows from White's side
-    bar?.classList.toggle('rv-bar-flip', !!flipped);
+    bar?.classList.toggle('mp-bar-flip', !!flipped);
     const mated = cp != null && Core.isMateScore(cp);
     // a mate fills the bar outright; the 2..98 clamp is for huge but finite evals
     const pct = cp == null ? 50 : mated ? (cp > 0 ? 100 : 0)
@@ -1679,7 +1679,7 @@ function renderEvalBar(pos) {
     if (label) {
         // scoreText's '#3'/'#-3', as the lines beside the bar and the export print the same mate
         label.textContent = cp == null ? '' : (mated ? scoreText(cp) : evalLabel(cp));
-        label.classList.toggle('rv-num-top', pct < 50);   // the number rides the leading side: Black's when set
+        label.classList.toggle('mp-num-top', pct < 50);   // the number rides the leading side: Black's when set
     }
 }
 

@@ -634,8 +634,8 @@ const AN_EXPORT_RESET = `
   header, main, footer { padding-left: 0 !important; }
   main > .container { width: 100%; max-width: 1100px; margin: 0 auto; }
   .an-boardrow { grid-template-columns: var(--an-bar-w) max-content; }
-  .an-board-wrap { width: max-content; aspect-ratio: auto; }
-  .an-board { width: auto; height: auto; }
+  .mp-board-wrap { width: max-content; aspect-ratio: auto; }
+  .mp-board { width: auto; height: auto; }
   /* the chart goes below the board: it was drawn for the page's whole width, and its text shrinks with it */
   .an-export-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; }
   .an-export-fen { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px;
@@ -1454,7 +1454,7 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && armedDro
 
 function watchBoardSize() {
     if (boardResizeObs || typeof ResizeObserver === 'undefined') return;
-    const wrap = document.querySelector('.an-board-wrap');
+    const wrap = document.querySelector('.mp-board-wrap');
     if (!wrap) return;
     let last = Math.round(wrap.getBoundingClientRect().width);
     boardResizeObs = new ResizeObserver(() => {
@@ -1477,7 +1477,7 @@ function buildBoard() {
     if (!host) return;
     // The eval bar turns with the board HERE: `flipped` outlives a page change and the page's HTML does not,
     // and mid-match render() returns before the bar.
-    $('an_evalfill')?.parentElement?.classList.toggle('an-bar-flip', flipped);
+    $('an_evalfill')?.parentElement?.classList.toggle('mp-bar-flip', flipped);
     host.innerHTML = '';
     let set = 'wikipedia', ext = 'svg';
     try {
@@ -1620,7 +1620,7 @@ function renderEval(pos, ev) {
         const text = cp == null ? '' : evalBarText(cp);
         label.textContent = text;
         // a score that rounds to 0.0 reads at the bottom like any level one, not on Black's side
-        label.classList.toggle('an-num-top', pct < 50 && text !== '0.0');
+        label.classList.toggle('mp-num-top', pct < 50 && text !== '0.0');
     }
     const wdlEl = $('an_wdl_line');
     if (wdlEl) {

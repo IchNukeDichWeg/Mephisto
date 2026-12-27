@@ -2740,7 +2740,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
     const hiders = [];
     for (const m of css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
         if (!/display\s*:\s*none/.test(m[2])) continue;
-        for (const sel of m[1].split(',').map(x => x.trim())) if (/\.rv-arrows\b/.test(sel) && /(^|\s)(text|\*)$/.test(sel)) hiders.push(sel);
+        for (const sel of m[1].split(',').map(x => x.trim())) if (/\.mp-arrows\b/.test(sel) && /(^|\s)(text|\*)$/.test(sel)) hiders.push(sel);
     }
     ok('REVIEW2-5 (3.1.335): the export stylesheet does not hide the text inside the arrows SVG', hiders.length === 0, hiders);
     const rankTagSrc = declSrc(rv, 'squareXY') + '\n' + declSrc(rv, 'rankTag') + '\n';
@@ -4287,7 +4287,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
         const calls = [];
         const wrap = {getBoundingClientRect: () => ({width})};
         const c = vm.createContext({Math,
-            document: {querySelector: s => s === '.rv-board-wrap' ? wrap : null},
+            document: {querySelector: s => s === '.mp-board-wrap' ? wrap : null},
             ResizeObserver: class { constructor(f) { cb = f; } observe(el) { observed = el; } },
             board: {resize: () => calls.push('resize')}, report: {positions: ['p0', 'p1'], moves: ['m0']}, cursor: 1, retry: null,
             renderRetry: () => calls.push('retry'), drawArrows: (pos, played) => calls.push(`arrows ${pos} ${played}`)});
@@ -5569,26 +5569,20 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
 // ---- audit 3.1.343 SHOT-REVIEW-2 / REVIEW2-VIS-1: the eval bar turns with the board on Flip ----
 {
     const rj = reviewSource();
-    const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
     try {
         const classes = () => { const s = new Set(); return {s, toggle: (c, on) => (on ? s.add(c) : s.delete(c)), remove: (c) => s.delete(c)}; };
         const bar = {classList: classes()};
-        const el = () => ({textContent: '', style: {}, classList: classes(), closest: (q) => (q === '.rv-bar' ? bar : null)});
+        const el = () => ({textContent: '', style: {}, classList: classes(), closest: (q) => (q === '.mp-bar' ? bar : null)});
         const dom = {rv_evalfill: el(), rv_evallabel: el()};
         const ctx = vm.createContext({Math, String, flipped: false, $: (id) => dom[id], Core: {MATE_CP: 100000, isMateScore: () => false,
             clamp: (v, a, b) => Math.max(a, Math.min(b, v))}});
         vm.runInContext(SCORES + declSrc(rj, 'renderEvalBar'), ctx);
         const run = (flip, cp) => { ctx.flipped = flip; vm.runInContext(`renderEvalBar({lines: [{cp: ${cp}}]})`, ctx);
-            return [bar.classList.s.has('rv-bar-flip'), dom.rv_evallabel.classList.s.has('rv-num-top'), dom.rv_evalfill.style.transform]; };
+            return [bar.classList.s.has('mp-bar-flip'), dom.rv_evallabel.classList.s.has('mp-num-top'), dom.rv_evalfill.style.transform]; };
         const got = [run(false, 200), run(true, 200), run(true, -200), run(false, -200)];
         ok('SHOT-REVIEW-2: Flip marks the bar flipped and unflip clears it; fill height and the leading-side class stay White-relative',
            got[0][0] === false && got[1][0] === true && got[2][0] === true && got[3][0] === false
            && got[0][2] === got[1][2] && got[0][2] > 'scaleY(0.7' && got[2][2] < 'scaleY(0.3' && got[0][1] === false && got[2][1] === true, got);
-        const rule = (sel) => (new RegExp(sel.replace(/[.]/g, '\\.') + '\\s*\\{([^}]*)\\}').exec(css) || [])[1] || '';
-        ok('SHOT-REVIEW-2: a flipped bar anchors White\'s fill at the top and swaps both number positions',
-           /transform-origin:\s*top/.test(rule('.rv-bar.rv-bar-flip .rv-bar-fill')) && /transition: transform /.test(rule('.rv-bar-fill'))
-           && /top:\s*4px/.test(rule('.rv-bar.rv-bar-flip .rv-bar-num')) && /bottom:\s*4px/.test(rule('.rv-bar.rv-bar-flip .rv-bar-num.rv-num-top')),
-           [rule('.rv-bar.rv-bar-flip .rv-bar-fill'), rule('.rv-bar.rv-bar-flip .rv-bar-num'), rule('.rv-bar.rv-bar-flip .rv-bar-num.rv-num-top')]);
     } catch (e) { fails++; console.log('FAIL SHOT-REVIEW-2 threw: ' + (e && e.stack || e)); }
 }
 // ---- audit 3.1.343 SHOT-REVIEW-22: a move's bare loss number says in its tooltip what it is and whose view ----

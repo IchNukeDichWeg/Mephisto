@@ -248,8 +248,8 @@ html.dark .rv-status.rv-bad { color: #e06060; }   /* #d15050 was 4.2:1 on the da
     align-items: stretch;
 }
 #rv_player_top    { grid-column: 2; grid-row: 1; }
-.rv-bar           { grid-column: 1; grid-row: 2; }
-.rv-board-wrap    { grid-column: 2; grid-row: 2; }
+.rv-boardrow > .mp-bar { grid-column: 1; grid-row: 2; }
+.rv-boardrow > .mp-board-wrap { grid-column: 2; grid-row: 2; }
 #rv_player_bottom { grid-column: 2; grid-row: 3; }
 /* The right column is absolutely positioned inside its grid cell: as a normal item a long move list
    sized the row and stretched the board wrapper; out of flow it scrolls inside the board's height. */
@@ -282,42 +282,6 @@ html.dark .rv-player .rv-p-title { color: #c9a227; }
 }
 .rv-player.rv-p-white .rv-p-dot { background: #f0f0ea; }
 .rv-player.rv-p-black .rv-p-dot { background: #2b2b2b; }
-.rv-bar { position: relative; border: 1px solid var(--mp-line); border-radius: 4px; background: #2b2b2b; overflow: hidden; }
-/* scaled, because a height that moves costs a layout per screen frame */
-.rv-bar-fill { position: absolute; inset: 0; background: #e8e8e2; transform: scaleY(.5); transform-origin: bottom; transition: transform .18s ease; }
-.rv-bar-num {
-    position: absolute;
-    left: 0; right: 0;
-    bottom: 4px;
-    text-align: center;
-    font-size: 11px;
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-    color: #111;
-    pointer-events: none;
-}
-.rv-bar-num.rv-num-top { bottom: auto; top: 4px; color: #eee; }
-/* flipped board: White's fill hangs from the top, and each side's number moves with its end of the bar */
-.rv-bar.rv-bar-flip .rv-bar-fill { transform-origin: top; }
-.rv-bar.rv-bar-flip .rv-bar-num { bottom: auto; top: 4px; }
-.rv-bar.rv-bar-flip .rv-bar-num.rv-num-top { top: auto; bottom: 4px; }
-
-.rv-board-wrap { position: relative; width: 100%; aspect-ratio: 1; }
-.rv-board { width: 100%; height: 100%; }
-.rv-arrows {
-    position: absolute;
-    left: 0; top: 0;
-    pointer-events: none;
-    overflow: visible;
-}
-/* chessboard.js draws each coordinate in the other square's colour, 2.2:1, and opacity .8 made it 1.9:1.
-   Both shades are AA (4.5:1) on their own square: #7a5230 4.97:1 on #f0d9b5, #33210f 4.88:1 on #b58863.
-   Light text on the dark squares tops out at 3.15:1 (white), so both read dark. */
-.rv-board .notation-322f9 { font-size: 11px; }
-.rv-board .white-1e1d7 .notation-322f9 { color: #7a5230; }
-.rv-board .black-3c85d .notation-322f9 { color: #33210f; }
-.rv-board img { display: block; }
-
 /* The row wraps and a label never does: the 42px min-width let the buttons shrink below their text,
    so in Russian at an 820px window "‹ Ошибка" broke out of its 30px height and "Перевернуть" ran
    past its border (the row needs about 463px, the column had 423px). */

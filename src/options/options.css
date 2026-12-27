@@ -400,6 +400,39 @@ tr.set-mix-total td { border-bottom: 0; font-weight: 600; padding-top: 8px; }
 /* the Analysis toolbar's own input rule is declared later and had replaced the font */
 .an-f input[type=number] { font-family: ui-monospace, Menlo, monospace !important; }
 
+/* THE BOARD of Game Review and Analysis, with its eval bar and its arrows */
+.mp-board-wrap { position: relative; width: 100%; aspect-ratio: 1; }
+.mp-board { width: 100%; height: 100%; }
+.mp-board img { display: block; }
+.mp-arrows { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
+/* chessboard.js draws each coordinate in the other square's colour, 2.2:1. Both shades are AA (4.5:1) on their
+   own square: #7a5230 4.97:1 on #f0d9b5, #33210f 4.88:1 on #b58863. Light text on the dark squares tops out
+   at 3.15:1 (white), so both read dark. */
+.mp-board .notation-322f9 { font-size: var(--fs-xs); }
+.mp-board .white-1e1d7 .notation-322f9 { color: #7a5230; }
+.mp-board .black-3c85d .notation-322f9 { color: #33210f; }
+
+/* White fills from the bottom, the way every eval bar is read; scaled, because a height that moves costs a
+   layout per screen frame */
+.mp-bar { position: relative; border: 1px solid var(--mp-line); border-radius: 4px; background: #2b2b2b; overflow: hidden; }
+.mp-bar-fill { position: absolute; inset: 0; background: #e8e8e2; transform: scaleY(.5); transform-origin: bottom; transition: transform .18s ease; }
+.mp-bar-num {
+    position: absolute;
+    inset: auto 0 4px;
+    text-align: center;
+    font-size: var(--fs-xs);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: #111;
+    pointer-events: none;
+}
+/* Black ahead: the number sits at the top, in white, so it is always on the filled side */
+.mp-bar-num.mp-num-top { inset: 4px 0 auto; color: #eee; }
+/* a turned board: White fills from the top, and the number changes ends with it */
+.mp-bar-flip .mp-bar-fill { transform-origin: top; }
+.mp-bar-flip .mp-bar-num { inset: 4px 0 auto; }
+.mp-bar-flip .mp-bar-num.mp-num-top { inset: auto 0 4px; }
+
 /* SETTINGS */
 .set-status { margin: 2px 0 8px; color: var(--mp-dim); font-size: var(--fs-m); min-height: 18px; }
 /* an empty line (Copy Diagnostics before its first click) left a blank 28px band above the next note */

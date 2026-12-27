@@ -2734,21 +2734,17 @@ globalThis.largeBoardTable = () => {
     const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
     const lib = fs.readFileSync(ROOT + '/lib/chessboard/chessboard.min.css', 'utf8');
     const sq = (cls) => (lib.match(new RegExp(`\\.${cls}\\{background-color:(#[0-9a-f]{6})`, 'i')) || [, '#000000'])[1];
-    const got = {};
-    for (const [file, pre] of [['analysis/analysis.css', 'an-board'], ['review/review.css', 'rv-board']]) {
-        const css = fs.readFileSync(ROOT + '/src/options/pages/' + file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-        const col = (cls) => (css.match(new RegExp(`\\.${pre} \\.${cls} \\.notation-322f9 \\{ color: (#[0-9a-f]{6}); \\}`, 'i')) || [, null])[1];
-        const base = (css.match(new RegExp(`\\.${pre} \\.notation-322f9 \\{([^}]*)\\}`)) || [, ''])[1];
-        const light = col('white-1e1d7'), dark = col('black-3c85d');
-        got[pre] = { light: light && +ratio(light, sq('white-1e1d7')).toFixed(2), dark: dark && +ratio(dark, sq('black-3c85d')).toFixed(2), base };
-        ok(`SHOT-ANALYSIS-22: ${pre} coordinates are 4.5:1 or more on both square colours, at full opacity`,
-           !!light && !!dark && ratio(light, sq('white-1e1d7')) >= 4.5 && ratio(dark, sq('black-3c85d')) >= 4.5 && !/opacity/.test(base), got[pre]);
-    }
+    const css = source('src/options/options.css').replace(/\/\*[\s\S]*?\*\//g, '');
+    const col = (cls) => (css.match(new RegExp(`\\.mp-board \\.${cls} \\.notation-322f9 \\{ color: (#[0-9a-f]{6}); \\}`, 'i')) || [, null])[1];
+    const base = (css.match(/\.mp-board \.notation-322f9 \{([^}]*)\}/) || [, ''])[1];
+    const got = ['white-1e1d7', 'black-3c85d'].map(cls => col(cls) && +ratio(col(cls), sq(cls)).toFixed(2));
+    ok('SHOT-ANALYSIS-22: the board\'s coordinates are 4.5:1 or more on both square colours, at full opacity',
+       got.every(r => r >= 4.5) && !/opacity/.test(base), {got, base});
 }
 // ---- SHOT-ANALYSIS-16: the eval bar turns with the board, White filling from the top once flipped ----
 {
     const aj = analysisSource();
-    const css = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const css = source('src/options/options.css').replace(/\/\*[\s\S]*?\*\//g, '');
     const a = aj.indexOf("$('an_flip')?.addEventListener('click', "), handler = aj.slice(a, aj.indexOf('});', a) + 3);
     // one visit's DOM: the page's HTML is injected again, without the class, each time the page is opened
     const visit = () => {
@@ -2763,20 +2759,20 @@ globalThis.largeBoardTable = () => {
         MephistoBoard: (host, o) => { shown = o.orientation; return {}; }});
     vm.runInContext(declSrc(aj, 'buildBoard') + '\n' + handler, c);
     els.an_flip.listeners.click();
-    const once = [c.flipped, els.cls.has('an-bar-flip'), shown];
+    const once = [c.flipped, els.cls.has('mp-bar-flip'), shown];
     els.an_flip.listeners.click();
     ok('SHOT-ANALYSIS-16: Flip marks the eval bar flipped, and a second Flip unmarks it',
-       JSON.stringify(once) === '[true,true,"black"]' && c.flipped === false && !els.cls.has('an-bar-flip') && rendered === 2, { once, now: [c.flipped, [...els.cls]] });
+       JSON.stringify(once) === '[true,true,"black"]' && c.flipped === false && !els.cls.has('mp-bar-flip') && rendered === 2, { once, now: [c.flipped, [...els.cls]] });
     // `flipped` outlives the page: the board came back with Black at the bottom beside an unturned bar
     els.an_flip.listeners.click();
     els = visit();
     vm.runInContext('buildBoard()', c);
     ok('...a flipped board that is left and opened again comes back with its bar flipped too',
-       shown === 'black' && els.cls.has('an-bar-flip'), {shown, bar: [...els.cls]});
+       shown === 'black' && els.cls.has('mp-bar-flip'), {shown, bar: [...els.cls]});
     ok('...a flipped bar fills from the top and moves the number to the other end',
-       /\.an-bar-flip \.an-bar-fill \{ transform-origin: top; \}/.test(css) && /\.an-bar-fill \{[^}]*transition: transform /.test(css)
-       && /\.an-bar-flip \.an-bar-num \{ bottom: auto; top: 4px; \}/.test(css)
-       && /\.an-bar-flip \.an-bar-num\.an-num-top \{ top: auto; bottom: 4px; \}/.test(css));
+       /\.mp-bar-flip \.mp-bar-fill \{ transform-origin: top; \}/.test(css) && /\.mp-bar-fill \{[^}]*transition: transform /.test(css)
+       && /\.mp-bar-flip \.mp-bar-num \{ inset: 4px 0 auto; \}/.test(css)
+       && /\.mp-bar-flip \.mp-bar-num\.mp-num-top \{ inset: auto 0 4px; \}/.test(css));
 }
 // ---- SHOT-ANALYSIS-21: a line's rank digit is 4.5:1 or more on every rank fill (white was 2.9-4.4:1) ----
 {
@@ -3075,7 +3071,7 @@ globalThis.largeBoardTable = () => {
        && /^The side not to move is in check/.test(res.english[4]?.[0]) && /^Illegal move in the PGN: Nf9$/.test(res.english[5]?.[0]), res.english);
     // the arrow buttons and the eval bar have hover titles too
     const titled = ['an_first', 'an_prev', 'an_next', 'an_last', 'an_lg_prev', 'an_lg_next'].map(id => new RegExp(`id="${id}"[^>]*data-i18n-title="(an\\.[\\w]+)"`).exec(ah)?.[1]);
-    const evalTitle = /class="an-bar an-bar-eval"[^>]*data-i18n-title="(an\.[\w]+)"/.exec(ah)?.[1];
+    const evalTitle = /class="mp-bar"[^>]*data-i18n-title="(an\.[\w]+)"/.exec(ah)?.[1];
     const locDir = ROOT + '/src/i18n/locales/';
     const en = JSON.parse(fs.readFileSync(locDir + 'en.json', 'utf8'));
     const missing = [];
@@ -3490,7 +3486,7 @@ globalThis.largeBoardTable = () => {
     const START = {fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', turn: 'w'};
     const bar = (cp, pos = START) => {
         c.renderEval(pos, cp === undefined ? {lines: [], done: true} : {lines: [{cp, pv: ['e2e4']}]});
-        return [els.an_evallabel.textContent, top.has('an-num-top')];
+        return [els.an_evallabel.textContent, top.has('mp-num-top')];
     };
     const small = [-1, -3, -4, -5].map(cp => bar(cp));
     ok('SHOT-ANALYSIS-7 / VIS-FORMATS-6: -0.01..-0.05 read "0.0" at the bottom, never "-0.0" on Black\'s side',

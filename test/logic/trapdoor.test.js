@@ -477,7 +477,7 @@ const decls = (...names) => declsOf(an, names) + '\n';
     }
     {
         const css = fs.readFileSync(DIR + 'analysis.css', 'utf8'), hidden = /\.an-playing [^{]*\{ display: none/.exec(css)?.[0] || '';
-        ok('nothing with a hint in it shows while you play, the tablebase included', ['.an-cols', '.an-bands', '.an-book', '.an-wdl', '.an-arrows', '#an_tb', '#an_cmp_out'].every(s => hidden.includes('.an-playing ' + s)), hidden);
+        ok('nothing with a hint in it shows while you play, the tablebase included', ['.an-cols', '.an-bands', '.an-book', '.an-wdl', '.mp-arrows', '#an_tb', '#an_cmp_out'].every(s => hidden.includes('.an-playing ' + s)), hidden);
     }
     ok('Review does not offer an engine that plays one variant only', (reviewSource().match(/!e\.only/g) || []).length === 2);
 
