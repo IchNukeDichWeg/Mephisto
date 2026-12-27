@@ -44,49 +44,26 @@
 </head>
 <body>
 
-<header id="header">
-    <nav class="top-nav">
-        <div class="container">
-            <div class="nav-wrapper">
-                <div class="row">
-                    <div class="col s12 m12 mp-page">
-                        <h1 id="title" class="header"></h1>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </nav>
-    <ul id="nav-mobile">
-        <li id="logo-container">
-            <a id="logo-link" href="#about" class="menu-item">
-                <img id="logo" src="../../res/mephisto_stack_lowercase.png" alt="Mephisto" />
-            </a>
-        </li>
-        <li><a data-page="getting-started" href="#getting-started" class="menu-item" data-i18n="nav.getting_started">Getting Started</a></li>
-        <!-- FLAT, no accordion: every page is one click -->
-        <li><a data-page="settings/general" href="#settings/general" class="menu-item" data-i18n="nav.settings">Settings</a></li>
-        <li><a data-page="settings/appearance" href="#settings/appearance" class="menu-item" data-i18n="nav.appearance">Appearance</a></li>
-        <li><a data-page="analysis" href="#analysis" class="menu-item" data-i18n="nav.analysis">Analysis</a></li>
+<button id="skip_nav" type="button" class="set-btn" data-i18n="nav.skip">Skip to content</button>
+<nav id="nav-mobile" aria-label="Mephisto">
+    <a id="logo-link" href="#about"><img src="/res/mephisto_icon.png" alt="" width="32" height="32">Mephisto</a>
+    <!-- FLAT, no accordion: every page is one click. The open page's own contents (#toc) go under its entry. -->
+    <ul>
         <li><a data-page="review" href="#review" class="menu-item" data-i18n="nav.review">Game Review</a></li>
+        <li><a data-page="analysis" href="#analysis" class="menu-item" data-i18n="nav.analysis">Analysis</a></li>
+        <li class="nav-gap"><a data-page="settings/general" href="#settings/general" class="menu-item" data-i18n="nav.settings">Settings</a></li>
+        <li><a data-page="settings/appearance" href="#settings/appearance" class="menu-item" data-i18n="nav.appearance">Appearance</a></li>
+        <li class="nav-gap"><a data-page="getting-started" href="#getting-started" class="menu-item" data-i18n="nav.getting_started">Getting Started</a></li>
         <li><a data-page="about" href="#about" class="menu-item" data-i18n="nav.about">About</a></li>
         <li><a data-page="disclaimers" href="#disclaimers" class="menu-item" data-i18n="nav.disclaimers">Disclaimers</a></li>
     </ul>
-</header>
-<main id="content">
+    <p id="version"></p>
+</nav>
+<main id="content" tabindex="-1">
     <div id="options_notice" role="alert" hidden><span></span><button type="button" data-i18n-title="panel.notice_dismiss" title="Dismiss this notice">&times;</button></div>
+    <h1 id="title"></h1>
     <div class="container"></div>
 </main>
-<footer class="docs-footer">
-    <div class="container">
-        <div class="row">
-            <div class="col s12 m12 mp-page">
-                <div class="footer-copyright">
-                    © 2026 Alex Petrusca
-                </div>
-            </div>
-        </div>
-    </div>
-</footer>
 
 </body>
 </html>

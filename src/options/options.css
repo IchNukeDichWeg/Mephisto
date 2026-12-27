@@ -5,147 +5,85 @@ body {
     background-color: var(--mp-bg);
     color: var(--mp-text);
     line-height: 1.6;
-    font-size: 14px;
+    font-size: var(--fs-row);
     font-family: -apple-system, "Segoe UI", system-ui, sans-serif;
     -webkit-font-smoothing: antialiased;
 }
 a { color: var(--mp-on); }
 
 /* the 210px sidebar in BOTH places: the nav's width and the content's inset */
-header, main, footer { padding-left: 210px; }
-header .container, main .container, footer .container, nav .container {
-    width: 100% !important;
-    max-width: none !important;
-    margin-left: 0 !important;
-    margin-right: 0 !important;
-    /* on the container, so the title, the content and the footer share one left edge */
-    padding-left: 30px;
-    padding-right: 4px;
-}
+#content { padding: 0 32px 48px 242px; }
+#content:focus-visible { outline-offset: -2px; }   /* Skip to content puts the focus here */
+#content > .container { width: auto; max-width: none; margin: 0; }
+/* Materialize's grid: a page is one column, the contents list stands in the sidebar */
+main .row { margin: 0; }
+main .row > .col.m9 { float: none; width: auto; margin: 0; padding: 0; }
+.sticky-top { display: none; }   /* the column the contents list came from */
 
-.sticky-top { padding-left: 34px; position: sticky; top: 0; }
-/* the section nav pinned to 250px at the right edge, not a 25% column that took room from the board */
-@media (min-width: 992px) {
-    /* .col.sticky-top: Materialize's `.row .col.xl3` outranks two classes, and the nav overlapped by 67px */
-    main .row > .col.sticky-top { width: 250px; float: right; margin-left: 0; }
-    main .row > .col.m9 { width: calc(100% - 250px); }
-}
-/* The prose pages (About, Disclaimers, Getting Started) take the settings pages' m9 column, so all pages
-   start at the title's edge (an offset-m1 / offset-xl1 indent put the text 100px right of it at 1440).
-   From xl the text keeps its xl7 measure instead of the m9 rule's full width: 925px lines at 1440. */
-@media (min-width: 1201px) {
-    main .row > .col.m9.xl7 { width: 58.3333333333%; }
-}
-.sticky-top ul.table-of-contents { max-width: none; }
-
-#content { min-height: calc(100vh - 171px); }
+#skip_nav { position: fixed; top: -60px; left: 12px; z-index: 11; }
+#skip_nav:focus { top: 12px; }
 
 /* options.js showNotice: sticky, so a setting changed far down the page shows it too */
 #options_notice {
     position: sticky; top: 0; z-index: 5;
     display: flex; align-items: flex-start; gap: 12px;
-    padding: 10px 12px 10px 30px;
+    margin: 0 -32px;
+    padding: 10px 12px 10px 32px;
     background: var(--mp-raised); border-bottom: 1px solid var(--mp-line);
     color: var(--mp-bad);
 }
 #options_notice[hidden] { display: none; }
 #options_notice span { flex: 1; }
-#options_notice button { border: 0; background: none; color: var(--mp-dim); font-size: 18px; line-height: 1.2; cursor: pointer; }
+#options_notice button { border: 0; background: none; color: var(--mp-dim); font-size: var(--fs-title); line-height: 1.2; cursor: pointer; }
 
 .big-section { padding-bottom: 2rem !important; background: transparent !important; box-shadow: none !important; }
 .hidden { display: none !important; }
 
-/* The sidebar, pinned at every width. The page shown is the entry with aria-current. */
+/* The sidebar, pinned. The page shown is the entry with aria-current. */
 #nav-mobile {
     position: fixed;
     inset: 0 auto 0 0;
     z-index: 10;
-    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
     width: 210px;
-    margin: 0;
-    padding: 0 12px 16px;
+    height: auto;
+    padding: 0 12px;
     overflow-y: auto;
     background: var(--mp-raised);
     border-right: 1px solid var(--mp-line);
-}
-#logo-container { margin: 0 -12px 12px; padding: 18px 24px 16px; border-bottom: 1px solid var(--mp-line); }
-#logo-link { display: inline-block; }
-#logo { display: block; height: 64px; }
-#nav-mobile a[data-page] {
-    display: block;
-    margin-bottom: 2px;
-    padding: 0 12px;
-    border-radius: 4px;
-    font-size: 13px;
-    line-height: 36px;
-    color: var(--mp-dim);
-}
-#nav-mobile a[data-page]:hover { background: var(--mp-hair); color: var(--mp-text); }
-#nav-mobile a[aria-current] { background: var(--mp-on-soft); color: var(--mp-text); font-weight: 600; }
-
-nav.top-nav {
-    height: auto;
     box-shadow: none;
-    border-bottom: 1px solid var(--mp-line);
-    background-color: transparent;
+    line-height: normal;
 }
-nav.top-nav h1.header {
-    margin: 0;
-    /* 4px less below than above: the 22px line box already leaves room under the caps. A 0 bottom
-       had the descenders 1px off the header rule. */
-    padding: 18px 0 14px;
-    font-size: 20px;
-    font-weight: 600;
+#nav-mobile ul { margin: 0; padding: 0; list-style: none; }
+#nav-mobile li { float: none; list-style: none; }
+#nav-mobile .nav-gap { margin-top: 12px; }
+#logo-link {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 64px;
+    padding: 0 12px;
     color: var(--mp-text);
+    font-size: var(--fs-sec);
+    font-weight: 600;
 }
+#logo-link img { object-fit: contain; }
+#nav-mobile li a { display: block; border-radius: 4px; font-size: var(--fs-m); color: var(--mp-dim); }
+#nav-mobile li a:hover { background: var(--mp-hair); color: var(--mp-text); }
+#nav-mobile a[data-page] { padding: 0 12px; line-height: 36px; }
+#nav-mobile a[data-page][aria-current] { background: var(--mp-on-soft); color: var(--mp-text); font-weight: 600; }/* the open page's contents, on a line of their own that turns green beside the section shown */
+#nav-mobile #toc { margin: 4px 0 8px 14px; border-left: 1px solid var(--mp-line); }
+#nav-mobile #toc a { margin-left: -1px; padding: 5px 8px 5px 12px; line-height: 18px; border-left: 2px solid transparent; border-radius: 0 4px 4px 0; }
+#nav-mobile #toc a[aria-current] { border-left-color: var(--mp-on); color: var(--mp-text); font-weight: 600; }
+#version { margin: auto 0 0; padding: 12px; color: var(--mp-mute); font-size: var(--fs-s); }
 
-/* the prose pages' materialize h3 is 48px */
-#content h3.header { font-size: 19px; font-weight: 600; line-height: 1.3; margin: 30px 0 8px; color: var(--mp-text); }
-#content h4.header, #content h4 { font-size: 15.5px; font-weight: 600; line-height: 1.4; margin: 20px 0 6px; color: var(--mp-text); }
-#content h5 { font-size: 14px; font-weight: 600; margin: 16px 0 4px; }
+#title { margin: 0; padding: 20px 0 14px; font-size: var(--fs-title); font-weight: 600; line-height: 1.4; color: var(--mp-text); }
 
-ul.table-of-contents { margin-top: 0; padding-top: 44px; }
-ul.table-of-contents a {
-    font-size: 12.5px;
-    line-height: 1.45;
-    color: var(--mp-mute) !important;
-    font-weight: 400;
-    border-left: 2px solid transparent;
-    padding-left: 10px;
-    /* Materialize's fixed `height: 1.5rem` drew a wrapped entry ON TOP of the next one */
-    display: block;
-    height: auto;
-    padding-top: 3px;
-    padding-bottom: 3px;
-}
-ul.table-of-contents li { padding: 0; }
-/* Materialize's `.table-of-contents a:hover` / `a.active` (0,2,1) outrank the rule above and set 15px /
-   14px padding and a #ee6e73 bar: every hover and every scrollspy step shifted the label 4px, which
-   re-wrapped "Beyond the engine" at 820px. Same padding and bar width in every state; hover comes
-   first so the active entry keeps its green bar under the mouse. The active weight is a text-shadow,
-   not font-weight 500: the wider bold glyphs still re-wrapped de "Jenseits der Engine" at 820px. */
-ul.table-of-contents a:hover {
-    padding-left: 10px;
-    border-left: 2px solid var(--mp-line);
-}
-ul.table-of-contents a.active {
-    color: var(--mp-text) !important;
-    padding-left: 10px;
-    border-left: 2px solid var(--mp-on);
-    font-weight: 400;
-    text-shadow: 0.4px 0 0 currentColor;
-}
-.toc-wrapper { position: relative; margin-top: 42px; }
-
-footer { font-size: 12.5px; }
-.docs-footer { border-top: 1px solid var(--mp-line); background-color: transparent; }
-.docs-footer .footer-copyright {
-    background-color: transparent;
-    color: var(--mp-mute);
-    line-height: 52px;
-    height: 52px;
-    width: 100%;
-}
+/* the prose pages (About, Disclaimers, Getting Started); Materialize's h3 is 48px */
+.prose { max-width: 680px; }
+#content .prose h3 { margin: 28px 0 8px; font-size: var(--fs-sec); font-weight: 600; line-height: 1.4; color: var(--mp-text); }
+#content .prose h5 { margin: 16px 0 4px; font-size: var(--fs-row); font-weight: 600; line-height: 1.5; }
 
 /* SETTINGS UI: a section is a heading over a rule, then rows */
 .set-sec { margin: 0 0 34px; }
@@ -618,6 +556,9 @@ textarea.drop-ready { border-color: var(--mp-on) !important; box-shadow: 0 0 0 2
 }
 .set-filter input:focus { border-color: var(--mp-on) !important; box-shadow: none !important; }
 .filter-hidden { display: none !important; }
+/* a section of another contents entry (util/contents.js); a search looks at all of them */
+.set-away { display: none; }
+.filtering .set-away { display: block; }
 
 /* ADVANCED, one per section (SettingsPage.wireAdvanced): a quiet disclosure, not an action */
 .set-adv { border-bottom: 1px solid var(--mp-hair); }
@@ -647,13 +588,9 @@ textarea.drop-ready { border-color: var(--mp-on) !important; box-shadow: 0 0 0 2
 .set-adv-body { padding-left: 14px; border-left: 2px solid var(--mp-hair); margin-bottom: 6px; }
 .set-adv-body > .set-row:last-child { border-bottom: 0; }
 
-/* Narrow windows. The sidebar stays pinned at every width, so its 210px inset stays too (zeroed, the
-   sidebar covered the labels); only the gutters tighten. */
 @media (max-width: 992px) {
-    header .container, main .container, footer .container, nav .container {
-        padding-left: 14px;
-        padding-right: 4px;
-    }
+    #content { padding: 0 18px 32px 228px; }
+    #options_notice { margin: 0 -18px; padding-left: 18px; }
     .set-keys { grid-template-columns: 1fr; }
 }
 
@@ -681,8 +618,6 @@ textarea.drop-ready { border-color: var(--mp-on) !important; box-shadow: 0 0 0 2
 .set-chip i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; opacity: .35; }
 .set-chip.on { color: var(--mp-text); border-color: var(--mp-on); }
 .set-chip.on i { opacity: 1; }
-
-#nav-mobile a:focus-visible { outline-offset: -2px; }   /* the sidebar clips a ring outside the entry */
 
 /* Local Tablebases' five controls wrap rather than squeeze the label to zero width */
 .set-row:has(#tb_choose) { flex-wrap: wrap; row-gap: 6px; }

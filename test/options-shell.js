@@ -39,19 +39,22 @@ function optionsShell({hash = '#settings/general', hold = [], world = {}, doc = 
     });
     Object.assign(c, {console, setTimeout, clearTimeout, Promise, JSON, Array, requestAnimationFrame: () => 0, location: loc,
         history: {replaceState: (s, t, u) => { url = u; }},
-        M: {ScrollSpy: {init: () => []}, Dropdown: {_dropdowns: []}}, MephistoControls: {...MephistoControls, wireTooltips() {}},
+        scrollTo() {}, matchMedia: () => ({matches: false, addEventListener() {}}),
+        M: {Dropdown: {_dropdowns: []}}, MephistoControls: {...MephistoControls, wireTooltips() {}},
         MephistoConfig: {get: () => null, ready: Promise.resolve(), themeIsDark: () => false},
         chrome: {storage: {onChanged: {addListener() {}}}},
         MephistoI18n: {use: async () => {}, apply() {}, lang: 'en', t: (k, en) => en, errText: k => k},
         document: {addEventListener: on(heard.doc), documentElement: {classList: cls()},
-            getElementById: (id) => ({title, options_notice: notice, header: {scrollIntoView() {}}, ...elements})[id] || null,
+            getElementById: (id) => ({title, options_notice: notice, version: {}, skip_nav: {addEventListener() {}}, ...elements})[id] || null,
             querySelector: () => content,
             querySelectorAll: (s) => s === '#nav-mobile a.menu-item' ? Object.values(anchors) : [],
             getElementsByClassName: () => [], head: {append() {}},
             createElement: () => ({dataset: {}, style: {}, setAttribute(k, v) { this[k] = v; }}), ...doc},
         fetch: load, importPage: load, ...given});
+    (c.chrome.runtime ||= {}).getManifest ||= () => ({version: '9.9.9'});
     c.window = c; c.addEventListener = on(heard.win);
-    vm.runInContext(fs.readFileSync(ROOT + '/src/options/options.js', 'utf8').replace('await import(', 'await importPage('), c);
+    vm.runInContext(fs.readFileSync(ROOT + '/src/options/util/contents.js', 'utf8').replace(/^export /gm, '')
+        + fs.readFileSync(ROOT + '/src/options/options.js', 'utf8').replace(/^import .*$/gm, '').replace('await import(', 'await importPage('), c);
     fire(heard.doc, 'DOMContentLoaded');
     // options.js's handler first, then the link's own navigation, which a modifier key sends to a new tab
     const click = (p, keys = {}) => { const a = anchors[p]; a.onclick({target: a, button: 0, ...keys}); if (!Object.keys(keys).length) loc.hash = a.hash; };

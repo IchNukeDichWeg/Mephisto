@@ -22,7 +22,7 @@ const EVERYWHERE = words('self console navigator location performance crypto cac
     'setTimeout clearTimeout setInterval clearInterval queueMicrotask addEventListener fetch atob btoa createImageBitmap',
     'URL URLSearchParams Blob Response TextEncoder TextDecoder TextDecoderStream DecompressionStream TransformStream',
     'AbortController AbortSignal Event CustomEvent DOMException DOMRect WebSocket OffscreenCanvas');
-const PAGE = words('window document history localStorage sessionStorage innerHeight innerWidth matchMedia getComputedStyle requestAnimationFrame',
+const PAGE = words('window document history localStorage sessionStorage innerHeight innerWidth scrollY scrollTo matchMedia getComputedStyle requestAnimationFrame',
     'alert confirm showDirectoryPicker Element Option MutationObserver ResizeObserver ClipboardItem XMLHttpRequest Worker');
 const WORKER = words('importScripts');   // the service worker
 const EXTENSION = words('chrome');       // not in the page's own world, nor in a sandboxed page

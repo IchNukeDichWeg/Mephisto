@@ -732,6 +732,7 @@
   "set.tip.arrow_palette": "Which colours the arrows wear. Default is the shipped set. Colour-blind safe is the Okabe-Ito palette, chosen to stay distinguishable under the common forms of colour blindness; the shipped colours separate lines by red against green, the one pair that collapses. Custom lets you pick each arrow family's colour, and your picks are kept when you switch to another palette and back.",
   "nav.analysis": "Analysis",
   "nav.load_failed": "This page did not load. Reload the tab; if that does not help, reload Mephisto in chrome://extensions.",
+  "nav.skip": "Skip to content",
   "an.board": "Board",
   "an.pgn": "PGN or FEN",
   "an.load_btn": "Load",

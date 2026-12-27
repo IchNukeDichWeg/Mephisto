@@ -21,3 +21,5 @@ ol.list li {
 .section p:last-child {
     margin-bottom: 0;
 }
+
+.about-copy { color: var(--mp-mute); font-size: var(--fs-s); }

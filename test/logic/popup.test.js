@@ -1727,9 +1727,6 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('the X in the title bar takes the same path: the count above passed while it only removed the panel',
        /querySelector\('\.mephisto-overlay-close'\)\.addEventListener\('click', \(\) => self\.MephistoContent\.closePanel\(\)\);/.test(csrc)); }
 { const psrc = panelSource(); const csrc = contentSource();
-    const ocss = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8');
-    ok('options pages: the pinned sidebar keeps its 210px inset at narrow widths', !/@media \(max-width: 992px\) \{\s*header, main, footer \{ padding-left: 0; \}/.test(ocss) && /header, main, footer \{ padding-left: 210px; \}/.test(ocss)); }
-{ const psrc = panelSource(); const csrc = contentSource();
     const i = psrc.indexOf("let mated = 'mate' in pvLine;"), blk = psrc.slice(i, psrc.indexOf('if (mated) {', i));
     const c = chessWorld();
     const run = (fen, pvLine) => { c.fen = fen; c.pvLine = pvLine; return vm.runInContext(`(() => { const config = {variant: 'chess'}, last_eval = {fen}; ${blk} return mated; })()`, c); };
@@ -13150,25 +13147,6 @@ const G1 = (() => {
     const ctl = ['label.set-tgl', 'button.set-btn', '.set-step-btn', 'select.set-mini-select', '.set-chip'].map(s => rule(ocss, s));
     ok('CTL-OUTLINE: the toggles, buttons, steppers and selects draw --mp-ctl (3:1, theme.test.js)', ctl.every(r => /border: 1px solid var\(--mp-ctl\)/.test(r)), ctl.map(r => r.slice(0, 40)));
 }
-// ---- PROSE-NAV / SHOT-SMALLPAGES-18: About / Disclaimers / Getting Started keep their section nav beside the
-// text, and start at the title's left edge like every settings page (offset-m1 / offset-xl1 put them 100px right) ----
-{
-    const ocss = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8');
-    const m9 = /@media \(min-width: 992px\) \{[^@]*?main \.row > \.col\.m9 \{ width: calc\(100% - 250px\); \}/.test(ocss);
-    const xl = ocss.match(/@media \(min-width: 1201px\) \{\s*main \.row > \.col\.m9\.xl7 \{ width: ([\d.]+)%; \}/);
-    // the row is 772-980px from 992 to 1200 (the rig measured 780 at a 1024 window) and wider from xl
-    const fits = m9 && !!xl && [960, 1200, 1700].every(R => R * xl[1] / 100 + 250 <= R);
-    ok('PROSE-NAV: the m9 prose column leaves the 250px nav its room from 992px (it dropped 1634px down at 1024), and keeps the xl7 measure from xl', fits, [m9, xl && xl[1]]);
-    const cols = ['about', 'disclaimers', 'getting-started'].map(p => /<div class="row">\s*<div class="([^"]+)">/.exec(fs.readFileSync(ROOT + `/src/options/pages/${p}/${p}.html`, 'utf8'))?.[1]);
-    ok('SHOT-SMALLPAGES-18: ...and the three prose pages use that column with no offset, so their text starts at the title like the settings pages',
-       cols.every(c => c === 'col s12 m9 xl7'), cols); }
-// ---- TITLE-PAD: the options page title keeps room above the header rule ----
-{
-    const ocss = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8');
-    const i = ocss.indexOf('nav.top-nav h1.header {'), r = i < 0 ? '' : ocss.slice(i, ocss.indexOf('}', i));
-    const pad = (r.match(/\n\s*padding: (\d+)px 0 (\d+)px;/) || []).slice(1).map(Number);
-    ok('TITLE-PAD: the title has bottom padding (0 put its descenders 1px off the rule) and nothing zeroes it',
-       pad.length === 2 && pad[1] >= 10 && !/#title \{[^}]*padding-bottom: 0/.test(ocss), [pad, r.slice(0, 80)]); }
 // ---- audit 3.1.343 VIS-OVERLAYS-16: the toolbar popup says where drag-select works instead of raising a dead veil ----
 // The popup closes on the click that starts the drag, so the veil swallowed the drag and nothing happened.
 {

@@ -2064,14 +2064,12 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
 // ---- leaving a page ends its visit: what it left behind (listeners, observers, engines) goes with it ----
 (async () => {
     const visits = [], drops = [{}, {}], order = [];
-    const spies = () => ['a', 'b', 'c'].map(k => ({destroy: () => order.push(k)}));
-    const S = optionsShell({world: {M: {ScrollSpy: {init: spies}, Dropdown: {_dropdowns: drops}}},
+    const S = optionsShell({world: {M: {Dropdown: {_dropdowns: drops}}},
         onInit: (p, [visit]) => { visits.push(visit); visit.addEventListener('abort', () => order.push(`${p} left, on screen ${S.content.innerHTML}`)); return p; }});
     await S.settle();
     drops.push({}, {});
     S.click('about'); await S.settle();
     eq('VISIT: a page is told it was left while its own markup still stands', order[0], 'settings/general left, on screen html:settings/general');
-    eq('VISIT: ...the first scroll watcher goes last, as only it takes the shared listener away', order.slice(1), ['c', 'b', 'a']);
     eq('VISIT: ...and Materialize forgets the selects of the page', drops.length, 0);
     S.click('analysis'); await S.settle(); S.traverse('#about'); await S.settle();
     eq('VISIT: of all visits only the page on screen is still running', visits.map(v => v.aborted), [true, true, true, false]);
@@ -2343,7 +2341,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
         },
     };
     // the page load never finishes: only the listeners matter
-    const S = optionsShell({world: {Event}, doc: {getElementById: (id) => id === 'arrow_opacity_range' ? range : null}, wrap: () => () => new Promise(() => {})}), c = S.c;
+    const S = optionsShell({world: {Event}, elements: {arrow_opacity_range: range}, wrap: () => () => new Promise(() => {})}), c = S.c;
     vm.runInContext(fsrc + '; var fe = new FormElement("arrow_opacity", "Arrow Opacity:", "range", 75);', c);
     c.fe.setValue(75);   // what pullConfigValues does after Appearance's Restore Defaults
     ok('OPTIONSJS-1 (3.1.335): FormElement.setValue on a range (Appearance Restore Defaults, 20 -> 75) repaints its fill to 75%',
@@ -5596,28 +5594,12 @@ const HK = (() => {
        !/\.set-lbl > span \{[^}]*inline-flex/.test(css) && /\.set-lbl:has\(> \.set-tip\) \{ display: block; \}/.test(css)
        && /\.info-tooltip::before \{ content: '\\2060'; \}/.test(css));
 }
-// ---- audit 3.1.343 SHOT-GEN-LIGHT-8 / SHOT-GEN-DARK-9 / SHOT-GEN-DARK-10 / SHOT-SMALLPAGES-10: options.css states ----
-// Materialize's `.table-of-contents a:hover` / `a.active` (0,2,1) set 15px / 14px padding: every hover and
-// scrollspy step moved the TOC label 4px and re-wrapped long entries. Hover and active keep the base padding
-// and a 2px bar, hover before active (same specificity, so the later rule wins under the mouse), and the
-// active entry stays at weight 400 (bold re-wrapped de "Jenseits der Engine" at 820px). The Custom arrow
-// palette's last row sits in its own wrapper, so `.set-row:last-of-type` ate the hairline above Advanced.
+// ---- SHOT-SMALLPAGES-10: the Custom arrow palette's last row sits in its own wrapper, so `.set-row:last-of-type`
+// ate the hairline above Advanced ----
 {
-    const css = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-    const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m, i) => ({i, sel: m[1].trim(), decl: Object.fromEntries(
-        m[2].split(';').map(d => d.split(':')).filter(p => p.length > 1).map(([k, ...v]) => [k.trim(), v.join(':').trim()]))}));
-    const rule = (sel) => rules.filter(r => r.sel === sel).pop() || {i: -1, decl: {}};
-    const base = rule('ul.table-of-contents a'), hover = rule('ul.table-of-contents a:hover'), active = rule('ul.table-of-contents a.active');
-    const bar = (r) => (r.decl['border-left'] || '').split(/\s+/)[0];
-    ok('SHOT-GEN-LIGHT-8: a hovered TOC entry keeps the base 10px padding and 2px bar',
-       base.decl['padding-left'] === '10px' && hover.decl['padding-left'] === base.decl['padding-left'] && bar(hover) === '2px', hover.decl);
-    ok('SHOT-GEN-DARK-10: ...so does the active entry, at weight 400',
-       active.decl['padding-left'] === base.decl['padding-left'] && bar(active) === '2px' && /^(400|normal)?$/.test(active.decl['font-weight'] || ''), active.decl);
-    ok('SHOT-GEN-DARK-9: ...and the active rule comes after hover, so its green bar wins under the mouse',
-       hover.i >= 0 && active.i > hover.i && /--mp-on\b/.test(active.decl['border-left'] || ''), [hover.i, active.i]);
-    const custom = rule('#arrow_custom_block > .set-row:last-of-type');
+    const css = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8');
     ok('SHOT-SMALLPAGES-10: the Custom arrow palette\'s last row keeps its hairline above Advanced',
-       /^1px solid /.test(custom.decl['border-bottom'] || ''), custom.decl);
+       /#arrow_custom_block > \.set-row:last-of-type \{ border-bottom: 1px solid /.test(css));
 }
 // ---- VIS-A11Y-5: Materialize loses to every rule of ours, whatever the selectors ----
 // Its button:focus painted a clicked stepper, fold or chip teal until the focus moved on, and its own look had
@@ -5761,62 +5743,6 @@ const HK = (() => {
     eq('...a language change renames the tab, and a page change follows in that language', [about, tab()], ['Mephisto: Über', 'Mephisto: Allgemeine Einstellungen']);
     ok('...the static <title> shown before the script runs carries no English "Options"', /<title>Mephisto<\/title>/.test(source('src/options/options.html')));
 })();
-// ---- audit 3.1.343 SHOT-GEN-LIGHT-9: the section nav lights Updates (or the clicked one) at the bottom ----
-// ScrollSpy lights the first section crossing 200 px below the top; the short last sections never get
-// there, so at the bottom Hotkeys kept the light while Diagnostics and Updates were on screen
-{
-    const osrc = fs.readFileSync(ROOT + '/src/options/options.js', 'utf8');
-    let fn = null;
-    try { fn = declSrc(osrc, 'fixTocAtBottom'); } catch (e) { /* reported below */ }
-    const ids = ['engine', 'timing', 'hotkeys', 'diagnostics', 'updates'];
-    // section tops on the page; the viewport is 1000 px over a 3000 px page
-    const tops = {engine: 0, timing: 1000, hotkeys: 2000, diagnostics: 2500, updates: 2750};
-    const root = {scrollTop: 0, scrollHeight: 3000};
-    const lit = new Set(['hotkeys']);   // ScrollSpy's light at the bottom
-    const links = Object.fromEntries(ids.map(id => [id, {classList: {toggle: (c, on) => on ? lit.add(id) : lit.delete(id)}}]));
-    const secs = ids.map(id => ({id, offsetHeight: 200, getBoundingClientRect: () => ({bottom: tops[id] + 200 - root.scrollTop})}));
-    const c = vm.createContext({window: {innerHeight: 1000},
-        M: {ScrollSpy: {_visibleElements: [{attr: () => 'timing'}]}},
-        document: {scrollingElement: root, querySelectorAll: () => secs,
-            querySelector: (s) => links[/#([\w-]+)"/.exec(s)?.[1]] || null}});
-    if (fn) vm.runInContext('let tocPinned = null, tocOverride = false;\n' + fn + '\nthis.fix = fixTocAtBottom; this.pin = (id) => { tocPinned = id; };', c);
-    const run = () => { if (c.fix) c.fix(); return [...lit].join(); };
-    root.scrollTop = 2000;
-    ok('SHOT-GEN-LIGHT-9: at the bottom of the page the nav lights the last section, Updates, not Hotkeys', run() === 'updates', run());
-    c.pin?.('diagnostics');
-    ok('...after a nav click on Diagnostics it lights Diagnostics, which the page cannot scroll any higher', run() === 'diagnostics', run());
-    c.pin?.('engine');
-    ok('...a pin whose section has scrolled off screen yields to the last section', run() === 'updates', run());
-    root.scrollTop = 1200;
-    ok('...off the bottom the light goes back to ScrollSpy\'s own pick', run() === 'timing', run());
-    lit.clear(); lit.add('engine'); root.scrollTop = 0; root.scrollHeight = 900;
-    ok('...a page that does not scroll keeps ScrollSpy\'s light', run() === 'engine', run());
-}
-// ---- SHOT-GEN-LIGHT-9 follow-up: a resize at the bottom outlasts ScrollSpy's 200 ms resize throttle ----
-// ScrollSpy's throttled resize pass landed after the one-frame fix and put Hotkeys back, with no scroll to correct it
-(async () => {
-    const ids = ['engine', 'timing', 'hotkeys', 'diagnostics', 'updates'];
-    const tops = {engine: 0, timing: 1000, hotkeys: 2000, diagnostics: 2500, updates: 2750};
-    const root = {scrollTop: 2000, scrollHeight: 3000};   // at the bottom of a 3000 px page, 1000 px viewport
-    const lit = new Set(['hotkeys']);
-    const links = Object.fromEntries(ids.map(id => [id, {classList: {toggle: (c, on) => on ? lit.add(id) : lit.delete(id)}}]));
-    const secs = ids.map(id => ({id, offsetHeight: 200, getBoundingClientRect: () => ({bottom: tops[id] + 200 - root.scrollTop})}));
-    let frames = [];
-    const flush = () => { const f = frames; frames = []; f.forEach(cb => cb()); };
-    const S = optionsShell({
-        world: {innerHeight: 1000, requestAnimationFrame: (cb) => frames.push(cb), M: {ScrollSpy: {init: () => [], _visibleElements: []}, Dropdown: {_dropdowns: []}}},
-        doc: {scrollingElement: root, querySelectorAll: (s) => s === '.scrollspy' ? secs : [],
-            querySelector: (s) => s === 'head' ? {appendChild() {}} : links[/a\[href="#([\w-]+)"\]/.exec(s)?.[1]] || {innerHTML: ''}}});
-    await S.settle();   // the page load resets the nav state
-    S.fire(S.heard.win, 'resize');
-    setTimeout(() => lit.add('hotkeys'), 200);    // ScrollSpy's throttled resize pass relights Hotkeys
-    flush();
-    const first = [...lit].join();
-    await new Promise(r => setTimeout(r, 320));
-    flush();
-    ok('SHOT-GEN-LIGHT-9: a resize at the bottom lights Updates a frame later', first === 'updates', first);
-    ok('...and still after ScrollSpy\'s 200 ms throttled resize pass relit Hotkeys', [...lit].join() === 'updates', [...lit].join());
-})();
 // ---- audit 3.1.343 SHOT-SMALLPAGES-3: the About picture never runs past its text column ----
 // a fixed 500px cap on the 1259px source ran into the sticky contents nav at 820px and off a 600px window
 {
@@ -5836,7 +5762,7 @@ const HK = (() => {
     const locDir = path.join(ROOT, 'src/i18n/locales');
     const locs = Object.fromEntries(fs.readdirSync(locDir).filter(f => f.endsWith('.json')).map(f => [f.slice(0, -5), JSON.parse(fs.readFileSync(path.join(locDir, f), 'utf8'))]));
     // the words apply() leaves alone: a data-i18n-html block is replaced whole, a data-i18n the text right after its tag
-    const untranslated = html.replace(/<(\w+)[^>]*\bdata-i18n-html="[^"]+"[^>]*>[\s\S]*?<\/\1>/g, '')
+    const untranslated = html.replace(/<p [^>]*translate="no"[\s\S]*?<\/p>/, '').replace(/<(\w+)[^>]*\bdata-i18n-html="[^"]+"[^>]*>[\s\S]*?<\/\1>/g, '')
         .replace(/(<\w+[^>]*\bdata-i18n="[^"]+"[^>]*>)[^<]*/g, '$1')
         .replace(/<[^>]+>/g, ' ').replace(/&\w+;/g, ' ').split(/\s+/).filter(Boolean);
     ok('VIS-CSS-27: every word on the About page sits under a translation key', untranslated.length === 0, untranslated.slice(0, 8));
@@ -5864,7 +5790,7 @@ const HK = (() => {
     const SAME_AS = {'de:gs.autoplay': 'panel.autoplay'};
     for (const page of ['getting-started', 'disclaimers']) {
         const html = fs.readFileSync(ROOT + `/src/options/pages/${page}/${page}.html`, 'utf8');
-        const untranslated = html.replace(/<(\w+)[^>]*\bdata-i18n-html="[^"]+"[^>]*>[\s\S]*?<\/\1>/g, '')
+        const untranslated = html.replace(/<p [^>]*translate="no"[\s\S]*?<\/p>/, '').replace(/<(\w+)[^>]*\bdata-i18n-html="[^"]+"[^>]*>[\s\S]*?<\/\1>/g, '')
             .replace(/(<\w+[^>]*\bdata-i18n="[^"]+"[^>]*>)[^<]*/g, '$1')
             .replace(/<[^>]+>/g, ' ').replace(/&\w+;/g, ' ').split(/\s+/).filter(Boolean);
         ok(`VIS-I18N-2: every word on ${page} sits under a translation key`, untranslated.length === 0, untranslated.slice(0, 8));

@@ -1,3 +1,5 @@
+import {showContents, markInView, onContentsClick} from './util/contents.js';
+
 function applyTheme() {
     document.documentElement.classList.toggle('dark', MephistoConfig.themeIsDark());
 }
@@ -47,47 +49,14 @@ function titleClippedSelect(e) {
 }
 document.addEventListener('mouseover', titleClippedSelect);
 
-// Materialize's ScrollSpy lights the first section still crossing 200 px below the viewport top. The last
-// sections are shorter than the viewport and the page cannot scroll them that high, so at the bottom an
-// earlier one kept the light: Updates never lit, and a nav click on Diagnostics lit Hotkeys (1440 px).
-// At the bottom of a scrolling page the nav lights the section a nav click went to, else the last one;
-// off the bottom it hands back to ScrollSpy's own pick.
-let tocPinned = null;     // the section a nav click went to, until the user scrolls by hand
-let tocOverride = false;  // the light shown is ours, not ScrollSpy's
-function fixTocAtBottom() {
-    const secs = [...document.querySelectorAll('.scrollspy')].filter(s => s.offsetHeight > 0);
-    if (!secs.length) return;
-    const root = document.scrollingElement || document.documentElement;
-    const atBottom = root.scrollHeight > window.innerHeight + 2 && root.scrollTop + window.innerHeight >= root.scrollHeight - 2;
-    let id;
-    // a pin from an earlier click whose section has left the screen (a scrollbar drag drops no pin) yields
-    const pinned = secs.find(s => s.id === tocPinned && s.getBoundingClientRect().bottom > 0);
-    if (atBottom) id = pinned ? pinned.id : secs[secs.length - 1].id;
-    else if (tocOverride) id = M.ScrollSpy._visibleElements?.[0]?.attr?.('id');
-    else return;
-    tocOverride = atBottom;
-    for (const s of secs) document.querySelector(`.table-of-contents a[href="#${s.id}"]`)?.classList.toggle('active', s.id === id);
-}
-
 document.addEventListener('DOMContentLoaded', function () {
     applyTheme();
     MephistoConfig.ready.then(() => applyLanguage()).then(() => showNotice(noticeCode)).catch(() => { /* English stays */ });
     document.getElementById('options_notice')?.querySelector('button').addEventListener('click', () => showNotice(null));
-    let activeScrollspies;
 
     const contentElem = document.querySelector('#content .container');
     const titleElem = document.getElementById('title');
-    const headElem = document.getElementById('header');
-
-    function onClick(e) {
-        // a modifier click opens a new tab: routing it too would free Analysis's engines here.
-        // `> 0`: a synthetic click has no button.
-        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button > 0) return;
-        const pagePath = e.target.hash.substring(1);
-        // the page already loading or shown: no hash change, so no leave hook would run first
-        if (pagePath === loadingPath) return;
-        openPage(pagePath);
-    }
+    document.getElementById('version').textContent = 'v' + chrome.runtime.getManifest().version;
 
     // The entries carry data-page and no id: with an id equal to the hash the browser jumped to the entry,
     // and focused it, on every page change.
@@ -102,6 +71,14 @@ document.addEventListener('DOMContentLoaded', function () {
     // never rebuilt or left from code: that threw the review on screen away (KEEP_OPTIONS_PAGES in
     // background-script.js names them too)
     const KEEP_PAGES = ['review', 'analysis'];
+    // Under the open page's entry; in a narrow window the sidebar is a bar, and the contents its second line.
+    let toc = null;
+    const narrow = matchMedia('(max-width: 760px)');
+    function placeContents(navEntry) {
+        if (toc) (narrow.matches ? document.getElementById('nav-mobile') : navEntry.parentElement).append(toc);
+    }
+    narrow.addEventListener('change', () => placeContents(navEntries.find(a => a.hasAttribute('aria-current'))));
+
     let loadingPath = null;   // the page the newest load is for: the hashchange router below skips it
 
     async function injectPage(pagePath) {
@@ -123,14 +100,14 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!response.ok) throw new Error(`${componentPath}.html answered ${response.status}`);   // not a page to show
         const markup = await response.text();
         if (signal.aborted) return;
+        document.getElementById('toc')?.remove();   // the page left had its own
         contentElem.innerHTML = markup;
-        // Materialize would keep the page left alive: in its list of dressed selects, and in the scroll
-        // listener that only the first ScrollSpy, destroyed last, takes away
+        // Materialize would keep the page left alive in its list of dressed selects
         M.Dropdown._dropdowns.length = 0;
-        activeScrollspies?.reverse().forEach(scrollspy => scrollspy.destroy());
-        activeScrollspies = M.ScrollSpy.init(document.querySelectorAll('.scrollspy'), {});
-        headElem.scrollIntoView(true);
-        tocPinned = null; tocOverride = false;
+        toc = document.getElementById('toc');
+        placeContents(navEntry);
+        showContents();
+        scrollTo(0, 0);
 
         for (const sheet of document.getElementsByClassName('page-stylesheet')) sheet.disabled = true;
         const id = `${componentPath}-stylesheet`, stylesheet = document.getElementById(id);
@@ -191,7 +168,13 @@ document.addEventListener('DOMContentLoaded', function () {
         if (e.target.matches?.('input[type=range]')) paintRange(e.target);
     }, true);
 
-    navEntries.forEach(a => a.addEventListener('click', onClick));
+    // The entries are plain links: the address router below opens their page. A page that did not load is the one
+    // case where the address already names the entry, and a click on it tries again.
+    navEntries.forEach(a => a.addEventListener('click', () => {
+        if (!loadingPath && location.hash === a.hash) openPage(a.dataset.page);
+    }));
+    document.addEventListener('click', onContentsClick);
+    document.getElementById('skip_nav').addEventListener('click', () => document.getElementById('content').focus());
 
     // a click on a switch's name flips it: its label is only the switch. One on the info icon only asks for help.
     document.addEventListener('click', (e) => {
@@ -199,19 +182,8 @@ document.addEventListener('DOMContentLoaded', function () {
         e.target.closest('.set-row > .set-lbl')?.parentElement.querySelector(':scope > .set-ctl > .set-cb')?.click();
     });
 
-    // a frame later, so ScrollSpy's own scroll listener (re-added on every page load) has run first
-    let tocFrame = 0;
-    const queueTocFix = () => { if (!tocFrame) tocFrame = requestAnimationFrame(() => { tocFrame = 0; fixTocAtBottom(); }); };
-    window.addEventListener('scroll', queueTocFix);
-    // ScrollSpy takes resize through a 200 ms throttle, so its last pass can land after that frame and
-    // light Hotkeys again with no scroll to follow: check once more after 250 ms without a resize
-    let tocResizeT = 0;
-    window.addEventListener('resize', () => { queueTocFix(); clearTimeout(tocResizeT); tocResizeT = setTimeout(queueTocFix, 250); });
-    document.addEventListener('click', e => {
-        const a = e.target.closest?.('.table-of-contents a[href^="#"]');
-        if (a) { tocPinned = a.hash.substring(1); queueTocFix(); }
-    });
-    for (const t of ['wheel', 'touchstart', 'keydown']) document.addEventListener(t, () => { tocPinned = null; }, {passive: true});
+    let markFrame = 0;
+    window.addEventListener('scroll', () => { markFrame ||= requestAnimationFrame(() => { markFrame = 0; markInView(); }); }, {passive: true});
 
     window.addEventListener('hashchange', () => {
         const pagePath = location.hash.substring(1) || DEFAULT_PAGE;
