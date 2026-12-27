@@ -34,8 +34,9 @@ html.dark .rv-c-blunder    { --rv-c: #d15050; --rv-t: #e06060; }   /* #d15050 is
 
 /* THE GAME: what fills the box, the box across the page, then one row with the main button at its end. Game and
    review are one step here, so no line between them. */
-#rv-game.set-sec { margin: 20px 0 8px; }
+#rv-game.set-sec { margin: 0 0 8px; }
 #rv-game .set-row { min-height: 0; border: 0; }
+#rv-game .rv-fetch { padding-top: 0; }
 .rv-fetch > .set-lbl { flex: none; }
 #rv-game .rv-fetch select { flex: none; width: auto; }
 #rv-game .rv-paste { padding: 0; }

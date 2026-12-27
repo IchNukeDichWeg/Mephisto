@@ -1,7 +1,7 @@
 /* The Analysis page: the board fills the window's height, everything that belongs to it is in the column
    beside it. Control frames come from options.css. */
 
-#an-form { container: an-page / inline-size; padding-top: 14px; }
+#an-form { container: an-page / inline-size; }
 
 .an-status { margin: 6px 0; font-size: var(--fs-m); color: var(--mp-dim); min-height: 18px; }
 .an-status.an-err { color: var(--mp-bad); }
@@ -46,13 +46,13 @@
 .an-boardrow, .an-pocket { --an-bar-w: 38px; }
 .an-boardrow, .an-lg-main {
     /* what stands over and under the board: the load line, the status line, the buttons and the gaps */
-    --an-board-cap: calc(100vh - 194px);
+    --an-board-cap: calc(100vh - 180px);
     --an-side: minmax(340px, 1fr);
     display: grid;
     gap: 12px;
 }
 .an-boardrow { grid-template-columns: var(--an-bar-w) minmax(360px, var(--an-board-cap)) var(--an-side); }
-.an-pocket:not(.hidden) + .an-boardrow { --an-board-cap: calc(100vh - 278px); }   /* the two rows of pieces in hand */
+.an-pocket:not(.hidden) + .an-boardrow { --an-board-cap: calc(100vh - 264px); }   /* the two rows of pieces in hand */
 .an-boardrow > .mp-bar { grid-column: 1; grid-row: 1; }
 .an-boardrow > .mp-board-wrap { grid-column: 2; grid-row: 1; }
 /* as high as the board, whatever is in it: a long move list or an open Setup scrolls in here and stretches nothing */
