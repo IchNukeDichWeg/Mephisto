@@ -2754,7 +2754,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 // ---- audit 3.1.328 PAGE-1: variant auto-detect leaves nothing in the site's sessionStorage ----
 {
     const src = panelSource();
-    const src_maybe_autodetect_variant = declsOf(src, ['maybe_autodetect_variant', 'switch_variant', 'engine_plays_variant', 'TRAPDOOR_ENGINES', 'FOURPC_ENGINES']) + '\n';
+    const src_maybe_autodetect_variant = declsOf(src, ['maybe_autodetect_variant', 'switch_variant', 'engine_plays_variant', 'TRAPDOOR_ENGINES', 'FOURPC_ENGINES', 'ONE_PASS_ENGINES', 'NO_CHESS960_ENGINES']) + '\n';
     const run = (inPage) => {
         const store = new Map(), applied = [];
         const c = vm.createContext({IS_CONTENT_SCRIPT: inPage, autodetected_urls: new Set(), config: {variant: 'chess', engine: 'stockfish'},

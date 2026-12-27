@@ -305,7 +305,7 @@ let prev_ply_count = 0;    // plies in the last-seen position; a drop back to th
 // Nets that answer in one forward pass: no depth, Threads or pondering.
 const ONE_PASS_ENGINES = ['maia', 'maia2', 'maia3', 'elite-leela'];
 const is_one_pass = (eng) => ONE_PASS_ENGINES.includes(eng === undefined ? config.engine : eng);
-// Maia's nets are standard-chess only, so Chess960 is off for them.
+// These nets know standard chess only: a Chess960 game goes to Fairy (apply_detected_variant).
 const NO_CHESS960_ENGINES = [...ONE_PASS_ENGINES];
 // Must match UPDATE_REPO in background-script.js; the ladder asserts they agree.
 const UPDATE_REPO_SLUG = 'IchNukeDichWeg/Mephisto';
@@ -8136,6 +8136,7 @@ function needs_fairy_engine(v) {
 }
 function engine_plays_variant(engine, v) {
     if (v === 'trapdoor' || TRAPDOOR_ENGINES.includes(engine)) return v === 'trapdoor' && TRAPDOOR_ENGINES.includes(engine);
+    if (v === 'fischerandom') return !NO_CHESS960_ENGINES.includes(engine);
     return !needs_fairy_engine(v) || FAIRY_ENGINES.includes(engine);
 }
 
@@ -8202,13 +8203,15 @@ function remember_variant_engine() {
 async function apply_detected_variant(v) {
     MephistoConfig.set('variant', JSON.stringify(v));
     let next = '';
-    if (v === 'trapdoor' || needs_fairy_engine(v)) {
+    const standing_in = [...FAIRY_ENGINES, ...TRAPDOOR_ENGINES].includes(config.engine);
+    // Your engine may play Chess960 itself; where it does not, Fairy stands in for it as in the other variants.
+    const yours = standing_in && variant_prev_engine() || config.engine;
+    if (v === 'trapdoor' || needs_fairy_engine(v) || (v === 'fischerandom' && NO_CHESS960_ENGINES.includes(yours))) {
         if (!engine_plays_variant(config.engine, v)) {
             remember_variant_engine();
             next = v === 'trapdoor' ? TRAPDOOR_ENGINES[0] : await preferred_fairy_engine();
         }
-    } else if ([...FAIRY_ENGINES, ...TRAPDOOR_ENGINES].includes(config.engine)
-               && [...FAIRY_ENGINES, ...TRAPDOOR_ENGINES].includes(stored_engine())) {   // else another tab gave it back
+    } else if (standing_in && [...FAIRY_ENGINES, ...TRAPDOOR_ENGINES].includes(stored_engine())) {   // else another tab gave it back
         next = variant_prev_engine();
         if (!next && TRAPDOOR_ENGINES.includes(config.engine)) next = DEFAULT_ENGINE;
         if (next) MephistoConfig.set('variant_prev_engine', JSON.stringify(''));

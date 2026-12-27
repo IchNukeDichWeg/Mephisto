@@ -135,9 +135,10 @@ real `UCI_Elo` range.
 
 **Chess960** works on every mainline Stockfish. Fairy-Stockfish adds all of Lichess's variants (Crazyhouse, King of the
 Hill, Three-Check, Antichess, Atomic, Horde, Racing Kings) plus Chess.com's **Minihouse, Seirawan and Chaturanga**. The
-↻ button beside the variant selector detects the variant and switches engine for you. The bundled chess.js can't replay
-the last three, so the panel says so rather than analysing the wrong position. Duck is in the variant list, but no
-bundled engine can play it (see the [roadmap](#roadmap)).
+↻ button beside the variant selector detects the variant and switches engine for you. Maia and Elite Leela know standard
+chess only, so a Chess960 game switches to Fairy as well, and your net is back for the next standard game. The bundled
+chess.js can't replay the last three, so the panel says so rather than analysing the wrong position. Duck is in the
+variant list, but no bundled engine can play it (see the [roadmap](#roadmap)).
 
 **[Trap Door Chess](#trap-door-chess)** and **[four-player chess](#four-player-chess)** have their own engines and their
 own sections below.

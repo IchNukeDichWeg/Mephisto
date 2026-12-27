@@ -203,7 +203,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
         const FAIRY_ENGINES = ['fairy-stockfish-14-nnue', 'fairy-native'];
         const MephistoConfig = {set: (k, v) => { store[k] = v; if (k === 'engine') config.engine = JSON.parse(v); }, get: (k) => store[k] ?? null, applyEngineBudgetRule() {}};
         function panel_reload() { reloads++; } async function preferred_fairy_engine() { return 'fairy-stockfish-14-nnue'; }
-        ${['TRAPDOOR_ENGINES', 'FOURPC_ENGINES', 'DEFAULT_ENGINE', 'needs_fairy_engine', 'engine_plays_variant', 'variant_prev_engine', 'stored_engine', 'remember_variant_engine', 'apply_detected_variant'].map(pfn).join('')}`, c);
+        ${['TRAPDOOR_ENGINES', 'FOURPC_ENGINES', 'DEFAULT_ENGINE', 'ONE_PASS_ENGINES', 'NO_CHESS960_ENGINES', 'needs_fairy_engine', 'engine_plays_variant', 'variant_prev_engine', 'stored_engine', 'remember_variant_engine', 'apply_detected_variant'].map(pfn).join('')}`, c);
     vm.runInContext(`var out = []; (async () => { await apply_detected_variant('atomic'); out.push(config.engine); await apply_detected_variant('chess'); out.push(config.engine, JSON.parse(store.variant)); })()`, c);
     setTimeout(() => { const out = vm.runInContext('out', c);
         ok('choosing a variant loads the variant engine, and going back to standard chess restores the engine that was loaded',
@@ -221,7 +221,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
         const seen = [now()];
         vm.runInContext(`var config = {}, PANEL_BOOTED = false; const FAIRY_ENGINES = ['fairy-stockfish-14-nnue', 'fairy-native'];
             async function preferred_fairy_engine() { return 'fairy-stockfish-14-nnue'; }
-            ${['TRAPDOOR_ENGINES', 'FOURPC_ENGINES', 'DEFAULT_ENGINE', 'needs_fairy_engine', 'engine_plays_variant', 'variant_prev_engine', 'stored_engine', 'remember_variant_engine', 'apply_detected_variant'].map(pfn).join('')}`, w);
+            ${['TRAPDOOR_ENGINES', 'FOURPC_ENGINES', 'DEFAULT_ENGINE', 'ONE_PASS_ENGINES', 'NO_CHESS960_ENGINES', 'needs_fairy_engine', 'engine_plays_variant', 'variant_prev_engine', 'stored_engine', 'remember_variant_engine', 'apply_detected_variant'].map(pfn).join('')}`, w);
         for (const v of ['atomic', 'chess']) {
             w.config.engine = JSON.parse(C.get('engine'));   // the panel reads its settings again on every rebuild
             await w.apply_detected_variant(v); seen.push(now());
