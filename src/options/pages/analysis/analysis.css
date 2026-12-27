@@ -264,7 +264,7 @@ html.dark .an-band-svg .an-axis-t { fill: #e08a7a; }
 .an-rows > .an-f.an-f-budget > span:first-child { flex: 0 0 auto; white-space: nowrap; }
 .an-rows > .an-f.an-f-budget > .an-budget-row { display: flex; align-items: center; gap: 10px; flex: 1 1 0; min-width: 0; }
 .an-budget-row > .an-kind { flex: 0 0 150px; width: 150px; }
-.an-slider { flex: 1 1 0; width: 0; min-width: 60px; outline: none; }
+.an-slider { flex: 1 1 0; width: 0; min-width: 60px; }
 .an-unit {
     font-size: var(--fs-s);
     color: var(--mp-dim);

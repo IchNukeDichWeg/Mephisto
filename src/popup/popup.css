@@ -304,7 +304,6 @@ body.mephisto-dark #extras .human-error { color: var(--he-dark, inherit); }
     cursor: pointer;
     user-select: none;
     transition: background 0.15s;
-    outline: none;
     background: transparent;
     border: 0;
     border-radius: 999px;
@@ -333,7 +332,6 @@ body.mephisto-dark #extras .human-error { color: var(--he-dark, inherit); }
     color: #f6f4f0;
     box-shadow: 0 1px 3px rgba(0, 0, 0, .55);
 }
-#answer .turn-switch:focus-visible { box-shadow: 0 0 0 2px var(--mp-on); }
 #answer .turn-switch::before {
     content: "";
     position: absolute;

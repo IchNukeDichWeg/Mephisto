@@ -2665,7 +2665,7 @@ globalThis.largeBoardTable = () => {
     const css = fs.readFileSync(ROOT + '/src/options/pages/analysis/analysis.css', 'utf8');
     ok('AN-BUDGET-FIT: the row shrinks; the slider gives way down to 60px; the unit and the readout keep their widths',
        /\.an-budget-row \{ display: flex; align-items: center; gap: 10px; flex: 1 1 0; min-width: 0; \}/.test(css)
-       && /\.an-slider \{ flex: 1 1 0; width: 0; min-width: 60px; outline: none; \}/.test(css)
+       && /\.an-slider \{ flex: 1 1 0; width: 0; min-width: 60px; \}/.test(css)
        && /\.an-unit \{[^}]*flex: 0 0 30px;/.test(css));
 }
 // ---- AN-BAND-COLOURS: every move's colour reads as text on its own theme's page (the green ramp was 1.2:1) ----
