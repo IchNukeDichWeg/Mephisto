@@ -1,11 +1,19 @@
 <!-- Game Review. Runs on this page: the PGN never leaves the browser. Every control id is read by
-     review.js; `.scrollspy` ids match the table of contents. Labels whose text review.js writes
+     review.js. Labels whose text review.js writes
      (rv_ee_update, rv_sf_get, rv_ccr_accept, the CPU levels) carry no data-i18n: apply() would undo it. -->
-<div class="row">
-    <div class="col s12 m9 xl9">
-        <div class="big-section">
-
-            <section id="rv-game" class="set-sec scrollspy">
+<!-- review.js syncToc hides an entry while its section is hidden; these start as their sections do -->
+<ul id="toc">
+    <li><a href="#rv-game" data-i18n="rv.game">Game</a></li>
+    <li class="hidden"><a href="#rv-report" data-i18n="rv.report">Report</a></li>
+    <li class="hidden"><a href="#rv-batch" data-i18n="rv.across_games">Across games</a></li>
+    <li><a href="#rv-practice" data-i18n="rv.practice_h">My mistakes</a></li>
+    <li class="hidden"><a href="#rv-human" data-i18n="rv.human_likeness">Human likeness</a></li>
+    <li class="hidden"><a href="#rv-strength" data-i18n="rv.strength_h">Strength estimate</a></li>
+    <li class="hidden"><a href="#rv-4pc" data-i18n="rv.4pc_h">4-player review</a></li>
+    <li class="hidden"><a href="#rv-indicators" data-i18n="rv.indicators">Fair-play indicators</a></li>
+</ul>
+<div id="rv_page">
+            <section id="rv-game" class="set-sec">
                 <div class="set-row rv-fetch">
                     <div class="set-lbl">
                         <span data-i18n="rv.fetch_from" data-i18n-tip="rv.tip.fetch_from" class="tooltipped" data-position="right"
@@ -481,7 +489,7 @@
                 </dialog>
             </section>
 
-            <section id="rv-report" class="set-sec scrollspy hidden">
+            <section id="rv-report" class="set-sec hidden">
                 <div class="rv-head">
                     <h2 data-i18n="rv.report" class="set-h">Report</h2>
                     <!-- brings back the game and its settings, which fold away after a review -->
@@ -586,13 +594,13 @@
                 </div>
             </section>
 
-            <section id="rv-batch" class="set-sec scrollspy hidden">
+            <section id="rv-batch" class="set-sec hidden">
                 <h2 data-i18n="rv.across_games" class="set-h">Across games</h2>
                 <div id="rv_batch_players" class="rv-cards"></div>
                 <div id="rv_batch_games" class="rv-batch-games"></div>
             </section>
 
-            <section id="rv-practice" class="set-sec scrollspy">
+            <section id="rv-practice" class="set-sec">
                 <h2 data-i18n="rv.practice_h" class="set-h">My mistakes</h2>
                 <!-- rv_practise shows once a game is kept (review-practice.js refresh) -->
                 <div class="rv-kept">
@@ -645,13 +653,13 @@
                 </div>
             </section>
 
-            <section id="rv-human" class="set-sec scrollspy hidden">
+            <section id="rv-human" class="set-sec hidden">
                 <h2 data-i18n="rv.human_likeness" class="set-h">Human likeness</h2>
                 <div id="rv_human_note" class="rv-status"></div>
                 <div id="rv_human_cards" class="rv-cards"></div>
             </section>
 
-            <section id="rv-strength" class="set-sec scrollspy hidden">
+            <section id="rv-strength" class="set-sec hidden">
                 <h2 data-i18n="rv.strength_h" class="set-h">Strength estimate</h2>
                 <div id="rv_strength_note" class="rv-status"></div>
                 <div class="rv-strength-row">
@@ -661,7 +669,7 @@
                 <div id="rv_strength_compare" class="rv-str-compare"></div>
             </section>
 
-            <section id="rv-4pc" class="set-sec scrollspy hidden">
+            <section id="rv-4pc" class="set-sec hidden">
                 <h2 data-i18n="rv.4pc_h" class="set-h">4-player review</h2>
                 <div id="rv4_head" class="rv-status"></div>
                 <div class="rv4-row">
@@ -683,7 +691,7 @@
                 </div>
             </section>
 
-            <section id="rv-indicators" class="set-sec scrollspy hidden">
+            <section id="rv-indicators" class="set-sec hidden">
                 <h2 data-i18n="rv.indicators" class="set-h">Fair-play indicators</h2>
                 <p class="rv-caveat" data-i18n-html="rv.caveat">
                     These are <strong>measurements, not a verdict</strong>. Every number below is
@@ -696,21 +704,4 @@
                 <div id="rv_levels" class="rv-levels"></div>
                 <div id="rv_indicators" class="rv-indicators"></div>
             </section>
-
-        </div>
-    </div>
-
-    <div class="col hide-on-small-only m3 xl3 sticky-top">
-        <!-- review.js syncToc hides an entry while its section is hidden; these start as their sections do -->
-        <ul id="toc" class="section table-of-contents">
-            <li><a href="#rv-game" data-i18n="rv.game">Game</a></li>
-            <li class="hidden"><a href="#rv-report" data-i18n="rv.report">Report</a></li>
-            <li class="hidden"><a href="#rv-batch" data-i18n="rv.across_games">Across games</a></li>
-            <li><a href="#rv-practice" data-i18n="rv.practice_h">My mistakes</a></li>
-            <li class="hidden"><a href="#rv-human" data-i18n="rv.human_likeness">Human likeness</a></li>
-            <li class="hidden"><a href="#rv-strength" data-i18n="rv.strength_h">Strength estimate</a></li>
-            <li class="hidden"><a href="#rv-4pc" data-i18n="rv.4pc_h">4-player review</a></li>
-            <li class="hidden"><a href="#rv-indicators" data-i18n="rv.indicators">Fair-play indicators</a></li>
-        </ul>
-    </div>
 </div>

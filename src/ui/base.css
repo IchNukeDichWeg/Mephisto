@@ -4,7 +4,7 @@
 [hidden] { display: none; }
 body { margin: 0; }
 a { color: var(--mp-on); text-decoration: none; }
-b { font-weight: 600; }
+b, strong { font-weight: 600; }
 button, input, select, textarea { margin: 0; font: inherit; color: inherit; letter-spacing: inherit; }
 button { background: none; border: 0; cursor: pointer; }
 /* an empty box must not read as filled in */

@@ -14,7 +14,7 @@
     line-height: 24px;
     text-align: center;
 }
-#content .gs-steps h2 { margin: 0 0 4px; }
+.gs-steps h2 { margin: 0 0 4px; }
 .gs-steps .set-btn { display: inline-block; margin-top: 4px; }
 
 /* the modes: name left, what it does right */

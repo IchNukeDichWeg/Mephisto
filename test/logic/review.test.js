@@ -720,7 +720,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
 // ---- audit 3.1.328 REVIEW-1: the HTML export leaves hidden sections out ----
 {
     const rv = reviewSource();
-    const a = rv.indexOf("wrap.innerHTML = `<div class=\"row\">"), b = rv.indexOf('    const seen = new Map();', a);
+    const a = rv.indexOf("wrap.innerHTML = $('rv-report')"), b = rv.indexOf('    const seen = new Map();', a);
     const block = rv.slice(a, b);
     ok('the export removes hidden blocks from the clone instead of un-hiding them',
        /querySelectorAll\('\.hidden'\)\.forEach\(el => el\.remove\(\)\)/.test(block) && !/classList\.remove\('hidden'\)/.test(block));
@@ -4873,8 +4873,8 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
     const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
     const toc = html.slice(html.indexOf('<ul id="toc"'), html.indexOf('</ul>', html.indexOf('<ul id="toc"')));
     const links = [...toc.matchAll(/<li( class="hidden")?><a href="#([\w-]+)"/g)].map(m => [m[2], !!m[1]]);
-    const spies = [...html.matchAll(/<section id="([\w-]+)" class="([^"]*)"/g)].filter(m => /\bscrollspy\b/.test(m[2])).map(m => [m[1], /\bhidden\b/.test(m[2])]);
-    ok('SHOT-REVIEW-11: every scrollspy section has a ToC entry and back, the 4-player review included',
+    const spies = [...html.matchAll(/<section id="([\w-]+)" class="([^"]*)"/g)].map(m => [m[1], /\bhidden\b/.test(m[2])]).filter(s => s[0] !== 'rv-analysis');   // the second half of Game
+    ok('SHOT-REVIEW-11: every section has a ToC entry and back, the 4-player review included',
        spies.some(s => s[0] === 'rv-4pc') && JSON.stringify(spies.map(s => s[0]).sort()) === JSON.stringify(links.map(l => l[0]).sort()), [spies, links]);
     ok('SHOT-REVIEW-11: ...and each entry starts hidden exactly when its section does',
        links.every(([id, h]) => spies.find(s => s[0] === id)?.[1] === h), links);

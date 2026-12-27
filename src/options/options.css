@@ -13,15 +13,11 @@ body {
     -webkit-font-smoothing: antialiased;
 }
 a { color: var(--mp-on); }
+h1, h2, h3, h6 { margin: 0; font-weight: 600; line-height: 1.4; }   /* the size comes from the place */
 
 /* the 210px sidebar in BOTH places: the nav's width and the content's inset */
 #content { padding: 0 32px 48px 242px; }
 #content:focus-visible { outline-offset: -2px; }   /* Skip to content puts the focus here */
-#content > .container { width: auto; max-width: none; margin: 0; }
-/* Materialize's grid: a page is one column, the contents list stands in the sidebar */
-main .row { margin: 0; }
-main .row > .col.m9 { float: none; width: auto; margin: 0; padding: 0; }
-.sticky-top { display: none; }   /* the column the contents list came from */
 
 #skip_nav { position: fixed; top: -60px; left: 12px; z-index: 11; }
 #skip_nav:focus { top: 12px; }
@@ -39,7 +35,6 @@ main .row > .col.m9 { float: none; width: auto; margin: 0; padding: 0; }
 #options_notice span { flex: 1; }
 #options_notice button { border: 0; background: none; color: var(--mp-dim); font-size: var(--fs-title); line-height: 1.2; cursor: pointer; }
 
-.big-section { padding-bottom: 2rem !important; background: transparent !important; box-shadow: none !important; }
 .hidden { display: none !important; }
 
 /* The sidebar, pinned. The page shown is the entry with aria-current. */
@@ -50,16 +45,13 @@ main .row > .col.m9 { float: none; width: auto; margin: 0; padding: 0; }
     display: flex;
     flex-direction: column;
     width: 210px;
-    height: auto;
     padding: 0 12px;
     overflow-y: auto;
     background: var(--mp-raised);
     border-right: 1px solid var(--mp-line);
-    box-shadow: none;
     line-height: normal;
 }
 #nav-mobile ul { margin: 0; padding: 0; list-style: none; }
-#nav-mobile li { float: none; list-style: none; }
 #nav-mobile .nav-gap { margin-top: 12px; }
 #logo-link {
     display: flex;
@@ -78,22 +70,22 @@ main .row > .col.m9 { float: none; width: auto; margin: 0; padding: 0; }
 #nav-mobile a[data-page][aria-current] { background: var(--mp-on-soft); color: var(--mp-text); font-weight: 600; }
 /* the open page's contents, on a line of their own that turns green beside the section shown */
 #nav-mobile #toc { margin: 4px 0 8px 14px; border-left: 1px solid var(--mp-line); }
-#nav-mobile #toc a { height: auto; margin-left: -1px; padding: 5px 8px 5px 12px; line-height: 18px; border-left: 2px solid transparent; border-radius: 0 4px 4px 0; }
+#nav-mobile #toc a { margin-left: -1px; padding: 5px 8px 5px 12px; line-height: 18px; border-left: 2px solid transparent; border-radius: 0 4px 4px 0; }
 #nav-mobile #toc a[aria-current] { border-left-color: var(--mp-on); color: var(--mp-text); font-weight: 600; }
 #version { margin: auto 0 0; padding: 12px; color: var(--mp-mute); font-size: var(--fs-s); }
 
-#title { margin: 0; padding: 20px 0 14px; font-size: var(--fs-title); font-weight: 600; line-height: 1.4; color: var(--mp-text); }
+#title { padding: 20px 0 14px; font-size: var(--fs-title); }
 
-/* the prose pages (About, Disclaimers, Getting Started); Materialize's h2 is 57px */
+/* the prose pages (About, Disclaimers, Getting Started) */
 .prose { max-width: 680px; }
-#content .prose h2 { margin: 28px 0 8px; font-size: var(--fs-sec); font-weight: 600; line-height: 1.4; color: var(--mp-text); }
+.prose h2 { margin: 28px 0 8px; font-size: var(--fs-sec); }
 
 /* SETTINGS UI: a heading, then rows with one hairline between two. A name and its control stay close enough to
    be read together. */
 .set-page { max-width: 720px; }
 .set-sec { margin: 0 0 32px; }
 
-.set-h { margin: 0 0 8px; font-size: var(--fs-sec); font-weight: 600; line-height: 1.4; color: var(--mp-text); }
+.set-h { margin: 0 0 8px; font-size: var(--fs-sec); }
 
 .set-note { margin: 8px 0 4px; font-size: var(--fs-m); line-height: 1.5; color: var(--mp-mute); }
 .set-note b { color: var(--mp-dim); }
@@ -221,7 +213,7 @@ label.set-tgl > span { position: absolute; width: 1px; height: 1px; overflow: hi
 
 /* ONE FRAME for every field and button of the pages, Game Review's and Analysis's included */
 .set-ctl select, select.set-mini-select, select.rv-select, .set-macro-steps > select, select.set-custom-pick,
-.set-ctl input[type=number], .set-mix input[type=number], .set-ctl input[type=text], .rv-input, .set-filter input,
+.set-ctl input[type=number], .set-mix input[type=number], .set-ctl input[type=text], input.set-secret, .rv-input, .set-filter input,
 textarea.rv-pgn, textarea.set-ta,
 button.set-btn, a.set-btn, .set-step-btn, .set-key button {
     height: 30px;
@@ -234,6 +226,7 @@ button.set-btn, a.set-btn, .set-step-btn, .set-key button {
     color: var(--mp-text);
     font-size: var(--fs-m);
 }
+select { width: 100%; }   /* of its place, not of its longest option */
 .set-page select { display: inline-block; text-overflow: ellipsis; cursor: pointer; }
 .set-ctl select:focus, .rv-select:focus, .rv-input:focus, .rv-pgn:focus, .set-ta:focus, .set-filter input:focus,
 .set-ctl input:focus, .set-mix input:focus { border-color: var(--mp-on); }

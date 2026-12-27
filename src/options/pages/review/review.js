@@ -2926,7 +2926,7 @@ function wirePgnInput() {
     $('rv_game_select')?.addEventListener('change', () => { boxPick = $('rv_game_select').value; clearTimeout(pickTimer); syncPick(false); });
     $('rv_file_btn').addEventListener('click', () => $('rv_file').click());
     // drop a PGN anywhere on the section; a non-file drag is left alone
-    wirePgnDrop(document.querySelector('.big-section'), $('rv_pgn'), (text) => loadPgnText(text));
+    wirePgnDrop($('rv_page'), $('rv_pgn'), (text) => loadPgnText(text));
     $('rv_file').addEventListener('change', async () => {
         const f = $('rv_file').files[0];
         if (f) loadPgnText(await f.text());

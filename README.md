@@ -1000,4 +1000,4 @@ Built on the work of others, with thanks:
 - **Board recognition** - two models from [Chess_diagram_to_FEN](https://github.com/tsoj/Chess_diagram_to_FEN) by Jost Triller (MIT), converted to ONNX; see `lib/engine/vision/`.
 - **[ONNX Runtime Web](https://github.com/microsoft/onnxruntime)** (Microsoft; MIT) - in-browser inference.
 - **Polyglot book format** - the 781 Zobrist constants a `.bin` book is keyed by (`lib/polyglot-random.js`), from Polyglot via **[python-chess](https://github.com/niklasf/python-chess)** (Niklas Fiekas; **GPL-3.0**). They are the format's published data: a book cannot be read without exactly those values. The reader itself is this project's code.
-- **[chess.js](https://github.com/jhlywa/chess.js)** (BSD-2), **[chessboard.js](https://github.com/oakmac/chessboardjs)** (its style sheet) and **[Materialize](https://materializecss.com)** (both MIT).
+- **[chess.js](https://github.com/jhlywa/chess.js)** (BSD-2) and **[chessboard.js](https://github.com/oakmac/chessboardjs)** (its style sheet; MIT).

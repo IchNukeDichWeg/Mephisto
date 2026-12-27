@@ -125,9 +125,7 @@ async function exportDocument() {
     const rep = report, wasAt = cursor;
     paintPly(0);
     const wrap = document.createElement('div');
-    wrap.innerHTML = `<div class="row"><div class="col s12"><div class="big-section">`
-        + $('rv-report').outerHTML + ($('rv-strength')?.outerHTML || '') + $('rv-indicators').outerHTML
-        + `</div></div></div>`;
+    wrap.innerHTML = $('rv-report').outerHTML + ($('rv-strength')?.outerHTML || '') + $('rv-indicators').outerHTML;
     // the page's graph and clock are drawn to its own pixel box; the file's column is another size
     const graph = wrap.querySelector('#rv_graph'), clock = wrap.querySelector('#rv_clock');
     if (graph) graph.innerHTML = buildGraphSvg(true, EXPORT_GRAPH);

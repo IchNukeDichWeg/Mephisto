@@ -115,9 +115,6 @@ For each entry: **Component — License — Copyright/authors — Source (corres
 - **chessboard.js** (`lib/chessboard/chessboard.min.css`, its style sheet) — **MIT** — Copyright (c) 2019
   Chris Oakman — <https://github.com/oakmac/chessboardjs>. (Header retained.)
 
-- **Materialize CSS** (`lib/materialize/`) — **MIT** — Copyright 2014-2017 Materialize —
-  <https://materializecss.com>. (Header retained.)
-
 ---
 
 *If any attribution here is incomplete or incorrect, please open an issue. This notice is provided in

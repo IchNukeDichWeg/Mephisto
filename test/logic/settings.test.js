@@ -5337,13 +5337,20 @@ const HK = (() => {
     ok('SHOT-SMALLPAGES-10: the Custom arrow palette\'s last row keeps its hairline above Advanced',
        /#arrow_custom_block > \.set-row:last-of-type \{ border-bottom: 1px solid /.test(css));
 }
-// ---- VIS-A11Y-5: Materialize loses to every rule of ours, whatever the selectors ----
-// Its button:focus painted a clicked stepper, fold or chip teal until the focus moved on, and its own look had
-// to be undone rule by rule. In a cascade layer it is beaten by any rule outside one.
+// ---- VIS-A11Y-5: every sheet the options pages load is there, and none is a style library ----
+// Materialize's button:focus painted a clicked stepper, fold or chip teal until the focus moved on, and its
+// own look had to be undone rule by rule.
 {
-    const html = fs.readFileSync(ROOT + '/src/options/options.html', 'utf8');
-    const names = html.match(/materialize[\w.-]*\.css[^\n]*/g) || [];
-    ok('VIS-A11Y-5: the options pages load Materialize\'s sheet once, in a layer', names.length === 1 && /^materialize\.min\.css"\) layer\(materialize\);<\/style>/.test(names[0]), names);
+    const html = fs.readFileSync(ROOT + '/src/options/options.html', 'utf8').replace(/<!--[\s\S]*?-->/g, '');
+    const sheets = [...html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map(m => m[1]);
+    ok('VIS-A11Y-5: the options pages load our own sheets and the board\'s, nothing else', !/<style/.test(html)
+       && JSON.stringify(sheets) === JSON.stringify(['/lib/chessboard/chessboard.min.css', '/src/theme.css', '/src/ui/base.css', 'options.css']), sheets);
+    // the library had given these two: without them the Engine list was as wide as its longest option, over its
+    // own name, and the token field had the browser's inset box
+    const css = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const frame = /([^{}]*button\.set-btn[^{}]*)\{[^}]*border: 1px solid var\(--mp-ctl\)/.exec(css)?.[1] || '';
+    ok('VIS-A11Y-5: a list is as wide as its place, and the token field has the frame of every other field',
+       /(^|\})\s*select \{ width: 100%; \}/m.test(css) && /input\.set-secret\b/.test(frame), frame);
 }
 // ---- audit 3.1.343 SHOT-SMALLPAGES-12 / VIS-CSS-8: options links are the accent green in both themes ----
 // Only html.dark recoloured links, so light mode kept materialize's a{color:#039be5}: 3.0:1 on white, under
