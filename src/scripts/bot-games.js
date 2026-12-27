@@ -1,4 +1,4 @@
-// The Bot Tricks game library, one data file for the panel and the settings page (popup.js replays).
+// The Bot Tricks game library, one data file for the panel and the settings page (bot-tricks.js replays).
 // EVERY LINE MUST END THE GAME (mate or a draw the client claims): after a resignation the bot
 // answers for real. The rule is pinned in the suite by replaying each line through chess.js.
 // The winner is recorded so the page refuses a line for the other colour: it would mate the user.

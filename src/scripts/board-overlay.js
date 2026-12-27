@@ -217,8 +217,8 @@ function drawHintArrows(arrows, region, board = readBoard()) {
     drawUserArrows(userArrowItems, board);
 }
 
-// Evals on Your Arrows: the arrows the USER draws on the site's board, rated by the panel (USER
-// ARROWS in popup.js) and labelled at each head, with the opponent's replies when asked. Markup:
+// Evals on Your Arrows: the arrows the USER draws on the site's board, rated by the panel
+// (user-arrows.js) and labelled at each head, with the opponent's replies when asked. Markup:
 //   lichess:   svg.cg-shapes > g > g[cgHash="696,696,1,e2,e4,green"]; user brushes are the four
 //              in USER_ARROW_BRUSHES, the site's own shapes use pale ones.
 //   chess.com: wc-chess-board svg.arrows > polygon.arrow[data-arrow="e2e4"].

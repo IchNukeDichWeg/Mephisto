@@ -1,6 +1,6 @@
 // WHAT THE CURSOR ACTUALLY EMITS. The path is only worth anything if the stream of mousemoves it
 // produces does not read as a tween, so this measures that stream rather than the code that makes
-// it: the REAL cdpMove out of background-script.js and the REAL fittsScale out of content-script.js
+// it: the REAL cdpMove out of background-script.js and the REAL fittsScale out of page-moves.js
 // are lifted from source and run here with the dispatch and the clock stubbed. Nothing is
 // reimplemented; a rewrite of the path that kept the old shape would still be caught.
 //
@@ -183,7 +183,7 @@ console.log('          force 0.5. on_grid near 1.00 with skip 0.00 is a perfect 
 console.log('          with skip low is a smear, which is a different wrong shape, not a fix.');
 
 // --- BETWEEN MOVES: the think-time drift ---------------------------------------------------------
-// planThinkDrift (content-script.js) decides whether a think drifts, how far and how fast; cdpHover
+// planThinkDrift (clicks.js) decides whether a think drifts, how far and how fast; cdpHover
 // (background-script.js) draws it with the same cdpMove. Both run on the stubbed clock, on a 480 px board of 60 px squares (the recording's), from the board's centre.
 // The hand (test/record-cursor.html, two 1+0 games, 28.11.2026, 73 thinks): motion on 0 of 41
 // thinks under 300 ms, 1 of 20 at 300-700, 1 of 2 at 700-1000, 7 of 10 over 1 s; a moving think

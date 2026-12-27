@@ -113,7 +113,7 @@ function applyComment(move, body) {
     if (emt) move.emt = clockToSeconds(emt[1]);
     const ev = /\[%eval\s+(#?-?[\d.]+)]/.exec(body);
     if (ev) move.eval = ev[1];
-    const depth = /\[%depth\s+(\d+)]/.exec(body);   // ours (popup.js game_log_comment); lichess writes none
+    const depth = /\[%depth\s+(\d+)]/.exec(body);   // ours (game-grades.js game_log_comment); lichess writes none
     if (depth) move.evalDepth = +depth[1];
     const text = body.replace(/\[%[^\]]*]/g, '').trim();
     if (text) move.comment = (move.comment ? move.comment + ' ' : '') + text;

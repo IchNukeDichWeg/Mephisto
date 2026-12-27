@@ -26,7 +26,7 @@ html, body {
 
 body, #mephisto-panel-body { display: flex; }
 /* The left column is as tall as what it shows, from a floor that keeps a short one from looking cut. The panel
-   takes its height (content-script.js, panelContentH), the toolbar popup's window by itself. */
+   takes its height (panel-frame.js, panelContentH), the toolbar popup's window by itself. */
 #left-col {
     flex: none;
     align-self: flex-start;
@@ -989,7 +989,7 @@ body.mephisto-compact #alt-lines:has(.alt-head) { max-height: 84px; }   /* and a
    lost Play's left side and Engine's right side; drawn inside the tab it shows all four. */
 #quick-settings .qs-tab:focus-visible, .qs-tool:focus-visible, #panel-foot > button:focus-visible { outline-offset: -2px; }
 
-/* THE FRAME of the in-page panel, built by content-script.js: title bar, resize grip, restore badge. They are
+/* THE FRAME of the in-page panel, built by panel-frame.js: title bar, resize grip, restore badge. They are
    outside the scaled box, so these are screen px. */
 .mephisto-frame {
     overflow: hidden;

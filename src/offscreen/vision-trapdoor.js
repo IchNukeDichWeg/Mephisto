@@ -315,7 +315,7 @@ function saysNextMove(img, {mid, bottom, w}) {
 }
 
 /** The number in the box beside the board: 12 to 1, 0 for "Next move" (Black's 12th is next), null when there is no
- *  such box or its number is not clear. What it means for the move number: popup.js, trapdoor_read_fen. */
+ *  such box or its number is not clear. What it means for the move number: screen-follow.js, trapdoor_read_fen. */
 export function movesLeft(img, board) {
     const picture = trapPicture(img, board);
     if (!picture) return null;

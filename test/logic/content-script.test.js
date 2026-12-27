@@ -3509,7 +3509,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     const replay = q.ev.slice(n).filter(e => e.type === q.sid + 'p');
     ok('G3: the replay channel re-sends the whole buffer', replay.length === 1 && JSON.parse(replay[0].detail).found[0].line === 'f3f7');
 }
-// G3: content-script.js pure helpers, sliced from the real source
+// G3: pure helpers of the page scripts, sliced from the real source
 {
     const cs = contentSource();
     const fn = (name) => declSrc(cs, name) + '\n';
@@ -3592,7 +3592,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
        && c.isTextEntry({tagName: 'DIV', isContentEditable: true}) && !c.isTextEntry({tagName: 'INPUT', type: 'checkbox'})
        && !c.isTextEntry({tagName: 'SELECT'}) && !c.isTextEntry(null));
 }
-// G3: content-script.js variant detection and puzzle routes, against a stubbed location
+// G3: the page scripts' variant detection and puzzle routes, against a stubbed location
 {
     const cs = contentSource();
     const fn = (name) => declSrc(cs, name) + '\n';
@@ -3633,7 +3633,7 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
        && at('chesscom', '/variants/4-player-chess/game/123').is4PCGame() && at('chesscom', '/variants/4-player-chess/analysis').is4PCGame()
        && !at('lichess', '/variants/4-player-chess/game/1').is4PC());
 }
-// G3: content-script.js planThinkDrift with a scripted random source
+// G3: clicks.js planThinkDrift with a scripted random source
 {
     const cs = contentSource();
     const drift = ['THINK_DRIFT', 'DRIFT_MIN_THINK_MS', 'DRIFT_SQ_MED', 'DRIFT_SPEED_SQ_S', 'DRIFT_REST_MS', 'DRIFT_LEG_MS', 'planThinkDrift'].map(n => declSrc(cs, n)).join('\n');

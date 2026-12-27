@@ -245,6 +245,18 @@ const runNodeEnv = (env, ...args) => new Promise(res => require('child_process')
     eq('EXPORT-IGNORE: no page, script or host names one of them',
        code.flatMap(([f, text]) => names.filter(n => new RegExp('(^|[\'"`(/ ])' + n.replace(/[.]/g, '\\.')).test(text)).map(n => `${n} in ${f}`)), []);
 }
+// ---- a comment that says which file holds a name is right: a move to another file leaves such a pointer behind ----
+{
+    const list = (d, deep) => fs.readdirSync(ROOT + '/' + d, {withFileTypes: true}).flatMap(e => !e.isDirectory() ? [d + '/' + e.name] : deep ? list(d + '/' + e.name, deep) : []);
+    const files = [...list('src', true), ...list('test')].filter(f => /\.(m?js|css|html)$/.test(f)).map(f => [f, fs.readFileSync(ROOT + '/' + f, 'utf8')]);
+    const FILE = '(?<file>[\\w-]+\\.m?js)', NAME = '(?<name>[A-Za-z_$][\\w$]*(?:_|[a-z][A-Z])[\\w$]*)';
+    const said = [`\\b${FILE}(?:'s)?,? ${NAME}`, `\\b${NAME} \\(${FILE}\\)`, `\\b${NAME} (?:in|of|out of|from) ${FILE}`].map(re => new RegExp(re, 'g'));
+    const pointers = files.flatMap(([f, text]) => said.flatMap(re => [...text.matchAll(re)].map(m => ({f, says: m[0], ...m.groups}))))
+        .map(p => ({...p, at: files.filter(([f]) => f.endsWith('/' + p.file))})).filter(p => p.at.length);   // a file of a library is not ours to check
+    eq('POINTER: every "name (file.js)" in a comment names a file that has it',
+       pointers.filter(p => !p.at.some(([, text]) => text.match(/[\w$]+/g).includes(p.name))).map(p => `${p.f}: ${p.says}`), []);
+    ok('...and there are such pointers to check', pointers.length > 30, pointers.length);
+}
 // ---- NATIVEB-3 (audit 3.1.330): the README says where the public installers look for Tetrarch: beside the Mephisto folder ----
 {
     const readme = fs.readFileSync(ROOT + '/README.md', 'utf8'), ps1 = fs.readFileSync(ROOT + '/native-host/install-tetrarch.ps1', 'utf8');

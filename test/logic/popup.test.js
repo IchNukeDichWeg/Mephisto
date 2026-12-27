@@ -89,7 +89,7 @@ function gate(name, line, expect) {
     console.log(`${ok ? 'ok  ' : 'FAIL'} ${name} (got ${got}, want ${expect})`);
 }
 const PAIR = 'e7e5 g1f3', OTHER = 'e7e5 b1c3';
-// Runs the REAL premove_certified / apply_ep_square (popup.js) and resumeIfDeferred
+// Runs the REAL premove_certified (premove.js) / apply_ep_square (position-check.js) and resumeIfDeferred
 // (content-script.js), extracted by source slice rather than retyped, against the REAL lib/chess.js.
 // Node, no browser.
 //
@@ -1209,7 +1209,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
         ok('Shift+? on the page opens the cheat sheet action', JSON.stringify(calls) === '["shortcuts"]' && e.prevented, JSON.stringify(calls));
     }
 
-    // --- popup.js: cheat sheet rows (live bindings) + the sheet itself + do_hotkey routing
+    // --- hotkeys.js: cheat sheet rows (live bindings) + the sheet itself + do_hotkey routing
     const pS = src.indexOf('function hotkey_pretty(k) {');
     const rS = src.indexOf('function shortcut_sheet_rows(');
     const dS = src.indexOf('function do_hotkey(action) {');
