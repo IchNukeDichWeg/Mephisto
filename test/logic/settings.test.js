@@ -937,7 +937,7 @@ const HOTKEY_METHODS = ['pullConfigValues', 'onResetConfigValues'];
 (async () => {
     const gj = generalSource();
     // the download's helpers and run, and its wiring in initTablebaseFolder
-    const wire = (gj.match(/^ {8}\$\('tb_download'\)\?\.addEventListener\('click', \(\) => downloadTablebases\(say, notifyWorker\)\);\n {8}if \(tbDownload\.run\?\.started\)[^\n]*$/m) || [''])[0]
+    const wire = (gj.match(/^ {4}\$\('tb_download'\)\?\.addEventListener\('click', \(\) => downloadTablebases\(say, notifyWorker\)\);\n {4}if \(tbDownload\.run\?\.started\)[^\n]*$/m) || [''])[0]
     const body = wire && ['TB_BASE', 'TB_DIRS', 'tbChosenDirs', 'tbParallel', 'tbEta', 'tbPct', 'groupDigits', 'fmtNum', 'clockTime', 'tbParseIndex', 'TB_WAITS', 'TB_STALL_MS', 'tbSleep', 'tbGet', 'tbBtn', 'downloadTablebases'].map(n => declSrc(gj, n)).join('\n') + '\n' + wire;
     const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     // the real download handler over a 12-file 3-4-5 WDL listing, a folder in memory and a fetch that
@@ -1030,7 +1030,7 @@ const HOTKEY_METHODS = ['pullConfigValues', 'onResetConfigValues'];
 (async () => {
     const gj = generalSource();
     // the download's helpers and run, and its wiring in initTablebaseFolder
-    const wire = (gj.match(/^ {8}\$\('tb_download'\)\?\.addEventListener\('click', \(\) => downloadTablebases\(say, notifyWorker\)\);\n {8}if \(tbDownload\.run\?\.started\)[^\n]*$/m) || [''])[0]
+    const wire = (gj.match(/^ {4}\$\('tb_download'\)\?\.addEventListener\('click', \(\) => downloadTablebases\(say, notifyWorker\)\);\n {4}if \(tbDownload\.run\?\.started\)[^\n]*$/m) || [''])[0]
     const body = wire && ['TB_BASE', 'TB_DIRS', 'tbChosenDirs', 'tbParallel', 'tbEta', 'tbPct', 'groupDigits', 'fmtNum', 'clockTime', 'tbParseIndex', 'TB_WAITS', 'TB_STALL_MS', 'tbSleep', 'tbGet', 'tbBtn', 'downloadTablebases'].map(n => declSrc(gj, n)).join('\n') + '\n' + wire;
     if (!body) { ok('GENERAL-3: the download handler slices out of general.js', false); return; }
     const sleep = (ms) => new Promise(r => setTimeout(r, ms));
@@ -1946,7 +1946,7 @@ const HOTKEY_METHODS = ['pullConfigValues', 'onResetConfigValues'];
     // page's elements swapped in between the way options.js injectPage swaps #content
     {
         // the download's helpers and run, and its wiring in initTablebaseFolder
-        const wire = (gj.match(/^ {8}\$\('tb_download'\)\?\.addEventListener\('click', \(\) => downloadTablebases\(say, notifyWorker\)\);\n {8}if \(tbDownload\.run\?\.started\)[^\n]*$/m) || [''])[0]
+        const wire = (gj.match(/^ {4}\$\('tb_download'\)\?\.addEventListener\('click', \(\) => downloadTablebases\(say, notifyWorker\)\);\n {4}if \(tbDownload\.run\?\.started\)[^\n]*$/m) || [''])[0]
         const body = wire && ['TB_BASE', 'TB_DIRS', 'tbChosenDirs', 'tbParallel', 'tbEta', 'tbPct', 'groupDigits', 'fmtNum', 'clockTime', 'tbParseIndex', 'TB_WAITS', 'TB_STALL_MS', 'tbSleep', 'tbGet', 'tbBtn', 'downloadTablebases'].map(n => declSrc(gj, n)).join('\n') + '\n' + wire;
         if (!body) { ok('GENERAL-1: the download handler slices out of general.js', false); return; }
         const files = {}, st = {fetches: 0}, log = [];
@@ -4599,11 +4599,11 @@ const G7 = (() => {
                   errText: (c) => `ERR ${c}`, nativeSetup: () => 'SETUP', nativeUpdate: () => 'UPDATE'};
     const run = async (perm, inv, tbInfo) => {
         const els = {tb_path_status: el(), tb_check: el(), tb_forget: el(), tb_allow: el(), tb_download: el()};
-        const {page} = general({getElementById: (id) => els[id] || null}, {MephistoI18n: i18n, Intl,
+        const {tool} = general({getElementById: (id) => els[id] || null}, {MephistoI18n: i18n, Intl,
             MephistoConfig: {get: () => '""'},
             MephistoTbStore: {permission: async () => perm, inventory: async () => inv},
             chrome: {runtime: {sendMessage: (m, cb) => cb && cb(tbInfo)}}});
-        page.initTablebaseFolder();
+        tool('initTablebaseFolder');
         await new Promise(r => setTimeout(r, 0));
         const first = els.tb_path_status.textContent;
         els.tb_check.fire('click');
@@ -4625,7 +4625,7 @@ const G7 = (() => {
            && /über den nativen Host\.$/.test(have.check), have);
     }).catch(e => ok('GENERALJS-VIS-5: the tablebase status runs', false, String(e)));
     const gj = generalSource();
-    const body = generalMethod('initTablebaseFolder') + declSrc(gj, 'downloadTablebases');
+    const body = declSrc(gj, 'initTablebaseFolder') + declSrc(gj, 'downloadTablebases');
     ok('GENERALJS-VIS-5: the tablebase code hands say(), confirm() and the button no English literal',
        !/(say|confirm|tbBtn)\((['"]|`\w)/.test(body), body.match(/(say|confirm|tbBtn)\((['"]|`\w).{0,40}/g));
     const K = Object.keys(en).filter(k => /^set\.tb_(none|men_count|tables_|checking|no_host|old_host|choose_first|stop$|reading_list|confirm_big|cancelled|progress|stopped|done|summary)/.test(k));
@@ -4651,7 +4651,7 @@ const G7 = (() => {
     // more than ~5 s had no activation left, the request threw, and the page showed MPH-T04
     const gj = generalSource();
     // the download's helpers and run, and its wiring in initTablebaseFolder
-    const wire = (gj.match(/^ {8}\$\('tb_download'\)\?\.addEventListener\('click', \(\) => downloadTablebases\(say, notifyWorker\)\);\n {8}if \(tbDownload\.run\?\.started\)[^\n]*$/m) || [''])[0]
+    const wire = (gj.match(/^ {4}\$\('tb_download'\)\?\.addEventListener\('click', \(\) => downloadTablebases\(say, notifyWorker\)\);\n {4}if \(tbDownload\.run\?\.started\)[^\n]*$/m) || [''])[0]
     const body = wire && ['TB_BASE', 'TB_DIRS', 'tbChosenDirs', 'tbParallel', 'tbEta', 'tbPct', 'groupDigits', 'fmtNum', 'clockTime', 'tbParseIndex', 'TB_WAITS', 'TB_STALL_MS', 'tbSleep', 'tbGet', 'tbBtn', 'downloadTablebases'].map(n => declSrc(gj, n)).join('\n') + '\n' + wire;
     const env = (request) => {
         const order = [], log = [], els = {};
@@ -4686,7 +4686,7 @@ const G7 = (() => {
     // folder at all, whose run then ended on "Choose a folder first"
     const gj = generalSource();
     // the download's helpers and run, and its wiring in initTablebaseFolder
-    const wire = (gj.match(/^ {8}\$\('tb_download'\)\?\.addEventListener\('click', \(\) => downloadTablebases\(say, notifyWorker\)\);\n {8}if \(tbDownload\.run\?\.started\)[^\n]*$/m) || [''])[0]
+    const wire = (gj.match(/^ {4}\$\('tb_download'\)\?\.addEventListener\('click', \(\) => downloadTablebases\(say, notifyWorker\)\);\n {4}if \(tbDownload\.run\?\.started\)[^\n]*$/m) || [''])[0]
     const body = wire && ['TB_BASE', 'TB_DIRS', 'tbChosenDirs', 'tbParallel', 'tbEta', 'tbPct', 'groupDigits', 'fmtNum', 'clockTime', 'tbParseIndex', 'TB_WAITS', 'TB_STALL_MS', 'tbSleep', 'tbGet', 'tbBtn', 'downloadTablebases'].map(n => declSrc(gj, n)).join('\n') + '\n' + wire;
     const env = (folder, handle) => {
         const order = [], log = [], els = {};
@@ -4721,12 +4721,12 @@ const G7 = (() => {
     const {ok, el, general, i18n} = G7;
     const flag = async (perm) => {
         const els = {tb_path_status: el(), tb_check: el(), tb_forget: el(), tb_allow: el(), tb_download: el()};
-        const {c, page} = general({getElementById: (id) => els[id] || null}, {MephistoI18n: Object.assign({}, i18n, {errText: (x) => x}), Intl,
+        const {c, tool} = general({getElementById: (id) => els[id] || null}, {MephistoI18n: Object.assign({}, i18n, {errText: (x) => x}), Intl,
             MephistoConfig: {get: () => '""'},
             MephistoTbStore: {permission: async () => perm, inventory: async () => ({tables: 1, men: {3: 1}})},
             chrome: {runtime: {sendMessage() {}}}});
         const before = vm.runInContext('tbDownload.folder', c);
-        page.initTablebaseFolder();
+        tool('initTablebaseFolder');
         await new Promise(r => setTimeout(r, 0));
         return [before, vm.runInContext('tbDownload.folder', c)];
     };
@@ -5057,7 +5057,7 @@ const HK = (() => {
        !/textContent = [`']/.test(diag) && !/textContent = `/.test(pz) && !/say\([`']/.test(pz) && !/toLocaleString\(\)/.test(g) && !/toLocaleString\(\)/.test(pop),
        [diag.match(/textContent = [`'][^;]{0,30}/), pz.match(/(textContent = `|say\([`'])[^;]{0,30}/)]);
     // the tablebase lines grouped their counts with Intl (1,234 / 1.234 / 1 234 by language), every other count here groupDigits
-    const tbAt = g.indexOf('        const menList = '), tb = g.slice(tbAt, g.indexOf('        const sync = async () => {', tbAt));
+    const tbAt = g.indexOf('    const menList = '), tb = g.slice(tbAt, g.indexOf('    const sync = async () => {', tbAt));
     ok('GENERALJS-RARE-9: ...and the tablebase table counts are grouped like every other count on the page (groupDigits, no Intl)',
        !/Intl\./.test(g) && (tb.match(/groupDigits\(/g) || []).length === 3, tb.slice(0, 200));
     const keys = Object.keys(en).filter(k => k.startsWith('set.diag_') || k.startsWith('set.pz_'));
