@@ -6327,7 +6327,8 @@ function panelDragRig(opts = {}) {
        && /if \(played === false\) \{[\s\S]{0,700}?setTimeout\(\(\) => \{\s*if \(moveGen === gen && !moving && boardStillMatchesAnalysis\(forPush\)\) repushAsResume\(\);\s*\}, DIRECT_PENDING_RETRY_MS\);/.test(s),
        [pendingMs, retryMs]);
     ok('DIRECT-2: the direct move runs the same last checks as the clicks before anything reaches the page',
-       /if \(direct && directMoveWanted\(move\)\) \{\s*if \(!stillPlayable\(\)\) return false;\s*const played = await directMove\(move\);/.test(s));
+       /async function playDirect\(\) \{\s*if \(!stillPlayable\(\)\) return false;\s*const played = await directMove\(move\);/.test(s)
+       && (s.match(/ directMove\(/g) || []).length === 2);   // its declaration and this call
 }
 // ---- DIRECT-3: Direct Moves on, a game page still answers nothing on m9 (no install check) ----
 {

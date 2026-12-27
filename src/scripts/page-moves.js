@@ -466,10 +466,8 @@ function simulateMove(move, deselect, think = null, sessionGen = undefined, dire
         return true;
     }
 
-    async function performSimulatedMoveClicks(approachMs, travelMs, total) {
-        await warmClicker();
-        if (!stillPlayable()) return false;
-        lastAimed = `${move} (${orientation}, board ${Math.round(boardBounds.x)},${Math.round(boardBounds.y)} ${Math.round(boardBounds.width)}px)`;
+    // An old selection on the board, cleared before our own from-click. false = superseded meanwhile.
+    async function clearSelection() {
         // A lead click on `deselect` (an empty square the piece cannot reach, so it only deselects)
         // clears a stale selection that would turn our from-click into a deselect. Retries only:
         // simulateMoveVerified passes null on the first attempt, which decides its lead click HERE,
@@ -484,38 +482,25 @@ function simulateMove(move, deselect, think = null, sessionGen = undefined, dire
         if (/^[a-h][1-8]$/.test(deselect ?? '')) {
             await simulateClickSquare(getBoundsFromCoords(deselect), 0.8, 80);
             await promiseTimeout(40 + Math.random() * 90);
-            if (superseded()) return false;  // superseded during the lead click
+            if (superseded()) return false;
         }
-        // Two clicks, piece then target, each a real cursor path: the wall clock IS approachMs +
-        // travelMs (the caller splits move_time 25% / 75%). Or a DRAG: opt-in (Drag Pieces, off by
-        // default). A drag never snaps (user call 09.08.2026): below DRAG_MIN_MS the opt-in toggle falls
-        // back to clicks, and a forced drag is floored to DRAG_MIN_MS. A capture on chess.com's variants
-        // boards is forced too, see variantsPieceOn; every other move there is two clicks.
+        return true;
+    }
+
+    // One gesture from the piece (or its place in the pocket) to its square.
+    async function dragPiece(pocket, budget) {
         const started = Date.now();
-        // measured now, like the board: the pocket sits beside it and moves with it
-        const pocket = isDrop ? pocketPieceBounds(move[0]) : null;
-        if (isDrop && !pocket) {
-            dropMove({key: 'panel.msg.drop_not_in_pocket', vars: {move},
-                text: 'The best move is a drop ({move}), but that piece is not in your pocket on the page: play it yourself.'},
-                'DROPPED: pocket piece not found', {move});
-            lastAimed = `${move}->NOT CLICKED (no ${POCKET_ROLE[move[0]]} in the pocket)`;
-            return false;
-        }
-        // A drop is a drag by nature, whatever Drag Pieces says. ChessBase must drag too (singleClickDisabled:
-        // two clicks select and do nothing), per cbGeometry().dragOnly.
-        const mustDrag = isDrop || (site === 'chessbase' && !!cbGeometry()?.dragOnly)
-            || (isChesscomVariants() && variantsPieceOn(move.substring(2, 4), orientation));
-        // Drag Pieces is gated on the SETTING, not this move's own pace: a randomized total would flip drags and
-        // clicks move by move, and the clock's pace turned a game to clicks as the clock ran down.
-        if (mustDrag || (config.drag_moves && config.move_time >= DRAG_MIN_MS)) {
-            // floored for the toggle too: the clock can pace this move under DRAG_MIN_MS
-            const dragMs = Math.max(approachMs + travelMs, DRAG_MIN_MS);
-            await simulateDragSquares(pocket ?? getBoundsFromCoords(move.substring(0, 2)),
-                                      getBoundsFromCoords(move.substring(2, 4)), pocket ? 0.6 : 0.8, dragMs);
-            // the gesture is the budget; topped up only if it came home early
-            await waitUntil(started + dragMs);
-            return;
-        }
+        // floored for the toggle too: the clock can pace this move under DRAG_MIN_MS
+        const dragMs = Math.max(budget, DRAG_MIN_MS);
+        await simulateDragSquares(pocket ?? getBoundsFromCoords(move.substring(0, 2)),
+                                  getBoundsFromCoords(move.substring(2, 4)), pocket ? 0.6 : 0.8, dragMs);
+        // the gesture is the budget; topped up only if it came home early
+        await waitUntil(started + dragMs);
+    }
+
+    // Two clicks, piece then target. false = superseded between them.
+    async function clickPieceAndTarget(approachMs, travelMs, total) {
+        const started = Date.now();
         // below CURSOR_PATH_MIN_MS no path at all; the budget is still paid below, on this page's clock
         const pathA = cursorPathFor(total, approachMs), pathB = cursorPathFor(total, travelMs);
         // Move Time is a DEADLINE on the page's clock: if the first click ran over, the second fires
@@ -543,6 +528,37 @@ function simulateMove(move, deselect, think = null, sessionGen = undefined, dire
         await waitUntil(started + approachMs + travelMs);
     }
 
+    async function performSimulatedMoveClicks(approachMs, travelMs, total) {
+        await warmClicker();
+        if (!stillPlayable()) return false;
+        lastAimed = `${move} (${orientation}, board ${Math.round(boardBounds.x)},${Math.round(boardBounds.y)} ${Math.round(boardBounds.width)}px)`;
+        if (!await clearSelection()) return false;
+        // measured now, like the board: the pocket sits beside it and moves with it
+        const pocket = isDrop ? pocketPieceBounds(move[0]) : null;
+        if (isDrop && !pocket) {
+            dropMove({key: 'panel.msg.drop_not_in_pocket', vars: {move},
+                text: 'The best move is a drop ({move}), but that piece is not in your pocket on the page: play it yourself.'},
+                'DROPPED: pocket piece not found', {move});
+            lastAimed = `${move}->NOT CLICKED (no ${POCKET_ROLE[move[0]]} in the pocket)`;
+            return false;
+        }
+        // Two clicks, piece then target, each a real cursor path: the wall clock IS approachMs +
+        // travelMs (the caller splits move_time 25% / 75%). Or a DRAG: opt-in (Drag Pieces, off by
+        // default). A drag never snaps (user call 09.08.2026): below DRAG_MIN_MS the opt-in toggle falls
+        // back to clicks, and a forced drag is floored to DRAG_MIN_MS. A capture on chess.com's variants
+        // boards is forced too, see variantsPieceOn; every other move there is two clicks.
+        // A drop is a drag by nature, whatever Drag Pieces says. ChessBase must drag too (singleClickDisabled:
+        // two clicks select and do nothing), per cbGeometry().dragOnly.
+        const mustDrag = isDrop || (site === 'chessbase' && !!cbGeometry()?.dragOnly)
+            || (isChesscomVariants() && variantsPieceOn(move.substring(2, 4), orientation));
+        // Drag Pieces is gated on the SETTING, not this move's own pace: a randomized total would flip drags and
+        // clicks move by move, and the clock's pace turned a game to clicks as the clock ran down.
+        if (mustDrag || (config.drag_moves && config.move_time >= DRAG_MIN_MS)) {
+            return dragPiece(pocket, approachMs + travelMs);
+        }
+        return clickPieceAndTarget(approachMs, travelMs, total);
+    }
+
     async function waitOutHistoryView() {
         const until = Date.now() + HISTORY_HOLD_MS;
         while (chesscomViewingHistory() && Date.now() < until) {
@@ -561,30 +577,36 @@ function simulateMove(move, deselect, think = null, sessionGen = undefined, dire
         }
     }
 
+    // Direct Moves: no cursor travel and no promotion picker, so Move Time does not apply. null = unconfirmed (no socket
+    // yet, no answer in time): the clicks play it, and a late echo then shows as a board that moved on, which their own
+    // check drops. false = not sent.
+    async function playDirect() {
+        if (!stillPlayable()) return false;
+        const played = await directMove(move);
+        if (played) {
+            lastAimed = `${move}->DIRECT (${site === 'lichess' ? 'game socket' : 'board API'})`;
+            return;
+        }
+        if (played === false) {
+            lastAimed = `${move}->NOT SENT (an earlier direct move still waits for its echo)`;
+            // That echo never coming (a frame the server lost) left the turn sitting for good: nothing
+            // else pushes a board that does not change. Past the probe's own wait, still the same
+            // board and no newer session: the panel is asked again, and the probe sends this time.
+            const forPush = pendingForPush, gen = moveGen;
+            setTimeout(() => {
+                if (moveGen === gen && !moving && boardStillMatchesAnalysis(forPush)) repushAsResume();
+            }, DIRECT_PENDING_RETRY_MS);
+            return false;
+        }
+        return null;
+    }
+
     async function performSimulatedMoveSequence() {
         await waitOutThink(plannedThinkMs(think));
         await waitOutHistoryView();
-        // Direct Moves: no cursor travel and no promotion picker, so Move Time does not apply. Unconfirmed
-        // (no socket yet, no answer in time) falls through to the clicks; a late echo then shows as a board
-        // that moved on, which the clicks' own check drops.
         if (direct && directMoveWanted(move)) {
-            if (!stillPlayable()) return false;
-            const played = await directMove(move);
-            if (played) {
-                lastAimed = `${move}->DIRECT (${site === 'lichess' ? 'game socket' : 'board API'})`;
-                return;
-            }
-            if (played === false) {
-                lastAimed = `${move}->NOT SENT (an earlier direct move still waits for its echo)`;
-                // That echo never coming (a frame the server lost) left the turn sitting for good: nothing
-                // else pushes a board that does not change. Past the probe's own wait, still the same
-                // board and no newer session: the panel is asked again, and the probe sends this time.
-                const forPush = pendingForPush, gen = moveGen;
-                setTimeout(() => {
-                    if (moveGen === gen && !moving && boardStillMatchesAnalysis(forPush)) repushAsResume();
-                }, DIRECT_PENDING_RETRY_MS);
-                return false;
-            }
+            const sent = await playDirect();
+            if (sent !== null) return sent;
         }
         const total = plannedMoveMs() * (isDrop ? 1 : fittsScale(move.substring(0, 2), move.substring(2, 4)));
         // The Fitts-scaled move_time is the click budget: piece 25% + target 75%, or with a promotion
@@ -654,7 +676,7 @@ async function simulateMoveVerified(move, deselect, verify, think = null, retrie
         return simulateMove(move, deselect); // invalid -> simulateMove logs + no-ops
     }
     // The `deselect` lead click recovers a stale selection, so only a retry (before !== null) gets
-    // it; the first attempt's is decided at click time (see performSimulatedMoveClicks).
+    // it; the first attempt's is decided at click time (see clearSelection).
     const ds = (before !== null) ? deselect : null;
     const firstAttempt = before === null;   // read now: `before` is filled in below
     // A BLIND premove (verify=false, decided by the panel from the side to move) is queued by the site
