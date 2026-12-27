@@ -4113,7 +4113,7 @@ const G7 = (() => {
        && /class NativeEngine \{[\s\S]*async newGame\(\) \{\}/.test(ej));
     // ...and EVERY POSITION starts clean too: with several engines, which positions an engine had
     // searched before (its hash) depended on timing, so a depth review graded differently run to run
-    const k = rj.indexOf('const worker = async (e) => {', i), m = rj.indexOf('searched++;', k);
+    const k = rj.indexOf('async function searchPositions('), m = rj.indexOf('bar.answered();', k);
     ok('REVIEW-NEWGAME: the review search resets the engine before each position (reproducible with several engines)',
        k > 0 && m > k && /try \{ if \(e\.newGame\) await e\.newGame\(\); r = await e\.analyse\(p\.efen \|\| p\.fen, p\.turn\); \}/.test(rj.slice(k, m)));
 }

@@ -20,7 +20,7 @@ const GRADE = ['LOSS_CAP', 'scoreFinished', 'gradeMoves', 'assemble', 'countClas
 // ---- the PGN's own evaluations stand in for the search of a normal review, not for chess.com's classifier
 (async () => {
     const run = async (forClassifier) => {
-        const c = reviewWorld([...REPLAY, ...GRADE, 'runReview'], {
+        const c = reviewWorld([...REPLAY, ...GRADE, 'createRunProgress', 'searchPositions', 'humanPass', 'planSweep', 'runReview'], {
             cfg: {rv_pgn_evals: true}, vars: 'var cancel = false;', note() {}, strengthKind: () => null, strengthPass: async () => null,
             lookupOpening: async () => ({name: null, plies: 0})});
         c.asked = 0;

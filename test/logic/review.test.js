@@ -1,6 +1,9 @@
 // Logic checks: Game Review and classify-core.js.
 // Run alone with: node test/logic/review.test.js
 const {fs, vm, ROOT, ok, SCORES, theme, contrast, chessWorld, eq, declSrc, declsOf, clickWiring, panelSource, REVIEW_FILES, reviewSource, analysisSource, source, settings} = require('./harness');
+// runReview and the passes it is made of
+const RUN_REVIEW_PARTS = ['createRunProgress', 'searchPositions', 'humanPass', 'planSweep', 'runReview'];
+const RUN_REVIEW = declsOf(reviewSource(), RUN_REVIEW_PARTS) + '\n';
 // ee-host.js with the store helper its page loads first
 const EE_HOST = source('src/scripts/idb-kv.js') + source('src/options/pages/review/ee-host.js');
 // onRun's slices: keeping the game is review-store.test.js's business
@@ -801,16 +804,13 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
 }
 // ---- audit 3.1.328 REVIEW-9: a failed or stopped engine pass keeps its own status line ----
 {
-    const rv = reviewSource();
-    // runReview from the engine pass's end to its own
-    const whole = declSrc(rv, 'runReview'), block = whole.slice(whole.indexOf('    let engineFailed = false;'), whole.lastIndexOf('}'));
     let rejectHuman;
-    const c = vm.createContext({notes: [], tr: (k, d) => d, total: 0, beside: false, sweepMax: 0, cancel: false, moves: [{uci: 'e2e4'}, {uci: 'e7e5'}], positions: [{fen: 'a', turn: 'w'}, {fen: 'b', turn: 'b'}],
-        note: (t) => c.notes.push(t), Promise, Error,
-        rig: {human: {analyse: () => new Promise((_, rej) => { rejectHuman = rej; })}},
-        enginePass: Promise.reject(new Error('the engine stopped answering after 180s'))});
-    c.enginePass.catch(() => {});
-    vm.runInContext('result = (async () => {\n' + block + '\n})();', c);
+    const c = vm.createContext({notes: [], tr: (k, d) => d, cancel: false, Promise, Error, note: (t) => c.notes.push(t), fillThinkTime() {}, incrementFromTimeControl: () => 0,
+        cfg: () => false, strengthKind: () => null,
+        buildPositions: () => ({moves: [{uci: 'e2e4'}, {uci: 'e7e5'}], positions: [{fen: 'a', turn: 'w'}, {fen: 'b', turn: 'b'}]})});
+    vm.runInContext(RUN_REVIEW, c);
+    c.result = c.runReview({tags: {}}, {opts: {}, engines: [{analyse: async () => { throw new Error('the engine stopped answering after 180s'); }}],
+        human: {analyse: () => new Promise((_, rej) => { rejectHuman = rej; })}}, () => {});
     c.result.then(() => ok('engine failure rethrows', false), (e) => {
         rejectHuman(new Error('engine disposed'));   // what disposeRig does in onRun's finally
         setTimeout(() => ok('the human pass catch says nothing after the engine pass failed',
@@ -907,7 +907,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
             note: (t, err) => { c.notes.push([t, !!err]); }, progress() {}, renderReport() {}, renderBatch() {}, disposeRig() {}, settleStopNote() {}, gameText: () => '',
             run4pcReview() {}, selectedGame: () => c.games[0], notes: [], ...extra});
         vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, is4pcGame = false;\n'
-            + fn('tr') + fn('onRun') + fn('addCoachProse') + fn('noteRunEnd') + RUN() + (withRunReview ? '\n' + fn('runReview') : ''), c);
+            + fn('tr') + fn('onRun') + fn('addCoachProse') + fn('noteRunEnd') + RUN() + (withRunReview ? '\n' + RUN_REVIEW : ''), c);
         return c;
     };
     (async () => {
@@ -1070,7 +1070,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
             fillThinkTime() {}, incrementFromTimeControl: () => 0,
             lookupOpening: async () => ({name: 'Zukertort Opening', plies: 1}),
             assemble: (g, p, m, book) => ({book}), strengthPass: async () => null, strengthKind: () => null});
-        vm.runInContext(fn('tr') + fn('runReview'), c);
+        vm.runInContext(fn('tr') + RUN_REVIEW, c);
         const e = {analyse: async () => ({lines: [], depth: 1})};
         try { return (await c.runReview({tags: {}}, {opts: {variant}, engines: [e]}, () => {})).book; }
         catch (err) { return {err: String(err.message || err)}; }
@@ -1325,7 +1325,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     await sc.strengthPass(positions, moves, prog2, {opts: {variant: 'chess'}, human});
     ok('REVIEWA-5: ...and a sweep that ran to the end is not', !prog2.stopped && asked > -100 + 20, asked);
     ok('REVIEWA-5: runReview carries the stop onto the built report',
-       /built\.strength = await strengthPass\(positions, moves, sprog, lent\(\), early\);[\s\S]{0,300}?if \(sprog\.stopped\) built\.strengthStopped = true;/.test(rj));
+       /built\.strength = await strengthPass\(positions, moves, sprog, await lent\(\), early\);[\s\S]{0,300}?if \(sprog\.stopped\) built\.strengthStopped = true;/.test(rj));
     // the real onRun: single game and the last game of a batch end with a note that says so
     const onRunSrc = declSrc(rj, 'tr') + '\n' + declSrc(rj, 'onRun') + '\n' + declSrc(rj, 'addCoachProse') + '\n' + declSrc(rj, 'noteRunEnd') + RUN() + '\n';
     const run = (batch) => {
@@ -1652,7 +1652,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
             const MephistoConfig = {get: k => store[k]}; function cfg(k){ return CFG_DEFAULTS[k]; } function setCfg(){}
             let report = null, running = false, cancel = false; const ENGINES = [];
             function note(){} async function lookupOpening(){ return {name: null, plies: 0}; } async function strengthPass(){ return null; } function strengthKind(){ return null; }
-            ` + ['RV_FAIRY_ONLY', 'RV_FAIRY_ENGINE', 'RV_PGN_VARIANTS', 'RV_PGN4_VARIANTS', 'is4pcGame', 'rvChessVariant', 'reportVariant', 'syncGameTypeUi'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['tr', 'buildPositions', 'tryMove', 'fillThinkTime', 'incrementFromTimeControl', 'runReview'].map(n => declSrc(rj, n)).join('\n') + '\n'
+            ` + ['RV_FAIRY_ONLY', 'RV_FAIRY_ENGINE', 'RV_PGN_VARIANTS', 'RV_PGN4_VARIANTS', 'is4pcGame', 'rvChessVariant', 'reportVariant', 'syncGameTypeUi'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['tr', 'buildPositions', 'tryMove', 'fillThinkTime', 'incrementFromTimeControl', ...RUN_REVIEW_PARTS].map(n => declSrc(rj, n)).join('\n') + '\n'
             + ['LOSS_CAP', 'scoreFinished', 'gradeMoves', 'assemble', 'countClasses'].map(n => declSrc(rj, n)).join('\n') + '\n' + `
             class Fake { analyse(){ return new Promise(res => { const r = (d) => { clearTimeout(t); this.cur = null;
                     res({lines: [{cp: d === 16 ? 30 : -250, mate: null, pv: ['e2e4'], depth: d}], depth: d}); };
@@ -2430,8 +2430,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
 // ---- audit 3.1.333 REVIEW-2: the human pass advances the progress bar its moves are counted in ----
 {
     const rsrc = reviewSource();
-    const a = rsrc.indexOf('const humanPass = (async'), b = rsrc.indexOf('\n    })();', a);
-    ok('REVIEW-2 (3.1.333): the human pass ticks once per move, as the total assumes', a > 0 && /tick\(tr\('rv\.p_human', 'human model, move/.test(rsrc.slice(a, b))); }
+    ok('REVIEW-2 (3.1.333): the human pass ticks once per move, as the total assumes', /bar\.step\(tr\('rv\.p_human', 'human model, move/.test(declSrc(rsrc, 'humanPass'))); }
 // ---- audit 3.1.333 REVIEW-8: "Stopping after this position…" never outlives the run ----
 {
     const rsrc = reviewSource();
@@ -2942,7 +2941,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
             lookupOpening: async () => ({name: null, plies: 0}), strengthBands: () => [1100],
             assemble: () => ({}), strengthKind: () => 'maia3',
             strengthPass: async (p, m, prog, rig) => { swept = rig.human; return null; }});
-        vm.runInContext(fn('STRENGTH_MIN_MOVES') + fn('tr') + fn('runReview'), c);
+        vm.runInContext(fn('STRENGTH_MIN_MOVES') + fn('tr') + RUN_REVIEW, c);
         const human = {analyse: async () => { if (!humanOk) throw new Error('engine did not answer in time'); return {lines: []}; }};
         const e = {analyse: async () => ({lines: [], depth: 1})};
         await c.runReview({tags: {}}, {opts: {variant: 'chess'}, engines: [e], human}, () => {});
@@ -3947,7 +3946,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), c);
     c.Core = {onlyLegalMove: c.MephistoClassify.onlyLegalMove};
-    vm.runInContext(fn('STRENGTH_MIN_MOVES') + fn('strengthKind') + fn('tr') + fn('runReview'), c);
+    vm.runInContext(fn('STRENGTH_MIN_MOVES') + fn('strengthKind') + fn('tr') + RUN_REVIEW, c);
     const e = {analyse: async () => ({lines: [], depth: 1})};
     const h = {analyse: async () => ({lines: []})};
     await c.runReview({tags: {}}, {opts: {variant: 'chess'}, engines: [e], human: h}, (f) => fracs.push(f));
@@ -4955,7 +4954,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
         // the first `forced` positions have one legal move: strengthUsable drops those moves
         c.Core = {onlyLegalMove: c.MephistoClassify.onlyLegalMove};
         c.Chess = class { constructor(v, fen) { this.fen = fen; } moves() { return +this.fen.slice(1) < forced ? ['a'] : ['a', 'b']; } };
-        vm.runInContext('var cancel = false;\n' + ['tr', 'STRENGTH_MIN_MOVES', 'strengthKind', 'runReview'].map(n => declSrc(rj, n)).join('\n'), c);
+        vm.runInContext('var cancel = false;\n' + ['tr', 'STRENGTH_MIN_MOVES', 'strengthKind', ...RUN_REVIEW_PARTS].map(n => declSrc(rj, n)).join('\n'), c);
         let atSweep = null;
         Object.assign(c, {cfg: (k) => store[k], note() {}, fillThinkTime() {}, incrementFromTimeControl: () => 0,
             buildPositions: () => ({positions: Array.from({length: 16}, (_, i) => ({fen: 'f' + i, turn: i % 2 ? 'b' : 'w'})),

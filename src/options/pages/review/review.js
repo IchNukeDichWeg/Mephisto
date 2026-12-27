@@ -214,6 +214,89 @@ function incrementFromTimeControl(tc) {
     return m ? +m[1] : 0;
 }
 
+// THE BAR of one run: `done` steps of a total that grows with the search's further rounds and shrinks with what a
+// pass will never ask. `beside`: the strength sweep runs beside the search, so the slower one ends the run and the
+// bar and the ETA are its. Counted together, the hundreds of steps of a quick sweep would fill the bar while a deep
+// search still had most of its positions to go. `more`: another round may follow, so the bar keeps a tenth back.
+function createRunProgress({searches, others, beside, more}, onProgress) {
+    let total = searches + others, done = 0, searched = 0;   // `searched`: the search's share of `done`
+    let top = 0;   // never back: an unscored position can add moves to the sweep after it was counted
+    const share = () => (top = Math.max(top, (more ? 0.9 : 1) * (!beside ? done / total : Math.min(searched / searches,
+        total > searches ? (done - searched) / (total - searches) : 1))));
+    const say = (i) => onProgress(share(), tr('rv.p_position', 'position {i} of {n}', {i, n: searches}));
+    return {
+        // said before the first search returns, or a long budget sits on "starting the engine"
+        asked() { say(searched + 1); },
+        answered() { searched++; done++; say(searched); },
+        addSearches(n) { searches += n; total += n; },
+        lastRound() { more = false; say(searched); },
+        step(what) { done++; onProgress(share(), what); },
+        addOthers(n) { total += n; },
+        searched: () => searched,
+    };
+}
+
+// One pass of the engines over `queue` (indices of `positions`). N engines share it, and progress counts COMPLETED
+// positions, which never jump around.
+async function searchPositions(engines, positions, queue, bar) {
+    let next = 0, failed = false;   // one engine failed, so the pass has: the others take no further position
+    const running = engines.map(async (e) => {
+        while (!failed && next < queue.length) {
+            const p = positions[queue[next++]];
+            if (cancel) throw new Error('stopped');
+            bar.asked();
+            // Every position from an empty hash, or grades depend on timing (depth 12, one 44-move game:
+            // 54.6 / 56.6 / 54.6%). Depth 16, 4 x SF18, M5 Pro, 25.11.2026: 14.0 / 14.0 / 14.3 s with 24 plies
+            // graded differently -> 14.3 / 14.8 / 15.1 s (+5%), identical. A native newGame is a no-op.
+            let r;
+            try { if (e.newGame) await e.newGame(); r = await e.analyse(p.efen || p.fen, p.turn); }
+            catch (err) { failed = true; throw err; }
+            Object.assign(p, {lines: r.lines, depth: r.depth, carried: false});
+            bar.answered();
+        }
+    });
+    // Promise.all abandons the rest, and each disposed engine would log an "Uncaught (in promise) Error: engine
+    // disposed"
+    running.forEach(p => p.catch(() => {}));
+    await Promise.all(running);
+}
+
+// Where each played move stands in the human model's order. False: the model failed, so it is lent to nobody else
+// (a silent one would cost the sweep 30 s per band per move, 21 x 40 x 30 s ~ 7 h). `ended`: the run did, so what
+// the model says now, "engine disposed", is not worth a word.
+async function humanPass(human, positions, moves, ended, bar) {
+    let i = 0;
+    try {
+        for (; i < moves.length && !ended(); i++) {
+            const m = moves[i], order = (await human.analyse(positions[i].fen, positions[i].turn)).lines.map(l => l.pv?.[0]).filter(Boolean);
+            const at = order.indexOf(m.uci);
+            m.maiaMove = order[0] || null;
+            m.maiaOrder = order;
+            // not in the list = further down than we looked: one past the end, so it counts as a miss
+            m.maiaRank = order.length ? (at >= 0 ? at + 1 : order.length + 1) : null;
+            m.maiaMatch = m.maiaRank === 1;
+            bar.step(tr('rv.p_human', 'human model, move {i} of {n}', {i: i + 1, n: moves.length}));
+        }
+    } catch (e) {
+        if (ended()) return true;
+        bar.addOthers(i - moves.length);   // the moves it will never answer, or the bar stalls short of them
+        // A missing Maia net must not throw the whole review away: the engine pass is the report.
+        note(tr('rv.human_unavailable', 'Human model unavailable ({e}) - the rest of the report is unaffected.', {e: e.message}), true);
+        return false;
+    }
+    return true;
+}
+
+// What the strength sweep will ask, at its largest: its real size can only shrink the total, where one added later
+// would throw the bar from ~99% back to ~12%. The moves are those strengthPass will use (past the book, not forced:
+// the sweep is standard chess only, so chess.js counts the legal moves now as gradeMoves does later). 0 where the
+// sweep cannot run: a phantom 21 x 15 for a 15-ply game held the bar at 9% until it jumped to done.
+function planSweep(rig, positions, moves, book) {
+    const kind = strengthKind(rig);
+    const picks = kind ? moves.filter(m => m.uci && m.ply >= book.plies && !Core.onlyLegalMove(Chess, 'chess', positions[m.ply].fen, null, 0)) : [];
+    return {kind, picks, asks: kind && picks.length >= STRENGTH_MIN_MOVES ? strengthBands(kind).length * picks.length : 0};
+}
+
 // `rig` is ALREADY started: a batch reuses it for every game, which is most of its saving.
 async function runReview(game, rig, onProgress) {
     const opts = rig.opts;
@@ -235,21 +318,13 @@ async function runReview(game, rig, onProgress) {
     });
 
     // The opening table is standard chess; variant and 960 FENs would hit it and grade moves Book.
-    // Looked up first: the book plies size the strength sweep below.
+    // Looked up first: the book plies size the strength sweep.
     const book = cfg('rv_book') && (opts.variant || 'chess') === 'chess'
         ? await lookupOpening(positions) : {name: null, plies: 0};
-    // The strength sweep is in the total from the start, at its largest: added later, the bar would
-    // jump from ~99% back to ~12%. Its real size can only shrink the total. Sized from the moves
-    // strengthPass will use (past the book, not forced: the sweep is standard chess only, so chess.js
-    // counts the legal moves now as assemble does later), and 0 where the sweep cannot run: a phantom
-    // 21 x 15 for a 15-ply game held the bar at 31/346 = 9% with a 10x ETA until it jumped to done.
-    const sweepKind = strengthKind(rig);
-    const sweepPicks = sweepKind ? moves.filter(m => m.uci && m.ply >= book.plies
-        && !Core.onlyLegalMove(Chess, 'chess', positions[m.ply].fen, null, 0)) : [];
-    const sweepMax = sweepKind && sweepPicks.length >= STRENGTH_MIN_MOVES ? strengthBands(sweepKind).length * sweepPicks.length : 0;
+    const sweep = planSweep(rig, positions, moves, book);
     // The sweep reads nothing the engine pass writes, so it runs beside it, on the human engine once that is
     // free. Only at a depth budget: a timed search that shares its cores with it could reach a lower depth.
-    const beside = sweepMax > 0 && opts.limitKind === 'depth';
+    const beside = sweep.asks > 0 && opts.limitKind === 'depth';
     // What the engine is asked: every position, or with carried evaluations those they do not settle.
     const unsettled = () => {
         scoreFinished(game, positions, opts);
@@ -257,121 +332,44 @@ async function runReview(game, rig, onProgress) {
         return Core.recheckPlies(moves, positions);
     };
     const recheck = carried ? unsettled() : [];
-    let queue = positions.map((p, i) => i).filter(i => !positions[i].carried || recheck.includes(i));
-    let toSearch = queue.length;
-    let total = toSearch + (rig.human ? moves.length : 0) + sweepMax;
-    let done = 0, searched = 0;   // `searched`: the engine pass's share of `done`
-    // Side by side, the slower one ends the run, so the bar and the ETA are its. Counted together, the hundreds
-    // of steps of a quick sweep would fill the bar while a deep search still had most of its positions to go.
-    let top = 0;   // never back: an unscored position can add moves to the sweep after it was counted
-    let more = !!carried;   // another round may follow, so the bar keeps a tenth back
-    const share = () => (top = Math.max(top, (more ? 0.9 : 1) * (!beside ? done / total : Math.min(searched / toSearch,
-        total > toSearch ? (done - searched) / (total - toSearch) : 1))));
-    const tick = (what) => { done++; onProgress(share(), what); };
+    const queue = positions.map((p, i) => i).filter(i => !positions[i].carried || recheck.includes(i));
+    const bar = createRunProgress({searches: queue.length, others: (rig.human ? moves.length : 0) + sweep.asks, beside, more: !!carried}, onProgress);
+    // a batch reuses the rig across games; a search engine starts every position clean
+    await rig.human?.newGame?.();
 
     // The passes are independent (both read `positions` only) on separate engines, so they overlap:
     // 25 positions at 400 ms, Maia 1500, one thread: 25.4 s serial -> 12.8 s, identical reports.
-    // N engines share one queue; progress counts COMPLETED positions, which never jump around.
-    const pool = rig.engines;
-    // a batch reuses the rig across games; the search engines start every position clean (below)
-    await rig.human?.newGame?.();
-    let nextPos = 0;
-    // One worker failed, so the pass has: the others take no further position.
-    let poolFailed = false;
-    const searchQueue = async () => {
-        nextPos = 0;
-        const worker = async (e) => {
-            for (;;) {
-                if (poolFailed) return;
-                if (nextPos >= queue.length) return;
-                const i = queue[nextPos++];
-                if (cancel) throw new Error('stopped');
-                const p = positions[i];
-                // say something before the first search returns, or a long budget sits on "starting the engine"
-                onProgress(share(), tr('rv.p_position', 'position {i} of {n}', {i: searched + 1, n: toSearch}));
-                // Every position from an empty hash, or grades depend on timing (depth 12, one 44-move game:
-                // 54.6 / 56.6 / 54.6%). Depth 16, 4 x SF18, M5 Pro, 25.11.2026: 14.0 / 14.0 / 14.3 s with 24 plies
-                // graded differently -> 14.3 / 14.8 / 15.1 s (+5%), identical. A native newGame is a no-op.
-                let r;
-                try { if (e.newGame) await e.newGame(); r = await e.analyse(p.efen || p.fen, p.turn); }
-                catch (err) { poolFailed = true; throw err; }
-                p.lines = r.lines;
-                p.depth = r.depth;
-                p.carried = false;
-                searched++;
-                tick(tr('rv.p_position', 'position {i} of {n}', {i: searched, n: toSearch}));
-            }
-        };
-        // One consumer per worker: Promise.all abandons the rest, and each disposed worker would log an
-        // "Uncaught (in promise) Error: engine disposed".
-        const runningWorkers = pool.map(worker);
-        const firstFailure = Promise.all(runningWorkers);
-        runningWorkers.forEach(p => p.catch(() => {}));
-        await firstFailure;
-    };
-    // A searched score beside a carried one can make the move next to it look bad: that one is asked too,
-    // until no claim rests on a carried score. Each round searches positions no earlier one did, so it ends.
+    let engineFailed = false;   // `cancel` is already reset when a pass hears of it
+    const ended = () => cancel || engineFailed;
     const enginePass = (async () => {
-        await searchQueue();
-        while (carried && (queue = unsettled()).length) {
-            toSearch += queue.length;
-            total += queue.length;
-            await searchQueue();
+        await searchPositions(rig.engines, positions, queue, bar);
+        // A searched score beside a carried one can make the move next to it look bad: that one is asked too,
+        // until no claim rests on a carried score. Each round searches positions no earlier one did, so it ends.
+        for (let again; carried && (again = unsettled()).length;) {
+            bar.addSearches(again.length);
+            await searchPositions(rig.engines, positions, again, bar);
         }
-        more = false;
-        if (carried) onProgress(share(), tr('rv.p_position', 'position {i} of {n}', {i: searched, n: toSearch}));
+        if (carried) bar.lastRound();
     })();
-
-    // Set when the engine pass fails or stops: the human pass's catch must then not replace the status
-    // with "Human model unavailable (engine disposed)". `cancel` is already reset by then.
-    let engineFailed = false;
-    // A human engine that failed here is not lent to the strength sweep below.
-    let humanFailed = false;
-    const humanPass = (async () => {
-        if (!rig.human) return;
-        let asked = 0;
-        try {
-            for (let i = 0; i < moves.length; i++) {
-                if (cancel || engineFailed) break;
-                const r = await rig.human.analyse(positions[i].fen, positions[i].turn);
-                const order = r.lines.map(l => l.pv?.[0]).filter(Boolean);
-                moves[i].maiaMove = order[0] || null;
-                moves[i].maiaOrder = order;
-                const at = order.indexOf(moves[i].uci);
-                // not in the list = further down than we looked: one past the end, so it counts as a miss
-                moves[i].maiaRank = order.length ? (at >= 0 ? at + 1 : order.length + 1) : null;
-                moves[i].maiaMatch = moves[i].maiaRank === 1;
-                // the total counts these moves too, so the bar and the ETA must see them
-                asked++;
-                tick(tr('rv.p_human', 'human model, move {i} of {n}', {i: i + 1, n: moves.length}));
-            }
-        } catch (e) {
-            if (cancel || engineFailed) return;   // the run's own note stands (see engineFailed)
-            humanFailed = true;
-            // the moves it will never answer leave the total, or the bar stalls short of them
-            total -= moves.length - asked;
-            // A missing Maia net must not throw the whole review away: the engine pass is the report.
-            note(tr('rv.human_unavailable', 'Human model unavailable ({e}) - the rest of the report is unaffected.', {e: e.message}), true);
-        }
-    })();
+    const humanAnswered = rig.human ? humanPass(rig.human, positions, moves, ended, bar) : Promise.resolve(true);
+    // the rig as the sweep gets it
+    const lent = async () => (await humanAnswered ? rig : {...rig, human: null});
 
     let swept = 0;
     const sprog = {
-        plan: (n) => { total += n - sweepMax; },
-        tick: (what) => { swept++; tick(what); },
+        plan: (n) => { bar.addOthers(n - sweep.asks); },
+        tick: (what) => { swept++; bar.step(what); },
     };
-    // A failed human engine is not lent: a silent one cost 30 s per band per move (21 x 40 x 30 s ~ 7 h).
-    const lent = () => (humanFailed ? {...rig, human: null} : rig);
-    const early = beside ? {picks: sweepPicks, rec: humanPass
-        .then(() => (cancel || engineFailed ? null : strengthSweep(positions, sweepPicks, strengthBands(sweepKind), sprog, lent())))
+    const early = beside ? {picks: sweep.picks, rec: lent()
+        .then(r => (ended() ? null : strengthSweep(positions, sweep.picks, strengthBands(sweep.kind), sprog, r)))
         .catch(() => null)
         // the moves it will never ask leave the total, as the human pass's do
-        .then(rec => { if (!rec) total -= sweepMax - swept; return rec; })} : null;
+        .then(rec => { if (!rec) bar.addOthers(swept - sweep.asks); return rec; })} : null;
 
     // The engine pass owns the verdict; the human pass is awaited so a half-filled `moves` never
     // reaches assemble.
     try {
-        await Promise.all([enginePass.catch(e => { engineFailed = true; throw e; }), humanPass]);
+        await Promise.all([enginePass.catch(e => { engineFailed = true; throw e; }), humanAnswered]);
         // A Stop during the last positions is still a stop: cut-short lines must not grade the last moves
         // of a report shown as finished.
         if (cancel) throw new Error('stopped');
@@ -380,9 +378,9 @@ async function runReview(game, rig, onProgress) {
         const built = assemble(game, positions, moves, book, opts);
         if (carried) {
             const depths = carried.map(e => e?.depth).filter(Boolean);
-            built.carried = {searched, of: positions.length, min: Math.min(...depths), max: Math.max(...depths), known: depths.length > 0};
+            built.carried = {searched: bar.searched(), of: positions.length, min: Math.min(...depths), max: Math.max(...depths), known: depths.length > 0};
         }
-        built.strength = await strengthPass(positions, moves, sprog, lent(), early);
+        built.strength = await strengthPass(positions, moves, sprog, await lent(), early);
         // a Stop inside the sweep is not "no estimate"
         if (sprog.stopped) built.strengthStopped = true;
         if (built.strength) Core.markReach(built);
