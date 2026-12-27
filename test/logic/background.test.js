@@ -3483,6 +3483,17 @@ print(json.dumps([g['do_tbprobe']({'fen': f, 'path': '/'}) for f in sys.argv[2:]
            && a.html.includes('id="config"') && !/<script/i.test(a.html), a.html.slice(0, 120));
     }).catch(e => { fails++; console.log('FAIL CONTENT1-VIS-17 asset check threw: ' + (e && e.stack || e)); });
 }
+// ---- the panel's styles reach the site with no path in them: the chosen board's texture as bytes, the others gone ----
+(async () => {
+    const bg = workerSource(), [TEXTURES, css] = vm.runInNewContext(decls(bg, ['TEXTURED_THEMES', 'PANEL_CSS']) + '[TEXTURED_THEMES, PANEL_CSS]').map((l, i) => i ? l.map(f => source(f)).join('\n') : [...l]);
+    const c = vm.createContext({dataUri: async (path, mime) => fs.existsSync(ROOT + '/' + path) ? `data:${mime};${path}` : null});
+    vm.runInContext(decls(bg, ['MIME', 'inlineCssUrls']), c);
+    const urls = async (keep) => (await c.inlineCssUrls(css, keep)).match(/url\([^)]*\)/g) || [];
+    eq('TEXTURE: each textured board gets its own picture in the panel\'s styles, and no other url() is left', await Promise.all(TEXTURES.map(urls)), TEXTURES.map(t => [`url("data:image/jpeg;res/chessboards/${t}.jpeg")`]));
+    eq('TEXTURE: ...a plain board gets none at all', await urls(null), []);
+    c.dataUri = async () => null;
+    eq('TEXTURE: ...and a picture that cannot be read leaves no path behind', await urls('wood'), []);
+})().catch(e => { fails++; console.log('FAIL TEXTURE checks threw: ' + (e && e.stack || e)); });
 // ---- the panel's assets: one build for the warm-up and the click that overlaps it, and a failed one is not kept ----
 (async () => {
     const bsrc = workerSource();

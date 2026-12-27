@@ -1118,18 +1118,11 @@ async function loadPanelAssets(want) {
 
 const TEXTURED_THEMES = ['wood', 'marble', 'newspaper'];
 
-// url(/path.ext) -> url(data:...) for every extension-local asset; `keep` is the one board texture
-// carried. The others become `none`: a url() left in place would 404 against the SITE if applied.
+// The board textures are the only files the panel's styles name: `keep` goes in as bytes, the others become
+// `none`. A url() left in place would 404 against the SITE if applied.
 async function inlineCssUrls(css, keep) {
-  css = css.replace(/url\(\s*["']?(\/res\/chessboards\/[^)"']+)["']?\s*\)/g,
-    (m, ref) => (keep && ref.includes(`/${keep}.`)) ? m : 'none');
-  const refs = [...new Set([...css.matchAll(/url\(\s*["']?(\/[^)"']+)["']?\s*\)/g)].map(m => m[1]))];
-  for (const ref of refs) {
-    const ext = ref.split('.').pop().toLowerCase();
-    const uri = await dataUri(ref.replace(/^\//, ''), MIME[ext] || 'application/octet-stream');
-    if (uri) css = css.split(ref).join(uri);
-  }
-  return css;
+  const uri = keep && await dataUri(`res/chessboards/${keep}.jpeg`, MIME.jpeg);
+  return css.replace(/url\("\/res\/chessboards\/(\w+)\.jpeg"\)/g, (m, name) => uri && name === keep ? `url("${uri}")` : 'none');
 }
 
 async function buildPieces(pieceSet, pieceExt) {
