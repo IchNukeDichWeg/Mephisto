@@ -618,8 +618,7 @@ const AN_EXPORT_RESET = `${FILE_BOARD_CSS}
   header, main, footer { padding-left: 0 !important; }
   main > .container { width: 100%; max-width: 1100px; margin: 0 auto; }
   .an-boardrow { grid-template-columns: var(--an-bar-w) minmax(0, 640px); }
-  /* the chart goes below the board: it was drawn for the page's whole width, and its text shrinks with it.
-     A window too narrow for that gets the one drawn small (exportSmallChart). */
+  /* the chart goes below the board, at the file's whole width */
   .an-export-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; }
   .an-export-fen { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px;
                    word-break: break-all; color: var(--mp-dim); }
@@ -631,15 +630,19 @@ const AN_EXPORT_RESET = `${FILE_BOARD_CSS}
                                      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
   .an-band-tip, .an-export-small { display: none; }
   @media (max-width: 1050px) {
-    #an_bands { display: none; }
+    .an-export-wide { display: none; }
     .an-export-small { display: block; max-width: 480px; }
   }
 `;
 
-// the chart again, at its narrowest. Its fill has a name of its own: a browser may not paint with one that stands in the hidden chart.
-function exportSmallChart({steps, series}) {
-    const svg = bandsChart(steps, series, bandGeo(0, series.map(s => s.san)));
-    return `<div class="an-export-small">${svg.replaceAll('anBandFade', 'anBandFadeSmall')}</div>`;
+// The chart for a wide window and for a narrow one (AN_EXPORT_RESET shows one of them): no script draws it again
+// in a file, and scaled its text was 4 px high on a phone. Each fill has a name of its own: a browser may not
+// paint with one that stands in the hidden chart.
+function exportCharts({steps, series}) {
+    return [['wide', 1100], ['small', 0]].map(([name, width]) => {
+        const svg = bandsChart(steps, series, bandGeo(width, series.map(s => s.san)));
+        return `<div class="an-export-${name}">${svg.replaceAll('anBandFade', `anBandFade-${name}`)}</div>`;
+    }).join('');
 }
 
 // the chart's numbers as a table
@@ -672,9 +675,9 @@ async function exportPosition(btn) {
         wrap.innerHTML = `<div class="an-export-grid">`
             + `<div>${[$('an_pocket_top'), document.querySelector('.an-boardrow')]
                 .filter(el => el && !el.classList.contains('hidden')).map(el => el.outerHTML).join('')}</div>`
-            + `<div>${bands ? ($('an_bands_wrap')?.outerHTML || '') + exportSmallChart(bands) : ''}</div></div>`;
+            + `<div>${bands ? ($('an_bands_wrap')?.outerHTML || '') + exportCharts(bands) : ''}</div></div>`;
         // the nav buttons are dead in a file with no scripts, and the move list repeats the Moves section
-        wrap.querySelectorAll('.an-hit, .an-band-cursor, .tooltipped .info-tooltip, .an-nav, .an-movescell')
+        wrap.querySelectorAll('#an_bands, .an-hit, .an-band-cursor, .tooltipped .info-tooltip, .an-nav, .an-movescell')
             .forEach(el => el.remove());
         // the chart's readout needs this page's script: in the file it would be a dead Tab stop
         wrap.querySelectorAll('.an-band-svg').forEach(el => el.removeAttribute('tabindex'));
