@@ -10,8 +10,8 @@ self.MephistoParts.openEngine = function (name, init, hear) {
 };
 
 // A small engine of its own beside the panel's main one: loaded with the first question, asked one question at a
-// time, freed on dispose. `name()` is read at each load.
-self.MephistoParts.offscreenClient = function (name) {
+// time, freed on dispose and after `idle_ms` without a question. `name()` is read at each load.
+self.MephistoParts.offscreenClient = function (name, idle_ms = 5 * 60000) {
 
 const LOAD_SILENCE_MS = 60000;   // without a word, not in total: a net can be a 92 MB download
 // A failed load is not tried again for this long. The panel asks with every engine frame, and an offline or
@@ -23,6 +23,12 @@ let port = null;
 let loading = null;       // the load of this client's engine; null when there is none
 let failed_at = 0;
 let waiting = null;       // the wait in flight: {hear, end}
+let idle_timer = null;
+
+function rest_later() {
+    clearTimeout(idle_timer);
+    idle_timer = setTimeout(() => { if (waiting) rest_later(); else free(); }, idle_ms);
+}
 
 function hear(m) {
     if (waiting) waiting.hear(m);
@@ -52,8 +58,10 @@ function wait(last, ms, lines = []) {
     });
 }
 
-// `init` names the engine; `options` are the UCI lines it gets once. An engine that is up is not loaded again.
+// Before each question. `init` names the engine; `options` are the UCI lines it gets once. An engine that is up is
+// not loaded again.
 function load(init, options = []) {
+    rest_later();
     if (loading) return loading;
     if (Date.now() - failed_at < RETRY_MS) return Promise.reject(Object.assign(new Error('engine load failed, retrying later'), {failed_at}));
     const mine = loading = (async () => {
@@ -84,6 +92,7 @@ async function ask(lines, on_line, ms) {
 }
 
 function free() {
+    clearTimeout(idle_timer);
     port?.disconnect();
     port = loading = null;
 }

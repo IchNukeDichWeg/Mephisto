@@ -1483,11 +1483,13 @@ function close_engine_port() {
 // Maia second inference: Maia's line is only a PREDICTION of the opponent's move, so the same net is asked,
 // on an engine of its own (never touching last_eval or the tracker), what we'd answer; that becomes
 // line.reply. Safety is unchanged: maybe_premove_forced_reply still requires premove_is_safe.
-let maia2 = null; // {port, level, doneFen, pending: {fen, line, timer}} -- lazily created per panel
+let maia2 = null; // {port, level, doneFen, idle, pending: {fen, line, timer}} -- lazily created per panel
+const MAIA2_IDLE_MS = 5 * 60000;   // unused for this long it goes; the next predicted move loads it again
 
 function maia2_dispose() {
     if (!maia2) return;
     if (maia2.pending) clearTimeout(maia2.pending.timer);
+    clearTimeout(maia2.idle);
     maia2.port.disconnect();
     maia2 = null;
 }
@@ -1523,6 +1525,8 @@ function maia2_kick(line) {
     }
     const send = (line) => maia2.port.postMessage({uci: line});
     if (maia2.pending) clearTimeout(maia2.pending.timer);
+    clearTimeout(maia2.idle);
+    maia2.idle = setTimeout(maia2_dispose, MAIA2_IDLE_MS);
     maia2.doneFen = fen;
     // The timer only frees the slot (the fen check decides staleness); 12 s covers its net load, 5 s lost the
     // first premove. Numbered: answers come back in order but carry no position.

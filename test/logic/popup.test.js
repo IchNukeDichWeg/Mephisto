@@ -784,11 +784,11 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     // The guard said `if (is_one_pass()) return`, so it bailed on exactly those engines and Premove
     // was dead on all of them. Measured 2026-09-12 over a 24-move Maia-3 game: zero premove lines
     // before, sixteen after.
-    const sent = [], c = chessWorld({setTimeout: () => 0, clearTimeout() {}, one_pass: false,
+    const sent = [], timers = new Map(), c = chessWorld({setTimeout: (f, ms) => { timers.set(timers.size + 1, {f, ms}); return timers.size; }, clearTimeout: (id) => { if (timers.has(id)) timers.get(id).f = null; }, one_pass: false,
         openEngine: (name, m, hear) => { sent.push(['init', m.maiaLevel, m.elos].flat().join(' ').trim()); hears.push(hear); return {postMessage: ({uci}) => sent.push(uci), disconnect: () => sent.push('dispose')}; }}), hears = [];
     vm.runInContext(`var ENGINE_CLIENT = '7', maia2 = null, premove_tracker = {}, is_one_pass = () => one_pass,
         config = {premove: true, autoplay: true, variant: 'chess', engine: 'maia3', maia3_elo: 1500, maia_level: '1500', maia2_oppo_elo: 1600};
-        ${declsOf(pj, ['maia2_dispose', 'maia2_kick'])}
+        ${declsOf(pj, ['MAIA2_IDLE_MS', 'maia2_dispose', 'maia2_kick'])}
         function ask(n, change) { Object.assign(config, change); premove_tracker = {fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 ' + n}; maia2_kick({pred: 'e7e5'}); }`, c);
     const ask = (n, change) => { sent.length = 0; c.ask(n, change); return sent.map(l => l.split(' ').filter(w => !/^(fen|setoption|name|value)$/.test(w)).slice(0, 4).join(' ')); };
     const reply = () => ['position rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq', 'go'];
@@ -804,6 +804,8 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     eq('...a Maia-1 band is another net', ask(7, {maia_level: '1900'}), ['dispose', 'init 1900', ...reply()]);
     sent.length = 0; hears.at(-1)({kind: 'error', error: 'net fetch failed'});
     eq('...one whose load failed is freed, and the next position loads it again', [sent.slice(), ask(8)], [['dispose'], ['init 1900', ...reply()]]);
+    ask(9); sent.length = 0; const idle = [...timers.values()].filter(t => t.f && t.ms === 5 * 60000); idle[0].f();
+    eq('...five minutes after its last question it is freed, and the next position loads it again', [idle.length, sent.slice(), ask(10)], [1, ['dispose'], ['init 1900', ...reply()]]);
 }
 
 // ---- every engine is listed beside its own native twin ---------------------------------------------
@@ -5567,6 +5569,15 @@ print(json.dumps(r))`;
            [[['b2b3', 0.6], ['a2a3', 0.25]], ['b2b3', 0.25], null, 0]);
         for (let i = 0; i < 62; i++) { r.P.human_probs(`8/8/8/8/8/8/8/K6k w - - 0 ${i + 2}`, 1500, always); await r.clock.run(300); }
         eq('MAIA-CLIENT: ...64 answers are kept, and the oldest goes first', [r.P.known_human_probs(W, 1500), !!r.P.known_human_probs(B, 1500), !!r.P.known_human_probs('8/8/8/8/8/8/8/K6k w - - 0 63', 1500)], [null, true, true]);
+    }
+    {
+        const r = human(), count = (what) => r.sent.filter(s => s.what === what).length;
+        r.P.human_probs(W, 1500, always); await r.clock.run(200000); r.P.human_probs(B, 1500, always); await r.clock.run(250000); const used = count('dispose');
+        await r.clock.run(60000); const idle = count('dispose'); r.P.human_probs(W, 800, always); await r.clock.run(1000);
+        eq('MAIA-CLIENT: five minutes without a question free the net, and the next question loads it again', [used, idle, count('init'), [...r.P.known_human_probs(W, 800) || []].length], [0, 1, 2, 2]);
+        // a download longer than that is no idle engine
+        const slow = human({load: 400000}); slow.P.human_probs(W, 1500, always); await slow.clock.run(401000);
+        eq('MAIA-CLIENT: ...but not one still loading', [slow.sent.filter(s => s.what === 'dispose').length, !!slow.P.known_human_probs(W, 1500)], [0, true]);
     }
     {
         // twelve positions go by while the net loads; one of them comes back later

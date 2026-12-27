@@ -13,7 +13,8 @@ const UA_ENGINE = 'stockfish-19-small-nnue';
 const UA_MOVETIME_MS = 700;
 const UA_TIMEOUT_MS = 8000;
 let user_arrows = [];            // ['e2e4', ...] as drawn on the site's board, newest last
-const ua_client = self.MephistoParts.offscreenClient(() => popup.ENGINE_CLIENT + ':ua');
+const UA_IDLE_MS = 60000;
+const ua_client = self.MephistoParts.offscreenClient(() => popup.ENGINE_CLIENT + ':ua', UA_IDLE_MS);
 const ua_cache = new Map();      // `${fenAfter}|${replies}` -> {white: {cp}|{mate}, replies: [{uci, white}]}
 let ua_serial = Promise.resolve();
 const ua_pending = new Set();   // keys queued and not answered yet: an arrow is asked about once
@@ -24,10 +25,6 @@ const UA_RETRY_MS = 30000;
 const UA_FAILED_LABEL = '–';
 const ua_failed = new Map();     // same key -> when it failed
 const ua_retry_timers = [];      // one per failed arrow: draws again once its label's time is over, nothing else would
-// The offscreen document closes a client that has been silent for 5 minutes, and nobody hears of it: an idle
-// engine is dropped here first, so the next arrow loads it again.
-const UA_IDLE_MS = 60000;
-let ua_idle_timer = null;
 let ua_last_sent = '';
 
 // A drawn arrow -> its legal move and the position after, or null. A pawn to the last rank is the
@@ -66,10 +63,7 @@ function ua_label(white) {
     return pawns_text(white.cp);
 }
 
-function ua_dispose() {
-    clearTimeout(ua_idle_timer);
-    ua_client.dispose();
-}
+function ua_dispose() { ua_client.dispose(); }
 
 // The label goes up for UA_RETRY_MS, then the arrow is asked about once more; failing again, it stays.
 // `at` is the time of the failure: an arrow refused for an earlier one waits only for the rest of that time.
@@ -85,7 +79,6 @@ function ua_ask(after, replies, wanted) {
     ua_pending.add(key);
     const p = ua_serial.then(async () => {
         if (ua_cache.has(key) || !wanted()) return;
-        clearTimeout(ua_idle_timer);
         const lines = [];
         const on_line = (line) => { const info = ua_parse_info(line); if (info) lines[info.k - 1] = info; };
         try {
@@ -98,7 +91,6 @@ function ua_ask(after, replies, wanted) {
             if (ua_cache.size >= 200) { ua_cache.clear(); ua_failed.clear(); }
             ua_cache.set(key, res);
             ua_failed.delete(key);
-            ua_idle_timer = setTimeout(ua_dispose, UA_IDLE_MS);
         } else {
             ua_note_failure(key);
             ua_dispose();
