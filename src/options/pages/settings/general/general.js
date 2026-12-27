@@ -425,39 +425,39 @@ async function downloadTablebases(say, notifyWorker) {
 class GeneralSettings extends SettingsPage {
     init() {
         fill_bot_games();
-        const engine_select = this.registerFormElement('engine', 'Engine:', 'select', 'stockfish-19-nnue');
-        this.registerFormElement('fourpc_mode', 'Four-player Mode:', 'select', 'auto');
-        this.bindZeroOff(this.registerFormElement('elo', 'Elo:', 'input', 0));
-        this.registerFormElement('rodent_personality', 'Rodent Personality:', 'select', '---');
-        this.registerFormElement('move_notation', 'Move Notation:', 'select', 'san');
-        const arrow_labels = this.registerFormElement('arrow_labels', 'Evals on Arrows:', 'checkbox', false);
-        this.registerFormElement('arrow_eval_side', 'Arrow Evals From:', 'select', 'white');
-        const user_arrow_evals = this.registerFormElement('user_arrow_evals', 'Evals on Your Arrows:', 'checkbox', false);
-        this.bindZeroOff(this.registerFormElement('user_arrow_replies', 'Replies on Your Arrows:', 'input', 0));
+        const engine_select = this.registerFormElement('engine', 'Engine:', 'select');
+        this.registerFormElement('fourpc_mode', 'Four-player Mode:', 'select');
+        this.bindZeroOff(this.registerFormElement('elo', 'Elo:', 'input'));
+        this.registerFormElement('rodent_personality', 'Rodent Personality:', 'select');
+        this.registerFormElement('move_notation', 'Move Notation:', 'select');
+        const arrow_labels = this.registerFormElement('arrow_labels', 'Evals on Arrows:', 'checkbox');
+        this.registerFormElement('arrow_eval_side', 'Arrow Evals From:', 'select');
+        const user_arrow_evals = this.registerFormElement('user_arrow_evals', 'Evals on Your Arrows:', 'checkbox');
+        this.bindZeroOff(this.registerFormElement('user_arrow_replies', 'Replies on Your Arrows:', 'input'));
         follow([arrow_labels, user_arrow_evals], () => {
             hideRow('arrow_eval_side_row', !arrow_labels.getValue() && !user_arrow_evals.getValue());
             hideRow('user_arrow_replies_row', !user_arrow_evals.getValue());
         });
-        this.bindPairSelect('arrow_label_view', this.registerFormElement('arrow_rank', 'Number Arrows:', 'checkbox', true), arrow_labels,
+        this.bindPairSelect('arrow_label_view', this.registerFormElement('arrow_rank', 'Number Arrows:', 'checkbox'), arrow_labels,
             {none: [false, false], rank: [true, false], eval: [false, true], both: [true, true]});
-        this.bindZeroOff(this.registerFormElement('forced_lines', 'Forced Lines Ahead:', 'input', 0));
-        this.bindOffStepper(this.registerFormElement('pv_walk', 'PV Arrows:', 'checkbox', false),
-                            this.registerFormElement('pv_walk_limit', 'PV Arrows Length:', 'input', 5), 'pv_walk_view');
-        this.registerFormElement('premove_plies', 'Premove Plies:', 'input', 2);
-        this.registerFormElement('live_stats', 'Live Stats:', 'checkbox', false);
-        const live_classify = this.registerFormElement('live_classify', 'Move Classification:', 'checkbox', false);
-        const material_balance = this.registerFormElement('material_balance', 'Material Balance:', 'checkbox', false);
-        const square_heatmap = this.registerFormElement('square_heatmap', 'Square Control Heatmap:', 'checkbox', false);
+        this.bindZeroOff(this.registerFormElement('forced_lines', 'Forced Lines Ahead:', 'input'));
+        this.bindOffStepper(this.registerFormElement('pv_walk', 'PV Arrows:', 'checkbox'),
+                            this.registerFormElement('pv_walk_limit', 'PV Arrows Length:', 'input'), 'pv_walk_view');
+        this.registerFormElement('premove_plies', 'Premove Plies:', 'input');
+        this.registerFormElement('live_stats', 'Live Stats:', 'checkbox');
+        const live_classify = this.registerFormElement('live_classify', 'Move Classification:', 'checkbox');
+        const material_balance = this.registerFormElement('material_balance', 'Material Balance:', 'checkbox');
+        const square_heatmap = this.registerFormElement('square_heatmap', 'Square Control Heatmap:', 'checkbox');
         this.bindPairSelect('class_where_view', live_classify,
-            this.registerFormElement('class_on_board', 'Classification On The Board:', 'checkbox', false),
+            this.registerFormElement('class_on_board', 'Classification On The Board:', 'checkbox'),
             {off: [false, false], panel: [true, false], board: [false, true], both: [true, true]});
-        this.registerFormElement('streamer_alert', 'Opponent Streaming Notice:', 'checkbox', false);
-        const search_mode_select = this.registerFormElement('search_mode', 'Search Budget:', 'select', 'time');
+        this.registerFormElement('streamer_alert', 'Opponent Streaming Notice:', 'checkbox');
+        const search_mode_select = this.registerFormElement('search_mode', 'Search Budget:', 'select');
         // the engine chose Depth there, not the user
         search_mode_select.inert = () => MephistoConfig.DEPTH_ONLY_ENGINES.includes(document.getElementById('engine_select')?.value);
         const [analysis_limit_mode_select, analysis_limit_range] = this.initAnalysisLimit();
-        this.registerFormElement('compute_time', 'Search Time (ms):', 'input', 300);
-        this.registerFormElement('compute_depth', 'Search Depth:', 'input', 16);
+        this.registerFormElement('compute_time', 'Search Time (ms):', 'input');
+        this.registerFormElement('compute_depth', 'Search Depth:', 'input');
         // only the stepper the budget names is shown; the other keeps its value
         const sync_budget_rows = () => {
             const depth = search_mode_select.getValue() === 'depth';
@@ -465,21 +465,21 @@ class GeneralSettings extends SettingsPage {
             showRow('compute_depth_step', depth);
         };
         follow([search_mode_select], sync_budget_rows);
-        const multipv_range = this.registerFormElement('multiple_lines', 'Multiple Lines:', 'range', 1);
-        const threads_range = this.registerFormElement('threads', 'Threads:', 'range', MephistoConfig.defaultThreads());
+        const multipv_range = this.registerFormElement('multiple_lines', 'Multiple Lines:', 'range');
+        const threads_range = this.registerFormElement('threads', 'Threads:', 'range');
         const memory_range = this.registerFormElement('memory', 'Memory:', 'range', MephistoConfig.engineDefaults(engine_select.default).memory);
         const limitsWarn = () => refreshLimitWarnings(document.getElementById('set_limits_warn'),
             threads_range.getValue(), memory_range.getValue());
         threads_range.registerChangeListener(limitsWarn);
         memory_range.registerChangeListener(limitsWarn);
         show_storage_use();
-        const computer_evaluation = this.registerFormElement('computer_evaluation', 'Show Computer Evaluation:', 'checkbox', true);
-        const threat_analysis = this.registerFormElement('threat_analysis', 'Show Threat Analysis', 'checkbox', false);
+        const computer_evaluation = this.registerFormElement('computer_evaluation', 'Show Computer Evaluation:', 'checkbox');
+        const threat_analysis = this.registerFormElement('threat_analysis', 'Show Threat Analysis', 'checkbox');
         // Playing with a Net: Off / Quiet / Live over the switch and its mode (kept while off)
-        const safety_net = this.registerFormElement('safety_net', 'Playing with a Net:', 'checkbox', false);
-        const safety_net_mode = this.registerFormElement('safety_net_mode', 'Net Mode:', 'select', 'quiet');
+        const safety_net = this.registerFormElement('safety_net', 'Playing with a Net:', 'checkbox');
+        const safety_net_mode = this.registerFormElement('safety_net_mode', 'Net Mode:', 'select');
         safety_net_mode.inert = () => !safety_net.getValue();
-        this.registerFormElement('safety_net_drop', 'Net Tolerance (win% drop):', 'input', 10);
+        this.registerFormElement('safety_net_drop', 'Net Tolerance (win% drop):', 'input');
         this.bindViewSelect('safety_net_view', [safety_net, safety_net_mode],
             () => (!safety_net.getValue() ? 'off' : safety_net_mode.getValue() === 'live' ? 'live' : 'quiet'),
             (v) => {
@@ -489,15 +489,15 @@ class GeneralSettings extends SettingsPage {
             (v) => document.getElementById('safety_net_drop_row')?.classList.toggle('hidden', v === 'off'));
 
         // `bot_trick_pgn` is a <textarea>: FormElement's 'input' type only needs .value and 'input'
-        const bot_tricks = this.registerFormElement('bot_tricks', 'Bot Tricks (Play Computer):', 'checkbox', false);
-        this.registerFormElement('bot_trick_game', 'Bot Game:', 'select', 'auto');
-        this.registerFormElement('bot_trick_delay', 'Bot Move Delay (ms):', 'input', 500);
-        this.registerFormElement('bot_trick_pgn', 'Your Own Game (PGN):', 'input', '');
+        const bot_tricks = this.registerFormElement('bot_tricks', 'Bot Tricks (Play Computer):', 'checkbox');
+        this.registerFormElement('bot_trick_game', 'Bot Game:', 'select');
+        this.registerFormElement('bot_trick_delay', 'Bot Move Delay (ms):', 'input');
+        this.registerFormElement('bot_trick_pgn', 'Your Own Game (PGN):', 'input');
         follow([bot_tricks], () => ['bot_trick_game_row', 'bot_trick_delay_row', 'bot_trick_pgn_row']
             .forEach(id => showRow(id, bot_tricks.getValue())));
 
-        const threat_human = this.registerFormElement('threat_human', 'Human Reply (Maia):', 'checkbox', false);
-        this.registerFormElement('threat_human_elo', 'Human Reply Rating:', 'input', 1500);
+        const threat_human = this.registerFormElement('threat_human', 'Human Reply (Maia):', 'checkbox');
+        this.registerFormElement('threat_human_elo', 'Human Reply Rating:', 'input');
         // the rating shows while Human Reply, Playing with a Net or Second Opinion (hooked in below) asks Maia
         let second_opinion = null;
         const sync_human_reply_row = () => showRow('threat_human_elo_row',
@@ -506,60 +506,60 @@ class GeneralSettings extends SettingsPage {
         // the human reply only runs with the threat search, so a reply without it reads Off
         this.bindPairSelect('threat_view', threat_analysis, threat_human,
             {off: [false, false], arrow: [true, false], human: [true, true]});
-        const simon_says_mode = this.registerFormElement('simon_says_mode', '"Hand and Brain" Mode:', 'checkbox', false);
-        const autoplay = this.registerFormElement('autoplay', 'Autoplay:', 'checkbox', false);
+        const simon_says_mode = this.registerFormElement('simon_says_mode', '"Hand and Brain" Mode:', 'checkbox');
+        const autoplay = this.registerFormElement('autoplay', 'Autoplay:', 'checkbox');
         // Two switches, not one select: merged as "After the Game" on 24.11.2026, Grind Mode read as removed.
         // Both act only while Autoplay plays (grindTick/rematchTick) but show without it, to be found.
-        const grind_mode = this.registerFormElement('grind_mode', 'Grind Mode:', 'checkbox', false);
-        this.registerFormElement('grind_delay', 'Grind Delay (s):', 'input', 5);
-        this.bindZeroOff(this.registerFormElement('grind_max_games', 'Stop After (games):', 'input', 0));
-        this.bindZeroOff(this.registerFormElement('grind_max_day', 'Games a Day:', 'input', 0));
-        this.bindZeroOff(this.registerFormElement('grind_idle_min', 'Stop When Away (min):', 'input', 0));
-        this.registerFormElement('accept_rematch', 'Accept Rematch:', 'checkbox', false);
+        const grind_mode = this.registerFormElement('grind_mode', 'Grind Mode:', 'checkbox');
+        this.registerFormElement('grind_delay', 'Grind Delay (s):', 'input');
+        this.bindZeroOff(this.registerFormElement('grind_max_games', 'Stop After (games):', 'input'));
+        this.bindZeroOff(this.registerFormElement('grind_max_day', 'Games a Day:', 'input'));
+        this.bindZeroOff(this.registerFormElement('grind_idle_min', 'Stop When Away (min):', 'input'));
+        this.registerFormElement('accept_rematch', 'Accept Rematch:', 'checkbox');
         follow([grind_mode], () => ['grind_delay_row', 'grind_max_games_row', 'grind_max_day_row', 'grind_idle_min_row'].forEach(id => hideRow(id, !grind_mode.getValue())));
-        this.registerFormElement('premove', 'Premove:', 'checkbox', false);
-        this.registerFormElement('ponder', 'Pondering:', 'checkbox', false);
-        this.registerFormElement('tablebase', 'Endgame Tablebase:', 'checkbox', false);
-        this.registerFormElement('mirror_ratio', 'Mirror Ratio (%):', 'input', 90);
-        this.registerFormElement('refute', 'Refute Your Mistakes:', 'checkbox', false);
-        second_opinion = this.registerFormElement('second_opinion', 'Second Opinion:', 'checkbox', false);
+        this.registerFormElement('premove', 'Premove:', 'checkbox');
+        this.registerFormElement('ponder', 'Pondering:', 'checkbox');
+        this.registerFormElement('tablebase', 'Endgame Tablebase:', 'checkbox');
+        this.registerFormElement('mirror_ratio', 'Mirror Ratio (%):', 'input');
+        this.registerFormElement('refute', 'Refute Your Mistakes:', 'checkbox');
+        second_opinion = this.registerFormElement('second_opinion', 'Second Opinion:', 'checkbox');
         follow([second_opinion], sync_human_reply_row);
-        this.registerFormElement('human_error', 'Suggest a Human Error:', 'checkbox', false);
-        this.registerFormElement('opp_prep', 'Opponent Prep:', 'checkbox', false);
-        const player_book = this.registerFormElement('player_book', 'Player Book:', 'checkbox', false);
-        this.registerFormElement('player_book_user', 'Player Book Account:', 'input', '');
-        this.registerFormElement('player_book_wins', 'Winning Games Only:', 'checkbox', true);
+        this.registerFormElement('human_error', 'Suggest a Human Error:', 'checkbox');
+        this.registerFormElement('opp_prep', 'Opponent Prep:', 'checkbox');
+        const player_book = this.registerFormElement('player_book', 'Player Book:', 'checkbox');
+        this.registerFormElement('player_book_user', 'Player Book Account:', 'input');
+        this.registerFormElement('player_book_wins', 'Winning Games Only:', 'checkbox');
         follow([player_book], () => ['player_book_user_row', 'player_book_wins_row'].forEach(id => hideRow(id, !player_book.getValue())));
-        this.registerFormElement('game_log', 'Evals In Copied PGN:', 'checkbox', false);
-        this.registerFormElement('session_stats', 'Session Stats:', 'checkbox', false);
-        this.bindOffStepper(this.registerFormElement('auto_resign', 'Auto Resign:', 'checkbox', false),
-                            this.registerFormElement('auto_resign_cp', 'Resign Below (cp):', 'input', 900), 'auto_resign_view');
-        this.registerFormElement('auto_draw', 'Auto Draw Offer:', 'checkbox', false);
-        this.registerFormElement('human_times', 'Human Move Times:', 'checkbox', false);
-        this.registerFormElement('complexity_clock', 'Complexity Clock:', 'checkbox', false);
-        this.bindOffStepper(this.registerFormElement('time_trouble', 'Time Trouble Mode:', 'checkbox', false),
-                            this.registerFormElement('time_trouble_at', 'Time Trouble Below (s):', 'input', 30), 'time_trouble_view');
+        this.registerFormElement('game_log', 'Evals In Copied PGN:', 'checkbox');
+        this.registerFormElement('session_stats', 'Session Stats:', 'checkbox');
+        this.bindOffStepper(this.registerFormElement('auto_resign', 'Auto Resign:', 'checkbox'),
+                            this.registerFormElement('auto_resign_cp', 'Resign Below (cp):', 'input'), 'auto_resign_view');
+        this.registerFormElement('auto_draw', 'Auto Draw Offer:', 'checkbox');
+        this.registerFormElement('human_times', 'Human Move Times:', 'checkbox');
+        this.registerFormElement('complexity_clock', 'Complexity Clock:', 'checkbox');
+        this.bindOffStepper(this.registerFormElement('time_trouble', 'Time Trouble Mode:', 'checkbox'),
+                            this.registerFormElement('time_trouble_at', 'Time Trouble Below (s):', 'input'), 'time_trouble_view');
         this.registerFormElement('tb_path', 'Local Tablebase Folder:', 'input', '');
-        const move_reason = this.registerFormElement('move_reason', 'Explain Moves:', 'checkbox', false);
+        const move_reason = this.registerFormElement('move_reason', 'Explain Moves:', 'checkbox');
         const detail = [computer_evaluation, material_balance, square_heatmap, move_reason];
         this.bindViewSelect('panel_detail_view', detail,
             () => panel_detail_of(detail.map(e => e.getValue())),
             (v) => { if (PANEL_DETAIL[v]) detail.forEach((e, i) => { if (e.getValue() !== PANEL_DETAIL[v][i]) e.setValue(PANEL_DETAIL[v][i]); }); });
-        this.registerFormElement('hide_opponent', 'Hide Opponent Name:', 'checkbox', false);
-        const explorer = this.registerFormElement('explorer', 'Opening Explorer:', 'checkbox', false);
-        const book_play = this.registerFormElement('book_play', 'Play Book Moves:', 'checkbox', false);
-        this.registerFormElement('explorer_db', 'Opening Database:', 'select', 'masters');
+        this.registerFormElement('hide_opponent', 'Hide Opponent Name:', 'checkbox');
+        const explorer = this.registerFormElement('explorer', 'Opening Explorer:', 'checkbox');
+        const book_play = this.registerFormElement('book_play', 'Play Book Moves:', 'checkbox');
+        this.registerFormElement('explorer_db', 'Opening Database:', 'select');
         this.bindPairSelect('opening_book_view', explorer, book_play,
             {off: [false, false], show: [true, false], both: [true, true], play: [false, true]});
         follow([explorer, book_play], () => hideRow('explorer_db_row', !explorer.getValue() && !book_play.getValue()));
-        this.registerFormElement('playstyle', 'Playstyle:', 'select', 'balanced');
+        this.registerFormElement('playstyle', 'Playstyle:', 'select');
         this.registerFormElement('lichess_token', 'Lichess API token:', 'input', '');
-        this.registerFormElement('background_play', 'Background Play:', 'checkbox', false);
-        const help_mode = this.registerFormElement('help_mode', 'Help Mode:', 'checkbox', false);
-        this.registerFormElement('humanize', 'Humanize:', 'checkbox', false);
+        this.registerFormElement('background_play', 'Background Play:', 'checkbox');
+        const help_mode = this.registerFormElement('help_mode', 'Help Mode:', 'checkbox');
+        this.registerFormElement('humanize', 'Humanize:', 'checkbox');
         const humanize_target = this.registerFormElement('humanize_target_acc', 'Target Accuracy:', 'input', 0);
         // THE one rating (Maia, Humanize, the clock tables); the panel's "Play like" slider is the same key
-        this.registerFormElement('maia3_elo', 'Play Like Rating:', 'input', 1500);
+        this.registerFormElement('maia3_elo', 'Play Like Rating:', 'input');
         // on by default: the guards can only take a planned mistake away
         this.registerFormElement('humanize_guards', 'Humanize Guards:', 'checkbox', true);
         this.registerFormElement('humanize_tc_scale', 'Scale Errors to the Clock:', 'checkbox', false);
@@ -567,14 +567,14 @@ class GeneralSettings extends SettingsPage {
         const humanize_match = this.registerFormElement('humanize_match', 'Err Like Your Rating:', 'checkbox', true);
         this.bindHumanizeModel(humanize_match, humanize_target);
         this.registerFormElement('humanize_think_tc', 'Think Like Your Time Control:', 'checkbox', false);
-        const clock_mode = this.registerFormElement('clock_mode', 'Clock Mode:', 'checkbox', false);
-        const mirror_mode = this.registerFormElement('mirror_mode', 'Mirror Time:', 'checkbox', false);
+        const clock_mode = this.registerFormElement('clock_mode', 'Clock Mode:', 'checkbox');
+        const mirror_mode = this.registerFormElement('mirror_mode', 'Mirror Time:', 'checkbox');
         follow([mirror_mode], () => hideRow('mirror_ratio_row', !mirror_mode.getValue()));
         // Mirror wins when both are on (clock_aware()), so the two switches hold three states
         this.bindViewSelect('clock_pacing_view', [clock_mode, mirror_mode],
             () => (mirror_mode.getValue() ? 'mirror' : clock_mode.getValue() ? 'budget' : 'off'),
             (v) => { clock_mode.setValue(v === 'budget'); mirror_mode.setValue(v === 'mirror'); });
-        const manual_mode = this.registerFormElement('manual_mode', 'Manual Mode:', 'checkbox', false);
+        const manual_mode = this.registerFormElement('manual_mode', 'Manual Mode:', 'checkbox');
         // Picking turns exactly one on; a stored mix shows the one that wins in the panel (Hand & Brain,
         // Help, Manual, then Autoplay).
         this.bindViewSelect('moves_view', [autoplay, help_mode, manual_mode, simon_says_mode],
@@ -584,8 +584,8 @@ class GeneralSettings extends SettingsPage {
                 autoplay.setValue(v === 'autoplay'); help_mode.setValue(v === 'help');
                 manual_mode.setValue(v === 'manual'); simon_says_mode.setValue(v === 'hand_brain');
             });
-        this.registerFormElement('opp_alert', 'Opponent Mistake Alert:', 'checkbox', false);
-        this.registerFormElement('verbose_log', 'Verbose Logging:', 'checkbox', false);
+        this.registerFormElement('opp_alert', 'Opponent Mistake Alert:', 'checkbox');
+        this.registerFormElement('verbose_log', 'Verbose Logging:', 'checkbox');
         this.initClassifyChips();
         this.initOwnBook();
         this.initTablebaseFolder();
@@ -595,19 +595,19 @@ class GeneralSettings extends SettingsPage {
         this.initPuzzleDb();
         this.initUpdater();
         this.initCopyDiagnostics();
-        const puzzle_mode = this.registerFormElement('puzzle_mode', 'Puzzle Mode:', 'checkbox', false);
+        const puzzle_mode = this.registerFormElement('puzzle_mode', 'Puzzle Mode:', 'checkbox');
         // the debugger is inert without the page read (puzzleNetWanted), so debugger-only reads Off
-        const puzzle_capture = this.registerFormElement('puzzle_capture', 'Read Solutions From The Page:', 'checkbox', false);
-        const puzzle_capture_cdp = this.registerFormElement('puzzle_capture_cdp', 'Use The Debugger To Catch Solutions:', 'checkbox', false);
+        const puzzle_capture = this.registerFormElement('puzzle_capture', 'Read Solutions From The Page:', 'checkbox');
+        const puzzle_capture_cdp = this.registerFormElement('puzzle_capture_cdp', 'Use The Debugger To Catch Solutions:', 'checkbox');
         this.bindPairSelect('puzzle_source_view', puzzle_capture, puzzle_capture_cdp,
             {off: [false, false], page: [true, false], cdp: [true, true]});
-        this.registerFormElement('puzzle_auto_next', 'Auto-Next Puzzle:', 'checkbox', false);
+        this.registerFormElement('puzzle_auto_next', 'Auto-Next Puzzle:', 'checkbox');
         follow([puzzle_mode], () => hideRow('puzzle_auto_next_row', !puzzle_mode.getValue()));
-        this.registerFormElement('python_autoplay_backend', 'Python Autoplay Backend:', 'checkbox', false);
-        this.registerFormElement('think_time', 'Simulated Think Time (ms):', 'input', 0);
-        this.registerFormElement('move_time', 'Simulated Move Time (ms):', 'input', 400);
-        this.registerFormElement('drag_moves', 'Drag Pieces:', 'checkbox', false);
-        this.registerFormElement('direct_moves', 'Direct Moves:', 'checkbox', false);
+        this.registerFormElement('python_autoplay_backend', 'Python Autoplay Backend:', 'checkbox');
+        this.registerFormElement('think_time', 'Simulated Think Time (ms):', 'input');
+        this.registerFormElement('move_time', 'Simulated Move Time (ms):', 'input');
+        this.registerFormElement('drag_moves', 'Drag Pieces:', 'checkbox');
+        this.registerFormElement('direct_moves', 'Direct Moves:', 'checkbox');
         bind_range_readouts([multipv_range, threads_range, memory_range]);
         this.followEngineDefaults(engine_select, analysis_limit_mode_select, [memory_range, analysis_limit_range]);
         this.initEngineRules(engine_select, search_mode_select, sync_budget_rows);
@@ -652,7 +652,7 @@ class GeneralSettings extends SettingsPage {
     // the Analysis Limit rows: the mode, the slider and its readout
     initAnalysisLimit() {
         analysis_limit_fitted = null;   // a visit builds a new readout, which the fit has not seen
-        const analysis_limit_mode_select = this.registerFormElement('analysis_limit_mode', 'Analysis Limit:', 'select', 'time');
+        const analysis_limit_mode_select = this.registerFormElement('analysis_limit_mode', 'Analysis Limit:', 'select');
         const analysis_limit_range = this.registerFormElement('analysis_limit', 'Limit Amount:', 'range', MephistoConfig.engineDefaults('stockfish-19-nnue').analysis_limit);
         const sync_analysis_limit = () => {
             const out = document.getElementById('analysis_limit_range')?.closest('.set-row')?.querySelector('.set-val');

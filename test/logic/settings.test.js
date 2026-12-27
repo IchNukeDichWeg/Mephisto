@@ -56,6 +56,10 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
             if (!tip) mute.push(page + '/' + k);
         }
     }
+    // a row that names no default takes it from the settings table: a boolean for a switch, a number for a slider
+    const bare = [generalSource(), source('src/options/pages/settings/appearance/appearance.js')].flatMap(js => [...js.matchAll(/registerFormElement\('(\w+)', '[^']*', '(\w+)'\)/g)]);
+    const wrong = bare.filter(([, k, type]) => { const d = typeof settings.settingDefault(k); return d !== ({checkbox: 'boolean', range: 'number', select: 'string'})[type] && !(type === 'input' && ['number', 'string'].includes(d)); });
+    ok('every Settings row without a default of its own has one in the settings table', bare.length > 90 && !wrong.length, [bare.length, wrong.map(m => m[1])]);
     if (checked >= 55 && !mute.length) console.log(`ok   every setting control (${checked}) has a hover description`);
     else { fails++; console.log(`FAIL settings without a tooltip (${checked} checked): ${mute.join(', ')}`); }
 }
@@ -272,7 +276,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
        && /if \(config\.engine === 'maia2' && response\.oppRating > 0\) set_maia2_oppo\(response\.oppRating, false\);/.test(psrc));
     const gj = generalSource();
     ok('Play Like Rating is a settings row on the maia3_elo key, live in an open panel',
-       /id="maia3_elo_input"/.test(gh) && /registerFormElement\('maia3_elo', 'Play Like Rating:', 'input', 1500\)/.test(gj)
+       /id="maia3_elo_input"/.test(gh) && /registerFormElement\('maia3_elo', 'Play Like Rating:', 'input'\)/.test(gj) && settings.settingDefault('maia3_elo') === 1500
        && liveKeys().includes('maia3_elo')); }
 {
     // ---- ERROR CODES: the registry in i18n.js, its 14 locales, the README, and where each code is wired ----
@@ -4100,7 +4104,7 @@ const G7 = (() => {
     ok('SIMP-THEME: a fresh install is written System; the Appearance page has the three-way select and no Dark Mode toggle',
        /if \(details\.reason !== 'install'\) return;[\s\S]{0,400}chrome\.storage\.local\.set\(\{theme: '"system"'\}\)/.test(bg)
        && /<select id="theme_select">\s*<option value="light"[^>]*>Light<\/option>\s*<option value="dark"[^>]*>Dark<\/option>\s*<option value="system"[^>]*>System<\/option>/.test(ah)
-       && /registerFormElement\('theme', 'Theme:', 'select', 'system'\)/.test(aj) && !/dark_mode/.test(ah + aj));
+       && /registerFormElement\('theme', 'Theme:', 'select'\)/.test(aj) && settings.settingDefault('theme') === 'system' && !/dark_mode/.test(ah + aj));
 }
 // ---- REVIEW-NEWGAME: every review game starts its engines clean, so a batch game reads as it does alone ----
 {

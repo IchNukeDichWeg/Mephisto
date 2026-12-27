@@ -1078,8 +1078,8 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('settings: three rows, registered, default off',
        /id="material_balance_checkbox"/.test(gh) && /id="square_heatmap_checkbox"/.test(gh)
        && /id="humanize_target_acc_input"/.test(gh)
-       && /registerFormElement\('material_balance', [^)]*'checkbox', false\)/.test(gj)
-       && /registerFormElement\('square_heatmap', [^)]*'checkbox', false\)/.test(gj)
+       && /registerFormElement\('material_balance', [^)]*'checkbox'\)/.test(gj) && settings.settingDefault('material_balance') === false
+       && /registerFormElement\('square_heatmap', [^)]*'checkbox'\)/.test(gj) && settings.settingDefault('square_heatmap') === false
        && /registerFormElement\('humanize_target_acc', [^)]*'input', 0\)/.test(gj));
 }
 // ==== END AGENT PANEL CHECKS ====
@@ -1377,7 +1377,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        /class="set-row hidden" id="rodent_personality_section"/.test(gh)
        && /hideRow\('rodent_personality_section', eng !== 'rodent-native'\)/.test(gj));
     ok('the setting defaults to the engine\'s own default',
-       /registerFormElement\('rodent_personality', [^)]*'select', '---'\)/.test(gj)
+       /registerFormElement\('rodent_personality', [^)]*'select'\)/.test(gj)
        && settings.settingDefault('rodent_personality') === '---');
     ok('a change on the settings page reaches an open panel',
        liveKeys().includes('rodent_personality') && /key === 'rodent_personality' && config\.engine === 'rodent-native'/.test(pj));
@@ -1677,7 +1677,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        && /grindCancel\('the opponent offered a rematch'\);/.test(rm));
     ok('...off by default in the panel and on the Settings page',
        settings.settingDefault('accept_rematch') === false
-       && /registerFormElement\('accept_rematch', 'Accept Rematch:', 'checkbox', false\)/.test(generalSource())); }
+       && /registerFormElement\('accept_rematch', 'Accept Rematch:', 'checkbox'\)/.test(generalSource())); }
 { const psrc = panelSource(); const csrc = contentSource();
     const c = vm.createContext({Date: {now: () => c.t}}); c.t = 0;
     vm.runInContext(`var last_clocks = null; ${declSrc(psrc, 'note_page_clocks')} function push(response) { note_page_clocks(response.clocks); }`, c);
@@ -7403,7 +7403,7 @@ print(json.dumps(r))`;
     const fsrc = fs.readFileSync(ROOT + '/src/options/util/FormElement.js', 'utf8').replace('export class', 'class');
     const cut = (src, a, b) => { const i = src.indexOf(a); return i < 0 ? '' : src.slice(i, src.indexOf(b, i) + b.length); };
     const bind = cut(gj, '    bindViewSelect(viewId, elems, read, write, onShow) {', '\n    }\n');
-    const reg = cut(sp, '    serializeValue(formElement) {', '\n    }\n') + ',\n' + cut(sp, '    registerFormElement(name, description, type, defaultValue) {', '\n    }\n');
+    const reg = cut(sp, '    serializeValue(formElement) {', '\n    }\n') + ',\n' + cut(sp, '    registerFormElement(name, description, type, defaultValue = MephistoConfig.settingDefault(name)) {', '\n    }\n');
     const wiring = cut(gj, '    bindHumanizeModel(humanize_match, humanize_target) {', '\n    }\n');
     const mk = (props) => { const ls = {}; return Object.assign({min: '', max: '', step: '', value: '',
         addEventListener(t, f) { (ls[t] = ls[t] || []).push(f); }, dispatchEvent(ev) { (ls[ev.type] || []).forEach(f => f(ev)); }}, props); };
@@ -8839,7 +8839,7 @@ const G1 = (() => {
     const gj = generalSource();
     const live = liveKeys();
     ok('Suggest a Human Error is OFF by default (page and panel), has its settings row, and applies live to an open panel',
-       /registerFormElement\('human_error', '[^']+:', 'checkbox', false\)/.test(gj) && /id="human_error_checkbox"/.test(gh)
+       /registerFormElement\('human_error', '[^']+:', 'checkbox'\)/.test(gj) && /id="human_error_checkbox"/.test(gh)
        && /data-i18n-help="set\.tip\.human_error"/.test(gh) && /data-i18n="set\.human_error"/.test(gh)
        && settings.settingDefault('human_error') === false && live.includes('human_error'));
     ok('...its arrow colour is a real family: in the table of the shipped colours',
@@ -8928,7 +8928,7 @@ const G1 = (() => {
     const bg = workerSource();
     const live = liveKeys();
     ok('OFF by default (page and panel), replies 0, both rows on the page, both live in an open panel',
-       /registerFormElement\('user_arrow_evals', '[^']+:', 'checkbox', false\)/.test(gj) && /registerFormElement\('user_arrow_replies', '[^']+:', 'input', 0\)/.test(gj)
+       /registerFormElement\('user_arrow_evals', '[^']+:', 'checkbox'\)/.test(gj) && /registerFormElement\('user_arrow_replies', '[^']+:', 'input'\)/.test(gj) && settings.settingDefault('user_arrow_replies') === 0
        && /id="user_arrow_evals_checkbox"/.test(gh) && /id="user_arrow_replies_input"/.test(gh)
        && settings.settingDefault('user_arrow_evals') === false && live.includes('user_arrow_evals') && live.includes('user_arrow_replies'));
     ok('...the arrow engine is freed with the tab, and closing the panel closes the arrows',
@@ -8985,7 +8985,7 @@ const G1 = (() => {
     const gj = generalSource();
     const live = liveKeys();
     ok('...wired: White by default (page and panel), its select with the three values, live in an open panel, and the drawn-arrow label uses it',
-       /registerFormElement\('arrow_eval_side', '[^']+:', 'select', 'white'\)/.test(gj)
+       /registerFormElement\('arrow_eval_side', '[^']+:', 'select'\)/.test(gj) && settings.settingDefault('arrow_eval_side') === 'white'
        && /<select id="arrow_eval_side_select">[\s\S]*?value="white"[\s\S]*?value="mine"[\s\S]*?value="mover"[\s\S]*?<\/select>/.test(gh)
        && settings.SETTINGS.arrow_eval_side.join() === 'white,mine,mover' && live.includes('arrow_eval_side')
        && /label = ua_label\(arrow_pov\(hit\.white, fen\.split\(' '\)\[1\]\)\)/.test(psrc));

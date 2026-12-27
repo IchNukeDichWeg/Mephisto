@@ -210,7 +210,8 @@ export class SettingsPage {
         return JSON.stringify(raw); // boolean (checkbox) -- already the right type
     }
 
-    registerFormElement(name, description, type, defaultValue) {
+    // `defaultValue` only for what the settings table of config-store.js does not hold, or not as a plain value.
+    registerFormElement(name, description, type, defaultValue = MephistoConfig.settingDefault(name)) {
         const formElement = new FormElement(name, description, type, defaultValue);
         formElement.registerChangeListener(() => {
             if (this.populating) return;

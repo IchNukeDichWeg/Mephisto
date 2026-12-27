@@ -10,12 +10,12 @@ class AppearanceSettings extends SettingsPage {
                 langSelect.add(new Option(name, code));
             }
         }
-        const pieces = this.registerFormElement('pieces', 'Pieces:', 'select', 'wikipedia.svg');
-        const board = this.registerFormElement('board', 'Board:', 'select', 'brown');
-        const coordinates = this.registerFormElement('coordinates', 'Coordinates:', 'checkbox', false);
-        const theme = this.registerFormElement('theme', 'Theme:', 'select', 'system');
+        const pieces = this.registerFormElement('pieces', 'Pieces:', 'select');
+        const board = this.registerFormElement('board', 'Board:', 'select');
+        const coordinates = this.registerFormElement('coordinates', 'Coordinates:', 'checkbox');
+        const theme = this.registerFormElement('theme', 'Theme:', 'select');
         theme.registerChangeListener(() => window.mephistoApplyTheme?.());
-        const lang = this.registerFormElement('language', 'Language:', 'select', MephistoI18n.DEFAULT_LANG);
+        const lang = this.registerFormElement('language', 'Language:', 'select');
         lang.registerChangeListener(() => {
             if (this.populating) return;   // the stored language, which the page is already in
             Promise.resolve(window.mephistoApplyLanguage?.(lang.getValue()))
@@ -25,18 +25,18 @@ class AppearanceSettings extends SettingsPage {
         // the colour rows show only under Custom but stay stored; the panel applies the palette
         const block = document.getElementById('arrow_custom_block');
         buildColorRows(block);
-        const palette = this.registerFormElement('arrow_palette', 'Arrow Palette:', 'select', 'default');
+        const palette = this.registerFormElement('arrow_palette', 'Arrow Palette:', 'select');
         const sync_palette = () => block.classList.toggle('hidden', palette.getValue() !== 'custom');
         palette.registerChangeListener(sync_palette);
         sync_palette();
-        const opacity = this.registerFormElement('arrow_opacity', 'Arrow Opacity:', 'range', 75);
+        const opacity = this.registerFormElement('arrow_opacity', 'Arrow Opacity:', 'range');
         opacity.registerChangeListener(() => {
             const out = opacity.elem?.closest?.('.set-row')?.querySelector('.set-val');
             if (out) out.innerText = opacity.getValue();
         });
         const colors = {};
         for (const key of Object.keys(MephistoConfig.ARROW_COLORS)) {
-            colors[key] = this.registerFormElement(key, key + ':', 'input', '');
+            colors[key] = this.registerFormElement(key, key + ':', 'input');
             wireColorRow(key, colors[key]);
         }
         const color = (key) => {
