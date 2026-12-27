@@ -255,6 +255,16 @@
     // of a new install, also given back where none is remembered: bundled, standard chess
     const DEFAULT_ENGINE = 'stockfish-19-nnue';
 
+    // The Analysis Limit is one slider, 1 to 61, in the unit of its mode: plies, seconds (given in ms) or nodes
+    // (1M to 1B, log-spaced). Its end is no limit (null), as is a missing or non-numeric position; a stored 0 is
+    // position 1, like the slider's thumb.
+    const NO_LIMIT = 61;
+    function analysisLimit(mode, position) {
+        const p = position == null || position === '' ? NaN : Math.max(1, Math.round(Number(position)));
+        if (!(p < 61)) return null;
+        return mode === 'depth' ? p : mode === 'nodes' ? Math.round(1e6 * Math.pow(1000, (p - 1) / 59)) : p * 1000;
+    }
+
     // EVERY SETTING OF THE PANEL AND ITS DEFAULT, once: the panel reads its config by this table, and the Settings
     // pages take their defaults from it. [5, 1, 50] is a number with its limits, ['time', 'depth'] a choice (both
     // start with the default), null is "not set", which the reader has to handle.
@@ -361,7 +371,7 @@
             return fairy || variant === 'fischerandom' ? variant : 'chess';
         },
 
-        SETTINGS,
+        SETTINGS, NO_LIMIT, analysisLimit,
         // A setting's default, and its value: the default when it is unset, unreadable or of another type. Import
         // checks only that a value is JSON, and a hand-edited "pieces": 1 left the panel dead on every site.
         settingDefault(key) {
@@ -421,7 +431,7 @@
         // plies or nodes picked without an amount stays unlimited.
         engineDefaults(engine, limit_mode = 'time') {
             const in_browser = (ENGINES[engine]?.on ?? 'browser') === 'browser';
-            return {memory: in_browser ? 256 : 512, analysis_limit: in_browser && limit_mode === 'time' ? 30 : 61};
+            return {memory: in_browser ? 256 : 512, analysis_limit: in_browser && limit_mode === 'time' ? 30 : NO_LIMIT};
         },
         // Engines that no longer ship -> their successor. A stored one is rewritten on every load, not once:
         // an imported backup can bring one back.

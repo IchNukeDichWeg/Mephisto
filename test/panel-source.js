@@ -73,16 +73,23 @@ function indexed(src) {
     return s;
 }
 
-// A name the file takes from the settings store (`const {A, B} = MephistoConfig;`) comes back as the store's value.
-const TAKEN = /^const \{([^}]*)\} = MephistoConfig;/gm;
+// A name the file takes from the settings store or the texts (`const {A, b: c} = MephistoConfig;`) comes back as its
+// value there. A function taken so may use nothing around it.
+const TAKEN = /^const \{([^}]*)\} = (MephistoConfig|MephistoI18n);/gm;
+function takenSrc(src, name) {
+    for (const [, names, from] of src.matchAll(TAKEN)) for (const [, key, as] of names.matchAll(/(\w+)(?:: (\w+))?/g)) {
+        const value = (as || key) === name && (from === 'MephistoConfig' ? settings : texts)[key];
+        if (value) return `const ${name} = ${typeof value === 'function' ? value : JSON.stringify(value)};`;
+    }
+}
 
 function declSrc(src, name) {
     const {lines, at, cut} = indexed(src);
     if (cut.has(name)) return cut.get(name);
     const hits = at.get(name) || [];
-    if (!hits.length && [...src.matchAll(TAKEN)].some(m => m[1].split(/[\s,]+/).includes(name))) {
-        cut.set(name, `const ${name} = ${JSON.stringify(settings[name])};`);
-        return cut.get(name);
+    if (!hits.length) {
+        const taken = takenSrc(src, name);
+        if (taken) { cut.set(name, taken); return taken; }
     }
     if (hits.length !== 1) throw new Error(`declSrc: ${name} is declared ${hits.length} times`);
     const i = hits[0];
@@ -140,15 +147,16 @@ function clickWiring(src, id) {
 
 // The real settings store without a browser: its table of settings (SETTINGS, settingDefault) and its rules. Give
 // Object.create(settings, {get: {value: ...}}) a store of your own to read by them.
-const settings = (() => {
+const loaded = (file) => {
     const c = vm.createContext({location: {protocol: 'https:'}, navigator: {}, console});
     c.self = c;
-    vm.runInContext(source('src/scripts/config-store.js'), c);
-    return c.MephistoConfig;
-})();
+    vm.runInContext(source(file), c);
+    return c;
+};
+const settings = loaded('src/scripts/config-store.js').MephistoConfig, texts = loaded('src/i18n/i18n.js').MephistoI18n;
 // the settings an open panel takes at once, and their declaration for a slice of the panel
 const liveKeys = () => vm.runInNewContext(declSrc(panelSource(), 'LIVE_CONFIG_KEYS') + '; LIVE_CONFIG_KEYS', {MephistoConfig: settings});
 const liveKeysDecl = () => `const LIVE_CONFIG_KEYS = ${JSON.stringify(liveKeys())};\n`;
 
-module.exports = {settings, liveKeys, liveKeysDecl, largeBoardSource, source, CONTENT_FILES, WORKER_FILES, REVIEW_FILES, ANALYSIS_FILES, GENERAL_FILES, pageScripts, panelScripts, panelFiles, panelSource, contentSource,
+module.exports = {settings, texts, liveKeys, liveKeysDecl, largeBoardSource, source, CONTENT_FILES, WORKER_FILES, REVIEW_FILES, ANALYSIS_FILES, GENERAL_FILES, pageScripts, panelScripts, panelFiles, panelSource, contentSource,
     workerSource, reviewSource, analysisSource, generalSource, offscreenSource, declSrc, declsOf, methodSrc, clickWiring};

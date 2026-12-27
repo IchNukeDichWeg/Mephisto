@@ -100,19 +100,9 @@ function updater_buttons(s) {
 // the variant has no row here (the panel sets it): read for Playstyle, reset when Fairy-only
 const stored_variant = () => { try { return JSON.parse(MephistoConfig.get('variant')) || 'chess'; } catch (e) { return 'chess'; } };
 
-// ---- the Analysis Limit slider: one slider in plies, seconds or nodes; position 61 is No Limit. KEEP IN
-// STEP WITH popup.js's analysis_limit_value (the ladder compares both on every position and mode).
-const ANALYSIS_LIMIT_MAX = 61;
-const analysis_limit_value = (mode, pos) => {
-    // only a missing or non-numeric value is No Limit; a stored 0 clamps to 1 like the thumb
-    const n = pos == null || pos === '' ? NaN : Number(pos);
-    const p = Math.max(1, Math.min(ANALYSIS_LIMIT_MAX, Math.round(Number.isNaN(n) ? ANALYSIS_LIMIT_MAX : n)));
-    if (p >= ANALYSIS_LIMIT_MAX) return null;                   // infinite
-    if (mode === 'depth') return p;
-    if (mode === 'nodes') return Math.round(1e6 * Math.pow(1000, (p - 1) / 59));
-    return p * 1000;
-};
-const analysis_limit_label = (mode, pos) => MephistoI18n.searchLimit(mode, analysis_limit_value(mode, pos));
+// ---- the Analysis Limit slider: one slider in plies, seconds or nodes; its end is No Limit ----
+const {NO_LIMIT, analysisLimit} = MephistoConfig;
+const analysis_limit_label = (mode, pos) => MephistoI18n.searchLimit(mode, analysisLimit(mode, pos));
 // The readout's slot is as wide as the widest label of every mode in the active language, so the
 // slider's edge stays still while dragged and across modes. The CSS 92px fits "1.0B nodes" but not
 // ru "Без ограничения" or pt "Profundidade 60" (~117px): the track jumped at those stops.
@@ -125,7 +115,7 @@ const fit_analysis_limit = (out) => {
     // One label per line: the box is as wide as the longest, and the page is laid out once, not 183 times.
     probe.style.cssText = 'position: absolute; visibility: hidden; min-width: 0; white-space: pre';
     probe.textContent = ['depth', 'time', 'nodes'].flatMap(mode =>
-        Array.from({length: ANALYSIS_LIMIT_MAX}, (_, i) => analysis_limit_label(mode, i + 1))).join('\n');
+        Array.from({length: NO_LIMIT}, (_, i) => analysis_limit_label(mode, i + 1))).join('\n');
     document.body.appendChild(probe);
     const w = probe.getBoundingClientRect().width;
     probe.remove();

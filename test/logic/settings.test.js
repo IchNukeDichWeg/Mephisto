@@ -3212,7 +3212,8 @@ const G7 = (() => {
     // the whole real general.js, imports stubbed; `doc` is the document it sees
     const general = (doc = {}, extra = {}) => {
         const c = vm.createContext(Object.assign({console: {warn() {}, log() {}}, Event, Promise, JSON, Math, setTimeout: () => 0, MephistoClassify: classes.MephistoClassify,
-            MephistoI18n: i18n, document: Object.assign({getElementById: () => null, querySelectorAll: () => [], addEventListener() {}}, doc)}, extra));
+            MephistoI18n: i18n, MephistoConfig: settings, document: Object.assign({getElementById: () => null, querySelectorAll: () => [], addEventListener() {}}, doc)}, extra));
+        c.MephistoConfig = {__proto__: settings, ...c.MephistoConfig};
         c.self = c;
         const body = generalSrc.replace(/^import .*$/mg, '').replace(/^export default (\{[\s\S]*\});/m, 'define($1);');
         vm.runInContext('var __mod; const define = (m) => { __mod = m; }; const refreshLimitWarnings = () => {};'
@@ -3587,15 +3588,15 @@ const G7 = (() => {
 }
 {
     const {ok, i18n, generalSrc} = G7;
-    const code = ['ANALYSIS_LIMIT_MAX', 'analysis_limit_value', 'analysis_limit_label'].map(n => declSrc(generalSrc, n)).join('\n');
+    const code = ['NO_LIMIT', 'analysisLimit', 'analysis_limit_label'].map(n => declSrc(generalSrc, n)).join('\n');
     const c = vm.createContext({MephistoI18n: {...i18n, searchLimit: searchLimitIn(i18n)}, Math, Number});
-    vm.runInContext(code + '\nthis.v = analysis_limit_value; this.l = analysis_limit_label;', c);
-    ok('G7: General analysis_limit_value: position 61 (and above, and junk) is no limit; time is seconds, depth is plies',
+    vm.runInContext(code + '\nthis.v = analysisLimit; this.l = analysis_limit_label;', c);
+    ok('G7: General analysisLimit: position 61 (and above, and junk) is no limit; time is seconds, depth is plies',
        c.v('time', 61) === null && c.v('time', 99) === null && c.v('time', 'x') === null && c.v('time', 1) === 1000 && c.v('time', 30) === 30000 && c.v('depth', 20) === 20,
        [c.v('time', 1), c.v('depth', 20)]);
-    ok('G7: General analysis_limit_value: 0 and negatives clamp to position 1, as the slider thumb does',
+    ok('G7: General analysisLimit: 0 and negatives clamp to position 1, as the slider thumb does',
        c.v('time', 0) === 1000 && c.v('time', '0') === 1000 && c.v('depth', -5) === 1 && c.v('depth', 2.6) === 3 && c.v('time', '') === null);
-    ok('G7: General analysis_limit_value: nodes run 1M to 1B on a log scale', c.v('nodes', 1) === 1e6 && c.v('nodes', 60) === 1e9 && c.v('nodes', 31) === 33529241, c.v('nodes', 31));
+    ok('G7: General analysisLimit: nodes run 1M to 1B on a log scale', c.v('nodes', 1) === 1e6 && c.v('nodes', 60) === 1e9 && c.v('nodes', 31) === 33529241, c.v('nodes', 31));
     ok('G7: General analysis_limit_label: No Limit, Depth n, seconds, and nodes as M/B with one decimal under 10M',
        c.l('time', 61) === 'No Limit' && c.l('depth', 12) === 'Depth 12' && c.l('time', 5) === '5s' && c.l('nodes', 1) === '1.0M nodes'
        && c.l('nodes', 60) === '1.0B nodes' && /^\d\dM nodes$/.test(c.l('nodes', 30)), [c.l('nodes', 30), c.l('nodes', 60)]);
@@ -4423,7 +4424,7 @@ const G7 = (() => {
     try {
         const c = vm.createContext({MephistoI18n: Object.assign(i18n, {searchLimit: searchLimitIn(i18n)}), Math, Number,
             document: {body: {appendChild: (e) => { attached++; return e; }}}});
-        const code = ['ANALYSIS_LIMIT_MAX', 'analysis_limit_value', 'analysis_limit_label', 'analysis_limit_fitted', 'fit_analysis_limit']
+        const code = ['NO_LIMIT', 'analysisLimit', 'analysis_limit_label', 'analysis_limit_fitted', 'fit_analysis_limit']
             .map(n => declSrc(gj, n)).join('\n');
         fit = vm.runInContext(code + '\nfit_analysis_limit', c);
         fit(out);

@@ -2398,33 +2398,20 @@ function searching_by_depth() {
     return config.search_mode === 'depth' && config.compute_depth > 0;
 }
 
-// How long an open-ended search (Autoplay off, Help/Manual, ponder) runs: position 61 is infinite in every
-// mode. The mode is the unit; nodes are log-spaced (1M..1B). KEEP IN STEP WITH general.js's copy (the
-// options page can't share a file with this content script); the ladder asserts they agree.
-const ANALYSIS_LIMIT_MAX = 61;                 // the position that means "no limit"
-function analysis_limit_value(mode, pos) {
-    // only missing/non-numeric is No Limit; a stored 0 clamps to 1 like the slider thumb
-    const n = pos == null || pos === '' ? NaN : Number(pos);
-    const p = Math.max(1, Math.min(ANALYSIS_LIMIT_MAX, Math.round(Number.isNaN(n) ? ANALYSIS_LIMIT_MAX : n)));
-    if (p >= ANALYSIS_LIMIT_MAX) return null;  // infinite
-    if (mode === 'depth') return p;                       // plies, 1-60
-    if (mode === 'nodes') {                               // 1e6 .. 1e9, log-spaced over 1-60
-        return Math.round(1e6 * Math.pow(1000, (p - 1) / 59));
-    }
-    return p * 1000;                                      // time: 1-60 seconds, in ms
-}
+// How long an open-ended search (Autoplay off, Help/Manual, ponder) runs.
+const {NO_LIMIT, analysisLimit} = MephistoConfig;
 
 // The Analysis Limit in force. With none stored, a board that is only looked at gets the engine's default. Pondering
 // and Manual Mode do not: a move comes out of that search, and it must not be a shallower one.
 function analysis_limit_position() {
     if (config.analysis_limit != null) return config.analysis_limit;
     const looking = !config.manual_mode && (config.help_mode || !config.autoplay);
-    return looking ? MephistoConfig.engineDefaults(config.engine, config.analysis_limit_mode).analysis_limit : ANALYSIS_LIMIT_MAX;
+    return looking ? MephistoConfig.engineDefaults(config.engine, config.analysis_limit_mode).analysis_limit : NO_LIMIT;
 }
 
 // The `go` arguments for an analysis search, or null when it is unlimited (`go infinite`).
 function analysis_go_args() {
-    const v = analysis_limit_value(config.analysis_limit_mode, analysis_limit_position());
+    const v = analysisLimit(config.analysis_limit_mode, analysis_limit_position());
     if (v == null) return null;
     if (config.analysis_limit_mode === 'depth') return `depth ${v}`;
     if (config.analysis_limit_mode === 'nodes') return `nodes ${v}`;
@@ -2465,7 +2452,7 @@ function show_limit_row() {
 }
 function paint_limit_label() {
     const slider = PANEL_ROOT.getElementById('qs_limit'), label = PANEL_ROOT.getElementById('qs_limit_val'), mode = config.analysis_limit_mode;
-    if (slider && label) label.textContent = MephistoI18n.searchLimit(mode, analysis_limit_value(mode, slider.value));
+    if (slider && label) label.textContent = MephistoI18n.searchLimit(mode, analysisLimit(mode, slider.value));
 }
 
 // for innerHTML: notate() and san_preview() pass unparseable engine text through verbatim
@@ -2765,7 +2752,7 @@ function on_search_bestmove(message) {
 let limit_said = false;   // ...until the next position: the first speed of a search comes late, and this is not its
 function say_limit_reached() {
     if (!open_search || is_one_pass() || config.analysis_limit_mode !== 'time') return;
-    const ms = analysis_limit_value('time', analysis_limit_position());
+    const ms = analysisLimit('time', analysis_limit_position());
     if (ms == null || Date.now() - search_start < ms) return;
     limit_said = true;
     set_text(PANEL_ROOT.getElementById('nps'), i18n('panel.msg.analysis_stopped', 'Stopped after {time} (Analysis Limit)', {time: `${ms / 1000}s`}));
@@ -4982,7 +4969,7 @@ function remote_search_limits({our_turn, movetime, depth_ceiling, want_multipv})
     // An Analysis Limit replaces the rail; nodes/depth still travel with a time ceiling.
     // The Trap Door host streams every line at every depth.
     const lines_at_end = uses_native() && want_multipv > 1 && !TRAPDOOR_ENGINES.includes(config.engine);
-    const limit = open_ended ? analysis_limit_value(config.analysis_limit_mode, config.analysis_limit) : null;
+    const limit = open_ended ? analysisLimit(config.analysis_limit_mode, config.analysis_limit) : null;
     const limit_depth = (limit != null && config.analysis_limit_mode === 'depth') ? limit : null;
     const limit_nodes = (limit != null && config.analysis_limit_mode === 'nodes') ? limit : null;
     // the HTTP Remote Engine cannot stream, so it never rides the hour-long rail

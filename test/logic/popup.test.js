@@ -3069,13 +3069,13 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
 // ---- audit 3.1.329 NATIVE-1 (= CLICK-1 = SYS-2): the HTTP Remote Engine never gets the hour-long rail, and nodes reach it ----
 {
     const psrc = panelSource();
-    const src_ANALYSIS_LIMIT_MAX = declsOf(psrc, ['ANALYSIS_LIMIT_MAX', 'analysis_limit_value']) + '\n';
+    const src_NO_LIMIT = declsOf(psrc, ['NO_LIMIT', 'analysisLimit']) + '\n';
     const nm = (psrc.match(/const (NATIVE_MAX_RT|REMOTE_HTTP_MAX_RT) = \d+;/g) || []).join(' ');   // the caps the lines below read
     const c = vm.createContext({});
     vm.runInContext(`var config = {}; const NATIVE_ENGINES = ['sf18-native', 'rodent-native'];
         function uses_native() { return NATIVE_ENGINES.includes(config.engine); }
         function searching_by_depth() { return false; }
-        ${nm} ${src_ANALYSIS_LIMIT_MAX}
+        ${nm} ${src_NO_LIMIT}
         ${declSrc(psrc, 'remote_search_limits')}
         function budget(open_ended, movetime, want_multipv) {
             config.autoplay = !open_ended;
@@ -3113,13 +3113,13 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const psrc = panelSource();
     const bsrc = workerSource();
     // 1. the budget
-    const src_ANALYSIS_LIMIT_MAX = declsOf(psrc, ['ANALYSIS_LIMIT_MAX', 'analysis_limit_value']) + '\n';
+    const src_NO_LIMIT = declsOf(psrc, ['NO_LIMIT', 'analysisLimit']) + '\n';
     const consts = (psrc.match(/const (NATIVE_MAX_RT|REMOTE_HTTP_MAX_RT) = \d+;/g) || []).join(' ');
     const c = vm.createContext({});
     vm.runInContext(`var config = {}; const NATIVE_ENGINES = ['sf18-native'];
         function uses_native() { return NATIVE_ENGINES.includes(config.engine); }
         function searching_by_depth() { return false; }
-        ${consts} ${src_ANALYSIS_LIMIT_MAX}
+        ${consts} ${src_NO_LIMIT}
         ${declSrc(psrc, 'remote_search_limits')}
         function budget(open_ended, movetime, want_multipv) {
             config.autoplay = !open_ended;
@@ -3796,7 +3796,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
 // ---- audit 3.1.330 ENGINEA-1: depth mode on a native host or the Remote Engine searches to the depth, not the Search Time ----
 {
     const psrc = panelSource();
-    const src_ANALYSIS_LIMIT_MAX = declsOf(psrc, ['ANALYSIS_LIMIT_MAX', 'analysis_limit_value']) + '\n';
+    const src_NO_LIMIT = declsOf(psrc, ['NO_LIMIT', 'analysisLimit']) + '\n';
     const consts = (psrc.match(/const (NATIVE_MAX_RT|REMOTE_HTTP_MAX_RT) = \d+;/g) || []).join(' ');
     const c = vm.createContext({});
     vm.runInContext(`var config = {}, tt = false, depth_ceiling = null; const NATIVE_ENGINES = ['sf18-native'], TRAPDOOR_ENGINES = ['trapdoor-native'], CLOUD_ENGINES = ['cloud-chessapi'];
@@ -3804,7 +3804,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
         function uses_cloud() { return CLOUD_ENGINES.includes(config.engine); }
         function searching_by_depth() { return config.search_mode === 'depth' && config.compute_depth > 0; }
         function in_time_trouble() { return tt; }
-        ${consts} ${src_ANALYSIS_LIMIT_MAX}
+        ${consts} ${src_NO_LIMIT}
         ${declSrc(psrc, 'remote_search_limits')}
         function budget(open_ended, movetime, want_multipv) {
             config.autoplay = !open_ended;
@@ -7660,7 +7660,7 @@ const G1 = (() => {
     const chessSrc = fs.readFileSync(ROOT + '/lib/chess.js', 'utf8');
     const fn = (name) => {
         const m = new RegExp(`^(?:async )?function ${name}\\(`, 'm').exec(src);
-        if (!m) throw new Error('G1: no function ' + name);
+        if (!m) return declSrc(src, name) + '\n';   // taken from the store or the texts, or an error
         const line = src.slice(m.index, src.indexOf('\n', m.index) + 1);
         const depth = (line.match(/\{/g) || []).length - (line.match(/\}/g) || []).length;
         if (depth === 0 && line.includes('{')) return line;   // a one-line function
@@ -7808,19 +7808,19 @@ const G1 = (() => {
         run(c, `config.arrow_palette = 'custom'; forced_ramp(true).join()`) === '#ff0000,#db0000,#b80000');
 }
 
-// ---- G1: analysis_limit_value / analysis_go_args / searching_by_depth ----
+// ---- G1: analysisLimit / analysis_go_args / searching_by_depth ----
 {
     const {ok, make, run} = G1;
-    const c = make(['=ANALYSIS_LIMIT_MAX', 'analysis_limit_value', 'analysis_limit_position', 'analysis_go_args', 'searching_by_depth'],
+    const c = make(['=NO_LIMIT', 'analysisLimit', 'analysis_limit_position', 'analysis_go_args', 'searching_by_depth'],
         `var config = {analysis_limit_mode: 'time', analysis_limit: 61, search_mode: 'time', compute_depth: 16};`);
     ok('G1: position 61 (and junk) is no limit in every mode',
-        run(c, `[analysis_limit_value('time', 61), analysis_limit_value('depth', 99), analysis_limit_value('nodes', 'x')].map(String).join()`) === 'null,null,null');
+        run(c, `[analysisLimit('time', 61), analysisLimit('depth', 99), analysisLimit('nodes', 'x')].map(String).join()`) === 'null,null,null');
     ok('G1: time is whole seconds in ms, depth is plies, clamped at 1; 0 clamps to 1 like the slider',
-        run(c, `[analysis_limit_value('time', 5), analysis_limit_value('depth', -3), analysis_limit_value('time', 1.4), String(analysis_limit_value('depth', 0))].join()`) === '5000,1,1000,1');
+        run(c, `[analysisLimit('time', 5), analysisLimit('depth', -3), analysisLimit('time', 1.4), String(analysisLimit('depth', 0))].join()`) === '5000,1,1000,1');
     ok('LIMIT-ZERO: only a missing or non-numeric position is no limit; a stored 0 is position 1 in every mode',
-        run(c, `[analysis_limit_value('time', 0), analysis_limit_value('depth', '0'), analysis_limit_value('nodes', 0), analysis_limit_value('time', null), analysis_limit_value('time', undefined), analysis_limit_value('time', ''), analysis_limit_value('time', -Infinity), analysis_limit_value('time', Infinity)].map(String).join()`) === '1000,1,1000000,null,null,null,1000,null');
+        run(c, `[analysisLimit('time', 0), analysisLimit('depth', '0'), analysisLimit('nodes', 0), analysisLimit('time', null), analysisLimit('time', undefined), analysisLimit('time', ''), analysisLimit('time', -Infinity), analysisLimit('time', Infinity)].map(String).join()`) === '1000,1,1000000,null,null,null,1000,null');
     ok('G1: nodes are log-spaced 1M..1B',
-        run(c, `[analysis_limit_value('nodes', 1), analysis_limit_value('nodes', 60), analysis_limit_value('nodes', 30)].join()`) === '1000000,1000000000,' + Math.round(1e6 * Math.pow(1000, 29 / 59)));
+        run(c, `[analysisLimit('nodes', 1), analysisLimit('nodes', 60), analysisLimit('nodes', 30)].join()`) === '1000000,1000000000,' + Math.round(1e6 * Math.pow(1000, 29 / 59)));
     ok('G1: analysis_go_args: infinite is null, else the unit of the mode',
         run(c, `const out = [String(analysis_go_args())]; config.analysis_limit = 10; out.push(analysis_go_args());
                config.analysis_limit_mode = 'depth'; out.push(analysis_go_args()); config.analysis_limit_mode = 'nodes'; config.analysis_limit = 1; out.push(analysis_go_args()); out.join('|')`)
@@ -9334,7 +9334,7 @@ const G1 = (() => {
     const unquoted = tags.filter(t => /\s[\w-]+=(?!['"])/.test(t));
     ok('DRAWMOVE-1: every attribute of the arrow markup is quoted', unquoted.length === 0, unquoted);
 }
-// ---- LIMIT-ZERO: the panel's config read keeps a stored 0 (`|| 61` turned it into No Limit before analysis_limit_value saw it) ----
+// ---- LIMIT-ZERO: the panel's config read keeps a stored 0 (`|| 61` turned it into No Limit before analysisLimit saw it) ----
 {
     const src = panelSource();
     ok('LIMIT-ZERO: the panel keeps a stored 0; only a value that is not there gets the default',
