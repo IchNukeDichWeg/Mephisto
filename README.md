@@ -19,7 +19,7 @@ variant with the shrinking board.
 
 Click the toolbar icon for a floating panel that stays open while you play.
 
-<img src="docs/analysis-lines.png" alt="Analysis with five candidate lines drawn on the board" width="82%">
+<img src="https://raw.githubusercontent.com/IchNukeDichWeg/Mephisto/master/docs/analysis-lines.png" alt="Analysis with five candidate lines drawn on the board" width="82%">
 
 [Fair play](#fair-play---read-this-first) · [Install](#install) · [Engines](#engines) · [Features](#features) ·
 [Sites](#supported-sites) · [Trap Door Chess](#trap-door-chess) · [Settings](#settings-reference) · [Error codes](#error-codes) · [Footprint](#page-footprint) · [Roadmap](#roadmap)
@@ -123,7 +123,7 @@ the one exception, and it is opt-in.
 | **Rodent IV (native)** | A character engine with 36 personalities (Tal, Petrosian, Pawnsacker...) picked in Settings. Build once with `native-host/build-rodent.sh`, then run the installer. |
 | **Stockfish 18 / 17.1 (online)** | Server-side Stockfish over HTTPS for a machine that cannot run one locally. **The position leaves your machine on every move** (one line only), so a local engine is faster and private. |
 
-<img src="docs/maia3.png" alt="Maia with the 600-2600 rating slider" width="49%"> <img src="docs/variants.png" alt="Atomic on Lichess, analysed by Fairy-Stockfish" width="49%">
+<img src="https://raw.githubusercontent.com/IchNukeDichWeg/Mephisto/master/docs/maia3.png" alt="Maia with the 600-2600 rating slider" width="49%"> <img src="https://raw.githubusercontent.com/IchNukeDichWeg/Mephisto/master/docs/variants.png" alt="Atomic on Lichess, analysed by Fairy-Stockfish" width="49%">
 
 *Maia's live rating slider · Atomic analysed by Fairy-Stockfish*
 
@@ -175,9 +175,9 @@ own sections below.
 - **Panel opacity and docking**, remembered per site, plus an optional **material balance** and **square-control
   heatmap**.
 
-<img src="docs/multiple-lines.png" alt="Three candidate lines, each with its own coloured arrow" width="49%"> <img src="docs/opening-explorer.png" alt="The opening explorer, with each book move drawn on the board" width="49%">
+<img src="https://raw.githubusercontent.com/IchNukeDichWeg/Mephisto/master/docs/multiple-lines.png" alt="Three candidate lines, each with its own coloured arrow" width="49%"> <img src="https://raw.githubusercontent.com/IchNukeDichWeg/Mephisto/master/docs/opening-explorer.png" alt="The opening explorer, with each book move drawn on the board" width="49%">
 
-<img src="docs/read-from-screen.png" alt="Reading a position straight off a YouTube video" width="70%">
+<img src="https://raw.githubusercontent.com/IchNukeDichWeg/Mephisto/master/docs/read-from-screen.png" alt="Reading a position straight off a YouTube video" width="70%">
 
 *Three candidate lines · the explorer's book moves · reading a position off a YouTube video, naming its
 least-confident squares.*
@@ -197,208 +197,53 @@ a limit pauses while its tab is hidden for more than a minute.
   rule.
 - **Export** writes one self-contained file: board, FEN, line, chart and the numbers behind it.
 
-### Game review (offline)
+### Game Review
 
 **Settings → Game Review.** Paste a PGN, load a `.pgn`, or fetch recent games from Chess.com's or Lichess's public API.
 The game you are playing gets there in one click: **Review Game** on the panel's Tools tab.
-**Nothing leaves your machine**: the search runs in the extension's own engine.
 
-- **Any game type** - chess, Chess960, the Fairy variants, and **4-player** PGN4 through Tetrarch.
-- **Any engine at your budget** - bundled WASM or a native host, a fixed depth (default 16) or a time per move, 2-10
-  lines. **CPU use** runs a pool of one-thread engines: Low 1, Normal a quarter of your cores (2 to 4), High half of
-  them (up to 8). On an 18-core Mac a Standard review of a 44-move game took 35-41s with 2 engines, 21s with 4 and
-  16s with 8, at about 0.7 GB per engine. A depth review gives the same grades on every run at every level: each
-  position is searched from an empty engine memory, which costs about 5% (three Normal runs, identical grades;
-  several native engines still vary). A **Preset** picks the depth: Quick 12, Standard 16 or
-  Deep 18 (a 44-move game took about 5s, 30s and 70s with two engines). chess.com's Game Review searches at depth 22; set that as a
-  custom budget when you want the two accuracy numbers to come from the same search, and expect a much longer wait.
-- **Use evaluations in the PGN** (off by default) - Review Game sends the panel's own evaluations along, and a game
-  that somebody analysed on Lichess has them too. When at least nine moves in ten carry one, the review takes those
-  numbers and searches only the bad moves, the claimed brilliant ones and the gaps. In a test on six games (two with
-  the panel's evaluations, four from Lichess) at depth 14 that took 1.5-7 s, against 7-11 s for the full search.
-  Measured against a depth-20 review, both found 49 of the 55 mistakes, misses and blunders; the full search called
-  5 other moves that, the PGN's evaluations 2. With inaccuracies counted in, they found 76 and the full search 80 of 95.
-  There is no Great, some Best moves read Excellent, and the engine-match numbers, Fit Humanize and the written
-  explanations need the full search. The report says where its numbers come from.
-- **Accuracy** on Lichess's formula: the same evals give Lichess's number, within its rounding. **Move quality** uses Lichess's win% curve with a wider ceiling (past +10 or with a mate on the board) and the same bands the panel judges live moves by, scaled by the
-  mover's rating from the PGN, as chess.com's own classifier does: a loss counts x0.73 at 800 and x1.41 at 3000, and a
-  game without ratings is graded as before. The panel has no rating to go by, so on a rated game a review can grade a
-  move one band away from what the panel said live. A **Miss** in a review is a chance the opponent gave you and you
-  did not take: their last move gave away 7+ win% and yours gave 7+ back. The panel still calls a dropped winning
-  position a Miss. Mephisto also has its own rule for chess.com's **Tricky** (!?), but it is switched
-  off. The rule marks a Good move or an Inaccuracy that sacrifices material or threatens a fork or mate that the
-  engine's own move does not. It never marks a retreat or a recapture, and when the human model ran, it skips that
-  model's first choice. On 2,460 lichess games, chess.com's own classifier with their human-move model marked 28 of
-  176,216 moves Tricky, about one per 88 games. The rule marked 1,369 and caught 14 of the 28. For 12 of the 28 it
-  finds no sacrifice, fork or mate threat at all: there their human model makes the call. So Tricky comes only from
-  chess.com's classifier (below). Each player card also splits
-  accuracy into opening, middlegame and endgame, at the phase lines the eval graph draws.
-- **Key moments** under the eval graph: the five biggest swings of the game, click one to jump there. **‹ Mistake**
-  and **Mistake ›** under the board (or Shift+arrows) step through the inaccuracies and worse; when you fetched the
-  game by your username, only through your own moves.
-- **Retry** on a mistake, miss or blunder (the button beside the move, or ↻ on its key moment) puts the board back
-  one move and lets you play your own. It is graded the same way as the game's moves: from the stored engine line
-  when your move is one of them, otherwise from one search of the position after it, on the review's budget. The
-  engine's lines stay hidden until you have moved.
-- **My mistakes** keeps your own games as you review them, so you can practise what went wrong. Put your usernames in
-  the box and it knows which side was yours; only that side's mistakes, misses and blunders are kept. **Practise my
-  mistakes** shows the position before each one and you play a better move, graded as in Retry. Good or better counts
-  as solved, on the first try only. A mistake you solve comes back after 1, 3, 7, 21 and then 60 days; one you miss
-  comes back the next time you practise. Only standard chess is kept, and only reviews by
-  Mephisto's own engines, not those by chess.com's classifier. The games stay on this computer, one button deletes them
-  all, and the switch turns the keeping off.
-- **My history**, below it, shows your score, accuracy and mistakes per game by month, and by opening for each side. A
-  row needs at least 10 games. Accuracy and mistakes depend on how deep the engine looked, so they come only from the
-  largest group of games reviewed with the same engine and search limit, and the note says how many that is.
-- **Eval graph**, **openings named offline** with their ECO code and the move that left theory (from a bundled copy
-  of [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings), CC0) and **think time** from the
-  `[%clk]` comments: a strip under the graph shows the seconds each move took (the TimeControl increment added back),
-  with inaccuracies and worse in their colour.
-- **Human model** (optional) reports where your move sat in Maia's ranking. **Strength estimate** (optional) finds
-  which rating best explains the moves played. It estimates strength; it is not a fair-play measurement.
-  In a game with ratings in its PGN it also tags mistakes, misses and blunders. **Findable at 1500** means the human
-  model at that rating plays a good move there. **Hard at 1500** means it finds none, up to about 600 points higher.
-  **Findable only** under the board then makes the mistake buttons stop at the first kind. Of 100 such mistakes by
-  players rated 1000 to 2000, 41 were findable and 46 hard; the rest get no tag.
-- **Explain the moves** (optional) - chess.com's explanation engine writes a sentence per move and a line about the
-  game, over this review: their words, our numbers. It needs the same offline download as the classifier below. Where
-  their grade of a move differs from ours, the report keeps both.
-- **Fair-play indicators** - engine-match rate over real choices, sharp positions, longest streak, accuracy uniformity,
-  whether long thinks went to hard positions. **Measurements, never a verdict.**
-- **Mistakes next to your rating** - after **Analyse all games**, each player's card shows their mistakes and blunders
-  per 100 moves next to the usual number for lichess players with that rating at that speed: for the whole game, for the
-  opening, middlegame and endgame, and for moves with under 10% of the clock left. It says "more than usual" only when
-  chance does not explain the gap. Over 40 games that takes about a third more errors in the whole game, and half to
-  four fifths more in a single phase. The usual numbers come from 39,027 lichess games
-  and were adjusted on 192 games by players rated 1500 to 2100, so outside that range they are less certain. It needs
-  rated games of standard chess with a time control, and a chess.com rating is a different scale. An error here is a
-  move that loses 10 points of win chance or more at any rating, while the grades in the move list get stricter as the
-  rating rises, so the two counts can differ.
-- **Analyse all games** in a file in one pass, **export** the report as one file, or **share** it as an annotated PGN,
-  a 1200x630 share card, or an import to lichess (which publishes the game and asks first). An anonymous lichess import
-  drops every glyph, eval and comment (measured), so use **Add to my study** (a token with the `study:write` scope) to
-  keep them.
-- **Fit Humanize to a player** - counts a player's centipawn losses in the Humanize bands to get the move mix that
-  reproduces them. It sets sliders that play only with **Err Like Your Rating** off.
+- **Offline review** - the search runs in the extension's own engine, and nothing leaves your machine. It takes chess,
+  Chess960, the Fairy variants and 4-player games, with a bundled or a native engine at your budget.
+- **The report** - accuracy on Lichess's formula, move quality, the eval graph with the five biggest swings, the opening
+  by name and the think time of every move. Export it as a file, an annotated PGN or a share card.
+- **Your mistakes** - **Retry** one on the board, practise those of your own games later, and see your score and
+  accuracy by month and by opening.
+- **Human model** (optional) - where your moves sat in Maia's ranking, and which mistakes a player of your rating can
+  find. The fair-play indicators are **measurements, never a verdict**.
+- **chess.com Game Review** - their own review on Mephisto's board, from your own chess.com account.
+- **chess.com's classifier, offline** - their move grades on your machine, without a limit. On nine games it agreed with
+  their free card on 96.2% of all plies, and on 77.4% without the book moves.
 
-<img src="docs/game-review.png" alt="The game review page" width="70%">
+<img src="https://raw.githubusercontent.com/IchNukeDichWeg/Mephisto/master/docs/game-review.png" alt="The game review page" width="70%">
 
-### chess.com Game Review
-
-**chess.com's own Game Review, on Mephisto's board:** the real service, not an imitation. Load a game, press **Ask
-Chess.com**, and every move comes back with chess.com's verdict, the coach's commentary, both accuracies and the named
-opening, plus the centipawn score behind the eval bar and graph.
-
-It runs on **your own chess.com account**, as their site does (Diamond reviews without limit; a free account gets the
-free-tier allowance). Being signed in to chess.com in the browser is the whole requirement, with no token or password.
-The PGN goes to chess.com; the [offline review](#game-review-offline) uploads nothing.
-
-Every review asks for chess.com's Standard strength. On a Diamond account with the cache defeated, their endpoint
-returned a byte-identical review for all four strength tiers, so there is no tier to pick.
-
-### chess.com's classifier, offline
-
-**chess.com's own move classifier, running on your machine: free, unlimited, network off.** It downloads chess.com's
-engines and explanation engine and drives them the way their site does, so the verdicts are theirs: Book, Brilliant,
-Great, Best, Excellent, Good, Tricky, Forced, Inaccuracy, Mistake, Miss, Blunder, with the accuracies and a one-line
-commentary. Their newest class, **Tricky** (!?), also needs chess.com's human-move model, a separate 11.4 MB download
-(**Download model** in the same section, **Remove model** deletes it). Without the model no move is Tricky. On 150
-lichess games (9,819 plies), their engine 1.130.70 with the model graded 2 moves Tricky and changed 2 Best moves to
-Great; the other 9,815 grades stayed the same. Build 1.124.57 asks for a model chess.com no longer serves, so
-Mephisto now uses 1.130.70 or newer. An older build you already downloaded is deleted, and the engine has to be
-downloaded again. A Tricky in chess.com's online review also shows as Tricky.
-
-These numbers were measured with build 1.124.57 on nine diverse games (337 plies, ratings 1080-2812), each also
-reviewed by chess.com itself. Build 1.130.70 has not been measured on these games; on the 150 games above it changed 4
-of 9,819 grades. **Decision
-plies** exclude book moves, which both sides get free:
-
-| what it reproduces | all plies | decision plies |
-|---|---|---|
-| **Post-game review** vs chess.com's free card | **96.2%** | **77.4%** |
-| chess.com's free card vs **itself**, run twice | 94.1% | 64.2% |
-| **Deep** vs their full **paid** Game Review | **86.7%** | **73.7%** |
-| **Maximum / Standard / Fast** vs the same | 84.9 / 83.7 / 83.1% | 70.2 / 67.8 / 66.7% |
-| *their own free card* vs their own paid review | *76.6%* | *53.8%* |
-
-The post-game tier reproduces their card **more often than two of chess.com's own runs agree with each other**. Feeding
-the classifier chess.com's *own* centipawns reaches 88.7%, not 100%, because their reply carries no second line.
-
-<details>
-<summary>the five budgets, and the two downloads</summary>
-
-The budgets are chess.com's **own depths**: 18 / 22 / 24 / 26 map onto Fast / Standard / Deep / Maximum in their bundle.
-The post-game tier is their Stockfish 18 Lite at depth 10 with 2 lines, which is what their free card runs locally. The
-four Game Review tiers run their Stockfish **16.1** (16.8cp mean difference from their review, against 24.3cp for 16,
-despite the "Stockfish 16" label). **Deep is the one to pick**, not Maximum: d24 measures higher than d26 and costs less.
-MultiPV 3 scored worse than 2, and a 256 MB hash made no difference.
-
-The classifier (28.7 MB) and their Stockfish are fetched from chess.com on request rather than shipped, then cached.
-After that the review runs **with chess.com unreachable** (verified with the network cut), and the game never leaves
-the machine.
-
-An earlier version of the table above claimed 95-96%. That campaign was 83% book moves, which is free agreement. The
-software did not change, the measurement did.
-
-</details>
+How each part works and what it was measured against: [docs/game-review.md](https://github.com/IchNukeDichWeg/Mephisto/blob/master/docs/game-review.md).
 
 ### Automated play
 
-- **Moves** - who makes the move, one at a time: **Autoplay** plays the engine's move, **Help Mode** draws the arrows on
-  the site's board instead, **Manual Mode** plays on your key, and **Hand & Brain** names the piece and leaves the move
-  to you. The panel keeps its own toggles and hotkeys for these; switching one on switches the others off.
-- **Premove** (safe) - certifies a reply to the opponent's *predicted* move by finding the same move at depth 13, depth
-  14 and the latest depth. A match fires instantly and anything else searches normally, so a wrong guess costs nothing.
-  Forced moves and true recaptures queue as a real site premove.
-- **Pondering** - searches the opponent's top 5 replies at full threads during their think. Off, their turn is capped at
-  two threads (premove certification needs depth 14).
-- **Play Book Moves** - the opening from the Explorer, weighted-random among replies with 20+ games and within 40cp of
-  best. **Your own opening book** - load a Polyglot `.bin` to play from that instead.
-- **Player book** - an opening book built from a real person's public games and *played*, weighted by how often they
-  played each move. Use your own username for your repertoire or anyone else's to borrow theirs (`lichess:name` or
-  `chesscom:name`).
-- **Opponent prep** - what *this* opponent has played in the position, from their recent public games. The extension's
-  worker makes the lookup, so your game tab never carries a request about the person you are playing.
-- **Endgame tablebase** (off by default) - at 7 pieces or fewer the position is solved, so it outranks engine and book.
-  Point it at your own Syzygy files and it answers off disk, also offline. Positions with 5 pieces or fewer are still
-  sent to lichess when it can be reached, because Syzygy files hold no mate distance, and so are bigger ones your files
-  hold without DTZ. **Download tables** fetches them from lichess into that folder: **3-4-5 men (0.9 GB), 6 men (149 GB)
-  or both**, as **WDL, DTZ or both** (WDL says won/drawn/lost; DTZ converts a win and is most of the size, and
-  DTZ only works beside the WDL files). The browser reads the folder up to 5 men; 6 and 7 men need the **Host Path** and a
-  [native host](#full-power-native-engines-optional). A stopped download resumes. The lichess lookup is the fallback.
-- **Tablebase Display** - **Both** (default) draws the tablebase move as an amber arrow beside the engine's lines and
-  prints both readings (`Score: 2.31 at depth 24 / Tablebase: winning, DTZ 27`). **Tablebase only** and **Engine only**
-  show one. Display only: the tablebase move is proved and the engine's is not, so it is always the move played.
-- **Refute your mistakes** - when a move of yours grades an inaccuracy or worse, the line that punishes it is drawn on the
-  board.
-- **Time Trouble Mode** - below a threshold you set, the search is capped and the simulated delay drops to the floor a
-  click needs. At ten seconds it is the cursor travel that loses games, not the depth.
-- **Auto Resign** / **Auto Draw Offer** - end a game that is over. The score has to stay below your resign threshold
-  (or within a fifth of a pawn, for a draw) for three of *your* turns running; it presses the site's own button, once
-  per game.
-- **Grind Mode** / **Accept Rematch** - with Autoplay on, Grind Mode starts the next game when one ends, after the Grind
-  Delay, and Accept Rematch takes the opponent's rematch offer after a one-to-three-second pause (lichess only so far;
-  your own offer is never touched). With both on, a rematch offered before the delay runs out wins. Closing the panel stops both.
-  Grind Mode can also stop by itself: after a number of games in a row, after a number of games a day, or when nobody has
-  touched the mouse or keyboard for some minutes. All three are off (0) until you set them, and they hold a rematch too.
-- **Complexity Clock** - thinks longer when the top two lines are within 15cp (1.6x) and shorter when one move is 250cp
-  clear (0.6x). **Human Move Times** draws the think from a log-normal shape instead of a flat band: most moves are
-  quick, a few take several times the median, none takes zero.
-- **Fighter playstyle** - for a game you cannot afford to draw. A move that draws on the spot (threefold, fifty-move,
-  stalemate, insufficient material) is passed over for the best move that does not, if it costs at most 30
-  centipawns.
-- **Session Stats** - games, moves, the average delay each move really waited, and your accuracy across the session.
-- **Manual Mode** thinks indefinitely and plays only on your key. **Background Play** (off) defers moves that come due
-  while the tab is hidden. With it off, an analysis on an in-browser engine pauses after ten seconds in a hidden tab
-  and goes on when you come back, so positions passed meanwhile get no evaluation. After five minutes in a hidden tab
-  with Autoplay off too, the engine's memory is freed; it loads again, with a new hash, when you come back.
-- **Analysis Limit** ends a search no move waits for. With none set, an in-browser engine stops after 30 seconds on a
-  position you only look at, and a native engine after 8. Manual Mode and Ponder go on. The slider goes up to No Limit;
-  in the panel it stands where Search Time is, while the panel only analyses.
+- **Moves** - who makes the move: **Autoplay** plays the engine's, **Help Mode** draws the arrows on the site's board,
+  **Manual Mode** plays on your key, and **Hand & Brain** names the piece and leaves the move to you.
+- **Premove** - has a checked answer to the opponent's predicted move ready. A wrong guess costs nothing.
+- **Pondering** - searches the opponent's top 5 replies during their think.
+- **Play Book Moves** - the opening from the Explorer, or from your own Polyglot `.bin`.
+- **Player book** - an opening book built from a real person's public games.
+- **Opponent prep** - what this opponent has played in the position, from their recent public games.
+- **Endgame tablebase** (off by default) - solved positions at 7 pieces or fewer, from your own Syzygy files or from
+  lichess.
+- **Refute your mistakes** - draws the line that punishes a bad move of yours.
+- **Time Trouble Mode** - a capped search and the shortest delay below a clock time you set.
+- **Auto Resign** / **Auto Draw Offer** - end a game that is over.
+- **Grind Mode** / **Accept Rematch** - start the next game, with limits you can set.
+- **Complexity Clock** and **Human Move Times** - longer thinks on close decisions, spread like a person's.
+- **Fighter playstyle** - passes over a move that draws on the spot, for 30 centipawns at most.
+- **Session Stats** - games, moves, the average delay and your accuracy across the session.
+- **Background Play** and **Analysis Limit** - what may still search in a hidden tab, and when a search that no move
+  waits for ends.
+
+How each one works: [docs/automation.md](https://github.com/IchNukeDichWeg/Mephisto/blob/master/docs/automation.md).
 
 ### Humanize
 
-<img src="docs/humanize.png" alt="The move mix and move-quality thresholds, with live accuracy estimates" width="70%">
+<img src="https://raw.githubusercontent.com/IchNukeDichWeg/Mephisto/master/docs/humanize.png" alt="The move mix and move-quality thresholds, with live accuracy estimates" width="70%">
 
 Humanize makes the engine play like a person at a chosen rating instead of always playing its top move.
 
@@ -421,7 +266,7 @@ Humanize makes the engine play like a person at a chosen rating instead of alway
 - **Scale Errors to the Clock** and **Think Like Your Time Control** (optional) - tie error rates and think times to the
   clock.
 
-How each option works and what it was measured against: [docs/humanize-details.md](docs/humanize-details.md).
+How each option works and what it was measured against: [docs/humanize-details.md](https://github.com/IchNukeDichWeg/Mephisto/blob/master/docs/humanize-details.md).
 
 **Timing.** Moves are quick when obvious and through the opening, long in critical positions, and instant for true
 recaptures, forced moves and your first move. **Clock Pacing** picks one of two modes (the panel's Clock Mode and Mirror
@@ -435,12 +280,12 @@ between that number and twice it, at random.
 
 ### Puzzles
 
-<img src="docs/puzzle-database.png" alt="3999 - as high as the Lichess puzzle rating goes" width="49%"> <img src="docs/hotkeys.png" alt="The hotkeys page, each action rebindable" width="49%">
+<img src="https://raw.githubusercontent.com/IchNukeDichWeg/Mephisto/master/docs/puzzle-database.png" alt="3999 - as high as the Lichess puzzle rating goes" width="49%"> <img src="https://raw.githubusercontent.com/IchNukeDichWeg/Mephisto/master/docs/hotkeys.png" alt="The hotkeys page, each action rebindable" width="49%">
 
-<img src="docs/puzzle-database.gif" alt="Hardest (+600) puzzles solved back to back, from the database rather than searched" width="70%">
+<img src="https://raw.githubusercontent.com/IchNukeDichWeg/Mephisto/master/docs/puzzle-database.gif" alt="Hardest (+600) puzzles solved back to back, from the database rather than searched" width="70%">
 
 *3999 is the ceiling · every action rebindable · hardest (+600) puzzles back to back, from the database rather than
-searched ([full clip](docs/puzzle-database.mp4)).*
+searched ([full clip](https://github.com/IchNukeDichWeg/Mephisto/blob/master/docs/puzzle-database.mp4)).*
 
 **Puzzle Mode** optimises for solving speed. A puzzle page ships no move list, so the position is rebuilt from the
 pieces alone: en passant from the last-move highlight, castling rights from the king and rook still at home.
@@ -455,35 +300,7 @@ database*, *Read from the page* and *Read from the page (debugger)*. A solution 
 *and* belongs to the position on the board. Some chess.com modes fetch puzzles too early to watch; the debugger option
 catches them through Chrome's debugger, at the cost of the yellow "being debugged" bar.
 
-<details>
-<summary><b>Importing the Lichess database</b> - about a gigabyte, roughly half an hour, once</summary>
-
-Not bundled. Download `lichess_db_puzzle.csv.zst` from [database.lichess.org](https://database.lichess.org/#puzzles),
-decompress it (`unzstd lichess_db_puzzle.csv.zst` - browsers have no zstd decoder), then pick the `.csv` under
-**Settings → Puzzles → Puzzle Database**. About six million positions, live count as it goes, nothing sent anywhere.
-An interrupted import loses nothing - run it again and it fills in the rest.
-</details>
-
-<details>
-<summary><b>Building your own Chess.com puzzle CSV</b> - the format the importer accepts</summary>
-
-**The header row is required and must begin with `fen3`** - that is the only thing distinguishing a Chess.com file
-from a Lichess one. Columns, in this order: `fen3,id,rating,initialFen,tcnMoveList,colorOfUser,pgn,passRate,averageSeconds,gameLiveId,gameId`.
-Only `fen3` (board + side + castling, the first two fields are the key), `id`, `rating` (optional, shown in the panel),
-`tcnMoveList` and - for rated tactics - `colorOfUser` are read; `daily-N` rows carry SAN in the move column and need
-`initialFen`.
-
-**Whose move comes first differs by row type**, and getting it wrong shifts every solution by a ply: a rated tactic's
-`fen3` is the *opponent* to move, so the importer applies that setup move and keys on the position after it, while a
-`daily-` row's side to move **is** the solver.
-
-**TCN** is two characters per move, index `0` = `a1`, `63` = `h8`, over
-`abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!?{~}(^)[_]@#$,./&-*++=`. A promotion pushes the
-destination past 63: the piece is `"qnrbkp"[(to - 64) / 3]` and the destination `from ± 8 + ((to - 64) % 3) - 1`.
-
-Write real CSV (the `pgn` column holds literal newlines and doubled quotes), key on board + side to move only,
-and branch on `id` before choosing an encoding. Unreadable rows are skipped, not fatal.
-</details>
+How to import the Lichess database, and the format of a Chess.com puzzle file: [docs/puzzles.md](https://github.com/IchNukeDichWeg/Mephisto/blob/master/docs/puzzles.md).
 
 ### The panel
 
@@ -501,7 +318,7 @@ carries the panel's own `{[%eval] [%depth]}`. An **engine health dot** shows whe
 
 ## Supported sites
 
-<img src="docs/taketaketake.png" alt="TakeTakeTake, whose board is a WebGPU canvas with no DOM to scrape" width="70%">
+<img src="https://raw.githubusercontent.com/IchNukeDichWeg/Mephisto/master/docs/taketaketake.png" alt="TakeTakeTake, whose board is a WebGPU canvas with no DOM to scrape" width="70%">
 
 *TakeTakeTake, whose board is a WebGPU canvas with no DOM to scrape.*
 
@@ -582,7 +399,7 @@ Chess.com's **4-player chess** (`/variants/4-player-chess`) is analysed by
 [Tetrarch](https://github.com/IchNukeDichWeg/Tetrarch), a purpose-built engine for 14×14 four-seat boards. Pick
 **Tetrarch (4-player)** in the engine dropdown; the panel switches to it on a four-player board and back when you leave.
 
-<img src="docs/four-player.png" alt="Four-player chess on Chess.com, with the 14x14 panel board and the suggested move drawn on it" width="70%">
+<img src="https://raw.githubusercontent.com/IchNukeDichWeg/Mephisto/master/docs/four-player.png" alt="Four-player chess on Chess.com, with the 14x14 panel board and the suggested move drawn on it" width="70%">
 
 *Teams mode - the panel's own 14×14 board, rotated so you sit at the bottom, with the engine's move drawn on it.*
 
@@ -651,7 +468,7 @@ Mephisto is an **analysis board for Trap Door Chess** (also written Trapdoor Che
 board shrinks. With a Trap Door engine it shows the best move, the evaluation and several lines, on its own Analysis page
 and on chess.com.
 
-<img src="docs/trap-door.png" alt="Trap Door Chess analysis board in Mephisto: the outer ring that will drop is tinted, with the best moves and evaluation of a Trap Door engine" width="75%">
+<img src="https://raw.githubusercontent.com/IchNukeDichWeg/Mephisto/master/docs/trap-door.png" alt="Trap Door Chess analysis board in Mephisto: the outer ring that will drop is tinted, with the best moves and evaluation of a Trap Door engine" width="75%">
 
 *Trap Door on the Analysis page: the tinted ring drops after Black's move 12.*
 
@@ -744,7 +561,7 @@ that page and writes to the same storage; Eval Bar, Eval History, Variant, Table
 the Maia opponent's rating are only in the panel. Everything but the engine applies to the next move without
 a reload; for a new engine, close the panel in an open game tab and open it again. **Every setting
 has a short help behind its (i), in all fourteen languages.** Where the short help leaves something out, its More link
-goes to the long text in [docs/settings.md](docs/settings.md).
+goes to the long text in [docs/settings.md](https://github.com/IchNukeDichWeg/Mephisto/blob/master/docs/settings.md).
 
 Five are worth knowing before you go looking:
 

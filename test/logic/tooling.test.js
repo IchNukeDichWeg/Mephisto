@@ -258,13 +258,29 @@ const runNodeEnv = (env, ...args) => new Promise(res => require('child_process')
        !/beside Mephisto's parent folder/.test(readme) && (readme.match(/beside the Mephisto folder \(in the same parent folder\)/g) || []).length === 2
        && !/beside this repo's parent folder/.test(ps1) && /beside the Mephisto folder \(in the same parent\s+folder\)/.test(ps1));
 }
+// ---- the README is in the zips and docs/ is not: its links go to GitHub, and every link leads somewhere ----
+{
+    const read = (f) => fs.readFileSync(ROOT + '/' + f, 'utf8'), docs = fs.readdirSync(ROOT + '/docs').filter(f => f.endsWith('.md') && f !== 'RELEASES-ARCHIVE.md').map(f => 'docs/' + f);
+    const slug = (h) => h.trim().toLowerCase().replace(/[^\p{L}\p{N}\- _]/gu, '').replace(/ /g, '-');
+    const anchors = (f) => [...[...read(f).matchAll(/^#+ (.+)$/gm)].map(m => slug(m[1])), ...[...read(f).matchAll(/<a id="([^"]+)"/g)].map(m => m[1])];
+    const HERE = /^https:\/\/(github\.com\/IchNukeDichWeg\/Mephisto\/blob|raw\.githubusercontent\.com\/IchNukeDichWeg\/Mephisto)\/master\//;
+    const dead = ['README.md', ...docs].flatMap(from => [...read(from).matchAll(/\]\(([^)\s]+)\)|src="([^"]+)"/g)].map(m => m[1] || m[2])
+        .filter(to => HERE.test(to) || !/^https?:/.test(to))
+        .filter(to => {
+            if (from === 'README.md' && to.startsWith('docs/')) return true;
+            const [file, anchor] = to.split('#'), path = require('path');
+            const f = HERE.test(to) ? file.replace(HERE, '') : file ? path.normalize(path.join(path.dirname(from), file)) : from;
+            return !fs.existsSync(ROOT + '/' + f) || !!anchor && !anchors(f).includes(anchor);
+        }).map(to => `${to} in ${from}`));
+    eq('DOCS-LINKS: every link of the README and the docs leads to a file and a heading that exist, and the README has none into its own folder docs/', dead, []);
+}
 // ---- the README names settings by the labels the pages show ----
 {
     const labels = new Set(Object.values(JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8'))));
-    const named = [...['/README.md', '/.github/ISSUE_TEMPLATE/bug.yml'].map(f => fs.readFileSync(ROOT + f, 'utf8')).join('\n').replace(/\s+/g, ' ').matchAll(/Settings → ([^|.,;:)*]+)/g)]
+    const named = [...['/README.md', '/.github/ISSUE_TEMPLATE/bug.yml', '/docs/game-review.md', '/docs/automation.md', '/docs/puzzles.md', '/docs/humanize-details.md'].map(f => fs.readFileSync(ROOT + f, 'utf8')).join('\n').replace(/\s+/g, ' ').matchAll(/Settings → ([^|.,;:)*]+)/g)]
         .flatMap(m => m[1].split('→').map(x => x.trim()));
     const wrong = named.filter(x => !labels.has(x));
-    ok('README-LABELS: every "Settings → X" in the README and the bug form is a label of the English pages', named.length > 10 && wrong.length === 0, [named.length, wrong]);
+    ok('README-LABELS: every "Settings → X" in the README, the bug form and the docs is a label of the English pages', named.length > 10 && wrong.length === 0, [named.length, wrong]);
 }
 // ---- the 14 language files, the html and the calls in src fit together (node tools/i18n.mjs check) ----
 // This covers presence, {names}, html tags, order, the English at the call and unused keys for every text, so
@@ -345,11 +361,11 @@ const runNodeEnv = (env, ...args) => new Promise(res => require('child_process')
         [Array(2).fill('panel.z,panel.b,panel.tip.c'), 'Tiefe {n}', Array(2).fill('panel.tip.c'), 'panel.b exists already', 'panel.q is not in en.json']);
     })().catch(e => ok('I18N: the checks run', false, String(e.stack || e)));
 }
-// ---- audit 3.1.330 follow-up L44: the README's tablebase download line says DTZ needs WDL ----
+// ---- audit 3.1.330 follow-up L44: the tablebase download line of docs/automation.md says DTZ needs WDL ----
 {
-    const rd = fs.readFileSync(ROOT + '/README.md', 'utf8');
+    const rd = fs.readFileSync(ROOT + '/docs/automation.md', 'utf8');
     const line = rd.slice(rd.indexOf('**WDL, DTZ or both**'), rd.indexOf('**WDL, DTZ or both**') + 260);
-    ok('L44: the README offers "WDL, DTZ or both" and says DTZ only works beside the WDL files', /DTZ only works beside the WDL files/.test(line), line.slice(0, 200));
+    ok('L44: docs/automation.md offers "WDL, DTZ or both" and says DTZ only works beside the WDL files', /DTZ only works beside the WDL files/.test(line), line.slice(0, 200));
 }
 // ---- audit 3.1.331 RELEASETOOLS-2: with no earlier version tag the release script skips the glue diff instead of dying silently ----
 (async () => {

@@ -2369,8 +2369,8 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
     const cc = fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8');
     ok('REVIEWCORE-3 (3.1.333): the win% window of the move grades is +-2000', cc.includes('clamp(cp, -2000, 2000)'));
     // since P5 game accuracy IS lila's number (REVIEW-ACC); only the move grades keep the wider ceiling
-    ok('REVIEWCORE-3 (3.1.333): the README says accuracy is Lichess\'s and only move quality has the wider ceiling',
-       fs.readFileSync(ROOT + '/README.md', 'utf8').includes("**Accuracy** on Lichess's formula: the same evals give Lichess's number, within its rounding. **Move quality** uses Lichess's win% curve with a wider ceiling")); }
+    ok('REVIEWCORE-3 (3.1.333): docs/game-review.md says accuracy is Lichess\'s and only move quality has the wider ceiling',
+       fs.readFileSync(ROOT + '/docs/game-review.md', 'utf8').includes("**Accuracy** on Lichess's formula: the same evals give Lichess's number, within its rounding. **Move quality** uses Lichess's win% curve with a wider ceiling")); }
 // ---- audit 3.1.333 REVIEWCORE-5: top1, uniform and time need the same sample as the estimate ----
 {
     const c = vm.createContext({console}); c.self = c;
