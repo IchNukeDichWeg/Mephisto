@@ -9856,6 +9856,9 @@ const G1 = (() => {
             ok(`POPUP1-VIS-18: #${id} (an SVG only) has an English aria-label matching its key`, !!key && en === loc.en[key], [key, en]);
             if (key) used.add(key);
         }
+        // HTML keeps the first of two equal attributes: the second one's key is translated for nobody
+        const twice = (html.match(/<[a-z][^>]*>/g) || []).filter(t => { const n = (t.replace(/"[^"]*"/g, '""').match(/[\w-]+(?==)/g) || []); return new Set(n).size !== n.length; });
+        ok('no tag of the panel says an attribute twice', twice.length === 0, twice.map(t => t.slice(0, 60)));
         const steps = html.match(/<button class="qs-step"[^>]*>/g) || [];
         const bad = steps.filter(t => { const d = (/data-d="(-?1)"/.exec(t) || [])[1]; const key = (/data-i18n-aria="([^"]+)"/.exec(t) || [])[1];
             if (key) used.add(key);
