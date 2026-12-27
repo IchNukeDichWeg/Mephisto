@@ -248,8 +248,6 @@ function adoptPanelConfig(response) {
     // A COPY: in-page, `response.config` IS the panel's own object, and nothing written here may reach its settings
     config = {...response.config};
     if (config.python_autoplay_backend) refreshPageZoom();   // before its first click
-    // the latest move's own pace ends with that move; during it, the clicks still to come keep it
-    if (!moving) moveTiming = null;
     applyHideOpponent(!!config.hide_opponent); // follows the setting on every config push
     syncUserArrowWatch();                      // Evals on Your Arrows, likewise
     maybeCheckStreamer();   // opt-in; one lookup per opponent, skipped entirely when off
@@ -1458,7 +1456,9 @@ let movingWatchdog = null;
 let movingSince = 0;
 let movingBudget = 0;
 let movingSpeculative = false; // the in-flight session is a blind premove, not a real move
-let moveTiming = null;          // the paced think/move timing of the latest automove (fresh_timing)
+// The paced think/move timing of the latest automove (fresh_timing): every automove sets it, so settings that arrive
+// while it plays do not change its pace.
+let moveTiming = null;
 const pacing = () => moveTiming || config;   // where its four times are read; config keeps your own
 let moveGen = 0;               // identifies a session, so a superseded one can't clear its successor
 

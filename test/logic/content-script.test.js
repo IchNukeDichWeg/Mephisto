@@ -4158,7 +4158,8 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     ok('CONTENT1-RARE-12: ...and the Move Time setting (the drag gate) is still the raw one', mid.setting === 1000, mid);
     vm.runInContext('moving = false', c);
     vm.runInContext('push', c)({...RAW});
-    ok('CONTENT1-RARE-12: a push between moves takes the settings as they are', vm.runInContext('pacing().move_time', c) === 1000);
+    vm.runInContext('automove', c)();
+    ok('CONTENT1-RARE-12: the next move, sent without a pace of its own, takes the settings as they are', vm.runInContext('pacing().move_time', c) === 1000);
 }
 
 // ---- audit 3.1.343 CONTENT1-RARE-4: a held hotkey acts once, not once per auto-repeat ----
