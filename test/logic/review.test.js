@@ -4260,6 +4260,12 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
     const at = ['id="rv-report"', 'id="rv_header"', 'id="rv_board"', 'id="rv_graph"', 'id="rv_move_detail"', 'id="rv_moves"', 'class="rv-nav"', 'id="rv_turning"', 'id="rv_cards"', 'id="rv_clock"', 'id="rv_time_cards"', 'id="rv_share"'].map(x => html.indexOf(x));
     ok('the report: header, board, the graph over the moves, the buttons, key moments, the grades and clocks, then Share', at.every((n, i) => n > (i ? at[i - 1] : 0)), at);
 }
+// ---- the move list fills the column beside the board, and has its own height below it ----
+{
+    const css = source('src/options/pages/review/review.css'), narrow = css.lastIndexOf('@container (max-width: 760px) {');
+    const flex = [...css.matchAll(/\.rv-right #rv_moves \{ flex: ([^;]+);/g)].map(m => [m.index > narrow, m[1]]);
+    eq('moves: a zero basis only where the column has the board\'s height', flex, [[false, '1 1 0'], [true, 'none']]);
+}
 // ---- RV-NARROW: a control that does not fit beside its label drops under it ----
 {
     const css = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');

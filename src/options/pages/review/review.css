@@ -578,6 +578,8 @@ html.dark .rv-ev-strong  { color: #e06060; }
     .rv-lines { max-height: none; }
     /* one column: multicol under a max-height spilled sideways and overflow-x:hidden cut the game */
     .rv-moves { max-height: 420px; }
+    /* its own height: with no height to share out, the wide rule's zero basis left no move list at all */
+    .rv-right #rv_moves { flex: none; }
 }
 
 .rv-str-top3 { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--mp-hair); }
