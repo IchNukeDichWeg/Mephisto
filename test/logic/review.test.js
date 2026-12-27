@@ -4572,7 +4572,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     ok('TRICKY-OWN: the Review feeds the played and the engine move\'s threats and the human model\'s rank',
        /threats: \(\) => \(m\.best \? \{played: Core\.threatsOf\(Chess, opts\.variant, before\.fen, m\.uci\),\s*best: Core\.threatsOf\(Chess, opts\.variant, before\.fen, m\.best\)\} : null\),\s*humanRank: m\.maiaRank,/.test(declSrc(rj, 'assemble')));
     ok('TRICKY-OWN: the panel feeds them too, from its own first line of the same position',
-       /best = before\.lines\[0\]\?\.move;[\s\S]*?threats: \(\) => best \? \{played: C\.threatsOf\(Chess, config\.variant \|\| 'chess', fen, uci\),\s*best: C\.threatsOf\(Chess, config\.variant \|\| 'chess', fen, best\)\} : null\}/.test(declSrc(pj, 'classify_history')));
+       /best = before\.lines\[0\]\?\.move;[\s\S]*?threats: \(\) => best \? \{played: C\.threatsOf\(Chess, popup\.config\.variant \|\| 'chess', fen, uci\),\s*best: C\.threatsOf\(Chess, popup\.config\.variant \|\| 'chess', fen, best\)\} : null\}/.test(declSrc(pj, 'classify_history')));
 }
 // ---- CHARM: chess.com's human-move model, opt-in like their engines, loaded ahead of the game for Tricky ----
 (async () => {

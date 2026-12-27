@@ -598,7 +598,7 @@ function evalToCp(text) {
     return m[2] ? -v : v;
 }
 
-// The live grading's own limits (popup.js CLASSIFY_MIN_DEPTH, CLASSIFY_DEPTH_SLACK): under depth 10 a number
+// The live grading's own limits (game-grades.js CLASSIFY_MIN_DEPTH, CLASSIFY_DEPTH_SLACK): under depth 10 a number
 // is noise, and two that lie more than 4 plies apart charge the mover for the engine changing its mind.
 const EVAL_MIN_DEPTH = 10, EVAL_DEPTH_SLACK = 4;
 // With fewer than this a review from them is a patchwork of two engines: the game gets the normal search.

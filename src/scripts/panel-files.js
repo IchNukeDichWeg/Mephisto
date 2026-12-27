@@ -23,5 +23,6 @@ const PANEL_FILES = [
     'src/popup/second-opinion.js',
     'src/popup/position-check.js',
     'src/popup/hotkeys.js',
+    'src/popup/game-grades.js',
     'src/popup/popup.js',
 ];
