@@ -252,7 +252,8 @@ async function runReview(game, rig, onProgress) {
     const beside = sweepMax > 0 && opts.limitKind === 'depth';
     // What the engine is asked: every position, or with carried evaluations those they do not settle.
     const unsettled = () => {
-        assemble(game, positions, moves, book, opts);   // for its grades only; the report is assembled again at the end
+        scoreFinished(game, positions, opts);
+        gradeMoves(game, positions, moves, book, opts);
         return Core.recheckPlies(moves, positions);
     };
     const recheck = carried ? unsettled() : [];
@@ -634,7 +635,8 @@ async function lookupOpening(positions) {
     return {name, plies};
 }
 
-function assemble(game, positions, moves, book, opts) {
+// The scores the engine does not give.
+function scoreFinished(game, positions, opts) {
     // A finished position gets no engine line: score it by the rules, as chess.com does (mate 0 on the
     // mating move). No `mate` field: scoreText reads the distance from the cp, so black's mate is #-0.
     for (const p of positions) {
@@ -652,6 +654,10 @@ function assemble(game, positions, moves, book, opts) {
         if (res === '1-0' || res === '0-1') last.lines = [{cp: res === '1-0' ? Core.MATE_CP : -Core.MATE_CP, mate: null, pv: []}];
         else if (res === '1/2-1/2') last.lines = [{cp: 0, mate: null, pv: []}];
     }
+}
+
+// Every number a move carries, and its class. A move with an unscored position beside it gets none.
+function gradeMoves(game, positions, moves, book, opts) {
     for (const m of moves) {
         const before = positions[m.ply];
         const after = positions[m.ply + 1];
@@ -686,11 +692,10 @@ function assemble(game, positions, moves, book, opts) {
         // the engine's second choice: the gap that makes a move Great rather than merely best
         m.secondWin = before.lines.length > 1 ? Core.winPercent(before.lines[1].cp * sign) : null;
         // The PGN rating: weaker players are judged more gently (classify-core.js, RATING_SCALED), the
-        // sacrifice gate too. The sacrifice replay runs only where a move could be brilliant.
+        // sacrifice gate too.
         const rating = Core.moverRating(game.tags, m.color);
-        const lostScaled = Math.max(0, m.winBefore - m.winAfter) * Core.lossScale(rating);
-        m.sacrifice = (!m.isBook && !m.onlyMove && m.winBefore - lostScaled >= 50 && m.winBefore < 90 && lostScaled < 2)
-            ? Core.sacrificesMaterial(Chess, opts.variant, before.fen, m.uci) : false;
+        m.sacrifice = !m.isBook && !m.onlyMove && Core.mayBeBrilliant(m.winBefore, m.winAfter, rating)
+            && Core.sacrificesMaterial(Chess, opts.variant, before.fen, m.uci);
         m.klass = Core.classify({
             winBefore: m.winBefore, winAfter: m.winAfter, rank: m.rank,
             onlyMove: m.onlyMove, isBook: m.isBook, secondWin: m.secondWin, sacrifice: m.sacrifice,
@@ -703,6 +708,12 @@ function assemble(game, positions, moves, book, opts) {
             humanRank: m.maiaRank,
         });
     }
+}
+
+// The report of a game whose positions have their lines.
+function assemble(game, positions, moves, book, opts) {
+    scoreFinished(game, positions, opts);
+    gradeMoves(game, positions, moves, book, opts);
     const phases = Core.gamePhases(positions.map(p => p.fen));
     return {
         game, positions, moves, book, opts, phases,

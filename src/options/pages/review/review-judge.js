@@ -15,10 +15,7 @@ function grader(q, mv, uci) {
         const idx = lines.findIndex(l => l.pv?.[0] === uci);
         const cp = idx >= 0 ? lines[idx].cp : afterCp;
         const winBefore = Core.winPercent(lines[0].cp * sign), winAfter = cp == null ? null : Core.winPercent(cp * sign);
-        // the brilliant test replays an exchange: asked only when it can change the answer
-        const lostScaled = winAfter == null ? null : Math.max(0, winBefore - winAfter) * Core.lossScale(rating);
-        const sacrifice = winAfter != null && winBefore - lostScaled >= 50 && winBefore < 90 && lostScaled < 2
-            ? Core.sacrificesMaterial(Chess, 'chess', q.fen, uci) : false;
+        const sacrifice = winAfter != null && Core.mayBeBrilliant(winBefore, winAfter, rating) && Core.sacrificesMaterial(Chess, 'chess', q.fen, uci);
         return Core.gradeAttempt({lines, color: q.color, uci, afterCp, sacrifice, rating, prevLost: q.prevLost,
             isRecapture: !!(mv.captured && q.prevCapture === mv.to)});
     };

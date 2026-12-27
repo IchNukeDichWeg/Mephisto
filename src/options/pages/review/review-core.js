@@ -1048,6 +1048,12 @@ function errorProfile(games, hz) {
     });
 }
 
+// Only such a move can be Brilliant, so only for it is the sacrifice looked for (that replays an exchange)
+function mayBeBrilliant(winBefore, winAfter, rating) {
+    const lost = Math.max(0, winBefore - winAfter) * lossScale(rating);
+    return winBefore - lost >= 50 && winBefore < 90 && lost < 2;
+}
+
 // RETRY: grade an attempt from the position before a mistake on the game's own scale. An attempt that
 // is one of the stored lines is graded off it, anything else off `afterCp`. null = not gradable.
 const RETRY_CLASSES = ['mistake', 'blunder', 'miss'];
@@ -1071,7 +1077,7 @@ root.MephistoReviewCore = {
     toWhiteCp, isMateScore, winPercent, moveAccuracy, classify, lossScale, sacrificesMaterial, threatsOf, onlyLegalMove, CLASS_ORDER, MATE_CP,
     accuracyFor, phaseAccuracy, indicators, evidence, estimate, parseInfo, clamp,
     whiteSwings, turningPoint, keyMoments, mistakeStops, stepToStop, reviewSide, bookExit, STOP_CLASSES, reachOf, markReach, errorProfile,
-    RETRY_CLASSES, gradeAttempt, moverRating, prevLoss,
+    RETRY_CLASSES, gradeAttempt, mayBeBrilliant, moverRating, prevLoss,
     evalToCp, carriedEvals, recheckPlies,
     NAG_FOR_CLASS, annotatedPgn, plyMove, lichessStudyId, lichessRequest, lichessResultUrl, lichessFailure,
     keyOf, openingBook, scoreText, evalLabel,

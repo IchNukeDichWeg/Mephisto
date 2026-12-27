@@ -15,7 +15,7 @@ function reviewWorld(names, state = {}) {
     return c;
 }
 const REPLAY = ['RV_FAIRY_ONLY', 'variantLabel', 'buildPositions', 'tryMove', 'fillThinkTime', 'incrementFromTimeControl'];
-const GRADE = ['LOSS_CAP', 'assemble', 'countClasses'];
+const GRADE = ['LOSS_CAP', 'scoreFinished', 'gradeMoves', 'assemble', 'countClasses'];
 
 // ---- the PGN's own evaluations stand in for the search of a normal review, not for chess.com's classifier
 (async () => {

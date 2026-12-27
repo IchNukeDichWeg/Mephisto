@@ -113,7 +113,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
 {
     const rj = reviewSource();
     let asmSrc = '', fairySrc = '';
-    try { asmSrc = declSrc(rj, 'LOSS_CAP') + '\n' + declSrc(rj, 'assemble'); fairySrc = declSrc(rj, 'RV_FAIRY_ONLY'); } catch (e) { /* reported just below */ }
+    try { asmSrc = declsOf(rj, ['LOSS_CAP', 'scoreFinished', 'gradeMoves', 'assemble']); fairySrc = declSrc(rj, 'RV_FAIRY_ONLY'); } catch (e) { /* reported just below */ }
     const actx = {console: {log() {}}};
     actx.self = actx;
     vm.createContext(actx);
@@ -1112,7 +1112,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     try {
         vm.runInContext('const Core = self.MephistoReviewCore; function cfg() { return null; } function countClasses() { return {}; }\n'
             + declSrc(rj, 'RV_FAIRY_ONLY') + '\n'
-            + declSrc(rj, 'LOSS_CAP') + '\n' + declSrc(rj, 'assemble'), c);
+            + declsOf(rj, ['LOSS_CAP', 'scoreFinished', 'gradeMoves', 'assemble']), c);
         // 29 moves where the think time grows with the gap between the engine's two lines (a human
         // slowing down for the hard ones), then one fast move in a position whose first line is a mate
         res = vm.runInContext(`(() => {
@@ -1653,7 +1653,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
             let report = null, running = false, cancel = false; const ENGINES = [];
             function note(){} async function lookupOpening(){ return {name: null, plies: 0}; } async function strengthPass(){ return null; } function strengthKind(){ return null; }
             ` + ['RV_FAIRY_ONLY', 'RV_FAIRY_ENGINE', 'RV_PGN_VARIANTS', 'RV_PGN4_VARIANTS', 'is4pcGame', 'rvChessVariant', 'reportVariant', 'syncGameTypeUi'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['tr', 'buildPositions', 'tryMove', 'fillThinkTime', 'incrementFromTimeControl', 'runReview'].map(n => declSrc(rj, n)).join('\n') + '\n'
-            + ['LOSS_CAP', 'assemble', 'countClasses'].map(n => declSrc(rj, n)).join('\n') + '\n' + `
+            + ['LOSS_CAP', 'scoreFinished', 'gradeMoves', 'assemble', 'countClasses'].map(n => declSrc(rj, n)).join('\n') + '\n' + `
             class Fake { analyse(){ return new Promise(res => { const r = (d) => { clearTimeout(t); this.cur = null;
                     res({lines: [{cp: d === 16 ? 30 : -250, mate: null, pv: ['e2e4'], depth: d}], depth: d}); };
                 const t = setTimeout(() => r(16), 30); this.cur = r; }); }
@@ -4551,7 +4551,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     const rj = reviewSource();
     const pj = panelSource();
     ok('TRICKY-OWN: the Review feeds the played and the engine move\'s threats and the human model\'s rank',
-       /threats: \(\) => \(m\.best \? \{played: Core\.threatsOf\(Chess, opts\.variant, before\.fen, m\.uci\),\s*best: Core\.threatsOf\(Chess, opts\.variant, before\.fen, m\.best\)\} : null\),\s*humanRank: m\.maiaRank,/.test(declSrc(rj, 'assemble')));
+       /threats: \(\) => \(m\.best \? \{played: Core\.threatsOf\(Chess, opts\.variant, before\.fen, m\.uci\),\s*best: Core\.threatsOf\(Chess, opts\.variant, before\.fen, m\.best\)\} : null\),\s*humanRank: m\.maiaRank,/.test(declSrc(rj, 'gradeMoves')));
     ok('TRICKY-OWN: the panel feeds them too, from its own first line of the same position',
        /best = before\.lines\[0\]\?\.move;[\s\S]*?threats: \(\) => best \? \{played: C\.threatsOf\(Chess, popup\.config\.variant \|\| 'chess', fen, uci\),\s*best: C\.threatsOf\(Chess, popup\.config\.variant \|\| 'chess', fen, best\)\} : null\}/.test(declSrc(pj, 'classify_history')));
 }
@@ -4909,7 +4909,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     try {
         const c = chessWorld({console: {log() {}}}, ['src/scripts/classify-core.js', 'src/options/pages/review/review-core.js']);
         vm.runInContext('const Core = self.MephistoReviewCore; function cfg() { return null; }\nfunction countClasses() { return {}; }\n'
-            + declSrc(rj, 'RV_FAIRY_ONLY') + '\n' + declSrc(rj, 'LOSS_CAP') + '\n' + declSrc(rj, 'assemble'), c);
+            + declSrc(rj, 'RV_FAIRY_ONLY') + '\n' + declsOf(rj, ['LOSS_CAP', 'scoreFinished', 'gradeMoves', 'assemble']), c);
         // White's last move ends the game; Fairy-Stockfish gave the final position no line (parseInfo drops a pv-less one)
         const run = (variant, result, lastLines) => vm.runInContext(`(() => {
             const fen = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2';
