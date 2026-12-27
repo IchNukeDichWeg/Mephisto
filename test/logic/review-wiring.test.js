@@ -29,6 +29,7 @@ function boot(more = {}) {
         MephistoConfig: {ready: Promise.resolve(), get: k => (k in kept ? JSON.stringify(kept[k]) : null), set: (k, v) => { kept[k] = JSON.parse(v); }},
         chrome: {storage: {local: {get: async (k) => { seen.storage.push(k); return {}; }}}, runtime: {sendMessage: async () => ({})}}, __stubs: stubs, __define: d => { c.__page = d.page; }, ...more});
     c.self = c; c.globalThis = c;
+    vm.runInContext(`(() => { ${fs.readFileSync(ROOT + '/src/options/util/rows.js', 'utf8').replace('export function', 'function')}\nbuildRows(document); })()`, c, {filename: 'rows.js'});   // as options.js does with every page
     for (const f of ['src/scripts/idb-kv.js', 'lib/chess.js', 'src/scripts/lru.js', 'src/scripts/classify-core.js', 'src/popup/parts.js', 'src/popup/chess-utils.js', 'src/popup/humanize-core.js', 'src/options/pages/review/review-core.js', 'src/options/util/engines.js', 'src/options/pages/review/review-judge.js', 'src/options/pages/review/review-store.js', 'src/options/pages/review/review-practice.js'])
         vm.runInContext(fs.readFileSync(ROOT + '/' + f, 'utf8'), c, {filename: f});
     // the native host probe asks through this; counted, and answered "not installed"
@@ -48,6 +49,9 @@ const putPage = (P, next = {all: [], byId: {}}) => { P.all.splice(0, P.all.lengt
     let threw = null;
     try { await B.c.__page.onInit(); } catch (e) { threw = e.stack || String(e); }
     ok('REVIEW-WIRE: onInit runs to the end on the real review.html', threw === null, threw);
+    const parts = (box, part) => B.P.byId[box].parentElement.querySelectorAll(part).length;
+    eq('REVIEW-ROWS: the options shell draws the switches and the -/+ of a number, so the page brings none and each is there once',
+        [['rv_explain', 'rv_human_report', 'rv_strength', 'rv_book', 'rv_pgn_evals', 'rv_keep'].map(id => parts(id, '.set-tgl')).join(), ['rv_limit_num', 'rv_multipv', 'rv_maia3_elo'].map(id => parts(id, '.set-step-btn')).join()], ['1,1,1,1,1,1', '2,2,2']);
     const map = listenerMap(B.P);
     // Every other control of the page is wired by onInit, but these: the consent dialog's two buttons are bound
     // when it opens (ccrConsent), and the fetch site, user name, Lichess study id and budget box are only read.
