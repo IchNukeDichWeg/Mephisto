@@ -1819,8 +1819,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const rh = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8'), rc = fs.readFileSync(ROOT + '/src/options/pages/review/review.css', 'utf8');
     ok('Game Review: the study URL field is styled like its neighbours and "Review with" is as wide as its text',
        /id="rv_li_study" class="rv-input rv-study-url browser-default"/.test(rh) && /#rv-analysis \.set-ctl:has\(> #rv_mode\) \{ flex-basis: 290px; \}/.test(rc)); }
-{ const psrc = panelSource(); const csrc = contentSource();
-    ok('the two title-bar hotkey hints are one size', /s\.style\.cssText = HOTKEY_HINT_CSS;/.test(psrc) && /const hk = hint_in\(el, 'mephisto-bar-hk'\);[\s\S]{0,260}hk\.style\.fontSize = '10\.5px';/.test(psrc)); }
+
 { const psrc = panelSource(); const csrc = contentSource();
     const dir = ROOT + '/src/i18n/locales/', bad = [];
     for (const f of fs.readdirSync(dir)) { const j = JSON.parse(fs.readFileSync(dir + f, 'utf8'));
@@ -2843,15 +2842,15 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const src = panelSource();
     const annotate_hotkey_labels_src = declSrc(src, 'annotate_hotkey_labels') + '\n';
     const removed = [];
-    const hk = {remove: () => removed.push('row')}, barHk = {remove: () => removed.push('bar')};
+    const hk = {remove: () => removed.push('row')};
     const label = {querySelector: (s) => (s === '.qs-hk' ? hk : null)};
     const input = {closest: () => ({querySelector: () => label})};
-    const btn = {dataset: {baseTitle: 'Minimise'}, title: 'Minimise (M)', querySelector: (s) => (s === '.mephisto-bar-hk' ? barHk : null)};
+    const btn = {dataset: {baseTitle: 'Minimise'}, title: 'Minimise (M)'};
     const c = vm.createContext({MephistoConfig: {hotkeys: () => ({autoplay: '', compact: '', minimize: ''})}, HOTKEY_TOGGLES: {autoplay: 'qs_autoplay'},
         PANEL_ROOT: {getElementById: () => input, querySelector: (s) => (s === '.mephisto-overlay-min' ? btn : null)}, hotkey_pretty: k => k});
     vm.runInContext(annotate_hotkey_labels_src, c);
     c.annotate_hotkey_labels();
-    ok('the row hint and the title-bar hint go, and the button title loses its key', removed.join() === 'row,bar' && btn.title === 'Minimise', [removed, btn.title]);
+    ok('the row hint goes, and the title-bar button\'s title loses its key', removed.join() === 'row' && btn.title === 'Minimise', [removed, btn.title]);
 }
 // ---- NATIVE-3: the native analyse carries its MultiPV ----
 {
@@ -11922,22 +11921,14 @@ const G1 = (() => {
     }
     ok('SHOT-PANEL-12: every quick-settings hotkey hint is at least 4.5:1 on its row in both themes (opacity 0.5 left 2.4:1 light, 3.2:1 dark)',
        rows.every(r => r[2] >= 4.5), rows);
-    // the title-bar hint, read from what annotate_hotkey_labels writes on the span
-    const made = [];
-    const btn = {dataset: {}, title: 'Minimise', querySelector: () => null, appendChild: s => made.push(s)};
+    // the title-bar buttons say theirs in the tooltip
+    const btn = {dataset: {baseTitle: 'Minimise'}, title: 'Minimise'};
     const c = vm.createContext({MephistoConfig: {hotkeys: () => ({minimize: 'i'})}, HOTKEY_TOGGLES: {},
-        document: {createElement: () => ({style: {}})},
         PANEL_ROOT: {getElementById: () => null, querySelector: s => (s === '.mephisto-overlay-min' ? btn : null)}, hotkey_pretty: k => k.toUpperCase()});
-    vm.runInContext(`const HOTKEY_HINT_CSS = ${JSON.stringify(hintCss)};\n` + declSrc(psrc, 'annotate_hotkey_labels'), c);
+    vm.runInContext(declSrc(psrc, 'annotate_hotkey_labels'), c);
     c.annotate_hotkey_labels();
-    const barCss = /bar\.style\.cssText = 'height: 24px; background: (#[0-9a-f]{6}); color: (#[0-9a-f]{3,6});/.exec(contentSource());
-    const long = h => h.length === 4 ? '#' + [...h.slice(1)].map(x => x + x).join('') : h;
-    const [barBg, barText] = [long(barCss[1]), long(barCss[2])];
-    const span = made[0] || {style: {}};
-    const barOp = +((/opacity:\s*([\d.]+)/.exec(span.style.cssText || '') || [])[1] ?? 1);
-    const barFg = /^#[0-9a-f]{6}$/i.test(span.style.color || '') ? span.style.color : barText;   // else it inherits the bar's colour
-    const barRatio = +ratio(blend(barFg, barBg, barOp), barBg).toFixed(2);
-    ok('...and the title bar\'s "(I)" is at least 4.5:1 on the dark bar (was 3.8:1)', span.textContent === '(I)' && barRatio >= 4.5, [span.textContent, barBg, barFg, barOp, barRatio]);
+    c.annotate_hotkey_labels();
+    eq('...a title-bar button has its key in the tooltip, once', btn.title, 'Minimise (I)');
 }
 // ---- audit 3.1.343 SHOT-PANEL-11: the row hints sit at the right edge, no inline margin beats the CSS ----
 {
@@ -11947,16 +11938,14 @@ const G1 = (() => {
     const mk = () => { const s = {style: {}, hidden: false}; made.push(s); return s; };
     const label = {querySelector: () => null, appendChild() {}};
     const input = {closest: () => ({querySelector: () => label})};
-    const btn = {dataset: {}, title: 'Minimise', querySelector: () => null, appendChild() {}};
-    const c = vm.createContext({MephistoConfig: {hotkeys: () => ({autoplay: 'a', minimize: 'i'})}, HOTKEY_TOGGLES: {autoplay: 'qs_autoplay'},
+    const c = vm.createContext({MephistoConfig: {hotkeys: () => ({autoplay: 'a'})}, HOTKEY_TOGGLES: {autoplay: 'qs_autoplay'},
         document: {createElement: mk}, fit_hotkey_hint() {},
-        PANEL_ROOT: {getElementById: () => input, querySelector: s => (s === '.mephisto-overlay-min' ? btn : null)}, hotkey_pretty: k => k.toUpperCase()});
+        PANEL_ROOT: {getElementById: () => input}, hotkey_pretty: k => k.toUpperCase()});
     vm.runInContext(declSrc(psrc, 'HOTKEY_HINT_CSS') + '\n' + declSrc(psrc, 'annotate_hotkey_labels'), c);
     c.annotate_hotkey_labels();
-    const [row, bar] = made;
+    const [row] = made;
     ok('SHOT-PANEL-11: the row hint carries no inline margin, so the stylesheet\'s float:right puts it at the right edge (one-line labels, lane 4)',
        !!row && !/margin/.test(row.style.cssText || '') && /\.qs-label \.qs-hk \{ float: right;/.test(css), row && row.style.cssText);
-    ok('SHOT-PANEL-11: ...and the title-bar hint keeps its 3px gap from the glyph', !!bar && bar.style.marginLeft === '3px', bar && bar.style);
 }
 // ---- audit 3.1.343 POPUP4-VIS-9: a hint that wraps its label goes, one that is not the cause stays ----
 {
@@ -13234,10 +13223,12 @@ const G1 = (() => {
        /<body>\s*<script src="theme-early\.js"><\/script>\s*</.test(ph) && ph.indexOf('theme-early.js') < ph.indexOf('<button'));
     // apply_theme keeps the mirror current on the popup page, and never writes the site's storage in-page
     const src = panelSource();
+    let frame_dark = null;
     const mirror = (isContent) => {
         const ls = {};
         const body = {classList: {toggle: () => {}}};
         const c = vm.createContext({JSON, IS_CONTENT_SCRIPT: isContent, config: {theme: 'dark'}, panel_body: () => body,
+            self: isContent ? {MephistoContent: {setPanelDark: (on) => { frame_dark = on; }}} : {},
             MephistoConfig: {themeIsDark: (t) => t === 'dark'}, localStorage: {setItem: (k, v) => { ls[k] = v; }}});
         vm.runInContext(declSrc(src, 'apply_theme'), c);
         vm.runInContext('apply_theme()', c);
@@ -13246,6 +13237,7 @@ const G1 = (() => {
     ok('CONTENT1-VIS-17: apply_theme refreshes the mirror on the popup page (a worker-stored theme never reached it)',
        mirror(false).theme === '"dark"', mirror(false));
     ok('CONTENT1-VIS-17: ...and never in-page, where localStorage is the site\'s', !('theme' in mirror(true)), mirror(true));
+    ok('in the page the title bar and the badge get the theme too', frame_dark === true);
 }
 
 // ---- audit 3.1.343 VIS-OVERLAYS-8: the arrows the panel draws under the engine lines are flagged so ----

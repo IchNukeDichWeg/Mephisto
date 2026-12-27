@@ -20,7 +20,7 @@ for (const [name, t] of Object.entries({light, dark})) {
 }
 eq('both themes name the same colours', Object.keys(dark).sort(), Object.keys(light).sort());
 ok('each theme states its scheme, so scrollbars and select lists follow it', /:root, :host \{[^}]*color-scheme: light;/.test(css)
-   && /html\.dark, :root:has\(> body\.mephisto-dark\), body\.mephisto-dark \{[^}]*color-scheme: dark;/.test(css));
+   && /html\.dark, :root:has\(> body\.mephisto-dark\), body\.mephisto-dark, :host > \.mephisto-dark \{[^}]*color-scheme: dark;/.test(css));
 
 // ---- one list: nobody else sets one of these names, and everything that is drawn starts from it ----
 {
@@ -40,9 +40,9 @@ ok('each theme states its scheme, so scrollbars and select lists follow it', /:r
 // ---- the panel in a page: the worker moves the selectors into the shadow root ----
 {
     const shadow = plain(themedPanelCss());
-    ok('in the page both themes land on the panel, and the host element itself is not styled',
+    ok('in the page both themes land on the panel and its frame, and the host element itself is not styled',
        /:host > \*\s*\{[^}]*--mp-bg:\s*#ffffff[^}]*color-scheme: light;/.test(shadow)
-       && /#mephisto-panel-body\.mephisto-dark\s*\{[^}]*--mp-bg:\s*#16171b[^}]*color-scheme: dark;/.test(shadow)
+       && /#mephisto-panel-body\.mephisto-dark, :host > \.mephisto-dark\s*\{[^}]*--mp-bg:\s*#16171b[^}]*color-scheme: dark;/.test(shadow)
        && !/:host(?!\s*>)/.test(shadow));
 }
 // ---- the plain controls (src/ui/base.css) ----

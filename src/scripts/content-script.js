@@ -422,14 +422,13 @@ self.MephistoContent = {
     toggleMinimize: () => toggleMinimizeOverlay(),
     // apply_language: the title bar's tooltips and accessible names follow a language switch
     labelBar: () => labelPanelBar(),
-    // apply_compact: the panel is a fixed-size scaled box (see setPanelCompact); also syncs the title-bar icon
+    // apply_compact: the panel is a fixed-size scaled box (see setPanelCompact); popup.css turns the title-bar icon
     setPanelCompact: (on) => {
+        overlayEl(PANEL_OVERLAY_ID)?.classList.toggle('mephisto-is-compact', on);
         setPanelCompact(on);
-        const icon = overlayEl(PANEL_OVERLAY_ID)?.querySelector('.mephisto-overlay-compact');
-        // the glyph only -- `icon.textContent` would take the shortcut hint with it
-        const glyph = icon?.querySelector('.mephisto-bar-glyph') || icon;
-        if (glyph) glyph.textContent = on ? '▤' : '▣';
     },
+    // apply_theme: the title bar and the restore badge are outside the panel's body
+    setPanelDark: (dark) => setPanelDark(dark),
     // an engine/variant change rebuilds the panel (a page reload would reload the SITE)
     reopenPanel: async () => { removeOverlay(); await toggleOverlay(); },
     // the panic key and the panel's own X; a tab that closed it keeps it closed
@@ -1130,14 +1129,18 @@ function labelPanelBar(scope = overlayEl(PANEL_OVERLAY_ID)) {
     if (grip) grip.title = uiText('panel.grip.resize', 'Resize');
 }
 
-// Keyboard focus ring for the bar buttons and the badge: light blue, as the panel's green is weak on the dark
-// bar. The hover tint needs !important: the buttons' inline background:none beats a plain :hover rule.
-const BAR_FOCUS_CSS = '\n.mephisto-overlay-compact:focus-visible, .mephisto-overlay-min:focus-visible, ' +
-    '.mephisto-overlay-close:focus-visible { outline: 2px solid #8ab4f8; outline-offset: -2px; border-radius: 4px; }\n' +
-    `#${RESTORE_BADGE_ID}:focus-visible { outline: 2px solid #8ab4f8; outline-offset: 2px; }\n` +
-    '.mephisto-overlay-compact:hover, .mephisto-overlay-min:hover, .mephisto-overlay-close:hover ' +
-    '{ background: rgba(255,255,255,0.14) !important; border-radius: 4px; color: #fff !important; }\n' +
-    `#${RESTORE_BADGE_ID}:hover { background: #444 !important; }\n`;
+// The look of the frame (title bar, grip, badge) is in popup.css; here stand only place, size and scale.
+// The horse of the icon as one path: a picture file would need an address that tells the page our id.
+const HORSE_SVG = '<svg class="mephisto-horse" viewBox="0 0 286 310" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="' +
+    'M97 18L122 48C188 54 238 106 256 175C267 218 270 255 270 294H80C80 264 92 246 110 230C130 211 139 198 137 178' +
+    'C118 189 101 192 89 198L82 219C71 224 59 223 49 215C36 219 22 208 18 189C22 176 39 160 45 148C53 126 57 104 70 88L67 40L90 62Z' +
+    'M76 124C82 110 96 106 106 113C102 125 88 129 76 124Z"/></svg>';
+const barIcon = (path) => '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" ' +
+    `stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`;
+
+function setPanelDark(dark) {
+    for (const id of [PANEL_OVERLAY_ID, RESTORE_BADGE_ID]) overlayEl(id)?.classList.toggle('mephisto-dark', dark);
+}
 
 // Minimize = hide the panel without tearing it down, so the engine and autoplay keep running.
 // pointer-events:none makes it click-through, so it cannot eat an autoplay click on a square.
@@ -1162,12 +1165,9 @@ function minimizeOverlay(wrap) {
     // read on hover and focus too: Autoplay can be switched by its hotkey while minimized
     const label = () => { const text = badgeLabel(); badge.title = text; badge.setAttribute('aria-label', text); };
     label();
-    badge.textContent = '♞';
+    badge.innerHTML = HORSE_SVG;
     badge.style.cssText = `position: fixed; ${restoreBadgeSpot()} z-index: 2147483646; ` +
-        'width: 38px; height: 38px; border-radius: 50%; display: flex; align-items: center; ' +
-        'justify-content: center; cursor: pointer; background: #2d2d2d; color: #eee; border: 0; ' +
-        'padding: 0; margin: 0; appearance: none; font-family: inherit; ' +
-        'font-size: 22px; line-height: 1; box-shadow: 0 3px 12px rgba(0,0,0,0.5); user-select: none;';
+        `width: ${RESTORE_BADGE_SIZE}px; height: ${RESTORE_BADGE_SIZE}px;`;
     badge.addEventListener('pointerenter', label);
     badge.addEventListener('focus', label);
     badge.addEventListener('click', () => restoreOverlay(wrap, badge));
@@ -1175,6 +1175,7 @@ function minimizeOverlay(wrap) {
     // minimized from the keyboard: focus would stay on a control that is now invisible and click-through
     const hadFocus = !!wrap.matches?.(':focus-within');
     getOverlayRoot().appendChild(badge);
+    setPanelDark(MephistoConfig.themeIsDark());
     if (hadFocus) badge.focus();
 }
 
@@ -1202,8 +1203,7 @@ function defaultPanelTop() {
 
 // A failed open leaves the placeholder up so the failure is seen, now with a close button. Without
 // one only the toolbar icon or a reload took down a box sitting on the site's account menu: the
-// hotkeys stay dead until the panel boots. The bar's class, but BAR_FOCUS_CSS arrives with the assets:
-// it rings the button only if a panel loaded earlier on this page; else the browser's default ring shows.
+// hotkeys stay dead until the panel boots. Its look is inline: the panel's styles have not arrived.
 function placeholderFailed(placeholder, text) {
     placeholder.textContent = text;
     placeholder.style.paddingRight = '34px';   // the text clears the button
@@ -1254,63 +1254,30 @@ function panelPress(e) {
     return e.button === 0 && !e.ctrlKey;
 }
 
-// The panel's title bar: the brand, a slot for the status line and health dot, and the compact,
-// minimise and close buttons.
+// The panel's title bar: the brand, a slot for the status line and health dot (movePanelStatusIntoBar), and the
+// compact, minimise and close buttons. Titles and aria-labels: labelPanelBar.
 function buildPanelBar() {
-    // the controls are buttons, so Tab and Enter reach them, drawn as plain glyphs
-    const BAR_BTN = 'display: inline-flex; align-items: center; height: 24px; ' +
-        'background: none; border: 0; margin: 0; color: inherit; font-family: inherit; appearance: none;';
     const bar = document.createElement('div');
-    bar.style.cssText = 'height: 24px; background: #2d2d2d; color: #ddd; display: flex; ' +
-        'align-items: center; justify-content: space-between; padding: 0 10px; ' +
-        'font: 12px Roboto, sans-serif; cursor: move; user-select: none;';
-    // the brand, then a slot the panel's status line and engine-health dot are moved into (movePanelStatusIntoBar)
-    bar.innerHTML = '<span style="display: flex; align-items: center; gap: 7px; min-width: 0;">' +
-        '<span style="flex: none;">Mephisto</span>' +
-        '<span class="mephisto-bar-slot" style="display: flex; align-items: center; gap: 6px; ' +
-        'min-width: 0; overflow: hidden;"></span>' +
-        '</span>' +
-        '<span style="display: flex; align-items: center; gap: 2px;">' +
-        // the glyph has its own span, so the compact swap keeps the shortcut hint beside it
-        // each button is an inline flex box centring its glyph and the "(V)" hint popup.js appends: as
-        // inline text the hint sat on the bigger glyph's baseline, 2.5 px under the bar's centre
-        // titles and aria-labels: labelPanelBar, below
-        '<button type="button" class="mephisto-overlay-compact" ' +
-        'style="cursor: pointer; padding: 0 6px; font-size: 13px; line-height: 1; ' + BAR_BTN + '">' +
-        '<span class="mephisto-bar-glyph">▣</span></button>' +
-        '<button type="button" class="mephisto-overlay-min" ' +
-        'style="cursor: pointer; padding: 0 6px; font-size: 18px; line-height: 1; ' + BAR_BTN + '">–</button>' +
-        '<button type="button" class="mephisto-overlay-close" ' +
-        'style="cursor: pointer; padding: 0 4px; font-size: 14px; line-height: 1; ' + BAR_BTN + '">✕</button>' +
-        '</span>';
+    bar.className = 'mephisto-bar';
+    bar.innerHTML = `${HORSE_SVG}<b>Mephisto</b><span class="mephisto-bar-slot"></span>` +
+        `<button type="button" class="mephisto-overlay-compact">${barIcon('M4 10l4-4 4 4')}</button>` +
+        `<button type="button" class="mephisto-overlay-min">${barIcon('M3.5 8h9')}</button>` +
+        `<button type="button" class="mephisto-overlay-close">${barIcon('M4 4l8 8M12 4l-8 8')}</button>`;
     labelPanelBar(bar);
     return bar;
 }
 
 // Status line and engine-health dot are MOVED into the title bar (popup.js still finds them by id
-// through the shadow root). Inline sizes: popup.css's rules do not reach outside the panel body.
+// through the shadow root).
 function movePanelStatusIntoBar(bar, panelBody) {
     const barSlot = bar.querySelector('.mephisto-bar-slot');
     const barStatus = panelBody.querySelector('#game-detection');
     const barHealth = panelBody.querySelector('#engine-health');
-    if (barSlot && barStatus) {
-        // margin, height and line-height too: popup.css's #game-detection rule (4 px over, 2 under, an 18 px
-        // line) still reaches it here and lifted the text 2.5 px above the bar's centre
-        barStatus.style.cssText = 'width: auto; height: auto; margin: 0; font: 11px/16px Roboto, sans-serif; ' +
-            'color: #9aa0a6; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;';
+    if (barStatus) {
         barSlot.appendChild(barStatus);
         mirrorStatusTitle(barStatus);
-        panelBody.classList.add('mephisto-bar-host');
     }
-    if (barSlot && barHealth) {
-        // property by property: an inline `background` would beat the .ok/.down rules, and
-        // refresh_engine_health owns `display`
-        for (const [k, v] of [['position', 'static'], ['top', 'auto'], ['right', 'auto'],
-                              ['flex', 'none'], ['width', '7px'], ['height', '7px']]) {
-            barHealth.style.setProperty(k, v);
-        }
-        barSlot.appendChild(barHealth);
-    }
+    if (barHealth) barSlot.appendChild(barHealth);
 }
 
 // The resize grip: rescales the whole panel (aspect-locked: the layout is fixed, the SCALE changes)
@@ -1318,10 +1285,6 @@ function makeResizeGrip() {
     const grip = document.createElement('div');
     grip.className = 'mephisto-overlay-grip';
     grip.title = uiText('panel.grip.resize', 'Resize');
-    grip.style.cssText = 'position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; ' +
-        'cursor: nwse-resize; z-index: 10; ' +
-        'background: linear-gradient(135deg, transparent 50%, rgba(120,120,120,0.7) 50%); ' +
-        'border-bottom-right-radius: 8px;';
     return grip;
 }
 
@@ -1493,10 +1456,11 @@ async function toggleOverlay() {
     // Something on screen before anything is awaited: a slow-waking worker meant ten seconds of nothing.
     const placeholder = document.createElement('div');
     placeholder.id = PANEL_OVERLAY_ID;
+    const dark = MephistoConfig.themeIsDark();   // inline, in the theme's colours: the styles come with the panel
     placeholder.style.cssText = `position: fixed; top: ${defaultPanelTop()}px; right: 0; z-index: 2147483646; ` +
-        'width: 220px; padding: 12px 14px; border-radius: 8px; background: #23242a; color: #e6e6e6; ' +
+        `width: 220px; padding: 12px 14px; border-radius: 8px; background: ${dark ? '#1c1e22' : '#f7f8f9'}; color: ${dark ? '#e8eaec' : '#14171a'}; ` +
         'font: 13px/18px -apple-system, "Roboto", system-ui, sans-serif; ' +
-        'box-shadow: 0 6px 24px rgba(0,0,0,0.45);';
+        'box-shadow: 0 6px 24px rgba(0,0,0,.3);';
     placeholder.textContent = uiText('panel.boot.starting', 'Mephisto - starting…');
     overlayRoot.appendChild(placeholder);
     const assets = await loadPanelAssets(placeholder);
@@ -1515,9 +1479,8 @@ async function toggleOverlay() {
     wrap.id = PANEL_OVERLAY_ID;
     wrap.style.cssText = 'position: fixed; z-index: 2147483646; ' +
         (saved ? `top: ${saved.top}px; left: ${saved.left}px; ` : `top: ${defaultPanelTop()}px; right: 0; `) +
-        `width: ${startW}px; height: ${Math.round(24 + POPUP_H * scale)}px; ` +
-        'border-radius: 8px; overflow: hidden; background: #f0f0f0; ' +
-        'box-shadow: 0 6px 24px rgba(0,0,0,0.45);';
+        `width: ${startW}px; height: ${Math.round(24 + POPUP_H * scale)}px;`;
+    wrap.className = `mephisto-frame${MephistoConfig.themeIsDark() ? ' mephisto-dark' : ''}`;
 
     const bar = buildPanelBar();
 
@@ -1525,8 +1488,7 @@ async function toggleOverlay() {
     // window.length, which a closed shadow root does not hide.
     const frame = document.createElement('div');
     frame.className = 'mephisto-panel-box';
-    frame.style.cssText = `width: ${POPUP_W}px; height: ${POPUP_H}px; border: none; display: block; background: #f0f0f0; ` +
-        `overflow: hidden; transform: scale(${scale}); transform-origin: top left;`;
+    frame.style.cssText = `width: ${POPUP_W}px; height: ${POPUP_H}px; transform: scale(${scale}); transform-origin: top left;`;
     const panelBody = document.createElement('div');
     panelBody.id = 'mephisto-panel-body'; // stands in for popup.html's <body> (CSS is rehomed onto it)
     panelBody.innerHTML = assets.html;
@@ -1536,7 +1498,7 @@ async function toggleOverlay() {
     if (!overlayRoot.querySelector('style[data-mp]')) {
         const style = document.createElement('style'); // scoped to the shadow root; never touches the page
         style.setAttribute('data-mp', '');
-        style.textContent = assets.css + BAR_FOCUS_CSS;
+        style.textContent = assets.css;
         overlayRoot.appendChild(style);
     }
 

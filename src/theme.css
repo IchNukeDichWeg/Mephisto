@@ -29,8 +29,9 @@
        (scrollbars, select lists, spin buttons) must follow our theme */
     color-scheme: light;
 }
-/* the options pages carry the class on <html>, the panel on <body>; the popup's own scrollbar is its root's */
-html.dark, :root:has(> body.mephisto-dark), body.mephisto-dark {
+/* the options pages carry the class on <html>, the panel on <body> and, in a page, on its frame and badge; the
+   popup's own scrollbar is its root's */
+html.dark, :root:has(> body.mephisto-dark), body.mephisto-dark, :host > .mephisto-dark {
     --mp-bg:      #16171b;
     --mp-raised:  #1c1e22;
     --mp-hair:    #26282d;

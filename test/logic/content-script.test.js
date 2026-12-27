@@ -3301,35 +3301,14 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
     ok('STORES-1 (3.1.337): the guard stops a trusted textInput from the host before the page, keeps its insertion, and does not throw',
        !threw && e.stopped && !e.defaultPrevented && got.length === 0, {threw, stopped: e.stopped, got: got.length});
 }
-(() => {
-    const rules = (css) => { css = css.replace(/\/\*[\s\S]*?\*\//g, ''); const out = []; const re = /([^{}]+)\{([^{}]*)\}/g; let m;
-        while ((m = re.exec(css))) out.push({ sels: m[1].trim().replace(/^@[^{]*$/, '').split(',').map(s => s.trim()), body: m[2], at: m.index }); return out; };
-    const cs = declsOf(contentSource(), ['movePanelStatusIntoBar', 'buildPanelBar']);
-    // The real move into the title bar: which slot class it lands in and which inline props it gets.
-    const slotCls = (cs.match(/bar\.querySelector\('\.([\w-]+)'\)/) || [])[1];
-    const mv = cs.match(/barStatus\.style\.cssText = ([\s\S]*?);\n/);
-    const inline = mv ? vm.runInNewContext(mv[1]) : '';
-    ok('CSS-4 (3.1.337): the title-bar move is found (slot class and inline style)', !!slotCls && /color:/.test(inline), { slotCls, inline });
-    if (!slotCls) return;
-    // The moved node keeps its class (popup.js adds .unsupported) but lives outside #mephisto-panel-body,
-    // so only a rule reaching it through the slot, marked !important, can beat the inline colour.
-    let rehomed = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8').replace(/\bbody\.mephisto-/g, '#mephisto-panel-body.mephisto-').replace(/html,\s*body/g, '#mephisto-panel-body');
-    const rs = rules(rehomed);
-    const hits = rs.filter(r => r.sels.some(s => /#game-detection\.unsupported$/.test(s) && !/mephisto-panel-body/.test(s)
-        && (!/^[.#]/.test(s.split(/\s+/)[0]) || s.split(/\s+/)[0] === '.' + slotCls || s.split(/\s+/).length === 1)));
-    const colourImp = hits.find(r => /(^|;|\s)color:\s*#[0-9a-f]{3,6}\s*!important/i.test(r.body));
-    ok('CSS-4 (3.1.337): in the floating panel the unsupported warning has an !important colour that beats the inline grey', !!colourImp, hits.map(r => r.body.trim()));
-    const scoped = hits.find(r => r === colourImp && r.sels.some(s => s.startsWith('.' + slotCls + ' ')));
-    ok('CSS-4 (3.1.337): that override is scoped to the title-bar slot, so the toolbar popup keeps its own colours', !!scoped);
-    if (/font:/.test(inline)) ok('CSS-4 (3.1.337): the weight survives the inline font shorthand', !!colourImp && /font-weight:\s*\d+\s*!important/.test(colourImp.body));
-    // the bar background is fixed dark in both themes: the red must be the light one that reads on it
-    const lum = (h) => { const n = h.length === 4 ? h.slice(1).split('').map(x => parseInt(x + x, 16)) : [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
-        const l = n.map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2]; };
-    const barBg = (cs.match(/bar\.style\.cssText = 'height: 24px; background: (#[0-9a-f]{3,6})/i) || [])[1];
-    const red = colourImp && (colourImp.body.match(/color:\s*(#[0-9a-f]{3,6})/i) || [])[1];
-    const cr = barBg && red ? (Math.max(lum(barBg), lum(red)) + 0.05) / (Math.min(lum(barBg), lum(red)) + 0.05) : 0;
-    ok('CSS-4 (3.1.337): the warning red reads on the title bar (>= 4.5:1)', cr >= 4.5, { barBg, red, cr: +cr.toFixed(2) });
-})();
+{
+    // the status line keeps its id and class in the title bar: there the bar's look must win over the panel's own,
+    // and "unsupported" over both, without !important
+    const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const at = (sel) => css.indexOf(`\n${sel} {`), bar = at('.mephisto-bar-slot #game-detection'), bad = at('.mephisto-bar-slot #game-detection.unsupported');
+    ok('CSS-4 (3.1.337): in the title bar an unsupported variant is said in the warning colour, over the quiet one',
+       bar > at('#game-detection') && bad > bar && /color: var\(--mp-bad\)/.test(css.slice(bad, css.indexOf('}', bad))) && !/!important/.test(css.slice(bar, css.indexOf('}', bad))), [bar, bad]);
+}
 // ---- audit 3.1.337 follow-up FU-1: after a lost touch release, the next (primary) touch still works ----
 {
     const pb = fs.readFileSync(ROOT + '/src/scripts/panel-board.js', 'utf8');
@@ -3762,16 +3741,13 @@ const HOTKEY_DECLS = ['isTextEntry', 'hotkeyHeld', 'onHotkeyUp', 'onHotkeyDown']
 }
 // TITLE BAR LEVEL (3.1.342): every run in the floating panel's bar sat within 0.7 px of the bar's centre
 // once measured live (rig titlebar.mjs, 08.12.2026); before it the status was 2.5 px high and the
-// (I) hint 2.5 px low. The status must shed popup.css's #game-detection box, the buttons centre their hint.
+// (I) hint 2.5 px low. The status must shed popup.css's #game-detection box, the buttons centre their icon.
 {
-    const cs = contentSource();
     const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8');
-    const status = (cs.match(/barStatus\.style\.cssText = ([\s\S]*?);\n/) || [])[1] || '';
+    const rule = (sel) => css.slice(css.indexOf(`\n${sel} {`)).split('}')[0];
     ok('title bar: the moved status line resets the margin, height and line height popup.css gives #game-detection',
-       /#game-detection \{[^}]*margin-top: 4px/.test(css) && /margin: 0/.test(status) && /height: auto/.test(status) && /11px\/16px/.test(status), status);
-    ok('title bar: compact, minimize and close are inline flex boxes centring their glyph and hotkey hint',
-       /const BAR_BTN = 'display: inline-flex; align-items: center;/.test(cs)
-       && ['mephisto-overlay-compact', 'mephisto-overlay-min', 'mephisto-overlay-close'].every(c => new RegExp(`class="${c}"[^\\n]*\\n?[^\\n]*BAR_BTN`).test(cs)));
+       /margin-top: 4px/.test(rule('#game-detection')) && /margin: 0;/.test(rule('.mephisto-bar-slot #game-detection')) && /height: auto;/.test(rule('.mephisto-bar-slot #game-detection')) && /11px\/16px/.test(rule('.mephisto-bar-slot #game-detection')));
+    ok('title bar: the bar centres its parts and each button its icon', /align-items: center;/.test(rule('.mephisto-bar')) && /place-items: center;/.test(rule('.mephisto-bar button')));
 }
 // ---- GRIP-FIT: the resize grip never drags the panel's bottom (and itself) out of the window ----
 {
@@ -4672,7 +4648,7 @@ const stretched = (box, content, more = {}) => ({...more, box, get scrollHeight(
         const log = [];
         class El { constructor() { this.style = {}; this.isConnected = true; } remove() {} appendChild() {} }
         const c = vm.createContext({console: {warn() {}}, Date, setTimeout, clearTimeout, Promise, Error,
-            document: {createElement: () => new El()}, MephistoConfig: {get: () => 'null'},
+            document: {createElement: () => new El()}, MephistoConfig: {themeIsDark: () => false, get: () => 'null'},
             self: {MephistoPanel: {preloadPieces: () => { log.push('pieces asked'); return new Promise(() => {}); },
                 preloadLanguage: () => { log.push('lang asked');
                 return langMs == null ? new Promise(() => {}) : new Promise(r => setTimeout(() => { log.push('lang in'); r(); }, langMs)); }}},
@@ -4698,7 +4674,7 @@ const stretched = (box, content, more = {}) => ({...more, box, get scrollHeight(
         const asks = [], built = [], failed = [];
         class El { constructor() { this.style = {}; this.isConnected = true; } remove() { this.isConnected = false; } appendChild() {} }
         const c = vm.createContext({console, Date, clearTimeout, Promise, Error, setTimeout: (f, ms) => setTimeout(f, ms).unref(),
-            document: {createElement: () => c.shown = new El()}, MephistoConfig: {get: () => 'null'}, self: {},
+            document: {createElement: () => c.shown = new El()}, MephistoConfig: {themeIsDark: () => false, get: () => 'null'}, self: {},
             chrome: {runtime: {sendMessage: (m) => new Promise((res, rej) => asks.push({what: Object.keys(m)[0], res, rej}))}},
             overlayEl: () => null, notePanelState() {}, getOverlayRoot: () => new El(), bgLogAlways() {}, loadSiteValues: async () => {},
             placeholderFailed: (el, text) => failed.push(text), defaultPanelTop: () => 4, readOverlayBox: () => { built.push(1); throw STOP; }});
@@ -4820,6 +4796,7 @@ const stretched = (box, content, more = {}) => ({...more, box, get scrollHeight(
     const el = () => ({style: {}, children: [], appendChild(k) { this.children.push(k); }, addEventListener() {}, remove() {}, setAttribute() {}});
     const c = vm.createContext({RESTORE_BADGE_ID: 'b', RESTORE_BADGE_SIZE: 38, RESTORE_BADGE_INSET: 12, root: el(),
         restoreBadgeSpot: () => 'right: 12px; bottom: 12px;', applyPanelStyle() {}, resized: 0, resizePanelBox() { c.resized++; }, blurred: 0, badge: null,
+        HORSE_SVG: '', MephistoConfig: {themeIsDark: () => false}, setPanelDark() {},
         keyboardPressable() {},   // the badge's button role (an earlier lane); not what this checks
         badgeLabel: () => 'Restore Mephisto',
         document: {createElement: () => { c.badge = el(); return c.badge; }}});
@@ -4853,16 +4830,18 @@ const stretched = (box, content, more = {}) => ({...more, box, get scrollHeight(
     const el = (tag) => ({tag, style: {}, attrs: {}, dataset: {}, on: {}, addEventListener(t, f) { this.on[t] = f; },
         setAttribute(k, v) { this.attrs[k] = String(v); }, remove() {}});
     const c = vm.createContext({RESTORE_BADGE_ID: 'mephisto-restore-badge', PANEL_OVERLAY_ID: 'mephisto-overlay',
-        restoreBadgeSpot: () => 'right: 12px; bottom: 12px;', applyPanelStyle() {}, badge: null, config: {autoplay: false},
+        restoreBadgeSpot: () => 'right: 12px; bottom: 12px;', RESTORE_BADGE_SIZE: 38, applyPanelStyle() {}, badge: null, config: {autoplay: false},
+        MephistoConfig: {themeIsDark: () => true}, setPanelDark(dark) { c.dark = dark; },
         document: {createElement: (tag) => { c.badge = el(tag); return c.badge; }}});
     c.self = c;
     c.getOverlayRoot = () => ({appendChild() {}});
     c.overlayEl = () => null;
     vm.runInContext('let overlayRoot = {activeElement: null};\n' +
-        ['uiText', 'badgeLabel', 'BAR_LABELS', 'labelPanelBar', 'BAR_FOCUS_CSS', 'keyboardPressable', 'minimizeOverlay'].map(n => declSrc(cs, n)).join('\n'), c);
+        ['uiText', 'badgeLabel', 'BAR_LABELS', 'labelPanelBar', 'HORSE_SVG', 'keyboardPressable', 'minimizeOverlay'].map(n => declSrc(cs, n)).join('\n'), c);
     c.wrap = {style: {}, querySelector: () => null, contains: () => false};
     vm.runInContext('minimizeOverlay(wrap)', c);
     const b = c.badge;
+    ok('the badge is drawn in the theme of the panel it stands for', c.dark === true);
     ok('VIS-OVERLAYS-18: the badge is a button, named for a screen reader', b.tag === 'button' && b.type === 'button'
        && b.attrs['aria-label'] === 'Restore Mephisto' && b.title === 'Restore Mephisto', {tag: b.tag, type: b.type, label: b.attrs['aria-label'], title: b.title});
     c.config.autoplay = true;
@@ -4885,10 +4864,10 @@ const stretched = (box, content, more = {}) => ({...more, box, get scrollHeight(
     ok('VIS-A11Y-9: Close and Compact are named (translated where the table has the key)',
        close.attrs['aria-label'] === 'Schließen' && /^Compact/.test(cmp.attrs['aria-label']), [close.attrs, cmp.attrs]);
     ok('VIS-A11Y-9: the three title-bar controls are buttons, labelled when built',
-       ['mephisto-overlay-compact', 'mephisto-overlay-min', 'mephisto-overlay-close'].every(k => cs.includes(`'<button type="button" class="${k}" '`))
+       ['mephisto-overlay-compact', 'mephisto-overlay-min', 'mephisto-overlay-close'].every(k => cs.includes(`<button type="button" class="${k}">`))
        && !/<span class="mephisto-overlay-(compact|min|close)"/.test(cs) && /labelPanelBar\(bar\);/.test(cs));
     ok('VIS-A11Y-9: the bar buttons and the badge show a keyboard focus ring',
-       /:focus-visible/.test(c.BAR_FOCUS_CSS ?? vm.runInContext('BAR_FOCUS_CSS', c)) && /style\.textContent = assets\.css \+ BAR_FOCUS_CSS;/.test(cs));
+       /\n:focus-visible \{ outline: 2px/.test(fs.readFileSync(ROOT + '/src/ui/base.css', 'utf8')) && /style\.textContent = assets\.css;/.test(cs));
     const pop = panelSource();
     ok('VIS-OVERLAYS-18: a language switch relabels the bar before the hotkey hints are appended',
        /MephistoContent\?\.labelBar\?\.\(\);[^\n]*\n\s*annotate_hotkey_labels\(\);/.test(declSrc(pop, 'apply_language')));
@@ -4950,7 +4929,7 @@ const stretched = (box, content, more = {}) => ({...more, box, get scrollHeight(
     const root = {kids: [], appendChild(k) { this.kids.push(k); }};
     const c = vm.createContext({PANEL_OVERLAY_ID: 'mephisto-overlay', LANG_WAIT_MS: 1, Date, Promise, Error, JSON, String,
         setTimeout: (f, ms) => (ms === 2500 ? (c.slowFn = f, 1) : setTimeout(f, ms)), clearTimeout() {},
-        document: {createElement: el}, MephistoI18n: {t: tr}, MephistoConfig: {get: () => null},
+        document: {createElement: el}, MephistoI18n: {t: tr}, MephistoConfig: {themeIsDark: () => false, get: () => null},
         chrome: {runtime: {sendMessage: () => Promise.reject(new Error('timed out after 20s'))}}});
     c.self = c;
     Object.assign(c, {overlayEl: () => null, notePanelState() {}, closePanel() {}, getOverlayRoot: () => root,
@@ -5016,17 +4995,11 @@ const stretched = (box, content, more = {}) => ({...more, box, get scrollHeight(
 }
 
 // ---- audit 3.1.343 CONTENT1-VIS-18: the title-bar buttons and the badge answer a hover ----
-// They gave no hover feedback: a plain :hover rule loses to the buttons' inline background:none, so
-// the tint must be !important (rig: the Minimize hover background went from transparent to the tint).
 {
-    const cs = contentSource();
-    const c = vm.createContext({RESTORE_BADGE_ID: 'mephisto-restore-badge'});
-    vm.runInContext(declSrc(cs, 'BAR_FOCUS_CSS') + '\nglobalThis.css = BAR_FOCUS_CSS;', c);
-    const rules = [...c.css.matchAll(/([^{}]+)\{([^}]*)\}/g)].map(m => ({sel: m[1].trim(), body: m[2]}));
-    const hovered = (sel) => rules.find(r => r.sel.split(',').map(x => x.trim()).includes(sel) && /background:[^;]*!important/.test(r.body));
-    ok('CONTENT1-VIS-18: each bar button has a hover tint that beats its inline background',
-       ['.mephisto-overlay-compact:hover', '.mephisto-overlay-min:hover', '.mephisto-overlay-close:hover'].every(hovered), rules.map(r => r.sel));
-    ok('CONTENT1-VIS-18: so does the restore badge', !!hovered('#mephisto-restore-badge:hover'), rules.map(r => r.sel));
+    const css = fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8'), cs = contentSource();
+    ok('CONTENT1-VIS-18: the bar buttons and the restore badge have a hover tint, and no inline background that would beat it',
+       /\.mephisto-bar button:hover \{ background: /.test(css) && /#mephisto-restore-badge:hover \{ background: /.test(css)
+       && !/background/.test(declSrc(cs, 'buildPanelBar') + declSrc(cs, 'minimizeOverlay')));
 }
 
 // ---- audit 3.1.343 VIS-OVERLAYS-17 / VIS-PANELFRAME-8 / CONTENT1-VIS-9: the cut title-bar status has a tooltip ----
@@ -5062,7 +5035,7 @@ const stretched = (box, content, more = {}) => ({...more, box, get scrollHeight(
         const c = vm.createContext({console: {warn() {}}, Date, setTimeout, clearTimeout, Promise, Error, JSON,
             document: {createElement: () => new El()},
             // the cache fills a tick after the assets: the panel must wait for it, not read it empty
-            MephistoConfig: {ready: new Promise(r => setTimeout(() => { cacheIn = true; r(); }, 5)),
+            MephistoConfig: {themeIsDark: () => false, ready: new Promise(r => setTimeout(() => { cacheIn = true; r(); }, 5)),
                              get: (k) => (k === 'compact' && cacheIn ? stored : null)},
             self: {MephistoPanel: {preloadLanguage() {}, preloadPieces() {}}},
             chrome: {runtime: {sendMessage: (m) => m.getPanelAssets ? Promise.resolve({html: '<div></div>'}) : undefined}},
@@ -5093,7 +5066,7 @@ const stretched = (box, content, more = {}) => ({...more, box, get scrollHeight(
     const cs = contentSource();
     const P = fakePage('');
     const c = vm.createContext({document: P.doc, self: {}, MutationObserver: function () { return {observe() {}}; }, String});
-    vm.runInContext(['BAR_LABELS', 'uiText', 'labelPanelBar', 'mirrorStatusTitle', 'buildPanelBar', 'movePanelStatusIntoBar', 'makeResizeGrip']
+    vm.runInContext(['HORSE_SVG', 'barIcon', 'BAR_LABELS', 'uiText', 'labelPanelBar', 'mirrorStatusTitle', 'buildPanelBar', 'movePanelStatusIntoBar', 'makeResizeGrip']
         .map(n => declSrc(cs, n)).join('\n') + '\nthis.build = buildPanelBar; this.move = movePanelStatusIntoBar; this.grip = makeResizeGrip;', c);
     const bar = c.build();
     const btns = ['mephisto-overlay-compact', 'mephisto-overlay-min', 'mephisto-overlay-close'].map(k => bar.querySelector('.' + k));
@@ -5104,15 +5077,12 @@ const stretched = (box, content, more = {}) => ({...more, box, get scrollHeight(
     c.move(bar, body);
     const slot = bar.querySelector('.mephisto-bar-slot');
     const health = slot.querySelector('#engine-health');
-    ok('OVERLAY-BUILD: the status line and the health dot move into the bar slot, and the body is marked as their host',
-       !!slot.querySelector('#game-detection') && !!health && !body.querySelector('#game-detection') && body.classes.has('mephisto-bar-host'));
-    ok('...the dot is set property by property (7 px, static), never with an inline background',
-       !!health && health.style.width === '7px' && health.style.position === 'static' && !('background' in health.style), health && health.style);
-    const lone = P.doc.createElement('div');
-    c.move(bar, lone);
-    ok('...and a panel without them leaves the body unmarked', !lone.classes.has('mephisto-bar-host'));
+    ok('OVERLAY-BUILD: the status line and the health dot move into the bar slot',
+       !!slot.querySelector('#game-detection') && !!health && !body.querySelector('#game-detection'));
+    c.move(bar, P.doc.createElement('div'));   // markup without them: nothing to move, nothing thrown
+    eq('the status line and the dot carry no inline look: the theme colours them', [slot.querySelector('#game-detection').style.color, health.style.background], [undefined, undefined]);
     const grip = c.grip();
-    ok('OVERLAY-BUILD: the grip is the corner handle with its translated title', grip.className === 'mephisto-overlay-grip' && grip.title === 'Resize' && /nwse-resize/.test(grip.style.cssText));
+    ok('OVERLAY-BUILD: the grip is the corner handle with its translated title', grip.className === 'mephisto-overlay-grip' && grip.title === 'Resize' && /\.mephisto-overlay-grip \{[^}]*cursor: nwse-resize;/.test(fs.readFileSync(ROOT + '/src/popup/popup.css', 'utf8')));
 }
 
 // ---- audit 3.1.343 VIS-PANELFRAME-6: the grip can enlarge a panel on the window's right edge ----

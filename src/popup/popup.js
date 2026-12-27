@@ -5629,7 +5629,9 @@ function toggle_compact() {
 
 // System follows prefers-color-scheme live; one listener per document reads config.theme each time.
 function apply_theme() {
-    panel_body()?.classList.toggle('mephisto-dark', MephistoConfig.themeIsDark(config.theme));
+    const dark = MephistoConfig.themeIsDark(config.theme);
+    panel_body()?.classList.toggle('mephisto-dark', dark);
+    self.MephistoContent?.setPanelDark?.(dark);
     // The toolbar popup's first paint reads this mirror (theme-early.js). Only MephistoConfig.set on an
     // extension page writes it, so a theme the worker stored (the install default) never reached it.
     // Never in-page: that localStorage is the SITE's.

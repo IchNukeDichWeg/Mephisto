@@ -922,10 +922,7 @@ body.mephisto-compact #alt-lines {
 #engine-health.old { background: #e0a526; }   /* answers, but an out-of-date copy */
 
 /* A variant chess.js can't replay: say so rather than showing a confident wrong analysis. */
-#game-detection.unsupported { color: #c0392b; font-weight: 500; }
-/* In the floating panel's title bar the status has inline colour + font, which only !important beats;
-   the bar is #2d2d2d in both themes, so it takes the dark-theme red. */
-.mephisto-bar-slot #game-detection.unsupported { color: #ff7a70 !important; font-weight: 500 !important; }
+#game-detection.unsupported { color: var(--mp-bad); font-weight: 500; }
 
 /* Update / calibration / engine notices, hidden unless there is something to say. Absolute on
    purpose: in the flow a notice pushed the board down, out of line with its arrow overlay. */
@@ -994,7 +991,6 @@ body.mephisto-dark #quick-settings .qs-oneline > button { background: #2a2b31; c
 body.mephisto-dark #quick-settings #qs_bot_play:hover,
 body.mephisto-dark #quick-settings #qs_bot_draw:hover,
 body.mephisto-dark #quick-settings .qs-oneline > button:hover { background: #363740; }
-body.mephisto-dark #game-detection.unsupported { color: #ff7a70; }
 
 /* Button row: flat and outlined, so it never outshouts the move. */
 #config, #recheck, #selftest, #setupfen, #snapfen, #analyze, #copyfen, #copypgn {
@@ -1183,3 +1179,82 @@ body.mephisto-dark #game-detection.unsupported { color: #ff7a70; }
     outline: 2px solid var(--mp-on);
     outline-offset: 1px;
 }
+
+/* THE FRAME of the in-page panel, built by content-script.js: title bar, resize grip, restore badge. They are
+   outside the scaled box, so these are screen px. */
+.mephisto-frame {
+    overflow: hidden;
+    border-radius: 8px;
+    background: var(--mp-bg);
+    box-shadow: 0 0 0 1px var(--mp-line), 0 6px 24px rgba(0, 0, 0, .3);
+}
+.mephisto-panel-box { overflow: hidden; }
+.mephisto-bar {
+    height: 24px;
+    padding: 0 2px 0 8px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--mp-raised);
+    box-shadow: inset 0 -1px var(--mp-line);
+    color: var(--mp-text);
+    font: 12px/16px -apple-system, 'Roboto', system-ui, sans-serif;
+    text-align: left;
+    white-space: nowrap;
+    cursor: move;
+    user-select: none;
+}
+.mephisto-horse { flex: none; display: block; height: 15px; }
+.mephisto-bar-slot {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+/* moved in from the panel: its margins and line there would lift it off the bar's centre */
+.mephisto-bar-slot #game-detection {
+    width: auto;
+    height: auto;
+    min-width: 0;
+    margin: 0;
+    font: 11px/16px -apple-system, 'Roboto', system-ui, sans-serif;
+    color: var(--mp-mute);
+    text-align: left;
+}
+.mephisto-bar-slot #game-detection.unsupported { color: var(--mp-bad); font-weight: 500; }
+.mephisto-bar-slot #engine-health { position: static; flex: none; width: 7px; height: 7px; }
+.mephisto-bar button {
+    flex: none;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    display: grid;
+    place-items: center;
+    color: var(--mp-mute);
+}
+.mephisto-bar button:hover { background: var(--mp-hair); color: var(--mp-text); }
+.mephisto-bar button:focus-visible { outline-offset: -2px; }
+.mephisto-is-compact .mephisto-overlay-compact svg { transform: scaleY(-1); }   /* the arrow points at what a click does */
+.mephisto-overlay-grip {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    z-index: 10;
+    width: 18px;
+    height: 18px;
+    background: linear-gradient(135deg, transparent 60%, var(--mp-ctl) 60%);
+    cursor: nwse-resize;
+}
+#mephisto-restore-badge {
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border-radius: 50%;
+    background: var(--mp-raised);
+    color: var(--mp-text);
+    box-shadow: 0 0 0 1px var(--mp-line), 0 3px 12px rgba(0, 0, 0, .35);
+    user-select: none;
+}
+#mephisto-restore-badge:hover { background: var(--mp-hair); }
+#mephisto-restore-badge .mephisto-horse { height: 22px; }
