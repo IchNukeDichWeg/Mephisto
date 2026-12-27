@@ -406,9 +406,6 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     eq('...and a pv describing another move is not this move\'s draw', c.contempt_pick('g8f6'), 'g8f6');
     setup({playstyle: 'fighter'}, mid, five, [{move: 'g8f6', cp: 0, pv: 'g8f6 f3g1 a1a1'}, {move: 'b8c6', cp: -25}], new c.Chess('chess').fen()); c.contempt_pick('g8f6');
     ok('Fighter puts the kept board back as it was, also after a line it cannot play', vm.runInContext('kept_game.board.fen()', c) === mid, vm.runInContext('kept_game.board.fen()', c));
-    ok('the played move consults it above the playstyle',
-        /const fought = config\.puzzle_mode \? best : contempt_pick\(best\);/.test(pj)
-        && pj.indexOf(': fight_ok ? fought') < pj.indexOf(': style_ok ? styled : best;'));
 }
 
 // ---- the two pacing features ---------------------------------------------------------------------
@@ -2343,14 +2340,6 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     vm.runInContext(`last_eval.fen = 'C b'; request_automove('d7d5'); last_eval.fen = 'D b'`, c); c.timers.shift()();
     ok('the board moved on during the pause: nothing is sent', c.sent.length === 1, c.sent);
 }
-// ---- PLAY-4: Puzzle Mode plays the engine's move -------------------------------------------
-{
-    const psrc = panelSource();
-    ok('book, playstyle and contempt all stand down in Puzzle Mode',
-       /const book = config\.puzzle_mode \? null : book_pick\(last_eval\.fen\);/.test(psrc)
-       && /const styled = config\.puzzle_mode \? best : playstyle_pick\(best\);/.test(psrc)
-       && /const fought = config\.puzzle_mode \? best : contempt_pick\(best\);/.test(psrc));
-}
 // ---- PLAY-5: Play Book Moves has moves to choose from ----------------------------------------
 {
     const psrc = panelSource();
@@ -2900,8 +2889,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        Math.abs(book.debt[3] - 0.1) < 1e-9 && book.debt[2] > 0 && book.debt[4] > 0, book.debt);
     ok('...no deviation and no error label for that move', book.p.move === 'g1f3' && book.p.category === 'top engine', [book.p.move, book.p.category]);
     ok('...wired: on_engine_best_move tells humanize_pick when book or tablebase wins',
-       /const \{played, is_fact\} = choose_move\(best\);[\s\S]*const pick = humanize_pick\(best, is_fact\);\s*if \(is_fact\) pick\.move = played;/.test(declSrc(s, 'autoplay_best_move'))
-       && /return \{played, is_fact: tb_ok \|\| book_ok\};/.test(declSrc(s, 'choose_move')));
+       /const \{played, is_fact\} = choose_move\(best\);[\s\S]*const pick = humanize_pick\(best, is_fact\);\s*if \(is_fact\) pick\.move = played;/.test(declSrc(s, 'autoplay_best_move')));
 }
 // ---- audit 3.1.329 PLAY-3: a re-sent move is counted once in Session Stats ----
 {
@@ -4539,7 +4527,7 @@ print(json.dumps(r))`;
 // ---- audit 3.1.331 POPUP1-1: autoplay plays the engine move with the panel in a non-English language ----
 {
     const psrc = panelSource(), isrc = fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8');
-    const on_engine_best_move_src = declsOf(psrc, ['our_turn_now', 'show_best_move', 'on_engine_best_move', 'resolve_best', 'show_best', 'decide_best', 'show_variant_over', 'show_no_move', 'say_why_not_autoplaying', 'autoplay_best_move', 'choose_move']) + '\n';
+    const on_engine_best_move_src = declsOf(psrc, ['our_turn_now', 'show_best_move', 'on_engine_best_move', 'resolve_best', 'show_best', 'decide_best', 'show_variant_over', 'show_no_move', 'autoplay_refusal', 'AUTOPLAY_REFUSED', 'say_why_not_autoplaying', 'autoplay_best_move', 'choose_move']) + '\n';
     const dir = ROOT + '/src/i18n/locales';
     const run = (lang, side, ponder) => {
         const played = [], shown = [];
@@ -9598,7 +9586,7 @@ const G1 = (() => {
             let last_best_move_line = null, last_eval_string = null;`
             + psrc.slice(psrc.indexOf('const esc_html = '), psrc.indexOf('\n\n', psrc.indexOf('const esc_html = '))) + '\n'
             + ['html_of', 'set_html', 'set_text', 'color_name', 'to_play_best', 'readout_text', 'move_answer', 'score_answer', 'mate_answer', 'update_best_move', 'update_best_move_suffix', 'update_evaluation', 'paint_evaluation', 'apply_language',
-               'pawns_text', 'one_pass_expected', 'one_pass_pct', 'on_engine_evaluation', 'our_turn_now', 'show_best_move', 'on_engine_best_move', 'resolve_best', 'show_best', 'decide_best', 'show_variant_over', 'show_no_move', 'say_why_not_autoplaying', 'autoplay_best_move', 'choose_move'].map(n => declSrc(psrc, n)).join('\n')
+               'pawns_text', 'one_pass_expected', 'one_pass_pct', 'on_engine_evaluation', 'our_turn_now', 'show_best_move', 'on_engine_best_move', 'resolve_best', 'show_best', 'decide_best', 'show_variant_over', 'show_no_move', 'autoplay_refusal', 'AUTOPLAY_REFUSED', 'say_why_not_autoplaying', 'autoplay_best_move', 'choose_move'].map(n => declSrc(psrc, n)).join('\n')
             + '\nfunction set_panel_lang() {} function paint_memory_label() {} function paint_limit_label() {}', c);   // apply_language sets the panel lang (SHOT-PANEL-15, own check)
         // a one-pass engine (Maia) answers once, in English, before the German table arrives
         vm.runInContext(`on_engine_evaluation(last_eval); on_engine_best_move('e2e4', null, true);`, c);
@@ -13415,13 +13403,13 @@ const G1 = (() => {
 // ---- CONTENT3-VIS-1 (3.1.343): the panel's own drop refusal agrees with the content script's, and only on our turn ----
 {
     const pj = panelSource();
-    const gate = declSrc(pj, 'say_why_not_autoplaying') + '\nsay_why_not_autoplaying(best);';
+    const gate = declsOf(pj, ['AUTOPLAY_REFUSED', 'say_why_not_autoplaying']) + "\nsay_why_not_autoplaying(best, 'not_playable');";
     const loc = (l) => JSON.parse(fs.readFileSync(ROOT + `/src/i18n/locales/${l}.json`, 'utf8'));
     const en = loc('en');
     const said = (fen, best) => {
         const shown = [];
         const c = vm.createContext({best, last_eval: {fen}, shown,
-            config: {autoplay: true, variant: 'crazyhouse'}, premove_reply_playable: () => false, our_side: () => 'white',
+            config: {autoplay: true, variant: 'crazyhouse'}, our_side: () => 'white',
             set_idle_reason: (t) => shown.push(t), console: {warn() {}}, Chess: function () { this.get = () => null; },
             i18n: (k, fb, vars) => (en[k] || fb).replace('{move}', vars.move)});
         vm.runInContext(gate, c);

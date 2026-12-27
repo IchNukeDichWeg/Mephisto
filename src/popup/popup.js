@@ -2033,15 +2033,12 @@ function decide_best(best) {
     bgTrace('bestmove', {best, autoplay: config.autoplay, help: config.help_mode,
         manual: config.manual_mode, hand_brain: config.simon_says_mode});
     if (!config.autoplay) return;
-    say_why_not_autoplaying(best);
+    const refusal = autoplay_refusal(best);
+    if (refusal) say_why_not_autoplaying(best, refusal);
     if (instant_reply_fen && instant_reply_fen === last_eval.fen) {
         console.log('Mephisto: this position was answered by the instant premove reply -- not playing', best);
-    // Manual Mode plays on YOUR keypress and nothing else. Its search is `go infinite` and so
-    // emits no bestmove -- except on a one-pass net, which answers a `go` regardless of the
-    // limit. So the contract is stated here, as every other move-path guard lists the mode.
-    // Hand & Brain (simon_says_mode) never autoplays: the user plays the move.
-    } else if (!config.help_mode && !config.manual_mode && !config.simon_says_mode) {
-        autoplay_best_move(best);
+    } else if (!refusal || refusal === 'not_playable') {
+        autoplay_best_move(best, !refusal);   // a move that cannot be played may still end the game
     }
 }
 
@@ -2091,38 +2088,42 @@ function show_no_move(isTerminal) {
     toggle_calculating(false);
 }
 
-// Every reason autoplay can decline, said out loud in the PAGE console. This is the last
-// silent branch in the move path: a terminal bestmove arrives, the gate refuses, and nothing
-// is printed anywhere -- which is indistinguishable from the engine never answering.
-function say_why_not_autoplaying(best) {
-    if (!config.help_mode && !config.manual_mode && !config.simon_says_mode && !premove_reply_playable(last_eval.fen, best)) {
-        const f = String(last_eval.fen || '');
-        // A DROP (Q@b5) refused here (not a crazyhouse game to the panel, or not legal on its
-        // board): say so, rather than show it as the best move and sit there while the clock runs.
-        // Our turn only: on theirs the best move is THEIR drop. Not "cannot place pieces from the
-        // pocket": the content script does place them on lichess (panel.msg.drop_lichess_only).
-        if (/^[PNBRQ]@/i.test(best) && f.split(' ')[1] === (our_side() === 'white' ? 'w' : 'b')) {
-            set_idle_reason(i18n('panel.msg.drop_by_hand', 'The best move is a drop ({move}) that Autoplay cannot play in this position: play it yourself.', {move: best}));
-        }
-        console.warn('Mephisto: NOT autoplaying', best, '-- premove_reply_playable said no.',
-            {fen: f, sideToMove: f.split(' ')[1], ourSide: our_side(),
-             pieceOnFrom: (() => { try { return new Chess(config.variant, f).get(best.slice(0, 2)); }
-                                   catch (e) { return 'unreadable'; } })()});
-    }
-    if (config.help_mode || config.manual_mode || config.simon_says_mode) {
-        console.warn('Mephisto: NOT autoplaying', best,
-            config.help_mode ? '-- Help Mode is on' : config.manual_mode ? '-- Manual Mode is on'
-            : '-- Hand & Brain is on');
-    }
+// What keeps Autoplay from playing `best`, or null. Manual Mode plays on YOUR keypress and nothing else: its
+// search is `go infinite` and emits no bestmove, except on a one-pass net, which answers a `go` whatever the
+// limit. Hand & Brain never autoplays: the user plays the move.
+const AUTOPLAY_REFUSED = {help: 'Help Mode is on', manual: 'Manual Mode is on', hand_brain: 'Hand & Brain is on'};
+function autoplay_refusal(best) {
+    return config.help_mode ? 'help' : config.manual_mode ? 'manual' : config.simon_says_mode ? 'hand_brain'
+        : premove_reply_playable(last_eval.fen, best) ? null : 'not_playable';
 }
 
-// Play the engine's move, or what outranks it, at the pace the mode asks for. Only a move of OUR piece that
-// is legal now is played. Auto resign/draw come first; only a resignation drops the move.
-function autoplay_best_move(best) {
+// Said out loud in the PAGE console: a refusal that prints nothing looks the same as an engine that never answers.
+function say_why_not_autoplaying(best, refusal) {
+    if (refusal !== 'not_playable') {
+        console.warn('Mephisto: NOT autoplaying', best, `-- ${AUTOPLAY_REFUSED[refusal]}`);
+        return;
+    }
+    const f = String(last_eval.fen || '');
+    // A DROP (Q@b5) refused here (not a crazyhouse game to the panel, or not legal on its
+    // board): say so, rather than show it as the best move and sit there while the clock runs.
+    // Our turn only: on theirs the best move is THEIR drop. Not "cannot place pieces from the
+    // pocket": the content script does place them on lichess (panel.msg.drop_lichess_only).
+    if (/^[PNBRQ]@/i.test(best) && f.split(' ')[1] === (our_side() === 'white' ? 'w' : 'b')) {
+        set_idle_reason(i18n('panel.msg.drop_by_hand', 'The best move is a drop ({move}) that Autoplay cannot play in this position: play it yourself.', {move: best}));
+    }
+    console.warn('Mephisto: NOT autoplaying', best, '-- premove_reply_playable said no.',
+        {fen: f, sideToMove: f.split(' ')[1], ourSide: our_side(),
+         pieceOnFrom: (() => { try { return new Chess(config.variant, f).get(best.slice(0, 2)); }
+                               catch (e) { return 'unreadable'; } })()});
+}
+
+// Play the engine's move, or what outranks it, at the pace the mode asks for; `playable`: it is a move of OUR piece
+// and legal now (autoplay_refusal). Auto resign/draw come first; only a resignation drops the move.
+function autoplay_best_move(best, playable) {
     const ending = maybe_end_game();
     if (ending === 'resign') {
         console.log('Mephisto: not playing a move into a game we have resigned');
-    } else if (premove_reply_playable(last_eval.fen, best)) {
+    } else if (playable) {
         const {played, is_fact} = choose_move(best);
         if ((config.humanize || clock_aware()) && !config.puzzle_mode) {
             // Book and tablebase are facts and win the move (explicitly: `best` already holds the tb move);
@@ -2142,8 +2143,6 @@ function autoplay_best_move(best) {
         } else {
             request_automove(played); // in help mode draw_moves() mirrors the arrows instead
         }
-    } else {
-        console.warn('Mephisto: not autoplaying a move that is not ours/legal here:', best);
     }
 }
 
@@ -2152,34 +2151,28 @@ function autoplay_best_move(best) {
 // playstyle (contempt included) are off there (PLAY-4).
 // is_fact: the tablebase or the book decided it, so Humanize may not replace it.
 function choose_move(best) {
-    // a pick that is not ours/legal here is dropped, and said so
-    const playable = (move, what) => {
-        const ok = premove_reply_playable(last_eval.fen, move);
-        if (!ok) console.warn(`Mephisto: ignoring a ${what} move that is not ours/legal here:`, move);
+    const fen = last_eval.fen, own = !config.puzzle_mode;
+    const book = own ? book_pick(fen) : null;   // a weighted random draw: asked once, and first
+    const tb = tablebase_pick(fen);
+    // a style is a preference between moves the engine called equal, so it sits under the two facts, and
+    // contempt above the styles: it decides how the GAME ends
+    const styled = own ? playstyle_pick(best) : best, fought = own ? contempt_pick(best) : best;
+    // In order of rank; the tablebase first: at <=7 men the position is SOLVED. A fact counts also when it is the
+    // engine's own move. No puzzle-database row: maybe_play_puzzle_move plays a known position before any search.
+    const picks = [
+        {what: 'tablebase', move: tb, is_fact: true, name: 'Tablebase', note: ' (solved position)'},
+        {what: 'book', move: book, is_fact: true, name: 'Book', note: ' (weighted random)'},
+        {what: 'fighter', move: fought !== best && fought, name: `Fighter (${CONTEMPT_CP}cp)`, note: ', which draws on the spot'},
+        {what: 'playstyle', move: styled !== best && styled, name: `Playstyle (${config.playstyle})`, note: ''},
+    ].filter(({what, move}) => {   // every one of them, so that each that is dropped says so
+        const ok = !!move && premove_reply_playable(fen, move);
+        if (move && !ok) console.warn(`Mephisto: ignoring a ${what} move that is not ours/legal here:`, move);
         return ok;
-    };
-    const book = config.puzzle_mode ? null : book_pick(last_eval.fen);
-    // book_ok, not book: each log names the pick actually played
-    const book_ok = !!book && playable(book, 'book');
-    // the tablebase outranks everything: at <=7 men the position is SOLVED
-    const tb = tablebase_pick(last_eval.fen);
-    // no puzzle-database branch: maybe_play_puzzle_move plays a known position before any search
-    const tb_ok = !!tb && playable(tb, 'tablebase');
-    // a style is a preference between moves the engine called equal, so it sits under the two facts
-    const styled = config.puzzle_mode ? best : playstyle_pick(best);
-    const style_ok = styled !== best && playable(styled, 'playstyle');
-    // contempt sits above the styles: it decides how the GAME ends
-    const fought = config.puzzle_mode ? best : contempt_pick(best);
-    const fight_ok = fought !== best && playable(fought, 'contempt');
-    const played = tb_ok ? tb
-        : book_ok ? book
-        : fight_ok ? fought
-        : style_ok ? styled : best;
-    if (fight_ok && !tb_ok && !book_ok) console.log(`Fighter (${CONTEMPT_CP}cp): playing ${fought} over ${best}, which draws on the spot`);
-    if (style_ok && !fight_ok && !tb_ok && !book_ok) console.log(`Playstyle (${config.playstyle}): playing ${styled} over ${best}`);
-    if (tb_ok && tb !== best) console.log(`Tablebase: playing ${tb} over ${best} (solved position)`);
-    if (!tb_ok && book_ok && played !== best) console.log(`Book: playing ${played} over ${best} (weighted random)`);
-    return {played, is_fact: tb_ok || book_ok};
+    });
+    if (!picks.length) return {played: best, is_fact: false};
+    const {move, is_fact, name, note} = picks[0];
+    if (move !== best) console.log(`${name}: playing ${move} over ${best}${note}`);
+    return {played: move, is_fact: !!is_fact};
 }
 
 // Paint the panel's bar at white-share frac, from the bottom player's side (as lichess does), reclaiming

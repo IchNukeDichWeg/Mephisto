@@ -357,13 +357,16 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
 }
 {
     // run: what is played, and whether Humanize is told it may not replace it
-    const pick = (over) => { const c4 = vm.createContext({console: {log() {}, warn() {}}, config: {}, CONTEMPT_CP: 30, last_eval: {fen: 'F'}, premove_reply_playable: (f, m) => m !== 'bad',
+    const said = [], pick = (over) => { said.length = 0; const c4 = vm.createContext({console: {log: m => said.push(m), warn: (m, x) => said.push(m.match(/ignoring a (\w+)/)[1] + ' ' + x)}, config: {playstyle: 'solid'}, CONTEMPT_CP: 30, last_eval: {fen: 'F'}, premove_reply_playable: (f, m) => m !== 'bad',
             book_pick: () => null, tablebase_pick: () => null, playstyle_pick: b => b, contempt_pick: b => b, ...over});
         return vm.runInContext(declSrc(src, 'choose_move') + "; const r = choose_move('best'); r.played + ' ' + r.is_fact", c4); };
     const all = {tablebase_pick: () => 'tb', book_pick: () => 'book', contempt_pick: () => 'fight', playstyle_pick: () => 'style'};
-    const got = [all, {...all, tablebase_pick: () => null}, {...all, tablebase_pick: () => 'bad', book_pick: () => 'bad'}, {playstyle_pick: () => 'style'}, {}, {...all, tablebase_pick: () => null, config: {puzzle_mode: true}}].map(pick);
-    ok('PLAY: tablebase, then book, then contempt, then playstyle, then the engine; only the first two are facts',
-       got.join() === 'tb true,book true,fight false,style false,best false,best false', got);
+    const got = [all, {...all, tablebase_pick: () => null}, {...all, tablebase_pick: () => 'bad', book_pick: () => 'bad'}, {playstyle_pick: () => 'style'}, {}, {...all, tablebase_pick: () => null, config: {puzzle_mode: true}}, {...all, tablebase_pick: () => 'best'}].map(pick);
+    ok('PLAY: tablebase, then book, then contempt, then playstyle, then the engine; the first two are facts, also when they agree with it, and in Puzzle Mode only the tablebase has a say',
+       got.join() === 'tb true,book true,fight false,style false,best false,best false,best true', got);
+    const bad = () => 'bad', words = [all, {...all, tablebase_pick: () => null}, {contempt_pick: () => 'fight'}, {playstyle_pick: () => 'style'}, {book_pick: () => 'best'}, {tablebase_pick: bad, book_pick: bad, contempt_pick: bad, playstyle_pick: bad}].map(o => { pick(o); return said.join('|'); });
+    eq('PLAY: the pick that wins is named once, and each one that cannot be played says so', words, ['Tablebase: playing tb over best (solved position)', 'Book: playing book over best (weighted random)',
+        'Fighter (30cp): playing fight over best, which draws on the spot', 'Playstyle (solid): playing style over best', '', 'tablebase bad|book bad|fighter bad|playstyle bad']);
 }
 {
     // run each split-out function with a log of its calls; S answers every name the function asks for
@@ -381,8 +384,8 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
     ok('PLAY: no move left: mate is won by the side that moved (by the mated side in antichess), and the countdown goes',
        ends.join() === ['checkmate|update_best_move wins:b', 'checkmate|update_best_move wins:w', 'checkmate|update_best_move wins:w', 'stalemate|update_best_move draw', 'stalemate|update_best_move wins:b']
            .map(x => `update_evaluation ${x}|clear_next_move_eta|toggle_calculating false`).join(), ends);
-    const why = (cfg) => { const said = []; run(['say_why_not_autoplaying'], {i18n, config: cfg, console: {warn: (...a) => said.push(a.slice(0, 3).join(' '))}, last_eval: {fen: 'x w'}, our_side: () => 'white', premove_reply_playable: () => false,
-        Chess: function () { this.get = () => null; }}, `say_why_not_autoplaying('Q@b5')`).log.forEach(l => said.push(l)); return said.join('|'); };
+    const why = (cfg) => { const said = []; run(['AUTOPLAY_REFUSED', 'autoplay_refusal', 'say_why_not_autoplaying'], {i18n, config: cfg, console: {warn: (...a) => said.push(a.slice(0, 3).join(' '))}, last_eval: {fen: 'x w'}, our_side: () => 'white', premove_reply_playable: () => false,
+        Chess: function () { this.get = () => null; }}, `say_why_not_autoplaying('Q@b5', autoplay_refusal('Q@b5'))`).log.forEach(l => said.push(l)); return said.join('|'); };
     const whys = [why({}), why({help_mode: true}), why({manual_mode: true}), why({simon_says_mode: true})];
     ok('PLAY: a mode that never autoplays names itself, and does not blame the move',
        /^Mephisto: NOT autoplaying Q@b5 -- premove_reply_playable said no\.\|set_idle_reason drop_by_hand:Q@b5$/.test(whys[0])
@@ -415,30 +418,31 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
     const added = [];
     run(['wire_page_gestures'], {page_listeners_on: false, document: {addEventListener: t => added.push(t)}}, 'wire_page_gestures(); wire_page_gestures()');
     ok('PLAY: a reopened panel does not add the page listeners a second time', added.join() === 'pointerdown,keydown,visibilitychange', added);
-    const play = (over) => run(['autoplay_best_move'], {console: quiet, config: {humanize: true}, last_eval: {fen: 'F'}, search_start: 1000, Date: {now: () => 1600}, Math, maybe_end_game: () => null, premove_reply_playable: () => true, clock_aware: () => false,
-        choose_move: () => ({played: 'b', is_fact: false}), humanize_pick: () => ({move: 'b', think: 2000, source: 's', category: 'c'}), ...over}, `autoplay_best_move('b')`).log.filter(l => /^(request_automove|set_move)/.test(l)).join('|');
+    const play = (over) => run(['autoplay_best_move'], {console: quiet, config: {humanize: true}, last_eval: {fen: 'F'}, search_start: 1000, Date: {now: () => 1600}, Math, maybe_end_game: () => null, clock_aware: () => false,
+        choose_move: () => ({played: 'b', is_fact: false}), humanize_pick: () => ({move: 'b', think: 2000, source: 's', category: 'c'}), ...over}, `autoplay_best_move('b', true)`).log.filter(l => /^(request_automove|set_move)/.test(l)).join('|');
     const plays = [play({}), play({config: {}}), play({maybe_end_game: () => 'resign'}), play({maybe_end_game: () => 'draw'})];
     ok('PLAY: Humanize waits out only what the search left of the think, and a resigned game gets no move',
        plays.join() === ['set_move_countdown 3000 s c|request_automove b 1400', 'request_automove b', '', 'set_move_countdown 3000 s c|request_automove b 1400'].join(), plays);
 }
 // ---- the bestmove: what is shown, what is asked, when a move is played ----
 {
-    const PARTS = ['on_engine_best_move', 'resolve_best', 'show_best', 'decide_best', 'our_turn_now', 'show_best_move', 'move_answer', 'PIECE_WORD', 'piece_of_move', 'show_variant_over', 'VARIANT_REASONS'], START = {e2: 'wP', b1: 'wN'};
+    const PARTS = ['on_engine_best_move', 'resolve_best', 'show_best', 'decide_best', 'autoplay_refusal', 'our_turn_now', 'show_best_move', 'move_answer', 'PIECE_WORD', 'piece_of_move', 'show_variant_over', 'VARIANT_REASONS'], START = {e2: 'wP', b1: 'wN'};
     const play = (over = {}, best = 'e2e4', terminal = true) => {
         const st = {log: [], config: {variant: 'chess', autoplay: true, ...over.config}, turn: over.turn ?? 'w', last_pos: {startFen: 'S', moves: 'm'}, last_eval: {fen: 'P w', lines: [{score: 35}], activeLines: 0, bestmove: 'old', humanSelf: {fen: 'old'}, ...over.last_eval},
             net_retry_fen: 'N', instant_reply_fen: over.instant ?? null, i18n: (k, d, v) => k.split('.').pop() + (v?.side ?? ''), color_name: c => c, our_side: () => 'white', is_remote: () => !!over.remote, is_one_pass: () => !!over.one_pass, variant_result: (...a) => { st.asked = a; return over.vres ?? null; },
-            move_possible_here: (f, m) => m !== 'zz', tablebase_pick: () => over.tb ?? null, board: {position: () => START}, to_play_best: (s, m) => `${s} plays ${m}`, esc_html: x => x, notate: (f, m) => 'N' + m, console: {log() {}, warn() {}}, bgTrace() {}, JSON};
+            move_possible_here: (f, m) => m !== 'zz', premove_reply_playable: () => over.playable ?? true, tablebase_pick: () => over.tb ?? null, board: {position: () => START}, to_play_best: (s, m) => `${s} plays ${m}`, esc_html: x => x, notate: (f, m) => 'N' + m, console: {log() {}, warn() {}}, bgTrace() {}, JSON};
         st.update_best_move = t => { const r = typeof t === 'function' ? t() : t; st.log.push('says ' + (r.full ?? r)); }; st.update_evaluation = t => st.log.push('eval ' + (typeof t === 'function' ? t() : t));
         world(PARTS, st).on_engine_best_move(best, 'threat', terminal); return st; };
     const DONE = ['render_move_reason e2e4', 'draw_moves', 'note_engine_healthy', 'toggle_calculating false'], ASK = ['request_threat_human P w e2e4', 'request_second_opinion P w e2e4', 'request_safety_net_human P w'];
     const A = play();
-    eq('BEST: our move is shown, its side questions asked, and it is played', [A.log, A.last_eval.bestmove, A.last_eval.threat, A.last_eval.humanSelf, A.net_retry_fen, A.asked], [['flush_held_eval', 'says w plays Ne2e4', ...ASK, 'say_why_not_autoplaying e2e4', 'autoplay_best_move e2e4', ...DONE], 'e2e4', 'threat', null, null, ['P w', 'chess', 'S', 'm']]);
+    eq('BEST: our move is shown, its side questions asked, and it is played', [A.log, A.last_eval.bestmove, A.last_eval.threat, A.last_eval.humanSelf, A.net_retry_fen, A.asked], [['flush_held_eval', 'says w plays Ne2e4', ...ASK, 'autoplay_best_move e2e4 true', ...DONE], 'e2e4', 'threat', null, null, ['P w', 'chess', 'S', 'm']]);
     const T = play({turn: 'b'}); eq('BEST: their move is only drawn', [T.log, T.last_eval.bestmove], [['flush_held_eval', 'says b plays Ne2e4', ...DONE], 'old']);
     const I = play({}, 'e2e4', false); eq('BEST: a reading from a running search is shown and asked about, not played', [I.log, I.net_retry_fen], [['says w plays Ne2e4', ...ASK, ...DONE], 'N']);
     eq('BEST: Pondering says so, on their turn only and not for a net', [play({turn: 'b', config: {ponder: true}}), play({config: {ponder: true}}), play({turn: 'b', one_pass: true, config: {ponder: true}})].map(s => s.log[1]), ['says ponderingb plays Ne2e4', 'says w plays Ne2e4', 'says b plays Ne2e4']);
-    const moves = (o, b, t) => play(o, b, t).log.filter(l => /autoplay/.test(l)).map(l => l.split(' ')[0]);
-    eq('BEST: no mode that leaves the move to you plays it, and each says why', ['help_mode', 'manual_mode', 'simon_says_mode'].map(m => moves({config: {[m]: true}})), Array(3).fill(['say_why_not_autoplaying']));
-    eq('BEST: Autoplay off plays and says nothing; a position the instant reply answered is not played twice, the next one is', [moves({config: {autoplay: false}}), moves({instant: 'P w'}), moves({instant: 'Q w'})], [[], ['say_why_not_autoplaying'], ['say_why_not_autoplaying', 'autoplay_best_move']]);
+    const moves = (o, b, t) => play(o, b, t).log.filter(l => /autoplay/.test(l));
+    eq('BEST: no mode that leaves the move to you plays it, and each says why', ['help_mode', 'manual_mode', 'simon_says_mode'].map(m => moves({config: {[m]: true}})), ['help', 'manual', 'hand_brain'].map(m => [`say_why_not_autoplaying e2e4 ${m}`]));
+    eq('BEST: a move Autoplay cannot play says why, and may still end the game', moves({playable: false}), ['say_why_not_autoplaying e2e4 not_playable', 'autoplay_best_move e2e4 false']);
+    eq('BEST: Autoplay off plays and says nothing; a position the instant reply answered is not played twice, the next one is', [moves({config: {autoplay: false}}), moves({instant: 'P w'}), moves({instant: 'Q w'})], [[], [], ['autoplay_best_move e2e4 true']]);
     eq('BEST: the tablebase move replaces the engine\'s everywhere; one that does not fit the board does not', [play({tb: 'b1c3'}), play({tb: 'zz'})].map(s => [s.last_eval.bestmove, s.log.at(-4)]), [['b1c3', 'render_move_reason b1c3'], ['e2e4', 'render_move_reason e2e4']]);
     eq('BEST: a move from another position resyncs and draws nothing', play({}, 'zz').log, ['flush_held_eval', 'engine_out_of_sync zz']);
     eq('BEST: no move, or a decided variant, ends there', [play({}, '(none)').log, play({}, null, false).log, play({vres: {winner: 'w', reason: 'other'}}).log], [['flush_held_eval', 'show_no_move true'], ['show_no_move false'], ['flush_held_eval', 'eval variant_over', 'says winsw - other', 'clear_next_move_eta', 'toggle_calculating false']]);
@@ -625,11 +629,11 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
 }
 // ---- which move Humanize ends up playing ----
 {
-    const play = (chosen, picked, over = {}) => { const st = {log: [], console: {log() {}, warn() {}}, config: {humanize: true}, last_eval: {fen: 'F'}, search_start: 0, Date: {now: () => 0}, maybe_end_game: () => null, premove_reply_playable: () => true, clock_aware: () => false, choose_move: () => chosen, humanize_pick: (b, fact) => { st.log.push(`pick ${b} ${fact}`); return {move: picked, think: 5, source: 's', category: 'c'}; }, ...over}; world(['autoplay_best_move'], st).autoplay_best_move('best'); return st.log.filter(l => !/countdown/.test(l)); };
+    const play = (chosen, picked, playable = true) => { const st = {log: [], console: {log() {}, warn() {}}, config: {humanize: true}, last_eval: {fen: 'F'}, search_start: 0, Date: {now: () => 0}, maybe_end_game: () => null, clock_aware: () => false, choose_move: () => chosen, humanize_pick: (b, fact) => { st.log.push(`pick ${b} ${fact}`); return {move: picked, think: 5, source: 's', category: 'c'}; }}; world(['autoplay_best_move'], st).autoplay_best_move('best', playable); return st.log.filter(l => !/countdown/.test(l)); };
     const did = (fact, m) => ['hz_turn_begin', `pick best ${fact}`, `hz_note_played ${m}`, `request_automove ${m} 5`];
     eq('HZPLAY: a book or tablebase move wins, also over a rolled error; a style move only replaces the engine\'s own', [play({played: 'book', is_fact: true}, 'best'), play({played: 'book', is_fact: true}, 'slip'), play({played: 'style', is_fact: false}, 'best'), play({played: 'style', is_fact: false}, 'slip'), play({played: 'best', is_fact: false}, 'best')],
         [did(true, 'book'), did(true, 'book'), did(false, 'style'), did(false, 'slip'), did(false, 'best')]);
-    eq('HZPLAY: a move that does not fit the board is not played', play({played: 'best', is_fact: false}, 'best', {premove_reply_playable: () => false}), []);
+    eq('HZPLAY: a move that does not fit the board is not played', play({played: 'best', is_fact: false}, 'best', false), []);
 }
 // ---- the rest: the panel's own buttons with nothing to act on, and late answers ----
 {
@@ -641,7 +645,7 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
     eq('BUTTON: Re-analyse does nothing before the first position', one('reanalyse_shown_position', {setup_fen: null, last_eval: {fen: ''}, last_pos: {}}).log, []);
     const P = panel(), prevented = []; world(['wire_panel_buttons'], {log: P.log, PANEL_ROOT: P.root, parseInt}).wire_panel_buttons(); for (const key of ['Enter', 'Escape', 'a']) prevented.push(P.el('setup_fen_input').fire('keydown', {key}).prevented);
     eq('BUTTON: Enter and Escape in the FEN box are the panel\'s own, other keys are typed', prevented, [true, true, false]);
-    const drop = fen => one('say_why_not_autoplaying', {config: {}, last_eval: {fen}, i18n: k => k, our_side: () => 'black', premove_reply_playable: () => false, Chess: function () { throw new Error('unreadable'); }}, 'Q@b5').log;
+    const drop = fen => one('say_why_not_autoplaying', {config: {}, last_eval: {fen}, i18n: k => k, our_side: () => 'black', Chess: function () { throw new Error('unreadable'); }}, 'Q@b5', 'not_playable').log;
     eq('BUTTON: a drop Autoplay cannot play is said on our turn only', [drop('x b'), drop('x w')], [['set_idle_reason panel.msg.drop_by_hand'], []]);
     const old = one('show_no_move', {config: {variant: 'x'}, turn: 'w', last_eval: {fen: 'F', lines: [{mate: 0}]}, is_one_pass: () => false, i18n: k => k, color_name: c => c, Chess: function () {}, update_evaluation(f) { this.said = f(); }}, true);
     ok('BEST: rules that cannot tell mate leave the engine\'s word', old.said === 'panel.msg.checkmate', old.said);
