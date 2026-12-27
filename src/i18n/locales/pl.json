@@ -1005,7 +1005,6 @@
   "set.analysis_limit": "Limit analizy",
   "set.tip.analysis_limit": "Co ogranicza przeszukiwanie, gdy nie ma ruchu do wykonania: wyłączone Autoplay, tryb pomocy, tryb ręczny albo ponder na ruchu przeciwnika. Dopóki nie ustawisz limitu, silnik w przeglądarce kończy po 30 sekundach na pozycji, którą tylko oglądasz; tryb ręczny i ponder trwają do zmiany pozycji. Skrajnie z prawej strony w każdym trybie jest Bez limitu. Głębokość i węzły są odtwarzalne (to samo przeszukiwanie na każdej maszynie), czas nie. Na silniku natywnym budżet jest ograniczony do 60 sekund niezależnie od jednostki, więc limit węzłów nieosiągalny w minutę kończy się właśnie tam.",
   "set.analysis_limit_value": "Wartość limitu",
-  "set.tip.analysis_limit_value": "Ile jednostki powyżej może wydać jedno przeszukiwanie analityczne: 1-60 półruchów, 1-60 sekund albo 1M-1B węzłów w skali logarytmicznej. Skrajnie z prawej jest Bez limitu -- przeszukiwanie pogłębia się, aż pozycja się zmieni.",
   "set.limit_time": "Czas",
   "set.limit_depth": "Głębokość",
   "set.limit_nodes": "Węzły",
@@ -1652,5 +1651,6 @@
   "set.upd_reading_staged": "Odczytywanie przygotowanej v{version}…",
   "set.help": "Pomoc",
   "set.filter_in_panel": "{name} jest w panelu, w zakładce {tab}.",
+  "set.needs": "Wymaga: {name}",
   "err.see_readme": "Przy błędach przed komunikatem pojawia się kod, np. MPH-U02. Wszystkie kody, razem z tym, co zrobić, są w README w sekcji <a href=\"https://github.com/IchNukeDichWeg/Mephisto#error-codes\" target=\"_blank\" rel=\"noopener\">Error codes</a>."
 }

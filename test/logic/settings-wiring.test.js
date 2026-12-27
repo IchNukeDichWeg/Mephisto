@@ -105,7 +105,7 @@ function boot(stored = {}, page = 'general') {
     };
     eq('SETTINGS-WIRE: a changed setting shows its rows and moves its combined select and readout', anyOrder(await moves({})), anyOrder({
         engine: 'memory_range set-val: 512, analysis_limit_range set-val: No Limit', arrow_labels: 'arrow_label_view: both, +arrow_eval_side_row', user_arrow_evals: '+arrow_eval_side_row, +user_arrow_replies_row',
-        user_arrow_replies: 'user_arrow_replies_input set-unit: ', arrow_rank: 'arrow_label_view: none', forced_lines: 'forced_lines_input set-unit: ',
+        user_arrow_replies: 'user_arrow_replies_input set-unit: ', elo: 'elo_input set-unit: ', grind_max_games: 'grind_max_games_input set-unit: ', grind_max_day: 'grind_max_day_input set-unit: ', grind_idle_min: 'grind_idle_min_input set-unit: ', arrow_rank: 'arrow_label_view: none', forced_lines: 'forced_lines_input set-unit: ',
         pv_walk: 'pv_walk_view: 5, pv_walk_checkbox set-unit: ', live_classify: 'class_where_view: panel, +live_classify_which_row',
         material_balance: 'panel_detail_view: standard', square_heatmap: 'panel_detail_view: custom', class_on_board: 'class_where_view: board, +live_classify_which_row',
         search_mode: '-compute_time_step, +compute_depth_step', analysis_limit_mode: 'analysis_limit_range set-val: No Limit', analysis_limit: 'analysis_limit_range set-val: 31s', multiple_lines: 'multiple_lines_range set-val: 2',
@@ -113,10 +113,10 @@ function boot(stored = {}, page = 'general') {
         memory: 'memory_range set-val: 288',
         computer_evaluation: 'panel_detail_view: custom', threat_analysis: 'threat_view: arrow',
         safety_net: 'safety_net_view: quiet, +threat_human_elo_row, +safety_net_drop_row', bot_tricks: '+bot_trick_game_row, +bot_trick_delay_row, +bot_trick_pgn_row',
-        threat_human: '+threat_human_elo_row', simon_says_mode: 'moves_view: hand_brain', autoplay: 'moves_view: autoplay, +premove_row',
+        threat_human: '+threat_human_elo_row', simon_says_mode: 'moves_view: hand_brain', autoplay: 'moves_view: autoplay',
         grind_mode: '+grind_delay_row, +grind_max_games_row, +grind_max_day_row, +grind_idle_min_row', second_opinion: '+threat_human_elo_row',
-        player_book: '+player_book_user_row, +player_book_wins_row', auto_resign: 'auto_resign_view: 900, auto_resign_checkbox set-unit: cp',
-        time_trouble: 'time_trouble_view: 30, time_trouble_checkbox set-unit: s', move_reason: 'panel_detail_view: custom',
+        player_book: '+player_book_user_row, +player_book_wins_row', auto_resign: 'auto_resign_view: 900, auto_resign_checkbox set-unit: ',
+        time_trouble: 'time_trouble_view: 30, time_trouble_checkbox set-unit: ', move_reason: 'panel_detail_view: custom',
         explorer: 'opening_book_view: show, +explorer_db_row', book_play: 'opening_book_view: play, +explorer_db_row', help_mode: 'moves_view: help',
         humanize_target_acc: 'humanize_model_view: target, +humanize_target_row', humanize_match: 'humanize_model_view: custom, +humanize_custom_block',
         clock_mode: 'clock_pacing_view: budget', mirror_mode: 'clock_pacing_view: mirror, +mirror_ratio_row', manual_mode: 'moves_view: manual',
@@ -152,7 +152,7 @@ function boot(stored = {}, page = 'general') {
         const k = e.tag + '.' + [...e.classes].join('.') + ' ' + Object.entries(e.L).filter(([, l]) => l.length).map(([t, l]) => t + ':' + l.length).join(' ');
         anon[k] = (anon[k] || 0) + 1;
     }
-    eq('SETTINGS-WIRE: the listeners of the controls with no id', Object.fromEntries(Object.entries(anon).sort()), {'button. click:1': 29, 'button.set-adv-btn click:1': 4, 'button.set-step-btn click:1': 39, 'button.set-step-btn click:2': 3, 'select.set-custom-pick change:1': 2});
+    eq('SETTINGS-WIRE: the listeners of the controls with no id', Object.fromEntries(Object.entries(anon).sort()), {'button. click:1': 29, 'button.set-adv-btn click:1': 4, 'button.set-link click:1': 12, 'button.set-step-btn click:1': 39, 'button.set-step-btn click:2': 3, 'select.set-custom-pick change:1': 2});
     eq('SETTINGS-WIRE: the storage line says what this profile uses', B.P.byId.storage_row.textContent.startsWith('Storage: 2.5'), true);
     eq('SETTINGS-WIRE: the page-level hooks: the hotkey recorder\'s keydown, once', [Object.keys(B.P.L).map(k => k + ':' + B.P.L[k].length), Object.keys(B.win.L)], [['keydown:1'], []]);
     const heard = () => [B.P.L.keydown.length, B.chrome.storage.onChanged.count()], before = heard();
@@ -296,6 +296,37 @@ function boot(stored = {}, page = 'general') {
     btn.click();
     ok('ROWS: a second click closes it', note.hidden && btn.attrs['aria-expanded'] === 'false');
 })().catch(e => { fails++; console.log('FAIL ROWS threw: ' + e.stack); });
+// ---- a number that rests on 0 says Off before its stepper ----
+(async () => {
+    const {P, c} = boot({forced_lines: '3', auto_resign: 'true'}); await c.__page.onInit();
+    const word = (id) => { const row = P.byId[id].closest('.set-ctl'); return [row.children[0].textContent, row.children.findIndex(x => x.classes.has('set-step')) > 0]; };
+    const ids = ['elo_input', 'grind_max_games_input', 'grind_max_day_input', 'grind_idle_min_input', 'user_arrow_replies_input', 'pv_walk_view', 'time_trouble_view'];
+    eq('OFF: every number whose 0 means none says so', ids.map(word), ids.map(() => ['Off', true]));
+    const set = (id, v) => { P.byId[id].value = v; P.byId[id].fire('input'); return word(id)[0]; };
+    eq('OFF: ...a number that is one does not, live as it changes', [word('forced_lines_input')[0], word('auto_resign_view')[0], set('forced_lines_input', '0'), set('elo_input', '1800'), set('auto_resign_view', '0')], ['', '', 'Off', '', 'Off']);
+})().catch(e => { fails++; console.log('FAIL OFF threw: ' + e.stack); });
+// ---- a row that is on but waits for another setting says so, and leads there ----
+(async () => {
+    const says = async (stored) => {
+        const B = boot(stored); await B.c.__page.onInit();
+        return {B, lines: Object.fromEntries(B.P.all.filter(e => e.classes.has('set-needs') && !e.hidden).map(e => [e.closest('.set-row').querySelector('.set-lbl').textContent.trim(), e.textContent]))};
+    };
+    const on = (...names) => Object.fromEntries(names.map(n => [n, 'true']));
+    eq('NEEDS: a fresh profile names only what is on without Humanize', (await says({})).lines,
+        {'Error Model': 'Needs Humanize', 'Humanize Guards': 'Needs Humanize', 'Human-Like Mistakes': 'Needs Humanize / Suggest a Human Error'});
+    const autoplays = ['premove', 'grind_mode', 'accept_rematch', 'auto_resign', 'auto_draw', 'book_play', 'puzzle_auto_next'];
+    const all = await says(on('humanize', 'humanize_think_tc', ...autoplays));
+    eq('NEEDS: seven settings wait for Autoplay', Object.values(all.lines), Array(7).fill('Needs Autoplay'));
+    eq('NEEDS: none with Autoplay on; Help Mode, which stops it, brings them back',
+        [(await says(on('humanize', 'autoplay', ...autoplays))).lines, Object.keys((await says(on('humanize', 'autoplay', 'help_mode', ...autoplays))).lines).length], [{}, 7]);
+    eq('NEEDS: Think Like Your Time Control counts with Clock Pacing too', [Object.values((await says({humanize_think_tc: 'true', humanize_guards: 'false', humanize_maia: 'false'})).lines).sort(), Object.keys((await says({humanize_think_tc: 'true', mirror_mode: 'true', humanize_guards: 'false', humanize_maia: 'false'})).lines)],
+        [['Needs Humanize', 'Needs Humanize / Clock Pacing'], ['Error Model']]);
+    const {P} = all.B, line = P.byId.grind_mode_checkbox.closest('.set-row').querySelector('.set-needs');
+    line.querySelector('button').click();
+    const at = [P.byId.basics.classes.has('set-away'), P.byId.autoplay.classes.has('set-away'), P.doc.activeElement === P.byId.moves_view];
+    P.byId.moves_view.value = 'autoplay'; P.byId.moves_view.fire('change');
+    eq('NEEDS: the line opens Basics at Moves; Autoplay picked there, it is gone', [at, line.hidden], [[false, true, true], true]);
+})().catch(e => { fails++; console.log('FAIL NEEDS threw: ' + e.stack); });
 // ---- the search finds every setting by its name, and says where one of the panel is ----
 (async () => {
     const {P, c} = boot(); await c.__page.onInit(); await new Promise(r => setImmediate(r));

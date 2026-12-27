@@ -1005,7 +1005,6 @@
   "set.analysis_limit": "Limite de análise",
   "set.tip.analysis_limit": "O que limita a pesquisa quando não há jogada a fazer: Autoplay desligado, Modo Ajuda, Modo Manual ou um ponder no turno do adversário. Enquanto não definires um limite, um motor no navegador para ao fim de 30 segundos numa posição que só estás a ver; o Modo Manual e o ponder continuam até a posição mudar. O extremo direito é Sem limite em todos os modos. Profundidade e Nós são reprodutíveis (a mesma pesquisa em qualquer máquina), o Tempo não. Num motor nativo o orçamento está limitado a 60 segundos seja qual for a unidade, por isso um limite de nós inalcançável num minuto acaba aí.",
   "set.analysis_limit_value": "Valor do limite",
-  "set.tip.analysis_limit_value": "Quanto da unidade acima uma pesquisa de análise pode gastar: 1-60 lances simples, 1-60 segundos, ou 1M-1B nós em escala logarítmica. No extremo direito está Sem limite -- a pesquisa aprofunda até a posição mudar.",
   "set.limit_time": "Tempo",
   "set.limit_depth": "Profundidade",
   "set.limit_nodes": "Nós",
@@ -1652,5 +1651,6 @@
   "set.upd_reading_staged": "A ler a v{version} preparada…",
   "set.help": "Ajuda",
   "set.filter_in_panel": "{name} está no painel, em {tab}.",
+  "set.needs": "Precisa de {name}",
   "err.see_readme": "As falhas mostram um código como MPH-U02 antes da mensagem. Todos os códigos, com o que fazer, estão no README em <a href=\"https://github.com/IchNukeDichWeg/Mephisto#error-codes\" target=\"_blank\" rel=\"noopener\">Error codes</a>."
 }

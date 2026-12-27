@@ -1005,7 +1005,6 @@
   "set.analysis_limit": "Analiz Sınırı",
   "set.tip.analysis_limit": "Oynanacak bir hamle yokken aramayı neyin sınırladığı: Autoplay kapalı, Yardım Modu, Manuel Mod veya rakibin sırasında bir ponder. Bir sınır koymadığınız sürece tarayıcıdaki motor, yalnızca baktığınız bir konumda 30 saniye sonra durur; Manuel Mod ve ponder konum değişene kadar sürer. Kaydırıcının en sağı her modda Sınırsızdır. Derinlik ve düğüm tekrarlanabilir (her makinede aynı arama), süre değil. Yerel bir motorda bütçe birim ne olursa olsun 60 saniyeyle sınırlıdır; bir dakikada ulaşılamayan bir düğüm sınırı orada biter.",
   "set.analysis_limit_value": "Sınır Değeri",
-  "set.tip.analysis_limit_value": "Yukarıdaki birimden bir analiz aramasının ne kadar harcayabileceği: 1-60 yarım hamle, 1-60 saniye veya logaritmik ölçekte 1M-1B düğüm. En sağ Sınırsız demektir: arama, konum değişene kadar derinleşir.",
   "set.limit_time": "Süre",
   "set.limit_depth": "Derinlik",
   "set.limit_nodes": "Düğüm",
@@ -1652,5 +1651,6 @@
   "set.upd_reading_staged": "Hazırlanan v{version} okunuyor…",
   "set.help": "Yardım",
   "set.filter_in_panel": "{name} panelde, {tab} sekmesinde.",
+  "set.needs": "Gerekli: {name}",
   "err.see_readme": "Hatalarda iletinin önünde MPH-U02 gibi bir kod görünür. Tüm kodlar, ne yapılacağıyla birlikte README'de <a href=\"https://github.com/IchNukeDichWeg/Mephisto#error-codes\" target=\"_blank\" rel=\"noopener\">Error codes</a> altında listelenir."
 }

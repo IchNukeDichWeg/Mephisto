@@ -1005,7 +1005,6 @@
   "set.analysis_limit": "Analyse-Limit",
   "set.tip.analysis_limit": "Was die Suche begrenzt, wenn kein Zug gespielt werden muss: Autoplay aus, Hilfemodus, manueller Modus oder Ponder am Zug des Gegners. Solange du kein Limit setzt, hört eine Engine im Browser bei einer Stellung, die du nur ansiehst, nach 30 Sekunden auf; manueller Modus und Ponder laufen weiter, bis sich die Stellung ändert. Ganz rechts steht in jedem Modus Kein Limit. Tiefe und Knoten sind reproduzierbar (dieselbe Suche auf jedem Rechner), Zeit nicht. Bei einer nativen Engine ist das Budget unabhängig von der Einheit auf 60 Sekunden begrenzt; ein Knotenlimit, das in einer Minute nicht erreichbar ist, endet dort.",
   "set.analysis_limit_value": "Limit-Wert",
-  "set.tip.analysis_limit_value": "Wie viel der Einheit oben eine Analysesuche ausgeben darf: 1-60 Halbzüge, 1-60 Sekunden oder 1 Mio.-1 Mrd. Knoten auf logarithmischer Skala. Ganz rechts steht Kein Limit -- die Suche geht in die Tiefe, bis sich die Stellung ändert.",
   "set.limit_time": "Zeit",
   "set.limit_depth": "Tiefe",
   "set.limit_nodes": "Knoten",
@@ -1652,5 +1651,6 @@
   "set.upd_reading_staged": "Bereitgestellte v{version} wird gelesen…",
   "set.help": "Hilfe",
   "set.filter_in_panel": "{name} ist im Panel, unter {tab}.",
+  "set.needs": "Braucht {name}",
   "err.see_readme": "Fehlschläge zeigen vor der Meldung einen Code wie MPH-U02. Alle Codes stehen mit der passenden Abhilfe im README unter <a href=\"https://github.com/IchNukeDichWeg/Mephisto#error-codes\" target=\"_blank\" rel=\"noopener\">Error codes</a>."
 }

@@ -138,13 +138,13 @@ main .row > .col.m9 { float: none; width: auto; margin: 0; padding: 0; }
     justify-content: flex-end;
     gap: 7px;
 }
-.set-sec .set-ctl:not(.rv-oneline):not(:has(> .set-btn)) > select,
-.set-sec .set-ctl:not(.rv-oneline):not(:has(> .set-btn)) > .set-step { flex: 1 1 auto; min-width: 0; }
+.set-sec .set-ctl:not(.rv-oneline):not(:has(> .set-btn)) > select { flex: 1 1 auto; min-width: 0; }
 /* the Search Budget row holds the unit select AND its stepper; where the two do not fit beside the name they drop
    under it */
 .set-sec .set-ctl.set-budget:not(.rv-oneline):not(:has(> .set-btn)):not(:has(> .set-ta)) { flex-basis: 356px; }   /* 330 clipped fr "Temps de recherche (ms)" by 19 px, es by 23 */
 #search_budget_row .set-ctl > select { flex: 1 1 0; }
-#search_budget_row .set-ctl > .set-step { flex: 0 0 auto; }
+#analysis_limit_row .set-ctl > select { flex: 1 1 0; }
+#analysis_limit_row input[type=range] { width: 130px; }
 
 /* icons: a drawing in the colour of the text, no font to load */
 .info-tooltip, .set-adv-btn > i, .set-filter > i { background: currentColor; mask: var(--icon) center / contain no-repeat; }
@@ -157,6 +157,10 @@ main .row > .col.m9 { float: none; width: auto; margin: 0; padding: 0; }
 }
 .info-tooltip::before { content: '\2060'; }
 /* the (i) of a settings row opens its help under the row */
+/* what a row that is on still waits for */
+.set-needs { flex-basis: 100%; margin: 0; }
+button.set-link { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline var(--mp-ctl); text-underline-offset: 3px; cursor: pointer; }
+button.set-link:hover { color: var(--mp-text); }
 button.set-help-btn { margin: -2px 0 -2px -4px; padding: 4px 5px; border: 0; background: none; font: inherit; line-height: 16px; cursor: pointer; }
 .set-help-btn .info-tooltip { margin: 0; cursor: pointer; }
 .set-help-btn:hover .info-tooltip, .set-help-btn[aria-expanded="true"] .info-tooltip { color: var(--mp-on); }

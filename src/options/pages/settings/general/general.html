@@ -222,20 +222,15 @@
                 <span class="set-step" id="compute_depth_step"><input id="compute_depth_input" type="number" min="1" max="60" step="1" title="Search Depth" data-i18n-title="set.search_depth"></span>
             </div>
         </div>
-        <div class="set-row">
+        <div class="set-row" id="analysis_limit_row">
             <div class="set-lbl" data-i18n-help="set.tip.analysis_limit"><span data-i18n="set.analysis_limit">Analysis Limit</span></div>
-            <div class="set-ctl">
+            <div class="set-ctl set-budget">
                 <select id="analysis_limit_mode_select">
                     <option value="time" data-i18n="set.limit_time">Time</option>
                     <option value="depth" data-i18n="set.limit_depth">Depth</option>
                     <option value="nodes" data-i18n="set.limit_nodes">Nodes</option>
                 </select>
-            </div>
-        </div>
-        <div class="set-row">
-            <div class="set-lbl" data-i18n-help="set.tip.analysis_limit_value"><span data-i18n="set.analysis_limit_value">Limit Amount</span></div>
-            <div class="set-ctl">
-                <input id="analysis_limit_range" type="range" min="1" max="61" step="1">
+                <input id="analysis_limit_range" type="range" min="1" max="61" step="1" title="Limit Amount" data-i18n-title="set.analysis_limit_value">
                 <span class="value set-val set-val-wide"></span>
             </div>
         </div>
@@ -388,14 +383,12 @@
                 <input id="pv_walk_checkbox" type="checkbox" hidden>
                 <input id="pv_walk_limit_input" type="number" min="1" max="50" step="1" hidden>
                 <span class="set-step"><input id="pv_walk_view" type="number" min="0" max="50" step="1"></span>
-                <span class="set-unit" data-unit=""></span>
             </div>
         </div>
         <div class="set-row">
             <div class="set-lbl" data-i18n-help="set.tip.forced_lines"><span data-i18n="set.forced_lines">Forced Lines Ahead</span></div>
             <div class="set-ctl">
                 <span class="set-step"><input id="forced_lines_input" type="number" min="0" max="5" step="1"></span>
-                <span class="set-unit" data-unit=""></span>
             </div>
         </div>
         <div class="set-row">
@@ -410,14 +403,13 @@
             <div class="set-lbl" data-i18n-help="set.tip.user_arrow_replies"><span data-i18n="set.user_arrow_replies">Replies on Your Arrows</span></div>
             <div class="set-ctl">
                 <span class="set-step"><input id="user_arrow_replies_input" type="number" min="0" max="5" step="1"></span>
-                <span class="set-unit" data-unit=""></span>
             </div>
         </div>
     </section>
 
     <section id="autoplay" class="set-sec" data-tab="autoplay">
         <h3 data-i18n="set.sec.automated_play" class="set-h">Automated play</h3>
-        <div class="set-row" id="premove_row">
+        <div class="set-row">
             <div class="set-lbl" data-i18n-help="set.tip.while_the_opponent_thinks_certify"><span data-i18n="panel.premove">Premove</span></div>
             <div class="set-ctl"><input id="premove_checkbox" type="checkbox" class="set-cb"></div>
         </div>
@@ -451,7 +443,7 @@
                 <input id="auto_resign_checkbox" type="checkbox" hidden>
                 <input id="auto_resign_cp_input" type="number" min="100" max="3000" step="100" hidden>
                 <span class="set-step"><input id="auto_resign_view" type="number" min="0" max="3000" step="100"></span>
-                <span class="set-unit" data-unit="cp">cp</span>
+                <span class="set-unit">cp</span>
             </div>
         </div>
         <div class="set-row">
@@ -647,7 +639,7 @@
                 <input id="time_trouble_checkbox" type="checkbox" hidden>
                 <input id="time_trouble_at_input" type="number" min="5" max="120" step="5" hidden>
                 <span class="set-step"><input id="time_trouble_view" type="number" min="0" max="120" step="5"></span>
-                <span class="set-unit" data-unit="s">s</span>
+                <span class="set-unit">s</span>
             </div>
         </div>
         <div class="set-row">

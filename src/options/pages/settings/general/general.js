@@ -35,6 +35,14 @@ const $ = (id) => document.getElementById(id);
 const hideRow = (id, hide) => $(id)?.classList.toggle('hidden', hide);
 const showRow = (id, on) => { if ($(id)) $(id).style.display = on ? '' : 'none'; };
 
+// The word "Off" for a number that rests on 0. It stands before the stepper: behind it, the [+] moved away under
+// the pointer when the word came and went.
+function offWord(input) {
+    const word = Object.assign(document.createElement('span'), {className: 'set-unit'});
+    input.closest('.set-ctl').prepend(word);
+    return (off) => { word.textContent = off ? MephistoI18n.t('ui.off', 'Off') : ''; };
+}
+
 // A visible count, grouped like the panel's NPS readout (popup.js group_digits): 3456789 -> "3'456'789".
 // Never the bare toLocaleString: it follows the browser locale, 3,456,789 on an en-US browser.
 function groupDigits(n) {
@@ -435,7 +443,7 @@ class GeneralSettings extends SettingsPage {
         fill_bot_games();
         const engine_select = this.registerFormElement('engine', 'Engine:', 'select', 'stockfish-19-nnue');
         this.registerFormElement('fourpc_mode', 'Four-player Mode:', 'select', 'auto');
-        this.registerFormElement('elo', 'Elo:', 'input', 0);
+        this.bindZeroOff(this.registerFormElement('elo', 'Elo:', 'input', 0));
         this.registerFormElement('rodent_personality', 'Rodent Personality:', 'select', '---');
         this.registerFormElement('move_notation', 'Move Notation:', 'select', 'san');
         const arrow_labels = this.registerFormElement('arrow_labels', 'Evals on Arrows:', 'checkbox', false);
@@ -520,9 +528,9 @@ class GeneralSettings extends SettingsPage {
         // Both act only while Autoplay plays (grindTick/rematchTick) but show without it, to be found.
         const grind_mode = this.registerFormElement('grind_mode', 'Grind Mode:', 'checkbox', false);
         this.registerFormElement('grind_delay', 'Grind Delay (s):', 'input', 5);
-        this.registerFormElement('grind_max_games', 'Stop After (games):', 'input', 0);
-        this.registerFormElement('grind_max_day', 'Games a Day:', 'input', 0);
-        this.registerFormElement('grind_idle_min', 'Stop When Away (min):', 'input', 0);
+        this.bindZeroOff(this.registerFormElement('grind_max_games', 'Stop After (games):', 'input', 0));
+        this.bindZeroOff(this.registerFormElement('grind_max_day', 'Games a Day:', 'input', 0));
+        this.bindZeroOff(this.registerFormElement('grind_idle_min', 'Stop When Away (min):', 'input', 0));
         this.registerFormElement('accept_rematch', 'Accept Rematch:', 'checkbox', false);
         follow([grind_mode], () => ['grind_delay_row', 'grind_max_games_row', 'grind_max_day_row', 'grind_idle_min_row'].forEach(id => hideRow(id, !grind_mode.getValue())));
         this.registerFormElement('premove', 'Premove:', 'checkbox', false);
@@ -591,8 +599,7 @@ class GeneralSettings extends SettingsPage {
             (v) => {
                 autoplay.setValue(v === 'autoplay'); help_mode.setValue(v === 'help');
                 manual_mode.setValue(v === 'manual'); simon_says_mode.setValue(v === 'hand_brain');
-            },
-            (v) => document.getElementById('premove_row')?.classList.toggle('hidden', v !== 'autoplay'));
+            });
         this.registerFormElement('opp_alert', 'Opponent Mistake Alert:', 'checkbox', false);
         this.registerFormElement('verbose_log', 'Verbose Logging:', 'checkbox', false);
         this.initClassifyChips();
@@ -620,6 +627,43 @@ class GeneralSettings extends SettingsPage {
         bind_range_readouts([multipv_range, threads_range, memory_range]);
         this.followEngineDefaults(engine_select, analysis_limit_mode_select, [memory_range, analysis_limit_range]);
         this.initEngineRules(engine_select, search_mode_select, sync_budget_rows);
+        this.initNeeds();
+    }
+
+    // A setting that is on but waits for another one says so on its row, with the way there: only its help did.
+    initNeeds() {
+        const setting = Object.fromEntries(this.formElements.map(f => [f.name, f]));
+        const on = (name) => () => !!setting[name].getValue();
+        const t = (k, d, v) => MephistoI18n.t(k, d, v);
+        // the control to go to, its name, whether it is as needed
+        const autoplay = ['moves_view', () => t('panel.autoplay', 'Autoplay'), () => on('autoplay')() && !['help_mode', 'manual_mode', 'simon_says_mode'].some(k => on(k)())];
+        const humanize = ['humanize_checkbox', () => t('panel.humanize', 'Humanize'), on('humanize')];
+        const pacing = ['clock_pacing_view', () => t('set.clock_pacing', 'Clock Pacing'), () => on('clock_mode')() || on('mirror_mode')()];
+        const human_error = ['human_error_checkbox', () => t('set.human_error', 'Suggest a Human Error'), on('human_error')];
+        const lines = [
+            ...['premove', 'grind_mode', 'accept_rematch', 'auto_resign', 'auto_draw', 'book_play', 'puzzle_auto_next'].map(k => [setting[k], on(k), autoplay]),
+            [$('humanize_model_view'), () => true, humanize],
+            ...['humanize_guards', 'humanize_tc_scale'].map(k => [setting[k], on(k), humanize]),
+            [setting.humanize_maia, on('humanize_maia'), humanize, human_error],
+            [setting.humanize_think_tc, on('humanize_think_tc'), humanize, pacing],
+        ].map(([of, isOn, ...needs]) => {
+            const line = Object.assign(document.createElement('p'), {className: 'set-note set-needs'});
+            const link = Object.assign(document.createElement('button'), {type: 'button', className: 'set-link'});
+            const [first] = needs;
+            link.addEventListener('click', () => {
+                const goal = $(first[0]);
+                openSection(goal.closest('[data-tab]').dataset.tab);
+                goal.focus();
+            });
+            line.appendChild(link);
+            (of.elem || of).closest('.set-row').appendChild(line);
+            return [() => {
+                line.hidden = !isOn() || needs.some(n => n[2]());
+                link.textContent = t('set.needs', 'Needs {name}', {name: needs.map(n => n[1]()).join(' / ')});
+            }, of];
+        });
+        follow([...['autoplay', 'help_mode', 'manual_mode', 'simon_says_mode', 'humanize', 'clock_mode', 'mirror_mode', 'human_error'].map(k => setting[k]),
+            ...lines.map(([, of]) => of).filter(of => of.name)], () => lines.forEach(([show]) => show()));
     }
 
     // the Analysis Limit rows: the mode, the slider and its readout
@@ -915,13 +959,13 @@ class GeneralSettings extends SettingsPage {
         const view = document.getElementById(viewId);
         if (!view || toggle.missing || number.missing) return;
         number.inert = () => !toggle.getValue();
-        const unit = view.closest('.set-ctl')?.querySelector('.set-unit');
+        const sayOff = offWord(view);
         const lo = Number(number.elem.min) || 1;
         const hi = number.elem.max !== '' ? Number(number.elem.max) : Infinity;
         const show = () => {
             const on = toggle.getValue();
             if (document.activeElement !== view) view.value = on ? number.getValue() : 0;
-            if (unit) unit.textContent = on ? (unit.dataset.unit || '') : MephistoI18n.t('ui.off', 'Off');
+            sayOff(!on);
         };
         const apply = (commit) => {
             const raw = view.value, n = Math.round(Number(raw));
@@ -947,11 +991,9 @@ class GeneralSettings extends SettingsPage {
     // A plain stepper whose 0 means off (Forced Lines Ahead, Replies on Your Arrows) says "Off" beside
     // it at 0, like the bindOffStepper rows next to it, instead of a bare 0.
     bindZeroOff(number) {
-        const unit = number.elem?.closest('.set-ctl')?.querySelector('.set-unit');
-        if (number.missing || !unit) return;
-        follow([number], () => {
-            unit.textContent = Number(number.getValue()) === 0 ? MephistoI18n.t('ui.off', 'Off') : (unit.dataset.unit || '');
-        });
+        if (number.missing) return;
+        const sayOff = offWord(number.elem);
+        follow([number], () => sayOff(Number(number.getValue()) === 0));
     }
 
     // Hotkeys (config.hotkeys; defaults and labels in config-store.js) and macros (config.hotkey_macros).

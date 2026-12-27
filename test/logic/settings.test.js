@@ -1639,7 +1639,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     }
     eq('LAYOUT: each contents entry shows these rows', got, {
         basics: ['basics | engine rodent_personality fourpc_mode elo autoplay humanize maia3_elo clock_mode mirror_ratio threat_analysis explorer explorer_db tablebase ui_mode'],
-        engine: ['engine | threads memory multiple_lines search_mode analysis_limit_mode analysis_limit ponder'],
+        engine: ['engine | threads memory multiple_lines search_mode analysis_limit_mode ponder'],
         panel: ['panel | panel_detail move_notation hide_opponent streamer_alert live_stats session_stats | computer_evaluation material_balance square_heatmap move_reason game_log'],
         arrows: ['arrows | safety_net safety_net_drop threat_human_elo opp_alert live_classify live_classify_which arrow_rank arrow_eval_side pv_walk forced_lines refute user_arrow_evals user_arrow_replies'],
         autoplay: ['autoplay | premove grind_mode grind_delay grind_max_games grind_max_day grind_idle_min accept_rematch auto_resign auto_draw bot_tricks bot_trick_game | premove_plies background_play python_autoplay_backend bot_trick_delay bot_trick_pgn'],
@@ -1673,17 +1673,17 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
         setValue: (x) => { o.v = typeof o.v === 'boolean' ? x : String(x); ls.forEach(f => f()); }, registerChangeListener: (f) => ls.push(f)}; return o; };
     const run = (on, n, typed) => {
         const tog = fe(on), num = fe(String(n), {min: '5', max: '120'});
-        const view = {value: '', ev: {}, addEventListener(t, f) { this.ev[t] = f; }, closest: () => ({querySelector: () => unit})};
-        const unit = {dataset: {unit: 's'}, textContent: ''};
-        const c = vm.createContext({document: {getElementById: () => view, activeElement: null}, MephistoI18n: {t: (k, d) => d}, tog, num});
-        vm.runInContext(`${declSrc(gj, 'follow')}\n({${body}}).bindOffStepper(tog, num, 'x')`, c);
+        const unit = {textContent: ''};
+        const view = {value: '', ev: {}, addEventListener(t, f) { this.ev[t] = f; }, closest: () => ({querySelector: () => null, prepend() {}})};
+        const c = vm.createContext({document: {getElementById: () => view, activeElement: null, createElement: () => unit}, MephistoI18n: {t: (k, d) => d}, tog, num});
+        vm.runInContext(`${declSrc(gj, 'follow')}\n${declSrc(gj, 'offWord')}\n({${body}}).bindOffStepper(tog, num, 'x')`, c);
         const shown = [view.value, unit.textContent];
         for (const [t, v] of typed) { view.value = v; view.ev[t](); }
         return {shown, on: tog.v, n: num.v, view: view.value, unit: unit.textContent};
     };
     const off = run(false, 30, []), on = run(true, 45, []);
-    ok('SIMP-OFF: off shows 0 and the unit reads Off; on shows the stored number with its unit',
-       off.shown.join() === '0,Off' && on.shown.join() === '45,s', {off, on});
+    ok('SIMP-OFF: off shows 0 and the word Off; on shows the stored number',
+       off.shown.join() === '0,Off' && on.shown.join() === '45,', {off, on});
     const zero = run(true, 45, [['input', '0']]);
     ok('SIMP-OFF: 0 switches the toggle off and keeps the stored number for next time', zero.on === false && zero.n === '45', zero);
     const back = run(false, 45, [['input', '20']]);
@@ -1771,17 +1771,16 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const psrc = panelSource();
     const body = generalMethod('bindViewSelect');
-    const a = gj.indexOf("        this.bindViewSelect('moves_view',"), b = gj.indexOf("classList.toggle('hidden', v !== 'autoplay'));\n", a) + 47;
+    const a = gj.indexOf("        this.bindViewSelect('moves_view',"), b = gj.indexOf("\n            });\n", a) + 16;
     const wiring = a < 0 ? '' : gj.slice(a, b);
     const fe = (v) => { const ls = []; const o = {missing: false, v, getValue: () => o.v, setValue: (x) => { o.v = x; ls.forEach(f => f()); }, registerChangeListener: (f) => ls.push(f)}; return o; };
     const run = (st, picks = []) => {
         const autoplay = fe(st[0]), help_mode = fe(st[1]), manual_mode = fe(st[2]), simon_says_mode = fe(st[3]);
-        let premoveHidden = null;
         const sel = {value: '', ev: {}, parentElement: null, selectedOptions: [], addEventListener(t, f) { this.ev[t] = f; }};
-        const document = {getElementById: (id) => id === 'moves_view' ? sel : {classList: {toggle: (c, on) => { premoveHidden = on; }}}};
+        const document = {getElementById: (id) => id === 'moves_view' ? sel : null};
         const c = vm.createContext({document, autoplay, help_mode, manual_mode, simon_says_mode});
         vm.runInContext(`const page = {${body}}; (function () { ${wiring} }).call(page);`, c);
-        const snap = () => [sel.value, autoplay.v, help_mode.v, manual_mode.v, simon_says_mode.v, premoveHidden];
+        const snap = () => [sel.value, autoplay.v, help_mode.v, manual_mode.v, simon_says_mode.v];
         const out = [snap()];
         for (const p of picks) { sel.value = p; sel.ev.change(); out.push(snap()); }
         return out;
@@ -1791,13 +1790,12 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     ok('SIMP-MOVES: the select shows the owner the panel obeys: Hand & Brain, then Help, then Manual, then Autoplay',
        shown.join() === 'off,autoplay,help,manual,hand_brain,help,manual,help,hand_brain', shown);
     const st = run([T, T, F, F], ['manual', 'autoplay', 'hand_brain', 'off', 'help']);
-    ok('SIMP-MOVES: picking writes exactly one owner on (none for Off), and Premove shows only under Autoplay',
-       JSON.stringify(st) === JSON.stringify([['help', T, T, F, F, T], ['manual', F, F, T, F, T], ['autoplay', T, F, F, F, F],
-           ['hand_brain', F, F, F, T, T], ['off', F, F, F, F, T], ['help', F, T, F, F, T]]), st);
-    ok('SIMP-MOVES: one row holds the four hidden switches (named for the custom-hotkey picker) and the select; the old rows are gone; Premove has its id',
+    ok('SIMP-MOVES: picking writes exactly one owner on (none for Off)',
+       JSON.stringify(st) === JSON.stringify([['help', T, T, F, F], ['manual', F, F, T, F], ['autoplay', T, F, F, F],
+           ['hand_brain', F, F, F, T], ['off', F, F, F, F], ['help', F, T, F, F]]), st);
+    ok('SIMP-MOVES: one row holds the four hidden switches (named for the custom-hotkey picker) and the select; the old rows are gone',
        /<div class="set-row" id="moves_row">[\s\S]*?<input id="autoplay_checkbox" type="checkbox" hidden title="Autoplay" data-i18n-title="panel\.autoplay">\s*<input id="help_mode_checkbox" type="checkbox" hidden[^>]*>\s*<input id="manual_mode_checkbox" type="checkbox" hidden[^>]*>\s*<input id="simon_says_mode_checkbox" type="checkbox" hidden[^>]*>\s*<select id="moves_view">/.test(gh)
-       && ['autoplay', 'help_mode', 'manual_mode', 'simon_says_mode'].every(k => (gh.match(new RegExp(`id="${k}_checkbox"`, 'g')) || []).length === 1)
-       && /<div class="set-row" id="premove_row">/.test(gh));
+       && ['autoplay', 'help_mode', 'manual_mode', 'simon_says_mode'].every(k => (gh.match(new RegExp(`id="${k}_checkbox"`, 'g')) || []).length === 1));
     // the panel: pure rule, and both write paths use it
     const f = declSrc(psrc, 'move_owners_off');
     const c = vm.createContext({}); vm.runInContext(f, c);
@@ -1821,7 +1819,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     const run = (grind) => {
         const keys = {grind_mode: fe(grind), accept_rematch: fe(false), grind_delay: fe(5), grind_max_games: fe(0), grind_max_day: fe(0), grind_idle_min: fe(0)}, hidden = {};
         const c = vm.createContext({keys, document: {getElementById: (id) => ({classList: {toggle: (cl, on) => { hidden[id] = on; }}})}});
-        vm.runInContext(`(function () { ${wiring} }).call({registerFormElement: (k) => keys[k]});`, c);
+        vm.runInContext(`(function () { ${wiring} }).call({registerFormElement: (k) => keys[k], bindZeroOff() {}});`, c);
         const out = [{...hidden}];
         for (const v of [!grind, grind]) { keys.grind_mode.setValue(v); out.push({...hidden}); }
         return out;
@@ -4134,8 +4132,7 @@ const G7 = (() => {
 {
     const css = fs.readFileSync(ROOT + '/src/options/options.css', 'utf8');
     ok('BUDGET-FIT: the unit select shrinks to what the stepper leaves',
-       /#search_budget_row \.set-ctl > select \{ flex: 1 1 0; \}/.test(css) && /> select,\n[^{]*> \.set-step \{ flex: 1 1 auto; min-width: 0; \}/.test(css)
-       && /#search_budget_row \.set-ctl > \.set-step \{ flex: 0 0 auto; \}/.test(css));
+       /#search_budget_row \.set-ctl > select \{ flex: 1 1 0; \}/.test(css) && /> select \{ flex: 1 1 auto; min-width: 0; \}/.test(css));
     ok('BUDGET-FIT: the row wraps the block under the label rather than squashing the label',
        /\.set-row \{\s*display: flex;\s*flex-wrap: wrap;/.test(css) && /\.set-lbl \{\s*flex: 1 1 0;\s*min-width: 130px;/.test(css));
     // OPT-SELECT-FIT (round 4 locale audit): 330px clipped fr "Temps de recherche (ms)" by 19 px and es by 23;
@@ -4387,33 +4384,6 @@ const G7 = (() => {
     const box = {dataset: {i18nAria: 'set.filter_ph'}, attrs: {'aria-label': 'Search these settings…'}, setAttribute(k, v) { this.attrs[k] = v; }};
     c.MephistoI18n.apply({querySelectorAll: (s) => s === '[data-i18n-aria]' ? [box] : []});
     ok('SHOT-GEN-LIGHT-12: apply() translates data-i18n-aria into aria-label', box.attrs['aria-label'] === 'Diese Einstellungen durchsuchen…', box.attrs);
-}
-// ---- SHOT-GEN-LIGHT-15 (3.1.343): "0 is off" steppers say Off at 0, like PV Arrows beside them ----
-{
-    // Forced Lines Ahead showed a bare 0 under PV Arrows' "0 ... Off", for the same meaning
-    const gj = generalSource();
-    const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
-    const unit = {dataset: {unit: ''}, textContent: ''};
-    let val = '0', fire = null, err = null;
-    const number = {missing: false, elem: {closest: (s) => s === '.set-ctl' ? {querySelector: (q) => q === '.set-unit' ? unit : null} : null},
-        getValue: () => val, registerChangeListener: (f) => { fire = f; }};
-    const seen = [];
-    try {
-        const c = vm.createContext({MephistoI18n: {t: (k, d) => k === 'ui.off' ? 'Aus' : d}});
-        vm.runInContext(declSrc(gj, 'follow'), c);
-        const P = vm.runInContext('(class {\n' + generalMethod('bindZeroOff') + '\n})', c);
-        new P().bindZeroOff(number);
-        seen.push(unit.textContent);
-        val = '2'; fire(); seen.push(unit.textContent);
-        val = '0'; fire(); seen.push(unit.textContent);
-    } catch (e) { err = String(e); }
-    ok('SHOT-GEN-LIGHT-15: the unit reads the translated Off at 0 and nothing at 1-5, live as the value changes',
-       !err && JSON.stringify(seen) === '["Aus","","Aus"]', err || seen);
-    const rowHasUnit = (id) => { const i = gh.indexOf(`id="${id}"`), j = gh.indexOf('</div>', i); return i > 0 && /<span class="set-unit" data-unit=""><\/span>/.test(gh.slice(i, j)); };
-    ok('SHOT-GEN-LIGHT-15: Forced Lines Ahead and Replies on Your Arrows carry a unit span and are bound',
-       rowHasUnit('forced_lines_input') && rowHasUnit('user_arrow_replies_input')
-       && /this\.bindZeroOff\(this\.registerFormElement\('forced_lines',/.test(gj)
-       && /this\.bindZeroOff\(this\.registerFormElement\('user_arrow_replies',/.test(gj));
 }
 // ---- SHOT-GEN-LIGHT-18 (3.1.343): one case, one person and one dash style on the General page ----
 {
