@@ -358,7 +358,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     // contempt_pick stands down where playstyle_applies() hides the row (POPUP3-5), so the real one rides along
     vm.runInContext('var config = {variant: "chess"}; var last_eval = {}; var last_pos = {};\n'
         + 'function line_cp_ours(l) { return l.cp; }\n' + (declSrc(pj, 'playstyle_applies') + '\n') + (declSrc(pj, 'pv_moves') + '\n')
-        + declsOf(pj, ['replay_holds', 'kept_game', 'game_replay']) + pj.slice(pj.indexOf('const CONTEMPT_CP'), pj.indexOf('function humanize_pick(best')), c);
+        + declsOf(pj, ['replay_holds', 'kept_game', 'game_replay', 'CONTEMPT_CP', 'game_board', 'CONTEMPT_PV_PLIES', 'CONTEMPT_LEVEL_CP', 'drawing_moves', 'contempt_pick']), c);
     const setup = (cfg, fen, moves, lines, startFen) => {
         c.config = {variant: 'chess', ...cfg};
         c.last_eval = {fen, lines};
@@ -508,11 +508,9 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     c.self = c;
     vm.createContext(c);
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
-    // game_fullmove now asks the replayed board, so the replay comes along -- it lives in the
-    // Fighter's contempt block, which is where the board is built.
+    // game_fullmove asks the replayed board, so the replay comes along
     vm.runInContext('var config = {variant: "chess"}; var last_eval = {}; var last_pos = {};\n'
         + 'function line_cp_ours(l) { return l.cp; }\nfunction send_to_active_tab() {}\n'
-        + pj.slice(pj.indexOf('const CONTEMPT_CP'), pj.indexOf('function humanize_pick(best'))
         + declsOf(pj, ['END_GAME_STREAK', 'AUTO_DRAW_MIN_FULLMOVE', 'resign_refused', 'resign_streak', 'end_game_key', 'reset_end_game', 'auto_resign_cp',
             'AUTO_DRAW_CP', 'auto_draw_cp', 'TB_NOT_LOST', 'end_game_action', 'replay_holds', 'kept_game', 'game_replay', 'game_board', 'game_fullmove', 'hz_game_mark', 'hz_same_game',
             'resign_gave_up', 'maybe_end_game']), c);
@@ -1615,7 +1613,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        /const our_turn = \(\(turn === 'w'\) \? 'white' : 'black'\) === our_side\(\);/.test(psrc)
        && /if \(config\.autoplay && \(config\.humanize \|\| clock_aware\(\)\) && our_turn\s*&& first_move\(fen\)\) clamp\(FIRST_MOVE_SEARCH_MS\);/.test(psrc)
        && /const clamp = \(ms\) => \{ movetime = Math\.min\(movetime, ms\); if \(depth_ceiling != null\) depth_ceiling = Math\.min\(depth_ceiling, ms\); \};/.test(psrc)
-       && /const firstMove = !\(recapture \|\| forced\) && first_move\(fen\);\s*if \(config\.humanize && !recapture && !forced && !firstMove && /.test(psrc)
+       && /const firstMove = !\(recapture \|\| forced\) && first_move\(fen\);\s*if \(popup\.config\.humanize && !recapture && !forced && !firstMove && /.test(psrc)
        && /if \(recapture \|\| forced \|\| firstMove\) kind = 'instant';/.test(psrc)
        && /if \(first_move\(fen\)\) return FIRST_MOVE_PACE_MS;/.test(psrc));
     ok('Humanize reels the opening off before it can call the start position tense',
@@ -2136,7 +2134,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        v("hz_simplify_hold(250, () => { throw new Error('walked'); }, 0.1)") === false
        && v("hz_simplify_hold(500, () => { throw new Error('walked'); }, 0.9)") === false);
     ok('...wired: guards only, it stops the match pick and the slider pick from deviating',
-       /const simplifyHold = guards && hz_simplify_hold\(bestCp, \(\) => hz_simplifies\(Chess, config\.variant, fen, best\), Math\.random\(\)\);/.test(psrc)
+       /const simplifyHold = guards && hz_simplify_hold\(bestCp, \(\) => hz_simplifies\(Chess, popup\.config\.variant, fen, best\), Math\.random\(\)\);/.test(psrc)
        && /const res = \(!simplifyHold && Math\.random\(\) < keep\) \? hz_match_pick\(/.test(psrc)
        && /if \(cat !== 'top' && !barred && !simplifyHold && Math\.random\(\) < keep\) \{/.test(psrc));
     { const hb = psrc.indexOf("humanize_flag('humanize_match', HZ_MATCH_DEFAULT) && is_one_pass() && !maiaWhich"), mb = psrc.indexOf("} else if (humanize_flag('humanize_match', HZ_MATCH_DEFAULT)) {", hb);
@@ -2147,7 +2145,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        /const ok = pool\.filter\(l => safe\(l\) && \(keep === 1 \|\| takes\(l\)\)\);/.test(psrc)
        && /humanize_target_pick\(all\.filter\(c => c\.line === bestLine \|\| \(safe\(c\.line\) && human\(c\)\)\),/.test(psrc)
        && /alts\.filter\(l => line_cp_ours\(l\) >= HZ_LONG_MATE_KEEP_CP && !hangs\(l\)\)/.test(psrc)
-       && /humanize_target\(\) && !ONE_PASS_ENGINES\.includes\(config\.engine\)\) \? humanize_game_run\(\)/.test(psrc)
+       && /humanize_target\(\) && !ONE_PASS_ENGINES\.includes\(popup\.config\.engine\)\) \? humanize_game_run\(\)/.test(psrc)
        && /const guards = humanize_flag\('humanize_guards', true\);/.test(psrc)); }
 { const psrc = panelSource();
     // Scale Errors to the Clock: the shipped Stage C tables and the scaling, run as they are
@@ -2178,7 +2176,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        vm.runInContext("[tcBaseSeconds('5+3 • Rated • Blitz'), tcBaseSeconds('½+0'), tcBaseSeconds('1½+1'), tcBaseSeconds('3 | 2'), tcBaseSeconds('10 min'), tcBaseSeconds('30 sec'), tcBaseSeconds('')].join()", cc) === '300,30,90,180,600,30,'
        && /increment: inc \? parseInt\(inc\[1\]\) : null, base: tcBaseSeconds\(tcText\)/.test(csrc));
     ok('...and the panel falls back to the longest clock this game showed, and scales the mix only with the switch on',
-       /const base = last_clocks\.base > 0 \? last_clocks\.base : game_max_clock_s;/.test(psrc)
+       /const base = popup\.last_clocks\.base > 0 \? popup\.last_clocks\.base : popup\.game_max_clock_s;/.test(psrc)
        && /let rates = humanize_rates_now\(fen, true\);/.test(psrc));
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const gj = generalSource();
@@ -2283,7 +2281,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
            && /last_eval = \{fen, activeLines: 0, lines: new Array\(config\.multiple_lines\), shallow: new Map\(\),/.test(psrc));
         ok('...wired: the match branch (strict, it owes) and the slider mix (not strict, it has no debt) both pick errors by kind, Maia\'s pick still wins when it is on',
            /hz_match_pick\(cands, shares, r \/ 100, Math\.random, maiaWhich \? probs : null,\s+typeOf, hz_type_mix\(elo\), \(u\) => hz_hidden_of\(shallow, u\)\)/.test(psrc)
-           && /: \(row && ok\.length\) \? hz_type_pick\(ok, row, hz_type_classifier\(Chess, config\.variant, fen\), Math\.random, false\)/.test(psrc));
+           && /: \(row && ok\.length\) \? hz_type_pick\(ok, row, hz_type_classifier\(Chess, popup\.config\.variant, fen\), Math\.random, false\)/.test(psrc));
     }
     const d1 = v(`hz_match_settle(null, ${sh}, 2)`), d2 = v(`hz_match_settle(hz_match_settle(null, ${sh}, 0), ${sh}, 0)`);
     ok('debt: a played inaccuracy pays its class, unplayed errors accumulate their shares',
@@ -11639,7 +11637,7 @@ const G1 = (() => {
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
     vm.runInContext('var config = {variant: "chess"}; var last_eval = {}; var last_pos = {};\n'
         + 'function line_cp_ours(l) { return l.cp; }\n' + declSrc(pj, 'playstyle_applies') + '\n' + declSrc(pj, 'pv_moves') + '\n'
-        + declsOf(pj, ['replay_holds', 'kept_game', 'game_replay']) + pj.slice(pj.indexOf('const CONTEMPT_CP'), pj.indexOf('function humanize_pick(best')), c);
+        + declsOf(pj, ['replay_holds', 'kept_game', 'game_replay', 'CONTEMPT_CP', 'game_board', 'CONTEMPT_PV_PLIES', 'CONTEMPT_LEVEL_CP', 'drawing_moves', 'contempt_pick']), c);
     const five = 'g1f3 g8f6 f3g1 f6g8 g1f3';
     const mid = (() => { const b = new c.Chess('chess'); for (const u of five.split(' ')) b.move({from: u.slice(0,2), to: u.slice(2,4)}); return b.fen(); })();
     const pick = (pv, engine) => {

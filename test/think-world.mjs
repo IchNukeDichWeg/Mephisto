@@ -80,6 +80,7 @@ export function thinkWorld({rnd, travel, phase = () => 'm', override = (src) => 
         // ultrabullet thinks to 0 where the panel drives about 57%.
         fresh_timing: () => ctx.clock_pace_timing({think_time: 0, think_variance: 0, move_time: travel(), move_variance: travel()}),
     });
+    ctx.popup = ctx;   // a panel part reads popup.js's state as popup.NAME
     vm.runInContext(override(declsOf(panelSource(), CHAIN)), ctx);
     return ctx;
 }

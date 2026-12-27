@@ -1764,7 +1764,7 @@ const HOTKEY_METHODS = ['initHotkeys', 'pullConfigValues', 'onResetConfigValues'
     };
     const shown = [run(false, false), run(true, false), run(false, true), run(true, true)].map(r => r[0][0]);
     ok('SIMP-PACE: the select shows off / budget / mirror, and Mirror wins when both switches are on (as clock_aware and humanize_pick play it)',
-       shown.join() === 'off,budget,mirror,mirror' && /function clock_aware\(\) \{\n    return config\.clock_mode \|\| config\.mirror_mode;/.test(psrc), shown);
+       shown.join() === 'off,budget,mirror,mirror' && /function clock_aware\(\) \{\n    return popup\.config\.clock_mode \|\| popup\.config\.mirror_mode;/.test(psrc), shown);
     const st = run(true, true, ['off', 'budget', 'mirror', 'off']);
     ok('SIMP-PACE: picking writes exactly one switch (or none for Off)',
        JSON.stringify(st) === JSON.stringify([['mirror', true, true], ['off', false, false], ['budget', true, false], ['mirror', false, true], ['off', false, false]]), st);
