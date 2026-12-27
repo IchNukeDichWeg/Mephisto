@@ -137,9 +137,10 @@ html.dark .rv-status.rv-bad { color: #e06060; }   /* #d15050 was 4.2:1 on the da
     grid-template-columns: minmax(300px, 430px) minmax(280px, 1fr);
     gap: 12px;
     align-items: stretch;
-    margin-bottom: 14px;
+    margin-top: 18px;
 }
-.rv-summary #rv_cards { margin-bottom: 0; grid-template-columns: repeat(2, minmax(150px, 205px)); }
+.rv-summary .rv-cards { margin-bottom: 0; }
+.rv-summary #rv_cards { grid-template-columns: repeat(2, minmax(150px, 205px)); }
 /* The graph is out of flow so the CARDS size the row. In flow, the SVG's viewBox ratio fed its
    height back into the row and a wide window grew the summary on every resize. */
 .rv-summary .rv-graph-wrap { margin: 0; min-width: 0; position: relative; display: flex; flex-direction: column; gap: 8px; }
@@ -199,7 +200,7 @@ html.dark .rv-status.rv-bad { color: #e06060; }   /* #d15050 was 4.2:1 on the da
 .rv-clock svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; cursor: pointer; }
 
 /* key moments: one chip per big swing, in its move's class colour; the turning point is outlined */
-.rv-turning { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 6px; font-size: 12.5px; color: var(--mp-dim); }
+.rv-turning { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 6px; margin: 14px 0 0; font-size: 12.5px; color: var(--mp-dim); }
 .rv-keys-h { font-weight: 600; color: var(--mp-mute); margin-right: 2px; }
 .rv-key { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px 1px 4px; border: 1px solid var(--mp-line);
     border-radius: 12px; background: var(--mp-raised); color: var(--mp-text); font: inherit; line-height: 20px; cursor: pointer; }

@@ -896,16 +896,15 @@ function renderReport() {
     if (report.ccr) return renderCcrReport(report.ccrStrength);
     $('rv-report').classList.remove('hidden');
     $('rv-indicators').classList.remove('hidden');
-    document.querySelector('.rv-graph-wrap')?.classList.remove('hidden');
     // Fit reads cp losses; a report with none would write a 100%-best mix into the panel
     // ...and one from the PGN's evaluations does not know which moves were the engine's first
     offerExport(true, !report.carried && report.moves.some(m => m.cpLoss != null));
     renderHeader();
     renderCards();
-    // the chips first: they share the graph's column, and renderGraph sizes its viewBox to what is left
     renderTurning();
-    renderGraph();
+    // the think times first: they share the graph's column, and renderGraph sizes its viewBox to what is left
     renderTimeCards();
+    renderGraph();
     renderMoves();
     renderIndicators();
     renderHumanReport();

@@ -4250,9 +4250,15 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
     vm.runInContext('report = this.report; renderClock()', c);
     ok('REVIEW-CLOCK: no clocks in the PGN, no strip', host.hidden === true && host.innerHTML === '');
     const html = fs.readFileSync(ROOT + '/src/options/pages/review/review.html', 'utf8');
-    ok('REVIEW-CLOCK: the strip sits between the graph and the key moments, hidden until drawn, and shares the graph cursor',
-       /id="rv_graph"><\/div>[\s\S]*id="rv_clock" class="rv-clock hidden"[\s\S]*id="rv_turning"/.test(html)
+    ok('REVIEW-CLOCK: the strip is hidden until drawn and shares the graph cursor',
+       /id="rv_clock" class="rv-clock hidden"/.test(html)
        && /\['rv_graph_cursor', 'rv_clock_cursor'\]/.test(rj) && /renderClock\(\);\n\}/.test(rj));
+}
+// ---- the report reads in the order it is used: names, board, key moments, grades, share ----
+{
+    const html = source('src/options/pages/review/review.html');
+    const at = ['id="rv-report"', 'id="rv_header"', 'id="rv_board"', 'class="rv-nav"', 'id="rv_turning"', 'id="rv_cards"', 'id="rv_clock"', 'id="rv_time_cards"', 'id="rv_share"'].map(x => html.indexOf(x));
+    ok('the report: header, board and its buttons, key moments, the grades and clocks, then Share', at.every((n, i) => n > (i ? at[i - 1] : 0)), at);
 }
 // ---- RV-NARROW: a control that does not fit beside its label drops under it ----
 {
@@ -5215,28 +5221,28 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
         ok('REVIEW1-VIS-14: a move\'s loss uses the ASCII hyphen, not U+2212', /<span class="rv-loss">-120<\/span>/.test(cell) && !/−/.test(cell), cell);
     } catch (e) { fails++; console.log('FAIL REVIEW1-VIS-14 threw: ' + (e && e.stack || e)); }
 }
-// ---- audit 3.1.343 REVIEW1-VIS-1: the graph is measured after the clock strip and Key moments take their room ----
+// ---- audit 3.1.343 REVIEW1-VIS-1: the graph is measured after the clock strip and the think times take their room ----
 {
     const rj = reviewSource();
     try {
-        // a fixed 400px column: the graph gets what the visible clock strip (56+8) and chip row (40+8) leave
+        // a fixed 400px column: the graph gets what the visible clock strip (56+8) and think times (40+8) leave
         const el = (id) => { const cls = new Set(['hidden']); return {id, innerHTML: '', isConnected: true,
             classList: {add: (c) => cls.add(c), remove: (c) => cls.delete(c), contains: (c) => cls.has(c), toggle: (c, on) => (on ? cls.add(c) : cls.delete(c))},
             querySelector: () => ({addEventListener() {}}), getBoundingClientRect: () => ({width: 600, height: 0})}; };
         const dom = new Proxy({}, {get: (o, k) => (o[k] = o[k] || el(k))});
         const shown = (id) => !dom[id].classList.contains('hidden');
-        dom.rv_graph.getBoundingClientRect = () => ({width: 600, height: 400 - (shown('rv_clock') ? 64 : 0) - (shown('rv_turning') ? 48 : 0)});
+        dom.rv_graph.getBoundingClientRect = () => ({width: 600, height: 400 - (shown('rv_clock') ? 64 : 0) - (shown('rv_time_wrap') ? 48 : 0)});
         const measured = [];
         const ctx = vm.createContext({Number, $: (id) => dom[id], addEventListener() {}, document: {querySelector: () => null}});
         vm.runInContext('var report = {moves: [{seconds: 3}, {seconds: 5}], positions: [{}, {}, {}], book: {}};\n'
-            + 'function renderTurning() { $("rv_turning").classList.remove("hidden"); }\n'
+            + 'function renderTimeCards() { $("rv_time_wrap").classList.remove("hidden"); }\n'
             + 'function buildGraphSvg(live, box) { __measured.push(box.h); return "<svg></svg>"; }\nfunction buildClockSvg() { return "<svg></svg>"; }\n'
-            + ['renderHeader', 'renderCards', 'renderTimeCards', 'renderMoves', 'renderIndicators', 'renderHumanReport', 'renderStrength', 'ensureBoard', 'renderPlayers', 'showPly', 'paintPly', 'setGraphCursor']
+            + ['renderHeader', 'renderCards', 'renderTurning', 'renderMoves', 'renderIndicators', 'renderHumanReport', 'renderStrength', 'ensureBoard', 'renderPlayers', 'showPly', 'paintPly', 'setGraphCursor']
                 .map(n => `function ${n}() {}`).join('\n') + '\n'
             + ['offerExport', 'renderReport', 'renderGraph', 'clockMoves', 'renderClock'].map(n => declSrc(rj, n)).join('\n'), Object.assign(ctx, {__measured: measured}));
         vm.runInContext('renderReport()', ctx);
         const final = dom.rv_graph.getBoundingClientRect().height;
-        ok('REVIEW1-VIS-1: the first report sizes the graph to the room left once the clock strip and Key moments show',
+        ok('REVIEW1-VIS-1: the first report sizes the graph to the room left once the clock strip and the think times show',
            measured.length === 1 && measured[0] === final && final === 288, [measured, final]);
     } catch (e) { fails++; console.log('FAIL REVIEW1-VIS-1 threw: ' + (e && e.stack || e)); }
 }
