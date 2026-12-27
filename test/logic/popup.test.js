@@ -1337,7 +1337,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const a = vm.createContext({Core: c.MephistoReviewCore, anVariant: () => 'chess', AN_VARIANTS: [], fullFen: (p) => (p ? p.fen : ''),
         newChess: () => ({fen: () => 'startpos'}),
         positions: [{fen: FEN}, {san: 'e5'}, {san: 'Nf3'}, {san: 'Nc6'}]});
-    vm.runInContext(cut(aj, 'function pgnText', 'async function copyOut'), a);
+    vm.runInContext(declsOf(aj, ['moveText', 'pgnText']), a);
     eq('analysis pgnText numbers a Black-to-move line from the FEN', vm.runInContext('pgnText()', a).split('\n\n')[1], '30... e5 31. Nf3 Nc6');
 }
 // ==== END AGENT ANALYSIS CHECKS ====

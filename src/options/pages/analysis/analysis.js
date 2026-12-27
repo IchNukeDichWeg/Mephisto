@@ -5,23 +5,20 @@ import {SettingsPage} from "../../util/SettingsPage.js";
 const {bufferLookup: lookupPolyglot} = self.MephistoPolyglot;
 import {wirePgnDrop} from "../../util/dragdrop.js";
 import {refreshLimitWarnings} from "../../util/limits.js";
-import {showLargeGame, hideLargeGame, esc, nodesText, setLineRows, wireLineRows} from "./large-board.js";
+import {$, tr, esc, nodesText, noteRow, setLineRows, wireLineRows} from "./lines.js";
+import {showLargeGame, hideLargeGame} from "./large-board.js";
 
 const Core = self.MephistoReviewCore, {scoreText, evalLabel} = Core;
 const {ENGINES, MAIA_BANDS, makeEngine, retune, nativeHostAvailable,
        takesRating, ratingSteps, ratingFor, humanLabel} = self.MephistoEngines;
 
-const $ = (id) => document.getElementById(id);
-// the English default is also what the logic tests read: they run the page's code without MephistoI18n
-const tr = (key, dflt, vars) => (typeof MephistoI18n !== 'undefined' ? MephistoI18n.t(key, dflt, vars)
-    : String(dflt).replace(/\{(\w+)\}/g, (m, k) => (vars && k in vars ? String(vars[k]) : m)));
 // A count grouped in the page's language: a Polyglot book holds millions of positions, and
 // "2345678 positions" cannot be read at a glance. Never the browser's own locale.
 const countText = (n) => {
     const lang = typeof MephistoI18n !== 'undefined' && MephistoI18n.lang || 'en';
     try { return new Intl.NumberFormat(lang, {maximumFractionDigits: 0}).format(n); } catch (e) { return String(n); }
 };
-// A decimal in the page's language (41,2 in German), with the same no-MephistoI18n fallback as tr()
+// A decimal in the page's language (41,2 in German), with the same no-MephistoI18n fallback as tr() in lines.js
 const numText = (x, digits) => (typeof MephistoI18n !== 'undefined' ? MephistoI18n.num(x, digits) : Number(x).toFixed(digits));
 
 // its own settings: an analysis runs on different numbers from live play
@@ -687,15 +684,15 @@ function nodeExtras(parent, mv, v = anVariant()) {
 // THE FULL FEN EVERYWHERE IT LEAVES THE PAGE: chess.js fen() has no pockets or check counts.
 function fullFen(pos) { return pos ? engineFen(pos) : ''; }
 
+// The moves of a line that starts at `fen`, with their PGN move numbers: ['1.', 'e4', 'e5', '2.', ...]
+const moveText = (fen, sans) => sans.flatMap((san, i) => {
+    const {num, white} = Core.plyMove(fen, i);
+    return white ? [`${num}.`, san] : i ? [san] : [`${num}...`, san];
+});
+
 function pgnText() {
     const start = positions[0]?.fen;
-    const body = [];
-    for (let i = 1; i < positions.length; i++) {
-        const {num, white} = Core.plyMove(start, i - 1);
-        if (white) body.push(`${num}.`);
-        else if (i === 1) body.push(`${num}...`);
-        body.push(positions[i].san || '');
-    }
+    const body = moveText(start, positions.slice(1).map(p => p.san || ''));
     // an unknown stored variant writes an empty tag, not its raw id
     const varTag = anVariant() !== 'chess' ? `[Variant "${AN_VARIANTS.find(v => v[0] === anVariant())?.[1] ?? ''}"]\n` : '';
     const startFull = fullFen(positions[0]);
@@ -1428,8 +1425,7 @@ function playMove(from, to, promotion, drop, byEngine) {
     }
     relinkLine();
     renderMoves();
-    renderPockets();
-    armDrop(null);
+    armedDrop = null;
     go(cursor);
     return true;
 }
@@ -1736,7 +1732,7 @@ function engineRowsHtml(col, pos, ev) {
         const pct = Core.clamp(Core.winPercent(pos.turn === 'b' ? -cp : cp), 2, 100);
         return lineRow(i, (col.key === 'an_engine2' ? RANK_COLOURS_B : RANK_COLOURS)[Math.min(i, 4)], sanOf(pos.fen, l.pv?.[0]),
                        pvText(pos.fen, l.pv, 4), scoreText(cp), pct, l.pv?.[0] || '');
-    }).join('') : `<div class="an-lrow"><span></span><span class="an-lval">${esc(col.failed === pos ? tr('an.not_running', 'not running') : emptyColumnWord(pos, ev?.done))}</span><span></span></div>`;
+    }).join('') : noteRow(col.failed === pos ? tr('an.not_running', 'not running') : emptyColumnWord(pos, ev?.done));
 }
 
 // The second engine's column is titled with the engine that runs. Next to it the first column
@@ -1765,7 +1761,7 @@ function renderHumanLines(pos, hum) {
     setLineRows(host, (hum && hum.length) ? hum.map((h, i) =>
         lineRow(i, '#a8657f', sanOf(pos.fen, h.uci), '', `${numText(h.prob * 100, 1)}%`,
                 Core.clamp(h.prob * 100, 2, 100), h.uci)).join('')
-        : `<div class="an-lrow"><span></span><span class="an-lval">${esc(kind ? emptyColumnWord(pos, !!hum) : tr('an.col_off', 'off'))}</span><span></span></div>`);
+        : noteRow(kind ? emptyColumnWord(pos, !!hum) : tr('an.col_off', 'off')));
 }
 
 // a model that failed to load says so, as the engine columns do
@@ -1773,7 +1769,7 @@ function humanUnavailable(pos, err) {
     status(tr('an.human_unavailable', 'Human model unavailable ({err})', {err: err?.message || err}), 'err');
     if (positions[cursor]?.fen !== pos.fen) return;
     const host = $('an_human_lines');
-    if (host) host.innerHTML = `<div class="an-lrow"><span></span><span class="an-lval">${esc(tr('an.not_running', 'not running'))}</span><span></span></div>`;
+    if (host) host.innerHTML = noteRow(tr('an.not_running', 'not running'));
 }
 
 function renderArrows(pos, ev, hum) {
@@ -2413,7 +2409,7 @@ function renderBook() {
     setLineRows(host, list.length ? list.map((m, i) =>
         lineRow(i, '#7d8a91', sanOf(pos.fen, m.uci), '', `${Math.round(m.weight / total * 100)}%`,
                 Core.clamp(m.weight / total * 100, 2, 100), m.uci)).join('')
-        : `<div class="an-lrow"><span></span><span class="an-lval">${esc(tr('an.out_of_book', 'out of book'))}</span><span></span></div>`);
+        : noteRow(tr('an.out_of_book', 'out of book')));
 }
 
 // ---- move list ----------------------------------------------------------------------------------
@@ -2586,16 +2582,7 @@ function matchPgn(g, names, event, variant, standardFen) {
     // standard game Loaded after a switch to atomic or antichess failed as an illegal move
     tags.push(['Variant', {fischerandom: 'Chess960', trapdoor: 'Trap Door'}[variant] || 'Standard']);
     if (g.startFen !== standardFen) tags.push(['SetUp', '1'], ['FEN', g.startFen]);
-    const [, side, , , , full] = g.startFen.split(' ');
-    let num = +full || 1, white = side !== 'b';
-    const body = [];
-    g.sans.forEach((san, i) => {
-        if (white) body.push(`${num}.`);
-        else if (i === 0) body.push(`${num}...`);
-        body.push(san);
-        if (!white) num++;
-        white = !white;
-    });
+    const body = moveText(g.startFen, g.sans);
     if (g.reason) body.push(`{${g.reason}}`);
     body.push(g.result);
     return tags.map(([k, v]) => `[${k} "${String(v).replace(/"/g, "'")}"]`).join('\n') + '\n\n' + body.join(' ');
@@ -2685,10 +2672,9 @@ function renderMatch() {
 function matchColumns(on) {
     $('an-board')?.classList.toggle('an-matching', on);
     if (!on) return;
-    const row = `<div class="an-lrow"><span></span><span class="an-lval">${esc(tr('an.match_running', 'engine match running'))}</span><span></span></div>`;
     for (const id of ['an_engine_lines', 'an_engine2_lines', 'an_human_lines']) {
         const el = $(id);
-        if (el) el.innerHTML = row;
+        if (el) el.innerHTML = noteRow(tr('an.match_running', 'engine match running'));
     }
     setMeta($('an_engine_meta'), '');
     setMeta($('an_engine2_meta'), '');

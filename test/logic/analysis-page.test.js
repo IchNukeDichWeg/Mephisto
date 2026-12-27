@@ -1,7 +1,7 @@
 // Logic checks: the Analysis page as a whole. The real analysis.js and large-board.js run on the page's real
 // HTML (test/fake-page.js) with stand-in engines that write down every load, search, stop and dispose.
 // Run alone with: node test/logic/analysis-page.test.js
-const {vm, source, chessWorld, ok, eq} = require('./harness');
+const {vm, source, largeBoardSource, chessWorld, ok, eq} = require('./harness');
 const {fakePage, fakeWindow, moduleBody, sink} = require('../fake-page');
 
 const PAGE = 'src/options/pages/analysis/', HTML = source(PAGE + 'analysis.html');
@@ -71,8 +71,8 @@ async function visit(conf = {}, {hold = () => false} = {}) {
         once(pred) { return new Promise(r => { const f = (m) => { if (pred(m)) { this.listeners.splice(this.listeners.indexOf(f), 1); r(m); } }; this.listeners.push(f); }); }
     }
     w.MephistoEngines = {...w.MephistoEngines, WasmEngine: Fairy, makeEngine: (id, opts, client) => new Engine(id, opts, client), nativeHostAvailable: async () => true};
-    const board = source(PAGE + 'large-board.js').replace(/^export \{[^}]*\};?\s*$/m, '');
-    vm.runInContext(`var {showLargeGame, hideLargeGame, esc, nodesText, setLineRows, wireLineRows} = (() => { ${board}; return {showLargeGame, hideLargeGame, esc, nodesText, setLineRows, wireLineRows}; })();`, w);
+    const shared = 'showLargeGame, hideLargeGame, $, tr, esc, nodesText, noteRow, setLineRows, wireLineRows';
+    vm.runInContext(`var {${shared}} = (() => { ${largeBoardSource()}; return {${shared}}; })();`, w);
     vm.runInContext(source('src/i18n/i18n.js'), w);
     w.MephistoI18n.apply = () => {};
     // the real base class; only what the store would fill in is left out

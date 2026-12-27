@@ -19,7 +19,7 @@ function source(file, root = ROOT) {
 const CONTENT_FILES = ['src/scripts/content-script.js'];
 const WORKER_FILES = ['src/scripts/background-script.js'];
 const REVIEW_FILES = ['src/options/pages/review/review.js'];
-const ANALYSIS_FILES = ['src/options/pages/analysis/analysis.js'];
+const ANALYSIS_FILES = ['src/options/pages/analysis/lines.js', 'src/options/pages/analysis/analysis.js'];
 const GENERAL_FILES = ['src/options/pages/settings/general/general.js'];
 // the panel's list is the manifest's
 function panelFiles(root = ROOT) {
@@ -34,6 +34,9 @@ const workerSource = () => joined(WORKER_FILES);
 const reviewSource = () => joined(REVIEW_FILES);
 const analysisSource = () => joined(ANALYSIS_FILES);
 const generalSource = () => joined(GENERAL_FILES);
+// The Shogi/Xiangqi board of the Analysis page with the helpers it takes from lines.js, as a plain script
+const largeBoardSource = () => ['lines.js', 'large-board.js'].map(f => source('src/options/pages/analysis/' + f)
+    .replace(/^(import|export) \{.*\n/gm, '')).join('\n');
 // One module of src/offscreen/ with the ones it shares code with in front, as a plain script: its imports and
 // exports are gone, and the caller supplies onnxruntime (`ort`), `fetchModel` and `__imp` for a late import.
 function offscreenSource(file, seen = new Set(['model-fetch.js', 'ort-env.js'])) {
@@ -127,5 +130,5 @@ function clickWiring(src, id) {
     return declSrc(src, m[1]) + '\n' + lines[0].trim() + '\n';
 }
 
-module.exports = {source, CONTENT_FILES, WORKER_FILES, REVIEW_FILES, ANALYSIS_FILES, GENERAL_FILES, panelFiles, panelSource, contentSource,
+module.exports = {largeBoardSource, source, CONTENT_FILES, WORKER_FILES, REVIEW_FILES, ANALYSIS_FILES, GENERAL_FILES, panelFiles, panelSource, contentSource,
     workerSource, reviewSource, analysisSource, generalSource, offscreenSource, declSrc, declsOf, methodSrc, clickWiring};

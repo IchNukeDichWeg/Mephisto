@@ -390,7 +390,7 @@ const decls = (...names) => declsOf(an, names) + '\n';
         Object.assign(conf, {an_engine: 'sf18-native', an_engine2: 'stockfish-18-nnue'}); eq('...a change between other variants keeps both engines', go('chess'), ['sf18-native', 'stockfish-18-nnue']);
     }
     {
-        const c = world(['HILL', 'variantEnd', 'MATCH_VARIANTS', 'MATCH_MAX_PLIES', 'matchRefusal', 'matchOutcome', 'matchPgn', 'renderRing', 'legalTargets', 'panelPromotes'].filter(n => new RegExp(`(const|let|function) ${n}\\b`).test(an)),
+        const c = world(['HILL', 'variantEnd', 'MATCH_VARIANTS', 'MATCH_MAX_PLIES', 'matchRefusal', 'matchOutcome', 'moveText', 'matchPgn', 'renderRing', 'legalTargets', 'panelPromotes'].filter(n => new RegExp(`(const|let|function) ${n}\\b`).test(an)),
                         {engineOptsFor: null, uciOfMove: (m) => m.lan, positions: [{fen: '8/2P1k3/3P4/8/8/3K4/8/8 w - - 0 13'}], cursor: 0, liftHoldings: (f) => ({fen: f}), threeCheckCounts: (f) => ({fen: f}), MATCH_REASONS: {}});
         const R = (x) => vm.runInContext(x, c);
         conf.an_variant = 'trapdoor';

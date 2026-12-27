@@ -1,6 +1,6 @@
 // Logic checks: the Analysis page.
 // Run alone with: node test/logic/analysis.test.js
-const {fs, vm, ROOT, ok, SCORES, chessWorld, eq, source, declSrc, declsOf, workerSource, reviewSource, analysisSource, generalSource, theme, contrast} = require('./harness');
+const {largeBoardSource, fs, vm, ROOT, ok, SCORES, chessWorld, eq, source, declSrc, declsOf, workerSource, reviewSource, analysisSource, generalSource, theme, contrast} = require('./harness');
 // Whole declarations by name, in source order, so a check does not hang on comment text.
 const decls = (src, ...names) => names.map((n) => declSrc(src, n)).join('\n') + '\n';
 // The declaration a source head such as 'function name(' starts.
@@ -12,8 +12,8 @@ const FREE = decls(analysisSource(), 'freeEngine', 'freeHuman');
 const COLUMNS = declSrc(analysisSource(), 'columns').replace(/^const |;$/g, '');
 const engineColumns = () => vm.runInNewContext(`(${COLUMNS.replace(/^columns = /, '')})`);
 
-// The large board's module as a script, for the blocks that run it against a stub DOM and a stub engine.
-const LARGE = source('src/options/pages/analysis/large-board.js').replace(/^export \{[^}]*\};?\s*$/m, '');
+// The large board, for the blocks that run it against a stub DOM and a stub engine.
+const LARGE = largeBoardSource();
 // The book key, which Analysis takes from the review core, put on a context's own `Core`.
 const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf') + '\nCore.keyOf = keyOf;\n';
 
@@ -126,7 +126,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), mctx);
     vm.runInContext(fs.readFileSync(ROOT + '/src/scripts/classify-core.js', 'utf8'), mctx);
     vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), mctx);
-    vm.runInContext(declSrc(aj, 'tr') + '\n' + aj.slice(s0, s1), mctx);
+    vm.runInContext('const Core = self.MephistoReviewCore;' + decls(aj, 'tr', 'moveText') + aj.slice(s0, s1), mctx);
     const run = (code) => vm.runInContext(code, mctx);
     const out = (fen, moves, plies = 0, v = 'chess') => run(`(() => { const c = new Chess('${v}'${fen ? `, '${fen}'` : ''});
         for (const m of ${JSON.stringify(moves)}) c.move(m); return matchOutcome(c, ${plies}); })()`);
@@ -390,7 +390,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
     Object.assign(c, {setLineRows: (host, html) => { host.innerHTML = html; }, esc: String, $: id => els[id] || null, cfg: () => 3, anVariant: () => 'chess', Core: {MATE_CP: 100000, isMateScore: cp => Math.abs(cp) > 90000, clamp: (v, a, b) => Math.max(a, Math.min(b, v)), winPercent: () => 50}});
     vm.runInContext(SCORES + decls(an, 'tr', 'newChess')
         + decls(an, 'numText', 'GAME_OVER_BY_RULES', 'HILL', 'ALL_SQUARES', 'variantEnd', 'gameOverAt', 'emptyColumnWord', 'evalBarText', 'renderEval') + '\n'
-        + decls(an, 'legalHere', 'engineRowsHtml', 'renderEngineLines'), c);
+        + decls(an, 'legalHere', 'noteRow', 'engineRowsHtml', 'renderEngineLines'), c);
     const mate = {fen: 'rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3', turn: 'w'};
     vm.runInContext('renderEval', c)(mate, {lines: [], done: true});
     vm.runInContext('renderEngineLines', c)({key: 'an_engine'}, mate, {lines: [], done: true});
@@ -408,7 +408,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
     const c = vm.createContext({anVariant: () => variant, AN_VARIANTS: [['crazyhouse', 'Crazyhouse'], ['3check', 'Three-check']],
         newChess: () => ({fen: () => START}), Core: {plyMove: () => ({num: 1, white: true})}, positions: []});
     vm.runInContext(decls(an, 'threeCheckCounts', 'liftHoldings') + decls(an, 'engineFen')
-        + decls(an, 'variantName') + decls(an, 'fullFen', 'pgnText'), c);
+        + decls(an, 'variantName') + decls(an, 'fullFen', 'moveText', 'pgnText'), c);
     const zh = {fen: 'rnbqkb1r/pppppppp/8/8/8/8/PPPPPPPP/RNBQKB1R w KQkq - 0 4', holdings: {w: 'n', b: 'n'}, checksLeft: {w: 3, b: 3}};
     ok('crazyhouse: the copied FEN carries both pockets', c.fullFen(zh) === 'rnbqkb1r/pppppppp/8/8/8/8/PPPPPPPP/RNBQKB1R[Nn] w KQkq - 0 4', c.fullFen(zh));
     c.positions = [zh];
@@ -974,7 +974,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
     const buf = new ArrayBuffer(16 * rows.length), v = new DataView(buf);
     rows.forEach((r, i) => { v.setBigUint64(i * 16, r.k); v.setUint16(i * 16 + 8, r.m); v.setUint16(i * 16 + 10, r.w); });
     try { vm.runInContext('var bookMoves = null;\n' + cut('const {bufferLookup', 'import {wirePgnDrop}')
-        + decls(an, 'tr', 'countText', 'onBookFile', 'polyglotPositions', 'renderBook') + KEYOF, c); } catch (e) { console.log('slice threw: ' + e.message); }
+        + decls(an, 'tr', 'countText', 'onBookFile', 'polyglotPositions', 'noteRow', 'renderBook') + KEYOF, c); } catch (e) { console.log('slice threw: ' + e.message); }
     (async () => {
         try { await c.onBookFile({target: {files: [{name: 'big.bin', arrayBuffer: async () => buf}], value: 'x'}}); } catch (e) { c.said = 'threw ' + e.message; }
         ok('ANALYSISB-3: the status counts distinct positions (2, from 3 entries)', /big\.bin, 2 positions/.test(c.said || ''), c.said);
@@ -995,7 +995,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
         lineRow: (i, col, san) => `<${san}>`, Core: {clamp: (x) => x, parsePgn: () => []}});
     c.self = c;
     vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), c);
-    try { vm.runInContext('var bookMoves = null; const lookupPolyglot = () => [];\n' + decls(an, 'onBookFile', 'polyglotPositions', 'renderBook') + KEYOF, c); }
+    try { vm.runInContext('var bookMoves = null; const lookupPolyglot = () => [];\n' + decls(an, 'onBookFile', 'polyglotPositions', 'noteRow', 'renderBook') + KEYOF, c); }
     catch (e) { console.log('slice threw: ' + e.message); }
     // keys as lichess / python-chess / Stockfish write them: '-' unless a capture is possible
     const book = {
@@ -1070,7 +1070,7 @@ const KEYOF = declSrc(source('src/options/pages/review/review-core.js'), 'keyOf'
         lineRow: (i, col, san) => `<${san}>`, Core: {clamp: (x) => x}, variant: 'chess'});
     try {
         vm.runInContext(declSrc(an, 'anVariant') + '\nconst lookupPolyglot = () => [];\nvar bookMoves = {name: "b.json", entries: new Map()};\n'
-            + decls(an, 'polyglotPositions', 'renderBook') + KEYOF, c);
+            + decls(an, 'polyglotPositions', 'noteRow', 'renderBook') + KEYOF, c);
         vm.runInContext(`bookMoves.entries.set(keyOf('${START}'), [{uci: 'e2e4', weight: 1}]);`, c);
     } catch (e) { console.log('slice threw: ' + e.message); }
     const show = (v) => { c.variant = v; els.an_book_lines && (els.an_book_lines.innerHTML = ''); try { c.renderBook(); } catch (e) { return 'threw ' + e.message; }
@@ -1664,7 +1664,7 @@ globalThis.largeBoardTable = () => {
     const settle = async () => { for (let k = 0; k < 50; k++) await null; };
     const mkEls = () => { const els = {}; return [els, (id) => (els[id] = els[id] || {id, textContent: '', innerHTML: '', dataset: {}, classList: {toggle() {}}})]; };
     const extra = decls(aj, 'tr', 'setMeta', 'engine2Unavailable') + 'const esc = String;\n'
-        + (aj.includes('function humanUnavailable(') ? fn('function humanUnavailable(') : '');
+        + decls(aj, 'noteRow', 'humanUnavailable');
     // analyseNow: the swallowed rejection of humanFor
     {
         const [els, $] = mkEls();
@@ -2437,7 +2437,7 @@ globalThis.largeBoardTable = () => {
            'function nearestMaia1Band(', 'function uciOfMove(', 'function nodeExtras(', 'function playDrop(', 'function engineFen('].map(fn).join('\n')}
         ${KEYOF}
         ${decls(an, 'MAIA2_FIRST_PLY', 'fenPly')}
-        ${decls(an, 'MATCH_VARIANTS', 'MATCH_MAX_PLIES', 'MATCH_HASH', 'MATCH_MAX_MS', 'match', 'matchRefusal', 'matchOutcome', 'matchMove', 'matchScore', 'matchPgn')}`, c);
+        ${decls(an, 'MATCH_VARIANTS', 'MATCH_MAX_PLIES', 'MATCH_HASH', 'MATCH_MAX_MS', 'match', 'matchRefusal', 'matchOutcome', 'matchMove', 'matchScore', 'moveText', 'matchPgn')}`, c);
     const R = (s) => vm.runInContext(s, c);
     const j = (x) => JSON.stringify(x);
     const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -2852,7 +2852,7 @@ globalThis.largeBoardTable = () => {
     let err = null;
     try {
         vm.runInContext(decls(aj, 'tr', 'AN_VARIANTS', 'variantName', 'fillEngineSelect', 'fillSelects', 'GAME_OVER_BY_RULES',
-                              'HILL', 'ALL_SQUARES', 'variantEnd', 'gameOverAt', 'emptyColumnWord', 'numText', 'renderHumanLines'), c);
+                              'HILL', 'ALL_SQUARES', 'variantEnd', 'gameOverAt', 'emptyColumnWord', 'numText', 'noteRow', 'renderHumanLines'), c);
         vm.runInContext('fillSelects()', c);
     } catch (e) { err = String(e.message || e); }
     ok('VIS-I18N-4: the Variant select names come from the panel\'s translated keys',
@@ -2865,11 +2865,11 @@ globalThis.largeBoardTable = () => {
     ok('...an empty column says "thinking…" in the chosen language', !err && c.emptyColumnWord({fen: 'x'}, false) === '<<an.thinking>>');
     // the budget timers read the meta's state, never its words, which are translated now
     // the node count goes through the i18n layer's nodes() too (audit 3.1.343 VIS-FORMATS-10)
-    const lc = vm.createContext({self: {MephistoI18n: {...I18N, nodes: (n) => `<<nodes ${n}>>`}}, document: {getElementById: el}});
+    const lc = vm.createContext({MephistoI18n: {...I18N, nodes: (n) => `<<nodes ${n}>>`}, document: {getElementById: el}});
     let lerr = null;
     try {
-        vm.runInContext(declSrc(lj, 't') + '\n' + declSrc(lj, 'nodesText') + '\n' + declSrc(lj, 'esc') + '\nconst $ = (id) => document.getElementById(id); let lastLines = [], game = null; const setLineRows = (h, html) => { h.innerHTML = html; };\n'
-                        + declSrc(lj, 'notRunning') + '\n' + declSrc(lj, 'renderLines'), lc);
+        vm.runInContext(decls(aj, '$', 'tr', 'nodesText', 'esc', 'noteRow') + 'let lastLines = [], game = null; const setLineRows = (h, html) => { h.innerHTML = html; };\n'
+                        + decls(lj, 'notRunning', 'renderLines'), lc);
         vm.runInContext('renderLines({depth: 12, nodes: 91000})', lc);
     } catch (e) { lerr = String(e.message || e); }
     const searching = [els.an_lg_meta?.textContent, els.an_lg_meta?.dataset.state];
@@ -2879,7 +2879,7 @@ globalThis.largeBoardTable = () => {
        && els.an_lg_meta.textContent === '<<an.not_running>>' && els.an_lg_meta.dataset.state === '', lerr || [searching, els.an_lg_meta?.textContent]);
     ok('...the PGN box placeholder is translated', /id="an_pgn"[^>]*data-i18n-ph="an\.pgn_ph"/.test(ah));
     // every word the two scripts look up, in all 14 locales with the English placeholders
-    const keys = [...new Set([...aj.matchAll(/\btr\('([\w.]+)'/g), ...lj.matchAll(/\bt\('([\w.]+)'/g), ...ah.matchAll(/data-i18n-ph="([\w.]+)"/g)].map(m => m[1]))];
+    const keys = [...new Set([...aj.matchAll(/\btr\('([\w.]+)'/g), ...lj.matchAll(/\btr\('([\w.]+)'/g), ...ah.matchAll(/data-i18n-ph="([\w.]+)"/g)].map(m => m[1]))];
     const locDir = ROOT + '/src/i18n/locales/';
     const en = JSON.parse(fs.readFileSync(locDir + 'en.json', 'utf8'));
     const ph = (s) => JSON.stringify((String(s).match(/\{\w+\}/g) || []).sort());
@@ -2997,7 +2997,7 @@ globalThis.largeBoardTable = () => {
             ${decls(aj, 'threeCheckCounts', 'liftHoldings', 'newChess', 'mkNode')}
             ${decls(aj, 'tr', 'variantName', 'engineLabel', 'setPick')}
             ${decls(aj, 'variantTag', 'openTree', 'rootFrom', 'loadFromInput', 'checkStartPos', 'uciOfMove', 'playDrop', 'nodeExtras', 'tbLabel', 'lineRow', 'POCKET_GLYPHS', 'pocketHtml')}
-            ${decls(aj, 'MATCH_MAX_PLIES', 'matchScore', 'matchPgn', 'MATCH_REASONS', 'matchReasonText', 'matchStatus', 'matchEvent', 'renderMatch')}`, c);
+            ${decls(aj, 'MATCH_MAX_PLIES', 'matchScore', 'moveText', 'matchPgn', 'MATCH_REASONS', 'matchReasonText', 'matchStatus', 'matchEvent', 'renderMatch')}`, c);
         const load = (text) => { c.st.length = 0; c.box.value = text; vm.runInContext('treeRoot = null; loadFromInput()', c); return c.st[0]; };
         c.MephistoI18n = MARK;
         res.marked = ['1. e4 e5 2. Nf3 Nc6 3. Bb5 a6', '1. e4', '[Event "x"]\n\n*', '8/8/8 w - - 0 1', '8/8/8/8/8/8/8/8 w - - 0 1', '1. e4 e5 2. Nf9']
@@ -3211,7 +3211,7 @@ globalThis.largeBoardTable = () => {
     const said = [];
     const c = vm.createContext({console, Intl, $: () => null, cfg: () => false, anVariant: () => 'chess', status: (t) => said.push(t),
         positions: [], cursor: 0, Core: {clamp: (x) => x, parsePgn: () => []}});
-    vm.runInContext('var bookMoves = null; const lookupPolyglot = () => [];\n' + decls(an, 'tr', 'countText', 'onBookFile', 'renderBook') + KEYOF, c);
+    vm.runInContext('var bookMoves = null; const lookupPolyglot = () => [];\n' + decls(an, 'tr', 'countText', 'onBookFile', 'noteRow', 'renderBook') + KEYOF, c);
     // 12,345 distinct (made-up but distinct) position keys
     const book = {};
     for (let i = 0; i < 12345; i++) book[`8/8/8/8/8/8/8/${i} w - - 0 1`] = ['e2e4'];
@@ -3386,7 +3386,7 @@ globalThis.largeBoardTable = () => {
     let calls = 0;
     c.matchOutcome = () => (calls++ === 0 ? null : (seen = c.snap(), {result: '1/2-1/2', reason: 'stopped'}));
     vm.runInContext('let match = null, analyseChain = Promise.resolve();\n' + decls(aj, 'tr', 'setMeta')
-        + (aj.includes('function matchColumns(') ? declSrc(aj, 'matchColumns') + '\n' : '') + 'function renderRing() {}\n' + declSrc(aj, 'newChess') + '\n' + FREE + declSrc(aj, 'runMatch'), c);
+        + (aj.includes('function matchColumns(') ? declSrc(aj, 'noteRow') + '\n' + declSrc(aj, 'matchColumns') + '\n' : '') + 'function renderRing() {}\n' + declSrc(aj, 'newChess') + '\n' + FREE + declSrc(aj, 'runMatch'), c);
     await vm.runInContext('runMatch()', c);
     ok('SHOT-ANALYSIS-14: mid-match every line column says the match is running, no stale playable row',
        !!seen && seen.lines.every(h => /engine match running/.test(h) && !/data-uci/.test(h)), seen);
@@ -3960,8 +3960,9 @@ globalThis.largeBoardTable = () => {
 // ---- audit 3.1.343 ANALYSIS-RARE-6: a standard match game carries [Variant "Standard"], so Load after a variant switch replays it as standard ----
 {
     const an = analysisSource();
-    const c = vm.createContext({});
-    vm.runInContext(decls(an, 'PGN_VARIANTS', 'matchPgn'), c);
+    const c = chessWorld({}, ['src/scripts/classify-core.js', 'src/options/pages/review/review-core.js']);
+    c.Core = c.MephistoReviewCore;
+    vm.runInContext(decls(an, 'PGN_VARIANTS', 'moveText', 'matchPgn'), c);
     const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
     c.g = {round: 1, white: 'A', startFen: START, sans: ['e4', 'd5', 'exd5'], result: '*', reason: 'stopped'};
     // the tag loadFromInput reads, mapped the way it maps it

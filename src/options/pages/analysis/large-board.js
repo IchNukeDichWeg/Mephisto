@@ -9,6 +9,8 @@
 // ponytail: no move tree, no PGN/KIF/PXF import, no clocks. A move played off the middle of the line
 // truncates it. Add a tree when someone studies variations here.
 
+import {$, tr, esc, nodesText, noteRow, setLineRows, wireLineRows} from "./lines.js";
+
 const LARGE_ENGINE = 'fairy-stockfish-14-large-nnue';
 
 // ---- PURE (sliced into test_popup_logic.js; no DOM, no engine)
@@ -103,14 +105,6 @@ function largeCandidates(legal, from, to) {
 }
 // ---- END PURE
 
-const $ = (id) => document.getElementById(id);
-const t = (key, dflt, vars) => (self.MephistoI18n?.t ? self.MephistoI18n.t(key, dflt, vars)
-    : String(dflt).replace(/\{(\w+)\}/g, (m, k) => (vars && k in vars ? vars[k] : m)));
-// the shared node readout (i18n.js); the logic tests run this file without the i18n layer
-const nodesText = (n) => (self.MephistoI18n?.nodes ? self.MephistoI18n.nodes(n) : `${Math.round(n)} nodes`);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
-    ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
-
 // Traditional characters. Shogi: the first player's king is 玉, the second's 王; promoted pieces in red.
 const SHOGI_KANJI = {p: '歩', l: '香', n: '桂', s: '銀', g: '金', b: '角', r: '飛', k: '玉',
                      '+p': 'と', '+l': '杏', '+n': '圭', '+s': '全', '+b': '馬', '+r': '龍'};
@@ -118,10 +112,10 @@ const XIANGQI_HAN = {w: {k: '帥', a: '仕', b: '相', n: '傌', r: '俥', c: '�
                      b: {k: '將', a: '士', b: '象', n: '馬', r: '車', c: '砲', p: '卒'}};
 const HAND_ORDER = 'rbgsnlp';
 
-const gameName = () => game === 'shogi' ? t('an.game_shogi', 'Shogi') : t('an.game_xiangqi', 'Xiangqi');
+const gameName = () => game === 'shogi' ? tr('an.game_shogi', 'Shogi') : tr('an.game_xiangqi', 'Xiangqi');
 const sideName = (side) => game === 'shogi'
-    ? (side === 'w' ? t('an.lg_sente', 'Sente') : t('an.lg_gote', 'Gote'))
-    : (side === 'w' ? t('an.lg_red', 'Red') : t('an.lg_black', 'Black'));
+    ? (side === 'w' ? tr('an.lg_sente', 'Sente') : tr('an.lg_gote', 'Gote'))
+    : (side === 'w' ? tr('an.lg_red', 'Red') : tr('an.lg_black', 'Black'));
 
 const FEN_ERRORS = {
     shape: ['an.lg_err_shape', 'the board must be {files} x {ranks} squares'],
@@ -172,16 +166,16 @@ async function ensureEngine() {
         if (m.kind !== 'line') return;
         if (/^info string mephisto-unsupported-variant/.test(m.line)) unsupported = true;
         const dl = /^info string mephisto-download (\S+) (\d+) (\d+)/.exec(m.line);
-        if (dl) status(`${t('an.lg_loading', 'Loading the large-board engine…')} ${Math.round(100 * dl[2] / dl[3])}%`);
+        if (dl) status(`${tr('an.lg_loading', 'Loading the large-board engine…')} ${Math.round(100 * dl[2] / dl[3])}%`);
     });
-    status(t('an.lg_loading', 'Loading the large-board engine…'));
+    status(tr('an.lg_loading', 'Loading the large-board engine…'));
     engine = e; engineGame = game; engineUp = false; died = '';
     // a failed start must not be cached as the engine, or every later refresh reuses a dead one
     try { await e.start(); } catch (err) { disposeEngine(); throw err; }
     engineUp = true;
     if (unsupported) {
         disposeEngine();
-        throw new Error(t('an.lg_unsupported', 'This engine build does not have {game}. Its answer would be about a different game, so none is shown.', {game: gameName()}));
+        throw new Error(tr('an.lg_unsupported', 'This engine build does not have {game}. Its answer would be about a different game, so none is shown.', {game: gameName()}));
     }
     status('');
     return e;
@@ -275,12 +269,12 @@ async function refreshNow(want, gen) {
     renderMoves();
     if (impossible) {
         renderLines(null, notRunning());
-        const why = t('an.err_king_en_prise', 'the side not to move is in check, so this position cannot happen -- check whose turn it is');
-        return status(t('an.lg_bad_fen', 'Not a {game} FEN: {why}', {game: gameName(), why}), 'err');
+        const why = tr('an.err_king_en_prise', 'the side not to move is in check, so this position cannot happen -- check whose turn it is');
+        return status(tr('an.lg_bad_fen', 'Not a {game} FEN: {why}', {game: gameName(), why}), 'err');
     }
     if (!legal.length) {
         renderLines(null, notRunning());
-        return status(t('an.lg_no_moves', 'No legal moves: the side to move has lost.'));
+        return status(tr('an.lg_no_moves', 'No legal moves: the side to move has lost.'));
     }
     const o = getOpts();
     const at = curFen, turn = view.turn;
@@ -299,7 +293,7 @@ async function refreshNow(want, gen) {
             // the state, not the words: they are translated (see renderLines)
             const m = $('an_lg_meta');
             if (gen === posGen && m?.dataset.state === 'search') {
-                m.textContent += ` · ${t('an.meta_done_secs', 'done ({secs}s)', {secs: o.secs})}`;
+                m.textContent += ` · ${tr('an.meta_done_secs', 'done ({secs}s)', {secs: o.secs})}`;
                 m.dataset.state = 'done';
             }
         });
@@ -377,7 +371,7 @@ function render() {
     host.innerHTML = parts.join('');
     renderHands();
     const tm = $('an_lg_turn');
-    if (tm) tm.textContent = t('an.lg_to_move', '{side} to move', {side: sideName(view.turn)});
+    if (tm) tm.textContent = tr('an.lg_to_move', '{side} to move', {side: sideName(view.turn)});
     drawArrow();
 }
 
@@ -389,7 +383,7 @@ function renderHands() {
         if (game !== 'shogi') { el.innerHTML = ''; continue; }
         const held = view.hand[side];
         const items = HAND_ORDER.split('').map(c => side === 'w' ? c.toUpperCase() : c).filter(c => held[c]);
-        el.innerHTML = `<span class="an-lg-hand-label">${esc(sideName(side))} · ${esc(t('an.lg_hand', 'In hand'))}</span>`
+        el.innerHTML = `<span class="an-lg-hand-label">${esc(sideName(side))} · ${esc(tr('an.lg_hand', 'In hand'))}</span>`
             + (items.length ? items.map(c => `<button type="button" class="an-lg-handpc${selected === c.toUpperCase() && side === view.turn ? ' an-lg-on' : ''}" data-drop="${c.toUpperCase()}" data-side="${side}">
                 <svg viewBox="-0.5 -0.5 1 1">${shogiPiece(c, 0, 0)}</svg><span>${held[c] > 1 ? '×' + held[c] : ''}</span></button>`).join('')
                 : '<span class="an-lg-hand-empty">-</span>');
@@ -411,61 +405,26 @@ function drawArrow() {
     g.innerHTML = `<line x1="${fx}" y1="${fy}" x2="${fx + (tx - fx) * k}" y2="${fy + (ty - fy) * k}" class="an-lg-best" marker-end="url(#an-lg-head)"/>`;
 }
 
-const notRunning = () => t('an.not_running', 'not running');
-
-// ---- the clickable rows, here and in the chess board's engine, human and book columns ----
-// A search redraws them several times a second. While their number stays the same each row keeps its ELEMENT, and
-// its cells take no pointer (analysis.css): a press that starts on an element that is gone by the release is no
-// click. Otherwise the focused row's PLACE keeps the focus.
-function setLineRows(host, html) {
-    const next = document.createElement('div');
-    next.innerHTML = html;
-    const ROW = '.an-lrow[data-uci]', old = [...host.querySelectorAll(ROW)], rows = [...next.querySelectorAll(ROW)];
-    if (rows.length && rows.length === old.length) {
-        rows.forEach((row, i) => {
-            for (const name of ['data-uci', 'title']) old[i].setAttribute(name, row.getAttribute(name) || '');
-            old[i].innerHTML = row.innerHTML;
-        });
-        return;
-    }
-    const at = old.indexOf(document.activeElement);
-    host.innerHTML = html;
-    if (at >= 0 && rows.length) host.querySelectorAll(ROW)[Math.min(at, rows.length - 1)].focus();
-}
-// A click on a row plays it, and so does Enter or Space on a focused one
-function wireLineRows(host, play) {
-    const uciAt = (ev) => ev.target.closest?.('[data-uci]')?.dataset.uci;
-    // the move that was under the pointer at the press: a redraw before the release can put another one in the row.
-    // A click without a pointer (a screen reader's; detail 0) takes the row as it is.
-    let pressed;
-    host?.addEventListener('pointerdown', (ev) => { pressed = uciAt(ev); });
-    host?.addEventListener('click', (ev) => { const uci = uciAt(ev); if (uci) play(ev.detail && pressed || uci); });
-    host?.addEventListener('keydown', (ev) => {
-        const uci = (ev.key === 'Enter' || ev.key === ' ') && uciAt(ev);
-        if (!uci) return;
-        ev.preventDefault();
-        play(uci);
-    });
-}
+const notRunning = () => tr('an.not_running', 'not running');
 
 // `idle` names an end state (no search will run); renderLines(null) alone says "thinking…". The meta's
 // dataset.state ('search' | 'done' | '') is what the budget timer reads, as its words are translated.
 function renderLines(res, idle) {
     const host = $('an_lg_lines'), meta = $('an_lg_meta');
     if (meta) {
-        meta.textContent = idle || (res ? t('an.meta_depth', 'depth {depth}', {depth: res.depth})
-            + `${res.nodes ? ` · ${nodesText(res.nodes)}` : ''}${res.done ? ` · ${t('an.meta_done', 'done')}` : ''}` : '');
+        meta.textContent = idle || (res ? tr('an.meta_depth', 'depth {depth}', {depth: res.depth})
+            + `${res.nodes ? ` · ${nodesText(res.nodes)}` : ''}${res.done ? ` · ${tr('an.meta_done', 'done')}` : ''}` : '');
         meta.dataset.state = idle || !res ? '' : res.done ? 'done' : 'search';
     }
     const h = $('an_lg_lines_h');
-    if (h && game) h.textContent = t('an.lg_lines', 'Engine lines, scored for {side}', {side: sideName('w')});
+    if (h && game) h.textContent = tr('an.lg_lines', 'Engine lines, scored for {side}', {side: sideName('w')});
     if (!host) return;
     setLineRows(host, lastLines.length ? lastLines.map((l, i) => {
         return `<div class="an-lrow${i === 0 ? ' an-top' : ''}" data-uci="${esc(l.pv[0])}" role="button" tabindex="0">
             <span class="an-lrank">${i + 1}</span>
             <span class="an-lmove">${esc(l.pv[0])} <span class="an-lpv">${esc(l.pv.slice(1, 10).join(' '))}</span></span>
             <span class="an-lval">${esc(self.MephistoReviewCore.scoreText(l.cp))}</span></div>`;
-    }).join('') : `<div class="an-lrow"><span></span><span class="an-lval">${esc(idle || t('an.thinking', 'thinking…'))}</span><span></span></div>`);
+    }).join('') : noteRow(idle || tr('an.thinking', 'thinking…')));
 }
 
 function renderMoves() {
@@ -498,7 +457,7 @@ function onBoardClick(ev) {
         const cands = largeCandidates(legal, selected, sq);
         if (cands.length) {
             // promotion is optional in shogi when both moves are legal; ask rather than guess
-            const promote = cands.length > 1 && window.confirm(t('an.lg_promote', 'Promote this piece?'));
+            const promote = cands.length > 1 && window.confirm(tr('an.lg_promote', 'Promote this piece?'));
             const pick = cands.length > 1 ? cands.find(u => u.endsWith('+') === promote) : cands[0];
             return play(pick || cands[0]);
         }
@@ -522,8 +481,8 @@ function loadFen(text) {
         parseLargeFen(game, fen);
     } catch (e) {
         const [key, dflt] = FEN_ERRORS[e.key] || ['', String(e.message || e)];
-        const why = key ? t(key, dflt, e.vars) : dflt;
-        return status(t('an.lg_bad_fen', 'Not a {game} FEN: {why}', {game: gameName(), why}), 'err');
+        const why = key ? tr(key, dflt, e.vars) : dflt;
+        return status(tr('an.lg_bad_fen', 'Not a {game} FEN: {why}', {game: gameName(), why}), 'err');
     }
     startFen = fen; moves = []; ply = 0;
     renderMoves();   // now: the old line must not stay clickable while the engine loads
@@ -589,4 +548,4 @@ function hideLargeGame() {
     return chain;
 }
 
-export {LARGE_ENGINE, LARGE_GAMES, parseLargeFen, parseLargeMove, largeCandidates, showLargeGame, hideLargeGame, esc, nodesText, setLineRows, wireLineRows};
+export {showLargeGame, hideLargeGame};
