@@ -12839,6 +12839,9 @@ const G1 = (() => {
         const mark = (l, k) => (/\([^)]*\)/.exec(loc[l][k]) || [''])[0];
         const tip = langs.filter(l => !['panel.engine_opt.sf_local', 'panel.engine_opt.cloud_chessapi'].every(k => loc[l]['panel.tip.engine'].includes(mark(l, k))));
         ok('...and the Engine tip quotes the same (local)/(online) words as the options', tip.length === 0, tip);
+        // a tip covers the panel while it is read, so it says what the control does; the long text is in Settings and docs/
+        const long = [...ph.matchAll(/data-i18n-tip="([^"]+)"/g)].map(m => m[1]).filter(k => loc.en[k].length > 205 || /Priority/.test(loc.en[k]));
+        ok('PANEL-TIPS: a tip of the panel is a sentence or two, not the manual', long.length === 0, long);
 
         const s = panelSource();
         const opt = [{textContent: 'SF 19 WASM'}, {textContent: 'Maia (plays like a rating)'}];

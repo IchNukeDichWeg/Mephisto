@@ -163,7 +163,7 @@
     <div class="qs-row qs-toggle">
         <input id="qs_humanize" type="checkbox" role="switch" class="qs-cb">
         <label for="qs_humanize" data-i18n="panel.humanize" data-i18n-tip="panel.tip.play_like_a_human_instant" class="qs-label tooltipped" data-position="left"
-              data-tooltip="Play like a human: instant recaptures and forced moves, quick obvious moves, long thinks in critical positions -- and occasionally a second-best move, a mistake, or (rarely) a blunder. Priority - Time: Mirror > Clock > Humanize > Search Time (first one enabled sets the duration; recaptures & forced moves always instant). Move: Humanize > engine best.">Humanize</label>
+              data-tooltip="Play like a human: instant recaptures, long thinks in critical positions, and now and then a weaker move.">Humanize</label>
     </div>
     <div class="qs-row qs-toggle">
         <input id="qs_help" type="checkbox" role="switch" class="qs-cb">
@@ -178,7 +178,7 @@
     <div class="qs-row qs-toggle">
         <input id="qs_puzzle" type="checkbox" role="switch" class="qs-cb">
         <label for="qs_puzzle" data-i18n="panel.puzzle_mode" data-i18n-tip="panel.tip.puzzle_mode" class="qs-label tooltipped" data-position="left"
-              data-tooltip="Plays a puzzle's whole solution instead of one move. It turns itself on when you open a puzzle page and off when you leave; if you turned it on yourself, leaving does not turn it off.">Puzzle Mode</label>
+              data-tooltip="Play a puzzle's whole solution. It turns on by itself on a puzzle page, and off again when you leave.">Puzzle Mode</label>
     </div>
       <!-- Bot game: shown only with Bot Tricks on chess.com's Play Computer page. Hiding is convenience;
      the background, which checks the tab's real url, is the gate. -->
@@ -186,7 +186,7 @@
         <span id="qs_bot_game_lbl" data-i18n="panel.bot_game" data-i18n-tip="panel.tip.bot_game" class="qs-label tooltipped" data-position="left"
               data-tooltip="Hands a chess.com bot a finished game to walk into, move by move. Only from the starting position of a fresh bot game.">Bot game</span>
         <select id="qs_bot_game" aria-labelledby="qs_bot_game_lbl" class="tooltipped"
-                data-position="left" data-i18n-tip="panel.tip.bot_game_pick" data-tooltip="Which game to hand the bot. Every line here leaves the bot no turn - it ends in checkmate, or in a draw that gets claimed - because a game that merely stopped would leave the bot to move and it would then answer for real. Auto picks one that wins for the colour you were dealt."></select>
+                data-position="left" data-i18n-tip="panel.tip.bot_game_pick" data-tooltip="Which game to hand the bot. Each one ends in checkmate or in a claimed draw; Auto picks one that wins for your colour."></select>
         <div class="qs-bot-actions">
             <button id="qs_bot_play" type="button" data-i18n="panel.bot_play"
                 class="tooltipped" data-position="left" data-i18n-tip="panel.tip.bot_play" data-tooltip="Play the chosen game against the bot, one move every half second or so. Only from the starting position of a fresh bot game.">Play</button>
@@ -200,22 +200,22 @@
     <div class="qs-row qs-toggle">
         <input id="qs_premove" type="checkbox" role="switch" class="qs-cb">
         <label for="qs_premove" data-i18n="panel.premove" data-i18n-tip="panel.tip.while_the_opponent_thinks_certify" class="qs-label tooltipped" data-position="left"
-              data-tooltip="While the opponent thinks, certify a reply to their predicted move -- the same at depth 13, depth 14 and the latest depth, or, on a Maia engine, produced by a second inference of the same net on the predicted position. If they play exactly that move, answer instantly; anything else searches normally. If the reply could never be legal after any other opponent move (forced moves, recaptures), it's queued as a real premove immediately -- an illegal premove gets auto-cancelled. Never fires in a wrong position. Needs Autoplay.">Premove</label>
+              data-tooltip="Answer at once when the opponent plays the expected move; forced replies are queued as a premove. Needs Autoplay.">Premove</label>
     </div>
     <div class="qs-row qs-toggle">
         <input id="qs_manual" type="checkbox" role="switch" class="qs-cb">
         <label for="qs_manual" data-i18n="panel.manual_mode" data-i18n-tip="panel.tip.the_engine_keeps_thinking_until" class="qs-label tooltipped" data-position="left"
-              data-tooltip="The engine keeps thinking until YOU press the play-move hotkey (Spacebar by default), then it plays the best move it has found. Your own timing - overrides Clock/Mirror/Humanize timing and never fires on its own. Rebind the key in Settings → Hotkeys.">Manual Mode</label>
+              data-tooltip="The engine thinks until you press the play-move hotkey (Space by default), then plays the best move it has found.">Manual Mode</label>
     </div>
     <div class="qs-row qs-toggle">
         <input id="qs_clock" type="checkbox" role="switch" class="qs-cb">
         <label for="qs_clock" data-i18n="panel.clock_mode" data-i18n-tip="panel.tip.read_the_game_clock_off" class="qs-label tooltipped" data-position="left"
-              data-tooltip="Read the game clock off the page and budget every move to it: roughly time/30 plus 60% of the increment, shrinking the engine search too, near-instant when short on time. Priority - Time: Mirror > Clock > Humanize > Search Time (first one enabled sets the duration; recaptures & forced moves always instant). Move: Humanize > engine best.">Clock Mode</label>
+              data-tooltip="Read the clock on the page and plan each move to it: about 1/30 of the time left plus 60% of the increment.">Clock Mode</label>
     </div>
     <div class="qs-row qs-toggle">
         <input id="qs_mirror" type="checkbox" role="switch" class="qs-cb">
         <label for="qs_mirror" data-i18n="panel.mirror_time" data-i18n-tip="panel.tip.pace_to_the_opponent_instead" class="qs-label tooltipped" data-position="left"
-              data-tooltip="Pace to the opponent instead: spend what they spent on their last move, times your Mirror Ratio (default 90%), staying just ahead on the clock (30% extra haste when behind). Uses the Clock Mode budget for the first move / when their spend is unknown. Recaptures and forced moves stay instant. Priority - Time: Mirror > Clock > Humanize > Search Time (first one enabled sets the duration; recaptures & forced moves always instant). Move: Humanize > engine best.">Mirror Time</label>
+              data-tooltip="Take as long as the opponent took for their last move, times your Mirror Ratio, and less when behind on the clock.">Mirror Time</label>
     </div>
     <div class="qs-row qs-nums">
         <span id="qs_move_lbl" data-i18n="panel.move_time_ms" data-i18n-tip="panel.tip.move_time" class="qs-label tooltipped" data-position="left"
@@ -234,7 +234,7 @@
     <div class="qs-row qs-toggle">
         <input id="qs_livestats" type="checkbox" role="switch" class="qs-cb">
         <label for="qs_livestats" data-i18n="panel.live_stats" data-i18n-tip="panel.tip.live_stats" class="qs-label tooltipped" data-position="left"
-              data-tooltip="Live game grades on a strip under the eval history: a running accuracy for both sides, and each notable move named with the classifier's own verdict, worst first, in the verdict's colour.">Live Stats</label>
+              data-tooltip="A running accuracy for both sides under the eval history, and each notable move with its grade.">Live Stats</label>
     </div>
 </div>
 </div>
@@ -242,24 +242,20 @@
       <div class="qs-panel" id="qsp_engine" role="tabpanel" aria-labelledby="qst_engine">
 <div class="qs-row" id="qs_elo_row">
         <span id="qs_elo_lbl" data-i18n-tip="panel.tip.cap_the_engine_s_strength" class="qs-label tooltipped" data-position="left"
-              data-tooltip="Cap the engine's strength to a target Elo (UCI_LimitStrength + UCI_Elo). The slider stops follow the selected engine's own range (SF 19/18: 1320-3190, SF 11: 1350-2850, Fairy: 500-2850, Rodent: 800-2800). Both ends mean full strength (no cap): Off on the far left, or past the engine's own max on the far right."><span data-i18n="panel.elo">Elo</span> (<span id="qs_elo_val">Off / Full strength</span>)</span>
+              data-tooltip="Cap the engine's strength at this Elo, within the engine's own range. Both ends of the slider mean full strength."><span data-i18n="panel.elo">Elo</span> (<span id="qs_elo_val">Off / Full strength</span>)</span>
         <input id="qs_elo" aria-labelledby="qs_elo_lbl" type="range" min="0" max="1" step="1">
     </div>
 <div class="qs-row" id="qs_maia3_row">
         <div class="qs-head">
             <span id="qs_maia3_elo_lbl" data-i18n="panel.maia3_elo" data-i18n-tip="panel.tip.maia_3_target_rating_one" class="qs-label tooltipped" data-position="left"
-                  data-tooltip="The rating Maia plays like, 600 to 2600 in fine steps: one model conditioned on the rating, so a change applies instantly (no reload). Humanize's Maia features and its clock tables use the same rating.">Play like</span>
+                  data-tooltip="The rating Maia plays like, 600 to 2600. Humanize uses the same rating.">Play like</span>
             <span id="qs_maia3_val" class="qs-big-val">1500</span>
         </div>
         <input id="qs_maia3_elo" aria-labelledby="qs_maia3_elo_lbl" type="range" min="600" max="2600" step="50">
     </div>
 <div class="qs-row" id="qs_maia_opp_row">
         <span id="qs_maia_opp_lbl" data-i18n="panel.maia_opp" data-i18n-tip="panel.tip.maia_use_opp" class="qs-label tooltipped" data-position="left"
-              data-tooltip="Also condition on your opponent's rating: switches to Maia-2, the model that takes
-                            both ratings, so the same position is answered differently against a 1200 than
-                            against a 2000. The opponent's rating is read off the page when it shows one, else
-                            the number below is used. Maia-3 plays the first ten plies (five moves each side),
-                            which Maia-2 was never trained on.">Opponent's rating</span>
+              data-tooltip="Use the opponent's rating too (Maia-2), read off the page when it shows one, else the number below.">Opponent's rating</span>
         <div class="qs-seg" id="qs_maia_opp" role="group" aria-labelledby="qs_maia_opp_lbl">
             <button type="button" data-v="0" data-i18n="panel.maia_opp_same" aria-pressed="true">Same</button>
             <button type="button" data-v="1" data-i18n="panel.maia_opp_theirs" aria-pressed="false">Theirs</button>
@@ -272,12 +268,7 @@
             <button class="qs-step" type="button" tabindex="-1" data-for="qs_maia2_oppo" data-d="1" aria-label="Increase" data-i18n-aria="panel.aria.increase">+</button>
         </div>
         <span id="qs_maia2_oppo_src" class="qs-note tooltipped" aria-live="polite" data-i18n-tip="panel.tip.maia2_elos" data-position="left"
-              data-tooltip="Maia-2 plays a MATCHUP, not a level: one model that takes your rating and your
-                            opponent's, so the same position is answered differently by a 1200 facing a 2000
-                            than by a 2000 facing a 1200. Steps of 50, and both apply instantly (no reload).
-                            Past ply 10 Maia-2 reads ratings in bands of 100, with everything under 1100 one
-                            band and everything from 2000 up another; the finer steps count in the opening,
-                            which Maia-3 plays.">Used if the page shows none</span>
+              data-tooltip="Your rating and your opponent's. Maia-2 plays the pairing: a 1200 against a 2000 answers differently than a 2000 against a 1200.">Used if the page shows none</span>
     </div>
 <div class="qs-row" id="qs_variant_row">
         <span id="qs_variant_lbl" data-i18n="panel.variant" data-i18n-tip="panel.tip.variant" class="qs-label tooltipped" data-position="left"
@@ -317,7 +308,7 @@
     </div>
     <div class="qs-row qs-oneline" id="qs_engine_id_row">
         <span data-i18n="panel.engine_id" data-i18n-tip="panel.tip.engine_id" class="qs-label tooltipped" data-position="left"
-              data-tooltip="What is actually loaded right now: the engine build the panel asked for, and the neural net it reported loading. A build and a net are two different things - a dev Stockfish with an old net is not the engine you think you are running, and nothing else on this panel would tell you.">Loaded</span>
+              data-tooltip="What is loaded right now: the engine build and the neural net it reported. The two do not always belong together.">Loaded</span>
         <span id="qs_engine_id" class="qs-value">-</span>
     </div>
 <button id="qs_more_engine" class="qs-more-btn" type="button" aria-expanded="false" aria-controls="qs_more_engine_body"><span class="qs-more-chev" aria-hidden="true">&#9656;</span><span data-i18n="panel.more">More</span></button>
@@ -362,28 +353,28 @@
         </div>
     </div>
     <div class="qs-row" id="qs_limit_row" hidden>
-        <span id="qs_limit_lbl" class="qs-label tooltipped" data-i18n-tip="set.tip.analysis_limit" data-position="left"
-              data-tooltip="What bounds the search when there is no move to play: Autoplay off, Help Mode, Manual Mode, or a ponder on the opponent's turn. Until you set a limit, an engine in the browser stops after 30 seconds on a position you only look at; Manual Mode and a ponder go on until the position changes. The slider's far right is No Limit in every mode."><span data-i18n="set.analysis_limit">Analysis Limit</span> (<span id="qs_limit_val">30s</span>)</span>
+        <span id="qs_limit_lbl" class="qs-label tooltipped" data-i18n-tip="panel.tip.analysis_limit" data-position="left"
+              data-tooltip="What ends the search while no move is to be played. The far right of the slider is No Limit."><span data-i18n="set.analysis_limit">Analysis Limit</span> (<span id="qs_limit_val">30s</span>)</span>
         <input id="qs_limit" aria-labelledby="qs_limit_lbl" type="range" min="1" max="61" step="1">
     </div>
     <div class="qs-row qs-toggle">
         <input id="qs_explorer" type="checkbox" role="switch" class="qs-cb">
         <label for="qs_explorer" data-i18n="panel.explorer" data-i18n-tip="panel.tip.show_how_humans_actually_played" class="qs-label tooltipped" data-position="left"
-              data-tooltip="Show how humans actually played this opening (lichess database): the opening name plus the most-played replies with their win/draw/loss split. Read-out only -- it never changes which move you play. Standard chess only; stops once the game leaves book.">Explorer</label>
+              data-tooltip="Show how people played this opening: its name and the most played replies with their results. It never changes your move.">Explorer</label>
     </div>
     <div class="qs-row qs-toggle">
         <input id="qs_book" type="checkbox" role="switch" class="qs-cb">
         <label for="qs_book" data-i18n="panel.book_moves" data-i18n-tip="panel.tip.play_the_opening_from_the" class="qs-label tooltipped" data-position="left"
-              data-tooltip="Play the opening from the database instead of the engine's pick: a WEIGHTED-RANDOM choice among the popular replies, so you don't repeat the same line every game. A move must be played in at least 20 games AND rate within 40cp of the engine's best, so it varies without playing worse. Falls back to the engine move if the lookup hasn't arrived. Priority - Move: Book > Humanize > engine best. Needs Autoplay.">Book Moves</label>
+              data-tooltip="Play the opening from the database: a random pick among popular replies the engine finds good. Needs Autoplay.">Book Moves</label>
     </div>
     <div class="qs-row qs-toggle">
         <input id="qs_tablebase" type="checkbox" role="switch" class="qs-cb">
         <label for="qs_tablebase" data-i18n="panel.tablebase" data-i18n-tip="panel.tip.with_7_or_fewer_pieces" class="qs-label tooltipped" data-position="left"
-              data-tooltip="With 7 or fewer pieces left the position is solved: ask a Syzygy tablebase for the perfect move instead of trusting the search. Outranks the engine and the opening book. Answers from your local files when configured, lichess's online tablebase otherwise; at 5 pieces or fewer lichess is always asked for the mate distance. Off by default -- the online lookup sends the position to a third party. Never delays a move.">Tablebase</label>
+              data-tooltip="Take the perfect move from a tablebase at 7 pieces or fewer. lichess gets the position when your files have no answer, and always at 5 or fewer.">Tablebase</label>
     </div>
     <div class="qs-row" id="qs_tb_show_row">
-        <span id="qs_tb_show_lbl" data-i18n="set.tb_show" data-i18n-tip="set.tip.tb_show" class="qs-label tooltipped" data-position="left"
-              data-tooltip="At 7 pieces or fewer the engine and the tablebase both answer, and they answer different kinds of question - one searches, the other knows. This is who gets the screen. BOTH draws the tablebase move as its own amber arrow beside the engine's numbered lines and prints both readings on the evaluation line. TABLEBASE ONLY leaves the solved move alone on the board. ENGINE ONLY keeps the arrows and the score the engine's. Display only: the tablebase move is proved and the engine's is not, so it is still the move that gets played, and the readout still names it.">Tablebase Display</span>
+        <span id="qs_tb_show_lbl" data-i18n="set.tb_show" data-i18n-tip="panel.tip.tb_show" class="qs-label tooltipped" data-position="left"
+              data-tooltip="What you see at 7 pieces or fewer: the tablebase's amber arrow, the engine's lines, or both. The tablebase move is the one played.">Tablebase Display</span>
         <select id="qs_tb_show" aria-labelledby="qs_tb_show_lbl">
             <option data-i18n="set.tb_show_both" value="both">Both</option>
             <option data-i18n="set.tb_show_tb" value="tablebase">Tablebase only</option>
@@ -391,8 +382,8 @@
         </select>
     </div>
     <div class="qs-row" id="qs_playstyle_row">
-        <span id="qs_playstyle_lbl" data-i18n="set.playstyle" data-i18n-tip="set.tip.playstyle" class="qs-label tooltipped" data-position="left"
-              data-tooltip="A character, not a strength - eleven of them, chosen among the lines the engine already found. Never at a cost: at most 35 centipawns, or on a human net two thirds of the top move's probability, so even Disrespect only plays moves the engine calls equal to the best. Balanced is the engine's own pick.">Playstyle</span>
+        <span id="qs_playstyle_lbl" data-i18n="set.playstyle" data-i18n-tip="panel.tip.playstyle" class="qs-label tooltipped" data-position="left"
+              data-tooltip="A character, not a strength: it picks among lines the engine rates about equal. Balanced is the engine's own pick.">Playstyle</span>
         <select id="qs_playstyle" aria-labelledby="qs_playstyle_lbl">
             <option data-i18n="panel.style_balanced" value="balanced">Balanced</option>
             <option data-i18n="set.style_attacking" value="attacking">Attacking</option>
@@ -412,9 +403,9 @@
       <div class="qs-panel" id="qsp_tools" role="tabpanel" aria-labelledby="qst_tools">
     <div class="qs-tools">
         <button id="qs_copyanalysis" type="button" class="qs-tool tooltipped" data-position="left" data-i18n="panel.copy_analysis" data-i18n-tip="panel.tip.copy_analysis"
-            data-tooltip="Copy the position and what the engine says about it as plain text: the FEN, the score and depth, and every candidate line with its own score. For a note, a message or an issue - it is the panel's answer in a form you can paste.">Copy Analysis</button>
+            data-tooltip="Copy the position as plain text: the FEN, the score, the depth and every candidate line.">Copy Analysis</button>
         <button id="qs_reanalyse" type="button" class="qs-tool tooltipped" data-position="left" data-i18n="panel.reanalyse" data-i18n-tip="panel.tip.reanalyse"
-            data-tooltip="Throw away the current answer and search this same position again from scratch. For when a setting changed under a search, or the readout looks stale and you would rather not move a piece to find out. The board is not touched.">Re-analyse</button>
+            data-tooltip="Drop the current answer and search this position again from scratch.">Re-analyse</button>
         <button id="qs_review" type="button" class="qs-tool tooltipped" data-position="left" data-i18n="panel.review_game" data-i18n-tip="panel.tip.review_game"
             data-tooltip="Open the game so far in Game Review and start analysing it there, in a new tab. The same PGN Copy PGN gives you, without the copy, paste and click.">Review Game</button>
         <button id="analyze" type="button" class="qs-tool tooltipped" data-position="left" data-i18n="panel.tip.analysis_board" data-i18n-tip="panel.tip.analysis_board_lichess"
@@ -422,18 +413,18 @@
     </div>
     <div class="qs-tools">
         <button id="setupfen" type="button" class="qs-tool tooltipped" data-position="left" data-i18n="panel.aria.setup_fen" data-i18n-tip="panel.tip.set_up_a_position_paste"
-            data-tooltip="Set up a position: paste a FEN to analyse it instead of the board on the page. While a position is set the panel stops following the page; click again (or Re-detect) to go back to the live game.">Set up a position</button>
+            data-tooltip="Paste a FEN to analyse it instead of the board on the page. Click again for the live game.">Set up a position</button>
         <button id="snapfen" type="button" class="qs-tool tooltipped" data-position="left" data-i18n="panel.aria.read_screen" data-i18n-tip="panel.tip.read_the_position_off_the"
-            data-tooltip="Read the position off the screen: captures this tab, finds the board and loads it into the panel. Works on any site (a video, a diagram, an image). If no board is found you can drag a box around it.">Read the position off the screen</button>
+            data-tooltip="Find a board on the screen (a video, a diagram, an image) and load it. If none is found, drag a box around it.">Read the position off the screen</button>
     </div>
     <div class="qs-row" id="qs_opacity_row">
         <span id="qs_opacity_lbl" data-i18n-tip="panel.tip.opacity" class="qs-label tooltipped" data-position="left"
-              data-tooltip="How solid the panel itself is drawn, 40-100%. Below 100 the board underneath shows through, which is the point: the panel can sit over the game instead of beside it. Remembered per site, along with where you dragged it."><span data-i18n="panel.opacity">Panel Opacity</span> (<span id="qs_opacity_val">100</span>%)</span>
+              data-tooltip="How solid the panel is drawn; below 100% the board shows through. Remembered per site."><span data-i18n="panel.opacity">Panel Opacity</span> (<span id="qs_opacity_val">100</span>%)</span>
         <input id="qs_opacity" aria-labelledby="qs_opacity_lbl" type="range" min="40" max="100" step="5">
     </div>
     <div class="qs-row" id="qs_dock_row">
         <span id="qs_dock_lbl" data-i18n="panel.dock" data-i18n-tip="panel.tip.dock" class="qs-label tooltipped" data-position="left"
-              data-tooltip="Park the panel against an edge of the window and keep it there while you play - it follows a resize instead of ending up half off screen. Free leaves it exactly where you drag it, which is what it has always done. Remembered per site.">Dock</span>
+              data-tooltip="Keep the panel at an edge of the window, also when the window is resized. Free leaves it where you drag it. Remembered per site.">Dock</span>
         <select id="qs_dock" aria-labelledby="qs_dock_lbl">
             <option data-i18n="panel.dock_free" value="free">Free</option>
             <option data-i18n="panel.dock_left" value="left">Left edge</option>

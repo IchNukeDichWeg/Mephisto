@@ -115,7 +115,7 @@ the one exception, and it is opt-in.
 | **Stockfish 18 NNUE** | The previous mainline, kept so a review can be repeated against the engine that produced it. |
 | **Stockfish 11 HCE** | Classical eval, no NNUE. Light and fast. |
 | **Fairy-Stockfish 14 NNUE** | Required for [variants](#variants); each has its own bundled net. |
-| **Maia** | Plays like a person of the rating you set in **Play like** (600-2600, changed live; Maia-3, a transformer conditioned on the rating). **Use opponent's rating** switches to Maia-2, which also takes the opponent's rating (read off the page on Lichess, or typed in), so a 1200 facing a 2000 plays differently from a 1200 facing a 1200. A saved Maia-1 or Maia-2 pick moves across at its rating. Maia-1's per-band nets are still in the Analysis page's **Compare nets**. |
+| **Maia** | Plays like a person of the rating you set in **Play like** (600-2600, changed live; Maia-3, a transformer conditioned on the rating). **Use opponent's rating** switches to Maia-2, which also takes the opponent's rating (read off the page on Lichess, or typed in), so a 1200 facing a 2000 plays differently from a 1200 facing a 1200. Maia-3 plays the first ten plies, which Maia-2 was never trained on; after them Maia-2 reads ratings in bands of 100, with one band under 1100 and one from 2000 up. A saved Maia-1 or Maia-2 pick moves across at its rating. Maia-1's per-band nets are still in the Analysis page's **Compare nets**. |
 | **Elite Leela** | A Leela net trained on the **Lichess Elite Database** (human games at 2200+). One forward pass: policy for the move, its own WDL head for the score. |
 | **Tetrarch (4-player)** | Four-player chess only; see [four-player chess](#four-player-chess). One-time install. |
 | **Trap Door engine (local)** | Trap Door Chess only, for example [TrapDoorEngine](https://github.com/IchNukeDichWeg/trapdoor-chess); see [Trap Door Chess](#trap-door-chess). |
@@ -287,7 +287,8 @@ between that number and twice it, at random.
 *3999 is the ceiling · every action rebindable · hardest (+600) puzzles back to back, from the database rather than
 searched ([full clip](https://github.com/IchNukeDichWeg/Mephisto/blob/master/docs/puzzle-database.mp4)).*
 
-**Puzzle Mode** optimises for solving speed. A puzzle page ships no move list, so the position is rebuilt from the
+**Puzzle Mode** optimises for solving speed. It turns itself on when you open a puzzle page and off when you leave;
+if you turned it on yourself, leaving does not turn it off. A puzzle page ships no move list, so the position is rebuilt from the
 pieces alone: en passant from the last-move highlight, castling rights from the king and rook still at home.
 
 **Puzzle database** - an objectively stronger move can still fail a puzzle, so importing Lichess's database lets the

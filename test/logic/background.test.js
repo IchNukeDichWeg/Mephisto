@@ -1133,7 +1133,7 @@ function relay(extra = {}, src = '') {
         const loc = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8'));
         for (const k of ['set.tip.tb_local', 'set.tip.with_7_or_fewer_pieces', 'panel.tip.with_7_or_fewer_pieces']) {
             // the folder picker's help names the request; the online lookup stands in the help of Tablebase and in docs/settings.md
-            if ((loc[k].match(/lichess/g) || []).length < (k === 'set.tip.tb_local' ? 1 : 2) || !/5/.test(loc[k])) bad.push(f + ' ' + k);
+            if ((loc[k].match(/lichess/g) || []).length < (k === 'set.tip.with_7_or_fewer_pieces' ? 2 : 1) || !/5/.test(loc[k])) bad.push(f + ' ' + k);
         }
         if (!/DTZ/.test(loc['set.tip.with_7_or_fewer_pieces'])) bad.push(f + ' DTZ');
     }
