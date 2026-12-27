@@ -25,7 +25,7 @@
     <section id="basics" class="set-sec" data-tab="basics">
         <h3 data-i18n="set.sec.basics" class="set-h">Basics</h3>
         <div class="set-row">
-            <div class="set-lbl" data-i18n-help="set.tip.mephisto_communicates_with_a_chess"><span data-i18n="panel.engine">Engine</span></div>
+            <div class="set-lbl" data-i18n-help="set.tip.mephisto_communicates_with_a_chess" data-more><span data-i18n="panel.engine">Engine</span></div>
             <div class="set-ctl">
                 <select id="engine_select">
                     <option value="stockfish-19-nnue">Stockfish 19 WASM - 99 MB</option>
@@ -71,7 +71,7 @@
             </div>
         </div>
         <div class="set-row hidden" id="fourpc_mode_section">
-            <div class="set-lbl" data-i18n-help="set.tip.four_player_mode"><span data-i18n="set.four_player_mode">Four-player Mode</span></div>
+            <div class="set-lbl" data-i18n-help="set.tip.four_player_mode" data-more><span data-i18n="set.four_player_mode">Four-player Mode</span></div>
             <div class="set-ctl">
                 <select id="fourpc_mode_select">
                     <option data-i18n="panel.fourpc_mode_auto" value="auto">Auto-detect</option>
@@ -81,14 +81,14 @@
             </div>
         </div>
         <div class="set-row" id="elo_section">
-            <div class="set-lbl" data-i18n-help="set.tip.cap_the_engine_s_playing"><span data-i18n="panel.elo">Elo</span></div>
+            <div class="set-lbl" data-i18n-help="set.tip.cap_the_engine_s_playing" data-more><span data-i18n="panel.elo">Elo</span></div>
             <div class="set-ctl">
                 <!-- max is one step above the engines' 3190 cap: the panel limits only 0 < elo <= 3190, so 3200 is "full strength" (audit 3.1.335 GENERALJS-2) -->
                 <span class="set-step"><input id="elo_input" type="number" min="0" max="3200" step="10"></span>
             </div>
         </div>
         <div class="set-row" id="moves_row">
-            <div class="set-lbl" data-i18n-help="set.tip.moves"><span data-i18n="set.moves">Moves</span></div>
+            <div class="set-lbl" data-i18n-help="set.tip.moves" data-more><span data-i18n="set.moves">Moves</span></div>
             <div class="set-ctl">
                 <input id="autoplay_checkbox" type="checkbox" hidden title="Autoplay" data-i18n-title="panel.autoplay">
                 <input id="help_mode_checkbox" type="checkbox" hidden title="Help Mode" data-i18n-title="panel.help_mode">
@@ -104,7 +104,7 @@
             </div>
         </div>
         <div class="set-row">
-            <div class="set-lbl" data-i18n-help="set.tip.play_like_a_human_instant"><span data-i18n="panel.humanize">Humanize</span></div>
+            <div class="set-lbl" data-i18n-help="set.tip.play_like_a_human_instant" data-more><span data-i18n="panel.humanize">Humanize</span></div>
             <div class="set-ctl"><input id="humanize_checkbox" type="checkbox" class="set-cb"></div>
         </div>
         <div class="set-row">
@@ -112,7 +112,7 @@
             <div class="set-ctl"><span class="set-step"><input id="maia3_elo_input" type="number" min="600" max="2600" step="50"></span></div>
         </div>
         <div class="set-row" id="clock_pacing_row">
-            <div class="set-lbl" data-i18n-help="set.tip.clock_pacing"><span data-i18n="set.clock_pacing">Clock Pacing</span></div>
+            <div class="set-lbl" data-i18n-help="set.tip.clock_pacing" data-more><span data-i18n="set.clock_pacing">Clock Pacing</span></div>
             <div class="set-ctl">
                 <input id="clock_mode_checkbox" type="checkbox" hidden title="Clock Mode" data-i18n-title="panel.clock_mode">
                 <input id="mirror_mode_checkbox" type="checkbox" hidden title="Mirror Time" data-i18n-title="panel.mirror_time">
@@ -124,7 +124,7 @@
             </div>
         </div>
         <div class="set-row" id="mirror_ratio_row">
-            <div class="set-lbl" data-i18n-help="set.tip.mirror_ratio"><span data-i18n="set.mirror_ratio">Mirror Ratio (%)</span></div>
+            <div class="set-lbl" data-i18n-help="set.tip.mirror_ratio" data-more><span data-i18n="set.mirror_ratio">Mirror Ratio (%)</span></div>
             <div class="set-ctl"><span class="set-step"><input id="mirror_ratio_input" type="number" min="50" max="150" step="5"></span></div>
         </div>
         <div class="set-row" id="threat_row">
@@ -140,7 +140,7 @@
             </div>
         </div>
         <div class="set-row" id="opening_book_row">
-            <div class="set-lbl" data-i18n-help="set.tip.opening_book"><span data-i18n="set.opening_book">Opening Book</span></div>
+            <div class="set-lbl" data-i18n-help="set.tip.opening_book" data-more><span data-i18n="set.opening_book">Opening Book</span></div>
             <div class="set-ctl">
                 <input id="explorer_checkbox" type="checkbox" hidden title="Explorer" data-i18n-title="set.opening_explorer">
                 <input id="book_play_checkbox" type="checkbox" hidden title="Book Moves" data-i18n-title="set.play_book_moves">
@@ -163,7 +163,7 @@
             </div>
         </div>
         <div class="set-row">
-            <div class="set-lbl" data-i18n-help="set.tip.with_7_or_fewer_pieces"><span data-i18n="set.endgame_tablebase">Tablebase</span></div>
+            <div class="set-lbl" data-i18n-help="set.tip.with_7_or_fewer_pieces" data-more><span data-i18n="set.endgame_tablebase">Tablebase</span></div>
             <div class="set-ctl"><input id="tablebase_checkbox" type="checkbox" class="set-cb"></div>
         </div>
         <div class="set-row">
@@ -175,15 +175,7 @@
                 </select>
             </div>
         </div>
-        <p data-i18n-html="set.note.the_floating_panel_is_embedded" id="ui_mode_note" class="set-note">⚠️ The <b>floating panel</b> is
-            embedded in the web page, which makes the extension easier for a chess site to detect. The <b>toolbar popup</b> runs in the browser
-            and puts no panel in the page (only board overlays you switch on are drawn while it is open) - the safer choice for pure
-            <b>analysis</b>. Note: the popup closes when you click the board, so <b>Autoplay and Premove work only with the Floating
-            panel</b>.</p>
-        <p data-i18n-html="set.note.the_panel_button_row_bottom" class="set-note">The panel button row (bottom left) also has a
-            <b>set-up-position</b> button - the grid icon beside Self-test. It opens a box to paste a <b>FEN</b>: press Enter and that position
-            is analysed instead of the board on the page. While one is set the panel stops following the page so it cannot be overwritten; click
-            the button again (or Re-detect) to return to the live game. An invalid or illegal FEN is refused with a reason.</p>
+        <p data-i18n-html="set.note.the_floating_panel_is_embedded" class="set-note set-warn">A chess site can detect the <b>floating panel</b>, because it is part of the web page. The <b>toolbar popup</b> is safer, but Autoplay and Premove do not work with it.</p>
     </section>
 
     <section id="engine" class="set-sec" data-tab="engine">
@@ -223,7 +215,7 @@
             </div>
         </div>
         <div class="set-row" id="analysis_limit_row">
-            <div class="set-lbl" data-i18n-help="set.tip.analysis_limit"><span data-i18n="set.analysis_limit">Analysis Limit</span></div>
+            <div class="set-lbl" data-i18n-help="set.tip.analysis_limit" data-more><span data-i18n="set.analysis_limit">Analysis Limit</span></div>
             <div class="set-ctl set-budget">
                 <select id="analysis_limit_mode_select">
                     <option value="time" data-i18n="set.limit_time">Time</option>
@@ -235,7 +227,7 @@
             </div>
         </div>
         <div class="set-row">
-            <div class="set-lbl" data-i18n-help="set.tip.use_the_opponent_s_thinking"><span data-i18n="set.pondering">Pondering</span></div>
+            <div class="set-lbl" data-i18n-help="set.tip.use_the_opponent_s_thinking" data-more><span data-i18n="set.pondering">Pondering</span></div>
             <div class="set-ctl"><input id="ponder_checkbox" type="checkbox" class="set-cb"></div>
         </div>
     </section>
@@ -243,7 +235,7 @@
     <section id="panel" class="set-sec" data-tab="panel">
         <h3 data-i18n="set.sec.panel" class="set-h">Panel</h3>
         <div class="set-row" id="panel_detail_row">
-            <div class="set-lbl" data-i18n-help="set.tip.panel_detail"><span data-i18n="set.panel_detail">Panel Detail</span></div>
+            <div class="set-lbl" data-i18n-help="set.tip.panel_detail" data-more><span data-i18n="set.panel_detail">Panel Detail</span></div>
             <div class="set-ctl">
                 <select id="panel_detail_view">
                     <option value="minimal" data-i18n="set.panel_detail.minimal">Minimal</option>
@@ -267,15 +259,15 @@
             <div class="set-ctl"><input id="hide_opponent_checkbox" type="checkbox" class="set-cb"></div>
         </div>
         <div class="set-row">
-            <div class="set-lbl" data-i18n-help="set.tip.streamer_alert"><span data-i18n="set.streamer_alert">Opponent Streaming Notice</span></div>
+            <div class="set-lbl" data-i18n-help="set.tip.streamer_alert" data-more><span data-i18n="set.streamer_alert">Opponent Streaming Notice</span></div>
             <div class="set-ctl"><input id="streamer_alert_checkbox" type="checkbox" class="set-cb"></div>
         </div>
         <div class="set-row">
-            <div class="set-lbl" data-i18n-help="set.tip.live_stats"><span data-i18n="set.live_stats">Live Stats</span></div>
+            <div class="set-lbl" data-i18n-help="set.tip.live_stats" data-more><span data-i18n="set.live_stats">Live Stats</span></div>
             <div class="set-ctl"><input id="live_stats_checkbox" type="checkbox" class="set-cb"></div>
         </div>
         <div class="set-row">
-            <div class="set-lbl" data-i18n-help="set.tip.session_stats"><span data-i18n="set.session_stats">Session Stats</span></div>
+            <div class="set-lbl" data-i18n-help="set.tip.session_stats" data-more><span data-i18n="set.session_stats">Session Stats</span></div>
             <div class="set-ctl"><input id="session_stats_checkbox" type="checkbox" class="set-cb"></div>
         </div>
         <div class="set-adv" data-adv="panel">
@@ -294,11 +286,11 @@
                     <div class="set-ctl"><input id="square_heatmap_checkbox" type="checkbox" class="set-cb"></div>
                 </div>
                 <div class="set-row">
-                    <div class="set-lbl" data-i18n-help="set.tip.name_the_tactic_behind_the"><span data-i18n="set.explain_moves">Explain Moves</span></div>
+                    <div class="set-lbl" data-i18n-help="set.tip.name_the_tactic_behind_the" data-more><span data-i18n="set.explain_moves">Explain Moves</span></div>
                     <div class="set-ctl"><input id="move_reason_checkbox" type="checkbox" class="set-cb"></div>
                 </div>
                 <div class="set-row">
-                    <div class="set-lbl" data-i18n-help="set.tip.game_log"><span data-i18n="set.game_log">Evals In Copied PGN</span></div>
+                    <div class="set-lbl" data-i18n-help="set.tip.game_log" data-more><span data-i18n="set.game_log">Evals In Copied PGN</span></div>
                     <div class="set-ctl"><input id="game_log_checkbox" type="checkbox" class="set-cb"></div>
                 </div>
             </div>
@@ -308,7 +300,7 @@
     <section id="arrows" class="set-sec" data-tab="arrows">
         <h3 data-i18n="set.sec.arrows" class="set-h">Arrows and hints</h3>
         <div class="set-row" id="safety_net_row">
-            <div class="set-lbl" data-i18n-help="set.tip.safety_net_view"><span data-i18n="set.safety_net">Playing with a Net</span></div>
+            <div class="set-lbl" data-i18n-help="set.tip.safety_net_view" data-more><span data-i18n="set.safety_net">Playing with a Net</span></div>
             <div class="set-ctl">
                 <input id="safety_net_checkbox" type="checkbox" hidden title="Playing with a Net" data-i18n-title="set.safety_net">
                 <select id="safety_net_mode_select" class="browser-default hidden" hidden>
@@ -333,11 +325,11 @@
             </div>
         </div>
         <div class="set-row">
-            <div class="set-lbl" data-i18n-help="set.tip.flash_a_small_toast_over"><span data-i18n="set.opponent_mistake_alert">Opponent Mistake Alert</span></div>
+            <div class="set-lbl" data-i18n-help="set.tip.flash_a_small_toast_over" data-more><span data-i18n="set.opponent_mistake_alert">Opponent Mistake Alert</span></div>
             <div class="set-ctl"><input id="opp_alert_checkbox" type="checkbox" class="set-cb"></div>
         </div>
         <div class="set-row" id="live_classify_row">
-            <div class="set-lbl" data-i18n-help="set.tip.live_classify"><span data-i18n="set.live_classify">Move Classification</span></div>
+            <div class="set-lbl" data-i18n-help="set.tip.live_classify" data-more><span data-i18n="set.live_classify">Move Classification</span></div>
             <div class="set-ctl">
                 <input id="live_classify_checkbox" type="checkbox" hidden title="Move Classification" data-i18n-title="set.live_classify">
                 <input id="class_on_board_checkbox" type="checkbox" hidden title="Classification On The Board" data-i18n-title="set.class_on_board">
@@ -355,7 +347,7 @@
             </div>
         </div>
         <div class="set-row" id="arrow_label_row">
-            <div class="set-lbl" data-i18n-help="set.tip.arrow_label_mode"><span data-i18n="set.arrow_label_mode">Arrow Labels</span></div>
+            <div class="set-lbl" data-i18n-help="set.tip.arrow_label_mode" data-more><span data-i18n="set.arrow_label_mode">Arrow Labels</span></div>
             <div class="set-ctl">
                 <input id="arrow_rank_checkbox" type="checkbox" hidden title="Number Arrows" data-i18n-title="set.arrow_rank">
                 <input id="arrow_labels_checkbox" type="checkbox" hidden title="Evals on Arrows" data-i18n-title="set.arrow_labels">
@@ -368,7 +360,7 @@
             </div>
         </div>
         <div class="set-row" id="arrow_eval_side_row">
-            <div class="set-lbl" data-i18n-help="set.tip.arrow_eval_side"><span data-i18n="set.arrow_eval_side">Arrow Evals From</span></div>
+            <div class="set-lbl" data-i18n-help="set.tip.arrow_eval_side" data-more><span data-i18n="set.arrow_eval_side">Arrow Evals From</span></div>
             <div class="set-ctl">
                 <select id="arrow_eval_side_select">
                     <option data-i18n="set.arrow_eval_side.white" value="white">White</option>
@@ -378,7 +370,7 @@
             </div>
         </div>
         <div class="set-row" id="pv_walk_row">
-            <div class="set-lbl" data-i18n-help="set.tip.pv_walk"><span data-i18n="set.pv_walk">PV Arrows</span></div>
+            <div class="set-lbl" data-i18n-help="set.tip.pv_walk" data-more><span data-i18n="set.pv_walk">PV Arrows</span></div>
             <div class="set-ctl">
                 <input id="pv_walk_checkbox" type="checkbox" hidden>
                 <input id="pv_walk_limit_input" type="number" min="1" max="50" step="1" hidden>
@@ -386,17 +378,17 @@
             </div>
         </div>
         <div class="set-row">
-            <div class="set-lbl" data-i18n-help="set.tip.forced_lines"><span data-i18n="set.forced_lines">Forced Lines Ahead</span></div>
+            <div class="set-lbl" data-i18n-help="set.tip.forced_lines" data-more><span data-i18n="set.forced_lines">Forced Lines Ahead</span></div>
             <div class="set-ctl">
                 <span class="set-step"><input id="forced_lines_input" type="number" min="0" max="5" step="1"></span>
             </div>
         </div>
         <div class="set-row">
-            <div class="set-lbl" data-i18n-help="set.tip.refute"><span data-i18n="set.refute">Refute Your Mistakes</span></div>
+            <div class="set-lbl" data-i18n-help="set.tip.refute" data-more><span data-i18n="set.refute">Refute Your Mistakes</span></div>
             <div class="set-ctl"><input id="refute_checkbox" type="checkbox" class="set-cb"></div>
         </div>
         <div class="set-row">
-            <div class="set-lbl" data-i18n-help="set.tip.user_arrow_evals"><span data-i18n="set.user_arrow_evals">Evals on Your Arrows</span></div>
+            <div class="set-lbl" data-i18n-help="set.tip.user_arrow_evals" data-more><span data-i18n="set.user_arrow_evals">Evals on Your Arrows</span></div>
             <div class="set-ctl"><input id="user_arrow_evals_checkbox" type="checkbox" class="set-cb"></div>
         </div>
         <div class="set-row" id="user_arrow_replies_row">
@@ -410,11 +402,11 @@
     <section id="autoplay" class="set-sec" data-tab="autoplay">
         <h3 data-i18n="set.sec.automated_play" class="set-h">Automated play</h3>
         <div class="set-row">
-            <div class="set-lbl" data-i18n-help="set.tip.while_the_opponent_thinks_certify"><span data-i18n="panel.premove">Premove</span></div>
+            <div class="set-lbl" data-i18n-help="set.tip.while_the_opponent_thinks_certify" data-more><span data-i18n="panel.premove">Premove</span></div>
             <div class="set-ctl"><input id="premove_checkbox" type="checkbox" class="set-cb"></div>
         </div>
         <div class="set-row" id="grind_mode_row">
-            <div class="set-lbl" data-i18n-help="set.tip.grind_mode"><span data-i18n="set.grind_mode">Grind Mode</span></div>
+            <div class="set-lbl" data-i18n-help="set.tip.grind_mode" data-more><span data-i18n="set.grind_mode">Grind Mode</span></div>
             <div class="set-ctl"><input id="grind_mode_checkbox" type="checkbox" class="set-cb"></div>
         </div>
         <div class="set-row" id="grind_delay_row">
@@ -434,11 +426,11 @@
             <div class="set-ctl"><span class="set-step"><input id="grind_idle_min_input" type="number" min="0" max="240" step="1"></span></div>
         </div>
         <div class="set-row" id="accept_rematch_row">
-            <div class="set-lbl" data-i18n-help="set.tip.accept_rematch"><span data-i18n="set.accept_rematch">Accept Rematch</span></div>
+            <div class="set-lbl" data-i18n-help="set.tip.accept_rematch" data-more><span data-i18n="set.accept_rematch">Accept Rematch</span></div>
             <div class="set-ctl"><input id="accept_rematch_checkbox" type="checkbox" class="set-cb"></div>
         </div>
         <div class="set-row" id="auto_resign_row">
-            <div class="set-lbl" data-i18n-help="set.tip.auto_resign"><span data-i18n="set.auto_resign">Auto Resign</span></div>
+            <div class="set-lbl" data-i18n-help="set.tip.auto_resign" data-more><span data-i18n="set.auto_resign">Auto Resign</span></div>
             <div class="set-ctl">
                 <input id="auto_resign_checkbox" type="checkbox" hidden>
                 <input id="auto_resign_cp_input" type="number" min="100" max="3000" step="100" hidden>
@@ -447,26 +439,26 @@
             </div>
         </div>
         <div class="set-row">
-            <div class="set-lbl" data-i18n-help="set.tip.auto_draw"><span data-i18n="set.auto_draw">Auto Draw Offer</span></div>
+            <div class="set-lbl" data-i18n-help="set.tip.auto_draw" data-more><span data-i18n="set.auto_draw">Auto Draw Offer</span></div>
             <div class="set-ctl"><input id="auto_draw_checkbox" type="checkbox" class="set-cb"></div>
         </div>
         <div class="set-row">
-            <div class="set-lbl" data-i18n-help="set.tip.bot_tricks"><span data-i18n="set.bot_tricks">Bot Tricks (Play Computer)</span></div>
+            <div class="set-lbl" data-i18n-help="set.tip.bot_tricks" data-more><span data-i18n="set.bot_tricks">Bot Tricks (Play Computer)</span></div>
             <div class="set-ctl"><input id="bot_tricks_checkbox" type="checkbox" class="set-cb"></div>
         </div>
         <div class="set-row" id="bot_trick_game_row">
-            <div class="set-lbl" data-i18n-help="set.tip.bot_trick_game"><span data-i18n="set.bot_trick_game">Bot Game</span></div>
+            <div class="set-lbl" data-i18n-help="set.tip.bot_trick_game" data-more><span data-i18n="set.bot_trick_game">Bot Game</span></div>
             <div class="set-ctl"><select id="bot_trick_game_select"></select></div>
         </div>
         <div class="set-adv" data-adv="autoplay">
             <button type="button" class="set-adv-btn" aria-expanded="false" aria-controls="autoplay_adv"><i aria-hidden="true"></i><span data-i18n="set.advanced">Advanced</span></button>
             <div class="set-adv-body" id="autoplay_adv" hidden>
                 <div class="set-row">
-                    <div class="set-lbl" data-i18n-help="set.tip.premove_plies"><span data-i18n="set.premove_plies">Premove Plies</span></div>
+                    <div class="set-lbl" data-i18n-help="set.tip.premove_plies" data-more><span data-i18n="set.premove_plies">Premove Plies</span></div>
                     <div class="set-ctl"><span class="set-step"><input id="premove_plies_input" type="number" min="1" max="5" step="1"></span></div>
                 </div>
                 <div class="set-row">
-                    <div class="set-lbl" data-i18n-help="set.tip.when_off_default_moves_only"><span data-i18n="set.background_play">Background Play</span></div>
+                    <div class="set-lbl" data-i18n-help="set.tip.when_off_default_moves_only" data-more><span data-i18n="set.background_play">Background Play</span></div>
                     <div class="set-ctl"><input id="background_play_checkbox" type="checkbox" class="set-cb"></div>
                 </div>
                 <div class="set-row">
@@ -490,7 +482,7 @@
     <section id="beyond" class="set-sec" data-tab="beyond">
         <h3 data-i18n="set.sec.beyond_the_engine" class="set-h">Beyond the engine</h3>
         <div class="set-row">
-            <div class="set-lbl" data-i18n-help="set.tip.playstyle"><span data-i18n="set.playstyle">Playstyle</span></div>
+            <div class="set-lbl" data-i18n-help="set.tip.playstyle" data-more><span data-i18n="set.playstyle">Playstyle</span></div>
             <div class="set-ctl">
                 <select id="playstyle_select">
                     <option data-i18n="set.style_balanced" value="balanced">Balanced (engine's pick)</option>
@@ -508,15 +500,15 @@
             </div>
         </div>
         <div class="set-row">
-            <div class="set-lbl" data-i18n-help="set.tip.second_opinion"><span data-i18n="set.second_opinion">Second Opinion</span></div>
+            <div class="set-lbl" data-i18n-help="set.tip.second_opinion" data-more><span data-i18n="set.second_opinion">Second Opinion</span></div>
             <div class="set-ctl"><input id="second_opinion_checkbox" type="checkbox" class="set-cb"></div>
         </div>
         <div class="set-row">
-            <div class="set-lbl" data-i18n-help="set.tip.opp_prep"><span data-i18n="set.opp_prep">Opponent Prep</span></div>
+            <div class="set-lbl" data-i18n-help="set.tip.opp_prep" data-more><span data-i18n="set.opp_prep">Opponent Prep</span></div>
             <div class="set-ctl"><input id="opp_prep_checkbox" type="checkbox" class="set-cb"></div>
         </div>
         <div class="set-row">
-            <div class="set-lbl" data-i18n-help="set.tip.player_book"><span data-i18n="set.player_book">Player Book</span></div>
+            <div class="set-lbl" data-i18n-help="set.tip.player_book" data-more><span data-i18n="set.player_book">Player Book</span></div>
             <div class="set-ctl"><input id="player_book_checkbox" type="checkbox" class="set-cb"></div>
         </div>
         <div class="set-row" id="player_book_user_row">
@@ -527,13 +519,13 @@
             <button type="button" class="set-adv-btn" aria-expanded="false" aria-controls="beyond_adv"><i aria-hidden="true"></i><span data-i18n="set.advanced">Advanced</span></button>
             <div class="set-adv-body" id="beyond_adv" hidden>
                 <div class="set-row">
-                    <div class="set-lbl" data-i18n-help="set.tip.lichess_token"><span data-i18n="set.lichess_token">Lichess API token</span></div>
+                    <div class="set-lbl" data-i18n-help="set.tip.lichess_token" data-more><span data-i18n="set.lichess_token">Lichess API token</span></div>
                     <div class="set-ctl">
                         <input id="lichess_token_input" type="password" autocomplete="off" spellcheck="false" placeholder="lip_..." class="set-secret">
                     </div>
                 </div>
                 <div class="set-row">
-                    <div class="set-lbl" data-i18n-help="set.tip.own_book"><span data-i18n="set.own_book">Own Opening Book</span></div>
+                    <div class="set-lbl" data-i18n-help="set.tip.own_book" data-more><span data-i18n="set.own_book">Own Opening Book</span></div>
                     <div class="set-ctl">
                         <button data-i18n="set.own_book_load" id="own_book_load" class="set-btn" type="button">Load .bin&hellip;</button>
                         <button data-i18n="set.own_book_remove" id="own_book_remove" class="set-btn hidden" type="button">Remove</button>
@@ -542,7 +534,7 @@
                 </div>
                 <div id="own_book_status" class="set-status"></div>
                 <div class="set-row">
-                    <div class="set-lbl" data-i18n-help="set.tip.tb_local"><span data-i18n="set.local_tablebases">Local Tablebases</span></div>
+                    <div class="set-lbl" data-i18n-help="set.tip.tb_local" data-more><span data-i18n="set.local_tablebases">Local Tablebases</span></div>
                     <div class="set-ctl">
                         <button id="tb_choose" class="set-btn" type="button" data-i18n="set.tb_choose">Choose folder&hellip;</button>
                         <button id="tb_allow" class="set-btn hidden" type="button" data-i18n="set.tb_allow">Re-allow</button>
@@ -569,11 +561,11 @@
                     </div>
                 </div>
                 <div class="set-row">
-                    <div class="set-lbl" data-i18n-help="set.tip.human_error"><span data-i18n="set.human_error">Suggest a Human Error</span></div>
+                    <div class="set-lbl" data-i18n-help="set.tip.human_error" data-more><span data-i18n="set.human_error">Suggest a Human Error</span></div>
                     <div class="set-ctl"><input id="human_error_checkbox" type="checkbox" class="set-cb"></div>
                 </div>
                 <div class="set-row" id="player_book_wins_row">
-                    <div class="set-lbl" data-i18n-help="set.tip.player_book_wins"><span data-i18n="set.player_book_wins">Winning Games Only</span></div>
+                    <div class="set-lbl" data-i18n-help="set.tip.player_book_wins" data-more><span data-i18n="set.player_book_wins">Winning Games Only</span></div>
                     <div class="set-ctl"><input id="player_book_wins_checkbox" type="checkbox" class="set-cb"></div>
                 </div>
             </div>
@@ -587,11 +579,11 @@
             <div class="set-ctl"><input id="puzzle_mode_checkbox" type="checkbox" class="set-cb"></div>
         </div>
         <div class="set-row" id="puzzle_auto_next_row">
-            <div class="set-lbl" data-i18n-help="set.tip.puzzle_auto_next"><span data-i18n="set.puzzle_auto_next">Auto-Next Puzzle</span></div>
+            <div class="set-lbl" data-i18n-help="set.tip.puzzle_auto_next" data-more><span data-i18n="set.puzzle_auto_next">Auto-Next Puzzle</span></div>
             <div class="set-ctl"><input id="puzzle_auto_next_checkbox" type="checkbox" class="set-cb"></div>
         </div>
         <div class="set-row" id="puzzle_source_row">
-            <div class="set-lbl" data-i18n-help="set.tip.puzzle_solution_source"><span data-i18n="set.puzzle_solution_source">Solution Source</span></div>
+            <div class="set-lbl" data-i18n-help="set.tip.puzzle_solution_source" data-more><span data-i18n="set.puzzle_solution_source">Solution Source</span></div>
             <div class="set-ctl">
                 <input id="puzzle_capture_checkbox" type="checkbox" hidden title="Read solutions from the page" data-i18n-title="set.puzzle_capture">
                 <input id="puzzle_capture_cdp_checkbox" type="checkbox" hidden title="Use the debugger to catch solutions" data-i18n-title="set.puzzle_capture_cdp">
@@ -603,13 +595,16 @@
             </div>
         </div>
         <div class="set-row set-block">
-            <div class="set-lbl" data-i18n-help="set.tip.load_lichess_s_puzzle_database"><span data-i18n="set.puzzle_database">Puzzle Database</span></div>
+            <div class="set-lbl" data-i18n-help="set.tip.load_lichess_s_puzzle_database" data-more><span data-i18n="set.puzzle_database">Puzzle Database</span></div>
         </div>
-        <p data-i18n-html="set.note.download_lichess_db_puzzle_csv" class="set-note">Download <b>lichess_db_puzzle.csv.zst</b> from <a
+        <details class="set-details">
+            <summary data-i18n="set.puzzle_db_how">How to get the file</summary>
+            <p data-i18n-html="set.note.download_lichess_db_puzzle_csv" class="set-note">Download <b>lichess_db_puzzle.csv.zst</b> from <a
             href="https://database.lichess.org/#puzzles" target="_blank">database.lichess.org</a>, decompress it (<code>unzstd
             lichess_db_puzzle.csv.zst</code>), then pick the <b>.csv</b> here. It is about six million positions, so the import takes <b>roughly
             half an hour</b> - leave this page open. It only has to be done once, and if it is interrupted nothing is lost: run it again and it
             picks up what is missing.</p>
+        </details>
         <p data-i18n-html="set.note.chesscom_puzzles" class="set-note">The <b>Chess.com puzzle database</b> loads through this same button -
             the format is detected from the file, so there is nothing extra to choose. Importing both simply gives you both; they key on the
             position, so neither overwrites the other.</p>
@@ -634,7 +629,7 @@
             <div class="set-ctl"><span class="set-step"><input id="move_time_input" type="number" min="0" step="25"></span></div>
         </div>
         <div class="set-row" id="time_trouble_row">
-            <div class="set-lbl" data-i18n-help="set.tip.time_trouble"><span data-i18n="set.time_trouble">Time Trouble Mode</span></div>
+            <div class="set-lbl" data-i18n-help="set.tip.time_trouble" data-more><span data-i18n="set.time_trouble">Time Trouble Mode</span></div>
             <div class="set-ctl">
                 <input id="time_trouble_checkbox" type="checkbox" hidden>
                 <input id="time_trouble_at_input" type="number" min="5" max="120" step="5" hidden>
@@ -643,11 +638,11 @@
             </div>
         </div>
         <div class="set-row">
-            <div class="set-lbl" data-i18n-help="set.tip.human_times"><span data-i18n="set.human_times">Human Move Times</span></div>
+            <div class="set-lbl" data-i18n-help="set.tip.human_times" data-more><span data-i18n="set.human_times">Human Move Times</span></div>
             <div class="set-ctl"><input id="human_times_checkbox" type="checkbox" class="set-cb"></div>
         </div>
         <div class="set-row">
-            <div class="set-lbl" data-i18n-help="set.tip.complexity_clock"><span data-i18n="set.complexity_clock">Complexity Clock</span></div>
+            <div class="set-lbl" data-i18n-help="set.tip.complexity_clock" data-more><span data-i18n="set.complexity_clock">Complexity Clock</span></div>
             <div class="set-ctl"><input id="complexity_clock_checkbox" type="checkbox" class="set-cb"></div>
         </div>
         <p data-i18n="set.note.priority_time_mirror_clock" class="set-note">Priority - Time: Mirror ▸ Clock ▸ Humanize ▸ Search Time. Move:
@@ -656,11 +651,11 @@
             <button type="button" class="set-adv-btn" aria-expanded="false" aria-controls="timing_adv"><i aria-hidden="true"></i><span data-i18n="set.advanced">Advanced</span></button>
             <div class="set-adv-body" id="timing_adv" hidden>
                 <div class="set-row">
-                    <div class="set-lbl" data-i18n-help="set.tip.drag_moves"><span data-i18n="set.drag_moves">Drag Pieces</span></div>
+                    <div class="set-lbl" data-i18n-help="set.tip.drag_moves" data-more><span data-i18n="set.drag_moves">Drag Pieces</span></div>
                     <div class="set-ctl"><input id="drag_moves_checkbox" type="checkbox" class="set-cb"></div>
                 </div>
                 <div class="set-row">
-                    <div class="set-lbl" data-i18n-help="set.tip.direct_moves"><span data-i18n="set.direct_moves">Direct Moves</span></div>
+                    <div class="set-lbl" data-i18n-help="set.tip.direct_moves" data-more><span data-i18n="set.direct_moves">Direct Moves</span></div>
                     <div class="set-ctl"><input id="direct_moves_checkbox" type="checkbox" class="set-cb"></div>
                 </div>
             </div>
@@ -681,7 +676,7 @@
             </div>
         </div>
         <div class="set-row" id="humanize_target_row">
-            <div class="set-lbl" data-i18n-help="set.tip.humanize_target_acc"><span data-i18n="set.humanize_target_acc">Target Accuracy</span></div>
+            <div class="set-lbl" data-i18n-help="set.tip.humanize_target_acc" data-more><span data-i18n="set.humanize_target_acc">Target Accuracy</span></div>
             <div class="set-ctl"><span class="set-step"><input id="humanize_target_acc_input" type="number" min="0" max="99" step="1"></span></div>
         </div>
         <div id="humanize_custom_block">
@@ -690,7 +685,7 @@
             <table class="set-mix" id="humanize-mix">
                 <caption class="set-mix-notes"></caption>
                 <thead>
-                    <tr><th data-i18n="set.category">Category</th><th data-i18n-help="set.tip.humanize_move_mix_how_often"><span data-i18n="set.humanize_move_mix">Share %</span></th><th data-i18n-help="set.tip.how_much_worse_than_the"><span data-i18n="set.threshold_cp">Threshold cp</span></th><th data-i18n="set.accuracy">Accuracy</th></tr>
+                    <tr><th data-i18n="set.category">Category</th><th data-i18n-help="set.tip.humanize_move_mix_how_often" data-more><span data-i18n="set.humanize_move_mix">Share %</span></th><th data-i18n-help="set.tip.how_much_worse_than_the" data-more><span data-i18n="set.threshold_cp">Threshold cp</span></th><th data-i18n="set.accuracy">Accuracy</th></tr>
                 </thead>
                 <tbody id="humanize-thresholds">
                     <tr><td data-i18n="set.top_move">Top move</td><td><input id="humanize_top_input" type="number" min="0" max="100" step="1"></td><td class="set-dash">-</td><td class="set-readout" id="humanize_top_readout"></td></tr>
@@ -704,7 +699,7 @@
                 </tbody>
             </table>
             <div class="set-row">
-                <div class="set-lbl" data-i18n-help="set.tip.humanize_tc_scale"><span data-i18n="set.humanize_tc_scale">Scale Errors to the Clock</span></div>
+                <div class="set-lbl" data-i18n-help="set.tip.humanize_tc_scale" data-more><span data-i18n="set.humanize_tc_scale">Scale Errors to the Clock</span></div>
                 <div class="set-ctl"><input id="humanize_tc_scale_checkbox" type="checkbox" class="set-cb"></div>
             </div>
             <p data-i18n="set.note.giving_a_share_to_anything" class="set-note">Giving a share to anything below the near-best bands makes
@@ -712,27 +707,22 @@
                 the cheaper search.</p>
         </div>
         <div class="set-row">
-            <div class="set-lbl" data-i18n-help="set.tip.humanize_think_tc"><span data-i18n="set.humanize_think_tc">Think Like Your Time Control</span></div>
+            <div class="set-lbl" data-i18n-help="set.tip.humanize_think_tc" data-more><span data-i18n="set.humanize_think_tc">Think Like Your Time Control</span></div>
             <div class="set-ctl"><input id="humanize_think_tc_checkbox" type="checkbox" class="set-cb"></div>
         </div>
         <div class="set-row">
-            <div class="set-lbl" data-i18n-help="set.tip.humanize_guards"><span data-i18n="set.humanize_guards">Humanize Guards</span></div>
+            <div class="set-lbl" data-i18n-help="set.tip.humanize_guards" data-more><span data-i18n="set.humanize_guards">Humanize Guards</span></div>
             <div class="set-ctl"><input id="humanize_guards_checkbox" type="checkbox" class="set-cb"></div>
         </div>
         <div class="set-row">
-            <div class="set-lbl" data-i18n-help="set.tip.humanize_maia"><span data-i18n="set.humanize_maia">Human-Like Mistakes</span></div>
+            <div class="set-lbl" data-i18n-help="set.tip.humanize_maia" data-more><span data-i18n="set.humanize_maia">Human-Like Mistakes</span></div>
             <div class="set-ctl"><input id="humanize_maia_checkbox" type="checkbox" class="set-cb"></div>
         </div>
     </section>
 
     <section id="hotkeys" class="set-sec" data-tab="hotkeys">
         <h3 data-i18n="set.hotkeys" class="set-h">Hotkeys</h3>
-        <p data-i18n-html="set.note.keyboard_shortcuts_that_work_while" class="set-note">Keyboard shortcuts that work while you're on the
-            game page (they only fire when the floating panel is open). Click a key to rebind it - the next key you press (with any
-            Ctrl/Alt/Shift/Meta) becomes the binding; press <b>Esc</b> to cancel, or <b>Backspace/Delete</b> to clear it. Defaults are <b>single
-            letters</b>, plus Spacebar to play the move and <b>?</b> for the cheat sheet. If one clashes with a shortcut the site itself uses,
-            rebind it with any Ctrl/Alt/Shift/Meta combination. Walking the engine's line has no key until you give it one; the arrow keys suit
-            it, though both chess sites use them for their own move navigation.</p>
+        <p data-i18n-html="set.note.keyboard_shortcuts_that_work_while" class="set-note">These keys work on the game page while the floating panel is open. Click a key to change it. <b>Esc</b> cancels, <b>Backspace</b> clears. If a key clashes with one of the site, add Ctrl, Alt, Shift or Meta.</p>
         <div id="hotkey_rows" class="set-keys"></div>
         <p data-i18n="set.note.hotkey_custom" class="set-note">Custom 1 and Custom 2 each switch one on/off setting of your choice, picked
             beside their key - for example Background Play, Human Move Times or Accept Rematch. The panel says what it switched. A setting the
@@ -758,9 +748,7 @@
             <div class="set-lbl" data-i18n-help="set.tip.chrome_never_updates_an_unpacked"><span data-i18n="set.automatic_updates">Automatic Updates</span></div>
             <div class="set-ctl"><input id="auto_update_checkbox" type="checkbox" class="set-cb"></div>
         </div>
-        <p data-i18n-html="set.note.updates" class="set-note">Updates are applied <b>in place</b>, so your extension ID never changes and
-            the native engine hosts you installed keep working; the download is about <b>7 MB</b> and the bundled engines are left alone. Every
-            update is <b>undoable</b> with Roll Back, and the download permission covers only this project's releases.</p>
+        <p data-i18n-html="set.note.updates" class="set-note">An update replaces the files in place, so the extension ID and your native engine hosts stay as they are. The download is about 7 MB. Every update can be undone with <b>Roll Back</b>.</p>
         <div class="set-row set-btnrow">
             <button data-i18n="set.check_for_updates" id="update_check_btn" type="button" class="set-btn hidden">Check for Updates</button>
             <button data-i18n="set.choose_extension_folder" id="update_folder_btn" type="button" class="set-btn hidden">Choose Extension Folder</button>
@@ -779,10 +767,7 @@
             <div class="set-lbl" data-i18n-help="set.tip.the_trace_is_normally_quiet"><span data-i18n="set.verbose_logging">Verbose Logging</span></div>
             <div class="set-ctl"><input id="verbose_log_checkbox" type="checkbox" class="set-cb"></div>
         </div>
-        <p data-i18n-html="set.note.the_panel_s_clipboard_button" class="set-note">The button above - and <b>D</b> on the game page,
-            rebindable under Hotkeys - copies a report you can paste straight into a bug report: version, engine, what was detected, why the
-            last move was or was not played (from the game page only: this page has no panel to ask), and the last 200 trace lines. It
-            deliberately carries <b>no addresses and nothing that identifies you</b> - no full URL, no query string, no extension id.</p>
+        <p data-i18n-html="set.note.the_panel_s_clipboard_button" class="set-note">Copies a report to paste into a bug report: version, engine, what was detected and the last 200 trace lines. <b>D</b> on the game page copies one too, and that one also says why the last move was or was not played. No addresses and nothing that identifies you.</p>
         <div class="set-row set-btnrow">
             <button data-i18n="set.copy_diagnostics" id="copy_diag_btn" type="button" class="set-btn">Copy Diagnostics</button>
         </div>

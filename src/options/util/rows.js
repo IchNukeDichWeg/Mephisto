@@ -1,7 +1,9 @@
 // THE PARTS EVERY SETTINGS ROW HAS ALIKE, built from one line of markup each, before the page is first painted:
 //   <input class="set-cb">                  a switch: the label that draws it
 //   <span class="set-step"><input></span>   a number: its [-] and [+]
-//   <div class="set-lbl" data-i18n-help>    a name: an (i) button, and the help text under the row
+//   <div class="set-lbl" data-i18n-help>    a name: an (i) button, and the help text under the row;
+//                                           with data-more, a link to its long text in docs/settings.md
+const DOCS = 'https://github.com/IchNukeDichWeg/Mephisto/blob/master/docs/settings.md#';
 let made = 0;   // for the ids
 
 export function buildRows(root) {
@@ -32,6 +34,10 @@ export function buildRows(root) {
     for (const head of root.querySelectorAll('[data-i18n-help]')) {
         const id = `set_help_${++made}`, name = head.querySelector('span');
         const note = make('div', {id, className: 'set-note set-help', hidden: true}, text('span', '', head.dataset.i18nHelp, ''));
+        if ('more' in head.dataset) {
+            const link = text('a', 'set-more', 'set.more', 'More');
+            note.append(' ', Object.assign(link, {href: DOCS + head.dataset.i18nHelp.replace('set.tip.', ''), target: '_blank', rel: 'noopener'}));
+        }
         const button = make('button', {type: 'button', id: id + '_btn', className: 'set-help-btn'}, make('i', {className: 'info-tooltip'}));
         button.dataset.i18nAria = 'set.help';
         button.setAttribute('aria-label', 'Help');

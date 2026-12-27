@@ -366,7 +366,7 @@
     </div>
     <div class="qs-row" id="qs_limit_row" hidden>
         <span id="qs_limit_lbl" class="qs-label tooltipped" data-i18n-tip="set.tip.analysis_limit" data-position="left"
-              data-tooltip="What bounds the search when there is no move to play: Autoplay off, Help Mode, Manual Mode, or a ponder on the opponent's turn. Until you set a limit, an engine in the browser stops after 30 seconds on a position you only look at; Manual Mode and a ponder go on until the position changes. The slider's far right is No Limit in every mode. Depth and Nodes are reproducible (the same search on any machine), Time is not. On a native engine the budget is capped at 60 seconds whatever the unit, so a nodes limit that cannot be reached in a minute ends there."><span data-i18n="set.analysis_limit">Analysis Limit</span> (<span id="qs_limit_val">30s</span>)</span>
+              data-tooltip="What bounds the search when there is no move to play: Autoplay off, Help Mode, Manual Mode, or a ponder on the opponent's turn. Until you set a limit, an engine in the browser stops after 30 seconds on a position you only look at; Manual Mode and a ponder go on until the position changes. The slider's far right is No Limit in every mode."><span data-i18n="set.analysis_limit">Analysis Limit</span> (<span id="qs_limit_val">30s</span>)</span>
         <input id="qs_limit" aria-labelledby="qs_limit_lbl" class="browser-default" type="range" min="1" max="61" step="1">
     </div>
     <div class="qs-row qs-toggle">
@@ -395,7 +395,7 @@
     </div>
     <div class="qs-row" id="qs_playstyle_row">
         <span id="qs_playstyle_lbl" data-i18n="set.playstyle" data-i18n-tip="set.tip.playstyle" class="qs-label tooltipped" data-position="left"
-              data-tooltip="A character, not a strength - eleven of them, chosen among the lines the engine already found. Attacking prefers the forcing move (check, capture, promotion), Ultra attacking goes further and throws pieces at the king, Quiet takes the calm move, Greedy the most material, Space the move that gains ground, Sacrifice the one that offers material the opponent may take, Safe the one that leaves nothing hanging, Drawish the line closest to equality, and Disrespect the rude one - a second queen, a sacrifice made while already winning, an opening on the rim, a king strolling toward theirs. Never at a cost: at most 35 centipawns, or on a human net two thirds of the top move's probability, so even Disrespect only plays moves the engine calls equal to the best. Any style but Balanced searches two lines even at Multi Lines 1. Fighter plays for the win: a move that draws the game (repetition, fifty moves, stalemate, too little material), now or down a level line, gives way to the best move that does not, if that costs at most 30 centipawns. Balanced is the engine's own pick.">Playstyle</span>
+              data-tooltip="A character, not a strength - eleven of them, chosen among the lines the engine already found. Never at a cost: at most 35 centipawns, or on a human net two thirds of the top move's probability, so even Disrespect only plays moves the engine calls equal to the best. Balanced is the engine's own pick.">Playstyle</span>
         <select id="qs_playstyle" aria-labelledby="qs_playstyle_lbl" class="browser-default">
             <option data-i18n="panel.style_balanced" value="balanced">Balanced</option>
             <option data-i18n="set.style_attacking" value="attacking">Attacking</option>

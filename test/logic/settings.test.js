@@ -4019,9 +4019,8 @@ const G7 = (() => {
        (psrc.match(/\.concat\(config\.playstyle === 'fighter' \? \['fighter'\] : \[\]\)/g) || []).length === 2);
     ok('SIMP-FIGHTER: both style selects offer Fighter; the settings page has no contempt row or registration',
        [gh, ph].every(h => /<option data-i18n="set\.style_fighter" value="fighter">Fighter<\/option>/.test(h)) && !/contempt/.test(gh + gj));
-    const locs = fs.readdirSync(ROOT + '/src/i18n/locales').map(f => JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8')));
-    ok('SIMP-FIGHTER: the style tooltip names the 30 centipawns in every language',
-       locs.every(l => /30/.test(l['set.tip.playstyle'])));
+    ok('SIMP-FIGHTER: the long text of the style names the 30 centipawns',
+       /<a id="playstyle"><\/a>[^]*?at most 30 centipawns[^]*?<a id=/.test(fs.readFileSync(ROOT + '/docs/settings.md', 'utf8')));
 }
 // ---- SIMP-TBSHOW: Tablebase Display lives in the panel alone, which covers everything the settings row did ----
 {

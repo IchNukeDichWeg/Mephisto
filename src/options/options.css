@@ -94,6 +94,10 @@ main .row > .col.m9 { float: none; width: auto; margin: 0; padding: 0; }
 
 .set-note { margin: 8px 0 4px; font-size: var(--fs-m); line-height: 1.5; color: var(--mp-mute); }
 .set-note b { color: var(--mp-dim); }
+.set-warn, .set-warn b { color: var(--mp-warn); }
+.set-details { margin: 8px 0; font-size: var(--fs-m); color: var(--mp-mute); }
+.set-details > summary { width: fit-content; cursor: pointer; }
+.set-details > summary:hover { color: var(--mp-text); }
 .set-note code { padding: 1px 5px; border-radius: 3px; background: var(--mp-hair); font: var(--fs-s) ui-monospace, Menlo, monospace; }
 
 .set-row {

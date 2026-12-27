@@ -1177,7 +1177,8 @@ function relay(extra = {}, src = '') {
     for (const f of fs.readdirSync(ROOT + '/src/i18n/locales')) {
         const loc = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8'));
         for (const k of ['set.tip.tb_local', 'set.tip.with_7_or_fewer_pieces', 'panel.tip.with_7_or_fewer_pieces']) {
-            if ((loc[k].match(/lichess/g) || []).length < 2 || !/5/.test(loc[k])) bad.push(f + ' ' + k);
+            // the folder picker's help names the request; the online lookup stands in the help of Tablebase and in docs/settings.md
+            if ((loc[k].match(/lichess/g) || []).length < (k === 'set.tip.tb_local' ? 1 : 2) || !/5/.test(loc[k])) bad.push(f + ' ' + k);
         }
         if (!/DTZ/.test(loc['set.tip.with_7_or_fewer_pieces'])) bad.push(f + ' DTZ');
     }
@@ -1416,7 +1417,7 @@ function relay(extra = {}, src = '') {
        /lib\/engine/.test(row) && !/585/.test(row) && /before anything is written/.test(row), row);
     const bad = fs.readdirSync(ROOT + '/src/i18n/locales').filter(f => {
         const v = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/' + f, 'utf8'))['set.note.updates'] || '';
-        return /585/.test(v) || !/<b>7 (MB|Mo|МБ)<\/b>/.test(v); });
+        return /585/.test(v) || !/\b7 (MB|Mo|МБ)/.test(v); });
     ok('SYSB-4: no locale\'s Updates note compares the download with 585 MB any more; each says about 7 MB', bad.length === 0, bad);
     ok('SYSB-4: ...nor does the page\'s own fallback text', !/585/.test(fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8')));
 })().catch(e => { fails++; console.log('FAIL SYSB-4 checks threw: ' + (e && e.stack || e)); });

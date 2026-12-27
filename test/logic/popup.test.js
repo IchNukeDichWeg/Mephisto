@@ -11607,9 +11607,6 @@ const G1 = (() => {
            .replace('{source}', de['panel.humanize'])
            .replace('{suffix}', ' · ' + de['panel.eta.cat.second'])
        && shown.some(t => t.includes(`(${de['panel.clock_mode']})`)) && shown.some(t => t.includes(de['panel.eta.cat.guard_held'])), english.length ? english : shown.slice(0, 3));
-    const tips = ['de', 'fr', 'ja'].map(l => JSON.parse(fs.readFileSync(ROOT + `/src/i18n/locales/${l}.json`, 'utf8')))
-        .map(d => d['set.tip.humanize_guards'].includes(d['panel.eta.cat.guard_held']) && !d['set.tip.humanize_guards'].includes('guard held'));
-    ok('POPUP3-VIS-5 (3.1.343): the Humanize Guards tip quotes the countdown text the panel really shows', tips.every(Boolean), tips);
 }
 // Audit 3.1.343 POPUP3-RARE-2: Maia and Elite Leela put the one position eval on every line, so the gap
 // between their top two lines is always 0. The Complexity Clock read that as a hard position (1.6x on every

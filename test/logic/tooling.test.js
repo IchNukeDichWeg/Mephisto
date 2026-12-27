@@ -1814,3 +1814,13 @@ console.log(JSON.stringify({on: flags({len: 60, only: ['H30+0', 'T30+0']}), on75
            r.status === 0 && r.stdout.includes('net of ' + fs.statSync(ROOT + '/manifest.json').size) && /Maia natural hangs/.test(r.stdout), r);
     } finally { fs.rmSync(tmp, {recursive: true, force: true}); }
 })();
+// ---- the help under a setting is short; what it leaves out stands in docs/settings.md, one anchor for each More link ----
+{
+    const html = ['general/general', 'appearance/appearance'].map(f => fs.readFileSync(`${ROOT}/src/options/pages/settings/${f}.html`, 'utf8')).join('');
+    const helps = [...html.matchAll(/data-i18n-help="set\.tip\.([^"]+)"( data-more)?/g)], more = helps.filter(m => m[2]).map(m => m[1]).sort();
+    const docs = fs.readFileSync(ROOT + '/docs/settings.md', 'utf8'), anchors = [...docs.matchAll(/^<a id="([^"]+)"><\/a>$/gm)].map(m => m[1]).sort();
+    ok('HELP: every More link has its text in docs/settings.md, and nothing there is without a link', more.length > 50 && more.join() === anchors.join(),
+       [more.filter(k => !anchors.includes(k)), anchors.filter(k => !more.includes(k))]);
+    const en = JSON.parse(fs.readFileSync(ROOT + '/src/i18n/locales/en.json', 'utf8')), long = helps.map(m => en['set.tip.' + m[1]]).filter(t => t.length > 450);
+    ok('HELP: no help is longer than 450 characters, except the four ways of the error model', long.length === 1 && long[0] === en['set.tip.humanize_model'], long.map(t => t.slice(0, 40)));
+}
