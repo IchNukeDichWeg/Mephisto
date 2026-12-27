@@ -40,44 +40,42 @@ const matches = async (buf, entry) => buf.byteLength === entry.size && await sha
 const bundled = (url) => fetch(url).then(r => (r.ok ? r.arrayBuffer() : null)).catch(() => null);
 
 // sized by the MANIFEST: exact progress, and an oversized answer is cut off instead of filling memory
-async function download(urls, entry, file, onNote) {
+async function download(url, entry, file, onNote) {
     const out = new Uint8Array(entry.size);
     let got = 0, shown = 0;
-    for (const url of urls) {
-        const ctl = new AbortController();
-        let timer;
-        const arm = () => { clearTimeout(timer); timer = setTimeout(() => ctl.abort(), STALL_MS); };
-        arm();
-        try {
-            const r = await fetch(url, {signal: ctl.signal}).catch(() => {
-                throw coded('MPH-N01', ctl.signal.aborted ? `${file}: no answer from the download host in ${STALL_MS / 1000} s`
-                    : `${file} is not bundled and could not be downloaded (offline, or the download host is blocked)`);
+    const ctl = new AbortController();
+    let timer;
+    const arm = () => { clearTimeout(timer); timer = setTimeout(() => ctl.abort(), STALL_MS); };
+    arm();
+    try {
+        const r = await fetch(url, {signal: ctl.signal}).catch(() => {
+            throw coded('MPH-N01', ctl.signal.aborted ? `${file}: no answer from the download host in ${STALL_MS / 1000} s`
+                : `${file} is not bundled and could not be downloaded (offline, or the download host is blocked)`);
+        });
+        if (!r.ok) throw coded('MPH-N01', `${file} could not be downloaded: HTTP ${r.status}`);
+        const reader = r.body.getReader();
+        for (;;) {
+            const {done, value} = await reader.read().catch(e => {
+                // a cut after the headers is a bare TypeError; same "try again" case as a stall
+                throw coded('MPH-N02', ctl.signal.aborted
+                    ? `${file} download stalled at ${got} of ${entry.size} bytes (nothing for ${STALL_MS / 1000} s)`
+                    : `${file} download broke off at ${got} of ${entry.size} bytes (${e})`);
             });
-            if (!r.ok) throw coded('MPH-N01', `${file} could not be downloaded: HTTP ${r.status}`);
-            const reader = r.body.getReader();
-            for (;;) {
-                const {done, value} = await reader.read().catch(e => {
-                    // a cut after the headers is a bare TypeError; same "try again" case as a stall
-                    throw coded('MPH-N02', ctl.signal.aborted
-                        ? `${file} download stalled at ${got} of ${entry.size} bytes (nothing for ${STALL_MS / 1000} s)`
-                        : `${file} download broke off at ${got} of ${entry.size} bytes (${e})`);
-                });
-                if (done) break;
-                arm();
-                if (got + value.byteLength > entry.size) {
-                    reader.cancel().catch(() => {});
-                    throw coded('MPH-N02', `${file} is larger than the ${entry.size} bytes the manifest lists - refused`);
-                }
-                out.set(value, got);
-                got += value.byteLength;
-                if (Date.now() - shown >= NOTE_EVERY_MS) {
-                    shown = Date.now();
-                    onNote?.(`mephisto-download ${file} ${got} ${entry.size}`);
-                }
+            if (done) break;
+            arm();
+            if (got + value.byteLength > entry.size) {
+                reader.cancel().catch(() => {});
+                throw coded('MPH-N02', `${file} is larger than the ${entry.size} bytes the manifest lists - refused`);
             }
-        } finally {
-            clearTimeout(timer);
+            out.set(value, got);
+            got += value.byteLength;
+            if (Date.now() - shown >= NOTE_EVERY_MS) {
+                shown = Date.now();
+                onNote?.(`mephisto-download ${file} ${got} ${entry.size}`);
+            }
         }
+    } finally {
+        clearTimeout(timer);
     }
     if (got !== entry.size) throw coded('MPH-N02', `${file} download stopped at ${got} of ${entry.size} bytes`);
     onNote?.(`mephisto-download ${file} ${got} ${entry.size}`);   // the throttle can swallow 100%
@@ -153,9 +151,7 @@ async function fetchModelOnce(dir, file, onNote) {
     } catch (e) { stale = true; }   // an unreadable entry (damaged blob) would fail every later load
     if (stale) await cache.delete(url).catch(() => {});
     onNote?.(`downloading ${file}`);
-    // over GitHub's 2 GB asset limit: <name>.partN (none is today)
-    const urls = entry.parts ? Array.from({length: entry.parts}, (_, i) => `${url}.part${i}`) : [url];
-    const buf = await download(urls, entry, file, onNote);
+    const buf = await download(url, entry, file, onNote);
     if (!await matches(buf, entry)) {
         throw coded('MPH-N03', `${file} failed its SHA-256 check against the engine manifest - not used, not kept`);
     }

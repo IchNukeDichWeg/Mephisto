@@ -403,35 +403,6 @@ const runNodeEnv = (env, ...args) => new Promise(res => require('child_process')
         ok('RELEASETOOLS-3: ...and so does a missing .part0', first.status === 1 && /m\.nnue: \.partN files are not contiguous \(no \.part0\)/.test(first.stderr), first);
     } finally { fs.rmSync(tmp, {recursive: true, force: true}); }
 })().catch(e => { fails++; console.log('FAIL RELEASETOOLS-3 checks threw: ' + (e && e.stack || e)); });
-// ---- audit 3.1.331 RELEASETOOLS-4: the over-2-GiB split is staged by streaming, never one readFileSync of the whole net ----
-(async () => {
-    const path = require('path');
-    const bm = fs.readFileSync(ROOT + '/tools/release/build-engines-manifest.mjs', 'utf8');
-    const branch = bm.slice(bm.indexOf('if (e.parts) {', bm.indexOf('fs.mkdirSync(o.out')), bm.indexOf('} else if (src.length === 1)')).replace(/\/\/.*$/gm, '');
-    // a whole net over 2 GiB cannot go through fs.readFileSync (ERR_FS_FILE_TOO_LARGE); run end to end on a sparse 2.3 GB file
-    ok('RELEASETOOLS-4: the split branch reads its sources as streams, not with readFileSync',
-       branch.length > 0 && !/readFileSync/.test(branch) && /createReadStream/.test(branch), branch.slice(0, 200));
-    // the real builder with the limits shrunk to bytes and the GitHub read stubbed (unpublished tag), on a two-part git split
-    const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'rt4-'));
-    try {
-        const root = path.join(tmp, 'root'), out = path.join(tmp, 'stage'), d = path.join(root, 'lib/engine/x');
-        fs.mkdirSync(d, {recursive: true}); fs.mkdirSync(path.join(root, 'src/offscreen'), {recursive: true});
-        const bytes = Buffer.from('abcdefghijklmnopqrstuvwxyz0123'); // 30 bytes: git parts of 13 + 17, staged at 8 -> 8/8/8/6
-        fs.writeFileSync(path.join(d, 's.nnue.part0'), bytes.subarray(0, 13)); fs.writeFileSync(path.join(d, 's.nnue.part1'), bytes.subarray(13));
-        const small = bm.replace(/^#!.*\n/, 'globalThis.fetch = async () => ({status: 404, ok: false});\n')
-            .replace(/^const ASSET_LIMIT = .*$/m, 'const ASSET_LIMIT = 10;').replace(/^const PART_BYTES = .*$/m, 'const PART_BYTES = 8;');
-        fs.writeFileSync(path.join(tmp, 'bm.mjs'), small);
-        const r = await new Promise(res => require('child_process').execFile(process.execPath,
-            [path.join(tmp, 'bm.mjs'), '--root', root, '--tag', 'zz-v1', '--out', out], {encoding: 'utf8', timeout: 300000},
-            (e, stdout, stderr) => res({status: e ? e.code : 0, stderr})));
-        const staged = fs.existsSync(out) ? fs.readdirSync(out).sort() : [];
-        const man = JSON.parse(fs.readFileSync(path.join(root, 'src/offscreen/engine-assets.json'), 'utf8')).files['s.nnue'] || {};
-        ok('RELEASETOOLS-4: ...the joined bytes come out re-split at PART_BYTES, as many parts as the manifest names',
-           r.status === 0 && man.parts === 4 && JSON.stringify(staged) === '["s.nnue.part0","s.nnue.part1","s.nnue.part2","s.nnue.part3"]'
-           && Buffer.concat(staged.map(f => fs.readFileSync(path.join(out, f)))).equals(bytes)
-           && staged.slice(0, 3).every(f => fs.statSync(path.join(out, f)).size === 8), {r, staged, man});
-    } finally { fs.rmSync(tmp, {recursive: true, force: true}); }
-})().catch(e => { fails++; console.log('FAIL RELEASETOOLS-4 checks threw: ' + (e && e.stack || e)); });
 (() => {
     // The click table is compared against a hand's p50 line, so dwell and hold must be p50s too.
     // Drive the REAL row loop with canned clicks whose hold/dwell are right-skewed like a lognormal.
@@ -1497,7 +1468,8 @@ print(json.dumps(out))
 // ---- G8: tools/release/build-engines-manifest.mjs end to end with the GitHub reads stubbed ----
 (async () => {
     const path = require('path'), os = require('os'), crypto = require('crypto');
-    const bm = fs.readFileSync(ROOT + '/tools/release/build-engines-manifest.mjs', 'utf8');
+    const real = fs.readFileSync(ROOT + '/tools/release/build-engines-manifest.mjs', 'utf8');
+    let bm = real;
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'g8bm-'));
     const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
     // api: url suffix -> JSON body (null = 404); the builder only ever GETs
@@ -1534,11 +1506,22 @@ print(json.dumps(out))
         const stale = await run(published, ['--check', '--root', root]);
         ok('G8: ...and when the manifest and the disk disagree (both directions, nothing about .js glue)',
            stale.status === 1 && /a\.nnue: on disk, not in the manifest/.test(stale.stderr) && /gone\.nnue: in the manifest, not on disk/.test(stale.stderr) && !/glue/.test(stale.stderr), stale.stderr);
+        const staleText = fs.readFileSync(manifest, 'utf8');
+        bm = bm.replace(/^const ASSET_LIMIT = [^;]*;/m, 'const ASSET_LIMIT = 2;');
+        const over = await run({}, ['--root', root, '--tag', 'e-v2']);
+        bm = real;
+        ok('G8: a file over GitHub\'s limit for one release file stops a rewrite before the manifest is written',
+           over.status === 1 && /a\.nnue: 3 bytes, over GitHub's 2 GiB limit/.test(over.stderr) && fs.readFileSync(manifest, 'utf8') === staleText, over.stderr);
         const taken = await run({'/releases/tags/e-v1': {assets: []}}, ['--root', root, '--tag', 'e-v1']);
         ok('G8: a rewrite refuses a published tag that lacks the bytes and names the next tag',
            taken.status === 1 && /--tag e-v1 is already published and does not hold 1 of these files \(a\.nnue\) -- pass a new --tag, e\.g\. e-v2/.test(taken.stderr), taken.stderr);
         const reuse = await run({'/releases/tags/m-v1': {assets: [{name: 'a.nnue', digest: 'sha256:' + sha('abc')}]}}, ['--root', root, '--tag', 'e-v2', '--reuse', 'm-v1']);
         const man = JSON.parse(fs.readFileSync(manifest, 'utf8'));
+        // a net that git holds in parts goes up as one file
+        for (const [i, text] of ['ab', 'cd'].entries()) fs.writeFileSync(path.join(root, `lib/engine/x/split.nnue.part${i}`), text);
+        const out = path.join(tmp, 'stage'), split = await run({}, ['--root', root, '--tag', 'e-v2', '--out', out]);
+        eq('G8: --out holds every file the new tag needs, a net in .partN files joined',
+           [split.status, fs.readdirSync(out).sort().map(f => [f, fs.readFileSync(path.join(out, f), 'utf8')])], [0, [['a.nnue', 'abc'], ['split.nnue', 'abcd']]]);
         ok('G8: a rewrite keeps the --reuse tag for bytes already published there, and lists only *.nnue / *.onnx',
            reuse.status === 0 && man.repo === 'IchNukeDichWeg/Mephisto' && JSON.stringify(man.files) === JSON.stringify({'a.nnue': {dir: 'lib/engine/x', size: 3, sha256: sha('abc'), tag: 'm-v1'}}), [reuse, man]);
     } finally { fs.rmSync(tmp, {recursive: true, force: true}); }

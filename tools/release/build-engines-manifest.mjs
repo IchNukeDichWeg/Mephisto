@@ -8,7 +8,7 @@
 //   node tools/release/build-engines-manifest.mjs --tag engines-v1 --reuse models-v1
 //        rewrite the manifest; files already on a --reuse release with the SAME sha256 keep that tag
 //   node tools/release/build-engines-manifest.mjs --tag engines-v1 --reuse models-v1 --out ../engines-v1
-//        ...and copy/join/split every file that needs the NEW tag into ../engines-v1 for upload
+//        ...and copy or join every file that needs the NEW tag into ../engines-v1 for upload
 //
 // Options: --root <extension dir> (default: two levels above this file). Nothing here writes to
 // GitHub: --check, --reuse and the --tag guard only READ a release's asset list (name, size, digest)
@@ -31,10 +31,7 @@ const REPO = 'IchNukeDichWeg/Mephisto';
 const ENGINE_DIR = 'lib/engine';
 const MANIFEST = 'src/offscreen/engine-assets.json';
 const REMOTE = /^(.+\.(?:nnue|onnx))(?:\.part(\d+))?$/;
-// GitHub: every file in a release must be under 2 GiB. The biggest net today is 109 MB, so this
-// splits nothing -- it exists so a future net cannot produce a release that fails at upload time.
-const ASSET_LIMIT = 2 * 1024 ** 3 - 1;
-const PART_BYTES = 1024 ** 3;   // plain byte splits, the same .partN convention git already forces
+const ASSET_LIMIT = 2 * 1024 ** 3 - 1;   // GitHub's, for one file of a release; the largest net has 159.5 MB
 
 function args(argv) {
     const o = {tag: 'engines-v1', reuse: [], out: null, check: false,
@@ -108,13 +105,6 @@ async function latestTag() {
     return String((await r.json()).tag_name || '');
 }
 
-// Does `assets` hold manifest entry `e` under `name`? A split file is checked part by part for presence
-// only: the manifest pins the joined bytes, which no single asset carries.
-function holds(assets, name, e) {
-    if (e.parts) return Array.from({length: e.parts}, (_, p) => `${name}.part${p}`).every(a => a in assets);
-    return assets[name] === e.sha256;
-}
-
 const mb = (n) => (n / 1e6).toFixed(1).padStart(8) + ' MB';
 
 async function main() {
@@ -131,13 +121,12 @@ async function main() {
     const started = Date.now();
     for (const [i, name] of names.entries()) {
         const {size, sha256} = await hashFiles(found[name].sources);
+        if (size > ASSET_LIMIT) throw new Error(`${name}: ${size} bytes, over GitHub's 2 GiB limit for one release file`);
         const kept = o.check ? have[name]?.tag : o.reuse.find(t => reuse[t][name] === sha256);
-        const e = {dir: found[name].dir, size, sha256, tag: kept || o.tag};
-        if (size > ASSET_LIMIT) e.parts = Math.ceil(size / PART_BYTES);
-        files[name] = e;
+        const e = files[name] = {dir: found[name].dir, size, sha256, tag: kept || o.tag};
         // one line per file: hashing ~1 GB takes a few seconds, and a silent script reads as hung
         console.log(`[${String(i + 1).padStart(2)}/${names.length}] ${((Date.now() - started) / 1000).toFixed(1).padStart(5)}s `
-            + `${mb(size)}  ${e.tag.padEnd(11)} ${e.dir}/${name}${e.parts ? `  SPLIT x${e.parts}` : ''}`);
+            + `${mb(size)}  ${e.tag.padEnd(11)} ${e.dir}/${name}`);
     }
 
     if (o.check) {
@@ -162,7 +151,7 @@ async function main() {
         const missing = [];
         for (const [n, e] of Object.entries(have)) {
             if (!published[e.tag]) missing.push(`${n}: release ${e.tag} is not published`);
-            else if (!holds(published[e.tag], n, e)) missing.push(`${n}: release ${e.tag} has no asset of that name with this sha256`);
+            else if (published[e.tag][n] !== e.sha256) missing.push(`${n}: release ${e.tag} has no asset of that name with this sha256`);
         }
         if (missing.length) {
             console.error(`\n!! ${MANIFEST} names bytes its releases do not hold -- publish them, or rebuild with a new --tag:\n  ` + missing.join('\n  '));
@@ -185,7 +174,7 @@ async function main() {
     // Never pin new bytes to a tag that is already out: its assets are what installs download.
     const target = await releaseAssets(o.tag);
     if (target) {
-        const absent = names.filter(n => files[n].tag === o.tag && !holds(target, n, files[n]));
+        const absent = names.filter(n => files[n].tag === o.tag && target[n] !== files[n].sha256);
         if (absent.length) throw new Error(`--tag ${o.tag} is already published and does not hold ${absent.length} of these files `
             + `(${absent.slice(0, 3).join(', ')}${absent.length > 3 ? ', ...' : ''}) -- pass a new --tag, e.g. ${o.tag.replace(/\d+$/, d => +d + 1)}`);
     }
@@ -205,38 +194,21 @@ async function main() {
     }
     console.log('per directory (what a fresh slim install downloads the first time that engine runs, at most):');
     for (const d of [...new Set(names.map(n => files[n].dir))]) console.log(`  ${d.padEnd(34)}${mb(sum(e => e.dir === d))}`);
-    const split = names.filter(n => files[n].parts);
-    console.log(`over the 2 GiB asset limit (uploaded as .partN): ${split.length ? split.join(', ') : 'none'}`);
 
     if (!o.out) return;
     fs.mkdirSync(o.out, {recursive: true});
     let staged = 0;
     for (const n of names.filter(x => files[x].tag === o.tag)) {
-        const e = files[n], src = found[n].sources;
-        if (e.parts) {
-            // re-split the joined bytes at PART_BYTES, whatever the git split was. Streamed: this branch is
-            // for files over 2 GiB, which fs.readFileSync refuses (ERR_FS_FILE_TOO_LARGE)
-            let p = 0, fd = null, left = 0;
-            try {
-                for (const s of src) for await (let chunk of fs.createReadStream(s)) {
-                    while (chunk.length) {
-                        if (!left) { if (fd !== null) { fs.closeSync(fd); fd = null; } fd = fs.openSync(path.join(o.out, `${n}.part${p++}`), 'w'); left = PART_BYTES; }
-                        const k = Math.min(left, chunk.length);
-                        fs.writeFileSync(fd, chunk.subarray(0, k));
-                        chunk = chunk.subarray(k); left -= k;
-                    }
-                }
-            } finally { if (fd !== null) fs.closeSync(fd); }
-            if (p !== e.parts) throw new Error(`${n}: staged ${p} parts, the manifest says ${e.parts}`);
-        } else if (src.length === 1) {
+        const src = found[n].sources;
+        if (src.length === 1) {
             const dst = path.join(o.out, n);
             fs.rmSync(dst, {force: true});
             try { fs.linkSync(src[0], dst); } catch (err) { fs.copyFileSync(src[0], dst); }   // hardlink: no second GB on disk
         } else {
             fs.writeFileSync(path.join(o.out, n), Buffer.concat(src.map(s => fs.readFileSync(s))));   // git parts -> one asset
         }
-        staged += e.size;
-        console.log(`staged ${mb(e.size)}  ${n}`);
+        staged += files[n].size;
+        console.log(`staged ${mb(files[n].size)}  ${n}`);
     }
     console.log(`\n${mb(staged)} staged in ${o.out} for release ${o.tag}. Publish (by hand, once):`);
     // --latest=false: a new release is made "Latest" by default, and the update check reads Latest (BOUNDARY-5)

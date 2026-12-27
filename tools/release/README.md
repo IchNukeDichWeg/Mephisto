@@ -62,9 +62,7 @@ The first run, for `engines-v1`, is:
 
     node tools/release/build-engines-manifest.mjs --tag engines-v1 --reuse models-v1 --out ../engines-v1
 
-A file over GitHub's 2 GiB asset limit is staged as `<name>.partN` (1 GiB parts) and the manifest
-records `parts`, so the loader fetches and joins them. No file is anywhere near that today (the largest
-is 109 MB).
+A file over GitHub's limit of 2 GiB per release file stops the build. The largest net has 159.5 MB.
 
 ## The trade-off
 
