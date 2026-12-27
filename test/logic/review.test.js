@@ -12,7 +12,7 @@ const KEEP = '\nasync function keepGame() {}\nfunction showKept() {}\nvar batchR
 const STRENGTH_VIEW = ['tr', 'esc', 'CLOSEST', 'strengthCard', 'strengthEvidence', 'renderCompareControl', 'renderStrength'];
 // rvModeSync with the buttons it shows, no game loaded and no run going
 const MODE_SYNC = () => 'var running = false, eeHave = true, games = [], is4pcGame = false;\n' + declsOf(reviewSource(), ['reviewMode', 'runButtons', 'rvModeSync']);
-const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', 'runButtons', 'beginRun', 'endRun', 'askClassifier']) + '\nvar eeHave = true, fillThinkTime = typeof fillThinkTime === "function" ? fillThinkTime : () => {}, incrementFromTimeControl = typeof incrementFromTimeControl === "function" ? incrementFromTimeControl : () => 0, disposeRig = typeof disposeRig === "function" ? disposeRig : () => {}, picked4pcText = (box) => box;' + KEEP;
+const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', 'runButtons', 'beginRun', 'folded', 'foldSetup', 'showReport', 'endRun', 'askClassifier']) + '\nvar eeHave = true, fillThinkTime = typeof fillThinkTime === "function" ? fillThinkTime : () => {}, incrementFromTimeControl = typeof incrementFromTimeControl === "function" ? incrementFromTimeControl : () => 0, disposeRig = typeof disposeRig === "function" ? disposeRig : () => {}, picked4pcText = (box) => box;' + KEEP;
 
 // ---- Game Review move classification, executed against the real core -------------------------
 // The published chess.com scheme (user call 2026-08-15): Brilliant, Great, Book, Best, Excellent,
@@ -714,7 +714,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
     const src = reviewSource();
     ok('the rating is stamped on the report and read back from it',
        /opts\.humanLevel = level;/.test(src) && /humanLevel: opts\.humanLevel,/.test(src) && /const band = report\.humanLevel \?\? /.test(src));
-    ok('re-entry redraws the batch table', /parsePgnBox\(\); \}\s*renderReport\(\);\s*renderBatch\(\);\s*\}/.test(src));
+    ok('re-entry redraws the batch table', /parsePgnBox\(\); \}\s*renderReport\(\);\s*renderBatch\(\);/.test(src));
 }
 // ---- audit 3.1.328 REVIEW-1: the HTML export leaves hidden sections out ----
 {
@@ -4762,8 +4762,8 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
     const cols = (/grid-template-columns:\s*([^;]+);/.exec(row) || [])[1] || '';
     const cap = (/--rv-board-cap:\s*calc\(100vh - (\d+)px\)/.exec(row) || [])[1];
     // two 20px player strips, two 6px row gaps, the nav row's 10px margin and 30px buttons
-    ok('SHOT-REVIEW-1: the board track is capped by the window height, with room for the strips and the nav row (92px)',
-       /^34px minmax\(300px, var\(--rv-board-cap\)\) minmax\(290px, 1fr\)$/.test(cols.trim()) && +cap >= 92, [cols, cap]);
+    ok('SHOT-REVIEW-1: the board track is capped by the window height, with room for the strips, the nav row (92px) and the names (108px)',
+       /^34px minmax\(300px, var\(--rv-board-cap\)\) minmax\(290px, 1fr\)$/.test(cols.trim()) && +cap >= 200, [cols, cap]);
     ok('SHOT-REVIEW-1: ...the export lifts the cap to the board it carries', /\.rv-boardrow \{ --rv-board-cap: max-content; \}/.test(declSrc(rsrc, 'EXPORT_RESET'))); }
 // ---- audit 3.1.343 SHOT-REVIEW-10: the player-colour dots and the title badge read in both themes ----
 {
@@ -5936,7 +5936,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
             const Core = {parsePgn: () => [], formatDate: String};
             const $ = () => null;   // another options page is up: no review element exists
             const esc = String, tr = (k, d) => d, detectVariantFrom = () => '', selectedGame = () => games[0];
-            function markGameRules() {} function runButtons() {}
+            function markGameRules() {} function runButtons() {} function foldSetup() {}
             ${declsOf(rj, ['awayStatus', 'statusLine', 'note'])}
             ${declSrc(rj, 'spaced')}
             ${declSrc(rj, 'parsePgnBox')}

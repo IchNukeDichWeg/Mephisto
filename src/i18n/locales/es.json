@@ -1474,6 +1474,7 @@
   "rv.rules_standard": "ajedrez normal",
   "rv.judged_rated": "Comparado con {model} a {band}. No dice si una jugada fue buena, solo lo esperable que era en una persona con ese rating.",
   "rv.judged": "Comparado con {model}. No dice si una jugada fue buena, solo lo esperable que era según las partidas humanas de las que aprendió.",
+  "rv.change_game": "Cambiar partida",
   "set.rodent_personality": "Personalidad",
   "set.rodent_personality_default": "Predeterminada del motor",
   "set.tip.rodent_personality": "El estilo de juego de Rodent IV, enviado como su opción UCI `Personality`. Cada una carga un archivo de personalidad incluido con el motor: valores de las piezas, pesos de ataque y de estructura de peones y, en algunas, una búsqueda deliberadamente más débil. La predeterminada del motor no carga ninguno. Solo Rodent IV lee este ajuste; se aplica desde la siguiente búsqueda.",

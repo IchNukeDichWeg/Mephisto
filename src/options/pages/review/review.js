@@ -745,7 +745,7 @@ function countClasses(moves, color) {
 function syncToc() {
     for (const a of document.querySelectorAll('#toc a[href^="#rv-"]')) {
         const sec = document.getElementById(a.getAttribute('href').slice(1));
-        a.parentElement.classList.toggle('hidden', !sec || sec.classList.contains('hidden'));
+        a.parentElement.classList.toggle('hidden', !sec || ['hidden', 'rv-fold'].some(c => sec.classList.contains(c)));
     }
 }
 function watchToc() {
@@ -1987,6 +1987,7 @@ function loadPgnText(text) {
     // '' would wipe `games` and throw on the missing picker row, and that TypeError came back in red
     // on the next visit. The text is dropped; the revisit starts from its own state.
     if (!el) return;
+    foldSetup(false);
     el.value = text;
     parsePgnBox();
 }
@@ -2143,6 +2144,24 @@ function beginRun() {
     // Fit's buttons name the old report's players, and its line speaks of the old report
     for (const id of ['rv_fit_pick', 'rv_fit_status']) $(id)?.classList.add('hidden');
 }
+// After the review of one game the game and its settings fold away, and "Change game" on the report brings them
+// back. A batch goes on to the next pick, and a chess.com review says how it went among the settings: both stay
+// open. The state outlives the page's DOM, as the report does.
+let folded = false;
+function foldSetup(on) {
+    folded = on;
+    for (const id of ['rv-game', 'rv-analysis']) $(id)?.classList.toggle('rv-fold', on);
+    $('rv_change')?.classList.toggle('hidden', !on);
+}
+function changeGame() {
+    foldSetup(false);
+    $('rv_pgn').focus();
+}
+// the end of a run; it may end while another options page is open
+function showReport() {
+    foldSetup(!batchReports && !report.ccr);
+    $('rv-report')?.scrollIntoView({behavior: 'smooth', block: 'start'});
+}
 function endRun(rig) {
     disposeRig(rig);
     running = cancel = false;
@@ -2219,7 +2238,7 @@ async function onRun(all = false) {
         renderBatch();
         progress(1, batch ? tr('rv.p_games_done', '{n} games analysed', {n: done.length}) : tr('rv.p_done', 'done'));
         noteRunEnd(done, skipped, list.length, engineFailure);
-        $('rv-report')?.scrollIntoView({behavior: 'smooth', block: 'start'});
+        showReport();
     } catch (e) {
         if (cancel) note(stoppedNote());
         else note(String(e.message || e), true);
@@ -2678,8 +2697,7 @@ async function runEeReview(eeSync, charmSync) {
         // an older engine's warning stays until a run that used the model clears it
         if (verdict.charmUnused) charmSay(tr('rv.charm_unused', 'Tricky was not graded: v{v} of the explanation engine could not use this model. Check for update.', {v: eeInstalled}), true);
         else if (charm) charmSync();
-        // optional: ended on another options page, there is no report to scroll to
-        $('rv-report')?.scrollIntoView({behavior: 'smooth', block: 'start'});
+        showReport();
     } catch (e) {
         note(cancel ? stoppedNote() : String(e.message || e), !cancel);
         progress(0, '');
@@ -2745,7 +2763,7 @@ async function askChesscomReview() {
         report = buildCcrReport(review, game);
         renderBatch();
         renderCcrReport(tier);
-        $('rv-report')?.scrollIntoView({behavior: 'smooth', block: 'start'});
+        showReport();
         ccrPane(null, true, true);
         const rt = review.ratings && review.ratings.white != null
             ? tr('rv.ccr_rating', ', ~{w}/{b} rating', {w: review.ratings.white, b: review.ratings.black}) : '';
@@ -3042,6 +3060,7 @@ function probeNativeHosts() {
 
 // Analyse, Stop, and what a finished report can be exported, copied or sent as
 function wireRunButtons() {
+    $('rv_change').addEventListener('click', changeGame);
     $('rv_run').addEventListener('click', () => onRun());
     $('rv_run_all')?.addEventListener('click', () => onRun(true));
     $('rv_stop').addEventListener('click', () => {
@@ -3144,6 +3163,7 @@ function restoreReport() {
         if (!left) { $('rv_pgn').value = report.pgnText || ''; parsePgnBox(); }
         renderReport();
         renderBatch();
+        foldSetup(folded);
     }
     // ...and the 4-player report: the old board object pointed at the replaced page's element
     board4pc = null;

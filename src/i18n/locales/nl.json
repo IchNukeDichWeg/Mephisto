@@ -1474,6 +1474,7 @@
   "rv.rules_standard": "gewoon schaak",
   "rv.judged_rated": "Vergeleken met {model} op {band}. Dit zegt niet of een zet goed was, alleen hoe verwacht hij was van een mens met die rating.",
   "rv.judged": "Vergeleken met {model}. Dit zegt niet of een zet goed was, alleen hoe verwacht hij was op grond van de geleerde mensenpartijen.",
+  "rv.change_game": "Andere partij",
   "set.rodent_personality": "Persoonlijkheid",
   "set.rodent_personality_default": "Standaard van de engine",
   "set.tip.rodent_personality": "De speelstijl van Rodent IV, verstuurd als de UCI-optie `Personality`. Elke persoonlijkheid laadt een bestand dat met de engine wordt meegeleverd: stukwaarden, gewichten voor aanval en pionnenstructuur, en bij sommige een bewust zwakkere zoektocht. De standaard van de engine laadt er geen. Alleen Rodent IV leest deze instelling; ze geldt vanaf de volgende zoektocht.",

@@ -1474,6 +1474,7 @@
   "rv.rules_standard": "échecs standard",
   "rv.judged_rated": "Comparé à {model} à {band}. Cela ne dit pas si un coup était bon, seulement à quel point on l'attendait d'un humain de ce classement.",
   "rv.judged": "Comparé à {model}. Cela ne dit pas si un coup était bon, seulement à quel point on l'attendait d'après les parties humaines apprises.",
+  "rv.change_game": "Changer de partie",
   "set.rodent_personality": "Personnalité",
   "set.rodent_personality_default": "Par défaut du moteur",
   "set.tip.rodent_personality": "Le style de jeu de Rodent IV, envoyé comme son option UCI `Personality`. Chacune charge un fichier de personnalité fourni avec le moteur : valeurs des pièces, poids de l'attaque et de la structure de pions et, pour certaines, une recherche volontairement plus faible. Le réglage par défaut du moteur n'en charge aucun. Seul Rodent IV lit ce réglage ; il s'applique dès la recherche suivante.",

@@ -1474,6 +1474,7 @@
   "rv.rules_standard": "scacchi standard",
   "rv.judged_rated": "Confrontato con {model} a {band}. Non dice se una mossa era buona, solo quanto era attesa da un umano con quel rating.",
   "rv.judged": "Confrontato con {model}. Non dice se una mossa era buona, solo quanto era attesa secondo le partite umane da cui ha imparato.",
+  "rv.change_game": "Cambia partita",
   "set.rodent_personality": "Personalità",
   "set.rodent_personality_default": "Predefinita del motore",
   "set.tip.rodent_personality": "Lo stile di gioco di Rodent IV, inviato come sua opzione UCI `Personality`. Ognuna carica un file di personalità fornito con il motore: valori dei pezzi, pesi di attacco e struttura pedonale e, per alcune, una ricerca volutamente più debole. La predefinita del motore non ne carica nessuno. Solo Rodent IV legge questa impostazione; si applica dalla ricerca successiva.",

@@ -1474,6 +1474,7 @@
   "rv.rules_standard": "normal satranç",
   "rv.judged_rated": "{band} seviyesinde {model} ile karşılaştırıldı. Hamlenin iyi olup olmadığını değil, o reytingdeki bir insandan ne kadar beklendiğini söyler.",
   "rv.judged": "{model} ile karşılaştırıldı. Hamlenin iyi olup olmadığını değil, öğrendiği insan oyunlarına göre ne kadar beklendiğini söyler.",
+  "rv.change_game": "Oyunu değiştir",
   "set.rodent_personality": "Kişilik",
   "set.rodent_personality_default": "Motor varsayılanı",
   "set.tip.rodent_personality": "Rodent IV'ün oyun stili, UCI seçeneği `Personality` olarak gönderilir. Her biri motorla gelen bir kişilik dosyasını yükler: taş değerleri, saldırı ve piyon yapısı ağırlıkları, bazılarında da bilerek zayıflatılmış bir arama. Motor varsayılanı hiçbirini yüklemez. Bu ayarı yalnızca Rodent IV okur; bir sonraki aramadan itibaren geçerlidir.",

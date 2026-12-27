@@ -135,7 +135,7 @@ async function exportDocument() {
     if (retry) paintRetry(); else paintPly(wasAt);
     // Hidden on screen means not part of this report: hidden blocks still hold the last review's markup.
     wrap.querySelectorAll('.hidden').forEach(el => el.remove());
-    wrap.querySelectorAll('.rv-nav, .rv-share, .tooltipped .info-tooltip, #rv_graph_cursor, #rv_clock_cursor, #rv_move_detail, .rv-str-cmp-ctl')
+    wrap.querySelectorAll('.rv-nav, .rv-share, #rv_change, .tooltipped .info-tooltip, #rv_graph_cursor, #rv_clock_cursor, #rv_move_detail, .rv-str-cmp-ctl')
         .forEach(el => el.remove());
 
     const css = exportCss(await Promise.all(EXPORT_CSS.map(inlineText)));

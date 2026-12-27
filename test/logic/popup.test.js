@@ -4376,7 +4376,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
 
     // chess.com's classifier: the run ends while another options page is open
     const said = [];
-    const ee = await run(fn('const tr =') + declsOf(rj, ['offerExport', 'reviewMode', 'runButtons', 'beginRun', 'endRun', 'askClassifier']) + '\nvar eeHave = true, practice = {stop() {}}, fillThinkTime = () => {}, incrementFromTimeControl = () => 0;\n' + clickWiring(rj, 'rv_ee_run'),
+    const ee = await run(fn('const tr =') + declsOf(rj, ['offerExport', 'reviewMode', 'runButtons', 'beginRun', 'folded', 'foldSetup', 'showReport', 'endRun', 'askClassifier']) + '\nvar eeHave = true, practice = {stop() {}}, fillThinkTime = () => {}, incrementFromTimeControl = () => 0;\n' + clickWiring(rj, 'rv_ee_run'),
         ['rv_ee_run', 'rv_run', 'rv_stop'], (away) => ({
             games: [{tags: {}}], note: (t, bad) => said.push([t, !!bad]), eeCached: async () => ({}), eeSync() {}, charmSync() {},
             selectedGame: () => ({tags: {}}), eeTier: () => ({depth: 18, build: 'x', label: 'Card'}),
@@ -4390,7 +4390,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
 
     // chess.com Game Review online: the answer lands while another options page is open
     const ccr = await run(clickWiring(rj, 'rv_ccr_run') + fn('function renderCcrReport(') + fn('function offerExport(')
-                          + (declsOf(rj, ['tr', 'awayStatus', 'statusLine', 'ccrPaneAway', 'ccrPane']) + '\n'),
+                          + (declsOf(rj, ['tr', 'awayStatus', 'statusLine', 'ccrPaneAway', 'ccrPane', 'folded', 'foldSetup', 'showReport']) + '\n'),
         ['rv_ccr_run', 'rv_game_select', 'rv_ccr_out', 'rv_ccr_status', 'rv_ccr_strength', 'rv_ccr_copy',
          'rv_ccr_save', 'rv_ccr_ticket', 'rv_pgn', 'rv-report', 'rv_export', 'rv_fit'], (away) => ({
             selectedGame: () => ({}), ccrConsent: async () => true, buildCcrGame: () => ({}),

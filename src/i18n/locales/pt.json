@@ -1474,6 +1474,7 @@
   "rv.rules_standard": "xadrez normal",
   "rv.judged_rated": "Comparado com {model} em {band}. Não diz se um lance foi bom, apenas o quanto era esperado de um humano com esse rating.",
   "rv.judged": "Comparado com {model}. Não diz se um lance foi bom, apenas o quanto era esperado segundo as partidas humanas com que aprendeu.",
+  "rv.change_game": "Mudar partida",
   "set.rodent_personality": "Personalidade",
   "set.rodent_personality_default": "Padrão do motor",
   "set.tip.rodent_personality": "O estilo de jogo do Rodent IV, enviado como a tua opção UCI `Personality`. Cada uma carrega um ficheiro de personalidade que acompanha o motor: valores das peças, pesos de ataque e de estrutura de peões e, em algumas, uma busca propositalmente mais fraca. O padrão do motor não carrega nenhum. Só o Rodent IV lê esta opção; ela vale a partir da próxima busca.",

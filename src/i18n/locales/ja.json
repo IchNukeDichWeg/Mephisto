@@ -1474,6 +1474,7 @@
   "rv.rules_standard": "通常のチェス",
   "rv.judged_rated": "{model}（{band}）との比較です。良い手かどうかではなく、そのレートの人間がどれだけ指しそうかを示します。",
   "rv.judged": "{model} との比較です。良い手かどうかではなく、学習した人間の対局からどれだけ予想されるかを示します。",
+  "rv.change_game": "対局を変更",
   "set.rodent_personality": "パーソナリティ",
   "set.rodent_personality_default": "エンジンの既定",
   "set.tip.rodent_personality": "Rodent IV の棋風。UCI オプション `Personality` として送信されます。それぞれがエンジン同梱のパーソナリティファイルを読み込みます: 駒の価値、攻撃とポーン構造の重み、一部は意図的に弱めた探索。エンジンの既定では何も読み込みません。この設定を読むのは Rodent IV だけで、次の探索から適用されます。",

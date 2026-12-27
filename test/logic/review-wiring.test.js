@@ -67,7 +67,7 @@ const putPage = (P, next = {all: [], byId: {}}) => { P.all.splice(0, P.all.lengt
     eq('REVIEW-WIRE: ...and the read-only ones still exist and have none', READ_ONLY.filter(id => !controls.includes(id) || map[id]), []);
     eq('REVIEW-WIRE: the listeners of the controls that are no setting', sorted(Object.fromEntries(Object.entries(map).filter(([id]) => !(id in settings)))), sorted({
         rv_pgn: 'input:1', rv_file_btn: 'click:1', rv_file: 'change:1', rv_clip_btn: 'click:1', rv_sample_btn: 'click:1', rv_clear_btn: 'click:1', rv_fetch_btn: 'click:1',
-        rv_game_select: 'change:1', rv_depth_preset: 'change:1', rv_limit_num: 'input:1 change:1', rv_cpu: 'change:1', rv_run: 'click:1', rv_run_all: 'click:1', rv_stop: 'click:1',
+        rv_game_select: 'change:1', rv_depth_preset: 'change:1', rv_limit_num: 'input:1 change:1', rv_cpu: 'change:1', rv_change: 'click:1', rv_run: 'click:1', rv_run_all: 'click:1', rv_stop: 'click:1',
         rv_export: 'click:1', rv_fit: 'click:1', rv_fit_w: 'click:1', rv_fit_b: 'click:1', rv_fit_cancel: 'click:1', rv_ccr_run: 'click:1', rv_ccr_copy: 'click:1', rv_ccr_save: 'click:1',
         rv_ccr_ticket: 'click:1', rv_ee_get: 'click:1', rv_ee_run: 'click:1', rv_ee_update: 'click:1', rv_ee_forget: 'click:1', rv_sf_get: 'click:1', rv_sf_forget: 'click:1',
         rv_charm_get: 'click:1', rv_charm_forget: 'click:1', rv_turning: 'click:1', rv_moves: 'click:1', rv_first: 'click:1', rv_prev: 'click:1', rv_next: 'click:1', rv_last: 'click:1',

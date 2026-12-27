@@ -1474,6 +1474,7 @@
   "rv.rules_standard": "normales Schach",
   "rv.judged_rated": "Verglichen mit {model} bei {band}. Das sagt nicht, ob ein Zug gut war, nur wie sehr er von einem Menschen mit dieser Wertung zu erwarten war.",
   "rv.judged": "Verglichen mit {model}. Das sagt nicht, ob ein Zug gut war, nur wie sehr er nach den gelernten Menschenpartien zu erwarten war.",
+  "rv.change_game": "Andere Partie",
   "set.rodent_personality": "Persönlichkeit",
   "set.rodent_personality_default": "Engine-Standard",
   "set.tip.rodent_personality": "Der Spielstil von Rodent IV, gesendet als dessen UCI-Option `Personality`. Jede lädt eine Persönlichkeitsdatei, die die Engine mitbringt: Figurenwerte, Gewichte für Angriff und Bauernstruktur, bei manchen auch eine absichtlich schwächere Suche. Engine-Standard lädt keine. Nur Rodent IV liest diese Einstellung; sie gilt ab der nächsten Suche.",

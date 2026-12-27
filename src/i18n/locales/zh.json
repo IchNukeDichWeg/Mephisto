@@ -1474,6 +1474,7 @@
   "rv.rules_standard": "国际象棋",
   "rv.judged_rated": "与 {band} 的 {model} 对比。它不说明着法好坏，只说明该等级分的人有多大可能这样走。",
   "rv.judged": "与 {model} 对比。它不说明着法好坏，只说明按其学习过的人类对局有多大可能这样走。",
+  "rv.change_game": "更换棋局",
   "set.rodent_personality": "个性",
   "set.rodent_personality_default": "引擎默认",
   "set.tip.rodent_personality": "Rodent IV 的棋风，作为其 UCI 选项 `Personality` 发送。每种个性加载引擎自带的一个个性文件：子力价值、进攻与兵形结构的权重，部分还会刻意减弱搜索。引擎默认不加载任何文件。只有 Rodent IV 读取此设置；从下一次搜索起生效。",

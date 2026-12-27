@@ -1474,6 +1474,7 @@
   "rv.rules_standard": "zwykłe szachy",
   "rv.judged_rated": "Porównano z {model} przy {band}. Nie mówi to, czy ruch był dobry, tylko jak bardzo był oczekiwany od człowieka z tym rankingiem.",
   "rv.judged": "Porównano z {model}. Nie mówi to, czy ruch był dobry, tylko jak bardzo był oczekiwany według partii ludzi, z których model się uczył.",
+  "rv.change_game": "Zmień partię",
   "set.rodent_personality": "Osobowość",
   "set.rodent_personality_default": "Domyślna silnika",
   "set.tip.rodent_personality": "Styl gry Rodenta IV, wysyłany jako jego opcja UCI `Personality`. Każda wczytuje plik osobowości dołączony do silnika: wartości figur, wagi ataku i struktury pionów, a w niektórych celowo słabsze przeszukiwanie. Domyślna silnika nie wczytuje żadnego. Tylko Rodent IV odczytuje to ustawienie; działa od następnego przeszukiwania.",
