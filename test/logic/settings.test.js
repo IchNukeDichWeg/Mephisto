@@ -2008,8 +2008,8 @@ const HOTKEY_METHODS = ['pullConfigValues', 'onResetConfigValues'];
             importCsv: (f, progress) => { progress({rows: 10, kept: 5}); return new Promise(r => { finish = () => r({kept: 5, rows: 10, site: 'li'}); }); }};
         const c = vm.createContext({PuzzleDB, Chess: function () {}, MephistoI18n: {errText: (k) => `ERR ${k}`, t: (k, d, v) => d.replace(/\{(\w+)\}/g, (m, x) => v[x]), num: (x, d) => Number(x).toFixed(d)}, console: {warn() {}},
             document: {getElementById: (id) => el(id)}, puzzleImport: {running: false, line: ''}, Date});
-        vm.runInContext(declSrc(gj, 'groupDigits') + '\nvar P = class {\n' + generalMethod('initPuzzleDb') + '\n};', c);
-        const init = () => { els = {}; vm.runInContext('new P().initPuzzleDb()', c); return els; };
+        vm.runInContext(declSrc(gj, 'groupDigits') + '\n' + declSrc(gj, 'initPuzzleDb'), c);
+        const init = () => { els = {}; vm.runInContext('initPuzzleDb()', c); return els; };
         const p1 = init();
         p1.puzzle_db_file.files = [{name: 'lichess_db_puzzle.csv'}];
         const run = p1.puzzle_db_file.handlers.change();
@@ -2065,7 +2065,7 @@ const HOTKEY_METHODS = ['pullConfigValues', 'onResetConfigValues'];
         PuzzleDB: {count: async () => ({li: 1, cc: 0}), clear: async () => {},
                    importCsv: () => new Promise((r) => { finish = r; })}});
     vm.runInContext(declSrc(gj, 'groupDigits'), c);
-    const init = vm.runInContext('(function ' + generalMethod('initPuzzleDb').trim() + ')', c);
+    const init = vm.runInContext('(' + declSrc(gj, 'initPuzzleDb') + ')', c);
     init.call({});
     const dis = () => ['puzzle_db_btn', 'puzzle_db_clear_btn', 'puzzle_db_clear_li_btn', 'puzzle_db_clear_cc_btn'].map((id) => els[id].disabled);
     els.puzzle_db_file.files = [{name: 'lichess_db_puzzle.csv'}];
@@ -4184,7 +4184,7 @@ const G7 = (() => {
                    importCsv: async (f, progress) => { progress({rows: 5678, kept: 1234}); return {rows: 2000000, kept: 1500000, site: 'li'}; }}});
     try {
         vm.runInContext(declSrc(gj, 'groupDigits'), c);
-        const init = vm.runInContext('(function ' + generalMethod('initPuzzleDb').trim() + ')', c);
+        const init = vm.runInContext('(' + declSrc(gj, 'initPuzzleDb') + ')', c);
         init.call({});
         await new Promise((r) => setImmediate(r));
         const idle = els.puzzle_db_status.textContent;
@@ -5030,7 +5030,7 @@ const HK = (() => {
     let counts = {li: 1234567, cc: 0};
     const p = general({getElementById: (id) => els[id] || null},
         {MephistoI18n: i18n, PuzzleDB: {count: async () => counts, clear: async () => { counts = {li: 0, cc: 0}; }}});
-    p.page.initPuzzleDb();
+    p.tool('initPuzzleDb');
     await new Promise(r => setTimeout(r, 0));
     const loaded = els.puzzle_db_status.textContent;
     els.puzzle_db_clear_btn = el();
@@ -5039,7 +5039,7 @@ const HK = (() => {
     const q = general({getElementById: (id) => els[id] || null},
         {MephistoI18n: i18n, Intl, confirm: () => true, PuzzleDB: {count: async () => ({...counts, total: counts.li + counts.cc}),
             clear: async () => { removing = els.puzzle_db_status.textContent; counts = {li: 0, cc: 0}; }}});
-    q.page.initPuzzleDb();
+    q.tool('initPuzzleDb');
     els.puzzle_db_clear_btn.fire('click');
     await new Promise(r => setTimeout(r, 0));
     ok('VIS-I18N-8: in German Copy Diagnostics reads "Kopiert - 1\'500 Zeilen…" and the puzzle line groups like the rest of the page (VIS-FORMATS-4)',
@@ -5051,7 +5051,7 @@ const HK = (() => {
        [removing, els.puzzle_db_status.textContent]);
     const g = generalSource();
     const slice = (a, b) => g.slice(g.indexOf(a), g.indexOf(b));
-    const diag = generalMethod('initCopyDiagnostics'), pz = generalMethod('initPuzzleDb');
+    const diag = generalMethod('initCopyDiagnostics'), pz = declSrc(g, 'initPuzzleDb');
     const pop = panelSource();
     ok('GENERALJS-RARE-9: no English template left in the diagnostics and puzzle lines, and no bare toLocaleString() on the page or the book counts',
        !/textContent = [`']/.test(diag) && !/textContent = `/.test(pz) && !/say\([`']/.test(pz) && !/toLocaleString\(\)/.test(g) && !/toLocaleString\(\)/.test(pop),
@@ -5209,7 +5209,7 @@ const HK = (() => {
         PuzzleDB: {count: async (site) => site ? stored[site] : {...stored, total: stored.li + stored.cc},
                    clear: async (site) => { cleared.push(site || 'all'); if (site) stored[site] = 0; else stored.li = stored.cc = 0; }}});
     vm.runInContext(declSrc(gj, 'groupDigits'), c);   // the counts are grouped like the page (VIS-FORMATS-4)
-    const init = vm.runInContext('(function ' + generalMethod('initPuzzleDb').trim() + ')', c);
+    const init = vm.runInContext('(' + declSrc(gj, 'initPuzzleDb') + ')', c);
     init.call({});
     const flush = () => new Promise((r) => setTimeout(r, 5));
     await flush();
@@ -5244,7 +5244,7 @@ const HK = (() => {
                        lines.push(els.puzzle_db_status.textContent);
                        return new Promise((r) => { finish = () => r({rows: 500, kept: 0, site: 'li'}); }); }}});
     vm.runInContext(declSrc(gj, 'groupDigits'), c);
-    const init = vm.runInContext('(function ' + generalMethod('initPuzzleDb').trim() + ')', c);
+    const init = vm.runInContext('(' + declSrc(gj, 'initPuzzleDb') + ')', c);
     init.call({});
     els.puzzle_db_file.files = [{name: 'lichess_db_puzzle.csv', size: 1000}];
     const run = els.puzzle_db_file.fire('change');

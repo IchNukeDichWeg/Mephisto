@@ -1,6 +1,6 @@
 // Logic checks: lib/ and the stores.
 // Run alone with: node test/logic/lib.test.js
-const {fs, vm, ROOT, ok, eq, chessWorld, generalSource, offscreenSource, source} = require('./harness');
+const {fs, vm, ROOT, ok, eq, chessWorld, declSrc, generalSource, offscreenSource, source} = require('./harness');
 const {python} = require('../python');
 // ---- LRU: the entries used last stay ----
 {
@@ -37,10 +37,9 @@ const {python} = require('../python');
 // ---- audit 3.1.331 PUZZLEDB-1: a chess.com daily row whose SAN ends in the game result is imported, not dropped ----
 {
     const c = chessWorld({console}, ['src/scripts/puzzle-db.js']);
-    // the importer's SAN -> UCI, as general.js builds it
+    // the importer's SAN -> UCI, as puzzle-db-ui.js builds it
     const gsrc = generalSource();
-    const g0 = gsrc.indexOf('const sanToUci = (fen, sans) =>'), g1 = gsrc.indexOf('\n                };', g0) + 19;
-    const sanToUci = vm.runInContext('(() => { ' + gsrc.slice(g0, g1) + ' return sanToUci; })()', c);
+    const sanToUci = vm.runInContext('(() => { ' + declSrc(gsrc, 'sanToUci') + ' return sanToUci; })()', c);
     const fen = '2b1r2k/4q1p1/1p5p/1P5P/1N1N4/R1P2RP1/2Q2KP1/4r3 b -';
     const row = (sans) => [fen, 'daily-55', '', fen + ' - 0 1', sans, '', '', '', '', '', ''];
     const rec = (sans) => JSON.stringify(c.PuzzleDB.ccRowToRecord(row(sans), sanToUci));
@@ -402,8 +401,7 @@ const {python} = require('../python');
 {
     const c = chessWorld({console}, ['src/scripts/puzzle-db.js']);
     const gsrc = generalSource();
-    const g0 = gsrc.indexOf('const sanToUci = (fen, sans) =>'), g1 = gsrc.indexOf('\n                };', g0) + 19;
-    const sanToUci = vm.runInContext('(() => { ' + gsrc.slice(g0, g1) + ' return sanToUci; })()', c);
+    const sanToUci = vm.runInContext('(() => { ' + declSrc(gsrc, 'sanToUci') + ' return sanToUci; })()', c);
     const row = (fen, sans) => [fen, 'daily-77', '', fen + ' - 0 1', sans, '', '', '', '', '', ''];
     const rec = (fen, sans) => JSON.stringify(c.PuzzleDB.ccRowToRecord(row(fen, sans), sanToUci));
     // daily-2881 as published: white castles with zeros
