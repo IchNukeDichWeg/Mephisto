@@ -820,10 +820,6 @@ function progress(frac, text) {
     if (t) t.textContent = text ? `${Math.round(frac * 100)}% - ${text}${etaText(frac)}` : '';
 }
 
-// A run can end while another options page is up: its unseen note is kept with the report and
-// shown once on the revisit.
-let lastNote = null;
-
 // A run that ends without its own outcome would leave this on the Game line for good: every run's
 // finally settles it.
 const stoppingNote = () => tr('rv.stopping', 'Stopping after this position\u2026');
@@ -832,16 +828,9 @@ function settleStopNote() {
     if ($('rv_pgn_status')?.textContent === stoppingNote()) note(stoppedNote());
 }
 
-function note(text, bad) {
-    const el = $('rv_pgn_status');
-    lastNote = el ? null : {text: text || '', bad: !!bad, report};
-    if (!el) return;
-    el.textContent = text || '';
-    el.classList.toggle('rv-bad', !!bad);
-}
-
-// ...and so do the classifier's (rv_ee_status) and chess.com's (rv_ccr_status) lines, by element id.
-// chess.com's comes back with its raw-answer pane and buttons, which its text points at.
+// What a run, the classifier or chess.com says while another options page is up is kept by the line's id, with
+// the report of that moment, and shown once on the revisit. Chess.com's comes back with its raw-answer pane and
+// buttons, which its text points at.
 const awayStatus = {};
 function statusLine(id, text, bad) {
     const el = $(id);
@@ -850,6 +839,7 @@ function statusLine(id, text, bad) {
     el.textContent = text || '';
     el.classList.toggle('rv-bad', !!bad);
 }
+function note(text, bad) { statusLine('rv_pgn_status', text, bad); }
 let ccrPaneAway = null;
 function ccrPane(outText, copy, save) {
     const out = $('rv_ccr_out');
@@ -3204,7 +3194,7 @@ function wireBoardNav() {
 
 // Coming back to this page after visiting another one: the module survived, the DOM did not.
 function restoreReport() {
-    const said = lastNote;   // before parsePgnBox writes "N games read." over it
+    const said = awayStatus.rv_pgn_status;   // before parsePgnBox writes "N games read." over it
     // the box as it was left, a run still going or not; one that was emptied still gets the report's own game below
     const left = !!boxText;
     if (left) { $('rv_pgn').value = boxText; parsePgnBox(boxPick, true); }

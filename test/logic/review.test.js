@@ -1355,7 +1355,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
             gameText: (g) => 'pgn' + g.id, run4pcReview() {}, startRig: async () => ({}), selectedGame: () => ({id: 1}), eeCached: async () => null,
             renderCcrReport() {}, runReview: (g) => { dom = null; return runReview(g); }, parsePgnBox: () => c.note(`${batch ? 3 : 1} games read.`)});
         vm.runInContext('var running = false, cancel = false, ccrInFlight = false, is4pcGame = false, report = null, batchReports = null;\n'
-            + 'var games = [{id: 1}, {id: 2}, {id: 3}], lastNote = null, fourpcReport = null, board4pc = null, boxText = "", boxPick = "0";\n' + fn('note')
+            + 'var games = [{id: 1}, {id: 2}, {id: 3}], fourpcReport = null, board4pc = null, boxText = "", boxPick = "0";\n' + fn('awayStatus') + fn('statusLine') + fn('note')
             + fn('renderReport') + fn('tr') + fn('onRun') + fn('addCoachProse') + fn('noteRunEnd') + RUN(), c);
         let threw = null;
         try { await vm.runInContext(`onRun(${batch})`, c); } catch (e) { threw = e; }
@@ -1448,10 +1448,10 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     const el = (id) => (dom[id] = dom[id] || {id, value: '', textContent: '', disabled: false, classList: {add() {}, remove() {}, toggle() {}}, scrollIntoView() {}});
     const store = {rv_variant: '4pc', rv_limit_kind: 'time', rv_limit_time: 500};
     const c = vm.createContext({console, Promise, Error, String, Math, $: el, cfg: (k) => store[k], note() {}, progress() {}, settleStopNote() {},
-        self: {Mephisto4PC: {runReview: async () => ({frames: [{}, {}, {}]}), disconnect() {}}},
+        self: {Mephisto4PC: {runReview: async () => ({frames: [{}, {}, {}]}), disconnect() {}}}, awayStatus: {},
         drawn: [], render4pc: () => { c.drawn.push({box: dom.rv_pgn?.value, board: vm.runInContext('typeof board4pc === "undefined" ? null : board4pc', c)}); },
         parsePgnBox() {}, renderReport() {}, renderBatch() {}});
-    vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, lastNote = null;\n'
+    vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null;\n'
         + 'var fourpcReport = null, fourpcPly = 0, fourpcText = "", board4pc = null, boxText = "", boxPick = "0";\n' + fn('tr') + fn('PER_KIND_KEY') + fn('storedFor') + fn('run4pcReview') + RUN(), c);
     // the real 4-player run, then the board it drew with is left behind on the old page
     el('rv_pgn').value = '[Variant "Teams"]\n1. h2-h3 .. ';
@@ -1692,9 +1692,9 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
                         accuracy: [90, 80], moves: [{ply: 0, seatName: 'Red', token: 'e2-e4', klass: 'best', teamCpAfter: 10}],
                         evals: [{}, {}], seatName: {r: 'Red', b: 'Blue'}}; },
             disconnect(){ disconnects++; } };
-        ` + ['tr', 'lastNote', 'stoppingNote', 'stoppedNote', 'settleStopNote', 'note'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['fourpcReport', 'fourpcText', 'run4pcReview', 'board4pc', 'render4pc', 'watch4pcBoardSize', 'show4pcPly'].map(n => declSrc(rj, n)).join('\n') + RUN() + `
+        ` + ['tr', 'awayStatus', 'statusLine', 'stoppingNote', 'stoppedNote', 'settleStopNote', 'note'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['fourpcReport', 'fourpcText', 'run4pcReview', 'board4pc', 'render4pc', 'watch4pcBoardSize', 'show4pcPly'].map(n => declSrc(rj, n)).join('\n') + RUN() + `
         $('rv_pgn').value = '[Variant "Teams"] 1. e2-e4';
-        self.st = () => ({lastNote, disconnects, running, kept: !!fourpcReport});`, c);
+        self.st = () => ({lastNote: awayStatus.rv_pgn_status || null, disconnects, running, kept: !!fourpcReport});`, c);
     let threw = null;
     try { await c.run4pcReview(); } catch (e) { threw = e.message; }
     const s = c.st();
@@ -1723,7 +1723,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
                         evals: [{}, {}], seatName: {r: 'Red', b: 'Blue'}}; },
             scoreText: (cp) => cp == null ? null : String(cp),   // render4pc prints through it (REVIEW4PC-1)
             disconnect(){} };
-        ` + ['tr', 'lastNote', 'stoppingNote', 'stoppedNote', 'settleStopNote', 'note'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['CLASS_LABEL', 'classLabel', 'fourpcReport', 'fourpcText', 'run4pcReview', 'board4pc', 'render4pc', 'watch4pcBoardSize', 'show4pcPly'].map(n => declSrc(rj, n)).join('\n') + RUN() + `
+        ` + ['tr', 'awayStatus', 'statusLine', 'stoppingNote', 'stoppedNote', 'settleStopNote', 'note'].map(n => declSrc(rj, n)).join('\n') + '\n' + ['CLASS_LABEL', 'classLabel', 'fourpcReport', 'fourpcText', 'run4pcReview', 'board4pc', 'render4pc', 'watch4pcBoardSize', 'show4pcPly'].map(n => declSrc(rj, n)).join('\n') + RUN() + `
         self.st = () => ({head: $('rv4_head').textContent, hidden: hidden.has('rv-4pc'), status: $('rv_pgn_status').textContent,
                           report: !!fourpcReport, text: fourpcText});
         self.paste = (t) => { $('rv_pgn').value = t; };`, c);
@@ -2432,8 +2432,8 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     const rsrc = reviewSource();
     const fn = (name) => declSrc(rsrc, name) + '\n';
     const el = {textContent: 'Stopping after this position\u2026', classList: {toggle() {}}};
-    const c = vm.createContext({$: () => el, report: null, lastNote: null});
-    vm.runInContext(fn('tr') + fn('stoppingNote') + fn('stoppedNote') + fn('note') + fn('settleStopNote'), c);
+    const c = vm.createContext({$: () => el, report: null});
+    vm.runInContext(fn('tr') + fn('awayStatus') + fn('statusLine') + fn('stoppingNote') + fn('stoppedNote') + fn('note') + fn('settleStopNote'), c);
     c.settleStopNote();
     ok('REVIEW-8 (3.1.333): ...which turns the pending note into "Stopped."', el.textContent === 'Stopped.', el.textContent);
     el.textContent = 'Classified'; c.settleStopNote();
@@ -3013,7 +3013,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
         c.pending = () => new Promise(() => {});   // a run still going when the user leaves the page
         vm.runInContext('const Core = self.MephistoReviewCore;'
             + 'let games = [], running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, is4pcGame = false,'
-            + ' lastNote = null, board4pc = null, fourpcReport = null, fourpcText = "";'
+            + ' awayStatus = {}, board4pc = null, fourpcReport = null, fourpcText = "";'
             + 'const mk = ' + mk.toString().replace(/^\(\) => /, '() => ') + ';'
             + 'const $ = (id) => els[id] || (els[id] = mk());'
             + 'const esc = (s) => String(s); function markGameRules() {} let detectVariantFrom = () => ""; function note() {}'
@@ -5958,19 +5958,19 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     try {
         const rj = reviewSource();
         const c = vm.createContext({});
-        vm.runInContext(`let games = ['kept'], report = null, lastNote = null, boxText = '', boxPick = '0';
+        vm.runInContext(`let games = ['kept'], report = null, boxText = '', boxPick = '0';
             const Core = {parsePgn: () => [], formatDate: String};
             const $ = () => null;   // another options page is up: no review element exists
             const esc = String, tr = (k, d) => d, detectVariantFrom = () => '', selectedGame = () => games[0];
             function markGameRules() {} function syncRunAll() {}
-            ${declSrc(rj, 'note')}
+            ${declsOf(rj, ['awayStatus', 'statusLine', 'note'])}
             ${declSrc(rj, 'parsePgnBox')}
             ${declSrc(rj, 'loadPgnText')}
             // the rv_fetch_btn handler's body after its await
             function fetched(text) { try { loadPgnText(text); } catch (e) { note(String(e.message || e), true); } }`, c);
         vm.runInContext('fetched("[White \\"a\\"]\\n\\n1. e4 e5 *")', c);
         ok('REVIEW2-RARE-6: no TypeError is kept to be shown in red on the next visit',
-           vm.runInContext('lastNote', c) === null, vm.runInContext('lastNote', c));
+           !vm.runInContext('awayStatus.rv_pgn_status', c), vm.runInContext('awayStatus.rv_pgn_status', c));
         ok('REVIEW2-RARE-6: ...and the module\'s games are not wiped by parsing the missing box',
            vm.runInContext('games.length === 1 && games[0] === "kept"', c), vm.runInContext('games', c));
     } catch (e) { fails++; console.log('FAIL REVIEW2-RARE-6 threw: ' + (e && e.stack || e)); }
@@ -6011,10 +6011,10 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
             startRig: async () => ({opts: {variant: 'chess'}}),
             runReview: async () => ({positions: [], moves: [], opts: {variant: 'chess'}}),
             eeCached: async () => ({}), eeCommands: () => [], eeElo: () => 1500, applyEeProse: (b) => { b.prose = {ok: true}; }});
-        vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, is4pcGame = false, lastNote = null;\n'
+        vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, is4pcGame = false;\n'
             + 'var eeRun = (a, cmds, o) => { cancel = true; note(stoppingNote()); '   // Stop pressed while the coach runs
             + 'return (o && o.isCancelled && o.isCancelled()) ? Promise.reject(new Error("stopped")) : Promise.resolve({}); };\n'
-            + fn('tr') + fn('stoppingNote') + fn('stoppedNote') + fn('settleStopNote') + fn('note') + fn('onRun') + fn('addCoachProse') + fn('noteRunEnd') + RUN(), r);
+            + fn('tr') + fn('awayStatus') + fn('statusLine') + fn('stoppingNote') + fn('stoppedNote') + fn('settleStopNote') + fn('note') + fn('onRun') + fn('addCoachProse') + fn('noteRunEnd') + RUN(), r);
         await r.onRun();
         const rep = vm.runInContext('report', r);
         ok('REVIEW2-RARE-3: a Stop during the coach keeps the finished analysis without the commentary, and says so',
@@ -6030,7 +6030,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
             buildPositions: () => ({positions: [], moves: []}), sfSearch: async () => {}, EE_MULTIPV: 2, EE_DEPTH: 10,
             cfg: () => false, lookupOpening: async () => ({}), assemble: () => ({}), sfNiceName: () => 'SF', SF16_BUILD: 'y',
             eeCommands: () => [], eeElo: () => null, applyEeVerdict() {}, eeEngineLabel: () => '', eeInstalled: 1, disposeRig() {}});
-        vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, lastNote = null;\n'
+        vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null;\n'
             + 'var eeRun = async () => { cancel = true; return {}; };\n'   // Stop lands as the verdict comes back
             + ['tr', 'awayStatus', 'statusLine', 'stoppingNote', 'stoppedNote', 'settleStopNote', 'note'].map(n => declSrc(rj, n)).join('\n') + '\n\n'
             + declSrc(rj, 'eeSay') + '\n'
@@ -6118,7 +6118,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
             eeCached: () => { reads++; return new Promise(res => pending.push(res)); },
             eeSync() {}, charmSync() {}, eeRow: {sync() {}}, charmRow: {sync() {}}, eeTier: () => ({depth: 18, build: 'sf16', label: 'Card'}), SF16_BUILD: 'sf16',
             sfCached: async () => { searches++; return null; }, cfg: () => false, eeInstalled: 1, disposeRig() {}});
-        vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, lastNote = null;\n'
+        vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null;\n'
             + ['tr', 'awayStatus', 'statusLine', 'stoppingNote', 'stoppedNote', 'settleStopNote', 'note'].map(n => declSrc(rj, n)).join('\n') + '\n\n'
             + declSrc(rj, 'eeSay') + '\n' + handlerSrc, e);
         const first = dom.rv_ee_run.click();
@@ -6162,7 +6162,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
             ccrConsent: async () => { consents++; return true; }, buildCcrGame: () => ({}), ccrPane() {},
             chrome: {runtime: {sendMessage: async () => { sent++; return {error: 'x'}; }}}, MephistoI18n: {errText: (c) => c, t: (k, d, v) => String(d).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? v[x] : m))},
             startRig: async () => { starts++; return null; }, eeCached: async () => { reads++; return null; }, eeSync() {}, charmSync() {}, eeRow: {sync() {}}, charmRow: {sync() {}}, progress() {}});
-        vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null, lastNote = null,'
+        vm.runInContext('var running = false, cancel = false, ccrInFlight = false, report = null, batchReports = null,'
             + ' is4pcGame = false, ccrLastError = "", ccrLastDetail = "", CCR_TIER_SENT = "t";\n'
             + ['tr', 'awayStatus', 'stoppingNote', 'stoppedNote', 'settleStopNote', 'note', 'onRun'].map(n => declSrc(rj, n)).join('\n') + '\n\n'
             + declSrc(rj, 'eeSay') + '\n'
@@ -6179,8 +6179,8 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
         await dom.rv_ee_run.click();
         ok('REVIEW2-RARE-4: ...and Analyse game or the classifier while a chess.com review is out starts nothing and keeps its board',
            starts === 0 && reads === 0 && vm.runInContext('report', e) === prior && vm.runInContext('running', e) === false
-           && /still on its way/.test(dom.rv_pgn_status.textContent) && said.some(s => s.id === 'rv_ee_status' && /still on its way/.test(s.t)),
-           {starts, reads, kept: vm.runInContext('report', e) === prior, note: dom.rv_pgn_status.textContent, said});
+           && said.some(s => s.id === 'rv_pgn_status' && /still on its way/.test(s.t)) && said.some(s => s.id === 'rv_ee_status' && /still on its way/.test(s.t)),
+           {starts, reads, kept: vm.runInContext('report', e) === prior, said});
     } catch (err) { fails++; console.log('FAIL REVIEW2-RARE-4 threw: ' + (err && err.stack || err)); }
 })();
 // ---- audit 3.1.343 SHOT-REVIEW-18: Fit Humanize asks with two named buttons, not a typed 1 or 2 ----
@@ -6193,7 +6193,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
         const c = vm.createContext({String, Object, console,
             MephistoI18n: {t: (k, d, v) => String(k in de ? de[k] : d).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? v[x] : m))},
             prompt: (q) => { prompted.push(q); return '2'; }, fitHumanize: (m, col) => { fits.push(col); return {n: 9, pct: {best: 40}}; },
-            MephistoConfig: {set() {}}, setCfg() {}, lastNote: null,
+            MephistoConfig: {set() {}}, setCfg() {},
             $: (id) => (els[id] = els[id] || {id, textContent: '', hidden: true, on: {},
                 classList: {toggle(k, on) { if (k === 'hidden') els[id].hidden = !!on; }, add(k) { if (k === 'hidden') els[id].hidden = true; }},
                 addEventListener(ev, f) { this.on[ev] = f; }})});
