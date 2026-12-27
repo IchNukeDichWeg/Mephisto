@@ -58,6 +58,7 @@
         "src/popup/chess-utils.js",
         "src/scripts/game-end.js",
         "src/scripts/four-player-board.js",
+        "src/scripts/page-captures.js",
         "src/scripts/content-script.js"
       ]
     },
