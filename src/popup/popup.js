@@ -1965,70 +1965,9 @@ function show_best_move(best) {
 }
 
 function on_engine_best_move(best, threat, isTerminal=false) {
-    if (is_remote()) last_eval.activeLines = last_eval.lines.length;
-    if (isTerminal) {
-        flush_held_eval();   // the search is over: what was held back as shallow is now the final word
-        console.log('EVALUATION:', JSON.stringify(last_eval));   // as text: the console keeps every object it is given
-    }
-    const toplay_side = (turn === 'w') ? 'white' : 'black';
-    // a won variant ends the analysis (the engine knows no exploded king or third check)
-    const vres = variant_result(last_eval.fen, config.variant, last_pos.startFen, last_pos.moves);
-    if (vres) {
-        show_variant_over(vres);
-        return;
-    }
-    if (isTerminal && best && best !== '(none)') net_retry_fen = null;   // a pass that answered: a later failure gets its retry
-    if (!best || best === '(none)') { // game over (or crashed search) - there is no move to draw or play
-        show_no_move(isTerminal);
-        return;
-    } else if (!move_possible_here(last_eval.fen, best)) {
-        // not our position any more: draw nothing, play nothing, and get back in step
-        engine_out_of_sync(best);
-        return;
-    }
-    // The tablebase pick will BE the played move, so readout, bestmove, premove and safety net use it.
-    {
-        const tb_show = tablebase_pick(last_eval.fen);
-        if (tb_show && move_possible_here(last_eval.fen, tb_show)) best = tb_show;
-    }
-    const piece = show_best_move(best);
-    // stale best move: the opponent moved mid-evaluation and this is their move
-    if (config.simon_says_mode && !piece && toplay_side === our_side()) return;
-
-    if (toplay_side === our_side()) {
-        last_eval.bestmove = best;
-        last_eval.threat = threat;
-        // the net's own Maia read is per POSITION, not per best move -- keep it while the fen holds
-        if (last_eval.humanSelf && last_eval.humanSelf.fen !== last_eval.fen) last_eval.humanSelf = null;
-        request_threat_human(last_eval.fen, best);
-        request_second_opinion(last_eval.fen, best);
-        request_safety_net_human(last_eval.fen);
-        if (config.simon_says_mode) {
-            const l0 = last_eval.lines[0];
-            // once per position and piece: each line is a message to the worker, and one per painted frame
-            // pushed everything else out of the diagnostics trace
-            if (l0 != null && last_eval.brain_told !== piece) {
-                last_eval.brain_told = piece;
-                const score = 'mate' in l0 ? `#${l0.mate}` : l0.score / 100.0;
-                request_console_log(`${piece} ==> ${score}`);
-            }
-        }
-        // Manual Mode plays on YOUR keypress and nothing else. Its search is `go infinite` and so
-        // emits no bestmove -- except on a one-pass net, which answers a `go` regardless of the
-        // limit. So the contract is stated here, as every other move-path guard lists the mode.
-        if (isTerminal) {
-            bgTrace('bestmove', {best, autoplay: config.autoplay, help: config.help_mode,
-                manual: config.manual_mode, hand_brain: config.simon_says_mode});
-        }
-        if (isTerminal && config.autoplay) say_why_not_autoplaying(best);
-        if (isTerminal && config.autoplay && instant_reply_fen && instant_reply_fen === last_eval.fen) {
-            console.log('Mephisto: this position was answered by the instant premove reply -- not playing', best);
-        } else if (!config.help_mode && !config.manual_mode && !config.simon_says_mode && config.autoplay && isTerminal) {
-            // Hand & Brain (simon_says_mode) never autoplays: the user plays the move.
-            autoplay_best_move(best);
-        }
-    }
-
+    best = resolve_best(best, isTerminal);
+    if (!best || !show_best(best, threat)) return;
+    if (isTerminal && our_turn_now()) decide_best(best);   // before the drawing: a throw there cannot stop the move
     render_move_reason(best); // renders nothing when the toggle is off
     draw_moves();
 
@@ -2036,7 +1975,76 @@ function on_engine_best_move(best, threat, isTerminal=false) {
     toggle_calculating(false);
 }
 
-// A won variant: say who won and why.
+// The move this answer stands for, or null when the game is over, the engine gave none, or it is one for another
+// position; each of those has said so.
+function resolve_best(best, isTerminal) {
+    if (is_remote()) last_eval.activeLines = last_eval.lines.length;
+    if (isTerminal) {
+        flush_held_eval();   // the search is over: what was held back as shallow is now the final word
+        console.log('EVALUATION:', JSON.stringify(last_eval));   // as text: the console keeps every object it is given
+    }
+    // a won variant ends the analysis (the engine knows no exploded king or third check)
+    const vres = variant_result(last_eval.fen, config.variant, last_pos.startFen, last_pos.moves);
+    if (vres) {
+        show_variant_over(vres);
+        return null;
+    }
+    if (!best || best === '(none)') { // game over (or crashed search) - there is no move to draw or play
+        show_no_move(isTerminal);
+        return null;
+    }
+    if (isTerminal) net_retry_fen = null;   // a pass that answered: a later failure gets its retry
+    if (!move_possible_here(last_eval.fen, best)) {
+        // not our position any more: draw nothing, play nothing, and get back in step
+        engine_out_of_sync(best);
+        return null;
+    }
+    // The tablebase pick will BE the played move, so readout, bestmove, premove and safety net use it.
+    const tb = tablebase_pick(last_eval.fen);
+    return tb && move_possible_here(last_eval.fen, tb) ? tb : best;
+}
+
+// The move on the readout, and on our turn the questions it raises. False when it is stale: the opponent moved
+// mid-evaluation and this is their move (Hand & Brain finds no piece of ours to name).
+function show_best(best, threat) {
+    const piece = show_best_move(best);
+    if (!our_turn_now()) return true;
+    if (config.simon_says_mode && !piece) return false;
+    last_eval.bestmove = best;
+    last_eval.threat = threat;
+    // the net's own Maia read is per POSITION, not per best move -- keep it while the fen holds
+    if (last_eval.humanSelf && last_eval.humanSelf.fen !== last_eval.fen) last_eval.humanSelf = null;
+    request_threat_human(last_eval.fen, best);
+    request_second_opinion(last_eval.fen, best);
+    request_safety_net_human(last_eval.fen);
+    const l0 = last_eval.lines[0];
+    // once per position and piece: each line is a message to the worker, and one per painted frame
+    // pushed everything else out of the diagnostics trace
+    if (config.simon_says_mode && l0 != null && last_eval.brain_told !== piece) {
+        last_eval.brain_told = piece;
+        const score = 'mate' in l0 ? `#${l0.mate}` : l0.score / 100.0;
+        request_console_log(`${piece} ==> ${score}`);
+    }
+    return true;
+}
+
+// Whether the move is played: the search has ended and it is our turn.
+function decide_best(best) {
+    bgTrace('bestmove', {best, autoplay: config.autoplay, help: config.help_mode,
+        manual: config.manual_mode, hand_brain: config.simon_says_mode});
+    if (!config.autoplay) return;
+    say_why_not_autoplaying(best);
+    if (instant_reply_fen && instant_reply_fen === last_eval.fen) {
+        console.log('Mephisto: this position was answered by the instant premove reply -- not playing', best);
+    // Manual Mode plays on YOUR keypress and nothing else. Its search is `go infinite` and so
+    // emits no bestmove -- except on a one-pass net, which answers a `go` regardless of the
+    // limit. So the contract is stated here, as every other move-path guard lists the mode.
+    // Hand & Brain (simon_says_mode) never autoplays: the user plays the move.
+    } else if (!config.help_mode && !config.manual_mode && !config.simon_says_mode) {
+        autoplay_best_move(best);
+    }
+}
+
 function show_variant_over({winner, reason}) {
     update_evaluation(() => i18n('panel.msg.variant_over', 'Game over'));
     update_best_move(() => (winner ? i18n('panel.msg.wins', '{side} wins', {side: color_name(winner)}) : i18n('panel.msg.draw', 'Draw'))

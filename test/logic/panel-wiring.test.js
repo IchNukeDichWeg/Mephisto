@@ -423,7 +423,7 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
 }
 // ---- the bestmove: what is shown, what is asked, when a move is played ----
 {
-    const PARTS = ['on_engine_best_move', 'our_turn_now', 'show_best_move', 'move_answer', 'PIECE_WORD', 'piece_of_move', 'show_variant_over', 'VARIANT_REASONS'], START = {e2: 'wP', b1: 'wN'};
+    const PARTS = ['on_engine_best_move', 'resolve_best', 'show_best', 'decide_best', 'our_turn_now', 'show_best_move', 'move_answer', 'PIECE_WORD', 'piece_of_move', 'show_variant_over', 'VARIANT_REASONS'], START = {e2: 'wP', b1: 'wN'};
     const play = (over = {}, best = 'e2e4', terminal = true) => {
         const st = {log: [], config: {variant: 'chess', autoplay: true, ...over.config}, turn: over.turn ?? 'w', last_pos: {startFen: 'S', moves: 'm'}, last_eval: {fen: 'P w', lines: [{score: 35}], activeLines: 0, bestmove: 'old', humanSelf: {fen: 'old'}, ...over.last_eval},
             net_retry_fen: 'N', instant_reply_fen: over.instant ?? null, i18n: (k, d, v) => k.split('.').pop() + (v?.side ?? ''), color_name: c => c, our_side: () => 'white', is_remote: () => !!over.remote, is_one_pass: () => !!over.one_pass, variant_result: (...a) => { st.asked = a; return over.vres ?? null; },

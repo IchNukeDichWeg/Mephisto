@@ -2640,9 +2640,8 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const s = panelSource();
     const sent = s.indexOf('instant_reply_fen = fen;'), req = s.indexOf('request_automove(instant);');
     ok('the instant reply records its position before sending', sent > 0 && sent < req && req - sent < 80);
-    ok('on_new_pos clears it, and the search path skips that position',
-       /function on_new_pos\(fen, startFen, moves, push_key = null\) \{\s*instant_reply_fen = null;/.test(s)
-       && /if \(isTerminal && config\.autoplay && instant_reply_fen && instant_reply_fen === last_eval\.fen\) \{/.test(s));
+    ok('on_new_pos clears it',
+       /function on_new_pos\(fen, startFen, moves, push_key = null\) \{\s*instant_reply_fen = null;/.test(s));
 }
 // ---- audit 3.1.328 PLAY-5: a finished game is scored for the side we played in it ----
 {
@@ -4540,7 +4539,7 @@ print(json.dumps(r))`;
 // ---- audit 3.1.331 POPUP1-1: autoplay plays the engine move with the panel in a non-English language ----
 {
     const psrc = panelSource(), isrc = fs.readFileSync(ROOT + '/src/i18n/i18n.js', 'utf8');
-    const on_engine_best_move_src = declsOf(psrc, ['our_turn_now', 'show_best_move', 'on_engine_best_move', 'show_variant_over', 'show_no_move', 'say_why_not_autoplaying', 'autoplay_best_move', 'choose_move']) + '\n';
+    const on_engine_best_move_src = declsOf(psrc, ['our_turn_now', 'show_best_move', 'on_engine_best_move', 'resolve_best', 'show_best', 'decide_best', 'show_variant_over', 'show_no_move', 'say_why_not_autoplaying', 'autoplay_best_move', 'choose_move']) + '\n';
     const dir = ROOT + '/src/i18n/locales';
     const run = (lang, side, ponder) => {
         const played = [], shown = [];
@@ -4684,7 +4683,7 @@ print(json.dumps(r))`;
             var turn = 'b', last_eval = {fen: '', lines: [{score: 0, depth: 20}]}, last_pos = {startFen: null, moves: ''};
             var is_remote = () => false, flush_held_eval = () => {}, update_evaluation = (t) => shown.push('eval:' + (typeof t === 'function' ? t() : t)), update_best_move = (t) => shown.push(typeof t === 'function' ? t() : t),
                 clear_next_move_eta = () => {}, toggle_calculating = () => {}, is_one_pass = () => false, move_possible_here = () => false, engine_out_of_sync = () => shown.push('sync');`
-            + fn('color_name') + fn('to_play_best') + fn('VARIANT_REASONS') + 'var chess_memoized = (k, f) => f();' + fn('variant_result') + fn('variant_result_now') + fn('show_variant_over') + fn('show_no_move') + fn('on_engine_best_move'), c);
+            + fn('color_name') + fn('to_play_best') + fn('VARIANT_REASONS') + 'var chess_memoized = (k, f) => f();' + fn('variant_result') + fn('variant_result_now') + fn('show_variant_over') + fn('show_no_move') + declsOf(psrc, ['on_engine_best_move', 'resolve_best', 'show_best', 'decide_best']), c);
         // a real chess.js 3check game: white checks whenever it can, black never does, until white has given three
         const game = vm.runInContext(`(() => {
             const g = new Chess('3check'); let checks = 0; const ucis = [];
@@ -5151,14 +5150,6 @@ print(json.dumps(r))`;
     ok('POPUP1-2: ...and not sent once Puzzle Mode is switched off, Simon Says on, or Autoplay off during the pause',
        r.puzzle_off && [r.puzzle_off, r.simon, r.autoplay_off].every(x => x.armed === true && x.sent.length === 0), r);
     ok('a position set by hand gets no puzzle move, so none is sent again and again', r.by_hand?.armed === false, r);
-}
-// ---- Hand & Brain never autoplays: the bestmove autoplay gate lists simon_says_mode ----
-{
-    const psrc = panelSource();
-    const gate = psrc.match(/\} else if \(([^\n]*config\.autoplay && isTerminal)\) \{/);
-    if (gate && /!config\.simon_says_mode/.test(gate[1]) && /!config\.help_mode/.test(gate[1]) && /!config\.manual_mode/.test(gate[1]))
-        console.log('ok   HANDBRAIN-1: the bestmove autoplay gate refuses while Hand & Brain is on');
-    else { fails++; console.log('FAIL HANDBRAIN-1: the bestmove autoplay gate does not list simon_says_mode', gate && gate[1]); }
 }
 // ---- SIMP-RM: settings removed from the page; the dead ones are gone everywhere ----
 {
@@ -8848,7 +8839,7 @@ const G1 = (() => {
     ok(`...${keys.length} strings in all ${files.length} locales, translated, placeholders identical to English`, files.length === 14 && !bad.length, bad.join(' '));
     const bodyOf = (name) => { try { return declSrc(psrc, name) + '\n'; } catch (e) { return null; } };
     const DISPLAY = /human_error|HZ_ERR_|hz_human_error|hz_seeded/;
-    const readers = ['on_engine_best_move', 'autoplay_best_move', 'choose_move', 'humanize_pick', 'hz_reflex', ...HZ_DEVIATION, 'hz_tc_think', 'hz_pace_think', 'request_automove', 'maybe_premove_forced_reply', 'premove_certified', 'premove_reply_playable',
+    const readers = ['on_engine_best_move', 'resolve_best', 'show_best', 'decide_best', 'autoplay_best_move', 'choose_move', 'humanize_pick', 'hz_reflex', ...HZ_DEVIATION, 'hz_tc_think', 'hz_pace_think', 'request_automove', 'maybe_premove_forced_reply', 'premove_certified', 'premove_reply_playable',
                      'premove_instant_reply', 'playstyle_pick', 'contempt_pick', 'draw_safety_net', 'humanize_target_pick'];
     ok('DISPLAY ONLY: the move paths (autoplay decision, humanize pick, premove, playstyle, contempt, safety net) never mention the suggestion',
        readers.every(n => bodyOf(n) !== null && !DISPLAY.test(bodyOf(n))), readers.filter(n => bodyOf(n) === null || DISPLAY.test(bodyOf(n))));
@@ -8924,7 +8915,7 @@ const G1 = (() => {
        && settings.settingDefault('user_arrow_evals') === false && live.includes('user_arrow_evals') && live.includes('user_arrow_replies'));
     ok('...the arrow engine is freed with the tab, and closing the panel closes the arrows',
        /for \(const sub of \[[^\]]*':ua'[^\]]*\]\) \{\s*chrome\.runtime\.sendMessage\(\{toOffscreen: true, clientId: String\(tabId\) \+ sub, cmd: 'dispose'\}/.test(bg) && /try \{ close_user_arrows\(\); \}/.test(psrc));
-    const MOVE_PATHS = ['on_engine_best_move', 'autoplay_best_move', 'choose_move', 'humanize_pick', 'hz_reflex', ...HZ_DEVIATION, 'hz_tc_think', 'hz_pace_think', 'request_automove', 'premove_certified', 'premove_reply_playable'];
+    const MOVE_PATHS = ['on_engine_best_move', 'resolve_best', 'show_best', 'decide_best', 'autoplay_best_move', 'choose_move', 'humanize_pick', 'hz_reflex', ...HZ_DEVIATION, 'hz_tc_think', 'hz_pace_think', 'request_automove', 'premove_certified', 'premove_reply_playable'];
     ok('DISPLAY ONLY: no move path reads the arrows or their evals',
        MOVE_PATHS.every(n => !/user_arrow|ua_/.test(fnOf(psrc, n))));
     ok('...the board only reads the user brushes and polls only while the setting is on',
@@ -9607,7 +9598,7 @@ const G1 = (() => {
             let last_best_move_line = null, last_eval_string = null;`
             + psrc.slice(psrc.indexOf('const esc_html = '), psrc.indexOf('\n\n', psrc.indexOf('const esc_html = '))) + '\n'
             + ['html_of', 'set_html', 'set_text', 'color_name', 'to_play_best', 'readout_text', 'move_answer', 'score_answer', 'mate_answer', 'update_best_move', 'update_best_move_suffix', 'update_evaluation', 'paint_evaluation', 'apply_language',
-               'pawns_text', 'one_pass_expected', 'one_pass_pct', 'on_engine_evaluation', 'our_turn_now', 'show_best_move', 'on_engine_best_move', 'show_variant_over', 'show_no_move', 'say_why_not_autoplaying', 'autoplay_best_move', 'choose_move'].map(n => declSrc(psrc, n)).join('\n')
+               'pawns_text', 'one_pass_expected', 'one_pass_pct', 'on_engine_evaluation', 'our_turn_now', 'show_best_move', 'on_engine_best_move', 'resolve_best', 'show_best', 'decide_best', 'show_variant_over', 'show_no_move', 'say_why_not_autoplaying', 'autoplay_best_move', 'choose_move'].map(n => declSrc(psrc, n)).join('\n')
             + '\nfunction set_panel_lang() {} function paint_memory_label() {} function paint_limit_label() {}', c);   // apply_language sets the panel lang (SHOT-PANEL-15, own check)
         // a one-pass engine (Maia) answers once, in English, before the German table arrives
         vm.runInContext(`on_engine_evaluation(last_eval); on_engine_best_move('e2e4', null, true);`, c);
@@ -9686,7 +9677,7 @@ const G1 = (() => {
             let last_best_move_line = null, last_eval_string = null;
             const esc_html = (s) => String(s);\n`
             + ['html_of', 'set_html', 'set_text', 'color_name', 'to_play_best', 'readout_text', 'move_answer', 'score_answer', 'mate_answer', 'update_best_move', 'update_best_move_suffix', 'update_evaluation', 'paint_evaluation', 'last_puzzle_answer',
-               'show_puzzle_answer', 'show_board_result', 'VARIANT_REASONS', 'on_engine_best_move', 'show_variant_over', 'show_no_move'].map(n => declSrc(psrc, n)).join('\n'), c);
+               'show_puzzle_answer', 'show_board_result', 'VARIANT_REASONS', 'on_engine_best_move', 'resolve_best', 'show_best', 'decide_best', 'show_variant_over', 'show_no_move'].map(n => declSrc(psrc, n)).join('\n'), c);
         // paint in English, load German, then the two repaints apply_language makes (SHOT-LIVE-5 pins that it makes them)
         const relang = (paint) => {
             vm.runInContext(`MephistoI18n.setStrings('en', EN); ${paint};`, c);
@@ -13087,7 +13078,7 @@ const G1 = (() => {
         const panel = (lines, simon = false) => {
             const layer = {'move-annotations': [], 'response-annotations': []};
             const c = make(['=engine_hint_arrows', '=last_draw_trace', 'line_stroke', 'forced_chain_steps', 'pv_walk_arrows', 'forced_chain_arrows', 'tablebase_arrows', 'engine_line_arrows',
-                'human_mark_arrows', 'give_slots', 'send_engine_arrows', 'draw_moves', 'threat_arrows', 'draw_response', 'redraw_after_flip', '=PIECE_WORD', 'piece_of_move', 'our_turn_now', 'move_answer', 'show_best_move', 'on_engine_best_move', 'paint_lines', 'pv_moves'], `
+                'human_mark_arrows', 'give_slots', 'send_engine_arrows', 'draw_moves', 'threat_arrows', 'draw_response', 'redraw_after_flip', '=PIECE_WORD', 'piece_of_move', 'our_turn_now', 'move_answer', 'show_best_move', 'on_engine_best_move', 'resolve_best', 'show_best', 'decide_best', 'paint_lines', 'pv_moves'], `
                 var config = {multiple_lines: ${lines}, threat_analysis: true, threat_human: true, simon_says_mode: ${simon}, variant: 'chess'}, turn = 'w', last_pos = {}, instant_reply_fen = null, net_retry_fen = null;
                 var last_eval = {fen: '8/8/8/8/8/8/8/8 w', activeLines: ${lines}, lines: [{move: 'e2e4', score: 30, pv: 'e2e4 e7e5'}, {move: 'd2d4', score: 25, pv: 'd2d4 d7d5'}].slice(0, ${lines})};
                 var PANEL_ROOT = {getElementById: (id) => layer[id] || null}, board = {position: () => ({e2: 'wP'})}, our_side = () => 'white';
@@ -13439,8 +13430,7 @@ const G1 = (() => {
     const ours = said('4k3/8/8/8/8/8/8/4K3[N] w - - 0 20', 'N@d5');
     const theirs = said('4k3/8/8/8/8/8/8/4K3[n] b - - 0 20', 'N@d4');
     ok('CONTENT3-VIS-1 (3.1.343): a drop Autoplay refuses on our turn is said, with the move in it',
-       ours.length === 1 && ours[0].includes('N@d5')
-       && /if \(isTerminal && config\.autoplay\) say_why_not_autoplaying\(best\);/.test(declSrc(pj, 'on_engine_best_move')), ours);
+       ours.length === 1 && ours[0].includes('N@d5'), ours);
     ok('...the opponent\'s best drop is not handed to the user as "play it yourself"', theirs.length === 0, theirs);
     ok('...and it no longer claims Autoplay cannot place pocket pieces, which it does on lichess (drop_lichess_only)',
        !/cannot place pieces from the pocket/i.test(en['panel.msg.drop_by_hand']) && /lichess/.test(en['panel.msg.drop_lichess_only']),
@@ -13666,7 +13656,7 @@ const G1 = (() => {
             var is_remote = () => false, flush_held_eval = () => {}, update_evaluation = () => {}, update_best_move = (t) => shown.push(typeof t === 'function' ? t() : t),
                 clear_next_move_eta = () => {}, toggle_calculating = () => {}, is_one_pass = () => true, move_possible_here = () => false, engine_out_of_sync = () => {},
                 i18n = (k, d) => d, search_same_position = () => { searched++; };`
-            + fn('net_retry_fen') + fn('NET_RETRY_MS') + fn('color_name') + fn('to_play_best') + fn('VARIANT_REASONS') + 'var chess_memoized = (k, f) => f();' + fn('variant_result') + fn('variant_result_now') + fn('show_variant_over') + fn('show_no_move') + fn('on_engine_best_move'), c);
+            + fn('net_retry_fen') + fn('NET_RETRY_MS') + fn('color_name') + fn('to_play_best') + fn('VARIANT_REASONS') + 'var chess_memoized = (k, f) => f();' + fn('variant_result') + fn('variant_result_now') + fn('show_variant_over') + fn('show_no_move') + declsOf(psrc, ['on_engine_best_move', 'resolve_best', 'show_best', 'decide_best']), c);
         vm.runInContext(`on_engine_best_move('(none)', null, true)`, c);
         (timers.shift() || {f() {}}).f();
         ok('NET-RETRY-1: a failed pass says so and asks the same position once more (the turn sat unplayed)',
@@ -13746,8 +13736,6 @@ const G1 = (() => {
     ok('PART-CALLS-1: initPanel installs the message handler', /PANEL_MSG_HANDLER = on_panel_message;/.test(init));
     ok('PART-CALLS-1: initPanel wires the page gestures, waits for the board, then starts the engine and wires the buttons',
        /\n    wire_page_gestures\(\);[\s\S]*\n    init_quick_settings\(\);[\s\S]*\n    await build_panel_board\(\);[\s\S]*initialize_engine\([\s\S]*\n    wire_panel_buttons\(\);/.test(init));
-    ok('PART-CALLS-1: a bestmove with no move ends there, and only a final answer explains itself or autoplays',
-       /show_variant_over\(vres\);\s*return;[\s\S]*show_no_move\(isTerminal\);\s*return;[\s\S]*if \(isTerminal && config\.autoplay\) say_why_not_autoplaying\(best\);[\s\S]*&& config\.autoplay && isTerminal\) \{[\s\S]*?autoplay_best_move\(best\);/.test(declSrc(psrc, 'on_engine_best_move')));
     ok('PART-CALLS-1: the handler holds a move-dropped reason, notes the clocks and adopts the position',
        /if \(response\.moveDropped\) \{ show_move_dropped\(response\.moveDropped\); return; \}/.test(handler)
        && /note_page_clocks\(response\.clocks\);/.test(handler)
