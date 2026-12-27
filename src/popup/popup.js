@@ -7611,7 +7611,11 @@ function stop_if_orphaned() {
     set_detection_status(why);
 }
 
-// A removed key means "back to the default" (Restore Defaults, Import), which only the boot path knows.
+// These follow the engine while unset, so Reset on their row removes them. read_config knows what they are
+// worth then: they are applied like any change, and a game under way keeps its panel and engine.
+const UNSET_LIVE_KEYS = ['memory', 'analysis_limit'];
+
+// Any other removed key means "back to the default" (Restore Defaults, Import), which only the boot path knows.
 // Removals arrive one event per key: one rebuild after the wait.
 const RESET_RELOAD_MS = 200;
 let reset_reload_timer = null;
@@ -7685,7 +7689,7 @@ function on_config_storage_changed(changes, area) {
         // Hotkeys: only the hints redraw. Before the parse: a reset removes the key and
         // JSON.parse(undefined) would throw.
         if (key === 'hotkeys') { annotate_hotkey_labels(); continue; }
-        if (changes[key].newValue === undefined) { reload_after_reset(); continue; }
+        if (changes[key].newValue === undefined && !UNSET_LIVE_KEYS.includes(key)) { reload_after_reset(); continue; }
         // read as at boot, with its default and limits (the store took the change in before this listener ran)
         let value;
         try { value = (fresh ??= read_config())[key]; } catch (e) { continue; }

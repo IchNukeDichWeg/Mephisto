@@ -22,7 +22,7 @@ const suspendOf = (s) => {
 // named functions of the panel in a world of their own (see test/fake-world.js), and the rules of chess
 const {world} = fakeWorld(panelSource()), RULES = chessWorld({}, ['lib/trapdoor.js']);
 // the open panel's Settings-page listener and the functions it calls
-const WATCH_FNS = ['watch_config_changes', 'mark_config_resync', 'DISPLAY_KEYS', 'on_config_storage_changed', 'push_config_and_resync', 'search_same_position', 'apply_live_config_key', 'apply_engine_strength_key'];
+const WATCH_FNS = ['watch_config_changes', 'mark_config_resync', 'DISPLAY_KEYS', 'UNSET_LIVE_KEYS', 'on_config_storage_changed', 'push_config_and_resync', 'search_same_position', 'apply_live_config_key', 'apply_engine_strength_key'];
 // ...as source; read_config is a stand-in that knows the changed keys only, as they were stored
 const watch_src = (src) => declsOf(src, WATCH_FNS) + `
     var stored_now = {}, read_config = () => stored_now;

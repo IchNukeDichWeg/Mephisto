@@ -20,7 +20,7 @@ const WIRES = [...declSrc(src, 'init_quick_settings').matchAll(/^    (\w+)\(\);/
 const REAL = ['init_quick_settings', ...WIRES, 'on_toggle_changed', 'save_setting', 'change_setting', 'push_config_and_resync', 'HOTKEY_TOGGLES', 'SEARCH_BOUNDS', 'move_owners_off', 'apply_search_mode_ui', 'is_one_pass', 'show_limit_row', 'paint_limit_label', 'analysis_limit_position', 'analysis_limit_value', 'ANALYSIS_LIMIT_MAX',
     'ONE_PASS_ENGINES', 'NO_CHESS960_ENGINES', 'NO_ELO_ENGINES', 'FAIRY_ENGINES', 'TRAPDOOR_ENGINES', 'FOURPC_ENGINES', 'TB_SHOW_MODES', 'PLAYSTYLE_STYLES', 'step_number_input', 'show_selected_name',
     'wire_opacity_slider', 'set_maia2_oppo', 'show_maia2_oppo_source', 'sync_elo_slider', 'paint_elo_slider', 'elo_range', 'elo_stops', 'elo_cap', 'ELO_RANGE', 'FULL_STRENGTH_ELO', 'bot_select_title', 'update_tb_show_row',
-    'on_config_storage_changed', 'ARROW_COLOR_KEYS', 'LIVE_CONFIG_KEYS', 'DISPLAY_KEYS', 'apply_live_config_key', 'apply_engine_strength_key', 'mark_config_resync', 'sync_quick_settings', 'apply_engine_size', 'clamp_compute_time', 'read_config', 'DEFAULT_ENGINE', 'ANALYSIS_LIMIT_MODES', 'RODENT_ENGINES'];
+    'on_config_storage_changed', 'ARROW_COLOR_KEYS', 'LIVE_CONFIG_KEYS', 'DISPLAY_KEYS', 'UNSET_LIVE_KEYS', 'apply_live_config_key', 'apply_engine_strength_key', 'mark_config_resync', 'sync_quick_settings', 'apply_engine_size', 'clamp_compute_time', 'read_config', 'DEFAULT_ENGINE', 'ANALYSIS_LIMIT_MODES', 'RODENT_ENGINES'];
 const CONFIG = {engine: 'stockfish-19-nnue', variant: 'chess', search_mode: 'time', analysis_limit_mode: 'time', analysis_limit: null, compute_time: 300, compute_depth: 15, autoplay: false, help_mode: false, manual_mode: false, simon_says_mode: false, threads: 2, memory: 64,
     multiple_lines: 1, move_time: 200, elo: 0, maia3_elo: 1500, maia2_oppo_elo: 1600, playstyle: 'balanced', fourpc_mode: 'ffa', tablebase_show: 'both', tablebase: true, bot_trick_game: ''};
 function panel(config = {}, more = {}) {
@@ -122,7 +122,11 @@ const shows = (P, id) => P.el(id).style.display !== 'none';
         [[], ['abandon_search', 'search_same_position'], 3, 128, 128]);
     eq('WIRE-ENGOPT: ...and the panel\'s own boxes and slider show them', [S.el('qs_threads').value, S.el('qs_memory').value, S.did(/^paint_memory/).length, S.el('qs_memory').style['--fill']], [3, 128, 1, '2.3622047244094486%']);
     eq('WIRE-ENGOPT: ...a native host is configured, and a closed panel\'s engine is left alone', [sent(panel({}, {remote: true}).live({threads: 3}).rest()), (() => { const p = panel().live({threads: 3}); p.st.PANEL_BOOTED = false; return sent(p.rest()); })()], [['configure {"Threads":3,"Hash":64}'], []]);
-
+    // Reset on their rows in Settings removes the setting: a game under way keeps its panel and its engine
+    const gone = (key, from, el) => { const p = panel({[key]: from}).live({[key]: undefined}), l = [...p.log]; return [p.st.config[key], p.el(el).value, l.filter(x => /^reload/.test(x)).length, sent(p.rest()).join()].map(String); };
+    eq('WIRE-RESET: a Memory or Analysis Limit reset in Settings is applied to the open panel, which is not built again', [gone('memory', 1024, 'qs_memory'), gone('analysis_limit', 45, 'qs_limit')],
+        [['256', '256', '0', 'abandon_search,search_same_position'], ['null', '30', '0', 'abandon_search,search_same_position']]);
+    eq('WIRE-RESET: ...any other removed setting builds it again', panel().live({threads: undefined}).did(/^reload/), ['reload_after_reset']);
 }
 // ---- the toggles ----
 {
