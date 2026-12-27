@@ -3060,6 +3060,9 @@ const HOTKEY_METHODS = ['pullConfigValues', 'onResetConfigValues'];
     eq('a stored engine that no longer ships becomes its successor in storage, so the panel and Settings show the same one; any other stays, and unset stays unset',
        [old.engine, dev.engine, (await boot({engine: '"stockfish-18-nnue"'})).engine, 'engine' in await boot({}), (await boot({engine: '{bad'})).engine],
        ['"stockfish-19-small-nnue"', '"stockfish-19-nnue"', '"stockfish-18-nnue"', false, '{bad']);
+    const stood = await boot({engine: '"fairy-stockfish-14-nnue"', variant_prev_engine: '"stockfish-18-small-nnue"', fourpc_follow: '{"prev":"stockfish-dev-nnue","off":false}'});
+    eq('...so does the one remembered while a variant or 4-player engine stands in for it: leaving the page puts it back into use',
+       [stood.engine, stood.variant_prev_engine, stood.fourpc_prev_engine], ['"fairy-stockfish-14-nnue"', '"stockfish-19-small-nnue"', '"stockfish-19-nnue"']);
     const v = await boot({think_time: '300', think_variance: '600', move_time: '100'});
     ok('G5: the variances fold into their times at the same average ((300 + 600/2) / 1.5 = 400; move 100 + 400/2 -> 200) and are removed',
        v.think_time === '400' && v.move_time === '200' && !('think_variance' in v) && v.__variance_folded === '1', v);

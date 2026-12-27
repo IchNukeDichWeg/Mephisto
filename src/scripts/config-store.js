@@ -169,10 +169,12 @@
             write.fourpc_follow = JSON.stringify(off ? 'off' : prev ? 'switched' : '');
         }],
 
-        // an engine that no longer ships: an imported backup can bring one back
+        // an engine that no longer ships, also one remembered to go back to: an imported backup can bring one back
         [null, (write) => {
-            const successor = api.RETIRED_ENGINES[cached('engine', null)];
-            if (successor) write.engine = JSON.stringify(successor);
+            for (const k of ['engine', 'variant_prev_engine', 'fourpc_prev_engine']) {
+                const successor = api.RETIRED_ENGINES[cached(k, null)];
+                if (successor) write[k] = JSON.stringify(successor);
+            }
         }],
     ];
     // `all`: what the first load copied out of localStorage, for the same write
