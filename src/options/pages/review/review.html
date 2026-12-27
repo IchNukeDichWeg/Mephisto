@@ -434,7 +434,8 @@
                         <select id="rv_ee_tier" class="rv-select browser-default"></select>
                     </div>
                 </div>
-                <div class="set-row">
+                <p class="set-note" data-i18n="rv.files">chess.com files on this computer</p>
+                <div class="set-row rv-file">
                     <div class="set-lbl">
                         <span data-i18n="rv.ee_label" data-i18n-tip="rv.tip.ee_label" class="tooltipped" data-position="right"
                               data-tooltip="chess.com's own move classifier -- the one behind the Book/Best/Excellent
@@ -448,6 +449,7 @@
                                             first time, kept afterwards; the game itself never leaves this machine.">
                             chess.com classifier (local) <i class="info-tooltip" aria-hidden="true"></i>
                         </span>
+                        <div id="rv_ee_status" class="rv-status"></div>
                     </div>
                     <div class="set-ctl rv-oneline">
                         <button id="rv_ee_get" class="set-btn" type="button" data-i18n="rv.ee_get">Download engine (28.7 MB)</button>
@@ -456,35 +458,32 @@
                         <button id="rv_ee_forget" class="set-btn hidden" type="button" data-i18n="rv.ee_forget">Remove engine</button>
                     </div>
                 </div>
-                <div id="rv_ee_status" class="rv-status"></div>
-
-                <div class="set-row">
+                <div class="set-row rv-file">
                     <div class="set-lbl">
                         <span data-i18n="rv.sf_label" data-i18n-tip="rv.tip.sf_label" class="tooltipped" data-position="right"
                               data-tooltip="chess.com's own search engine - the exact one their review searches with, and the row follows the Search budget. For the post-game card it is their Stockfish 18 Lite (7.3 MB) and optional: without it the classifier is fed our Stockfish 19 (WASM) instead, which agrees on most moves but differs by 30-60 centipawns here and there, enough to move a move between Good and Excellent. Fast, Standard, Deep and Maximum need their Stockfish 16.1 (69 MB) and do not run without it. Kept afterwards. GPLv3.">
                             chess.com search engine <i class="info-tooltip" aria-hidden="true"></i>
                         </span>
+                        <div id="rv_sf_status" class="rv-status"></div>
                     </div>
                     <div class="set-ctl rv-oneline">
                         <button id="rv_sf_get" class="set-btn" type="button">Download Stockfish (7.3 MB)</button>
                         <button id="rv_sf_forget" class="set-btn hidden" type="button" data-i18n="rv.sf_forget">Remove</button>
                     </div>
                 </div>
-                <div id="rv_sf_status" class="rv-status"></div>
-
-                <div class="set-row">
+                <div class="set-row rv-file">
                     <div class="set-lbl">
                         <span data-i18n="rv.charm" data-i18n-tip="rv.tip.charm" class="tooltipped" data-position="right"
                               data-tooltip="chess.com's Charm model of how people play at each rating. Their classifier needs it for Tricky: without it no move is graded Tricky. Over 150 test games it changed 4 of 9,819 grades (2 Tricky, 2 Best to Great). An 11.4 MB download from chess.com, kept on this machine until you remove it; the game never leaves this machine. Needs their explanation engine 1.130.70 or newer (Check for update).">
                             Chess.com human-move model <i class="info-tooltip" aria-hidden="true"></i>
                         </span>
+                        <div id="rv_charm_status" class="rv-status"></div>
                     </div>
                     <div class="set-ctl rv-oneline">
                         <button id="rv_charm_get" class="set-btn" type="button" data-i18n="rv.charm_get">Download model (11.4 MB)</button>
                         <button id="rv_charm_forget" class="set-btn hidden" type="button" data-i18n="rv.charm_forget">Remove model</button>
                     </div>
                 </div>
-                <div id="rv_charm_status" class="rv-status"></div>
                 </div>
 
                 <div class="rv-mode hidden" data-mode="online">

@@ -4646,8 +4646,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
        /const charm = await charmCached\(\);\s*const verdict = await askClassifier\(assets, built, game, await charm\?\.model\.arrayBuffer\(\)\);/.test(rj)
        && /if \(verdict\.charmUnused\) charmSay\(tr\('rv\.charm_unused'[^\n]*\n\s*else if \(charm\) charmSync\(\);/.test(rj));
     ok('CHARM: a model warning or failed download said while the page was away comes back on the revisit',
-       /const charmReady = charmSync\(\);/.test(rj) && /return \{sync: charmSync, ready: charmReady\};/.test(rj)
-       && /const charmSaid = awayStatus\.rv_charm_status;\s*if \(charmSaid\?\.bad\) charmReady\.finally\(\(\) => statusLine\('rv_charm_status', charmSaid\.text, true\)\);/.test(rj));
+       /const charmSaid = awayStatus\.rv_charm_status;\s*if \(charmSaid\?\.bad\) charmReady\.finally\(\(\) => statusLine\('rv_charm_status', charmSaid\.text, true\)\);/.test(rj));
 })();
 
 // TRICKY FLOOR (17.12.2026): Tricky needs chess.com's Charm model. 1.130.70 asks for the model chess.com still
@@ -4691,9 +4690,6 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     const fresh = load(new Map());
     await fresh.eeVersion();
     eq('EE-SWEPT: a first install names nothing', fresh.eeSwept(), '');
-    const rv = reviewSource();
-    eq('EE-SWEPT: with no engine cached the Review page says why (rv.ee_swept), once per visit so Remove keeps its own line',
-       /else if \(eeSwept\(\) && !eeSweptSaid && \(eeSweptSaid = true\)\) eeSay\(tr\('rv\.ee_swept'/.test(rv), true);
 })();
 // ---- audit 3.1.343 VIS-FORMATS-17: the time-vs-complexity correlation never prints "-0.00" ----
 {
@@ -6081,30 +6077,6 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['runButtons', 'beginRun', 'end
     store.rv_variant = 'chess'; vm.runInContext('rvModeSync()', c);
     ok('REVIEW2-RARE-9: ...and back on Chess the select shows a usable engine, not the greyed-out one', sel.value === 'sf18', sel.value);
 }
-// ---- audit 3.1.343 REVIEW2-RARE-7: two quick tier changes cannot leave the Stockfish row naming the old build ----
-(async () => {
-    try {
-        const rj = reviewSource();
-        const el = () => ({textContent: '', hidden: false, classList: {toggle(c, on) { this.on = on; }}});
-        const dom = {rv_sf_get: el(), rv_sf_forget: el()};
-        const reads = [];
-        const store = {rv_ee_tier: 'fast'};
-        const c = vm.createContext({console, Promise, String, $: (id) => dom[id], cfg: (k) => store[k], SF16_BUILD: 'sf16',
-            eeTier: (t) => ({build: t === 'card' ? 'sf18' : 'sf16'}), mb: (b) => String(b), eeEngineLabel: () => 'x',
-            tr: (k, d, v) => String(d).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)),
-            sfCached: (build) => new Promise(res => reads.push({build, res})), said: []});
-        vm.runInContext('const sfSay = (t) => said.push(t);\n'
-            + ['sfBuildNow', 'sfNiceName', 'sfSize', 'sfSyncSeq', 'sfSync'].map(n => declSrc(rj, n)).join('\n') + '\nglobalThis.sfSync = sfSync;', c);
-        const slow = c.sfSync();                    // Game Review tier: SF 16.1, cached, slow to read
-        store.rv_ee_tier = 'card';
-        const fast = c.sfSync();                    // the card tier: SF 18 Lite, not cached
-        reads[1].res(null); await fast;
-        reads[0].res({bytes: 72351744}); await slow;
-        ok('REVIEW2-RARE-7: the stale SF 16.1 answer landing last leaves the row on SF 18 Lite with its Download button',
-           /Stockfish 18 Lite/.test(dom.rv_sf_get.textContent) && dom.rv_sf_get.classList.on === false && !/ready/.test(c.said[c.said.length - 1]),
-           {get: dom.rv_sf_get.textContent, hidden: dom.rv_sf_get.classList.on, said: c.said});
-    } catch (e) { fails++; console.log('FAIL REVIEW2-RARE-7 threw: ' + (e && e.stack || e)); }
-})();
 // ---- audit 3.1.343 REVIEW2-RARE-2: a second classifier click during the engine read starts no second run ----
 (async () => {
     try {

@@ -73,17 +73,14 @@ async function readBlob(key) {
 
 async function cachedPair(kj, kw) {
     try {
-        const js = await eeIdb('readonly', s => s.get(kj()));
-        const wasm = await readBlob(kw());
+        const js = await eeIdb('readonly', s => s.get(kj));
+        const wasm = await readBlob(kw);
         return (js && wasm) ? pack(js, wasm) : null;
     } catch (e) { return null; }
 }
 
-async function forgetPair(kj, kw) {
-    try {
-        await eeIdb('readwrite', s => s.delete(kj()));
-        await eeIdb('readwrite', s => s.delete(kw()));
-    } catch (e) { /* nothing cached */ }
+async function forgetKeys(...keys) {
+    for (const key of keys) try { await eeIdb('readwrite', s => s.delete(key)); } catch (e) { /* nothing cached */ }
 }
 
 // A file, its bytes reported as they arrive: 28.7 MB with no progress looks like a hang. A connection that
@@ -132,10 +129,10 @@ async function downloadPair(base, name, jsKey, wasmKey, onProgress) {
     return pack(js, wasm);
 }
 
-const sfCached = (build = SF_BUILD) => cachedPair(() => kSfJs(build), () => kSfWasm(build));
+const sfCached = (build = SF_BUILD) => cachedPair(kSfJs(build), kSfWasm(build));
 const sfDownload = (onProgress, build = SF_BUILD) =>
     downloadPair(sfUrl(build), build, kSfJs(build), kSfWasm(build), onProgress);
-const sfForget = (build = SF_BUILD) => forgetPair(() => kSfJs(build), () => kSfWasm(build));
+const sfForget = (build = SF_BUILD) => forgetKeys(kSfJs(build), kSfWasm(build));
 
 // The installed build, stored beside the blobs. A remembered version below the floor loses to it (a
 // floor is raised because calibration was measured on that build), and blobs below it are swept,
@@ -223,21 +220,16 @@ async function eeUpdate(v, onProgress) {
     await eeDownload(onProgress, v);
     await eeIdb('readwrite', s => s.put(v, K_VER));
     eeVer = v;
-    if (old !== v) {
-        for (const key of [kJs(old), kWasm(old)]) {
-            try { await eeIdb('readwrite', s => s.delete(key)); } catch (e) { /* nothing to drop */ }
-        }
-    }
+    if (old !== v) await forgetKeys(kJs(old), kWasm(old));
     return v;
 }
 
-const eeCached = () => cachedPair(kJs, kWasm);
+const eeCached = () => cachedPair(kJs(), kWasm());
 
 const eeDownload = (onProgress, v = eeVer) =>
-    downloadPair(eeBase(v) + 'explanation-engine', 'explanation-engine', kJs(v), kWasm(v),
-        (n, total) => onProgress(n, total, 'engine'));
+    downloadPair(eeBase(v) + 'explanation-engine', 'explanation-engine', kJs(v), kWasm(v), onProgress);
 
-const eeForget = () => forgetPair(kJs, kWasm);
+const eeForget = () => forgetKeys(kJs(), kWasm());
 
 // chess.com's Charm human-move model, the file their own page loads (shared.eager.js builds
 // r2/assets-chess-engine/models/topaz_jackdaw.bin.q8mix, no version segment or query; 11,946,339
@@ -263,9 +255,7 @@ async function charmDownload(onProgress) {
     return {model, bytes: model.size};
 }
 
-async function charmForget() {
-    try { await eeIdb('readwrite', s => s.delete(kCharm())); } catch (e) { /* nothing cached */ }
-}
+const charmForget = () => forgetKeys(kCharm());
 
 // ONE SANDBOXED ENGINE: `send(line)`, `finish(err, val)` and the promise that finish settles. Whatever ends it, the
 // frame, the listener and the timers go together. It ends itself on an engine error, after `timeoutMs` without an

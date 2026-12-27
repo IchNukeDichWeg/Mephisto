@@ -42,6 +42,48 @@ const GRADE = ['LOSS_CAP', 'scoreFinished', 'gradeMoves', 'assemble', 'countClas
     eq('a chess.com report: Copy PGN keeps the clocks', vm.runInContext('reportPgn()', c).match(/%clk [\d:]+/g), ['%clk 0:02:59', '%clk 0:02:58', '%clk 0:02:50']);
 }
 
+// ---- chess.com's files: a row shows the file its budget needs, whatever answers late or is still coming
+(async () => {
+    const page = (disabled = []) => { const els = {}; return (id) => (els[id] = els[id] || {id, textContent: '', disabled: disabled.includes(id), hidden: false, addEventListener(e, f) { this[e] = f; },
+        classList: {toggle(k, on) { if (k === 'hidden') els[id].hidden = on; }}}); };
+    const reads = [], stored = {}, loads = {}, store = {rv_ee_tier: 'fast'};
+    const c = reviewWorld(['underway', 'wireAsset', 'awayStatus', 'statusLine', 'sfSay', 'sfNiceName', 'sfSize', 'mb', 'downloading', 'wireSfRow'], {
+        vars: 'var report = null;', cfg: store, $: page(), SF16_BUILD: 'sf16', eeTier: (t) => ({build: t === 'card' ? 'sf18' : 'sf16'}), eeEngineLabel: () => 'our engine',
+        MephistoI18n: {errMsg: (e) => e.message, t: (k, d, v) => String(d).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? v[x] : m))},
+        sfCached: (build) => new Promise(res => reads.push({build, res: (v = stored[build] || null) => res(v)})), sfForget: async (build) => { delete stored[build]; },
+        sfDownload: (say, build) => new Promise((yes, no) => { loads[build] = {say, yes: () => { stored[build] = {bytes: 7654605}; yes(); }, no}; })});
+    const answer = async () => { while (reads.length) { reads.shift().res(); await tick(); } };
+    const tick = () => new Promise(r => setTimeout(r, 0));
+    const row = () => { const get = c.$('rv_sf_get'); return [get.textContent, get.hidden ? 'hidden' : get.disabled ? 'off' : 'on', c.$('rv_sf_status').textContent.slice(0, 40)]; };
+    // two quick changes of the budget: the larger file's answer comes last
+    const sf = vm.runInContext('wireSfRow()', c);
+    store.rv_ee_tier = 'card'; sf.sync();
+    reads[1].res(null); await tick(); reads[0].res({bytes: 72351744}); await tick(); reads.length = 0;
+    eq('files: a late answer about another file leaves the row alone', row(), ['Download Stockfish 18 Lite (7.3 MB)', 'on', 'Optional. Without it the classifier is f']);
+    // a download, a look at another budget and back, and the page opened again meanwhile
+    c.$('rv_sf_get').click(); await tick();
+    loads.sf18.say(1048576, 7654605);
+    eq('files: a download shows its progress and its button is off', row(), ['Download Stockfish 18 Lite (7.3 MB)', 'off', 'Downloading\u2026 1.0 MB of 7.3 MB']);
+    store.rv_ee_tier = 'fast'; sf.sync(); await answer(); loads.sf18.say(2097152, 7654605);
+    eq('files: another budget has its own button and line meanwhile', row(), ['Download Stockfish 16.1 (69 MB)', 'on', 'Stockfish 16.1 is required for this budg']);
+    store.rv_ee_tier = 'card'; c.$ = page(); vm.runInContext('wireSfRow()', c); await answer();
+    eq('files: a page opened meanwhile offers no second download and calls nothing optional', row(), ['Download Stockfish 18 Lite (7.3 MB)', 'off', '']);
+    loads.sf18.say(3145728, 7654605); eq('files: ...and hears the progress', row()[2], 'Downloading\u2026 3.0 MB of 7.3 MB');
+    loads.sf18.yes(); await tick(); await answer();
+    eq('files: ...and the end', [row()[1], row()[2], c.$('rv_sf_forget').hidden], ['hidden', 'chess.com\u2019s Stockfish 18 Lite ready (7.3', false]);
+    c.$('rv_sf_forget').click(); await tick(); await answer();
+    eq('files: Remove brings the download back', [row()[1], c.$('rv_sf_forget').hidden], ['on', true]);
+    // an engine too old for this version was removed: the row says so once, and a run's own line stays after that
+    Object.assign(c, {eeVersion: async () => '1.130.70', eeSwept: () => '1.124.57', eeCached: async () => null, eeDownload: null, eeForget: null, runButtons() {}, eeHave: null, eeInstalled: null});
+    vm.runInContext(declsOf(rv, ['eeSay', 'wireEeRow']), c);
+    const ee = vm.runInContext('wireEeRow()', c); await ee.ready;
+    const first = c.$('rv_ee_status').textContent; vm.runInContext("eeSay('Download the engine first.')", c); await ee.sync();
+    eq('files: a removed old classifier is named once', [first, c.$('rv_ee_status').textContent, c.eeHave],
+        ['chess.com\u2019s classifier now needs v1.130.70 or newer, so v1.124.57 was removed. Download it again.', 'Download the engine first.', false]);
+    c.$('rv_sf_get').click(); await tick(); loads.sf18.no(new Error('sf.wasm: HTTP 403')); await tick(); await answer();
+    eq('files: a failed download says why and can be tried again', [row()[1], c.$('rv_sf_status').textContent], ['on', 'Could not download it: sf.wasm: HTTP 403']);
+})();
+
 // ---- every kind of run begins and ends the same way: the buttons, Practise, Fit's lines, the Stop note
 (async () => {
     const BUTTONS = ['rv_run', 'rv_run_all', 'rv_ee_run', 'rv_stop'];
