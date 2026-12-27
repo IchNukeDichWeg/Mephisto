@@ -2471,25 +2471,6 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const e = fs.readFileSync(ROOT + '/src/options/util/engines.js', 'utf8');
     ok('Review asks again rather than scoring a short frame', /for \(let tries = 0; frame\.superseded && tries < 5; tries\+\+\)/.test(e));
 }
-// ---- SYS-4: arrow evals recover from a dead engine ----
-{
-    const psrc = panelSource();
-    const ua_ask_src = declsOf(psrc, ['ua_note_failure', 'ua_ask']) + '\n';
-    const c = vm.createContext({setTimeout, clearTimeout});
-    vm.runInContext(`const UA_TIMEOUT_MS = 1, UA_MOVETIME_MS = 1; var ua_id = 'x', ua_ready = 1, ua_serial = Promise.resolve(), disposed = 0, fail = null;
-        const ua_pending = new Set(), ua_cache = new Map(), ua_failed = new Map();
-        const ua_engine = async () => { if (fail) throw fail; }; const ua_dispose = () => { disposed++; ua_id = null; ua_ready = null; };
-        const ua_parse_info = () => null, ua_result = () => ({}), refresh_user_arrows = () => {}, UA_RETRY_MS = 1; let ua_idle_timer = null, ua_retry_timer = null;
-        const chrome = {runtime: {sendMessage() {}, onMessage: {addListener() {}, removeListener() {}}}};` + ua_ask_src, c);
-    (async () => {
-        await vm.runInContext(`ua_ask({fenAfter: 'P'}, 0, () => true)`, c);
-        ok('a question that timed out is marked and the client dropped, so the next one rebuilds it',
-           vm.runInContext(`ua_failed.has('P|0') && disposed === 1 && ua_ready === null`, c));
-        await vm.runInContext(`fail = new Error('no net'); ua_ask({fenAfter: 'Q'}, 0, () => true)`, c);
-        ok('a failed load is marked rather than swallowed', vm.runInContext(`ua_failed.has('Q|0')`, c));
-    })();
-    ok('a recent failure shows the neutral failed label and does not ask again', /< UA_RETRY_MS\) label = UA_FAILED_LABEL;\s*else ua_ask\(/.test(psrc));
-}
 // ---- SYS-8: holds out longest ----
 {
     const psrc = panelSource();
@@ -5735,6 +5716,17 @@ print(json.dumps(r))`;
         r.P.set_user_arrows(['h2h4']); await r.clock.run(9000); r.P.close_user_arrows(); const shut = [r.sent.length, labels.length].join(); await r.clock.run(100000);
         ok('ARROWS: a closed panel asks and draws nothing more', [r.sent.length, labels.length].join() === shut, [shut, r.sent.length, labels.length]);
     }
+    {
+        // the first download fails: every arrow shows the dash after one try, and both evals come when it works again
+        const labels = [], host = {fails: 'MPH-N01'}, r = rig('user-arrows.js', 'userArrows', {config: {user_arrow_evals: true, user_arrow_replies: 0, variant: 'chess'}, last_eval: {fen: START}, pawns_text: String, arrow_pov: (w) => w,
+            send_to_active_tab: (m) => labels.push(m.items.map(i => i.label).join())}, host);
+        const inits = () => r.sent.filter(s => s.what === 'init').length;
+        r.P.set_user_arrows(['e2e4', 'd2d4']); await r.clock.run(20000); const down = [labels.at(-1), inits()];
+        host.fails = null; await r.clock.run(20000);
+        eq('ARROWS: a failed load is marked on every arrow after one download, not one for each, and tried again 30 s later', [down, labels.at(-1), inits()], [['\u2013,\u2013', 1], '-30,-30', 2]);
+        r.P.close_user_arrows();
+        eq('ARROWS: they have an engine of their own (<tab>:ua, never the main search), freed with the panel', [[...new Set(r.sent.map(s => s.id))], r.sent.at(-1).what], [['7:ua'], 'dispose']);
+    }
 })().catch(e => { fails++; console.log('FAIL CLIENT-GONE threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.332 MAIA-1: Maia-2's SelfElo is the rating of the side to move, so the opponent's turn swaps the pair ----
 {
@@ -8945,9 +8937,8 @@ const G1 = (() => {
        /registerFormElement\('user_arrow_evals', '[^']+:', 'checkbox', false\)/.test(gj) && /registerFormElement\('user_arrow_replies', '[^']+:', 'input', 0\)/.test(gj)
        && /id="user_arrow_evals_checkbox"/.test(gh) && /id="user_arrow_replies_input"/.test(gh)
        && settings.settingDefault('user_arrow_evals') === false && live.includes('user_arrow_evals') && live.includes('user_arrow_replies'));
-    ok('...its own engine client (<tab>:ua, never the main search) is freed with the tab and with the panel',
-       /ua_id = popup\.ENGINE_CLIENT \+ ':ua'/.test(psrc) && /for \(const sub of \[[^\]]*':ua'[^\]]*\]\) \{\s*chrome\.runtime\.sendMessage\(\{toOffscreen: true, clientId: String\(tabId\) \+ sub, cmd: 'dispose'\}/.test(bg) && /try \{ close_user_arrows\(\); \}/.test(psrc)
-       && /ua_dispose\(\);\s*user_arrows = \[\];/.test(declSrc(psrc, 'close_user_arrows')));
+    ok('...the arrow engine is freed with the tab, and closing the panel closes the arrows',
+       /for \(const sub of \[[^\]]*':ua'[^\]]*\]\) \{\s*chrome\.runtime\.sendMessage\(\{toOffscreen: true, clientId: String\(tabId\) \+ sub, cmd: 'dispose'\}/.test(bg) && /try \{ close_user_arrows\(\); \}/.test(psrc));
     const MOVE_PATHS = ['on_engine_best_move', 'autoplay_best_move', 'choose_move', 'humanize_pick', 'hz_reflex', 'humanize_deviation', 'hz_tc_think', 'hz_pace_think', 'request_automove', 'premove_certified', 'premove_reply_playable'];
     ok('DISPLAY ONLY: no move path reads the arrows or their evals',
        MOVE_PATHS.every(n => psrc.indexOf(`function ${n}(`) >= 0 && !/user_arrow|ua_/.test(fnOf(psrc, n))));

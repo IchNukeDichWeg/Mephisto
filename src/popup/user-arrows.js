@@ -13,10 +13,9 @@ const UA_ENGINE = 'stockfish-19-small-nnue';
 const UA_MOVETIME_MS = 700;
 const UA_TIMEOUT_MS = 8000;
 let user_arrows = [];            // ['e2e4', ...] as drawn on the site's board, newest last
-let ua_id = null, ua_ready = null;
+const ua_client = self.MephistoParts.offscreenClient(() => popup.ENGINE_CLIENT + ':ua');
 const ua_cache = new Map();      // `${fenAfter}|${replies}` -> {white: {cp}|{mate}, replies: [{uci, white}]}
 let ua_serial = Promise.resolve();
-let ua_cancel = null;            // ends the load or the question in flight when the engine is disposed
 const ua_pending = new Set();   // keys queued and not answered yet: an arrow is asked about once
 // A failed question shows UA_FAILED_LABEL for this long (an immediate re-ask looped on a failed load);
 // a timeout also drops the client so the next question builds a new one.
@@ -67,39 +66,9 @@ function ua_label(white) {
     return pawns_text(white.cp);
 }
 
-function ua_engine() {
-    if (ua_ready) return ua_ready;
-    ua_id = popup.ENGINE_CLIENT + ':ua';
-    ua_ready = (async () => {
-        await chrome.runtime.sendMessage({ensureOffscreen: true});
-        if (ua_ready !== mine) throw new Error('disposed');
-        await new Promise((resolve, reject) => {
-            const timer = setTimeout(() => { cleanup(); reject(new Error('arrow engine load timed out')); }, 60000);
-            const onMsg = (m) => {
-                if (!m || !m.fromOffscreen || m.clientId !== ua_id) return;
-                if (m.kind === 'ready') { cleanup(); resolve(); }
-                if (m.kind === 'error') { cleanup(); reject(new Error(m.error)); }
-            };
-            const cleanup = () => { clearTimeout(timer); ua_cancel = null; chrome.runtime.onMessage.removeListener(onMsg); };
-            ua_cancel = () => { cleanup(); reject(new Error('disposed')); };
-            chrome.runtime.onMessage.addListener(onMsg);
-            chrome.runtime.sendMessage({toOffscreen: true, clientId: ua_id, cmd: 'init', engine: UA_ENGINE, variant: 'chess'});
-        });
-        for (const l of ['setoption name Threads value 1', 'setoption name Hash value 16']) {
-            chrome.runtime.sendMessage({toOffscreen: true, clientId: ua_id, cmd: 'uci', line: l});
-        }
-    })();
-    const mine = ua_ready;
-    mine.catch(() => { if (ua_ready === mine) ua_ready = null; });   // a failed load is not the answer
-    return ua_ready;
-}
-
 function ua_dispose() {
     clearTimeout(ua_idle_timer);
-    if (!ua_id) return;
-    ua_cancel?.();   // its answer can never come, and the next question waited out its timer
-    try { chrome.runtime.sendMessage({toOffscreen: true, clientId: ua_id, cmd: 'dispose'}); } catch (e) { /* gone */ }
-    ua_id = null; ua_ready = null;
+    ua_client.dispose();
 }
 
 // The label goes up for UA_RETRY_MS, then the arrow is asked about once more; failing again, it stays.
@@ -119,25 +88,14 @@ function ua_ask(after, replies, wanted) {
     const p = ua_serial.then(async () => {
         if (ua_cache.has(key) || !wanted()) return;
         clearTimeout(ua_idle_timer);
-        try { await ua_engine(); } catch (e) { if (e.message !== 'disposed') ua_note_failure(key); return; }
-        const res = await new Promise((resolve) => {
-            const lines = [];
-            const send = (line) => chrome.runtime.sendMessage({toOffscreen: true, clientId: ua_id, cmd: 'uci', line});
-            const timer = setTimeout(() => { cleanup(); send('stop'); resolve(null); }, UA_TIMEOUT_MS);
-            const onMsg = (m) => {
-                if (!m || !m.fromOffscreen || m.clientId !== ua_id || m.kind !== 'line') return;
-                const info = ua_parse_info(m.line);
-                if (info) lines[info.k - 1] = info;
-                if (/^bestmove\b/.test(m.line || '')) { cleanup(); resolve(ua_result(lines, after.sideAfter)); }
-            };
-            const cleanup = () => { clearTimeout(timer); ua_cancel = null; chrome.runtime.onMessage.removeListener(onMsg); };
-            ua_cancel = () => { cleanup(); resolve(undefined); };
-            chrome.runtime.onMessage.addListener(onMsg);
-            send(`setoption name MultiPV value ${Math.max(1, replies)}`);
-            send(`position fen ${after.fenAfter}`);
-            send(`go movetime ${UA_MOVETIME_MS}`);
-        });
-        if (res === undefined) return;   // cancelled: not a failure, and the client is not ours to drop
+        const lines = [];
+        const on_line = (line) => { const info = ua_parse_info(line); if (info) lines[info.k - 1] = info; };
+        try {
+            await ua_client.load({engine: UA_ENGINE, variant: 'chess'}, ['setoption name Threads value 1', 'setoption name Hash value 16']);
+            await ua_client.ask([`setoption name MultiPV value ${Math.max(1, replies)}`, `position fen ${after.fenAfter}`, `go movetime ${UA_MOVETIME_MS}`],
+                on_line, UA_TIMEOUT_MS);
+        } catch (e) { if (e.message !== 'disposed') ua_note_failure(key); return; }
+        const res = ua_result(lines, after.sideAfter);
         if (res) {
             if (ua_cache.size >= 200) { ua_cache.clear(); ua_failed.clear(); }
             ua_cache.set(key, res);
