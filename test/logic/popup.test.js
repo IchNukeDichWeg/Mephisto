@@ -6119,7 +6119,7 @@ print(json.dumps(r))`;
             puzzle_answered: null, puzzle_deferred: null, puzzle_defer_timer: null, puzzle_asked: null,
             puzzle_rating: null, puzzle_from_page: false, variant_switch_pending: false,
             last_eval: {fen: null}, analysed_push_key: null, setup_fen: null, session_counted_fen: null, prev_ply_count: 0,
-            clicker_warmed: true, turn: 'w', premove_lines: 2,
+            clicker_warmed: true, limit_said: false, turn: 'w', premove_lines: 2,
             board: {position: (f) => log.board.push(f)},
             chrome: {runtime: {lastError: null, sendMessage: (m, cb) => { if (m && m.puzzleLookup) { log.asked.push(m.puzzleLookup.fen); reply = cb; } }}},
             try_puzzle_capture: () => false, puzzle_misread: () => false, puzzle_move_ready: () => null, PANEL_BOOTED: true,
@@ -7839,7 +7839,7 @@ const G1 = (() => {
 // ---- G1: analysis_limit_value / analysis_go_args / searching_by_depth ----
 {
     const {ok, make, run} = G1;
-    const c = make(['=ANALYSIS_LIMIT_MAX', 'analysis_limit_value', 'analysis_go_args', 'searching_by_depth'],
+    const c = make(['=ANALYSIS_LIMIT_MAX', 'analysis_limit_value', 'analysis_limit_position', 'analysis_go_args', 'searching_by_depth'],
         `var config = {analysis_limit_mode: 'time', analysis_limit: 61, search_mode: 'time', compute_depth: 16};`);
     ok('G1: position 61 (and junk) is no limit in every mode',
         run(c, `[analysis_limit_value('time', 61), analysis_limit_value('depth', 99), analysis_limit_value('nodes', 'x')].map(String).join()`) === 'null,null,null');
@@ -8202,7 +8202,7 @@ const G1 = (() => {
          var pending_stops = 0, stop_charged_at = 0, last_info_at = 0, revive_attempts = 3, is_calculating = false, prog = 0, search_active = true, one_pass_owed = 1;
          var download_progress_text = () => null; var is_remote = () => false; var painted = 0; var schedule_line_paint = () => painted++;
          var engine_net_seen = ''; var update_engine_id = () => {}; var HZ_SHALLOW_DEPTH = 99; var premove_lines = 2; var best = [];
-         var flush_line_paint = () => {}; var on_engine_best_move = (b, t, term) => best.push([b, t, term]); var refresh_human_error = () => {};
+         var flush_line_paint = () => {}; var on_engine_best_move = (b, t, term) => best.push([b, t, term]); var refresh_human_error = () => {}, say_limit_reached = () => {};
          var advice_bench_owed = () => false; var note_unsupported_variant = () => {}; var bgTrace = () => {}; var decision_retry_fen = null;`);
     run(c, `on_engine_response('info depth 12 seldepth 18 multipv 1 score cp 35 wdl 400 500 100 nodes 1000 nps 50000 pv e7e5 g1f3 b8c6')`);
     const l0 = run(c, `last_eval.lines[0]`);
@@ -8226,7 +8226,7 @@ const G1 = (() => {
 {
     const {ok, make, run} = G1;
     const c = make(['on_engine_response'], `var log = [], config = {}, last_eval = {fen: 'F'}, pending_stops = 0, is_remote = () => true, download_progress_text = () => null;
-         var flush_line_paint = () => log.push('flush ' + last_eval.bestmove), on_engine_evaluation = () => log.push('eval'), refresh_human_error = () => log.push('error');
+         var flush_line_paint = () => log.push('flush ' + last_eval.bestmove), on_engine_evaluation = () => log.push('eval'), refresh_human_error = () => log.push('error'), say_limit_reached = () => {};
          var on_engine_best_move = (b, t, last) => log.push([b, t, last].join());`);
     run(c, `on_engine_response({bestmove: 'e2e4', threat: 'e7e5', lines: []})`);
     ok('REMOTE-ANSWER: flush, evaluation, move, then the human error', run(c, `log.join('|')`) === 'flush undefined|eval|e2e4,e7e5,true|error', run(c, `log`));
@@ -9373,7 +9373,8 @@ const G1 = (() => {
 {
     const src = panelSource();
     const line = (src.match(/^\s*analysis_limit: .*$/m) || [''])[0].trim();
-    ok('LIMIT-ZERO: the panel config defaults analysis_limit with ?? (a stored 0 stays 0), not ||', line === "analysis_limit: stored('analysis_limit') ?? 61,", line);
+    ok('LIMIT-ZERO: the panel keeps a stored 0; only a value that is not there gets the default', line === "analysis_limit: stored('analysis_limit'),"
+       && /config\.analysis_limit != null\) return config\.analysis_limit;/.test(declSrc(src, 'analysis_limit_position')), line);
 }
 // ---- ONELINE-FIT: a button row's label gives way instead of pushing the button out of the column ----
 {

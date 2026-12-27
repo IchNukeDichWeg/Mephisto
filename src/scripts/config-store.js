@@ -260,9 +260,12 @@
         },
         // What an unset key is worth with this engine. The engines that run in the browser get 256 MB of hash: a
         // 300 ms search can fill 3 % of 512, and every open panel held all of it. A host or a server keeps its 512.
-        engineDefaults(engine) {
+        // They also stop after 30 s on a board that is only looked at: without an Analysis Limit they kept every
+        // thread busy for as long as it stood still. 61 is No Limit; a host has its own ceiling, and a unit of
+        // plies or nodes picked without an amount stays unlimited.
+        engineDefaults(engine, limit_mode = 'time') {
             const in_browser = !/^(remote$|cloud-)|-native$/.test(engine);
-            return {memory: in_browser ? 256 : 512};
+            return {memory: in_browser ? 256 : 512, analysis_limit: in_browser && limit_mode === 'time' ? 30 : 61};
         },
         // Engines that no longer ship -> their successor. A stored one is rewritten on every load, not once:
         // an imported backup can bring one back.

@@ -517,9 +517,9 @@ function read_config() {
         computer_evaluation: stored('computer_evaluation') ?? true,
         bot_trick_delay: stored('bot_trick_delay') ?? 500,
         autoplay: stored('autoplay') ?? false,
-        // budget of the open-ended search (Autoplay off / Help / Manual / ponder); 61 = infinite
+        // budget of the open-ended search (Autoplay off / Help / Manual / ponder); 61 = infinite, null = not stored
         analysis_limit_mode: choice('analysis_limit_mode', ANALYSIS_LIMIT_MODES, 'time'),
-        analysis_limit: stored('analysis_limit') ?? 61,
+        analysis_limit: stored('analysis_limit'),
         memory: Number(stored('memory')) || MephistoConfig.engineDefaults(engine).memory,
         explorer_db: JSON.parse(MephistoConfig.get('explorer_db') || '"masters"'),
         playstyle: choice('playstyle', PLAYSTYLE_STYLES, 'balanced'),
@@ -2570,9 +2570,17 @@ function analysis_limit_value(mode, pos) {
     return p * 1000;                                      // time: 1-60 seconds, in ms
 }
 
+// The Analysis Limit in force. With none stored, a board that is only looked at gets the engine's default. Pondering
+// and Manual Mode do not: a move comes out of that search, and it must not be a shallower one.
+function analysis_limit_position() {
+    if (config.analysis_limit != null) return config.analysis_limit;
+    const looking = !config.manual_mode && (config.help_mode || !config.autoplay);
+    return looking ? MephistoConfig.engineDefaults(config.engine, config.analysis_limit_mode).analysis_limit : ANALYSIS_LIMIT_MAX;
+}
+
 // The `go` arguments for an analysis search, or null when it is unlimited (`go infinite`).
 function analysis_go_args() {
-    const v = analysis_limit_value(config.analysis_limit_mode, config.analysis_limit);
+    const v = analysis_limit_value(config.analysis_limit_mode, analysis_limit_position());
     if (v == null) return null;
     if (config.analysis_limit_mode === 'depth') return `depth ${v}`;
     if (config.analysis_limit_mode === 'nodes') return `nodes ${v}`;
@@ -2881,10 +2889,22 @@ function on_search_bestmove(message) {
     flush_line_paint();
     decide_move(best, threat);
     refresh_human_error(true);   // after the move decision, so display work can never delay a move
+    say_limit_reached();
     // an engine-advice bench deferred by a running search runs now (POPUP4-4)
     if (advice_bench_owed()) {
         setTimeout(() => { if (!search_active) maybe_advise_engine(); }, 0);
     }
+}
+
+// The score of an analysis that ran out of time stands still, which looks like a stuck engine: say why where the
+// speed stood. (A one-pass net never uses its time.)
+let limit_said = false;   // ...until the next position: the first speed of a search comes late, and this is not its
+function say_limit_reached() {
+    if (!open_search || is_one_pass() || config.analysis_limit_mode !== 'time') return;
+    const ms = analysis_limit_value('time', analysis_limit_position());
+    if (ms == null || Date.now() - search_start < ms) return;
+    limit_said = true;
+    set_text(PANEL_ROOT.getElementById('nps'), i18n('panel.msg.analysis_stopped', 'Stopped after {time} (Analysis Limit)', {time: `${ms / 1000}s`}));
 }
 
 // One `info depth` frame as a line: UCI fields by name, the score White-relative (`side` is the side to
@@ -4878,6 +4898,7 @@ function on_new_pos(fen, startFen, moves, push_key = null) {
     bgTrace('on_new_pos', {turn, autoplay: config.autoplay, puzzle: config.puzzle_mode,
         known: !!puzzle_pick(fen), fen: fen.split(' ')[0].slice(0, 46)});
     prev_ply_count = ply_count;
+    if (limit_said) { limit_said = false; set_text(PANEL_ROOT.getElementById('nps'), ''); }
     // Decided HERE so the engine branch can be skipped, but PLAYED at the end (request_automove reads last_eval).
     // puzzle_have: the DATABASE holds a move. puzzle_known: the toggles let us PLAY it. Everything but the
     // move itself wants puzzle_have; using puzzle_known with Help or Autoplay off skipped the solution arrow.

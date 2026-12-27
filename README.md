@@ -390,6 +390,8 @@ software did not change, the measurement did.
 - **Manual Mode** thinks indefinitely and plays only on your key. **Background Play** (off) defers moves that come due
   while the tab is hidden. With it off, an analysis on an in-browser engine pauses after ten seconds in a hidden tab
   and goes on when you come back, so positions passed meanwhile get no evaluation.
+- **Analysis Limit** ends a search no move waits for. With none set, an in-browser engine stops after 30 seconds on a
+  position you only look at, and a native engine after 8. Manual Mode and Ponder go on. The slider goes up to No Limit.
 
 ### Humanize
 

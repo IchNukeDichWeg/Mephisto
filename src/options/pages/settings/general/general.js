@@ -475,7 +475,7 @@ class GeneralSettings extends SettingsPage {
         const search_mode_select = this.registerFormElement('search_mode', 'Search Budget:', 'select', 'time');
         // the engine chose Depth there, not the user
         search_mode_select.inert = () => MephistoConfig.DEPTH_ONLY_ENGINES.includes(document.getElementById('engine_select')?.value);
-        this.initAnalysisLimit();
+        const [analysis_limit_mode_select, analysis_limit_range] = this.initAnalysisLimit();
         this.registerFormElement('compute_time', 'Search Time (ms):', 'input', 300);
         this.registerFormElement('compute_depth', 'Search Depth:', 'input', 16);
         // only the stepper the budget names is shown; the other keeps its value
@@ -631,7 +631,7 @@ class GeneralSettings extends SettingsPage {
         this.registerFormElement('drag_moves', 'Drag Pieces:', 'checkbox', false);
         this.registerFormElement('direct_moves', 'Direct Moves:', 'checkbox', false);
         bind_range_readouts([multipv_range, threads_range, memory_range]);
-        this.followEngineDefaults(engine_select, [memory_range]);
+        this.followEngineDefaults(engine_select, analysis_limit_mode_select, [memory_range, analysis_limit_range]);
         this.initEngineRules(engine_select, search_mode_select, sync_budget_rows);
     }
 
@@ -639,7 +639,7 @@ class GeneralSettings extends SettingsPage {
     initAnalysisLimit() {
         analysis_limit_fitted = null;   // a visit builds a new readout, which the fit has not seen
         const analysis_limit_mode_select = this.registerFormElement('analysis_limit_mode', 'Analysis Limit:', 'select', 'time');
-        const analysis_limit_range = this.registerFormElement('analysis_limit', 'Limit Amount:', 'range', 61);
+        const analysis_limit_range = this.registerFormElement('analysis_limit', 'Limit Amount:', 'range', MephistoConfig.engineDefaults('stockfish-19-nnue').analysis_limit);
         const sync_analysis_limit = () => {
             const out = document.getElementById('analysis_limit_range')?.closest('.set-row')?.querySelector('.set-val');
             if (!out) return;
@@ -647,6 +647,7 @@ class GeneralSettings extends SettingsPage {
             out.innerText = analysis_limit_label(analysis_limit_mode_select.getValue(), analysis_limit_range.getValue());
         };
         follow([analysis_limit_mode_select, analysis_limit_range], sync_analysis_limit);
+        return [analysis_limit_mode_select, analysis_limit_range];
     }
 
     // Error Model in humanize_pick's order: a target over 0, then the rating, else the custom mix.
@@ -668,10 +669,10 @@ class GeneralSettings extends SettingsPage {
     }
 
     // Settings whose default is the engine's: while nothing is stored, the row shows what this engine gets.
-    followEngineDefaults(engine_select, elements) {
+    followEngineDefaults(engine_select, limit_mode_select, elements) {
         for (const f of elements) f.followsEngine = true;
-        engine_select.registerChangeListener(() => {
-            const d = MephistoConfig.engineDefaults(engine_select.getValue());
+        for (const s of [engine_select, limit_mode_select]) s.registerChangeListener(() => {
+            const d = MephistoConfig.engineDefaults(engine_select.getValue(), limit_mode_select.getValue());
             for (const f of elements) f.default = d[f.name];
             if (!this.populating) this.pullConfigValues(elements);   // else the read under way comes to them next
         });

@@ -83,11 +83,11 @@ function boot(stored = {}) {
         return moved;
     };
     eq('SETTINGS-WIRE: a changed setting shows its rows and moves its combined select and readout', await moves({}), {
-        engine: 'memory_range set-val: 512', arrow_labels: 'arrow_label_view: both, +arrow_eval_side_row', user_arrow_evals: '+arrow_eval_side_row, +user_arrow_replies_row',
+        engine: 'memory_range set-val: 512, analysis_limit_range set-val: No Limit', arrow_labels: 'arrow_label_view: both, +arrow_eval_side_row', user_arrow_evals: '+arrow_eval_side_row, +user_arrow_replies_row',
         user_arrow_replies: 'user_arrow_replies_input set-unit: ', arrow_rank: 'arrow_label_view: none', forced_lines: 'forced_lines_input set-unit: ',
         pv_walk: 'pv_walk_view: 5, pv_walk_checkbox set-unit: ', live_classify: 'class_where_view: panel, +live_classify_which_row',
         material_balance: 'panel_detail_view: standard', square_heatmap: 'panel_detail_view: custom', class_on_board: 'class_where_view: board, +live_classify_which_row',
-        search_mode: '-compute_time_step, +compute_depth_step', analysis_limit: 'analysis_limit_range set-val: 60s', multiple_lines: 'multiple_lines_range set-val: 2',
+        search_mode: '-compute_time_step, +compute_depth_step', analysis_limit_mode: 'analysis_limit_range set-val: No Limit', analysis_limit: 'analysis_limit_range set-val: 31s', multiple_lines: 'multiple_lines_range set-val: 2',
         threads: 'threads_range set-val: 5',
         memory: 'memory_range set-val: 288',
         computer_evaluation: 'panel_detail_view: custom', threat_analysis: 'threat_view: arrow',
@@ -194,6 +194,14 @@ function boot(stored = {}) {
     const RD = boot({memory: '"1024"', engine: '"remote"'}); await RD.c.__page.onInit();
     const row = [...RD.c.__page.changedRows('.set-row')].find(([el]) => el.contains(RD.P.byId.memory_range)); row[1][0]();
     eq('SETTINGS-WIRE: ...and its Reset stores nothing: another engine then shows its own', [RD.P.byId.memory_range.value, RD.store.memory ?? 'unset'].map(String), ['512', 'unset']);
+    const cut = async (stored, set = {}) => {
+        const B = boot(stored); await B.c.__page.onInit();
+        for (const [id, v] of Object.entries(set)) { const e = B.P.byId[id]; e.value = v; e.fire('change'); }
+        return [readout(B.P, 'analysis_limit_range').innerText, B.store.analysis_limit ?? 'unset'].join();
+    };
+    eq('SETTINGS-WIRE: an unset Analysis Limit shows the 30 s an engine in the browser gets, and No Limit for a host or another unit; a stored one stays',
+        [await cut({}), await cut({}, {engine_select: 'remote'}), await cut({}, {analysis_limit_mode_select: 'depth'}), await cut({analysis_limit_mode: '"nodes"'}), await cut({analysis_limit: '61'}), await cut({analysis_limit: '12'}, {engine_select: 'remote'})],
+        ['30s,unset', 'No Limit,unset', 'No Limit,unset', 'No Limit,unset', 'No Limit,61', '12s,12']);
     const playRow = (P) => P.byId.playstyle_select.closest('.set-row').classes.has('hidden');
     eq('SETTINGS-WIRE: Playstyle shows for Stockfish and hides for stockfish.online', [playRow(B.P), playRow(E.P)], [false, true]);
 })().catch(e => { fails++; console.log('FAIL SETTINGS-WIRE threw: ' + (e && e.stack || e)); });
