@@ -62,6 +62,7 @@
         "src/scripts/board-overlay.js",
         "src/scripts/clocks.js",
         "src/scripts/start-positions.js",
+        "src/scripts/variants-board.js",
         "src/scripts/content-script.js"
       ]
     },
