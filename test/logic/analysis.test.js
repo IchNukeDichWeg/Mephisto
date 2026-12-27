@@ -1322,7 +1322,7 @@ globalThis.largeBoardHarness = (table, {failStart = false} = {}) => {
         }
         startInfinite() { return {stop: async () => {}}; }
     }
-    const ctx = vm.createContext({document: {getElementById: el, activeElement: null, createElement: () => el('_row')}, window: {confirm: () => false},
+    const ctx = vm.createContext({document: {getElementById: el, activeElement: null, createElement: () => el('_row')}, window: {},
                                   setTimeout, clearTimeout, console});
     ctx.self = ctx;
     ctx.MephistoEngines = {WasmEngine: Eng};
@@ -1385,6 +1385,26 @@ globalThis.largeBoardTable = () => {
            [threw, h.text('an_lg_moves'), h.el('an_lg_turn').textContent]);
     } catch (e) { fails++; console.log('FAIL LARGEBOARD-1: the harness threw ' + e.message); }
 })();
+// ---- shogi asks about a promotion on the board: two pieces on the target square, and a click elsewhere takes the move back ----
+(async () => {
+    const B = 'lnsgkgsnl/1r5b1/pppppp1pp/6p2/9/2P6/PP1PPPPPP/1B5R1/LNSGKGSNL[] w - - 0 1', A = 'lnsgkgsnl/1r5+B1/pppppp1pp/6p2/9/2P6/PP1PPPPPP/7R1/LNSGKGSNL[B] b - - 0 1';
+    const table = {shogi: {'': {fen: B, legal: ['b2h8+', 'b2h8', 'c4c5']}, 'b2h8+': {fen: A, legal: ['a9a8']}, 'b2h8': {fen: A, legal: ['a9a8']}, 'c4c5': {fen: B, legal: ['a9a8']}}};
+    for (const flip of [false, true]) {
+        const h = largeBoardHarness(table), board = h.el('an_lg_board');
+        const offered = () => [...board.innerHTML.matchAll(/data-uci="([^"]+)"/g)].map(m => m[1]);
+        const take = (uci) => board.fire('click', {target: {closest: () => ({dataset: {uci}})}});
+        h.L.showLargeGame('shogi', h.opts); await h.settle();
+        if (flip) h.el('an_lg_flip').fire('click');
+        h.sq(1, 1); h.sq(7, 7); await h.settle();
+        eq('shogi: a move that may promote waits for one of two pieces', [offered(), h.text('an_lg_moves')], [['b2h8+', 'b2h8'], '']);
+        const ys = [...board.innerHTML.matchAll(/y="(-?[\d.]+)" width="1" height="1" class="an-lg-hit" data-uci/g)].map(m => +m[1]);
+        ok('...both of them on the board', ys.length === 2 && ys.every(y => y >= 0 && y <= 8), ys);
+        h.sq(4, 4); await h.settle();
+        eq('...a click elsewhere takes the move back', [offered(), h.text('an_lg_moves')], [[], '']);
+        h.sq(1, 1); h.sq(7, 7); take(flip ? 'b2h8' : 'b2h8+'); await h.settle();
+        eq('...and a click on a piece plays that move', [offered(), h.text('an_lg_moves')], [[], flip ? '1. b2h8' : '1. b2h8+']);
+    }
+})().catch(e => { fails++; console.log('FAIL the shogi promotion checks threw: ' + (e && e.stack || e)); });
 // ---- audit 3.1.331 LARGEBOARD-2: the game-over line and a refused Load do not outlive their position ----
 (async () => {
     if (!globalThis.largeBoardHarness) { fails++; return console.log('FAIL LARGEBOARD-2: the LARGEBOARD-1 harness is missing'); }
@@ -1750,7 +1770,7 @@ globalThis.largeBoardTable = () => {
             }
             startInfinite() { return {stop: async () => {}}; }
         }
-        const ctx = vm.createContext({document: {getElementById: el, activeElement: null, createElement: () => el('_row')}, window: {confirm: () => false}, setTimeout, clearTimeout, console});
+        const ctx = vm.createContext({document: {getElementById: el, activeElement: null, createElement: () => el('_row')}, window: {}, setTimeout, clearTimeout, console});
         ctx.self = ctx;
         ctx.MephistoEngines = {WasmEngine: Eng};
         ctx.MephistoReviewCore = {scoreText: String};
@@ -1823,7 +1843,7 @@ globalThis.largeBoardTable = () => {
                 return s;
             }
         }
-        const ctx = vm.createContext({document: {getElementById: el, activeElement: null, createElement: () => el('_row')}, window: {confirm: () => false}, setTimeout, clearTimeout, console});
+        const ctx = vm.createContext({document: {getElementById: el, activeElement: null, createElement: () => el('_row')}, window: {}, setTimeout, clearTimeout, console});
         ctx.self = ctx;
         ctx.MephistoEngines = {WasmEngine: Eng};
         ctx.MephistoReviewCore = {scoreText: String};
@@ -2171,7 +2191,7 @@ globalThis.largeBoardTable = () => {
             // the offscreen host's frame for an aborted WASM instance (offscreen.js engine.onError)
             die() { this.dead = true; this.emit({kind: 'error', error: 'RuntimeError: memory access out of bounds'}); }
         }
-        const ctx = vm.createContext({document: {getElementById: el, activeElement: null, createElement: () => el('_row')}, window: {confirm: () => false}, setTimeout, clearTimeout, console});
+        const ctx = vm.createContext({document: {getElementById: el, activeElement: null, createElement: () => el('_row')}, window: {}, setTimeout, clearTimeout, console});
         ctx.self = ctx;
         ctx.MephistoEngines = {WasmEngine: Eng};
         ctx.MephistoReviewCore = {scoreText: String};
@@ -2254,7 +2274,7 @@ globalThis.largeBoardTable = () => {
             }
             startInfinite(fen) { searched.push(fen); return {stop: async () => {}}; }
         }
-        const ctx = vm.createContext({document: {getElementById: el, activeElement: null, createElement: () => el('_row')}, window: {confirm: () => false}, setTimeout, clearTimeout, console});
+        const ctx = vm.createContext({document: {getElementById: el, activeElement: null, createElement: () => el('_row')}, window: {}, setTimeout, clearTimeout, console});
         ctx.self = ctx;
         ctx.MephistoEngines = {WasmEngine: Eng};
         ctx.MephistoReviewCore = {scoreText: String};
@@ -2322,7 +2342,7 @@ globalThis.largeBoardTable = () => {
             }
             startInfinite() { return {stop: async () => {}}; }
         }
-        const ctx = vm.createContext({document: {getElementById: el, activeElement: null, createElement: () => el('_row')}, window: {confirm: () => false}, setTimeout, clearTimeout, console});
+        const ctx = vm.createContext({document: {getElementById: el, activeElement: null, createElement: () => el('_row')}, window: {}, setTimeout, clearTimeout, console});
         ctx.self = ctx;
         ctx.MephistoEngines = {WasmEngine: Eng};
         ctx.MephistoReviewCore = {scoreText: String};
@@ -3547,7 +3567,7 @@ globalThis.largeBoardTable = () => {
         }
         startInfinite() { return {stop: async () => {}}; }
     }
-    const ctx = vm.createContext({document: {getElementById: el, activeElement: null, createElement: () => el('_row')}, window: {confirm: () => false}, setTimeout, clearTimeout, console});
+    const ctx = vm.createContext({document: {getElementById: el, activeElement: null, createElement: () => el('_row')}, window: {}, setTimeout, clearTimeout, console});
     ctx.self = ctx;
     ctx.MephistoEngines = {WasmEngine: Eng};
     ctx.MephistoReviewCore = {scoreText: String};

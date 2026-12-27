@@ -154,7 +154,7 @@
             <section id="an-large" class="set-sec">
                 <h3 data-i18n="an.board" class="set-h">Board</h3>
                 <div class="an-grid-load">
-                    <label class="an-f an-f-wide"><span data-i18n="an.lg_fen">FEN (Fairy-Stockfish notation)</span>
+                    <label class="an-f an-f-wide"><span data-i18n-tip="an.tip.lg_fen" class="tooltipped" data-position="top" data-tooltip="Use Fairy-Stockfish's FEN, not SFEN: w means Sente or Red to move."><span data-i18n="an.lg_fen">FEN (Fairy-Stockfish notation)</span></span>
                         <input id="an_lg_fen" class="set-ta" type="text" spellcheck="false"></label>
                     <div class="an-f an-f-btns">
                         <button id="an_lg_load" class="set-btn" type="button" data-i18n="an.load_btn">Load</button>
@@ -162,7 +162,6 @@
                         <button id="an_lg_flip" class="set-btn" type="button" data-i18n="an.flip">Flip</button>
                     </div>
                 </div>
-                <div class="an-lg-note" data-i18n="an.lg_note">Only the FEN's shape, its piece letters and one king per side are checked here. Every rule (legal moves, check, promotion, drops, the result) comes from the engine itself. Use Fairy-Stockfish's FEN, not SFEN: w means Sente or Red to move.</div>
                 <div id="an_lg_status" class="an-status"></div>
                 <div class="an-lg-main">
                     <div class="an-lg-boardcol">

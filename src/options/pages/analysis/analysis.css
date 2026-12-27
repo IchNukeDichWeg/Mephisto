@@ -409,7 +409,6 @@ html.dark .an-band-svg .an-axis-t { fill: #e08a7a; }
 #an-form.an-large-on #an-setup .an-grid-load,
 #an-form.an-large-on #an_status { display: none !important; }
 #an_lg_fen { min-height: 0; height: 36px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
-.an-lg-note { margin-top: 8px; font-size: 12px; color: var(--mp-dim); }
 .an-lg-main { display: grid; grid-template-columns: minmax(0, 560px) minmax(220px, 1fr); gap: 20px; margin-top: 12px; }
 @media (max-width: 860px) { .an-lg-main { grid-template-columns: 1fr; } }
 .an-lg-board { width: 100%; height: auto; display: block; user-select: none; }
@@ -435,6 +434,7 @@ html.dark .an-band-svg .an-axis-t { fill: #e08a7a; }
 .an-lg-arrowhead { fill: rgba(21, 101, 192, 0.85); }
 .an-lg-best-drop { fill: none; stroke: rgba(21, 101, 192, 0.85); stroke-width: 0.08; pointer-events: none; }
 .an-lg-hit { fill: transparent; cursor: pointer; }
+.an-lg-choice { fill: var(--mp-bg); stroke: var(--mp-on); stroke-width: 0.05; }
 .an-lg-hand { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 40px; padding: 4px 0; font-size: 12px; color: var(--mp-dim); }
 .an-lg-hand-label { margin-right: 6px; }
 .an-lg-handpc { display: inline-flex; align-items: center; gap: 2px; padding: 2px 4px; border: 1px solid var(--mp-line); border-radius: 4px; background: var(--mp-bg); color: var(--mp-text); cursor: pointer; }

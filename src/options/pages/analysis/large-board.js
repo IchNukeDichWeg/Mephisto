@@ -135,6 +135,7 @@ let view = null;        // parseLargeFen of the position on the board
 let curFen = '';
 let legal = [];
 let selected = null;    // a square [f, r] or a drop letter
+let choosing = null;    // {to, piece, promoted, plain} while shogi asks which of the two moves is meant
 let flipped = false;
 let lastLines = [];
 let engine = null, engineGame = null, engineUp = false, live = null, budgetTimer = null;
@@ -234,7 +235,7 @@ function refresh() {
     // nothing may be played off the old perft list: Fairy stops parsing `position ... moves` at the
     // first move it rejects, and that move and every later one would be listed but never played
     const gen = ++posGen;
-    legal = []; selected = null;
+    legal = []; selected = choosing = null;
     chain = chain.then(() => refreshNow(want, gen)).catch(e => {
         disposeEngine();   // never cache an engine a refresh failed on
         if (want !== game || gen !== posGen) return;   // dropped for the game now queued, which has its own status
@@ -367,12 +368,22 @@ function render() {
         const [x, y] = xy(f, r);
         parts.push(`<rect x="${x - 0.5}" y="${y - 0.5}" width="1" height="1" class="an-lg-hit" data-f="${f}" data-r="${r}"/>`);
     }
+    if (choosing) parts.push(choiceSvg());
     host.setAttribute('viewBox', `-0.45 -0.35 ${W + 0.8} ${H + 0.75}`);
     host.innerHTML = parts.join('');
     renderHands();
     const tm = $('an_lg_turn');
     if (tm) tm.textContent = tr('an.lg_to_move', '{side} to move', {side: sideName(view.turn)});
     drawArrow();
+}
+
+// Promoting is optional: both pieces stand on the target square and the one before it, a click takes one of them
+function choiceSvg() {
+    const {to, piece, promoted, plain} = choosing, [x, y] = xy(...to), next = y > 1 ? y - 1 : y + 1;
+    return `<g><title>${esc(tr('an.lg_promote', 'Promote this piece?'))}</title>
+        <rect x="${x - 0.5}" y="${Math.min(y, next) - 0.5}" width="1" height="2" class="an-lg-choice"/>`
+        + [[promoted, '+' + piece, y], [plain, piece, next]].map(([uci, p, cy]) => shogiPiece(p, x, cy)
+            + `<rect x="${x - 0.5}" y="${cy - 0.5}" width="1" height="1" class="an-lg-hit" data-uci="${uci}"/>`).join('') + '</g>';
 }
 
 function renderHands() {
@@ -449,15 +460,20 @@ function play(uci) {
 function onBoardClick(ev) {
     const hit = ev.target.closest?.('.an-lg-hit');
     if (!hit || !view) return;
+    if (choosing) {
+        // one of the two pieces, or a click elsewhere: the move is not made
+        choosing = selected = null;
+        return hit.dataset.uci ? play(hit.dataset.uci) : render();
+    }
     const sq = [+hit.dataset.f, +hit.dataset.r];
     if (selected) {
         const cands = largeCandidates(legal, selected, sq);
-        if (cands.length) {
-            // promotion is optional in shogi when both moves are legal; ask rather than guess
-            const promote = cands.length > 1 && window.confirm(tr('an.lg_promote', 'Promote this piece?'));
-            const pick = cands.length > 1 ? cands.find(u => u.endsWith('+') === promote) : cands[0];
-            return play(pick || cands[0]);
+        const promoted = cands.length > 1 && cands.find(u => u.endsWith('+'));
+        if (promoted) {
+            choosing = {to: sq, piece: view.cells[selected[1]][selected[0]], promoted, plain: cands.find(u => u !== promoted)};
+            return render();
         }
+        if (cands.length) return play(cands[0]);
     }
     const p = view.cells[sq[1]][sq[0]];
     const mine = p && (p === p.toUpperCase()) === (view.turn === 'w');
@@ -468,6 +484,7 @@ function onBoardClick(ev) {
 function onHandClick(ev) {
     const b = ev.target.closest?.('.an-lg-handpc');
     if (!b || !view || b.dataset.side !== view.turn) return;
+    choosing = null;
     selected = selected === b.dataset.drop ? null : b.dataset.drop;
     render();
 }
