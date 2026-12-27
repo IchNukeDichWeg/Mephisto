@@ -60,6 +60,7 @@
         "src/scripts/four-player-board.js",
         "src/scripts/page-captures.js",
         "src/scripts/board-overlay.js",
+        "src/scripts/clocks.js",
         "src/scripts/content-script.js"
       ]
     },
