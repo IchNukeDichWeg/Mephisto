@@ -1566,6 +1566,7 @@ let engine_start = 0;
 // in order. False when start `mine` was overtaken.
 async function ensure_offscreen_engine(engineName, mine) {
     close_engine_port();   // a rebuild frees the engine it replaces
+    maia2_dispose();       // if the engine document died, this one's port is as dead
     try { await chrome.runtime.sendMessage({ensureOffscreen: true}); } catch (e) { /* SW spinning up */ }
     if (mine !== engine_start) return false;
     // not awaited: the host queues uci sent while it loads, so a slow load doesn't stall the panel

@@ -668,6 +668,7 @@ part('ENGINE start', async () => {
     eq('ENGINE: the setup says whether there is an Elo cap', [W, K].map(x => x.sent.filter(l => /UCI_(Limit|Elo)/.test(l))), [['setoption name UCI_LimitStrength value false'], ['setoption name UCI_LimitStrength value true', 'setoption name UCI_Elo value 1500']]);
     const B = engine_world(); for (const i of [0, 1]) { const again = B.initialize_engine(); B.waits[i](); await again; }
     eq('ENGINE: a rebuild frees the engine it replaces before it loads the next', B.sent.filter(l => /^(dispose|init)/.test(l)), ['init stockfish-19-nnue', 'dispose', 'init stockfish-19-nnue']);
+    eq('ENGINE: ...and so does the second Maia, whose document may be gone: both starts drop it', B.st.log.filter(l => l === 'maia2_dispose').length, 2);
     const C = engine_world(), late = C.initialize_engine(); C.st.wasm_search_held = true; C.stop_current_engine(); C.waits[0](); await late;
     eq('ENGINE: a panel closed while the document is made loads no engine and starts no search', [C.sent, C.st.wasm_engine_loading, C.st.wasm_search_held, C.st.log.filter(l => /^on_new_pos/.test(l))], [[], false, false, []]);
     const N = engine_world(), wasm = N.initialize_engine(); N.waits[0](); await wasm; N.sent.length = 0; N.stop_current_engine(); N.st.config.engine = 'sf-native'; N.abandon_search();
