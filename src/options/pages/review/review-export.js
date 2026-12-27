@@ -1,9 +1,10 @@
 // Game Review: the report as a file - HTML page, annotated PGN, picture - and its way to lichess.
-// It draws the page's own board and graph again for the copy, so it takes those functions from review.js, which
-// loads this file: they are only there once the page runs, so nothing here may use them while it loads.
+// It draws the page's own board and graph again for the copy. The board's functions are review.js's, which loads this
+// file: they are only there once the page runs, so nothing here may use them while it loads.
 import {esc, saveBlob, inlineText, inlineImage, FILE_BOARD_CSS} from "../../util/page.js";
 import {tr, lossNum, CLASS_COLOUR, CLASS_LABEL, shownClass, shownLabel, playerName, playerLine, moveLabel, uciToSan} from "./review-util.js";
-import {statusLine, paintPly, buildGraphSvg, buildClockSvg, clockMoves, graphCps, retry, paintRetry} from "./review.js";
+import {buildGraphSvg, buildClockSvg, clockMoves, graphCps} from "./review-graph.js";
+import {statusLine, paintPly, retry, paintRetry} from "./review.js";
 
 const Core = self.MephistoReviewCore;
 const {scoreText} = Core;

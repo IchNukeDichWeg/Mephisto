@@ -19,7 +19,7 @@ function source(file, root = ROOT) {
 const CONTENT_FILES = ['src/scripts/game-end.js', 'src/scripts/four-player-board.js', 'src/scripts/page-captures.js', 'src/scripts/board-overlay.js', 'src/scripts/clocks.js', 'src/scripts/start-positions.js', 'src/scripts/variants-board.js', 'src/scripts/move-list.js', 'src/scripts/board-readers.js', 'src/scripts/opponent.js', 'src/scripts/puzzle-next.js', 'src/scripts/clicks.js', 'src/scripts/page-moves.js', 'src/scripts/panel-frame.js', 'src/scripts/content-script.js'];
 const WORKER_FILES = ['src/scripts/background-script.js', 'src/scripts/ccr-client.js'];
 const REVIEW_FILES = ['src/options/util/page.js', 'src/options/pages/review/review-util.js', 'src/options/pages/review/review-export.js', 'src/options/pages/review/review-strength.js',
-    'src/options/pages/review/review.js'];
+    'src/options/pages/review/review-graph.js', 'src/options/pages/review/review.js'];
 const ANALYSIS_FILES = ['options/util/page.js', 'options/pages/analysis/lines.js', 'offscreen/opening-ply.js',
     ...['match.js', 'bands-chart.js', 'analysis.js'].map(f => 'options/pages/analysis/' + f)].map(f => 'src/' + f);
 const GENERAL_FILES = ['src/options/util/page.js', ...['hotkey-editor.js', 'updater-ui.js', 'puzzle-db-ui.js', 'tb-download.js', 'general.js'].map(f => 'src/options/pages/settings/general/' + f)];
