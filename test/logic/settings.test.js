@@ -216,7 +216,7 @@ const HOTKEY_METHODS = ['pullConfigValues', 'onResetConfigValues'];
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const gj = generalSource();
     ok('Humanize Guards: a settings row, registered ON by default',
-       /id="humanize_guards_checkbox"/.test(gh) && /registerFormElement\('humanize_guards', 'Humanize Guards:', 'checkbox', true\)/.test(gj)); }
+       /id="humanize_guards_checkbox"/.test(gh) && /registerFormElement\('humanize_guards', 'Humanize Guards:', 'checkbox'\)/.test(gj) && settings.settingDefault('humanize_guards') === true); }
 {
     // ONE MAIA ENTRY: the one-time move of an old Maia-1 / Maia-2 selection onto the Play-like rating
     const cs = fs.readFileSync(ROOT + '/src/scripts/config-store.js', 'utf8');

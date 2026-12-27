@@ -277,6 +277,22 @@
         time_trouble: false, time_trouble_at: 30,   // seconds
         think_time: 0, move_time: [400, 0],         // ms, the second one of cursor travel to the target square
 
+        // ---- how Humanize picks a move, and the time it takes ----
+        // Target Accuracy, when set (0 is off), comes first, then Err Like Your Rating (the players' measured spread),
+        // then the mix below: shares in percent, each with the loss in centipawns that still counts as it. From an equal
+        // position 110 cp is a 10% win drop, 230 is 20%, 377 is 30%, Lichess's own steps (lila WinPercent, Advice).
+        humanize_target_acc: [0, 0], humanize_match: true,
+        humanize_top: [50, 0], humanize_second: [40, 0], humanize_third: [4, 0], humanize_fourth: [0, 0],
+        humanize_inaccuracy: [0, 0], humanize_mistake: [5, 0], humanize_blunder: [1, 0],
+        humanize_cp_second: [40, 0], humanize_cp_third: [75, 0], humanize_cp_fourth: [110, 0],
+        humanize_cp_inaccuracy: [230, 0], humanize_cp_mistake: [377, 0], humanize_cp_blunder: [600, 0],
+        humanize_guards: true,        // they can only take a planned mistake away
+        // Human-Like Mistakes: 25.1% of Humanize's moves had Maia-1500 under 1% (players 3.0%); drawn by Maia it is
+        // 1.2% with the classes unchanged (sim, 1500, 40 games). Costs the 88 MB net and one Maia read per move; until
+        // it answers, the plain pick decides.
+        humanize_maia: true,
+        humanize_tc_scale: false, humanize_think_tc: false,
+
         // ---- opening books and tablebases ----
         // `explorer` draws the overlay, `book_play` plays a book move: the overlay never changes play
         explorer: false, book_play: false, explorer_db: 'masters',

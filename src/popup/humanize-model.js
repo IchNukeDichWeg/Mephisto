@@ -10,44 +10,19 @@ const {win_percent, accuracy_from_drop} = self.MephistoParts.chess;
 // shared by the roll and the pick so they can't drift.
 const HUMANIZE_ORDER = ['top', 'second', 'third', 'fourth', 'inaccuracy', 'mistake', 'blunder'];
 
-function humanize_get(key, dflt) {
-    try {
-        const v = JSON.parse(MephistoConfig.get(key));
-        return (v != null && isFinite(+v)) ? Math.max(0, +v) : dflt;
-    } catch (e) { return dflt; }
-}
-
-// Read fresh on every pick: the settings page writes the store directly. Unset = the default.
-function humanize_flag(key, dflt) {
-    try {
-        const v = JSON.parse(MephistoConfig.get(key));
-        return (typeof v === 'boolean') ? v : dflt;
-    } catch (e) { return dflt; }
-}
-
 // Humanize move mix in percent, normalized to 100, read fresh on every pick from the options page's store.
 function humanize_rates() {
-    const defaults = {humanize_top: 50, humanize_second: 40, humanize_third: 4, humanize_fourth: 0,
-                      humanize_inaccuracy: 0, humanize_mistake: 5, humanize_blunder: 1};
-    const r = Object.fromEntries(Object.entries(defaults)
-        .map(([key, d]) => [key.replace('humanize_', ''), humanize_get(key, d)]));
+    const r = Object.fromEntries(HUMANIZE_ORDER.map(cat => [cat, MephistoConfig.setting('humanize_' + cat)]));
     const sum = HUMANIZE_ORDER.reduce((a, k) => a + r[k], 0);
     if (sum > 0) for (const k in r) r[k] = r[k] * 100 / sum;
     return r;
 }
 
-// Each threshold is a band's upper bound. Defaults trace Lichess's WinPercent/Advice: from equal, 110cp
-// is a 10% win drop, 230cp 20%, 377cp 30%. Clamped ascending so a hand-edited store can't invert a band.
+// Each threshold is a band's upper bound. Clamped ascending so a hand-edited store can't invert a band.
 function humanize_thresholds() {
-    const defaults = {humanize_cp_second: 40, humanize_cp_third: 75, humanize_cp_fourth: 110,
-                      humanize_cp_inaccuracy: 230, humanize_cp_mistake: 377, humanize_cp_blunder: 600};
-    const t = Object.fromEntries(Object.entries(defaults)
-        .map(([key, d]) => [key.replace('humanize_cp_', ''), humanize_get(key, d)]));
+    const t = {};
     let prev = 0;
-    for (const k of HUMANIZE_ORDER.slice(1)) {
-        t[k] = Math.max(prev + 1, t[k]);
-        prev = t[k];
-    }
+    for (const cat of HUMANIZE_ORDER.slice(1)) prev = t[cat] = Math.max(prev + 1, MephistoConfig.setting('humanize_cp_' + cat));
     return t;
 }
 
@@ -89,8 +64,8 @@ const HUMANIZE_TARGET_MIN_MOVES = 4;
 
 function humanize_target() {
     // 0 is Off; any other value is clamped into range.
-    const t = humanize_get('humanize_target_acc', 0);
-    return (Number.isFinite(t) && t > 0) ? Math.max(HUMANIZE_TARGET_MIN, Math.min(HUMANIZE_TARGET_MAX, t)) : 0;
+    const t = MephistoConfig.setting('humanize_target_acc');
+    return t > 0 ? Math.max(HUMANIZE_TARGET_MIN, Math.min(HUMANIZE_TARGET_MAX, t)) : 0;
 }
 
 // The accuracy this move needs: after H moves at `a`, (n*acc + H*a) / (n + H) = target.
@@ -188,7 +163,7 @@ function clock_k(secondsLeft) {
     return 1;
 }
 
-self.MephistoParts.humanizeModel = {humanize_flag, humanize_rates, humanize_thresholds,
+self.MephistoParts.humanizeModel = {humanize_rates, humanize_thresholds,
     humanize_band_bounds, category_for_roll, HUMANIZE_TARGET_MIN_MOVES, humanize_target, humanize_target_pick,
     humanize_max_loss, humanize_band_of, lognormal_ms, situational_k, clock_k};
 })();

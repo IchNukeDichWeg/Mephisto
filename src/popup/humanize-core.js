@@ -233,13 +233,6 @@ function hz_scale_rates(rates, mult) {
 // ==== END HUMANIZE TIME CONTROL ====
 
 // ==== HUMANIZE MATCH ====
-// On by default: the players' measured spread. config-store.js turns it off once for anyone who had
-// tuned the shares. Target Accuracy, when set, comes first.
-const HZ_MATCH_DEFAULT = true;
-// Human-Like Mistakes on by default: 25.1% of Humanize's moves had Maia-1500 under 1% (players 3.0%);
-// drawn by Maia it is 1.2% with the classes unchanged (sim, 1500, 40 games). Costs the 88 MB net and
-// one Maia read per move; until it answers, the plain pick decides.
-const HZ_MAIA_DEFAULT = true;
 // ERR LIKE YOUR RATING: each move's quality is drawn from what players of the Play-like rating played,
 // graded by win% given away as the Game Review grades (a 230-377cp "mistake" is a blunder there).
 // Stage C, lichess blitz October 2025, per 200-point band (37-61k moves each): shares of moves giving
@@ -543,7 +536,7 @@ function hz_think_cap(ms, left) {
 self.MephistoParts.humanize = {HZ_WIN_CP, HZ_PUNISH_CP, HZ_LONG_MATE, HZ_LONG_MATE_SKIP,
     HZ_LONG_MATE_KEEP_CP, hz_exposure, hz_hangs, hz_win_floor, hz_punish_keep, hz_mate_in, hz_simplifies,
     hz_simplify_hold, hz_opening_ok, HZ_MAIA_MIN, hz_natural_hang, hz_maia_weighted, hz_tc_class, hz_tc_mult,
-    hz_scale_rates, HZ_MATCH_DEFAULT, HZ_MAIA_DEFAULT, HZ_MATCH_LABEL, hz_match_shares, hz_drop_class,
+    hz_scale_rates, HZ_MATCH_LABEL, hz_match_shares, hz_drop_class,
     hz_type_mix, hz_type_classifier, HZ_SHALLOW_DEPTH, hz_hidden_of, hz_type_pick, hz_match_pick,
     hz_match_with_debt, hz_match_settle, HZ_ERR_MARK, hz_seeded, hz_human_error_pick, hz_think_z,
     hz_think_ms, hz_think_cap};

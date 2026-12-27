@@ -2,9 +2,9 @@
 // (content scripts can't be; a dynamic import leaks the extension id). The IIFE keeps its globals private.
 (function () {
 
-const {humanize_flag, humanize_rates, humanize_max_loss, lognormal_ms, situational_k, clock_k} = self.MephistoParts.humanizeModel;
+const {humanize_rates, humanize_max_loss, lognormal_ms, situational_k, clock_k} = self.MephistoParts.humanizeModel;
 
-const {hz_exposure, hz_hangs, HZ_MATCH_DEFAULT, HZ_MAIA_DEFAULT, HZ_MATCH_LABEL, hz_type_classifier,
+const {hz_exposure, hz_hangs, HZ_MATCH_LABEL, hz_type_classifier,
     HZ_SHALLOW_DEPTH, hz_hidden_of, HZ_ERR_MARK, hz_seeded, hz_human_error_pick} = self.MephistoParts.humanize;
 
 const {flip_fen_turn, weighted_pick, chess_memoized, VARIANT_REASONS, variant_result, material_balance,
@@ -5448,7 +5448,7 @@ function effective_multipv() {
     // and with 6 lines those rolls fell back to the top move (a 60%-non-top mix played at 96%).
     const deepest = humanize_max_loss(humanize_rates(), false);
     // Err Like Your Rating draws mistakes and blunders on every move
-    const wantsDeep = deepest > HUMANIZE_SHALLOW_REACH_CP || humanize_flag('humanize_match', HZ_MATCH_DEFAULT);
+    const wantsDeep = deepest > HUMANIZE_SHALLOW_REACH_CP || config.humanize_match;
     return Math.max(wantsDeep ? HUMANIZE_DEEP_MULTIPV : 6, parseInt(config.multiple_lines) || 1, floor);
 }
 
@@ -7019,7 +7019,7 @@ function hz_maia_probs(fen) { return known_human_probs(fen, hz_maia_elo()); }
 function request_humanize_maia(fen) {
     if (!config.humanize && !config.human_error) return;
     // never asks for the 88 MB download on the natural-hang rule's behalf
-    if (!humanize_flag('humanize_maia', HZ_MAIA_DEFAULT)) return;
+    if (!config.humanize_maia) return;
     if (config.variant && config.variant !== 'chess') return;    // the nets know one game
     if (hz_maia_probs(fen)) return;
     // Suggest a Human Error waits for this answer, so tell it the moment it lands
@@ -7137,8 +7137,7 @@ let human_error_state = {fen: '', pick: null, done: false, basis: ''};
 // A Maia option is on (Human-Like Mistakes by default), so its net is loaded; this option never asks for
 // the 88 MB download itself and picks from the engine's lines without it.
 function human_error_maia_expected() {
-    return (!config.variant || config.variant === 'chess')
-        && humanize_flag('humanize_maia', HZ_MAIA_DEFAULT);
+    return (!config.variant || config.variant === 'chess') && config.humanize_maia;
 }
 
 // The shallow read for the hidden-error preference (depth-2 scores, HIDDEN ERRORS); null without one.

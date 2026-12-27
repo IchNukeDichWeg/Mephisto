@@ -860,10 +860,7 @@ function ccrPane(outText, copy, save) {
 const FIT_ORDER = ['second', 'third', 'fourth', 'inaccuracy', 'mistake', 'blunder'];
 function fitHumanize(moves, colour) {
     // the panel's own band edges, so a fitted mix means the same to the code that plays it
-    const num = (k, d) => { const v = parseFloat(MephistoConfig.get(k)); return Number.isFinite(v) ? v : d; };
-    const edges = {second: num('humanize_cp_second', 40), third: num('humanize_cp_third', 75),
-                   fourth: num('humanize_cp_fourth', 110), inaccuracy: num('humanize_cp_inaccuracy', 230),
-                   mistake: num('humanize_cp_mistake', 377), blunder: num('humanize_cp_blunder', 600)};
+    const edges = Object.fromEntries(FIT_ORDER.map(k => [k, MephistoConfig.setting('humanize_cp_' + k)]));
     const counts = {top: 0, second: 0, third: 0, fourth: 0, inaccuracy: 0, mistake: 0, blunder: 0};
     let n = 0;
     for (const m of moves) {

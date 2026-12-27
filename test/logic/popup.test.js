@@ -10,7 +10,7 @@ const HZ_GUARD_NAMES = ['HZ_PIECE', 'HZ_HANG_MIN', 'HZ_NATURAL_HANG', 'HZ_WIN_CP
 const HZ_TC_NAMES = ['HZ_TC_TABLES', 'HZ_TCS', 'HZ_CLOCK_EDGES', 'HZ_TC_MULT_MAX', 'hz_tc_class', 'hz_clock_bin', 'hz_band', 'hz_tc_mult', 'hz_scale_rates'];
 const HZ_THINK_NAMES = ['HZ_TCS', 'HZ_CLOCK_EDGES', 'HZ_TC_MULT_MAX', 'hz_tc_class', 'hz_clock_bin', 'hz_band', 'HZ_THINK_MEAN', 'HZ_THINK_SD', 'HZ_THINK_KIND',
     'HZ_THINK_KIND_MEAN', 'HZ_THINK_MAX_K', 'HZ_THINK_CLASS', 'HZ_THINK_RHO', 'hz_think_z', 'hz_think_ms', 'HZ_THINK_LEFT_MAX', 'hz_think_cap'];
-const HZ_MATCH_NAMES = ['HZ_MATCH_DEFAULT', 'HZ_MAIA_DEFAULT', 'HZ_HUMAN_DROP', 'HZ_DROP_EDGES', 'HZ_MATCH_LABEL', 'hz_match_shares', 'hz_drop_class', 'HZ_TYPE_MIX',
+const HZ_MATCH_NAMES = ['HZ_HUMAN_DROP', 'HZ_DROP_EDGES', 'HZ_MATCH_LABEL', 'hz_match_shares', 'hz_drop_class', 'HZ_TYPE_MIX',
     'HZ_TYPES', 'hz_type_mix', 'hz_type_classifier', 'HZ_SHALLOW_DEPTH', 'hz_hidden_of', 'HZ_TYPE_STRICT', 'hz_type_pick', 'hz_match_pick', 'HZ_DEBT_PAY',
     'hz_match_with_debt', 'hz_match_settle'];
 // which move Humanize plays: the four pickers and the function that asks one of them
@@ -433,11 +433,11 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     m.self = m;
     vm.createContext(m);
     vm.runInContext('var config = {};\nfunction humanize_rates() { return {}; }\n'
-        + 'function humanize_thresholds() { return {}; }\nvar flags = {};\nfunction humanize_flag(k, d) { return k in flags ? flags[k] : d; }\n'
+        + 'function humanize_thresholds() { return {}; }\n'
         + 'function playstyle_applies() { return config.variant === "chess"; }\n'   // a style lifts the floor only where it applies (POPUP3-5)
-        + pj.match(/const HZ_MATCH_DEFAULT = (true|false);/)[0].replace('const', 'var') + '\n'
         + (declsOf(pj, ['HUMANIZE_DEEP_MULTIPV', 'HUMANIZE_SHALLOW_REACH_CP', 'MULTIPV_FLOOR_MODES', 'style_needs_lines', 'BOOK_MULTIPV', 'multipv_floor', 'SAFETY_NET_LINES', 'drawn_only_lines', 'HUMANIZE_ORDER', 'humanize_max_loss', 'engine_plays', 'effective_multipv']) + '\n'), m);
-    const mpv = (cfg) => { m.config = cfg; return m.effective_multipv(); };
+    let match = settings.settingDefault('humanize_match');
+    const mpv = (cfg) => { m.config = {humanize_match: match, ...cfg}; return m.effective_multipv(); };
     eq('nothing switched on: the slider is the line count', mpv({multiple_lines: 1}), 1);
     eq('Fighter cannot choose without a second line', mpv({multiple_lines: 1, playstyle: 'fighter', variant: 'chess'}), 2);
     eq('nor can the complexity clock measure a gap', mpv({multiple_lines: 1, complexity_clock: true}), 2);
@@ -445,14 +445,14 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     eq('Err Like Your Rating draws mistakes on every move, so Humanize, where it is on by default, asks for the wide list', mpv({multiple_lines: 1, humanize: true, autoplay: true}), 20);
     eq('...only where it picks the move: not with Autoplay off, in Help, Manual, Hand & Brain or Puzzle Mode',
        ['', 'help_mode', 'manual_mode', 'simon_says_mode', 'puzzle_mode'].map(k => mpv({multiple_lines: 1, humanize: true, autoplay: !!k, [k]: true})).join(), '1,1,1,1,1');
-    m.flags = {humanize_match: false};
+    match = false;
     eq('...and with it off, humanize keeps its own deeper list', mpv({multiple_lines: 1, humanize: true, autoplay: true, playstyle: 'fighter', variant: 'chess'}), 6);
-    m.flags = {};
+    match = true;
     eq('Suggest a Human Error asks for the wide list on its own, so an inaccuracy has a rank to sit at', mpv({multiple_lines: 1, human_error: true}), 20);
-    m.flags = {humanize_match: false};
+    match = false;
     eq('...but not while Autoplay plays through Humanize: that search stays what it was without the option', mpv({multiple_lines: 1, humanize: true, autoplay: true, human_error: true}), mpv({multiple_lines: 1, humanize: true, autoplay: true}));
     eq('...and with Autoplay off, Humanize on, it does widen', mpv({multiple_lines: 1, humanize: true, autoplay: false, human_error: true}), 20);
-    m.flags = {};
+    match = true;
     // ...and NONE of that reaches the board: the arrows and the list follow the slider, so raising
     // the engine's line count for a feature cannot quietly put five more arrows on a board set to one.
     // The placeholder the engine sends for a second line it has not found yet ("multipv 2 ... pv" with
@@ -1005,15 +1005,14 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('#material costs no height while hidden', /#material\[hidden\][^{]*\{ display: none; \}/.test(css));
 
     // ---- C: the controller, executed
-    const hzBlock = ['HUMANIZE_ORDER', 'HUMANIZE_LABEL', 'humanize_get', 'humanize_flag', 'humanize_rates', 'humanize_thresholds', 'humanize_band_bounds', 'category_for_roll',
+    const hzBlock = ['HUMANIZE_ORDER', 'HUMANIZE_LABEL', 'humanize_rates', 'humanize_thresholds', 'humanize_band_bounds', 'category_for_roll',
         'HUMANIZE_TARGET_MIN', 'HUMANIZE_TARGET_HORIZON', 'HUMANIZE_TARGET_TOL', 'HUMANIZE_TARGET_FLOOR_CP', 'HUMANIZE_TARGET_MIN_MOVES', 'humanize_target', 'humanize_target_need',
         'humanize_target_pick', 'humanize_max_loss', 'humanize_band_of'].map(n => declSrc(psrc, n)).join('\n');
     const fnSrc = (name) => declSrc(psrc, name) + '\n';
     if (!fnSrc('win_percent') || !fnSrc('accuracy_from_drop')) {
         fails++; console.log('FAIL could not slice the humanize target block');
     } else {
-        const hctx = vm.createContext({console});
-        vm.runInContext('var store = {}; var MephistoConfig = {get: (k) => store[k]};', hctx);
+        const hctx = vm.createContext({console, store: {}, MephistoConfig: Object.create(settings, {get: {value: (k) => hctx.store[k]}})});
         vm.runInContext(fnSrc('win_percent') + fnSrc('accuracy_from_drop') + hzBlock, hctx);
         const H = (code) => vm.runInContext(code, hctx);
         const set = (k, v) => H(`store[${JSON.stringify(k)}] = ${JSON.stringify(JSON.stringify(v))}`);
@@ -1055,7 +1054,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('with a target reading the pick aims by accuracy; without one the roll uses the raw sliders',
        /humanize_target_pick\(all\.filter\(c => c\.line === bestLine \|\| \(safe\(c\.line\) && human\(c\)\)\),\s*bestCp, run, humanize_target\(\), maxLoss\)/.test(psrc)
        && /category_for_roll\(r, humanize_rates_now\(fen\)\)/.test(psrc)
-       && /const rates = humanize_rates\(\);\s*if \(!humanize_flag\('humanize_tc_scale', false\)\) return rates;/.test(psrc) && !/humanize_mix|humanize_steer/.test(psrc));
+       && /const rates = humanize_rates\(\);\s*if \(!popup\.config\.humanize_tc_scale\) return rates;/.test(psrc) && !/humanize_mix|humanize_steer/.test(psrc));
 
     // ---- settings rows
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
@@ -1065,7 +1064,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        && /id="humanize_target_acc_input"/.test(gh)
        && /registerFormElement\('material_balance', [^)]*'checkbox'\)/.test(gj) && settings.settingDefault('material_balance') === false
        && /registerFormElement\('square_heatmap', [^)]*'checkbox'\)/.test(gj) && settings.settingDefault('square_heatmap') === false
-       && /registerFormElement\('humanize_target_acc', [^)]*'input', 0\)/.test(gj));
+       && /registerFormElement\('humanize_target_acc', [^)]*'input'\)/.test(gj) && settings.settingDefault('humanize_target_acc') === 0);
 }
 // ==== END AGENT PANEL CHECKS ====
 
@@ -1144,7 +1143,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
         const box = {checked: false, fired: 0, dispatchEvent() { this.fired++; }};
         const pc = vm.createContext({console: {log() {}}, Event: function () {}, said, reloads, st,
             MephistoConfig: {get: (k) => st[k] ?? null, set: (k, v) => { st[k] = v; }, hotkeyCustom: () => pc.slots},
-            HOTKEY_TOGGLES: {autoplay: 'qs_autoplay'}, LIVE_CONFIG_KEYS: ['autoplay', 'background_play'],
+            HOTKEY_TOGGLES: {autoplay: 'qs_autoplay'}, LIVE_CONFIG_KEYS: liveKeys(),
             PANEL_ROOT: {getElementById: (id) => id === 'qs_autoplay' ? box : null},
             i18n: (k, d, v) => v ? d.replace('{name}', v.name).replace('{state}', v.state) : d,
             set_idle_reason: (t) => said.push(t), panel_reload: () => reloads.push(1), setTimeout: (f) => f(),
@@ -1158,7 +1157,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
         ok('...a live setting never saved flips from its default and is written, no reopen',
            run([{setting: 'background_play', label: 'Background Play', def: false}], 0) === true
            && st.background_play === 'true' && reloads.length === 0);
-        ok('...a humanize_* flag defaulting on goes off on the first press (read fresh, no reopen)',
+        ok('...a humanize_* flag defaulting on goes off on the first press (a live setting too, no reopen)',
            run([{setting: 'humanize_guards', label: 'Guards', def: true}], 0) === true && st.humanize_guards === 'false' && reloads.length === 0);
         st.background_play = 'true';
         ok('...a saved value wins over the default', run([{setting: 'background_play', label: 'B', def: false}], 0) === true
@@ -2106,7 +2105,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        && v("hz_natural_hang(new Map([['d1a4', 0.9]]), 'd1d4')") === false && v("hz_natural_hang(null, 'd1d4')") === false);
     ok('...wired into the hang guard, with the Maia read the Maia options already ask for (no download of its own)',
        /const hangs = \(l\) => !hz_natural_hang\(probs, l\.move\) && hz_hangs\(/.test(psrc)
-       && /if \(!humanize_flag\('humanize_maia', HZ_MAIA_DEFAULT\)\) return;/.test(psrc));
+       && /if \(!config\.humanize_maia\) return;/.test(psrc));
     ok('winning floor: none below +3.00, +3.00 at +3.00, 60% of a +15 eval',
        v('hz_win_floor(299)') === -Infinity && v('hz_win_floor(300)') === 300 && v('hz_win_floor(1500)') === 900);
     ok('punish: full rate normally, a fifth after a 2-pawn gift the engine takes, a twentieth after a blatant one',
@@ -2141,7 +2140,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        && /humanize_target_pick\(all\.filter\(c => c\.line === bestLine \|\| \(safe\(c\.line\) && human\(c\)\)\),/.test(psrc)
        && /alts\.filter\(l => line_cp_ours\(l\) >= HZ_LONG_MATE_KEEP_CP && !hangs\(l\)\)/.test(psrc)
        && /humanize_target\(\) && !ONE_PASS_ENGINES\.includes\(popup\.config\.engine\)\) \? humanize_game_run\(\)/.test(psrc)
-       && /const guards = humanize_flag\('humanize_guards', true\);/.test(psrc)); }
+       && /const guards = popup\.config\.humanize_guards;/.test(psrc)); }
 { const psrc = panelSource();
     // Scale Errors to the Clock: the shipped Stage C tables and the scaling, run as they are
     const hzTc = declsOf(psrc, HZ_TC_NAMES);
@@ -2176,7 +2175,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const gj = generalSource();
     ok('Scale Errors to the Clock: a settings row, registered OFF by default',
-       /id="humanize_tc_scale_checkbox"/.test(gh) && /registerFormElement\('humanize_tc_scale', 'Scale Errors to the Clock:', 'checkbox', false\)/.test(gj)); }
+       /id="humanize_tc_scale_checkbox"/.test(gh) && /registerFormElement\('humanize_tc_scale', 'Scale Errors to the Clock:', 'checkbox'\)/.test(gj) && settings.settingDefault('humanize_tc_scale') === false); }
 { const psrc = panelSource();
     // Stage B: Maia picks the deviation (B1) and where errors land (B2) -- the real guards block
     const hzGuards = declsOf(psrc, HZ_GUARD_NAMES);
@@ -2189,13 +2188,12 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     ok('B1: no candidate at 1% or more -> no pick (the best move stays)',
        v("hz_maia_weighted([{move:'c2c3'},{move:'h2h3'}], P, () => 0.5)") === null);
     ok('...wired: the pick weighted only with the switch on',
-       /maiaWhich: !!probs && humanize_flag\('humanize_maia', HZ_MAIA_DEFAULT\),/.test(psrc)
+       /maiaWhich: !!probs && popup\.config\.humanize_maia,/.test(psrc)
        && /cand = maiaWhich \? hz_maia_weighted\(ok, probs\)/.test(psrc));
     const gh = fs.readFileSync(ROOT + '/src/options/pages/settings/general/general.html', 'utf8');
     const gj = generalSource();
     ok('Human-Like Mistakes ON by default: settings row',
-       /id="humanize_maia_checkbox"/.test(gh) && /registerFormElement\('humanize_maia', '[^']+:', 'checkbox', true\)/.test(gj)
-       && /const HZ_MAIA_DEFAULT = true;/.test(psrc) && !/humanize_flag\('humanize_maia', false\)/.test(psrc));
+       /id="humanize_maia_checkbox"/.test(gh) && /registerFormElement\('humanize_maia', '[^']+:', 'checkbox'\)/.test(gj) && settings.settingDefault('humanize_maia') === true);
     // SIMP-WHERE: Mistakes Where People Make Them (B2) was never calibrated against measured error
     // rates; the owner removed it. No row, no registration, no reader, no locale strings, and the
     // Err Like Your Rating shares are the clock multipliers alone. The one place the id may still
@@ -2312,10 +2310,10 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
        /const cls = played \? hz_drop_class\(Math\.max\(0, win_percent\(bestCp\) - win_percent\(line_cp_ours\(played\)\)\)\) : 0;/.test(psrc)
        && /hz_think_ms\(x\.tc, x\.phase, x\.frac, x\.est, reelOff \? 'normal' : kind, Math\.random, cls, z\)/.test(psrc));
     ok('...wired: the match branch sits ahead of the slider mix, owes and pays errors per game, and asks for the wide list; the think replaces the draw only with a clock read',
-       /: humanize_flag\('humanize_match', HZ_MATCH_DEFAULT\) \? pick_match\(turn\) : pick_mix\(turn\);/.test(psrc)
+       /: popup\.config\.humanize_match \? pick_match\(turn\) : pick_mix\(turn\);/.test(psrc)
        && /hz_match_state = \{debt: hz_match_settle\(hz_match_state\.debt, base, res\.played\), \.\.\.mark\};/.test(psrc)
-       && /humanize_flag\('humanize_match', HZ_MATCH_DEFAULT\);\n/.test(psrc.slice(psrc.indexOf('const wantsDeep')))
-       && /if \(kind !== 'instant' && humanize_flag\('humanize_think_tc', false\)\) \{/.test(psrc)
+       && /config\.humanize_match;\n/.test(psrc.slice(psrc.indexOf('const wantsDeep')))
+       && /if \(kind !== 'instant' && popup\.config\.humanize_think_tc\) \{/.test(psrc)
        && /return \{tc: hz_tc_class\(base, inc\), frac, phase: hz_phase_of\(fen\), est: base \+ 40 \* inc, left: Math\.max\(0, mine\)\};/.test(psrc));
     ok('...a think never takes more than half the clock left (players\' p99 above 5% of the clock), and the panel caps the drawn think with it',
        vm.runInContext('hz_think_cap(2894, 3.6)', t) === 1800 && vm.runInContext('hz_think_cap(900, 3.6)', t) === 900
@@ -2327,8 +2325,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     // stays registered under its key as the hidden input, named for the custom-hotkey picker
     ok('Err Like Your Rating ON by default (page and panel agree), Think Like Your Time Control OFF: settings controls',
        [['humanize_match', true], ['humanize_think_tc', false]].every(([k, d]) => new RegExp(`id="${k}_checkbox"`).test(gh)
-           && new RegExp(`registerFormElement\\('${k}', '[^']+:', 'checkbox', ${d}\\)`).test(gj))
-       && /const HZ_MATCH_DEFAULT = true;/.test(psrc) && (psrc.match(/humanize_flag\('humanize_match', /g) || []).length === (psrc.match(/humanize_flag\('humanize_match', HZ_MATCH_DEFAULT\)/g) || []).length);
+           && new RegExp(`registerFormElement\\('${k}', '[^']+:', 'checkbox'\\)`).test(gj) && settings.settingDefault(k) === d));
     ok('...the mix table only shows under Custom mix, so its "not played while matching" note is gone',
        !/humanize_match_mix_note|initMatchNote/.test(gh + gj)); }
 // ---- PLAY-3: a puzzle answer does not survive its pause into a new board ----------------------
@@ -2866,11 +2863,11 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
     const c = vm.createContext({console: {log() {}, warn() {}}, Math, Date, Map, String, parseInt, Number, Infinity});
     // humanize_pick, real, with Err Like Your Rating's real debt arithmetic; the roll is stubbed to a
     // mistake (class 3) on the second line, which is what Humanize would have played
-    vm.runInContext(`var config = {humanize: true, variant: 'chess', maia3_elo: 1500, engine: 'stockfish'};
+    vm.runInContext(`var config = {humanize: true, variant: 'chess', maia3_elo: 1500, engine: 'stockfish', humanize_match: true, humanize_guards: true, humanize_maia: true};
         var turn = 'w', last_capture_square = null, last_our_eval = null, humanize_roll = {r: 50}, hz_match_state = null, hz_think_rhythm = null;
         var last_eval = {fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 12', lastMove: 'e7e6',
             lines: [{move: 'g1f3', pv: 'g1f3', score: 30}, {move: 'a2a3', pv: 'a2a3', score: -150}]};
-        const HZ_WIN_CP = 300, HZ_PUNISH_CP = 200, HZ_MATCH_DEFAULT = true, ONE_PASS_ENGINES = [], HUMAN_TIME_MEAN = {};
+        const HZ_WIN_CP = 300, HZ_PUNISH_CP = 200, ONE_PASS_ENGINES = [], HUMAN_TIME_MEAN = {};
         ${declSrc(s, 'HZ_MATCH_LABEL')}
         ${declSrc(s, 'HZ_DEBT_PAY')}
         ${fnS('hz_match_with_debt')}${fnS('hz_match_settle')}
@@ -2878,7 +2875,7 @@ if (PREMOVE_DEPTH_PREV === 13 && PREMOVE_DEPTH_LAST === 14) {
         function Chess() { return {moves: () => ['a', 'b']}; }
         function first_move() { return false; } function in_opening() { return false; } function hz_opening_ok() { return true; }
         function premove_reply_playable() { return true; } function humanize_rates_now() { return {}; } function hz_maia_probs() { return null; }
-        function humanize_flag(k, d) { return d; } function humanize_thresholds() { return {blunder: 1000, inaccuracy: 50, fourth: 20}; }
+        function humanize_thresholds() { return {blunder: 1000, inaccuracy: 50, fourth: 20}; }
         function hz_natural_hang() { return true; } function hz_hangs() { return false; } function hz_exposure() { return null; }
         function hz_win_floor() { return -Infinity; } function hz_mate_in() { return null; } function hz_simplify_hold() { return false; }
         function humanize_target() { return null; } function humanize_game_run() { return null; } function is_one_pass() { return false; }
@@ -4096,12 +4093,12 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
     const has = s.includes('function hz_turn_begin(');
     const c = vm.createContext({console: {log() {}, warn() {}}, Math, Date, Map, String, parseInt, Number, Infinity});
     // the real humanize_pick with the real debt arithmetic, the roll stubbed to a mistake on the second line
-    vm.runInContext(`var config = {humanize: true, variant: 'chess', maia3_elo: 1500, engine: 'stockfish'};
+    vm.runInContext(`var config = {humanize: true, variant: 'chess', maia3_elo: 1500, engine: 'stockfish', humanize_match: true, humanize_guards: true, humanize_maia: true};
         var turn = 'w', last_capture_square = null, last_our_eval = null, humanize_roll = {r: 50}, hz_match_state = null, hz_think_rhythm = null;
         var last_pos = {moves: 'e2e4 e7e5 g1f3 b8c6 f1c4 d7d6 b1c3 c8g4 h2h3 g4h5 f3e5 h5d1'};
         var last_eval = {fen: 'r2qkbnr/ppp2ppp/2np4/4N3/2B1P3/2N4P/PPPP1PP1/R1BbK2R w KQkq - 0 7', lastMove: 'h5d1',
             lines: [{move: 'c4f7', pv: 'c4f7', score: 30}, {move: 'c3d1', pv: 'c3d1', score: -150}]};
-        const HZ_WIN_CP = 300, HZ_PUNISH_CP = 200, HZ_MATCH_DEFAULT = true, ONE_PASS_ENGINES = [], HUMAN_TIME_MEAN = {};
+        const HZ_WIN_CP = 300, HZ_PUNISH_CP = 200, ONE_PASS_ENGINES = [], HUMAN_TIME_MEAN = {};
         ${declSrc(s, 'HZ_MATCH_LABEL')}
         ${declSrc(s, 'HZ_DEBT_PAY')}
         ${fnS('hz_match_with_debt')}${fnS('hz_match_settle')}
@@ -4109,7 +4106,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
         function Chess() { return {moves: () => ['a', 'b']}; }
         function first_move() { return false; } function in_opening() { return false; } function hz_opening_ok() { return true; }
         function premove_reply_playable() { return true; } function humanize_rates_now() { return {}; } function hz_maia_probs() { return null; }
-        function humanize_flag(k, d) { return d; } function humanize_thresholds() { return {blunder: 1000, inaccuracy: 50, fourth: 20}; }
+        function humanize_thresholds() { return {blunder: 1000, inaccuracy: 50, fourth: 20}; }
         function hz_natural_hang() { return true; } function hz_hangs() { return false; } function hz_exposure() { return null; }
         function hz_win_floor() { return -Infinity; } function hz_mate_in() { return null; } function hz_simplify_hold() { return false; }
         function humanize_target() { return null; } function humanize_game_run() { return null; } function is_one_pass() { return false; }
@@ -4161,12 +4158,12 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
     const has = s.includes('function hz_note_played(');
     const c = vm.createContext({console: {log() {}, warn() {}}, Math, Date, Map, String, parseInt, Number, Infinity});
     // the real humanize_pick with the real debt arithmetic, the roll stubbed to a mistake on the second line
-    vm.runInContext(`var config = {humanize: true, variant: 'chess', maia3_elo: 1500, engine: 'stockfish'};
+    vm.runInContext(`var config = {humanize: true, variant: 'chess', maia3_elo: 1500, engine: 'stockfish', humanize_match: true, humanize_guards: true, humanize_maia: true};
         var turn = 'w', last_capture_square = null, last_our_eval = null, humanize_roll = {r: 50}, hz_match_state = null, hz_think_rhythm = null;
         var last_pos = {moves: 'e2e4 e7e5 g1f3 b8c6 f1c4 d7d6 b1c3 c8g4 h2h3 g4h5 f3e5 h5d1'};
         var last_eval = {fen: 'r2qkbnr/ppp2ppp/2np4/4N3/2B1P3/2N4P/PPPP1PP1/R1BbK2R w KQkq - 0 7', lastMove: 'h5d1',
             lines: [{move: 'c4f7', pv: 'c4f7', score: 30}, {move: 'c3d1', pv: 'c3d1', score: -150}]};
-        const HZ_WIN_CP = 300, HZ_PUNISH_CP = 200, HZ_MATCH_DEFAULT = true, ONE_PASS_ENGINES = [], HUMAN_TIME_MEAN = {};
+        const HZ_WIN_CP = 300, HZ_PUNISH_CP = 200, ONE_PASS_ENGINES = [], HUMAN_TIME_MEAN = {};
         ${declSrc(s, 'HZ_MATCH_LABEL')}
         ${declSrc(s, 'HZ_DEBT_PAY')}
         ${fnS('hz_match_with_debt')}${fnS('hz_match_settle')}
@@ -4174,7 +4171,7 @@ print(json.dumps(sorted(n.split('-', 1)[0] for n, e in m['files'].items() if e['
         function Chess() { return {moves: () => ['a', 'b']}; }
         function first_move() { return false; } function in_opening() { return false; } function hz_opening_ok() { return true; }
         function premove_reply_playable() { return true; } function humanize_rates_now() { return {}; } function hz_maia_probs() { return null; }
-        function humanize_flag(k, d) { return d; } function humanize_thresholds() { return {blunder: 1000, inaccuracy: 50, fourth: 20}; }
+        function humanize_thresholds() { return {blunder: 1000, inaccuracy: 50, fourth: 20}; }
         function hz_natural_hang() { return true; } function hz_hangs() { return false; } function hz_exposure() { return null; }
         function hz_win_floor() { return -Infinity; } function hz_mate_in() { return null; } function hz_simplify_hold() { return false; }
         function humanize_target() { return null; } function humanize_game_run() { return null; } function is_one_pass() { return false; }
@@ -7344,8 +7341,8 @@ print(json.dumps(r))`;
 }
 // ---- POPUP5-3: Humanize reads Maia at the Play-like rating, and asks for the position on the board only ----
 (() => {
-    const asked = [], known = new Map(), c = vm.createContext({config: {humanize: true, human_error: false, variant: 'chess', maia3_elo: 1500}, last_eval: {fen: 'F'}, told: 0,
-        HZ_MAIA_DEFAULT: true, humanize_flag: () => true, refresh_human_error() { c.told++; }, known_human_probs: (fen, elo) => known.get(elo + fen) || null,
+    const asked = [], known = new Map(), c = vm.createContext({config: {humanize: true, human_error: false, humanize_maia: true, variant: 'chess', maia3_elo: 1500}, last_eval: {fen: 'F'}, told: 0,
+        refresh_human_error() { c.told++; }, known_human_probs: (fen, elo) => known.get(elo + fen) || null,
         human_probs: (fen, elo, wanted) => { asked.push([fen, elo, wanted()]); return Promise.resolve(null); }});
     vm.runInContext(declsOf(panelSource(), ['hz_maia_probs', 'request_humanize_maia', 'hz_maia_elo']), c);
     return (async () => {
@@ -8335,17 +8332,14 @@ const G1 = (() => {
     // ---- the Humanize move mix --------------------------------------------------------------------
     {
         const st = {};
-        const c = mk({MephistoConfig: store(st)}, [declsOf(src, ['HUMANIZE_ORDER', 'HUMANIZE_LABEL', 'humanize_get', 'humanize_flag', 'humanize_rates',
+        const c = mk({MephistoConfig: Object.create(settings, {get: {value: (k) => st[k] ?? null}})}, [declsOf(src, ['HUMANIZE_ORDER', 'HUMANIZE_LABEL', 'humanize_rates',
                 'humanize_thresholds', 'humanize_band_bounds', 'category_for_roll']),
             fnSrc('humanize_max_loss'), fnSrc('humanize_band_of')]);
-        const get = (raw, d = 7) => { if (raw === undefined) delete st.k; else st.k = raw; return c.humanize_get('k', d); };
-        const g = [get(undefined), get('"12"'), get('-5'), get('abc'), get('null'), get('"x"'), get('true'), get('2.5')];
-        ok('G2: humanize_get: unset/invalid -> default, negatives -> 0, numeric strings and true read as numbers',
-            JSON.stringify(g) === JSON.stringify([7, 12, 0, 7, 7, 7, 1, 2.5]), g);
-        const flag = (raw) => { if (raw === undefined) delete st.f; else st.f = raw; return c.humanize_flag('f', 'D'); };
-        const f = [flag('true'), flag('false'), flag('1'), flag(undefined), flag('{')];
-        ok('G2: humanize_flag: only a stored boolean counts', JSON.stringify(f) === JSON.stringify([true, false, 'D', 'D', 'D']), f);
-        delete st.f; delete st.k;
+        const cp = (raw) => { if (raw === undefined) delete st.humanize_cp_second; else st.humanize_cp_second = raw; return c.humanize_thresholds().second; };
+        const g = [cp(undefined), cp('"12"'), cp('-5'), cp('abc'), cp('null'), cp('"x"'), cp('true'), cp('2.5')];
+        ok('G2: a Humanize number: unset or invalid is the default, a negative one 0 (a threshold is at least 1), a numeric string is read',
+            JSON.stringify(g) === JSON.stringify([40, 12, 1, 40, 40, 40, 40, 2.5]), g);
+        delete st.humanize_cp_second;
         const d = c.humanize_rates();
         ok('G2: humanize_rates: the defaults, as percentages',
             JSON.stringify(d) === JSON.stringify({top: 50, second: 40, third: 4, fourth: 0, inaccuracy: 0, mistake: 5, blunder: 1}), d);
@@ -8698,8 +8692,8 @@ const G1 = (() => {
     // ---- the mix scaled to the clock ---------------------------------------------------------------
     {
         const logs = [];
-        const c = mk({console: {log: (s) => logs.push(s)}, config: {maia3_elo: 1500},
-                      humanize_rates: () => ({top: 100}), humanize_flag: () => true,
+        const c = mk({console: {log: (s) => logs.push(s)}, config: {maia3_elo: 1500, humanize_tc_scale: true},
+                      humanize_rates: () => ({top: 100}),
                       humanize_tc_inputs: () => ({tc: 'blitz', frac: 0.5, phase: 'm'}),
                       hz_tc_mult: (cls, tc, frac, phase, elo) => ({inaccuracy: 2, mistake: 3, blunder: 4})[cls] + (elo === 1500 && tc === 'blitz' ? 0 : 100),
                       hz_scale_rates: (r, m) => ({r, m})}, [fnSrc('humanize_rates_now')]);
@@ -8707,9 +8701,9 @@ const G1 = (() => {
         ok('G2: humanize_rates_now: the three error classes are scaled in order, and one log line says by how much',
             JSON.stringify(got) === JSON.stringify({r: {top: 100}, m: {inaccuracy: 2, mistake: 3, blunder: 4}})
             && logs.length === 1 && logs[0] === 'Humanize clock scale: blitz, 50% clock, phase m: inaccuracy x2.00, mistake x3.00, blunder x4.00', [got, logs]);
-        c.humanize_flag = () => false;
+        c.config.humanize_tc_scale = false;
         ok('G2: humanize_rates_now: off, the sliders as set', JSON.stringify(c.humanize_rates_now('F')) === '{"top":100}');
-        c.humanize_flag = () => true; c.humanize_tc_inputs = () => null;
+        c.config.humanize_tc_scale = true; c.humanize_tc_inputs = () => null;
         ok('G2: humanize_rates_now: no clock read, the sliders as set', JSON.stringify(c.humanize_rates_now('F')) === '{"top":100}' && logs.length === 1);
     }
 }
@@ -8797,9 +8791,9 @@ const G1 = (() => {
     const FEN = '4k3/8/8/8/1b6/8/3P4/4K3 w - - 0 1';
     const ec = chessWorld();
     const fnSrc = (name) => declSrc(psrc, name) + '\n';
-    vm.runInContext(`var config = {human_error: true, variant: 'chess', engine: 'sf'}; var turn = 'w'; var last_eval = {fen: '', lines: [], activeLines: 0};
+    vm.runInContext(`var config = {human_error: true, humanize_maia: false, variant: 'chess', engine: 'sf'}; var turn = 'w'; var last_eval = {fen: '', lines: [], activeLines: 0};
         var ONE_PASS_ENGINES = ['maia']; function our_turn_now() { return true; } var maia = null; function hz_maia_probs() { return maia; }
-        var flags = {humanize_maia: false}; function humanize_flag(k, d) { return k in flags ? flags[k] : d; } function effective_multipv() { return 20; }
+        function effective_multipv() { return 20; }
         var updates = 0, draws = 0; function update_best_move() { updates++; } function draw_moves() { draws++; }
         function user_color(k, d) { return d; } function notate(f, u) { return u; }`, ec);
     vm.runInContext(fnSrc('win_percent') + fnSrc('line_cp_ours') + fnSrc('contrast_hex') + fnSrc('readable_hex') + blocks
@@ -8820,7 +8814,7 @@ const G1 = (() => {
     ok('...and it stays: later frames and the bestmove of the same position do not swap it or repaint', e('human_error_shown().move') === 'e1e2' && e('updates') === 1);
     e('config.human_error = false');
     ok('...switched off it is gone from the label and the board', e('human_error_shown()') === null && e('human_error_label()') === '');
-    e('config.human_error = true; last_eval.fen = "4k3/8/8/8/1b6/8/3P4/4K3 w - - 0 2"; flags.humanize_maia = true');
+    e('config.human_error = true; last_eval.fen = "4k3/8/8/8/1b6/8/3P4/4K3 w - - 0 2"; config.humanize_maia = true');
     mk('4k3/8/8/8/1b6/8/3P4/4K3 w - - 0 2', 16, [20, -60, -90]); e('refresh_human_error(false)');
     ok('with a Maia option on, a settled search waits for the net rather than locking an engine-only pick', e('human_error_state.done') === false);
     e('refresh_human_error(true)');
@@ -8830,7 +8824,7 @@ const G1 = (() => {
        e('human_error_state.basis') === 'maia' && e('human_error_shown().move') === 'e1f1' && e('human_error_shown().source') === 'maia');
     e('refresh_human_error(false)'); e('refresh_human_error(true)');
     ok('...kept', e('human_error_shown().move') === 'e1f1');
-    e('maia = null; flags = {humanize_maia: false}; function hz_hidden_of(sh, u) { return sh.get(u) === true; }');
+    e('maia = null; config.humanize_maia = false; function hz_hidden_of(sh, u) { return sh.get(u) === true; }');
     mk('4k3/8/8/8/1b6/8/3P4/4K3 w - - 0 3', 16, [20, -60, -90]); e("last_eval.shallow = new Map([['e1f1', true]])"); e('refresh_human_error(false)');
     ok('where the build has the shallow read, a hidden error is preferred without Maia', e('human_error_shown().move') === 'e1f1');
     mk('4k3/8/8/8/1b6/8/3P4/4K3 w - - 0 4', 16, [20, 15]); e('refresh_human_error(false)');
@@ -8878,8 +8872,8 @@ const G1 = (() => {
        && /decide_move\(best, threat\);\n\s*refresh_human_error\(true\);/.test(psrc));
     const rq = bodyOf('request_humanize_maia');
     ok('...and it never fetches the Maia net by itself: the request still needs a Maia option already on',
-       rq.indexOf("if (!humanize_flag('humanize_maia', HZ_MAIA_DEFAULT)) return;") > 0
-       && rq.indexOf("if (!humanize_flag('humanize_maia', HZ_MAIA_DEFAULT)") < rq.indexOf('human_probs('));
+       rq.indexOf('if (!config.humanize_maia) return;') > 0
+       && rq.indexOf('if (!config.humanize_maia)') < rq.indexOf('human_probs('));
 }
 // ==== END PANEL CLICK-THROUGH ONLY UNDER THE PANEL ====
 
@@ -11596,7 +11590,7 @@ const G1 = (() => {
         function line_cp_ours(l) { return l.score; } function win_percent(cp) { return 50 + cp / 10; }
         function Chess() { return {moves: () => ['a', 'b']}; }
         function first_move() { return false; } function in_opening() { return false; }
-        function humanize_flag(k, d) { return d; } function humanize_tc_inputs() { return null; }
+        function humanize_tc_inputs() { return null; }
         function clock_budget_ms() { return null; } function hz_clock_rail(t) { return t; } function in_time_trouble() { return false; }
         ${fnS('lines_share_one_eval')}${declSrc(s, 'COMPLEXITY_STEPS')}\n${declSrc(s, 'COMPLEXITY_OBVIOUS_K')}\n${fnS('complexity_k')}${['hz_reflex', ...HZ_DEVIATION, 'hz_tc_think', 'cursor_travel_ms', 'hz_less_travel', 'hz_pace_think', 'humanize_pick'].map(fnS).join('')}`, c);
     const fen = 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 14';
@@ -11654,7 +11648,7 @@ const G1 = (() => {
         const HUMAN_TIME_MEAN = {};
         function line_cp_ours(l) { return l.score; } function win_percent(cp) { return 50 + cp / 10; }
         function first_move() { return false; } function in_opening() { return false; } function complexity_k() { return 1; }
-        function humanize_flag(k, d) { return d; } function humanize_tc_inputs() { return null; }
+        function humanize_tc_inputs() { return null; }
         function clock_budget_ms() { return null; } function hz_clock_rail(t) { return t; } function in_time_trouble() { return false; }
         ${fnS('lines_share_one_eval')}${['hz_reflex', ...HZ_DEVIATION, 'hz_tc_think', 'cursor_travel_ms', 'hz_less_travel', 'hz_pace_think', 'humanize_pick'].map(fnS).join('')}`, c);
     vm.runInContext(['replay_holds', 'kept_game', 'game_replay', 'last_capture_from'].map(fnS).join(''), c);
@@ -11686,10 +11680,10 @@ const G1 = (() => {
     const fnS = (n) => declSrc(s, n) + '\n';
     const c = vm.createContext({console: {log() {}, warn() {}}, Math, Date, Map, String, parseInt, Number, Infinity});
     // the real humanize_pick: Err Like Your Rating rolls a mistake each move, Think-by-TC reads a blitz clock
-    vm.runInContext(`var config = {humanize: true, variant: 'chess', maia3_elo: 1500, engine: 'stockfish'};
+    vm.runInContext(`var config = {humanize: true, variant: 'chess', maia3_elo: 1500, engine: 'stockfish', humanize_match: true, humanize_guards: true, humanize_maia: true, humanize_think_tc: true};
         var turn = 'w', last_capture_square = null, last_our_eval = null, humanize_roll = {r: 50}, hz_match_state = null, hz_think_rhythm = null;
         var last_pos = {moves: ''}, last_eval = {fen: '', lines: []};
-        const HZ_WIN_CP = 300, HZ_PUNISH_CP = 200, HZ_MATCH_DEFAULT = true, ONE_PASS_ENGINES = [], HUMAN_TIME_MEAN = {};
+        const HZ_WIN_CP = 300, HZ_PUNISH_CP = 200, ONE_PASS_ENGINES = [], HUMAN_TIME_MEAN = {};
         ${declSrc(s, 'HZ_MATCH_LABEL')}
         ${declSrc(s, 'HZ_DEBT_PAY')}
         ${fnS('hz_match_with_debt')}${fnS('hz_match_settle')}
@@ -11697,7 +11691,7 @@ const G1 = (() => {
         function Chess() { return {moves: () => ['a', 'b'], move: () => null}; }
         function first_move() { return false; } function in_opening() { return false; } function hz_opening_ok() { return true; }
         function premove_reply_playable() { return true; } function humanize_rates_now() { return {}; } function hz_maia_probs() { return null; }
-        function humanize_flag(k, d) { return k === 'humanize_think_tc' ? true : d; } function humanize_thresholds() { return {blunder: 1000, inaccuracy: 50, fourth: 20}; }
+        function humanize_thresholds() { return {blunder: 1000, inaccuracy: 50, fourth: 20}; }
         function hz_natural_hang() { return true; } function hz_hangs() { return false; } function hz_exposure() { return null; }
         function hz_win_floor() { return -Infinity; } function hz_mate_in() { return null; } function hz_simplify_hold() { return false; }
         function humanize_target() { return null; } function humanize_game_run() { return null; } function is_one_pass() { return false; }

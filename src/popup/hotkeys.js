@@ -190,10 +190,10 @@ function do_hotkey(action) {
 }
 
 // Custom toggles (Settings > Hotkeys): flip the setting through its quick-settings checkbox if it has
-// one, else in storage; an open panel adopts LIVE_CONFIG_KEYS and humanize_* itself, the rest reopen
+// one, else in storage; an open panel adopts LIVE_CONFIG_KEYS itself, the rest reopen
 // the panel. Unassigned: false, the key stays the site's.
 function custom_hotkey_live(setting) {
-    return popup.LIVE_CONFIG_KEYS.includes(setting) || setting.startsWith('humanize_');
+    return popup.LIVE_CONFIG_KEYS.includes(setting);
 }
 // A custom toggle's setting name in the panel's language now: the label stored with it is in the
 // language it was picked in. A slot with no key (picked before keys were stored) shows that label.

@@ -515,7 +515,8 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
     vm.runInContext(fs.readFileSync(ROOT + '/src/options/pages/review/review-core.js', 'utf8'), c);
     const els = {};
     c.els = els;
-    vm.runInContext('const Core = self.MephistoReviewCore; const MephistoConfig = {get: () => null};'
+    c.MephistoConfig = Object.create(settings, {get: {value: () => null}});
+    vm.runInContext('const Core = self.MephistoReviewCore;'
         + 'let report = null; const calls = [];'
         + 'const $ = (id) => els[id] || (els[id] = {disabled: false, classList: {add() {}, remove() {}, toggle() {}}, scrollIntoView() {}});'
         + 'const document = {querySelector: () => null};'
@@ -793,7 +794,7 @@ const RUN = () => '\n' + declsOf(reviewSource(), ['offerExport', 'reviewMode', '
 {
     const rv = reviewSource();
     const fitSrc = declSrc(rv, 'fitHumanize');
-    const c = vm.createContext({MephistoConfig: {get: () => undefined}, Number, Math, parseFloat,
+    const c = vm.createContext({MephistoConfig: Object.create(settings, {get: {value: () => null}}), Number, Math, parseFloat,
         FIT_ORDER: ['second', 'third', 'fourth', 'inaccuracy', 'mistake', 'blunder']});
     vm.runInContext(fitSrc, c);
     const moves = [{color: 'w', cpLoss: 6, rank: 1}, {color: 'w', cpLoss: 0, rank: 1}, {color: 'w', cpLoss: 12, rank: 2}, {color: 'w', cpLoss: 3, rank: null}];

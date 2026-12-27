@@ -47,7 +47,7 @@ const SEARCH_CAP_MS = 20000;
 
 // ---- the real code, sliced -------------------------------------------------------------------
 // popup.js plus the panel files split out of it (an older tree without the split reads popup.js alone)
-const {panelSource, offscreenSource} = createRequire(import.meta.url)(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../test/panel-source.js'));
+const {panelSource, offscreenSource, settings} = createRequire(import.meta.url)(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../test/panel-source.js'));
 const src = panelSource(ROOT);
 const block = (a, b) => src.slice(src.indexOf(a), src.indexOf(b));
 const fn = (name) => { const i = src.indexOf(`function ${name}(`); if (i < 0) throw new Error('no ' + name);
@@ -56,7 +56,7 @@ const constLine = (name) => { const i = src.indexOf(`const ${name} =`); return s
 const mixKeys = (A.mix || '').split(',').filter(Boolean).map(Number);
 const MIX_NAMES = ['humanize_top', 'humanize_second', 'humanize_third', 'humanize_fourth', 'humanize_inaccuracy', 'humanize_mistake', 'humanize_blunder'];
 const store = mixKeys.length === 7 ? Object.fromEntries(MIX_NAMES.map((k, i) => [k, JSON.stringify(mixKeys[i])])) : {};
-const ctx = {console, Math, MephistoConfig: {get: (k) => store[k] ?? null}};
+const ctx = {console, Math, MephistoConfig: Object.create(settings, {get: {value: (k) => store[k] ?? null}})};
 ctx.self = ctx; vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(ROOT + '/lib/chess.js', 'utf8'), ctx);
 vm.runInContext([
@@ -65,7 +65,8 @@ vm.runInContext([
     block('// ==== HUMANIZE MATCH ====', '// ==== END HUMANIZE MATCH ===='),
     block('// ==== HUMANIZE TIME CONTROL ====', '// ==== END HUMANIZE TIME CONTROL ===='),   // hz_clock_bin, for the think
     src.includes('// ==== HUMANIZE THINK ====') ? block('// ==== HUMANIZE THINK ====', '// ==== END HUMANIZE THINK ====') : '',
-    ...['win_percent', 'humanize_get', 'humanize_rates', 'humanize_thresholds', 'humanize_band_bounds', 'category_for_roll'].map(fn),
+    ...(src.includes('function humanize_get(') ? ['humanize_get'] : []).map(fn),   // an older tree reads the store by itself
+    ...['win_percent', 'humanize_rates', 'humanize_thresholds', 'humanize_band_bounds', 'category_for_roll'].map(fn),
 ].join('\n').replace(/^const /gm, 'var '), ctx);
 const H = ctx;
 if (A.natural) vm.runInContext(`HZ_NATURAL_HANG = ${+A.natural}`, ctx);   // calibration only

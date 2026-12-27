@@ -7,10 +7,10 @@ self.MephistoParts.humanPlay = function (popup) {
 const {live_stats, graded_game, our_side, lines_share_one_eval, line_cp_ours, game_fullmove, game_phases,
     phase_metrics, PHASE_ENDGAME_PIECES, PHASE_MIDGAME_PIECES, PHASE_MIXEDNESS_THRESHOLD,
     premove_reply_playable, hz_maia_probs, ONE_PASS_ENGINES, is_one_pass, fresh_timing} = popup;
-const {HUMANIZE_TARGET_MIN_MOVES, humanize_target, humanize_flag, category_for_roll, humanize_rates,
+const {HUMANIZE_TARGET_MIN_MOVES, humanize_target, category_for_roll, humanize_rates,
     humanize_max_loss, humanize_thresholds, humanize_target_pick, humanize_band_of, humanize_band_bounds,
     lognormal_ms} = self.MephistoParts.humanizeModel;
-const {HZ_MATCH_DEFAULT, hz_tc_class, hz_tc_mult, hz_scale_rates, hz_opening_ok, HZ_MAIA_DEFAULT, hz_exposure,
+const {hz_tc_class, hz_tc_mult, hz_scale_rates, hz_opening_ok, hz_exposure,
     hz_natural_hang, hz_hangs, HZ_WIN_CP, hz_win_floor, HZ_PUNISH_CP, hz_punish_keep, hz_mate_in,
     hz_simplify_hold, hz_simplifies, HZ_LONG_MATE, HZ_LONG_MATE_SKIP, HZ_LONG_MATE_KEEP_CP, HZ_MAIA_MIN,
     hz_match_shares, hz_match_with_debt, hz_drop_class, hz_type_classifier, hz_match_pick, hz_type_mix,
@@ -41,7 +41,7 @@ function roll_humanize_category(fen) {
     const r = Math.random() * 100;
     // a steering target chooses the move from the search's lines, so there is no slice to show yet
     if (humanize_target() && humanize_game_run()) return {r, category: null};
-    if (humanize_flag('humanize_match', HZ_MATCH_DEFAULT)) return {r, category: null};   // drawn at pick time
+    if (popup.config.humanize_match) return {r, category: null};   // drawn at pick time
     return {r, category: HUMANIZE_LABEL[category_for_roll(r, humanize_rates_now(fen))]};
 }
 
@@ -343,7 +343,7 @@ function hz_phase_of(fen) {
 // The mix for this move, with Scale Errors to the Clock: scaled by the Play-like rating's row.
 function humanize_rates_now(fen, log = false) {
     const rates = humanize_rates();
-    if (!humanize_flag('humanize_tc_scale', false)) return rates;
+    if (!popup.config.humanize_tc_scale) return rates;
     const x = humanize_tc_inputs(fen);
     if (!x) return rates;
     const mult = Object.fromEntries(['inaccuracy', 'mistake', 'blunder']
@@ -480,7 +480,7 @@ function humanize_deviation(best, bestLine, bestCp, lines, fen, swing, overridde
     const probs = hz_maia_probs(fen), opening = in_opening(fen);
     const alts = lines.filter(l => l !== bestLine && line_cp_ours(l) > -90000   // never move INTO mate
                                    && hz_opening_ok(opening, probs, l.move));  // nor off the repertoire
-    const guards = humanize_flag('humanize_guards', true);
+    const guards = popup.config.humanize_guards;
     // the guards; lazy: the exchange walk only runs for moves a roll wants to play
     const bestExposure = () => hz_exposure(Chess, popup.config.variant, fen, best);
     const hangs = (l) => !hz_natural_hang(probs, l.move) && hz_hangs(Chess, popup.config.variant, fen, l.move, bestExposure());
@@ -488,7 +488,7 @@ function humanize_deviation(best, bestLine, bestCp, lines, fen, swing, overridde
     const simplifyHold = guards && hz_simplify_hold(bestCp, () => hz_simplifies(Chess, popup.config.variant, fen, best), Math.random());
     if (simplifyHold) console.log(`Humanize: winning, and ${best} trades pieces off: kept`);
     const turn = {best, bestLine, bestCp, fen, alts, probs, guards, hangs, simplifyHold, overridden,
-        maiaWhich: !!probs && humanize_flag('humanize_maia', HZ_MAIA_DEFAULT),
+        maiaWhich: !!probs && popup.config.humanize_maia,
         winning: guards && bestCp >= HZ_WIN_CP && bestCp < 90000,
         loss: (l) => bestCp - line_cp_ours(l),
         safe: (l) => !guards || (line_cp_ours(l) >= winFloor && !hangs(l)),
@@ -505,7 +505,7 @@ function humanize_deviation(best, bestLine, bestCp, lines, fen, swing, overridde
     const run = (humanize_target() && !ONE_PASS_ENGINES.includes(popup.config.engine)) ? humanize_game_run() : null;
     const mate = hz_mate_in(bestCp);
     let {cand, category} = mate !== null ? pick_long_mate(turn, mate) : run ? pick_target(turn, run)
-        : humanize_flag('humanize_match', HZ_MATCH_DEFAULT) ? pick_match(turn) : pick_mix(turn);
+        : popup.config.humanize_match ? pick_match(turn) : pick_mix(turn);
     if (overridden) ({cand, category} = HZ_KEPT);   // the book/tablebase move is played instead
     if (category === 'guard held') console.log(`Humanize: a guard kept ${best} (deviation would hang material, throw a win, skip a punish or a winning trade)`);
     if (cand && !premove_reply_playable(fen, cand.move)) ({cand, category} = HZ_KEPT);   // it moves OUR piece + is legal here
@@ -606,7 +606,7 @@ function humanize_pick(best, overridden = false) {
                  normal: 600 + r * 1400, long: 2000 + r * 4500}[kind];
     if (popup.config.human_times) think = lognormal_ms(HUMAN_TIME_MEAN[kind]);
     // Think Like People at This Time Control, less the cursor travel that follows
-    if (kind !== 'instant' && humanize_flag('humanize_think_tc', false)) {
+    if (kind !== 'instant' && popup.config.humanize_think_tc) {
         const t = hz_tc_think(fen, kind, reelOff, lines, move, bestCp);
         if (t != null) think = t;
     }

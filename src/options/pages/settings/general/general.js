@@ -23,16 +23,15 @@ function qualityText(acc, drop) {
     return t('set.hz_readout', '{acc}% acc · {drop}% drop', {acc: Math.round(acc), drop: Math.round(drop)});
 }
 
-// the seven mix categories and the threshold that defines each (the top move gives up nothing), then
-// each one's default share and threshold
+// the seven mix categories and the threshold that defines each (the top move gives up nothing)
 const HUMANIZE_BANDS = [
-    ['humanize_top', null, 50],
-    ['humanize_second', 'humanize_cp_second', 40, 40],
-    ['humanize_third', 'humanize_cp_third', 4, 75],
-    ['humanize_fourth', 'humanize_cp_fourth', 0, 110],
-    ['humanize_inaccuracy', 'humanize_cp_inaccuracy', 0, 230],
-    ['humanize_mistake', 'humanize_cp_mistake', 5, 377],
-    ['humanize_blunder', 'humanize_cp_blunder', 1, 600],
+    ['humanize_top', null],
+    ['humanize_second', 'humanize_cp_second'],
+    ['humanize_third', 'humanize_cp_third'],
+    ['humanize_fourth', 'humanize_cp_fourth'],
+    ['humanize_inaccuracy', 'humanize_cp_inaccuracy'],
+    ['humanize_mistake', 'humanize_cp_mistake'],
+    ['humanize_blunder', 'humanize_cp_blunder'],
 ];
 
 // run `fn` now and whenever one of `elems` changes
@@ -259,16 +258,15 @@ class GeneralSettings extends SettingsPage {
         this.registerFormElement('background_play', 'Background Play:', 'checkbox');
         const help_mode = this.registerFormElement('help_mode', 'Help Mode:', 'checkbox');
         this.registerFormElement('humanize', 'Humanize:', 'checkbox');
-        const humanize_target = this.registerFormElement('humanize_target_acc', 'Target Accuracy:', 'input', 0);
+        const humanize_target = this.registerFormElement('humanize_target_acc', 'Target Accuracy:', 'input');
         // THE one rating (Maia, Humanize, the clock tables); the panel's "Play like" slider is the same key
         this.registerFormElement('maia3_elo', 'Play Like Rating:', 'input');
-        // on by default: the guards can only take a planned mistake away
-        this.registerFormElement('humanize_guards', 'Humanize Guards:', 'checkbox', true);
-        this.registerFormElement('humanize_tc_scale', 'Scale Errors to the Clock:', 'checkbox', false);
-        this.registerFormElement('humanize_maia', 'Human-Like Mistakes:', 'checkbox', true);
-        const humanize_match = this.registerFormElement('humanize_match', 'Err Like Your Rating:', 'checkbox', true);
+        this.registerFormElement('humanize_guards', 'Humanize Guards:', 'checkbox');
+        this.registerFormElement('humanize_tc_scale', 'Scale Errors to the Clock:', 'checkbox');
+        this.registerFormElement('humanize_maia', 'Human-Like Mistakes:', 'checkbox');
+        const humanize_match = this.registerFormElement('humanize_match', 'Err Like Your Rating:', 'checkbox');
         this.bindHumanizeModel(humanize_match, humanize_target);
-        this.registerFormElement('humanize_think_tc', 'Think Like Your Time Control:', 'checkbox', false);
+        this.registerFormElement('humanize_think_tc', 'Think Like Your Time Control:', 'checkbox');
         const clock_mode = this.registerFormElement('clock_mode', 'Clock Mode:', 'checkbox');
         const mirror_mode = this.registerFormElement('mirror_mode', 'Mirror Time:', 'checkbox');
         follow([mirror_mode], () => hideRow('mirror_ratio_row', !mirror_mode.getValue()));
@@ -643,8 +641,8 @@ class GeneralSettings extends SettingsPage {
     // The Humanize table: a share per quality of move, and how much a move of that quality may lose. No
     // rescaling: the Total shows what is off ("90 (-10)"); the panel divides by the sum when it picks.
     initHumanizeTable() {
-        const bands = HUMANIZE_BANDS.map(([mix, cp, share, loss]) => ({readout: $(`${cp || mix}_readout`),
-            share: this.registerFormElement(mix, mix, 'input', share), loss: cp ? this.registerFormElement(cp, cp, 'input', loss) : null}));
+        const bands = HUMANIZE_BANDS.map(([mix, cp]) => ({readout: $(`${cp || mix}_readout`),
+            share: this.registerFormElement(mix, mix, 'input'), loss: cp ? this.registerFormElement(cp, cp, 'input') : null}));
         const fields = bands.flatMap(b => b.loss ? [b.share, b.loss] : [b.share]);
         for (const f of fields) f.whenEmpty = 0;   // a share taken out is no share, not the default one
         follow(fields, () => {
